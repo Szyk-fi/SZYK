@@ -153,5 +153,5 @@ mod optional_source_tests {
 
 #[cfg(test)] mod catalog_tests {
  use super::*;
- #[test] fn declared_port_is_stable_and_browsing_never_requests_dsp(){let bus=AudioBus::new();bus.declare("bloom","Bloom");let before=bus.peek(0).unwrap();assert_eq!(bus.names(),vec!["Bloom"]);assert!(!bus.requested("bloom"));assert!(!bus.is_claimed(0));let published=bus.register("Bloom");assert!(Arc::ptr_eq(&before,&published));assert_eq!(bus.len(),1);assert!(!bus.requested("bloom"));bus.get(0);assert!(bus.requested("bloom"));bus.sources.lock().unwrap()[0].last_read=Some(Instant::now()-Duration::from_secs(1));assert!(!bus.requested("bloom"));}
+ #[test] fn declared_port_is_stable_and_browsing_never_requests_dsp(){let bus=AudioBus::new();bus.declare("bloom","Aster");let before=bus.peek(0).unwrap();assert_eq!(bus.names(),vec!["Aster"]);assert!(!bus.requested("bloom"));assert!(!bus.is_claimed(0));let published=bus.register("Aster");assert!(Arc::ptr_eq(&before,&published));assert_eq!(bus.len(),1);assert!(!bus.requested("bloom"));bus.get(0);assert!(bus.requested("bloom"));bus.sources.lock().unwrap()[0].last_read=Some(Instant::now()-Duration::from_secs(1));assert!(!bus.requested("bloom"));}
 }

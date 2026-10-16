@@ -1,10 +1,10 @@
-# Bebot-inspired XY synth
+# An original XY touch synth
 
 An independent implementation of the playing concept in Normalware's Bebot,
 not a port of its proprietary engine and not a claim of identical sound. All
 robot artwork is original. The factory patches are newly designed here.
 
-Open **Instruments → Bebot** in the live Slint simulator:
+Open **Instruments → Wisp** in the live Slint simulator:
 
 ```sh
 cargo run --example slint_home_live
@@ -29,18 +29,18 @@ Available: saw/pulse/sine/PWM; five scales and twelve roots; free, snap, slow
 and fast pitch correction; 12–48 semitone ranges; resonance, pulse width,
 PWM cutoff, attack/release, per-voice or post-mix overdrive, stereo chorus,
 echo mix/time/repeats. Slow/fast correction is this implementation's gradual
-approach to the nearest scale note; its curves are not calibrated to Bebot.
+approach to the nearest scale note; its curves are not calibrated to Wisp.
 
 Pads ascend from bottom-left in the selected scale. MIDI/NoteBus notes keep
 their original pitches, with +/-2 semitone pitch bend. Pad pressure/joystick Y
 shape the pad voice; MIDI mod wheel shapes MIDI voices. Holding more than seven
 pad/MIDI keys keeps the first seven active; extra held notes join when a slot
-opens. The mixer and effect Source lists receive the declared Bebot output.
+opens. The mixer and effect Source lists receive the declared Wisp output.
 
 The actual editable Slint component is `examples/slint_common/bebot_panel.slint`.
 It displays the same 640×360 UI as the device and forwards captured mouse
 press/drag/release through the existing screen callback. The live shell imports
-it and selects it when the active app is Bebot. No standalone mock UI is used.
+it and selects it when the active app is Wisp. No standalone mock UI is used.
 
 DSP: PolyBLEP saw/pulse, sine, TPT state-variable lowpass, smoothed controls and
 attack/release, stereo fractional-delay chorus and echo. Buffers are allocated

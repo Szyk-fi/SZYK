@@ -95,7 +95,7 @@
 //! whichever core, real video (each core's own rendered frame,
 //! converted to RGBA and blitted/scaled into the device's own
 //! `FrameBuffer`) and real audio (game audio pushed through `AudioBus`
-//! exactly like every other app's output -- so Beads/Black Hole/Tape/
+//! exactly like every other app's output -- so Beads/Umbra/Tape/
 //! the mixer can process live game audio, per the original ask), real
 //! controller input (the 4x4 grid mapped to a standard pad per console,
 //! generically by control *kind* for Arcade -- see

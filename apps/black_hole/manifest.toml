@@ -1,9 +1,9 @@
 id = "black_hole"
-name = "Black Hole"
+name = "Umbra"
 category = "effect"
 description = "A 24-algorithm glitch and texture multi-effect."
-audio_outputs = ["Black Hole"]
+audio_outputs = ["Umbra"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Black Hole Level",
+    "Mixer: Umbra Level",
 ]

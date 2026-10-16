@@ -218,7 +218,7 @@ enum Row {
 /// (the cross-mod algorithm slot and its Timbre shaping), group 2
 /// "Levels" (Level 1/2, which double as carrier amplitude/oscillator
 /// pitch and modulator gain). No separate "Output" group: unlike
-/// Black Hole's Crush/Dry-Wet, Warps has no output-stage knobs of its
+/// Umbra's Crush/Dry-Wet, Warps has no output-stage knobs of its
 /// own -- both real outputs (main + AUX) are fixed busses, not
 /// editable parameters -- so a 4th group would have nothing to hold.
 const NUM_GROUPS: usize = 3;

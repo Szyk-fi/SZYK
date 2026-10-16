@@ -74,15 +74,23 @@ const MIN_DOTS: usize = 2;
 /// `INNER_DOT_PX`/`OUTER_DOT_PX` for the matching visual shrink that
 /// keeps a fully-populated shape legible instead of a smear.
 const MAX_DOTS: usize = 32;
-const DEFAULT_DOTS: usize = 8;
+// A light, airy starting shape: few dots, slow, in a pentatonic scale, played by a soft resonant voice, so a new
+// Aster sounds open and pleasant before anything is tuned.
+const DEFAULT_DOTS: usize = 7;
+const DEFAULT_OUTER_ACTIVE: [bool; 8] = [true, true, false, true, true, false, false, false];
+const DEFAULT_SPEED_CURVE: u32 = 1;
+// A slight fan and ring twist so the dots drift across the gates instead of lining up with them.
+const DEFAULT_DOT_ANGLE_OFFSET: f32 = 0.11;
+const DEFAULT_RING_ROTATION_OFFSET: f32 = 0.25;
+const DEFAULT_OUTER_ANGLE_OFFSET: f32 = 0.04;
 const MIN_OUTER: usize = 1;
 /// Matches Harmony Bloom's own "Trigger Bars x8" exactly -- 8 is the
 /// real count there too, not a simplification.
 const MAX_OUTER: usize = 8;
-const DEFAULT_OUTER: usize = 3;
+const DEFAULT_OUTER: usize = 5;
 const MIN_OCTAVE_RANGE: u32 = 1;
 const MAX_OCTAVE_RANGE: u32 = 4;
-const DEFAULT_OCTAVE_RANGE: u32 = 2;
+const DEFAULT_OCTAVE_RANGE: u32 = 3;
 /// Harmony Bloom's own Octave Transpose is a fixed 5-stop control
 /// (-24/-12/0/+12/+24 semitones), not a continuous knob -- ported
 /// exactly, since a continuous transpose would mostly just retune
@@ -108,7 +116,7 @@ const MAX_OUTER_OCTAVE: i32 = 2;
 /// Edit/Pad Perform already use.
 const NUM_CUSTOM_DEGREES: usize = 12;
 /// `Selection::Scale`'s value one past `SCALE_TYPES`' real presets --
-/// Bloom's own "Custom Scale" slot, backed by `ShapeParams::
+/// Aster's own "Custom Scale" slot, backed by `ShapeParams::
 /// custom_scale`, since `SCALE_TYPES` itself is a shared `&'static`
 /// table other apps also read and shouldn't be mutated/extended here.
 fn custom_scale_index() -> u32 {
@@ -164,7 +172,7 @@ struct PatternPreset {
 }
 
 const PATTERN_NAMES: [&str; 50] = [
-    "Spiral", "Fan", "Pinwheel", "Mandala", "Web",
+    "Halo", "Fan", "Pinwheel", "Mandala", "Web",
     "Cluster", "Lattice", "Vortex", "Corona", "Helix",
     "Starburst", "Lotus", "Fractal", "Orbit", "Ripple",
     "Weave", "Prism", "Aurora", "Comet", "Whirl",
@@ -184,15 +192,15 @@ const PATTERN_NAMES: [&str; 50] = [
 /// through all 50 turns up something genuinely different each time,
 /// not near-duplicates.
 const PATTERN_PRESETS: [PatternPreset; 50] = [
-    // 0: Spiral
+    // 0: Halo (the factory default)
     PatternPreset {
         dots: DEFAULT_DOTS,
         outer: DEFAULT_OUTER,
-        outer_active: [true, true, true, false, false, false, false, false],
-        speed_curve: 0,
-        dot_angle_offset: 0.000,
-        ring_rotation_offset: 0.000,
-        outer_angle_offset: 0.000,
+        outer_active: DEFAULT_OUTER_ACTIVE,
+        speed_curve: DEFAULT_SPEED_CURVE,
+        dot_angle_offset: DEFAULT_DOT_ANGLE_OFFSET,
+        ring_rotation_offset: DEFAULT_RING_ROTATION_OFFSET,
+        outer_angle_offset: DEFAULT_OUTER_ANGLE_OFFSET,
     },
     // 1: Fan
     PatternPreset {
@@ -687,7 +695,7 @@ const PATTERN_PRESETS: [PatternPreset; 50] = [
 ];
 const MIN_SPEED_HZ: f32 = 0.02;
 const MAX_SPEED_HZ: f32 = 4.0;
-const DEFAULT_SPEED_HZ: f32 = 0.25;
+const DEFAULT_SPEED_HZ: f32 = 0.16;
 const MIN_BPM: f32 = 40.0;
 const MAX_BPM: f32 = 300.0;
 const DEFAULT_BPM: f32 = 120.0;
@@ -818,7 +826,7 @@ fn modulated_direction(sp: &ShapeParams) -> u32 {
     (sp.direction.load(Ordering::Relaxed) as i32 + sp.ext_direction.get().round() as i32).rem_euclid(DIRECTION_NAMES.len() as i32) as u32
 }
 
-// --- Bloom's own palette: flat solid colors, not gradients -- warm
+// --- Aster's own palette: flat solid colors, not gradients -- warm
 // cream ground, one bold orange accent, 4 solid terracotta-to-orange
 // "petal" bands -- the same Teenage-Engineering-inspired cream/orange
 // treatment the Visualizer app uses, not the earlier purple
@@ -880,7 +888,7 @@ fn bloom_petal_color(frac: f32) -> Rgb565 {
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Selection {
     MasterBpm,
-    /// Where Bloom's notes go: its own Plaits voices, another app (any
+    /// Where Aster's notes go: its own Plaits voices, another app (any
     /// instrument on the note bus), or nowhere -- "signal only", when the
     /// CV outputs below are all that matters.
     Plays,
@@ -934,7 +942,7 @@ enum Selection {
     RingRotationOffset(usize),
     Scale(usize),
     /// Toggles Custom Scale Edit mode for this shape -- while on, the
-    /// grid stops doing nothing (Bloom has no other grid use) and
+    /// grid stops doing nothing (Aster has no other grid use) and
     /// instead toggles this shape's 12 `custom_scale` degrees, pads
     /// 0-11 mapped straight to semitones. Same "takes over the grid"
     /// convention Sequencer's Grid Edit/Pad Perform use. Only
@@ -1068,14 +1076,14 @@ impl ShapeParams {
             pattern: AtomicUsize::new(0),
             dots: AtomicUsize::new(DEFAULT_DOTS),
             outer: AtomicUsize::new(DEFAULT_OUTER),
-            outer_active: std::array::from_fn(|_| AtomicBool::new(true)),
-            outer_angle_offset: AtomicF32::new(0.0),
-            dot_angle_offset: AtomicF32::new(0.0),
-            ring_rotation_offset: AtomicF32::new(0.0),
-            speed_curve: AtomicU32::new(0),
+            outer_active: std::array::from_fn(|o| AtomicBool::new(DEFAULT_OUTER_ACTIVE[o])),
+            outer_angle_offset: AtomicF32::new(DEFAULT_OUTER_ANGLE_OFFSET),
+            dot_angle_offset: AtomicF32::new(DEFAULT_DOT_ANGLE_OFFSET),
+            ring_rotation_offset: AtomicF32::new(DEFAULT_RING_ROTATION_OFFSET),
+            speed_curve: AtomicU32::new(DEFAULT_SPEED_CURVE),
             outer_octave: std::array::from_fn(|_| AtomicI32::new(0)),
             outer_random_octave: std::array::from_fn(|_| AtomicBool::new(false)),
-            scale: AtomicU32::new(0),
+            scale: AtomicU32::new(6), // Major pentatonic
             custom_scale: std::array::from_fn(|_| AtomicBool::new(false)),
             root: AtomicU32::new(0),
             octave_range: AtomicU32::new(DEFAULT_OCTAVE_RANGE),
@@ -1087,13 +1095,13 @@ impl ShapeParams {
             tempo_sync: AtomicBool::new(false),
             speed_hz: AtomicF32::new(DEFAULT_SPEED_HZ),
             clock_mod: AtomicUsize::new(3),
-            probability: AtomicF32::new(1.0),
-            vel_min: AtomicF32::new(0.6),
+            probability: AtomicF32::new(0.85),
+            vel_min: AtomicF32::new(0.4),
             vel_max: AtomicF32::new(1.0),
-            engine: AtomicU32::new(8),
+            engine: AtomicU32::new(20), // Modal
             harmonics: AtomicF32::new(0.5),
-            timbre: AtomicF32::new(0.5),
-            decay: AtomicF32::new(0.4),
+            timbre: AtomicF32::new(0.6),
+            decay: AtomicF32::new(0.72),
             gate_src: AtomicU32::new(0),
             gate_level: AtomicF32::new(0.8),
             dot_phases: std::array::from_fn(|_| AtomicF32::new(0.0)),
@@ -1102,11 +1110,11 @@ impl ShapeParams {
             // real trigger has ever fired.
             last_fired_dot: AtomicUsize::new(usize::MAX),
             last_fired_outer: AtomicUsize::new(usize::MAX),
-            ext_speed: modbus.register(format!("Bloom {shape_num}: Speed")),
-            ext_direction: modbus.register(format!("Bloom {shape_num}: Direction")),
-            ext_outer_angle_offset: modbus.register(format!("Bloom {shape_num}: Outer Angle")),
-            ext_dot_angle_offset: modbus.register(format!("Bloom {shape_num}: Dot Angle")),
-            ext_ring_rotation_offset: modbus.register(format!("Bloom {shape_num}: Ring Rotation")),
+            ext_speed: modbus.register(format!("Aster {shape_num}: Speed")),
+            ext_direction: modbus.register(format!("Aster {shape_num}: Direction")),
+            ext_outer_angle_offset: modbus.register(format!("Aster {shape_num}: Outer Angle")),
+            ext_dot_angle_offset: modbus.register(format!("Aster {shape_num}: Dot Angle")),
+            ext_ring_rotation_offset: modbus.register(format!("Aster {shape_num}: Ring Rotation")),
         }
     }
 }
@@ -1128,13 +1136,13 @@ struct Params {
 
 impl Params {
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Bloom", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Aster", modbus);
         Self {
             master_bpm: AtomicF32::new(DEFAULT_BPM),
             gate_cv: AtomicUsize::new(0),
             pitch_cv: AtomicUsize::new(0),
             shapes: std::array::from_fn(|i| ShapeParams::new(i + 1, modbus)),
-            bus_out: audio_bus.register("Bloom"),
+            bus_out: audio_bus.register("Aster"),
             mix_level,
             ext_mix_level,
         }
@@ -1152,7 +1160,7 @@ pub struct BloomApp {
     /// `Some(shape)` while Custom Scale Edit mode is active for that
     /// shape -- see `Selection::ScaleCustomEdit` and `tick()`'s
     /// early-return branch. `None` (the default) is normal menu/grid
-    /// behavior (Bloom otherwise doesn't use the grid at all).
+    /// behavior (Aster otherwise doesn't use the grid at all).
     custom_scale_edit: Option<usize>,
     prev_grid: [bool; 16],
     /// The shared play view (play_kit.rs).
@@ -1166,9 +1174,9 @@ pub struct BloomApp {
     audio_bus: Arc<AudioBus>,
 }
 
-/// One note route per shape: shape 1's is "Bloom Shape 1" on the note bus.
+/// One note route per shape: shape 1's is "Aster Shape 1" on the note bus.
 fn shape_routes(bus: Option<Arc<NoteBus>>) -> (Vec<NoteRoute>, Vec<NoteOut>) {
-    (0..NUM_SHAPES).map(|s| NoteRoute::new(bus.clone(), &format!("Bloom Shape {}", s + 1), "bloom", true)).unzip()
+    (0..NUM_SHAPES).map(|s| NoteRoute::new(bus.clone(), &format!("Aster Shape {}", s + 1), "bloom", true)).unzip()
 }
 
 /// Play-view control indexes (see `BloomApp::kit_sel`). Every one acts
@@ -1193,7 +1201,7 @@ const SCALE_LAYER_LABEL: &str = "SCALE";
 fn kit_config() -> KitConfig {
     KitConfig {
         app_id: "bloom",
-        // Bloom's only pad behaviour is the Custom Scale editor, which used
+        // Aster's only pad behaviour is the Custom Scale editor, which used
         // to be reachable only from the menu and was off by default -- so
         // it goes last, not first: the app still opens with pads that
         // can't silently rewrite a scale, and F2 (or the menu's Edit
@@ -1253,7 +1261,7 @@ impl BloomApp {
         }
     }
 
-    /// Lets Bloom play other apps (see note_bus.rs).
+    /// Lets Aster play other apps (see note_bus.rs).
     pub fn with_notes(mut self, bus: Option<Arc<NoteBus>>) -> Self {
         let (routes, outs) = shape_routes(bus);
         self.note_routes = routes;
@@ -1262,9 +1270,9 @@ impl BloomApp {
     }
 
     /// The audio sources a shape's gate can open: every output on the audio
-    /// bus except Bloom's own (gating itself would feed back).
+    /// bus except Aster's own (gating itself would feed back).
     fn gate_choices(&self) -> Vec<usize> {
-        self.audio_bus.names().iter().enumerate().filter(|(_, n)| n.as_str() != "Bloom").map(|(i, _)| i + 1).collect()
+        self.audio_bus.names().iter().enumerate().filter(|(_, n)| n.as_str() != "Aster").map(|(i, _)| i + 1).collect()
     }
 
     fn gate_source_name(&self, s: usize) -> String {
@@ -1370,7 +1378,7 @@ impl BloomApp {
         // outer count/layout, speed curve, offsets) to build from,
         // distinct from Randomize's fully chaotic reassignment below.
         let mut v = vec![Selection::Running(s), Selection::Pattern(s), Selection::ShapePlays(s)];
-        // The engine: Bloom's own Plaits voice (with its parameters), or an
+        // The engine: Aster's own Plaits voice (with its parameters), or an
         // instrument, whose settings (patch, plugin, ...) then list right here.
         if self.note_routes[s].route() == crate::note_bus::INTERNAL {
             v.extend([Selection::Engine(s), Selection::Harmonics(s), Selection::Timbre(s), Selection::Decay(s)]);
@@ -1788,13 +1796,13 @@ impl BloomApp {
             Selection::GateApp | Selection::GateInput => self.params.gate_cv.store(0, Ordering::Relaxed),
             Selection::PitchApp | Selection::PitchInput => self.params.pitch_cv.store(0, Ordering::Relaxed),
             Selection::Pattern(s) => self.apply_pattern(s, 0),
-            Selection::OuterAngleOffset(s) => self.params.shapes[s].outer_angle_offset.set(0.0),
+            Selection::OuterAngleOffset(s) => self.params.shapes[s].outer_angle_offset.set(DEFAULT_OUTER_ANGLE_OFFSET),
             Selection::DotAngleOffset(s) => {
-                self.params.shapes[s].dot_angle_offset.set(0.0);
+                self.params.shapes[s].dot_angle_offset.set(DEFAULT_DOT_ANGLE_OFFSET);
                 self.reset_dot_phases(s);
             }
             Selection::RingRotationOffset(s) => {
-                self.params.shapes[s].ring_rotation_offset.set(0.0);
+                self.params.shapes[s].ring_rotation_offset.set(DEFAULT_RING_ROTATION_OFFSET);
                 self.reset_dot_phases(s);
             }
             Selection::Dots(s) => {
@@ -2378,7 +2386,7 @@ impl App for BloomApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, BLOOM_TITLE);
-        Text::new("Bloom", Point::new(16, 30), title).draw(fb).ok();
+        Text::new("Aster", Point::new(16, 30), title).draw(fb).ok();
 
         let accent = MonoTextStyle::new(&SPLEEN_6X12, BLOOM_ACCENT);
         let dim = MonoTextStyle::new(&SPLEEN_6X12, BLOOM_DIM);
@@ -2489,10 +2497,10 @@ impl App for BloomApp {
             let lit = d == last_fired_dot;
             let color = if lit { BLOOM_INNER_LIT } else { bloom_petal_color(dot_radius_frac(d, num_dots)) };
             let dd: i32 = match (lit, dense) {
-                (true, false) => 9,
-                (false, false) => 5,
-                (true, true) => 6,
-                (false, true) => 3,
+                (true, false) => 5,
+                (false, false) => 3,
+                (true, true) => 4,
+                (false, true) => 2,
             };
             let p = dot_points[d];
             Circle::new(Point::new(p.x - dd / 2, p.y - dd / 2), dd as u32)
@@ -2621,7 +2629,7 @@ impl AudioProcessor for BloomProcessor {
         // held notes. Without this, a re-convergence moment (several
         // dots crossing active outer dots close together, possibly
         // across more than one running shape) sums unboundedly and
-        // clips no matter how low Vel Min/Max or the Mixer's Bloom
+        // clips no matter how low Vel Min/Max or the Mixer's Aster
         // fader are set -- neither actually reduces how many voices
         // stack, only how loud each one is.
         let mut active_voices: usize = 0;
@@ -2938,7 +2946,7 @@ mod tests {
     /// distorting a lot more than expected": many notes converging at
     /// once (worst case -- every voice in every shape's pool, same
     /// note, same block) must not sum to an amplitude that grows with
-    /// voice count. Neither Vel Min/Max nor the Mixer's Bloom fader
+    /// voice count. Neither Vel Min/Max nor the Mixer's Aster fader
     /// can fix that on their own -- they scale every voice's gain
     /// uniformly, not the number of voices stacking -- so this
     /// active-voice headroom division (mirroring plaits.rs's poly
@@ -3225,10 +3233,10 @@ mod tests {
         let sp = &app.params.shapes[0];
         assert_eq!(sp.dots.load(Ordering::Relaxed), DEFAULT_DOTS);
         assert_eq!(sp.outer.load(Ordering::Relaxed), DEFAULT_OUTER);
-        assert_eq!(sp.speed_curve.load(Ordering::Relaxed), 0);
-        assert_eq!(sp.dot_angle_offset.get(), 0.0);
-        assert_eq!(sp.ring_rotation_offset.get(), 0.0);
-        assert_eq!(sp.outer_angle_offset.get(), 0.0);
+        assert_eq!(sp.speed_curve.load(Ordering::Relaxed), DEFAULT_SPEED_CURVE);
+        assert_eq!(sp.dot_angle_offset.get(), DEFAULT_DOT_ANGLE_OFFSET);
+        assert_eq!(sp.ring_rotation_offset.get(), DEFAULT_RING_ROTATION_OFFSET);
+        assert_eq!(sp.outer_angle_offset.get(), DEFAULT_OUTER_ANGLE_OFFSET);
     }
 
     /// Applying a non-Spiral preset must actually change the shape's
@@ -3308,7 +3316,7 @@ mod tests {
         assert_eq!(sp_direction(&app), 0, "external +3 should wrap back to Forward (3 % 3 == 0)");
     }
 
-    /// Every one of the 5 Pam's-assignable Bloom targets (per shape)
+    /// Every one of the 5 Pam's-assignable Aster targets (per shape)
     /// must actually be registered on the shared ModBus -- this is
     /// literally what makes them selectable from Pam's own target
     /// list (`ModBus::names`, queried live -- see pams.rs).
@@ -3323,10 +3331,10 @@ mod tests {
 
         let names = modbus.names();
         for expected in ["Speed", "Direction", "Outer Angle", "Dot Angle", "Ring Rotation"] {
-            let full = format!("Bloom 1: {expected}");
+            let full = format!("Aster 1: {expected}");
             assert!(names.contains(&full), "expected modbus target {full:?}, got {names:?}");
         }
-        assert!(!names.iter().any(|n| n.contains("Bloom 1: Level")), "Level should no longer be a Bloom Pam's target");
+        assert!(!names.iter().any(|n| n.contains("Aster 1: Level")), "Level should no longer be a Aster Pam's target");
     }
 
     /// should shift exactly where `crosses` reports a hit.
@@ -3508,7 +3516,7 @@ mod tests {
         assert_eq!(app.leaf_value(Selection::GateSource(0)), "Off");
         assert!(!app.group_leaves(1).contains(&Selection::GateLevel(0)), "no level until there is a source");
         app.edit(Selection::GateSource(0), 1);
-        assert_eq!(app.leaf_value(Selection::GateSource(0)), "Looper", "Bloom's own output is skipped");
+        assert_eq!(app.leaf_value(Selection::GateSource(0)), "Looper", "Aster's own output is skipped");
         assert!(app.group_leaves(1).contains(&Selection::GateLevel(0)));
         app.edit(Selection::GateSource(0), 1);
         assert_eq!(app.leaf_value(Selection::GateSource(0)), "Sampler");

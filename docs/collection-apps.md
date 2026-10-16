@@ -160,7 +160,7 @@ reference: chromatic; major, natural minor, harmonic minor; Dorian, Phrygian,
 Lydian, Mixolydian, Locrian; major/minor pentatonic and blues; whole tone; and
 both diminished sequences. Focus Main scale or Root note to see its note names
 and highlighted keyboard. Settings stay independent per app/voice/channel.
-Bloom's custom scale remains available. Reference:
+Aster's custom scale remains available. Reference:
 https://pulse.berklee.edu/scales/index.html
 
 Orbit, Swarm, Mutant, Constellation and Dream offer Up, Down, Bounce, Random,

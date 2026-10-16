@@ -38,7 +38,7 @@ pub fn render(directory: &str) {
     let apps = Rc::new(RefCell::new(registry.build(&[
         manifest::AppManifest {
             id: "bebot".into(),
-            name: "Bebot".into(),
+            name: "Wisp".into(),
             notes_in: true,
             ..Default::default()
         },
@@ -97,7 +97,7 @@ pub fn render(directory: &str) {
     }
     assert!(
         peak > 0.01,
-        "the selector must wake and play a cold hidden Bebot"
+        "the selector must wake and play a cold hidden Wisp"
     );
     apps.borrow_mut()[1].1.tick(&screen);
     {
@@ -134,7 +134,7 @@ pub fn render(directory: &str) {
         ui.set_pad_lock_available(app.supports_pad_lock());
         apply_instrument_visual(&ui, app.slint_extra());
     }
-    ui.set_midi_target_label("Bebot".into());
+    ui.set_midi_target_label("Wisp".into());
     ui.show().unwrap();
     std::fs::create_dir_all(directory).unwrap();
     let colors = pad_lights::compose(apps.borrow()[0].1.grid_led_overlay(), [false; 16])
@@ -184,5 +184,5 @@ pub fn render(directory: &str) {
         screen.midi_keys.0[60], 0,
         "reassignment must wait for a held key's release"
     );
-    println!("ROVE MIDI Arm: cold Bebot plays while Beads stays visible; Disarm stops notes; Follow screen restores automatic routing. Preview rendered.");
+    println!("ROVE MIDI Arm: cold Wisp plays while Beads stays visible; Disarm stops notes; Follow screen restores automatic routing. Preview rendered.");
 }

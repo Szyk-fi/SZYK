@@ -267,7 +267,7 @@
         ['F3', 'Start / stop the app’s generator or player'],
         ['F4', 'Mixer: every running app’s channel'],
         ['L1 / R1', 'R1 opens the app’s full menu. L1 peeks at the dials'],
-        ['SCREEN', 'Bebot and Vistas also answer the mouse'],
+        ['SCREEN', 'Wisp and Vistas also answer the mouse'],
       ];
       rows.forEach(([a, b], i) => { this.ttf(fb, a, 18, 78 + i * 38, 12, H.ink, { family: mono, weight: 700 }); this.ttf(fb, b, 150, 78 + i * 38, 13, H.ink); });
       fb.hline(0, 324, 640, '#1F2823');

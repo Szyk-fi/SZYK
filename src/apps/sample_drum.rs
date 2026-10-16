@@ -1949,7 +1949,7 @@ impl App for SampleDrumApp {
 
     /// F3 (Start/Stop) starts/stops whichever channel is currently
     /// selected self-triggering at `AutoRate` -- same "whichever one
-    /// you're actually looking at" convention Bloom's per-shape
+    /// you're actually looking at" convention Aster's per-shape
     /// Running already uses, since Sample Drum's two channels are
     /// just as independent.
     fn running(&self) -> Option<bool> {

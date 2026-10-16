@@ -218,16 +218,50 @@
       raw.select = false;
     },
   );
+  // L1 opens the controls menu in the native apps and is a held button on the device. On a touch screen or a
+  // trackpad that is awkward, so a quick tap latches it on (tap again to release); a long press still works as a
+  // momentary hold. R1 stays a plain button.
+  let l1Latched = false;
+  const setL1 = (on, latch = on) => {
+    if (on && !raw.l1) os.edges.l1++;
+    raw.l1 = on;
+    l1Latched = latch;
+    document.querySelectorAll('.hh__shoulder[data-btn="l1"]').forEach((b) => {
+      b.toggleAttribute("data-latched", latch);
+      b.setAttribute("aria-pressed", String(latch));
+    });
+  };
+  window.addEventListener("rove-release-l1", () => setL1(false));
   document.querySelectorAll(".hh__shoulder").forEach((b) => {
     const side = b.dataset.btn;
+    if (side !== "l1") {
+      hold(
+        b,
+        () => {
+          raw[side] = true;
+          os.edges[side]++;
+        },
+        () => {
+          raw[side] = false;
+        },
+      );
+      return;
+    }
+    let t0 = 0,
+      wasLatched = false;
     hold(
       b,
       () => {
-        raw[side] = true;
-        os.edges[side]++;
+        t0 = performance.now();
+        wasLatched = l1Latched;
+        if (wasLatched) setL1(false);
+        else setL1(true, false);
       },
       () => {
-        raw[side] = false;
+        if (wasLatched) return;
+        // a quick tap keeps it on; holding it down releases it when you let go
+        if (performance.now() - t0 < 450) setL1(true, true);
+        else setL1(false);
       },
     );
   });
@@ -287,7 +321,7 @@
     el._set = set;
   });
 
-  /* ---------------- the screen answers the mouse too (Bebot, Vistas, ...) ---------------- */
+  /* ---------------- the screen answers the mouse too (Wisp, Vistas, ...) ---------------- */
   const queuePointer = (p) => {
     const queue = os.pointerEvents,
       last = queue[queue.length - 1];
@@ -468,8 +502,7 @@
     }
     if (k1 === "[") {
       e.preventDefault();
-      if (!raw.l1) os.edges.l1++;
-      raw.l1 = true;
+      if (!e.repeat) setL1(!l1Latched);
       return;
     }
     if (k1 === "]") {
@@ -495,7 +528,6 @@
     if (pi >= 0) setPad(pi, false, 1, "key");
     if (DIRS[e.key]) raw.dir[DIRS[e.key]] = false;
     if (e.key === "Enter") raw.select = false;
-    if (k1 === "[") raw.l1 = false;
     if (k1 === "]") raw.r1 = false;
     if (k1 in STICK_KEYS) {
       stickHeld.delete(k1);
@@ -520,7 +552,8 @@
       raw.dir[d] = false;
     });
     raw.select = false;
-    raw.l1 = raw.r1 = false;
+    raw.r1 = false;
+    setL1(false);
     stickHeld.clear();
     setStick(0, 0);
   }

@@ -6,7 +6,7 @@
     ["chop", "Chop"],
     ["turing_machine", "Turing Machine"],
     ["voltage", "Voltage"],
-    ["bebot", "Bebot"],
+    ["bebot", "Wisp"],
     ["vector_filter", "Vector Filter"],
     ["orbit", "Orbit"],
     ["constellation", "Constellation"],
@@ -14,13 +14,13 @@
     ["scope", "Scope"],
     ["radio", "Radio"],
     ["plaits", "Plaits"],
-    ["bloom", "Bloom"],
+    ["bloom", "Aster"],
     ["nebula", "Nebula"],
     ["beads", "Beads"],
     ["clouds", "Clouds"],
     ["chordsmith", "Chordsmith"],
     ["vistas", "Vistas"],
-    ["black-hole", "Black Hole"],
+    ["black-hole", "Umbra"],
     ["dexed", "Dexed"],
     ["pulsar", "Pulsar"],
     ["sorter", "Sorter"],
@@ -177,6 +177,40 @@
     N.node.port.postMessage({ type: "mute", value: false });
     N.selected = index;
     N.worker.postMessage({ type: "open", index });
+  };
+  // The ROVE sample pack (about 100 original loops and one-shots, ~30 MB) is only fetched the first time an app
+  // that uses a sample library (Chop, Sorter) is opened, then handed to the engine in small batches.
+  N.packState = { started: false, done: 0, total: 0 };
+  N.loadSamplePack = async () => {
+    const P = N.packState;
+    if (P.started) return;
+    P.started = true;
+    try {
+      const list = await fetch("assets/samples/samples.json").then((r) => r.json());
+      P.total = list.length;
+      let next = 0;
+      const batch = [];
+      const flush = async () => {
+        if (!batch.length) return;
+        const files = batch.splice(0);
+        await N.start();
+        N.worker.postMessage({ type: "import", files }, files.map((f) => f.data.buffer));
+      };
+      const pump = async () => {
+        while (next < list.length) {
+          const e = list[next++];
+          const data = new Uint8Array(await fetch(`assets/samples/${encodeURIComponent(e.folder)}/${encodeURIComponent(e.name)}`).then((r) => r.arrayBuffer()));
+          batch.push({ name: e.name, data, pack: true });
+          P.done++;
+          if (batch.length >= 6) await flush();
+        }
+      };
+      await Promise.all([pump(), pump(), pump()]);
+      await flush();
+    } catch (e) {
+      P.started = false;
+      N.status = "Sample pack unavailable: " + e.message;
+    }
   };
   N.import = async (files) => {
     await N.start();

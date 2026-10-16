@@ -8,7 +8,7 @@
 //!   bus exists: the app runtime (app_runtime.rs) reads its inbox every
 //!   frame and hands the held notes to the app exactly like a MIDI keyboard
 //!   (`Input::midi_keys`), on screen or not. So every instrument that
-//!   already plays from a keyboard plays from Bloom, Swarm or a sequencer
+//!   already plays from a keyboard plays from Aster, Swarm or a sequencer
 //!   too, and a new instrument gets all of them for free.
 //! - **Note sources** (manifest `note_outputs = [...]`) each hold a route:
 //!   their own built-in voices (`INTERNAL`), nothing (`NONE`, the notes only
@@ -597,7 +597,7 @@ mod tests {
         let bus = NoteBus::new();
         let a = bus.declare_instrument("voltage", "Voltage").unwrap();
         let b = bus.declare_instrument("plaits", "Plaits").unwrap();
-        let mut out = bus.register_source("Bloom");
+        let mut out = bus.register_source("Aster");
         assert!(out.internal(), "sources start on their own sound");
         out.set_route(a);
         out.note_on(60, 100);
@@ -648,11 +648,11 @@ mod tests {
     #[test]
     fn route_choices_skip_the_sources_own_app_and_offer_none() {
         let bus = NoteBus::new();
-        bus.declare_instrument("bloom", "Bloom");
+        bus.declare_instrument("bloom", "Aster");
         let v = bus.declare_instrument("voltage", "Voltage").unwrap();
         let r = bus.step_route(INTERNAL, 1, "bloom", true);
         assert_eq!(r, NONE);
-        assert_eq!(bus.step_route(r, 1, "bloom", true), v, "Bloom's own instrument is skipped");
+        assert_eq!(bus.step_route(r, 1, "bloom", true), v, "Aster's own instrument is skipped");
         assert_eq!(bus.step_route(v, 1, "bloom", true), INTERNAL, "wraps around");
         assert_eq!(bus.route_name(NONE), "None (signal only)");
     }

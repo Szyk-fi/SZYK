@@ -3,7 +3,7 @@
 //! another app's output (see audio_bus.rs, the same technique Beads/
 //! Clouds already use) into a rolling capture/delay buffer that every
 //! algorithm reads from with its own tap offsets. Feature set follows
-//! the real module's manual (ericasynths.lv, "Black Hole DSP II") as
+//! the real module's manual (ericasynths.lv, "Umbra DSP II") as
 //! closely as this sim's architecture allows:
 //!
 //! - All 24 real algorithms, each with its own 3 real parameters
@@ -291,7 +291,7 @@ struct Params {
 
 impl Params {
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Black Hole", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Umbra", modbus);
         Self {
             source: AtomicUsize::new(crate::audio_bus::NO_SOURCE),
             in_level: AtomicF32::new(0.5),
@@ -304,7 +304,7 @@ impl Params {
             clip: AtomicBool::new(false),
             patches: Mutex::new([SavedPatch::default(); NUM_ALGORITHMS]),
             waveform_snapshot: Mutex::new(Vec::new()),
-            bus_out: audio_bus.register("Black Hole"),
+            bus_out: audio_bus.register("Umbra"),
             mix_level,
             ext_mix_level,
         }
@@ -381,7 +381,7 @@ fn kit_config() -> KitConfig {
     }
 }
 
-// --- Black Hole's own palette: true void black with one searing
+// --- Umbra's own palette: true void black with one searing
 // accretion-disk ember -- the light that escapes from just outside
 // the event horizon, the only thing visible against total darkness.
 // Not a device-wide theme -- this app's own visual personality. ---
@@ -837,7 +837,7 @@ impl App for BlackHoleApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, BLACK_HOLE_TITLE);
-        Text::new("Black Hole", Point::new(16, 26), title).draw(fb).ok();
+        Text::new("Umbra", Point::new(16, 26), title).draw(fb).ok();
         let dim = MonoTextStyle::new(&SPLEEN_6X12, BLACK_HOLE_DIM);
         let rows = self.visible_rows();
         let display_rows: Vec<(String, String)> = rows
@@ -1507,7 +1507,7 @@ mod tests {
     fn a_loud_tapped_source_produces_audible_output() {
         let (mut app, audio_bus) = new_app();
         let source = audio_bus.register("Source");
-        app.params.source.store(1, Ordering::Relaxed); // Black Hole registers its own bus first (index 0) -- "Source" lands at 1.
+        app.params.source.store(1, Ordering::Relaxed); // Umbra registers its own bus first (index 0) -- "Source" lands at 1.
         *source.lock().unwrap() = vec![0.8; 512];
         app.params.dry_wet.set(1.0);
         app.params.param1.set(0.5);
@@ -1684,7 +1684,7 @@ mod tests {
         assert!(!app.params.clip.load(Ordering::Relaxed), "expected the clip indicator to clear on a quiet block");
     }
 
-    /// Black Hole must republish its own output on the audio bus.
+    /// Umbra must republish its own output on the audio bus.
     #[test]
     fn republishes_its_output_on_the_audio_bus() {
         let (mut app, audio_bus) = new_app();

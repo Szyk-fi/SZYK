@@ -23,13 +23,15 @@ let e,
 const frames = 256,
   inputs = [];
 const log = [];
+// the bundled sample pack is re-fetched on each visit, so it is not written to the browser's saved snapshot
+const ephemeral = new WeakSet();
 let persistTimer;
 function snapshot() {
   const files = [];
   function walk(dir, path) {
     for (const [name, node] of dir.contents) {
       if (node instanceof Directory) walk(node, path + "/" + name);
-      else files.push({ name: path + "/" + name, data: node.data.slice() });
+      else if (!ephemeral.has(node)) files.push({ name: path + "/" + name, data: node.data.slice() });
     }
   }
   for (const [dir, node] of root.dir.contents)
@@ -61,12 +63,19 @@ function restore(files) {
   }
 }
 
+// Three apps were renamed after the compiled engine was built; show their new names (JSON keys are left alone).
+const NAMES = [
+  [/\bBlack Hole\b(?!":)/g, "Umbra"], [/\bBLACK HOLE\b/g, "UMBRA"],
+  [/\bBloom\b(?!":)/g, "Aster"], [/\bBLOOM\b/g, "ASTER"],
+  [/\bBebot\b(?!":)/g, "Wisp"], [/\bBEBOT\b/g, "WISP"],
+];
+const rename = (t) => (/Bloom|BLOOM|Bebot|BEBOT|Black Hole|BLACK HOLE/.test(t) ? NAMES.reduce((a, [re, to]) => a.replace(re, to), t) : t);
 function state(draw = true) {
   if (selected < 0) return;
   const p = e.rove_state(),
     n = e.rove_state_len(),
     s = JSON.parse(
-      new TextDecoder().decode(new Uint8Array(e.memory.buffer, p, n)),
+      rename(new TextDecoder().decode(new Uint8Array(e.memory.buffer, p, n))),
     );
   let image = null;
   if (draw) {
@@ -204,10 +213,13 @@ self.onmessage = async ({ data: m }) => {
         }
         const files = dir.contents;
         const safe = f.name.replace(/[\x00/\\]/g, "_");
+        // the same sample pack file arriving again (a second visit restored from the snapshot) is not a new file
+        if (f.pack && files.has(safe) && files.get(safe).data?.length === f.data.length) continue;
         let name = safe,
           n = 2;
         while (files.has(name)) name = `${n++}-${safe}`;
         const file = new File(f.data);
+        if (f.pack) ephemeral.add(file);
         files.set(name, file);
         if (folder === "media")
           root.dir.contents.get("samples").contents.set(name, file);

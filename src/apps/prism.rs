@@ -2,7 +2,7 @@
 //! Microcosm pedal -- not a clone of it (no access to, or interest in,
 //! their firmware internals; this is built from the manual's
 //! documented *behavior* plus standard, publicly-known DSP
-//! techniques, same as Madness/Bloom/Pam's were built "in the spirit
+//! techniques, same as Madness/Aster/Pam's were built "in the spirit
 //! of" their references). Microcosm is a processor, not a voice: like
 //! Clouds, it has no microphone input in this sim, so its signal comes
 //! from the shared AudioBus (see audio_bus.rs) via an input mixer,
@@ -143,7 +143,7 @@ use std::sync::{Arc, Mutex};
 
 /// Fixed capacity for input slots -- storage only; how many are
 /// actually shown/used follows `AudioBus::len()` live, same pattern
-/// Clouds/Bloom/Pam's use. Was 8, which silently dropped any app
+/// Clouds/Aster/Pam's use. Was 8, which silently dropped any app
 /// registered after the 8th (alphabetically, already losing Tape and
 /// Voltage) from this app's input list -- bumped with real headroom
 /// so the next few apps added to `apps/` don't quietly hit the same

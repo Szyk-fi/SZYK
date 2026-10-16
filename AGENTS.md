@@ -183,6 +183,31 @@ Remove your line when you're done.
   Optimized home build passes and the simulator is open with the real library.
 
 
+### 2026-10-17: Claude: Max's flagship pass (renames, Aster defaults, L1 latch, sample pack, Dexed bank, Chop)
+- **Renamed (display names only; ids, file names, `BlackHole`-style identifiers unchanged): Bloom -> Aster,
+  Bebot -> Wisp, Black Hole -> Umbra.** Done by a string/comment/markdown-only rewrite of `src/`, `apps/*/manifest.toml`,
+  `docs/`, `examples/`, `site/js`. References that credit the inspiring apps (Harmony Bloom, Erica Synths Black
+  Hole, Normalware's Bebot, Madness's history) were kept. Saved mixer/route settings keyed by the old names will not
+  match. `site/native/src/` (the snapshot the wasm is built from) was NOT touched; the site shows the new names
+  by renaming the engine's state text in `site/js/workers/native-host.js`. A wasm rebuild after `sync_sources.py`
+  will pick the new names up for real (cargo check and registry/bloom tests pass).
+- Aster: new airy default (7 dots, 5 gates, offsets, pentatonic, Modal voice, 3 octaves, long decay), moving dots
+  half size in Rust (`bloom.rs`), Slint (`bloom_panel.slint`) and the site. Pattern 0 is now "Halo". The site's wasm
+  still has the old defaults, so `site/js/apps/native.js` steps the same controls once on first open.
+- L1 latches: tap to latch, tap again to release (site: quick tap latches, long press is momentary; Slint
+  `device_frame.slint`: pure toggle). R1 unchanged.
+- Dexed: new original 32-voice bank `dx7_presets/Factory ROVE Voices/ROVEFACT.SYX` (`tools/make_dx7_bank.py`),
+  loads before the Giorgio Robino bank; also bundled for the site.
+- ROVE sample pack: 100 original synthesised samples (hip-hop break loops, drum shots, Italian-cinema-style library
+  loops, instrument one-shots, textures) from `tools/make_sample_pack.mjs` into `samples/Samples/ROVE Pack`
+  (gitignored, scanned by Chop/Sorter) and `site/assets/samples` (gitignored; deployed from disk; the site fetches
+  it the first time Chop or Sorter opens). Chop on the site opens with a hip-hop kit on the pads and a boom-bap loop
+  as backing, and has a new Play view and library list.
+- Site: Constellation draws the engine's real line geometry; Orbit redrawn as rings.
+- NOT committed (other work in progress in the same files; my edits are in them): docs/USER_MANUAL.md,
+  examples/slint_common/{bloom_panel,device_frame}.slint, examples/slint_common/instrument_preview.rs,
+  examples/slint_home_live.rs, src/app.rs, src/apps/bebot/mod.rs.
+
 ### 2026-10-16: Claude: fresh instrument windows replace the native pixel panels
 - New site/js/apps/native-fresh.js draws the right-hand window for 15 apps (Plaits, Clouds, Black Hole, Dexed,
   Nebula, Bloom, Pulsar, Voltage, Constellation, Dream, Orbit, Radio, Beads, Turing Machine, Vistas) from the

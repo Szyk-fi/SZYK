@@ -1,5 +1,5 @@
 //! The master mixer: one channel strip per app that actually produces
-//! audio (Plaits, Sequencer, Bloom, Madness, Clouds, Prism -- anything
+//! audio (Plaits, Sequencer, Aster, Madness, Clouds, Prism -- anything
 //! that calls `mixer_bus.register` alongside its `audio_bus.register`,
 //! discovered live the same way Clouds/Prism enumerate their own input
 //! mixers, not a hardcoded list here), plus one final Master Volume
@@ -15,7 +15,7 @@
 //!
 //! A channel's fader only affects what reaches the device output, not
 //! what that app publishes to audio_bus.rs for another app (Clouds,
-//! Prism) to tap -- so turning Bloom down in here doesn't also starve
+//! Prism) to tap -- so turning Aster down in here doesn't also starve
 //! Prism of signal if Prism happens to be granulating it.
 
 use crate::app::{App, Input};

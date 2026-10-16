@@ -1,5 +1,10 @@
 [
   {
+    "name": "dx7_presets/Factory ROVE Voices/ROVEFACT.SYX",
+    "url": "assets/dx7/ROVEFACT.SYX",
+    "sha256": "9477d0094c0a082e62e79847aaa71d7e4b20ed480091a900c8fbd37db6077ef0"
+  },
+  {
     "name": "dx7_presets/Giorgio Robino/PERCDANZ.SYX",
     "url": "assets/native/bundled/0-PERCDANZ.SYX",
     "sha256": "55ef54f96c3d440b45ef31ef7ad995e1dd010dc0fd1719d811a0fe250cf5dc91"

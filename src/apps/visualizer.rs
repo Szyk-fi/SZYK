@@ -25,7 +25,7 @@ const BEAT_THRESHOLD: f32 = 0.5;
 // this app was designed around from the start (see the module doc
 // comment), now actually applied to the real device screen instead
 // of only its Slint live-preview panel. Shares its exact hues with
-// Bloom's own cream/orange redesign -- both apps are explicitly
+// Aster's own cream/orange redesign -- both apps are explicitly
 // TE-inspired, so a shared family here is deliberate, not an
 // oversight. ---
 

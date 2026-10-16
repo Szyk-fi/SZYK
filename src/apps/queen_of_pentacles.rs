@@ -102,7 +102,7 @@ const RANGE_NAMES: [&str; 2] = ["Unipolar", "Bipolar"];
 /// `QueenOfPentaclesProcessor::process` -- this module free-runs at
 /// its own Rate, not once per audio sample), converted to connected
 /// line-segment geometry (see `crate::app::polyline_segments`, the
-/// same technique Beads/Black Hole use for their oscilloscopes)
+/// same technique Beads/Umbra use for their oscilloscopes)
 /// instead of drawn directly. That single line is genuinely the most
 /// honest way to show a 1D chaotic map's behavior: at low Chaos it
 /// visibly flattens into a fixed point or a short repeating stair-

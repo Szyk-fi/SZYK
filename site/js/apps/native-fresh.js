@@ -124,19 +124,44 @@
     if (ln) text(g, ln, x, yy, size, col);
   };
 
+  // The engine's own geometry for these visuals: seven numbers per segment (x1, y1, x2, y2 in 0..1, opacity,
+  // palette blend, width). Draw them as lines, tinted along blue, mint and apricot.
+  const TINT = [[111, 159, 255], [155, 240, 208], [255, 180, 138]];
+  const tint = (t) => {
+    const k = clamp(t, 0, 1) * 2, i = Math.min(1, Math.floor(k)), f = k - i, a = TINT[i], b = TINT[i + 1];
+    return `rgb(${Math.round(a[0] + (b[0] - a[0]) * f)},${Math.round(a[1] + (b[1] - a[1]) * f)},${Math.round(a[2] + (b[2] - a[2]) * f)})`;
+  };
+  const segments = (g, L, x, y, w, h) => {
+    g.save();
+    g.beginPath(); g.rect(x, y, w, h); g.clip();
+    g.lineCap = "round";
+    for (let n = 0; n + 6 < L.length; n += 7) {
+      g.globalAlpha = clamp(L[n + 4], 0.05, 1);
+      g.strokeStyle = tint(L[n + 5]);
+      g.lineWidth = clamp(L[n + 6] * 0.85, 0.6, 3);
+      g.beginPath();
+      g.moveTo(x + L[n] * w, y + L[n + 1] * h);
+      g.lineTo(x + L[n + 2] * w, y + L[n + 3] * h);
+      g.stroke();
+    }
+    g.restore();
+  };
+
   const collection = (g, s, c, title) => {
+    const lines = c.visual_lines && c.visual_lines.length >= 7, vh = lines ? 104 : 74, dy = vh - 74;
     head(g, title, c.instrument || "", c.source && c.source !== "none" ? "SOURCE · " + c.source : "");
-    frame(g, 14, 76, W - 28, 74);
-    line(g, c.wave, 18, 80, W - 36, 66);
-    mono(g, "SPECTRUM", 14, 166, 10, DIM);
-    bars(g, c.spectrum, 14, 174, W - 28, 36);
-    mono(g, "VOICES", 14, 228, 10, DIM);
+    frame(g, 14, 76, W - 28, vh, !lines);
+    if (lines) segments(g, c.visual_lines, 14, 76, W - 28, vh);
+    else line(g, c.wave, 18, 80, W - 36, 66);
+    mono(g, "SPECTRUM", 14, 166 + dy, 10, DIM);
+    bars(g, c.spectrum, 14, 174 + dy, W - 28, 36 - (lines ? 12 : 0));
+    mono(g, "VOICES", 14, 228 + dy - (lines ? 12 : 0), 10, DIM);
     (c.levels || []).slice(0, 16).forEach((v, n) => {
-      const x = 14 + n * 14.6;
-      rr(g, x, 236, 11, 22, 2.5, "#16223a");
-      if (v > 0.02) rr(g, x, 236 + 22 * (1 - clamp(v, 0, 1)), 11, 22 * clamp(v, 0, 1), 2.5, ACC);
+      const x = 14 + n * 14.6, y = 236 + dy - (lines ? 12 : 0), hh = lines ? 18 : 22;
+      rr(g, x, y, 11, hh, 2.5, "#16223a");
+      if (v > 0.02) rr(g, x, y + hh * (1 - clamp(v, 0, 1)), 11, hh * clamp(v, 0, 1), 2.5, ACC);
     });
-    mono(g, (c.status || "").slice(0, 38), 14, 268, 9, DIM);
+    if (!lines) mono(g, (c.status || "").slice(0, 38), 14, 268, 9, DIM);
   };
 
   const fresh = {
@@ -192,12 +217,17 @@
     },
     bloom(g, s) {
       const b = s.extra.Bloom, cx = W / 2, cy = 158, r = 92;
-      head(g, "PATTERN", b.pattern_name, `SHAPE ${b.shape_index + 1} · ${b.running ? "RUNNING" : "STOPPED"}`);
+      head(g, "ASTER · PATTERN", b.pattern_name, `SHAPE ${b.shape_index + 1} · ${b.running ? "RUNNING" : "STOPPED"}`);
       g.strokeStyle = LINE; g.lineWidth = 1;
       g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
       b.outer.forEach(([x, y]) => { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + x * r, cy + y * r); g.stroke(); });
       b.outer.forEach(([x, y, on]) => { g.beginPath(); g.arc(cx + x * r, cy + y * r, 5, 0, 7); g.fillStyle = on ? ACC : "#2c4264"; g.fill(); });
-      b.inner.forEach(([x, y, on, sz]) => { g.beginPath(); g.arc(cx + x * r, cy + y * r, clamp((sz || 0.03) * r, 2, 9), 0, 7); g.fillStyle = on ? ACC2 : "#42597d"; g.fill(); });
+      // the 4th value is the dot's distance from the centre (not a size); dots are small, the last hit glows
+      b.inner.forEach(([x, y, lit, frac]) => {
+        g.beginPath(); g.arc(cx + x * r, cy + y * r, lit ? 3.4 : 1.7, 0, 7);
+        g.fillStyle = lit ? HOT : frac < 0.5 ? "#84bea1" : ACC2; g.fill();
+        if (lit) { g.beginPath(); g.arc(cx + x * r, cy + y * r, 7, 0, 7); g.strokeStyle = "rgba(255,139,124,.45)"; g.lineWidth = 1; g.stroke(); }
+      });
     },
     pulsar(g, s) {
       const p = s.extra.Pulsar;
@@ -274,21 +304,25 @@
     constellation: (g, s) => collection(g, s, s.extra.Collection, "CONSTELLATION"),
     dream: (g, s) => collection(g, s, s.extra.Collection, "DREAM"),
     orbit(g, s) {
-      const c = s.extra.Collection, cx = W / 2, cy = 150, r = 88;
+      // Sixteen voices on four rings (the pad rows are the ring divisions /1 /4 /7 /10); a voice's angle is its phase.
+      const c = s.extra.Collection, cx = W / 2, cy = 142, ph = c.voice_phases || [], lv = c.levels || [];
       head(g, "ORBIT", c.instrument || "", c.playing ? "PLAYING" : "STOPPED");
-      g.strokeStyle = LINE; g.lineWidth = 1;
-      g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
-      const ph = c.voice_phases || [];
-      ph.forEach((p, n) => {
-        const a = p * Math.PI * 2 - Math.PI / 2, rr2 = r - (n % 4) * 14 - 10;
-        g.beginPath(); g.arc(cx + Math.cos(a) * rr2, cy + Math.sin(a) * rr2, 4, 0, 7);
-        g.fillStyle = c.pads && c.pads[n] ? ACC : "#42597d"; g.fill();
-      });
-      (c.levels || []).slice(0, 16).forEach((v, n) => {
-        const x = 14 + n * 14.6;
-        rr(g, x, 250, 11, 18, 2.5, "#16223a");
-        if (v > 0.02) rr(g, x, 250 + 18 * (1 - clamp(v, 0, 1)), 11, 18 * clamp(v, 0, 1), 2.5, ACC);
-      });
+      for (let row = 0; row < 4; row++) {
+        const r = 32 + row * 21;
+        g.strokeStyle = row === 3 ? LINE : GRID; g.lineWidth = 1;
+        g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
+        mono(g, ["/1", "/4", "/7", "/10"][row], cx + 3, cy - r + 8, 8, "#4b5b7c");
+      }
+      g.beginPath(); g.arc(cx, cy, 7, 0, 7); g.fillStyle = "#2c4264"; g.fill();
+      g.beginPath(); g.arc(cx, cy, 3, 0, 7); g.fillStyle = ACC2; g.fill();
+      for (let n = 0; n < 16; n++) {
+        const row = Math.floor(n / 4), r = 32 + row * 21, a = (ph[n] || 0) * Math.PI * 2 - Math.PI / 2;
+        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r, on = c.pads && c.pads[n], l = clamp(lv[n] || 0, 0, 1);
+        if (on) { g.strokeStyle = "rgba(111,159,255,.25)"; g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.stroke(); }
+        if (l > 0.05) { g.beginPath(); g.arc(x, y, 4 + l * 7, 0, 7); g.fillStyle = `rgba(155,188,255,${0.12 + l * 0.2})`; g.fill(); }
+        g.beginPath(); g.arc(x, y, on ? 3.4 : 2, 0, 7); g.fillStyle = on ? (l > 0.3 ? HOT : ACC) : "#42597d"; g.fill();
+      }
+      mono(g, "ORBITS · VOICES AS RINGS", 14, 262, 9, DIM);
     },
     radio(g, s) {
       const c = s.extra.Collection;

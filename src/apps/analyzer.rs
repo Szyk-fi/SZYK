@@ -592,7 +592,7 @@ impl AudioProcessor for AnalyzerProcessor {
 
 #[cfg(test)] mod routing_tests {
  use super::*;
- #[test] fn bus_input_is_measured_without_monitor_or_demo_leak(){let bus=Arc::new(AudioBus::new());let signal=bus.register("Bloom");*signal.lock().unwrap()=vec![0.25;512];let mut app=AnalyzerApp::with_audio_bus(bus);app.shared.source.store(0,Ordering::Relaxed);let mut dsp=app.audio_processor().unwrap();let mut out=[0.;1024];dsp.process(&mut out,2,48000.);assert!(out.iter().all(|x|*x==0.));assert!(app.waveform_samples().iter().any(|x|*x==0.25));signal.lock().unwrap().fill(0.);for _ in 0..3{dsp.process(&mut out,2,48000.);}assert!(app.waveform_samples().iter().all(|x|*x==0.));}
+ #[test] fn bus_input_is_measured_without_monitor_or_demo_leak(){let bus=Arc::new(AudioBus::new());let signal=bus.register("Aster");*signal.lock().unwrap()=vec![0.25;512];let mut app=AnalyzerApp::with_audio_bus(bus);app.shared.source.store(0,Ordering::Relaxed);let mut dsp=app.audio_processor().unwrap();let mut out=[0.;1024];dsp.process(&mut out,2,48000.);assert!(out.iter().all(|x|*x==0.));assert!(app.waveform_samples().iter().any(|x|*x==0.25));signal.lock().unwrap().fill(0.);for _ in 0..3{dsp.process(&mut out,2,48000.);}assert!(app.waveform_samples().iter().all(|x|*x==0.));}
 }
 
 #[cfg(test)] mod monitoring_lifecycle_tests {use super::*;#[test]fn only_explicit_monitoring_keeps_analyzer_awake(){let app=AnalyzerApp::with_audio_bus(Arc::new(AudioBus::new()));assert!(!app.needs_background_audio());app.set_monitor(true);assert!(app.needs_background_audio());app.set_monitor(false);assert!(!app.needs_background_audio());}}

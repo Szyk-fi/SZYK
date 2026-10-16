@@ -86,8 +86,8 @@ For sample/drum apps, notes trigger whichever sounds those apps already map.
 In ROVE, choose any installed MIDI instrument in the **MIDI ARM** selector
 below the console. One instrument is armed at a time, independently of the
 app being edited. The selector remains visible even on full-screen apps and
-lists instruments without opening them all. For example, arm Bebot, then open
-Beads: the keyboard and pads keep playing Bebot while the controls edit Beads.
+lists instruments without opening them all. For example, arm Wisp, then open
+Beads: the keyboard and pads keep playing Wisp while the controls edit Beads.
 Beads' input-source setting chooses which audio it processes.
 
 The red **DISARM** button stops keyboard/pad input. **MIDI disarmed** in the
@@ -97,7 +97,7 @@ arms the visible instrument. Choosing another instrument reassigns the arm.
 On Push, open an instrument and press **lower display button 2** to arm it.
 Browse to any other app; all eight encoders edit that app while the pads keep
 playing the armed instrument. The display names both, for example
-`EDIT: Beads | MIDI/PADS: Bebot [ARM]`. Lower button 2 lights red when armed;
+`EDIT: Beads | MIDI/PADS: Wisp [ARM]`. Lower button 2 lights red when armed;
 press it again to disarm. It is independent of the app's F2 pad-layer function.
 
 To choose a different playing app from any screen, hold Shift and press lower
@@ -170,9 +170,9 @@ Validation on 2026-10-15: the permitted regression run passed 1,290 tests
 Norns bundled-script test were excluded. Tests cover every registered MIDI
 instrument being armable without opening it, independent controls, held notes,
 reassignment, disarm, external MIDI note-off and hidden-instrument lifecycle.
-A native Push integration test plays real Bebot DSP while changing Beads
+A native Push integration test plays real Wisp DSP while changing Beads
 parameters, then verifies note release. The full Slint launcher builds; its
-headless selector test invokes the real callbacks, plays a cold hidden Bebot
+headless selector test invokes the real callbacks, plays a cold hidden Wisp
 and verifies Disarm and Follow screen. ROVE and native Push previews were
 rendered and visually inspected.
 Applying to Max's existing checkout was blocked by this session's filesystem

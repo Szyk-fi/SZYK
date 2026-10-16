@@ -367,7 +367,7 @@ fn render_diagnostic_wav(engine: &audio::ActiveProcessor, apps: &mut [(String, B
     let driven = std::env::var("PORTAMAX_APP").ok().and_then(|name| apps.iter().position(|(n, _)| n.eq_ignore_ascii_case(&name)));
     if let Some(i) = driven {
         apps[i].1.on_enter();
-        // Apps with a real transport (Bloom/Madness/Sequencer/Nebula/
+        // Apps with a real transport (Aster/Madness/Sequencer/Nebula/
         // Tape) are driven by starting it, since their sound doesn't
         // come from the grid at all; apps played via the pad grid
         // (Cascade/Voltage/Plaits/Synth) are driven by holding pad 0

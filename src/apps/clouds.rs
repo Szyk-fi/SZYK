@@ -5,7 +5,7 @@
 //! incoming audio signal. Since this sim has no microphone input, that
 //! signal comes from the shared AudioBus (see audio_bus.rs) instead --
 //! an **input mixer** blends together the live output of any other app
-//! that publishes to the bus (Plaits, Sequencer, Bloom), each with its
+//! that publishes to the bus (Plaits, Sequencer, Aster), each with its
 //! own level, before feeding the result into the granular engine.
 //! Those mixer levels are themselves modulation targets (see
 //! modbus.rs), same as every other continuous knob here.
@@ -40,7 +40,7 @@ use std::sync::{Arc, Mutex};
 
 /// Fixed capacity for input slots -- storage only; how many are
 /// actually shown/used follows `AudioBus::len()` live (see
-/// `group_leaves`), the same way Pam's/Bloom query `ModBus` live
+/// `group_leaves`), the same way Pam's/Aster query `ModBus` live
 /// rather than snapshotting a count at construction (apps register
 /// into these buses in an order this app can't control, and more can
 /// be dropped into `apps/` later). This just needs to comfortably
@@ -645,7 +645,7 @@ impl App for CloudsApp {
         }
 
         // --- Right: live output monitor, same scrolling-waveform
-        // technique as Plaits'/Pam's/Bloom's panels. ---
+        // technique as Plaits'/Pam's/Aster's panels. ---
         let panel_x = 400;
         let panel_y = 44;
         let panel_w = 220;

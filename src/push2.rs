@@ -1730,7 +1730,7 @@ mod app_integration_tests {
         registry.build(&[
             crate::manifest::AppManifest {
                 id: "bebot".into(),
-                name: "Bebot".into(),
+                name: "Wisp".into(),
                 notes_in: true,
                 ..Default::default()
             },
@@ -1798,14 +1798,14 @@ mod app_integration_tests {
         }
         assert!(
             held_energy > 0.01,
-            "Bebot must keep sounding while Beads is edited"
+            "Wisp must keep sounding while Beads is edited"
         );
         assert_ne!(
             apps[1].1.controller_settings().unwrap()[mix].value,
             controls[mix].value
         );
         assert_eq!(apps[0].1.instrument_settings(), before_bebot);
-        assert_eq!(h.performance_name, "Bebot");
+        assert_eq!(h.performance_name, "Wisp");
         assert!(h.performance_pinned);
         c.push2
             .lock()
@@ -1822,7 +1822,7 @@ mod app_integration_tests {
         }
         assert!(
             last_energy < held_energy * 0.01,
-            "the release must reach hidden Bebot"
+            "the release must reach hidden Wisp"
         );
     }
     #[test]
@@ -2174,7 +2174,7 @@ mod preview_tests {
         }
         let registry = crate::registry::Registry::new(super::app_integration_tests::context());
         let mut apps = registry.build(&crate::manifest::discover(std::path::Path::new("apps")));
-        let bebot = apps.iter().position(|(n, _)| n == "Bebot").unwrap();
+        let bebot = apps.iter().position(|(n, _)| n == "Wisp").unwrap();
         let beads = apps.iter().position(|(n, _)| n == "Beads").unwrap();
         apps[beads].1.on_enter();
         apps[beads].1.tick(&Input::default());

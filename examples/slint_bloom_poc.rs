@@ -1,6 +1,6 @@
 //! Same scoping-only exercise as the other `slint_*_poc.rs` examples,
 //! in the same hardware chrome/enclosure (`slint_common/device_frame.
-//! slint`) -- Bloom: a fixed circle with 8 outer trigger-reference
+//! slint`) -- Aster: a fixed circle with 8 outer trigger-reference
 //! dots on its boundary and a handful of inner dots orbiting their
 //! own concentric rings (pitch) -- see bloom.rs's own `draw()`.
 //!
@@ -8,7 +8,7 @@
 //!     cargo run --example slint_bloom_poc
 //! Or headless: SLINT_RENDER_PNG=/tmp/out.png cargo run --example slint_bloom_poc
 //!
-//! Static dot positions -- not wired to the real Bloom app's clock/
+//! Static dot positions -- not wired to the real Aster app's clock/
 //! orbit simulation. See slint_launcher_poc.rs's doc comment for the
 //! fuller "why Slint" / "why this text size" context.
 
@@ -16,7 +16,7 @@ slint::slint! {
     import { DeviceFrame, BarSegment } from "slint_common/device_frame.slint";
 
     export component BloomScreen inherits DeviceFrame {
-        app-name: "BLOOM";
+        app-name: "ASTER";
         bar: [
             { label: "F1  HOME", active: false },
             { label: "F2  STOP", active: true },

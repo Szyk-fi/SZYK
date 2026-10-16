@@ -13,7 +13,7 @@
 //! with its own arrow-key-driven navigation, which meant "how do I move
 //! around a menu" had two different answers depending which app you
 //! were in. Each device is its own action-only leaf (press to select
-//! it), the same "press to act" idiom Bloom's Randomize/Clouds'
+//! it), the same "press to act" idiom Aster's Randomize/Clouds'
 //! Trigger already use, rather than a special selection mechanism.
 
 use crate::app::{App, Input, SlintExtra, ThemeExtra};

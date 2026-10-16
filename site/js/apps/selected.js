@@ -317,7 +317,7 @@
     },
     {
       id: "black-hole",
-      name: "Black Hole",
+      name: "Umbra",
       pal: P("#12131b", "#efe8f2", "#cdb7ff", "#9b91aa"),
     },
   ].forEach((d) =>

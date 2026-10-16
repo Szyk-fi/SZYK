@@ -10,6 +10,7 @@
   N.apps.forEach(([id, name, dspOnly], index) => {
     if (dspOnly) return;
     R.replaceApp(id, {
+      name,
       desc: "Original ROVE app compiled to WebAssembly, with shared audio, note and modulation routing.",
       create(os) {
         const i = {
@@ -35,15 +36,66 @@
         const call = (fn, ...args) =>
             N.worker?.postMessage({ type: "command", index, fn, args }),
           action = (n, v = 0) => call("rove_touch", n, v);
+        // The compiled engine still has the old factory settings, so apps with a new house default are nudged
+        // there once, the first time they open, by stepping the same controls a player would.
+        const waiters = [];
+        const SHAPE_DEFAULTS = (n) => [
+          [`Shape ${n} /Dots`, 7], [`Shape ${n} /Outer Dots`, 5], [`Shape ${n} /Outer 3 Active`, "off"], [`Shape ${n} /Dot Angle Offset`, 11],
+          [`Shape ${n} /Ring Rotation`, 25], [`Shape ${n} /Outer Angle Offset`, 4], [`Shape ${n} /Main scale`, "Major pentatonic"], [`Shape ${n} /Octave Range`, "3 oct"],
+          [`Shape ${n} /Speed`, 0.16], [`Shape ${n} /Probability`, 85], [`Shape ${n} /Vel Min`, 0.4],
+          [`Shape ${n} /Voice`, "Modal"], [`Shape ${n} /Timbre`, 0.6], [`Shape ${n} /Decay`, 0.72],
+        ];
+        // shape 1 last, so the screen is left on it
+        const HOUSE_DEFAULTS = { bloom: [...SHAPE_DEFAULTS(3), ...SHAPE_DEFAULTS(2), ...SHAPE_DEFAULTS(1)] };
+        const norm = (t) => String(t).replace(/\s+/g, "");
+        const seek = async (label, target) => {
+          let last = 0,
+            prev = 0,
+            sdir = 1;
+          for (let n = 0; n < 40; n++) {
+            const list = i.state?.controls || [];
+            const at = list.findIndex((c) => norm(c.label) === norm(label));
+            if (at < 0) return;
+            const cur = list[at].value;
+            const num = parseFloat(cur);
+            if (typeof target === "string" ? cur === target : Math.abs(num - target) <= Math.max(0.011, Math.abs(target) * 0.04)) return;
+            const dir = typeof target === "number" && !Number.isNaN(num) ? Math.sign(target - num) : sdir;
+            if (last && dir !== last) {
+              // stepped past it (the control moves in coarse steps): keep whichever side was closer
+              if (typeof target === "number" && Math.abs(prev - target) < Math.abs(num - target)) call("rove_adjust", at, last * -1);
+              return;
+            }
+            prev = num;
+            last = dir;
+            call("rove_adjust", at, dir);
+            // wait for the engine to report the change (a state message may arrive from before the step)
+            for (let w = 0; w < 12; w++) {
+              await new Promise((res) => { waiters.push(res); setTimeout(res, 60); });
+              if ((i.state?.controls || [])[at]?.value !== cur) break;
+            }
+            // an on/off switch only moves one way per direction: if nothing changed, try the other way
+            if (typeof target === "string" && (i.state?.controls || [])[at]?.value === cur) sdir = -sdir;
+          }
+        };
+        const applyHouseDefaults = async () => {
+          for (const [label, target] of HOUSE_DEFAULTS[id] || []) await seek(label, target);
+        };
         const listen = (m) => {
           if (m.state.id !== id) return;
           i.state = m.state;
+          waiters.splice(0).forEach((r) => r());
+          if (!i.houseDone && HOUSE_DEFAULTS[id] && m.state.controls?.length) {
+            i.houseDone = true;
+            applyHouseDefaults();
+          }
           i.status = "";
           if (m.image && i.skip > 0) i.skip--;
           else if (m.image) ctx.putImageData(new ImageData(m.image, 640, 360), 0, 0);
         };
         N.listeners.add(listen);
         i.enter = () => {
+          window.dispatchEvent(new Event("rove-release-l1"));
+          if (id === "chop" || id === "sorter") N.loadSamplePack();
           i.skip = 2; // the worker may still send the previous app's last frame
           ctx.fillStyle = "#0e1628";
           ctx.fillRect(0, 0, 640, 360);
@@ -95,8 +147,51 @@
         const hit = (p) =>
           i.regions.find((r) => !r.xy && !r.wave && !r.map && contains(r, p)) ||
           i.regions.find((r) => contains(r, p));
+        // A fresh Chop opens with a hip-hop kit on the pads and a boom-bap loop as its backing beat, once the sample
+        // pack has arrived, so there is something to play straight away.
+        const KIT = ["Kick Boom", "Kick Dusty", "Snare Boom Bap", "Snare Dusty", "Hat Closed Crisp", "Hat Open Long", "Clap Classic", "Rim Click",
+          "Tom Mid", "Cymbal Crash", "Shaker Short", "Conga Low", "808 Bass F1", "Rhodes Stab Cm7", "Vibes C4", "Brass Stab Bb"];
+        const loadKit = async () => {
+          i.kitLoading = true;
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          const find = (nm) => {
+            const c = i.state.extra.Chop;
+            const row = c.library_files.findIndex((f) => f.endsWith("/" + nm + ".wav"));
+            return row < 0 ? null : (c.library_ids[row] ?? row);
+          };
+          for (let p = 0; p < 16; p++) {
+            const fid = find(KIT[p]);
+            if (fid == null) continue;
+            call("rove_pad", p, 1);
+            await wait(40);
+            call("rove_pad", p, 0);
+            await wait(120);
+            action(2049, fid);
+            await wait(120);
+            action(2044);
+            await wait(250);
+          }
+          const bid = find("Boom Bap Dusty A 84 BPM");
+          if (bid != null) {
+            action(2049, bid);
+            await wait(150);
+            action(2047);
+          }
+          call("rove_pad", 0, 1);
+          await wait(40);
+          call("rove_pad", 0, 0);
+          i.kitDone = true;
+        };
         i.tick = (inp) => {
           if (!i.state) return;
+          if (id === "chop" && !i.kitDone && !i.kitLoading && N.packState.total && N.packState.done === N.packState.total) {
+            const c = i.state.extra?.Chop,
+              n = c?.library_files.length || 0,
+              now = performance.now();
+            // wait until the engine has finished scanning the new files (the list stops growing)
+            if (n !== i.libCount) { i.libCount = n; i.libSince = now; }
+            else if (n >= 100 && now - i.libSince > 1500 && !c.loaded.some(Boolean)) loadKit();
+          }
           for (let p = 0; p < 16; p++) {
             if (inp.held[p] !== i.prev[p])
               call("rove_pad", p, inp.held[p] ? 1 : 0);
@@ -193,7 +288,7 @@
                   0,
                   Math.max(
                     0,
-                    listCount() - (i.mode === "patch" || i.library ? 4 : 6),
+                    listCount() - (i.mode === "patch" ? 4 : i.library ? 5 : 6),
                   ),
                 );
                 g.last = p;
@@ -214,7 +309,7 @@
             0,
             Math.max(
               0,
-              listCount() - (i.mode === "patch" || i.library ? 4 : 6),
+              listCount() - (i.mode === "patch" ? 4 : i.library ? 5 : 6),
             ),
           );
         };
@@ -318,23 +413,30 @@
             P.dim,
           );
           const files = e.library_files || [];
-          i.scroll = clamp(i.scroll, 0, Math.max(0, files.length - 4));
-          for (let n = 0; n < 4; n++) {
+          i.scroll = clamp(i.scroll, 0, Math.max(0, files.length - 5));
+          for (let n = 0; n < 5; n++) {
             const row = n + i.scroll;
             if (row >= files.length) break;
-            const y = 94 + n * 42,
-              selected = e.library_selected === (e.library_ids[row] ?? row);
-            fb.roundRect(12, y, 612, 35, 5, selected ? "#294a78" : "#192640");
-            text(fb, files[row].slice(0, 76), 24, y + 17, 14);
+            const y = 92 + n * 36,
+              selected = e.library_selected === (e.library_ids[row] ?? row),
+              base = files[row].split("/").pop().replace(/\.[a-z0-9]+$/i, ""),
+              bpm = /(\d{2,3}) BPM$/i.exec(base),
+              name = base.replace(/ \d{2,3} BPM$/i, "");
+            fb.roundRect(12, y, 612, 31, 6, selected ? "#294a78" : "#192640");
+            text(fb, name.slice(0, 54), 24, y + 16, 14, selected ? "#ffffff" : P.ink);
+            if (bpm) {
+              fb.roundRect(556, y + 6, 56, 19, 9, selected ? "#6f9fff" : "#26395c");
+              text(fb, `${bpm[1]} BPM`, 584, y + 16, 10, selected ? "#10182f" : P.dim, "center");
+            }
             i.regions.push({
               x: 12,
               y,
               w: 612,
-              h: 35,
+              h: 31,
               fn: () => action(2049, e.library_ids[row] ?? row),
             });
           }
-          scrollbar(fb, files.length, 4);
+          scrollbar(fb, files.length, 5);
           if (!files.length)
             text(
               fb,
@@ -410,67 +512,69 @@
             return;
           }
           if (e.view === 0) {
-            text(fb, `BANK ${e.bank + 1} / ${e.banks}`, 16, 83, 14);
-            button(fb, "‹", 171, 70, 34, () => action(2003, -1));
-            button(fb, "›", 211, 70, 34, () => action(2003, 1));
-            button(fb, "+ BANK", 251, 70, 90, () => action(2040));
-            button(fb, "ERASE…", 351, 70, 86, () => action(2050));
-            button(fb, "CLEAR ALL…", 447, 70, 109, () => action(2051));
-            button(fb, "SYNC", 566, 70, 58, () => (i.syncOpen = true), e.sync);
+            // Pads on the left, the selected pad and the transport on the right.
+            const g = fb.g,
+              PW = 92,
+              PH = 52;
             for (let p = 0; p < 16; p++) {
-              const x = 12 + (p % 4) * 153,
-                y = 110 + Math.floor(p / 4) * 40,
-                on = e.heads[p] >= 0;
-              fb.roundRect(
-                x,
-                y,
-                146,
-                34,
-                5,
-                on ? P.accent : e.loaded[p] ? "#253b60" : "#172039",
-              );
-              text(
-                fb,
-                `${e.bank * 16 + p + 1}  ${e.names[p] || "Empty"}`.slice(0, 20),
-                x + 8,
-                y + 17,
-                12,
-                on ? "#10182f" : P.ink,
-              );
-              i.regions.push({ x, y, w: 146, h: 34, pad: p });
+              const x = 12 + (p % 4) * (PW + 6),
+                y = 76 + Math.floor(p / 4) * (PH + 6),
+                on = e.heads[p] >= 0,
+                has = e.loaded[p],
+                sel = e.pad === p;
+              fb.roundRect(x, y, PW, PH, 8, on ? P.accent : has ? "#22365a" : "#141d33");
+              if (sel) {
+                g.strokeStyle = on ? "#10182f" : P.accent;
+                g.lineWidth = 1.5;
+                g.beginPath();
+                g.roundRect(x + 1, y + 1, PW - 2, PH - 2, 7);
+                g.stroke();
+              }
+              text(fb, String(e.bank * 16 + p + 1), x + 9, y + 12, 10, on ? "#10182f" : P.dim);
+              if (has) {
+                const nm = (e.names[p] || "").replace(/ \d+ BPM$/i, ""),
+                  words = nm.split(" ");
+                let l1 = "",
+                  l2 = "";
+                for (const w of words) (l1 + " " + w).trim().length <= 12 && !l2 ? (l1 = (l1 + " " + w).trim()) : (l2 = (l2 + " " + w).trim());
+                text(fb, l1, x + 9, y + 28, 12, on ? "#10182f" : P.ink);
+                if (l2) text(fb, l2.slice(0, 12), x + 9, y + 42, 11, on ? "#10182f" : P.dim);
+              } else text(fb, "empty", x + 9, y + 34, 11, "#3d4d6e");
+              i.regions.push({ x, y, w: PW, h: PH, pad: p });
             }
-            button(
-              fb,
-              e.armed ? "ARMED" : e.recording ? "STOP REC" : "ARM LOOP",
-              12,
-              279,
-              142,
-              () => action(2010),
-              e.armed || e.recording,
-            );
-            button(
-              fb,
-              e.looping ? "PAUSE LOOP" : "PLAY LOOP",
-              164,
-              279,
-              142,
-              () => action(2011),
-              e.looping,
-            );
-            button(
-              fb,
-              e.beat ? "STOP BEAT" : "PLAY BEAT",
-              316,
-              279,
-              142,
-              () => action(2041),
-              e.beat,
-            );
-            button(fb, "BACKING LOOP…", 468, 279, 156, () => {
+            // right column
+            const RX = 408,
+              RW = 220;
+            text(fb, `BANK ${e.bank + 1} / ${e.banks}`, RX, 84, 12, P.dim);
+            button(fb, "‹", RX + 78, 70, 30, () => action(2003, -1));
+            button(fb, "›", RX + 112, 70, 30, () => action(2003, 1));
+            button(fb, "+ BANK", RX + 150, 70, 70, () => action(2040));
+            fb.roundRect(RX, 106, RW, 92, 8, "#141d33");
+            const nm = e.names[e.pad] || "";
+            text(fb, nm ? `PAD ${e.pad + 1}  ${nm.replace(/ \d+ BPM$/i, "")}`.slice(0, 30) : `PAD ${e.pad + 1}  empty`, RX + 10, 119, 12, nm ? P.ink : P.dim);
+            const wv = e.wave || [];
+            g.strokeStyle = P.accent;
+            g.lineWidth = 1;
+            g.beginPath();
+            wv.forEach((v, n) => {
+              const px = RX + 10 + (n * (RW - 20)) / Math.max(1, wv.length - 1);
+              g.moveTo(px, 160 - clamp(Math.abs(v), 0, 1) * 32);
+              g.lineTo(px, 160 + clamp(Math.abs(v), 0, 1) * 32);
+            });
+            g.stroke();
+            if (!wv.length) text(fb, "Pick a sample in LIBRARY", RX + RW / 2, 158, 11, "#3d4d6e", "center");
+            text(fb, `${e.bpm.toFixed(0)} BPM`, RX + RW - 10, 119, 12, P.accent, "right");
+            button(fb, e.armed ? "ARMED" : e.recording ? "STOP REC" : "ARM LOOP", RX, 206, 106, () => action(2010), e.armed || e.recording);
+            button(fb, e.looping ? "PAUSE LOOP" : "PLAY LOOP", RX + 114, 206, 106, () => action(2011), e.looping);
+            button(fb, e.beat ? "STOP BEAT" : "PLAY BEAT", RX, 242, 106, () => action(2041), e.beat);
+            button(fb, "BACKING…", RX + 114, 242, 106, () => {
               i.library = true;
               i.scroll = 0;
               action(2048);
             });
+            button(fb, "SYNC", RX, 278, 68, () => (i.syncOpen = true), e.sync);
+            button(fb, "ERASE…", RX + 76, 278, 68, () => action(2050));
+            button(fb, "CLEAR…", RX + 152, 278, 68, () => action(2051));
           } else if (e.view === 4) {
             text(
               fb,

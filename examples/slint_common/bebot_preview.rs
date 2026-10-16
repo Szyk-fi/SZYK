@@ -17,7 +17,7 @@ pub fn render(directory: &str) {
     ui.set_splash_active(false);
     ui.set_preview_render(true);
     ui.set_on_home(false);
-    ui.set_active_app_name("Bebot".into());
+    ui.set_active_app_name("Wisp".into());
     ui.show().unwrap();
     let a = Rc::new(RefCell::new(apps::bebot::BebotApp::new(
         Arc::new(AudioBus::new()),
@@ -98,7 +98,7 @@ pub fn render(directory: &str) {
             .write_image_data(pixels.as_bytes())
             .unwrap();
     };
-    save("Bebot-Slint-Play.png");
+    save("Wisp-Slint-Play.png");
     ui.window().dispatch_event(WindowEvent::PointerReleased {
         position: position(550., 120.),
         button: PointerEventButton::Left,
@@ -135,6 +135,6 @@ pub fn render(directory: &str) {
         "Mouse toolbar must open settings in the actual Slint shell"
     );
     apply_instrument_visual(&ui, app::SlintExtra::Screen(settings));
-    save("Bebot-Slint-Settings.png");
-    println!("Bebot: real Slint mouse press / drag / release passed; {low:.1} -> {high:.1} Hz. Two live UI previews written.");
+    save("Wisp-Slint-Settings.png");
+    println!("Wisp: real Slint mouse press / drag / release passed; {low:.1} -> {high:.1} Hz. Two live UI previews written.");
 }

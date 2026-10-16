@@ -142,7 +142,7 @@ pub(crate) struct ChannelVisual {
     pub gate_open_now: f32,
     /// True if a HIT trigger fired anywhere within the most recent
     /// audio block -- a one-block flash suitable for a "HIT" indicator
-    /// LED, same idea as Black Hole's clip LED.
+    /// LED, same idea as Umbra's clip LED.
     pub hit_flash: bool,
 }
 
@@ -236,7 +236,7 @@ struct ChannelParams {
     gate_open: AtomicF32,
     /// True whenever a HIT trigger fired anywhere in the most recent
     /// audio block -- a one-block flash for a "HIT" indicator LED, same
-    /// technique as Black Hole's clip LED.
+    /// technique as Umbra's clip LED.
     hit_flash: AtomicBool,
     /// A rolling snapshot of `envelope`'s value, one point pushed per
     /// audio block (see `ENV_HISTORY_LEN`), refreshed once per block by

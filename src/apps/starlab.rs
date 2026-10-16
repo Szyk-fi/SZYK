@@ -111,7 +111,7 @@ pub(crate) struct StarlabVisual {
     /// A real oscilloscope of this block's processed (dry+wet mixed)
     /// output, as connected line-segment geometry (see
     /// `crate::app::polyline_segments`) -- same technique as Beads'
-    /// grain-cloud waveform and Black Hole's oscilloscope.
+    /// grain-cloud waveform and Umbra's oscilloscope.
     pub waveform: crate::app::CurveSegments,
     /// Which TEXTURE structure is active, for a badge.
     pub texture_name: String,
@@ -221,7 +221,7 @@ struct Params {
     /// A downsampled snapshot of this block's real processed (dry+wet
     /// mixed) output, refreshed once per audio block, for the Slint
     /// oscilloscope -- real audio, not fabricated (same technique
-    /// Black Hole uses for its own oscilloscope).
+    /// Umbra uses for its own oscilloscope).
     waveform_snapshot: Mutex<Vec<f32>>,
     /// The real LFO's phase (0..1) at the end of the most recent
     /// block -- mirrors `StarlabProcessor::lfo_phase`.
@@ -1506,7 +1506,7 @@ impl AudioProcessor for StarlabProcessor {
 
         // Once per block (not per-sample): a downsampled snapshot of
         // the real processed output for the Slint oscilloscope (same
-        // technique Black Hole uses), plus the real LFO phase/value
+        // technique Umbra uses), plus the real LFO phase/value
         // and a smoothed read of the reverb tank's real energy level
         // -- see `StarlabVisual`, no fabricated data.
         const SNAPSHOT_POINTS: usize = 80;
