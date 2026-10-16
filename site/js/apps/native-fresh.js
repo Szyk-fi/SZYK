@@ -7,6 +7,8 @@
   const R = window.ROVE;
   const BG = "#0c1424", GRID = "#1a2943", LINE = "#2c4264", DIM = "#8d9bc2", INK = "#ecf1ff", ACC = "#6f9fff", ACC2 = "#9bbcff", HOT = "#ff8b7c";
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  // Plaits lights its engine LED green, red or amber by bank; the same colours here and in the touch column
+  const PLAITS_BANK = ["#5cf07a", "#ff7a4a", "#ffc24a"];
   const W = 256, H = 276; // the window; callers translate to its top-left
 
   const text = (g, s, x, y, size = 12, col = INK, align = "left", weight = 400) => {
@@ -166,15 +168,20 @@
 
   const fresh = {
     plaits(g, s) {
-      const p = s.extra.Plaits;
+      const p = s.extra.Plaits, col = PLAITS_BANK[p.engine_bank] || ACC;
       head(g, "ENGINE", p.engine_name, `BANK ${p.engine_bank + 1} · ${p.analyzer_name.toUpperCase()}`);
-      dots(g, 8, p.engine_led, 20, 82, 29);
+      g.fillStyle = col; g.fillRect(0, 26, 3, 36);
+      for (let k = 0; k < 8; k++) {
+        g.beginPath(); g.arc(20 + k * 29, 82, 4.5, 0, Math.PI * 2);
+        g.fillStyle = k === p.engine_led ? col : "#22334f"; g.fill();
+        if (k === p.engine_led) { g.beginPath(); g.arc(20 + k * 29, 82, 8, 0, 7); g.strokeStyle = col; g.globalAlpha = 0.35; g.stroke(); g.globalAlpha = 1; }
+      }
       frame(g, 14, 96, W - 28, 112);
-      if (p.analyzer_kind === 1 || !p.spectrum.length) seg(g, p.waveform, 14, 96, W - 28, 112);
-      else bars(g, p.spectrum, 18, 100, W - 36, 104);
-      meter(g, "RMS", p.rms_level * 3, 14, 224, W - 28);
+      if (p.analyzer_kind === 1 || !p.spectrum.length) seg(g, p.waveform, 14, 96, W - 28, 112, col);
+      else bars(g, p.spectrum, 18, 100, W - 36, 104, col);
+      meter(g, "RMS", p.rms_level * 3, 14, 224, W - 28, col);
       meter(g, "PEAK", p.peak_level, 14, 244, W - 28, HOT);
-      mono(g, p.pitch_name || "—", W - 14, 268, 11, ACC2, "right");
+      mono(g, p.pitch_name || "—", W - 14, 268, 11, col, "right");
     },
     clouds(g, s) {
       const c = s.extra.Clouds;
@@ -305,24 +312,25 @@
     dream: (g, s) => collection(g, s, s.extra.Collection, "DREAM"),
     orbit(g, s) {
       // Sixteen voices on four rings (the pad rows are the ring divisions /1 /4 /7 /10); a voice's angle is its phase.
-      const c = s.extra.Collection, cx = W / 2, cy = 142, ph = c.voice_phases || [], lv = c.levels || [];
+      const c = s.extra.Collection, cx = W / 2, cy = 176, ph = c.voice_phases || [], lv = c.levels || [];
+      const ringR = (row) => 26 + row * 17;
       head(g, "ORBIT", c.instrument || "", c.playing ? "PLAYING" : "STOPPED");
       for (let row = 0; row < 4; row++) {
-        const r = 32 + row * 21;
+        const r = ringR(row);
         g.strokeStyle = row === 3 ? LINE : GRID; g.lineWidth = 1;
         g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
         mono(g, ["/1", "/4", "/7", "/10"][row], cx + 3, cy - r + 8, 8, "#4b5b7c");
       }
-      g.beginPath(); g.arc(cx, cy, 7, 0, 7); g.fillStyle = "#2c4264"; g.fill();
-      g.beginPath(); g.arc(cx, cy, 3, 0, 7); g.fillStyle = ACC2; g.fill();
+      g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fillStyle = "#2c4264"; g.fill();
+      g.beginPath(); g.arc(cx, cy, 2.5, 0, 7); g.fillStyle = ACC2; g.fill();
       for (let n = 0; n < 16; n++) {
-        const row = Math.floor(n / 4), r = 32 + row * 21, a = (ph[n] || 0) * Math.PI * 2 - Math.PI / 2;
+        const row = Math.floor(n / 4), r = ringR(row), a = (ph[n] || 0) * Math.PI * 2 - Math.PI / 2;
         const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r, on = c.pads && c.pads[n], l = clamp(lv[n] || 0, 0, 1);
         if (on) { g.strokeStyle = "rgba(111,159,255,.25)"; g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.stroke(); }
-        if (l > 0.05) { g.beginPath(); g.arc(x, y, 4 + l * 7, 0, 7); g.fillStyle = `rgba(155,188,255,${0.12 + l * 0.2})`; g.fill(); }
-        g.beginPath(); g.arc(x, y, on ? 3.4 : 2, 0, 7); g.fillStyle = on ? (l > 0.3 ? HOT : ACC) : "#42597d"; g.fill();
+        if (l > 0.05) { g.beginPath(); g.arc(x, y, 4 + l * 6, 0, 7); g.fillStyle = `rgba(155,188,255,${0.12 + l * 0.2})`; g.fill(); }
+        g.beginPath(); g.arc(x, y, on ? 3.2 : 2, 0, 7); g.fillStyle = on ? (l > 0.3 ? HOT : ACC) : "#42597d"; g.fill();
       }
-      mono(g, "ORBITS · VOICES AS RINGS", 14, 262, 9, DIM);
+      mono(g, "VOICES ON FOUR RINGS", 14, 266, 9, DIM);
     },
     radio(g, s) {
       const c = s.extra.Collection;
@@ -337,6 +345,7 @@
 
   R.fresh = {
     has: (id) => !!fresh[id],
+    plaitsColor: (s) => PLAITS_BANK[s?.extra?.Plaits?.engine_bank] || null,
     // g is the 800x480 canvas context already transformed for the 640x360 app picture.
     draw(g, id, s, ox, oy) {
       const f = fresh[id];

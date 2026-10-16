@@ -580,7 +580,10 @@
   });
 
   /* ---------------- the frame loop ---------------- */
+  const assignEls = {};
+  document.querySelectorAll("[data-as]").forEach((el) => (assignEls[el.dataset.as] = el));
   let visible = true,
+    lastAssign = 0,
     lastDraw = 0,
     last = performance.now(),
     ledSig = "";
@@ -604,6 +607,17 @@
         os.tick(dt); // generators keep ticking when the device is scrolled away; only drawing pauses
         // The screen only has new content ~30 times a second (the engine reports state at that rate), so on 90/120 Hz
         // displays redrawing every frame just burns CPU and delays the input handling that shares this loop.
+        if (now - lastAssign > 250) {
+          lastAssign = now;
+          const col = os.active?.inst?.state?.column,
+            set = (k, v) => {
+              const el = assignEls[k];
+              if (el && el.textContent !== v) el.textContent = v;
+            };
+          set("stick", col?.stick_label ? `STICK · ${col.stick_label}` : "");
+          set("hand0", col?.hand_labels?.[0] || "");
+          set("hand1", col?.hand_labels?.[1] || "");
+        }
         if (visible && now - lastDraw >= 30) {
           lastDraw = now;
           os.draw();

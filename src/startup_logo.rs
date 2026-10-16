@@ -47,17 +47,17 @@ impl Logo {
 
 /// The parent brand, shown first in the boot sequence (see os.rs).
 pub const SZYK: Logo = Logo {
-    width: 400,
-    height: 94,
-    bytes_per_row: (400 + 7) / 8,
+    width: 600,
+    height: 141,
+    bytes_per_row: (600 + 7) / 8,
     bits: include_bytes!("../assets/raw/szyk_logo.raw"),
 };
 
 /// The product/device name, shown second in the boot sequence.
 pub const ROVE: Logo = Logo {
-    width: 400,
-    height: 94,
-    bytes_per_row: (400 + 7) / 8,
+    width: 600,
+    height: 141,
+    bytes_per_row: (600 + 7) / 8,
     bits: include_bytes!("../assets/raw/rove_logo.raw"),
 };
 

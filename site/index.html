@@ -73,8 +73,8 @@
         <div class="hh__body"></div>
         <div class="hh__cam" aria-hidden="true" style="left:1077px;top:82px"></div>
 
-        <div class="hh__hand" data-hand="0" style="left:80px;top:64px" aria-hidden="true"><i></i><div class="bar"><b></b></div><span>HAND L</span></div>
-        <div class="hh__hand" data-hand="1" style="left:1320px;top:64px" aria-hidden="true"><i></i><div class="bar"><b></b></div><span>HAND R</span></div>
+        <div class="hh__hand" data-hand="0" style="left:80px;top:64px" aria-hidden="true"><i></i><div class="bar"><b></b></div><span>HAND L</span><em class="hh__as" data-as="hand0" style="left:0;top:38px;width:116px"></em></div>
+        <div class="hh__hand" data-hand="1" style="left:1320px;top:64px" aria-hidden="true"><i></i><div class="bar"><b></b></div><span>HAND R</span><em class="hh__as" data-as="hand1" style="left:-44px;top:38px;width:116px;text-align:right"></em></div>
 
         <div class="hh__bezel" style="left:200px;top:84px">
           <div class="hh__screen">
@@ -90,6 +90,7 @@
           <button class="hh__sel" type="button" aria-label="Select"></button>
         </div>
         <div class="hh__stick" id="stick" style="left:64px;top:328px" role="application" aria-label="Analog stick. Drag, or use I J K L." tabindex="-1"><div class="cap"></div></div>
+        <div class="hh__as" data-as="stick" style="left:20px;top:438px;width:192px;text-align:center" aria-hidden="true"></div>
 
         <div class="hh__deck" style="left:1042px;top:140px"></div>
         <div class="hh__pads" id="pads" style="left:1050px;top:148px" role="group" aria-label="Pads"></div>
@@ -151,7 +152,7 @@
 
     <div class="stage__hint">
       <p><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> <kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd> <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd> <kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd> play the pads. Click the device first.</p>
-      <p>Arrows = D-pad · <kbd>Enter</kbd> select · <kbd>F1</kbd>–<kbd>F4</kbd> · <kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> stick · <kbd>[</kbd> <kbd>]</kbd> L1 R1 · <kbd>Esc</kbd> leave.</p>
+      <p>Arrows = D-pad · <kbd>Enter</kbd> select · <kbd>F1</kbd>–<kbd>F4</kbd> · <kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> stick · <kbd>[</kbd> <kbd>]</kbd> L1 R1 · <kbd>Esc</kbd> leave. <strong>L1</strong> latches the Controls layer: tap a pad to pick a control, then move the stick or a hand sensor to assign it. The labels by the stick and sensors show what they do in the open app.</p>
     </div>
     <p class="stage__note">The original ROVE app engines run here through WebAssembly, sharing audio, notes and modulation. Use CONNECT and each app’s MENU to patch them together. Browser audio and local files replace the device’s physical inputs; radio reception and external MIDI/CV are device features.</p>
   </div>

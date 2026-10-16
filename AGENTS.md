@@ -183,6 +183,16 @@ Remove your line when you're done.
   Optimized home build passes and the simulator is open with the real library.
 
 
+### 2026-10-17: Claude: stick/hand labels, Plaits bank colours, Sorter legend, 1.5x boot logos, audit fixes
+- The play column already reports what the stick and both hands do (`stick_label`, `hand_labels`); the site now shows
+  them under the stick and sensors on the device, in each touch column, and explains L1 (Controls layer: pad picks a
+  control, move the stick or a hand to assign). Plaits uses green/red/amber by engine bank like its LEDs.
+- Sorter's legend is re-set at a readable size (counts are read back from the engine's 5x8 digits). Orbit heading no
+  longer overlaps its rings. Norns chrome moved to the shared navy palette. Wisp/Teletype/O&C MENU moved clear of text.
+- Boot logos 600x141 (was 400x94): `assets/raw/{szyk,rove}_logo.raw` rescaled, `src/startup_logo.rs`, site `os.js`.
+- NOT done: four O&C screens in one app. The Rust app is four apps (oc..oc4) and the site's wasm only has `oc`; it
+  needs an oc.rs change (dirty with other work) and a wasm rebuild (no WASI SDK here).
+
 ### 2026-10-17: Claude: Aster renamed again to **Anemone** (same display-only rewrite; Wisp and Umbra unchanged)
 - Everywhere below that says Aster now reads Anemone in the code and docs.
 

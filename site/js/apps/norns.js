@@ -4,7 +4,7 @@
   const R = window.ROVE,
     A = R.audio,
     S = R.slint,
-    pal = S.pal("#151719", "#eeeeea", "#b8d6c6", "#919b96");
+    pal = S.pal("#10182f", "#ecf1ff", "#6f9fff", "#a9b5d9");
   const FONT5X8 = [
     0, 0, 162, 1, 0, 0, 0, 0, 0, 0, 1, 20, 167, 34, 132, 34, 0, 0, 0, 2, 1, 21,
     250, 42, 132, 65, 36, 64, 0, 2, 1, 20, 167, 17, 4, 65, 24, 64, 0, 4, 1, 1,
@@ -634,7 +634,7 @@
                 21,
                 24,
                 3,
-                R.blend("#101612", pal.accent, 0.08 + level * 0.92),
+                R.blend("#16223a", pal.accent, 0.08 + level * 0.92),
                 R.rgba(pal.ink, 0.12),
               );
             }
@@ -647,7 +647,7 @@
                 cx + Math.cos(a) * 17 - 1,
                 cy + Math.sin(a) * 17 - 1,
                 2,
-                R.blend("#242d27", pal.accent, i.arc[n * 64 + k] / 15),
+                R.blend("#243752", pal.accent, i.arc[n * 64 + k] / 15),
               );
             }
             fb.ttf(`ARC ${n + 1} · DRAG`, 474, cy + 5, 12, pal.ink);

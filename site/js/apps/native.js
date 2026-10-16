@@ -781,7 +781,7 @@
           g.restore();
           text(fb, "WISP", 20, Y + 18, 14, "#5fe0c0");
           text(fb, `${wispControl("Scale")} · ${wispControl("Tune")} · notes ${low}–${low + span}`, 20, Y + 36, 11, P.dim);
-          text(fb, "drag: pitch ←→   tone ↑↓   release to stop", 320, Y + H + 18, 11, P.dim, "center");
+          text(fb, "drag: pitch ←→  tone ↑↓", X + W - 12, Y + 18, 11, P.dim, "right");
           const pt = i.wispPt;
           if (pt) {
             const px = clamp(pt.x, X, X + W),
@@ -800,6 +800,79 @@
             g.fillStyle = "#0b1322";
             g.fill();
           }
+        }
+        // Sorter: the map is the engine's picture, but its legend is set in a tiny pixel font. Read the legend's counts
+        // back out of that picture (the digits are a fixed 5x7 face) and set the legend again at a readable size.
+        const DIGITS5 = ["01110 10001 10001 10001 10001 10001 10001 01110", "00100 01100 00100 00100 00100 00100 00100 01110",
+          "01110 10001 00001 00010 00100 01000 10000 11111", "01110 10001 00001 00110 00001 00001 10001 01110",
+          "00010 00110 01010 10010 11111 00010 00010 00010", "11111 10000 10000 11110 00001 00001 00001 11110",
+          "01110 10000 10000 11110 10001 10001 10001 01110", "11111 10001 00001 00010 00100 00100 00100 00100",
+          "01110 10001 10001 01110 10001 10001 10001 01110", "01110 10001 10001 01111 00001 00001 10001 01110"].map((t) => t.split(" ").map((r) => [...r].map(Number)));
+        const KINDS = ["kick", "snare", "clap", "closed hat", "open hat", "cymbal", "tom", "rim", "metal", "shaker", "hand perc", "bass", "tonal", "texture", "loops"];
+        let legendMemo = [0, []];
+        const legend = () => {
+          const now = performance.now();
+          if (now - legendMemo[0] < 400) return legendMemo[1];
+          const RX = 552, RY = 36, RW = 88, RH = 262,
+            d = ctx.getImageData(RX, RY, RW, RH).data,
+            lum = (x, y) => { const k = (y * RW + x) * 4; return d[k] + d[k + 1] + d[k + 2]; };
+          const rows = KINDS.map((name, r) => {
+            const y0 = 43 + 17 * r - RY;
+            let n = 0,
+              seen = false;
+            for (const cx of [55, 61, 67]) {
+              let best = -1,
+                bestScore = 99;
+              for (let g = 0; g < 10; g++) {
+                let score = 0;
+                for (let yy = 0; yy < 8; yy++) for (let xx = 0; xx < 5; xx++) score += (lum(cx + xx, y0 + yy) > 350 ? 1 : 0) !== DIGITS5[g][yy][xx] ? 1 : 0;
+                if (score < bestScore) { bestScore = score; best = g; }
+              }
+              let ink = 0;
+              for (let yy = 0; yy < 8; yy++) for (let xx = 0; xx < 5; xx++) ink += lum(cx + xx, y0 + yy) > 350 ? 1 : 0;
+              if (ink > 3 && bestScore <= 8) { n = n * 10 + best; seen = true; }
+            }
+            // the colour of this row's dot: the most saturated pixel in the dot's column
+            let col = "#9bbcff",
+              sat = 40;
+            for (let yy = 0; yy < 8; yy++) for (let xx = 4; xx < 16; xx++) {
+              const k = ((y0 + yy) * RW + xx) * 4, mx = Math.max(d[k], d[k + 1], d[k + 2]), mn = Math.min(d[k], d[k + 1], d[k + 2]);
+              if (mx - mn > sat) { sat = mx - mn; col = `rgb(${d[k]},${d[k + 1]},${d[k + 2]})`; }
+            }
+            return { name, n: seen ? n : 0, col };
+          });
+          legendMemo = [now, rows];
+          return rows;
+        }
+        function sorterView(fb) {
+          const g = fb.g;
+          g.fillStyle = "#0e1628";
+          g.fillRect(0, 34, 640, 286);
+          g.save();
+          g.beginPath();
+          g.roundRect(8, 39, 500, 276, 8);
+          g.clip();
+          g.drawImage(raw, 8, 40, 510, 274, 8, 39, 500, 276);
+          g.restore();
+          g.strokeStyle = "#2c4264";
+          g.lineWidth = 1;
+          g.beginPath();
+          g.roundRect(8.5, 39.5, 499, 275, 8);
+          g.stroke();
+          fb.roundRect(516, 39, 116, 276, 8, "#141d33");
+          text(fb, "SOUND KINDS", 528, 52, 10, P.dim);
+          legend().forEach((r, k) => {
+            const y = 68 + k * 16.6;
+            g.beginPath();
+            g.arc(530, y, 4, 0, 7);
+            g.fillStyle = r.col;
+            g.fill();
+            text(fb, r.name, 541, y, 12, r.n ? P.ink : "#5b6b8c");
+            g.font = '12px "JetBrains Mono", monospace';
+            g.textAlign = "right";
+            g.fillStyle = r.n ? P.accent : "#3d4d6e";
+            g.fillText(String(r.n), 624, y);
+          });
         }
         i.draw = (fb) => {
           if (i.mode === "original" && i.state) {
@@ -841,10 +914,17 @@
                   },
                 });
             }
-            button(fb, "MENU", id === "teletype" ? 316 : 548, 292, 72, () => {
+            const openMenu = () => {
               i.mode = "menu";
               i.scroll = 0;
-            });
+            };
+            if (id === "bebot") button(fb, "MENU", 548, 280, 76, openMenu);
+            else {
+              // a small pill in the corner, clear of the screen's own text
+              fb.roundRect(580, 3, 52, 18, 7, "#26395c");
+              text(fb, "MENU", 606, 12, 10, P.ink, "center");
+              i.regions.push({ x: 576, y: 0, w: 64, h: 26, fn: openMenu });
+            }
             return;
           }
           fb.clear("#10182f");
@@ -852,7 +932,7 @@
           const s = i.state;
           fb.rect(0, 0, 640, 34, "#14223c");
           text(fb, name, 14, 17, 20);
-          text(fb, "NATIVE ROVE", 210, 17, 10, P.dim);
+          text(fb, (R.os.apps.find((a) => a.def.id === id)?.def.category || "app").toUpperCase(), 210, 17, 10, P.dim);
           button(fb, i.mode === "menu" ? "PLAY" : "MENU", 332, 2, 70, () => {
             i.mode =
               i.mode === "menu"
@@ -1024,7 +1104,8 @@
                 fb.roundRect(FX + 16, FY + 34, FW - 32, 10, 5, "#16223a");
                 if (lvl > 0.01) fb.roundRect(FX + 16, FY + 34, Math.max(10, (FW - 32) * lvl), 10, 5, P.accent);
               }
-            } else {
+            } else if (id === "sorter") sorterView(fb);
+            else {
               // Whole-screen native views: show them in the same framed window as the rest, cropped below our header.
               const g = fb.g;
               g.fillStyle = "#0e1628";
@@ -1042,31 +1123,43 @@
               g.stroke();
             }
             if (c && CUT) {
+              const ACCENT = (id === "plaits" && R.fresh?.plaitsColor(s)) || P.accent,
+                controls = c.layer === "CONTROLS";
               fb.roundRect(8, 39, 362, 276, 8, "#192640");
-              text(fb, c.layer, 20, 57, 14, P.accent);
+              text(fb, c.layer, 20, 55, 14, ACCENT);
+              // what the stick answers to, right under the layer name (the same words sit under the stick on the device)
+              if (c.stick_label) text(fb, `STICK  ${c.stick_label}`.slice(0, 34), 360, 55, 10, P.dim, "right");
               (c.dials || []).slice(0, 4).forEach((d, n) => {
                 const x = 16 + (n % 2) * 176,
-                  y = 66 + Math.floor(n / 2) * 58;
-                fb.roundRect(x, y, 170, 52, 7, "#243752");
-                text(fb, d.label.slice(0, 22), x + 8, y + 14, 12, P.dim);
-                text(fb, String(d.value).slice(0, 18), x + 8, y + 36, 16);
+                  y = 63 + Math.floor(n / 2) * 54;
+                fb.roundRect(x, y, 170, 48, 7, "#243752");
+                text(fb, d.label.slice(0, 22), x + 8, y + 13, 12, P.dim);
+                text(fb, String(d.value).slice(0, 18), x + 8, y + 34, 16);
                 i.regions.push({
                   x,
                   y,
                   w: 170,
-                  h: 52,
+                  h: 48,
                   dial: n,
                   fn: () => call("rove_dial", n, 0),
                 });
               });
               (c.pad_labels || []).forEach((l, p) => {
                 const x = 16 + (p % 4) * 87,
-                  y = 184 + Math.floor(p / 4) * 31;
+                  y = 174 + Math.floor(p / 4) * 29;
                 const lit = c.pad_state[p] >= 3;
-                fb.roundRect(x, y, 82, 28, 4, lit ? P.accent : "#2a3c58");
-                text(fb, l.slice(0, 10), x + 41, y + 14, 11, lit ? "#10182f" : P.ink, "center");
-                i.regions.push({ x, y, w: 82, h: 28, pad: p });
+                fb.roundRect(x, y, 82, 26, 4, lit ? ACCENT : "#2a3c58");
+                text(fb, l.slice(0, 10), x + 41, y + 13, 11, lit ? "#10182f" : P.ink, "center");
+                i.regions.push({ x, y, w: 82, h: 26, pad: p });
               });
+              // hand sensors: what each one is doing, or how to assign it
+              fb.roundRect(16, 293, 346, 18, 5, "#141d33");
+              if (controls) text(fb, "Tap a pad to pick a control, then move the stick or a hand to assign it", 24, 302, 10, ACCENT);
+              else {
+                const hl = c.hand_labels || [];
+                text(fb, `L HAND  ${hl[0] || "—"}`.slice(0, 30), 24, 302, 10, P.dim);
+                text(fb, `R HAND  ${hl[1] || "—"}`.slice(0, 30), 354, 302, 10, P.dim, "right");
+              }
             } else {
               if (id === "chordsmith") {
                 for (let p = 0; p < 16; p++)

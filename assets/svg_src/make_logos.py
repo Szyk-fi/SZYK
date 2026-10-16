@@ -7,7 +7,7 @@ boot bitmaps can be re-made without any font on the machine.
 Outputs (run from this directory):
     szyk_logo.svg, rove_logo.svg                 boxed, used by the Slint UI
     szyk-console-wordmark.svg, rove-console-wordmark.svg   plain letters
-    ../raw/szyk_logo.raw, ../raw/rove_logo.raw   400 px wide 1bpp boot logos
+    ../raw/szyk_logo.raw, ../raw/rove_logo.raw   600 px wide 1bpp boot logos
     pip install resvg_py Pillow
     python3 make_logos.py
 """
@@ -60,7 +60,7 @@ def svg(w, h, body, pad=0):
             f'<g fill="#000">{body}</g></svg>\n')
 
 
-def to_raw(svg_text, path, target_w=400, ss=4):
+def to_raw(svg_text, path, target_w=600, ss=4):
     data = resvg_py.svg_to_bytes(svg_string=svg_text, width=target_w * ss)
     hi = Image.open(io.BytesIO(bytes(data))).convert("RGBA")
     h = round(hi.size[1] / ss)

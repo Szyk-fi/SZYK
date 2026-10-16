@@ -229,3 +229,7 @@ pre.code .c { color: #8a8e93; }
   .stage__bar { gap: 14px; }
   .stage__tools { width: 100%; justify-content: space-between; }
 }
+
+/* what the stick and the two hand sensors do in the open app (read from the app's own play surface) */
+.hh__as { position: absolute; font: 500 11px var(--mono); font-style: normal; color: #aab1b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; letter-spacing: 0.2px; }
+.hh__as:empty { display: none; }

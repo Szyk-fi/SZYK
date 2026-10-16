@@ -186,7 +186,7 @@
       const alpha = clamp(Math.min(local / 300, (which === 'szyk' ? 1200 - t : 1400 - local) / 300), 0, 1);
       const im = this.logos[which];
       if (im.complete && im.naturalWidth) {
-        const w = which === 'szyk' ? 300 : 280, h = w * (90 / 384);
+        const w = which === 'szyk' ? 450 : 420, h = w * (90 / 384);
         fb.g.globalAlpha = alpha; fb.image(im, (640 - w) / 2, (360 - h) / 2, w, h); fb.g.globalAlpha = 1;
       }
     }
