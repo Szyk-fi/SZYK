@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=1792144800">
+<link rel="stylesheet" href="styles.css?v=1792148032">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -67,7 +67,7 @@
     </div>
 
     <div class="hh-fit" id="fit">
-      <div class="hh" id="rove" tabindex="0" role="group" aria-label="ROVE handheld simulator. Focus it, then use the keyboard: digits and letters 1 2 3 4, Q W E R, A S D F, Z X C V play the pads; arrow keys are the D-pad; Enter is select; F1 to F4 are keyboard shortcuts for the touchscreen actions; I J K L move the stick; Escape leaves.">
+      <div class="hh" id="rove" tabindex="0" role="group" aria-label="ROVE handheld simulator. Focus it, then use the keyboard: digits and letters 1 2 3 4, Q W E R, A S D F, Z X C V play the pads; arrow keys are the D-pad; Enter is select; F1 to F4 are the function keys; I J K L move the stick; Escape leaves.">
         <button class="hh__shoulder" data-btn="l1" style="left:45px" type="button" aria-label="L1 shoulder">L1</button>
         <button class="hh__shoulder" data-btn="r1" style="left:1251px" type="button" aria-label="R1 shoulder">R1</button>
         <div class="hh__body"></div>
@@ -78,13 +78,7 @@
 
         <div class="hh__bezel" style="left:200px;top:84px">
           <div class="hh__screen">
-            <canvas id="screen" width="800" height="432" aria-hidden="true"></canvas>
-            <div class="hh__touchbar" role="group" aria-label="Touchscreen actions">
-              <button class="hh__f" data-f="0" type="button">HOME</button>
-              <button class="hh__f" data-f="1" type="button">PADS</button>
-              <button class="hh__f" data-f="2" type="button">PLAY</button>
-              <button class="hh__f" data-f="3" type="button">MIXER</button>
-            </div>
+            <canvas id="screen" width="800" height="480" aria-hidden="true"></canvas>
           </div>
         </div>
 
@@ -297,40 +291,40 @@ fn process(&amp;mut self, buffer: &amp;mut [f32], channels: usize, sample_rate: 
   </div>
 </footer>
 
-<script src="js/spleen.js?v=1792144800"></script>
-<script src="js/fb.js?v=1792144800"></script>
-<script src="js/audio.js?v=1792144800"></script>
-<script src="js/playkit.js?v=1792144800"></script>
-<script src="js/slint.js?v=1792144800"></script>
-<script src="js/os.js?v=1792144800"></script>
-<script src="js/apps/_base.js?v=1792144800"></script>
+<script src="js/spleen.js?v=1792148032"></script>
+<script src="js/fb.js?v=1792148032"></script>
+<script src="js/audio.js?v=1792148032"></script>
+<script src="js/playkit.js?v=1792148032"></script>
+<script src="js/slint.js?v=1792148032"></script>
+<script src="js/os.js?v=1792148032"></script>
+<script src="js/apps/_base.js?v=1792148032"></script>
 <!-- apps:begin -->
-<script src="js/data/atlas.js?v=1792144800"></script>
-<script src="js/data/dx7.js?v=1792144800"></script>
-<script src="js/data/tinkertone.js?v=1792144800"></script>
-<script src="js/data/voltage.js?v=1792144800"></script>
-<script src="js/apps/_effect.js?v=1792144800"></script>
-<script src="js/apps/voltage.js?v=1792144800"></script>
-<script src="js/apps/atlas.js?v=1792144800"></script>
-<script src="js/apps/hydra.js?v=1792144800"></script>
-<script src="js/apps/dexed.js?v=1792144800"></script>
-<script src="js/apps/tinkertone.js?v=1792144800"></script>
-<script src="js/apps/blaster.js?v=1792144800"></script>
-<script src="js/apps/swarm.js?v=1792144800"></script>
-<script src="js/apps/chordsmith.js?v=1792144800"></script>
-<script src="js/apps/june60.js?v=1792144800"></script>
-<script src="js/apps/bebot.js?v=1792144800"></script>
-<script src="js/apps/vistas.js?v=1792144800"></script>
-<script src="js/apps/skins.js?v=1792144800"></script>
-<script src="js/apps/pulsar.js?v=1792144800"></script>
-<script src="js/apps/sequencer.js?v=1792144800"></script>
-<script src="js/apps/bloom.js?v=1792144800"></script>
-<script src="js/apps/turing.js?v=1792144800"></script>
-<script src="js/apps/squeeze.js?v=1792144800"></script>
-<script src="js/apps/prism.js?v=1792144800"></script>
-<script src="js/apps/vectorfilter.js?v=1792144800"></script>
-<script src="js/apps/tonestack.js?v=1792144800"></script>
+<script src="js/data/atlas.js?v=1792148032"></script>
+<script src="js/data/dx7.js?v=1792148032"></script>
+<script src="js/data/tinkertone.js?v=1792148032"></script>
+<script src="js/data/voltage.js?v=1792148032"></script>
+<script src="js/apps/_effect.js?v=1792148032"></script>
+<script src="js/apps/voltage.js?v=1792148032"></script>
+<script src="js/apps/atlas.js?v=1792148032"></script>
+<script src="js/apps/hydra.js?v=1792148032"></script>
+<script src="js/apps/dexed.js?v=1792148032"></script>
+<script src="js/apps/tinkertone.js?v=1792148032"></script>
+<script src="js/apps/blaster.js?v=1792148032"></script>
+<script src="js/apps/swarm.js?v=1792148032"></script>
+<script src="js/apps/chordsmith.js?v=1792148032"></script>
+<script src="js/apps/june60.js?v=1792148032"></script>
+<script src="js/apps/bebot.js?v=1792148032"></script>
+<script src="js/apps/vistas.js?v=1792148032"></script>
+<script src="js/apps/skins.js?v=1792148032"></script>
+<script src="js/apps/pulsar.js?v=1792148032"></script>
+<script src="js/apps/sequencer.js?v=1792148032"></script>
+<script src="js/apps/bloom.js?v=1792148032"></script>
+<script src="js/apps/turing.js?v=1792148032"></script>
+<script src="js/apps/squeeze.js?v=1792148032"></script>
+<script src="js/apps/prism.js?v=1792148032"></script>
+<script src="js/apps/vectorfilter.js?v=1792148032"></script>
+<script src="js/apps/tonestack.js?v=1792148032"></script>
 <!-- apps:end -->
-<script src="js/main.js?v=1792144800"></script>
+<script src="js/main.js?v=1792148032"></script>
 </body>
 </html>

@@ -88,6 +88,61 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-10-16: ChatGPT: improve all 25 selected native app interfaces
+- Max assigned every app in the selected list; website remains device-only.
+- Equal-width, wrapped parameter cards, larger values/headings and app-specific
+  contrast, grid and status improvements. Dedicated native Dexed, Vistas and
+  Chordsmith panels report real patch/audio/chord state; Chordsmith touch pads
+  merge with existing physical input and clear on release/exit.
+- Original firmware/raster proportions, DSP, presets, routing, Chop features
+  and Cobalt palette retained. Kids artwork remains exclusive to its ten apps.
+- Native 25-app renders/control checks pass; all 200 menu/play captures across
+  four sizes pass, including 800x480, launcher swipe/tap/scrollbar, knob drags,
+  pad release, expression stick and real Plaits parameter edits. Chop's separate
+  touch/audio/zoom/library checks pass. New native payload/input tests pass.
+- Full Rust suite: 1328 passed, 30 ignored, three failures; the two restricted
+  UDP checks pass permitted retries, untouched Melt FM timing passes isolated
+  retry after builds. Review and optimized home native builds pass.
+- Narrow patches installed at home, preserving concurrent work and its main
+  branch/index. Simulator reopened with real media. Review branch
+  gpt/display-800x480; no home commit, merge or push.
+
+
+### 2026-10-16: ChatGPT: remove the unintended website catalog
+- Max clarified that the requested visual work is each native app's GUI.
+- Reverted only the previous task's site changes: catalog/cards/dialog,
+  screenshot assets, navigation link, copy and browser app filter/helper.
+- Previous device demo and its full app selection are restored. Native app
+  visual changes, Chop zoom and unique library behavior remain intact.
+- Site JavaScript syntax checks and targeted source/asset checks pass.
+  Applied narrow inverse patch at home, retaining newer website/mobile work.
+- Branch gpt/display-800x480; no merge or publication performed.
+
+
+### 2026-10-16: ChatGPT: Chop precision, unique library, selected-app UI and site catalog
+- Max assigned zoom/grid alignment and duplicate samples in Chop plus the
+  25-app website selection and first native GUI refresh before functional review.
+- Chop: full-width zoom sheet, source-time waveform peaks, pan/overview,
+  time guides and +/- one-source-frame marker nudges. Existing Apply required.
+- Library deduplicates canonical aliases and byte-identical copies, prefers
+  samples originals, retains same-name different-content recordings, caches
+  streaming hashes and verifies bytes. Removed old 500-file/3-level scan limit.
+- Selected-app opt-in shared cards, selected states and larger play controls;
+  native firmware/canvas aspect ratios and all existing controls/DSP preserved.
+  Local raster palettes updated for Bebot, Sorter, Timbre Map and O&C.
+- Site: 25 real native screenshot cards, category filters and screen dialog;
+  nine existing browser previews match the list, no invented native-only DSP.
+- Checks: 28 Chop tests and real Slint touch/audio zoom/browser harness pass;
+  all 25 selected apps render and native control checks pass. Full suite 1326
+  pass, 30 ignored; two socket restrictions pass permitted isolated retries.
+  Browser filters/dialog/all nine app launches and mobile no-overflow pass.
+- Home uses narrow patches preserving branch/index/unrelated edits; no merge
+  or push. Branch gpt/display-800x480. The Kids redesign stays exclusive.
+- Home was moved externally to main during this task; this task made no home
+  commits or branch switches. Current changes remain uncommitted there.
+  Optimized home build passes and the simulator is open with the real library.
+
+
 ### 2026-10-16: Claude: site demo keeps its landscape shape on phones
 - Max didn't like the stacked mobile layout. Removed it (styles.css, js/main.js resize). The device is always
   the scaled 1460x640 handheld; portrait screens up to 920px wide get a "turn your phone sideways" card

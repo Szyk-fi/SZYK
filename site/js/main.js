@@ -24,7 +24,10 @@
     k = fit.clientWidth / 1460;
     root.style.transform = `scale(${k})`; fit.style.height = `${640 * k}px`;
   }
-  new ResizeObserver(resize).observe(fit); resize();
+  // render the screen at the pixel density it is actually shown at, so it is sharp at any size on any display
+  function fitCanvas() { const shown = canvas.getBoundingClientRect().width || 800; os.fb.setScale(Math.ceil((shown / 800) * (window.devicePixelRatio || 1) - 0.05)); }
+  new ResizeObserver(() => { resize(); fitCanvas(); }).observe(fit); resize(); fitCanvas();
+  matchMedia('(resolution: 1dppx)').addEventListener && window.addEventListener('resize', fitCanvas);
 
   /* ---------------- pads ---------------- */
   const PAD_KEYS = ['1', '2', '3', '4', 'q', 'w', 'e', 'r', 'a', 's', 'd', 'f', 'z', 'x', 'c', 'v'];
@@ -66,7 +69,6 @@
     el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); e.stopPropagation(); el.setAttribute('data-down', ''); down(); } });
     el.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === ' ') { el.removeAttribute('data-down'); up(); } });
   };
-  document.querySelectorAll('.hh__f').forEach((b) => hold(b, () => { os.edges.f[+b.dataset.f]++; }, () => {}));
   document.querySelectorAll('.hh__dir').forEach((b) => hold(b, () => { raw.dir[b.dataset.dir] = true; }, () => { raw.dir[b.dataset.dir] = false; }));
   hold($('.hh__sel'), () => { raw.select = true; }, () => { raw.select = false; });
   document.querySelectorAll('.hh__shoulder').forEach((b) => {
@@ -105,7 +107,7 @@
     if (p.type === 'move' && last && last.type === 'move') queue[queue.length - 1] = p;
     else queue.push(p);
   };
-  const toScreen = (e) => { const r = canvas.getBoundingClientRect(); return { x: (((e.clientX - r.left) / r.width) * 800 - 16) / 1.2, y: ((e.clientY - r.top) / r.height) * 360 }; };
+  const toScreen = (e) => { const r = canvas.getBoundingClientRect(); return { x: (((e.clientX - r.left) / r.width) * 800 - 16) / 1.2, y: (((e.clientY - r.top) / r.height) * 480 - 24) / 1.2 }; };
   canvas.addEventListener('pointerdown', (e) => { wake(); canvas.setPointerCapture(e.pointerId); const p = toScreen(e); raw.ptr = { ...p, down: true }; queuePointer({ ...p, type: 'down' }); });
   canvas.addEventListener('pointermove', (e) => { const p = toScreen(e); if (raw.ptr && raw.ptr.down) { raw.ptr = { ...p, down: true }; queuePointer({ ...p, type: 'move' }); } });
   const pend = (e) => { if (!raw.ptr) return; const p = toScreen(e); raw.ptr = null; queuePointer({ ...p, type: e.type === 'pointercancel' && os.mode === 'home' ? 'cancel' : 'up' }); };
@@ -128,7 +130,7 @@
     if (!armed || e.ctrlKey || e.metaKey || e.altKey) return;
     const k1 = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (e.key === 'Escape') { arm(false); root.blur(); releaseAllKeys(); return; }
-    if (e.target.closest && e.target.closest('.hh__pad,.hh__f,.hh__dir,.hh__sel,.hh__shoulder') && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.target.closest && e.target.closest('.hh__pad,.hh__dir,.hh__sel,.hh__shoulder') && (e.key === ' ' || e.key === 'Enter')) return;
     const pi = PAD_KEYS.indexOf(k1);
     if (pi >= 0) { e.preventDefault(); if (!e.repeat) setPad(pi, true, 1, 'key'); return; }
     if (DIRS[e.key]) { e.preventDefault(); raw.dir[DIRS[e.key]] = true; return; }
@@ -172,14 +174,6 @@
       try {
         os.tick(dt);                       // generators keep ticking when the device is scrolled away; only drawing pauses
         if (visible) os.draw();
-        const inst = os.active && os.active.inst, inApp = os.mode === 'app';
-        const padMode = inst && inst.gridModeLabel ? inst.gridModeLabel() : '';
-        const transport = inst && inst.transportAction ? inst.transportAction() : '';
-        const labels = os.mode === 'home' ? ['HELP', 'CATEGORY', '—', 'MIXER'] : os.mode === 'mixer' ? ['HOME', '—', '—', 'BACK'] : ['HOME', inApp && padMode ? `PADS: ${padMode}` : '—', inApp && transport ? transport : '—', 'MIXER'];
-        document.querySelectorAll('.hh__f').forEach((b, i) => {
-          if (b.textContent !== labels[i]) b.textContent = labels[i];
-          b.disabled = os.mode === 'boot' || (i === 1 && !(os.mode === 'home' || (inApp && padMode))) || (i === 2 && !(inApp && transport));
-        });
         const leds = os.leds(), sig = leds.join('');
         if (sig !== ledSig) {
           ledSig = sig;

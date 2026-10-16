@@ -46,12 +46,18 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.g = canvas.getContext('2d', { alpha: false });
-      this.g.imageSmoothingEnabled = false;
-      // Fit the native drawing above the touchscreen action bar.
-      this.g.fillStyle = '#000'; this.g.fillRect(0, 0, 800, 432);
-      this.g.setTransform(1.2, 0, 0, 1.2, 16, 0);
+      this.scale = 1; this.paint();
     }
-    clear(c) { this.g.fillStyle = c; this.g.fillRect(0, 0, W, H); }
+    // The screen is an 800x480 raster with the 640x360 app picture placed at
+    // 1.2x. The backing store is multiplied by `scale` (the real display density) so vector text, arcs and
+    // rounded shapes stay sharp at any size, and the app bitmaps are redrawn at the finer grid.
+    setScale(s) {
+      s = Math.max(1, Math.min(3, Math.round(s)));
+      if (s === this.scale && this.canvas.width === 800 * s) return;
+      this.scale = s; this.canvas.width = 800 * s; this.canvas.height = 480 * s; this.paint();
+    }
+    paint() { const g = this.g, s = this.scale; g.imageSmoothingEnabled = false; g.setTransform(s, 0, 0, s, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, 800, 480); g.setTransform(1.2 * s, 0, 0, 1.2 * s, 16 * s, 24 * s); }
+    clear(c) { this.paint(); this.g.fillStyle = c; this.g.fillRect(0, 0, W, H); }
     rect(x, y, w, h, c) { if (w > 0 && h > 0) { this.g.fillStyle = c; this.g.fillRect(x | 0, y | 0, w | 0, h | 0); } }
     frame(x, y, w, h, c, t = 1) {
       x |= 0; y |= 0; w |= 0; h |= 0;

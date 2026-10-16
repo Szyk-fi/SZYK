@@ -107,10 +107,7 @@ h2 { font-size: clamp(2.1rem, 4.6vw, 3.6rem); }
 
 .hh__bezel { position: absolute; width: 816px; height: 496px; border-radius: 10px; background: #000; border: 1px solid #34373a; }
 .hh__screen { position: absolute; left: 7px; top: 7px; width: 800px; height: 480px; }
-.hh__screen canvas { position: absolute; left: 0; top: 0; width: 100%; height: 90%; border-radius: 4px 4px 0 0; display: block; background: #0b100c; image-rendering: pixelated; }
-.hh__touchbar { position: absolute; left: 0; bottom: 0; width: 100%; height: 10%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; background: #0b100c; }
-.hh__f { border-radius: 7px; background: #202225; border: 1px solid #383b3e; color: #c7c9cb; font: 700 12px var(--mono); cursor: pointer; padding: 0; touch-action: manipulation; }
-.hh__f:active, .hh__f[data-down] { background: #414549; border-color: #82878b; }
+.hh__screen canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 4px; display: block; background: #0b100c; }
 
 .hh__dpad { position: absolute; width: 144px; height: 144px; border-radius: 50%; background: #090a0b; border: 1px solid #222529; }
 .hh__dpad::before, .hh__dpad::after { content: ""; position: absolute; background: #222528; border-radius: 5px; }
