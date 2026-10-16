@@ -109,6 +109,7 @@
         };
         i.releaseTouch = () => {
           if (id === "chop" || id === "bebot") call("rove_touch", -1, -1);
+          i.wispPt = null;
           for (let p = 0; p < 16; p++) if (i.prev[p]) call("rove_pad", p, 0);
           i.prev.fill(false);
         };
@@ -298,7 +299,10 @@
           if (p && (p.type === "up" || p.type === "cancel")) {
             const g = i.gesture;
             if (g && !g.dragged && p.type === "up") g.region?.fn?.();
-            if (g?.region?.xy && id === "bebot") call("rove_touch", -1, -1);
+            if (g?.region?.xy && id === "bebot") {
+              i.wispPt = null;
+              call("rove_touch", -1, -1);
+            }
             if (g?.region?.wave) action(2014);
             i.gesture = null;
           }
@@ -730,17 +734,88 @@
           return blankMemo[1];
         };
         const bgOf = () => { const b = px(4, 120); return `rgb(${b[0]},${b[1]},${b[2]})`; };
+        // Wisp: the engine draws its whole screen in the original pixel font. Keep its header strip (preset, mode,
+        // tune and settings are touch targets it handles itself) and draw the playing surface here, from the same
+        // controls: one line for each of the 24 pitch columns, brighter where the note lands on the scale.
+        const WISP_SCALES = {
+          Chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+          Major: [0, 2, 4, 5, 7, 9, 11],
+          Minor: [0, 2, 3, 5, 7, 8, 10],
+          Pentatonic: [0, 2, 4, 7, 9],
+          Blues: [0, 3, 5, 6, 7, 10],
+        };
+        const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+        const wispControl = (label) => (i.state.controls.find((c) => c.label === label) || {}).value;
+        function wisp(fb) {
+          const g = fb.g,
+            low = parseFloat(wispControl("Low note")) || 48,
+            span = parseFloat(wispControl("Span")) || 24,
+            scale = WISP_SCALES[wispControl("Scale")] || WISP_SCALES.Pentatonic,
+            root = Math.max(0, NOTE_NAMES.indexOf(wispControl("Root"))),
+            free = wispControl("Tune") === "Free";
+          g.fillStyle = "#0b1322";
+          g.fillRect(0, 0, 640, 360);
+          g.drawImage(raw, 0, 0, 640, 40, 0, 0, 640, 40);
+          // the surface
+          const X = 8,
+            Y = 46,
+            W = 624,
+            H = 262;
+          const grad = g.createLinearGradient(0, Y, 0, Y + H);
+          grad.addColorStop(0, "#14304a");
+          grad.addColorStop(1, "#0d1830");
+          fb.roundRect(X, Y, W, H, 10, grad);
+          g.save();
+          g.beginPath();
+          g.roundRect(X, Y, W, H, 10);
+          g.clip();
+          for (let n = 0; n <= 24; n++) {
+            const note = low + (n / 24) * span,
+              rel = (((Math.round(note) - root) % 12) + 12) % 12,
+              onScale = Math.abs(note - Math.round(note)) < 0.2 && scale.includes(rel),
+              x = X + (n / 24) * W;
+            g.fillStyle = onScale ? "#2f6f8f" : "#1a2d46";
+            g.fillRect(Math.round(x), Y, 1, H);
+            if (onScale && !free) text(fb, NOTE_NAMES[((Math.round(note) % 12) + 12) % 12], x + 4, Y + H - 10, 10, "#6fa5c4");
+          }
+          g.restore();
+          text(fb, "WISP", 20, Y + 18, 14, "#5fe0c0");
+          text(fb, `${wispControl("Scale")} · ${wispControl("Tune")} · notes ${low}–${low + span}`, 20, Y + 36, 11, P.dim);
+          text(fb, "drag: pitch ←→   tone ↑↓   release to stop", 320, Y + H + 18, 11, P.dim, "center");
+          const pt = i.wispPt;
+          if (pt) {
+            const px = clamp(pt.x, X, X + W),
+              py = clamp(pt.y, Y, Y + H);
+            const glow = g.createRadialGradient(px, py, 0, px, py, 46);
+            glow.addColorStop(0, "rgba(95,224,192,.55)");
+            glow.addColorStop(1, "rgba(95,224,192,0)");
+            g.fillStyle = glow;
+            g.fillRect(px - 46, py - 46, 92, 92);
+            g.beginPath();
+            g.arc(px, py, 9, 0, 7);
+            g.fillStyle = "#5fe0c0";
+            g.fill();
+            g.beginPath();
+            g.arc(px, py, 4, 0, 7);
+            g.fillStyle = "#0b1322";
+            g.fill();
+          }
+        }
         i.draw = (fb) => {
           if (i.mode === "original" && i.state) {
             i.regions = [];
-            fb.g.drawImage(raw, 0, 0);
+            if (id === "bebot") wisp(fb);
+            else fb.g.drawImage(raw, 0, 0);
             if (id === "bebot")
               i.regions.push({
                 x: 0,
                 y: 0,
                 w: 640,
                 h: 340,
-                xy: (p) => call("rove_touch", p.x, p.y),
+                xy: (p) => {
+                  i.wispPt = p;
+                  call("rove_touch", p.x, p.y);
+                },
               });
             if (id === "teletype") {
               for (let p = 0; p < 16; p++)
