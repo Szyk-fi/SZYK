@@ -812,7 +812,7 @@
             // The native play view keeps its own pad/dial column at x 16-366 and its instrument panel to the
             // right of it. Keep only the right-hand panel from the native frame, and give the left a touch
             // column that fully replaces the native one, so nothing of it peeks out around the edges.
-            const CUT = c && kitColumn() ? 376 : 0;
+            const CUT = c && (R.fresh?.has(id) || kitColumn()) ? 376 : 0;
             if (CUT) {
               // Our own play column on the left, and the native instrument view in a framed window on the right:
               // clipped to the frame so none of the original screen's column, header or footer text shows.
@@ -823,6 +823,8 @@
                 FH = 276;
               g.fillStyle = "#0e1628";
               g.fillRect(0, 34, 640, 286);
+              const done = R.fresh?.draw(g, id, s, FX, FY);
+              if (!done) {
               g.save();
               g.beginPath();
               g.roundRect(FX, FY, FW, FH, 8);
@@ -836,7 +838,8 @@
               g.beginPath();
               g.roundRect(FX + 0.5, FY + 0.5, FW - 1, FH - 1, 8);
               g.stroke();
-              if (blankWindow()) {
+              }
+              if (!done && blankWindow()) {
                 const lvl = Math.min(1, (i.ch?.rms?.() || 0) * 4);
                 text(fb, "OUTPUT LEVEL", FX + 16, FY + 22, 11, P.dim);
                 fb.roundRect(FX + 16, FY + 34, FW - 32, 10, 5, "#16223a");

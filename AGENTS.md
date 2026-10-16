@@ -183,6 +183,14 @@ Remove your line when you're done.
   Optimized home build passes and the simulator is open with the real library.
 
 
+### 2026-10-16: Claude: fresh instrument windows replace the native pixel panels
+- New site/js/apps/native-fresh.js draws the right-hand window for 15 apps (Plaits, Clouds, Black Hole, Dexed,
+  Nebula, Bloom, Pulsar, Voltage, Constellation, Dream, Orbit, Radio, Beads, Turing Machine, Vistas) from the
+  live state the engine reports (waveform segments, levels, grids, particles). Loaded before native.js.
+- Hand-tested through the on-screen controls: Chop (tabs, library load to pad, pad audio), Norns (script run,
+  audio), Teletype (RUN pad audio), O&C (card to menu). Dial drag works (vertical). Sorter, Timbre Map, Chordsmith,
+  Bebot, Teletype and O&C still show their native frames (framed) since their own screens are the instrument.
+
 ### 2026-10-16: Claude: site polish (framed native windows), Scope, phone audio unlock
 - js/apps/native.js: every native view now sits in one rounded, framed window cropped below our header, so none of
   the original screen's header/column text shows (Plaits' old engine list was bleeding through). Empty windows
