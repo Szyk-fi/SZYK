@@ -74,7 +74,7 @@ slint::slint! {
                 alignment: start;
                 for ch in [
                     { label: "Master", value: 0.667, lit: true },
-                    { label: "Aster", value: 0.667, lit: false },
+                    { label: "Anemone", value: 0.667, lit: false },
                     { label: "Cascade", value: 0.667, lit: false },
                     { label: "Clouds", value: 0.667, lit: false },
                 ] : VerticalLayout {

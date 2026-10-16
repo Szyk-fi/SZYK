@@ -1,7 +1,7 @@
 //! Now Playing: one screen for what is making sound right now and how it is
 //! wired.
 //!
-//! - **Sources** are everything that sends notes (sequencers, Aster, Hum,
+//! - **Sources** are everything that sends notes (sequencers, Anemone, Hum,
 //!   Session...). Each row shows which instrument it plays and lights up
 //!   while that instrument is sounding. Knob 2 sends it to a different
 //!   instrument; pressing the row lists that instrument's own settings (its

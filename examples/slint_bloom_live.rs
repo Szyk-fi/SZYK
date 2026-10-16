@@ -1,4 +1,4 @@
-//! Live prototype for Aster. Same pattern as slint_mixer_live.rs/
+//! Live prototype for Anemone. Same pattern as slint_mixer_live.rs/
 //! slint_plaits_live.rs -- see slint_mixer_live.rs's doc comment for
 //! the fuller "why `#[path]`" explanation. Drives the real `BloomApp`
 //! and its real granular-cloud voice pool through Slint: left knob
@@ -41,7 +41,7 @@ mod plaits_ffi;
 mod spleen_fonts;
 #[path = "../src/util.rs"]
 mod util;
-// Flat, sibling modules -- Aster pulls in Plaits' engine-name/root-
+// Flat, sibling modules -- Anemone pulls in Plaits' engine-name/root-
 // name/scale-type tables (`crate::apps::plaits::...`), so `plaits`
 // needs to be declared here too, same "no `examples/apps/` directory
 // exists" reasoning `slint_mixer_live.rs`'s doc comment explains.
@@ -51,7 +51,7 @@ pub mod plaits;
 mod plaits_layout;
 #[path = "../src/apps/plaits_play.rs"]
 mod plaits_play;
-// Aster's own source refers to `crate::apps::plaits::...` (the real
+// Anemone's own source refers to `crate::apps::plaits::...` (the real
 // crate's module path) -- this re-export makes that path resolve to
 // the same flat `plaits` module declared above, without needing a
 // real `apps/` directory on disk.
@@ -79,7 +79,7 @@ slint::slint! {
     import { DeviceFrame, BarSegment, ParamListColumn } from "slint_common/device_frame.slint";
 
     export component LiveBloomScreen inherits DeviceFrame {
-        app-name: "ASTER";
+        app-name: "ANEMONE";
         breadcrumb: "LIVE -- REAL AUDIO";
         bar: [
             { label: "F1  HOME", active: false },
@@ -140,7 +140,7 @@ fn main() {
     bloom_app.on_enter();
 
     let (audio_host, device_state) = AudioHost::open_default(Arc::clone(&engine)).expect("open default audio output");
-    println!("Live Aster prototype -- output device: {}", device_state.current_output());
+    println!("Live Anemone prototype -- output device: {}", device_state.current_output());
     let _audio_host = audio_host;
 
     let ui = LiveBloomScreen::new().unwrap();

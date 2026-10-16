@@ -220,7 +220,7 @@
             if (d.id === "orbit" && inst.kit.layerIdx === 0)
               return `${p + 1} ÷${1 + Math.floor(p / 4) * inst.c[1].value}`;
             if (d.id === "dream" && inst.kit.layerIdx === 0)
-              return p < 4 ? ["DRIFT", "ASTER", "HAZE", "GLOW"][p] : "";
+              return p < 4 ? ["DRIFT", "ANEMONE", "HAZE", "GLOW"][p] : "";
             if (d.id === "constellation" && inst.kit.layerIdx === 1)
               return p < 4
                 ? ["OPEN ORGAN", "GLASS 7TH", "WIDE STRINGS", "MINOR REED"][p]
@@ -311,7 +311,7 @@
                   inst.state === n ? p.accent : rgba(p.ink, 0.15),
                 );
                 fb.ttf(
-                  ["DRIFT", "ASTER", "HAZE", "GLOW"][n],
+                  ["DRIFT", "ANEMONE", "HAZE", "GLOW"][n],
                   x + 67,
                   y + 25,
                   14,

@@ -1,6 +1,6 @@
 //! MIDI devices on the note bus. Every MIDI output port that appears (a
 //! hardware synth over USB, a DAW's virtual port) becomes an instrument,
-//! "MIDI Out: <port>", that any note source can play -- Aster, a Sequencer
+//! "MIDI Out: <port>", that any note source can play -- Anemone, a Sequencer
 //! track, a norns script -- the same way it plays an app. Ports are
 //! rescanned every couple of seconds, so plugging a synth in mid-session
 //! makes it show up in every Plays row and in Portal's Notes page; unplug

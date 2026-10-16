@@ -75,7 +75,7 @@ const MIN_DOTS: usize = 2;
 /// keeps a fully-populated shape legible instead of a smear.
 const MAX_DOTS: usize = 32;
 // A light, airy starting shape: few dots, slow, in a pentatonic scale, played by a soft resonant voice, so a new
-// Aster sounds open and pleasant before anything is tuned.
+// Anemone sounds open and pleasant before anything is tuned.
 const DEFAULT_DOTS: usize = 7;
 const DEFAULT_OUTER_ACTIVE: [bool; 8] = [true, true, false, true, true, false, false, false];
 const DEFAULT_SPEED_CURVE: u32 = 1;
@@ -116,7 +116,7 @@ const MAX_OUTER_OCTAVE: i32 = 2;
 /// Edit/Pad Perform already use.
 const NUM_CUSTOM_DEGREES: usize = 12;
 /// `Selection::Scale`'s value one past `SCALE_TYPES`' real presets --
-/// Aster's own "Custom Scale" slot, backed by `ShapeParams::
+/// Anemone's own "Custom Scale" slot, backed by `ShapeParams::
 /// custom_scale`, since `SCALE_TYPES` itself is a shared `&'static`
 /// table other apps also read and shouldn't be mutated/extended here.
 fn custom_scale_index() -> u32 {
@@ -826,7 +826,7 @@ fn modulated_direction(sp: &ShapeParams) -> u32 {
     (sp.direction.load(Ordering::Relaxed) as i32 + sp.ext_direction.get().round() as i32).rem_euclid(DIRECTION_NAMES.len() as i32) as u32
 }
 
-// --- Aster's own palette: flat solid colors, not gradients -- warm
+// --- Anemone's own palette: flat solid colors, not gradients -- warm
 // cream ground, one bold orange accent, 4 solid terracotta-to-orange
 // "petal" bands -- the same Teenage-Engineering-inspired cream/orange
 // treatment the Visualizer app uses, not the earlier purple
@@ -888,7 +888,7 @@ fn bloom_petal_color(frac: f32) -> Rgb565 {
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Selection {
     MasterBpm,
-    /// Where Aster's notes go: its own Plaits voices, another app (any
+    /// Where Anemone's notes go: its own Plaits voices, another app (any
     /// instrument on the note bus), or nowhere -- "signal only", when the
     /// CV outputs below are all that matters.
     Plays,
@@ -942,7 +942,7 @@ enum Selection {
     RingRotationOffset(usize),
     Scale(usize),
     /// Toggles Custom Scale Edit mode for this shape -- while on, the
-    /// grid stops doing nothing (Aster has no other grid use) and
+    /// grid stops doing nothing (Anemone has no other grid use) and
     /// instead toggles this shape's 12 `custom_scale` degrees, pads
     /// 0-11 mapped straight to semitones. Same "takes over the grid"
     /// convention Sequencer's Grid Edit/Pad Perform use. Only
@@ -1110,11 +1110,11 @@ impl ShapeParams {
             // real trigger has ever fired.
             last_fired_dot: AtomicUsize::new(usize::MAX),
             last_fired_outer: AtomicUsize::new(usize::MAX),
-            ext_speed: modbus.register(format!("Aster {shape_num}: Speed")),
-            ext_direction: modbus.register(format!("Aster {shape_num}: Direction")),
-            ext_outer_angle_offset: modbus.register(format!("Aster {shape_num}: Outer Angle")),
-            ext_dot_angle_offset: modbus.register(format!("Aster {shape_num}: Dot Angle")),
-            ext_ring_rotation_offset: modbus.register(format!("Aster {shape_num}: Ring Rotation")),
+            ext_speed: modbus.register(format!("Anemone {shape_num}: Speed")),
+            ext_direction: modbus.register(format!("Anemone {shape_num}: Direction")),
+            ext_outer_angle_offset: modbus.register(format!("Anemone {shape_num}: Outer Angle")),
+            ext_dot_angle_offset: modbus.register(format!("Anemone {shape_num}: Dot Angle")),
+            ext_ring_rotation_offset: modbus.register(format!("Anemone {shape_num}: Ring Rotation")),
         }
     }
 }
@@ -1136,13 +1136,13 @@ struct Params {
 
 impl Params {
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Aster", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Anemone", modbus);
         Self {
             master_bpm: AtomicF32::new(DEFAULT_BPM),
             gate_cv: AtomicUsize::new(0),
             pitch_cv: AtomicUsize::new(0),
             shapes: std::array::from_fn(|i| ShapeParams::new(i + 1, modbus)),
-            bus_out: audio_bus.register("Aster"),
+            bus_out: audio_bus.register("Anemone"),
             mix_level,
             ext_mix_level,
         }
@@ -1160,7 +1160,7 @@ pub struct BloomApp {
     /// `Some(shape)` while Custom Scale Edit mode is active for that
     /// shape -- see `Selection::ScaleCustomEdit` and `tick()`'s
     /// early-return branch. `None` (the default) is normal menu/grid
-    /// behavior (Aster otherwise doesn't use the grid at all).
+    /// behavior (Anemone otherwise doesn't use the grid at all).
     custom_scale_edit: Option<usize>,
     prev_grid: [bool; 16],
     /// The shared play view (play_kit.rs).
@@ -1174,9 +1174,9 @@ pub struct BloomApp {
     audio_bus: Arc<AudioBus>,
 }
 
-/// One note route per shape: shape 1's is "Aster Shape 1" on the note bus.
+/// One note route per shape: shape 1's is "Anemone Shape 1" on the note bus.
 fn shape_routes(bus: Option<Arc<NoteBus>>) -> (Vec<NoteRoute>, Vec<NoteOut>) {
-    (0..NUM_SHAPES).map(|s| NoteRoute::new(bus.clone(), &format!("Aster Shape {}", s + 1), "bloom", true)).unzip()
+    (0..NUM_SHAPES).map(|s| NoteRoute::new(bus.clone(), &format!("Anemone Shape {}", s + 1), "bloom", true)).unzip()
 }
 
 /// Play-view control indexes (see `BloomApp::kit_sel`). Every one acts
@@ -1201,7 +1201,7 @@ const SCALE_LAYER_LABEL: &str = "SCALE";
 fn kit_config() -> KitConfig {
     KitConfig {
         app_id: "bloom",
-        // Aster's only pad behaviour is the Custom Scale editor, which used
+        // Anemone's only pad behaviour is the Custom Scale editor, which used
         // to be reachable only from the menu and was off by default -- so
         // it goes last, not first: the app still opens with pads that
         // can't silently rewrite a scale, and F2 (or the menu's Edit
@@ -1261,7 +1261,7 @@ impl BloomApp {
         }
     }
 
-    /// Lets Aster play other apps (see note_bus.rs).
+    /// Lets Anemone play other apps (see note_bus.rs).
     pub fn with_notes(mut self, bus: Option<Arc<NoteBus>>) -> Self {
         let (routes, outs) = shape_routes(bus);
         self.note_routes = routes;
@@ -1270,9 +1270,9 @@ impl BloomApp {
     }
 
     /// The audio sources a shape's gate can open: every output on the audio
-    /// bus except Aster's own (gating itself would feed back).
+    /// bus except Anemone's own (gating itself would feed back).
     fn gate_choices(&self) -> Vec<usize> {
-        self.audio_bus.names().iter().enumerate().filter(|(_, n)| n.as_str() != "Aster").map(|(i, _)| i + 1).collect()
+        self.audio_bus.names().iter().enumerate().filter(|(_, n)| n.as_str() != "Anemone").map(|(i, _)| i + 1).collect()
     }
 
     fn gate_source_name(&self, s: usize) -> String {
@@ -1378,7 +1378,7 @@ impl BloomApp {
         // outer count/layout, speed curve, offsets) to build from,
         // distinct from Randomize's fully chaotic reassignment below.
         let mut v = vec![Selection::Running(s), Selection::Pattern(s), Selection::ShapePlays(s)];
-        // The engine: Aster's own Plaits voice (with its parameters), or an
+        // The engine: Anemone's own Plaits voice (with its parameters), or an
         // instrument, whose settings (patch, plugin, ...) then list right here.
         if self.note_routes[s].route() == crate::note_bus::INTERNAL {
             v.extend([Selection::Engine(s), Selection::Harmonics(s), Selection::Timbre(s), Selection::Decay(s)]);
@@ -2386,7 +2386,7 @@ impl App for BloomApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, BLOOM_TITLE);
-        Text::new("Aster", Point::new(16, 30), title).draw(fb).ok();
+        Text::new("Anemone", Point::new(16, 30), title).draw(fb).ok();
 
         let accent = MonoTextStyle::new(&SPLEEN_6X12, BLOOM_ACCENT);
         let dim = MonoTextStyle::new(&SPLEEN_6X12, BLOOM_DIM);
@@ -2629,7 +2629,7 @@ impl AudioProcessor for BloomProcessor {
         // held notes. Without this, a re-convergence moment (several
         // dots crossing active outer dots close together, possibly
         // across more than one running shape) sums unboundedly and
-        // clips no matter how low Vel Min/Max or the Mixer's Aster
+        // clips no matter how low Vel Min/Max or the Mixer's Anemone
         // fader are set -- neither actually reduces how many voices
         // stack, only how loud each one is.
         let mut active_voices: usize = 0;
@@ -2946,7 +2946,7 @@ mod tests {
     /// distorting a lot more than expected": many notes converging at
     /// once (worst case -- every voice in every shape's pool, same
     /// note, same block) must not sum to an amplitude that grows with
-    /// voice count. Neither Vel Min/Max nor the Mixer's Aster fader
+    /// voice count. Neither Vel Min/Max nor the Mixer's Anemone fader
     /// can fix that on their own -- they scale every voice's gain
     /// uniformly, not the number of voices stacking -- so this
     /// active-voice headroom division (mirroring plaits.rs's poly
@@ -3316,7 +3316,7 @@ mod tests {
         assert_eq!(sp_direction(&app), 0, "external +3 should wrap back to Forward (3 % 3 == 0)");
     }
 
-    /// Every one of the 5 Pam's-assignable Aster targets (per shape)
+    /// Every one of the 5 Pam's-assignable Anemone targets (per shape)
     /// must actually be registered on the shared ModBus -- this is
     /// literally what makes them selectable from Pam's own target
     /// list (`ModBus::names`, queried live -- see pams.rs).
@@ -3331,10 +3331,10 @@ mod tests {
 
         let names = modbus.names();
         for expected in ["Speed", "Direction", "Outer Angle", "Dot Angle", "Ring Rotation"] {
-            let full = format!("Aster 1: {expected}");
+            let full = format!("Anemone 1: {expected}");
             assert!(names.contains(&full), "expected modbus target {full:?}, got {names:?}");
         }
-        assert!(!names.iter().any(|n| n.contains("Aster 1: Level")), "Level should no longer be a Aster Pam's target");
+        assert!(!names.iter().any(|n| n.contains("Anemone 1: Level")), "Level should no longer be a Anemone Pam's target");
     }
 
     /// should shift exactly where `crosses` reports a hit.
@@ -3516,7 +3516,7 @@ mod tests {
         assert_eq!(app.leaf_value(Selection::GateSource(0)), "Off");
         assert!(!app.group_leaves(1).contains(&Selection::GateLevel(0)), "no level until there is a source");
         app.edit(Selection::GateSource(0), 1);
-        assert_eq!(app.leaf_value(Selection::GateSource(0)), "Looper", "Aster's own output is skipped");
+        assert_eq!(app.leaf_value(Selection::GateSource(0)), "Looper", "Anemone's own output is skipped");
         assert!(app.group_leaves(1).contains(&Selection::GateLevel(0)));
         app.edit(Selection::GateSource(0), 1);
         assert_eq!(app.leaf_value(Selection::GateSource(0)), "Sampler");

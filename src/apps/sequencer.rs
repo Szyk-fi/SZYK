@@ -427,7 +427,7 @@ enum Selection {
     TrackRate(usize),
     /// Refills this track's whole 16-step pattern with a fresh random
     /// on/off pattern -- press-only action, same "hold SELECT" idiom
-    /// as Aster/Madness's Randomize.
+    /// as Anemone/Madness's Randomize.
     RandomizePattern(usize),
     /// Turns every one of this track's 16 steps off -- press-only
     /// action, same idiom as `RandomizePattern`.
@@ -1760,7 +1760,7 @@ impl SequencerApp {
 
     fn reset(&mut self, sel: Selection) {
         match sel {
-            Selection::Running => {} // no sensible single default -- same convention Aster/Madness use
+            Selection::Running => {} // no sensible single default -- same convention Anemone/Madness use
             Selection::Bpm => self.params.bpm.set(DEFAULT_BPM),
             Selection::Swing => self.params.swing.set(0.0),
             Selection::Subdivision => self.params.subdivision.store(DEFAULT_SUBDIVISION, Ordering::Relaxed),
@@ -2301,7 +2301,7 @@ impl App for SequencerApp {
         crate::app::SlintExtra::Sequencer(self.step_grid_visual())
     }
 
-    /// The transport -- global to the whole app, unlike Aster/
+    /// The transport -- global to the whole app, unlike Anemone/
     /// Madness's per-shape Running, so there's no "which one" to pick.
     fn running(&self) -> Option<bool> {
         Some(self.params.running.load(Ordering::Relaxed))

@@ -134,7 +134,7 @@ impl ParamList {
 
     /// Same as `draw`, but with the accent/dim/selected-chip colors
     /// passed in instead of this module's shared device-wide default
-    /// -- lets one app (e.g. Aster's own botanical palette) have a
+    /// -- lets one app (e.g. Anemone's own botanical palette) have a
     /// visually distinct menu that still matches its own on-screen
     /// personality, without changing every other app's list.
     #[allow(clippy::too_many_arguments)]

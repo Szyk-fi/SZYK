@@ -1,15 +1,15 @@
 //! A physics-based generative instrument -- not a rotating/orbiting
-//! sequencer like Aster or a phase-drifting polygon like Madness, but
+//! sequencer like Anemone or a phase-drifting polygon like Madness, but
 //! a small 2D gravity simulation: particles drift freely inside a
 //! circular arena, pulled toward up to 3 fixed gravity wells. A
 //! particle that gets close enough to an *active* well "falls in,"
 //! fires a note, and gets flung back outward with a fresh burst of
-//! speed -- so unlike Aster/Madness's fully deterministic rotation,
+//! speed -- so unlike Anemone/Madness's fully deterministic rotation,
 //! this keeps generating genuinely emergent, non-repeating rhythms
 //! and melodies for as long as it runs, without ever needing to be
 //! reseeded (though `Randomize` will happily scatter it fresh anyway).
 //!
-//! Every well sits at a fixed angle (like Aster's outer dots) and
+//! Every well sits at a fixed angle (like Anemone's outer dots) and
 //! maps to its own scale degree, spread evenly across the configured
 //! Scale/Root/Octave Range. A capture's note gets a small upward
 //! pitch scatter, and its velocity (loudness), both driven by how
@@ -23,12 +23,12 @@
 //! circular wall, velocity bleeds off continuously (Damping), and a
 //! hard speed ceiling (`MAX_SPEED`) guarantees the whole system stays
 //! bounded no matter how the Gravity/Damping/Capture Radius knobs are
-//! set -- the same kind of unconditional safety clamp Aster's voice
+//! set -- the same kind of unconditional safety clamp Anemone's voice
 //! pool learned it needed the hard way (see its headroom fix), just
 //! applied to physics here instead of audio gain.
 //!
 //! One shared 8-voice polyphonic pool (same round-robin voice-stealing
-//! pattern as Aster/Madness), one Engine/Harmonics/Timbre/Decay
+//! pattern as Anemone/Madness), one Engine/Harmonics/Timbre/Decay
 //! "instrument" for the whole arena, registered on AudioBus/MixerBus/
 //! ModBus exactly like every other audio-producing app -- Clouds or
 //! Prism can granulate this generative texture same as anything else.
@@ -91,7 +91,7 @@ const DEFAULT_CAPTURE_RADIUS: f32 = 0.12;
 /// Unconditional safety ceiling on particle speed -- checked and
 /// clamped every simulation step regardless of how Gravity/Damping/
 /// Capture Radius are tuned, so nothing can ever diverge. Same
-/// "always clamp, don't just trust the tuning" lesson as Aster's
+/// "always clamp, don't just trust the tuning" lesson as Anemone's
 /// voice-pool headroom fix (see the module doc comment).
 const MAX_SPEED: f32 = 3.0;
 /// Outward speed a capture kicks a particle back out at.
@@ -108,7 +108,7 @@ const MIN_OCTAVE_RANGE: u32 = 1;
 const MAX_OCTAVE_RANGE: u32 = 4;
 const DEFAULT_OCTAVE_RANGE: u32 = 2;
 
-/// Same scale-degree mapping Aster uses, duplicated locally rather
+/// Same scale-degree mapping Anemone uses, duplicated locally rather
 /// than shared -- it's a few lines, and the two apps' notions of
 /// "position" (radius fraction there, well index here) are different
 /// enough that sharing the function wouldn't simplify much.
@@ -121,7 +121,7 @@ fn note_for_position(pos: usize, scale_idx: usize, root: u32) -> i32 {
 }
 
 /// A fixed well position -- well 0 at 12 o'clock, evenly spaced
-/// clockwise from there, same convention Aster's outer dots use.
+/// clockwise from there, same convention Anemone's outer dots use.
 fn well_position(w: usize) -> (f32, f32) {
     let angle = -std::f32::consts::FRAC_PI_2 + w as f32 / NUM_WELLS as f32 * TAU;
     (angle.cos() * ARENA_RADIUS * WELL_RADIUS_FRAC, angle.sin() * ARENA_RADIUS * WELL_RADIUS_FRAC)
@@ -230,14 +230,14 @@ struct Params {
     /// thread (which owns the simulation) and the UI thread (which
     /// just draws wherever they currently are) -- same "physics/phase
     /// state lives in shared atomics, everything else stays
-    /// processor-local" split Aster uses for its dot phases.
+    /// processor-local" split Anemone uses for its dot phases.
     particle_x: [AtomicF32; MAX_PARTICLES],
     particle_y: [AtomicF32; MAX_PARTICLES],
     /// Current speed, purely for `draw`'s size/brightness cue --
     /// velocity's x/y components themselves stay processor-local.
     particle_speed: [AtomicF32; MAX_PARTICLES],
     /// Which well last captured a particle -- usize::MAX (not 0)
-    /// before the first capture, same sentinel convention Aster's
+    /// before the first capture, same sentinel convention Anemone's
     /// `last_fired_dot`/`last_fired_outer` use, so well 0 doesn't look
     /// permanently lit from frame one.
     last_fired_well: AtomicUsize,
@@ -400,7 +400,7 @@ impl NebulaApp {
     }
 
     /// Scatters every particle to a fresh random position (within the
-    /// arena) with a small random velocity -- unlike Aster/Madness's
+    /// arena) with a small random velocity -- unlike Anemone/Madness's
     /// Randomize (which reassigns fixed structural parameters), this
     /// just re-seeds a chaotic system's initial conditions, since the
     /// simulation itself never needs "resetting" to keep generating.
@@ -939,7 +939,7 @@ impl App for NebulaApp {
 }
 
 /// One of the shared pool's polyphonic voices -- same shape as
-/// Aster/Madness's `PolyVoice`.
+/// Anemone/Madness's `PolyVoice`.
 struct PolyVoice {
     voice: PlaitsVoice,
     voice_buf: Vec<f32>,
@@ -1116,7 +1116,7 @@ impl AudioProcessor for NebulaProcessor {
         let timbre = self.params.timbre.get();
         let decay = self.params.decay.get();
 
-        // Same active-voice headroom normalization Aster's voice pool
+        // Same active-voice headroom normalization Anemone's voice pool
         // needed (see the module doc comment) -- render every voice,
         // count how many actually produced audible signal this block,
         // and divide the sum by that count so a burst of simultaneous
@@ -1283,7 +1283,7 @@ mod tests {
 
     /// A burst of many simultaneous captures must not sum to an
     /// amplitude that scales with voice count -- the same headroom
-    /// regression Aster hit (see the module doc comment).
+    /// regression Anemone hit (see the module doc comment).
     #[test]
     fn many_simultaneous_captures_stay_headroom_normalized() {
         let modbus = ModBus::new();

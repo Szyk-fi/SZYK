@@ -36,7 +36,7 @@ slint::slint! {
         ];
 
         in-out property <[string]> apps: [
-            "Aster", "Cascade", "Clouds", "CV Out", "Madness", "Mixer", "Nebula",
+            "Anemone", "Cascade", "Clouds", "CV Out", "Madness", "Mixer", "Nebula",
             "Pam's Workout", "Plaits", "Prism", "Sequencer", "Settings",
             "Singularity", "Studio", "Voltage",
         ];

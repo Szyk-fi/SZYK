@@ -107,7 +107,7 @@ mod tests {
     fn register_names_the_modbus_target_after_the_app() {
         let modbus = ModBus::new();
         let bus = MixerBus::new();
-        bus.register("Aster", &modbus);
-        assert!(modbus.names().iter().any(|n| n.contains("Aster")), "expected a ModBus target mentioning 'Aster', got {:?}", modbus.names());
+        bus.register("Anemone", &modbus);
+        assert!(modbus.names().iter().any(|n| n.contains("Anemone")), "expected a ModBus target mentioning 'Anemone', got {:?}", modbus.names());
     }
 }

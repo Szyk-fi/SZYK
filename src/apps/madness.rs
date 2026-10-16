@@ -387,7 +387,7 @@ impl MadnessApp {
         // The Bar toggles come right after Notes -- the geometry of
         // this shape (how many notes, which trigger bars are active)
         // grouped together, before moving on to Scale/Root/Speed --
-        // same position Aster's analogous OuterDots+OuterActive list
+        // same position Anemone's analogous OuterDots+OuterActive list
         // sits in relative to its own Dots control.
         let mut v = vec![Selection::Running(s), Selection::Notes(s)];
         for b in 0..NUM_BARS {
@@ -940,7 +940,7 @@ impl App for MadnessApp {
         crate::app::SlintExtra::Shape(self.shape_visual())
     }
 
-    /// Same "whichever shape is currently focused" convention Aster
+    /// Same "whichever shape is currently focused" convention Anemone
     /// uses -- see its `running`/`toggle_running` for the rationale.
     fn running(&self) -> Option<bool> {
         let rows = self.visible_rows();

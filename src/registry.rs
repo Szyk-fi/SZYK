@@ -360,8 +360,8 @@ mod manifest_contract_tests {
         assert_eq!(modbus.get(idx).unwrap().get(), 0.25);
     }
 
-    /// The note bus end to end: Aster, routed to Voltage, plays Voltage
-    /// -- which is never opened -- and Aster's own voices stay silent.
+    /// The note bus end to end: Anemone, routed to Voltage, plays Voltage
+    /// -- which is never opened -- and Anemone's own voices stay silent.
     #[test]
     fn bloom_plays_an_unopened_instrument_through_the_note_bus() {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
@@ -375,9 +375,9 @@ mod manifest_contract_tests {
             engine.add(app.audio_processor().unwrap());
         }
         let voltage = notes.instrument_index("Voltage").expect("Voltage is declared as an instrument");
-        let bloom_routes: Vec<_> = notes.sources().into_iter().filter(|(n, _, _)| n.starts_with("Aster Shape ")).map(|(_, _, r)| r).collect();
-        assert_eq!(bloom_routes.len(), 8, "each of Aster's eight shapes has its own output");
-        let bloom = apps.iter().position(|(n, _)| n == "Aster").unwrap();
+        let bloom_routes: Vec<_> = notes.sources().into_iter().filter(|(n, _, _)| n.starts_with("Anemone Shape ")).map(|(_, _, r)| r).collect();
+        assert_eq!(bloom_routes.len(), 8, "each of Anemone's eight shapes has its own output");
+        let bloom = apps.iter().position(|(n, _)| n == "Anemone").unwrap();
         apps[bloom].1.on_enter();
         for r in &bloom_routes {
             r.store(voltage, std::sync::atomic::Ordering::Relaxed);
@@ -395,7 +395,7 @@ mod manifest_contract_tests {
             engine.process(&mut out, 2, 48_000.0);
             heard = heard.max(out.iter().fold(0.0, |m, x| m.max(x.abs())));
         }
-        assert!(voltage_woke, "Aster's notes reached Voltage");
+        assert!(voltage_woke, "Anemone's notes reached Voltage");
         assert!(heard > 0.01, "and Voltage sounded them ({heard})");
     }
 
@@ -523,7 +523,7 @@ mod manifest_contract_tests {
         // shape, the SETUP page, the PARAMS list) rather than at the top of a
         // flat menu, and Ledger's menu is the kit's control list, which has
         // nowhere to insert rows. Their own tests cover them.
-        let nested = |n: &str| ["Aster Shape", "Madness", "Norns", "Sequencer T", "Session ", "Ledger T"].iter().any(|p| n.starts_with(p));
+        let nested = |n: &str| ["Anemone Shape", "Madness", "Norns", "Sequencer T", "Session ", "Ledger T"].iter().any(|p| n.starts_with(p));
         for (src, owner, route) in notes.sources() {
             if nested(&src) {
                 continue;

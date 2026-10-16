@@ -66,7 +66,7 @@ function restore(files) {
 // Three apps were renamed after the compiled engine was built; show their new names (JSON keys are left alone).
 const NAMES = [
   [/\bBlack Hole\b(?!":)/g, "Umbra"], [/\bBLACK HOLE\b/g, "UMBRA"],
-  [/\bBloom\b(?!":)/g, "Aster"], [/\bBLOOM\b/g, "ASTER"],
+  [/\bBloom\b(?!":)/g, "Anemone"], [/\bBLOOM\b/g, "ANEMONE"],
   [/\bBebot\b(?!":)/g, "Wisp"], [/\bBEBOT\b/g, "WISP"],
 ];
 const rename = (t) => (/Bloom|BLOOM|Bebot|BEBOT|Black Hole|BLACK HOLE/.test(t) ? NAMES.reduce((a, [re, to]) => a.replace(re, to), t) : t);

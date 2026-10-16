@@ -34,7 +34,7 @@
   R.bloomMath = { speed, crosses, display };
   R.registerApp({
     id: "bloom",
-    name: "Aster",
+    name: "Anemone",
     category: "sequencer",
     desc: "Eight independent shapes: note-carrying dots orbit and fire as they cross enabled outer trigger dots. 50 native patterns.",
     create: (os) => {
@@ -143,7 +143,7 @@
         shapes.push(s);
       }
       const spec = {
-        name: "Aster",
+        name: "Anemone",
         pal,
         crumb: "DOT ORBIT SEQUENCER",
         kit(i) {

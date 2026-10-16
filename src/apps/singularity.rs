@@ -134,7 +134,7 @@ struct Params {
     ext_mix: Arc<AtomicF32>,
     /// The chaotic map's current value, 0..1 -- shared with the UI
     /// purely for the visualization, same "physics/phase state in a
-    /// shared atomic" split Aster/Nebula use.
+    /// shared atomic" split Anemone/Nebula use.
     chaos_value: AtomicF32,
     bus_out: Arc<Mutex<Vec<f32>>>,
     mix_level: Arc<AtomicF32>,

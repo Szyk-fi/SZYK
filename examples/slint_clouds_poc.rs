@@ -39,7 +39,7 @@ slint::slint! {
 
                 for row in [
                     { text: "\u{25be}  Mixer", value: "4 inputs", chip: false, indent: 0 },
-                    { text: "Aster", value: "80%", chip: true, indent: 1 },
+                    { text: "Anemone", value: "80%", chip: true, indent: 1 },
                     { text: "Cascade", value: "100%", chip: false, indent: 1 },
                     { text: "Tape", value: "60%", chip: false, indent: 1 },
                     { text: "Voltage", value: "100%", chip: false, indent: 1 },

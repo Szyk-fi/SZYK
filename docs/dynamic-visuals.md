@@ -79,7 +79,7 @@ than invented signal activity. Target-device frame rate remains unverified.
 ## Installed-source catalog
 
 Every installed audio-producing app declares its output ports before its engine
-is constructed. Aster and the other instruments therefore appear in compatible
+is constructed. Anemone and the other instruments therefore appear in compatible
 Source lists immediately. CV-only services are not falsely listed as audio.
 Reading a patched buffer requests its owner; a UI background tick constructs
 that app lazily and enables its DSP. Source lists and Mixer meters never request

@@ -348,7 +348,7 @@ const PROMPT_HEAD: &str = r#"You are the Oracle, the sound designer inside ROVE,
     {"id": "cutoff", "name": "Cutoff", "min": 60, "max": 12000, "default": 1400, "curve": "exp", "unit": "Hz", "page": 1}
   ],
   "macros": [                // up to {MAX_MACROS} performance macros, each moves several params (amount -1..1 of the param's range)
-    {"name": "Aster", "targets": [{"param": "cutoff", "amount": 0.6}, {"param": "verb", "amount": 0.4}]}
+    {"name": "Anemone", "targets": [{"param": "cutoff", "amount": 0.6}, {"param": "verb", "amount": 0.4}]}
   ],
   "voice": [ nodes ],        // instrument only: a copy runs per voice
   "global": [ nodes ],       // runs once, after the voices

@@ -14,7 +14,7 @@
     ["scope", "Scope"],
     ["radio", "Radio"],
     ["plaits", "Plaits"],
-    ["bloom", "Aster"],
+    ["bloom", "Anemone"],
     ["nebula", "Nebula"],
     ["beads", "Beads"],
     ["clouds", "Clouds"],

@@ -217,7 +217,7 @@
     },
     bloom(g, s) {
       const b = s.extra.Bloom, cx = W / 2, cy = 158, r = 92;
-      head(g, "ASTER · PATTERN", b.pattern_name, `SHAPE ${b.shape_index + 1} · ${b.running ? "RUNNING" : "STOPPED"}`);
+      head(g, "ANEMONE · PATTERN", b.pattern_name, `SHAPE ${b.shape_index + 1} · ${b.running ? "RUNNING" : "STOPPED"}`);
       g.strokeStyle = LINE; g.lineWidth = 1;
       g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
       b.outer.forEach(([x, y]) => { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + x * r, cy + y * r); g.stroke(); });

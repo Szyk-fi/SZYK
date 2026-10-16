@@ -183,15 +183,18 @@ Remove your line when you're done.
   Optimized home build passes and the simulator is open with the real library.
 
 
-### 2026-10-17: Claude: Max's flagship pass (renames, Aster defaults, L1 latch, sample pack, Dexed bank, Chop)
-- **Renamed (display names only; ids, file names, `BlackHole`-style identifiers unchanged): Bloom -> Aster,
+### 2026-10-17: Claude: Aster renamed again to **Anemone** (same display-only rewrite; Wisp and Umbra unchanged)
+- Everywhere below that says Aster now reads Anemone in the code and docs.
+
+### 2026-10-17: Claude: Max's flagship pass (renames, Anemone defaults, L1 latch, sample pack, Dexed bank, Chop)
+- **Renamed (display names only; ids, file names, `BlackHole`-style identifiers unchanged): Bloom -> Anemone,
   Bebot -> Wisp, Black Hole -> Umbra.** Done by a string/comment/markdown-only rewrite of `src/`, `apps/*/manifest.toml`,
   `docs/`, `examples/`, `site/js`. References that credit the inspiring apps (Harmony Bloom, Erica Synths Black
   Hole, Normalware's Bebot, Madness's history) were kept. Saved mixer/route settings keyed by the old names will not
   match. `site/native/src/` (the snapshot the wasm is built from) was NOT touched; the site shows the new names
   by renaming the engine's state text in `site/js/workers/native-host.js`. A wasm rebuild after `sync_sources.py`
   will pick the new names up for real (cargo check and registry/bloom tests pass).
-- Aster: new airy default (7 dots, 5 gates, offsets, pentatonic, Modal voice, 3 octaves, long decay), moving dots
+- Anemone: new airy default (7 dots, 5 gates, offsets, pentatonic, Modal voice, 3 octaves, long decay), moving dots
   half size in Rust (`bloom.rs`), Slint (`bloom_panel.slint`) and the site. Pattern 0 is now "Halo". The site's wasm
   still has the old defaults, so `site/js/apps/native.js` steps the same controls once on first open.
 - L1 latches: tap to latch, tap again to release (site: quick tap latches, long press is momentary; Slint
