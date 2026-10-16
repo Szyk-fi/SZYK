@@ -39,10 +39,14 @@
           if (m.state.id !== id) return;
           i.state = m.state;
           i.status = "";
-          if (m.image) ctx.putImageData(new ImageData(m.image, 640, 360), 0, 0);
+          if (m.image && i.skip > 0) i.skip--;
+          else if (m.image) ctx.putImageData(new ImageData(m.image, 640, 360), 0, 0);
         };
         N.listeners.add(listen);
         i.enter = () => {
+          i.skip = 2; // the worker may still send the previous app's last frame
+          ctx.fillStyle = "#0e1628";
+          ctx.fillRect(0, 0, 640, 360);
           N.open(index).catch((e) => (i.status = e.message));
           i.ch.active = true;
         };
@@ -609,6 +613,18 @@
           kitMemo = [now, d(a, bg) > 90 && d(a, b) < 40];
           return kitMemo[1];
         };
+        // some effects/generators draw nothing in their native instrument window; show the real output level instead
+        let blankMemo = [0, false];
+        const blankWindow = () => {
+          const now = performance.now();
+          if (now - blankMemo[0] < 500) return blankMemo[1];
+          const d = ctx.getImageData(392, 56, 224, 210).data;
+          let n = 0;
+          for (let k = 0; k < d.length; k += 148)
+            if (Math.abs(d[k] - d[0]) + Math.abs(d[k + 1] - d[1]) + Math.abs(d[k + 2] - d[2]) > 24) n++;
+          blankMemo = [now, n < 3];
+          return blankMemo[1];
+        };
         const bgOf = () => { const b = px(4, 120); return `rgb(${b[0]},${b[1]},${b[2]})`; };
         i.draw = (fb) => {
           if (i.mode === "original" && i.state) {
@@ -731,7 +747,39 @@
             );
             scrollbar(fb, sources.length, 4);
           } else if (id === "chop") chop(fb, s.extra.Chop);
-          else if (id === "chordsmith") {
+          else if (id === "scope") {
+            // The native Scope only draws its own lines over whatever the previous app left in the shared frame
+            // buffer, so it is drawn here from its real state: its parameter rows and the sample buffer it traces.
+            const g = fb.g,
+              col = s.extra.Collection || {},
+              buf = col.buffer || [];
+            fb.roundRect(8, 39, 250, 276, 8, "#192640");
+            (s.rows || []).slice(0, 8).forEach(([k, v], n) => {
+              const y = 52 + n * 32;
+              text(fb, k, 20, y + 6, 12, P.dim);
+              text(fb, v, 20, y + 21, 15);
+            });
+            fb.roundRect(266, 39, 366, 276, 8, "#0b1426");
+            g.strokeStyle = "#1e2f4d";
+            g.lineWidth = 1;
+            for (let n = 1; n < 4; n++) {
+              g.beginPath();
+              g.moveTo(266, 39 + n * 69);
+              g.lineTo(632, 39 + n * 69);
+              g.stroke();
+            }
+            g.strokeStyle = P.accent;
+            g.lineWidth = 1.5;
+            g.beginPath();
+            buf.forEach((v, n) => {
+              const x = 274 + (n * 350) / Math.max(1, buf.length - 1),
+                y = 177 - clamp(v, -1, 1) * 120;
+              n ? g.lineTo(x, y) : g.moveTo(x, y);
+            });
+            g.stroke();
+            if (s.rows?.[0]?.[1] === "none")
+              text(fb, "No source selected. Open CONNECT and pick one to trace.", 449, 296, 12, P.dim, "center");
+          } else if (id === "chordsmith") {
             const e = s.extra.Studio;
             text(fb, `${e.subtitle} · ${e.title}`, 16, 56, 20);
             text(fb, e.detail, 16, 83, 14, P.dim);
@@ -766,10 +814,51 @@
             // column that fully replaces the native one, so nothing of it peeks out around the edges.
             const CUT = c && kitColumn() ? 376 : 0;
             if (CUT) {
-              fb.g.fillStyle = bgOf();
-              fb.g.fillRect(0, 34, CUT, 286);
-              fb.g.drawImage(raw, CUT, 34, 640 - CUT, 286, CUT, 34, 640 - CUT, 286);
-            } else fb.g.drawImage(raw, 0, 34, 640, 286, 0, 34, 640, 286);
+              // Our own play column on the left, and the native instrument view in a framed window on the right:
+              // clipped to the frame so none of the original screen's column, header or footer text shows.
+              const g = fb.g,
+                FX = 376,
+                FY = 39,
+                FW = 256,
+                FH = 276;
+              g.fillStyle = "#0e1628";
+              g.fillRect(0, 34, 640, 286);
+              g.save();
+              g.beginPath();
+              g.roundRect(FX, FY, FW, FH, 8);
+              g.clip();
+              g.fillStyle = bgOf();
+              g.fillRect(FX, FY, FW, FH);
+              g.drawImage(raw, FX + 14, 28, FW - 16, FH - 40, FX + 14, FY + 4, FW - 16, FH - 40);
+              g.restore();
+              g.strokeStyle = "#2c4264";
+              g.lineWidth = 1;
+              g.beginPath();
+              g.roundRect(FX + 0.5, FY + 0.5, FW - 1, FH - 1, 8);
+              g.stroke();
+              if (blankWindow()) {
+                const lvl = Math.min(1, (i.ch?.rms?.() || 0) * 4);
+                text(fb, "OUTPUT LEVEL", FX + 16, FY + 22, 11, P.dim);
+                fb.roundRect(FX + 16, FY + 34, FW - 32, 10, 5, "#16223a");
+                if (lvl > 0.01) fb.roundRect(FX + 16, FY + 34, Math.max(10, (FW - 32) * lvl), 10, 5, P.accent);
+              }
+            } else {
+              // Whole-screen native views: show them in the same framed window as the rest, cropped below our header.
+              const g = fb.g;
+              g.fillStyle = "#0e1628";
+              g.fillRect(0, 34, 640, 286);
+              g.save();
+              g.beginPath();
+              g.roundRect(8, 39, 624, 276, 8);
+              g.clip();
+              g.drawImage(raw, 8, 39, 624, 276, 8, 39, 624, 276);
+              g.restore();
+              g.strokeStyle = "#2c4264";
+              g.lineWidth = 1;
+              g.beginPath();
+              g.roundRect(8.5, 39.5, 623, 275, 8);
+              g.stroke();
+            }
             if (c && CUT) {
               fb.roundRect(8, 39, 362, 276, 8, "#192640");
               text(fb, c.layer, 20, 57, 14, P.accent);
@@ -814,7 +903,11 @@
               const e = s.extra.VectorFilter,
                 [x, y, z] = e.xyz,
                 g = fb.g;
-              fb.roundRect(282, 39, 346, 278, 8, "#14243b");
+              fb.roundRect(376, 39, 256, 276, 8, "#14243b");
+              g.save();
+              g.translate(380, 52);
+              g.scale(0.74, 0.74);
+              g.translate(-282, -39);
               const line = (a, b, c = P.accent) => {
                 g.strokeStyle = c;
                 g.lineWidth = 1;
@@ -863,25 +956,30 @@
               fb.roundRect(430, 282, 176, 10, 5, "#36516e");
               fb.disc(430 + z * 176, 287, 7, P.accent);
               text(fb, e.source, 296, 308, 11, P.dim);
+              g.restore();
+              // the panel is drawn at 0.74 scale from (380, 52); map touches back into its own coordinates
+              const unmap = (p) => ({ x: (p.x - 380) / 0.74 + 282, y: (p.y - 52) / 0.74 + 39 });
               i.regions.push({
-                x: 286,
-                y: 49,
-                w: 330,
-                h: 215,
-                xy: (p) =>
+                x: 380,
+                y: 59,
+                w: 244,
+                h: 159,
+                xy: (pt) => {
+                  const p = unmap(pt);
                   call(
                     "rove_touch",
                     clamp((p.x - 296 - z * 55) / 230, 0, 1),
                     clamp((244 - p.y - z * 30) / 145, 0, 1),
-                  ),
+                  );
+                },
               });
               i.regions.push({
-                x: 420,
-                y: 272,
-                w: 196,
-                h: 30,
-                xy: (p) =>
-                  call("rove_touch", 1000 + clamp((p.x - 430) / 176, 0, 1), 0),
+                x: 480,
+                y: 245,
+                w: 145,
+                h: 24,
+                xy: (pt) =>
+                  call("rove_touch", 1000 + clamp((unmap(pt).x - 430) / 176, 0, 1), 0),
               });
             }
           }

@@ -183,6 +183,16 @@ Remove your line when you're done.
   Optimized home build passes and the simulator is open with the real library.
 
 
+### 2026-10-16: Claude: site polish (framed native windows), Scope, phone audio unlock
+- js/apps/native.js: every native view now sits in one rounded, framed window cropped below our header, so none of
+  the original screen's header/column text shows (Plaits' old engine list was bleeding through). Empty windows
+  show the real output level. Scope is drawn from its own state (rows + sample buffer) because the native Scope
+  paints over the previous app's leftover pixels in the shared frame buffer (needs a Rust fix to clear on open;
+  no WASI SDK here to rebuild rove.wasm). Vector Filter's panel was moved right of the dials.
+- js/main.js: unlockAudio() on touchend/click/pointerup/keydown, plays a silent looping <audio> and sets
+  navigator.audioSession to playback so iPhones with the silent switch on still get sound; resumes
+  interrupted contexts. Not verified on a real iPhone.
+
 ### 2026-10-16: Claude: site playing lag (audio blocks and screen rate)
 - Measured in the browser pane: pad press to sound ~130 ms, native screen only ~14 fps (worker drew every 65 ms).
   Changed js/workers/native-host.js and js/worklets/native-output.js: 256-frame blocks with 2 in flight

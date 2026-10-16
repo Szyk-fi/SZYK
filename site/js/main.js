@@ -125,13 +125,42 @@
   }
 
   /* ---------------- audio wake: the browser needs a gesture ---------------- */
-  function wake() {
+  // iOS Safari only unlocks audio on touchend/click (not pointerdown), keeps Web Audio on the "ambient" session
+  // (silenced by the ring/silent switch) until an <audio> element plays, and can leave a context "interrupted"
+  // after a call or screen lock. So: unlock on every kind of gesture, and keep trying until it is running.
+  let silentEl = null;
+  function unlockAudio() {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = "playback";
+    } catch (_) {}
+    if (!silentEl) {
+      try {
+        // 0.1 s of silence as a looping WAV; its only job is to put the page in the "playback" audio session.
+        const n = 4800,
+          b = new DataView(new ArrayBuffer(44 + n * 2));
+        const w = (o, t) => [...t].forEach((c, k) => b.setUint8(o + k, c.charCodeAt(0)));
+        w(0, "RIFF"); b.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt ");
+        b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+        b.setUint32(24, 48000, true); b.setUint32(28, 96000, true); b.setUint16(32, 2, true);
+        b.setUint16(34, 16, true); w(36, "data"); b.setUint32(40, n * 2, true);
+        silentEl = new Audio(URL.createObjectURL(new Blob([b], { type: "audio/wav" })));
+        silentEl.loop = true;
+        silentEl.setAttribute("playsinline", "");
+        silentEl.volume = 0.01;
+      } catch (_) {}
+    }
+    silentEl?.play?.().catch(() => {});
+    if (!A.ctx) A.init();
+    if (A.ctx && A.ctx.state !== "running") A.ctx.resume().catch(() => {});
     R.native?.resume();
-    if (!A.ctx) {
-      A.init();
-    } else if (A.ctx.state === "suspended") A.ctx.resume();
+  }
+  function wake() {
+    unlockAudio();
   }
   root.addEventListener("pointerdown", wake);
+  ["touchend", "click", "pointerup", "keydown"].forEach((t) =>
+    document.addEventListener(t, unlockAudio, { capture: true, passive: true }),
+  );
 
   /* ---------------- buttons ---------------- */
   const hold = (el, down, up) => {
