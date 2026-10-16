@@ -581,6 +581,7 @@
 
   /* ---------------- the frame loop ---------------- */
   let visible = true,
+    lastDraw = 0,
     last = performance.now(),
     ledSig = "";
   new IntersectionObserver(
@@ -601,7 +602,12 @@
     if (!document.hidden) {
       try {
         os.tick(dt); // generators keep ticking when the device is scrolled away; only drawing pauses
-        if (visible) os.draw();
+        // The screen only has new content ~30 times a second (the engine reports state at that rate), so on 90/120 Hz
+        // displays redrawing every frame just burns CPU and delays the input handling that shares this loop.
+        if (visible && now - lastDraw >= 30) {
+          lastDraw = now;
+          os.draw();
+        }
         const leds = os.leds(),
           sig = leds.join("");
         if (sig !== ledSig) {

@@ -70,8 +70,10 @@ const NAMES = [
   [/\bBebot\b(?!":)/g, "Wisp"], [/\bBEBOT\b/g, "WISP"],
 ];
 const rename = (t) => (/Bloom|BLOOM|Bebot|BEBOT|Black Hole|BLACK HOLE/.test(t) ? NAMES.reduce((a, [re, to]) => a.replace(re, to), t) : t);
+let perfAt = 0, stateMs = 0, stateN = 0, renderMs = 0, renderN = 0;
 function state(draw = true) {
   if (selected < 0) return;
+  const t0 = performance.now();
   const p = e.rove_state(),
     n = e.rove_state_len(),
     s = JSON.parse(
@@ -83,10 +85,13 @@ function state(draw = true) {
     image = new Uint8ClampedArray(e.memory.buffer, p, 640 * 360 * 4).slice();
   }
   postMessage({ type: "state", state: s, image }, image ? [image.buffer] : []);
+  stateMs += performance.now() - t0;
+  stateN++;
 }
 function render() {
   if (!ready || !started || credit <= 0) return;
   credit--;
+  const r0 = performance.now();
   const input = inputs.shift();
   const data = Array.from({ length: 25 }, () => new Float32Array(frames * 2));
   for (let b = 0; b < frames; b += 128) {
@@ -109,6 +114,12 @@ function render() {
     { type: "pcm", data },
     data.map((x) => x.buffer),
   );
+  renderMs += performance.now() - r0;
+  renderN++;
+  if (r0 - perfAt > 2000) {
+    postMessage({ type: "perf", state: stateMs / Math.max(1, stateN), render: renderMs / Math.max(1, renderN), stateN, renderN });
+    perfAt = r0; stateMs = stateN = renderMs = renderN = 0;
+  }
   const now = performance.now();
   // Draw only as often as it costs: audio shares this thread, so a slow frame must not starve it.
   if (now - lastState > Math.max(22, drawMs * 2.5)) {
