@@ -10,6 +10,7 @@
 
   const registry = [];
   R.registerApp = (def) => registry.push(def);
+  R.replaceApp=(id,def)=>{const n=registry.findIndex(a=>a.id===id);if(n<0)throw Error(`Missing app ${id}`);registry[n]={...registry[n],...def};};
 
   const BAR_H = 17, HINT_H = 14;
   const HINT_COL = c565(18, 36, 18), DIM_COL = c565(8, 12, 8), ACCENT = c565(11, 59, 15);
@@ -80,7 +81,7 @@
     }
 
     tick(dt) {
-      this.t += dt;
+      this.t += dt;this.apps.forEach(a=>{if(a.inst&&a!==this.active)a.inst.backgroundTick?.(dt);});
       const inp = this.buildInput(dt);
       if (this.mode === 'boot') {
         if (performance.now() - this.bootAt > 2600 || inp.f.some(Boolean) || inp.select || inp.down.some(Boolean)) { this.mode = 'home'; }
@@ -157,7 +158,7 @@
       a.inst.draw(fb);
       const inst = a.inst, f2 = inst.gridModeLabel ? inst.gridModeLabel() : null;
       const run = inst.running ? inst.running() : null, tr = inst.transportAction ? inst.transportAction() : '';
-      if (inst.view === 'full') { /* the app owns the whole screen, bars included */ }
+      if (inst.view === 'full') R.slint.bar(fb, inst.pal || R.slint.pal('#181e2c','#f1ecdf','#f4c77d','#a5aec1'), ['HOME', f2 ? `PADS: ${f2}` : '', tr, 'MIXER'], run === true);
       else if (inst.view === 'slint') { R.slint.hint(fb, inst.pal, inst.hint()); R.slint.bar(fb, inst.pal, ['HOME', f2 ? `PADS: ${f2}` : '', tr, 'MIXER'], run === true); }
       else this.drawBars(fb, ['Home', f2 ? `PADS: ${f2}` : '', tr, 'Mixer'], { hint: inst.hint ? inst.hint() : '', f3Lit: run === true });
     }

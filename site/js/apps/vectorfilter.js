@@ -24,6 +24,10 @@
         inp.connect(pre); pre.connect(f); f.connect(post); post.connect(wet); wet.connect(out); inp.connect(dry); dry.connect(out); inst.px = { f, wet, dry, pre, post }; return { in: inp, out };
       },
       update(inst) {
+        const pointer=inst.inp?.ptr;
+        if(pointer?.type==='down'&&pointer.x>=262&&pointer.x<=622&&pointer.y>=68&&pointer.y<=310)inst.xyDrag=pointer.y>=270?'drive':'xy';
+        if(pointer&&inst.xyDrag&&pointer.type!=='cancel') {if(inst.xyDrag==='drive')inst.c[2].norm=(pointer.x-262)/360;else{inst.c[0].norm=(pointer.x-262)/306;inst.c[1].norm=1-(pointer.y-68)/188;}}
+        if(pointer&&(pointer.type==='up'||pointer.type==='cancel'))inst.xyDrag=null;
         const c = inst.c, m = inst.m, p = inst.px, t = A.T(), type = m.band ? 1 : m.high ? 2 : c[4].value;
         const cut = m.open ? 16000 : m.close ? 60 : c[0].value, q = m.scream ? 18 : c[1].value, drive = m.drive ? 12 : m.scream ? 9 : c[2].value;
         p.f.type = BQ[type]; p.f.frequency.setTargetAtTime(cut, t, 0.02); p.f.Q.setTargetAtTime(q, t, 0.02);
@@ -44,7 +48,7 @@
         }
         const cx = x0 + (Math.log(e.cut / 40) / Math.log(400)) * w + dx * 0.5, cy = y0 + 24 + h - (Math.log(e.q / 0.5) / Math.log(40)) * h + dy * 0.5; fb.disc(cx - 5, cy - 5, 10, pal.accent);
         fb.ttf('X CUTOFF →', 262, 258 - 2, 12, pal.accent); fb.ttf('Y / Q', 258, 96, 12, pal.accent);
-        fb.rr(262, 270, 360, 22, 4, rgba(pal.accent, 0.25)); fb.ttf(`Z / DRIVE  ${Math.round(Math.min(1, e.drive / 12) * 100)}%  ⇔`, 442, 285, 12, pal.ink, { align: 'center' });
+        fb.rr(262, 270, 360, 36, 4, rgba(pal.accent, 0.25)); fb.ttf(`Z / DRIVE  ${Math.round(Math.min(1, e.drive / 12) * 100)}%  ⇔`, 442, 293, 14, pal.ink, { align: 'center' });
       },
     }),
   });

@@ -26,19 +26,20 @@
       line: (inst) => inst.reg.slice(0, inst.c[2].value).join('') + ' random',
       noteOn() { return null; },
       enter(inst) { ensure(inst); inst.on = true; },
-      leave(inst) { inst.on = false; },
+      leave(inst) { inst.m={}; },
+      transport:inst=>({label:()=>inst.on?'STOP':'RUN',running:()=>inst.on,toggle:()=>{inst.on=!inst.on;}}),
       tick(inst, inp) {
         if (!inst.on || !A.ctx) return;
         const m = inst.m, rate = inst.c[1].value * (m.FAST ? 2 : 1) * (m.SLOW ? 0.5 : 1), len = inst.c[2].value;
         inst.acc += inp.dt * rate;
         while (inst.acc >= 1) {
-          inst.acc -= 1; let lock = inst.c[0].value; if (m.RANDOM) lock = 0.5; if (m.LOCK) lock = 1; if (m['DBL LOCK']) lock = 1;
+          inst.acc -= 1; let lock = inst.c[0].value; if (m.RANDOM) lock = 0.5; if (m.LOCK) lock = 1; if (m['DBL LOCK']) lock = 0;
           const out = inst.reg[len - 1]; let bit;
           if (m['WRITE 1']) bit = 1; else if (m['WRITE 0']) bit = 0;
           else if (lock >= 0.5) bit = Math.random() < (lock - 0.5) * 2 ? out : Math.random() < 0.5 ? 1 : 0; else bit = Math.random() < (0.5 - lock) * 2 ? 1 - out : Math.random() < 0.5 ? 1 : 0;
           inst.keep = Math.abs(lock - 0.5) * 2;
           for (let i = len - 1; i > 0; i--) inst.reg[i] = inst.reg[i - 1]; inst.reg[0] = bit; inst.clock++;
-          let val = 0; for (let i = 0; i < Math.min(8, len); i++) val = val * 2 + inst.reg[i]; inst.cv = val / (2 ** Math.min(8, len) - 1); inst.pulse = inst.reg[0];
+          let val = 0; for (let i = 0; i < len; i++) val += inst.reg[i] * 2 ** i; inst.cv = val / (2 ** len - 1); inst.pulse = inst.reg[len-1];
           if (inst.pulse && !m['MUTE CV']) {
             const idx = Math.round(inst.cv * (inst.c[3].value * 10 + 2)), midi = 48 + SCALE[idx % 5] + 12 * Math.floor(idx / 5);
             A.pluckVoice(inst.bus, A.T() + 0.01, A.midiHz(midi), 0.85, { damp: 0.3, t60: 0.9 + (m['DBL LOCK'] ? 1 : 0), level: 0.9 }); inst.flash = 1;

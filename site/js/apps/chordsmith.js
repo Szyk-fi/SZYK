@@ -63,7 +63,7 @@
     desc: 'Play full, voice-led chords from the pads: the chords of a key on the bottom rows, modifiers on the top.',
     create(os) {
       const ch = A.channel('Chordsmith');
-      const inst = { view: 'full', ch, key: 0, minor: false, row: 0, style: 1, tone: 0, strum: 22, tempo: 100, bass: 1, mods: Array(8).fill(false), prevNotes: [], cur: null, history: [], held: new Set(), voices: [], flash: 0 };
+      const inst = { view: 'full', ch, key: 0, minor: false, row: 0, style: 1, tone: 0, strum: 22, tempo: 100, bass: 1, mods: Array(8).fill(false), prevNotes: [], cur: null, history: [], held: new Set(), touchPad:null, voices: [], flash: 0 };
       const ROWS = ['Plays', 'Sound', 'Key', 'Mode', 'Style', 'Strum', 'Tempo', 'Bass'];
       const value = (r) => ({ Plays: 'Own sound', Sound: TONES[inst.tone], Key: pcName(inst.key), Mode: inst.minor ? 'minor' : 'major', Style: STYLES[inst.style], Strum: `${inst.strum} ms`, Tempo: `${inst.tempo} bpm`, Bass: ['off', 'low', 'lower'][inst.bass] }[r]);
       const change = (d) => {
@@ -110,35 +110,31 @@
       inst.tick = (inp) => {
         if (inp.navY) inst.row = Math.max(0, Math.min(ROWS.length - 1, inst.row + Math.sign(inp.navY)));
         if (inp.navX) change(Math.sign(inp.navX));
+        const ptr=inp.ptr;
+        if(ptr?.type==='down') {
+          if(ptr.x<208&&ptr.y>=42&&ptr.y<298){inst.row=Math.min(7,Math.floor((ptr.y-42)/32));inst.drag={x:ptr.x};}
+          else if(ptr.x>=226&&ptr.x<626&&ptr.y>=210&&ptr.y<322) inst.touchPad=Math.floor((ptr.y-210)/28)*4+Math.floor((ptr.x-226)/100);
+        }
+        if(ptr?.type==='move'&&inst.drag){const d=Math.trunc((ptr.x-inst.drag.x)/12);if(d){change(d);inst.drag.x=ptr.x;}}
+        const previous=inst.touchPrev;
+        if(ptr&&(ptr.type==='up'||ptr.type==='cancel')) {inst.touchPad=null;inst.drag=null;}
+        inp={...inp,held:inp.held.slice(),down:inp.down.slice(),up:inp.up.slice()};
+        if(inst.touchPad!=null)inp.held[inst.touchPad]=true;
+        if(previous!==inst.touchPad){if(previous!=null)inp.up[previous]=true;if(inst.touchPad!=null)inp.down[inst.touchPad]=true;}inst.touchPrev=inst.touchPad;
         for (let p = 0; p < 8; p++) inst.mods[p] = inp.held[p];
         inp.down.forEach((d, p) => { const deg = padDegree(p); if (d && deg != null && A.ctx) { inst.degHeld = p; play(deg); } });
         inp.up.forEach((u, p) => { if (u && inst.degHeld === p) { stopVoices(); inst.degHeld = null; } });
       };
       inst.draw = (fb) => {
-        const bg = c565(4, 4, 7), panel = c565(8, 8, 14), dim = c565(16, 26, 24), ink = '#F0C878', W = '#FFFFFF';
-        fb.clear(bg); fb.rect(0, 0, 640, 30, panel);
-        fb.ktext('Chordsmith', 12, 7, 'medium', W); fb.ktext(`${pcName(inst.key)} ${inst.minor ? 'minor' : 'major'}`, 630, 9, 'small', dim, 1);
-        ROWS.forEach((r, i) => {
-          const y = 38 + i * 28, sel = i === inst.row; fb.roundRect(8, y, 200, 25, 6, sel ? blend(panel, W, 0.15) : panel);
-          fb.ktext(r, 16, y + 6, 'small', sel ? W : dim); fb.ktext(value(r), 200, y + 6, 'small', ink, 1);
-        });
-        fb.roundRect(218, 38, 414, 110, 12, panel);
-        if (inst.cur) { fb.ktext(inst.cur.label, 330, 54, 'huge', W, 0); fb.ktext(numeral(inst.cur.d), 540, 64, 'large', ink, 0); } else fb.ktext('-', 330, 54, 'huge', dim, 0);
-        const held = new Set(inst.degHeld != null && inst.cur ? [...inst.cur.notes, ...(inst.cur.bass != null ? [inst.cur.bass + 12] : [])] : []);
-        const whites = []; for (let n = 36; n <= 84; n++) if (![1, 3, 6, 8, 10].includes(n % 12)) whites.push(n);
-        const w = Math.floor(398 / whites.length), kx = 226, ky = 156;
-        whites.forEach((n, k) => fb.rect(kx + k * w, ky, w - 1, 52, held.has(n) ? ink : '#DCDCE1'));
-        whites.forEach((n, k) => { if ([0, 2, 5, 7, 9].includes(n % 12) && n < 84) fb.rect(kx + k * w + Math.floor(w * 2 / 3), ky, Math.floor(w * 2 / 3), 32, held.has(n + 1) ? '#C88C3C' : '#1E1E24'); });
-        for (let p = 0; p < 16; p++) {
-          const x = 226 + (p % 4) * 100, y = 218 + Math.floor(p / 4) * 24, d = padDegree(p); let label, c;
-          if (d != null) { const [r, iv] = build(inst.key, inst.minor, d, Array(8).fill(false)); label = `${numeral(d)} ${name(r, iv, Array(8).fill(false))}`; c = inst.cur && inst.cur.d === d && inst.degHeld != null ? ink : blend(panel, W, 0.12); }
-          else { label = MODS[p]; c = inst.mods[p] ? '#78AAF0' : panel; }
-          fb.roundRect(x, y, 96, 21, 5, c); fb.ktext(label, x + 48, y + 4, 'small', W, 0);
-        }
-        fb.ktext(inst.history.join('  '), 12, 286, 'small', dim);
-        fb.rect(0, 338, 640, 22, panel); fb.ktext('Bottom rows: chords   top rows: hold to change them   up/down: setting   left/right: change', 12, 343, 'small', dim);
+        const S=R.slint,pal=S.pal('#181e2c','#f1ecdf','#f4c77d','#a5aec1');inst.pal=pal;S.chrome(fb,pal,'Chordsmith','HARMONY');
+        ROWS.forEach((r,i)=>{const y=42+i*32,on=i===inst.row;fb.rr(12,y,196,29,6,R.rgba(pal.ink,on?0.12:0.035),on?pal.accent:R.rgba(pal.ink,0.12));fb.ttf(r,21,y+12,10,pal.dim);fb.ttf(value(r),198,y+23,12,pal.ink,{align:'right',maxW:135});});
+        fb.rr(220,42,410,158,10,R.rgba(pal.ink,0.04),R.rgba(pal.ink,0.14));fb.ttf('CURRENT HARMONY',236,65,11,pal.dim);fb.ttf(inst.degHeld!=null&&inst.cur?inst.cur.label:'Play a chord',236,104,29,pal.accent,{family:'sans',weight:700});
+        const notes=inst.degHeld!=null&&inst.cur?inst.cur.notes:[];S.keys(fb,pal,236,125,376,60,Object.fromEntries(notes.map(n=>[n%12,true])));
+        for(let p=0;p<16;p++){const x=226+(p%4)*100,y=210+Math.floor(p/4)*28,d=padDegree(p),on=d!=null?inst.degHeld===p:inst.mods[p];let label=MODS[p];if(d!=null){const[r,iv]=build(inst.key,inst.minor,d,Array(8).fill(false));label=`${numeral(d)} ${name(r,iv,Array(8).fill(false))}`;}fb.rr(x,y,96,25,5,on?pal.accent:R.rgba(pal.ink,0.07),R.rgba(pal.ink,0.2));fb.ttf(label,x+48,y+17,11,on?pal.bg:pal.ink,{align:'center',maxW:90});}
+
       };
-      inst.leave = () => stopVoices();
+      inst.touchPadAt=p=>p.x>=226&&p.x<626&&p.y>=210&&p.y<322?Math.floor((p.y-210)/28)*4+Math.floor((p.x-226)/100):null;
+      inst.leave = () => { stopVoices(); inst.touchPad=inst.touchPrev=null;inst.degHeld=null;inst.mods.fill(false); };
       inst.ledStates = () => Array.from({ length: 16 }, (_, p) => { const d = padDegree(p); return d != null ? (inst.cur && inst.cur.d === d && inst.degHeld != null ? 4 : [0, 2, 5].includes(d) ? 3 : [1, 3].includes(d) ? 1 : 2) : (inst.mods[p] ? 4 : 0); });
       inst.speak = () => `Chordsmith. Key ${pcName(inst.key)} ${inst.minor ? 'minor' : 'major'}. ${inst.cur ? `Chord ${inst.cur.label}.` : ''}`;
       return inst;

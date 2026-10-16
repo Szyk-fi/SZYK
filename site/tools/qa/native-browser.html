@@ -1,0 +1,228 @@
+<!doctype html><meta charset="utf-8" /><title>Native ROVE verification</title
+><button id="run">Run native checks with audio</button>
+<pre id="report">Ready</pre>
+<iframe
+  id="app"
+  src="../../index.html#play"
+  style="width: 1460px; height: 880px"
+></iframe>
+<script>
+  const report = document.querySelector("#report"),
+    frame = document.querySelector("#app"),
+    wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  document.querySelector("#run").onclick = async () => {
+    const logs = [],
+      screens = {};
+    const check = (v, s) => {
+      if (!v) throw Error(s);
+      logs.push("PASS " + s);
+      report.textContent = logs.join("\n");
+    };
+    try {
+      const w = frame.contentWindow,
+        R = w.ROVE,
+        os = R.os,
+        N = R.native;
+      check(os.apps.length === 25, "exactly 25 apps");
+      R.audio.init();
+      os.open(os.apps.find((a) => a.def.id === "chop"));
+      await N.start();
+      await wait(800);
+      check(
+        os.active.inst.state?.id === "chop",
+        "original Chop starts inside the browser",
+      );
+      const wav = new ArrayBuffer(44 + 96000),
+        d = new DataView(wav),
+        txt = (s, o) =>
+          [...s].forEach((c, n) => d.setUint8(o + n, c.charCodeAt(0)));
+      txt("RIFF", 0);
+      d.setUint32(4, wav.byteLength - 8, true);
+      txt("WAVEfmt ", 8);
+      d.setUint32(16, 16, true);
+      d.setUint16(20, 1, true);
+      d.setUint16(22, 1, true);
+      d.setUint32(24, 48000, true);
+      d.setUint32(28, 96000, true);
+      d.setUint16(32, 2, true);
+      d.setUint16(34, 16, true);
+      txt("data", 36);
+      d.setUint32(40, 96000, true);
+      for (let n = 0; n < 48000; n++)
+        d.setInt16(
+          44 + n * 2,
+          Math.sin((n * 2 * Math.PI * 440) / 48000) * 16000,
+          true,
+        );
+      await N.import([new w.File([wav], "Native tone.wav")]);
+      await wait(600);
+      check(
+        os.active.inst.state.extra.Chop.library_files.some((n) =>
+          n.includes("Native tone"),
+        ),
+        "native filesystem scan sees imported WAV",
+      );
+      const action = (n, v = 0) => N.command("rove_touch", n, v);
+      action(2049, 0);
+      action(2004);
+      action(2005);
+      action(2018);
+      await wait(300);
+      check(
+        os.active.inst.state.extra.Chop.loaded.some(Boolean),
+        "native slicing assigns real pads",
+      );
+      N.command("rove_pad", 0, 1);
+      let peak = 0;
+      for (let n = 0; n < 25; n++) {
+        await wait(5);
+        peak = Math.max(peak, R.audio.channel("Chop").rms());
+      }
+      check(
+        peak > 0.001,
+        "original native sampler is audible through browser mixer",
+      );
+      N.command("rove_pad", 0, 0);
+      action(2047);
+      await wait(100);
+      check(
+        os.active.inst.state.extra.Chop.loaded_backing,
+        "native backing loop selection works",
+      );
+      action(2010);
+      await wait(100);
+      check(os.active.inst.state.extra.Chop.armed, "native record arms");
+      N.command("rove_pad", 1, 1);
+      await wait(150);
+      check(
+        os.active.inst.state.extra.Chop.recording,
+        "first hit starts native recording",
+      );
+      N.command("rove_pad", 1, 0);
+      action(2010);
+      await wait(200);
+      check(
+        os.active.inst.state.extra.Chop.looping,
+        "native performance recording loops",
+      );
+      os.draw();
+      screens["native-chop"] = os.fb.canvas.toDataURL();
+      for (const [id, name, dspOnly] of N.apps) {
+        if (dspOnly) continue;
+        os.open(os.apps.find((a) => a.def.id === id));
+        await wait(180);
+        check(os.active.inst.state?.id === id, "original app loads: " + name);
+        os.draw();
+      }
+      os.open(os.apps.find((a) => a.def.id === "norns"));
+      await wait(200);
+      const norns = os.active.inst;
+      await norns.loadScript("steps");
+      await wait(900);
+      check(
+        norns.started && norns.frames > 0 && norns.noteCount > 0,
+        "real Norns Lua runs against the original Rust audio engine",
+      );
+      check(
+        R.audio.channel("Norns").rms() > 0.0001,
+        "native Norns audio reaches the browser mixer",
+      );
+      norns.stopAll();
+      const open = async (id) => {
+        os.open(os.apps.find((a) => a.def.id === id));
+        await wait(250);
+        os.draw();
+        return os.active.inst;
+      };
+      const pointer = async (type, x, y) => {
+        os.pointerEvents.push({ type, x, y });
+        await wait(45);
+      };
+      const tap = async (label) => {
+        os.draw();
+        const r = os.active.inst.regions.find((r) => r.label === label);
+        check(!!r, "touch target exists: " + label);
+        await pointer("down", r.x + r.w / 2, r.y + r.h / 2);
+        await pointer("up", r.x + r.w / 2, r.y + r.h / 2);
+        await wait(140);
+        os.draw();
+      };
+      const voltage = await open("voltage");
+      await tap("DIALS");
+      const prior = voltage.state.controls[0].value;
+      await pointer("down", 180, 292);
+      await pointer("move", 180, 120);
+      await pointer("up", 180, 120);
+      check(
+        voltage.scroll > 0 && voltage.state.controls[0].value === prior,
+        "native parameter menu scrolls by touch without editing values",
+      );
+      const bloom = await open("bloom");
+      os.draw();
+      const dial = bloom.regions.find((r) => r.dial === 2);
+      check(!!dial, "native neighbouring dial has a drag target");
+      const before = bloom.state.column.dials[2].value;
+      const dy = bloom.state.column.dials[2].norm > 0.5 ? 30 : -30;
+      await pointer("down", dial.x + 40, dial.y + 40);
+      await pointer("move", dial.x + 40, dial.y + 40 + dy);
+      await pointer("up", dial.x + 40, dial.y + 40 + dy);
+      await wait(120);
+      check(
+        bloom.state.column.dials[2].value !== before,
+        "finger drag edits the actual native neighbouring dial",
+      );
+      const bebot = await open("bebot");
+      await pointer("down", 400, 180);
+      await pointer("move", 440, 160);
+      await wait(120);
+      check(
+        R.audio.channel("Bebot").rms() > 0.0001,
+        "native Bebot XY touch plays real audio",
+      );
+      await pointer("up", 440, 160);
+      const vf = await open("vector_filter");
+      await pointer("down", 440, 140);
+      await pointer("move", 480, 170);
+      await pointer("up", 480, 170);
+      await wait(100);
+      const xyz = vf.state.extra.VectorFilter.xyz.slice();
+      vf.releaseTouch();
+      await wait(100);
+      check(
+        xyz[0] > 0 &&
+          Math.abs(vf.state.extra.VectorFilter.xyz[0] - xyz[0]) < 0.001,
+        "native Vector Filter responds to XY drag and retains settings on release",
+      );
+      await open("chop");
+      await tap("PLAY");
+      await tap("SYNC");
+      check(
+        os.active.inst.regions.every((r) => r.pad == null),
+        "Sync modal shields underlying pads",
+      );
+      await tap("DONE");
+      await tap("LIBRARY");
+      os.draw();
+      screens["native-library"] = os.fb.canvas.toDataURL();
+
+      check(!N.status.includes("Error"), "no native runtime failure");
+      check(N.underruns < 4800, "native audio queue remains responsive");
+      os.open(os.apps.find((a) => a.def.id === "bloom"));
+      await wait(200);
+      os.draw();
+      screens["native-bloom"] = os.fb.canvas.toDataURL();
+      logs.push("COMPLETE");
+      report.textContent = logs.join("\n");
+      await fetch("/__qa_artifact", {
+        method: "POST",
+        body: JSON.stringify({
+          image: screens["native-chop"],
+          screens,
+          report: report.textContent,
+        }),
+      });
+    } catch (e) {
+      report.textContent += "\nFAIL " + e.stack;
+    }
+  };
+</script>

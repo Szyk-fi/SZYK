@@ -213,3 +213,18 @@ pre.code .c { color: #8a8e93; }
 
 /* The screen owns finger/mouse drags rather than scrolling the web page. */
 .hh__screen canvas { touch-action: none; }
+
+/* Phones: the header sits in the page flow (it was overlaying the hero), its links wrap in one tidy block,
+   and the Indiegogo button gets its own full-width row. */
+@media (max-width: 760px) {
+  .site-header { position: relative; padding-block: 16px 4px; }
+  .site-header .wrap { gap: 10px 16px; }
+  .nav { margin-left: 0; width: 100%; gap: 0 18px; font-size: 0.9rem; }
+  .nav a:not(.btn) { padding: 10px 0; }
+  .nav .btn { width: 100%; margin-top: 10px; }
+  .hero { padding-top: 28px; }
+  .hero__logo { margin-bottom: 24px; }
+  .hero__cta .btn { width: 100%; }
+  .stage__bar { gap: 14px; }
+  .stage__tools { width: 100%; justify-content: space-between; }
+}

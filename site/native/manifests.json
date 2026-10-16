@@ -1,0 +1,585 @@
+[
+  {
+    "id": "chop",
+    "name": "Chop",
+    "audio": [
+      "Chop"
+    ],
+    "notes": [],
+    "notesIn": true,
+    "mods": [
+      "Mixer: Chop Level"
+    ]
+  },
+  {
+    "id": "turing_machine",
+    "name": "Turing Machine",
+    "audio": [],
+    "notes": [
+      "Turing Machine"
+    ],
+    "notesIn": false,
+    "mods": [
+      "Turing Machine: Locks CV"
+    ]
+  },
+  {
+    "id": "voltage",
+    "name": "Voltage",
+    "audio": [
+      "Voltage"
+    ],
+    "notes": [],
+    "notesIn": true,
+    "mods": [
+      "Mixer: Voltage Level",
+      "Voltage: Filter Cutoff"
+    ]
+  },
+  {
+    "id": "bebot",
+    "name": "Bebot",
+    "audio": [
+      "Bebot"
+    ],
+    "notes": [],
+    "notesIn": true,
+    "mods": [
+      "Mixer: Bebot Level"
+    ]
+  },
+  {
+    "id": "vector_filter",
+    "name": "Vector Filter",
+    "audio": [
+      "Vector Filter"
+    ],
+    "notes": [],
+    "notesIn": false,
+    "mods": [
+      "Mixer: Vector Filter Level",
+      "Vector Filter: Cutoff",
+      "Vector Filter: Resonance",
+      "Vector Filter: Drive"
+    ]
+  },
+  {
+    "id": "orbit",
+    "name": "Orbit",
+    "audio": [
+      "Orbit"
+    ],
+    "notes": [
+      "Orbit"
+    ],
+    "notesIn": true,
+    "mods": [
+      "Mixer: Orbit Level",
+      "Orbit: Tempo",
+      "Orbit: Orbit ratio",
+      "Orbit: Gravity / pitch",
+      "Orbit: Gate length",
+      "Orbit: Probability",
+      "Orbit: Swing",
+      "Orbit: Tone color"
+    ]
+  },
+  {
+    "id": "constellation",
+    "name": "Constellation",
+    "audio": [
+      "Constellation"
+    ],
+    "notes": [
+      "Constellation"
+    ],
+    "notesIn": true,
+    "mods": [
+      "Mixer: Constellation Level",
+      "Constellation: Root note",
+      "Constellation: Octave spread",
+      "Constellation: Inversion",
+      "Constellation: Glide",
+      "Constellation: Tension",
+      "Constellation: Voices",
+      "Constellation: Tone color"
+    ]
+  },
+  {
+    "id": "dream",
+    "name": "Dream",
+    "audio": [
+      "Dream"
+    ],
+    "notes": [
+      "Dream"
+    ],
+    "notesIn": true,
+    "mods": [
+      "Mixer: Dream Level",
+      "Dream: Tempo",
+      "Dream: Dwell bars",
+      "Dream: Transition chance",
+      "Dream: Complexity",
+      "Dream: Tension",
+      "Dream: Note chance",
+      "Dream: Tone color"
+    ]
+  },
+  {
+    "id": "scope",
+    "name": "Scope",
+    "audio": [
+      "Scope"
+    ],
+    "notes": [],
+    "notesIn": false,
+    "mods": [
+      "Mixer: Scope Level"
+    ]
+  },
+  {
+    "id": "radio",
+    "name": "Radio",
+    "audio": [
+      "Radio"
+    ],
+    "notes": [],
+    "notesIn": false,
+    "mods": [
+      "Mixer: Radio Level"
+    ]
+  },
+  {
+    "id": "plaits",
+    "name": "Plaits",
+    "audio": [
+      "Plaits"
+    ],
+    "notes": [],
+    "notesIn": true,
+    "mods": [
+      "Mixer: Plaits Level",
+      "Plaits: Harmonics",
+      "Plaits: Timbre",
+      "Plaits: Morph",
+      "Plaits: Decay"
+    ]
+  },
+  {
+    "id": "bloom",
+    "name": "Bloom",
+    "audio": [
+      "Bloom"
+    ],
+    "notes": [
+      "Bloom Shape 1",
+      "Bloom Shape 2",
+      "Bloom Shape 3",
+      "Bloom Shape 4",
+      "Bloom Shape 5",
+      "Bloom Shape 6",
+      "Bloom Shape 7",
+      "Bloom Shape 8"
+    ],
+    "notesIn": false,
+    "mods": [
+      "Mixer: Bloom Level",
+      "Bloom 1: Speed",
+      "Bloom 1: Direction",
+      "Bloom 1: Outer Angle",
+      "Bloom 1: Dot Angle",
+      "Bloom 1: Ring Rotation",
+      "Bloom 2: Speed",
+      "Bloom 2: Direction",
+      "Bloom 2: Outer Angle",
+      "Bloom 2: Dot Angle",
+      "Bloom 2: Ring Rotation",
+      "Bloom 3: Speed",
+      "Bloom 3: Direction",
+      "Bloom 3: Outer Angle",
+      "Bloom 3: Dot Angle",
+      "Bloom 3: Ring Rotation",
+      "Bloom 4: Speed",
+      "Bloom 4: Direction",
+      "Bloom 4: Outer Angle",
+      "Bloom 4: Dot Angle",
+      "Bloom 4: Ring Rotation",
+      "Bloom 5: Speed",
+      "Bloom 5: Direction",
+      "Bloom 5: Outer Angle",
+      "Bloom 5: Dot Angle",
+      "Bloom 5: Ring Rotation",
+      "Bloom 6: Speed",
+      "Bloom 6: Direction",
+      "Bloom 6: Outer Angle",
+      "Bloom 6: Dot Angle",
+      "Bloom 6: Ring Rotation",
+      "Bloom 7: Speed",
+      "Bloom 7: Direction",
+      "Bloom 7: Outer Angle",
+      "Bloom 7: Dot Angle",
+      "Bloom 7: Ring Rotation",
+      "Bloom 8: Speed",
+      "Bloom 8: Direction",
+      "Bloom 8: Outer Angle",
+      "Bloom 8: Dot Angle",
+      "Bloom 8: Ring Rotation"
+    ]
+  },
+  {
+    "id": "nebula",
+    "name": "Nebula",
+    "audio": [
+      "Nebula"
+    ],
+    "notes": [
+      "Nebula"
+    ],
+    "notesIn": false,
+    "mods": [
+      "Mixer: Nebula Level",
+      "Nebula: Gravity",
+      "Nebula: Damping"
+    ]
+  },
+  {
+    "id": "beads",
+    "name": "Beads",
+    "audio": [
+      "Beads"
+    ],
+    "notes": [],
+    "notesIn": false,
+    "mods": [
+      "Mixer: Beads Level",
+      "Beads: Time",
+      "Beads: Size",
+      "Beads: Shape",
+      "Beads: Pitch",
+      "Beads: Density",
+      "Beads: Feedback",
+      "Beads: Dry/Wet",
+      "Beads: Reverb",
+      "Beads: Seed Gate",
+      "Beads: Freeze Gate"
+    ]
+  },
+  {
+    "id": "clouds",
+    "name": "Clouds",
+    "audio": [
+      "Clouds"
+    ],
+    "notes": [],
+    "notesIn": false,
+    "mods": [
+      "Mixer: Clouds Level",
+      "Clouds: Input 1 Level",
+      "Clouds: Input 2 Level",
+      "Clouds: Input 3 Level",
+      "Clouds: Input 4 Level",
+      "Clouds: Input 5 Level",
+      "Clouds: Input 6 Level",
+      "Clouds: Input 7 Level",
+      "Clouds: Input 8 Level",
+      "Clouds: Input 9 Level",
+      "Clouds: Input 10 Level",
+      "Clouds: Input 11 Level",
+      "Clouds: Input 12 Level",
+      "Clouds: Input 13 Level",
+      "Clouds: Input 14 Level",
+      "Clouds: Input 15 Level",
+      "Clouds: Input 16 Level",
+      "Clouds: Input 17 Level",
+      "Clouds: Input 18 Level",
+      "Clouds: Input 19 Level",
+      "Clouds: Input 20 Level",
+      "Clouds: Input 21 Level",
+      "Clouds: Input 22 Level",
+      "Clouds: Input 23 Level",
+      "Clouds: Input 24 Level",
+      "Clouds: Input 25 Level",
+      "Clouds: Input 26 Level",
+      "Clouds: Input 27 Level",
+      "Clouds: Input 28 Level",
+      "Clouds: Input 29 Level",
+      "Clouds: Input 30 Level",
+      "Clouds: Input 31 Level",
+      "Clouds: Input 32 Level",
+      "Clouds: Input 33 Level",
+      "Clouds: Input 34 Level",
+      "Clouds: Input 35 Level",
+      "Clouds: Input 36 Level",
+      "Clouds: Input 37 Level",
+      "Clouds: Input 38 Level",
+      "Clouds: Input 39 Level",
+      "Clouds: Input 40 Level",
+      "Clouds: Input 41 Level",
+      "Clouds: Input 42 Level",
+      "Clouds: Input 43 Level",
+      "Clouds: Input 44 Level",
+      "Clouds: Input 45 Level",
+      "Clouds: Input 46 Level",
+      "Clouds: Input 47 Level",
+      "Clouds: Input 48 Level",
+      "Clouds: Input 49 Level",
+      "Clouds: Input 50 Level",
+      "Clouds: Input 51 Level",
+      "Clouds: Input 52 Level",
+      "Clouds: Input 53 Level",
+      "Clouds: Input 54 Level",
+      "Clouds: Input 55 Level",
+      "Clouds: Input 56 Level",
+      "Clouds: Input 57 Level",
+      "Clouds: Input 58 Level",
+      "Clouds: Input 59 Level",
+      "Clouds: Input 60 Level",
+      "Clouds: Input 61 Level",
+      "Clouds: Input 62 Level",
+      "Clouds: Input 63 Level",
+      "Clouds: Input 64 Level",
+      "Clouds: Input 65 Level",
+      "Clouds: Input 66 Level",
+      "Clouds: Input 67 Level",
+      "Clouds: Input 68 Level",
+      "Clouds: Input 69 Level",
+      "Clouds: Input 70 Level",
+      "Clouds: Input 71 Level",
+      "Clouds: Input 72 Level",
+      "Clouds: Input 73 Level",
+      "Clouds: Input 74 Level",
+      "Clouds: Input 75 Level",
+      "Clouds: Input 76 Level",
+      "Clouds: Input 77 Level",
+      "Clouds: Input 78 Level",
+      "Clouds: Input 79 Level",
+      "Clouds: Input 80 Level",
+      "Clouds: Input 81 Level",
+      "Clouds: Input 82 Level",
+      "Clouds: Input 83 Level",
+      "Clouds: Input 84 Level",
+      "Clouds: Input 85 Level",
+      "Clouds: Input 86 Level",
+      "Clouds: Input 87 Level",
+      "Clouds: Input 88 Level",
+      "Clouds: Input 89 Level",
+      "Clouds: Input 90 Level",
+      "Clouds: Input 91 Level",
+      "Clouds: Input 92 Level",
+      "Clouds: Input 93 Level",
+      "Clouds: Input 94 Level",
+      "Clouds: Input 95 Level",
+      "Clouds: Input 96 Level",
+      "Clouds: Input 97 Level",
+      "Clouds: Input 98 Level",
+      "Clouds: Input 99 Level",
+      "Clouds: Input 100 Level",
+      "Clouds: Input 101 Level",
+      "Clouds: Input 102 Level",
+      "Clouds: Input 103 Level",
+      "Clouds: Input 104 Level",
+      "Clouds: Input 105 Level",
+      "Clouds: Input 106 Level",
+      "Clouds: Input 107 Level",
+      "Clouds: Input 108 Level",
+      "Clouds: Input 109 Level",
+      "Clouds: Input 110 Level",
+      "Clouds: Input 111 Level",
+      "Clouds: Input 112 Level",
+      "Clouds: Input 113 Level",
+      "Clouds: Input 114 Level",
+      "Clouds: Input 115 Level",
+      "Clouds: Input 116 Level",
+      "Clouds: Input 117 Level",
+      "Clouds: Input 118 Level",
+      "Clouds: Input 119 Level",
+      "Clouds: Input 120 Level",
+      "Clouds: Input 121 Level",
+      "Clouds: Input 122 Level",
+      "Clouds: Input 123 Level",
+      "Clouds: Input 124 Level",
+      "Clouds: Input 125 Level",
+      "Clouds: Input 126 Level",
+      "Clouds: Input 127 Level",
+      "Clouds: Input 128 Level",
+      "Clouds: Position",
+      "Clouds: Size",
+      "Clouds: Pitch",
+      "Clouds: Density",
+      "Clouds: Texture",
+      "Clouds: Dry/Wet",
+      "Clouds: Feedback",
+      "Clouds: Reverb"
+    ]
+  },
+  {
+    "id": "chordsmith",
+    "name": "Chordsmith",
+    "audio": [
+      "Chordsmith"
+    ],
+    "notes": [
+      "Chordsmith"
+    ],
+    "notesIn": false,
+    "mods": [
+      "Mixer: Chordsmith Level"
+    ]
+  },
+  {
+    "id": "vistas",
+    "name": "Vistas",
+    "audio": [
+      "Vistas"
+    ],
+    "notes": [],
+    "notesIn": true,
+    "mods": [
+      "Mixer: Vistas Level",
+      "Vistas: Variation",
+      "Vistas: Complexity",
+      "Vistas: Duration",
+      "Vistas: Reverb",
+      "Vistas: Space",
+      "Vistas: Delay",
+      "Vistas: Density",
+      "Vistas: Width"
+    ]
+  },
+  {
+    "id": "black_hole",
+    "name": "Black Hole",
+    "audio": [
+      "Black Hole"
+    ],
+    "notes": [],
+    "notesIn": false,
+    "mods": [
+      "Mixer: Black Hole Level"
+    ]
+  },
+  {
+    "id": "dexed",
+    "name": "Dexed",
+    "audio": [
+      "Dexed"
+    ],
+    "notes": [],
+    "notesIn": true,
+    "mods": [
+      "Mixer: Dexed Level",
+      "Dexed: Level",
+      "Dexed: Bend",
+      "Dexed: Mod",
+      "Dexed: Pressure"
+    ]
+  },
+  {
+    "id": "pulsar",
+    "name": "Pulsar",
+    "audio": [
+      "Pulsar",
+      "Pulsar Kick"
+    ],
+    "notes": [],
+    "notesIn": true,
+    "mods": [
+      "Mixer: Pulsar Level",
+      "Pulsar: Lane Chance",
+      "Pulsar: DJ Filter",
+      "Pulsar: Fatten",
+      "Pulsar: Swing",
+      "Pulsar: Kick Level",
+      "Pulsar: Snare Level",
+      "Pulsar: Clap Level",
+      "Pulsar: Closed Hat Level",
+      "Pulsar: Open Hat Level",
+      "Pulsar: Perc 1 Level",
+      "Pulsar: Perc 2 Level",
+      "Pulsar: Crash Level"
+    ]
+  },
+  {
+    "id": "sorter",
+    "name": "Sorter",
+    "audio": [
+      "Sorter"
+    ],
+    "notes": [],
+    "notesIn": false,
+    "mods": [
+      "Mixer: Sorter Level"
+    ]
+  },
+  {
+    "id": "timbre_map",
+    "name": "Timbre Map",
+    "audio": [
+      "Timbre Map"
+    ],
+    "notes": [],
+    "notesIn": true,
+    "mods": [
+      "Mixer: Timbre Map Level"
+    ]
+  },
+  {
+    "id": "teletype",
+    "name": "Teletype",
+    "audio": [
+      "Teletype"
+    ],
+    "notes": [
+      "Teletype"
+    ],
+    "notesIn": false,
+    "mods": [
+      "Mixer: Teletype Level",
+      "Teletype: Trig 1",
+      "Teletype: Trig 2",
+      "Teletype: Trig 3",
+      "Teletype: Trig 4",
+      "Teletype: Trig 5",
+      "Teletype: Trig 6",
+      "Teletype: Trig 7",
+      "Teletype: Trig 8",
+      "Teletype: IN",
+      "Teletype: PARAM"
+    ]
+  },
+  {
+    "id": "norns",
+    "name": "Norns",
+    "audio": [
+      "Norns"
+    ],
+    "notes": [
+      "Norns"
+    ],
+    "notesIn": false,
+    "mods": [
+      "Mixer: Norns Level"
+    ]
+  },
+  {
+    "id": "oc",
+    "name": "O&C",
+    "audio": [],
+    "notes": [
+      "O&C"
+    ],
+    "notesIn": false,
+    "mods": [
+      "Mixer: O&C Level",
+      "O&C: CV 1",
+      "O&C: CV 2",
+      "O&C: CV 3",
+      "O&C: CV 4",
+      "O&C: TR 1",
+      "O&C: TR 2",
+      "O&C: TR 3",
+      "O&C: TR 4"
+    ]
+  }
+]

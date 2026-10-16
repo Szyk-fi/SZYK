@@ -18,7 +18,7 @@
     if (A.ctx) { if (A.ctx.state === 'suspended') A.ctx.resume(); return true; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
-    const c = (A.ctx = new AC({ latencyHint: 'interactive' }));
+    const c = (A.ctx = new AC({ latencyHint: 'interactive', sampleRate: 48000 }));
     A.mix = c.createGain();                                   // every channel sums here
     A.master = c.createGain(); A.master.gain.value = volToGain(A.volume);
     const comp = c.createDynamicsCompressor();

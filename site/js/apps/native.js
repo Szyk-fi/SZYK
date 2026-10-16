@@ -1,0 +1,910 @@
+/* Browser presentation/input adapters for the actual compiled App trait.
+   All editing, pad modes, sequencing, audio, sampling and routing live in Rust/C++. */
+(() => {
+  "use strict";
+  const R = window.ROVE,
+    N = R.native,
+    A = R.audio;
+  const P = R.slint.pal("#10182f", "#ecf1ff", "#6f9fff", "#a9b5d9");
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  N.apps.forEach(([id, name, dspOnly], index) => {
+    if (dspOnly) return;
+    R.replaceApp(id, {
+      desc: "Original ROVE app compiled to WebAssembly, with shared audio, note and modulation routing.",
+      create(os) {
+        const i = {
+          os,
+          view: "full",
+          pal: P,
+          ch: A.channel(name),
+          state: null,
+          regions: [],
+          mode: ["bebot", "teletype", "oc"].includes(id) ? "original" : "play",
+          scroll: 0,
+          selectedControl: 0,
+          library: false,
+          status: "Loading original ROVE app…",
+          nativeIndex: index,
+          prev: Array(16).fill(false),
+        };
+        const raw = document.createElement("canvas");
+        raw.width = 640;
+        raw.height = 360;
+        const ctx = raw.getContext("2d", { willReadFrequently: true });
+        i.raw = raw;
+        const call = (fn, ...args) =>
+            N.worker?.postMessage({ type: "command", index, fn, args }),
+          action = (n, v = 0) => call("rove_touch", n, v);
+        const listen = (m) => {
+          if (m.state.id !== id) return;
+          i.state = m.state;
+          i.status = "";
+          if (m.image) ctx.putImageData(new ImageData(m.image, 640, 360), 0, 0);
+        };
+        N.listeners.add(listen);
+        i.enter = () => {
+          N.open(index).catch((e) => (i.status = e.message));
+          i.ch.active = true;
+        };
+        i.leave = () => {
+          call("rove_leave");
+          i.prev.fill(false);
+          if (N.selected === index) N.worker?.postMessage({ type: "hide" });
+        };
+        i.releaseTouch = () => {
+          if (id === "chop" || id === "bebot") call("rove_touch", -1, -1);
+          for (let p = 0; p < 16; p++) if (i.prev[p]) call("rove_pad", p, 0);
+          i.prev.fill(false);
+        };
+        i.running = () => i.state?.running ?? null;
+        i.toggleRunning = () => call("rove_control", 7, 0);
+        i.transportAction = () => (i.running() ? "STOP" : "PLAY");
+        i.gridModeLabel = () => i.state?.layer || "";
+        i.f2 = () => call("rove_control", 6, 0);
+        i.hint = () => i.state?.hint || "Original native ROVE app";
+        i.speak = () => name + ". " + (i.state?.hint || i.status);
+        i.ledStates = () =>
+          i.state?.leds || i.state?.column?.pad_state || Array(16).fill(0);
+        i.stopAll = () => {
+          call("rove_stop");
+          i.releaseTouch();
+        };
+        i.touchPadAt = (p) =>
+          i.regions.find(
+            (r) =>
+              r.pad != null &&
+              p.x >= r.x &&
+              p.x < r.x + r.w &&
+              p.y >= r.y &&
+              p.y < r.y + r.h,
+          )?.pad;
+        const listCount = () =>
+          i.mode === "menu"
+            ? i.state?.rows.length || 0
+            : i.mode === "controls"
+              ? i.state?.controls.length || 0
+              : i.mode === "patch"
+                ? i.state?.noteSources.length || 0
+                : i.state?.extra?.Chop?.library_files?.length || 0;
+        const contains = (r, p) =>
+          p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+        const hit = (p) =>
+          i.regions.find((r) => !r.xy && !r.wave && !r.map && contains(r, p)) ||
+          i.regions.find((r) => contains(r, p));
+        i.tick = (inp) => {
+          if (!i.state) return;
+          for (let p = 0; p < 16; p++) {
+            if (inp.held[p] !== i.prev[p])
+              call("rove_pad", p, inp.held[p] ? 1 : 0);
+          }
+          i.prev = inp.held.slice();
+          if (i.mode === "menu" || i.mode === "controls") {
+            const all = i.mode === "menu" ? i.state.rows : i.state.controls;
+            if (inp.navY) {
+              i.selectedControl = clamp(
+                i.selectedControl + Math.sign(inp.navY),
+                0,
+                Math.max(0, all.length - 1),
+              );
+              i.scroll = clamp(
+                i.selectedControl - 2,
+                0,
+                Math.max(0, all.length - 6),
+              );
+            }
+            if (inp.navX) {
+              if (i.mode === "menu")
+                call("rove_row", i.selectedControl, inp.navX, 0);
+              else call("rove_adjust", i.selectedControl, inp.navX);
+            }
+            if (inp.select && i.mode === "menu")
+              call("rove_row", i.selectedControl, 0, 1);
+          } else {
+            if (inp.navY) call("rove_control", 8, inp.navY);
+            if (inp.navX) call("rove_control", 9, inp.navX);
+            if (inp.select) call("rove_control", 2, 0);
+            if (inp.selectHold) call("rove_control", 3, 0);
+          }
+          if (inp.r1Edge) {
+            i.mode =
+              i.mode === "menu"
+                ? id === "bebot"
+                  ? "original"
+                  : "play"
+                : "menu";
+            i.scroll = 0;
+          }
+          const surface = [
+            ...inp.stick,
+            ...inp.hands,
+            inp.l1 ? 1 : 0,
+            inp.r1 ? 1 : 0,
+          ];
+          if (JSON.stringify(surface) !== i.lastSurface) {
+            i.lastSurface = JSON.stringify(surface);
+            call("rove_surface", ...surface);
+          }
+          const p = inp.ptr;
+          if (p?.type === "down") {
+            i.gesture = { start: p, last: p, region: hit(p), dragged: false };
+            if (i.gesture.region?.xy) i.gesture.region.xy(p);
+            if (i.gesture.region?.wave)
+              action(2015, clamp((p.x - 16) / 608, 0, 1));
+          }
+          if (p?.type === "move" && i.gesture) {
+            const g = i.gesture,
+              r = g.region;
+            if (Math.hypot(p.x - g.start.x, p.y - g.start.y) > 6)
+              g.dragged = true;
+            if (r?.xy) r.xy(p);
+            else if (r?.map) {
+              const dx = Math.trunc((p.x - g.last.x) / 11),
+                dy = Math.trunc((g.last.y - p.y) / 9);
+              if (dx || dy) {
+                call("rove_adjust", 0, dx);
+                call("rove_adjust", 1, dy);
+                g.last = p;
+              }
+            } else if (r?.wave) action(2015, clamp((p.x - 16) / 608, 0, 1));
+            else if (
+              r?.row != null &&
+              Math.abs(p.x - g.start.x) > Math.abs(p.y - g.start.y)
+            ) {
+              const n = Math.trunc((p.x - g.last.x) / 7);
+              if (n) {
+                r.edit(n);
+                g.last = p;
+              }
+            } else if (r?.dial != null) {
+              const n = Math.trunc((g.last.y - p.y) / 5);
+              if (n) {
+                call("rove_dial", r.dial, n);
+                g.last = p;
+              }
+            } else {
+              const n = Math.trunc((g.last.y - p.y) / 24);
+              if (n) {
+                i.scroll = clamp(
+                  i.scroll + n,
+                  0,
+                  Math.max(
+                    0,
+                    listCount() - (i.mode === "patch" || i.library ? 4 : 6),
+                  ),
+                );
+                g.last = p;
+              }
+            }
+          }
+          if (p && (p.type === "up" || p.type === "cancel")) {
+            const g = i.gesture;
+            if (g && !g.dragged && p.type === "up") g.region?.fn?.();
+            if (g?.region?.xy && id === "bebot") call("rove_touch", -1, -1);
+            if (g?.region?.wave) action(2014);
+            i.gesture = null;
+          }
+        };
+        i.wheel = (step) => {
+          i.scroll = clamp(
+            i.scroll + step,
+            0,
+            Math.max(
+              0,
+              listCount() - (i.mode === "patch" || i.library ? 4 : 6),
+            ),
+          );
+        };
+        const text = (fb, s, x, y, size = 14, col = P.ink, align = "left") => {
+          const g = fb.g;
+          g.font = `${size}px "Space Grotesk", sans-serif`;
+          g.textAlign = align;
+          g.textBaseline = "middle";
+          g.fillStyle = col;
+          g.fillText(String(s), x, y);
+        };
+        function button(fb, label, x, y, w, fn, on = false) {
+          fb.roundRect(x, y, w, 29, 5, on ? P.accent : "#22304c");
+          text(
+            fb,
+            label,
+            x + w / 2,
+            y + 14,
+            12,
+            on ? "#10182f" : P.ink,
+            "center",
+          );
+          i.regions.push({ x, y, w, h: 29, fn, label });
+        }
+        function scrollbar(fb, total, visible = 6) {
+          if (total <= visible) return;
+          fb.rect(630, 66, 3, 250, "#263650");
+          const h = Math.max(18, (250 * visible) / total);
+          fb.roundRect(
+            630,
+            66 + ((250 - h) * i.scroll) / Math.max(1, total - visible),
+            3,
+            h,
+            2,
+            P.accent,
+          );
+        }
+        function rows(fb, items, native = false) {
+          const max = 6;
+          i.scroll = clamp(i.scroll, 0, Math.max(0, items.length - max));
+          for (let n = 0; n < max; n++) {
+            const row = n + i.scroll,
+              c = items[row];
+            if (!c) break;
+            const label = native === true ? c.label : c[0],
+              value = native === true ? c.value : c[1],
+              y = 66 + n * 42;
+            fb.roundRect(
+              12,
+              y,
+              612,
+              38,
+              5,
+              row === i.selectedControl ? "#243b63" : "#192640",
+            );
+            text(fb, label.slice(0, 50), 23, y + 13, 13, P.dim);
+            text(
+              fb,
+              String(value).slice(0, 23),
+              500,
+              y + 21,
+              15,
+              P.ink,
+              "right",
+            );
+            const edit = (delta) =>
+              native === true
+                ? call("rove_adjust", row, delta)
+                : native === "menu"
+                  ? call("rove_row", row, delta, 0)
+                  : action(2020 + row, delta);
+            button(fb, "−", 510, y + 4, 49, () => edit(-1));
+            button(fb, "+", 566, y + 4, 49, () => edit(1));
+            i.regions.push({
+              x: 12,
+              y,
+              w: 490,
+              h: 38,
+              row,
+              edit,
+              fn: () => {
+                i.selectedControl = row;
+                if (native === true) {
+                  call("rove_adjust", row, 0);
+                } else if (native === "menu") call("rove_row", row, 0, 1);
+                else action(2016, row);
+              },
+            });
+          }
+          scrollbar(fb, items.length);
+        }
+        function library(fb, e) {
+          text(
+            fb,
+            e.backing_name
+              ? `BACKING: ${e.backing_name}`
+              : "CHOOSE SAMPLE OR BACKING LOOP",
+            16,
+            80,
+            12,
+            P.dim,
+          );
+          const files = e.library_files || [];
+          i.scroll = clamp(i.scroll, 0, Math.max(0, files.length - 4));
+          for (let n = 0; n < 4; n++) {
+            const row = n + i.scroll;
+            if (row >= files.length) break;
+            const y = 94 + n * 42,
+              selected = e.library_selected === (e.library_ids[row] ?? row);
+            fb.roundRect(12, y, 612, 35, 5, selected ? "#294a78" : "#192640");
+            text(fb, files[row].slice(0, 76), 24, y + 17, 14);
+            i.regions.push({
+              x: 12,
+              y,
+              w: 612,
+              h: 35,
+              fn: () => action(2049, e.library_ids[row] ?? row),
+            });
+          }
+          scrollbar(fb, files.length, 4);
+          if (!files.length)
+            text(
+              fb,
+              "Import audio to populate the native sample library",
+              320,
+              150,
+              17,
+              P.dim,
+              "center",
+            );
+          button(
+            fb,
+            e.previewing ? "STOP PREVIEW" : "PREVIEW",
+            12,
+            282,
+            142,
+            () => action(2007),
+            e.previewing,
+          );
+          button(fb, "LOAD TO PAD", 164, 282, 142, () => {
+            action(2044);
+            i.library = false;
+          });
+          button(fb, "SLICE SAMPLE", 316, 282, 142, () => {
+            action(2004);
+            action(2000, 4);
+            i.library = false;
+          });
+          button(fb, "USE BACKING", 468, 282, 156, () => {
+            action(2047);
+            i.library = false;
+          });
+        }
+        function chop(fb, e) {
+          const tabs = [
+            ["PLAY", 0],
+            ["SLICE", 4],
+            ["EDIT", 1],
+            ["SAMPLE", 2],
+            ["FX", 3],
+            ["LOOP", 5],
+          ];
+          tabs.forEach(([l, v], n) =>
+            button(
+              fb,
+              l,
+              12 + n * 79,
+              39,
+              73,
+              () => {
+                action(2000, v);
+                i.library = false;
+                i.scroll = 0;
+              },
+              e.view === v && !i.library,
+            ),
+          );
+          button(
+            fb,
+            "LIBRARY",
+            490,
+            39,
+            134,
+            () => {
+              i.library = !i.library;
+              i.scroll = 0;
+              action(2048);
+            },
+            i.library,
+          );
+          if (i.library) {
+            library(fb, e);
+            return;
+          }
+          if (e.view === 0) {
+            text(fb, `BANK ${e.bank + 1} / ${e.banks}`, 16, 83, 14);
+            button(fb, "‹", 171, 70, 34, () => action(2003, -1));
+            button(fb, "›", 211, 70, 34, () => action(2003, 1));
+            button(fb, "+ BANK", 251, 70, 90, () => action(2040));
+            button(fb, "ERASE…", 351, 70, 86, () => action(2050));
+            button(fb, "CLEAR ALL…", 447, 70, 109, () => action(2051));
+            button(fb, "SYNC", 566, 70, 58, () => (i.syncOpen = true), e.sync);
+            for (let p = 0; p < 16; p++) {
+              const x = 12 + (p % 4) * 153,
+                y = 110 + Math.floor(p / 4) * 40,
+                on = e.heads[p] >= 0;
+              fb.roundRect(
+                x,
+                y,
+                146,
+                34,
+                5,
+                on ? P.accent : e.loaded[p] ? "#253b60" : "#172039",
+              );
+              text(
+                fb,
+                `${e.bank * 16 + p + 1}  ${e.names[p] || "Empty"}`.slice(0, 20),
+                x + 8,
+                y + 17,
+                12,
+                on ? "#10182f" : P.ink,
+              );
+              i.regions.push({ x, y, w: 146, h: 34, pad: p });
+            }
+            button(
+              fb,
+              e.armed ? "ARMED" : e.recording ? "STOP REC" : "ARM LOOP",
+              12,
+              279,
+              142,
+              () => action(2010),
+              e.armed || e.recording,
+            );
+            button(
+              fb,
+              e.looping ? "PAUSE LOOP" : "PLAY LOOP",
+              164,
+              279,
+              142,
+              () => action(2011),
+              e.looping,
+            );
+            button(
+              fb,
+              e.beat ? "STOP BEAT" : "PLAY BEAT",
+              316,
+              279,
+              142,
+              () => action(2041),
+              e.beat,
+            );
+            button(fb, "BACKING LOOP…", 468, 279, 156, () => {
+              i.library = true;
+              i.scroll = 0;
+              action(2048);
+            });
+          } else if (e.view === 4) {
+            text(
+              fb,
+              `${e.filename || "Choose a source in Library"} · ${e.source_seconds.toFixed(2)}s`,
+              16,
+              83,
+              14,
+            );
+            const x = 16,
+              y = 103,
+              w = 608,
+              h = 88;
+            fb.roundRect(x, y, w, h, 7, "#172640");
+            const wave = e.zoom_wave || [],
+              g = fb.g;
+            g.strokeStyle = P.accent;
+            g.lineWidth = 1;
+            g.beginPath();
+            wave.forEach((v, n) => {
+              const px = x + (n * w) / Math.max(1, wave.length - 1);
+              g.moveTo(px, y + h / 2 - v * h * 0.45);
+              g.lineTo(px, y + h / 2 + v * h * 0.45);
+            });
+            g.stroke();
+            for (const m of e.markers) {
+              const px = x + (m - e.wave_start) * e.wave_zoom * w;
+              if (px >= x && px <= x + w) fb.rect(px, y, 1, h, "#f1d18b");
+            }
+            i.regions.push({ x, y, w, h, wave: true });
+            button(fb, "ZOOM −", 12, 199, 90, () => action(2070, -1));
+            button(fb, `${e.wave_zoom}× +`, 109, 199, 90, () =>
+              action(2070, 1),
+            );
+            button(fb, "‹ PAN", 206, 199, 90, () => action(2071, -1));
+            button(fb, "PAN ›", 303, 199, 90, () => action(2071, 1));
+            button(fb, "− FRAME", 400, 199, 104, () => action(2073, -1));
+            button(fb, "+ FRAME", 511, 199, 113, () => action(2073, 1));
+            button(fb, "− PAD", 12, 239, 90, () => action(2009, -1));
+            text(fb, `${e.count} PADS`, 155, 253, 16, P.ink, "center");
+            button(fb, "+ PAD", 206, 239, 90, () => action(2009, 1));
+            button(fb, "EQUAL SLICES", 303, 239, 147, () => action(2005));
+            button(fb, "AT HITS", 457, 239, 167, () => action(2017));
+            button(fb, "MANUAL MARKERS", 12, 279, 192, () => action(2006));
+            button(fb, "REMOVE MARKER", 215, 279, 192, () => action(2019));
+            button(
+              fb,
+              "APPLY TO PADS",
+              418,
+              279,
+              206,
+              () => action(2018),
+              true,
+            );
+          } else {
+            const items = e.rows.map((r, n) => [r, e.values[n]]);
+            i.scroll = 0;
+            rows(fb, items);
+          }
+          if (i.syncOpen) {
+            i.regions = [];
+            fb.roundRect(54, 76, 532, 244, 10, "#223450");
+            text(fb, "SYNC TO THE BACKING BEAT", 74, 96, 19);
+            button(
+              fb,
+              e.sync ? "SYNC ON" : "SYNC OFF",
+              74,
+              116,
+              150,
+              () => action(2060),
+              e.sync,
+            );
+            button(
+              fb,
+              ["FREE", "1/16", "1/8", "BEAT"][e.grid],
+              238,
+              116,
+              140,
+              () => action(2061),
+            );
+            button(
+              fb,
+              e.fit_samples ? "FIT: ON" : "FIT: OFF",
+              392,
+              116,
+              172,
+              () => action(2065),
+              e.fit_samples,
+            );
+            text(fb, `TEMPO  ${e.bpm.toFixed(0)} BPM`, 74, 166, 16);
+            button(fb, "−", 392, 153, 79, () => action(2042, -1));
+            button(fb, "+", 485, 153, 79, () => action(2042, 1));
+            text(
+              fb,
+              `SAMPLE  ${e.sample_beats || "NATURAL"} BEATS`,
+              74,
+              204,
+              15,
+            );
+            button(fb, "−", 392, 191, 79, () => action(2062, -1));
+            button(fb, "+", 485, 191, 79, () => action(2062, 1));
+            text(fb, `BACKING  ${e.backing_beats} BEATS`, 74, 242, 15);
+            button(fb, "−", 392, 229, 79, () => action(2063, -1));
+            button(fb, "+", 485, 229, 79, () => action(2063, 1));
+            button(fb, "MATCH BACKING TEMPO", 74, 277, 304, () => action(2064));
+            button(fb, "DONE", 392, 277, 172, () => (i.syncOpen = false), true);
+          }
+          if (e.erase) {
+            i.regions = [];
+            fb.roundRect(100, 117, 440, 153, 10, "#263852");
+            text(fb, e.erase, 320, 145, 18, P.ink, "center");
+            text(
+              fb,
+              "This removes assigned sounds.",
+              320,
+              176,
+              14,
+              P.dim,
+              "center",
+            );
+            button(fb, "CANCEL", 120, 211, 188, () => action(2053));
+            button(
+              fb,
+              "CONFIRM ERASE",
+              324,
+              211,
+              196,
+              () => action(2052),
+              true,
+            );
+          }
+        }
+        // native play-view column present? (its "PADS: ..." chip is a solid block at x 16, y 40-54)
+        let kitMemo = [0, false];
+        const px = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data);
+        const kitColumn = () => {
+          const now = performance.now();
+          if (now - kitMemo[0] < 400) return kitMemo[1];
+          const a = px(17, 45), b = px(18, 45), bg = px(4, 120);
+          const d = (u, v) => Math.abs(u[0] - v[0]) + Math.abs(u[1] - v[1]) + Math.abs(u[2] - v[2]);
+          kitMemo = [now, d(a, bg) > 90 && d(a, b) < 40];
+          return kitMemo[1];
+        };
+        const bgOf = () => { const b = px(4, 120); return `rgb(${b[0]},${b[1]},${b[2]})`; };
+        i.draw = (fb) => {
+          if (i.mode === "original" && i.state) {
+            i.regions = [];
+            fb.g.drawImage(raw, 0, 0);
+            if (id === "bebot")
+              i.regions.push({
+                x: 0,
+                y: 0,
+                w: 640,
+                h: 340,
+                xy: (p) => call("rove_touch", p.x, p.y),
+              });
+            if (id === "teletype") {
+              for (let p = 0; p < 16; p++)
+                i.regions.push({
+                  x: 430 + (p % 4) * 50,
+                  y: 206 + Math.floor(p / 4) * 34,
+                  w: 46,
+                  h: 30,
+                  pad: p,
+                });
+            }
+            if (id === "oc") {
+              for (let p = 0; p < 4; p++)
+                i.regions.push({
+                  x: 16 + p * 150,
+                  y: 267,
+                  w: 142,
+                  h: 48,
+                  fn: () => {
+                    i.mode = "menu";
+                    i.selectedControl = p + 1;
+                    i.scroll = 0;
+                  },
+                });
+            }
+            button(fb, "MENU", id === "teletype" ? 316 : 548, 292, 72, () => {
+              i.mode = "menu";
+              i.scroll = 0;
+            });
+            return;
+          }
+          fb.clear("#10182f");
+          i.regions = [];
+          const s = i.state;
+          fb.rect(0, 0, 640, 34, "#14223c");
+          text(fb, name, 14, 17, 20);
+          text(fb, "NATIVE ROVE", 210, 17, 10, P.dim);
+          button(fb, i.mode === "menu" ? "PLAY" : "MENU", 332, 2, 70, () => {
+            i.mode =
+              i.mode === "menu"
+                ? id === "bebot"
+                  ? "original"
+                  : "play"
+                : "menu";
+            i.scroll = 0;
+          });
+          button(fb, "DIALS", 409, 2, 69, () => {
+            i.mode = "controls";
+            i.scroll = 0;
+          });
+          button(fb, "CONNECT", 485, 2, 93, () => {
+            i.mode = i.mode === "patch" ? "play" : "patch";
+            i.scroll = 0;
+          });
+          button(fb, "FILE", 585, 2, 39, () => N.chooseFiles());
+          if (!s) {
+            text(fb, i.status || N.status, 320, 160, 16, P.ink, "center");
+            return;
+          }
+          if (i.mode === "controls") rows(fb, s.controls, true);
+          else if (i.mode === "menu") rows(fb, s.rows, "menu");
+          else if (i.mode === "patch") {
+            text(
+              fb,
+              "APPS SHARE THE NATIVE AUDIO, NOTE AND MODULATION BUSES",
+              14,
+              52,
+              12,
+              P.dim,
+            );
+            button(fb, "AUDIO & MODULATION", 12, 70, 200, () => {
+              i.mode = "menu";
+              i.scroll = 0;
+            });
+            button(
+              fb,
+              N.mic ? "MIC OFF" : "MIC / LINE IN",
+              222,
+              70,
+              192,
+              () => N.microphone().catch((e) => (i.status = e.message)),
+              !!N.mic,
+            );
+            button(fb, "DOWNLOAD SAVES", 424, 70, 200, () =>
+              N.worker.postMessage({ type: "export" }),
+            );
+            const sources = s.noteSources || [];
+            for (let n = 0; n < 4; n++) {
+              const source = sources[n + i.scroll];
+              if (!source) break;
+              const y = 113 + n * 44;
+              text(fb, source[0], 16, y + 15, 14);
+              text(fb, source[1], 402, y + 15, 14, P.accent, "right");
+              button(fb, "‹", 420, y, 44, () =>
+                call("rove_route_step", n + i.scroll, -1),
+              );
+              button(fb, "›", 472, y, 44, () =>
+                call("rove_route_step", n + i.scroll, 1),
+              );
+            }
+            text(
+              fb,
+              "Audio / CV: choose Source and Output rows in the app MENU.",
+              16,
+              304,
+              12,
+              P.dim,
+            );
+            scrollbar(fb, sources.length, 4);
+          } else if (id === "chop") chop(fb, s.extra.Chop);
+          else if (id === "chordsmith") {
+            const e = s.extra.Studio;
+            text(fb, `${e.subtitle} · ${e.title}`, 16, 56, 20);
+            text(fb, e.detail, 16, 83, 14, P.dim);
+            for (let p = 0; p < 16; p++) {
+              const x = 12 + (p % 4) * 153,
+                y = 105 + Math.floor(p / 4) * 49,
+                on = e.levels[p] > 0;
+              fb.roundRect(x, y, 146, 43, 7, on ? P.accent : "#243752");
+              text(
+                fb,
+                e.labels[p],
+                x + 73,
+                y + 21,
+                13,
+                on ? "#10182f" : P.ink,
+                "center",
+              );
+              i.regions.push({ x, y, w: 146, h: 43, pad: p });
+            }
+            text(
+              fb,
+              "Hold a modifier above a chord · MENU changes key, style and destination",
+              16,
+              314,
+              12,
+              P.dim,
+            );
+          } else {
+            const c = s.column;
+            // The native play view keeps its own pad/dial column at x 16-366 and its instrument panel to the
+            // right of it. Keep only the right-hand panel from the native frame, and give the left a touch
+            // column that fully replaces the native one, so nothing of it peeks out around the edges.
+            const CUT = c && kitColumn() ? 376 : 0;
+            if (CUT) {
+              fb.g.fillStyle = bgOf();
+              fb.g.fillRect(0, 34, CUT, 286);
+              fb.g.drawImage(raw, CUT, 34, 640 - CUT, 286, CUT, 34, 640 - CUT, 286);
+            } else fb.g.drawImage(raw, 0, 34, 640, 286, 0, 34, 640, 286);
+            if (c && CUT) {
+              fb.roundRect(8, 39, 362, 276, 8, "#192640");
+              text(fb, c.layer, 20, 57, 14, P.accent);
+              (c.dials || []).slice(0, 4).forEach((d, n) => {
+                const x = 16 + (n % 2) * 176,
+                  y = 66 + Math.floor(n / 2) * 58;
+                fb.roundRect(x, y, 170, 52, 7, "#243752");
+                text(fb, d.label.slice(0, 22), x + 8, y + 14, 12, P.dim);
+                text(fb, String(d.value).slice(0, 18), x + 8, y + 36, 16);
+                i.regions.push({
+                  x,
+                  y,
+                  w: 170,
+                  h: 52,
+                  dial: n,
+                  fn: () => call("rove_dial", n, 0),
+                });
+              });
+              (c.pad_labels || []).forEach((l, p) => {
+                const x = 16 + (p % 4) * 87,
+                  y = 184 + Math.floor(p / 4) * 31;
+                const lit = c.pad_state[p] >= 3;
+                fb.roundRect(x, y, 82, 28, 4, lit ? P.accent : "#2a3c58");
+                text(fb, l.slice(0, 10), x + 41, y + 14, 11, lit ? "#10182f" : P.ink, "center");
+                i.regions.push({ x, y, w: 82, h: 28, pad: p });
+              });
+            } else {
+              if (id === "chordsmith") {
+                for (let p = 0; p < 16; p++)
+                  i.regions.push({
+                    x: 226 + (p % 4) * 100,
+                    y: 218 + Math.floor(p / 4) * 24,
+                    w: 96,
+                    h: 21,
+                    pad: p,
+                  });
+              }
+              if (id === "timbre-map")
+                i.regions.push({ x: 8, y: 36, w: 380, h: 280, map: true });
+            }
+            if (id === "vector_filter") {
+              const e = s.extra.VectorFilter,
+                [x, y, z] = e.xyz,
+                g = fb.g;
+              fb.roundRect(282, 39, 346, 278, 8, "#14243b");
+              const line = (a, b, c = P.accent) => {
+                g.strokeStyle = c;
+                g.lineWidth = 1;
+                g.beginPath();
+                g.moveTo(...a);
+                g.lineTo(...b);
+                g.stroke();
+              };
+              const front = [
+                  [296, 99],
+                  [526, 99],
+                  [526, 244],
+                  [296, 244],
+                ],
+                back = front.map(([x, y]) => [x + 55, y - 30]);
+              for (let n = 0; n < 4; n++) {
+                line(front[n], front[(n + 1) % 4]);
+                line(back[n], back[(n + 1) % 4], "#456287");
+                line(front[n], back[n], "#456287");
+              }
+              for (let n = 1; n < 4; n++)
+                line([296 + n * 57.5, 99], [296 + n * 57.5, 244], "#263e5c");
+              const wave = e.wave || [];
+              for (let n = 1; n < wave.length; n++)
+                line(
+                  [
+                    296 +
+                      ((n - 1) * 230) / Math.max(1, wave.length - 1) +
+                      z * 55,
+                    172 - wave[n - 1] * 42 - z * 30,
+                  ],
+                  [
+                    296 + (n * 230) / Math.max(1, wave.length - 1) + z * 55,
+                    172 - wave[n] * 42 - z * 30,
+                  ],
+                  "#9bbcff",
+                );
+              fb.disc(
+                296 + x * 230 + z * 55,
+                244 - y * 145 - z * 30,
+                7,
+                P.accent,
+              );
+              text(fb, "X / CUTOFF · Y / RESONANCE", 296, 263, 11, P.dim);
+              text(fb, `Z / DRIVE ${(z * 100).toFixed(0)}%`, 296, 288, 12);
+              fb.roundRect(430, 282, 176, 10, 5, "#36516e");
+              fb.disc(430 + z * 176, 287, 7, P.accent);
+              text(fb, e.source, 296, 308, 11, P.dim);
+              i.regions.push({
+                x: 286,
+                y: 49,
+                w: 330,
+                h: 215,
+                xy: (p) =>
+                  call(
+                    "rove_touch",
+                    clamp((p.x - 296 - z * 55) / 230, 0, 1),
+                    clamp((244 - p.y - z * 30) / 145, 0, 1),
+                  ),
+              });
+              i.regions.push({
+                x: 420,
+                y: 272,
+                w: 196,
+                h: 30,
+                xy: (p) =>
+                  call("rove_touch", 1000 + clamp((p.x - 430) / 176, 0, 1), 0),
+              });
+            }
+          }
+          text(
+            fb,
+            (
+              i.status ||
+              (s.extra?.Chop
+                ? (s.extra.Chop.backing_name
+                    ? "BACKING: " + s.extra.Chop.backing_name + " · "
+                    : "") + s.extra.Chop.status
+                : N.status)
+            )
+              .split("\n")[0]
+              .slice(0, 94),
+            14,
+            330,
+            11,
+            P.dim,
+          );
+        };
+        return i;
+      },
+    });
+  });
+})();

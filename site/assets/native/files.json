@@ -1,0 +1,45 @@
+[
+  {
+    "name": "dx7_presets/Giorgio Robino/PERCDANZ.SYX",
+    "url": "assets/native/bundled/0-PERCDANZ.SYX",
+    "sha256": "55ef54f96c3d440b45ef31ef7ad995e1dd010dc0fd1719d811a0fe250cf5dc91"
+  },
+  {
+    "name": "teletype/scenes/06_grid_steps.txt",
+    "url": "assets/native/bundled/1-06_grid_steps.txt",
+    "sha256": "3c138f1931b84850076c0c4807a77d0b306ceaeb65609faef5ce52bab0eeea0a"
+  },
+  {
+    "name": "teletype/scenes/03_drunk_walk.txt",
+    "url": "assets/native/bundled/2-03_drunk_walk.txt",
+    "sha256": "b5b8d9eabdb1637940409c5d265a6b0dd823dfbf75ea3f1570edffa0d6124c7c"
+  },
+  {
+    "name": "teletype/scenes/01_pattern_melody.txt",
+    "url": "assets/native/bundled/3-01_pattern_melody.txt",
+    "sha256": "58e604cbf3d4110afb4eac31bd50edd987a2cf4daf67ad0dff5233168b3f2541"
+  },
+  {
+    "name": "teletype/scenes/04_pad_scripts.txt",
+    "url": "assets/native/bundled/4-04_pad_scripts.txt",
+    "sha256": "c715ae9b99a5025ea0829ab791c5c64fbfe52af90aa88f1698d19bb411d7e95b"
+  },
+  {
+    "name": "teletype/scenes/05_param_arp.txt",
+    "url": "assets/native/bundled/5-05_param_arp.txt",
+    "sha256": "5c468e111cac3ff3fe512bd70551fd823dc74c865bc8d668c3f55760bbd40007"
+  },
+  {
+    "name": "teletype/scenes/02_euclid_drums.txt",
+    "url": "assets/native/bundled/6-02_euclid_drums.txt",
+    "sha256": "7059700377dcabd59bbdb3e06bfbf0422df9e44787e630afdf306d4690925573"
+  },
+  {
+    "name": "media/ROVE Pulsar 124 BPM.wav",
+    "url": "assets/native/bundled/ROVE Pulsar 124 BPM.wav"
+  },
+  {
+    "name": "samples/ROVE Pulsar 124 BPM.wav",
+    "url": "assets/native/bundled/ROVE Pulsar 124 BPM.wav"
+  }
+]

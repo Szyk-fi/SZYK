@@ -28,7 +28,7 @@
   R.playApp = (spec) => (os) => {
     const ch = A.channel(spec.channel || spec.name);
     const inst = { spec, os, ch, voices: new Map(), t0: performance.now(), frame: 0, data: {} };
-    inst.kit = new R.PlayKit(spec.kit(inst));
+    inst.kit = new R.PlayKit(spec.kit(inst));inst.kit.columnWidth=spec.colW||280;
     const pal = spec.pal;
 
     const releaseAll = () => { inst.voices.forEach((v) => v && v.stop && v.stop(A.T())); inst.voices.clear(); };
@@ -38,18 +38,20 @@
       return spec.padState ? spec.padState(inst, p) : 0;
     };
     inst.enter = () => { ch.active = true; if (spec.enter) spec.enter(inst); };
-    inst.leave = () => { releaseAll(); if (spec.leave) spec.leave(inst); if (!(inst.running && inst.running() === true)) ch.active = false; };
+    inst.leave = () => { releaseAll(); inst.kit.releaseThrows();inst.kit.controls.forEach(c=>{c.off=0;}); if (spec.leave) spec.leave(inst); if (!(inst.running && inst.running() === true)) ch.active = false; };
     inst.tick = (inp) => {
       inst.frame++;
       inst.inp = inp;
+      const priorLayer=inst.kit.layerIdx;
       inst.kit.tick(inp, (p, down, vel) => {
         if (!A.ctx) return;
         if (down) { const old = inst.voices.get(p); if (old) old.stop(A.T()); const v = spec.noteOn(inst, p, vel || 1, A.T() + 0.003); if (v) inst.voices.set(p, v); }
         else { const v = inst.voices.get(p); if (v) { v.stop(A.T()); inst.voices.delete(p); } }
       });
-      if (inst.kit.menu) releaseAll();
+      if (inst.kit.menu || priorLayer!==inst.kit.layerIdx) releaseAll();
       if (spec.tick) spec.tick(inst, inp);
     };
+    inst.backgroundTick = spec.tick ? dt => { if(inst.running?.()===true)spec.tick(inst,{dt}); } : null;
     inst.view = 'slint';
     inst.draw = (fb) => {
       const S = R.slint;

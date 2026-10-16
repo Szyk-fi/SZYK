@@ -4,7 +4,7 @@
   'use strict';
   const R = window.ROVE, A = R.audio, { ctl, fmt, rgba } = R, S = R.slint;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  const PAL = S.pal('#14191F', '#E7EDF4', '#A5BCE9', '#8994AA');
+  const PAL = S.pal('#171b2c', '#f0eafa', '#c5b1f4', '#a198b8');
   const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   // mood -> [short pad label, long name, mode intervals, chord degrees pool]
   const MOODS = [
@@ -51,13 +51,12 @@
         S.card(fb, pal, 'VOICE / CONTROL');
         fb.ttf('Mood', 324, 100, 24, pal.ink, { family: 'sans', weight: 700 }); fb.rect(324, 110, 290, 2, pal.accent);
         fb.ttf(m[1], 324, 138, 18, pal.accent, { family: 'sans' });
-        // a field of stars and the four layers' levels, as on the real screen
-        for (let i = 0; i < 46; i++) { const x = 330 + ((i * 97) % 280), y = 136 + ((i * 53) % 100), tw = 0.3 + 0.7 * Math.abs(Math.sin(inst.frame * 0.03 + i)); fb.rect(x, y, 1.5, 1.5, rgba(pal.ink, tw * 0.6)); }
+        inst.chordNotes.forEach((m,i)=>{const x=335+i*34,y=183-(m-48)*1.4;fb.disc(x-4,y-4,8,pal.accent);fb.ttf(R.noteName(m),x,186,10,pal.dim,{align:'center'});});
         const chordName = inst.chordNotes.length ? R.noteName(inst.chordNotes[0]).replace(/\d/g, '') : '--';
         fb.ttf(chordName, 324, 200, 28, rgba(pal.ink, 0.9), { family: 'sans', weight: 600 });
         fb.rr(324, 214, 290, 6, 3, rgba(pal.ink, 0.13)); fb.rr(324, 214, Math.max(6, 290 * inst.progress), 6, 3, pal.accent);
         ['VAR', 'CPX', 'DUR', 'REV'].forEach((n, i) => { const v = [inst.c[2].text, inst.c[3].text, inst.c[4].text, inst.c[5].text][i]; fb.ttf(n, 324 + (i % 2) * 150, 244 + Math.floor(i / 2) * 16, 12, rgba(pal.ink, 0.6), { spacing: 1 }); fb.ttf(v, 366 + (i % 2) * 150, 244 + Math.floor(i / 2) * 16, 12, pal.ink); });
-        fb.ttf('Up/down picks a row; left/right changes it.', 324, 296, 12, rgba(pal.ink, 0.72), { family: 'sans' });
+        S.scope(fb,pal,324,282,290,18);S.wave(fb,pal,324,282,290,18);
       },
     }),
   });

@@ -88,6 +88,46 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-10-16: ChatGPT: original native app engines and connections in Vercel showcase
+- Max authorized real ports, app connectivity, and radio sampling/field recorder/high-fidelity player feature copy.
+- Website-only WASI platform snapshot verifies 57 source files against current native code. Selected 25 use original Rust/C++ DSP and native AudioBus/NoteBus/ModBus/clock; Norns retains original Fengari Lua scripts and now calls original Rust engine. O&C stock/Hemisphere/Phazerville firmware compiled into isolated Asyncify Wasm images. Original home native sources untouched.
+- Native UI/menu/touch adapters include Chop backing selection, real sample slicing/recording/sync, finger dial edits, multi-touch pads, file refresh and local IndexedDB persistence/backups. Factory SYX/scenes and original Pulsar-rendered drum loop bundled. Corresponding source/vendor notices published in hashed downloadable archive.
+- Tests: release WASI build; 57-file provenance check; native WASI sampler/backing/armed loop/audio capture tests; actual Norns MIDI -> Voltage, Turing CV -> Voltage, Chop recording Voltage; O&C stock OLED boot. Browser 25-app loading/Norns audio/Chop loop/library/touch scroll/dial/XY/modal/queue checks all pass. Live native engine SHA-256 and all firmware/source URLs verified; live CONNECT screen inspected. Physical RF/external MIDI/CV remain device features, not browser support. No bit-exact hardware claim.
+- Review branch gpt/website-apps, commits 7315aba, bbfc401, 21817e7. Checked website patch installed at home; concurrent hardware specification updates preserved. Home main/index and other work preserved; no home commit, Git merge or push.
+- Existing Vercel szyk/rove-site production READY dpl_Av9KYvJkjBvADdUVcPzcYzgRQEHY, https://szyk-rove.vercel.app. Native build tree and QA excluded; published engine assets and corresponding source included. No locks remain.
+
+### 2026-10-16: ChatGPT: repair the Vercel product showcase
+- Max requested working Chop, real Norns, native sequencer behavior and removal of menu-bar seams.
+- Website only: explicit existing backing-loop chooser/preview, independent banks, preserved recorded sample snapshots, pitch-preserving native WSOLA tempo fitting, shared timing and guarded erase.
+- Norns executes all 133 original Lua scripts/prelude/musicutil using isolated Fengari; native PolyPerc/softcut adapted into AudioWorklet, real params, keys, encoders, grid and arc. Lua 5.3/browser routing limitations documented.
+- Bloom eight independent native dot models and 50 presets; Constellation/Orbit/Dream native sequencing rules; Nebula native gravity/capture and Turing register semantics. Remaining synth DSP browser approximations and O&C/Teletype interface studies remain explicitly identified.
+- Checks: all 25 app smoke checks and complete browser Chop/Norns/sequencer/menu suite passed; 133 Lua scripts zero failures; PolyPerc/softcut and WSOLA pitch/duration tests passed. No native code changed.
+- Review branch gpt/website-apps, commit 5ca158b. Narrow checked patch installed into home site, preserving home main branch/index and other work. No home commit or Git push/merge.
+- Vercel READY dpl_EQcvX77D4dFHUdyqTHARCNdcn4es, https://szyk-rove.vercel.app. Production browser verified updated modules, 25 apps and 800x480 display. QA fixtures excluded from publication.
+
+
+### 2026-10-16: ChatGPT: publish selected browser apps to existing Vercel project
+- Max requested updating the website apps and confirmed exactly the selected 25.
+- Device shell/site design retained. Refreshed shared touch cards, Dexed/Vistas/
+  Chordsmith panels; added missing browser editions and local audio library.
+- Chop: arbitrary 1-128 slices, marker zoom/pan/frame nudges, sample preview,
+  exclusive one-shots, banks/guarded erase, first-hit armed looping and backing.
+- Browser engines remain Web Audio. Norns/O&C/Teletype explicitly labelled
+  interface studies; no native firmware/Lua/CV/interpreter claim. Native Sync
+  and neural map are not ported: browser rate sync changes pitch; sample map
+  uses measured zero crossings/energy. Native Rust/DSP untouched.
+- Checks: all 25 registrations/renders/pad/menu smoke checks, actual multi-touch
+  modifier/chord + cancellation, launcher swipe/tap, card and Vector Filter
+  drags, Chop marker/bank/record/exclusive-source checks pass. All eleven new
+  sound/clock/effect browser studies produce measured audio. Actual file chooser
+  import: one sample added, byte-identical copy skipped. JS/assets checks pass.
+- Review snapshot branch gpt/website-apps, commit f16b2aa; narrow website patch
+  installed at home without changing its main branch/index or native changes.
+- Published to existing szyk/rove-site Vercel production project, READY:
+  https://szyk-rove.vercel.app (dpl_2WBvX879xPahL3i27YAj7V6WfpRc).
+  No Git push or home commit. Test harness excluded from production.
+
+
 ### 2026-10-16: ChatGPT: improve all 25 selected native app interfaces
 - Max assigned every app in the selected list; website remains device-only.
 - Equal-width, wrapped parameter cards, larger values/headings and app-specific
@@ -142,6 +182,17 @@ Remove your line when you're done.
   commits or branch switches. Current changes remain uncommitted there.
   Optimized home build passes and the simulator is open with the real library.
 
+
+### 2026-10-16: Claude: audit of the 25 native site apps
+- Max asked for every site app to work. Audited all 25 in the browser pane (open, draw, pad input, audio on the
+  master analyser). Edits only in site/js/apps/native.js: the touch overlay no longer bleeds over the native
+  kit column (kitColumn probe), the redundant "open all native controls" button is gone, and the Bebot/Teletype
+  MENU button moved up so the bottom bar no longer clips it.
+- Sound confirmed on pads: Plaits, Beads, Clouds, Constellation, Dexed, Chordsmith, Bebot, Nebula, Pulsar,
+  Timbre Map. Dream, Vistas, Orbit sound after PLAY. Effects/sequencers/utilities (Black Hole, Scope, Radio,
+  Sorter, Vector Filter, Turing Machine, O&C, Teletype, Norns, Chop) need input or a script, so silent at rest.
+- Not done: Chop sampling, Norns script run, O&C/Teletype editing were not exercised by hand. The Teletype
+  MENU button sits close to the keyboard hint text. Nothing committed; not yet redeployed.
 
 ### 2026-10-16: Claude: site demo keeps its landscape shape on phones
 - Max didn't like the stacked mobile layout. Removed it (styles.css, js/main.js resize). The device is always

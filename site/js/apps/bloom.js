@@ -1,75 +1,399 @@
-/* Bloom: an orbital sequencer. A hand sweeps a spiral of notes and an outer ring of gates; whatever it
-   crosses plays. The throws (FAST, CRAWL, FLIP, MIRROR, HUSH, BRIGHT, LONG, FAN) bend the motion while held. */
+/* ROVE Bloom: eight independent dot-orbit sequencers. Maths/presets are adapted from
+   src/apps/bloom.rs; no sweeping arm and no unrelated drum-ring substitute. */
 (() => {
-  'use strict';
-  const R = window.ROVE, A = R.audio, { ctl, fmt, rgba } = R, S = R.slint;
-  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  const PAL = S.pal('#0C1918', '#E7EDDA', '#D8F580', '#203B33');
-  const MUTED = '#829B8A', CORAL = '#FF9C79';
-  const SCALE = [0, 2, 4, 7, 9];                                      // pentatonic: every node sounds right
-  const THROWS = ['FAST', 'CRAWL', 'FLIP', 'FAN', 'MIRROR', 'HUSH', 'BRIGHT', 'LONG'];
-  const SHAPES = ['Spiral', 'Bloom', 'Orbit', 'Helix'];
-
+  "use strict";
+  const R = window.ROVE,
+    A = R.audio,
+    S = R.slint,
+    { ctl, fmt, rgba } = R,
+    pal = S.pal("#d3e0bc", "#26391e", "#79612c", "#65724e"),
+    presets = R.data.bloom,
+    scales = R.data.scales;
+  const mod = (x, n) => ((x % n) + n) % n;
+  function speed(d, curve) {
+    if (curve === 1)
+      return 1 + Math.floor(d / 2) * 0.2 * (d % 2 ? 0.5 * 5 : 0.5);
+    if (curve === 2) return 1 + Math.floor(d / 4) * 0.2 * 3;
+    return 1 + d * 0.2;
+  }
+  function crosses(a, b, target) {
+    const lo = Math.min(a, b),
+      hi = Math.max(a, b);
+    if (hi - lo > 3) return true;
+    const start = Math.floor(lo - target) - 1;
+    for (let k = 0; k < 5; k++) {
+      const t = target + start + k;
+      if (t > lo && t <= hi) return true;
+    }
+    return false;
+  }
+  function display(raw, direction) {
+    const p = mod(raw, direction === 2 ? 2 : 1);
+    return direction === 2 && p > 1 ? 2 - p : p;
+  }
+  R.bloomMath = { speed, crosses, display };
   R.registerApp({
-    id: 'bloom', name: 'Bloom', category: 'sequencer',
-    desc: 'An orbital sequencer: a sweeping hand crosses a spiral of notes and a ring of gates, and everything it touches plays.',
-    create: R.playApp({
-      name: 'Bloom', pal: PAL, crumb: '',
-      kit(inst) {
-        const b = (l) => ctl.bool(l, 0);
-        const c = [
-          ctl.f('Speed', 0.05, 1.2, 0.25, { fmt: (v) => `${v.toFixed(2)} Hz`, log: true }), ctl.f('Outer Angle Offset', -1, 1, 0, { fmt: (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%` }),
-          ctl.f('Probability', 0, 1, 1, { fmt: fmt.pct }), ctl.f('Dot Angle Offset', -1, 1, 0, { fmt: (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%` }),
-          ...THROWS.map(b), ctl.int('Shape', 0, 3, 0, { fmt: (v) => SHAPES[v], onChange: () => build(inst) }),
-        ];
-        inst.c = c; inst.run = false; inst.theta = 0; inst.dir = 1; inst.notes = 0; inst.lastHit = 0; inst.hitNode = -1; inst.gates = [];
-        build(inst);
-        return { controls: c, hero: [[0, 1], [2, 3]], native: false, throws: THROWS.map((n, i) => ({ control: 4 + i, to: 1, label: n })), routes: { sx: 0, sy: 2 } };
-      },
-      padLabel: () => '', padState: () => 0,
-      line: (inst) => (inst.run ? 'Shape running' : 'Play'),
-      enter(inst) { ensure(inst); },
-      transport: (inst) => ({ label: () => (inst.run ? 'STOP' : 'START'), running: () => inst.run, toggle: () => { inst.run = !inst.run; inst.ch.active = inst.run; } }),
-      tick(inst, inp) {
-        const th = (n) => inst.c[4 + THROWS.indexOf(n)].value;
-        if (!inst.run || !A.ctx) return;
-        const speed = inst.c[0].value * (th('FAST') ? 2 : 1) * (th('CRAWL') ? 0.25 : 1), dir = th('MIRROR') ? -1 : 1;
-        const prev = inst.theta; inst.theta = (inst.theta + dir * speed * inp.dt * Math.PI * 2) % (Math.PI * 2); if (inst.theta < 0) inst.theta += Math.PI * 2;
-        const TAU = Math.PI * 2, nm = (x) => ((x % TAU) + TAU) % TAU, p0 = nm(prev), p1 = nm(inst.theta);
-        const crossed = (a) => { a = nm(a); return dir > 0 ? (p0 <= p1 ? a > p0 && a <= p1 : a > p0 || a <= p1) : (p0 >= p1 ? a < p0 && a >= p1 : a < p0 || a >= p1); };
-        inst.nodes.forEach((n, i) => {
-          if (crossed((n.a + inst.c[3].value * Math.PI) % (Math.PI * 2)) && Math.random() < inst.c[2].value) { n.flash = 1; inst.hitNode = i; inst.lastHit = A.T(); inst.notes++; play(inst, n, th); }
+    id: "bloom",
+    name: "Bloom",
+    category: "sequencer",
+    desc: "Eight independent shapes: note-carrying dots orbit and fire as they cross enabled outer trigger dots. 50 native patterns.",
+    create: (os) => {
+      let inst;
+      const shapes = [],
+        master = ctl.f("Master BPM", 40, 300, 120, {
+          fmt: (v) => Math.round(v) + " bpm",
+        }),
+        focus = ctl.int("Shape", 1, 8, 1, {
+          fmt: (v) => `Shape ${v}`,
+          onChange: (v) => select(v - 1),
         });
-        inst.gates.forEach((g) => { if (crossed((g.a + inst.c[1].value * Math.PI) % (Math.PI * 2)) && Math.random() < inst.c[2].value) { g.flash = 1; A.drum(g.drum, inst.bus, A.T() + 0.005, th('HUSH') ? 0.2 : 0.5); } });
-        inst.nodes.forEach((n) => { n.flash *= 0.94; }); inst.gates.forEach((g) => { g.flash *= 0.94; });
-      },
-      drawRight(fb, inst, pal) {
-        fb.ttf(SHAPES[inst.c[12].value], 296, 83, 24, pal.ink, { family: 'sans', weight: 600 });
-        fb.ttf('SHAPE', 296, 112, 12, MUTED, { spacing: 1 }); fb.ttf(String(inst.c[12].value + 1).padStart(2, '0'), 296, 142, 30, pal.accent, { family: 'sans', weight: 600 });
-        fb.rr(552, 66, 70, 24, 12, pal.accent); fb.ttf(inst.run ? '● LIVE' : 'READY', 587, 83, 12, pal.paper, { align: 'center', weight: 700, spacing: 1 });
-        const cx = 456, cy = 196, rr = [28, 56, 84, 112];
-        rr.forEach((r) => { fb.g.strokeStyle = rgba(pal.accent, 0.18); fb.g.lineWidth = 1; fb.g.beginPath(); fb.g.arc(cx, cy, r, 0, Math.PI * 2); fb.g.stroke(); });
-        // the sweeping hand
-        const th = inst.theta, hx = cx + Math.cos(th) * 112, hy = cy + Math.sin(th) * 112; fb.g.strokeStyle = rgba(pal.accent, inst.run ? 0.45 : 0.15); fb.g.beginPath(); fb.g.moveTo(cx, cy); fb.g.lineTo(hx, hy); fb.g.stroke();
-        const pos = inst.nodes.map((n) => { const a = n.a + inst.c[3].value * Math.PI; return [cx + Math.cos(a) * n.r, cy + Math.sin(a) * n.r]; });
-        fb.g.strokeStyle = rgba(pal.accent, 0.55); fb.g.lineWidth = 1.5; fb.g.beginPath(); pos.forEach(([x, y], i) => (i ? fb.g.lineTo(x, y) : fb.g.moveTo(x, y))); fb.g.stroke();
-        inst.nodes.forEach((n, i) => { const [x, y] = pos[i], r = 3 + n.flash * 4; fb.disc(x - r, y - r, r * 2, n.flash > 0.2 ? CORAL : rgba(pal.accent, 0.85)); });
-        inst.gates.forEach((g) => { const a = g.a + inst.c[1].value * Math.PI, x = cx + Math.cos(a) * 112, y = cy + Math.sin(a) * 112; fb.rect(x - 5, y - 5, 10, 10, g.flash > 0.2 ? '#FFB02E' : rgba(pal.accent, 0.8)); });
-        fb.ttf(`/ ${String(inst.nodes.length).padStart(2, '0')}`, 620, 284, 12, MUTED, { align: 'right' });
-        fb.ttf(`${inst.nodes.length} NOTES`, 296, 322 - 8, 12, pal.accent, { spacing: 1 }); fb.ttf(`${inst.gates.length} GATES`, 400, 314, 12, MUTED, { spacing: 1 });
-        fb.ttf('● LAST HIT', 620, 314, 12, A.T() - inst.lastHit < 1.5 && inst.run ? CORAL : MUTED, { align: 'right', spacing: 1 });
-      },
-    }),
+      const reset = (s) => {
+        s.phases.fill(0);
+        if (s.c[19].value)
+          s.phases.forEach((_, n) => (s.phases[n] = Math.random()));
+        s.lastDot = s.lastOuter = -1;
+      };
+      function pattern(s, n) {
+        const p = presets.presets[n];
+        s.c[8].base = p.dots;
+        s.c[9].base = p.outer;
+        s.c[3].base = p.dot_angle_offset;
+        s.c[7].base = p.ring_rotation_offset;
+        s.c[1].base = p.outer_angle_offset;
+        s.curve = p.speed_curve;
+        s.outer = p.outer_active.slice();
+        reset(s);
+      }
+      function select(n) {
+        if (!inst) return;
+        inst.kit.releaseThrows();
+        inst.selected = n;
+        focus.base = n + 1;
+        inst.c = shapes[n].c;
+        inst.kit.controls = inst.c;
+        inst.kit.menuControls = inst.c;
+        inst.kit.cfg.controls = inst.c;
+        inst.kit.flash(`Shape ${n + 1}`);
+      }
+      for (let n = 0; n < 8; n++) {
+        const s = {
+          run: false,
+          phases: Array(32).fill(0),
+          outer: Array(8).fill(true),
+          curve: 0,
+          custom: Array(12).fill(false),
+          lastDot: -1,
+          lastOuter: -1,
+          last: 0,
+          triggerCount: 0,
+        };
+        s.c = [
+          ctl.f("Speed", 0.02, 4, 0.25, {
+            fmt: (v) => v.toFixed(2) + " Hz",
+            log: true,
+          }),
+          ctl.f("Outer angle offset", -1, 1, 0, { fmt: fmt.pct }),
+          ctl.f("Probability", 0, 1, 1, { fmt: fmt.pct }),
+          ctl.f("Dot angle offset", -1, 1, 0, { fmt: fmt.pct }),
+          ctl.f("Timbre", 0, 1, 0.5, { fmt: fmt.pct }),
+          ctl.f("Harmonics", 0, 1, 0.5, { fmt: fmt.pct }),
+          ctl.f("Decay", 0, 1, 0.4, { fmt: fmt.pct }),
+          ctl.f("Ring rotation", -1, 1, 0, { fmt: fmt.pct }),
+          ctl.int("Inner dots", 2, 32, 8, {
+            fmt: String,
+            onChange: () => reset(s),
+          }),
+          ctl.int("Outer dots", 1, 8, 3, {
+            fmt: String,
+            onChange: () => reset(s),
+          }),
+          ctl.choice("Pattern", presets.names, 0, {
+            onChange: (v) => pattern(s, v),
+          }),
+          ctl.choice("Scale", [...scales.map((s) => s.name), "Custom"], 0),
+          ctl.choice(
+            "Root",
+            ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"],
+            0,
+          ),
+          ctl.int("Octave range", 1, 4, 2, { fmt: String }),
+          ctl.choice("Direction", ["Forward", "Reverse", "Ping-Pong"], 0),
+          focus,
+          ctl.bool("Tempo sync", 0),
+          ctl.choice(
+            "Clock divide",
+            ["/8", "/4", "/2", "×1", "×2", "×3", "×4", "×8", "×16"],
+            3,
+          ),
+          master,
+          ctl.bool("Random start", 0),
+          ctl.f("Level", 0, 1, 0.7, { fmt: fmt.pct }),
+          ctl.bool("Retrigger", 0, {
+            onChange: () => {
+              reset(s);
+              s.c[21].base = 0;
+            },
+          }),
+          ctl.int("Lowest note", 0, 127, 0, { fmt: R.noteName }),
+          ctl.int("Highest note", 0, 127, 127, { fmt: R.noteName }),
+          ctl.choice("Transpose", ["−24", "−12", "0", "+12", "+24"], 2),
+          ctl.f("Velocity min", 0, 1, 0.6, { fmt: fmt.pct }),
+          ctl.f("Velocity max", 0, 1, 1, { fmt: fmt.pct }),
+        ];
+        shapes.push(s);
+      }
+      const spec = {
+        name: "Bloom",
+        pal,
+        crumb: "DOT ORBIT SEQUENCER",
+        kit(i) {
+          i.shapes = shapes;
+          i.selected = 0;
+          i.events = [];
+          i.c = shapes[0].c;
+          i.shapeButtons = [];
+          i.outerPoints = [];
+          return {
+            controls: i.c,
+            hero: [
+              [0, 1],
+              [2, 3],
+              [4, 5],
+              [6, 7],
+            ],
+            native: false,
+            browse: 10,
+            throws: [
+              { control: 0, to: 1, label: "FAST" },
+              { control: 0, to: 0, label: "CRAWL" },
+              { control: 1, to: 0.75, label: "FLIP" },
+              { control: 3, to: 0.6, label: "FAN" },
+              { control: 7, to: 0.75, label: "MIRROR" },
+              { control: 2, to: 0, label: "HUSH" },
+              { control: 4, to: 1, label: "BRIGHT" },
+              { control: 6, to: 1, label: "LONG" },
+            ],
+            routes: { sx: 0, sy: 1, hl: 3, hr: 2 },
+          };
+        },
+        noteOn(i, p) {
+          const s = shapes[i.selected];
+          if (p < 12) {
+            s.custom[p] = !s.custom[p];
+            s.c[11].base = 16;
+          }
+          return null;
+        },
+        padLabel: (i, p) =>
+          p < 12
+            ? ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][
+                (p + i.c[12].value) % 12
+              ]
+            : "",
+        padState: (i, p) => (shapes[i.selected].custom[p] ? 3 : 0),
+        transport: (i) => ({
+          label: () => (shapes[i.selected].run ? "STOP SHAPE" : "RUN SHAPE"),
+          running: () => shapes[i.selected].run,
+          toggle: () => {
+            const s = shapes[i.selected];
+            s.run = !s.run;
+            i.ch.active = shapes.some((s) => s.run);
+          },
+        }),
+        line: (i) =>
+          `Shape ${i.selected + 1} · ${shapes[i.selected].triggerCount} notes`,
+        tick(i, inp) {
+          const p = inp.ptr;
+          if (p?.type === "down") {
+            const b = i.shapeButtons.find(
+              (b) =>
+                p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h,
+            );
+            if (b) select(b.n);
+            else {
+              const o = i.outerPoints.find(
+                (o) => Math.hypot(p.x - o.x, p.y - o.y) < 13,
+              );
+              if (o)
+                shapes[i.selected].outer[o.n] = !shapes[i.selected].outer[o.n];
+            }
+          }
+        },
+        drawRight(fb, i, p) {
+          const s = shapes[i.selected],
+            c = s.c;
+          i.shapeButtons = [];
+          for (let n = 0; n < 8; n++) {
+            const x = 324 + (n % 4) * 74,
+              y = 48 + Math.floor(n / 4) * 27;
+            fb.rr(
+              x,
+              y,
+              69,
+              24,
+              5,
+              n === i.selected ? rgba(p.accent, 0.25) : rgba(p.ink, 0.04),
+              n === i.selected ? p.accent : rgba(p.ink, 0.15),
+            );
+            fb.ttf(
+              `${n + 1}${shapes[n].run ? " ●" : ""}`,
+              x + 34,
+              y + 17,
+              12,
+              p.ink,
+              { align: "center" },
+            );
+            i.shapeButtons.push({ n, x, y, w: 69, h: 24 });
+          }
+          fb.ttf(presets.names[c[10].value], 324, 126, 23, p.ink, {
+            family: "sans",
+            weight: 700,
+            maxW: 290,
+          });
+          const cx = 472,
+            cy = 214,
+            r = 77;
+          i.outerPoints = [];
+          for (let d = 0; d < c[8].value; d++) {
+            const rad = ((d + 0.5) / c[8].value) * r;
+            fb.arc(cx, cy, rad, 0, Math.PI * 2, rgba(p.accent, 0.09), 1);
+            const bias = c[3].value * d + (d % 2 ? c[7].value : 0),
+              a =
+                (display(s.phases[d], c[14].value) + bias) * Math.PI * 2 -
+                Math.PI / 2,
+              x = cx + Math.cos(a) * rad,
+              y = cy + Math.sin(a) * rad,
+              hit = d === s.lastDot && performance.now() - s.last < 150;
+            fb.disc(
+              x - (hit ? 4 : 2),
+              y - (hit ? 4 : 2),
+              hit ? 8 : 4,
+              hit ? "#bd691d" : p.accent,
+            );
+          }
+          fb.arc(cx, cy, r, 0, Math.PI * 2, rgba(p.accent, 0.5), 1);
+          for (let o = 0; o < c[9].value; o++) {
+            const a = (o / c[9].value + c[1].value) * Math.PI * 2 - Math.PI / 2,
+              x = cx + Math.cos(a) * r,
+              y = cy + Math.sin(a) * r,
+              hit = o === s.lastOuter && performance.now() - s.last < 150;
+            fb.disc(
+              x - 6,
+              y - 6,
+              12,
+              s.outer[o] ? (hit ? "#e1a834" : p.accent) : rgba(p.ink, 0.15),
+            );
+            i.outerPoints.push({ n: o, x, y });
+          }
+          fb.ttf(
+            `${c[8].value} NOTES · ${c[9].value} TRIGGERS`,
+            324,
+            310,
+            11,
+            p.dim,
+          );
+          fb.ttf(s.run ? "● RUNNING" : "○ READY", 620, 310, 11, p.accent, {
+            align: "right",
+          });
+        },
+      };
+      inst = R.playApp(spec)(os);
+      inst.kit.layers.push({ kind: "native", label: "SCALE" });
+      let lastTime = A.T();
+      const timer = setInterval(() => {
+        const now = A.T(),
+          dt = Math.max(0, Math.min(0.25, now - lastTime));
+        lastTime = now;
+        advance(dt, now);
+      }, 10);
+      function advance(dt, now) {
+        shapes.forEach((s, n) => {
+          if (!s.run || !A.ctx) return;
+          const c = s.c,
+            speedHz = c[16].value
+              ? (master.value / 60) *
+                [0.125, 0.25, 0.5, 1, 2, 3, 4, 8, 16][c[17].value]
+              : c[0].value;
+          for (let d = 0; d < c[8].value; d++) {
+            const prev = s.phases[d],
+              next =
+                prev +
+                speedHz *
+                  0.35 *
+                  speed(d, s.curve) *
+                  (c[14].value === 1 ? -1 : 1) *
+                  dt;
+            s.phases[d] = next;
+            const bias = c[3].value * d + (d % 2 ? c[7].value : 0);
+            for (let o = 0; o < c[9].value; o++) {
+              if (
+                !s.outer[o] ||
+                !crosses(prev, next, o / c[9].value + c[1].value - bias) ||
+                Math.random() >= c[2].value
+              )
+                continue;
+              const ints =
+                  c[11].value === 16
+                    ? s.custom.flatMap((on, k) => (on ? [k] : []))
+                    : scales[c[11].value].notes,
+                scale = ints.length ? ints : [0],
+                pos = Math.min(
+                  scale.length * c[13].value - 1,
+                  Math.floor(
+                    ((d + 0.5) / c[8].value) * scale.length * c[13].value,
+                  ),
+                ),
+                note = Math.max(
+                  c[22].value,
+                  Math.min(
+                    c[23].value,
+                    60 +
+                      c[12].value +
+                      scale[pos % scale.length] +
+                      Math.floor(pos / scale.length) * 12 +
+                      [-24, -12, 0, 12, 24][c[24].value],
+                  ),
+                );
+              const velocity =
+                  Math.min(c[25].value, c[26].value) +
+                  Math.random() * Math.abs(c[25].value - c[26].value),
+                v = A.fmVoice(
+                  inst.ch.input,
+                  now + 0.003,
+                  A.midiHz(note),
+                  velocity,
+                  {
+                    rc: 1,
+                    r1: 1 + c[5].value * 4,
+                    r2: 2,
+                    i1: c[4].value * 3,
+                    i2: c[5].value,
+                    decay: 0.05 + c[6].value * 0.95,
+                    level:
+                      (c[20].value * 0.13) /
+                      Math.sqrt(
+                        Math.max(1, shapes.filter((s) => s.run).length),
+                      ),
+                  },
+                );
+              s.lastDot = d;
+              s.lastOuter = o;
+              s.last = performance.now();
+              s.triggerCount++;
+              inst.events.push({ shape: n, dot: d, outer: o, note, time: now });
+              if (inst.events.length > 512) inst.events.shift();
+            }
+          }
+        });
+      }
+      inst.advance = advance;
+      inst.selectShape = select;
+      inst.resetShape = (n) => reset(shapes[n]);
+      inst.stopAll = () => {
+        shapes.forEach((s) => (s.run = false));
+      };
+      inst.backgroundTimer = timer;
+      return inst;
+    },
   });
-
-  function build(inst) {
-    const n = 8; inst.nodes = Array.from({ length: n }, (_, i) => ({ a: i * 2.399963 + inst.c[12].value, r: 22 + i * 11.5, deg: i, flash: 0 }));
-    inst.gates = [[0.4, 'kick'], [2.3, 'rim'], [4.4, 'conga']].map(([a, d]) => ({ a: a + inst.c[12].value * 0.5, drum: d, flash: 0 }));
-  }
-  function ensure(inst) { if (inst.bus || !A.ctx) return; inst.bus = A.gain(1); inst.bus.connect(inst.ch.input); inst.ch.setSend(0.3); }
-  function play(inst, n, th) {
-    ensure(inst); let deg = th('FLIP') ? 7 - n.deg : n.deg; if (th('FAN')) deg += 2;
-    const midi = 55 + SCALE[((deg % 5) + 5) % 5] + 12 * Math.floor(deg / 5), bright = th('BRIGHT') ? 1 : 0, long = th('LONG') ? 2.5 : 1, vel = th('HUSH') ? 0.25 : 0.8;
-    A.pluckVoice(inst.bus, A.T() + 0.005, A.midiHz(midi), vel, { damp: 0.35 - bright * 0.25, t60: 1.4 * long, level: 0.9 });
-  }
 })();

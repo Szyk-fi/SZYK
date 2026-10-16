@@ -6,7 +6,7 @@
   'use strict';
   const R = window.ROVE, A = R.audio, { ctl, fmt } = R, S = R.slint;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  const PAL = S.pal('#101B19', '#E5F0EF', '#9CC8F0', '#7E93A1');
+  const PAL = S.pal('#10211d', '#e7f2e8', '#8ed8b3', '#8ba99b');
   const VOICES = R.data.dx7;
   const ALG = [
     [0xc1, 0x11, 0x11, 0x14, 0x01, 0x14], [0x01, 0x11, 0x11, 0x14, 0xc1, 0x14], [0xc1, 0x11, 0x14, 0x01, 0x11, 0x14], [0xc1, 0x11, 0x94, 0x01, 0x11, 0x14],
@@ -90,7 +90,12 @@
       padState: (inst, p) => (R.padNote(p, { base: 48 }) % 12 === 0 ? 1 : 0),
       noteOn(inst, p, vel, t) { ensure(inst); if (inst.voices.size >= 8) { const k = inst.voices.keys().next().value; inst.voices.get(k).stop(A.T()); inst.voices.delete(k); } return voice(inst, t, R.padNote(p, { base: 48 }), vel); },
       enter(inst) { ensure(inst); },
-      drawRight(fb, inst, pal) { S.paramCard(fb, pal, 'VOICE / CONTROL', 'Voice', `${VOICES[inst.c[0].base].name.trim()} ${inst.c[0].base + 1}/32`); },
+      drawRight(fb, inst, pal) { const v = VOICES[inst.c[0].value]; S.card(fb,pal,'FM / DX7 VOICE');
+        fb.ttf(v.name.trim(),330,102,25,pal.ink,{family:'sans',weight:700,maxW:275});
+        fb.ttf(`BANK 01 · VOICE ${inst.c[0].value+1}/32 · ALG ${v.alg+1}`,330,126,11,pal.dim);
+        fb.ttf('OPERATOR PATCH LEVELS',330,154,11,pal.dim);
+        v.ops.forEach((op,i)=>{const x=332+i*46;fb.rr(x,168,30,68,4,R.rgba(pal.ink,0.08));fb.rr(x,236-op.ol/99*68,30,Math.max(1,op.ol/99*68),4,pal.accent);fb.ttf(`${i+1}`,x+15,253,11,pal.dim,{align:'center'});});
+        S.scope(fb,pal,330,264,276,28);S.wave(fb,pal,330,264,276,28); },
       line: (inst) => (inst.voices.size ? `${inst.voices.size} voices` : 'Play'),
     }),
   });
