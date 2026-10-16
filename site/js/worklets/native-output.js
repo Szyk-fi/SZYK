@@ -1,11 +1,13 @@
 /* Audio sink only: native DSP and UI work run in the dedicated native worker. */
+// 256-frame blocks (5.3 ms): short enough that a pad press is heard within a couple of blocks.
+const BLOCK = 256;
 class RoveNativeOutput extends AudioWorkletProcessor {
   constructor() {
     super();
     this.queue = [];
     this.offset = 0;
     this.muted = false;
-    this.input = new Float32Array(512);
+    this.input = new Float32Array(BLOCK);
     this.inputAt = 0;
     this.underruns = 0;
     this.started = false;
@@ -37,14 +39,14 @@ class RoveNativeOutput extends AudioWorkletProcessor {
       this.input[this.inputAt++] = inputs[0]?.[0]?.[i] || 0;
       if (block) {
         this.offset++;
-        if (this.offset === 512) {
+        if (this.offset === BLOCK) {
           this.queue.shift();
           this.offset = 0;
         }
       } else if (this.started) this.underruns++;
-      if (this.inputAt === 512) {
+      if (this.inputAt === BLOCK) {
         const input = this.input;
-        this.input = new Float32Array(512);
+        this.input = new Float32Array(BLOCK);
         this.inputAt = 0;
         this.port.postMessage(
           { type: "need", input, underruns: this.underruns },

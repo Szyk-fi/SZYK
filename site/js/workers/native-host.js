@@ -14,10 +14,13 @@ let e,
   selected = -1,
   started = false,
   credit = 0,
+  lastUnder = 0,
+  extra = 0,
+  drawMs = 4,
   lastState = 0,
   tickFrames = 0,
   ready = false;
-const frames = 512,
+const frames = 256,
   inputs = [];
 const log = [];
 let persistTimer;
@@ -98,9 +101,11 @@ function render() {
     data.map((x) => x.buffer),
   );
   const now = performance.now();
-  if (now - lastState > 65) {
+  // Draw only as often as it costs: audio shares this thread, so a slow frame must not starve it.
+  if (now - lastState > Math.max(22, drawMs * 2.5)) {
     lastState = now;
     state();
+    drawMs = drawMs * 0.8 + (performance.now() - now) * 0.2;
   }
   if (credit > 0) setTimeout(render, 0);
 }
@@ -168,11 +173,17 @@ self.onmessage = async ({ data: m }) => {
     }
     if (m.type === "start") {
       started = true;
-      credit = 3;
+      credit = 2; // blocks in flight; grows below if the browser underruns
       render();
     }
     if (m.type === "need") {
       credit++;
+      // Slow device: keep one more block buffered rather than crackle (max 4 in flight).
+      if (m.underruns > lastUnder && extra < 2) {
+        extra++;
+        credit++;
+      }
+      lastUnder = m.underruns;
       if (m.input) inputs.push(m.input);
       render();
     }

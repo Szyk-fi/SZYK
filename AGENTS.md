@@ -183,6 +183,14 @@ Remove your line when you're done.
   Optimized home build passes and the simulator is open with the real library.
 
 
+### 2026-10-16: Claude: site playing lag (audio blocks and screen rate)
+- Measured in the browser pane: pad press to sound ~130 ms, native screen only ~14 fps (worker drew every 65 ms).
+  Changed js/workers/native-host.js and js/worklets/native-output.js: 256-frame blocks with 2 in flight
+  (one more is added, up to two, if the browser reports underruns) and the screen redraw interval now
+  follows the measured draw cost (22 ms minimum). Now ~60 ms and ~33 fps, 0 underruns, on a fast Mac.
+- Not tested on a phone or slow laptop. Press-to-sound still includes the 60 Hz app tick and the frame loop.
+- Note: native input is sent from draw/tick only while the device is on screen and the tab is visible.
+
 ### 2026-10-16: Claude: audit of the 25 native site apps
 - Max asked for every site app to work. Audited all 25 in the browser pane (open, draw, pad input, audio on the
   master analyser). Edits only in site/js/apps/native.js: the touch overlay no longer bleeds over the native
