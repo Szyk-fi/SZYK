@@ -644,6 +644,24 @@ unfinished, and the audio model has not been calibrated against hardware.
 See [the implementation and compatibility guide](PROPHET.md) for controls,
 validation and the complete list of current limits.
 
+### 3.12 Rhodes
+
+A Mark I style tine electric piano, synthesised (no samples). Pads are a chromatic
+keyboard, and it takes MIDI and sequencer notes like every instrument. Twelve voices.
+Knob 1 picks a row, knob 2 changes it (press resets it).
+
+- **Bark**: how close the tine sits to the pickup. More bark gives the growl, and it
+  grows with how hard you play and fades as the note rings down.
+- **Bell**: the metallic ping on the attack (the tine's 6.3x overtone). Hard keys ring it more.
+- **Hammer**: felt click and key thump. **Decay**: length of the ring. **Velocity**:
+  how much key velocity changes loudness and brightness.
+- **Bass / Treble**: shelving tone controls, +/-12 dB.
+- **Trem Depth / Rate / Mode**: Tremolo is the same on both sides; Auto-pan swings
+  left and right like a Suitcase.
+- **Pedal**: Down holds the dampers off. **Octave** shifts the pads.
+
+Modulation inputs: Level, Bark, Bell, Decay, Trem Depth, Trem Rate, Bass, Treble.
+
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**
