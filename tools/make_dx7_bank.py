@@ -36,6 +36,7 @@ ENV = {
 
 def op(coarse, fine, level, env, kvs=2, det=7, ams=0, rs=0, fixed=0):
     r, l = ENV[env]
+    det = 7  # always centre: no operator detune, so melodies stay in tune (the `det` argument is kept so the voice tables read as before)
     return dict(r=r, l=l, bp=39, ld=0, rd=0, rc=0, lc=0, rs=rs, det=det, ams=ams, kvs=kvs, ol=level, fixed=fixed, coarse=coarse, fine=fine)
 
 

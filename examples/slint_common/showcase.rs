@@ -51,6 +51,8 @@ enum Ev {
     PadOn(&'static str, &'static str),
     PadOff(&'static str, &'static str),
     RankOn(&'static str, usize),
+    PadI(&'static str, usize),
+    PadIOff(&'static str, usize),
     RankOff(&'static str, usize),
     Toggle(&'static str),
     Master(f32),
@@ -85,6 +87,12 @@ impl Film {
         let t = self.t0 + beat * self.beat;
         self.at(t, Ev::RankOn(app, rank));
         self.at(t + len * self.beat * 0.94, Ev::RankOff(app, rank));
+    }
+    /// A hit on pad `idx` (Chop's pads are samples, not notes). `beat` may be fractional for a loose, human feel.
+    fn hit(&mut self, app: &'static str, idx: usize, beat: f64, len: f64) {
+        let t = self.t0 + beat * self.beat;
+        self.at(t, Ev::PadI(app, idx));
+        self.at(t + len * self.beat, Ev::PadIOff(app, idx));
     }
     fn chord(&mut self, app: &'static str, labels: &[&'static str], beat: f64, len: f64) {
         for (i, l) in labels.iter().enumerate() {
@@ -123,6 +131,10 @@ enum Op {
     Row(&'static str, i32),
     Press(&'static str),
     Open(&'static str),
+    /// Turn a value row down to zero (detune rows): a showcase wants harmonious melodies.
+    Zero(&'static str),
+    /// Load these ROVE-pack samples onto Chop's first pads, in order.
+    Kit(&'static [&'static str]),
 }
 
 struct Member {
@@ -175,6 +187,42 @@ fn apply(app: &mut Box<dyn App>, op: &Op) {
             goto(app, r);
             app.tick(&Input { knob2_press: true, ..Default::default() });
         }
+        Op::Zero(name) => {
+            let Some(r) = app.slint_rows().iter().position(|r| plain(&r.0) == *name) else { return };
+            goto(app, r);
+            // The knob steps in multiples of an accelerating step (delta^1.6), so exact zero is rarely one step away:
+            // probe one step, then greedily pick the turn that lands closest to zero.
+            let val = |app: &Box<dyn App>| app.slint_rows()[r].1.split_whitespace().next().and_then(|t| t.trim_start_matches('+').parse::<f32>().ok()).unwrap_or(0.0);
+            let turn = |app: &mut Box<dyn App>, d: i32| {
+                app.tick(&Input { knob2: d, ..Default::default() });
+                app.tick(&Input::default());
+            };
+            let v0 = val(app);
+            if v0 != 0.0 {
+                turn(app, -v0.signum() as i32);
+                let unit = (val(app) - v0).abs().max(1e-4) / 1.0;
+                // best sequence of up to four turns, by exhaustive search over the predicted steps
+                let step = |d: i32| d.signum() as f32 * (d.unsigned_abs() as f32).powf(1.6) * unit;
+                let ds: Vec<i32> = (-6..=6).filter(|d| *d != 0).collect();
+                let v = val(app);
+                let mut best: (f32, Vec<i32>) = (v.abs(), vec![]);
+                for a in &ds {
+                    for b in std::iter::once(&0).chain(ds.iter()) {
+                        for c in std::iter::once(&0).chain(ds.iter()) {
+                            let e = (v + step(*a) + if *b != 0 { step(*b) } else { 0.0 } + if *c != 0 { step(*c) } else { 0.0 }).abs();
+                            if e < best.0 - 1e-6 {
+                                best = (e, [*a, *b, *c].into_iter().filter(|d| *d != 0).collect());
+                            }
+                        }
+                    }
+                }
+                for d in best.1 {
+                    turn(app, d);
+                }
+            }
+            println!("{name} -> {}", app.slint_rows()[r].1);
+        }
+        Op::Kit(_) => {}
         Op::Open(name) => {
             let r = find_row(app.as_ref(), name, true);
             if app.slint_rows()[r].0.trim().starts_with('>') {
@@ -188,6 +236,10 @@ fn apply(app: &mut Box<dyn App>, op: &Op) {
 /// Sets an instrument up the way a player would: a sound, a scale, a dial or two, then back to the play view.
 fn dress_track(mem: &Member, app: &mut Box<dyn App>) {
     app.on_enter();
+    if let Some(Op::Kit(names)) = mem.ops.iter().find(|o| matches!(o, Op::Kit(_))) {
+        chop_kit_with(app, names);
+        return;
+    }
     app.tick(&Input { shoulder_press: [false, true], ..Default::default() }); // R1: menu
     for op in &mem.ops {
         apply(app, op);
@@ -361,8 +413,8 @@ fn jungle() -> Track {
     f.scenes(&[
         (0, "Pulsar", "Pulsar", "Generative drum machine · Jungle, 165 BPM"),
         (4, "Voltage", "Voltage", "Analog synth · a half-time sub bass"),
-        (8, "Dexed", "Dexed", "Six-operator FM · Warm Pad, a new ROVE factory voice"),
-        (16, "Plaits", "Plaits", "The Mutable Instruments voice · Modal engine, F minor"),
+        (8, "Dexed", "Dexed", "Six-operator FM · Strings, a new ROVE factory voice"),
+        (16, "Plaits", "Plaits", "The Mutable Instruments voice · Phase Distortion engine, F minor"),
         (24, "Anemone", "Anemone", "Generative orbits · F minor pentatonic, playing itself"),
         (32, "Mixer", "Mixer", "Five apps, one real-time engine"),
         (40, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
@@ -372,35 +424,69 @@ fn jungle() -> Track {
     Track {
         slug: "jungle",
         members: vec![
-            m("Pulsar", 0.28, vec![Op::Row("Genre", 8), Op::Press(GENERATE)], vec![]),
-            m("Voltage", 0.22, vec![Op::Row("Preset", 17)], vec![]),
-            m("Dexed", 0.71, vec![Op::Row("Voice", 23)], vec![]),
-            m("Plaits", 0.76, vec![Op::Open("Engine"), Op::Row("Engine", 12), Op::Open("Piano Roll"), Op::Row("Root note", 5)], vec![(3, 8)]),
-            m("Anemone", 5.0, vec![Op::Open("Shape 1"), Op::Row("Root note", 5), Op::Row("Main scale", 1)], vec![]),
+            m("Pulsar", 0.33, vec![Op::Row("Genre", 8), Op::Press(GENERATE)], vec![]),
+            m("Voltage", 0.22, vec![Op::Row("Preset", 17), Op::Open("Oscillators"), Op::Zero("Osc 2 Detune"), Op::Zero("Unison Detune")], vec![]),
+            m("Dexed", 0.25, vec![Op::Row("Voice", 22)], vec![]),
+            m("Plaits", 0.26, vec![Op::Open("Engine"), Op::Row("Engine", -7), Op::Open("Piano Roll"), Op::Row("Root note", 5)], vec![(3, 8)]),
+            m("Anemone", 6.0, vec![Op::Open("Shape 1"), Op::Row("Root note", 5), Op::Row("Main scale", 1)], vec![]),
         ],
         film: f,
     }
 }
 
-// ---- Boom bap: 90 BPM, A minor. A swung break, a round bass, Wurlitzer chords and vibraphone-ish bells. ----
+// ---- Boom bap: 90 BPM, A minor. Chop plays a dusty drum kit and 808 bass from the ROVE pack, played loose like an MPC:
+// snares a hair early, kicks a hair late, hats swung to about 62%. ----
+const BOOM_KIT: &[&str] = &[
+    "Kick Dusty", "Kick Boom", "Snare Boom Bap", "Snare Dusty", "Hat Closed Dusty", "Hat Closed Loose", "Hat Open Dusty", "Clap Room",
+    "Rim Click", "Shaker Short", "808 Bass A1", "808 Bass F1", "808 Bass G1", "808 Bass C1", "Cymbal Ride", "Tom Low",
+];
+
+/// Tiny deterministic jitter so the "human" timing is the same on every render.
+fn jitter(i: usize, amount: f64) -> f64 {
+    let x = (i as u64).wrapping_mul(2654435761).wrapping_add(97) >> 7;
+    ((x % 1000) as f64 / 1000.0 - 0.5) * 2.0 * amount
+}
+
 fn boombap() -> Track {
     let mut f = Film::new(90.0);
-    f.intro("Pulsar");
-    f.at(f.t0, Ev::Toggle("Pulsar"));
-    // Am9 | Dm9 | G7 | Cmaj9 as ranks above C3 (chords) and C2 (bass)
-    let chords: [&[usize]; 4] = [&[4, 7, 9, 11, 12], &[2, 5, 9, 12], &[5, 7, 11, 14], &[0, 4, 7, 11, 14]];
-    let roots = [9, 2, 7, 0];
-    let fifths = [4, 9, 14, 7];
+    f.intro("Chop");
+    // Am | F | G | Am as chromatic ranks above C3 (Dexed, Voltage) ; 808 pads A1 F1 G1 A1
+    let chords: [&[usize]; 4] = [&[4, 7, 9, 11, 12], &[5, 9, 12, 14], &[5, 7, 11, 14], &[4, 7, 9, 11, 12]];
+    let sub = [10usize, 11, 12, 10];
     for bar in 2..28 {
         let b = bar as f64 * 4.0;
         let i = (bar - 2) % 4;
-        f.rank("Voltage", roots[i], b, 0.9);
-        f.rank("Voltage", roots[i], b + 1.5, 0.4);
-        f.rank("Voltage", roots[i], b + 2.5, 0.9);
-        f.rank("Voltage", fifths[i], b + 3.5, 0.4);
+        let n = bar * 16;
+        // drums: kick 1, a late kick before 3, snare on 2 and 4 rushed, a ghost snare, swung hats
+        f.hit("Chop", 0, b + 0.02, 0.4);
+        f.hit("Chop", 1, b + 1.75 + jitter(n, 0.02), 0.4);
+        f.hit("Chop", 0, b + 2.5 + jitter(n + 1, 0.02), 0.4);
+        f.hit("Chop", 2, b + 1.0 - 0.035, 0.45);
+        f.hit("Chop", 2, b + 3.0 - 0.03, 0.45);
+        f.hit("Chop", 3, b + 3.75 + jitter(n + 2, 0.015), 0.25);
+        if i == 3 {
+            f.hit("Chop", 3, b + 2.0 + 0.19, 0.25);
+        }
+        for e in 0..8 {
+            let t = b + e as f64 * 0.5;
+            f.hit("Chop", 4, t + jitter(n + 3 + e, 0.012), 0.3);
+            if e % 2 == 1 || e == 4 {
+                f.hit("Chop", 5, t + 0.31 + jitter(n + 20 + e, 0.015), 0.25); // the swung off-16th
+            }
+        }
+        if i % 2 == 1 {
+            f.hit("Chop", 6, b + 3.5, 0.8); // an open hat to close the phrase
+        }
+        if bar >= 4 {
+            f.hit("Chop", sub[i], b + 0.02, 2.8);
+            f.hit("Chop", sub[i], b + 3.25, 0.7);
+        }
         if bar >= 6 {
             f.chord_r("Dexed", chords[i], b + 0.02, 1.5);
-            f.chord_r("Dexed", chords[i], b + 2.56, 1.0); // a hair late, like a human on the swing
+            f.chord_r("Dexed", chords[i], b + 2.58, 1.0); // a hair late, like a human on the swing
+        }
+        if bar >= 18 {
+            f.chord_r("Voltage", chords[i], b, 3.9);
         }
     }
     // Plaits' pads follow the key (A minor pentatonic from A3): rank 5 = A4, 6 = C5, 7 = D5, 8 = E5, 4 = G4, 2 = D4, 3 = E4
@@ -413,32 +499,32 @@ fn boombap() -> Track {
     f.tune("Plaits", &lead, 16.0, 10, 16);
     f.at(f.bar_t(14), Ev::Toggle("Anemone"));
     f.scenes(&[
-        (0, "Pulsar", "Pulsar", "Generative drum machine · Boom Bap, 90 BPM"),
-        (2, "Voltage", "Voltage", "Analog synth · Night Drive Bass"),
-        (6, "Dexed", "Dexed", "Six-operator FM · Wurly, a new ROVE factory voice"),
+        (0, "Chop", "Chop", "Sampler · a dusty kit from the ROVE pack, played loose like an MPC"),
+        (4, "Chop", "808 bass", "The same sampler · 808 Bass pads under the beat"),
+        (6, "Dexed", "Dexed", "Six-operator FM · Soft Piano, a new ROVE factory voice"),
         (10, "Plaits", "Plaits", "The Mutable Instruments voice · Modal engine, A minor"),
         (14, "Anemone", "Anemone", "Generative orbits · A minor pentatonic, playing itself"),
         (18, "Mixer", "Mixer", "Five apps, one real-time engine"),
-        (22, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
+        (22, "Chop", "Everything together", "Every sound on this page is played on the real ROVE apps"),
     ], 26);
     f.fade(25, 3.5);
     f.finish(27);
     Track {
         slug: "boombap",
         members: vec![
-            m("Pulsar", 0.45, vec![Op::Row("Genre", 12), Op::Press(GENERATE)], vec![]),
-            m("Voltage", 0.3, vec![Op::Row("Preset", 1)], vec![]),
-            m("Dexed", 0.61, vec![Op::Row("Voice", 3)], vec![]),
-            m("Plaits", 0.96, vec![Op::Open("Engine"), Op::Row("Engine", 12), Op::Open("Piano Roll"), Op::Row("Root note", 9)], vec![(3, 8)]),
-            m("Anemone", 3.0, vec![Op::Open("Shape 1"), Op::Row("Root note", 9), Op::Row("Main scale", 1)], vec![]),
+            m("Chop", 1.7, vec![Op::Kit(BOOM_KIT)], vec![]),
+            m("Voltage", 1.5, vec![Op::Row("Preset", 7), Op::Open("Oscillators"), Op::Zero("Osc 2 Detune"), Op::Zero("Unison Detune")], vec![]),
+            m("Dexed", 0.5, vec![Op::Row("Voice", 31)], vec![]),
+            m("Plaits", 0.9, vec![Op::Open("Engine"), Op::Row("Engine", 12), Op::Open("Piano Roll"), Op::Row("Root note", 9)], vec![(3, 8)]),
+            m("Anemone", 3.7, vec![Op::Open("Shape 1"), Op::Row("Root note", 9), Op::Row("Main scale", 1)], vec![]),
         ],
         film: f,
     }
 }
 
-// ---- Synthpop: 124 BPM, D major. Four on the floor, a pulsing FM bass, held chords arpeggiated by Voltage, a bright hook. ----
+// ---- Synthpop: 128 BPM, D major. Four on the floor, a pulsing FM bass, held chords arpeggiated by Voltage, a bright hook. ----
 fn synthpop() -> Track {
-    let mut f = Film::new(124.0);
+    let mut f = Film::new(128.0);
     f.intro("Pulsar");
     f.at(f.t0, Ev::Toggle("Pulsar"));
     // D | Bm | G | A. Dexed's bass plays an octave down (Octave -1); chords for Voltage's arpeggiator are held for the bar.
@@ -465,10 +551,10 @@ fn synthpop() -> Track {
     f.tune("Plaits", &hook, 16.0, 10, 28);
     f.at(f.bar_t(18), Ev::Toggle("Anemone"));
     f.scenes(&[
-        (0, "Pulsar", "Pulsar", "Generative drum machine · House, 124 BPM"),
+        (0, "Pulsar", "Pulsar", "Generative drum machine · Electro, 128 BPM"),
         (2, "Dexed", "Dexed", "Six-operator FM · FM Bass, a new ROVE factory voice"),
         (6, "Voltage", "Voltage", "Analog synth · Neon Arp, held chords played by the arpeggiator"),
-        (10, "Plaits", "Plaits", "The Mutable Instruments voice · Virtual Analog, D major"),
+        (10, "Plaits", "Plaits", "The Mutable Instruments voice · Wavetable engine, D major"),
         (18, "Anemone", "Anemone", "Generative orbits · D major pentatonic, playing itself"),
         (22, "Mixer", "Mixer", "Five apps, one real-time engine"),
         (26, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
@@ -478,10 +564,10 @@ fn synthpop() -> Track {
     Track {
         slug: "synthpop",
         members: vec![
-            m("Pulsar", 0.36, vec![], vec![]),
-            m("Voltage", 0.7, vec![], vec![]),
-            m("Dexed", 1.9, vec![Op::Row("Voice", 18), Op::Row("Octave", -1)], vec![]),
-            m("Plaits", 0.34, vec![Op::Open("Piano Roll"), Op::Row("Root note", 2), Op::Row("Main scale", -1)], vec![]),
+            m("Pulsar", 0.36, vec![Op::Row("Genre", 19), Op::Press(GENERATE)], vec![]),
+            m("Voltage", 0.7, vec![Op::Row("Preset", 0), Op::Open("Oscillators"), Op::Zero("Osc 2 Detune"), Op::Zero("Unison Detune")], vec![]),
+            m("Dexed", 2.1, vec![Op::Row("Voice", 18), Op::Row("Octave", -1)], vec![]),
+            m("Plaits", 0.62, vec![Op::Open("Engine"), Op::Row("Engine", 5), Op::Open("Piano Roll"), Op::Row("Root note", 2), Op::Row("Main scale", -1)], vec![]),
             m("Anemone", 4.8, vec![Op::Open("Shape 1"), Op::Row("Root note", 2)], vec![]),
         ],
         film: f,
@@ -509,7 +595,7 @@ fn ambient() -> Track {
     f.scenes(&[
         (0, "Dexed", "Dexed", "Six-operator FM · Glass Pad, slow chords"),
         (4, "Voltage", "Voltage", "Analog synth · Tape Choir, a drone under the chords"),
-        (8, "Plaits", "Plaits", "The Mutable Instruments voice · Modal engine, sparse bells"),
+        (8, "Plaits", "Plaits", "The Mutable Instruments voice · Additive engine, sparse bells"),
         (12, "Anemone", "Anemone", "Generative orbits, playing themselves in C major"),
         (16, "Mixer", "Mixer", "Four apps, one real-time engine"),
     ], 19);
@@ -518,10 +604,10 @@ fn ambient() -> Track {
     Track {
         slug: "ambient",
         members: vec![
-            m("Dexed", 0.61, vec![Op::Row("Voice", 24)], vec![]),
-            m("Voltage", 0.35, vec![Op::Row("Preset", 13)], vec![]),
-            m("Plaits", 2.0, vec![Op::Open("Engine"), Op::Row("Engine", 12), Op::Open("Piano Roll"), Op::Row("Main scale", -1)], vec![(3, 14)]),
-            m("Anemone", 2.8, vec![Op::Open("Shape 1")], vec![(0, -3)]),
+            m("Dexed", 0.5, vec![Op::Row("Voice", 24)], vec![]),
+            m("Voltage", 0.35, vec![Op::Row("Preset", 13), Op::Open("Oscillators"), Op::Zero("Osc 2 Detune"), Op::Zero("Unison Detune")], vec![]),
+            m("Plaits", 1.4, vec![Op::Open("Engine"), Op::Row("Engine", 4), Op::Open("Piano Roll"), Op::Row("Main scale", -1)], vec![(3, 14)]),
+            m("Anemone", 3.5, vec![Op::Open("Shape 1")], vec![(0, -3)]),
         ],
         film: f,
     }
@@ -558,9 +644,9 @@ fn deephouse() -> Track {
     f.at(f.bar_t(18), Ev::Toggle("Anemone"));
     f.scenes(&[
         (0, "Pulsar", "Pulsar", "Generative drum machine · Deep House, 120 BPM"),
-        (2, "Dexed", "Dexed", "Six-operator FM · Sub Bass, a new ROVE factory voice"),
-        (6, "Voltage", "Voltage", "Analog synth · Midnight Keys, off-beat stabs"),
-        (10, "Plaits", "Plaits", "The Mutable Instruments voice · String engine, C minor"),
+        (2, "Dexed", "Dexed", "Six-operator FM · Pluck Bass, a new ROVE factory voice"),
+        (6, "Voltage", "Voltage", "Analog synth · Chrome Brass, off-beat stabs"),
+        (10, "Plaits", "Plaits", "The Mutable Instruments voice · FM engine, C minor"),
         (18, "Anemone", "Anemone", "Generative orbits · C minor pentatonic, playing itself"),
         (22, "Mixer", "Mixer", "Five apps, one real-time engine"),
         (26, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
@@ -571,10 +657,10 @@ fn deephouse() -> Track {
         slug: "deephouse",
         members: vec![
             m("Pulsar", 0.36, vec![Op::Row("Genre", 1), Op::Press(GENERATE)], vec![]),
-            m("Voltage", 0.68, vec![Op::Row("Preset", 5)], vec![]),
-            m("Dexed", 1.5, vec![Op::Row("Voice", 17)], vec![]),
-            m("Plaits", 1.65, vec![Op::Open("Engine"), Op::Row("Engine", 11)], vec![(3, 6)]),
-            m("Anemone", 4.3, vec![Op::Open("Shape 1"), Op::Row("Main scale", 1)], vec![]),
+            m("Voltage", 0.8, vec![Op::Row("Preset", 4), Op::Open("Oscillators"), Op::Zero("Osc 2 Detune"), Op::Zero("Unison Detune")], vec![]),
+            m("Dexed", 3.3, vec![Op::Row("Voice", 16)], vec![]),
+            m("Plaits", 0.33, vec![Op::Open("Engine"), Op::Row("Engine", 2)], vec![(3, 6)]),
+            m("Anemone", 6.0, vec![Op::Open("Shape 1"), Op::Row("Main scale", 1)], vec![]),
         ],
         film: f,
     }
@@ -717,6 +803,7 @@ pub fn render(directory: &str) {
     ui.set_audio_connected(true);
     ui.show().unwrap();
 
+    sandbox_media(directory);
     let (registry, mixer) = build_registry();
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     let all_names: Vec<String> = manifests.iter().map(|m| m.name.clone()).collect();
@@ -812,6 +899,12 @@ pub fn render(directory: &str) {
                             }
                             None => println!("!! {n} has no pad of rank {r}"),
                         }
+                    }
+                }
+                Ev::PadI(n, i) | Ev::PadIOff(n, i) => {
+                    let on = matches!(film.events[next].1, Ev::PadI(..));
+                    if let Some(p) = players.iter_mut().find(|p| p.name == *n) {
+                        p.held[*i] = on;
                     }
                 }
                 Ev::Master(v) => master.set(*v),
@@ -912,11 +1005,7 @@ pub fn stills(directory: &str) {
     std::fs::create_dir_all(directory).unwrap();
     // Sorter and Chop scan a media folder: give them only the ROVE sample pack, so the pictures never show anyone
     // else's file names.
-    let sandbox = std::path::Path::new(directory).join("sandbox-media");
-    let pack = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/Samples/ROVE Pack");
-    std::fs::create_dir_all(&sandbox).unwrap();
-    let _ = std::process::Command::new("cp").arg("-R").arg(&pack).arg(&sandbox).status();
-    std::env::set_var("PORTAMAX_MEDIA_DIR", &sandbox);
+    sandbox_media(directory);
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(std::cell::Cell::new(std::time::Duration::ZERO));
     slint::platform::set_platform(Box::new(StillPlatform(window.clone(), clock.clone()))).unwrap();
@@ -1046,14 +1135,35 @@ fn dress_play(name: &'static str, app: &mut Box<dyn App>) {
     }
 }
 
+fn sandbox_media(directory: &str) {
+    let sandbox = std::path::Path::new(directory).join("sandbox-media");
+    let pack = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/Samples/ROVE Pack");
+    std::fs::create_dir_all(&sandbox).unwrap();
+    if !sandbox.join("ROVE Pack").exists() {
+        let _ = std::process::Command::new("cp").arg("-R").arg(&pack).arg(&sandbox).status();
+    }
+    std::env::set_var("PORTAMAX_MEDIA_DIR", &sandbox);
+}
+
 /// Chop opens with the ROVE pack's hip-hop kit on its pads, loaded the way a player would: pick a pad, pick a
 /// sample in the library, Load.
 fn chop_kit(app: &mut Box<dyn App>) {
-    let kit = [
+    chop_kit_with(app, &[
         "Kick Boom", "Kick Dusty", "Snare Boom Bap", "Snare Dusty", "Hat Closed Crisp", "Hat Open Long", "Clap Classic", "Rim Click", "Tom Mid",
         "Cymbal Crash", "Shaker Short", "Conga Low", "808 Bass F1", "Rhodes Stab Cm7", "Vibes C4", "Brass Stab Bb",
-    ];
+    ]);
+}
+
+/// The library is scanned on a background thread, so wait for it before picking.
+fn chop_kit_with(app: &mut Box<dyn App>, kit: &[&str]) {
     app.tick(&Input::default());
+    for _ in 0..400 {
+        if matches!(app.slint_extra(), app::SlintExtra::Chop(c) if !c.library_files.is_empty()) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        app.tick(&Input::default());
+    }
     for (p, name) in kit.iter().enumerate() {
         let app::SlintExtra::Chop(c) = app.slint_extra() else { return };
         let Some(row) = c.library_files.iter().position(|f| f.ends_with(&format!("/{name}.wav"))) else { println!("chop: no {name}"); continue };

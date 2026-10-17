@@ -8,7 +8,7 @@ dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 $W | cut -d. -f
 ss=$((dur*55/100)); len=$((dur*25/100))
 echo "== $t (${dur}s) window ${ss}s+${len}s"
 for a in $(grep -o 'm("[A-Za-z]*"' examples/slint_common/showcase.rs | sed 's/m("//;s/"//' | sort -u); do :; done
-for a in Pulsar Voltage Dexed Plaits Anemone; do
+for a in Pulsar Chop Voltage Dexed Plaits Anemone; do
   SHOWCASE_TRACK=$t SHOWCASE_SOLO=$a SHOWCASE_AUDIO_ONLY=1 $BIN --render-showcase work/showcase/tr/solo-$a >/dev/null 2>&1
   r=$(ffmpeg -hide_banner -nostats -ss $ss -t $len -i work/showcase/tr/solo-$a/$t/showcase.wav -af "astats=metadata=0:reset=0" -f null - 2>&1 | grep -E "RMS level dB|Peak level dB" | head -2 | sed 's/.*: //' | tr '\n' ' ')
   echo "  $a: peak/rms $r"
