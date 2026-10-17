@@ -88,6 +88,28 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-10-17: Claude: O&C is one app with four screens (oc, oc2-oc4 folded in)
+
+`src/apps/oc.rs`: new `OcQuad` (the only registered O&C app, `create()` returns it)
+owns four `OcApp` modules, one per firmware instance. It draws all four OLEDs 2x2
+(`draw_quadrant`, 2x scale), ticks only the focused module with the real Input and the
+others with a default one, and runs the four audio processors from one slot
+(`QuadProcessor`). Focus: bottom pad row (pads 12-15, only on the PANEL layer; the press
+is latched away from the module) or a tap on a quadrant (`slint_pointer_pick`). The
+focused module's menu / Controls / Moments take the full screen as before. Shoulders are
+not used (the play kit owns L1/R1). `apps/oc2-oc4` manifests are gone and `apps/oc`
+lists all 36 mod inputs and four note outputs; instance names, mod-bus names,
+note routes, saves (`saves/oc/eeprom*.bin`, `firmware*.txt`) are unchanged. Changed
+`examples/slint_common/display_preview.rs` (oc only), `docs/USER_MANUAL.md` 5.2. `site/`
+untouched. Tests: `cargo test --bin portamax-sim apps::oc` and `registry`.
+
+**Wasm rebuild must pick up** (site/ was not rebuilt, no WASI SDK here): the site's wasm
+only holds the single `oc` instance. A rebuild has to compile all four firmware
+namespaces (`INSTANCES = 4`, build.rs) and register `oc` as `OcQuad`; the site's O&C
+screen then becomes 640x360 with four quadrants (taps pick the module) and its launcher
+entry stays "O&C". The `oc2`-`oc4` ids no longer exist. Worktree note: `vendor/eurorack`
+and its `stmlib` submodule must be initialised to build.
+
 ### 2026-10-16: Claude: site demo keeps its landscape shape on phones
 - Max didn't like the stacked mobile layout. Removed it (styles.css, js/main.js resize). The device is always
   the scaled 1460x640 handheld; portrait screens up to 920px wide get a "turn your phone sideways" card

@@ -675,7 +675,7 @@ nowhere here.
 
 **O&C** is the Ornaments & Crimes eurorack firmware running as the module's own
 code: thirteen apps (quantizers, shift register, sequencers, envelopes, LFOs,
-chords, Lorenz...) on its own 128x64 screen. The D-pad is its two encoders
+chords, Lorenz...) on its own 128x64 screen (four of them at once, see below). The D-pad is its two encoders
 (up/down the left one, left/right the right), SELECT the right encoder's button
 (hold for the app list), the top pad row its four buttons, the second pad row
 its four trigger inputs. CV 1–4 take a mod-bus input or the Controls knobs (the
@@ -685,7 +685,7 @@ Its settings persist in `saves/oc/`.
 
 The **Firmware** menu row picks what each module runs, as if reflashing it: **Ornaments & Crimes** (the stock firmware), **Hemisphere Suite** (Chysn's fork: two applets side by side, each a small module — clocks, quantizers, envelopes, logic, sequencers, scopes) or **Phazerville Suite** (a large fork of Hemisphere with many more applets). Each module remembers its choice and keeps separate settings per firmware, so four modules can run four different firmwares. Hemisphere and Phazerville take the same controls; MIDI in/out inside them does nothing (no MIDI path into the firmware yet), and Phazerville has no DrumMap applet (it depends on GPL Grids data).
 
-Four modules run at once: **O&C**, **O&C 2**, **O&C 3** and **O&C 4**, each its own firmware with its own screen, settings, inputs (`O&C 2: CV 1`...) and outputs. In the Slint shell, the menu's **Window** row opens a module in a window of its own, so all four can be on screen together; the window takes the keyboard: arrows turn the encoders (up/down the left, left/right the right), Return or R is the right button, U, D and L the other three, and 1–4 are the trigger inputs (held while the key is).
+**One app, four modules.** O&C shows four modules at once, 2×2, each its own firmware with its own 128×64 screen, settings, inputs (`O&C 2: CV 1`...) and outputs. All four keep running and updating; one quadrant (outlined) has the controls. The bottom pad row picks the module (its four pads are modules 1–4, lit green for the focused one, while the pads are on the PANEL layer), and so does a tap on a quadrant on the touch screen. The D-pad, SELECT and the top two pad rows then go to that module only. The menu (R1) and the Controls and Moments pad layers (F2) belong to the focused module and take the whole screen until you leave them. In the Slint shell, the menu's **Window** row opens the focused module in a window of its own; the window takes the keyboard: arrows turn the encoders (up/down the left, left/right the right), Return or R is the right button, U, D and L the other three, and 1–4 are the trigger inputs (held while the key is).
 
 ### 5.3 The grid: Grid, Teletype and Kria
 
