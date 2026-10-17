@@ -88,6 +88,12 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-10-17: Claude: five more showcase songs (synthpop, boom bap, jungle, deep house, ambient)
+- Branch: claude/website-deploy
+- Changed: `examples/slint_common/showcase.rs` (Track system: per-song app set-up, rank-based scoring so pads follow each song's key, events now sorted by time), `site/tools/make_showcase.py`, `site/showcase.html`, `site/styles.css`, `site/assets/showcase/*` (5 MP4s + posters). Scratch tooling in `work/showcase/` (`analyze.sh`, `mux.py`).
+- Status: done and measured (about -16 LUFS each), not yet deployed. Nobody has listened to the music; only levels and spectra were checked.
+- Notes: the fifth style (deep house) was my choice. Pad-pressed notes in an unsorted score fired late; fixed by sorting events.
+- Request: none.
 ### 2026-10-16: ChatGPT: original native app engines and connections in Vercel showcase
 - Max authorized real ports, app connectivity, and radio sampling/field recorder/high-fidelity player feature copy.
 - Website-only WASI platform snapshot verifies 57 source files against current native code. Selected 25 use original Rust/C++ DSP and native AudioBus/NoteBus/ModBus/clock; Norns retains original Fengari Lua scripts and now calls original Rust engine. O&C stock/Hemisphere/Phazerville firmware compiled into isolated Asyncify Wasm images. Original home native sources untouched.

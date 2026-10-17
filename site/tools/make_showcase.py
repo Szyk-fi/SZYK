@@ -77,6 +77,31 @@ for slug in ("home", "boot-szyk", "boot-rove"):
 shutil.copy(film, out / "ROVE-showcase.mp4")
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "12", "-i", str(film), "-frames:v", "1", "-vf", "scale=1600:-1", "-q:v", "3", str(out / "poster.jpg")], check=True)
 
+# (slug, title, one line). Music is original, played on the real apps by a script.
+SONGS = [
+    ("synthpop", "Synthpop", "124 BPM, D major. A pulsing FM bass, held chords played by an arpeggiator and a bright hook, over four on the floor."),
+    ("boombap", "Boom bap", "90 BPM, A minor. Dusty swung drums, a deep bass and a Wurly with a bell-like lead."),
+    ("jungle", "Jungle", "165 BPM, F minor. Chopped breaks, a half-time sub, warm pads and a short tune."),
+    ("deephouse", "Deep house", "120 BPM, C minor. Off-beat keys stabs, a sub bass and a string line."),
+    ("ambient", "Ambient", "60 BPM, C major. No drums: slow glass chords, a choir drone and sparse bells."),
+]
+songs = ""
+for slug, title, line in SONGS:
+    src = root / f"work/showcase/tr/{slug}/{slug}.mp4"
+    if not src.exists():
+        print("missing", src); continue
+    shutil.copy(src, out / f"{slug}.mp4")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "30", "-i", str(src), "-frames:v", "1", "-vf", "scale=960:-1", "-q:v", "4", str(out / f"{slug}-poster.jpg")], check=True)
+    size = (out / f"{slug}.mp4").stat().st_size / 1e6
+    songs += f'''      <figure class="song">
+        <video controls preload="none" playsinline poster="assets/showcase/{slug}-poster.jpg" aria-label="{html.escape(title)}, played on the ROVE apps">
+          <source src="assets/showcase/{slug}.mp4" type="video/mp4">
+          <a href="assets/showcase/{slug}.mp4">Download the video (MP4, {size:.0f} MB).</a>
+        </video>
+        <figcaption><b>{html.escape(title)}</b><span>{html.escape(line)}</span></figcaption>
+      </figure>
+'''
+
 sections = "\n".join(
     f'''    <h3 class="shots__h">{g}</h3>
     <div class="shots">
@@ -102,7 +127,7 @@ page = f'''<!doctype html>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=1792162401">
+<link rel="stylesheet" href="styles.css?v=1792300000">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -143,6 +168,15 @@ page = f'''<!doctype html>
       <figcaption id="film-d">1 min 25 s, with sound. It opens on the SZYK and ROVE boot screens, then the console picks up one app at a time: Pulsar's lo-fi shuffle, a Voltage sub bass, Dexed's Dream EP chords, a Plaits string lead, Anemone's generative bells and the Mixer, before everything fades out.</figcaption>
     </figure>
     <p class="show-note">The film is rendered, not recorded: the apps run faster than real time into a mix, and the console is drawn frame by frame, so nothing depends on a screen or a sound card. The notes and the pad presses are written out as a score, and every sound is the engine's own.</p>
+  </div>
+</section>
+
+<section class="section dark show-songs" aria-labelledby="songs-h">
+  <div class="wrap">
+    <h2 id="songs-h">Five more, in other styles.</h2>
+    <p class="lede">The same five apps, set up and played differently each time. Each one is an original piece, scored as notes and pad presses and rendered by the real engines.</p>
+    <div class="songs">
+{songs}    </div>
   </div>
 </section>
 

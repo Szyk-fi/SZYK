@@ -17,10 +17,6 @@ use std::io::Write;
 
 const SR: f32 = 48_000.0;
 const BLOCK: usize = 400; // 120 Hz control rate
-const FPS: usize = 60;
-const BPM: f64 = 82.0;
-const BEAT: f64 = 60.0 / BPM;
-const T0: f64 = 8.4; // the downbeat of bar 0
 
 fn build_registry() -> (Registry, Arc<MixerBus>) {
     let mixer = Arc::new(MixerBus::new());
@@ -43,6 +39,10 @@ fn build_registry() -> (Registry, Arc<MixerBus>) {
     (registry, mixer)
 }
 
+// ===================================================================================================
+// Tracks: each song is a band (apps, their sounds and mixer levels) and a score (when each pad goes down).
+// ===================================================================================================
+
 #[derive(Clone, Debug)]
 enum Ev {
     Splash(bool),
@@ -50,90 +50,209 @@ enum Ev {
     Open(&'static str),
     PadOn(&'static str, &'static str),
     PadOff(&'static str, &'static str),
+    RankOn(&'static str, usize),
+    RankOff(&'static str, usize),
     Toggle(&'static str),
     Master(f32),
     End,
 }
 
 struct Film {
+    beat: f64,
+    t0: f64,
     events: Vec<(f64, Ev)>,
+    caps: Vec<(f64, f64, String, String)>,
 }
 
 impl Film {
+    fn new(bpm: f64) -> Self {
+        Self { beat: 60.0 / bpm, t0: 8.4, events: Vec::new(), caps: Vec::new() }
+    }
     fn at(&mut self, t: f64, e: Ev) {
         self.events.push((t, e));
     }
-    /// A note by its pad label: `beat` counts from the downbeat of bar 0.
+    fn bar_t(&self, n: usize) -> f64 {
+        self.t0 + n as f64 * 4.0 * self.beat
+    }
+    /// A note by its pad label; `beat` counts from the downbeat of bar 0.
     fn note(&mut self, app: &'static str, label: &'static str, beat: f64, len: f64) {
-        let t = T0 + beat * BEAT;
+        let t = self.t0 + beat * self.beat;
         self.at(t, Ev::PadOn(app, label));
-        self.at(t + len * BEAT * 0.94, Ev::PadOff(app, label));
+        self.at(t + len * self.beat * 0.94, Ev::PadOff(app, label));
+    }
+    /// A note by the rank of its pad in pitch order (0 = lowest), for instruments whose labels follow a chosen scale.
+    fn rank(&mut self, app: &'static str, rank: usize, beat: f64, len: f64) {
+        let t = self.t0 + beat * self.beat;
+        self.at(t, Ev::RankOn(app, rank));
+        self.at(t + len * self.beat * 0.94, Ev::RankOff(app, rank));
     }
     fn chord(&mut self, app: &'static str, labels: &[&'static str], beat: f64, len: f64) {
         for (i, l) in labels.iter().enumerate() {
-            // a hair of strum, like a hand rather than a machine
-            self.note(app, l, beat + i as f64 * 0.012, len);
+            self.note(app, l, beat + i as f64 * 0.012, len); // a hair of strum
+        }
+    }
+    fn intro(&mut self, first: &'static str) {
+        self.at(0.0, Ev::Splash(true));
+        self.at(2.0, Ev::Splash(false));
+        self.at(4.0, Ev::Home(first));
+        self.at(5.6, Ev::Open(first));
+    }
+    fn cut(&mut self, bar: usize, app: &'static str) {
+        let t = self.bar_t(bar);
+        self.at(t - 1.55, Ev::Home(app));
+        self.at(t - 0.55, Ev::Open(app));
+    }
+    fn cap(&mut self, a: f64, b: f64, title: &str, line: &str) {
+        self.caps.push((a, b, title.into(), line.into()));
+    }
+    fn fade(&mut self, from_bar: usize, secs: f64) {
+        let t = self.bar_t(from_bar);
+        for k in 0..40 {
+            let x = k as f32 / 39.0;
+            self.at(t + k as f64 * secs / 40.0, Ev::Master((1.0 - x).max(0.0).powf(1.6)));
+        }
+    }
+    fn finish(&mut self, bar: usize) {
+        let t = self.bar_t(bar);
+        self.at(t + 1.0, Ev::End);
+    }
+}
+
+#[derive(Clone)]
+enum Op {
+    Row(&'static str, i32),
+    Press(&'static str),
+    Open(&'static str),
+}
+
+struct Member {
+    app: &'static str,
+    ops: Vec<Op>,
+    dials: Vec<(i32, i32)>,
+    level: f32,
+}
+
+fn m(app: &'static str, level: f32, ops: Vec<Op>, dials: Vec<(i32, i32)>) -> Member {
+    Member { app, ops, dials, level }
+}
+
+struct Track {
+    slug: &'static str,
+    members: Vec<Member>,
+    film: Film,
+}
+
+fn plain(s: &str) -> &str {
+    let t = s.trim();
+    t.strip_prefix("> ").or_else(|| t.strip_prefix("v ")).unwrap_or(t).trim()
+}
+
+fn find_row(app: &dyn App, name: &str, group: bool) -> usize {
+    app.slint_rows()
+        .iter()
+        .position(|r| plain(&r.0) == name && r.2 == group)
+        .or_else(|| app.slint_rows().iter().position(|r| plain(&r.0) == name))
+        .unwrap_or_else(|| panic!("no row {name}: {:?}", app.slint_rows().iter().map(|r| r.0.clone()).collect::<Vec<_>>()))
+}
+
+fn goto(app: &mut Box<dyn App>, row: usize) {
+    let sel = app.slint_selected() as i32;
+    app.tick(&Input { navigation_steps: row as i32 - sel, ..Default::default() });
+}
+
+fn apply(app: &mut Box<dyn App>, op: &Op) {
+    match op {
+        Op::Row(name, n) => {
+            let r = find_row(app.as_ref(), name, false);
+            goto(app, r);
+            for _ in 0..n.abs() {
+                app.tick(&Input { knob2: n.signum(), ..Default::default() });
+                app.tick(&Input::default());
+            }
+        }
+        Op::Press(name) => {
+            let r = find_row(app.as_ref(), name, false);
+            goto(app, r);
+            app.tick(&Input { knob2_press: true, ..Default::default() });
+        }
+        Op::Open(name) => {
+            let r = find_row(app.as_ref(), name, true);
+            if app.slint_rows()[r].0.trim().starts_with('>') {
+                goto(app, r);
+                app.tick(&Input { knob1_press: true, ..Default::default() });
+            }
         }
     }
 }
 
-/// The piece: C minor, 82 BPM, i - iv - VI - v on a lo-fi shuffle.
-fn score() -> Film {
-    let mut f = Film { events: Vec::new() };
-    let bar = |n: usize| n as f64 * 4.0; // in beats
-    // ---- the picture: who is on screen ----
-    f.at(0.0, Ev::Splash(true));
-    f.at(2.0, Ev::Splash(false));
-    f.at(4.0, Ev::Home("Pulsar"));
-    f.at(5.6, Ev::Open("Pulsar"));
-    let cut = |f: &mut Film, n: usize, app: &'static str| {
-        let t = T0 + bar(n) * BEAT;
-        f.at(t - 1.55, Ev::Home(app));
-        f.at(t - 0.55, Ev::Open(app));
-    };
-    cut(&mut f, 2, "Voltage");
-    cut(&mut f, 6, "Dexed");
-    cut(&mut f, 10, "Plaits");
-    cut(&mut f, 14, "Anemone");
-    cut(&mut f, 18, "Mixer");
-    f.at(T0 + bar(22) * BEAT - 1.2, Ev::Open("Pulsar"));
-    f.at(T0 + bar(25) * BEAT + 0.4, Ev::Splash(false));
-    // ---- drums: Pulsar's own Lo-Fi pattern from bar 0 ----
-    f.at(T0, Ev::Toggle("Pulsar"));
-    // ---- bass and chords ----
-    let chords: [&[&'static str]; 4] = [
-        &["C3", "D#3", "G3", "A#3", "D4"], // Cm9
-        &["F3", "G#3", "C4", "D#4"],       // Fm7
-        &["G#3", "A#3", "C4", "D#4"],      // Ab add9
-        &["G3", "A#3", "D4"],              // Gm
-    ];
-    // Voltage's "After Hours Sub" plays an octave and more below the other keyboards: its pads run C2 to D#3
+/// Sets an instrument up the way a player would: a sound, a scale, a dial or two, then back to the play view.
+fn dress_track(mem: &Member, app: &mut Box<dyn App>) {
+    app.on_enter();
+    app.tick(&Input { shoulder_press: [false, true], ..Default::default() }); // R1: menu
+    for op in &mem.ops {
+        apply(app, op);
+    }
+    goto(app, 0);
+    app.tick(&Input { shoulder_press: [false, true], ..Default::default() }); // R1: back to play
+    for (d, delta) in &mem.dials {
+        edit_play_dial(app.as_mut(), *d, *delta);
+    }
+    if let Some(c) = app.play_column() {
+        let mut ranked: Vec<(i32, String)> = c.pad_labels.iter().filter(|l| !l.is_empty()).map(|l| (note_midi(l), l.clone())).collect();
+        ranked.sort();
+        println!("{}: pads by pitch {:?}", mem.app, ranked.iter().map(|r| r.1.clone()).collect::<Vec<_>>());
+    }
+}
+
+/// "A#3" -> MIDI note number (C-1 = 0); anything else sorts first.
+fn note_midi(label: &str) -> i32 {
+    let b = label.as_bytes();
+    if b.is_empty() || !(b'A'..=b'G').contains(&b[0]) {
+        return -1;
+    }
+    let base = match b[0] { b'C' => 0, b'D' => 2, b'E' => 4, b'F' => 5, b'G' => 7, b'A' => 9, _ => 11 };
+    let (acc, rest) = if b.len() > 1 && b[1] == b'#' { (1, &label[2..]) } else { (0, &label[1..]) };
+    rest.parse::<i32>().map(|o| (o + 1) * 12 + base + acc).unwrap_or(-1)
+}
+
+fn rank_pad(app: &dyn App, rank: usize) -> Option<usize> {
+    let c = app.play_column()?;
+    let mut ranked: Vec<(i32, usize)> = c.pad_labels.iter().enumerate().filter(|(_, l)| !l.is_empty()).map(|(i, l)| (note_midi(l), i)).collect();
+    ranked.sort();
+    ranked.get(rank).map(|r| r.1)
+}
+
+const GENERATE: &str = ">> GENERATE";
+
+fn lofi() -> Track {
+    let mut f = Film::new(82.0);
+    f.intro("Pulsar");
+    let bar = |n: usize| n as f64 * 4.0;
+    f.at(f.t0, Ev::Toggle("Pulsar"));
+    let chords: [&[&'static str]; 4] = [&["C3", "D#3", "G3", "A#3", "D4"], &["F3", "G#3", "C4", "D#4"], &["G#3", "A#3", "C4", "D#4"], &["G3", "A#3", "D4"]];
     let roots = ["C2", "F2", "G#2", "G2"];
     let leaps = ["G2", "C3", "D#3", "D3"];
     for cycle in 0..6 {
         for (i, notes) in chords.iter().enumerate() {
             let b = bar(2 + cycle * 4 + i);
-            let r = roots[i];
-            f.note("Voltage", r, b, 1.3);
-            f.note("Voltage", r, b + 1.5, 0.45);
-            f.note("Voltage", r, b + 2.5, 0.7);
+            f.note("Voltage", roots[i], b, 1.3);
+            f.note("Voltage", roots[i], b + 1.5, 0.45);
+            f.note("Voltage", roots[i], b + 2.5, 0.7);
             f.note("Voltage", leaps[i], b + 3.5, 0.4);
             if cycle >= 1 {
-                // a lazy comp: on 1, the and of 2, and 4
                 f.chord("Dexed", notes, b, 1.35);
                 f.chord("Dexed", notes, b + 1.5, 0.45);
                 f.chord("Dexed", notes, b + 3.0, 0.7);
             }
         }
     }
-    // ---- the tune (Plaits, scale-locked) ----
-    let phrase1: [&[(&'static str, f64, f64)]; 4] = [
+    let p1: [&[(&'static str, f64, f64)]; 4] = [
         &[("G4", 0.0, 1.0), ("A#4", 1.0, 0.5), ("C5", 1.5, 1.5), ("A#4", 3.5, 0.5)],
         &[("C5", 0.0, 1.0), ("D#5", 1.0, 0.5), ("C5", 1.5, 0.5), ("A#4", 2.0, 2.0)],
         &[("D#5", 0.0, 1.5), ("G5", 1.5, 0.5), ("F5", 2.0, 1.0), ("D#5", 3.0, 1.0)],
         &[("F5", 0.0, 1.0), ("G5", 1.0, 1.0), ("F5", 2.0, 0.5), ("C5", 3.0, 1.0)],
     ];
-    let phrase2: [&[(&'static str, f64, f64)]; 4] = [
+    let p2: [&[(&'static str, f64, f64)]; 4] = [
         &[("G5", 0.0, 1.0), ("A#5", 1.0, 0.5), ("G5", 1.5, 0.5), ("F5", 2.0, 1.0), ("D#5", 3.0, 1.0)],
         &[("C5", 0.0, 0.5), ("D#5", 0.5, 0.5), ("F5", 1.0, 1.5), ("G5", 2.5, 0.5), ("F5", 3.0, 1.0)],
         &[("G5", 0.0, 1.0), ("D#5", 1.0, 1.0), ("F5", 2.0, 0.5), ("D#5", 2.5, 0.5), ("C5", 3.0, 1.0)],
@@ -142,22 +261,334 @@ fn score() -> Film {
     for (cycle, second) in [(2usize, false), (3, true), (4, false), (5, true)] {
         for i in 0..4 {
             let b = bar(2 + cycle * 4 + i);
-            for (n, s, l) in if second { phrase2[i] } else { phrase1[i] } {
+            for (n, s, l) in if second { p2[i] } else { p1[i] } {
                 f.note("Plaits", n, b + s, *l);
             }
         }
     }
-    // ---- bells: Anemone's own generative orbits from cycle 3 ----
-    f.at(T0 + bar(2 + 3 * 4) * BEAT, Ev::Toggle("Anemone"));
-    // ---- the end: a long breath out ----
-    let fade_from = T0 + bar(24) * BEAT;
-    for k in 0..40 {
-        let x = k as f32 / 39.0;
-        f.at(fade_from + k as f64 * 0.12, Ev::Master((1.0 - x).max(0.0).powf(1.6)));
+    f.at(f.bar_t(14), Ev::Toggle("Anemone"));
+    f.scenes(&[
+        (0, "Pulsar", "Pulsar", "Generative drum machine · Lo-Fi, 82 BPM"),
+        (2, "Voltage", "Voltage", "Analog synth · After Hours Sub, played from the pads"),
+        (6, "Dexed", "Dexed", "Six-operator FM · Dream EP, a new ROVE factory voice"),
+        (10, "Plaits", "Plaits", "The Mutable Instruments voice · String engine, scale-locked"),
+        (14, "Anemone", "Anemone", "Generative orbits · C minor pentatonic, playing itself"),
+        (18, "Mixer", "Mixer", "Five apps, one real-time engine"),
+        (22, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
+    ], 25);
+    f.fade(24, 2.0 * f.beat * 4.0);
+    f.finish(26);
+    Track {
+        slug: "lofi",
+        members: vec![
+            m("Pulsar", 0.42, vec![Op::Row("Genre", 13), Op::Press(GENERATE)], vec![]),
+            m("Voltage", 0.28, vec![Op::Row("Preset", 17)], vec![]),
+            m("Dexed", 1.0, vec![Op::Row("Voice", 2)], vec![]),
+            m("Plaits", 1.9, vec![Op::Open("Engine"), Op::Row("Engine", 11)], vec![(3, 10), (1, -2)]),
+            m("Anemone", 2.4, vec![Op::Open("Shape 1"), Op::Row("Main scale", 1)], vec![]),
+        ],
+        film: f,
     }
-    f.at(T0 + bar(26) * BEAT + 1.0, Ev::End);
-    f.events.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
-    f
+}
+
+impl Film {
+    /// The picture and its captions: each scene is (first bar, app on screen, title, one line); a scene lasts until the
+    /// next begins. The first is already on screen from the intro.
+    fn scenes(&mut self, list: &[(usize, &'static str, &str, &str)], end_bar: usize) {
+        for (i, (from, app, title, line)) in list.iter().enumerate() {
+            if i > 0 {
+                self.cut(*from, app);
+            }
+            let a = if i == 0 { 7.8 } else { self.bar_t(*from) - 0.45 };
+            let last = i + 1 == list.len();
+            let to = if last { end_bar } else { list[i + 1].0 };
+            let b = self.bar_t(to) - if last { -0.3 } else { 1.7 };
+            self.cap(a, b, title, line);
+        }
+        self.cap(4.2, 7.6, "ROVE", "One instrument for every idea");
+        let t = self.bar_t(end_bar);
+        self.at(t + 0.4, Ev::Splash(false));
+        self.cap(t + 0.5, t + 3.9, "ROVE", "by SZYK");
+    }
+}
+
+impl Film {
+    /// A chord by pad ranks (semitones above the lowest C for chromatic keyboards), with a hair of strum.
+    fn chord_r(&mut self, app: &'static str, ranks: &[usize], beat: f64, len: f64) {
+        for (i, r) in ranks.iter().enumerate() {
+            self.rank(app, *r, beat + i as f64 * 0.012, len);
+        }
+    }
+    /// A tune: (rank, beat within the loop, length), repeated every `period` beats from `from_bar` for `bars` bars.
+    fn tune(&mut self, app: &'static str, notes: &[(usize, f64, f64)], period: f64, from_bar: usize, bars: usize) {
+        let mut b = from_bar as f64 * 4.0;
+        let end = (from_bar + bars) as f64 * 4.0;
+        while b + period <= end + 0.001 {
+            for (r, s, l) in notes {
+                self.rank(app, *r, b + s, *l);
+            }
+            b += period;
+        }
+    }
+}
+
+// ---- Jungle: 165 BPM, F minor. Chopped breaks, a half-time sub, string pads and a short bell tune. ----
+fn jungle() -> Track {
+    let mut f = Film::new(165.0);
+    f.intro("Pulsar");
+    f.at(f.t0, Ev::Toggle("Pulsar"));
+    // roots / fifths per bar of the 4-bar cycle: Fm Fm Db Eb (Voltage's sub range starts at C2)
+    let roots = [5, 5, 1, 3];
+    let fifths = [12, 12, 8, 10];
+    let pads: [&[usize]; 4] = [&[5, 8, 12, 15], &[5, 8, 12, 15], &[1, 5, 8, 12], &[3, 7, 10, 14]];
+    for bar in 4..52 {
+        let b = bar as f64 * 4.0;
+        let i = bar % 4;
+        f.rank("Voltage", roots[i], b, 2.5);
+        f.rank("Voltage", roots[i], b + 2.75, 0.5);
+        f.rank("Voltage", fifths[i], b + 3.5, 0.45);
+        if bar >= 8 {
+            f.chord_r("Dexed", pads[i], b, 3.9);
+        }
+    }
+    // Plaits' pads follow the key (F minor pentatonic from F3): rank 8 = C5, 9 = Eb5, 10 = F5, 11 = Ab5, 6 = Ab4
+    let lead = [
+        (8, 0.0, 1.0), (9, 1.0, 0.5), (10, 1.5, 1.5), (8, 3.5, 0.5), (9, 4.0, 1.0), (8, 5.0, 0.5), (6, 5.5, 2.5),
+        (10, 8.0, 1.5), (11, 9.5, 0.5), (10, 10.0, 1.0), (9, 11.0, 1.0), (8, 12.0, 2.0), (6, 14.0, 1.0), (8, 15.0, 1.0),
+    ];
+    f.tune("Plaits", &lead, 16.0, 16, 36);
+    f.at(f.bar_t(24), Ev::Toggle("Anemone"));
+    f.scenes(&[
+        (0, "Pulsar", "Pulsar", "Generative drum machine · Jungle, 165 BPM"),
+        (4, "Voltage", "Voltage", "Analog synth · a half-time sub bass"),
+        (8, "Dexed", "Dexed", "Six-operator FM · Warm Pad, a new ROVE factory voice"),
+        (16, "Plaits", "Plaits", "The Mutable Instruments voice · Modal engine, F minor"),
+        (24, "Anemone", "Anemone", "Generative orbits · F minor pentatonic, playing itself"),
+        (32, "Mixer", "Mixer", "Five apps, one real-time engine"),
+        (40, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
+    ], 50);
+    f.fade(47, 5.0);
+    f.finish(51);
+    Track {
+        slug: "jungle",
+        members: vec![
+            m("Pulsar", 0.28, vec![Op::Row("Genre", 8), Op::Press(GENERATE)], vec![]),
+            m("Voltage", 0.22, vec![Op::Row("Preset", 17)], vec![]),
+            m("Dexed", 0.71, vec![Op::Row("Voice", 23)], vec![]),
+            m("Plaits", 0.76, vec![Op::Open("Engine"), Op::Row("Engine", 12), Op::Open("Piano Roll"), Op::Row("Root note", 5)], vec![(3, 8)]),
+            m("Anemone", 5.0, vec![Op::Open("Shape 1"), Op::Row("Root note", 5), Op::Row("Main scale", 1)], vec![]),
+        ],
+        film: f,
+    }
+}
+
+// ---- Boom bap: 90 BPM, A minor. A swung break, a round bass, Wurlitzer chords and vibraphone-ish bells. ----
+fn boombap() -> Track {
+    let mut f = Film::new(90.0);
+    f.intro("Pulsar");
+    f.at(f.t0, Ev::Toggle("Pulsar"));
+    // Am9 | Dm9 | G7 | Cmaj9 as ranks above C3 (chords) and C2 (bass)
+    let chords: [&[usize]; 4] = [&[4, 7, 9, 11, 12], &[2, 5, 9, 12], &[5, 7, 11, 14], &[0, 4, 7, 11, 14]];
+    let roots = [9, 2, 7, 0];
+    let fifths = [4, 9, 14, 7];
+    for bar in 2..28 {
+        let b = bar as f64 * 4.0;
+        let i = (bar - 2) % 4;
+        f.rank("Voltage", roots[i], b, 0.9);
+        f.rank("Voltage", roots[i], b + 1.5, 0.4);
+        f.rank("Voltage", roots[i], b + 2.5, 0.9);
+        f.rank("Voltage", fifths[i], b + 3.5, 0.4);
+        if bar >= 6 {
+            f.chord_r("Dexed", chords[i], b + 0.02, 1.5);
+            f.chord_r("Dexed", chords[i], b + 2.56, 1.0); // a hair late, like a human on the swing
+        }
+    }
+    // Plaits' pads follow the key (A minor pentatonic from A3): rank 5 = A4, 6 = C5, 7 = D5, 8 = E5, 4 = G4, 2 = D4, 3 = E4
+    let lead = [
+        (5, 0.0, 1.5), (6, 1.5, 0.5), (7, 2.0, 1.0), (8, 3.0, 1.0),
+        (6, 4.0, 1.5), (5, 5.5, 0.5), (2, 6.0, 2.0),
+        (7, 8.0, 1.0), (5, 9.0, 1.0), (4, 10.0, 1.0), (2, 11.0, 1.0),
+        (3, 12.0, 1.5), (4, 13.5, 0.5), (6, 14.0, 2.0),
+    ];
+    f.tune("Plaits", &lead, 16.0, 10, 16);
+    f.at(f.bar_t(14), Ev::Toggle("Anemone"));
+    f.scenes(&[
+        (0, "Pulsar", "Pulsar", "Generative drum machine · Boom Bap, 90 BPM"),
+        (2, "Voltage", "Voltage", "Analog synth · Night Drive Bass"),
+        (6, "Dexed", "Dexed", "Six-operator FM · Wurly, a new ROVE factory voice"),
+        (10, "Plaits", "Plaits", "The Mutable Instruments voice · Modal engine, A minor"),
+        (14, "Anemone", "Anemone", "Generative orbits · A minor pentatonic, playing itself"),
+        (18, "Mixer", "Mixer", "Five apps, one real-time engine"),
+        (22, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
+    ], 26);
+    f.fade(25, 3.5);
+    f.finish(27);
+    Track {
+        slug: "boombap",
+        members: vec![
+            m("Pulsar", 0.45, vec![Op::Row("Genre", 12), Op::Press(GENERATE)], vec![]),
+            m("Voltage", 0.3, vec![Op::Row("Preset", 1)], vec![]),
+            m("Dexed", 0.61, vec![Op::Row("Voice", 3)], vec![]),
+            m("Plaits", 0.96, vec![Op::Open("Engine"), Op::Row("Engine", 12), Op::Open("Piano Roll"), Op::Row("Root note", 9)], vec![(3, 8)]),
+            m("Anemone", 3.0, vec![Op::Open("Shape 1"), Op::Row("Root note", 9), Op::Row("Main scale", 1)], vec![]),
+        ],
+        film: f,
+    }
+}
+
+// ---- Synthpop: 124 BPM, D major. Four on the floor, a pulsing FM bass, held chords arpeggiated by Voltage, a bright hook. ----
+fn synthpop() -> Track {
+    let mut f = Film::new(124.0);
+    f.intro("Pulsar");
+    f.at(f.t0, Ev::Toggle("Pulsar"));
+    // D | Bm | G | A. Dexed's bass plays an octave down (Octave -1); chords for Voltage's arpeggiator are held for the bar.
+    let bass_roots = [2, 11, 7, 9];
+    let bass_fifths = [9, 6, 14, 4];
+    let arp: [&[usize]; 4] = [&[2, 6, 9, 14], &[6, 11, 14], &[7, 11, 14], &[4, 9, 13]];
+    for bar in 2..38 {
+        let b = bar as f64 * 4.0;
+        let i = (bar - 2) % 4;
+        for e in 0..8 {
+            let r = if e == 7 { bass_fifths[i] } else { bass_roots[i] };
+            f.rank("Dexed", r, b + e as f64 * 0.5, 0.42);
+        }
+        if bar >= 6 {
+            f.chord_r("Voltage", arp[i], b, 3.9);
+        }
+    }
+    let hook = [
+        (12, 0.0, 1.0), (13, 1.0, 0.5), (12, 1.5, 0.5), (11, 2.0, 1.0), (10, 3.0, 1.0),
+        (9, 4.0, 1.0), (10, 5.0, 0.5), (11, 5.5, 0.5), (10, 6.0, 2.0),
+        (8, 8.0, 1.0), (10, 9.0, 1.0), (9, 10.0, 1.0), (10, 11.0, 1.0),
+        (11, 12.0, 1.0), (12, 13.0, 0.5), (11, 13.5, 0.5), (10, 14.0, 1.0), (9, 15.0, 1.0),
+    ];
+    f.tune("Plaits", &hook, 16.0, 10, 28);
+    f.at(f.bar_t(18), Ev::Toggle("Anemone"));
+    f.scenes(&[
+        (0, "Pulsar", "Pulsar", "Generative drum machine · House, 124 BPM"),
+        (2, "Dexed", "Dexed", "Six-operator FM · FM Bass, a new ROVE factory voice"),
+        (6, "Voltage", "Voltage", "Analog synth · Neon Arp, held chords played by the arpeggiator"),
+        (10, "Plaits", "Plaits", "The Mutable Instruments voice · Virtual Analog, D major"),
+        (18, "Anemone", "Anemone", "Generative orbits · D major pentatonic, playing itself"),
+        (22, "Mixer", "Mixer", "Five apps, one real-time engine"),
+        (26, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
+    ], 36);
+    f.fade(34, 3.0);
+    f.finish(37);
+    Track {
+        slug: "synthpop",
+        members: vec![
+            m("Pulsar", 0.36, vec![], vec![]),
+            m("Voltage", 0.7, vec![], vec![]),
+            m("Dexed", 1.9, vec![Op::Row("Voice", 18), Op::Row("Octave", -1)], vec![]),
+            m("Plaits", 0.34, vec![Op::Open("Piano Roll"), Op::Row("Root note", 2), Op::Row("Main scale", -1)], vec![]),
+            m("Anemone", 4.8, vec![Op::Open("Shape 1"), Op::Row("Root note", 2)], vec![]),
+        ],
+        film: f,
+    }
+}
+
+// ---- Ambient: 60 BPM, C major. No drums: slow glass chords, a choir drone, sparse bells and Anemone's orbits. ----
+fn ambient() -> Track {
+    let mut f = Film::new(60.0);
+    f.intro("Dexed");
+    // Cmaj9 | Am9 | Fmaj7(add9) | G6/9, two bars (8 beats) each
+    let chords: [&[usize]; 4] = [&[0, 4, 7, 11, 14], &[4, 7, 9, 11, 12], &[5, 7, 9, 12], &[7, 9, 11, 14]];
+    let drone = [0, 9, 5, 7];
+    for step in 0..10 {
+        let b = step as f64 * 8.0;
+        let i = step % 4;
+        f.chord_r("Dexed", chords[i], b, 7.9);
+        if step >= 2 {
+            f.rank("Voltage", drone[i], b, 7.9);
+        }
+    }
+    let bells = [(12, 2.0, 3.0), (11, 6.0, 2.5), (10, 10.0, 3.0), (12, 13.0, 2.0), (14, 18.0, 3.0), (13, 22.0, 2.5), (11, 26.0, 3.0), (12, 29.0, 2.0)];
+    f.tune("Plaits", &bells, 32.0, 8, 12);
+    f.at(f.bar_t(12), Ev::Toggle("Anemone"));
+    f.scenes(&[
+        (0, "Dexed", "Dexed", "Six-operator FM · Glass Pad, slow chords"),
+        (4, "Voltage", "Voltage", "Analog synth · Tape Choir, a drone under the chords"),
+        (8, "Plaits", "Plaits", "The Mutable Instruments voice · Modal engine, sparse bells"),
+        (12, "Anemone", "Anemone", "Generative orbits, playing themselves in C major"),
+        (16, "Mixer", "Mixer", "Four apps, one real-time engine"),
+    ], 19);
+    f.fade(17, 8.0);
+    f.finish(20);
+    Track {
+        slug: "ambient",
+        members: vec![
+            m("Dexed", 0.61, vec![Op::Row("Voice", 24)], vec![]),
+            m("Voltage", 0.35, vec![Op::Row("Preset", 13)], vec![]),
+            m("Plaits", 2.0, vec![Op::Open("Engine"), Op::Row("Engine", 12), Op::Open("Piano Roll"), Op::Row("Main scale", -1)], vec![(3, 14)]),
+            m("Anemone", 2.8, vec![Op::Open("Shape 1")], vec![(0, -3)]),
+        ],
+        film: f,
+    }
+}
+
+// ---- Deep house: 120 BPM, C minor. Off-beat Midnight Keys stabs, a rolling sub, a plucked hook. ----
+fn deephouse() -> Track {
+    let mut f = Film::new(120.0);
+    f.intro("Pulsar");
+    f.at(f.t0, Ev::Toggle("Pulsar"));
+    // Cm7 | Ab | Eb | Bb (ranks above C3)
+    let stabs: [&[usize]; 4] = [&[0, 3, 7, 10], &[8, 12, 15], &[3, 7, 10], &[5, 10, 14]];
+    let roots = [0, 8, 3, 10];
+    for bar in 2..38 {
+        let b = bar as f64 * 4.0;
+        let i = (bar - 2) % 4;
+        f.rank("Dexed", roots[i], b, 0.8);
+        for (s, l) in [(1.5, 0.4), (2.5, 0.4), (3.5, 0.4)] {
+            f.rank("Dexed", roots[i], b + s, l);
+        }
+        if bar >= 6 {
+            for s in [0.5, 1.5, 2.5, 3.5] {
+                f.chord_r("Voltage", stabs[i], b + s, 0.35);
+            }
+        }
+    }
+    let hook = [
+        (10, 0.0, 0.75), (13, 1.0, 0.5), (11, 1.5, 0.5), (10, 2.0, 1.0), (9, 3.5, 0.5),
+        (8, 4.0, 0.75), (10, 5.0, 0.5), (11, 5.5, 1.0), (10, 7.0, 1.0),
+        (11, 8.0, 0.75), (13, 9.0, 0.5), (12, 9.5, 0.5), (11, 10.0, 1.0), (9, 11.5, 0.5),
+        (10, 12.0, 0.75), (9, 13.0, 0.5), (8, 13.5, 0.5), (9, 14.0, 2.0),
+    ];
+    f.tune("Plaits", &hook, 16.0, 10, 28);
+    f.at(f.bar_t(18), Ev::Toggle("Anemone"));
+    f.scenes(&[
+        (0, "Pulsar", "Pulsar", "Generative drum machine · Deep House, 120 BPM"),
+        (2, "Dexed", "Dexed", "Six-operator FM · Sub Bass, a new ROVE factory voice"),
+        (6, "Voltage", "Voltage", "Analog synth · Midnight Keys, off-beat stabs"),
+        (10, "Plaits", "Plaits", "The Mutable Instruments voice · String engine, C minor"),
+        (18, "Anemone", "Anemone", "Generative orbits · C minor pentatonic, playing itself"),
+        (22, "Mixer", "Mixer", "Five apps, one real-time engine"),
+        (26, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
+    ], 36);
+    f.fade(34, 3.0);
+    f.finish(37);
+    Track {
+        slug: "deephouse",
+        members: vec![
+            m("Pulsar", 0.36, vec![Op::Row("Genre", 1), Op::Press(GENERATE)], vec![]),
+            m("Voltage", 0.68, vec![Op::Row("Preset", 5)], vec![]),
+            m("Dexed", 1.5, vec![Op::Row("Voice", 17)], vec![]),
+            m("Plaits", 1.65, vec![Op::Open("Engine"), Op::Row("Engine", 11)], vec![(3, 6)]),
+            m("Anemone", 4.3, vec![Op::Open("Shape 1"), Op::Row("Main scale", 1)], vec![]),
+        ],
+        film: f,
+    }
+}
+
+fn track_by_name(name: &str) -> Track {
+    match name {
+        "jungle" => jungle(),
+        "boombap" => boombap(),
+        "synthpop" => synthpop(),
+        "ambient" => ambient(),
+        "deephouse" => deephouse(),
+        _ => lofi(),
+    }
 }
 
 struct Player {
@@ -263,6 +694,9 @@ fn write_wav(path: &str, samples: &[f32]) {
 }
 
 pub fn render(directory: &str) {
+    let track = track_by_name(&std::env::var("SHOWCASE_TRACK").unwrap_or_default());
+    let fps: usize = std::env::var("SHOWCASE_FPS").ok().and_then(|s| s.parse().ok()).unwrap_or(30);
+    let directory = &format!("{directory}/{}", track.slug);
     struct FilmPlatform(Rc<MinimalSoftwareWindow>, Rc<std::cell::Cell<std::time::Duration>>);
     impl Platform for FilmPlatform {
         fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
@@ -291,30 +725,34 @@ pub fn render(directory: &str) {
     let master = Arc::new(AtomicF32::new(1.0));
     let bus = audio::MixBus::new(Arc::clone(&master));
     let mut players: Vec<Player> = Vec::new();
-    for name in ["Pulsar", "Voltage", "Dexed", "Plaits", "Anemone", "Mixer"] {
-        let m = manifests.iter().find(|m| m.name == name).unwrap();
-        let mut app = registry.build(std::slice::from_ref(m)).pop().unwrap().1;
-        dress(name, &mut app);
+    let mixer_member = m("Mixer", 1.0, vec![], vec![]);
+    for mem in track.members.iter().chain(std::iter::once(&mixer_member)) {
+        let mf = manifests.iter().find(|x| x.name == mem.app).unwrap();
+        let mut app = registry.build(std::slice::from_ref(mf)).pop().unwrap().1;
+        if mem.app == "Mixer" { app.on_enter(); } else { dress_track(mem, &mut app); }
         if let Some(p) = app.audio_processor() {
             bus.add(p);
         }
-        players.push(Player { name, app, held: [false; 16] });
+        players.push(Player { name: mem.app, app, held: [false; 16] });
     }
     println!("mixer channels: {:?}", mixer.names());
     // Balance: the band, not a sound check. (Levels are the Mixer app's own faders.)
-    for (name, level) in [("Pulsar", 0.42), ("Voltage", 0.28), ("Dexed", 1.0), ("Plaits", 1.9), ("Anemone", 2.4)] {
-        if let Some(i) = mixer.names().iter().position(|n| n == name) {
+    for mem in &track.members {
+        if let Some(i) = mixer.names().iter().position(|n| n == mem.app) {
             if let Some(l) = mixer.level(i) {
                 let solo = std::env::var("SHOWCASE_SOLO").ok();
-                l.set(if solo.as_deref().is_some_and(|s| s != name) { 0.0 } else { level });
+                l.set(if solo.as_deref().is_some_and(|s| s != mem.app) { 0.0 } else { mem.level });
             }
         }
     }
 
-    let film = score();
+    // Scores are written part by part, so put the events in time order (stable: an off at the same instant stays after its on).
+    let mut track = track;
+    track.film.events.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    let film = &track.film;
     let total_secs = film.events.last().map(|e| e.0).unwrap_or(0.0) + 1.0;
     let total_blocks = (total_secs * SR as f64 / BLOCK as f64).ceil() as usize;
-    let blocks_per_frame = (SR as usize / BLOCK) / FPS;
+    let blocks_per_frame = (SR as usize / BLOCK) / fps;
     println!("film: {:.1} s, {} blocks", total_secs, total_blocks);
 
     let mut ffmpeg = if audio_only {
@@ -323,7 +761,7 @@ pub fn render(directory: &str) {
         let out = format!("{directory}/showcase-silent.mp4");
         Some(
             std::process::Command::new("ffmpeg")
-                .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "1460x656", "-r", &FPS.to_string(), "-i", "-"])
+                .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "1460x656", "-r", &fps.to_string(), "-i", "-"])
                 .args(["-c:v", "libx264", "-preset", "slow", "-crf", "15", "-pix_fmt", "yuv420p", &out])
                 .stdin(std::process::Stdio::piped())
                 .spawn()
@@ -342,6 +780,7 @@ pub fn render(directory: &str) {
     let mut wav: Vec<f32> = Vec::with_capacity(total_blocks * BLOCK * 2);
     let mut buf = vec![0.0f32; BLOCK * 2];
     let mut ended = false;
+    let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for b in 0..total_blocks {
         let t = (b * BLOCK) as f64 / SR as f64;
         while next < film.events.len() && film.events[next].0 <= t {
@@ -360,6 +799,18 @@ pub fn render(directory: &str) {
                         match pad_of(p.app.as_ref(), l) {
                             Some(i) => p.held[i] = on,
                             None => println!("!! {n} has no pad {l}"),
+                        }
+                    }
+                }
+                Ev::RankOn(n, r) | Ev::RankOff(n, r) => {
+                    let on = matches!(film.events[next].1, Ev::RankOn(..));
+                    if let Some(p) = players.iter_mut().find(|p| p.name == *n) {
+                        match rank_pad(p.app.as_ref(), *r) {
+                            Some(i) => {
+                                p.held[i] = on;
+                                if on { *counts.entry(*n).or_insert(0usize) += 1; }
+                            }
+                            None => println!("!! {n} has no pad of rank {r}"),
                         }
                     }
                 }
@@ -439,7 +890,10 @@ pub fn render(directory: &str) {
         drop(child.stdin.take());
         child.wait().unwrap();
     }
+    println!("rank notes played: {counts:?}");
     write_wav(&format!("{directory}/showcase.wav"), &wav);
+    let caps: Vec<String> = film.caps.iter().map(|c| format!("[{:.2},{:.2},{:?},{:?}]", c.0, c.1, c.2, c.3)).collect();
+    std::fs::write(format!("{directory}/caps.json"), format!("[{}]", caps.join(","))).unwrap();
     println!("wrote {directory}/showcase.wav ({:.1} s)", wav.len() as f32 / 2.0 / SR);
 }
 
