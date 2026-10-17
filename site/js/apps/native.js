@@ -46,7 +46,8 @@
           [`Shape ${n} /Voice`, "Modal"], [`Shape ${n} /Timbre`, 0.6], [`Shape ${n} /Decay`, 0.72],
         ];
         // shape 1 last, so the screen is left on it
-        const HOUSE_DEFAULTS = { bloom: [...SHAPE_DEFAULTS(3), ...SHAPE_DEFAULTS(2), ...SHAPE_DEFAULTS(1)] };
+        // (Anemone's new defaults are now in the engine itself; this stays for any app that needs a nudge)
+        const HOUSE_DEFAULTS = {};
         const norm = (t) => String(t).replace(/\s+/g, "");
         const seek = async (label, target) => {
           let last = 0,
@@ -299,7 +300,7 @@
           if (p && (p.type === "up" || p.type === "cancel")) {
             const g = i.gesture;
             if (g && !g.dragged && p.type === "up") g.region?.fn?.();
-            if (g?.region?.xy && id === "bebot") {
+            if (g?.region?.xy && (id === "bebot" || id === "oc")) {
               i.wispPt = null;
               call("rove_touch", -1, -1);
             }
@@ -878,10 +879,13 @@
           if (i.mode === "original" && i.state) {
             i.regions = [];
             // Teletype fills the whole 640x360 frame, but the bottom bar covers the last 44 px: scale it to fit
-            const TS = id === "teletype" ? 0.88 : 1,
-              TX = id === "teletype" ? (640 - 640 * TS) / 2 : 0;
+            const FIT = id === "teletype" || id === "oc",
+              TS = FIT ? 0.88 : 1,
+              TX = FIT ? (640 - 640 * TS) / 2 : 0;
             if (id === "bebot") wisp(fb);
-            else if (id === "teletype") {
+            else if (FIT) {
+              fb.g.fillStyle = "#0b1322";
+              fb.g.fillRect(0, 0, 640, 360);
               fb.g.imageSmoothingEnabled = true;
               fb.g.imageSmoothingQuality = "high";
               fb.g.drawImage(raw, 0, 0, 640, 360, TX, 0, 640 * TS, 360 * TS);
@@ -909,18 +913,14 @@
                 });
             }
             if (id === "oc") {
-              for (let p = 0; p < 4; p++)
-                i.regions.push({
-                  x: 16 + p * 150,
-                  y: 267,
-                  w: 142,
-                  h: 48,
-                  fn: () => {
-                    i.mode = "menu";
-                    i.selectedControl = p + 1;
-                    i.scroll = 0;
-                  },
-                });
+              // four modules on one screen: a tap picks the one that has the controls (the engine maps the point)
+              i.regions.push({
+                x: 0,
+                y: 0,
+                w: 640,
+                h: 316,
+                xy: (p) => call("rove_touch", (p.x - TX) / TS, p.y / TS),
+              });
             }
             const openMenu = () => {
               i.mode = "menu";

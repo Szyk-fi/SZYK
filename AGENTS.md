@@ -183,6 +183,17 @@ Remove your line when you're done.
   Optimized home build passes and the simulator is open with the real library.
 
 
+### 2026-10-17: Claude: site wasm rebuilt (WASI SDK 34 + Binaryen 133); quad O&C on the site
+- Max approved downloading the WASI SDK and Binaryen (official GitHub releases, checksums matched). The unchanged
+  source reproduced the deployed rove.wasm byte-for-byte in size. Toolchain lives in the session scratchpad, not the repo.
+- `site/native/src` (the browser snapshot) now has: the renames (Anemone/Wisp/Umbra, strings and comments only),
+  `bloom.rs` copied from `src/apps/bloom.rs` (new airy defaults), a frame-buffer `blank()` on app change
+  (the native Scope no longer shows the previous app's pixels), and the four-module `OcQuad` from branch
+  claude/upbeat-agnesi-83dbdd (976dbbf's oc.rs patch applied cleanly). `manifests.json` updated to match.
+  `assets/native/rove.wasm`, `meta.json` hash and the source archive were regenerated. `source-hashes.json`
+  still holds the old upstream hashes; `sync_sources.py --verify` will complain until it is refreshed.
+- Not merged: branch claude/upbeat-agnesi-83dbdd itself (Max decides).
+
 ### 2026-10-17: Claude: stick/hand labels, Plaits bank colours, Sorter legend, 1.5x boot logos, audit fixes
 - The play column already reports what the stick and both hands do (`stick_label`, `hand_labels`); the site now shows
   them under the stick and sensors on the device, in each touch column, and explains L1 (Controls layer: pad picks a

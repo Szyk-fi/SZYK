@@ -42,6 +42,11 @@ impl FrameBuffer {
         &self.panel
     }
 
+    /// Blank the raster, so an app that only draws part of the screen does not inherit the previous app's pixels.
+    pub fn blank(&mut self) {
+        self.pixels.fill(0);
+    }
+
     pub fn buffer(&self) -> &[u32] {
         &self.pixels
     }

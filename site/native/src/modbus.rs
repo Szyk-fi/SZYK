@@ -253,9 +253,9 @@ mod patch_tests {
         let b = ModBus::new();
         b.register("Plaits: Harmonics");
         b.register("Plaits: Timbre");
-        b.declare("bloom", "Bloom: Density");
+        b.declare("bloom", "Anemone: Density");
         b.register("Clouds: Size");
-        b.declare("bloom", "Bloom: Pitch");
+        b.declare("bloom", "Anemone: Pitch");
         b
     }
 
@@ -264,11 +264,11 @@ mod patch_tests {
         let b = bus();
         let mut r = 0;
         r = Patch::step_app(&b, r, 1);
-        assert_eq!((Patch::app_label(&b, r), Patch::input_label(&b, r)), ("Bloom".into(), "Density".into()));
+        assert_eq!((Patch::app_label(&b, r), Patch::input_label(&b, r)), ("Anemone".into(), "Density".into()));
         r = Patch::step_input(&b, r, 1);
-        assert_eq!(Patch::label(&b, r), "Bloom > Pitch");
+        assert_eq!(Patch::label(&b, r), "Anemone > Pitch");
         r = Patch::step_input(&b, r, 1);
-        assert_eq!(Patch::label(&b, r), "Bloom > Density", "input row wraps inside the app");
+        assert_eq!(Patch::label(&b, r), "Anemone > Density", "input row wraps inside the app");
         r = Patch::step_app(&b, r, 1);
         assert_eq!(Patch::label(&b, r), "Clouds > Size");
         r = Patch::step_app(&b, r, 1);

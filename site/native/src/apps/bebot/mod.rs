@@ -1,4 +1,4 @@
-//! Bebot-inspired XY performance instrument, implemented independently.
+//! Wisp-inspired XY performance instrument, implemented independently.
 //! This is not Normalware's DSP or artwork and does not claim sonic parity.
 //! The existing fullscreen Slint pointer bridge supplies press/drag/release.
 use crate::app::{App, Input, SlintExtra};
@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 #[path = "dsp.rs"]
 mod dsp;
-const NAME: &str = "Bebot";
+const NAME: &str = "Wisp";
 const BG: Rgb565 = Rgb565::new(2, 6, 7);
 const TEAL: Rgb565 = Rgb565::new(8, 57, 26);
 const INK: Rgb565 = Rgb565::new(27, 58, 30);
@@ -502,7 +502,7 @@ impl App for BebotApp {
             kit::circle(fb, px, py, 12, TEAL);
             kit::circle(fb, px, py, 7, BG);
         }
-        kit::text(fb, "BEBOT / XY SYNTH", 16, 62, Size2::Medium, TEAL, -1);
+        kit::text(fb, "WISP / XY SYNTH", 16, 62, Size2::Medium, TEAL, -1);
         kit::text(
             fb,
             &format!(

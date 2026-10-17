@@ -91,7 +91,7 @@ const IDS: &[(&str, &str)] = &[
     ("chop", "Chop"),
     ("turing_machine", "Turing Machine"),
     ("voltage", "Voltage"),
-    ("bebot", "Bebot"),
+    ("bebot", "Wisp"),
     ("vector_filter", "Vector Filter"),
     ("orbit", "Orbit"),
     ("constellation", "Constellation"),
@@ -99,13 +99,13 @@ const IDS: &[(&str, &str)] = &[
     ("scope", "Scope"),
     ("radio", "Radio"),
     ("plaits", "Plaits"),
-    ("bloom", "Bloom"),
+    ("bloom", "Anemone"),
     ("nebula", "Nebula"),
     ("beads", "Beads"),
     ("clouds", "Clouds"),
     ("chordsmith", "Chordsmith"),
     ("vistas", "Vistas"),
-    ("black-hole", "Black Hole"),
+    ("black-hole", "Umbra"),
     ("dexed", "Dexed"),
     ("pulsar", "Pulsar"),
     ("sorter", "Sorter"),
@@ -136,6 +136,7 @@ struct Host {
     input: Vec<f32>,
     clock: Arc<clock::Clock>,
     frame: Vec<u8>,
+    drawn: usize,
 }
 thread_local! { static HOST:RefCell<Option<Host>>=const {RefCell::new(None)}; }
 fn with<T>(f: impl FnOnce(&mut Host) -> T) -> T {
@@ -265,6 +266,7 @@ pub extern "C" fn rove_init() {
             input: vec![0.; 128],
             clock,
             frame: vec![0; 640 * 360 * 4],
+            drawn: usize::MAX,
         });
     });
 }
@@ -356,6 +358,10 @@ pub extern "C" fn rove_tick() {
 #[no_mangle]
 pub extern "C" fn rove_draw() -> *const u8 {
     with(|h| {
+        if h.drawn != h.selected {
+            h.fb.blank();
+            h.drawn = h.selected;
+        }
         if let Some(s) = h.slots[h.selected].as_mut() {
             s.app.draw(&mut h.fb);
         }

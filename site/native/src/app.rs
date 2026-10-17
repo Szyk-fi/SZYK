@@ -175,7 +175,7 @@ pub trait App: BrowserAny {
     }
 
     /// Whether this app has some notion of a startable/stoppable thing
-    /// (e.g. Bloom/Madness's per-shape `Running`, the Sequencer's
+    /// (e.g. Anemone/Madness's per-shape `Running`, the Sequencer's
     /// transport) and, if so, its current state -- what the OS's global
     /// Start/Stop button (F3, see os.rs) reflects and controls. `None`
     /// means this app has no such concept, and F3 does nothing while it's
@@ -978,7 +978,7 @@ pub struct QueenOfPentaclesExtra {
     pub bipolar: bool,
 }
 
-/// Black Hole's real category badge + oscilloscope + per-algorithm
+/// Umbra's real category badge + oscilloscope + per-algorithm
 /// parameter meters -- see `BlackHoleApp::output_visual`.
 #[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
 #[derive(serde::Serialize)]
@@ -1212,7 +1212,7 @@ pub struct VoltageExtra {
 }
 
 /// Madness's real orbiting-dots clock face -- see `MadnessApp::
-/// shape_visual`. Bloom used to share this exact struct too (both
+/// shape_visual`. Anemone used to share this exact struct too (both
 /// have the same underlying shape: outer trigger-reference dots on a
 /// fixed ring, inner note dots each drifting on their own ring), but
 /// now has its own dedicated `BloomVisual` for its botanical styling
@@ -1226,17 +1226,17 @@ pub struct ShapeVisual {
     /// `lit` (just fired) -- one entry per outer trigger dot.
     pub outer: Vec<(f32, f32, bool, bool)>,
     /// `(x, y)` in -1..1, `lit` -- one entry per inner note dot. For
-    /// Bloom, ordered innermost-to-outermost (an open spiral); for
+    /// Anemone, ordered innermost-to-outermost (an open spiral); for
     /// Madness, all on the same ring in sequence (see `closed`).
     pub inner: Vec<(f32, f32, bool)>,
     /// Whether `inner`'s connecting line should also close the loop
     /// (last dot back to the first) -- Madness's notes form a closed
-    /// polygon on one ring; Bloom's don't (each is on its own ring).
+    /// polygon on one ring; Anemone's don't (each is on its own ring).
     pub closed: bool,
 }
 
-/// Bloom's own dedicated visual -- distinct from the shared
-/// `ShapeVisual` (still used by Madness) so Bloom can carry its own
+/// Anemone's own dedicated visual -- distinct from the shared
+/// `ShapeVisual` (still used by Madness) so Anemone can carry its own
 /// botanical styling (a rose-to-gold petal gradient by ring, plus its
 /// current Pattern name) without changing Madness's look.
 #[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
