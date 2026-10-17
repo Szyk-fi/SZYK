@@ -88,6 +88,20 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-10-17: Claude: Sampler app (multi-sample keyboard instrument)
+- New `src/apps/sampler.rs` + `apps/sampler/manifest.toml` (instrument, notes_in, audio output "Sampler", mod
+  inputs Level/Tune). Zones (key range, root, velocity range, tune/level/pan, one-shot/gate/sustain-loop, attack/
+  release) map user WAVs (or any audio-bus capture) across the keyboard; zone map persists to
+  `saves/sampler/zones.toml`, captures to `saves/sampler/captures/`.
+- Resampler: windowed-sinc (Blackman-Harris, 8 zero crossings, 512-phase table), kernel scaled for band-limiting
+  when playing up (capped at 8x), loop wrap inside the kernel. 16 voices, click-free stealing.
+- Real-time: banks are built on the UI thread and handed over by `try_lock`; the UI keeps them until the audio
+  thread lets go, so nothing is freed in the callback. Files decode on a worker thread; capture buffer is
+  preallocated and handed back the same way.
+- Checks: 22 sampler tests (pitch ratios across keys, other source rates, alias rejection, release, loops, zone
+  separation, velocity split, steal, save/load, capture) and the `registry` tests pass. Branch claude/sampler, not merged.
+- Not done: no UI for waveform trimming/zoom, no round-robin or crossfaded velocity layers.
+
 ### 2026-10-17: Claude: five more showcase songs (synthpop, boom bap, jungle, deep house, ambient)
 - Branch: claude/website-deploy
 - Changed: `examples/slint_common/showcase.rs` (Track system: per-song app set-up, rank-based scoring so pads follow each song's key, events now sorted by time), `site/tools/make_showcase.py`, `site/showcase.html`, `site/styles.css`, `site/assets/showcase/*` (5 MP4s + posters). Scratch tooling in `work/showcase/` (`analyze.sh`, `mux.py`).

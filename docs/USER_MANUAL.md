@@ -410,6 +410,50 @@ Chop preview stays separate from pad assignments and performance recording.
 The Slint Chop panel uses native text, waveform bars, and touch controls at
 800×480; the desktop panel can grow without stretching the original artwork.
 
+### 3.7 Sampler
+
+Turns any sound into a keyboard instrument. A **zone** puts one sound on a
+range of keys (and, if you like, a range of velocities); press a key in the
+range and the sound plays pitch-shifted by its distance from the zone's
+**Root** (the key at which it plays at its recorded pitch), so one recording
+covers the whole keyboard. Give several zones different ranges and each key,
+or group of keys, plays its own sound; zones that overlap layer. Sixteen
+voices, with a quick fade-out when a voice is stolen.
+
+The pads play chromatically (**Pad Octave** shifts them); MIDI keys and notes
+from any sequencer on the note bus play it too. Rows (knob 1 / D-pad moves,
+knob 2 edits, pressing a knob resets the row):
+
+- **Zone**: pick a zone; press to add one (a copy of the current one).
+- **Sound**: step through the audio files found in `samples/` (WAV at full
+  precision, plus FLAC, MP3, OGG, AIFF) and in `saves/sampler/captures/`.
+  Press to rescan after dropping in new files. Real sample content is never
+  committed; `samples/` is yours.
+- **Key Lo / Key Hi / Root**: the key range and root note. **Learn** sets
+  them from the keyboard instead: *next key → Lo / Hi / Root*, *one key*
+  (range and root all set to the key you play), or *two keys → range*.
+- **Vel Lo / Vel Hi**: velocity range, to split one key between soft and hard
+  sounds.
+- **Mode**: *One-shot* plays the whole sound and ignores key release
+  (drums); *Gate* fades out on release; *Sustain loop* repeats the region
+  between **Loop Start** and **Loop End** while the key is held, then plays
+  the sound's tail on release.
+- **Tune** (cents), **Level**, **Pan**, **Attack**, **Release** per zone.
+- **Delete Zone**: press to remove the selected zone.
+- **Rec Source / Record**: capture any app's audio (pick it under Rec Source,
+  press Record, press again to stop; up to 30 s at 48 kHz). The take is saved
+  to `saves/sampler/captures/` and becomes a new zone over the whole keyboard,
+  rooted on C4, ready to loop or trim.
+- **Master**, **Master Tune** (semitones) and **Velocity** (how much key
+  velocity scales the level).
+
+The screen shows the zones laid over the 128 keys (the selected zone is
+bright, its root is the dark tick, held keys are lit), the selected sound's
+waveform with its loop points, and the menu. Pitch shifting is a
+windowed-sinc resampler that also low-passes when a sound is played up, so
+transposed sounds don't alias. The zone map saves to `saves/sampler/zones.toml`.
+Mod inputs: Level, Tune.
+
 ### 3.7 Looper
 
 Four loops, one per column of pads: row 1 records / overdubs, row 2
