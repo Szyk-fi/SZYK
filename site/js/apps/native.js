@@ -877,8 +877,16 @@
         i.draw = (fb) => {
           if (i.mode === "original" && i.state) {
             i.regions = [];
+            // Teletype fills the whole 640x360 frame, but the bottom bar covers the last 44 px: scale it to fit
+            const TS = id === "teletype" ? 0.88 : 1,
+              TX = id === "teletype" ? (640 - 640 * TS) / 2 : 0;
             if (id === "bebot") wisp(fb);
-            else fb.g.drawImage(raw, 0, 0);
+            else if (id === "teletype") {
+              fb.g.imageSmoothingEnabled = true;
+              fb.g.imageSmoothingQuality = "high";
+              fb.g.drawImage(raw, 0, 0, 640, 360, TX, 0, 640 * TS, 360 * TS);
+              fb.g.imageSmoothingEnabled = false;
+            } else fb.g.drawImage(raw, 0, 0);
             if (id === "bebot")
               i.regions.push({
                 x: 0,
@@ -893,10 +901,10 @@
             if (id === "teletype") {
               for (let p = 0; p < 16; p++)
                 i.regions.push({
-                  x: 430 + (p % 4) * 50,
-                  y: 206 + Math.floor(p / 4) * 34,
-                  w: 46,
-                  h: 30,
+                  x: TX + (430 + (p % 4) * 50) * TS,
+                  y: (206 + Math.floor(p / 4) * 34) * TS,
+                  w: 46 * TS,
+                  h: 30 * TS,
                   pad: p,
                 });
             }
