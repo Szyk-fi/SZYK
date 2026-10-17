@@ -100,6 +100,9 @@ Remove your line when you're done.
 - Status: done. 9 rhodes tests and the 15 registry tests pass. Damper times, decay curve
   and pickup depth are plausible fits, not measured from a real Rhodes; not yet
   listened to against one. Pad velocity is fixed at 100 (the pad Keys helper); MIDI velocity is honoured.
+- Follow-up (Max: could not hear it, distorted at full volume): output was too quiet and a chord at
+  full level hit a hard tanh; pickup was a 1/(gap-x) that spiked, now an exponential. Added a peak
+  limiter, a two-stage decay, and play_surface/supports_pad_lock so MIDI/sequencer notes reach it.
 - Notes for the other assistant: nothing needed.
 
 ### 2026-10-16: Claude: site demo keeps its landscape shape on phones

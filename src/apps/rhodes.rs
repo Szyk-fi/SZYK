@@ -83,7 +83,7 @@ struct Ctl {
 }
 
 const CTLS: [Ctl; N] = [
-    Ctl { name: "Level", default: 0.7, steps: 0 },
+    Ctl { name: "Level", default: 0.75, steps: 0 },
     Ctl { name: "Bark", default: 0.45, steps: 0 },
     Ctl { name: "Bell", default: 0.55, steps: 0 },
     Ctl { name: "Hammer", default: 0.4, steps: 0 },
@@ -217,7 +217,7 @@ struct Voice {
     /// Note-off arrived while the pedal was down; release when it lifts.
     held_by_pedal: bool,
     age: u64,
-    modes: [Mode; 4],
+    modes: [Mode; 5],
     /// Per-sample extra decay once released.
     rel: f32,
     rel_now: f32,
@@ -228,7 +228,7 @@ struct Voice {
     noise_k: f32,
     noise_amp: f32,
     thump: Mode,
-    /// Pickup closeness (0 none .. 0.62), set at note-on from the Bark knob.
+    /// Pickup closeness (0 none .. 1.6), set at note-on from the Bark knob.
     pick_k: f32,
     /// Running upper bound on the voice's loudness, to retire it when inaudible.
     env: f32,
@@ -252,9 +252,14 @@ impl Voice {
         let bell_hz = f0 * 6.267 * jitter;
         let hi_hz = f0 * 17.55 * jitter;
         let nyq = sr * 0.45;
-        let a = 0.6 * amp;
+        let a = 0.5 * amp;
         self.modes[0] = Mode::new(f0, t60, a, sr);
         self.modes[1] = Mode::new(f0 * 1.0032, t60 * 0.85, a * 0.22, sr);
+        // A struck Rhodes loses a good part of its level in the first
+        // few hundred ms and then rings on: the tine's energy is shared with
+        // the tone bar and the case. A same-frequency, fast-decaying partner
+        // to the fundamental gives that two-stage decay.
+        self.modes[4] = Mode::new(f0, 0.7, a * 0.7, sr);
         self.modes[2] = if bell_hz < nyq { Mode::new(bell_hz, tb, 0.34 * p.bell * bell_v * amp.max(0.3), sr) } else { Mode::default() };
         self.modes[3] = if hi_hz < nyq { Mode::new(hi_hz, tb * 0.35, 0.12 * p.bell * bell_v * bell_v.max(0.05), sr) } else { Mode::default() };
         // Damper: strongest in the bass, almost off at the top.
@@ -268,7 +273,7 @@ impl Voice {
         self.noise_k = 1.0 - (-TAU * fc / sr).exp();
         self.noise_lp = 0.0;
         self.thump = Mode::new(62.0, 0.07, p.hammer * 0.10 * v, sr);
-        self.pick_k = 0.62 * p.bark;
+        self.pick_k = 1.6 * p.bark;
         self.note = note;
         self.active = true;
         self.gate = true;
@@ -291,10 +296,13 @@ impl Voice {
         for m in self.modes.iter_mut() {
             x += m.tick(rel);
         }
-        // Pickup: output ~ 1 / (gap - displacement). The compensation keeps
-        // the loudness roughly the same as the drive changes.
-        let xc = x.clamp(-1.05, 1.05);
-        let y = xc / (1.0 - self.pick_k * xc) * (1.0 - 0.35 * self.pick_k);
+        // Pickup: the field the tine cuts rises faster than linearly as it
+        // nears the pole piece and falls off on the far side, which an
+        // exponential models smoothly (the textbook 1/(gap-x) form blows up
+        // at large displacement, which sounds like hard clipping). The
+        // compensation keeps the loudness roughly the same as the drive changes.
+        let k = self.pick_k;
+        let y = if k < 1e-3 { x } else { ((k * x).exp() - 1.0) / k / (1.0 + 0.3 * k) };
         // Hammer felt and key-bed thump, picked up mechanically (not by the pickup).
         *noise_state ^= *noise_state << 13;
         *noise_state ^= *noise_state >> 17;
@@ -312,7 +320,7 @@ impl Voice {
     }
 }
 
-fn modes_slowest(m: &[Mode; 4]) -> f32 {
+fn modes_slowest(m: &[Mode; 5]) -> f32 {
     m[0].r.max(m[1].r)
 }
 
@@ -399,6 +407,17 @@ impl Tone {
     }
 }
 
+/// Linear up to 0.6, then a smooth curve to 1.0: a chord at full level gets
+/// squeezed instead of the whole sound being clipped hard.
+fn soft_knee(x: f32) -> f32 {
+    let a = x.abs();
+    if a <= 0.6 {
+        x
+    } else {
+        x.signum() * (0.6 + 0.4 * ((a - 0.6) / 0.4).tanh())
+    }
+}
+
 struct Processor {
     p: Arc<Shared>,
     notes: Arc<NoteQueue>,
@@ -406,6 +425,8 @@ struct Processor {
     tone: Tone,
     lfo: f32,
     master_prev: f32,
+    env: f32,
+    lim: f32,
 }
 
 impl AudioProcessor for Processor {
@@ -428,12 +449,15 @@ impl AudioProcessor for Processor {
         let kh = 1.0 - (-TAU * 3000.0 / rate).exp();
         let gb = 10f32.powf(patch.bass_db / 20.0);
         let gt = 10f32.powf(patch.treble_db / 20.0);
-        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * patch.level * patch.level * 1.6;
+        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * patch.level * 1.1;
         let frames = out.len() / channels;
         let from = self.master_prev;
         let step = (master - from) / frames.max(1) as f32;
         self.master_prev = master;
         let lfo_inc = patch.rate_hz / rate;
+        let atk = 1.0 - (-1.0 / (0.002 * rate)).exp();
+        let rel = 1.0 - (-1.0 / (0.25 * rate)).exp();
+        let rel_env = (-1.0 / (0.08 * rate)).exp();
         let mut bus = self.p.output.try_lock().ok();
         if let Some(b) = bus.as_mut() {
             b.clear();
@@ -442,6 +466,13 @@ impl AudioProcessor for Processor {
         for (n, frame) in out.chunks_mut(channels).enumerate() {
             let dry = self.engine.render();
             let x = self.tone.process(dry, kl, kh, gb, gt);
+            // Peak limiter ahead of the soft knee: a big chord at full level
+            // is turned down smoothly instead of being clipped.
+            let a = x.abs() * (from + step * n as f32);
+            self.env = a.max(self.env * rel_env);
+            let want = if self.env > 0.7 { 0.7 / self.env } else { 1.0 };
+            self.lim += (want - self.lim) * if want < self.lim { atk } else { rel };
+            let x = x * self.lim;
             self.lfo = (self.lfo + lfo_inc).fract();
             let a = (self.lfo * TAU).sin();
             let b = if patch.autopan { -a } else { a };
@@ -449,7 +480,7 @@ impl AudioProcessor for Processor {
             let gr = 1.0 - patch.depth * 0.5 * (1.0 + b);
             let gain = from + step * n as f32;
             let fix = |s: f32| {
-                let s = (s * gain).tanh();
+                let s = soft_knee(s * gain);
                 if s.is_finite() { s } else { 0.0 }
             };
             let (l, r) = (fix(x * gl), fix(x * gr));
@@ -579,6 +610,15 @@ impl App for RhodesApp {
         }
     }
 
+    fn supports_pad_lock(&self) -> bool {
+        true
+    }
+
+    /// Without this the shell keeps the MIDI keyboard and sequencer notes for itself.
+    fn play_surface(&self) -> bool {
+        true
+    }
+
     fn tick(&mut self, input: &Input) {
         let oct = self.octave();
         self.keys.update(input, true, |p| pad_note(p, oct));
@@ -642,6 +682,8 @@ impl App for RhodesApp {
             tone: Tone { low: 0.0, high: 0.0, dc_x: 0.0, dc_y: 0.0 },
             lfo: 0.0,
             master_prev: 0.0,
+            env: 0.0,
+            lim: 1.0,
         }))
     }
 }
@@ -842,6 +884,28 @@ mod tests {
         let x = render(&mut p, 4);
         assert!(rms(&x) > 0.01);
         assert!(a.p.voices.load(Ordering::Relaxed) <= VOICES);
+    }
+
+    #[test]
+    fn a_big_chord_at_full_level_is_limited_smoothly_not_clipped() {
+        let (mut a, mut p) = play(48, 120, |a| set(a, C_LEVEL, 1.0));
+        for n in [52u8, 55, 60, 64, 67] {
+            key(&mut a, n, 120);
+        }
+        let x = render(&mut p, 60);
+        let settled = &x[2400..];
+        let peak = settled.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak < 0.92, "the limiter holds the chord under full scale ({peak})");
+        assert!(rms(settled) > 0.1, "and it is still loud ({})", rms(settled));
+        // Hard clipping would leave runs of identical samples at the ceiling.
+        assert!(settled.windows(2).filter(|w| (w[0] - w[1]).abs() < 1e-6 && w[0].abs() > 0.9).count() == 0);
+    }
+
+    #[test]
+    fn a_single_note_at_the_default_level_is_clearly_audible() {
+        let (_a, mut p) = play(60, 100, |_| {});
+        let x = render(&mut p, 40);
+        assert!(rms(&x[..9600]) > 0.15, "about -16 dBFS or louder over the first 200 ms ({})", rms(&x[..9600]));
     }
 
     #[test]
