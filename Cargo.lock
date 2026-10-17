@@ -2877,6 +2877,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "jpeg-encoder"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b454d911ac55068f53495488d8ccd0646eaa540c033a28ee15b07838afafb01f"
+
+[[package]]
 name = "js-sys"
 version = "0.3.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4292,6 +4298,7 @@ dependencies = [
  "flate2",
  "gilrs",
  "hound",
+ "jpeg-encoder",
  "libc",
  "m68k",
  "meru-interface",

@@ -147,7 +147,8 @@ impl Input {
         for (i, (slot, key)) in grid.iter_mut().zip(Self::GRID_KEYS).enumerate() {
             *slot = window.is_key_down(key)
                 || (midi_armed && controller.grid[i].load(std::sync::atomic::Ordering::Relaxed))
-                || controller.gamepad_grid[i].load(std::sync::atomic::Ordering::Relaxed);
+                || controller.gamepad_grid[i].load(std::sync::atomic::Ordering::Relaxed)
+                || controller.remote_grid[i].load(std::sync::atomic::Ordering::Relaxed);
         }
         let mut top = [false; 4];
         for (i, (slot, key)) in top.iter_mut().zip(Self::TOP_KEYS).enumerate() {

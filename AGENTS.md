@@ -88,6 +88,20 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-10-18: Claude: LAN remote play (phone shows screen, plays audio, sends touch)
+- Max asked for PS5-style remote play and approved the shared-file changes. Opt-in: `PORTAMAX_REMOTE=1` or
+  `--remote[=port]`; prints the phone URL. New `src/remote.rs` (std HTTP + hand-written WebSocket, JPEG frames at
+  <=30 fps, PCM audio via a lock-free ring, touch -> `ControllerState`), `assets/remote/index.html`, `docs/REMOTE_PLAY.md`.
+- Shared-file edits: `Cargo.toml` (+`jpeg-encoder` 0.6, pure Rust, no deps of its own; only new crate in Cargo.lock),
+  `src/audio.rs` (`OutputTap` trait + `MixBus::set_tap`, one atomic load per block; no `crate::remote` reference so the
+  `#[path]` examples still build), `src/controller.rs` (+`remote_grid`, folded into `pad_down`), `src/app.rs`
+  (`Input::poll` ORs `remote_grid`), `src/display.rs` (+`presented_panel`), `src/os.rs` (2 `publish_frame` calls),
+  `src/main.rs` (`mod remote`, `start_if_requested`).
+- Worktree note: `vendor/eurorack` is an uninitialised submodule in fresh worktrees; I rsync'd it from the main checkout
+  to build (not committed).
+- Checks: 12 `remote::` tests pass in `cargo test --bin portamax-sim` (RFC vectors, framing, event parsing, input ->
+  ControllerState, ring, a real socket round trip). Tried live in the built-in browser. Not tested on a real phone.
+
 ### 2026-10-16: Claude: site demo keeps its landscape shape on phones
 - Max didn't like the stacked mobile layout. Removed it (styles.css, js/main.js resize). The device is always
   the scaled 1460x640 handheld; portrait screens up to 920px wide get a "turn your phone sideways" card

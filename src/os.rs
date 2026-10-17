@@ -185,6 +185,7 @@ impl Os {
                     fb.clear(Rgb565::BLACK).ok();
                     self.draw_splash(stage, &mut fb);
                     window.update_with_buffer(fb.panel_buffer(), display::PANEL_WIDTH, display::PANEL_HEIGHT).expect("failed to present frame");
+                    crate::remote::publish_frame(fb.presented_panel());
                     continue;
                 }
             }
@@ -263,6 +264,7 @@ impl Os {
             window
                 .update_with_buffer(fb.panel_buffer(), display::PANEL_WIDTH, display::PANEL_HEIGHT)
                 .expect("failed to present frame");
+            crate::remote::publish_frame(fb.presented_panel());
         }
     }
 

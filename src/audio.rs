@@ -4,8 +4,15 @@
 //! background processing; unneeded apps suspend after their release interval.
 
 use crate::util::AtomicF32;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
+
+/// Receives a copy of the final mix, on the audio thread, after the master
+/// gain and limiter (remote play streams it to a phone). Implementations
+/// must not block, allocate or lock -- see `remote::Hub`'s lock-free ring.
+pub trait OutputTap: Send + Sync {
+    fn tap(&self, mixed: &[f32], channels: usize, sample_rate: f32);
+}
 
 pub trait AudioProcessor: Send {
     /// Cheap activity check before allocating or clearing a per-app audio block.
@@ -52,12 +59,20 @@ pub struct MixBus {
     /// > this number is deliberately a "how loaded is the simulation
     /// > engine" reading rather than a stand-in for real firmware load.
     load_frac: AtomicF32,
+    /// Set at most once, at startup; reading it on the audio thread is one
+    /// atomic load.
+    tap: OnceLock<Arc<dyn OutputTap>>,
 }
 
 #[allow(dead_code)] // not used by the main binary
 impl MixBus {
     pub fn new(master_volume: Arc<AtomicF32>) -> Self {
-        Self { processors: Mutex::new(Vec::new()), scratch: Mutex::new(Vec::new()), master_volume, load_frac: AtomicF32::new(0.0) }
+        Self { processors: Mutex::new(Vec::new()), scratch: Mutex::new(Vec::new()), master_volume, load_frac: AtomicF32::new(0.0), tap: OnceLock::new() }
+    }
+
+    /// Installs the (single) final-mix listener. Ignored if one is already set.
+    pub fn set_tap(&self, tap: Arc<dyn OutputTap>) {
+        let _ = self.tap.set(tap);
     }
 
     /// This block's real measured load, as a fraction of real-time
@@ -171,6 +186,10 @@ impl MixBus {
         // master bus would apply too.
         for out in buffer.iter_mut() {
             *out = out.tanh();
+        }
+
+        if let Some(tap) = self.tap.get() {
+            tap.tap(buffer, channels, sample_rate);
         }
 
         let frames = (buffer.len() / channels.max(1)) as f32;
