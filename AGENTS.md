@@ -88,6 +88,20 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-10-17: Claude: Rhodes, a tine electric piano
+- Branch: claude/rhodes
+- Why: Max asked for a Rhodes clone. src/apps/rhodes.rs is a modal model: tine plus tone
+  bar (two coupled fundamentals), cantilever overtones at 6.267x and 17.55x with a fast-
+  decaying velocity-dependent bell, a per-voice asymmetric pickup (1/(gap-x)) for bark,
+  hammer noise and thump, damper times by pitch, sustain pedal row, bass/treble shelves,
+  tremolo or auto-pan, 12 voices with stealing.
+- Changed: new src/apps/rhodes.rs, apps/rhodes/manifest.toml (mod_inputs synced), a
+  USER_MANUAL section 3.12. Nothing shared was edited.
+- Status: done. 9 rhodes tests and the 15 registry tests pass. Damper times, decay curve
+  and pickup depth are plausible fits, not measured from a real Rhodes; not yet
+  listened to against one. Pad velocity is fixed at 100 (the pad Keys helper); MIDI velocity is honoured.
+- Notes for the other assistant: nothing needed.
+
 ### 2026-10-16: Claude: site demo keeps its landscape shape on phones
 - Max didn't like the stacked mobile layout. Removed it (styles.css, js/main.js resize). The device is always
   the scaled 1460x640 handheld; portrait screens up to 920px wide get a "turn your phone sideways" card
