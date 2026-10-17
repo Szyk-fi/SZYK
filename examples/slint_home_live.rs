@@ -130,7 +130,7 @@ const VISIBLE_ROWS: usize = 5;
 const HOME_VISIBLE_ROWS: usize = 6;
 
 // A window of an app's own, beside the device's (App::popout): its picture,
-// with the keyboard forwarded to the app. O&C uses it, one per module.
+// with the keyboard forwarded to the app. O&C uses it for its focused module.
 slint::slint! {
     export component PopoutWindow inherits Window {
         in property <image> frame;
@@ -4842,7 +4842,7 @@ fn main() {
         let Some(ui) = ui_weak.upgrade() else { return };
         ui.set_audio_connected(audio_host.is_connected());
 
-        // Apps with a window of their own (O&C's modules): open, update or close it.
+        // Apps with a window of their own (O&C's focused module): open, update or close it.
         {
             let mut windows = popouts_for_timer.borrow_mut();
             let mut apps_ref = apps_for_timer.borrow_mut();
