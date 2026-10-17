@@ -235,3 +235,29 @@ pre.code .c { color: #8a8e93; }
 /* what the stick and the two hand sensors do in the open app (read from the app's own play surface) */
 .hh__as { position: absolute; font: 500 11px var(--mono); font-style: normal; color: #aab1b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; letter-spacing: 0.2px; }
 .hh__as:empty { display: none; }
+
+/* ---------- showcase page ---------- */
+.nav a[aria-current="page"] { text-decoration: underline; text-underline-offset: 6px; }
+.show-hero { padding-bottom: clamp(24px, 4vw, 56px); }
+.show-film .film { margin: 40px 0 0; }
+.show-film video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--line-d); border-radius: 6px; }
+.show-film figcaption { margin-top: 16px; max-width: 52rem; font-size: 0.95rem; color: var(--mute-d); }
+.show-note { margin-top: 22px; max-width: 52rem; font: 400 0.82rem/1.6 var(--mono); color: var(--mute-d); }
+.lede--l { color: var(--mute-l); }
+.shots__h { margin: 56px 0 18px; font: 500 0.78rem var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--mute-l); }
+.shots { display: grid; gap: 28px 24px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); }
+.shots--two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); margin-top: 40px; }
+.shot { margin: 0; }
+.shot__open { display: block; width: 100%; padding: 0; border: 1px solid var(--line-l); border-radius: 10px; background: #111; cursor: zoom-in; overflow: hidden; }
+.dark .shot__open { border-color: var(--line-d); }
+.shot__open img { display: block; width: 100%; height: auto; }
+.shot__open:focus-visible { outline: 3px solid #5C8CFF; outline-offset: 3px; }
+.shot figcaption { margin-top: 12px; display: grid; gap: 4px; font-size: 0.92rem; line-height: 1.45; color: var(--mute-l); }
+.dark .shot figcaption { color: var(--mute-d); }
+.shot figcaption b { font: 600 1.05rem var(--font); color: var(--text-l); }
+.dark .shot figcaption b { color: var(--text-d); }
+.lightbox { width: min(96vw, 1500px); max-height: 94vh; padding: 0; border: 0; border-radius: 12px; background: #0C0D0E; color: #fff; }
+.lightbox::backdrop { background: rgba(0, 0, 0, 0.82); }
+.lightbox img { display: block; width: 100%; height: auto; }
+.lightbox form { position: absolute; top: 12px; right: 12px; margin: 0; }
+.show-film .lede, .show-gallery .lede { margin-top: 18px; }

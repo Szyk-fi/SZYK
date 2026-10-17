@@ -183,6 +183,17 @@ Remove your line when you're done.
   Optimized home build passes and the simulator is open with the real library.
 
 
+### 2026-10-17: Claude: showcase film and gallery (real Slint console, rendered offline)
+- New `examples/slint_common/showcase.rs` + flags `--render-showcase` / `--render-stills` (two small insertions in
+  `examples/slint_home_live.rs`, which is still uncommitted with other work in it: showcase.rs is committed, the hook
+  lines are not). See docs/SHOWCASE.md for the commands. The film is a scripted performance (C minor, 82 BPM)
+  on Pulsar, Voltage, Dexed, Plaits and Anemone through the real MixBus; the UI frames are the real LiveHomeScreen.
+- `site/showcase.html` (built by `site/tools/make_showcase.py`) with the film, 24 app pictures and a lightbox; nav link
+  added. Assets in `site/assets/showcase/`. Chop/Sorter pictures use only the ROVE sample pack (sandboxed media dir),
+  so no third-party file names appear. O&C's picture is the single-module app (the quad is on branch
+  claude/upbeat-agnesi-83dbdd, not merged here).
+- Not checked by ear: I can't listen. Balance and loudness were measured with ffmpeg only. Max should audition it.
+
 ### 2026-10-17: Claude: site wasm rebuilt (WASI SDK 34 + Binaryen 133); quad O&C on the site
 - Max approved downloading the WASI SDK and Binaryen (official GitHub releases, checksums matched). The unchanged
   source reproduced the deployed rove.wasm byte-for-byte in size. Toolchain lives in the session scratchpad, not the repo.
