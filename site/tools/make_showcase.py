@@ -79,11 +79,12 @@ subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "12", "-i", str(fil
 
 # (slug, title, one line). Music is original, played on the real apps by a script.
 SONGS = [
-    ("boombap", "Boom bap", "90 BPM, A minor. Chop plays a dusty kit and 808 bass from the ROVE pack, loose like an MPC: snares a hair early, kicks a hair late, swung hats. Soft Piano chords, strings and a modal lead."),
-    ("synthpop", "Synthpop", "128 BPM, D major. Electro drums, an FM bass, held chords played by the arpeggiator and a wavetable hook."),
+    ("boombap", "Boom bap", "90 BPM, A minor. Chop plays a dusty kit and 808 bass from the ROVE pack, loose like an MPC: snares a hair early, kicks a hair late, swung hats. Wurlitzer-style keys, horn hits and a plucked line."),
+    ("funk", "Funk", "100 BPM, E dorian. A clavinet comping in sixteenths, a mono bass line, short synth horn hits and Pulsar's funk groove."),
+    ("synthpop", "Synthpop", "128 BPM, D major. Electro drums, an FM bass, held chords played by the arpeggiator through a low-pass filter, and a wavetable hook."),
     ("jungle", "Jungle", "165 BPM, F minor. Chopped breaks, a half-time sub, FM strings and a phase-distortion lead."),
-    ("deephouse", "Deep house", "120 BPM, C minor. Off-beat brass stabs, a plucked FM bass and an FM bell hook."),
-    ("ambient", "Ambient", "60 BPM, C major. No drums: slow glass chords, a choir drone and sparse additive bells."),
+    ("deephouse", "Deep house", "120 BPM, C minor. Off-beat brass stabs, a plucked FM bass and a waveshaped hook."),
+    ("ambient", "Ambient", "60 BPM, C major. No drums: a warm pad, a choir drone, a slow melody and a bed of vinyl crackle."),
 ]
 songs = ""
 for slug, title, line in SONGS:
@@ -173,8 +174,8 @@ page = f'''<!doctype html>
 
 <section class="section dark show-songs" aria-labelledby="songs-h">
   <div class="wrap">
-    <h2 id="songs-h">Five more, in other styles.</h2>
-    <p class="lede">The same five apps, set up and played differently each time. Each one is an original piece, scored as notes and pad presses and rendered by the real engines. Detune is switched off on every voice, so the melodies stay in tune.</p>
+    <h2 id="songs-h">More songs, in other styles.</h2>
+    <p class="lede">The same apps, set up and played differently each time. Each one is an original piece, scored as notes and pad presses and rendered by the real engines. Detune is switched off on every voice, so the melodies stay in tune.</p>
     <div class="songs">
 {songs}    </div>
   </div>
