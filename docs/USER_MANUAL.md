@@ -447,12 +447,30 @@ knob 2 edits, pressing a knob resets the row):
 - **Master**, **Master Tune** (semitones) and **Velocity** (how much key
   velocity scales the level).
 
-The screen shows the zones laid over the 128 keys (the selected zone is
-bright, its root is the dark tick, held keys are lit), the selected sound's
-waveform with its loop points, and the menu. Pitch shifting is a
-windowed-sinc resampler that also low-passes when a sound is played up, so
-transposed sounds don't alias. The zone map saves to `saves/sampler/zones.toml`.
-Mod inputs: Level, Tune.
+**The screen is a touch screen** (mouse or finger; the knobs and pads work as well).
+It shows the zones laid over the 128 keys (the selected zone is bright, its root
+is the dark tick, held keys are lit; tap a bar to select that zone and hear the key),
+the selected sound's waveform, a tab for each zone, and every parameter as a cell: tap
+a cell to pick it and drag it up or down to change it (taps cycle Mode, Learn and Rec
+Source). In Sustain-loop mode, drag the two red loop markers on the waveform.
+
+**Library.** Tap LIBRARY (or press the Sound row). It lists, with a way back at the top of
+every folder: **Starter sounds**, **Captures** (your recordings), and your `samples/`
+folder with its sub-folders (WAV, FLAC, MP3, OGG, AIFF). Tap a folder to open it and a
+sound to hear it (the preview plays at the sound's own pitch, so a long sound can be
+stopped with STOP). **USE IN SELECTED ZONE** swaps the sound on the current zone;
+**NEW ZONE** adds a zone for it. Knob 1 picks, knob 1 press opens or listens, knob 2
+press uses the sound.
+
+**Starter sounds** are made by the app, so there is something to play before you add
+any files: a sine, saw and square single cycle (exactly C4 at the root, so they play in
+tune across the keyboard), a plucked string (Karplus-Strong), a struck bell, a kick, a
+snare, a hi-hat and noise. The drums land on their own keys (36, 38, 42); the rest
+cover the keyboard.
+
+Pitch shifting is a windowed-sinc resampler that also low-passes when a sound is
+played up, so transposed sounds don't alias. The zone map saves to
+`saves/sampler/zones.toml`. Mod inputs: Level, Tune.
 
 ### 3.7 Looper
 
@@ -648,7 +666,23 @@ validation and the complete list of current limits.
 
 A Mark I style tine electric piano, synthesised (no samples). Pads are a chromatic
 keyboard, and it takes MIDI and sequencer notes like every instrument. Twelve voices.
-Knob 1 picks a row, knob 2 changes it (press resets it).
+
+**The screen is a touch screen** (mouse or finger; knob 1 picks a control, knob 2
+changes it, and pressing knob 2 resets it). Across the top is the **patch**: arrows,
+or one of twenty numbered chips. Under it are nine knobs (drag one up or down), the
+Level slider, the Tremolo / Auto-pan switch, the Sustain pedal, the octave buttons
+and a two-octave keyboard you can play by touch.
+
+**Patches.** Twenty settings of the panel: Mark I Clean; **Riders on the Storm** (rainy,
+slow tremolo, soft bell, long ring) and **Storm Bass** (the piano-bass register, one
+octave down, dark); **Way Out Funk** (dry, bright and biting, in the vein of the
+Beastie Boys' instrumental records) and **Way Out Dusty** (dull, short, tape-worn);
+Jazz Mellow, Jazz Club and Bebop Comping; Funk Stab and Auto-Pan Funk; Soul Ballad,
+Gospel Warm and Neo-Soul; Fusion Bell; Rock Stage; Suitcase Vibrato; Bossa Dream;
+Lounge Late; Pop Sparkle; Dub Chop. A patch sets Bark, Bell, Hammer, Decay, Velocity,
+the EQ, the tremolo and the octave, and leaves Level and the pedal where you had
+them. They are tuned by ear to the character of the records they are named for;
+none was measured against a recording, and none claims to match one.
 
 - **Bark**: how close the tine sits to the pickup. More bark gives the growl, and it
   grows with how hard you play and fades as the note rings down.

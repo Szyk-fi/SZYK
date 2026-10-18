@@ -88,6 +88,22 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-10-18: Claude: Sampler library + touch GUI, Rhodes 20 patches + touch GUI (branch claude/rove-latest)
+- Both apps are now full-screen (`wants_fullscreen` + `kids_kit::screen_extra`) with their own touch screen drawn
+  in `draw()` and driven by `slint_pointer_pick`, the same way Melt FM does it. No shared files touched; the
+  knobs/pads/menu rows still work (the touch cells call the same `edit`).
+- Sampler: library browser (starter sounds, Captures, `samples/` tree) with preview (a voice tagged 255 on a zone no
+  key matches; counted separately from played voices), USE / NEW ZONE; nine synthesised starter sounds (single-cycle
+  waves declared at 256 x C4 so they are exactly in tune, Karplus-Strong string with allpass tuning, bell, drums);
+  touch zone map, parameter cells, draggable loop markers.
+- Rhodes: `C_PATCH` control and a 20-patch bank (Riders on the Storm, Way Out Funk, jazz, funk, soul...). Patches are
+  parameter sets tuned by ear to the records' character, NOT measured against recordings. Edited the other
+  session's `src/apps/rhodes.rs` (merged into rove-latest); claude/rhodes does not have these changes.
+- Found and fixed a u8 overflow in the Sampler's `dim_of` (unselected zones' colour) that panicked in debug builds.
+- Checks: 1360 bin tests pass with `samples/` linked in (the sample_drum/sequencer tests need the real, untracked
+  `samples/` folder; without it 20 of them fail). One failure left, not mine: `every_manifest_declares_exactly_the_inputs_its_app_registers`
+  says bebot's manifest has "Mixer: Wisp Level" but the code registers "Mixer: Bebot Level" (came with claude/website-deploy).
+
 ### 2026-10-17: Claude: O&C is one app with four screens (oc, oc2-oc4 folded in)
 
 `src/apps/oc.rs`: new `OcQuad` (the only registered O&C app, `create()` returns it)
