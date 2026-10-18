@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>ROVE Remote</title>
+<style>
+  :root { --bg:#08090b; --panel:#15181d; --edge:#2a2f38; --text:#c9d0da; --dim:#6c7480; --accent:#e8eaee; --hot:#ff5a36; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; touch-action:none; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); overflow:hidden; font:600 12px/1 -apple-system, system-ui, sans-serif; }
+  #rig { position:fixed; inset:0; display:grid; grid-template-columns:1fr auto 1fr; gap:2vmin; padding:max(1.5vmin, env(safe-area-inset-top)) max(2vmin, env(safe-area-inset-right)) max(1.5vmin, env(safe-area-inset-bottom)) max(2vmin, env(safe-area-inset-left)); align-items:center; }
+  .side { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3vmin; min-width:0; }
+  #mid { display:flex; flex-direction:column; align-items:center; gap:1.6vmin; min-width:0; }
+  #topbtns { display:flex; gap:1.6vmin; width:100%; }
+  .btn { flex:1; height:8vmin; min-height:30px; border-radius:8px; background:var(--panel); border:1px solid var(--edge); color:var(--text); display:flex; align-items:center; justify-content:center; letter-spacing:.08em; }
+  .btn.on, .pad.on { background:var(--accent); color:#000; }
+  /* The frame is 5:3; size it from the height left over, never wider than the middle column. */
+  #screenwrap { width:min(54vw, calc((100vh - 18.2vmin) * 5 / 3)); aspect-ratio:5/3; background:#000; border:1px solid var(--edge); border-radius:6px; overflow:hidden; position:relative; }
+  #screen { width:100%; height:100%; display:block; }
+  #status { position:absolute; left:6px; bottom:4px; font-size:10px; color:var(--dim); text-shadow:0 0 3px #000; }
+  .knobs { display:flex; gap:3vmin; }
+  .knob { width:17vmin; height:17vmin; max-width:30vw; border-radius:50%; background:radial-gradient(circle at 50% 35%, #262b33, #14171c); border:1px solid var(--edge); position:relative; }
+  .knob::after { content:""; position:absolute; left:50%; top:8%; width:3px; height:26%; margin-left:-1.5px; background:var(--accent); border-radius:2px; transform-origin:50% 190%; transform:rotate(var(--rot,0deg)); }
+  .knob.press { border-color:var(--accent); }
+  .knob span { position:absolute; left:0; right:0; bottom:-12px; text-align:center; color:var(--dim); font-size:9px; }
+  .dpad { display:grid; grid-template-columns:repeat(3, 1fr); gap:1vmin; width:min(100%, 34vmin); }
+  .dpad .btn { height:10.5vmin; flex:none; font-size:15px; }
+  .dpad .blank { visibility:hidden; }
+  #pads { display:grid; grid-template-columns:repeat(4, 1fr); gap:1.2vmin; width:min(100%, 86vmin); }
+  .pad { aspect-ratio:1; border-radius:8px; background:var(--panel); border:1px solid var(--edge); }
+  #start { position:fixed; inset:0; background:rgba(0,0,0,.92); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; z-index:9; text-align:center; padding:20px; }
+  #start b { font-size:22px; letter-spacing:.2em; }
+  #start .go { padding:14px 34px; border-radius:30px; background:var(--accent); color:#000; font-size:15px; }
+  #start small { color:var(--dim); font-weight:500; max-width:420px; line-height:1.4; }
+  #turn { display:none; position:fixed; inset:0; background:var(--bg); z-index:10; align-items:center; justify-content:center; font-size:16px; }
+  @media (orientation:portrait) { #turn { display:flex; } }
+</style>
+</head>
+<body>
+<div id="rig">
+  <div class="side">
+    <div class="knobs">
+      <div class="knob" id="k1" data-k="1"><span>KNOB 1</span></div>
+      <div class="knob" id="k2" data-k="2"><span>KNOB 2</span></div>
+    </div>
+    <div class="dpad">
+      <div class="blank"></div><div class="btn" data-nav="up">&#9650;</div><div class="blank"></div>
+      <div class="btn" data-nav="left">&#9664;</div><div class="btn" id="home">HOME</div><div class="btn" data-nav="right">&#9654;</div>
+      <div class="blank"></div><div class="btn" data-nav="down">&#9660;</div><div class="blank"></div>
+    </div>
+  </div>
+  <div id="mid">
+    <div id="topbtns"><div class="btn" data-top="0">F1</div><div class="btn" data-top="1">F2</div><div class="btn" data-top="2">F3</div><div class="btn" data-top="3">F4</div></div>
+    <div id="screenwrap"><canvas id="screen" width="800" height="480"></canvas><div id="status">connecting&hellip;</div></div>
+  </div>
+  <div class="side"><div id="pads"></div></div>
+</div>
+<div id="turn">Turn your phone sideways</div>
+<div id="start">
+  <b>ROVE</b>
+  <div class="go" id="go">Tap to play</div>
+  <small>Starts the sound and fullscreen. On iPhone, Share &rarr; Add to Home Screen for a true fullscreen app.</small>
+</div>
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const status = $('#status'), canvas = $('#screen'), g = canvas.getContext('2d');
+  let ws = null, ac = null, rate = 0, next = 0, retry = 500;
+
+  // ---- connection -------------------------------------------------------
+  const send = t => { if (ws && ws.readyState === 1) ws.send(t); };
+  function connect() {
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => { retry = 500; status.textContent = 'live'; };
+    ws.onclose = () => { status.textContent = 'reconnecting…'; setTimeout(connect, retry); retry = Math.min(retry * 2, 4000); };
+    ws.onmessage = e => {
+      if (typeof e.data === 'string') { const p = e.data.split(' '); if (p[0] === 'hello') rate = +p[1] || 0; return; }
+      const kind = new Uint8Array(e.data, 0, 1)[0];
+      if (kind === 1) drawFrame(e.data); else if (kind === 2) playAudio(e.data);
+    };
+  }
+  setInterval(() => send('ping'), 5000);
+
+  // ---- video ------------------------------------------------------------
+  let drawing = false, pending = null;
+  async function drawFrame(buf) {
+    pending = buf;
+    if (drawing) return;               // always show the newest frame, skip stale ones
+    drawing = true;
+    while (pending) {
+      const b = pending; pending = null;
+      try { const bmp = await createImageBitmap(new Blob([new Uint8Array(b, 1)], { type: 'image/jpeg' })); g.drawImage(bmp, 0, 0, canvas.width, canvas.height); bmp.close(); } catch (_) {}
+    }
+    drawing = false;
+  }
+
+  // ---- audio: PCM packets scheduled back to back behind a small jitter buffer ----
+  const PRIME = 0.09, MAX_AHEAD = 0.4;
+  function playAudio(buf) {
+    if (!ac || ac.state !== 'running') return;
+    const dv = new DataView(buf), r = dv.getUint32(1, true), n = (buf.byteLength - 6) >> 2;
+    if (!n) return;
+    if (ac.sampleRate !== r) { startAudio(r); return; }
+    const ab = ac.createBuffer(2, n, r), L = ab.getChannelData(0), R = ab.getChannelData(1);
+    for (let i = 0, o = 6; i < n; i++, o += 4) { L[i] = dv.getInt16(o, true) / 32768; R[i] = dv.getInt16(o + 2, true) / 32768; }
+    const now = ac.currentTime;
+    if (next < now + 0.02) next = now + PRIME;       // underrun: re-prime the buffer
+    if (next > now + MAX_AHEAD) return;              // too far ahead: drop to keep latency bounded
+    const src = ac.createBufferSource(); src.buffer = ab; src.connect(ac.destination); src.start(next);
+    next += n / r;
+  }
+  function startAudio(r) {
+    try { if (ac) ac.close(); ac = new (window.AudioContext || window.webkitAudioContext)(r ? { sampleRate: r } : {}); ac.resume(); next = 0; } catch (_) {}
+  }
+
+  $('#go').addEventListener('click', () => {
+    startAudio(rate);
+    const el = document.documentElement;
+    (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el);
+    if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+    $('#start').style.display = 'none';
+  });
+
+  // ---- controls ---------------------------------------------------------
+  function hold(el, down, up) {
+    el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('on'); down(); });
+    const end = e => { if (el.classList.contains('on')) { el.classList.remove('on'); up(); } };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  }
+  const pads = $('#pads');
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
+    const i = row * 4 + col, p = document.createElement('div');
+    p.className = 'pad'; pads.appendChild(p);
+    hold(p, () => send('pad ' + i + ' 1'), () => send('pad ' + i + ' 0'));
+  }
+  document.querySelectorAll('[data-top]').forEach(b => hold(b, () => send('top ' + b.dataset.top), () => {}));
+  hold($('#home'), () => send('home'), () => {});
+  // D-pad repeats while held, like a key held down on the keyboard.
+  document.querySelectorAll('[data-nav]').forEach(b => {
+    let t1 = 0, t2 = 0;
+    hold(b, () => { send('nav ' + b.dataset.nav); t1 = setTimeout(() => { t2 = setInterval(() => send('nav ' + b.dataset.nav), 90); }, 320); },
+            () => { clearTimeout(t1); clearInterval(t2); });
+  });
+  // Encoders: drag vertically (or around) to turn, tap to push.
+  const DETENT = 16;   // px of drag per click
+  document.querySelectorAll('.knob').forEach(k => {
+    const n = k.dataset.k; let sy = 0, acc = 0, moved = false, angle = 0, t0 = 0;
+    k.addEventListener('pointerdown', e => { e.preventDefault(); k.setPointerCapture(e.pointerId); sy = e.clientY; acc = 0; moved = false; t0 = performance.now(); });
+    k.addEventListener('pointermove', e => {
+      if (!k.hasPointerCapture(e.pointerId)) return;
+      acc += sy - e.clientY; sy = e.clientY;
+      const clicks = Math.trunc(acc / DETENT);
+      if (clicks) { moved = true; acc -= clicks * DETENT; send('knob ' + n + ' ' + clicks); angle += clicks * 14; k.style.setProperty('--rot', angle + 'deg'); }
+    });
+    const end = e => { if (!moved && performance.now() - t0 < 400) { send('press ' + n); k.classList.add('press'); setTimeout(() => k.classList.remove('press'), 120); } };
+    k.addEventListener('pointerup', end);
+  });
+  addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  // A hidden tab can't play or draw; drop buffered audio so it doesn't lag when it returns.
+  document.addEventListener('visibilitychange', () => { next = 0; });
+
+  connect();
+})();
+</script>
+</body>
+</html>

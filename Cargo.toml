@@ -136,6 +136,9 @@ ymfm-sys = "0.2"
 # .vgz (gzipped VGM) files are unpacked before Game_Music_Emu sees them.
 flate2 = "1"
 mlua = { version = "0.10", features = ["lua53", "vendored"] }
+# Remote play (src/remote.rs): a pure-Rust JPEG encoder with no dependencies of
+# its own (one new crate in Cargo.lock). The HTTP/WebSocket server is std-only.
+jpeg-encoder = "0.6"
 
 
 # GameController.framework bindings -- the correct, native macOS API

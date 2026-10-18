@@ -48,6 +48,10 @@ pub struct ControllerState {
     /// Pads held by a game controller (see controller_map.rs), kept apart
     /// from `grid` so a controller poll never cancels a MIDI pad press.
     pub gamepad_grid: [AtomicBool; 16],
+    /// Pads held on a phone through remote play (see remote.rs). Its own
+    /// array for the same reason as `gamepad_grid`: another source polling
+    /// its pads must never cancel a touch.
+    pub remote_grid: [AtomicBool; 16],
     /// Discrete D-pad row steps from a game controller (like the device's
     /// own D-pad, unaffected by encoder sensitivity).
     nav_delta: AtomicI32,
@@ -88,6 +92,7 @@ impl ControllerState {
             push2: std::sync::Mutex::new(push2::Surface::default()),
             grid: std::array::from_fn(|_| AtomicBool::new(false)),
             gamepad_grid: std::array::from_fn(|_| AtomicBool::new(false)),
+            remote_grid: std::array::from_fn(|_| AtomicBool::new(false)),
             nav_delta: AtomicI32::new(0),
             top: std::array::from_fn(|_| AtomicBool::new(false)),
             knob1_delta: AtomicI32::new(0),
@@ -206,7 +211,7 @@ impl ControllerState {
     /// A pad held from any source: MIDI or a game controller.
     #[allow(dead_code)] // not every preview binary reads the pads
     pub fn pad_down(&self, i: usize) -> bool {
-        self.grid[i].load(Ordering::Relaxed) || self.gamepad_grid[i].load(Ordering::Relaxed)
+        self.grid[i].load(Ordering::Relaxed) || self.gamepad_grid[i].load(Ordering::Relaxed) || self.remote_grid[i].load(Ordering::Relaxed)
     }
     // Written only by the game-controller backends.
     #[allow(dead_code)]
