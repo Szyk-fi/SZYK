@@ -123,6 +123,8 @@ struct Params {
     ext_feedback: Arc<AtomicF32>,
     ext_reverb: Arc<AtomicF32>,
     monitor_history: Mutex<VecDeque<f32>>,
+    /// The engine's live grains for the screen (count, grains), written by the audio thread with try_lock.
+    grain_view: Mutex<(usize, [crate::clouds_ffi::GrainView; crate::clouds_ffi::MAX_GRAINS])>,
     /// This app's rendered mono output, republished every block for
     /// another app (Prism) to tap -- see audio_bus.rs. Clouds didn't
     /// publish this before; it produces real audible output just
@@ -162,6 +164,7 @@ impl Params {
             ext_feedback: modbus.register("Clouds: Feedback"),
             ext_reverb: modbus.register("Clouds: Reverb"),
             monitor_history: Mutex::new(VecDeque::with_capacity(MONITOR_LEN)),
+            grain_view: Mutex::new((0, [crate::clouds_ffi::GrainView::default(); crate::clouds_ffi::MAX_GRAINS])),
             bus_out: audio_bus.register("Clouds"),
             mix_level,
             ext_mix_level,
@@ -257,35 +260,6 @@ impl CloudsApp {
             expanded: [true; NUM_GROUPS],
             kit: PlayKit::new(kit_config(), !cfg!(test)),
         }
-    }
-
-    /// Grains as the settings describe them: POSITION places the cloud in the
-    /// buffer, TEXTURE scatters it, SIZE sets how long each lives and how wide
-    /// it is drawn, DENSITY how many are alive, PITCH where they sit. The
-    /// granulator itself doesn't report its grains, so this is the model the
-    /// settings define, advanced by the clock; it is labelled as such.
-    fn grain_cloud(&self) -> Vec<[f32; 4]> {
-        let p = &self.params;
-        let (pos, size, dens, tex, pitch) = (p.position.get(), p.size.get(), p.density.get(), p.texture.get(), p.pitch.get());
-        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f32()).unwrap_or(0.0);
-        let hash = |a: u32, b: u32| -> f32 {
-            let mut h = a.wrapping_mul(0x9E37_79B1) ^ b.wrapping_mul(0x85EB_CA6B);
-            h ^= h >> 15;
-            h = h.wrapping_mul(0x2C1B_3C6D);
-            h ^= h >> 13;
-            (h & 0xFFFF) as f32 / 65535.0
-        };
-        let n = (3.0 + dens * 29.0) as u32;
-        let life = 0.15 + size * 0.85;
-        (0..n)
-            .filter_map(|k| {
-                let ph = t / life + k as f32 / n as f32;
-                let (cycle, age) = (ph.floor() as u32, ph.fract());
-                let x = (pos + (hash(k, cycle) - 0.5) * (0.04 + tex * 0.9)).clamp(0.0, 1.0);
-                let y = (0.5 - (pitch - 0.5) * 0.6 + (hash(cycle, k + 77) - 0.5) * (0.2 + tex * 0.6)).clamp(0.05, 0.95);
-                Some([x, y, 0.1 + size * 0.9, (age * std::f32::consts::PI).sin()])
-            })
-            .collect()
     }
 
     fn source_count(&self) -> usize {
@@ -641,7 +615,11 @@ impl App for CloudsApp {
                 graph: 7,
                 leds: vec![0x2ee66b, 0xffd23f, 0xffa21f, 0xff4a3a],
                 led_active: mode as i32,
-                grains: self.grain_cloud(),
+                // The engine's own grains: where they read, how long, which side, how far through.
+                grains: {
+                    let v = self.params.grain_view.lock().unwrap();
+                    v.1[..v.0].iter().map(|g| [g.position, 1.0 - g.pan, (g.length * 8.0).clamp(0.05, 1.0), 1.0 - (g.age * 2.0 - 1.0).abs()]).collect()
+                },
                 curve: Vec::new(),
                 curve_hi: [-1.0, -1.0],
                 extras: Vec::new(),
@@ -649,7 +627,7 @@ impl App for CloudsApp {
                 title: PLAYBACK_MODE_NAMES[mode].to_string(),
                 layer: col.layer,
                 trace,
-                tag_left: "GRAIN MODEL".into(),
+                tag_left: format!("{} GRAINS", self.params.grain_view.lock().unwrap().0),
                 tag_right: if frozen { "FROZEN" } else { "LIVE" }.into(),
                 dials: col.dials,
                 footer: if frozen { "FREEZE ON".into() } else { String::new() },
@@ -819,6 +797,10 @@ impl AudioProcessor for CloudsProcessor {
         self.output_mono.clear();
         self.output_mono.resize(frames, 0.0);
         self.granulator.render(&self.input_mono, &mut self.output_mono, sample_rate, &params);
+        if let Ok(mut v) = self.params.grain_view.try_lock() {
+            let n = self.granulator.grains(&mut v.1);
+            v.0 = n;
+        }
 
         {
             let mut hist = self.params.monitor_history.lock().unwrap();

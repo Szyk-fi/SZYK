@@ -88,6 +88,10 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-02: Claude: nine-row menus, real Clouds grains, pad map, keyboard and wrench icons
+- Changed: plain menus show 9 rows (were 5) with group rules and clear MORE ABOVE/BELOW markers (`device_frame.slint`, `slint_home_live.rs`); `vendor/bridge/clouds_bridge.cc` (+`#define private public` for read-only access) and `src/clouds_ffi.rs` expose the granular player's live grains, shown on Clouds (no more modelled grains); Rove screen shows the 16 pads as lit (`rove_screen.slint`); Keyboard and System tile icons (`home_tiles.slint`).
+- Notes: the vendored bridge file is shared; Max to confirm. Clouds shows grains only in Granular mode (the other modes use other players).
+
 ### 2026-11-02: Claude: scrolling menus, #FFDA8A accent, Stages/Tides/Streams/Warps pictures
 - Changed: every app's `expanded: [true; N]` and group rows no longer collapse (menus just scroll; sed over `src/apps/*.rs`, plus four R1 tests rewritten to walk the rows); `src/app.rs` stable menu window (no re-centring jump), `RoveExtra.curve/curve_hi/extras` (shared; Max to confirm); `src/theme.rs` default accent #FFDA8A; Apps tile is four equal outlines; `mi_kit::Model` hook: Tides (shape from Slope/Shape/Smoothness, filled, 2 cycles), Stages (segment chain from the sliders and pots, playing segment in the accent), Streams (A and B level bars), Warps (carrier and modulator dimmer behind the output; vocoder band bars) following the boards; Warps' internal oscillator is now on by default so it sounds on its own.
 - Status: full suite passes except two load-flaky tests (Norns, O&C) that pass alone.

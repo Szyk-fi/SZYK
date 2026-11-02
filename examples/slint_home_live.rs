@@ -127,6 +127,7 @@ const APPS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/apps");
 /// Five 44px rows leave room for scroll hints and dedicated panel toolbars.
 /// The selected row stays in the app's existing window; no settings are dropped.
 const VISIBLE_ROWS: usize = 5;
+const WIDE_MENU_ROWS: usize = 9;
 const HOME_VISIBLE_ROWS: usize = 6;
 const HOME_TILES: usize = 8;
 
@@ -1167,7 +1168,7 @@ slint::slint! {
                 width: parent.width - 36px;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 kicker: root.rove-kicker; title: root.rove-title; layer: root.rove-layer;
-                trace-path: root.rove-trace-path; fill-path: root.rove-fill-path; dim-path: root.rove-dim-path; fill-alpha: root.rove-fill-alpha; accent-path: root.rove-accent-path; leds: root.rove-leds; led-active: root.rove-led-active; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
+                trace-path: root.rove-trace-path; fill-path: root.rove-fill-path; dim-path: root.rove-dim-path; pads: root.live-pad-colors; fill-alpha: root.rove-fill-alpha; accent-path: root.rove-accent-path; leds: root.rove-leds; led-active: root.rove-led-active; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
                 dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
                 footer: root.rove-footer; level: root.rove-level; level-text: root.rove-level-text;
                 dial-edited(i, delta) => { root.play-dial-edited(i, delta); }
@@ -5430,11 +5431,13 @@ fn main() {
             // whatever app was active before.
             ui.set_active_app_name(apps_ref[idx].0.as_str().into());
             let app_name = apps_ref[idx].0.clone();
+            // A plain menu has the whole screen: show many rows. Instrument screens keep a short list.
+            let visible_rows = if ui.get_active_kind() == 0 { WIDE_MENU_ROWS } else { VISIBLE_ROWS };
             let app = &mut apps_ref[idx].1;
             push2_ui.prepare(&app_name, app.as_mut(), &mut input);
             if let Some((target, row, delta)) = parameter_touch {
                 if target == idx {
-                    let (_, selected, _, _) = app.slint_windowed_rows(VISIBLE_ROWS);
+                    let (_, selected, _, _) = app.slint_windowed_rows(visible_rows);
                     input.navigation_steps += row - selected as i32;
                     input.knob2 += delta;
                     input.knob1_press |= delta == 0 && row >= 0; // one tap selects and activates
@@ -5445,8 +5448,8 @@ fn main() {
             push2_ui.present(&app_name, Some(app.as_mut()));
 
             apply_scale_visual(&ui, app.slint_scale_info());
-            let (rows, selected_in_window, more_above, more_below) = app.slint_windowed_rows(VISIBLE_ROWS);
-            let levels = app.slint_levels(VISIBLE_ROWS);
+            let (rows, selected_in_window, more_above, more_below) = app.slint_windowed_rows(visible_rows);
+            let levels = app.slint_levels(visible_rows);
             let names: Vec<slint::SharedString> = rows.iter().map(|(n, _, _)| n.as_str().into()).collect();
             let values: Vec<slint::SharedString> = rows.iter().map(|(_, v, _)| v.as_str().into()).collect();
             let is_group: Vec<bool> = rows.iter().map(|(_, _, g)| *g).collect();

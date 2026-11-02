@@ -23,6 +23,7 @@ const CLOUDS_SAMPLE_RATE: f32 = 32000.0;
 unsafe extern "C" {
     fn clouds_processor_create() -> *mut c_void;
     fn clouds_processor_destroy(handle: *mut c_void);
+    fn clouds_processor_grains(handle: *mut c_void, out: *mut f32, max_grains: c_int) -> c_int;
     #[allow(clippy::too_many_arguments)]
     fn clouds_processor_render(
         handle: *mut c_void,
@@ -72,7 +73,35 @@ pub struct Granulator {
 // thread.
 unsafe impl Send for Granulator {}
 
+/// The most grains Clouds can play at once.
+pub const MAX_GRAINS: usize = 64;
+
+/// One live grain as the engine reports it.
+#[derive(Clone, Copy, Default)]
+pub struct GrainView {
+    /// Where it reads from in the buffer, 0 (oldest) to 1 (newest).
+    pub position: f32,
+    /// Its length as a fraction of the buffer.
+    pub length: f32,
+    /// 0 just started, 1 finished.
+    pub age: f32,
+    /// 0 left, 1 right.
+    pub pan: f32,
+    pub gain: f32,
+}
+
 impl Granulator {
+    /// The grains playing now (Granular mode only), copied into `out`
+    /// without allocating; returns how many.
+    pub fn grains(&self, out: &mut [GrainView; MAX_GRAINS]) -> usize {
+        let mut raw = [0.0f32; MAX_GRAINS * 5];
+        let n = unsafe { clouds_processor_grains(self.handle, raw.as_mut_ptr(), MAX_GRAINS as c_int) }.clamp(0, MAX_GRAINS as c_int) as usize;
+        for (i, g) in out.iter_mut().take(n).enumerate() {
+            *g = GrainView { position: raw[i * 5], length: raw[i * 5 + 1], age: raw[i * 5 + 2], pan: raw[i * 5 + 3], gain: raw[i * 5 + 4] };
+        }
+        n
+    }
+
     pub fn new() -> Self {
         let handle = unsafe { clouds_processor_create() };
         Self { handle, in_interleaved: Vec::new(), out_interleaved: Vec::new() }

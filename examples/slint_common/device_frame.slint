@@ -56,8 +56,8 @@ export component ParamListColumn inherits Rectangle {
             // hint line above the F bar says it now (App::hint).
             height: root.more-above ? 18px : 0px;
             Text {
-                text: root.more-above ? "↑" : "";
-                color: root.accent; font-size: 12px; horizontal-alignment: right;
+                text: root.more-above ? (root.wide ? "▲  MORE ABOVE" : "↑") : "";
+                color: root.accent; font-size: root.wide ? 12px : 12px; letter-spacing: root.wide ? 1.5px : 0px; horizontal-alignment: root.wide ? center : right;
                 TouchArea { clicked => { root.row-picked(-1); } }
             }
         }
@@ -72,9 +72,9 @@ export component ParamListColumn inherits Rectangle {
                 padding-left: row.group ? 8px : 14px; padding-right: 14px; spacing: 12px;
                 Text {
                     text: name; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px;
-                    color: row.group ? root.ink.with-alpha(0.5) : row.selected ? root.accent : root.ink;
-                    font-family: "Space Grotesk"; font-size: row.group ? 12px : 18px;
-                    letter-spacing: row.group ? 2px : 0px;
+                    color: row.group ? root.ink.with-alpha(0.62) : row.selected ? root.accent : root.ink;
+                    font-family: "Space Grotesk"; font-size: row.group ? 13px : 18px;
+                    letter-spacing: row.group ? 2.5px : 0px;
                     font-weight: row.selected || row.group ? 600 : 400;
                     overflow: elide;
                 }
@@ -85,6 +85,7 @@ export component ParamListColumn inherits Rectangle {
                     font-family: "JetBrains Mono"; font-size: 15px; overflow: elide;
                 }
             }
+            if root.wide && row.group : Rectangle { x: 14px; y: parent.height - 2px; width: parent.width - 28px; height: 1px; background: root.ink.with-alpha(0.22); }
             if !root.wide : VerticalLayout {
                 padding-left: row.group || root.big-text ? 8px : 14px;
                 padding-right: 95px;
@@ -139,11 +140,13 @@ export component ParamListColumn inherits Rectangle {
         Rectangle { vertical-stretch: 1; }
         Text {
             height: root.big-text ? 18px : 24px;
-            text: root.big-text ? (root.more-below ? "↓ MORE APPS" : "R1 OPEN") :
+            text: root.wide ? (root.more-below ? "▼  MORE BELOW" : "") : root.big-text ? (root.more-below ? "↓ MORE APPS" : "R1 OPEN") :
                 (root.selected-row < root.row-values.length && root.row-values[root.selected-row] != "" ? root.row-values[root.selected-row] : "R1 SELECT  ·  ◀ ▶ ADJUST") + (root.more-below ? "  ↓" : "");
-            color: root.ink.with-alpha(0.72);
+            color: root.wide ? root.accent : root.ink.with-alpha(0.72);
+            horizontal-alignment: root.wide ? center : left;
+            letter-spacing: root.wide ? 1.5px : 0px;
             font-family: "JetBrains Mono";
-            font-size: root.big-text ? 10px : 9px;
+            font-size: root.wide ? 12px : root.big-text ? 10px : 9px;
             wrap: word-wrap; overflow: elide;
             vertical-alignment: center;
             TouchArea { enabled: root.more-below; clicked => { root.row-picked(root.row-names.length); } }

@@ -11,10 +11,20 @@
 // window_shape aren't set here because GranularProcessor derives them
 // itself from density/texture inside Prepare().
 
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
+// Read-only access to the granular player's grains for the screen's
+// visualiser (nothing here writes to the DSP's state).
+#define private public
+#define protected public
 #include "clouds/dsp/granular_processor.h"
+#undef private
+#undef protected
 
 namespace {
 
@@ -117,6 +127,33 @@ void clouds_processor_render(
     dst += chunk * 2;
     remaining -= chunk;
   }
+}
+
+// What the granular player is doing right now, for the screen. Writes up to
+// `max_grains` grains of 5 floats each into `out`:
+//   position in the buffer 0..1, length as a fraction of the buffer,
+//   age 0..1, pan 0 (left)..1 (right), gain.
+// Returns how many. Only the Granular mode plays grains; the other modes
+// report none.
+int clouds_processor_grains(void* handle, float* out, int max_grains) {
+  Handle* h = static_cast<Handle*>(handle);
+  if (h->processor.playback_mode() != clouds::PLAYBACK_MODE_GRANULAR) return 0;
+  float size = static_cast<float>(h->processor.buffer_16_[0].size());
+  if (size < 1.0f) return 0;
+  int n = 0;
+  for (int i = 0; i < clouds::kMaxNumGrains && n < max_grains; ++i) {
+    const clouds::Grain& g = h->processor.player_.grains_[i];
+    if (!g.active_) continue;
+    float total = g.gain_l_ + g.gain_r_;
+    float* o = out + n * 5;
+    o[0] = std::min(1.0f, std::max(0.0f, g.first_sample_ / size));
+    o[1] = std::min(1.0f, std::max(0.0f, g.width_ / size));
+    o[2] = std::min(1.0f, std::max(0.0f, g.envelope_phase_ * 0.5f));
+    o[3] = total > 0.0f ? g.gain_r_ / total : 0.5f;
+    o[4] = std::max(g.gain_l_, g.gain_r_);
+    ++n;
+  }
+  return n;
 }
 
 }  // extern "C"

@@ -83,6 +83,7 @@ export component RoveScreen inherits Rectangle {
     in property <float> fill-alpha: 0.85;
     in property <string> accent-path;
     in property <[color]> leds;
+    in property <[color]> pads;
     in property <int> led-active: -1;
     in property <string> tag-left;
     in property <string> tag-right;
@@ -157,6 +158,15 @@ export component RoveScreen inherits Rectangle {
                     width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
                     commands: root.accent-path;
                     stroke: root.accent; stroke-width: 3.5px; stroke-line-join: round; fill: transparent;
+                }
+            }
+            // The 16 pads as they are lit right now (held, or lit by the app).
+            Rectangle {
+                x: 12px; y: parent.height - 40px; width: 32px; height: 32px;
+                for c[i] in root.pads : Rectangle {
+                    property <bool> lit: c != #232323 && c != #000000 && c != transparent;
+                    x: mod(i, 4) * 8px; y: floor(i / 4) * 8px; width: 6px; height: 6px; border-radius: 1px;
+                    background: self.lit ? c : root.ink.with-alpha(0.14);
                 }
             }
             // The module's coloured selector: one LED per choice, the chosen one lit.
