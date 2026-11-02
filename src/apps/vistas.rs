@@ -1831,22 +1831,39 @@ impl App for VistasApp {
         self.draw_scape(f);
     }
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        // Playing: the Rove screen. The picture (graph 52): the four layers'
+        // levels as rows on the left, the last chords as note dots on the right.
+        if self.kit.menu {
+            return crate::app::SlintExtra::None;
+        }
         self.pull_history();
         let n=self.p.chord_n.load(Ordering::Relaxed).min(6);
         let notes:Vec<u8>=(0..n).map(|i|self.p.chord[i].load(Ordering::Relaxed)).collect();
         let chord=if n>0 {chord_name(self.p.chord_root.load(Ordering::Relaxed),&notes)} else {"Ready to compose".into()};
-        let mut points=Vec::new();
+        let mut grains=Vec::new();
         for (i,(notes,count,_,_)) in self.hist.iter().rev().take(6).enumerate() {
-            for &note in notes.iter().take(*count) {points.extend_from_slice(&[i as f32, note as f32]);}
+            for &note in notes.iter().take(*count) {grains.push([i as f32, note as f32, 0.0, 0.0]);}
         }
-        crate::app::SlintExtra::Studio(crate::app::StudioExtra {
-            kind:1,title:chord,
-            subtitle:format!("{} / {} / {}",MOODS[self.step_of(C_MOOD)].0,NOTE_NAMES[self.step_of(C_ROOT)],MODE_NAMES[self.step_of(C_MODE)]),
-            detail:format!("{} · Chord {}/8 · {} notes",if self.playing(){"Playing"}else{"Stopped"},self.p.chord_step.load(Ordering::Relaxed)+1,n),
-            labels:LAYER_NAMES.iter().map(|s|s.to_string()).collect(),
-            values:(0..LAYERS).map(|i|TIMBRE_NAMES[i][self.step_of(timbre_ctl(i))].to_string()).collect(),
-            levels:(0..LAYERS).map(|i|self.p.meters[i].get().clamp(0.,1.)).collect(),
-            wave:Vec::new(),points,progress:self.p.progress.get(),peak:self.p.peak.get(),
+        let col=self.kit.column(self);
+        let peak=self.p.peak.get().clamp(0.0,1.0);
+        let db=if peak>0.0001 {20.0*peak.log10()} else {-60.0};
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 52,
+            curve: (0..LAYERS).map(|i| [i as f32, self.p.meters[i].get().clamp(0.,1.)]).collect(),
+            curve_hi: [self.p.progress.get(), 0.0],
+            grains,
+            kicker: format!("{} \u{B7} GENERATIVE SCAPE", SCAPES[self.scape].0.to_uppercase()),
+            title: chord,
+            layer: col.layer,
+            tag_left: format!("{} / {} / {}", MOODS[self.step_of(C_MOOD)].0, NOTE_NAMES[self.step_of(C_ROOT)], MODE_NAMES[self.step_of(C_MODE)]).to_uppercase(),
+            tag_right: format!("{} \u{B7} CHORD {}/8", if self.playing() {"PLAYING"} else {"STOPPED"}, self.p.chord_step.load(Ordering::Relaxed)+1),
+            dials: col.dials,
+            footer: (0..LAYERS).map(|i| format!("{} {}", LAYER_NAMES[i], TIMBRE_NAMES[i][self.step_of(timbre_ctl(i))])).collect::<Vec<_>>().join(" \u{B7} "),
+            level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
+            level_text: format!("{db:.1} dB"),
+            picture_height: 180,
+            tall: true,
+            ..Default::default()
         })
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
@@ -1911,11 +1928,12 @@ mod tests {
     #[test]
     fn native_composer_panel_follows_sounding_chords_and_layer_meters() {
         let mut a=app();let mut p=a.audio_processor().unwrap();play(&mut a);render(&mut p,2.);
-        let crate::app::SlintExtra::Studio(view)=a.slint_extra() else {panic!("native composer panel")};
-        assert_eq!(view.labels.len(),5);assert_eq!(view.values.len(),5);
-        assert!(!view.points.is_empty());assert!(view.levels.iter().any(|v|*v>0.));
-        assert!(view.peak>0.);assert!(view.detail.contains("Playing"));
-        assert!(view.points.chunks_exact(2).all(|p|p[1]>0.&&p[1]<128.));
+        let crate::app::SlintExtra::Rove(view)=a.slint_extra() else {panic!("the Rove screen")};
+        assert_eq!(view.graph,52);
+        assert_eq!(view.curve.len(),LAYERS);assert!(view.curve.iter().any(|v|v[1]>0.));
+        assert!(!view.grains.is_empty());assert!(view.grains.iter().all(|g|g[1]>0.&&g[1]<128.));
+        assert!(view.level>0.);assert!(view.tag_right.contains("PLAYING"));
+        assert_eq!(view.dials.len(),4);
     }
 
     #[test]

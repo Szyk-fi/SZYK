@@ -800,7 +800,34 @@ impl App for BlackHoleApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        crate::app::SlintExtra::BlackHole(self.output_visual())
+        // Playing: the Rove screen, the block's processed output as the picture.
+        if self.kit.menu {
+            return crate::app::SlintExtra::None;
+        }
+        let algo = self.algo();
+        let (category_name, _) = algo_category(algo);
+        let raw = self.params.waveform_snapshot.lock().unwrap().clone();
+        let stride = (raw.len() / 240).max(1);
+        let trace: Vec<f32> = raw.iter().step_by(stride).take(240).copied().collect();
+        let peak = raw.iter().fold(0.0f32, |m, v| m.max(v.abs())).clamp(0.0, 1.0);
+        let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
+        let col = self.kit.column(self);
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 0,
+            trace,
+            kicker: format!("{} \u{B7} EFFECT", category_name.to_uppercase()),
+            title: ALGORITHMS[algo].name.to_string(),
+            layer: col.layer,
+            tag_left: "OUTPUT".into(),
+            tag_right: if self.params.clip.load(Ordering::Relaxed) { "CLIPPING".into() } else { "SCOPE".into() },
+            dials: col.dials,
+            footer: self.kit_line(),
+            level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
+            level_text: format!("{db:.1} dB"),
+            picture_height: 180,
+            tall: true,
+            ..Default::default()
+        })
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

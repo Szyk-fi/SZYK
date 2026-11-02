@@ -895,6 +895,37 @@ impl App for HydraApp {
         }
         Text::new(&format!("page: {}   pads: notes   F2: layer   R1: menu", BANK_NAMES[self.bank % BANKS.len()]), Point::new(16, 340), small).draw(f).ok();
     }
+    fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        // Playing: the Rove screen, the output as the picture.
+        if self.kit.menu {
+            return crate::app::SlintExtra::None;
+        }
+        if let Ok(s) = self.sh.scope.try_lock() {
+            self.scope.copy_from_slice(&s);
+        }
+        let stride = (self.scope.len() / 240).max(1);
+        let trace: Vec<f32> = self.scope.iter().step_by(stride).take(240).map(|v| v.clamp(-1.0, 1.0)).collect();
+        let peak = self.sh.peak.get().clamp(0.0, 1.0);
+        let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
+        let col = self.kit.column(self);
+        let preset = &self.lib.presets[self.cur];
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 0,
+            trace,
+            kicker: format!("{} \u{B7} POLYSYNTH", preset.category.to_uppercase()),
+            title: format!("{}{}", preset.name, self.star()),
+            layer: col.layer,
+            tag_left: "OUTPUT".into(),
+            tag_right: format!("{} VOICES", self.sh.active.load(Ordering::Relaxed)),
+            dials: col.dials,
+            footer: self.kit_line(),
+            level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
+            level_text: format!("{db:.1} dB"),
+            picture_height: 180,
+            tall: true,
+            ..Default::default()
+        })
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.menu_rows()
     }

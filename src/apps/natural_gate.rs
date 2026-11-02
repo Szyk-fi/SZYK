@@ -739,26 +739,32 @@ impl App for NaturalGateApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        const PANEL_W: f32 = 125.0;
-        const PANEL_H: f32 = 90.0;
+        // Playing: the Rove screen. The picture (graph 53): each channel's
+        // envelope history as its own lane, the gate's opening as the fill,
+        // a hit as a flash at the right edge.
+        if self.kit.menu {
+            return crate::app::SlintExtra::None;
+        }
         let v = self.output_visual();
-        let to_curve = |samples: &[f32]| {
-            if samples.len() >= 2 {
-                let (mid_x, mid_y, length, angle_deg) = crate::app::polyline_segments(samples, PANEL_W, PANEL_H, false);
-                crate::app::CurveSegments { mid_x, mid_y, length, angle_deg }
-            } else {
-                crate::app::CurveSegments::default()
-            }
-        };
-        crate::app::SlintExtra::NaturalGate(crate::app::NaturalGateExtra {
-            ch1_trace: to_curve(&v.channels[0].envelope_trace),
-            ch1_now: v.channels[0].envelope_now,
-            ch1_open: v.channels[0].gate_open_now,
-            ch1_hit: v.channels[0].hit_flash,
-            ch2_trace: to_curve(&v.channels[1].envelope_trace),
-            ch2_now: v.channels[1].envelope_now,
-            ch2_open: v.channels[1].gate_open_now,
-            ch2_hit: v.channels[1].hit_flash,
+        let col = self.kit.column(self);
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 53,
+            trace: v.channels[0].envelope_trace.clone(),
+            extras: vec![v.channels[1].envelope_trace.clone()],
+            curve_hi: [v.channels[0].gate_open_now, v.channels[1].gate_open_now],
+            grains: vec![[v.channels[0].envelope_now, if v.channels[0].hit_flash { 1.0 } else { 0.0 }, v.channels[1].envelope_now, if v.channels[1].hit_flash { 1.0 } else { 0.0 }]],
+            kicker: "DUAL LOWPASS GATE".into(),
+            title: "Natural Gate".into(),
+            layer: col.layer,
+            tag_left: "CHANNEL 1".into(),
+            tag_right: "CHANNEL 2".into(),
+            dials: col.dials,
+            footer: self.kit_line(),
+            level: v.channels[0].envelope_now.max(v.channels[1].envelope_now),
+            level_text: format!("{:.0}% \u{B7} {:.0}%", v.channels[0].envelope_now * 100.0, v.channels[1].envelope_now * 100.0),
+            picture_height: 180,
+            tall: true,
+            ..Default::default()
         })
     }
 

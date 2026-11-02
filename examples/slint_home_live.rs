@@ -4069,7 +4069,7 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
     let mut accent = String::new();
     let mut dim = String::new();
     let n = trace.len();
-    if n < 4 && !(8..=48).contains(&kind) {
+    if n < 4 && !(8..=60).contains(&kind) {
         return ("M 0 80 L 760 80".into(), String::new(), accent, dim);
     }
     let n = n.max(4);
@@ -4183,6 +4183,104 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
                         let _ = write!(accent, "L {:.1} {:.1} ", b.0, b.1);
                     }
                 }
+            }
+        }
+        50 => {
+            // Dexed: the six operators' output levels as columns on the left,
+            // the output waveform on the right.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
+            let ops = r.curve.len().max(1) as f32;
+            let colw = 270.0 / ops;
+            for (i, p) in r.curve.iter().enumerate() {
+                let bh = (p[1].clamp(0.0, 1.0) * (h - 40.0)).max(2.0);
+                rect(&mut fill, 10.0 + i as f32 * colw + 4.0, h - 14.0 - bh, colw - 8.0, bh);
+                let _ = write!(dim, "M {:.1} {:.1} L {:.1} {:.1} ", 10.0 + i as f32 * colw + 4.0, h - 14.0, 10.0 + (i as f32 + 1.0) * colw - 4.0, h - 14.0);
+            }
+            let (x0, x1) = (300.0, w - 10.0);
+            for (i, v) in trace.iter().enumerate() {
+                let x = x0 + i as f32 * (x1 - x0) / (n - 1) as f32;
+                let y = h / 2.0 - (v * gain).clamp(-1.0, 1.0) * (h / 2.0 - 12.0);
+                let _ = write!(stroke, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+            }
+            let _ = write!(dim, "M {x0:.1} {:.1} L {x1:.1} {:.1} ", h / 2.0, h / 2.0);
+        }
+        51 => {
+            // Starlab: the tank's output across the picture, the LFO as a ring
+            // on the right (its phase a dot, its value the dot's size), the
+            // tank's energy as the ring's fill.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
+            let (x0, x1) = (0.0, w - 170.0);
+            for (i, v) in trace.iter().enumerate() {
+                let x = x0 + i as f32 * (x1 - x0) / (n - 1) as f32;
+                let y = h / 2.0 - (v * gain).clamp(-1.0, 1.0) * (h / 2.0 - 12.0);
+                let _ = write!(stroke, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+            }
+            let _ = write!(dim, "M {x0:.1} {:.1} L {x1:.1} {:.1} ", h / 2.0, h / 2.0);
+            let (cx, cy) = (w - 85.0, h / 2.0);
+            let ring = |s: &mut String, rr: f32| {
+                let _ = write!(s, "M {:.1} {cy:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {cy:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {cy:.1} Z ", cx - rr, cx + rr, cx - rr);
+            };
+            let rmax = h / 2.0 - 14.0;
+            ring(&mut dim, rmax);
+            let energy = r.extras.first().and_then(|e| e.first()).copied().unwrap_or(0.0).clamp(0.0, 1.0);
+            if energy > 0.01 { ring(&mut fill, rmax * energy.sqrt()); }
+            let a = r.curve_hi[0].rem_euclid(1.0) * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
+            let (px, py) = (cx + rmax * a.cos(), cy + rmax * a.sin());
+            let pr = 4.0 + r.curve_hi[1].abs().clamp(0.0, 1.0) * 5.0;
+            let _ = write!(accent, "M {:.1} {py:.1} A {pr:.1} {pr:.1} 0 1 0 {:.1} {py:.1} A {pr:.1} {pr:.1} 0 1 0 {:.1} {py:.1} Z ", px - pr, px + pr, px - pr);
+        }
+        52 => {
+            // Vistas: the four layers' levels as rows on the left, the last
+            // six chords as note dots on the right (newest at the right edge),
+            // the progress through the chord as a line under them.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
+            let rows = r.curve.len().max(1) as f32;
+            let rh = (h - 24.0) / rows;
+            for (i, p) in r.curve.iter().enumerate() {
+                let y = 12.0 + i as f32 * rh;
+                let _ = write!(dim, "M 8 {:.1} L 260 {:.1} ", y + rh - 6.0, y + rh - 6.0);
+                rect(&mut fill, 8.0, y + 4.0, 252.0 * p[1].clamp(0.0, 1.0), rh - 10.0);
+            }
+            let (x0, x1) = (300.0, w - 12.0);
+            let _ = write!(dim, "M {x0:.1} 12 L {x0:.1} {:.1} ", h - 12.0);
+            for g in grains {
+                let x = x1 - g[0] * (x1 - x0) / 6.0;
+                let y = h - 12.0 - ((g[1] - 36.0) / 48.0).clamp(0.0, 1.0) * (h - 24.0);
+                let rr = if g[0] < 0.5 { 5.0 } else { 3.5 };
+                let _ = write!(if g[0] < 0.5 { &mut accent } else { &mut fill }, "M {:.1} {y:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {y:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {y:.1} Z ", x - rr, x + rr, x - rr);
+            }
+            let px = x0 + r.curve_hi[0].clamp(0.0, 1.0) * (x1 - x0);
+            let _ = write!(stroke, "M {x0:.1} {:.1} L {px:.1} {:.1} ", h - 4.0, h - 4.0);
+        }
+        53 => {
+            // Natural Gate: two lanes, one per channel: the envelope's history
+            // as a filled curve, the gate's opening now as a bar at the right,
+            // a hit as a flash.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
+            let lane_h = (h - 12.0) / 2.0;
+            let flash = r.grains.first().copied().unwrap_or([0.0; 4]);
+            let lanes: Vec<&Vec<f32>> = std::iter::once(&r.trace).chain(r.extras.iter()).collect();
+            for (c, env) in lanes.iter().enumerate().take(2) {
+                let top = 4.0 + c as f32 * (lane_h + 4.0);
+                let base = top + lane_h - 4.0;
+                let x1 = w - 40.0;
+                let _ = write!(dim, "M 0 {base:.1} L {x1:.1} {base:.1} ");
+                if env.len() >= 2 {
+                    let _ = write!(fill, "M 0 {base:.1} ");
+                    for (i, v) in env.iter().enumerate() {
+                        let x = i as f32 * x1 / (env.len() - 1) as f32;
+                        let _ = write!(fill, "L {x:.1} {:.1} ", base - v.clamp(0.0, 1.0) * (lane_h - 8.0));
+                    }
+                    let _ = write!(fill, "L {x1:.1} {base:.1} Z ");
+                }
+                let open = r.curve_hi[c].clamp(0.0, 1.0);
+                let _ = write!(dim, "M {:.1} {top:.1} L {:.1} {base:.1} L {:.1} {base:.1} L {:.1} {top:.1} Z ", w - 30.0, w - 30.0, w - 10.0, w - 10.0);
+                rect(&mut fill, w - 30.0, base - open * (lane_h - 4.0), 20.0, open * (lane_h - 4.0));
+                if flash[1 + c * 2] > 0.5 { rect(&mut accent, w - 30.0, top, 20.0, lane_h - 4.0); }
             }
         }
         10 => {

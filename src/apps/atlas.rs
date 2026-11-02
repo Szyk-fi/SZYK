@@ -29,7 +29,7 @@
 //! hand-editable (the format is docs/SYNTH_PLATFORM.md).
 
 use crate::app::play_kit::{self as kit, KitConfig, Knob, Layer, PlayHost, PlayKit, Routes};
-use crate::app::{App, AtlasExtra, Input};
+use crate::app::{App, Input};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
 use crate::display::FrameBuffer;
@@ -1346,24 +1346,32 @@ impl App for AtlasApp {
         self.list.selected
     }
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        crate::app::SlintExtra::Atlas(AtlasExtra {
-            name: self.value(C_PRESET),
-            category: self.patch.category.to_uppercase(),
-            description: self.patch.description.clone(),
-            index: format!("{}/{}", self.preset + 1, self.library.len()),
-            macro_names: MACRO_NAMES.iter().map(|s| title_case(s)).collect(),
-            macro_values: (0..N_MACROS).map(|k| self.s.macros[k].get()).collect(),
-            macro_used: (0..N_MACROS).map(|k| self.macro_used(k)).collect(),
-            morph: self.s.morph(),
-            states: self.s.n_states.load(Ordering::Relaxed),
-            morph_label: self.morph_label(),
-            spectrum_view: self.patch.visual != "scope",
-            spectrum: self.spectrum(),
-            scope: self.scope(),
-            voices: format!("{} of {} voices", self.s.active_voices.load(Ordering::Relaxed), self.fit().min(self.s.b(B::Voices).round() as usize).min(self.poly.max(1))),
-            load: self.s.load.get(),
-            depth: DEPTHS[self.depth].into(),
-            status: self.status.clone(),
+        // Playing: the Rove screen. The preset's own view: a spectrum of the
+        // output (bars) or its scope, as the patch asks.
+        if self.kit.menu {
+            return crate::app::SlintExtra::None;
+        }
+        let spectrum_view = self.patch.visual != "scope";
+        let col = self.kit.column(self);
+        let peak = self.wave().iter().fold(0.0f32, |m, x| m.max(x.abs())).clamp(0.0, 1.0);
+        let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
+        let voices = format!("{} OF {} VOICES", self.s.active_voices.load(Ordering::Relaxed), self.fit().min(self.s.b(B::Voices).round() as usize).min(self.poly.max(1)));
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: if spectrum_view { 10 } else { 0 },
+            curve: if spectrum_view { self.spectrum().iter().enumerate().map(|(i, v)| [i as f32, *v]).collect() } else { Vec::new() },
+            trace: if spectrum_view { Vec::new() } else { self.scope() },
+            kicker: format!("{} \u{B7} {}", self.patch.category.to_uppercase(), DEPTHS[self.depth].to_uppercase()),
+            title: self.value(C_PRESET),
+            layer: col.layer,
+            tag_left: format!("PRESET {}/{}", self.preset + 1, self.library.len()),
+            tag_right: voices,
+            dials: col.dials,
+            footer: if self.status.is_empty() { self.patch.description.clone() } else { self.status.clone() },
+            level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
+            level_text: format!("{db:.1} dB"),
+            picture_height: 180,
+            tall: true,
+            ..Default::default()
         })
     }
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

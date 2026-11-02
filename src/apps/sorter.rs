@@ -1037,9 +1037,17 @@ impl App for Sorter {
         true
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        // The Rove screen around Sorter's own map; FULL takes it to the whole screen.
         let mut fb = FrameBuffer::new();
         self.draw(&mut fb);
-        kit::screen_extra(&fb)
+        SlintExtra::Rove(crate::app::RoveExtra {
+            kicker: "SAMPLE SORTER".into(),
+            title: "Sorter".into(),
+            screen: Some((kit::frame_rgba(&fb), crate::display::WIDTH as u32, crate::display::HEIGHT as u32)),
+            picture_height: 380,
+            tall: true,
+            ..Default::default()
+        })
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         let es = self.s.entries.lock().unwrap_or_else(|p| p.into_inner());

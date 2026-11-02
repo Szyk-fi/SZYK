@@ -661,9 +661,24 @@ impl App for OrcaApp {
         self.draw_side(f);
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        // The Rove screen around Orca's own grid (its pixels, shown tall);
+        // FULL takes the grid to the whole screen.
         let mut fb = FrameBuffer::new();
         self.draw(&mut fb);
-        kids_kit::screen_extra(&fb)
+        let col = (!self.kit.menu).then(|| self.kit.column(self));
+        SlintExtra::Rove(crate::app::RoveExtra {
+            kicker: "LIVECODING SEQUENCER".into(),
+            title: "Orca".into(),
+            layer: col.as_ref().map(|c| c.layer.clone()).unwrap_or_default(),
+            tag_left: self.kit_line().to_uppercase(),
+            tag_right: if self.p.clock.running() { "RUNNING".into() } else { "STOPPED".into() },
+            dials: col.map(|c| c.dials).unwrap_or_default(),
+            footer: self.status.clone(),
+            screen: Some((kids_kit::frame_rgba(&fb), crate::display::WIDTH as u32, crate::display::HEIGHT as u32)),
+            picture_height: 380,
+            tall: true,
+            ..Default::default()
+        })
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()

@@ -928,16 +928,35 @@ impl App for StarlabApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        let v = self.output_visual();
-        crate::app::SlintExtra::Starlab(crate::app::StarlabExtra {
-            waveform: v.waveform,
-            texture_name: v.texture_name,
-            texture_index: v.texture_index,
-            infinite: v.infinite,
-            karplus_mode: v.karplus_mode,
-            lfo_phase: v.lfo_phase,
-            lfo_value: v.lfo_value,
-            tank_energy: v.tank_energy,
+        // Playing: the Rove screen. The tank's output is the picture, the LFO
+        // a ring beside it (graph 51), the tank's energy the ring's fill.
+        if self.kit.menu {
+            return crate::app::SlintExtra::None;
+        }
+        let raw = self.params.waveform_snapshot.lock().unwrap().clone();
+        let stride = (raw.len() / 240).max(1);
+        let trace: Vec<f32> = raw.iter().step_by(stride).take(240).copied().collect();
+        let peak = raw.iter().fold(0.0f32, |m, v| m.max(v.abs())).clamp(0.0, 1.0);
+        let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
+        let texture = self.params.texture.load(Ordering::Relaxed) as usize % 3;
+        let col = self.kit.column(self);
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 51,
+            trace,
+            curve_hi: [self.params.lfo_phase.get(), self.params.lfo_value.get()],
+            extras: vec![vec![self.params.tank_energy.get().clamp(0.0, 1.0)]],
+            kicker: "REVERB \u{B7} TANK".into(),
+            title: format!("Starlab \u{B7} {}", TEXTURE_NAMES[texture]),
+            layer: col.layer,
+            tag_left: if self.params.karplus_mode.load(Ordering::Relaxed) { "KARPLUS".into() } else { "TANK".into() },
+            tag_right: if self.params.infinite.load(Ordering::Relaxed) { "INFINITE".into() } else { format!("ENERGY {:.0}%", self.params.tank_energy.get().clamp(0.0, 1.0) * 100.0) },
+            dials: col.dials,
+            footer: self.kit_line(),
+            level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
+            level_text: format!("{db:.1} dB"),
+            picture_height: 180,
+            tall: true,
+            ..Default::default()
         })
     }
 

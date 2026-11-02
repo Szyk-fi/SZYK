@@ -544,22 +544,39 @@ impl App for DexedApp {
         Text::new(&format!("{} voices", self.p.voices.load(Ordering::Relaxed)), Point::new(384, 316), dim).draw(f).ok();
     }
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        let mut levels=Vec::new();
-        let algorithm=self.current().map(|v| match &v.data {
-            VoiceData::Packed(b)=>{levels=(0..6).map(|i| b[(5-i)*17+14].min(99) as f32/99.).collect();b[110] as usize&31},
-            VoiceData::Unpacked(b)=>{levels=(0..6).map(|i| b[(5-i)*21+16].min(99) as f32/99.).collect();b[134] as usize&31},
+        // Playing: the Rove screen. The picture is the voice's six operators
+        // (their output levels from the patch) beside the output waveform.
+        if self.kit.menu {
+            return crate::app::SlintExtra::None;
+        }
+        let mut levels = Vec::new();
+        let algorithm = self.current().map(|v| match &v.data {
+            VoiceData::Packed(b) => { levels = (0..6).map(|i| b[(5 - i) * 17 + 14].min(99) as f32 / 99.).collect(); b[110] as usize & 31 }
+            VoiceData::Unpacked(b) => { levels = (0..6).map(|i| b[(5 - i) * 21 + 16].min(99) as f32 / 99.).collect(); b[134] as usize & 31 }
         });
-        let wave=self.p.output.lock().map(|data| {
-            let stride=(data.len()/128).max(1);
-            data.iter().step_by(stride).take(128).map(|v|v.clamp(-1.,1.)).collect()
+        let wave: Vec<f32> = self.p.output.lock().map(|data| {
+            let stride = (data.len() / 240).max(1);
+            data.iter().step_by(stride).take(240).map(|v| v.clamp(-1., 1.)).collect()
         }).unwrap_or_default();
-        crate::app::SlintExtra::Studio(crate::app::StudioExtra {
-            kind:0,title:self.voice_name(),
-            subtitle:algorithm.map_or_else(||"DX7 power-on voice".into(),|a|format!("ALGORITHM {} / SIX OPERATORS",a+1)),
-            detail:format!("{}  ·  {}/{}  ·  {} active voices",self.bank_name(),self.voice+1,self.voices_in_bank().max(1),self.p.voices.load(Ordering::Relaxed)),
-            labels:(1..=levels.len()).map(|i|format!("OP {}",i)).collect(),
-            values:levels.iter().map(|v|format!("{}",(v*99.).round() as u8)).collect(),
-            levels,wave,points:Vec::new(),progress:0.,peak:self.p.peak.get(),
+        let col = self.kit.column(self);
+        let peak = self.p.peak.get().clamp(0.0, 1.0);
+        let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 50,
+            curve: levels.iter().enumerate().map(|(i, l)| [i as f32, *l]).collect(),
+            trace: wave,
+            kicker: "FM SYNTHESIZER".into(),
+            title: self.voice_name(),
+            layer: col.layer,
+            tag_left: algorithm.map_or_else(|| "DX7 POWER-ON VOICE".into(), |a| format!("ALGORITHM {}", a + 1)),
+            tag_right: format!("{} \u{B7} {}/{} \u{B7} {} VOICES", self.bank_name().to_uppercase(), self.voice + 1, self.voices_in_bank().max(1), self.p.voices.load(Ordering::Relaxed)),
+            dials: col.dials,
+            footer: self.kit_line(),
+            level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
+            level_text: format!("{db:.1} dB"),
+            picture_height: 180,
+            tall: true,
+            ..Default::default()
         })
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
@@ -778,10 +795,12 @@ mod tests {
         let mut a=app(&dir);let mut p=a.audio_processor().unwrap();
         let mut input=Input::default();input.midi_keys.0[60]=100;a.tick(&input);
         render(&mut p,20);
-        let crate::app::SlintExtra::Studio(view)=a.slint_extra() else {panic!("native FM panel")};
-        assert_eq!(view.title,"UI VOICE");assert!(view.subtitle.contains("32"));
-        assert_eq!(view.levels.len(),6);assert!(view.levels.iter().any(|v|*v>0.9));
-        assert!(view.peak>0.);assert!(view.wave.iter().any(|v|v.abs()>0.001));
+        let crate::app::SlintExtra::Rove(view)=a.slint_extra() else {panic!("the Rove screen")};
+        assert_eq!(view.graph,50);
+        assert_eq!(view.title,"UI VOICE");assert!(view.tag_left.contains("32"));
+        assert_eq!(view.curve.len(),6);assert!(view.curve.iter().any(|v|v[1]>0.9));
+        assert!(view.level>0.);assert!(view.trace.iter().any(|v|v.abs()>0.001));
+        assert_eq!(view.dials.len(),4);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

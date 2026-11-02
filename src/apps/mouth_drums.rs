@@ -363,9 +363,17 @@ impl App for MouthDrums {
         true
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        // The Rove screen around Mouth Drums' own screen; FULL takes it to the whole screen.
         let mut fb = FrameBuffer::new();
         self.draw(&mut fb);
-        kit::screen_extra(&fb)
+        SlintExtra::Rove(crate::app::RoveExtra {
+            kicker: "BEATBOX TO DRUMS".into(),
+            title: "Mouth Drums".into(),
+            screen: Some((kit::frame_rgba(&fb), crate::display::WIDTH as u32, crate::display::HEIGHT as u32)),
+            picture_height: 380,
+            tall: true,
+            ..Default::default()
+        })
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         ROWS.iter().map(|r| (MouthDrums::label(*r).to_string(), self.value(*r), false)).collect()

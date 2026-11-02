@@ -1113,6 +1113,34 @@ impl App for June60App {
     fn draw(&mut self, f: &mut FrameBuffer) {
         self.draw_panel(f);
     }
+    fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        // Playing: the Rove screen, the output as the picture.
+        if self.kit.menu {
+            return crate::app::SlintExtra::None;
+        }
+        let raw = self.p.output.lock().map(|d| d.clone()).unwrap_or_default();
+        let stride = (raw.len() / 240).max(1);
+        let trace: Vec<f32> = raw.iter().step_by(stride).take(240).map(|v| v.clamp(-1.0, 1.0)).collect();
+        let peak = self.p.peak.get().clamp(0.0, 1.0);
+        let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
+        let col = self.kit.column(self);
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 0,
+            trace,
+            kicker: "POLYSYNTH \u{B7} 1982".into(),
+            title: format!("{:02} {}", self.patch + 1, PATCHES[self.patch].0),
+            layer: col.layer,
+            tag_left: "OUTPUT".into(),
+            tag_right: format!("{} VOICES", self.p.voices.load(Ordering::Relaxed)),
+            dials: col.dials,
+            footer: self.kit_line(),
+            level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
+            level_text: format!("{db:.1} dB"),
+            picture_height: 180,
+            tall: true,
+            ..Default::default()
+        })
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()
     }
