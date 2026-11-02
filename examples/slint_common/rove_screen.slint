@@ -1,0 +1,162 @@
+// The Rove instrument screen: one layout for every Mutable Instruments app.
+//
+//   header   what it is (kicker) and what it is doing (title), pad layer, menu
+//   graph    the app's own live output (scope for audio, 2 s history for CV)
+//   dials    four dials, the focused one in the accent
+//   footer   what is held, and the output level
+//
+// Everything on it is real state handed in by the app (`RoveExtra`); the
+// graph is a trace of the audio the app is producing right now.
+
+component RoveDial {
+    in property <string> label;
+    in property <string> value;
+    in property <float> norm;
+    in property <bool> lit;
+    in property <color> ink;
+    in property <color> accent;
+    callback edited(int);
+    property <color> tone: root.lit ? root.accent : root.ink;
+    property <float> n: Math.max(0, Math.min(1, root.norm));
+    property <angle> end-angle: 135deg + 270deg * root.n;
+    property <string> fg: root.n < 0.01 ? "M 0 0" :
+        "M " + (32 + 26 * Math.cos(135deg)) + " " + (32 + 26 * Math.sin(135deg))
+        + " A 26 26 0 " + (root.n > 0.667 ? 1 : 0) + " 1 "
+        + (32 + 26 * Math.cos(root.end-angle)) + " " + (32 + 26 * Math.sin(root.end-angle));
+    horizontal-stretch: 1;
+    VerticalLayout {
+        spacing: 3px;
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 64px; height: 64px;
+                Path {
+                    width: 100%; height: 100%; viewbox-width: 64; viewbox-height: 64;
+                    commands: "M " + (32 + 26 * Math.cos(135deg)) + " " + (32 + 26 * Math.sin(135deg))
+                        + " A 26 26 0 1 1 " + (32 + 26 * Math.cos(45deg)) + " " + (32 + 26 * Math.sin(45deg));
+                    stroke: root.ink.with-alpha(0.18); stroke-width: 4px; stroke-line-cap: round; fill: transparent;
+                }
+                Path {
+                    width: 100%; height: 100%; viewbox-width: 64; viewbox-height: 64;
+                    commands: root.fg;
+                    stroke: root.tone; stroke-width: 4px; stroke-line-cap: round; fill: transparent;
+                }
+                Text {
+                    text: root.value; color: root.tone;
+                    font-family: "JetBrains Mono"; font-size: 14px; font-weight: root.lit ? 700 : 500;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                TouchArea {
+                    property <length> last-y;
+                    pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; } }
+                    moved => {
+                        if self.pressed && Math.abs(self.last-y - self.mouse-y) >= 6px {
+                            root.edited(round((self.last-y - self.mouse-y) / 6px));
+                            self.last-y = self.mouse-y;
+                        }
+                    }
+                }
+            }
+        }
+        Text {
+            text: root.label; color: root.lit ? root.ink : root.ink.with-alpha(0.6);
+            font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; font-weight: root.lit ? 700 : 400;
+            horizontal-alignment: center; overflow: elide;
+        }
+    }
+}
+
+export component RoveScreen inherits Rectangle {
+    in property <color> ink;
+    in property <color> accent;
+    in property <color> paper;
+    in property <string> kicker;
+    in property <string> title;
+    in property <string> layer;
+    in property <string> trace-path;
+    in property <string> tag-left;
+    in property <string> tag-right;
+    in property <[string]> dial-labels;
+    in property <[string]> dial-values;
+    in property <[float]> dial-norms;
+    in property <[int]> dial-focus;
+    in property <string> footer;
+    in property <float> level;
+    in property <string> level-text;
+    callback dial-edited(int, int);
+    callback layer-pressed();
+    callback menu-pressed();
+
+    VerticalLayout {
+        spacing: 8px;
+        padding-bottom: 6px;
+
+        HorizontalLayout {
+            height: 46px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text { text: root.kicker; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1.5px; overflow: elide; }
+                Text { text: root.title; color: root.ink; font-family: "JetBrains Mono"; font-size: 24px; font-weight: 500; overflow: elide; }
+            }
+            HorizontalLayout {
+                alignment: end; spacing: 6px;
+                Rectangle {
+                    width: 128px; height: 28px; y: 9px; border-radius: 4px; background: root.accent;
+                    Text { text: "PADS · " + root.layer; color: root.paper; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { clicked => { root.layer-pressed(); } }
+                }
+                Rectangle {
+                    width: 62px; height: 28px; y: 9px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
+                    Text { text: "MENU"; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { clicked => { root.menu-pressed(); } }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            background: root.ink.with-alpha(0.05);
+            border-width: 1px; border-color: root.ink.with-alpha(0.12); border-radius: 6px;
+            clip: true;
+            Path {
+                width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
+                commands: "M 0 80 L 760 80";
+                stroke: root.ink.with-alpha(0.14); stroke-width: 1px; fill: transparent;
+            }
+            Path {
+                width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
+                commands: root.trace-path;
+                stroke: root.ink; stroke-width: 2px; stroke-line-join: round; fill: transparent;
+            }
+            Text { x: 10px; y: 8px; text: root.tag-left; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; }
+            Text { x: parent.width - self.width - 10px; y: 8px; text: root.tag-right; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; }
+        }
+
+        HorizontalLayout {
+            height: 88px;
+            for label[i] in root.dial-labels : RoveDial {
+                label: label;
+                value: i < root.dial-values.length ? root.dial-values[i] : "";
+                norm: i < root.dial-norms.length ? root.dial-norms[i] : 0;
+                lit: i < root.dial-focus.length && root.dial-focus[i] == 2;
+                ink: root.ink; accent: root.accent;
+                edited(d) => { root.dial-edited(i, d); }
+            }
+        }
+
+        HorizontalLayout {
+            height: 20px; spacing: 10px;
+            Text { text: root.footer; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            Rectangle {
+                width: 158px; height: 10px; y: 5px;
+                for i in 16 : Rectangle {
+                    x: i * 10px; width: 8px; height: 10px;
+                    background: i < round(root.level * 16) ? root.ink : root.ink.with-alpha(0.18);
+                }
+            }
+            Text { text: root.level-text; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; vertical-alignment: center; width: 62px; horizontal-alignment: right; }
+        }
+    }
+}

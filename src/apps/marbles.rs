@@ -227,6 +227,10 @@ impl Module for Marbles {
         T_MODELS[self.controls.choice(C_T_MODEL).min(T_MODELS.len() - 1)].to_string()
     }
 
+    fn graph_history(&self) -> bool {
+        true
+    }
+
     fn hint(&self) -> &'static str {
         "F3: run   L/R: dial (SELECT: next)   U/D: t model   R1: menu (Plays, outputs)"
     }

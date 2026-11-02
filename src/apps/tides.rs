@@ -197,6 +197,10 @@ impl Module for Tides {
         format!("{} · {}", RAMP_MODES[self.controls.choice(C_RAMP).min(2)], RANGES[self.controls.choice(C_RANGE).min(2)])
     }
 
+    fn graph_history(&self) -> bool {
+        true
+    }
+
     fn hint(&self) -> &'static str {
         "F3: run   pads: trig + pitch   L/R: dial   U/D: ramp mode   R1: menu (outputs)"
     }

@@ -283,7 +283,7 @@ pub trait App {
     }
 
     /// Whether this app has some notion of a startable/stoppable thing
-    /// (e.g. Bloom/Madness's per-shape `Running`, the Sequencer's
+    /// (e.g. Anemone/Madness's per-shape `Running`, the Sequencer's
     /// transport) and, if so, its current state -- what the OS's global
     /// Start/Stop button (F3, see os.rs) reflects and controls. `None`
     /// means this app has no such concept, and F3 does nothing while it's
@@ -510,6 +510,7 @@ pub fn polyline_segments(samples: &[f32], width_px: f32, height_px: f32, centere
 /// See `App::slint_extra`.
 #[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
 pub enum SlintExtra {
+    Studio(StudioExtra),
     Chop(ChopExtra),
     None,
     Plaits(PlaitsExtra),
@@ -554,9 +555,42 @@ pub enum SlintExtra {
     Atlas(AtlasExtra),
     Screen(ScreenExtra),
     Rev2(Rev2Extra),
+    Rove(RoveExtra),
+}
+
+/// The Rove instrument screen (examples/slint_common/rove_screen.slint): the
+/// same layout for every app that adopts it. All of it is live state.
+#[derive(Default, Clone)]
+#[allow(dead_code)] // read by the Slint front end
+pub struct RoveExtra {
+    /// What the app is, in small capitals ("RESONATOR").
+    pub kicker: String,
+    /// What it is doing right now (the model, mode or voice).
+    pub title: String,
+    /// The pad layer, for the chip in the header.
+    pub layer: String,
+    /// The app's own output as a trace, -1..1, left to right.
+    pub trace: Vec<f32>,
+    pub tag_left: String,
+    pub tag_right: String,
+    /// Up to four dials; `knob == 2` marks the focused one.
+    pub dials: Vec<PlayDial>,
+    pub footer: String,
+    /// Output level 0..1 and its text.
+    pub level: f32,
+    pub level_text: String,
+}
+
+/// Read-only native presentation of actual instrument state, not a second engine.
+#[allow(dead_code)]
+pub struct StudioExtra {
+    pub kind: i32, pub title: String, pub subtitle: String, pub detail: String,
+    pub labels: Vec<String>, pub values: Vec<String>, pub levels: Vec<f32>,
+    pub wave: Vec<f32>, pub points: Vec<f32>, pub progress: f32, pub peak: f32,
 }
 
 pub struct ChopExtra {
+    pub zoom_wave: Vec<f32>, pub wave_zoom: f32, pub wave_start: f32, pub source_seconds: f32,
     pub queued_pad:i32,pub ending:bool,
     pub sync:bool,pub fit_samples:bool,pub grid:i32,pub sample_beats:f32,pub backing_beats:f32,pub beat_position:f32,
     pub library_files: Vec<String>,pub library_ids:Vec<i32>,pub library_selected:i32,
@@ -1050,7 +1084,7 @@ pub struct QueenOfPentaclesExtra {
     pub bipolar: bool,
 }
 
-/// Black Hole's real category badge + oscilloscope + per-algorithm
+/// Umbra's real category badge + oscilloscope + per-algorithm
 /// parameter meters -- see `BlackHoleApp::output_visual`.
 #[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
 pub struct BlackHoleExtra {
@@ -1273,7 +1307,7 @@ pub struct VoltageExtra {
 }
 
 /// Madness's real orbiting-dots clock face -- see `MadnessApp::
-/// shape_visual`. Bloom used to share this exact struct too (both
+/// shape_visual`. Anemone used to share this exact struct too (both
 /// have the same underlying shape: outer trigger-reference dots on a
 /// fixed ring, inner note dots each drifting on their own ring), but
 /// now has its own dedicated `BloomVisual` for its botanical styling
@@ -1286,17 +1320,17 @@ pub struct ShapeVisual {
     /// `lit` (just fired) -- one entry per outer trigger dot.
     pub outer: Vec<(f32, f32, bool, bool)>,
     /// `(x, y)` in -1..1, `lit` -- one entry per inner note dot. For
-    /// Bloom, ordered innermost-to-outermost (an open spiral); for
+    /// Anemone, ordered innermost-to-outermost (an open spiral); for
     /// Madness, all on the same ring in sequence (see `closed`).
     pub inner: Vec<(f32, f32, bool)>,
     /// Whether `inner`'s connecting line should also close the loop
     /// (last dot back to the first) -- Madness's notes form a closed
-    /// polygon on one ring; Bloom's don't (each is on its own ring).
+    /// polygon on one ring; Anemone's don't (each is on its own ring).
     pub closed: bool,
 }
 
-/// Bloom's own dedicated visual -- distinct from the shared
-/// `ShapeVisual` (still used by Madness) so Bloom can carry its own
+/// Anemone's own dedicated visual -- distinct from the shared
+/// `ShapeVisual` (still used by Madness) so Anemone can carry its own
 /// botanical styling (a rose-to-gold petal gradient by ring, plus its
 /// current Pattern name) without changing Madness's look.
 #[allow(dead_code)] // read by the Slint front end (examples/), not by this binary

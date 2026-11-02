@@ -296,6 +296,10 @@ impl Module for Stages {
         PRESETS[self.controls.choice(C_PRESET).min(PRESETS.len() - 1)].name.to_string()
     }
 
+    fn graph_history(&self) -> bool {
+        true
+    }
+
     fn hint(&self) -> &'static str {
         "F3: run   pads: gate   L/R: dial   U/D: preset   R1: menu (segments, outputs)"
     }

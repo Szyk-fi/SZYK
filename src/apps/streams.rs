@@ -199,6 +199,10 @@ impl Module for Streams {
         format!("{} / {}", FUNCTIONS[self.controls.choice(0).min(5)], FUNCTIONS[self.controls.choice(4).min(5)])
     }
 
+    fn graph_history(&self) -> bool {
+        true
+    }
+
     fn hint(&self) -> &'static str {
         "pads: excite gates (lower A, upper B)   L/R: dial   U/D: function A   R1: menu (sources, outputs)"
     }

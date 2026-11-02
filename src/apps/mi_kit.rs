@@ -16,7 +16,7 @@ use crate::app::Input;
 use crate::modbus::ModBus;
 use crate::util::{accelerate, AtomicF32};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// One knob or switch on a module's panel.
@@ -394,6 +394,105 @@ use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;
 
+/// A module's own output, kept for the screen: the last few thousand samples
+/// (for a scope) and a two-second history of block means (for envelopes and
+/// LFOs). Written by the audio thread through atomics, read by the UI; no
+/// locks, no allocation after `new`.
+pub struct Scope {
+    ring: Vec<AtomicU32>,
+    pos: AtomicUsize,
+    hist: Vec<AtomicU32>,
+    hpos: AtomicUsize,
+    peak: AtomicU32,
+}
+
+const SCOPE_RING: usize = 4096;
+const SCOPE_HIST: usize = 240;
+/// Samples per history point: about 8 ms, so the history spans about 2 s.
+pub const SCOPE_BLOCK: usize = 400;
+
+impl Scope {
+    pub fn new() -> Scope {
+        let zeros = |n: usize| (0..n).map(|_| AtomicU32::new(0)).collect::<Vec<_>>();
+        Scope { ring: zeros(SCOPE_RING), pos: AtomicUsize::new(0), hist: zeros(SCOPE_HIST), hpos: AtomicUsize::new(0), peak: AtomicU32::new(0) }
+    }
+
+    fn push(&self, s: f32) {
+        let p = self.pos.load(Ordering::Relaxed);
+        self.ring[p % SCOPE_RING].store(s.to_bits(), Ordering::Relaxed);
+        self.pos.store(p.wrapping_add(1), Ordering::Release);
+    }
+
+    fn push_hist(&self, v: f32) {
+        let p = self.hpos.load(Ordering::Relaxed);
+        self.hist[p % SCOPE_HIST].store(v.to_bits(), Ordering::Relaxed);
+        self.hpos.store(p.wrapping_add(1), Ordering::Release);
+    }
+
+    /// Output peak, 0..1, falling away when the sound stops.
+    pub fn peak(&self) -> f32 {
+        f32::from_bits(self.peak.load(Ordering::Relaxed))
+    }
+
+    /// `n` points of the trace, -1..1. History mode is the last ~2 s of block
+    /// means; otherwise a steady window of the waveform, started at a rising
+    /// zero crossing so a held note stands still.
+    pub fn trace(&self, history: bool, n: usize) -> Vec<f32> {
+        if history {
+            let end = self.hpos.load(Ordering::Acquire);
+            let take = SCOPE_HIST.min(n);
+            return (0..take)
+                .map(|i| f32::from_bits(self.hist[(end + SCOPE_HIST - take + i) % SCOPE_HIST].load(Ordering::Relaxed)).clamp(-1.0, 1.0))
+                .collect();
+        }
+        let end = self.pos.load(Ordering::Acquire);
+        let at = |i: usize| f32::from_bits(self.ring[(end + SCOPE_RING - SCOPE_RING / 2 + i) % SCOPE_RING].load(Ordering::Relaxed));
+        // Look for a rising crossing in the first part of the older half.
+        let window = n * 3;
+        let mut start = 0;
+        for i in 1..(SCOPE_RING / 2 - window).max(2) {
+            if at(i - 1) <= 0.0 && at(i) > 0.0 {
+                start = i;
+                break;
+            }
+        }
+        (0..n).map(|i| at(start + i * 3).clamp(-1.0, 1.0)).collect()
+    }
+}
+
+/// Wraps a module's processor and feeds its output to a `Scope`.
+struct ScopeTap {
+    inner: Box<dyn AudioProcessor>,
+    scope: Arc<Scope>,
+    acc: f32,
+    count: usize,
+}
+
+impl AudioProcessor for ScopeTap {
+    fn is_active(&self) -> bool {
+        self.inner.is_active()
+    }
+    fn process(&mut self, buffer: &mut [f32], channels: usize, sample_rate: f32) {
+        self.inner.process(buffer, channels, sample_rate);
+        let ch = channels.max(1);
+        let mut peak = 0.0f32;
+        for frame in buffer.chunks_exact(ch) {
+            let s = frame[0];
+            peak = peak.max(s.abs());
+            self.scope.push(s);
+            self.acc += s;
+            self.count += 1;
+            if self.count == SCOPE_BLOCK {
+                self.scope.push_hist(self.acc / SCOPE_BLOCK as f32);
+                self.acc = 0.0;
+                self.count = 0;
+            }
+        }
+        let held = f32::from_bits(self.scope.peak.load(Ordering::Relaxed)) * 0.9;
+        self.scope.peak.store(held.max(peak).to_bits(), Ordering::Relaxed);
+    }
+}
+
 /// What a module app supplies; `MiApp` does the rest (play view, menu,
 /// screen, pads as keys).
 pub trait Module: 'static {
@@ -443,6 +542,25 @@ pub trait Module: 'static {
     fn hint(&self) -> &'static str {
         "L/R: dial (SELECT: next)   F2: pads   R1: menu"
     }
+    /// Whether the screen's graph shows the last two seconds (an envelope or
+    /// LFO output) instead of a scope of the waveform.
+    fn graph_history(&self) -> bool {
+        false
+    }
+    /// The small-capitals line over the title: what kind of module this is.
+    fn kicker(&self) -> &'static str {
+        match Self::NAME {
+            "Rings" => "RESONATOR",
+            "Braids" => "MACRO OSCILLATOR",
+            "Elements" => "PHYSICAL MODELING",
+            "Stages" => "SEGMENT GENERATOR",
+            "Tides" => "FUNCTION GENERATOR",
+            "Peaks" => "TWO FUNCTION PROCESSORS",
+            "Marbles" => "RANDOM SAMPLER",
+            "Streams" => "DYNAMICS GATE",
+            _ => "MUTABLE INSTRUMENTS",
+        }
+    }
     /// The panel's headline: the model, mode or what's playing.
     #[allow(dead_code)] // Slint GUI only
     fn title(&self) -> String {
@@ -457,12 +575,13 @@ pub struct MiApp<M: Module> {
     list: ParamList,
     sensitivity: Arc<AtomicF32>,
     nav_speed: Arc<AtomicF32>,
+    scope: Arc<Scope>,
 }
 
 impl<M: Module> MiApp<M> {
     pub fn new(m: M, sensitivity: Arc<AtomicF32>, nav_speed: Arc<AtomicF32>) -> Self {
         let kit = PlayKit::new(m.kit_config(), !cfg!(test));
-        MiApp { m, kit, keys: Keys::default(), list: ParamList::new(), sensitivity, nav_speed }
+        MiApp { m, kit, keys: Keys::default(), list: ParamList::new(), sensitivity, nav_speed, scope: Arc::new(Scope::new()) }
     }
 
     fn rows(&self) -> Vec<(String, String)> {
@@ -602,6 +721,25 @@ impl<M: Module> App for MiApp<M> {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        // Playing: the Rove instrument screen. The menu keeps its list.
+        if !self.kit.menu {
+            let col = self.kit.column(self);
+            let history = self.m.graph_history();
+            let peak = self.scope.peak().clamp(0.0, 1.0);
+            let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
+            return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+                kicker: self.m.kicker().to_string(),
+                title: self.m.title(),
+                layer: col.layer,
+                trace: self.scope.trace(history, 240),
+                tag_left: "OUTPUT".into(),
+                tag_right: if history { "LAST 2 S" } else { "SCOPE" }.into(),
+                dials: col.dials,
+                footer: self.m.line(&self.keys),
+                level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
+                level_text: format!("{db:.1} dB"),
+            });
+        }
         let meters = self.m.meters();
         let mut cells = Vec::new();
         for (label, v) in &meters {
@@ -645,7 +783,8 @@ impl<M: Module> App for MiApp<M> {
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
-        Some(self.m.processor(Arc::clone(&self.keys.queue)))
+        let inner = self.m.processor(Arc::clone(&self.keys.queue));
+        Some(Box::new(ScopeTap { inner, scope: Arc::clone(&self.scope), acc: 0.0, count: 0 }))
     }
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
@@ -719,6 +858,33 @@ mod tests {
         let lat = RateBridge::latency(16, 1.5);
         let err: f32 = (100..4700).map(|i| (out[i][0] - input[i - lat]).abs()).fold(0.0, f32::max);
         assert!(err < 0.05, "input survives the round trip: {err}");
+    }
+
+    #[test]
+    fn the_scope_tap_records_the_output_and_its_peak() {
+        struct Sine(f32);
+        impl AudioProcessor for Sine {
+            fn process(&mut self, buffer: &mut [f32], channels: usize, _sr: f32) {
+                for f in buffer.chunks_exact_mut(channels) {
+                    self.0 += 0.05;
+                    f.fill(self.0.sin() * 0.5);
+                }
+            }
+        }
+        let scope = Arc::new(Scope::new());
+        let mut tap = ScopeTap { inner: Box::new(Sine(0.0)), scope: Arc::clone(&scope), acc: 0.0, count: 0 };
+        let mut buf = vec![0.0f32; 2 * 4096];
+        tap.process(&mut buf, 2, 48_000.0);
+        assert!(scope.peak() > 0.45 && scope.peak() <= 0.5, "peak {}", scope.peak());
+        let wave = scope.trace(false, 240);
+        assert_eq!(wave.len(), 240);
+        assert!(wave.iter().any(|v| *v > 0.3) && wave.iter().any(|v| *v < -0.3), "a full cycle shows");
+        let hist = scope.trace(true, 240);
+        assert_eq!(hist.len(), 240);
+        for _ in 0..20 {
+            tap.process(&mut vec![0.0f32; 2 * 512], 2, 48_000.0);
+        }
+        assert!(scope.peak() < 0.5, "the peak falls away");
     }
 
     #[test]

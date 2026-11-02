@@ -88,6 +88,12 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-02: Claude: Rove instrument screen for the Mutable module apps
+- Branch: claude/website-deploy
+- Changed: new `examples/slint_common/rove_screen.slint` (header, live graph, four dials, level meter), wired in `examples/slint_home_live.rs` as kind 47; `src/app.rs` (new `SlintExtra::Rove(RoveExtra)`, shared file, Max decides); `src/apps/mi_kit.rs` (`Scope` + `ScopeTap` record each module's real output; `Module::kicker`/`graph_history`; `MiApp::slint_extra` returns the Rove screen while playing, the old list in the menu); `tides/stages/peaks/marbles/streams.rs` set `graph_history` (two-second history instead of a scope). Rings, Braids and Elements use the scope. Also launcher/Home changes from earlier today (single-click tiles, category slider).
+- Status: stills checked for all eight apps; mi_kit tests, `every_*` and the registry audit pass. Plaits, Clouds and Warps have their own panels and are not moved yet.
+- Notes: app.rs also carried earlier uncommitted edits (the Studio extra and Bloom->Anemone comment renames) that this commit includes.
+- Request: none.
 ### 2026-11-02: Claude: SD-card apps, CV Tools, softer accent
 - Branch: claude/website-deploy
 - Changed: new `src/apps/sd_browser.rs` (shared SD browser + WAV audition) with thin apps `files.rs`, `samples.rs`, `projects.rs` and their `apps/*/manifest.toml`; Home tiles Samples/Projects/Files now open them (Samples = SD `samples/`, Projects = SD `projects/`, F3 makes a new project folder, Files = the whole card); Tools tile is now CV Tools (new `cv` manifest category and CV TOOLS launcher section: CV Out and the four Ornaments & Crimes slots moved there, `examples/slint_common/launcher.rs`, `launcher_panel.slint`); default accent is now #FFA21F (`src/theme.rs`, slint defaults, `showcase.rs`); parameter lists have larger text and quiet group headers (`device_frame.slint`); Home tile labels larger. The simulated card is `sd/` (or `PORTAMAX_SD_DIR`), gitignored; a fresh one links `sd/samples` to the repo's `samples/`.

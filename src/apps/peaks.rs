@@ -177,6 +177,10 @@ impl Module for Peaks {
         format!("{} / {}", FUNCTIONS[self.controls.choice(C_FUNC_A).min(11)], FUNCTIONS[self.controls.choice(C_FUNC_B).min(11)])
     }
 
+    fn graph_history(&self) -> bool {
+        true
+    }
+
     fn hint(&self) -> &'static str {
         "pads: gates (lower A, upper B)   L/R: dial   U/D: function A   R1: menu (outputs)"
     }

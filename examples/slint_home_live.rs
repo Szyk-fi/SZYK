@@ -204,6 +204,7 @@ slint::slint! {
     import { SettingsPanel } from "slint_common/settings_panel.slint";
     import { LauncherPanel } from "slint_common/launcher_panel.slint";
     import { HomeTiles } from "slint_common/home_tiles.slint";
+    import { RoveScreen } from "slint_common/rove_screen.slint";
     import { RetroPanel } from "slint_common/retro_panel.slint";
     import { NornsPanel } from "slint_common/norns_panel.slint";
     import { AtlasPanel } from "slint_common/atlas_panel.slint";
@@ -996,6 +997,19 @@ slint::slint! {
         in property <string> atlas-depth;
         in property <string> atlas-status;
         // --- Grid (active-kind == 41): a monospace text panel ---
+        in property <string> rove-kicker;
+        in property <string> rove-title;
+        in property <string> rove-layer;
+        in property <string> rove-trace-path;
+        in property <string> rove-tag-left;
+        in property <string> rove-tag-right;
+        in property <[string]> rove-dial-labels;
+        in property <[string]> rove-dial-values;
+        in property <[float]> rove-dial-norms;
+        in property <[int]> rove-dial-focus;
+        in property <string> rove-footer;
+        in property <float> rove-level;
+        in property <string> rove-level-text;
         in property <string> grid-caption;
         in property <string> grid-title;
         in property <[string]> grid-cells;
@@ -1108,7 +1122,7 @@ slint::slint! {
             }
             // Anemone keeps its dedicated orbital layout; all other apps use
             // the shared parameter rail with their own ink, paper, and accent.
-            if !root.on-home && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && !root.pc-active : ParamListColumn {
+            if !root.on-home && root.active-kind != 47 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && !root.pc-active : ParamListColumn {
                 width: max(278px, (root.display-width - 56px) * 0.48);
                 row-names: root.row-names;
                 row-values: root.row-values;
@@ -1125,7 +1139,7 @@ slint::slint! {
                 paper: root.live-bg;
             }
 
-            if !root.on-home && root.pc-active && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 : PlayColumn {
+            if !root.on-home && root.pc-active && root.active-kind != 47 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 : PlayColumn {
                 width: max(278px, (root.display-width - 56px) * 0.48);
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 layer: root.pc-layer;
@@ -1141,6 +1155,17 @@ slint::slint! {
                 stick-x: root.pc-stick-x; stick-y: root.pc-stick-y; stick-label: root.pc-stick-label;
                 hand-l: root.pc-hand-l; hand-r: root.pc-hand-r; hand-l-label: root.pc-hand-l-label; hand-r-label: root.pc-hand-r-label;
                 line: root.pc-line; status: root.pc-status;
+            }
+            if !root.on-home && root.active-kind == 47 : RoveScreen {
+                width: parent.width - 36px;
+                ink: root.live-ink; accent: root.accent; paper: root.live-bg;
+                kicker: root.rove-kicker; title: root.rove-title; layer: root.rove-layer;
+                trace-path: root.rove-trace-path; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
+                dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
+                footer: root.rove-footer; level: root.rove-level; level-text: root.rove-level-text;
+                dial-edited(i, delta) => { root.play-dial-edited(i, delta); }
+                layer-pressed => { root.f-clicked(1); }
+                menu-pressed => { root.r1-presses += 1; }
             }
             if !root.on-home && root.active-kind == 39 : ControllerPanel {
                 width: max(306px, (root.display-width - 56px) * 0.52);
@@ -3896,6 +3921,24 @@ fn apply_play_column(ui: &LiveHomeScreen, col: Option<app::PlayColumn>) {
     ui.set_pc_status(c.status.into());
 }
 
+/// A trace (-1..1) as the path the Rove screen's graph draws, on a 760 x 160 canvas.
+fn rove_trace_path(trace: &[f32]) -> String {
+    use std::fmt::Write as _;
+    if trace.len() < 2 {
+        return "M 0 80 L 760 80".into();
+    }
+    // Quiet sounds still show their shape: lift small signals, never past the frame.
+    let peak = trace.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    let gain = if peak > 0.001 { (0.9 / peak).clamp(1.0, 8.0) } else { 1.0 };
+    let mut s = String::new();
+    for (i, v) in trace.iter().enumerate() {
+        let x = i as f32 * 760.0 / (trace.len() - 1) as f32;
+        let y = 80.0 - (v * gain).clamp(-1.0, 1.0) * 70.0;
+        let _ = write!(s, "{} {:.1} {:.1} ", if i == 0 { "M" } else { "L" }, x, y);
+    }
+    s
+}
+
 fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
     ui.global::<ShowcaseStyle>().set_enabled(matches!(ui.get_active_app_name().as_str(),"Beads"|"Anemone"|"Wisp"|"Umbra"|"Chop"|"Chordsmith"|"Clouds"|"Constellation"|"Dexed"|"Dream"|"Nebula"|"Norns"|"O&C"|"O&C 2"|"O&C 3"|"O&C 4"|"Orbit"|"Plaits"|"Pulsar"|"Radio"|"Scope"|"Sorter"|"Timbre Map"|"Teletype"|"Turing Machine"|"Vector Filter"|"Vistas"|"Voltage"));
             match extra {
@@ -4613,6 +4656,23 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_ch_values(strings(ch.values));ui.set_ch_selected(ch.selected as i32);
                 }
                 app::SlintExtra::None => ui.set_active_kind(0),
+                app::SlintExtra::Rove(r) => {
+                    ui.set_active_kind(47);
+                    let strings=|v:Vec<String>|->slint::ModelRc<slint::SharedString>{Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into()};
+                    ui.set_rove_kicker(r.kicker.into());
+                    ui.set_rove_title(r.title.into());
+                    ui.set_rove_layer(r.layer.into());
+                    ui.set_rove_trace_path(rove_trace_path(&r.trace).into());
+                    ui.set_rove_tag_left(r.tag_left.into());
+                    ui.set_rove_tag_right(r.tag_right.into());
+                    ui.set_rove_dial_labels(strings(r.dials.iter().map(|d| d.label.to_uppercase()).collect()));
+                    ui.set_rove_dial_values(strings(r.dials.iter().map(|d| d.value.clone()).collect()));
+                    ui.set_rove_dial_norms(Rc::new(slint::VecModel::from(r.dials.iter().map(|d| d.norm).collect::<Vec<_>>())).into());
+                    ui.set_rove_dial_focus(Rc::new(slint::VecModel::from(r.dials.iter().map(|d| d.knob as i32).collect::<Vec<_>>())).into());
+                    ui.set_rove_footer(r.footer.into());
+                    ui.set_rove_level(r.level);
+                    ui.set_rove_level_text(r.level_text.into());
+                }
                 app::SlintExtra::Screen(sc) => {
                     ui.set_active_kind(43);
                     ui.set_frame_width(sc.width as f32); ui.set_frame_height(sc.height as f32);
