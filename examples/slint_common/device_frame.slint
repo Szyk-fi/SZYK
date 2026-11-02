@@ -270,6 +270,8 @@ export component DeviceFrame inherits Window {
     callback knob2-pressed();
     callback pad-pressed(int, bool);
     callback f-pressed(int);
+    // An F key going down / up (HOME held opens the Deck).
+    callback f-held(int, bool);
     // Directions: up, right, down, left, select. Shoulders: L1, R1.
     callback navigation-pressed(int);
     callback shoulder-pressed(int);
@@ -502,7 +504,14 @@ export component DeviceFrame inherits Window {
                                 // Focus is the only filled state: the active key takes the accent.
                                 background: seg.active ? root.accent : transparent;
                                 if i > 0 : Rectangle { x: 0px; width: 1px; height: 100%; background: root.screen-ink.with-alpha(0.12); }
-                                TouchArea { enabled: root.function-enabled[i]; clicked => { root.f-pressed(i); } }
+                                TouchArea {
+                                    enabled: root.function-enabled[i];
+                                    clicked => { root.f-pressed(i); }
+                                    pointer-event(e) => {
+                                        if e.kind == PointerEventKind.down { root.f-held(i, true); }
+                                        else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.f-held(i, false); }
+                                    }
+                                }
                                 Text { width: 100%; height: 100%;
                                 overflow: elide;
                                 text: seg.label;

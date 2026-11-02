@@ -1113,6 +1113,16 @@ slint::slint! {
         knob2-pressed => { root.knob2-clicked(); }
         callback f-clicked(int);
         f-pressed(i) => { root.f-clicked(i); }
+        callback f-down(int, bool);
+        f-held(i, down) => { root.f-down(i, down); }
+        // The Deck: hold HOME and the 16 pads are app slots (8 pinned, 8 recent).
+        in-out property <bool> deck-open: false;
+        in-out property <[string]> deck-names: [];
+        in-out property <[bool]> deck-pinned: [];
+        in-out property <int> deck-current: -1;
+        in-out property <int> deck-pressed: -1;
+        callback deck-picked(int);
+        callback deck-pin(int);
         in-out property <angle> live-knob1-angle <=> self.knob1-angle;
         in-out property <angle> live-knob2-angle <=> self.knob2-angle;
         in-out property <[color]> live-pad-colors: [
@@ -3675,6 +3685,34 @@ slint::slint! {
             paper: root.live-bg; ink: root.live-ink; accent: root.accent;
             scale-name: root.scale-name; root-note: root.scale-root; notes: root.scale-notes; keys: root.scale-keys;
         }
+        // The Deck over everything but the bars: tap a slot (or press its pad)
+        // to jump; hold a slot in the top two rows to pin the current app there.
+        if root.deck-open && !root.splash-active : Rectangle {
+            width: root.display-width; height: root.display-height - 40px - 48px;
+            background: root.screen-bg.with-alpha(0.96);
+            Text { x: 18px; y: 10px; text: "DECK"; color: root.screen-ink; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; letter-spacing: 3px; }
+            Text { x: 70px; y: 10px; text: "PINNED  \u{B7}  RECENT        hold a slot to pin this app"; color: root.screen-ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 11px; letter-spacing: 1px; }
+            for name[i] in root.deck-names : slot := Rectangle {
+                property <bool> pinned: i < root.deck-pinned.length && root.deck-pinned[i];
+                property <bool> here: i == root.deck-current;
+                property <bool> empty: name == "";
+                x: 18px + mod(i, 4) * 192px; y: 34px + floor(i / 4) * 82px; width: 184px; height: 74px; border-radius: 6px;
+                background: i == root.deck-pressed ? root.accent : transparent;
+                border-width: 1px; border-color: slot.here ? root.accent : slot.pinned ? root.screen-ink.with-alpha(0.7) : slot.empty ? root.screen-ink.with-alpha(0.12) : root.screen-ink.with-alpha(0.35);
+                Text { x: 12px; y: 8px; text: i + 1; color: i == root.deck-pressed ? root.screen-bg : root.screen-ink.with-alpha(0.5); font-family: "JetBrains Mono"; font-size: 11px; }
+                Text { x: 12px; y: 30px; width: parent.width - 24px; text: slot.empty ? "\u{2014}" : name; color: i == root.deck-pressed ? root.screen-bg : slot.here ? root.accent : slot.empty ? root.screen-ink.with-alpha(0.3) : root.screen-ink; font-family: "JetBrains Mono"; font-size: 17px; font-weight: slot.here || slot.pinned ? 700 : 500; overflow: elide; }
+                Text { x: parent.width - self.width - 10px; y: 8px; text: slot.pinned ? "PIN" : (i < 8 ? "" : "RECENT"); color: root.screen-ink.with-alpha(0.45); font-family: "JetBrains Mono"; font-size: 9px; letter-spacing: 1px; }
+                TouchArea {
+                    property <bool> long: false;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down { self.long = false; hold.running = true; }
+                        else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { hold.running = false; }
+                    }
+                    hold := Timer { interval: 650ms; running: false; triggered => { self.running = false; parent.long = true; root.deck-pin(i); } }
+                    clicked => { if !self.long { root.deck-picked(i); } }
+                }
+            }
+        }
         // Cover the complete display, including the title and footer. The
         // launcher is not instantiated during boot, so no rows can bleed out.
         if root.splash-active : Rectangle {
@@ -3860,6 +3898,68 @@ fn model_matches<T: Clone + PartialEq + 'static>(model: &slint::ModelRc<T>, valu
 
 // Shared play dials expose the same labels/order as instrument settings.
 // Use the app's existing edit API, preserving ranges, quantization and side effects.
+/// The Deck's state: what is pinned, and the hold in progress.
+struct Deck {
+    pinned: Vec<Option<String>>,
+    open: bool,
+    close: bool,
+    down_at: Option<std::time::Instant>,
+    opened_this_hold: bool,
+    prev_grid: [bool; 16],
+    pad_down: [Option<std::time::Instant>; 16],
+    pick: Option<usize>,
+    pin: Option<usize>,
+    /// The slots as last shown, for the pad lights.
+    shown: Vec<Option<String>>,
+    current_slot: Option<usize>,
+}
+
+impl Deck {
+    /// Pad lights while the Deck is open: yellow pinned, green recent, blue
+    /// the app you are in, off for an empty slot.
+    fn pad_lights(&self) -> Option<[led_output::PadColor; 16]> {
+        if !self.open { return None; }
+        let mut out = [led_output::PadColor::Off; 16];
+        for (i, slot) in self.shown.iter().enumerate().take(16) {
+            out[i] = if self.current_slot == Some(i) { led_output::PadColor::Blue }
+                else if slot.is_none() { led_output::PadColor::Off }
+                else if i < 8 { led_output::PadColor::Yellow }
+                else { led_output::PadColor::Green };
+        }
+        Some(out)
+    }
+    fn path() -> std::path::PathBuf {
+        std::env::var_os("PORTAMAX_SAVES_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves"))).join("deck.json")
+    }
+    fn load() -> Deck {
+        let mut pinned: Vec<Option<String>> = vec![None; 8];
+        if let Ok(text) = std::fs::read_to_string(Self::path()) {
+            if let Ok(v) = serde_json::from_str::<Vec<Option<String>>>(&text) {
+                for (i, p) in v.into_iter().take(8).enumerate() { pinned[i] = p; }
+            }
+        }
+        Deck { pinned, open: false, close: false, down_at: None, opened_this_hold: false, prev_grid: [false; 16], pad_down: [None; 16], pick: None, pin: None, shown: Vec::new(), current_slot: None }
+    }
+    fn save(&self) {
+        let path = Self::path();
+        if let Some(dir) = path.parent() { let _ = std::fs::create_dir_all(dir); }
+        if let Ok(text) = serde_json::to_string(&self.pinned) { let _ = std::fs::write(path, text); }
+    }
+    /// The 16 slots: the pinned eight, then the most recent eight not pinned
+    /// (the current app first among them).
+    fn slots(&self, recent: &[String], current: Option<&str>) -> Vec<Option<String>> {
+        let mut out: Vec<Option<String>> = self.pinned.clone();
+        let mut rest: Vec<String> = Vec::new();
+        if let Some(c) = current { rest.push(c.to_string()); }
+        for r in recent {
+            if !rest.contains(r) { rest.push(r.clone()); }
+        }
+        rest.retain(|r| !self.pinned.iter().any(|p| p.as_deref() == Some(r.as_str())));
+        for i in 0..8 { out.push(rest.get(i).cloned()); }
+        out
+    }
+}
+
 fn edit_play_dial(app: &mut dyn app::App, dial: i32, delta: i32) -> bool {
     // The dial's label names the setting; an app without a play column
     // (one that builds its Rove screen by hand) is asked for its dials.
@@ -5538,8 +5638,24 @@ fn main() {
     let apps_for_open=apps.clone();let active_for_open=active.clone();let launcher_for_open=launcher.clone();
     ui.on_home_open(move |i|{if active_for_open.borrow().is_none() && i>=0 && (i as usize)<apps_for_open.borrow().len() {let i=i as usize;apps_for_open.borrow_mut()[i].1.on_enter();*active_for_open.borrow_mut()=Some(i);launcher_for_open.borrow_mut().visit(i);}});
     let launcher_for_f=launcher.clone();let list_for_f=home_list.clone();let tiles_for_f=home_tiles.clone();
+    // The Deck: hold HOME, the pads are app slots. Eight pinned (saved in
+    // saves/deck.json), eight most recent.
+    let deck = Rc::new(RefCell::new(Deck::load()));
+    let deck_for_down = Rc::clone(&deck);
+    ui.on_f_down(move |i, down| {
+        if i != 0 { return; }
+        let mut d = deck_for_down.borrow_mut();
+        if down { d.down_at = Some(std::time::Instant::now()); d.opened_this_hold = false; } else { d.down_at = None; d.close = true; }
+    });
+    let deck_for_pick = Rc::clone(&deck);
+    ui.on_deck_picked(move |slot| { deck_for_pick.borrow_mut().pick = Some(slot as usize); });
+    let deck_for_pin = Rc::clone(&deck);
+    ui.on_deck_pin(move |slot| { deck_for_pin.borrow_mut().pin = Some(slot as usize); });
+    let deck_for_f = Rc::clone(&deck);
     ui.on_f_clicked(move |i| match i {
         0 => {
+            // A HOME press that opened the Deck is the Deck's, not Home's.
+            if deck_for_f.borrow_mut().opened_this_hold { return; }
             let mut act = active_for_f.borrow_mut();
             if let Some(idx) = act.take() {
                 apps_for_f.borrow_mut()[idx].1.on_exit();
@@ -5601,6 +5717,7 @@ fn main() {
     let home_tile_for_timer = Rc::clone(&home_tile);
     let tile_pick_for_timer = Rc::clone(&tile_pick);
     let launcher_for_timer=launcher.clone();
+    let deck_for_timer=Rc::clone(&deck);
     let mut previous_visit=None;
     let routing_for_timer = Rc::clone(&routing);
     let target_ids_for_timer = target_ids.clone();
@@ -5805,6 +5922,88 @@ fn main() {
             ..Default::default()
         });
         let mut input = Input { navigation_steps: navigation, knob1: k1, knob2: k2, nav_x, knob1_press: press1, knob2_press: press2, ..surface };
+        // The Deck takes the pads while it is open; a jump leaves the current app.
+        {
+            let mut d = deck_for_timer.borrow_mut();
+            let names_all: Vec<String> = apps_ref.iter().map(|(n, _)| n.clone()).collect();
+            let recent: Vec<String> = launcher_for_timer.borrow().recent.iter().filter_map(|i| names_all.get(*i).cloned()).collect();
+            let current = active_for_timer.borrow().and_then(|i| names_all.get(i).cloned());
+            if !d.open && d.down_at.is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(220)) {
+                d.open = true;
+                d.opened_this_hold = true;
+                d.prev_grid = input.grid;
+                ui.set_deck_open(true);
+            }
+            if d.close {
+                d.close = false;
+                if d.open { d.open = false; ui.set_deck_open(false); }
+            }
+            let mut jump: Option<String> = None;
+            if d.open {
+                let slots = d.slots(&recent, current.as_deref());
+                ui.set_deck_names(Rc::new(slint::VecModel::from(slots.iter().map(|s| slint::SharedString::from(s.clone().unwrap_or_default())).collect::<Vec<_>>())).into());
+                ui.set_deck_pinned(Rc::new(slint::VecModel::from((0..16).map(|i| i < 8 && d.pinned[i].is_some()).collect::<Vec<_>>())).into());
+                d.current_slot = slots.iter().position(|s| s.is_some() && *s == current);
+                ui.set_deck_current(d.current_slot.map(|i| i as i32).unwrap_or(-1));
+                d.shown = slots.clone();
+                // Pads: a press picks the slot; a long press on a pinned row pins the current app.
+                let now = std::time::Instant::now();
+                let mut pressed = -1;
+                for pad in 0..16 {
+                    let slot = (pad / 4) * 4 + pad % 4; // the pad grid is the slot grid, row 0 on top
+                    if input.grid[pad] { pressed = slot as i32; }
+                    if input.grid[pad] && !d.prev_grid[pad] { d.pad_down[pad] = Some(now); }
+                    if !input.grid[pad] && d.prev_grid[pad] {
+                        if let Some(t) = d.pad_down[pad].take() {
+                            if t.elapsed() < std::time::Duration::from_millis(650) { d.pick = Some(slot); }
+                        }
+                    }
+                    if input.grid[pad] && d.pad_down[pad].is_some_and(|t| t.elapsed() >= std::time::Duration::from_millis(650)) {
+                        d.pad_down[pad] = None;
+                        d.pin = Some(slot);
+                    }
+                }
+                ui.set_deck_pressed(pressed);
+                d.prev_grid = input.grid;
+                input.grid = [false; 16];
+                if let Some(slot) = d.pin.take() {
+                    if slot < 8 {
+                        if let Some(name) = current.clone() {
+                            d.pinned[slot] = if d.pinned[slot].as_deref() == Some(name.as_str()) { None } else { Some(name) };
+                            d.save();
+                        }
+                    }
+                }
+                if let Some(slot) = d.pick.take() {
+                    jump = slots.get(slot).cloned().flatten();
+                    d.open = false;
+                    ui.set_deck_open(false);
+                }
+            } else {
+                d.pick = None;
+                d.pin = None;
+            }
+            drop(d);
+            // The Mixer's strip names ask for a jump too.
+            if jump.is_none() {
+                if let Some(idx) = *active_for_timer.borrow() {
+                    jump = apps_ref[idx].1.take_jump();
+                }
+            }
+            if let Some(name) = jump {
+                if let Some(idx) = apps_ref.iter().position(|(n, _)| *n == name) {
+                    let cur = *active_for_timer.borrow();
+                    if cur != Some(idx) {
+                        if let Some(old) = cur { apps_ref[old].1.on_exit(); }
+                        apps_ref[idx].1.on_enter();
+                        ui.set_active_app_name(apps_ref[idx].0.as_str().into());
+                        *active_for_timer.borrow_mut() = Some(idx);
+                        launcher_for_timer.borrow_mut().visit(idx);
+                        ui.set_on_home(false);
+                    }
+                }
+            }
+        }
         push2_ui.performance(&mut input);
         let held_grid = input.grid;
         let mut input = routing_for_timer.borrow_mut().route(*active_for_timer.borrow(), &mut apps_ref, input);
@@ -5827,7 +6026,8 @@ fn main() {
             if !home_tiles_for_timer.get() { ui.set_hint_text(app::hints::HOME.into()); }
             ui.set_transport_label("".into());
             ui.set_pad_lock_available(false);
-            show_pads(&ui, &mut lights_for_timer.borrow_mut(), pad_lights::compose(overlay.unwrap_or([led_output::PadColor::Off; 16]), held_grid));
+            let deck_pads = deck_for_timer.borrow().pad_lights();
+            show_pads(&ui, &mut lights_for_timer.borrow_mut(), pad_lights::compose(deck_pads.unwrap_or_else(|| overlay.unwrap_or([led_output::PadColor::Off; 16])), held_grid));
 
             // Home follows the Settings colour wheel (accent + background); only the ink is fixed.
             ui.set_live_ink(slint::Color::from_rgb_u8(237,237,237));
@@ -5956,6 +6156,7 @@ fn main() {
             // Read after this frame's tick, so the screen and the Push
             // show the pads as they are now, not a frame ago.
             let pad_overlay = if play_idx == Some(idx) { app.grid_led_overlay() } else { overlay.unwrap_or([led_output::PadColor::Off; 16]) };
+            let pad_overlay = deck_for_timer.borrow().pad_lights().unwrap_or(pad_overlay);
             show_pads(&ui, &mut lights_for_timer.borrow_mut(), pad_lights::compose(pad_overlay, held_grid));
             // Plaits' bespoke visual (engine dots + real analyzer) --
             // every other app just gets `active_kind = 0` (the

@@ -1735,3 +1735,17 @@ Newest at the top. Keep each entry short. Use this format:
 - `src/studio_link.rs` (shared, provided in `standard_context`): arm apps by name from anywhere. The Mixer's ● per strip arms that app's track; arming makes the registry build and keep the Studio running (`LazyApp::with_studio`). `MixerExtra.armed` / `studio_recording` light the board.
 - Home tile 3 is STUDIO (was Samples). Rove graph 41: eight lanes with takes, beat grid, armed ●, chosen bracket, head and per-track meters.
 - Rove layout: the held/status line sits beside the title in the header; dials at the bottom; the picture takes the rest. The app's name in the top bar is 28 px.
+
+## Work log: the Deck
+
+Jumping between apps no longer means Home → tile → app. Hold HOME (the
+F-bar's first button; `f-held` from device_frame.slint, `f-down` on the
+shell) for 220 ms and the 16 pads become the Deck: slots 1–8 are pinned
+favourites (saved in `saves/deck.json`, or `$PORTAMAX_SAVES_DIR`), 9–16
+the most recent apps from the launcher (the current app first). Press a
+pad or tap a slot on screen to go there; hold one of the pinned eight
+(650 ms, pad or touch) to pin the current app there (again to unpin).
+Pad lights: yellow pinned, green recent, blue where you are. A HOME
+press that opened the Deck is the Deck's, not Home's (`opened_this_hold`).
+The Mixer's strip names are doors too: `App::take_jump()` (default None)
+is polled each frame; `Mixer` sets it on board action 4 (name tap).

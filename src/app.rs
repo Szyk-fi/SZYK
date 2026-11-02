@@ -273,6 +273,12 @@ pub trait App {
     /// Called once when the user backs out to the home screen.
     fn on_exit(&mut self) {}
 
+    /// An app the user asked to go to from inside this one (the Mixer's
+    /// strip names), taken once by the shell.
+    fn take_jump(&mut self) -> Option<String> {
+        None
+    }
+
     fn tick(&mut self, input: &Input);
 
     fn draw(&mut self, fb: &mut FrameBuffer);

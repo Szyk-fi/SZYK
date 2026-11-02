@@ -82,6 +82,8 @@ pub struct MixerApp {
     saved_level: Vec<f32>,
     /// The Studio's door: a tap on a strip's ● arms that app's track.
     studio: Option<Arc<crate::studio_link::StudioLink>>,
+    /// A strip name was tapped: the shell takes this and goes there.
+    jump: Option<String>,
 }
 
 // --- Mixer's own palette: cool console blue-grey, not a device-wide
@@ -99,7 +101,7 @@ const MIXER_FADER_OUTLINE: Rgb565 = Rgb565::new(5, 10, 7);
 #[allow(dead_code)] // not used by the main binary
 impl MixerApp {
     pub fn new(master_volume: Arc<AtomicF32>, mixer_bus: Arc<MixerBus>, nav_speed: Arc<AtomicF32>, audio_bus: Arc<AudioBus>) -> Self {
-        Self { master_volume, mixer_bus, nav_speed, audio_bus, list: ParamList::new(), expanded: [true; NUM_GROUPS], muted: Vec::new(), solo: None, saved_level: Vec::new(), studio: None }
+        Self { master_volume, mixer_bus, nav_speed, audio_bus, list: ParamList::new(), expanded: [true; NUM_GROUPS], muted: Vec::new(), solo: None, saved_level: Vec::new(), studio: None, jump: None }
     }
 
     pub fn with_studio(mut self, link: Option<Arc<crate::studio_link::StudioLink>>) -> Self {
@@ -381,6 +383,7 @@ impl MixerApp {
             1 if channel >= 0 => self.toggle_mute(channel as usize),
             2 if channel >= 0 => self.toggle_solo(channel as usize),
             3 if channel >= 0 => self.toggle_arm(channel as usize),
+            4 if channel >= 0 => self.jump = self.mixer_bus.names().get(channel as usize).cloned(),
             _ => self.edit(want, delta),
         }
     }
@@ -420,6 +423,7 @@ impl App for MixerApp {
     }
 
     fn system_role(&self) -> Option<crate::app::SystemRole> { Some(crate::app::SystemRole::Mixer) }
+    fn take_jump(&mut self) -> Option<String> { self.jump.take() }
 
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()

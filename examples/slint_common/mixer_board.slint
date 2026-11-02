@@ -24,11 +24,17 @@ component Strip {
     callback mute-tapped;
     callback solo-tapped;
     callback arm-tapped;
+    callback name-tapped;
     property <color> dim: #8E8E96;
     property <color> tone: root.focused ? root.accent : (root.muted ? root.dim : root.ink);
     VerticalLayout {
         spacing: 6px; alignment: center;
-        Text { text: root.name; color: root.tone; font-family: "JetBrains Mono"; font-size: 11px; letter-spacing: 1px; horizontal-alignment: center; overflow: elide; }
+        Rectangle {
+            height: 16px;
+            Text { width: 100%; text: root.name; color: root.tone; font-family: "JetBrains Mono"; font-size: 11px; letter-spacing: 1px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+            // The name is a door: a tap goes to that app.
+            TouchArea { clicked => { root.name-tapped(); } }
+        }
         HorizontalLayout {
             alignment: center;
             track := Rectangle {
@@ -155,6 +161,7 @@ export component MixerBoard inherits Rectangle {
                 mute-tapped => { root.touched(i, 0, 1); }
                 solo-tapped => { root.touched(i, 0, 2); }
                 arm-tapped => { root.touched(i, 0, 3); }
+                name-tapped => { root.touched(i, 0, 4); }
             }
             Rectangle { width: 1px; background: #1F1F24; }
             Strip {
