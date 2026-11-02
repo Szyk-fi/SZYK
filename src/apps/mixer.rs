@@ -74,6 +74,12 @@ pub struct MixerApp {
     nav_speed: Arc<AtomicF32>,
     list: ParamList,
     expanded: [bool; NUM_GROUPS],
+    /// Mute holds a channel's bus level at zero and remembers where the
+    /// fader was; solo mutes every other channel the same way. Both are
+    /// real: the bus level is what the audio engine applies.
+    muted: Vec<bool>,
+    solo: Option<usize>,
+    saved_level: Vec<f32>,
 }
 
 // --- Mixer's own palette: cool console blue-grey, not a device-wide
@@ -91,7 +97,75 @@ const MIXER_FADER_OUTLINE: Rgb565 = Rgb565::new(5, 10, 7);
 #[allow(dead_code)] // not used by the main binary
 impl MixerApp {
     pub fn new(master_volume: Arc<AtomicF32>, mixer_bus: Arc<MixerBus>, nav_speed: Arc<AtomicF32>, audio_bus: Arc<AudioBus>) -> Self {
-        Self { master_volume, mixer_bus, nav_speed, audio_bus, list: ParamList::new(), expanded: [true; NUM_GROUPS] }
+        Self { master_volume, mixer_bus, nav_speed, audio_bus, list: ParamList::new(), expanded: [true; NUM_GROUPS], muted: Vec::new(), solo: None, saved_level: Vec::new() }
+    }
+
+    fn grow(&mut self) {
+        let n = self.mixer_bus.len();
+        if self.muted.len() < n {
+            self.muted.resize(n, false);
+            self.saved_level.resize(n, DEFAULT_LEVEL);
+        }
+    }
+
+    /// Whether channel `i` is silenced right now, by its own mute or by
+    /// another channel's solo.
+    fn silenced(&self, i: usize) -> bool {
+        self.muted.get(i).copied().unwrap_or(false) || self.solo.is_some_and(|s| s != i)
+    }
+
+    /// Applies mute/solo to the bus: a silenced channel sits at zero with
+    /// its fader remembered, an audible one gets its fader back.
+    fn apply_silence(&mut self, was_silenced: &[bool]) {
+        self.grow();
+        for i in 0..self.mixer_bus.len() {
+            let now = self.silenced(i);
+            let before = was_silenced.get(i).copied().unwrap_or(false);
+            if now == before { continue; }
+            if let Some(level) = self.mixer_bus.level(i) {
+                if now {
+                    self.saved_level[i] = level.get();
+                    level.set(0.0);
+                } else {
+                    level.set(self.saved_level[i]);
+                }
+            }
+        }
+    }
+
+    fn silence_map(&self) -> Vec<bool> {
+        (0..self.mixer_bus.len()).map(|i| self.silenced(i)).collect()
+    }
+
+    pub(crate) fn toggle_mute(&mut self, i: usize) {
+        self.grow();
+        if i >= self.muted.len() { return; }
+        let before = self.silence_map();
+        self.muted[i] = !self.muted[i];
+        self.apply_silence(&before);
+    }
+
+    pub(crate) fn toggle_solo(&mut self, i: usize) {
+        self.grow();
+        if i >= self.muted.len() { return; }
+        let before = self.silence_map();
+        self.solo = if self.solo == Some(i) { None } else { Some(i) };
+        self.apply_silence(&before);
+    }
+
+    /// The fader a channel will come back to; while silenced, the bus
+    /// level is zero but the fader keeps its place on screen.
+    fn shown_level(&self, i: usize) -> f32 {
+        if self.silenced(i) {
+            self.saved_level.get(i).copied().unwrap_or(DEFAULT_LEVEL)
+        } else {
+            self.mixer_bus.level(i).map(|l| l.get()).unwrap_or(DEFAULT_LEVEL)
+        }
+        .clamp(MIN_LEVEL, MAX_LEVEL)
+    }
+
+    fn db_text(level: f32) -> String {
+        if level <= 0.0005 { "-inf".into() } else { format!("{:+.1}", 20.0 * level.log10()) }
     }
 
     /// This channel's real live peak amplitude this block (0..~1.5),
@@ -115,8 +189,7 @@ impl MixerApp {
         (0..self.mixer_bus.len())
             .map(|i| {
                 let name = self.mixer_bus.names().get(i).cloned().unwrap_or_else(|| format!("Ch{}", i + 1));
-                let fader = self.mixer_bus.level(i).map(|l| l.get()).unwrap_or(DEFAULT_LEVEL).clamp(MIN_LEVEL, MAX_LEVEL);
-                (name, fader, self.channel_live_level(i))
+                (name, self.shown_level(i), self.channel_live_level(i))
             })
             .collect()
     }
@@ -168,8 +241,8 @@ impl MixerApp {
         match sel {
             Selection::MasterVolume => format!("{:.0}%", self.master_volume.get().clamp(MIN_LEVEL, MAX_LEVEL) * 100.0),
             Selection::ChannelLevel(i) => {
-                let level = self.mixer_bus.level(i).map(|l| l.get()).unwrap_or(DEFAULT_LEVEL);
-                format!("{:.0}%", level.clamp(MIN_LEVEL, MAX_LEVEL) * 100.0)
+                let tag = if self.muted.get(i).copied().unwrap_or(false) { " MUTE" } else if self.solo == Some(i) { " SOLO" } else { "" };
+                format!("{:.0}%{tag}", self.shown_level(i) * 100.0)
             }
         }
     }
@@ -193,7 +266,12 @@ impl MixerApp {
         match sel {
             Selection::MasterVolume => bump(&self.master_volume, delta, 1.0),
             Selection::ChannelLevel(i) => {
-                if let Some(level) = self.mixer_bus.level(i) {
+                if self.silenced(i) {
+                    self.grow();
+                    let v = AtomicF32::new(self.saved_level[i]);
+                    bump(&v, delta, 1.0);
+                    self.saved_level[i] = v.get();
+                } else if let Some(level) = self.mixer_bus.level(i) {
                     bump(&level, delta, 1.0);
                 }
             }
@@ -204,7 +282,10 @@ impl MixerApp {
         match sel {
             Selection::MasterVolume => self.master_volume.set(DEFAULT_LEVEL),
             Selection::ChannelLevel(i) => {
-                if let Some(level) = self.mixer_bus.level(i) {
+                if self.silenced(i) {
+                    self.grow();
+                    self.saved_level[i] = DEFAULT_LEVEL;
+                } else if let Some(level) = self.mixer_bus.level(i) {
                     level.set(DEFAULT_LEVEL);
                 }
             }
@@ -272,6 +353,24 @@ impl MixerApp {
     }
 }
 
+impl MixerApp {
+    /// A touch on the board: `channel` -1 is the master; `action` 0 moves
+    /// the fader by `delta`, 1 mutes, 2 solos.
+    fn board_touch(&mut self, channel: i32, delta: i32, action: i32) {
+        let rows = self.visible_rows();
+        let want = if channel < 0 { Selection::MasterVolume } else { Selection::ChannelLevel(channel as usize) };
+        if let Some(at) = rows.iter().position(|r| matches!(r, Row::Leaf(s) if *s == want)) {
+            self.list.selected = at;
+        }
+        match action {
+            1 if channel >= 0 => self.toggle_mute(channel as usize),
+            2 if channel >= 0 => self.toggle_solo(channel as usize),
+            _ => self.edit(want, delta),
+        }
+    }
+
+}
+
 impl App for MixerApp {
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         Some(
@@ -320,42 +419,22 @@ impl App for MixerApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        // The Rove layout: every channel's live level as a bar, master as a dial.
+        self.grow();
         let master = self.master_volume.get().clamp(MIN_LEVEL, MAX_LEVEL);
         let channels = self.output_visual();
-        let peak = channels.iter().map(|(_, _, l)| *l).fold(0.0f32, f32::max).clamp(0.0, 1.0);
-        let n = channels.len().max(1) as f32;
-        let curve: Vec<[f32; 2]> = channels
-            .iter()
-            .enumerate()
-            .map(|(i, (_, _, l))| [i as f32 / n, l.clamp(0.0, 1.0)])
-            .collect();
-        let mut dials = vec![crate::app::PlayDial {
-            label: "MASTER".into(),
-            value: format!("{:.0}%", master * 100.0),
-            norm: (master / MAX_LEVEL).clamp(0.0, 1.0),
-            knob: 2,
-        }];
-        for (name, fader, _) in channels.iter().take(3) {
-            dials.push(crate::app::PlayDial {
-                label: name.to_uppercase(),
-                value: format!("{:.0}%", fader * 100.0),
-                norm: (fader / MAX_LEVEL).clamp(0.0, 1.0),
-                knob: 0,
-            });
-        }
-        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
-            graph: 10,
-            curve,
-            kicker: "MIXER".into(),
-            title: format!("MASTER {:.0}%", master * 100.0),
-            tag_left: format!("{} CHANNELS", channels.len()),
-            tag_right: "LIVE LEVEL".into(),
-            dials,
-            footer: "F4 MIXER".into(),
-            level: peak,
-            level_text: format!("{:.0}%", peak * 100.0),
-            ..Default::default()
+        let selected = match self.visible_rows().get(self.list.selected) {
+            Some(Row::Leaf(Selection::ChannelLevel(i))) => *i as i32,
+            _ => -1,
+        };
+        let n = channels.len();
+        crate::app::SlintExtra::Mixer(crate::app::MixerExtra {
+            master,
+            master_db: Self::db_text(master),
+            dbs: channels.iter().map(|(_, f, _)| Self::db_text(*f)).collect(),
+            channels,
+            muted: (0..n).map(|i| self.muted.get(i).copied().unwrap_or(false)).collect(),
+            solo: (0..n).map(|i| self.solo == Some(i)).collect(),
+            selected,
         })
     }
 
@@ -364,9 +443,21 @@ impl App for MixerApp {
         self.list.navigate_input(input, rows.len(), self.nav_speed.get() as i32);
         let current = rows.get(self.list.selected).copied();
 
+        if input.board_touch.is_some() {
+            let (c, d, a) = input.board_touch.unwrap();
+            self.board_touch(c, d, a);
+            return;
+        }
         if input.knob1_press {
-            if let Some(Row::Group(g)) = current {
-                self.expanded[g] = true; // menus scroll, they don't collapse
+            match current {
+                Some(Row::Group(g)) => self.expanded[g] = true, // menus scroll, they don't collapse
+                Some(Row::Leaf(Selection::ChannelLevel(i))) => self.toggle_mute(i),
+                _ => {}
+            }
+        }
+        if input.shoulder_press[0] {
+            if let Some(Row::Leaf(Selection::ChannelLevel(i))) = current {
+                self.toggle_solo(i);
             }
         }
         if let Some(Row::Leaf(sel)) = current {
@@ -551,6 +642,54 @@ mod tests {
 /// Builds the app from the shared services (see `AppContext` and
 /// registry.rs) -- the one entry point the app registry needs, so this
 /// file can be dropped in or removed without editing anything else.
+#[cfg(test)]
+mod mute_solo_tests {
+    use super::*;
+    use crate::modbus::ModBus;
+
+    fn app() -> (MixerApp, Arc<MixerBus>) {
+        let modbus = ModBus::new();
+        let bus = Arc::new(MixerBus::new());
+        for n in ["A", "B", "C"] { bus.register(n, &modbus); }
+        (MixerApp::new(Arc::new(AtomicF32::new(1.0)), Arc::clone(&bus), Arc::new(AtomicF32::new(6.0)), Arc::new(AudioBus::new())), bus)
+    }
+
+    #[test]
+    fn mute_silences_the_bus_and_gives_the_fader_back() {
+        let (mut app, bus) = app();
+        bus.level(0).unwrap().set(0.8);
+        app.toggle_mute(0);
+        assert_eq!(bus.level(0).unwrap().get(), 0.0, "muted: nothing reaches the mix");
+        assert!((app.shown_level(0) - 0.8).abs() < 1e-6, "the fader keeps its place");
+        app.toggle_mute(0);
+        assert!((bus.level(0).unwrap().get() - 0.8).abs() < 1e-6);
+    }
+
+    #[test]
+    fn solo_mutes_the_others_and_releases_them() {
+        let (mut app, bus) = app();
+        app.toggle_solo(1);
+        assert_eq!(bus.level(0).unwrap().get(), 0.0);
+        assert_eq!(bus.level(1).unwrap().get(), 1.0);
+        assert_eq!(bus.level(2).unwrap().get(), 0.0);
+        app.toggle_solo(1);
+        assert!(bus.level(0).unwrap().get() > 0.0 && bus.level(2).unwrap().get() > 0.0);
+    }
+
+    #[test]
+    fn a_board_touch_drags_a_fader_and_taps_mute() {
+        let (mut app, bus) = app();
+        app.tick(&Input { board_touch: Some((2, -20, 0)), ..Default::default() });
+        assert!(bus.level(2).unwrap().get() < 1.0, "a drag down lowers the fader");
+        app.tick(&Input { board_touch: Some((2, 0, 1)), ..Default::default() });
+        assert_eq!(bus.level(2).unwrap().get(), 0.0, "a tap on M mutes");
+        match app.slint_extra() {
+            crate::app::SlintExtra::Mixer(m) => { assert!(m.muted[2]); assert_eq!(m.selected, 2); assert_eq!(m.dbs.len(), 3); }
+            _ => panic!("the board"),
+        }
+    }
+}
+
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     Box::new(MixerApp::new(ctx.named("master_volume"), ctx.get(), ctx.named("nav_speed"), ctx.get()))
 }

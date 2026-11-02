@@ -1,0 +1,134 @@
+// The Rove mixer: one strip per app that makes sound, the way a console
+// looks. Each strip is a live meter beside its fader, the level in dB, and
+// mute / solo. The chosen strip takes the accent. Everything is real state:
+// the fader is the mixer bus level, the meter the app's output this block.
+//
+//   D-pad picks the strip, left/right (or a drag on the fader) sets the
+//   level, OK mutes, L solos. A tap on M or S does the same.
+
+component Strip {
+    in property <string> name;
+    in property <float> fader;   // 0..1 (of the bus's full range)
+    in property <float> live;    // 0..1
+    in property <string> db;
+    in property <bool> muted;
+    in property <bool> solo;
+    in property <bool> focused;
+    in property <bool> master: false;
+    in property <color> ink;
+    in property <color> accent;
+    callback dragged(int);
+    callback mute-tapped;
+    callback solo-tapped;
+    property <color> dim: #8E8E96;
+    property <color> tone: root.focused ? root.accent : (root.muted ? root.dim : root.ink);
+    horizontal-stretch: 1;
+    VerticalLayout {
+        spacing: 6px; alignment: center;
+        Text { text: root.name; color: root.tone; font-family: "JetBrains Mono"; font-size: 11px; letter-spacing: 1px; horizontal-alignment: center; overflow: elide; }
+        HorizontalLayout {
+            alignment: center;
+            track := Rectangle {
+                width: 48px; height: 268px;
+                // The meter: the app's output right now.
+                Rectangle { x: 6px; y: 0; width: 6px; height: 100%; background: #1B1B1F; }
+                Rectangle {
+                    x: 6px; width: 6px;
+                    height: parent.height * Math.min(1, root.live);
+                    y: parent.height - self.height;
+                    background: root.dim;
+                    animate height, y { duration: 40ms; }
+                }
+                // The fader: its track, the lit part below the cap, and the cap.
+                Rectangle { x: 31px; y: 0; width: 4px; height: 100%; background: #24242A; }
+                Rectangle {
+                    x: 31px; width: 4px;
+                    y: (1 - root.fader) * (parent.height - 10px) + 5px;
+                    height: parent.height - self.y;
+                    background: root.dim;
+                }
+                Rectangle {
+                    x: 22px; width: 22px; height: 10px; border-radius: 2px;
+                    y: (1 - root.fader) * (parent.height - 10px);
+                    background: root.focused ? root.accent : root.ink;
+                }
+                TouchArea {
+                    property <length> last-y;
+                    pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; } }
+                    moved => {
+                        if self.pressed {
+                            root.dragged(Math.round((self.last-y - self.mouse-y) / 2px));
+                            self.last-y = self.mouse-y;
+                        }
+                    }
+                }
+            }
+        }
+        Text { text: root.db; color: root.tone; font-family: "JetBrains Mono"; font-size: 11px; horizontal-alignment: center; }
+        HorizontalLayout {
+            alignment: center; spacing: 4px;
+            height: 18px;
+            if root.master : Rectangle { width: 40px; }
+            if !root.master : Rectangle {
+                width: 18px; height: 18px; border-radius: 3px;
+                background: root.muted ? root.ink : #101012;
+                border-width: 1px; border-color: root.muted ? root.ink : #2A2A30;
+                Text { text: "M"; color: root.muted ? #0B0B0C : root.dim; font-family: "JetBrains Mono"; font-size: 10px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.mute-tapped(); } }
+            }
+            if !root.master : Rectangle {
+                width: 18px; height: 18px; border-radius: 3px;
+                background: root.solo ? root.accent : #101012;
+                border-width: 1px; border-color: root.solo ? root.accent : #2A2A30;
+                Text { text: "S"; color: root.solo ? #0B0B0C : root.dim; font-family: "JetBrains Mono"; font-size: 10px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.solo-tapped(); } }
+            }
+        }
+    }
+}
+
+export component MixerBoard inherits Rectangle {
+    in property <[string]> names;
+    in property <[float]> faders;
+    in property <[float]> lives;
+    in property <[string]> dbs;
+    in property <[bool]> muted;
+    in property <[bool]> solo;
+    in property <int> selected;
+    in property <float> master;      // 0..1
+    in property <string> master-db;
+    in property <color> ink: #EDEDED;
+    in property <color> accent: #FFDA8A;
+    in property <color> paper: #0B0B0C;
+    // (channel, delta): channel -1 is the master. (channel, 0, action): 1 mute, 2 solo.
+    callback touched(int, int, int);
+    background: root.paper;
+    VerticalLayout {
+        padding-top: 14px; padding-bottom: 6px; padding-left: 20px; padding-right: 20px;
+        HorizontalLayout {
+            spacing: 4px;
+            for name[i] in root.names : Strip {
+                name: name;
+                fader: i < root.faders.length ? root.faders[i] : 0;
+                live: i < root.lives.length ? root.lives[i] : 0;
+                db: i < root.dbs.length ? root.dbs[i] : "";
+                muted: i < root.muted.length && root.muted[i];
+                solo: i < root.solo.length && root.solo[i];
+                focused: i == root.selected;
+                ink: root.ink; accent: root.accent;
+                dragged(d) => { root.touched(i, d, 0); }
+                mute-tapped => { root.touched(i, 0, 1); }
+                solo-tapped => { root.touched(i, 0, 2); }
+            }
+            Rectangle { width: 1px; background: #1F1F24; }
+            Strip {
+                name: "MST"; master: true;
+                fader: root.master; live: 0; db: root.master-db;
+                muted: false; solo: false;
+                focused: root.selected == -1;
+                ink: root.ink; accent: root.accent;
+                dragged(d) => { root.touched(-1, d, 0); }
+            }
+        }
+    }
+}

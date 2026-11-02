@@ -1697,3 +1697,8 @@ Newest at the top. Keep each entry short. Use this format:
 - Rove screen graph kind 11: all lanes on one fixed scale (chosen bright, others dim), the drawn curve in the accent.
 - `pams.rs`: `euclidean_pattern`, `shape_value`, `quantize`, `MAX_EUCLID_STEPS` are now `pub(crate)` (shared with CV Tools).
 - Shared files touched (flag for Max): src/apps/pams.rs, examples/slint_home_live.rs.
+
+## Work log: Mixer board
+- The Mixer is now the console board from the design (Mixer.dc.html): one strip per app with a live meter, a fader with a cap, dB, M and S; master on the right. `examples/slint_common/mixer_board.slint`, shown full-width for active-kind 22 (the parameter list is hidden there).
+- Mute and solo are real: a silenced channel's bus level is 0 with its fader remembered (`saved_level`); OK mutes, L solos, taps on M/S do the same, a drag on a fader edits it. Touches reach the app through the new `Input::board_touch` (src/app.rs, shared: flag for Max).
+- `MixerExtra` gained `master_db`, `dbs`, `muted`, `solo`, `selected`.

@@ -75,6 +75,9 @@ pub struct Input {
     pub shoulders: [bool; 2],
     /// R1 press edge (L1's is reserved for the shell outside play apps).
     pub shoulder_press: [bool; 2],
+    /// A touch on an app's own full-screen board (the mixer): what the app
+    /// makes of `(part, delta, action)` is its own.
+    pub board_touch: Option<(i32, i32, i32)>,
     /// MIDI keyboard: held notes by MIDI number, velocity 1..127 (0 = up).
     pub midi_keys: MidiKeys,
     /// MIDI pitch bend, -1..1.
@@ -997,6 +1000,13 @@ pub struct CvOutExtra {
 #[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
 pub struct MixerExtra {
     pub master: f32,
+    pub master_db: String,
+    /// Per channel: its level in dB text, whether it is muted, whether it is the solo.
+    pub dbs: Vec<String>,
+    pub muted: Vec<bool>,
+    pub solo: Vec<bool>,
+    /// The chosen strip, or -1 for the master.
+    pub selected: i32,
     /// One entry per channel: `(name, fader level 0..1.5, live peak
     /// amplitude this block 0..~1.5)`.
     pub channels: Vec<(String, f32, f32)>,

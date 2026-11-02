@@ -206,6 +206,7 @@ slint::slint! {
     import { LauncherPanel } from "slint_common/launcher_panel.slint";
     import { HomeTiles } from "slint_common/home_tiles.slint";
     import { RoveScreen } from "slint_common/rove_screen.slint";
+    import { MixerBoard } from "slint_common/mixer_board.slint";
     import { RetroPanel } from "slint_common/retro_panel.slint";
     import { NornsPanel } from "slint_common/norns_panel.slint";
     import { AtlasPanel } from "slint_common/atlas_panel.slint";
@@ -720,6 +721,13 @@ slint::slint! {
         in-out property <float> mixer-master: 1;
         in-out property <[float]> mixer-fader: [];
         in-out property <[float]> mixer-live: [];
+        in-out property <[string]> mixer-names: [];
+        in-out property <[string]> mixer-dbs: [];
+        in-out property <[bool]> mixer-muted: [];
+        in-out property <[bool]> mixer-solo: [];
+        in-out property <int> mixer-selected: -1;
+        in-out property <string> mixer-master-db: "";
+        callback mixer-touched(int, int, int);
 
         // --- CV Out-specific state (active-kind == 23): real per-
         // channel output levels (manual offset + external modulation,
@@ -1133,7 +1141,7 @@ slint::slint! {
             }
             // Anemone keeps its dedicated orbital layout; all other apps use
             // the shared parameter rail with their own ink, paper, and accent.
-            if !root.on-home && root.active-kind != 47 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && !root.pc-active : ParamListColumn {
+            if !root.on-home && root.active-kind != 47 && root.active-kind != 22 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && !root.pc-active : ParamListColumn {
                 width: root.active-kind == 0 ? parent.width - 36px : max(278px, (root.display-width - 56px) * 0.48);
                 wide: root.active-kind == 0;
                 row-names: root.row-names;
@@ -2847,60 +2855,14 @@ slint::slint! {
                 }
             }
 
-            // --- Mixer: real per-channel strips -- fader position
-            // (dim background bar) plus a live VU peak (bright
-            // overlay, matched by name against audio_bus). ---
-            if !root.on-home && root.active-kind == 22 : InstrumentPanel {
-                width: max(306px, (root.display-width - 56px) * 0.52);
-                caption: "MIX / CHANNEL LEVELS";
-                ink: root.live-ink; accent: root.accent;
-                VerticalLayout {
-                spacing: 6px;
-                Text {
-                    text: "MASTER " + Math.round(root.mixer-master * 100) + "%";
-                    color: root.accent;
-                    font-family: "JetBrains Mono";
-                    font-weight: 700;
-                    font-size: 12px;
-                }
-                Rectangle { height: 4px; }
-                Text {
-                    text: "CHANNELS";
-                    color: root.live-ink.with-alpha(0.72);
-                    font-family: "JetBrains Mono";
-                    font-size: 12px;
-                    letter-spacing: 0.5px;
-                }
-                HorizontalLayout {
-                    vertical-stretch: 1;
-                    spacing: 2px;
-                    for i in root.mixer-fader.length : Rectangle {
-                        horizontal-stretch: 1;
-                        border-width: 1px;
-                        border-color: root.live-ink.with-alpha(0.08);
-                        // Fader position -- a dim full-height reference
-                        // bar up to where the fader itself is set.
-                        Rectangle {
-                            x: 0px;
-                            y: parent.height * (1.0 - min(1.0, root.mixer-fader[i] / 1.5));
-                            width: 100%;
-                            height: parent.height * min(1.0, root.mixer-fader[i] / 1.5);
-                            background: root.accent.with-alpha(0.18);
-                        }
-                        // Live signal peak -- the bright real-time bar
-                        // on top of it.
-                        Rectangle {
-                            x: 0px;
-                            y: parent.height * (1.0 - min(1.0, root.mixer-live[i]));
-                            width: 100%;
-                            height: parent.height * min(1.0, root.mixer-live[i]);
-                            background: root.accent.with-alpha(0.85);
-                            animate height, y { duration: 40ms; }
-                        }
-                    }
-                }
-
-                }
+            // --- Mixer: the console board, one strip per app. ---
+            if !root.on-home && root.active-kind == 22 : MixerBoard {
+                width: parent.width - 36px;
+                ink: root.live-ink; accent: root.accent; paper: root.live-bg;
+                names: root.mixer-names; faders: root.mixer-fader; lives: root.mixer-live; dbs: root.mixer-dbs;
+                muted: root.mixer-muted; solo: root.mixer-solo; selected: root.mixer-selected;
+                master: root.mixer-master / 1.5; master-db: root.mixer-master-db;
+                touched(c, d, a) => { root.mixer-touched(c, d, a); }
             }
 
             // --- CV Out: real per-channel output levels (manual
@@ -4516,10 +4478,20 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                 app::SlintExtra::Mixer(m) => {
                     ui.set_active_kind(22);
                     ui.set_mixer_master(m.master);
-                    let fader: Vec<f32> = m.channels.iter().map(|(_, f, _)| *f).collect();
-                    let live: Vec<f32> = m.channels.iter().map(|(_, _, l)| *l).collect();
+                    ui.set_mixer_master_db(m.master_db.into());
+                    let fader: Vec<f32> = m.channels.iter().map(|(_, f, _)| (*f / 1.5).clamp(0.0, 1.0)).collect();
+                    let live: Vec<f32> = m.channels.iter().map(|(_, _, l)| l.clamp(0.0, 1.0)).collect();
+                    let names: Vec<slint::SharedString> = m.channels.iter().map(|(n, _, _)| n.to_uppercase().into()).collect();
+                    let dbs: Vec<slint::SharedString> = m.dbs.iter().map(|d| d.as_str().into()).collect();
+                    if !model_matches(&ui.get_mixer_names(), &names) {
+                        ui.set_mixer_names(Rc::new(slint::VecModel::from(names)).into());
+                    }
                     ui.set_mixer_fader(Rc::new(slint::VecModel::from(fader)).into());
                     ui.set_mixer_live(Rc::new(slint::VecModel::from(live)).into());
+                    ui.set_mixer_dbs(Rc::new(slint::VecModel::from(dbs)).into());
+                    ui.set_mixer_muted(Rc::new(slint::VecModel::from(m.muted)).into());
+                    ui.set_mixer_solo(Rc::new(slint::VecModel::from(m.solo)).into());
+                    ui.set_mixer_selected(m.selected);
                 }
                 app::SlintExtra::CvOut(c) => {
                     ui.set_active_kind(23);
@@ -5065,6 +5037,15 @@ fn main() {
             *parameter_for_callback.borrow_mut() = Some((idx, row, delta));
         }
     });
+    // A touch on the mixer board, handed to the app through its Input.
+    let pending_board: Rc<RefCell<Option<(usize, (i32, i32, i32))>>> = Rc::new(RefCell::new(None));
+    let board_for_callback = Rc::clone(&pending_board);
+    let active_for_board = Rc::clone(&active);
+    ui.on_mixer_touched(move |c, d, a| {
+        if let Some(idx) = *active_for_board.borrow() {
+            *board_for_callback.borrow_mut() = Some((idx, (c, d, a)));
+        }
+    });
     // The menu's scroll rail: move the selection to the row under the finger.
     let active_for_scroll = active.clone();
     let parameter_for_scroll = Rc::clone(&pending_parameter);
@@ -5390,6 +5371,7 @@ fn main() {
         let held_grid = input.grid;
         let mut input = routing_for_timer.borrow_mut().route(*active_for_timer.borrow(), &mut apps_ref, input);
         let parameter_touch = pending_parameter.borrow_mut().take();
+        let board_touch = pending_board.borrow_mut().take();
         for (_, app) in apps_ref.iter_mut() { app.background_tick(); }
         let play_idx = routing_for_timer.borrow().target(*active_for_timer.borrow());
         let overlay = play_idx.map(|i| apps_ref[i].1.grid_led_overlay());
@@ -5474,6 +5456,9 @@ fn main() {
             let visible_rows = if ui.get_active_kind() == 0 { WIDE_MENU_ROWS } else { VISIBLE_ROWS };
             let app = &mut apps_ref[idx].1;
             push2_ui.prepare(&app_name, app.as_mut(), &mut input);
+            if let Some((target, touch)) = board_touch {
+                if target == idx { input.board_touch = Some(touch); }
+            }
             if let Some((target, row, delta)) = parameter_touch {
                 if target == idx {
                     let (_, selected, _, _) = app.slint_windowed_rows(visible_rows);
