@@ -112,6 +112,9 @@ impl Marbles {
 }
 
 impl Module for Marbles {
+    fn graph_kind(&self) -> u8 {
+        3
+    }
     const NAME: &'static str = "Marbles";
     // Green felt and white marble.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(2, 8, 4), Rgb565::new(28, 60, 28), Rgb565::new(8, 52, 20), Rgb565::new(10, 28, 14)];

@@ -1001,6 +1001,9 @@ slint::slint! {
         in property <string> rove-title;
         in property <string> rove-layer;
         in property <string> rove-trace-path;
+        in property <string> rove-fill-path;
+        in property <[color]> rove-leds;
+        in property <int> rove-led-active;
         in property <string> rove-tag-left;
         in property <string> rove-tag-right;
         in property <[string]> rove-dial-labels;
@@ -1160,7 +1163,7 @@ slint::slint! {
                 width: parent.width - 36px;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 kicker: root.rove-kicker; title: root.rove-title; layer: root.rove-layer;
-                trace-path: root.rove-trace-path; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
+                trace-path: root.rove-trace-path; fill-path: root.rove-fill-path; leds: root.rove-leds; led-active: root.rove-led-active; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
                 dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
                 footer: root.rove-footer; level: root.rove-level; level-text: root.rove-level-text;
                 dial-edited(i, delta) => { root.play-dial-edited(i, delta); }
@@ -3919,21 +3922,120 @@ fn apply_play_column(ui: &LiveHomeScreen, col: Option<app::PlayColumn>) {
 }
 
 /// A trace (-1..1) as the path the Rove screen's graph draws, on a 760 x 160 canvas.
-fn rove_trace_path(trace: &[f32]) -> String {
+/// The Rove graph panel, one picture per kind of instrument (760x160 canvas):
+/// 0 scope line, 1 spectrum bars, 2 concentric rings with a strike marker,
+/// 3 grain scatter in a window, 4 filled curve with a pivot, 5 step
+/// segments, 6 mirrored envelope. Returns (stroked path, filled path).
+/// Every shape is computed from the app's own trace.
+fn rove_graph(kind: u8, trace: &[f32]) -> (String, String) {
     use std::fmt::Write as _;
-    if trace.len() < 2 {
-        return "M 0 80 L 760 80".into();
+    let n = trace.len();
+    if n < 4 {
+        return ("M 0 80 L 760 80".into(), String::new());
     }
-    // Quiet sounds still show their shape: lift small signals, never past the frame.
     let peak = trace.iter().fold(0.0f32, |m, v| m.max(v.abs()));
     let gain = if peak > 0.001 { (0.9 / peak).clamp(1.0, 8.0) } else { 1.0 };
-    let mut s = String::new();
-    for (i, v) in trace.iter().enumerate() {
-        let x = i as f32 * 760.0 / (trace.len() - 1) as f32;
-        let y = 80.0 - (v * gain).clamp(-1.0, 1.0) * 70.0;
-        let _ = write!(s, "{} {:.1} {:.1} ", if i == 0 { "M" } else { "L" }, x, y);
+    let at = |f: f32| -> f32 { trace[((f * (n - 1) as f32) as usize).min(n - 1)] * gain };
+    let rect = |s: &mut String, x: f32, y: f32, w: f32, h: f32| {
+        let _ = write!(s, "M {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} Z ", x, y, x + w, y, x + w, y + h, x, y + h);
+    };
+    let mut stroke = String::new();
+    let mut fill = String::new();
+    match kind {
+        1 => {
+            // Spectrum: a DFT of the trace window, one bar per bin.
+            const BARS: usize = 40;
+            let m = n.min(128);
+            let mut mags = [0.0f32; BARS];
+            for (k, mag) in mags.iter_mut().enumerate() {
+                let bin = (k + 1) as f32 * 0.8;
+                let (mut re, mut im) = (0.0f32, 0.0f32);
+                for (i, v) in trace.iter().take(m).enumerate() {
+                    let a = std::f32::consts::TAU * bin * i as f32 / m as f32;
+                    re += v * a.cos();
+                    im -= v * a.sin();
+                }
+                *mag = (re * re + im * im).sqrt() / m as f32;
+            }
+            let top = mags.iter().fold(1e-4f32, |a, b| a.max(*b));
+            for (k, mag) in mags.iter().enumerate() {
+                let h = (mag / top).sqrt() * 140.0 * (top * 8.0).min(1.0).max(0.05);
+                rect(&mut fill, 8.0 + k as f32 * 18.6, 154.0 - h.max(2.0), 10.0, h.max(2.0));
+            }
+            stroke.push_str("M 0 154 L 760 154");
+        }
+        2 => {
+            // Rings: three concentric dotted rings, each swelling with its third of the trace.
+            for (ring, r0) in [30.0f32, 55.0, 78.0].iter().enumerate() {
+                let (a, b) = (ring * n / 3, (ring + 1) * n / 3);
+                let e = (trace[a..b].iter().map(|v| v * v).sum::<f32>() / (b - a) as f32).sqrt() * gain;
+                let r = r0 + e.min(1.0) * 8.0;
+                let dots = (std::f32::consts::TAU * r / 15.7) as usize;
+                for d in 0..dots {
+                    let t = d as f32 / dots as f32 * std::f32::consts::TAU;
+                    rect(&mut fill, 380.0 + r * t.cos() - 2.5, 80.0 + r * t.sin() * 0.95 - 2.5, 5.0, 5.0);
+                }
+            }
+            // The strike marker rides the latest sample.
+            let level = at(1.0).abs().min(1.0);
+            let (cx, cy, rr) = (380.0 + 55.0, 80.0, 5.0 + level * 5.0);
+            let _ = write!(fill, "M {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} Z ", cx - rr, cy, cx + rr, cy, cx - rr, cy);
+            stroke.push_str("M 380 80 L 435 80");
+        }
+        3 => {
+            // Grains: a scatter of short ticks, and the window they are drawn from.
+            let mut energy = 0.0f32;
+            for g in 0..60 {
+                let f = g as f32 / 59.0;
+                let v = at(f);
+                energy += v.abs();
+                rect(&mut fill, f * 740.0 + 4.0, 80.0 - v.clamp(-1.0, 1.0) * 68.0, 14.0, 3.0);
+            }
+            let w = (60.0 + energy / 60.0 * 300.0).clamp(60.0, 360.0);
+            let (x0, x1) = (380.0 - w / 2.0, 380.0 + w / 2.0);
+            let _ = write!(stroke, "M {x0:.1} 6 L {x1:.1} 6 L {x1:.1} 154 L {x0:.1} 154 Z");
+        }
+        4 => {
+            // Filled curve (an envelope or LFO), with a pivot line at its peak.
+            let mut peak_i = 0;
+            let _ = write!(fill, "M 0 150 ");
+            for i in 0..n {
+                let x = i as f32 * 760.0 / (n - 1) as f32;
+                let y = 150.0 - (trace[i].clamp(-1.0, 1.0) * 0.5 + 0.5) * 140.0;
+                if trace[i] > trace[peak_i] { peak_i = i; }
+                let _ = write!(fill, "L {x:.1} {y:.1} ");
+                let _ = write!(stroke, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+            }
+            let _ = write!(fill, "L 760 150 Z ");
+            let px = peak_i as f32 * 760.0 / (n - 1) as f32;
+            let _ = write!(stroke, "M {px:.1} 6 L {px:.1} 154");
+        }
+        5 => {
+            // Segments: eight steps, each as tall as its stretch of the output.
+            for seg in 0..8 {
+                let (a, b) = (seg * n / 8, ((seg + 1) * n / 8).max(seg * n / 8 + 1));
+                let m = trace[a..b].iter().sum::<f32>() / (b - a) as f32;
+                let h = (m.clamp(0.0, 1.0) * 140.0).max(3.0);
+                rect(&mut fill, seg as f32 * 95.0 + 3.0, 154.0 - h, 89.0, h);
+            }
+            stroke.push_str("M 0 154 L 760 154");
+        }
+        6 => {
+            // Mirrored envelope: the output's size, either side of the centre line.
+            for b in 0..60 {
+                let h = (at(b as f32 / 59.0).abs() * 68.0).clamp(1.5, 76.0);
+                rect(&mut fill, b as f32 * 12.6 + 3.0, 80.0 - h, 8.0, h * 2.0);
+            }
+        }
+        _ => {
+            for (i, v) in trace.iter().enumerate() {
+                let x = i as f32 * 760.0 / (n - 1) as f32;
+                let y = 80.0 - (v * gain).clamp(-1.0, 1.0) * 70.0;
+                let _ = write!(stroke, "{} {:.1} {:.1} ", if i == 0 { "M" } else { "L" }, x, y);
+            }
+        }
     }
-    s
+    (stroke, fill)
 }
 
 fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
@@ -4659,7 +4761,11 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_rove_kicker(r.kicker.into());
                     ui.set_rove_title(r.title.into());
                     ui.set_rove_layer(r.layer.into());
-                    ui.set_rove_trace_path(rove_trace_path(&r.trace).into());
+                    let (stroke, fill) = rove_graph(r.graph, &r.trace);
+                    ui.set_rove_trace_path(stroke.into());
+                    ui.set_rove_fill_path(fill.into());
+                    ui.set_rove_leds(Rc::new(slint::VecModel::from(r.leds.iter().map(|c| slint::Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, *c as u8)).collect::<Vec<_>>())).into());
+                    ui.set_rove_led_active(r.led_active);
                     ui.set_rove_tag_left(r.tag_left.into());
                     ui.set_rove_tag_right(r.tag_right.into());
                     ui.set_rove_dial_labels(strings(r.dials.iter().map(|d| d.label.to_uppercase()).collect()));
@@ -5273,7 +5379,7 @@ fn main() {
                     let (_, selected, _, _) = app.slint_windowed_rows(VISIBLE_ROWS);
                     input.navigation_steps += row - selected as i32;
                     input.knob2 += delta;
-                    input.knob1_press |= delta == 0 && row == selected as i32;
+                    input.knob1_press |= delta == 0 && row >= 0; // one tap selects and activates
                 }
             }
             app.tick(&input);

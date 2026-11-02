@@ -92,6 +92,9 @@ impl Peaks {
 }
 
 impl Module for Peaks {
+    fn graph_kind(&self) -> u8 {
+        4
+    }
     const NAME: &'static str = "Peaks";
     // Black faceplate, white legends, a green LED.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(1, 3, 2), Rgb565::new(29, 58, 29), Rgb565::new(6, 54, 12), Rgb565::new(13, 28, 15)];

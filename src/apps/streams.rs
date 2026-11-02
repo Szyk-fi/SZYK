@@ -92,6 +92,9 @@ impl Streams {
 }
 
 impl Module for Streams {
+    fn graph_kind(&self) -> u8 {
+        6
+    }
     const NAME: &'static str = "Streams";
     // Black faceplate, white legends, a warm orange bargraph.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(2, 3, 3), Rgb565::new(29, 58, 28), Rgb565::new(31, 34, 3), Rgb565::new(14, 28, 14)];

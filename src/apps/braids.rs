@@ -119,6 +119,9 @@ impl Braids {
 }
 
 impl Module for Braids {
+    fn graph_kind(&self) -> u8 {
+        1
+    }
     const NAME: &'static str = "Braids";
     // Black faceplate, white legends, a warm red accent.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(2, 3, 3), Rgb565::new(30, 58, 28), Rgb565::new(30, 24, 8), Rgb565::new(15, 28, 14)];

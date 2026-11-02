@@ -88,6 +88,11 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-02: Claude: single-click menus, plain menu style, per-app visualizers, Beads silent
+- Changed: `examples/slint_common/device_frame.slint` (menu rows: no boxes, white text, accent when selected, no -/+ boxes; F-bar segments fixed equal width so ARP ON/OFF no longer resizes), `examples/slint_common/rove_screen.slint` (fill path, coloured selector LEDs, proportion-locked picture), `examples/slint_home_live.rs` (a tap on a menu row now selects and activates; `rove_graph` draws spectrum, rings, grain scatter, filled curve, step segments, mirrored envelope), `src/apps/mi_kit.rs` + braids/rings/elements/tides/peaks/stages/marbles/streams (`graph_kind`, `selector`), plaits/clouds/warps/beads (selector LEDs; R1 menu returns no visualizer), `src/apps/beads.rs` (the no-input synth voice is silent until a pad is held; test added; Beads now on the Rove screen), rings.rs test updated for the scope wrapper.
+- Shared file touched: `src/app.rs` (`RoveExtra` gained `graph`, `leds`, `led_active`). Max to confirm.
+- Status: full `cargo test --bin portamax-sim` passes except one Rings test that needed the scope-wrapper fix (fixed, passes).
+
 ### 2026-11-02: Claude: Plaits, Clouds and Warps on the Rove instrument screen
 - Branch: claude/website-deploy
 - Changed: `src/apps/plaits.rs`, `clouds.rs`, `warps.rs` (`slint_extra` returns the Rove screen while playing; their menus keep their own panels), `src/app.rs` (shared helpers `resample_trace`, `trace_level`; shared file, Max decides), `examples/slint_home_live.rs` (removed the fixed Plaits/Clouds/Warps palettes so they follow the theme).

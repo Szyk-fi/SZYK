@@ -75,6 +75,9 @@ export component RoveScreen inherits Rectangle {
     in property <string> title;
     in property <string> layer;
     in property <string> trace-path;
+    in property <string> fill-path;
+    in property <[color]> leds;
+    in property <int> led-active: -1;
     in property <string> tag-left;
     in property <string> tag-right;
     in property <[string]> dial-labels;
@@ -120,15 +123,35 @@ export component RoveScreen inherits Rectangle {
             background: root.ink.with-alpha(0.05);
             border-width: 1px; border-color: root.ink.with-alpha(0.12); border-radius: 6px;
             clip: true;
-            Path {
-                width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
-                commands: "M 0 80 L 760 80";
-                stroke: root.ink.with-alpha(0.14); stroke-width: 1px; fill: transparent;
+            // The picture keeps its proportions whatever the panel's shape.
+            Rectangle {
+                width: parent.width; height: self.width * 160 / 760;
+                y: (parent.height - self.height) / 2;
+                Path {
+                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
+                    commands: "M 0 80 L 760 80";
+                    stroke: root.ink.with-alpha(0.12); stroke-width: 1px; fill: transparent;
+                }
+                Path {
+                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
+                    commands: root.fill-path;
+                    fill: root.ink.with-alpha(0.85); stroke: transparent;
+                }
+                Path {
+                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
+                    commands: root.trace-path;
+                    stroke: root.ink; stroke-width: 2px; stroke-line-join: round; fill: transparent;
+                }
             }
-            Path {
-                width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
-                commands: root.trace-path;
-                stroke: root.ink; stroke-width: 2px; stroke-line-join: round; fill: transparent;
+            // The module's coloured selector: one LED per choice, the chosen one lit.
+            HorizontalLayout {
+                y: parent.height - 24px; height: 14px; alignment: center; spacing: 12px;
+                visible: root.leds.length > 0;
+                for c[i] in root.leds : Rectangle {
+                    width: 14px; height: 14px;
+                    Rectangle { width: 100%; height: 100%; border-radius: 7px; background: c.with-alpha(i == root.led-active ? 1.0 : 0.16); }
+                    Rectangle { visible: i == root.led-active; x: -3px; y: -3px; width: 20px; height: 20px; border-radius: 10px; border-width: 1px; border-color: c.with-alpha(0.55); }
+                }
             }
             Text { x: 10px; y: 8px; text: root.tag-left; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; }
             Text { x: parent.width - self.width - 10px; y: 8px; text: root.tag-right; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; }

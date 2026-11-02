@@ -109,6 +109,12 @@ impl Rings {
 }
 
 impl Module for Rings {
+    fn graph_kind(&self) -> u8 {
+        2
+    }
+    fn selector(&self) -> (Vec<u32>, i32) {
+        (vec![0x2ee66b,0xffa21f,0xff4a3a,0x2ee66b,0xffa21f,0xff4a3a], self.controls.choice(C_MODEL).min(5) as i32)
+    }
     const NAME: &'static str = "Rings";
     // Brass and ivory, after the module's faceplate.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(4, 6, 3), Rgb565::new(30, 56, 22), Rgb565::new(28, 44, 6), Rgb565::new(17, 30, 12)];
@@ -352,7 +358,8 @@ mod tests {
         input.midi_keys.0[69] = 100;
         a.tick(&input);
         render(&mut p, 2);
-        let rp = p.as_ref() as *const dyn AudioProcessor as *const RingsProcessor;
+        let tap = p.as_ref() as *const dyn AudioProcessor as *const crate::apps::mi_kit::ScopeTap; // the scope wraps the processor
+        let rp = unsafe { (*tap).inner.as_ref() as *const dyn AudioProcessor as *const RingsProcessor };
         assert_eq!(unsafe { (*rp).note }, 69.0);
     }
 

@@ -461,8 +461,8 @@ impl Scope {
 }
 
 /// Wraps a module's processor and feeds its output to a `Scope`.
-struct ScopeTap {
-    inner: Box<dyn AudioProcessor>,
+pub(crate) struct ScopeTap {
+    pub(crate) inner: Box<dyn AudioProcessor>,
     scope: Arc<Scope>,
     acc: f32,
     count: usize,
@@ -546,6 +546,14 @@ pub trait Module: 'static {
     /// LFO output) instead of a scope of the waveform.
     fn graph_history(&self) -> bool {
         false
+    }
+    /// Which picture the screen draws (see `RoveExtra::graph`): 0 scope.
+    fn graph_kind(&self) -> u8 {
+        0
+    }
+    /// The module's coloured selector LEDs (rgb) and which one is lit.
+    fn selector(&self) -> (Vec<u32>, i32) {
+        (Vec::new(), -1)
     }
     /// The small-capitals line over the title: what kind of module this is.
     fn kicker(&self) -> &'static str {
@@ -727,7 +735,11 @@ impl<M: Module> App for MiApp<M> {
             let history = self.m.graph_history();
             let peak = self.scope.peak().clamp(0.0, 1.0);
             let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
+            let (leds, led_active) = self.m.selector();
             return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+                graph: self.m.graph_kind(),
+                leds,
+                led_active,
                 kicker: self.m.kicker().to_string(),
                 title: self.m.title(),
                 layer: col.layer,
@@ -740,21 +752,8 @@ impl<M: Module> App for MiApp<M> {
                 level_text: format!("{db:.1} dB"),
             });
         }
-        let meters = self.m.meters();
-        let mut cells = Vec::new();
-        for (label, v) in &meters {
-            cells.push(label.clone());
-            cells.push(format!("{:+.0}%", v * 100.0).trim_start_matches('+').to_string());
-        }
-        crate::app::SlintExtra::Grid(crate::app::GridExtra {
-            caption: format!("MUTABLE INSTRUMENTS / {}", M::NAME.to_uppercase()),
-            title: self.m.title(),
-            cells,
-            col_x: vec![0.0, 150.0],
-            highlight: -1,
-            footer: self.m.line(&self.keys),
-            meter: -1.0,
-        })
+        // The R1 menu is for functionality only: no visualiser beside it.
+        crate::app::SlintExtra::None
     }
 
     fn tick(&mut self, input: &Input) {

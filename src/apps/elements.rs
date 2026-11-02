@@ -123,6 +123,9 @@ impl Elements {
 }
 
 impl Module for Elements {
+    fn graph_kind(&self) -> u8 {
+        6
+    }
     const NAME: &'static str = "Elements";
     // Deep blue and pale gold.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(2, 4, 8), Rgb565::new(28, 56, 26), Rgb565::new(30, 46, 8), Rgb565::new(12, 24, 18)];

@@ -1784,7 +1784,12 @@ impl App for PlaitsApp {
         if let Some(col) = self.play_column() {
             let (bank, led) = self.engine_bank_and_led();
             let (peak, _rms) = self.level_meters();
+            // Eight engine LEDs, coloured by bank as on the module.
+            let bank_color = [0x2ee66bu32, 0xffa21f, 0xff4a3a][bank % 3];
             return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+                graph: 0,
+                leds: vec![bank_color; BANK_SIZE],
+                led_active: led as i32,
                 kicker: format!("MACRO OSCILLATOR \u{B7} BANK {}", bank + 1),
                 title: self.engine_name().to_string(),
                 layer: col.layer,
@@ -1797,41 +1802,8 @@ impl App for PlaitsApp {
                 level_text: format!("{:.1} dB", self.params.peak_db.get()),
             });
         }
-        let (engine_bank, engine_led) = self.engine_bank_and_led();
-        let (analyzer_kind, analyzer_name) = self.analyzer_kind();
-        let mut spectrum = Vec::new();
-        let mut waveform = crate::app::CurveSegments::default();
-        let mut peak_level = 0.0;
-        let mut rms_level = 0.0;
-        let mut pitch_name = String::new();
-        match analyzer_kind {
-            0 => spectrum = self.spectrum_levels(),
-            1 => {
-                // Preserve every captured sample, including the final endpoint.
-                // SignalTrace scales this reference geometry to the Slint panel.
-                const PANEL_W: f32 = 260.0;
-                const PANEL_H: f32 = 190.0;
-                let raw = self.waveform_samples();
-                if raw.len() >= 2 {
-                    let (mid_x, mid_y, length, angle_deg) = crate::app::polyline_segments(&raw, PANEL_W, PANEL_H, true);
-                    waveform = crate::app::CurveSegments { mid_x, mid_y, length, angle_deg };
-                }
-            }
-            2 => (peak_level, rms_level) = self.level_meters(),
-            _ => pitch_name = self.detected_note_name(),
-        }
-        crate::app::SlintExtra::Plaits(crate::app::PlaitsExtra {
-            engine_name: self.engine_name().to_string(),
-            engine_bank,
-            engine_led,
-            analyzer_kind,
-            analyzer_name: analyzer_name.to_string(),
-            spectrum,
-            waveform,
-            peak_level,
-            rms_level,
-            pitch_name,
-        })
+        // The R1 menu is for functionality only: no visualiser beside it.
+        crate::app::SlintExtra::None
     }
 
     fn tick(&mut self, input: &Input) {

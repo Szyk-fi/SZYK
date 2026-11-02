@@ -193,6 +193,9 @@ impl Stages {
 }
 
 impl Module for Stages {
+    fn graph_kind(&self) -> u8 {
+        5
+    }
     const NAME: &'static str = "Stages";
     // Warm grey faceplate with an amber trace.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(4, 7, 6), Rgb565::new(28, 54, 26), Rgb565::new(31, 40, 6), Rgb565::new(15, 28, 14)];

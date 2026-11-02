@@ -943,6 +943,9 @@ impl App for WarpsApp {
             let trace = crate::app::resample_trace(&v.output_trace, 240);
             let (level, level_text) = crate::app::trace_level(&trace);
             return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+                graph: if v.is_vocoder { 1 } else { 0 },
+                leds: Vec::new(),
+                led_active: -1,
                 kicker: "CROSS-MODULATOR".into(),
                 title: v.algorithm_name.clone(),
                 layer: col.layer,
@@ -955,30 +958,8 @@ impl App for WarpsApp {
                 level_text,
             });
         }
-        const PANEL_W: f32 = 260.0;
-        const PANEL_H: f32 = 70.0;
-        let v = self.output_visual();
-        let to_curve = |samples: &[f32]| {
-            if samples.len() >= 2 {
-                let (mid_x, mid_y, length, angle_deg) = crate::app::polyline_segments(samples, PANEL_W, PANEL_H, true);
-                crate::app::CurveSegments { mid_x, mid_y, length, angle_deg }
-            } else {
-                crate::app::CurveSegments::default()
-            }
-        };
-        crate::app::SlintExtra::Warps(crate::app::WarpsExtra {
-            algorithm_name: v.algorithm_name,
-            next_algorithm_name: v.next_algorithm_name,
-            crossfade_frac: v.crossfade_frac,
-            is_vocoder: v.is_vocoder,
-            vocoder_frozen: v.vocoder_frozen,
-            osc_enabled: v.osc_enabled,
-            osc_waveform_name: v.osc_waveform_name,
-            carrier_trace: to_curve(&v.carrier_trace),
-            modulator_trace: to_curve(&v.modulator_trace),
-            output_trace: to_curve(&v.output_trace),
-            vocoder_band_levels: v.vocoder_band_levels,
-        })
+        // The R1 menu is for functionality only: no visualiser beside it.
+        crate::app::SlintExtra::None
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

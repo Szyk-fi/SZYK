@@ -106,6 +106,12 @@ impl Tides {
 }
 
 impl Module for Tides {
+    fn graph_kind(&self) -> u8 {
+        4
+    }
+    fn selector(&self) -> (Vec<u32>, i32) {
+        (vec![0x2ee66b,0xffa21f,0xff4a3a], self.controls.choice(C_RAMP).min(2) as i32)
+    }
     const NAME: &'static str = "Tides";
     // Sea blue and foam.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(1, 6, 9), Rgb565::new(24, 58, 30), Rgb565::new(6, 46, 28), Rgb565::new(8, 26, 18)];

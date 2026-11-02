@@ -580,6 +580,13 @@ pub fn trace_level(trace: &[f32]) -> (f32, String) {
 #[derive(Default, Clone)]
 #[allow(dead_code)] // read by the Slint front end
 pub struct RoveExtra {
+    /// Which picture the graph panel draws: 0 scope line, 1 spectrum bars,
+    /// 2 concentric rings, 3 grain scatter, 4 filled curve, 5 step segments,
+    /// 6 mirrored envelope.
+    pub graph: u8,
+    /// The module's coloured selector LEDs (0xRRGGBB) and the lit one (-1 none).
+    pub leds: Vec<u32>,
+    pub led_active: i32,
     /// What the app is, in small capitals ("RESONATOR").
     pub kicker: String,
     /// What it is doing right now (the model, mode or voice).

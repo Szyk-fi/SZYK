@@ -940,7 +940,28 @@ impl App for BeadsApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        crate::app::SlintExtra::Beads(self.output_visual())
+        // Playing: the Rove instrument screen. The R1 menu is for functionality only.
+        let Some(col) = self.play_column() else { return crate::app::SlintExtra::None };
+        let v = self.view();
+        let trace = crate::app::resample_trace(&v.scope, 240);
+        let peak = self.params.out_peak.get().clamp(0.0, 1.0);
+        let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 3,
+            // The QUALITY LED: one per medium, as on the module.
+            leds: MEDIA.iter().map(|m| ((m.2 .0 as u32) << 16) | ((m.2 .1 as u32) << 8) | m.2 .2 as u32).collect(),
+            led_active: v.media.clamp(0, 3),
+            kicker: "TEXTURE SYNTHESIZER".into(),
+            title: mode_name(&v).to_string(),
+            layer: col.layer,
+            trace,
+            tag_left: format!("{} GRAINS", v.num_grains),
+            tag_right: if v.frozen != 0 || self.params.freeze.load(Ordering::Relaxed) { "FROZEN" } else { "LIVE" }.into(),
+            dials: col.dials,
+            footer: format!("{} \u{B7} {:.1} S", MEDIA[self.params.media()].0, v.buffer_seconds),
+            level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
+            level_text: format!("{db:.1} dB"),
+        })
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
@@ -953,6 +974,7 @@ impl App for BeadsApp {
             in_r: Vec::new(),
             out_l: Vec::new(),
             out_r: Vec::new(),
+            synth_gate: 0.0,
         }))
     }
 
@@ -1367,6 +1389,8 @@ struct BeadsProcessor {
     in_r: Vec<f32>,
     out_l: Vec<f32>,
     out_r: Vec<f32>,
+    /// 0..1 gate for the no-input synth voice: silent until a pad is held.
+    synth_gate: f32,
 }
 
 /// How long the seed input counts as patched after its last high.
@@ -1443,10 +1467,19 @@ impl AudioProcessor for BeadsProcessor {
         }
 
         let level = (p.mix_level.get() + p.ext_mix_level.get()).clamp(0.0, 2.0);
+        // With nothing patched Beads is its own wavetable synth. It must not
+        // free-run on its own: it sounds only while a pad (SEED) is held or a
+        // seed gate is high, and fades in and out over ~5 ms.
+        let synth_mode = !has_left && !has_right;
+        let wants = !synth_mode || seed_high || p.seed.load(Ordering::Relaxed) == SeedState::On as u32;
+        let target = if wants { 1.0 } else { 0.0 };
+        let slew = 1.0 / (0.005 * sample_rate);
         let mut peak = 0.0f32;
         for (n, out) in buffer.chunks_mut(channels).enumerate() {
-            let l = self.out_l[n];
-            let r = self.out_r[n];
+            self.synth_gate += (target - self.synth_gate).clamp(-slew, slew);
+            let g = self.synth_gate;
+            let l = self.out_l[n] * g;
+            let r = self.out_r[n] * g;
             peak = peak.max(l.abs()).max(r.abs());
             if channels >= 2 {
                 out[0] = l * level;
@@ -1497,6 +1530,22 @@ mod tests {
             peak = buffer.iter().fold(peak, |m, s| m.max(s.abs()));
         }
         (buffer, peak)
+    }
+
+    #[test]
+    fn with_nothing_patched_beads_is_silent_until_a_pad_is_held() {
+        let (mut app, _bus) = new_app();
+        let mut p = app.audio_processor().unwrap();
+        let (_, quiet) = run(&mut p, 12.0); // past the 10 s synth countdown
+        assert_eq!(app.view().mode, 2, "the synth voice is armed");
+        assert!(quiet < 1e-4, "no input and no pad: silence, got {quiet}");
+        app.params.seed.store(SeedState::On as u32, Ordering::Relaxed);
+        let (_, held) = run(&mut p, 2.0);
+        assert!(held > 0.001, "a held pad lets the synth voice sound, got {held}");
+        app.params.seed.store(SeedState::Locked as u32, Ordering::Relaxed);
+        let (_, _) = run(&mut p, 0.5);
+        let (_, after) = run(&mut p, 0.5);
+        assert!(after < 1e-4, "releasing the pad silences it again, got {after}");
     }
 
     #[test]
@@ -1588,6 +1637,7 @@ mod tests {
         let (_, peak) = run(&mut p, 5.0);
         assert_eq!(peak, 0.0, "silent while counting down");
         assert!(app.view().synth_countdown > 4.0);
+        app.params.seed.store(SeedState::On as u32, Ordering::Relaxed); // hold a pad
         let (_, peak) = run(&mut p, 7.0);
         assert_eq!(app.view().mode, 2);
         assert!(peak > 0.01, "the wavetable synth plays: {peak}");

@@ -581,6 +581,9 @@ impl App for CloudsApp {
             let (level, level_text) = crate::app::trace_level(&trace);
             let frozen = self.params.freeze.load(Ordering::Relaxed);
             return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+                graph: 3,
+                leds: vec![0x2ee66b, 0xffd23f, 0xffa21f, 0xff4a3a],
+                led_active: mode as i32,
                 kicker: "GRANULAR PROCESSOR".into(),
                 title: PLAYBACK_MODE_NAMES[mode].to_string(),
                 layer: col.layer,
@@ -593,7 +596,8 @@ impl App for CloudsApp {
                 level_text,
             });
         }
-        crate::app::SlintExtra::Clouds(self.output_visual(60))
+        // The R1 menu is for functionality only: no visualiser beside it.
+        crate::app::SlintExtra::None
     }
 
     fn tick(&mut self, input: &Input) {

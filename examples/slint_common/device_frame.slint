@@ -64,11 +64,8 @@ export component ParamListColumn inherits Rectangle {
             property <bool> group: i < root.row-is-group.length && root.row-is-group[i];
             property <float> level: i < root.row-levels.length ? root.row-levels[i] : -1;
             height: row.group ? 30px : 44px;
-            border-radius: ShowcaseStyle.enabled ? 8px : 3px;
-            border-width: ShowcaseStyle.enabled ? 1px : 0px;
-            border-color: self.selected ? root.accent.with-alpha(0.65) : root.ink.with-alpha(0.1);
-            background: ShowcaseStyle.enabled ? (self.selected ? root.accent.with-alpha(0.14) : root.ink.with-alpha(self.group?0:0.035)) : self.selected ? root.accent : transparent;
-            Rectangle {visible:ShowcaseStyle.enabled&&row.selected;x:0px;y:8px;width:3px;height:28px;border-radius:1.5px;background:root.accent;}
+            background: transparent;
+            Rectangle {visible:row.selected&&!row.group;x:0px;y:8px;width:3px;height:28px;border-radius:1.5px;background:root.accent;}
             VerticalLayout {
                 padding-left: row.group || root.big-text ? 8px : 14px;
                 padding-right: 95px;
@@ -77,7 +74,7 @@ export component ParamListColumn inherits Rectangle {
                 spacing: 1px;
                 Text {
                     text: name; height: row.group ? 24px : 20px;
-                    color: row.group ? root.accent : row.selected && !ShowcaseStyle.enabled ? root.paper : root.ink.with-alpha(0.86);
+                    color: row.group ? root.ink.with-alpha(0.5) : row.selected ? root.accent : root.ink;
                     font-family: "Space Grotesk";
                     font-size: row.group ? 12px : root.big-text ? 20px : 17px;
                     letter-spacing: row.group ? 2px : 0px;
@@ -87,7 +84,7 @@ export component ParamListColumn inherits Rectangle {
                 Text {
                     text: i < root.row-values.length ? root.row-values[i] : "";
                     height: row.group ? 0px : 16px;
-                    color: row.selected && !ShowcaseStyle.enabled ? root.paper : root.ink.with-alpha(0.72);
+                    color: row.selected ? root.accent : root.ink;
                     font-family: "JetBrains Mono"; font-size: 14px;
                     overflow: elide; min-width: 0px;
                 }
@@ -103,15 +100,14 @@ export component ParamListColumn inherits Rectangle {
             }
             for delta in [-1, 1] : Rectangle {
                 x: parent.width - (delta < 0 ? 90px : 44px); width: 44px; height: 44px;
-                visible: !row.group;
-                Rectangle {visible:ShowcaseStyle.enabled;x:3px;y:4px;width:38px;height:36px;border-radius:7px;background:root.ink.with-alpha(0.055);}
-                Text { text: delta < 0 ? "−" : "+"; color: row.selected && !ShowcaseStyle.enabled ? root.paper : root.ink; font-size: 22px; horizontal-alignment: center; vertical-alignment: center; }
+                visible: !row.group && row.selected;
+                Text { text: delta < 0 ? "−" : "+"; color: root.accent; font-size: 22px; horizontal-alignment: center; vertical-alignment: center; }
                 TouchArea { clicked => { root.row-adjusted(i, delta); } }
             }
             if row.level >= 0 : Rectangle {
                 x: 8px; y: parent.height - 2px;
                 width: (parent.width - 16px) * max(0, min(1, row.level)); height: 2px;
-                background: row.selected ? root.paper.with-alpha(0.45) : root.accent;
+                background: root.accent;
             }
         }
         Rectangle { vertical-stretch: 1; }
@@ -444,17 +440,19 @@ export component DeviceFrame inherits Window {
                             y: 0px; height: 1px;
                             background: root.screen-ink.with-alpha(0.14);
                         }
-                        HorizontalLayout {
+                        Rectangle {
                             y: 1px;
                             height: 47px;
                             for seg[i] in root.bar: Rectangle {
+                                x: i * (parent.width / max(1, root.bar.length));
+                                width: parent.width / max(1, root.bar.length);
                                 opacity: root.function-enabled[i] ? 1 : 0.35;
                                 // Focus is the only filled state: the active key takes the accent.
                                 background: seg.active ? root.accent : transparent;
                                 if i > 0 : Rectangle { x: 0px; width: 1px; height: 100%; background: root.screen-ink.with-alpha(0.12); }
                                 TouchArea { enabled: root.function-enabled[i]; clicked => { root.f-pressed(i); } }
                                 Text { width: 100%; height: 100%;
-                                horizontal-stretch: 1;
+                                overflow: elide;
                                 text: seg.label;
                                 font-family: "JetBrains Mono";
                                 font-size: 13px;
