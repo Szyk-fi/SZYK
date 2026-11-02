@@ -1716,3 +1716,9 @@ Newest at the top. Keep each entry short. Use this format:
 - `edit_play_dial` (slint_home_live.rs) falls back to the app's Rove dials when it has no play column, so hand-built screens' dials drag too.
 - Chop keeps its own views; `chop_panel.slint` and `audio_library.slint` take `ink`/`accent`/`paper` and follow the device scheme (outlined buttons, accent only on the active/selected thing, JetBrains Mono).
 - Shared files touched (flag for Max): src/app.rs, examples/slint_home_live.rs, examples/slint_common/{rove_screen,chop_panel,audio_library}.slint, src/apps/collection.rs.
+
+## Work log: pure black, FULL button, the norns list bug
+- The screen background is pure black everywhere (theme default HSV 0/0/0; every `#0B0B0C`-ish in the Slint files is `#000000`, near-whites are `#FFFFFF`).
+- Norns and O&C get a FULL chip on the Rove screen: their own screen fills the panel; a tap (EXIT) leaves it (`rove-full` in slint_home_live.rs).
+- Found why grid/arc scripts "didn't run": in Norns' script list, a tap on a row arrives as several navigation steps but Select (and Params) mode moved one row per tick, so the tap started the wrong script (always the first one, acid). Both modes now take the whole step. `registry::norns_grid_arc_tests` runs gridsteps and arcarp through the real registry and checks the Grid and Arc apps light up and pass keys back.
+- `norns::tests::try_external_scripts_and_report`: `PORTAMAX_NORNS_TRY=<dir>` runs community scripts from `<dir>/<name>/<name>.lua` and prints what works (never fails). 18 monome/dust scripts were fetched to `/tmp/norns-ext/code` on the Mac for Max to try; not run by Claude (external code).

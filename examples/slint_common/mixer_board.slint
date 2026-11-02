@@ -71,16 +71,16 @@ component Strip {
             if root.master : Rectangle { width: 40px; }
             if !root.master : Rectangle {
                 width: 18px; height: 18px; border-radius: 3px;
-                background: root.muted ? root.ink : #101012;
+                background: root.muted ? root.ink : #000000;
                 border-width: 1px; border-color: root.muted ? root.ink : #2A2A30;
-                Text { text: "M"; color: root.muted ? #0B0B0C : root.dim; font-family: "JetBrains Mono"; font-size: 10px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: "M"; color: root.muted ? #000000 : root.dim; font-family: "JetBrains Mono"; font-size: 10px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                 TouchArea { clicked => { root.mute-tapped(); } }
             }
             if !root.master : Rectangle {
                 width: 18px; height: 18px; border-radius: 3px;
-                background: root.solo ? root.accent : #101012;
+                background: root.solo ? root.accent : #000000;
                 border-width: 1px; border-color: root.solo ? root.accent : #2A2A30;
-                Text { text: "S"; color: root.solo ? #0B0B0C : root.dim; font-family: "JetBrains Mono"; font-size: 10px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: "S"; color: root.solo ? #000000 : root.dim; font-family: "JetBrains Mono"; font-size: 10px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                 TouchArea { clicked => { root.solo-tapped(); } }
             }
         }
@@ -97,9 +97,9 @@ export component MixerBoard inherits Rectangle {
     in property <int> selected;
     in property <float> master;      // 0..1
     in property <string> master-db;
-    in property <color> ink: #EDEDED;
+    in property <color> ink: #FFFFFF;
     in property <color> accent: #FFDA8A;
-    in property <color> paper: #0B0B0C;
+    in property <color> paper: #000000;
     // (channel, delta): channel -1 is the master. (channel, 0, action): 1 mute, 2 solo.
     callback touched(int, int, int);
     background: root.paper;

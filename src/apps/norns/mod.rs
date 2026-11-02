@@ -421,7 +421,10 @@ impl App for NornsApp {
         }
         match self.mode {
             Mode::Select => {
-                let d = (input.knob1 + input.knob2).signum() + if input.nav_down { 1 } else { 0 } - if input.nav_up { 1 } else { 0 };
+                // A tap on a row arrives as several navigation steps at once;
+                // the D-pad as one step (or its up/down flags).
+                let d = (input.knob1 + input.knob2).signum()
+                    + if input.navigation_steps != 0 { input.navigation_steps } else { i32::from(input.nav_down) - i32::from(input.nav_up) };
                 if !self.scripts.is_empty() {
                     self.selected = (self.selected as i32 + d).clamp(0, self.scripts.len() as i32 - 1) as usize;
                 }
@@ -452,7 +455,7 @@ impl App for NornsApp {
             Mode::Params => {
                 let n = self.param_rows().len();
                 if n > 0 {
-                    let d = input.knob1.signum() + input.navigation_steps.signum();
+                    let d = input.knob1.signum() + input.navigation_steps;
                     self.param_sel = (self.param_sel as i32 + d).clamp(0, n as i32 - 1) as usize;
                 }
                 if input.knob2 != 0 {
@@ -979,6 +982,56 @@ a.key = function(n, z) pushed = z * 10; draw() end
 
     /// The real test of compatibility: awake, if a copy is present (it is
     /// user-supplied, not bundled). Set PORTAMAX_NORNS_AWAKE to its folder.
+    /// PORTAMAX_NORNS_TRY=<dir>: runs every script under `<dir>/<name>/<name>.lua`
+    /// (community scripts fetched for a look) and prints which start, draw,
+    /// take the grid and make sound, and the first error of the ones that
+    /// don't. Reports; never fails.
+    #[test]
+    fn try_external_scripts_and_report() {
+        let Some(dir) = std::env::var_os("PORTAMAX_NORNS_TRY") else { return };
+        let root = PathBuf::from(dir);
+        let names: Vec<String> = discover(&[(root.clone(), false)]).into_iter().map(|s| s.name).collect();
+        for name in &names {
+            let mut a = app_with(&root);
+            a.selected = a.scripts.iter().position(|s| &s.name == name).unwrap();
+            a.tick(&Input { knob1_press: true, ..Input::default() });
+            let mut p = a.audio_processor().unwrap();
+            let started = wait_until(|| a.out.lock().unwrap().frames > 2 || a.out.lock().unwrap().error.is_some());
+            let grid_taken = crate::apps::grid_kit::grid().focus().as_deref() == Some(host::GRID_CLIENT);
+            let pad = |i: usize| Input { grid: std::array::from_fn(|g| g == i), ..Input::default() };
+            for input in [Input { knob1: 1, ..Input::default() }, Input { knob2: -1, ..Input::default() }, pad(PAD_K[2]), Input::default(), pad(0), Input::default()] {
+                a.tick(&input);
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            if grid_taken {
+                let g = crate::apps::grid_kit::grid();
+                g.press(0, 0, true);
+                g.press(0, 0, false);
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            let mut energy = 0.0;
+            let mut buf = vec![0.0f32; 1024];
+            for _ in 0..150 {
+                buf.fill(0.0);
+                p.process(&mut buf, 2, 48_000.0);
+                energy += buf.iter().map(|x| x * x).sum::<f32>();
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            let o = a.out.lock().unwrap();
+            let lit = crate::apps::grid_kit::grid().snapshot().leds.iter().any(|&l| l > 0);
+            eprintln!(
+                "TRY {name}: started={started} frames={} grid={}{} sound={} error={}",
+                o.frames,
+                grid_taken,
+                if lit { "(lit)" } else { "" },
+                energy > 0.01,
+                o.error.clone().unwrap_or_else(|| "none".into()).lines().next().unwrap_or("")
+            );
+            drop(o);
+            a.stop();
+        }
+    }
+
     #[test]
     fn awake_runs_if_available() {
         let Some(dir) = std::env::var_os("PORTAMAX_NORNS_AWAKE") else { return };

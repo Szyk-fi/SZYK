@@ -4,9 +4,9 @@ import { ScrollView } from "std-widgets.slint";
 // Cobalt Night: navy surfaces, blue actions and lavender waveform.
 // Color-only theme; shared library controls opt in without changing other apps.
 component ChopButton inherits Rectangle {
-    in property <color> ink: #EDEDED;
+    in property <color> ink: #FFFFFF;
     in property <color> accent: #FFDA8A;
-    in property <color> paper: #0B0B0C;
+    in property <color> paper: #000000;
     in property <string> label;
     in property <bool> active: false;
     in property <bool> disabled: false;
@@ -22,9 +22,9 @@ component ChopButton inherits Rectangle {
 }
 
 export component ChopPanel inherits Rectangle {
-    in property <color> ink: #EDEDED;
+    in property <color> ink: #FFFFFF;
     in property <color> accent: #FFDA8A;
-    in property <color> paper: #0B0B0C;
+    in property <color> paper: #000000;
     in property <int> view; in property <int> pad; in property <int> bank; in property <int> banks;
     in property <int> count; in property <string> filename; in property <string> status;
     in property <[string]> names; in property <[bool]> loaded; in property <[float]> heads;

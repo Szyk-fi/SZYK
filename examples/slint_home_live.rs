@@ -267,13 +267,13 @@ slint::slint! {
         boot-screen: root.splash-active;
         hide-chrome: root.splash-active || (!root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45)));
         in-out property <color> live-accent: #FFA21F;
-        in-out property <color> live-bg: #0B0B0C;
+        in-out property <color> live-bg: #000000;
         // The active app's own text-ink color (white by default,
         // dark for a light-bodied app) -- see `ParamListColumn.ink`.
         // Home/launcher and Settings' own wheel stay plain white,
         // same as before; only an app with its own fixed palette
         // (see `app_palette` in Rust) overrides this.
-        in-out property <color> live-ink: #EDEDED;
+        in-out property <color> live-ink: #FFFFFF;
 
         in-out property <bool> on-home: true;
         in-out property <string> active-app-name: "";
@@ -768,7 +768,7 @@ slint::slint! {
         in-out property <float> theme-marker-x: 0;
         in-out property <float> theme-marker-y: 0;
         in-out property <color> theme-accent-swatch: #5CF07A;
-        in-out property <color> theme-bg-swatch: #0B100C;
+        in-out property <color> theme-bg-swatch: #000000;
         callback theme-wheel-picked(float, float);
         in property <bool> ch-ending;in property <int> ch-queued-pad;in property <bool> ch-sync;in property <bool> ch-fit-samples;in property <int> ch-grid;in property <float> ch-sample-beats;in property <float> ch-backing-beats;in property <float> ch-beat-position;
         in property <[string]> ch-library-files;in property <[int]> ch-library-ids;in property <int> ch-library-selected;in property <string> ch-erase;in property <bool> ch-loaded-backing;in property <string> ch-backing-name;
@@ -1021,6 +1021,8 @@ slint::slint! {
         in property <bool> rove-tall: false;
         in property <image> rove-screen;
         in property <bool> rove-screen-shown: false;
+        // The app's own screen filling the panel (O&C, norns): a tap leaves it.
+        in-out property <bool> rove-full: false;
         in property <bool> rove-surface: false;
         callback surface-touched(float, float, bool);
         in property <string> rove-accent-path;
@@ -1184,7 +1186,16 @@ slint::slint! {
                 hand-l: root.pc-hand-l; hand-r: root.pc-hand-r; hand-l-label: root.pc-hand-l-label; hand-r-label: root.pc-hand-r-label;
                 line: root.pc-line; status: root.pc-status;
             }
-            if !root.on-home && root.active-kind == 47 : RoveScreen {
+            if !root.on-home && root.active-kind == 47 && root.rove-full && root.rove-screen-shown : Rectangle {
+                width: parent.width - 36px; background: root.live-bg;
+                Image { width: 100%; height: 100%; source: root.rove-screen; image-fit: contain; image-rendering: pixelated; }
+                Rectangle {
+                    x: parent.width - 70px; y: 6px; width: 62px; height: 28px; border-radius: 4px; border-width: 1px; border-color: root.live-ink.with-alpha(0.35);
+                    Text { text: "EXIT"; color: root.live-ink; font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                TouchArea { clicked => { root.rove-full = false; } }
+            }
+            if !root.on-home && root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown) : RoveScreen {
                 width: parent.width - 36px;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 kicker: root.rove-kicker; title: root.rove-title; layer: root.rove-layer;
@@ -1193,6 +1204,7 @@ slint::slint! {
                 footer: root.rove-footer; level: root.rove-level; level-text: root.rove-level-text;
                 picture-height: root.rove-picture-height; tall: root.rove-tall; screen: root.rove-screen; screen-shown: root.rove-screen-shown; surface: root.rove-surface;
                 surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+                full-pressed => { root.rove-full = true; }
                 dial-edited(i, delta) => { root.play-dial-edited(i, delta); }
                 layer-pressed => { root.f-clicked(1); }
                 menu-pressed => { root.r1-presses += 1; }

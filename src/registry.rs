@@ -656,3 +656,85 @@ mod manifest_contract_tests {
         assert!(loud.is_empty(), "these play on open: {}", loud.join(", "));
     }
 }
+
+#[cfg(test)]
+mod norns_grid_arc_tests {
+    use super::*;
+    use crate::apps::grid_kit;
+    use crate::audio_bus::AudioBus;
+    use crate::mixer_bus::MixerBus;
+    use crate::modbus::ModBus;
+    use crate::util::AtomicF32;
+    use std::time::{Duration, Instant};
+
+    fn wait(mut f: impl FnMut() -> bool) -> bool {
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_secs(4) {
+            if f() { return true; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
+    }
+
+    /// The user's path: open Norns, run a grid script, then look at the Grid
+    /// app. The Grid app must show the script's lights, and a key pressed on
+    /// it must reach the script. Same for an arc script and the Arc app.
+    #[test]
+    fn a_norns_grid_script_lights_the_grid_app_and_an_arc_script_the_arc_app() {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| ["norns", "grid", "arc"].contains(&m.id.as_str())).collect();
+        assert_eq!(manifests.len(), 3);
+        let ctx = super::manifest_contract_tests::test_context(Arc::new(ModBus::new()));
+        let registry = Registry::new(ctx);
+        let mut apps = registry.build(&manifests);
+        let norns = apps.iter().position(|(n, _)| n == "Norns").unwrap();
+        let grid_app = apps.iter().position(|(n, _)| n == "Grid").unwrap();
+        let grid = grid_kit::grid();
+        assert!(grid.clients().contains(&"Norns".to_string()), "Norns is declared as a grid client: {:?}", grid.clients());
+
+        // Open Norns and run gridsteps.
+        apps[norns].1.on_enter();
+        let rows = apps[norns].1.slint_rows();
+        let at = rows.iter().position(|(n, _, _)| n == "gridsteps").expect("gridsteps is listed");
+        let mut steps = 0;
+        while apps[norns].1.slint_selected() != at && steps < 400 {
+            let d = if apps[norns].1.slint_selected() < at { 1 } else { -1 };
+            apps[norns].1.tick(&crate::app::Input { navigation_steps: d, ..Default::default() });
+            steps += 1;
+        }
+        apps[norns].1.tick(&crate::app::Input { knob1_press: true, ..Default::default() });
+        let mut dsp = apps[norns].1.audio_processor().unwrap();
+        let mut buf = vec![0.0f32; 1024];
+        assert!(wait(|| { dsp.process(&mut buf, 2, 48_000.0); apps[norns].1.tick(&Default::default()); grid.focus().as_deref() == Some("Norns") }), "running a grid script takes the grid; focus {:?}", grid.focus());
+        assert!(wait(|| { apps[norns].1.tick(&Default::default()); grid.snapshot().leds.iter().any(|&l| l > 0) }), "the script lights the grid");
+
+        // Home, then the Grid app: it shows Norns' lights, and a key reaches the script.
+        apps[norns].1.on_exit();
+        apps[grid_app].1.on_enter();
+        apps[grid_app].1.tick(&Default::default());
+        apps[norns].1.background_tick();
+        assert_eq!(grid.focus().as_deref(), Some("Norns"), "entering the Grid app keeps Norns on the grid");
+        let before = grid.snapshot().leds.clone();
+        assert!(before.iter().any(|&l| l > 0));
+        grid.press(0, 0, true);
+        grid.press(0, 0, false);
+        assert!(wait(|| { apps[norns].1.background_tick(); dsp.process(&mut buf, 2, 48_000.0); grid.snapshot().leds != before }), "a press on the Grid app changes what the script draws");
+
+        // The arc: arcarp lights the Arc app's rings.
+        drop(dsp);
+        let arc = crate::apps::arc_kit::arc();
+        apps[grid_app].1.on_exit();
+        apps[norns].1.on_enter();
+        apps[norns].1.toggle_running(); // F3 stops the script: back to the list
+        let rows = apps[norns].1.slint_rows();
+        let at = rows.iter().position(|(n, _, _)| n == "arcarp").expect("arcarp is listed");
+        let cur = apps[norns].1.slint_selected() as i32;
+        apps[norns].1.tick(&crate::app::Input { navigation_steps: at as i32 - cur, ..Default::default() });
+        assert_eq!(apps[norns].1.slint_selected(), at, "a tap on a row lands on that row");
+        apps[norns].1.tick(&crate::app::Input { knob1_press: true, ..Default::default() });
+        let mut dsp = apps[norns].1.audio_processor().unwrap();
+        assert!(wait(|| { dsp.process(&mut buf, 2, 48_000.0); apps[norns].1.tick(&Default::default()); arc.focus().as_deref() == Some("Norns") }), "an arc script takes the arc; focus {:?}", arc.focus());
+        assert!(wait(|| { apps[norns].1.tick(&Default::default()); arc.snapshot().leds.iter().flatten().any(|&l| l > 0) }), "the script lights the arc");
+        let _ = (Arc::new(AudioBus::new()), Arc::new(MixerBus::new()), AtomicF32::new(0.0));
+    }
+}

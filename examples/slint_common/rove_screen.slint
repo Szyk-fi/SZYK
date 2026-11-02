@@ -104,6 +104,7 @@ export component RoveScreen inherits Rectangle {
     // An app's own screen (a norns script, the O&C OLED) in place of the picture.
     in property <image> screen;
     in property <bool> screen-shown: false;
+    callback full-pressed();
     // The picture as a touch surface (an XY instrument): x, y in 0..1, pressed.
     in property <bool> surface: false;
     callback surface-touched(float, float, bool);
@@ -122,6 +123,11 @@ export component RoveScreen inherits Rectangle {
             }
             HorizontalLayout {
                 alignment: end; spacing: 6px;
+                if root.screen-shown : Rectangle {
+                    width: 62px; height: 28px; y: 9px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
+                    Text { text: "FULL"; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { clicked => { root.full-pressed(); } }
+                }
                 Rectangle {
                     width: 128px; height: 28px; y: 9px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
                     Text { text: "PADS · " + root.layer; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }

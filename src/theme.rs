@@ -18,11 +18,11 @@ pub const ACCENT_DEFAULT_HUE: u32 = 41;
 pub const ACCENT_DEFAULT_SAT: u32 = 46;
 pub const ACCENT_DEFAULT_VAL: u32 = 100;
 
-/// The default near-black screen background (`#0B0B0C`), a neutral
-/// near-black so the orange accent is the only color on a default screen.
-pub const BG_DEFAULT_HUE: u32 = 240;
-pub const BG_DEFAULT_SAT: u32 = 8;
-pub const BG_DEFAULT_VAL: u32 = 5;
+/// The default screen background: pure black, so white and the accent are
+/// the only things on a default screen.
+pub const BG_DEFAULT_HUE: u32 = 0;
+pub const BG_DEFAULT_SAT: u32 = 0;
+pub const BG_DEFAULT_VAL: u32 = 0;
 
 pub struct ThemeColor {
     hue: AtomicU32,
@@ -138,9 +138,9 @@ mod tests {
     }
 
     #[test]
-    fn the_default_background_hsv_reproduces_the_rove_near_black_within_rounding() {
+    fn the_default_background_is_pure_black() {
         let (r, g, b) = hsv_to_rgb(BG_DEFAULT_HUE as f32, BG_DEFAULT_SAT as f32 / 100.0, BG_DEFAULT_VAL as f32 / 100.0);
-        assert!(r.abs_diff(0x0B) <= 2 && g.abs_diff(0x0B) <= 2 && b.abs_diff(0x0C) <= 2, "got #{r:02X}{g:02X}{b:02X}, expected close to #0B0B0C");
+        assert_eq!((r, g, b), (0, 0, 0));
     }
 
     #[test]

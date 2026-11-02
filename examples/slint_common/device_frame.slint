@@ -52,7 +52,7 @@ export component ParamListColumn inherits Rectangle {
     in property <int> window-rows: 0;
     callback scroll-to(float);
 
-    in property <color> paper: #0b100c;
+    in property <color> paper: #000000;
     if root.wide && root.total > root.window-rows : rail := Rectangle {
         x: parent.width - 22px; y: 4px; width: 18px; height: parent.height - 8px;
         Rectangle {
@@ -239,8 +239,8 @@ export component DeviceFrame inherits Window {
     // Full-screen apps hide title/hints; touch navigation remains available.
     in property <bool> hide-chrome: false;
     in property <color> accent: #FFDA8A;
-    in property <color> screen-bg: #0B0B0C;
-    in property <color> screen-ink: #EDEDED;
+    in property <color> screen-bg: #000000;
+    in property <color> screen-ink: #FFFFFF;
     in property <string> hint-line: "";
     in property <[bool]> function-enabled: [true, true, true, true];
     in-out property <[string]> key-target-options: [];
