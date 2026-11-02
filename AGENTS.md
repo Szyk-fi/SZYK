@@ -1722,3 +1722,10 @@ Newest at the top. Keep each entry short. Use this format:
 - Norns and O&C get a FULL chip on the Rove screen: their own screen fills the panel; a tap (EXIT) leaves it (`rove-full` in slint_home_live.rs).
 - Found why grid/arc scripts "didn't run": in Norns' script list, a tap on a row arrives as several navigation steps but Select (and Params) mode moved one row per tick, so the tap started the wrong script (always the first one, acid). Both modes now take the whole step. `registry::norns_grid_arc_tests` runs gridsteps and arcarp through the real registry and checks the Grid and Arc apps light up and pass keys back.
 - `norns::tests::try_external_scripts_and_report`: `PORTAMAX_NORNS_TRY=<dir>` runs community scripts from `<dir>/<name>/<name>.lua` and prints what works (never fails). 18 monome/dust scripts were fetched to `/tmp/norns-ext/code` on the Mac for Max to try; not run by Claude (external code).
+
+## Work log: bigger dials and menu text, the drag fix, Chop pad numbers, mixer scroll
+- Dials no longer lost a drag: the dial-label models (Rove, play column, pads) are only replaced when the labels change (`model_matches`), so the `for` doesn't rebuild the dials every frame mid-drag. This was why "knobs didn't change when dragged" in the live sim while the touch test passed.
+- Rove screen: dials 92 px (72 in tall mode), values up to 17 px; the pad map, selector LEDs and level meter moved up into the header beside the chips; the footer line sits under the dials.
+- Wide menus: 22 px names, 19 px values, 42 px rows, 8 rows per window.
+- Chop: pads read 1-16 in every bank (the bank is in the hero's label). Mixer: strips are 92 px and scroll sideways (drag, wheel), following the chosen strip.
+- `--render-display` checks updated for the tiles Home and the new dial row.

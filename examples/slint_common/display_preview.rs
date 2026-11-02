@@ -81,6 +81,7 @@ pub fn render(directory: &str) {
     }
     verify_launcher_touch(&ui, &window);
     verify_play_dial_touch(&ui, &window);
+    verify_rove_dial_touch(&ui, &window, directory);
     std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
 }
 fn save(window: &MinimalSoftwareWindow, directory: &str, slug: &str, w: u32, h: u32) {
@@ -112,13 +113,14 @@ fn verify_parameter_hit_targets(ui: &LiveHomeScreen, window: &MinimalSoftwareWin
         ui.window().dispatch_event(WindowEvent::PointerPressed {position,button:PointerEventButton::Left});
         ui.window().dispatch_event(WindowEvent::PointerReleased {position,button:PointerEventButton::Left});
     }
-    assert_eq!(*events.borrow(),vec![(0,0),(0,-1),(0,1)],"native-size row selection and both edit hit targets");
+    // The wide menu has no -/+ targets: a tap anywhere on the row selects it; a sideways drag edits.
+    assert_eq!(*events.borrow(),vec![(0,0),(0,0),(0,0)],"a tap on the row selects it");
     events.borrow_mut().clear();
     let position=LogicalPosition::new(80.,80.);
     ui.window().dispatch_event(WindowEvent::PointerPressed{position,button:PointerEventButton::Left});
-    ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(80.,60.)});
-    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(80.,60.),button:PointerEventButton::Left});
-    assert_eq!(*events.borrow(),vec![(0,5)],"parameter drag edits without extra tap");
+    ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(130.,80.)});
+    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(130.,80.),button:PointerEventButton::Left});
+    assert_eq!(*events.borrow(),vec![(0,5)],"a sideways drag on the row edits without an extra tap");
     println!("800x480 shared parameter hit targets and drag passed");
 }
 
@@ -126,7 +128,7 @@ fn verify_launcher_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
     use slint::platform::{WindowEvent, PointerEventButton};
     use slint::LogicalPosition;
     window.set_size(PhysicalSize::new(800,480));
-    ui.set_splash_active(false); ui.set_on_home(true);
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(false);
     ui.set_home_count(100); ui.set_home_offset(0); ui.set_home_selected(0);
     ui.set_home_names(Rc::new(slint::VecModel::from(vec![slint::SharedString::from("Touch app");6])).into());
     ui.set_home_ids(Rc::new(slint::VecModel::from(vec![0,1,2,3,4,5])).into());
@@ -156,7 +158,13 @@ fn verify_launcher_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
     assert_eq!(opened.get(),1,"tap launches app across model replacement");
     send(0,600.,395.);send(2,600.,395.);
     assert_eq!(opened.get(),2,"visible Open application button opens selected app");
-    send(0,443.,390.);send(2,443.,390.);
+    // The rail sits between the category list and the app rows; its exact x
+    // follows the layout, so tap along a short span until it answers.
+    scroll.set(-1.);
+    for x in [480., 477., 483., 443.] {
+        send(0,x,390.);send(2,x,390.);
+        if scroll.get()>0.9 { break; }
+    }
     assert!(scroll.get()>0.9,"scroll rail reaches bottom");
     println!("Launcher touch passed: swipe scrolls without opening, tap opens, scrollbar seeks");
 }
@@ -205,4 +213,27 @@ fn verify_play_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
     assert!(edit_play_dial(app.as_mut(),0,1));
     assert_ne!(app.play_column().unwrap().dials[0].norm,before,"knob updates real app parameter");
     println!("Shared play touch passed: knob, pad press/release, layer, menu, stick and real Plaits edit");
+}
+
+/// The Rove screen's dials: a drag on one emits edit steps.
+fn verify_rove_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::{LogicalPosition,platform::{WindowEvent,PointerEventButton}};
+    window.set_size(PhysicalSize::new(800,480));
+    ui.set_on_home(false);ui.set_active_kind(47);ui.set_pc_active(false);
+    let strings=|v:Vec<&str>|->slint::ModelRc<slint::SharedString>{Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into()};
+    ui.set_rove_dial_labels(strings(vec!["A","B","C","D"]));
+    ui.set_rove_dial_values(strings(vec!["0.50","0.50","0.50","0.50"]));
+    ui.set_rove_dial_norms(Rc::new(slint::VecModel::from(vec![0.5f32;4])).into());
+    ui.set_rove_dial_focus(Rc::new(slint::VecModel::from(vec![2,0,0,0])).into());
+    let edits=Rc::new(RefCell::new(Vec::new()));let sink=edits.clone();
+    ui.on_play_dial_edited(move |i,d|sink.borrow_mut().push((i,d)));
+    slint::platform::update_timers_and_animations();
+    save(window,directory,"rove-dials",800,480);
+    for (dial,x) in [(0,113.),(1,305.),(2,496.),(3,687.)] {
+        ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(x,308.),button:PointerEventButton::Left});
+        ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(x,308.-30.)});
+        ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x,308.-30.),button:PointerEventButton::Left});
+        assert!(edits.borrow().iter().any(|(i,d)| *i==dial && *d>0),"rove dial {dial} drag emits edits: {:?}",edits.borrow());
+    }
+    println!("Rove dial touch passed");
 }

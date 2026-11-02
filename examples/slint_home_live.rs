@@ -127,7 +127,7 @@ const APPS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/apps");
 /// Five 44px rows leave room for scroll hints and dedicated panel toolbars.
 /// The selected row stays in the app's existing window; no settings are dropped.
 const VISIBLE_ROWS: usize = 5;
-const WIDE_MENU_ROWS: usize = 9;
+const WIDE_MENU_ROWS: usize = 8;
 const HOME_VISIBLE_ROWS: usize = 6;
 const HOME_TILES: usize = 8;
 
@@ -3882,12 +3882,19 @@ fn apply_play_column(ui: &LiveHomeScreen, col: Option<app::PlayColumn>) {
     };
     ui.set_pc_active(true);
     ui.set_pc_layer(c.layer.into());
-    ui.set_pc_dial_labels(strings(c.dials.iter().map(|d| d.label.clone()).collect()));
+    // A new labels model would rebuild the dials every frame and drop a drag midway.
+    let dial_labels: Vec<slint::SharedString> = c.dials.iter().map(|d| d.label.as_str().into()).collect();
+    if !model_matches(&ui.get_pc_dial_labels(), &dial_labels) {
+        ui.set_pc_dial_labels(Rc::new(slint::VecModel::from(dial_labels)).into());
+    }
     ui.set_pc_dial_values(strings(c.dials.iter().map(|d| d.value.clone()).collect()));
     ui.set_pc_dial_norms(Rc::new(slint::VecModel::from(c.dials.iter().map(|d| d.norm).collect::<Vec<_>>())).into());
     ui.set_pc_dial_knobs(Rc::new(slint::VecModel::from(c.dials.iter().map(|d| d.knob as i32).collect::<Vec<_>>())).into());
     ui.set_pc_knob2_extra(c.knob2_extra.into());
-    ui.set_pc_pad_labels(strings(c.pad_labels));
+    let pad_labels: Vec<slint::SharedString> = c.pad_labels.iter().map(|l| l.as_str().into()).collect();
+    if !model_matches(&ui.get_pc_pad_labels(), &pad_labels) {
+        ui.set_pc_pad_labels(Rc::new(slint::VecModel::from(pad_labels)).into());
+    }
     ui.set_pc_pad_state(Rc::new(slint::VecModel::from(c.pad_state)).into());
     ui.set_pc_stick_x(c.stick[0]);
     ui.set_pc_stick_y(c.stick[1]);
@@ -5192,7 +5199,11 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_rove_led_active(r.led_active);
                     ui.set_rove_tag_left(r.tag_left.into());
                     ui.set_rove_tag_right(r.tag_right.into());
-                    ui.set_rove_dial_labels(strings(r.dials.iter().map(|d| d.label.to_uppercase()).collect()));
+                    // Same model while the labels are the same: a drag on a dial survives the frame.
+                    let labels: Vec<slint::SharedString> = r.dials.iter().map(|d| d.label.to_uppercase().into()).collect();
+                    if !model_matches(&ui.get_rove_dial_labels(), &labels) {
+                        ui.set_rove_dial_labels(Rc::new(slint::VecModel::from(labels)).into());
+                    }
                     ui.set_rove_dial_values(strings(r.dials.iter().map(|d| d.value.clone()).collect()));
                     ui.set_rove_dial_norms(Rc::new(slint::VecModel::from(r.dials.iter().map(|d| d.norm).collect::<Vec<_>>())).into());
                     ui.set_rove_dial_focus(Rc::new(slint::VecModel::from(r.dials.iter().map(|d| d.knob as i32).collect::<Vec<_>>())).into());

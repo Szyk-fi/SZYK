@@ -22,7 +22,6 @@ component Strip {
     callback solo-tapped;
     property <color> dim: #8E8E96;
     property <color> tone: root.focused ? root.accent : (root.muted ? root.dim : root.ink);
-    horizontal-stretch: 1;
     VerticalLayout {
         spacing: 6px; alignment: center;
         Text { text: root.name; color: root.tone; font-family: "JetBrains Mono"; font-size: 11px; letter-spacing: 1px; horizontal-alignment: center; overflow: elide; }
@@ -103,11 +102,32 @@ export component MixerBoard inherits Rectangle {
     // (channel, delta): channel -1 is the master. (channel, 0, action): 1 mute, 2 solo.
     callback touched(int, int, int);
     background: root.paper;
+    // Strips are 92 px wide; more than fit scroll sideways by dragging the
+    // strip names row or the empty space, and follow the chosen strip.
+    property <length> strip-w: 92px;
+    property <length> content-w: (root.names.length + 1) * root.strip-w + 17px;
+    property <length> view-w: root.width - 40px;
+    property <length> max-scroll: max(0px, root.content-w - root.view-w);
+    in-out property <length> scroll: 0px;
+    // Keep the chosen strip in view.
+    property <length> want: root.selected < 0 ? root.max-scroll : max(0px, min(root.max-scroll, root.selected * root.strip-w - root.view-w / 2 + root.strip-w / 2));
+    changed selected => { root.scroll = root.want; }
     VerticalLayout {
         padding-top: 14px; padding-bottom: 6px; padding-left: 20px; padding-right: 20px;
-        HorizontalLayout {
+        Rectangle {
+            clip: true;
+            TouchArea {
+                property <length> last-x; property <length> at;
+                pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-x = self.mouse-x; self.at = root.scroll; } }
+                moved => { if self.pressed { root.scroll = max(0px, min(root.max-scroll, self.at + (self.last-x - self.mouse-x))); } }
+                scroll-event(e) => { root.scroll = max(0px, min(root.max-scroll, root.scroll - e.delta-x - e.delta-y)); return accept; }
+            }
+            HorizontalLayout {
+            x: -min(root.scroll, root.max-scroll);
+            width: max(root.content-w, root.view-w);
             spacing: 4px;
             for name[i] in root.names : Strip {
+                width: root.strip-w - 4px;
                 name: name;
                 fader: i < root.faders.length ? root.faders[i] : 0;
                 live: i < root.lives.length ? root.lives[i] : 0;
@@ -122,12 +142,14 @@ export component MixerBoard inherits Rectangle {
             }
             Rectangle { width: 1px; background: #1F1F24; }
             Strip {
+                width: root.strip-w - 4px;
                 name: "MST"; master: true;
                 fader: root.master; live: 0; db: root.master-db;
                 muted: false; solo: false;
                 focused: root.selected == -1;
                 ink: root.ink; accent: root.accent;
                 dragged(d) => { root.touched(-1, d, 0); }
+            }
             }
         }
     }

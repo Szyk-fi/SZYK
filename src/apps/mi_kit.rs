@@ -1104,3 +1104,36 @@ mod scope_tests {
         assert_eq!(lanes.lane(1)[0], -5.0);
     }
 }
+
+#[cfg(test)]
+mod dial_drag_tests {
+    use crate::app::App;
+    #[test]
+    fn dragging_a_rove_dial_changes_the_setting_it_names() {
+        let ctx = crate::registry::manifest_contract_tests::test_context(std::sync::Arc::new(crate::modbus::ModBus::new()));
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| ["rings", "plaits", "nebula", "chordsmith"].contains(&m.id.as_str())).collect();
+        let registry = crate::registry::Registry::new(ctx);
+        let mut apps = registry.build(&manifests);
+        for (name, app) in apps.iter_mut() {
+            app.on_enter();
+            app.tick(&Default::default());
+            let dials = match app.slint_extra() {
+                crate::app::SlintExtra::Rove(r) => r.dials,
+                other => { let _ = other; app.play_column().map(|c| c.dials).unwrap_or_default() }
+            };
+            assert!(!dials.is_empty(), "{name}: has dials");
+            for (i, d) in dials.iter().enumerate() {
+                let settings = app.instrument_settings();
+                let idx = settings.iter().position(|s| s.label == d.label).unwrap_or_else(|| panic!("{name}: dial {:?} is not a setting; settings {:?}", d.label, settings.iter().map(|s| &s.label).collect::<Vec<_>>()));
+                let before = settings[idx].value.clone();
+                app.adjust_setting(idx, 8);
+                app.tick(&Default::default());
+                let after = app.instrument_settings()[idx].value.clone();
+                if before == after { app.adjust_setting(idx, -8); app.tick(&Default::default()); }
+                let after2 = app.instrument_settings()[idx].value.clone();
+                assert!(before != after || before != after2, "{name}: dial {i} {:?} did not move from {before:?}", d.label);
+            }
+        }
+    }
+}

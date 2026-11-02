@@ -177,7 +177,7 @@ mod installation_contract_tests {
 /// inputs can be offered before it's ever opened. Run with
 /// `PORTAMAX_WRITE_MANIFESTS=1` to rewrite the manifests from the code.
 #[cfg(test)]
-mod manifest_contract_tests {
+pub(crate) mod manifest_contract_tests {
     use super::*;
     use crate::apps::prism::PrismCcTargets;
     use crate::audio_devices::AudioDeviceState;

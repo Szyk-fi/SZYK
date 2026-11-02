@@ -19,6 +19,7 @@ component RoveDial {
     property <color> tone: root.lit ? root.accent : root.ink;
     property <float> n: Math.max(0, Math.min(1, root.norm));
     property <angle> end-angle: 135deg + 270deg * root.n;
+    in property <length> size: 64px;
     property <string> fg: root.n < 0.01 ? "M 0 0" :
         "M " + (32 + 26 * Math.cos(135deg)) + " " + (32 + 26 * Math.sin(135deg))
         + " A 26 26 0 " + (root.n > 0.667 ? 1 : 0) + " 1 "
@@ -30,7 +31,7 @@ component RoveDial {
         HorizontalLayout {
             alignment: center;
             Rectangle {
-                width: 64px; height: 64px;
+                width: root.size; height: root.size;
                 Path {
                     width: 100%; height: 100%; viewbox-width: 64; viewbox-height: 64;
                     commands: "M " + (32 + 26 * Math.cos(135deg)) + " " + (32 + 26 * Math.sin(135deg))
@@ -44,8 +45,8 @@ component RoveDial {
                 }
                 Text {
                     text: root.value; color: root.tone;
-                    font-family: "JetBrains Mono"; font-size: root.value.character-count > 7 ? 9px : root.value.character-count > 5 ? 12px : 14px; font-weight: root.lit ? 700 : 500;
-                    horizontal-alignment: center; vertical-alignment: center; overflow: elide; width: 54px; x: 5px;
+                    font-family: "JetBrains Mono"; font-size: root.value.character-count > 7 ? 11px : root.value.character-count > 5 ? 14px : 17px; font-weight: root.lit ? 700 : 500;
+                    horizontal-alignment: center; vertical-alignment: center; overflow: elide; width: root.size - 10px; x: 5px;
                 }
                 TouchArea {
                     property <length> last-y; property <length> last-x;
@@ -64,7 +65,7 @@ component RoveDial {
         }
         Text {
             text: root.label; color: root.lit ? root.ink : root.ink.with-alpha(0.6);
-            font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; font-weight: root.lit ? 700 : 400;
+            font-family: "JetBrains Mono"; font-size: 13px; letter-spacing: 1px; font-weight: root.lit ? 700 : 400;
             horizontal-alignment: center; overflow: elide;
         }
     }
@@ -114,27 +115,60 @@ export component RoveScreen inherits Rectangle {
         padding-bottom: 6px;
 
         HorizontalLayout {
-            height: 46px;
+            height: 52px; spacing: 14px;
             VerticalLayout {
+                horizontal-stretch: 1;
                 alignment: center;
                 spacing: 2px;
                 Text { text: root.kicker; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1.5px; overflow: elide; }
                 Text { text: root.title; color: root.ink; font-family: "JetBrains Mono"; font-size: 24px; font-weight: 500; overflow: elide; }
             }
+            // The 16 pads as lit right now.
+            Rectangle {
+                width: 48px; height: 48px; y: 2px;
+                for c[i] in root.pads : Rectangle {
+                    property <bool> lit: c != #232323 && c != #000000 && c != transparent;
+                    x: mod(i, 4) * 12px; y: floor(i / 4) * 12px; width: 10px; height: 10px; border-radius: 2px;
+                    background: self.lit ? c : root.ink.with-alpha(0.14);
+                }
+            }
+            // The module's coloured selector and the output level.
+            VerticalLayout {
+                width: 170px; alignment: center; spacing: 10px;
+                HorizontalLayout {
+                    height: 14px; alignment: start; spacing: 10px;
+                    for c[i] in root.leds : Rectangle {
+                        width: 14px; height: 14px;
+                        Rectangle { width: 100%; height: 100%; border-radius: 7px; background: c.with-alpha(i == root.led-active ? 1.0 : 0.16); }
+                        Rectangle { visible: i == root.led-active; x: -3px; y: -3px; width: 20px; height: 20px; border-radius: 10px; border-width: 1px; border-color: c.with-alpha(0.55); }
+                    }
+                }
+                HorizontalLayout {
+                    height: 12px; spacing: 8px; alignment: start;
+                    Rectangle {
+                        width: 110px; height: 10px;
+                        for i in 11 : Rectangle {
+                            x: i * 10px; width: 8px; height: 10px;
+                            background: i < round(root.level * 11) ? root.ink : root.ink.with-alpha(0.18);
+                        }
+                    }
+                    Text { text: root.level-text; color: root.ink; font-family: "JetBrains Mono"; font-size: 11px; vertical-alignment: center; }
+                }
+            }
             HorizontalLayout {
                 alignment: end; spacing: 6px;
                 if root.screen-shown : Rectangle {
-                    width: 62px; height: 28px; y: 9px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
+                    width: 62px; height: 28px; y: 12px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
                     Text { text: "FULL"; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { clicked => { root.full-pressed(); } }
                 }
                 Rectangle {
-                    width: 128px; height: 28px; y: 9px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
+                    width: 128px; height: 28px; y: 12px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
                     Text { text: "PADS · " + root.layer; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { clicked => { root.layer-pressed(); } }
                 }
                 Rectangle {
-                    width: 62px; height: 28px; y: 9px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
+                    width: 62px; height: 28px; y: 12px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
                     Text { text: "MENU"; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { clicked => { root.menu-pressed(); } }
                 }
@@ -195,9 +229,10 @@ export component RoveScreen inherits Rectangle {
         }
 
         HorizontalLayout {
-            height: root.tall ? 80px : 88px;
+            height: root.tall ? 96px : 118px;
             for label[i] in root.dial-labels : RoveDial {
                 label: label;
+                size: root.tall ? 72px : 92px;
                 value: i < root.dial-values.length ? root.dial-values[i] : "";
                 norm: i < root.dial-norms.length ? root.dial-norms[i] : 0;
                 lit: i < root.dial-focus.length && root.dial-focus[i] == 2;
@@ -205,44 +240,7 @@ export component RoveScreen inherits Rectangle {
                 edited(d) => { root.dial-edited(i, d); }
             }
         }
-
-        // Below the picture: the 16 pads as lit right now, the selector LEDs, what is held, the level.
-        HorizontalLayout {
-            height: root.tall ? 44px : 64px; spacing: 16px;
-            Rectangle {
-                property <length> cell: root.tall ? 11px : 16px;
-                width: self.cell * 4; height: self.cell * 4;
-                for c[i] in root.pads : Rectangle {
-                    property <bool> lit: c != #232323 && c != #000000 && c != transparent;
-                    x: mod(i, 4) * parent.cell; y: floor(i / 4) * parent.cell; width: parent.cell - 3px; height: parent.cell - 3px; border-radius: 2px;
-                    background: self.lit ? c : root.ink.with-alpha(0.14);
-                }
-            }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center; spacing: root.tall ? 4px : 8px;
-                Text { text: root.footer; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; overflow: elide; }
-                // The module's coloured selector: one LED per choice, the chosen one lit.
-                HorizontalLayout {
-                    height: 14px; alignment: start; spacing: 12px;
-                    for c[i] in root.leds : Rectangle {
-                        width: 14px; height: 14px;
-                        Rectangle { width: 100%; height: 100%; border-radius: 7px; background: c.with-alpha(i == root.led-active ? 1.0 : 0.16); }
-                        Rectangle { visible: i == root.led-active; x: -3px; y: -3px; width: 20px; height: 20px; border-radius: 10px; border-width: 1px; border-color: c.with-alpha(0.55); }
-                    }
-                }
-                HorizontalLayout {
-                    height: 12px; spacing: 10px; alignment: start;
-                    Rectangle {
-                        width: 158px; height: 10px;
-                        for i in 16 : Rectangle {
-                            x: i * 10px; width: 8px; height: 10px;
-                            background: i < round(root.level * 16) ? root.ink : root.ink.with-alpha(0.18);
-                        }
-                    }
-                    Text { text: root.level-text; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; vertical-alignment: center; }
-                }
-            }
-        }
+        // What is held, what the app says.
+        Text { height: 18px; text: root.footer; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; overflow: elide; }
     }
 }

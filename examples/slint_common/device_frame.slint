@@ -86,7 +86,7 @@ export component ParamListColumn inherits Rectangle {
             property <bool> selected: i == root.selected-row;
             property <bool> group: i < root.row-is-group.length && root.row-is-group[i];
             property <float> level: i < root.row-levels.length ? root.row-levels[i] : -1;
-            height: row.group ? (root.wide ? 28px : 30px) : (root.wide ? 38px : 44px);
+            height: row.group ? (root.wide ? 30px : 30px) : (root.wide ? 42px : 44px);
             background: transparent;
             Rectangle {visible:row.selected&&!row.group;x:0px;y:8px;width:3px;height:28px;border-radius:1.5px;background:root.accent;}
             if root.wide : HorizontalLayout {
@@ -94,7 +94,7 @@ export component ParamListColumn inherits Rectangle {
                 Text {
                     text: name; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px;
                     color: row.group ? root.ink.with-alpha(0.62) : row.selected ? root.accent : root.ink;
-                    font-family: "Space Grotesk"; font-size: row.group ? 13px : 18px;
+                    font-family: "Space Grotesk"; font-size: row.group ? 14px : 22px;
                     letter-spacing: row.group ? 2.5px : 0px;
                     font-weight: row.selected || row.group ? 600 : 400;
                     overflow: elide;
@@ -103,7 +103,7 @@ export component ParamListColumn inherits Rectangle {
                     text: i < root.row-values.length && !row.group ? root.row-values[i] : "";
                     vertical-alignment: center; horizontal-alignment: right;
                     color: row.selected ? root.accent : root.ink;
-                    font-family: "JetBrains Mono"; font-size: 15px; overflow: elide;
+                    font-family: "JetBrains Mono"; font-size: 19px; overflow: elide;
                 }
             }
             if root.wide && row.group : Rectangle { x: 14px; y: parent.height - 2px; width: parent.width - 28px; height: 1px; background: root.ink.with-alpha(0.22); }
