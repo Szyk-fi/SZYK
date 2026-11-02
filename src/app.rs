@@ -624,6 +624,14 @@ pub struct RoveExtra {
     /// Output level 0..1 and its text.
     pub level: f32,
     pub level_text: String,
+    /// The picture's own height in its coordinates (0 = the usual 160; its
+    /// width is always 760), and whether the layout gives it more room.
+    pub picture_height: u16,
+    pub tall: bool,
+    /// An app's own screen in place of the picture: RGBA pixels, width, height.
+    pub screen: Option<(Vec<u8>, u32, u32)>,
+    /// The picture is a touch surface (an XY instrument).
+    pub surface: bool,
 }
 
 /// Read-only native presentation of actual instrument state, not a second engine.

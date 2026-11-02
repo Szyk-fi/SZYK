@@ -128,7 +128,7 @@ impl Kind {
     /// neither has a knob worth performing, so they keep their menu-first
     /// screen untouched.
     fn playable(self) -> bool {
-        !matches!(self, Self::Portal | Self::Scope)
+        !matches!(self, Self::Portal)
     }
     /// Processors of another app's audio: these get a Throws layer.
     fn effect(self) -> bool {
@@ -659,6 +659,8 @@ struct View {
     phases: Vec<f32>,
     notes: Vec<f32>,
     genes: Vec<f32>,
+    /// Each voice's pitch in Hz (the synth kinds).
+    pitches: Vec<f32>,
 }
 enum Command {
     Load(Clip),
@@ -796,7 +798,8 @@ fn controls(kind: Kind) -> &'static [Ctl] {
         Kind::Field => &[Param(0), Param(5), Param(3), Param(1), Param(2), Param(4), Scene],
         Kind::SampleHunter => &[Param(0), Param(1), Param(3), Param(4), Param(2), Param(5), Scene],
         Kind::Studio => &[Param(1), Param(2), Param(0), Param(3), Param(4), Param(5), Scene],
-        Kind::Portal | Kind::Scope => &[],
+        Kind::Scope => &[Param(1), Param(0), Param(2), Param(4), Param(3), Param(5)],
+        Kind::Portal => &[],
     }
 }
 
@@ -820,6 +823,7 @@ fn kit_config(kind: Kind) -> KitConfig {
         Kind::Master => vec![Layer::Native(0, "A/B")],
         Kind::Radio => vec![Layer::Native(0, "STATIONS")],
         Kind::Practice => vec![Layer::Native(0, "PRACTICE")],
+        Kind::Scope => vec![Layer::Native(0, "VIEW")],
         _ => vec![Layer::Native(0, "PLAYER")],
     };
     layers.extend([Layer::Controls, Layer::Moments]);
@@ -2434,6 +2438,9 @@ impl App for CollectionApp {
         }
         let mode=match self.kind {Kind::Scope=>self.p.values[4].get() as usize,Kind::Ghosts=>2,Kind::Fracture=>3,Kind::Constellation=>4,_=>0};
         let visual_lines=visuals::geometry(mode,&v.wave,&v.spectrum,&self.terrain,if self.kind==Kind::Ghosts {&v.tracks}else if self.kind==Kind::Fracture{&v.buffer}else{&[]},if self.kind==Kind::Constellation{&v.notes}else{&[]},&v.levels,self.kind==Kind::Fracture&&self.p.values[2].get()>0.);
+        if matches!(self.kind, Kind::Orbit | Kind::Swarm | Kind::Constellation | Kind::Dream | Kind::Field | Kind::SampleHunter | Kind::Scope) && !self.kit.menu {
+            return self.rove_extra(&v, visual_lines);
+        }
         SlintExtra::Collection(CollectionExtra {
             visual_lines,
             terrain:self.terrain.clone(),
@@ -2534,6 +2541,80 @@ impl App for CollectionApp {
         Some(Box::new(processor))
     }
 }
+impl CollectionApp {
+    /// The Rove screen for the generative instruments, the recorders and the
+    /// scope: the app's own picture (the same geometry its panel drew,
+    /// from measured audio) in a taller frame, four dials, the pads.
+    fn rove_extra(&self, v: &View, visual_lines: Vec<f32>) -> SlintExtra {
+        let col = self.kit.column(self);
+        let p = &self.p;
+        let playing = p.play.load(Ordering::Relaxed);
+        let recording = p.record.load(Ordering::Relaxed);
+        let scene = self.scene_names()[p.variation.load(Ordering::Relaxed) % 4];
+        let (kicker, title): (&str, String) = match self.kind {
+            Kind::Orbit => ("GENERATIVE INSTRUMENT", format!("Orbit \u{B7} {}", VOICE_NAMES[p.voice.load(Ordering::Relaxed).min(7)])),
+            Kind::Swarm => ("FLOCKING VOICES", format!("Swarm \u{B7} {}", VOICE_NAMES[p.voice.load(Ordering::Relaxed).min(7)])),
+            Kind::Constellation => ("HARMONY EXPLORER", format!("Constellation \u{B7} {}", VOICE_NAMES[p.voice.load(Ordering::Relaxed).min(7)])),
+            Kind::Dream => ("DRIFTING INSTRUMENT", format!("Dream \u{B7} {}", ["Calm", "Tension", "Chaos", "Release"][p.step.load(Ordering::Relaxed) % 4])),
+            Kind::Field => ("FIELD RECORDER", if recording { "Recording".into() } else if playing { "Playing the take".into() } else { "Field".into() }),
+            Kind::SampleHunter => ("SAMPLE HUNTER", if recording { "Capturing".into() } else if playing { "Auditioning".into() } else { "Sample Hunter".into() }),
+            Kind::Scope => ("SIGNAL SCOPE", visuals::MODES[(p.values[4].get() as usize).min(9)].into()),
+            _ => ("", String::new()),
+        };
+        let db = if v.peak > 0.0001 { 20.0 * v.peak.log10() } else { -60.0 };
+        let (tag_left, tag_right) = match self.kind {
+            Kind::Field | Kind::SampleHunter => (
+                format!("{:.1} S", p.duration.get()),
+                if recording { "\u{25CF} REC".to_string() } else { "TAKE".to_string() },
+            ),
+            Kind::Scope => (self.bus.source_name(p.source.load(Ordering::Relaxed)).to_uppercase(), if p.values[5].get() > 0.0 { "FROZEN".into() } else { format!("{:.0} MS", p.values[0].get()) }),
+            _ => (format!("SCENE {}", scene.to_uppercase()), if playing { "PLAYING".into() } else { "STOPPED".into() }),
+        };
+        // Trim markers for the hunter, the record head for the recorder.
+        let hi = match self.kind {
+            Kind::SampleHunter => {
+                let r = self.kind.ranges();
+                [(p.values[0].get() - r[0].0) / (r[0].1 - r[0].0).max(0.001), (p.values[1].get() - r[1].0) / (r[1].1 - r[1].0).max(0.001)]
+            }
+            Kind::Field => [p.position.get(), -1.0],
+            _ => [-1.0, -1.0],
+        };
+        let count = p.values[0].get() as usize;
+        let (graph, curve, extras, trace): (u8, Vec<[f32; 2]>, Vec<Vec<f32>>, Vec<f32>) = match self.kind {
+            // The orbit: the 16 pads around it, lit where a gate is on, the beat in the accent.
+            Kind::Orbit => {
+                let gates = p.pads.load(Ordering::Relaxed);
+                (31, (0..16).map(|i| [i as f32, if gates & (1 << i) != 0 { 1.0 } else { 0.0 }]).collect(), Vec::new(), v.wave.clone())
+            }
+            // The flock: each voice at its pitch, bobbing with its own phase.
+            Kind::Swarm => (32, v.pitches.iter().zip(v.phases.iter()).take(count.clamp(1, 16)).map(|(f, ph)| [((f / 55.0).max(1.0).log2() / 6.0).clamp(0.0, 1.0), *ph]).collect(), Vec::new(), v.wave.clone()),
+            // The take, start to end, with the trim points or the record head.
+            Kind::Field | Kind::SampleHunter => (33, v.buffer.iter().enumerate().map(|(i, a)| [i as f32 / (v.buffer.len().max(2) - 1) as f32, a.clamp(0.0, 1.0)]).collect(), Vec::new(), Vec::new()),
+            Kind::Dream => (0, Vec::new(), Vec::new(), v.wave.clone()),
+            _ => (30, Vec::new(), vec![visual_lines], Vec::new()),
+        };
+        SlintExtra::Rove(crate::app::RoveExtra {
+            graph,
+            curve,
+            extras,
+            curve_hi: if self.kind == Kind::Orbit || self.kind == Kind::Swarm { [p.step.load(Ordering::Relaxed) as f32 / 16.0, hi[1]] } else { hi },
+            kicker: kicker.into(),
+            title,
+            layer: col.layer,
+            trace,
+            tag_left,
+            tag_right,
+            dials: col.dials,
+            footer: self.status.clone(),
+            level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
+            level_text: format!("{db:.1} dB"),
+            picture_height: 180,
+            tall: true,
+            ..Default::default()
+        })
+    }
+}
+
 impl PlayHost for CollectionApp {
     fn kit_control_count(&self) -> usize {
         controls(self.kind).len()
@@ -4027,6 +4108,7 @@ impl AudioProcessor for Processor {
                     buffer,
                     tracks,
                     phases: self.phases.to_vec(),
+                    pitches: self.freq.to_vec(),
                     notes: self.note_values.to_vec(),
                     genes: self.genes.to_vec(),
                     wave,
@@ -4592,7 +4674,7 @@ mod play_view_tests {
             assert_eq!(a.kit.cfg.app_id, id, "moments saved under the app's own id");
             if kind.playable() {
                 let n = a.kit_control_count();
-                assert!((7..=16).contains(&n), "{kind:?}");
+                assert!((6..=16).contains(&n), "{kind:?}");
                 for i in 0..n {
                     assert!(!a.kit_label(i).is_empty() && !a.kit_value(i).is_empty());
                 }
@@ -4605,8 +4687,9 @@ mod play_view_tests {
             }
         }
         let mut s = app(Kind::Scope);
+        s.tick(&Input { shoulder_press: [false, true], ..Default::default() });
         s.tick(&Input { navigation_steps: 1, ..Default::default() });
-        assert_eq!(s.slint_selected(), 1, "Scope's D-pad still walks its menu");
+        assert_eq!(s.slint_selected(), 1, "Scope's D-pad walks its menu once R1 opens it");
     }
 
     #[test]
@@ -4795,7 +4878,7 @@ impl Drop for CollectionApp {
 
 #[cfg(test)] mod visual_interaction_tests {
  use super::*;
- #[test] fn scope_cycles_all_ten_modes_and_freezes_all_geometry(){let bus=Arc::new(AudioBus::new());let input=bus.register("Signal");*input.lock().unwrap()=(0..512).map(|i|(i as f32*0.2).sin()*0.3).collect();let mut app=CollectionApp::new(Kind::Scope,bus,Arc::new(ModBus::new()),Arc::new(MixerBus::new()),Arc::new(AtomicF32::new(1.)));app.p.source.store(0,Ordering::Relaxed);let mut dsp=app.audio_processor().unwrap();let mut out=[0.;1024];for mode in 0..10 {app.p.values[4].set(mode as f32);app.p.values[5].set(0.);for _ in 0..4{dsp.process(&mut out,2,48000.);}let SlintExtra::Collection(before)=app.slint_extra()else{panic!()};app.p.values[5].set(1.);for _ in 0..4{dsp.process(&mut out,2,48000.);}let SlintExtra::Collection(after)=app.slint_extra()else{panic!()};assert_eq!(before.visual_lines,after.visual_lines);assert_eq!(before.terrain,after.terrain);assert!(out.iter().all(|s|*s==0.));}app.p.values[4].set(9.);let mut input=Input::default();input.grid[1]=true;app.tick(&input);assert_eq!(app.p.values[4].get(),0.);}
+ #[test] fn scope_cycles_all_ten_modes_and_freezes_all_geometry(){let bus=Arc::new(AudioBus::new());let input=bus.register("Signal");*input.lock().unwrap()=(0..512).map(|i|(i as f32*0.2).sin()*0.3).collect();let mut app=CollectionApp::new(Kind::Scope,bus,Arc::new(ModBus::new()),Arc::new(MixerBus::new()),Arc::new(AtomicF32::new(1.)));app.p.source.store(0,Ordering::Relaxed);let mut dsp=app.audio_processor().unwrap();let mut out=[0.;1024];for mode in 0..10 {app.p.values[4].set(mode as f32);app.p.values[5].set(0.);for _ in 0..4{dsp.process(&mut out,2,48000.);}let SlintExtra::Rove(before)=app.slint_extra()else{panic!()};app.p.values[5].set(1.);for _ in 0..4{dsp.process(&mut out,2,48000.);}let SlintExtra::Rove(after)=app.slint_extra()else{panic!()};assert_eq!(before.extras,after.extras,"frozen: the picture holds");assert_eq!(before.graph,30);assert!(out.iter().all(|s|*s==0.));}app.p.values[4].set(9.);let mut input=Input::default();input.grid[1]=true;app.tick(&input);assert_eq!(app.p.values[4].get(),0.);}
 }
 
 /// Builds one of the Collection apps (or Portal) for the registry: the

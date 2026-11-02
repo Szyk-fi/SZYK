@@ -1017,6 +1017,12 @@ slint::slint! {
         in property <string> rove-fill-path;
         in property <string> rove-dim-path;
         in property <float> rove-fill-alpha: 0.85;
+        in property <int> rove-picture-height: 160;
+        in property <bool> rove-tall: false;
+        in property <image> rove-screen;
+        in property <bool> rove-screen-shown: false;
+        in property <bool> rove-surface: false;
+        callback surface-touched(float, float, bool);
         in property <string> rove-accent-path;
         in property <[color]> rove-leds;
         in property <int> rove-led-active;
@@ -1185,6 +1191,8 @@ slint::slint! {
                 trace-path: root.rove-trace-path; fill-path: root.rove-fill-path; dim-path: root.rove-dim-path; pads: root.live-pad-colors; fill-alpha: root.rove-fill-alpha; accent-path: root.rove-accent-path; leds: root.rove-leds; led-active: root.rove-led-active; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
                 dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
                 footer: root.rove-footer; level: root.rove-level; level-text: root.rove-level-text;
+                picture-height: root.rove-picture-height; tall: root.rove-tall; screen: root.rove-screen; screen-shown: root.rove-screen-shown; surface: root.rove-surface;
+                surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
                 dial-edited(i, delta) => { root.play-dial-edited(i, delta); }
                 layer-pressed => { root.f-clicked(1); }
                 menu-pressed => { root.r1-presses += 1; }
@@ -3886,7 +3894,7 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
     let mut accent = String::new();
     let mut dim = String::new();
     let n = trace.len();
-    if n < 4 && !(8..=16).contains(&kind) {
+    if n < 4 && !(8..=40).contains(&kind) {
         return ("M 0 80 L 760 80".into(), String::new(), accent, dim);
     }
     let n = n.max(4);
@@ -4034,6 +4042,77 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
                 rect(&mut fill, 8.0 + g[0] * (744.0 - w), 8.0 + g[1] * 116.0 - h / 2.0, w, h);
             }
         }
+        31 => {
+            // Orbit: the 16 pads around an orbit, a gate lit as a filled dot, the
+            // beat in the accent; the output faint behind it.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let (cx, cy, rx, ry) = (380.0, h / 2.0, 300.0, h / 2.0 - 14.0);
+            let dot = |s: &mut String, x: f32, y: f32, rad: f32| {
+                let _ = write!(s, "M {:.1} {:.1} A {rad:.1} {rad:.1} 0 1 0 {:.1} {:.1} A {rad:.1} {rad:.1} 0 1 0 {:.1} {:.1} Z ", x - rad, y, x + rad, y, x - rad, y);
+            };
+            for (i, v) in trace.iter().enumerate() {
+                let _ = write!(dim, "{} {:.1} {:.1} ", if i == 0 { "M" } else { "L" }, i as f32 * 760.0 / (n - 1) as f32, cy - (v * gain).clamp(-1.0, 1.0) * ry * 0.5);
+            }
+            let _ = write!(stroke, "M {:.1} {:.1} A {rx:.1} {ry:.1} 0 1 0 {:.1} {:.1} A {rx:.1} {ry:.1} 0 1 0 {:.1} {:.1} ", cx - rx, cy, cx + rx, cy, cx - rx, cy);
+            let at = |i: f32| { let a = std::f32::consts::TAU * i / 16.0 - std::f32::consts::FRAC_PI_2; (cx + rx * a.cos(), cy + ry * a.sin()) };
+            for p in &r.curve {
+                let (x, y) = at(p[0]);
+                if p[1] > 0.5 { dot(&mut fill, x, y, 6.0); } else { dot(&mut stroke, x, y, 3.5); }
+            }
+            if r.curve_hi[0] >= 0.0 {
+                let (x, y) = at(r.curve_hi[0] * 16.0);
+                dot(&mut accent, x, y, 8.0);
+            }
+        }
+        32 => {
+            // Swarm: each voice as a dot at its pitch (left low, right high),
+            // rising and falling with its own phase; the output faint behind.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            for (i, v) in trace.iter().enumerate() {
+                let _ = write!(dim, "{} {:.1} {:.1} ", if i == 0 { "M" } else { "L" }, i as f32 * 760.0 / (n - 1) as f32, h / 2.0 - (v * gain).clamp(-1.0, 1.0) * h * 0.25);
+            }
+            for p in &r.curve {
+                let (x, y) = (20.0 + p[0] * 720.0, h * 0.5 - (p[1] * std::f32::consts::TAU).sin() * h * 0.32);
+                let _ = write!(fill, "M {:.1} {:.1} A 5 5 0 1 0 {:.1} {:.1} A 5 5 0 1 0 {:.1} {:.1} Z ", x - 5.0, y, x + 5.0, y, x - 5.0, y);
+                let _ = write!(stroke, "M {x:.1} {:.1} L {x:.1} {:.1} ", y + 7.0, h - 6.0);
+            }
+        }
+        33 => {
+            // A take: its envelope, mirrored, with the trim points or the record head.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let mid = h / 2.0;
+            if r.curve.is_empty() {
+                let _ = write!(dim, "M 0 {mid:.1} L 760 {mid:.1} ");
+            }
+            let _ = write!(fill, "M 0 {mid:.1} ");
+            for p in &r.curve { let _ = write!(fill, "L {:.1} {:.1} ", p[0] * 760.0, mid - p[1] * (mid - 8.0)); }
+            for p in r.curve.iter().rev() { let _ = write!(fill, "L {:.1} {:.1} ", p[0] * 760.0, mid + p[1] * (mid - 8.0)); }
+            fill.push_str("Z ");
+            for x in r.curve_hi {
+                if x >= 0.0 {
+                    let px = x.clamp(0.0, 1.0) * 760.0;
+                    let _ = write!(accent, "M {px:.1} 4 L {px:.1} {:.1} ", h - 4.0);
+                }
+            }
+        }
+        30 => {
+            // An app's own geometry (collection_visuals.rs): seven floats per
+            // segment, in 0..1, bright ones as the trace, faint ones dim, with
+            // any marked x positions (trim points, a record head) in the accent.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            if let Some(lines) = r.extras.first() {
+                for seg in lines.chunks_exact(7) {
+                    let target = if seg[4] >= 0.55 { &mut stroke } else { &mut dim };
+                    let _ = write!(target, "M {:.1} {:.1} L {:.1} {:.1} ", seg[0] * 760.0, seg[1] * h, seg[2] * 760.0, seg[3] * h);
+                }
+            }
+            for x in r.curve_hi {
+                if x >= 0.0 {
+                    let px = x.clamp(0.0, 1.0) * 760.0;
+                    let _ = write!(accent, "M {px:.1} 4 L {px:.1} {:.1} ", h - 4.0);
+                }
+            }
+        }
         12 => {
             // Braids: one cycle of the waveform, bold, over its spectrum as dim bars.
             if let Some(spec) = r.extras.first() {
@@ -4172,9 +4251,10 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
             }
         }
         _ => {
+            let (mid, amp) = if r.picture_height > 160 { (r.picture_height as f32 / 2.0, r.picture_height as f32 * 0.44) } else { (80.0, 70.0) };
             for (i, v) in trace.iter().enumerate() {
                 let x = i as f32 * 760.0 / (n - 1) as f32;
-                let y = 80.0 - (v * gain).clamp(-1.0, 1.0) * 70.0;
+                let y = mid - (v * gain).clamp(-1.0, 1.0) * amp;
                 let _ = write!(stroke, "{} {:.1} {:.1} ", if i == 0 { "M" } else { "L" }, x, y);
             }
             // Secondary traces (a cross-modulator's two inputs), dimmer, on the same scale.
@@ -4930,6 +5010,18 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_rove_accent_path(accent.into());
                     ui.set_rove_dim_path(dim.into());
                     ui.set_rove_fill_alpha(if r.graph == 9 { 0.16 } else { 0.85 });
+                    ui.set_rove_picture_height(if r.picture_height == 0 { 160 } else { r.picture_height as i32 });
+                    ui.set_rove_tall(r.tall);
+                    ui.set_rove_surface(r.surface);
+                    match &r.screen {
+                        Some((rgba, w, h)) if *w > 0 && *h > 0 && rgba.len() >= (*w * *h * 4) as usize => {
+                            let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(*w, *h);
+                            buf.make_mut_bytes().copy_from_slice(&rgba[..(*w * *h * 4) as usize]);
+                            ui.set_rove_screen(slint::Image::from_rgba8(buf));
+                            ui.set_rove_screen_shown(true);
+                        }
+                        _ => ui.set_rove_screen_shown(false),
+                    }
                     ui.set_rove_fill_path(fill.into());
                     ui.set_rove_leds(Rc::new(slint::VecModel::from(r.leds.iter().map(|c| slint::Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, *c as u8)).collect::<Vec<_>>())).into());
                     ui.set_rove_led_active(r.led_active);

@@ -1804,7 +1804,8 @@ impl App for PlaitsApp {
                 footer: format!("PITCH {}", self.detected_note_name()),
                 level: peak,
                 level_text: format!("{:.1} dB", self.params.peak_db.get()),
-            });
+            ..Default::default()
+        });
         }
         // The R1 menu is for functionality only: no visualiser beside it.
         crate::app::SlintExtra::None

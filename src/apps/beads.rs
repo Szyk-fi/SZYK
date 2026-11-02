@@ -972,6 +972,7 @@ impl App for BeadsApp {
             footer: format!("{} \u{B7} {:.1} S", MEDIA[self.params.media()].0, v.buffer_seconds),
             level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
             level_text: format!("{db:.1} dB"),
+            ..Default::default()
         })
     }
 

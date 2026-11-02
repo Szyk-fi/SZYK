@@ -639,7 +639,8 @@ impl App for CloudsApp {
                 footer: if frozen { "FREEZE ON".into() } else { String::new() },
                 level,
                 level_text,
-            });
+            ..Default::default()
+        });
         }
         // The R1 menu is for functionality only: no visualiser beside it.
         crate::app::SlintExtra::None

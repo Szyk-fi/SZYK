@@ -97,6 +97,16 @@ export component RoveScreen inherits Rectangle {
     callback dial-edited(int, int);
     callback layer-pressed();
     callback menu-pressed();
+    // The picture's own height in its coordinates (its width is always 760).
+    in property <int> picture-height: 160;
+    // A taller picture: the dials and the pad strip give it room.
+    in property <bool> tall: false;
+    // An app's own screen (a norns script, the O&C OLED) in place of the picture.
+    in property <image> screen;
+    in property <bool> screen-shown: false;
+    // The picture as a touch surface (an XY instrument): x, y in 0..1, pressed.
+    in property <bool> surface: false;
+    callback surface-touched(float, float, bool);
 
     VerticalLayout {
         spacing: 8px;
@@ -132,32 +142,46 @@ export component RoveScreen inherits Rectangle {
             clip: true;
             // The picture keeps its proportions whatever the panel's shape.
             Rectangle {
-                width: parent.width; height: self.width * 160 / 760;
+                property <length> fit-h: min(parent.height, parent.width * root.picture-height / 760);
+                height: self.fit-h; width: self.fit-h * 760 / root.picture-height;
+                x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 Path {
-                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
-                    commands: "M 0 80 L 760 80";
+                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.picture-height;
+                    commands: root.screen-shown ? "" : "M 0 " + (root.picture-height / 2) + " L 760 " + (root.picture-height / 2);
                     stroke: root.ink.with-alpha(0.12); stroke-width: 1px; fill: transparent;
                 }
                 Path {
-                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
+                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.picture-height;
                     commands: root.fill-path;
                     fill: root.ink.with-alpha(root.fill-alpha); stroke: transparent;
                 }
                 Path {
-                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
+                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.picture-height;
                     commands: root.dim-path;
                     stroke: root.ink.with-alpha(0.35); stroke-width: 1.5px; stroke-line-join: round; fill: transparent;
                 }
                 Path {
-                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
+                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.picture-height;
                     commands: root.trace-path;
                     stroke: root.ink; stroke-width: 2px; stroke-line-join: round; fill: transparent;
                 }
                 Path {
-                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
+                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.picture-height;
                     commands: root.accent-path;
                     stroke: root.accent; stroke-width: 3.5px; stroke-line-join: round; fill: transparent;
+                }
+                if root.screen-shown : Image {
+                    width: 100%; height: 100%; source: root.screen; image-fit: contain; image-rendering: pixelated;
+                }
+            }
+            if root.surface : TouchArea {
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down || e.kind == PointerEventKind.move {
+                        if self.pressed || e.kind == PointerEventKind.down { root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, true); }
+                    } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                        root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, false);
+                    }
                 }
             }
             Text { x: 10px; y: 8px; text: root.tag-left; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; }
@@ -165,7 +189,7 @@ export component RoveScreen inherits Rectangle {
         }
 
         HorizontalLayout {
-            height: 88px;
+            height: root.tall ? 80px : 88px;
             for label[i] in root.dial-labels : RoveDial {
                 label: label;
                 value: i < root.dial-values.length ? root.dial-values[i] : "";
@@ -178,18 +202,19 @@ export component RoveScreen inherits Rectangle {
 
         // Below the picture: the 16 pads as lit right now, the selector LEDs, what is held, the level.
         HorizontalLayout {
-            height: 64px; spacing: 16px;
+            height: root.tall ? 44px : 64px; spacing: 16px;
             Rectangle {
-                width: 64px; height: 64px;
+                property <length> cell: root.tall ? 11px : 16px;
+                width: self.cell * 4; height: self.cell * 4;
                 for c[i] in root.pads : Rectangle {
                     property <bool> lit: c != #232323 && c != #000000 && c != transparent;
-                    x: mod(i, 4) * 16px; y: floor(i / 4) * 16px; width: 13px; height: 13px; border-radius: 2px;
+                    x: mod(i, 4) * parent.cell; y: floor(i / 4) * parent.cell; width: parent.cell - 3px; height: parent.cell - 3px; border-radius: 2px;
                     background: self.lit ? c : root.ink.with-alpha(0.14);
                 }
             }
             VerticalLayout {
                 horizontal-stretch: 1;
-                alignment: center; spacing: 8px;
+                alignment: center; spacing: root.tall ? 4px : 8px;
                 Text { text: root.footer; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; overflow: elide; }
                 // The module's coloured selector: one LED per choice, the chosen one lit.
                 HorizontalLayout {

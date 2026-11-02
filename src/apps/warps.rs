@@ -997,7 +997,8 @@ impl App for WarpsApp {
                 footer: v.next_algorithm_name.map(|n| format!("\u{2192} {n}")).unwrap_or_default(),
                 level,
                 level_text,
-            });
+            ..Default::default()
+        });
         }
         // The R1 menu is for functionality only: no visualiser beside it.
         crate::app::SlintExtra::None

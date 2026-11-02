@@ -911,7 +911,8 @@ impl<M: Module> App for MiApp<M> {
                 footer: self.m.line(&self.keys),
                 level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
                 level_text: format!("{db:.1} dB"),
-            });
+            ..Default::default()
+        });
         }
         // The R1 menu is for functionality only: no visualiser beside it.
         crate::app::SlintExtra::None
