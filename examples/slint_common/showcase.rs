@@ -1139,6 +1139,10 @@ pub fn stills(directory: &str) {
             std::thread::sleep(std::time::Duration::from_millis(1500));
             chop_kit(&mut app);
         }
+        // Marbles and the like generate only while running (F3).
+        if app.running() == Some(false) {
+            app.toggle_running();
+        }
         let blocks = (SR as usize * secs as usize / BLOCK / 60) * 60 + 30; // ends mid-note, pads still down
         for blk in 0..blocks {
             // a little hand on the pads: a slow walk of three at a time

@@ -110,7 +110,28 @@ impl Rings {
 
 impl Module for Rings {
     fn graph_kind(&self) -> u8 {
-        2
+        13
+    }
+    /// The board's three rings: each one is a third of the resonator's own
+    /// spectrum (low, mid, high), so a bright strike lights the outer ring
+    /// and a damped body only the inner one. The exciter position sits on
+    /// the horizontal, the ringing voices as dots below.
+    fn model(&self, view: &super::mi_kit::View) -> Option<super::mi_kit::Model> {
+        let spectrum = view.scope.spectrum(30, 48_000.0);
+        let band = |a: usize, b: usize| spectrum[a..b].iter().fold(0.0f32, |m, v| m.max(*v));
+        let bands = [band(0, 10), band(10, 20), band(20, 30)];
+        let c = &self.controls;
+        let poly = c.choice(C_POLY) as f32;
+        let hz = view.hz().unwrap_or(0.0);
+        Some(super::mi_kit::Model {
+            kind: 13,
+            curve: bands.iter().map(|b| [0.0, *b]).collect(),
+            hi: [c.get(C_POSITION), poly],
+            left: match view.note() { Some(n) => format!("{} \u{B7} {hz:.1} HZ", crate::util::note_name(n as i32 + self.octave() * 12)), None => "RESONATOR".into() },
+            right: format!("{} VOICES \u{B7} STRUCTURE {:.2}", poly as i32, c.get(C_STRUCTURE)),
+            extras: Vec::new(),
+            trace: None,
+        })
     }
     fn selector(&self) -> (Vec<u32>, i32) {
         (vec![0x2ee66b,0xffa21f,0xff4a3a,0x2ee66b,0xffa21f,0xff4a3a], self.controls.choice(C_MODEL).min(5) as i32)

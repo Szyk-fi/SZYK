@@ -270,6 +270,7 @@ pub struct Keys {
     prev_midi: Vec<u8>,
     /// Held notes, oldest first.
     held: Vec<u8>,
+    last: Option<u8>,
 }
 
 impl Keys {
@@ -298,6 +299,7 @@ impl Keys {
             self.held.retain(|&n| n != e.note);
             if e.velocity > 0 {
                 self.held.push(e.note);
+                self.last = Some(e.note);
             }
         }
         self.queue.push(&events);
@@ -308,6 +310,10 @@ impl Keys {
         self.queue.pop()
     }
 
+    /// The most recent note played, held or not.
+    pub fn last_note(&self) -> Option<u8> {
+        self.last
+    }
     pub fn held(&self) -> &[u8] {
         &self.held
     }
@@ -458,16 +464,147 @@ impl Scope {
         }
         (0..n).map(|i| at(start + i * 3).clamp(-1.0, 1.0)).collect()
     }
+
+    /// The last 1024 samples, oldest first.
+    fn recent(&self) -> Vec<f32> {
+        let end = self.pos.load(Ordering::Acquire);
+        (0..SPECTRUM_WINDOW).map(|i| f32::from_bits(self.ring[(end + SCOPE_RING - SPECTRUM_WINDOW + i) % SCOPE_RING].load(Ordering::Relaxed))).collect()
+    }
+
+    /// Magnitude (0..1) of the output at `hz`, over the last 1024 samples:
+    /// Goertzel on a Hann window.
+    pub fn magnitude_at(&self, hz: f32, sample_rate: f32) -> f32 {
+        let x = self.recent();
+        Self::goertzel(&x, hz, sample_rate)
+    }
+
+    fn goertzel(x: &[f32], hz: f32, sample_rate: f32) -> f32 {
+        let n = x.len();
+        let w = std::f32::consts::TAU * hz / sample_rate;
+        let coeff = 2.0 * w.cos();
+        let (mut s1, mut s2) = (0.0f32, 0.0f32);
+        for (i, v) in x.iter().enumerate() {
+            let hann = 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / n as f32).cos();
+            let s0 = v * hann + coeff * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        let power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
+        (power.max(0.0).sqrt() / n as f32 * 4.0).min(1.0)
+    }
+
+    /// `bins` magnitudes (0..1) of the output, log-spaced from 40 Hz to 12 kHz,
+    /// over the last 1024 samples. Real, and cheap enough for every frame.
+    pub fn spectrum(&self, bins: usize, sample_rate: f32) -> Vec<f32> {
+        let x = self.recent();
+        if x.iter().all(|v| v.abs() < 1e-5) {
+            return vec![0.0; bins];
+        }
+        let mags: Vec<f32> = (0..bins)
+            .map(|k| {
+                let f = 40.0 * (300.0f32).powf(k as f32 / (bins.max(2) - 1) as f32);
+                Self::goertzel(&x, f, sample_rate)
+            })
+            .collect();
+        // Relative to the strongest bin, so a quiet note still shows its shape.
+        let top = mags.iter().fold(1e-4f32, |m, v| m.max(*v));
+        mags.iter().map(|m| (m / top).sqrt()).collect()
+    }
+
+    /// One period of the output at `hz`, `n` points, -1..1, started at a
+    /// rising zero crossing so the shape stands still while a note is held.
+    pub fn cycle(&self, hz: f32, sample_rate: f32, n: usize) -> Vec<f32> {
+        let period = (sample_rate / hz.max(1.0)).clamp(2.0, (SCOPE_RING / 2) as f32);
+        let end = self.pos.load(Ordering::Acquire);
+        let at = |i: usize| f32::from_bits(self.ring[(end + SCOPE_RING - SCOPE_RING / 2 + i) % SCOPE_RING].load(Ordering::Relaxed));
+        let mut start = 0;
+        for i in 1..(SCOPE_RING / 2 - period as usize - 2).max(2) {
+            if at(i - 1) <= 0.0 && at(i) > 0.0 {
+                start = i;
+                break;
+            }
+        }
+        let raw: Vec<f32> = (0..n)
+            .map(|k| {
+                let t = start as f32 + k as f32 * period / n as f32;
+                let (i, f) = (t as usize, t.fract());
+                at(i) * (1.0 - f) + at(i + 1) * f
+            })
+            .collect();
+        // Shown at full height whatever the level; silence stays flat.
+        let peak = raw.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let gain = if peak > 1e-3 { 0.92 / peak } else { 0.0 };
+        raw.iter().map(|v| (v * gain).clamp(-1.0, 1.0)).collect()
+    }
+}
+
+const SPECTRUM_WINDOW: usize = 1024;
+
+/// A two-second history of several outputs at once (a module's CV lanes),
+/// written by the audio thread one point per block, read by the screen.
+pub struct Lanes {
+    data: Vec<AtomicU32>,
+    pos: AtomicUsize,
+    lanes: usize,
+}
+
+pub const LANE_LEN: usize = 240;
+
+impl Lanes {
+    pub fn new(lanes: usize) -> Lanes {
+        Lanes { data: (0..lanes * LANE_LEN).map(|_| AtomicU32::new(0)).collect(), pos: AtomicUsize::new(0), lanes }
+    }
+
+    /// Records one point of every lane (`values.len()` should be `lanes`).
+    pub fn push(&self, values: &[f32]) {
+        let p = self.pos.load(Ordering::Relaxed) % LANE_LEN;
+        for (l, v) in values.iter().enumerate().take(self.lanes) {
+            self.data[l * LANE_LEN + p].store(v.to_bits(), Ordering::Relaxed);
+        }
+        self.pos.store(self.pos.load(Ordering::Relaxed).wrapping_add(1), Ordering::Release);
+    }
+
+    /// Lane `l`, oldest first.
+    pub fn lane(&self, l: usize) -> Vec<f32> {
+        let end = self.pos.load(Ordering::Acquire);
+        (0..LANE_LEN).map(|i| f32::from_bits(self.data[l * LANE_LEN + (end + i) % LANE_LEN].load(Ordering::Relaxed))).collect()
+    }
+
+    pub fn all(&self) -> Vec<Vec<f32>> {
+        (0..self.lanes).map(|l| self.lane(l)).collect()
+    }
+}
+
+/// What a module's `model` can look at besides its own settings: the
+/// output scope and the keys being played.
+pub struct View<'a> {
+    pub scope: &'a Scope,
+    pub keys: &'a Keys,
+}
+
+impl View<'_> {
+    /// The note being played (the newest held one, else the last played).
+    pub fn note(&self) -> Option<u8> {
+        self.keys.held().last().copied().or(self.keys.last_note())
+    }
+    pub fn hz(&self) -> Option<f32> {
+        self.note().map(|n| 440.0 * 2f32.powf((n as f32 - 69.0) / 12.0))
+    }
 }
 
 /// What `Module::model` returns: 8 line, 9 filled line, 10 level bars (the
 /// curve's y values), with the x range `hi` picked out in the accent.
+#[derive(Default)]
 pub struct Model {
     pub kind: u8,
     pub curve: Vec<[f32; 2]>,
     pub hi: [f32; 2],
     pub left: String,
     pub right: String,
+    /// Secondary data for the picture (other lanes, a spectrum).
+    pub extras: Vec<Vec<f32>>,
+    /// Replaces the scope trace when the picture is not of the scope.
+    pub trace: Option<Vec<f32>>,
 }
 
 /// Wraps a module's processor and feeds its output to a `Scope`.
@@ -559,7 +696,7 @@ pub trait Module: 'static {
     }
     /// A picture drawn from the module's settings instead of its output
     /// (an envelope's shape, a segment chain, a pair of level bars).
-    fn model(&self) -> Option<Model> {
+    fn model(&self, _view: &View) -> Option<Model> {
         None
     }
     /// Which picture the screen draws (see `RoveExtra::graph`): 0 scope.
@@ -751,19 +888,23 @@ impl<M: Module> App for MiApp<M> {
             let peak = self.scope.peak().clamp(0.0, 1.0);
             let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
             let (leds, led_active) = self.m.selector();
-            let model = self.m.model();
+            let model = self.m.model(&View { scope: &self.scope, keys: &self.keys });
+            let trace = match model.as_ref().and_then(|m| m.trace.clone()) {
+                Some(t) => t,
+                None => self.scope.trace(history, 240),
+            };
             return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
                 graph: model.as_ref().map(|m| m.kind).unwrap_or_else(|| self.m.graph_kind()),
                 curve: model.as_ref().map(|m| m.curve.clone()).unwrap_or_default(),
                 curve_hi: model.as_ref().map(|m| m.hi).unwrap_or([-1.0, -1.0]),
-                extras: Vec::new(),
+                extras: model.as_ref().map(|m| m.extras.clone()).unwrap_or_default(),
                 leds,
                 led_active,
                 grains: Vec::new(),
                 kicker: self.m.kicker().to_string(),
                 title: self.m.title(),
                 layer: col.layer,
-                trace: self.scope.trace(history, 240),
+                trace,
                 tag_left: model.as_ref().map(|m| m.left.clone()).unwrap_or_else(|| "OUTPUT".into()),
                 tag_right: model.as_ref().map(|m| m.right.clone()).unwrap_or_else(|| if history { "LAST 2 S" } else { "SCOPE" }.into()),
                 dials: col.dials,
@@ -921,5 +1062,44 @@ mod tests {
         k.update(&input, true, |p| pad_note(p, 0));
         assert_eq!(k.pop(), Some(NoteEvent { note: 48, velocity: 0 }));
         assert_eq!(k.held(), &[64]);
+    }
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+
+    #[test]
+    fn one_cycle_and_the_spectrum_come_from_the_output() {
+        let scope = Scope::new();
+        let hz = 220.0;
+        for i in 0..SCOPE_RING {
+            let t = i as f32 / 48_000.0;
+            scope.push(0.05 * (std::f32::consts::TAU * hz * t).sin());
+        }
+        let cycle = scope.cycle(hz, 48_000.0, 100);
+        assert!(cycle[0].abs() < 0.1, "starts at the zero crossing, got {}", cycle[0]);
+        assert!(cycle[25] > 0.8, "a quarter in, the sine is at its top: {}", cycle[25]);
+        assert!(cycle[75] < -0.8, "three quarters in, its bottom: {}", cycle[75]);
+        let spec = scope.spectrum(40, 48_000.0);
+        let top = spec.iter().enumerate().max_by(|a, b| a.1.partial_cmp(b.1).unwrap()).unwrap().0;
+        let f = 40.0 * 300f32.powf(top as f32 / 39.0);
+        assert!((f / hz).ln().abs() < 0.2, "the strongest bin is near 220 Hz, got {f:.0}");
+        let silent = Scope::new();
+        assert!(silent.cycle(hz, 48_000.0, 10).iter().all(|v| *v == 0.0));
+        assert!(silent.spectrum(8, 48_000.0).iter().all(|v| *v == 0.0));
+    }
+
+    #[test]
+    fn lanes_keep_the_last_points_of_every_output_in_order() {
+        let lanes = Lanes::new(2);
+        for i in 0..(LANE_LEN + 5) {
+            lanes.push(&[i as f32, -(i as f32)]);
+        }
+        let a = lanes.lane(0);
+        assert_eq!(a.len(), LANE_LEN);
+        assert_eq!(a[0], 5.0);
+        assert_eq!(*a.last().unwrap(), (LANE_LEN + 4) as f32);
+        assert_eq!(lanes.lane(1)[0], -5.0);
     }
 }

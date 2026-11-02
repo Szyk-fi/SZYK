@@ -124,7 +124,28 @@ impl Elements {
 
 impl Module for Elements {
     fn graph_kind(&self) -> u8 {
-        6
+        14
+    }
+    /// The board's picture: the first three modes of the string as standing
+    /// waves, each as strong as that harmonic is in the output right now,
+    /// their sum bold, and the pick at POSITION.
+    fn model(&self, view: &super::mi_kit::View) -> Option<super::mi_kit::Model> {
+        let c = &self.controls;
+        let octave = self.octave();
+        let note = view.note().map(|n| n as i32 + octave * 12).unwrap_or(40);
+        let hz = 440.0 * 2f32.powf((note as f32 - 69.0) / 12.0);
+        let raw: Vec<f32> = (1..=3).map(|k| view.scope.magnitude_at(hz * k as f32, 48_000.0)).collect();
+        let top = raw.iter().fold(0.0f32, |m, v| m.max(*v));
+        let modes: Vec<[f32; 2]> = raw.iter().enumerate().map(|(k, a)| [k as f32 + 1.0, if top > 1e-4 { (a / top).sqrt() } else { 0.0 }]).collect();
+        Some(super::mi_kit::Model {
+            kind: 14,
+            curve: modes,
+            hi: [c.get(C_POSITION), -1.0],
+            left: format!("{} \u{B7} {hz:.1} HZ", crate::util::note_name(note)),
+            right: "MODES 1 \u{B7} 2 \u{B7} 3".into(),
+            extras: Vec::new(),
+            trace: None,
+        })
     }
     const NAME: &'static str = "Elements";
     // Deep blue and pale gold.

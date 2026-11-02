@@ -120,7 +120,27 @@ impl Braids {
 
 impl Module for Braids {
     fn graph_kind(&self) -> u8 {
-        1
+        12
+    }
+    /// One period of the waveform at the played note, bold, over the
+    /// spectrum of the same output: the shape the model is making right
+    /// now, and what it is made of.
+    fn model(&self, view: &super::mi_kit::View) -> Option<super::mi_kit::Model> {
+        let octave = self.controls.raw(C_OCTAVE).round();
+        let note = view.note().map(|n| n as f32 + octave * 12.0).unwrap_or(48.0);
+        let hz = 440.0 * 2f32.powf((note - 69.0) / 12.0);
+        let cycle = view.scope.cycle(hz, 48_000.0, 180);
+        let spectrum = view.scope.spectrum(40, 48_000.0);
+        let n = cycle.len().max(2);
+        Some(super::mi_kit::Model {
+            kind: 12,
+            curve: cycle.iter().enumerate().map(|(i, v)| [i as f32 / (n - 1) as f32, *v]).collect(),
+            hi: [-1.0, -1.0],
+            left: format!("{} \u{B7} {hz:.1} HZ", crate::util::note_name(note as i32)),
+            right: "ONE CYCLE \u{B7} SPECTRUM".into(),
+            extras: vec![spectrum],
+            trace: None,
+        })
     }
     const NAME: &'static str = "Braids";
     // Black faceplate, white legends, a warm red accent.

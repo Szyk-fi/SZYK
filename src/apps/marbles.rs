@@ -94,6 +94,8 @@ pub struct Marbles {
     running: Arc<AtomicBool>,
     /// The outputs' latest values, for the screen (0..1).
     levels: Arc<[AtomicF32; 7]>,
+    /// Two seconds of every output, for the screen.
+    lanes: Arc<super::mi_kit::Lanes>,
 }
 
 impl Marbles {
@@ -107,13 +109,28 @@ impl Marbles {
             notes: Some(notes),
             running: Arc::new(AtomicBool::new(false)),
             levels: Arc::new(std::array::from_fn(|_| AtomicF32::new(0.0))),
+            lanes: Arc::new(super::mi_kit::Lanes::new(7)),
         }
     }
 }
 
 impl Module for Marbles {
     fn graph_kind(&self) -> u8 {
-        3
+        15
+    }
+    /// The last two seconds of every output: X1-X3 as the marbles they are
+    /// (one dot per step, at the voltage it landed on), the three T gates
+    /// as ticks underneath, Y as a faint line.
+    fn model(&self, _view: &super::mi_kit::View) -> Option<super::mi_kit::Model> {
+        Some(super::mi_kit::Model {
+            kind: 15,
+            curve: Vec::new(),
+            hi: [-1.0, -1.0],
+            left: format!("T \u{B7} {}", T_MODELS[self.controls.choice(C_T_MODEL).min(T_MODELS.len() - 1)].to_uppercase()),
+            right: "LAST 2 S".into(),
+            extras: self.lanes.all(),
+            trace: Some(Vec::new()),
+        })
     }
     const NAME: &'static str = "Marbles";
     // Green felt and white marble.
@@ -194,6 +211,7 @@ impl Module for Marbles {
             notes: self.notes.take().unwrap_or_else(NoteOut::detached),
             running: Arc::clone(&self.running),
             levels: Arc::clone(&self.levels),
+            lanes: Arc::clone(&self.lanes),
             engine_rate: rate,
             block,
             owed: 0.0,
@@ -247,6 +265,7 @@ struct MarblesProcessor {
     notes: NoteOut,
     running: Arc<AtomicBool>,
     levels: Arc<[AtomicF32; 7]>,
+    lanes: Arc<super::mi_kit::Lanes>,
     engine_rate: f32,
     block: usize,
     /// Engine samples owed: the device's time not yet rendered.
@@ -344,6 +363,7 @@ impl AudioProcessor for MarblesProcessor {
             self.levels[i].set(*v);
             self.outs.send(&self.modbus, i, *v);
         }
+        self.lanes.push(&values);
     }
 }
 

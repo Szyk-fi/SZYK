@@ -195,7 +195,7 @@ impl Stages {
 impl Module for Stages {
     /// The board's picture: the chain of segments as a line over time (levels
     /// from the sliders, lengths from the pots), the playing one in the accent.
-    fn model(&self) -> Option<crate::apps::mi_kit::Model> {
+    fn model(&self, _view: &crate::apps::mi_kit::View) -> Option<crate::apps::mi_kit::Model> {
         let c = &self.controls;
         let n = c.choice(C_SEGMENTS).min(5) + 1;
         let mut widths = Vec::new();
@@ -233,6 +233,7 @@ impl Module for Stages {
             hi,
             left: format!("{n} SEGMENT{}", if n == 1 { "" } else { "S" }),
             right: if running { format!("PLAYING {}", active + 1) } else { "STOPPED".into() },
+            ..Default::default()
         })
     }
     fn graph_kind(&self) -> u8 {

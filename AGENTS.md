@@ -1702,3 +1702,9 @@ Newest at the top. Keep each entry short. Use this format:
 - The Mixer is now the console board from the design (Mixer.dc.html): one strip per app with a live meter, a fader with a cap, dB, M and S; master on the right. `examples/slint_common/mixer_board.slint`, shown full-width for active-kind 22 (the parameter list is hidden there).
 - Mute and solo are real: a silenced channel's bus level is 0 with its fader remembered (`saved_level`); OK mutes, L solos, taps on M/S do the same, a drag on a fader edits it. Touches reach the app through the new `Input::board_touch` (src/app.rs, shared: flag for Max).
 - `MixerExtra` gained `master_db`, `dbs`, `muted`, `solo`, `selected`.
+
+## Work log: Mutable visualizers, true to the boards
+- `mi_kit.rs`: `Scope::spectrum` (Goertzel over the last 1024 samples, log bins, relative to the strongest), `Scope::cycle` (one period at the played note, from a rising zero crossing), `Scope::magnitude_at`; `Lanes` (two seconds of N outputs, atomics); `View { scope, keys }` handed to `Module::model`; `Model.extras`/`Model.trace`; `Keys::last_note`.
+- Braids (graph 12): one cycle of the waveform over its spectrum. Rings (13): the board's three dotted rings from the output's low/mid/high, exciter position on the horizontal. Elements (14): modes 1-3 as standing waves at their real harmonic strength, sum bold, pick at POSITION. Marbles (15): X1-3 as dots per step, T gates as ticks, Y faint, from `Lanes`. Peaks (16): A above / B below the line from `Lanes`. All from real output; silence stays flat.
+- Stills: an app with a transport is started so its picture is live (`showcase.rs`).
+- Shared files touched (flag for Max): src/apps/mi_kit.rs, examples/slint_home_live.rs, examples/slint_common/showcase.rs.

@@ -3886,7 +3886,7 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
     let mut accent = String::new();
     let mut dim = String::new();
     let n = trace.len();
-    if n < 4 && !(8..=11).contains(&kind) {
+    if n < 4 && !(8..=16).contains(&kind) {
         return ("M 0 80 L 760 80".into(), String::new(), accent, dim);
     }
     let n = n.max(4);
@@ -4032,6 +4032,114 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
                 let w = 6.0 + g[2] * 70.0;
                 let h = 3.0 + g[3] * 14.0;
                 rect(&mut fill, 8.0 + g[0] * (744.0 - w), 8.0 + g[1] * 116.0 - h / 2.0, w, h);
+            }
+        }
+        12 => {
+            // Braids: one cycle of the waveform, bold, over its spectrum as dim bars.
+            if let Some(spec) = r.extras.first() {
+                let w = 744.0 / spec.len().max(1) as f32;
+                for (i, v) in spec.iter().enumerate() {
+                    let h = (v.clamp(0.0, 1.0) * 140.0).max(1.5);
+                    rect(&mut fill, 8.0 + i as f32 * w + 1.5, 152.0 - h, w - 3.0, h);
+                }
+            }
+            for (i, p) in r.curve.iter().enumerate() {
+                let _ = write!(stroke, "{} {:.1} {:.1} ", if i == 0 { "M" } else { "L" }, p[0] * 760.0, 80.0 - p[1].clamp(-1.0, 1.0) * 66.0);
+            }
+            dim.push_str("M 0 80 L 760 80");
+        }
+        13 => {
+            // Rings: three dotted rings (low, mid, high of the output), their dots
+            // as big as that band is loud; the exciter position on the horizontal;
+            // one dot per voice below.
+            dim.push_str("M 0 80 L 760 80 M 380 0 L 380 160 ");
+            let dot = |s: &mut String, x: f32, y: f32, rad: f32| {
+                let _ = write!(s, "M {:.1} {:.1} A {rad:.1} {rad:.1} 0 1 0 {:.1} {:.1} A {rad:.1} {rad:.1} 0 1 0 {:.1} {:.1} Z ", x - rad, y, x + rad, y, x - rad, y);
+            };
+            for (ring, radius) in [30.0f32, 55.0, 78.0].iter().enumerate() {
+                let energy = r.curve.get(ring).map(|p| p[1]).unwrap_or(0.0).clamp(0.0, 1.0);
+                let count = 12 + ring * 6;
+                for k in 0..count {
+                    let a = std::f32::consts::TAU * k as f32 / count as f32;
+                    let (x, y) = (380.0 + radius * a.cos(), 80.0 + radius * a.sin());
+                    dot(&mut fill, x, y, 1.2 + energy * 3.3);
+                }
+            }
+            let pos = r.curve_hi[0].clamp(0.0, 1.0);
+            let px = 380.0 + 25.0 + pos * 60.0;
+            let _ = write!(accent, "M 380 80 L {px:.1} 80 ");
+            dot(&mut accent, px, 80.0, 5.0);
+        }
+        14 => {
+            // Elements: the string's first three modes as standing waves, each as
+            // loud as that harmonic is now, their sum bold, the pick at POSITION.
+            let amps: Vec<f32> = r.curve.iter().map(|p| p[1].clamp(0.0, 1.0)).collect();
+            let scale = [52.0f32, 30.0, 18.0];
+            dim.push_str("M 0 80 L 760 80 ");
+            rect(&mut fill, 0.0, 58.0, 6.0, 44.0);
+            rect(&mut fill, 754.0, 58.0, 6.0, 44.0);
+            for (k, a) in amps.iter().enumerate().take(3) {
+                for i in 0..=96 {
+                    let x = i as f32 * 760.0 / 96.0;
+                    let y = 80.0 - a * scale[k] * ((k + 1) as f32 * std::f32::consts::PI * x / 760.0).sin();
+                    let _ = write!(dim, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+                }
+            }
+            for i in 0..=96 {
+                let x = i as f32 * 760.0 / 96.0;
+                let y = 80.0 - amps.iter().enumerate().take(3).map(|(k, a)| a * scale[k] * ((k + 1) as f32 * std::f32::consts::PI * x / 760.0).sin()).sum::<f32>();
+                let _ = write!(stroke, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+            }
+            let px = 6.0 + r.curve_hi[0].clamp(0.0, 1.0) * 748.0;
+            let _ = write!(accent, "M {px:.1} 8 L {px:.1} 152 ");
+        }
+        15 => {
+            // Marbles: X1-X3 as dots at the voltage each step landed on (three
+            // bands), the T gates as ticks underneath, Y as a faint line.
+            let lanes = &r.extras;
+            let m = lanes.first().map(|l| l.len()).unwrap_or(0).max(2);
+            let x_of = |i: usize| i as f32 * 760.0 / (m - 1) as f32;
+            for band in 0..3 {
+                let top = 6.0 + band as f32 * 40.0;
+                let _ = write!(dim, "M 0 {:.1} L 760 {:.1} ", top + 36.0, top + 36.0);
+                if let Some(lane) = lanes.get(3 + band) {
+                    let mut prev = f32::NAN;
+                    for (i, v) in lane.iter().enumerate() {
+                        if (v - prev).abs() > 0.002 || i + 1 == lane.len() {
+                            rect(&mut fill, x_of(i) - 2.5, top + 36.0 - v.clamp(0.0, 1.0) * 32.0 - 2.5, 5.0, 5.0);
+                        }
+                        prev = *v;
+                    }
+                }
+            }
+            for t in 0..3 {
+                if let Some(lane) = lanes.get(t) {
+                    for (i, v) in lane.iter().enumerate() {
+                        if *v > 0.5 {
+                            rect(&mut fill, x_of(i) - 0.5, 130.0 + t as f32 * 8.0, 1.5, 6.0);
+                        }
+                    }
+                }
+            }
+            if let Some(y) = lanes.get(6) {
+                for (i, v) in y.iter().enumerate() {
+                    let _ = write!(dim, "{} {:.1} {:.1} ", if i == 0 { "M" } else { "L" }, x_of(i), 154.0 - v.clamp(0.0, 1.0) * 28.0);
+                }
+            }
+        }
+        16 => {
+            // Peaks: channel A above the line and B below it, both filled.
+            let lanes = &r.extras;
+            dim.push_str("M 0 80 L 760 80 ");
+            for (ch, lane) in lanes.iter().enumerate().take(2) {
+                let m = lane.len().max(2);
+                let sign = if ch == 0 { -1.0 } else { 1.0 };
+                let target = if ch == 0 { &mut fill } else { &mut stroke };
+                let _ = write!(target, "M 0 80 ");
+                for (i, v) in lane.iter().enumerate() {
+                    let _ = write!(target, "L {:.1} {:.1} ", i as f32 * 760.0 / (m - 1) as f32, 80.0 + sign * v.clamp(0.0, 1.0) * 70.0);
+                }
+                let _ = write!(target, "L 760 80 Z ");
             }
         }
         11 => {

@@ -73,6 +73,7 @@ pub struct Peaks {
     ext_mix_level: Arc<AtomicF32>,
     levels: Arc<[AtomicF32; 2]>,
     gates: Arc<[AtomicBool; 2]>,
+    lanes: Arc<super::mi_kit::Lanes>,
 }
 
 impl Peaks {
@@ -87,13 +88,28 @@ impl Peaks {
             ext_mix_level,
             levels: Arc::new(std::array::from_fn(|_| AtomicF32::new(0.0))),
             gates: Arc::new(std::array::from_fn(|_| AtomicBool::new(false))),
+            lanes: Arc::new(super::mi_kit::Lanes::new(2)),
         }
     }
 }
 
 impl Module for Peaks {
     fn graph_kind(&self) -> u8 {
-        4
+        16
+    }
+    /// Both channels over the last two seconds: A above the line, B below
+    /// it, each filled, so an envelope's shape and a drum's hit read at a
+    /// glance and the two never hide each other.
+    fn model(&self, _view: &super::mi_kit::View) -> Option<super::mi_kit::Model> {
+        Some(super::mi_kit::Model {
+            kind: 16,
+            curve: Vec::new(),
+            hi: [-1.0, -1.0],
+            left: format!("A \u{B7} {}", FUNCTIONS[self.controls.choice(C_FUNC_A).min(11)].to_uppercase()),
+            right: format!("B \u{B7} {}", FUNCTIONS[self.controls.choice(C_FUNC_B).min(11)].to_uppercase()),
+            extras: self.lanes.all(),
+            trace: Some(Vec::new()),
+        })
     }
     const NAME: &'static str = "Peaks";
     // Black faceplate, white legends, a green LED.
@@ -149,6 +165,7 @@ impl Module for Peaks {
             ext_mix_level: Arc::clone(&self.ext_mix_level),
             levels: Arc::clone(&self.levels),
             gates: Arc::clone(&self.gates),
+            lanes: Arc::clone(&self.lanes),
             held: Vec::with_capacity(16),
             bridge: RateBridge::new(PEAKS_RATE, BLOCK),
             stereo: Vec::new(),
@@ -200,6 +217,7 @@ struct PeaksProcessor {
     ext_mix_level: Arc<AtomicF32>,
     levels: Arc<[AtomicF32; 2]>,
     gates: Arc<[AtomicBool; 2]>,
+    lanes: Arc<super::mi_kit::Lanes>,
     held: Vec<u8>,
     bridge: RateBridge,
     stereo: Vec<[f32; 2]>,
@@ -259,6 +277,7 @@ impl AudioProcessor for PeaksProcessor {
             self.levels[ch].set(self.last_cv[ch].abs().min(1.0).max(self.stereo.last().map_or(0.0, |s| s[0].abs()).min(1.0)));
             self.outs.send(&self.modbus, ch, self.last_cv[ch]);
         }
+        self.lanes.push(&[self.levels[0].get(), self.levels[1].get()]);
         let mix = (self.mix_level.get() + self.ext_mix_level.get()).clamp(0.0, 2.0);
         if let Ok(mut bus) = self.bus_out.try_lock() {
             bus.clear();
