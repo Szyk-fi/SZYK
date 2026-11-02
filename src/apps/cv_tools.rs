@@ -999,6 +999,9 @@ impl App for CvToolsApp {
             footer: self.route_text(c),
             level: value.abs().clamp(0.0, 1.0),
             level_text: format!("{value:+.2}"),
+            picture_height: 300,
+            picture_width: 520,
+            split: true,
             ..Default::default()
         })
     }

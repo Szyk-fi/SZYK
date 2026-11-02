@@ -441,23 +441,29 @@ fn slint_controls_edit_real_parameters_page_layers_and_release_keys() {
     let mut a = app();
     for section in 0..16 {
         a.slint_pointer_pick(1000. + section as f32, 0.);
-        let SlintExtra::Rev2(view) = a.slint_extra() else {
-            panic!("dedicated panel missing")
+        let SlintExtra::Rove(view) = a.slint_extra() else {
+            panic!("the Rove screen is missing")
         };
-        assert_eq!(view.section, section);
-        assert!(!view.labels.is_empty());
-        assert_eq!(view.labels.len(), view.values.len());
-        assert_eq!(view.labels.len(), view.norms.len());
-        assert!(view.labels.len() <= 4);
-        for page in 0..view.pages {
-            let SlintExtra::Rev2(v) = a.slint_extra() else {
+        assert_eq!(view.graph, 55);
+        assert!(!view.dials.is_empty() && view.dials.len() <= 4, "the page's rows are the dials");
+        assert_eq!(view.curve.len(), 24, "two octaves of keys");
+        let pages = (a.rows().len() + 3) / 4;
+        for page in 0..pages {
+            let SlintExtra::Rove(v) = a.slint_extra() else {
                 unreachable!()
             };
-            assert_eq!(v.page, page);
-            assert!(v.selected < v.labels.len());
+            assert!(v.tag_right.starts_with(&format!("PAGE {} / {pages}", page + 1)));
+            assert!(v.dials.iter().any(|d| d.knob == 2), "the selected row's dial is lit");
             a.slint_pointer_pick(1400., 1.);
         }
     }
+    // A dial is a real row: turning it edits the patch.
+    a.slint_pointer_pick(1000., 0.);
+    let label = a.rows()[0].name.clone();
+    let index = a.instrument_settings().iter().position(|s| s.label == label).unwrap();
+    let before = a.state.patch.data[0];
+    a.adjust_setting(index, 1);
+    assert_eq!(a.state.patch.data[0], before + 1);
     a.slint_pointer_pick(1001., 0.);
     let before = a.state.patch.data[22];
     a.slint_pointer_pick(1100., 1.);

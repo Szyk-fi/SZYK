@@ -36,6 +36,10 @@ const MOD_NAMES: [&str; 8] = [
     "Noise",
     "Filter Env Amount",
 ];
+/// The sections' short names, for the F2 label and the layer chip.
+const SECTION_SHORT: [&str; 16] = [
+    "OSC", "FILTER", "ENVS", "LFOS", "MOD", "CTRL", "FX", "VOICE", "ARP", "SEQ", "NOTES 1-2", "NOTES 3-4", "NOTES 5-6", "VELOCITY", "PROGRAMS", "PERFORM",
+];
 const SECTIONS: [&str; 16] = [
     "Oscillators",
     "Filter / amplifier",
@@ -133,6 +137,9 @@ pub struct ProphetApp {
     program: usize,
     section: usize,
     selected: usize,
+    /// The full list of the section's rows (R1 / MENU); off, the Rove
+    /// screen with the page's four rows as dials.
+    menu: bool,
     layer: usize,
     seq_page: usize,
     track: usize,
@@ -204,6 +211,7 @@ impl ProphetApp {
             program: 0,
             section: 0,
             selected: 0,
+            menu: false,
             layer: 0,
             seq_page: 0,
             track: 0,
@@ -864,7 +872,13 @@ impl App for ProphetApp {
         true
     }
     fn wants_fullscreen(&self) -> bool {
-        true
+        false
+    }
+    fn instrument_settings(&self) -> Vec<crate::app::Setting> {
+        self.rows().into_iter().map(|r| crate::app::Setting { label: r.name, value: r.value }).collect()
+    }
+    fn play_column(&self) -> Option<crate::app::PlayColumn> {
+        None
     }
     fn needs_background_audio(&self) -> bool {
         self.shared.tail.load(Ordering::Relaxed) || self.state.playing
@@ -884,14 +898,19 @@ impl App for ProphetApp {
         self.publish();
     }
     fn grid_mode_label(&self) -> Option<&'static str> {
-        Some("REV2")
+        Some(SECTION_SHORT[self.section])
     }
+    /// F2 steps through the sections (the Rove screen shows one at a time).
     fn toggle_grid_mode(&mut self) {
-        self.section = if self.section == 14 { 0 } else { 14 };
+        self.section = (self.section + 1) % 16;
         self.selected = 0;
     }
     fn hint(&self) -> String {
-        "Pads: keys | L1: A/B | R1: section | encoders: select/edit | F3: sequence".into()
+        if self.menu {
+            "U/D ROW · L/R VALUE · OK RESET · L1 A/B · F2 SECTION · R1 BACK".into()
+        } else {
+            "PADS PLAY · U/D ROW · L/R VALUE · L1 A/B · F2 SECTION · R1 MENU · F3 SEQUENCE".into()
+        }
     }
     fn tick(&mut self, input: &Input) {
         self.input = *input;
@@ -900,8 +919,7 @@ impl App for ProphetApp {
             self.selected = 0;
         }
         if input.shoulder_press[1] {
-            self.section = (self.section + 1) % 16;
-            self.selected = 0;
+            self.menu = !self.menu;
         }
         let n = self.rows().len();
         let nav = input.knob1 + input.navigation_steps;
@@ -937,42 +955,56 @@ impl App for ProphetApp {
         panel::draw(self, fb);
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        // Playing: the Rove screen. The output waveform over the two octaves
+        // of keys (held ones in the accent); the page's four rows as dials.
+        // The full section is the menu (R1).
+        if self.menu {
+            return SlintExtra::None;
+        }
         let rows = self.rows();
         let page = self.selected / 4;
-        let shown: Vec<_> = rows.iter().skip(page * 4).take(4).collect();
-        SlintExtra::Rev2(crate::app::Rev2Extra {
-            name: self.state.patch.name(self.layer),
-            source: self.programs[self.program].source.clone(),
-            status: self.status.clone(),
-            sections: SECTIONS.iter().map(|s| s.to_string()).collect(),
-            section: self.section,
-            layer: self.layer,
-            page,
-            pages: (rows.len() + 3) / 4,
-            sequence_page: self.seq_page,
-            velocity_track: self.track,
-            selected: self.selected % 4,
-            labels: shown.iter().map(|r| r.name.clone()).collect(),
-            values: shown.iter().map(|r| r.value.clone()).collect(),
-            norms: shown
-                .iter()
-                .map(|r| {
-                    r.offset.map_or(-1., |i| {
-                        let min = spec::minimum(i) as f32;
-                        (self.state.patch.data[i] as f32 - min)
-                            / (spec::maximum(i) as f32 - min).max(1.)
-                    })
-                })
-                .collect(),
-            keys: (48..72)
-                .map(|n| {
-                    self.state.notes[(n + self.octave * 12 + self.transpose).clamp(0, 127) as usize]
-                        > 0
-                })
-                .collect(),
-            dirty: self.dirty(),
-            comparing: self.compare.is_some(),
-            peak: self.shared.peak.get(),
+        let wave: Vec<f32> = self.shared.output.lock().map(|data| {
+            let stride = (data.len() / 240).max(1);
+            data.iter().step_by(stride).take(240).map(|v| v.clamp(-1., 1.)).collect()
+        }).unwrap_or_default();
+        let keys: Vec<[f32; 2]> = (0..24)
+            .map(|i| {
+                let n = (48 + i + self.octave * 12 + self.transpose).clamp(0, 127) as usize;
+                [i as f32, if self.state.notes[n] > 0 { 1.0 } else { 0.0 }]
+            })
+            .collect();
+        let dials = rows
+            .iter()
+            .enumerate()
+            .skip(page * 4)
+            .take(4)
+            .map(|(i, r)| crate::app::PlayDial {
+                label: r.name.clone(),
+                value: r.value.clone(),
+                norm: r.offset.map_or(0.0, |o| {
+                    let min = spec::minimum(o) as f32;
+                    (self.state.patch.data[o] as f32 - min) / (spec::maximum(o) as f32 - min).max(1.)
+                }),
+                knob: if i == self.selected { 2 } else { 0 },
+            })
+            .collect();
+        let held = self.state.notes.iter().filter(|v| **v > 0).count();
+        let peak = self.shared.peak.get().clamp(0.0, 1.0);
+        let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
+        SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 55,
+            trace: wave,
+            curve: keys,
+            kicker: format!("REV2 \u{B7} LAYER {}", if self.layer == 0 { "A" } else { "B" }),
+            title: self.state.patch.name(self.layer),
+            layer: SECTION_SHORT[self.section].to_string(),
+            tag_left: SECTIONS[self.section].to_uppercase(),
+            tag_right: format!("PAGE {} / {}{}", page + 1, (rows.len() + 3) / 4, if self.dirty() { " \u{B7} EDITED" } else { "" }),
+            dials,
+            footer: if self.status.is_empty() { format!("{} held", held) } else { self.status.clone() },
+            level: peak,
+            level_text: format!("{db:.1} dB"),
+            ..Default::default()
         })
     }
     fn slint_pointer_pick(&mut self, x: f32, y: f32) {

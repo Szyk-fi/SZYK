@@ -1800,3 +1800,18 @@ ellipse stretched to 760 wide, which is what looked "distorted".
 
 **Icons.** Home's KEYBOARD is a rounded square of keys, SYSTEM a double
 open-end wrench on the diagonal (filled path, points precomputed).
+
+## Work log: Ledger and Rev2 on the Rove screen, CV Tools split, the piston
+
+Ledger playing is the Rove screen (graph 54): the pattern as a grid, a
+track per lane, a hit as a block sized by its volume, the playing row in
+the accent, the output faint behind; the tracker is the menu (R1), as the
+editor. Rev2 (graph 55): the output waveform over two octaves of keys
+(held in the accent), the current section's page of four rows as the
+dials (U/D moves the lit one, F2 steps sections, L1 layer A/B, R1 the full
+section as the menu); the old brown panel is gone, `instrument_settings`
+is `rows()` so the dials edit real parameters. CV Tools joins the split
+layout (its renderer sizes to the picture). Home's SYSTEM tile is a
+piston, KEYBOARD the piano-key glyph. Branch note: the five commits after
+Studio had landed on `claude/website-deploy`; `main` is fast-forwarded and
+is where work continues.

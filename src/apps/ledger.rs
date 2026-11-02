@@ -945,6 +945,39 @@ impl App for LedgerApp {
         let pat = self.pattern();
         let playing = self.p.row.load(Ordering::Relaxed);
         let running = self.p.is_running() && self.p.playing_pattern.load(Ordering::Relaxed) == pat;
+        // Playing: the Rove screen. The pattern as a grid -- rows across,
+        // the eight tracks down, a hit where a cell has a note, the row
+        // playing in the accent; the output faint behind. The tracker
+        // (the editor) is the menu.
+        if !self.kit.menu {
+            let len = self.p.len(pat).max(1);
+            let extras: Vec<Vec<f32>> = (0..TRACKS)
+                .map(|t| (0..len).map(|r| { let c = self.p.cell(pat, r, t); if c.vol > 0 { c.vol as f32 / 100.0 } else { 0.0 } }).collect())
+                .collect();
+            let leds: Vec<u32> = (0..TRACKS).map(|t| if self.p.tracks[t].muted.load(Ordering::Relaxed) { 0x55_5555 } else { 0xDA_DADA }).collect();
+            let wave: Vec<f32> = self.p.output.lock().map(|data| {
+                let stride = (data.len() / 200).max(1);
+                data.iter().step_by(stride).take(200).map(|v| v.clamp(-1., 1.)).collect()
+            }).unwrap_or_default();
+            let col = self.kit.column(self);
+            let t = self.cur_track.min(TRACKS - 1);
+            return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+                graph: 54,
+                extras,
+                curve_hi: [if running { playing as f32 } else { -1.0 }, len as f32],
+                trace: wave,
+                leds,
+                led_active: t as i32,
+                kicker: "TRACKER".into(),
+                title: format!("Pattern {:02} \u{B7} {} rows", pat + 1, len),
+                layer: col.layer,
+                tag_left: format!("TRACK {} \u{B7} {}", t + 1, Self::engine_name(self.p.tracks[t].engine.load(Ordering::Relaxed)).to_uppercase()),
+                tag_right: format!("{:.0} BPM{}", self.p.bpm.get(), if running { " \u{B7} PLAYING" } else { " \u{B7} STOPPED" }),
+                dials: col.dials,
+                footer: self.kit_line(),
+                ..Default::default()
+            });
+        }
         // columns: row number, then note / vol / fx per visible track
         let mut cells: Vec<String> = vec![String::new()];
         for t in first..first + VISIBLE_TRACKS {

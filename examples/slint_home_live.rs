@@ -4205,6 +4205,66 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
             }
             let _ = write!(dim, "M {x0:.1} {:.1} L {x1:.1} {:.1} ", h / 2.0, h / 2.0);
         }
+        54 => {
+            // Ledger: the pattern grid. One lane per track down the picture,
+            // the rows across; a hit as a block sized by its volume, the row
+            // playing as a column in the accent; the output faint behind.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
+            let len = r.curve_hi[1].max(1.0);
+            let tracks = r.extras.len().max(1) as f32;
+            let (cw, ch) = (w / len, (h - 8.0) / tracks);
+            for (i, v) in trace.iter().enumerate() {
+                let x = i as f32 * w / (n - 1) as f32;
+                let y = h / 2.0 - (v * gain).clamp(-1.0, 1.0) * (h / 2.0 - 8.0);
+                let _ = write!(dim, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+            }
+            for (t, lane) in r.extras.iter().enumerate() {
+                let y = 4.0 + t as f32 * ch;
+                let _ = write!(dim, "M 0 {:.1} L {w:.1} {:.1} ", y + ch, y + ch);
+                for (row, v) in lane.iter().enumerate() {
+                    if *v <= 0.0 { continue; }
+                    let bh = (ch - 4.0) * (0.35 + 0.65 * v.clamp(0.0, 1.0));
+                    rect(&mut fill, row as f32 * cw + 1.0, y + ch - 2.0 - bh, (cw - 2.0).max(1.0), bh);
+                }
+            }
+            for b in 0..(len as usize) {
+                if b % 4 == 0 { let x = b as f32 * cw; let _ = write!(dim, "M {x:.1} 2 L {x:.1} {:.1} ", h - 2.0); }
+            }
+            if r.curve_hi[0] >= 0.0 {
+                let x = r.curve_hi[0] * cw;
+                rect(&mut accent, x, 2.0, cw.max(2.0), h - 4.0);
+            }
+        }
+        55 => {
+            // Rev2: the output waveform across the top, the two octaves of
+            // keys along the bottom (held keys in the accent).
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
+            let (top, mid) = (h - 46.0, (h - 46.0) / 2.0);
+            for (i, v) in trace.iter().enumerate() {
+                let x = i as f32 * w / (n - 1) as f32;
+                let y = mid - (v * gain).clamp(-1.0, 1.0) * (mid - 8.0);
+                let _ = write!(stroke, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+            }
+            let _ = write!(dim, "M 0 {mid:.1} L {w:.1} {mid:.1} ");
+            // 24 keys from C: 14 white, 10 black.
+            let whites = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23];
+            let kw = w / 14.0;
+            let held = |i: usize| r.curve.get(i).is_some_and(|p| p[1] > 0.5);
+            for (wi, &k) in whites.iter().enumerate() {
+                let x = wi as f32 * kw;
+                if held(k) { rect(&mut accent, x + 1.0, top + 2.0, kw - 2.0, 40.0); } else {
+                    let _ = write!(dim, "M {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} Z ", x + 1.0, top + 2.0, x + kw - 1.0, top + 2.0, x + kw - 1.0, top + 42.0, x + 1.0, top + 42.0);
+                }
+            }
+            for k in 0..24usize {
+                if whites.contains(&k) { continue; }
+                let before = whites.iter().filter(|&&wk| wk < k).count() as f32;
+                let x = before * kw - kw * 0.3;
+                if held(k) { rect(&mut accent, x, top + 2.0, kw * 0.6, 24.0); } else { rect(&mut fill, x, top + 2.0, kw * 0.6, 24.0); }
+            }
+        }
         51 => {
             // Starlab: the tank's output across the picture, the LFO as a ring
             // on the right (its phase a dot, its value the dot's size), the
@@ -4694,11 +4754,14 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
         11 => {
             // Every CV lane on one fixed -1..1 scale: the chosen lane bright, the
             // others dim behind it, and the drawn curve (if any) in the accent.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
+            let (mid, amp) = (h / 2.0, h / 2.0 - 10.0);
             let line = |s: &mut String, pts: &[f32]| {
                 let m = pts.len().max(2);
                 for (i, v) in pts.iter().enumerate() {
-                    let x = i as f32 * 760.0 / (m - 1) as f32;
-                    let y = 80.0 - v.clamp(-1.0, 1.0) * 70.0;
+                    let x = i as f32 * w / (m - 1) as f32;
+                    let y = mid - v.clamp(-1.0, 1.0) * amp;
                     let _ = write!(s, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
                 }
             };
@@ -4706,9 +4769,9 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
                 if extra.len() >= 2 { line(&mut dim, extra); }
             }
             if r.trace.len() >= 2 { line(&mut stroke, &r.trace); }
-            stroke.push_str("M 0 80 L 760 80 ");
+            let _ = write!(stroke, "M 0 {mid:.1} L {w:.1} {mid:.1} ");
             for (i, p) in r.curve.iter().enumerate() {
-                let (x, y) = (p[0] * 760.0, 150.0 - p[1].clamp(0.0, 1.0) * 140.0);
+                let (x, y) = (p[0] * w, h - 10.0 - p[1].clamp(0.0, 1.0) * (h - 20.0));
                 let _ = write!(accent, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
                 if (p[0] - r.curve_hi[0]).abs() < 0.001 { rect(&mut fill, x - 4.0, y - 4.0, 8.0, 8.0); }
             }
