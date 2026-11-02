@@ -281,6 +281,7 @@ slint::slint! {
         in-out property <bool> has-mixer: true;
         in-out property <string> hint-text: "";
         hint-line: root.splash-active ? "" : root.hint-text;
+        hide-bar: root.on-home && root.home-tiles;
         function-enabled: [!root.splash-active && (!root.on-home || !root.home-tiles || root.has-settings), !root.splash-active && (root.on-home || root.grid-mode-label != "" || root.pad-lock-available || root.midi-target-label != ""), !root.splash-active && (root.on-home || root.transport-action != ""), !root.splash-active && root.has-mixer];
         // Which app pads/notes currently go to -- "" when nothing's
         // armed. Names the playing instrument while any app is edited.
@@ -5147,7 +5148,8 @@ fn main() {
             ui.set_pad_lock_available(false);
             show_pads(&ui, &mut lights_for_timer.borrow_mut(), pad_lights::compose(overlay.unwrap_or([led_output::PadColor::Off; 16]), held_grid));
 
-            ui.set_live_bg(slint::Color::from_rgb_u8(11,11,12));ui.set_live_ink(slint::Color::from_rgb_u8(237,237,237));ui.set_live_accent(slint::Color::from_rgb_u8(255,90,31));
+            // Home follows the Settings colour wheel (accent + background); only the ink is fixed.
+            ui.set_live_ink(slint::Color::from_rgb_u8(237,237,237));
             let names_all:Vec<_>=apps_ref.iter().map(|(n,_)|n.clone()).collect();
             let mut browser=launcher_for_timer.borrow_mut();let mut list=home_list_for_timer.borrow_mut();
             ui.set_home_tiles(home_tiles_for_timer.get());

@@ -5,8 +5,8 @@
 component TileIcon {
     in property <int> kind;
     in property <color> ink;
-    width: 40px;
-    height: 40px;
+    width: 60px;
+    height: 60px;
 
     // Outlined strokes per tile kind.
     property <[string]> outlines: [
@@ -38,7 +38,7 @@ component TileIcon {
         viewbox-height: 28;
         commands: root.outlines[root.kind];
         stroke: root.ink;
-        stroke-width: 1.6px;
+        stroke-width: 2px;
         stroke-line-cap: round;
         stroke-line-join: round;
         fill: transparent;
@@ -79,7 +79,7 @@ export component HomeTiles {
 
         VerticalLayout {
             alignment: center;
-            spacing: 14px;
+            spacing: 16px;
             HorizontalLayout {
                 alignment: center;
                 TileIcon { kind: i; ink: i == root.selected ? root.paper : root.ink; }

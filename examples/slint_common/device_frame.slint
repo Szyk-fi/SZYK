@@ -182,7 +182,9 @@ export component DeviceFrame inherits Window {
     out property <length> display-width: root.panel-only ? min(root.width, root.height * 5 / 3) : 800px;
     out property <length> display-height: root.display-width * 3 / 5;
     in property <bool> boot-screen: false;
-    out property <length> body-height: root.boot-screen ? root.display-height : root.hide-chrome ? root.display-height - 48px : root.display-height - 112px;
+    // Home hides the F-key bar (the keys still work; the tiles are the interface there).
+    in property <bool> hide-bar: false;
+    out property <length> body-height: root.boot-screen ? root.display-height : root.hide-chrome ? root.display-height - 48px : root.hide-bar ? root.display-height - 64px : root.display-height - 112px;
     background: #252628;
     title: "ROVE — Portable console";
     in property <string> app-name: "APP";
@@ -435,7 +437,7 @@ export component DeviceFrame inherits Window {
                     // slint_launcher_poc.rs's doc comment for the
                     // PPI math.
                     Rectangle {
-                        height: root.boot-screen ? 0px : 48px;
+                        height: (root.boot-screen || root.hide-bar) ? 0px : 48px;
                         clip: true;
                         Rectangle {
                             y: 0px; height: 1px;
