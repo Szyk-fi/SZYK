@@ -80,6 +80,8 @@ pub struct MixerApp {
     muted: Vec<bool>,
     solo: Option<usize>,
     saved_level: Vec<f32>,
+    /// The Studio's door: a tap on a strip's ● arms that app's track.
+    studio: Option<Arc<crate::studio_link::StudioLink>>,
 }
 
 // --- Mixer's own palette: cool console blue-grey, not a device-wide
@@ -97,7 +99,20 @@ const MIXER_FADER_OUTLINE: Rgb565 = Rgb565::new(5, 10, 7);
 #[allow(dead_code)] // not used by the main binary
 impl MixerApp {
     pub fn new(master_volume: Arc<AtomicF32>, mixer_bus: Arc<MixerBus>, nav_speed: Arc<AtomicF32>, audio_bus: Arc<AudioBus>) -> Self {
-        Self { master_volume, mixer_bus, nav_speed, audio_bus, list: ParamList::new(), expanded: [true; NUM_GROUPS], muted: Vec::new(), solo: None, saved_level: Vec::new() }
+        Self { master_volume, mixer_bus, nav_speed, audio_bus, list: ParamList::new(), expanded: [true; NUM_GROUPS], muted: Vec::new(), solo: None, saved_level: Vec::new(), studio: None }
+    }
+
+    pub fn with_studio(mut self, link: Option<Arc<crate::studio_link::StudioLink>>) -> Self {
+        self.studio = link;
+        self
+    }
+
+    /// Arms (or disarms) channel `i`'s app in the Studio.
+    pub(crate) fn toggle_arm(&mut self, i: usize) {
+        let Some(link) = &self.studio else { return };
+        if let Some(name) = self.mixer_bus.names().get(i) {
+            link.toggle_arm(name);
+        }
     }
 
     fn grow(&mut self) {
@@ -365,6 +380,7 @@ impl MixerApp {
         match action {
             1 if channel >= 0 => self.toggle_mute(channel as usize),
             2 if channel >= 0 => self.toggle_solo(channel as usize),
+            3 if channel >= 0 => self.toggle_arm(channel as usize),
             _ => self.edit(want, delta),
         }
     }
@@ -427,7 +443,12 @@ impl App for MixerApp {
             _ => -1,
         };
         let n = channels.len();
+        let names = self.mixer_bus.names();
+        let armed: Vec<bool> = (0..n).map(|i| self.studio.as_ref().is_some_and(|l| names.get(i).is_some_and(|nm| l.is_armed(nm)))).collect();
+        let studio_recording = self.studio.as_ref().is_some_and(|l| l.recording());
         crate::app::SlintExtra::Mixer(crate::app::MixerExtra {
+            armed,
+            studio_recording,
             master,
             master_db: Self::db_text(master),
             dbs: channels.iter().map(|(_, f, _)| Self::db_text(*f)).collect(),
@@ -691,5 +712,5 @@ mod mute_solo_tests {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
-    Box::new(MixerApp::new(ctx.named("master_volume"), ctx.get(), ctx.named("nav_speed"), ctx.get()))
+    Box::new(MixerApp::new(ctx.named("master_volume"), ctx.get(), ctx.named("nav_speed"), ctx.get()).with_studio(ctx.try_get()))
 }

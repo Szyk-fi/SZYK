@@ -430,16 +430,18 @@ export component DeviceFrame inherits Window {
                             }
                             if root.app-name != "ROVE" : VerticalLayout {
                                 alignment: center;
-                                Rectangle { width: 1px; height: 14px; background: root.screen-ink.with-alpha(0.28); }
+                                Rectangle { width: 1px; height: 22px; background: root.screen-ink.with-alpha(0.28); }
                             }
+                            // The app's name as large as the 40 px bar allows.
                             if root.app-name != "ROVE" : Text {
                                 text: root.app-name;
                                 font-family: "JetBrains Mono";
                                 font-weight: 500;
-                                font-size: 12px;
-                                letter-spacing: 1.4px;
+                                font-size: 28px;
+                                letter-spacing: 0.5px;
                                 color: root.screen-ink;
                                 vertical-alignment: center;
+                                height: 40px;
                             }
                             Rectangle { horizontal-stretch: 1; }
                             Text {

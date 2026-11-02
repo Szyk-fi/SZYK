@@ -73,6 +73,8 @@ mod midi_map;
 mod mixer_bus;
 #[path = "../src/modbus.rs"]
 mod modbus;
+#[path = "../src/studio_link.rs"]
+mod studio_link;
 #[path = "../src/paramlist.rs"]
 mod paramlist;
 #[path = "../src/plaits_ffi.rs"]
@@ -140,7 +142,7 @@ fn home_tile_action(tile: usize) -> HomeTileAction {
         0 => HomeTileAction::List(0),                       // Apps: the whole launcher
         1 => HomeTileAction::App("Keyboard"),
         2 => HomeTileAction::Role(app::SystemRole::Mixer),
-        3 => HomeTileAction::App("Samples"),                // Samples: the SD card's samples folder
+        3 => HomeTileAction::App("Studio"),                 // Studio: the multitrack every app records into
         4 => HomeTileAction::App("Projects"),               // Projects: the SD card's projects folder
         5 => HomeTileAction::App("Files"),                  // Files: the SD card itself
         6 => HomeTileAction::List(launcher::CV_TOOLS),     // CV Tools: the CV section
@@ -154,7 +156,7 @@ fn home_tile_hint(tile: usize, installed: usize) -> String {
         0 => format!("APPS \u{B7} {installed} INSTALLED"),
         1 => "KEYBOARD \u{B7} PLAY ANY APP, ARP, CHORDS, SCALES".into(),
         2 => "MIXER \u{B7} LEVELS FOR EVERY INSTRUMENT".into(),
-        3 => "SAMPLES \u{B7} SD CARD / SAMPLES".into(),
+        3 => "STUDIO \u{B7} RECORD ANY APP INTO EIGHT TRACKS".into(),
         4 => "PROJECTS \u{B7} SD CARD / PROJECTS".into(),
         5 => "FILES \u{B7} THE SD CARD".into(),
         6 => "CV TOOLS \u{B7} CV OUT, ORNAMENTS & CRIMES".into(),
@@ -725,6 +727,8 @@ slint::slint! {
         in-out property <[string]> mixer-dbs: [];
         in-out property <[bool]> mixer-muted: [];
         in-out property <[bool]> mixer-solo: [];
+        in-out property <[bool]> mixer-armed: [];
+        in-out property <bool> mixer-studio-recording: false;
         in-out property <int> mixer-selected: -1;
         in-out property <string> mixer-master-db: "";
         callback mixer-touched(int, int, int);
@@ -2880,7 +2884,7 @@ slint::slint! {
                 width: parent.width - 36px;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 names: root.mixer-names; faders: root.mixer-fader; lives: root.mixer-live; dbs: root.mixer-dbs;
-                muted: root.mixer-muted; solo: root.mixer-solo; selected: root.mixer-selected;
+                muted: root.mixer-muted; solo: root.mixer-solo; armed: root.mixer-armed; studio-recording: root.mixer-studio-recording; selected: root.mixer-selected;
                 master: root.mixer-master / 1.5; master-db: root.mixer-master-db;
                 touched(c, d, a) => { root.mixer-touched(c, d, a); }
             }
@@ -3922,7 +3926,7 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
     let mut accent = String::new();
     let mut dim = String::new();
     let n = trace.len();
-    if n < 4 && !(8..=40).contains(&kind) {
+    if n < 4 && !(8..=48).contains(&kind) {
         return ("M 0 80 L 760 80".into(), String::new(), accent, dim);
     }
     let n = n.max(4);
@@ -4068,6 +4072,47 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
                 let w = 6.0 + g[2] * 70.0;
                 let h = 3.0 + g[3] * 14.0;
                 rect(&mut fill, 8.0 + g[0] * (744.0 - w), 8.0 + g[1] * 116.0 - h / 2.0, w, h);
+            }
+        }
+        41 => {
+            // Studio: eight track lanes. Each take as a mirrored envelope (filled;
+            // dim when silenced), an armed lane's ● and the chosen lane's bracket
+            // at the left, the beat grid faint, the head in the accent.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let lanes = r.extras.len().max(1);
+            let lane_h = (h - 8.0) / lanes as f32;
+            let (x0, x1) = (28.0, 756.0);
+            let dot = |s: &mut String, x: f32, y: f32, rad: f32| {
+                let _ = write!(s, "M {:.1} {:.1} A {rad:.1} {rad:.1} 0 1 0 {:.1} {:.1} A {rad:.1} {rad:.1} 0 1 0 {:.1} {:.1} Z ", x - rad, y, x + rad, y, x - rad, y);
+            };
+            let bars_hint = r.tag_right.split("BPM \u{B7} ").nth(1).and_then(|t| t.split(' ').next()).and_then(|b| b.parse::<usize>().ok()).unwrap_or(4);
+            for b in 0..bars_hint * 4 {
+                let x = x0 + (x1 - x0) * b as f32 / (bars_hint * 4) as f32;
+                let _ = write!(dim, "M {x:.1} 4 L {x:.1} {:.1} ", h - 4.0);
+            }
+            for (i, take) in r.extras.iter().enumerate() {
+                let yc = 4.0 + lane_h * (i as f32 + 0.5);
+                let bits = r.curve.get(i).map(|p| p[0] as u32).unwrap_or(0);
+                let (armed, silenced, sourced) = (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0);
+                let _ = write!(dim, "M {x0:.1} {yc:.1} L {x1:.1} {yc:.1} ");
+                let m = take.len().max(2);
+                let amp = lane_h * 0.46;
+                let target = if silenced { &mut dim } else { &mut fill };
+                let _ = write!(target, "M {x0:.1} {yc:.1} ");
+                for (k, v) in take.iter().enumerate() { let _ = write!(target, "L {:.1} {:.1} ", x0 + (x1 - x0) * k as f32 / (m - 1) as f32, yc - v.clamp(0.0, 1.0) * amp); }
+                for (k, v) in take.iter().enumerate().rev() { let _ = write!(target, "L {:.1} {:.1} ", x0 + (x1 - x0) * k as f32 / (m - 1) as f32, yc + v.clamp(0.0, 1.0) * amp); }
+                target.push_str("Z ");
+                if armed { dot(&mut accent, 14.0, yc, 4.5); } else if sourced { dot(&mut stroke, 14.0, yc, 3.0); } else { dot(&mut dim, 14.0, yc, 2.5); }
+                if r.curve_hi[1] as usize == i {
+                    let _ = write!(accent, "M 3 {:.1} L 3 {:.1} ", yc - lane_h * 0.42, yc + lane_h * 0.42);
+                }
+                // The live meter at the right edge.
+                let peak = r.curve.get(i).map(|p| p[1]).unwrap_or(0.0);
+                if peak > 0.01 { rect(&mut fill, x1 + 1.0, yc - peak * amp, 3.0, peak * amp * 2.0); }
+            }
+            if r.curve_hi[0] >= 0.0 {
+                let x = x0 + (x1 - x0) * r.curve_hi[0].clamp(0.0, 1.0);
+                let _ = write!(accent, "M {x:.1} 2 L {x:.1} {:.1} ", h - 2.0);
             }
         }
         40 => {
@@ -4851,6 +4896,8 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_mixer_dbs(Rc::new(slint::VecModel::from(dbs)).into());
                     ui.set_mixer_muted(Rc::new(slint::VecModel::from(m.muted)).into());
                     ui.set_mixer_solo(Rc::new(slint::VecModel::from(m.solo)).into());
+                    ui.set_mixer_armed(Rc::new(slint::VecModel::from(m.armed)).into());
+                    ui.set_mixer_studio_recording(m.studio_recording);
                     ui.set_mixer_selected(m.selected);
                 }
                 app::SlintExtra::CvOut(c) => {

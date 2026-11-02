@@ -1,8 +1,7 @@
 id = "studio"
 name = "Studio"
-module = "collection"
-category = "library"
-description = "Record, layer, loop and mix eight independent takes."
+category = "utility"
+description = "The multitrack: record any app into eight synced tracks, loop, mix and export."
 audio_outputs = ["Studio"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [

@@ -1015,6 +1015,9 @@ pub struct MixerExtra {
     pub solo: Vec<bool>,
     /// The chosen strip, or -1 for the master.
     pub selected: i32,
+    /// Per channel: armed to record into the Studio; whether the Studio is recording.
+    pub armed: Vec<bool>,
+    pub studio_recording: bool,
     /// One entry per channel: `(name, fader level 0..1.5, live peak
     /// amplitude this block 0..~1.5)`.
     pub channels: Vec<(String, f32, f32)>,

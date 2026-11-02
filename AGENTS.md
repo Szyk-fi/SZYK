@@ -1729,3 +1729,9 @@ Newest at the top. Keep each entry short. Use this format:
 - Wide menus: 22 px names, 19 px values, 42 px rows, 8 rows per window.
 - Chop: pads read 1-16 in every bank (the bank is in the hero's label). Mixer: strips are 92 px and scroll sideways (drag, wheel), following the chosen strip.
 - `--render-display` checks updated for the tiles Home and the new dial row.
+
+## Work log: Studio
+- New `src/apps/studio.rs` (manifest `apps/studio/manifest.toml`, no longer the collection kind): eight tracks, each fed by any app's audio-bus output, all recorded at once against one clock (BPM, bars), looped in place (overdub replaces), per-track level/pan/mute/solo/clear, click, stereo WAV export to media/recordings. Pads: TRACKS layer picks (bottom 8) and arms (top 8); MIX layer mutes / solos. OK on the play view toggles record; F3 play/stop. Takes are pre-sized on the UI thread; the audio thread never allocates.
+- `src/studio_link.rs` (shared, provided in `standard_context`): arm apps by name from anywhere. The Mixer's ● per strip arms that app's track; arming makes the registry build and keep the Studio running (`LazyApp::with_studio`). `MixerExtra.armed` / `studio_recording` light the board.
+- Home tile 3 is STUDIO (was Samples). Rove graph 41: eight lanes with takes, beat grid, armed ●, chosen bracket, head and per-track meters.
+- Rove layout: the held/status line sits beside the title in the header; dials at the bottom; the picture takes the rest. The app's name in the top bar is 28 px.

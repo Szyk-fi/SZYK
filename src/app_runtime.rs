@@ -28,10 +28,16 @@ pub struct LazyApp {
     /// The app plays the shared grid (manifest `grid_client`): handing the
     /// grid to it builds it, so it can draw and read keys at once.
     grid_client: bool,
+    /// Arming a track from the Mixer wants the Studio built and running.
+    studio: Option<Arc<crate::studio_link::StudioLink>>,
 }
 impl LazyApp {
     pub fn new(id: String, make: Rc<dyn Fn() -> Box<dyn App>>, bus: Arc<AudioBus>) -> Self {
-        Self { id, make, instance: None, processor: Arc::new(Mutex::new(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, bus, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false }
+        Self { id, make, instance: None, processor: Arc::new(Mutex::new(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, bus, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None }
+    }
+    pub fn with_studio(mut self, link: Arc<crate::studio_link::StudioLink>) -> Self {
+        self.studio = Some(link);
+        self
     }
     pub fn with_modbus(mut self, modbus: Arc<crate::modbus::ModBus>) -> Self {
         self.modbus = Some(modbus);
@@ -90,7 +96,8 @@ impl LazyApp {
     fn update_activity(&mut self) {
         let settings_wanted = self.notes.as_ref().is_some_and(|n| n.settings_wanted(&self.id));
         let grid_wanted = self.grid_client && crate::apps::grid_kit::grid().focus_owner().as_deref() == Some(self.id.as_str());
-        let requested=settings_wanted || grid_wanted || self.bus.requested(&self.id) || self.modbus.as_ref().is_some_and(|m| m.requested(&self.id)) || self.notes.as_ref().is_some_and(|n| n.requested(&self.id));
+        let studio_wanted = self.id == "studio" && self.studio.as_ref().is_some_and(|l| l.wanted());
+        let requested=settings_wanted || grid_wanted || studio_wanted || self.bus.requested(&self.id) || self.modbus.as_ref().is_some_and(|m| m.requested(&self.id)) || self.notes.as_ref().is_some_and(|n| n.requested(&self.id));
         if requested {self.ensure();}
         let needed = self.instance.as_ref().is_some_and(|app| requested || self.screen_open || self.performance_active || app.running() == Some(true) || app.needs_background_audio()
             || self.last_input.is_some_and(|t| t.elapsed() < Duration::from_secs(5)));

@@ -13,13 +13,17 @@ component Strip {
     in property <string> db;
     in property <bool> muted;
     in property <bool> solo;
+    in property <bool> armed;
+    in property <bool> recording;
     in property <bool> focused;
     in property <bool> master: false;
     in property <color> ink;
     in property <color> accent;
+    in property <color> paper: #000000;
     callback dragged(int);
     callback mute-tapped;
     callback solo-tapped;
+    callback arm-tapped;
     property <color> dim: #8E8E96;
     property <color> tone: root.focused ? root.accent : (root.muted ? root.dim : root.ink);
     VerticalLayout {
@@ -76,6 +80,13 @@ component Strip {
                 TouchArea { clicked => { root.mute-tapped(); } }
             }
             if !root.master : Rectangle {
+                width: 18px; height: 18px; border-radius: 9px;
+                background: root.armed ? (root.recording ? #ff5a5a : root.accent) : #000000;
+                border-width: 1px; border-color: root.armed ? (root.recording ? #ff5a5a : root.accent) : #2A2A30;
+                Text { text: "●"; color: root.armed ? root.paper : root.dim; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.arm-tapped(); } }
+            }
+            if !root.master : Rectangle {
                 width: 18px; height: 18px; border-radius: 3px;
                 background: root.solo ? root.accent : #000000;
                 border-width: 1px; border-color: root.solo ? root.accent : #2A2A30;
@@ -93,6 +104,8 @@ export component MixerBoard inherits Rectangle {
     in property <[string]> dbs;
     in property <[bool]> muted;
     in property <[bool]> solo;
+    in property <[bool]> armed;
+    in property <bool> studio-recording: false;
     in property <int> selected;
     in property <float> master;      // 0..1
     in property <string> master-db;
@@ -134,11 +147,14 @@ export component MixerBoard inherits Rectangle {
                 db: i < root.dbs.length ? root.dbs[i] : "";
                 muted: i < root.muted.length && root.muted[i];
                 solo: i < root.solo.length && root.solo[i];
+                armed: i < root.armed.length && root.armed[i];
+                recording: root.studio-recording;
                 focused: i == root.selected;
-                ink: root.ink; accent: root.accent;
+                ink: root.ink; accent: root.accent; paper: root.paper;
                 dragged(d) => { root.touched(i, d, 0); }
                 mute-tapped => { root.touched(i, 0, 1); }
                 solo-tapped => { root.touched(i, 0, 2); }
+                arm-tapped => { root.touched(i, 0, 3); }
             }
             Rectangle { width: 1px; background: #1F1F24; }
             Strip {

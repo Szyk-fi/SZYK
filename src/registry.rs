@@ -99,6 +99,9 @@ impl Registry {
                     if m.grid_client.is_some() {
                         app = app.with_grid();
                     }
+                    if let Some(link) = self.ctx.try_get::<crate::studio_link::StudioLink>() {
+                        app = app.with_studio(link);
+                    }
                     Some((m.name.clone(), Box::new(app) as Box<dyn App>))
                 }
                 None => {
@@ -131,6 +134,7 @@ pub fn standard_context(
 ) -> AppContext {
     let mut ctx = AppContext::new();
     ctx.provide(devices).provide(modbus).provide(audio_bus).provide(mixer_bus).provide(prism_cc).provide(midi_map).provide(notes);
+    ctx.provide(Arc::new(crate::studio_link::StudioLink::new()));
     ctx.provide_named("cutoff", cutoff)
         .provide_named("sensitivity", sensitivity)
         .provide_named("nav_speed", nav_speed)

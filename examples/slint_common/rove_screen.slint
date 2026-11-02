@@ -121,7 +121,12 @@ export component RoveScreen inherits Rectangle {
                 alignment: center;
                 spacing: 2px;
                 Text { text: root.kicker; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1.5px; overflow: elide; }
-                Text { text: root.title; color: root.ink; font-family: "JetBrains Mono"; font-size: 24px; font-weight: 500; overflow: elide; }
+                HorizontalLayout {
+                    spacing: 14px; alignment: start;
+                    Text { text: root.title; color: root.ink; font-family: "JetBrains Mono"; font-size: 24px; font-weight: 500; overflow: elide; width: min(self.preferred-width, 300px); }
+                    // What is held, what the app says.
+                    Text { text: root.footer; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                }
             }
             // The 16 pads as lit right now.
             Rectangle {
@@ -240,7 +245,5 @@ export component RoveScreen inherits Rectangle {
                 edited(d) => { root.dial-edited(i, d); }
             }
         }
-        // What is held, what the app says.
-        Text { height: 18px; text: root.footer; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; overflow: elide; }
     }
 }
