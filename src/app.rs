@@ -426,9 +426,19 @@ pub trait App {
         // (into the F-button bar). Same windowing as `ParamList`.
         let rows = self.slint_rows();
         let selected = self.slint_selected().min(rows.len().saturating_sub(1));
-        let mut list = crate::paramlist::ParamList::new();
-        list.selected = selected;
-        let (a, b) = list.centered_scroll_window(visible.max(1), rows.len());
+        // The window only scrolls when the selection leaves it, so choosing a
+        // row never makes the list jump to re-centre.
+        thread_local! { static TOP: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+        let visible = visible.max(1);
+        let (a, b) = if rows.len() <= visible {
+            (0, rows.len())
+        } else {
+            let mut top = TOP.with(|t| t.get()).min(rows.len() - visible);
+            if selected < top { top = selected; }
+            if selected >= top + visible { top = selected + 1 - visible; }
+            TOP.with(|t| t.set(top));
+            (top, top + visible)
+        };
         let more_below = b < rows.len();
         (rows[a..b].to_vec(), selected - a, a > 0, more_below)
     }
@@ -589,6 +599,11 @@ pub struct RoveExtra {
     pub led_active: i32,
     /// Grains for graph 7: [position 0..1, height 0..1 (pan or pitch), size 0..1, envelope 0..1].
     pub grains: Vec<[f32; 4]>,
+    /// For graphs 8-11: points (x, y in 0..1), the highlighted x range
+    /// (-1 for none), and secondary traces drawn dimmer behind the main one.
+    pub curve: Vec<[f32; 2]>,
+    pub curve_hi: [f32; 2],
+    pub extras: Vec<Vec<f32>>,
     /// What the app is, in small capitals ("RESONATOR").
     pub kicker: String,
     /// What it is doing right now (the model, mode or voice).

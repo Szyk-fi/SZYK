@@ -460,6 +460,16 @@ impl Scope {
     }
 }
 
+/// What `Module::model` returns: 8 line, 9 filled line, 10 level bars (the
+/// curve's y values), with the x range `hi` picked out in the accent.
+pub struct Model {
+    pub kind: u8,
+    pub curve: Vec<[f32; 2]>,
+    pub hi: [f32; 2],
+    pub left: String,
+    pub right: String,
+}
+
 /// Wraps a module's processor and feeds its output to a `Scope`.
 pub(crate) struct ScopeTap {
     pub(crate) inner: Box<dyn AudioProcessor>,
@@ -546,6 +556,11 @@ pub trait Module: 'static {
     /// LFO output) instead of a scope of the waveform.
     fn graph_history(&self) -> bool {
         false
+    }
+    /// A picture drawn from the module's settings instead of its output
+    /// (an envelope's shape, a segment chain, a pair of level bars).
+    fn model(&self) -> Option<Model> {
+        None
     }
     /// Which picture the screen draws (see `RoveExtra::graph`): 0 scope.
     fn graph_kind(&self) -> u8 {
@@ -736,8 +751,12 @@ impl<M: Module> App for MiApp<M> {
             let peak = self.scope.peak().clamp(0.0, 1.0);
             let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
             let (leds, led_active) = self.m.selector();
+            let model = self.m.model();
             return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
-                graph: self.m.graph_kind(),
+                graph: model.as_ref().map(|m| m.kind).unwrap_or_else(|| self.m.graph_kind()),
+                curve: model.as_ref().map(|m| m.curve.clone()).unwrap_or_default(),
+                curve_hi: model.as_ref().map(|m| m.hi).unwrap_or([-1.0, -1.0]),
+                extras: Vec::new(),
                 leds,
                 led_active,
                 grains: Vec::new(),
@@ -745,8 +764,8 @@ impl<M: Module> App for MiApp<M> {
                 title: self.m.title(),
                 layer: col.layer,
                 trace: self.scope.trace(history, 240),
-                tag_left: "OUTPUT".into(),
-                tag_right: if history { "LAST 2 S" } else { "SCOPE" }.into(),
+                tag_left: model.as_ref().map(|m| m.left.clone()).unwrap_or_else(|| "OUTPUT".into()),
+                tag_right: model.as_ref().map(|m| m.right.clone()).unwrap_or_else(|| if history { "LAST 2 S" } else { "SCOPE" }.into()),
                 dials: col.dials,
                 footer: self.m.line(&self.keys),
                 level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),

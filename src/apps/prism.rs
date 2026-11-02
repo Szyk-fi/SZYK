@@ -817,7 +817,7 @@ impl PrismApp {
             nav_speed,
             audio_bus,
             list: ParamList::new(),
-            expanded: [false; NUM_GROUPS],
+            expanded: [true; NUM_GROUPS],
             kit: PlayKit::new(kit_config(), !cfg!(test)),
         }
     }
@@ -1372,7 +1372,7 @@ impl App for PrismApp {
 
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
         if let Some(Row::Leaf(sel)) = current {
@@ -3271,11 +3271,12 @@ mod tests {
         let mut app = play_app(&cc);
         app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
         assert!(app.play_column().is_none(), "R1 opens the full menu");
-        // Effect group (second row): expand it; its first leaf is Preset.
-        app.tick(&Input { navigation_steps: 1, ..Default::default() });
-        app.tick(&Input { knob1_press: true, ..Default::default() });
-        app.tick(&Input { navigation_steps: 1, ..Default::default() });
-        app.tick(&Input { knob2: 1, ..Default::default() });
+        // Menus scroll, they don't collapse: walk down turning each row until Preset moves.
+        for _ in 0..60 {
+            app.tick(&Input { navigation_steps: 1, ..Default::default() });
+            app.tick(&Input { knob2: 1, ..Default::default() });
+            if app.params.preset.load(Ordering::Relaxed) == 1 { break; }
+        }
         assert_eq!(app.params.preset.load(Ordering::Relaxed), 1, "menu rows still edit");
     }
 }

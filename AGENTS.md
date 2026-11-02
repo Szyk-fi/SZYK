@@ -88,6 +88,10 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-02: Claude: scrolling menus, #FFDA8A accent, Stages/Tides/Streams/Warps pictures
+- Changed: every app's `expanded: [true; N]` and group rows no longer collapse (menus just scroll; sed over `src/apps/*.rs`, plus four R1 tests rewritten to walk the rows); `src/app.rs` stable menu window (no re-centring jump), `RoveExtra.curve/curve_hi/extras` (shared; Max to confirm); `src/theme.rs` default accent #FFDA8A; Apps tile is four equal outlines; `mi_kit::Model` hook: Tides (shape from Slope/Shape/Smoothness, filled, 2 cycles), Stages (segment chain from the sliders and pots, playing segment in the accent), Streams (A and B level bars), Warps (carrier and modulator dimmer behind the output; vocoder band bars) following the boards; Warps' internal oscillator is now on by default so it sounds on its own.
+- Status: full suite passes except two load-flaky tests (Norns, O&C) that pass alone.
+
 ### 2026-11-02: Claude: full-width menus, drag-anywhere knobs, grain views, black/white/orange everywhere
 - Changed: `device_frame.slint` (`wide` menu: name left, value right, sideways drag edits), `slint_home_live.rs` (generic right-hand panel removed; `app_palette` now returns None so every app follows the theme: black, white, orange on the selected item; `rove_graph` kind 7 grain cloud), `rove_screen.slint` + `play_column.slint` (dials edit by dragging in any direction; chips outlined, not orange), `src/apps/beads.rs` (real grains on screen), `src/apps/clouds.rs` (one Input select replaces the input mixer; grain view is a model drawn from the settings, labelled GRAIN MODEL, because the granulator does not report its grains), `src/app.rs` (`RoveExtra.grains`, shared; Max to confirm).
 - Not done: apps with their own bespoke side panels (not the generic one) keep them; icon fix for the Apps tile is in `home_tiles.slint`.

@@ -106,6 +106,32 @@ impl Tides {
 }
 
 impl Module for Tides {
+    /// The board's picture: one ramp-and-fall shape, two cycles, drawn from
+    /// SLOPE (where the peak sits), SHAPE (how it curves) and SMOOTHNESS.
+    fn model(&self) -> Option<crate::apps::mi_kit::Model> {
+        let c = &self.controls;
+        let p = c.get(C_SLOPE).clamp(0.03, 0.97);
+        let shape = c.get(C_SHAPE).clamp(0.0, 1.0);
+        let (k1, k2) = (0.35 + shape * 0.6, 2.2 - shape * 0.6);
+        const N: usize = 240;
+        let raw: Vec<f32> = (0..N)
+            .map(|i| {
+                let u = i as f32 / (N - 1) as f32 * 2.0;
+                let t = if u >= 2.0 { 0.0 } else { u % 1.0 };
+                if t < p { (t / p).powf(k1) } else { (1.0 - (t - p) / (1.0 - p)).powf(k2) }
+            })
+            .collect();
+        // SMOOTHNESS rounds the corners (a moving average).
+        let w = (c.get(C_SMOOTHNESS) * 14.0) as usize;
+        let curve = (0..N)
+            .map(|i| {
+                let (a, b) = (i.saturating_sub(w), (i + w).min(N - 1));
+                let y = raw[a..=b].iter().sum::<f32>() / (b - a + 1) as f32;
+                [i as f32 / (N - 1) as f32, y]
+            })
+            .collect();
+        Some(crate::apps::mi_kit::Model { kind: 9, curve, hi: [-1.0, -1.0], left: format!("RATE {}", c.text(C_FREQUENCY).to_uppercase()), right: "2 CYCLES".into() })
+    }
     fn graph_kind(&self) -> u8 {
         4
     }

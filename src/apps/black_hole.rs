@@ -407,7 +407,7 @@ impl BlackHoleApp {
             sensitivity,
             nav_speed,
             list: ParamList::new(),
-            expanded: [false; NUM_GROUPS],
+            expanded: [true; NUM_GROUPS],
             kit: PlayKit::new(kit_config(), !cfg!(test)),
         }
     }
@@ -782,7 +782,7 @@ impl App for BlackHoleApp {
 
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
         if let Some(Row::Leaf(sel)) = current {
@@ -1732,11 +1732,12 @@ mod tests {
         let (mut app, _audio_bus) = new_app();
         app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
         assert!(app.play_column().is_none(), "R1 opens the full menu");
-        // Second group (Effect): expand it and turn its Algorithm row.
-        app.tick(&Input { navigation_steps: 1, ..Default::default() });
-        app.tick(&Input { knob1_press: true, ..Default::default() });
-        app.tick(&Input { navigation_steps: 1, ..Default::default() });
-        app.tick(&Input { knob2: 1, ..Default::default() });
+        // Menus scroll, they don't collapse: walk down turning each row until Algorithm moves.
+        for _ in 0..60 {
+            app.tick(&Input { navigation_steps: 1, ..Default::default() });
+            app.tick(&Input { knob2: 1, ..Default::default() });
+            if app.params.algorithm.load(Ordering::Relaxed) == 1 { break; }
+        }
         assert_eq!(app.params.algorithm.load(Ordering::Relaxed), 1, "menu rows still edit");
     }
 }

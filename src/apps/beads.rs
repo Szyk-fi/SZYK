@@ -584,7 +584,7 @@ impl BeadsApp {
             sensitivity,
             nav_speed,
             list: ParamList::new(),
-            expanded: [false; GROUPS.len()],
+            expanded: [true; GROUPS.len()],
             kit: PlayKit::new(kit_config(), !cfg!(test)),
             seed: SeedButton::new(),
             last_tick: None,
@@ -922,7 +922,7 @@ impl App for BeadsApp {
         let current = rows.get(self.list.selected).copied();
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
         if let Some(Row::Leaf(sel)) = current {
@@ -948,6 +948,9 @@ impl App for BeadsApp {
         let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
         crate::app::SlintExtra::Rove(crate::app::RoveExtra {
             graph: 7,
+            curve: Vec::new(),
+            curve_hi: [-1.0, -1.0],
+            extras: Vec::new(),
             // Every live grain the engine reports: where in the buffer, which side, how loud.
             grains: v.grains().iter().map(|g| [g.age.clamp(0.0, 1.0), 1.0 - g.pan.clamp(0.0, 1.0), (g.speed.abs() / 4.0).clamp(0.05, 1.0), g.env.clamp(0.0, 1.0)]).collect(),
             // The QUALITY LED: one per medium, as on the module.

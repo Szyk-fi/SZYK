@@ -1007,7 +1007,7 @@ impl SequencerApp {
             sensitivity,
             nav_speed,
             list: ParamList::new(),
-            expanded: [false; NUM_GROUPS],
+            expanded: [true; NUM_GROUPS],
             last_track: 0,
             last_touched_step: [0; NUM_TRACKS],
             prev_grid: [false; 16],
@@ -1892,7 +1892,7 @@ impl SequencerApp {
         let current = rows.get(self.list.selected).copied();
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             } else {
                 self.pad_perform = false;
             }
@@ -2396,7 +2396,7 @@ impl SequencerApp {
 
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
         if let Some(Row::Leaf(sel)) = current {

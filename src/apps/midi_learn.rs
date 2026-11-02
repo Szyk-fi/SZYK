@@ -62,7 +62,7 @@ const MIDI_LEARN_DIM: Rgb565 = Rgb565::new(15, 35, 19);
 
 impl MidiLearnApp {
     pub fn new(nav_speed: Arc<AtomicF32>, modbus: Arc<ModBus>, midi_map: Arc<MidiMap>) -> Self {
-        Self { modbus, midi_map, nav_speed, target_browse: 0, list: ParamList::new(), expanded: [false; NUM_GROUPS] }
+        Self { modbus, midi_map, nav_speed, target_browse: 0, list: ParamList::new(), expanded: [true; NUM_GROUPS] }
     }
 
     fn group_leaves(&self, g: usize) -> Vec<Selection> {
@@ -251,7 +251,7 @@ impl App for MidiLearnApp {
 
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
         if let Some(Row::Leaf(sel)) = current {

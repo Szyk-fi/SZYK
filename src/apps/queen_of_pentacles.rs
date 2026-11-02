@@ -379,7 +379,7 @@ impl QueenOfPentaclesApp {
             sensitivity,
             nav_speed,
             list: ParamList::new(),
-            expanded: [false; NUM_GROUPS],
+            expanded: [true; NUM_GROUPS],
             kit: PlayKit::new(kit_config(), !cfg!(test)),
         }
     }
@@ -744,7 +744,7 @@ impl App for QueenOfPentaclesApp {
 
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
         if let Some(Row::Leaf(sel)) = current {

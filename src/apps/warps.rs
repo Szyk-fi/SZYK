@@ -277,7 +277,7 @@ impl Params {
             timbre: AtomicF32::new(0.5),
             level1: AtomicF32::new(0.8),
             level2: AtomicF32::new(0.5), // -> unity (0.5 * 2.0 gain range)
-            osc_enabled: AtomicBool::new(false),
+            osc_enabled: AtomicBool::new(true), // sounds out of the box: the oscillator is the carrier
             osc_waveform: AtomicU32::new(0),
             ext_algorithm: modbus.register("Warps: Algorithm"),
             ext_timbre: modbus.register("Warps: Timbre"),
@@ -384,7 +384,7 @@ impl WarpsApp {
             sensitivity,
             nav_speed,
             list: ParamList::new(),
-            expanded: [false; NUM_GROUPS],
+            expanded: [true; NUM_GROUPS],
             kit: PlayKit::new(kit_config(), !cfg!(test)),
         }
     }
@@ -926,7 +926,7 @@ impl App for WarpsApp {
 
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
         if let Some(Row::Leaf(sel)) = current {
@@ -943,9 +943,13 @@ impl App for WarpsApp {
             let trace = crate::app::resample_trace(&v.output_trace, 240);
             let (level, level_text) = crate::app::trace_level(&trace);
             return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
-                graph: if v.is_vocoder { 1 } else { 0 },
+                graph: if v.is_vocoder { 10 } else { 0 },
                 leds: Vec::new(),
                 led_active: -1,
+                // Vocoder: its twelve band levels. Otherwise: carrier and modulator, dimmer, behind the output.
+                curve: if v.is_vocoder { v.vocoder_band_levels.iter().map(|b| [0.0, (b / 1.5).clamp(0.0, 1.0)]).collect() } else { Vec::new() },
+                curve_hi: [-1.0, -1.0],
+                extras: if v.is_vocoder { Vec::new() } else { vec![crate::app::resample_trace(&v.carrier_trace, 240), crate::app::resample_trace(&v.modulator_trace, 240)] },
                 grains: Vec::new(),
                 kicker: "CROSS-MODULATOR".into(),
                 title: v.algorithm_name.clone(),
@@ -1227,6 +1231,7 @@ mod tests {
         let audio_bus = Arc::new(AudioBus::new());
         let mixer_bus = Arc::new(MixerBus::new());
         let app = WarpsApp::new(sensitivity, nav_speed, modbus, Arc::clone(&audio_bus), mixer_bus);
+        app.params.osc_enabled.store(false, Ordering::Relaxed); // the tests patch their own carrier
         (app, audio_bus)
     }
 

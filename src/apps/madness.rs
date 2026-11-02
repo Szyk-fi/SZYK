@@ -333,7 +333,7 @@ impl MadnessApp {
             sensitivity,
             nav_speed,
             list: ParamList::new(),
-            expanded: [false; NUM_GROUPS],
+            expanded: [true; NUM_GROUPS],
             last_shape: 0,
             rng: seed | 1,
             kit: PlayKit::new(kit_config(), !cfg!(test)),
@@ -968,7 +968,7 @@ impl App for MadnessApp {
 
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
         if let Some(Row::Leaf(sel)) = current {

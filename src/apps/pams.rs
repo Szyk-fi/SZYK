@@ -315,7 +315,7 @@ impl PamsApp {
             nav_speed,
             modbus,
             list: ParamList::new(),
-            expanded: [false; NUM_GROUPS],
+            expanded: [true; NUM_GROUPS],
             last_channel: 0,
             kit: PlayKit::new(kit_config(), !cfg!(test)),
         }
@@ -850,7 +850,7 @@ impl App for PamsApp {
 
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
         if let Some(Row::Leaf(sel)) = current {

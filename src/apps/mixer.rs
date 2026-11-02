@@ -91,7 +91,7 @@ const MIXER_FADER_OUTLINE: Rgb565 = Rgb565::new(5, 10, 7);
 #[allow(dead_code)] // not used by the main binary
 impl MixerApp {
     pub fn new(master_volume: Arc<AtomicF32>, mixer_bus: Arc<MixerBus>, nav_speed: Arc<AtomicF32>, audio_bus: Arc<AudioBus>) -> Self {
-        Self { master_volume, mixer_bus, nav_speed, audio_bus, list: ParamList::new(), expanded: [false; NUM_GROUPS] }
+        Self { master_volume, mixer_bus, nav_speed, audio_bus, list: ParamList::new(), expanded: [true; NUM_GROUPS] }
     }
 
     /// This channel's real live peak amplitude this block (0..~1.5),
@@ -333,7 +333,7 @@ impl App for MixerApp {
 
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
         if let Some(Row::Leaf(sel)) = current {

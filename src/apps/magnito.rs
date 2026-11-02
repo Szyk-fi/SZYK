@@ -370,7 +370,7 @@ impl MagnitoApp {
             sensitivity,
             nav_speed,
             list: ParamList::new(),
-            expanded: [false; NUM_GROUPS],
+            expanded: [true; NUM_GROUPS],
             kit: PlayKit::new(kit_config(), !cfg!(test)),
         }
     }
@@ -737,7 +737,7 @@ impl App for MagnitoApp {
 
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
         if let Some(Row::Leaf(sel)) = current {
@@ -1399,12 +1399,13 @@ mod tests {
         let (mut app, _audio_bus) = new_app();
         app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
         assert!(app.play_column().is_none(), "R1 opens the full menu");
-        // Second group (Saturation): expand it and turn its Drive row.
-        app.tick(&Input { navigation_steps: 1, ..Default::default() });
-        app.tick(&Input { knob1_press: true, ..Default::default() });
-        app.tick(&Input { navigation_steps: 1, ..Default::default() });
+        // Menus scroll, they don't collapse: walk down turning each row until Drive moves.
         let drive = app.params.drive.get();
-        app.tick(&Input { knob2: 3, ..Default::default() });
+        for _ in 0..60 {
+            app.tick(&Input { navigation_steps: 1, ..Default::default() });
+            app.tick(&Input { knob2: 3, ..Default::default() });
+            if app.params.drive.get() > drive { break; }
+        }
         assert!(app.params.drive.get() > drive, "menu rows still edit");
     }
 }

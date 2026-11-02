@@ -1002,6 +1002,9 @@ slint::slint! {
         in property <string> rove-layer;
         in property <string> rove-trace-path;
         in property <string> rove-fill-path;
+        in property <string> rove-dim-path;
+        in property <float> rove-fill-alpha: 0.85;
+        in property <string> rove-accent-path;
         in property <[color]> rove-leds;
         in property <int> rove-led-active;
         in property <string> rove-tag-left;
@@ -1164,7 +1167,7 @@ slint::slint! {
                 width: parent.width - 36px;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 kicker: root.rove-kicker; title: root.rove-title; layer: root.rove-layer;
-                trace-path: root.rove-trace-path; fill-path: root.rove-fill-path; leds: root.rove-leds; led-active: root.rove-led-active; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
+                trace-path: root.rove-trace-path; fill-path: root.rove-fill-path; dim-path: root.rove-dim-path; fill-alpha: root.rove-fill-alpha; accent-path: root.rove-accent-path; leds: root.rove-leds; led-active: root.rove-led-active; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
                 dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
                 footer: root.rove-footer; level: root.rove-level; level-text: root.rove-level-text;
                 dial-edited(i, delta) => { root.play-dial-edited(i, delta); }
@@ -3908,12 +3911,18 @@ fn apply_play_column(ui: &LiveHomeScreen, col: Option<app::PlayColumn>) {
 /// position and height, as wide as it is long and as tall as it is loud, over a
 /// faint strip of the output). Returns (stroked path, filled path).
 /// Every shape is computed from the app's own trace.
-fn rove_graph(kind: u8, trace: &[f32], grains: &[[f32; 4]]) -> (String, String) {
+fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
     use std::fmt::Write as _;
+    let (kind, trace, grains) = (r.graph, r.trace.as_slice(), r.grains.as_slice());
+    let mut accent = String::new();
+    let mut dim = String::new();
     let n = trace.len();
-    if n < 4 {
-        return ("M 0 80 L 760 80".into(), String::new());
+    if n < 4 && !(8..=10).contains(&kind) {
+        return ("M 0 80 L 760 80".into(), String::new(), accent, dim);
     }
+    let n = n.max(4);
+    let trace: Vec<f32> = if trace.len() < 4 { vec![0.0; 4] } else { trace.to_vec() };
+    let trace = trace.as_slice();
     let peak = trace.iter().fold(0.0f32, |m, v| m.max(v.abs()));
     let gain = if peak > 0.001 { (0.9 / peak).clamp(1.0, 8.0) } else { 1.0 };
     let at = |f: f32| -> f32 { trace[((f * (n - 1) as f32) as usize).min(n - 1)] * gain };
@@ -4001,6 +4010,49 @@ fn rove_graph(kind: u8, trace: &[f32], grains: &[[f32; 4]]) -> (String, String) 
             }
             stroke.push_str("M 0 154 L 760 154");
         }
+        8 | 9 => {
+            // A curve over time (an envelope or a segment chain), the picked part in the accent.
+            let pts: Vec<(f32, f32)> = r.curve.iter().map(|p| (p[0] * 760.0, 150.0 - p[1].clamp(0.0, 1.0) * 140.0)).collect();
+            for (i, (x, y)) in pts.iter().enumerate() {
+                let _ = write!(stroke, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+            }
+            if kind == 9 && !pts.is_empty() {
+                let _ = write!(fill, "M 0 150 ");
+                for (x, y) in &pts { let _ = write!(fill, "L {x:.1} {y:.1} "); }
+                let _ = write!(fill, "L 760 150 Z ");
+            }
+            let (h0, h1) = (r.curve_hi[0] * 760.0, r.curve_hi[1] * 760.0);
+            if r.curve_hi[1] > r.curve_hi[0] {
+                let mut started = false;
+                for w in r.curve.windows(2) {
+                    let (a, b) = ((w[0][0] * 760.0, 150.0 - w[0][1] * 140.0), (w[1][0] * 760.0, 150.0 - w[1][1] * 140.0));
+                    if b.0 >= h0 - 0.5 && a.0 <= h1 + 0.5 {
+                        if !started { let _ = write!(accent, "M {:.1} {:.1} ", a.0, a.1); started = true; }
+                        let _ = write!(accent, "L {:.1} {:.1} ", b.0, b.1);
+                    }
+                }
+            }
+        }
+        10 => {
+            // Level bars, one row per value (two channels, or a vocoder's bands as columns).
+            let vals: Vec<f32> = r.curve.iter().map(|p| p[1]).collect();
+            if vals.len() > 4 {
+                let w = 744.0 / vals.len() as f32;
+                for (i, v) in vals.iter().enumerate() {
+                    let h = (v.clamp(0.0, 1.0) * 140.0).max(2.0);
+                    rect(&mut fill, 8.0 + i as f32 * w + 2.0, 154.0 - h, w - 4.0, h);
+                }
+                stroke.push_str("M 0 154 L 760 154");
+            } else {
+                let rows = vals.len().max(1);
+                let rh = 120.0 / rows as f32;
+                for (i, v) in vals.iter().enumerate() {
+                    let y = 26.0 + i as f32 * (rh + 10.0);
+                    let _ = write!(stroke, "M 8 {y:.1} L 752 {y:.1} L 752 {:.1} L 8 {:.1} Z ", y + rh - 10.0, y + rh - 10.0);
+                    rect(&mut fill, 8.0, y, 744.0 * v.clamp(0.0, 1.0), rh - 10.0);
+                }
+            }
+        }
         7 => {
             for (i, v) in trace.iter().enumerate() {
                 let x = i as f32 * 760.0 / (n - 1) as f32;
@@ -4026,9 +4078,19 @@ fn rove_graph(kind: u8, trace: &[f32], grains: &[[f32; 4]]) -> (String, String) 
                 let y = 80.0 - (v * gain).clamp(-1.0, 1.0) * 70.0;
                 let _ = write!(stroke, "{} {:.1} {:.1} ", if i == 0 { "M" } else { "L" }, x, y);
             }
+            // Secondary traces (a cross-modulator's two inputs), dimmer, on the same scale.
+            let all = r.extras.iter().flatten().fold(peak, |m, v| m.max(v.abs()));
+            let g2 = if all > 0.001 { (0.9 / all).clamp(0.5, 8.0) } else { 1.0 };
+            for extra in &r.extras {
+                for (i, v) in extra.iter().enumerate() {
+                    let x = i as f32 * 760.0 / (extra.len().max(2) - 1) as f32;
+                    let y = 80.0 - (v * g2).clamp(-1.0, 1.0) * 70.0;
+                    let _ = write!(dim, "{} {:.1} {:.1} ", if i == 0 { "M" } else { "L" }, x, y);
+                }
+            }
         }
     }
-    (stroke, fill)
+    (stroke, fill, accent, dim)
 }
 
 fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
@@ -4750,12 +4812,15 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                 app::SlintExtra::None => ui.set_active_kind(0),
                 app::SlintExtra::Rove(r) => {
                     ui.set_active_kind(47);
+                    let (stroke, fill, accent, dim) = rove_graph(&r);
                     let strings=|v:Vec<String>|->slint::ModelRc<slint::SharedString>{Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into()};
                     ui.set_rove_kicker(r.kicker.into());
                     ui.set_rove_title(r.title.into());
                     ui.set_rove_layer(r.layer.into());
-                    let (stroke, fill) = rove_graph(r.graph, &r.trace, &r.grains);
                     ui.set_rove_trace_path(stroke.into());
+                    ui.set_rove_accent_path(accent.into());
+                    ui.set_rove_dim_path(dim.into());
+                    ui.set_rove_fill_alpha(if r.graph == 9 { 0.16 } else { 0.85 });
                     ui.set_rove_fill_path(fill.into());
                     ui.set_rove_leds(Rc::new(slint::VecModel::from(r.leds.iter().map(|c| slint::Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, *c as u8)).collect::<Vec<_>>())).into());
                     ui.set_rove_led_active(r.led_active);

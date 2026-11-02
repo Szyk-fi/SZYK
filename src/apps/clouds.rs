@@ -254,7 +254,7 @@ impl CloudsApp {
             nav_speed,
             audio_bus,
             list: ParamList::new(),
-            expanded: [false; NUM_GROUPS],
+            expanded: [true; NUM_GROUPS],
             kit: PlayKit::new(kit_config(), !cfg!(test)),
         }
     }
@@ -642,6 +642,9 @@ impl App for CloudsApp {
                 leds: vec![0x2ee66b, 0xffd23f, 0xffa21f, 0xff4a3a],
                 led_active: mode as i32,
                 grains: self.grain_cloud(),
+                curve: Vec::new(),
+                curve_hi: [-1.0, -1.0],
+                extras: Vec::new(),
                 kicker: "GRANULAR PROCESSOR".into(),
                 title: PLAYBACK_MODE_NAMES[mode].to_string(),
                 layer: col.layer,
@@ -671,7 +674,7 @@ impl App for CloudsApp {
 
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
         if let Some(Row::Leaf(sel)) = current {

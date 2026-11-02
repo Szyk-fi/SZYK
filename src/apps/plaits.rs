@@ -606,8 +606,8 @@ impl PlaitsApp {
             nav_speed,
             layout,
             list: ParamList::new(),
-            expanded: [false; NUM_GROUPS],
-            mod_expanded: [false; NUM_MOD_SLOTS],
+            expanded: [true; NUM_GROUPS],
+            mod_expanded: [true; NUM_MOD_SLOTS],
             current_index: None,
             last_newest: None,
             audio_bus,
@@ -1791,6 +1791,9 @@ impl App for PlaitsApp {
                 leds: vec![bank_color; BANK_SIZE],
                 led_active: led as i32,
                 grains: Vec::new(),
+                curve: Vec::new(),
+                curve_hi: [-1.0, -1.0],
+                extras: Vec::new(),
                 kicker: format!("MACRO OSCILLATOR \u{B7} BANK {}", bank + 1),
                 title: self.engine_name().to_string(),
                 layer: col.layer,
@@ -1819,7 +1822,7 @@ impl App for PlaitsApp {
             let current = rows.get(self.list.selected).copied();
             if input.knob1_press {
                 match current {
-                    Some(Row::Group(g)) => self.expanded[g] = !self.expanded[g],
+                    Some(Row::Group(g)) => self.expanded[g] = true,
                     Some(Row::ModSlot(slot)) => self.mod_expanded[slot] = !self.mod_expanded[slot],
                     _ => {}
                 }

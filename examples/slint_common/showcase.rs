@@ -1015,7 +1015,7 @@ pub fn render(directory: &str) {
                     ui.set_hint_text(crate::app::hints::HOME.into());
                     ui.set_live_bg(slint::Color::from_rgb_u8(11, 11, 12));
                     ui.set_live_ink(slint::Color::from_rgb_u8(237, 237, 237));
-                    ui.set_live_accent(slint::Color::from_rgb_u8(255, 162, 31));
+                    ui.set_live_accent(slint::Color::from_rgb_u8(255, 218, 138));
                     let idx = all_names.iter().position(|n| n == sel).unwrap_or(0);
                     let start = idx.saturating_sub(2).min(all_names.len().saturating_sub(6));
                     let visible: Vec<usize> = (start..(start + 6).min(all_names.len())).collect();
@@ -1175,7 +1175,7 @@ pub fn stills(directory: &str) {
     ui.set_hint_text(crate::app::hints::HOME.into());
     ui.set_live_bg(slint::Color::from_rgb_u8(11, 11, 12));
     ui.set_live_ink(slint::Color::from_rgb_u8(237, 237, 237));
-    ui.set_live_accent(slint::Color::from_rgb_u8(255, 162, 31));
+    ui.set_live_accent(slint::Color::from_rgb_u8(255, 218, 138));
     let pick = names.iter().position(|n| n == "Plaits").unwrap_or(0);
     let first = pick.saturating_sub(2);
     let visible: Vec<usize> = (first..first + 6).collect();

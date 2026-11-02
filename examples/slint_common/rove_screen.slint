@@ -79,6 +79,9 @@ export component RoveScreen inherits Rectangle {
     in property <string> layer;
     in property <string> trace-path;
     in property <string> fill-path;
+    in property <string> dim-path;
+    in property <float> fill-alpha: 0.85;
+    in property <string> accent-path;
     in property <[color]> leds;
     in property <int> led-active: -1;
     in property <string> tag-left;
@@ -138,12 +141,22 @@ export component RoveScreen inherits Rectangle {
                 Path {
                     width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
                     commands: root.fill-path;
-                    fill: root.ink.with-alpha(0.85); stroke: transparent;
+                    fill: root.ink.with-alpha(root.fill-alpha); stroke: transparent;
+                }
+                Path {
+                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
+                    commands: root.dim-path;
+                    stroke: root.ink.with-alpha(0.35); stroke-width: 1.5px; stroke-line-join: round; fill: transparent;
                 }
                 Path {
                     width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
                     commands: root.trace-path;
                     stroke: root.ink; stroke-width: 2px; stroke-line-join: round; fill: transparent;
+                }
+                Path {
+                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 160;
+                    commands: root.accent-path;
+                    stroke: root.accent; stroke-width: 3.5px; stroke-line-join: round; fill: transparent;
                 }
             }
             // The module's coloured selector: one LED per choice, the chosen one lit.

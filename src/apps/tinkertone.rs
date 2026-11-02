@@ -1700,7 +1700,7 @@ impl App for TinkertoneApp {
         let current = rows.get(self.list.selected).copied();
         if input.knob1_press {
             if let Some(Row::Group(g)) = current {
-                self.expanded[g] = !self.expanded[g];
+                self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
         if let Some(Row::Leaf(sel)) = current {

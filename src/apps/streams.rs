@@ -92,6 +92,16 @@ impl Streams {
 }
 
 impl Module for Streams {
+    /// Two channels, one bar each: what each function is doing right now.
+    fn model(&self) -> Option<crate::apps::mi_kit::Model> {
+        Some(crate::apps::mi_kit::Model {
+            kind: 10,
+            curve: vec![[0.0, self.levels[0].get().clamp(0.0, 1.0)], [0.0, self.levels[1].get().clamp(0.0, 1.0)]],
+            hi: [-1.0, -1.0],
+            left: format!("A \u{B7} {}", FUNCTIONS[self.controls.choice(0).min(5)].to_uppercase()),
+            right: format!("B \u{B7} {}", FUNCTIONS[self.controls.choice(4).min(5)].to_uppercase()),
+        })
+    }
     fn graph_kind(&self) -> u8 {
         6
     }

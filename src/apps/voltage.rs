@@ -1451,7 +1451,7 @@ impl App for VoltageApp {
 
         if input.knob1_press {
             match current {
-                Some(Row::Group(g)) => self.expanded[g] = !self.expanded[g],
+                Some(Row::Group(g)) => self.expanded[g] = true,
                 Some(Row::Leaf(Selection::PresetSave)) => self.save_preset(),
                 _ => {}
             }

@@ -193,6 +193,48 @@ impl Stages {
 }
 
 impl Module for Stages {
+    /// The board's picture: the chain of segments as a line over time (levels
+    /// from the sliders, lengths from the pots), the playing one in the accent.
+    fn model(&self) -> Option<crate::apps::mi_kit::Model> {
+        let c = &self.controls;
+        let n = c.choice(C_SEGMENTS).min(5) + 1;
+        let mut widths = Vec::new();
+        let mut levels = Vec::new();
+        let mut kinds = Vec::new();
+        for i in 0..n {
+            let ty = c.choice(seg(i)).min(3);
+            let (slider, pot) = (c.get(seg(i) + 2).clamp(0.0, 1.0), c.get(seg(i) + 3).clamp(0.0, 1.0));
+            kinds.push(ty);
+            levels.push(slider);
+            widths.push(match ty { 0 | 3 => 0.3 + pot, 1 => 0.25, _ => 0.2 + pot * 0.8 });
+        }
+        let total: f32 = widths.iter().sum();
+        let mut curve = vec![[0.0, 0.0]];
+        let mut x = 0.0f32;
+        let mut spans = Vec::new();
+        let mut prev = 0.0f32;
+        for i in 0..n {
+            let x1 = x + widths[i] / total;
+            match kinds[i] {
+                0 | 3 => curve.push([x1, levels[i]]),
+                _ => { curve.push([x, levels[i]]); curve.push([x1, levels[i]]); }
+            }
+            spans.push((x, x1));
+            prev = levels[i];
+            x = x1;
+        }
+        let _ = prev;
+        let running = self.running.load(Ordering::Relaxed);
+        let active = self.active_segment.load(Ordering::Relaxed).min(n - 1);
+        let hi = if running { [spans[active].0, spans[active].1] } else { [-1.0, -1.0] };
+        Some(crate::apps::mi_kit::Model {
+            kind: 8,
+            curve,
+            hi,
+            left: format!("{n} SEGMENT{}", if n == 1 { "" } else { "S" }),
+            right: if running { format!("PLAYING {}", active + 1) } else { "STOPPED".into() },
+        })
+    }
     fn graph_kind(&self) -> u8 {
         5
     }
