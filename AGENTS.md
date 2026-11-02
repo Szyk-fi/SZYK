@@ -1759,3 +1759,15 @@ before); tap its ▾ to open the on-screen picker (`midi-picker-open`),
 which lists AUTO, OFF and every app that takes notes
 (`key-target-options`, `key-target-selected`). Armed, the chip is the
 accent and reads `MIDI → <app>`.
+
+## Work log: CV Tools lanes and the trace glitch
+
+Lanes are no longer a fixed eight: sixteen to start, add or remove from
+Global / Lanes (or the LANES control), up to `MAX_LANES` (64). Every lane
+is allocated up front and `Params::count` says how many are in use, so
+adding one never allocates on the audio thread; a removed lane keeps its
+settings and writes nothing. The glitch: each lane's history was a
+`Mutex<VecDeque>` the audio thread `try_lock`ed and the screen `lock`ed,
+so whenever the screen was reading, the audio thread skipped points and
+the traces tore. It is now a lock-free ring (`[AtomicU32; HISTORY]` +
+`head`), read behind the head.

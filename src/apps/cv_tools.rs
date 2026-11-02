@@ -41,12 +41,14 @@ use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{Line, PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;
-use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-const NUM_LANES: usize = 8;
-const NUM_GROUPS: usize = 1 + NUM_LANES;
+/// Lanes start at sixteen; add as many as you need, up to this many. Every
+/// lane is allocated up front so adding one never allocates on the audio
+/// thread -- `Params::count` is how many are in use.
+pub const MAX_LANES: usize = 64;
+pub const DEFAULT_LANES: usize = 16;
 const CURVE_PTS: usize = 16;
 const HISTORY: usize = 150;
 const MIN_BPM: f32 = 20.0;
@@ -124,6 +126,7 @@ fn time_of(knob: f32) -> f32 {
 enum Selection {
     Bpm,
     Master,
+    Lanes,
     Awake(usize),
     Source(usize),
     Target(usize),
@@ -198,7 +201,11 @@ struct Lane {
     sync: AtomicBool,
     /// Live output, for the screen.
     monitor: AtomicF32,
-    history: Mutex<VecDeque<f32>>,
+    /// The last `HISTORY` outputs, a lock-free ring: the audio thread writes
+    /// one entry per block and bumps `head`; the screen reads behind it. No
+    /// mutex, so no dropped points when the screen is reading.
+    history: [AtomicU32; HISTORY],
+    head: AtomicUsize,
 }
 
 impl Lane {
@@ -232,10 +239,11 @@ impl Lane {
             swing: AtomicF32::new(0.0),
             human: AtomicF32::new(0.0),
             logic: AtomicU32::new(0),
-            logic_with: AtomicUsize::new((index + NUM_LANES - 1) % NUM_LANES),
+            logic_with: AtomicUsize::new(if index == 0 { 1 } else { index - 1 }),
             sync: AtomicBool::new(false),
             monitor: AtomicF32::new(0.0),
-            history: Mutex::new(VecDeque::with_capacity(HISTORY + 1)),
+            history: std::array::from_fn(|_| AtomicU32::new(0)),
+            head: AtomicUsize::new(0),
         }
     }
 }
@@ -244,7 +252,9 @@ struct Params {
     running: AtomicBool,
     bpm: AtomicF32,
     master: AtomicF32,
-    lanes: [Lane; NUM_LANES],
+    lanes: Vec<Lane>,
+    /// How many lanes are in use (1..=MAX_LANES).
+    count: AtomicUsize,
 }
 
 impl Params {
@@ -253,7 +263,8 @@ impl Params {
             running: AtomicBool::new(true),
             bpm: AtomicF32::new(DEFAULT_BPM),
             master: AtomicF32::new(1.0),
-            lanes: std::array::from_fn(Lane::new),
+            lanes: (0..MAX_LANES).map(Lane::new).collect(),
+            count: AtomicUsize::new(DEFAULT_LANES),
         }
     }
 }
@@ -265,7 +276,7 @@ pub struct CvToolsApp {
     modbus: Arc<ModBus>,
     audio_bus: Arc<AudioBus>,
     list: ParamList,
-    expanded: [bool; NUM_GROUPS],
+    expanded: Vec<bool>,
     last_lane: usize,
     kit: PlayKit,
 }
@@ -289,7 +300,8 @@ const C_RELEASE: usize = 14;
 const C_AWAKE: usize = 15;
 const C_SYNC: usize = 16;
 const C_MASTER: usize = 17;
-const NUM_CONTROLS: usize = 18;
+const C_LANES: usize = 18;
+const NUM_CONTROLS: usize = 19;
 
 fn kit_config() -> KitConfig {
     KitConfig {
@@ -336,10 +348,14 @@ impl CvToolsApp {
             modbus,
             audio_bus,
             list: ParamList::new(),
-            expanded: [true; NUM_GROUPS],
+            expanded: vec![true; MAX_LANES + 1],
             last_lane: 0,
             kit: PlayKit::new(kit_config(), !cfg!(test)),
         }
+    }
+
+    fn num_lanes(&self) -> usize {
+        self.params.count.load(Ordering::Relaxed).clamp(1, MAX_LANES)
     }
 
     fn group_name(&self, g: usize) -> String {
@@ -358,7 +374,7 @@ impl CvToolsApp {
     /// that do something for it.
     fn group_leaves(&self, g: usize) -> Vec<Selection> {
         if g == 0 {
-            return vec![Selection::Bpm, Selection::Master];
+            return vec![Selection::Bpm, Selection::Master, Selection::Lanes];
         }
         let c = g - 1;
         let ln = self.lane(c);
@@ -403,7 +419,7 @@ impl CvToolsApp {
 
     fn rows_with_groups(&self, expanded: &[bool]) -> Vec<Row> {
         let mut rows = Vec::new();
-        for g in 0..NUM_GROUPS {
+        for g in 0..=self.num_lanes() {
             rows.push(Row::Group(g));
             if expanded[g] {
                 rows.extend(self.group_leaves(g).into_iter().map(Row::Leaf));
@@ -414,7 +430,7 @@ impl CvToolsApp {
 
     fn controller_entries(&self) -> Vec<(usize, Selection)> {
         let mut group = 0;
-        self.rows_with_groups(&[true; NUM_GROUPS])
+        self.rows_with_groups(&vec![true; MAX_LANES + 1])
             .into_iter()
             .filter_map(|r| match r {
                 Row::Group(g) => {
@@ -429,7 +445,7 @@ impl CvToolsApp {
     fn selection_lane(sel: Selection) -> Option<usize> {
         use Selection::*;
         match sel {
-            Bpm | Master => None,
+            Bpm | Master | Lanes => None,
             Awake(c) | Source(c) | Target(c) | TargetInput(c) | Target2(c) | Target2Input(c) | Amount2(c) | ClockMod(c) | Width(c) | Phase(c)
             | EuclidSteps(c) | EuclidPulses(c) | EuclidRotation(c) | CurvePoint(c) | CurveValue(c) | CurveFill(c) | Attack(c) | Release(c)
             | Follow(c) | FollowGain(c) | Slew(c) | Level(c) | Offset(c) | Invert(c) | Polarity(c) | QuantizerOn(c) | QuantizerScale(c)
@@ -457,6 +473,7 @@ impl CvToolsApp {
         match sel {
             Bpm => "BPM",
             Master => "Master",
+            Lanes => "Lanes",
             Awake(_) => "Awake",
             Source(_) => "Source",
             Target(_) => "Target App",
@@ -500,6 +517,7 @@ impl CvToolsApp {
         match sel {
             Bpm => format!("{:.0}", self.params.bpm.get()),
             Master => format!("{:.2}", self.params.master.get()),
+            Lanes => format!("{}", self.num_lanes()),
             Awake(c) => if self.lane(c).awake.load(Ordering::Relaxed) { "awake".into() } else { "asleep".into() },
             Source(c) => SOURCE_NAMES[self.source_of(c) as usize].to_string(),
             Target(c) => Patch::app_label(&self.modbus, self.lane(c).target.load(Ordering::Relaxed)),
@@ -534,7 +552,7 @@ impl CvToolsApp {
             Swing(c) => format!("{:.2}", self.lane(c).swing.get()),
             Human(c) => format!("{:.2}", self.lane(c).human.get()),
             Logic(c) => LOGIC_NAMES[self.lane(c).logic.load(Ordering::Relaxed) as usize % LOGIC_NAMES.len()].to_string(),
-            LogicWith(c) => format!("Lane {}", self.lane(c).logic_with.load(Ordering::Relaxed) % NUM_LANES + 1),
+            LogicWith(c) => format!("Lane {}", self.lane(c).logic_with.load(Ordering::Relaxed) % self.num_lanes() + 1),
             Sync(c) => if self.lane(c).sync.load(Ordering::Relaxed) { "held".into() } else { "tap +".into() },
         }
     }
@@ -559,6 +577,7 @@ impl CvToolsApp {
         match sel {
             Bpm => p.bpm.set((p.bpm.get() + accelerate(delta) * sens * 2.0).clamp(MIN_BPM, MAX_BPM)),
             Master => bump(&p.master, delta, sens, 0.0, 1.0),
+            Lanes => self.set_lane_count(self.num_lanes() as i32 + step),
             Awake(c) => lane(c).awake.store(delta > 0, Ordering::Relaxed),
             Source(c) => {
                 let next = (lane(c).source.load(Ordering::Relaxed) as i32 + step).rem_euclid(SOURCE_NAMES.len() as i32);
@@ -635,8 +654,9 @@ impl CvToolsApp {
             }
             LogicWith(c) => {
                 let mut next = lane(c).logic_with.load(Ordering::Relaxed) as i32;
-                for _ in 0..NUM_LANES {
-                    next = (next + step).rem_euclid(NUM_LANES as i32);
+                let n = self.num_lanes() as i32;
+                for _ in 0..n {
+                    next = (next + step).rem_euclid(n);
                     if next as usize != c {
                         break;
                     }
@@ -654,6 +674,7 @@ impl CvToolsApp {
         match sel {
             Bpm => p.bpm.set(DEFAULT_BPM),
             Master => p.master.set(1.0),
+            Lanes => self.set_lane_count(DEFAULT_LANES as i32),
             Awake(c) => lane(c).awake.store(true, Ordering::Relaxed),
             Target(c) => lane(c).target.store(0, Ordering::Relaxed),
             TargetInput(c) => lane(c).target.store(Patch::first_input(&self.modbus, lane(c).target.load(Ordering::Relaxed)), Ordering::Relaxed),
@@ -692,6 +713,16 @@ impl CvToolsApp {
     }
 
     /// Writes a preset shape into a lane's 16 curve points.
+    /// Adds or removes lanes at the end. A removed lane keeps its settings
+    /// (adding it back brings it back as it was) but writes nothing.
+    fn set_lane_count(&mut self, n: i32) {
+        let n = (n.max(1) as usize).min(MAX_LANES);
+        self.params.count.store(n, Ordering::Relaxed);
+        if self.last_lane >= n {
+            self.last_lane = n - 1;
+        }
+    }
+
     fn fill_curve(&self, c: usize, preset: usize) {
         let ln = self.lane(c);
         let mut rng = 0x1234_5678u32 ^ (c as u32).wrapping_mul(0x9E37_79B9);
@@ -766,7 +797,10 @@ impl CvToolsApp {
 
     /// The last `HISTORY` outputs of one lane, oldest first.
     fn history(&self, c: usize) -> Vec<f32> {
-        self.lane(c).history.lock().map(|h| h.iter().copied().collect()).unwrap_or_default()
+        let ln = self.lane(c);
+        let head = ln.head.load(Ordering::Acquire);
+        let n = head.min(HISTORY);
+        (0..n).map(|i| f32::from_bits(ln.history[(head - n + i) % HISTORY].load(Ordering::Relaxed))).collect()
     }
 
     /// Where a lane is routed, for the screen's footer.
@@ -791,6 +825,7 @@ impl PlayHost for CvToolsApp {
         match i {
             C_BPM => "Clock".into(),
             C_LANE => "Lane".into(),
+            C_LANES => "Lanes".into(),
             _ => self.kit_selection(i).map(|s| self.leaf_name(s)).unwrap_or_default(),
         }
     }
@@ -799,22 +834,31 @@ impl PlayHost for CvToolsApp {
             let c = self.last_lane;
             return format!("{} {}", c + 1, self.leaf_value(Selection::Source(c)));
         }
+        if i == C_LANES {
+            return format!("{} (+/- adds)", self.num_lanes());
+        }
         self.kit_selection(i).map(|s| self.leaf_value(s)).unwrap_or_default()
     }
     fn kit_norm(&self, i: usize) -> Option<f32> {
         match i {
-            C_LANE => None,
+            C_LANE | C_LANES => None,
             C_CLOCK_MOD => Some(clock_mod_norm(self.lane(self.last_lane).clock_mod.load(Ordering::Relaxed) % CLOCK_MODS.len())),
             _ => self.knob(i).norm(),
         }
     }
     fn kit_stepped(&self, i: usize) -> bool {
-        matches!(i, C_LANE | C_CLOCK_MOD) || self.knob(i).stepped()
+        matches!(i, C_LANE | C_CLOCK_MOD | C_LANES) || self.knob(i).stepped()
     }
     fn kit_edit(&mut self, i: usize, delta: i32) {
         if i == C_LANE {
             if delta != 0 {
-                self.last_lane = (self.last_lane as i32 + delta.signum()).rem_euclid(NUM_LANES as i32) as usize;
+                self.last_lane = (self.last_lane as i32 + delta.signum()).rem_euclid(self.num_lanes() as i32) as usize;
+            }
+            return;
+        }
+        if i == C_LANES {
+            if delta != 0 {
+                self.set_lane_count(self.num_lanes() as i32 + delta.signum());
             }
             return;
         }
@@ -830,7 +874,7 @@ impl PlayHost for CvToolsApp {
     fn kit_set_norm(&mut self, i: usize, v: f32) {
         let v = v.clamp(0.0, 1.0);
         match i {
-            C_LANE => {}
+            C_LANE | C_LANES => {}
             C_CLOCK_MOD => {
                 let idx = (v * (CLOCK_MODS.len() - 1) as f32).round() as usize;
                 self.lane(self.last_lane).clock_mod.store(idx.min(CLOCK_MODS.len() - 1), Ordering::Relaxed);
@@ -941,9 +985,9 @@ impl App for CvToolsApp {
             graph: 11,
             curve,
             curve_hi,
-            extras: (0..NUM_LANES).filter(|&i| i != c).map(|i| self.history(i)).collect(),
-            leds: vec![0xDADADA; NUM_LANES],
-            led_active: c as i32,
+            extras: (0..self.num_lanes()).filter(|&i| i != c && self.lane(i).awake.load(Ordering::Relaxed)).map(|i| self.history(i)).collect(),
+            leds: vec![0xDADADA; self.num_lanes().min(16)],
+            led_active: if c < 16 { c as i32 } else { -1 },
             grains: Vec::new(),
             kicker: "CV SOURCE".into(),
             title: format!("Lane {} · {}", c + 1, SOURCE_NAMES[source as usize]),
@@ -986,7 +1030,7 @@ impl App for CvToolsApp {
             params: Arc::clone(&self.params),
             modbus: Arc::clone(&self.modbus),
             audio_bus: Arc::clone(&self.audio_bus),
-            runtimes: std::array::from_fn(|i| LaneRuntime::new(i as u32)),
+            runtimes: (0..MAX_LANES).map(|i| LaneRuntime::new(i as u32)).collect(),
         }))
     }
 
@@ -1081,7 +1125,7 @@ struct CvProcessor {
     params: Arc<Params>,
     modbus: Arc<ModBus>,
     audio_bus: Arc<AudioBus>,
-    runtimes: [LaneRuntime; NUM_LANES],
+    runtimes: Vec<LaneRuntime>,
 }
 
 impl CvProcessor {
@@ -1111,8 +1155,9 @@ impl AudioProcessor for CvProcessor {
         for out in buffer.iter_mut() {
             *out = 0.0;
         }
+        let count = self.params.count.load(Ordering::Relaxed).clamp(1, MAX_LANES);
         if !self.params.running.load(Ordering::Relaxed) {
-            for ln in &self.params.lanes {
+            for ln in &self.params.lanes[..count] {
                 ln.monitor.set(0.0);
                 self.write(ln.target.load(Ordering::Relaxed), 0.0);
                 self.write(ln.target2.load(Ordering::Relaxed), 0.0);
@@ -1123,11 +1168,11 @@ impl AudioProcessor for CvProcessor {
         let dt = (buffer.len() / channels.max(1)) as f32 / sample_rate;
         let base_hz = self.params.bpm.get().max(1.0) / 60.0;
         let master = self.params.master.get();
-        let mut raw = [0.0f32; NUM_LANES];
+        let mut raw = [0.0f32; MAX_LANES];
 
         // Pass 1: every lane's own value, before any logic between lanes, so
         // combining never depends on the order lanes are computed in.
-        for c in 0..NUM_LANES {
+        for c in 0..count {
             let ln = &self.params.lanes[c];
             if !ln.awake.load(Ordering::Relaxed) {
                 continue; // asleep: held at zero, and not advancing
@@ -1232,7 +1277,7 @@ impl AudioProcessor for CvProcessor {
         }
 
         // Pass 2: logic between lanes, polarity, master, and out.
-        for c in 0..NUM_LANES {
+        for c in 0..count {
             let ln = &self.params.lanes[c];
             let awake = ln.awake.load(Ordering::Relaxed);
             let mut value = 0.0;
@@ -1240,7 +1285,7 @@ impl AudioProcessor for CvProcessor {
                 value = raw[c];
                 let op = ln.logic.load(Ordering::Relaxed);
                 if op != 0 {
-                    value = combine(op, value, raw[ln.logic_with.load(Ordering::Relaxed) % NUM_LANES]);
+                    value = combine(op, value, raw[ln.logic_with.load(Ordering::Relaxed) % count]);
                 }
                 let unipolar = is_unipolar(ln.source.load(Ordering::Relaxed) % SOURCE_NAMES.len() as u32);
                 let to_positive = if unipolar { value } else { value * 0.5 + 0.5 };
@@ -1252,12 +1297,9 @@ impl AudioProcessor for CvProcessor {
                 value = (value * master).clamp(-1.0, 1.0);
             }
             ln.monitor.set(value);
-            if let Ok(mut hist) = ln.history.try_lock() {
-                hist.push_back(value);
-                if hist.len() > HISTORY {
-                    hist.pop_front();
-                }
-            }
+            let head = ln.head.load(Ordering::Relaxed);
+            ln.history[head % HISTORY].store(value.to_bits(), Ordering::Relaxed);
+            ln.head.store(head.wrapping_add(1), Ordering::Release);
             self.write(ln.target.load(Ordering::Relaxed), value);
             self.write(ln.target2.load(Ordering::Relaxed), (value * ln.amount2.get()).clamp(-1.0, 1.0));
         }
@@ -1428,7 +1470,7 @@ mod tests {
     fn every_menu_row_edits_and_resets_without_panicking() {
         let mut app = app_with(Arc::new(ModBus::new()), Arc::new(AudioBus::new()));
         for source in 0..SOURCE_NAMES.len() as u32 {
-            for c in 0..NUM_LANES {
+            for c in 0..app.num_lanes() {
                 app.lane(c).source.store(source, Ordering::Relaxed);
                 app.lane(c).quantizer_on.store(true, Ordering::Relaxed);
                 app.lane(c).logic.store(3, Ordering::Relaxed);
@@ -1446,14 +1488,50 @@ mod tests {
     }
 
     #[test]
+    fn lanes_start_at_sixteen_and_grow_without_losing_a_lane_s_settings() {
+        let mut app = app_with(Arc::new(ModBus::new()), Arc::new(AudioBus::new()));
+        assert_eq!(app.num_lanes(), DEFAULT_LANES);
+        app.lane(15).level.set(0.25);
+        app.edit(Selection::Lanes, 1);
+        assert_eq!(app.num_lanes(), 17);
+        assert_eq!(app.visible_rows().iter().filter(|r| matches!(r, Row::Group(_))).count(), 18, "Global plus one group per lane");
+        for _ in 0..100 {
+            app.edit(Selection::Lanes, 1);
+        }
+        assert_eq!(app.num_lanes(), MAX_LANES);
+        app.last_lane = MAX_LANES - 1;
+        for _ in 0..60 {
+            app.edit(Selection::Lanes, -1);
+        }
+        assert_eq!(app.num_lanes(), 4);
+        assert_eq!(app.last_lane, 3, "the chosen lane follows the last one in");
+        app.reset(Selection::Lanes);
+        assert_eq!(app.num_lanes(), DEFAULT_LANES);
+        assert_eq!(app.lane(15).level.get(), 0.25, "a lane that left and came back is as it was");
+        run(&mut app, 4);
+        assert!(app.lane(16).monitor.get() == 0.0, "a lane past the count writes nothing");
+    }
+
+    #[test]
+    fn the_history_ring_keeps_the_last_outputs_in_order_without_a_lock() {
+        let mut app = app_with(Arc::new(ModBus::new()), Arc::new(AudioBus::new()));
+        run(&mut app, HISTORY + 20);
+        let h = app.history(0);
+        assert_eq!(h.len(), HISTORY);
+        let ln = app.lane(0);
+        assert_eq!(ln.head.load(Ordering::Relaxed), HISTORY + 20);
+        assert_eq!(h[HISTORY - 1], ln.monitor.get(), "the newest point is the live value");
+    }
+
+    #[test]
     fn the_rove_screen_shows_every_lane_on_a_fixed_scale() {
         let mut app = app_with(Arc::new(ModBus::new()), Arc::new(AudioBus::new()));
         run(&mut app, 3);
         match app.slint_extra() {
             crate::app::SlintExtra::Rove(r) => {
                 assert_eq!(r.graph, 11);
-                assert_eq!(r.extras.len(), NUM_LANES - 1);
-                assert_eq!(r.leds.len(), NUM_LANES);
+                assert_eq!(r.extras.len(), DEFAULT_LANES - 1);
+                assert_eq!(r.leds.len(), 16);
                 assert_eq!(r.dials.len(), 4);
             }
             _ => panic!("the play view is the Rove screen"),
