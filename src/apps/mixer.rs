@@ -320,9 +320,42 @@ impl App for MixerApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        crate::app::SlintExtra::Mixer(crate::app::MixerExtra {
-            master: self.master_volume.get().clamp(MIN_LEVEL, MAX_LEVEL),
-            channels: self.output_visual(),
+        // The Rove layout: every channel's live level as a bar, master as a dial.
+        let master = self.master_volume.get().clamp(MIN_LEVEL, MAX_LEVEL);
+        let channels = self.output_visual();
+        let peak = channels.iter().map(|(_, _, l)| *l).fold(0.0f32, f32::max).clamp(0.0, 1.0);
+        let n = channels.len().max(1) as f32;
+        let curve: Vec<[f32; 2]> = channels
+            .iter()
+            .enumerate()
+            .map(|(i, (_, _, l))| [i as f32 / n, l.clamp(0.0, 1.0)])
+            .collect();
+        let mut dials = vec![crate::app::PlayDial {
+            label: "MASTER".into(),
+            value: format!("{:.0}%", master * 100.0),
+            norm: (master / MAX_LEVEL).clamp(0.0, 1.0),
+            knob: 2,
+        }];
+        for (name, fader, _) in channels.iter().take(3) {
+            dials.push(crate::app::PlayDial {
+                label: name.to_uppercase(),
+                value: format!("{:.0}%", fader * 100.0),
+                norm: (fader / MAX_LEVEL).clamp(0.0, 1.0),
+                knob: 0,
+            });
+        }
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 10,
+            curve,
+            kicker: "MIXER".into(),
+            title: format!("MASTER {:.0}%", master * 100.0),
+            tag_left: format!("{} CHANNELS", channels.len()),
+            tag_right: "LIVE LEVEL".into(),
+            dials,
+            footer: "F4 MIXER".into(),
+            level: peak,
+            level_text: format!("{:.0}%", peak * 100.0),
+            ..Default::default()
         })
     }
 

@@ -440,6 +440,7 @@ pub trait App {
             (top, top + visible)
         };
         let more_below = b < rows.len();
+        MENU_SCROLL.with(|m| m.set((a, rows.len(), b - a)));
         (rows[a..b].to_vec(), selected - a, a > 0, more_below)
     }
 
@@ -1584,3 +1585,14 @@ impl AppContext {
 /// How the registry builds an app: the shared services, and the manifest
 /// id (one module can implement several apps, e.g. the Collection).
 pub type AppFactory = fn(&AppContext, &str) -> Box<dyn App>;
+
+thread_local! {
+    static MENU_SCROLL: std::cell::Cell<(usize, usize, usize)> = const { std::cell::Cell::new((0, 0, 0)) };
+}
+
+/// Where the menu window last drawn sits in its list: (first row shown, rows in
+/// all, rows shown). The scroll rail reads it; it is written by `slint_windowed_rows`.
+#[allow(dead_code)] // read by the Slint front end
+pub fn menu_scroll() -> (usize, usize, usize) {
+    MENU_SCROLL.with(|m| m.get())
+}

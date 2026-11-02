@@ -1683,3 +1683,11 @@ Newest at the top. Keep each entry short. Use this format:
 2. Commit with a descriptive message that says *why*, not just *what*.
 3. Add your Work log entry, and clear your lock in section 4.
 4. Tell Max the branch name and anything the other assistant needs to know.
+
+## Work log: Rove menu rail, pad map, icons, Mixer, Warps keys
+- Wide menus: the "MORE ABOVE/BELOW" text is gone; a drag/tap scroll rail (like the app select) moves the selection. `app::menu_scroll()` exposes window top/total/rows; `menu-scroll-to` navigates with `parameter_touch` (delta `i32::MIN` = navigate only).
+- Rove screen: the 4x4 pad map is now 64px, below the graph, beside the LED selector and level meter (dials untouched).
+- Home icons: keyboard is 4 keys with 2 black; System is a box wrench; CV Tools is a sine wave.
+- Mixer now returns `SlintExtra::Rove` (graph 10, live channel levels, master and first three faders as dials). Mixer.dc.html was not found on disk; the 800x480 mixer-play render was used as the reference.
+- Warps plays as an instrument (KEYS layer); every app exposes `instrument_settings`/`adjust_setting` so Rove dials drag.
+- Shared files touched (flag for Max): src/app.rs, examples/slint_common/{device_frame,rove_screen,home_tiles}.slint, examples/slint_home_live.rs.

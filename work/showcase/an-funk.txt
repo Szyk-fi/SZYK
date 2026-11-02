@@ -1,0 +1,13 @@
+== funk (64s) window 35s+16s
+  Pulsar: peak/rms -9.411735 -19.124585 
+  Chop: peak/rms -inf -inf 
+  Voltage: peak/rms -8.147965 -19.641523 
+  Dexed: peak/rms -11.913473 -29.617175 
+  Plaits: peak/rms -10.888747 -23.119662 
+  Anemone: peak/rms -inf -inf 
+    I:         -13.8 LUFS 
+  lowpass=f=150: -18.074661
+  highpass=f=150,lowpass=f=800: -22.216431
+  highpass=f=800,lowpass=f=3000: -24.961451
+  highpass=f=3000,lowpass=f=8000: -28.933150
+  highpass=f=8000: -27.631136

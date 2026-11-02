@@ -1,0 +1,12 @@
+== synthpop (81s) window 44s+20s
+  Pulsar: peak/rms -9.197330 -17.549747 
+  Voltage: peak/rms -inf -inf 
+  Dexed: peak/rms -12.617277 -26.597355 
+  Plaits: peak/rms -inf -inf 
+  Anemone: peak/rms -48.164887 -48.164887 
+    I:         -17.1 LUFS 
+  lowpass=f=150: -17.442132
+  highpass=f=150,lowpass=f=800: -28.522803
+  highpass=f=800,lowpass=f=3000: -35.663228
+  highpass=f=3000,lowpass=f=8000: -36.998080
+  highpass=f=8000: -33.178371

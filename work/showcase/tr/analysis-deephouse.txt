@@ -1,0 +1,12 @@
+== deephouse (84s) window 46s+21s
+  Pulsar: peak/rms -9.160507 -17.911000 
+  Voltage: peak/rms -inf -inf 
+  Dexed: peak/rms -10.046928 -24.492698 
+  Plaits: peak/rms -inf -inf 
+  Anemone: peak/rms -48.164887 -48.164887 
+    I:         -16.5 LUFS 
+  lowpass=f=150: -17.269155
+  highpass=f=150,lowpass=f=800: -26.594617
+  highpass=f=800,lowpass=f=3000: -37.217139
+  highpass=f=3000,lowpass=f=8000: -37.529590
+  highpass=f=8000: -32.810217

@@ -696,6 +696,12 @@ impl App for NaturalGateApp {
 
     fn needs_background_audio(&self) -> bool { self.params.channels.iter().any(|c| c.in_source.load(Ordering::Relaxed) > 0 || c.out_target.load(Ordering::Relaxed) > 0) }
     fn play_surface(&self) -> bool { true }
+    fn instrument_settings(&self) -> Vec<crate::app::Setting> {
+        crate::app::play_kit::settings_of(self)
+    }
+    fn adjust_setting(&mut self, index: usize, delta: i32) {
+        crate::app::play_kit::adjust_in(self, index, delta)
+    }
     fn play_column(&self) -> Option<crate::app::PlayColumn> {
         (!self.kit.menu).then(|| self.kit.column(self))
     }

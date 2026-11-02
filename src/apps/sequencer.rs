@@ -2316,6 +2316,12 @@ impl App for SequencerApp {
         true
     }
 
+    fn instrument_settings(&self) -> Vec<crate::app::Setting> {
+        crate::app::play_kit::settings_of(self)
+    }
+    fn adjust_setting(&mut self, index: usize, delta: i32) {
+        crate::app::play_kit::adjust_in(self, index, delta)
+    }
     fn play_column(&self) -> Option<crate::app::PlayColumn> {
         (!self.kit.menu).then(|| self.kit.column(self))
     }

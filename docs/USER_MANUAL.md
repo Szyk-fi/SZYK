@@ -57,7 +57,7 @@ to the app's own panel. The layout is the same in every app:
 |---|---|
 | **R1** | Toggle the full menu — everything is still there |
 | **F2** | Cycle pad layers: the app's own (notes, steps, slices, gates...) first, then **Controls**, **Moments**, and **Throws** on effects |
-| **L1 (hold)** | Peek at the Controls layer |
+| **L1** | Peek at the Controls layer. On a touch screen or in the simulator, press it once to latch it on and again to release; on the device, hold it. |
 | **Knob 1 / 2** | Turn the hero pair (badged 1 and 2); knob 1 press = next pair, knob 2 press = reset the pair |
 | **D-pad up/down** | Step the app's main choice (engine, preset, algorithm, octave, track, scene...) |
 | **Stick, hands, mod wheel, aftertouch** | Push the routed controls away from their knob setting; letting go returns exactly to it; stick click keeps the pushed sound |
@@ -84,7 +84,7 @@ first, then select **Hardware input** as the receiving app's Source. Nothing
 opens the input device until you do that.
 
 **Now Playing** is a single window onto all of this. Its first section lists
-every note source (sequencers, Bloom, Hum, Session...) with the instrument it
+every note source (sequencers, Anemone, Hum, Session...) with the instrument it
 plays, and a `*` while that instrument is sounding; turn knob 2 on a row to send
 the source to another instrument, or press it to list that instrument's own
 settings underneath, ready to turn. Its second section lists every channel
@@ -119,7 +119,7 @@ way.
 |---|---|
 | **Plaits** | The real Mutable Instruments Plaits voice (ported DSP, not an approximation) — all 24 engines of the Eurorack module's 1.2 firmware, with a play view built around the whole device (see §3.1). It plays like a normal synth by default: **Poly** voices (a chord is about as loud as one note) and an **Envelope** row set to **Synth**, so a held note sustains under the Attack/Sustain/Release envelope. Set Voice Mode to Mono and Envelope to **Pluck** for the module's own behaviour, where every note is a strike that rings and dies away even with the key down. A new key pressed over a held one is always struck. |
 | **Voltage** | Classic 2-oscillator subtractive synth (Saw/Square/Triangle/Sine), filter, envelopes, mono/glide, chorus, delay and reverb. 100 preset slots, 20 synthwave factory presets. |
-| **Dexed** | A DX7-compatible 6-operator FM synth running Dexed's own engine — the DX7's envelopes, scaling, LFO and all 32 algorithms. Loads real `.syx` banks from `dx7_presets/` (none are bundled; it plays the DX7's INIT VOICE until you add some). Replaces the earlier Cascade (see §3.8). |
+| **Dexed** | A DX7-compatible 6-operator FM synth running Dexed's own engine — the DX7's envelopes, scaling, LFO and all 32 algorithms. Loads real `.syx` banks from `dx7_presets/`. A factory bank of 32 original voices, **Factory ROVE Voices** (electric pianos, mallets and bells, plucks, basses, organs, pads, brass and leads; regenerate it with `tools/make_dx7_bank.py`), is included and loads first. Add your own banks alongside it. Replaces the earlier Cascade (see §3.8). |
 | **SoundFont** | Plays your `.sf2`/`.sf3` banks with TinySoundFont: any General MIDI bank or single instrument. U/D browses a bank's presets. Banks go in `soundfonts/` (see §3.8). |
 | **Synth** | The simplest instrument: 4x4 grid as a 16-note held keyboard, two knobs for cutoff/volume. |
 | **Madness** | Independent per-position phase drift warping a polygon into a generative voice (started life as "Bloom", renamed once the mechanic diverged). |
@@ -137,7 +137,7 @@ way.
 | **Braids** | The real Mutable Instruments Braids macro oscillator: 47 models (saws, sync, filtered and vocal shapes, FM, plucked/bowed/blown, drums, wavetables, noises), TIMBRE and COLOR, an AD envelope on timbre/colour/pitch/VCA, bit and rate reduction (see §3.5). |
 | **Chordsmith** | A whole chord under one finger, on any instrument: the bottom two pad rows are the key's chords (I ii iii IV V vi vii° bVII), the top two rows modify them (7th, sus4, add9, flip, 6th, power, bass on the fifth, wide). Each chord is voice-led from the last. Styles: pad, strum, arp up, arp up-down, pulse. **Plays** picks the instrument. |
 | **Skins** | A drum synthesizer: eight synthesized voices (kick, snare, clap, hats, tom, rim, metal) with six controls each, 16-step lanes of independent length (polymeter), accents, ratchets, chance, and per-step sound locks. Four factory kits. Follows the device clock (see §5.1). Notes from 36 (C2) up play the voices. |
-| **Chop** | A resampling sampler in the spirit of the SP-404 (see §3.6): record or load into 16 pads, chop at hits or into equal slices, two effect slots, and resample its own output. Notes from 36 play the pads. |
+| **Chop** | A resampling sampler in the spirit of the SP-404 (see §3.6): record or load into 16 pads, chop at hits or into equal slices, two effect slots, and resample its own output. Notes from 36 play the pads. The **ROVE sample pack** (about 100 original hip-hop break loops, drum shots, Italian-cinema-style library loops, instrument one-shots and textures, all synthesised so they are royalty-free; regenerate with `tools/make_sample_pack.mjs`) lives in `samples/Samples/ROVE Pack`. |
 | **Looper** | Four loops locked to the device clock, with overdub, undo and redo (see §3.7). |
 
 ### 3.1 Playing Plaits
@@ -150,7 +150,7 @@ back. Notes keep sounding in both.
 | Knob 1 / Knob 2 | Turn the current pair of dials (badged 1 and 2). Knob 1 press: next pair (Harmonics/Timbre → Morph/Decay → Attack/Release → Colour/Octave). Knob 2 press: reset the pair. |
 | D-pad ▲▼ | Step through the 24 engines; the strip under the name shows where you are. |
 | F2 | Pad layer: **Notes** (in key) → **Chords** (each pad is that degree's chord in the key) → **Controls** (16 parameters; tap one, knob 2 turns it) → **Moments** (tap to recall a whole sound, hold 0.6 s to store it). |
-| L1 (hold) | Peek at the Controls layer without leaving the one you're on. |
+| L1 | Peek at the Controls layer without leaving the one you're on (the simulator and the website latch it: press once to open, again to close). |
 | F3 | Arpeggiator on/off (it walks the held Notes pads). |
 | Joystick | Bends Timbre (X) and Morph (Y) by up to half their range. **Click** keeps the bent sound: the offset is folded into the knobs. |
 | Depth sensors (L2/R2 on a gamepad, the lenses on the sim frame, O/P keys) | Right hand: a theremin — plays on its own, pitch from height over 12 semitones, unquantised. Left hand: Harmonics. |
@@ -356,6 +356,19 @@ without changing pitch or following the built-in BPM controls. **Use built-in**
 returns to synthesized patterns. The backing file is saved with the kit and
 waits for Play when restored. Samples/backing loops may be up to 32 seconds;
 WAV, FLAC, MP3, Ogg, M4A/AAC and AIFF use the shared audio decoder.
+
+**Precise slice placement:** in **Slices**, tap **Zoom** to open the full-width
+waveform editor. **+ / -** magnify around the selected marker; **Fit** shows the
+whole source. Use the arrows or drag the overview strip to pan. Tap the detail
+waveform to select/add a marker and drag it to refine its position; the first
+marker stays fixed at zero. **- 1 sample / + 1 sample** move the selected marker
+by exactly one source frame (Chop's 48 kHz timeline). Time guides and the sample
+number show the position. **Done** returns to Slices; **Apply slices** commits
+the marker boundaries to the pads. Zoom and panning do not change the audio.
+
+The Chop library shows byte-identical copies only once, preferring originals
+in `samples/` over exported kit copies in `media/`. Files with different contents
+remain separate even when they have the same name. No source files are deleted.
 
 **Sync samples with drums:** tap **Sync** at the top of Chop, then **Sync ON**.
 The first playable pad starts the drums on beat one if they are stopped.
@@ -611,7 +624,7 @@ row) rather than generating their own signal.
 | **Beads** | The real Mutable Instruments Beads (the module's own code, open-sourced Oct 2026): granular textures, "Beads as a delay", four recording media, and its wavetable synth when nothing is patched. In L / In R pick sources (one = mono, twice the buffer); the pads are SEED (tap, or hold 1.5 s to free-run). |
 | **Clouds** | The real Mutable Instruments Clouds granular processor (ported DSP). |
 | **Nautilus** | Qu-Bit Nautilus-inspired 8-line codependent stereo delay network. |
-| **Black Hole** | Erica Synths Black Hole-inspired 24-algorithm glitch/texture multi-effect. |
+| **Umbra** | Erica Synths Black Hole-inspired 24-algorithm glitch/texture multi-effect. |
 | **Magnito** | Magnetic-tape saturation/hysteresis processor. |
 | **Prism** | Multi-effect in the spirit of Hologram Microcosm. |
 | **Singularity** | Four original, deliberately alien-sounding processes (not modeled on any real pedal). |
@@ -631,7 +644,7 @@ row) rather than generating their own signal.
 |---|---|
 | **Session** | The song layer: 8 tracks × 8 scenes of clips, each track playing any instrument app or Session's own sounds (drum tracks on the built-in kit). LAUNCH (pads launch clips and scenes on the next bar), STEP (edit steps: note, velocity, length, chance, lock), PLAY (play and record from pads or MIDI), SONG (chain scenes into an arrangement), SETUP (routing, mute, octave, lock-lane target, tempo, swing, clock, 8 project slots). Each track's lock lane sends a value per step to any app's modulation input. |
 | **Tempo** | The device clock's front panel (see §5.1): tempo, tap tempo, play/stop, MIDI clock in and out, bar length, and a metronome. |
-| **Bloom** | Generative circular sequencer built from two groups of the same element ("dots"). Each of its eight shapes picks its own engine right under Pattern: its own Plaits voice, nothing, or any instrument (whose patch and settings then list there). **Gate audio** (under the engine) takes any app's audio output (a Looper, a sampler, an effect) and opens it only while that shape's notes sound, so a shape also works as a rhythmic gate; **Gate level** sets how loud, and the shape's Decay sets how long it takes to close. |
+| **Anemone** | Generative circular sequencer built from two groups of the same element ("dots"). Each of its eight shapes picks its own engine right under Pattern: its own Plaits voice, nothing, or any instrument (whose patch and settings then list there). **Gate audio** (under the engine) takes any app's audio output (a Looper, a sampler, an effect) and opens it only while that shape's notes sound, so a shape also works as a rhythmic gate; **Gate level** sets how loud, and the shape's Decay sets how long it takes to close. A new Anemone opens light and airy: seven dots on five gates, a pentatonic scale over three octaves, a soft resonant voice with long decays, and small moving dots. |
 | **Pam's** | Clone of the core of Pamela's Pro Workout — multi-channel clock/gate generator with logic combinators between channels. |
 | **Turing Machine** | Music Thing Modular Turing Machine clone: clocked 16-bit shift register, "Locks" sets random-vs-repeat. |
 | **Teletype** | monome Teletype: eight trigger scripts (S1-S8), a metro (M) and an init script (I) in its own little language, with four patterns. Plays any instrument through its **Plays** row and drives the grid (see §5.3). |
@@ -977,7 +990,7 @@ what share of the NPU it would use.
 | **Timbre Map** | A neural synthesizer: a decoder turns a point on a 2-D map of 16 instrument families, the note, the velocity and the time into 32 harmonic levels, 4 noise bands and a loudness, every 4 ms per voice, played by an additive synth. | Pads, MIDI or other apps play it. D-pad, joystick or hands move across the map (moving morphs sounding notes); SELECT jumps to the next landmark, hold SELECT drifts. |
 | **Band Mate** | Chord recognition: 10 times a second, which of 24 major and minor chords is playing, or none (94% on its test set, including sevenths and inversions). | Play chords into the input; drums and bass follow (Rock, Ballad, Funk, Reggae, Shuffle). The band comes in on your first chord. Pad 1 taps the tempo. |
 | **Choir** | Hum's pitch tracker, for a vocal tuner and harmoniser. The shifting is TD-PSOLA, which keeps the voice's formants, so harmonies sound like a second singer rather than sped-up tape. Every voice comes out 33 ms late, together. | Sing into the input. The lead is pulled into the key (Tuning amount; Retune speed, down to instant for the hard-tuned sound). Pads pick two harmony intervals (top rows voice 1, bottom rows voice 2), always in the key; Harmony "keys" sings the notes you hold on a keyboard or that a sequencer sends instead. |
-| **Sorter** | Sound classification and similarity: a sample's first 300 ms becomes 48 numbers ("sounds like") and a name — kick, snare, clap, closed or open hat, cymbal, tom, rim, metal, shaker, hand perc, bass, tonal, texture. 97% on its synthetic test set; on drums from synths it never heard, 13 of 14 exactly right. | It hears every WAV in `media/` once (remembered in `saves/sorter/`). MAP: the library laid out by similarity; the D-pad walks, the pads play the 16 most alike. LIST: kind by kind. KIT: SELECT builds a 16-pad kit around the sound you're on, left/right for other takes, down exports it to `media/Kits/`. |
+| **Sorter** | Sound classification and similarity: a sample's first 300 ms becomes 48 numbers ("sounds like") and a name — kick, snare, clap, closed or open hat, cymbal, tom, rim, metal, shaker, hand perc, bass, tonal, texture. 97% on its synthetic test set; on drums from synths it never heard, 13 of 14 exactly right. | It hears every WAV in `media/` once (remembered in `saves/sorter/`). MAP: the library laid out by similarity; the D-pad walks, the pads play the 16 most alike. LIST: kind by kind. KIT: SELECT builds a 16-pad kit around the sound you're on, left/right for other takes, down exports it to `media/Kits/`. The **ROVE sample pack** (about 100 original hip-hop break loops, drum shots, Italian-cinema-style library loops, instrument one-shots and textures, all synthesised so they are royalty-free; regenerate with `tools/make_sample_pack.mjs`) lives in `samples/Samples/ROVE Pack`. |
 
 The listening apps (Hum, Mouth Drums, Band Mate, Choir) start on the device's
 hardware input, which only listens once an input is chosen in Settings →

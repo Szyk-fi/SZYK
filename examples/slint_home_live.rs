@@ -776,6 +776,10 @@ slint::slint! {
         callback library-search(string);
         callback screen-touched(float, float);
         callback parameter-touched(int, int);
+        callback menu-scroll-to(float);
+        in-out property <int> menu-total: 0;
+        in-out property <int> menu-top: 0;
+        in-out property <int> menu-visible: 0;
 
         // --- Tonestack-specific state (active-kind == 26): the real
         // post-chain output waveform + level/gate telemetry. ---
@@ -1144,6 +1148,8 @@ slint::slint! {
                 instrument-style: true;
                 row-picked(i) => { root.parameter-touched(i, 0); }
                 row-adjusted(i, delta) => { root.parameter-touched(i, delta); }
+                total: root.menu-total; top: root.menu-top; window-rows: root.menu-visible;
+                scroll-to(f) => { root.menu-scroll-to(f); }
                 paper: root.live-bg;
             }
 
@@ -5037,6 +5043,17 @@ fn main() {
             *parameter_for_callback.borrow_mut() = Some((idx, row, delta));
         }
     });
+    // The menu's scroll rail: move the selection to the row under the finger.
+    let active_for_scroll = active.clone();
+    let parameter_for_scroll = Rc::clone(&pending_parameter);
+    let ui_weak_scroll = ui.as_weak();
+    ui.on_menu_scroll_to(move |f| {
+        if let (Some(idx), Some(ui)) = (*active_for_scroll.borrow(), ui_weak_scroll.upgrade()) {
+            let total = ui.get_menu_total().max(1);
+            let target = (f * (total - 1) as f32).round() as i32;
+            *parameter_for_scroll.borrow_mut() = Some((idx, target - ui.get_menu_top(), i32::MIN));
+        }
+    });
     // Clicks on a full-screen app's picture (the Grid app's keys).
     let apps_for_dial=apps.clone();let active_for_dial=active.clone();
     ui.on_play_dial_edited(move |dial,delta| {
@@ -5439,8 +5456,10 @@ fn main() {
                 if target == idx {
                     let (_, selected, _, _) = app.slint_windowed_rows(visible_rows);
                     input.navigation_steps += row - selected as i32;
-                    input.knob2 += delta;
-                    input.knob1_press |= delta == 0 && row >= 0; // one tap selects and activates
+                    if delta != i32::MIN {
+                        input.knob2 += delta;
+                        input.knob1_press |= delta == 0 && row >= 0; // one tap selects and activates
+                    }
                 }
             }
             app.tick(&input);
@@ -5468,6 +5487,10 @@ fn main() {
             ui.set_selected_row(selected_in_window as i32);
             ui.set_more_above(more_above);
             ui.set_more_below(more_below);
+            let (m_top, m_total, m_visible) = app::menu_scroll();
+            ui.set_menu_top(m_top as i32);
+            ui.set_menu_total(m_total as i32);
+            ui.set_menu_visible(m_visible as i32);
             ui.set_transport_label(match app.running() {
                 Some(true) => "RUNNING".into(),
                 Some(false) => "STOPPED".into(),

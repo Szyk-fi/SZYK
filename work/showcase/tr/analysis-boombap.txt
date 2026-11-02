@@ -1,0 +1,12 @@
+== boombap (82s) window 45s+20s
+  Pulsar: peak/rms -9.461463 -20.055426 
+  Voltage: peak/rms -8.627498 -21.274422 
+  Dexed: peak/rms -inf -inf 
+  Plaits: peak/rms -inf -inf 
+  Anemone: peak/rms -48.164887 -48.164887 
+    I:         -16.0 LUFS 
+  lowpass=f=150: -19.449661
+  highpass=f=150,lowpass=f=800: -25.637859
+  highpass=f=800,lowpass=f=3000: -34.210032
+  highpass=f=3000,lowpass=f=8000: -32.788688
+  highpass=f=8000: -26.935279

@@ -1,0 +1,13 @@
+== jungle (71s) window 39s+17s
+  Pulsar: peak/rms -11.883989 -18.985061 
+  Chop: peak/rms -inf -inf 
+  Voltage: peak/rms -15.140380 -20.760686 
+  Dexed: peak/rms -10.012487 -20.340848 
+  Plaits: peak/rms -9.642984 -19.975191 
+  Anemone: peak/rms -inf -inf 
+    I:         -12.6 LUFS 
+  lowpass=f=150: -17.210918
+  highpass=f=150,lowpass=f=800: -20.063415
+  highpass=f=800,lowpass=f=3000: -23.741517
+  highpass=f=3000,lowpass=f=8000: -24.467001
+  highpass=f=8000: -27.359236

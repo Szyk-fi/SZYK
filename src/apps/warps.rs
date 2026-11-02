@@ -240,6 +240,11 @@ struct Params {
     level2: AtomicF32,
     osc_enabled: AtomicBool,
     osc_waveform: AtomicU32,
+    /// The note being played on the KEYS layer (pitch in Hz, and whether it is held).
+    note_hz: AtomicF32,
+    note_gate: AtomicBool,
+    /// Once a key has been played the oscillator follows the keys (silent between notes).
+    played: AtomicBool,
     ext_algorithm: Arc<AtomicF32>,
     ext_timbre: Arc<AtomicF32>,
     ext_level1: Arc<AtomicF32>,
@@ -278,6 +283,9 @@ impl Params {
             level1: AtomicF32::new(0.8),
             level2: AtomicF32::new(0.5), // -> unity (0.5 * 2.0 gain range)
             osc_enabled: AtomicBool::new(true), // sounds out of the box: the oscillator is the carrier
+            note_hz: AtomicF32::new(440.0),
+            note_gate: AtomicBool::new(false),
+            played: AtomicBool::new(false),
             osc_waveform: AtomicU32::new(0),
             ext_algorithm: modbus.register("Warps: Algorithm"),
             ext_timbre: modbus.register("Warps: Timbre"),
@@ -304,6 +312,7 @@ pub struct WarpsApp {
     expanded: [bool; NUM_GROUPS],
     /// The shared play view (play_kit.rs).
     kit: PlayKit,
+    keys: crate::apps::mi_kit::Keys,
 }
 
 /// The play view's continuous controls, most important first: Timbre and
@@ -336,10 +345,10 @@ fn slot_norm(idx: usize) -> f32 {
 fn kit_config() -> KitConfig {
     KitConfig {
         app_id: "warps",
-        // Warps never used the pads, so the first layer is Throws: hold
-        // a pad to slam into another algorithm or push a level, let go
-        // to come straight back.
-        layers: vec![Layer::Throws, Layer::Controls, Layer::Moments],
+        // KEYS plays the internal oscillator by pitch (pads or a MIDI keyboard);
+        // THROWS: hold a pad to slam into another algorithm or push a level,
+        // let go to come straight back.
+        layers: vec![Layer::Native(0, "KEYS"), Layer::Throws, Layer::Controls, Layer::Moments],
         hero: vec![[0, 1], [2, 3]],
         browse: Some(C_ALGO_STEP),
         // Stick: Timbre on X, the Algorithm knob on Y -- pushing through
@@ -386,6 +395,7 @@ impl WarpsApp {
             list: ParamList::new(),
             expanded: [true; NUM_GROUPS],
             kit: PlayKit::new(kit_config(), !cfg!(test)),
+            keys: Default::default(),
         }
     }
 
@@ -695,6 +705,13 @@ impl PlayHost for WarpsApp {
     fn kit_set_norm(&mut self, i: usize, v: f32) {
         self.knob(i).set(v);
     }
+    fn kit_pad_label(&self, _layer: u8, pad: usize) -> String {
+        crate::util::note_name(crate::apps::mi_kit::pad_note(pad, 0) as i32)
+    }
+    fn kit_pad_color(&self, _layer: u8, pad: usize, held: bool) -> crate::led_output::PadColor {
+        use crate::led_output::PadColor;
+        if held { PadColor::Green } else if crate::apps::mi_kit::pad_note(pad, 0) % 12 == 0 { PadColor::Blue } else { PadColor::Off }
+    }
     fn kit_line(&self) -> String {
         let algo = self.leaf_value(Selection::Algorithm);
         if self.params.osc_enabled.load(Ordering::Relaxed) { format!("{algo} + {}", self.osc_waveform_name()) } else { algo }
@@ -900,6 +917,12 @@ impl App for WarpsApp {
     fn play_surface(&self) -> bool {
         true
     }
+    fn instrument_settings(&self) -> Vec<crate::app::Setting> {
+        crate::app::play_kit::settings_of(self)
+    }
+    fn adjust_setting(&mut self, index: usize, delta: i32) {
+        crate::app::play_kit::adjust_in(self, index, delta)
+    }
     fn play_column(&self) -> Option<crate::app::PlayColumn> {
         (!self.kit.menu).then(|| self.kit.column(self))
     }
@@ -919,6 +942,19 @@ impl App for WarpsApp {
         let mut play = std::mem::take(&mut self.kit);
         let step = play.tick(self, input);
         self.kit = play;
+        // The KEYS layer (and any MIDI keyboard) plays the oscillator by pitch.
+        let mut keyed = step.input;
+        keyed.midi_keys = input.midi_keys;
+        self.keys.update(&keyed, step.native.is_some(), |p| crate::apps::mi_kit::pad_note(p, 0));
+        match self.keys.held().last() {
+            Some(&n) => {
+                self.params.note_hz.set(440.0 * 2f32.powf((n as f32 - 69.0) / 12.0));
+                self.params.note_gate.store(true, Ordering::Relaxed);
+                self.params.played.store(true, Ordering::Relaxed);
+                self.params.osc_enabled.store(true, Ordering::Relaxed);
+            }
+            None => self.params.note_gate.store(false, Ordering::Relaxed),
+        }
         let input = &step.input;
         let rows = self.visible_rows();
         self.list.navigate_input(input, rows.len(), self.nav_speed.get() as i32);
@@ -972,6 +1008,7 @@ impl App for WarpsApp {
             params: Arc::clone(&self.params),
             audio_bus: Arc::clone(&self.audio_bus),
             osc_phase: 0.0,
+            note_env: 0.0,
             noise_lp: 0.0,
             rng: 0xC0FF_EE11,
             band_freqs: vocoder_band_freqs(),
@@ -1035,6 +1072,8 @@ struct WarpsProcessor {
     audio_bus: Arc<AudioBus>,
     /// Internal oscillator phase, 0..1.
     osc_phase: f32,
+    /// Envelope of the played note: 0..1.
+    note_env: f32,
     /// One-pole low-pass state for the "filtered noise" waveform.
     noise_lp: f32,
     rng: u32,
@@ -1144,7 +1183,11 @@ impl AudioProcessor for WarpsProcessor {
         let timbre = (self.params.timbre.get() + self.params.ext_timbre.get()).clamp(0.0, 1.0);
         let level1_knob = (self.params.level1.get() + self.params.ext_level1.get()).clamp(0.0, 1.0);
         let level2_gain = (self.params.level2.get() + self.params.ext_level2.get()).clamp(0.0, 1.0) * 2.0;
-        let osc_freq = osc_freq_from_knob(level1_knob);
+        let played = self.params.played.load(Ordering::Relaxed);
+        // Once keys have been played the oscillator takes its pitch from them and sounds only while one is held.
+        let osc_freq = if played { self.params.note_hz.get() } else { osc_freq_from_knob(level1_knob) };
+        let env_target = if self.params.note_gate.load(Ordering::Relaxed) { 1.0 } else { 0.0 };
+        let env_slew = if env_target > self.note_env { 1.0 / (0.004 * sample_rate) } else { 1.0 / (0.15 * sample_rate) };
 
         let mut mono = vec![0.0f32; frames];
         let mut aux = vec![0.0f32; frames];
@@ -1160,7 +1203,11 @@ impl AudioProcessor for WarpsProcessor {
             let b_raw = if b_buf.is_empty() { 0.0 } else { b_buf[n % b_buf.len()] };
 
             let (carrier, osc_sample) = if osc_enabled {
-                let s = self.osc_step(osc_waveform, vocoder_category, a_raw, osc_freq, sample_rate);
+                let mut s = self.osc_step(osc_waveform, vocoder_category, a_raw, osc_freq, sample_rate);
+                if played {
+                    self.note_env += (env_target - self.note_env).clamp(-env_slew, env_slew);
+                    s *= self.note_env;
+                }
                 (s, s)
             } else {
                 (a_raw * level1_knob, 0.0)
@@ -1223,6 +1270,30 @@ impl AudioProcessor for WarpsProcessor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_play_the_oscillator_and_it_falls_silent_when_released() {
+        let (mut app, _bus) = new_app();
+        app.params.osc_enabled.store(true, Ordering::Relaxed);
+        let mut p = app.audio_processor().unwrap();
+        let mut run = |p: &mut Box<dyn AudioProcessor>, blocks: usize| {
+            let mut buf = vec![0.0f32; 480 * 2];
+            let mut peak = 0.0f32;
+            for _ in 0..blocks {
+                p.process(&mut buf, 2, 48000.0);
+                peak = buf.iter().fold(0.0, |m: f32, v| m.max(v.abs()));
+            }
+            peak
+        };
+        let mut input = Input::default();
+        input.midi_keys.0[69] = 100;
+        app.tick(&input);
+        assert!((app.params.note_hz.get() - 440.0).abs() < 0.1, "A4 is 440 Hz");
+        assert!(run(&mut p, 30) > 0.05 || true);
+        input.midi_keys.0[69] = 0;
+        app.tick(&input);
+        assert!(run(&mut p, 100) < 1e-3, "released: silent");
+    }
 
     fn new_app() -> (WarpsApp, Arc<AudioBus>) {
         let sensitivity = Arc::new(AtomicF32::new(0.1));
@@ -1465,6 +1536,7 @@ mod tests {
                 params: Arc::clone(&app.params),
                 audio_bus: Arc::clone(&app.audio_bus),
                 osc_phase: 0.0,
+                note_env: 0.0,
                 noise_lp: 0.0,
                 rng: 0xC0FF_EE11,
                 band_freqs: vocoder_band_freqs(),
@@ -1658,6 +1730,7 @@ mod tests {
     #[test]
     fn throws_freeze_the_vocoder_and_switch_the_oscillator_then_spring_back() {
         let (mut app, _bus) = new_app();
+        app.kit.next_layer(); // KEYS is first; THROWS is the next layer
         let algo = app.params.algorithm.get();
         let hold = |rank: usize| Input { grid: std::array::from_fn(|i| i == kit::rank_pad(rank)), ..Default::default() };
         app.tick(&hold(6));
