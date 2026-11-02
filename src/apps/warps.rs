@@ -938,6 +938,23 @@ impl App for WarpsApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if let Some(col) = self.play_column() {
+            let v = self.output_visual();
+            let trace = crate::app::resample_trace(&v.output_trace, 240);
+            let (level, level_text) = crate::app::trace_level(&trace);
+            return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+                kicker: "CROSS-MODULATOR".into(),
+                title: v.algorithm_name.clone(),
+                layer: col.layer,
+                trace,
+                tag_left: "OUTPUT".into(),
+                tag_right: if v.is_vocoder { "VOCODER" } else { "ALGORITHM" }.into(),
+                dials: col.dials,
+                footer: v.next_algorithm_name.map(|n| format!("\u{2192} {n}")).unwrap_or_default(),
+                level,
+                level_text,
+            });
+        }
         const PANEL_W: f32 = 260.0;
         const PANEL_H: f32 = 70.0;
         let v = self.output_visual();

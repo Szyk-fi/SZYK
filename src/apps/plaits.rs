@@ -1780,6 +1780,23 @@ impl App for PlaitsApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        // Playing: the Rove instrument screen. The menu keeps its own panel.
+        if let Some(col) = self.play_column() {
+            let (bank, led) = self.engine_bank_and_led();
+            let (peak, _rms) = self.level_meters();
+            return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+                kicker: format!("MACRO OSCILLATOR \u{B7} BANK {}", bank + 1),
+                title: self.engine_name().to_string(),
+                layer: col.layer,
+                trace: crate::app::resample_trace(&self.waveform_samples(), 240),
+                tag_left: format!("ENGINE {} / {}", bank * BANK_SIZE + led + 1, ENGINE_NAMES.len()),
+                tag_right: "SCOPE".into(),
+                dials: col.dials,
+                footer: format!("PITCH {}", self.detected_note_name()),
+                level: peak,
+                level_text: format!("{:.1} dB", self.params.peak_db.get()),
+            });
+        }
         let (engine_bank, engine_led) = self.engine_bank_and_led();
         let (analyzer_kind, analyzer_name) = self.analyzer_kind();
         let mut spectrum = Vec::new();

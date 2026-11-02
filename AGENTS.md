@@ -88,6 +88,12 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-02: Claude: Plaits, Clouds and Warps on the Rove instrument screen
+- Branch: claude/website-deploy
+- Changed: `src/apps/plaits.rs`, `clouds.rs`, `warps.rs` (`slint_extra` returns the Rove screen while playing; their menus keep their own panels), `src/app.rs` (shared helpers `resample_trace`, `trace_level`; shared file, Max decides), `examples/slint_home_live.rs` (removed the fixed Plaits/Clouds/Warps palettes so they follow the theme).
+- Status: stills checked; plaits, clouds, warps and registry audit tests pass.
+- Notes: Clouds and Warps graphs are flat without audio routed in. The Mutable apps' menus (R1) still show the old list/panels.
+- Request: none.
 ### 2026-11-02: Claude: Rove instrument screen for the Mutable module apps
 - Branch: claude/website-deploy
 - Changed: new `examples/slint_common/rove_screen.slint` (header, live graph, four dials, level meter), wired in `examples/slint_home_live.rs` as kind 47; `src/app.rs` (new `SlintExtra::Rove(RoveExtra)`, shared file, Max decides); `src/apps/mi_kit.rs` (`Scope` + `ScopeTap` record each module's real output; `Module::kicker`/`graph_history`; `MiApp::slint_extra` returns the Rove screen while playing, the old list in the menu); `tides/stages/peaks/marbles/streams.rs` set `graph_history` (two-second history instead of a scope). Rings, Braids and Elements use the scope. Also launcher/Home changes from earlier today (single-click tiles, category slider).

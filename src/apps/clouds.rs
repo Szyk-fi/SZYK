@@ -574,6 +574,25 @@ impl App for CloudsApp {
         self.windowed_rows(visible)
     }
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if let Some(col) = self.play_column() {
+            let mode = self.params.playback_mode.load(Ordering::Relaxed) as usize % PLAYBACK_MODE_NAMES.len();
+            let raw: Vec<f32> = self.params.monitor_history.lock().unwrap().iter().copied().collect();
+            let trace = crate::app::resample_trace(&raw, 240);
+            let (level, level_text) = crate::app::trace_level(&trace);
+            let frozen = self.params.freeze.load(Ordering::Relaxed);
+            return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+                kicker: "GRANULAR PROCESSOR".into(),
+                title: PLAYBACK_MODE_NAMES[mode].to_string(),
+                layer: col.layer,
+                trace,
+                tag_left: "OUTPUT".into(),
+                tag_right: if frozen { "FROZEN" } else { "LIVE" }.into(),
+                dials: col.dials,
+                footer: if frozen { "FREEZE ON".into() } else { String::new() },
+                level,
+                level_text,
+            });
+        }
         crate::app::SlintExtra::Clouds(self.output_visual(60))
     }
 

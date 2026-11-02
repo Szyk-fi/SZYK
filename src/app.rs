@@ -558,6 +558,23 @@ pub enum SlintExtra {
     Rove(RoveExtra),
 }
 
+/// `raw` squeezed or stretched to `n` points for the Rove graph.
+#[allow(dead_code)]
+pub fn resample_trace(raw: &[f32], n: usize) -> Vec<f32> {
+    if raw.len() < 2 || n < 2 {
+        return Vec::new();
+    }
+    (0..n).map(|i| raw[(i * (raw.len() - 1) / (n - 1)).min(raw.len() - 1)].clamp(-1.0, 1.0)).collect()
+}
+
+/// A level meter reading for a trace: 0..1 over -48..0 dB, and its text.
+#[allow(dead_code)]
+pub fn trace_level(trace: &[f32]) -> (f32, String) {
+    let peak = trace.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
+    (((db + 48.0) / 48.0).clamp(0.0, 1.0), format!("{db:.1} dB"))
+}
+
 /// The Rove instrument screen (examples/slint_common/rove_screen.slint): the
 /// same layout for every app that adopts it. All of it is live state.
 #[derive(Default, Clone)]
