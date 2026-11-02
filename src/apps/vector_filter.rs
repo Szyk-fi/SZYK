@@ -329,6 +329,46 @@ impl App for VectorFilterApp {
         }
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if !self.kit.menu {
+            // The Rove screen: the filter's response as set (cutoff, resonance,
+            // the mode's shape), the cutoff in the accent, the output behind it.
+            let xyz = self.xyz();
+            let mode = self.p.mode.load(Ordering::Relaxed);
+            let (cut, res, drive) = (xyz[0], xyz[1], xyz[2]);
+            let curve: Vec<[f32; 2]> = (0..=120)
+                .map(|i| {
+                    let x = i as f32 / 120.0;
+                    let d = x - cut;
+                    let peak = res * 0.85 * (-d * d * 90.0).exp();
+                    let base = match mode {
+                        0 => 1.0 / (1.0 + (d.max(0.0) * 9.0).powi(2)),
+                        2 => 1.0 / (1.0 + ((-d).max(0.0) * 9.0).powi(2)),
+                        _ => (-d * d * 30.0).exp(),
+                    };
+                    [x, (base * 0.6 + peak + drive * 0.15).clamp(0.0, 1.0)]
+                })
+                .collect();
+            let col = self.kit.column(self);
+            let enabled = self.p.enabled.load(Ordering::Relaxed);
+            let wave = self.p.wave.lock().unwrap().clone();
+            let peak = wave.iter().fold(0.0f32, |m, v| m.max(v.abs())).clamp(0.0, 1.0);
+            return SlintExtra::Rove(crate::app::RoveExtra {
+                graph: 37,
+                curve,
+                curve_hi: [cut, -1.0],
+                trace: wave,
+                kicker: "VECTOR FILTER".into(),
+                title: format!("{}{}", MODES[mode], if enabled { "" } else { " \u{B7} bypassed" }),
+                layer: col.layer,
+                tag_left: self.bus.source_name(self.p.source.load(Ordering::Relaxed)).to_uppercase(),
+                tag_right: format!("CUT {:.0}% \u{B7} RES {:.0}% \u{B7} DRIVE {:.0}%", cut * 100.0, res * 100.0, drive * 100.0),
+                dials: col.dials,
+                footer: self.kit_line(),
+                level: peak,
+                level_text: if enabled { "ON".into() } else { "BYPASS".into() },
+                ..Default::default()
+            });
+        }
         SlintExtra::VectorFilter(VectorFilterExtra {
             xyz: self.xyz().to_vec(),
             wave: self.p.wave.lock().unwrap().clone(),

@@ -837,6 +837,28 @@ impl App for TuringMachineApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if !self.kit.menu {
+            // The Rove screen: the shift register as a ring of bits, the write
+            // point in the accent, the CV it makes as the level.
+            let v = self.output_visual();
+            let col = self.kit.column(self);
+            return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+                graph: 36,
+                curve: v.bits.iter().enumerate().map(|(i, b)| [i as f32, *b as u8 as f32]).collect(),
+                curve_hi: [v.active_len as f32, v.write_index as f32],
+                extras: vec![vec![v.cv.clamp(0.0, 1.0), v.pulse as u8 as f32, v.keep_probability]],
+                kicker: "SHIFT REGISTER".into(),
+                title: format!("{} steps \u{B7} {}", v.active_len, self.locks_label(self.params.locks.get().clamp(0.0, 1.0))),
+                layer: col.layer,
+                tag_left: if v.double_locked { "LOCKED".into() } else if v.inverted_feedback { "INVERTED".into() } else { format!("KEEP {:.0}%", v.keep_probability * 100.0) },
+                tag_right: if v.pulse { "PULSE".into() } else { String::new() },
+                dials: col.dials,
+                footer: self.kit_line(),
+                level: v.cv.clamp(0.0, 1.0),
+                level_text: format!("CV {:.2}", v.cv),
+                ..Default::default()
+            });
+        }
         let v = self.output_visual();
         crate::app::SlintExtra::TuringMachine(crate::app::TuringMachineExtra {
             bits: v.bits,

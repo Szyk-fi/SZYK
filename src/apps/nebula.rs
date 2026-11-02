@@ -803,7 +803,32 @@ impl App for NebulaApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        crate::app::SlintExtra::Nebula(self.arena_visual())
+        if self.kit.menu {
+            return crate::app::SlintExtra::None;
+        }
+        // The Rove screen: the arena as it is, wells as rings (the lit one in
+        // the accent), every particle a dot sized by its speed.
+        let v = self.arena_visual();
+        let col = self.kit.column(self);
+        let running = self.params.running.load(Ordering::Relaxed);
+        let active = v.wells.iter().filter(|w| w.2).count();
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 34,
+            extras: v.wells.iter().map(|(x, y, active, lit)| vec![*x, *y, *active as u8 as f32, *lit as u8 as f32]).collect(),
+            grains: v.particles.iter().map(|(x, y, speed)| [*x, *y, *speed, 0.0]).collect(),
+            kicker: "GRAVITY SEQUENCER".into(),
+            title: format!("{} particles \u{B7} {} wells", v.particles.len(), active),
+            layer: col.layer,
+            tag_left: if running { "ORBITING".into() } else { "STOPPED".into() },
+            tag_right: format!("GRAVITY {:.2}", self.params.gravity.get()),
+            dials: col.dials,
+            footer: self.kit_line(),
+            level: 0.0,
+            level_text: String::new(),
+            picture_height: 180,
+            tall: true,
+            ..Default::default()
+        })
     }
 
     fn running(&self) -> Option<bool> {

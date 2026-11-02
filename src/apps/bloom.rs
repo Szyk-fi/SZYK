@@ -2297,7 +2297,32 @@ impl App for BloomApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        crate::app::SlintExtra::Bloom(self.bloom_visual())
+        if self.kit.menu {
+            return crate::app::SlintExtra::None;
+        }
+        // The Rove screen: the shape's orbits as they are, outer trigger
+        // dots on the ring, inner note dots at their radius, the ones that
+        // just fired in the accent.
+        let v = self.bloom_visual();
+        let col = self.kit.column(self);
+        let mut grains: Vec<[f32; 4]> = v.outer.iter().map(|(x, y, active, lit)| [*x, *y, if *active { 1.0 } else { 0.5 }, if *lit { 1.0 } else { 0.0 }]).collect();
+        grains.extend(v.inner.iter().map(|(x, y, lit, frac)| [*x, *y, -(*frac).max(0.05), if *lit { 1.0 } else { 0.0 }]));
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 38,
+            grains,
+            kicker: "ORBITAL SEQUENCER".into(),
+            title: format!("Shape {} \u{B7} {}", v.shape_index + 1, v.pattern_name),
+            layer: col.layer,
+            tag_left: if v.running { "RUNNING".into() } else { "STOPPED".into() },
+            tag_right: format!("{} TRIGGERS \u{B7} {} NOTES", v.outer.len(), v.inner.len()),
+            dials: col.dials,
+            footer: self.kit_line(),
+            level: 0.0,
+            level_text: String::new(),
+            picture_height: 180,
+            tall: true,
+            ..Default::default()
+        })
     }
 
     /// Reflects/controls whichever shape is currently focused (the

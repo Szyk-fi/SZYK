@@ -4042,6 +4042,102 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
                 rect(&mut fill, 8.0 + g[0] * (744.0 - w), 8.0 + g[1] * 116.0 - h / 2.0, w, h);
             }
         }
+        34 => {
+            // Nebula: the arena. Wells as rings (active ones solid, the one that
+            // just fired in the accent), particles as dots sized by speed.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let (cx, cy, rad) = (380.0, h / 2.0, h / 2.0 - 10.0);
+            let ring = |s: &mut String, x: f32, y: f32, rr: f32| {
+                let _ = write!(s, "M {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} Z ", x - rr, y, x + rr, y, x - rr, y);
+            };
+            ring(&mut dim, cx, cy, rad);
+            for w in &r.extras {
+                if w.len() < 4 { continue; }
+                let (x, y) = (cx + w[0] * rad, cy + w[1] * rad);
+                if w[3] > 0.5 { ring(&mut accent, x, y, 10.0); } else if w[2] > 0.5 { ring(&mut stroke, x, y, 9.0); } else { ring(&mut dim, x, y, 7.0); }
+            }
+            for g in grains {
+                let (x, y) = (cx + g[0] * rad, cy + g[1] * rad);
+                let rr = 1.5 + g[2] * 3.0;
+                ring(&mut fill, x, y, rr);
+            }
+        }
+        35 => {
+            // Singularity: the chaos value's spiral path, its newest point in the accent.
+            let pts: Vec<(f32, f32)> = r.curve.iter().map(|p| (380.0 + p[0] * 150.0, 80.0 + p[1] * 70.0)).collect();
+            for (i, (x, y)) in pts.iter().enumerate() {
+                let _ = write!(if i + 1 == pts.len() { &mut stroke } else { &mut dim }, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+            }
+            if let Some(&(x, y)) = pts.last() {
+                let _ = write!(accent, "M {:.1} {y:.1} A 6 6 0 1 0 {:.1} {y:.1} A 6 6 0 1 0 {:.1} {y:.1} Z ", x - 6.0, x + 6.0, x - 6.0);
+            }
+            dim.push_str("M 380 10 L 380 150 M 230 80 L 530 80 ");
+        }
+        36 => {
+            // Turing Machine: the register as a ring of bits (set bits filled,
+            // the loop's bits bright, the rest faint), the write point in the
+            // accent, the pulse as a flash in the middle.
+            let dot = |s: &mut String, x: f32, y: f32, rr: f32| {
+                let _ = write!(s, "M {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} Z ", x - rr, y, x + rr, y, x - rr, y);
+            };
+            let len = r.curve_hi[0].max(1.0);
+            let (cx, cy, rad) = (380.0, 80.0, 62.0);
+            for p in &r.curve {
+                let i = p[0];
+                let a = std::f32::consts::TAU * i / 16.0 - std::f32::consts::FRAC_PI_2;
+                let (x, y) = (cx + rad * a.cos(), cy + rad * a.sin());
+                let in_loop = i < len;
+                if p[1] > 0.5 { dot(if in_loop { &mut fill } else { &mut dim }, x, y, if in_loop { 7.0 } else { 4.0 }); } else { dot(if in_loop { &mut stroke } else { &mut dim }, x, y, if in_loop { 5.0 } else { 2.5 }); }
+            }
+            let a = std::f32::consts::TAU * r.curve_hi[1] / 16.0 - std::f32::consts::FRAC_PI_2;
+            dot(&mut accent, cx + (rad + 14.0) * a.cos(), cy + (rad + 14.0) * a.sin(), 3.0);
+            if let Some(e) = r.extras.first() {
+                if e.get(1).copied().unwrap_or(0.0) > 0.5 { dot(&mut fill, cx, cy, 10.0); } else { dot(&mut dim, cx, cy, 10.0); }
+                // The CV as a bar on the right, the keep probability on the left.
+                let cv = e.first().copied().unwrap_or(0.0);
+                rect(&mut fill, 700.0, 150.0 - cv * 140.0, 14.0, cv * 140.0);
+                dim.push_str("M 700 10 L 700 150 L 714 150 L 714 10 Z ");
+            }
+        }
+        37 => {
+            // Vector Filter: the response as set, filled; the cutoff in the
+            // accent; the output's waveform faint behind.
+            for (i, v) in trace.iter().enumerate() {
+                let _ = write!(dim, "{} {:.1} {:.1} ", if i == 0 { "M" } else { "L" }, i as f32 * 760.0 / (n - 1) as f32, 80.0 - (v * gain).clamp(-1.0, 1.0) * 60.0);
+            }
+            let pts: Vec<(f32, f32)> = r.curve.iter().map(|p| (p[0] * 760.0, 152.0 - p[1] * 140.0)).collect();
+            if !pts.is_empty() {
+                let _ = write!(fill, "M 0 152 ");
+                for (x, y) in &pts { let _ = write!(fill, "L {x:.1} {y:.1} "); }
+                let _ = write!(fill, "L 760 152 Z ");
+                for (i, (x, y)) in pts.iter().enumerate() { let _ = write!(stroke, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" }); }
+            }
+            if r.curve_hi[0] >= 0.0 {
+                let px = r.curve_hi[0].clamp(0.0, 1.0) * 760.0;
+                let _ = write!(accent, "M {px:.1} 6 L {px:.1} 154 ");
+            }
+        }
+        38 => {
+            // Anemone: the shape's ring with its trigger dots, the note dots at
+            // their orbits inside; whatever just fired in the accent.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let (cx, cy, rad) = (380.0, h / 2.0, h / 2.0 - 10.0);
+            let dot = |s: &mut String, x: f32, y: f32, rr: f32| {
+                let _ = write!(s, "M {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} Z ", x - rr, y, x + rr, y, x - rr, y);
+            };
+            dot(&mut dim, cx, cy, rad);
+            for g in grains {
+                let (x, y) = (cx + g[0] * rad, cy + g[1] * rad);
+                if g[2] > 0.0 {
+                    // Outer trigger: solid when active, outlined when not.
+                    if g[3] > 0.5 { dot(&mut accent, x, y, 6.0); } else if g[2] > 0.75 { dot(&mut fill, x, y, 5.0); } else { dot(&mut stroke, x, y, 4.0); }
+                } else {
+                    let frac = -g[2];
+                    dot(&mut dim, cx, cy, rad * frac);
+                    if g[3] > 0.5 { dot(&mut accent, x, y, 5.0); } else { dot(&mut fill, x, y, 3.5); }
+                }
+            }
+        }
         31 => {
             // Orbit: the 16 pads around an orbit, a gate lit as a filled dot, the
             // beat in the accent; the output faint behind it.

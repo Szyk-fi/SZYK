@@ -840,7 +840,31 @@ impl App for PamsApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        crate::app::SlintExtra::Pams(self.channel_monitor())
+        if self.kit.menu {
+            return crate::app::SlintExtra::None;
+        }
+        // The Rove screen: every channel's last two seconds on one scale, the
+        // chosen one bright, like CV Tools.
+        let c = self.last_channel;
+        let col = self.kit.column(self);
+        let lane = |i: usize| -> Vec<f32> { self.params.channels[i].monitor_history.lock().map(|h| h.iter().map(|v| v.clamp(-1.0, 1.0)).collect()).unwrap_or_default() };
+        let ch = &self.params.channels[c];
+        let value = ch.monitor.get();
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 11,
+            extras: (0..NUM_CHANNELS).filter(|&i| i != c).map(lane).collect(),
+            trace: lane(c),
+            kicker: "CLOCK & MODULATION".into(),
+            title: format!("Channel {} \u{B7} {}", c + 1, SHAPE_NAMES[ch.shape.load(Ordering::Relaxed) as usize % SHAPE_NAMES.len()]),
+            layer: col.layer,
+            tag_left: format!("{:.0} BPM \u{B7} {}", self.params.bpm.get(), CLOCK_MODS[ch.clock_mod.load(Ordering::Relaxed) % CLOCK_MODS.len()].0),
+            tag_right: self.target_name(ch.target.load(Ordering::Relaxed)).to_uppercase(),
+            dials: col.dials,
+            footer: self.kit_line(),
+            level: value.abs().clamp(0.0, 1.0),
+            level_text: format!("{value:+.2}"),
+            ..Default::default()
+        })
     }
 
     fn tick(&mut self, input: &Input) {

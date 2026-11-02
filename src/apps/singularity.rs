@@ -163,6 +163,8 @@ impl Params {
 }
 
 pub struct SingularityApp {
+    /// The chaos value's recent path, for the screen.
+    trail: std::collections::VecDeque<[f32; 2]>,
     params: Arc<Params>,
     sensitivity: Arc<AtomicF32>,
     nav_speed: Arc<AtomicF32>,
@@ -231,6 +233,7 @@ const SINGULARITY_FLASH: Rgb565 = Rgb565::new(25, 63, 12);
 impl SingularityApp {
     pub fn new(sensitivity: Arc<AtomicF32>, nav_speed: Arc<AtomicF32>, modbus: Arc<ModBus>, audio_bus: Arc<AudioBus>, mixer_bus: Arc<MixerBus>) -> Self {
         Self {
+            trail: std::collections::VecDeque::with_capacity(161),
             params: Arc::new(Params::new(&modbus, &audio_bus, &mixer_bus)),
             sensitivity,
             nav_speed,
@@ -503,7 +506,31 @@ impl App for SingularityApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        crate::app::SlintExtra::Orbit(self.orbit_visual())
+        if self.kit.menu {
+            return crate::app::SlintExtra::None;
+        }
+        // The Rove screen: the chaos value's path as it spirals, the last
+        // position in the accent.
+        let v = self.orbit_visual();
+        self.trail.push_back([v.x, v.y]);
+        if self.trail.len() > 160 {
+            self.trail.pop_front();
+        }
+        let col = self.kit.column(self);
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 35,
+            curve: self.trail.iter().copied().collect(),
+            kicker: "ALIEN PROCESS".into(),
+            title: MODE_NAMES[self.params.mode.load(Ordering::Relaxed) as usize % MODE_NAMES.len()].to_string(),
+            layer: col.layer,
+            tag_left: format!("CHAOS {:.3}", v.value),
+            tag_right: format!("MIX {:.0}%", self.params.mix.get() * 100.0),
+            dials: col.dials,
+            footer: self.kit_line(),
+            level: self.params.mix.get().clamp(0.0, 1.0),
+            level_text: format!("{:.0}%", self.params.mix.get() * 100.0),
+            ..Default::default()
+        })
     }
 
     fn tick(&mut self, input: &Input) {
