@@ -10,8 +10,8 @@ export component LauncherPanel inherits Rectangle {
     callback category-picked(int); callback open-app(int);
     background:#0b0b0c;
     HorizontalLayout {spacing:18px;padding-top:7px;padding-bottom:9px;
-        ScrollView { width:150px;
-        VerticalLayout {spacing:2px;
+        HorizontalLayout { width:168px; spacing:6px;
+        VerticalLayout {width:146px;spacing:2px;
             for name[i] in ["ALL APPS","INSTRUMENTS","EFFECTS","SEQUENCING","LIBRARY","UTILITIES","AI","KIDS","CV TOOLS","RECENT"] : Rectangle {
                 height:31px;border-radius:4px;background:root.category==i?root.accent:#ffffff08;
                 Text {x:12px;text:name;color:root.category==i?#0b0b0c:#d8d8dc;font-size:14px;letter-spacing:0.5px;font-weight:root.category==i?700:500;vertical-alignment:center;}
@@ -19,6 +19,23 @@ export component LauncherPanel inherits Rectangle {
             }
             Rectangle {vertical-stretch:1;}
             Text {text:root.total+" INSTALLED";color:#9a9aa2;font-size:13px;height:20px;}
+        }
+        // Category slider: the handle sits on the current category; drag or tap to change it.
+        Rectangle {
+            width:16px; background:#ffffff0c; border-radius:6px;
+            Rectangle {
+                x:3px; y:3px; width:10px; height:parent.height - 6px - 20px;
+                background:#3a3a42; border-radius:5px;
+                Rectangle {
+                    width:10px; border-radius:5px; background:root.accent;
+                    height:parent.height / 10;
+                    y:parent.height * root.category / 10;
+                }
+            }
+            TouchArea {
+                pointer-event(event) => { if event.kind == PointerEventKind.down { root.category-picked(max(0, min(9, floor((self.mouse-y - 3px) / ((self.height - 26px) / 10))))); } }
+                moved => { if self.pressed { root.category-picked(max(0, min(9, floor((self.mouse-y - 3px) / ((self.height - 26px) / 10))))); } }
+            }
         }
         }
         HorizontalLayout { spacing: 3px;
@@ -56,15 +73,15 @@ export component LauncherPanel inherits Rectangle {
         }
         }
             scroll-rail := Rectangle {
-                width: 38px; background: #ffffff0c; border-radius: 6px;
+                width: 26px; background: #ffffff08; border-radius: 5px;
                 Rectangle {
-                    x: 7px; y: 27px; width: 24px; height: parent.height - 27px;
-                    background: #3a3a42; border-radius: 8px;
+                    x: 8px; y: 27px; width: 10px; height: parent.height - 27px;
+                    background: #2a2a30; border-radius: 5px;
                     Rectangle {
-                        width: 24px;
+                        width: 10px;
                         height: min(parent.height, max(32px, parent.height * root.names.length / max(1, root.count)));
                         y: (parent.height - self.height) * root.offset / max(1, root.count - root.names.length);
-                        background: root.accent; border-radius: 8px;
+                        background: root.accent; border-radius: 5px;
                     }
                 }
                 TouchArea {
