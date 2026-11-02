@@ -462,6 +462,46 @@ impl Chordsmith {
     }
 }
 
+impl Chordsmith {
+    /// One step of a row, by a knob or a dial.
+    fn edit_row(&mut self, r: Row, delta: i32) {
+        if delta == 0 {
+            return;
+        }
+        let d = delta.signum();
+        let bump = |a: &AtomicUsize, n: usize| a.store((a.load(Ordering::Relaxed) as i32 + d).rem_euclid(n as i32) as usize, Ordering::Relaxed);
+        match r {
+            Row::InstSetting(i) => self.route.adjust(i, d),
+            Row::Plays => self.route.step(d),
+            Row::Sound => bump(&self.s.tone, TONES.len()),
+            Row::Key => {
+                self.key = (self.key + d).rem_euclid(12);
+                self.voicing.clear();
+            }
+            Row::Mode => self.minor = !self.minor,
+            Row::Style => bump(&self.s.style, STYLES.len()),
+            Row::Strum => self.s.strum_ms.set((self.s.strum_ms.get() + d as f32 * 4.0).clamp(4.0, 120.0)),
+            Row::Tempo => self.s.tempo.set((self.s.tempo.get() + d as f32 * 2.0).clamp(40.0, 220.0)),
+            Row::Bass => self.bass = (self.bass as i32 + d).rem_euclid(3) as usize,
+        }
+    }
+
+    /// The four dials of the screen: what shapes how a chord is played.
+    fn dial_rows() -> [Row; 4] {
+        [Row::Style, Row::Strum, Row::Tempo, Row::Bass]
+    }
+
+    fn dial_norm(&self, r: Row) -> f32 {
+        match r {
+            Row::Style => self.s.style.load(Ordering::Relaxed) as f32 / (STYLES.len() - 1) as f32,
+            Row::Strum => (self.s.strum_ms.get() - 4.0) / 116.0,
+            Row::Tempo => (self.s.tempo.get() - 40.0) / 180.0,
+            Row::Bass => self.bass as f32 / 2.0,
+            _ => 0.0,
+        }
+    }
+}
+
 /// Pad index (row 0 top) -> degree, for the bottom two rows.
 fn pad_degree(p: usize) -> Option<usize> {
     match p {
@@ -477,17 +517,38 @@ impl App for Chordsmith {
     fn needs_background_audio(&self) -> bool {
         self.route.external() && self.current.is_some()
     }
+    fn instrument_settings(&self) -> Vec<crate::app::Setting> {
+        ROWS.iter().map(|r| crate::app::Setting { label: self.label(*r), value: self.value(*r) }).collect()
+    }
+    fn adjust_setting(&mut self, index: usize, delta: i32) {
+        if let Some(r) = ROWS.get(index).copied() {
+            self.edit_row(r, delta);
+        }
+    }
     fn slint_extra(&mut self) -> SlintExtra {
-        let labels=(0..16).map(|p|match pad_degree(p){
-            Some(d)=>{let (root,iv)=build(self.key,self.minor,d,[false;8]);format!("{} {}",self.numeral(d),name(root,&iv,[false;8]))},
-            None=>MOD_NAMES[p].to_string(),
-        }).collect();
-        let levels=(0..16).map(|p| if self.prev_pads[p] {1.}else{0.}).collect();
-        SlintExtra::Studio(crate::app::StudioExtra {
-            kind:2,title:self.current.as_ref().map_or_else(||"Play a chord".into(),|c|c.2.clone()),
-            subtitle:format!("{} {}",kit::note_name(self.key),if self.minor{"minor"}else{"major"}),
-            detail:format!("{} · {}",self.value(Row::Plays),self.value(Row::Style)),
-            labels,values:Vec::new(),levels,wave:Vec::new(),points:if self.current.is_some(){self.voicing.iter().map(|n|*n as f32).collect()}else{Vec::new()},progress:0.,peak:0.,
+        // The Rove screen: the chord on a keyboard (its notes lit, the root in
+        // the accent), the four dials that shape how it plays.
+        let focus = self.rows().get(self.row).copied();
+        let dials = Self::dial_rows()
+            .iter()
+            .map(|r| crate::app::PlayDial { label: self.label(*r), value: self.value(*r), norm: self.dial_norm(*r).clamp(0.0, 1.0), knob: if focus == Some(*r) { 2 } else { 0 } })
+            .collect();
+        let chord = self.current.as_ref().map(|c| c.2.clone());
+        let root = self.current.as_ref().map(|c| build(self.key, self.minor, c.0, c.1).0);
+        SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 39,
+            curve: self.voicing.iter().map(|n| [*n as f32, 1.0]).collect(),
+            curve_hi: [root.map(|r| r as f32).unwrap_or(-1.0), -1.0],
+            kicker: "CHORD INSTRUMENT".into(),
+            title: chord.clone().unwrap_or_else(|| "Play a chord".into()),
+            layer: "CHORDS".into(),
+            tag_left: format!("{} {}", kit::note_name(self.key), if self.minor { "MINOR" } else { "MAJOR" }).to_uppercase(),
+            tag_right: format!("PLAYS {}", self.value(Row::Plays)).to_uppercase(),
+            dials,
+            footer: format!("{} \u{B7} {}", self.value(Row::Sound), self.value(Row::Style)),
+            level: if self.current.is_some() { 1.0 } else { 0.0 },
+            level_text: chord.map(|_| format!("{} NOTES", self.voicing.len())).unwrap_or_default(),
+            ..Default::default()
         })
     }
     fn slint_selected(&self)->usize {self.row}
@@ -540,23 +601,9 @@ impl App for Chordsmith {
             self.row = (self.row as i32 + input.navigation_steps).clamp(0, self.rows().len() as i32 - 1) as usize;
         }
         if input.knob2 != 0 {
-            let d = input.knob2.signum();
-            let bump = |a: &AtomicUsize, n: usize| a.store((a.load(Ordering::Relaxed) as i32 + d).rem_euclid(n as i32) as usize, Ordering::Relaxed);
             let rows = self.rows();
-            match rows[self.row.min(rows.len() - 1)] {
-                Row::InstSetting(i) => self.route.adjust(i, d),
-                Row::Plays => self.route.step(d),
-                Row::Sound => bump(&self.s.tone, TONES.len()),
-                Row::Key => {
-                    self.key = (self.key + d).rem_euclid(12);
-                    self.voicing.clear();
-                }
-                Row::Mode => self.minor = !self.minor,
-                Row::Style => bump(&self.s.style, STYLES.len()),
-                Row::Strum => self.s.strum_ms.set((self.s.strum_ms.get() + d as f32 * 4.0).clamp(4.0, 120.0)),
-                Row::Tempo => self.s.tempo.set((self.s.tempo.get() + d as f32 * 2.0).clamp(40.0, 220.0)),
-                Row::Bass => self.bass = (self.bass as i32 + d).rem_euclid(3) as usize,
-            }
+            let r = rows[self.row.min(rows.len() - 1)];
+            self.edit_row(r, input.knob2);
         }
     }
 
@@ -656,9 +703,9 @@ mod tests {
         let mut c=Chordsmith::new(Sound::detached(),None);
         let mut processor=c.audio_processor().unwrap();
         c.slint_pointer_pick(3002.,12.);c.tick(&Input::default());
-        let SlintExtra::Studio(view)=c.slint_extra() else {panic!("native harmony panel")};
-        assert_eq!(view.labels.len(),16);assert_eq!(view.levels[12],1.);
-        assert!(c.current.is_some());assert!(!view.points.is_empty());
+        let SlintExtra::Rove(view)=c.slint_extra() else {panic!("the Rove screen")};
+        assert_eq!(view.dials.len(),4);assert_eq!(view.graph,39);
+        assert!(c.current.is_some());assert!(!view.curve.is_empty(),"the chord's notes are on the keys");
         assert!(energy(&render(&mut processor,20))>0.001);
         c.tick(&Input{navigation_steps:2,..Default::default()});assert_eq!(c.slint_selected(),2);
         c.slint_pointer_pick(3003.,12.);c.tick(&Input::default());assert!(c.current.is_none());

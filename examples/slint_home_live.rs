@@ -3844,9 +3844,17 @@ fn model_matches<T: Clone + PartialEq + 'static>(model: &slint::ModelRc<T>, valu
 // Shared play dials expose the same labels/order as instrument settings.
 // Use the app's existing edit API, preserving ranges, quantization and side effects.
 fn edit_play_dial(app: &mut dyn app::App, dial: i32, delta: i32) -> bool {
-    let Some(column)=app.play_column() else { return false; };
-    let Some(dial)=column.dials.get(dial as usize) else { return false; };
-    let Some(index)=app.instrument_settings().iter().position(|setting|setting.label==dial.label) else { return false; };
+    // The dial's label names the setting; an app without a play column
+    // (one that builds its Rove screen by hand) is asked for its dials.
+    let label = match app.play_column() {
+        Some(column) => column.dials.get(dial as usize).map(|d| d.label.clone()),
+        None => match app.slint_extra() {
+            app::SlintExtra::Rove(r) => r.dials.get(dial as usize).map(|d| d.label.clone()),
+            _ => None,
+        },
+    };
+    let Some(label) = label else { return false; };
+    let Some(index)=app.instrument_settings().iter().position(|setting|setting.label==label) else { return false; };
     app.adjust_setting(index,delta);
     true
 }
@@ -4040,6 +4048,40 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
                 let w = 6.0 + g[2] * 70.0;
                 let h = 3.0 + g[3] * 14.0;
                 rect(&mut fill, 8.0 + g[0] * (744.0 - w), 8.0 + g[1] * 116.0 - h / 2.0, w, h);
+            }
+        }
+        39 => {
+            // Chordsmith: three octaves of keys (C2..B4), the chord's notes
+            // filled, its root in the accent.
+            const LOW: i32 = 36;
+            let white = |n: i32| !matches!(n.rem_euclid(12), 1 | 3 | 6 | 8 | 10);
+            let mut wx = 0;
+            let mut key_x = std::collections::HashMap::new();
+            for n in LOW..LOW + 36 {
+                if white(n) { key_x.insert(n, wx as f32 * 36.0); wx += 1; }
+            }
+            let lit: Vec<i32> = r.curve.iter().map(|p| p[0] as i32).collect();
+            let root = r.curve_hi[0] as i32;
+            // White keys first, then the black ones over them.
+            let (top, bottom, black_bottom) = (28.0, 152.0, 104.0);
+            for n in LOW..LOW + 36 {
+                if !white(n) { continue; }
+                let x = key_x[&n] + 2.0;
+                if lit.contains(&n) { rect(&mut fill, x, top, 32.0, bottom - top); }
+                if root == n { let _ = write!(accent, "M {x:.1} {bottom:.1} L {:.1} {bottom:.1} ", x + 32.0); }
+                let _ = write!(dim, "M {x:.1} {top:.1} L {x:.1} {bottom:.1} L {:.1} {bottom:.1} L {:.1} {top:.1} Z ", x + 32.0, x + 32.0);
+            }
+            // Black keys: hatched dark, solid when lit.
+            for n in LOW..LOW + 36 {
+                if white(n) { continue; }
+                let x = key_x[&(n - 1)] + 26.0;
+                if lit.contains(&n) {
+                    rect(&mut fill, x, top, 20.0, black_bottom - top);
+                } else {
+                    for k in 0..7 { let kx = x + 1.5 + k as f32 * 2.9; let _ = write!(dim, "M {kx:.1} {top:.1} L {kx:.1} {black_bottom:.1} "); }
+                }
+                let _ = write!(stroke, "M {x:.1} {top:.1} L {x:.1} {black_bottom:.1} L {:.1} {black_bottom:.1} L {:.1} {top:.1} Z ", x + 20.0, x + 20.0);
+                if root == n { let _ = write!(accent, "M {x:.1} {black_bottom:.1} L {:.1} {black_bottom:.1} ", x + 20.0); }
             }
         }
         34 => {
