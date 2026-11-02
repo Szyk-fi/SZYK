@@ -1,0 +1,103 @@
+// The Rove Home: eight tiles, four across and two down. Each tile is a real
+// destination (see `home_tile_action` in slint_home_live.rs); the focused one
+// takes the accent, everything else stays quiet. D-pad moves, OK opens.
+
+component TileIcon {
+    in property <int> kind;
+    in property <color> ink;
+    width: 40px;
+    height: 40px;
+
+    // Outlined strokes per tile kind.
+    property <[string]> outlines: [
+        "M17 3 L25 3 L25 11 L17 11 Z M3 17 L11 17 L11 25 L3 25 Z M17 17 L25 17 L25 25 L17 25 Z",
+        "M2 5 L26 5 L26 23 L2 23 Z M9 5 L9 23 M14 5 L14 23 M19 5 L19 23",
+        "M6 3 L6 25 M14 3 L14 25 M22 3 L22 25",
+        "M3 11 L3 17 M8 7 L8 21 M13 3 L13 25 M18 8 L18 20 M23 11 L23 17",
+        "M14 3 L2 9 L14 15 L26 9 Z M2 15 L14 21 L26 15",
+        "M3 7 L10 7 L12 10 L25 10 L25 23 L3 23 Z",
+        "M3 8 L25 8 M3 20 L25 20",
+        "M14 10 A4 4 0 1 1 14 18 A4 4 0 1 1 14 10 Z M14 2 L14 6 M14 22 L14 26 M2 14 L6 14 M22 14 L26 14 M5.5 5.5 L8.3 8.3 M19.7 19.7 L22.5 22.5 M5.5 22.5 L8.3 19.7 M19.7 8.3 L22.5 5.5",
+    ];
+    // Filled blocks (the "key" or "fader" part of the glyph).
+    property <[string]> solids: [
+        "M3 3 L11 3 L11 11 L3 11 Z",
+        "M7 5 L11 5 L11 15 L7 15 Z M17 5 L21 5 L21 15 L17 15 Z",
+        "M3 16 L9 16 L9 20 L3 20 Z M11 7 L17 7 L17 11 L11 11 Z M19 12 L25 12 L25 16 L19 16 Z",
+        "",
+        "",
+        "",
+        "M6 5 L11 5 L11 11 L6 11 Z M17 17 L22 17 L22 23 L17 23 Z",
+        "",
+    ];
+
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 28;
+        viewbox-height: 28;
+        commands: root.outlines[root.kind];
+        stroke: root.ink;
+        stroke-width: 1.6px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+    }
+    if root.solids[root.kind] != "" : Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 28;
+        viewbox-height: 28;
+        commands: root.solids[root.kind];
+        fill: root.ink;
+    }
+}
+
+export component HomeTiles {
+    in property <int> selected: 0;
+    in property <color> accent: #FF5A1F;
+    in property <color> ink: #EDEDED;
+    in property <color> paper: #0B0B0C;
+    callback picked(int);
+    callback focused(int);
+
+    property <[string]> names: ["APPS", "KEYBOARD", "MIXER", "SAMPLES", "PROJECTS", "FILES", "TOOLS", "SYSTEM"];
+    in property <length> gap: 8px;
+    in property <length> pad: 18px;
+    property <length> tile-w: (root.width - 2 * root.pad - 3 * root.gap) / 4;
+    property <length> tile-h: (root.height - 2 * root.pad - root.gap) / 2;
+
+    for name[i] in root.names : Rectangle {
+        x: root.pad + mod(i, 4) * (root.tile-w + root.gap);
+        y: root.pad + floor(i / 4) * (root.tile-h + root.gap);
+        width: root.tile-w;
+        height: root.tile-h;
+        border-radius: 6px;
+        background: i == root.selected ? root.accent : #141416;
+        border-width: 1px;
+        border-color: i == root.selected ? root.accent : root.ink.with-alpha(0.12);
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 14px;
+            HorizontalLayout {
+                alignment: center;
+                TileIcon { kind: i; ink: i == root.selected ? root.paper : root.ink; }
+            }
+            Text {
+                text: name;
+                font-family: "JetBrains Mono";
+                font-size: 14px;
+                font-weight: 500;
+                letter-spacing: 2px;
+                color: i == root.selected ? root.paper : root.ink;
+                horizontal-alignment: center;
+            }
+        }
+        TouchArea {
+            clicked => {
+                if i == root.selected { root.picked(i); } else { root.focused(i); }
+            }
+        }
+    }
+}

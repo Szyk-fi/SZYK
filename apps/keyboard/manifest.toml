@@ -1,0 +1,7 @@
+id = "keyboard"
+name = "Keyboard"
+category = "instrument"
+description = "Play any app from the pads: scales, chords with strum, a tempo-synced arpeggiator, hold, and a synth of its own. Link it to any instrument."
+audio_outputs = ["Keyboard"]
+notes_in = true
+note_outputs = ["Keyboard"]

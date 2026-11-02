@@ -88,6 +88,12 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-02: Claude: Rove tile Home + Keyboard app
+- Branch: claude/website-deploy
+- Changed: `examples/slint_common/home_tiles.slint` (new: 4x2 tile grid with icons), `examples/slint_home_live.rs` (Home shows tiles: Apps, Keyboard, Mixer, Samples, Projects, Files, Tools, System; F-bar SETTINGS/APPS/RECENT; list view still reachable from Apps/Projects/Files/Tools), `src/apps/keyboard.rs` + `apps/keyboard/manifest.toml` (new Keyboard app: scales, chords with inversion/voicing/strum, tempo-synced arpeggiator with 8 patterns, hold, swing, probability, own synth, and it plays any linked instrument through the NoteBus).
+- Status: builds; 36 Keyboard tests plus the registry audit and manifest-sync tests pass; Home still checked at 800x480. Keyboard uses the generic parameter list screen for now (no bespoke Slint screen yet).
+- Notes: `apps/keyboard/manifest.toml` is a shared-file change (Max decides per change). No edits to app.rs, note_bus.rs or registry.rs.
+- Request: none.
 ### 2026-11-02: Claude: Rove UI redesign, first pass (shared chrome, launcher, default theme)
 - Branch: claude/website-deploy
 - Changed: `examples/slint_common/device_frame.slint` (new top bar: ROVE wordmark + app name + breadcrumb; mono hint row; F-bar with the active key filled in the accent; defaults accent #FF5A1F, bg #0B0B0C, ink #EDEDED; heights unchanged so apps' `body-height` assumptions hold), `examples/slint_common/launcher_panel.slint` (neutral palette, new `accent` property, accent-filled selection), `examples/slint_common/showcase.rs` (home palette for stills), `examples/slint_home_live.rs` (live-accent/bg/ink defaults), `src/theme.rs` (default accent/bg HSV + tests).

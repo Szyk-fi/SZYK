@@ -128,6 +128,38 @@ const APPS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/apps");
 /// The selected row stays in the app's existing window; no settings are dropped.
 const VISIBLE_ROWS: usize = 5;
 const HOME_VISIBLE_ROWS: usize = 6;
+const HOME_TILES: usize = 8;
+
+/// What a Home tile does. Every tile is a real destination: an installed app,
+/// a system role, or the launcher list filtered to a section.
+enum HomeTileAction { List(usize), App(&'static str), Role(app::SystemRole) }
+
+fn home_tile_action(tile: usize) -> HomeTileAction {
+    match tile {
+        0 => HomeTileAction::List(0),                       // Apps: the whole launcher
+        1 => HomeTileAction::App("Keyboard"),
+        2 => HomeTileAction::Role(app::SystemRole::Mixer),
+        3 => HomeTileAction::App("Chop"),                   // Samples: load, record, slice
+        4 => HomeTileAction::App("Session"),                // Projects: the song and its saved projects
+        5 => HomeTileAction::List(4),                       // Files: the Library section
+        6 => HomeTileAction::List(5),                       // Tools: the Utilities section
+        _ => HomeTileAction::Role(app::SystemRole::Settings),
+    }
+}
+
+/// The info line under the grid for the focused tile.
+fn home_tile_hint(tile: usize, installed: usize) -> String {
+    match tile {
+        0 => format!("APPS \u{B7} {installed} INSTALLED"),
+        1 => "KEYBOARD \u{B7} PLAY ANY APP, ARP, CHORDS, SCALES".into(),
+        2 => "MIXER \u{B7} LEVELS FOR EVERY INSTRUMENT".into(),
+        3 => "SAMPLES \u{B7} CHOP: LOAD, RECORD, SLICE".into(),
+        4 => "PROJECTS \u{B7} SESSION: SONGS, SCENES, SAVES".into(),
+        5 => "FILES \u{B7} YOUR LIBRARY OF SOUNDS AND RECORDINGS".into(),
+        6 => "TOOLS \u{B7} TEMPO, ROUTING, UTILITIES".into(),
+        _ => "SYSTEM \u{B7} AUDIO, CONTROLLERS, PREFERENCES".into(),
+    }
+}
 
 // A window of an app's own, beside the device's (App::popout): its picture,
 // with the keyboard forwarded to the app. O&C uses it, one per module.
@@ -171,6 +203,7 @@ slint::slint! {
     import { VectorFilterPanel } from "slint_common/vector_filter_panel.slint";
     import { SettingsPanel } from "slint_common/settings_panel.slint";
     import { LauncherPanel } from "slint_common/launcher_panel.slint";
+    import { HomeTiles } from "slint_common/home_tiles.slint";
     import { RetroPanel } from "slint_common/retro_panel.slint";
     import { NornsPanel } from "slint_common/norns_panel.slint";
     import { AtlasPanel } from "slint_common/atlas_panel.slint";
@@ -211,9 +244,9 @@ slint::slint! {
             { label: "", active: false },
             { label: "", active: false },
         ] : [
-            { label: root.on-home ? (root.has-settings ? "SETTINGS" : "—") : "HOME", active: false },
+            { label: root.on-home ? (root.home-tiles ? (root.has-settings ? "SETTINGS" : "—") : "BACK") : "HOME", active: false },
             {
-                label: root.on-home ? "CATEGORY" : root.grid-mode-label != "" ? "PADS: " + root.grid-mode-label : (root.midi-target-label != "" ? "DISARM" : root.pad-lock-available && !root.on-home ? "MIDI ARM" : "—"),
+                label: root.on-home ? (root.home-tiles ? "APPS" : "CATEGORY") : root.grid-mode-label != "" ? "PADS: " + root.grid-mode-label : (root.midi-target-label != "" ? "DISARM" : root.pad-lock-available && !root.on-home ? "MIDI ARM" : "—"),
                 active: root.grid-mode-label != "" ? root.grid-mode-label == "PAD" : root.midi-target-label != "",
             },
             { label: root.on-home ? "RECENT" : root.transport-action == "" ? "—" : "" + root.transport-action, active: !root.on-home && root.transport-label == "RUNNING" },
@@ -248,7 +281,7 @@ slint::slint! {
         in-out property <bool> has-mixer: true;
         in-out property <string> hint-text: "";
         hint-line: root.splash-active ? "" : root.hint-text;
-        function-enabled: [!root.splash-active && (!root.on-home || root.has-settings), !root.splash-active && (root.on-home || root.grid-mode-label != "" || root.pad-lock-available || root.midi-target-label != ""), !root.splash-active && (root.on-home || root.transport-action != ""), !root.splash-active && root.has-mixer];
+        function-enabled: [!root.splash-active && (!root.on-home || !root.home-tiles || root.has-settings), !root.splash-active && (root.on-home || root.grid-mode-label != "" || root.pad-lock-available || root.midi-target-label != ""), !root.splash-active && (root.on-home || root.transport-action != ""), !root.splash-active && root.has-mixer];
         // Which app pads/notes currently go to -- "" when nothing's
         // armed. Names the playing instrument while any app is edited.
         in-out property <string> midi-target-label: "";
@@ -272,6 +305,11 @@ slint::slint! {
         callback home-scroll-to(float);
         in-out property <int> home-offset: 0;
         callback home-category-picked(int); callback home-open(int);
+        // Home has two levels: the 4x2 tile grid, and (behind the Apps,
+        // Files and Tools tiles) the launcher list.
+        in-out property <bool> home-tiles: true;
+        in-out property <int> home-tile: 0;
+        callback home-tile-picked(int); callback home-tile-focused(int);
         in-out property <int> home-selected: 0;
         in-out property <bool> home-more-above: false;
         in-out property <bool> home-more-below: false;
@@ -1050,7 +1088,17 @@ slint::slint! {
             padding-top: self.retro-fullscreen ? 0px : 4px;
             spacing: self.retro-fullscreen ? 0px : 20px;
 
-            if root.on-home : LauncherPanel {
+            if root.on-home && root.home-tiles : HomeTiles {
+                width: parent.width - 36px;
+                pad: 0px;
+                selected: root.home-tile;
+                accent: root.accent;
+                ink: root.live-ink;
+                paper: root.live-bg;
+                picked(i) => { root.home-tile-picked(i); }
+                focused(i) => { root.home-tile-focused(i); }
+            }
+            if root.on-home && !root.home-tiles : LauncherPanel {
                 width: parent.width - 36px;names:root.home-names;ids:root.home-ids;running:root.home-running;selected:root.home-selected;
                 offset:root.home-offset;scroll-to(p)=>{root.home-scroll-to(p);}
                 category:root.home-category;total:root.home-total;count:root.home-count;above:root.home-more-above;below:root.home-more-below;
@@ -4694,6 +4742,10 @@ fn main() {
     let target_ids: Rc<RefCell<Vec<controller::performance::Target>>> = Rc::new(RefCell::new(Vec::new()));
     let home_list = Rc::new(RefCell::new(ParamList::new()));
     let launcher = Rc::new(RefCell::new(launcher::Launcher::default()));
+    // Home's two levels: the tile grid (true) and the launcher list behind it.
+    let home_tiles = Rc::new(std::cell::Cell::new(true));
+    let home_tile = Rc::new(std::cell::Cell::new(0usize));
+    let tile_pick: Rc<std::cell::Cell<Option<usize>>> = Rc::new(std::cell::Cell::new(None));
 
 
     println!("App registry ready; creating Slint window");
@@ -4793,6 +4845,8 @@ fn main() {
     let active_for_f = Rc::clone(&active);
     let routing_for_f = Rc::clone(&routing);
     let launcher_for_category=launcher.clone();let list_for_category=home_list.clone();
+    { let t = home_tile.clone(); ui.on_home_tile_focused(move |i| t.set((i.max(0) as usize).min(HOME_TILES - 1))); }
+    { let t = home_tile.clone(); let p = tile_pick.clone(); ui.on_home_tile_picked(move |i| { let i = (i.max(0) as usize).min(HOME_TILES - 1); t.set(i); p.set(Some(i)); }); }
     ui.on_home_category_picked(move |i|{launcher_for_category.borrow_mut().category=(i as usize).min(launcher::RECENT);list_for_category.borrow_mut().selected=0;});
     let list_for_scroll=home_list.clone();let apps_for_scroll=apps.clone();let launcher_for_scroll=launcher.clone();
     ui.on_home_scroll_to(move |fraction| {
@@ -4802,12 +4856,15 @@ fn main() {
     });
     let apps_for_open=apps.clone();let active_for_open=active.clone();let launcher_for_open=launcher.clone();
     ui.on_home_open(move |i|{if active_for_open.borrow().is_none() && i>=0 && (i as usize)<apps_for_open.borrow().len() {let i=i as usize;apps_for_open.borrow_mut()[i].1.on_enter();*active_for_open.borrow_mut()=Some(i);launcher_for_open.borrow_mut().visit(i);}});
-    let launcher_for_f=launcher.clone();let list_for_f=home_list.clone();
+    let launcher_for_f=launcher.clone();let list_for_f=home_list.clone();let tiles_for_f=home_tiles.clone();
     ui.on_f_clicked(move |i| match i {
         0 => {
             let mut act = active_for_f.borrow_mut();
             if let Some(idx) = act.take() {
                 apps_for_f.borrow_mut()[idx].1.on_exit();
+            } else if !tiles_for_f.get() {
+                // Inside the launcher list: F1 is "back" to the tiles.
+                tiles_for_f.set(true);
             } else {
                 // Already home -- Home itself would be a no-op here,
                 // so F1 doubles as a shortcut straight to Settings.
@@ -4825,12 +4882,12 @@ fn main() {
                 } else {
                     routing_for_f.borrow_mut().toggle(Some(idx), &apps_for_f.borrow());
                 }
-            } else { launcher_for_f.borrow_mut().cycle(1);list_for_f.borrow_mut().selected=0; }
+            } else if tiles_for_f.get() { launcher_for_f.borrow_mut().category=0;list_for_f.borrow_mut().selected=0;tiles_for_f.set(false); } else { launcher_for_f.borrow_mut().cycle(1);list_for_f.borrow_mut().selected=0; }
         }
         2 => {
             if let Some(idx) = *active_for_f.borrow() {
                 apps_for_f.borrow_mut()[idx].1.toggle_running();
-            } else {launcher_for_f.borrow_mut().category=launcher::RECENT;list_for_f.borrow_mut().selected=0;}
+            } else {launcher_for_f.borrow_mut().category=launcher::RECENT;list_for_f.borrow_mut().selected=0;tiles_for_f.set(false);}
         }
         3 => {
             let mixer_idx = apps_for_f.borrow().iter().position(|(_, app)| app.system_role() == Some(app::SystemRole::Mixer));
@@ -4859,6 +4916,9 @@ fn main() {
     // A connected Push's pad and button LEDs, kept equal to the screen.
     let lights_for_timer = Rc::new(RefCell::new(pad_lights::LightSync::new(led_output::LedOutput::open_all())));
     let home_list_for_timer = Rc::clone(&home_list);
+    let home_tiles_for_timer = Rc::clone(&home_tiles);
+    let home_tile_for_timer = Rc::clone(&home_tile);
+    let tile_pick_for_timer = Rc::clone(&tile_pick);
     let launcher_for_timer=launcher.clone();
     let mut previous_visit=None;
     let routing_for_timer = Rc::clone(&routing);
@@ -5040,10 +5100,15 @@ fn main() {
         let is_home = active_for_timer.borrow().is_none();
         ui.set_on_home(is_home);
 
-        if controller.take_home() && !is_home {
+        let home_pressed = controller.take_home();
+        if home_pressed && !is_home {
             drop(apps_ref);
             ui.invoke_f_clicked(0);
             return;
+        }
+        // Home pressed inside the launcher list goes back to the tiles.
+        if home_pressed && is_home && !home_tiles_for_timer.get() {
+            home_tiles_for_timer.set(true);
         }
         let clicks = ui.get_live_stick_clicks();
         let (l1p, r1p) = (ui.get_l1_presses(), ui.get_r1_presses());
@@ -5077,14 +5142,38 @@ fn main() {
             ui.set_active_kind(0);
             ui.set_grid_mode_label("".into());
             ui.set_transport_action("".into());
-            ui.set_hint_text(app::hints::HOME.into());
+            if !home_tiles_for_timer.get() { ui.set_hint_text(app::hints::HOME.into()); }
             ui.set_transport_label("".into());
             ui.set_pad_lock_available(false);
             show_pads(&ui, &mut lights_for_timer.borrow_mut(), pad_lights::compose(overlay.unwrap_or([led_output::PadColor::Off; 16]), held_grid));
 
-            ui.set_live_bg(slint::Color::from_rgb_u8(18,27,27));ui.set_live_ink(slint::Color::from_rgb_u8(241,240,230));ui.set_live_accent(slint::Color::from_rgb_u8(183,214,197));
+            ui.set_live_bg(slint::Color::from_rgb_u8(11,11,12));ui.set_live_ink(slint::Color::from_rgb_u8(237,237,237));ui.set_live_accent(slint::Color::from_rgb_u8(255,90,31));
             let names_all:Vec<_>=apps_ref.iter().map(|(n,_)|n.clone()).collect();
             let mut browser=launcher_for_timer.borrow_mut();let mut list=home_list_for_timer.borrow_mut();
+            ui.set_home_tiles(home_tiles_for_timer.get());
+            if home_tiles_for_timer.get() {
+                // The tile grid: D-pad moves, OK (or a tap on the focused tile) opens.
+                let mut sel = home_tile_for_timer.get().min(HOME_TILES - 1);
+                let dx = if nav_x != 0 { nav_x.signum() } else { k2.signum() };
+                if dx != 0 { sel = sel / 4 * 4 + ((sel % 4) as i32 + dx).rem_euclid(4) as usize; }
+                if navigation != 0 { sel = (sel + 4) % HOME_TILES; }
+                home_tile_for_timer.set(sel);
+                let pick = tile_pick_for_timer.take().or(if press1 { Some(sel) } else { None });
+                ui.set_home_tile(sel as i32);
+                ui.set_home_total(names_all.len() as i32);
+                ui.set_hint_text(home_tile_hint(sel, names_all.len()).into());
+                if let Some(tile) = pick {
+                    match home_tile_action(tile) {
+                        HomeTileAction::List(category) => { browser.category = category; list.selected = 0; home_tiles_for_timer.set(false); }
+                        HomeTileAction::App(name) => {
+                            if let Some(idx) = apps_ref.iter().position(|(n, _)| n == name) { apps_ref[idx].1.on_enter(); ui.set_active_app_name(apps_ref[idx].0.as_str().into()); *active_for_timer.borrow_mut() = Some(idx); browser.visit(idx); }
+                        }
+                        HomeTileAction::Role(role) => {
+                            if let Some(idx) = apps_ref.iter().position(|(_, a)| a.system_role() == Some(role)) { apps_ref[idx].1.on_enter(); ui.set_active_app_name(apps_ref[idx].0.as_str().into()); *active_for_timer.borrow_mut() = Some(idx); browser.visit(idx); }
+                        }
+                    }
+                }
+            } else {
             if k2!=0 {browser.cycle(k2.signum());list.selected=0;}
             let indices=browser.indices(&names_all);
             list.selected=list.selected.min(indices.len().saturating_sub(1));
@@ -5098,6 +5187,7 @@ fn main() {
             ui.set_home_category(browser.category as i32);ui.set_home_total(names_all.len() as i32);ui.set_home_count(indices.len() as i32);
             let name=indices.get(list.selected).map(|i|names_all[*i].as_str()).unwrap_or("");
             ui.set_home_title(name.into());ui.set_home_description(if name.is_empty(){"Open an app to add it to your recent list.".to_string()}else{launcher::description(name)}.into());ui.set_home_family(if name.is_empty(){"WELCOME"}else{launcher::CATEGORIES[launcher::category(name)]}.into());
+            }
         } else {
             let idx = active_for_timer.borrow().unwrap();
             if previous_visit!=Some(idx){launcher_for_timer.borrow_mut().visit(idx);previous_visit=Some(idx);}
