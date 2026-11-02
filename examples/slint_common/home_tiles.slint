@@ -96,7 +96,8 @@ export component HomeTiles {
         }
         TouchArea {
             clicked => {
-                if i == root.selected { root.picked(i); } else { root.focused(i); }
+                root.focused(i);
+                root.picked(i);
             }
         }
     }

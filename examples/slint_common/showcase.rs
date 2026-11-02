@@ -1191,6 +1191,9 @@ pub fn stills(directory: &str) {
     ui.set_home_more_above(true);
     ui.set_home_more_below(true);
     save(&window, &mut pixels, "home");
+    ui.set_home_tiles(false);
+    save(&window, &mut pixels, "apps");
+    ui.set_home_tiles(true);
     ui.set_on_home(false);
     ui.set_splash_active(true);
     ui.set_splash_is_szyk(true);

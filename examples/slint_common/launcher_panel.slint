@@ -10,16 +10,15 @@ export component LauncherPanel inherits Rectangle {
     callback category-picked(int); callback open-app(int);
     background:#0b0b0c;
     HorizontalLayout {spacing:18px;padding-top:7px;padding-bottom:9px;
-        ScrollView { width:132px;
-        VerticalLayout {spacing:3px;
-            Text {text:"WORKSPACE";color:#8e8e96;font-size:12px;height:22px;}
+        ScrollView { width:150px;
+        VerticalLayout {spacing:2px;
             for name[i] in ["ALL APPS","INSTRUMENTS","EFFECTS","SEQUENCING","LIBRARY","UTILITIES","AI","KIDS","CV TOOLS","RECENT"] : Rectangle {
-                height:44px;border-radius:4px;background:root.category==i?root.accent:#ffffff04;
-                Text {x:8px;text:name;color:root.category==i?#0b0b0c:#b8b8c0;font-size:12px;font-weight:root.category==i?600:400;vertical-alignment:center;}
+                height:31px;border-radius:4px;background:root.category==i?root.accent:#ffffff08;
+                Text {x:12px;text:name;color:root.category==i?#0b0b0c:#d8d8dc;font-size:14px;letter-spacing:0.5px;font-weight:root.category==i?700:500;vertical-alignment:center;}
                 TouchArea {clicked=>{root.category-picked(i);}}
             }
             Rectangle {vertical-stretch:1;}
-            Text {text:root.total+" INSTALLED";color:#8e8e96;font-size:12px;height:18px;}
+            Text {text:root.total+" INSTALLED";color:#9a9aa2;font-size:13px;height:20px;}
         }
         }
         HorizontalLayout { spacing: 3px;
@@ -57,15 +56,15 @@ export component LauncherPanel inherits Rectangle {
         }
         }
             scroll-rail := Rectangle {
-                width: 26px; background: #ffffff08; border-radius: 5px;
+                width: 38px; background: #ffffff0c; border-radius: 6px;
                 Rectangle {
-                    x: 8px; y: 27px; width: 10px; height: parent.height - 27px;
-                    background: #2a2a30; border-radius: 5px;
+                    x: 7px; y: 27px; width: 24px; height: parent.height - 27px;
+                    background: #3a3a42; border-radius: 8px;
                     Rectangle {
-                        width: 10px;
+                        width: 24px;
                         height: min(parent.height, max(32px, parent.height * root.names.length / max(1, root.count)));
                         y: (parent.height - self.height) * root.offset / max(1, root.count - root.names.length);
-                        background: root.accent; border-radius: 5px;
+                        background: root.accent; border-radius: 8px;
                     }
                 }
                 TouchArea {
@@ -76,13 +75,13 @@ export component LauncherPanel inherits Rectangle {
             }
         }
         VerticalLayout {spacing:10px;
-            Text {text:root.family;color:#8e8e96;font-size:12px;height:22px;}
+            Text {text:root.family;color:#b0b0b8;font-size:14px;letter-spacing:1px;height:22px;}
             Rectangle {height:66px;
                 for i in 7 : Rectangle {x:i*22px;y:8px+mod(i*7,5)*7px;width:14px;height:45px - mod(i*7,5)*7px;border-radius:3px;background:root.accent.with-alpha(0.15+i*0.1);}
                 Text {x:160px;y:8px;text:"S\nZ\nY\nK";color:#55555c;font-size:12px;}
             }
             Text {text:root.title==""?"Your next session":root.title;color:#f1f0e6;font-family:"Space Grotesk";font-size:29px;font-weight:600;wrap:word-wrap;height:69px;}
-            Text {text:root.description;color:#8e8e96;font-size:12px;wrap:word-wrap;vertical-stretch:1;}
+            Text {text:root.description;color:#c4c4cc;font-size:17px;wrap:word-wrap;vertical-stretch:1;}
             Rectangle {height:27px;border-radius:4px;background:#ffffff0b;Text {text:root.names.length>0?"OPEN APPLICATION":"← →  BROWSE CATEGORIES";color:root.accent;font-size:12px;horizontal-alignment:center;vertical-alignment:center;} TouchArea { enabled: root.ids.length > 0; clicked => { root.open-app(root.ids[root.selected]); } }}
         }
     }
