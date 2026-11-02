@@ -129,11 +129,11 @@ const METRO_MIN: i16 = 25;
 const CV_MAX: i16 = 16383;
 
 // Own palette: the module's amber-on-black OLED.
-const BG: Rgb565 = Rgb565::new(1, 2, 1);
-const INK: Rgb565 = Rgb565::new(28, 44, 10);
-const BRIGHT: Rgb565 = Rgb565::new(31, 58, 18);
+const BG: Rgb565 = Rgb565::new(2, 3, 4);
+const INK: Rgb565 = Rgb565::new(29, 57, 25);
+const BRIGHT: Rgb565 = Rgb565::new(31, 62, 29);
 const ACCENT: Rgb565 = Rgb565::new(10, 50, 28);
-const DIM: Rgb565 = Rgb565::new(12, 20, 5);
+const DIM: Rgb565 = Rgb565::new(17, 34, 16);
 const FAINT: Rgb565 = Rgb565::new(5, 9, 3);
 const ERR: Rgb565 = Rgb565::new(31, 14, 8);
 

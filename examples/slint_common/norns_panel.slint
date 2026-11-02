@@ -16,10 +16,11 @@ export component NornsPanel inherits InstrumentPanel {
     VerticalLayout {
         spacing: 6px;
         Rectangle {
-            height: 132px;
+            height: 156px;
             background: #000000;
-            border-radius: 3px;
+            border-radius: 8px;
             Image {
+                x:(parent.width - self.width)/2;y:12px;
                 source: root.frame;
                 width: 256px;
                 height: 128px;
@@ -29,7 +30,7 @@ export component NornsPanel inherits InstrumentPanel {
         HorizontalLayout {
             height: 12px;
             spacing: 6px;
-            InstrumentLabel { text: root.mode; ink: root.accent; font-size: 12px; }
+            InstrumentLabel { text: root.mode; ink: root.accent; font-size: 14px; }
             Rectangle {
                 horizontal-stretch: 1;
                 height: 4px;
@@ -42,9 +43,9 @@ export component NornsPanel inherits InstrumentPanel {
             text: root.status;
             color: root.ink.with-alpha(0.72);
             font-family: "JetBrains Mono";
-            font-size: 12px;
+            font-size: 14px;
             overflow: elide;
-            height: 11px;
+            height: 20px;
         }
         Text {
             text: root.mode == "SELECT"
@@ -52,7 +53,7 @@ export component NornsPanel inherits InstrumentPanel {
                 : "KNOB1/2 = E2/E3 (+PAD16 = E1)  ·  PRESS = K2/K3\nPADS 13-15 = K1-K3  ·  11 PARAMS  ·  12 SELECT  ·  1-8 NOTES";
             color: root.ink.with-alpha(0.72);
             font-family: "JetBrains Mono";
-            font-size: 12px;
+            font-size: 14px;
             wrap: word-wrap;
         }
     }

@@ -44,16 +44,19 @@ component RoveDial {
                 }
                 Text {
                     text: root.value; color: root.tone;
-                    font-family: "JetBrains Mono"; font-size: 14px; font-weight: root.lit ? 700 : 500;
-                    horizontal-alignment: center; vertical-alignment: center;
+                    font-family: "JetBrains Mono"; font-size: root.value.character-count > 7 ? 9px : root.value.character-count > 5 ? 12px : 14px; font-weight: root.lit ? 700 : 500;
+                    horizontal-alignment: center; vertical-alignment: center; overflow: elide; width: 54px; x: 5px;
                 }
                 TouchArea {
-                    property <length> last-y;
-                    pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; } }
+                    property <length> last-y; property <length> last-x;
+                    pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; } }
+                    // Drag up or right to raise, down or left to lower.
                     moved => {
-                        if self.pressed && Math.abs(self.last-y - self.mouse-y) >= 6px {
-                            root.edited(round((self.last-y - self.mouse-y) / 6px));
-                            self.last-y = self.mouse-y;
+                        if self.pressed {
+                            if Math.abs(self.last-y - self.mouse-y) >= 6px || Math.abs(self.mouse-x - self.last-x) >= 6px {
+                                root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 6px));
+                                self.last-y = self.mouse-y; self.last-x = self.mouse-x;
+                            }
                         }
                     }
                 }
@@ -106,8 +109,8 @@ export component RoveScreen inherits Rectangle {
             HorizontalLayout {
                 alignment: end; spacing: 6px;
                 Rectangle {
-                    width: 128px; height: 28px; y: 9px; border-radius: 4px; background: root.accent;
-                    Text { text: "PADS · " + root.layer; color: root.paper; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    width: 128px; height: 28px; y: 9px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
+                    Text { text: "PADS · " + root.layer; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { clicked => { root.layer-pressed(); } }
                 }
                 Rectangle {

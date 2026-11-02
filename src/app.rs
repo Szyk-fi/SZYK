@@ -582,11 +582,13 @@ pub fn trace_level(trace: &[f32]) -> (f32, String) {
 pub struct RoveExtra {
     /// Which picture the graph panel draws: 0 scope line, 1 spectrum bars,
     /// 2 concentric rings, 3 grain scatter, 4 filled curve, 5 step segments,
-    /// 6 mirrored envelope.
+    /// 6 mirrored envelope, 7 grain cloud (from `grains`).
     pub graph: u8,
     /// The module's coloured selector LEDs (0xRRGGBB) and the lit one (-1 none).
     pub leds: Vec<u32>,
     pub led_active: i32,
+    /// Grains for graph 7: [position 0..1, height 0..1 (pan or pitch), size 0..1, envelope 0..1].
+    pub grains: Vec<[f32; 4]>,
     /// What the app is, in small capitals ("RESONATOR").
     pub kicker: String,
     /// What it is doing right now (the model, mode or voice).

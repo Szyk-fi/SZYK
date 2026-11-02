@@ -1,3 +1,4 @@
+import { ShowcaseStyle } from "showcase_style.slint";
 // The shared play column (src/play_kit.rs): it stands where the
 // parameter list normally is, for every app on its play view. Same
 // layout in every app -- layer, four dials with knob badges, the 16 pads
@@ -14,9 +15,12 @@ component MiniDial inherits Rectangle {
     in property <color> ink;
     in property <color> accent;
     in property <color> paper;
+    border-radius:ShowcaseStyle.enabled?8px:0px;
+    background:ShowcaseStyle.enabled?root.ink.with-alpha(0.045):transparent;
     property <float> n: max(0.002, min(1, root.norm));
     property <angle> a1: 135deg + 270deg * self.n;
     HorizontalLayout {
+        visible:!ShowcaseStyle.enabled;
         spacing: 5px;
         Rectangle {
             width: 34px;
@@ -48,25 +52,34 @@ component MiniDial inherits Rectangle {
             Text {
                 text: root.label;
                 color: root.ink;
-                font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700;
+                font-family: ShowcaseStyle.enabled?"Space Grotesk":"JetBrains Mono"; font-size: ShowcaseStyle.enabled ? 13px : 12px; font-weight: 700;
                 overflow: elide;
             }
             Text {
                 text: root.value;
                 color: root.ink.with-alpha(0.72);
-                font-family: "JetBrains Mono"; font-size: 12px;
+                font-family: ShowcaseStyle.enabled?"Space Grotesk":"JetBrains Mono"; font-size: ShowcaseStyle.enabled ? 13px : 12px;
                 overflow: elide;
             }
         }
     }
+    if ShowcaseStyle.enabled : Rectangle {
+        border-radius:10px;border-width:root.knob==2?1px:0px;border-color:root.accent.with-alpha(0.55);
+        Text {x:10px;y:5px;width:parent.width - 20px;height:28px;text:root.label;font-family:"Space Grotesk";font-size:13px;font-weight:600;color:root.ink.with-alpha(0.8);wrap:word-wrap;overflow:elide;}
+        Text {x:10px;y:32px;width:parent.width - 20px;height:22px;text:root.value;font-family:"Space Grotesk";font-size:18px;font-weight:600;color:root.knob==2?root.accent:root.ink;overflow:elide;}
+        Rectangle {x:8px;y:parent.height - 3px;width:parent.width - 16px;height:2px;background:root.ink.with-alpha(0.1);border-radius:1px;
+            Rectangle {height:2px;width:parent.width*root.n;background:root.accent.with-alpha(root.knob==2?1:0.6);border-radius:1px;}
+        }
+    }
     TouchArea {
-        property <length> last-y;
-        pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; } }
+        property <length> last-y; property <length> last-x;
+        pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; } }
+        // Drag up or right to raise, down or left to lower.
         moved => {
             if self.pressed {
-                if Math.abs(self.last-y - self.mouse-y) >= 4px {
-                    root.edited(round((self.last-y - self.mouse-y) / 4px));
-                    self.last-y = self.mouse-y;
+                if Math.abs(self.last-y - self.mouse-y) >= 4px || Math.abs(self.mouse-x - self.last-x) >= 4px {
+                    root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 4px));
+                    self.last-y = self.mouse-y; self.last-x = self.mouse-x;
                 }
             }
         }
@@ -106,7 +119,7 @@ export component PlayColumn inherits Rectangle {
         spacing: 5px;
 
         HorizontalLayout {
-            height: 16px;
+            height: ShowcaseStyle.enabled ? 30px : 16px;
             spacing: 6px;
             Rectangle {
                 width: 128px;
@@ -125,7 +138,7 @@ export component PlayColumn inherits Rectangle {
             Text {
                 text: "MENU";
                 color: root.ink.with-alpha(0.72);
-                font-family: "JetBrains Mono"; font-size: 12px;
+                font-family: ShowcaseStyle.enabled?"Space Grotesk":"JetBrains Mono"; font-size: ShowcaseStyle.enabled ? 13px : 12px;
                 horizontal-alignment: right; vertical-alignment: center;
             }
             }
@@ -133,9 +146,10 @@ export component PlayColumn inherits Rectangle {
 
         // Four dials, 2 x 2.
         for r in 2 : HorizontalLayout {
-            height: 34px;
+            height: ShowcaseStyle.enabled ? 60px : 34px;
             spacing: 6px;
             for c in 2 : MiniDial {
+                width:(parent.width - 6px)/2;horizontal-stretch:0;
                 property <int> i: r * 2 + c;
                 visible: self.i < root.dial-labels.length;
                 edited(delta) => { root.dial-edited(self.i, delta); }
@@ -150,7 +164,7 @@ export component PlayColumn inherits Rectangle {
             height: 15px;
             text: "→ " + root.knob2-extra;
             color: root.accent;
-            font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700;
+            font-family: ShowcaseStyle.enabled?"Space Grotesk":"JetBrains Mono"; font-size: ShowcaseStyle.enabled ? 13px : 12px; font-weight: 700;
             overflow: elide;
         }
 
@@ -158,12 +172,12 @@ export component PlayColumn inherits Rectangle {
         VerticalLayout {
             spacing: 3px;
             for r in 4 : HorizontalLayout {
-                height: 24px;
+                height: ShowcaseStyle.enabled ? 30px : 24px;
                 spacing: 3px;
                 for c in 4 : Rectangle {
                     property <int> i: r * 4 + c;
                     property <int> st: self.i < root.pad-state.length ? root.pad-state[self.i] : 0;
-                    border-radius: 4px;
+                    border-radius: ShowcaseStyle.enabled ? 7px : 4px;
                     border-width: 1px;
                     border-color: self.st == 4 ? root.ink : root.ink.with-alpha(0.18);
                     background: self.st >= 3 ? root.accent
@@ -178,9 +192,9 @@ export component PlayColumn inherits Rectangle {
                     }
                     Text {
                         x: 4px; width: parent.width - 8px;
-                        text: parent.i < root.pad-labels.length ? root.pad-labels[parent.i] : "";
+                        text: parent.i < root.pad-labels.length && root.pad-labels[parent.i]!="" ? root.pad-labels[parent.i] : "—";
                         color: parent.st >= 3 ? root.paper : root.ink;
-                        font-family: "JetBrains Mono"; font-size: 12px;
+                        font-family: ShowcaseStyle.enabled?"Space Grotesk":"JetBrains Mono"; font-size: ShowcaseStyle.enabled ? 13px : 12px;
                         vertical-alignment: center;
                         overflow: elide;
                     }
@@ -219,13 +233,13 @@ export component PlayColumn inherits Rectangle {
                 Text {
                     text: "STICK " + root.stick-label;
                     color: root.ink.with-alpha(0.72);
-                    font-family: "JetBrains Mono"; font-size: 12px;
+                    font-family: ShowcaseStyle.enabled?"Space Grotesk":"JetBrains Mono"; font-size: ShowcaseStyle.enabled ? 13px : 12px;
                     overflow: elide;
                 }
                 Text {
                     text: root.status != "" ? root.status : root.line;
                     color: root.status != "" ? root.ink : root.accent;
-                    font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700;
+                    font-family: ShowcaseStyle.enabled?"Space Grotesk":"JetBrains Mono"; font-size: ShowcaseStyle.enabled ? 13px : 12px; font-weight: 700;
                     overflow: elide;
                 }
             }
@@ -249,7 +263,7 @@ export component PlayColumn inherits Rectangle {
                 Text {
                     text: (i == 0 ? "L " : "R ") + (i == 0 ? root.hand-l-label : root.hand-r-label);
                     color: root.ink;
-                    font-family: "JetBrains Mono"; font-size: 12px;
+                    font-family: ShowcaseStyle.enabled?"Space Grotesk":"JetBrains Mono"; font-size: ShowcaseStyle.enabled ? 13px : 12px;
                     horizontal-alignment: center; overflow: elide;
                 }
             }

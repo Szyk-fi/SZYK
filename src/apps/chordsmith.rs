@@ -366,6 +366,7 @@ pub struct Chordsmith {
     bass: usize,
     row: usize,
     prev_pads: [bool; 16],
+    touch_pads: [bool;16],
     voicing: Vec<i32>,
     pub current: Option<(usize, [bool; 8], String)>,
     history: Vec<String>,
@@ -376,7 +377,7 @@ impl Chordsmith {
         let (route, out) = NoteRoute::new(notes, NAME, "chordsmith", true);
         let s = Arc::new(Shared { held: Mutex::new(Held::default()), style: AtomicUsize::new(1), tone: AtomicUsize::new(0), strum_ms: AtomicF32::new(22.0), tempo: AtomicF32::new(100.0), route: out.route_handle(), played: AtomicU64::new(0) });
         sound.set_reverb(0.25);
-        Chordsmith { sound, s, route, notes: Some(out), key: 0, minor: false, bass: 1, row: 0, prev_pads: [false; 16], voicing: Vec::new(), current: None, history: Vec::new() }
+        Chordsmith { sound, s, route, notes: Some(out), key: 0, minor: false, bass: 1, row: 0, prev_pads: [false; 16], touch_pads:[false;16], voicing: Vec::new(), current: None, history: Vec::new() }
     }
 
     /// Plays degree `d` with `mods`.
@@ -477,14 +478,28 @@ impl App for Chordsmith {
         self.route.external() && self.current.is_some()
     }
     fn slint_extra(&mut self) -> SlintExtra {
-        let mut fb = FrameBuffer::new();
-        self.draw(&mut fb);
-        kit::screen_extra(&fb)
+        let labels=(0..16).map(|p|match pad_degree(p){
+            Some(d)=>{let (root,iv)=build(self.key,self.minor,d,[false;8]);format!("{} {}",self.numeral(d),name(root,&iv,[false;8]))},
+            None=>MOD_NAMES[p].to_string(),
+        }).collect();
+        let levels=(0..16).map(|p| if self.prev_pads[p] {1.}else{0.}).collect();
+        SlintExtra::Studio(crate::app::StudioExtra {
+            kind:2,title:self.current.as_ref().map_or_else(||"Play a chord".into(),|c|c.2.clone()),
+            subtitle:format!("{} {}",kit::note_name(self.key),if self.minor{"minor"}else{"major"}),
+            detail:format!("{} · {}",self.value(Row::Plays),self.value(Row::Style)),
+            labels,values:Vec::new(),levels,wave:Vec::new(),points:if self.current.is_some(){self.voicing.iter().map(|n|*n as f32).collect()}else{Vec::new()},progress:0.,peak:0.,
+        })
+    }
+    fn slint_selected(&self)->usize {self.row}
+    fn slint_pointer_pick(&mut self,x:f32,y:f32){
+        let p=y.round() as usize;
+        if p<16 {if x==3002. {self.touch_pads[p]=true;}else if x==3003. {self.touch_pads[p]=false;}}
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows().iter().map(|r| (self.label(*r), self.value(*r), false)).collect()
     }
     fn on_exit(&mut self) {
+        self.touch_pads=[false;16];
         self.release();
     }
     fn grid_led_overlay(&self) -> [PadColor; 16] {
@@ -498,6 +513,9 @@ impl App for Chordsmith {
     }
 
     fn tick(&mut self, input: &Input) {
+        let mut touched=input.clone();
+        for i in 0..16 {touched.grid[i]|=self.touch_pads[i];}
+        let input=&touched;
         let mods: [bool; 8] = std::array::from_fn(|i| input.grid[i]);
         // The bottom row is degrees 1-4 (I..IV), the row above 5-8.
         let mut newest = None;
@@ -543,10 +561,10 @@ impl App for Chordsmith {
     }
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
-        let bg = Rgb565::new(4, 4, 7);
-        let panel = Rgb565::new(8, 8, 14);
-        let dim = Rgb565::new(16, 26, 24);
-        let ink = kit::rgb(240, 200, 120);
+        let bg = kit::rgb(20,24,38);
+        let panel = kit::rgb(38,46,68);
+        let dim = kit::rgb(166,184,207);
+        let ink = kit::rgb(255,210,137);
         kit::clear(fb, bg);
         kit::rect(fb, 0, 0, 640, 30, panel);
         kit::text(fb, NAME, 12, 7, Size2::Medium, kit::WHITE, -1);
@@ -559,7 +577,8 @@ impl App for Chordsmith {
             let i = n;
             let y = 38 + (n - first) as i32 * 28;
             let sel = i == self.row;
-            kit::round_rect(fb, 8, y, 200, 25, 6, if sel { kit::blend(panel, kit::WHITE, 0.15) } else { panel });
+            kit::round_rect(fb, 8, y, 200, 25, 6, if sel { kit::blend(panel, ink, 0.16) } else { panel });
+            if sel {kit::round_rect(fb,8,y+4,3,17,1,ink);}
             kit::text(fb, &self.label(*r), 16, y + 6, Size2::Small, if sel { kit::WHITE } else { dim }, -1);
             let v: String = self.value(*r).chars().take(16).collect();
             kit::text(fb, &v, 200, y + 6, Size2::Small, ink, 1);
@@ -630,6 +649,20 @@ mod tests {
     fn named(d: usize, mods: [bool; 8]) -> String {
         let (r, iv) = build(0, false, d, mods);
         name(r, &iv, mods)
+    }
+
+    #[test]
+    fn native_harmony_pads_play_release_and_preserve_row_selection() {
+        let mut c=Chordsmith::new(Sound::detached(),None);
+        let mut processor=c.audio_processor().unwrap();
+        c.slint_pointer_pick(3002.,12.);c.tick(&Input::default());
+        let SlintExtra::Studio(view)=c.slint_extra() else {panic!("native harmony panel")};
+        assert_eq!(view.labels.len(),16);assert_eq!(view.levels[12],1.);
+        assert!(c.current.is_some());assert!(!view.points.is_empty());
+        assert!(energy(&render(&mut processor,20))>0.001);
+        c.tick(&Input{navigation_steps:2,..Default::default()});assert_eq!(c.slint_selected(),2);
+        c.slint_pointer_pick(3003.,12.);c.tick(&Input::default());assert!(c.current.is_none());
+        c.slint_pointer_pick(3002.,12.);c.on_exit();c.tick(&Input::default());assert!(c.current.is_none());
     }
 
     #[test]

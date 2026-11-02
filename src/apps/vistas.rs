@@ -1830,6 +1830,25 @@ impl App for VistasApp {
     fn draw(&mut self, f: &mut FrameBuffer) {
         self.draw_scape(f);
     }
+    fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        self.pull_history();
+        let n=self.p.chord_n.load(Ordering::Relaxed).min(6);
+        let notes:Vec<u8>=(0..n).map(|i|self.p.chord[i].load(Ordering::Relaxed)).collect();
+        let chord=if n>0 {chord_name(self.p.chord_root.load(Ordering::Relaxed),&notes)} else {"Ready to compose".into()};
+        let mut points=Vec::new();
+        for (i,(notes,count,_,_)) in self.hist.iter().rev().take(6).enumerate() {
+            for &note in notes.iter().take(*count) {points.extend_from_slice(&[i as f32, note as f32]);}
+        }
+        crate::app::SlintExtra::Studio(crate::app::StudioExtra {
+            kind:1,title:chord,
+            subtitle:format!("{} / {} / {}",MOODS[self.step_of(C_MOOD)].0,NOTE_NAMES[self.step_of(C_ROOT)],MODE_NAMES[self.step_of(C_MODE)]),
+            detail:format!("{} · Chord {}/8 · {} notes",if self.playing(){"Playing"}else{"Stopped"},self.p.chord_step.load(Ordering::Relaxed)+1,n),
+            labels:LAYER_NAMES.iter().map(|s|s.to_string()).collect(),
+            values:(0..LAYERS).map(|i|TIMBRE_NAMES[i][self.step_of(timbre_ctl(i))].to_string()).collect(),
+            levels:(0..LAYERS).map(|i|self.p.meters[i].get().clamp(0.,1.)).collect(),
+            wave:Vec::new(),points,progress:self.p.progress.get(),peak:self.p.peak.get(),
+        })
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()
     }
@@ -1887,6 +1906,16 @@ mod tests {
 
     fn play(a: &mut VistasApp) {
         a.toggle_running();
+    }
+
+    #[test]
+    fn native_composer_panel_follows_sounding_chords_and_layer_meters() {
+        let mut a=app();let mut p=a.audio_processor().unwrap();play(&mut a);render(&mut p,2.);
+        let crate::app::SlintExtra::Studio(view)=a.slint_extra() else {panic!("native composer panel")};
+        assert_eq!(view.labels.len(),5);assert_eq!(view.values.len(),5);
+        assert!(!view.points.is_empty());assert!(view.levels.iter().any(|v|*v>0.));
+        assert!(view.peak>0.);assert!(view.detail.contains("Playing"));
+        assert!(view.points.chunks_exact(2).all(|p|p[1]>0.&&p[1]<128.));
     }
 
     #[test]

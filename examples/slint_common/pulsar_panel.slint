@@ -38,14 +38,14 @@ export component PulsarPanel inherits InstrumentPanel {
     VerticalLayout {
         spacing: 5px;
         HorizontalLayout {
-            height: 16px;
+            height: 22px;
             spacing: 8px;
             Text {
                 text: root.genre;
                 color: root.accent;
                 font-family: "Space Grotesk";
                 font-weight: 700;
-                font-size: 14px;
+                font-size: 17px;
                 overflow: elide;
             }
             Text {
@@ -108,8 +108,8 @@ export component PulsarPanel inherits InstrumentPanel {
 
         // 8 lanes x 16 steps of the bar in view.
         Rectangle {
-            height: 120px;
-            property <length> label-w: 24px;
+            height:176px;
+            property <length> label-w:28px;
             property <length> cw: (self.width - self.label-w) / 16;
             property <length> rh: self.height / 8;
             for name[ln] in root.lane-names : Rectangle {

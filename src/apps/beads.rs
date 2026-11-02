@@ -947,7 +947,9 @@ impl App for BeadsApp {
         let peak = self.params.out_peak.get().clamp(0.0, 1.0);
         let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
         crate::app::SlintExtra::Rove(crate::app::RoveExtra {
-            graph: 3,
+            graph: 7,
+            // Every live grain the engine reports: where in the buffer, which side, how loud.
+            grains: v.grains().iter().map(|g| [g.age.clamp(0.0, 1.0), 1.0 - g.pan.clamp(0.0, 1.0), (g.speed.abs() / 4.0).clamp(0.05, 1.0), g.env.clamp(0.0, 1.0)]).collect(),
             // The QUALITY LED: one per medium, as on the module.
             leds: MEDIA.iter().map(|m| ((m.2 .0 as u32) << 16) | ((m.2 .1 as u32) << 8) | m.2 .2 as u32).collect(),
             led_active: v.media.clamp(0, 3),

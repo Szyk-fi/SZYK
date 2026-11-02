@@ -543,6 +543,25 @@ impl App for DexedApp {
         Rectangle::new(Point::new(385, 291), Size::new((level * 234.0) as u32, 6)).into_styled(PrimitiveStyle::with_fill(ACCENT)).draw(f).ok();
         Text::new(&format!("{} voices", self.p.voices.load(Ordering::Relaxed)), Point::new(384, 316), dim).draw(f).ok();
     }
+    fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        let mut levels=Vec::new();
+        let algorithm=self.current().map(|v| match &v.data {
+            VoiceData::Packed(b)=>{levels=(0..6).map(|i| b[(5-i)*17+14].min(99) as f32/99.).collect();b[110] as usize&31},
+            VoiceData::Unpacked(b)=>{levels=(0..6).map(|i| b[(5-i)*21+16].min(99) as f32/99.).collect();b[134] as usize&31},
+        });
+        let wave=self.p.output.lock().map(|data| {
+            let stride=(data.len()/128).max(1);
+            data.iter().step_by(stride).take(128).map(|v|v.clamp(-1.,1.)).collect()
+        }).unwrap_or_default();
+        crate::app::SlintExtra::Studio(crate::app::StudioExtra {
+            kind:0,title:self.voice_name(),
+            subtitle:algorithm.map_or_else(||"DX7 power-on voice".into(),|a|format!("ALGORITHM {} / SIX OPERATORS",a+1)),
+            detail:format!("{}  ·  {}/{}  ·  {} active voices",self.bank_name(),self.voice+1,self.voices_in_bank().max(1),self.p.voices.load(Ordering::Relaxed)),
+            labels:(1..=levels.len()).map(|i|format!("OP {}",i)).collect(),
+            values:levels.iter().map(|v|format!("{}",(v*99.).round() as u8)).collect(),
+            levels,wave,points:Vec::new(),progress:0.,peak:self.p.peak.get(),
+        })
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()
     }
@@ -751,6 +770,19 @@ mod tests {
     fn hz(x: &[f32]) -> f32 {
         let crossings = x.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
         crossings as f32 / (x.len() as f32 / 48_000.0)
+    }
+
+    #[test]
+    fn native_panel_reports_actual_patch_levels_and_audio() {
+        let dir=dir_with(&[("bank.syx",bulk_dump(&[organ_voice(31,99,"UI VOICE")]))]);
+        let mut a=app(&dir);let mut p=a.audio_processor().unwrap();
+        let mut input=Input::default();input.midi_keys.0[60]=100;a.tick(&input);
+        render(&mut p,20);
+        let crate::app::SlintExtra::Studio(view)=a.slint_extra() else {panic!("native FM panel")};
+        assert_eq!(view.title,"UI VOICE");assert!(view.subtitle.contains("32"));
+        assert_eq!(view.levels.len(),6);assert!(view.levels.iter().any(|v|*v>0.9));
+        assert!(view.peak>0.);assert!(view.wave.iter().any(|v|v.abs()>0.001));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

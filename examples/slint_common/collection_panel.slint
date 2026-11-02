@@ -1,3 +1,4 @@
+import { ShowcaseStyle } from "showcase_style.slint";
 import { AudioLibrary, LibraryButton } from "audio_library.slint";
 import { ParamListColumn } from "device_frame.slint";
 import { CollectionScene } from "collection_scenes.slint";
@@ -30,6 +31,7 @@ export component CollectionPanel inherits Rectangle {
     in property <bool> alternate;
     callback pad(int,bool); callback xy(float,float);
     in property <bool> play;
+    property <bool> compact:root.kind==2||root.kind==3||root.kind==4||root.kind==6||root.kind==14;
     HorizontalLayout {
         spacing: 18px;
         // The shared play column (play_kit.rs) is laid over this spot on
@@ -39,9 +41,10 @@ export component CollectionPanel inherits Rectangle {
         if root.play : Rectangle { width: 300px; }
         VerticalLayout {
             spacing: 7px; padding-top: 4px; padding-bottom: 10px;
-            Label { text: root.kind==14 ? "LIVE ANALYSIS / MONITOR OFF" : root.recording ? "● RECORDING / BOUNDED TAKE" : root.playing ? "● RUNNING / LIVE ENGINE" : "○ READY / LIVE ENGINE"; ink: root.accent; height: 14px; }
-            if root.kind != 2 && root.kind != 3 && root.kind != 6 && root.kind != 4 && root.kind != 14 : Text { text: root.title; color: root.ink; font-family: "Space Grotesk"; font-size: 25px; font-weight: 600; height: 31px; }
+            Label { text: root.kind==14 ? "LIVE ANALYSIS / MONITOR OFF" : root.recording ? "● RECORDING" : root.playing ? "● PLAYING" : "○ READY"; ink: root.accent; height: 14px; }
+            if root.kind != 2 && root.kind != 3 && root.kind != 6 && root.kind != 4 && root.kind != 14 : Text { text: root.title; color: root.ink; font-family: "Space Grotesk"; font-size: 28px; font-weight: 600; height: 31px; }
             CollectionScene {
+                border-radius:ShowcaseStyle.enabled?12px:0px;border-width:ShowcaseStyle.enabled?1px:0px;border-color:root.ink.with-alpha(0.12);
                     terrain:root.terrain;visual-lines:root.visual-lines; vertical-stretch: 1;
                 controls: root.controls;
                 buffer: root.buffer;
@@ -78,8 +81,8 @@ export component CollectionPanel inherits Rectangle {
                 Rectangle { y: 4px; height: 4px; horizontal-stretch: 1; background: root.ink.with-alpha(0.1); Rectangle { width: min(1,root.rms)*parent.width; height: parent.height; background: root.accent; } }
                 Label { text: root.kind == 1 || root.kind == 4 || root.kind == 5 || root.kind == 6 || root.kind == 8 ? "STEP " + (root.step + 1) : root.duration > 0 ? round(root.phase*10)/10 + " / " + round(root.duration*10)/10 + "s" : "LIVE"; ink: root.ink.with-alpha(0.6); width: 92px; horizontal-alignment: right; }
             }
-            Text { text: root.status; color: root.ink; font-family: "Space Grotesk"; font-size: 12px; wrap: word-wrap; height: root.kind==2 || root.kind==3 || root.kind==6 || root.kind==4 || root.kind==14 ? 20px : 29px; }
-            Text { text: root.hint; color: root.ink.with-alpha(0.72); font-family: "Space Grotesk"; font-size: 12px; wrap: word-wrap; height: root.kind==2 || root.kind==3 || root.kind==6 || root.kind==4 || root.kind==14 ? 17px : 25px; }
+            Text { text: root.status; color: root.ink; font-family: "Space Grotesk"; font-size: ShowcaseStyle.enabled?14px:12px; wrap: word-wrap; height:root.compact?24px:34px; }
+            Text { text: root.hint; color: root.ink.with-alpha(0.72); font-family: "Space Grotesk"; font-size: ShowcaseStyle.enabled?14px:12px; wrap: word-wrap; height:root.compact?24px:36px; }
         }
     }
     if root.has-library : LibraryButton {x:parent.width - 112px;y:0px;width:112px;height:44px;label:"Library";clicked=>{root.search("");root.library-open=true;root.xy(-201,0);}}

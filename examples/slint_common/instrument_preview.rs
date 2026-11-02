@@ -39,9 +39,9 @@ pub fn render(directory: &str) {
     }
     let _catalog=registry.build(&manifests);
     let catalog_names=preview_audio.names();
-    assert!(catalog_names.iter().any(|n|n=="Bloom"));
-    assert!(preview_audio.owned_indices("bloom").iter().all(|i|!preview_audio.is_claimed(*i)),"Catalog must not construct Bloom");
-    let mut route_source=if std::env::var("PORTAMAX_RENDER_SOURCE").ok().as_deref()==Some("Bloom") {
+    assert!(catalog_names.iter().any(|n|n=="Anemone"));
+    assert!(preview_audio.owned_indices("bloom").iter().all(|i|!preview_audio.is_claimed(*i)),"Catalog must not construct Anemone");
+    let mut route_source=if std::env::var("PORTAMAX_RENDER_SOURCE").ok().as_deref()==Some("Anemone") {
         let manifest=manifests.iter().find(|m|m.id=="bloom").unwrap();
         let mut app=registry.build(std::slice::from_ref(manifest)).pop().unwrap().1;
         app.on_enter();app.toggle_running();let dsp=app.audio_processor();Some((app,dsp))
@@ -98,10 +98,11 @@ pub fn render(directory: &str) {
             // Actual engine input, explicitly named as a verification tone.
             // Empty media libraries remain empty; no fabricated tracks or meters.
             if app.slint_rows().first().is_some_and(|r|r.0.starts_with("Source")) { app.tick(&Input{knob2:1,..Default::default()});
-                if route_source.is_some(){let steps=preview_audio.index_of("Bloom").unwrap();for _ in 0..steps{app.tick(&Input{knob2:1,..Default::default()});}} }
+                if route_source.is_some(){let steps=preview_audio.index_of("Anemone").unwrap();for _ in 0..steps{app.tick(&Input{knob2:1,..Default::default()});}} }
             if ["Orbit","Swarm","Mutant","Constellation","Dream","Fracture","Ghosts","Tape Machine"].contains(&name) {app.toggle_running();}
         }
-        if name == "Bloom" {
+        if name == "Vistas" {app.toggle_running();}
+        if name == "Anemone" {
             assert_eq!(app.running(), Some(false));
             app.toggle_running();
             assert_eq!(app.running(), Some(true));
@@ -123,7 +124,7 @@ pub fn render(directory: &str) {
         assert_eq!(preview_audio.names(),catalog_names,"Opening {name} must claim its declared ports, not create new ones");
         let mut processor = app.audio_processor();
         let mut buffer = [0.0f32; 1024];
-        for frame in 0..(if route_source.is_some(){1200} else if name == "Bloom" { 413 } else if name=="Ghosts" {900} else { 100 }) {
+        for frame in 0..(if route_source.is_some(){1200} else if name == "Anemone" { 413 } else if name=="Ghosts" {900} else { 100 }) {
             if name=="Scope" {
                 *tone.lock().unwrap()=(0..512).map(|n|(0..8).map(|band|{
                     let frequency=180.+band as f32*980.+(frame as f32*0.035+band as f32).sin()*140.;
@@ -134,6 +135,7 @@ pub fn render(directory: &str) {
             if let Some((source,dsp))=route_source.as_mut(){source.tick(&Input::default());if let Some(dsp)=dsp{dsp.process(&mut buffer,2,48000.);}}
             let mut input = Input::default();
             input.grid[0] = name != "Scope";
+            if name=="Chordsmith" {input.grid[12]=true;}
             if name=="Swarm" {for i in 0..8 {input.grid[i]=true;}}
             app.tick(&input);
             if let Some(processor) = processor.as_mut() {
@@ -142,17 +144,17 @@ pub fn render(directory: &str) {
             }
             if name=="Scope" {let view=app.slint_extra();if route_source.is_some() && frame>100 {if let app::SlintExtra::Collection(c)=view {if c.peak>0.01 {break;}}}}
         }
-        if name == "Bloom" {
+        if name == "Anemone" {
             let app::SlintExtra::Bloom(before) = app.slint_extra() else { unreachable!() };
             processor.as_mut().unwrap().process(&mut buffer, 2, 48000.0);
             let app::SlintExtra::Bloom(after) = app.slint_extra() else { unreachable!() };
-            assert_ne!(before.inner, after.inner, "Bloom orbits must follow live DSP");
+            assert_ne!(before.inner, after.inner, "Anemone orbits must follow live DSP");
             app.toggle_running();
             assert_eq!(app.running(), Some(false));
             app.toggle_running();
         }
         if name == "Rev2" { app.slint_pointer_pick(1001., 0.); }
-        if ["Plaits", "Pam's Workout", "Beads", "Black Hole", "Bloom"].contains(&name) {
+        if ["Plaits", "Pam's Workout", "Beads", "Umbra", "Anemone"].contains(&name) {
         // Exercise actual short pointer taps all the way into the module menu,
         // using the normal three-tick encoder setting that exposed the regression.
         let before = app.slint_selected();
@@ -186,7 +188,7 @@ pub fn render(directory: &str) {
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left });
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left });
                 assert_eq!(ui.get_navigation_delta(), delta);
-                app.tick(&Input { navigation_steps: ui.get_navigation_delta(), ..Default::default() });
+                app.tick(&Input { navigation_steps: ui.get_navigation_delta(), nav_down:name=="Norns"&&delta>0,nav_up:name=="Norns"&&delta<0, ..Default::default() });
                 ui.set_navigation_delta(0);
                 assert_eq!(app.slint_selected(), if delta == 1 { before + 1 } else { before }, "{name}: short tap navigation");
             }
@@ -240,6 +242,21 @@ pub fn render(directory: &str) {
         encoder.set_color(png::ColorType::Rgb);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.write_header().unwrap().write_image_data(pixels.as_bytes()).unwrap();
+        if name=="Chordsmith" {
+            let events=Rc::new(RefCell::new(Vec::new()));let received=events.clone();
+            ui.on_screen_touched(move|x,y|received.borrow_mut().push((x,y)));
+            let position=slint::LogicalPosition::new(208.+450.,92.+367.);
+            ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed{position,button:slint::platform::PointerEventButton::Left});
+            assert!(events.borrow().contains(&(3002.,12.)),"native chord pad must send a press");
+            for (x,y) in events.borrow_mut().drain(..){app.slint_pointer_pick(x,y);}
+            app.tick(&Input::default());
+            let app::SlintExtra::Studio(view)=app.slint_extra() else {panic!()};assert_eq!(view.levels[12],1.);assert!(!view.points.is_empty());
+            ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased{position,button:slint::platform::PointerEventButton::Left});
+            assert!(events.borrow().contains(&(3003.,12.)),"native chord pad must send a release");
+            for (x,y) in events.borrow_mut().drain(..){app.slint_pointer_pick(x,y);}
+            app.tick(&Input::default());let app::SlintExtra::Studio(view)=app.slint_extra() else {panic!()};assert_eq!(view.levels[12],0.);
+            println!("Chordsmith: native Slint chord pad press/release and real harmony state passed");
+        }
         if name == "Rev2" {
             // Dispatch real Slint pointer events, then pass its commands through
             // the same App callback used by the live simulator.
@@ -315,13 +332,13 @@ pub fn render(directory: &str) {
                 position, button: slint::platform::PointerEventButton::Left,
             });
         }
-        if name == "Bloom" {
+        if name == "Anemone" {
             // Exercise the actual group expansion and value editing path, then
             // render the dense menu state with the same real orbital payload.
             app.tick(&Input { navigation_steps: 1, ..Default::default() });
             app.tick(&Input { knob1_press: true, ..Default::default() });
             let (rows, selected, above, below) = app.slint_windowed_rows(VISIBLE_ROWS);
-            assert!(rows.iter().any(|r| !r.2), "Bloom group must expand into editable parameters");
+            assert!(rows.iter().any(|r| !r.2), "Anemone group must expand into editable parameters");
             ui.set_row_names(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.0.clone().into()).collect::<Vec<slint::SharedString>>())).into());
             ui.set_row_values(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.1.clone().into()).collect::<Vec<slint::SharedString>>())).into());
             ui.set_row_is_group(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.2).collect::<Vec<bool>>())).into());
@@ -330,7 +347,7 @@ pub fn render(directory: &str) {
             let transport = Rc::new(std::cell::Cell::new(-1));
             let received = transport.clone();
             ui.on_f_clicked(move |index| received.set(index));
-            let position = slint::LogicalPosition::new(793.0, 152.0);
+            let position = slint::LogicalPosition::new(955.0, 152.0);
             for pressed in [true, false] {
                 ui.window().dispatch_event(if pressed {
                     slint::platform::WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left }
@@ -338,7 +355,7 @@ pub fn render(directory: &str) {
                     slint::platform::WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left }
                 });
             }
-            assert_eq!(transport.get(), 2, "Bloom status button must route to F3 transport");
+            assert_eq!(transport.get(), 2, "Anemone status button must route to F3 transport");
             window.request_redraw();
             window.draw_if_needed(|renderer| { renderer.render(pixels.make_mut_slice(), 1460); });
             let path = std::path::Path::new(directory).join("bloom-expanded-console.png");
@@ -346,9 +363,9 @@ pub fn render(directory: &str) {
             encoder.set_color(png::ColorType::Rgb);
             encoder.set_depth(png::BitDepth::Eight);
             encoder.write_header().unwrap().write_image_data(pixels.as_bytes()).unwrap();
-            println!("Bloom: live orbital motion, transport, and parameter expansion passed");
+            println!("Anemone: live orbital motion, transport, and parameter expansion passed");
         }
-        if name != "Bloom" {
+        if name != "Anemone" {
             let all_rows = app.slint_rows();
             let group = if name == "Settings" { Some(3) } else { all_rows.iter().position(|r| r.2) };
             if let Some(group) = group {
@@ -375,7 +392,7 @@ pub fn render(directory: &str) {
             ui.set_selected_row(selected as i32); ui.set_more_above(above); ui.set_more_below(below);
             save_extra_frame(&window,directory,&format!("{slug}-instruments"));
         }
-        if ["Orbit","Swarm","Mutant","Constellation","Dream","Plaits","Bloom","Madness","Nebula","Pam's Workout"].contains(&name) {
+        if ["Orbit","Swarm","Mutant","Constellation","Dream","Plaits","Anemone","Madness","Nebula","Pam's Workout"].contains(&name) {
             for _ in 0..64 {
                 let rows=app.slint_rows();
                 if let Some(scale)=rows.iter().position(|r|r.0.trim()=="Main scale") {
@@ -456,7 +473,7 @@ pub fn render(directory: &str) {
     ui.set_audio_connected(false);
     ui.set_preview_render(false);
     save_extra_frame(&window, directory, "audio-unavailable");
-    ui.set_home_names(Rc::new(slint::VecModel::from(["Beads", "Black Hole", "Bloom", "Cascade", "Clouds", "Madness"].map(slint::SharedString::from).to_vec())).into());
+    ui.set_home_names(Rc::new(slint::VecModel::from(["Beads", "Umbra", "Anemone", "Cascade", "Clouds", "Madness"].map(slint::SharedString::from).to_vec())).into());
     ui.set_splash_active(true);
     ui.set_splash_is_szyk(true);
     save_extra_frame(&window, directory, "startup-szyk");

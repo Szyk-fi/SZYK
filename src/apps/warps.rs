@@ -946,6 +946,7 @@ impl App for WarpsApp {
                 graph: if v.is_vocoder { 1 } else { 0 },
                 leds: Vec::new(),
                 led_active: -1,
+                grains: Vec::new(),
                 kicker: "CROSS-MODULATOR".into(),
                 title: v.algorithm_name.clone(),
                 layer: col.layer,

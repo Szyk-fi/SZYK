@@ -61,7 +61,7 @@ fn bump(value: &AtomicF32, delta: i32, sensitivity: f32, min: f32, max: f32) {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Selection {
-    InputLevel(usize),
+    Input,
     PlaybackMode,
     Position,
     Size,
@@ -259,9 +259,62 @@ impl CloudsApp {
         }
     }
 
+    /// Grains as the settings describe them: POSITION places the cloud in the
+    /// buffer, TEXTURE scatters it, SIZE sets how long each lives and how wide
+    /// it is drawn, DENSITY how many are alive, PITCH where they sit. The
+    /// granulator itself doesn't report its grains, so this is the model the
+    /// settings define, advanced by the clock; it is labelled as such.
+    fn grain_cloud(&self) -> Vec<[f32; 4]> {
+        let p = &self.params;
+        let (pos, size, dens, tex, pitch) = (p.position.get(), p.size.get(), p.density.get(), p.texture.get(), p.pitch.get());
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f32()).unwrap_or(0.0);
+        let hash = |a: u32, b: u32| -> f32 {
+            let mut h = a.wrapping_mul(0x9E37_79B1) ^ b.wrapping_mul(0x85EB_CA6B);
+            h ^= h >> 15;
+            h = h.wrapping_mul(0x2C1B_3C6D);
+            h ^= h >> 13;
+            (h & 0xFFFF) as f32 / 65535.0
+        };
+        let n = (3.0 + dens * 29.0) as u32;
+        let life = 0.15 + size * 0.85;
+        (0..n)
+            .filter_map(|k| {
+                let ph = t / life + k as f32 / n as f32;
+                let (cycle, age) = (ph.floor() as u32, ph.fract());
+                let x = (pos + (hash(k, cycle) - 0.5) * (0.04 + tex * 0.9)).clamp(0.0, 1.0);
+                let y = (0.5 - (pitch - 0.5) * 0.6 + (hash(cycle, k + 77) - 0.5) * (0.2 + tex * 0.6)).clamp(0.05, 0.95);
+                Some([x, y, 0.1 + size * 0.9, (age * std::f32::consts::PI).sin()])
+            })
+            .collect()
+    }
+
+    fn source_count(&self) -> usize {
+        self.audio_bus.len().min(self.params.input_levels.len())
+    }
+
+    /// The one source Clouds listens to (the first that is on), like an input select.
+    fn input_choice(&self) -> Option<usize> {
+        (0..self.source_count()).find(|&i| self.params.input_levels[i].get() > 0.0)
+    }
+
+    /// Listen to exactly one source (or none).
+    fn select_input(&self, choice: Option<usize>) {
+        for i in 0..self.source_count() {
+            self.params.input_levels[i].set(if Some(i) == choice { 1.0 } else { 0.0 });
+        }
+    }
+
+    /// Step through none, source 1, source 2, ... and round again.
+    fn step_input(&self, step: i32) {
+        let n = self.source_count() as i32 + 1;
+        let cur = self.input_choice().map(|i| i as i32 + 1).unwrap_or(0);
+        let next = (cur + step).rem_euclid(n);
+        self.select_input(if next == 0 { None } else { Some(next as usize - 1) });
+    }
+
     fn group_leaves(&self, g: usize) -> Vec<Selection> {
         match g {
-            0 => (0..self.audio_bus.len().min(self.params.input_levels.len())).map(Selection::InputLevel).collect(),
+            0 => vec![Selection::Input],
             1 => vec![Selection::Position, Selection::Size, Selection::Pitch, Selection::Density, Selection::Texture],
             2 => vec![Selection::DryWet, Selection::Spread, Selection::Feedback, Selection::Reverb],
             _ => vec![Selection::PlaybackMode, Selection::Freeze, Selection::Trigger],
@@ -299,7 +352,7 @@ impl CloudsApp {
 
     fn leaf_name(&self, sel: Selection) -> String {
         match sel {
-            Selection::InputLevel(i) => self.audio_bus.names().get(i).cloned().unwrap_or_else(|| format!("Input {}", i + 1)),
+            Selection::Input => "Input".into(),
             Selection::PlaybackMode => "Mode".into(),
             Selection::Position => "Position".into(),
             Selection::Size => "Size".into(),
@@ -317,7 +370,10 @@ impl CloudsApp {
 
     fn leaf_value(&self, sel: Selection) -> String {
         match sel {
-            Selection::InputLevel(i) => format!("{:.2}", self.params.input_levels[i].get()),
+            Selection::Input => match self.input_choice() {
+                Some(i) => self.audio_bus.names().get(i).cloned().unwrap_or_else(|| format!("Input {}", i + 1)),
+                None => "none".into(),
+            },
             Selection::PlaybackMode => {
                 let idx = self.params.playback_mode.load(Ordering::Relaxed) as usize % PLAYBACK_MODE_NAMES.len();
                 PLAYBACK_MODE_NAMES[idx].to_string()
@@ -341,9 +397,10 @@ impl CloudsApp {
     fn group_summary(&self, g: usize) -> String {
         match g {
             0 => {
-                let active =
-                    (0..self.audio_bus.len().min(self.params.input_levels.len())).filter(|&i| self.params.input_levels[i].get() > 0.0).count();
-                format!("{active} active")
+                match self.input_choice() {
+                    Some(i) => self.audio_bus.names().get(i).cloned().unwrap_or_else(|| format!("Input {}", i + 1)),
+                    None => "none".into(),
+                }
             }
             1 => format!("pos {:.2}", self.params.position.get()),
             2 => format!("wet {:.2}", self.params.dry_wet.get()),
@@ -361,7 +418,7 @@ impl CloudsApp {
         let sensitivity = self.sensitivity.get();
         let step = delta.signum();
         match sel {
-            Selection::InputLevel(i) => bump(&self.params.input_levels[i], delta, sensitivity, 0.0, 1.0),
+            Selection::Input => self.step_input(step),
             Selection::PlaybackMode => {
                 let cur = self.params.playback_mode.load(Ordering::Relaxed) as i32;
                 let next = (cur + step).rem_euclid(PLAYBACK_MODE_NAMES.len() as i32);
@@ -383,7 +440,7 @@ impl CloudsApp {
 
     fn reset(&mut self, sel: Selection) {
         match sel {
-            Selection::InputLevel(i) => self.params.input_levels[i].set(0.0),
+            Selection::Input => self.select_input(None),
             Selection::Position => self.params.position.set(0.5),
             Selection::Size => self.params.size.set(0.5),
             Selection::Pitch => self.params.pitch.set(0.0),
@@ -480,7 +537,7 @@ impl CloudsApp {
             Selection::PlaybackMode => Knob::U(&p.playback_mode, PLAYBACK_MODE_NAMES.len() as u32),
             // Trigger is an action (fired by knob 2's press, as in the
             // menu), InputLevel is never on the play view.
-            Selection::Trigger | Selection::InputLevel(_) => Knob::None,
+            Selection::Trigger | Selection::Input => Knob::None,
         }
     }
 }
@@ -581,14 +638,15 @@ impl App for CloudsApp {
             let (level, level_text) = crate::app::trace_level(&trace);
             let frozen = self.params.freeze.load(Ordering::Relaxed);
             return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
-                graph: 3,
+                graph: 7,
                 leds: vec![0x2ee66b, 0xffd23f, 0xffa21f, 0xff4a3a],
                 led_active: mode as i32,
+                grains: self.grain_cloud(),
                 kicker: "GRANULAR PROCESSOR".into(),
                 title: PLAYBACK_MODE_NAMES[mode].to_string(),
                 layer: col.layer,
                 trace,
-                tag_left: "OUTPUT".into(),
+                tag_left: "GRAIN MODEL".into(),
                 tag_right: if frozen { "FROZEN" } else { "LIVE" }.into(),
                 dials: col.dials,
                 footer: if frozen { "FREEZE ON".into() } else { String::new() },
@@ -798,21 +856,19 @@ mod tests {
     /// two of the 11 real apps that register) invisible as inputs
     /// here, even though `AudioBus` itself already tracked them fine.
     #[test]
-    fn every_registered_source_appears_as_an_input_past_the_old_cap() {
-        let sensitivity = Arc::new(AtomicF32::new(0.1));
-        let nav_speed = Arc::new(AtomicF32::new(6.0));
-        let modbus = Arc::new(ModBus::new());
+    fn the_input_row_selects_one_source_and_reaches_the_last_of_many() {
         let audio_bus = Arc::new(AudioBus::new());
-        let mixer_bus = Arc::new(MixerBus::new());
         for i in 0..160 {
             audio_bus.register(format!("source-{i}"));
         }
-        let app = CloudsApp::new(sensitivity, nav_speed, modbus, audio_bus, mixer_bus);
-
-        // 160 test sources + this app's own registration of itself = 161.
-        let leaves = app.group_leaves(0);
-        assert_eq!(leaves.len(), 161, "expected all 161 registered sources (160 test ones + itself) to be selectable inputs, got {}", leaves.len());
-        assert!(matches!(leaves[160], Selection::InputLevel(160)), "the last source (past the old cap of 128) must still be reachable");
+        let app = CloudsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(6.0)), Arc::new(ModBus::new()), audio_bus, Arc::new(MixerBus::new()));
+        assert_eq!(app.group_leaves(0).len(), 1, "one Input row, not a mixer");
+        assert_eq!(app.input_choice(), None);
+        app.step_input(1);
+        assert_eq!(app.input_choice(), Some(0));
+        app.step_input(-2);
+        assert_eq!(app.input_choice(), Some(160), "wraps round to the last of 161 sources");
+        assert_eq!((0..161).filter(|&i| app.params.input_levels[i].get() > 0.0).count(), 1, "exactly one source is on");
     }
 
     fn new_app() -> CloudsApp {

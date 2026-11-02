@@ -147,6 +147,13 @@ pub fn render(directory: &str) {
         4
     );
     save("chop-manual-markers.png");
+    tap(642.,88.);update(); // Open actual full-width waveform detail.
+    tap(350.,42.);update();assert!(ui.get_ch_wave_zoom()>1.);
+    tap(520.,42.);update();assert!(ui.get_ch_wave_start()>0.);
+    save("chop-waveform-zoom.png");
+    tap(410.,42.);update();assert_eq!(ui.get_ch_wave_zoom(),1.);
+    tap(700.,42.);update(); // Done; retain markers and assignments.
+
     tap(108., 374.);
     update();
     assert!(app
@@ -206,7 +213,7 @@ pub fn render(directory: &str) {
     save("chop-backing-and-added-bank.png");
     // Test the shared browser with enough entries to need scrolling.
     let media=std::path::Path::new(directory).join("test-media");
-    for i in 0..24 {apps::chop::write_wav(&media.join(format!("Test sample {i:02}.wav")),&data).unwrap();}
+    for i in 0..24 {let mut distinct=data.clone();distinct[0]=(i+1) as f32/100.;apps::chop::write_wav(&media.join(format!("Test sample {i:02}.wav")),&distinct).unwrap();}
     tap(720.,88.);update();save("chop-library.png");
     let old_selection=ui.get_ch_library_selected();
     let pos=|x,y|LogicalPosition::new(x,y);

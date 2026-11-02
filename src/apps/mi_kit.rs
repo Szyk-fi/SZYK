@@ -740,6 +740,7 @@ impl<M: Module> App for MiApp<M> {
                 graph: self.m.graph_kind(),
                 leds,
                 led_active,
+                grains: Vec::new(),
                 kicker: self.m.kicker().to_string(),
                 title: self.m.title(),
                 layer: col.layer,

@@ -1,3 +1,4 @@
+import { ShowcaseStyle } from "showcase_style.slint";
 // A single line with explicit endpoints and a fixed view box. Rectangle rotation
 // is ignored by the software backend; this primitive preserves the real geometry.
 export component VectorSegment inherits Path {
@@ -36,7 +37,7 @@ export component InstrumentHeading inherits Rectangle {
     in property <string> title;
     in property <color> ink: #ffffff;
     in property <color> accent: #ffaa30;
-    height: 47px;
+    height: ShowcaseStyle.enabled?56px:47px;
     VerticalLayout {
         spacing: 2px;
         InstrumentLabel { text: root.caption; ink: root.ink; }
@@ -44,7 +45,7 @@ export component InstrumentHeading inherits Rectangle {
             text: root.title;
             color: root.accent;
             font-family: "Space Grotesk";
-            font-size: 21px;
+            font-size: ShowcaseStyle.enabled?28px:21px;
             font-weight: 700;
             overflow: elide;
         }
@@ -52,9 +53,10 @@ export component InstrumentHeading inherits Rectangle {
 }
 
 export component ScopeSurface inherits Rectangle {
+    border-radius:ShowcaseStyle.enabled?12px:0px;
     in property <color> ink: #ffffff;
     in property <color> accent: #ffaa30;
-    background: root.ink.with-alpha(0.025);
+    background: root.ink.with-alpha(ShowcaseStyle.enabled ? 0.045 : 0.025);
     border-width: 1px;
     border-color: root.ink.with-alpha(0.14);
     clip: true;
@@ -127,17 +129,17 @@ export component InstrumentPanel inherits Rectangle {
     in property <string> caption;
     in property <color> ink: #ffffff;
     in property <color> accent: #8adbc4;
-    background: root.ink.with-alpha(0.025);
+    background: root.ink.with-alpha(ShowcaseStyle.enabled ? 0.045 : 0.025);
     border-width: 1px;
     border-color: root.ink.with-alpha(0.12);
-    border-radius: 5px;
+    border-radius: ShowcaseStyle.enabled ? 12px : 5px;
     VerticalLayout {
-        padding: 8px;
+        padding: ShowcaseStyle.enabled ? 12px : 8px;
         spacing: 7px;
         HorizontalLayout {
             height: 14px;
             spacing: 6px;
-            Rectangle { width: 3px; height: 10px; background: root.accent; }
+            Rectangle { width: 3px; height: 14px;border-radius:1.5px; background: root.accent; }
             InstrumentLabel { text: root.caption; ink: root.ink; font-size: 12px; height: 14px; horizontal-stretch: 1; overflow: elide; }
         }
         Rectangle { height: 1px; background: root.ink.with-alpha(0.12); }

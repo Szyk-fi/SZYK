@@ -13,7 +13,7 @@ component ChopButton inherits Rectangle {
     border-radius: 8px; border-width: 1px;
     border-color: root.active ? #a4b0ff : root.primary ? #69bfff : #3e526c;
     Text { text: root.label; color: root.disabled ? #71839b : root.primary ? #0e2030 : #edf5ff;
-        font-family: "Space Grotesk"; font-size: 14px; font-weight: 600;
+        font-family: "Space Grotesk"; font-size: 15px; font-weight: 600;
         horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
     TouchArea { enabled: !root.disabled; clicked => {root.clicked();} }
 }
@@ -22,6 +22,8 @@ export component ChopPanel inherits Rectangle {
     in property <int> view; in property <int> pad; in property <int> bank; in property <int> banks;
     in property <int> count; in property <string> filename; in property <string> status;
     in property <[string]> names; in property <[bool]> loaded; in property <[float]> heads;
+    in property <[float]> zoom-wave;in property <float> wave-zoom:1;in property <float> wave-start;in property <float> source-seconds;
+    private property <bool> zoom-open:false;
     in property <[float]> wave; in property <[float]> markers;
     in property <float> seconds; in property <float> preview-head;
     in property <bool> previewing; in property <bool> armed; in property <bool> recording; in property <bool> looping;
@@ -36,7 +38,7 @@ export component ChopPanel inherits Rectangle {
     property <bool> has-source:root.loaded[root.pad - root.bank*16];
     callback search(string);callback action(float,float);
     background: #111926;
-    Text {x:16px;y:12px;text:"CHOP";font-family:"Space Grotesk";font-size:26px;font-weight:700;color:#edf5ff;}
+    Text {x:16px;y:12px;text:"CHOP";font-family:"Space Grotesk";font-size:28px;font-weight:700;color:#edf5ff;}
     for name[i] in ["Play","Slices","Edit","Input","FX","Loop"] : ChopButton {
         x:128px+i*72px;y:8px;width:66px;height:40px;label:name;
         property <int> target:[0,4,1,2,3,5][i];active:root.view==self.target;
@@ -67,7 +69,7 @@ export component ChopPanel inherits Rectangle {
             Text {x:10px;y:6px;text:root.bank*16+parent.i+1;color:parent.sounding?#0e2030:parent.filled?#edf5ff:#8b9db5;
                 font-family:"Space Grotesk";font-size:20px;font-weight:600;}
             Text {x:10px;y:33px;width:72px;text:parent.queued?"Queued…":parent.filled?root.names[parent.i]:"Empty";
-                color:parent.sounding?#203148:#a6b8cf;font-size:11px;overflow:elide;}
+                color:parent.sounding?#203148:#a6b8cf;font-size:12px;overflow:elide;}
             Rectangle {x:10px;y:48px;height:2px;width:70px*max(0,root.heads[parent.i]);background:#69bfff;}
             TouchArea {
                 property <int> held-pad;
@@ -88,9 +90,10 @@ export component ChopPanel inherits Rectangle {
     Text {x:16px;y:411px;width:384px;text:root.status;color:root.armed?#efc27c:#a6b8cf;font-size:12px;overflow:elide;}
 
     Rectangle {x:416px;y:64px;width:parent.width - 432px;height:176px;border-radius:10px;background:#203148;border-width:1px;border-color:#3e526c;
-        Text {x:14px;y:10px;text:"SAMPLE BROWSER";font-family:"JetBrains Mono";font-size:10px;color:#a6b8cf;letter-spacing:1px;}
+        Text {x:14px;y:10px;text:root.view==4?"SLICE EDITOR":"SAMPLE BROWSER";font-family:"JetBrains Mono";font-size:10px;color:#a6b8cf;letter-spacing:1px;}
+        ChopButton {visible:root.view==4;x:parent.width - 190px;y:5px;width:72px;height:40px;label:"Zoom";clicked=>{root.action(2074,0);root.zoom-open=true;}}
         ChopButton {x:parent.width - 110px;y:5px;width:96px;height:40px;label:"Library";clicked=>{root.library-open=true;root.search("");root.action(2048,0);}}
-        Text {x:14px;y:27px;width:parent.width - 138px;text:root.filename;color:#edf5ff;font-family:"Space Grotesk";font-size:16px;font-weight:600;overflow:elide;}
+        Text {x:14px;y:27px;width:parent.width - (root.view==4?214px:138px);text:root.filename;color:#edf5ff;font-family:"Space Grotesk";font-size:16px;font-weight:600;overflow:elide;}
         wave-box := Rectangle {x:14px;y:57px;width:parent.width - 28px;height:60px;background:#111926;border-radius:5px;clip:true;
             Rectangle {y:30px;width:parent.width;height:1px;background:#30435b;}
             for peak[i] in root.wave : Rectangle {x:i*parent.width/max(1,root.wave.length);y:(parent.height - self.height)/2;
@@ -144,6 +147,38 @@ export component ChopPanel inherits Rectangle {
         Text {x:16px;y:151px;text:root.loaded-backing?root.backing-name:"Load your drum loop from Library → Load backing";width:parent.width - 32px;overflow:elide;font-size:12px;color:#a6b8cf;}
     }
 
+    if root.zoom-open : Rectangle {background:#090f1bf5;TouchArea {}
+        Rectangle {x:16px;y:12px;width:parent.width - 32px;height:parent.height - 24px;background:#203148;border-radius:12px;border-width:1px;border-color:#596e92;
+            Text {x:20px;y:16px;text:"SLICE DETAIL";font-family:"Space Grotesk";font-size:22px;font-weight:600;color:#edf5ff;}
+            Text {x:190px;y:21px;text:round(root.wave-zoom*10)/10+"×";font-size:17px;color:#a4b0ff;}
+            ChopButton {x:260px;y:8px;width:44px;height:44px;label:"−";disabled:root.wave-zoom<=1;clicked=>{root.action(2070,-1);}}
+            ChopButton {x:312px;y:8px;width:44px;height:44px;label:"+";clicked=>{root.action(2070,1);}}
+            ChopButton {x:364px;y:8px;width:64px;height:44px;label:"Fit";clicked=>{root.action(2070,0);}}
+            ChopButton {x:436px;y:8px;width:44px;height:44px;label:"‹";disabled:root.wave-start<=0;clicked=>{root.action(2071,-1);}}
+            ChopButton {x:488px;y:8px;width:44px;height:44px;label:"›";disabled:root.wave-start+1/root.wave-zoom>=1;clicked=>{root.action(2071,1);}}
+            ChopButton {x:parent.width - 144px;y:8px;width:124px;height:44px;label:"Done";clicked=>{root.action(2014,0);root.zoom-open=false;}}
+            Rectangle {x:20px;y:66px;width:parent.width - 40px;height:210px;background:#111926;border-radius:8px;clip:true;
+                for i in 9 : Rectangle {x:i*parent.width/8;width:1px;height:parent.height;background:#30435b;
+                    Text {x:3px;y:4px;text:round((root.wave-start+i/(8*root.wave-zoom))*root.source-seconds*10000)/10000+"s";font-size:11px;color:#a6b8cf;}
+                }
+                Rectangle {y:parent.height/2;height:1px;width:parent.width;background:#596e92;}
+                for peak[i] in root.zoom-wave : Rectangle {x:i*parent.width/max(1,root.zoom-wave.length);y:(parent.height - self.height)/2;width:max(1px,parent.width/max(1,root.zoom-wave.length));height:max(1px,peak*156px);background:#a4b0ff;}
+                for marker[i] in root.markers : Rectangle {x:(marker - root.wave-start)*root.wave-zoom*parent.width;width:2px;height:parent.height;background:i==root.pad?#69bfff:#596e92;
+                    Text {x:4px;y:28px;text:i+1;font-size:14px;color:#edf5ff;}
+                }
+                TouchArea {pointer-event(e)=>{if e.kind==PointerEventKind.down {root.action(2015,self.mouse-x/self.width);}else if e.kind==PointerEventKind.up||e.kind==PointerEventKind.cancel {root.action(2014,0);}}moved=>{if self.pressed{root.action(2015,max(0,min(1,self.mouse-x/self.width)));}}}
+            }
+            Rectangle {x:20px;y:284px;width:parent.width - 40px;height:44px;background:#111926;border-radius:6px;clip:true;
+                for peak[i] in root.wave : Rectangle {x:i*parent.width/max(1,root.wave.length);y:(parent.height - self.height)/2;width:max(1px,parent.width/max(1,root.wave.length) - 1px);height:max(1px,peak*36px);background:#596e92;}
+                Rectangle {x:root.wave-start*parent.width;width:max(2px,parent.width/root.wave-zoom);height:parent.height;border-width:2px;border-color:#69bfff;background:#69bfff22;}
+                TouchArea {pointer-event(e)=>{if e.kind==PointerEventKind.down {root.action(2072,self.mouse-x/self.width);}}moved=>{if self.pressed{root.action(2072,max(0,min(1,self.mouse-x/self.width)));}}}
+            }
+            Text {x:20px;y:340px;text:"Marker "+(root.pad+1)+" · sample "+round(root.markers[root.pad]*root.source-seconds*48000);font-size:15px;color:#edf5ff;}
+            ChopButton {x:parent.width - 252px;y:334px;width:108px;height:44px;label:"− 1 sample";disabled:root.pad==0||root.markers.length==0;clicked=>{root.action(2073,-1);}}
+            ChopButton {x:parent.width - 136px;y:334px;width:116px;height:44px;label:"+ 1 sample";disabled:root.pad==0||root.markers.length==0;clicked=>{root.action(2073,1);}}
+            Text {x:20px;y:384px;text:"Tap or drag a marker. Drag the overview to pan. Apply slices when finished.";font-size:12px;color:#a6b8cf;}
+        }
+    }
     if root.sync-open : Rectangle {background:#090f1bed;TouchArea {}
         Rectangle {x:(parent.width - 600px)/2;y:32px;width:600px;height:368px;background:#203148;border-radius:12px;border-width:1px;border-color:#596e92;
             Text {x:16px;y:14px;text:"PLAY TOGETHER";font-family:"Space Grotesk";font-size:24px;font-weight:600;color:#edf5ff;}
@@ -173,7 +208,7 @@ export component ChopPanel inherits Rectangle {
     if root.manage-open || root.erase!="" : Rectangle {background:#090f1bed;
         TouchArea {}
         Rectangle {x:(parent.width - 480px)/2;y:70px;width:480px;height:286px;background:#203148;border-radius:12px;border-width:1px;border-color:#596e92;
-            Text {x:24px;y:24px;text:root.erase!=""?root.erase:"Manage pads";font-family:"Space Grotesk";font-size:26px;font-weight:600;color:#edf5ff;}
+            Text {x:24px;y:24px;text:root.erase!=""?root.erase:"Manage pads";font-family:"Space Grotesk";font-size:28px;font-weight:600;color:#edf5ff;}
             Text {x:24px;y:72px;width:432px;text:root.erase!=""?"This removes pad assignments and stops sounding pads. Source files, backing audio and the recorded loop stay. This cannot be undone.":"Erase this bank and move later banks left, or clear every pad across all banks. You will confirm before anything is erased.";wrap:word-wrap;color:#b6c6dc;font-size:16px;}
             if root.erase=="" : HorizontalLayout {x:24px;y:172px;width:432px;height:44px;spacing:12px;
                 LibraryButton {cobalt:true;label:"Erase bank "+(root.bank+1);clicked=>{root.action(2050,0);}}

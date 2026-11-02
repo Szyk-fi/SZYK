@@ -1182,9 +1182,9 @@ impl App for Sorter {
     }
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
-        let bg = kit::rgb(12, 15, 21);
-        let panel = kit::rgb(24, 29, 39);
-        let dim = kit::rgb(125, 135, 150);
+        let bg = kit::rgb(17,25,38);
+        let panel = kit::rgb(32,49,72);
+        let dim = kit::rgb(166,184,207);
         kit::round_rect(fb, 0, 0, 640, 360, 0, bg);
         // Held for the whole frame: with thousands of sounds, copying the
         // library 60 times a second is the one thing that would stutter.
@@ -1203,7 +1203,7 @@ impl App for Sorter {
         for (i, name) in ["MAP", "LIST", "KIT"].iter().enumerate() {
             let w = kit::text_width(name, Size2::Small) + 16;
             let on = i == self.view;
-            kit::round_rect(fb, tx, 8, w, 18, 9, if on { kit::blend(panel, kit::WHITE, 0.2) } else { bg });
+            kit::round_rect(fb, tx, 8, w, 18, 9, if on { kit::blend(panel, kit::rgb(105,191,255), 0.35) } else { panel });
             kit::text(fb, name, tx + w / 2, 11, Size2::Small, if on { kit::WHITE } else { dim }, 0);
             tx += w + 4;
         }
@@ -1241,7 +1241,7 @@ impl App for Sorter {
                     let e = &es[i];
                     let y = 70 + (row - first) as i32 * 24;
                     let sel = row == self.list_pos;
-                    kit::round_rect(fb, 8, y, 624, 22, 11, if sel { kit::blend(panel, kit::WHITE, 0.14) } else { panel });
+                    kit::round_rect(fb, 8, y, 624, 22, 11, if sel { kit::blend(panel, kit::rgb(105,191,255), 0.18) } else { panel });
                     let c = if self.class == LOOPS { class_color(e.a.class) } else { class_color(self.class) };
                     if e.a.is_loop {
                         kit::ring(fb, 24, y + 11, 4, 2, class_color(e.a.class));

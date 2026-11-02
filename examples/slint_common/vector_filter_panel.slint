@@ -14,7 +14,7 @@ export component VectorFilterPanel inherits Rectangle {
   if root.play : Rectangle {width:300px;}
   VerticalLayout {spacing:6px;padding-top:6px;
    HorizontalLayout {height:20px;Text {text:"RESONANT SPACE";color:root.accent;font-size:12px;font-weight:600;}Text {text:root.enabled?root.mode:"BYPASSED";color:root.ink.with-alpha(0.72);font-size:12px;horizontal-alignment:right;}}
-   Rectangle {height:198px;background:root.ink.with-alpha(0.025);border-radius:6px;clip:true;
+   Rectangle {height:198px;background:root.ink.with-alpha(0.025);border-radius:12px;border-width:1px;border-color:root.ink.with-alpha(0.12);clip:true;
     Path {width:300px;height:180px;viewbox-width:300;viewbox-height:180;fill:root.accent.with-alpha(0.06);stroke:root.accent.with-alpha(0.28);stroke-width:1px;
      MoveTo {x:30;y:55;}LineTo{x:85;y:25;}LineTo{x:285;y:25;}LineTo{x:285;y:145;}LineTo{x:230;y:175;}LineTo{x:30;y:175;}Close{}
     }
@@ -31,7 +31,7 @@ export component VectorFilterPanel inherits Rectangle {
     Text {x:30px;y:180px;text:"X  CUTOFF →";color:root.accent;font-size:12px;}Text {x:5px;y:35px;text:"Y / Q";color:root.accent;font-size:12px;}
     TouchArea {x:30px;y:55px;width:200px;height:120px;pointer-event(e)=>{if e.kind==PointerEventKind.down {root.pick(self.mouse-x/self.width,1 - self.mouse-y/self.height);}}moved=>{if self.pressed {root.pick(self.mouse-x/self.width,1 - self.mouse-y/self.height);}}}
    }
-   Rectangle {height:21px;border-radius:4px;background:root.accent.with-alpha(0.09);Rectangle {width:parent.width*root.xyz[2];height:100%;border-radius:4px;background:root.accent.with-alpha(0.22);}Text {text:"Z / DRIVE   "+round(root.xyz[2]*100)+"%   ↔";color:root.accent;font-size:12px;horizontal-alignment:center;vertical-alignment:center;}TouchArea {pointer-event(e)=>{if e.kind==PointerEventKind.down {root.pick(1000+self.mouse-x/self.width,0);}}moved=>{if self.pressed {root.pick(1000+self.mouse-x/self.width,0);}}}}
+   Rectangle {height:44px;border-radius:8px;background:root.accent.with-alpha(0.09);Rectangle {width:parent.width*root.xyz[2];height:100%;border-radius:4px;background:root.accent.with-alpha(0.22);}Text {text:"Z / DRIVE   "+round(root.xyz[2]*100)+"%   ↔";color:root.accent;font-size:15px;horizontal-alignment:center;vertical-alignment:center;}TouchArea {pointer-event(e)=>{if e.kind==PointerEventKind.down {root.pick(1000+self.mouse-x/self.width,0);}}moved=>{if self.pressed {root.pick(1000+self.mouse-x/self.width,0);}}}}
    Text {text:root.source=="none"?"Choose Source to process audio":"Drag front face · depth strip adds drive";color:root.ink.with-alpha(0.72);font-size:12px;height:17px;}
   }
  }

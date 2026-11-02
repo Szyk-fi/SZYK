@@ -76,12 +76,12 @@ use firmware::{Firmware, VARIANTS};
 const EEPROM_SIZE: usize = 8192;
 
 // Own palette: black glass, a cool white OLED.
-const BG: Rgb565 = Rgb565::new(1, 2, 3);
+const BG: Rgb565 = Rgb565::new(2, 6, 5);
 const OLED: Rgb565 = Rgb565::new(24, 56, 31);
 const OLED_OFF: Rgb565 = Rgb565::new(1, 3, 4);
-const INK: Rgb565 = Rgb565::new(20, 44, 28);
-const ACCENT: Rgb565 = Rgb565::new(31, 44, 4);
-const DIM: Rgb565 = Rgb565::new(7, 16, 14);
+const INK: Rgb565 = Rgb565::new(29, 60, 29);
+const ACCENT: Rgb565 = Rgb565::new(15, 55, 24);
+const DIM: Rgb565 = Rgb565::new(17, 39, 22);
 const FAINT: Rgb565 = Rgb565::new(3, 7, 7);
 
 /// The module's pins (OC_gpio.h, the non-flipped layout).
@@ -460,9 +460,10 @@ impl OcApp {
         let dim = MonoTextStyle::new(&SPLEEN_6X12, DIM);
         let acc = MonoTextStyle::new(&SPLEEN_6X12, ACCENT);
         let y = 282;
-        // Inputs and outputs, in volts, with the trigger lamps.
+        // Inputs and outputs stay in volts; separate cards distinguish the four channels.
         for i in 0..4 {
             let x = 16 + i as i32 * 150;
+            kids_kit::round_rect(f,x-6,y-15,142,48,7,FAINT);
             let vin = self.p.in_mv[i].load(Ordering::Relaxed) as f32 / 1000.0;
             let vout = self.p.out_mv[i].load(Ordering::Relaxed) as f32 / 1000.0;
             Text::new(&format!("CV{} {:+.2}V", i + 1, vin), Point::new(x, y), ink).draw(f).ok();

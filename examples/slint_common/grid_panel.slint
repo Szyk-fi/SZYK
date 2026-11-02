@@ -1,3 +1,4 @@
+import { ShowcaseStyle } from "showcase_style.slint";
 // A text grid for apps whose state reads best in rows and columns:
 // Ledger's pattern, Mosaic's step rows, Squeeze's meters. Cells are
 // row-major, `cols` per row, each column at a fixed x (no monospace font
@@ -15,6 +16,7 @@ export component GridPanel inherits InstrumentPanel {
     in property <string> footer;
     in property <float> meter: -1;
 
+    property <length> row-height:ShowcaseStyle.enabled?20px:15px;
     VerticalLayout {
         spacing: 4px;
         Text {
@@ -37,18 +39,18 @@ export component GridPanel inherits InstrumentPanel {
             vertical-stretch: 1;
             clip: true;
             for r in root.rows : Rectangle {
-                y: r * 15px;
-                height: 15px;
+                y: r * root.row-height;
+                height: root.row-height;
                 background: r == root.highlight ? root.accent.with-alpha(0.22) : transparent;
             }
             for cell[i] in root.cells : Text {
                 x: (mod(i, root.cols) < root.col-x.length ? root.col-x[mod(i, root.cols)] : 0) * 1px + 2px;
-                y: floor(i / root.cols) * 15px;
-                height: 15px;
+                y: floor(i / root.cols) * root.row-height;
+                height: root.row-height;
                 text: cell;
                 color: floor(i / root.cols) == root.highlight ? root.ink : root.ink.with-alpha(0.72);
                 font-family: "JetBrains Mono";
-                font-size: 12px;
+                font-size: ShowcaseStyle.enabled?13px:12px;
                 vertical-alignment: center;
             }
         }
@@ -56,7 +58,7 @@ export component GridPanel inherits InstrumentPanel {
             text: root.footer;
             color: root.ink.with-alpha(0.72);
             font-family: "JetBrains Mono";
-            font-size: 12px;
+            font-size: ShowcaseStyle.enabled?13px:12px;
             wrap: word-wrap;
         }
     }

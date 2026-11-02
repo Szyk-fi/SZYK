@@ -1,4 +1,4 @@
-//! Bebot-inspired XY performance instrument, implemented independently.
+//! XY performance instrument, implemented independently.
 //! This is not Normalware's DSP or artwork and does not claim sonic parity.
 //! The existing fullscreen Slint pointer bridge supplies press/drag/release.
 use crate::app::{App, Input, SlintExtra};
@@ -14,11 +14,11 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 #[path = "dsp.rs"]
 mod dsp;
-const NAME: &str = "Bebot";
-const BG: Rgb565 = Rgb565::new(2, 5, 7);
+const NAME: &str = "Wisp";
+const BG: Rgb565 = Rgb565::new(2, 6, 7);
 const TEAL: Rgb565 = Rgb565::new(8, 57, 26);
 const INK: Rgb565 = Rgb565::new(27, 58, 30);
-const DIM: Rgb565 = Rgb565::new(16, 37, 22);
+const DIM: Rgb565 = Rgb565::new(19, 43, 25);
 const MODES: [&str; 4] = ["Saw", "Pulse", "Sine", "PWM"];
 const SCALES: [&str; 5] = ["Chromatic", "Major", "Minor", "Pentatonic", "Blues"];
 const TUNES: [&str; 4] = ["Free", "Snap", "Slow", "Fast"];
@@ -472,14 +472,16 @@ impl App for BebotApp {
                 let x = (i / 9) as i32 * 320 + 12;
                 let y = (i % 9) as i32 * 28 + 49;
                 if self.selected == i {
-                    kit::rect(fb, x - 4, y, 310, 28, Rgb565::new(4, 19, 14));
+                    kit::round_rect(fb, x - 4, y, 310, 27, 7, Rgb565::new(4, 19, 14));
+                    kit::round_rect(fb,x-4,y+4,3,19,1,TEAL);
                 }
                 kit::text(fb, LABELS[i], x, y + 6, Size2::Medium, DIM, -1);
                 kit::text(fb, &self.value(i), x + 290, y + 6, Size2::Medium, TEAL, 1);
             }
-            kit::text(fb, "SAVE USER", 30, 330, Size2::Small, TEAL, -1);
-            kit::text(fb, "LOAD USER", 235, 330, Size2::Small, TEAL, -1);
-            kit::text(fb, "BACK TO PLAY", 450, 330, Size2::Small, TEAL, -1);
+            for (x,w) in [(8,184),(208,184),(408,224)] {kit::round_rect(fb,x,318,w,24,6,Rgb565::new(4,19,14));}
+            kit::text(fb, "SAVE USER", 30, 324, Size2::Medium, TEAL, -1);
+            kit::text(fb, "LOAD USER", 235, 324, Size2::Medium, TEAL, -1);
+            kit::text(fb, "BACK TO PLAY", 450, 324, Size2::Medium, TEAL, -1);
             kit::text(fb, &self.status, 320, 344, Size2::Small, INK, 0);
             return;
         }
@@ -500,7 +502,7 @@ impl App for BebotApp {
             kit::circle(fb, px, py, 12, TEAL);
             kit::circle(fb, px, py, 7, BG);
         }
-        kit::text(fb, "BEBOT / XY SYNTH", 16, 62, Size2::Medium, TEAL, -1);
+        kit::text(fb, "WISP / XY SYNTH", 16, 62, Size2::Medium, TEAL, -1);
         kit::text(
             fb,
             &format!(

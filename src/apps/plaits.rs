@@ -1790,6 +1790,7 @@ impl App for PlaitsApp {
                 graph: 0,
                 leds: vec![bank_color; BANK_SIZE],
                 led_active: led as i32,
+                grains: Vec::new(),
                 kicker: format!("MACRO OSCILLATOR \u{B7} BANK {}", bank + 1),
                 title: self.engine_name().to_string(),
                 layer: col.layer,

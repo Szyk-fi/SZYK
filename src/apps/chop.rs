@@ -37,6 +37,9 @@ use crate::util::AtomicF32;
 use embedded_graphics::pixelcolor::Rgb565;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::collections::{HashMap, HashSet};
+use std::hash::Hasher;
+use std::io::Read;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -996,8 +999,21 @@ fn guess_beats(frames: usize, bpm: f32) -> f32 {
     2f32.powf(beats.max(0.25).log2().round()).clamp(0.25, 128.)
 }
 
+fn file_digest(path: &Path) -> std::io::Result<u64> {
+    let mut file=std::fs::File::open(path)?;
+    let mut hash=std::collections::hash_map::DefaultHasher::new();
+    let mut chunk=[0u8;65536];
+    loop {let n=file.read(&mut chunk)?;if n==0 {break;}hash.write(&chunk[..n]);}
+    Ok(hash.finish())
+}
+fn same_file_bytes(a: &Path,b: &Path) -> std::io::Result<bool> {
+    let (mut a,mut b)=(std::io::BufReader::new(std::fs::File::open(a)?),std::io::BufReader::new(std::fs::File::open(b)?));
+    let (mut x,mut y)=([0u8;65536],[0u8;65536]);
+    loop {let n=a.read(&mut x)?;let m=b.read(&mut y)?;if n!=m || x[..n]!=y[..m] {return Ok(false);}if n==0{return Ok(true);}}
+}
+
 fn scan_wavs(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
-    if depth > 3 || out.len() > 500 {
+    if depth > 16 {
         return;
     }
     let Ok(rd) = std::fs::read_dir(dir) else {
@@ -1006,6 +1022,7 @@ fn scan_wavs(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
     let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
     entries.sort();
     for p in entries {
+        if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; }
         if p.is_dir() {
             scan_wavs(&p, out, depth + 1);
         } else if crate::apps::collection::decode::supported(&p) {
@@ -1055,6 +1072,9 @@ pub struct Chop {
     sensitivity: f32,
     prev: [bool; 16],
     library: Vec<PathBuf>,
+    library_digests: HashMap<PathBuf, (u64, Option<std::time::SystemTime>, u64)>,
+    wave_zoom: f32,
+    wave_start: f32,
     lib_index: usize,
     /// Where a recording goes: the pad it fills (or starts filling).
     rec_target: usize,
@@ -1154,6 +1174,9 @@ impl Chop {
             sensitivity: 0.5,
             prev: [false; 16],
             library: Vec::new(),
+            library_digests: HashMap::new(),
+            wave_zoom: 1.,
+            wave_start: 0.,
             lib_index: 0,
             rec_target: 0,
             message: (String::new(), 0),
@@ -1272,12 +1295,57 @@ impl Chop {
     }
 
     fn refresh_library(&mut self) {
+        let selected = self.library.get(self.lib_index).cloned();
+        let mut paths = Vec::new();
+        // Prefer originals in samples/ over exported kit copies.
+        scan_wavs(&self.samples, &mut paths, 0);
+        scan_wavs(&self.media, &mut paths, 0);
+        let mut canonical = HashSet::new();
+        paths.retain(|p| canonical.insert(p.canonicalize().unwrap_or_else(|_| p.clone())));
+        let mut sizes = HashMap::<u64, usize>::new();
+        for p in &paths { if let Ok(m) = p.metadata() { *sizes.entry(m.len()).or_default() += 1; } }
+        let mut seen = HashMap::<(u64,u64), Vec<PathBuf>>::new();
         self.library.clear();
-        scan_wavs(&self.media, &mut self.library, 0);
-        scan_wavs(&self.samples, &mut self.library, 0);
+        for p in paths {
+            let Ok(meta) = p.metadata() else { continue; };
+            if sizes.get(&meta.len()).copied().unwrap_or(0) > 1 {
+                let stamp = (meta.len(), meta.modified().ok());
+                let key = p.canonicalize().unwrap_or_else(|_| p.clone());
+                let digest = self.library_digests.get(&key).filter(|v| (v.0,v.1)==stamp).map(|v| v.2)
+                    .or_else(|| file_digest(&p).ok());
+                if let Some(digest) = digest {
+                    self.library_digests.insert(key, (stamp.0,stamp.1,digest));
+                    let copies = seen.entry((meta.len(),digest)).or_default();
+                    // Confirm bytes, so a hash collision cannot hide a different sample.
+                    if copies.iter().any(|other| same_file_bytes(other,&p).unwrap_or(false)) { continue; }
+                    copies.push(p.clone());
+                }
+            }
+            self.library.push(p);
+        }
         self.library.sort();
-        self.library.dedup();
-        self.lib_index = self.lib_index.min(self.library.len().saturating_sub(1));
+        self.lib_index = selected.and_then(|p| self.library.iter().position(|f| f==&p))
+            .unwrap_or_else(|| self.lib_index.min(self.library.len().saturating_sub(1)));
+    }
+
+    fn zoom_marker_pointer(&mut self, fraction: f32) {
+        if self.view != 4 || !self.ensure_source() { return; }
+        let n = self.source_sample.as_ref().unwrap().len();
+        let fraction = (self.wave_start + fraction.clamp(0.,1.) / self.wave_zoom).clamp(0.,1.);
+        if matches!(self.touch,Some(Touch::Marker(_))) {
+            self.touch_at(334. + fraction * 294.,70.);
+            return;
+        }
+        let frame = (fraction * n as f32).round().min(n.saturating_sub(1) as f32) as usize;
+        let tolerance = (n as f32 / self.wave_zoom * 10. / 720.).max(1.);
+        if let Some(i) = self.markers.iter().enumerate().min_by_key(|(_,m)|m.abs_diff(frame))
+            .filter(|(_,m)| m.abs_diff(frame) as f32 <= tolerance).map(|(i,_)|i) {
+            self.pad=i; self.touch=Some(Touch::Marker(i));
+        } else if self.markers.len()<PADS && frame>1 && frame<n.saturating_sub(2) {
+            self.markers.push(frame);self.markers.sort_unstable();
+            self.pad=self.markers.iter().position(|m|*m==frame).unwrap();
+            self.touch=Some(Touch::Marker(self.pad));
+        }
     }
 
     fn stop_preview(&self) {
@@ -1486,6 +1554,23 @@ impl Chop {
                 }
             }
             2014 => self.touch_at(-1., -1.),
+            2015 => self.zoom_marker_pointer(value),
+            2074 => {self.stop_preview();self.ensure_source();}
+            2070 => {
+                let n = self.source_sample.as_ref().map_or(0,|d| d.len());
+                let center = self.markers.get(self.pad).map_or(self.wave_start+0.5/self.wave_zoom,|m|*m as f32/n.max(1) as f32);
+                self.wave_zoom = if value==0. {1.} else {(self.wave_zoom * if value>0. {2.} else {0.5}).clamp(1.,(n as f32/32.).max(1.))};
+                self.wave_start = (center-0.5/self.wave_zoom).clamp(0.,1.-1./self.wave_zoom);
+            }
+            2071 => self.wave_start=(self.wave_start+value*0.5/self.wave_zoom).clamp(0.,1.-1./self.wave_zoom),
+            2072 => self.wave_start=(value-0.5/self.wave_zoom).clamp(0.,1.-1./self.wave_zoom),
+            2073 => {
+                if self.pad>0 && self.pad<self.markers.len() {
+                    let lo=self.markers[self.pad-1]+2;
+                    let hi=self.markers.get(self.pad+1).copied().unwrap_or_else(||self.source_sample.as_ref().map_or(0,|d|d.len())).saturating_sub(2);
+                    if lo<=hi { self.markers[self.pad]=(self.markers[self.pad] as i64+value as i64).clamp(lo as i64,hi as i64) as usize; }
+                }
+            }
             2040 => {
                 let banks = self.bank_count();
                 if banks < PADS / BANK_PADS {
@@ -2582,6 +2667,17 @@ impl App for Chop {
             heads: (0..BANK_PADS)
                 .map(|i| self.s.playhead[self.bank * BANK_PADS + i].get())
                 .collect(),
+            zoom_wave: self.source_sample.as_ref().map_or_else(Vec::new, |data| {
+                let start=(self.wave_start*data.len() as f32).round() as usize;
+                let end=((self.wave_start+1./self.wave_zoom)*data.len() as f32).round().min(data.len() as f32) as usize;
+                let width=end.saturating_sub(start);
+                (0..720).map(|i| {
+                    let a=start+width*i/720; let b=(start+width*(i+1)/720).max(a+1).min(data.len());
+                    data.get(a..b).unwrap_or(&[]).iter().fold(0f32,|m,x|m.max(x.abs())).min(1.)
+                }).collect()
+            }),
+            wave_zoom: self.wave_zoom, wave_start: self.wave_start,
+            source_seconds:self.source_sample.as_ref().map_or(0.,|d|d.len() as f32/SR),
             wave,
             markers,
             seconds,
@@ -3363,6 +3459,47 @@ mod tests {
         assert_eq!(c.bank_count(), 1);
         c.native_action(2052, 0.);
         assert_eq!(c.bank_count(), 1);
+    }
+
+    #[test]
+    fn zoom_finds_transients_pans_and_moves_markers_by_one_source_sample() {
+        let (mut c, _) = chop_with_input();
+        let mut source=vec![0.;48000];source[24000]=1.;
+        c.source_sample=Some(Arc::new(source));c.view=4;c.markers=vec![0,24000];c.pad=1;
+        c.native_action(2070,1.);c.native_action(2070,1.);
+        assert_eq!(c.wave_zoom,4.);assert!((c.wave_start-0.375).abs()<1e-6);
+        let SlintExtra::Chop(e)=c.slint_extra() else {panic!()};
+        assert_eq!(e.zoom_wave.len(),720);assert_eq!(e.zoom_wave[360],1.);
+        c.native_action(2015,0.5);c.native_action(2015,0.6);c.native_action(2014,0.);
+        assert!((c.markers[1] as i32-25200).abs()<=1);
+        let old=c.markers[1];c.native_action(2073,1.);assert_eq!(c.markers[1],old+1);
+        c.native_action(2073,-1.);assert_eq!(c.markers[1],old);
+        c.native_action(2072,1.);assert_eq!(c.wave_start,0.75);
+        c.native_action(2071,1.);assert_eq!(c.wave_start,0.75);
+        c.native_action(2072,0.);assert_eq!(c.wave_start,0.);
+        c.native_action(2070,0.);assert_eq!(c.wave_zoom,1.);assert_eq!(c.wave_start,0.);
+        c.apply_markers();assert!((c.s.pads.lock().unwrap()[1].set.start-old as f32/48000.).abs()<1e-6);
+    }
+
+    #[test]
+    fn library_hides_identical_copies_but_keeps_different_audio_with_the_same_name() {
+        let (mut c, _) = chop_with_input();
+        let root=std::env::temp_dir().join(format!("chop-copy-check-{}",std::process::id()));
+        c.media=root.join("media");c.samples=root.join("samples");
+        std::fs::create_dir_all(c.samples.join("deep/one/two/three/four")).unwrap();
+        std::fs::create_dir_all(c.media.join("kit")).unwrap();
+        let original=c.samples.join("deep/one/two/three/four/Loop.wav");
+        write_wav(&original,&tone(220.,0.1)).unwrap();
+        std::fs::copy(&original,c.media.join("kit/Renamed copy.wav")).unwrap();
+        write_wav(&c.media.join("Loop.wav"),&tone(440.,0.1)).unwrap();
+        c.refresh_library();assert_eq!(c.library.len(),2);assert!(c.library.contains(&original));
+        assert!(c.library.contains(&c.media.join("Loop.wav")));
+        c.lib_index=c.library.iter().position(|p|p==&original).unwrap();
+        c.refresh_library();assert_eq!(&c.library[c.lib_index],&original);
+        // Cache must invalidate when the bytes change, retaining that newly distinct sample.
+        write_wav(&c.media.join("kit/Renamed copy.wav"),&tone(880.,0.2)).unwrap();
+        c.refresh_library();assert_eq!(c.library.len(),3);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

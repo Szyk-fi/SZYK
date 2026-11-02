@@ -42,6 +42,8 @@ export component ParamListColumn inherits Rectangle {
     // own narrow side list) stays at the normal size.
     in property <bool> big-text: false;
     in property <bool> instrument-style: false;
+    // Full-width menu: the value sits at the right edge and a horizontal drag edits it.
+    in property <bool> wide: false;
     callback row-picked(int);
     callback row-adjusted(int, int);
 
@@ -63,10 +65,27 @@ export component ParamListColumn inherits Rectangle {
             property <bool> selected: i == root.selected-row;
             property <bool> group: i < root.row-is-group.length && root.row-is-group[i];
             property <float> level: i < root.row-levels.length ? root.row-levels[i] : -1;
-            height: row.group ? 30px : 44px;
+            height: row.group ? (root.wide ? 28px : 30px) : (root.wide ? 38px : 44px);
             background: transparent;
             Rectangle {visible:row.selected&&!row.group;x:0px;y:8px;width:3px;height:28px;border-radius:1.5px;background:root.accent;}
-            VerticalLayout {
+            if root.wide : HorizontalLayout {
+                padding-left: row.group ? 8px : 14px; padding-right: 14px; spacing: 12px;
+                Text {
+                    text: name; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px;
+                    color: row.group ? root.ink.with-alpha(0.5) : row.selected ? root.accent : root.ink;
+                    font-family: "Space Grotesk"; font-size: row.group ? 12px : 18px;
+                    letter-spacing: row.group ? 2px : 0px;
+                    font-weight: row.selected || row.group ? 600 : 400;
+                    overflow: elide;
+                }
+                Text {
+                    text: i < root.row-values.length && !row.group ? root.row-values[i] : "";
+                    vertical-alignment: center; horizontal-alignment: right;
+                    color: row.selected ? root.accent : root.ink;
+                    font-family: "JetBrains Mono"; font-size: 15px; overflow: elide;
+                }
+            }
+            if !root.wide : VerticalLayout {
                 padding-left: row.group || root.big-text ? 8px : 14px;
                 padding-right: 95px;
                 padding-top: 3px;
@@ -90,17 +109,24 @@ export component ParamListColumn inherits Rectangle {
                 }
             }
             TouchArea {
-                width: parent.width - 92px;
-                property <length> last-y; property <bool> dragged: false;
-                pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.dragged = false; } }
-                moved => { if self.pressed && !row.group && Math.abs(self.last-y - self.mouse-y) >= 4px {
-                    self.dragged = true; root.row-adjusted(i, round((self.last-y - self.mouse-y) / 4px)); self.last-y = self.mouse-y;
-                } }
+                width: root.wide ? parent.width : parent.width - 92px;
+                property <length> last-y; property <length> last-x; property <bool> dragged: false;
+                pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; } }
+                moved => {
+                    if root.wide {
+                        // Drag sideways to change the value.
+                        if self.pressed && !row.group && Math.abs(self.mouse-x - self.last-x) >= 10px {
+                            self.dragged = true; root.row-adjusted(i, round((self.mouse-x - self.last-x) / 10px)); self.last-x = self.mouse-x;
+                        }
+                    } else if self.pressed && !row.group && Math.abs(self.last-y - self.mouse-y) >= 4px {
+                        self.dragged = true; root.row-adjusted(i, round((self.last-y - self.mouse-y) / 4px)); self.last-y = self.mouse-y;
+                    }
+                }
                 clicked => { if !self.dragged { root.row-picked(i); } }
             }
             for delta in [-1, 1] : Rectangle {
                 x: parent.width - (delta < 0 ? 90px : 44px); width: 44px; height: 44px;
-                visible: !row.group && row.selected;
+                visible: !row.group && row.selected && !root.wide;
                 Text { text: delta < 0 ? "−" : "+"; color: root.accent; font-size: 22px; horizontal-alignment: center; vertical-alignment: center; }
                 TouchArea { clicked => { root.row-adjusted(i, delta); } }
             }

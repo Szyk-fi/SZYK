@@ -370,17 +370,19 @@ impl App for TimbreMap {
     }
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
-        let bg = Rgb565::new(2, 3, 6);
-        let panel = Rgb565::new(5, 7, 13);
-        let dim = Rgb565::new(14, 22, 24);
-        let ink = kit::rgb(250, 200, 120);
+        let bg = kit::rgb(17,25,38);
+        let panel = kit::rgb(32,49,72);
+        let dim = kit::rgb(166,184,207);
+        let ink = kit::rgb(164,176,255);
         kit::clear(fb, bg);
         ai_header(fb, NAME, panel);
         // The map.
+
         let (mx, my, mw, mh) = (8, 36, 380, 296);
         kit::round_rect(fb, mx, my, mw, mh, 10, panel);
         let (lo, hi) = (self.info.lo, self.info.hi);
         let to_px = |x: f32, y: f32| (mx + 10 + ((x - lo[0]) / (hi[0] - lo[0]) * (mw - 20) as f32) as i32, my + mh - 10 - ((y - lo[1]) / (hi[1] - lo[1]) * (mh - 20) as f32) as i32);
+        for k in 1..4 {kit::rect(fb,mx+k*mw/4,my+8,1,mh-16,kit::blend(panel,dim,0.12));kit::rect(fb,mx+8,my+k*mh/4,mw-16,1,kit::blend(panel,dim,0.12));}
         for (i, m) in self.info.marks.iter().enumerate() {
             let (px, py) = to_px(m.x, m.y);
             kit::circle(fb, px, py, 5, kit::rainbow(i));
@@ -391,7 +393,8 @@ impl App for TimbreMap {
             kit::rect(fb, px, py, 2, 2, kit::blend(panel, ink, i as f32 / self.trail.len() as f32));
         }
         let (cx, cy) = to_px(self.x.get(), self.y.get());
-        kit::ring(fb, cx, cy, 10, 2, kit::WHITE);
+        kit::ring(fb, cx, cy, 14, 1, ink);
+        kit::ring(fb, cx, cy, 8, 2, kit::WHITE);
         kit::circle(fb, cx, cy, 3, ink);
         // The sound here: its harmonics and noise.
         let (sx, sy, sw, sh) = (396, 36, 236, 170);
@@ -409,6 +412,7 @@ impl App for TimbreMap {
             kit::rect(fb, sx + 206 + b as i32 * 6, sy + sh - 12 - h, 4, h, kit::rgb(120, 160, 250));
         }
         kit::text(fb, "harmonics 1-32          noise", sx + 8, sy + sh - 11, Size2::Small, dim, -1);
+        kit::round_rect(fb,396,212,236,110,10,panel);
         kit::paragraph(fb, "Pads play. D-pad, stick or hands move across the map. SELECT: next landmark. Hold SELECT: drift.", sx, 214, sw, Size2::Small, dim);
         if self.drift {
             kit::text(fb, "drifting", sx + 8, 300, Size2::Small, ink, -1);

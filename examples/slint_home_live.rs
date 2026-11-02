@@ -1126,7 +1126,8 @@ slint::slint! {
             // Anemone keeps its dedicated orbital layout; all other apps use
             // the shared parameter rail with their own ink, paper, and accent.
             if !root.on-home && root.active-kind != 47 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && !root.pc-active : ParamListColumn {
-                width: max(278px, (root.display-width - 56px) * 0.48);
+                width: root.active-kind == 0 ? parent.width - 36px : max(278px, (root.display-width - 56px) * 0.48);
+                wide: root.active-kind == 0;
                 row-names: root.row-names;
                 row-values: root.row-values;
                 row-is-group: root.row-is-group;
@@ -1294,33 +1295,7 @@ slint::slint! {
                 pad(i,down)=>{root.screen-touched(down?3002:3003,i);}
                 labels:root.studio-labels;values:root.studio-values;levels:root.studio-levels;wave:root.studio-wave;points:root.studio-points;progress:root.studio-progress;peak:root.studio-peak;
             }
-            if !root.on-home && root.active-kind == 0 : InstrumentPanel {
-                width: max(306px, (root.display-width - 56px) * 0.52);
-                caption: root.active-app-name == "MIDI Learn" ? "CONTROL / MIDI MAPPING" : "VOICE / CONTROL";
-                ink: root.live-ink; accent: root.accent;
-                VerticalLayout {
-                    spacing: 12px;
-                    padding-top: 18px;
-                    Text {
-                        text: root.selected-row < root.row-names.length ? root.row-names[root.selected-row] : root.active-app-name;
-                        color: root.live-ink;
-                        font-family: "Space Grotesk"; font-size: 24px; font-weight: 600;
-                        wrap: word-wrap;
-                    }
-                    Rectangle { height: 2px; background: root.accent; }
-                    Text {
-                        text: root.selected-row < root.row-values.length ? root.row-values[root.selected-row] : "";
-                        color: root.accent; font-family: "JetBrains Mono"; font-size: 17px;
-                        wrap: word-wrap;
-                    }
-                    Rectangle { vertical-stretch: 1; }
-                    Text {
-                        text: root.active-app-name == "MIDI Learn" ? "Select a mapping to learn or edit its MIDI control." : root.active-app-name == "Synth" ? "Pads play notes. Knobs: cutoff and volume; D-pad: waveform." : "Up/down picks a row; left/right changes it.";
-                        color: root.live-ink.with-alpha(0.72); font-family: "Space Grotesk"; font-size: 12px; wrap: word-wrap;
-                    }
-                }
-            }
-
+            // (No side panel beside a plain menu: the list takes the whole screen.)
             // --- Plaits: real engine-selection dots + real
             // mode-switching analyzer -- same content
             // slint_plaits_live.rs has on its own. ---
@@ -3796,10 +3771,14 @@ fn rgba_frame_to_slint_image(rgba: &[u8], width: u32, height: u32) -> Option<sli
 /// identity that the wheel no longer touches -- see this file's own
 /// `live-accent`/`live-bg` doc comment for the "menu only" scoping
 /// this enables.
+#[allow(unreachable_code)]
 fn app_palette(name: &str) -> Option<(slint::Color, slint::Color, slint::Color, slint::Color)> {
     fn c(hex: u32) -> slint::Color {
         slint::Color::from_rgb_u8(((hex >> 16) & 0xFF) as u8, ((hex >> 8) & 0xFF) as u8, (hex & 0xFF) as u8)
     }
+    // Every app is black and white with the orange accent on what is selected:
+    // no per-app palettes, they all follow the Settings colour wheel.
+    return None;
     // (bg, ink/title, accent, dim)
     let (bg, ink, accent, dim): (u32, u32, u32, u32) = match name {
         "Analyzer" => (0x101b22, 0xe5eff3, 0x75dcd3, 0x81959e),
@@ -3925,9 +3904,11 @@ fn apply_play_column(ui: &LiveHomeScreen, col: Option<app::PlayColumn>) {
 /// The Rove graph panel, one picture per kind of instrument (760x160 canvas):
 /// 0 scope line, 1 spectrum bars, 2 concentric rings with a strike marker,
 /// 3 grain scatter in a window, 4 filled curve with a pivot, 5 step
-/// segments, 6 mirrored envelope. Returns (stroked path, filled path).
+/// segments, 6 mirrored envelope, 7 grain cloud (each grain a block placed by
+/// position and height, as wide as it is long and as tall as it is loud, over a
+/// faint strip of the output). Returns (stroked path, filled path).
 /// Every shape is computed from the app's own trace.
-fn rove_graph(kind: u8, trace: &[f32]) -> (String, String) {
+fn rove_graph(kind: u8, trace: &[f32], grains: &[[f32; 4]]) -> (String, String) {
     use std::fmt::Write as _;
     let n = trace.len();
     if n < 4 {
@@ -4019,6 +4000,18 @@ fn rove_graph(kind: u8, trace: &[f32]) -> (String, String) {
                 rect(&mut fill, seg as f32 * 95.0 + 3.0, 154.0 - h, 89.0, h);
             }
             stroke.push_str("M 0 154 L 760 154");
+        }
+        7 => {
+            for (i, v) in trace.iter().enumerate() {
+                let x = i as f32 * 760.0 / (n - 1) as f32;
+                let y = 150.0 - (v * gain).abs().min(1.0) * 18.0;
+                let _ = write!(stroke, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+            }
+            for g in grains {
+                let w = 6.0 + g[2] * 70.0;
+                let h = 3.0 + g[3] * 14.0;
+                rect(&mut fill, 8.0 + g[0] * (744.0 - w), 8.0 + g[1] * 116.0 - h / 2.0, w, h);
+            }
         }
         6 => {
             // Mirrored envelope: the output's size, either side of the centre line.
@@ -4761,7 +4754,7 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_rove_kicker(r.kicker.into());
                     ui.set_rove_title(r.title.into());
                     ui.set_rove_layer(r.layer.into());
-                    let (stroke, fill) = rove_graph(r.graph, &r.trace);
+                    let (stroke, fill) = rove_graph(r.graph, &r.trace, &r.grains);
                     ui.set_rove_trace_path(stroke.into());
                     ui.set_rove_fill_path(fill.into());
                     ui.set_rove_leds(Rc::new(slint::VecModel::from(r.leds.iter().map(|c| slint::Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, *c as u8)).collect::<Vec<_>>())).into());

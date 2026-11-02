@@ -98,7 +98,7 @@ export component CollectionScene inherits Rectangle {
             x: 8px+i*(parent.width - 12px)/4; y: mod(i,2)==0 ? parent.height*0.5 : parent.height*0.15;
             width: (parent.width - 38px)/4; height: parent.height*0.3; border-radius: 6px;
             background: root.step==i ? root.accent : root.paper; border-width: 1px; border-color: root.accent.with-alpha(0.5);
-            Text { text: ["CALM","TENSION","CHAOS","RELEASE"][i]; color: root.step==i ? root.paper : root.ink; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            Text { text: ["CALM","TENSION","CHAOS","RELEASE"][i]; color: root.step==i ? root.paper : root.ink; font-size:14px; horizontal-alignment: center; vertical-alignment: center; }
             TouchArea { clicked => {root.xy(-70 - i,0);} }
         }
         Micro { x: 12px; y: parent.height - 17px; text: root.instrument + " / TOUCH A STATE"; ink: root.accent; }
@@ -206,10 +206,10 @@ export component CollectionScene inherits Rectangle {
             }
         }
         if root.kind==6 : Rectangle {
-            TouchArea {y:24px;height:parent.height - 55px;moved=>{if self.pressed {root.xy(-71,self.mouse-x/self.width);root.xy(-72,1 - self.mouse-y/self.height);}}}
+            TouchArea {y:24px;height:parent.height - 72px;moved=>{if self.pressed {root.xy(-71,self.mouse-x/self.width);root.xy(-72,1 - self.mouse-y/self.height);}}}
 
-            for i in 3 : Rectangle {x:i*parent.width/3;y:parent.height - 30px;width:parent.width/3;height:30px;
-                Micro {text:["ROOT","INVERSION","SPREAD"][i];ink:root.accent;x:5px;y:12px;font-size:12px;}
+            for i in 3 : Rectangle {x:i*parent.width/3;y:parent.height - 44px;width:parent.width/3;height:44px;
+                Micro {text:["ROOT","INVERSION","SPREAD"][i];ink:root.accent;x:8px;y:16px;font-size:13px;}
                 TouchArea {moved=>{if self.pressed {root.xy(-70-i,self.mouse-x/self.width);}} clicked=>{root.xy(-70-i,self.mouse-x/self.width);}}
             }
         }
@@ -237,7 +237,7 @@ export component CollectionScene inherits Rectangle {
     }
     // 17: actual station selection and spectral activity, no fictitious frequency.
     if root.kind == 17 : Rectangle {
-        Text { x: 14px; y: 12px; width: parent.width - 28px; height: 32px; text: root.files.length>0 ? root.files[0] : "ELSEWHERE"; color: root.ink; font-family: "Space Grotesk"; font-size: 26px; font-weight: 600; overflow: elide; }
+        Text { x: 14px; y: 12px; width: parent.width - 28px; height: 32px; text: root.files.length>0 ? root.files[0] : "CHOOSE A STATION"; color: root.ink; font-family: "Space Grotesk"; font-size: 26px; font-weight: 600; overflow: elide; }
         Micro { x: 15px; y: 49px; text: root.playing ? "● ON AIR / PCM WAV STREAM" : "SELECT A WAV STATION"; ink: root.accent; }
         for i in 48 : Rectangle { x: 14px+i*(parent.width - 28px)/48; y: 75px; width: 2px; height: 6px+min(1,root.spectrum[i]*4)*(parent.height - 101px); background: root.accent.with-alpha(0.25+min(0.75,root.spectrum[i]*4)); }
         Micro { x: 14px; y: parent.height - 18px; text: "BUFFER " + round(20+root.controls[0]*480) + "ms / HTTP AUDIO"; ink: root.ink.with-alpha(0.55); }

@@ -1,4 +1,4 @@
-// Bloom's orbital instrument: bounded vector primitives, fed by the real sequencer.
+// Anemone's orbital instrument: bounded vector primitives, fed by the real sequencer.
 export global BloomTheme {
     out property <color> ground: #0c1918;
     out property <color> surface: #122522;
@@ -64,7 +64,7 @@ export component BloomPanel inherits Rectangle {
                     TouchArea { clicked => { root.parameter-touched(i, 0); } }
                     property <bool> group: root.row-is-group[i];
                     height: 44px;
-                    border-radius: 3px;
+                    border-radius: 8px;
                     background: self.chosen ? BloomTheme.lime : (self.group ? BloomTheme.surface : transparent);
                     Rectangle { x: 0px; y: 6px; width: 2px; height: 10px; background: parent.chosen ? BloomTheme.ground : transparent; }
                     HorizontalLayout {
@@ -74,7 +74,7 @@ export component BloomPanel inherits Rectangle {
                         Text {
                             text: name;
                             color: row.chosen ? BloomTheme.ground : BloomTheme.ink;
-                            font-family: "Space Grotesk"; font-size: 12px;
+                            font-family: "Space Grotesk"; font-size: 15px;
                             font-weight: row.group ? 600 : 400;
                             vertical-alignment: center;
                             overflow: elide;
@@ -95,11 +95,11 @@ export component BloomPanel inherits Rectangle {
         VerticalLayout {
             spacing: 0px;
             HorizontalLayout {
-                height: 33px;
+                height:44px;
                 Text {
                     text: root.pattern-name;
                     color: BloomTheme.ink;
-                    font-family: "Space Grotesk"; font-size: 22px; font-weight: 600;
+                    font-family: "Space Grotesk"; font-size:28px; font-weight: 600;
                     vertical-alignment: center;
                 }
                 Rectangle { horizontal-stretch: 1; }
@@ -166,7 +166,7 @@ export component BloomPanel inherits Rectangle {
                 }
                 for i in root.inner-x.length : Rectangle {
                     property <bool> lit: root.inner-lit[i];
-                    width: self.lit ? 17px : 9px; height: self.width;
+                    width: self.lit ? 9px : 5px; height: self.width;
                     x: field.cx + root.inner-x[i] * field.radius - self.width / 2;
                     y: field.cy + root.inner-y[i] * field.radius - self.height / 2;
                     border-radius: self.width / 2;
@@ -174,7 +174,7 @@ export component BloomPanel inherits Rectangle {
                     border-color: BloomTheme.coral.with-alpha(0.5);
                     background: self.lit ? BloomTheme.coral.with-alpha(0.10) : transparent;
                     Rectangle {
-                        width: parent.lit ? 9px : (root.inner-x.length > 16 ? 4px : 6px); height: self.width;
+                        width: parent.lit ? 5px : (root.inner-x.length > 16 ? 2px : 3px); height: self.width;
                         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
                         border-radius: self.width / 2;
                         background: parent.lit ? BloomTheme.coral : root.inner-frac[i] < 0.5 ? #84bea1 : BloomTheme.lime;

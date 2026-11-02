@@ -164,6 +164,8 @@ fn verify_launcher_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
 fn verify_play_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
     use slint::{LogicalPosition,platform::{WindowEvent,PointerEventButton}};
     ui.set_on_home(false);ui.set_active_kind(0);ui.set_pc_active(true);
+    ui.set_pc_knob2_extra("".into());
+    let modern=ui.global::<ShowcaseStyle>().get_enabled();
     ui.set_pc_dial_labels(Rc::new(slint::VecModel::from(vec![slint::SharedString::from("Tone")])).into());
     ui.set_pc_dial_values(Rc::new(slint::VecModel::from(vec![slint::SharedString::from("50%")])).into());
     let edits=Rc::new(RefCell::new(Vec::new()));let sink=edits.clone();
@@ -178,17 +180,17 @@ fn verify_play_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
     ui.set_pc_pad_labels(Rc::new(slint::VecModel::from(vec![slint::SharedString::from("Pad");16])).into());
     let pads=Rc::new(RefCell::new(Vec::new()));let sink=pads.clone();
     ui.on_pad_toggled(move |i,down|sink.borrow_mut().push((i,down)));
-    ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(40.,155.),button:PointerEventButton::Left});
-    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(40.,155.),button:PointerEventButton::Left});
+    ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(40.,if modern{225.}else{155.}),button:PointerEventButton::Left});
+    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(40.,if modern{225.}else{155.}),button:PointerEventButton::Left});
     assert_eq!(*pads.borrow(),vec![(0,true),(0,false)],"on-screen play pad has both gate edges");
     let functions=Rc::new(RefCell::new(Vec::new()));let sink=functions.clone();
     ui.on_f_clicked(move |i|sink.borrow_mut().push(i));
     ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(70.,52.),button:PointerEventButton::Left});
     ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(70.,52.),button:PointerEventButton::Left});
     assert_eq!(*functions.borrow(),vec![1],"on-screen layer control uses F2 action");
-    ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(58.,275.),button:PointerEventButton::Left});
+    ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(58.,if modern{365.}else{275.}),button:PointerEventButton::Left});
     assert!(ui.get_live_stick_x()>0.5,"on-screen stick responds");
-    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(58.,275.),button:PointerEventButton::Left});
+    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(58.,if modern{365.}else{275.}),button:PointerEventButton::Left});
     assert_eq!(ui.get_live_stick_x(),0.,"on-screen stick releases");
     let before_menu=ui.get_r1_presses();
     ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(280.,52.),button:PointerEventButton::Left});

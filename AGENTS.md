@@ -88,6 +88,11 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-02: Claude: full-width menus, drag-anywhere knobs, grain views, black/white/orange everywhere
+- Changed: `device_frame.slint` (`wide` menu: name left, value right, sideways drag edits), `slint_home_live.rs` (generic right-hand panel removed; `app_palette` now returns None so every app follows the theme: black, white, orange on the selected item; `rove_graph` kind 7 grain cloud), `rove_screen.slint` + `play_column.slint` (dials edit by dragging in any direction; chips outlined, not orange), `src/apps/beads.rs` (real grains on screen), `src/apps/clouds.rs` (one Input select replaces the input mixer; grain view is a model drawn from the settings, labelled GRAIN MODEL, because the granulator does not report its grains), `src/app.rs` (`RoveExtra.grains`, shared; Max to confirm).
+- Not done: apps with their own bespoke side panels (not the generic one) keep them; icon fix for the Apps tile is in `home_tiles.slint`.
+- Status: full test suite passes (one load-flaky O&C test passes alone).
+
 ### 2026-11-02: Claude: single-click menus, plain menu style, per-app visualizers, Beads silent
 - Changed: `examples/slint_common/device_frame.slint` (menu rows: no boxes, white text, accent when selected, no -/+ boxes; F-bar segments fixed equal width so ARP ON/OFF no longer resizes), `examples/slint_common/rove_screen.slint` (fill path, coloured selector LEDs, proportion-locked picture), `examples/slint_home_live.rs` (a tap on a menu row now selects and activates; `rove_graph` draws spectrum, rings, grain scatter, filled curve, step segments, mirrored envelope), `src/apps/mi_kit.rs` + braids/rings/elements/tides/peaks/stages/marbles/streams (`graph_kind`, `selector`), plaits/clouds/warps/beads (selector LEDs; R1 menu returns no visualizer), `src/apps/beads.rs` (the no-input synth voice is silent until a pad is held; test added; Beads now on the Rove screen), rings.rs test updated for the scope wrapper.
 - Shared file touched: `src/app.rs` (`RoveExtra` gained `graph`, `leds`, `led_active`). Max to confirm.
