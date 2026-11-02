@@ -3545,6 +3545,7 @@ slint::slint! {
             }
 
             if !root.on-home && root.active-kind == 45 : ChopPanel {
+                ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 view:root.ch-view;pad:root.ch-pad;bank:root.ch-bank;banks:root.ch-banks;count:root.ch-count;
                 filename:root.ch-filename;status:root.ch-status;names:root.ch-names;loaded:root.ch-loaded;heads:root.ch-heads;
                 zoom-wave:root.ch-zoom-wave;wave-zoom:root.ch-wave-zoom;wave-start:root.ch-wave-start;source-seconds:root.ch-source-seconds;

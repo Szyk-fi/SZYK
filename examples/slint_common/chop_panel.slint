@@ -4,21 +4,27 @@ import { ScrollView } from "std-widgets.slint";
 // Cobalt Night: navy surfaces, blue actions and lavender waveform.
 // Color-only theme; shared library controls opt in without changing other apps.
 component ChopButton inherits Rectangle {
+    in property <color> ink: #EDEDED;
+    in property <color> accent: #FFDA8A;
+    in property <color> paper: #0B0B0C;
     in property <string> label;
     in property <bool> active: false;
     in property <bool> disabled: false;
     in property <bool> primary: false;
     callback clicked();
-    background: root.disabled ? #182334 : root.primary ? #69bfff : root.active ? #355575 : #203148;
-    border-radius: 8px; border-width: 1px;
-    border-color: root.active ? #a4b0ff : root.primary ? #69bfff : #3e526c;
-    Text { text: root.label; color: root.disabled ? #71839b : root.primary ? #0e2030 : #edf5ff;
-        font-family: "Space Grotesk"; font-size: 15px; font-weight: 600;
+    background: root.primary ? root.accent : transparent;
+    border-radius: 4px; border-width: 1px;
+    border-color: root.active ? root.accent : root.primary ? root.accent : root.ink.with-alpha(root.disabled ? 0.12 : 0.35);
+    Text { text: root.label; color: root.disabled ? root.ink.with-alpha(0.35) : root.primary ? root.paper : root.active ? root.accent : root.ink;
+        font-family: "JetBrains Mono"; font-size: 13px; font-weight: root.active ? 700 : 500; letter-spacing: 0.5px;
         horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
     TouchArea { enabled: !root.disabled; clicked => {root.clicked();} }
 }
 
 export component ChopPanel inherits Rectangle {
+    in property <color> ink: #EDEDED;
+    in property <color> accent: #FFDA8A;
+    in property <color> paper: #0B0B0C;
     in property <int> view; in property <int> pad; in property <int> bank; in property <int> banks;
     in property <int> count; in property <string> filename; in property <string> status;
     in property <[string]> names; in property <[bool]> loaded; in property <[float]> heads;
@@ -37,24 +43,24 @@ export component ChopPanel inherits Rectangle {
     private property <bool> sync-open:false;
     property <bool> has-source:root.loaded[root.pad - root.bank*16];
     callback search(string);callback action(float,float);
-    background: #111926;
-    Text {x:16px;y:12px;text:"CHOP";font-family:"Space Grotesk";font-size:28px;font-weight:700;color:#edf5ff;}
-    for name[i] in ["Play","Slices","Edit","Input","FX","Loop"] : ChopButton {
+    background: root.paper;
+    Text {x:16px;y:14px;text:"CHOP";font-family:"JetBrains Mono";font-size:24px;font-weight:500;color:root.ink;}
+    for name[i] in ["Play","Slices","Edit","Input","FX","Loop"] : ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;
         x:128px+i*72px;y:8px;width:66px;height:40px;label:name;
         property <int> target:[0,4,1,2,3,5][i];active:root.view==self.target;
         clicked=>{root.action(2000,self.target);}
     }
-    ChopButton {x:574px;y:8px;width:100px;height:40px;label:root.sync?"Sync ●":"Sync ○";active:root.sync;clicked=>{root.sync-open=true;}}
+    ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:574px;y:8px;width:100px;height:40px;label:root.sync?"Sync ●":"Sync ○";active:root.sync;clicked=>{root.sync-open=true;}}
     Text {x:684px;y:10px;width:parent.width - 700px;height:36px;
         text:root.armed?"● ARMED":root.recording?"● RECORDING":root.previewing?"◉ PREVIEW":root.looping?"● LOOPING":root.sync?round(root.bpm)+" BPM":"SAMPLER";
-        color:root.recording?#ff8b7c:root.armed?#efc27c:#a4b0ff;font-size:12px;font-family:"JetBrains Mono";horizontal-alignment:right;vertical-alignment:center;}
-    Rectangle {x:16px;y:55px;width:parent.width - 32px;height:1px;background:#30435b;}
+        color:root.recording?#ff5a5a:root.armed?root.accent:root.ink;font-size:12px;font-family:"JetBrains Mono";horizontal-alignment:right;vertical-alignment:center;}
+    Rectangle {x:16px;y:55px;width:parent.width - 32px;height:1px;background:root.ink.with-alpha(0.12);}
 
     // Stable pad targets: changing names or playheads never interrupts a held pad.
-    ChopButton {x:16px;y:58px;width:176px;height:40px;label:"Bank "+(root.bank+1)+" / "+root.banks+"  ···";clicked=>{root.manage-open=true;}}
-    ChopButton {x:200px;y:58px;width:96px;height:40px;label:"+ Bank";disabled:root.banks>=8;clicked=>{root.action(2040,0);}}
-    ChopButton {x:304px;y:58px;width:44px;height:40px;label:"‹";disabled:root.bank==0;clicked=>{root.action(2003,-1);}}
-    ChopButton {x:356px;y:58px;width:44px;height:40px;label:"›";disabled:root.bank+1>=root.banks;clicked=>{root.action(2003,1);}}
+    ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:16px;y:58px;width:176px;height:40px;label:"Bank "+(root.bank+1)+" / "+root.banks+"  ···";clicked=>{root.manage-open=true;}}
+    ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:200px;y:58px;width:96px;height:40px;label:"+ Bank";disabled:root.banks>=8;clicked=>{root.action(2040,0);}}
+    ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:304px;y:58px;width:44px;height:40px;label:"‹";disabled:root.bank==0;clicked=>{root.action(2003,-1);}}
+    ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:356px;y:58px;width:44px;height:40px;label:"›";disabled:root.bank+1>=root.banks;clicked=>{root.action(2003,1);}}
     for row in 4 : Rectangle {
         x:16px;y:100px+row*60px;width:384px;height:52px;background:transparent;
         for col in 4 : pad-cell := Rectangle {
@@ -64,13 +70,13 @@ export component ChopPanel inherits Rectangle {
             property <bool> chosen:root.bank*16+self.i==root.pad;
             property <bool> queued:root.bank*16+self.i==root.queued-pad;
             x:col*98px;width:90px;height:52px;border-radius:8px;
-            background:self.sounding?#69bfff:self.chosen?#304d70:self.filled?#203148:#182334;
-            border-width:1px;border-color:self.queued?#efc27c:self.chosen?#a4b0ff:self.filled?#486785:#30435b;
-            Text {x:10px;y:6px;text:root.bank*16+parent.i+1;color:parent.sounding?#0e2030:parent.filled?#edf5ff:#8b9db5;
-                font-family:"Space Grotesk";font-size:20px;font-weight:600;}
+            background:self.sounding?root.accent:self.chosen?root.ink.with-alpha(0.14):self.filled?root.ink.with-alpha(0.06):root.ink.with-alpha(0.04);
+            border-width:1px;border-color:self.queued?root.accent:self.chosen?root.ink:self.filled?root.ink.with-alpha(0.2):root.ink.with-alpha(0.12);
+            Text {x:10px;y:6px;text:root.bank*16+parent.i+1;color:parent.sounding?root.paper:parent.filled?root.ink:root.ink.with-alpha(0.5);
+                font-family:"JetBrains Mono";font-size:20px;font-weight:600;}
             Text {x:10px;y:33px;width:72px;text:parent.queued?"Queued…":parent.filled?root.names[parent.i]:"Empty";
-                color:parent.sounding?#203148:#a6b8cf;font-size:12px;overflow:elide;}
-            Rectangle {x:10px;y:48px;height:2px;width:70px*max(0,root.heads[parent.i]);background:#69bfff;}
+                color:parent.sounding?root.ink.with-alpha(0.06):root.ink.with-alpha(0.6);font-size:12px;overflow:elide;}
+            Rectangle {x:10px;y:48px;height:2px;width:70px*max(0,root.heads[parent.i]);background:root.accent;}
             TouchArea {
                 property <int> held-pad;
                 pointer-event(e)=>{
@@ -80,142 +86,142 @@ export component ChopPanel inherits Rectangle {
             }
         }
     }
-    ChopButton {x:16px;y:350px;width:184px;height:48px;primary:true;
+    ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:16px;y:350px;width:184px;height:48px;primary:true;
         disabled:root.ending;label:root.ending?"Ending at bar…":root.armed?"Cancel arm":root.recording?"Stop recording":root.view==2?"●  Record input":root.view==3?"●  Resample":"●  Record loop";
         clicked=>{root.action(root.view==2?2045:root.view==3?2046:2010,0);}}
-    ChopButton {x:208px;y:350px;width:92px;height:48px;label:root.looping?"Pause":"Play loop";active:root.looping;clicked=>{root.action(2011,0);}}
-    ChopButton {x:308px;y:350px;width:92px;height:48px;label:"Clear loop";clicked=>{root.action(2012,0);}}
-    Rectangle {x:16px;y:403px;width:384px;height:2px;background:#30435b;
-        Rectangle {height:2px;width:parent.width*max(0,root.loop-head);background:#69bfff;}}
-    Text {x:16px;y:411px;width:384px;text:root.status;color:root.armed?#efc27c:#a6b8cf;font-size:12px;overflow:elide;}
+    ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:208px;y:350px;width:92px;height:48px;label:root.looping?"Pause":"Play loop";active:root.looping;clicked=>{root.action(2011,0);}}
+    ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:308px;y:350px;width:92px;height:48px;label:"Clear loop";clicked=>{root.action(2012,0);}}
+    Rectangle {x:16px;y:403px;width:384px;height:2px;background:root.ink.with-alpha(0.12);
+        Rectangle {height:2px;width:parent.width*max(0,root.loop-head);background:root.accent;}}
+    Text {x:16px;y:411px;width:384px;text:root.status;color:root.armed?root.accent:root.ink.with-alpha(0.6);font-size:12px;overflow:elide;}
 
-    Rectangle {x:416px;y:64px;width:parent.width - 432px;height:176px;border-radius:10px;background:#203148;border-width:1px;border-color:#3e526c;
-        Text {x:14px;y:10px;text:root.view==4?"SLICE EDITOR":"SAMPLE BROWSER";font-family:"JetBrains Mono";font-size:10px;color:#a6b8cf;letter-spacing:1px;}
-        ChopButton {visible:root.view==4;x:parent.width - 190px;y:5px;width:72px;height:40px;label:"Zoom";clicked=>{root.action(2074,0);root.zoom-open=true;}}
-        ChopButton {x:parent.width - 110px;y:5px;width:96px;height:40px;label:"Library";clicked=>{root.library-open=true;root.search("");root.action(2048,0);}}
-        Text {x:14px;y:27px;width:parent.width - (root.view==4?214px:138px);text:root.filename;color:#edf5ff;font-family:"Space Grotesk";font-size:16px;font-weight:600;overflow:elide;}
-        wave-box := Rectangle {x:14px;y:57px;width:parent.width - 28px;height:60px;background:#111926;border-radius:5px;clip:true;
-            Rectangle {y:30px;width:parent.width;height:1px;background:#30435b;}
+    Rectangle {x:416px;y:64px;width:parent.width - 432px;height:176px;border-radius:10px;background:root.ink.with-alpha(0.06);border-width:1px;border-color:root.ink.with-alpha(0.12);
+        Text {x:14px;y:10px;text:root.view==4?"SLICE EDITOR":"SAMPLE BROWSER";font-family:"JetBrains Mono";font-size:10px;color:root.ink.with-alpha(0.6);letter-spacing:1px;}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;visible:root.view==4;x:parent.width - 190px;y:5px;width:72px;height:40px;label:"Zoom";clicked=>{root.action(2074,0);root.zoom-open=true;}}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:parent.width - 110px;y:5px;width:96px;height:40px;label:"Library";clicked=>{root.library-open=true;root.search("");root.action(2048,0);}}
+        Text {x:14px;y:27px;width:parent.width - (root.view==4?214px:138px);text:root.filename;color:root.ink;font-family:"JetBrains Mono";font-size:16px;font-weight:600;overflow:elide;}
+        wave-box := Rectangle {x:14px;y:57px;width:parent.width - 28px;height:60px;background:root.paper;border-radius:5px;clip:true;
+            Rectangle {y:30px;width:parent.width;height:1px;background:root.ink.with-alpha(0.12);}
             for peak[i] in root.wave : Rectangle {x:i*parent.width/max(1,root.wave.length);y:(parent.height - self.height)/2;
-                width:max(1px,parent.width/max(1,root.wave.length) - 1px);height:max(2px,peak*54px);border-radius:1px;background:#a4b0ff;}
-            for marker[i] in root.markers : Rectangle {x:parent.width*marker;width:1px;height:parent.height;background:i==root.pad?#edf5ff:#596e92;}
-            Rectangle {visible:root.previewing;x:parent.width*max(0,root.preview-head);width:2px;height:parent.height;background:#69bfff;}
-            Text {visible:root.wave.length==0;text:"Preview a file or load a sample";color:#a6b8cf;font-size:13px;horizontal-alignment:center;vertical-alignment:center;}
+                width:max(1px,parent.width/max(1,root.wave.length) - 1px);height:max(2px,peak*54px);border-radius:1px;background:root.ink;}
+            for marker[i] in root.markers : Rectangle {x:parent.width*marker;width:1px;height:parent.height;background:i==root.pad?root.ink:root.ink.with-alpha(0.35);}
+            Rectangle {visible:root.previewing;x:parent.width*max(0,root.preview-head);width:2px;height:parent.height;background:root.accent;}
+            Text {visible:root.wave.length==0;text:"Preview a file or load a sample";color:root.ink.with-alpha(0.6);font-size:13px;horizontal-alignment:center;vertical-alignment:center;}
             TouchArea {enabled:root.view==4&&!root.previewing;
                 pointer-event(e)=>{if e.kind==PointerEventKind.down {root.action(2013,self.mouse-x/self.width);} else if e.kind==PointerEventKind.up || e.kind==PointerEventKind.cancel {root.action(2014,0);}}
                 moved=>{if self.pressed {root.action(2013,max(0,min(1,self.mouse-x/self.width)));}}
             }
         }
-        ChopButton {x:14px;y:125px;width:36px;height:40px;label:"‹";clicked=>{root.action(2008,-1);}}
-        ChopButton {x:56px;y:125px;width:36px;height:40px;label:"›";clicked=>{root.action(2008,1);}}
-        ChopButton {x:100px;y:125px;width:112px;height:40px;label:root.previewing?"■  Stop":"▶  Preview";active:root.previewing;clicked=>{root.action(2007,0);}}
-        ChopButton {x:220px;y:125px;width:parent.width - 234px;height:40px;label:"Load + cut";primary:true;clicked=>{root.action(2004,0);}}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:14px;y:125px;width:36px;height:40px;label:"‹";clicked=>{root.action(2008,-1);}}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:56px;y:125px;width:36px;height:40px;label:"›";clicked=>{root.action(2008,1);}}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:100px;y:125px;width:112px;height:40px;label:root.previewing?"■  Stop":"▶  Preview";active:root.previewing;clicked=>{root.action(2007,0);}}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:220px;y:125px;width:parent.width - 234px;height:40px;label:"Load + cut";primary:true;clicked=>{root.action(2004,0);}}
     }
     if root.view==4 : Rectangle {x:416px;y:252px;width:parent.width - 432px;height:174px;background:transparent;
-        Text {x:0px;y:10px;text:"Slices";font-family:"Space Grotesk";font-size:18px;color:#edf5ff;}
-        ChopButton {x:parent.width - 160px;y:0px;width:44px;height:44px;label:"−";disabled:root.count<=1;clicked=>{root.action(2009,-1);}}
-        Text {x:parent.width - 110px;y:5px;width:60px;height:34px;text:root.count;font-size:24px;font-family:"Space Grotesk";font-weight:600;color:#a4b0ff;horizontal-alignment:center;vertical-alignment:center;}
-        ChopButton {x:parent.width - 44px;y:0px;width:44px;height:44px;label:"+";disabled:root.count>=128;clicked=>{root.action(2009,1);}}
+        Text {x:0px;y:10px;text:"Slices";font-family:"JetBrains Mono";font-size:18px;color:root.ink;}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:parent.width - 160px;y:0px;width:44px;height:44px;label:"−";disabled:root.count<=1;clicked=>{root.action(2009,-1);}}
+        Text {x:parent.width - 110px;y:5px;width:60px;height:34px;text:root.count;font-size:24px;font-family:"JetBrains Mono";font-weight:600;color:root.ink;horizontal-alignment:center;vertical-alignment:center;}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:parent.width - 44px;y:0px;width:44px;height:44px;label:"+";disabled:root.count>=128;clicked=>{root.action(2009,1);}}
         HorizontalLayout {y:56px;height:44px;spacing:8px;
-            ChopButton {label:"Cut " + root.count;clicked=>{root.action(2005,0);}}
-            ChopButton {label:"At hits";clicked=>{root.action(2017,0);}}
-            ChopButton {label:"Markers";clicked=>{root.action(2006,0);}}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;label:"Cut " + root.count;clicked=>{root.action(2005,0);}}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;label:"At hits";clicked=>{root.action(2017,0);}}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;label:"Markers";clicked=>{root.action(2006,0);}}
         }
-        ChopButton {x:0px;y:112px;width:parent.width - 52px;height:44px;label:"Apply " + root.markers.length + " slices";disabled:root.markers.length==0;clicked=>{root.action(2018,0);}}
-        ChopButton {x:parent.width - 44px;y:112px;width:44px;height:44px;label:"−";disabled:root.pad==0;clicked=>{root.action(2019,0);}}
-        Text {y:162px;text:"Tap the waveform to place markers. Drag to refine.";color:#a6b8cf;font-size:11px;}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:0px;y:112px;width:parent.width - 52px;height:44px;label:"Apply " + root.markers.length + " slices";disabled:root.markers.length==0;clicked=>{root.action(2018,0);}}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:parent.width - 44px;y:112px;width:44px;height:44px;label:"−";disabled:root.pad==0;clicked=>{root.action(2019,0);}}
+        Text {y:162px;text:"Tap the waveform to place markers. Drag to refine.";color:root.ink.with-alpha(0.6);font-size:11px;}
     }
     if root.view!=4 && root.rows.length>0 : ScrollView {x:416px;y:252px;width:parent.width - 432px;height:174px;
         VerticalLayout {spacing:6px;
-            for label[i] in root.rows : Rectangle {height:44px;border-radius:7px;background:i==root.selected?#304d70:#203148;
-                Text {x:10px;width:parent.width - 170px;height:44px;text:label;color:#edf5ff;font-family:"Space Grotesk";font-size:14px;vertical-alignment:center;overflow:elide;}
-                Text {x:parent.width - 164px;width:72px;height:44px;text:root.values[i];color:#a4b0ff;font-size:12px;horizontal-alignment:right;vertical-alignment:center;overflow:elide;}
+            for label[i] in root.rows : Rectangle {height:44px;border-radius:7px;background:i==root.selected?root.ink.with-alpha(0.14):root.ink.with-alpha(0.06);
+                Text {x:10px;width:parent.width - 170px;height:44px;text:label;color:root.ink;font-family:"JetBrains Mono";font-size:14px;vertical-alignment:center;overflow:elide;}
+                Text {x:parent.width - 164px;width:72px;height:44px;text:root.values[i];color:root.ink;font-size:12px;horizontal-alignment:right;vertical-alignment:center;overflow:elide;}
                 TouchArea {width:parent.width - 90px;clicked=>{root.action(2016,i);}}
-                ChopButton {x:parent.width - 84px;width:40px;height:44px;label:"−";disabled:root.view==5;clicked=>{root.action(2020+i,-1);}}
-                ChopButton {x:parent.width - 40px;width:40px;height:44px;label:"+";disabled:root.view==5;clicked=>{root.action(2020+i,1);}}
+                ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:parent.width - 84px;width:40px;height:44px;label:"−";disabled:root.view==5;clicked=>{root.action(2020+i,-1);}}
+                ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:parent.width - 40px;width:40px;height:44px;label:"+";disabled:root.view==5;clicked=>{root.action(2020+i,1);}}
             }
         }
     }
-    if root.view==0 : Rectangle {x:416px;y:252px;width:parent.width - 432px;height:174px;border-radius:10px;background:#203148;
-        Text {x:16px;y:12px;text:"BACKING DRUMS";font-size:11px;letter-spacing:1px;color:#a6b8cf;font-family:"JetBrains Mono";}
-        ChopButton {x:16px;y:38px;width:140px;height:44px;label:root.beat?"■ Stop beat":"▶ Drum beat";active:root.beat;clicked=>{root.action(2041,0);}}
-        ChopButton {x:164px;y:38px;width:parent.width - 180px;height:44px;label:root.loaded-backing?"Use built-in":root.beat-pattern;clicked=>{root.action(2043,0);}}
-        ChopButton {x:16px;y:94px;width:44px;height:44px;label:"−";disabled:root.loaded-backing&&!root.sync;clicked=>{root.action(2042,-5);}}
-        Text {x:64px;y:94px;width:108px;height:44px;text:root.loaded-backing&&!root.sync?"Original":round(root.bpm)+" BPM";font-size:20px;color:#a4b0ff;horizontal-alignment:center;vertical-alignment:center;}
-        ChopButton {x:176px;y:94px;width:44px;height:44px;label:"+";disabled:root.loaded-backing&&!root.sync;clicked=>{root.action(2042,5);}}
-        ChopButton {x:232px;y:94px;width:parent.width - 248px;height:44px;label:"Load pad";clicked=>{root.action(2044,0);}}
-        Text {x:16px;y:151px;text:root.loaded-backing?root.backing-name:"Load your drum loop from Library → Load backing";width:parent.width - 32px;overflow:elide;font-size:12px;color:#a6b8cf;}
+    if root.view==0 : Rectangle {x:416px;y:252px;width:parent.width - 432px;height:174px;border-radius:10px;background:root.ink.with-alpha(0.06);
+        Text {x:16px;y:12px;text:"BACKING DRUMS";font-size:11px;letter-spacing:1px;color:root.ink.with-alpha(0.6);font-family:"JetBrains Mono";}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:16px;y:38px;width:140px;height:44px;label:root.beat?"■ Stop beat":"▶ Drum beat";active:root.beat;clicked=>{root.action(2041,0);}}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:164px;y:38px;width:parent.width - 180px;height:44px;label:root.loaded-backing?"Use built-in":root.beat-pattern;clicked=>{root.action(2043,0);}}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:16px;y:94px;width:44px;height:44px;label:"−";disabled:root.loaded-backing&&!root.sync;clicked=>{root.action(2042,-5);}}
+        Text {x:64px;y:94px;width:108px;height:44px;text:root.loaded-backing&&!root.sync?"Original":round(root.bpm)+" BPM";font-size:20px;color:root.ink;horizontal-alignment:center;vertical-alignment:center;}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:176px;y:94px;width:44px;height:44px;label:"+";disabled:root.loaded-backing&&!root.sync;clicked=>{root.action(2042,5);}}
+        ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:232px;y:94px;width:parent.width - 248px;height:44px;label:"Load pad";clicked=>{root.action(2044,0);}}
+        Text {x:16px;y:151px;text:root.loaded-backing?root.backing-name:"Load your drum loop from Library → Load backing";width:parent.width - 32px;overflow:elide;font-size:12px;color:root.ink.with-alpha(0.6);}
     }
 
-    if root.zoom-open : Rectangle {background:#090f1bf5;TouchArea {}
-        Rectangle {x:16px;y:12px;width:parent.width - 32px;height:parent.height - 24px;background:#203148;border-radius:12px;border-width:1px;border-color:#596e92;
-            Text {x:20px;y:16px;text:"SLICE DETAIL";font-family:"Space Grotesk";font-size:22px;font-weight:600;color:#edf5ff;}
-            Text {x:190px;y:21px;text:round(root.wave-zoom*10)/10+"×";font-size:17px;color:#a4b0ff;}
-            ChopButton {x:260px;y:8px;width:44px;height:44px;label:"−";disabled:root.wave-zoom<=1;clicked=>{root.action(2070,-1);}}
-            ChopButton {x:312px;y:8px;width:44px;height:44px;label:"+";clicked=>{root.action(2070,1);}}
-            ChopButton {x:364px;y:8px;width:64px;height:44px;label:"Fit";clicked=>{root.action(2070,0);}}
-            ChopButton {x:436px;y:8px;width:44px;height:44px;label:"‹";disabled:root.wave-start<=0;clicked=>{root.action(2071,-1);}}
-            ChopButton {x:488px;y:8px;width:44px;height:44px;label:"›";disabled:root.wave-start+1/root.wave-zoom>=1;clicked=>{root.action(2071,1);}}
-            ChopButton {x:parent.width - 144px;y:8px;width:124px;height:44px;label:"Done";clicked=>{root.action(2014,0);root.zoom-open=false;}}
-            Rectangle {x:20px;y:66px;width:parent.width - 40px;height:210px;background:#111926;border-radius:8px;clip:true;
-                for i in 9 : Rectangle {x:i*parent.width/8;width:1px;height:parent.height;background:#30435b;
-                    Text {x:3px;y:4px;text:round((root.wave-start+i/(8*root.wave-zoom))*root.source-seconds*10000)/10000+"s";font-size:11px;color:#a6b8cf;}
+    if root.zoom-open : Rectangle {background:#000000f0;TouchArea {}
+        Rectangle {x:16px;y:12px;width:parent.width - 32px;height:parent.height - 24px;background:root.ink.with-alpha(0.06);border-radius:12px;border-width:1px;border-color:root.ink.with-alpha(0.35);
+            Text {x:20px;y:16px;text:"SLICE DETAIL";font-family:"JetBrains Mono";font-size:22px;font-weight:600;color:root.ink;}
+            Text {x:190px;y:21px;text:round(root.wave-zoom*10)/10+"×";font-size:17px;color:root.ink;}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:260px;y:8px;width:44px;height:44px;label:"−";disabled:root.wave-zoom<=1;clicked=>{root.action(2070,-1);}}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:312px;y:8px;width:44px;height:44px;label:"+";clicked=>{root.action(2070,1);}}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:364px;y:8px;width:64px;height:44px;label:"Fit";clicked=>{root.action(2070,0);}}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:436px;y:8px;width:44px;height:44px;label:"‹";disabled:root.wave-start<=0;clicked=>{root.action(2071,-1);}}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:488px;y:8px;width:44px;height:44px;label:"›";disabled:root.wave-start+1/root.wave-zoom>=1;clicked=>{root.action(2071,1);}}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:parent.width - 144px;y:8px;width:124px;height:44px;label:"Done";clicked=>{root.action(2014,0);root.zoom-open=false;}}
+            Rectangle {x:20px;y:66px;width:parent.width - 40px;height:210px;background:root.paper;border-radius:8px;clip:true;
+                for i in 9 : Rectangle {x:i*parent.width/8;width:1px;height:parent.height;background:root.ink.with-alpha(0.12);
+                    Text {x:3px;y:4px;text:round((root.wave-start+i/(8*root.wave-zoom))*root.source-seconds*10000)/10000+"s";font-size:11px;color:root.ink.with-alpha(0.6);}
                 }
-                Rectangle {y:parent.height/2;height:1px;width:parent.width;background:#596e92;}
-                for peak[i] in root.zoom-wave : Rectangle {x:i*parent.width/max(1,root.zoom-wave.length);y:(parent.height - self.height)/2;width:max(1px,parent.width/max(1,root.zoom-wave.length));height:max(1px,peak*156px);background:#a4b0ff;}
-                for marker[i] in root.markers : Rectangle {x:(marker - root.wave-start)*root.wave-zoom*parent.width;width:2px;height:parent.height;background:i==root.pad?#69bfff:#596e92;
-                    Text {x:4px;y:28px;text:i+1;font-size:14px;color:#edf5ff;}
+                Rectangle {y:parent.height/2;height:1px;width:parent.width;background:root.ink.with-alpha(0.35);}
+                for peak[i] in root.zoom-wave : Rectangle {x:i*parent.width/max(1,root.zoom-wave.length);y:(parent.height - self.height)/2;width:max(1px,parent.width/max(1,root.zoom-wave.length));height:max(1px,peak*156px);background:root.ink;}
+                for marker[i] in root.markers : Rectangle {x:(marker - root.wave-start)*root.wave-zoom*parent.width;width:2px;height:parent.height;background:i==root.pad?root.accent:root.ink.with-alpha(0.35);
+                    Text {x:4px;y:28px;text:i+1;font-size:14px;color:root.ink;}
                 }
                 TouchArea {pointer-event(e)=>{if e.kind==PointerEventKind.down {root.action(2015,self.mouse-x/self.width);}else if e.kind==PointerEventKind.up||e.kind==PointerEventKind.cancel {root.action(2014,0);}}moved=>{if self.pressed{root.action(2015,max(0,min(1,self.mouse-x/self.width)));}}}
             }
-            Rectangle {x:20px;y:284px;width:parent.width - 40px;height:44px;background:#111926;border-radius:6px;clip:true;
-                for peak[i] in root.wave : Rectangle {x:i*parent.width/max(1,root.wave.length);y:(parent.height - self.height)/2;width:max(1px,parent.width/max(1,root.wave.length) - 1px);height:max(1px,peak*36px);background:#596e92;}
-                Rectangle {x:root.wave-start*parent.width;width:max(2px,parent.width/root.wave-zoom);height:parent.height;border-width:2px;border-color:#69bfff;background:#69bfff22;}
+            Rectangle {x:20px;y:284px;width:parent.width - 40px;height:44px;background:root.paper;border-radius:6px;clip:true;
+                for peak[i] in root.wave : Rectangle {x:i*parent.width/max(1,root.wave.length);y:(parent.height - self.height)/2;width:max(1px,parent.width/max(1,root.wave.length) - 1px);height:max(1px,peak*36px);background:root.ink.with-alpha(0.35);}
+                Rectangle {x:root.wave-start*parent.width;width:max(2px,parent.width/root.wave-zoom);height:parent.height;border-width:2px;border-color:root.accent;background:root.accent.with-alpha(0.13);}
                 TouchArea {pointer-event(e)=>{if e.kind==PointerEventKind.down {root.action(2072,self.mouse-x/self.width);}}moved=>{if self.pressed{root.action(2072,max(0,min(1,self.mouse-x/self.width)));}}}
             }
-            Text {x:20px;y:340px;text:"Marker "+(root.pad+1)+" · sample "+round(root.markers[root.pad]*root.source-seconds*48000);font-size:15px;color:#edf5ff;}
-            ChopButton {x:parent.width - 252px;y:334px;width:108px;height:44px;label:"− 1 sample";disabled:root.pad==0||root.markers.length==0;clicked=>{root.action(2073,-1);}}
-            ChopButton {x:parent.width - 136px;y:334px;width:116px;height:44px;label:"+ 1 sample";disabled:root.pad==0||root.markers.length==0;clicked=>{root.action(2073,1);}}
-            Text {x:20px;y:384px;text:"Tap or drag a marker. Drag the overview to pan. Apply slices when finished.";font-size:12px;color:#a6b8cf;}
+            Text {x:20px;y:340px;text:"Marker "+(root.pad+1)+" · sample "+round(root.markers[root.pad]*root.source-seconds*48000);font-size:15px;color:root.ink;}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:parent.width - 252px;y:334px;width:108px;height:44px;label:"− 1 sample";disabled:root.pad==0||root.markers.length==0;clicked=>{root.action(2073,-1);}}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:parent.width - 136px;y:334px;width:116px;height:44px;label:"+ 1 sample";disabled:root.pad==0||root.markers.length==0;clicked=>{root.action(2073,1);}}
+            Text {x:20px;y:384px;text:"Tap or drag a marker. Drag the overview to pan. Apply slices when finished.";font-size:12px;color:root.ink.with-alpha(0.6);}
         }
     }
-    if root.sync-open : Rectangle {background:#090f1bed;TouchArea {}
-        Rectangle {x:(parent.width - 600px)/2;y:32px;width:600px;height:368px;background:#203148;border-radius:12px;border-width:1px;border-color:#596e92;
-            Text {x:16px;y:14px;text:"PLAY TOGETHER";font-family:"Space Grotesk";font-size:24px;font-weight:600;color:#edf5ff;}
-            Text {x:16px;y:48px;width:568px;text:"One tempo. Pitch stays. The first pad can start the drums.";font-size:15px;color:#b6c6dc;}
-            ChopButton {x:16px;y:82px;width:168px;height:44px;label:root.sync?"Sync ON":"Sync OFF";active:root.sync;disabled:root.recording||root.armed;clicked=>{root.action(2060,0);}}
-            ChopButton {x:196px;y:82px;width:180px;height:44px;label:"Launch: "+["Free","1/16","1/8","Beat"][root.grid];clicked=>{root.action(2061,0);}}
-            ChopButton {x:388px;y:82px;width:196px;height:44px;label:root.fit-samples?"Fit samples: ON":"Fit samples: OFF";active:root.fit-samples;disabled:root.recording;clicked=>{root.action(2065,0);}}
-            Text {x:16px;y:151px;text:"Tempo";font-size:16px;color:#edf5ff;}
-            ChopButton {x:112px;y:140px;width:44px;height:44px;label:"−";disabled:root.recording;clicked=>{root.action(2042,-1);}}
-            Text {x:164px;y:144px;width:100px;height:36px;text:round(root.bpm)+" BPM";font-size:20px;color:#a4b0ff;horizontal-alignment:center;vertical-alignment:center;}
-            ChopButton {x:272px;y:140px;width:44px;height:44px;label:"+";disabled:root.recording;clicked=>{root.action(2042,1);}}
-            ChopButton {x:328px;y:140px;width:256px;height:44px;label:"Use drum loop tempo";disabled:!root.loaded-backing||root.recording;clicked=>{root.action(2064,0);}}
+    if root.sync-open : Rectangle {background:#000000f0;TouchArea {}
+        Rectangle {x:(parent.width - 600px)/2;y:32px;width:600px;height:368px;background:root.ink.with-alpha(0.06);border-radius:12px;border-width:1px;border-color:root.ink.with-alpha(0.35);
+            Text {x:16px;y:14px;text:"PLAY TOGETHER";font-family:"JetBrains Mono";font-size:24px;font-weight:600;color:root.ink;}
+            Text {x:16px;y:48px;width:568px;text:"One tempo. Pitch stays. The first pad can start the drums.";font-size:15px;color:root.ink.with-alpha(0.7);}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:16px;y:82px;width:168px;height:44px;label:root.sync?"Sync ON":"Sync OFF";active:root.sync;disabled:root.recording||root.armed;clicked=>{root.action(2060,0);}}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:196px;y:82px;width:180px;height:44px;label:"Launch: "+["Free","1/16","1/8","Beat"][root.grid];clicked=>{root.action(2061,0);}}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:388px;y:82px;width:196px;height:44px;label:root.fit-samples?"Fit samples: ON":"Fit samples: OFF";active:root.fit-samples;disabled:root.recording;clicked=>{root.action(2065,0);}}
+            Text {x:16px;y:151px;text:"Tempo";font-size:16px;color:root.ink;}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:112px;y:140px;width:44px;height:44px;label:"−";disabled:root.recording;clicked=>{root.action(2042,-1);}}
+            Text {x:164px;y:144px;width:100px;height:36px;text:round(root.bpm)+" BPM";font-size:20px;color:root.ink;horizontal-alignment:center;vertical-alignment:center;}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:272px;y:140px;width:44px;height:44px;label:"+";disabled:root.recording;clicked=>{root.action(2042,1);}}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:328px;y:140px;width:256px;height:44px;label:"Use drum loop tempo";disabled:!root.loaded-backing||root.recording;clicked=>{root.action(2064,0);}}
             for label[i] in ["Source length","Drum loop length"] : Rectangle {x:16px;y:198px+i*52px;width:568px;height:44px;background:transparent;
-                Text {x:0px;y:0px;width:220px;height:44px;text:label;font-size:16px;color:#b6c6dc;horizontal-alignment:left;vertical-alignment:center;}
-                ChopButton {x:248px;width:44px;height:44px;label:"−";disabled:root.recording||(i==0&&!root.has-source)||(i==1&&!root.loaded-backing);clicked=>{root.action(i==0?2062:2063,-1);}}
-                Text {x:300px;width:156px;height:44px;text:i==0&&!root.has-source?"No sample":i==0&&root.sample-beats<=0?"Natural":(i==0?root.sample-beats:root.backing-beats)+" beats";font-size:20px;color:#a4b0ff;horizontal-alignment:center;vertical-alignment:center;}
-                ChopButton {x:464px;width:104px;height:44px;label:"+";disabled:root.recording||(i==0&&!root.has-source)||(i==1&&!root.loaded-backing);clicked=>{root.action(i==0?2062:2063,1);}}
+                Text {x:0px;y:0px;width:220px;height:44px;text:label;font-size:16px;color:root.ink.with-alpha(0.7);horizontal-alignment:left;vertical-alignment:center;}
+                ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:248px;width:44px;height:44px;label:"−";disabled:root.recording||(i==0&&!root.has-source)||(i==1&&!root.loaded-backing);clicked=>{root.action(i==0?2062:2063,-1);}}
+                Text {x:300px;width:156px;height:44px;text:i==0&&!root.has-source?"No sample":i==0&&root.sample-beats<=0?"Natural":(i==0?root.sample-beats:root.backing-beats)+" beats";font-size:20px;color:root.ink;horizontal-alignment:center;vertical-alignment:center;}
+                ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:464px;width:104px;height:44px;label:"+";disabled:root.recording||(i==0&&!root.has-source)||(i==1&&!root.loaded-backing);clicked=>{root.action(i==0?2062:2063,1);}}
             }
-            Text {x:16px;y:307px;text:"4 beats = 1 bar. Lengths are estimates; adjust by ear.";font-size:13px;color:#b6c6dc;}
-            ChopButton {x:440px;y:322px;width:144px;height:44px;label:"Done";clicked=>{root.sync-open=false;}}
+            Text {x:16px;y:307px;text:"4 beats = 1 bar. Lengths are estimates; adjust by ear.";font-size:13px;color:root.ink.with-alpha(0.7);}
+            ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:440px;y:322px;width:144px;height:44px;label:"Done";clicked=>{root.sync-open=false;}}
         }
     }
-    if root.library-open : AudioLibrary {files:root.library-files;ids:root.library-ids;selected:root.library-selected;chop:true;previewing:root.previewing;
+    if root.library-open : AudioLibrary {ink:root.ink;accent:root.accent;paper:root.paper;files:root.library-files;ids:root.library-ids;selected:root.library-selected;chop:true;previewing:root.previewing;
         close=>{root.library-open=false;}refresh=>{root.action(2048,0);}search(q)=>{root.search(q);}choose(i)=>{root.action(2049,i);}
         use-file(a)=>{root.action(a==0?2007:a==1?2004:a==2?2044:2047,0);if a!=0 {root.library-open=false;}}
     }
-    if root.manage-open || root.erase!="" : Rectangle {background:#090f1bed;
+    if root.manage-open || root.erase!="" : Rectangle {background:#000000f0;
         TouchArea {}
-        Rectangle {x:(parent.width - 480px)/2;y:70px;width:480px;height:286px;background:#203148;border-radius:12px;border-width:1px;border-color:#596e92;
-            Text {x:24px;y:24px;text:root.erase!=""?root.erase:"Manage pads";font-family:"Space Grotesk";font-size:28px;font-weight:600;color:#edf5ff;}
-            Text {x:24px;y:72px;width:432px;text:root.erase!=""?"This removes pad assignments and stops sounding pads. Source files, backing audio and the recorded loop stay. This cannot be undone.":"Erase this bank and move later banks left, or clear every pad across all banks. You will confirm before anything is erased.";wrap:word-wrap;color:#b6c6dc;font-size:16px;}
+        Rectangle {x:(parent.width - 480px)/2;y:70px;width:480px;height:286px;background:root.ink.with-alpha(0.06);border-radius:12px;border-width:1px;border-color:root.ink.with-alpha(0.35);
+            Text {x:24px;y:24px;text:root.erase!=""?root.erase:"Manage pads";font-family:"JetBrains Mono";font-size:28px;font-weight:600;color:root.ink;}
+            Text {x:24px;y:72px;width:432px;text:root.erase!=""?"This removes pad assignments and stops sounding pads. Source files, backing audio and the recorded loop stay. This cannot be undone.":"Erase this bank and move later banks left, or clear every pad across all banks. You will confirm before anything is erased.";wrap:word-wrap;color:root.ink.with-alpha(0.7);font-size:16px;}
             if root.erase=="" : HorizontalLayout {x:24px;y:172px;width:432px;height:44px;spacing:12px;
-                LibraryButton {cobalt:true;label:"Erase bank "+(root.bank+1);clicked=>{root.action(2050,0);}}
-                LibraryButton {cobalt:true;label:"Clear all pads";clicked=>{root.action(2051,0);}}
+                LibraryButton {ink:root.ink;accent:root.accent;paper:root.paper;cobalt:true;label:"Erase bank "+(root.bank+1);clicked=>{root.action(2050,0);}}
+                LibraryButton {ink:root.ink;accent:root.accent;paper:root.paper;cobalt:true;label:"Clear all pads";clicked=>{root.action(2051,0);}}
             }
-            LibraryButton {cobalt:true;x:24px;y:230px;width:200px;height:44px;label:"Cancel";clicked=>{root.action(2053,0);root.manage-open=false;}}
-            if root.erase!="" : LibraryButton {cobalt:true;x:256px;y:230px;width:200px;height:44px;label:"Confirm erase";clicked=>{root.action(2052,0);root.manage-open=false;}}
+            LibraryButton {ink:root.ink;accent:root.accent;paper:root.paper;cobalt:true;x:24px;y:230px;width:200px;height:44px;label:"Cancel";clicked=>{root.action(2053,0);root.manage-open=false;}}
+            if root.erase!="" : LibraryButton {ink:root.ink;accent:root.accent;paper:root.paper;cobalt:true;x:256px;y:230px;width:200px;height:44px;label:"Confirm erase";clicked=>{root.action(2052,0);root.manage-open=false;}}
         }
     }
 }
