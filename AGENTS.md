@@ -1749,3 +1749,13 @@ Pad lights: yellow pinned, green recent, blue where you are. A HOME
 press that opened the Deck is the Deck's, not Home's (`opened_this_hold`).
 The Mixer's strip names are doors too: `App::take_jump()` (default None)
 is polled each frame; `Mixer` sets it on board action 4 (name tap).
+
+## Work log: MIDI ARM on the screen
+
+The enclosure's MIDI ARM strip (label, ComboBox, ARM button, status) is
+gone; it is a chip at the right of the title row on the 800×480 screen.
+Tap the chip to arm / disarm the app you are in (`midi-arm-toggled`, as
+before); tap its ▾ to open the on-screen picker (`midi-picker-open`),
+which lists AUTO, OFF and every app that takes notes
+(`key-target-options`, `key-target-selected`). Armed, the chip is the
+accent and reads `MIDI → <app>`.

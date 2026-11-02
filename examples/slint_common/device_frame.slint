@@ -1,7 +1,6 @@
 // 800 x 480 landscape panel. Small desktop windows show the panel alone.
 // Pad indices, F-key callbacks and MIDI encoder compatibility are preserved.
 import { ShowcaseStyle } from "showcase_style.slint";
-import { ComboBox } from "std-widgets.slint";
 
 export struct BarSegment {
     label: string,
@@ -289,35 +288,9 @@ export component DeviceFrame inherits Window {
     in-out property <float> hand-l: 0;
     in-out property <float> hand-r: 0;
 
-    if root.key-target-options.length > 1 : Rectangle {
-        visible: !root.panel-only;
-        x: root.enclosure-x + 188px; y: root.enclosure-y + 564px; width: 800px; height: 34px;
-        background: transparent;
-        HorizontalLayout {
-            spacing: 10px;
-            Text { text: "MIDI ARM"; color: root.key-target-index > 1 ? #f17e68 : #b7d6c5; font-size: 11px; vertical-alignment: center; }
-            ComboBox {
-                width: 200px;
-                model: root.key-target-options;
-                current-index <=> root.key-target-index;
-                selected(_) => { root.key-target-selected(self.current-index); }
-            }
-            Rectangle {
-                width: 74px; border-radius: 4px;
-                property <bool> armed: root.key-target-index > 1;
-                property <bool> available: self.armed || root.key-target-current-available;
-                opacity: self.available ? 1 : 0.35;
-                background: self.armed ? #67362e : #17231d;
-                Text { text: parent.armed ? "DISARM" : "ARM"; color: #f2eee5; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
-                TouchArea { enabled: parent.available; clicked => { root.midi-arm-toggled(); } }
-            }
-            Text {
-                text: (root.key-target-index > 1 ? "ARMED   ·   CONTROLS: " : root.key-target-index == 1 ? "DISARMED   ·   CONTROLS: " : "AUTO   ·   CONTROLS: ") + root.app-name;
-                color: #b7d6c5; font-size: 11px; vertical-alignment: center;
-                overflow: elide; horizontal-stretch: 1;
-            }
-        }
-    }
+    // MIDI ARM lives on the screen (the title row's chip, below), not
+    // on the enclosure: the picker it opens is this flag.
+    in-out property <bool> midi-picker-open: false;
 
     // Shoulder buttons project above the rectangular aluminium rim.
     for side in [0, 1] : Rectangle {
@@ -454,6 +427,40 @@ export component DeviceFrame inherits Window {
                                 color: root.screen-ink.with-alpha(0.6);
                                 vertical-alignment: center;
                             }
+                            // MIDI ARM, on the screen: where pads and notes go.
+                            // Tap arms / disarms the app you are in; the ▾ opens
+                            // the picker (any app, AUTO, or OFF).
+                            if root.key-target-options.length > 1 : VerticalLayout {
+                                alignment: center;
+                                midi-chip := Rectangle {
+                                    property <bool> armed: root.key-target-index > 1;
+                                    property <bool> available: self.armed || root.key-target-current-available;
+                                    width: chip-row.preferred-width + 20px; height: 24px; border-radius: 12px;
+                                    background: self.armed ? root.accent : transparent;
+                                    border-width: 1px; border-color: self.armed ? root.accent : root.screen-ink.with-alpha(self.available ? 0.5 : 0.2);
+                                    chip-row := HorizontalLayout {
+                                        padding-left: 10px; padding-right: 10px; spacing: 8px;
+                                        Text {
+                                            text: midi-chip.armed ? "MIDI \u{2192} " + root.key-target-options[root.key-target-index] : (root.key-target-index == 1 ? "MIDI OFF" : "MIDI ARM");
+                                            font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700; letter-spacing: 1px;
+                                            color: midi-chip.armed ? root.screen-bg : root.screen-ink.with-alpha(midi-chip.available ? 0.9 : 0.4);
+                                            vertical-alignment: center;
+                                        }
+                                        Text {
+                                            text: "\u{25BE}";
+                                            font-family: "JetBrains Mono"; font-size: 11px;
+                                            color: midi-chip.armed ? root.screen-bg : root.screen-ink.with-alpha(0.7);
+                                            vertical-alignment: center;
+                                            TouchArea { clicked => { root.midi-picker-open = !root.midi-picker-open; } }
+                                        }
+                                    }
+                                    TouchArea {
+                                        enabled: parent.available;
+                                        width: parent.width - 26px;
+                                        clicked => { root.midi-picker-open = false; root.midi-arm-toggled(); }
+                                    }
+                                }
+                            }
                         }
                         Rectangle { y: parent.height - 1px; height: 1px; background: root.screen-ink.with-alpha(0.12); }
                     }
@@ -523,6 +530,35 @@ export component DeviceFrame inherits Window {
                                 vertical-alignment: center;
                                 horizontal-alignment: center;
                                 }
+                            }
+                        }
+                    }
+                }
+                // The MIDI picker: every app that takes notes, plus AUTO and OFF.
+                if root.midi-picker-open && root.key-target-options.length > 1 : Rectangle {
+                    width: 100%; height: 100%;
+                    background: root.screen-bg.with-alpha(0.72);
+                    TouchArea { clicked => { root.midi-picker-open = false; } }
+                    Rectangle {
+                        x: parent.width - self.width - 14px; y: 44px;
+                        width: 300px; height: min(root.display-height - 90px, root.key-target-options.length * 36px + 48px);
+                        background: root.screen-bg; border-width: 1px; border-color: root.screen-ink.with-alpha(0.5); border-radius: 6px;
+                        clip: true;
+                        Text { x: 14px; y: 10px; text: "PADS AND NOTES GO TO"; color: root.screen-ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 10px; letter-spacing: 2px; }
+                        Flickable {
+                            x: 0; y: 36px; width: parent.width; height: parent.height - 36px;
+                            viewport-height: root.key-target-options.length * 36px;
+                            for opt[i] in root.key-target-options : Rectangle {
+                                y: i * 36px; width: parent.width; height: 36px;
+                                background: i == root.key-target-index ? root.accent : transparent;
+                                Text {
+                                    x: 14px; width: parent.width - 28px;
+                                    text: i == 0 ? "AUTO  \u{B7}  the app you are in" : i == 1 ? "OFF" : opt;
+                                    color: i == root.key-target-index ? root.screen-bg : root.screen-ink;
+                                    font-family: "JetBrains Mono"; font-size: 15px; font-weight: i == root.key-target-index ? 700 : 500;
+                                    vertical-alignment: center; height: 36px; overflow: elide;
+                                }
+                                TouchArea { clicked => { root.key-target-index = i; root.key-target-selected(i); root.midi-picker-open = false; } }
                             }
                         }
                     }
