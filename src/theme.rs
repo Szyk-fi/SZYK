@@ -10,21 +10,19 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// The default green (`#5CF07A`) this build's accent originally
-/// shipped with, expressed as the HSV triple Settings' wheel edits
-/// (converts back to `#5CF07A` to within +/-1 per channel from float
+/// The default Rove orange (`#FF5A1F`) accent (originally green `#5CF07A`;
+/// the Rove UI redesign moved the default to orange), expressed as the HSV triple Settings' wheel edits
+/// (converts back to `#FF5A1F` to within +/-2 per channel from float
 /// rounding).
-pub const ACCENT_DEFAULT_HUE: u32 = 132;
-pub const ACCENT_DEFAULT_SAT: u32 = 62;
-pub const ACCENT_DEFAULT_VAL: u32 = 94;
+pub const ACCENT_DEFAULT_HUE: u32 = 16;
+pub const ACCENT_DEFAULT_SAT: u32 = 88;
+pub const ACCENT_DEFAULT_VAL: u32 = 100;
 
-/// The default near-black screen background (`#0B100C`) this build
-/// originally shipped with, same hue family as the default accent
-/// (a dark, barely-saturated tint of the same green) so the two still
-/// look deliberately paired if neither is ever touched.
-pub const BG_DEFAULT_HUE: u32 = 132;
-pub const BG_DEFAULT_SAT: u32 = 31;
-pub const BG_DEFAULT_VAL: u32 = 6;
+/// The default near-black screen background (`#0B0B0C`), a neutral
+/// near-black so the orange accent is the only color on a default screen.
+pub const BG_DEFAULT_HUE: u32 = 240;
+pub const BG_DEFAULT_SAT: u32 = 8;
+pub const BG_DEFAULT_VAL: u32 = 5;
 
 pub struct ThemeColor {
     hue: AtomicU32,
@@ -134,15 +132,15 @@ mod tests {
     }
 
     #[test]
-    fn the_default_accent_hsv_reproduces_the_original_green_within_rounding() {
+    fn the_default_accent_hsv_reproduces_the_rove_orange_within_rounding() {
         let (r, g, b) = hsv_to_rgb(ACCENT_DEFAULT_HUE as f32, ACCENT_DEFAULT_SAT as f32 / 100.0, ACCENT_DEFAULT_VAL as f32 / 100.0);
-        assert!(r.abs_diff(0x5C) <= 1 && g.abs_diff(0xF0) <= 1 && b.abs_diff(0x7A) <= 1, "got #{r:02X}{g:02X}{b:02X}, expected close to #5CF07A");
+        assert!(r.abs_diff(0xFF) <= 2 && g.abs_diff(0x5A) <= 2 && b.abs_diff(0x1F) <= 2, "got #{r:02X}{g:02X}{b:02X}, expected close to #FF5A1F");
     }
 
     #[test]
-    fn the_default_background_hsv_reproduces_the_original_near_black_within_rounding() {
+    fn the_default_background_hsv_reproduces_the_rove_near_black_within_rounding() {
         let (r, g, b) = hsv_to_rgb(BG_DEFAULT_HUE as f32, BG_DEFAULT_SAT as f32 / 100.0, BG_DEFAULT_VAL as f32 / 100.0);
-        assert!(r.abs_diff(0x0B) <= 1 && g.abs_diff(0x10) <= 1 && b.abs_diff(0x0C) <= 1, "got #{r:02X}{g:02X}{b:02X}, expected close to #0B100C");
+        assert!(r.abs_diff(0x0B) <= 2 && g.abs_diff(0x0B) <= 2 && b.abs_diff(0x0C) <= 2, "got #{r:02X}{g:02X}{b:02X}, expected close to #0B0B0C");
     }
 
     #[test]

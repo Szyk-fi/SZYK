@@ -163,6 +163,8 @@ slint::slint! {
     import { OraclePanel } from "slint_common/oracle_panel.slint";
     import { PulsarPanel } from "slint_common/pulsar_panel.slint";
     import { TinkertonePanel } from "slint_common/tinkertone_panel.slint";
+    export { ShowcaseStyle } from "slint_common/showcase_style.slint";
+    import { StudioPanel } from "slint_common/studio_panel.slint";
     import { ChopPanel } from "slint_common/chop_panel.slint";
     import { PlayColumn } from "slint_common/play_column.slint";
     import { ControllerPanel } from "slint_common/controller_panel.slint";
@@ -228,14 +230,14 @@ slint::slint! {
         // own doc comment.
         boot-screen: root.splash-active;
         hide-chrome: root.splash-active || (!root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45)));
-        in-out property <color> live-accent: #5CF07A;
-        in-out property <color> live-bg: #0B100C;
+        in-out property <color> live-accent: #FF5A1F;
+        in-out property <color> live-bg: #0B0B0C;
         // The active app's own text-ink color (white by default,
         // dark for a light-bodied app) -- see `ParamListColumn.ink`.
         // Home/launcher and Settings' own wheel stay plain white,
         // same as before; only an app with its own fixed palette
         // (see `app_palette` in Rust) overrides this.
-        in-out property <color> live-ink: #ffffff;
+        in-out property <color> live-ink: #EDEDED;
 
         in-out property <bool> on-home: true;
         in-out property <string> active-app-name: "";
@@ -340,6 +342,8 @@ slint::slint! {
         // Analyzer (its own mode-switching panel); 4 = Cascade
         // (operator routing graph).
         in-out property <int> active-kind: 0;
+        in property <int> studio-kind;in property <string> studio-title;in property <string> studio-subtitle;in property <string> studio-detail;
+        in property <[string]> studio-labels;in property <[string]> studio-values;in property <[float]> studio-levels;in property <[float]> studio-wave;in property <[float]> studio-points;in property <float> studio-progress;in property <float> studio-peak;
 
         // --- Plaits-specific state (active-kind == 1) ---
         in-out property <string> plaits-engine-name: "";
@@ -408,7 +412,7 @@ slint::slint! {
         in-out property <[float]> cascade-connection-angle: [];
         in-out property <int> cascade-feedback-op: -1;
 
-        // --- Bloom-specific state (active-kind == 29): its own
+        // --- Anemone-specific state (active-kind == 29): its own
         // dedicated botanical panel (see `BloomVisual`/
         // `BloomPalette`) -- Madness keeps the shared "Shape" look
         // below since it wasn't asked to change.
@@ -560,7 +564,7 @@ slint::slint! {
         in-out property <[float]> beads-grain-x: [];
         in-out property <[float]> beads-grain-brightness: [];
 
-        // --- Black Hole-specific state (active-kind == 15): the real
+        // --- Umbra-specific state (active-kind == 15): the real
         // category badge + oscilloscope + per-algorithm parameter
         // meters. ---
         property <[color]> black-hole-category-colors: [
@@ -722,6 +726,7 @@ slint::slint! {
         in property <int> ch-view;in property <int> ch-pad;in property <int> ch-bank;in property <int> ch-banks;in property <int> ch-count;
         in property <string> ch-filename;in property <string> ch-status;
         in property <[string]> ch-names;in property <[bool]> ch-loaded;in property <[float]> ch-heads;
+        in property <[float]> ch-zoom-wave;in property <float> ch-wave-zoom;in property <float> ch-wave-start;in property <float> ch-source-seconds;
         in property <[float]> ch-wave;in property <[float]> ch-markers;
         in property <float> ch-seconds;in property <bool> ch-previewing;in property <float> ch-preview-head;
         in property <bool> ch-beat;in property <float> ch-bpm;in property <string> ch-beat-pattern;
@@ -1052,7 +1057,7 @@ slint::slint! {
                 title:root.home-title;description:root.home-description;family:root.home-family;
                 category-picked(i)=>{root.home-category-picked(i);} open-app(i)=>{root.home-open(i);}
             }
-            // Bloom keeps its dedicated orbital layout; all other apps use
+            // Anemone keeps its dedicated orbital layout; all other apps use
             // the shared parameter rail with their own ink, paper, and accent.
             if !root.on-home && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && !root.pc-active : ParamListColumn {
                 width: max(278px, (root.display-width - 56px) * 0.48);
@@ -1206,6 +1211,12 @@ slint::slint! {
                 pad(i,down) => {root.pad-toggled(i,down);} xy(x,y) => {root.theme-wheel-picked(x,y);}
                 title: root.active-app-name;
             }
+            if !root.on-home && root.active-kind == 46 : StudioPanel {
+                width:max(306px,(root.display-width - 56px)*0.52);ink:root.live-ink;accent:root.accent;
+                kind:root.studio-kind;title:root.studio-title;subtitle:root.studio-subtitle;detail:root.studio-detail;
+                pad(i,down)=>{root.screen-touched(down?3002:3003,i);}
+                labels:root.studio-labels;values:root.studio-values;levels:root.studio-levels;wave:root.studio-wave;points:root.studio-points;progress:root.studio-progress;peak:root.studio-peak;
+            }
             if !root.on-home && root.active-kind == 0 : InstrumentPanel {
                 width: max(306px, (root.display-width - 56px) * 0.52);
                 caption: root.active-app-name == "MIDI Learn" ? "CONTROL / MIDI MAPPING" : "VOICE / CONTROL";
@@ -1246,9 +1257,10 @@ slint::slint! {
                     accent: root.plaits-bank-colors[root.plaits-engine-bank];
                 }
                 HorizontalLayout {
-                    height: 30px;
+                    height: 40px;
                     spacing: 5px;
                     for model in [0, 1, 2, 3, 4, 5, 6, 7] : Rectangle {
+                        border-radius:8px;
                         border-width: 1px;
                         border-color: root.plaits-bank-colors[root.plaits-engine-bank].with-alpha(model == root.plaits-engine-led ? 1 : 0.2);
                         background: model == root.plaits-engine-led ? root.plaits-bank-colors[root.plaits-engine-bank] : transparent;
@@ -1308,7 +1320,7 @@ slint::slint! {
                         width: 100%; height: 100%;
                         spacing: 14px;
                         for row in [{ label: "Peak", level: root.plaits-peak-level }, { label: "RMS", level: root.plaits-rms-level }] : VerticalLayout {
-                            height: 30px;
+                            height: 40px;
                             spacing: 4px;
                             Rectangle {
                                 height: 20px;
@@ -1505,7 +1517,7 @@ slint::slint! {
                         border-color: root.live-ink.with-alpha(0.12);
                         VerticalLayout {
                             padding: 4px;
-                            Text { text: "Oscillators"; color: root.accent; font-family: "JetBrains Mono"; font-size: 12px; }
+                            Text { text: "Oscillators"; color: root.accent; font-family: "JetBrains Mono"; font-size:14px; }
                             Rectangle {
                                 vertical-stretch: 1;
                                 for i in root.voltage-oscillator-mid-x.length : VectorSegment {
@@ -1524,7 +1536,7 @@ slint::slint! {
                         border-color: root.live-ink.with-alpha(0.12);
                         VerticalLayout {
                             padding: 4px;
-                            Text { text: "Filter"; color: root.accent; font-family: "JetBrains Mono"; font-size: 12px; }
+                            Text { text: "Filter"; color: root.accent; font-family: "JetBrains Mono"; font-size:14px; }
                             Rectangle {
                                 vertical-stretch: 1;
                                 for i in root.voltage-filter-mid-x.length : VectorSegment {
@@ -1556,7 +1568,7 @@ slint::slint! {
                         border-color: root.live-ink.with-alpha(0.12);
                         VerticalLayout {
                             padding: 4px;
-                            Text { text: "Amp Envelope"; color: root.accent; font-family: "JetBrains Mono"; font-size: 12px; }
+                            Text { text: "Amp Envelope"; color: root.accent; font-family: "JetBrains Mono"; font-size:14px; }
                             Rectangle {
                                 vertical-stretch: 1;
                                 for i in root.voltage-amp-env-mid-x.length : VectorSegment {
@@ -1575,7 +1587,7 @@ slint::slint! {
                         border-color: root.live-ink.with-alpha(0.12);
                         VerticalLayout {
                             padding: 4px;
-                            Text { text: "LFO"; color: root.accent; font-family: "JetBrains Mono"; font-size: 12px; }
+                            Text { text: "LFO"; color: root.accent; font-family: "JetBrains Mono"; font-size:14px; }
                             Rectangle {
                                 vertical-stretch: 1;
                                 for i in root.voltage-lfo-mid-x.length : VectorSegment {
@@ -1659,7 +1671,7 @@ slint::slint! {
                 }
             }
 
-            // --- Bloom/Madness: the real orbiting-dots clock face --
+            // --- Anemone/Madness: the real orbiting-dots clock face --
             // outer trigger-reference dots on a fixed ring, inner
             // note dots each at their own live-drifting angle. ---
             if !root.on-home && root.active-kind == 5 : InstrumentPanel {
@@ -1687,7 +1699,7 @@ slint::slint! {
                         border-color: root.live-ink.with-alpha(0.1);
                     }
                     // The connecting web between consecutive inner
-                    // dots -- Bloom's own spiral (innermost to
+                    // dots -- Anemone's own spiral (innermost to
                     // outermost), Madness's closed ring. Drawn under
                     // the dots themselves.
                     for i in root.shape-inner-line-length.length : VectorSegment {
@@ -1705,7 +1717,7 @@ slint::slint! {
                         delta-y: parent.radius / 1px * sin(root.shape-outer-flash-angle[i] * 1deg);
                         trace: root.accent.with-alpha(0.7); line-width: 2px;
                     }
-                    // Denser patterns (more inner dots -- Bloom now
+                    // Denser patterns (more inner dots -- Anemone now
                     // allows up to 32, Harmony-Bloom-style, instead of
                     // the original 16) shrink every dot a step so a
                     // fully-populated shape reads as a woven web
@@ -1769,10 +1781,10 @@ slint::slint! {
                 for i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] : Rectangle {
                     property <bool> valid: i < root.nebula-particle-x.length;
                     visible: self.valid;
-                    x: parent.cx + (self.valid ? root.nebula-particle-x[i] : 0) * parent.radius - 4px;
-                    y: parent.cy + (self.valid ? root.nebula-particle-y[i] : 0) * parent.radius - 4px;
-                    width: 8px; height: 8px;
-                    border-radius: 4px;
+                    x: parent.cx + (self.valid ? root.nebula-particle-x[i] : 0) * parent.radius - 5px;
+                    y: parent.cy + (self.valid ? root.nebula-particle-y[i] : 0) * parent.radius - 5px;
+                    width:10px;height:10px;
+                    border-radius:5px;
                     background: !self.valid ? transparent : root.accent.with-alpha(0.35 + 0.65 * root.nebula-particle-brightness[i]);
                 }
 
@@ -2141,12 +2153,12 @@ slint::slint! {
                 }
                 Text {
                     text: root.clouds-mode-name + (root.clouds-frozen ? "  (frozen)" : "");
-                    color: root.clouds-mode-colors[root.clouds-mode];
+                    color: root.accent;
                     font-family: "Space Grotesk";
                     font-weight: 700;
-                    font-size: 22px;
+                    font-size: 28px;
                     wrap: word-wrap;
-                    width: 260px;
+                    width: parent.width;
                 }
                 Rectangle { height: 6px; }
                 Text {
@@ -2197,11 +2209,11 @@ slint::slint! {
                     vertical-stretch: 1;
                     border-width: 1px;
                     border-color: rgba(255, 255, 255, 0.1);
-                    border-radius: 4px;
+                    border-radius: 12px;
                     Rectangle {
                         y: parent.height / 2;
                         width: 100%; height: 1px;
-                        background: rgba(255, 255, 255, 0.12);
+                        background: root.live-ink.with-alpha(0.12);
                     }
                     // The buffer waveform, as a real connected curve.
                     SignalTrace {
@@ -2230,7 +2242,7 @@ slint::slint! {
                 InstrumentLabel { text: "X  BUFFER POSITION / Y  ENVELOPE"; ink: root.live-ink; }
             }
 
-            // --- Black Hole: real category badge + clip LED + an
+            // --- Umbra: real category badge + clip LED + an
             // oscilloscope of the actual processed output (works the
             // same regardless of which of the 24 algorithms is
             // active) + this algorithm's real per-slot parameter
@@ -2240,9 +2252,9 @@ slint::slint! {
                 spacing: 6px;
                 Text {
                     text: "MULTI EFFECT / CATEGORY";
-                    color: rgba(255, 255, 255, 0.4);
+                    color: root.live-ink.with-alpha(0.7);
                     font-family: "JetBrains Mono";
-                    font-size: 12px;
+                    font-size: 13px;
                     letter-spacing: 0.5px;
                 }
                 HorizontalLayout {
@@ -2259,7 +2271,7 @@ slint::slint! {
                         color: root.black-hole-category-colors[root.black-hole-category-index];
                         font-family: "JetBrains Mono";
                         font-weight: 700;
-                        font-size: 12px;
+                        font-size: 13px;
                     }
                     Rectangle { horizontal-stretch: 1; }
                     Rectangle {
@@ -2272,7 +2284,7 @@ slint::slint! {
                         text: "CLIP";
                         color: root.black-hole-clip ? #FF4D4D : rgba(255, 255, 255, 0.3);
                         font-family: "JetBrains Mono";
-                        font-size: 12px;
+                        font-size: 13px;
                     }
                 }
                 Text {
@@ -2280,15 +2292,15 @@ slint::slint! {
                     color: root.black-hole-category-colors[root.black-hole-category-index];
                     font-family: "Space Grotesk";
                     font-weight: 700;
-                    font-size: 22px;
+                    font-size: 28px;
                     overflow: elide;
                 }
                 Rectangle { height: 4px; }
                 Text {
                     text: "OUTPUT";
-                    color: rgba(255, 255, 255, 0.4);
+                    color: root.live-ink.with-alpha(0.7);
                     font-family: "JetBrains Mono";
-                    font-size: 12px;
+                    font-size: 13px;
                     letter-spacing: 0.5px;
                 }
                 ScopeSurface {
@@ -2316,9 +2328,9 @@ slint::slint! {
                 Rectangle { height: 4px; }
                 Text {
                     text: "PARAMETERS";
-                    color: rgba(255, 255, 255, 0.4);
+                    color: root.live-ink.with-alpha(0.7);
                     font-family: "JetBrains Mono";
-                    font-size: 12px;
+                    font-size: 13px;
                     letter-spacing: 0.5px;
                 }
                 HorizontalLayout {
@@ -2497,16 +2509,16 @@ slint::slint! {
                     text: "REGISTER";
                     color: root.live-ink.with-alpha(0.72);
                     font-family: "JetBrains Mono";
-                    font-size: 12px;
+                    font-size: 14px;
                     letter-spacing: 0.5px;
                 }
                 Rectangle {
-                    height: 138px;
+                    height: 176px;
                     for i in root.tm-bits.length : Rectangle {
                         Text {
                             x: 6px; y: 4px; text: i + 1;
-                            color: root.live-ink.with-alpha(0.72);
-                            font-family: "JetBrains Mono"; font-size: 12px;
+                            color: parent.lit ? root.live-bg : root.live-ink.with-alpha(0.72);
+                            font-family: "JetBrains Mono"; font-size: 14px;
                         }
 
                         property <bool> active: i < root.tm-active-len;
@@ -2516,7 +2528,7 @@ slint::slint! {
                         y: floor(i / 4) * (parent.height / 4);
                         width: parent.width / 4 - 5px;
                         height: parent.height / 4 - 5px;
-                        border-radius: 4px;
+                        border-radius: 8px;
                         opacity: self.active ? 1.0 : 0.25;
                         background: self.lit ? root.accent.with-alpha(0.85) : root.live-ink.with-alpha(0.07);
                         border-width: self.write-here ? 2px : 1px;
@@ -2533,30 +2545,30 @@ slint::slint! {
                         border-radius: 5px;
                         background: root.tm-pulse ? root.accent : root.live-ink.with-alpha(0.12);
                     }
-                    Text { text: "pulse"; color: root.live-ink.with-alpha(0.72); font-family: "JetBrains Mono"; font-size: 12px; }
-                    Text { text: "cv " + Math.round(root.tm-cv * 100) + "%"; color: root.live-ink.with-alpha(0.72); font-family: "JetBrains Mono"; font-size: 12px; }
+                    Text { text: "pulse"; color: root.live-ink.with-alpha(0.72); font-family: "JetBrains Mono"; font-size: 14px; }
+                    Text { text: "cv " + Math.round(root.tm-cv * 100) + "%"; color: root.live-ink.with-alpha(0.72); font-family: "JetBrains Mono"; font-size: 14px; }
                     Rectangle { horizontal-stretch: 1; }
                     Text {
                         text: root.tm-double-locked ? "dbl lock" : (root.tm-inverted-feedback ? "locking" : "");
                         color: root.tm-double-locked ? #FFA040 : root.live-ink.with-alpha(0.72);
                         font-family: "JetBrains Mono";
-                        font-size: 12px;
+                        font-size: 14px;
                     }
                 }
                 Rectangle {
                     height: 8px;
-                    border-radius: 4px;
+                    border-radius: 8px;
                     background: root.live-ink.with-alpha(0.1);
                     Rectangle {
                         x: 0px; y: 0px;
                         width: parent.width * root.tm-keep-probability;
                         height: 100%;
-                        border-radius: 4px;
+                        border-radius: 8px;
                         background: root.tm-inverted-feedback ? #FFA040 : root.accent;
                         animate width { duration: 80ms; }
                     }
                 }
-                Text { text: "keep probability " + Math.round(root.tm-keep-probability * 100) + "%"; color: root.live-ink.with-alpha(0.72); font-family: "JetBrains Mono"; font-size: 12px; }
+                Text { text: "keep probability " + Math.round(root.tm-keep-probability * 100) + "%"; color: root.live-ink.with-alpha(0.72); font-family: "JetBrains Mono"; font-size: 14px; }
 
                 }
             }
@@ -3503,6 +3515,7 @@ slint::slint! {
             if !root.on-home && root.active-kind == 45 : ChopPanel {
                 view:root.ch-view;pad:root.ch-pad;bank:root.ch-bank;banks:root.ch-banks;count:root.ch-count;
                 filename:root.ch-filename;status:root.ch-status;names:root.ch-names;loaded:root.ch-loaded;heads:root.ch-heads;
+                zoom-wave:root.ch-zoom-wave;wave-zoom:root.ch-wave-zoom;wave-start:root.ch-wave-start;source-seconds:root.ch-source-seconds;
                 wave:root.ch-wave;markers:root.ch-markers;seconds:root.ch-seconds;
                 previewing:root.ch-previewing;preview-head:root.ch-preview-head;
                 ending:root.ch-ending;queued-pad:root.ch-queued-pad;sync:root.ch-sync;fit-samples:root.ch-fit-samples;grid:root.ch-grid;sample-beats:root.ch-sample-beats;backing-beats:root.ch-backing-beats;beat-position:root.ch-beat-position;
@@ -3523,13 +3536,13 @@ slint::slint! {
             }
 
             // A Kids app: its own picture, the whole screen.
-            if !root.on-home && root.active-kind == 43 && root.active-app-name == "Bebot" : BebotPanel {
+            if !root.on-home && root.active-kind == 43 && root.active-app-name == "Wisp" : BebotPanel {
                 frame: root.screen-frame;
                 frame-width: root.frame-width; frame-height: root.frame-height;
                 finger(x, y) => { root.screen-touched(x, y); }
             }
 
-            if !root.on-home && root.active-kind == 43 && root.active-app-name != "Bebot" : Rectangle {
+            if !root.on-home && root.active-kind == 43 && root.active-app-name != "Wisp" : Rectangle {
                 background: black;
                 Image {
                     source: root.screen-frame;
@@ -3582,7 +3595,7 @@ slint::slint! {
                 toggle-running => { root.f-clicked(2); }
             }
         }
-        // Full-width panels (Bloom, Collection, Vector Filter, Forge) keep
+        // Full-width panels (Anemone, Collection, Vector Filter, Forge) keep
         // their own layout; on the play view their list steps aside and the
         // shared play column sits in its place.
         if !root.on-home && root.pc-active && (root.active-kind == 29 || root.active-kind == 31 || root.active-kind == 33 || root.active-kind == 34) : PlayColumn {
@@ -3716,15 +3729,18 @@ fn app_palette(name: &str) -> Option<(slint::Color, slint::Color, slint::Color, 
         "Synth" => (0x151c21, 0xe5eff3, 0x8adbc4, 0x81959e),
         "Forge" => (0x211b18, 0xeee5d9, 0xf0ac70, 0x967d6a),
         "Oracle" => (0x13122a, 0xece8fb, 0xe7c46e, 0x8a84ad),
+        "Dexed" => (0x10211d, 0xe7f2e8, 0x8ed8b3, 0x8ba99b),
+        "Vistas" => (0x171b2c, 0xf0eafa, 0xc5b1f4, 0xa198b8),
+        "Chordsmith" => (0x181e2c, 0xf1ecdf, 0xf4c77d, 0xa5aec1),
         "Pulsar" => (0x1c1014, 0xf6e7ea, 0xff5d73, 0x9a6f78),
         "Tinkertone" => (0xece4d0, 0x2b2620, 0xd2532c, 0x8a7f6c),
         "Controller" => (0x0f1611, 0xdcefe0, 0x5fe07a, 0x6f8a74),
         "Vector Filter" => (0x101e25, 0xe4f0e8, 0x79e2cf, 0x729d9e),
         "Settings" => (0x14191f, 0xe7edf4, 0xa5bce9, 0x8994aa),
-        "Bloom" => (0x0c1918, 0xe7edda, 0xd8f580, 0x203b33),
+        "Anemone" => (0x0c1918, 0xe7edda, 0xd8f580, 0x203b33),
         "Visualizer" => (0x151b25, 0xebedf3, 0xf3b980, 0x8994aa),
         "Nebula" => (0x100821, 0xe6dbef, 0xa58af7, 0x8c75a5),
-        "Black Hole" => (0x0b1021, 0xe0e6ff, 0x9e93ff, 0x687399),
+        "Umbra" => (0x0b1021, 0xe0e6ff, 0x9e93ff, 0x687399),
         "Magnito" => (0x211810, 0xfff3e6, 0xef9a71, 0xa48a77),
         "Rainmaker" => (0x101821, 0xd6e7ef, 0x73aac5, 0x52697b),
         "Warps" => (0x080808, 0xffe3de, 0xff2d52, 0x7b4952),
@@ -3832,7 +3848,14 @@ fn apply_play_column(ui: &LiveHomeScreen, col: Option<app::PlayColumn>) {
 }
 
 fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
+    ui.global::<ShowcaseStyle>().set_enabled(matches!(ui.get_active_app_name().as_str(),"Beads"|"Anemone"|"Wisp"|"Umbra"|"Chop"|"Chordsmith"|"Clouds"|"Constellation"|"Dexed"|"Dream"|"Nebula"|"Norns"|"O&C"|"O&C 2"|"O&C 3"|"O&C 4"|"Orbit"|"Plaits"|"Pulsar"|"Radio"|"Scope"|"Sorter"|"Timbre Map"|"Teletype"|"Turing Machine"|"Vector Filter"|"Vistas"|"Voltage"));
             match extra {
+                app::SlintExtra::Studio(s)=>{
+                    ui.set_active_kind(46);ui.set_studio_kind(s.kind);ui.set_studio_title(s.title.into());ui.set_studio_subtitle(s.subtitle.into());ui.set_studio_detail(s.detail.into());
+                    let strings=|v:Vec<String>|->slint::ModelRc<slint::SharedString>{Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into()};
+                    let floats=|v:Vec<f32>|->slint::ModelRc<f32>{Rc::new(slint::VecModel::from(v)).into()};
+                    ui.set_studio_labels(strings(s.labels));ui.set_studio_values(strings(s.values));ui.set_studio_levels(floats(s.levels));ui.set_studio_wave(floats(s.wave));ui.set_studio_points(floats(s.points));ui.set_studio_progress(s.progress);ui.set_studio_peak(s.peak);
+                },
                 app::SlintExtra::Plaits(p) => {
                     ui.set_active_kind(1);
                     ui.set_plaits_engine_name(p.engine_name.into());
@@ -3917,7 +3940,7 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_bloom_inner_lit(Rc::new(slint::VecModel::from(inner_lit)).into());
                     ui.set_bloom_inner_frac(Rc::new(slint::VecModel::from(inner_frac)).into());
 
-                    // The connecting spiral -- Bloom's own dots are
+                    // The connecting spiral -- Anemone's own dots are
                     // never a closed ring (each is on its own ring),
                     // so no closing segment, unlike the shared `Shape`
                     // arm below which also handles Madness's ring.
@@ -4532,6 +4555,7 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     let strings=|v:Vec<String>|->slint::ModelRc<slint::SharedString>{Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into()};
                     ui.set_ch_names(strings(ch.names));ui.set_ch_loaded(Rc::new(slint::VecModel::from(ch.loaded)).into());
                     ui.set_ch_heads(Rc::new(slint::VecModel::from(ch.heads)).into());ui.set_ch_wave(Rc::new(slint::VecModel::from(ch.wave)).into());ui.set_ch_markers(Rc::new(slint::VecModel::from(ch.markers)).into());
+                    ui.set_ch_zoom_wave(Rc::new(slint::VecModel::from(ch.zoom_wave)).into());ui.set_ch_wave_zoom(ch.wave_zoom);ui.set_ch_wave_start(ch.wave_start);ui.set_ch_source_seconds(ch.source_seconds);
                     ui.set_ch_seconds(ch.seconds);ui.set_ch_previewing(ch.previewing);ui.set_ch_preview_head(ch.preview_head);
                     ui.set_ch_beat(ch.beat);ui.set_ch_bpm(ch.bpm);ui.set_ch_beat_pattern(ch.beat_pattern.into());
                     ui.set_ch_armed(ch.armed);ui.set_ch_recording(ch.recording);ui.set_ch_looping(ch.looping);ui.set_ch_loop_head(ch.loop_head);
@@ -4552,6 +4576,8 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
 
 #[path = "slint_common/instrument_preview.rs"]
 mod instrument_preview;
+#[path = "slint_common/showcase.rs"]
+mod showcase;
 #[path = "slint_common/display_preview.rs"]
 mod display_preview;
 #[path = "slint_common/key_target_preview.rs"]
@@ -4581,6 +4607,14 @@ fn main() {
     }
     if args.get(1).map(String::as_str) == Some("--render-atlas-howto") {
         instrument_preview::atlas_howto::render(args.get(2).expect("usage: --render-atlas-howto OUTPUT_DIRECTORY"));
+        return;
+    }
+    if args.get(1).map(String::as_str) == Some("--render-stills") {
+        showcase::stills(args.get(2).expect("usage: --render-stills OUTPUT_DIRECTORY"));
+        return;
+    }
+    if args.get(1).map(String::as_str) == Some("--render-showcase") {
+        showcase::render(args.get(2).expect("usage: --render-showcase OUTPUT_DIRECTORY"));
         return;
     }
     if args.get(1).map(String::as_str) == Some("--render-instruments") {

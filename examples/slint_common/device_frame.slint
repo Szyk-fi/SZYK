@@ -1,5 +1,6 @@
 // 800 x 480 landscape panel. Small desktop windows show the panel alone.
 // Pad indices, F-key callbacks and MIDI encoder compatibility are preserved.
+import { ShowcaseStyle } from "showcase_style.slint";
 import { ComboBox } from "std-widgets.slint";
 
 export struct BarSegment {
@@ -27,7 +28,7 @@ export component ParamListColumn inherits Rectangle {
     in property <int> selected-row: 0;
     in property <bool> more-above: false;
     in property <bool> more-below: false;
-    in property <color> accent: #5CF07A;
+    in property <color> accent: #FF5A1F;
     // The unselected-row/secondary text color -- white by default
     // (every screen's old look), but overridable per-app (see
     // `LiveHomeScreen`'s `live-ink`) so a light-bodied app (Clouds,
@@ -63,8 +64,11 @@ export component ParamListColumn inherits Rectangle {
             property <bool> group: i < root.row-is-group.length && root.row-is-group[i];
             property <float> level: i < root.row-levels.length ? root.row-levels[i] : -1;
             height: 44px;
-            border-radius: 3px;
-            background: self.selected ? root.accent : self.group ? root.ink.with-alpha(0.035) : transparent;
+            border-radius: ShowcaseStyle.enabled ? 8px : 3px;
+            border-width: ShowcaseStyle.enabled ? 1px : 0px;
+            border-color: self.selected ? root.accent.with-alpha(0.65) : root.ink.with-alpha(0.1);
+            background: ShowcaseStyle.enabled ? (self.selected ? root.accent.with-alpha(0.14) : root.ink.with-alpha(self.group?0.07:0.035)) : self.selected ? root.accent : self.group ? root.ink.with-alpha(0.035) : transparent;
+            Rectangle {visible:ShowcaseStyle.enabled&&row.selected;x:0px;y:8px;width:3px;height:28px;border-radius:1.5px;background:root.accent;}
             VerticalLayout {
                 padding-left: row.group || root.big-text ? 8px : 14px;
                 padding-right: 95px;
@@ -73,17 +77,17 @@ export component ParamListColumn inherits Rectangle {
                 spacing: 1px;
                 Text {
                     text: name; height: 19px;
-                    color: row.selected ? root.paper : root.ink.with-alpha(0.86);
+                    color: row.selected && !ShowcaseStyle.enabled ? root.paper : root.ink.with-alpha(0.86);
                     font-family: "Space Grotesk";
-                    font-size: root.big-text ? 18px : 15px;
+                    font-size: root.big-text ? 18px : ShowcaseStyle.enabled ? 16px : 15px;
                     font-weight: row.selected || row.group ? 600 : 400;
                     overflow: elide; min-width: 0px;
                 }
                 Text {
                     text: i < root.row-values.length ? root.row-values[i] : "";
                     height: 17px;
-                    color: row.selected ? root.paper : root.ink.with-alpha(0.72);
-                    font-family: "JetBrains Mono"; font-size: 13px;
+                    color: row.selected && !ShowcaseStyle.enabled ? root.paper : root.ink.with-alpha(0.72);
+                    font-family: "JetBrains Mono"; font-size: ShowcaseStyle.enabled ? 14px : 13px;
                     overflow: elide; min-width: 0px;
                 }
             }
@@ -99,7 +103,8 @@ export component ParamListColumn inherits Rectangle {
             for delta in [-1, 1] : Rectangle {
                 x: parent.width - (delta < 0 ? 90px : 44px); width: 44px; height: 44px;
                 visible: !row.group;
-                Text { text: delta < 0 ? "−" : "+"; color: row.selected ? root.paper : root.ink; font-size: 22px; horizontal-alignment: center; vertical-alignment: center; }
+                Rectangle {visible:ShowcaseStyle.enabled;x:3px;y:4px;width:38px;height:36px;border-radius:7px;background:root.ink.with-alpha(0.055);}
+                Text { text: delta < 0 ? "−" : "+"; color: row.selected && !ShowcaseStyle.enabled ? root.paper : root.ink; font-size: 22px; horizontal-alignment: center; vertical-alignment: center; }
                 TouchArea { clicked => { root.row-adjusted(i, delta); } }
             }
             if row.level >= 0 : Rectangle {
@@ -184,9 +189,9 @@ export component DeviceFrame inherits Window {
     in property <string> breadcrumb: "";
     // Full-screen apps hide title/hints; touch navigation remains available.
     in property <bool> hide-chrome: false;
-    in property <color> accent: #5CF07A;
-    in property <color> screen-bg: #0B100C;
-    in property <color> screen-ink: #ffffff;
+    in property <color> accent: #FF5A1F;
+    in property <color> screen-bg: #0B0B0C;
+    in property <color> screen-ink: #EDEDED;
     in property <string> hint-line: "";
     in property <[bool]> function-enabled: [true, true, true, true];
     in-out property <[string]> key-target-options: [];
@@ -269,19 +274,21 @@ export component DeviceFrame inherits Window {
         x: root.enclosure-x + (side == 0 ? 25px : 1231px); y: root.enclosure-y - 12.5px;
         width: 164px; height: 23px;
         border-radius: 6px;
-        background: shoulder-touch.pressed ? #44474a : #181a1c;
+        background: (side == 0 && root.l1-held) ? #e9ecef : shoulder-touch.pressed ? #44474a : #181a1c;
         border-width: 1px; border-color: #505357;
         Text {
             x: 0px; y: 0px; width: 100%; height: 12px;
             text: side == 0 ? "L1" : "R1";
-            color: #c5c7ca; font-size: 12px; font-weight: 700;
+            color: (side == 0 && root.l1-held) ? #14161a : #c5c7ca; font-size: 12px; font-weight: 700;
             horizontal-alignment: center; vertical-alignment: center;
             letter-spacing: 1px;
         }
         shoulder-touch := TouchArea {
+            // L1 latches: a touch screen or trackpad can't hold it while using the controls it opens, so a press
+            // toggles it on and off. R1 stays momentary.
             pointer-event(event) => {
-                if event.kind == PointerEventKind.down { if side == 0 { root.l1-held = true; } else { root.r1-held = true; } }
-                if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { if side == 0 { root.l1-held = false; } else { root.r1-held = false; } }
+                if event.kind == PointerEventKind.down { if side == 0 { root.l1-held = !root.l1-held; } else { root.r1-held = true; } }
+                if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { if side == 1 { root.r1-held = false; } }
             }
             clicked => { root.shoulder-pressed(side); }
         }
@@ -355,30 +362,47 @@ export component DeviceFrame inherits Window {
                 width: root.display-width; height: root.display-height;
                 background: root.screen-bg; border-radius: 4px; clip: true;
                 VerticalLayout {
-                    // Title row
-                    HorizontalLayout {
+                    // Title row: one quiet bar. The accent is kept for focus, not for titles.
+                    Rectangle {
                         height: root.hide-chrome ? 0px : 40px;
-                        padding-left: 18px;
-                        padding-right: 18px;
-                        padding-top: 12px;
-                        Text {
-                            text: root.app-name;
-                            font-family: "Space Grotesk";
-                            font-weight: 700;
-                            font-size: 27px;
-                            letter-spacing: 0.4px;
-                            color: root.accent;
-                            vertical-alignment: bottom;
+                        clip: true;
+                        HorizontalLayout {
+                            padding-left: 18px;
+                            padding-right: 18px;
+                            spacing: 12px;
+                            Text {
+                                text: "ROVE";
+                                font-family: "JetBrains Mono";
+                                font-weight: 700;
+                                font-size: 14px;
+                                letter-spacing: 3.4px;
+                                color: root.screen-ink;
+                                vertical-alignment: center;
+                            }
+                            if root.app-name != "ROVE" : VerticalLayout {
+                                alignment: center;
+                                Rectangle { width: 1px; height: 14px; background: root.screen-ink.with-alpha(0.28); }
+                            }
+                            if root.app-name != "ROVE" : Text {
+                                text: root.app-name;
+                                font-family: "JetBrains Mono";
+                                font-weight: 500;
+                                font-size: 12px;
+                                letter-spacing: 1.4px;
+                                color: root.screen-ink;
+                                vertical-alignment: center;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text {
+                                text: root.breadcrumb;
+                                font-family: "JetBrains Mono";
+                                font-size: 12px;
+                                letter-spacing: 0.6px;
+                                color: root.screen-ink.with-alpha(0.6);
+                                vertical-alignment: center;
+                            }
                         }
-                        Rectangle { horizontal-stretch: 1; }
-                        Text {
-                            text: root.breadcrumb;
-                            font-family: "JetBrains Mono";
-                            font-size: 12px;
-                            letter-spacing: 0.6px;
-                            color: root.screen-ink.with-alpha(0.72);
-                            vertical-alignment: bottom;
-                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; background: root.screen-ink.with-alpha(0.12); }
                     }
 
                     // Native layout space; chrome remains pinned below the clipped body.
@@ -396,8 +420,10 @@ export component DeviceFrame inherits Window {
                         Text {
                             x: 18px; width: parent.width - 36px;
                             text: root.hint-line;
+                            font-family: "JetBrains Mono";
                             font-size: 11px;
-                            color: root.screen-ink.with-alpha(0.62);
+                            letter-spacing: 0.5px;
+                            color: root.screen-ink.with-alpha(0.6);
                             overflow: elide;
                             vertical-alignment: center;
                         }
@@ -420,17 +446,18 @@ export component DeviceFrame inherits Window {
                             height: 47px;
                             for seg[i] in root.bar: Rectangle {
                                 opacity: root.function-enabled[i] ? 1 : 0.35;
-                                background: root.screen-ink.with-alpha(0.035);
-                                border-width: 1px; border-color: root.screen-ink.with-alpha(0.1);
+                                // Focus is the only filled state: the active key takes the accent.
+                                background: seg.active ? root.accent : transparent;
+                                if i > 0 : Rectangle { x: 0px; width: 1px; height: 100%; background: root.screen-ink.with-alpha(0.12); }
                                 TouchArea { enabled: root.function-enabled[i]; clicked => { root.f-pressed(i); } }
                                 Text { width: 100%; height: 100%;
                                 horizontal-stretch: 1;
                                 text: seg.label;
                                 font-family: "JetBrains Mono";
-                                font-size: 16px;
-                                letter-spacing: 0.4px;
-                                font-weight: seg.active ? 700 : 400;
-                                color: seg.active ? root.accent : root.accent.with-alpha(0.72);
+                                font-size: 13px;
+                                letter-spacing: 0.8px;
+                                font-weight: seg.active ? 700 : 500;
+                                color: seg.active ? root.screen-bg : root.screen-ink.with-alpha(0.72);
                                 vertical-alignment: center;
                                 horizontal-alignment: center;
                                 }

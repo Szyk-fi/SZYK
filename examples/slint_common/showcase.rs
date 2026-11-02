@@ -1013,9 +1013,9 @@ pub fn render(directory: &str) {
                     ui.set_on_home(true);
                     ui.set_transport_action("".into());
                     ui.set_hint_text(crate::app::hints::HOME.into());
-                    ui.set_live_bg(slint::Color::from_rgb_u8(18, 27, 27));
-                    ui.set_live_ink(slint::Color::from_rgb_u8(241, 240, 230));
-                    ui.set_live_accent(slint::Color::from_rgb_u8(183, 214, 197));
+                    ui.set_live_bg(slint::Color::from_rgb_u8(11, 11, 12));
+                    ui.set_live_ink(slint::Color::from_rgb_u8(237, 237, 237));
+                    ui.set_live_accent(slint::Color::from_rgb_u8(255, 90, 31));
                     let idx = all_names.iter().position(|n| n == sel).unwrap_or(0);
                     let start = idx.saturating_sub(2).min(all_names.len().saturating_sub(6));
                     let visible: Vec<usize> = (start..(start + 6).min(all_names.len())).collect();
@@ -1173,9 +1173,9 @@ pub fn stills(directory: &str) {
     let names: Vec<String> = manifests.iter().map(|m| m.name.clone()).collect();
     ui.set_on_home(true);
     ui.set_hint_text(crate::app::hints::HOME.into());
-    ui.set_live_bg(slint::Color::from_rgb_u8(18, 27, 27));
-    ui.set_live_ink(slint::Color::from_rgb_u8(241, 240, 230));
-    ui.set_live_accent(slint::Color::from_rgb_u8(183, 214, 197));
+    ui.set_live_bg(slint::Color::from_rgb_u8(11, 11, 12));
+    ui.set_live_ink(slint::Color::from_rgb_u8(237, 237, 237));
+    ui.set_live_accent(slint::Color::from_rgb_u8(255, 90, 31));
     let pick = names.iter().position(|n| n == "Plaits").unwrap_or(0);
     let first = pick.saturating_sub(2);
     let visible: Vec<usize> = (first..first + 6).collect();

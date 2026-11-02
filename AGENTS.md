@@ -88,6 +88,12 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-02: Claude: Rove UI redesign, first pass (shared chrome, launcher, default theme)
+- Branch: claude/website-deploy
+- Changed: `examples/slint_common/device_frame.slint` (new top bar: ROVE wordmark + app name + breadcrumb; mono hint row; F-bar with the active key filled in the accent; defaults accent #FF5A1F, bg #0B0B0C, ink #EDEDED; heights unchanged so apps' `body-height` assumptions hold), `examples/slint_common/launcher_panel.slint` (neutral palette, new `accent` property, accent-filled selection), `examples/slint_common/showcase.rs` (home palette for stills), `examples/slint_home_live.rs` (live-accent/bg/ink defaults), `src/theme.rs` (default accent/bg HSV + tests).
+- Status: builds, theme tests pass, home still checked at 800x480. Per-app screens (Plaits, Clouds, ...) still use their own palettes; they are the next pass.
+- Notes: design source is the Rove canvas artifact (Home, Plaits, Rings, Braids, Clouds, Elements, Ripples, Tides, Veils, Stages boards). Max said ChatGPT is not editing, so the pre-existing uncommitted edits in these files were committed with this change.
+- Request: none.
 ### 2026-10-17: Claude: five more showcase songs (synthpop, boom bap, jungle, deep house, ambient)
 - Branch: claude/website-deploy
 - Changed: `examples/slint_common/showcase.rs` (Track system: per-song app set-up, rank-based scoring so pads follow each song's key, events now sorted by time), `site/tools/make_showcase.py`, `site/showcase.html`, `site/styles.css`, `site/assets/showcase/*` (5 MP4s + posters). Scratch tooling in `work/showcase/` (`analyze.sh`, `mux.py`).

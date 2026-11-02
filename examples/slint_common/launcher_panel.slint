@@ -5,32 +5,33 @@ export component LauncherPanel inherits Rectangle {
     in property <int> offset;
     in property <bool> above; in property <bool> below;
     in property <string> title; in property <string> description; in property <string> family;
+    in property <color> accent: #FF5A1F;
     callback scroll-to(float);
     callback category-picked(int); callback open-app(int);
-    background:#121b1b;
+    background:#0b0b0c;
     HorizontalLayout {spacing:18px;padding-top:7px;padding-bottom:9px;
         ScrollView { width:132px;
         VerticalLayout {spacing:3px;
-            Text {text:"WORKSPACE";color:#809792;font-size:12px;height:22px;}
+            Text {text:"WORKSPACE";color:#8e8e96;font-size:12px;height:22px;}
             for name[i] in ["ALL APPS","INSTRUMENTS","EFFECTS","SEQUENCING","LIBRARY","UTILITIES","AI","KIDS","RECENT"] : Rectangle {
-                height:44px;border-radius:4px;background:root.category==i?#b7d6c5:#ffffff04;
-                Text {x:8px;text:name;color:root.category==i?#17221c:#a8b8b2;font-size:12px;font-weight:root.category==i?600:400;vertical-alignment:center;}
+                height:44px;border-radius:4px;background:root.category==i?root.accent:#ffffff04;
+                Text {x:8px;text:name;color:root.category==i?#0b0b0c:#b8b8c0;font-size:12px;font-weight:root.category==i?600:400;vertical-alignment:center;}
                 TouchArea {clicked=>{root.category-picked(i);}}
             }
             Rectangle {vertical-stretch:1;}
-            Text {text:root.total+" INSTALLED";color:#718982;font-size:12px;height:18px;}
+            Text {text:root.total+" INSTALLED";color:#8e8e96;font-size:12px;height:18px;}
         }
         }
         HorizontalLayout { spacing: 3px;
         Rectangle { width:260px;
         VerticalLayout {spacing:5px;
-            HorizontalLayout {height:22px;Text {text:root.count+" APPS";color:#809792;font-size:12px;}Text {text:(root.above?"↑ ":"")+(root.below?"↓":"");color:#b7d6c5;horizontal-alignment:right;font-size:12px;}}
-            for name[i] in root.names : Rectangle {height:44px;border-radius:5px;background:i==root.selected?#b7d6c5:#ffffff06;
-                Text {x:11px;width:parent.width - 30px;height:100%;text:name;color:i==root.selected?#17221c:#c5d2cc;font-family:"Space Grotesk";font-size:16px;font-weight:i==root.selected?600:400;vertical-alignment:center;overflow:elide;}
-                Rectangle {x:parent.width - 15px;y:14px;width:5px;height:5px;border-radius:3px;visible:root.running[i];background:i==root.selected?#3a6951:#8ed9a1;}
+            HorizontalLayout {height:22px;Text {text:root.count+" APPS";color:#8e8e96;font-size:12px;}Text {text:(root.above?"↑ ":"")+(root.below?"↓":"");color:root.accent;horizontal-alignment:right;font-size:12px;}}
+            for name[i] in root.names : Rectangle {height:44px;border-radius:5px;background:i==root.selected?root.accent:#ffffff06;
+                Text {x:11px;width:parent.width - 30px;height:100%;text:name;color:i==root.selected?#0b0b0c:#dcdce0;font-family:"Space Grotesk";font-size:16px;font-weight:i==root.selected?600:400;vertical-alignment:center;overflow:elide;}
+                Rectangle {x:parent.width - 15px;y:14px;width:5px;height:5px;border-radius:3px;visible:root.running[i];background:i==root.selected?#0b0b0c:#ededed;}
 
             }
-            if root.names.length==0 : Text {text:"No recent apps yet.\nChoose All apps to begin.";color:#809792;font-size:12px;wrap:word-wrap;}
+            if root.names.length==0 : Text {text:"No recent apps yet.\nChoose All apps to begin.";color:#8e8e96;font-size:12px;wrap:word-wrap;}
             Rectangle {vertical-stretch:1;}
         }
         // This gesture target survives list model updates during the live timer.
@@ -59,12 +60,12 @@ export component LauncherPanel inherits Rectangle {
                 width: 26px; background: #ffffff08; border-radius: 5px;
                 Rectangle {
                     x: 8px; y: 27px; width: 10px; height: parent.height - 27px;
-                    background: #344640; border-radius: 5px;
+                    background: #2a2a30; border-radius: 5px;
                     Rectangle {
                         width: 10px;
                         height: min(parent.height, max(32px, parent.height * root.names.length / max(1, root.count)));
                         y: (parent.height - self.height) * root.offset / max(1, root.count - root.names.length);
-                        background: #b7d6c5; border-radius: 5px;
+                        background: root.accent; border-radius: 5px;
                     }
                 }
                 TouchArea {
@@ -75,14 +76,14 @@ export component LauncherPanel inherits Rectangle {
             }
         }
         VerticalLayout {spacing:10px;
-            Text {text:root.family;color:#91b29f;font-size:12px;height:22px;}
+            Text {text:root.family;color:#8e8e96;font-size:12px;height:22px;}
             Rectangle {height:66px;
-                for i in 7 : Rectangle {x:i*22px;y:8px+mod(i*7,5)*7px;width:14px;height:45px - mod(i*7,5)*7px;border-radius:3px;background:#b7d6c5.with-alpha(0.15+i*0.1);}
-                Text {x:160px;y:8px;text:"S\nZ\nY\nK";color:#688578;font-size:12px;}
+                for i in 7 : Rectangle {x:i*22px;y:8px+mod(i*7,5)*7px;width:14px;height:45px - mod(i*7,5)*7px;border-radius:3px;background:root.accent.with-alpha(0.15+i*0.1);}
+                Text {x:160px;y:8px;text:"S\nZ\nY\nK";color:#55555c;font-size:12px;}
             }
             Text {text:root.title==""?"Your next session":root.title;color:#f1f0e6;font-family:"Space Grotesk";font-size:29px;font-weight:600;wrap:word-wrap;height:69px;}
-            Text {text:root.description;color:#9bafa5;font-size:12px;wrap:word-wrap;vertical-stretch:1;}
-            Rectangle {height:27px;border-radius:4px;background:#ffffff0b;Text {text:root.names.length>0?"OPEN APPLICATION":"← →  BROWSE CATEGORIES";color:#b7d6c5;font-size:12px;horizontal-alignment:center;vertical-alignment:center;} TouchArea { enabled: root.ids.length > 0; clicked => { root.open-app(root.ids[root.selected]); } }}
+            Text {text:root.description;color:#8e8e96;font-size:12px;wrap:word-wrap;vertical-stretch:1;}
+            Rectangle {height:27px;border-radius:4px;background:#ffffff0b;Text {text:root.names.length>0?"OPEN APPLICATION":"← →  BROWSE CATEGORIES";color:root.accent;font-size:12px;horizontal-alignment:center;vertical-alignment:center;} TouchArea { enabled: root.ids.length > 0; clicked => { root.open-app(root.ids[root.selected]); } }}
         }
     }
 }
