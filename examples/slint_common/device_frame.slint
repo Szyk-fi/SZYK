@@ -52,25 +52,30 @@ export component ParamListColumn inherits Rectangle {
     callback scroll-to(float);
 
     in property <color> paper: #000000;
-    if root.wide && root.total > root.window-rows : rail := Rectangle {
-        x: parent.width - 22px; y: 4px; width: 18px; height: parent.height - 8px;
-        Rectangle {
-            x: 4px; width: 10px; background: #2a2a30; border-radius: 5px;
-            Rectangle {
-                width: 10px;
-                height: min(parent.height, max(32px, parent.height * root.window-rows / max(1, root.total)));
-                y: (parent.height - self.height) * root.top / max(1, root.total - root.window-rows);
-                background: root.accent; border-radius: 5px;
-            }
-        }
-        TouchArea {
-            pointer-event(event) => { if event.kind == PointerEventKind.down { root.scroll-to(max(0, min(1, self.mouse-y / self.height))); } }
-            moved => { if self.pressed { root.scroll-to(max(0, min(1, self.mouse-y / self.height))); } }
-        }
-    }
+    // Full-width menu: the list is paged, never scrolled. One page of rows at a
+    // time; the strip at the top is the pages, the lit one where you are.
+    property <int> pages: root.wide && root.window-rows > 0 ? max(1, ceil(root.total / root.window-rows)) : 1;
+    property <int> page: root.wide && root.window-rows > 0 ? floor(root.top / root.window-rows) : 0;
+    // A tap on a page's segment jumps there (its fraction of the list).
+    callback page-picked(int);
     VerticalLayout {
         alignment: start;
         spacing: 1px;
+        if root.wide : Rectangle {
+            height: 28px;
+            HorizontalLayout {
+                padding-left: 14px; padding-right: 14px; spacing: 4px; alignment: stretch;
+                for n in root.pages : Rectangle {
+                    height: 28px; horizontal-stretch: 1;
+                    Rectangle { y: 12px; height: 4px; width: 100%; background: n == root.page ? root.ink : root.ink.with-alpha(0.2); }
+                    TouchArea { clicked => { root.page-picked(n); } }
+                }
+                Text {
+                    text: root.pages > 1 ? "PAGE " + (root.page + 1) + " / " + root.pages : "";
+                    color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 11px; letter-spacing: 1px; vertical-alignment: center;
+                }
+            }
+        }
         HorizontalLayout {
             // The old "SELECT / EDIT / R1 OPEN" line lived here; the shell's
             // hint line above the F bar says it now (App::hint).
@@ -85,24 +90,49 @@ export component ParamListColumn inherits Rectangle {
             property <bool> selected: i == root.selected-row;
             property <bool> group: i < root.row-is-group.length && root.row-is-group[i];
             property <float> level: i < root.row-levels.length ? root.row-levels[i] : -1;
-            height: row.group ? (root.wide ? 30px : 30px) : (root.wide ? 42px : 44px);
+            height: row.group ? 30px : (root.wide ? 58px : 44px);
             background: transparent;
-            Rectangle {visible:row.selected&&!row.group;x:0px;y:8px;width:3px;height:28px;border-radius:1.5px;background:root.accent;}
-            if root.wide : HorizontalLayout {
-                padding-left: row.group ? 8px : 14px; padding-right: root.total > root.window-rows ? 30px : 14px; spacing: 12px;
+            Rectangle {visible:row.selected&&!row.group&&!root.wide;x:0px;y:8px;width:3px;height:28px;border-radius:1.5px;background:root.accent;}
+            // Menu 2: each row is its own slider -- name and value on one
+            // line, the value's bar under them, the chosen row framed.
+            if root.wide && !row.group : Rectangle {
+                x: 14px; y: 2px; width: parent.width - 28px; height: 54px; border-radius: 6px;
+                background: row.selected ? root.accent.with-alpha(0.1) : transparent;
+                border-width: 1px; border-color: row.selected ? root.accent : transparent;
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px; padding-top: 6px; spacing: 12px; alignment: stretch;
+                    Text {
+                        text: name; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; height: 24px;
+                        color: row.selected ? root.accent : root.ink;
+                        font-family: "Space Grotesk"; font-size: 20px; font-weight: row.selected ? 700 : 400; overflow: elide;
+                    }
+                    Text {
+                        text: i < root.row-values.length ? root.row-values[i] : "";
+                        vertical-alignment: center; horizontal-alignment: right; height: 24px;
+                        color: row.selected ? root.accent : root.ink;
+                        font-family: "JetBrains Mono"; font-size: 18px; font-weight: row.selected ? 700 : 400; overflow: elide;
+                    }
+                }
+                Rectangle {
+                    x: 12px; y: 40px; width: parent.width - 24px; height: 6px; border-radius: 3px;
+                    background: root.ink.with-alpha(0.14);
+                    if row.level >= 0 : Rectangle {
+                        x: 0; width: parent.width * max(0, min(1, row.level)); height: 6px; border-radius: 3px;
+                        background: row.selected ? root.accent : root.ink;
+                    }
+                    if row.level >= 0 && row.selected : Rectangle {
+                        x: parent.width * max(0, min(1, row.level)) - 7px; y: -4px; width: 14px; height: 14px; border-radius: 7px;
+                        background: root.accent;
+                    }
+                    // A stepped or named value has no scale to draw: a tick where it sits.
+                    if row.level < 0 : Rectangle { x: 0; width: 100%; height: 6px; border-radius: 3px; background: root.ink.with-alpha(row.selected ? 0.3 : 0.14); }
+                }
+            }
+            if root.wide && row.group : HorizontalLayout {
+                padding-left: 14px; padding-right: 14px;
                 Text {
                     text: name; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px;
-                    color: row.group ? root.ink.with-alpha(0.62) : row.selected ? root.accent : root.ink;
-                    font-family: "Space Grotesk"; font-size: row.group ? 14px : 22px;
-                    letter-spacing: row.group ? 2.5px : 0px;
-                    font-weight: row.selected || row.group ? 600 : 400;
-                    overflow: elide;
-                }
-                Text {
-                    text: i < root.row-values.length && !row.group ? root.row-values[i] : "";
-                    vertical-alignment: center; horizontal-alignment: right;
-                    color: row.selected ? root.accent : root.ink;
-                    font-family: "JetBrains Mono"; font-size: 19px; overflow: elide;
+                    color: root.ink.with-alpha(0.62); font-family: "Space Grotesk"; font-size: 14px; letter-spacing: 2.5px; font-weight: 600; overflow: elide;
                 }
             }
             if root.wide && row.group : Rectangle { x: 14px; y: parent.height - 2px; width: parent.width - 28px; height: 1px; background: root.ink.with-alpha(0.22); }
@@ -151,7 +181,7 @@ export component ParamListColumn inherits Rectangle {
                 Text { text: delta < 0 ? "−" : "+"; color: root.accent; font-size: 22px; horizontal-alignment: center; vertical-alignment: center; }
                 TouchArea { clicked => { root.row-adjusted(i, delta); } }
             }
-            if row.level >= 0 : Rectangle {
+            if row.level >= 0 && !root.wide : Rectangle {
                 x: 8px; y: parent.height - 2px;
                 width: (parent.width - 16px) * max(0, min(1, row.level)); height: 2px;
                 background: root.accent;

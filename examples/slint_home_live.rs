@@ -129,7 +129,7 @@ const APPS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/apps");
 /// Five 44px rows leave room for scroll hints and dedicated panel toolbars.
 /// The selected row stays in the app's existing window; no settings are dropped.
 const VISIBLE_ROWS: usize = 5;
-const WIDE_MENU_ROWS: usize = 8;
+const WIDE_MENU_ROWS: usize = 5;
 const HOME_VISIBLE_ROWS: usize = 6;
 const HOME_TILES: usize = 8;
 
@@ -789,6 +789,7 @@ slint::slint! {
         callback screen-touched(float, float);
         callback parameter-touched(int, int);
         callback menu-scroll-to(float);
+        callback menu-page-picked(int);
         in-out property <int> menu-total: 0;
         in-out property <int> menu-top: 0;
         in-out property <int> menu-visible: 0;
@@ -1023,6 +1024,8 @@ slint::slint! {
         in property <float> rove-fill-alpha: 0.85;
         in property <int> rove-picture-height: 160;
         in property <bool> rove-tall: false;
+        in property <int> rove-picture-width: 760;
+        in property <bool> rove-split: false;
         in property <image> rove-screen;
         in property <bool> rove-screen-shown: false;
         // The app's own screen filling the panel (O&C, norns): a tap leaves it.
@@ -1180,6 +1183,7 @@ slint::slint! {
                 row-adjusted(i, delta) => { root.parameter-touched(i, delta); }
                 total: root.menu-total; top: root.menu-top; window-rows: root.menu-visible;
                 scroll-to(f) => { root.menu-scroll-to(f); }
+                page-picked(n) => { root.menu-page-picked(n); }
                 paper: root.live-bg;
             }
 
@@ -1216,7 +1220,7 @@ slint::slint! {
                 trace-path: root.rove-trace-path; fill-path: root.rove-fill-path; dim-path: root.rove-dim-path; pads: root.live-pad-colors; fill-alpha: root.rove-fill-alpha; accent-path: root.rove-accent-path; leds: root.rove-leds; led-active: root.rove-led-active; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
                 dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
                 footer: root.rove-footer; level: root.rove-level; level-text: root.rove-level-text;
-                picture-height: root.rove-picture-height; tall: root.rove-tall; screen: root.rove-screen; screen-shown: root.rove-screen-shown; surface: root.rove-surface;
+                picture-height: root.rove-picture-height; tall: root.rove-tall; picture-width: root.rove-picture-width; split: root.rove-split; screen: root.rove-screen; screen-shown: root.rove-screen-shown; surface: root.rove-surface;
                 surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
                 full-pressed => { root.rove-full = true; }
                 dial-edited(i, delta) => { root.play-dial-edited(i, delta); }
@@ -3960,6 +3964,45 @@ impl Deck {
     }
 }
 
+/// The menu's window: the full-screen menu is paged (a page of `visible`
+/// rows, the one the selection is on), an instrument's side list scrolls as
+/// the app windows it. Returns (rows, selected in window, more above, more
+/// below, first row shown, rows in all).
+fn menu_window(app: &mut dyn app::App, wide: bool, visible: usize) -> (Vec<(String, String, bool)>, usize, bool, bool, usize, usize) {
+    if wide {
+        let rows = app.slint_rows();
+        let total = rows.len();
+        let visible = visible.max(1);
+        let selected = app.slint_selected().min(total.saturating_sub(1));
+        let top = selected / visible * visible;
+        let end = (top + visible).min(total);
+        return (rows[top.min(total)..end].to_vec(), selected - top, top > 0, end < total, top, total);
+    }
+    let (rows, sel, above, below) = app.slint_windowed_rows(visible);
+    let (top, total, _) = app::menu_scroll();
+    (rows, sel, above, below, top, total)
+}
+
+/// Where a value sits on its own scale, when the value says so: "0.62" on
+/// 0..1, "50%" or "+4%" on its percent, "on"/"off". Anything else: None.
+fn value_norm(v: &str) -> Option<f32> {
+    let t = v.trim();
+    match t.to_ascii_lowercase().as_str() {
+        "on" | "yes" | "true" => return Some(1.0),
+        "off" | "no" | "false" => return Some(0.0),
+        _ => {}
+    }
+    if let Some(p) = t.strip_suffix('%') {
+        let n: f32 = p.trim().parse().ok()?;
+        return Some(if p.trim().starts_with('+') || p.trim().starts_with('-') { (n + 100.0) / 200.0 } else { n / 100.0 }.clamp(0.0, 1.0));
+    }
+    let n: f32 = t.parse().ok()?;
+    if t.contains('.') && (-1.0..=1.0).contains(&n) {
+        return Some(if t.starts_with('+') || t.starts_with('-') { (n + 1.0) / 2.0 } else { n });
+    }
+    None
+}
+
 fn edit_play_dial(app: &mut dyn app::App, dial: i32, delta: i32) -> bool {
     // The dial's label names the setting; an app without a play column
     // (one that builds its Rove screen by hand) is asked for its dials.
@@ -4219,14 +4262,15 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
             // Wisp: the XY field. One line per note across the span, the ones
             // on the scale bright, the finger as a ring in the accent.
             let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
             for p in &r.curve {
-                let x = p[0] * 760.0;
+                let x = p[0] * w;
                 let _ = write!(if p[1] > 0.5 { &mut stroke } else { &mut dim }, "M {x:.1} 0 L {x:.1} {h:.1} ");
             }
             if r.curve_hi[0] >= 0.0 {
-                let (x, y) = (r.curve_hi[0] * 760.0, (1.0 - r.curve_hi[1]) * h);
+                let (x, y) = (r.curve_hi[0] * w, (1.0 - r.curve_hi[1]) * h);
                 let _ = write!(accent, "M {:.1} {y:.1} A 14 14 0 1 0 {:.1} {y:.1} A 14 14 0 1 0 {:.1} {y:.1} Z ", x - 14.0, x + 14.0, x - 14.0);
-                let _ = write!(dim, "M 0 {y:.1} L 760 {y:.1} ");
+                let _ = write!(dim, "M 0 {y:.1} L {w:.1} {y:.1} ");
             }
         }
         39 => {
@@ -4267,7 +4311,8 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
             // Nebula: the arena. Wells as rings (active ones solid, the one that
             // just fired in the accent), particles as dots sized by speed.
             let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
-            let (cx, cy, rad) = (380.0, h / 2.0, h / 2.0 - 10.0);
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
+            let (cx, cy, rad) = (w / 2.0, h / 2.0, w.min(h) / 2.0 - 10.0);
             let ring = |s: &mut String, x: f32, y: f32, rr: f32| {
                 let _ = write!(s, "M {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} Z ", x - rr, y, x + rr, y, x - rr, y);
             };
@@ -4285,14 +4330,17 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
         }
         35 => {
             // Singularity: the chaos value's spiral path, its newest point in the accent.
-            let pts: Vec<(f32, f32)> = r.curve.iter().map(|p| (380.0 + p[0] * 150.0, 80.0 + p[1] * 70.0)).collect();
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
+            let (cx, cy, sc) = (w / 2.0, h / 2.0, w.min(h) / 2.0 - 10.0);
+            let pts: Vec<(f32, f32)> = r.curve.iter().map(|p| (cx + p[0] * sc, cy + p[1] * sc)).collect();
             for (i, (x, y)) in pts.iter().enumerate() {
                 let _ = write!(if i + 1 == pts.len() { &mut stroke } else { &mut dim }, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
             }
             if let Some(&(x, y)) = pts.last() {
                 let _ = write!(accent, "M {:.1} {y:.1} A 6 6 0 1 0 {:.1} {y:.1} A 6 6 0 1 0 {:.1} {y:.1} Z ", x - 6.0, x + 6.0, x - 6.0);
             }
-            dim.push_str("M 380 10 L 380 150 M 230 80 L 530 80 ");
+            let _ = write!(dim, "M {cx:.1} {:.1} L {cx:.1} {:.1} M {:.1} {cy:.1} L {:.1} {cy:.1} ", cy - sc, cy + sc, cx - sc, cx + sc);
         }
         36 => {
             // Turing Machine: the register as a ring of bits (set bits filled,
@@ -4302,7 +4350,9 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
                 let _ = write!(s, "M {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} Z ", x - rr, y, x + rr, y, x - rr, y);
             };
             let len = r.curve_hi[0].max(1.0);
-            let (cx, cy, rad) = (380.0, 80.0, 62.0);
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
+            let (cx, cy, rad) = ((w - 60.0) / 2.0, h / 2.0, (w - 60.0).min(h) / 2.0 - 18.0);
             for p in &r.curve {
                 let i = p[0];
                 let a = std::f32::consts::TAU * i / 16.0 - std::f32::consts::FRAC_PI_2;
@@ -4316,8 +4366,9 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
                 if e.get(1).copied().unwrap_or(0.0) > 0.5 { dot(&mut fill, cx, cy, 10.0); } else { dot(&mut dim, cx, cy, 10.0); }
                 // The CV as a bar on the right, the keep probability on the left.
                 let cv = e.first().copied().unwrap_or(0.0);
-                rect(&mut fill, 700.0, 150.0 - cv * 140.0, 14.0, cv * 140.0);
-                dim.push_str("M 700 10 L 700 150 L 714 150 L 714 10 Z ");
+                let (bx, bh) = (w - 60.0, h - 20.0);
+                rect(&mut fill, bx, h - 10.0 - cv * bh, 14.0, cv * bh);
+                let _ = write!(dim, "M {bx:.1} 10 L {bx:.1} {:.1} L {:.1} {:.1} L {:.1} 10 Z ", h - 10.0, bx + 14.0, h - 10.0, bx + 14.0);
             }
         }
         37 => {
@@ -4342,7 +4393,8 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
             // Anemone: the shape's ring with its trigger dots, the note dots at
             // their orbits inside; whatever just fired in the accent.
             let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
-            let (cx, cy, rad) = (380.0, h / 2.0, h / 2.0 - 10.0);
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
+            let (cx, cy, rad) = (w / 2.0, h / 2.0, w.min(h) / 2.0 - 10.0);
             let dot = |s: &mut String, x: f32, y: f32, rr: f32| {
                 let _ = write!(s, "M {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} A {rr:.1} {rr:.1} 0 1 0 {:.1} {:.1} Z ", x - rr, y, x + rr, y, x - rr, y);
             };
@@ -4362,13 +4414,16 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
         31 => {
             // Orbit: the 16 pads around an orbit, a gate lit as a filled dot, the
             // beat in the accent; the output faint behind it.
+            // Round: the orbit is a circle, as big as the picture allows.
             let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
-            let (cx, cy, rx, ry) = (380.0, h / 2.0, 300.0, h / 2.0 - 14.0);
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
+            let rr = w.min(h) / 2.0 - 14.0;
+            let (cx, cy, rx, ry) = (w / 2.0, h / 2.0, rr, rr);
             let dot = |s: &mut String, x: f32, y: f32, rad: f32| {
                 let _ = write!(s, "M {:.1} {:.1} A {rad:.1} {rad:.1} 0 1 0 {:.1} {:.1} A {rad:.1} {rad:.1} 0 1 0 {:.1} {:.1} Z ", x - rad, y, x + rad, y, x - rad, y);
             };
             for (i, v) in trace.iter().enumerate() {
-                let _ = write!(dim, "{} {:.1} {:.1} ", if i == 0 { "M" } else { "L" }, i as f32 * 760.0 / (n - 1) as f32, cy - (v * gain).clamp(-1.0, 1.0) * ry * 0.5);
+                let _ = write!(dim, "{} {:.1} {:.1} ", if i == 0 { "M" } else { "L" }, i as f32 * w / (n - 1) as f32, cy - (v * gain).clamp(-1.0, 1.0) * ry * 0.5);
             }
             let _ = write!(stroke, "M {:.1} {:.1} A {rx:.1} {ry:.1} 0 1 0 {:.1} {:.1} A {rx:.1} {ry:.1} 0 1 0 {:.1} {:.1} ", cx - rx, cy, cx + rx, cy, cx - rx, cy);
             let at = |i: f32| { let a = std::f32::consts::TAU * i / 16.0 - std::f32::consts::FRAC_PI_2; (cx + rx * a.cos(), cy + ry * a.sin()) };
@@ -5331,6 +5386,8 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_rove_fill_alpha(if r.graph == 9 { 0.16 } else { 0.85 });
                     ui.set_rove_picture_height(if r.picture_height == 0 { 160 } else { r.picture_height as i32 });
                     ui.set_rove_tall(r.tall);
+                    ui.set_rove_picture_width(if r.picture_width == 0 { 760 } else { r.picture_width as i32 });
+                    ui.set_rove_split(r.split);
                     ui.set_rove_surface(r.surface);
                     match &r.screen {
                         Some((rgba, w, h)) if *w > 0 && *h > 0 && rgba.len() >= (*w * *h * 4) as usize => {
@@ -5578,6 +5635,16 @@ fn main() {
             let total = ui.get_menu_total().max(1);
             let target = (f * (total - 1) as f32).round() as i32;
             *parameter_for_scroll.borrow_mut() = Some((idx, target - ui.get_menu_top(), i32::MIN));
+        }
+    });
+    // A page segment: go to that page's first row.
+    let active_for_page = active.clone();
+    let parameter_for_page = Rc::clone(&pending_parameter);
+    let ui_weak_page = ui.as_weak();
+    ui.on_menu_page_picked(move |n| {
+        if let (Some(idx), Some(ui)) = (*active_for_page.borrow(), ui_weak_page.upgrade()) {
+            let target = n * ui.get_menu_visible().max(1);
+            *parameter_for_page.borrow_mut() = Some((idx, target - ui.get_menu_top(), i32::MIN));
         }
     });
     // Clicks on a full-screen app's picture (the Grid app's keys).
@@ -6097,9 +6164,10 @@ fn main() {
             if let Some((target, touch)) = board_touch {
                 if target == idx { input.board_touch = Some(touch); }
             }
+            let wide_menu = ui.get_active_kind() == 0;
             if let Some((target, row, delta)) = parameter_touch {
                 if target == idx {
-                    let (_, selected, _, _) = app.slint_windowed_rows(visible_rows);
+                    let (_, selected, _, _, _, _) = menu_window(app.as_mut(), wide_menu, visible_rows);
                     input.navigation_steps += row - selected as i32;
                     if delta != i32::MIN {
                         input.knob2 += delta;
@@ -6112,13 +6180,16 @@ fn main() {
             push2_ui.present(&app_name, Some(app.as_mut()));
 
             apply_scale_visual(&ui, app.slint_scale_info());
-            let (rows, selected_in_window, more_above, more_below) = app.slint_windowed_rows(visible_rows);
+            let (rows, selected_in_window, more_above, more_below, m_top, m_total) = menu_window(app.as_mut(), wide_menu, visible_rows);
             let levels = app.slint_levels(visible_rows);
             let names: Vec<slint::SharedString> = rows.iter().map(|(n, _, _)| n.as_str().into()).collect();
             let values: Vec<slint::SharedString> = rows.iter().map(|(_, v, _)| v.as_str().into()).collect();
             let is_group: Vec<bool> = rows.iter().map(|(_, _, g)| *g).collect();
             let level_values: Vec<f32> = if levels.is_empty() {
-                vec![-1.0; rows.len()]
+                // The paged menu draws each value as a bar where the value
+                // states its own scale (0..1, a percent, on/off); anything
+                // else gets no bar rather than a guessed one.
+                if wide_menu { rows.iter().map(|(_, v, g)| if *g { -1.0 } else { value_norm(v).unwrap_or(-1.0) }).collect() } else { vec![-1.0; rows.len()] }
             } else {
                 levels.iter().map(|l| l.unwrap_or(-1.0)).collect()
             };
@@ -6132,10 +6203,9 @@ fn main() {
             ui.set_selected_row(selected_in_window as i32);
             ui.set_more_above(more_above);
             ui.set_more_below(more_below);
-            let (m_top, m_total, m_visible) = app::menu_scroll();
             ui.set_menu_top(m_top as i32);
             ui.set_menu_total(m_total as i32);
-            ui.set_menu_visible(m_visible as i32);
+            ui.set_menu_visible(visible_rows as i32);
             ui.set_transport_label(match app.running() {
                 Some(true) => "RUNNING".into(),
                 Some(false) => "STOPPED".into(),

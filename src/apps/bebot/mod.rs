@@ -481,6 +481,9 @@ impl App for BebotApp {
             level: self.peak.get().clamp(0.0, 1.0),
             level_text: if self.pointer.is_some() { "PLAYING".into() } else { String::new() },
             surface: true,
+            picture_height: 300,
+            picture_width: 520,
+            split: true,
             ..Default::default()
         })
     }

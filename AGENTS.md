@@ -1771,3 +1771,32 @@ settings and writes nothing. The glitch: each lane's history was a
 so whenever the screen was reading, the audio thread skipped points and
 the traces tore. It is now a lock-free ring (`[AtomicU32; HISTORY]` +
 `head`), read behind the head.
+
+## Work log: the attic, the paged menu, the split screen, two icons
+
+**The attic.** 53 apps that never got the overhaul are off the device
+(`attic/apps/<id>/`, their own sources in `attic/src/apps/`); see
+`attic/README.md` for what stayed and how to bring one back. Kept beyond
+the overhauled set: Max's list (Atlas, Dexed, Ledger, Orca, Rev2, Sorter,
+Starlab, Vistas, Umbra), June-60 and SoundFont, Arc Knobs, Hydra, Grid,
+Arc, Mouth Drums, Natural Gate, Radio, Tinkertone, and the system/library
+plumbing. The note-bus contract tests still use Synth/Hum/Voltage/Teletype
+as plain test instruments through `shelved_manifests` in registry.rs.
+
+**Menu 2.** The full-screen menu is paged, never scrolled: five rows a
+page, the page strip at the top (tap a segment to go there), each row a
+slider -- name and value on one line, the value's bar under them where the
+value states its own scale (`value_norm`: 0..1, a percent, on/off; any
+other value gets a plain track, not a guessed bar). `menu_window` in the
+shell does the paging from `slint_rows`/`slint_selected`; an instrument's
+side list still scrolls as the app windows it. The rail is gone.
+
+**Layout B.** `RoveExtra::split` (+ `picture_width`): the picture on the
+left at its true shape (520x300), the four dials down the right. Used by
+the apps whose picture is round: Orbit, Anemone, Nebula, Singularity,
+Turing Machine, Wisp. Their renderers in `rove_graph` now size to the
+picture (`w.min(h)`), so a circle is a circle; Orbit's orbit was an
+ellipse stretched to 760 wide, which is what looked "distorted".
+
+**Icons.** Home's KEYBOARD is a rounded square of keys, SYSTEM a double
+open-end wrench on the diagonal (filled path, points precomputed).

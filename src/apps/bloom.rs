@@ -2319,7 +2319,9 @@ impl App for BloomApp {
             footer: self.kit_line(),
             level: 0.0,
             level_text: String::new(),
-            picture_height: 180,
+            picture_height: 300,
+            picture_width: 520,
+            split: true,
             tall: true,
             ..Default::default()
         })

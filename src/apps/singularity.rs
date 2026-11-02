@@ -529,6 +529,9 @@ impl App for SingularityApp {
             footer: self.kit_line(),
             level: self.params.mix.get().clamp(0.0, 1.0),
             level_text: format!("{:.0}%", self.params.mix.get() * 100.0),
+            picture_height: 300,
+            picture_width: 520,
+            split: true,
             ..Default::default()
         })
     }

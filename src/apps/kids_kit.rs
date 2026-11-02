@@ -1725,44 +1725,8 @@ mod illustration_tests {
     }
 }
 
-#[cfg(test)]
-#[test]
-fn all_kids_worlds_reach_slint() {
-    use crate::app::{App, Input};
-    use super::{critter_choir::CritterChoir, rainbow_bells::RainbowBells, copy_cat::CopyCat,
-        bug_beats::BugBeats, monster_mic::MonsterMic, beat_lab::BeatLab,
-        chord_garden::ChordGarden, sound_detective::SoundDetective, ear_quest::EarQuest,
-        music_code::MusicCode};
-    let mut apps: Vec<(&str, Box<dyn App>)> = vec![
-        ("critter_choir", Box::new(CritterChoir::new(Sound::detached()))),
-        ("rainbow_bells", Box::new(RainbowBells::new(Sound::detached()))),
-        ("copy_cat", Box::new(CopyCat::new(Sound::detached(), Rng::new(42)))),
-        ("bug_beats", Box::new(BugBeats::new(Sound::detached()))),
-        ("monster_mic", Box::new(MonsterMic::new(Sound::detached(), Arc::new(AudioBus::new())))),
-        ("beat_lab", Box::new(BeatLab::new(Sound::detached()))),
-        ("chord_garden", Box::new(ChordGarden::new(Sound::detached()))),
-        ("sound_detective", Box::new(SoundDetective::new(Sound::detached(), Rng::new(42)))),
-        ("ear_quest", Box::new(EarQuest::new(Sound::detached(), Rng::new(42)))),
-        ("music_code", Box::new(MusicCode::new(Sound::detached()))),
-    ];
-    for (id, app) in &mut apps {
-        for state in ["idle", "active"] {
-            if state == "active" { app.tick(&Input { knob1_press: true, ..Input::default() }); let mut pressed = Input::default(); pressed.grid[0] = true; app.tick(&pressed); for _ in 0..20 { app.tick(&Input::default()); } }
-            let mut fb = FrameBuffer::new();
-            app.draw(&mut fb);
-            if let SlintExtra::Screen(screen) = app.slint_extra() { assert_eq!(screen.frame_rgba, frame_rgba(&fb), "{id} {state}");
-                assert_eq!((screen.width, screen.height), (WIDTH as u32, HEIGHT as u32)); }
-            else { panic!("{id} must hand its fullscreen picture to Slint"); }
-            // Optional native-resolution snapshots for reviewing this shared renderer.
-            if let Ok(dir) = std::env::var("PORTAMAX_KIDS_SCREENSHOTS") {
-                std::fs::create_dir_all(&dir).unwrap();
-                let mut data = b"P6\n640 360\n255\n".to_vec();
-                for &pixel in fb.buffer() { data.extend_from_slice(&[(pixel >> 16) as u8, (pixel >> 8) as u8, pixel as u8]); }
-                std::fs::write(format!("{dir}/{id}-{state}.ppm"), data).unwrap();
-            }
-        }
-    }
-}
+// `all_kids_worlds_reach_slint` moved with the kids apps to attic/ (see
+// attic/README.md); it comes back with them.
 
 // Original quiet landscape atlas; four 320x180 worlds, scaled 2x on screen.
 const PLAY_WORLD_ART: &str = "iVBORw0KGgoAAAANSUhEUgAAAoAAAAFoCAIAAABIUN0GAAR9zElEQVR42ly9WbMtR3YeliuzqvZ0xnvuDFwA92IGemB3kz1TpEx2kJQVFilaHh6ssB12+FGK

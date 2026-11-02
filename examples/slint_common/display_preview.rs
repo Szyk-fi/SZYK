@@ -108,18 +108,19 @@ fn verify_parameter_hit_targets(ui: &LiveHomeScreen, window: &MinimalSoftwareWin
     slint::platform::update_timers_and_animations();
     let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(800,480);
     window.request_redraw(); window.draw_if_needed(|r| { r.render(pixels.make_mut_slice(),800); });
+    // The paged menu: a 28 px page strip, then 58 px rows.
     for x in [80.,307.,353.] {
-        let position = LogicalPosition::new(x,70.);
+        let position = LogicalPosition::new(x,96.);
         ui.window().dispatch_event(WindowEvent::PointerPressed {position,button:PointerEventButton::Left});
         ui.window().dispatch_event(WindowEvent::PointerReleased {position,button:PointerEventButton::Left});
     }
     // The wide menu has no -/+ targets: a tap anywhere on the row selects it; a sideways drag edits.
     assert_eq!(*events.borrow(),vec![(0,0),(0,0),(0,0)],"a tap on the row selects it");
     events.borrow_mut().clear();
-    let position=LogicalPosition::new(80.,80.);
+    let position=LogicalPosition::new(80.,100.);
     ui.window().dispatch_event(WindowEvent::PointerPressed{position,button:PointerEventButton::Left});
-    ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(130.,80.)});
-    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(130.,80.),button:PointerEventButton::Left});
+    ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(130.,100.)});
+    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(130.,100.),button:PointerEventButton::Left});
     assert_eq!(*events.borrow(),vec![(0,5)],"a sideways drag on the row edits without an extra tap");
     println!("800x480 shared parameter hit targets and drag passed");
 }
@@ -219,7 +220,7 @@ fn verify_play_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
 fn verify_rove_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
     use slint::{LogicalPosition,platform::{WindowEvent,PointerEventButton}};
     window.set_size(PhysicalSize::new(800,480));
-    ui.set_on_home(false);ui.set_active_kind(47);ui.set_pc_active(false);
+    ui.set_on_home(false);ui.set_active_kind(47);ui.set_pc_active(false);ui.set_rove_split(false);
     let strings=|v:Vec<&str>|->slint::ModelRc<slint::SharedString>{Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into()};
     ui.set_rove_dial_labels(strings(vec!["A","B","C","D"]));
     ui.set_rove_dial_values(strings(vec!["0.50","0.50","0.50","0.50"]));
@@ -235,5 +236,17 @@ fn verify_rove_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, d
         ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x,308.-30.),button:PointerEventButton::Left});
         assert!(edits.borrow().iter().any(|(i,d)| *i==dial && *d>0),"rove dial {dial} drag emits edits: {:?}",edits.borrow());
     }
-    println!("Rove dial touch passed");
+    // The split layout: the same four dials down the right.
+    ui.set_rove_split(true);
+    slint::platform::update_timers_and_animations();
+    window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800,480); r.render(px.make_mut_slice(),800); });
+    edits.borrow_mut().clear();
+    for (dial,y) in [(0,137.),(1,213.),(2,289.),(3,365.)] {
+        ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(590.,y),button:PointerEventButton::Left});
+        ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(590.,y-30.)});
+        ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(590.,y-30.),button:PointerEventButton::Left});
+        assert!(edits.borrow().iter().any(|(i,d)| *i==dial && *d>0),"split rove dial {dial} drag emits edits: {:?}",edits.borrow());
+    }
+    ui.set_rove_split(false);
+    println!("Rove dial touch passed (row and split)");
 }

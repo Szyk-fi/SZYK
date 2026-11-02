@@ -190,6 +190,14 @@ pub(crate) mod manifest_contract_tests {
     use crate::theme;
     use crate::util::AtomicF32;
 
+    /// Manifests of apps shelved in `attic/apps` (off the device, their
+    /// source still here because other code shares it): the note-bus
+    /// contract tests keep using them as their plain test instruments.
+    pub(crate) fn shelved_manifests(ids: &[&str]) -> Vec<crate::manifest::AppManifest> {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/attic/apps"));
+        crate::manifest::discover(dir).into_iter().filter(|m| ids.contains(&m.id.as_str())).collect()
+    }
+
     pub(crate) fn test_context(modbus: Arc<ModBus>) -> AppContext {
         standard_context(
             Arc::new(AtomicF32::new(1000.0)),
@@ -369,7 +377,7 @@ pub(crate) mod manifest_contract_tests {
     #[test]
     fn bloom_plays_an_unopened_instrument_through_the_note_bus() {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
-        let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| m.id == "bloom" || m.id == "voltage").collect();
+        let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| m.id == "bloom").chain(shelved_manifests(&["voltage"])).collect();
         let ctx = test_context(Arc::new(ModBus::new()));
         let notes = ctx.get::<NoteBus>();
         let registry = Registry::new(ctx);
@@ -410,7 +418,7 @@ pub(crate) mod manifest_contract_tests {
     #[test]
     fn a_source_lists_and_edits_the_settings_of_the_instrument_it_plays() {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
-        let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| m.id == "synth").collect();
+        let manifests: Vec<_> = shelved_manifests(&["synth"]);
         let ctx = test_context(Arc::new(ModBus::new()));
         let notes = ctx.get::<NoteBus>();
         let registry = Registry::new(ctx);
@@ -437,7 +445,7 @@ pub(crate) mod manifest_contract_tests {
     #[test]
     fn a_sources_menu_lists_the_instruments_settings_under_plays() {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
-        let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| m.id == "hum" || m.id == "synth").collect();
+        let manifests: Vec<_> = shelved_manifests(&["hum", "synth"]);
         let ctx = test_context(Arc::new(ModBus::new()));
         let notes = ctx.get::<NoteBus>();
         let registry = Registry::new(ctx);
@@ -569,8 +577,7 @@ pub(crate) mod manifest_contract_tests {
     /// something instead of staying dark.
     #[test]
     fn handing_the_grid_to_an_unopened_teletype_builds_it_and_lights_the_grid() {
-        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
-        let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| m.id == "teletype" || m.id == "kria").collect();
+        let manifests: Vec<_> = shelved_manifests(&["teletype"]);
         let ctx = test_context(Arc::new(ModBus::new()));
         let registry = Registry::new(ctx);
         let mut apps = registry.build(&manifests);

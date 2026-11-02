@@ -712,6 +712,10 @@ impl PlayHost for TuringMachineApp {
         }
     }
     fn kit_value(&self, i: usize) -> String {
+        // The dial has room for the number; the menu row says the detent too.
+        if Self::kit_selection(i) == Selection::Locks {
+            return format!("{:.0}%", self.params.locks.get().clamp(0.0, 1.0) * 100.0);
+        }
         self.leaf_value(Self::kit_selection(i))
     }
     fn kit_norm(&self, i: usize) -> Option<f32> {
@@ -856,7 +860,10 @@ impl App for TuringMachineApp {
                 footer: self.kit_line(),
                 level: v.cv.clamp(0.0, 1.0),
                 level_text: format!("CV {:.2}", v.cv),
-                ..Default::default()
+                picture_height: 300,
+            picture_width: 520,
+            split: true,
+            ..Default::default()
             });
         }
         let v = self.output_visual();

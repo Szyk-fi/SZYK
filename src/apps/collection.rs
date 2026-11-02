@@ -2608,7 +2608,9 @@ impl CollectionApp {
             footer: self.status.clone(),
             level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
             level_text: format!("{db:.1} dB"),
-            picture_height: 180,
+            picture_height: if self.kind == Kind::Orbit { 300 } else { 180 },
+            picture_width: if self.kind == Kind::Orbit { 520 } else { 0 },
+            split: self.kind == Kind::Orbit,
             tall: true,
             ..Default::default()
         })

@@ -102,6 +102,9 @@ export component RoveScreen inherits Rectangle {
     in property <int> picture-height: 160;
     // A taller picture: the dials and the pad strip give it room.
     in property <bool> tall: false;
+    in property <int> picture-width: 760;
+    // Split: the picture left at its true shape, the dials down the right.
+    in property <bool> split: false;
     // An app's own screen (a norns script, the O&C OLED) in place of the picture.
     in property <image> screen;
     in property <bool> screen-shown: false;
@@ -180,60 +183,87 @@ export component RoveScreen inherits Rectangle {
             }
         }
 
+        HorizontalLayout {
+            vertical-stretch: 1; spacing: 14px;
         Rectangle {
-            vertical-stretch: 1;
-            background: root.ink.with-alpha(0.05);
-            border-width: 1px; border-color: root.ink.with-alpha(0.12); border-radius: 6px;
-            clip: true;
-            // The picture keeps its proportions whatever the panel's shape.
-            Rectangle {
-                property <length> fit-h: min(parent.height, parent.width * root.picture-height / 760);
-                height: self.fit-h; width: self.fit-h * 760 / root.picture-height;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                Path {
-                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.picture-height;
-                    commands: root.screen-shown ? "" : "M 0 " + (root.picture-height / 2) + " L 760 " + (root.picture-height / 2);
-                    stroke: root.ink.with-alpha(0.12); stroke-width: 1px; fill: transparent;
-                }
-                Path {
-                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.picture-height;
-                    commands: root.fill-path;
-                    fill: root.ink.with-alpha(root.fill-alpha); stroke: transparent;
-                }
-                Path {
-                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.picture-height;
-                    commands: root.dim-path;
-                    stroke: root.ink.with-alpha(0.35); stroke-width: 1.5px; stroke-line-join: round; fill: transparent;
-                }
-                Path {
-                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.picture-height;
-                    commands: root.trace-path;
-                    stroke: root.ink; stroke-width: 2px; stroke-line-join: round; fill: transparent;
-                }
-                Path {
-                    width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.picture-height;
-                    commands: root.accent-path;
-                    stroke: root.accent; stroke-width: 3.5px; stroke-line-join: round; fill: transparent;
-                }
-                if root.screen-shown : Image {
-                    width: 100%; height: 100%; source: root.screen; image-fit: contain; image-rendering: pixelated;
-                }
-                if root.surface : TouchArea {
-                pointer-event(e) => {
-                    if e.kind == PointerEventKind.down || e.kind == PointerEventKind.move {
-                        if self.pressed || e.kind == PointerEventKind.down { root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, true); }
-                    } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
-                        root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, false);
+                vertical-stretch: 1;
+                background: root.ink.with-alpha(0.05);
+                border-width: 1px; border-color: root.ink.with-alpha(0.12); border-radius: 6px;
+                clip: true;
+                // The picture keeps its proportions whatever the panel's shape.
+                Rectangle {
+                    property <length> fit-h: min(parent.height, parent.width * root.picture-height / root.picture-width);
+                    height: self.fit-h; width: self.fit-h * root.picture-width / root.picture-height;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    Path {
+                        width: 100%; height: 100%; viewbox-width: root.picture-width; viewbox-height: root.picture-height;
+                        commands: root.screen-shown ? "" : "M 0 " + (root.picture-height / 2) + " L " + root.picture-width + " " + (root.picture-height / 2);
+                        stroke: root.ink.with-alpha(0.12); stroke-width: 1px; fill: transparent;
+                    }
+                    Path {
+                        width: 100%; height: 100%; viewbox-width: root.picture-width; viewbox-height: root.picture-height;
+                        commands: root.fill-path;
+                        fill: root.ink.with-alpha(root.fill-alpha); stroke: transparent;
+                    }
+                    Path {
+                        width: 100%; height: 100%; viewbox-width: root.picture-width; viewbox-height: root.picture-height;
+                        commands: root.dim-path;
+                        stroke: root.ink.with-alpha(0.35); stroke-width: 1.5px; stroke-line-join: round; fill: transparent;
+                    }
+                    Path {
+                        width: 100%; height: 100%; viewbox-width: root.picture-width; viewbox-height: root.picture-height;
+                        commands: root.trace-path;
+                        stroke: root.ink; stroke-width: 2px; stroke-line-join: round; fill: transparent;
+                    }
+                    Path {
+                        width: 100%; height: 100%; viewbox-width: root.picture-width; viewbox-height: root.picture-height;
+                        commands: root.accent-path;
+                        stroke: root.accent; stroke-width: 3.5px; stroke-line-join: round; fill: transparent;
+                    }
+                    if root.screen-shown : Image {
+                        width: 100%; height: 100%; source: root.screen; image-fit: contain; image-rendering: pixelated;
+                    }
+                    if root.surface : TouchArea {
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down || e.kind == PointerEventKind.move {
+                            if self.pressed || e.kind == PointerEventKind.down { root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, true); }
+                        } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                            root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, false);
+                        }
+                    }
                     }
                 }
+                Text { x: 10px; y: 8px; text: root.tag-left; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; }
+                Text { x: parent.width - self.width - 10px; y: 8px; text: root.tag-right; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; }
+            }
+
+
+            // Split: the four dials down the right, label beside each.
+            if root.split : VerticalLayout {
+                width: 226px; alignment: space-between; padding-top: 2px; padding-bottom: 2px;
+                for label[i] in root.dial-labels : HorizontalLayout {
+                    spacing: 12px; alignment: start; height: 66px;
+                    RoveDial {
+                        label: ""; size: 64px; width: 68px;
+                        value: i < root.dial-values.length ? root.dial-values[i] : "";
+                        norm: i < root.dial-norms.length ? root.dial-norms[i] : 0;
+                        lit: i < root.dial-focus.length && root.dial-focus[i] == 2;
+                        ink: root.ink; accent: root.accent;
+                        edited(d) => { root.dial-edited(i, d); }
+                    }
+                    VerticalLayout {
+                        alignment: center; spacing: 2px;
+                        Text {
+                            text: label; color: (i < root.dial-focus.length && root.dial-focus[i] == 2) ? root.accent : root.ink;
+                            font-family: "JetBrains Mono"; font-size: 13px; letter-spacing: 1px; font-weight: (i < root.dial-focus.length && root.dial-focus[i] == 2) ? 700 : 400; overflow: elide; width: 130px;
+                        }
+                    }
                 }
             }
-            Text { x: 10px; y: 8px; text: root.tag-left; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; }
-            Text { x: parent.width - self.width - 10px; y: 8px; text: root.tag-right; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; }
         }
 
-        HorizontalLayout {
+        if !root.split : HorizontalLayout {
             height: root.tall ? 96px : 118px;
             for label[i] in root.dial-labels : RoveDial {
                 label: label;

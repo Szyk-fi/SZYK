@@ -634,6 +634,13 @@ pub struct RoveExtra {
     /// width is always 760), and whether the layout gives it more room.
     pub picture_height: u16,
     pub tall: bool,
+    /// The picture's own width (0 = 760). A split screen (below) draws into
+    /// 520 x 300, so a round thing stays round.
+    pub picture_width: u16,
+    /// Split layout: the picture on the left at its true shape, the four
+    /// dials stacked down the right. For apps whose picture is round or
+    /// square; a wide trace keeps the usual layout.
+    pub split: bool,
     /// An app's own screen in place of the picture: RGBA pixels, width, height.
     pub screen: Option<(Vec<u8>, u32, u32)>,
     /// The picture is a touch surface (an XY instrument).
