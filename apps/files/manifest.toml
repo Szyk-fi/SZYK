@@ -1,0 +1,5 @@
+id = "files"
+name = "Files"
+category = "library"
+description = "Browse the whole SD card, folder by folder. WAV files play on the spot."
+audio_outputs = ["Files"]

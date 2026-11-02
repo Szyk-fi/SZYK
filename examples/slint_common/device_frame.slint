@@ -28,7 +28,7 @@ export component ParamListColumn inherits Rectangle {
     in property <int> selected-row: 0;
     in property <bool> more-above: false;
     in property <bool> more-below: false;
-    in property <color> accent: #FF5A1F;
+    in property <color> accent: #FFA21F;
     // The unselected-row/secondary text color -- white by default
     // (every screen's old look), but overridable per-app (see
     // `LiveHomeScreen`'s `live-ink`) so a light-bodied app (Clouds,
@@ -63,11 +63,11 @@ export component ParamListColumn inherits Rectangle {
             property <bool> selected: i == root.selected-row;
             property <bool> group: i < root.row-is-group.length && root.row-is-group[i];
             property <float> level: i < root.row-levels.length ? root.row-levels[i] : -1;
-            height: 44px;
+            height: row.group ? 30px : 44px;
             border-radius: ShowcaseStyle.enabled ? 8px : 3px;
             border-width: ShowcaseStyle.enabled ? 1px : 0px;
             border-color: self.selected ? root.accent.with-alpha(0.65) : root.ink.with-alpha(0.1);
-            background: ShowcaseStyle.enabled ? (self.selected ? root.accent.with-alpha(0.14) : root.ink.with-alpha(self.group?0.07:0.035)) : self.selected ? root.accent : self.group ? root.ink.with-alpha(0.035) : transparent;
+            background: ShowcaseStyle.enabled ? (self.selected ? root.accent.with-alpha(0.14) : root.ink.with-alpha(self.group?0:0.035)) : self.selected ? root.accent : transparent;
             Rectangle {visible:ShowcaseStyle.enabled&&row.selected;x:0px;y:8px;width:3px;height:28px;border-radius:1.5px;background:root.accent;}
             VerticalLayout {
                 padding-left: row.group || root.big-text ? 8px : 14px;
@@ -76,18 +76,19 @@ export component ParamListColumn inherits Rectangle {
                 padding-bottom: 3px;
                 spacing: 1px;
                 Text {
-                    text: name; height: 19px;
-                    color: row.selected && !ShowcaseStyle.enabled ? root.paper : root.ink.with-alpha(0.86);
+                    text: name; height: row.group ? 24px : 20px;
+                    color: row.group ? root.accent : row.selected && !ShowcaseStyle.enabled ? root.paper : root.ink.with-alpha(0.86);
                     font-family: "Space Grotesk";
-                    font-size: root.big-text ? 18px : ShowcaseStyle.enabled ? 16px : 15px;
+                    font-size: row.group ? 12px : root.big-text ? 20px : 17px;
+                    letter-spacing: row.group ? 2px : 0px;
                     font-weight: row.selected || row.group ? 600 : 400;
                     overflow: elide; min-width: 0px;
                 }
                 Text {
                     text: i < root.row-values.length ? root.row-values[i] : "";
-                    height: 17px;
+                    height: row.group ? 0px : 16px;
                     color: row.selected && !ShowcaseStyle.enabled ? root.paper : root.ink.with-alpha(0.72);
-                    font-family: "JetBrains Mono"; font-size: ShowcaseStyle.enabled ? 14px : 13px;
+                    font-family: "JetBrains Mono"; font-size: 14px;
                     overflow: elide; min-width: 0px;
                 }
             }
@@ -191,7 +192,7 @@ export component DeviceFrame inherits Window {
     in property <string> breadcrumb: "";
     // Full-screen apps hide title/hints; touch navigation remains available.
     in property <bool> hide-chrome: false;
-    in property <color> accent: #FF5A1F;
+    in property <color> accent: #FFA21F;
     in property <color> screen-bg: #0B0B0C;
     in property <color> screen-ink: #EDEDED;
     in property <string> hint-line: "";
@@ -423,7 +424,7 @@ export component DeviceFrame inherits Window {
                             x: 18px; width: parent.width - 36px;
                             text: root.hint-line;
                             font-family: "JetBrains Mono";
-                            font-size: 11px;
+                            font-size: 12px;
                             letter-spacing: 0.5px;
                             color: root.screen-ink.with-alpha(0.6);
                             overflow: elide;

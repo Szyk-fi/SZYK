@@ -10,11 +10,11 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// The default Rove orange (`#FF5A1F`) accent (originally green `#5CF07A`;
+/// The default Rove orange (`#FFA21F`) accent (originally green `#5CF07A`;
 /// the Rove UI redesign moved the default to orange), expressed as the HSV triple Settings' wheel edits
-/// (converts back to `#FF5A1F` to within +/-2 per channel from float
+/// (converts back to `#FFA21F` to within +/-2 per channel from float
 /// rounding).
-pub const ACCENT_DEFAULT_HUE: u32 = 16;
+pub const ACCENT_DEFAULT_HUE: u32 = 35;
 pub const ACCENT_DEFAULT_SAT: u32 = 88;
 pub const ACCENT_DEFAULT_VAL: u32 = 100;
 
@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn the_default_accent_hsv_reproduces_the_rove_orange_within_rounding() {
         let (r, g, b) = hsv_to_rgb(ACCENT_DEFAULT_HUE as f32, ACCENT_DEFAULT_SAT as f32 / 100.0, ACCENT_DEFAULT_VAL as f32 / 100.0);
-        assert!(r.abs_diff(0xFF) <= 2 && g.abs_diff(0x5A) <= 2 && b.abs_diff(0x1F) <= 2, "got #{r:02X}{g:02X}{b:02X}, expected close to #FF5A1F");
+        assert!(r.abs_diff(0xFF) <= 2 && g.abs_diff(0xA2) <= 2 && b.abs_diff(0x1F) <= 2, "got #{r:02X}{g:02X}{b:02X}, expected close to #FFA21F");
     }
 
     #[test]

@@ -1,0 +1,4 @@
+id = "projects"
+name = "Projects"
+category = "library"
+description = "Browse the SD card's projects folder. F3 makes a new project folder."

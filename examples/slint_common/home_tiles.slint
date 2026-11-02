@@ -55,13 +55,13 @@ component TileIcon {
 
 export component HomeTiles {
     in property <int> selected: 0;
-    in property <color> accent: #FF5A1F;
+    in property <color> accent: #FFA21F;
     in property <color> ink: #EDEDED;
     in property <color> paper: #0B0B0C;
     callback picked(int);
     callback focused(int);
 
-    property <[string]> names: ["APPS", "KEYBOARD", "MIXER", "SAMPLES", "PROJECTS", "FILES", "TOOLS", "SYSTEM"];
+    property <[string]> names: ["APPS", "KEYBOARD", "MIXER", "SAMPLES", "PROJECTS", "FILES", "CV TOOLS", "SYSTEM"];
     in property <length> gap: 8px;
     in property <length> pad: 18px;
     property <length> tile-w: (root.width - 2 * root.pad - 3 * root.gap) / 4;
@@ -87,7 +87,7 @@ export component HomeTiles {
             Text {
                 text: name;
                 font-family: "JetBrains Mono";
-                font-size: 14px;
+                font-size: 17px;
                 font-weight: 500;
                 letter-spacing: 2px;
                 color: i == root.selected ? root.paper : root.ink;

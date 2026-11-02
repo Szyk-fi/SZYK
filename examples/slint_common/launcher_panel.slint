@@ -5,7 +5,7 @@ export component LauncherPanel inherits Rectangle {
     in property <int> offset;
     in property <bool> above; in property <bool> below;
     in property <string> title; in property <string> description; in property <string> family;
-    in property <color> accent: #FF5A1F;
+    in property <color> accent: #FFA21F;
     callback scroll-to(float);
     callback category-picked(int); callback open-app(int);
     background:#0b0b0c;
@@ -13,7 +13,7 @@ export component LauncherPanel inherits Rectangle {
         ScrollView { width:132px;
         VerticalLayout {spacing:3px;
             Text {text:"WORKSPACE";color:#8e8e96;font-size:12px;height:22px;}
-            for name[i] in ["ALL APPS","INSTRUMENTS","EFFECTS","SEQUENCING","LIBRARY","UTILITIES","AI","KIDS","RECENT"] : Rectangle {
+            for name[i] in ["ALL APPS","INSTRUMENTS","EFFECTS","SEQUENCING","LIBRARY","UTILITIES","AI","KIDS","CV TOOLS","RECENT"] : Rectangle {
                 height:44px;border-radius:4px;background:root.category==i?root.accent:#ffffff04;
                 Text {x:8px;text:name;color:root.category==i?#0b0b0c:#b8b8c0;font-size:12px;font-weight:root.category==i?600:400;vertical-alignment:center;}
                 TouchArea {clicked=>{root.category-picked(i);}}

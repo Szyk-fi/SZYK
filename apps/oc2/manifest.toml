@@ -1,7 +1,7 @@
 id = "oc2"
 module = "oc"
 name = "O&C 2"
-category = "utility"
+category = "cv"
 description = "The Ornaments & Crimes eurorack CV firmware: quantizers, sequencers, envelopes, LFOs, chord sequencers and more, running as the module's own code."
 audio_outputs = []
 note_outputs = ["O&C 2"]

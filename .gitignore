@@ -58,3 +58,6 @@ soundfonts/*.SF2
 # Chip-music files are user-supplied; only the README is tracked.
 chiptunes/*
 !chiptunes/README.md
+
+# The simulator's SD card (see src/apps/sd_browser.rs)
+/sd/

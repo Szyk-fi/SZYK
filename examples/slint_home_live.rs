@@ -139,10 +139,10 @@ fn home_tile_action(tile: usize) -> HomeTileAction {
         0 => HomeTileAction::List(0),                       // Apps: the whole launcher
         1 => HomeTileAction::App("Keyboard"),
         2 => HomeTileAction::Role(app::SystemRole::Mixer),
-        3 => HomeTileAction::App("Chop"),                   // Samples: load, record, slice
-        4 => HomeTileAction::App("Session"),                // Projects: the song and its saved projects
-        5 => HomeTileAction::List(4),                       // Files: the Library section
-        6 => HomeTileAction::List(5),                       // Tools: the Utilities section
+        3 => HomeTileAction::App("Samples"),                // Samples: the SD card's samples folder
+        4 => HomeTileAction::App("Projects"),               // Projects: the SD card's projects folder
+        5 => HomeTileAction::App("Files"),                  // Files: the SD card itself
+        6 => HomeTileAction::List(launcher::CV_TOOLS),     // CV Tools: the CV section
         _ => HomeTileAction::Role(app::SystemRole::Settings),
     }
 }
@@ -153,10 +153,10 @@ fn home_tile_hint(tile: usize, installed: usize) -> String {
         0 => format!("APPS \u{B7} {installed} INSTALLED"),
         1 => "KEYBOARD \u{B7} PLAY ANY APP, ARP, CHORDS, SCALES".into(),
         2 => "MIXER \u{B7} LEVELS FOR EVERY INSTRUMENT".into(),
-        3 => "SAMPLES \u{B7} CHOP: LOAD, RECORD, SLICE".into(),
-        4 => "PROJECTS \u{B7} SESSION: SONGS, SCENES, SAVES".into(),
-        5 => "FILES \u{B7} YOUR LIBRARY OF SOUNDS AND RECORDINGS".into(),
-        6 => "TOOLS \u{B7} TEMPO, ROUTING, UTILITIES".into(),
+        3 => "SAMPLES \u{B7} SD CARD / SAMPLES".into(),
+        4 => "PROJECTS \u{B7} SD CARD / PROJECTS".into(),
+        5 => "FILES \u{B7} THE SD CARD".into(),
+        6 => "CV TOOLS \u{B7} CV OUT, ORNAMENTS & CRIMES".into(),
         _ => "SYSTEM \u{B7} AUDIO, CONTROLLERS, PREFERENCES".into(),
     }
 }
@@ -263,7 +263,7 @@ slint::slint! {
         // own doc comment.
         boot-screen: root.splash-active;
         hide-chrome: root.splash-active || (!root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45)));
-        in-out property <color> live-accent: #FF5A1F;
+        in-out property <color> live-accent: #FFA21F;
         in-out property <color> live-bg: #0B0B0C;
         // The active app's own text-ink color (white by default,
         // dark for a light-bodied app) -- see `ParamListColumn.ink`.

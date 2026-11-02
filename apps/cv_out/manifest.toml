@@ -1,6 +1,6 @@
 id = "cv_out"
 name = "CV Out"
-category = "utility"
+category = "cv"
 description = "32 CV outputs sent as MIDI CC to an external MIDI-to-CV box."
 audio_outputs = []
 # Modulation inputs this app registers (checked by registry.rs's tests).

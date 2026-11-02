@@ -88,6 +88,12 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-02: Claude: SD-card apps, CV Tools, softer accent
+- Branch: claude/website-deploy
+- Changed: new `src/apps/sd_browser.rs` (shared SD browser + WAV audition) with thin apps `files.rs`, `samples.rs`, `projects.rs` and their `apps/*/manifest.toml`; Home tiles Samples/Projects/Files now open them (Samples = SD `samples/`, Projects = SD `projects/`, F3 makes a new project folder, Files = the whole card); Tools tile is now CV Tools (new `cv` manifest category and CV TOOLS launcher section: CV Out and the four Ornaments & Crimes slots moved there, `examples/slint_common/launcher.rs`, `launcher_panel.slint`); default accent is now #FFA21F (`src/theme.rs`, slint defaults, `showcase.rs`); parameter lists have larger text and quiet group headers (`device_frame.slint`); Home tile labels larger. The simulated card is `sd/` (or `PORTAMAX_SD_DIR`), gitignored; a fresh one links `sd/samples` to the repo's `samples/`.
+- Status: sd_browser tests, registry audit, `every_*` tests and the theme test pass; Home, Keyboard, Samples and Projects stills checked at 800x480.
+- Notes: shared-file changes (Max decides): manifest `category` of cv_out/oc/oc2/oc3/oc4 changed to `cv`; three new manifests. Projects only lists/creates folders; Session does not load from them yet.
+- Request: none.
 ### 2026-11-02: Claude: Rove tile Home + Keyboard app
 - Branch: claude/website-deploy
 - Changed: `examples/slint_common/home_tiles.slint` (new: 4x2 tile grid with icons), `examples/slint_home_live.rs` (Home shows tiles: Apps, Keyboard, Mixer, Samples, Projects, Files, Tools, System; F-bar SETTINGS/APPS/RECENT; list view still reachable from Apps/Projects/Files/Tools), `src/apps/keyboard.rs` + `apps/keyboard/manifest.toml` (new Keyboard app: scales, chords with inversion/voicing/strum, tempo-synced arpeggiator with 8 patterns, hold, swing, probability, own synth, and it plays any linked instrument through the NoteBus).

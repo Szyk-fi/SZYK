@@ -1,0 +1,5 @@
+id = "samples"
+name = "Samples"
+category = "library"
+description = "Browse the SD card's samples folder. Browse it and audition WAV files."
+audio_outputs = ["Samples"]
