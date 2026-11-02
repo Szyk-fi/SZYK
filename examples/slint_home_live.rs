@@ -3924,7 +3924,7 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
     let mut accent = String::new();
     let mut dim = String::new();
     let n = trace.len();
-    if n < 4 && !(8..=10).contains(&kind) {
+    if n < 4 && !(8..=11).contains(&kind) {
         return ("M 0 80 L 760 80".into(), String::new(), accent, dim);
     }
     let n = n.max(4);
@@ -4070,6 +4070,28 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
                 let w = 6.0 + g[2] * 70.0;
                 let h = 3.0 + g[3] * 14.0;
                 rect(&mut fill, 8.0 + g[0] * (744.0 - w), 8.0 + g[1] * 116.0 - h / 2.0, w, h);
+            }
+        }
+        11 => {
+            // Every CV lane on one fixed -1..1 scale: the chosen lane bright, the
+            // others dim behind it, and the drawn curve (if any) in the accent.
+            let line = |s: &mut String, pts: &[f32]| {
+                let m = pts.len().max(2);
+                for (i, v) in pts.iter().enumerate() {
+                    let x = i as f32 * 760.0 / (m - 1) as f32;
+                    let y = 80.0 - v.clamp(-1.0, 1.0) * 70.0;
+                    let _ = write!(s, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+                }
+            };
+            for extra in &r.extras {
+                if extra.len() >= 2 { line(&mut dim, extra); }
+            }
+            if r.trace.len() >= 2 { line(&mut stroke, &r.trace); }
+            stroke.push_str("M 0 80 L 760 80 ");
+            for (i, p) in r.curve.iter().enumerate() {
+                let (x, y) = (p[0] * 760.0, 150.0 - p[1].clamp(0.0, 1.0) * 140.0);
+                let _ = write!(accent, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+                if (p[0] - r.curve_hi[0]).abs() < 0.001 { rect(&mut fill, x - 4.0, y - 4.0, 8.0, 8.0); }
             }
         }
         6 => {

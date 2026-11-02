@@ -1691,3 +1691,9 @@ Newest at the top. Keep each entry short. Use this format:
 - Mixer now returns `SlintExtra::Rove` (graph 10, live channel levels, master and first three faders as dials). Mixer.dc.html was not found on disk; the 800x480 mixer-play render was used as the reference.
 - Warps plays as an instrument (KEYS layer); every app exposes `instrument_settings`/`adjust_setting` so Rove dials drag.
 - Shared files touched (flag for Max): src/app.rs, examples/slint_common/{device_frame,rove_screen,home_tiles}.slint, examples/slint_home_live.rs.
+
+## Work log: CV Tools app
+- New `src/apps/cv_tools.rs` + `apps/cv_tools/manifest.toml` (category "cv", so the CV TOOLS tile lists it). Eight lanes; each is a Pam's channel (shapes, Euclid, clock ratio, swing/human, slew, level/offset, invert, quantizer) plus Triangle/Sine/Smooth Random, a drawable 16-point Curve, AD Envelope, an audio Follower (AudioBus peak -> CV) and Manual. Two targets per lane (second with an attenuverter amount), Polarity, Sleep/Wake, Sync, lane-to-lane logic (Mix/Mask/AND/OR/XOR/NOT/Add/Sub/Mul/Min/Max with any lane), master level. Targets are any ModBus input, which includes CV Out's 32 expander channels.
+- Rove screen graph kind 11: all lanes on one fixed scale (chosen bright, others dim), the drawn curve in the accent.
+- `pams.rs`: `euclidean_pattern`, `shape_value`, `quantize`, `MAX_EUCLID_STEPS` are now `pub(crate)` (shared with CV Tools).
+- Shared files touched (flag for Max): src/apps/pams.rs, examples/slint_home_live.rs.

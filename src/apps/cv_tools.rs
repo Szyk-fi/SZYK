@@ -1,0 +1,1488 @@
+//! CV Tools: the device's control-voltage workbench. It makes CV (eight
+//! lanes), shapes it, combines it, and sends it to any modulation input in
+//! the build, which includes the 32 outputs of CV Out, the box that drives
+//! the expander. So this app is where the expander's signals come from, and
+//! it works just as well for modulating any app on the device.
+//!
+//! Everything Pam's Workout does is here per lane: a shared clock with a
+//! multiply/divide per lane, Ramp/Hump/Square/Euclidean/S&H shapes, width,
+//! phase, slew, level, offset, invert, scale quantizer, swing and human
+//! timing, and the logic between lanes (Mix, Mask, AND, OR, XOR, NOT, Add,
+//! Sub). Beyond Pam's:
+//!
+//! * more sources: Triangle, Sine, Smooth Random, a drawn 16-point Curve
+//!   (sculpt your own), an AD Envelope, and a Follower that turns another
+//!   app's audio into CV through the shared audio bus (so any instrument
+//!   or effect on the device can drive CV);
+//! * a second target per lane with its own amount (an attenuverter);
+//! * Polarity (bipolar, positive or negative), because CV Out and many
+//!   inputs only take 0..1;
+//! * Sleep/Wake per lane, a Sync trigger, and a master level over all lanes;
+//! * Logic can combine a lane with any other lane, not just a neighbour.
+//!
+//! The lanes run in the audio processor and write straight into the
+//! ModBus, the same way Pam's does, so they keep running whichever app is
+//! on screen. Nothing here allocates or blocks on the audio thread: the
+//! history is a pre-sized ring behind a `try_lock`.
+
+use crate::app::play_kit::{self as kit, KitConfig, Knob, Layer, PlayHost, PlayKit, Routes, Throw};
+use crate::app::{App, Input};
+use crate::apps::pams::{euclidean_pattern, quantize, shape_value, MAX_EUCLID_STEPS};
+use crate::apps::plaits::{ROOT_NAMES, SCALE_TYPES};
+use crate::audio::AudioProcessor;
+use crate::audio_bus::{cycle_source, AudioBus, NO_SOURCE};
+use crate::display::{FrameBuffer, HEIGHT, WIDTH};
+use crate::modbus::{ModBus, Patch};
+use crate::paramlist::ParamList;
+use crate::spleen_fonts::{SPLEEN_16X32, SPLEEN_6X12};
+use crate::util::{accelerate, AtomicF32};
+use embedded_graphics::mono_font::MonoTextStyle;
+use embedded_graphics::pixelcolor::Rgb565;
+use embedded_graphics::prelude::*;
+use embedded_graphics::primitives::{Line, PrimitiveStyle, Rectangle};
+use embedded_graphics::text::Text;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+const NUM_LANES: usize = 8;
+const NUM_GROUPS: usize = 1 + NUM_LANES;
+const CURVE_PTS: usize = 16;
+const HISTORY: usize = 150;
+const MIN_BPM: f32 = 20.0;
+const MAX_BPM: f32 = 300.0;
+const DEFAULT_BPM: f32 = 120.0;
+const MAX_SWING: f32 = 0.6;
+
+const SOURCE_NAMES: [&str; 13] = [
+    "Ramp Up", "Ramp Down", "Hump", "Square", "Triangle", "Sine", "Euclid", "S&H", "Smooth Random", "Curve", "Envelope", "Follower", "Manual",
+];
+const S_HUMP: u32 = 2;
+const S_SQUARE: u32 = 3;
+const S_TRIANGLE: u32 = 4;
+const S_SINE: u32 = 5;
+const S_EUCLID: u32 = 6;
+const S_SH: u32 = 7;
+const S_SMOOTH: u32 = 8;
+const S_CURVE: u32 = 9;
+const S_ENVELOPE: u32 = 10;
+const S_FOLLOWER: u32 = 11;
+const S_MANUAL: u32 = 12;
+
+/// (label, multiplier of the master clock's quarter-note rate).
+const CLOCK_MODS: [(&str, f32); 9] =
+    [("/8", 0.125), ("/4", 0.25), ("/2", 0.5), ("x1", 1.0), ("x2", 2.0), ("x3", 3.0), ("x4", 4.0), ("x8", 8.0), ("x16", 16.0)];
+const LOGIC_NAMES: [&str; 12] = ["Off", "Mix", "Mask", "AND", "OR", "XOR", "NOT", "Add", "Sub", "Mul", "Min", "Max"];
+const POLARITY_NAMES: [&str; 3] = ["Bipolar", "Positive", "Negative"];
+const CURVE_FILLS: [&str; 6] = ["Ramp", "Hump", "Stairs", "Random", "Flat", "Invert"];
+
+/// Sources whose natural range is 0..1 rather than -1..1.
+fn is_unipolar(source: u32) -> bool {
+    matches!(source, S_ENVELOPE | S_FOLLOWER)
+}
+
+fn bump(value: &AtomicF32, delta: i32, sensitivity: f32, min: f32, max: f32) {
+    let next = (value.get() + accelerate(delta) * sensitivity * (max - min) * 0.05).clamp(min, max);
+    value.set(next);
+}
+
+fn clock_mod_norm(idx: usize) -> f32 {
+    idx as f32 / (CLOCK_MODS.len() - 1) as f32
+}
+
+fn source_norm(idx: u32) -> f32 {
+    idx as f32 / (SOURCE_NAMES.len() - 1) as f32
+}
+
+/// How two lanes combine. `a` is this lane, `b` the lane it is combined
+/// with; the gate operations treat anything above zero as high.
+fn combine(op: u32, a: f32, b: f32) -> f32 {
+    let hi = |x: f32| x > 0.0;
+    let gate = |t: bool| if t { 1.0 } else { -1.0 };
+    match op {
+        1 => (a + b) * 0.5,
+        2 => if hi(b) { a } else { 0.0 },
+        3 => gate(hi(a) && hi(b)),
+        4 => gate(hi(a) || hi(b)),
+        5 => gate(hi(a) != hi(b)),
+        6 => gate(!hi(b)),
+        7 => (a + b).clamp(-1.0, 1.0),
+        8 => (a - b).clamp(-1.0, 1.0),
+        9 => a * b,
+        10 => a.min(b),
+        11 => a.max(b),
+        _ => a,
+    }
+}
+
+/// Seconds for a 0..1 time knob: 1 ms to about 4 s, exponential.
+fn time_of(knob: f32) -> f32 {
+    0.001 * 4000f32.powf(knob.clamp(0.0, 1.0))
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Selection {
+    Bpm,
+    Master,
+    Awake(usize),
+    Source(usize),
+    Target(usize),
+    TargetInput(usize),
+    Target2(usize),
+    Target2Input(usize),
+    Amount2(usize),
+    ClockMod(usize),
+    Width(usize),
+    Phase(usize),
+    EuclidSteps(usize),
+    EuclidPulses(usize),
+    EuclidRotation(usize),
+    CurvePoint(usize),
+    CurveValue(usize),
+    CurveFill(usize),
+    Attack(usize),
+    Release(usize),
+    Follow(usize),
+    FollowGain(usize),
+    Slew(usize),
+    Level(usize),
+    Offset(usize),
+    Invert(usize),
+    Polarity(usize),
+    QuantizerOn(usize),
+    QuantizerScale(usize),
+    QuantizerRoot(usize),
+    Swing(usize),
+    Human(usize),
+    Logic(usize),
+    LogicWith(usize),
+    Sync(usize),
+}
+
+#[derive(Clone, Copy)]
+enum Row {
+    Group(usize),
+    Leaf(Selection),
+}
+
+struct Lane {
+    awake: AtomicBool,
+    source: AtomicU32,
+    target: AtomicUsize, // 0 = none, else modbus index + 1
+    target2: AtomicUsize,
+    amount2: AtomicF32,
+    clock_mod: AtomicUsize,
+    width: AtomicF32,
+    phase: AtomicF32,
+    euclid_steps: AtomicU32,
+    euclid_pulses: AtomicU32,
+    euclid_rotation: AtomicU32,
+    curve: [AtomicF32; CURVE_PTS],
+    curve_at: AtomicUsize,
+    attack: AtomicF32,
+    release: AtomicF32,
+    follow: AtomicUsize, // audio bus index, or NO_SOURCE
+    follow_gain: AtomicF32,
+    slew: AtomicF32,
+    level: AtomicF32,
+    offset: AtomicF32,
+    invert: AtomicBool,
+    polarity: AtomicU32,
+    quantizer_on: AtomicBool,
+    quantizer_scale: AtomicU32,
+    quantizer_root: AtomicU32,
+    swing: AtomicF32,
+    human: AtomicF32,
+    logic: AtomicU32,
+    logic_with: AtomicUsize,
+    sync: AtomicBool,
+    /// Live output, for the screen.
+    monitor: AtomicF32,
+    history: Mutex<VecDeque<f32>>,
+}
+
+impl Lane {
+    fn new(index: usize) -> Self {
+        Self {
+            awake: AtomicBool::new(true),
+            source: AtomicU32::new(0),
+            target: AtomicUsize::new(0),
+            target2: AtomicUsize::new(0),
+            amount2: AtomicF32::new(1.0),
+            clock_mod: AtomicUsize::new(3), // x1
+            width: AtomicF32::new(0.5),
+            phase: AtomicF32::new(0.0),
+            euclid_steps: AtomicU32::new(16),
+            euclid_pulses: AtomicU32::new(4),
+            euclid_rotation: AtomicU32::new(0),
+            curve: std::array::from_fn(|i| AtomicF32::new(i as f32 / (CURVE_PTS - 1) as f32)),
+            curve_at: AtomicUsize::new(0),
+            attack: AtomicF32::new(0.1),
+            release: AtomicF32::new(0.5),
+            follow: AtomicUsize::new(NO_SOURCE),
+            follow_gain: AtomicF32::new(0.5),
+            slew: AtomicF32::new(0.0),
+            level: AtomicF32::new(1.0),
+            offset: AtomicF32::new(0.0),
+            invert: AtomicBool::new(false),
+            polarity: AtomicU32::new(0),
+            quantizer_on: AtomicBool::new(false),
+            quantizer_scale: AtomicU32::new(0),
+            quantizer_root: AtomicU32::new(0),
+            swing: AtomicF32::new(0.0),
+            human: AtomicF32::new(0.0),
+            logic: AtomicU32::new(0),
+            logic_with: AtomicUsize::new((index + NUM_LANES - 1) % NUM_LANES),
+            sync: AtomicBool::new(false),
+            monitor: AtomicF32::new(0.0),
+            history: Mutex::new(VecDeque::with_capacity(HISTORY + 1)),
+        }
+    }
+}
+
+struct Params {
+    running: AtomicBool,
+    bpm: AtomicF32,
+    master: AtomicF32,
+    lanes: [Lane; NUM_LANES],
+}
+
+impl Params {
+    fn new() -> Self {
+        Self {
+            running: AtomicBool::new(true),
+            bpm: AtomicF32::new(DEFAULT_BPM),
+            master: AtomicF32::new(1.0),
+            lanes: std::array::from_fn(Lane::new),
+        }
+    }
+}
+
+pub struct CvToolsApp {
+    params: Arc<Params>,
+    sensitivity: Arc<AtomicF32>,
+    nav_speed: Arc<AtomicF32>,
+    modbus: Arc<ModBus>,
+    audio_bus: Arc<AudioBus>,
+    list: ParamList,
+    expanded: [bool; NUM_GROUPS],
+    last_lane: usize,
+    kit: PlayKit,
+}
+
+// The play view's controls, most important first.
+const C_BPM: usize = 0;
+const C_LEVEL: usize = 1;
+const C_OFFSET: usize = 2;
+const C_SLEW: usize = 3;
+const C_WIDTH: usize = 4;
+const C_PHASE: usize = 5;
+const C_SWING: usize = 6;
+const C_HUMAN: usize = 7;
+const C_LANE: usize = 8;
+const C_SOURCE: usize = 9;
+const C_CLOCK_MOD: usize = 10;
+const C_INVERT: usize = 11;
+const C_QUANT: usize = 12;
+const C_ATTACK: usize = 13;
+const C_RELEASE: usize = 14;
+const C_AWAKE: usize = 15;
+const C_SYNC: usize = 16;
+const C_MASTER: usize = 17;
+const NUM_CONTROLS: usize = 18;
+
+fn kit_config() -> KitConfig {
+    KitConfig {
+        app_id: "cv_tools",
+        layers: vec![Layer::Throws, Layer::Controls, Layer::Moments],
+        hero: vec![
+            [C_BPM, C_LEVEL],
+            [C_OFFSET, C_SLEW],
+            [C_WIDTH, C_PHASE],
+            [C_ATTACK, C_RELEASE],
+            [C_SWING, C_HUMAN],
+            [C_MASTER, C_CLOCK_MOD],
+        ],
+        // D-pad up/down picks the lane the knobs shape.
+        browse: Some(C_LANE),
+        routes: Routes { stick_x: Some(C_WIDTH), stick_y: Some(C_OFFSET), hand_l: Some(C_SLEW), hand_r: Some(C_BPM) },
+        throws: vec![
+            Throw { control: C_CLOCK_MOD, to: clock_mod_norm(6), label: "x4" },
+            Throw { control: C_CLOCK_MOD, to: clock_mod_norm(8), label: "x16" },
+            Throw { control: C_CLOCK_MOD, to: clock_mod_norm(2), label: "/2" },
+            Throw { control: C_SOURCE, to: source_norm(S_SH), label: "S&H" },
+            Throw { control: C_INVERT, to: 1.0, label: "INVERT" },
+            Throw { control: C_QUANT, to: 1.0, label: "QUANT" },
+            Throw { control: C_SYNC, to: 1.0, label: "SYNC" },
+            Throw { control: C_LEVEL, to: 0.0, label: "MUTE" },
+        ],
+        midi_to_pads: true,
+        own_expression: false,
+    }
+}
+
+const BG: Rgb565 = Rgb565::new(2, 6, 3);
+const TITLE: Rgb565 = Rgb565::new(29, 58, 27);
+const ACCENT: Rgb565 = Rgb565::new(31, 43, 4);
+const DIM: Rgb565 = Rgb565::new(15, 27, 11);
+const MIDLINE: Rgb565 = Rgb565::new(5, 10, 4);
+
+impl CvToolsApp {
+    pub fn new(sensitivity: Arc<AtomicF32>, nav_speed: Arc<AtomicF32>, modbus: Arc<ModBus>, audio_bus: Arc<AudioBus>) -> Self {
+        Self {
+            params: Arc::new(Params::new()),
+            sensitivity,
+            nav_speed,
+            modbus,
+            audio_bus,
+            list: ParamList::new(),
+            expanded: [true; NUM_GROUPS],
+            last_lane: 0,
+            kit: PlayKit::new(kit_config(), !cfg!(test)),
+        }
+    }
+
+    fn group_name(&self, g: usize) -> String {
+        if g == 0 { "Global".into() } else { format!("Lane {g}") }
+    }
+
+    fn lane(&self, c: usize) -> &Lane {
+        &self.params.lanes[c]
+    }
+
+    fn source_of(&self, c: usize) -> u32 {
+        self.lane(c).source.load(Ordering::Relaxed) % SOURCE_NAMES.len() as u32
+    }
+
+    /// The rows a lane shows, which depend on its source: only the controls
+    /// that do something for it.
+    fn group_leaves(&self, g: usize) -> Vec<Selection> {
+        if g == 0 {
+            return vec![Selection::Bpm, Selection::Master];
+        }
+        let c = g - 1;
+        let ln = self.lane(c);
+        let source = self.source_of(c);
+        let mut leaves = vec![Selection::Source(c), Selection::Awake(c)];
+        match source {
+            S_EUCLID => leaves.extend([Selection::EuclidSteps(c), Selection::EuclidPulses(c), Selection::EuclidRotation(c)]),
+            S_CURVE => leaves.extend([Selection::CurvePoint(c), Selection::CurveValue(c), Selection::CurveFill(c), Selection::Phase(c)]),
+            S_ENVELOPE => leaves.extend([Selection::Attack(c), Selection::Release(c), Selection::Sync(c)]),
+            S_FOLLOWER => leaves.extend([Selection::Follow(c), Selection::FollowGain(c), Selection::Attack(c), Selection::Release(c)]),
+            S_HUMP | S_SQUARE => leaves.extend([Selection::Width(c), Selection::Phase(c), Selection::Sync(c)]),
+            S_SH | S_SMOOTH | S_MANUAL => {}
+            _ => leaves.extend([Selection::Phase(c), Selection::Sync(c)]),
+        }
+        leaves.push(Selection::Target(c));
+        leaves.push(Selection::TargetInput(c));
+        leaves.push(Selection::Target2(c));
+        if ln.target2.load(Ordering::Relaxed) > 0 {
+            leaves.push(Selection::Target2Input(c));
+            leaves.push(Selection::Amount2(c));
+        }
+        if !matches!(source, S_FOLLOWER | S_MANUAL) {
+            leaves.push(Selection::ClockMod(c));
+            leaves.push(Selection::Swing(c));
+            leaves.push(Selection::Human(c));
+        }
+        leaves.extend([Selection::Slew(c), Selection::Level(c), Selection::Offset(c), Selection::Invert(c), Selection::Polarity(c), Selection::QuantizerOn(c)]);
+        if ln.quantizer_on.load(Ordering::Relaxed) {
+            leaves.push(Selection::QuantizerScale(c));
+            leaves.push(Selection::QuantizerRoot(c));
+        }
+        leaves.push(Selection::Logic(c));
+        if ln.logic.load(Ordering::Relaxed) != 0 {
+            leaves.push(Selection::LogicWith(c));
+        }
+        leaves
+    }
+
+    fn visible_rows(&self) -> Vec<Row> {
+        self.rows_with_groups(&self.expanded)
+    }
+
+    fn rows_with_groups(&self, expanded: &[bool]) -> Vec<Row> {
+        let mut rows = Vec::new();
+        for g in 0..NUM_GROUPS {
+            rows.push(Row::Group(g));
+            if expanded[g] {
+                rows.extend(self.group_leaves(g).into_iter().map(Row::Leaf));
+            }
+        }
+        rows
+    }
+
+    fn controller_entries(&self) -> Vec<(usize, Selection)> {
+        let mut group = 0;
+        self.rows_with_groups(&[true; NUM_GROUPS])
+            .into_iter()
+            .filter_map(|r| match r {
+                Row::Group(g) => {
+                    group = g;
+                    None
+                }
+                Row::Leaf(sel) => Some((group, sel)),
+            })
+            .collect()
+    }
+
+    fn selection_lane(sel: Selection) -> Option<usize> {
+        use Selection::*;
+        match sel {
+            Bpm | Master => None,
+            Awake(c) | Source(c) | Target(c) | TargetInput(c) | Target2(c) | Target2Input(c) | Amount2(c) | ClockMod(c) | Width(c) | Phase(c)
+            | EuclidSteps(c) | EuclidPulses(c) | EuclidRotation(c) | CurvePoint(c) | CurveValue(c) | CurveFill(c) | Attack(c) | Release(c)
+            | Follow(c) | FollowGain(c) | Slew(c) | Level(c) | Offset(c) | Invert(c) | Polarity(c) | QuantizerOn(c) | QuantizerScale(c)
+            | QuantizerRoot(c) | Swing(c) | Human(c) | Logic(c) | LogicWith(c) | Sync(c) => Some(c),
+        }
+    }
+
+    fn current_lane(&self, rows: &[Row]) -> usize {
+        if !self.kit.menu {
+            return self.last_lane;
+        }
+        match rows.get(self.list.selected) {
+            Some(Row::Group(g)) if *g >= 1 => *g - 1,
+            Some(Row::Leaf(sel)) => Self::selection_lane(*sel).unwrap_or(self.last_lane),
+            _ => self.last_lane,
+        }
+    }
+
+    fn target_name(&self, idx: usize) -> String {
+        Patch::label(&self.modbus, idx)
+    }
+
+    fn leaf_name(&self, sel: Selection) -> String {
+        use Selection::*;
+        match sel {
+            Bpm => "BPM",
+            Master => "Master",
+            Awake(_) => "Awake",
+            Source(_) => "Source",
+            Target(_) => "Target App",
+            TargetInput(_) => "Target Input",
+            Target2(_) => "Also To App",
+            Target2Input(_) => "Also To Input",
+            Amount2(_) => "Also Amount",
+            ClockMod(_) => "Clock Mod",
+            Width(_) => "Width",
+            Phase(_) => "Phase",
+            EuclidSteps(_) => "Steps",
+            EuclidPulses(_) => "Pulses",
+            EuclidRotation(_) => "Rotation",
+            CurvePoint(_) => "Curve Point",
+            CurveValue(_) => "Point Value",
+            CurveFill(_) => "Curve Preset",
+            Attack(_) => "Attack",
+            Release(_) => "Release",
+            Follow(_) => "Follow Audio",
+            FollowGain(_) => "Follow Gain",
+            Slew(_) => "Slew",
+            Level(_) => "Level",
+            Offset(_) => "Offset",
+            Invert(_) => "Invert",
+            Polarity(_) => "Polarity",
+            QuantizerOn(_) => "Quantizer",
+            QuantizerScale(_) => "Main scale",
+            QuantizerRoot(_) => "Root note",
+            Swing(_) => "Swing",
+            Human(_) => "Human",
+            Logic(_) => "Logic",
+            LogicWith(_) => "Logic With",
+            Sync(_) => "Sync",
+        }
+        .into()
+    }
+
+    fn leaf_value(&self, sel: Selection) -> String {
+        use Selection::*;
+        let onoff = |b: bool| if b { "on".to_string() } else { "off".to_string() };
+        match sel {
+            Bpm => format!("{:.0}", self.params.bpm.get()),
+            Master => format!("{:.2}", self.params.master.get()),
+            Awake(c) => if self.lane(c).awake.load(Ordering::Relaxed) { "awake".into() } else { "asleep".into() },
+            Source(c) => SOURCE_NAMES[self.source_of(c) as usize].to_string(),
+            Target(c) => Patch::app_label(&self.modbus, self.lane(c).target.load(Ordering::Relaxed)),
+            TargetInput(c) => Patch::input_label(&self.modbus, self.lane(c).target.load(Ordering::Relaxed)),
+            Target2(c) => Patch::app_label(&self.modbus, self.lane(c).target2.load(Ordering::Relaxed)),
+            Target2Input(c) => Patch::input_label(&self.modbus, self.lane(c).target2.load(Ordering::Relaxed)),
+            Amount2(c) => format!("{:+.2}", self.lane(c).amount2.get()),
+            ClockMod(c) => CLOCK_MODS[self.lane(c).clock_mod.load(Ordering::Relaxed) % CLOCK_MODS.len()].0.to_string(),
+            Width(c) => format!("{:.2}", self.lane(c).width.get()),
+            Phase(c) => format!("{:.2}", self.lane(c).phase.get()),
+            EuclidSteps(c) => self.lane(c).euclid_steps.load(Ordering::Relaxed).to_string(),
+            EuclidPulses(c) => self.lane(c).euclid_pulses.load(Ordering::Relaxed).to_string(),
+            EuclidRotation(c) => self.lane(c).euclid_rotation.load(Ordering::Relaxed).to_string(),
+            CurvePoint(c) => format!("{} / {}", self.lane(c).curve_at.load(Ordering::Relaxed) % CURVE_PTS + 1, CURVE_PTS),
+            CurveValue(c) => {
+                let ln = self.lane(c);
+                format!("{:.2}", ln.curve[ln.curve_at.load(Ordering::Relaxed) % CURVE_PTS].get())
+            }
+            CurveFill(_) => "turn to apply".into(),
+            Attack(c) => format!("{:.0} ms", time_of(self.lane(c).attack.get()) * 1000.0),
+            Release(c) => format!("{:.0} ms", time_of(self.lane(c).release.get()) * 1000.0),
+            Follow(c) => self.audio_bus.source_name(self.lane(c).follow.load(Ordering::Relaxed)),
+            FollowGain(c) => format!("{:.2}", self.lane(c).follow_gain.get()),
+            Slew(c) => format!("{:.2}", self.lane(c).slew.get()),
+            Level(c) => format!("{:.2}", self.lane(c).level.get()),
+            Offset(c) => format!("{:+.2}", self.lane(c).offset.get()),
+            Invert(c) => onoff(self.lane(c).invert.load(Ordering::Relaxed)),
+            Polarity(c) => POLARITY_NAMES[self.lane(c).polarity.load(Ordering::Relaxed) as usize % 3].to_string(),
+            QuantizerOn(c) => onoff(self.lane(c).quantizer_on.load(Ordering::Relaxed)),
+            QuantizerScale(c) => SCALE_TYPES[self.lane(c).quantizer_scale.load(Ordering::Relaxed) as usize % SCALE_TYPES.len()].0.to_string(),
+            QuantizerRoot(c) => ROOT_NAMES[self.lane(c).quantizer_root.load(Ordering::Relaxed) as usize % 12].to_string(),
+            Swing(c) => format!("{:.2}", self.lane(c).swing.get()),
+            Human(c) => format!("{:.2}", self.lane(c).human.get()),
+            Logic(c) => LOGIC_NAMES[self.lane(c).logic.load(Ordering::Relaxed) as usize % LOGIC_NAMES.len()].to_string(),
+            LogicWith(c) => format!("Lane {}", self.lane(c).logic_with.load(Ordering::Relaxed) % NUM_LANES + 1),
+            Sync(c) => if self.lane(c).sync.load(Ordering::Relaxed) { "held".into() } else { "tap +".into() },
+        }
+    }
+
+    fn group_summary(&self, g: usize) -> String {
+        if g == 0 {
+            return format!("{:.0} BPM", self.params.bpm.get());
+        }
+        let c = g - 1;
+        format!("{} -> {}", SOURCE_NAMES[self.source_of(c) as usize], self.target_name(self.lane(c).target.load(Ordering::Relaxed)))
+    }
+
+    fn edit(&mut self, sel: Selection, delta: i32) {
+        use Selection::*;
+        if delta == 0 {
+            return;
+        }
+        let sens = self.sensitivity.get();
+        let step = delta.signum();
+        let p = Arc::clone(&self.params);
+        let lane = |c: usize| &p.lanes[c];
+        match sel {
+            Bpm => p.bpm.set((p.bpm.get() + accelerate(delta) * sens * 2.0).clamp(MIN_BPM, MAX_BPM)),
+            Master => bump(&p.master, delta, sens, 0.0, 1.0),
+            Awake(c) => lane(c).awake.store(delta > 0, Ordering::Relaxed),
+            Source(c) => {
+                let next = (lane(c).source.load(Ordering::Relaxed) as i32 + step).rem_euclid(SOURCE_NAMES.len() as i32);
+                lane(c).source.store(next as u32, Ordering::Relaxed);
+            }
+            Target(c) => lane(c).target.store(Patch::step_app(&self.modbus, lane(c).target.load(Ordering::Relaxed), step), Ordering::Relaxed),
+            TargetInput(c) => lane(c).target.store(Patch::step_input(&self.modbus, lane(c).target.load(Ordering::Relaxed), step), Ordering::Relaxed),
+            Target2(c) => lane(c).target2.store(Patch::step_app(&self.modbus, lane(c).target2.load(Ordering::Relaxed), step), Ordering::Relaxed),
+            Target2Input(c) => lane(c).target2.store(Patch::step_input(&self.modbus, lane(c).target2.load(Ordering::Relaxed), step), Ordering::Relaxed),
+            Amount2(c) => bump(&lane(c).amount2, delta, sens, -1.0, 1.0),
+            ClockMod(c) => {
+                let next = (lane(c).clock_mod.load(Ordering::Relaxed) as i32 + step).rem_euclid(CLOCK_MODS.len() as i32);
+                lane(c).clock_mod.store(next as usize, Ordering::Relaxed);
+            }
+            Width(c) => bump(&lane(c).width, delta, sens, 0.0, 1.0),
+            Phase(c) => bump(&lane(c).phase, delta, sens, 0.0, 1.0),
+            EuclidSteps(c) => {
+                let next = (lane(c).euclid_steps.load(Ordering::Relaxed) as i32 + step).clamp(1, MAX_EUCLID_STEPS as i32);
+                lane(c).euclid_steps.store(next as u32, Ordering::Relaxed);
+            }
+            EuclidPulses(c) => {
+                let steps = lane(c).euclid_steps.load(Ordering::Relaxed) as i32;
+                let next = (lane(c).euclid_pulses.load(Ordering::Relaxed) as i32 + step).clamp(0, steps);
+                lane(c).euclid_pulses.store(next as u32, Ordering::Relaxed);
+            }
+            EuclidRotation(c) => {
+                let steps = lane(c).euclid_steps.load(Ordering::Relaxed).max(1) as i32;
+                let next = (lane(c).euclid_rotation.load(Ordering::Relaxed) as i32 + step).rem_euclid(steps);
+                lane(c).euclid_rotation.store(next as u32, Ordering::Relaxed);
+            }
+            CurvePoint(c) => {
+                let next = (lane(c).curve_at.load(Ordering::Relaxed) as i32 + step).rem_euclid(CURVE_PTS as i32);
+                lane(c).curve_at.store(next as usize, Ordering::Relaxed);
+            }
+            CurveValue(c) => {
+                let at = lane(c).curve_at.load(Ordering::Relaxed) % CURVE_PTS;
+                bump(&lane(c).curve[at], delta, sens, 0.0, 1.0);
+            }
+            CurveFill(c) => {
+                // Turn right to apply the next preset, left the previous one.
+                let ln = lane(c);
+                let preset = (ln.curve_at.load(Ordering::Relaxed) as i32).rem_euclid(CURVE_FILLS.len() as i32) as usize;
+                self.fill_curve(c, if step > 0 { preset } else { (preset + CURVE_FILLS.len() - 1) % CURVE_FILLS.len() });
+            }
+            Attack(c) => bump(&lane(c).attack, delta, sens, 0.0, 1.0),
+            Release(c) => bump(&lane(c).release, delta, sens, 0.0, 1.0),
+            Follow(c) => {
+                let next = cycle_source(lane(c).follow.load(Ordering::Relaxed), step, self.audio_bus.len());
+                lane(c).follow.store(next, Ordering::Relaxed);
+            }
+            FollowGain(c) => bump(&lane(c).follow_gain, delta, sens, 0.0, 1.0),
+            Slew(c) => bump(&lane(c).slew, delta, sens, 0.0, 1.0),
+            Level(c) => bump(&lane(c).level, delta, sens, 0.0, 1.0),
+            Offset(c) => bump(&lane(c).offset, delta, sens, -1.0, 1.0),
+            Invert(c) => lane(c).invert.store(delta > 0, Ordering::Relaxed),
+            Polarity(c) => {
+                let next = (lane(c).polarity.load(Ordering::Relaxed) as i32 + step).rem_euclid(3);
+                lane(c).polarity.store(next as u32, Ordering::Relaxed);
+            }
+            QuantizerOn(c) => lane(c).quantizer_on.store(delta > 0, Ordering::Relaxed),
+            QuantizerScale(c) => {
+                let next = (lane(c).quantizer_scale.load(Ordering::Relaxed) as i32 + step).rem_euclid(SCALE_TYPES.len() as i32);
+                lane(c).quantizer_scale.store(next as u32, Ordering::Relaxed);
+            }
+            QuantizerRoot(c) => {
+                let next = (lane(c).quantizer_root.load(Ordering::Relaxed) as i32 + step).rem_euclid(12);
+                lane(c).quantizer_root.store(next as u32, Ordering::Relaxed);
+            }
+            Swing(c) => bump(&lane(c).swing, delta, sens, 0.0, MAX_SWING),
+            Human(c) => bump(&lane(c).human, delta, sens, 0.0, 1.0),
+            Logic(c) => {
+                let next = (lane(c).logic.load(Ordering::Relaxed) as i32 + step).rem_euclid(LOGIC_NAMES.len() as i32);
+                lane(c).logic.store(next as u32, Ordering::Relaxed);
+            }
+            LogicWith(c) => {
+                let mut next = lane(c).logic_with.load(Ordering::Relaxed) as i32;
+                for _ in 0..NUM_LANES {
+                    next = (next + step).rem_euclid(NUM_LANES as i32);
+                    if next as usize != c {
+                        break;
+                    }
+                }
+                lane(c).logic_with.store(next as usize, Ordering::Relaxed);
+            }
+            Sync(c) => lane(c).sync.store(delta > 0, Ordering::Relaxed),
+        }
+    }
+
+    fn reset(&mut self, sel: Selection) {
+        use Selection::*;
+        let p = Arc::clone(&self.params);
+        let lane = |c: usize| &p.lanes[c];
+        match sel {
+            Bpm => p.bpm.set(DEFAULT_BPM),
+            Master => p.master.set(1.0),
+            Awake(c) => lane(c).awake.store(true, Ordering::Relaxed),
+            Target(c) => lane(c).target.store(0, Ordering::Relaxed),
+            TargetInput(c) => lane(c).target.store(Patch::first_input(&self.modbus, lane(c).target.load(Ordering::Relaxed)), Ordering::Relaxed),
+            Target2(c) => lane(c).target2.store(0, Ordering::Relaxed),
+            Target2Input(c) => lane(c).target2.store(Patch::first_input(&self.modbus, lane(c).target2.load(Ordering::Relaxed)), Ordering::Relaxed),
+            Amount2(c) => lane(c).amount2.set(1.0),
+            ClockMod(c) => lane(c).clock_mod.store(3, Ordering::Relaxed),
+            Width(c) => lane(c).width.set(0.5),
+            Phase(c) => lane(c).phase.set(0.0),
+            EuclidSteps(c) => lane(c).euclid_steps.store(16, Ordering::Relaxed),
+            EuclidPulses(c) => lane(c).euclid_pulses.store(4, Ordering::Relaxed),
+            EuclidRotation(c) => lane(c).euclid_rotation.store(0, Ordering::Relaxed),
+            CurveValue(c) => {
+                let at = lane(c).curve_at.load(Ordering::Relaxed) % CURVE_PTS;
+                lane(c).curve[at].set(0.5);
+            }
+            CurveFill(c) => self.fill_curve(c, 4),
+            Attack(c) => lane(c).attack.set(0.1),
+            Release(c) => lane(c).release.set(0.5),
+            Follow(c) => lane(c).follow.store(NO_SOURCE, Ordering::Relaxed),
+            FollowGain(c) => lane(c).follow_gain.set(0.5),
+            Slew(c) => lane(c).slew.set(0.0),
+            Level(c) => lane(c).level.set(1.0),
+            Offset(c) => lane(c).offset.set(0.0),
+            Invert(c) => lane(c).invert.store(false, Ordering::Relaxed),
+            Polarity(c) => lane(c).polarity.store(0, Ordering::Relaxed),
+            QuantizerOn(c) => lane(c).quantizer_on.store(false, Ordering::Relaxed),
+            QuantizerScale(c) => lane(c).quantizer_scale.store(0, Ordering::Relaxed),
+            QuantizerRoot(c) => lane(c).quantizer_root.store(0, Ordering::Relaxed),
+            Swing(c) => lane(c).swing.set(0.0),
+            Human(c) => lane(c).human.set(0.0),
+            Logic(c) => lane(c).logic.store(0, Ordering::Relaxed),
+            Sync(c) => lane(c).sync.store(false, Ordering::Relaxed),
+            Source(_) | CurvePoint(_) | LogicWith(_) => {}
+        }
+    }
+
+    /// Writes a preset shape into a lane's 16 curve points.
+    fn fill_curve(&self, c: usize, preset: usize) {
+        let ln = self.lane(c);
+        let mut rng = 0x1234_5678u32 ^ (c as u32).wrapping_mul(0x9E37_79B9);
+        for i in 0..CURVE_PTS {
+            let t = i as f32 / (CURVE_PTS - 1) as f32;
+            let v = match preset {
+                0 => t,
+                1 => 1.0 - (t * 2.0 - 1.0).abs(),
+                2 => (i / 4) as f32 / 3.0,
+                3 => {
+                    rng ^= rng << 13;
+                    rng ^= rng >> 17;
+                    rng ^= rng << 5;
+                    rng as f32 / u32::MAX as f32
+                }
+                4 => 0.5,
+                _ => 1.0 - ln.curve[i].get(),
+            };
+            ln.curve[i].set(v.clamp(0.0, 1.0));
+        }
+    }
+
+    /// The menu row behind a play-view control; `None` for the lane picker,
+    /// which the menu does by cursor position.
+    fn kit_selection(&self, i: usize) -> Option<Selection> {
+        let c = self.last_lane;
+        Some(match i {
+            C_BPM => Selection::Bpm,
+            C_MASTER => Selection::Master,
+            C_LEVEL => Selection::Level(c),
+            C_OFFSET => Selection::Offset(c),
+            C_SLEW => Selection::Slew(c),
+            C_WIDTH => Selection::Width(c),
+            C_PHASE => Selection::Phase(c),
+            C_SWING => Selection::Swing(c),
+            C_HUMAN => Selection::Human(c),
+            C_SOURCE => Selection::Source(c),
+            C_CLOCK_MOD => Selection::ClockMod(c),
+            C_INVERT => Selection::Invert(c),
+            C_QUANT => Selection::QuantizerOn(c),
+            C_ATTACK => Selection::Attack(c),
+            C_RELEASE => Selection::Release(c),
+            C_AWAKE => Selection::Awake(c),
+            C_SYNC => Selection::Sync(c),
+            _ => return None,
+        })
+    }
+
+    fn knob(&self, i: usize) -> Knob<'_> {
+        let p = &self.params;
+        let ln = &p.lanes[self.last_lane];
+        match i {
+            C_BPM => Knob::F(&p.bpm, MIN_BPM, MAX_BPM),
+            C_MASTER => Knob::F(&p.master, 0.0, 1.0),
+            C_LEVEL => Knob::F(&ln.level, 0.0, 1.0),
+            C_OFFSET => Knob::F(&ln.offset, -1.0, 1.0),
+            C_SLEW => Knob::F(&ln.slew, 0.0, 1.0),
+            C_WIDTH => Knob::F(&ln.width, 0.0, 1.0),
+            C_PHASE => Knob::F(&ln.phase, 0.0, 1.0),
+            C_SWING => Knob::F(&ln.swing, 0.0, MAX_SWING),
+            C_HUMAN => Knob::F(&ln.human, 0.0, 1.0),
+            C_SOURCE => Knob::U(&ln.source, SOURCE_NAMES.len() as u32),
+            C_INVERT => Knob::B(&ln.invert),
+            C_QUANT => Knob::B(&ln.quantizer_on),
+            C_ATTACK => Knob::F(&ln.attack, 0.0, 1.0),
+            C_RELEASE => Knob::F(&ln.release, 0.0, 1.0),
+            C_AWAKE => Knob::B(&ln.awake),
+            C_SYNC => Knob::B(&ln.sync),
+            _ => Knob::None,
+        }
+    }
+
+    /// The last `HISTORY` outputs of one lane, oldest first.
+    fn history(&self, c: usize) -> Vec<f32> {
+        self.lane(c).history.lock().map(|h| h.iter().copied().collect()).unwrap_or_default()
+    }
+
+    /// Where a lane is routed, for the screen's footer.
+    fn route_text(&self, c: usize) -> String {
+        let ln = self.lane(c);
+        let a = ln.target.load(Ordering::Relaxed);
+        let b = ln.target2.load(Ordering::Relaxed);
+        match (a, b) {
+            (0, 0) => "NOT ROUTED".into(),
+            (_, 0) => format!("TO {}", self.target_name(a).to_uppercase()),
+            (0, _) => format!("TO {}", self.target_name(b).to_uppercase()),
+            _ => format!("TO {} + {}", self.target_name(a).to_uppercase(), self.target_name(b).to_uppercase()),
+        }
+    }
+}
+
+impl PlayHost for CvToolsApp {
+    fn kit_control_count(&self) -> usize {
+        NUM_CONTROLS
+    }
+    fn kit_label(&self, i: usize) -> String {
+        match i {
+            C_BPM => "Clock".into(),
+            C_LANE => "Lane".into(),
+            _ => self.kit_selection(i).map(|s| self.leaf_name(s)).unwrap_or_default(),
+        }
+    }
+    fn kit_value(&self, i: usize) -> String {
+        if i == C_LANE {
+            let c = self.last_lane;
+            return format!("{} {}", c + 1, self.leaf_value(Selection::Source(c)));
+        }
+        self.kit_selection(i).map(|s| self.leaf_value(s)).unwrap_or_default()
+    }
+    fn kit_norm(&self, i: usize) -> Option<f32> {
+        match i {
+            C_LANE => None,
+            C_CLOCK_MOD => Some(clock_mod_norm(self.lane(self.last_lane).clock_mod.load(Ordering::Relaxed) % CLOCK_MODS.len())),
+            _ => self.knob(i).norm(),
+        }
+    }
+    fn kit_stepped(&self, i: usize) -> bool {
+        matches!(i, C_LANE | C_CLOCK_MOD) || self.knob(i).stepped()
+    }
+    fn kit_edit(&mut self, i: usize, delta: i32) {
+        if i == C_LANE {
+            if delta != 0 {
+                self.last_lane = (self.last_lane as i32 + delta.signum()).rem_euclid(NUM_LANES as i32) as usize;
+            }
+            return;
+        }
+        if let Some(sel) = self.kit_selection(i) {
+            self.edit(sel, delta);
+        }
+    }
+    fn kit_reset(&mut self, i: usize) {
+        if let Some(sel) = self.kit_selection(i) {
+            self.reset(sel);
+        }
+    }
+    fn kit_set_norm(&mut self, i: usize, v: f32) {
+        let v = v.clamp(0.0, 1.0);
+        match i {
+            C_LANE => {}
+            C_CLOCK_MOD => {
+                let idx = (v * (CLOCK_MODS.len() - 1) as f32).round() as usize;
+                self.lane(self.last_lane).clock_mod.store(idx.min(CLOCK_MODS.len() - 1), Ordering::Relaxed);
+            }
+            _ => self.knob(i).set(v),
+        }
+    }
+    fn kit_line(&self) -> String {
+        let c = self.last_lane;
+        if !self.params.running.load(Ordering::Relaxed) {
+            return format!("Lane {} stopped", c + 1);
+        }
+        format!("Lane {} {:+.2} {}", c + 1, self.lane(c).monitor.get(), self.route_text(c))
+    }
+}
+
+impl App for CvToolsApp {
+    fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
+        Some(
+            self.controller_entries()
+                .into_iter()
+                .map(|(g, sel)| crate::app::Setting { label: format!("{} / {}", self.group_name(g), self.leaf_name(sel)), value: self.leaf_value(sel) })
+                .collect(),
+        )
+    }
+    fn controller_adjust(&mut self, index: usize, delta: i32) {
+        if let Some((_, sel)) = self.controller_entries().get(index).copied() {
+            self.edit(sel, delta);
+        }
+    }
+    fn controller_select(&mut self, index: usize) {
+        if let Some((group, sel)) = self.controller_entries().get(index).copied() {
+            self.expanded[group] = true;
+            self.list.selected = self.visible_rows().iter().position(|r| matches!(r, Row::Leaf(s) if *s == sel)).unwrap_or(self.list.selected);
+        }
+    }
+
+    fn play_surface(&self) -> bool {
+        true
+    }
+    fn instrument_settings(&self) -> Vec<crate::app::Setting> {
+        kit::settings_of(self)
+    }
+    fn adjust_setting(&mut self, index: usize, delta: i32) {
+        kit::adjust_in(self, index, delta)
+    }
+    fn play_column(&self) -> Option<crate::app::PlayColumn> {
+        (!self.kit.menu).then(|| self.kit.column(self))
+    }
+    fn grid_mode_label(&self) -> Option<&'static str> {
+        Some(self.kit.layer_label())
+    }
+    fn toggle_grid_mode(&mut self) {
+        self.kit.next_layer();
+    }
+    fn grid_led_overlay(&self) -> [crate::led_output::PadColor; 16] {
+        self.kit.led_overlay(self)
+    }
+    fn running(&self) -> Option<bool> {
+        Some(self.params.running.load(Ordering::Relaxed))
+    }
+    fn toggle_running(&mut self) {
+        let was = self.params.running.load(Ordering::Relaxed);
+        self.params.running.store(!was, Ordering::Relaxed);
+    }
+
+    fn slint_rows(&self) -> Vec<(String, String, bool)> {
+        self.visible_rows()
+            .iter()
+            .map(|row| match row {
+                Row::Group(g) => (self.group_name(*g), self.group_summary(*g), true),
+                Row::Leaf(sel) => (self.leaf_name(*sel), self.leaf_value(*sel), false),
+            })
+            .collect()
+    }
+    fn slint_selected(&self) -> usize {
+        self.list.selected
+    }
+    fn slint_scale_info(&self) -> Option<crate::app::music_scales::ScaleInfo> {
+        match self.visible_rows().get(self.list.selected) {
+            Some(Row::Leaf(Selection::QuantizerScale(c) | Selection::QuantizerRoot(c))) => {
+                let ln = self.lane(*c);
+                Some(crate::app::music_scales::ScaleInfo::new(ln.quantizer_scale.load(Ordering::Relaxed) as usize, ln.quantizer_root.load(Ordering::Relaxed) as i32))
+            }
+            _ => None,
+        }
+    }
+
+    fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        // Playing: the Rove screen, every lane at its true level on a fixed
+        // scale, the chosen one bright. The menu is for functionality only.
+        if self.kit.menu {
+            return crate::app::SlintExtra::None;
+        }
+        let col = self.kit.column(self);
+        let c = self.last_lane;
+        let ln = self.lane(c);
+        let source = self.source_of(c);
+        let at = ln.curve_at.load(Ordering::Relaxed) % CURVE_PTS;
+        let (curve, curve_hi) = if source == S_CURVE {
+            let pts = (0..CURVE_PTS).map(|i| [i as f32 / (CURVE_PTS - 1) as f32, ln.curve[i].get()]).collect();
+            (pts, [at as f32 / (CURVE_PTS - 1) as f32; 2])
+        } else {
+            (Vec::new(), [-1.0, -1.0])
+        };
+        let value = ln.monitor.get();
+        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 11,
+            curve,
+            curve_hi,
+            extras: (0..NUM_LANES).filter(|&i| i != c).map(|i| self.history(i)).collect(),
+            leds: vec![0xDADADA; NUM_LANES],
+            led_active: c as i32,
+            grains: Vec::new(),
+            kicker: "CV SOURCE".into(),
+            title: format!("Lane {} · {}", c + 1, SOURCE_NAMES[source as usize]),
+            layer: col.layer,
+            trace: self.history(c),
+            tag_left: format!("LANE {}", c + 1),
+            tag_right: if self.params.running.load(Ordering::Relaxed) { "ALL LANES, TRUE LEVEL".into() } else { "STOPPED".into() },
+            dials: col.dials,
+            footer: self.route_text(c),
+            level: value.abs().clamp(0.0, 1.0),
+            level_text: format!("{value:+.2}"),
+        })
+    }
+
+    fn tick(&mut self, input: &Input) {
+        let mut play = std::mem::take(&mut self.kit);
+        let step = play.tick(self, input);
+        self.kit = play;
+        let input = &step.input;
+        let rows = self.visible_rows();
+        self.list.navigate_input(input, rows.len(), self.nav_speed.get() as i32);
+        let current = rows.get(self.list.selected).copied();
+        if input.knob1_press {
+            if let Some(Row::Group(g)) = current {
+                self.expanded[g] = true; // menus scroll, they don't collapse
+            }
+        }
+        if let Some(Row::Leaf(sel)) = current {
+            self.edit(sel, input.knob2);
+            if input.knob2_press {
+                self.reset(sel);
+            }
+        }
+        self.last_lane = self.current_lane(&rows);
+    }
+
+    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
+        Some(Box::new(CvProcessor {
+            params: Arc::clone(&self.params),
+            modbus: Arc::clone(&self.modbus),
+            audio_bus: Arc::clone(&self.audio_bus),
+            runtimes: std::array::from_fn(|i| LaneRuntime::new(i as u32)),
+        }))
+    }
+
+    fn draw(&mut self, fb: &mut FrameBuffer) {
+        Rectangle::new(Point::new(0, 0), Size::new(WIDTH as u32, HEIGHT as u32)).into_styled(PrimitiveStyle::with_fill(BG)).draw(fb).ok();
+        Text::new("CV Tools", Point::new(16, 30), MonoTextStyle::new(&SPLEEN_16X32, TITLE)).draw(fb).ok();
+        let accent = MonoTextStyle::new(&SPLEEN_6X12, ACCENT);
+        let dim = MonoTextStyle::new(&SPLEEN_6X12, DIM);
+        let rows = self.visible_rows();
+        let display: Vec<(String, String)> = rows
+            .iter()
+            .map(|row| match row {
+                Row::Group(g) => (format!("v {}", self.group_name(*g)), self.group_summary(*g)),
+                Row::Leaf(sel) => (format!("    {}", self.leaf_name(*sel)), self.leaf_value(*sel)),
+            })
+            .collect();
+        if self.kit.menu {
+            self.list.draw_themed(fb, 16, 44, 24, 10, &display, BG, DIM, ACCENT);
+        } else if let Some(col) = self.play_column() {
+            let pal = kit::draw::Palette { bg: BG, ink: TITLE, accent: ACCENT, dim: DIM, faint: MIDLINE };
+            kit::draw::column(fb, &col, 16, 40, 370, 285, pal);
+        }
+
+        // Right: the chosen lane, scrolling.
+        let c = self.current_lane(&rows);
+        let (x, y, w, h) = (400, 44, 220, 250);
+        Text::new(&format!("Lane {} monitor", c + 1), Point::new(x, y - 4), accent).draw(fb).ok();
+        let mid = y + h / 2;
+        Line::new(Point::new(x, mid), Point::new(x + w, mid)).into_styled(PrimitiveStyle::with_stroke(MIDLINE, 1)).draw(fb).ok();
+        let hist = self.history(c);
+        if hist.len() >= 2 {
+            let step = w as f32 / (hist.len() - 1) as f32;
+            for i in 0..hist.len() - 1 {
+                let p0 = Point::new(x + (i as f32 * step) as i32, mid - (hist[i].clamp(-1.0, 1.0) * h as f32 / 2.0) as i32);
+                let p1 = Point::new(x + ((i + 1) as f32 * step) as i32, mid - (hist[i + 1].clamp(-1.0, 1.0) * h as f32 / 2.0) as i32);
+                Line::new(p0, p1).into_styled(PrimitiveStyle::with_stroke(ACCENT, 1)).draw(fb).ok();
+            }
+        }
+        Text::new(&format!("value: {:+.2}   {}", self.lane(c).monitor.get(), self.route_text(c)), Point::new(x, y + h + 12), dim).draw(fb).ok();
+        let hint = match rows.get(self.list.selected) {
+            _ if !self.kit.menu => "L/R: dial (SELECT: next)   U/D: lane   F2: pads   F3: clock run/stop   R1: menu".to_string(),
+            Some(Row::Group(_)) => "up/down: browse".to_string(),
+            Some(Row::Leaf(sel)) => format!("left/right: change {}   hold SELECT: reset", self.leaf_name(*sel)),
+            None => String::new(),
+        };
+        Text::new(&hint, Point::new(16, 337), dim).draw(fb).ok();
+    }
+}
+
+// --- The processor ---------------------------------------------------------
+
+struct LaneRuntime {
+    phase: f32,
+    euclid_step: usize,
+    cycle: u32,
+    sh_value: f32,
+    sh_prev: f32,
+    slew_state: f32,
+    env: f32,
+    env_rising: bool,
+    follow_env: f32,
+    sync_prev: bool,
+    rng: u32,
+}
+
+impl LaneRuntime {
+    fn new(seed: u32) -> Self {
+        Self {
+            phase: 0.0,
+            euclid_step: 0,
+            cycle: 0,
+            sh_value: 0.0,
+            sh_prev: 0.0,
+            slew_state: 0.0,
+            env: 0.0,
+            env_rising: false,
+            follow_env: 0.0,
+            sync_prev: false,
+            rng: 0x9E37_79B9 ^ (seed.wrapping_mul(0x85EB_CA6B) | 1),
+        }
+    }
+
+    fn rand(&mut self) -> f32 {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 17;
+        self.rng ^= self.rng << 5;
+        (self.rng as f32 / u32::MAX as f32) * 2.0 - 1.0
+    }
+}
+
+struct CvProcessor {
+    params: Arc<Params>,
+    modbus: Arc<ModBus>,
+    audio_bus: Arc<AudioBus>,
+    runtimes: [LaneRuntime; NUM_LANES],
+}
+
+impl CvProcessor {
+    fn write(&self, target: usize, value: f32) {
+        if target > 0 {
+            if let Some(handle) = self.modbus.get(target - 1) {
+                handle.set(value);
+            }
+        }
+    }
+
+    /// Peak of the audio bus source `index` over this block, 0 if it is not
+    /// there or is being written right now (never waits on the audio thread).
+    fn audio_peak(&self, index: usize) -> f32 {
+        if index == NO_SOURCE {
+            return 0.0;
+        }
+        let Some(buffer) = self.audio_bus.get(index) else { return 0.0 };
+        let Ok(samples) = buffer.try_lock() else { return 0.0 };
+        samples.iter().fold(0.0f32, |m, v| m.max(v.abs()))
+    }
+}
+
+impl AudioProcessor for CvProcessor {
+    fn process(&mut self, buffer: &mut [f32], channels: usize, sample_rate: f32) {
+        // CV Tools makes no sound; it writes into modulation inputs.
+        for out in buffer.iter_mut() {
+            *out = 0.0;
+        }
+        if !self.params.running.load(Ordering::Relaxed) {
+            for ln in &self.params.lanes {
+                ln.monitor.set(0.0);
+                self.write(ln.target.load(Ordering::Relaxed), 0.0);
+                self.write(ln.target2.load(Ordering::Relaxed), 0.0);
+            }
+            return;
+        }
+
+        let dt = (buffer.len() / channels.max(1)) as f32 / sample_rate;
+        let base_hz = self.params.bpm.get().max(1.0) / 60.0;
+        let master = self.params.master.get();
+        let mut raw = [0.0f32; NUM_LANES];
+
+        // Pass 1: every lane's own value, before any logic between lanes, so
+        // combining never depends on the order lanes are computed in.
+        for c in 0..NUM_LANES {
+            let ln = &self.params.lanes[c];
+            if !ln.awake.load(Ordering::Relaxed) {
+                continue; // asleep: held at zero, and not advancing
+            }
+            let source = ln.source.load(Ordering::Relaxed) % SOURCE_NAMES.len() as u32;
+            let follow = ln.follow.load(Ordering::Relaxed);
+            let peak = if source == S_FOLLOWER { self.audio_peak(follow) } else { 0.0 };
+            let rt = &mut self.runtimes[c];
+
+            let clock_mod = CLOCK_MODS[ln.clock_mod.load(Ordering::Relaxed) % CLOCK_MODS.len()].1;
+            let swing = ln.swing.get().clamp(0.0, MAX_SWING);
+            let human = ln.human.get().clamp(0.0, 1.0);
+            // Swing alternates the rate each cycle so a pair keeps its length.
+            let swing_mult = if rt.cycle % 2 == 1 { 1.0 + swing } else { 1.0 - swing };
+            let rate_hz = (base_hz * clock_mod * swing_mult).max(0.001);
+
+            let sync = ln.sync.load(Ordering::Relaxed);
+            let synced = sync && !rt.sync_prev;
+            rt.sync_prev = sync;
+            let prev_phase = rt.phase;
+            rt.phase = (rt.phase + rate_hz * dt).fract();
+            let wrapped = rt.phase < prev_phase || synced;
+            if synced {
+                rt.phase = 0.0;
+                rt.euclid_step = 0;
+            }
+            if wrapped {
+                rt.cycle = rt.cycle.wrapping_add(1);
+                if human > 0.0 && !synced {
+                    rt.phase = (rt.phase + rt.rand() * human * 0.05).rem_euclid(1.0);
+                }
+                match source {
+                    S_EUCLID => {
+                        let steps = ln.euclid_steps.load(Ordering::Relaxed).max(1) as usize;
+                        rt.euclid_step = (rt.euclid_step + 1) % steps;
+                    }
+                    S_SH => rt.sh_value = rt.rand(),
+                    S_SMOOTH => {
+                        rt.sh_prev = rt.sh_value;
+                        rt.sh_value = rt.rand();
+                    }
+                    S_ENVELOPE => rt.env_rising = true,
+                    _ => {}
+                }
+            }
+
+            let shifted = (rt.phase + ln.phase.get()).rem_euclid(1.0);
+            let width = ln.width.get();
+            let mut value = match source {
+                S_TRIANGLE => if shifted < 0.5 { shifted * 4.0 - 1.0 } else { 3.0 - shifted * 4.0 },
+                S_SINE => (shifted * std::f32::consts::TAU).sin(),
+                S_EUCLID => {
+                    let steps = ln.euclid_steps.load(Ordering::Relaxed).max(1) as usize;
+                    let mut pattern = [false; MAX_EUCLID_STEPS];
+                    euclidean_pattern(steps, ln.euclid_pulses.load(Ordering::Relaxed) as usize, ln.euclid_rotation.load(Ordering::Relaxed) as usize, &mut pattern);
+                    if pattern[rt.euclid_step % steps] { 1.0 } else { -1.0 }
+                }
+                S_SH => rt.sh_value,
+                S_SMOOTH => {
+                    let t = 0.5 - 0.5 * (shifted * std::f32::consts::PI).cos();
+                    rt.sh_prev + (rt.sh_value - rt.sh_prev) * t
+                }
+                S_CURVE => {
+                    let pos = shifted * CURVE_PTS as f32;
+                    let i = (pos as usize).min(CURVE_PTS - 1);
+                    let frac = pos - i as f32;
+                    let a = ln.curve[i].get();
+                    let b = ln.curve[(i + 1) % CURVE_PTS].get();
+                    (a + (b - a) * frac) * 2.0 - 1.0
+                }
+                S_ENVELOPE => {
+                    if rt.env_rising {
+                        rt.env += dt / time_of(ln.attack.get());
+                        if rt.env >= 1.0 {
+                            rt.env = 1.0;
+                            rt.env_rising = false;
+                        }
+                    } else {
+                        rt.env *= (-dt / (time_of(ln.release.get()) * 0.25)).exp();
+                    }
+                    rt.env
+                }
+                S_FOLLOWER => {
+                    let target = (peak * (1.0 + ln.follow_gain.get() * 15.0)).clamp(0.0, 1.0);
+                    let time = if target > rt.follow_env { time_of(ln.attack.get()) } else { time_of(ln.release.get()) };
+                    rt.follow_env += (target - rt.follow_env) * (1.0 - (-dt / time).exp());
+                    rt.follow_env
+                }
+                S_MANUAL => 1.0,
+                s => shape_value(s, shifted, width),
+            };
+            if ln.invert.load(Ordering::Relaxed) {
+                value = if is_unipolar(source) { 1.0 - value } else { -value };
+            }
+            let slew_coef = 1.0 - (-dt / (0.001 + ln.slew.get() * 0.3)).exp();
+            rt.slew_state += (value - rt.slew_state) * slew_coef;
+            let mut out = (rt.slew_state * ln.level.get() + ln.offset.get()).clamp(-1.0, 1.0);
+            if ln.quantizer_on.load(Ordering::Relaxed) {
+                out = quantize(out, ln.quantizer_scale.load(Ordering::Relaxed) as usize, ln.quantizer_root.load(Ordering::Relaxed));
+            }
+            raw[c] = out;
+        }
+
+        // Pass 2: logic between lanes, polarity, master, and out.
+        for c in 0..NUM_LANES {
+            let ln = &self.params.lanes[c];
+            let awake = ln.awake.load(Ordering::Relaxed);
+            let mut value = 0.0;
+            if awake {
+                value = raw[c];
+                let op = ln.logic.load(Ordering::Relaxed);
+                if op != 0 {
+                    value = combine(op, value, raw[ln.logic_with.load(Ordering::Relaxed) % NUM_LANES]);
+                }
+                let unipolar = is_unipolar(ln.source.load(Ordering::Relaxed) % SOURCE_NAMES.len() as u32);
+                let to_positive = if unipolar { value } else { value * 0.5 + 0.5 };
+                value = match ln.polarity.load(Ordering::Relaxed) % 3 {
+                    1 => to_positive,
+                    2 => -to_positive,
+                    _ => value,
+                };
+                value = (value * master).clamp(-1.0, 1.0);
+            }
+            ln.monitor.set(value);
+            if let Ok(mut hist) = ln.history.try_lock() {
+                hist.push_back(value);
+                if hist.len() > HISTORY {
+                    hist.pop_front();
+                }
+            }
+            self.write(ln.target.load(Ordering::Relaxed), value);
+            self.write(ln.target2.load(Ordering::Relaxed), (value * ln.amount2.get()).clamp(-1.0, 1.0));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app_with(bus: Arc<ModBus>, audio: Arc<AudioBus>) -> CvToolsApp {
+        CvToolsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)), bus, audio)
+    }
+
+    fn run(app: &mut CvToolsApp, blocks: usize) {
+        let mut p = app.audio_processor().unwrap();
+        let mut out = [0.0f32; 1024];
+        for _ in 0..blocks {
+            p.process(&mut out, 2, 48_000.0);
+        }
+    }
+
+    fn routed() -> (CvToolsApp, Arc<crate::util::AtomicF32>) {
+        let bus = Arc::new(ModBus::new());
+        let target = bus.register("test: in");
+        let app = app_with(bus, Arc::new(AudioBus::new()));
+        app.lane(0).target.store(1, Ordering::Relaxed);
+        (app, target)
+    }
+
+    #[test]
+    fn a_lane_writes_its_cv_into_the_target_it_is_routed_to() {
+        let (mut app, target) = routed();
+        run(&mut app, 8);
+        assert_ne!(target.get(), 0.0);
+        assert!(app.lane(0).monitor.get().abs() <= 1.0);
+    }
+
+    #[test]
+    fn a_sculpted_curve_is_what_the_lane_plays() {
+        let (mut app, target) = routed();
+        app.lane(0).source.store(S_CURVE, Ordering::Relaxed);
+        for p in &app.lane(0).curve {
+            p.set(1.0);
+        }
+        run(&mut app, 4);
+        assert!((target.get() - 1.0).abs() < 1e-3, "all points high is a steady +1, got {}", target.get());
+        app.fill_curve(0, 4);
+        run(&mut app, 4);
+        assert!(target.get().abs() < 1e-3, "flat 0.5 is centred");
+    }
+
+    #[test]
+    fn polarity_positive_keeps_a_bipolar_lane_inside_zero_to_one() {
+        let (mut app, target) = routed();
+        app.lane(0).polarity.store(1, Ordering::Relaxed);
+        let mut p = app.audio_processor().unwrap();
+        let mut out = [0.0f32; 1024];
+        for _ in 0..400 {
+            p.process(&mut out, 2, 48_000.0);
+            assert!((0.0..=1.0).contains(&target.get()), "{}", target.get());
+        }
+    }
+
+    #[test]
+    fn a_sleeping_lane_sends_zero_and_wakes_again() {
+        let (mut app, target) = routed();
+        run(&mut app, 4);
+        app.lane(0).awake.store(false, Ordering::Relaxed);
+        run(&mut app, 2);
+        assert_eq!(target.get(), 0.0);
+        app.lane(0).awake.store(true, Ordering::Relaxed);
+        run(&mut app, 8);
+        assert_ne!(target.get(), 0.0);
+    }
+
+    #[test]
+    fn logic_between_lanes_gates_and_masks() {
+        assert_eq!(combine(3, 0.5, 0.5), 1.0);
+        assert_eq!(combine(3, 0.5, -0.5), -1.0);
+        assert_eq!(combine(4, -0.5, 0.5), 1.0);
+        assert_eq!(combine(5, 0.5, 0.5), -1.0);
+        assert_eq!(combine(6, 0.0, -1.0), 1.0);
+        assert_eq!(combine(2, 0.7, 1.0), 0.7);
+        assert_eq!(combine(2, 0.7, -1.0), 0.0);
+        assert_eq!(combine(8, 0.25, 0.5), -0.25);
+        assert_eq!(combine(0, 0.3, 0.9), 0.3);
+    }
+
+    #[test]
+    fn a_lane_can_combine_with_another_lane() {
+        let (mut app, target) = routed();
+        // Lane 1 is a fixed +1, lane 0 mixes with it: the result sits above lane 0's own value.
+        app.lane(1).source.store(S_MANUAL, Ordering::Relaxed);
+        app.lane(0).source.store(S_MANUAL, Ordering::Relaxed);
+        app.lane(0).offset.set(-1.0);
+        app.lane(0).level.set(0.0);
+        app.lane(0).logic.store(7, Ordering::Relaxed); // Add
+        app.lane(0).logic_with.store(1, Ordering::Relaxed);
+        app.lane(1).level.set(0.0);
+        app.lane(1).offset.set(0.5);
+        run(&mut app, 4);
+        assert!((target.get() + 0.5).abs() < 1e-3, "-1 + 0.5 = -0.5, got {}", target.get());
+    }
+
+    #[test]
+    fn a_follower_turns_another_apps_audio_into_cv() {
+        let bus = Arc::new(ModBus::new());
+        let target = bus.register("test: in");
+        let audio = Arc::new(AudioBus::new());
+        let src = audio.register("Test Synth");
+        let mut app = app_with(bus, Arc::clone(&audio));
+        app.lane(0).target.store(1, Ordering::Relaxed);
+        app.lane(0).source.store(S_FOLLOWER, Ordering::Relaxed);
+        app.lane(0).follow.store(audio.index_of("Test Synth").unwrap(), Ordering::Relaxed);
+        app.lane(0).attack.set(0.0);
+        app.lane(0).release.set(0.0);
+        run(&mut app, 4);
+        assert!(target.get() < 0.01, "silence follows to zero");
+        *src.lock().unwrap() = vec![0.5; 512];
+        run(&mut app, 8);
+        assert!(target.get() > 0.5, "a loud source raises the CV, got {}", target.get());
+        *src.lock().unwrap() = vec![0.0; 512];
+        run(&mut app, 40);
+        assert!(target.get() < 0.05, "and it falls when the source stops");
+    }
+
+    #[test]
+    fn a_follower_with_no_source_is_silent_not_a_guess() {
+        let (mut app, target) = routed();
+        app.lane(0).source.store(S_FOLLOWER, Ordering::Relaxed);
+        run(&mut app, 8);
+        assert!(target.get().abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_envelope_fires_on_the_clock_and_on_sync() {
+        let (mut app, target) = routed();
+        app.lane(0).source.store(S_ENVELOPE, Ordering::Relaxed);
+        app.lane(0).attack.set(0.0);
+        app.lane(0).release.set(0.3);
+        app.params.bpm.set(MAX_BPM);
+        app.lane(0).clock_mod.store(0, Ordering::Relaxed);
+        run(&mut app, 2);
+        app.lane(0).sync.store(true, Ordering::Relaxed);
+        run(&mut app, 1);
+        assert!(target.get() > 0.2, "sync fires it, got {}", target.get());
+    }
+
+    #[test]
+    fn a_second_target_gets_its_own_amount() {
+        let bus = Arc::new(ModBus::new());
+        let a = bus.register("test: a");
+        let b = bus.register("test: b");
+        let mut app = app_with(bus, Arc::new(AudioBus::new()));
+        app.lane(0).source.store(S_MANUAL, Ordering::Relaxed);
+        app.lane(0).level.set(0.0);
+        app.lane(0).offset.set(0.8);
+        app.lane(0).target.store(1, Ordering::Relaxed);
+        app.lane(0).target2.store(2, Ordering::Relaxed);
+        app.lane(0).amount2.set(-0.5);
+        run(&mut app, 2);
+        assert!((a.get() - 0.8).abs() < 1e-3);
+        assert!((b.get() + 0.4).abs() < 1e-3, "attenuverted, got {}", b.get());
+    }
+
+    #[test]
+    fn every_menu_row_edits_and_resets_without_panicking() {
+        let mut app = app_with(Arc::new(ModBus::new()), Arc::new(AudioBus::new()));
+        for source in 0..SOURCE_NAMES.len() as u32 {
+            for c in 0..NUM_LANES {
+                app.lane(c).source.store(source, Ordering::Relaxed);
+                app.lane(c).quantizer_on.store(true, Ordering::Relaxed);
+                app.lane(c).logic.store(3, Ordering::Relaxed);
+                app.lane(c).target2.store(1, Ordering::Relaxed);
+            }
+            for (_, sel) in app.controller_entries() {
+                for d in [1, -1, 5, -5] {
+                    app.edit(sel, d);
+                }
+                app.reset(sel);
+                let _ = (app.leaf_name(sel), app.leaf_value(sel));
+            }
+            let _ = app.slint_rows();
+        }
+    }
+
+    #[test]
+    fn the_rove_screen_shows_every_lane_on_a_fixed_scale() {
+        let mut app = app_with(Arc::new(ModBus::new()), Arc::new(AudioBus::new()));
+        run(&mut app, 3);
+        match app.slint_extra() {
+            crate::app::SlintExtra::Rove(r) => {
+                assert_eq!(r.graph, 11);
+                assert_eq!(r.extras.len(), NUM_LANES - 1);
+                assert_eq!(r.leds.len(), NUM_LANES);
+                assert_eq!(r.dials.len(), 4);
+            }
+            _ => panic!("the play view is the Rove screen"),
+        }
+    }
+
+    #[test]
+    fn d_pad_picks_the_lane_the_knobs_shape() {
+        let mut app = app_with(Arc::new(ModBus::new()), Arc::new(AudioBus::new()));
+        app.tick(&Input { navigation_steps: -1, ..Default::default() });
+        assert_eq!(app.last_lane, 1);
+        app.tick(&Input { knob2: -3, ..Default::default() });
+        assert!(app.lane(1).level.get() < 1.0);
+        assert_eq!(app.lane(0).level.get(), 1.0);
+    }
+
+    #[test]
+    fn stopping_the_clock_silences_every_route() {
+        let (mut app, target) = routed();
+        run(&mut app, 4);
+        let mut p = app.audio_processor().unwrap();
+        app.toggle_running();
+        target.set(1.0);
+        let mut out = [0.0f32; 1024];
+        p.process(&mut out, 2, 48_000.0);
+        assert_eq!(target.get(), 0.0);
+        assert_eq!(app.transport_action(), Some("PLAY"));
+    }
+}
+
+pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
+    Box::new(CvToolsApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get()))
+}

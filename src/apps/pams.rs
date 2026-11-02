@@ -51,7 +51,7 @@ const MAX_BPM: f32 = 300.0;
 const DEFAULT_BPM: f32 = 120.0;
 const MAX_SWING: f32 = 0.6;
 const MAX_HUMAN: f32 = 1.0;
-const MAX_EUCLID_STEPS: usize = 32;
+pub(crate) const MAX_EUCLID_STEPS: usize = 32;
 const MONITOR_LEN: usize = 150;
 
 const SHAPE_NAMES: [&str; 6] = ["Ramp Up", "Ramp Down", "Hump", "Square", "Euclidean", "S&H"];
@@ -70,7 +70,7 @@ fn bump(value: &AtomicF32, delta: i32, sensitivity: f32, min: f32, max: f32) {
 /// Bjorklund's algorithm for standard Euclidean-rhythm parameters,
 /// simpler to write allocation-free (writes into a fixed array instead
 /// of returning a `Vec`, since this runs on the audio thread).
-fn euclidean_pattern(steps: usize, pulses: usize, rotation: usize, out: &mut [bool; MAX_EUCLID_STEPS]) {
+pub(crate) fn euclidean_pattern(steps: usize, pulses: usize, rotation: usize, out: &mut [bool; MAX_EUCLID_STEPS]) {
     for o in out.iter_mut() {
         *o = false;
     }
@@ -95,7 +95,7 @@ fn euclidean_pattern(steps: usize, pulses: usize, rotation: usize, out: &mut [bo
     }
 }
 
-fn shape_value(shape: u32, phase: f32, width: f32) -> f32 {
+pub(crate) fn shape_value(shape: u32, phase: f32, width: f32) -> f32 {
     match shape {
         0 => phase * 2.0 - 1.0,   // Ramp Up
         1 => 1.0 - phase * 2.0,   // Ramp Down
@@ -120,7 +120,7 @@ fn shape_value(shape: u32, phase: f32, width: f32) -> f32 {
 /// octaves of range, then re-normalizes back to -1..1. Not literal
 /// pitch quantization (nothing here is denominated in Hz) -- it just
 /// gives "steppy, in-key-feeling" modulation instead of smooth.
-fn quantize(value: f32, scale_idx: usize, root: u32) -> f32 {
+pub(crate) fn quantize(value: f32, scale_idx: usize, root: u32) -> f32 {
     let intervals = SCALE_TYPES[scale_idx % SCALE_TYPES.len()].1;
     let len = intervals.len().max(1);
     let total = len * 3;
