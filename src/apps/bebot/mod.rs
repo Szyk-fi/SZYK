@@ -451,9 +451,38 @@ impl App for BebotApp {
         )))
     }
     fn slint_extra(&mut self) -> SlintExtra {
-        let mut fb = FrameBuffer::new();
-        self.draw(&mut fb);
-        kit::screen_extra(&fb)
+        if self.menu {
+            return SlintExtra::None;
+        }
+        // The Rove screen: the XY field as the picture (a line per note across
+        // the span, the ones on the scale brighter, the finger in the accent),
+        // the sound's four main dials under it. Touching the picture plays.
+        let pv = self.state.patch.v;
+        let mut lines = Vec::new();
+        for i in 0..=24 {
+            let note = pv[4] + i as f32 / 24. * pv[5];
+            let snapped = dsp::snap(note, self.state.patch);
+            lines.push([i as f32 / 24., if (note - snapped).abs() < 0.1 { 1.0 } else { 0.0 }]);
+        }
+        let dial = |i: usize, norm: f32| crate::app::PlayDial { label: LABELS[i].into(), value: self.value(i), norm: norm.clamp(0.0, 1.0), knob: 0 };
+        let dials = vec![dial(6, pv[6]), dial(9, pv[9]), dial(10, pv[10]), dial(14, pv[14])];
+        let finger = self.pointer.map(|(x, y)| [x, y]).unwrap_or([-1.0, -1.0]);
+        SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 40,
+            curve: lines,
+            curve_hi: finger,
+            kicker: "XY SYNTH".into(),
+            title: self.preset_name().to_string(),
+            layer: "XY FIELD".into(),
+            tag_left: format!("{} \u{B7} {}", MODES[pv[0] as usize], SCALES[pv[1] as usize]).to_uppercase(),
+            tag_right: format!("{} \u{B7} {:.0}-{:.0}", TUNES[pv[2] as usize], pv[4], pv[4] + pv[5]).to_uppercase(),
+            dials,
+            footer: self.status.clone(),
+            level: self.peak.get().clamp(0.0, 1.0),
+            level_text: if self.pointer.is_some() { "PLAYING".into() } else { String::new() },
+            surface: true,
+            ..Default::default()
+        })
     }
     fn draw(&mut self, fb: &mut FrameBuffer) {
         kit::rect(fb, 0, 0, 640, 360, BG);

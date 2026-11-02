@@ -4050,6 +4050,20 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
                 rect(&mut fill, 8.0 + g[0] * (744.0 - w), 8.0 + g[1] * 116.0 - h / 2.0, w, h);
             }
         }
+        40 => {
+            // Wisp: the XY field. One line per note across the span, the ones
+            // on the scale bright, the finger as a ring in the accent.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            for p in &r.curve {
+                let x = p[0] * 760.0;
+                let _ = write!(if p[1] > 0.5 { &mut stroke } else { &mut dim }, "M {x:.1} 0 L {x:.1} {h:.1} ");
+            }
+            if r.curve_hi[0] >= 0.0 {
+                let (x, y) = (r.curve_hi[0] * 760.0, (1.0 - r.curve_hi[1]) * h);
+                let _ = write!(accent, "M {:.1} {y:.1} A 14 14 0 1 0 {:.1} {y:.1} A 14 14 0 1 0 {:.1} {y:.1} Z ", x - 14.0, x + 14.0, x - 14.0);
+                let _ = write!(dim, "M 0 {y:.1} L 760 {y:.1} ");
+            }
+        }
         39 => {
             // Chordsmith: three octaves of keys (C2..B4), the chord's notes
             // filled, its root in the accent.
@@ -5409,6 +5423,21 @@ fn main() {
     ui.on_screen_touched(move |x, y| {
         if let Some(idx) = *active_for_screen.borrow() {
             apps_for_screen.borrow_mut()[idx].1.slint_pointer_pick(x, y);
+        }
+    });
+    // The Rove picture as a touch surface: the app gets the point in its own
+    // picture coordinates (Wisp's 640x360 field, y 42..336), or (-1, -1) on release.
+    let apps_for_surface = Rc::clone(&apps);
+    let active_for_surface = Rc::clone(&active);
+    ui.on_surface_touched(move |x, y, pressed| {
+        if let Some(idx) = *active_for_surface.borrow() {
+            let mut apps = apps_for_surface.borrow_mut();
+            let app = apps[idx].1.as_mut();
+            if pressed {
+                app.slint_pointer_pick(x.clamp(0.0, 1.0) * 639.0, 42.0 + y.clamp(0.0, 1.0) * 294.0);
+            } else {
+                app.slint_pointer_pick(-1.0, -1.0);
+            }
         }
     });
 

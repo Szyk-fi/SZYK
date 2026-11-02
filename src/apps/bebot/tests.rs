@@ -139,19 +139,19 @@ fn vertical_drag_changes_filter_brightness() {
     assert!(energy(&bright) > energy(&dull) * 3.);
 }
 #[test]
-fn slint_frame_is_the_actual_fullscreen_picture() {
+fn the_rove_screen_is_the_xy_field_and_a_touch_on_it_plays() {
     let mut a = app();
-    let SlintExtra::Screen(s) = a.slint_extra() else {
-        panic!("missing Slint screen")
-    };
-    assert_eq!((s.width, s.height), (640, 360));
-    assert_eq!(s.frame_rgba.len(), 640 * 360 * 4);
-    let mut fb = FrameBuffer::new();
-    a.draw(&mut fb);
-    let SlintExtra::Screen(t) = kit::screen_extra(&fb) else {
-        unreachable!()
-    };
-    assert_eq!(s.frame_rgba, t.frame_rgba);
+    let SlintExtra::Rove(r) = a.slint_extra() else { panic!("the Rove screen") };
+    assert!(r.surface, "the picture is the playing surface");
+    assert_eq!(r.curve.len(), 25, "one line per note across the span");
+    assert_eq!(r.dials.len(), 4);
+    assert!(r.curve_hi[0] < 0.0, "no finger yet");
+    a.slint_pointer_pick(320., 42. + 0.25 * 294.);
+    let SlintExtra::Rove(r) = a.slint_extra() else { panic!() };
+    assert!((r.curve_hi[0] - 0.5).abs() < 0.01 && (r.curve_hi[1] - 0.75).abs() < 0.01, "the finger is where it was put: {:?}", r.curve_hi);
+    assert!(a.state.gates[0] > 0.);
+    a.slint_pointer_pick(-1., -1.);
+    assert_eq!(a.state.gates[0], 0.);
 }
 #[test]
 fn mouse_toolbar_opens_working_settings() {

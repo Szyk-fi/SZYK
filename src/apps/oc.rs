@@ -690,9 +690,44 @@ impl App for OcApp {
         self.draw_status(f);
     }
     fn slint_extra(&mut self) -> SlintExtra {
-        let mut fb = FrameBuffer::new();
-        self.draw(&mut fb);
-        kids_kit::screen_extra(&fb)
+        if self.kit.menu {
+            return SlintExtra::None;
+        }
+        // The Rove screen: the module's own OLED as the picture, the four CV
+        // knobs as dials, the outputs in volts underneath.
+        if let Some(fw) = self.fw() {
+            fw.frame(&mut self.frame);
+        }
+        let mut rgba = Vec::with_capacity(128 * 64 * 4);
+        for y in 0..64usize {
+            let (page, bit) = (y / 8, y % 8);
+            for x in 0..128usize {
+                let on = self.frame[page * 128 + x] >> bit & 1 == 1;
+                rgba.extend_from_slice(if on { &[237, 237, 237, 255] } else { &[0, 0, 0, 0] });
+            }
+        }
+        let dials = (C_CV0..C_CV0 + 4)
+            .map(|i| {
+                let (label, value) = self.text(i);
+                crate::app::PlayDial { label, value, norm: self.kit_norm(i).unwrap_or(0.0), knob: 0 }
+            })
+            .collect();
+        let outs: Vec<String> = (0..4).map(|i| format!("{} {:+.2}V", OUTS[i], self.p.out_mv[i].load(Ordering::Relaxed) as f32 / 1000.0)).collect();
+        SlintExtra::Rove(crate::app::RoveExtra {
+            kicker: "ORNAMENTS & CRIMES".into(),
+            title: self.firmware_app(),
+            layer: self.kit.layer_label().to_string(),
+            tag_left: APP_NAMES[self.instance].to_uppercase(),
+            tag_right: self.text(C_PLAYS).1.to_uppercase(),
+            dials,
+            footer: outs.join("  \u{B7}  "),
+            level: 0.0,
+            level_text: String::new(),
+            screen: Some((rgba, 128, 64)),
+            picture_height: 380,
+            tall: true,
+            ..Default::default()
+        })
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()

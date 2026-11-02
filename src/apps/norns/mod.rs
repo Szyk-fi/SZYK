@@ -587,8 +587,45 @@ impl App for NornsApp {
         }
     }
 
+    fn instrument_settings(&self) -> Vec<crate::app::Setting> {
+        self.param_rows().into_iter().filter(|(k, _, _, _)| k != "separator" && k != "group").map(|(_, n, v, _)| crate::app::Setting { label: n.trim().to_string(), value: v }).collect()
+    }
+    fn adjust_setting(&mut self, index: usize, delta: i32) {
+        let rows: Vec<_> = self.param_rows().into_iter().filter(|(k, _, _, _)| k != "separator" && k != "group").collect();
+        let Some((_, _, _, idx)) = rows.get(index) else { return };
+        match *idx {
+            usize::MAX => { if let Some(r) = &self.note_route { r.step(delta.signum()); } }
+            i if i > usize::MAX / 2 => { if let Some(r) = &self.note_route { r.adjust(usize::MAX - 1 - i, delta.signum()); } }
+            i => self.send(Event::ParamDelta(i, delta)),
+        }
+    }
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
         self.refresh();
+        if self.mode != Mode::Select {
+            // The Rove screen: the script's own 128x64 screen as the picture,
+            // its first four parameters as dials.
+            let dials = self
+                .instrument_settings()
+                .into_iter()
+                .take(4)
+                .map(|s| crate::app::PlayDial { label: s.label, value: s.value, norm: 0.0, knob: 0 })
+                .collect();
+            return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
+                kicker: "NORNS SCRIPT".into(),
+                title: self.script_name(),
+                layer: format!("{:?}", self.mode).to_uppercase(),
+                tag_left: "E1 \u{B7} E2 \u{B7} E3 ON THE KNOBS".into(),
+                tag_right: "K1 \u{B7} K2 \u{B7} K3".into(),
+                dials,
+                footer: self.status(),
+                level: self.peak.get().clamp(0.0, 1.0),
+                level_text: format!("{:.0}%", self.peak.get().clamp(0.0, 1.0) * 100.0),
+                screen: Some((self.frame_rgba(), 128, 64)),
+                picture_height: 380,
+                tall: true,
+                ..Default::default()
+            });
+        }
         crate::app::SlintExtra::Norns(crate::app::NornsExtra {
             frame_rgba: self.frame_rgba(),
             title: match self.mode {

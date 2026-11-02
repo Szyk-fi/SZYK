@@ -174,14 +174,14 @@ export component RoveScreen inherits Rectangle {
                 if root.screen-shown : Image {
                     width: 100%; height: 100%; source: root.screen; image-fit: contain; image-rendering: pixelated;
                 }
-            }
-            if root.surface : TouchArea {
+                if root.surface : TouchArea {
                 pointer-event(e) => {
                     if e.kind == PointerEventKind.down || e.kind == PointerEventKind.move {
                         if self.pressed || e.kind == PointerEventKind.down { root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, true); }
                     } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
                         root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, false);
                     }
+                }
                 }
             }
             Text { x: 10px; y: 8px; text: root.tag-left; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; }
