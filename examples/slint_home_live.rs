@@ -75,6 +75,8 @@ mod mixer_bus;
 mod modbus;
 #[path = "../src/studio_link.rs"]
 mod studio_link;
+#[path = "../src/rig.rs"]
+mod rig;
 #[path = "../src/paramlist.rs"]
 mod paramlist;
 #[path = "../src/plaits_ffi.rs"]
@@ -135,11 +137,12 @@ const HOME_TILES: usize = 8;
 
 /// What a Home tile does. Every tile is a real destination: an installed app,
 /// a system role, or the launcher list filtered to a section.
-enum HomeTileAction { List(usize), App(&'static str), Role(app::SystemRole) }
+enum HomeTileAction {
+    Play, List(usize), App(&'static str), Role(app::SystemRole) }
 
 fn home_tile_action(tile: usize) -> HomeTileAction {
     match tile {
-        0 => HomeTileAction::List(0),                       // Apps: the whole launcher
+        0 => HomeTileAction::Play,                          // Play: rigs or apps
         1 => HomeTileAction::App("Keyboard"),
         2 => HomeTileAction::Role(app::SystemRole::Mixer),
         3 => HomeTileAction::App("Studio"),                 // Studio: the multitrack every app records into
@@ -153,7 +156,7 @@ fn home_tile_action(tile: usize) -> HomeTileAction {
 /// The info line under the grid for the focused tile.
 fn home_tile_hint(tile: usize, installed: usize) -> String {
     match tile {
-        0 => format!("APPS \u{B7} {installed} INSTALLED"),
+        0 => format!("PLAY \u{B7} RIGS, OR ANY OF {installed} APPS"),
         1 => "KEYBOARD \u{B7} PLAY ANY APP, ARP, CHORDS, SCALES".into(),
         2 => "MIXER \u{B7} LEVELS FOR EVERY INSTRUMENT".into(),
         3 => "STUDIO \u{B7} RECORD ANY APP INTO EIGHT TRACKS".into(),
@@ -207,6 +210,7 @@ slint::slint! {
     import { SettingsPanel } from "slint_common/settings_panel.slint";
     import { LauncherPanel } from "slint_common/launcher_panel.slint";
     import { HomeTiles } from "slint_common/home_tiles.slint";
+    import { PlayHub, RigList, RigPanel, RigPicker, RigBox } from "slint_common/rig_panel.slint";
     import { RoveScreen } from "slint_common/rove_screen.slint";
     import { MixerBoard } from "slint_common/mixer_board.slint";
     import { RetroPanel } from "slint_common/retro_panel.slint";
@@ -249,12 +253,12 @@ slint::slint! {
             { label: "", active: false },
             { label: "", active: false },
         ] : [
-            { label: root.on-home ? (root.home-tiles ? (root.has-settings ? "SETTINGS" : "—") : "BACK") : "HOME", active: false },
+            { label: root.on-home ? (root.play-view > 0 ? "BACK" : root.home-tiles ? (root.has-settings ? "SETTINGS" : "—") : "BACK") : (root.in-rig ? "RIG" : "HOME"), active: false },
             {
-                label: root.on-home ? (root.home-tiles ? "APPS" : "CATEGORY") : root.grid-mode-label != "" ? "PADS: " + root.grid-mode-label : (root.midi-target-label != "" ? "DISARM" : root.pad-lock-available && !root.on-home ? "MIDI ARM" : "—"),
+                label: root.on-home ? (root.play-view == 1 ? "RIGS" : root.play-view == 2 ? "APPS" : root.play-view == 3 ? "SWAP" : root.play-view == 4 ? "—" : root.home-tiles ? "APPS" : "CATEGORY") : root.grid-mode-label != "" ? "PADS: " + root.grid-mode-label : (root.midi-target-label != "" ? "DISARM" : root.pad-lock-available && !root.on-home ? "MIDI ARM" : "—"),
                 active: root.grid-mode-label != "" ? root.grid-mode-label == "PAD" : root.midi-target-label != "",
             },
-            { label: root.on-home ? "RECENT" : root.transport-action == "" ? "—" : "" + root.transport-action, active: !root.on-home && root.transport-label == "RUNNING" },
+            { label: root.on-home ? (root.play-view == 3 ? (root.rig-running ? "STOP" : "RUN") : root.play-view > 0 ? "—" : "RECENT") : root.transport-action == "" ? "—" : "" + root.transport-action, active: (!root.on-home && root.transport-label == "RUNNING") || (root.on-home && root.play-view == 3 && root.rig-running) },
             { label: root.has-mixer ? "MIXER" : "—", active: false },
         ];
         // Both driven live from `theme::ThemeColor` every tick (see
@@ -286,7 +290,7 @@ slint::slint! {
         in-out property <bool> has-mixer: true;
         in-out property <string> hint-text: "";
         hint-line: root.splash-active ? "" : root.hint-text;
-        hide-bar: root.on-home && root.home-tiles;
+        hide-bar: root.on-home && root.home-tiles && root.play-view == 0;
         function-enabled: [!root.splash-active && (!root.on-home || !root.home-tiles || root.has-settings), !root.splash-active && (root.on-home || root.grid-mode-label != "" || root.pad-lock-available || root.midi-target-label != ""), !root.splash-active && (root.on-home || root.transport-action != ""), !root.splash-active && root.has-mixer];
         // Which app pads/notes currently go to -- "" when nothing's
         // armed. Names the playing instrument while any app is edited.
@@ -314,6 +318,37 @@ slint::slint! {
         // Home has two levels: the 4x2 tile grid, and (behind the Apps,
         // Files and Tools tiles) the launcher list.
         in-out property <bool> home-tiles: true;
+        // Play (Home's PLAY tile): 0 off, 1 the hub, 2 the rigs, 3 a rig, 4 the picker.
+        in-out property <int> play-view: 0;
+        in-out property <int> play-sel: 0;
+        in-out property <bool> in-rig: false;
+        in-out property <string> play-recent: "";
+        in-out property <[string]> rig-names: [];
+        in-out property <[string]> rig-chains: [];
+        in-out property <[string]> rig-tags: [];
+        in-out property <int> rig-sel: 0;
+        in-out property <string> rig-name: "";
+        in-out property <[RigBox]> rig-boxes: [];
+        in-out property <int> rig-box-sel: 0;
+        in-out property <int> rig-top: 0;
+        in-out property <bool> rig-running: false;
+        in-out property <bool> rig-preset: false;
+        in-out property <string> rig-status: "";
+        in-out property <string> rig-pads: "";
+        in-out property <string> picker-title: "";
+        in-out property <[string]> picker-kinds: [];
+        in-out property <int> picker-kind-sel: 0;
+        in-out property <[string]> picker-items: [];
+        in-out property <[string]> picker-descs: [];
+        in-out property <int> picker-item-sel: 0;
+        in-out property <string> picker-note: "";
+        callback play-picked(int);
+        callback rig-picked(int);
+        callback rig-box-picked(int);
+        callback rig-box-held(int);
+        callback rig-save(bool);
+        callback picker-kind(int);
+        callback picker-item(int);
         in-out property <int> home-tile: 0;
         callback home-tile-picked(int); callback home-tile-focused(int);
         in-out property <int> home-selected: 0;
@@ -1147,7 +1182,31 @@ slint::slint! {
             padding-top: self.retro-fullscreen ? 0px : 4px;
             spacing: self.retro-fullscreen ? 0px : 20px;
 
-            if root.on-home && root.home-tiles : HomeTiles {
+            if root.on-home && root.play-view == 1 : PlayHub {
+                width: parent.width - 36px; selected: root.play-sel; accent: root.accent; ink: root.live-ink; paper: root.live-bg;
+                app-count: root.home-total; recent-rig: root.play-recent;
+                picked(i) => { root.play-picked(i); }
+            }
+            if root.on-home && root.play-view == 2 : RigList {
+                width: parent.width - 36px; names: root.rig-names; chains: root.rig-chains; tags: root.rig-tags; selected: root.rig-sel;
+                accent: root.accent; ink: root.live-ink; paper: root.live-bg;
+                picked(i) => { root.rig-picked(i); }
+            }
+            if root.on-home && root.play-view == 3 : RigPanel {
+                width: parent.width - 36px; name: root.rig-name; boxes: root.rig-boxes; top-count: root.rig-top; selected: root.rig-box-sel; running: root.rig-running; preset: root.rig-preset; status: root.rig-status; pads-label: root.rig-pads;
+                accent: root.accent; ink: root.live-ink; paper: root.live-bg;
+                box-picked(i) => { root.rig-box-picked(i); }
+                box-held(i) => { root.rig-box-held(i); }
+                save-pressed => { root.rig-save(false); }
+                save-as-pressed => { root.rig-save(true); }
+            }
+            if root.on-home && root.play-view == 4 : RigPicker {
+                width: parent.width - 36px; title: root.picker-title; kinds: root.picker-kinds; kind-sel: root.picker-kind-sel; items: root.picker-items; descs: root.picker-descs; item-sel: root.picker-item-sel; note: root.picker-note;
+                accent: root.accent; ink: root.live-ink; paper: root.live-bg;
+                kind-picked(i) => { root.picker-kind(i); }
+                item-picked(i) => { root.picker-item(i); }
+            }
+            if root.on-home && root.home-tiles && root.play-view == 0 : HomeTiles {
                 width: parent.width - 36px;
                 pad: 0px;
                 selected: root.home-tile;
@@ -4003,6 +4062,187 @@ fn value_norm(v: &str) -> Option<f32> {
     None
 }
 
+/// Where Play is: Home's PLAY tile opens the hub; from there the rigs or
+/// the apps. A Rig is shown as boxes (`rig::Rig` + `rig_boxes`), the picker
+/// fills one box.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum PlayView { Off, Hub, Rigs, Rig, Picker }
+
+/// Which box of the rig the picker is filling.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Slot { Voice, Effect(usize), NewEffect, Mover(usize), NewMover }
+
+/// One box on the Rig screen: kind (0 voice, 1 effect, 2 add-effect, 3 out,
+/// 4 mover, 5 add-mover), what it holds.
+#[derive(Clone, Debug)]
+struct Box_ { kind: i32, label: String, title: String, sub: String, slot: Slot }
+
+struct Play {
+    view: PlayView,
+    hub_sel: usize,
+    book: rig::RigBook,
+    roles: rig::Roles,
+    rig_sel: usize,
+    /// The rig on screen (a copy of the book's; Save writes it back).
+    draft: Option<rig::Rig>,
+    draft_index: Option<usize>,
+    box_sel: usize,
+    /// What the last apply could not do.
+    status: String,
+    /// The app was opened from the rig: F1 goes back to it.
+    in_rig: bool,
+    // The picker.
+    slot: Slot,
+    kind_sel: usize,
+    item_sel: usize,
+    // Touch events, taken by the timer.
+    pending: Vec<PlayEvent>,
+    recent: String,
+}
+
+#[derive(Clone, Debug)]
+enum PlayEvent { Hub(usize), Rig(usize), Box(usize), Hold(usize), Save(bool), Kind(usize), Item(usize) }
+
+const MOVER_KINDS: [&str; 3] = ["Play notes", "Move a dial", "Follow the audio"];
+
+impl Play {
+    fn new(manifests: Vec<manifest::AppManifest>) -> Self {
+        Self {
+            view: PlayView::Off, hub_sel: 0, book: rig::RigBook::load(), roles: rig::Roles::new(manifests), rig_sel: 0,
+            draft: None, draft_index: None, box_sel: 0, status: String::new(), in_rig: false,
+            slot: Slot::Voice, kind_sel: 0, item_sel: 0, pending: Vec::new(), recent: String::new(),
+        }
+    }
+
+    /// The boxes of the rig on screen, voice first, then the movers.
+    fn boxes(&self, mixer: &mixer_bus::MixerBus) -> Vec<Box_> {
+        let Some(r) = &self.draft else { return Vec::new() };
+        let mut out = Vec::new();
+        out.push(match &r.voice {
+            Some(v) => Box_ { kind: 0, label: "VOICE".into(), title: v.clone(), sub: self.roles.description(v), slot: Slot::Voice },
+            None => Box_ { kind: 0, label: "VOICE".into(), title: "pick one".into(), sub: "every rig starts with a voice".into(), slot: Slot::Voice },
+        });
+        for (i, e) in r.effects.iter().enumerate() {
+            out.push(Box_ { kind: 1, label: format!("EFFECT {}", i + 1), title: e.clone(), sub: self.roles.description(e), slot: Slot::Effect(i) });
+        }
+        if r.effects.len() < 3 {
+            out.push(Box_ { kind: 2, label: "".into(), title: "+ effect".into(), sub: "".into(), slot: Slot::NewEffect });
+        }
+        let last = r.effects.last().cloned().or_else(|| r.voice.clone()).unwrap_or_default();
+        let names = mixer.names();
+        let strip = names.iter().position(|n| *n == last);
+        let level = strip.and_then(|i| mixer.level(i)).map(|l| l.get()).unwrap_or(1.0);
+        let db = if level > 0.0001 { format!("{:+.1} dB", 20.0 * level.log10()) } else { "muted".into() };
+        out.push(Box_ { kind: 3, label: "OUT".into(), title: strip.map(|i| format!("Mixer {}", i + 1)).unwrap_or_else(|| "Mixer".into()), sub: db, slot: Slot::Voice });
+        for (i, m) in r.movers.iter().enumerate() {
+            out.push(Box_ { kind: 4, label: m.kind_name().into(), title: m.app().into(), sub: m.summary(), slot: Slot::Mover(i) });
+        }
+        if r.movers.len() < 3 {
+            out.push(Box_ { kind: 5, label: "".into(), title: "+ add a mover".into(), sub: "".into(), slot: Slot::NewMover });
+        }
+        out
+    }
+
+    /// Opens the picker for `slot`.
+    fn pick(&mut self, slot: Slot) {
+        self.slot = slot;
+        self.kind_sel = 0;
+        self.item_sel = 0;
+        self.view = PlayView::Picker;
+    }
+
+    fn picker_kinds(&self) -> Vec<String> {
+        match self.slot {
+            Slot::Voice => vec!["The voice".into()],
+            Slot::Effect(_) | Slot::NewEffect => vec!["An effect".into()],
+            Slot::Mover(_) | Slot::NewMover => MOVER_KINDS.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    /// The items the picker offers for the chosen kind, with a line each.
+    fn picker_items(&self) -> Vec<(String, String)> {
+        let voice = self.draft.as_ref().and_then(|r| r.voice.clone());
+        let dials = |p: &Play| -> Vec<(String, String)> {
+            let mut apps: Vec<String> = voice.iter().cloned().collect();
+            if let Some(r) = &p.draft { apps.extend(r.effects.iter().cloned()); }
+            apps.iter().flat_map(|a| p.roles.mod_inputs(a).into_iter().filter(|m| !m.starts_with("Mixer:")).map(move |m| (m.clone(), format!("a dial of {a}")))).collect()
+        };
+        match self.slot {
+            Slot::Voice => self.roles.voices().into_iter().map(|v| (v.clone(), self.roles.description(&v))).collect(),
+            Slot::Effect(_) | Slot::NewEffect => self.roles.effects().into_iter().map(|v| (v.clone(), self.roles.description(&v))).collect(),
+            Slot::Mover(_) | Slot::NewMover => match self.kind_sel {
+                0 => self.roles.note_sources().into_iter().map(|v| (v.clone(), self.roles.description(&v))).collect(),
+                _ => dials(self),
+            },
+        }
+    }
+
+    /// Fills the slot with item `i` of the picker and goes back to the rig.
+    fn choose(&mut self, i: usize) {
+        let items = self.picker_items();
+        let Some((name, _)) = items.get(i).cloned() else { return };
+        let lane = self.draft.as_ref().map(|r| r.free_lane()).unwrap_or(0);
+        let Some(r) = self.draft.as_mut() else { return };
+        match self.slot {
+            Slot::Voice => r.voice = Some(name),
+            Slot::Effect(k) => { if k < r.effects.len() { r.effects[k] = name; } }
+            Slot::NewEffect => r.effects.push(name),
+            Slot::Mover(_) | Slot::NewMover => {
+                let mover = match self.kind_sel {
+                    0 => rig::Mover::Notes { app: name },
+                    1 => rig::Mover::Dial { lane, shape: "Sine".into(), clock: "x1".into(), target: name, depth: 0.3 },
+                    _ => rig::Mover::Audio { lane, target: name, depth: 0.5 },
+                };
+                if let Slot::Mover(k) = self.slot { if k < r.movers.len() { r.movers[k] = mover; } } else { r.movers.push(mover); }
+            }
+        }
+        self.view = PlayView::Rig;
+    }
+
+    /// Removes what the slot holds (a held empty box, or OK on it twice).
+    fn clear(&mut self, slot: Slot) {
+        let Some(r) = self.draft.as_mut() else { return };
+        match slot {
+            Slot::Effect(k) => { if k < r.effects.len() { r.effects.remove(k); } }
+            Slot::Mover(k) => { if k < r.movers.len() { r.movers.remove(k); } }
+            _ => {}
+        }
+    }
+
+    fn open_rig(&mut self, i: usize) {
+        let n = self.book.rigs.len();
+        if i >= n {
+            // The last tile: a new rig, starting with its voice.
+            let name = format!("Rig {}", n + 1);
+            self.draft = Some(rig::Rig::new(&name));
+            self.draft_index = None;
+            self.box_sel = 0;
+            self.status.clear();
+            self.view = PlayView::Rig;
+            self.pick(Slot::Voice);
+            return;
+        }
+        self.draft = Some(self.book.rigs[i].clone());
+        self.draft_index = Some(i);
+        self.rig_sel = i;
+        self.box_sel = 0;
+        self.status.clear();
+        self.view = PlayView::Rig;
+    }
+
+    fn save(&mut self, copy: bool) {
+        let Some(mut r) = self.draft.clone() else { return };
+        if copy || r.preset {
+            r.name = format!("{} {}", r.name.trim_end_matches(|c: char| c.is_ascii_digit() || c == ' '), self.book.rigs.len() + 1);
+            r.path = None;
+        }
+        match self.book.save(r) {
+            Ok(i) => { self.draft = Some(self.book.rigs[i].clone()); self.draft_index = Some(i); self.rig_sel = i; self.status = "saved".into(); }
+            Err(e) => self.status = format!("could not save: {e}"),
+        }
+    }
+}
+
 fn edit_play_dial(app: &mut dyn app::App, dial: i32, delta: i32) -> bool {
     // The dial's label names the setting; an app without a play column
     // (one that builds its Rove screen by hand) is asked for its dials.
@@ -5708,6 +5948,8 @@ fn main() {
     let launcher = Rc::new(RefCell::new(launcher::Launcher::default()));
     // Home's two levels: the tile grid (true) and the launcher list behind it.
     let home_tiles = Rc::new(std::cell::Cell::new(true));
+    let play = Rc::new(RefCell::new(Play::new(manifests.clone())));
+    let wiring = rig::Wiring { notes: Arc::clone(&note_bus), audio: Arc::clone(&audio_bus), mixer: Arc::clone(&mixer_bus), modbus: Arc::clone(&modbus) };
     let home_tile = Rc::new(std::cell::Cell::new(0usize));
     let tile_pick: Rc<std::cell::Cell<Option<usize>>> = Rc::new(std::cell::Cell::new(None));
 
@@ -5854,6 +6096,15 @@ fn main() {
     let active_for_f = Rc::clone(&active);
     let routing_for_f = Rc::clone(&routing);
     let launcher_for_category=launcher.clone();let list_for_category=home_list.clone();
+    {
+        let p = Rc::clone(&play); ui.on_play_picked(move |i| p.borrow_mut().pending.push(PlayEvent::Hub(i.max(0) as usize)));
+        let p = Rc::clone(&play); ui.on_rig_picked(move |i| p.borrow_mut().pending.push(PlayEvent::Rig(i.max(0) as usize)));
+        let p = Rc::clone(&play); ui.on_rig_box_picked(move |i| p.borrow_mut().pending.push(PlayEvent::Box(i.max(0) as usize)));
+        let p = Rc::clone(&play); ui.on_rig_box_held(move |i| p.borrow_mut().pending.push(PlayEvent::Hold(i.max(0) as usize)));
+        let p = Rc::clone(&play); ui.on_rig_save(move |copy| p.borrow_mut().pending.push(PlayEvent::Save(copy)));
+        let p = Rc::clone(&play); ui.on_picker_kind(move |i| p.borrow_mut().pending.push(PlayEvent::Kind(i.max(0) as usize)));
+        let p = Rc::clone(&play); ui.on_picker_item(move |i| p.borrow_mut().pending.push(PlayEvent::Item(i.max(0) as usize)));
+    }
     { let t = home_tile.clone(); ui.on_home_tile_focused(move |i| t.set((i.max(0) as usize).min(HOME_TILES - 1))); }
     { let t = home_tile.clone(); let p = tile_pick.clone(); ui.on_home_tile_picked(move |i| { let i = (i.max(0) as usize).min(HOME_TILES - 1); t.set(i); p.set(Some(i)); }); }
     ui.on_home_category_picked(move |i|{launcher_for_category.borrow_mut().category=(i as usize).min(launcher::RECENT);list_for_category.borrow_mut().selected=0;});
@@ -5880,13 +6131,32 @@ fn main() {
     let deck_for_pin = Rc::clone(&deck);
     ui.on_deck_pin(move |slot| { deck_for_pin.borrow_mut().pin = Some(slot as usize); });
     let deck_for_f = Rc::clone(&deck);
+    let play_for_f = Rc::clone(&play);
     ui.on_f_clicked(move |i| match i {
+        1 if active_for_f.borrow().is_none() && play_for_f.borrow().view != PlayView::Off => {
+            let mut p = play_for_f.borrow_mut();
+            match p.view {
+                PlayView::Hub => p.pending.push(PlayEvent::Hub(0)),
+                PlayView::Rigs => { p.view = PlayView::Off; p.pending.push(PlayEvent::Hub(1)); }
+                PlayView::Rig => { let b = p.box_sel; p.pending.push(PlayEvent::Hold(b)); }
+                _ => {}
+            }
+        }
+        2 if active_for_f.borrow().is_none() && play_for_f.borrow().view == PlayView::Rig => {
+            play_for_f.borrow_mut().pending.push(PlayEvent::Item(usize::MAX)); // run/stop, see the timer
+        }
         0 => {
             // A HOME press that opened the Deck is the Deck's, not Home's.
             if deck_for_f.borrow_mut().opened_this_hold { return; }
             let mut act = active_for_f.borrow_mut();
             if let Some(idx) = act.take() {
                 apps_for_f.borrow_mut()[idx].1.on_exit();
+                // Opened from a rig: back to the rig, not Home.
+                let mut p = play_for_f.borrow_mut();
+                if p.in_rig { p.in_rig = false; p.view = PlayView::Rig; tiles_for_f.set(true); }
+            } else if play_for_f.borrow().view != PlayView::Off {
+                let mut p = play_for_f.borrow_mut();
+                p.view = match p.view { PlayView::Picker => PlayView::Rig, PlayView::Rig => PlayView::Rigs, PlayView::Rigs => PlayView::Hub, _ => PlayView::Off };
             } else if !tiles_for_f.get() {
                 // Inside the launcher list: F1 is "back" to the tiles.
                 tiles_for_f.set(true);
@@ -5943,6 +6213,8 @@ fn main() {
     let home_list_for_timer = Rc::clone(&home_list);
     let home_tiles_for_timer = Rc::clone(&home_tiles);
     let home_tile_for_timer = Rc::clone(&home_tile);
+    let play_for_timer = Rc::clone(&play);
+    let mixer_for_play = Arc::clone(&mixer_bus);
     let tile_pick_for_timer = Rc::clone(&tile_pick);
     let launcher_for_timer=launcher.clone();
     let deck_for_timer=Rc::clone(&deck);
@@ -6262,7 +6534,158 @@ fn main() {
             let names_all:Vec<_>=apps_ref.iter().map(|(n,_)|n.clone()).collect();
             let mut browser=launcher_for_timer.borrow_mut();let mut list=home_list_for_timer.borrow_mut();
             ui.set_home_tiles(home_tiles_for_timer.get());
-            if home_tiles_for_timer.get() {
+            let play_view = play_for_timer.borrow().view;
+            if play_view != PlayView::Off {
+                let mut p = play_for_timer.borrow_mut();
+                let dx = if nav_x != 0 { nav_x.signum() } else { k2.signum() };
+                let events: Vec<PlayEvent> = std::mem::take(&mut p.pending);
+                let mut open_app: Option<String> = None;
+                let mut apply_now = false;
+                let mut toggle_run = false;
+                match p.view {
+                    PlayView::Hub => {
+                        if dx != 0 { p.hub_sel = (p.hub_sel as i32 + dx).rem_euclid(2) as usize; }
+                        let mut pick = if press1 { Some(p.hub_sel) } else { None };
+                        for e in events { if let PlayEvent::Hub(i) = e { pick = Some(i); } }
+                        match pick {
+                            Some(0) => { p.book = rig::RigBook::load(); p.view = PlayView::Rigs; }
+                            Some(1) => { p.view = PlayView::Off; browser.category = 0; list.selected = 0; home_tiles_for_timer.set(false); }
+                            _ => {}
+                        }
+                    }
+                    PlayView::Rigs => {
+                        let n = p.book.rigs.len() + 1;
+                        if dx != 0 { p.rig_sel = (p.rig_sel as i32 + dx).rem_euclid(n as i32) as usize; }
+                        if navigation != 0 { p.rig_sel = (p.rig_sel as i32 + 3 * navigation.signum()).rem_euclid(n as i32) as usize; }
+                        let mut pick = if press1 { Some(p.rig_sel) } else { None };
+                        for e in events { if let PlayEvent::Rig(i) = e { pick = Some(i); } }
+                        if let Some(i) = pick { p.open_rig(i); apply_now = p.view == PlayView::Rig; }
+                    }
+                    PlayView::Rig => {
+                        let boxes = p.boxes(&mixer_for_play);
+                        let n = boxes.len().max(1);
+                        if dx != 0 { p.box_sel = (p.box_sel as i32 + dx).rem_euclid(n as i32) as usize; }
+                        if navigation != 0 {
+                            // Up/down between the chain and the movers.
+                            let top = boxes.iter().filter(|b| b.kind <= 3).count();
+                            p.box_sel = if p.box_sel < top { (top + p.box_sel.min(n - top - 1)).min(n - 1) } else { (p.box_sel - top).min(top - 1) };
+                        }
+                        let mut tap = if press1 { Some(p.box_sel) } else { None };
+                        let mut hold = None;
+                        for e in events {
+                            match e {
+                                PlayEvent::Box(i) => tap = Some(i),
+                                PlayEvent::Hold(i) => hold = Some(i),
+                                PlayEvent::Save(copy) => p.save(copy),
+                                PlayEvent::Item(usize::MAX) => toggle_run = true,
+                                _ => {}
+                            }
+                        }
+                        if press2 { p.save(false); }
+                        if let Some(i) = hold {
+                            if let Some(b) = boxes.get(i) { p.box_sel = i; let slot = b.slot; if b.kind != 3 { p.pick(slot); } }
+                        } else if let Some(i) = tap {
+                            if let Some(b) = boxes.get(i) {
+                                p.box_sel = i;
+                                match b.kind {
+                                    2 | 5 => { let slot = b.slot; p.pick(slot); }
+                                    0 if p.draft.as_ref().is_some_and(|r| r.voice.is_none()) => p.pick(Slot::Voice),
+                                    3 => open_app = Some("Mixer".into()),
+                                    _ => open_app = Some(b.title.clone()),
+                                }
+                            }
+                        }
+                    }
+                    PlayView::Picker => {
+                        let kinds = p.picker_kinds().len().max(1);
+                        let items = p.picker_items().len().max(1);
+                        if dx < 0 { p.kind_sel = (p.kind_sel + kinds - 1) % kinds; p.item_sel = 0; }
+                        if dx > 0 { p.kind_sel = (p.kind_sel + 1) % kinds; p.item_sel = 0; }
+                        if navigation != 0 { p.item_sel = (p.item_sel as i32 + navigation.signum()).rem_euclid(items as i32) as usize; }
+                        let mut choose = if press1 { Some(p.item_sel) } else { None };
+                        for e in events {
+                            match e {
+                                PlayEvent::Kind(i) => { p.kind_sel = i.min(kinds - 1); p.item_sel = 0; }
+                                PlayEvent::Item(i) if i != usize::MAX => choose = Some(i),
+                                _ => {}
+                            }
+                        }
+                        if let Some(i) = choose { p.choose(i); apply_now = true; }
+                    }
+                    PlayView::Off => {}
+                }
+                // Make the rig true on the device whenever it changes.
+                if apply_now {
+                    if let Some(r) = p.draft.clone() {
+                        let problems = rig::apply(&r, &mut apps_ref, &p.roles, &wiring);
+                        p.status = if problems.is_empty() { String::new() } else { problems.join(" \u{B7} ") };
+                        p.recent = r.name.clone();
+                        if let Some(v) = &r.voice {
+                            if let Some(idx) = apps_ref.iter().position(|(n, _)| n == v) {
+                                routing_for_timer.borrow_mut().set_selection(controller::performance::Target::Instrument(idx), &apps_ref);
+                            }
+                        }
+                    }
+                }
+                if toggle_run {
+                    if let Some(r) = p.draft.clone() {
+                        if rig::running(&r, &apps_ref) { rig::stop(&r, &mut apps_ref); } else { let _ = rig::apply(&r, &mut apps_ref, &p.roles, &wiring); }
+                    }
+                }
+                // The screen.
+                ui.set_play_view(match p.view { PlayView::Off => 0, PlayView::Hub => 1, PlayView::Rigs => 2, PlayView::Rig => 3, PlayView::Picker => 4 });
+                ui.set_play_sel(p.hub_sel as i32);
+                ui.set_play_recent(p.recent.as_str().into());
+                let strings = |v: Vec<String>| -> slint::ModelRc<slint::SharedString> { Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into() };
+                match p.view {
+                    PlayView::Rigs => {
+                        let mut names: Vec<String> = p.book.rigs.iter().map(|r| r.name.clone()).collect();
+                        let mut chains: Vec<String> = p.book.rigs.iter().map(|r| r.chain_text()).collect();
+                        let mut tags: Vec<String> = p.book.rigs.iter().map(|r| if rig::running(r, &apps_ref) { "\u{25CF} RUNNING".into() } else if r.preset { "PRESET".into() } else { "YOURS".into() }).collect();
+                        names.push("+ NEW RIG".into()); chains.push("pick a voice first".into()); tags.push(String::new());
+                        ui.set_rig_names(strings(names)); ui.set_rig_chains(strings(chains)); ui.set_rig_tags(strings(tags));
+                        ui.set_rig_sel(p.rig_sel as i32);
+                        ui.set_hint_text("\u{2191}\u{2193}\u{25C0}\u{25B6} BROWSE \u{B7} SELECT OPEN \u{B7} F2 APPS".into());
+                    }
+                    PlayView::Rig => {
+                        let boxes = p.boxes(&mixer_for_play);
+                        let model: Vec<RigBox> = boxes.iter().map(|b| RigBox { kind: b.kind, label: b.label.as_str().into(), title: b.title.as_str().into(), sub: b.sub.as_str().into() }).collect();
+                        ui.set_rig_boxes(Rc::new(slint::VecModel::from(model)).into());
+                        ui.set_rig_box_sel(p.box_sel as i32);
+                        ui.set_rig_top(boxes.iter().filter(|b| b.kind <= 3).count() as i32);
+                        let r = p.draft.as_ref();
+                        ui.set_rig_name(r.map(|r| r.name.clone()).unwrap_or_default().into());
+                        ui.set_rig_running(r.is_some_and(|r| rig::running(r, &apps_ref)));
+                        ui.set_rig_preset(r.is_some_and(|r| r.preset));
+                        ui.set_rig_status(p.status.as_str().into());
+                        ui.set_rig_pads(format!("PADS \u{B7} {}", r.and_then(|r| r.voice.clone()).unwrap_or_else(|| "\u{2014}".into()).to_uppercase()).into());
+                        ui.set_hint_text("\u{25C0}\u{25B6}\u{2191}\u{2193} PICK A BOX \u{B7} SELECT OPENS IT \u{B7} F2 SWAP \u{B7} F3 RUN/STOP \u{B7} KNOB 2 SAVES".into());
+                    }
+                    PlayView::Picker => {
+                        ui.set_picker_kinds(strings(p.picker_kinds()));
+                        ui.set_picker_kind_sel(p.kind_sel as i32);
+                        let items = p.picker_items();
+                        ui.set_picker_items(strings(items.iter().map(|(n, _)| n.clone()).collect()));
+                        ui.set_picker_descs(strings(items.iter().map(|(_, d)| d.clone()).collect()));
+                        ui.set_picker_item_sel(p.item_sel as i32);
+                        let voice = p.draft.as_ref().and_then(|r| r.voice.clone()).unwrap_or_else(|| "the voice".into());
+                        ui.set_picker_title(match (p.slot, p.kind_sel) { (Slot::Voice, _) => "APPS THAT TAKE NOTES AND MAKE SOUND".into(), (Slot::Effect(_) | Slot::NewEffect, _) => "EFFECTS \u{B7} AFTER THE VOICE".into(), (_, 0) => format!("APPS THAT PLAY NOTES \u{B7} INTO {}", voice.to_uppercase()), (_, 1) => "DIALS A LANE CAN MOVE".into(), _ => format!("DIALS THAT FOLLOW {}", voice.to_uppercase()) }.into());
+                        ui.set_picker_note("The list only shows what fits this slot. Picking one starts it, routes it, and brings you back to the rig.".into());
+                        ui.set_hint_text("\u{25C0}\u{25B6} KIND \u{B7} \u{2191}\u{2193} ITEM \u{B7} SELECT ADD \u{B7} F1 BACK".into());
+                    }
+                    _ => { ui.set_hint_text("\u{25C0}\u{25B6} CHOOSE \u{B7} SELECT OPEN \u{B7} F1 HOME".into()); }
+                }
+                drop(p);
+                // Opening an app from the rig.
+                if let Some(name) = open_app {
+                    if let Some(idx) = apps_ref.iter().position(|(n, _)| n == &name) {
+                        play_for_timer.borrow_mut().in_rig = true;
+                        apps_ref[idx].1.on_enter(); ui.set_active_app_name(apps_ref[idx].0.as_str().into()); *active_for_timer.borrow_mut() = Some(idx); browser.visit(idx);
+                    }
+                }
+                ui.set_in_rig(play_for_timer.borrow().in_rig);
+            } else if home_tiles_for_timer.get() {
+                ui.set_play_view(0);
                 // The tile grid: D-pad moves, OK (or a tap on the focused tile) opens.
                 let mut sel = home_tile_for_timer.get().min(HOME_TILES - 1);
                 let dx = if nav_x != 0 { nav_x.signum() } else { k2.signum() };
@@ -6275,6 +6698,7 @@ fn main() {
                 ui.set_hint_text(home_tile_hint(sel, names_all.len()).into());
                 if let Some(tile) = pick {
                     match home_tile_action(tile) {
+                        HomeTileAction::Play => { play_for_timer.borrow_mut().view = PlayView::Hub; }
                         HomeTileAction::List(category) => { browser.category = category; list.selected = 0; home_tiles_for_timer.set(false); }
                         HomeTileAction::App(name) => {
                             if let Some(idx) = apps_ref.iter().position(|(n, _)| n == name) { apps_ref[idx].1.on_enter(); ui.set_active_app_name(apps_ref[idx].0.as_str().into()); *active_for_timer.borrow_mut() = Some(idx); browser.visit(idx); }

@@ -1,0 +1,21 @@
+{
+  "name": "Nebula Pad",
+  "voice": "June-60",
+  "effects": [
+    "Clouds"
+  ],
+  "movers": [
+    {
+      "kind": "notes",
+      "app": "Nebula"
+    },
+    {
+      "kind": "dial",
+      "lane": 4,
+      "shape": "Sine",
+      "clock": "/8",
+      "target": "June-60: Cutoff",
+      "depth": 0.3
+    }
+  ]
+}

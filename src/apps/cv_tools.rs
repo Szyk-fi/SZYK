@@ -915,6 +915,25 @@ impl App for CvToolsApp {
     fn play_surface(&self) -> bool {
         true
     }
+    /// A Rig's "move a dial": lane `lane` becomes `spec`, awake and routed;
+    /// the lane count grows to reach it.
+    fn set_cv_lane(&mut self, lane: usize, spec: &crate::app::CvLaneSpec) -> bool {
+        if lane >= MAX_LANES { return false; }
+        let Some(shape) = SOURCE_NAMES.iter().position(|n| n.eq_ignore_ascii_case(&spec.shape)) else { return false; };
+        let clock = CLOCK_MODS.iter().position(|(n, _)| *n == spec.clock).unwrap_or(3);
+        if lane >= self.num_lanes() {
+            self.set_lane_count(lane as i32 + 1);
+        }
+        let ln = self.lane(lane);
+        ln.source.store(shape as u32, Ordering::Relaxed);
+        ln.clock_mod.store(clock, Ordering::Relaxed);
+        ln.target.store(spec.target + 1, Ordering::Relaxed);
+        ln.level.set(spec.level.clamp(0.0, 1.0));
+        ln.follow.store(spec.follow.unwrap_or(NO_SOURCE), Ordering::Relaxed);
+        ln.awake.store(true, Ordering::Relaxed);
+        self.params.running.store(true, Ordering::Relaxed);
+        true
+    }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         kit::settings_of(self)
     }
@@ -1513,6 +1532,21 @@ mod tests {
         assert_eq!(app.lane(15).level.get(), 0.25, "a lane that left and came back is as it was");
         run(&mut app, 4);
         assert!(app.lane(16).monitor.get() == 0.0, "a lane past the count writes nothing");
+    }
+
+    #[test]
+    fn a_rig_can_set_a_lane_by_name_and_it_writes_its_target() {
+        let bus = Arc::new(ModBus::new());
+        let target = bus.register("Rings: Position");
+        let mut app = app_with(Arc::clone(&bus), Arc::new(AudioBus::new()));
+        let spec = crate::app::CvLaneSpec { shape: "Sine".into(), clock: "/2".into(), target: bus.index_of("Rings: Position").unwrap(), level: 0.3, follow: None };
+        assert!(app.set_cv_lane(20, &spec), "a lane past the count is reached by growing");
+        assert_eq!(app.num_lanes(), 21);
+        assert_eq!(app.lane(20).source.load(Ordering::Relaxed), S_SINE);
+        assert_eq!(app.lane(20).clock_mod.load(Ordering::Relaxed), 2);
+        run(&mut app, 40);
+        assert!(target.get().abs() > 0.0 && target.get().abs() <= 0.3 + 1e-4, "the lane moves Rings' position within its depth: {}", target.get());
+        assert!(!app.set_cv_lane(0, &crate::app::CvLaneSpec { shape: "Nope".into(), ..spec }), "an unknown shape is refused");
     }
 
     #[test]

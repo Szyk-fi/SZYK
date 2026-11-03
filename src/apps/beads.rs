@@ -857,6 +857,15 @@ impl PlayHost for BeadsApp {
 }
 
 impl App for BeadsApp {
+    /// Port 0 feeds both ears; 1 is the right ear alone.
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        let v = source.unwrap_or(crate::audio_bus::NO_SOURCE);
+        match port {
+            0 => { self.params.source_l.store(v, Ordering::Relaxed); self.params.source_r.store(v, Ordering::Relaxed); true }
+            1 => { self.params.source_r.store(v, Ordering::Relaxed); true }
+            _ => false,
+        }
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         Some(
             self.controller_entries()

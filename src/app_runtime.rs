@@ -147,6 +147,9 @@ impl App for LazyApp {
     fn wants_fullscreen(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.wants_fullscreen()) }
     fn grid_mode_label(&self) -> Option<&'static str> { self.instance.as_ref().and_then(|a| a.grid_mode_label()) }
     fn on_enter(&mut self) { self.screen_open = true; if !self.performance_active { self.ensure().on_enter(); } self.wake(); }
+    fn take_jump(&mut self) -> Option<String> { self.instance.as_mut().and_then(|a| a.take_jump()) }
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool { self.ensure(); self.instance.as_mut().is_some_and(|a| a.set_audio_input(port, source)) }
+    fn set_cv_lane(&mut self, lane: usize, spec: &crate::app::CvLaneSpec) -> bool { self.ensure(); self.instance.as_mut().is_some_and(|a| a.set_cv_lane(lane, spec)) }
     fn on_exit(&mut self) { if let Some(app) = self.instance.as_mut() { if self.performance_active { app.on_performance_blur(); } else { app.on_exit(); } } self.screen_open = false; self.update_activity(); }
     fn tick(&mut self, input: &Input) { let input = self.with_bus_notes(input); self.delivering = false; self.ensure().tick(&input); self.wake(); }
     fn draw(&mut self, fb: &mut FrameBuffer) { self.ensure().draw(fb); }

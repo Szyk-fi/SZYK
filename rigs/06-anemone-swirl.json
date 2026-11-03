@@ -1,0 +1,20 @@
+{
+  "name": "Anemone Swirl",
+  "voice": "Plaits",
+  "effects": [
+    "Vector Filter",
+    "Umbra"
+  ],
+  "movers": [
+    {
+      "kind": "notes",
+      "app": "Anemone"
+    },
+    {
+      "kind": "audio",
+      "lane": 5,
+      "target": "Vector Filter: Cutoff",
+      "depth": 0.6
+    }
+  ]
+}

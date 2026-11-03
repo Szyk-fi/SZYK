@@ -444,6 +444,14 @@ impl PlayHost for SingularityApp {
 }
 
 impl App for SingularityApp {
+    /// Port 0: listen to this one source alone.
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        if port != 0 { return false; }
+        for (i, l) in self.params.input_levels.iter().enumerate() {
+            l.set(if Some(i) == source { 1.0 } else { 0.0 });
+        }
+        true
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         Some(
             self.controller_entries()

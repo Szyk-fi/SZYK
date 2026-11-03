@@ -548,6 +548,11 @@ impl PlayHost for CloudsApp {
 }
 
 impl App for CloudsApp {
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        if port != 0 { return false; }
+        self.select_input(source);
+        true
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         Some(
             self.controller_entries()

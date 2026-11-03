@@ -1,0 +1,21 @@
+{
+  "name": "Orbit Plucks",
+  "voice": "Plaits",
+  "effects": [
+    "Beads"
+  ],
+  "movers": [
+    {
+      "kind": "notes",
+      "app": "Orbit"
+    },
+    {
+      "kind": "dial",
+      "lane": 2,
+      "shape": "Smooth Random",
+      "clock": "x1",
+      "target": "Plaits: Timbre",
+      "depth": 0.35
+    }
+  ]
+}

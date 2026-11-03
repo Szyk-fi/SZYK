@@ -663,6 +663,14 @@ impl PlayHost for NaturalGateApp {
 }
 
 impl App for NaturalGateApp {
+    /// Port 0 / 1: channel 1 / 2's input (and its hit source).
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        let Some(ch) = self.params.channels.get(port) else { return false; };
+        let v = source.map_or(0, |i| i + 1);
+        ch.in_source.store(v, Ordering::Relaxed);
+        ch.hit_source.store(v, Ordering::Relaxed);
+        true
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         Some(
             self.controller_entries()

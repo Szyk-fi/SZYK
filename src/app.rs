@@ -279,6 +279,19 @@ pub trait App {
         None
     }
 
+    /// Points audio input `port` (0 = the main one) at AudioBus source
+    /// `source` (None = nothing). An effect answers true; a Rig uses this
+    /// to chain the voice into its effects without the menus.
+    fn set_audio_input(&mut self, _port: usize, _source: Option<usize>) -> bool {
+        false
+    }
+
+    /// Sets up CV lane `lane` as `spec` (CV Tools answers true): a Rig's
+    /// "move a dial" mover.
+    fn set_cv_lane(&mut self, _lane: usize, _spec: &CvLaneSpec) -> bool {
+        false
+    }
+
     fn tick(&mut self, input: &Input);
 
     fn draw(&mut self, fb: &mut FrameBuffer);
@@ -645,6 +658,23 @@ pub struct RoveExtra {
     pub screen: Option<(Vec<u8>, u32, u32)>,
     /// The picture is a touch surface (an XY instrument).
     pub surface: bool,
+}
+
+/// What a Rig asks of one CV lane: its shape, its speed against the clock,
+/// where it goes and how far.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CvLaneSpec {
+    /// A CV Tools source name ("Sine", "Triangle", "S&H", "Smooth Random",
+    /// "Follower", ...).
+    pub shape: String,
+    /// A CV Tools clock multiplier label ("/2", "x1", "x4", ...).
+    pub clock: String,
+    /// ModBus index of the target (an "App: Param" input).
+    pub target: usize,
+    /// Depth 0..1.
+    pub level: f32,
+    /// For a Follower: the AudioBus source to follow.
+    pub follow: Option<usize>,
 }
 
 /// Read-only native presentation of actual instrument state, not a second engine.

@@ -1,0 +1,11 @@
+{
+  "name": "Norns Grid",
+  "voice": "Plaits",
+  "effects": [],
+  "movers": [
+    {
+      "kind": "notes",
+      "app": "Norns"
+    }
+  ]
+}

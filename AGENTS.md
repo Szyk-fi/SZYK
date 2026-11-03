@@ -1815,3 +1815,25 @@ layout (its renderer sizes to the picture). Home's SYSTEM tile is a
 piston, KEYBOARD the piano-key glyph. Branch note: the five commits after
 Studio had landed on `claude/website-deploy`; `main` is fast-forwarded and
 is where work continues.
+
+## Work log: Play and the Rigs
+
+Home's APPS tile is PLAY. It opens a hub with two doors: RIGS and APPS
+(the launcher as before -- every app still runs on its own). A Rig
+(`src/rig.rs`) is one voice, its movers and its effects, saved as JSON
+(presets in `rigs/`, yours in `saves/rigs/`); `rig::apply` makes it true
+on the device: builds the apps, chains the audio (each effect takes the
+stage before it as its input through `App::set_audio_input`, and that
+stage goes quiet in the Mixer, so the chain is an insert), routes the note
+movers to the voice on the NoteBus (built first -- a source without its
+own voices resets its route the first time it is built), and sets CV
+Tools lanes through `App::set_cv_lane`. The pads point at the voice.
+`rig::stop` stops the note movers. Problems are words on the screen
+("Beads is not on this device"), never silence.
+
+The Rig screen (`rig_panel.slint`, shell state `Play`): the chain left to
+right (VOICE → EFFECT → + → OUT), the movers underneath, `+` boxes to add.
+Tap a box to open its app (F1 then reads RIG and comes back); hold a box,
+or F2, to swap it through the picker, which asks what the slot should do
+and lists only the apps that can. F3 runs/stops the movers, knob 2 or the
+chip saves (a preset saves as a copy). Shelved apps are not offered.

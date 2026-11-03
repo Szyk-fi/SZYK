@@ -882,6 +882,15 @@ fn vocoder_band_freqs() -> [f32; VOCODER_BANDS] {
 }
 
 impl App for WarpsApp {
+    /// Port 0 is the carrier, 1 the modulator.
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        let v = source.unwrap_or(crate::audio_bus::NO_SOURCE);
+        match port {
+            0 => { self.params.source_a.store(v, Ordering::Relaxed); true }
+            1 => { self.params.source_b.store(v, Ordering::Relaxed); true }
+            _ => false,
+        }
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         Some(
             self.controller_entries()

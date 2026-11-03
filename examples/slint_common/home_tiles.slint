@@ -10,7 +10,7 @@ component TileIcon {
 
     // Outlined strokes per tile kind.
     property <[string]> outlines: [
-        "M3 3 L11 3 L11 11 L3 11 Z M17 3 L25 3 L25 11 L17 11 Z M3 17 L11 17 L11 25 L3 25 Z M17 17 L25 17 L25 25 L17 25 Z",
+        "M8 4 L23 14 L8 24 Z",
         "M7 3 L21 3 Q25 3 25 7 L25 21 Q25 25 21 25 L7 25 Q3 25 3 21 L3 7 Q3 3 7 3 Z M9.5 16 L9.5 25 M14 16 L14 25 M18.5 16 L18.5 25",
         "M6 3 L6 25 M14 3 L14 25 M22 3 L22 25",
         "M3 6 L25 6 M3 12 L25 12 M3 18 L25 18 M3 24 L25 24",
@@ -63,7 +63,7 @@ export component HomeTiles {
     callback picked(int);
     callback focused(int);
 
-    property <[string]> names: ["APPS", "KEYBOARD", "MIXER", "STUDIO", "PROJECTS", "FILES", "CV TOOLS", "SYSTEM"];
+    property <[string]> names: ["PLAY", "KEYBOARD", "MIXER", "STUDIO", "PROJECTS", "FILES", "CV TOOLS", "SYSTEM"];
     in property <length> gap: 8px;
     in property <length> pad: 18px;
     property <length> tile-w: (root.width - 2 * root.pad - 3 * root.gap) / 4;

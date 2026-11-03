@@ -724,6 +724,11 @@ fn bump(value: &AtomicF32, delta: i32, sensitivity: f32, min: f32, max: f32) {
 }
 
 impl App for BlackHoleApp {
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        if port != 0 { return false; }
+        self.params.source.store(source.unwrap_or(crate::audio_bus::NO_SOURCE), Ordering::Relaxed);
+        true
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         Some(
             self.controller_entries()

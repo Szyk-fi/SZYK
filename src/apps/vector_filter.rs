@@ -263,6 +263,11 @@ impl PlayHost for VectorFilterApp {
     }
 }
 impl App for VectorFilterApp {
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        if port != 0 { return false; }
+        self.p.source.store(source.unwrap_or(NO_SOURCE), Ordering::Relaxed);
+        true
+    }
     fn play_surface(&self) -> bool {
         true
     }

@@ -1,0 +1,22 @@
+{
+  "name": "Plucked Marbles",
+  "voice": "Rings",
+  "effects": [
+    "Clouds",
+    "Umbra"
+  ],
+  "movers": [
+    {
+      "kind": "notes",
+      "app": "Marbles"
+    },
+    {
+      "kind": "dial",
+      "lane": 0,
+      "shape": "Sine",
+      "clock": "/2",
+      "target": "Rings: Position",
+      "depth": 0.3
+    }
+  ]
+}

@@ -417,7 +417,6 @@ pub(crate) mod manifest_contract_tests {
     /// applied by the instrument's own wrapper on its next tick.
     #[test]
     fn a_source_lists_and_edits_the_settings_of_the_instrument_it_plays() {
-        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
         let manifests: Vec<_> = shelved_manifests(&["synth"]);
         let ctx = test_context(Arc::new(ModBus::new()));
         let notes = ctx.get::<NoteBus>();
@@ -444,7 +443,6 @@ pub(crate) mod manifest_contract_tests {
     /// those rows changes the instrument.
     #[test]
     fn a_sources_menu_lists_the_instruments_settings_under_plays() {
-        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
         let manifests: Vec<_> = shelved_manifests(&["hum", "synth"]);
         let ctx = test_context(Arc::new(ModBus::new()));
         let notes = ctx.get::<NoteBus>();

@@ -82,6 +82,7 @@ pub fn render(directory: &str) {
     verify_launcher_touch(&ui, &window);
     verify_play_dial_touch(&ui, &window);
     verify_rove_dial_touch(&ui, &window, directory);
+    verify_play_touch(&ui, &window, directory);
     std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
 }
 fn save(window: &MinimalSoftwareWindow, directory: &str, slug: &str, w: u32, h: u32) {
@@ -249,4 +250,65 @@ fn verify_rove_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, d
     }
     ui.set_rove_split(false);
     println!("Rove dial touch passed (row and split)");
+}
+
+/// Play: the hub's doors, the rigs' tiles, the rig's boxes (tap opens, hold
+/// swaps) and the picker all answer touch; a still of each view is saved.
+fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::{LogicalPosition,platform::{WindowEvent,PointerEventButton}};
+    window.set_size(PhysicalSize::new(800,480));
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(true);
+    let strings=|v:Vec<&str>|->slint::ModelRc<slint::SharedString>{Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into()};
+    let tap=|x:f32,y:f32|{
+        ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(x,y),button:PointerEventButton::Left});
+        ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x,y),button:PointerEventButton::Left});
+    };
+    let draw=||{ slint::platform::update_timers_and_animations(); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800,480); r.render(px.make_mut_slice(),800); }); };
+    // The hub.
+    ui.set_play_view(1); ui.set_play_sel(0); ui.set_home_total(46); ui.set_play_recent("Plucked Marbles".into());
+    let picked=Rc::new(std::cell::Cell::new(-1)); let sink=picked.clone(); ui.on_play_picked(move |i| sink.set(i));
+    draw(); save(window,directory,"play-hub",800,480);
+    tap(600.,200.); assert_eq!(picked.get(),1,"the APPS door answers a tap");
+    tap(200.,200.); assert_eq!(picked.get(),0,"the RIGS door answers a tap");
+    // The rigs.
+    ui.set_play_view(2);
+    ui.set_rig_names(strings(vec!["Plucked Marbles","FM Keys","Chopped","Orbit Plucks","Turing Bass","Nebula Pad","+ NEW RIG"]));
+    ui.set_rig_chains(strings(vec!["Marbles \u{2192} Rings \u{2192} Clouds \u{2192} Umbra","Dexed \u{2192} Umbra","Chop \u{2192} Vector Filter","Orbit \u{2192} Plaits \u{2192} Beads","Turing Machine \u{2192} Rev2 \u{2192} Natural Gate","Nebula \u{2192} June-60 \u{2192} Clouds","pick a voice first"]));
+    ui.set_rig_tags(strings(vec!["\u{25CF} RUNNING","PRESET","YOURS","PRESET","PRESET","PRESET",""]));
+    ui.set_rig_sel(0);
+    let rig=Rc::new(std::cell::Cell::new(-1)); let sink=rig.clone(); ui.on_rig_picked(move |i| sink.set(i));
+    draw(); save(window,directory,"play-rigs",800,480);
+    tap(400.,100.); assert_eq!(rig.get(),1,"the second rig tile answers a tap");
+    // A rig.
+    ui.set_play_view(3); ui.set_rig_name("Plucked Marbles".into()); ui.set_rig_running(true); ui.set_rig_preset(true); ui.set_rig_status("".into()); ui.set_rig_pads("PADS \u{B7} RINGS".into());
+    let boxes: Vec<RigBox> = vec![
+        RigBox{kind:0,label:"VOICE".into(),title:"Rings".into(),sub:"Modal resonator".into()},
+        RigBox{kind:1,label:"EFFECT 1".into(),title:"Clouds".into(),sub:"Granular texture".into()},
+        RigBox{kind:1,label:"EFFECT 2".into(),title:"Umbra".into(),sub:"Dual delay".into()},
+        RigBox{kind:2,label:"".into(),title:"+ effect".into(),sub:"".into()},
+        RigBox{kind:3,label:"OUT".into(),title:"Mixer 3".into(),sub:"-6.0 dB".into()},
+        RigBox{kind:4,label:"NOTES".into(),title:"Marbles".into(),sub:"Marbles \u{2192} notes".into()},
+        RigBox{kind:4,label:"LFO".into(),title:"CV Tools".into(),sub:"Sine /2 \u{2192} Rings: Position \u{B7} 30%".into()},
+        RigBox{kind:5,label:"".into(),title:"+ add a mover".into(),sub:"".into()},
+    ];
+    ui.set_rig_boxes(Rc::new(slint::VecModel::from(boxes)).into()); ui.set_rig_top(5); ui.set_rig_box_sel(0);
+    let tapped=Rc::new(std::cell::Cell::new(-1)); let sink=tapped.clone(); ui.on_rig_box_picked(move |i| sink.set(i));
+    let held=Rc::new(std::cell::Cell::new(-1)); let sink=held.clone(); ui.on_rig_box_held(move |i| sink.set(i));
+    draw(); save(window,directory,"play-rig",800,480);
+    tap(90.,120.); assert_eq!(tapped.get(),0,"the voice box answers a tap");
+    tap(250.,120.); assert_eq!(tapped.get(),1,"the first effect answers a tap");
+    tap(100.,250.); assert_eq!(tapped.get(),5,"the first mover answers a tap");
+    // The picker.
+    ui.set_play_view(4); ui.set_picker_title("APPS THAT PLAY NOTES \u{B7} INTO RINGS".into());
+    ui.set_picker_kinds(strings(vec!["Play notes","Move a dial","Follow the audio"])); ui.set_picker_kind_sel(0);
+    ui.set_picker_items(strings(vec!["Marbles","Anemone","Turing Machine","Orca","Ledger","Chordsmith","Nebula"]));
+    ui.set_picker_descs(strings(vec!["Random notes with a memory","Orbits that trigger notes","A looping random sequence","Livecoding grid","Tracker","Chords from one pad","Particles that ring notes"]));
+    ui.set_picker_item_sel(0); ui.set_picker_note("The list only shows what fits this slot.".into());
+    let kind=Rc::new(std::cell::Cell::new(-1)); let sink=kind.clone(); ui.on_picker_kind(move |i| sink.set(i));
+    let item=Rc::new(std::cell::Cell::new(-1)); let sink=item.clone(); ui.on_picker_item(move |i| sink.set(i));
+    draw(); save(window,directory,"play-picker",800,480);
+    tap(100.,140.); assert_eq!(kind.get(),1,"the second kind answers a tap");
+    tap(560.,180.); assert_eq!(item.get(),3,"an item answers a tap");
+    ui.set_play_view(0);
+    println!("Play touch passed: hub doors, rig tiles, rig boxes, picker");
 }

@@ -1,0 +1,21 @@
+{
+  "name": "Turing Bass",
+  "voice": "Rev2",
+  "effects": [
+    "Natural Gate"
+  ],
+  "movers": [
+    {
+      "kind": "notes",
+      "app": "Turing Machine"
+    },
+    {
+      "kind": "dial",
+      "lane": 3,
+      "shape": "Square",
+      "clock": "x2",
+      "target": "Rev2: A Cutoff",
+      "depth": 0.4
+    }
+  ]
+}
