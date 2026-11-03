@@ -923,7 +923,7 @@ impl App for LedgerApp {
         }
         let fxhelp = match self.cur_field {
             2 | 3 => format!("FX {}: {}", FX[self.cell_at_cursor().fx as usize % FX.len()].0, FX[self.cell_at_cursor().fx as usize % FX.len()].1),
-            _ => "pads: notes  up/down: rows (SELECT: field)  left/right: value (hold SELECT: clear)".into(),
+            _ => "pads: notes  up/down: rows (SELECT: field)  left/right: value (L1+SELECT: clear)".into(),
         };
         Text::new(&fxhelp, Point::new(16, 340), dim).draw(f).ok();
     }
@@ -1020,7 +1020,7 @@ impl App for LedgerApp {
             col_x,
             highlight,
             footer: if self.kit.menu {
-                "U/D rows · SELECT field · L/R value · hold SELECT clear\npads enter notes · T M H D R P N effects".into()
+                "U/D rows · SELECT field · L/R value · L1+SELECT clear\npads enter notes · T M H D R P N effects".into()
             } else {
                 "pads 1-8 mute  9-16: LOOP4 LOOP2 LOOP1 REV OCT+ OCT- HALF DARK".into()
             },

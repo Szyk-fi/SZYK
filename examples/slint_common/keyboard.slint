@@ -1,0 +1,70 @@
+// A generic on-screen keyboard overlay. It only draws what src/keyboard.rs
+// says (title, text, keys with their focus) and reports which key was
+// tapped; the logic, the D-pad and the submit/cancel decisions live in Rust.
+// Any text field can use it: set `title`, `text`, `keys`, handle `key-tapped`.
+
+export struct KbCell {
+    label: string,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    focus: bool,
+    kind: int,
+    on: bool,
+}
+
+export component NameKeyboard inherits Rectangle {
+    in property <string> title: "";
+    in property <string> text: "";
+    in property <int> max-len: 16;
+    in property <[KbCell]> keys;
+    in property <color> ink: #FFFFFF;
+    in property <color> accent: #FFDA8A;
+    in property <color> paper: #000000;
+    callback key-tapped(int);
+
+    background: root.paper;
+    property <length> pad-x: 16px;
+    property <length> pad-top: 92px;
+    property <length> area-w: root.width - 2 * root.pad-x;
+    property <length> area-h: root.height - root.pad-top - 12px;
+
+    Text {
+        x: root.pad-x; y: 8px; width: root.area-w; height: 20px;
+        text: root.title; color: root.ink.with-alpha(0.7);
+        font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700;
+    }
+    // What has been typed so far, with the cursor after it.
+    Rectangle {
+        x: root.pad-x; y: 30px; width: root.area-w; height: 48px;
+        border-width: 1px; border-color: root.accent; border-radius: 6px;
+        Text {
+            x: 12px; width: parent.width - 90px; height: parent.height;
+            text: root.text + "_"; color: root.ink; vertical-alignment: center; overflow: elide;
+            font-family: "JetBrains Mono"; font-size: 24px; font-weight: 700;
+        }
+        Text {
+            x: parent.width - 76px; width: 64px; height: parent.height;
+            text: "\{root.text.character-count}/\{root.max-len}"; color: root.ink.with-alpha(0.55);
+            horizontal-alignment: right; vertical-alignment: center;
+            font-family: "JetBrains Mono"; font-size: 12px;
+        }
+    }
+    for k[i] in root.keys : Rectangle {
+        x: root.pad-x + k.x * root.area-w + 2px;
+        y: root.pad-top + k.y * root.area-h + 2px;
+        width: k.w * root.area-w - 4px;
+        height: k.h * root.area-h - 4px;
+        border-radius: 6px; border-width: k.focus ? 2px : 1px;
+        border-color: k.focus ? root.accent : root.ink.with-alpha(0.3);
+        background: k.focus ? root.accent : (k.on || k.kind == 5) ? root.accent.with-alpha(0.25) : transparent;
+        Text {
+            text: k.label; width: parent.width; height: parent.height;
+            horizontal-alignment: center; vertical-alignment: center;
+            color: k.focus ? root.paper : root.ink;
+            font-family: "JetBrains Mono"; font-size: k.kind == 0 ? 20px : 14px; font-weight: 700;
+        }
+        TouchArea { clicked => { root.key-tapped(i); } }
+    }
+}

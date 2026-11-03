@@ -83,6 +83,8 @@ pub fn render(directory: &str) {
     verify_play_dial_touch(&ui, &window);
     verify_rove_dial_touch(&ui, &window, directory);
     verify_play_touch(&ui, &window, directory);
+    verify_keyboard_touch(&ui, &window, directory);
+    verify_controls_touch(&ui, &window, directory);
     std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
 }
 fn save(window: &MinimalSoftwareWindow, directory: &str, slug: &str, w: u32, h: u32) {
@@ -370,4 +372,152 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     ui.set_on_home(true); ui.set_active_kind(0);
     ui.set_play_view(0);
     println!("Play touch passed: patch map tabs, boxes, drag, port drag and tap, cable cross, delete, zoom rows, source picks, bar");
+}
+
+/// The on-screen keyboard on the Patch map: NAME opens it, keys type by touch
+/// and by the D-pad, DEL removes, OK names the patch (and it survives a save),
+/// CANCEL and L1 + click leave the name alone.
+fn verify_keyboard_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::{LogicalPosition, Model, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_play_view(5);
+    let tap = |x: f32, y: f32| {
+        ui.window().dispatch_event(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+        ui.window().dispatch_event(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    };
+    let draw = || { slint::platform::update_timers_and_animations(); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); }); };
+    let m = Rc::new(RefCell::new(MapUi::new()));
+    m.borrow_mut().book.patches = vec![patch::Patch::new("Drift"), patch::Patch::new("Pulse")];
+    { let m = Rc::clone(&m); ui.on_kb_tapped(move |i| m.borrow_mut().pending.push(MapEvent::Kb(i.max(0) as usize))); }
+    let named = Rc::new(std::cell::Cell::new(false));
+    { let n = named.clone(); ui.on_map_rename(move || n.set(true)); }
+    let idle = MapNav { dx: 0, dy: 0, press: false, cancel: false };
+    let step = |nav: MapNav| { let mut mm = m.borrow_mut(); kb_frame(ui, &mut mm, &nav) };
+    let name_of = |i: usize| m.borrow().book.patches[i].name.clone();
+    // Touch a key by its label: find where it sits by tapping until the keyboard reports that key.
+    let touch_key = |label: &str| {
+        let index = ui.get_kb_keys().iter().position(|c| c.label.as_str().eq_ignore_ascii_case(label)).unwrap_or_else(|| panic!("no key {label}"));
+        for y in (40..470).step_by(5) {
+            for x in (20..790).step_by(10) {
+                m.borrow_mut().pending.clear();
+                tap(x as f32, y as f32);
+                if matches!(m.borrow().pending.last(), Some(MapEvent::Kb(i)) if *i == index) { return step(MapNav { ..idle }); }
+            }
+        }
+        panic!("key {label} cannot be tapped");
+    };
+    let open = |tab: usize| {
+        named.set(false);
+        let mut hit = false;
+        'scan: for x in (60..790).step_by(8) { tap(x as f32, 56.); if named.get() { hit = true; break 'scan; } }
+        assert!(hit, "the NAME button answers a tap");
+        let mut mm = m.borrow_mut();
+        mm.tab = tab;
+        start_rename(&mut mm, tab);
+        kb_frame(ui, &mut mm, &idle);
+        drop(mm);
+        draw();
+        assert!(ui.get_kb_open(), "NAME opens the keyboard");
+    };
+    // Touch: clear "Drift", type "Mist" + a stray key, DEL it, OK.
+    ui.set_map_tabs(Rc::new(slint::VecModel::from(vec![slint::SharedString::from("Drift"), "Pulse".into()])).into());
+    open(0);
+    assert_eq!(ui.get_kb_text().as_str(), "Drift", "the keyboard starts from the current name");
+    for _ in 0..5 { touch_key("DEL"); }
+    assert_eq!(ui.get_kb_text().as_str(), "");
+    for c in ["m", "i", "s", "t", "z"] { touch_key(c); }
+    assert_eq!(ui.get_kb_text().as_str(), "Mistz", "a capital first, then lower case");
+    touch_key("DEL");
+    assert_eq!(ui.get_kb_text().as_str(), "Mist");
+    draw(); save(window, directory, "name-keyboard", 800, 480);
+    assert_eq!(name_of(0), "Drift", "nothing is applied until OK");
+    let out = touch_key("OK");
+    assert_eq!(out, Some(keyboard::Outcome::Submit("Mist".into())));
+    assert_eq!(name_of(0), "Mist", "OK names the patch");
+    assert!(!ui.get_kb_open());
+    // The name is in the patch file, not only on screen.
+    let dir = std::env::temp_dir().join(format!("portamax-kb-{}", std::process::id()));
+    m.borrow_mut().book.save_in(0, &dir).unwrap();
+    assert_eq!(patch::PatchBook::load_from(&dir).patches[0].name, "Mist", "the name persists");
+    let _ = std::fs::remove_dir_all(&dir);
+    // Touch: CANCEL leaves the name.
+    open(1);
+    for c in ["z", "z"] { touch_key(c); }
+    assert_eq!(touch_key("CANCEL"), Some(keyboard::Outcome::Cancel));
+    assert_eq!(name_of(1), "Pulse", "cancel keeps the old name");
+    assert!(!ui.get_kb_open());
+    // Hardware: D-pad moves, centre click types, then to OK and click.
+    open(1);
+    let key_press = MapNav { press: true, ..idle };
+    step(key_press);
+    assert_eq!(ui.get_kb_text().as_str(), "Pulseq", "centre click types the highlighted key (Q)");
+    step(MapNav { dx: 1, ..idle });
+    step(MapNav { dy: -1, ..idle }); // up to the digits
+    step(MapNav { dy: -1, ..idle }); // and on round to the bottom row
+    let bottom = ui.get_kb_keys().iter().position(|c| c.focus).map(|i| ui.get_kb_keys().row_data(i).unwrap().label.to_string());
+    assert!(matches!(bottom.as_deref(), Some("CANCEL") | Some("SPACE") | Some("OK")), "up past the digits wraps to the bottom row, got {bottom:?}");
+    let mut guard = 0;
+    while ui.get_kb_keys().iter().find(|c| c.focus).map(|c| c.label.to_string()).as_deref() != Some("OK") && guard < 4 { step(MapNav { dx: 1, ..idle }); guard += 1; }
+    assert_eq!(step(key_press), Some(keyboard::Outcome::Submit("Pulseq".into())));
+    assert_eq!(name_of(1), "Pulseq");
+    // Hardware: L1 + click cancels.
+    open(1);
+    step(key_press);
+    assert_eq!(step(MapNav { cancel: true, ..idle }), Some(keyboard::Outcome::Cancel));
+    assert_eq!(name_of(1), "Pulseq", "L1 + click leaves the name alone");
+    ui.set_play_view(0);
+    println!("Keyboard touch passed: NAME opens, touch and D-pad type, DEL, OK names and persists, CANCEL and L1 + click keep the name");
+}
+
+/// The Controller app's Controls page: the device diagram draws, a tap selects a
+/// control, the MAP button switches Navigate/Play (dimmed controls come alive),
+/// LIST goes back to the action list.
+fn verify_controls_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::{LogicalPosition, Model, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_play_view(0);
+    let tap = |x: f32, y: f32| {
+        ui.window().dispatch_event(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+        ui.window().dispatch_event(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    };
+    let draw = || { slint::platform::update_timers_and_animations(); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); }); };
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    let manifest = manifests.iter().find(|m| m.id == "controller").expect("the Controller app is installed");
+    let (registry, _) = instrument_preview::isolated_registry();
+    let (_, mut app) = registry.build(std::slice::from_ref(manifest)).pop().unwrap();
+    app.on_enter();
+    app.tick(&Input::default());
+    ui.set_active_app_name("Controller".into());
+    let show = |app: &mut Box<dyn App>| { apply_instrument_visual(ui, app.slint_extra()); draw(); };
+    show(&mut app);
+    assert_eq!(ui.get_active_kind(), 48, "the Controller app opens on the device diagram");
+    save(window, directory, "controls-navigate", 800, 480);
+    let touched = Rc::new(std::cell::Cell::new(-1)); { let t = touched.clone(); ui.on_ctl_touched(move |i| t.set(i)); }
+    let index_of = |label: &str| ui.get_ctl_cells().iter().position(|c| c.label.as_str() == label).unwrap_or_else(|| panic!("no control {label}"));
+    // Tap a control by finding where it is drawn.
+    let touch = |app: &mut Box<dyn App>, label: &str| {
+        let i = index_of(label) as i32;
+        for y in (40..400).step_by(4) {
+            for x in (20..790).step_by(6) {
+                touched.set(-1);
+                tap(x as f32, y as f32);
+                if touched.get() == i { app.tick(&Input { board_touch: Some((i, 0x434C, 0)), ..Default::default() }); show(app); return; }
+            }
+        }
+        panic!("{label} cannot be tapped");
+    };
+    let selected = || ui.get_ctl_cells().iter().find(|c| c.sel).map(|c| c.label.to_string()).unwrap_or_default();
+    assert!(ui.get_ctl_cells().iter().filter(|c| c.label.starts_with("Pad ")).count() == 16, "16 pads are drawn");
+    touch(&mut app, "Up");
+    assert_eq!(selected(), "Up", "a tap selects the control");
+    assert!(ui.get_ctl_detail().contains("Up"), "and its action is shown: {}", ui.get_ctl_detail());
+    let l1 = ui.get_ctl_cells().iter().find(|c| c.label.as_str() == "L1").map(|c| c.dim);
+    assert_eq!(l1, Some(true), "L1 is dimmed in the Navigate map");
+    touch(&mut app, "MAP: NAVIGATE");
+    assert_eq!(ui.get_ctl_legend().as_str().split(' ').next(), Some("Play"), "one tap on MAP switches to the Play map");
+    assert!(ui.get_ctl_cells().iter().all(|c| !c.dim), "every control is live in the Play map");
+    save(window, directory, "controls-play", 800, 480);
+    touch(&mut app, "< LIST");
+    assert_eq!(ui.get_active_kind(), 39, "LIST returns to the action list");
+    println!("Controls touch passed: diagram, tap selects, MAP switches, LIST goes back");
 }

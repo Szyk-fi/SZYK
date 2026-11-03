@@ -1008,7 +1008,7 @@ impl<M: Module> App for MiApp<M> {
                 Rectangle::new(Point::new(x0, y + 1), Size::new(w as u32, 8)).into_styled(PrimitiveStyle::with_fill(accent)).draw(fb).ok();
             }
         }
-        let hint = if self.kit.menu { "U/D: browse   L/R: change   hold SELECT: reset   R1: play" } else { self.m.hint() };
+        let hint = if self.kit.menu { "U/D: browse   L/R: change   L1+SELECT: reset   R1: play" } else { self.m.hint() };
         Text::new(hint, Point::new(16, 337), small).draw(fb).ok();
     }
 }

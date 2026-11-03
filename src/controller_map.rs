@@ -13,7 +13,7 @@
 //!
 //! Both defaults follow the control contract (docs/CONTROL_CONTRACT.md) and
 //! agree with each other: D-pad up/down browse, left/right change a value,
-//! the touchpad click is SELECT (tap to select, hold half a second to reset,
+//! the touchpad click is SELECT (tap to select, L1 + tap to reset,
 //! exactly like the device's D-pad centre), the PS button is Home. The right
 //! stick is the device's joystick (the left stick is unused: it is broken on
 //! the test controller), L2 and R2 are unbound, and the four face buttons
@@ -225,7 +225,7 @@ impl Action {
             Action::Pad(i) => format!("Pad {}", i + 1),
             Action::F(i) => format!("F{}", i + 1),
             Action::Home => "Home".into(),
-            Action::Select => "Select (tap) / Reset (hold)".into(),
+            Action::Select => "Select (tap) / Reset (L1 + tap)".into(),
             Action::Reset => "Reset only (knob 2 press)".into(),
             Action::NavUp => "Up (row / browse)".into(),
             Action::NavDown => "Down (row / browse)".into(),
@@ -426,8 +426,6 @@ const PRESS_THRESHOLD: f32 = 0.5;
 /// Analog stick dead zone: sticks rest slightly off-centre.
 const ANALOG_DEADZONE: f32 = 0.08;
 /// Repeat timing for held navigation, matching the on-screen D-pad.
-/// Holding SELECT this long resets instead of selecting.
-const SELECT_HOLD: Duration = Duration::from_millis(500);
 const REPEAT_DELAY: Duration = Duration::from_millis(250);
 const REPEAT_EVERY: Duration = Duration::from_millis(100);
 
@@ -446,8 +444,8 @@ pub struct Mapper {
     next_repeat: Vec<Option<Instant>>,
     /// When each binding went down, for the hold multiplier.
     down_since: Vec<Option<Instant>>,
-    /// When a SELECT binding went down, and whether holding it has
-    /// already fired Reset (so letting go doesn't also "tap").
+    /// When a SELECT binding went down, and whether L1 was held then
+    /// (so letting go resets instead of selecting).
     select_since: Vec<Option<Instant>>,
     select_held: Vec<bool>,
     last_ctx: Option<Context>,
@@ -494,17 +492,14 @@ impl Mapper {
             let released = was && !down;
             self.was_down[i] = down;
             if action == Action::Select {
-                // Like the device's D-pad centre: a tap selects (on release),
-                // holding for half a second resets instead.
+                // Like the device's D-pad centre: a tap selects (on release);
+                // L1 held while you press it resets instead.
                 if edge {
                     self.select_since[i] = Some(now);
-                    self.select_held[i] = false;
-                } else if down && !self.select_held[i] && self.select_since[i].is_some_and(|t| now.duration_since(t) >= SELECT_HOLD) {
-                    self.select_held[i] = true;
-                    c.set_knob2_press();
+                    self.select_held[i] = Element::Button(b::L1).amount(snap) > PRESS_THRESHOLD;
                 } else if released {
-                    if !self.select_held[i] && self.select_since[i].is_some() {
-                        c.set_knob1_press();
+                    if self.select_since[i].is_some() {
+                        if self.select_held[i] { c.set_knob2_press() } else { c.set_knob1_press() }
                     }
                     self.select_since[i] = None;
                 }
@@ -747,7 +742,7 @@ mod tests {
     }
 
     #[test]
-    fn the_touchpad_is_select_tap_to_select_and_hold_to_reset() {
+    fn the_touchpad_is_select_tap_to_select_and_l1_tap_to_reset() {
         for play in [false, true] {
             let (m, c, mut mp) = (ControllerMap::defaults(), ControllerState::new(), Mapper::default());
             c.set_play_surface(play);
@@ -756,16 +751,24 @@ mod tests {
             mp.apply(&m, &press(b::TOUCHPAD), &c, t);
             assert!(!c.take_knob1_press(), "nothing yet on the way down (play: {play})");
             mp.apply(&m, &Snapshot::default(), &c, ms(t, 150));
-            assert!(c.take_knob1_press(), "a quick tap selects, on release (play: {play})");
+            assert!(c.take_knob1_press(), "a tap selects, on release (play: {play})");
             assert!(!c.take_knob2_press());
 
+            // Holding it long no longer resets.
             mp.apply(&m, &press(b::TOUCHPAD), &c, ms(t, 1000));
-            mp.apply(&m, &press(b::TOUCHPAD), &c, ms(t, 1300));
-            assert!(!c.take_knob2_press(), "not yet half a second (play: {play})");
-            mp.apply(&m, &press(b::TOUCHPAD), &c, ms(t, 1520));
-            assert!(c.take_knob2_press(), "held half a second: reset (play: {play})");
-            mp.apply(&m, &Snapshot::default(), &c, ms(t, 1700));
-            assert!(!c.take_knob1_press(), "and letting go afterwards is not also a tap (play: {play})");
+            mp.apply(&m, &press(b::TOUCHPAD), &c, ms(t, 1700));
+            assert!(!c.take_knob2_press(), "a long hold is still just a select (play: {play})");
+            mp.apply(&m, &Snapshot::default(), &c, ms(t, 1800));
+            assert!(c.take_knob1_press());
+
+            // L1 held, then the touchpad: reset, not select.
+            let mut both = press(b::L1);
+            both.buttons[b::TOUCHPAD as usize] = true;
+            mp.apply(&m, &press(b::L1), &c, ms(t, 2000));
+            mp.apply(&m, &both, &c, ms(t, 2020));
+            mp.apply(&m, &press(b::L1), &c, ms(t, 2100));
+            assert!(c.take_knob2_press(), "L1 + tap resets (play: {play})");
+            assert!(!c.take_knob1_press(), "and does not also select (play: {play})");
         }
     }
 

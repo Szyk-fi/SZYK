@@ -1377,6 +1377,32 @@ pub struct ControllerExtra {
     pub buttons: Vec<bool>,
     pub axes: Vec<f32>,
     pub status: String,
+    /// The device diagram page (Controller > Controls), when it is open.
+    pub controls: Option<ControlsView>,
+}
+
+/// One control of the device on the Controls page. Geometry is a fraction of the diagram.
+#[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct ControlCellView {
+    pub label: String,
+    pub bound: String,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub sel: bool,
+    /// Not used in the current map (shown dimmed).
+    pub dim: bool,
+}
+
+#[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct ControlsView {
+    pub cells: Vec<ControlCellView>,
+    pub detail: String,
+    pub unbound: String,
+    pub legend: String,
 }
 
 #[allow(dead_code)] // read by the Slint front end (examples/), not by this binary

@@ -1537,9 +1537,9 @@ impl App for VoltageApp {
         let hint = match rows.get(self.list.selected) {
             _ if !self.kit.menu => "◀▶ DIAL · ▲▼ OCTAVE · R1 MENU".to_string(),
             Some(Row::Group(_)) => "up/down: browse   SELECT: expand/collapse".to_string(),
-            Some(Row::Leaf(Selection::PresetSlot)) => "left/right: browse and load   hold SELECT: undo edits".to_string(),
-            Some(Row::Leaf(Selection::PresetSave)) => "left/right: pick slot   SELECT: save   hold SELECT: clear".to_string(),
-            Some(Row::Leaf(sel)) => format!("left/right: change {}   hold SELECT: reset", self.leaf_name(*sel)),
+            Some(Row::Leaf(Selection::PresetSlot)) => "left/right: browse and load   L1+SELECT: undo edits".to_string(),
+            Some(Row::Leaf(Selection::PresetSave)) => "left/right: pick slot   SELECT: save   L1+SELECT: clear".to_string(),
+            Some(Row::Leaf(sel)) => format!("left/right: change {}   L1+SELECT: reset", self.leaf_name(*sel)),
             None => String::new(),
         };
         Text::new(&hint, Point::new(16, 337), dim).draw(fb).ok();
@@ -2184,7 +2184,7 @@ mod tests {
         a.edit(Selection::FilterCutoff, 3);
         assert!(a.preset_title().ends_with('*'), "an edited sound is marked");
         a.reset(Selection::PresetSlot);
-        assert!(!a.preset_title().ends_with('*'), "hold SELECT reloads it");
+        assert!(!a.preset_title().ends_with('*'), "L1+SELECT reloads it");
         a.edit(Selection::PresetSlot, -1);
         a.edit(Selection::PresetSlot, -1);
         assert_eq!(a.preset_cursor, NUM_PRESETS - 1, "browsing wraps");

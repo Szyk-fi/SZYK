@@ -40,6 +40,8 @@ mod modbus;
 mod note_bus;
 mod midi_devices;
 mod io_cards;
+#[allow(dead_code)] // used by the Slint front end (examples/)
+mod keyboard;
 mod os;
 mod paramlist;
 mod plaits_ffi;

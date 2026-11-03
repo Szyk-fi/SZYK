@@ -84,6 +84,8 @@ mod contract;
 mod patch;
 #[path = "../src/patch_map.rs"]
 mod patch_map;
+#[path = "../src/keyboard.rs"]
+mod keyboard;
 #[path = "../src/paramlist.rs"]
 mod paramlist;
 #[path = "../src/plaits_ffi.rs"]
@@ -183,7 +185,7 @@ fn home_tile_hint(tile: usize, installed: usize) -> String {
         4 => "PROJECTS \u{B7} SD CARD / PROJECTS".into(),
         5 => "FILES \u{B7} THE SD CARD".into(),
         6 => "CV TOOLS \u{B7} CV OUT, ORNAMENTS & CRIMES".into(),
-        _ => "SYSTEM \u{B7} AUDIO, CONTROLLERS, PREFERENCES".into(),
+        _ => "SYSTEM \u{B7} SELECT: SETTINGS \u{B7} L1 + SELECT: CONTROLS (WHAT EVERY BUTTON DOES)".into(),
     }
 }
 
@@ -231,6 +233,8 @@ slint::slint! {
     import { LauncherPanel } from "slint_common/launcher_panel.slint";
     import { HomeTiles } from "slint_common/home_tiles.slint";
     import { MapPanel, MapBox, MapCable, MapRow } from "slint_common/map_panel.slint";
+    import { NameKeyboard, KbCell } from "slint_common/keyboard.slint";
+    import { ControlsPanel, CtlCell } from "slint_common/controls_panel.slint";
     import { RoveScreen } from "slint_common/rove_screen.slint";
     import { MixerBoard } from "slint_common/mixer_board.slint";
     import { RetroPanel } from "slint_common/retro_panel.slint";
@@ -362,6 +366,12 @@ slint::slint! {
         callback map-box-dragged(int, length, length); callback map-box-tapped(int); callback map-box-held(int);
         callback map-zoom-back(); callback map-row-tapped(int); callback map-row-held(int);
         callback map-choice-picked(int); callback map-choices-cancel();
+        // The on-screen keyboard (slint_common/keyboard.slint), driven by src/keyboard.rs.
+        in-out property <bool> kb-open: false;
+        in-out property <string> kb-title: "";
+        in-out property <string> kb-text: "";
+        in-out property <[KbCell]> kb-keys: [];
+        callback kb-tapped(int);
         in-out property <int> home-tile: 0;
         callback home-tile-picked(int); callback home-tile-focused(int);
         in-out property <int> home-selected: 0;
@@ -956,6 +966,12 @@ slint::slint! {
         in property <[bool]> ctl-buttons;
         in property <[float]> ctl-axes;
         in property <string> ctl-status;
+        // The Controls page (active-kind 48): the device diagram.
+        in property <[CtlCell]> ctl-cells;
+        in property <string> ctl-detail;
+        in property <string> ctl-unbound;
+        in property <string> ctl-legend;
+        callback ctl-touched(int);
         // --- Shared play column (src/play_kit.rs), in place of the list. ---
         in property <bool> pc-active;
         in property <string> pc-layer;
@@ -1242,7 +1258,7 @@ slint::slint! {
             }
             // Anemone keeps its dedicated orbital layout; all other apps use
             // the shared parameter rail with their own ink, paper, and accent.
-            if !root.on-home && root.active-kind != 47 && root.active-kind != 22 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && !root.pc-active : ParamListColumn {
+            if !root.on-home && root.active-kind != 47 && root.active-kind != 22 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && root.active-kind != 48 && !root.pc-active : ParamListColumn {
                 width: root.active-kind == 0 ? parent.width - 36px : max(278px, (root.display-width - 56px) * 0.48);
                 wide: root.active-kind == 0;
                 row-names: root.row-names;
@@ -1316,6 +1332,12 @@ slint::slint! {
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 pad-name: root.ctl-name; connected: root.ctl-connected; map: root.ctl-map; learning: root.ctl-learning;
                 buttons: root.ctl-buttons; axes: root.ctl-axes; status: root.ctl-status;
+            }
+            if !root.on-home && root.active-kind == 48 : ControlsPanel {
+                width: parent.width - 36px;
+                ink: root.live-ink; accent: root.accent; paper: root.live-bg;
+                cells: root.ctl-cells; detail: root.ctl-detail; unbound: root.ctl-unbound; legend: root.ctl-legend; status: root.ctl-status; learning: root.ctl-learning;
+                cell-tapped(i) => { root.ctl-touched(i); }
             }
             if !root.on-home && root.active-kind == 42 : AtlasPanel {
                 width: max(306px, (root.display-width - 56px) * 0.52);
@@ -3801,6 +3823,13 @@ slint::slint! {
                 }
             }
         }
+        // The on-screen keyboard covers the screen while a text field is being edited.
+        if root.kb-open && !root.splash-active : NameKeyboard {
+            y: 0px; width: root.display-width; height: root.body-height;
+            title: root.kb-title; text: root.kb-text; keys: root.kb-keys;
+            ink: root.live-ink; accent: root.accent; paper: root.live-bg;
+            key-tapped(i) => { root.kb-tapped(i); }
+        }
         // Cover the complete display, including the title and footer. The
         // launcher is not instantiated during boot, so no rows can bleed out.
         if root.splash-active : Rectangle {
@@ -4108,14 +4137,15 @@ struct Play {
 }
 
 #[derive(Clone, Debug)]
-enum MapEvent { LinkMove(usize, usize, bool, f32, f32), LinkDrop(usize, usize, bool, f32, f32, bool), CableTap(usize), DeletePatch, Tab(usize), NewPatch, AddApp, Rename, Drag(usize, f32, f32), Tap(usize), Hold(usize), Back, Row(usize), RowHold(usize), Choice(usize), Cancel }
+enum MapEvent { LinkMove(usize, usize, bool, f32, f32), LinkDrop(usize, usize, bool, f32, f32, bool), CableTap(usize), DeletePatch, Tab(usize), NewPatch, AddApp, Rename, Kb(usize), Drag(usize, f32, f32), Tap(usize), Hold(usize), Back, Row(usize), RowHold(usize), Choice(usize), Cancel }
 
-enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), Rename(String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Add(String) }
+enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Add(String) }
 
 const PATCH_NAMES: [&str; 24] = ["Drift", "Pulse", "Bloom", "Tide", "Ember", "Haze", "Echo", "Moss", "Dusk", "Flint", "Orbit", "Reed", "Slate", "Fern", "Glow", "Wisp", "Cinder", "Lumen", "Marsh", "Prism", "Quill", "Rift", "Sable", "Thorn"];
 
 /// What the hardware did this frame: the D-pad and its centre button.
-struct MapNav { dx: i32, dy: i32, press: bool }
+#[derive(Clone, Copy)]
+struct MapNav { dx: i32, dy: i32, press: bool, cancel: bool }
 
 /// Turns the pure plan into what the screen offers next.
 enum Next { Link(patch::Link), Pick(String, Vec<(String, MapPick)>) }
@@ -4176,6 +4206,8 @@ struct MapUi {
     /// Per link: how far along its cable the pulses are, and the last value seen.
     pulse: std::collections::HashMap<usize, (f32, f32)>,
     pulse_at: std::time::Instant,
+    /// The on-screen keyboard while a name is being typed.
+    kb: Option<keyboard::Keyboard>,
 }
 
 impl MapUi {
@@ -4184,9 +4216,60 @@ impl MapUi {
             book: patch::PatchBook { patches: Vec::new() }, tab: 0, ports: Default::default(), cats: Default::default(), zoom: None, choices: Vec::new(),
             choices_title: String::new(), pending: Vec::new(), status: String::new(), ready: false, dirty: None,
             boxes: Rc::new(slint::VecModel::default()), cables_key: String::new(), rows_key: String::new(), preview: None, fbox: 0, frow: 0, fchoice: 0, had_choices: false,
-            cable_model: Rc::new(slint::VecModel::default()), pulse: Default::default(), pulse_at: std::time::Instant::now(),
+            cable_model: Rc::new(slint::VecModel::default()), pulse: Default::default(), pulse_at: std::time::Instant::now(), kb: None,
         }
     }
+}
+
+/// NAME was pressed: type the patch's name on the on-screen keyboard.
+fn start_rename(m: &mut MapUi, tab: usize) {
+    if let Some(p) = m.book.patches.get(tab) {
+        m.kb = Some(keyboard::Keyboard::new(&format!("NAME {}", p.name.to_uppercase()), &p.name, keyboard::NAME_MAX));
+    }
+}
+
+/// A finished name goes on the open patch and is saved (the map saves a dirty patch shortly after).
+fn rename_patch(m: &mut MapUi, tab: usize, name: &str) {
+    if let Some(p) = m.book.patches.get_mut(tab) {
+        p.name = name.to_string();
+        m.dirty = Some(std::time::Instant::now());
+    }
+}
+
+/// One frame of the keyboard: taps and the D-pad press keys, the screen shows the result.
+/// Centre click types the highlighted key; `cancel` (L1 + click) or the CANCEL key leaves.
+/// Returns the outcome when it ended (a submitted name is already on the patch).
+fn kb_frame(ui: &LiveHomeScreen, m: &mut MapUi, nav: &MapNav) -> Option<keyboard::Outcome> {
+    use keyboard::Outcome;
+    let Some(kb) = m.kb.as_mut() else { ui.set_kb_open(false); return None };
+    let mut out = None;
+    for e in std::mem::take(&mut m.pending) {
+        match e {
+            MapEvent::Kb(i) if out.is_none() => { let o = kb.tap(i); if o != Outcome::Typing { out = Some(o); } }
+            MapEvent::Back | MapEvent::Cancel => out = Some(Outcome::Cancel),
+            _ => {}
+        }
+    }
+    if out.is_none() {
+        if nav.cancel { out = Some(Outcome::Cancel); }
+        else {
+            if nav.dx != 0 || nav.dy != 0 { kb.nav(nav.dx, nav.dy); }
+            if nav.press { let o = kb.press_focused(); if o != Outcome::Typing { out = Some(o); } }
+        }
+    }
+    if let Some(o) = out {
+        m.kb = None;
+        ui.set_kb_open(false);
+        if let Outcome::Submit(name) = &o { let tab = m.tab; rename_patch(m, tab, name); }
+        return Some(o);
+    }
+    let kb = m.kb.as_ref().unwrap();
+    ui.set_kb_title(kb.title.as_str().into());
+    ui.set_kb_text(kb.text().into());
+    let cells: Vec<KbCell> = kb.cells().into_iter().map(|c| KbCell { label: c.label.into(), x: c.x, y: c.y, w: c.w, h: c.h, focus: c.focus, kind: c.kind, on: c.on }).collect();
+    ui.set_kb_keys(Rc::new(slint::VecModel::from(cells)).into());
+    ui.set_kb_open(true);
+    None
 }
 
 /// One frame of the map: take the touches, change the patch, make it true on
@@ -4209,6 +4292,8 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
     }
     let n = m.book.patches.len();
     m.tab = m.tab.min(n - 1);
+    // While a name is being typed the keyboard has the D-pad and every touch.
+    let nav = if m.kb.is_some() { kb_frame(ui, m, &nav); MapNav { dx: 0, dy: 0, press: false, cancel: false } } else { ui.set_kb_open(false); nav };
     let hide: Vec<String> = roles.manifests.iter().filter(|x| x.category == "system").map(|x| x.name.clone()).collect();
     // The hardware: the D-pad does what a finger does.
     {
@@ -4304,11 +4389,8 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                 m.choices_title = format!("DELETE {}?", name.to_uppercase());
                 m.choices = vec![(format!("DELETE {}", name.to_uppercase()), MapPick::DeletePatch), ("KEEP IT".into(), MapPick::Nothing)];
             }
-            MapEvent::Rename => {
-                let used: Vec<String> = m.book.patches.iter().map(|p| p.name.clone()).collect();
-                m.choices_title = format!("NAME {}", m.book.patches[tab].name.to_uppercase());
-                m.choices = PATCH_NAMES.iter().filter(|x| !used.iter().any(|u| u == *x)).map(|x| (x.to_string(), MapPick::Rename(x.to_string()))).collect();
-            }
+            MapEvent::Rename => start_rename(m, tab),
+            MapEvent::Kb(_) => {}
             MapEvent::AddApp => {
                 let hide_refs: Vec<&str> = hide.iter().map(|x| x.as_str()).collect();
                 let names = patch_map::addable(&m.ports, &m.book.patches[tab], &hide_refs);
@@ -4383,7 +4465,6 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                         m.choices_title = format!("{} \u{25B8} {}: WHICH DIAL?", patch_map::short(&source, "").to_uppercase(), dst.to_uppercase());
                         m.choices = targets.iter().map(|t| (patch_map::short(t, &dst), MapPick::Link(patch::Link::Mod { source: source.clone(), target: t.clone(), depth: 0.5, lane: 0 }))).collect();
                     }
-                    MapPick::Rename(name) => { m.book.patches[tab].name = name; }
                     MapPick::DeletePatch => {
                         let gone = m.book.patches[tab].links.clone();
                         for l in gone.iter().rev() { patch::release_link(l, &[], apps, w); }
@@ -6168,7 +6249,14 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_pulsar_status(p.status.into());
                 }
                 app::SlintExtra::Controller(c) => {
-                    ui.set_active_kind(39);
+                    ui.set_active_kind(if c.controls.is_some() { 48 } else { 39 });
+                    if let Some(v) = &c.controls {
+                        let cells: Vec<CtlCell> = v.cells.iter().map(|x| CtlCell { label: x.label.as_str().into(), bound: x.bound.as_str().into(), x: x.x, y: x.y, w: x.w, h: x.h, sel: x.sel, dim: x.dim }).collect();
+                        ui.set_ctl_cells(Rc::new(slint::VecModel::from(cells)).into());
+                        ui.set_ctl_detail(v.detail.as_str().into());
+                        ui.set_ctl_unbound(v.unbound.as_str().into());
+                        ui.set_ctl_legend(v.legend.as_str().into());
+                    }
                     ui.set_ctl_name(c.name.into());
                     ui.set_ctl_connected(c.connected);
                     ui.set_ctl_map(c.map.to_uppercase().into());
@@ -6493,6 +6581,15 @@ fn main() {
     let pending_board: Rc<RefCell<Option<(usize, (i32, i32, i32))>>> = Rc::new(RefCell::new(None));
     let board_for_callback = Rc::clone(&pending_board);
     let active_for_board = Rc::clone(&active);
+    // A tap on the Controller app's device diagram (Controls page): same hand-off as the Mixer
+    // board, tagged 0x434C so the app can tell it apart (apps::controller_setup::CTL_TOUCH).
+    {
+        let board = Rc::clone(&pending_board);
+        let active_for_ctl = Rc::clone(&active);
+        ui.on_ctl_touched(move |i| {
+            if let Some(idx) = *active_for_ctl.borrow() { *board.borrow_mut() = Some((idx, (i, 0x434C, 0))); }
+        });
+    }
     ui.on_mixer_touched(move |c, d, a| {
         if let Some(idx) = *active_for_board.borrow() {
             *board_for_callback.borrow_mut() = Some((idx, (c, d, a)));
@@ -6626,6 +6723,7 @@ fn main() {
         let m = Rc::clone(&mapui); ui.on_map_new_patch(move || m.borrow_mut().pending.push(MapEvent::NewPatch));
         let m = Rc::clone(&mapui); ui.on_map_add_app(move || m.borrow_mut().pending.push(MapEvent::AddApp));
         let m = Rc::clone(&mapui); ui.on_map_rename(move || m.borrow_mut().pending.push(MapEvent::Rename));
+    { let m = Rc::clone(&mapui); ui.on_kb_tapped(move |i| m.borrow_mut().pending.push(MapEvent::Kb(i.max(0) as usize))); }
         let m = Rc::clone(&mapui); ui.on_map_delete_patch(move || m.borrow_mut().pending.push(MapEvent::DeletePatch));
         let m = Rc::clone(&mapui); ui.on_map_link_move(move |i, k, inp, x, y| m.borrow_mut().pending.push(MapEvent::LinkMove(i.max(0) as usize, k.max(0) as usize, inp, x, y)));
         let m = Rc::clone(&mapui); ui.on_map_link_drop(move |i, k, inp, x, y, far| m.borrow_mut().pending.push(MapEvent::LinkDrop(i.max(0) as usize, k.max(0) as usize, inp, x, y, far)));
@@ -7085,13 +7183,13 @@ fn main() {
                 match p.view {
                     PlayView::Map => {
                         let mut leave = false;
-                        { let mut m = map_for_timer.borrow_mut(); map_frame(&ui, &mut m, &p.roles, &mut apps_ref, &wiring, &mut open_app, &mut leave, MapNav { dx, dy: navigation.signum(), press: press1 }); }
+                        { let mut m = map_for_timer.borrow_mut(); map_frame(&ui, &mut m, &p.roles, &mut apps_ref, &wiring, &mut open_app, &mut leave, MapNav { dx, dy: navigation.signum(), press: press1, cancel: press2 }); }
                         if leave { p.view = PlayView::Off; }
                     }
                     PlayView::Off => {}
                 }
                 ui.set_play_view(match p.view { PlayView::Off => 0, PlayView::Map => 5 });
-                ui.set_hint_text("\u{25C0}\u{25B6} CHOOSE \u{B7} SELECT OPEN \u{B7} F1 HOME".into());
+                ui.set_hint_text(if map_for_timer.borrow().kb.is_some() { "\u{25C0}\u{25B6}\u{25B2}\u{25BC} KEY \u{B7} SELECT TYPE \u{B7} L1 + SELECT CANCEL" } else { "\u{25C0}\u{25B6} CHOOSE \u{B7} SELECT OPEN \u{B7} F1 HOME" }.into());
                 drop(p);
                 // Opening an app from the rig.
                 if let Some(name) = open_app {
@@ -7113,6 +7211,10 @@ fn main() {
                 ui.set_home_tile(sel as i32);
                 ui.set_home_total(names_all.len() as i32);
                 ui.set_hint_text(home_tile_hint(sel, names_all.len()).into());
+                // L1 + click anywhere on Home: the Controls page (device diagram, bindings).
+                if pick.is_none() && press2 {
+                    if let Some(idx) = apps_ref.iter().position(|(n, _)| n == "Controller") { apps_ref[idx].1.on_enter(); ui.set_active_app_name(apps_ref[idx].0.as_str().into()); *active_for_timer.borrow_mut() = Some(idx); browser.visit(idx); }
+                }
                 if let Some(tile) = pick {
                     match home_tile_action(tile) {
                         HomeTileAction::Play => { play_for_timer.borrow_mut().view = PlayView::Map; }

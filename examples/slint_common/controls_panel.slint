@@ -1,0 +1,65 @@
+// The Controls page of the Controller app: the device drawn as it is, each
+// control labelled with what it does in the current map and the gamepad
+// element bound to it. Tap a control to select it, tap it again to learn a
+// new binding. All text comes from the app (Action::name + the live map).
+
+export struct CtlCell {
+    label: string,
+    bound: string,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    sel: bool,
+    dim: bool,
+}
+
+export component ControlsPanel inherits Rectangle {
+    in property <[CtlCell]> cells;
+    in property <string> detail;
+    in property <string> unbound;
+    in property <string> legend;
+    in property <string> status;
+    in property <string> learning;
+    in property <color> ink: #FFFFFF;
+    in property <color> accent: #FFDA8A;
+    in property <color> paper: #000000;
+    callback cell-tapped(int);
+
+    property <length> area-h: root.height - 78px;
+
+    for c[i] in root.cells : Rectangle {
+        x: c.x * root.width + 2px;
+        y: c.y * root.area-h + 2px;
+        width: c.w * root.width - 4px;
+        height: c.h * root.area-h - 4px;
+        border-radius: 5px;
+        border-width: c.sel ? 2px : 1px;
+        border-color: c.sel ? root.accent : root.ink.with-alpha(c.dim ? 0.15 : 0.4);
+        background: c.sel ? root.accent : transparent;
+        VerticalLayout {
+            padding: 2px; spacing: 0px; alignment: center;
+            Text {
+                text: c.label; horizontal-alignment: center; overflow: elide;
+                color: c.sel ? root.paper : root.ink.with-alpha(c.dim ? 0.4 : 1.0);
+                font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700;
+            }
+            if c.bound != "" : Text {
+                text: c.bound; horizontal-alignment: center; overflow: elide;
+                color: c.sel ? root.paper : root.ink.with-alpha(0.65);
+                font-family: "JetBrains Mono"; font-size: 10px;
+            }
+        }
+        TouchArea { clicked => { root.cell-tapped(i); } }
+    }
+    VerticalLayout {
+        y: root.area-h + 2px; height: 74px; spacing: 2px;
+        Text {
+            text: root.learning != "" ? "LEARN " + root.learning + ": press a button or move a stick" : root.detail;
+            color: root.learning != "" ? root.accent : root.ink; wrap: word-wrap; height: 30px;
+            font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700;
+        }
+        Text { text: root.unbound; color: root.ink.with-alpha(0.7); overflow: elide; font-family: "JetBrains Mono"; font-size: 11px; }
+        Text { text: root.status != "" ? root.status : root.legend; color: root.ink.with-alpha(0.55); overflow: elide; font-family: "JetBrains Mono"; font-size: 11px; }
+    }
+}
