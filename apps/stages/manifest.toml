@@ -33,3 +33,8 @@ mod_inputs = [
     "Stages: S6 Slider",
     "Stages: S6 Pot",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Stages: Value",
+    "Stages: Phase",
+]

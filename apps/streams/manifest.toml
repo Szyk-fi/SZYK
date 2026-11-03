@@ -16,3 +16,10 @@ mod_inputs = [
     "Streams: B Response",
     "Streams: B Alternate",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Streams: Gain A",
+    "Streams: Freq A",
+    "Streams: Gain B",
+    "Streams: Freq B",
+]

@@ -335,7 +335,7 @@ pub fn apply(rig: &Rig, apps: &mut [(String, Box<dyn App>)], roles: &Roles, w: &
                     problems.push(format!("{target} is not a dial"));
                     continue;
                 };
-                let spec = CvLaneSpec { shape: shape.clone(), clock: clock.clone(), target: t, level: *depth, follow: None, invert: false };
+                let spec = CvLaneSpec { shape: shape.clone(), clock: clock.clone(), target: t, level: *depth, follow: None, from: None, invert: false };
                 if !apps[cv_idx].1.set_cv_lane(*lane, &spec) {
                     problems.push(format!("lane {} could not be set", lane + 1));
                 }
@@ -349,7 +349,7 @@ pub fn apply(rig: &Rig, apps: &mut [(String, Box<dyn App>)], roles: &Roles, w: &
                     problems.push(format!("{target} cannot follow {voice}"));
                     continue;
                 };
-                let spec = CvLaneSpec { shape: "Follower".into(), clock: "x1".into(), target: t, level: *depth, follow: Some(follow), invert: false };
+                let spec = CvLaneSpec { shape: "Follower".into(), clock: "x1".into(), target: t, level: *depth, follow: Some(follow), from: None, invert: false };
                 if !apps[cv_idx].1.set_cv_lane(*lane, &spec) {
                     problems.push(format!("lane {} could not be set", lane + 1));
                 }

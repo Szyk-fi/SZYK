@@ -97,7 +97,7 @@ impl LazyApp {
         let settings_wanted = self.notes.as_ref().is_some_and(|n| n.settings_wanted(&self.id));
         let grid_wanted = self.grid_client && crate::apps::grid_kit::grid().focus_owner().as_deref() == Some(self.id.as_str());
         let studio_wanted = self.id == "studio" && self.studio.as_ref().is_some_and(|l| l.wanted());
-        let requested=settings_wanted || grid_wanted || studio_wanted || self.bus.requested(&self.id) || self.modbus.as_ref().is_some_and(|m| m.requested(&self.id)) || self.notes.as_ref().is_some_and(|n| n.requested(&self.id));
+        let requested=settings_wanted || grid_wanted || studio_wanted || self.bus.requested(&self.id) || self.modbus.as_ref().is_some_and(|m| m.requested(&self.id) || m.source_requested(&self.id)) || self.notes.as_ref().is_some_and(|n| n.requested(&self.id));
         if requested {self.ensure();}
         let needed = self.instance.as_ref().is_some_and(|app| requested || self.screen_open || self.performance_active || app.running() == Some(true) || app.needs_background_audio()
             || self.last_input.is_some_and(|t| t.elapsed() < Duration::from_secs(5)));

@@ -23,3 +23,13 @@ mod_inputs = [
     "Marbles: Deja Vu Mode",
     "Marbles: X Mode",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Marbles: T1",
+    "Marbles: T2",
+    "Marbles: T3",
+    "Marbles: X1",
+    "Marbles: X2",
+    "Marbles: X3",
+    "Marbles: Y",
+]

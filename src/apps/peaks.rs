@@ -81,7 +81,7 @@ impl Peaks {
         let (mix_level, ext_mix_level) = mixer_bus.register("Peaks", &modbus);
         Peaks {
             controls: Arc::new(Controls::new(&SPECS, "Peaks", &modbus)),
-            outs: Arc::new(CvOuts::new(&OUTS)),
+            outs: Arc::new(CvOuts::new(&OUTS).publishing("Peaks", &modbus)),
             modbus,
             bus_out: audio_bus.register("Peaks"),
             mix_level,
@@ -179,6 +179,10 @@ impl Module for Peaks {
         let b = keys.held().iter().any(|&n| n >= 56);
         self.gates[0].store(a, Ordering::Relaxed);
         self.gates[1].store(b, Ordering::Relaxed);
+    }
+
+    fn moving(&self) -> String {
+        self.outs.moving(&self.modbus)
     }
 
     fn line(&self, _keys: &Keys) -> String {

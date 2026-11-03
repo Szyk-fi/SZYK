@@ -1882,3 +1882,9 @@ the sheet is up. Checked in `--render-display` (hold, row edit, DONE).
 ## Anemone SHAPE button, L1 inert in a play app's menu (Claude)
 - `RoveExtra::action` + `App::rove_action()`: an app can put one button beside MENU on the Rove screen. Anemone's is "SHAPE n ▸", stepping the focused shape through all eight and wrapping (test in `bloom.rs`). The D-pad still browses patterns, so the button is not a duplicate.
 - In a play app's menu L1 does nothing (its play-view jobs have no dials there). L1 PAGE stays in plain lists. `CONTROL_CONTRACT.md` 12 updated.
+
+## Modulation from other apps (source -> dial)
+- Apps publish modulation outputs on the ModBus source registry (`declare_source`/`set_source`; manifests list them as `mod_outputs`): Marbles, Tides, Stages, Peaks, Streams, O&C (all four), Turing Machine. Publishing makes no sound; sources only wake while something reads them.
+- CV Tools lanes have a new "From app" shape (`from` = source index; `CvLaneSpec.from`). The hold-a-dial sheet is now From (own shape / source app) -> Output -> Depth -> Direction, and binds the source to the dial so the source app's footer shows "X1 -> Plaits: Pulse W".
+- Source apps show what they are moving in their footer (`moving()`); their own knobs stay modulatable like any other app's.
+- Dropped from the sheet: per-lane Speed (still in CV Tools). Test: `a_lane_fed_from_another_apps_output_moves_its_target`.

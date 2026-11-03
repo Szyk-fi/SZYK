@@ -103,8 +103,8 @@ impl Marbles {
         let (route, notes) = NoteRoute::new(bus, "Marbles", "marbles", false);
         Marbles {
             controls: Arc::new(Controls::new(&SPECS, "Marbles", &modbus)),
+            outs: Arc::new(CvOuts::new(&OUTS).publishing("Marbles", &modbus)),
             modbus,
-            outs: Arc::new(CvOuts::new(&OUTS)),
             route,
             notes: Some(notes),
             running: Arc::new(AtomicBool::new(false)),
@@ -219,6 +219,10 @@ impl Module for Marbles {
             cv: [0.0; 4],
             sounding: [None; 3],
         })
+    }
+
+    fn moving(&self) -> String {
+        self.outs.moving(&self.modbus)
     }
 
     fn line(&self, _keys: &super::mi_kit::Keys) -> String {

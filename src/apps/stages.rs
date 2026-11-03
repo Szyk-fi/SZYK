@@ -157,7 +157,7 @@ impl Stages {
         let (mix_level, ext_mix_level) = mixer_bus.register("Stages", &modbus);
         let s = Stages {
             controls: Arc::new(Controls::new(&SPECS, "Stages", &modbus)),
-            outs: Arc::new(CvOuts::new(&OUTS)),
+            outs: Arc::new(CvOuts::new(&OUTS).publishing("Stages", &modbus)),
             modbus,
             running: Arc::new(AtomicBool::new(false)),
             bus_out: audio_bus.register("Stages"),
@@ -312,6 +312,10 @@ impl Module for Stages {
             phase: 0.0,
             stereo: Vec::new(),
         })
+    }
+
+    fn moving(&self) -> String {
+        self.outs.moving(&self.modbus)
     }
 
     fn line(&self, _keys: &Keys) -> String {

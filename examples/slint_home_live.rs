@@ -4348,7 +4348,7 @@ const MOD_CLOCKS: [&str; 9] = ["/8", "/4", "/2", "x1", "x2", "x3", "x4", "x8", "
 
 impl ModSheet {
     fn new() -> Self {
-        Self { open: false, app: 0, app_name: String::new(), dial: 0, label: String::new(), target: None, lane: None, spec: app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target: 0, level: 0.3, follow: None, invert: false }, sel: 0, pending: Vec::new() }
+        Self { open: false, app: 0, app_name: String::new(), dial: 0, label: String::new(), target: None, lane: None, spec: app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target: 0, level: 0.3, follow: None, from: None, invert: false }, sel: 0, pending: Vec::new() }
     }
 
     /// The ModBus input a dial of `app` is, by its label ("Rings: Position").
@@ -4357,23 +4357,49 @@ impl ModSheet {
         modbus.names().iter().position(|n| n.to_lowercase() == want)
     }
 
-    fn rows(&self) -> (Vec<String>, Vec<String>) {
+    fn rows(&self, modbus: &modbus::ModBus) -> (Vec<String>, Vec<String>) {
+        let (from, out_label, out) = match self.spec.from {
+            Some(src) => {
+                let full = modbus.source_label(src);
+                let (app, name) = modbus::split_name(&full);
+                (app.to_string(), "Output".to_string(), name.to_string())
+            }
+            None => ("Own shape".to_string(), "Shape".to_string(), self.spec.shape.clone()),
+        };
         (
-            vec!["Shape".into(), "Speed".into(), "Depth".into(), "Direction".into()],
-            vec![self.spec.shape.clone(), format!("{} the clock", self.spec.clock), format!("{:.0}%", self.spec.level * 100.0), if self.spec.invert { "inverted".into() } else { "as drawn".into() }],
+            vec!["From".into(), out_label, "Depth".into(), "Direction".into()],
+            vec![from, out, format!("{:.0}%", self.spec.level * 100.0), if self.spec.invert { "inverted".into() } else { "as drawn".into() }],
         )
     }
 
     /// Steps row `row` by `delta`.
-    fn edit(&mut self, row: usize, delta: i32) {
+    fn edit(&mut self, row: usize, delta: i32, modbus: &modbus::ModBus) {
         match row {
             0 => {
-                let i = MOD_SHAPES.iter().position(|s| *s == self.spec.shape).unwrap_or(0) as i32;
-                self.spec.shape = MOD_SHAPES[(i + delta.signum()).rem_euclid(MOD_SHAPES.len() as i32) as usize].into();
+                // Own shape, then every app that publishes modulation outputs.
+                let apps = modbus.source_apps();
+                let cur = self.spec.from.and_then(|s| apps.iter().position(|(_, v)| v.contains(&s))).map_or(0, |i| i + 1) as i32;
+                let next = (cur + delta.signum()).rem_euclid(apps.len() as i32 + 1) as usize;
+                if next == 0 {
+                    self.spec.from = None;
+                    self.spec.shape = "Sine".into();
+                } else {
+                    self.spec.from = apps[next - 1].1.first().copied();
+                    self.spec.shape = "From app".into();
+                }
             }
             1 => {
-                let i = MOD_CLOCKS.iter().position(|s| *s == self.spec.clock).unwrap_or(3) as i32;
-                self.spec.clock = MOD_CLOCKS[(i + delta.signum()).rem_euclid(MOD_CLOCKS.len() as i32) as usize].into();
+                if let Some(src) = self.spec.from {
+                    // The next output of the same app.
+                    let apps = modbus.source_apps();
+                    if let Some((_, outs)) = apps.iter().find(|(_, v)| v.contains(&src)) {
+                        let i = outs.iter().position(|o| *o == src).unwrap_or(0) as i32;
+                        self.spec.from = Some(outs[(i + delta.signum()).rem_euclid(outs.len() as i32) as usize]);
+                    }
+                } else {
+                    let i = MOD_SHAPES.iter().position(|s| *s == self.spec.shape).unwrap_or(0) as i32;
+                    self.spec.shape = MOD_SHAPES[(i + delta.signum()).rem_euclid(MOD_SHAPES.len() as i32) as usize].into();
+                }
             }
             2 => self.spec.level = (self.spec.level + delta as f32 * 0.05).clamp(0.0, 1.0),
             _ => self.spec.invert = delta > 0,
@@ -4403,15 +4429,18 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
                 }
                 m.lane = None;
                 if let (Some(t), Some(c)) = (m.target, cv) {
-                    if let Some((lane, spec)) = apps[c].1.cv_lane_for(t) { m.lane = Some(lane); m.spec = spec; }
-                    else { m.spec = app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target: t, level: 0.3, follow: None, invert: false }; }
+                    if let Some((lane, spec)) = apps[c].1.cv_lane_for(t) {
+                        if let Some(src) = spec.from { modbus.bind(src, t); }
+                        m.lane = Some(lane); m.spec = spec;
+                    }
+                    else { m.spec = app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target: t, level: 0.3, follow: None, from: None, invert: false }; }
                 }
             }
             ModEvent::Row(i) => m.sel = i.min(3),
             ModEvent::Edit(i, d) => {
                 if !m.open { continue; }
                 m.sel = i.min(3);
-                m.edit(i, d);
+                m.edit(i, d, modbus);
                 if let (Some(t), Some(c)) = (m.target, cv) {
                     m.spec.target = t;
                     if m.lane.is_none() {
@@ -4419,10 +4448,14 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
                         m.lane = apps[c].1.free_cv_lane();
                     }
                     if let Some(lane) = m.lane { apps[c].1.set_cv_lane(lane, &m.spec); }
+                    // Tell the source app what it is moving now.
+                    modbus.unbind_target(t);
+                    if let Some(src) = m.spec.from { modbus.bind(src, t); }
                 }
             }
             ModEvent::Remove => {
                 if let (Some(lane), Some(c)) = (m.lane, cv) { apps[c].1.clear_cv_lane(lane); }
+                if let Some(t) = m.target { modbus.unbind_target(t); }
                 m.lane = None;
                 m.open = false;
             }
@@ -4433,8 +4466,8 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
     ui.set_mod_open(m.open);
     if m.open {
         ui.set_mod_title(format!("MOVE {} OF {}", m.label.to_uppercase(), m.app_name.to_uppercase()).into());
-        ui.set_mod_note(if m.target.is_none() { "This dial's value has no scale to move (a name or a unit value), so nothing outside the app can move it.".into() } else if m.lane.is_none() { "A CV Tools lane will take this dial as soon as you set something. Tap DONE to leave it alone.".into() } else { format!("CV Tools lane {} moves it; open CV Tools for everything else about the lane.", m.lane.unwrap_or(0) + 1).into() });
-        let (rows, values) = m.rows();
+        ui.set_mod_note(if m.target.is_none() { "This dial's value has no scale to move (a name or a unit value), so nothing outside the app can move it.".into() } else if m.lane.is_none() { "Pick a source app with From (Marbles, Tides, Turing...), then which of its outputs. Tap DONE to leave it alone.".into() } else { (if m.spec.from.is_some() { format!("Fed live by {}. Depth sets how far it moves the dial.", modbus.source_label(m.spec.from.unwrap_or(0))) } else { format!("CV Tools lane {} moves it with its own shape; choose From to use another app instead.", m.lane.unwrap_or(0) + 1) }).into() });
+        let (rows, values) = m.rows(modbus);
         let strings = |v: Vec<String>| -> slint::ModelRc<slint::SharedString> { Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into() };
         let rows = if m.target.is_some() { rows } else { Vec::new() };
         if changed("mod_rows", &rows) { ui.set_mod_rows(strings(rows)); }

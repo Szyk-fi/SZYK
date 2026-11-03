@@ -94,7 +94,7 @@ impl Tides {
         let (mix_level, ext_mix_level) = mixer_bus.register("Tides", &modbus);
         Tides {
             controls: Arc::new(Controls::new(&SPECS, "Tides", &modbus)),
-            outs: Arc::new(CvOuts::new(&OUTS)),
+            outs: Arc::new(CvOuts::new(&OUTS).publishing("Tides", &modbus)),
             modbus,
             running: Arc::new(AtomicBool::new(false)),
             bus_out: audio_bus.register("Tides"),
@@ -197,6 +197,10 @@ impl Module for Tides {
             block: (unsafe { tides_max_block() } as usize).min(64),
             mono: Vec::new(),
         })
+    }
+
+    fn moving(&self) -> String {
+        self.outs.moving(&self.modbus)
     }
 
     fn line(&self, keys: &Keys) -> String {

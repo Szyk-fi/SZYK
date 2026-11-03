@@ -74,6 +74,9 @@ impl Registry {
             for name in &m.mod_inputs {
                 self.modbus.declare(&m.id, name);
             }
+            for name in &m.mod_outputs {
+                self.modbus.declare_source(&m.id, name);
+            }
             if let Some(client) = &m.grid_client {
                 crate::apps::grid_kit::grid().declare(&m.id, client);
             }
@@ -223,7 +226,7 @@ pub(crate) mod manifest_contract_tests {
 
     /// The manifest's own text with its `mod_inputs` replaced (every other
     /// field, comment and line kept as written).
-    fn manifest_text(old: &str, inputs: &[String]) -> String {
+    fn manifest_text(old: &str, inputs: &[String], outputs: &[String]) -> String {
         let mut s = String::new();
         let mut skipping = false;
         for line in old.lines() {
@@ -234,10 +237,10 @@ pub(crate) mod manifest_contract_tests {
                 }
                 continue;
             }
-            if t.starts_with("# Modulation inputs this app registers") {
+            if t.starts_with("# Modulation inputs this app registers") || t.starts_with("# Modulation outputs this app publishes") {
                 continue;
             }
-            if t.starts_with("mod_inputs") {
+            if t.starts_with("mod_inputs") || t.starts_with("mod_outputs") {
                 skipping = !t.contains(']');
                 continue;
             }
@@ -247,6 +250,13 @@ pub(crate) mod manifest_contract_tests {
         if !inputs.is_empty() {
             s.push_str("# Modulation inputs this app registers (checked by registry.rs's tests).\nmod_inputs = [\n");
             for n in inputs {
+                s.push_str(&format!("    {n:?},\n"));
+            }
+            s.push_str("]\n");
+        }
+        if !outputs.is_empty() {
+            s.push_str("# Modulation outputs this app publishes (checked by registry.rs's tests).\nmod_outputs = [\n");
+            for n in outputs {
                 s.push_str(&format!("    {n:?},\n"));
             }
             s.push_str("]\n");
@@ -265,13 +275,14 @@ pub(crate) mod manifest_contract_tests {
             let Some(make) = registry.constructor(&m) else { continue };
             let _app = make();
             let registered = modbus.names();
-            if registered != m.mod_inputs {
+            let published = modbus.source_names();
+            if registered != m.mod_inputs || published != m.mod_outputs {
                 if write {
                     let path = if dir.join(&m.id).is_dir() { dir.join(&m.id).join("manifest.toml") } else { dir.join(format!("{}.toml", m.id)) };
                     let old = std::fs::read_to_string(&path).unwrap_or_default();
-                    std::fs::write(path, manifest_text(&old, &registered)).unwrap();
+                    std::fs::write(path, manifest_text(&old, &registered, &published)).unwrap();
                 }
-                wrong.push(format!("{}: manifest {:?} vs code {:?}", m.id, m.mod_inputs, registered));
+                wrong.push(format!("{}: manifest {:?}/{:?} vs code {:?}/{:?}", m.id, m.mod_inputs, m.mod_outputs, registered, published));
             }
         }
         assert!(write || wrong.is_empty(), "manifests out of date: run tools/sync_manifests.sh (it rewrites mod_inputs from the code) and commit:\n{}", wrong.join("\n"));

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rewrites the `mod_inputs` list in every apps/*/manifest.toml from what the
+# Rewrites the `mod_inputs (and mod_outputs)` list in every apps/*/manifest.toml from what the
 # app's code registers on the ModBus (registry.rs checks the two agree). Run
 # this after adding or renaming a modulation input, then commit the manifests.
 cd "$(dirname "$0")/.." || exit 1

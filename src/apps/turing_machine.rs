@@ -222,6 +222,8 @@ struct Params {
     /// 1/2/4/8/16), summed and normalized into one voltage.
     volts_weight: [AtomicF32; NUM_VOLTS_WEIGHTS],
     outputs: [OutputParams; NUM_OUTPUTS],
+    /// Each output's place on the bus's source list ("Turing Machine: CV"): any dial can be moved by one.
+    sources: Vec<usize>,
     /// Live register contents + derived outputs, published every step
     /// for the panel to read back.
     register: AtomicU16,
@@ -245,6 +247,7 @@ impl Params {
             gate_mode: AtomicU32::new(0),
             volts_weight: std::array::from_fn(|_| AtomicF32::new(1.0)),
             outputs: std::array::from_fn(|_| OutputParams { target: AtomicUsize::new(0), level: AtomicF32::new(1.0) }),
+            sources: OUTPUT_NAMES.iter().filter_map(|n| modbus.declare_source("", &format!("Turing Machine: {n}"))).collect(),
             register: AtomicU16::new(0xACE1), // any nonzero seed
             pulse: AtomicBool::new(false),
             cv: AtomicF32::new(0.0),
@@ -467,6 +470,12 @@ impl TuringMachineApp {
 
     /// A short human label for where a Locks knob position sits --
     /// mirrors the real module's own documented detents.
+    /// What the four outputs are moving, for the screen.
+    fn moving(&self) -> String {
+        let patched: Vec<usize> = (0..NUM_OUTPUTS).map(|c| self.params.outputs[c].target.load(Ordering::Relaxed)).collect();
+        self.modbus.moving_text(&OUTPUT_NAMES, &self.params.sources, &patched)
+    }
+
     fn locks_label(&self, t: f32) -> &'static str {
         if t <= 0.03 {
             "dbl lock"
@@ -857,7 +866,7 @@ impl App for TuringMachineApp {
                 tag_left: if v.double_locked { "LOCKED".into() } else if v.inverted_feedback { "INVERTED".into() } else { format!("KEEP {:.0}%", v.keep_probability * 100.0) },
                 tag_right: if v.pulse { "PULSE".into() } else { String::new() },
                 dials: col.dials,
-                footer: self.kit_line(),
+                footer: { let moving = self.moving(); if moving.is_empty() { self.kit_line() } else { moving } },
                 level: v.cv.clamp(0.0, 1.0),
                 level_text: format!("CV {:.2}", v.cv),
                 picture_height: 300,
@@ -1101,7 +1110,8 @@ impl AudioProcessor for TuringMachineProcessor {
                 (if exp_gate { 1.0 } else { 0.0 }, &self.params.outputs[2]),
                 (volts_cv, &self.params.outputs[3]),
             ];
-            for (value, out) in outputs {
+            for (k, (value, out)) in outputs.into_iter().enumerate() {
+                if let Some(s) = self.params.sources.get(k) { self.modbus.set_source(*s, value); }
                 let target = out.target.load(Ordering::Relaxed);
                 if target > 0 {
                     if let Some(handle) = self.modbus.get(target - 1) {

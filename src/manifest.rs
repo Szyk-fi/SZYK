@@ -45,6 +45,11 @@ pub struct AppManifest {
     /// with the code by `registry::manifest_contract_tests`.
     #[serde(default)]
     pub mod_inputs: Vec<String>,
+    /// The modulation outputs this app publishes on the ModBus ("Marbles: X1"):
+    /// what a dial's mod sheet can pick as its source. Declared at startup so
+    /// they can be picked before the app has ever been opened.
+    #[serde(default)]
+    pub mod_outputs: Vec<String>,
     /// The name this app plays the shared grid under (grid_kit.rs). Declared
     /// at startup so the Grid app can hand the grid to it before it has ever
     /// been built; the grid then builds it.

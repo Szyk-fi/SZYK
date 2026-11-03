@@ -695,6 +695,8 @@ pub struct CvLaneSpec {
     pub level: f32,
     /// For a Follower: the AudioBus source to follow.
     pub follow: Option<usize>,
+    /// For a From app lane: the ModBus source (another app's modulation output).
+    pub from: Option<usize>,
     /// Runs the other way up (CV Tools' Invert).
     pub invert: bool,
 }

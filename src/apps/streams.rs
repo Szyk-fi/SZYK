@@ -78,7 +78,7 @@ impl Streams {
         let (mix_level, ext_mix_level) = mixer_bus.register("Streams", &modbus);
         Streams {
             controls: Arc::new(Controls::new(&SPECS, "Streams", &modbus)),
-            outs: Arc::new(super::mi_kit::CvOuts::new(&OUTS)),
+            outs: Arc::new(super::mi_kit::CvOuts::new(&OUTS).publishing("Streams", &modbus)),
             modbus,
             bus_out: audio_bus.register("Streams"),
             audio_bus,
@@ -195,6 +195,10 @@ impl Module for Streams {
             sink: Vec::new(),
             last: [[0.0; 2]; 2],
         })
+    }
+
+    fn moving(&self) -> String {
+        self.outs.moving(&self.modbus)
     }
 
     fn line(&self, _keys: &Keys) -> String {

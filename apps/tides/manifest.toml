@@ -16,3 +16,10 @@ mod_inputs = [
     "Tides: Outputs",
     "Tides: Range",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Tides: Out 1",
+    "Tides: Out 2",
+    "Tides: Out 3",
+    "Tides: Out 4",
+]

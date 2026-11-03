@@ -8,3 +8,10 @@ note_outputs = ["Turing Machine"]
 mod_inputs = [
     "Turing Machine: Locks CV",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Turing Machine: Pulse",
+    "Turing Machine: CV",
+    "Turing Machine: Exp Gate",
+    "Turing Machine: Exp CV",
+]

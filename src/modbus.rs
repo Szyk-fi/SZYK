@@ -63,13 +63,155 @@ pub fn split_name(name: &str) -> (&str, &str) {
     }
 }
 
+/// How many modulation outputs (sources) the bus can hold.
+pub const MAX_SOURCES: usize = 128;
+
+/// A modulation output an app publishes ("Marbles: X1"): the other side of
+/// an input. Its value is 0..1; a dial's mod sheet picks one to move it.
+struct ModSource {
+    name: String,
+    /// Installed app id that declared it.
+    owner: String,
+}
+
 pub struct ModBus {
     targets: Mutex<Vec<ModTarget>>,
+    sources: Mutex<Vec<ModSource>>,
+    /// The sources' latest values and last-read times, indexed like `sources`,
+    /// so the audio thread reads and writes them without a lock.
+    source_values: Vec<std::sync::atomic::AtomicU32>,
+    source_used: Vec<AtomicU64>,
+    /// Who moves what, for the screens: (source, target) pairs set by the UI.
+    uses: Mutex<Vec<(usize, usize)>>,
 }
 
 impl ModBus {
     pub fn new() -> Self {
-        Self { targets: Mutex::new(Vec::new()) }
+        Self {
+            targets: Mutex::new(Vec::new()),
+            sources: Mutex::new(Vec::new()),
+            source_values: (0..MAX_SOURCES).map(|_| std::sync::atomic::AtomicU32::new(0)).collect(),
+            source_used: (0..MAX_SOURCES).map(|_| AtomicU64::new(0)).collect(),
+            uses: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Declares a modulation output of installed app `owner` ("Marbles: X1").
+    /// Idempotent per name; returns its index, or `None` when the bus is full.
+    pub fn declare_source(&self, owner: &str, name: &str) -> Option<usize> {
+        let mut sources = self.sources.lock().unwrap();
+        if let Some(i) = sources.iter().position(|s| s.name == name) {
+            return Some(i);
+        }
+        if sources.len() >= MAX_SOURCES {
+            return None;
+        }
+        sources.push(ModSource { name: name.into(), owner: owner.into() });
+        Some(sources.len() - 1)
+    }
+
+    pub fn source_names(&self) -> Vec<String> {
+        self.sources.lock().unwrap().iter().map(|s| s.name.clone()).collect()
+    }
+
+    pub fn source_len(&self) -> usize {
+        self.sources.lock().unwrap().len()
+    }
+
+    pub fn source_index(&self, name: &str) -> Option<usize> {
+        self.sources.lock().unwrap().iter().position(|s| s.name == name)
+    }
+
+    pub fn source_label(&self, idx: usize) -> String {
+        self.sources.lock().unwrap().get(idx).map(|s| s.name.clone()).unwrap_or_default()
+    }
+
+    /// The apps that publish outputs, with each one's source indices, sorted
+    /// by name: the first level of a dial's picker.
+    pub fn source_apps(&self) -> Vec<(String, Vec<usize>)> {
+        let sources = self.sources.lock().unwrap();
+        let mut out: Vec<(String, Vec<usize>)> = Vec::new();
+        for (i, s) in sources.iter().enumerate() {
+            let app = split_name(&s.name).0;
+            match out.iter_mut().find(|(a, _)| a == app) {
+                Some((_, v)) => v.push(i),
+                None => out.push((app.to_string(), vec![i])),
+            }
+        }
+        out.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+        out
+    }
+
+    /// An app publishes source `idx`'s value (0..1). Lock-free.
+    pub fn set_source(&self, idx: usize, value: f32) {
+        if let Some(v) = self.source_values.get(idx) {
+            v.store(if value.is_finite() { value.clamp(-1.0, 1.0) } else { 0.0 }.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    /// Source `idx` as something is using it: reading counts as a use, which
+    /// keeps the publishing app awake. Lock-free.
+    pub fn read_source(&self, idx: usize) -> f32 {
+        let Some(v) = self.source_values.get(idx) else { return 0.0 };
+        self.source_used[idx].store(now_ms(), Ordering::Relaxed);
+        f32::from_bits(v.load(Ordering::Relaxed))
+    }
+
+    /// Source `idx` for a screen: not a use, never wakes the owner.
+    pub fn peek_source(&self, idx: usize) -> f32 {
+        self.source_values.get(idx).map_or(0.0, |v| f32::from_bits(v.load(Ordering::Relaxed)))
+    }
+
+    /// True while something has read one of `owner`'s sources in the last
+    /// second: the app should be awake to publish it.
+    pub fn source_requested(&self, owner: &str) -> bool {
+        let now = now_ms();
+        let sources = self.sources.lock().unwrap();
+        sources.iter().enumerate().any(|(i, s)| {
+            s.owner == owner && {
+                let used = self.source_used[i].load(Ordering::Relaxed);
+                used != 0 && now.saturating_sub(used) < WAKE_MS
+            }
+        })
+    }
+
+    /// Records that source `source` moves input `target` (the UI does this
+    /// when a dial is assigned), so the source's own screen can say so.
+    pub fn bind(&self, source: usize, target: usize) {
+        let mut uses = self.uses.lock().unwrap();
+        if !uses.contains(&(source, target)) {
+            uses.push((source, target));
+        }
+    }
+
+    /// Forgets every binding of `target`.
+    pub fn unbind_target(&self, target: usize) {
+        self.uses.lock().unwrap().retain(|(_, t)| *t != target);
+    }
+
+    /// What a module's outputs are moving, for its own screen:
+    /// "X1 \u{2192} Plaits: Pulse W  \u{B7}  Y \u{2192} ...". `patched` is each output's
+    /// own menu patch (0 = none, else input index + 1). Empty when nothing is moved.
+    pub fn moving_text(&self, names: &[&str], sources: &[usize], patched: &[usize]) -> String {
+        let all = self.names();
+        let mut parts = Vec::new();
+        for (i, name) in names.iter().enumerate() {
+            let mut to: Vec<String> = sources.get(i).map(|s| self.targets_of_source(*s)).unwrap_or_default();
+            if let Some(&t) = patched.get(i) {
+                if t > 0 {
+                    if let Some(n) = all.get(t - 1) { if !to.contains(n) { to.push(n.clone()); } }
+                }
+            }
+            if !to.is_empty() { parts.push(format!("{name} \u{2192} {}", to.join(", "))); }
+        }
+        parts.join("  \u{B7}  ")
+    }
+
+    /// The inputs source `source` is moving, by full name ("Plaits: Pulse W").
+    pub fn targets_of_source(&self, source: usize) -> Vec<String> {
+        let uses = self.uses.lock().unwrap().clone();
+        let targets = self.targets.lock().unwrap();
+        uses.iter().filter(|(s, _)| *s == source).filter_map(|(_, t)| targets.get(*t).map(|t| t.name.clone())).collect()
     }
 
     /// Declares an installed app's input before the app exists, so it can

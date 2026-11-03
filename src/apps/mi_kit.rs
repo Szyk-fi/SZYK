@@ -337,11 +337,27 @@ pub struct CvOuts {
     pub names: &'static [&'static str],
     /// 0 = not patched, else mod-bus index + 1.
     targets: Vec<AtomicUsize>,
+    /// Each output's place on the bus's source list, once the module has
+    /// published them: any dial can be moved by one (see `ModBus::declare_source`).
+    sources: Vec<usize>,
 }
 
 impl CvOuts {
     pub fn new(names: &'static [&'static str]) -> CvOuts {
-        CvOuts { names, targets: names.iter().map(|_| AtomicUsize::new(0)).collect() }
+        CvOuts { names, targets: names.iter().map(|_| AtomicUsize::new(0)).collect(), sources: Vec::new() }
+    }
+
+    /// Publishes every output as a modulation source named "App: Output", so
+    /// a dial's mod sheet can pick it whether or not it is patched here.
+    pub fn publishing(mut self, app: &str, bus: &ModBus) -> CvOuts {
+        self.sources = self.names.iter().filter_map(|n| bus.declare_source("", &format!("{app}: {n}"))).collect();
+        self
+    }
+
+    /// What the outputs are moving, for the module's own screen; empty if nothing.
+    pub fn moving(&self, bus: &ModBus) -> String {
+        let patched: Vec<usize> = (0..self.names.len()).map(|i| self.target(i)).collect();
+        bus.moving_text(self.names, &self.sources, &patched)
     }
 
     pub fn target(&self, i: usize) -> usize {
@@ -374,6 +390,9 @@ impl CvOuts {
 
     /// Writes output `i`'s value (0..1 or -1..1) into its patched input.
     pub fn send(&self, bus: &ModBus, i: usize, value: f32) {
+        if let Some(s) = self.sources.get(i) {
+            bus.set_source(*s, value);
+        }
         let t = self.target(i);
         if t > 0 {
             if let Some(h) = bus.get(t - 1) {
@@ -681,6 +700,11 @@ pub trait Module: 'static {
     /// Once per frame, after the keys have been read.
     fn update(&mut self, _keys: &Keys) {}
     fn processor(&mut self, notes: Arc<NoteQueue>) -> Box<dyn AudioProcessor>;
+    /// What this module's outputs are moving right now ("X1 \u{2192} Plaits: Pulse W"),
+    /// empty when it moves nothing or is not a modulation source.
+    fn moving(&self) -> String {
+        String::new()
+    }
     /// The play view's status line.
     fn line(&self, keys: &Keys) -> String {
         keys.held().iter().rev().take(4).map(|&n| crate::util::note_name(n as i32)).collect::<Vec<_>>().join(" ")
@@ -919,7 +943,7 @@ impl<M: Module> App for MiApp<M> {
                 tag_left: model.as_ref().map(|m| m.left.clone()).unwrap_or_else(|| "OUTPUT".into()),
                 tag_right: model.as_ref().map(|m| m.right.clone()).unwrap_or_else(|| if history { "LAST 2 S" } else { "SCOPE" }.into()),
                 dials: col.dials,
-                footer: self.m.line(&self.keys),
+                footer: { let moving = self.m.moving(); if moving.is_empty() { self.m.line(&self.keys) } else { moving } },
                 level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
                 level_text: format!("{db:.1} dB"),
             ..Default::default()

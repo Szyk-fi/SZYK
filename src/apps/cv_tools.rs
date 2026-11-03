@@ -56,8 +56,8 @@ const MAX_BPM: f32 = 300.0;
 const DEFAULT_BPM: f32 = 120.0;
 const MAX_SWING: f32 = 0.6;
 
-const SOURCE_NAMES: [&str; 13] = [
-    "Ramp Up", "Ramp Down", "Hump", "Square", "Triangle", "Sine", "Euclid", "S&H", "Smooth Random", "Curve", "Envelope", "Follower", "Manual",
+const SOURCE_NAMES: [&str; 14] = [
+    "Ramp Up", "Ramp Down", "Hump", "Square", "Triangle", "Sine", "Euclid", "S&H", "Smooth Random", "Curve", "Envelope", "Follower", "Manual", "From app",
 ];
 const S_HUMP: u32 = 2;
 const S_SQUARE: u32 = 3;
@@ -70,6 +70,8 @@ const S_CURVE: u32 = 9;
 const S_ENVELOPE: u32 = 10;
 const S_FOLLOWER: u32 = 11;
 const S_MANUAL: u32 = 12;
+/// Another app's published modulation output (Marbles X1, Tides, Turing...).
+const S_FROM: u32 = 13;
 
 /// (label, multiplier of the master clock's quarter-note rate).
 const CLOCK_MODS: [(&str, f32); 9] =
@@ -146,6 +148,7 @@ enum Selection {
     Attack(usize),
     Release(usize),
     Follow(usize),
+    From(usize),
     FollowGain(usize),
     Slew(usize),
     Level(usize),
@@ -185,6 +188,7 @@ struct Lane {
     attack: AtomicF32,
     release: AtomicF32,
     follow: AtomicUsize, // audio bus index, or NO_SOURCE
+    from: AtomicUsize,   // ModBus source index, or NO_SOURCE
     follow_gain: AtomicF32,
     slew: AtomicF32,
     level: AtomicF32,
@@ -227,6 +231,7 @@ impl Lane {
             attack: AtomicF32::new(0.1),
             release: AtomicF32::new(0.5),
             follow: AtomicUsize::new(NO_SOURCE),
+            from: AtomicUsize::new(NO_SOURCE),
             follow_gain: AtomicF32::new(0.5),
             slew: AtomicF32::new(0.0),
             level: AtomicF32::new(1.0),
@@ -385,6 +390,7 @@ impl CvToolsApp {
             S_CURVE => leaves.extend([Selection::CurvePoint(c), Selection::CurveValue(c), Selection::CurveFill(c), Selection::Phase(c)]),
             S_ENVELOPE => leaves.extend([Selection::Attack(c), Selection::Release(c), Selection::Sync(c)]),
             S_FOLLOWER => leaves.extend([Selection::Follow(c), Selection::FollowGain(c), Selection::Attack(c), Selection::Release(c)]),
+            S_FROM => leaves.push(Selection::From(c)),
             S_HUMP | S_SQUARE => leaves.extend([Selection::Width(c), Selection::Phase(c), Selection::Sync(c)]),
             S_SH | S_SMOOTH | S_MANUAL => {}
             _ => leaves.extend([Selection::Phase(c), Selection::Sync(c)]),
@@ -396,7 +402,7 @@ impl CvToolsApp {
             leaves.push(Selection::Target2Input(c));
             leaves.push(Selection::Amount2(c));
         }
-        if !matches!(source, S_FOLLOWER | S_MANUAL) {
+        if !matches!(source, S_FOLLOWER | S_MANUAL | S_FROM) {
             leaves.push(Selection::ClockMod(c));
             leaves.push(Selection::Swing(c));
             leaves.push(Selection::Human(c));
@@ -448,7 +454,7 @@ impl CvToolsApp {
             Bpm | Master | Lanes => None,
             Awake(c) | Source(c) | Target(c) | TargetInput(c) | Target2(c) | Target2Input(c) | Amount2(c) | ClockMod(c) | Width(c) | Phase(c)
             | EuclidSteps(c) | EuclidPulses(c) | EuclidRotation(c) | CurvePoint(c) | CurveValue(c) | CurveFill(c) | Attack(c) | Release(c)
-            | Follow(c) | FollowGain(c) | Slew(c) | Level(c) | Offset(c) | Invert(c) | Polarity(c) | QuantizerOn(c) | QuantizerScale(c)
+            | Follow(c) | From(c) | FollowGain(c) | Slew(c) | Level(c) | Offset(c) | Invert(c) | Polarity(c) | QuantizerOn(c) | QuantizerScale(c)
             | QuantizerRoot(c) | Swing(c) | Human(c) | Logic(c) | LogicWith(c) | Sync(c) => Some(c),
         }
     }
@@ -493,6 +499,7 @@ impl CvToolsApp {
             Attack(_) => "Attack",
             Release(_) => "Release",
             Follow(_) => "Follow Audio",
+            From(_) => "From App Output",
             FollowGain(_) => "Follow Gain",
             Slew(_) => "Slew",
             Level(_) => "Level",
@@ -540,6 +547,10 @@ impl CvToolsApp {
             Attack(c) => format!("{:.0} ms", time_of(self.lane(c).attack.get()) * 1000.0),
             Release(c) => format!("{:.0} ms", time_of(self.lane(c).release.get()) * 1000.0),
             Follow(c) => self.audio_bus.source_name(self.lane(c).follow.load(Ordering::Relaxed)),
+            From(c) => {
+                let f = self.lane(c).from.load(Ordering::Relaxed);
+                if f == NO_SOURCE { "None".to_string() } else { self.modbus.source_label(f) }
+            }
             FollowGain(c) => format!("{:.2}", self.lane(c).follow_gain.get()),
             Slew(c) => format!("{:.2}", self.lane(c).slew.get()),
             Level(c) => format!("{:.2}", self.lane(c).level.get()),
@@ -628,6 +639,10 @@ impl CvToolsApp {
                 let next = cycle_source(lane(c).follow.load(Ordering::Relaxed), step, self.audio_bus.len());
                 lane(c).follow.store(next, Ordering::Relaxed);
             }
+            From(c) => {
+                let next = cycle_source(lane(c).from.load(Ordering::Relaxed), step, self.modbus.source_len());
+                lane(c).from.store(next, Ordering::Relaxed);
+            }
             FollowGain(c) => bump(&lane(c).follow_gain, delta, sens, 0.0, 1.0),
             Slew(c) => bump(&lane(c).slew, delta, sens, 0.0, 1.0),
             Level(c) => bump(&lane(c).level, delta, sens, 0.0, 1.0),
@@ -695,6 +710,7 @@ impl CvToolsApp {
             Attack(c) => lane(c).attack.set(0.1),
             Release(c) => lane(c).release.set(0.5),
             Follow(c) => lane(c).follow.store(NO_SOURCE, Ordering::Relaxed),
+            From(c) => lane(c).from.store(NO_SOURCE, Ordering::Relaxed),
             FollowGain(c) => lane(c).follow_gain.set(0.5),
             Slew(c) => lane(c).slew.set(0.0),
             Level(c) => lane(c).level.set(1.0),
@@ -930,6 +946,7 @@ impl App for CvToolsApp {
         ln.target.store(spec.target + 1, Ordering::Relaxed);
         ln.level.set(spec.level.clamp(0.0, 1.0));
         ln.follow.store(spec.follow.unwrap_or(NO_SOURCE), Ordering::Relaxed);
+        ln.from.store(spec.from.unwrap_or(NO_SOURCE), Ordering::Relaxed);
         ln.invert.store(spec.invert, Ordering::Relaxed);
         ln.awake.store(true, Ordering::Relaxed);
         self.params.running.store(true, Ordering::Relaxed);
@@ -942,12 +959,14 @@ impl App for CvToolsApp {
         }).map(|c| {
             let ln = self.lane(c);
             let follow = ln.follow.load(Ordering::Relaxed);
+            let from = ln.from.load(Ordering::Relaxed);
             (c, crate::app::CvLaneSpec {
                 shape: SOURCE_NAMES[ln.source.load(Ordering::Relaxed) as usize % SOURCE_NAMES.len()].into(),
                 clock: CLOCK_MODS[ln.clock_mod.load(Ordering::Relaxed) % CLOCK_MODS.len()].0.into(),
                 target,
                 level: ln.level.get(),
                 follow: (follow != NO_SOURCE).then_some(follow),
+                from: (from != NO_SOURCE).then_some(from),
                 invert: ln.invert.load(Ordering::Relaxed),
             })
         })
@@ -1314,6 +1333,10 @@ impl AudioProcessor for CvProcessor {
                     rt.follow_env
                 }
                 S_MANUAL => 1.0,
+                S_FROM => {
+                    let f = ln.from.load(Ordering::Relaxed);
+                    if f == NO_SOURCE { 0.0 } else { self.modbus.read_source(f) }
+                }
                 s => shape_value(s, shifted, width),
             };
             if ln.invert.load(Ordering::Relaxed) {
@@ -1480,6 +1503,24 @@ mod tests {
     }
 
     #[test]
+    fn a_lane_fed_from_another_apps_output_moves_its_target() {
+        let bus = Arc::new(ModBus::new());
+        let target = bus.register("Plaits: Pulse W");
+        let src = bus.declare_source("Marbles", "Marbles: X1").unwrap();
+        let mut app = app_with(Arc::clone(&bus), Arc::new(AudioBus::new()));
+        let spec = crate::app::CvLaneSpec { shape: "From app".into(), clock: "x1".into(), target: bus.index_of("Plaits: Pulse W").unwrap(), level: 1.0, follow: None, from: Some(src), invert: false };
+        assert!(app.set_cv_lane(0, &spec));
+        app.lane(0).slew.set(0.0);
+        bus.set_source(src, 0.6);
+        run(&mut app, 8);
+        assert!((target.get() - 0.6).abs() < 0.05, "the source's value reaches the dial, got {}", target.get());
+        bus.set_source(src, -0.4);
+        run(&mut app, 8);
+        assert!((target.get() + 0.4).abs() < 0.05, "and follows it, got {}", target.get());
+        assert_eq!(app.cv_lane_for(bus.index_of("Plaits: Pulse W").unwrap()).unwrap().1.from, Some(src));
+    }
+
+    #[test]
     fn a_follower_with_no_source_is_silent_not_a_guess() {
         let (mut app, target) = routed();
         app.lane(0).source.store(S_FOLLOWER, Ordering::Relaxed);
@@ -1569,7 +1610,7 @@ mod tests {
         let bus = Arc::new(ModBus::new());
         let target = bus.register("Rings: Position");
         let mut app = app_with(Arc::clone(&bus), Arc::new(AudioBus::new()));
-        let spec = crate::app::CvLaneSpec { shape: "Sine".into(), clock: "/2".into(), target: bus.index_of("Rings: Position").unwrap(), level: 0.3, follow: None, invert: false };
+        let spec = crate::app::CvLaneSpec { shape: "Sine".into(), clock: "/2".into(), target: bus.index_of("Rings: Position").unwrap(), level: 0.3, follow: None, from: None, invert: false };
         assert!(app.set_cv_lane(20, &spec), "a lane past the count is reached by growing");
         assert_eq!(app.num_lanes(), 21);
         assert_eq!(app.lane(20).source.load(Ordering::Relaxed), S_SINE);
@@ -1587,7 +1628,7 @@ mod tests {
         let target = bus.index_of("Rings: Position").unwrap();
         assert!(app.cv_lane_for(target).is_none());
         let free = app.free_cv_lane().unwrap();
-        let spec = crate::app::CvLaneSpec { shape: "Triangle".into(), clock: "x2".into(), target, level: 0.4, follow: None, invert: false };
+        let spec = crate::app::CvLaneSpec { shape: "Triangle".into(), clock: "x2".into(), target, level: 0.4, follow: None, from: None, invert: false };
         assert!(app.set_cv_lane(free, &spec));
         let (lane, found) = app.cv_lane_for(target).unwrap();
         assert_eq!(lane, free);

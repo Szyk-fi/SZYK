@@ -18,3 +18,8 @@ mod_inputs = [
     "Peaks: B Pot 3",
     "Peaks: B Pot 4",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Peaks: Out A",
+    "Peaks: Out B",
+]
