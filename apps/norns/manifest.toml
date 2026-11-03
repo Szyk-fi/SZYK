@@ -1,6 +1,6 @@
 id = "norns"
 name = "Norns"
-category = "game"
+category = "instrument"
 description = "Run norns scripts: Lua instruments, sequencers and toys."
 audio_outputs = ["Norns"]
 grid_client = "Norns"
