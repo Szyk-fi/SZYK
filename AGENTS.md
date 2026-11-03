@@ -1888,3 +1888,5 @@ the sheet is up. Checked in `--render-display` (hold, row edit, DONE).
 - CV Tools lanes have a new "From app" shape (`from` = source index; `CvLaneSpec.from`). The hold-a-dial sheet is now From (own shape / source app) -> Output -> Depth -> Direction, and binds the source to the dial so the source app's footer shows "X1 -> Plaits: Pulse W".
 - Source apps show what they are moving in their footer (`moving()`); their own knobs stay modulatable like any other app's.
 - Dropped from the sheet: per-lane Speed (still in CV Tools). Test: `a_lane_fed_from_another_apps_output_moves_its_target`.
+
+- Deck now latches: hold HOME opens it and it stays up after release until an app is picked or HOME is pressed again.

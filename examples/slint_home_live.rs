@@ -1172,7 +1172,7 @@ slint::slint! {
         f-pressed(i) => { root.f-clicked(i); }
         callback f-down(int, bool);
         f-held(i, down) => { root.f-down(i, down); }
-        // The Deck: hold HOME and the 16 pads are app slots (8 pinned, 8 recent).
+        // The Deck: hold HOME and the 16 pads are app slots (8 pinned, 8 recent). It stays open until an app is picked or HOME is pressed again.
         in-out property <bool> deck-open: false;
         // Hold a Rove dial: the mod sheet.
         in-out property <[float]> rove-dial-mod: [];
@@ -6395,7 +6395,14 @@ fn main() {
         if std::env::var("PLAY_TRACE").is_ok() { eprintln!("cb f_down {i} {down}"); }
         if i != 0 { return; }
         let mut d = deck_for_down.borrow_mut();
-        if down { d.down_at = Some(std::time::Instant::now()); d.opened_this_hold = false; } else { d.down_at = None; d.close = true; }
+        // The Deck stays up after HOME is let go; it closes when an app is picked
+        // or HOME is pressed again.
+        if down {
+            if d.open { d.close = true; d.opened_this_hold = true; d.down_at = None; }
+            else { d.down_at = Some(std::time::Instant::now()); d.opened_this_hold = false; }
+        } else {
+            d.down_at = None;
+        }
     });
     let deck_for_pick = Rc::clone(&deck);
     ui.on_deck_picked(move |slot| { deck_for_pick.borrow_mut().pick = Some(slot as usize); });
