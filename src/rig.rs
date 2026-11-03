@@ -359,6 +359,27 @@ pub fn apply(rig: &Rig, apps: &mut [(String, Box<dyn App>)], roles: &Roles, w: &
     problems
 }
 
+/// Undoes `apply`: the effects let go of their inputs, every stage is heard
+/// in the mixer again, the note movers stop. The voice is an ordinary app
+/// again, so opening it from the Apps list sounds as it should.
+pub fn release(rig: &Rig, apps: &mut [(String, Box<dyn App>)], w: &Wiring) {
+    stop(rig, apps);
+    for effect in &rig.effects {
+        if let Some(i) = apps.iter().position(|(n, _)| n == effect) {
+            apps[i].1.set_audio_input(0, None);
+        }
+    }
+    for name in rig.apps() {
+        if let Some(i) = mixer_index(&w.mixer, &name) {
+            if let Some(level) = w.mixer.level(i) {
+                if level.get() == 0.0 {
+                    level.set(1.0);
+                }
+            }
+        }
+    }
+}
+
 /// Stops the rig's movers (the voice and effects keep their sound).
 pub fn stop(rig: &Rig, apps: &mut [(String, Box<dyn App>)]) {
     for mover in &rig.movers {
@@ -451,6 +472,11 @@ mod tests {
         // Stop and the mover stops; the chain stays.
         stop(&rig, &mut apps);
         assert!(!running(&rig, &apps));
+        // Release and the voice is heard on its own again, the effects let go.
+        release(&rig, &mut apps, &w);
+        assert_eq!(level("Rings"), 1.0);
+        assert_eq!(level("Clouds"), 1.0);
+        assert!(apps[c].1.controller_settings().unwrap().iter().any(|s| s.label == "Mixer / Input" && s.value != "Rings"), "Clouds let go of Rings");
     }
 
     #[test]
@@ -486,6 +512,24 @@ mod tests {
 #[cfg(test)]
 mod preset_tests {
     use super::*;
+
+    /// Every preset, and every saved rig, applies on the whole device
+    /// without a panic (a panic in the shell's timer silently stops it).
+    #[test]
+    fn every_rig_applies_on_the_whole_device() {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests = crate::manifest::discover(dir);
+        let roles = Roles::new(manifests.clone());
+        let ctx = crate::registry::manifest_contract_tests::test_context(Arc::new(ModBus::new()));
+        let w = Wiring { notes: ctx.get::<NoteBus>(), audio: ctx.get::<AudioBus>(), mixer: ctx.get::<MixerBus>(), modbus: ctx.get::<ModBus>() };
+        let mut apps = crate::registry::Registry::new(ctx).build(&manifests);
+        let book = RigBook::load();
+        for rig in &book.rigs {
+            let problems = apply(rig, &mut apps, &roles, &w);
+            assert!(problems.is_empty(), "{}: {problems:?}", rig.name);
+            release(rig, &mut apps, &w);
+        }
+    }
 
     /// Every shipped preset names apps and dials that exist on the device.
     #[test]

@@ -1851,3 +1851,8 @@ moves a dial, the dial wears an outer arc for the reach and a dot where
 the value is right now (`ModBus::peek`, which does not wake the owner).
 D-pad: up/down row, left/right edit, OK done; the app gets no keys while
 the sheet is up. Checked in `--render-display` (hold, row edit, DONE).
+
+## Debug pass: Play/Rigs taps (Claude)
+- Root cause of "clicks do nothing" on Rigs, picker, mod sheet and Deck: the timer replaced the list models every tick, so the tile under the finger was rebuilt between press and release. A new `changed(key, &Vec<String>)` helper now replaces a model only when its content changed. Offscreen tests never saw it because they set models once.
+- Rigs now release cleanly (`rig::release`): the voice is un-muted and effect inputs unplugged on STOP or when another rig is applied. Hub F2 from Rigs returns to the hub; top bar shows Play / Rigs / the rig name.
+- `PLAY_TRACE=1` prints Play events and view changes to stderr.

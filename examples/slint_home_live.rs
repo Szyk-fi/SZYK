@@ -238,7 +238,7 @@ slint::slint! {
         in-out property <bool> preview-render: false;
         in-out property <image> splash-image;
         in-out property <bool> splash-is-szyk: true;
-        app-name: root.splash-active ? "" : (root.on-home ? "ROVE" : root.active-app-name);
+        app-name: root.splash-active ? "" : (root.on-home ? (root.play-view == 1 ? "Play" : root.play-view == 2 ? "Rigs" : root.play-view >= 3 ? root.rig-name : "ROVE") : root.active-app-name);
         in property <bool> audio-connected: true;
         breadcrumb: root.splash-active ? "" : ((!root.audio-connected && !root.preview-render ? "AUDIO UNAVAILABLE / SETTINGS" : root.on-home ? "SELECT AN APP" : (root.midi-target-label != "" ? "PADS → " + root.midi-target-label : root.preview-render ? "OFFLINE / SOFTWARE RENDER" : root.audio-connected ? "LIVE -- REAL AUDIO" : "AUDIO UNAVAILABLE / SETTINGS")) + (root.cpu-visible ? "   CPU " + Math.round(root.cpu-load-pct) + "%" : ""));
         // F1 doubles as a shortcut to Settings while already on the
@@ -4082,6 +4082,12 @@ fn value_norm(v: &str) -> Option<f32> {
     None
 }
 
+/// Models are replaced only when their content changed: rebuilding a list every tick destroys the tile under the finger between press and release, so a tap never lands.
+fn changed(key: &'static str, v: &Vec<String>) -> bool {
+    thread_local!{ static SEEN: std::cell::RefCell<std::collections::HashMap<&'static str, Vec<String>>> = Default::default(); }
+    SEEN.with(|m| { let mut m = m.borrow_mut(); if m.get(key) == Some(v) { false } else { m.insert(key, v.clone()); true } })
+}
+
 /// Where Play is: Home's PLAY tile opens the hub; from there the rigs or
 /// the apps. A Rig is shown as boxes (`rig::Rig` + `rig_boxes`), the picker
 /// fills one box.
@@ -4111,6 +4117,8 @@ struct Play {
     status: String,
     /// The app was opened from the rig: F1 goes back to it.
     in_rig: bool,
+    /// The rig wired on the device right now (released when another is opened or F3 stops it).
+    applied: Option<rig::Rig>,
     // The picker.
     slot: Slot,
     kind_sel: usize,
@@ -4129,7 +4137,7 @@ impl Play {
     fn new(manifests: Vec<manifest::AppManifest>) -> Self {
         Self {
             view: PlayView::Off, hub_sel: 0, book: rig::RigBook::load(), roles: rig::Roles::new(manifests), rig_sel: 0,
-            draft: None, draft_index: None, box_sel: 0, status: String::new(), in_rig: false,
+            draft: None, draft_index: None, box_sel: 0, status: String::new(), in_rig: false, applied: None,
             slot: Slot::Voice, kind_sel: 0, item_sel: 0, pending: Vec::new(), recent: String::new(),
         }
     }
@@ -4365,8 +4373,9 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
         ui.set_mod_note(if m.target.is_none() { "This dial has no input on the mod bus, so nothing outside the app can move it.".into() } else if m.lane.is_none() { "A CV Tools lane will take this dial as soon as you set something. Tap DONE to leave it alone.".into() } else { format!("CV Tools lane {} moves it; open CV Tools for everything else about the lane.", m.lane.unwrap_or(0) + 1).into() });
         let (rows, values) = m.rows();
         let strings = |v: Vec<String>| -> slint::ModelRc<slint::SharedString> { Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into() };
-        ui.set_mod_rows(strings(if m.target.is_some() { rows } else { Vec::new() }));
-        ui.set_mod_values(strings(values));
+        let rows = if m.target.is_some() { rows } else { Vec::new() };
+        if changed("mod_rows", &rows) { ui.set_mod_rows(strings(rows)); }
+        if changed("mod_values", &values) { ui.set_mod_values(strings(values)); }
         ui.set_mod_sel(m.sel as i32);
     }
     // The rings.
@@ -6240,7 +6249,7 @@ fn main() {
     let launcher_for_category=launcher.clone();let list_for_category=home_list.clone();
     {
         let p = Rc::clone(&play); ui.on_play_picked(move |i| p.borrow_mut().pending.push(PlayEvent::Hub(i.max(0) as usize)));
-        let p = Rc::clone(&play); ui.on_rig_picked(move |i| p.borrow_mut().pending.push(PlayEvent::Rig(i.max(0) as usize)));
+        let p = Rc::clone(&play); ui.on_rig_picked(move |i| { if std::env::var("PLAY_TRACE").is_ok() { eprintln!("cb rig_picked {i}"); } p.borrow_mut().pending.push(PlayEvent::Rig(i.max(0) as usize)); });
         let p = Rc::clone(&play); ui.on_rig_box_picked(move |i| p.borrow_mut().pending.push(PlayEvent::Box(i.max(0) as usize)));
         let p = Rc::clone(&play); ui.on_rig_box_held(move |i| p.borrow_mut().pending.push(PlayEvent::Hold(i.max(0) as usize)));
         let p = Rc::clone(&play); ui.on_rig_save(move |copy| p.borrow_mut().pending.push(PlayEvent::Save(copy)));
@@ -6286,7 +6295,7 @@ fn main() {
             let mut p = play_for_f.borrow_mut();
             match p.view {
                 PlayView::Hub => p.pending.push(PlayEvent::Hub(0)),
-                PlayView::Rigs => { p.view = PlayView::Off; p.pending.push(PlayEvent::Hub(1)); }
+                PlayView::Rigs => { p.view = PlayView::Hub; p.pending.push(PlayEvent::Hub(1)); }
                 PlayView::Rig => { let b = p.box_sel; p.pending.push(PlayEvent::Hold(b)); }
                 _ => {}
             }
@@ -6603,8 +6612,10 @@ fn main() {
             let mut jump: Option<String> = None;
             if d.open {
                 let slots = d.slots(&recent, current.as_deref());
-                ui.set_deck_names(Rc::new(slint::VecModel::from(slots.iter().map(|s| slint::SharedString::from(s.clone().unwrap_or_default())).collect::<Vec<_>>())).into());
-                ui.set_deck_pinned(Rc::new(slint::VecModel::from((0..16).map(|i| i < 8 && d.pinned[i].is_some()).collect::<Vec<_>>())).into());
+                let dn: Vec<String> = slots.iter().map(|s| s.clone().unwrap_or_default()).collect();
+                let dp: Vec<String> = (0..16).map(|i| (i < 8 && d.pinned[i].is_some()).to_string()).collect();
+                if changed("deck_names", &dn) { ui.set_deck_names(Rc::new(slint::VecModel::from(dn.iter().map(|s| slint::SharedString::from(s.clone())).collect::<Vec<_>>())).into()); }
+                if changed("deck_pinned", &dp) { ui.set_deck_pinned(Rc::new(slint::VecModel::from((0..16).map(|i| i < 8 && d.pinned[i].is_some()).collect::<Vec<_>>())).into()); }
                 d.current_slot = slots.iter().position(|s| s.is_some() && *s == current);
                 ui.set_deck_current(d.current_slot.map(|i| i as i32).unwrap_or(-1));
                 d.shown = slots.clone();
@@ -6697,10 +6708,12 @@ fn main() {
             let mut browser=launcher_for_timer.borrow_mut();let mut list=home_list_for_timer.borrow_mut();
             ui.set_home_tiles(home_tiles_for_timer.get());
             let play_view = play_for_timer.borrow().view;
+            if std::env::var("PLAY_TRACE").is_ok() { thread_local!{ static LAST: std::cell::Cell<u8> = std::cell::Cell::new(99); } let v = play_view as u8; if LAST.with(|l| l.replace(v)) != v { eprintln!("tick: play_view={v} is_home={}", is_home); } }
             if play_view != PlayView::Off {
                 let mut p = play_for_timer.borrow_mut();
                 let dx = if nav_x != 0 { nav_x.signum() } else { k2.signum() };
                 let events: Vec<PlayEvent> = std::mem::take(&mut p.pending);
+                if std::env::var("PLAY_TRACE").is_ok() && (!events.is_empty() || press1 || dx != 0) { eprintln!("play: view={:?} events={} press1={} dx={}", p.view as u8, events.len(), press1, dx); }
                 let mut open_app: Option<String> = None;
                 let mut apply_now = false;
                 let mut toggle_run = false;
@@ -6710,7 +6723,7 @@ fn main() {
                         let mut pick = if press1 { Some(p.hub_sel) } else { None };
                         for e in events { if let PlayEvent::Hub(i) = e { pick = Some(i); } }
                         match pick {
-                            Some(0) => { p.book = rig::RigBook::load(); p.view = PlayView::Rigs; }
+                            Some(0) => { p.book = rig::RigBook::load(); p.rig_sel = p.rig_sel.min(p.book.rigs.len()); p.view = PlayView::Rigs; }
                             Some(1) => { p.view = PlayView::Off; browser.category = 0; list.selected = 0; home_tiles_for_timer.set(false); }
                             _ => {}
                         }
@@ -6779,6 +6792,11 @@ fn main() {
                 // Make the rig true on the device whenever it changes.
                 if apply_now {
                     if let Some(r) = p.draft.clone() {
+                        // Another rig was wired: undo it first, so two rigs never fight over the mixer.
+                        if let Some(prev) = p.applied.take() {
+                            if prev.name != r.name { rig::release(&prev, &mut apps_ref, &wiring); }
+                        }
+                        p.applied = Some(r.clone());
                         let problems = rig::apply(&r, &mut apps_ref, &p.roles, &wiring);
                         p.status = if problems.is_empty() { String::new() } else { problems.join(" \u{B7} ") };
                         p.recent = r.name.clone();
@@ -6791,7 +6809,16 @@ fn main() {
                 }
                 if toggle_run {
                     if let Some(r) = p.draft.clone() {
-                        if rig::running(&r, &apps_ref) { rig::stop(&r, &mut apps_ref); } else { let _ = rig::apply(&r, &mut apps_ref, &p.roles, &wiring); }
+                        if rig::running(&r, &apps_ref) || p.applied.as_ref() == Some(&r) {
+                            rig::release(&r, &mut apps_ref, &wiring);
+                            routing_for_timer.borrow_mut().set_selection(controller::performance::Target::FollowScreen, &apps_ref);
+                            p.applied = None;
+                            p.status = "stopped \u{B7} the voice is heard on its own again".into();
+                        } else {
+                            let problems = rig::apply(&r, &mut apps_ref, &p.roles, &wiring);
+                            p.status = if problems.is_empty() { String::new() } else { problems.join(" \u{B7} ") };
+                            p.applied = Some(r);
+                        }
                     }
                 }
                 // The screen.
@@ -6803,32 +6830,32 @@ fn main() {
                     PlayView::Rigs => {
                         let mut names: Vec<String> = p.book.rigs.iter().map(|r| r.name.clone()).collect();
                         let mut chains: Vec<String> = p.book.rigs.iter().map(|r| r.chain_text()).collect();
-                        let mut tags: Vec<String> = p.book.rigs.iter().map(|r| if rig::running(r, &apps_ref) { "\u{25CF} RUNNING".into() } else if r.preset { "PRESET".into() } else { "YOURS".into() }).collect();
+                        let mut tags: Vec<String> = p.book.rigs.iter().map(|r| if rig::running(r, &apps_ref) || p.applied.as_ref().is_some_and(|a| a.name == r.name) { "\u{25CF} RUNNING".into() } else if r.preset { "PRESET".into() } else { "YOURS".into() }).collect();
                         names.push("+ NEW RIG".into()); chains.push("pick a voice first".into()); tags.push(String::new());
-                        ui.set_rig_names(strings(names)); ui.set_rig_chains(strings(chains)); ui.set_rig_tags(strings(tags));
+                        if changed("rig_names", &names) { ui.set_rig_names(strings(names)); } if changed("rig_chains", &chains) { ui.set_rig_chains(strings(chains)); } if changed("rig_tags", &tags) { ui.set_rig_tags(strings(tags)); }
                         ui.set_rig_sel(p.rig_sel as i32);
                         ui.set_hint_text("\u{2191}\u{2193}\u{25C0}\u{25B6} BROWSE \u{B7} SELECT OPEN \u{B7} F2 APPS".into());
                     }
                     PlayView::Rig => {
                         let boxes = p.boxes(&mixer_for_play);
                         let model: Vec<RigBox> = boxes.iter().map(|b| RigBox { kind: b.kind, label: b.label.as_str().into(), title: b.title.as_str().into(), sub: b.sub.as_str().into() }).collect();
-                        ui.set_rig_boxes(Rc::new(slint::VecModel::from(model)).into());
+                        let key: Vec<String> = model.iter().map(|b| format!("{}|{}|{}|{}", b.kind, b.label, b.title, b.sub)).collect(); if changed("rig_boxes", &key) { ui.set_rig_boxes(Rc::new(slint::VecModel::from(model)).into()); }
                         ui.set_rig_box_sel(p.box_sel as i32);
                         ui.set_rig_top(boxes.iter().filter(|b| b.kind <= 3).count() as i32);
                         let r = p.draft.as_ref();
                         ui.set_rig_name(r.map(|r| r.name.clone()).unwrap_or_default().into());
-                        ui.set_rig_running(r.is_some_and(|r| rig::running(r, &apps_ref)));
+                        ui.set_rig_running(r.is_some_and(|r| rig::running(r, &apps_ref) || p.applied.as_ref() == Some(r)));
                         ui.set_rig_preset(r.is_some_and(|r| r.preset));
                         ui.set_rig_status(p.status.as_str().into());
                         ui.set_rig_pads(format!("PADS \u{B7} {}", r.and_then(|r| r.voice.clone()).unwrap_or_else(|| "\u{2014}".into()).to_uppercase()).into());
                         ui.set_hint_text("\u{25C0}\u{25B6}\u{2191}\u{2193} PICK A BOX \u{B7} SELECT OPENS IT \u{B7} F2 SWAP \u{B7} F3 RUN/STOP \u{B7} KNOB 2 SAVES".into());
                     }
                     PlayView::Picker => {
-                        ui.set_picker_kinds(strings(p.picker_kinds()));
+                        { let v = p.picker_kinds(); if changed("picker_kinds", &v) { ui.set_picker_kinds(strings(v)); } }
                         ui.set_picker_kind_sel(p.kind_sel as i32);
                         let items = p.picker_items();
-                        ui.set_picker_items(strings(items.iter().map(|(n, _)| n.clone()).collect()));
-                        ui.set_picker_descs(strings(items.iter().map(|(_, d)| d.clone()).collect()));
+                        { let v: Vec<String> = items.iter().map(|(n, _)| n.clone()).collect(); if changed("picker_items", &v) { ui.set_picker_items(strings(v)); } }
+                        { let v: Vec<String> = items.iter().map(|(_, d)| d.clone()).collect(); if changed("picker_descs", &v) { ui.set_picker_descs(strings(v)); } }
                         ui.set_picker_item_sel(p.item_sel as i32);
                         let voice = p.draft.as_ref().and_then(|r| r.voice.clone()).unwrap_or_else(|| "the voice".into());
                         ui.set_picker_title(match (p.slot, p.kind_sel) { (Slot::Voice, _) => "APPS THAT TAKE NOTES AND MAKE SOUND".into(), (Slot::Effect(_) | Slot::NewEffect, _) => "EFFECTS \u{B7} AFTER THE VOICE".into(), (_, 0) => format!("APPS THAT PLAY NOTES \u{B7} INTO {}", voice.to_uppercase()), (_, 1) => "DIALS A LANE CAN MOVE".into(), _ => format!("DIALS THAT FOLLOW {}", voice.to_uppercase()) }.into());
