@@ -22,6 +22,7 @@ export struct MapCable {
     label: string,
     mx: length,
     my: length,
+    link: int,
     // Three pulses riding the cable (positions) and how bright they are:
     // 0 = nothing is flowing. Pulse speed is the signal's real activity.
     p1x: length, p1y: length, p2x: length, p2y: length, p3x: length, p3y: length,
@@ -62,6 +63,9 @@ export component MapPanel inherits Rectangle {
     in property <string> choices-title: "";
     in property <[string]> choices;
     in property <int> choice-focus: -1;
+    // The cable being dragged out of a port: its path and kind ("" when none).
+    in property <string> preview: "";
+    in property <int> preview-kind: 0;
     in property <string> status: "";
     in property <color> ink: #FFFFFF;
     in property <color> accent: #FFDA8A;
@@ -73,6 +77,10 @@ export component MapPanel inherits Rectangle {
     callback new-patch();
     callback add-app();
     callback rename();
+    callback delete-patch();
+    callback link-move(int, int, bool, length, length);
+    callback link-drop(int, int, bool, length, length, bool);
+    callback cable-tapped(int);
     callback box-dragged(int, length, length);
     callback box-tapped(int);
     callback box-held(int);
@@ -94,6 +102,7 @@ export component MapPanel inherits Rectangle {
         for t[i] in root.tabs : Pill { text: t; on: i == root.tab-sel; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.tab-picked(i); } }
         Pill { text: "+ PATCH"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.new-patch(); } }
         Rectangle { horizontal-stretch: 1; }
+        Pill { text: "DELETE"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.delete-patch(); } }
         Pill { text: "NAME"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.rename(); } }
         Pill { text: "+ ADD APP"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.add-app(); } }
     }
@@ -123,6 +132,11 @@ export component MapPanel inherits Rectangle {
             stroke-width: c.kind == 0 ? 3.5px : c.kind == 1 ? 2.5px : 2px;
             stroke-line-cap: round;
         }
+        if root.preview != "" : Path {
+            x: 0px; y: 0px; width: 764px; height: 330px;
+            viewbox-x: 0; viewbox-y: 0; viewbox-width: 764; viewbox-height: 330;
+            commands: root.preview; stroke: root.kind-color(root.preview-kind).with-alpha(0.8); stroke-width: 3px; stroke-line-cap: round;
+        }
         for c[i] in root.cables : Rectangle {
             visible: c.glow > 0.02;
             for px[k] in [c.p1x, c.p2x, c.p3x] : Rectangle {
@@ -136,6 +150,13 @@ export component MapPanel inherits Rectangle {
             background: root.paper; border-width: 1px; border-color: root.kind-color(c.kind);
             lt := Text { text: c.label; color: root.kind-color(c.kind); font-family: "JetBrains Mono"; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
         }
+        // Tap the dot on a cable to unplug it.
+        for c[i] in root.cables : Rectangle {
+            x: c.mx - 9px; y: c.my + (c.label != "" ? 10px : -9px); width: 18px; height: 18px; border-radius: 9px;
+            background: root.paper; border-width: 1px; border-color: root.kind-color(c.kind).with-alpha(0.7);
+            Text { text: "\u{2715}"; color: root.kind-color(c.kind); font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+            TouchArea { clicked => { root.cable-tapped(c.link); } }
+        }
         for b[i] in root.boxes : bx := Rectangle {
             x: b.x; y: b.y; width: 150px; height: 96px;
             border-radius: 6px; background: #0b0b0b;
@@ -146,16 +167,6 @@ export component MapPanel inherits Rectangle {
             }
             Text { x: 10px; y: 0px; height: 22px; width: parent.width - 20px; text: b.sub; color: b.sel ? root.paper.with-alpha(0.7) : root.ink.with-alpha(0.5); font-family: "JetBrains Mono"; font-size: 8px; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; }
             // Ports: inputs on the left edge, outputs on the right.
-            for k in [0, 1, 2] : Rectangle {
-                visible: mod(floor(b.ins / pow(2, k)), 2) == 1;
-                x: -5px; y: 38px + k * 20px - 5px; width: 10px; height: 10px; border-radius: 5px;
-                background: root.paper; border-width: 2px; border-color: root.kind-color(k);
-            }
-            for k in [0, 1, 2] : Rectangle {
-                visible: mod(floor(b.outs / pow(2, k)), 2) == 1;
-                x: parent.width - 5px; y: 38px + k * 20px - 5px; width: 10px; height: 10px; border-radius: 5px;
-                background: root.kind-color(k);
-            }
             for k in [0, 1, 2] : Text {
                 visible: mod(floor(b.ins / pow(2, k)), 2) == 1 || mod(floor(b.outs / pow(2, k)), 2) == 1;
                 x: 18px; y: 38px + k * 20px - 6px; width: parent.width - 36px;
@@ -176,11 +187,44 @@ export component MapPanel inherits Rectangle {
                 }
                 clicked => { if !self.long && !self.dragged { root.box-tapped(i); } }
             }
+            // Ports. Drag a cable out of a dot onto another box, or tap a dot to pick from a list.
+            for k in [0, 1, 2] : Rectangle {
+                visible: mod(floor(b.ins / pow(2, k)), 2) == 1;
+                x: 0px; y: 38px + k * 20px - 10px; width: 30px; height: 20px;
+                Rectangle { x: 0px; y: 5px; width: 12px; height: 12px; border-radius: 6px; background: root.paper; border-width: 2px; border-color: root.kind-color(k); }
+                TouchArea {
+                    property <bool> far: false;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down { self.far = false; }
+                        else if e.kind == PointerEventKind.up { root.link-drop(i, k, true, b.x + self.mouse-x, b.y + 38px + k * 20px - 10px + self.mouse-y, self.far); }
+                    }
+                    moved => {
+                        if abs(self.mouse-x - self.pressed-x) > 8px || abs(self.mouse-y - self.pressed-y) > 8px { self.far = true; }
+                        if self.far { root.link-move(i, k, true, b.x + self.mouse-x, b.y + 38px + k * 20px - 10px + self.mouse-y); }
+                    }
+                }
+            }
+            for k in [0, 1, 2] : Rectangle {
+                visible: mod(floor(b.outs / pow(2, k)), 2) == 1;
+                x: parent.width - 30px; y: 38px + k * 20px - 10px; width: 30px; height: 20px;
+                Rectangle { x: 18px; y: 5px; width: 12px; height: 12px; border-radius: 6px; background: root.kind-color(k); }
+                TouchArea {
+                    property <bool> far: false;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down { self.far = false; }
+                        else if e.kind == PointerEventKind.up { root.link-drop(i, k, false, b.x + 120px + self.mouse-x, b.y + 38px + k * 20px - 10px + self.mouse-y, self.far); }
+                    }
+                    moved => {
+                        if abs(self.mouse-x - self.pressed-x) > 8px || abs(self.mouse-y - self.pressed-y) > 8px { self.far = true; }
+                        if self.far { root.link-move(i, k, false, b.x + 120px + self.mouse-x, b.y + 38px + k * 20px - 10px + self.mouse-y); }
+                    }
+                }
+            }
         }
     }
     Text {
         y: parent.height - 18px; width: 100%;
-        text: root.status != "" ? root.status : "DRAG A BOX TO MOVE IT \u{B7} TAP TO OPEN \u{B7} HOLD TO ZOOM IN ON ITS PORTS";
+        text: root.status != "" ? root.status : "DRAG FROM A PORT TO CONNECT \u{B7} TAP A PORT TO PICK \u{B7} \u{2715} UNPLUGS \u{B7} HOLD A BOX FOR ALL PORTS";
         color: root.ink.with-alpha(0.7); font-family: "JetBrains Mono"; font-size: 10px; letter-spacing: 1px; overflow: elide;
     }
 

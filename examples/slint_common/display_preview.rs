@@ -292,8 +292,8 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,focus:false,ins:i,outs:o,sub:sub.into()};
     ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Marbles",30.,30.,false,4,7,"SEQUENCER"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());
     ui.set_map_cables(Rc::new(slint::VecModel::from(vec![
-        MapCable{path:"M 180.0 108.0 C 230.0 108.0 230.0 98.0 280.0 98.0".into(),kind:2,label:"X1".into(),mx:230.,my:103.,p1x:200.,p1y:106.,p2x:230.,p2y:103.,p3x:260.,p3y:100.,glow:1.},
-        MapCable{path:"M 430.0 58.0 C 475.0 58.0 475.0 98.0 520.0 98.0".into(),kind:0,label:"".into(),mx:475.,my:78.,p1x:450.,p1y:58.,p2x:475.,p2y:78.,p3x:500.,p3y:96.,glow:0.},
+        MapCable{path:"M 180.0 108.0 C 230.0 108.0 230.0 98.0 280.0 98.0".into(),kind:2,label:"X1".into(),mx:230.,my:103.,link:0,p1x:200.,p1y:106.,p2x:230.,p2y:103.,p3x:260.,p3y:100.,glow:1.},
+        MapCable{path:"M 430.0 58.0 C 475.0 58.0 475.0 98.0 520.0 98.0".into(),kind:0,label:"".into(),mx:475.,my:78.,link:1,p1x:450.,p1y:58.,p2x:475.,p2y:78.,p3x:500.,p3y:96.,glow:0.},
     ])).into());
     let tabp=Rc::new(std::cell::Cell::new(-1)); let sink=tabp.clone(); ui.on_map_tab_picked(move |i| sink.set(i));
     let bt=Rc::new(std::cell::Cell::new(-1)); let sink=bt.clone(); ui.on_map_box_tapped(move |i| sink.set(i));
@@ -307,6 +307,21 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(150.,by+10.)});
     ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(150.,by+10.),button:PointerEventButton::Left});
     assert!(dr.get().0==0 && dr.get().1>20.,"dragging a box reports how far, got {:?}",dr.get());
+    // Ports: tap one to pick from a list, drag a cable out of it onto another box.
+    let ld=Rc::new(std::cell::Cell::new((-1,-1,true,0.0f32,0.0f32,false))); let sink=ld.clone(); ui.on_map_link_drop(move |i,k,inp,x,y,far| sink.set((i,k,inp,x,y,far)));
+    let mut dot=None; 'scan: for y in (50..300).step_by(3) { for x in (130..230).step_by(3) { ld.set((-1,-1,true,0.,0.,false)); tap(x as f32,y as f32); if ld.get().0==0 && ld.get().1==1 && !ld.get().2 { dot=Some((x as f32,y as f32)); break 'scan; } } }
+    let (dx0,dy0)=dot.expect("a tap on Marbles' notes output dot is a port tap");
+    assert!(!ld.get().5,"a tap is not a drag");
+    ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(dx0,dy0),button:PointerEventButton::Left});
+    for k in 1..=8 { ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(dx0+k as f32*20.,dy0)}); }
+    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(dx0+160.,dy0),button:PointerEventButton::Left});
+    let g=ld.get(); assert!(g.0==0 && g.1==1 && !g.2 && g.5 && g.3>150.,"dragging out of a port reports the drop and where, got {g:?}");
+    let ct=Rc::new(std::cell::Cell::new(-1)); let sink=ct.clone(); ui.on_map_cable_tapped(move |l| sink.set(l));
+    let mut x_hit=false; 'cab: for y in (50..300).step_by(3) { for x in (150..330).step_by(3) { ct.set(-1); tap(x as f32,y as f32); if ct.get()==0 { x_hit=true; break 'cab; } } }
+    assert!(x_hit,"the cross on a cable unplugs it");
+    let dp=Rc::new(std::cell::Cell::new(false)); let sink=dp.clone(); ui.on_map_delete_patch(move || sink.set(true));
+    'del: for x in (60..760).step_by(8) { tap(x as f32,56.); if dp.get() { break 'del; } }
+    assert!(dp.get(),"the DELETE button answers a tap");
     // Zoomed in on Plaits.
     ui.set_map_zoom_title("PLAITS".into());
     ui.set_map_zoom_rows(Rc::new(slint::VecModel::from(vec![
@@ -354,5 +369,5 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     assert!((mid-0.5).abs()<0.06,"the middle reads about half, got {mid}");
     ui.set_on_home(true); ui.set_active_kind(0);
     ui.set_play_view(0);
-    println!("Play touch passed: patch map tabs, boxes, drag, zoom rows, source picks, bar");
+    println!("Play touch passed: patch map tabs, boxes, drag, port drag and tap, cable cross, delete, zoom rows, source picks, bar");
 }

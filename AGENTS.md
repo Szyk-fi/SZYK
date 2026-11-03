@@ -1911,3 +1911,6 @@ the sheet is up. Checked in `--render-display` (hold, row edit, DONE).
 - Chordsmith: D-pad chord/type/slot rows, hung-note fixes. Play kit: Moments store/recall every control incl. root/scale/arp; Chords layer ◄► root, quality swap.
 - Norns: grid API after norns' grid.lua (add/remove callbacks, vports, intensity, argument errors); scripts that use a grid are detected from source and marked GRID.
 - F2 acts as MIDI ARM only when the bar says so.
+
+### 2026-11-03 Patch map: connecting
+- Drag a cable out of a port dot (right edge = outputs, left = inputs) onto another box; audio and notes connect at once, a mod cable asks which output / which dial only if there is more than one (`patch_map::plan`). Tap a port instead to pick from a list of boxes that can take it. The cross on a cable unplugs it. DELETE removes the open patch (the last one is replaced by a fresh one). Pure rules are tested in `patch_map::plan_tests`; the gestures in display_preview.rs.

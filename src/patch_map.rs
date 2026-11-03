@@ -236,6 +236,37 @@ pub fn candidates(app: &str, row: &ZoomRow, patch: &Patch, book: &HashMap<String
     out
 }
 
+
+/// What dropping a cable of `kind` from `src` onto `dst` comes to.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Plan {
+    /// One port each side: connect at once.
+    Link(Link),
+    /// `src` has one modulation output; which dial of `dst`?
+    Dials { source: String, targets: Vec<String> },
+    /// `src` has several modulation outputs; which one?
+    Outputs { sources: Vec<String> },
+}
+
+/// Joins `src`'s output of `kind` to `dst`'s input, or says why it cannot.
+pub fn plan(book: &HashMap<String, Ports>, kind: usize, src: &str, dst: &str) -> Result<Plan, String> {
+    let (Some(a), Some(b)) = (book.get(src), book.get(dst)) else { return Err("that app is not on this device".into()) };
+    let link = |s: &str, t: &str| Link::Mod { source: s.into(), target: t.into(), depth: 0.5, lane: 0 };
+    match kind {
+        0 if a.audio_out.is_empty() => Err(format!("{src} makes no audio")),
+        0 if !b.audio_in => Err(format!("{dst} takes no audio")),
+        0 => Ok(Plan::Link(Link::Audio { from: src.into(), to: dst.into() })),
+        1 if a.notes_out.is_empty() => Err(format!("{src} sends no notes")),
+        1 if !b.notes_in => Err(format!("{dst} takes no notes")),
+        1 => Ok(Plan::Link(Link::Notes { from: src.into(), to: dst.into() })),
+        _ if a.mod_out.is_empty() => Err(format!("{src} has no modulation outputs")),
+        _ if b.mod_in.is_empty() => Err(format!("{dst} has no dials to modulate")),
+        _ if a.mod_out.len() == 1 && b.mod_in.len() == 1 => Ok(Plan::Link(link(&a.mod_out[0], &b.mod_in[0]))),
+        _ if a.mod_out.len() == 1 => Ok(Plan::Dials { source: a.mod_out[0].clone(), targets: b.mod_in.clone() }),
+        _ => Ok(Plan::Outputs { sources: a.mod_out.clone() }),
+    }
+}
+
 /// Apps that can still be added: installed, not already on the map, sorted.
 pub fn addable(book: &HashMap<String, Ports>, patch: &Patch, hide: &[&str]) -> Vec<String> {
     let mut v: Vec<String> = book.keys().filter(|n| !patch.has(n) && !hide.contains(&n.as_str())).cloned().collect();
@@ -358,5 +389,34 @@ mod pulse_tests {
         assert!((x - 300.0).abs() < 1e-3 && (y - 120.0).abs() < 1e-3);
         let (mx, my) = point_on(e, 0.5);
         assert!((mx - 155.0).abs() < 1.0 && (my - 70.0).abs() < 1.0);
+    }
+}
+
+#[cfg(test)]
+mod plan_tests {
+    use super::*;
+    fn book() -> HashMap<String, Ports> {
+        let mut b = HashMap::new();
+        b.insert("Marbles".into(), Ports { notes_out: vec!["Marbles".into()], mod_out: vec!["Marbles: X1".into(), "Marbles: Y".into()], ..Default::default() });
+        b.insert("Plaits".into(), Ports { notes_in: true, audio_out: vec!["Plaits".into()], mod_in: vec!["Plaits: Pulse W".into(), "Plaits: Timbre".into()], ..Default::default() });
+        b.insert("Clouds".into(), Ports { audio_in: true, mod_in: vec!["Clouds: Size".into()], ..Default::default() });
+        b.insert("Peaks".into(), Ports { mod_out: vec!["Peaks: A".into()], ..Default::default() });
+        b
+    }
+    #[test]
+    fn audio_and_notes_connect_at_once_and_say_why_not() {
+        let b = book();
+        assert_eq!(plan(&b, 1, "Marbles", "Plaits"), Ok(Plan::Link(Link::Notes { from: "Marbles".into(), to: "Plaits".into() })));
+        assert_eq!(plan(&b, 0, "Plaits", "Clouds"), Ok(Plan::Link(Link::Audio { from: "Plaits".into(), to: "Clouds".into() })));
+        assert!(plan(&b, 0, "Marbles", "Clouds").unwrap_err().contains("makes no audio"));
+        assert!(plan(&b, 1, "Marbles", "Clouds").unwrap_err().contains("takes no notes"));
+    }
+    #[test]
+    fn a_mod_cable_asks_only_what_is_ambiguous() {
+        let b = book();
+        assert!(matches!(plan(&b, 2, "Marbles", "Plaits"), Ok(Plan::Outputs { sources }) if sources.len() == 2));
+        assert!(matches!(plan(&b, 2, "Peaks", "Plaits"), Ok(Plan::Dials { targets, .. }) if targets.len() == 2));
+        assert!(matches!(plan(&b, 2, "Peaks", "Clouds"), Ok(Plan::Link(Link::Mod { .. }))));
+        assert!(plan(&b, 2, "Plaits", "Clouds").unwrap_err().contains("no modulation outputs"));
     }
 }
