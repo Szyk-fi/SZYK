@@ -825,6 +825,7 @@ slint::slint! {
         callback parameter-touched(int, int);
         callback menu-scroll-to(float);
         callback menu-page-picked(int);
+        callback menu-slid(int, float);
         in-out property <int> menu-total: 0;
         in-out property <int> menu-top: 0;
         in-out property <int> menu-visible: 0;
@@ -1254,6 +1255,7 @@ slint::slint! {
                 instrument-style: true;
                 row-picked(i) => { root.parameter-touched(i, 0); }
                 row-adjusted(i, delta) => { root.parameter-touched(i, delta); }
+                row-slid(i, f) => { root.menu-slid(i, f); }
                 total: root.menu-total; top: root.menu-top; window-rows: root.menu-visible;
                 scroll-to(f) => { root.menu-scroll-to(f); }
                 page-picked(n) => { root.menu-page-picked(n); }
@@ -4082,6 +4084,9 @@ fn value_norm(v: &str) -> Option<f32> {
     None
 }
 
+/// A slider row following the finger: each tick nudges the app's own knob by the number of steps the last nudge taught us are worth one unit of the value, until the value reads where the finger is.
+struct Slide { idx: usize, row: i32, target: f32, gain: f32, last: Option<(f32, i32)>, stall: u32 }
+
 /// Models are replaced only when their content changed: rebuilding a list every tick destroys the tile under the finger between press and release, so a tap never lands.
 fn changed(key: &'static str, v: &Vec<String>) -> bool {
     thread_local!{ static SEEN: std::cell::RefCell<std::collections::HashMap<&'static str, Vec<String>>> = Default::default(); }
@@ -4290,12 +4295,12 @@ struct ModSheet {
 #[derive(Clone, Copy, Debug)]
 enum ModEvent { Held(usize), Row(usize), Edit(usize, i32), Remove, Close }
 
-const MOD_SHAPES: [&str; 7] = ["Sine", "Triangle", "Square", "Smooth Random", "S&H", "Ramp Up", "Ramp Down"];
-const MOD_CLOCKS: [&str; 7] = ["/8", "/4", "/2", "x1", "x2", "x4", "x8"];
+const MOD_SHAPES: [&str; 13] = ["Ramp Up", "Ramp Down", "Hump", "Square", "Triangle", "Sine", "Euclid", "S&H", "Smooth Random", "Curve", "Envelope", "Follower", "Manual"];
+const MOD_CLOCKS: [&str; 9] = ["/8", "/4", "/2", "x1", "x2", "x3", "x4", "x8", "x16"];
 
 impl ModSheet {
     fn new() -> Self {
-        Self { open: false, app: 0, app_name: String::new(), dial: 0, label: String::new(), target: None, lane: None, spec: app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target: 0, level: 0.3, follow: None }, sel: 0, pending: Vec::new() }
+        Self { open: false, app: 0, app_name: String::new(), dial: 0, label: String::new(), target: None, lane: None, spec: app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target: 0, level: 0.3, follow: None, invert: false }, sel: 0, pending: Vec::new() }
     }
 
     /// The ModBus input a dial of `app` is, by its label ("Rings: Position").
@@ -4306,8 +4311,8 @@ impl ModSheet {
 
     fn rows(&self) -> (Vec<String>, Vec<String>) {
         (
-            vec!["Shape".into(), "Speed".into(), "Depth".into()],
-            vec![self.spec.shape.clone(), format!("{} the clock", self.spec.clock), format!("{:.0}%", self.spec.level * 100.0)],
+            vec!["Shape".into(), "Speed".into(), "Depth".into(), "Direction".into()],
+            vec![self.spec.shape.clone(), format!("{} the clock", self.spec.clock), format!("{:.0}%", self.spec.level * 100.0), if self.spec.invert { "inverted".into() } else { "as drawn".into() }],
         )
     }
 
@@ -4322,7 +4327,8 @@ impl ModSheet {
                 let i = MOD_CLOCKS.iter().position(|s| *s == self.spec.clock).unwrap_or(3) as i32;
                 self.spec.clock = MOD_CLOCKS[(i + delta.signum()).rem_euclid(MOD_CLOCKS.len() as i32) as usize].into();
             }
-            _ => self.spec.level = (self.spec.level + delta as f32 * 0.05).clamp(0.0, 1.0),
+            2 => self.spec.level = (self.spec.level + delta as f32 * 0.05).clamp(0.0, 1.0),
+            _ => self.spec.invert = delta > 0,
         }
     }
 }
@@ -4341,13 +4347,13 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
                 m.lane = None;
                 if let (Some(t), Some(c)) = (m.target, cv) {
                     if let Some((lane, spec)) = apps[c].1.cv_lane_for(t) { m.lane = Some(lane); m.spec = spec; }
-                    else { m.spec = app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target: t, level: 0.3, follow: None }; }
+                    else { m.spec = app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target: t, level: 0.3, follow: None, invert: false }; }
                 }
             }
-            ModEvent::Row(i) => m.sel = i.min(2),
+            ModEvent::Row(i) => m.sel = i.min(3),
             ModEvent::Edit(i, d) => {
                 if !m.open { continue; }
-                m.sel = i.min(2);
+                m.sel = i.min(3);
                 m.edit(i, d);
                 if let (Some(t), Some(c)) = (m.target, cv) {
                     m.spec.target = t;
@@ -6191,6 +6197,19 @@ fn main() {
             *parameter_for_scroll.borrow_mut() = Some((idx, target - ui.get_menu_top(), i32::MIN));
         }
     });
+    // A touch on a slider row: the value follows the finger (left edge 0, right edge 100).
+    let slide: Rc<RefCell<Option<Slide>>> = Rc::new(RefCell::new(None));
+    let slide_for_cb = Rc::clone(&slide);
+    let active_for_slide = active.clone();
+    ui.on_menu_slid(move |row, f| {
+        if let Some(idx) = *active_for_slide.borrow() {
+            let mut s = slide_for_cb.borrow_mut();
+            match s.as_mut() {
+                Some(c) if c.idx == idx && c.row == row => { c.target = f; c.stall = 0; }
+                _ => *s = Some(Slide { idx, row, target: f, gain: 0.01, last: None, stall: 0 }),
+            }
+        }
+    });
     // A page segment: go to that page's first row.
     let active_for_page = active.clone();
     let parameter_for_page = Rc::clone(&pending_parameter);
@@ -6280,6 +6299,7 @@ fn main() {
     let deck = Rc::new(RefCell::new(Deck::load()));
     let deck_for_down = Rc::clone(&deck);
     ui.on_f_down(move |i, down| {
+        if std::env::var("PLAY_TRACE").is_ok() { eprintln!("cb f_down {i} {down}"); }
         if i != 0 { return; }
         let mut d = deck_for_down.borrow_mut();
         if down { d.down_at = Some(std::time::Instant::now()); d.opened_this_hold = false; } else { d.down_at = None; d.close = true; }
@@ -6290,7 +6310,7 @@ fn main() {
     ui.on_deck_pin(move |slot| { deck_for_pin.borrow_mut().pin = Some(slot as usize); });
     let deck_for_f = Rc::clone(&deck);
     let play_for_f = Rc::clone(&play);
-    ui.on_f_clicked(move |i| match i {
+    ui.on_f_clicked(move |i| { if std::env::var("PLAY_TRACE").is_ok() { eprintln!("cb f_clicked {i}"); } match i {
         1 if active_for_f.borrow().is_none() && play_for_f.borrow().view != PlayView::Off => {
             let mut p = play_for_f.borrow_mut();
             match p.view {
@@ -6356,7 +6376,7 @@ fn main() {
             }
         }
         _ => {}
-    });
+    } });
 
     bind_keyboard_selector(&ui, routing.clone(), apps.clone(), target_ids.clone(), active.clone());
 
@@ -6373,6 +6393,7 @@ fn main() {
     let home_tile_for_timer = Rc::clone(&home_tile);
     let play_for_timer = Rc::clone(&play);
     let mod_for_timer = Rc::clone(&mod_sheet);
+    let slide_for_timer = Rc::clone(&slide);
     let modbus_for_mod = Arc::clone(&modbus);
     let mixer_for_play = Arc::clone(&mixer_bus);
     let tile_pick_for_timer = Rc::clone(&tile_pick);
@@ -6586,7 +6607,7 @@ fn main() {
         {
             let mut m = mod_for_timer.borrow_mut();
             if m.open {
-                if input.navigation_steps != 0 { let s = m.sel as i32 + input.navigation_steps.signum(); m.sel = s.rem_euclid(3) as usize; }
+                if input.navigation_steps != 0 { let s = m.sel as i32 + input.navigation_steps.signum(); m.sel = s.rem_euclid(4) as usize; }
                 let turn = if input.nav_x != 0 { input.nav_x.signum() } else { input.knob2.signum() };
                 if turn != 0 { let sel = m.sel; m.pending.push(ModEvent::Edit(sel, turn)); }
                 if input.knob1_press { m.pending.push(ModEvent::Close); }
@@ -6939,6 +6960,37 @@ fn main() {
                 if target == idx { input.board_touch = Some(touch); }
             }
             let wide_menu = ui.get_active_kind() == 0;
+            {
+                let mut sl = slide_for_timer.borrow_mut();
+                let mut done = false;
+                if let Some(c) = sl.as_mut() {
+                    if c.idx != idx { done = true; } else {
+                        let (rows, selected, _, _, _, _) = menu_window(app.as_mut(), wide_menu, visible_rows);
+                        let levels = app.slint_levels(visible_rows);
+                        let r = c.row as usize;
+                        let cur = levels.get(r).copied().flatten().or_else(|| rows.get(r).and_then(|(_, v, g)| if *g { None } else { value_norm(v) }));
+                        match cur {
+                            None => done = true,
+                            Some(cur) => {
+                                if let Some((before, steps)) = c.last {
+                                    let moved = cur - before;
+                                    if steps != 0 && moved.abs() > 1e-4 { c.gain = (moved / steps as f32).abs().clamp(1e-4, 0.5); c.stall = 0; } else { c.stall += 1; }
+                                }
+                                let diff = c.target - cur;
+                                if diff.abs() < 0.006 || c.stall >= 4 { done = true; } else {
+                                    if c.row != selected as i32 { input.navigation_steps += c.row - selected as i32; }
+                                    let mut steps = (diff / c.gain).round() as i32;
+                                    if steps == 0 { steps = if diff > 0.0 { 1 } else { -1 }; }
+                                    let steps = steps.clamp(-60, 60);
+                                    input.knob2 += steps;
+                                    c.last = Some((cur, steps));
+                                }
+                            }
+                        }
+                    }
+                }
+                if done { *sl = None; }
+            }
             if let Some((target, row, delta)) = parameter_touch {
                 if target == idx {
                     let (_, selected, _, _, _, _) = menu_window(app.as_mut(), wide_menu, visible_rows);

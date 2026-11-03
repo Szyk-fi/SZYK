@@ -1856,3 +1856,9 @@ the sheet is up. Checked in `--render-display` (hold, row edit, DONE).
 - Root cause of "clicks do nothing" on Rigs, picker, mod sheet and Deck: the timer replaced the list models every tick, so the tile under the finger was rebuilt between press and release. A new `changed(key, &Vec<String>)` helper now replaces a model only when its content changed. Offscreen tests never saw it because they set models once.
 - Rigs now release cleanly (`rig::release`): the voice is un-muted and effect inputs unplugged on STOP or when another rig is applied. Hub F2 from Rigs returns to the hub; top bar shows Play / Rigs / the rig name.
 - `PLAY_TRACE=1` prints Play events and view changes to stderr.
+
+## Menu 2 sliders, bar targets, fuller hold-a-dial (Claude)
+- Menu 2: a touch on a scaled row is the value (left edge 0, right edge 100). `ParamListColumn.row-slid(i, frac)` -> `menu-slid`; the timer's `Slide` steps the app's own knob, learning how much one step is worth, until the row reads where the finger is. Rows with named values keep drag-to-step.
+- The bottom bar's touch targets are now a fixed set of 8, apart from the drawn labels.
+- Hold-a-dial sheet: all 13 CV Tools sources, all 9 speeds, depth, and Direction (`CvLaneSpec.invert`). Not yet: choosing the audio source a Follower listens to, several lanes on one dial.
+- `--render-display` asserts the slider reads 0 / ~0.5 / 1 at left / middle / right.

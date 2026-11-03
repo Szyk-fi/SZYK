@@ -930,6 +930,7 @@ impl App for CvToolsApp {
         ln.target.store(spec.target + 1, Ordering::Relaxed);
         ln.level.set(spec.level.clamp(0.0, 1.0));
         ln.follow.store(spec.follow.unwrap_or(NO_SOURCE), Ordering::Relaxed);
+        ln.invert.store(spec.invert, Ordering::Relaxed);
         ln.awake.store(true, Ordering::Relaxed);
         self.params.running.store(true, Ordering::Relaxed);
         true
@@ -947,6 +948,7 @@ impl App for CvToolsApp {
                 target,
                 level: ln.level.get(),
                 follow: (follow != NO_SOURCE).then_some(follow),
+                invert: ln.invert.load(Ordering::Relaxed),
             })
         })
     }
@@ -1567,7 +1569,7 @@ mod tests {
         let bus = Arc::new(ModBus::new());
         let target = bus.register("Rings: Position");
         let mut app = app_with(Arc::clone(&bus), Arc::new(AudioBus::new()));
-        let spec = crate::app::CvLaneSpec { shape: "Sine".into(), clock: "/2".into(), target: bus.index_of("Rings: Position").unwrap(), level: 0.3, follow: None };
+        let spec = crate::app::CvLaneSpec { shape: "Sine".into(), clock: "/2".into(), target: bus.index_of("Rings: Position").unwrap(), level: 0.3, follow: None, invert: false };
         assert!(app.set_cv_lane(20, &spec), "a lane past the count is reached by growing");
         assert_eq!(app.num_lanes(), 21);
         assert_eq!(app.lane(20).source.load(Ordering::Relaxed), S_SINE);
@@ -1585,7 +1587,7 @@ mod tests {
         let target = bus.index_of("Rings: Position").unwrap();
         assert!(app.cv_lane_for(target).is_none());
         let free = app.free_cv_lane().unwrap();
-        let spec = crate::app::CvLaneSpec { shape: "Triangle".into(), clock: "x2".into(), target, level: 0.4, follow: None };
+        let spec = crate::app::CvLaneSpec { shape: "Triangle".into(), clock: "x2".into(), target, level: 0.4, follow: None, invert: false };
         assert!(app.set_cv_lane(free, &spec));
         let (lane, found) = app.cv_lane_for(target).unwrap();
         assert_eq!(lane, free);

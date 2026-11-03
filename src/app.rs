@@ -691,6 +691,8 @@ pub struct CvLaneSpec {
     pub level: f32,
     /// For a Follower: the AudioBus source to follow.
     pub follow: Option<usize>,
+    /// Runs the other way up (CV Tools' Invert).
+    pub invert: bool,
 }
 
 /// Read-only native presentation of actual instrument state, not a second engine.

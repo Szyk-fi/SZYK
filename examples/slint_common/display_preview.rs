@@ -305,6 +305,10 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     let rig=Rc::new(std::cell::Cell::new(-1)); let sink=rig.clone(); ui.on_rig_picked(move |i| sink.set(i));
     draw(); save(window,directory,"play-rigs",800,480);
     tap(400.,100.); assert_eq!(rig.get(),1,"the second rig tile answers a tap");
+    // The bar under every screen answers a tap.
+    let f=Rc::new(std::cell::Cell::new(-1)); let sink=f.clone(); ui.on_f_clicked(move |i| sink.set(i));
+    tap(100.,460.); assert_eq!(f.get(),0,"the first bar button answers a tap");
+    tap(250.,460.); assert_eq!(f.get(),1,"the second bar button answers a tap");
     // A rig.
     ui.set_play_view(3); ui.set_rig_name("Plucked Marbles".into()); ui.set_rig_running(true); ui.set_rig_preset(true); ui.set_rig_status("".into()); ui.set_rig_pads("PADS \u{B7} RINGS".into());
     let boxes: Vec<RigBox> = vec![
@@ -335,6 +339,22 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     draw(); save(window,directory,"play-picker",800,480);
     tap(100.,140.); assert_eq!(kind.get(),1,"the second kind answers a tap");
     tap(560.,180.); assert_eq!(item.get(),3,"an item answers a tap");
+    // Menu 2: a touch on a scaled row is the value, left edge 0 and right edge 1.
+    ui.set_play_view(0); ui.set_on_home(false); ui.set_active_kind(0); ui.set_active_app_name("Umbra".into());
+    ui.set_row_names(strings(vec!["Feedback","Time left","Time right","Dry/wet","Size"]));
+    ui.set_row_values(strings(vec!["50%","0.30","0.30","50%","0.60"]));
+    ui.set_row_levels(Rc::new(slint::VecModel::from(vec![0.5f32,0.3,0.3,0.5,0.6])).into());
+    ui.set_row_is_group(Rc::new(slint::VecModel::from(vec![false;5])).into());
+    ui.set_selected_row(0); ui.set_menu_total(5); ui.set_menu_top(0); ui.set_menu_visible(5);
+    let slid=Rc::new(std::cell::Cell::new((-1,-1.0f32))); let sink=slid.clone(); ui.on_menu_slid(move |r,f| sink.set((r,f)));
+    draw(); save(window,directory,"menu2",800,480);
+    let mut row_y=None; for y in (60..400).step_by(6) { slid.set((-1,-1.0)); tap(60.,y as f32); if slid.get().0==1 { row_y=Some(y); break; } }
+    let y=row_y.expect("a touch finds the second slider row") as f32;
+    tap(20.,y); let (_,left)=slid.get(); tap(780.,y); let (_,right)=slid.get(); tap(400.,y); let (_,mid)=slid.get();
+    assert!(left<0.02,"the left edge of a slider reads 0, got {left}");
+    assert!(right>0.98,"the right edge of a slider reads 1, got {right}");
+    assert!((mid-0.5).abs()<0.06,"the middle reads about half, got {mid}");
+    ui.set_on_home(true); ui.set_active_kind(0);
     ui.set_play_view(0);
     println!("Play touch passed: hub doors, rig tiles, rig boxes, picker");
 }

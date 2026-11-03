@@ -45,6 +45,8 @@ export component ParamListColumn inherits Rectangle {
     in property <bool> wide: false;
     callback row-picked(int);
     callback row-adjusted(int, int);
+    // Full-width menu: a touch anywhere on a row's track sets that row to the touched point of its range (left edge 0, right edge 100).
+    callback row-slid(int, float);
     // Full-width menu only: where the visible window sits in the whole list, and a drag-to-scroll rail.
     in property <int> total: 0;
     in property <int> top: 0;
@@ -162,9 +164,12 @@ export component ParamListColumn inherits Rectangle {
             TouchArea {
                 width: root.wide ? parent.width : parent.width - 92px;
                 property <length> last-y; property <length> last-x; property <bool> dragged: false;
-                pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; } }
+                pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; if root.wide && row.level >= 0 && !row.group { self.dragged = true; root.row-slid(i, max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px)))); } } }
                 moved => {
-                    if root.wide {
+                    if root.wide && row.level >= 0 && !row.group {
+                        // A scaled value is a real slider: the touch is the value.
+                        if self.pressed { self.dragged = true; root.row-slid(i, max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px)))); }
+                    } else if root.wide {
                         // Drag sideways to change the value.
                         if self.pressed && !row.group && Math.abs(self.mouse-x - self.last-x) >= 10px {
                             self.dragged = true; root.row-adjusted(i, round((self.mouse-x - self.last-x) / 10px)); self.last-x = self.mouse-x;
@@ -534,6 +539,18 @@ export component DeviceFrame inherits Window {
                         Rectangle {
                             y: 1px;
                             height: 47px;
+                            // The touch targets are a fixed set, apart from the drawn labels: the bar's model can be replaced between a press and its release, and a target rebuilt in between never sees the click.
+                            for slot in 8 : TouchArea {
+                                x: slot * (parent.width / max(1, root.bar.length));
+                                width: slot < root.bar.length ? parent.width / max(1, root.bar.length) : 0px;
+                                z: 10;
+                                enabled: slot < root.function-enabled.length && root.function-enabled[slot];
+                                clicked => { root.f-pressed(slot); }
+                                pointer-event(e) => {
+                                    if e.kind == PointerEventKind.down { root.f-held(slot, true); }
+                                    else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.f-held(slot, false); }
+                                }
+                            }
                             for seg[i] in root.bar: Rectangle {
                                 x: i * (parent.width / max(1, root.bar.length));
                                 width: parent.width / max(1, root.bar.length);
@@ -541,14 +558,6 @@ export component DeviceFrame inherits Window {
                                 // Focus is the only filled state: the active key takes the accent.
                                 background: seg.active ? root.accent : transparent;
                                 if i > 0 : Rectangle { x: 0px; width: 1px; height: 100%; background: root.screen-ink.with-alpha(0.12); }
-                                TouchArea {
-                                    enabled: root.function-enabled[i];
-                                    clicked => { root.f-pressed(i); }
-                                    pointer-event(e) => {
-                                        if e.kind == PointerEventKind.down { root.f-held(i, true); }
-                                        else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.f-held(i, false); }
-                                    }
-                                }
                                 Text { width: 100%; height: 100%;
                                 overflow: elide;
                                 text: seg.label;
