@@ -1898,3 +1898,8 @@ the sheet is up. Checked in `--render-display` (hold, row edit, DONE).
 - Menus trimmed: Marbles, Peaks, Stages, Streams, Tides no longer carry per-output "App/Input" patch rows (use the map). O&C, Turing Machine, CV Tools keep theirs for now.
 - Rigs code is still in the tree but unreachable from the Play door.
 - Not done: renaming a patch (names come from a list), cable speed animation, reaching the map's zoom from inside an app menu ("Linked" row), hardware-button navigation of the map (touch only).
+
+### 2026-11-03 F-bar audit
+- Home's Play tile is now "Patch" and opens the map directly (the Play hub is no longer reachable). HOME on the map steps back, then leaves to the tiles.
+- On the map F2 = + APP, F3 = + PATCH (were "—" while F3 silently jumped to Recent). Removed the dead Rigs/Picker F-bar arms and labels.
+- Dormant, still in tree: PlayView::{Hub,Rigs,Rig,Picker}, rig_panel.slint, rig tests in display_preview.

@@ -160,7 +160,7 @@ enum HomeTileAction {
 
 fn home_tile_action(tile: usize) -> HomeTileAction {
     match tile {
-        0 => HomeTileAction::Play,                          // Play: rigs or apps
+        0 => HomeTileAction::Play,                          // Patch: the map of apps wired together
         1 => HomeTileAction::App("Keyboard"),
         2 => HomeTileAction::Role(app::SystemRole::Mixer),
         3 => HomeTileAction::App("Studio"),                 // Studio: the multitrack every app records into
@@ -174,7 +174,7 @@ fn home_tile_action(tile: usize) -> HomeTileAction {
 /// The info line under the grid for the focused tile.
 fn home_tile_hint(tile: usize, installed: usize) -> String {
     match tile {
-        0 => format!("PLAY \u{B7} RIGS, OR ANY OF {installed} APPS"),
+        0 => format!("PATCH \u{B7} WIRE YOUR {installed} APPS TOGETHER"),
         1 => "KEYBOARD \u{B7} PLAY ANY APP, ARP, CHORDS, SCALES".into(),
         2 => "MIXER \u{B7} LEVELS FOR EVERY INSTRUMENT".into(),
         3 => "STUDIO \u{B7} RECORD ANY APP INTO EIGHT TRACKS".into(),
@@ -257,7 +257,7 @@ slint::slint! {
         in-out property <bool> preview-render: false;
         in-out property <image> splash-image;
         in-out property <bool> splash-is-szyk: true;
-        app-name: root.splash-active ? "" : (root.on-home ? (root.play-view == 1 ? "Play" : root.play-view == 2 ? "Rigs" : root.play-view >= 3 ? root.rig-name : "ROVE") : root.active-app-name);
+        app-name: root.splash-active ? "" : (root.on-home ? (root.play-view == 5 ? "Patch" : "ROVE") : root.active-app-name);
         in property <bool> audio-connected: true;
         breadcrumb: root.splash-active ? "" : ((!root.audio-connected && !root.preview-render ? "AUDIO UNAVAILABLE / SETTINGS" : root.on-home ? "SELECT AN APP" : (root.midi-target-label != "" ? "PADS → " + root.midi-target-label : root.preview-render ? "OFFLINE / SOFTWARE RENDER" : root.audio-connected ? "LIVE -- REAL AUDIO" : "AUDIO UNAVAILABLE / SETTINGS")) + (root.cpu-visible ? "   CPU " + Math.round(root.cpu-load-pct) + "%" : ""));
         // F1 doubles as a shortcut to Settings while already on the
@@ -274,10 +274,10 @@ slint::slint! {
         ] : [
             { label: root.on-home ? (root.play-view > 0 ? "BACK" : root.home-tiles ? (root.has-settings ? "SETTINGS" : "—") : "BACK") : (root.in-rig ? "MAP" : "HOME"), active: false },
             {
-                label: root.on-home ? (root.play-view == 1 ? "RIGS" : root.play-view == 2 ? "APPS" : root.play-view == 3 ? "SWAP" : root.play-view >= 4 ? "—" : root.home-tiles ? "APPS" : "CATEGORY") : root.grid-mode-label != "" ? "PADS: " + root.grid-mode-label : (root.midi-target-label != "" ? "DISARM" : root.pad-lock-available && !root.on-home ? "MIDI ARM" : "—"),
+                label: root.on-home ? (root.play-view == 5 ? "+ APP" : root.home-tiles ? "APPS" : "CATEGORY") : root.grid-mode-label != "" ? "PADS: " + root.grid-mode-label : (root.midi-target-label != "" ? "DISARM" : root.pad-lock-available && !root.on-home ? "MIDI ARM" : "—"),
                 active: root.grid-mode-label != "" ? root.grid-mode-label == "PAD" : root.midi-target-label != "",
             },
-            { label: root.on-home ? (root.play-view == 3 ? (root.rig-running ? "STOP" : "RUN") : root.play-view > 0 ? "—" : "RECENT") : root.transport-action == "" ? "—" : "" + root.transport-action, active: (!root.on-home && root.transport-label == "RUNNING") || (root.on-home && root.play-view == 3 && root.rig-running) },
+            { label: root.on-home ? (root.play-view == 5 ? "+ PATCH" : "RECENT") : root.transport-action == "" ? "—" : "" + root.transport-action, active: !root.on-home && root.transport-label == "RUNNING" },
             { label: root.has-mixer ? "MIXER" : "—", active: false },
         ];
         // Both driven live from `theme::ThemeColor` every tick (see
@@ -6670,17 +6670,12 @@ fn main() {
     let play_for_f = Rc::clone(&play);
     { let apps = Rc::clone(&apps); let active = Rc::clone(&active); ui.on_rove_action_pressed(move || { if let Some(i) = *active.borrow() { apps.borrow_mut()[i].1.rove_action(); } }); }
     ui.on_f_clicked(move |i| { if std::env::var("PLAY_TRACE").is_ok() { eprintln!("cb f_clicked {i}"); } match i {
-        1 if active_for_f.borrow().is_none() && play_for_f.borrow().view != PlayView::Off => {
-            let mut p = play_for_f.borrow_mut();
-            match p.view {
-                PlayView::Hub => p.pending.push(PlayEvent::Hub(0)),
-                PlayView::Rigs => { p.view = PlayView::Hub; p.pending.push(PlayEvent::Hub(1)); }
-                PlayView::Rig => { let b = p.box_sel; p.pending.push(PlayEvent::Hold(b)); }
-                _ => {}
-            }
+        // On the Patch map F2 adds an app and F3 starts a patch; the bar says so.
+        1 if active_for_f.borrow().is_none() && play_for_f.borrow().view == PlayView::Map => {
+            map_for_f.borrow_mut().pending.push(MapEvent::AddApp);
         }
-        2 if active_for_f.borrow().is_none() && play_for_f.borrow().view == PlayView::Rig => {
-            play_for_f.borrow_mut().pending.push(PlayEvent::Item(usize::MAX)); // run/stop, see the timer
+        2 if active_for_f.borrow().is_none() && play_for_f.borrow().view == PlayView::Map => {
+            map_for_f.borrow_mut().pending.push(MapEvent::NewPatch);
         }
         0 => {
             // A HOME press that opened the Deck is the Deck's, not Home's.
@@ -6693,9 +6688,6 @@ fn main() {
                 if p.in_rig { p.in_rig = false; p.view = PlayView::Map; tiles_for_f.set(true); }
             } else if play_for_f.borrow().view == PlayView::Map {
                 map_for_f.borrow_mut().pending.push(MapEvent::Back);
-            } else if play_for_f.borrow().view != PlayView::Off {
-                let mut p = play_for_f.borrow_mut();
-                p.view = match p.view { PlayView::Picker => PlayView::Rig, PlayView::Rig => PlayView::Rigs, PlayView::Rigs => PlayView::Hub, _ => PlayView::Off };
             } else if !tiles_for_f.get() {
                 // Inside the launcher list: F1 is "back" to the tiles.
                 tiles_for_f.set(true);
@@ -7192,7 +7184,7 @@ fn main() {
                     PlayView::Map => {
                         let mut leave = false;
                         { let mut m = map_for_timer.borrow_mut(); map_frame(&ui, &mut m, &p.roles, &mut apps_ref, &wiring, &mut open_app, &mut leave); }
-                        if leave { p.view = PlayView::Hub; }
+                        if leave { p.view = PlayView::Off; }
                     }
                     PlayView::Off => {}
                 }
@@ -7294,7 +7286,7 @@ fn main() {
                 ui.set_hint_text(home_tile_hint(sel, names_all.len()).into());
                 if let Some(tile) = pick {
                     match home_tile_action(tile) {
-                        HomeTileAction::Play => { play_for_timer.borrow_mut().view = PlayView::Hub; }
+                        HomeTileAction::Play => { play_for_timer.borrow_mut().view = PlayView::Map; }
                         HomeTileAction::List(category) => { browser.category = category; list.selected = 0; home_tiles_for_timer.set(false); }
                         HomeTileAction::App(name) => {
                             if let Some(idx) = apps_ref.iter().position(|(n, _)| n == name) { apps_ref[idx].1.on_enter(); ui.set_active_app_name(apps_ref[idx].0.as_str().into()); *active_for_timer.borrow_mut() = Some(idx); browser.visit(idx); }
