@@ -65,13 +65,17 @@ pub struct Patch {
     /// this patch, so opening the patch leaves the pads unrouted again.
     #[serde(default)]
     pub pads_cut: bool,
+    /// Apps whose audio was cut from the Mixer on this patch (their Mixer
+    /// channel is muted); every other app with audio reaches the Mixer.
+    #[serde(default)]
+    pub mixer_cut: Vec<String>,
     #[serde(skip)]
     pub path: Option<PathBuf>,
 }
 
 impl Patch {
     pub fn new(name: &str) -> Self {
-        Self { name: name.into(), boxes: Vec::new(), links: Vec::new(), pads_cut: false, path: None }
+        Self { name: name.into(), boxes: Vec::new(), links: Vec::new(), pads_cut: false, mixer_cut: Vec::new(), path: None }
     }
 
     /// Cuts the Pads node's default cable (the pads follow the screen) from
@@ -95,6 +99,31 @@ impl Patch {
         self.boxes.push(PBox { app: app.into(), x: 30.0 + (n % 4) as f32 * 190.0, y: 30.0 + (n / 4) as f32 * 150.0 });
     }
 
+    /// Adds an app with its top-left at (x, y) (nothing happens if it is already there).
+    pub fn add_at(&mut self, app: &str, x: f32, y: f32) {
+        if self.has(app) {
+            return;
+        }
+        self.boxes.push(PBox { app: app.into(), x, y });
+    }
+
+    /// Sends the app's audio to the Mixer (its channel opens) or cuts it
+    /// (the channel is muted). The patch remembers a cut.
+    pub fn set_in_mixer(&mut self, app: &str, on: bool, apps: &mut [(String, Box<dyn App>)], w: &Wiring) {
+        self.mixer_cut.retain(|a| a != app);
+        if !on {
+            self.mixer_cut.push(app.to_string());
+        }
+        // An app that was never opened has no Mixer channel until it is built.
+        if let Some(a) = apps.iter_mut().find(|(n, _)| n == app) {
+            a.1.on_enter();
+            a.1.on_exit();
+        }
+        if let Some(level) = mixer_index(&w.mixer, app).and_then(|mi| w.mixer.level(mi)) {
+            level.set(if on { 1.0 } else { 0.0 });
+        }
+    }
+
     /// Takes an app off the map and returns the cables that went with it
     /// (the caller lets go of them on the buses with `release_link`).
     pub fn remove(&mut self, app: &str) -> Vec<Link> {
@@ -106,8 +135,8 @@ impl Patch {
 
     pub fn move_box(&mut self, app: &str, x: f32, y: f32) {
         if let Some(b) = self.boxes.iter_mut().find(|b| b.app == app) {
-            b.x = x.clamp(0.0, 2000.0);
-            b.y = y.clamp(0.0, 2000.0);
+            b.x = x.clamp(-20_000.0, 20_000.0);
+            b.y = y.clamp(-20_000.0, 20_000.0);
         }
     }
 
@@ -187,6 +216,10 @@ impl Patch {
         }
         let link = self.links.remove(i);
         release_link(&link, &self.links, apps, w);
+        // Taking the effect away hands the source back to the Mixer.
+        if let Link::Audio { from, .. } = &link {
+            self.mixer_cut.retain(|a| a != from);
+        }
         // A removed Pads cable leaves the pads unrouted, and that is kept with the patch.
         if matches!(&link, Link::Notes { from, .. } if from == crate::apps::pads::NAME) {
             self.pads_cut = true;
@@ -200,6 +233,15 @@ impl Patch {
         for l in links {
             if let Err(e) = self.link(l, apps, roles, w) {
                 problems.push(e);
+            }
+        }
+        for a in self.mixer_cut.clone() {
+            if let Some(x) = apps.iter_mut().find(|(n, _)| *n == a) {
+                x.1.on_enter();
+                x.1.on_exit();
+            }
+            if let Some(level) = mixer_index(&w.mixer, &a).and_then(|mi| w.mixer.level(mi)) {
+                level.set(0.0);
             }
         }
         if self.pads_cut && !self.links.iter().any(|l| matches!(l, Link::Notes { from, .. } if from == crate::apps::pads::NAME)) {

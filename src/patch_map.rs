@@ -13,10 +13,7 @@ use crate::patch::{Link, Patch};
 use std::collections::HashMap;
 
 pub const BOX_W: f32 = 150.0;
-pub const BOX_H: f32 = 96.0;
-/// Canvas the boxes live on, in map pixels.
-pub const CANVAS_W: f32 = 764.0;
-pub const CANVAS_H: f32 = 330.0;
+pub const BOX_H: f32 = 110.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -53,6 +50,11 @@ fn jack_rank(name: &str) -> u8 {
 /// pitch or a trigger), a dial starts at half so it can swing both ways.
 pub fn default_depth(target: &str) -> f32 {
     if jack_rank(target) < 3 { 1.0 } else { 0.5 }
+}
+
+/// A modulation cable from `source` to the dial/jack `target`, at the depth a new one starts at.
+pub fn mod_link(source: &str, target: &str) -> Link {
+    Link::Mod { source: source.into(), target: target.into(), depth: default_depth(target), lane: 0 }
 }
 
 pub fn ports_of(m: &AppManifest) -> Ports {
@@ -134,8 +136,13 @@ pub const DEFAULT_LINK: usize = 100_000;
 
 /// The point `t` (0..1) of the way along the cable `bezier` draws.
 pub fn point_on(e: [f32; 4], t: f32) -> (f32, f32) {
+    point_on_k(e, t, 1.0)
+}
+
+/// `point_on` for a cable drawn at zoom `k` (its minimum handle is 40 px at 100%).
+pub fn point_on_k(e: [f32; 4], t: f32, k: f32) -> (f32, f32) {
     let [ax, ay, bx, by] = e;
-    let dx = ((bx - ax).abs() * 0.5).max(40.0);
+    let dx = ((bx - ax).abs() * 0.5).max(40.0 * k);
     let (c1x, c2x) = (ax + dx, bx - dx);
     let u = 1.0 - t;
     let x = u * u * u * ax + 3.0 * u * u * t * c1x + 3.0 * u * t * t * c2x + t * t * t * bx;
@@ -145,8 +152,22 @@ pub fn point_on(e: [f32; 4], t: f32) -> (f32, f32) {
 
 /// One bezier from (ax,ay) to (bx,by), leaving and arriving horizontally.
 pub fn bezier(ax: f32, ay: f32, bx: f32, by: f32) -> String {
-    let dx = ((bx - ax).abs() * 0.5).max(40.0);
+    bezier_k(ax, ay, bx, by, 1.0)
+}
+
+/// `bezier` for a cable drawn at zoom `k`.
+pub fn bezier_k(ax: f32, ay: f32, bx: f32, by: f32, k: f32) -> String {
+    let dx = ((bx - ax).abs() * 0.5).max(40.0 * k);
     format!("M {ax:.1} {ay:.1} C {:.1} {ay:.1} {:.1} {by:.1} {bx:.1} {by:.1}", ax + dx, bx - dx)
+}
+
+impl CableView {
+    /// The same cable in canvas (screen) coordinates for `v`.
+    pub fn on_screen(&self, v: &View) -> CableView {
+        let (ax, ay) = v.to_screen(self.ends[0], self.ends[1]);
+        let (bx, by) = v.to_screen(self.ends[2], self.ends[3]);
+        CableView { path: bezier_k(ax, ay, bx, by, v.z), mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by], ..self.clone() }
+    }
 }
 
 pub fn cables(patch: &Patch) -> Vec<CableView> {
@@ -294,7 +315,7 @@ pub enum Plan {
 /// Joins `src`'s output of `kind` to `dst`'s input, or says why it cannot.
 pub fn plan(book: &HashMap<String, Ports>, kind: usize, src: &str, dst: &str) -> Result<Plan, String> {
     let (Some(a), Some(b)) = (book.get(src), book.get(dst)) else { return Err("that app is not on this device".into()) };
-    let link = |s: &str, t: &str| Link::Mod { source: s.into(), target: t.into(), depth: default_depth(t), lane: 0 };
+    let link = |s: &str, t: &str| mod_link(s, t);
     match kind {
         0 if a.audio_out.is_empty() => Err(format!("{src} makes no audio")),
         0 if !b.audio_in => Err(format!("{dst} takes no audio")),
@@ -322,6 +343,363 @@ pub fn chips(p: &Ports) -> ([bool; 3], [bool; 3]) {
     let i = [Kind::Audio, Kind::Notes, Kind::Mod].map(|k| p.has_in(k));
     let o = [Kind::Audio, Kind::Notes, Kind::Mod].map(|k| p.has_out(k));
     (i, o)
+}
+
+
+// ---------------------------------------------------------------------------
+// The infinite canvas: pan, zoom, hit-testing and the pointer gestures.
+//
+// Everything about where a pointer is, and what it is doing, is decided here
+// from ABSOLUTE canvas coordinates (the pointer's place in the canvas, which
+// never moves), never from coordinates relative to an item that moves with
+// the drag. A box drag remembers where in the box it was grabbed, so the box
+// follows the pointer exactly, however many or few move events arrive and
+// however late the screen catches up.
+// ---------------------------------------------------------------------------
+
+pub const ZOOM_MIN: f32 = 0.25;
+pub const ZOOM_MAX: f32 = 2.5;
+/// Farthest a box or the view may be from the origin (map pixels).
+pub const WORLD_LIMIT: f32 = 20_000.0;
+
+/// What part of the world the canvas shows: `(x, y)` is the world point at
+/// the canvas's top-left corner, `z` the zoom (screen px per world px).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        View { x: -16.0, y: -16.0, z: 1.0 }
+    }
+}
+
+impl View {
+    pub fn to_screen(&self, wx: f32, wy: f32) -> (f32, f32) {
+        ((wx - self.x) * self.z, (wy - self.y) * self.z)
+    }
+    pub fn to_world(&self, sx: f32, sy: f32) -> (f32, f32) {
+        (sx / self.z + self.x, sy / self.z + self.y)
+    }
+    fn clamp(&mut self) {
+        self.z = self.z.clamp(ZOOM_MIN, ZOOM_MAX);
+        self.x = self.x.clamp(-WORLD_LIMIT, WORLD_LIMIT);
+        self.y = self.y.clamp(-WORLD_LIMIT, WORLD_LIMIT);
+    }
+    /// Zooms by `factor` keeping the world point under screen (sx, sy) where it is.
+    pub fn zoom_at(&mut self, sx: f32, sy: f32, factor: f32) {
+        let (wx, wy) = self.to_world(sx, sy);
+        self.z = (self.z * factor).clamp(ZOOM_MIN, ZOOM_MAX);
+        self.x = wx - sx / self.z;
+        self.y = wy - sy / self.z;
+        self.clamp();
+    }
+    /// Moves the view so the picture follows the pointer by (dx, dy) screen px.
+    pub fn pan_screen(&mut self, dx: f32, dy: f32) {
+        self.x -= dx / self.z;
+        self.y -= dy / self.z;
+        self.clamp();
+    }
+    /// The view that shows every box (given by top-left corners) in a w x h canvas.
+    pub fn fit(boxes: &[(f32, f32)], w: f32, h: f32, max_z: f32) -> View {
+        if boxes.is_empty() {
+            return View::default();
+        }
+        let minx = boxes.iter().map(|b| b.0).fold(f32::MAX, f32::min);
+        let miny = boxes.iter().map(|b| b.1).fold(f32::MAX, f32::min);
+        let maxx = boxes.iter().map(|b| b.0 + BOX_W).fold(f32::MIN, f32::max);
+        let maxy = boxes.iter().map(|b| b.1 + BOX_H).fold(f32::MIN, f32::max);
+        let pad = 24.0;
+        let (bw, bh) = (maxx - minx + 2.0 * pad, maxy - miny + 2.0 * pad);
+        let z = (w / bw).min(h / bh).clamp(ZOOM_MIN, max_z);
+        let mut v = View { x: (minx + maxx) / 2.0 - w / (2.0 * z), y: (miny + maxy) / 2.0 - h / (2.0 * z), z };
+        v.clamp();
+        v
+    }
+    /// Slides the view the least that shows the whole box (world top-left bx, by).
+    pub fn ensure_visible(&mut self, bx: f32, by: f32, w: f32, h: f32) {
+        let m = 14.0;
+        let (sx, sy) = self.to_screen(bx, by);
+        let (ex, ey) = (sx + BOX_W * self.z, sy + BOX_H * self.z);
+        if ex > w - m { self.x += (ex - (w - m)) / self.z; }
+        if sx < m { self.x -= (m - sx) / self.z; }
+        if ey > h - m { self.y += (ey - (h - m)) / self.z; }
+        if sy < m { self.y -= (m - sy) / self.z; }
+        self.clamp();
+    }
+    /// True when the whole box is inside a w x h canvas.
+    pub fn shows(&self, bx: f32, by: f32, w: f32, h: f32) -> bool {
+        let (sx, sy) = self.to_screen(bx, by);
+        sx >= 0.0 && sy >= 0.0 && sx + BOX_W * self.z <= w && sy + BOX_H * self.z <= h
+    }
+}
+
+/// A box as the hit test sees it: world top-left and which ports it has.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SceneBox {
+    pub x: f32,
+    pub y: f32,
+    pub ins: [bool; 3],
+    pub outs: [bool; 3],
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SceneCable {
+    pub link: usize,
+    /// Cable midpoint in world coordinates.
+    pub mid: (f32, f32),
+    pub labelled: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Scene {
+    pub boxes: Vec<SceneBox>,
+    pub cables: Vec<SceneCable>,
+}
+
+/// Builds the hit-test scene for a patch (cables from `cables(..)` plus any default cable).
+pub fn scene(patch: &Patch, book: &HashMap<String, Ports>, cables: &[CableView]) -> Scene {
+    Scene {
+        boxes: patch
+            .boxes
+            .iter()
+            .map(|b| {
+                let (i, o) = book.get(&b.app).map(chips).unwrap_or(([false; 3], [false; 3]));
+                SceneBox { x: b.x, y: b.y, ins: i, outs: o }
+            })
+            .collect(),
+        cables: cables.iter().map(|c| SceneCable { link: c.link, mid: c.mid, labelled: !c.label.is_empty() }).collect(),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hit {
+    Port { bx: usize, kind: usize, input: bool },
+    Cable(usize),
+    Box(usize),
+    Empty,
+}
+
+/// Screen position of a port dot: box edge, row of its kind.
+pub fn port_screen(v: &View, b: &SceneBox, kind: usize, input: bool) -> (f32, f32) {
+    let (sx, sy) = v.to_screen(b.x, b.y);
+    (if input { sx } else { sx + BOX_W * v.z }, sy + [38.0, 58.0, 78.0][kind] * v.z)
+}
+
+/// Where the cross that unplugs a cable sits on screen (a fixed 18 px button).
+pub fn cross_screen(v: &View, c: &SceneCable) -> (f32, f32) {
+    let (x, y) = v.to_screen(c.mid.0, c.mid.1);
+    (x, if c.labelled { y + 19.0 } else { y })
+}
+
+/// What is under screen (sx, sy): a port dot, a cable's cross, a box, nothing.
+pub fn hit(scene: &Scene, v: &View, sx: f32, sy: f32) -> Hit {
+    let z = v.z;
+    let mut best: Option<(f32, Hit)> = None;
+    for (i, b) in scene.boxes.iter().enumerate().rev() {
+        for input in [true, false] {
+            let mask = if input { b.ins } else { b.outs };
+            for k in 0..3 {
+                if !mask[k] {
+                    continue;
+                }
+                let (px, py) = port_screen(v, b, k, input);
+                let (rx, ry) = ((9.0 * z + 6.0).max(14.0), (10.0 * z).clamp(7.0, 11.0));
+                let (dx, dy) = ((sx - px) / rx, (sy - py) / ry);
+                let d = dx * dx + dy * dy;
+                if d <= 1.0 && best.as_ref().map_or(true, |(bd, _)| d < *bd) {
+                    best = Some((d, Hit::Port { bx: i, kind: k, input }));
+                }
+            }
+        }
+    }
+    if let Some((_, h)) = best {
+        return h;
+    }
+    for c in scene.cables.iter().rev() {
+        let (cx, cy) = cross_screen(v, c);
+        if (sx - cx).abs() <= 11.0 && (sy - cy).abs() <= 11.0 {
+            return Hit::Cable(c.link);
+        }
+    }
+    for (i, b) in scene.boxes.iter().enumerate().rev() {
+        let (bx, by) = v.to_screen(b.x, b.y);
+        if sx >= bx && sx <= bx + BOX_W * z && sy >= by && sy <= by + BOX_H * z {
+            return Hit::Box(i);
+        }
+    }
+    Hit::Empty
+}
+
+/// Movement under this many screen px is still a tap / a hold, not a drag.
+pub const TAP_SLOP: f32 = 7.0;
+/// Seconds a finger or button stays down on a box to open its ports.
+pub const HOLD_SECS: f32 = 0.5;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Act {
+    /// The box wants to be here (world top-left).
+    MoveBox { bx: usize, x: f32, y: f32 },
+    /// The pointer let go on a box without dragging it.
+    BoxTap(usize),
+    /// The pointer stayed down on a box: open its ports.
+    BoxHold(usize),
+    /// A port was tapped.
+    PortTap { bx: usize, kind: usize, input: bool },
+    /// A cable is being pulled out of a port; the pointer is at screen (sx, sy).
+    PortDrag { bx: usize, kind: usize, input: bool, sx: f32, sy: f32 },
+    /// A pulled cable was let go at world (wx, wy).
+    PortDrop { bx: usize, kind: usize, input: bool, wx: f32, wy: f32 },
+    CableTap(usize),
+}
+
+#[derive(Clone, Debug)]
+enum St {
+    Idle,
+    Box { bx: usize, grab: (f32, f32), start: (f32, f32), t0: f32, moved: bool, held: bool },
+    Port { bx: usize, kind: usize, input: bool, start: (f32, f32), moved: bool },
+    Cable { link: usize },
+    Pan { start: (f32, f32), view0: View, moved: bool },
+}
+
+/// The pointer state machine of the map canvas, plus its view.
+#[derive(Clone, Debug)]
+pub struct Gesture {
+    pub view: View,
+    st: St,
+    pinch0: f32,
+}
+
+impl Default for Gesture {
+    fn default() -> Self {
+        Gesture { view: View::default(), st: St::Idle, pinch0: 1.0 }
+    }
+}
+
+impl Gesture {
+    pub fn busy(&self) -> bool {
+        !matches!(self.st, St::Idle)
+    }
+    pub fn cancel(&mut self) {
+        self.st = St::Idle;
+    }
+    /// The button went down at screen (sx, sy) at time `t` (seconds).
+    pub fn down(&mut self, scene: &Scene, sx: f32, sy: f32, t: f32) {
+        self.st = match hit(scene, &self.view, sx, sy) {
+            Hit::Port { bx, kind, input } => St::Port { bx, kind, input, start: (sx, sy), moved: false },
+            Hit::Cable(link) => St::Cable { link },
+            Hit::Box(bx) => {
+                let (wx, wy) = self.view.to_world(sx, sy);
+                let b = &scene.boxes[bx];
+                St::Box { bx, grab: (wx - b.x, wy - b.y), start: (sx, sy), t0: t, moved: false, held: false }
+            }
+            Hit::Empty => St::Pan { start: (sx, sy), view0: self.view, moved: false },
+        };
+    }
+    pub fn moved(&mut self, sx: f32, sy: f32) -> Vec<Act> {
+        let far = |s: (f32, f32)| (sx - s.0).abs() > TAP_SLOP || (sy - s.1).abs() > TAP_SLOP;
+        let view = self.view;
+        match &mut self.st {
+            St::Box { bx, grab, start, moved, held, .. } => {
+                if *held {
+                    return vec![];
+                }
+                if !*moved && far(*start) {
+                    // The box starts from where it is when the drag begins (no jump by the slop).
+                    *moved = true;
+                    let (dx, dy) = view.to_world(start.0, start.1);
+                    let (nx, ny) = view.to_world(sx, sy);
+                    *grab = (nx - (dx - grab.0), ny - (dy - grab.1));
+                }
+                if *moved {
+                    let (wx, wy) = view.to_world(sx, sy);
+                    return vec![Act::MoveBox { bx: *bx, x: (wx - grab.0).clamp(-WORLD_LIMIT, WORLD_LIMIT), y: (wy - grab.1).clamp(-WORLD_LIMIT, WORLD_LIMIT) }];
+                }
+                vec![]
+            }
+            St::Port { bx, kind, input, start, moved } => {
+                if !*moved && ((sx - start.0).abs() > 8.0 || (sy - start.1).abs() > 8.0) {
+                    *moved = true;
+                }
+                if *moved { vec![Act::PortDrag { bx: *bx, kind: *kind, input: *input, sx, sy }] } else { vec![] }
+            }
+            St::Pan { start, view0, moved } => {
+                if !*moved && (sx - start.0).abs().max((sy - start.1).abs()) > 4.0 {
+                    *moved = true;
+                }
+                if *moved {
+                    let mut v = *view0;
+                    v.pan_screen(sx - start.0, sy - start.1);
+                    self.view = v;
+                }
+                vec![]
+            }
+            _ => vec![],
+        }
+    }
+    pub fn up(&mut self, scene: &Scene, sx: f32, sy: f32) -> Vec<Act> {
+        let st = std::mem::replace(&mut self.st, St::Idle);
+        match st {
+            St::Box { bx, moved, held, .. } => if !moved && !held { vec![Act::BoxTap(bx)] } else { vec![] },
+            St::Port { bx, kind, input, moved, .. } => {
+                if moved {
+                    let (wx, wy) = self.view.to_world(sx, sy);
+                    vec![Act::PortDrop { bx, kind, input, wx, wy }]
+                } else {
+                    vec![Act::PortTap { bx, kind, input }]
+                }
+            }
+            St::Cable { link } => if hit(scene, &self.view, sx, sy) == Hit::Cable(link) { vec![Act::CableTap(link)] } else { vec![] },
+            St::Pan { .. } | St::Idle => vec![],
+        }
+    }
+    /// Time passes (seconds): a box held down long enough opens its ports.
+    pub fn tick(&mut self, t: f32) -> Vec<Act> {
+        if let St::Box { bx, t0, moved: false, held, .. } = &mut self.st {
+            if !*held && t - *t0 >= HOLD_SECS {
+                *held = true;
+                return vec![Act::BoxHold(*bx)];
+            }
+        }
+        vec![]
+    }
+    /// Wheel or trackpad scroll over (sx, sy): `dy` > 0 zooms in.
+    pub fn wheel(&mut self, sx: f32, sy: f32, dy: f32) {
+        let f = (dy * 0.0015).exp().clamp(0.8, 1.25);
+        self.view.zoom_at(sx, sy, f);
+    }
+    pub fn pinch_start(&mut self) {
+        self.pinch0 = self.view.z;
+    }
+    /// A pinch at (sx, sy) that has scaled the picture by `scale` since it began.
+    pub fn pinch(&mut self, sx: f32, sy: f32, scale: f32) {
+        let want = (self.pinch0 * scale.max(0.01)).clamp(ZOOM_MIN, ZOOM_MAX);
+        self.view.zoom_at(sx, sy, want / self.view.z);
+    }
+    /// One zoom button press about the canvas centre.
+    pub fn step(&mut self, dir: i32, w: f32, h: f32) {
+        self.view.zoom_at(w / 2.0, h / 2.0, if dir > 0 { 1.25 } else { 0.8 });
+    }
+}
+
+/// The nearest free spot for a new box around world (cx, cy): a loose grid
+/// outward from the middle, skipping any cell a box already covers.
+pub fn free_spot(patch: &Patch, cx: f32, cy: f32) -> (f32, f32) {
+    let (gx, gy) = (BOX_W + 30.0, BOX_H + 30.0);
+    let (ox, oy) = (((cx - BOX_W / 2.0) / gx).round(), ((cy - BOX_H / 2.0) / gy).round());
+    let taken = |x: f32, y: f32| patch.boxes.iter().any(|b| (b.x - x).abs() < BOX_W + 6.0 && (b.y - y).abs() < BOX_H + 6.0);
+    let mut cells: Vec<(i32, i32)> = (-6..=6).flat_map(|i| (-6..=6).map(move |j| (i, j))).collect();
+    cells.sort_by_key(|(i, j)| i * i + j * j);
+    for (i, j) in cells {
+        let (x, y) = ((ox + i as f32) * gx, (oy + j as f32) * gy);
+        if !taken(x, y) {
+            return (x, y);
+        }
+    }
+    (cx, cy)
 }
 
 #[cfg(test)]
@@ -507,9 +885,236 @@ mod plan_tests {
     }
 
     #[test]
+    fn a_cable_picked_from_a_dial_list_starts_at_the_depth_of_its_target() {
+        // Dragging a cable onto a box and then choosing the dial must not undo the jack depth.
+        assert!(matches!(mod_link("Stages: Value", "Plaits: Level"), Link::Mod { depth, .. } if depth == 1.0));
+        assert!(matches!(mod_link("Stages: Value", "Plaits: Timbre"), Link::Mod { depth, .. } if depth == 0.5));
+    }
+
+    #[test]
     fn gate_and_trig_jacks_start_at_full_depth_so_a_pad_gate_is_a_gate() {
         assert_eq!(default_depth("ADSR: Gate"), 1.0);
         assert_eq!(default_depth("ADSR: Trig"), 1.0);
         assert_eq!(default_depth("ADSR: Attack"), 0.5);
+    }
+}
+
+#[cfg(test)]
+mod view_tests {
+    use super::*;
+
+    fn scene_with(boxes: &[(f32, f32)]) -> Scene {
+        Scene {
+            boxes: boxes.iter().map(|&(x, y)| SceneBox { x, y, ins: [true, true, true], outs: [true, true, true] }).collect(),
+            cables: vec![],
+        }
+    }
+
+    /// Applies the acts the way the app's frame does: a MoveBox moves the box.
+    fn apply(scene: &mut Scene, acts: &[Act]) {
+        for a in acts {
+            if let Act::MoveBox { bx, x, y } = a {
+                scene.boxes[*bx].x = *x;
+                scene.boxes[*bx].y = *y;
+            }
+        }
+    }
+
+    #[test]
+    fn a_drag_follows_the_pointer_exactly_however_the_events_arrive() {
+        // The pointer is always measured in canvas coordinates and the grab
+        // offset is remembered, so batching, lag and zoom make no difference.
+        // The drag begins at the first move more than TAP_SLOP away (move 5 here: 8.5 px).
+        const K0: usize = 5;
+        for z in [0.5f32, 1.0, 2.0] {
+            for batch in [1usize, 3, 7, 40] {
+                let mut scene = scene_with(&[(100.0, 100.0), (400.0, 100.0)]);
+                let mut g = Gesture::default();
+                g.view = View { x: 0.0, y: 0.0, z };
+                let (gx, gy) = g.view.to_screen(100.0 + 70.0, 100.0 + 10.0);
+                g.down(&scene, gx, gy, 0.0);
+                let mut pending = Vec::new();
+                for k in 1..=120 {
+                    let (px, py) = (gx + k as f32 * 1.7, gy + k as f32 * 0.6);
+                    pending.extend(g.moved(px, py));
+                    if k % batch == 0 {
+                        apply(&mut scene, &pending);
+                        pending.clear();
+                        if k >= K0 {
+                            let ex = 100.0 + (k - K0) as f32 * 1.7 / z;
+                            assert!((scene.boxes[0].x - ex).abs() < 1e-2, "z={z} batch={batch} k={k}: {} vs {ex}", scene.boxes[0].x);
+                        }
+                    }
+                }
+                apply(&mut scene, &pending);
+                let acts = g.up(&scene, gx + 204.0, gy + 72.0);
+                assert!(acts.is_empty(), "no tap after a drag");
+                assert!((scene.boxes[0].x - (100.0 + (120 - K0) as f32 * 1.7 / z)).abs() < 1e-2, "{}", scene.boxes[0].x);
+                assert!((scene.boxes[0].y - (100.0 + (120 - K0) as f32 * 0.6 / z)).abs() < 1e-2);
+                assert_eq!(scene.boxes[1].x, 400.0, "the other box did not move");
+            }
+        }
+    }
+
+    #[test]
+    fn a_shaky_press_is_still_a_tap_and_a_long_one_is_a_hold() {
+        let scene = scene_with(&[(100.0, 100.0)]);
+        let mut g = Gesture::default();
+        let (sx, sy) = g.view.to_screen(170.0, 110.0);
+        g.down(&scene, sx, sy, 1.0);
+        assert!(g.moved(sx + 3.0, sy - 2.0).is_empty(), "a shake under the slop moves nothing");
+        assert_eq!(g.up(&scene, sx + 3.0, sy - 2.0), vec![Act::BoxTap(0)]);
+        g.down(&scene, sx, sy, 5.0);
+        assert!(g.tick(5.2).is_empty());
+        assert!(g.moved(sx + 2.0, sy).is_empty());
+        assert_eq!(g.tick(5.0 + HOLD_SECS + 0.01), vec![Act::BoxHold(0)]);
+        assert!(g.tick(7.0).is_empty(), "a hold fires once");
+        assert!(g.up(&scene, sx, sy).is_empty(), "and the release after it is not also a tap");
+        // Moving before the hold time cancels the hold.
+        g.down(&scene, sx, sy, 10.0);
+        assert!(!g.moved(sx + 30.0, sy).is_empty());
+        assert!(g.tick(11.0).is_empty());
+    }
+
+    #[test]
+    fn dragging_the_background_pans_by_what_the_pointer_moved() {
+        let scene = scene_with(&[(100.0, 100.0)]);
+        for z in [0.4f32, 1.0, 1.7] {
+            let mut g = Gesture::default();
+            g.view = View { x: 10.0, y: 20.0, z };
+            let v0 = g.view;
+            g.down(&scene, 600.0, 300.0, 0.0);
+            for k in 1..=50 { assert!(g.moved(600.0 - k as f32 * 2.0, 300.0 + k as f32).is_empty()); }
+            g.up(&scene, 500.0, 350.0);
+            assert!((g.view.x - (v0.x + 100.0 / z)).abs() < 1e-3 && (g.view.y - (v0.y - 50.0 / z)).abs() < 1e-3, "{:?}", g.view);
+            assert_eq!(g.view.z, z);
+        }
+    }
+
+    #[test]
+    fn zoom_keeps_the_point_under_the_pointer_and_stops_at_the_ends() {
+        let mut g = Gesture::default();
+        let (cx, cy) = (300.0, 200.0);
+        let w0 = g.view.to_world(cx, cy);
+        for _ in 0..6 { g.wheel(cx, cy, 60.0); }
+        assert!(g.view.z > 1.5);
+        let w1 = g.view.to_world(cx, cy);
+        assert!((w0.0 - w1.0).abs() < 1e-2 && (w0.1 - w1.1).abs() < 1e-2);
+        for _ in 0..200 { g.wheel(cx, cy, 60.0); }
+        assert!((g.view.z - ZOOM_MAX).abs() < 1e-4);
+        for _ in 0..500 { g.wheel(cx, cy, -60.0); }
+        assert!((g.view.z - ZOOM_MIN).abs() < 1e-4);
+        // A huge single wheel event cannot jump past a sane step.
+        let mut g = Gesture::default();
+        g.wheel(0.0, 0.0, 100_000.0);
+        assert!(g.view.z <= 1.26);
+        // Buttons and pinch.
+        let mut g = Gesture::default();
+        g.step(1, 764.0, 330.0);
+        assert!((g.view.z - 1.25).abs() < 1e-4);
+        g.step(-1, 764.0, 330.0);
+        g.step(-1, 764.0, 330.0);
+        assert!(g.view.z < 1.0);
+        let mut g = Gesture::default();
+        g.pinch_start();
+        g.pinch(100.0, 100.0, 1.5);
+        assert!((g.view.z - 1.5).abs() < 1e-3);
+        g.pinch(100.0, 100.0, 0.5);
+        assert!((g.view.z - 0.5).abs() < 1e-3, "a pinch is measured from where it began, not cumulative");
+    }
+
+    #[test]
+    fn fit_shows_every_box_wherever_they_are() {
+        let spots = [(-900.0f32, -300.0f32), (1500.0, 700.0), (200.0, 40.0)];
+        let v = View::fit(&spots, 764.0, 330.0, 1.0);
+        for (x, y) in spots { assert!(v.shows(x, y, 764.0, 330.0), "{v:?} hides {x},{y}"); }
+        assert!(v.z >= ZOOM_MIN);
+        let v = View::fit(&[(30.0, 30.0)], 764.0, 330.0, 1.0);
+        assert!((v.z - 1.0).abs() < 1e-4, "a lone box is not blown up past the cap");
+        assert_eq!(View::fit(&[], 764.0, 330.0, 1.0), View::default());
+    }
+
+    #[test]
+    fn walking_to_a_far_box_brings_it_into_view() {
+        let mut v = View::default();
+        assert!(!v.shows(2000.0, 900.0, 764.0, 330.0));
+        v.ensure_visible(2000.0, 900.0, 764.0, 330.0);
+        assert!(v.shows(2000.0, 900.0, 764.0, 330.0));
+        v.ensure_visible(-3000.0, -800.0, 764.0, 330.0);
+        assert!(v.shows(-3000.0, -800.0, 764.0, 330.0));
+    }
+
+    #[test]
+    fn ports_win_over_the_box_and_every_target_scales_with_the_zoom() {
+        let scene = scene_with(&[(100.0, 100.0)]);
+        for z in [0.5f32, 1.0, 2.0] {
+            let v = View { x: 0.0, y: 0.0, z };
+            for input in [true, false] {
+                for k in 0..3 {
+                    let (px, py) = port_screen(&v, &scene.boxes[0], k, input);
+                    // On the dot, and a little to either side of it.
+                    assert_eq!(hit(&scene, &v, px, py), Hit::Port { bx: 0, kind: k, input }, "z={z} k={k} in={input}");
+                }
+            }
+            let (bx, by) = v.to_screen(100.0, 100.0);
+            assert_eq!(hit(&scene, &v, bx + 75.0 * z, by + 8.0 * z), Hit::Box(0));
+            assert_eq!(hit(&scene, &v, bx + 75.0 * z, by + 100.0 * z), Hit::Box(0), "the footer is part of the box");
+            assert_eq!(hit(&scene, &v, bx - 60.0, by - 60.0), Hit::Empty);
+        }
+    }
+
+    #[test]
+    fn pulling_a_cable_out_of_a_port_reports_the_drag_and_the_drop() {
+        let scene = scene_with(&[(100.0, 100.0), (400.0, 100.0)]);
+        let mut g = Gesture::default();
+        g.view = View { x: 0.0, y: 0.0, z: 1.0 };
+        let (px, py) = port_screen(&g.view, &scene.boxes[0], 1, false);
+        g.down(&scene, px, py, 0.0);
+        assert!(g.moved(px + 3.0, py).is_empty(), "under the slop it is still a tap");
+        let acts = g.moved(px + 60.0, py + 5.0);
+        assert!(matches!(acts[0], Act::PortDrag { bx: 0, kind: 1, input: false, .. }));
+        let acts = g.up(&scene, 450.0, 130.0);
+        assert_eq!(acts, vec![Act::PortDrop { bx: 0, kind: 1, input: false, wx: 450.0, wy: 130.0 }]);
+        g.down(&scene, px, py, 0.0);
+        assert_eq!(g.up(&scene, px, py), vec![Act::PortTap { bx: 0, kind: 1, input: false }]);
+    }
+
+    #[test]
+    fn the_cross_on_a_cable_is_tapped_only_when_pressed_and_released_on_it() {
+        let mut scene = scene_with(&[(100.0, 100.0), (500.0, 100.0)]);
+        scene.cables.push(SceneCable { link: 7, mid: (350.0, 160.0), labelled: true });
+        let mut g = Gesture::default();
+        g.view = View { x: 0.0, y: 0.0, z: 1.0 };
+        let (cx, cy) = cross_screen(&g.view, &scene.cables[0]);
+        g.down(&scene, cx, cy, 0.0);
+        assert_eq!(g.up(&scene, cx + 2.0, cy), vec![Act::CableTap(7)]);
+        g.down(&scene, cx, cy, 0.0);
+        assert!(g.up(&scene, cx + 80.0, cy).is_empty(), "sliding off cancels");
+    }
+
+    #[test]
+    fn new_boxes_land_in_free_space_near_the_middle_of_the_view() {
+        let mut p = Patch::new("t");
+        for a in ["A", "B", "C", "D", "E", "F", "G"] {
+            let (x, y) = free_spot(&p, 300.0, 200.0);
+            for b in &p.boxes { assert!((b.x - x).abs() >= BOX_W || (b.y - y).abs() >= BOX_H, "{a} overlaps {}", b.app); }
+            p.add_at(a, x, y);
+        }
+        assert_eq!(p.boxes.len(), 7);
+    }
+
+    #[test]
+    fn a_zoomed_cable_is_drawn_in_canvas_pixels() {
+        let mut p = Patch::new("t");
+        p.add_at("A", 0.0, 0.0);
+        p.add_at("B", 300.0, 0.0);
+        p.links.push(Link::Audio { from: "A".into(), to: "B".into() });
+        let c = &cables(&p)[0];
+        let v = View { x: -10.0, y: -10.0, z: 0.5 };
+        let s = c.on_screen(&v);
+        let (ax, ay) = v.to_screen(BOX_W, 38.0);
+        assert!((s.ends[0] - ax).abs() < 1e-3 && (s.ends[1] - ay).abs() < 1e-3);
+        assert!(s.path.starts_with(&format!("M {:.1} {:.1}", ax, ay)), "{}", s.path);
+        assert_eq!(s.link, c.link);
     }
 }

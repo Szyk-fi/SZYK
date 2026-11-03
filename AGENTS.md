@@ -88,6 +88,15 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-04: Claude: PATCH map rework (infinite canvas, zoom, stable drag, tabs scroll), HOME tiles
+- SHARED files touched: `src/patch.rs` (`Patch.mixer_cut: Vec<String>`, serde default, so old saves load; `add_at`, `set_in_mixer`; move clamp +-20000), `src/patch_map.rs` (`View`, `Scene`, `Gesture` state machine, `hit`, `mod_link`; BOX_H 110), `src/registry.rs` (one new test only), `examples/slint_home_live.rs` (`MapEvent`/`MapUi`/`wire_map`, `set_model!`/`refresh_model` replacing every `set_X(Rc::new(VecModel..))`), `examples/slint_common/device_frame.slint` (fallback wheel TouchArea = D-pad up/down), `map_panel.slint` (rewritten), `home_tiles.slint`, `display_preview.rs`.
+- Drag: pointer is one canvas TouchArea in absolute coordinates, grab offset kept in Rust, hit-testing in Rust (`patch_map::Gesture`); no feedback from the moved item.
+- Canvas: pan (drag background, stick), zoom (wheel, pinch, +/-, L1/R1; L1 is a latch), FIT (button, stick click). Tabs are a Flickable (touch, wheel, selection scrolls into view).
+- Hold on a node/dial opens the source picker; tap a source connects. Models are refreshed in place (no per-frame rebuild).
+- Audio: instrument audio goes to its Mixer channel by default; `+ APP` keeps it there; footer "MIXER"/"NOT IN MIXER"; audio-out port tap offers SEND TO / CUT FROM THE MIXER; an effect cable is an insert (mutes the source in the Mixer).
+- HOME: tiles renamed PLAY -> PATCH, CV TOOLS -> APPS (APPS opens all apps), new keyboard (one real octave), PATCH, APPS and SYSTEM icons.
+- Tests: `display_preview::verify_map_pointer` drives real pointer events (drag stability, hold, pan, wheel zoom, buttons, port drag, tabs, wheel as D-pad).
+
 ### 2026-11-03: Claude: module jacks (V/Oct, Trig, Level), Controls page on the System tile
 - Controls page: Settings now opens on a first row, "Controls page" (`SettingsApp`: `Selection::OpenControls`, `take_jump` -> "Controller"), which opens the Controller app's device diagram. L1 + click on Home still works; the System tile hint says both. Not a setting: it is left out of `controller_settings`. Touch test: `verify_settings_controls_row_touch` in `display_preview.rs`.
 - Module jacks, `modbus::ModuleJacks` / `GateJack` (in `modbus.rs`, so every example that already includes it gets them). One meaning everywhere, names `"<App>: V/Oct"`, `"Trig"`, `"Level"` (Peaks: `Trig A`/`Trig B`):

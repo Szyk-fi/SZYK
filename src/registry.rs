@@ -307,6 +307,48 @@ pub(crate) mod manifest_contract_tests {
         assert!(w.notes.sources().iter().filter(|(n, _, _)| n.starts_with("Marbles")).all(|(_, _, r)| r.load(std::sync::atomic::Ordering::Relaxed) != slot), "Marbles no longer plays Plaits");
     }
 
+    /// Sound reaches the Mixer by default (every channel starts open); sending an app's audio to
+    /// the Mixer or cutting it is remembered by the patch, an effect insert takes the source out of
+    /// the Mixer, and taking the insert away (or the app off the map) hands it back.
+    #[test]
+    fn audio_goes_to_the_mixer_by_default_a_cut_is_remembered_and_an_effect_is_an_insert() {
+        use crate::patch::{Link, Patch};
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| ["plaits", "clouds", "adsr", "pads"].contains(&m.id.as_str())).collect();
+        let modbus = Arc::new(ModBus::new());
+        let ctx = test_context(Arc::clone(&modbus));
+        let w = crate::rig::Wiring { notes: ctx.get::<NoteBus>(), audio: ctx.get::<AudioBus>(), mixer: ctx.get::<MixerBus>(), modbus: Arc::clone(&modbus) };
+        let registry = Registry::new(ctx);
+        let mut apps = registry.build(&manifests);
+        let roles = crate::rig::Roles::new(manifests.clone());
+        let fader = |n: &str| crate::rig::mixer_index(&w.mixer, n).and_then(|i| w.mixer.level(i)).unwrap_or_else(|| panic!("{n} has a Mixer channel")).get();
+        let mut p = Patch::new("t");
+        p.add_at("Plaits", 0.0, 0.0);
+        p.add_at("Clouds", 300.0, 0.0);
+        for (_, a) in apps.iter_mut() { a.on_enter(); a.on_exit(); }
+        assert_eq!(fader("Plaits"), 1.0, "a new instrument is heard through the Mixer with nothing cabled");
+        p.set_in_mixer("Plaits", false, &mut apps, &w);
+        assert_eq!(fader("Plaits"), 0.0);
+        assert_eq!(p.mixer_cut, vec!["Plaits".to_string()]);
+        // The cut is saved with the patch and applied again when it is opened.
+        let json = serde_json::to_string(&p).unwrap();
+        let mut q: Patch = serde_json::from_str(&json).unwrap();
+        w.mixer.level(crate::rig::mixer_index(&w.mixer, "Plaits").unwrap()).unwrap().set(1.0);
+        assert!(q.apply(&mut apps, &roles, &w).is_empty());
+        assert_eq!(fader("Plaits"), 0.0, "opening the patch re-cuts it");
+        // An old patch file (no field) still loads.
+        let old: Patch = serde_json::from_str(r#"{"name":"old","boxes":[],"links":[]}"#).unwrap();
+        assert!(old.mixer_cut.is_empty());
+        q.set_in_mixer("Plaits", true, &mut apps, &w);
+        assert_eq!(fader("Plaits"), 1.0);
+        assert!(q.mixer_cut.is_empty());
+        // An effect is an insert: the source leaves the Mixer; unplugging gives it back.
+        q.link(Link::Audio { from: "Plaits".into(), to: "Clouds".into() }, &mut apps, &roles, &w).expect("audio into Clouds");
+        assert_eq!(fader("Plaits"), 0.0, "an insert takes the source out of the Mixer");
+        q.unlink(0, &mut apps, &w);
+        assert_eq!(fader("Plaits"), 1.0, "unplugging hands it back");
+    }
+
     /// The jacks are really wired: a Stages ADSR patched to a voice's Level shapes its
     /// amplitude through the Patch map's own CV lane, and a CV on V/Oct moves its pitch.
     #[test]

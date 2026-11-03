@@ -507,6 +507,17 @@ export component DeviceFrame inherits Window {
                     Rectangle {
                         height: root.body-height;
                         clip: true;
+                        // The mouse wheel (or a trackpad scroll) anywhere on the screen that nothing above
+                        // uses itself (maps, lists and Flickables take it first) is the D-pad's up/down.
+                        TouchArea {
+                            property <length> acc: 0px;
+                            scroll-event(e) => {
+                                self.acc += e.delta-y;
+                                if (self.acc >= 40px) { self.acc = 0px; root.navigation-pressed(0); }
+                                else if (self.acc <= -40px) { self.acc = 0px; root.navigation-pressed(2); }
+                                return accept;
+                            }
+                        }
                         @children
                     }
 

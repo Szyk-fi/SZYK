@@ -84,6 +84,7 @@ pub fn render(directory: &str) {
     verify_rove_dial_touch(&ui, &window, directory);
     verify_play_touch(&ui, &window, directory);
     verify_keyboard_touch(&ui, &window, directory);
+    verify_map_pointer(&ui, &window, directory);
     verify_controls_touch(&ui, &window, directory);
     verify_settings_controls_row_touch(&ui, &window);
     std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
@@ -292,15 +293,13 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     // The Patch map: boxes, cables, tabs, drag, hold-to-zoom rows.
     ui.set_play_view(5);
     ui.set_map_tabs(strings(vec!["Drift","Pulse"])); ui.set_map_tab_sel(0);
-    let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,focus:false,ins:i,outs:o,sub:sub.into()};
+    let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,focus:false,ins:i,outs:o,sub:sub.into(),route:"".into(),route_kind:0};
     ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Marbles",30.,30.,false,4,7,"SEQUENCER"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());
     ui.set_map_cables(Rc::new(slint::VecModel::from(vec![
         MapCable{path:"M 180.0 108.0 C 230.0 108.0 230.0 98.0 280.0 98.0".into(),kind:2,label:"X1".into(),mx:230.,my:103.,link:0,p1x:200.,p1y:106.,p2x:230.,p2y:103.,p3x:260.,p3y:100.,glow:1.,dim:false},
         MapCable{path:"M 430.0 58.0 C 475.0 58.0 475.0 98.0 520.0 98.0".into(),kind:0,label:"".into(),mx:475.,my:78.,link:1,p1x:450.,p1y:58.,p2x:475.,p2y:78.,p3x:500.,p3y:96.,glow:0.,dim:false},
     ])).into());
     let tabp=Rc::new(std::cell::Cell::new(-1)); let sink=tabp.clone(); ui.on_map_tab_picked(move |i| sink.set(i));
-    let bt=Rc::new(std::cell::Cell::new(-1)); let sink=bt.clone(); ui.on_map_box_tapped(move |i| sink.set(i));
-    let dr=Rc::new(std::cell::Cell::new((-1,0.0f32,0.0f32))); let sink=dr.clone(); ui.on_map_box_dragged(move |i,dx,dy| sink.set((i,dx,dy)));
     draw(); save(window,directory,"patch-map",800,480);
     // The Pads source node: its default Notes cable to the focused instrument is dimmed until edited.
     let original_boxes=ui.get_map_boxes(); let original_cables=ui.get_map_cables();
@@ -312,25 +311,6 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     draw(); save(window,directory,"patch-pads",800,480);
     ui.set_map_boxes(original_boxes); ui.set_map_cables(original_cables);
     tap(60.,56.); assert_eq!(tabp.get(),0,"the first patch tab answers a tap");
-    let mut hit=None; for y in (50..300).step_by(6) { bt.set(-1); tap(100.,y as f32); if bt.get()==0 { hit=Some(y); break; } }
-    let by=hit.expect("a tap on the Marbles box opens it") as f32;
-    ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(100.,by),button:PointerEventButton::Left});
-    ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(120.,by+4.)});
-    ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(150.,by+10.)});
-    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(150.,by+10.),button:PointerEventButton::Left});
-    assert!(dr.get().0==0 && dr.get().1>20.,"dragging a box reports how far, got {:?}",dr.get());
-    // Ports: tap one to pick from a list, drag a cable out of it onto another box.
-    let ld=Rc::new(std::cell::Cell::new((-1,-1,true,0.0f32,0.0f32,false))); let sink=ld.clone(); ui.on_map_link_drop(move |i,k,inp,x,y,far| sink.set((i,k,inp,x,y,far)));
-    let mut dot=None; 'scan: for y in (50..300).step_by(3) { for x in (130..230).step_by(3) { ld.set((-1,-1,true,0.,0.,false)); tap(x as f32,y as f32); if ld.get().0==0 && ld.get().1==1 && !ld.get().2 { dot=Some((x as f32,y as f32)); break 'scan; } } }
-    let (dx0,dy0)=dot.expect("a tap on Marbles' notes output dot is a port tap");
-    assert!(!ld.get().5,"a tap is not a drag");
-    ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(dx0,dy0),button:PointerEventButton::Left});
-    for k in 1..=8 { ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(dx0+k as f32*20.,dy0)}); }
-    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(dx0+160.,dy0),button:PointerEventButton::Left});
-    let g=ld.get(); assert!(g.0==0 && g.1==1 && !g.2 && g.5 && g.3>150.,"dragging out of a port reports the drop and where, got {g:?}");
-    let ct=Rc::new(std::cell::Cell::new(-1)); let sink=ct.clone(); ui.on_map_cable_tapped(move |l| sink.set(l));
-    let mut x_hit=false; 'cab: for y in (50..300).step_by(3) { for x in (150..330).step_by(3) { ct.set(-1); tap(x as f32,y as f32); if ct.get()==0 { x_hit=true; break 'cab; } } }
-    assert!(x_hit,"the cross on a cable unplugs it");
     let dp=Rc::new(std::cell::Cell::new(false)); let sink=dp.clone(); ui.on_map_delete_patch(move || sink.set(true));
     'del: for x in (60..760).step_by(8) { tap(x as f32,56.); if dp.get() { break 'del; } }
     assert!(dp.get(),"the DELETE button answers a tap");
@@ -401,7 +381,7 @@ fn verify_keyboard_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
     { let m = Rc::clone(&m); ui.on_kb_tapped(move |i| m.borrow_mut().pending.push(MapEvent::Kb(i.max(0) as usize))); }
     let named = Rc::new(std::cell::Cell::new(false));
     { let n = named.clone(); ui.on_map_rename(move || n.set(true)); }
-    let idle = MapNav { dx: 0, dy: 0, press: false, cancel: false };
+    let idle = MapNav { dx: 0, dy: 0, press: false, cancel: false, l1: false, r1: false, fit: false };
     let step = |nav: MapNav| { let mut mm = m.borrow_mut(); kb_frame(ui, &mut mm, &nav) };
     let name_of = |i: usize| m.borrow().book.patches[i].name.clone();
     // Touch a key by its label: find where it sits by tapping until the keyboard reports that key.
@@ -574,4 +554,231 @@ fn verify_settings_controls_row_touch(ui: &LiveHomeScreen, window: &MinimalSoftw
     draw();
     assert_eq!(ui.get_active_kind(), 48, "and it opens on the Controls page");
     println!("Settings > Controls page touch passed: first row, tap opens the device diagram");
+}
+
+/// The Patch map with a REAL pointer: the realistic sequence a mouse makes
+/// (move, press, many small moves, release), with the real `MapUi` and
+/// `map_frame` closing the loop between the pointer and the boxes the way the
+/// app does (the old drag measured the pointer against the box it was moving,
+/// so every move fed back into the next one). Also: a hold that opens a box,
+/// a pan, the wheel and the +/- buttons zooming, tabs that scroll (drag,
+/// wheel, reveal), and clicks that last longer than a frame.
+fn verify_map_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::{LogicalPosition, Model, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(true); ui.set_play_view(5);
+    ui.set_map_zoom_title("".into()); ui.set_map_choices_title("".into()); ui.set_map_choices(Rc::new(slint::VecModel::<slint::SharedString>::default()).into());
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    let roles = rig::Roles::new(manifests.clone());
+    let wiring = rig::Wiring { notes: Arc::new(note_bus::NoteBus::new()), audio: Arc::new(AudioBus::new()), mixer: Arc::new(MixerBus::new()), modbus: Arc::new(ModBus::new()) };
+    let m = Rc::new(RefCell::new(MapUi::new()));
+    wire_map(ui, &m);
+    // The panel tells the map its size when it is created: make it again now that the map is wired.
+    ui.set_play_view(0);
+    slint::platform::update_timers_and_animations(); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    ui.set_play_view(5);
+    {
+        let mut mm = m.borrow_mut();
+        mm.ports = patch_map::port_book(&manifests);
+        mm.cats = manifests.iter().map(|x| (x.name.clone(), x.category.to_uppercase())).collect();
+        let mut p = patch::Patch::new("Drift");
+        p.add_at("Marbles", 30., 30.); p.add_at("Plaits", 280., 20.); p.add_at("Clouds", 520., 60.);
+        mm.book.patches = vec![p];
+        mm.ready = true;
+        ui.set_map_boxes(mm.boxes.clone().into());
+    }
+    let idle = MapNav { dx: 0, dy: 0, press: false, cancel: false, l1: false, r1: false, fit: false };
+    let frame = || -> Option<String> {
+        slint::platform::update_timers_and_animations();
+        let (mut open_app, mut leave) = (None, false);
+        { let mut mm = m.borrow_mut(); map_frame(ui, &mut mm, &roles, &mut [], &wiring, &mut open_app, &mut leave, idle); }
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+        open_app
+    };
+    frame(); frame();
+    let ev = |e: WindowEvent| ui.window().dispatch_event(e);
+    let mv = |x: f32, y: f32| ev(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
+    let down = |x: f32, y: f32| ev(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let up = |x: f32, y: f32| ev(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    // Where the canvas sits in the window: press once and see what the panel reports.
+    mv(400., 200.); down(400., 200.);
+    let off = match m.borrow().pending.iter().find_map(|e| if let MapEvent::Ptr(0, x, y) = e { Some((400. - x, 200. - y)) } else { None }) { Some(o) => o, None => panic!("a press on the canvas reaches the map") };
+    up(400., 200.);
+    m.borrow_mut().pending.clear(); m.borrow_mut().gesture.cancel();
+    let win = |sx: f32, sy: f32| (off.0 + sx, off.1 + sy);
+    let box_pos = |i: usize| { let mm = m.borrow(); let b = &mm.book.patches[0].boxes[i]; (b.x, b.y) };
+    let view = || m.borrow().gesture.view;
+
+    // --- A drag with a real mouse: many small moves, frames in between, the box follows exactly.
+    let (bx0, by0) = box_pos(0);
+    let v = view();
+    let (sx, sy) = v.to_screen(bx0, by0);
+    let (gx, gy) = (sx + 75., sy + 10.);
+    let (px, py) = win(gx, gy);
+    mv(px - 20., py); mv(px, py);
+    down(px, py);
+    let mut last_x = bx0;
+    for k in 1..=80 {
+        let (qx, qy) = (px + k as f32 * 1.5, py + k as f32 * 0.8);
+        mv(qx, qy);
+        if k % 5 == 0 {
+            frame();
+            let (bx, by) = box_pos(0);
+            // The drag begins at the 5th move (7.5 px, past the tap slop); from there the box goes with the pointer.
+            if k < 5 { continue; }
+            let (ex, ey) = (bx0 + (k - 5) as f32 * 1.5 / v.z, by0 + (k - 5) as f32 * 0.8 / v.z);
+            assert!((bx - ex).abs() < 0.6 && (by - ey).abs() < 0.6, "the box sits under the pointer ({bx},{by}) vs ({ex},{ey}) after {k} moves");
+            assert!(bx >= last_x, "the box never jumps back while it is dragged");
+            last_x = bx;
+            let shown = ui.get_map_boxes().row_data(0).unwrap();
+            let (wx, wy) = view().to_screen(bx, by);
+            assert!((shown.x - wx).abs() < 0.6 && (shown.y - wy).abs() < 0.6, "the box on screen is where the box is");
+        }
+    }
+    up(px + 120., py + 64.);
+    let opened = frame();
+    assert!(opened.is_none(), "letting go after a drag does not open the app");
+    let (bx1, _) = box_pos(0);
+    assert!((bx1 - (bx0 + 75. * 1.5 / v.z)).abs() < 0.6, "the whole drag moved the box by what the pointer moved: {bx1} vs {}", bx0 + 112.5 / v.z);
+    assert!(m.borrow().zoom.is_none(), "a drag is not a hold");
+
+    // --- A tap opens the app; a long press opens the box's ports instead.
+    let (bx0, by0) = box_pos(1);
+    let (sx, sy) = view().to_screen(bx0, by0);
+    let (px, py) = win(sx + 75., sy + 10.);
+    mv(px, py); down(px, py); std::thread::sleep(std::time::Duration::from_millis(60)); frame(); up(px, py);
+    assert_eq!(frame().as_deref(), Some("Plaits"), "a plain click on a box opens its app");
+    mv(px, py); down(px, py);
+    for _ in 0..24 { std::thread::sleep(std::time::Duration::from_millis(30)); mv(px + 1., py); frame(); }
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "holding a box (with the usual mouse shake) opens its ports");
+    up(px + 1., py);
+    assert!(frame().is_none(), "letting go after a hold does not also open the app");
+    m.borrow_mut().zoom = None; frame();
+
+    // --- Panning the empty canvas, and the wheel zooming about the pointer.
+    let v0 = view();
+    let (ex, ey) = win(400., 280.);
+    mv(ex, ey); down(ex, ey);
+    for k in 1..=30 { mv(ex - k as f32 * 3., ey - k as f32); if k % 6 == 0 { frame(); } }
+    up(ex - 90., ey - 30.); frame();
+    let v1 = view();
+    assert!(((v1.x - v0.x) - 90. / v0.z).abs() < 0.6 && ((v1.y - v0.y) - 30. / v0.z).abs() < 0.6, "dragging the background pans by what the pointer moved: {v0:?} -> {v1:?}");
+    let (cx, cy) = (300., 180.);
+    let world_under = |v: patch_map::View| v.to_world(cx, cy);
+    let view_z0 = view().z;
+    let (wx0, wy0) = world_under(view());
+    let (wxp, wyp) = win(cx, cy);
+    mv(wxp, wyp);
+    for _ in 0..5 { ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(wxp, wyp), delta_x: 0., delta_y: 60. }); frame(); }
+    let zin = view();
+    assert!(zin.z > view_z0 * 1.2, "the wheel zooms in, got {} from {}", zin.z, view_z0);
+    let (wx1, wy1) = world_under(zin);
+    assert!((wx1 - wx0).abs() < 0.5 && (wy1 - wy0).abs() < 0.5, "the point under the pointer stays put while zooming");
+    assert!((ui.get_map_zoom() - zin.z).abs() < 0.001, "the panel is told the zoom");
+    for _ in 0..80 { ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(wxp, wyp), delta_x: 0., delta_y: 60. }); }
+    frame();
+    assert!(view().z <= patch_map::ZOOM_MAX + 1e-3, "zoom in stops at the limit");
+    for _ in 0..200 { ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(wxp, wyp), delta_x: 0., delta_y: -60. }); }
+    frame();
+    assert!(view().z >= patch_map::ZOOM_MIN - 1e-3 && view().z < 0.3, "zoom out stops at the limit, got {}", view().z);
+    draw_and_save(window, directory, "patch-map-live-far");
+    // The + / - / FIT buttons.
+    let z0 = view().z;
+    let mut plus = false;
+    let ch = m.borrow().canvas.1 as i32;
+    'scan: for y in ((off.1 as i32 + ch - 32)..(off.1 as i32 + ch - 12)).step_by(4) { for x in ((off.0 as i32 + 92)..(off.0 as i32 + 130)).step_by(4) {
+        mv(x as f32, y as f32); down(x as f32, y as f32); up(x as f32, y as f32); frame();
+        if view().z > z0 + 0.01 { plus = true; break 'scan; }
+    } }
+    assert!(plus, "the + button zooms in");
+    let mut fit = false;
+    'scan2: for y in ((off.1 as i32 + ch - 32)..(off.1 as i32 + ch - 12)).step_by(4) { for x in ((off.0 as i32 + 136)..(off.0 as i32 + 200)).step_by(4) {
+        mv(x as f32, y as f32); down(x as f32, y as f32); up(x as f32, y as f32); frame();
+        let v = view();
+        let (a, _) = v.to_screen(box_pos(0).0, box_pos(0).1);
+        if v.z > 0.5 && v.z < 1.3 && a > 0. && a < 700. { fit = true; break 'scan2; }
+    } }
+    assert!(fit, "FIT brings every box back into view");
+    for i in 0..3 { let (bx, by) = box_pos(i); assert!(view().shows(bx, by, m.borrow().canvas.0, m.borrow().canvas.1), "FIT shows box {i}"); }
+    draw_and_save(window, directory, "patch-map-live");
+
+    // --- Pulling a cable from a port onto another box (the preview follows the pointer).
+    let (pbx, pby) = box_pos(0);
+    let sb = patch_map::SceneBox { x: pbx, y: pby, ins: [false; 3], outs: [true; 3] };
+    let (ox, oy) = patch_map::port_screen(&view(), &sb, 1, false);
+    let (ppx, ppy) = win(ox, oy);
+    let (tx, ty) = { let (a, b) = box_pos(1); let (sx, sy) = view().to_screen(a, b); win(sx + 70., sy + 50.) };
+    mv(ppx, ppy); down(ppx, ppy);
+    for k in 1..=14 { mv(ppx + (tx - ppx) * k as f32 / 14., ppy + (ty - ppy) * k as f32 / 14.); if k % 4 == 0 { frame(); } }
+    assert!(!ui.get_map_preview().is_empty(), "a cable follows the pointer out of the port");
+    up(tx, ty); frame();
+    assert!(ui.get_map_preview().is_empty(), "the cable preview goes when the pointer lets go");
+    assert!(m.borrow().status.contains("not on this device") || !m.borrow().choices.is_empty() || !m.borrow().choices_title.is_empty(), "dropping on a box tries to connect (status {:?})", m.borrow().status);
+    m.borrow_mut().status.clear(); m.borrow_mut().choices.clear(); m.borrow_mut().choices_title.clear(); frame();
+
+    // --- Tabs: more than fit scroll by drag and by wheel, and the chosen one is brought into view.
+    {
+        let mut mm = m.borrow_mut();
+        for i in 1..20 { mm.book.patches.push(patch::Patch::new(&format!("Patch number {i}"))); }
+        mm.tab = 0;
+    }
+    frame(); frame();
+    assert_eq!(ui.get_map_tab_scroll().round() as i32, 0, "the first tab is in view");
+    let strip_y = off.1 - 24.;
+    let (wx, wy) = (off.0 + 150., strip_y);
+    mv(wx, wy);
+    for _ in 0..4 { ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(wx, wy), delta_x: 0., delta_y: -60. }); frame(); }
+    let wheeled = ui.get_map_tab_scroll();
+    assert!(wheeled > 100., "the wheel scrolls the tabs, got {wheeled}");
+    for _ in 0..8 { ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(wx, wy), delta_x: 0., delta_y: 200. }); }
+    frame();
+    assert!(ui.get_map_tab_scroll() < 1., "and back");
+    mv(wx + 100., wy); down(wx + 100., wy);
+    for k in 1..=25 { mv(wx + 100. - k as f32 * 8., wy); std::thread::sleep(std::time::Duration::from_millis(3)); }
+    up(wx - 100., wy); frame();
+    assert!(ui.get_map_tab_scroll() > 100., "dragging the tab row scrolls it, got {}", ui.get_map_tab_scroll());
+    m.borrow_mut().tab = 19; frame(); frame(); frame();
+    let far = ui.get_map_tab_scroll();
+    assert!(far > wheeled, "choosing the last tab (the D-pad) scrolls it into view, got {far}");
+    m.borrow_mut().tab = 0; frame(); frame(); frame();
+    assert!(ui.get_map_tab_scroll() < 1., "and the first one back again");
+    draw_and_save(window, directory, "patch-tabs-scroll");
+
+    // --- A click that takes longer than a frame still lands: the rows under the pointer stay alive.
+    let (cx, cy) = (off.0 + 22., strip_y);
+    m.borrow_mut().tab = 1; frame(); frame();
+    mv(cx, cy); down(cx, cy);
+    for _ in 0..5 { std::thread::sleep(std::time::Duration::from_millis(33)); frame(); }
+    up(cx, cy);
+    frame(); frame();
+    assert_eq!(m.borrow().tab, 0, "a click on a tab that lasts several frames still picks it");
+    // For the record (the bug this guards): the same click with the tab model REPLACED every frame.
+    m.borrow_mut().tab = 1; frame(); frame();
+    let names: Vec<slint::SharedString> = m.borrow().book.patches.iter().map(|p| p.name.as_str().into()).collect();
+    mv(cx, cy); down(cx, cy);
+    for _ in 0..5 { std::thread::sleep(std::time::Duration::from_millis(33)); ui.set_map_tabs(Rc::new(slint::VecModel::from(names.clone())).into()); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); }); }
+    up(cx, cy); frame(); frame();
+    println!("a slow click lands when the tab model is replaced each frame: {}", m.borrow().tab == 0);
+    // --- The wheel anywhere else on a screen is the D-pad's up/down (menus, lists).
+    ui.set_play_view(0); ui.set_on_home(false); ui.set_active_kind(0);
+    ui.set_navigation_delta(0);
+    slint::platform::update_timers_and_animations(); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    mv(400., 250.);
+    ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(400., 250.), delta_x: 0., delta_y: -60. });
+    assert_eq!(ui.get_navigation_delta(), 1, "the wheel steps a menu down");
+    ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(400., 250.), delta_x: 0., delta_y: 60. });
+    assert_eq!(ui.get_navigation_delta(), 0, "and up");
+    ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(400., 250.), delta_x: 0., delta_y: -10. });
+    assert_eq!(ui.get_navigation_delta(), 0, "a few pixels of trackpad scroll are not yet a step");
+    ui.set_navigation_delta(0);
+    ui.set_play_view(5); ui.set_on_home(true);
+    println!("Map pointer passed (drag, tap, hold, pan, wheel, +/-/fit, port drag, tab scroll, wheel as D-pad)");
+}
+
+fn draw_and_save(window: &MinimalSoftwareWindow, directory: &str, name: &str) {
+    slint::platform::update_timers_and_animations();
+    window.request_redraw();
+    window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    save(window, directory, name, 800, 480);
 }

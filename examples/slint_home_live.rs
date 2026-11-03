@@ -172,7 +172,7 @@ fn home_tile_action(tile: usize) -> HomeTileAction {
         3 => HomeTileAction::App("Studio"),                 // Studio: the multitrack every app records into
         4 => HomeTileAction::App("Projects"),               // Projects: the SD card's projects folder
         5 => HomeTileAction::App("Files"),                  // Files: the SD card itself
-        6 => HomeTileAction::List(launcher::CV_TOOLS),     // CV Tools: the CV section
+        6 => HomeTileAction::List(0),                      // Apps: every app (the category slider still reaches CV Tools)
         _ => HomeTileAction::Role(app::SystemRole::Settings),
     }
 }
@@ -186,13 +186,38 @@ fn home_tile_hint(tile: usize, installed: usize) -> String {
         3 => "STUDIO \u{B7} RECORD ANY APP INTO EIGHT TRACKS".into(),
         4 => "PROJECTS \u{B7} SD CARD / PROJECTS".into(),
         5 => "FILES \u{B7} THE SD CARD".into(),
-        6 => "CV TOOLS \u{B7} CV OUT, ORNAMENTS & CRIMES".into(),
+        6 => format!("APPS \u{B7} ALL {installed} APPS, BY SECTION"),
         _ => "SYSTEM \u{B7} SELECT: SETTINGS, FIRST ROW CONTROLS \u{B7} L1 + SELECT: CONTROLS".into(),
     }
 }
 
 // A window of an app's own, beside the device's (App::popout): its picture,
 // with the keyboard forwarded to the app. O&C uses it, one per module.
+
+/// Puts `v` into the model `cur` in place (rows that did not change keep their
+/// widgets). A repeater whose model is REPLACED every frame is rebuilt every
+/// frame, which destroys the touch target a mouse button is down on: a click
+/// held for longer than one frame (any human click) then never completes.
+/// Returns false when `cur` is not a `VecModel` yet and has to be replaced.
+fn refresh_model<T: Clone + PartialEq + 'static>(cur: &slint::ModelRc<T>, v: &[T]) -> bool {
+    use slint::Model;
+    let Some(vm) = cur.as_any().downcast_ref::<slint::VecModel<T>>() else { return false };
+    let old = vm.row_count();
+    for (i, x) in v.iter().enumerate().take(old) {
+        if vm.row_data(i).as_ref() != Some(x) { vm.set_row_data(i, x.clone()); }
+    }
+    for x in v.iter().skip(old) { vm.push(x.clone()); }
+    for i in (v.len()..old).rev() { vm.remove(i); }
+    true
+}
+
+macro_rules! set_model {
+    ($ui:expr, $get:ident, $set:ident, $v:expr) => {{
+        let v = $v;
+        if !refresh_model(&$ui.$get(), &v) { $ui.$set(Rc::new(slint::VecModel::from(v)).into()); }
+    }};
+}
+
 slint::slint! {
     export component PopoutWindow inherits Window {
         in property <image> frame;
@@ -345,7 +370,7 @@ slint::slint! {
         // Home has two levels: the 4x2 tile grid, and (behind the Apps,
         // Files and Tools tiles) the launcher list.
         in-out property <bool> home-tiles: true;
-        // Play (Home's PLAY tile): 0 off, 5 the Patch map.
+        // Play (Home's PATCH tile): 0 off, 5 the Patch map.
         in-out property <int> play-view: 0;
         in-out property <bool> in-rig: false;
         // The Patch map.
@@ -361,11 +386,14 @@ slint::slint! {
         in-out property <int> map-choice-focus: -1;
         in-out property <string> map-preview: "";
         in-out property <int> map-preview-kind: 0;
-        callback map-delete-patch(); callback map-link-move(int, int, bool, length, length); callback map-link-drop(int, int, bool, length, length, bool); callback map-cable-tapped(int);
+        in-out property <float> map-zoom: 1.0;
+        in-out property <length> map-tab-scroll: 0px;
+        callback map-delete-patch();
+        callback map-pointer(int, length, length); callback map-wheel(length, length, float); callback map-pinch-start(); callback map-pinch(length, length, float);
+        callback map-zoom-step(int); callback map-zoom-fit(); callback map-resized(length, length);
         // Set when the open app fails the control contract (src/contract.rs).
         in-out property <string> notice: "";
         callback map-tab-picked(int); callback map-new-patch(); callback map-add-app(); callback map-rename();
-        callback map-box-dragged(int, length, length); callback map-box-tapped(int); callback map-box-held(int);
         callback map-zoom-back(); callback map-row-tapped(int); callback map-row-held(int);
         callback map-choice-picked(int); callback map-choices-cancel();
         // The on-screen keyboard (slint_common/keyboard.slint), driven by src/keyboard.rs.
@@ -1234,10 +1262,11 @@ slint::slint! {
             if root.on-home && root.play-view == 5 : MapPanel {
                 width: parent.width - 36px;
                 tabs: root.map-tabs; tab-sel: root.map-tab-sel; boxes: root.map-boxes; cables: root.map-cables;
-                zoom-title: root.map-zoom-title; zoom-rows: root.map-zoom-rows; choices-title: root.map-choices-title; choices: root.map-choices; choice-focus: root.map-choice-focus; preview: root.map-preview; preview-kind: root.map-preview-kind; status: root.map-status;
+                zoom-title: root.map-zoom-title; zoom-rows: root.map-zoom-rows; choices-title: root.map-choices-title; choices: root.map-choices; choice-focus: root.map-choice-focus; preview: root.map-preview; preview-kind: root.map-preview-kind; status: root.map-status; zoom: root.map-zoom; tab-scroll <=> root.map-tab-scroll;
                 accent: root.accent; ink: root.live-ink; paper: root.live-bg;
-                tab-picked(i) => { root.map-tab-picked(i); } new-patch => { root.map-new-patch(); } add-app => { root.map-add-app(); } rename => { root.map-rename(); } delete-patch => { root.map-delete-patch(); } link-move(i, k, inp, x, y) => { root.map-link-move(i, k, inp, x, y); } link-drop(i, k, inp, x, y, far) => { root.map-link-drop(i, k, inp, x, y, far); } cable-tapped(l) => { root.map-cable-tapped(l); }
-                box-dragged(i, dx, dy) => { root.map-box-dragged(i, dx, dy); } box-tapped(i) => { root.map-box-tapped(i); } box-held(i) => { root.map-box-held(i); }
+                tab-picked(i) => { root.map-tab-picked(i); } new-patch => { root.map-new-patch(); } add-app => { root.map-add-app(); } rename => { root.map-rename(); } delete-patch => { root.map-delete-patch(); }
+                pointer(k, x, y) => { root.map-pointer(k, x, y); } wheel(x, y, d) => { root.map-wheel(x, y, d); } pinch-start => { root.map-pinch-start(); } pinch(x, y, sc) => { root.map-pinch(x, y, sc); }
+                zoom-step(d) => { root.map-zoom-step(d); } zoom-fit => { root.map-zoom-fit(); } resized(w, h) => { root.map-resized(w, h); }
                 zoom-back => { root.map-zoom-back(); } row-tapped(i) => { root.map-row-tapped(i); } row-held(i) => { root.map-row-held(i); }
                 choice-picked(i) => { root.map-choice-picked(i); } choices-cancel => { root.map-choices-cancel(); }
             }
@@ -4004,7 +4033,7 @@ fn apply_scale_visual(ui: &LiveHomeScreen, info: Option<app::music_scales::Scale
     ui.set_scale_visible(info.is_some());
     if let Some(info)=info {
         ui.set_scale_name(info.name.into()); ui.set_scale_root(info.root.into());ui.set_scale_notes(info.notes.into());
-        ui.set_scale_keys(Rc::new(slint::VecModel::from(info.keys)).into());
+        set_model!(ui, get_scale_keys, set_scale_keys, info.keys);
     }
 }
 
@@ -4127,7 +4156,7 @@ fn changed(key: &'static str, v: &Vec<String>) -> bool {
     SEEN.with(|m| { let mut m = m.borrow_mut(); if m.get(key) == Some(v) { false } else { m.insert(key, v.clone()); true } })
 }
 
-/// Where Play is: Home's PLAY tile opens the Patch map directly.
+/// Where Play is: Home's PATCH tile opens the Patch map directly.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum PlayView { Off, Map }
 
@@ -4139,15 +4168,63 @@ struct Play {
 }
 
 #[derive(Clone, Debug)]
-enum MapEvent { LinkMove(usize, usize, bool, f32, f32), LinkDrop(usize, usize, bool, f32, f32, bool), CableTap(usize), DeletePatch, Tab(usize), NewPatch, AddApp, Rename, Kb(usize), Drag(usize, f32, f32), Tap(usize), Hold(usize), Back, Row(usize), RowHold(usize), Choice(usize), Cancel }
+enum MapEvent {
+    /// The pointer on the canvas: 0 down, 1 moved, 2 up, 3 cancelled, in canvas pixels.
+    Ptr(i32, f32, f32), Wheel(f32, f32, f32), PinchStart, Pinch(f32, f32, f32), ZoomStep(i32), Fit,
+    /// A cable pulled from a port: (box, kind, input, x, y) in canvas pixels.
+    LinkMove(usize, usize, bool, f32, f32),
+    /// A pulled cable let go, or a port tapped: (box, kind, input, world x, world y, pulled).
+    LinkDrop(usize, usize, bool, f32, f32, bool),
+    CableTap(usize), DeletePatch, Tab(usize), NewPatch, AddApp, Rename, Kb(usize),
+    /// A box wants to be at this world place.
+    MoveBox(usize, f32, f32),
+    Tap(usize), Hold(usize), Back, Row(usize), RowHold(usize), Choice(usize), Cancel,
+}
 
-enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Add(String) }
+enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Add(String), Mixer(String, bool) }
+
+fn act_event(a: patch_map::Act) -> MapEvent {
+    use patch_map::Act;
+    match a {
+        Act::MoveBox { bx, x, y } => MapEvent::MoveBox(bx, x, y),
+        Act::BoxTap(i) => MapEvent::Tap(i),
+        Act::BoxHold(i) => MapEvent::Hold(i),
+        Act::PortTap { bx, kind, input } => MapEvent::LinkDrop(bx, kind, input, 0.0, 0.0, false),
+        Act::PortDrag { bx, kind, input, sx, sy } => MapEvent::LinkMove(bx, kind, input, sx, sy),
+        Act::PortDrop { bx, kind, input, wx, wy } => MapEvent::LinkDrop(bx, kind, input, wx, wy, true),
+        Act::CableTap(l) => MapEvent::CableTap(l),
+    }
+}
+
+/// The cables the map shows for a patch (in world coordinates), the Pads default one included.
+fn map_cables(patch: &patch::Patch, w: &rig::Wiring, focus: Option<&str>) -> Vec<patch_map::CableView> {
+    let mut c = patch_map::cables(patch);
+    if apps::pads::follows_screen(&w.notes) {
+        c.extend(patch_map::follow_cable(patch, apps::pads::NAME, focus));
+    }
+    c
+}
+
+/// Where a box's audio goes, as the footer on the map says it: the Mixer, an effect, or nowhere.
+fn route_of(app: &str, ports: &patch_map::Ports, patch: &patch::Patch, w: &rig::Wiring) -> (String, i32) {
+    if ports.audio_out.is_empty() { return (String::new(), 0); }
+    if let Some(to) = patch.links.iter().find_map(|l| match l { patch::Link::Audio { from, to } if from == app => Some(to.clone()), _ => None }) {
+        return (format!("\u{25B8} {}", to.to_uppercase()), 3);
+    }
+    if patch.mixer_cut.iter().any(|a| a == app) { return ("NOT IN MIXER".into(), 2); }
+    match rig::mixer_index(&w.mixer, app).and_then(|i| w.mixer.level(i)) {
+        Some(l) if l.get() > 0.001 => ("\u{25B8} MIXER".into(), 1),
+        Some(_) => ("NOT IN MIXER".into(), 2),
+        // Not built yet (never opened): its channel opens at full level when it is.
+        None => ("\u{25B8} MIXER".into(), 1),
+    }
+}
 
 const PATCH_NAMES: [&str; 24] = ["Drift", "Pulse", "Bloom", "Tide", "Ember", "Haze", "Echo", "Moss", "Dusk", "Flint", "Orbit", "Reed", "Slate", "Fern", "Glow", "Wisp", "Cinder", "Lumen", "Marsh", "Prism", "Quill", "Rift", "Sable", "Thorn"];
 
 /// What the hardware did this frame: the D-pad and its centre button.
 #[derive(Clone, Copy)]
-struct MapNav { dx: i32, dy: i32, press: bool, cancel: bool }
+struct MapNav { dx: i32, dy: i32, press: bool, cancel: bool, l1: bool, r1: bool, fit: bool }
 
 /// Turns the pure plan into what the screen offers next.
 enum Next { Link(patch::Link), Pick(String, Vec<(String, MapPick)>) }
@@ -4157,7 +4234,7 @@ fn connect_plan(book: &std::collections::HashMap<String, patch_map::Ports>, kind
         patch_map::Plan::Link(l) => Next::Link(l),
         patch_map::Plan::Dials { source, targets } => Next::Pick(
             format!("{} \u{25B8} {}: WHICH DIAL?", src.to_uppercase(), dst.to_uppercase()),
-            targets.iter().map(|t| (patch_map::short(t, dst), MapPick::Link(patch::Link::Mod { source: source.clone(), target: t.clone(), depth: 0.5, lane: 0 }))).collect()),
+            targets.iter().map(|t| (patch_map::short(t, dst), MapPick::Link(patch_map::mod_link(&source, t)))).collect()),
         patch_map::Plan::Outputs { sources } => Next::Pick(
             format!("{} \u{25B8} {}: WHICH OUTPUT?", src.to_uppercase(), dst.to_uppercase()),
             sources.iter().map(|o| (patch_map::short(o, src), MapPick::ModFrom(o.clone(), dst.into()))).collect()),
@@ -4219,6 +4296,16 @@ struct MapUi {
     kb: Option<keyboard::Keyboard>,
     /// The instrument the pads follow while the Pads cable is the default (set by the timer).
     focus: Option<String>,
+    /// The canvas's pointer state and view (pan, zoom) of the open patch; `views` remembers the others.
+    gesture: patch_map::Gesture,
+    views: Vec<Option<patch_map::View>>,
+    view_tab: usize,
+    view_init: bool,
+    /// Canvas size in pixels (the panel tells us).
+    canvas: (f32, f32),
+    t0: std::time::Instant,
+    l1_prev: bool,
+    r1_prev: bool,
 }
 
 impl MapUi {
@@ -4228,6 +4315,7 @@ impl MapUi {
             choices_title: String::new(), pending: Vec::new(), status: String::new(), ready: false, dirty: None,
             boxes: Rc::new(slint::VecModel::default()), cables_key: String::new(), rows_key: String::new(), preview: None, fbox: 0, frow: 0, fchoice: 0, had_choices: false,
             cable_model: Rc::new(slint::VecModel::default()), pulse: Default::default(), pulse_at: std::time::Instant::now(), kb: None, focus: None,
+            gesture: Default::default(), views: Vec::new(), view_tab: 0, view_init: false, canvas: (764.0, 330.0), t0: std::time::Instant::now(), l1_prev: true, r1_prev: true,
         }
     }
 }
@@ -4278,7 +4366,7 @@ fn kb_frame(ui: &LiveHomeScreen, m: &mut MapUi, nav: &MapNav) -> Option<keyboard
     ui.set_kb_title(kb.title.as_str().into());
     ui.set_kb_text(kb.text().into());
     let cells: Vec<KbCell> = kb.cells().into_iter().map(|c| KbCell { label: c.label.into(), x: c.x, y: c.y, w: c.w, h: c.h, focus: c.focus, kind: c.kind, on: c.on }).collect();
-    ui.set_kb_keys(Rc::new(slint::VecModel::from(cells)).into());
+    set_model!(ui, get_kb_keys, set_kb_keys, cells);
     ui.set_kb_open(true);
     None
 }
@@ -4303,10 +4391,34 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
     }
     let n = m.book.patches.len();
     m.tab = m.tab.min(n - 1);
+    // Each patch keeps its own view; a patch seen for the first time is fitted to the canvas.
+    m.views.resize(n, None);
+    if !m.view_init || m.view_tab != m.tab {
+        if m.view_init && m.view_tab < n { m.views[m.view_tab] = Some(m.gesture.view); }
+        let (cw, ch) = m.canvas;
+        let t = m.tab;
+        m.gesture.view = m.views[t].unwrap_or_else(|| {
+            let pos: Vec<(f32, f32)> = m.book.patches[t].boxes.iter().map(|b| (b.x, b.y)).collect();
+            if pos.is_empty() { patch_map::View::default() } else { patch_map::View::fit(&pos, cw, ch, 1.0) }
+        });
+        m.gesture.cancel();
+        m.preview = None;
+        m.view_tab = t;
+        m.view_init = true;
+    }
+    let (l1_edge, r1_edge) = (nav.l1 != m.l1_prev, nav.r1 && !m.r1_prev);
+    m.l1_prev = nav.l1;
+    m.r1_prev = nav.r1;
+    let fit_click = nav.fit;
     // While a name is being typed the keyboard has the D-pad and every touch.
-    let nav = if m.kb.is_some() { kb_frame(ui, m, &nav); MapNav { dx: 0, dy: 0, press: false, cancel: false } } else { ui.set_kb_open(false); nav };
+    let nav = if m.kb.is_some() { kb_frame(ui, m, &nav); MapNav { dx: 0, dy: 0, press: false, cancel: false, l1: false, r1: false, fit: false } } else { ui.set_kb_open(false); nav };
     let hide: Vec<String> = roles.manifests.iter().filter(|x| x.category == "system").map(|x| x.name.clone()).collect();
-    // The hardware: the D-pad does what a finger does.
+    // The hardware: the D-pad does what a finger does; L1/R1 zoom out/in, a stick click fits everything.
+    if m.kb.is_none() && m.choices.is_empty() && m.choices_title.is_empty() && m.zoom.is_none() {
+        if l1_edge { m.pending.push(MapEvent::ZoomStep(-1)); }
+        if r1_edge { m.pending.push(MapEvent::ZoomStep(1)); }
+        if fit_click { m.pending.push(MapEvent::Fit); }
+    }
     {
         let tab = m.tab.min(n - 1);
         let choosing = !m.choices.is_empty() || !m.choices_title.is_empty();
@@ -4334,11 +4446,18 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                         let (along, across) = if sx != 0.0 { (ox * sx, oy.abs()) } else { (oy * sy, ox.abs()) };
                         if along > 1.0 { Some((i, along + 2.0 * across)) } else { None }
                     }).min_by(|a, b| a.1.total_cmp(&b.1));
+                    let had = m.fbox;
                     match best {
                         Some((i, _)) => m.fbox = i,
+                        // Nothing further up or down: the stick pans the canvas that way.
+                        None if nav.dy != 0 && nav.dx == 0 => { m.gesture.view.pan_screen(0.0, -sy * 90.0); }
                         // Nothing further that way: left/right goes on to the next patch.
                         None if nav.dx != 0 && n > 1 => { m.pending.push(MapEvent::Tab((m.tab as i32 + nav.dx.signum()).rem_euclid(n as i32) as usize)); }
                         None => {}
+                    }
+                    // Walking to a box that is off screen brings it into view.
+                    if m.fbox != had {
+                        if let Some(b) = boxes.get(m.fbox) { let (cw, ch) = m.canvas; m.gesture.view.ensure_visible(b.x, b.y, cw, ch); }
                     }
                 }
                 if nav.press { let f = m.fbox; m.pending.push(MapEvent::Hold(f)); }
@@ -4349,21 +4468,58 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         m.had_choices = choosing;
     }
     let events = std::mem::take(&mut m.pending);
-    for e in events {
+    let mut queue: std::collections::VecDeque<MapEvent> = events.into();
+    // A box held under the pointer long enough opens its ports.
+    {
+        let now = m.t0.elapsed().as_secs_f32();
+        for a in m.gesture.tick(now).into_iter().rev() { queue.push_front(act_event(a)); }
+    }
+    while let Some(e) = queue.pop_front() {
         let tab = m.tab;
         match e {
+            MapEvent::Ptr(k, x, y) => {
+                let cables = map_cables(&m.book.patches[tab], w, m.focus.as_deref());
+                let scene = patch_map::scene(&m.book.patches[tab], &m.ports, &cables);
+                let now = m.t0.elapsed().as_secs_f32();
+                let acts = match k {
+                    0 => { m.gesture.down(&scene, x, y, now); Vec::new() }
+                    1 => m.gesture.moved(x, y),
+                    2 => m.gesture.up(&scene, x, y),
+                    _ => { m.gesture.cancel(); m.preview = None; Vec::new() }
+                };
+                for a in acts.into_iter().rev() { queue.push_front(act_event(a)); }
+            }
+            MapEvent::Wheel(x, y, d) => m.gesture.wheel(x, y, d),
+            MapEvent::PinchStart => m.gesture.pinch_start(),
+            MapEvent::Pinch(x, y, sc) => m.gesture.pinch(x, y, sc),
+            MapEvent::ZoomStep(d) => { let (cw, ch) = m.canvas; m.gesture.step(d, cw, ch); }
+            MapEvent::Fit => {
+                let pos: Vec<(f32, f32)> = m.book.patches[tab].boxes.iter().map(|b| (b.x, b.y)).collect();
+                let (cw, ch) = m.canvas;
+                m.gesture.view = if pos.is_empty() { patch_map::View::default() } else { patch_map::View::fit(&pos, cw, ch, 1.25) };
+            }
+            MapEvent::MoveBox(i, x, y) => {
+                let p = &mut m.book.patches[tab];
+                if let Some(b) = p.boxes.get(i).cloned() {
+                    p.move_box(&b.app, x, y);
+                    m.dirty = Some(std::time::Instant::now());
+                }
+            }
             MapEvent::Tab(i) => { if i < n { m.tab = i; m.zoom = None; m.choices.clear(); m.choices_title.clear(); m.status.clear(); } }
             MapEvent::NewPatch => {
                 let name = PATCH_NAMES.iter().find(|x| !m.book.patches.iter().any(|p| p.name == **x)).map(|x| x.to_string()).unwrap_or_else(|| format!("Patch {}", n + 1));
                 m.book.patches.push(new_patch(&name));
                 m.tab = m.book.patches.len() - 1;
+                m.views.resize(m.book.patches.len(), None);
                 let _ = m.book.save(m.tab);
                 m.zoom = None;
             }
             MapEvent::LinkMove(bi, kind, input, x, y) => {
                 if let Some(b) = m.book.patches[tab].boxes.get(bi) {
-                    let (px, py) = (b.x + if input { 0.0 } else { patch_map::BOX_W }, b.y + 38.0 + kind as f32 * 20.0);
-                    let path = if input { patch_map::bezier(x, y, px, py) } else { patch_map::bezier(px, py, x, y) };
+                    let v = m.gesture.view;
+                    let sb = patch_map::SceneBox { x: b.x, y: b.y, ins: [false; 3], outs: [false; 3] };
+                    let (px, py) = patch_map::port_screen(&v, &sb, kind, input);
+                    let path = if input { patch_map::bezier_k(x, y, px, py, v.z) } else { patch_map::bezier_k(px, py, x, y, v.z) };
                     m.preview = Some((path, kind as i32));
                 }
             }
@@ -4372,7 +4528,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                 let Some(app) = m.book.patches[tab].boxes.get(bi).map(|b| b.app.clone()) else { continue };
                 if moved {
                     let target = m.book.patches[tab].boxes.iter().enumerate()
-                        .find(|(i, b)| *i != bi && x >= b.x - 12.0 && x <= b.x + patch_map::BOX_W + 12.0 && y >= b.y - 12.0 && y <= b.y + patch_map::BOX_H + 12.0)
+                        .find(|(i, b)| { let g = 12.0 / m.gesture.view.z; *i != bi && x >= b.x - g && x <= b.x + patch_map::BOX_W + g && y >= b.y - g && y <= b.y + patch_map::BOX_H + g })
                         .map(|(_, b)| b.app.clone());
                     match target {
                         Some(t) => { let (s, d) = if input { (t, app) } else { (app, t) }; let plan = connect_plan(&m.ports, kind, &s, &d); take_plan(m, tab, plan, roles, apps, w); }
@@ -4384,6 +4540,12 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                     let kinds = [patch_map::Kind::Audio, patch_map::Kind::Notes, patch_map::Kind::Mod];
                     let list: Vec<(String, MapPick)> = m.book.patches[tab].boxes.iter().filter(|b| b.app != app).filter(|b| m.ports.get(&b.app).is_some_and(|p| if input { p.has_out(kinds[kind]) } else { p.has_in(kinds[kind]) }))
                         .map(|b| (b.app.clone(), if input { MapPick::Connect(kind, b.app.clone(), app.clone()) } else { MapPick::Connect(kind, app.clone(), b.app.clone()) })).collect();
+                    let mut list = list;
+                    // An audio output can always go to the Mixer, or be cut from it.
+                    if kind == 0 && !input && m.ports.get(&app).is_some_and(|p| !p.audio_out.is_empty()) {
+                        let (_, rk) = route_of(&app, &m.ports[&app], &m.book.patches[tab], w);
+                        list.insert(0, (if rk == 1 { "CUT FROM THE MIXER".into() } else { "SEND TO THE MIXER".into() }, MapPick::Mixer(app.clone(), rk != 1)));
+                    }
                     if list.is_empty() { m.status = format!("Nothing else on this map {} {}.", if input { "makes" } else { "takes" }, names[kind].to_lowercase()); }
                     else {
                         m.choices_title = format!("{} {} {}", app.to_uppercase(), names[kind], if input { "FROM" } else { "TO" });
@@ -4407,13 +4569,6 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                 let names = patch_map::addable(&m.ports, &m.book.patches[tab], &hide_refs);
                 m.choices_title = format!("ADD AN APP TO {}", m.book.patches[tab].name.to_uppercase());
                 m.choices = names.into_iter().map(|x| (x.clone(), MapPick::Add(x))).collect();
-            }
-            MapEvent::Drag(i, dx, dy) => {
-                let p = &mut m.book.patches[tab];
-                if let Some(b) = p.boxes.get(i).cloned() {
-                    p.move_box(&b.app, (b.x + dx).clamp(0.0, patch_map::CANVAS_W - patch_map::BOX_W), (b.y + dy).clamp(0.0, patch_map::CANVAS_H - patch_map::BOX_H));
-                    m.dirty = Some(std::time::Instant::now());
-                }
             }
             MapEvent::Tap(i) => { if let Some(b) = m.book.patches[tab].boxes.get(i) { *open_app = Some(b.app.clone()); } }
             MapEvent::Hold(i) => { if let Some(b) = m.book.patches[tab].boxes.get(i) { m.zoom = Some(b.app.clone()); m.status.clear(); } }
@@ -4444,6 +4599,16 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                     }
                     for (label, link) in patch_map::candidates(&app, row, &m.book.patches[tab], &m.ports) { m.choices.push((label, MapPick::Link(link))); }
                     m.choices_title = format!("{} \u{B7} {}", app.to_uppercase(), row.label.to_uppercase());
+                } else if row.kind == patch_map::Kind::Audio {
+                    // An audio output: to the Mixer (or cut from it), or into an effect on this map.
+                    let (_, rk) = route_of(&app, &ports, &m.book.patches[tab], w);
+                    if rk != 3 { m.choices.push((if rk == 1 { "CUT FROM THE MIXER".into() } else { "SEND TO THE MIXER".into() }, MapPick::Mixer(app.clone(), rk != 1))); }
+                    for b in &m.book.patches[tab].boxes {
+                        if b.app != app && m.ports.get(&b.app).is_some_and(|p| p.audio_in) {
+                            m.choices.push((format!("INTO {}", b.app.to_uppercase()), MapPick::Link(patch::Link::Audio { from: app.clone(), to: b.app.clone() })));
+                        }
+                    }
+                    m.choices_title = format!("{} \u{B7} AUDIO OUT", app.to_uppercase());
                 } else if row.linked {
                     m.choices_title = format!("{} \u{B7} {}", app.to_uppercase(), row.label.to_uppercase());
                 } else {
@@ -4474,7 +4639,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                     MapPick::ModFrom(source, dst) => {
                         let targets = m.ports.get(&dst).map(|p| p.mod_in.clone()).unwrap_or_default();
                         m.choices_title = format!("{} \u{25B8} {}: WHICH DIAL?", patch_map::short(&source, "").to_uppercase(), dst.to_uppercase());
-                        m.choices = targets.iter().map(|t| (patch_map::short(t, &dst), MapPick::Link(patch::Link::Mod { source: source.clone(), target: t.clone(), depth: 0.5, lane: 0 }))).collect();
+                        m.choices = targets.iter().map(|t| (patch_map::short(t, &dst), MapPick::Link(patch_map::mod_link(&source, t)))).collect();
                     }
                     MapPick::DeletePatch => {
                         let gone = m.book.patches[tab].links.clone();
@@ -4484,11 +4649,30 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                             m.book.patches.push(new_patch(PATCH_NAMES[0]));
                             let _ = m.book.save(0);
                         }
+                        if tab < m.views.len() { m.views.remove(tab); }
+                        m.view_init = false;
                         m.tab = m.tab.saturating_sub(1).min(m.book.patches.len() - 1);
                         m.zoom = None;
                         continue;
                     }
-                    MapPick::Add(name) => { m.book.patches[tab].add(&name); }
+                    MapPick::Add(name) => {
+                        // Put it where the canvas is looking, and open its audio to the Mixer so it is heard.
+                        let (cw, ch) = m.canvas;
+                        let (cx, cy) = m.gesture.view.to_world(cw / 2.0, ch / 2.0);
+                        let (x, y) = patch_map::free_spot(&m.book.patches[tab], cx, cy);
+                        m.book.patches[tab].add_at(&name, x, y);
+                        if let Some(p) = m.ports.get(&name).cloned() {
+                            if !p.audio_out.is_empty() {
+                                let (_, rk) = route_of(&name, &p, &m.book.patches[tab], w);
+                                if rk == 2 { m.book.patches[tab].set_in_mixer(&name, true, apps, w); }
+                                m.status = format!("{name} added: its audio goes to the Mixer.");
+                            }
+                        }
+                    }
+                    MapPick::Mixer(app, on) => {
+                        m.book.patches[tab].set_in_mixer(&app, on, apps, w);
+                        m.status = if on { format!("{app} audio goes to the Mixer.") } else { format!("{app} is cut from the Mixer: no sound until it is cabled again.") };
+                    }
                     MapPick::Unplug(mut ix) => {
                         ix.sort_unstable_by(|a, b| b.cmp(a));
                         for l in ix { m.book.patches[tab].unlink(l, apps, w); }
@@ -4515,12 +4699,15 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
     let tab = m.tab;
     let patch = &m.book.patches[tab];
     let tabs: Vec<slint::SharedString> = m.book.patches.iter().map(|p| p.name.as_str().into()).collect();
-    ui.set_map_tabs(Rc::new(slint::VecModel::from(tabs)).into());
+    set_model!(ui, get_map_tabs, set_map_tabs, tabs);
     ui.set_map_tab_sel(tab as i32);
+    let view = m.gesture.view;
     let want: Vec<MapBox> = patch.boxes.iter().map(|b| {
         let (i, o) = m.ports.get(&b.app).map(patch_map::chips).unwrap_or(([false; 3], [false; 3]));
         let mask = |v: [bool; 3]| (v[0] as i32) | ((v[1] as i32) << 1) | ((v[2] as i32) << 2);
-        MapBox { name: b.app.as_str().into(), x: b.x, y: b.y, sel: m.zoom.as_deref() == Some(b.app.as_str()), focus: m.zoom.is_none() && patch.boxes.get(m.fbox).is_some_and(|f| f.app == b.app), ins: mask(i), outs: mask(o), sub: m.cats.get(&b.app).cloned().unwrap_or_default().into() }
+        let (route, route_kind) = m.ports.get(&b.app).map(|p| route_of(&b.app, p, patch, w)).unwrap_or_default();
+        let (sx, sy) = view.to_screen(b.x, b.y);
+        MapBox { name: b.app.as_str().into(), x: sx, y: sy, sel: m.zoom.as_deref() == Some(b.app.as_str()), focus: m.zoom.is_none() && patch.boxes.get(m.fbox).is_some_and(|f| f.app == b.app), ins: mask(i), outs: mask(o), sub: m.cats.get(&b.app).cloned().unwrap_or_default().into(), route: route.into(), route_kind }
     }).collect();
     if m.boxes.row_count() != want.len() {
         m.boxes.set_vec(want);
@@ -4529,10 +4716,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
             if m.boxes.row_data(i).as_ref() != Some(&v) { m.boxes.set_row_data(i, v); }
         }
     }
-    let mut cables = patch_map::cables(patch);
-    if apps::pads::follows_screen(&w.notes) {
-        cables.extend(patch_map::follow_cable(patch, apps::pads::NAME, m.focus.as_deref()));
-    }
+    let cables: Vec<patch_map::CableView> = map_cables(patch, w, m.focus.as_deref()).iter().map(|c| c.on_screen(&view)).collect();
     // Pulses ride each cable at the speed of what really flows through it:
     // audio at its level, notes while the target plays, a mod cable at how
     // fast its source value is moving. Still signal, no pulse.
@@ -4564,7 +4748,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         flows.push((entry.0, glow));
     }
     let want: Vec<MapCable> = cables.iter().zip(&flows).map(|(c, (ph, glow))| {
-        let at = |k: f32| patch_map::point_on(c.ends, (ph + k).fract());
+        let at = |k: f32| patch_map::point_on_k(c.ends, (ph + k).fract(), view.z);
         let (a, b, d) = (at(0.0), at(1.0 / 3.0), at(2.0 / 3.0));
         MapCable { path: c.path.as_str().into(), kind: c.kind, label: c.label.as_str().into(), mx: c.mid.0, my: c.mid.1, link: c.link as i32,
             p1x: a.0, p1y: a.1, p2x: b.0, p2y: b.1, p3x: d.0, p3y: d.1, glow: *glow, dim: c.dim }
@@ -4578,14 +4762,23 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
     match &m.zoom {
         Some(app) => {
             ui.set_map_zoom_title(app.to_uppercase().into());
-            let rows = m.ports.get(app).map(|p| patch_map::zoom_rows(app, p, patch)).unwrap_or_default();
+            let mut rows = m.ports.get(app).map(|p| patch_map::zoom_rows(app, p, patch)).unwrap_or_default();
+            // An audio output with no cable goes to the Mixer (if its channel is open): say so.
+            if let Some(p) = m.ports.get(app) {
+                let (_, rk) = route_of(app, p, patch, w);
+                for r in rows.iter_mut() {
+                    if !r.input && r.kind == patch_map::Kind::Audio && !r.linked {
+                        match rk { 1 => r.value = "Mixer".into(), 2 => r.value = "not in the Mixer: tap to send it".into(), _ => {} }
+                    }
+                }
+            }
             let key = format!("{:?}", rows.iter().map(|r| (&r.label, &r.value, r.linked, r.input)).collect::<Vec<_>>()) + &m.frow.to_string();
             if key != m.rows_key {
                 let mut v: Vec<MapRow> = rows.iter().map(|r| MapRow { kind: r.kind as i32, input: r.input, label: r.label.as_str().into(), value: r.value.as_str().into(), linked: r.linked, focus: false }).collect();
                 v.push(MapRow { kind: 2, input: false, label: "REMOVE FROM THIS PATCH".into(), value: "select".into(), linked: false, focus: false });
                 let fr = m.frow.min(v.len() - 1);
                 if let Some(r) = v.get_mut(fr) { r.focus = true; }
-                ui.set_map_zoom_rows(Rc::new(slint::VecModel::from(v)).into());
+                set_model!(ui, get_map_zoom_rows, set_map_zoom_rows, v);
                 m.rows_key = key;
             }
         }
@@ -4593,14 +4786,37 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
     }
     ui.set_map_choices_title(m.choices_title.as_str().into());
     let labels: Vec<slint::SharedString> = m.choices.iter().map(|(l, _)| l.as_str().into()).collect();
-    ui.set_map_choices(Rc::new(slint::VecModel::from(labels)).into());
+    set_model!(ui, get_map_choices, set_map_choices, labels);
     ui.set_map_status(m.status.as_str().into());
+    ui.set_map_zoom(view.z);
     ui.set_map_preview(m.preview.as_ref().map(|p| p.0.as_str()).unwrap_or("").into());
     ui.set_map_preview_kind(m.preview.as_ref().map(|p| p.1).unwrap_or(0));
     ui.set_map_choice_focus(if m.choices.is_empty() { -1 } else { m.fchoice.min(m.choices.len() - 1) as i32 });
     ui.set_hint_text(if !m.choices.is_empty() { "\u{2191}\u{2193} CHOOSE \u{B7} SELECT PICK \u{B7} \u{25C0} CANCEL" }
         else if m.zoom.is_some() { "\u{2191}\u{2193} PORT \u{B7} SELECT PLUG \u{B7} \u{25C0} UNPLUG \u{B7} \u{25B6} OPEN APP \u{B7} HOME BACK" }
-        else { "ARROWS MOVE \u{B7} SELECT PORTS \u{B7} PAST THE EDGE: NEXT PATCH" }.into());
+        else { "ARROWS MOVE \u{B7} SELECT PORTS \u{B7} L1 R1 ZOOM \u{B7} STICK CLICK FIT \u{B7} PAST THE EDGE: NEXT PATCH" }.into());
+}
+
+/// Connects the Patch map's panel to a `MapUi`: every touch, drag, wheel and button becomes an event.
+fn wire_map(ui: &LiveHomeScreen, mapui: &Rc<RefCell<MapUi>>) {
+    { let m = Rc::clone(mapui); ui.on_kb_tapped(move |i| m.borrow_mut().pending.push(MapEvent::Kb(i.max(0) as usize))); }
+    let m = Rc::clone(mapui); ui.on_map_tab_picked(move |i| m.borrow_mut().pending.push(MapEvent::Tab(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_new_patch(move || m.borrow_mut().pending.push(MapEvent::NewPatch));
+    let m = Rc::clone(mapui); ui.on_map_add_app(move || m.borrow_mut().pending.push(MapEvent::AddApp));
+    let m = Rc::clone(mapui); ui.on_map_rename(move || m.borrow_mut().pending.push(MapEvent::Rename));
+    let m = Rc::clone(mapui); ui.on_map_delete_patch(move || m.borrow_mut().pending.push(MapEvent::DeletePatch));
+    let m = Rc::clone(mapui); ui.on_map_pointer(move |k, x, y| m.borrow_mut().pending.push(MapEvent::Ptr(k, x, y)));
+    let m = Rc::clone(mapui); ui.on_map_wheel(move |x, y, d| m.borrow_mut().pending.push(MapEvent::Wheel(x, y, d)));
+    let m = Rc::clone(mapui); ui.on_map_pinch_start(move || m.borrow_mut().pending.push(MapEvent::PinchStart));
+    let m = Rc::clone(mapui); ui.on_map_pinch(move |x, y, sc| m.borrow_mut().pending.push(MapEvent::Pinch(x, y, sc)));
+    let m = Rc::clone(mapui); ui.on_map_zoom_step(move |d| m.borrow_mut().pending.push(MapEvent::ZoomStep(d)));
+    let m = Rc::clone(mapui); ui.on_map_zoom_fit(move || m.borrow_mut().pending.push(MapEvent::Fit));
+    let m = Rc::clone(mapui); ui.on_map_resized(move |w, h| m.borrow_mut().canvas = (w, h));
+    let m = Rc::clone(mapui); ui.on_map_zoom_back(move || m.borrow_mut().pending.push(MapEvent::Back));
+    let m = Rc::clone(mapui); ui.on_map_row_tapped(move |i| m.borrow_mut().pending.push(MapEvent::Row(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_row_held(move |i| m.borrow_mut().pending.push(MapEvent::RowHold(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_choice_picked(move |i| m.borrow_mut().pending.push(MapEvent::Choice(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_choices_cancel(move || m.borrow_mut().pending.push(MapEvent::Cancel));
 }
 
 impl Play {
@@ -4799,8 +5015,8 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
         depth.push(lane.as_ref().map(|(_, s)| s.level).unwrap_or(0.0));
         now.push(t.and_then(|t| modbus.peek(t)).map(|v| (norm + v).clamp(0.0, 1.0)).unwrap_or(*norm));
     }
-    ui.set_rove_dial_mod(Rc::new(slint::VecModel::from(depth)).into());
-    ui.set_rove_dial_mod_now(Rc::new(slint::VecModel::from(now)).into());
+    set_model!(ui, get_rove_dial_mod, set_rove_dial_mod, depth);
+    set_model!(ui, get_rove_dial_mod_now, set_rove_dial_mod_now, now);
 }
 
 fn edit_play_dial(app: &mut dyn app::App, dial: i32, delta: i32) -> bool {
@@ -4832,17 +5048,17 @@ fn apply_play_column(ui: &LiveHomeScreen, col: Option<app::PlayColumn>) {
     // A new labels model would rebuild the dials every frame and drop a drag midway.
     let dial_labels: Vec<slint::SharedString> = c.dials.iter().map(|d| d.label.as_str().into()).collect();
     if !model_matches(&ui.get_pc_dial_labels(), &dial_labels) {
-        ui.set_pc_dial_labels(Rc::new(slint::VecModel::from(dial_labels)).into());
+        set_model!(ui, get_pc_dial_labels, set_pc_dial_labels, dial_labels);
     }
     ui.set_pc_dial_values(strings(c.dials.iter().map(|d| d.value.clone()).collect()));
-    ui.set_pc_dial_norms(Rc::new(slint::VecModel::from(c.dials.iter().map(|d| d.norm).collect::<Vec<_>>())).into());
-    ui.set_pc_dial_knobs(Rc::new(slint::VecModel::from(c.dials.iter().map(|d| d.knob as i32).collect::<Vec<_>>())).into());
+    set_model!(ui, get_pc_dial_norms, set_pc_dial_norms, c.dials.iter().map(|d| d.norm).collect::<Vec<_>>());
+    set_model!(ui, get_pc_dial_knobs, set_pc_dial_knobs, c.dials.iter().map(|d| d.knob as i32).collect::<Vec<_>>());
     ui.set_pc_knob2_extra(c.knob2_extra.into());
     let pad_labels: Vec<slint::SharedString> = c.pad_labels.iter().map(|l| l.as_str().into()).collect();
     if !model_matches(&ui.get_pc_pad_labels(), &pad_labels) {
-        ui.set_pc_pad_labels(Rc::new(slint::VecModel::from(pad_labels)).into());
+        set_model!(ui, get_pc_pad_labels, set_pc_pad_labels, pad_labels);
     }
-    ui.set_pc_pad_state(Rc::new(slint::VecModel::from(c.pad_state)).into());
+    set_model!(ui, get_pc_pad_state, set_pc_pad_state, c.pad_state);
     ui.set_pc_stick_x(c.stick[0]);
     ui.set_pc_stick_y(c.stick[1]);
     ui.set_pc_stick_label(c.stick_label.into());
@@ -5621,11 +5837,11 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_plaits_engine_led(p.engine_led as i32);
                     ui.set_plaits_analyzer_kind(p.analyzer_kind as i32);
                     ui.set_plaits_analyzer_name(p.analyzer_name.into());
-                    ui.set_plaits_spectrum(Rc::new(slint::VecModel::from(p.spectrum)).into());
-                    ui.set_plaits_waveform_mid_x(Rc::new(slint::VecModel::from(p.waveform.mid_x)).into());
-                    ui.set_plaits_waveform_mid_y(Rc::new(slint::VecModel::from(p.waveform.mid_y)).into());
-                    ui.set_plaits_waveform_length(Rc::new(slint::VecModel::from(p.waveform.length)).into());
-                    ui.set_plaits_waveform_angle(Rc::new(slint::VecModel::from(p.waveform.angle_deg)).into());
+                    set_model!(ui, get_plaits_spectrum, set_plaits_spectrum, p.spectrum);
+                    set_model!(ui, get_plaits_waveform_mid_x, set_plaits_waveform_mid_x, p.waveform.mid_x);
+                    set_model!(ui, get_plaits_waveform_mid_y, set_plaits_waveform_mid_y, p.waveform.mid_y);
+                    set_model!(ui, get_plaits_waveform_length, set_plaits_waveform_length, p.waveform.length);
+                    set_model!(ui, get_plaits_waveform_angle, set_plaits_waveform_angle, p.waveform.angle_deg);
                     ui.set_plaits_peak_level(p.peak_level);
                     ui.set_plaits_rms_level(p.rms_level);
                     ui.set_plaits_pitch_name(p.pitch_name.into());
@@ -5633,35 +5849,35 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                 app::SlintExtra::Voltage(v) => {
                     ui.set_active_kind(2);
                     ui.set_voltage_preset(v.preset.into());
-                    ui.set_voltage_oscillator_mid_x(Rc::new(slint::VecModel::from(v.oscillator.mid_x)).into());
-                    ui.set_voltage_oscillator_mid_y(Rc::new(slint::VecModel::from(v.oscillator.mid_y)).into());
-                    ui.set_voltage_oscillator_length(Rc::new(slint::VecModel::from(v.oscillator.length)).into());
-                    ui.set_voltage_oscillator_angle(Rc::new(slint::VecModel::from(v.oscillator.angle_deg)).into());
-                    ui.set_voltage_filter_mid_x(Rc::new(slint::VecModel::from(v.filter.mid_x)).into());
-                    ui.set_voltage_filter_mid_y(Rc::new(slint::VecModel::from(v.filter.mid_y)).into());
-                    ui.set_voltage_filter_length(Rc::new(slint::VecModel::from(v.filter.length)).into());
-                    ui.set_voltage_filter_angle(Rc::new(slint::VecModel::from(v.filter.angle_deg)).into());
+                    set_model!(ui, get_voltage_oscillator_mid_x, set_voltage_oscillator_mid_x, v.oscillator.mid_x);
+                    set_model!(ui, get_voltage_oscillator_mid_y, set_voltage_oscillator_mid_y, v.oscillator.mid_y);
+                    set_model!(ui, get_voltage_oscillator_length, set_voltage_oscillator_length, v.oscillator.length);
+                    set_model!(ui, get_voltage_oscillator_angle, set_voltage_oscillator_angle, v.oscillator.angle_deg);
+                    set_model!(ui, get_voltage_filter_mid_x, set_voltage_filter_mid_x, v.filter.mid_x);
+                    set_model!(ui, get_voltage_filter_mid_y, set_voltage_filter_mid_y, v.filter.mid_y);
+                    set_model!(ui, get_voltage_filter_length, set_voltage_filter_length, v.filter.length);
+                    set_model!(ui, get_voltage_filter_angle, set_voltage_filter_angle, v.filter.angle_deg);
                     ui.set_voltage_filter_cutoff_frac(v.filter_cutoff_frac);
                     ui.set_voltage_filter_has_swept(v.filter_swept_frac.is_some());
                     ui.set_voltage_filter_swept_frac(v.filter_swept_frac.unwrap_or(0.0));
-                    ui.set_voltage_amp_env_mid_x(Rc::new(slint::VecModel::from(v.amp_env.mid_x)).into());
-                    ui.set_voltage_amp_env_mid_y(Rc::new(slint::VecModel::from(v.amp_env.mid_y)).into());
-                    ui.set_voltage_amp_env_length(Rc::new(slint::VecModel::from(v.amp_env.length)).into());
-                    ui.set_voltage_amp_env_angle(Rc::new(slint::VecModel::from(v.amp_env.angle_deg)).into());
-                    ui.set_voltage_lfo_mid_x(Rc::new(slint::VecModel::from(v.lfo.mid_x)).into());
-                    ui.set_voltage_lfo_mid_y(Rc::new(slint::VecModel::from(v.lfo.mid_y)).into());
-                    ui.set_voltage_lfo_length(Rc::new(slint::VecModel::from(v.lfo.length)).into());
-                    ui.set_voltage_lfo_angle(Rc::new(slint::VecModel::from(v.lfo.angle_deg)).into());
+                    set_model!(ui, get_voltage_amp_env_mid_x, set_voltage_amp_env_mid_x, v.amp_env.mid_x);
+                    set_model!(ui, get_voltage_amp_env_mid_y, set_voltage_amp_env_mid_y, v.amp_env.mid_y);
+                    set_model!(ui, get_voltage_amp_env_length, set_voltage_amp_env_length, v.amp_env.length);
+                    set_model!(ui, get_voltage_amp_env_angle, set_voltage_amp_env_angle, v.amp_env.angle_deg);
+                    set_model!(ui, get_voltage_lfo_mid_x, set_voltage_lfo_mid_x, v.lfo.mid_x);
+                    set_model!(ui, get_voltage_lfo_mid_y, set_voltage_lfo_mid_y, v.lfo.mid_y);
+                    set_model!(ui, get_voltage_lfo_length, set_voltage_lfo_length, v.lfo.length);
+                    set_model!(ui, get_voltage_lfo_angle, set_voltage_lfo_angle, v.lfo.angle_deg);
                 }
                 app::SlintExtra::Analyzer(a) => {
                     ui.set_active_kind(3);
                     ui.set_analyzer_kind(a.analyzer_kind as i32);
                     ui.set_analyzer_name(a.analyzer_name.into());
-                    ui.set_analyzer_spectrum(Rc::new(slint::VecModel::from(a.spectrum)).into());
-                    ui.set_analyzer_waveform_mid_x(Rc::new(slint::VecModel::from(a.waveform.mid_x)).into());
-                    ui.set_analyzer_waveform_mid_y(Rc::new(slint::VecModel::from(a.waveform.mid_y)).into());
-                    ui.set_analyzer_waveform_length(Rc::new(slint::VecModel::from(a.waveform.length)).into());
-                    ui.set_analyzer_waveform_angle(Rc::new(slint::VecModel::from(a.waveform.angle_deg)).into());
+                    set_model!(ui, get_analyzer_spectrum, set_analyzer_spectrum, a.spectrum);
+                    set_model!(ui, get_analyzer_waveform_mid_x, set_analyzer_waveform_mid_x, a.waveform.mid_x);
+                    set_model!(ui, get_analyzer_waveform_mid_y, set_analyzer_waveform_mid_y, a.waveform.mid_y);
+                    set_model!(ui, get_analyzer_waveform_length, set_analyzer_waveform_length, a.waveform.length);
+                    set_model!(ui, get_analyzer_waveform_angle, set_analyzer_waveform_angle, a.waveform.angle_deg);
                     ui.set_analyzer_peak_level(a.peak_level);
                     ui.set_analyzer_rms_level(a.rms_level);
                     ui.set_analyzer_pitch_name(a.pitch_name.into());
@@ -5669,11 +5885,11 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                 app::SlintExtra::Cascade(c) => {
                     ui.set_active_kind(4);
                     ui.set_cascade_algorithm_name(c.algorithm_name.into());
-                    ui.set_cascade_carriers(Rc::new(slint::VecModel::from(c.carriers)).into());
-                    ui.set_cascade_connection_mid_x(Rc::new(slint::VecModel::from(c.connection_lines.mid_x)).into());
-                    ui.set_cascade_connection_mid_y(Rc::new(slint::VecModel::from(c.connection_lines.mid_y)).into());
-                    ui.set_cascade_connection_length(Rc::new(slint::VecModel::from(c.connection_lines.length)).into());
-                    ui.set_cascade_connection_angle(Rc::new(slint::VecModel::from(c.connection_lines.angle_deg)).into());
+                    set_model!(ui, get_cascade_carriers, set_cascade_carriers, c.carriers);
+                    set_model!(ui, get_cascade_connection_mid_x, set_cascade_connection_mid_x, c.connection_lines.mid_x);
+                    set_model!(ui, get_cascade_connection_mid_y, set_cascade_connection_mid_y, c.connection_lines.mid_y);
+                    set_model!(ui, get_cascade_connection_length, set_cascade_connection_length, c.connection_lines.length);
+                    set_model!(ui, get_cascade_connection_angle, set_cascade_connection_angle, c.connection_lines.angle_deg);
                     ui.set_cascade_feedback_op(c.feedback_op as i32);
                 }
                 app::SlintExtra::Bloom(b) => {
@@ -5685,18 +5901,18 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     let outer_y: Vec<f32> = b.outer.iter().map(|(_, y, _, _)| *y).collect();
                     let outer_active: Vec<bool> = b.outer.iter().map(|(_, _, a, _)| *a).collect();
                     let outer_lit: Vec<bool> = b.outer.iter().map(|(_, _, _, l)| *l).collect();
-                    ui.set_bloom_outer_x(Rc::new(slint::VecModel::from(outer_x)).into());
-                    ui.set_bloom_outer_y(Rc::new(slint::VecModel::from(outer_y)).into());
-                    ui.set_bloom_outer_active(Rc::new(slint::VecModel::from(outer_active)).into());
-                    ui.set_bloom_outer_lit(Rc::new(slint::VecModel::from(outer_lit.clone())).into());
+                    set_model!(ui, get_bloom_outer_x, set_bloom_outer_x, outer_x);
+                    set_model!(ui, get_bloom_outer_y, set_bloom_outer_y, outer_y);
+                    set_model!(ui, get_bloom_outer_active, set_bloom_outer_active, outer_active);
+                    set_model!(ui, get_bloom_outer_lit, set_bloom_outer_lit, outer_lit.clone());
                     let inner_x: Vec<f32> = b.inner.iter().map(|(x, _, _, _)| *x).collect();
                     let inner_y: Vec<f32> = b.inner.iter().map(|(_, y, _, _)| *y).collect();
                     let inner_lit: Vec<bool> = b.inner.iter().map(|(_, _, l, _)| *l).collect();
                     let inner_frac: Vec<f32> = b.inner.iter().map(|(_, _, _, f)| *f).collect();
-                    ui.set_bloom_inner_x(Rc::new(slint::VecModel::from(inner_x)).into());
-                    ui.set_bloom_inner_y(Rc::new(slint::VecModel::from(inner_y)).into());
-                    ui.set_bloom_inner_lit(Rc::new(slint::VecModel::from(inner_lit)).into());
-                    ui.set_bloom_inner_frac(Rc::new(slint::VecModel::from(inner_frac)).into());
+                    set_model!(ui, get_bloom_inner_x, set_bloom_inner_x, inner_x);
+                    set_model!(ui, get_bloom_inner_y, set_bloom_inner_y, inner_y);
+                    set_model!(ui, get_bloom_inner_lit, set_bloom_inner_lit, inner_lit);
+                    set_model!(ui, get_bloom_inner_frac, set_bloom_inner_frac, inner_frac);
 
                     // The connecting spiral -- Anemone's own dots are
                     // never a closed ring (each is on its own ring),
@@ -5716,14 +5932,14 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                         line_len.push((dx * dx + dy * dy).sqrt());
                         line_angle.push(dy.atan2(dx).to_degrees());
                     }
-                    ui.set_bloom_line_mid_x(Rc::new(slint::VecModel::from(line_mid_x)).into());
-                    ui.set_bloom_line_mid_y(Rc::new(slint::VecModel::from(line_mid_y)).into());
-                    ui.set_bloom_line_length(Rc::new(slint::VecModel::from(line_len)).into());
-                    ui.set_bloom_line_angle(Rc::new(slint::VecModel::from(line_angle)).into());
+                    set_model!(ui, get_bloom_line_mid_x, set_bloom_line_mid_x, line_mid_x);
+                    set_model!(ui, get_bloom_line_mid_y, set_bloom_line_mid_y, line_mid_y);
+                    set_model!(ui, get_bloom_line_length, set_bloom_line_length, line_len);
+                    set_model!(ui, get_bloom_line_angle, set_bloom_line_angle, line_angle);
 
                     let outer_flash_angle: Vec<f32> = b.outer.iter().map(|(x, y, _, _)| y.atan2(*x).to_degrees()).collect();
-                    ui.set_bloom_outer_flash_angle(Rc::new(slint::VecModel::from(outer_flash_angle)).into());
-                    ui.set_bloom_outer_flash_active(Rc::new(slint::VecModel::from(outer_lit)).into());
+                    set_model!(ui, get_bloom_outer_flash_angle, set_bloom_outer_flash_angle, outer_flash_angle);
+                    set_model!(ui, get_bloom_outer_flash_active, set_bloom_outer_flash_active, outer_lit);
                 }
                 app::SlintExtra::Shape(s) => {
                     ui.set_active_kind(5);
@@ -5733,16 +5949,16 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     let outer_y: Vec<f32> = s.outer.iter().map(|(_, y, _, _)| *y).collect();
                     let outer_active: Vec<bool> = s.outer.iter().map(|(_, _, a, _)| *a).collect();
                     let outer_lit: Vec<bool> = s.outer.iter().map(|(_, _, _, l)| *l).collect();
-                    ui.set_shape_outer_x(Rc::new(slint::VecModel::from(outer_x)).into());
-                    ui.set_shape_outer_y(Rc::new(slint::VecModel::from(outer_y)).into());
-                    ui.set_shape_outer_active(Rc::new(slint::VecModel::from(outer_active)).into());
-                    ui.set_shape_outer_lit(Rc::new(slint::VecModel::from(outer_lit.clone())).into());
+                    set_model!(ui, get_shape_outer_x, set_shape_outer_x, outer_x);
+                    set_model!(ui, get_shape_outer_y, set_shape_outer_y, outer_y);
+                    set_model!(ui, get_shape_outer_active, set_shape_outer_active, outer_active);
+                    set_model!(ui, get_shape_outer_lit, set_shape_outer_lit, outer_lit.clone());
                     let inner_x: Vec<f32> = s.inner.iter().map(|(x, _, _)| *x).collect();
                     let inner_y: Vec<f32> = s.inner.iter().map(|(_, y, _)| *y).collect();
                     let inner_lit: Vec<bool> = s.inner.iter().map(|(_, _, l)| *l).collect();
-                    ui.set_shape_inner_x(Rc::new(slint::VecModel::from(inner_x)).into());
-                    ui.set_shape_inner_y(Rc::new(slint::VecModel::from(inner_y)).into());
-                    ui.set_shape_inner_lit(Rc::new(slint::VecModel::from(inner_lit)).into());
+                    set_model!(ui, get_shape_inner_x, set_shape_inner_x, inner_x);
+                    set_model!(ui, get_shape_inner_y, set_shape_inner_y, inner_y);
+                    set_model!(ui, get_shape_inner_lit, set_shape_inner_lit, inner_lit);
 
                     // The connecting web -- consecutive inner dots,
                     // plus the closing segment for Madness's ring (see
@@ -5771,17 +5987,17 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                         let first = s.inner[0];
                         push_segment((last.0, last.1), (first.0, first.1));
                     }
-                    ui.set_shape_inner_line_mid_x(Rc::new(slint::VecModel::from(line_mid_x)).into());
-                    ui.set_shape_inner_line_mid_y(Rc::new(slint::VecModel::from(line_mid_y)).into());
-                    ui.set_shape_inner_line_length(Rc::new(slint::VecModel::from(line_len)).into());
-                    ui.set_shape_inner_line_angle(Rc::new(slint::VecModel::from(line_angle)).into());
+                    set_model!(ui, get_shape_inner_line_mid_x, set_shape_inner_line_mid_x, line_mid_x);
+                    set_model!(ui, get_shape_inner_line_mid_y, set_shape_inner_line_mid_y, line_mid_y);
+                    set_model!(ui, get_shape_inner_line_length, set_shape_inner_line_length, line_len);
+                    set_model!(ui, get_shape_inner_line_angle, set_shape_inner_line_angle, line_angle);
 
                     // One flash line per lit outer dot, center to that
                     // dot -- always length 1.0 (outer dots sit exactly
                     // on the boundary ring), just the angle varies.
                     let outer_flash_angle: Vec<f32> = s.outer.iter().map(|(x, y, _, _)| y.atan2(*x).to_degrees()).collect();
-                    ui.set_shape_outer_flash_angle(Rc::new(slint::VecModel::from(outer_flash_angle)).into());
-                    ui.set_shape_outer_flash_active(Rc::new(slint::VecModel::from(outer_lit)).into());
+                    set_model!(ui, get_shape_outer_flash_angle, set_shape_outer_flash_angle, outer_flash_angle);
+                    set_model!(ui, get_shape_outer_flash_active, set_shape_outer_flash_active, outer_lit);
                 }
                 app::SlintExtra::Nebula(n) => {
                     ui.set_active_kind(6);
@@ -5789,21 +6005,21 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     let well_y: Vec<f32> = n.wells.iter().map(|(_, y, _, _)| *y).collect();
                     let well_active: Vec<bool> = n.wells.iter().map(|(_, _, a, _)| *a).collect();
                     let well_lit: Vec<bool> = n.wells.iter().map(|(_, _, _, l)| *l).collect();
-                    ui.set_nebula_well_x(Rc::new(slint::VecModel::from(well_x)).into());
-                    ui.set_nebula_well_y(Rc::new(slint::VecModel::from(well_y)).into());
-                    ui.set_nebula_well_active(Rc::new(slint::VecModel::from(well_active)).into());
-                    ui.set_nebula_well_lit(Rc::new(slint::VecModel::from(well_lit)).into());
+                    set_model!(ui, get_nebula_well_x, set_nebula_well_x, well_x);
+                    set_model!(ui, get_nebula_well_y, set_nebula_well_y, well_y);
+                    set_model!(ui, get_nebula_well_active, set_nebula_well_active, well_active);
+                    set_model!(ui, get_nebula_well_lit, set_nebula_well_lit, well_lit);
                     let px: Vec<f32> = n.particles.iter().map(|(x, _, _)| *x).collect();
                     let py: Vec<f32> = n.particles.iter().map(|(_, y, _)| *y).collect();
                     let pb: Vec<f32> = n.particles.iter().map(|(_, _, b)| *b).collect();
-                    ui.set_nebula_particle_x(Rc::new(slint::VecModel::from(px)).into());
-                    ui.set_nebula_particle_y(Rc::new(slint::VecModel::from(py)).into());
-                    ui.set_nebula_particle_brightness(Rc::new(slint::VecModel::from(pb)).into());
+                    set_model!(ui, get_nebula_particle_x, set_nebula_particle_x, px);
+                    set_model!(ui, get_nebula_particle_y, set_nebula_particle_y, py);
+                    set_model!(ui, get_nebula_particle_brightness, set_nebula_particle_brightness, pb);
                 }
                 app::SlintExtra::Pams(p) => {
                     ui.set_active_kind(8);
                     ui.set_pams_channel_index(p.channel_index as i32);
-                    ui.set_pams_history(Rc::new(slint::VecModel::from(p.history)).into());
+                    set_model!(ui, get_pams_history, set_pams_history, p.history);
                     ui.set_pams_value(p.value);
                 }
                 app::SlintExtra::Orbit(o) => {
@@ -5816,8 +6032,8 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_active_kind(10);
                     let tx: Vec<f32> = p.ticks.iter().map(|(x, _)| *x).collect();
                     let th: Vec<f32> = p.ticks.iter().map(|(_, h)| *h).collect();
-                    ui.set_prism_tick_x(Rc::new(slint::VecModel::from(tx)).into());
-                    ui.set_prism_tick_height(Rc::new(slint::VecModel::from(th)).into());
+                    set_model!(ui, get_prism_tick_x, set_prism_tick_x, tx);
+                    set_model!(ui, get_prism_tick_height, set_prism_tick_height, th);
                     ui.set_prism_caption(p.caption.into());
                 }
                 app::SlintExtra::Nautilus(n) => {
@@ -5830,9 +6046,9 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_nautilus_chroma_index(n.chroma_index as i32);
                     ui.set_nautilus_frozen(n.frozen);
                     ui.set_nautilus_feedback_amount(n.feedback_amount);
-                    ui.set_nautilus_line_level(Rc::new(slint::VecModel::from(n.line_level.to_vec())).into());
-                    ui.set_nautilus_line_pulse(Rc::new(slint::VecModel::from(n.line_pulse.to_vec())).into());
-                    ui.set_nautilus_line_active(Rc::new(slint::VecModel::from(n.line_active.to_vec())).into());
+                    set_model!(ui, get_nautilus_line_level, set_nautilus_line_level, n.line_level.to_vec());
+                    set_model!(ui, get_nautilus_line_pulse, set_nautilus_line_pulse, n.line_pulse.to_vec());
+                    set_model!(ui, get_nautilus_line_active, set_nautilus_line_active, n.line_active.to_vec());
                 }
                 app::SlintExtra::Sequencer(s) => {
                     ui.set_active_kind(12);
@@ -5842,11 +6058,11 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     let playhead: Vec<bool> = s.steps.iter().map(|(_, _, p, _, _)| *p).collect();
                     let focused: Vec<bool> = s.steps.iter().map(|(_, _, _, f, _)| *f).collect();
                     let labels: Vec<slint::SharedString> = s.steps.iter().map(|(_, _, _, _, l)| l.as_str().into()).collect();
-                    ui.set_sequencer_step_active(Rc::new(slint::VecModel::from(active)).into());
-                    ui.set_sequencer_step_trimmed(Rc::new(slint::VecModel::from(trimmed)).into());
-                    ui.set_sequencer_step_playhead(Rc::new(slint::VecModel::from(playhead)).into());
-                    ui.set_sequencer_step_focused(Rc::new(slint::VecModel::from(focused)).into());
-                    ui.set_sequencer_step_label(Rc::new(slint::VecModel::from(labels)).into());
+                    set_model!(ui, get_sequencer_step_active, set_sequencer_step_active, active);
+                    set_model!(ui, get_sequencer_step_trimmed, set_sequencer_step_trimmed, trimmed);
+                    set_model!(ui, get_sequencer_step_playhead, set_sequencer_step_playhead, playhead);
+                    set_model!(ui, get_sequencer_step_focused, set_sequencer_step_focused, focused);
+                    set_model!(ui, get_sequencer_step_label, set_sequencer_step_label, labels);
                     ui.set_sequencer_current_pattern(s.current_pattern as i32);
                     ui.set_sequencer_num_patterns(s.num_patterns as i32);
                     ui.set_sequencer_song_mode(s.song_mode);
@@ -5854,35 +6070,35 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_sequencer_song_length(s.song_length as i32);
                     let song_pattern: Vec<i32> = s.song_slots.iter().map(|(p, _)| *p as i32).collect();
                     let song_repeats: Vec<i32> = s.song_slots.iter().map(|(_, r)| *r as i32).collect();
-                    ui.set_sequencer_song_slot_pattern(Rc::new(slint::VecModel::from(song_pattern)).into());
-                    ui.set_sequencer_song_slot_repeats(Rc::new(slint::VecModel::from(song_repeats)).into());
+                    set_model!(ui, get_sequencer_song_slot_pattern, set_sequencer_song_slot_pattern, song_pattern);
+                    set_model!(ui, get_sequencer_song_slot_repeats, set_sequencer_song_slot_repeats, song_repeats);
                     ui.set_sequencer_pad_perform(s.pad_perform);
                     ui.set_sequencer_last_touched_pad(s.last_touched_pad as i32);
-                    ui.set_sequencer_pad_loaded(Rc::new(slint::VecModel::from(s.pad_loaded)).into());
+                    set_model!(ui, get_sequencer_pad_loaded, set_sequencer_pad_loaded, s.pad_loaded);
                 }
                 app::SlintExtra::Clouds(c) => {
                     ui.set_active_kind(13);
                     ui.set_clouds_mode(c.playback_mode as i32);
                     ui.set_clouds_mode_name(c.playback_mode_name.into());
                     ui.set_clouds_frozen(c.frozen);
-                    ui.set_clouds_waveform_mid_x(Rc::new(slint::VecModel::from(c.waveform.mid_x)).into());
-                    ui.set_clouds_waveform_mid_y(Rc::new(slint::VecModel::from(c.waveform.mid_y)).into());
-                    ui.set_clouds_waveform_length(Rc::new(slint::VecModel::from(c.waveform.length)).into());
-                    ui.set_clouds_waveform_angle(Rc::new(slint::VecModel::from(c.waveform.angle_deg)).into());
+                    set_model!(ui, get_clouds_waveform_mid_x, set_clouds_waveform_mid_x, c.waveform.mid_x);
+                    set_model!(ui, get_clouds_waveform_mid_y, set_clouds_waveform_mid_y, c.waveform.mid_y);
+                    set_model!(ui, get_clouds_waveform_length, set_clouds_waveform_length, c.waveform.length);
+                    set_model!(ui, get_clouds_waveform_angle, set_clouds_waveform_angle, c.waveform.angle_deg);
                 }
                 app::SlintExtra::Beads(b) => {
                     ui.set_active_kind(14);
                     ui.set_beads_mode_name(b.mode_name.into());
                     ui.set_beads_frozen(b.frozen);
                     ui.set_beads_delay_mode(b.is_delay_mode);
-                    ui.set_beads_waveform_mid_x(Rc::new(slint::VecModel::from(b.waveform.mid_x)).into());
-                    ui.set_beads_waveform_mid_y(Rc::new(slint::VecModel::from(b.waveform.mid_y)).into());
-                    ui.set_beads_waveform_length(Rc::new(slint::VecModel::from(b.waveform.length)).into());
-                    ui.set_beads_waveform_angle(Rc::new(slint::VecModel::from(b.waveform.angle_deg)).into());
+                    set_model!(ui, get_beads_waveform_mid_x, set_beads_waveform_mid_x, b.waveform.mid_x);
+                    set_model!(ui, get_beads_waveform_mid_y, set_beads_waveform_mid_y, b.waveform.mid_y);
+                    set_model!(ui, get_beads_waveform_length, set_beads_waveform_length, b.waveform.length);
+                    set_model!(ui, get_beads_waveform_angle, set_beads_waveform_angle, b.waveform.angle_deg);
                     let grain_x: Vec<f32> = b.grain_dots.iter().map(|(x, _)| *x).collect();
                     let grain_brightness: Vec<f32> = b.grain_dots.iter().map(|(_, e)| *e).collect();
-                    ui.set_beads_grain_x(Rc::new(slint::VecModel::from(grain_x)).into());
-                    ui.set_beads_grain_brightness(Rc::new(slint::VecModel::from(grain_brightness)).into());
+                    set_model!(ui, get_beads_grain_x, set_beads_grain_x, grain_x);
+                    set_model!(ui, get_beads_grain_brightness, set_beads_grain_brightness, grain_brightness);
                 }
                 app::SlintExtra::BlackHole(h) => {
                     ui.set_active_kind(15);
@@ -5890,24 +6106,24 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_black_hole_category_name(h.category_name.into());
                     ui.set_black_hole_category_index(h.category_index as i32);
                     ui.set_black_hole_clip(h.clip);
-                    ui.set_black_hole_waveform_mid_x(Rc::new(slint::VecModel::from(h.waveform.mid_x)).into());
-                    ui.set_black_hole_waveform_mid_y(Rc::new(slint::VecModel::from(h.waveform.mid_y)).into());
-                    ui.set_black_hole_waveform_length(Rc::new(slint::VecModel::from(h.waveform.length)).into());
-                    ui.set_black_hole_waveform_angle(Rc::new(slint::VecModel::from(h.waveform.angle_deg)).into());
+                    set_model!(ui, get_black_hole_waveform_mid_x, set_black_hole_waveform_mid_x, h.waveform.mid_x);
+                    set_model!(ui, get_black_hole_waveform_mid_y, set_black_hole_waveform_mid_y, h.waveform.mid_y);
+                    set_model!(ui, get_black_hole_waveform_length, set_black_hole_waveform_length, h.waveform.length);
+                    set_model!(ui, get_black_hole_waveform_angle, set_black_hole_waveform_angle, h.waveform.angle_deg);
                     let labels: Vec<slint::SharedString> = h.param_labels.iter().map(|s| s.as_str().into()).collect();
-                    ui.set_black_hole_param_labels(Rc::new(slint::VecModel::from(labels)).into());
-                    ui.set_black_hole_param_values(Rc::new(slint::VecModel::from(h.param_values.to_vec())).into());
-                    ui.set_black_hole_param_bold(Rc::new(slint::VecModel::from(h.param_bold.to_vec())).into());
+                    set_model!(ui, get_black_hole_param_labels, set_black_hole_param_labels, labels);
+                    set_model!(ui, get_black_hole_param_values, set_black_hole_param_values, h.param_values.to_vec());
+                    set_model!(ui, get_black_hole_param_bold, set_black_hole_param_bold, h.param_bold.to_vec());
                 }
                 app::SlintExtra::QueenOfPentacles(q) => {
                     ui.set_active_kind(16);
                     ui.set_qop_map_name(q.map_name.into());
                     ui.set_qop_r(q.r);
                     ui.set_qop_frozen(q.frozen);
-                    ui.set_qop_trajectory_mid_x(Rc::new(slint::VecModel::from(q.trajectory.mid_x)).into());
-                    ui.set_qop_trajectory_mid_y(Rc::new(slint::VecModel::from(q.trajectory.mid_y)).into());
-                    ui.set_qop_trajectory_length(Rc::new(slint::VecModel::from(q.trajectory.length)).into());
-                    ui.set_qop_trajectory_angle(Rc::new(slint::VecModel::from(q.trajectory.angle_deg)).into());
+                    set_model!(ui, get_qop_trajectory_mid_x, set_qop_trajectory_mid_x, q.trajectory.mid_x);
+                    set_model!(ui, get_qop_trajectory_mid_y, set_qop_trajectory_mid_y, q.trajectory.mid_y);
+                    set_model!(ui, get_qop_trajectory_length, set_qop_trajectory_length, q.trajectory.length);
+                    set_model!(ui, get_qop_trajectory_angle, set_qop_trajectory_angle, q.trajectory.angle_deg);
                     ui.set_qop_cv(q.cv);
                     ui.set_qop_smooth_cv(q.smooth_cv);
                     ui.set_qop_gate(q.gate);
@@ -5917,24 +6133,24 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                 }
                 app::SlintExtra::NaturalGate(n) => {
                     ui.set_active_kind(17);
-                    ui.set_ng_ch1_trace_mid_x(Rc::new(slint::VecModel::from(n.ch1_trace.mid_x)).into());
-                    ui.set_ng_ch1_trace_mid_y(Rc::new(slint::VecModel::from(n.ch1_trace.mid_y)).into());
-                    ui.set_ng_ch1_trace_length(Rc::new(slint::VecModel::from(n.ch1_trace.length)).into());
-                    ui.set_ng_ch1_trace_angle(Rc::new(slint::VecModel::from(n.ch1_trace.angle_deg)).into());
+                    set_model!(ui, get_ng_ch1_trace_mid_x, set_ng_ch1_trace_mid_x, n.ch1_trace.mid_x);
+                    set_model!(ui, get_ng_ch1_trace_mid_y, set_ng_ch1_trace_mid_y, n.ch1_trace.mid_y);
+                    set_model!(ui, get_ng_ch1_trace_length, set_ng_ch1_trace_length, n.ch1_trace.length);
+                    set_model!(ui, get_ng_ch1_trace_angle, set_ng_ch1_trace_angle, n.ch1_trace.angle_deg);
                     ui.set_ng_ch1_now(n.ch1_now);
                     ui.set_ng_ch1_open(n.ch1_open);
                     ui.set_ng_ch1_hit(n.ch1_hit);
-                    ui.set_ng_ch2_trace_mid_x(Rc::new(slint::VecModel::from(n.ch2_trace.mid_x)).into());
-                    ui.set_ng_ch2_trace_mid_y(Rc::new(slint::VecModel::from(n.ch2_trace.mid_y)).into());
-                    ui.set_ng_ch2_trace_length(Rc::new(slint::VecModel::from(n.ch2_trace.length)).into());
-                    ui.set_ng_ch2_trace_angle(Rc::new(slint::VecModel::from(n.ch2_trace.angle_deg)).into());
+                    set_model!(ui, get_ng_ch2_trace_mid_x, set_ng_ch2_trace_mid_x, n.ch2_trace.mid_x);
+                    set_model!(ui, get_ng_ch2_trace_mid_y, set_ng_ch2_trace_mid_y, n.ch2_trace.mid_y);
+                    set_model!(ui, get_ng_ch2_trace_length, set_ng_ch2_trace_length, n.ch2_trace.length);
+                    set_model!(ui, get_ng_ch2_trace_angle, set_ng_ch2_trace_angle, n.ch2_trace.angle_deg);
                     ui.set_ng_ch2_now(n.ch2_now);
                     ui.set_ng_ch2_open(n.ch2_open);
                     ui.set_ng_ch2_hit(n.ch2_hit);
                 }
                 app::SlintExtra::TuringMachine(t) => {
                     ui.set_active_kind(18);
-                    ui.set_tm_bits(Rc::new(slint::VecModel::from(t.bits.to_vec())).into());
+                    set_model!(ui, get_tm_bits, set_tm_bits, t.bits.to_vec());
                     ui.set_tm_active_len(t.active_len as i32);
                     ui.set_tm_write_index(t.write_index as i32);
                     ui.set_tm_pulse(t.pulse);
@@ -5953,10 +6169,10 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     let tap_level: Vec<f32> = r.taps.iter().map(|(_, l, _, _)| *l).collect();
                     let tap_pan: Vec<f32> = r.taps.iter().map(|(_, _, p, _)| *p).collect();
                     let tap_muted: Vec<bool> = r.taps.iter().map(|(_, _, _, m)| *m).collect();
-                    ui.set_rm_tap_time(Rc::new(slint::VecModel::from(tap_time)).into());
-                    ui.set_rm_tap_level(Rc::new(slint::VecModel::from(tap_level)).into());
-                    ui.set_rm_tap_pan(Rc::new(slint::VecModel::from(tap_pan)).into());
-                    ui.set_rm_tap_muted(Rc::new(slint::VecModel::from(tap_muted)).into());
+                    set_model!(ui, get_rm_tap_time, set_rm_tap_time, tap_time);
+                    set_model!(ui, get_rm_tap_level, set_rm_tap_level, tap_level);
+                    set_model!(ui, get_rm_tap_pan, set_rm_tap_pan, tap_pan);
+                    set_model!(ui, get_rm_tap_muted, set_rm_tap_muted, tap_muted);
                 }
                 app::SlintExtra::Starlab(s) => {
                     ui.set_active_kind(20);
@@ -5966,10 +6182,10 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_starlab_karplus(s.karplus_mode);
                     ui.set_starlab_lfo_phase(s.lfo_phase);
                     ui.set_starlab_tank_energy(s.tank_energy);
-                    ui.set_starlab_waveform_mid_x(Rc::new(slint::VecModel::from(s.waveform.mid_x)).into());
-                    ui.set_starlab_waveform_mid_y(Rc::new(slint::VecModel::from(s.waveform.mid_y)).into());
-                    ui.set_starlab_waveform_length(Rc::new(slint::VecModel::from(s.waveform.length)).into());
-                    ui.set_starlab_waveform_angle(Rc::new(slint::VecModel::from(s.waveform.angle_deg)).into());
+                    set_model!(ui, get_starlab_waveform_mid_x, set_starlab_waveform_mid_x, s.waveform.mid_x);
+                    set_model!(ui, get_starlab_waveform_mid_y, set_starlab_waveform_mid_y, s.waveform.mid_y);
+                    set_model!(ui, get_starlab_waveform_length, set_starlab_waveform_length, s.waveform.length);
+                    set_model!(ui, get_starlab_waveform_angle, set_starlab_waveform_angle, s.waveform.angle_deg);
                 }
                 app::SlintExtra::Warps(w) => {
                     ui.set_active_kind(21);
@@ -5982,19 +6198,19 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_warps_vocoder_frozen(w.vocoder_frozen);
                     ui.set_warps_osc_enabled(w.osc_enabled);
                     ui.set_warps_osc_waveform_name(w.osc_waveform_name.into());
-                    ui.set_warps_carrier_mid_x(Rc::new(slint::VecModel::from(w.carrier_trace.mid_x)).into());
-                    ui.set_warps_carrier_mid_y(Rc::new(slint::VecModel::from(w.carrier_trace.mid_y)).into());
-                    ui.set_warps_carrier_length(Rc::new(slint::VecModel::from(w.carrier_trace.length)).into());
-                    ui.set_warps_carrier_angle(Rc::new(slint::VecModel::from(w.carrier_trace.angle_deg)).into());
-                    ui.set_warps_modulator_mid_x(Rc::new(slint::VecModel::from(w.modulator_trace.mid_x)).into());
-                    ui.set_warps_modulator_mid_y(Rc::new(slint::VecModel::from(w.modulator_trace.mid_y)).into());
-                    ui.set_warps_modulator_length(Rc::new(slint::VecModel::from(w.modulator_trace.length)).into());
-                    ui.set_warps_modulator_angle(Rc::new(slint::VecModel::from(w.modulator_trace.angle_deg)).into());
-                    ui.set_warps_output_mid_x(Rc::new(slint::VecModel::from(w.output_trace.mid_x)).into());
-                    ui.set_warps_output_mid_y(Rc::new(slint::VecModel::from(w.output_trace.mid_y)).into());
-                    ui.set_warps_output_length(Rc::new(slint::VecModel::from(w.output_trace.length)).into());
-                    ui.set_warps_output_angle(Rc::new(slint::VecModel::from(w.output_trace.angle_deg)).into());
-                    ui.set_warps_vocoder_bands(Rc::new(slint::VecModel::from(w.vocoder_band_levels.to_vec())).into());
+                    set_model!(ui, get_warps_carrier_mid_x, set_warps_carrier_mid_x, w.carrier_trace.mid_x);
+                    set_model!(ui, get_warps_carrier_mid_y, set_warps_carrier_mid_y, w.carrier_trace.mid_y);
+                    set_model!(ui, get_warps_carrier_length, set_warps_carrier_length, w.carrier_trace.length);
+                    set_model!(ui, get_warps_carrier_angle, set_warps_carrier_angle, w.carrier_trace.angle_deg);
+                    set_model!(ui, get_warps_modulator_mid_x, set_warps_modulator_mid_x, w.modulator_trace.mid_x);
+                    set_model!(ui, get_warps_modulator_mid_y, set_warps_modulator_mid_y, w.modulator_trace.mid_y);
+                    set_model!(ui, get_warps_modulator_length, set_warps_modulator_length, w.modulator_trace.length);
+                    set_model!(ui, get_warps_modulator_angle, set_warps_modulator_angle, w.modulator_trace.angle_deg);
+                    set_model!(ui, get_warps_output_mid_x, set_warps_output_mid_x, w.output_trace.mid_x);
+                    set_model!(ui, get_warps_output_mid_y, set_warps_output_mid_y, w.output_trace.mid_y);
+                    set_model!(ui, get_warps_output_length, set_warps_output_length, w.output_trace.length);
+                    set_model!(ui, get_warps_output_angle, set_warps_output_angle, w.output_trace.angle_deg);
+                    set_model!(ui, get_warps_vocoder_bands, set_warps_vocoder_bands, w.vocoder_band_levels.to_vec());
                 }
                 app::SlintExtra::Mixer(m) => {
                     ui.set_active_kind(22);
@@ -6005,34 +6221,34 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     let names: Vec<slint::SharedString> = m.channels.iter().map(|(n, _, _)| n.to_uppercase().into()).collect();
                     let dbs: Vec<slint::SharedString> = m.dbs.iter().map(|d| d.as_str().into()).collect();
                     if !model_matches(&ui.get_mixer_names(), &names) {
-                        ui.set_mixer_names(Rc::new(slint::VecModel::from(names)).into());
+                        set_model!(ui, get_mixer_names, set_mixer_names, names);
                     }
-                    ui.set_mixer_fader(Rc::new(slint::VecModel::from(fader)).into());
-                    ui.set_mixer_live(Rc::new(slint::VecModel::from(live)).into());
-                    ui.set_mixer_dbs(Rc::new(slint::VecModel::from(dbs)).into());
-                    ui.set_mixer_muted(Rc::new(slint::VecModel::from(m.muted)).into());
-                    ui.set_mixer_solo(Rc::new(slint::VecModel::from(m.solo)).into());
-                    ui.set_mixer_armed(Rc::new(slint::VecModel::from(m.armed)).into());
+                    set_model!(ui, get_mixer_fader, set_mixer_fader, fader);
+                    set_model!(ui, get_mixer_live, set_mixer_live, live);
+                    set_model!(ui, get_mixer_dbs, set_mixer_dbs, dbs);
+                    set_model!(ui, get_mixer_muted, set_mixer_muted, m.muted);
+                    set_model!(ui, get_mixer_solo, set_mixer_solo, m.solo);
+                    set_model!(ui, get_mixer_armed, set_mixer_armed, m.armed);
                     ui.set_mixer_studio_recording(m.studio_recording);
                     ui.set_mixer_selected(m.selected);
                 }
                 app::SlintExtra::CvOut(c) => {
                     ui.set_active_kind(23);
                     ui.set_cv_out_midi_channel(c.midi_channel as i32);
-                    ui.set_cv_out_levels(Rc::new(slint::VecModel::from(c.levels.to_vec())).into());
+                    set_model!(ui, get_cv_out_levels, set_cv_out_levels, c.levels.to_vec());
                 }
                 app::SlintExtra::Magnito(m) => {
                     ui.set_active_kind(24);
-                    ui.set_magnito_loop_mid_x(Rc::new(slint::VecModel::from(m.loop_trace.mid_x)).into());
-                    ui.set_magnito_loop_mid_y(Rc::new(slint::VecModel::from(m.loop_trace.mid_y)).into());
-                    ui.set_magnito_loop_length(Rc::new(slint::VecModel::from(m.loop_trace.length)).into());
-                    ui.set_magnito_loop_angle(Rc::new(slint::VecModel::from(m.loop_trace.angle_deg)).into());
+                    set_model!(ui, get_magnito_loop_mid_x, set_magnito_loop_mid_x, m.loop_trace.mid_x);
+                    set_model!(ui, get_magnito_loop_mid_y, set_magnito_loop_mid_y, m.loop_trace.mid_y);
+                    set_model!(ui, get_magnito_loop_length, set_magnito_loop_length, m.loop_trace.length);
+                    set_model!(ui, get_magnito_loop_angle, set_magnito_loop_angle, m.loop_trace.angle_deg);
                     ui.set_magnito_bias(m.bias);
                     ui.set_magnito_unlimited(m.unlimited);
-                    ui.set_magnito_wobble_mid_x(Rc::new(slint::VecModel::from(m.wobble_trace.mid_x)).into());
-                    ui.set_magnito_wobble_mid_y(Rc::new(slint::VecModel::from(m.wobble_trace.mid_y)).into());
-                    ui.set_magnito_wobble_length(Rc::new(slint::VecModel::from(m.wobble_trace.length)).into());
-                    ui.set_magnito_wobble_angle(Rc::new(slint::VecModel::from(m.wobble_trace.angle_deg)).into());
+                    set_model!(ui, get_magnito_wobble_mid_x, set_magnito_wobble_mid_x, m.wobble_trace.mid_x);
+                    set_model!(ui, get_magnito_wobble_mid_y, set_magnito_wobble_mid_y, m.wobble_trace.mid_y);
+                    set_model!(ui, get_magnito_wobble_length, set_magnito_wobble_length, m.wobble_trace.length);
+                    set_model!(ui, get_magnito_wobble_angle, set_magnito_wobble_angle, m.wobble_trace.angle_deg);
                     ui.set_magnito_wow_flutter_depth(m.wow_flutter_depth);
                     ui.set_magnito_hiss_level(m.hiss_level);
                     ui.set_magnito_wear(m.wear);
@@ -6056,10 +6272,10 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_active_kind(26);
                     ui.set_tonestack_voicing_name(t.voicing_name.into());
                     let (mid_x, mid_y, length, angle_deg) = app::polyline_segments(&t.waveform, 260.0, 90.0, true);
-                    ui.set_tonestack_waveform_mid_x(Rc::new(slint::VecModel::from(mid_x)).into());
-                    ui.set_tonestack_waveform_mid_y(Rc::new(slint::VecModel::from(mid_y)).into());
-                    ui.set_tonestack_waveform_length(Rc::new(slint::VecModel::from(length)).into());
-                    ui.set_tonestack_waveform_angle(Rc::new(slint::VecModel::from(angle_deg)).into());
+                    set_model!(ui, get_tonestack_waveform_mid_x, set_tonestack_waveform_mid_x, mid_x);
+                    set_model!(ui, get_tonestack_waveform_mid_y, set_tonestack_waveform_mid_y, mid_y);
+                    set_model!(ui, get_tonestack_waveform_length, set_tonestack_waveform_length, length);
+                    set_model!(ui, get_tonestack_waveform_angle, set_tonestack_waveform_angle, angle_deg);
                     ui.set_tonestack_output_peak(t.output_peak);
                     ui.set_tonestack_gate_closed(t.gate_closed);
                 }
@@ -6070,24 +6286,24 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_sample_drum_num_slices(s.num_slices as i32);
                     ui.set_sample_drum_step_index(s.step_index as i32);
                     let (mid_x, mid_y, length, angle_deg) = app::polyline_segments(&s.waveform, 260.0, 110.0, true);
-                    ui.set_sample_drum_waveform_mid_x(Rc::new(slint::VecModel::from(mid_x)).into());
-                    ui.set_sample_drum_waveform_mid_y(Rc::new(slint::VecModel::from(mid_y)).into());
-                    ui.set_sample_drum_waveform_length(Rc::new(slint::VecModel::from(length)).into());
-                    ui.set_sample_drum_waveform_angle(Rc::new(slint::VecModel::from(angle_deg)).into());
-                    ui.set_sample_drum_source_waveform(Rc::new(slint::VecModel::from(s.source_waveform)).into());
+                    set_model!(ui, get_sample_drum_waveform_mid_x, set_sample_drum_waveform_mid_x, mid_x);
+                    set_model!(ui, get_sample_drum_waveform_mid_y, set_sample_drum_waveform_mid_y, mid_y);
+                    set_model!(ui, get_sample_drum_waveform_length, set_sample_drum_waveform_length, length);
+                    set_model!(ui, get_sample_drum_waveform_angle, set_sample_drum_waveform_angle, angle_deg);
+                    set_model!(ui, get_sample_drum_source_waveform, set_sample_drum_source_waveform, s.source_waveform);
                     let (lowers, uppers): (Vec<f32>, Vec<f32>) = s.slice_bounds.into_iter().unzip();
-                    ui.set_sample_drum_slice_lowers(Rc::new(slint::VecModel::from(lowers)).into());
-                    ui.set_sample_drum_slice_uppers(Rc::new(slint::VecModel::from(uppers)).into());
+                    set_model!(ui, get_sample_drum_slice_lowers, set_sample_drum_slice_lowers, lowers);
+                    set_model!(ui, get_sample_drum_slice_uppers, set_sample_drum_slice_uppers, uppers);
                 }
                 app::SlintExtra::Visualizer(v) => {
                     ui.set_active_kind(28);
                     ui.set_visualizer_mode_kind(v.mode_kind as i32);
                     ui.set_visualizer_mode_name(v.mode_name.into());
-                    ui.set_visualizer_spectrum(Rc::new(slint::VecModel::from(v.spectrum)).into());
-                    ui.set_visualizer_waveform_mid_x(Rc::new(slint::VecModel::from(v.waveform.mid_x)).into());
-                    ui.set_visualizer_waveform_mid_y(Rc::new(slint::VecModel::from(v.waveform.mid_y)).into());
-                    ui.set_visualizer_waveform_length(Rc::new(slint::VecModel::from(v.waveform.length)).into());
-                    ui.set_visualizer_waveform_angle(Rc::new(slint::VecModel::from(v.waveform.angle_deg)).into());
+                    set_model!(ui, get_visualizer_spectrum, set_visualizer_spectrum, v.spectrum);
+                    set_model!(ui, get_visualizer_waveform_mid_x, set_visualizer_waveform_mid_x, v.waveform.mid_x);
+                    set_model!(ui, get_visualizer_waveform_mid_y, set_visualizer_waveform_mid_y, v.waveform.mid_y);
+                    set_model!(ui, get_visualizer_waveform_length, set_visualizer_waveform_length, v.waveform.length);
+                    set_model!(ui, get_visualizer_waveform_angle, set_visualizer_waveform_angle, v.waveform.angle_deg);
                     ui.set_visualizer_peak_level(v.peak_level);
                     ui.set_visualizer_rms_level(v.rms_level);
                     ui.set_visualizer_pitch_name(v.pitch_name.into());
@@ -6101,46 +6317,46 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_visualizer_monitor_on(v.monitor_on);
                 }
                 app::SlintExtra::Collection(c) => {
-                    ui.set_collection_visual_lines(Rc::new(slint::VecModel::from(c.visual_lines)).into());
-                    ui.set_collection_terrain(Rc::new(slint::VecModel::from(c.terrain)).into());
+                    set_model!(ui, get_collection_visual_lines, set_collection_visual_lines, c.visual_lines);
+                    set_model!(ui, get_collection_terrain, set_collection_terrain, c.terrain);
                     ui.set_active_kind(31); ui.set_collection_kind(c.kind);
-                    ui.set_collection_controls(Rc::new(slint::VecModel::from(c.controls)).into());
-                    ui.set_collection_buffer(Rc::new(slint::VecModel::from(c.buffer)).into());
-                    ui.set_collection_tracks(Rc::new(slint::VecModel::from(c.tracks)).into());
-                    ui.set_collection_voice_phases(Rc::new(slint::VecModel::from(c.voice_phases)).into());
-                    ui.set_collection_notes(Rc::new(slint::VecModel::from(c.notes)).into());
-                    ui.set_collection_genes(Rc::new(slint::VecModel::from(c.genes)).into());
-                    let library_files:Vec<slint::SharedString>=c.library_files.into_iter().map(slint::SharedString::from).collect();if !model_matches(&ui.get_collection_library_files(),&library_files){ui.set_collection_library_files(Rc::new(slint::VecModel::from(library_files)).into());}
-                    if !model_matches(&ui.get_collection_library_ids(),&c.library_ids){ui.set_collection_library_ids(Rc::new(slint::VecModel::from(c.library_ids)).into());}ui.set_collection_library_selected(c.library_selected);ui.set_collection_has_library(c.has_library);ui.set_collection_library_previewing(c.library_previewing);
-                    ui.set_collection_files(Rc::new(slint::VecModel::from(c.files.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
-                    ui.set_collection_source_names(Rc::new(slint::VecModel::from(c.source_names.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
+                    set_model!(ui, get_collection_controls, set_collection_controls, c.controls);
+                    set_model!(ui, get_collection_buffer, set_collection_buffer, c.buffer);
+                    set_model!(ui, get_collection_tracks, set_collection_tracks, c.tracks);
+                    set_model!(ui, get_collection_voice_phases, set_collection_voice_phases, c.voice_phases);
+                    set_model!(ui, get_collection_notes, set_collection_notes, c.notes);
+                    set_model!(ui, get_collection_genes, set_collection_genes, c.genes);
+                    let library_files:Vec<slint::SharedString>=c.library_files.into_iter().map(slint::SharedString::from).collect();if !model_matches(&ui.get_collection_library_files(),&library_files){set_model!(ui, get_collection_library_files, set_collection_library_files, library_files);}
+                    if !model_matches(&ui.get_collection_library_ids(),&c.library_ids){set_model!(ui, get_collection_library_ids, set_collection_library_ids, c.library_ids);}ui.set_collection_library_selected(c.library_selected);ui.set_collection_has_library(c.has_library);ui.set_collection_library_previewing(c.library_previewing);
+                    set_model!(ui, get_collection_files, set_collection_files, c.files.into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
+                    set_model!(ui, get_collection_source_names, set_collection_source_names, c.source_names.into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
                     ui.set_collection_reference(c.reference.into());
                     ui.set_collection_instrument(c.instrument.into());
                     ui.set_collection_frozen(c.frozen);
                     ui.set_collection_alternate(c.alternate);
 
                     ui.set_collection_status(c.status.into()); ui.set_collection_source(c.source.into()); ui.set_collection_hint(c.hint.into());
-                    ui.set_collection_wave(Rc::new(slint::VecModel::from(c.wave)).into());
-                    ui.set_collection_spectrum(Rc::new(slint::VecModel::from(c.spectrum)).into());
-                    ui.set_collection_levels(Rc::new(slint::VecModel::from(c.levels)).into());
-                    ui.set_collection_pads(Rc::new(slint::VecModel::from(c.pads)).into());
+                    set_model!(ui, get_collection_wave, set_collection_wave, c.wave);
+                    set_model!(ui, get_collection_spectrum, set_collection_spectrum, c.spectrum);
+                    set_model!(ui, get_collection_levels, set_collection_levels, c.levels);
+                    set_model!(ui, get_collection_pads, set_collection_pads, c.pads);
                     ui.set_collection_peak(c.peak); ui.set_collection_rms(c.rms);
                     ui.set_collection_phase(c.phase); ui.set_collection_duration(c.duration);
                     ui.set_collection_step(c.step); ui.set_collection_recording(c.recording); ui.set_collection_playing(c.playing);
                 }
                 app::SlintExtra::Forge(f) => {
                     ui.set_active_kind(34);
-                    ui.set_forge_wave(Rc::new(slint::VecModel::from(f.wave)).into());ui.set_forge_starts(Rc::new(slint::VecModel::from(f.starts)).into());ui.set_forge_ends(Rc::new(slint::VecModel::from(f.ends)).into());ui.set_forge_levels(Rc::new(slint::VecModel::from(f.levels)).into());ui.set_forge_labels(Rc::new(slint::VecModel::from(f.labels.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
+                    set_model!(ui, get_forge_wave, set_forge_wave, f.wave);set_model!(ui, get_forge_starts, set_forge_starts, f.starts);set_model!(ui, get_forge_ends, set_forge_ends, f.ends);set_model!(ui, get_forge_levels, set_forge_levels, f.levels);set_model!(ui, get_forge_labels, set_forge_labels, f.labels.into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
                     ui.set_forge_name(f.name.into());ui.set_forge_status(f.status.into());ui.set_forge_mode(f.mode.into());ui.set_forge_source(f.source.into());ui.set_forge_chunk(f.selected);ui.set_forge_busy(f.busy);ui.set_forge_recording(f.recording);ui.set_forge_duration(f.duration);
                 }
                 app::SlintExtra::VectorFilter(f) => {
-                    ui.set_active_kind(33);ui.set_filter_xyz(Rc::new(slint::VecModel::from(f.xyz)).into());ui.set_filter_wave(Rc::new(slint::VecModel::from(f.wave)).into());ui.set_filter_source(f.source.into());ui.set_filter_mode(f.mode.into());ui.set_filter_enabled(f.enabled);
+                    ui.set_active_kind(33);set_model!(ui, get_filter_xyz, set_filter_xyz, f.xyz);set_model!(ui, get_filter_wave, set_filter_wave, f.wave);ui.set_filter_source(f.source.into());ui.set_filter_mode(f.mode.into());ui.set_filter_enabled(f.enabled);
                 }
                 app::SlintExtra::Portal(p) => {
                     ui.set_active_kind(32);
-                    ui.set_portal_sources(Rc::new(slint::VecModel::from(p.sources.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
-                    ui.set_portal_targets(Rc::new(slint::VecModel::from(p.targets.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
-                    ui.set_portal_amounts(Rc::new(slint::VecModel::from(p.amounts)).into());ui.set_portal_levels(Rc::new(slint::VecModel::from(p.levels)).into());ui.set_portal_enabled(Rc::new(slint::VecModel::from(p.enabled)).into());
+                    set_model!(ui, get_portal_sources, set_portal_sources, p.sources.into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
+                    set_model!(ui, get_portal_targets, set_portal_targets, p.targets.into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
+                    set_model!(ui, get_portal_amounts, set_portal_amounts, p.amounts);set_model!(ui, get_portal_levels, set_portal_levels, p.levels);set_model!(ui, get_portal_enabled, set_portal_enabled, p.enabled);
                     ui.set_portal_cable(p.selected);ui.set_portal_active(p.active);ui.set_portal_status(p.status.into());
                 }
                 app::SlintExtra::Atlas(a) => {
@@ -6149,19 +6365,19 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_atlas_category(a.category.into());
                     ui.set_atlas_description(a.description.into());
                     ui.set_atlas_index(a.index.into());
-                    ui.set_atlas_macro_names(Rc::new(slint::VecModel::from(a.macro_names.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
-                    ui.set_atlas_macro_values(Rc::new(slint::VecModel::from(a.macro_values)).into());
-                    ui.set_atlas_macro_used(Rc::new(slint::VecModel::from(a.macro_used)).into());
+                    set_model!(ui, get_atlas_macro_names, set_atlas_macro_names, a.macro_names.into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
+                    set_model!(ui, get_atlas_macro_values, set_atlas_macro_values, a.macro_values);
+                    set_model!(ui, get_atlas_macro_used, set_atlas_macro_used, a.macro_used);
                     ui.set_atlas_morph(a.morph);
                     ui.set_atlas_states(a.states as i32);
                     ui.set_atlas_morph_label(a.morph_label.into());
                     ui.set_atlas_spectrum_view(a.spectrum_view);
-                    ui.set_atlas_spectrum(Rc::new(slint::VecModel::from(a.spectrum)).into());
+                    set_model!(ui, get_atlas_spectrum, set_atlas_spectrum, a.spectrum);
                     let (mid_x, mid_y, length, angle_deg) = app::polyline_segments(&a.scope, 290.0, 40.0, true);
-                    ui.set_atlas_scope_mid_x(Rc::new(slint::VecModel::from(mid_x)).into());
-                    ui.set_atlas_scope_mid_y(Rc::new(slint::VecModel::from(mid_y)).into());
-                    ui.set_atlas_scope_length(Rc::new(slint::VecModel::from(length)).into());
-                    ui.set_atlas_scope_angle(Rc::new(slint::VecModel::from(angle_deg)).into());
+                    set_model!(ui, get_atlas_scope_mid_x, set_atlas_scope_mid_x, mid_x);
+                    set_model!(ui, get_atlas_scope_mid_y, set_atlas_scope_mid_y, mid_y);
+                    set_model!(ui, get_atlas_scope_length, set_atlas_scope_length, length);
+                    set_model!(ui, get_atlas_scope_angle, set_atlas_scope_angle, angle_deg);
                     ui.set_atlas_voices(a.voices.into());
                     ui.set_atlas_load(a.load);
                     ui.set_atlas_depth(a.depth.into());
@@ -6174,8 +6390,8 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     let cols = g.col_x.len().max(1);
                     ui.set_grid_cols(cols as i32);
                     ui.set_grid_rows(g.cells.len().div_ceil(cols) as i32);
-                    ui.set_grid_col_x(Rc::new(slint::VecModel::from(g.col_x)).into());
-                    ui.set_grid_cells(Rc::new(slint::VecModel::from(g.cells.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
+                    set_model!(ui, get_grid_col_x, set_grid_col_x, g.col_x);
+                    set_model!(ui, get_grid_cells, set_grid_cells, g.cells.into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
                     ui.set_grid_highlight(g.highlight);
                     ui.set_grid_footer(g.footer.into());
                     ui.set_grid_meter(g.meter);
@@ -6193,7 +6409,7 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                 app::SlintExtra::Retro(r) => {
                     ui.set_active_kind(30);
                     ui.set_retro_console_name(r.console_name.into());
-                    ui.set_retro_consoles(Rc::new(slint::VecModel::from(r.consoles.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
+                    set_model!(ui, get_retro_consoles, set_retro_consoles, r.consoles.into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
                     ui.set_retro_loaded_name(r.loaded_name.into());ui.set_retro_rom_count(r.rom_count);ui.set_retro_has_frame(!r.frame_rgba.is_empty());
                     ui.set_retro_rom_name(r.rom_name.into());
                     ui.set_retro_running(r.running);
@@ -6209,23 +6425,23 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_oracle_kind_label(o.kind_label.into());
                     ui.set_oracle_mode(o.mode as i32);
                     ui.set_oracle_node_h(o.nodes.first().map_or(12.0, |n| n.h));
-                    ui.set_oracle_node_x(Rc::new(slint::VecModel::from(o.nodes.iter().map(|n| n.x).collect::<Vec<_>>())).into());
-                    ui.set_oracle_node_y(Rc::new(slint::VecModel::from(o.nodes.iter().map(|n| n.y).collect::<Vec<_>>())).into());
-                    ui.set_oracle_node_w(Rc::new(slint::VecModel::from(o.nodes.iter().map(|n| n.w).collect::<Vec<_>>())).into());
-                    ui.set_oracle_node_activity(Rc::new(slint::VecModel::from(o.nodes.iter().map(|n| n.activity).collect::<Vec<_>>())).into());
-                    ui.set_oracle_node_voice(Rc::new(slint::VecModel::from(o.nodes.iter().map(|n| n.voice).collect::<Vec<_>>())).into());
-                    ui.set_oracle_node_label(Rc::new(slint::VecModel::from(o.nodes.iter().map(|n| slint::SharedString::from(n.label.as_str())).collect::<Vec<_>>())).into());
-                    ui.set_oracle_edge_mid_x(Rc::new(slint::VecModel::from(o.edges.mid_x)).into());
-                    ui.set_oracle_edge_mid_y(Rc::new(slint::VecModel::from(o.edges.mid_y)).into());
-                    ui.set_oracle_edge_length(Rc::new(slint::VecModel::from(o.edges.length)).into());
-                    ui.set_oracle_edge_angle(Rc::new(slint::VecModel::from(o.edges.angle_deg)).into());
+                    set_model!(ui, get_oracle_node_x, set_oracle_node_x, o.nodes.iter().map(|n| n.x).collect::<Vec<_>>());
+                    set_model!(ui, get_oracle_node_y, set_oracle_node_y, o.nodes.iter().map(|n| n.y).collect::<Vec<_>>());
+                    set_model!(ui, get_oracle_node_w, set_oracle_node_w, o.nodes.iter().map(|n| n.w).collect::<Vec<_>>());
+                    set_model!(ui, get_oracle_node_activity, set_oracle_node_activity, o.nodes.iter().map(|n| n.activity).collect::<Vec<_>>());
+                    set_model!(ui, get_oracle_node_voice, set_oracle_node_voice, o.nodes.iter().map(|n| n.voice).collect::<Vec<_>>());
+                    set_model!(ui, get_oracle_node_label, set_oracle_node_label, o.nodes.iter().map(|n| slint::SharedString::from(n.label.as_str())).collect::<Vec<_>>());
+                    set_model!(ui, get_oracle_edge_mid_x, set_oracle_edge_mid_x, o.edges.mid_x);
+                    set_model!(ui, get_oracle_edge_mid_y, set_oracle_edge_mid_y, o.edges.mid_y);
+                    set_model!(ui, get_oracle_edge_length, set_oracle_edge_length, o.edges.length);
+                    set_model!(ui, get_oracle_edge_angle, set_oracle_edge_angle, o.edges.angle_deg);
                     ui.set_oracle_forward_edges(o.forward_edges as i32);
                     let (mid_x, mid_y, length, angle_deg) = app::polyline_segments(&o.scope, 290.0, 28.0, true);
-                    ui.set_oracle_scope_mid_x(Rc::new(slint::VecModel::from(mid_x)).into());
-                    ui.set_oracle_scope_mid_y(Rc::new(slint::VecModel::from(mid_y)).into());
-                    ui.set_oracle_scope_length(Rc::new(slint::VecModel::from(length)).into());
-                    ui.set_oracle_scope_angle(Rc::new(slint::VecModel::from(angle_deg)).into());
-                    ui.set_oracle_snaps(Rc::new(slint::VecModel::from(o.snaps.iter().map(|s| *s as i32).collect::<Vec<_>>())).into());
+                    set_model!(ui, get_oracle_scope_mid_x, set_oracle_scope_mid_x, mid_x);
+                    set_model!(ui, get_oracle_scope_mid_y, set_oracle_scope_mid_y, mid_y);
+                    set_model!(ui, get_oracle_scope_length, set_oracle_scope_length, length);
+                    set_model!(ui, get_oracle_scope_angle, set_oracle_scope_angle, angle_deg);
+                    set_model!(ui, get_oracle_snaps, set_oracle_snaps, o.snaps.iter().map(|s| *s as i32).collect::<Vec<_>>());
                     ui.set_oracle_morph_on(o.morph.is_some());
                     ui.set_oracle_morph(o.morph.unwrap_or(0.0));
                     ui.set_oracle_info(o.info.into());
@@ -6241,19 +6457,19 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_pulsar_bpm(p.bpm);
                     ui.set_pulsar_slot(p.slot as i32);
                     ui.set_pulsar_playing_slot(p.playing_slot.map_or(-1, |s| s as i32));
-                    ui.set_pulsar_slot_filled(Rc::new(slint::VecModel::from(p.slot_filled.to_vec())).into());
+                    set_model!(ui, get_pulsar_slot_filled, set_pulsar_slot_filled, p.slot_filled.to_vec());
                     ui.set_pulsar_in_fill(p.in_fill);
                     ui.set_pulsar_bar(p.bar as i32);
                     ui.set_pulsar_bars(p.bars as i32);
                     ui.set_pulsar_pad_mode(p.pad_mode.into());
                     ui.set_pulsar_record(p.record);
-                    ui.set_pulsar_lane_names(Rc::new(slint::VecModel::from(p.lane_names.iter().map(|n| slint::SharedString::from(*n)).collect::<Vec<_>>())).into());
+                    set_model!(ui, get_pulsar_lane_names, set_pulsar_lane_names, p.lane_names.iter().map(|n| slint::SharedString::from(*n)).collect::<Vec<_>>());
                     ui.set_pulsar_lane(p.lane as i32);
-                    ui.set_pulsar_lane_locked(Rc::new(slint::VecModel::from(p.lane_locked.to_vec())).into());
-                    ui.set_pulsar_lane_muted(Rc::new(slint::VecModel::from(p.lane_muted.to_vec())).into());
-                    ui.set_pulsar_lane_flash(Rc::new(slint::VecModel::from(p.lane_flash.to_vec())).into());
-                    ui.set_pulsar_cell_vel(Rc::new(slint::VecModel::from(p.cell_vel)).into());
-                    ui.set_pulsar_cell_mark(Rc::new(slint::VecModel::from(p.cell_mark)).into());
+                    set_model!(ui, get_pulsar_lane_locked, set_pulsar_lane_locked, p.lane_locked.to_vec());
+                    set_model!(ui, get_pulsar_lane_muted, set_pulsar_lane_muted, p.lane_muted.to_vec());
+                    set_model!(ui, get_pulsar_lane_flash, set_pulsar_lane_flash, p.lane_flash.to_vec());
+                    set_model!(ui, get_pulsar_cell_vel, set_pulsar_cell_vel, p.cell_vel);
+                    set_model!(ui, get_pulsar_cell_mark, set_pulsar_cell_mark, p.cell_mark);
                     ui.set_pulsar_playhead(p.playhead.map_or(-1, |c| c as i32));
                     let (cl, cc) = p.cursor.map_or((-1, -1), |(l, c)| (l as i32, c as i32));
                     ui.set_pulsar_cursor_lane(cl);
@@ -6266,7 +6482,7 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_active_kind(if c.controls.is_some() { 48 } else { 39 });
                     if let Some(v) = &c.controls {
                         let cells: Vec<CtlCell> = v.cells.iter().map(|x| CtlCell { label: x.label.as_str().into(), bound: x.bound.as_str().into(), x: x.x, y: x.y, w: x.w, h: x.h, sel: x.sel, dim: x.dim }).collect();
-                        ui.set_ctl_cells(Rc::new(slint::VecModel::from(cells)).into());
+                        set_model!(ui, get_ctl_cells, set_ctl_cells, cells);
                         ui.set_ctl_detail(v.detail.as_str().into());
                         ui.set_ctl_unbound(v.unbound.as_str().into());
                         ui.set_ctl_legend(v.legend.as_str().into());
@@ -6275,19 +6491,19 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_ctl_connected(c.connected);
                     ui.set_ctl_map(c.map.to_uppercase().into());
                     ui.set_ctl_learning(c.learning.into());
-                    ui.set_ctl_buttons(Rc::new(slint::VecModel::from(c.buttons)).into());
-                    ui.set_ctl_axes(Rc::new(slint::VecModel::from(c.axes)).into());
+                    set_model!(ui, get_ctl_buttons, set_ctl_buttons, c.buttons);
+                    set_model!(ui, get_ctl_axes, set_ctl_axes, c.axes);
                     ui.set_ctl_status(c.status.into());
                 }
                 app::SlintExtra::Tinkertone(t) => {
                     ui.set_active_kind(37);
-                    ui.set_tt_keys_held(Rc::new(slint::VecModel::from(t.keys_held)).into());
+                    set_model!(ui, get_tt_keys_held, set_tt_keys_held, t.keys_held);
                     ui.set_tt_window(t.window as i32);
                     ui.set_tt_bass_layer(t.bass_layer);
                     ui.set_tt_bass_held(t.bass_held);
                     ui.set_tt_bass_sounding(t.bass_sounding);
                     ui.set_tt_preset(t.preset as i32);
-                    ui.set_tt_preset_tones(Rc::new(slint::VecModel::from(t.preset_tones.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
+                    set_model!(ui, get_tt_preset_tones, set_tt_preset_tones, t.preset_tones.into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
                     ui.set_tt_vibrato(t.vibrato);
                     ui.set_tt_sustain(t.sustain);
                     ui.set_tt_rhythm(apps::tinkertone::RHYTHM_NAMES[t.rhythm.min(5)].into());
@@ -6297,14 +6513,14 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_tt_fill(t.fill);
                     ui.set_tt_bass_mode(t.bass_mode.into());
                     ui.set_tt_line_rec(t.line_rec);
-                    ui.set_tt_line(Rc::new(slint::VecModel::from(t.line)).into());
+                    set_model!(ui, get_tt_line, set_tt_line, t.line);
                     ui.set_tt_line_pos(t.line_pos);
                     ui.set_tt_chord(t.chord.into());
                     ui.set_tt_step(t.step as i32);
                     ui.set_tt_steps(t.steps as i32);
                     ui.set_tt_steps_per_beat(t.steps_per_beat as i32);
                     ui.set_tt_bar(t.bar as i32);
-                    ui.set_tt_drum_flash(Rc::new(slint::VecModel::from(t.drum_flash)).into());
+                    set_model!(ui, get_tt_drum_flash, set_tt_drum_flash, t.drum_flash);
                     ui.set_tt_volume(t.volume);
                     ui.set_tt_accomp(t.accomp);
                     ui.set_tt_peak(t.peak);
@@ -6316,28 +6532,28 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_r2_sequence_page(r.sequence_page as i32); ui.set_r2_velocity_track(r.velocity_track as i32);
                     ui.set_r2_pages(r.pages as i32); ui.set_r2_selected(r.selected as i32);
                     ui.set_r2_dirty(r.dirty); ui.set_r2_comparing(r.comparing); ui.set_r2_peak(r.peak);
-                    ui.set_r2_sections(Rc::new(slint::VecModel::from(r.sections.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
-                    ui.set_r2_labels(Rc::new(slint::VecModel::from(r.labels.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
-                    ui.set_r2_values(Rc::new(slint::VecModel::from(r.values.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
-                    ui.set_r2_norms(Rc::new(slint::VecModel::from(r.norms)).into());
-                    ui.set_r2_keys(Rc::new(slint::VecModel::from(r.keys)).into());
+                    set_model!(ui, get_r2_sections, set_r2_sections, r.sections.into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
+                    set_model!(ui, get_r2_labels, set_r2_labels, r.labels.into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
+                    set_model!(ui, get_r2_values, set_r2_values, r.values.into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
+                    set_model!(ui, get_r2_norms, set_r2_norms, r.norms);
+                    set_model!(ui, get_r2_keys, set_r2_keys, r.keys);
                 }
                 app::SlintExtra::Chop(ch) => {
                     ui.set_active_kind(45);
                     ui.set_ch_ending(ch.ending);ui.set_ch_queued_pad(ch.queued_pad);ui.set_ch_sync(ch.sync);ui.set_ch_fit_samples(ch.fit_samples);ui.set_ch_grid(ch.grid);ui.set_ch_sample_beats(ch.sample_beats);ui.set_ch_backing_beats(ch.backing_beats);ui.set_ch_beat_position(ch.beat_position);
-                    let library_files:Vec<slint::SharedString>=ch.library_files.into_iter().map(slint::SharedString::from).collect();if !model_matches(&ui.get_ch_library_files(),&library_files){ui.set_ch_library_files(Rc::new(slint::VecModel::from(library_files)).into());}
-                    if !model_matches(&ui.get_ch_library_ids(),&ch.library_ids){ui.set_ch_library_ids(Rc::new(slint::VecModel::from(ch.library_ids)).into());}ui.set_ch_library_selected(ch.library_selected);ui.set_ch_erase(ch.erase.into());ui.set_ch_loaded_backing(ch.loaded_backing);ui.set_ch_backing_name(ch.backing_name.into());
+                    let library_files:Vec<slint::SharedString>=ch.library_files.into_iter().map(slint::SharedString::from).collect();if !model_matches(&ui.get_ch_library_files(),&library_files){set_model!(ui, get_ch_library_files, set_ch_library_files, library_files);}
+                    if !model_matches(&ui.get_ch_library_ids(),&ch.library_ids){set_model!(ui, get_ch_library_ids, set_ch_library_ids, ch.library_ids);}ui.set_ch_library_selected(ch.library_selected);ui.set_ch_erase(ch.erase.into());ui.set_ch_loaded_backing(ch.loaded_backing);ui.set_ch_backing_name(ch.backing_name.into());
                     ui.set_ch_view(ch.view as i32);ui.set_ch_pad(ch.pad as i32);ui.set_ch_bank(ch.bank as i32);ui.set_ch_banks(ch.banks as i32);ui.set_ch_count(ch.count as i32);
                     ui.set_ch_filename(ch.filename.into());ui.set_ch_status(ch.status.into());
                     let strings=|v:Vec<String>|->slint::ModelRc<slint::SharedString>{Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into()};
-                    ui.set_ch_names(strings(ch.names));ui.set_ch_loaded(Rc::new(slint::VecModel::from(ch.loaded)).into());
-                    ui.set_ch_heads(Rc::new(slint::VecModel::from(ch.heads)).into());ui.set_ch_wave(Rc::new(slint::VecModel::from(ch.wave)).into());ui.set_ch_markers(Rc::new(slint::VecModel::from(ch.markers)).into());
-                    ui.set_ch_zoom_wave(Rc::new(slint::VecModel::from(ch.zoom_wave)).into());ui.set_ch_wave_zoom(ch.wave_zoom);ui.set_ch_wave_start(ch.wave_start);ui.set_ch_source_seconds(ch.source_seconds);
+                    ui.set_ch_names(strings(ch.names));set_model!(ui, get_ch_loaded, set_ch_loaded, ch.loaded);
+                    set_model!(ui, get_ch_heads, set_ch_heads, ch.heads);set_model!(ui, get_ch_wave, set_ch_wave, ch.wave);set_model!(ui, get_ch_markers, set_ch_markers, ch.markers);
+                    set_model!(ui, get_ch_zoom_wave, set_ch_zoom_wave, ch.zoom_wave);ui.set_ch_wave_zoom(ch.wave_zoom);ui.set_ch_wave_start(ch.wave_start);ui.set_ch_source_seconds(ch.source_seconds);
                     ui.set_ch_seconds(ch.seconds);ui.set_ch_previewing(ch.previewing);ui.set_ch_preview_head(ch.preview_head);
                     ui.set_ch_beat(ch.beat);ui.set_ch_bpm(ch.bpm);ui.set_ch_beat_pattern(ch.beat_pattern.into());
                     ui.set_ch_armed(ch.armed);ui.set_ch_recording(ch.recording);ui.set_ch_looping(ch.looping);ui.set_ch_loop_head(ch.loop_head);
                     let rows:Vec<slint::SharedString>=ch.rows.into_iter().map(slint::SharedString::from).collect();
-                    if !model_matches(&ui.get_ch_rows(),&rows){ui.set_ch_rows(Rc::new(slint::VecModel::from(rows)).into());}
+                    if !model_matches(&ui.get_ch_rows(),&rows){set_model!(ui, get_ch_rows, set_ch_rows, rows);}
                     ui.set_ch_values(strings(ch.values));ui.set_ch_selected(ch.selected as i32);
                 }
                 app::SlintExtra::None => ui.set_active_kind(0),
@@ -6368,20 +6584,20 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                         _ => ui.set_rove_screen_shown(false),
                     }
                     ui.set_rove_fill_path(fill.into());
-                    ui.set_rove_leds(Rc::new(slint::VecModel::from(r.leds.iter().map(|c| slint::Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, *c as u8)).collect::<Vec<_>>())).into());
+                    set_model!(ui, get_rove_leds, set_rove_leds, r.leds.iter().map(|c| slint::Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, *c as u8)).collect::<Vec<_>>());
                     ui.set_rove_led_active(r.led_active);
                     ui.set_rove_tag_left(r.tag_left.into());
                     ui.set_rove_tag_right(r.tag_right.into());
                     // Same model while the labels are the same: a drag on a dial survives the frame.
                     let labels: Vec<slint::SharedString> = r.dials.iter().map(|d| d.label.to_uppercase().into()).collect();
                     if !model_matches(&ui.get_rove_dial_labels(), &labels) {
-                        ui.set_rove_dial_labels(Rc::new(slint::VecModel::from(labels)).into());
+                        set_model!(ui, get_rove_dial_labels, set_rove_dial_labels, labels);
                     }
                     let (dial_values, dial_subs): (Vec<String>, Vec<String>) = r.dials.iter().map(|d| split_unit(&d.value)).unzip();
                     ui.set_rove_dial_values(strings(dial_values));
                     ui.set_rove_dial_subs(strings(dial_subs));
-                    ui.set_rove_dial_norms(Rc::new(slint::VecModel::from(r.dials.iter().map(|d| d.norm).collect::<Vec<_>>())).into());
-                    ui.set_rove_dial_focus(Rc::new(slint::VecModel::from(r.dials.iter().map(|d| d.knob as i32).collect::<Vec<_>>())).into());
+                    set_model!(ui, get_rove_dial_norms, set_rove_dial_norms, r.dials.iter().map(|d| d.norm).collect::<Vec<_>>());
+                    set_model!(ui, get_rove_dial_focus, set_rove_dial_focus, r.dials.iter().map(|d| d.knob as i32).collect::<Vec<_>>());
                     ui.set_rove_footer(r.footer.into());
                     ui.set_rove_level(r.level);
                     ui.set_rove_level_text(r.level_text.into());
@@ -6531,7 +6747,7 @@ fn main() {
     let ui = LiveHomeScreen::new().unwrap();
     {
         let names: Vec<slint::SharedString> = apps.borrow().iter().map(|(n, _)| n.as_str().into()).collect();
-        ui.set_home_names(Rc::new(slint::VecModel::from(names)).into());
+        set_model!(ui, get_home_names, set_home_names, names);
     }
 
     // Boot sequence: SZYK -> ROVE, each up for 2s or until any input,
@@ -6735,23 +6951,8 @@ fn main() {
     ui.on_deck_pin(move |slot| { deck_for_pin.borrow_mut().pin = Some(slot as usize); });
     let mapui = Rc::new(RefCell::new(MapUi::new()));
     {
-        let m = Rc::clone(&mapui); ui.on_map_tab_picked(move |i| m.borrow_mut().pending.push(MapEvent::Tab(i.max(0) as usize)));
-        let m = Rc::clone(&mapui); ui.on_map_new_patch(move || m.borrow_mut().pending.push(MapEvent::NewPatch));
-        let m = Rc::clone(&mapui); ui.on_map_add_app(move || m.borrow_mut().pending.push(MapEvent::AddApp));
-        let m = Rc::clone(&mapui); ui.on_map_rename(move || m.borrow_mut().pending.push(MapEvent::Rename));
+        wire_map(&ui, &mapui);
     { let m = Rc::clone(&mapui); ui.on_kb_tapped(move |i| m.borrow_mut().pending.push(MapEvent::Kb(i.max(0) as usize))); }
-        let m = Rc::clone(&mapui); ui.on_map_delete_patch(move || m.borrow_mut().pending.push(MapEvent::DeletePatch));
-        let m = Rc::clone(&mapui); ui.on_map_link_move(move |i, k, inp, x, y| m.borrow_mut().pending.push(MapEvent::LinkMove(i.max(0) as usize, k.max(0) as usize, inp, x, y)));
-        let m = Rc::clone(&mapui); ui.on_map_link_drop(move |i, k, inp, x, y, far| m.borrow_mut().pending.push(MapEvent::LinkDrop(i.max(0) as usize, k.max(0) as usize, inp, x, y, far)));
-        let m = Rc::clone(&mapui); ui.on_map_cable_tapped(move |l| m.borrow_mut().pending.push(MapEvent::CableTap(l.max(0) as usize)));
-        let m = Rc::clone(&mapui); ui.on_map_box_dragged(move |i, dx, dy| m.borrow_mut().pending.push(MapEvent::Drag(i.max(0) as usize, dx, dy)));
-        let m = Rc::clone(&mapui); ui.on_map_box_tapped(move |i| m.borrow_mut().pending.push(MapEvent::Tap(i.max(0) as usize)));
-        let m = Rc::clone(&mapui); ui.on_map_box_held(move |i| m.borrow_mut().pending.push(MapEvent::Hold(i.max(0) as usize)));
-        let m = Rc::clone(&mapui); ui.on_map_zoom_back(move || m.borrow_mut().pending.push(MapEvent::Back));
-        let m = Rc::clone(&mapui); ui.on_map_row_tapped(move |i| m.borrow_mut().pending.push(MapEvent::Row(i.max(0) as usize)));
-        let m = Rc::clone(&mapui); ui.on_map_row_held(move |i| m.borrow_mut().pending.push(MapEvent::RowHold(i.max(0) as usize)));
-        let m = Rc::clone(&mapui); ui.on_map_choice_picked(move |i| m.borrow_mut().pending.push(MapEvent::Choice(i.max(0) as usize)));
-        let m = Rc::clone(&mapui); ui.on_map_choices_cancel(move || m.borrow_mut().pending.push(MapEvent::Cancel));
     }
     let map_for_f = Rc::clone(&mapui);
     let deck_for_f = Rc::clone(&deck);
@@ -7033,7 +7234,7 @@ fn main() {
         controller.set_keyboard_target_active(routing_for_timer.borrow().captures_keyboard(*active_for_timer.borrow(), &apps_ref) || modbus_for_mod.source_requested(apps::pads::ID));
         let options = controller::performance::Routing::options(&apps_ref);
         if *target_ids_for_timer.borrow() != options {
-            ui.set_keyboard_options(Rc::new(slint::VecModel::from(controller::performance::Routing::option_names(&apps_ref).into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
+            set_model!(ui, get_keyboard_options, set_keyboard_options, controller::performance::Routing::option_names(&apps_ref).into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
             *target_ids_for_timer.borrow_mut() = options.clone();
         }
         let choice = options.iter().position(|i| *i == routing_for_timer.borrow().selection()).unwrap_or(0) as i32;
@@ -7107,8 +7308,8 @@ fn main() {
                 let slots = d.slots(&recent, current.as_deref());
                 let dn: Vec<String> = slots.iter().map(|s| s.clone().unwrap_or_default()).collect();
                 let dp: Vec<String> = (0..16).map(|i| (i < 8 && d.pinned[i].is_some()).to_string()).collect();
-                if changed("deck_names", &dn) { ui.set_deck_names(Rc::new(slint::VecModel::from(dn.iter().map(|s| slint::SharedString::from(s.clone())).collect::<Vec<_>>())).into()); }
-                if changed("deck_pinned", &dp) { ui.set_deck_pinned(Rc::new(slint::VecModel::from((0..16).map(|i| i < 8 && d.pinned[i].is_some()).collect::<Vec<_>>())).into()); }
+                if changed("deck_names", &dn) { set_model!(ui, get_deck_names, set_deck_names, dn.iter().map(|s| slint::SharedString::from(s.clone())).collect::<Vec<_>>()); }
+                if changed("deck_pinned", &dp) { set_model!(ui, get_deck_pinned, set_deck_pinned, (0..16).map(|i| i < 8 && d.pinned[i].is_some()).collect::<Vec<_>>()); }
                 d.current_slot = slots.iter().position(|s| s.is_some() && *s == current);
                 ui.set_deck_current(d.current_slot.map(|i| i as i32).unwrap_or(-1));
                 d.shown = slots.clone();
@@ -7211,7 +7412,7 @@ fn main() {
                 match p.view {
                     PlayView::Map => {
                         let mut leave = false;
-                        { let mut m = map_for_timer.borrow_mut(); m.focus = routing_for_timer.borrow().pinned().or(last_instrument_for_timer.get()).and_then(|i| apps_ref.get(i)).map(|(n, _)| n.clone()); map_frame(&ui, &mut m, &p.roles, &mut apps_ref, &wiring, &mut open_app, &mut leave, MapNav { dx, dy: navigation.signum(), press: press1, cancel: press2 }); }
+                        { let mut m = map_for_timer.borrow_mut(); m.focus = routing_for_timer.borrow().pinned().or(last_instrument_for_timer.get()).and_then(|i| apps_ref.get(i)).map(|(n, _)| n.clone()); map_frame(&ui, &mut m, &p.roles, &mut apps_ref, &wiring, &mut open_app, &mut leave, MapNav { dx, dy: navigation.signum(), press: press1, cancel: press2, l1: ui.get_live_l1_held(), r1: ui.get_live_r1_held(), fit: clicks > 0 }); }
                         if leave { p.view = PlayView::Off; }
                     }
                     PlayView::Off => {}
@@ -7263,9 +7464,9 @@ fn main() {
             if press1 && !indices.is_empty(){let idx=indices[list.selected];apps_ref[idx].1.on_enter();ui.set_active_app_name(apps_ref[idx].0.as_str().into());*active_for_timer.borrow_mut()=Some(idx);browser.visit(idx);}
             let(start,end)=list.centered_scroll_window(HOME_VISIBLE_ROWS,indices.len());
             ui.set_home_offset(start as i32);ui.set_home_selected(list.selected.saturating_sub(start) as i32);ui.set_home_more_above(start>0);ui.set_home_more_below(end<indices.len());
-            ui.set_home_names(Rc::new(slint::VecModel::from(indices[start..end].iter().map(|i|slint::SharedString::from(names_all[*i].as_str())).collect::<Vec<_>>())).into());
-            ui.set_home_ids(Rc::new(slint::VecModel::from(indices[start..end].iter().map(|i|*i as i32).collect::<Vec<_>>())).into());
-            ui.set_home_running(Rc::new(slint::VecModel::from(indices[start..end].iter().map(|i|apps_ref[*i].1.running()==Some(true)).collect::<Vec<_>>())).into());
+            set_model!(ui, get_home_names, set_home_names, indices[start..end].iter().map(|i|slint::SharedString::from(names_all[*i].as_str())).collect::<Vec<_>>());
+            set_model!(ui, get_home_ids, set_home_ids, indices[start..end].iter().map(|i|*i as i32).collect::<Vec<_>>());
+            set_model!(ui, get_home_running, set_home_running, indices[start..end].iter().map(|i|apps_ref[*i].1.running()==Some(true)).collect::<Vec<_>>());
             ui.set_home_category(browser.category as i32);ui.set_home_total(names_all.len() as i32);ui.set_home_count(indices.len() as i32);
             let name=indices.get(list.selected).map(|i|names_all[*i].as_str()).unwrap_or("");
             ui.set_home_title(name.into());ui.set_home_description(if name.is_empty(){"Open an app to add it to your recent list.".to_string()}else{launcher::description(name)}.into());ui.set_home_family(if name.is_empty(){"WELCOME"}else{launcher::CATEGORIES[launcher::category(name)]}.into());
@@ -7358,11 +7559,11 @@ fn main() {
             };
             // Keep row gesture targets alive across ordinary live value updates.
             if !model_matches(&ui.get_row_names(), &names) {
-                ui.set_row_names(Rc::new(slint::VecModel::from(names)).into());
+                set_model!(ui, get_row_names, set_row_names, names);
             }
-            ui.set_row_values(Rc::new(slint::VecModel::from(values)).into());
-            ui.set_row_is_group(Rc::new(slint::VecModel::from(is_group)).into());
-            ui.set_row_levels(Rc::new(slint::VecModel::from(level_values)).into());
+            set_model!(ui, get_row_values, set_row_values, values);
+            set_model!(ui, get_row_is_group, set_row_is_group, is_group);
+            set_model!(ui, get_row_levels, set_row_levels, level_values);
             ui.set_selected_row(selected_in_window as i32);
             ui.set_more_above(more_above);
             ui.set_more_below(more_below);
@@ -7440,6 +7641,6 @@ fn show_pads(ui: &LiveHomeScreen, lights: &mut pad_lights::LightSync, pads: [led
             slint::Color::from_rgb_u8(r, g, b)
         })
         .collect();
-    ui.set_live_pad_colors(Rc::new(slint::VecModel::from(colors)).into());
+    set_model!(ui, get_live_pad_colors, set_live_pad_colors, colors);
     lights.update(pads);
 }
