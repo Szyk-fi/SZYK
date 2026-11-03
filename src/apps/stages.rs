@@ -264,27 +264,6 @@ impl Module for Stages {
         true
     }
 
-    fn extra_rows(&self) -> Vec<(String, String)> {
-        let mut rows = Vec::new();
-        for (i, name) in OUTS.iter().enumerate() {
-            rows.push((format!("{name} App"), self.outs.app_label(&self.modbus, i)));
-            rows.push((format!("{name} Input"), self.outs.input_label(&self.modbus, i)));
-        }
-        rows
-    }
-
-    fn edit_extra(&mut self, i: usize, delta: i32) {
-        if i % 2 == 0 {
-            self.outs.step_app(&self.modbus, i / 2, delta.signum());
-        } else {
-            self.outs.step_input(&self.modbus, i / 2, delta.signum());
-        }
-    }
-
-    fn reset_extra(&mut self, i: usize) {
-        self.outs.clear(i / 2);
-    }
-
     fn update(&mut self, keys: &Keys) {
         self.gate.store(!keys.held().is_empty(), Ordering::Relaxed);
         let preset = self.controls.choice(C_PRESET);
@@ -498,7 +477,7 @@ mod tests {
     fn patch_value_to_probe(a: &mut StagesApp, modbus: &ModBus) {
         let mut guard = 0;
         while a.m.outs.app_label(modbus, 0) != "Probe" && guard < 20 {
-            a.m.edit_extra(0, 1);
+            a.m.outs.step_app(modbus, 0, 1);
             guard += 1;
         }
     }

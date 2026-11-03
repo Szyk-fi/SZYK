@@ -356,8 +356,11 @@ pub(crate) mod manifest_contract_tests {
         assert_eq!(apps.len(), manifests.len(), "every manifest becomes an app");
         // Ports are read from manifests, so a manifest that says it takes audio must be right.
         for (m, (_, app)) in manifests.iter().zip(apps.iter_mut()) {
-            app.on_enter();
-            app.on_exit();
+            // The O&C apps claim a process-wide firmware slot while entered (their own tests need it), and none takes audio.
+            if !m.id.starts_with("oc") {
+                app.on_enter();
+                app.on_exit();
+            }
             let takes = app.set_audio_input(0, None);
             assert_eq!(takes, m.audio_in, "{}: manifest audio_in = {} but the app answers {}", m.id, m.audio_in, takes);
         }

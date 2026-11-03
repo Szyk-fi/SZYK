@@ -1890,3 +1890,11 @@ the sheet is up. Checked in `--render-display` (hold, row edit, DONE).
 - Dropped from the sheet: per-lane Speed (still in CV Tools). Test: `a_lane_fed_from_another_apps_output_moves_its_target`.
 
 - Deck now latches: hold HOME opens it and it stays up after release until an app is picked or HOME is pressed again.
+
+## Patches (replaces Rigs on the Play door)
+- `src/patch.rs`: a Patch = named set of app boxes (positions) + links (Notes / Audio / Mod). `link`/`unlink` make them real on the NoteBus, AudioBus (effect input, source muted as an insert) and ModBus (CV Tools "From app" lane). Saved in `saves/patches/`; several patches are tabs, all wired on first open; an app can be in several.
+- `src/patch_map.rs`: pure map logic (cables, zoom rows, candidates, addable). Ports are read only from manifests (`audio_outputs`, new `audio_in`, `notes_in`, `note_outputs`, `mod_inputs`, `mod_outputs`) -- no app is named, so a new app in `apps/` appears with its ports. `audio_in` is checked against `set_audio_input` in registry's `every_installed_app_is_wired_up_and_runs`; `a_patch_wires_real_apps_together_and_unwires_them` covers the three cable kinds on real apps.
+- Screen: `examples/slint_common/map_panel.slint` (play-view 5), glue `MapUi`/`map_frame` in slint_home_live.rs. Drag a box, tap opens the app, hold zooms to its ports; in the zoom tap an input to pick a source (depth / unplug for a linked one), hold unplugs, last row removes the app from the patch.
+- Menus trimmed: Marbles, Peaks, Stages, Streams, Tides no longer carry per-output "App/Input" patch rows (use the map). O&C, Turing Machine, CV Tools keep theirs for now.
+- Rigs code is still in the tree but unreachable from the Play door.
+- Not done: renaming a patch (names come from a list), cable speed animation, reaching the map's zoom from inside an app menu ("Linked" row), hardware-button navigation of the map (touch only).

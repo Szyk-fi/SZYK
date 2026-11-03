@@ -132,27 +132,6 @@ impl Module for Peaks {
         }
     }
 
-    fn extra_rows(&self) -> Vec<(String, String)> {
-        let mut rows = Vec::new();
-        for (i, name) in OUTS.iter().enumerate() {
-            rows.push((format!("{name} App"), self.outs.app_label(&self.modbus, i)));
-            rows.push((format!("{name} Input"), self.outs.input_label(&self.modbus, i)));
-        }
-        rows
-    }
-
-    fn edit_extra(&mut self, i: usize, delta: i32) {
-        if i % 2 == 0 {
-            self.outs.step_app(&self.modbus, i / 2, delta.signum());
-        } else {
-            self.outs.step_input(&self.modbus, i / 2, delta.signum());
-        }
-    }
-
-    fn reset_extra(&mut self, i: usize) {
-        self.outs.clear(i / 2);
-    }
-
     fn processor(&mut self, notes: Arc<NoteQueue>) -> Box<dyn AudioProcessor> {
         Box::new(PeaksProcessor {
             handle: unsafe { peaks_create() },
@@ -358,7 +337,7 @@ mod tests {
         a.m.controls.set(9, 0.2);
         let mut guard = 0;
         while a.m.outs.app_label(&modbus, 0) != "Probe" && guard < 20 {
-            a.m.edit_extra(0, 1);
+            a.m.outs.step_app(&modbus, 0, 1);
             guard += 1;
         }
         let mut p = a.audio_processor().unwrap();
@@ -373,7 +352,7 @@ mod tests {
         // Envelope B on its own output: patch B and hold the upper pad.
         let probe_b = modbus.register("Probe B: In");
         while a.m.outs.app_label(&modbus, 1) != "Probe B" && guard < 40 {
-            a.m.edit_extra(2, 1);
+            a.m.outs.step_app(&modbus, 1, 1);
             guard += 1;
         }
         a.tick(&Input { grid: std::array::from_fn(|i| i == 0), ..Default::default() });

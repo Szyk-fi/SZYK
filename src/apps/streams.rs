@@ -132,7 +132,7 @@ impl Module for Streams {
     }
 
     fn extra_rows(&self) -> Vec<(String, String)> {
-        let mut rows: Vec<(String, String)> = SOURCE_ROWS
+        let rows: Vec<(String, String)> = SOURCE_ROWS
             .iter()
             .enumerate()
             .map(|(i, n)| {
@@ -140,10 +140,6 @@ impl Module for Streams {
                 (n.to_string(), if s == NO_SOURCE { if i % 2 == 1 { "pads (gate)".into() } else { "none".into() } } else { self.audio_bus.source_name(s) })
             })
             .collect();
-        for (i, name) in OUTS.iter().enumerate() {
-            rows.push((format!("{name} App"), self.outs.app_label(&self.modbus, i)));
-            rows.push((format!("{name} Input"), self.outs.input_label(&self.modbus, i)));
-        }
         rows
     }
 
@@ -151,18 +147,12 @@ impl Module for Streams {
         if i < 4 {
             let cur = self.sources[i].load(Ordering::Relaxed);
             self.sources[i].store(cycle_source(cur, delta.signum(), self.audio_bus.len()), Ordering::Relaxed);
-        } else if (i - 4) % 2 == 0 {
-            self.outs.step_app(&self.modbus, (i - 4) / 2, delta.signum());
-        } else {
-            self.outs.step_input(&self.modbus, (i - 4) / 2, delta.signum());
         }
     }
 
     fn reset_extra(&mut self, i: usize) {
         if i < 4 {
             self.sources[i].store(NO_SOURCE, Ordering::Relaxed);
-        } else {
-            self.outs.clear((i - 4) / 2);
         }
     }
 
@@ -411,7 +401,7 @@ mod tests {
         a.m.sources[1].store(1, Ordering::Relaxed); // excite A: Kick
         let mut guard = 0;
         while a.m.outs.app_label(&modbus, 0) != "Probe" && guard < 20 {
-            a.m.edit_extra(4, 1);
+            a.m.outs.step_app(&modbus, 0, 1);
             guard += 1;
         }
         let mut p = a.audio_processor().unwrap();

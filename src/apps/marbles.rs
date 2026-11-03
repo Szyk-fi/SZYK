@@ -167,10 +167,6 @@ impl Module for Marbles {
         let mut rows = vec![("Plays".into(), self.route.label())];
         // The instrument it plays, dialled in right under Plays.
         rows.extend(self.route.settings().into_iter().map(|s| (format!("  {}", s.label), s.value)));
-        for (i, name) in OUTS.iter().enumerate() {
-            rows.push((format!("{name} App"), self.outs.app_label(&self.modbus, i)));
-            rows.push((format!("{name} Input"), self.outs.input_label(&self.modbus, i)));
-        }
         rows
     }
 
@@ -179,24 +175,14 @@ impl Module for Marbles {
         match i {
             0 => self.route.step(delta.signum()),
             i if i <= n => self.route.adjust(i - 1, delta.signum()),
-            i => {
-                let i = i - n;
-                let out = (i - 1) / 2;
-                if (i - 1) % 2 == 0 {
-                    self.outs.step_app(&self.modbus, out, delta.signum());
-                } else {
-                    self.outs.step_input(&self.modbus, out, delta.signum());
-                }
-            }
+            _ => {}
         }
     }
 
     fn reset_extra(&mut self, i: usize) {
-        let n = self.route.settings().len();
         match i {
             0 => self.route.reset(),
-            i if i <= n => {}
-            i => self.outs.clear((i - n - 1) / 2),
+            _ => {}
         }
     }
 
@@ -416,7 +402,7 @@ mod tests {
         // X1 -> Voltage's cutoff.
         for _ in 0..4 {
             if a.m.outs.app_label(&modbus, 3) != "Voltage" {
-                a.m.edit_extra(7, 1);
+                a.m.outs.step_app(&modbus, 3, 1);
             }
         }
         assert_eq!(a.m.outs.input_label(&modbus, 3), "Filter Cutoff");
