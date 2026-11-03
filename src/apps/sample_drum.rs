@@ -2011,7 +2011,7 @@ impl App for SampleDrumApp {
         self.draw_slice_view(fb);
 
         let hint = match rows.get(self.list.selected) {
-            _ if !self.kit.menu => "L/R: slice/env/FX   U/D: sample   F2: pads   F3: auto clock   R1: menu".to_string(),
+            _ if !self.kit.menu => "◀▶ SLICE/ENV/FX · ▲▼ SAMPLE · R1 MENU".to_string(),
             Some(Row::Group(_)) => "up/down: browse   SELECT: expand/collapse".to_string(),
             Some(Row::Leaf(sel)) => format!("left/right: change {}   hold SELECT: reset", self.leaf_name(*sel)),
             None => String::new(),

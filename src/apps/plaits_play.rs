@@ -264,6 +264,40 @@ pub fn chord_notes(rank: i32, scale: usize, root: i32, base: i32, sevenths: bool
     }
 }
 
+/// The chord symbol suffix for `notes` (as `chord_notes` returns them):
+/// "" major, "m", "dim", "aug", and the seventh forms. This is the one
+/// place a pad's label gets its quality, so it cannot disagree with what
+/// the pad plays.
+pub fn chord_quality(notes: &[i32]) -> &'static str {
+    if notes.len() < 3 {
+        return "";
+    }
+    let (third, fifth) = (notes[1] - notes[0], notes[2] - notes[0]);
+    if let Some(&sev) = notes.get(3) {
+        return match (third, fifth, sev - notes[0]) {
+            (4, 7, 11) => "maj7",
+            (4, 7, 10) => "7",
+            (3, 7, 10) => "m7",
+            (3, 7, 11) => "mMaj7",
+            (3, 6, 10) => "m7b5",
+            (3, 6, 9) => "dim7",
+            (4, 8, 11) => "augM7",
+            (4, 8, 10) => "aug7",
+            (4, 7, _) => "7",
+            (3, 7, _) => "m7",
+            _ => "7",
+        };
+    }
+    match (third, fifth) {
+        (4, 7) => "",
+        (3, 7) => "m",
+        (3, 6) => "dim",
+        (4, 8) => "aug",
+        (3, _) => "m",
+        _ => "",
+    }
+}
+
 // ------------------------------------------------------------- controls
 
 /// The 16 controls of the Controls layer, in pad-rank order (bottom-left
@@ -291,15 +325,33 @@ pub struct Moment {
     pub release: f32,
     pub colour: f32,
     pub octave: i32,
+    // The playing setup. Optional so moments saved before these existed
+    // still load (and leave the current key, voices and arp alone).
+    pub root: Option<u32>,
+    pub scale: Option<u32>,
+    pub poly: Option<bool>,
+    pub arp_on: Option<bool>,
+    pub arp_rate: Option<f32>,
+    pub arp_pattern: Option<u32>,
+    pub sevenths: Option<bool>,
 }
 
 impl Moment {
     pub fn to_json(self) -> serde_json::Value {
-        serde_json::json!({
+        let mut v = serde_json::json!({
             "engine": self.engine, "harmonics": self.harmonics, "timbre": self.timbre, "morph": self.morph,
             "decay": self.decay, "attack": self.attack, "sustain": self.sustain, "release": self.release,
             "colour": self.colour, "octave": self.octave,
-        })
+        });
+        let o = v.as_object_mut().unwrap();
+        if let Some(x) = self.root { o.insert("root".into(), x.into()); }
+        if let Some(x) = self.scale { o.insert("scale".into(), x.into()); }
+        if let Some(x) = self.poly { o.insert("poly".into(), x.into()); }
+        if let Some(x) = self.arp_on { o.insert("arp_on".into(), x.into()); }
+        if let Some(x) = self.arp_rate { o.insert("arp_rate".into(), x.into()); }
+        if let Some(x) = self.arp_pattern { o.insert("arp_pattern".into(), x.into()); }
+        if let Some(x) = self.sevenths { o.insert("sevenths".into(), x.into()); }
+        v
     }
     pub fn from_json(v: &serde_json::Value) -> Option<Moment> {
         let f = |k: &str| v.get(k).and_then(|x| x.as_f64()).map(|x| (x as f32).clamp(0.0, 1.0));
@@ -314,6 +366,13 @@ impl Moment {
             release: f("release").unwrap_or(0.3),
             colour: f("colour").unwrap_or(0.5),
             octave: v.get("octave").and_then(|x| x.as_i64()).unwrap_or(0).clamp(-4, 4) as i32,
+            root: v.get("root").and_then(|x| x.as_u64()).map(|x| (x as u32).min(11)),
+            scale: v.get("scale").and_then(|x| x.as_u64()).map(|x| (x as u32).min(SCALE_TYPES.len() as u32 - 1)),
+            poly: v.get("poly").and_then(|x| x.as_bool()),
+            arp_on: v.get("arp_on").and_then(|x| x.as_bool()),
+            arp_rate: v.get("arp_rate").and_then(|x| x.as_f64()).map(|x| (x as f32).clamp(0.5, 30.0)),
+            arp_pattern: v.get("arp_pattern").and_then(|x| x.as_u64()).map(|x| x as u32),
+            sevenths: v.get("sevenths").and_then(|x| x.as_bool()),
         })
     }
 }
@@ -370,8 +429,10 @@ mod tests {
 
     #[test]
     fn moments_round_trip_through_json() {
-        let m = Moment { engine: 13, harmonics: 0.1, timbre: 0.2, morph: 0.3, decay: 0.4, attack: 0.0, sustain: 1.0, release: 0.3, colour: 0.7, octave: -1 };
+        let m = Moment { engine: 13, harmonics: 0.1, timbre: 0.2, morph: 0.3, decay: 0.4, attack: 0.0, sustain: 1.0, release: 0.3, colour: 0.7, octave: -1, root: Some(7), scale: Some(2), poly: Some(true), arp_on: Some(false), arp_rate: Some(12.5), arp_pattern: Some(1), sevenths: Some(true) };
         assert_eq!(Moment::from_json(&m.to_json()), Some(m));
+        let old = serde_json::json!({"engine": 3, "harmonics": 0.1, "timbre": 0.2, "morph": 0.3, "decay": 0.4});
+        assert_eq!(Moment::from_json(&old).unwrap().root, None, "a moment saved before the key was stored leaves the key alone");
         assert_eq!(Moment::from_json(&serde_json::json!({"engine": 3})), None, "a broken entry is skipped, not guessed");
     }
 }

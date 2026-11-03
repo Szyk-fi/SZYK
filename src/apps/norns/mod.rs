@@ -86,6 +86,60 @@ pub struct Script {
     /// Shipped with ROVE rather than on the SD card.
     #[allow(dead_code)] // Slint GUI list
     pub bundled: bool,
+    /// The script asks for a grid (`grid.connect`), found by reading its
+    /// source when scripts are listed, so any script added gets the marker.
+    pub uses_grid: bool,
+}
+
+/// True when Lua source calls `grid.connect` (comments don't count).
+pub fn source_uses_grid(src: &str) -> bool {
+    let mut in_block = false;
+    for line in src.lines() {
+        let mut rest = line;
+        let mut code = String::new();
+        loop {
+            if in_block {
+                match rest.find("]]") {
+                    Some(i) => {
+                        in_block = false;
+                        rest = &rest[i + 2..];
+                    }
+                    None => break,
+                }
+            } else {
+                match rest.find("--") {
+                    Some(i) => {
+                        code.push_str(&rest[..i]);
+                        let after = &rest[i + 2..];
+                        if let Some(b) = after.strip_prefix("[[") {
+                            in_block = true;
+                            rest = b;
+                        } else {
+                            break;
+                        }
+                    }
+                    None => {
+                        code.push_str(rest);
+                        break;
+                    }
+                }
+            }
+        }
+        let mut from = 0;
+        while let Some(i) = code[from..].find("grid.connect") {
+            let at = from + i;
+            let before = code[..at].chars().next_back();
+            if !before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+                return true;
+            }
+            from = at + 1;
+        }
+    }
+    false
+}
+
+fn script_uses_grid(path: &std::path::Path) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|s| source_uses_grid(&s))
 }
 
 /// The two places scripts come from.
@@ -106,7 +160,8 @@ pub fn discover(roots: &[(PathBuf, bool)]) -> Vec<Script> {
             let name = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             let main = dir.join(format!("{name}.lua"));
             if main.is_file() {
-                out.push(Script { name: name.clone(), path: main, bundled: *bundled });
+                let uses_grid = script_uses_grid(&main);
+                out.push(Script { name: name.clone(), path: main, bundled: *bundled, uses_grid });
             }
             let mut others: Vec<PathBuf> = std::fs::read_dir(&dir)
                 .map(|e| e.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "lua") && p.file_stem().is_some_and(|s| s != name.as_str())).collect())
@@ -114,7 +169,8 @@ pub fn discover(roots: &[(PathBuf, bool)]) -> Vec<Script> {
             others.sort();
             for p in others {
                 let stem = p.file_stem().unwrap().to_string_lossy().to_string();
-                out.push(Script { name: format!("{name}/{stem}"), path: p, bundled: *bundled });
+                let uses_grid = script_uses_grid(&p);
+                out.push(Script { name: format!("{name}/{stem}"), path: p, bundled: *bundled, uses_grid });
             }
         }
     }
@@ -282,6 +338,11 @@ impl NornsApp {
             s.level(if i == self.selected { 15 } else { 4 });
             s.move_to(0.0, 20.0 + row as f32 * 10.0);
             s.text(&self.scripts[i].name);
+            if self.scripts[i].uses_grid {
+                // Scripts that play a grid wear a GRID tag at the right edge.
+                s.move_to(screen::W as f32, 20.0 + row as f32 * 10.0);
+                s.text_right("GRID");
+            }
         }
         s.px
     }
@@ -576,7 +637,7 @@ impl App for NornsApp {
 
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         match self.mode {
-            Mode::Select => self.scripts.iter().map(|s| (s.name.clone(), if s.bundled { "built in".into() } else { "SD card".into() }, false)).collect(),
+            Mode::Select => self.scripts.iter().map(|s| (s.name.clone(), format!("{}{}", if s.uses_grid { "GRID \u{b7} " } else { "" }, if s.bundled { "built in" } else { "SD card" }), false)).collect(),
             Mode::Params => self.param_rows().into_iter().map(|(k, n, v, _)| (n, v, k == "separator" || k == "group")).collect(),
             Mode::Play => vec![(self.script_name(), String::new(), true)],
         }
@@ -1059,6 +1120,199 @@ a.key = function(n, z) pushed = z * 10; draw() end
         assert!(o.error.is_none(), "{:?}", o.log);
         assert!(energy > 0.05, "awake played ({energy})");
         drop(o);
+        a.stop();
+    }
+
+    // ---- grid API (norns/lib/core/grid.lua semantics) ----
+
+    fn start(root: &std::path::Path, name: &str, src: &str) -> NornsApp {
+        write_script(root, name, src);
+        let mut a = app_with(root);
+        a.tick(&Input { knob1_press: true, ..Input::default() });
+        a
+    }
+
+    fn logged(a: &NornsApp, what: &str) -> bool {
+        a.out.lock().unwrap().log.iter().any(|l| l.contains(what))
+    }
+
+    fn log_of(a: &NornsApp) -> Vec<String> {
+        a.out.lock().unwrap().log.clone()
+    }
+
+    #[test]
+    fn grid_scripts_are_marked_by_reading_their_source() {
+        assert!(source_uses_grid("g = grid.connect()"));
+        assert!(source_uses_grid("local g = grid.connect(2) -- second"));
+        assert!(!source_uses_grid("-- g = grid.connect()"));
+        assert!(!source_uses_grid("x = 1 --[[ grid.connect() ]] y = 2"));
+        assert!(!source_uses_grid("--[[\ngrid.connect()\n]]\nprint('hi')"));
+        assert!(!source_uses_grid("a = arc.connect()"));
+        assert!(!source_uses_grid("mygrid.connect()"));
+        // the nine bundled grid scripts are found from their source, not a list
+        let all = discover(&script_roots());
+        for n in ["automata", "blocks", "bouncers", "charge", "gridsteps", "isogrid", "plinko", "quickhands", "strumharp"] {
+            let s = all.iter().find(|s| s.name == n).unwrap_or_else(|| panic!("{n} listed"));
+            assert!(s.uses_grid, "{n} is marked as a grid script");
+        }
+        for n in ["awake", "tidepool", "arcarp"] {
+            if let Some(s) = all.iter().find(|s| s.name == n) {
+                assert!(!s.uses_grid, "{n} does not use a grid");
+            }
+        }
+        // a script added later is picked up with no code change
+        let root = tmp("gridmark");
+        write_script(&root, "newgrid", "g = grid.connect()\nfunction init() end\n");
+        write_script(&root, "plain", "function init() end\n");
+        let found = discover(&[(root, false)]);
+        assert!(found.iter().find(|s| s.name == "newgrid").unwrap().uses_grid);
+        assert!(!found.iter().find(|s| s.name == "plain").unwrap().uses_grid);
+        // and the list rows carry the marker
+        let root2 = tmp("gridmark2");
+        write_script(&root2, "newgrid", "g = grid.connect()\n");
+        write_script(&root2, "plain", "x = 1\n");
+        let a = app_with(&root2);
+        let rows = a.slint_rows();
+        assert!(rows.iter().any(|(n, d, _)| n == "newgrid" && d.contains("GRID")), "{rows:?}");
+        assert!(rows.iter().any(|(n, d, _)| n == "plain" && !d.contains("GRID")), "{rows:?}");
+    }
+
+    #[test]
+    fn grid_add_and_remove_callbacks_fire_when_the_grid_is_plugged_and_pulled() {
+        let root = tmp("gridhot");
+        let mut a = start(
+            &root,
+            "hot",
+            r#"
+g = grid.connect()
+grid.add = function(dev) print("ADD", dev.id, dev.name, dev.serial, dev.cols, dev.rows, dev.port) end
+grid.remove = function(dev) print("REMOVE", dev.name) end
+g.add = function() print("VPORT_ADD") end
+g.remove = function() print("VPORT_REMOVE") end
+print("START", grid.devices[1].name, grid.devices[1].serial, g.name)
+"#,
+        );
+        assert!(wait_until(|| logged(&a, "START")), "{:?}", log_of(&a));
+        a.grid.set_device(Some(crate::apps::grid_kit::Device { id: "m1234567".into(), kind: "monome".into(), rows: 8, cols: 16 }));
+        assert!(wait_until(|| logged(&a, "ADD\t1\tmonome m1234567\tm1234567\t16\t8\t1")), "{:?}", log_of(&a));
+        let log = log_of(&a);
+        let pos = |s: &str| log.iter().position(|l| l.contains(s)).unwrap_or_else(|| panic!("{s} in {log:?}"));
+        assert!(pos("REMOVE\tportamax grid") < pos("VPORT_REMOVE"), "grid.remove runs before the port is freed: {log:?}");
+        assert!(pos("VPORT_REMOVE") < pos("VPORT_ADD") && pos("VPORT_ADD") < pos("ADD\t1\tmonome"), "{log:?}");
+        a.grid.set_device(None);
+        assert!(wait_until(|| logged(&a, "REMOVE\tmonome m1234567")), "{:?}", log_of(&a));
+        assert!(wait_until(|| logged(&a, "ADD\t1\tportamax grid")), "back on ROVE's own grid: {:?}", log_of(&a));
+        a.stop();
+    }
+
+    #[test]
+    fn grid_keys_reach_g_key_one_based_and_leds_map_to_the_shared_grid() {
+        let root = tmp("gridio");
+        let mut a = start(
+            &root,
+            "io",
+            r#"
+g = grid.connect()
+g.key = function(x, y, z) print("VKEY", x, y, z) end
+grid.devices[1].key = function(x, y, z) print("DKEY", x, y, z) end
+g:all(5)
+g:led(2, 3, 9)
+g:led(1.9, 1.2, 15.7)
+g:led(0, 0, 15)
+g:led(99, 99, 15)
+g:refresh()
+"#,
+        );
+        let grid = Arc::clone(&a.grid);
+        let lit = |x: usize, y: usize| {
+            let s = grid.snapshot();
+            s.leds[y * s.cols + x]
+        };
+        assert!(wait_until(|| lit(1, 2) == 9), "{:?}", log_of(&a));
+        assert_eq!(lit(0, 0), 15, "levels and coordinates are floored");
+        assert_eq!(lit(7, 5), 5, "g:all(5) filled the rest");
+        assert!(a.out.lock().unwrap().error.is_none(), "off-grid leds are ignored: {:?}", log_of(&a));
+        grid.press(0, 0, true);
+        grid.press(3, 2, true);
+        grid.press(3, 2, false);
+        assert!(wait_until(|| logged(&a, "VKEY\t1\t1\t1") && logged(&a, "DKEY\t1\t1\t1")), "{:?}", log_of(&a));
+        assert!(wait_until(|| logged(&a, "VKEY\t4\t3\t1") && logged(&a, "VKEY\t4\t3\t0")), "x and y count from 1: {:?}", log_of(&a));
+        a.stop();
+    }
+
+    #[test]
+    fn grid_intensity_scales_what_is_shown_and_applies_at_once() {
+        let root = tmp("gridint");
+        let mut a = start(
+            &root,
+            "int",
+            r#"
+g = grid.connect()
+g:all(0)
+g:led(1, 1, 15)
+g:led(2, 1, 10)
+g:intensity(8)
+g:refresh()
+function init() end
+"#,
+        );
+        let grid = Arc::clone(&a.grid);
+        let lit = |x: usize| grid.snapshot().leds[x];
+        assert!(wait_until(|| lit(0) == 8), "15 at intensity 8 -> 8: {:?}", log_of(&a));
+        assert_eq!(lit(1), 5, "10 at intensity 8 -> 5");
+        // the running script changes it again: the shown picture follows at once
+        a.stop();
+        let root = tmp("gridint2");
+        let mut b = start(&root, "int2", "g = grid.connect()\ng:all(0) g:led(1,1,15) g:refresh()\ng.key = function(x,y,z) if z==1 then g:intensity(0) end end\n");
+        let grid = Arc::clone(&b.grid);
+        assert!(wait_until(|| grid.snapshot().leds[0] == 15), "{:?}", log_of(&b));
+        grid.press(3, 3, true);
+        assert!(wait_until(|| grid.snapshot().leds[0] == 0), "intensity 0 darkens the shown picture: {:?}", log_of(&b));
+        b.stop();
+    }
+
+    #[test]
+    fn grid_arguments_are_checked_like_norns_and_empty_ports_stay_empty() {
+        let root = tmp("gridarg");
+        let mut a = start(
+            &root,
+            "arg",
+            r##"
+g = grid.connect()
+local function try(label, f, ...)
+  local ok, e = pcall(f, ...)
+  print(label, ok, ok and "" or tostring(e):match("bad argument[^\n]*") or tostring(e))
+end
+try("LED3", g.led, g, 1, 2)
+try("ALL0", g.all, g)
+try("INT0", g.intensity, g)
+print("TILT", select("#", g:tilt_enable(1, 1)))
+local p2 = grid.connect(2)
+print("P2", p2.name, p2.device, p2.cols, p2.rows, p2.port)
+p2:led(1, 1, 1) p2:all(1) p2:refresh() p2:intensity(3) p2:rotation(1)
+print("P9", grid.connect(9) == grid.vports[1], #grid.vports)
+print("P1", g.name, g.device == grid.devices[1], g.cols, g.rows)
+local n = 0 for _ in pairs(grid.devices) do n = n + 1 end
+print("N", n)
+print("LIST", #grid.list_devices())
+grid.reconnect()
+print("RECON", grid.devices[1].port)
+grid.cleanup()
+print("CLEAN", g.key)
+"##,
+        );
+        assert!(wait_until(|| logged(&a, "CLEAN")), "{:?}", log_of(&a));
+        assert!(logged(&a, "LED3\tfalse\tbad argument #4 to 'grid_set_led' (number expected, got nil)"), "{:?}", log_of(&a));
+        assert!(logged(&a, "ALL0\tfalse\tbad argument #2 to 'grid_all_led' (number expected, got nil)"), "{:?}", log_of(&a));
+        assert!(logged(&a, "INT0\tfalse\tbad argument #2 to 'grid_set_intensity' (number expected, got nil)"), "{:?}", log_of(&a));
+        assert!(logged(&a, "TILT\t0"), "tilt_enable returns nothing");
+        assert!(logged(&a, "P2\tnone\tnil\t0\t0\t2"), "{:?}", log_of(&a));
+        assert!(logged(&a, "P9\ttrue\t4"));
+        assert!(logged(&a, "P1\tportamax grid\ttrue\t16\t8"), "{:?}", log_of(&a));
+        assert!(logged(&a, "\nN\t1") || logged(&a, "N\t1"));
+        assert!(logged(&a, "LIST\t1"));
+        assert!(logged(&a, "RECON\t1"), "reconnect puts the grid back on port 1");
+        assert!(logged(&a, "CLEAN\tnil"), "grid.cleanup drops key handlers");
         a.stop();
     }
 }

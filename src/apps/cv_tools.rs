@@ -1142,7 +1142,7 @@ impl App for CvToolsApp {
         }
         Text::new(&format!("value: {:+.2}   {}", self.lane(c).monitor.get(), self.route_text(c)), Point::new(x, y + h + 12), dim).draw(fb).ok();
         let hint = match rows.get(self.list.selected) {
-            _ if !self.kit.menu => "L/R: dial (SELECT: next)   U/D: lane   F2: pads   F3: clock run/stop   R1: menu".to_string(),
+            _ if !self.kit.menu => "◀▶ DIAL · ▲▼ LANE · R1 MENU".to_string(),
             Some(Row::Group(_)) => "up/down: browse".to_string(),
             Some(Row::Leaf(sel)) => format!("left/right: change {}   hold SELECT: reset", self.leaf_name(*sel)),
             None => String::new(),

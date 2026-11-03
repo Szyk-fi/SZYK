@@ -215,9 +215,7 @@ component DirectionalButton inherits Rectangle {
     in property <string> symbol;
     callback activated(int);
     property <bool> repeating: false;
-    // Repeats counted since the press; first lands at 250 ms, then every
-    // 100 ms, so 6 is 0.75 s and 16 is 1.75 s -- same schedule as
-    // controller_map::hold_multiplier (x1, x5, x20).
+    // Repeats counted since the press; the first lands at 250 ms.
     property <int> ticks: 0;
     width: 38px; height: 38px; border-radius: 4px;
     background: touch.pressed ? #4b5055 : #222528;
@@ -238,13 +236,16 @@ component DirectionalButton inherits Rectangle {
         }
     }
     Timer {
+        // Steady 100 ms cadence (never faster than a frame, so one tick a
+        // frame, no jitter). The step climbs by one per repeat from the third
+        // repeat up to 8: a smooth ramp, no cliffs.
         interval: root.repeating ? 100ms : 250ms;
         running: touch.pressed;
         triggered => {
             if touch.pressed {
                 root.repeating = true;
                 root.ticks += 1;
-                root.activated(root.ticks < 6 ? 1 : root.ticks < 16 ? 5 : 20);
+                root.activated(min(8, 1 + max(0, root.ticks - 2)));
             }
         }
     }

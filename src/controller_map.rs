@@ -431,16 +431,11 @@ const SELECT_HOLD: Duration = Duration::from_millis(500);
 const REPEAT_DELAY: Duration = Duration::from_millis(250);
 const REPEAT_EVERY: Duration = Duration::from_millis(100);
 
-/// How many steps one repeat of a held ◄/► is worth: x1, x5 after 0.75 s,
-/// x20 after 1.75 s (the contract's schedule), so a long hold sweeps a whole
-/// range in about two seconds instead of crawling at 10 steps a second.
+/// How many steps one repeat of a held ◄/► is worth: one more step per repeat from 0.3 s up to x8 (a steady
+/// climb with no jumps), matching the on-screen D-pad.
 /// Browsing (▲▼) never multiplies: skipping rows would lose your place.
 pub fn hold_multiplier(held: Duration) -> i32 {
-    match held.as_millis() {
-        0..=749 => 1,
-        750..=1749 => 5,
-        _ => 20,
-    }
+    (1 + (held.as_millis().saturating_sub(300) / 100) as i32).min(8)
 }
 
 /// Turns snapshots into ROVE input, tracking press edges and

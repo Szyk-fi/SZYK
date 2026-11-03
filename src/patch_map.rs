@@ -102,6 +102,19 @@ pub struct CableView {
     pub label: String,
     pub link: usize,
     pub mid: (f32, f32),
+    /// Start and end of the curve: ax, ay, bx, by.
+    pub ends: [f32; 4],
+}
+
+/// The point `t` (0..1) of the way along the cable `bezier` draws.
+pub fn point_on(e: [f32; 4], t: f32) -> (f32, f32) {
+    let [ax, ay, bx, by] = e;
+    let dx = ((bx - ax).abs() * 0.5).max(40.0);
+    let (c1x, c2x) = (ax + dx, bx - dx);
+    let u = 1.0 - t;
+    let x = u * u * u * ax + 3.0 * u * u * t * c1x + 3.0 * u * t * t * c2x + t * t * t * bx;
+    let y = u * u * u * ay + 3.0 * u * u * t * ay + 3.0 * u * t * t * by + t * t * t * by;
+    (x, y)
 }
 
 /// One bezier from (ax,ay) to (bx,by), leaving and arriving horizontally.
@@ -122,7 +135,7 @@ pub fn cables(patch: &Patch) -> Vec<CableView> {
             Link::Mod { source, .. } => short(source, &l.from_app()),
             _ => String::new(),
         };
-        out.push(CableView { path: bezier(ax, ay, bx, by), kind: k as i32, label, link: i, mid: ((ax + bx) / 2.0, (ay + by) / 2.0) });
+        out.push(CableView { path: bezier(ax, ay, bx, by), kind: k as i32, label, link: i, mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by] });
     }
     out
 }
@@ -331,5 +344,19 @@ mod tests {
         assert!(book[&clouds.name].audio_in, "an effect takes audio");
         let marbles = manifests.iter().find(|m| m.id == "marbles").expect("marbles");
         assert!(book[&marbles.name].has_out(Kind::Mod) && book[&marbles.name].has_out(Kind::Notes));
+    }
+}
+
+#[cfg(test)]
+mod pulse_tests {
+    use super::*;
+    #[test]
+    fn a_pulse_runs_from_the_output_to_the_input() {
+        let e = [10.0, 20.0, 300.0, 120.0];
+        assert_eq!(point_on(e, 0.0), (10.0, 20.0));
+        let (x, y) = point_on(e, 1.0);
+        assert!((x - 300.0).abs() < 1e-3 && (y - 120.0).abs() < 1e-3);
+        let (mx, my) = point_on(e, 0.5);
+        assert!((mx - 155.0).abs() < 1.0 && (my - 70.0).abs() < 1.0);
     }
 }

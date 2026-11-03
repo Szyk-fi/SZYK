@@ -69,7 +69,7 @@ impl AtomicF32 {
 /// per tick regardless of speed; that was a considered fix for a
 /// previous bug where a fast burst of ticks flew wildly around a short
 /// list, and applying acceleration there would reintroduce it.
-const KNOB_ACCEL_EXPONENT: f32 = 1.6;
+const KNOB_ACCEL_EXPONENT: f32 = 1.0;
 
 pub fn accelerate(delta: i32) -> f32 {
     delta.signum() as f32 * (delta.unsigned_abs() as f32).powf(KNOB_ACCEL_EXPONENT)

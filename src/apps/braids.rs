@@ -196,7 +196,7 @@ impl Module for Braids {
     }
 
     fn hint(&self) -> &'static str {
-        "pads: notes   L/R: dial (SELECT: next)   U/D: shape   F2: pads   R1: menu"
+        "PADS PLAY \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} \u{2191}\u{2193} SHAPE \u{B7} R1 MENU"
     }
 }
 

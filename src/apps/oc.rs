@@ -1183,7 +1183,16 @@ mod tests {
     fn four_modules_run_at_once_each_with_its_own_firmware_state() {
         let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut apps: Vec<OcApp> = (0..INSTANCES).map(app_n).collect();
-        let mut procs: Vec<Box<dyn AudioProcessor>> = apps.iter_mut().map(|a| a.audio_processor().expect("each instance owns its firmware")).collect();
+        // The firmware slots are process-wide, so another test that builds the O&C apps and
+        // runs their audio may hold one for a moment: wait for it rather than fail.
+        let mut procs: Vec<Box<dyn AudioProcessor>> = apps.iter_mut().map(|a| {
+            let t = std::time::Instant::now();
+            loop {
+                if let Some(p) = a.audio_processor() { break p; }
+                assert!(t.elapsed().as_secs() < 60, "each instance owns its firmware");
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        }).collect();
         let mut buf = vec![0.0f32; 480 * 2];
         // Boot them all together; their splash screens last about three seconds of real time.
         let t0 = std::time::Instant::now();

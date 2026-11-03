@@ -31,6 +31,10 @@ use std::sync::{Arc, Mutex};
 
 const NAME: &str = "Chordsmith";
 const NUMERALS: [&str; 8] = ["I", "ii", "iii", "IV", "V", "vi", "vii°", "bVII"];
+/// Chord types a row can latch: none, then one per modifier pad.
+const TYPE_NAMES: [&str; 9] = ["triad", "7th", "sus4", "add9", "flip", "6th", "power", "5 bass", "wide"];
+/// What the four progression slots hold at first: I vi IV V.
+const DEFAULT_SLOTS: [(usize, usize); 4] = [(0, 0), (5, 0), (3, 0), (4, 0)];
 const MOD_NAMES: [&str; 8] = ["7th", "sus4", "add9", "flip", "6th", "power", "5 bass", "wide"];
 const STYLES: [&str; 5] = ["Pad", "Strum", "Arp up", "Arp up-down", "Pulse"];
 const TONES: [Tone; 5] = [Tone::Pluck, Tone::Soft, Tone::Organ, Tone::Marimba, Tone::Glock];
@@ -185,6 +189,8 @@ struct Shared {
     tempo: AtomicF32,
     route: Arc<AtomicUsize>,
     played: AtomicU64,
+    /// Notes the player has sounding or queued (so the app stays awake to release them).
+    busy: AtomicUsize,
 }
 
 enum Out {
@@ -309,6 +315,7 @@ impl Extra for Player {
             }
         }
         let internal = self.s.route.load(Ordering::Relaxed) == INTERNAL;
+        self.s.busy.store(self.sounding.len() + self.queue.len(), Ordering::Relaxed);
         let tone = TONES[self.s.tone.load(Ordering::Relaxed) % TONES.len()];
         let mut k = 0;
         while k < self.queue.len() {
@@ -343,6 +350,12 @@ impl Extra for Player {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Row {
+    /// The chord of the key (I..bVII) that the pads would play.
+    Chord,
+    /// A chord type that stays on (7th, sus4...) so no pad needs holding.
+    Type,
+    /// One of four progression slots; each remembers a chord and type.
+    Slot,
     Plays,
     Sound,
     Key,
@@ -354,7 +367,7 @@ enum Row {
     /// A setting of the instrument Plays points at, listed under Plays.
     InstSetting(usize),
 }
-const ROWS: [Row; 8] = [Row::Plays, Row::Sound, Row::Key, Row::Mode, Row::Style, Row::Strum, Row::Tempo, Row::Bass];
+const ROWS: [Row; 11] = [Row::Chord, Row::Type, Row::Slot, Row::Plays, Row::Sound, Row::Key, Row::Mode, Row::Style, Row::Strum, Row::Tempo, Row::Bass];
 
 pub struct Chordsmith {
     sound: Sound,
@@ -369,15 +382,22 @@ pub struct Chordsmith {
     touch_pads: [bool;16],
     voicing: Vec<i32>,
     pub current: Option<(usize, [bool; 8], String)>,
-    history: Vec<String>,
+    /// The chord the Chord row points at (degree), and the latched type.
+    sel: usize,
+    latch: usize,
+    /// Progression: (degree, type) per slot, and the slot in use.
+    slots: [(usize, usize); 4],
+    slot: usize,
+    /// Ticks left of a short preview after a chord is changed with the D-pad.
+    audition: u32,
 }
 
 impl Chordsmith {
     pub fn new(sound: Sound, notes: Option<Arc<NoteBus>>) -> Chordsmith {
         let (route, out) = NoteRoute::new(notes, NAME, "chordsmith", true);
-        let s = Arc::new(Shared { held: Mutex::new(Held::default()), style: AtomicUsize::new(1), tone: AtomicUsize::new(0), strum_ms: AtomicF32::new(22.0), tempo: AtomicF32::new(100.0), route: out.route_handle(), played: AtomicU64::new(0) });
+        let s = Arc::new(Shared { held: Mutex::new(Held::default()), style: AtomicUsize::new(1), tone: AtomicUsize::new(0), strum_ms: AtomicF32::new(22.0), tempo: AtomicF32::new(100.0), route: out.route_handle(), played: AtomicU64::new(0), busy: AtomicUsize::new(0) });
         sound.set_reverb(0.25);
-        Chordsmith { sound, s, route, notes: Some(out), key: 0, minor: false, bass: 1, row: 0, prev_pads: [false; 16], touch_pads:[false;16], voicing: Vec::new(), current: None, history: Vec::new() }
+        Chordsmith { sound, s, route, notes: Some(out), key: 0, minor: false, bass: 1, row: 0, prev_pads: [false; 16], touch_pads:[false;16], voicing: Vec::new(), current: None, sel: 0, latch: 0, slots: DEFAULT_SLOTS, slot: 0, audition: 0 }
     }
 
     /// Plays degree `d` with `mods`.
@@ -399,23 +419,60 @@ impl Chordsmith {
         h.gen += 1;
         h.held = true;
         drop(h);
-        if self.history.last() != Some(&label) {
-            self.history.push(label.clone());
-            if self.history.len() > 8 {
-                self.history.remove(0);
-            }
-        }
         self.current = Some((d, mods, label));
     }
 
     pub fn release(&mut self) {
         self.s.held.lock().unwrap().held = false;
         self.current = None;
+        self.audition = 0;
+    }
+
+    /// The modifiers the Type row keeps on.
+    fn latch_mods(&self) -> [bool; 8] {
+        std::array::from_fn(|i| self.latch == i + 1)
+    }
+
+    /// Pad modifiers held now, plus the latched type.
+    fn effective(&self, held: [bool; 8]) -> [bool; 8] {
+        let l = self.latch_mods();
+        std::array::from_fn(|i| held[i] || l[i])
+    }
+
+    /// The name of the chord the Chord and Type rows point at.
+    fn selected_name(&self) -> String {
+        let m = self.latch_mods();
+        let (r, iv) = build(self.key, self.minor, self.sel, m);
+        name(r, &iv, m)
+    }
+
+    /// Remembers the Chord and Type rows in the current slot.
+    fn store_slot(&mut self) {
+        self.slots[self.slot] = (self.sel, self.latch);
+    }
+
+    /// Sounds the selected chord briefly, so a change can be heard.
+    fn audition_now(&mut self) {
+        let m = self.latch_mods();
+        self.press(self.sel, m);
+        self.audition = 20;
+    }
+
+    /// After a setting that shapes the chord changes: re-strike what is
+    /// held, or preview the selected chord.
+    fn retrigger(&mut self) {
+        match self.current.clone() {
+            Some((d, m, _)) => self.press(d, m),
+            None => self.audition_now(),
+        }
     }
 
     fn label(&self, r: Row) -> String {
         match r {
             Row::InstSetting(i) => format!("  {}", self.route.settings().get(i).map_or(String::new(), |x| x.label.clone())),
+            Row::Chord => "Chord".into(),
+            Row::Type => "Type".into(),
+            Row::Slot => "Slot".into(),
             Row::Plays => "Plays".into(),
             Row::Sound => "Sound".into(),
             Row::Key => "Key".into(),
@@ -443,6 +500,9 @@ impl Chordsmith {
     fn value(&self, r: Row) -> String {
         match r {
             Row::InstSetting(i) => self.route.settings().get(i).map_or(String::new(), |x| x.value.clone()),
+            Row::Chord => format!("{} {}", self.numeral(self.sel), self.selected_name()),
+            Row::Type => TYPE_NAMES[self.latch].into(),
+            Row::Slot => format!("{} of {}", self.slot + 1, self.slots.len()),
             Row::Plays => self.route.label(),
             Row::Sound => TONES[self.s.tone.load(Ordering::Relaxed) % TONES.len()].name().into(),
             Row::Key => kit::note_name(self.key).into(),
@@ -472,17 +532,52 @@ impl Chordsmith {
         let bump = |a: &AtomicUsize, n: usize| a.store((a.load(Ordering::Relaxed) as i32 + d).rem_euclid(n as i32) as usize, Ordering::Relaxed);
         match r {
             Row::InstSetting(i) => self.route.adjust(i, d),
+            Row::Chord => {
+                self.sel = (self.sel as i32 + d).rem_euclid(8) as usize;
+                self.store_slot();
+                self.audition_now();
+            }
+            Row::Type => {
+                self.latch = (self.latch as i32 + d).rem_euclid(TYPE_NAMES.len() as i32) as usize;
+                self.store_slot();
+                self.audition_now();
+            }
+            Row::Slot => {
+                self.slot = (self.slot as i32 + d).rem_euclid(self.slots.len() as i32) as usize;
+                (self.sel, self.latch) = self.slots[self.slot];
+                self.audition_now();
+            }
             Row::Plays => self.route.step(d),
-            Row::Sound => bump(&self.s.tone, TONES.len()),
+            Row::Sound => {
+                bump(&self.s.tone, TONES.len());
+                self.retrigger();
+            }
             Row::Key => {
                 self.key = (self.key + d).rem_euclid(12);
                 self.voicing.clear();
+                self.retrigger();
             }
-            Row::Mode => self.minor = !self.minor,
-            Row::Style => bump(&self.s.style, STYLES.len()),
-            Row::Strum => self.s.strum_ms.set((self.s.strum_ms.get() + d as f32 * 4.0).clamp(4.0, 120.0)),
-            Row::Tempo => self.s.tempo.set((self.s.tempo.get() + d as f32 * 2.0).clamp(40.0, 220.0)),
-            Row::Bass => self.bass = (self.bass as i32 + d).rem_euclid(3) as usize,
+            Row::Mode => {
+                self.minor = !self.minor;
+                self.voicing.clear();
+                self.retrigger();
+            }
+            Row::Style => {
+                bump(&self.s.style, STYLES.len());
+                self.retrigger();
+            }
+            Row::Strum => {
+                self.s.strum_ms.set((self.s.strum_ms.get() + d as f32 * 4.0).clamp(4.0, 120.0));
+                self.retrigger();
+            }
+            Row::Tempo => {
+                self.s.tempo.set((self.s.tempo.get() + d as f32 * 2.0).clamp(40.0, 220.0));
+                self.retrigger();
+            }
+            Row::Bass => {
+                self.bass = (self.bass as i32 + d).rem_euclid(3) as usize;
+                self.retrigger();
+            }
         }
     }
 
@@ -515,7 +610,7 @@ impl App for Chordsmith {
         true
     }
     fn needs_background_audio(&self) -> bool {
-        self.route.external() && self.current.is_some()
+        self.route.external() && (self.current.is_some() || self.s.busy.load(Ordering::Relaxed) > 0)
     }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         ROWS.iter().map(|r| crate::app::Setting { label: self.label(*r), value: self.value(*r) }).collect()
@@ -534,13 +629,14 @@ impl App for Chordsmith {
             .map(|r| crate::app::PlayDial { label: self.label(*r), value: self.value(*r), norm: self.dial_norm(*r).clamp(0.0, 1.0), knob: if focus == Some(*r) { 2 } else { 0 } })
             .collect();
         let chord = self.current.as_ref().map(|c| c.2.clone());
+        let shown = chord.clone().unwrap_or_else(|| self.selected_name());
         let root = self.current.as_ref().map(|c| build(self.key, self.minor, c.0, c.1).0);
         SlintExtra::Rove(crate::app::RoveExtra {
             graph: 39,
             curve: self.voicing.iter().map(|n| [*n as f32, 1.0]).collect(),
             curve_hi: [root.map(|r| r as f32).unwrap_or(-1.0), -1.0],
-            kicker: "CHORD INSTRUMENT".into(),
-            title: chord.clone().unwrap_or_else(|| "Play a chord".into()),
+            kicker: format!("CHORD INSTRUMENT \u{B7} SLOT {}/{}", self.slot + 1, self.slots.len()),
+            title: shown,
             layer: "CHORDS".into(),
             tag_left: format!("{} {}", kit::note_name(self.key), if self.minor { "MINOR" } else { "MAJOR" }).to_uppercase(),
             tag_right: format!("PLAYS {}", self.value(Row::Plays)).to_uppercase(),
@@ -559,8 +655,15 @@ impl App for Chordsmith {
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows().iter().map(|r| (self.label(*r), self.value(*r), false)).collect()
     }
+    fn on_enter(&mut self) {
+        // Nothing carried over from the last visit: no stale pad edges, no held chord.
+        self.touch_pads = [false; 16];
+        self.prev_pads = [false; 16];
+        self.release();
+    }
     fn on_exit(&mut self) {
         self.touch_pads=[false;16];
+        self.prev_pads = [false; 16];
         self.release();
     }
     fn grid_led_overlay(&self) -> [PadColor; 16] {
@@ -577,7 +680,7 @@ impl App for Chordsmith {
         let mut touched=input.clone();
         for i in 0..16 {touched.grid[i]|=self.touch_pads[i];}
         let input=&touched;
-        let mods: [bool; 8] = std::array::from_fn(|i| input.grid[i]);
+        let mods: [bool; 8] = self.effective(std::array::from_fn(|i| input.grid[i]));
         // The bottom row is degrees 1-4 (I..IV), the row above 5-8.
         let mut newest = None;
         for p in 8..16 {
@@ -585,15 +688,32 @@ impl App for Chordsmith {
                 newest = pad_degree(p);
             }
         }
+        let pad_held = (8..16).any(|p| input.grid[p]);
         if let Some(d) = newest {
+            self.sel = d;
+            self.store_slot();
+            self.audition = 0;
             self.press(d, mods);
         } else if let Some((d, m, _)) = self.current.clone() {
-            // Changing modifiers while a chord is held changes the chord.
-            if m != mods && (8..16).any(|p| input.grid[p] && pad_degree(p) == Some(d)) {
-                self.press(d, mods);
+            let d_held = (8..16).any(|p| input.grid[p] && pad_degree(p) == Some(d));
+            if d_held {
+                // Changing modifiers while a chord is held changes the chord.
+                if m != mods {
+                    self.press(d, mods);
+                }
+            } else if let Some(o) = (8..16).rev().filter(|&p| input.grid[p]).find_map(pad_degree) {
+                // The newest pad let go while an older one is still down: that one sounds.
+                self.sel = o;
+                self.store_slot();
+                self.press(o, mods);
             }
         }
-        if self.current.is_some() && !(8..16).any(|p| input.grid[p]) && !(0..128).any(|n| input.midi_keys.0[n] > 0) {
+        if self.audition > 0 {
+            self.audition -= 1;
+            if self.audition == 0 && !pad_held {
+                self.release();
+            }
+        } else if self.current.is_some() && !pad_held {
             self.release();
         }
         self.prev_pads = input.grid;
@@ -638,7 +758,8 @@ impl App for Chordsmith {
                 kit::text(fb, &self.numeral(*d), 540, 64, Size2::Large, ink, 0);
             }
             None => {
-                kit::text(fb, "-", 330, 54, Size2::Huge, dim, 0);
+                kit::text(fb, &self.selected_name(), 330, 54, Size2::Huge, dim, 0);
+                kit::text(fb, &self.numeral(self.sel), 540, 64, Size2::Large, dim, 0);
             }
         }
         // A keyboard with the voicing on it, C3 to C6.
@@ -670,8 +791,15 @@ impl App for Chordsmith {
             kit::round_rect(fb, x, y, 96, 21, 5, c);
             kit::text(fb, &label, x + 48, y + 4, Size2::Small, kit::WHITE, 0);
         }
-        kit::text(fb, &self.history.join("  "), 12, 286, Size2::Small, dim, -1);
-        kit::footer(fb, "Bottom rows: chords   top rows: hold to change them   up/down: setting   left/right: change", panel, dim);
+        // The progression: four slots, the one in use lit.
+        for (i, (d, l)) in self.slots.iter().enumerate() {
+            let m = if *l > 0 { std::array::from_fn(|k| k + 1 == *l) } else { [false; 8] };
+            let (r, iv) = build(self.key, self.minor, *d, m);
+            let x = 226 + i as i32 * 100;
+            kit::round_rect(fb, x, 124, 96, 17, 5, if i == self.slot { ink } else { panel });
+            kit::text(fb, &format!("{} {}", i + 1, name(r, &iv, m)), x + 48, 127, Size2::Small, if i == self.slot { bg } else { dim }, 0);
+        }
+        kit::footer(fb, "Pads: play chords   up/down: Chord, Type, Slot, settings   left/right: change", panel, dim);
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn crate::audio::AudioProcessor>> {
@@ -809,5 +937,192 @@ mod tests {
         assert!(!inbox.any_held(), "let go, notes off");
         let mut fb = FrameBuffer::new();
         c.draw(&mut fb);
+    }
+
+    fn patched() -> (Arc<NoteBus>, Arc<crate::note_bus::NoteInboxRef>, Chordsmith, Box<dyn crate::audio::AudioProcessor>) {
+        let bus = Arc::new(NoteBus::new());
+        let inbox = bus.register_instrument("plaits", "Plaits").unwrap();
+        let mut c = Chordsmith::new(Sound::detached(), Some(Arc::clone(&bus)));
+        while c.route.label() != "Plaits" {
+            c.route.step(1);
+        }
+        c.s.style.store(0, Ordering::Relaxed);
+        let p = c.audio_processor().unwrap();
+        (bus, inbox, c, p)
+    }
+
+    fn held_notes(inbox: &crate::note_bus::NoteInboxRef) -> Vec<usize> {
+        let mut v = crate::note_bus::NoteView::default();
+        inbox.poll(&mut v);
+        (0..128).filter(|&n| v.keys[n] != 0).collect()
+    }
+
+    fn pad(i: usize) -> Input {
+        Input { grid: std::array::from_fn(|g| g == i), ..Default::default() }
+    }
+
+    fn right(n: i32) -> Input {
+        Input { knob2: n, nav_x: n, ..Default::default() }
+    }
+
+    #[test]
+    fn dpad_right_on_the_play_view_changes_the_chord_and_it_reaches_the_patched_instrument() {
+        let (_bus, inbox, mut c, mut p) = patched();
+        assert_eq!(c.slint_selected(), 0, "it opens on the Chord row");
+        assert_eq!(c.value(Row::Chord), "I C");
+        c.tick(&right(1));
+        assert_eq!(c.value(Row::Chord), "ii Dm");
+        render(&mut p, 2);
+        let SlintExtra::Rove(v) = c.slint_extra() else { panic!() };
+        assert_eq!(v.title.as_str(), "Dm", "the big name follows");
+        let notes = held_notes(&inbox);
+        for pc in [2, 5, 9] {
+            assert!(notes.iter().any(|n| n % 12 == pc), "Dm tone {pc} in {notes:?}");
+        }
+        for _ in 0..25 {
+            c.tick(&Input::default());
+        }
+        render(&mut p, 2);
+        assert!(!inbox.any_held(), "the preview lets go by itself");
+    }
+
+    #[test]
+    fn the_type_row_latches_a_modifier_and_pads_use_it() {
+        let (_bus, inbox, mut c, mut p) = patched();
+        c.tick(&Input { navigation_steps: 1, ..Default::default() });
+        assert_eq!(c.slint_selected(), 1);
+        c.tick(&right(1));
+        assert_eq!(c.value(Row::Type), "7th");
+        assert_eq!(c.value(Row::Chord), "I Cmaj7");
+        for _ in 0..25 {
+            c.tick(&Input::default());
+        }
+        c.tick(&pad(15)); // IV
+        render(&mut p, 2);
+        assert_eq!(c.current.as_ref().unwrap().2, "Fmaj7");
+        assert_eq!(held_notes(&inbox).len(), 5, "bass and four notes");
+    }
+
+    #[test]
+    fn the_slot_row_cycles_a_progression_and_pads_write_into_the_slot() {
+        let (_bus, _inbox, mut c, _p) = patched();
+        c.tick(&Input { navigation_steps: 2, ..Default::default() });
+        assert_eq!(c.slint_selected(), 2);
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            c.tick(&right(1));
+            seen.push(c.selected_name());
+        }
+        assert_eq!(seen, ["Am", "F", "G", "C"], "I vi IV V, wrapping");
+        c.tick(&right(-1)); // slot 4: V
+        for _ in 0..25 {
+            c.tick(&Input::default());
+        }
+        c.tick(&pad(13)); // II
+        c.tick(&Input::default());
+        c.tick(&right(1)); // away to slot 1
+        c.tick(&right(-1)); // and back
+        assert_eq!(c.selected_name(), "Dm", "the pad changed this slot");
+    }
+
+    #[test]
+    fn changing_key_mode_or_bass_while_holding_a_chord_re_strikes_it_without_hanging_notes() {
+        let (_bus, inbox, mut c, mut p) = patched();
+        c.tick(&pad(12));
+        render(&mut p, 2);
+        let before = held_notes(&inbox);
+        let key_row = c.rows().iter().position(|r| *r == Row::Key).unwrap();
+        c.row = key_row;
+        let hold = pad(12);
+        c.tick(&Input { knob2: 1, nav_x: 1, ..hold.clone() });
+        render(&mut p, 3);
+        let mut view = crate::note_bus::NoteView::default();
+        inbox.poll(&mut view);
+        inbox.poll(&mut view); // the second look drops notes struck and released in between
+        let after: Vec<usize> = (0..128).filter(|&n| view.keys[n] != 0).collect();
+        assert_ne!(before, after, "the new key sounds");
+        assert_eq!(c.current.as_ref().unwrap().2, "C#");
+        assert_eq!(after.len(), before.len(), "the old chord was released: {before:?} -> {after:?}");
+        c.tick(&Input::default());
+        render(&mut p, 3);
+        assert!(!inbox.any_held());
+    }
+
+    #[test]
+    fn letting_go_of_the_newest_pad_plays_the_one_still_held() {
+        let mut c = Chordsmith::new(Sound::detached(), None);
+        c.tick(&pad(12));
+        let mut both = pad(12);
+        both.grid[13] = true;
+        c.tick(&both);
+        assert_eq!(c.current.as_ref().unwrap().0, 1);
+        c.tick(&pad(12));
+        assert_eq!(c.current.as_ref().unwrap().0, 0, "I again");
+        c.tick(&Input::default());
+        assert!(c.current.is_none());
+    }
+
+    #[test]
+    fn a_held_midi_key_does_not_hang_a_chord() {
+        let mut c = Chordsmith::new(Sound::detached(), None);
+        c.tick(&pad(12));
+        let mut i = Input::default();
+        i.midi_keys.0[60] = 90;
+        c.tick(&i);
+        assert!(c.current.is_none());
+    }
+
+    #[test]
+    fn leaving_the_app_releases_the_patched_instrument_and_the_app_stays_awake_until_it_has() {
+        let (_bus, inbox, mut c, mut p) = patched();
+        c.s.style.store(1, Ordering::Relaxed);
+        c.s.strum_ms.set(120.0);
+        c.tick(&pad(12));
+        render(&mut p, 2);
+        assert!(inbox.any_held());
+        c.on_exit();
+        assert!(c.needs_background_audio(), "the release has not been played yet");
+        render(&mut p, 40);
+        assert!(!inbox.any_held(), "no hung notes");
+        assert!(!c.needs_background_audio());
+        c.on_enter();
+        assert!(c.current.is_none());
+    }
+
+    #[test]
+    fn a_pad_held_across_leaving_does_not_leave_stale_edges() {
+        let mut c = Chordsmith::new(Sound::detached(), None);
+        c.tick(&pad(12));
+        c.on_exit();
+        c.on_enter();
+        c.tick(&pad(12));
+        assert!(c.current.is_some(), "the held pad is a fresh press on return");
+    }
+
+    #[test]
+    fn every_row_changes_what_it_says_and_the_setting_list_matches_the_rows() {
+        let (_bus, _inbox, mut c, _p) = patched();
+        let settings = c.instrument_settings();
+        assert_eq!(settings.len(), ROWS.len());
+        for (i, r) in ROWS.iter().enumerate() {
+            let before = c.value(*r);
+            c.adjust_setting(i, 1);
+            assert_ne!(c.value(*r), before, "{} is a dead row", c.label(*r));
+            assert_eq!(c.instrument_settings()[i].value, c.value(*r));
+        }
+    }
+
+    #[test]
+    fn style_and_sound_rows_reach_the_note_output() {
+        let (_bus, inbox, mut c, mut p) = patched();
+        let sel = c.rows().iter().position(|r| *r == Row::Style).unwrap();
+        c.row = sel;
+        c.tick(&pad(12));
+        render(&mut p, 2);
+        let pad_notes = held_notes(&inbox).len();
+        c.tick(&Input { knob2: -1, nav_x: -1, ..pad(12) }); // Pad -> Pulse (wraps)
+        assert_eq!(c.value(Row::Style), "Pulse");
+        render(&mut p, 3);
+        assert_eq!(held_notes(&inbox).len(), pad_notes, "a changed style re-strikes the held chord");
     }
 }

@@ -75,6 +75,15 @@ pub struct GridHost {
     arc: Arc<ArcHub>,
     rings: Rings,
     arc_connected: bool,
+    /// `g:intensity(i)`: the grid's overall brightness, 0-15 (15 = as drawn).
+    intensity: u8,
+    /// What the script last refreshed (before intensity), so a change of
+    /// intensity shows at once, as it does on a real grid.
+    drawn: Option<Leds>,
+    /// (name, serial) of the device the script has been told about; when
+    /// the shared grid changes identity (a real one plugged or pulled) the
+    /// script gets grid.remove / grid.add.
+    announced: (String, String),
 }
 
 /// The name the grid knows a running script by.
@@ -83,7 +92,31 @@ pub const GRID_CLIENT: &str = "Norns";
 impl GridHost {
     pub fn new(grid: Arc<Grid>, arc: Arc<ArcHub>) -> GridHost {
         let (rows, cols) = grid.size();
-        GridHost { grid, leds: Leds::new(rows, cols), rot: 0, connected: false, arc, rings: [[0; arc_kit::LEDS]; arc_kit::MAX_ENCODERS], arc_connected: false }
+        let mut gh = GridHost { grid, leds: Leds::new(rows, cols), rot: 0, connected: false, arc, rings: [[0; arc_kit::LEDS]; arc_kit::MAX_ENCODERS], arc_connected: false, intensity: 15, drawn: None, announced: Default::default() };
+        gh.announced = (gh.name(), gh.serial());
+        gh
+    }
+
+    /// Shows `leds` on the shared grid at the script's intensity.
+    fn show(&self, leds: &Leds) {
+        if self.intensity >= 15 {
+            self.grid.show(GRID_CLIENT, leds);
+            return;
+        }
+        let mut dim = Leds::new(leds.rows, leds.cols);
+        for y in 0..leds.rows {
+            for x in 0..leds.cols {
+                dim.set(x, y, ((leds.get(x, y) as u32 * self.intensity as u32 + 7) / 15) as i32);
+            }
+        }
+        self.grid.show(GRID_CLIENT, &dim);
+    }
+
+    fn serial(&self) -> String {
+        match self.grid.device() {
+            Some(d) => d.id,
+            None => "portamax".into(),
+        }
     }
 
     /// A 1-based ring number -> its index, if the arc has it.
@@ -217,6 +250,26 @@ pub fn setup(lua: &Lua, script: &Path, code_dir: &Path, queue: Arc<Queue>, out: 
     // grid: _px.grid_* back the vport methods in prelude.lua.
     {
         let gh = Rc::clone(&grid);
+        px.set("grid_info", lua.create_function(move |_, ()| {
+            let mut g = gh.borrow_mut();
+            g.follow_size();
+            let (c, r) = g.dims();
+            let (name, serial) = (g.name(), g.serial());
+            g.announced = (name.clone(), serial.clone());
+            Ok((name, serial, c, r))
+        })?)?;
+        let gh = Rc::clone(&grid);
+        px.set("grid_intensity", lua.create_function(move |_, i: f64| {
+            let mut g = gh.borrow_mut();
+            g.intensity = i.floor().clamp(0.0, 15.0) as u8;
+            if g.connected {
+                if let Some(d) = &g.drawn {
+                    g.show(d);
+                }
+            }
+            Ok(())
+        })?)?;
+        let gh = Rc::clone(&grid);
         px.set("grid_connect", lua.create_function(move |_, ()| {
             let mut g = gh.borrow_mut();
             g.connected = true;
@@ -249,9 +302,10 @@ pub fn setup(lua: &Lua, script: &Path, code_dir: &Path, queue: Arc<Queue>, out: 
         })?)?;
         let gh = Rc::clone(&grid);
         px.set("grid_refresh", lua.create_function(move |_, ()| {
-            let g = gh.borrow();
+            let mut g = gh.borrow_mut();
             if g.connected {
-                g.grid.show(GRID_CLIENT, &g.leds);
+                g.drawn = Some(g.leds.clone());
+                g.show(&g.leds);
             }
             Ok(())
         })?)?;
@@ -538,6 +592,12 @@ pub fn run(script: PathBuf, code_dir: PathBuf, queue: Arc<Queue>, out: Arc<Mutex
         }
     }
     let _ = call_global(&lua, "cleanup", ());
+    // norns runs grid.cleanup after the script's own cleanup.
+    if let Ok(grid_t) = lua.globals().get::<Table>("grid") {
+        if let Ok(f) = grid_t.get::<Function>("cleanup") {
+            let _ = f.call::<()>(());
+        }
+    }
     // The script is gone: its picture goes dark.
     {
         let g = gh.borrow();
@@ -555,6 +615,27 @@ pub fn run(script: PathBuf, code_dir: PathBuf, queue: Arc<Queue>, out: Arc<Mutex
 /// Grid presses into the script's `g.key`, and a new grid size into its
 /// `g.cols` / `g.rows`.
 fn grid_turn(lua: &Lua, gh: &Rc<RefCell<GridHost>>) -> mlua::Result<()> {
+    // The shared grid changed identity (a real one plugged or pulled):
+    // the script sees the old device leave and the new one arrive.
+    let swapped = {
+        let mut g = gh.borrow_mut();
+        let now = (g.name(), g.serial());
+        if now == g.announced {
+            None
+        } else {
+            g.announced = now.clone();
+            g.rot = 0;
+            g.intensity = 15;
+            g.drawn = None;
+            g.follow_size();
+            let (c, r) = g.dims();
+            Some((now, c, r))
+        }
+    };
+    if let Some(((name, serial), c, r)) = swapped {
+        lua.globals().get::<Function>("_px_grid_remove")?.call::<()>(1)?;
+        lua.globals().get::<Function>("_px_grid_add")?.call::<()>((1, serial, name, c, r))?;
+    }
     if !gh.borrow().connected {
         return Ok(());
     }

@@ -217,7 +217,7 @@ impl Module for Tides {
     }
 
     fn hint(&self) -> &'static str {
-        "F3: run   pads: trig + pitch   L/R: dial   U/D: ramp mode   R1: menu (outputs)"
+        "PADS TRIG + PITCH \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} \u{2191}\u{2193} RAMP MODE \u{B7} R1 MENU"
     }
 }
 

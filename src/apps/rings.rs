@@ -215,7 +215,7 @@ impl Module for Rings {
     }
 
     fn hint(&self) -> &'static str {
-        "pads: strum   L/R: dial (SELECT: next)   U/D: model   F2: pads   R1: menu"
+        "PADS STRUM \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} \u{2191}\u{2193} MODEL \u{B7} R1 MENU"
     }
 }
 

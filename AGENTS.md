@@ -1903,3 +1903,11 @@ the sheet is up. Checked in `--render-display` (hold, row edit, DONE).
 - Home's Play tile is now "Patch" and opens the map directly (the Play hub is no longer reachable). HOME on the map steps back, then leaves to the tiles.
 - On the map F2 = + APP, F3 = + PATCH (were "—" while F3 silently jumped to Recent). Removed the dead Rigs/Picker F-bar arms and labels.
 - Dormant, still in tree: PlayView::{Hub,Rigs,Rig,Picker}, rig_panel.slint, rig tests in display_preview.
+
+### 2026-11-03 Controls pass
+- Held ◄/► (screen D-pad and gamepad): one steady ramp, +1 step per 100 ms repeat up to x8 (was 1 -> 5 -> 20 with a power curve on top, which felt slow-then-fast and jittery). `util::accelerate` is now linear. Shared files: `device_frame.slint`, `controller_map.rs`, `util.rs`.
+- Patch map: D-pad navigation (arrows move, SELECT = ports, ◀ unplug, ▶ open app, past the edge = next patch), `NAME` picker (24 names, delete patch), colour-coded cables with pulses driven by real activity (mixer level, note inbox busy, mod source speed) and an AUDIO/NOTES/MOD legend.
+- Hints: one shared style (arrows, caps, no F-bar repeats, no hold-SELECT). `src/contract.rs` checks every hint; the shell shows "<app> FAILED THE CONTROL CHECK" in the top bar; `registry::every_installed_app_keeps_the_control_contract` runs real input over every app.
+- Chordsmith: D-pad chord/type/slot rows, hung-note fixes. Play kit: Moments store/recall every control incl. root/scale/arp; Chords layer ◄► root, quality swap.
+- Norns: grid API after norns' grid.lua (add/remove callbacks, vports, intensity, argument errors); scripts that use a grid are detected from source and marked GRID.
+- F2 acts as MIDI ARM only when the bar says so.

@@ -223,6 +223,13 @@ pub trait PlayHost {
     fn kit_pad_color(&self, _layer: u8, _pad: usize, held: bool) -> PadColor {
         if held { PadColor::Green } else { PadColor::Off }
     }
+    /// The two controls the D-pad's left/right steps while native layer
+    /// `layer` is showing, instead of the knob pairs: a chord layer returns
+    /// its root and quality, so the chord changes without leaving play.
+    /// SELECT swaps which of the two is turned. Default: none.
+    fn kit_layer_dials(&self, _layer: u8) -> Option<[usize; 2]> {
+        None
+    }
 }
 
 /// What the app should do with this frame after the kit took its share.
@@ -283,6 +290,9 @@ pub struct PlayKit {
     /// The stick is setting a dial this frame, so it isn't also pushing
     /// its routes.
     setting: bool,
+    /// The native layer's own dial pair (`PlayHost::kit_layer_dials`),
+    /// refreshed every tick; None on every other layer.
+    layer_dials: Option<[usize; 2]>,
 }
 
 /// Where each source is bound, for saving.
@@ -399,7 +409,28 @@ impl PlayKit {
         if self.peek {
             return self.set_target();
         }
+        if let Some(p) = self.layer_dials {
+            return Some(p[self.focus_side.min(1)]);
+        }
         if self.layer() == Layer::Controls { Some(self.focused) } else { self.hero_pair().map(|p| p[self.focus_side.min(1)]) }
+    }
+
+    /// Lets go of everything transient: the L1 peek, held pads, a pending
+    /// Moments store, any expression or throw in force. Apps call this when
+    /// they are left, so nothing is held down or half-stored on return.
+    pub fn release_all(&mut self, host: &mut dyn PlayHost) {
+        self.peek = false;
+        self.peek_grab = None;
+        self.setting = false;
+        self.prev_grid = [false; 16];
+        self.pad_since = [None; 16];
+        self.pad_stored = [false; 16];
+        self.clear_offsets(host);
+        for c in 0..self.throw_orig.len() {
+            if let Some(orig) = self.throw_orig[c].take() {
+                host.kit_set_norm(c, orig);
+            }
+        }
     }
 
     pub fn tick(&mut self, host: &mut dyn PlayHost, input: &Input) -> Step {
@@ -419,6 +450,10 @@ impl PlayKit {
         }
         self.setting = false;
         let layer = self.layer();
+        self.layer_dials = match layer {
+            Layer::Native(id, _) => host.kit_layer_dials(id).filter(|p| p[0] < n && p[1] < n),
+            _ => None,
+        };
         let mut out = *input;
         out.shoulder_press = [false; 2];
 
@@ -476,7 +511,14 @@ impl PlayKit {
     /// app's browse control. A MIDI controller's two encoders, if one is
     /// plugged in, still turn the pair's two dials directly.
     fn play_controls(&mut self, host: &mut dyn PlayHost, input: &Input, layer: Layer) {
-        if input.knob1_press && !self.cfg.hero.is_empty() {
+        if input.knob1_press && self.layer_dials.is_some() {
+            // The layer's own pair (a chord's root and quality): SELECT
+            // swaps which one the D-pad turns.
+            self.focus_side = 1 - self.focus_side.min(1);
+            if let Some(c) = self.focus_control() {
+                self.flash(format!("Dial: {}", host.kit_label(c)));
+            }
+        } else if input.knob1_press && !self.cfg.hero.is_empty() {
             if self.focus_side == 0 && layer != Layer::Controls {
                 self.focus_side = 1;
             } else {
@@ -549,7 +591,10 @@ impl PlayKit {
                             Err(e) => self.flash(format!("Couldn't save moment: {e}")),
                         }
                     } else if !down && was {
-                        if !self.pad_stored[i] {
+                        // Only a press that began on this layer recalls: a
+                        // pad still down from the layer before (F2 pressed
+                        // mid-note) must not fire a moment when let go.
+                        if !self.pad_stored[i] && self.pad_since[i].is_some() {
                             match self.moments[rank].clone() {
                                 Some(m) => {
                                     self.clear_offsets(host);
@@ -845,15 +890,19 @@ impl PlayKit {
     /// Everything the play column shows. `own` overrides the expression
     /// labels for an app that renders expression itself.
     pub fn column(&self, host: &dyn PlayHost) -> PlayColumn {
-        let pair = self.hero_pair();
+        let pair = self.layer_dials.or_else(|| self.hero_pair());
         let k2 = self.focus_control();
         // Four dials: this page's pair and its neighbour, so the screen
         // doesn't jump on every knob-1 press.
         let pages = self.cfg.hero.len();
         let first = if pages == 0 { 0 } else { (self.hero_page % pages) & !1 };
         let mut dial_controls: Vec<usize> = Vec::new();
-        for p in first..(first + 2).min(pages) {
-            dial_controls.extend_from_slice(&self.cfg.hero[p]);
+        if let Some(pair) = self.layer_dials {
+            dial_controls.extend_from_slice(&pair);
+        } else {
+            for p in first..(first + 2).min(pages) {
+                dial_controls.extend_from_slice(&self.cfg.hero[p]);
+            }
         }
         let dials = dial_controls
             .iter()

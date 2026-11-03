@@ -414,7 +414,7 @@ impl App for SdApp {
 
     fn hint(&self) -> String {
         match self.flavor {
-            Flavor::Projects => "\u{2191}\u{2193} BROWSE \u{B7} \u{25B6} OPEN \u{B7} \u{25C0} BACK \u{B7} F3 NEW PROJECT".into(),
+            Flavor::Projects => "\u{2191}\u{2193} BROWSE \u{B7} \u{25B6} OPEN \u{B7} \u{25C0} BACK".into(),
             Flavor::Samples => "\u{2191}\u{2193} BROWSE \u{B7} \u{25B6} OPEN / PLAY \u{B7} \u{25C0} BACK".into(),
             Flavor::Files => "\u{2191}\u{2193} BROWSE \u{B7} \u{25B6} OPEN \u{B7} \u{25C0} BACK".into(),
         }

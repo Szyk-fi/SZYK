@@ -2553,7 +2553,7 @@ impl App for BloomApp {
         Text::new(&format!("Shape {} -- {}", shape + 1, status), Point::new(420, 300), accent).draw(fb).ok();
 
         let hint = match rows.get(self.list.selected) {
-            _ if !self.kit.menu => "L/R: speed/rotate   U/D: pattern   F2: pads   F3: run shape   R1: menu".to_string(),
+            _ if !self.kit.menu => "◀▶ SPEED/ROTATE · ▲▼ PATTERN · R1 MENU".to_string(),
             Some(Row::Group(_)) => "up/down: browse   SELECT: expand/collapse".to_string(),
             Some(Row::Leaf(sel)) => format!("left/right: change {}   hold SELECT: reset", self.leaf_name(*sel)),
             None => String::new(),

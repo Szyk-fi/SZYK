@@ -574,6 +574,8 @@ pub struct PlaitsApp {
     /// A stick click kept the sound; the stick is ignored until centred.
     stick_kept: bool,
     audio_env: f32,
+    /// The chord a Chords pad is sounding right now ("G7"), for the big label.
+    chord_now: Option<String>,
 }
 
 // --- Plaits' own palette: warm cream and ink, not a device-wide
@@ -620,6 +622,7 @@ impl PlaitsApp {
             voices: Voices::default(),
             stick_kept: false,
             audio_env: 0.0,
+            chord_now: None,
         }
     }
 
@@ -957,7 +960,8 @@ impl PlaitsApp {
             Selection::Release => bump(&self.params.release, delta, sensitivity),
             Selection::Octave => {
                 let cur = self.params.octave.load(Ordering::Relaxed);
-                self.params.octave.store(cur + step, Ordering::Relaxed);
+                // -4..=4, the range the Octave dial and moments use.
+                self.params.octave.store((cur + step).clamp(-4, 4), Ordering::Relaxed);
             }
             Selection::VoiceMode => self.params.poly_mode.store(delta > 0, Ordering::Relaxed),
             Selection::EnvMode => self.params.env_mode.store((delta < 0) as u32, Ordering::Relaxed),
@@ -1442,6 +1446,13 @@ impl PlaitsApp {
             release: p.release.get(),
             colour: p.colour.get(),
             octave: p.octave.load(Ordering::Relaxed),
+            root: Some(p.root_note.load(Ordering::Relaxed)),
+            scale: Some(p.scale_type.load(Ordering::Relaxed)),
+            poly: Some(p.poly_mode.load(Ordering::Relaxed)),
+            arp_on: Some(p.arp.enabled.load(Ordering::Relaxed)),
+            arp_rate: Some(p.arp.rate_hz.get()),
+            arp_pattern: Some(p.arp.pattern.load(Ordering::Relaxed)),
+            sevenths: Some(self.expr.sevenths),
         }
     }
 
@@ -1457,6 +1468,13 @@ impl PlaitsApp {
         p.release.set(m.release);
         p.colour.set(m.colour);
         p.octave.store(m.octave, Ordering::Relaxed);
+        if let Some(x) = m.root { p.root_note.store(x % 12, Ordering::Relaxed); }
+        if let Some(x) = m.scale { p.scale_type.store(x % SCALE_TYPES.len() as u32, Ordering::Relaxed); }
+        if let Some(x) = m.poly { p.poly_mode.store(x, Ordering::Relaxed); }
+        if let Some(x) = m.arp_on { p.arp.enabled.store(x, Ordering::Relaxed); }
+        if let Some(x) = m.arp_rate { p.arp.rate_hz.set(x); }
+        if let Some(x) = m.arp_pattern { p.arp.pattern.store(x % ARP_PATTERN_NAMES.len() as u32, Ordering::Relaxed); }
+        if let Some(x) = m.sevenths { self.expr.sevenths = x; }
     }
 
     /// Pads (Notes / Chords layers), MIDI keyboard and the theremin hand
@@ -1469,6 +1487,7 @@ impl PlaitsApp {
         let root = p.root_note.load(Ordering::Relaxed) as i32;
         let scale = p.scale_type.load(Ordering::Relaxed) as usize;
 
+        self.chord_now = None;
         for i in 0..16 {
             if !input.grid[i] {
                 continue;
@@ -1481,6 +1500,7 @@ impl PlaitsApp {
                 }
                 Some(LAYER_CHORDS) => {
                     let notes = play::chord_notes(rank, scale, root, BASE_NOTE + octave * 12, self.expr.sevenths);
+                    self.chord_now = Some(Self::chord_symbol(&notes));
                     for (j, n) in notes.into_iter().enumerate() {
                         wanted.push((KeySrc::Pad(i as u8, j as u8), n.clamp(NOTE_MIN, NOTE_MAX) as f32, 1.0));
                     }
@@ -1582,6 +1602,25 @@ impl PlaitsApp {
         }
     }
 
+    /// "Am", "G7", "Bdim": the root's name (no octave) plus the quality of
+    /// the notes themselves.
+    fn chord_symbol(notes: &[i32]) -> String {
+        let name = note_name(notes[0]);
+        let pc = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '-');
+        format!("{}{}", pc, play::chord_quality(notes))
+    }
+
+    /// The Chords layer's big label: the chord under the fingers, else the
+    /// key the pads are in.
+    fn chord_title(&self) -> String {
+        if let Some(c) = &self.chord_now {
+            return c.clone();
+        }
+        let p = &self.params;
+        let scale = SCALE_TYPES[p.scale_type.load(Ordering::Relaxed) as usize % SCALE_TYPES.len()].0;
+        format!("{} {}", ROOT_NAMES[p.root_note.load(Ordering::Relaxed) as usize % 12], scale)
+    }
+
     /// Notes actually sounding: in Mono only the newest held note plays.
     fn sounding_names(&self, max: usize) -> Vec<String> {
         if self.params.slot_mode.load(Ordering::Relaxed) {
@@ -1665,15 +1704,18 @@ impl PlayHost for PlaitsApp {
         let pitch = self.params.perf[5].get();
         if pitch.abs() > 0.05 { format!("{line} {pitch:+.1}st") } else { line }
     }
+    /// On Chords the D-pad's left/right steps the key's root, and (after
+    /// SELECT) its scale -- the chord changes without leaving play.
+    fn kit_layer_dials(&self, layer: u8) -> Option<[usize; 2]> {
+        (layer == LAYER_CHORDS).then_some([10, 11])
+    }
     fn kit_pad_label(&self, layer: u8, pad: usize) -> String {
         let p = &self.params;
         let rank = pad_rank(pad as i32);
         if layer == LAYER_CHORDS {
             let octave = p.octave.load(Ordering::Relaxed);
             let n = play::chord_notes(rank, p.scale_type.load(Ordering::Relaxed) as usize, p.root_note.load(Ordering::Relaxed) as i32, BASE_NOTE + octave * 12, self.expr.sevenths);
-            let name = note_name(n[0]);
-            let pc = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '-');
-            format!("{}{}", pc, if n.len() > 1 && n[1] - n[0] == 3 { "m" } else { "" })
+            Self::chord_symbol(&n)
         } else {
             note_name(p.note_for(rank))
         }
@@ -1788,6 +1830,13 @@ impl App for PlaitsApp {
         if let Some(col) = self.play_column() {
             let (bank, led) = self.engine_bank_and_led();
             let (peak, _rms) = self.level_meters();
+            let chords = col.layer == "CHORDS";
+            let (kicker, title) = if chords {
+                let size = if self.expr.sevenths { "7THS" } else { "TRIADS" };
+                (format!("CHORDS \u{B7} {} \u{B7} {}", size, self.engine_name().to_uppercase()), self.chord_title())
+            } else {
+                (format!("MACRO OSCILLATOR \u{B7} BANK {}", bank + 1), self.engine_name().to_string())
+            };
             // Eight engine LEDs, coloured by bank as on the module.
             let bank_color = [0x2ee66bu32, 0xffa21f, 0xff4a3a][bank % 3];
             return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
@@ -1798,8 +1847,8 @@ impl App for PlaitsApp {
                 curve: Vec::new(),
                 curve_hi: [-1.0, -1.0],
                 extras: Vec::new(),
-                kicker: format!("MACRO OSCILLATOR \u{B7} BANK {}", bank + 1),
-                title: self.engine_name().to_string(),
+                kicker,
+                title,
                 layer: col.layer,
                 trace: crate::app::resample_trace(&self.waveform_samples(), 240),
                 tag_left: format!("ENGINE {} / {}", bank * BANK_SIZE + led + 1, ENGINE_NAMES.len()),
@@ -1813,6 +1862,15 @@ impl App for PlaitsApp {
         }
         // The R1 menu is for functionality only: no visualiser beside it.
         crate::app::SlintExtra::None
+    }
+
+    /// Leaving the app lets go of every held note, peek and half-made
+    /// moment, so nothing keeps sounding or fires on return.
+    fn on_exit(&mut self) {
+        let mut kit = std::mem::take(&mut self.kit);
+        kit.release_all(self);
+        self.kit = kit;
+        self.play_notes(&Input::default(), None);
     }
 
     fn tick(&mut self, input: &Input) {
@@ -1989,7 +2047,7 @@ impl App for PlaitsApp {
         }
 
         let hint = if !self.kit.menu {
-            "L/R: dial (SELECT: next)   F2: pads   L1: peek controls   R1: menu   stick-click: keep".to_string()
+            "◀▶ DIAL · L1: PEEK CONTROLS · R1 MENU · STICK-CLICK: KEEP".to_string()
         } else { match rows.get(self.list.selected) {
             Some(Row::Group(_)) | Some(Row::ModSlot(_)) => "up/down: browse   SELECT: expand/collapse".to_string(),
             Some(Row::Leaf(sel)) => format!("left/right: change {}   hold SELECT: reset", self.leaf_name(*sel)),
@@ -2763,6 +2821,239 @@ mod tests {
                 enc.write_header().unwrap().write_image_data(&rgb).unwrap();
             }
         }
+    }
+
+    /// Goes to layer `label` with F2.
+    fn go_to_layer(a: &mut PlaitsApp, label: &str) {
+        for _ in 0..4 {
+            if a.grid_mode_label() == Some(label) {
+                return;
+            }
+            a.toggle_grid_mode();
+        }
+        panic!("no layer {label}");
+    }
+
+    /// Holds a Moments pad long enough to store, then lets go.
+    fn store_moment(a: &mut PlaitsApp, pad_index: usize) {
+        a.tick(&pad(pad_index));
+        std::thread::sleep(std::time::Duration::from_secs_f32(crate::app::play_kit::STORE_HOLD_S + 0.05));
+        a.tick(&pad(pad_index));
+        a.tick(&Input::default());
+    }
+
+    fn all_norms(a: &PlaitsApp) -> Vec<Option<f32>> {
+        (0..16).map(|i| a.kit_norm(i)).collect()
+    }
+
+    #[test]
+    fn a_recalled_moment_restores_every_control_exactly() {
+        let mut a = app();
+        // A sound unlike the defaults on all sixteen controls (plus 7ths).
+        let first: [f32; 16] = [0.9, 0.2, 0.7, 0.35, 0.6, 0.15, 0.8, 0.45, 0.6, 0.75, 0.4, 0.3, 1.0, 1.0, 0.6, 0.5];
+        for (i, v) in first.iter().enumerate() {
+            a.kit_set_norm(i, *v);
+        }
+        a.expr.sevenths = true;
+        let before = all_norms(&a);
+        go_to_layer(&mut a, "MOMENTS");
+        store_moment(&mut a, LOWEST_PAD + 1);
+        assert!(a.kit.moment(1).is_some());
+        // Wreck every control, then recall.
+        for i in 0..16 {
+            a.kit_set_norm(i, 1.0 - first[i]);
+        }
+        a.expr.sevenths = false;
+        assert_ne!(all_norms(&a), before);
+        a.tick(&pad(LOWEST_PAD + 1));
+        a.tick(&Input::default());
+        assert_eq!(all_norms(&a), before, "every control is back where it was stored");
+        assert!(a.expr.sevenths, "and so is the chord size");
+        // The on-screen values follow the recall (they are read from the same state).
+        assert_eq!(a.kit_value(10), a.leaf_value(Selection::RootNote));
+    }
+
+    #[test]
+    fn moments_are_kept_in_plaits_own_folder_and_survive_a_restart() {
+        assert_eq!(kit_config().app_id, "plaits");
+        let dir = std::env::temp_dir().join(format!("portamax-moments-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::env::set_var("PORTAMAX_SAVES_DIR", &dir);
+        let mut a = app();
+        a.kit = PlayKit::new(kit_config(), true);
+        a.params.timbre.set(0.77);
+        go_to_layer(&mut a, "MOMENTS");
+        store_moment(&mut a, LOWEST_PAD);
+        assert!(dir.join("plaits").join("moments.json").exists(), "saved under this app's folder");
+        let mut b = app();
+        b.kit = PlayKit::new(kit_config(), true);
+        std::env::remove_var("PORTAMAX_SAVES_DIR");
+        std::fs::remove_dir_all(&dir).ok();
+        go_to_layer(&mut b, "MOMENTS");
+        b.params.timbre.set(0.1);
+        b.tick(&pad(LOWEST_PAD));
+        b.tick(&Input::default());
+        assert!((b.params.timbre.get() - 0.77).abs() < 1e-4, "recalled after a restart");
+    }
+
+    #[test]
+    fn a_pad_still_down_from_the_layer_before_does_not_fire_a_moment() {
+        let mut a = app();
+        go_to_layer(&mut a, "MOMENTS");
+        a.params.engine.store(13, Ordering::Relaxed);
+        store_moment(&mut a, LOWEST_PAD);
+        a.params.engine.store(2, Ordering::Relaxed);
+        go_to_layer(&mut a, "CONTROLS");
+        a.tick(&pad(LOWEST_PAD)); // held on Controls
+        go_to_layer(&mut a, "MOMENTS"); // F2 with the pad still down
+        a.tick(&pad(LOWEST_PAD));
+        a.tick(&Input::default()); // let go
+        assert_eq!(a.params.engine.load(Ordering::Relaxed), 2, "letting go of a pad that began elsewhere recalls nothing");
+    }
+
+    /// The intervals a chord symbol suffix promises.
+    fn quality_intervals(q: &str) -> Vec<i32> {
+        match q {
+            "" => vec![0, 4, 7],
+            "m" => vec![0, 3, 7],
+            "dim" => vec![0, 3, 6],
+            "aug" => vec![0, 4, 8],
+            "7" => vec![0, 4, 7, 10],
+            "maj7" => vec![0, 4, 7, 11],
+            "m7" => vec![0, 3, 7, 10],
+            "mMaj7" => vec![0, 3, 7, 11],
+            "m7b5" => vec![0, 3, 6, 10],
+            "dim7" => vec![0, 3, 6, 9],
+            "augM7" => vec![0, 4, 8, 11],
+            "aug7" => vec![0, 4, 8, 10],
+            other => panic!("unknown quality {other:?}"),
+        }
+    }
+
+    #[test]
+    fn every_chord_pad_plays_the_chord_it_is_labelled() {
+        let mut a = app();
+        go_to_layer(&mut a, "CHORDS");
+        let mut checked = 0;
+        for sevenths in [false, true] {
+            a.expr.sevenths = sevenths;
+            for scale in 0..SCALE_TYPES.len() as u32 {
+                for root in [0u32, 5, 9, 11] {
+                    a.params.scale_type.store(scale, Ordering::Relaxed);
+                    a.params.root_note.store(root, Ordering::Relaxed);
+                    for pad_index in 0..16 {
+                        a.tick(&pad(pad_index));
+                        let label = a.kit_pad_label(LAYER_CHORDS, pad_index);
+                        let mut notes: Vec<i32> = a.voices.slots.iter().filter(|v| v.gate).map(|v| v.note.round() as i32).collect();
+                        notes.sort();
+                        // pitch-class names are sharps ("C#"), so the root is one or two chars
+                        let split = if label.chars().nth(1) == Some('#') { 2 } else { 1 };
+                        let (name, quality) = label.split_at(split);
+                        let want = quality_intervals(quality);
+                        let got: Vec<i32> = notes.iter().map(|n| n - notes[0]).collect();
+                        let root_pc = ROOT_NAMES.iter().position(|r| *r == name).unwrap_or_else(|| panic!("root {name:?} in {label}"));
+                        assert_eq!(got, want, "pad {pad_index} labelled {label} (scale {scale}, root {root}, 7ths {sevenths}) plays {notes:?}");
+                        assert_eq!(notes[0].rem_euclid(12) as usize, root_pc, "pad {pad_index} labelled {label} sounds the wrong root");
+                        checked += 1;
+                        a.tick(&Input::default());
+                        assert_eq!(a.voices.sounding(), 0, "chord pad released");
+                    }
+                }
+            }
+        }
+        assert!(checked > 500);
+    }
+
+    #[test]
+    fn switching_layer_or_leaving_releases_every_note() {
+        let mut a = app();
+        let mut proc = a.audio_processor().unwrap();
+        // Notes held, F2 to Chords: the held pad now plays its chord, F2 on to Controls: silence.
+        a.tick(&pad(LOWEST_PAD));
+        assert_eq!(a.voices.sounding(), 1);
+        a.toggle_grid_mode();
+        a.tick(&pad(LOWEST_PAD));
+        assert_eq!(a.voices.sounding(), 3);
+        a.toggle_grid_mode();
+        a.tick(&pad(LOWEST_PAD));
+        assert_eq!(a.voices.sounding(), 0, "a kit layer never plays notes");
+        assert!(!a.params.gate.load(Ordering::Relaxed));
+        assert!(a.params.slots.lock().unwrap().iter().all(|s| !s.2), "no gated voice left for the audio thread");
+        assert!(a.params.held.lock().unwrap().iter().all(|h| !h));
+        assert!(render(&mut proc, 400) < 0.001);
+        // Leaving the app with a chord held lets go as well.
+        go_to_layer(&mut a, "CHORDS");
+        a.tick(&pad(LOWEST_PAD + 2));
+        assert_eq!(a.voices.sounding(), 3);
+        a.on_exit();
+        assert_eq!(a.voices.sounding(), 0);
+        assert!(a.params.slots.lock().unwrap().iter().all(|s| !s.2));
+        assert!(render(&mut proc, 400) < 0.001, "nothing hangs after leaving");
+    }
+
+    #[test]
+    fn dpad_steps_the_chord_root_and_quality_without_leaving_play() {
+        let mut a = app();
+        let step = |a: &mut PlaitsApp, d: i32| a.tick(&Input { nav_x: d, knob2: d, ..Default::default() });
+        // On Notes the D-pad still turns the hero dial, never the key.
+        let root0 = a.params.root_note.load(Ordering::Relaxed);
+        let harm0 = a.params.harmonics.get();
+        step(&mut a, 1);
+        assert_eq!(a.params.root_note.load(Ordering::Relaxed), root0);
+        assert_ne!(a.params.harmonics.get(), harm0);
+
+        go_to_layer(&mut a, "CHORDS");
+        a.params.root_note.store(0, Ordering::Relaxed);
+        a.params.scale_type.store(1, Ordering::Relaxed); // major
+        let harm = a.params.harmonics.get();
+        a.tick(&Input::default());
+        let col = a.play_column().unwrap();
+        assert_eq!(col.dials.len(), 2);
+        assert_eq!(col.dials[0].label, "Root");
+        assert_eq!(col.dials[1].label, "Scale");
+        assert_eq!(a.kit_pad_label(LAYER_CHORDS, LOWEST_PAD), "C");
+        step(&mut a, 1);
+        assert_eq!(a.params.root_note.load(Ordering::Relaxed), 1, "right = next root");
+        assert_eq!(a.kit_pad_label(LAYER_CHORDS, LOWEST_PAD), "C#", "the pad is relabelled at once");
+        step(&mut a, -1);
+        step(&mut a, -1);
+        assert_eq!(a.params.root_note.load(Ordering::Relaxed), 11, "wraps round");
+        assert_eq!(a.params.harmonics.get(), harm, "the sound is untouched");
+        // SELECT swaps to the quality (scale).
+        a.tick(&Input { knob1_press: true, ..Default::default() });
+        step(&mut a, 1);
+        assert_eq!(a.params.scale_type.load(Ordering::Relaxed), 2);
+        assert_eq!(a.params.root_note.load(Ordering::Relaxed), 11);
+        // The label names the chord under the fingers, else the key.
+        let title = |a: &mut PlaitsApp| match a.slint_extra() {
+            crate::app::SlintExtra::Rove(r) => r.title,
+            _ => panic!("play view is the Rove screen"),
+        };
+        a.params.root_note.store(9, Ordering::Relaxed);
+        a.params.scale_type.store(1, Ordering::Relaxed);
+        a.tick(&Input::default());
+        assert!(title(&mut a).starts_with("A "), "the key when nothing is held: {}", title(&mut a));
+        a.tick(&pad(LOWEST_PAD));
+        assert_eq!(title(&mut a), "A");
+        a.tick(&pad(LOWEST_PAD + 1)); // second degree of A major: B minor
+        assert_eq!(title(&mut a), "Bm");
+        // Still in play, still on the Chords layer.
+        assert_eq!(a.grid_mode_label(), Some("CHORDS"));
+        assert!(a.play_column().is_some());
+    }
+
+    #[test]
+    fn octave_stays_in_the_range_the_dial_and_moments_use() {
+        let mut a = app();
+        for _ in 0..10 {
+            a.edit(Selection::Octave, 1);
+        }
+        assert_eq!(a.params.octave.load(Ordering::Relaxed), 4);
+        assert_eq!(a.kit_norm(9), Some(1.0));
+        for _ in 0..20 {
+            a.edit(Selection::Octave, -1);
+        }
+        assert_eq!(a.kit_norm(9), Some(0.0));
     }
 
     #[test]

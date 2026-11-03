@@ -212,7 +212,7 @@ impl Module for Streams {
     }
 
     fn hint(&self) -> &'static str {
-        "pads: excite gates (lower A, upper B)   L/R: dial   U/D: function A   R1: menu (sources, outputs)"
+        "PADS EXCITE (LOWER A, UPPER B) \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} \u{2191}\u{2193} FUNCTION \u{B7} R1 MENU"
     }
 }
 

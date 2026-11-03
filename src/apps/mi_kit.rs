@@ -722,7 +722,7 @@ pub trait Module: 'static {
     }
     fn toggle_running(&mut self) {}
     fn hint(&self) -> &'static str {
-        "L/R: dial (SELECT: next)   F2: pads   R1: menu"
+        "\u{25C0}\u{25B6} DIAL \u{B7} R1 MENU"
     }
     /// Whether the screen's graph shows the last two seconds (an envelope or
     /// LFO output) instead of a scope of the waveform.

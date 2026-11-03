@@ -1535,7 +1535,7 @@ impl App for VoltageApp {
         self.draw_lfo_panel(fb, panels[3].0, panels[3].1, panel_w, panel_h, accent, dim);
 
         let hint = match rows.get(self.list.selected) {
-            _ if !self.kit.menu => "L/R: dial (SELECT: next)   U/D: octave   F2: pads   F3: arp   R1: menu".to_string(),
+            _ if !self.kit.menu => "◀▶ DIAL · ▲▼ OCTAVE · R1 MENU".to_string(),
             Some(Row::Group(_)) => "up/down: browse   SELECT: expand/collapse".to_string(),
             Some(Row::Leaf(Selection::PresetSlot)) => "left/right: browse and load   hold SELECT: undo edits".to_string(),
             Some(Row::Leaf(Selection::PresetSave)) => "left/right: pick slot   SELECT: save   hold SELECT: clear".to_string(),

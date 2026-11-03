@@ -3014,7 +3014,7 @@ impl TeletypeApp {
         }
         Text::new(&format!("delays {}  stack {}", view.delays, view.stack), Point::new(8, 262), small).draw(f).ok();
         Text::new("D-pad: caret and line   pads: type a word   SELECT: delete", Point::new(8, 300), small).draw(f).ok();
-        Text::new("F2: pad page   R1: menu   F3: metro on/off", Point::new(8, 314), small).draw(f).ok();
+        Text::new("R1: menu", Point::new(8, 314), small).draw(f).ok();
         Text::new("SCRIPTS page: pads 1-8 run scripts, EDIT< > picks one", Point::new(8, 328), small).draw(f).ok();
     }
 

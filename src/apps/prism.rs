@@ -1541,7 +1541,7 @@ impl App for PrismApp {
         Text::new(&caption, Point::new(380, 230), accent).draw(fb).ok();
 
         let hint = match rows.get(self.list.selected) {
-            _ if !self.kit.menu => "L/R: time/repeats   U/D: preset   F2: pads   F3: looper/sampler   R1: menu".to_string(),
+            _ if !self.kit.menu => "◀▶ TIME/REPEATS · ▲▼ PRESET · R1 MENU".to_string(),
             Some(Row::Group(_)) => "up/down: browse   SELECT: expand/collapse".to_string(),
             Some(Row::Leaf(Selection::UserPreset(_))) => "left/right: save one way, load the other   hold SELECT: clear".to_string(),
             Some(Row::Leaf(sel)) => format!("left/right: change {}   hold SELECT: reset", self.leaf_name(*sel)),

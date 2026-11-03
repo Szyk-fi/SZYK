@@ -9,6 +9,7 @@ export struct MapBox {
     x: length,
     y: length,
     sel: bool,
+    focus: bool,
     // Bits: 1 audio, 2 notes, 4 modulation.
     ins: int,
     outs: int,
@@ -21,6 +22,10 @@ export struct MapCable {
     label: string,
     mx: length,
     my: length,
+    // Three pulses riding the cable (positions) and how bright they are:
+    // 0 = nothing is flowing. Pulse speed is the signal's real activity.
+    p1x: length, p1y: length, p2x: length, p2y: length, p3x: length, p3y: length,
+    glow: float,
 }
 
 export struct MapRow {
@@ -29,6 +34,7 @@ export struct MapRow {
     label: string,
     value: string,
     linked: bool,
+    focus: bool,
 }
 
 component Pill inherits Rectangle {
@@ -55,6 +61,7 @@ export component MapPanel inherits Rectangle {
     in property <[MapRow]> zoom-rows;
     in property <string> choices-title: "";
     in property <[string]> choices;
+    in property <int> choice-focus: -1;
     in property <string> status: "";
     in property <color> ink: #FFFFFF;
     in property <color> accent: #FFDA8A;
@@ -65,6 +72,7 @@ export component MapPanel inherits Rectangle {
     callback tab-picked(int);
     callback new-patch();
     callback add-app();
+    callback rename();
     callback box-dragged(int, length, length);
     callback box-tapped(int);
     callback box-held(int);
@@ -86,6 +94,7 @@ export component MapPanel inherits Rectangle {
         for t[i] in root.tabs : Pill { text: t; on: i == root.tab-sel; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.tab-picked(i); } }
         Pill { text: "+ PATCH"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.new-patch(); } }
         Rectangle { horizontal-stretch: 1; }
+        Pill { text: "NAME"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.rename(); } }
         Pill { text: "+ ADD APP"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.add-app(); } }
     }
 
@@ -97,6 +106,15 @@ export component MapPanel inherits Rectangle {
             text: "Nothing here yet. Tap + ADD APP to put the apps you want on the map.";
             color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; width: 80%;
         }
+        // What the colours mean.
+        HorizontalLayout {
+            x: parent.width - self.preferred-width - 10px; y: parent.height - 20px; spacing: 12px; height: 16px;
+            for lg[k] in ["AUDIO", "NOTES", "MOD"] : HorizontalLayout {
+                spacing: 4px;
+                Rectangle { width: 8px; height: 8px; y: 4px; border-radius: 4px; background: root.kind-color(k); }
+                Text { text: lg; color: root.kind-color(k); font-family: "JetBrains Mono"; font-size: 10px; font-weight: 700; vertical-alignment: center; }
+            }
+        }
         for c[i] in root.cables : Path {
             x: 0px; y: 0px; width: 764px; height: 330px;
             viewbox-x: 0; viewbox-y: 0; viewbox-width: 764; viewbox-height: 330;
@@ -104,6 +122,13 @@ export component MapPanel inherits Rectangle {
             stroke: root.kind-color(c.kind);
             stroke-width: c.kind == 0 ? 3.5px : c.kind == 1 ? 2.5px : 2px;
             stroke-line-cap: round;
+        }
+        for c[i] in root.cables : Rectangle {
+            visible: c.glow > 0.02;
+            for px[k] in [c.p1x, c.p2x, c.p3x] : Rectangle {
+                x: px - 4px; y: (k == 0 ? c.p1y : k == 1 ? c.p2y : c.p3y) - 4px; width: 8px; height: 8px; border-radius: 4px;
+                background: root.kind-color(c.kind).with-alpha(c.glow);
+            }
         }
         for c[i] in root.cables : Rectangle {
             visible: c.label != "";
@@ -114,7 +139,7 @@ export component MapPanel inherits Rectangle {
         for b[i] in root.boxes : bx := Rectangle {
             x: b.x; y: b.y; width: 150px; height: 96px;
             border-radius: 6px; background: #0b0b0b;
-            border-width: b.sel ? 2px : 1.5px; border-color: b.sel ? root.accent : root.ink.with-alpha(0.4);
+            border-width: (b.sel || b.focus) ? 2px : 1.5px; border-color: (b.sel || b.focus) ? root.accent : root.ink.with-alpha(0.4);
             Rectangle {
                 y: 0px; height: 22px; border-radius: 6px; background: b.sel ? root.accent : root.ink.with-alpha(0.14);
                 Text { x: 10px; text: b.name; color: b.sel ? root.paper : root.ink; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; vertical-alignment: center; overflow: elide; width: parent.width - 20px; }
@@ -170,7 +195,7 @@ export component MapPanel inherits Rectangle {
             viewport-height: max(root.zoom-rows.length * 32px, self.height);
             for r[i] in root.zoom-rows : Rectangle {
                 y: i * 32px; height: 30px; width: parent.width; border-radius: 4px;
-                background: r.linked ? root.kind-color(r.kind).with-alpha(0.14) : root.ink.with-alpha(0.04);
+                background: r.focus ? root.accent.with-alpha(0.28) : r.linked ? root.kind-color(r.kind).with-alpha(0.14) : root.ink.with-alpha(0.04);
                 Rectangle { x: 10px; y: 10px; width: 10px; height: 10px; border-radius: 5px; background: r.input ? root.paper : root.kind-color(r.kind); border-width: 2px; border-color: root.kind-color(r.kind); }
                 Text { x: 30px; width: 40px; height: 30px; text: r.input ? "IN" : "OUT"; color: root.ink.with-alpha(0.5); font-family: "JetBrains Mono"; font-size: 10px; vertical-alignment: center; }
                 Text { x: 70px; width: 250px; height: 30px; text: r.label; color: root.ink; font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; overflow: elide; }
@@ -203,7 +228,7 @@ export component MapPanel inherits Rectangle {
             viewport-height: max(root.choices.length * 34px, self.height);
             if root.choices.length == 0 : Text { text: "Nothing on this map can feed that yet. Add an app that has outputs."; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 13px; wrap: word-wrap; width: 90%; }
             for c[i] in root.choices : Rectangle {
-                y: i * 34px; height: 32px; width: parent.width; border-radius: 4px; background: root.ink.with-alpha(0.07);
+                y: i * 34px; height: 32px; width: parent.width; border-radius: 4px; background: i == root.choice-focus ? root.accent.with-alpha(0.35) : root.ink.with-alpha(0.07);
                 Text { x: 14px; text: c; color: root.ink; font-family: "JetBrains Mono"; font-size: 14px; vertical-alignment: center; overflow: elide; width: parent.width - 28px; }
                 TouchArea { clicked => { root.choice-picked(i); } }
             }

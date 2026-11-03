@@ -1006,7 +1006,7 @@ impl App for Skins {
                 }
             }
         }
-        kit::footer(fb, "F2: view   pads 1-8 on SOUND pick a voice   F3/SELECT: play", panel, dim);
+        kit::footer(fb, "pads 1-8 on SOUND pick a voice   F3/SELECT: play", panel, dim);
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn crate::audio::AudioProcessor>> {

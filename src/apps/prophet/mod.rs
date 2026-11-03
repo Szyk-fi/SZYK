@@ -907,9 +907,9 @@ impl App for ProphetApp {
     }
     fn hint(&self) -> String {
         if self.menu {
-            "U/D ROW · L/R VALUE · OK RESET · L1 A/B · F2 SECTION · R1 BACK".into()
+            "↑↓ ROW · ◀▶ VALUE · L1 A/B · R1 BACK".into()
         } else {
-            "PADS PLAY · U/D ROW · L/R VALUE · L1 A/B · F2 SECTION · R1 MENU · F3 SEQUENCE".into()
+            "PADS PLAY · ↑↓ ROW · ◀▶ VALUE · L1 A/B · R1 MENU".into()
         }
     }
     fn tick(&mut self, input: &Input) {

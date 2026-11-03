@@ -2300,7 +2300,7 @@ impl KriaApp {
             }
         }
         let hint = match page {
-            P_TRIG => "pads: triggers   D-pad < >: track   F2: page   R1: menu   F3: play",
+            P_TRIG => "pads: triggers   D-pad < >: track   R1: menu",
             P_LOOP => "tap the first step, then the last   (applies to the last page edited)",
             P_TIME => "pad n: divide the clock by n   up/down: finer",
             P_PROB => "pad: 100 > 50 > 25 > 0 %   up/down: the selected step",

@@ -1331,13 +1331,13 @@ pub struct PlayColumn {
 /// named the same way and the lines can be checked against each other.
 pub mod hints {
     /// Launcher (and anything that lays apps out in a grid).
-    pub const HOME: &str = "\u{2191}\u{2193}\u{25C0}\u{25B6} BROWSE  \u{B7}  SELECT OPEN  \u{B7}  F2 CATEGORY";
+    pub const HOME: &str = "\u{2191}\u{2193}\u{25C0}\u{25B6} BROWSE \u{B7} SELECT OPEN";
     /// Any ordinary parameter list.
-    pub const LIST: &str = "\u{2191}\u{2193} ROW (HOLD: FASTER) \u{B7} L1 PAGE \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT OPEN \u{B7} HOLD SELECT RESET";
+    pub const LIST: &str = "\u{2191}\u{2193} ROW \u{B7} L1 PAGE \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT OPEN";
     /// A play app's full menu: same as a list, plus the way back.
-    pub const MENU_OF_PLAY_APP: &str = "\u{2191}\u{2193} ROW (HOLD: FASTER) \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT OPEN \u{B7} R1 PLAY VIEW";
-    const CONTROLS: &str = "PAD PICKS A DIAL  \u{B7}  WIGGLE STICK OR HAND TO BIND  \u{B7}  \u{25C0}\u{25B6} TURN  \u{B7}  R1 MENU";
-    const PLAYING: &str = "L1 + STICK SETS DIAL  \u{B7}  \u{25C0}\u{25B6} TURN  \u{B7}  F2 PAD LAYER  \u{B7}  R1 MENU";
+    pub const MENU_OF_PLAY_APP: &str = "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT OPEN \u{B7} R1 PLAY VIEW";
+    const CONTROLS: &str = "PAD PICKS A DIAL \u{B7} WIGGLE STICK OR HAND TO BIND \u{B7} \u{25C0}\u{25B6} TURN \u{B7} R1 MENU";
+    const PLAYING: &str = "L1 + STICK SETS DIAL \u{B7} \u{25C0}\u{25B6} TURN \u{B7} R1 MENU";
 
     /// The play view's line, by pad layer label.
     pub fn play(layer: &str) -> &'static str {

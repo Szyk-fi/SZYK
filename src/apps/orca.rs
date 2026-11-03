@@ -782,7 +782,7 @@ impl OrcaApp {
         Text::new(&format!("{} sent", self.p.notes_played.load(Ordering::Relaxed)), Point::new(x, 268), dim).draw(f).ok();
         Text::new("D-pad: cursor", Point::new(x, 292), dim).draw(f).ok();
         Text::new("pads: type  SELECT: erase", Point::new(x, 306), dim).draw(f).ok();
-        Text::new("F2: pad page  R1: menu", Point::new(x, 320), dim).draw(f).ok();
+        Text::new("R1: menu", Point::new(x, 320), dim).draw(f).ok();
     }
 }
 

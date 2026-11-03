@@ -25,6 +25,7 @@ mod audio_devices;
 mod clock;
 mod clouds_ffi;
 mod controller;
+mod contract;
 mod controller_map;
 mod display;
 #[cfg(target_os = "macos")]

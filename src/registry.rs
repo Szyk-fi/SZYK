@@ -334,6 +334,50 @@ pub(crate) mod manifest_contract_tests {
     /// on names, so two apps sharing one would share a slot), everything a
     /// manifest offers other apps is really declared, and every app can be
     /// entered, ticked, drawn and run without panicking or emitting NaN.
+    /// The control contract, held against every installed app with real
+    /// input: the hint line is one line and does not repeat the F bar, the app
+    /// draws something, and it answers the D-pad. Hard failures stop the suite;
+    /// the rest are printed so they can be worked down.
+    #[test]
+    fn every_installed_app_keeps_the_control_contract() {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests = crate::manifest::discover(dir);
+        let ctx = test_context(Arc::new(ModBus::new()));
+        let registry = Registry::new(ctx);
+        // The O&C apps hold a process-wide firmware slot while they exist, which
+        // their own tests need, so they are dropped before the long loop.
+        let mut apps: Vec<_> = manifests.iter().zip(registry.build(&manifests)).filter(|(m, _)| !m.id.starts_with("oc")).collect();
+        let mut hard = Vec::new();
+        let mut soft = Vec::new();
+        let mut fb = crate::display::FrameBuffer::new();
+        for (_, (name, app)) in apps.iter_mut() {
+            app.on_enter();
+            for _ in 0..5 { app.tick(&crate::app::Input::default()); }
+            app.draw(&mut fb);
+            let first = fb.panel_buffer().to_vec();
+            if !app.wants_fullscreen() {
+                if first.iter().all(|p| *p == first[0]) { hard.push(format!("{name}: draws a blank screen")); }
+                for p in crate::contract::hint_problems(&app.hint()) { soft.push(format!("{name}: {p}")); }
+                // The D-pad must do something visible within a few presses.
+                let mut moved = false;
+                for press in [(0, 1), (0, -1), (1, 0), (-1, 0)] {
+                    for _ in 0..3 {
+                        let input = crate::app::Input { navigation_steps: press.1, nav_x: press.0, knob2: press.0, ..Default::default() };
+                        app.tick(&input);
+                        app.draw(&mut fb);
+                        if fb.panel_buffer() != &first[..] { moved = true; }
+                    }
+                }
+                if !moved { soft.push(format!("{name}: the D-pad changes nothing on screen")); }
+            }
+            app.on_exit();
+        }
+        if !soft.is_empty() { eprintln!("CONTROL CONTRACT, to fix ({}):\n  {}", soft.len(), soft.join("\n  ")); }
+        assert!(hard.is_empty(), "apps that fail the control contract: {hard:?}");
+        let bad_hints: Vec<_> = soft.iter().filter(|s| s.contains("no hint line") || s.contains("repeats F") || s.contains("does not have")).collect();
+        assert!(bad_hints.is_empty(), "hints that break the contract: {bad_hints:#?}");
+    }
+
     #[test]
     fn every_installed_app_is_wired_up_and_runs() {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
@@ -594,8 +638,9 @@ pub(crate) mod manifest_contract_tests {
         // These keep Plays inside a group or a view of their own (a track, a
         // shape, the SETUP page, the PARAMS list) rather than at the top of a
         // flat menu, and Ledger's menu is the kit's control list, which has
-        // nowhere to insert rows. Their own tests cover them.
-        let nested = |n: &str| ["Anemone Shape", "Madness", "Norns", "Sequencer T", "Session ", "Ledger T"].iter().any(|p| n.starts_with(p));
+        // nowhere to insert rows. Chordsmith opens on its Chord, Type and Slot rows
+        // so a chord is one D-pad press away; Plays follows them. Their own tests cover them.
+        let nested = |n: &str| ["Anemone Shape", "Madness", "Norns", "Sequencer T", "Session ", "Ledger T", "Chordsmith"].iter().any(|p| n.starts_with(p));
         for (src, owner, route) in notes.sources() {
             if nested(&src) {
                 continue;

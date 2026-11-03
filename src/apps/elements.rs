@@ -229,7 +229,7 @@ impl Module for Elements {
     }
 
     fn hint(&self) -> &'static str {
-        "pads: play (hold to bow/blow)   L/R: dial   U/D: model   F2: pads   R1: menu"
+        "PADS PLAY (HOLD TO BOW/BLOW) \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} \u{2191}\u{2193} MODEL \u{B7} R1 MENU"
     }
 }
 

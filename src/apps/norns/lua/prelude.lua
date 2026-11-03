@@ -575,47 +575,183 @@ function midi.to_data(m)
   return {}
 end
 
--- grid: port 1 is ROVE's grid (on screen, and a real monome grid when
--- one is plugged in); ports 2-4 are empty, like unattached norns vports.
--- Coordinates are 1-based, levels 0-15. The host (host.rs) keeps the
--- picture and calls _px_grid_key / _px_grid_resize.
+-- grid: the norns grid API (norns/lib/core/grid.lua). Four vports; the one
+-- shared grid (ROVE's, on screen, or a real monome grid when one is plugged
+-- in) is device 1 and sits on the first free vport, so vport 1; ports 2-4
+-- stay empty, like unattached norns vports. connect() on an empty port
+-- returns that empty port, as on norns. Coordinates are 1-based, levels
+-- 0-15. The host (host.rs) keeps the picture and calls _px_grid_key,
+-- _px_grid_resize and, when the grid is swapped (a real one plugged or
+-- pulled), _px_grid_remove / _px_grid_add.
 grid = { vports = {}, devices = {} }
+
+-- luaL_checkinteger as norns' C side does it (numeric strings pass).
+local function gcheck(fname, n, v)
+  local x = tonumber(v)
+  if x == nil then
+    error(string.format("bad argument #%d to '%s' (number expected, got %s)", n, fname, type(v)), 3)
+  end
+  return x
+end
+
+local function grid_device(id, serial, name, cols, rows)
+  local d = { id = id, serial = serial, name = name, cols = cols, rows = rows,
+              dev = id, device = id, port = nil, key = nil, tilt = nil, remove = nil }
+  function d:led(x, y, val)
+    x = gcheck("grid_set_led", 2, x)
+    y = gcheck("grid_set_led", 3, y)
+    val = gcheck("grid_set_led", 4, val)
+    _px.grid_led(math.floor(x), math.floor(y), math.floor(val))
+  end
+  function d:all(val)
+    val = gcheck("grid_all_led", 2, val)
+    _px.grid_all(math.floor(val))
+  end
+  function d:refresh() _px.grid_refresh() end
+  function d:rotation(val)
+    val = gcheck("grid_set_rotation", 2, val)
+    self.cols, self.rows = _px.grid_rotation(math.floor(val))
+    local v = self.port and grid.vports[self.port]
+    if v then v.cols, v.rows = self.cols, self.rows end
+  end
+  -- brightness of the whole grid, 0-15; applied to what is shown.
+  function d:intensity(i)
+    i = gcheck("grid_set_intensity", 2, i)
+    _px.grid_intensity(math.floor(i))
+  end
+  -- ROVE's grid has no tilt sensor: accepted, nothing ever comes back.
+  function d:tilt_enable(id, val) end
+  return d
+end
+
 local function grid_vport(i)
-  local v = { name = "none", device = nil, cols = 0, rows = 0, port = i, key = nil }
-  function v:led(x, y, val) if self.device then _px.grid_led(x, y, val) end end
-  function v:all(val) if self.device then _px.grid_all(val) end end
-  function v:refresh() if self.device then _px.grid_refresh() end end
+  local v = { name = "none", device = nil, cols = 0, rows = 0, port = i,
+              key = nil, tilt = nil, add = nil, remove = nil }
+  function v:led(x, y, val) if self.device then self.device:led(x, y, val) end end
+  function v:all(val) if self.device then self.device:all(val) end end
+  function v:refresh() if self.device then self.device:refresh() end end
   function v:rotation(r)
     if self.device then
-      self.cols, self.rows = _px.grid_rotation(r)
-      self.device.cols, self.device.rows = self.cols, self.rows
+      self.device:rotation(r)
+      self.cols, self.rows = self.device.cols, self.device.rows
     end
   end
-  function v:intensity() end
-  function v:tilt_enable() end
+  function v:intensity(i) if self.device then self.device:intensity(i) end end
+  function v:tilt_enable(id, val) if self.device then self.device:tilt_enable(id, val) end end
   return v
 end
 for i = 1, 4 do grid.vports[i] = grid_vport(i) end
+
+local function sorted_devices()
+  local t = {}
+  for _, d in pairs(grid.devices) do t[#t + 1] = d end
+  table.sort(t, function(a, b) return a.id < b.id end)
+  return t
+end
+
+-- script callbacks: grid.add(dev) / grid.remove(dev) on connect/disconnect.
+grid.add = function(dev) print("grid added:", dev.id, dev.name, dev.serial) end
+grid.remove = function(dev) end
+
+function grid.list_devices()
+  local t = sorted_devices()
+  for _, d in ipairs(t) do print("grid:", d.id, d.name, d.serial, d.cols .. "x" .. d.rows) end
+  return t
+end
+
+-- puts devices on vports: gone devices free their port (vport.remove),
+-- new ones take the first free port (vport.add).
+function grid.update_devices()
+  for i = 1, 4 do
+    local v = grid.vports[i]
+    if v.device and grid.devices[v.device.id] ~= v.device then
+      v.device.port = nil
+      v.device, v.name, v.cols, v.rows = nil, "none", 0, 0
+      if v.remove then v.remove() end
+    end
+  end
+  for _, d in ipairs(sorted_devices()) do
+    local placed = false
+    for i = 1, 4 do
+      if grid.vports[i].device == d then d.port = i placed = true end
+    end
+    if not placed then
+      for i = 1, 4 do
+        local v = grid.vports[i]
+        if v.device == nil then
+          v.device, v.name, v.cols, v.rows = d, d.name, d.cols, d.rows
+          d.port = i
+          if v.add then v.add() end
+          break
+        end
+      end
+    end
+  end
+end
+
 function grid.connect(n)
-  local v = grid.vports[n or 1] or grid.vports[1]
-  if v.port == 1 and not v.device then
-    local cols, rows, name = _px.grid_connect()
-    local dev = { id = 1, serial = "portamax", name = name, cols = cols, rows = rows, port = 1 }
-    v.device, v.name, v.cols, v.rows = dev, name, cols, rows
-    grid.devices[1] = dev
+  n = n or 1
+  if n > 4 then n = 1 end
+  local v = grid.vports[n]
+  if v and v.device then
+    -- the shared grid learns a script wants it (and hands it the screen)
+    local cols, rows = _px.grid_connect()
+    v.device.cols, v.device.rows, v.cols, v.rows = cols, rows, cols, rows
   end
   return v
 end
+
+function grid.cleanup()
+  for i = 1, 4 do grid.vports[i].key = nil end
+  grid.add = function(dev) end
+  grid.remove = function(dev) end
+end
+
+-- a device arrives / leaves (host calls these; hotplug on norns).
+function _px_grid_add(id, serial, name, cols, rows)
+  local d = grid_device(id, serial, name, cols, rows)
+  grid.devices[id] = d
+  grid.update_devices()
+  if grid.add then grid.add(d) end
+end
+function _px_grid_remove(id)
+  local d = grid.devices[id]
+  if d then
+    if grid.remove then grid.remove(d) end
+    grid.devices[id] = nil
+    grid.update_devices()
+  end
+end
+-- unplug and plug the device again (what a replug does).
+function grid.reconnect()
+  for _, d in ipairs(sorted_devices()) do
+    _px_grid_remove(d.id)
+    _px_grid_add(d.id, d.serial, d.name, d.cols, d.rows)
+  end
+end
+
 function _px_grid_key(x, y, z)
-  local v = grid.vports[1]
-  if v.key then v.key(x, y, z) end
+  local d = grid.devices[1]
+  if not d then return end
+  if d.key then d.key(x, y, z) end
+  local v = d.port and grid.vports[d.port]
+  if v and v.key then v.key(x, y, z) end
 end
 function _px_grid_resize(cols, rows)
-  local v = grid.vports[1]
-  if v.device then
-    v.cols, v.rows = cols, rows
-    v.device.cols, v.device.rows = cols, rows
+  local d = grid.devices[1]
+  if d then
+    d.cols, d.rows = cols, rows
+    local v = d.port and grid.vports[d.port]
+    if v then v.cols, v.rows = cols, rows end
   end
+end
+
+-- the grid is there before the script runs, as at norns boot (no callbacks).
+do
+  local name, serial, cols, rows = _px.grid_info()
+  local d = grid_device(1, serial, name, cols, rows)
+  grid.devices[1] = d
+  grid.update_devices()
 end
 
 -- arc: port 1 is ROVE's arc (the Arc app on screen, and a real monome

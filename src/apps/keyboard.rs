@@ -1125,7 +1125,7 @@ impl App for KeyboardApp {
     }
 
     fn hint(&self) -> String {
-        "PADS PLAY \u{B7} \u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} F3 ARP".into()
+        "PADS PLAY \u{B7} \u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE".into()
     }
 
     fn on_exit(&mut self) {

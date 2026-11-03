@@ -886,7 +886,7 @@ impl App for LedgerApp {
                 let style = if *r == playing && self.p.is_running() { MonoTextStyle::new(&SPLEEN_6X12, ACCENT) } else { dim };
                 Text::new(&format!("{r:02} {text}"), Point::new(380, 52 + i as i32 * 16), style).draw(f).ok();
             }
-            Text::new("pads 1-8 mute, 9-16 moves   F3: play   R1: edit", Point::new(16, 340), dim).draw(f).ok();
+            Text::new("pads 1-8 mute, 9-16 moves   R1: edit", Point::new(16, 340), dim).draw(f).ok();
             return;
         }
         // the editor: 4 tracks across, rows down

@@ -974,7 +974,7 @@ impl App for PamsApp {
         .ok();
 
         let hint = match rows.get(self.list.selected) {
-            _ if !self.kit.menu => "L/R: dial (SELECT: next)   U/D: channel   F2: pads   F3: clock run/stop   R1: menu".to_string(),
+            _ if !self.kit.menu => "◀▶ DIAL · ▲▼ CHANNEL · R1 MENU".to_string(),
             Some(Row::Group(_)) => "up/down: browse   SELECT: expand/collapse".to_string(),
             Some(Row::Leaf(sel)) => format!("left/right: change {}   hold SELECT: reset", self.leaf_name(*sel)),
             None => String::new(),

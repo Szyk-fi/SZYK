@@ -330,7 +330,7 @@ impl Module for Stages {
     }
 
     fn hint(&self) -> &'static str {
-        "F3: run   pads: gate   L/R: dial   U/D: preset   R1: menu (segments, outputs)"
+        "PADS GATE \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} \u{2191}\u{2193} PRESET \u{B7} R1 MENU"
     }
 }
 

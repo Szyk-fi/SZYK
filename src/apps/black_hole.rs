@@ -893,7 +893,7 @@ impl App for BlackHoleApp {
         } else if let Some(col) = self.play_column() {
             let pal = kit::draw::Palette { bg: BLACK_HOLE_BG, ink: BLACK_HOLE_TITLE, accent: BLACK_HOLE_ACCENT, dim: BLACK_HOLE_DIM, faint: BLACK_HOLE_FAINT };
             kit::draw::column(fb, &col, 16, 44, 350, 290, pal);
-            Text::new("L/R: P1-P3/wet   U/D: algorithm   F2: pads   R1: menu", Point::new(16, HEIGHT as i32 - 10), dim).draw(fb).ok();
+            Text::new("L/R: P1-P3/wet   U/D: algorithm   R1: menu", Point::new(16, HEIGHT as i32 - 10), dim).draw(fb).ok();
         }
     }
 

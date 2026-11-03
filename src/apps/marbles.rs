@@ -243,7 +243,7 @@ impl Module for Marbles {
     }
 
     fn hint(&self) -> &'static str {
-        "F3: run   L/R: dial (SELECT: next)   U/D: t model   R1: menu (Plays, outputs)"
+        "\u{25C0}\u{25B6} DIAL \u{B7} \u{2191}\u{2193} T MODEL \u{B7} R1 MENU"
     }
 }
 
