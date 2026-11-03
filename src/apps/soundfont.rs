@@ -168,7 +168,9 @@ struct Shared {
     pan: AtomicF32,
     octave: AtomicI32,
     sustain: AtomicBool,
-    cv: [Arc<AtomicF32>; 3],
+    cv: [Arc<AtomicF32>; 2],
+    /// V/Oct, Trig and Level jacks (see `modbus::ModuleJacks`); the audio thread clones it.
+    jacks: crate::modbus::ModuleJacks,
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
     output: Arc<Mutex<Vec<f32>>>,
@@ -210,7 +212,8 @@ impl SoundFontApp {
                 pan: AtomicF32::new(0.5),
                 octave: AtomicI32::new(0),
                 sustain: AtomicBool::new(false),
-                cv: [mods.register(format!("{APP_NAME}: Level")), mods.register(format!("{APP_NAME}: Bend")), mods.register(format!("{APP_NAME}: Pan"))],
+                jacks: crate::modbus::ModuleJacks::register(&mods, APP_NAME, crate::modbus::jack::ALL),
+                cv: [mods.register(format!("{APP_NAME}: Bend")), mods.register(format!("{APP_NAME}: Pan"))],
                 mix_level,
                 ext_mix_level,
                 output,
@@ -237,13 +240,13 @@ impl SoundFontApp {
     }
 
     fn level(&self) -> f32 {
-        (self.p.level.get() + self.p.cv[0].get()).clamp(0.0, 1.0)
+        self.p.level.get().clamp(0.0, 1.0)
     }
     fn bend(&self) -> f32 {
-        (self.p.bend.get() + self.p.cv[1].get() * 2.0).clamp(-1.0, 1.0)
+        (self.p.bend.get() + self.p.cv[0].get() * 2.0).clamp(-1.0, 1.0)
     }
     fn pan(&self) -> f32 {
-        (self.p.pan.get() + self.p.cv[2].get()).clamp(0.0, 1.0)
+        (self.p.pan.get() + self.p.cv[1].get()).clamp(0.0, 1.0)
     }
 
     /// Loads the bank at `index` on this (UI) thread and queues it for the audio thread.
@@ -550,7 +553,7 @@ impl App for SoundFontApp {
             return None;
         }
         self.taken = true;
-        Some(Box::new(Processor { p: Arc::clone(&self.p), notes: Arc::clone(&self.keys.queue), bank: None, stash: None, buf: [0.0; CHUNK * 2], last_sustain: false }))
+        Some(Box::new(Processor { p: Arc::clone(&self.p), notes: Arc::clone(&self.keys.queue), bank: None, stash: None, buf: [0.0; CHUNK * 2], last_sustain: false, jacks: self.p.jacks.clone(), map: crate::modbus::NoteMap::new(), trig: crate::modbus::TrigNote::new() }))
     }
 }
 
@@ -562,6 +565,9 @@ struct Processor {
     stash: Option<Box<Bank>>,
     buf: [f32; CHUNK * 2],
     last_sustain: bool,
+    jacks: crate::modbus::ModuleJacks,
+    map: crate::modbus::NoteMap,
+    trig: crate::modbus::TrigNote,
 }
 
 // The bank is only ever touched from the audio thread once it is here.
@@ -615,19 +621,34 @@ impl AudioProcessor for Processor {
             bank.selected = want;
         }
         let octave = self.p.octave.load(Ordering::Relaxed);
+        // V/Oct is read as each note starts and the Trig jack plays the last key as a held note.
+        let fired = self.jacks.poll_trig();
+        let semis = self.jacks.semitones();
         while let Some(e) = self.notes.pop() {
-            let key = (e.note as i32 + octave * 12).clamp(0, 127);
+            let key = (e.note as i32 + octave * 12).clamp(0, 127) as u8;
             unsafe {
                 if e.velocity > 0 {
-                    tsf_channel_note_on(f, 0, key, e.velocity as f32 / 127.0);
+                    self.trig.played(key);
+                    tsf_channel_note_on(f, 0, self.map.on(key, semis) as c_int, e.velocity as f32 / 127.0);
                 } else {
-                    tsf_channel_note_off(f, 0, key);
+                    tsf_channel_note_off(f, 0, self.map.off(key) as c_int);
                 }
             }
         }
-        let level = (self.p.level.get() + self.p.cv[0].get()).clamp(0.0, 1.0);
-        let bend = (self.p.bend.get() + self.p.cv[1].get() * 2.0).clamp(-1.0, 1.0);
-        let pan = (self.p.pan.get() + self.p.cv[2].get()).clamp(0.0, 1.0);
+        for ev in self.trig.step(&self.jacks, fired, semis).into_iter().flatten() {
+            unsafe {
+                match ev {
+                    crate::modbus::NoteEdge::On(n) => {
+                        tsf_channel_note_on(f, 0, n as c_int, 100.0 / 127.0);
+                    }
+                    crate::modbus::NoteEdge::Off(n) => tsf_channel_note_off(f, 0, n as c_int),
+                }
+            }
+        }
+        // The Level jack is the voice's VCA: unpatched it is 1.0.
+        let level = self.p.level.get().clamp(0.0, 1.0) * self.jacks.level();
+        let bend = (self.p.bend.get() + self.p.cv[0].get() * 2.0).clamp(-1.0, 1.0);
+        let pan = (self.p.pan.get() + self.p.cv[1].get()).clamp(0.0, 1.0);
         let sustain = self.p.sustain.load(Ordering::Relaxed);
         unsafe {
             // Channel volume, not the global gain: the global gain only reaches
@@ -911,9 +932,56 @@ mod tests {
         let dir = dir_with_fonts(&[("a.sf2", 1)]);
         let modbus = Arc::new(ModBus::new());
         let a = SoundFontApp::with_dir(&dir, Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
-        for name in ["SoundFont: Level", "SoundFont: Bend", "SoundFont: Pan", "Mixer: SoundFont Level"] {
+        for name in ["SoundFont: V/Oct", "SoundFont: Trig", "SoundFont: Level", "SoundFont: Bend", "SoundFont: Pan", "Mixer: SoundFont Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
         assert!(a.play_column().is_some());
+    }
+
+    /// V/Oct, Trig and Level are real: they move the pitch, play the last key as a held note,
+    /// and close the voice.
+    #[test]
+    fn the_module_jacks_move_pitch_gate_the_voice_and_shape_its_level() {
+        let dir = dir_with_fonts(&[("a.sf2", 1)]);
+        let mk = || {
+            let modbus = Arc::new(ModBus::new());
+            let a = SoundFontApp::with_dir(&dir, Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+            (a, modbus)
+        };
+        let key = |on: bool| { let mut i = Input::default(); if on { i.midi_keys.0[69] = 100; } i };
+        let (mut a, _) = mk();
+        let mut p = a.audio_processor().unwrap();
+        a.tick(&key(true));
+        render(&mut p, 4);
+        let base = render(&mut p, 40);
+        let (base_rms, base_hz) = (rms(&base), hz(&base));
+        assert!(base_rms > 0.02 && (base_hz - 440.0).abs() < 8.0, "{base_rms} {base_hz}");
+        let (mut a, bus) = mk();
+        let mut p = a.audio_processor().unwrap();
+        bus.cv_write("SoundFont: Level", 0.0);
+        a.tick(&key(true));
+        render(&mut p, 10);
+        let shut = rms(&render(&mut p, 20));
+        assert!(shut < base_rms * 0.05, "Level 0 closes it: {shut} vs {base_rms}");
+        let (mut a, bus) = mk();
+        let mut p = a.audio_processor().unwrap();
+        bus.cv_write("SoundFont: V/Oct", 0.2);
+        a.tick(&key(true));
+        render(&mut p, 4);
+        let up = hz(&render(&mut p, 40));
+        assert!((up / base_hz - 2.0).abs() < 0.06, "{base_hz} Hz -> {up} Hz");
+        // A bare gate plays the last key (middle C = 60 by default; 261.6 Hz of this 440 Hz sample at A4).
+        let (mut a, bus) = mk();
+        let mut p = a.audio_processor().unwrap();
+        assert!(rms(&render(&mut p, 5)) < 1e-6);
+        bus.cv_write("SoundFont: Trig", 1.0);
+        render(&mut p, 4);
+        let held = render(&mut p, 40);
+        assert!(rms(&held) > 0.02, "a gate sounds ({})", rms(&held));
+        let want = 440.0 * 2f32.powf((60.0 - 69.0) / 12.0);
+        assert!((hz(&held) - want).abs() < 8.0, "the last key, middle C: {} vs {want}", hz(&held));
+        bus.cv_write("SoundFont: Trig", 0.0);
+        render(&mut p, 80);
+        assert!(rms(&render(&mut p, 10)) < 0.01, "and falling ends it");
     }
 }

@@ -1286,6 +1286,7 @@ struct Processor {
     master_prev: f32,
     l: Vec<f32>,
     r: Vec<f32>,
+    jacks: crate::modbus::ModuleJacks,
 }
 
 impl AudioProcessor for Processor {
@@ -1300,7 +1301,9 @@ impl AudioProcessor for Processor {
         if self.p.regen.swap(false, Ordering::Relaxed) {
             self.engine.comp.invalidate();
         }
-        if self.p.skip.swap(false, Ordering::Relaxed) && self.engine.running {
+        // Trig: a rising edge moves on to the next chord, like the skip button.
+        let trig = self.jacks.poll_trig();
+        if (self.p.skip.swap(false, Ordering::Relaxed) || trig) && self.engine.running {
             self.engine.timer = 0.0;
         }
         let frames = out.len() / channels;
@@ -1309,7 +1312,7 @@ impl AudioProcessor for Processor {
         self.engine.render(&patch, &mut self.l, &mut self.r);
 
         let master_level = self.p.vals[C_MASTER].get();
-        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * master_level * master_level * 2.0;
+        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * master_level * master_level * 2.0 * self.jacks.level();
         let from = self.master_prev;
         let step = (master - from) / frames.max(1) as f32;
         self.master_prev = master;
@@ -1400,6 +1403,8 @@ pub struct VistasApp {
     scape: usize,
     prev_grid: [bool; 16],
     prev_midi: Vec<u8>,
+    /// Trig (next chord) and Level jacks; no V/Oct, since chords come from the Root, not a played pitch.
+    jacks: crate::modbus::ModuleJacks,
     seen_gen: usize,
     hist: VecDeque<([u8; 6], usize, u8, u8)>,
     frame: u32,
@@ -1409,8 +1414,10 @@ impl VistasApp {
     pub fn new(sensitivity: Arc<AtomicF32>, nav: Arc<AtomicF32>, mods: Arc<ModBus>, bus: Arc<AudioBus>, mixer: Arc<MixerBus>) -> Self {
         let output = bus.register(APP_NAME);
         let (mix_level, ext_mix_level) = mixer.register(APP_NAME, &mods);
+        let jacks = crate::modbus::ModuleJacks::register(&mods, APP_NAME, crate::modbus::jack::TRIG | crate::modbus::jack::LEVEL);
         let cv: [Arc<AtomicF32>; 8] = std::array::from_fn(|i| mods.register(format!("{APP_NAME}: {}", CV_NAMES[i])));
         let mut app = Self {
+            jacks,
             p: Arc::new(Shared {
                 vals: std::array::from_fn(|i| AtomicF32::new(CTLS[i].default)),
                 cv,
@@ -1877,7 +1884,7 @@ impl App for VistasApp {
             return None;
         }
         self.taken = true;
-        Some(Box::new(Processor { p: Arc::clone(&self.p), engine: Engine::new(), master_prev: 0.0, l: Vec::new(), r: Vec::new() }))
+        Some(Box::new(Processor { p: Arc::clone(&self.p), engine: Engine::new(), master_prev: 0.0, l: Vec::new(), r: Vec::new(), jacks: self.jacks.clone() }))
     }
 }
 
@@ -1934,6 +1941,42 @@ mod tests {
         assert!(!view.grains.is_empty());assert!(view.grains.iter().all(|g|g[1]>0.&&g[1]<128.));
         assert!(view.level>0.);assert!(view.tag_right.contains("PLAYING"));
         assert_eq!(view.dials.len(),4);
+    }
+
+    #[test]
+    fn the_trig_and_level_jacks_skip_the_chord_and_shape_the_level() {
+        let mk = || {
+            let bus = Arc::new(ModBus::new());
+            let a = VistasApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&bus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+            (a, bus)
+        };
+        // Trig on a rising edge steps to the next chord, once per edge.
+        let (mut a, bus) = mk();
+        let mut p = a.audio_processor().unwrap();
+        play(&mut a);
+        render(&mut p, 1.0);
+        let g0 = a.p.chord_gen.load(Ordering::Relaxed);
+        render(&mut p, 1.0);
+        assert_eq!(a.p.chord_gen.load(Ordering::Relaxed), g0, "the scape holds its chord on its own");
+        bus.cv_write("Vistas: Trig", 1.0);
+        render(&mut p, 0.5);
+        let g1 = a.p.chord_gen.load(Ordering::Relaxed);
+        assert!(g1 > g0, "a trig moves on to the next chord ({g0} -> {g1})");
+        render(&mut p, 0.5);
+        assert_eq!(a.p.chord_gen.load(Ordering::Relaxed), g1, "and a held gate does not repeat it");
+        // Level is the master VCA.
+        let (mut a, _) = mk();
+        let mut p = a.audio_processor().unwrap();
+        play(&mut a);
+        render(&mut p, 2.0);
+        let full = rms(&render(&mut p, 2.0).0);
+        let (mut a, bus) = mk();
+        let mut p = a.audio_processor().unwrap();
+        bus.cv_write("Vistas: Level", 0.25);
+        play(&mut a);
+        render(&mut p, 2.0);
+        let low = rms(&render(&mut p, 2.0).0);
+        assert!(full > 0.003 && low < full * 0.6, "{low} vs {full}");
     }
 
     #[test]

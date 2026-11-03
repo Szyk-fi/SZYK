@@ -38,6 +38,7 @@ mod midi_map;
 mod mixer_bus;
 mod modbus;
 mod note_bus;
+mod player_bus;
 mod midi_devices;
 mod io_cards;
 #[allow(dead_code)] // used by the Slint front end (examples/)

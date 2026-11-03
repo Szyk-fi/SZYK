@@ -7,6 +7,8 @@ notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Vistas Level",
+    "Vistas: Trig",
+    "Vistas: Level",
     "Vistas: Variation",
     "Vistas: Complexity",
     "Vistas: Duration",

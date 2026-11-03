@@ -1,0 +1,32 @@
+id = "pads"
+name = "Pads"
+category = "cv"
+description = "The player's hands as a source: notes, V/Oct, gate, trig, each pad, joystick and both hand sensors."
+audio_outputs = []
+note_outputs = ["Pads"]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Pads: V/Oct",
+    "Pads: Gate",
+    "Pads: Trig",
+    "Pads: Pad 1",
+    "Pads: Pad 2",
+    "Pads: Pad 3",
+    "Pads: Pad 4",
+    "Pads: Pad 5",
+    "Pads: Pad 6",
+    "Pads: Pad 7",
+    "Pads: Pad 8",
+    "Pads: Pad 9",
+    "Pads: Pad 10",
+    "Pads: Pad 11",
+    "Pads: Pad 12",
+    "Pads: Pad 13",
+    "Pads: Pad 14",
+    "Pads: Pad 15",
+    "Pads: Pad 16",
+    "Pads: Joystick X",
+    "Pads: Joystick Y",
+    "Pads: Hand L",
+    "Pads: Hand R",
+]

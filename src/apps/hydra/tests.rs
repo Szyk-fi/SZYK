@@ -490,3 +490,54 @@ fn every_factory_preset_plays_finite_audio_at_a_similar_loudness() {
     assert!(quiet.len() <= 8, "too many quiet sounds: {quiet:?}");
     assert!(loud.is_empty(), "too loud: {loud:?}");
 }
+
+#[test]
+fn the_module_jacks_move_pitch_gate_the_voice_and_shape_its_level() {
+    use crate::modbus::jack_test_util::{fundamental, render, rms};
+    let mk = || {
+        let modbus = Arc::new(ModBus::new());
+        let mut a = HydraApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+        // A plain voice: one saw, no effects, so the pitch is easy to measure.
+        a.sh.params.set(P::Unison, 1.0);
+        a.sh.params.set(P::Rev_Mix, 0.0);
+        a.sh.params.set(P::Dly_Mix, 0.0);
+        a.sh.params.set(P::AmpA, 0.001);
+        a.sh.params.set(P::AmpS, 1.0);
+        a.sh.params.set(P::AmpR, 0.02);
+        (a, modbus)
+    };
+    let (mut a, _) = mk();
+    let mut p = a.audio_processor().unwrap();
+    a.tick(&keys(&[60]));
+    render(&mut p, 20);
+    let base = render(&mut p, 40);
+    let (base_rms, base_hz) = (rms(&base), fundamental(&base));
+    assert!(base_rms > 0.01, "{base_rms}");
+    // Level is the VCA.
+    let (mut a, bus) = mk();
+    let mut p = a.audio_processor().unwrap();
+    bus.cv_write("Hydra: Level", 0.0);
+    a.tick(&keys(&[60]));
+    render(&mut p, 20);
+    assert!(rms(&render(&mut p, 20)) < base_rms * 0.02, "Level 0 closes it");
+    // V/Oct moves the sounding note an octave per volt.
+    let (mut a, bus) = mk();
+    let mut p = a.audio_processor().unwrap();
+    a.tick(&keys(&[60]));
+    render(&mut p, 20);
+    bus.cv_write("Hydra: V/Oct", 0.2);
+    render(&mut p, 20);
+    let up = fundamental(&render(&mut p, 40));
+    assert!((up / base_hz - 2.0).abs() < 0.1, "{base_hz} Hz -> {up} Hz");
+    // A bare gate plays the last key and ends with the gate.
+    let (mut a, bus) = mk();
+    let mut p = a.audio_processor().unwrap();
+    assert!(rms(&render(&mut p, 10)) < 1e-4);
+    bus.cv_write("Hydra: Trig", 1.0);
+    render(&mut p, 10);
+    let held = render(&mut p, 40);
+    assert!(rms(&held) > base_rms * 0.3, "a gate sounds ({} vs {base_rms})", rms(&held));
+    bus.cv_write("Hydra: Trig", 0.0);
+    render(&mut p, 60);
+    assert!(rms(&render(&mut p, 10)) < base_rms * 0.05, "and falling ends it");
+}

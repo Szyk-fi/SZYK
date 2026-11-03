@@ -124,11 +124,15 @@ pub struct BebotApp {
     level: Arc<AtomicF32>,
     ext: Arc<AtomicF32>,
     output: Arc<Mutex<Vec<f32>>>,
+    /// V/Oct, Trig and Level jacks (see `modbus::ModuleJacks`).
+    jacks: crate::modbus::ModuleJacks,
 }
 impl BebotApp {
     pub fn new(bus: Arc<AudioBus>, mixer: Arc<MixerBus>, mods: Arc<ModBus>) -> Self {
         let (level, ext) = mixer.register(NAME, &mods);
+        let jacks = crate::modbus::ModuleJacks::register(&mods, NAME, crate::modbus::jack::ALL);
         Self {
+            jacks,
             shared: Arc::new(Mutex::new(Control::default())),
             state: Control::default(),
             pointer: None,
@@ -448,6 +452,7 @@ impl App for BebotApp {
             self.ext.clone(),
             self.output.clone(),
             self.peak.clone(),
+            self.jacks.clone(),
         )))
     }
     fn slint_extra(&mut self) -> SlintExtra {

@@ -138,6 +138,8 @@ pub fn standard_context(
     let mut ctx = AppContext::new();
     ctx.provide(devices).provide(modbus).provide(audio_bus).provide(mixer_bus).provide(prism_cc).provide(midi_map).provide(notes);
     ctx.provide(Arc::new(crate::studio_link::StudioLink::new()));
+    // The player's hands, published by the shell once per frame for the Pads node.
+    ctx.provide(Arc::new(crate::player_bus::PlayerBus::new()));
     ctx.provide_named("cutoff", cutoff)
         .provide_named("sensitivity", sensitivity)
         .provide_named("nav_speed", nav_speed)
@@ -388,6 +390,91 @@ pub(crate) mod manifest_contract_tests {
         let up = pitch(&mut apps, 0.2);
         let ratio = up / base;
         assert!((ratio - 2.0).abs() < 0.12, "+1 V is an octave: {base} Hz -> {up} Hz (x{ratio})");
+    }
+
+    /// The Pads node is a real source: its Notes cable follows the screen until it is rewired
+    /// (then it pins the pads to that instrument; cut, to nothing), and its gate, V/Oct and
+    /// envelope cables really play a voice through the patch map's own CV lanes.
+    #[test]
+    fn pads_through_an_adsr_play_a_voice_and_its_notes_cable_pins_cuts_and_follows() {
+        use crate::patch::{Link, Patch};
+        use crate::controller::performance::Target;
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| ["plaits", "pads", "adsr", "cv_tools"].contains(&m.id.as_str())).collect();
+        let modbus = Arc::new(ModBus::new());
+        let ctx = test_context(Arc::clone(&modbus));
+        let player = ctx.get::<crate::player_bus::PlayerBus>();
+        let w = crate::rig::Wiring { notes: ctx.get::<NoteBus>(), audio: ctx.get::<AudioBus>(), mixer: ctx.get::<MixerBus>(), modbus: Arc::clone(&modbus) };
+        let registry = Registry::new(ctx);
+        let mut apps = registry.build(&manifests);
+        let roles = crate::rig::Roles::new(manifests.clone());
+        let at = |apps: &Vec<(String, Box<dyn crate::app::App>)>, n: &str| apps.iter().position(|(name, _)| name == n).unwrap();
+        let (plaits, pads, adsr, cv) = (at(&apps, "Plaits"), at(&apps, "Pads"), at(&apps, "ADSR"), at(&apps, "CV Tools"));
+        let mut p = Patch::new("t");
+        for a in ["Pads", "ADSR", "Plaits", "CV Tools"] { p.add(a); }
+
+        // Out of the box the pads follow the screen: no pin, no cut.
+        assert_eq!(crate::apps::pads::cable_target(&w.notes, &apps), None);
+        // Cabled to Plaits they are pinned to it (the app the instrument belongs to).
+        p.link(Link::Notes { from: "Pads".into(), to: "Plaits".into() }, &mut apps, &roles, &w).expect("pads can play an instrument");
+        assert_eq!(crate::apps::pads::cable_target(&w.notes, &apps), Some(Target::Instrument(plaits)));
+        // Cut (the cable removed), they play nothing.
+        p.unlink(0, &mut apps, &w);
+        assert_eq!(crate::apps::pads::cable_target(&w.notes, &apps), Some(Target::Off));
+
+        // Gate -> Plaits Trig, Gate -> ADSR Gate, Envelope -> Plaits Level, V/Oct -> Plaits V/Oct.
+        let mut cable = |p: &mut Patch, apps: &mut Vec<(String, Box<dyn crate::app::App>)>, s: &str, t: &str| {
+            let depth = crate::patch_map::default_depth(t);
+            p.link(Link::Mod { source: s.into(), target: t.into(), depth, lane: 0 }, apps, &roles, &w).unwrap_or_else(|e| panic!("{s} -> {t}: {e}"));
+        };
+        cable(&mut p, &mut apps, "Pads: Gate", "Plaits: Trig");
+        cable(&mut p, &mut apps, "Pads: Gate", "ADSR: Gate");
+        cable(&mut p, &mut apps, "ADSR: Envelope", "Plaits: Level");
+        cable(&mut p, &mut apps, "Pads: V/Oct", "Plaits: V/Oct");
+        let mut procs: Vec<_> = [pads, adsr, cv, plaits].iter().map(|i| { apps[*i].1.on_enter(); apps[*i].1.audio_processor().unwrap() }).collect();
+        let key = |note: Option<usize>| { let mut i = crate::app::Input::default(); if let Some(n) = note { i.midi_keys.0[n] = 100; } player.publish(&i); };
+        let mut run = |note: Option<usize>, blocks: usize| -> Vec<(f32, f32, Vec<f32>)> {
+            let mut out = Vec::new();
+            for _ in 0..blocks {
+                key(note);
+                let mut voice = vec![0.0f32; 512];
+                for (n, pr) in procs.iter_mut().enumerate() {
+                    let mut buf = vec![0.0f32; 512];
+                    pr.process(&mut buf, 1, 48_000.0);
+                    if n == 3 { voice = buf; }
+                }
+                let rms = (voice.iter().map(|v| v * v).sum::<f32>() / voice.len() as f32).sqrt();
+                out.push((rms, modbus.peek_source(modbus.source_index("ADSR: Envelope").unwrap()), voice));
+            }
+            out
+        };
+        // No key: the envelope is shut and so is the voice, whatever Plaits would play.
+        let idle = run(None, 40);
+        let idle_rms = idle.iter().skip(10).map(|b| b.0).fold(0.0f32, f32::max);
+        // A key: the gate opens the ADSR, which opens Level; the voice sounds.
+        let held = run(Some(60), 300);
+        let env_peak = held.iter().map(|b| b.1).fold(0.0f32, f32::max);
+        let rms_peak = held.iter().map(|b| b.0).fold(0.0f32, f32::max);
+        assert!(env_peak > 0.6, "the ADSR follows the pads' gate ({env_peak})");
+        assert!(rms_peak > 0.02, "and the voice sounds ({rms_peak})");
+        assert!(idle_rms < rms_peak * 0.05, "with no key the voice is shut: {idle_rms} vs {rms_peak}");
+        // Let go: the release closes it.
+        let released = run(None, 400);
+        assert!(released.last().unwrap().0 < rms_peak * 0.1, "released: {}", released.last().unwrap().0);
+        // Pitch: middle C then the C above is an octave (V/Oct 0.0 then 0.2).
+        let pitch = |blocks: Vec<(f32, f32, Vec<f32>)>| -> f32 {
+            let all: Vec<f32> = blocks.iter().skip(20).flat_map(|b| b.2.iter().copied()).collect();
+            let n = 8192.min(all.len() - 2048);
+            let r: Vec<f32> = (0..1500).map(|lag| (0..n).map(|i| all[i] * all[i + lag]).sum::<f32>()).collect();
+            let best = r.iter().skip(40).cloned().fold(f32::MIN, f32::max);
+            let lag = (40..1500).find(|&l| r[l] > 0.9 * best && r[l] >= r[l - 1] && r[l] >= r[l + 1]).unwrap();
+            48_000.0 / lag as f32
+        };
+        let _ = run(None, 200);
+        let low = pitch(run(Some(60), 60));
+        let _ = run(None, 200);
+        let high = pitch(run(Some(72), 60));
+        assert!((high / low - 2.0).abs() < 0.12, "Pads V/Oct moves Plaits an octave: {low} Hz -> {high} Hz");
     }
 
     #[test]

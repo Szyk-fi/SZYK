@@ -46,6 +46,8 @@ pub struct Cv {
 pub struct Shared {
     pub params: Params,
     pub queue: Arc<NoteQueue>,
+    /// V/Oct, Trig and Level jacks (see `modbus::ModuleJacks`); the engine clones it.
+    pub jacks: crate::modbus::ModuleJacks,
     pub cv: Cv,
     pub mix_level: Arc<AtomicF32>,
     pub ext_mix_level: Arc<AtomicF32>,
@@ -98,11 +100,15 @@ pub struct Engine {
     rng: u32,
     scope_pos: usize,
     scope_buf: [f32; SCOPE_LEN],
+    jacks: crate::modbus::ModuleJacks,
+    trig: crate::modbus::TrigNote,
 }
 
 impl Engine {
     pub fn new(sh: Arc<Shared>) -> Self {
         Self {
+            jacks: sh.jacks.clone(),
+            trig: crate::modbus::TrigNote::new(),
             sh,
             voices: (0..MAX_VOICES).map(|i| Voice::new(0x1234_5678 ^ (i as u32).wrapping_mul(0x9E37_79B1))).collect(),
             fx: Fx::new(),
@@ -142,7 +148,7 @@ impl Engine {
         s[at(P::F2_Cut)] = (s[at(P::F2_Cut)] * (cv.cutoff2.get() * 5.0).exp2()).clamp(16.0, 22_000.0);
         s[at(P::F1_Res)] = (s[at(P::F1_Res)] + cv.reso.get()).clamp(0.0, 1.0);
         s[at(P::Drv_Amt)] = (s[at(P::Drv_Amt)] + cv.drive.get()).clamp(0.0, 1.0);
-        s[at(P::Tune)] += cv.pitch.get() * 1200.0;
+        s[at(P::Tune)] += cv.pitch.get() * 1200.0 + self.jacks.semitones() * 100.0;
         s[at(P::ModWheel)] = (s[at(P::ModWheel)] + cv.wheel.get()).clamp(0.0, 1.0);
         s[at(P::UniDetune)] = (s[at(P::UniDetune)] + cv.detune.get()).clamp(0.0, 1.0);
         s[at(P::Dly_Mix)] = (s[at(P::Dly_Mix)] + cv.delay.get()).clamp(0.0, 1.0);
@@ -557,9 +563,23 @@ impl AudioProcessor for Engine {
             }
         }
         let snap = self.snapshot();
+        // The Trig jack plays the last key as a held note (V/Oct moves every sounding note through Tune).
+        let fired = self.jacks.poll_trig();
         while let Some(e) = self.sh.queue.pop() {
+            if e.velocity > 0 {
+                self.trig.played(e.note);
+            }
             self.handle(e, &snap, rate);
         }
+        for ev in self.trig.step(&self.jacks, fired, 0.0).into_iter().flatten() {
+            let e = match ev {
+                crate::modbus::NoteEdge::On(n) => NoteEvent { note: n, velocity: 100 },
+                crate::modbus::NoteEdge::Off(n) => NoteEvent { note: n, velocity: 0 },
+            };
+            self.handle(e, &snap, rate);
+        }
+        // The Level jack is the voice's VCA, ramped across the block; unpatched it is 1.0.
+        let (gain_from, gain_to) = self.jacks.level_span();
         if snap[P::Hold as usize] < 0.5 && self.latched.iter().any(|&l| l) {
             self.release_latched(&snap, rate);
         }
@@ -586,8 +606,9 @@ impl AudioProcessor for Engine {
             }
             self.fx.process(&mut self.left[..n], &mut self.right[..n], &snap, rate);
             for k in 0..n {
-                let l = soft_clip(self.left[k] * level * 1.4);
-                let r = soft_clip(self.right[k] * level * 1.4);
+                let jack_gain = gain_from + (gain_to - gain_from) * ((done + k + 1) as f32 / frames.max(1) as f32);
+                let l = soft_clip(self.left[k] * level * jack_gain * 1.4);
+                let r = soft_clip(self.right[k] * level * jack_gain * 1.4);
                 let (l, r) = if l.is_finite() && r.is_finite() { (l, r) } else { (0.0, 0.0) };
                 peak = peak.max(l.abs()).max(r.abs());
                 let frame = &mut out[(done + k) * channels..(done + k + 1) * channels];

@@ -123,6 +123,8 @@ struct Params {
     ext_feedback: Arc<AtomicF32>,
     ext_reverb: Arc<AtomicF32>,
     ext_freeze: Arc<AtomicF32>,
+    /// "Clouds: Trig": a rising edge fires the engine's trigger, like the Trigger pad.
+    jacks: crate::modbus::ModuleJacks,
     monitor_history: Mutex<VecDeque<f32>>,
     /// The engine's live grains for the screen (count, grains), written by the audio thread with try_lock.
     grain_view: Mutex<(usize, [crate::clouds_ffi::GrainView; crate::clouds_ffi::MAX_GRAINS])>,
@@ -165,6 +167,7 @@ impl Params {
             ext_feedback: modbus.register("Clouds: Feedback"),
             ext_reverb: modbus.register("Clouds: Reverb"),
             ext_freeze: modbus.register("Clouds: Freeze Gate"),
+            jacks: crate::modbus::ModuleJacks::register(modbus, "Clouds", crate::modbus::jack::TRIG),
             monitor_history: Mutex::new(VecDeque::with_capacity(MONITOR_LEN)),
             grain_view: Mutex::new((0, [crate::clouds_ffi::GrainView::default(); crate::clouds_ffi::MAX_GRAINS])),
             bus_out: audio_bus.register("Clouds"),
@@ -686,6 +689,7 @@ impl App for CloudsApp {
             granulator: Granulator::new(),
             input_mono: Vec::new(),
             output_mono: Vec::new(),
+            jacks: self.params.jacks.clone(),
         }))
     }
 
@@ -768,6 +772,7 @@ struct CloudsProcessor {
     granulator: Granulator,
     input_mono: Vec<f32>,
     output_mono: Vec<f32>,
+    jacks: crate::modbus::ModuleJacks,
 }
 
 impl AudioProcessor for CloudsProcessor {
@@ -805,7 +810,7 @@ impl AudioProcessor for CloudsProcessor {
             feedback: (self.params.feedback.get() + self.params.ext_feedback.get()).clamp(0.0, 1.0),
             reverb: (self.params.reverb.get() + self.params.ext_reverb.get()).clamp(0.0, 1.0),
             freeze: self.params.freeze.load(Ordering::Relaxed) || self.params.ext_freeze.get() > 0.5,
-            trigger: self.params.trigger.swap(false, Ordering::Relaxed),
+            trigger: self.params.trigger.swap(false, Ordering::Relaxed) | self.jacks.poll_trig(),
         };
 
         self.output_mono.clear();
@@ -899,6 +904,33 @@ mod tests {
         assert!((app.params.pitch.get() - 12.0).abs() < 1e-3, "OCT UP = +12 st, got {}", app.params.pitch.get());
         app.tick(&Input::default());
         assert!(app.params.pitch.get().abs() < 1e-4, "back to the knob's pitch");
+    }
+
+    #[test]
+    fn the_trig_jack_changes_what_the_granulator_does() {
+        let run = |trig: bool| {
+            let modbus = Arc::new(ModBus::new());
+            let bus = Arc::new(AudioBus::new());
+            let src = bus.register("Src");
+            let mut app = CloudsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(6.0)), Arc::clone(&modbus), Arc::clone(&bus), Arc::new(MixerBus::new()));
+            app.params.dry_wet.set(1.0);
+            app.params.density.set(0.5);
+            app.params.input_levels[0].set(1.0);
+            let mut p = app.audio_processor().unwrap();
+            let mut out = Vec::new();
+            let mut buf = vec![0.0f32; 1024];
+            for i in 0..200 {
+                *src.lock().unwrap() = (0..512).map(|n| ((n + i * 512) as f32 * 0.07).sin() * 0.5).collect();
+                if trig {
+                    modbus.cv_write("Clouds: Trig", if i % 20 < 2 { 1.0 } else { 0.0 });
+                }
+                p.process(&mut buf, 2, 48_000.0);
+                out.extend(buf.iter().copied());
+            }
+            out.iter().map(|v| v * v).sum::<f32>() / out.len() as f32
+        };
+        let (quiet, struck) = (run(false), run(true));
+        assert!(struck > quiet * 1.5 + 1e-9, "trig edges fire grains: {quiet} vs {struck}");
     }
 
     #[test]

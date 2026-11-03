@@ -42,7 +42,7 @@ pub struct Ports {
 fn jack_rank(name: &str) -> u8 {
     match crate::modbus::split_name(name).1 {
         "V/Oct" => 0,
-        "Trig" | "Trig A" | "Trig B" => 1,
+        "Trig" | "Trig A" | "Trig B" | "Gate" => 1,
         "Level" => 2,
         _ => 3,
     }
@@ -124,7 +124,13 @@ pub struct CableView {
     pub mid: (f32, f32),
     /// Start and end of the curve: ax, ay, bx, by.
     pub ends: [f32; 4],
+    /// A default cable nobody made (drawn faint): it only becomes a real one
+    /// when the user edits it.
+    pub dim: bool,
 }
+
+/// The `link` number of the Pads node's default cable, which is no entry of the patch.
+pub const DEFAULT_LINK: usize = 100_000;
 
 /// The point `t` (0..1) of the way along the cable `bezier` draws.
 pub fn point_on(e: [f32; 4], t: f32) -> (f32, f32) {
@@ -155,9 +161,26 @@ pub fn cables(patch: &Patch) -> Vec<CableView> {
             Link::Mod { source, .. } => short(source, &l.from_app()),
             _ => String::new(),
         };
-        out.push(CableView { path: bezier(ax, ay, bx, by), kind: k as i32, label, link: i, mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by] });
+        out.push(CableView { path: bezier(ax, ay, bx, by), kind: k as i32, label, link: i, mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by], dim: false });
     }
     out
+}
+
+/// The one default cable the map draws without it being in the patch: a
+/// source that follows the screen (the Pads node), shown running to the
+/// instrument in focus. Only when both boxes are on the map and the source
+/// has no Notes cable of its own.
+pub fn follow_cable(patch: &Patch, source: &str, focus: Option<&str>) -> Option<CableView> {
+    let focus = focus.filter(|f| *f != source)?;
+    let place = |app: &str| patch.boxes.iter().find(|b| b.app == app);
+    let (a, b) = (place(source)?, place(focus)?);
+    if patch.links.iter().any(|l| matches!(l, Link::Notes { from, .. } if from == source)) {
+        return None;
+    }
+    let k = Kind::Notes;
+    let (ax, ay) = (a.x + BOX_W, a.y + kind_y(k));
+    let (bx, by) = (b.x, b.y + kind_y(k));
+    Some(CableView { path: bezier(ax, ay, bx, by), kind: k as i32, label: String::new(), link: DEFAULT_LINK, mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by], dim: true })
 }
 
 /// One line of a zoomed box.
@@ -465,5 +488,28 @@ mod plan_tests {
         assert!(matches!(plan(&b, 2, "Peaks", "Plaits"), Ok(Plan::Dials { targets, .. }) if targets.len() == 2));
         assert!(matches!(plan(&b, 2, "Peaks", "Clouds"), Ok(Plan::Link(Link::Mod { .. }))));
         assert!(plan(&b, 2, "Plaits", "Clouds").unwrap_err().contains("no modulation outputs"));
+    }
+
+    #[test]
+    fn the_pads_default_cable_is_drawn_dim_to_the_focused_instrument_until_a_real_one_replaces_it() {
+        let mut p = Patch::new("t");
+        for a in ["Pads", "Plaits"] { p.add(a); }
+        let c = follow_cable(&p, "Pads", Some("Plaits")).expect("both boxes are on the map");
+        assert!(c.dim && c.link == DEFAULT_LINK && c.kind == Kind::Notes as i32);
+        assert!(c.path.starts_with(&format!("M {:.1} ", p.boxes[0].x + BOX_W)));
+        assert!(cables(&p).is_empty(), "it is not one of the patch's own cables");
+        assert!(follow_cable(&p, "Pads", None).is_none(), "nothing in focus");
+        assert!(follow_cable(&p, "Pads", Some("Clouds")).is_none(), "focus is not on this map");
+        assert!(follow_cable(&p, "Pads", Some("Pads")).is_none());
+        p.links.push(Link::Notes { from: "Pads".into(), to: "Plaits".into() });
+        assert!(follow_cable(&p, "Pads", Some("Plaits")).is_none(), "a real cable replaces it");
+        assert!(cables(&p).iter().all(|c| !c.dim));
+    }
+
+    #[test]
+    fn gate_and_trig_jacks_start_at_full_depth_so_a_pad_gate_is_a_gate() {
+        assert_eq!(default_depth("ADSR: Gate"), 1.0);
+        assert_eq!(default_depth("ADSR: Trig"), 1.0);
+        assert_eq!(default_depth("ADSR: Attack"), 0.5);
     }
 }

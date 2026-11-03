@@ -248,6 +248,7 @@ impl HydraApp {
         let sh = Arc::new(Shared {
             params: Params::new(),
             queue,
+            jacks: crate::modbus::ModuleJacks::register(&mods, APP_NAME, crate::modbus::jack::ALL),
             cv: Cv {
                 cutoff: cv("Cutoff"),
                 cutoff2: cv("Ladder Cutoff"),

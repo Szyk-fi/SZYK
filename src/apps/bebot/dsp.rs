@@ -149,6 +149,9 @@ fn drive(x: f32, amount: f32) -> f32 {
 pub struct Processor {
     shared: Arc<Mutex<Control>>,
     state: Control,
+    /// The player's control as last published; `state` is this plus the jacks.
+    base: Control,
+    jacks: crate::modbus::ModuleJacks,
     voices: [Voice; 8],
     level: Arc<AtomicF32>,
     ext: Arc<AtomicF32>,
@@ -167,6 +170,7 @@ impl Processor {
         ext: Arc<AtomicF32>,
         output: Arc<Mutex<Vec<f32>>>,
         peak: Arc<AtomicF32>,
+        jacks: crate::modbus::ModuleJacks,
     ) -> Self {
         // Allocate for a 2 s delay up to 192 kHz, never in process().
         {
@@ -176,6 +180,8 @@ impl Processor {
         Self {
             shared,
             state: Control::default(),
+            base: Control::default(),
+            jacks,
             voices: [Voice::default(); 8],
             level,
             ext,
@@ -203,7 +209,18 @@ impl AudioProcessor for Processor {
             return;
         }
         if let Ok(c) = self.shared.try_lock() {
-            self.state = *c;
+            self.base = *c;
+        }
+        // Jacks on top of the player's control: V/Oct bends every voice (continuous,
+        // 1.0 = 60 semitones) and a high Trig gate holds voice 1 open.
+        self.state = self.base;
+        let semis = self.jacks.semitones();
+        for n in &mut self.state.notes {
+            *n += semis;
+        }
+        self.jacks.poll_trig();
+        if self.jacks.gate() {
+            self.state.gates[0] = 1.;
         }
         let p = self.state.patch.v;
         let coeff = |time: f32| 1. - (-1. / (sr * time)).exp();
@@ -227,7 +244,7 @@ impl AudioProcessor for Processor {
             correction: if p[2] > 0. { snapped - target } else { 0. },
             snapped,
         };
-        let target_gain = (self.level.get() + self.ext.get()).clamp(0., 2.);
+        let target_gain = (self.level.get() + self.ext.get()).clamp(0., 2.) * self.jacks.level();
         let gain_coef = coeff(0.01);
         let mut published = self.output.try_lock().ok();
         if let Some(b) = published.as_mut() {

@@ -1325,10 +1325,16 @@ pub struct Processor {
     clock: Arc<crate::clock::Clock>,
     tail: f32,
     level: f32,
+    jacks: crate::modbus::ModuleJacks,
+    trig: crate::modbus::TrigNote,
+    trig_key: Option<u8>,
 }
 impl Processor {
     pub fn new(shared: Arc<Shared>) -> Self {
         Self {
+            jacks: shared.jacks.clone(),
+            trig: crate::modbus::TrigNote::new(),
+            trig_key: None,
             shared,
             state: State::default(),
             layers: [Layer::new(), Layer::with_seed(16)],
@@ -1348,6 +1354,33 @@ impl AudioProcessor for Processor {
         }
         if let Ok(s) = self.shared.state.try_lock() {
             self.state = *s;
+        }
+        // Jacks: V/Oct transposes every held key by whole semitones (read per block, so a
+        // change restarts the held notes), Trig holds a key (middle C) while its gate is high.
+        let fired = self.jacks.poll_trig();
+        for e in self.trig.step(&self.jacks, fired, 0.0).into_iter().flatten() {
+            self.trig_key = match e {
+                crate::modbus::NoteEdge::On(n) => Some(n),
+                crate::modbus::NoteEdge::Off(_) => None,
+            };
+        }
+        if let Some(k) = self.trig_key {
+            self.state.notes[k as usize] = self.state.notes[k as usize].max(100);
+        }
+        let semis = self.jacks.semitones().round() as i32;
+        if semis != 0 {
+            let shift = |a: &[u8; 128]| {
+                let mut o = [0u8; 128];
+                for (n, &v) in a.iter().enumerate() {
+                    let t = n as i32 + semis;
+                    if v > 0 && (0..128).contains(&t) {
+                        o[t as usize] = v;
+                    }
+                }
+                o
+            };
+            self.state.notes = shift(&self.state.notes);
+            self.state.midi_notes = [shift(&self.state.midi_notes[0]), shift(&self.state.midi_notes[1])];
         }
         if self.generation != self.state.generation {
             for layer in &mut self.layers {
@@ -1388,7 +1421,7 @@ impl AudioProcessor for Processor {
         for l in &mut self.layers {
             l.count = count;
         }
-        let target = (self.shared.level.get() + self.shared.external.get()).clamp(0., 2.);
+        let target = (self.shared.level.get() + self.shared.external.get()).clamp(0., 2.) * self.jacks.level();
         let slew = 1. - (-1. / (sr * 0.01)).exp();
         let decay = (-1. / (sr * 0.8)).exp();
         let mut bus = self.shared.output.try_lock().ok();
@@ -1830,6 +1863,7 @@ mod behavior {
         let shared = Arc::new(Shared {
             state: Mutex::new(state),
             mods: (0..16).map(|_| Arc::new(AtomicF32::new(0.))).collect(),
+            jacks: crate::modbus::ModuleJacks::register(&crate::modbus::ModBus::new(), "Rev2", crate::modbus::jack::ALL),
             output: Arc::new(Mutex::new(Vec::with_capacity(256))),
             level: Arc::new(AtomicF32::new(level)),
             external: Arc::new(AtomicF32::new(0.)),

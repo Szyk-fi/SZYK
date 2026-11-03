@@ -295,13 +295,22 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,focus:false,ins:i,outs:o,sub:sub.into()};
     ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Marbles",30.,30.,false,4,7,"SEQUENCER"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());
     ui.set_map_cables(Rc::new(slint::VecModel::from(vec![
-        MapCable{path:"M 180.0 108.0 C 230.0 108.0 230.0 98.0 280.0 98.0".into(),kind:2,label:"X1".into(),mx:230.,my:103.,link:0,p1x:200.,p1y:106.,p2x:230.,p2y:103.,p3x:260.,p3y:100.,glow:1.},
-        MapCable{path:"M 430.0 58.0 C 475.0 58.0 475.0 98.0 520.0 98.0".into(),kind:0,label:"".into(),mx:475.,my:78.,link:1,p1x:450.,p1y:58.,p2x:475.,p2y:78.,p3x:500.,p3y:96.,glow:0.},
+        MapCable{path:"M 180.0 108.0 C 230.0 108.0 230.0 98.0 280.0 98.0".into(),kind:2,label:"X1".into(),mx:230.,my:103.,link:0,p1x:200.,p1y:106.,p2x:230.,p2y:103.,p3x:260.,p3y:100.,glow:1.,dim:false},
+        MapCable{path:"M 430.0 58.0 C 475.0 58.0 475.0 98.0 520.0 98.0".into(),kind:0,label:"".into(),mx:475.,my:78.,link:1,p1x:450.,p1y:58.,p2x:475.,p2y:78.,p3x:500.,p3y:96.,glow:0.,dim:false},
     ])).into());
     let tabp=Rc::new(std::cell::Cell::new(-1)); let sink=tabp.clone(); ui.on_map_tab_picked(move |i| sink.set(i));
     let bt=Rc::new(std::cell::Cell::new(-1)); let sink=bt.clone(); ui.on_map_box_tapped(move |i| sink.set(i));
     let dr=Rc::new(std::cell::Cell::new((-1,0.0f32,0.0f32))); let sink=dr.clone(); ui.on_map_box_dragged(move |i,dx,dy| sink.set((i,dx,dy)));
     draw(); save(window,directory,"patch-map",800,480);
+    // The Pads source node: its default Notes cable to the focused instrument is dimmed until edited.
+    let original_boxes=ui.get_map_boxes(); let original_cables=ui.get_map_cables();
+    ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Pads",30.,40.,false,0,23,"CV"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());
+    ui.set_map_cables(Rc::new(slint::VecModel::from(vec![
+        MapCable{path:"M 180.0 90.0 C 230.0 90.0 230.0 70.0 280.0 70.0".into(),kind:1,label:"".into(),mx:230.,my:80.,link:100000,p1x:200.,p1y:88.,p2x:230.,p2y:80.,p3x:260.,p3y:72.,glow:0.,dim:true},
+        MapCable{path:"M 430.0 58.0 C 475.0 58.0 475.0 98.0 520.0 98.0".into(),kind:0,label:"".into(),mx:475.,my:78.,link:1,p1x:450.,p1y:58.,p2x:475.,p2y:78.,p3x:500.,p3y:96.,glow:0.,dim:false},
+    ])).into());
+    draw(); save(window,directory,"patch-pads",800,480);
+    ui.set_map_boxes(original_boxes); ui.set_map_cables(original_cables);
     tap(60.,56.); assert_eq!(tabp.get(),0,"the first patch tab answers a tap");
     let mut hit=None; for y in (50..300).step_by(6) { bt.set(-1); tap(100.,y as f32); if bt.get()==0 { hit=Some(y); break; } }
     let by=hit.expect("a tap on the Marbles box opens it") as f32;

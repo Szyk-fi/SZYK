@@ -514,6 +514,89 @@ impl ModuleJacks {
     }
 }
 
+/// For voices that pitch a note when it starts (sample, FM-chip and wavetable
+/// engines): V/Oct is read at the moment the note begins, as the sample-per-key
+/// engines of a hardware sampler do, and the same pitch is used to end it.
+/// Unpatched, `on` returns the key unchanged.
+#[derive(Clone)]
+pub struct NoteMap {
+    sounding: [u8; 128],
+}
+
+impl NoteMap {
+    pub fn new() -> Self {
+        NoteMap { sounding: std::array::from_fn(|i| i as u8) }
+    }
+    /// The key to start for played key `note`, with the V/Oct `semitones` added.
+    pub fn on(&mut self, note: u8, semitones: f32) -> u8 {
+        let n = (note as f32 + semitones).round().clamp(0.0, 127.0) as u8;
+        if let Some(s) = self.sounding.get_mut(note as usize) {
+            *s = n;
+        }
+        n
+    }
+    /// The key that `note` actually started, to end it.
+    pub fn off(&self, note: u8) -> u8 {
+        self.sounding.get(note as usize).copied().unwrap_or(note)
+    }
+}
+
+impl Default for NoteMap {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// One note event for a voice driven only by the Trig jack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoteEdge {
+    On(u8),
+    Off(u8),
+}
+
+/// The Trig jack as a held note for note-start engines: a rising edge starts
+/// the last key played (60 until one is) transposed by V/Oct, the gate falling
+/// ends it, and a new edge restarts it. Like `NoteMap`, V/Oct is read at the start.
+#[derive(Clone)]
+pub struct TrigNote {
+    sounding: Option<u8>,
+    last: u8,
+}
+
+impl TrigNote {
+    pub fn new() -> Self {
+        TrigNote { sounding: None, last: 60 }
+    }
+    /// The key the player last struck: what a bare gate plays.
+    pub fn played(&mut self, note: u8) {
+        self.last = note;
+    }
+    /// Once per block, with what `ModuleJacks::poll_trig` returned. `semitones` is
+    /// the V/Oct to start the note with (`jacks.semitones()`, or 0 for an engine
+    /// that applies V/Oct to its sounding notes itself). At most `[Off, On]`, in that order.
+    pub fn step(&mut self, jacks: &ModuleJacks, fired: bool, semitones: f32) -> [Option<NoteEdge>; 2] {
+        let mut ev = [None, None];
+        if let Some(n) = self.sounding {
+            if fired || !jacks.gate() {
+                ev[0] = Some(NoteEdge::Off(n));
+                self.sounding = None;
+            }
+        }
+        if fired {
+            let n = (self.last as f32 + semitones).round().clamp(0.0, 127.0) as u8;
+            self.sounding = Some(n);
+            ev[1] = Some(NoteEdge::On(n));
+        }
+        ev
+    }
+}
+
+impl Default for TrigNote {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// A source's route, held as the usual `0 = none, else index + 1` and
 /// edited in two steps: the App row moves between apps (landing on the
 /// app's first input), the Input row moves only within the chosen app.
@@ -736,6 +819,7 @@ mod jack_tests {
 /// Shared helpers for the apps' jack tests.
 #[cfg(test)]
 pub mod jack_test_util {
+    use super::*;
     use crate::audio::AudioProcessor;
 
     /// `blocks` stereo blocks of 512 frames at 48 kHz, as left + right (a module may keep one channel quiet).
@@ -761,5 +845,38 @@ pub mod jack_test_util {
         let best = r.iter().skip(40).cloned().fold(f32::MIN, f32::max);
         let lag = (40..1499).find(|&l| r[l] > 0.9 * best && r[l] >= r[l - 1] && r[l] >= r[l + 1]).unwrap_or(1499);
         48_000.0 / lag as f32
+    }
+
+    #[test]
+    fn note_start_voices_read_voct_when_the_note_begins_and_end_the_same_pitch() {
+        let mut m = NoteMap::new();
+        assert_eq!(m.on(60, 0.0), 60);
+        assert_eq!(m.on(62, 12.4), 74);
+        assert_eq!(m.off(62), 74, "the note ends where it started, even if the CV moved");
+        assert_eq!(m.on(127, 30.0), 127, "clamped");
+        assert_eq!(m.off(5), 5, "a key never started is itself");
+    }
+
+    #[test]
+    fn a_bare_gate_plays_the_last_key_transposed_and_ends_with_the_gate() {
+        let modbus = ModBus::new();
+        let mut j = ModuleJacks::register(&modbus, "T", jack::VOCT | jack::TRIG);
+        let mut t = TrigNote::new();
+        let trig = modbus.get(modbus.index_of("T: Trig").unwrap()).unwrap();
+        let voct = modbus.get(modbus.index_of("T: V/Oct").unwrap()).unwrap();
+        t.played(64);
+        voct.set(0.2);
+        trig.set(1.0);
+        let fired = j.poll_trig();
+        assert_eq!(t.step(&j, fired, j.semitones()), [None, Some(NoteEdge::On(76))], "64 + an octave");
+        voct.set(0.0);
+        let fired = j.poll_trig();
+        assert_eq!(t.step(&j, fired, j.semitones()), [None, None], "held: nothing new");
+        trig.set(0.0);
+        let fired = j.poll_trig();
+        assert_eq!(t.step(&j, fired, j.semitones()), [Some(NoteEdge::Off(76)), None], "ends the pitch it began");
+        trig.set(1.0);
+        let fired = j.poll_trig();
+        assert_eq!(t.step(&j, fired, j.semitones()), [None, Some(NoteEdge::On(64))]);
     }
 }

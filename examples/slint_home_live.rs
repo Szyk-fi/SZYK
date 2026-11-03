@@ -111,6 +111,8 @@ mod live_midi;
 mod apps;
 #[path = "../src/note_bus.rs"]
 mod note_bus;
+#[path = "../src/player_bus.rs"]
+mod player_bus;
 #[path = "../src/midi_devices.rs"]
 mod midi_devices;
 #[path = "../src/io_cards.rs"]
@@ -4162,6 +4164,13 @@ fn connect_plan(book: &std::collections::HashMap<String, patch_map::Ports>, kind
     })
 }
 
+/// A new patch starts with the Pads node on it: the player's hands are always a source.
+fn new_patch(name: &str) -> patch::Patch {
+    let mut p = patch::Patch::new(name);
+    p.add(apps::pads::NAME);
+    p
+}
+
 /// Puts a finished cable on the patch. Notes and audio have one feeder: a new one replaces the old.
 fn plug(m: &mut MapUi, tab: usize, link: patch::Link, roles: &rig::Roles, apps: &mut [(String, Box<dyn app::App>)], w: &rig::Wiring) {
     let p = &mut m.book.patches[tab];
@@ -4208,6 +4217,8 @@ struct MapUi {
     pulse_at: std::time::Instant,
     /// The on-screen keyboard while a name is being typed.
     kb: Option<keyboard::Keyboard>,
+    /// The instrument the pads follow while the Pads cable is the default (set by the timer).
+    focus: Option<String>,
 }
 
 impl MapUi {
@@ -4216,7 +4227,7 @@ impl MapUi {
             book: patch::PatchBook { patches: Vec::new() }, tab: 0, ports: Default::default(), cats: Default::default(), zoom: None, choices: Vec::new(),
             choices_title: String::new(), pending: Vec::new(), status: String::new(), ready: false, dirty: None,
             boxes: Rc::new(slint::VecModel::default()), cables_key: String::new(), rows_key: String::new(), preview: None, fbox: 0, frow: 0, fchoice: 0, had_choices: false,
-            cable_model: Rc::new(slint::VecModel::default()), pulse: Default::default(), pulse_at: std::time::Instant::now(), kb: None,
+            cable_model: Rc::new(slint::VecModel::default()), pulse: Default::default(), pulse_at: std::time::Instant::now(), kb: None, focus: None,
         }
     }
 }
@@ -4281,7 +4292,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         m.cats = roles.manifests.iter().map(|x| (x.name.clone(), x.category.to_uppercase())).collect();
         m.book = patch::PatchBook::load();
         if m.book.patches.is_empty() {
-            m.book.patches.push(patch::Patch::new(PATCH_NAMES[0]));
+            m.book.patches.push(new_patch(PATCH_NAMES[0]));
             let _ = m.book.save(0);
         }
         let mut problems = Vec::new();
@@ -4344,7 +4355,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
             MapEvent::Tab(i) => { if i < n { m.tab = i; m.zoom = None; m.choices.clear(); m.choices_title.clear(); m.status.clear(); } }
             MapEvent::NewPatch => {
                 let name = PATCH_NAMES.iter().find(|x| !m.book.patches.iter().any(|p| p.name == **x)).map(|x| x.to_string()).unwrap_or_else(|| format!("Patch {}", n + 1));
-                m.book.patches.push(patch::Patch::new(&name));
+                m.book.patches.push(new_patch(&name));
                 m.tab = m.book.patches.len() - 1;
                 let _ = m.book.save(m.tab);
                 m.zoom = None;
@@ -4381,7 +4392,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                 }
             }
             MapEvent::CableTap(li) => {
-                m.book.patches[tab].unlink(li, apps, w);
+                if li == patch_map::DEFAULT_LINK { m.book.patches[tab].cut_default_notes(w); } else { m.book.patches[tab].unlink(li, apps, w); }
                 let _ = m.book.save(tab);
             }
             MapEvent::DeletePatch => {
@@ -4470,7 +4481,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                         for l in gone.iter().rev() { patch::release_link(l, &[], apps, w); }
                         m.book.delete(tab);
                         if m.book.patches.is_empty() {
-                            m.book.patches.push(patch::Patch::new(PATCH_NAMES[0]));
+                            m.book.patches.push(new_patch(PATCH_NAMES[0]));
                             let _ = m.book.save(0);
                         }
                         m.tab = m.tab.saturating_sub(1).min(m.book.patches.len() - 1);
@@ -4518,7 +4529,10 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
             if m.boxes.row_data(i).as_ref() != Some(&v) { m.boxes.set_row_data(i, v); }
         }
     }
-    let cables = patch_map::cables(patch);
+    let mut cables = patch_map::cables(patch);
+    if apps::pads::follows_screen(&w.notes) {
+        cables.extend(patch_map::follow_cable(patch, apps::pads::NAME, m.focus.as_deref()));
+    }
     // Pulses ride each cable at the speed of what really flows through it:
     // audio at its level, notes while the target plays, a mod cable at how
     // fast its source value is moving. Still signal, no pulse.
@@ -4553,7 +4567,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         let at = |k: f32| patch_map::point_on(c.ends, (ph + k).fract());
         let (a, b, d) = (at(0.0), at(1.0 / 3.0), at(2.0 / 3.0));
         MapCable { path: c.path.as_str().into(), kind: c.kind, label: c.label.as_str().into(), mx: c.mid.0, my: c.mid.1, link: c.link as i32,
-            p1x: a.0, p1y: a.1, p2x: b.0, p2y: b.1, p3x: d.0, p3y: d.1, glow: *glow }
+            p1x: a.0, p1y: a.1, p2x: b.0, p2y: b.1, p3x: d.0, p3y: d.1, glow: *glow, dim: c.dim }
     }).collect();
     if m.cable_model.row_count() != want.len() {
         m.cable_model.set_vec(want);
@@ -6479,6 +6493,8 @@ fn main() {
         Arc::clone(&note_bus),
     );
     context.provide(Arc::clone(&io_cards));
+    // The Pads node reads the player's hands from here; the timer publishes them.
+    let player_bus = context.get::<player_bus::PlayerBus>();
     let registry = Registry::new(context);
     launcher::install_catalog(manifests.iter().filter(|m| registry.implements(m)).map(|m| (m.name.clone(), m.category.clone(), m.description.clone())));
     let mut apps = registry.build(&manifests);
@@ -6828,6 +6844,10 @@ fn main() {
     let map_for_timer=Rc::clone(&mapui);
     let mut previous_visit=None;
     let routing_for_timer = Rc::clone(&routing);
+    let player_for_timer = Arc::clone(&player_bus);
+    let wiring_notes_for_timer = Arc::clone(&note_bus);
+    let last_instrument: Rc<std::cell::Cell<Option<usize>>> = Rc::new(std::cell::Cell::new(None));
+    let last_instrument_for_timer = Rc::clone(&last_instrument);
     let target_ids_for_timer = target_ids.clone();
     let engine_for_timer = Arc::clone(&engine);
     let show_cpu_for_timer = Arc::clone(&show_cpu);
@@ -6909,7 +6929,14 @@ fn main() {
         // A play-surface app on screen takes the stick, shoulders, depth
         // sensors and MIDI keyboard as instrument controls (see
         // App::play_surface); otherwise they keep navigating as before.
-        let capture_keyboard = routing_for_timer.borrow().captures_keyboard(*active_for_timer.borrow(), &apps_for_timer.borrow());
+        // The Pads node's Notes cable decides where the pads go (default: the screen), and its
+        // outputs need the MIDI keys captured even when no app is to be played.
+        routing_for_timer.borrow_mut().set_cable(apps::pads::cable_target(&wiring_notes_for_timer, &apps_for_timer.borrow()));
+        if let Some(i) = *active_for_timer.borrow() {
+            if wiring_notes_for_timer.instrument_index(&apps_for_timer.borrow()[i].0).is_some() { last_instrument_for_timer.set(Some(i)); }
+        }
+        let pads_demand = modbus_for_mod.source_requested(apps::pads::ID);
+        let capture_keyboard = routing_for_timer.borrow().captures_keyboard(*active_for_timer.borrow(), &apps_for_timer.borrow()) || pads_demand;
         controller.set_keyboard_target_active(capture_keyboard);
         let play_surface = active_for_timer.borrow().is_some_and(|i| apps_for_timer.borrow()[i].1.play_surface());
         controller.set_play_surface(play_surface);
@@ -7003,7 +7030,7 @@ fn main() {
         let mut apps_ref = apps_for_timer.borrow_mut();
 
         push2_ui.update_targets(&mut routing_for_timer.borrow_mut(), *active_for_timer.borrow(), &apps_ref);
-        controller.set_keyboard_target_active(routing_for_timer.borrow().captures_keyboard(*active_for_timer.borrow(), &apps_ref));
+        controller.set_keyboard_target_active(routing_for_timer.borrow().captures_keyboard(*active_for_timer.borrow(), &apps_ref) || modbus_for_mod.source_requested(apps::pads::ID));
         let options = controller::performance::Routing::options(&apps_ref);
         if *target_ids_for_timer.borrow() != options {
             ui.set_keyboard_options(Rc::new(slint::VecModel::from(controller::performance::Routing::option_names(&apps_ref).into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into());
@@ -7145,6 +7172,7 @@ fn main() {
         }
         run_generic_mods(&mut gens_for_timer.borrow_mut(), &mut apps_ref, &modbus_for_mod);
         push2_ui.performance(&mut input);
+        player_for_timer.publish(&input);
         let held_grid = input.grid;
         let mut input = routing_for_timer.borrow_mut().route(*active_for_timer.borrow(), &mut apps_ref, input);
         let parameter_touch = pending_parameter.borrow_mut().take();
@@ -7183,7 +7211,7 @@ fn main() {
                 match p.view {
                     PlayView::Map => {
                         let mut leave = false;
-                        { let mut m = map_for_timer.borrow_mut(); map_frame(&ui, &mut m, &p.roles, &mut apps_ref, &wiring, &mut open_app, &mut leave, MapNav { dx, dy: navigation.signum(), press: press1, cancel: press2 }); }
+                        { let mut m = map_for_timer.borrow_mut(); m.focus = routing_for_timer.borrow().pinned().or(last_instrument_for_timer.get()).and_then(|i| apps_ref.get(i)).map(|(n, _)| n.clone()); map_frame(&ui, &mut m, &p.roles, &mut apps_ref, &wiring, &mut open_app, &mut leave, MapNav { dx, dy: navigation.signum(), press: press1, cancel: press2 }); }
                         if leave { p.view = PlayView::Off; }
                     }
                     PlayView::Off => {}

@@ -7,6 +7,9 @@ notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Hydra Level",
+    "Hydra: V/Oct",
+    "Hydra: Trig",
+    "Hydra: Level",
     "Hydra: Cutoff",
     "Hydra: Ladder Cutoff",
     "Hydra: Resonance",

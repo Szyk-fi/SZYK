@@ -7,4 +7,7 @@ notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Starlab Level",
+    "Starlab: V/Oct",
+    "Starlab: Trig",
+    "Starlab: Level",
 ]

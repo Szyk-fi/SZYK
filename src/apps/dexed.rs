@@ -203,7 +203,9 @@ struct Shared {
     pressure: AtomicF32,
     octave: AtomicI32,
     sustain: AtomicBool,
-    cv: [Arc<AtomicF32>; 4],
+    cv: [Arc<AtomicF32>; 3],
+    /// V/Oct, Trig and Level jacks (see `modbus::ModuleJacks`); the audio thread clones it.
+    jacks: crate::modbus::ModuleJacks,
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
     output: Arc<Mutex<Vec<f32>>>,
@@ -243,8 +245,8 @@ impl DexedApp {
                 pressure: AtomicF32::new(0.0),
                 octave: AtomicI32::new(0),
                 sustain: AtomicBool::new(false),
+                jacks: crate::modbus::ModuleJacks::register(&mods, APP_NAME, crate::modbus::jack::ALL),
                 cv: [
-                    mods.register(format!("{APP_NAME}: Level")),
                     mods.register(format!("{APP_NAME}: Bend")),
                     mods.register(format!("{APP_NAME}: Mod")),
                     mods.register(format!("{APP_NAME}: Pressure")),
@@ -318,16 +320,16 @@ impl DexedApp {
     }
 
     fn level(&self) -> f32 {
-        (self.p.level.get() + self.p.cv[0].get()).clamp(0.0, 1.0)
+        self.p.level.get().clamp(0.0, 1.0)
     }
     fn bend(&self) -> f32 {
-        (self.p.bend.get() + self.p.cv[1].get() * 2.0).clamp(-1.0, 1.0)
+        (self.p.bend.get() + self.p.cv[0].get() * 2.0).clamp(-1.0, 1.0)
     }
     fn modwheel(&self) -> f32 {
-        (self.p.modwheel.get() + self.p.cv[2].get()).clamp(0.0, 1.0)
+        (self.p.modwheel.get() + self.p.cv[1].get()).clamp(0.0, 1.0)
     }
     fn pressure(&self) -> f32 {
-        (self.p.pressure.get() + self.p.cv[3].get()).clamp(0.0, 1.0)
+        (self.p.pressure.get() + self.p.cv[2].get()).clamp(0.0, 1.0)
     }
 
     fn text(&self, i: usize) -> (String, String) {
@@ -591,7 +593,7 @@ impl App for DexedApp {
         }
         self.taken = true;
         let handle = unsafe { dexed_create(self.p.rate.get() as c_double) };
-        Some(Box::new(Processor { p: Arc::clone(&self.p), notes: Arc::clone(&self.keys.queue), handle, mono: vec![0.0; CHUNK], last_sustain: false, master_prev: 0.0, sent: false }))
+        Some(Box::new(Processor { p: Arc::clone(&self.p), notes: Arc::clone(&self.keys.queue), handle, mono: vec![0.0; CHUNK], last_sustain: false, master_prev: 0.0, sent: false, jacks: self.p.jacks.clone(), map: crate::modbus::NoteMap::new(), trig: crate::modbus::TrigNote::new() }))
     }
 }
 
@@ -621,6 +623,9 @@ struct Processor {
     master_prev: f32,
     /// Whether the app's current voice has reached the engine yet.
     sent: bool,
+    jacks: crate::modbus::ModuleJacks,
+    map: crate::modbus::NoteMap,
+    trig: crate::modbus::TrigNote,
 }
 
 // The engine is only ever touched from the audio thread.
@@ -655,19 +660,31 @@ impl AudioProcessor for Processor {
             }
         }
         let octave = self.p.octave.load(Ordering::Relaxed);
+        // V/Oct is read as each note starts and the Trig jack plays the last key as a held note.
+        let fired = self.jacks.poll_trig();
+        let semis = self.jacks.semitones();
         while let Some(e) = self.notes.pop() {
-            let note = (e.note as i32 + octave * 12).clamp(0, 127);
+            let note = (e.note as i32 + octave * 12).clamp(0, 127) as u8;
             unsafe {
                 if e.velocity > 0 {
-                    dexed_note_on(h, note, e.velocity as c_int);
+                    self.trig.played(note);
+                    dexed_note_on(h, self.map.on(note, semis) as c_int, e.velocity as c_int);
                 } else {
-                    dexed_note_off(h, note);
+                    dexed_note_off(h, self.map.off(note) as c_int);
                 }
             }
         }
-        let bend = (self.p.bend.get() + self.p.cv[1].get() * 2.0).clamp(-1.0, 1.0);
-        let wheel = (self.p.modwheel.get() + self.p.cv[2].get()).clamp(0.0, 1.0);
-        let pressure = (self.p.pressure.get() + self.p.cv[3].get()).clamp(0.0, 1.0);
+        for ev in self.trig.step(&self.jacks, fired, semis).into_iter().flatten() {
+            unsafe {
+                match ev {
+                    crate::modbus::NoteEdge::On(n) => dexed_note_on(h, n as c_int, 100),
+                    crate::modbus::NoteEdge::Off(n) => dexed_note_off(h, n as c_int),
+                }
+            }
+        }
+        let bend = (self.p.bend.get() + self.p.cv[0].get() * 2.0).clamp(-1.0, 1.0);
+        let wheel = (self.p.modwheel.get() + self.p.cv[1].get()).clamp(0.0, 1.0);
+        let pressure = (self.p.pressure.get() + self.p.cv[2].get()).clamp(0.0, 1.0);
         let sustain = self.p.sustain.load(Ordering::Relaxed);
         unsafe {
             dexed_controllers(h, (8192.0 + bend * 8191.0) as c_int, (wheel * 127.0) as c_int, 0, 0, (pressure * 127.0) as c_int, 2);
@@ -676,8 +693,9 @@ impl AudioProcessor for Processor {
                 self.last_sustain = sustain;
             }
         }
-        let level = (self.p.level.get() + self.p.cv[0].get()).clamp(0.0, 1.0);
-        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * level * level * 2.0;
+        let level = self.p.level.get().clamp(0.0, 1.0);
+        // The Level jack is the voice's VCA: unpatched it is 1.0.
+        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * level * level * 2.0 * self.jacks.level();
         let frames = out.len() / channels;
         let mut peak = 0.0f32;
         // The bus buffer keeps its capacity between blocks, so refilling it doesn't allocate.
@@ -990,5 +1008,54 @@ mod tests {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
         assert!(a.play_column().is_some());
+    }
+
+    /// V/Oct, Trig and Level are real: they move the pitch, play the last key as a held note,
+    /// and close the voice.
+    #[test]
+    fn the_module_jacks_move_pitch_gate_the_voice_and_shape_its_level() {
+        let dir = dir_with(&[("bank.syx", bulk_dump(&[organ_voice(31, 99, "SINE")]))]);
+        let mk = || {
+            let modbus = Arc::new(ModBus::new());
+            let a = DexedApp::with_dir(&dir, Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+            (a, modbus)
+        };
+        let key = |on: bool| { let mut i = Input::default(); if on { i.midi_keys.0[60] = 100; } i };
+        // The key alone: middle C.
+        let (mut a, _) = mk();
+        let mut p = a.audio_processor().unwrap();
+        a.tick(&key(true));
+        render(&mut p, 20);
+        let base = render(&mut p, 10);
+        let (base_rms, base_hz) = (rms(&base), hz(&base));
+        assert!(base_rms > 0.01 && (base_hz - 261.6).abs() < 6.0, "{base_rms} {base_hz}");
+        // Level is the VCA: 0 closes the sounding note.
+        let (mut a, bus) = mk();
+        let mut p = a.audio_processor().unwrap();
+        bus.cv_write("Dexed: Level", 0.0);
+        a.tick(&key(true));
+        render(&mut p, 20);
+        let shut = rms(&render(&mut p, 10));
+        assert!(shut < base_rms * 0.02, "Level 0 closes it: {shut} vs {base_rms}");
+        // V/Oct: +1 V when the note starts is an octave up.
+        let (mut a, bus) = mk();
+        let mut p = a.audio_processor().unwrap();
+        bus.cv_write("Dexed: V/Oct", 0.2);
+        a.tick(&key(true));
+        render(&mut p, 20);
+        let up = hz(&render(&mut p, 10));
+        assert!((up / base_hz - 2.0).abs() < 0.08, "{base_hz} Hz -> {up} Hz");
+        // Trig with no key: the last key (middle C by default) sounds while the gate is high.
+        let (mut a, bus) = mk();
+        let mut p = a.audio_processor().unwrap();
+        assert!(rms(&render(&mut p, 10)) < 1e-4);
+        bus.cv_write("Dexed: Trig", 1.0);
+        render(&mut p, 20);
+        let held = render(&mut p, 10);
+        assert!(rms(&held) > 0.01 && (hz(&held) - base_hz).abs() < 6.0, "a gate plays middle C: {} {}", rms(&held), hz(&held));
+        bus.cv_write("Dexed: Trig", 0.0);
+        render(&mut p, 80);
+        assert!(rms(&render(&mut p, 10)) < base_rms * 0.05, "and falling ends it");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -685,3 +685,45 @@ fn export_review_frames_and_audio() {
     }
     wav.finalize().unwrap();
 }
+#[test]
+fn the_module_jacks_transpose_gate_and_scale_the_voices() {
+    let mk = || {
+        let bus = Arc::new(ModBus::new());
+        let a = ProphetApp::with_dirs(
+            Arc::clone(&bus),
+            Arc::new(AudioBus::new()),
+            Arc::new(MixerBus::new()),
+            Path::new("/tmp/no-rev2-import"),
+            Path::new("/tmp/no-rev2-saves"),
+        );
+        (a, bus)
+    };
+    let crossings = |x: &[f32]| x.chunks(2).map(|f| f[0]).collect::<Vec<_>>().windows(2).filter(|w| w[0] < 0. && w[1] >= 0.).count();
+    let go = |app: &mut ProphetApp, bus: &Arc<ModBus>, key: Option<usize>, cv: &[(&str, f32)]| {
+        let mut p = app.audio_processor().unwrap();
+        for (n, v) in cv {
+            bus.cv_write(n, *v);
+        }
+        app.tick(&input(&key.map(|k| vec![(k, 100)]).unwrap_or_default()));
+        render(p.as_mut(), 0.3, 48000.);
+        render(p.as_mut(), 0.3, 48000.)
+    };
+    let (mut a, b) = mk();
+    let base = go(&mut a, &b, Some(60), &[]);
+    let (base_e, base_z) = (energy(&base), crossings(&base));
+    assert!(base_e > 1e-6 && base_z > 10, "{base_e} {base_z}");
+    // Level is the VCA.
+    let (mut a, b) = mk();
+    let shut = energy(&go(&mut a, &b, Some(60), &[("Rev2: Level", 0.0)]));
+    assert!(shut < base_e * 0.01, "{shut} vs {base_e}");
+    // V/Oct 0.2 is an octave up.
+    let (mut a, b) = mk();
+    let up = crossings(&go(&mut a, &b, Some(60), &[("Rev2: V/Oct", 0.2)]));
+    let r = up as f32 / base_z as f32;
+    assert!((r - 2.0).abs() < 0.3, "octave: {base_z} -> {up}");
+    // Trig with no key plays a note while high and stops when it falls.
+    let (mut a, b) = mk();
+    assert!(energy(&go(&mut a, &b, None, &[])) < 1e-9);
+    let held = energy(&go(&mut a, &b, None, &[("Rev2: Trig", 1.0)]));
+    assert!(held > base_e * 0.1, "{held} vs {base_e}");
+}

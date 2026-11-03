@@ -645,6 +645,9 @@ struct Shared {
     out: Arc<Mutex<Vec<f32>>>,
     mix: Arc<AtomicF32>,
     ext: Arc<AtomicF32>,
+    /// V/Oct (transposes the generated and played notes), Trig (steps the generator once per rising
+    /// edge, like an external clock) and Level (output VCA). Synth kinds only; empty for the rest.
+    jacks: crate::modbus::ModuleJacks,
 }
 #[derive(Default, Clone)]
 #[allow(dead_code)] // not used by the main binary
@@ -968,6 +971,7 @@ impl CollectionApp {
                 out,
                 mix,
                 ext,
+                jacks: crate::modbus::ModuleJacks::register(&mods, kind.name(), if kind.synth() { crate::modbus::jack::ALL } else { 0 }),
             }),
             bus,
             terrain: Vec::new(),
@@ -3110,6 +3114,13 @@ struct Processor {
     audition: Option<i32>,
     /// Where generated notes go (synth kinds; see note_bus.rs).
     notes: crate::note_bus::NoteOut,
+    jacks: crate::modbus::ModuleJacks,
+    /// A Trig edge waiting for the next frame to step the generator.
+    ext_step: bool,
+    /// Trig has stepped this generator, so it counts as running for the notes it sends elsewhere.
+    stepped: bool,
+    /// V/Oct for this block, in semitones.
+    voct: f32,
 }
 impl Processor {
     /// How long one take may be (frames).
@@ -3125,6 +3136,7 @@ impl Processor {
     ) -> Self {
         let mut planner = FftPlanner::new();
         let fft = planner.plan_fft_forward(512);
+        let jacks = p.jacks.clone();
         let scratch = vec![Complex::default(); fft.get_inplace_scratch_len()];
         Self {
             kind,
@@ -3192,6 +3204,10 @@ impl Processor {
             voice_tone: [0.; 16],
             sample_position: [0.; 16],
             previous_manual: [false; 16],
+            jacks,
+            ext_step: false,
+            stepped: false,
+            voct: 0.,
             note_values: [0.; 16],
             motion_clock: 0.,
             perf: [0.; 8],
@@ -3309,6 +3325,10 @@ impl Processor {
                 trigger = true;
             }
         }
+        if std::mem::take(&mut self.ext_step) {
+            self.beat += 1;
+            trigger = true;
+        }
         let root = match self.kind {
             Kind::Orbit => v[2],
             Kind::Swarm | Kind::Mutant => v[3],
@@ -3387,7 +3407,7 @@ impl Processor {
                 i % ((v[3]*12.) as usize+1) + (state as f32*v[4]*3.).round() as usize
             } else {i};
             let octave = if self.kind==Kind::Constellation {(i/4) as f32*v[1]*12.}else{0.};
-            let note=root + music_scales::degree(scale,degree) as f32 + octave + perf[5]*12.;
+            let note=root + music_scales::degree(scale,degree) as f32 + octave + perf[5]*12. + self.voct;
             self.note_values[i] = note;
             if fire && self.notes.external() {
                 self.notes.trigger(note.round().clamp(0., 127.) as u8, 100, (beat_len * 1.5) as u32);
@@ -3882,8 +3902,14 @@ impl AudioProcessor for Processor {
         let play = self.p.play.load(Ordering::Relaxed);
         let record = self.p.record.load(Ordering::Relaxed);
         let mix = (self.p.mix.get() + self.p.ext.get()).clamp(0., 2.);
+        let fired = self.jacks.poll_trig();
+        self.ext_step = fired;
+        self.stepped |= fired;
+        self.voct = self.jacks.semitones();
+        let (lv0, lv1) = self.jacks.level_span();
+        let frames = (out.len() / channels).max(1) as f32;
         // notes sent to another app end on time (or all at once on stop)
-        if play {
+        if play || self.stepped {
             self.notes.advance((out.len() / channels) as u32);
         } else {
             self.notes.all_off();
@@ -3966,7 +3992,7 @@ impl AudioProcessor for Processor {
                 y = [0.; 2];
             }
             for (c, s) in frame.iter_mut().enumerate() {
-                let sample = y[c % 2] * mix;
+                let sample = y[c % 2] * mix * (lv0 + (lv1 - lv0) * (i + 1) as f32 / frames);
                 *s = if sample.is_finite() {
                     sample.clamp(-1., 1.)
                 } else {
@@ -4204,6 +4230,65 @@ mod tests {
         let(mut app,mut dsp,input)=fixture(Kind::Scope);signal(&input);app.p.source.store(0,Ordering::Relaxed);app.p.values[4].set(1.);
         let mut out=[0.;1024];for _ in 0..50{dsp.process(&mut out,2,48000.);let _=app.slint_extra();}
         assert_eq!(app.terrain.len(),12*32);assert!(app.terrain.iter().any(|x|*x>0.));let before=app.terrain.clone();app.p.values[5].set(1.);for _ in 0..20 {dsp.process(&mut out,2,48000.);let _=app.slint_extra();}assert_eq!(app.terrain,before);
+    }
+    /// V/Oct transposes the notes, Level is the output VCA, and each Trig edge steps the generator.
+    #[test]
+    fn the_module_jacks_transpose_step_and_scale_the_generative_synths() {
+        let mk = |kind: Kind| {
+            let modbus = Arc::new(ModBus::new());
+            let mut app = CollectionApp::new(kind, Arc::new(AudioBus::new()), Arc::clone(&modbus), Arc::new(MixerBus::new()), Arc::new(AtomicF32::new(3.)));
+            app.p.voice.store(0, Ordering::Relaxed); // a plain sine, so a zero-crossing count is its pitch
+            app.p.alternate.store(true, Ordering::Relaxed);
+            let dsp = app.audio_processor().unwrap();
+            (app, dsp, modbus)
+        };
+        let run = |dsp: &mut Box<dyn AudioProcessor>, blocks: usize| {
+            let mut all = Vec::new();
+            let mut out = [0.0f32; 1024];
+            for _ in 0..blocks {
+                dsp.process(&mut out, 2, 48_000.0);
+                all.extend(out.iter().step_by(2).copied());
+            }
+            all
+        };
+        let crossings = |x: &[f32]| x.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+        for kind in [Kind::Orbit, Kind::Swarm, Kind::Dream, Kind::Constellation] {
+            let name = kind.name();
+            // A held pad sounds; V/Oct 0.2 puts it an octave up (for a sine voice).
+            let (app, mut dsp, _) = mk(kind);
+            app.p.pads.store(1, Ordering::Relaxed);
+            run(&mut dsp, 10);
+            let base = run(&mut dsp, 30);
+            let (base_e, base_z) = (energy(&base), crossings(&base));
+            assert!(base_e > 1e-8 && base_z > 10, "{name}: {base_e} {base_z}");
+            let (app, mut dsp, bus) = mk(kind);
+            app.p.pads.store(1, Ordering::Relaxed);
+            bus.cv_write(&format!("{name}: V/Oct"), 0.2);
+            run(&mut dsp, 10);
+            let up = crossings(&run(&mut dsp, 30)) as f32 / base_z as f32;
+            assert!((up - 2.0).abs() < 0.25, "{name}: V/Oct 0.2 is an octave: ratio {up}");
+            // Level 0 closes it.
+            let (app, mut dsp, bus) = mk(kind);
+            app.p.pads.store(1, Ordering::Relaxed);
+            bus.cv_write(&format!("{name}: Level"), 0.0);
+            run(&mut dsp, 10);
+            assert!(energy(&run(&mut dsp, 30)) < base_e * 1e-3, "{name}: Level");
+            // Trig steps the generator: stopped and with no pad, edges still make notes.
+            let (app, mut dsp, bus) = mk(kind);
+            // Orbit's pads choose which of its voices a step may fire; the others play pads as keys.
+            app.p.pads.store(if kind == Kind::Orbit { 0xffff } else { 0 }, Ordering::Relaxed);
+            app.p.alternate.store(false, Ordering::Relaxed);
+            assert!(energy(&run(&mut dsp, 10)) < 1e-10, "{name}: silent while stopped");
+            let mut heard = 0.0f32;
+            for pulse in 0..16 {
+                bus.cv_write(&format!("{name}: Trig"), 1.0);
+                heard += energy(&run(&mut dsp, 4));
+                bus.cv_write(&format!("{name}: Trig"), 0.0);
+                heard += energy(&run(&mut dsp, 4));
+                let _ = pulse;
+            }
+            assert!(heard > 1e-8, "{name}: trig edges step the generator ({heard})");
+        }
     }
     fn fixture(kind: Kind) -> (CollectionApp, Box<dyn AudioProcessor>, Arc<Mutex<Vec<f32>>>) {
         let bus = Arc::new(AudioBus::new());

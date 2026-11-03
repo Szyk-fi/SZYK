@@ -16,4 +16,7 @@ mod_inputs = [
     "Constellation: Tension",
     "Constellation: Voices",
     "Constellation: Tone color",
+    "Constellation: V/Oct",
+    "Constellation: Trig",
+    "Constellation: Level",
 ]

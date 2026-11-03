@@ -154,6 +154,8 @@ pub struct Shared {
     pub preview_generation: AtomicUsize,
     /// Where each pad's voice is, 0..1 (or -1), for the screen.
     pub playhead: [AtomicF32; PADS],
+    /// The picked pad, for the Trig jack to strike.
+    pub picked: AtomicUsize,
 }
 
 struct Voice {
@@ -381,6 +383,15 @@ struct Engine {
     record_end: Option<f64>,
     backing_stretch: sync_stretch::Stretcher,
     loop_stretch: sync_stretch::Stretcher,
+    /// V/Oct (re-pitches pads as they start), Trig (strikes the picked pad, held while high) and Level.
+    jacks: crate::modbus::ModuleJacks,
+    /// V/Oct for pads that start this block.
+    semis: f32,
+    /// Level ramp over this block, and the frame within it.
+    lv: (f32, f32),
+    frames: usize,
+    frame_i: usize,
+    trig_pad: Option<usize>,
 }
 
 impl Engine {
@@ -398,7 +409,7 @@ impl Engine {
         if b - a < 2.0 {
             return;
         }
-        let rate = 2f64.powf(p.set.pitch as f64 / 12.0);
+        let rate = 2f64.powf((p.set.pitch + self.semis) as f64 / 12.0);
         let voice = Voice {
             pos: if p.set.reverse { b - 1.0 } else { a },
             data,
@@ -482,6 +493,21 @@ impl Extra for Engine {
                 *voice = None;
                 self.s.playhead[i].set(-1.);
             }
+        }
+
+        self.semis = self.jacks.semitones();
+        self.lv = self.jacks.level_span();
+        self.frames = frames.max(1);
+        self.frame_i = 0;
+        let fired = self.jacks.poll_trig();
+        if !self.jacks.gate() {
+            if let Some(pad) = self.trig_pad.take() {
+                self.stop(pad);
+            }
+        } else if fired {
+            let pad = self.s.picked.load(Ordering::Relaxed).min(PADS - 1);
+            self.trig_pad = Some(pad);
+            self.start(pad, 1.0);
         }
 
         self.input.clear();
@@ -854,7 +880,9 @@ impl Extra for Engine {
         } else {
             self.s.preview_head.set(-1.);
         }
-        y
+        self.frame_i += 1;
+        let g = self.lv.0 + (self.lv.1 - self.lv.0) * (self.frame_i as f32 / self.frames as f32).min(1.0);
+        (y.0 * g, y.1 * g)
     }
 }
 
@@ -1061,6 +1089,8 @@ enum Touch {
 
 pub struct Chop {
     sound: Sound,
+    /// V/Oct, Trig and Level jacks; none until `create` registers them.
+    jacks: crate::modbus::ModuleJacks,
     pub s: Arc<Shared>,
     bus: Arc<AudioBus>,
     source: usize,
@@ -1152,6 +1182,7 @@ impl Chop {
             preview_head: AtomicF32::new(-1.),
             preview_generation: AtomicUsize::new(0),
             playhead: std::array::from_fn(|_| AtomicF32::new(-1.0)),
+            picked: AtomicUsize::new(0),
         });
         sound.set_reverb(0.0);
         let names = bus.names();
@@ -1162,6 +1193,7 @@ impl Chop {
             .unwrap_or(NO_SOURCE);
         let inbox = notes.and_then(|b| b.register_instrument("chop", NAME));
         let mut c = Chop {
+            jacks: crate::modbus::ModuleJacks::register(&crate::modbus::ModBus::new(), NAME, 0),
             sound,
             s,
             bus,
@@ -2790,6 +2822,7 @@ impl App for Chop {
     }
 
     fn tick(&mut self, input: &Input) {
+        self.s.picked.store(self.pad, Ordering::Relaxed);
         self.retired_loops.retain(|c| Arc::strong_count(c) > 1);
         self.poll += 1;
         if self.poll % 15 == 0 && self.source != NO_SOURCE {
@@ -3160,6 +3193,12 @@ impl App for Chop {
             record_end: None,
             backing_stretch: sync_stretch::Stretcher::default(),
             loop_stretch: sync_stretch::Stretcher::default(),
+            jacks: self.jacks.clone(),
+            semis: 0.0,
+            lv: (1.0, 1.0),
+            frames: 1,
+            frame_i: 0,
+            trig_pad: None,
         };
         Some(self.sound.processor(None, Some(Box::new(engine))))
     }
@@ -3182,6 +3221,7 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
         media,
     );
     chop.samples = root.join("samples");
+    chop.jacks = crate::modbus::ModuleJacks::register(&modbus, NAME, crate::modbus::jack::ALL);
     Box::new(chop)
 }
 
@@ -3743,6 +3783,48 @@ mod tests {
                 FX_NAMES[kind]
             );
         }
+    }
+
+    #[test]
+    fn the_module_jacks_strike_the_picked_pad_repitch_it_and_scale_the_output() {
+        let mk = || {
+            let modbus = Arc::new(crate::modbus::ModBus::new());
+            let (mut c, _) = chop_with_input();
+            c.jacks = crate::modbus::ModuleJacks::register(&modbus, NAME, crate::modbus::jack::ALL);
+            c.s.pads.lock().unwrap()[0] = Pad {
+                data: Some(Arc::new(tone(500.0, 2.0))),
+                set: PadSet { mode: Mode::Gate, ..PadSet::default() },
+            };
+            (c, modbus)
+        };
+        let mono = |x: &[f32]| x.iter().step_by(2).copied().collect::<Vec<f32>>();
+        // Nothing sounds until the gate goes high; it plays the pad while high and stops when it falls.
+        let (mut c, bus) = mk();
+        let mut p = c.audio_processor().unwrap();
+        assert!(energy(&render(&mut p, 5)) < 1e-8);
+        bus.cv_write("Chop: Trig", 1.0);
+        render(&mut p, 5);
+        let held = mono(&render(&mut p, 40));
+        let (base_e, base_hz) = (energy(&held), pitch_hz(&held, SR));
+        assert!(base_e > 1e-4 && (base_hz - 500.0).abs() < 15.0, "{base_e} {base_hz}");
+        bus.cv_write("Chop: Trig", 0.0);
+        render(&mut p, 60);
+        assert!(energy(&render(&mut p, 10)) < base_e * 0.01, "falling releases the pad");
+        // V/Oct 0.2 is an octave up as the pad starts.
+        let (mut c, bus) = mk();
+        let mut p = c.audio_processor().unwrap();
+        bus.cv_write("Chop: V/Oct", 0.2);
+        bus.cv_write("Chop: Trig", 1.0);
+        render(&mut p, 5);
+        let up = pitch_hz(&mono(&render(&mut p, 40)), SR);
+        assert!((up - 1000.0).abs() < 30.0, "{up}");
+        // Level 0 closes the output.
+        let (mut c, bus) = mk();
+        let mut p = c.audio_processor().unwrap();
+        bus.cv_write("Chop: Level", 0.0);
+        bus.cv_write("Chop: Trig", 1.0);
+        render(&mut p, 5);
+        assert!(energy(&render(&mut p, 20)) < base_e * 1e-3);
     }
 
     #[test]

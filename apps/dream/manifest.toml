@@ -16,4 +16,7 @@ mod_inputs = [
     "Dream: Tension",
     "Dream: Note chance",
     "Dream: Tone color",
+    "Dream: V/Oct",
+    "Dream: Trig",
+    "Dream: Level",
 ]

@@ -4,8 +4,12 @@ category = "instrument"
 description = "Two-layer Rev2-compatible software synth with native SysEx import, modulation, effects and sequencers."
 notes_in = true
 audio_outputs = ["Rev2"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Rev2 Level",
+    "Rev2: V/Oct",
+    "Rev2: Trig",
+    "Rev2: Level",
     "Rev2: A Cutoff",
     "Rev2: A Resonance",
     "Rev2: A Osc 1 Shape Mod",
@@ -21,5 +25,5 @@ mod_inputs = [
     "Rev2: B Osc Mix",
     "Rev2: B Sub",
     "Rev2: B Noise",
-    "Rev2: B Filter Env Amount"
+    "Rev2: B Filter Env Amount",
 ]

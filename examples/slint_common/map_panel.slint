@@ -27,6 +27,8 @@ export struct MapCable {
     // 0 = nothing is flowing. Pulse speed is the signal's real activity.
     p1x: length, p1y: length, p2x: length, p2y: length, p3x: length, p3y: length,
     glow: float,
+    // A default cable nobody made: drawn faint until it is edited.
+    dim: bool,
 }
 
 export struct MapRow {
@@ -128,7 +130,7 @@ export component MapPanel inherits Rectangle {
             x: 0px; y: 0px; width: 764px; height: 330px;
             viewbox-x: 0; viewbox-y: 0; viewbox-width: 764; viewbox-height: 330;
             commands: c.path;
-            stroke: root.kind-color(c.kind);
+            stroke: root.kind-color(c.kind).with-alpha(c.dim ? 0.35 : 1.0);
             stroke-width: c.kind == 0 ? 3.5px : c.kind == 1 ? 2.5px : 2px;
             stroke-line-cap: round;
         }

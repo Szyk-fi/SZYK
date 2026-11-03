@@ -7,6 +7,8 @@ notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: SoundFont Level",
+    "SoundFont: V/Oct",
+    "SoundFont: Trig",
     "SoundFont: Level",
     "SoundFont: Bend",
     "SoundFont: Pan",

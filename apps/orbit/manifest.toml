@@ -16,4 +16,7 @@ mod_inputs = [
     "Orbit: Probability",
     "Orbit: Swing",
     "Orbit: Tone color",
+    "Orbit: V/Oct",
+    "Orbit: Trig",
+    "Orbit: Level",
 ]

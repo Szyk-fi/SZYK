@@ -110,6 +110,8 @@ impl Default for State {
 struct Shared {
     state: Mutex<State>,
     mods: Vec<Arc<AtomicF32>>,
+    /// V/Oct, Trig and Level jacks (see `modbus::ModuleJacks`).
+    jacks: crate::modbus::ModuleJacks,
     output: Arc<Mutex<Vec<f32>>>,
     level: Arc<AtomicF32>,
     external: Arc<AtomicF32>,
@@ -182,6 +184,7 @@ impl ProphetApp {
         save: &Path,
     ) -> Self {
         let (level, external) = mixer.register("Rev2", &mods);
+        let jacks = crate::modbus::ModuleJacks::register(&mods, "Rev2", crate::modbus::jack::ALL);
         let mods = (0..2)
             .flat_map(|l| {
                 MOD_NAMES
@@ -196,6 +199,7 @@ impl ProphetApp {
         let shared = Arc::new(Shared {
             state: Mutex::new(state),
             mods,
+            jacks,
             output,
             level,
             external,

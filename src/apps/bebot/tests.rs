@@ -238,3 +238,46 @@ fn releasing_a_lower_key_does_not_retune_a_held_higher_key() {
     assert_eq!(a.state.notes[slot], 72.);
     assert!(a.state.gates[slot] > 0.);
 }
+#[test]
+fn the_module_jacks_bend_gate_and_scale_the_voice() {
+    let mk = || {
+        let bus = Arc::new(ModBus::new());
+        let mut a = BebotApp::new(Arc::new(AudioBus::new()), Arc::new(MixerBus::new()), Arc::clone(&bus));
+        a.state.patch.v[0] = 2.;
+        a.state.patch.v[2] = 0.;
+        a.state.patch.v[13] = 0.;
+        a.state.patch.v[14] = 0.;
+        a.state.patch.v[11] = 0.;
+        a.state.notes[0] = 57.;
+        a.state.y[0] = 1.;
+        a.publish();
+        (a, bus)
+    };
+    let hz = |b: &[f32]| {
+        let mono: Vec<f32> = b.chunks(2).map(|f| f[0]).collect();
+        let c = mono[12000..].windows(2).filter(|s| s[0] <= 0. && s[1] > 0.).count();
+        c as f32 * 48000. / (mono.len() - 12000) as f32
+    };
+    // No gate: silent. Trig high: the voice sounds at its resting pitch (A3 = 220 Hz).
+    let (mut a, bus) = mk();
+    let mut p = a.audio_processor().unwrap();
+    assert!(rms(&render(&mut p, 0.3)) < 1e-4);
+    bus.cv_write("Wisp: Trig", 1.0);
+    let base = render(&mut p, 1.);
+    let (base_rms, base_hz) = (rms(&base[24000..]), hz(&base));
+    assert!(base_rms > 0.01 && (base_hz - 220.).abs() < 3., "{base_rms} {base_hz}");
+    // V/Oct 0.2 is an octave up.
+    let (mut a, bus) = mk();
+    let mut p = a.audio_processor().unwrap();
+    bus.cv_write("Wisp: Trig", 1.0);
+    bus.cv_write("Wisp: V/Oct", 0.2);
+    let up = hz(&render(&mut p, 1.));
+    assert!((up - 440.).abs() < 5., "{up}");
+    // Level 0 shuts it.
+    let (mut a, bus) = mk();
+    let mut p = a.audio_processor().unwrap();
+    bus.cv_write("Wisp: Trig", 1.0);
+    bus.cv_write("Wisp: Level", 0.0);
+    let b = render(&mut p, 1.);
+    assert!(rms(&b[24000..]) < base_rms * 0.02);
+}

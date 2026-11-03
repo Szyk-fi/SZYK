@@ -61,13 +61,24 @@ pub struct Patch {
     pub boxes: Vec<PBox>,
     #[serde(default)]
     pub links: Vec<Link>,
+    /// The Pads node's default Notes cable (it follows the screen) was cut on
+    /// this patch, so opening the patch leaves the pads unrouted again.
+    #[serde(default)]
+    pub pads_cut: bool,
     #[serde(skip)]
     pub path: Option<PathBuf>,
 }
 
 impl Patch {
     pub fn new(name: &str) -> Self {
-        Self { name: name.into(), boxes: Vec::new(), links: Vec::new(), path: None }
+        Self { name: name.into(), boxes: Vec::new(), links: Vec::new(), pads_cut: false, path: None }
+    }
+
+    /// Cuts the Pads node's default cable (the pads follow the screen) from
+    /// the map: the pads then reach no instrument until a cable is made.
+    pub fn cut_default_notes(&mut self, w: &Wiring) {
+        self.pads_cut = true;
+        release_link(&Link::Notes { from: crate::apps::pads::NAME.into(), to: String::new() }, &self.links, &mut [], w);
     }
 
     pub fn has(&self, app: &str) -> bool {
@@ -162,6 +173,9 @@ impl Patch {
                 w.modbus.bind(src, t);
             }
         }
+        if matches!(&link, Link::Notes { from, .. } if from == crate::apps::pads::NAME) {
+            self.pads_cut = false;
+        }
         self.links.push(link);
         Ok(())
     }
@@ -173,6 +187,10 @@ impl Patch {
         }
         let link = self.links.remove(i);
         release_link(&link, &self.links, apps, w);
+        // A removed Pads cable leaves the pads unrouted, and that is kept with the patch.
+        if matches!(&link, Link::Notes { from, .. } if from == crate::apps::pads::NAME) {
+            self.pads_cut = true;
+        }
     }
 
     /// Re-makes every cable (after load, or when the patch is opened).
@@ -183,6 +201,9 @@ impl Patch {
             if let Err(e) = self.link(l, apps, roles, w) {
                 problems.push(e);
             }
+        }
+        if self.pads_cut && !self.links.iter().any(|l| matches!(l, Link::Notes { from, .. } if from == crate::apps::pads::NAME)) {
+            release_link(&Link::Notes { from: crate::apps::pads::NAME.into(), to: String::new() }, &self.links, apps, w);
         }
         problems
     }
@@ -334,5 +355,16 @@ mod tests {
     fn links_name_the_apps_they_join() {
         let l = Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.3, lane: 0 };
         assert_eq!((l.from_app().as_str(), l.to_app().as_str()), ("Marbles", "Plaits"));
+    }
+
+    #[test]
+    fn a_cut_pads_cable_is_remembered_by_the_patch_and_old_files_still_load() {
+        let mut p = Patch::new("t");
+        assert!(!p.pads_cut);
+        p.pads_cut = true;
+        let text = serde_json::to_string(&p).unwrap();
+        assert!(serde_json::from_str::<Patch>(&text).unwrap().pads_cut);
+        let old = r#"{"name":"Old","boxes":[],"links":[]}"#;
+        assert!(!serde_json::from_str::<Patch>(old).unwrap().pads_cut, "files from before the Pads node load as not cut");
     }
 }

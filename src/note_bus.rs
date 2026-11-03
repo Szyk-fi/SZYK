@@ -170,6 +170,8 @@ struct SourceMeta {
 }
 
 pub struct NoteBus {
+    /// What each source sent, whatever its route (see `tap`).
+    taps: Mutex<Vec<(String, Arc<NoteInbox>)>>,
     inboxes: Arc<Vec<NoteInbox>>,
     ports: Vec<SettingsPort>,
     instruments: Mutex<Vec<InstrumentMeta>>,
@@ -185,7 +187,7 @@ impl Default for NoteBus {
 #[allow(dead_code)] // the preview binaries use a subset
 impl NoteBus {
     pub fn new() -> Self {
-        Self { inboxes: Arc::new((0..MAX_INSTRUMENTS).map(|_| NoteInbox::default()).collect()), ports: (0..MAX_INSTRUMENTS).map(|_| SettingsPort::default()).collect(), instruments: Mutex::new(Vec::new()), sources: Mutex::new(Vec::new()) }
+        Self { taps: Mutex::new(Vec::new()), inboxes: Arc::new((0..MAX_INSTRUMENTS).map(|_| NoteInbox::default()).collect()), ports: (0..MAX_INSTRUMENTS).map(|_| SettingsPort::default()).collect(), instruments: Mutex::new(Vec::new()), sources: Mutex::new(Vec::new()) }
     }
 
     /// Declares an installed app's instrument before the app exists, so
@@ -209,6 +211,20 @@ impl NoteBus {
         let idx = self.declare_instrument(owner, name)?;
         self.instruments.lock().unwrap()[idx].claimed = true;
         Some(Arc::new(NoteInboxRef { inboxes: Arc::clone(&self.inboxes), idx }))
+    }
+
+    /// A read-only mirror of the notes source `name` sends, whatever its
+    /// route (its own voices, nothing, or an instrument). Made on demand and
+    /// shared with the source's `NoteOut`, which keeps it current without
+    /// locks; the Pads node reads the Keyboard app's notes this way.
+    pub fn tap(&self, name: &str) -> Arc<NoteInbox> {
+        let mut taps = self.taps.lock().unwrap();
+        if let Some((_, t)) = taps.iter().find(|(n, _)| n == name) {
+            return Arc::clone(t);
+        }
+        let t = Arc::new(NoteInbox::default());
+        taps.push((name.into(), Arc::clone(&t)));
+        t
     }
 
     /// The slot of an instrument by name.
@@ -317,7 +333,9 @@ impl NoteBus {
                 route
             }
         };
-        NoteOut::new(Arc::clone(&self.inboxes), route)
+        let mut out = NoteOut::new(Arc::clone(&self.inboxes), route);
+        out.tap = Some(self.tap(name));
+        out
     }
 
     /// (name, owner, route) of every note source.
@@ -466,13 +484,16 @@ pub struct NoteOut {
     held_on: usize,
     /// Samples left before an automatic note-off, per note (0 = none).
     timers: [u32; 128],
+    /// Mirror of what this output holds, for `NoteBus::tap`, and its holds.
+    tap: Option<Arc<NoteInbox>>,
+    tap_held: [u8; 128],
 }
 
 #[allow(dead_code)] // each source uses what it needs
 impl NoteOut {
     fn new(inboxes: Arc<Vec<NoteInbox>>, route: Arc<AtomicUsize>) -> Self {
         let held_on = route.load(Ordering::Relaxed);
-        Self { inboxes, route, held: [0; 128], held_on, timers: [0; 128] }
+        Self { inboxes, route, held: [0; 128], held_on, timers: [0; 128], tap: None, tap_held: [0; 128] }
     }
 
     /// A detached output that goes nowhere (tests, previews).
@@ -518,6 +539,10 @@ impl NoteOut {
     pub fn note_on(&mut self, note: u8, velocity: u8) {
         self.follow_route();
         let n = note.min(127) as usize;
+        if let Some(tap) = self.tap.as_ref() {
+            tap.note_on(n as u8, velocity);
+            self.tap_held[n] = self.tap_held[n].saturating_add(1);
+        }
         if let Some(inbox) = self.inboxes.get(self.held_on) {
             inbox.note_on(n as u8, velocity);
             self.held[n] = self.held[n].saturating_add(1);
@@ -527,6 +552,12 @@ impl NoteOut {
     pub fn note_off(&mut self, note: u8) {
         self.follow_route();
         let n = note.min(127) as usize;
+        if self.tap_held[n] > 0 {
+            if let Some(tap) = self.tap.as_ref() {
+                tap.note_off(n as u8);
+            }
+            self.tap_held[n] -= 1;
+        }
         if self.held[n] > 0 {
             if let Some(inbox) = self.inbox() {
                 inbox.note_off(n as u8);
@@ -573,6 +604,12 @@ impl NoteOut {
                 self.held[n] -= 1;
             }
             self.timers[n] = 0;
+            while self.tap_held[n] > 0 {
+                if let Some(tap) = self.tap.as_ref() {
+                    tap.note_off(n as u8);
+                }
+                self.tap_held[n] -= 1;
+            }
         }
     }
 

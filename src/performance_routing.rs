@@ -14,14 +14,24 @@ pub enum Target {
 #[derive(Default)]
 pub struct Routing {
     selection: Target,
+    /// The Pads node's Notes cable (see apps/pads.rs): `None` while it follows
+    /// the screen (the default), else where the cable puts the pads.
+    cable: Option<Target>,
     current: Option<usize>,
     blocked_pads: [bool; 16],
     blocked_keys: crate::app::MidiKeys,
 }
 
 impl Routing {
+    /// The Pads node's cable decides where the pads go until it is back on `None`.
+    pub fn set_cable(&mut self, cable: Option<Target>) {
+        self.cable = cable;
+    }
+    fn effective(&self) -> Target {
+        self.cable.unwrap_or(self.selection)
+    }
     pub fn pinned(&self) -> Option<usize> {
-        if let Target::Instrument(i) = self.selection {
+        if let Target::Instrument(i) = self.effective() {
             Some(i)
         } else {
             None
@@ -31,7 +41,7 @@ impl Routing {
         self.selection
     }
     pub fn target(&self, active: Option<usize>) -> Option<usize> {
-        match self.selection {
+        match self.effective() {
             Target::FollowScreen => active,
             Target::Off => None,
             Target::Instrument(i) => Some(i),

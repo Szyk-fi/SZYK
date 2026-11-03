@@ -334,6 +334,8 @@ struct Shared {
     ext_tempo: Arc<AtomicF32>,
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
+    /// V/Oct, Trig and Level jacks (see `modbus::ModuleJacks`).
+    jacks: crate::modbus::ModuleJacks,
     // telemetry for the screens
     step: AtomicUsize,
     bar: AtomicUsize,
@@ -347,6 +349,7 @@ struct Shared {
 impl Shared {
     fn new(modbus: &ModBus, mixer_bus: &MixerBus) -> Self {
         let (mix_level, ext_mix_level) = mixer_bus.register(APP_NAME, modbus);
+        let jacks = crate::modbus::ModuleJacks::register(modbus, APP_NAME, crate::modbus::jack::ALL);
         Self {
             keys: std::array::from_fn(|_| AtomicBool::new(false)),
             bass_key: AtomicI32::new(-1),
@@ -375,6 +378,7 @@ impl Shared {
             ext_tempo: modbus.register(format!("{APP_NAME}: Tempo")),
             mix_level,
             ext_mix_level,
+            jacks,
             step: AtomicUsize::new(0),
             bar: AtomicUsize::new(0),
             bass_sounding: AtomicI32::new(-1),
@@ -595,7 +599,13 @@ struct Processor {
     out_lpf: Svf,
     out_hp: Hp1,
     tuned_sr: f32,
+    jacks: crate::modbus::ModuleJacks,
+    /// The melody key a bare Trig gate plays (middle C until a key is struck).
+    trig: crate::modbus::TrigNote,
 }
+
+/// Voice id of the key the Trig jack holds (physical keys are 0..KEYS).
+const TRIG_VOICE: i32 = 1000;
 
 impl Processor {
     fn noise(&mut self) -> f32 {
@@ -607,6 +617,12 @@ impl Processor {
     }
 
     fn note_on(&mut self, key: i32, tone: usize) {
+        self.note_pitch(key, key, tone);
+    }
+
+    /// Starts a voice known as `id` that sounds melody key `pitch` (which V/Oct may move off the keyboard).
+    fn note_pitch(&mut self, id: i32, pitch: i32, tone: usize) {
+        let key = id;
         let spec = &TONES[tone];
         let idx = self
             .voices
@@ -619,7 +635,7 @@ impl Processor {
             key,
             tone,
             phase: 0.0,
-            freq: midi_hz((KEY_LOW + key + spec.octave * 12) as f32),
+            freq: midi_hz((KEY_LOW + pitch + spec.octave * 12) as f32),
             env: self.voices[idx].env * 0.3,
             stage: Stage::Attack,
             age: self.clock,
@@ -794,12 +810,30 @@ impl AudioProcessor for Processor {
         }
         self.drums.retune(sr);
         let tone = s.tone();
+        let fired = self.jacks.poll_trig();
+        let semis = self.jacks.semitones();
+        // Trig holds a melody key (middle C) while its gate is high, V/Oct added at the start.
+        for e in self.trig.step(&self.jacks, fired, semis.round()).into_iter().flatten() {
+            match e {
+                crate::modbus::NoteEdge::On(n) => {
+                    self.note_pitch(TRIG_VOICE, n as i32, tone);
+                }
+                crate::modbus::NoteEdge::Off(_) => {
+                    for v in self.voices.iter_mut().filter(|v| v.key == TRIG_VOICE && v.stage != Stage::Off && v.stage != Stage::Release) {
+                        v.stage = Stage::Release;
+                    }
+                }
+            }
+        }
 
         // ---- melody keys: diff against last block
         for k in 0..KEYS {
             let down = s.keys[k].load(Ordering::Relaxed);
             if down && !self.prev_keys[k] {
-                self.note_on(k as i32, tone);
+                // V/Oct is read as the key goes down, in whole semitones.
+                let shift = semis.round() as i32;
+                self.trig.played(12);
+                self.note_pitch(k as i32, k as i32 + shift, tone);
             } else if !down && self.prev_keys[k] {
                 for v in self.voices.iter_mut().filter(|v| v.key == k as i32 && v.stage != Stage::Off && v.stage != Stage::Release) {
                     v.stage = Stage::Release;
@@ -859,7 +893,9 @@ impl AudioProcessor for Processor {
         let bass_rel = 1.0 - (-dt / 0.045).exp();
         let mut peak: f32 = 0.0;
 
-        for frame in buffer.chunks_mut(channels) {
+        let (lv0, lv1) = self.jacks.level_span();
+        let frames = (buffer.len() / channels).max(1);
+        for (frame_i, frame) in buffer.chunks_mut(channels).enumerate() {
             if playing {
                 self.step_pos += step_inc;
                 if self.step_pos >= 1.0 {
@@ -942,7 +978,7 @@ impl AudioProcessor for Processor {
             // than hard-clipping (a small speaker amp of the era would have
             // compressed similarly, not squared off).
             let pre = (mel * 0.12 * vol) + (bass * 0.36 + drums * 0.42) * acc * vol;
-            let out = self.out_hp.tick(self.out_lpf.lp(pre)) * mix;
+            let out = self.out_hp.tick(self.out_lpf.lp(pre)) * mix * (lv0 + (lv1 - lv0) * (frame_i + 1) as f32 / frames as f32);
             let out = out.tanh();
             peak = peak.max(out.abs());
             for c in frame.iter_mut() {
@@ -1853,6 +1889,12 @@ impl App for TinkertoneApp {
             out_lpf: Svf::default(),
             out_hp: Hp1::default(),
             tuned_sr: 0.0,
+            jacks: self.shared.jacks.clone(),
+            trig: {
+                let mut t = crate::modbus::TrigNote::new();
+                t.played(12);
+                t
+            },
         }))
     }
 
@@ -2258,6 +2300,48 @@ mod tests {
         assert!(moved.contains(&4) && moved.contains(&11), "transposed by the held key: {moved:?}");
         a.clear_line();
         assert!(a.line_view().iter().all(|&v| v == -1));
+    }
+
+    #[test]
+    fn the_module_jacks_transpose_gate_and_scale_the_voices() {
+        let mk = || {
+            let bus = Arc::new(ModBus::new());
+            let a = TinkertoneApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&bus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+            (a, bus)
+        };
+        let crossings = |x: &[f32]| x.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+        let (mut a, _) = mk();
+        let mut p = a.audio_processor().unwrap();
+        a.tick(&pads(&[0]));
+        render(&mut p, 10);
+        let base = render(&mut p, 20);
+        let (base_rms, base_z) = (rms(&base), crossings(&base));
+        assert!(base_rms > 0.01 && base_z > 20, "{base_rms} {base_z}");
+        // V/Oct 0.2 is an octave up at the start of the note.
+        let (mut a, bus) = mk();
+        let mut p = a.audio_processor().unwrap();
+        bus.cv_write("Tinkertone: V/Oct", 0.2);
+        a.tick(&pads(&[0]));
+        render(&mut p, 10);
+        let up = crossings(&render(&mut p, 20)) as f32 / base_z as f32;
+        assert!((up - 2.0).abs() < 0.2, "octave: {up}");
+        // Level 0 closes it.
+        let (mut a, bus) = mk();
+        let mut p = a.audio_processor().unwrap();
+        bus.cv_write("Tinkertone: Level", 0.0);
+        a.tick(&pads(&[0]));
+        render(&mut p, 10);
+        assert!(rms(&render(&mut p, 20)) < base_rms * 0.02);
+        // Trig with no key plays middle C while high and lets go when it falls.
+        let (mut a, bus) = mk();
+        let mut p = a.audio_processor().unwrap();
+        assert!(rms(&render(&mut p, 10)) < 1e-4);
+        bus.cv_write("Tinkertone: Trig", 1.0);
+        render(&mut p, 10);
+        assert!(rms(&render(&mut p, 20)) > 0.01, "a gate plays a key");
+        bus.cv_write("Tinkertone: Trig", 0.0);
+        render(&mut p, 200);
+        assert!(rms(&render(&mut p, 10)) < 1e-3, "and falling ends it");
     }
 
     #[test]

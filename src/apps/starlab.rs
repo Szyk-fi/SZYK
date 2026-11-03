@@ -235,11 +235,14 @@ struct Params {
     bus_out: Arc<Mutex<Vec<f32>>>,
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
+    /// V/Oct (Karplus pitch), Trig (pluck / bow gate / delay tap) and Level (output VCA).
+    jacks: crate::modbus::ModuleJacks,
 }
 
 impl Params {
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
         let (mix_level, ext_mix_level) = mixer_bus.register("Starlab", modbus);
+        let jacks = crate::modbus::ModuleJacks::register(modbus, "Starlab", crate::modbus::jack::ALL);
         Self {
             source: AtomicUsize::new(crate::audio_bus::NO_SOURCE),
             texture: AtomicU32::new(1), // Dense
@@ -278,6 +281,7 @@ impl Params {
             bus_out: audio_bus.register("Starlab"),
             mix_level,
             ext_mix_level,
+            jacks,
         }
     }
 }
@@ -977,6 +981,7 @@ impl App for StarlabApp {
             karplus_dc: 0.0,
             karplus_excite_remaining: 0,
             karplus_note_semis: 0.0,
+            jacks: self.params.jacks.clone(),
             prev_held: [false; 16],
             tap_accum_samples: 0.0,
             shimmer_feedback_carry: 0.0,
@@ -1196,6 +1201,7 @@ struct StarlabProcessor {
     karplus_dc: f32,
     karplus_excite_remaining: u32,
     karplus_note_semis: f32,
+    jacks: crate::modbus::ModuleJacks,
     /// Edge-detection state for the pad grid, this sim's stand-in for
     /// the real module's TAP/TRIG (delay mode) and IN GATE/TAP-TRIG
     /// (Karplus pluck/bow) inputs.
@@ -1321,6 +1327,10 @@ impl AudioProcessor for StarlabProcessor {
         let wet_level = self.params.wet.get().clamp(0.0, 1.0);
         let held = *self.params.held.lock().unwrap();
 
+        let fired = self.jacks.poll_trig();
+        let gate = self.jacks.gate();
+        let voct = self.jacks.semitones();
+        let (lv0, lv1) = self.jacks.level_span();
         let frames = buffer.len() / channels;
         let mut mono = vec![0.0f32; frames];
 
@@ -1351,6 +1361,9 @@ impl AudioProcessor for StarlabProcessor {
                 let octave = self.params.octave.load(Ordering::Relaxed);
                 let note = note_for(pad_rank(i as i32), octave);
                 self.karplus_note_semis = (note - 48) as f32; // offset from the pad-grid's own C3 base
+            }
+            // A pad or the Trig jack strikes: pluck in Karplus mode, tap the delay otherwise.
+            if rising_pad.is_some() || (n == 0 && fired) {
                 if karplus_mode {
                     self.karplus_excite_remaining = PLUCK_SAMPLES;
                 } else {
@@ -1377,7 +1390,7 @@ impl AudioProcessor for StarlabProcessor {
 
             // --- DELAY/KARPLUS section ---
             let dk_signal = if karplus_mode {
-                let mut freq = KARPLUS_BASE_HZ * 2f32.powf(delay_tune * 4.0) * 2f32.powf(self.karplus_note_semis / 12.0);
+                let mut freq = KARPLUS_BASE_HZ * 2f32.powf(delay_tune * 4.0) * 2f32.powf((self.karplus_note_semis + voct) / 12.0);
                 if lfo_target == 0 {
                     freq *= 2f32.powf(lfo_value * 2.0 / 12.0);
                 }
@@ -1392,7 +1405,7 @@ impl AudioProcessor for StarlabProcessor {
                 if self.karplus_excite_remaining > 0 {
                     new_val += self.next_rand();
                     self.karplus_excite_remaining -= 1;
-                } else if any_held {
+                } else if any_held || gate {
                     new_val += self.next_rand() * 0.15; // continuous "bow"
                 }
                 self.karplus_buf[idx] = new_val;
@@ -1513,7 +1526,7 @@ impl AudioProcessor for StarlabProcessor {
 
             let echo_contrib = if echo_on { dk_signal } else { 0.0 };
             let mixed = dry_raw * dry_level + wet_out * wet_level + echo_contrib * wet_level;
-            mono[n] = mixed.tanh();
+            mono[n] = (mixed * (lv0 + (lv1 - lv0) * (n + 1) as f32 / frames as f32)).tanh();
         }
 
         for (out, s) in buffer.chunks_mut(channels).zip(mono.iter()) {
@@ -1561,6 +1574,63 @@ mod tests {
         let mixer_bus = Arc::new(MixerBus::new());
         let app = StarlabApp::new(sensitivity, nav_speed, modbus, Arc::clone(&audio_bus), mixer_bus);
         (app, audio_bus)
+    }
+
+    /// The three jacks each change the sound: Level is the output VCA, Trig plucks the
+    /// Karplus string and a held gate bows it, V/Oct transposes the string.
+    #[test]
+    fn the_module_jacks_pluck_transpose_and_scale_the_string() {
+        let mk = || {
+            let modbus = Arc::new(ModBus::new());
+            let app = StarlabApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(6.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+            app.params.karplus_mode.store(true, Ordering::Relaxed);
+            app.params.dry.set(0.0);
+            app.params.wet.set(1.0);
+            app.params.echo_on.store(true, Ordering::Relaxed);
+            app.params.decay.set(0.0);
+            app.params.high_damp.set(0.2);
+            app.params.feedback.set(0.95);
+            (app, modbus)
+        };
+        let run = |app: &mut StarlabApp, bus: &Arc<ModBus>, cv: &[(&str, f32)]| {
+            let mut p = app.audio_processor().unwrap();
+            let mut buf = vec![0.0f32; 512 * 2];
+            for _ in 0..4 {
+                p.process(&mut buf, 2, 48000.0);
+            }
+            assert!(buf.iter().all(|s| s.abs() < 1e-6), "silent before a trig");
+            for (n, v) in cv {
+                bus.cv_write(n, *v);
+            }
+            let mut out = Vec::new();
+            for i in 0..40 {
+                if i == 2 {
+                    bus.cv_write("Starlab: Trig", 0.0); // a pulse, so the string rings instead of being bowed with noise
+                }
+                p.process(&mut buf, 2, 48000.0);
+                out.extend(buf.iter().step_by(2).copied());
+            }
+            out
+        };
+        // The string's period in samples: the first autocorrelation peak near the best one.
+        let period = |x: &[f32]| {
+            let x = &x[2500..4500];
+            let ac: Vec<f32> = (30..1500).map(|l| (0..x.len() - l).map(|i| x[i] * x[i + l]).sum::<f32>()).collect();
+            let best = ac.iter().cloned().fold(f32::MIN, f32::max);
+            30 + ac.iter().position(|&v| v >= best * 0.9).unwrap()
+        };
+        let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        let (mut a, bus) = mk();
+        let base = run(&mut a, &bus, &[("Starlab: Trig", 1.0)]);
+        assert!(rms(&base) > 0.005, "a trig plucks the string: {}", rms(&base));
+        let base_p = period(&base);
+        let (mut a, bus) = mk();
+        let up = run(&mut a, &bus, &[("Starlab: Trig", 1.0), ("Starlab: V/Oct", 0.2)]);
+        let r = base_p as f32 / period(&up) as f32;
+        assert!(r > 1.8 && r < 2.2, "V/Oct 0.2 is an octave up: {base_p} -> {}", period(&up));
+        let (mut a, bus) = mk();
+        let shut = run(&mut a, &bus, &[("Starlab: Trig", 1.0), ("Starlab: Level", 0.0)]);
+        assert!(rms(&shut[2000..]) < rms(&base[2000..]) * 0.02, "Level 0 closes the output");
     }
 
     /// A silent tapped source, no pads held -- must be silence, not a

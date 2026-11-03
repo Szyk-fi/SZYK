@@ -1,0 +1,18 @@
+id = "adsr"
+name = "ADSR"
+category = "cv"
+description = "Envelope generator: Gate or Trig in, Envelope out for the Level of any synth or any dial."
+audio_outputs = []
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "ADSR: Gate",
+    "ADSR: Trig",
+    "ADSR: Attack",
+    "ADSR: Decay",
+    "ADSR: Sustain",
+    "ADSR: Release",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "ADSR: Envelope",
+]

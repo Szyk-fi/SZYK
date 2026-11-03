@@ -144,4 +144,5 @@ mod_inputs = [
     "Clouds: Feedback",
     "Clouds: Reverb",
     "Clouds: Freeze Gate",
+    "Clouds: Trig",
 ]

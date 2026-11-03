@@ -16,4 +16,7 @@ mod_inputs = [
     "Swarm: Mutation",
     "Swarm: Release",
     "Swarm: Tone color",
+    "Swarm: V/Oct",
+    "Swarm: Trig",
+    "Swarm: Level",
 ]
