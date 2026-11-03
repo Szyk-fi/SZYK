@@ -118,6 +118,10 @@ export component RoveScreen inherits Rectangle {
     in property <string> tag-right;
     in property <[string]> dial-labels;
     in property <[string]> dial-values;
+    // The unit under each dial's name ("Hz", "ms"), when the value states one.
+    in property <[string]> dial-subs;
+    // What the controls do right now (the shell's hint line).
+    in property <string> hint;
     in property <[float]> dial-norms;
     in property <[int]> dial-focus;
     in property <string> footer;
@@ -161,16 +165,14 @@ export component RoveScreen inherits Rectangle {
 
         HorizontalLayout {
             height: 52px; spacing: 14px;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                spacing: 2px;
-                Text { text: root.kicker; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1.5px; overflow: elide; }
-                HorizontalLayout {
-                    spacing: 14px; alignment: start;
-                    Text { text: root.title; color: root.ink; font-family: "JetBrains Mono"; font-size: 24px; font-weight: 500; overflow: elide; width: min(self.preferred-width, 300px); }
+            HorizontalLayout {
+                horizontal-stretch: 1; spacing: 14px; alignment: start;
+                Text { text: root.title; color: root.ink; font-family: "JetBrains Mono"; font-size: 24px; font-weight: 500; overflow: elide; vertical-alignment: center; width: min(self.preferred-width, 300px); }
+                VerticalLayout {
+                    horizontal-stretch: 1; alignment: center; spacing: 2px;
+                    Text { text: root.kicker; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1.5px; overflow: elide; }
                     // What is held, what the app says.
-                    Text { text: root.footer; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    Text { text: root.footer; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 11px; letter-spacing: 1px; overflow: elide; }
                 }
             }
             // The 16 pads as lit right now.
@@ -205,24 +207,6 @@ export component RoveScreen inherits Rectangle {
                     Text { text: root.level-text; color: root.ink; font-family: "JetBrains Mono"; font-size: 11px; vertical-alignment: center; }
                 }
             }
-            HorizontalLayout {
-                alignment: end; spacing: 6px;
-                if root.screen-shown : Rectangle {
-                    width: 62px; height: 28px; y: 12px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
-                    Text { text: "FULL"; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
-                    TouchArea { clicked => { root.full-pressed(); } }
-                }
-                Rectangle {
-                    width: 128px; height: 28px; y: 12px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
-                    Text { text: "PADS · " + root.layer; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
-                    TouchArea { clicked => { root.layer-pressed(); } }
-                }
-                Rectangle {
-                    width: 62px; height: 28px; y: 12px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
-                    Text { text: "MENU"; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
-                    TouchArea { clicked => { root.menu-pressed(); } }
-                }
-            }
         }
 
         HorizontalLayout {
@@ -234,8 +218,9 @@ export component RoveScreen inherits Rectangle {
                 clip: true;
                 // The picture keeps its proportions whatever the panel's shape.
                 Rectangle {
-                    property <length> fit-h: min(parent.height, parent.width * root.picture-height / root.picture-width);
-                    height: self.fit-h; width: self.fit-h * root.picture-width / root.picture-height;
+                    property <bool> fill: root.picture-width == 760;
+                    height: self.fill ? parent.height : min(parent.height, parent.width * root.picture-height / root.picture-width);
+                    width: self.fill ? parent.width : self.height * root.picture-width / root.picture-height;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                     Path {
@@ -281,47 +266,56 @@ export component RoveScreen inherits Rectangle {
             }
 
 
-            // Split: the four dials down the right, label beside each.
-            if root.split : VerticalLayout {
-                width: 226px; alignment: space-between; padding-top: 2px; padding-bottom: 2px;
-                for label[i] in root.dial-labels : HorizontalLayout {
-                    spacing: 12px; alignment: start; height: 66px;
-                    RoveDial {
-                        label: ""; size: 64px; width: 68px;
-                        value: i < root.dial-values.length ? root.dial-values[i] : "";
-                        norm: i < root.dial-norms.length ? root.dial-norms[i] : 0;
-                        lit: i < root.dial-focus.length && root.dial-focus[i] == 2;
-                        ink: root.ink; accent: root.accent;
-                        mod-depth: i < root.dial-mod.length ? root.dial-mod[i] : 0;
-                        mod-now: i < root.dial-mod-now.length ? root.dial-mod-now[i] : 0;
-                        edited(d) => { root.dial-edited(i, d); }
-                        held => { root.dial-held(i); }
-                    }
-                    VerticalLayout {
-                        alignment: center; spacing: 2px;
-                        Text {
-                            text: label; color: (i < root.dial-focus.length && root.dial-focus[i] == 2) ? root.accent : root.ink;
-                            font-family: "JetBrains Mono"; font-size: 13px; letter-spacing: 1px; font-weight: (i < root.dial-focus.length && root.dial-focus[i] == 2) ? 700 : 400; overflow: elide; width: 130px;
+            // The four dials down the right: the focused one on a card, label and unit beside it.
+            VerticalLayout {
+                width: 240px; alignment: space-between;
+                for label[i] in root.dial-labels : card := Rectangle {
+                    property <bool> lit: i < root.dial-focus.length && root.dial-focus[i] == 2;
+                    height: 66px; border-radius: 8px;
+                    background: self.lit ? root.accent.with-alpha(0.12) : transparent;
+                    HorizontalLayout {
+                        padding-left: 8px; spacing: 12px; alignment: start;
+                        RoveDial {
+                            label: ""; size: 64px; width: 68px;
+                            value: i < root.dial-values.length ? root.dial-values[i] : "";
+                            norm: i < root.dial-norms.length ? root.dial-norms[i] : 0;
+                            lit: card.lit;
+                            ink: root.ink; accent: root.accent;
+                            mod-depth: i < root.dial-mod.length ? root.dial-mod[i] : 0;
+                            mod-now: i < root.dial-mod-now.length ? root.dial-mod-now[i] : 0;
+                            edited(d) => { root.dial-edited(i, d); }
+                            held => { root.dial-held(i); }
+                        }
+                        VerticalLayout {
+                            alignment: center; spacing: 2px;
+                            Text {
+                                text: label; color: card.lit ? root.accent : root.ink;
+                                font-family: "JetBrains Mono"; font-size: 15px; letter-spacing: 1px; font-weight: card.lit ? 700 : 500; overflow: elide;
+                            }
+                            Text {
+                                text: i < root.dial-subs.length ? root.dial-subs[i] : ""; color: root.ink.with-alpha(0.55);
+                                font-family: "JetBrains Mono"; font-size: 12px; overflow: elide;
+                            }
                         }
                     }
                 }
             }
         }
 
-        if !root.split : HorizontalLayout {
-            height: root.tall ? 96px : 118px;
-            for label[i] in root.dial-labels : RoveDial {
-                label: label;
-                size: root.tall ? 72px : 92px;
-                value: i < root.dial-values.length ? root.dial-values[i] : "";
-                norm: i < root.dial-norms.length ? root.dial-norms[i] : 0;
-                lit: i < root.dial-focus.length && root.dial-focus[i] == 2;
-                ink: root.ink; accent: root.accent;
-                mod-depth: i < root.dial-mod.length ? root.dial-mod[i] : 0;
-                mod-now: i < root.dial-mod-now.length ? root.dial-mod-now[i] : 0;
-                edited(d) => { root.dial-edited(i, d); }
-                held => { root.dial-held(i); }
+        // One row: the way into the menu, then what the controls do right now.
+        HorizontalLayout {
+            height: 28px; spacing: 10px; alignment: start;
+            if root.screen-shown : Rectangle {
+                width: 62px; height: 28px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
+                Text { text: "FULL"; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.full-pressed(); } }
             }
+            Rectangle {
+                width: 70px; height: 28px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.5);
+                Text { text: "MENU"; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.menu-pressed(); } }
+            }
+            Text { text: root.hint; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 0.5px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
         }
     }
 

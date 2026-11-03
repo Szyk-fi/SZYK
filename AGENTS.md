@@ -1872,3 +1872,9 @@ the sheet is up. Checked in `--render-display` (hold, row edit, DONE).
 
 ## Menu 2 sliders: first touch selects
 - A scaled slider row only slides once it is the selected row; the first touch just selects it. Offscreen test covers both.
+
+## One Rove layout, quicker menus, fewer overlapping buttons (Claude)
+- Every Rove app now uses Layout B (the Turing Machine look): title with kicker and status beside it, the picture left, four dials down the right with the focused one on a card and its unit under the name ("Hz", "ms", split off the value only when the value states a real unit), then one row with the MENU chip and the hint line. Wide traces stretch to fill the picture; round ones keep their shape. `split` is now always on; the old dial strip is gone. The PADS chip is gone (F2 names the layer).
+- Menus: holding up/down accelerates (x1, x2, x4, x8), the stick repeats faster the further it is pushed, and L1 turns a page (five rows) in lists and in a play app's menu. L1 is no longer Home anywhere (F1, PS button, Start remain). Hints updated (`app::hints`).
+- Shared files touched: `examples/slint_home_live.rs`, `examples/slint_common/{rove_screen,device_frame}.slint`, `src/app.rs` (hint text), `src/controller_map.rs` (L1 no longer Home in Navigate), `docs/CONTROL_CONTRACT.md` section 12.
+- The offscreen dial test finds the four dials by touch, since their place moved.

@@ -51,7 +51,7 @@ the point).
 | Even the best case is slow, and acceleration never engages | One press is 1% in Atlas; holding repeats at about ten a second (250 ms, then 100 ms), so a 0 to 100% sweep takes about ten seconds. The existing `accelerate()` (used in about 30 app files) grows with *several encoder ticks arriving in one frame*; a D-pad delivers at most one step per repeat, so for the D-pad it always returns 1 |
 | The stick is a four-way button in most apps | Outside play apps the shell turns it into one step per repeat on its dominant axis once it passes 0.35 deflection. Pushing harder is no faster |
 | The D-pad's meaning depends on where you are (PS5) | Home and menus: ◄ ► browse, ▲ ▼ edit. Play apps: ▲ ▼ browse, ◄ ► edit. The device's own D-pad is ▲ ▼ rows, ◄ ► value everywhere |
-| L1 and R1 change meaning | Play apps: L1 peeks at Controls, R1 flips Play/Menu. Everything else: L1 is Home, R1 is SELECT |
+| L1 and R1 change meaning | Play apps: L1 peeks at Controls, R1 flips Play/Menu. Everything else: L1 was Home, R1 is SELECT (L1 is now PAGE, see 4.6) |
 | F2 is four different things | A pad layer (play apps, Sequencer included), Pad Lock (instruments without a play view), a category (Home), nothing (other apps) |
 | Button hints are hand-written per screen | Atlas's menu says "R1 OPEN" while R1 there returns to the Play view; other apps say "R1 SELECT · ◄ ► ADJUST" |
 | Text is cut off where it matters | "STICK MORPH / COLO…", and status messages such as "Stick X now pushes SP…" |
@@ -274,9 +274,32 @@ between Home, a list and a play app.
 | L1 / R1 (play apps) | Peek and set a dial / Play-Menu flip |
 | Options, Create (play apps) | F2, F3 |
 | Square, Circle, Cross, Triangle | Pads 1, 5, 9, 13 (the left column), for quick tests |
-| Outside play apps | L1 Home, R1 F4 (Mixer), R3 F2, L3 F3, and Options/Create plus the D-pad and shoulders still double as Retro's pad |
+| Outside play apps | L1 unbound (Home is the PS button, Start and F1), R1 F4 (Mixer), R3 F2, L3 F3, and Options/Create plus the D-pad and shoulders still double as Retro's pad |
 
 Retro's A/B/X/Y are no longer on the face buttons (they are the test pads now);
 re-learn them in the Controller app if needed. The map your Controller app had
 saved was moved aside to `saves/controller_map.json.bak-2026-10-04` so these
 defaults apply; to get it back, rename it to `controller_map.json`.
+
+## 12. Overlap audit and quick scrolling (2 Nov 2026)
+
+One job, one control. What was found and what changed:
+
+| Overlap | Where | Change |
+|---|---|---|
+| Home on L1, F1, the PS button and Start | Lists, on the device and the gamepad | **L1 is no longer Home.** F1, the PS button and Start stay |
+| Pad layer on the "PADS" chip and on F2 | Rove screen header and the bottom bar, both touch | **The chip is gone.** F2's slot already names the layer ("PADS: THROWS") |
+| Select on R1 and the D-pad centre | Lists | Left as is: R1 is Enter/Back (4.1) and also flips Play and Menu |
+| Menu on the on-screen MENU chip and R1 | Rove screen | Kept: the chip is the touch route to R1; there is no other touch route |
+| MIDI target on F2 and the MIDI chip in the header | Apps with no pad layers | Same function from two places: F2 in the bar, the chip on the header. Left, and flagged |
+
+**4.6 Moving through long menus.**
+
+| Control | Does |
+|---|---|
+| Hold D-pad up or down | One row, then two a press after about 0.6 s, four after 1.5 s, eight after 3 s. Letting go starts over |
+| Stick up or down (lists) | The further it is pushed, the faster it repeats: about 5 a second at the edge of the dead zone, 16 fully pushed |
+| **L1** (lists and a play app's menu) | Next page: five rows |
+| Tap a segment of the page strip | Go to that page |
+
+The hint lines say so: `↑↓ ROW (HOLD: FASTER) · L1 PAGE · ◀▶ VALUE · SELECT OPEN`.

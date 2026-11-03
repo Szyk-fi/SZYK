@@ -128,6 +128,20 @@ use std::sync::Arc;
 use util::AtomicF32;
 
 const APPS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/apps");
+/// A dial's value, split into the number in the arc and the unit under the
+/// name when the value states one ("0.2 Hz" -> "0.2", "Hz"). Only real units
+/// are split off; "50%", "C3" and "random" stay whole.
+fn split_unit(value: &str) -> (String, String) {
+    const UNITS: [&str; 14] = ["kHz", "Hz", "ms", "s", "dB", "st", "oct", "BPM", "bpm", "V", "mV", "cents", "semi", "deg"];
+    let v = value.trim();
+    let digits = v.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ',' || c == '-' || c == '+')).unwrap_or(v.len());
+    if digits > 0 {
+        let unit = v[digits..].trim();
+        if UNITS.contains(&unit) { return (v[..digits].to_string(), unit.to_string()); }
+    }
+    (value.to_string(), String::new())
+}
+
 /// Five 44px rows leave room for scroll hints and dedicated panel toolbars.
 /// The selected row stays in the app's existing window; no settings are dropped.
 const VISIBLE_ROWS: usize = 5;
@@ -290,6 +304,7 @@ slint::slint! {
         in-out property <bool> has-mixer: true;
         in-out property <string> hint-text: "";
         hint-line: root.splash-active ? "" : root.hint-text;
+        inline-hint: !root.on-home && root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown) && !root.splash-active;
         hide-bar: root.on-home && root.home-tiles && root.play-view == 0;
         function-enabled: [!root.splash-active && (!root.on-home || !root.home-tiles || root.has-settings), !root.splash-active && (root.on-home || root.grid-mode-label != "" || root.pad-lock-available || root.midi-target-label != ""), !root.splash-active && (root.on-home || root.transport-action != ""), !root.splash-active && root.has-mixer];
         // Which app pads/notes currently go to -- "" when nothing's
@@ -395,7 +410,7 @@ slint::slint! {
         // buttons (read from l1-held/r1-held); clicks are only counted.
         shoulder-pressed(side) => {
             if root.play-surface { if side == 0 { root.l1-presses += 1; } else { root.r1-presses += 1; } }
-            else if side == 0 { root.f-clicked(0); }
+            else if side == 0 { root.navigation-delta += 5; }
             else { root.knob1-clicked(); }
         }
         in property <bool> play-surface: false;
@@ -1075,6 +1090,7 @@ slint::slint! {
         in property <string> rove-tag-right;
         in property <[string]> rove-dial-labels;
         in property <[string]> rove-dial-values;
+        in property <[string]> rove-dial-subs;
         in property <[float]> rove-dial-norms;
         in property <[int]> rove-dial-focus;
         in property <string> rove-footer;
@@ -1293,7 +1309,7 @@ slint::slint! {
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 kicker: root.rove-kicker; title: root.rove-title; layer: root.rove-layer;
                 trace-path: root.rove-trace-path; fill-path: root.rove-fill-path; dim-path: root.rove-dim-path; pads: root.live-pad-colors; fill-alpha: root.rove-fill-alpha; accent-path: root.rove-accent-path; leds: root.rove-leds; led-active: root.rove-led-active; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
-                dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
+                dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-subs: root.rove-dial-subs; hint: root.hint-text; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
                 footer: root.rove-footer; level: root.rove-level; level-text: root.rove-level-text;
                 picture-height: root.rove-picture-height; tall: root.rove-tall; picture-width: root.rove-picture-width; split: root.rove-split; screen: root.rove-screen; screen-shown: root.rove-screen-shown; surface: root.rove-surface;
                 dial-mod: root.rove-dial-mod; dial-mod-now: root.rove-dial-mod-now; mod-open: root.mod-open; mod-title: root.mod-title; mod-note: root.mod-note; mod-rows: root.mod-rows; mod-values: root.mod-values; mod-sel: root.mod-sel;
@@ -6003,7 +6019,9 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     if !model_matches(&ui.get_rove_dial_labels(), &labels) {
                         ui.set_rove_dial_labels(Rc::new(slint::VecModel::from(labels)).into());
                     }
-                    ui.set_rove_dial_values(strings(r.dials.iter().map(|d| d.value.clone()).collect()));
+                    let (dial_values, dial_subs): (Vec<String>, Vec<String>) = r.dials.iter().map(|d| split_unit(&d.value)).unzip();
+                    ui.set_rove_dial_values(strings(dial_values));
+                    ui.set_rove_dial_subs(strings(dial_subs));
                     ui.set_rove_dial_norms(Rc::new(slint::VecModel::from(r.dials.iter().map(|d| d.norm).collect::<Vec<_>>())).into());
                     ui.set_rove_dial_focus(Rc::new(slint::VecModel::from(r.dials.iter().map(|d| d.knob as i32).collect::<Vec<_>>())).into());
                     ui.set_rove_footer(r.footer.into());
@@ -6448,6 +6466,7 @@ fn main() {
     let timer = slint::Timer::default();
     let stick_repeat = std::time::Duration::from_millis(120);
     let mut last_stick_step = std::time::Instant::now() - stick_repeat;
+    let mut nav_run: (i32, std::time::Instant, u32) = (0, std::time::Instant::now(), 0);
     let mut push2_ui = controller::push2::Host::new(controller.clone());
     timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(33), move || {
         audio_host.poll(&device_state);
@@ -6530,14 +6549,24 @@ fn main() {
         let y = if play_surface { 0.0 } else { ui.get_live_stick_y() };
         let mut stick_nav = 0;
         let mut stick_edit = 0;
-        if x.abs().max(y.abs()) <= 0.35 {
+        let push = x.abs().max(y.abs());
+        // Pushed further, it repeats faster: just past the dead zone about five a second, fully pushed about sixteen.
+        let stick_interval = std::time::Duration::from_millis((200.0 - 140.0 * ((push - 0.35) / 0.65).clamp(0.0, 1.0)) as u64);
+        if push <= 0.35 {
             last_stick_step = std::time::Instant::now() - stick_repeat;
-        } else if last_stick_step.elapsed() >= stick_repeat {
+        } else if last_stick_step.elapsed() >= stick_interval {
             if x.abs() > y.abs() { stick_edit = if x > 0.0 { 1 } else { -1 }; }
             else { stick_nav = if y > 0.0 { 1 } else { -1 }; }
             last_stick_step = std::time::Instant::now();
         }
-        let navigation = ui.get_navigation_delta() + stick_nav + controller.take_nav_delta();
+        // Holding up or down speeds up: the first presses move one row, a longer hold two, then four, then eight.
+        let raw_navigation = ui.get_navigation_delta() + stick_nav + controller.take_nav_delta();
+        let navigation = if raw_navigation != 0 {
+            let dir = raw_navigation.signum();
+            if nav_run.0 == dir && nav_run.1.elapsed() < std::time::Duration::from_millis(350) { nav_run.2 += 1; } else { nav_run.2 = 0; }
+            nav_run.0 = dir; nav_run.1 = std::time::Instant::now();
+            raw_navigation * match nav_run.2 { 0..=5 => 1, 6..=14 => 2, 15..=29 => 4, _ => 8 }
+        } else { 0 };
         ui.set_navigation_delta(0);
         let k1 = ui.get_knob1_delta().round() as i32 + midi_k1;
         let k2 = ui.get_knob2_delta().round() as i32 + midi_k2 + stick_edit;
@@ -6642,6 +6671,12 @@ fn main() {
             ..Default::default()
         });
         let mut input = Input { navigation_steps: navigation, knob1: k1, knob2: k2, nav_x, knob1_press: press1, knob2_press: press2, ..surface };
+        // In a play app's menu L1 turns the page (five rows), as it does in every list.
+        if let Some(i) = *active_for_timer.borrow() {
+            if input.shoulder_press[0] && apps_ref[i].1.play_surface() && apps_ref[i].1.play_column().is_none() {
+                input.navigation_steps += 5; input.shoulder_press[0] = false;
+            }
+        }
         // The mod sheet takes the keys while it is open.
         {
             let mut m = mod_for_timer.borrow_mut();

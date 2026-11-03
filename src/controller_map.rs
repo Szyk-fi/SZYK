@@ -321,7 +321,6 @@ impl ControllerMap {
             (Button(b::RIGHT), ValueUp),
             (Button(b::LEFT), ValueDown),
             (Button(b::TOUCHPAD), Select),
-            (Button(b::L1), Home),
             (Button(b::R1), F(3)),
             (Button(b::START), Home),
             (Button(b::HOME), Home),
