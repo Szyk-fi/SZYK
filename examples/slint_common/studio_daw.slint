@@ -1,0 +1,85 @@
+// The Studio's screen. Rust (src/apps/studio/ui.rs and views.rs) builds each
+// view as a list of rectangles in a 784x360 space and decides what a touch
+// means; this panel only draws them and reports the pointer. One TouchArea
+// covers everything, so a drag on a fader or a note keeps going when the
+// finger leaves it, and the pointer arrives in the same units as the cells,
+// (-1, -1) on release. Colours are the theme's ink, accent and paper unless a
+// cell carries a colour of its own (a track's, the record red).
+
+export struct DawPaint {
+    k: int,
+    rgb: color,
+    a: float,
+}
+
+export struct DawCell {
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    fill: DawPaint,
+    line: DawPaint,
+    text: string,
+    ink: DawPaint,
+    size: float,
+    align: int,
+    radius: float,
+}
+
+export component DawPanel inherits Rectangle {
+    in property <color> ink: #FFFFFF;
+    in property <color> accent: #FFDA8A;
+    in property <color> paper: #000000;
+    in property <[DawCell]> cells;
+    in property <float> vw: 784;
+    in property <float> vh: 360;
+    callback touched(float, float);
+    property <float> sc: min(self.width / (root.vw * 1px), self.height / (root.vh * 1px));
+    property <length> ox: (self.width - root.vw * 1px * root.sc) / 2;
+    property <length> oy: (self.height - root.vh * 1px * root.sc) / 2;
+    pure function paint(p: DawPaint) -> color {
+        return p.k == 0 ? transparent : p.k == 1 ? root.ink.with-alpha(p.a) : p.k == 2 ? root.accent.with-alpha(p.a) : p.k == 3 ? root.paper.with-alpha(p.a) : p.rgb.with-alpha(p.a);
+    }
+    clip: true;
+    for c in root.cells : Rectangle {
+        x: root.ox + c.x * 1px * root.sc;
+        y: root.oy + c.y * 1px * root.sc;
+        width: c.w * 1px * root.sc;
+        height: c.h * 1px * root.sc;
+        background: root.paint(c.fill);
+        border-width: c.line.k == 0 ? 0px : 1px;
+        border-color: root.paint(c.line);
+        border-radius: c.radius * 1px * root.sc;
+        if c.text != "" : Text {
+            property <bool> multi: c.h > c.size * 4.2;
+            x: 3px;
+            width: parent.width - 6px;
+            height: parent.height;
+            text: c.text;
+            color: root.paint(c.ink);
+            font-family: "JetBrains Mono";
+            font-size: max(7px, c.size * 1px * root.sc);
+            font-weight: 600;
+            horizontal-alignment: c.align == 1 ? center : c.align == 2 ? right : left;
+            vertical-alignment: self.multi ? top : center;
+            wrap: self.multi ? word-wrap : no-wrap;
+            overflow: self.multi ? clip : elide;
+        }
+    }
+    TouchArea {
+        property <float> px: (self.mouse-x - root.ox) / (1px * root.sc);
+        property <float> py: (self.mouse-y - root.oy) / (1px * root.sc);
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.touched(self.px, self.py);
+            } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                root.touched(-1, -1);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.touched(self.px, self.py);
+            }
+        }
+    }
+}

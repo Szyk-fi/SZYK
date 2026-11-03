@@ -852,9 +852,9 @@ pub(crate) mod manifest_contract_tests {
         // These keep Plays inside a group or a view of their own (a track, a
         // shape, the SETUP page, the PARAMS list) rather than at the top of a
         // flat menu, and Ledger's menu is the kit's control list, which has
-        // nowhere to insert rows. Chordsmith opens on its Chord, Type and Slot rows
+        // nowhere to insert rows. The Studio picks each track's instrument on its MIXER view (PLAYS INTO), a full-screen panel with no parameter list. Chordsmith opens on its Chord, Type and Slot rows
         // so a chord is one D-pad press away; Plays follows them. Their own tests cover them.
-        let nested = |n: &str| ["Anemone Shape", "Madness", "Norns", "Sequencer T", "Session ", "Ledger T", "Chordsmith"].iter().any(|p| n.starts_with(p));
+        let nested = |n: &str| ["Anemone Shape", "Madness", "Norns", "Sequencer T", "Session ", "Ledger T", "Chordsmith", "Studio T", "Studio Live"].iter().any(|p| n.starts_with(p));
         for (src, owner, route) in notes.sources() {
             if nested(&src) {
                 continue;

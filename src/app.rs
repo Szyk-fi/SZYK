@@ -249,6 +249,10 @@ pub trait App {
     /// fields). The shell then stops using those for navigation while
     /// this app is on screen.
     fn play_surface(&self) -> bool { false }
+    /// True for a play-surface app with no play column that still uses L1
+    /// itself (the Studio: L1 held + arrows = tempo, L1 + R1 = previous view).
+    /// Without it the shell blanks L1 in such an app's screen.
+    fn owns_shoulders(&self) -> bool { false }
     /// The shared play column (see play_kit.rs) when the app is on its
     /// play view; `None` shows the usual parameter list instead.
     fn play_column(&self) -> Option<PlayColumn> { None }
@@ -562,6 +566,7 @@ pub fn polyline_segments(samples: &[f32], width_px: f32, height_px: f32, centere
 #[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
 pub enum SlintExtra {
     Studio(StudioExtra),
+    Daw(DawExtra),
     Chop(ChopExtra),
     None,
     Plaits(PlaitsExtra),
@@ -707,6 +712,32 @@ pub struct StudioExtra {
     pub kind: i32, pub title: String, pub subtitle: String, pub detail: String,
     pub labels: Vec<String>, pub values: Vec<String>, pub levels: Vec<f32>,
     pub wave: Vec<f32>, pub points: Vec<f32>, pub progress: f32, pub peak: f32,
+}
+
+/// A colour of a data-driven panel: `k` 0 none, 1 the theme's ink, 2 its
+/// accent, 3 its paper, 4 the plain colour `rgb` (0xRRGGBB); `a` is the opacity.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Paint {
+    pub k: u8,
+    pub rgb: u32,
+    pub a: f32,
+}
+
+/// One drawn rectangle of a data-driven panel (the Studio): position and size
+/// in the panel's own units, optional text (`align` 0 left, 1 centre, 2 right).
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct DawCell {
+    pub x: f32, pub y: f32, pub w: f32, pub h: f32,
+    pub fill: Paint, pub line: Paint, pub text: String, pub ink: Paint,
+    pub size: f32, pub align: u8, pub radius: f32,
+}
+
+/// A whole Studio frame: the cells, and the size of the surface they are laid on.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct DawExtra {
+    pub cells: Vec<DawCell>,
+    pub w: f32,
+    pub h: f32,
 }
 
 pub struct ChopExtra {

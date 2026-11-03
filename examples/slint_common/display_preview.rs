@@ -86,6 +86,7 @@ pub fn render(directory: &str) {
     verify_keyboard_touch(&ui, &window, directory);
     verify_map_pointer(&ui, &window, directory);
     verify_controls_touch(&ui, &window, directory);
+    verify_studio(&ui, &window, directory);
     verify_settings_controls_row_touch(&ui, &window);
     std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
 }
@@ -781,4 +782,193 @@ fn draw_and_save(window: &MinimalSoftwareWindow, directory: &str, name: &str) {
     window.request_redraw();
     window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
     save(window, directory, name, 800, 480);
+}
+
+/// The Studio on the real panel: a scene with clips playing, a still of every view, and
+/// real pointer sequences (taps, a fader drag, a note drag, an arrangement clip drag).
+fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::studio::model::*;
+    use apps::studio::ui::View;
+    use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Studio".into());
+    let clock = Arc::new(clock::Clock::new());
+    let notes = Arc::new(note_bus::NoteBus::new());
+    let bus = Arc::new(AudioBus::new());
+    let src = bus.register("Plaits");
+    *src.lock().unwrap() = vec![0.2; 512];
+    let app = apps::studio::StudioApp::new(Arc::clone(&clock), notes, Arc::new(ModBus::new()), Arc::clone(&bus), Arc::new(MixerBus::new()), Arc::new(studio_link::StudioLink::new()));
+    let app = Rc::new(RefCell::new(app));
+    let mut proc = app.borrow_mut().audio_processor().unwrap();
+    {
+        let mut a = app.borrow_mut();
+        let st = a.studio_mut();
+        let names = ["Bass", "Keys", "Lead", "Arp", "Drums", "Vox", "Pad", "Fx"];
+        for t in 0..8 { st.p.tracks[t].name = names[t].into(); }
+        for (t, s, n) in [(0usize, 0usize, "Bass A"), (0, 1, "Bass B"), (1, 0, "Keys"), (2, 2, "Lead"), (3, 1, "Arp")] {
+            let mut m = MidiClip::empty(8.0);
+            for i in 0..8 { m.add(Note { start: i as f64, len: 0.5, key: 48 + (i * 5 % 12) as u8, vel: 70 + (i * 9) as u8 }); }
+            m.add(Note { start: 2.5, len: 1.5, key: 60, vel: 110 });
+            st.p.put(t, s, Some(Clip::midi(n, m)));
+        }
+        for (t, s, n) in [(4usize, 0usize, "Beat"), (4, 1, "Fill"), (5, 0, "Vox")] {
+            let samples: Vec<f32> = (0..192_000).map(|i| { let beat = (i % 24_000) as f32 / 24_000.0; ((i as f32 * 0.03).sin() * 0.5 + (i as f32 * 0.0007).sin() * 0.3) * (1.0 - beat).powi(2) }).collect();
+            st.p.put(t, s, Some(Clip::audio(n, AudioClip::from_take(Arc::new(AudioData { samples, rate: 48_000 }), (t * 10 + s) as u32 + 1, 120.0))));
+        }
+        st.p.tracks[6].kind = TrackKind::Audio;
+        st.p.tracks[6].input = Some("Plaits".into());
+        st.p.tracks[6].arm = true;
+        st.p.tracks[1].mute = true;
+        st.p.tracks[2].send_a = 0.4;
+        st.p.tracks[4].send_b = 0.3;
+        st.p.tracks[3].pan = -0.5;
+        st.p.quant = Quant::None;
+        st.sync_all();
+        st.launch(0, 0);
+        st.launch(4, 0);
+        st.launch(2, 2);
+        st.sel = (0, 0);
+    }
+    let buf_frames = 512usize;
+    let run = |blocks: usize, proc: &mut Box<dyn audio::AudioProcessor>| {
+        let mut buf = vec![0.0f32; buf_frames * 2];
+        for _ in 0..blocks {
+            buf.iter_mut().for_each(|x| *x = 0.0);
+            proc.process(&mut buf, 2, 48_000.);
+            clock.end_block(buf_frames, 48_000.);
+            app.borrow_mut().tick(&Input::default());
+        }
+    };
+    run(60, &mut proc);
+    let refresh = |ui: &LiveHomeScreen| {
+        let mut a = app.borrow_mut();
+        ui.set_hint_text(a.hint().into());
+        ui.set_transport_action(a.transport_action().unwrap_or("").into());
+        let extra = a.slint_extra();
+        drop(a);
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let seen = Rc::new(RefCell::new(Vec::<(f32, f32)>::new()));
+    let (a2, s2) = (Rc::clone(&app), Rc::clone(&seen));
+    ui.on_screen_touched(move |x, y| { s2.borrow_mut().push((x, y)); a2.borrow_mut().pointer(x, y); });
+    let set_view = |v: View| { let mut a = app.borrow_mut(); let (ui_s, st) = a.ui_and_studio(); ui_s.set_view(st, v); };
+    // A still of every view, with something to look at.
+    for (name, v, sel) in [("session", View::Session, (0usize, 0usize)), ("clip-notes", View::Clip, (0, 0)), ("clip-audio", View::Clip, (4, 0)), ("mixer", View::Mixer, (2, 0)), ("file", View::File, (0, 0))] {
+        app.borrow_mut().studio_mut().sel = sel;
+        set_view(v);
+        run(4, &mut proc);
+        refresh(ui);
+        save(window, directory, &format!("studio-{name}"), 800, 480);
+    }
+    // Calibrate the panel: where does a window point land in panel units?
+    set_view(View::Session);
+    refresh(ui);
+    let ev = |e: WindowEvent| ui.window().dispatch_event(e);
+    let mv = |x: f32, y: f32| ev(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
+    let down = |x: f32, y: f32| ev(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let up = |x: f32, y: f32| ev(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    seen.borrow_mut().clear();
+    mv(300., 250.); down(300., 250.);
+    let p0 = *seen.borrow().last().expect("a press on the Studio reaches the app");
+    mv(500., 400.);
+    let p1 = *seen.borrow().last().unwrap();
+    up(500., 400.);
+    let scale = (500. - 300.) / (p1.0 - p0.0);
+    assert!((scale - (400. - 250.) / (p1.1 - p0.1)).abs() < 0.01, "the panel scales both axes alike");
+    let (ox, oy) = (300. - p0.0 * scale, 250. - p0.1 * scale);
+    let px = |x: f32, y: f32| (ox + x * scale, oy + y * scale);
+    let tap = |x: f32, y: f32| { let (a, b) = px(x, y); mv(a, b); down(a, b); up(a, b); };
+    let state = |t: usize, sl: usize| app.borrow().studio().state(t, sl);
+    let cell = |t: usize, sl: usize| (4.0 + t as f32 * 76.0 + 37.0, 62.0 + sl as f32 * 30.0 + 14.0);
+    use apps::studio::engine::{PLAYING, QUEUED};
+
+    // 1. A tap on an empty slot of a note track makes a clip; a tap on a stopped clip launches it.
+    assert!(app.borrow().studio().p.clip(3, 5).is_none());
+    tap(cell(3, 5).0, cell(3, 5).1);
+    assert!(app.borrow().studio().p.clip(3, 5).is_some_and(|c| c.is_midi()), "tapping an empty note slot makes a clip");
+    tap(cell(0, 1).0, cell(0, 1).1);
+    run(4, &mut proc);
+    assert!(matches!(state(0, 1), PLAYING | QUEUED), "tapping a stopped clip launches it, got {}", state(0, 1));
+    refresh(ui);
+    save(window, directory, "studio-session-playing", 800, 480);
+
+    // 2. The mixer: a real drag on track 1's fader follows the pointer.
+    tap(2.0 * 58.0 + 28.0, 17.0);
+    assert_eq!(app.borrow().ui_state().view, View::Mixer, "the MIXER tab opens the mixer");
+    run(2, &mut proc); refresh(ui);
+    let (fx, fy0) = (4.0 + 28.0, 300.0);
+    let (a, b) = px(fx, fy0); mv(a, b); down(a, b);
+    let mut last = app.borrow().studio().p.tracks[0].vol;
+    for k in 1..=12 {
+        let (a, b) = px(fx, fy0 - k as f32 * 5.0);
+        mv(a, b);
+        let v = app.borrow().studio().p.tracks[0].vol;
+        assert!(v >= last - 1e-4, "the fader never jumps back ({v} after {last})");
+        last = v;
+    }
+    let (a, b) = px(fx, fy0 - 60.0); up(a, b);
+    let want = (1.0 - (fy0 - 60.0 - 222.0) / 114.0) * 1.25;
+    assert!((last - want).abs() < 0.05, "the fader ends under the pointer: {last} vs {want}");
+    run(2, &mut proc); refresh(ui);
+    save(window, directory, "studio-mixer-dragged", 800, 480);
+
+    // 3. The note editor: tap to add, drag to move (one undo step), tap again to remove.
+    app.borrow_mut().studio_mut().sel = (0, 0);
+    tap(1.0 * 58.0 + 28.0, 17.0);
+    assert_eq!(app.borrow().ui_state().view, View::Clip);
+    run(2, &mut proc); refresh(ui);
+    let (top, b0) = { let a = app.borrow(); (a.ui_state().top_pitch, a.ui_state().roll_beat) };
+    let at = |beat: f64, pitch: u8| (46.0 + ((beat - b0) * 70.0) as f32, 62.0 + (top - pitch) as f32 * 24.0 + 12.0);
+    let has = |start: f64, key: u8| app.borrow().studio().p.clip(0, 0).and_then(|c| c.as_midi()).is_some_and(|m| m.note_at(start, key).is_some());
+    let (x1, y1) = at(1.1, top);
+    assert!(!has(1.0, top));
+    tap(x1, y1);
+    assert!(has(1.0, top), "a tap on an empty cell adds a note");
+    let before = app.borrow().studio().p.clip(0, 0).and_then(|c| c.as_midi()).map(|m| m.notes.len()).unwrap();
+    let (a, b) = px(x1, y1); mv(a, b); down(a, b);
+    let (x2, y2) = at(3.1, top - 2);
+    for k in 1..=10 {
+        let f = k as f32 / 10.0;
+        let (a, b) = px(x1 + (x2 - x1) * f, y1 + (y2 - y1) * f);
+        mv(a, b);
+    }
+    let (a, b) = px(x2, y2); up(a, b);
+    assert!(has(3.0, top - 2) && !has(1.0, top), "dragging a note moves it");
+    assert_eq!(app.borrow().studio().p.clip(0, 0).and_then(|c| c.as_midi()).map(|m| m.notes.len()), Some(before), "a move keeps every note");
+    run(2, &mut proc); refresh(ui);
+    save(window, directory, "studio-clip-note-moved", 800, 480);
+    {
+        let mut a = app.borrow_mut();
+        let (u, st) = a.ui_and_studio();
+        u.act(st, apps::studio::ui::A::Undo);
+    }
+    assert!(has(1.0, top) && !has(3.0, top - 2), "one undo takes the whole drag back");
+    app.borrow_mut().studio_mut().redo();
+    let (x3, y3) = at(3.1, top - 2);
+    tap(x3, y3);
+    assert!(!has(3.0, top - 2), "a tap on the selected note removes it");
+
+    // 4. The arrangement: place a clip, then drag it two bars along the lane.
+    app.borrow_mut().studio_mut().sel = (0, 0);
+    tap(3.0 * 58.0 + 28.0, 17.0);
+    assert_eq!(app.borrow().ui_state().view, View::Arrange);
+    run(2, &mut proc); refresh(ui);
+    tap(40.0, 318.0);
+    assert_eq!(app.borrow().studio().p.tracks[0].arr.len(), 1, "PLACE CLIP puts the session clip on the arrangement");
+    run(2, &mut proc); refresh(ui);
+    let lane_x = |beat: f32| 60.0 + beat * 14.0;
+    let (a, b) = px(lane_x(2.0), 74.0); mv(a, b); down(a, b);
+    for k in 1..=10 {
+        let (a, b) = px(lane_x(2.0 + k as f32 * 0.8), 74.0);
+        mv(a, b);
+    }
+    let (a, b) = px(lane_x(10.0), 74.0); up(a, b);
+    let start = app.borrow().studio().p.tracks[0].arr[0].start;
+    assert!((start - 8.0).abs() < 1e-6, "the clip was dragged two bars on, to bar 3: {start}");
+    run(2, &mut proc); refresh(ui);
+    save(window, directory, "studio-arrange", 800, 480);
 }
