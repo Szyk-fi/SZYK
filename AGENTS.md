@@ -1837,3 +1837,17 @@ Tap a box to open its app (F1 then reads RIG and comes back); hold a box,
 or F2, to swap it through the picker, which asks what the slot should do
 and lists only the apps that can. F3 runs/stops the movers, knob 2 or the
 chip saves (a preset saves as a copy). Shelved apps are not offered.
+
+## Work log: hold a dial
+
+On any Rove screen, hold a dial still for 0.6 s and the mod sheet opens:
+MOVE <dial> OF <app>, three rows (Shape, Speed against the clock, Depth)
+and LET GO / DONE. The mover is a CV Tools lane aimed at the dial's ModBus
+input ("App: Param", found by name -- a dial with no input says so
+instead of pretending); the sheet finds the lane already on it
+(`App::cv_lane_for`) or takes a free one (`free_cv_lane`) on the first
+edit, and every edit is `set_cv_lane`. LET GO clears the lane. While a lane
+moves a dial, the dial wears an outer arc for the reach and a dot where
+the value is right now (`ModBus::peek`, which does not wake the owner).
+D-pad: up/down row, left/right edit, OK done; the app gets no keys while
+the sheet is up. Checked in `--render-display` (hold, row edit, DONE).

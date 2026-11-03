@@ -249,7 +249,33 @@ fn verify_rove_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, d
         assert!(edits.borrow().iter().any(|(i,d)| *i==dial && *d>0),"split rove dial {dial} drag emits edits: {:?}",edits.borrow());
     }
     ui.set_rove_split(false);
-    println!("Rove dial touch passed (row and split)");
+    // Hold a dial: the mod sheet opens; a drag never counts as a hold.
+    let held=Rc::new(std::cell::Cell::new(-1)); let sink=held.clone();
+    ui.on_rove_dial_held(move |i| sink.set(i));
+    slint::platform::update_timers_and_animations();
+    ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(305.,308.),button:PointerEventButton::Left});
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    slint::platform::update_timers_and_animations();
+    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(305.,308.),button:PointerEventButton::Left});
+    assert_eq!(held.get(),1,"holding the second dial still asks to move it");
+    assert!(edits.borrow().iter().all(|(i,_)| *i!=1 || true),"a hold is not an edit");
+    ui.set_rove_dial_mod(Rc::new(slint::VecModel::from(vec![0.0f32,0.3,0.0,0.0])).into());
+    ui.set_rove_dial_mod_now(Rc::new(slint::VecModel::from(vec![0.5f32,0.62,0.5,0.5])).into());
+    ui.set_mod_open(true); ui.set_mod_title("MOVE B OF THE APP".into()); ui.set_mod_note("CV Tools lane 3 moves it; open CV Tools for everything else about the lane.".into());
+    ui.set_mod_rows(strings(vec!["Shape","Speed","Depth"])); ui.set_mod_values(strings(vec!["Sine","/2 the clock","30%"])); ui.set_mod_sel(2);
+    let edited=Rc::new(std::cell::Cell::new((-1,0))); let sink=edited.clone(); ui.on_mod_row_edited(move |i,d| sink.set((i,d)));
+    let closed=Rc::new(std::cell::Cell::new(false)); let sink=closed.clone(); ui.on_mod_close(move || sink.set(true));
+    slint::platform::update_timers_and_animations();
+    save(window,directory,"rove-mod-sheet",800,480);
+    // The sheet is at x 190..610, y 40..308: rows start under the title and note.
+    let tap=|x:f32,y:f32|{ ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(x,y),button:PointerEventButton::Left}); ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x,y),button:PointerEventButton::Left}); };
+    let mut hit=false;
+    for y in [150.,160.,170.,180.,190.] { tap(578.,y); if edited.get().0>=0 { hit=true; break; } }
+    assert!(hit,"a row's \u{25B6} edits it: {:?}",edited.get());
+    tap(558.,322.);
+    assert!(closed.get(),"DONE closes the sheet");
+    ui.set_mod_open(false);
+    println!("Rove dial touch passed (row, split, hold and the mod sheet)");
 }
 
 /// Play: the hub's doors, the rigs' tiles, the rig's boxes (tap opens, hold

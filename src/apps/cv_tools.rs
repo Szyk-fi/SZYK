@@ -934,6 +934,34 @@ impl App for CvToolsApp {
         self.params.running.store(true, Ordering::Relaxed);
         true
     }
+    fn cv_lane_for(&self, target: usize) -> Option<(usize, crate::app::CvLaneSpec)> {
+        (0..self.num_lanes()).find(|&c| {
+            let ln = self.lane(c);
+            ln.awake.load(Ordering::Relaxed) && ln.target.load(Ordering::Relaxed) == target + 1
+        }).map(|c| {
+            let ln = self.lane(c);
+            let follow = ln.follow.load(Ordering::Relaxed);
+            (c, crate::app::CvLaneSpec {
+                shape: SOURCE_NAMES[ln.source.load(Ordering::Relaxed) as usize % SOURCE_NAMES.len()].into(),
+                clock: CLOCK_MODS[ln.clock_mod.load(Ordering::Relaxed) % CLOCK_MODS.len()].0.into(),
+                target,
+                level: ln.level.get(),
+                follow: (follow != NO_SOURCE).then_some(follow),
+            })
+        })
+    }
+    fn clear_cv_lane(&mut self, lane: usize) -> bool {
+        if lane >= self.num_lanes() { return false; }
+        let ln = self.lane(lane);
+        ln.target.store(0, Ordering::Relaxed);
+        ln.target2.store(0, Ordering::Relaxed);
+        ln.awake.store(false, Ordering::Relaxed);
+        true
+    }
+    fn free_cv_lane(&self) -> Option<usize> {
+        let n = self.num_lanes();
+        (0..n).find(|&c| { let ln = self.lane(c); !ln.awake.load(Ordering::Relaxed) || ln.target.load(Ordering::Relaxed) == 0 }).or((n < MAX_LANES).then_some(n))
+    }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         kit::settings_of(self)
     }
@@ -1547,6 +1575,24 @@ mod tests {
         run(&mut app, 40);
         assert!(target.get().abs() > 0.0 && target.get().abs() <= 0.3 + 1e-4, "the lane moves Rings' position within its depth: {}", target.get());
         assert!(!app.set_cv_lane(0, &crate::app::CvLaneSpec { shape: "Nope".into(), ..spec }), "an unknown shape is refused");
+    }
+
+    #[test]
+    fn a_held_dial_finds_its_lane_and_can_let_it_go() {
+        let bus = Arc::new(ModBus::new());
+        let _t = bus.register("Rings: Position");
+        let mut app = app_with(Arc::clone(&bus), Arc::new(AudioBus::new()));
+        let target = bus.index_of("Rings: Position").unwrap();
+        assert!(app.cv_lane_for(target).is_none());
+        let free = app.free_cv_lane().unwrap();
+        let spec = crate::app::CvLaneSpec { shape: "Triangle".into(), clock: "x2".into(), target, level: 0.4, follow: None };
+        assert!(app.set_cv_lane(free, &spec));
+        let (lane, found) = app.cv_lane_for(target).unwrap();
+        assert_eq!(lane, free);
+        assert_eq!(found, spec);
+        assert!(app.clear_cv_lane(lane));
+        assert!(app.cv_lane_for(target).is_none());
+        assert_eq!(app.free_cv_lane(), Some(lane), "a cleared lane is free again");
     }
 
     #[test]

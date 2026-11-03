@@ -150,6 +150,9 @@ impl App for LazyApp {
     fn take_jump(&mut self) -> Option<String> { self.instance.as_mut().and_then(|a| a.take_jump()) }
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool { self.ensure(); self.instance.as_mut().is_some_and(|a| a.set_audio_input(port, source)) }
     fn set_cv_lane(&mut self, lane: usize, spec: &crate::app::CvLaneSpec) -> bool { self.ensure(); self.instance.as_mut().is_some_and(|a| a.set_cv_lane(lane, spec)) }
+    fn cv_lane_for(&self, target: usize) -> Option<(usize, crate::app::CvLaneSpec)> { self.instance.as_ref().and_then(|a| a.cv_lane_for(target)) }
+    fn clear_cv_lane(&mut self, lane: usize) -> bool { self.instance.as_mut().is_some_and(|a| a.clear_cv_lane(lane)) }
+    fn free_cv_lane(&self) -> Option<usize> { self.instance.as_ref().and_then(|a| a.free_cv_lane()) }
     fn on_exit(&mut self) { if let Some(app) = self.instance.as_mut() { if self.performance_active { app.on_performance_blur(); } else { app.on_exit(); } } self.screen_open = false; self.update_activity(); }
     fn tick(&mut self, input: &Input) { let input = self.with_bus_notes(input); self.delivering = false; self.ensure().tick(&input); self.wake(); }
     fn draw(&mut self, fb: &mut FrameBuffer) { self.ensure().draw(fb); }

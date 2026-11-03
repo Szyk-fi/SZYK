@@ -292,6 +292,22 @@ pub trait App {
         false
     }
 
+    /// The awake lane aimed at ModBus input `target`, if any, and what it is.
+    fn cv_lane_for(&self, _target: usize) -> Option<(usize, CvLaneSpec)> {
+        None
+    }
+
+    /// Puts lane `lane` to sleep and unroutes it.
+    fn clear_cv_lane(&mut self, _lane: usize) -> bool {
+        false
+    }
+
+    /// The next lane a new modulation can take (CV Tools: the first asleep
+    /// or unrouted one, growing the count if none).
+    fn free_cv_lane(&self) -> Option<usize> {
+        None
+    }
+
     fn tick(&mut self, input: &Input);
 
     fn draw(&mut self, fb: &mut FrameBuffer);

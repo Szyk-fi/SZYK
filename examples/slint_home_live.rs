@@ -1155,6 +1155,20 @@ slint::slint! {
         f-held(i, down) => { root.f-down(i, down); }
         // The Deck: hold HOME and the 16 pads are app slots (8 pinned, 8 recent).
         in-out property <bool> deck-open: false;
+        // Hold a Rove dial: the mod sheet.
+        in-out property <[float]> rove-dial-mod: [];
+        in-out property <[float]> rove-dial-mod-now: [];
+        in-out property <bool> mod-open: false;
+        in-out property <string> mod-title: "";
+        in-out property <string> mod-note: "";
+        in-out property <[string]> mod-rows: [];
+        in-out property <[string]> mod-values: [];
+        in-out property <int> mod-sel: 0;
+        callback rove-dial-held(int);
+        callback mod-row-picked(int);
+        callback mod-row-edited(int, int);
+        callback mod-remove();
+        callback mod-close();
         in-out property <[string]> deck-names: [];
         in-out property <[bool]> deck-pinned: [];
         in-out property <int> deck-current: -1;
@@ -1280,6 +1294,12 @@ slint::slint! {
                 dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
                 footer: root.rove-footer; level: root.rove-level; level-text: root.rove-level-text;
                 picture-height: root.rove-picture-height; tall: root.rove-tall; picture-width: root.rove-picture-width; split: root.rove-split; screen: root.rove-screen; screen-shown: root.rove-screen-shown; surface: root.rove-surface;
+                dial-mod: root.rove-dial-mod; dial-mod-now: root.rove-dial-mod-now; mod-open: root.mod-open; mod-title: root.mod-title; mod-note: root.mod-note; mod-rows: root.mod-rows; mod-values: root.mod-values; mod-sel: root.mod-sel;
+                dial-held(i) => { root.rove-dial-held(i); }
+                mod-row-picked(i) => { root.mod-row-picked(i); }
+                mod-row-edited(i, d) => { root.mod-row-edited(i, d); }
+                mod-remove => { root.mod-remove(); }
+                mod-close => { root.mod-close(); }
                 surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
                 full-pressed => { root.rove-full = true; }
                 dial-edited(i, delta) => { root.play-dial-edited(i, delta); }
@@ -4243,6 +4263,127 @@ impl Play {
     }
 }
 
+/// Hold a Rove dial: the sheet that says what moves it. The mover is a CV
+/// Tools lane aimed at the dial's ModBus input ("App: Param"), made or
+/// found when the sheet opens; every edit here is the lane's own setting.
+struct ModSheet {
+    open: bool,
+    app: usize,
+    app_name: String,
+    dial: usize,
+    label: String,
+    target: Option<usize>,
+    lane: Option<usize>,
+    spec: app::CvLaneSpec,
+    sel: usize,
+    pending: Vec<ModEvent>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum ModEvent { Held(usize), Row(usize), Edit(usize, i32), Remove, Close }
+
+const MOD_SHAPES: [&str; 7] = ["Sine", "Triangle", "Square", "Smooth Random", "S&H", "Ramp Up", "Ramp Down"];
+const MOD_CLOCKS: [&str; 7] = ["/8", "/4", "/2", "x1", "x2", "x4", "x8"];
+
+impl ModSheet {
+    fn new() -> Self {
+        Self { open: false, app: 0, app_name: String::new(), dial: 0, label: String::new(), target: None, lane: None, spec: app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target: 0, level: 0.3, follow: None }, sel: 0, pending: Vec::new() }
+    }
+
+    /// The ModBus input a dial of `app` is, by its label ("Rings: Position").
+    fn target_of(modbus: &modbus::ModBus, app: &str, label: &str) -> Option<usize> {
+        let want = format!("{app}: {label}").to_lowercase();
+        modbus.names().iter().position(|n| n.to_lowercase() == want)
+    }
+
+    fn rows(&self) -> (Vec<String>, Vec<String>) {
+        (
+            vec!["Shape".into(), "Speed".into(), "Depth".into()],
+            vec![self.spec.shape.clone(), format!("{} the clock", self.spec.clock), format!("{:.0}%", self.spec.level * 100.0)],
+        )
+    }
+
+    /// Steps row `row` by `delta`.
+    fn edit(&mut self, row: usize, delta: i32) {
+        match row {
+            0 => {
+                let i = MOD_SHAPES.iter().position(|s| *s == self.spec.shape).unwrap_or(0) as i32;
+                self.spec.shape = MOD_SHAPES[(i + delta.signum()).rem_euclid(MOD_SHAPES.len() as i32) as usize].into();
+            }
+            1 => {
+                let i = MOD_CLOCKS.iter().position(|s| *s == self.spec.clock).unwrap_or(3) as i32;
+                self.spec.clock = MOD_CLOCKS[(i + delta.signum()).rem_euclid(MOD_CLOCKS.len() as i32) as usize].into();
+            }
+            _ => self.spec.level = (self.spec.level + delta as f32 * 0.05).clamp(0.0, 1.0),
+        }
+    }
+}
+
+/// Once a frame for the Rove app on screen: the sheet's events, and the
+/// dials' modulation rings from the lanes aimed at them.
+fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_idx: usize, dials: &[(String, f32)], apps: &mut [(String, Box<dyn app::App>)], modbus: &modbus::ModBus) {
+    let cv = apps.iter().position(|(n, _)| n == rig::CV_TOOLS);
+    let events = std::mem::take(&mut m.pending);
+    for e in events {
+        match e {
+            ModEvent::Held(i) => {
+                let Some((label, _)) = dials.get(i) else { continue };
+                m.open = true; m.app = app_idx; m.app_name = app_name.into(); m.dial = i; m.label = label.clone(); m.sel = 2;
+                m.target = ModSheet::target_of(modbus, app_name, label);
+                m.lane = None;
+                if let (Some(t), Some(c)) = (m.target, cv) {
+                    if let Some((lane, spec)) = apps[c].1.cv_lane_for(t) { m.lane = Some(lane); m.spec = spec; }
+                    else { m.spec = app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target: t, level: 0.3, follow: None }; }
+                }
+            }
+            ModEvent::Row(i) => m.sel = i.min(2),
+            ModEvent::Edit(i, d) => {
+                if !m.open { continue; }
+                m.sel = i.min(2);
+                m.edit(i, d);
+                if let (Some(t), Some(c)) = (m.target, cv) {
+                    m.spec.target = t;
+                    if m.lane.is_none() {
+                        apps[c].1.on_enter(); apps[c].1.on_exit();
+                        m.lane = apps[c].1.free_cv_lane();
+                    }
+                    if let Some(lane) = m.lane { apps[c].1.set_cv_lane(lane, &m.spec); }
+                }
+            }
+            ModEvent::Remove => {
+                if let (Some(lane), Some(c)) = (m.lane, cv) { apps[c].1.clear_cv_lane(lane); }
+                m.lane = None;
+                m.open = false;
+            }
+            ModEvent::Close => m.open = false,
+        }
+    }
+    // The sheet.
+    ui.set_mod_open(m.open);
+    if m.open {
+        ui.set_mod_title(format!("MOVE {} OF {}", m.label.to_uppercase(), m.app_name.to_uppercase()).into());
+        ui.set_mod_note(if m.target.is_none() { "This dial has no input on the mod bus, so nothing outside the app can move it.".into() } else if m.lane.is_none() { "A CV Tools lane will take this dial as soon as you set something. Tap DONE to leave it alone.".into() } else { format!("CV Tools lane {} moves it; open CV Tools for everything else about the lane.", m.lane.unwrap_or(0) + 1).into() });
+        let (rows, values) = m.rows();
+        let strings = |v: Vec<String>| -> slint::ModelRc<slint::SharedString> { Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into() };
+        ui.set_mod_rows(strings(if m.target.is_some() { rows } else { Vec::new() }));
+        ui.set_mod_values(strings(values));
+        ui.set_mod_sel(m.sel as i32);
+    }
+    // The rings.
+    let names = modbus.names();
+    let mut depth = Vec::with_capacity(dials.len());
+    let mut now = Vec::with_capacity(dials.len());
+    for (label, norm) in dials {
+        let want = format!("{app_name}: {label}").to_lowercase();
+        let t = names.iter().position(|n| n.to_lowercase() == want);
+        let lane = t.and_then(|t| cv.and_then(|c| apps[c].1.cv_lane_for(t)));
+        depth.push(lane.as_ref().map(|(_, s)| s.level).unwrap_or(0.0));
+        now.push(t.and_then(|t| modbus.peek(t)).map(|v| (norm + v).clamp(0.0, 1.0)).unwrap_or(*norm));
+    }
+    ui.set_rove_dial_mod(Rc::new(slint::VecModel::from(depth)).into());
+    ui.set_rove_dial_mod_now(Rc::new(slint::VecModel::from(now)).into());
+}
+
 fn edit_play_dial(app: &mut dyn app::App, dial: i32, delta: i32) -> bool {
     // The dial's label names the setting; an app without a play column
     // (one that builds its Rove screen by hand) is asked for its dials.
@@ -5949,6 +6090,7 @@ fn main() {
     // Home's two levels: the tile grid (true) and the launcher list behind it.
     let home_tiles = Rc::new(std::cell::Cell::new(true));
     let play = Rc::new(RefCell::new(Play::new(manifests.clone())));
+    let mod_sheet = Rc::new(RefCell::new(ModSheet::new()));
     let wiring = rig::Wiring { notes: Arc::clone(&note_bus), audio: Arc::clone(&audio_bus), mixer: Arc::clone(&mixer_bus), modbus: Arc::clone(&modbus) };
     let home_tile = Rc::new(std::cell::Cell::new(0usize));
     let tile_pick: Rc<std::cell::Cell<Option<usize>>> = Rc::new(std::cell::Cell::new(None));
@@ -6105,6 +6247,13 @@ fn main() {
         let p = Rc::clone(&play); ui.on_picker_kind(move |i| p.borrow_mut().pending.push(PlayEvent::Kind(i.max(0) as usize)));
         let p = Rc::clone(&play); ui.on_picker_item(move |i| p.borrow_mut().pending.push(PlayEvent::Item(i.max(0) as usize)));
     }
+    {
+        let m = Rc::clone(&mod_sheet); ui.on_rove_dial_held(move |i| m.borrow_mut().pending.push(ModEvent::Held(i.max(0) as usize)));
+        let m = Rc::clone(&mod_sheet); ui.on_mod_row_picked(move |i| m.borrow_mut().pending.push(ModEvent::Row(i.max(0) as usize)));
+        let m = Rc::clone(&mod_sheet); ui.on_mod_row_edited(move |i, d| m.borrow_mut().pending.push(ModEvent::Edit(i.max(0) as usize, d)));
+        let m = Rc::clone(&mod_sheet); ui.on_mod_remove(move || m.borrow_mut().pending.push(ModEvent::Remove));
+        let m = Rc::clone(&mod_sheet); ui.on_mod_close(move || m.borrow_mut().pending.push(ModEvent::Close));
+    }
     { let t = home_tile.clone(); ui.on_home_tile_focused(move |i| t.set((i.max(0) as usize).min(HOME_TILES - 1))); }
     { let t = home_tile.clone(); let p = tile_pick.clone(); ui.on_home_tile_picked(move |i| { let i = (i.max(0) as usize).min(HOME_TILES - 1); t.set(i); p.set(Some(i)); }); }
     ui.on_home_category_picked(move |i|{launcher_for_category.borrow_mut().category=(i as usize).min(launcher::RECENT);list_for_category.borrow_mut().selected=0;});
@@ -6214,6 +6363,8 @@ fn main() {
     let home_tiles_for_timer = Rc::clone(&home_tiles);
     let home_tile_for_timer = Rc::clone(&home_tile);
     let play_for_timer = Rc::clone(&play);
+    let mod_for_timer = Rc::clone(&mod_sheet);
+    let modbus_for_mod = Arc::clone(&modbus);
     let mixer_for_play = Arc::clone(&mixer_bus);
     let tile_pick_for_timer = Rc::clone(&tile_pick);
     let launcher_for_timer=launcher.clone();
@@ -6422,6 +6573,17 @@ fn main() {
             ..Default::default()
         });
         let mut input = Input { navigation_steps: navigation, knob1: k1, knob2: k2, nav_x, knob1_press: press1, knob2_press: press2, ..surface };
+        // The mod sheet takes the keys while it is open.
+        {
+            let mut m = mod_for_timer.borrow_mut();
+            if m.open {
+                if input.navigation_steps != 0 { let s = m.sel as i32 + input.navigation_steps.signum(); m.sel = s.rem_euclid(3) as usize; }
+                let turn = if input.nav_x != 0 { input.nav_x.signum() } else { input.knob2.signum() };
+                if turn != 0 { let sel = m.sel; m.pending.push(ModEvent::Edit(sel, turn)); }
+                if input.knob1_press { m.pending.push(ModEvent::Close); }
+                input.navigation_steps = 0; input.nav_x = 0; input.knob1 = 0; input.knob2 = 0; input.knob1_press = false; input.knob2_press = false;
+            }
+        }
         // The Deck takes the pads while it is open; a jump leaves the current app.
         {
             let mut d = deck_for_timer.borrow_mut();
@@ -6817,7 +6979,13 @@ fn main() {
             // every other app just gets `active_kind = 0` (the
             // generic full-width list).
             apply_play_column(&ui, app.play_column());
-            apply_instrument_visual(&ui, app.slint_extra());
+            let extra = app.slint_extra();
+            let rove_dials: Option<Vec<(String, f32)>> = match &extra { app::SlintExtra::Rove(r) => Some(r.dials.iter().map(|d| (d.label.clone(), d.norm)).collect()), _ => None };
+            apply_instrument_visual(&ui, extra);
+            match rove_dials {
+                Some(dials) => mod_sheet_frame(&ui, &mut mod_for_timer.borrow_mut(), &app_name, idx, &dials, &mut apps_ref, &modbus_for_mod),
+                None => { let mut m = mod_for_timer.borrow_mut(); if m.open { m.open = false; ui.set_mod_open(false); } }
+            }
         }
     });
 

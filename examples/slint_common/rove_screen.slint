@@ -16,6 +16,11 @@ component RoveDial {
     in property <color> ink;
     in property <color> accent;
     callback edited(int);
+    // Held still for a moment: "move this with something" (see the mod sheet).
+    callback held();
+    // A lane moves this dial: how far (0 = none) and where it is right now (0..1).
+    in property <float> mod-depth: 0;
+    in property <float> mod-now: 0;
     property <color> tone: root.lit ? root.accent : root.ink;
     property <float> n: Math.max(0, Math.min(1, root.norm));
     property <angle> end-angle: 135deg + 270deg * root.n;
@@ -43,6 +48,23 @@ component RoveDial {
                     commands: root.fg;
                     stroke: root.tone; stroke-width: 4px; stroke-line-cap: round; fill: transparent;
                 }
+                // The modulation's reach, an outer arc either side of the setting,
+                // and a dot where the value is right now.
+                if root.mod-depth > 0 : Path {
+                    property <float> lo: Math.max(0, root.n - root.mod-depth);
+                    property <float> hi: Math.min(1, root.n + root.mod-depth);
+                    property <angle> a0: 135deg + 270deg * self.lo;
+                    property <angle> a1: 135deg + 270deg * self.hi;
+                    width: 100%; height: 100%; viewbox-width: 64; viewbox-height: 64;
+                    commands: "M " + (32 + 31 * Math.cos(self.a0)) + " " + (32 + 31 * Math.sin(self.a0)) + " A 31 31 0 " + ((self.hi - self.lo) > 0.667 ? 1 : 0) + " 1 " + (32 + 31 * Math.cos(self.a1)) + " " + (32 + 31 * Math.sin(self.a1));
+                    stroke: root.accent.with-alpha(0.45); stroke-width: 2px; stroke-line-cap: round; fill: transparent;
+                }
+                if root.mod-depth > 0 : Rectangle {
+                    property <angle> a: 135deg + 270deg * Math.max(0, Math.min(1, root.mod-now));
+                    width: 7px; height: 7px; border-radius: 3.5px; background: root.accent;
+                    x: root.size / 2 + root.size * 31 / 64 * Math.cos(self.a) - 3.5px;
+                    y: root.size / 2 + root.size * 31 / 64 * Math.sin(self.a) - 3.5px;
+                }
                 Text {
                     text: root.value; color: root.tone;
                     font-family: "JetBrains Mono"; font-size: root.value.character-count > 7 ? 11px : root.value.character-count > 5 ? 14px : 17px; font-weight: root.lit ? 700 : 500;
@@ -50,11 +72,17 @@ component RoveDial {
                 }
                 TouchArea {
                     property <length> last-y; property <length> last-x;
-                    pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; } }
+                    property <bool> dragged: false;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; hold.running = true; }
+                        else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { hold.running = false; }
+                    }
+                    hold := Timer { interval: 600ms; running: false; triggered => { self.running = false; if !parent.dragged { root.held(); } } }
                     // Drag up or right to raise, down or left to lower.
                     moved => {
                         if self.pressed {
                             if Math.abs(self.last-y - self.mouse-y) >= 6px || Math.abs(self.mouse-x - self.last-x) >= 6px {
+                                self.dragged = true; hold.running = false;
                                 root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 6px));
                                 self.last-y = self.mouse-y; self.last-x = self.mouse-x;
                             }
@@ -96,6 +124,20 @@ export component RoveScreen inherits Rectangle {
     in property <float> level;
     in property <string> level-text;
     callback dial-edited(int, int);
+    callback dial-held(int);
+    in property <[float]> dial-mod;
+    in property <[float]> dial-mod-now;
+    // The mod sheet: hold a dial, pick what moves it.
+    in property <bool> mod-open: false;
+    in property <string> mod-title: "";
+    in property <string> mod-note: "";
+    in property <[string]> mod-rows;
+    in property <[string]> mod-values;
+    in property <int> mod-sel: 0;
+    callback mod-row-picked(int);
+    callback mod-row-edited(int, int);
+    callback mod-remove();
+    callback mod-close();
     callback layer-pressed();
     callback menu-pressed();
     // The picture's own height in its coordinates (its width is always 760).
@@ -250,7 +292,10 @@ export component RoveScreen inherits Rectangle {
                         norm: i < root.dial-norms.length ? root.dial-norms[i] : 0;
                         lit: i < root.dial-focus.length && root.dial-focus[i] == 2;
                         ink: root.ink; accent: root.accent;
+                        mod-depth: i < root.dial-mod.length ? root.dial-mod[i] : 0;
+                        mod-now: i < root.dial-mod-now.length ? root.dial-mod-now[i] : 0;
                         edited(d) => { root.dial-edited(i, d); }
+                        held => { root.dial-held(i); }
                     }
                     VerticalLayout {
                         alignment: center; spacing: 2px;
@@ -272,7 +317,53 @@ export component RoveScreen inherits Rectangle {
                 norm: i < root.dial-norms.length ? root.dial-norms[i] : 0;
                 lit: i < root.dial-focus.length && root.dial-focus[i] == 2;
                 ink: root.ink; accent: root.accent;
+                mod-depth: i < root.dial-mod.length ? root.dial-mod[i] : 0;
+                mod-now: i < root.dial-mod-now.length ? root.dial-mod-now[i] : 0;
                 edited(d) => { root.dial-edited(i, d); }
+                held => { root.dial-held(i); }
+            }
+        }
+    }
+
+    // The mod sheet, over everything: what moves the held dial, and how far.
+    if root.mod-open : Rectangle {
+        width: 100%; height: 100%;
+        background: root.paper.with-alpha(0.72);
+        TouchArea { clicked => { root.mod-close(); } }
+        Rectangle {
+            x: (parent.width - self.width) / 2; y: 40px; width: 420px; height: 268px;
+            background: root.paper; border-width: 1px; border-color: root.ink.with-alpha(0.5); border-radius: 8px;
+            TouchArea { }
+            VerticalLayout {
+                padding: 16px; spacing: 8px;
+                Text { text: root.mod-title; color: root.ink; font-family: "JetBrains Mono"; font-size: 18px; font-weight: 700; overflow: elide; }
+                Text { text: root.mod-note; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 11px; wrap: word-wrap; }
+                for r[i] in root.mod-rows : Rectangle {
+                    height: 40px; border-radius: 4px;
+                    background: i == root.mod-sel ? root.accent : transparent;
+                    border-width: 1px; border-color: i == root.mod-sel ? root.accent : root.ink.with-alpha(0.2);
+                    HorizontalLayout {
+                        padding-left: 12px; padding-right: 8px; spacing: 8px;
+                        Text { text: r; color: i == root.mod-sel ? root.paper : root.ink; font-family: "JetBrains Mono"; font-size: 15px; font-weight: i == root.mod-sel ? 700 : 400; vertical-alignment: center; horizontal-stretch: 1; }
+                        Text { text: i < root.mod-values.length ? root.mod-values[i] : ""; color: i == root.mod-sel ? root.paper : root.ink; font-family: "JetBrains Mono"; font-size: 15px; vertical-alignment: center; }
+                        Rectangle { width: 30px; Text { text: "\u{25C0}"; color: i == root.mod-sel ? root.paper : root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; } TouchArea { clicked => { root.mod-row-picked(i); root.mod-row-edited(i, -1); } } }
+                        Rectangle { width: 30px; Text { text: "\u{25B6}"; color: i == root.mod-sel ? root.paper : root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; } TouchArea { clicked => { root.mod-row-picked(i); root.mod-row-edited(i, 1); } } }
+                    }
+                    TouchArea { width: parent.width - 60px; clicked => { root.mod-row-picked(i); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px; alignment: end;
+                    Rectangle {
+                        width: 92px; height: 28px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
+                        Text { text: "LET GO"; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                        TouchArea { clicked => { root.mod-remove(); } }
+                    }
+                    Rectangle {
+                        width: 72px; height: 28px; border-radius: 4px; background: root.ink;
+                        Text { text: "DONE"; color: root.paper; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        TouchArea { clicked => { root.mod-close(); } }
+                    }
+                }
             }
         }
     }

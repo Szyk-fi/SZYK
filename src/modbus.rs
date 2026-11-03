@@ -160,6 +160,12 @@ impl ModBus {
         self.get(idx)?.contribution()
     }
 
+    /// The modulation at `idx` right now, for a screen; unlike `get` it
+    /// does not count as a use (it never wakes the owner).
+    pub fn peek(&self, idx: usize) -> Option<f32> {
+        self.targets.lock().unwrap().get(idx).map(|t| t.value.get())
+    }
+
     pub fn get(&self, idx: usize) -> Option<Arc<AtomicF32>> {
         let targets = self.targets.lock().unwrap();
         let t = targets.get(idx)?;
