@@ -1077,6 +1077,8 @@ slint::slint! {
         in property <bool> rove-tall: false;
         in property <int> rove-picture-width: 760;
         in property <bool> rove-split: false;
+        in property <string> rove-action: "";
+        callback rove-action-pressed();
         in property <image> rove-screen;
         in property <bool> rove-screen-shown: false;
         // The app's own screen filling the panel (O&C, norns): a tap leaves it.
@@ -1309,7 +1311,7 @@ slint::slint! {
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 kicker: root.rove-kicker; title: root.rove-title; layer: root.rove-layer;
                 trace-path: root.rove-trace-path; fill-path: root.rove-fill-path; dim-path: root.rove-dim-path; pads: root.live-pad-colors; fill-alpha: root.rove-fill-alpha; accent-path: root.rove-accent-path; leds: root.rove-leds; led-active: root.rove-led-active; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
-                dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-subs: root.rove-dial-subs; hint: root.hint-text; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
+                dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-subs: root.rove-dial-subs; hint: root.hint-text; action: root.rove-action; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
                 footer: root.rove-footer; level: root.rove-level; level-text: root.rove-level-text;
                 picture-height: root.rove-picture-height; tall: root.rove-tall; picture-width: root.rove-picture-width; split: root.rove-split; screen: root.rove-screen; screen-shown: root.rove-screen-shown; surface: root.rove-surface;
                 dial-mod: root.rove-dial-mod; dial-mod-now: root.rove-dial-mod-now; mod-open: root.mod-open; mod-title: root.mod-title; mod-note: root.mod-note; mod-rows: root.mod-rows; mod-values: root.mod-values; mod-sel: root.mod-sel;
@@ -1320,6 +1322,7 @@ slint::slint! {
                 mod-close => { root.mod-close(); }
                 surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
                 full-pressed => { root.rove-full = true; }
+                action-pressed => { root.rove-action-pressed(); }
                 dial-edited(i, delta) => { root.play-dial-edited(i, delta); }
                 layer-pressed => { root.f-clicked(1); }
                 menu-pressed => { root.r1-presses += 1; }
@@ -5999,6 +6002,7 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_rove_tall(r.tall);
                     ui.set_rove_picture_width(if r.picture_width == 0 { 760 } else { r.picture_width as i32 });
                     ui.set_rove_split(r.split);
+                    ui.set_rove_action(r.action.into());
                     ui.set_rove_surface(r.surface);
                     match &r.screen {
                         Some((rgba, w, h)) if *w > 0 && *h > 0 && rgba.len() >= (*w * *h * 4) as usize => {
@@ -6366,6 +6370,7 @@ fn main() {
     ui.on_deck_pin(move |slot| { deck_for_pin.borrow_mut().pin = Some(slot as usize); });
     let deck_for_f = Rc::clone(&deck);
     let play_for_f = Rc::clone(&play);
+    { let apps = Rc::clone(&apps); let active = Rc::clone(&active); ui.on_rove_action_pressed(move || { if let Some(i) = *active.borrow() { apps.borrow_mut()[i].1.rove_action(); } }); }
     ui.on_f_clicked(move |i| { if std::env::var("PLAY_TRACE").is_ok() { eprintln!("cb f_clicked {i}"); } match i {
         1 if active_for_f.borrow().is_none() && play_for_f.borrow().view != PlayView::Off => {
             let mut p = play_for_f.borrow_mut();
@@ -6671,10 +6676,10 @@ fn main() {
             ..Default::default()
         });
         let mut input = Input { navigation_steps: navigation, knob1: k1, knob2: k2, nav_x, knob1_press: press1, knob2_press: press2, ..surface };
-        // In a play app's menu L1 turns the page (five rows), as it does in every list.
+        // In a play app's menu L1 does nothing: its play-view jobs (peek, set a dial) have no dials to act on there.
         if let Some(i) = *active_for_timer.borrow() {
-            if input.shoulder_press[0] && apps_ref[i].1.play_surface() && apps_ref[i].1.play_column().is_none() {
-                input.navigation_steps += 5; input.shoulder_press[0] = false;
+            if apps_ref[i].1.play_surface() && apps_ref[i].1.play_column().is_none() {
+                input.shoulder_press[0] = false; input.shoulders[0] = false;
             }
         }
         // The mod sheet takes the keys while it is open.

@@ -2323,6 +2323,7 @@ impl App for BloomApp {
             picture_width: 520,
             split: true,
             tall: true,
+            action: format!("SHAPE {} \u{25B8}", v.shape_index + 1),
             ..Default::default()
         })
     }
@@ -2337,6 +2338,12 @@ impl App for BloomApp {
         let rows = self.visible_rows();
         let shape = self.current_shape(&rows);
         Some(self.params.shapes[shape].running.load(Ordering::Relaxed))
+    }
+
+    /// The SHAPE button: on to the next of the eight shapes.
+    fn rove_action(&mut self) {
+        let next = (self.focus_shape() + 1) % NUM_SHAPES;
+        self.set_focus_shape(next);
     }
 
     fn toggle_running(&mut self) {
@@ -3095,6 +3102,21 @@ mod tests {
         assert_eq!(app.params.shapes[0].dots.load(Ordering::Relaxed), PATTERN_PRESETS[1].dots, "and it really applies");
         app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
         assert!(app.play_column().is_none(), "R1 opens the full menu");
+    }
+
+    /// The SHAPE button on the Rove screen steps through all eight shapes and wraps.
+    #[test]
+    fn the_shape_button_steps_through_the_eight_shapes() {
+        let mut app = new_app();
+        let label = |app: &mut BloomApp| match app.slint_extra() { crate::app::SlintExtra::Rove(r) => r.action, _ => String::new() };
+        let first = app.focus_shape();
+        assert_eq!(label(&mut app), format!("SHAPE {} \u{25B8}", first + 1));
+        for step in 1..=NUM_SHAPES {
+            app.rove_action();
+            assert_eq!(app.focus_shape(), (first + step) % NUM_SHAPES, "step {step}");
+            assert_eq!(label(&mut app), format!("SHAPE {} \u{25B8}", app.focus_shape() + 1), "the button names the shape it is on");
+        }
+        assert_eq!(app.focus_shape(), first, "eight presses come back round");
     }
 
     /// The shape control on the Controls layer moves what F3 runs.

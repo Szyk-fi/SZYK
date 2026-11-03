@@ -1878,3 +1878,7 @@ the sheet is up. Checked in `--render-display` (hold, row edit, DONE).
 - Menus: holding up/down accelerates (x1, x2, x4, x8), the stick repeats faster the further it is pushed, and L1 turns a page (five rows) in lists and in a play app's menu. L1 is no longer Home anywhere (F1, PS button, Start remain). Hints updated (`app::hints`).
 - Shared files touched: `examples/slint_home_live.rs`, `examples/slint_common/{rove_screen,device_frame}.slint`, `src/app.rs` (hint text), `src/controller_map.rs` (L1 no longer Home in Navigate), `docs/CONTROL_CONTRACT.md` section 12.
 - The offscreen dial test finds the four dials by touch, since their place moved.
+
+## Anemone SHAPE button, L1 inert in a play app's menu (Claude)
+- `RoveExtra::action` + `App::rove_action()`: an app can put one button beside MENU on the Rove screen. Anemone's is "SHAPE n ▸", stepping the focused shape through all eight and wrapping (test in `bloom.rs`). The D-pad still browses patterns, so the button is not a duplicate.
+- In a play app's menu L1 does nothing (its play-view jobs have no dials there). L1 PAGE stays in plain lists. `CONTROL_CONTRACT.md` 12 updated.

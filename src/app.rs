@@ -333,6 +333,8 @@ pub trait App {
     /// Toggles whatever `running()` reports, if anything. Default: no-op,
     /// matching the default `running() -> None`.
     fn toggle_running(&mut self) {}
+    /// What the Rove screen's extra button does (see `RoveExtra::action`).
+    fn rove_action(&mut self) {}
 
     /// Whether this screen wants the *entire* device screen to itself
     /// -- no OS-drawn bottom bar composited on top (see `Os::run`).
@@ -670,6 +672,8 @@ pub struct RoveExtra {
     /// dials stacked down the right. For apps whose picture is round or
     /// square; a wide trace keeps the usual layout.
     pub split: bool,
+    /// A button beside MENU on the Rove screen ("SHAPE 3 \u{25B8}"), empty for none. A tap calls `App::rove_action`.
+    pub action: String,
     /// An app's own screen in place of the picture: RGBA pixels, width, height.
     pub screen: Option<(Vec<u8>, u32, u32)>,
     /// The picture is a touch surface (an XY instrument).
@@ -1329,7 +1333,7 @@ pub mod hints {
     /// Any ordinary parameter list.
     pub const LIST: &str = "\u{2191}\u{2193} ROW (HOLD: FASTER) \u{B7} L1 PAGE \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT OPEN \u{B7} HOLD SELECT RESET";
     /// A play app's full menu: same as a list, plus the way back.
-    pub const MENU_OF_PLAY_APP: &str = "\u{2191}\u{2193} ROW (HOLD: FASTER) \u{B7} L1 PAGE \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT OPEN \u{B7} R1 PLAY VIEW";
+    pub const MENU_OF_PLAY_APP: &str = "\u{2191}\u{2193} ROW (HOLD: FASTER) \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT OPEN \u{B7} R1 PLAY VIEW";
     const CONTROLS: &str = "PAD PICKS A DIAL  \u{B7}  WIGGLE STICK OR HAND TO BIND  \u{B7}  \u{25C0}\u{25B6} TURN  \u{B7}  R1 MENU";
     const PLAYING: &str = "L1 + STICK SETS DIAL  \u{B7}  \u{25C0}\u{25B6} TURN  \u{B7}  F2 PAD LAYER  \u{B7}  R1 MENU";
 

@@ -299,7 +299,7 @@ One job, one control. What was found and what changed:
 |---|---|
 | Hold D-pad up or down | One row, then two a press after about 0.6 s, four after 1.5 s, eight after 3 s. Letting go starts over |
 | Stick up or down (lists) | The further it is pushed, the faster it repeats: about 5 a second at the edge of the dead zone, 16 fully pushed |
-| **L1** (lists and a play app's menu) | Next page: five rows |
+| **L1** (lists) | Next page: five rows. In a play app's menu L1 does nothing |
 | Tap a segment of the page strip | Go to that page |
 
 The hint lines say so: `↑↓ ROW (HOLD: FASTER) · L1 PAGE · ◀▶ VALUE · SELECT OPEN`.
