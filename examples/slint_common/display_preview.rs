@@ -292,6 +292,48 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     draw(); save(window,directory,"play-hub",800,480);
     tap(600.,200.); assert_eq!(picked.get(),1,"the APPS door answers a tap");
     tap(200.,200.); assert_eq!(picked.get(),0,"the RIGS door answers a tap");
+    // The Patch map: boxes, cables, tabs, drag, hold-to-zoom rows.
+    ui.set_play_view(5); ui.set_rig_name("Drift".into());
+    ui.set_map_tabs(strings(vec!["Drift","Pulse"])); ui.set_map_tab_sel(0);
+    let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,ins:i,outs:o,sub:sub.into()};
+    ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Marbles",30.,30.,false,4,7,"SEQUENCER"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());
+    ui.set_map_cables(Rc::new(slint::VecModel::from(vec![
+        MapCable{path:"M 180.0 108.0 C 230.0 108.0 230.0 98.0 280.0 98.0".into(),kind:2,label:"X1".into(),mx:230.,my:103.},
+        MapCable{path:"M 430.0 58.0 C 475.0 58.0 475.0 98.0 520.0 98.0".into(),kind:0,label:"".into(),mx:475.,my:78.},
+    ])).into());
+    let tabp=Rc::new(std::cell::Cell::new(-1)); let sink=tabp.clone(); ui.on_map_tab_picked(move |i| sink.set(i));
+    let bt=Rc::new(std::cell::Cell::new(-1)); let sink=bt.clone(); ui.on_map_box_tapped(move |i| sink.set(i));
+    let dr=Rc::new(std::cell::Cell::new((-1,0.0f32,0.0f32))); let sink=dr.clone(); ui.on_map_box_dragged(move |i,dx,dy| sink.set((i,dx,dy)));
+    draw(); save(window,directory,"patch-map",800,480);
+    tap(60.,56.); assert_eq!(tabp.get(),0,"the first patch tab answers a tap");
+    let mut hit=None; for y in (50..300).step_by(6) { bt.set(-1); tap(100.,y as f32); if bt.get()==0 { hit=Some(y); break; } }
+    let by=hit.expect("a tap on the Marbles box opens it") as f32;
+    ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(100.,by),button:PointerEventButton::Left});
+    ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(120.,by+4.)});
+    ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(150.,by+10.)});
+    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(150.,by+10.),button:PointerEventButton::Left});
+    assert!(dr.get().0==0 && dr.get().1>20.,"dragging a box reports how far, got {:?}",dr.get());
+    // Zoomed in on Plaits.
+    ui.set_map_zoom_title("PLAITS".into());
+    ui.set_map_zoom_rows(Rc::new(slint::VecModel::from(vec![
+        MapRow{kind:1,input:true,label:"NOTES".into(),value:"Marbles".into(),linked:true},
+        MapRow{kind:2,input:true,label:"Pulse W".into(),value:"Marbles X1".into(),linked:true},
+        MapRow{kind:2,input:true,label:"Timbre".into(),value:"\u{2014}".into(),linked:false},
+        MapRow{kind:0,input:false,label:"AUDIO".into(),value:"Clouds".into(),linked:true},
+        MapRow{kind:2,input:false,label:"REMOVE FROM THIS PATCH".into(),value:"tap".into(),linked:false},
+    ])).into());
+    let rt=Rc::new(std::cell::Cell::new(-1)); let sink=rt.clone(); ui.on_map_row_tapped(move |i| sink.set(i));
+    draw(); save(window,directory,"patch-zoom",800,480);
+    let mut hit=None; for y in (50..300).step_by(4) { rt.set(-1); tap(300.,y as f32); if rt.get()==2 { hit=Some(y); break; } }
+    assert!(hit.is_some(),"a tap on the Timbre row picks its source");
+    ui.set_map_zoom_title("".into());
+    ui.set_map_choices_title("PLAITS \u{B7} TIMBRE".into());
+    ui.set_map_choices(strings(vec!["Marbles \u{25B8} X1","Marbles \u{25B8} Y"]));
+    let cp=Rc::new(std::cell::Cell::new(-1)); let sink=cp.clone(); ui.on_map_choice_picked(move |i| sink.set(i));
+    draw(); save(window,directory,"patch-pick",800,480);
+    let mut hit=None; for y in (50..300).step_by(4) { cp.set(-1); tap(300.,y as f32); if cp.get()==1 { hit=Some(y); break; } }
+    assert!(hit.is_some(),"a tap on a source picks it");
+    ui.set_map_choices_title("".into()); ui.set_map_choices(strings(vec![]));
     // The rigs.
     ui.set_play_view(2);
     ui.set_rig_names(strings(vec!["Plucked Marbles","FM Keys","Chopped","Orbit Plucks","Turing Bass","Nebula Pad","+ NEW RIG"]));

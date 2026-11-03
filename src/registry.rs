@@ -264,6 +264,47 @@ pub(crate) mod manifest_contract_tests {
         s
     }
 
+    /// The three kinds of cable a patch draws are real: notes route, audio
+    /// chains, a mod output becomes a CV Tools lane, and unplugging undoes each.
+    #[test]
+    fn a_patch_wires_real_apps_together_and_unwires_them() {
+        use crate::patch::{Link, Patch};
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests = crate::manifest::discover(dir);
+        let modbus = Arc::new(ModBus::new());
+        let ctx = test_context(Arc::clone(&modbus));
+        let w = crate::rig::Wiring { notes: ctx.get::<NoteBus>(), audio: ctx.get::<AudioBus>(), mixer: ctx.get::<MixerBus>(), modbus: Arc::clone(&modbus) };
+        let registry = Registry::new(ctx);
+        let mut apps = registry.build(&manifests);
+        let roles = crate::rig::Roles::new(manifests.clone());
+        let mut p = Patch::new("t");
+        for a in ["Marbles", "Plaits", "Clouds", "CV Tools"] { p.add(a); }
+
+        p.link(Link::Notes { from: "Marbles".into(), to: "Plaits".into() }, &mut apps, &roles, &w).expect("notes");
+        let slot = w.notes.instrument_index("Plaits").unwrap();
+        assert!(w.notes.sources().iter().any(|(n, _, r)| n.starts_with("Marbles") && r.load(std::sync::atomic::Ordering::Relaxed) == slot), "Marbles plays Plaits");
+
+        p.link(Link::Audio { from: "Plaits".into(), to: "Clouds".into() }, &mut apps, &roles, &w).expect("audio");
+
+        p.link(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0 }, &mut apps, &roles, &w).expect("mod");
+        let cv = apps.iter().position(|(n, _)| n == "CV Tools").unwrap();
+        let target = modbus.index_of("Plaits: Harmonics").unwrap();
+        let (_, spec) = apps[cv].1.cv_lane_for(target).expect("a CV lane now feeds the dial");
+        assert_eq!(spec.from, modbus.source_index("Marbles: X1"));
+        assert_eq!(modbus.targets_of_source(modbus.source_index("Marbles: X1").unwrap()), vec!["Plaits: Harmonics".to_string()], "Marbles' own screen says what it moves");
+
+        // A link to something that cannot take it says so and records nothing.
+        let before = p.links.len();
+        assert!(p.link(Link::Audio { from: "Plaits".into(), to: "Marbles".into() }, &mut apps, &roles, &w).is_err());
+        assert_eq!(p.links.len(), before);
+
+        // Unplugging lets go of each.
+        for i in (0..p.links.len()).rev() { p.unlink(i, &mut apps, &w); }
+        assert!(apps[cv].1.cv_lane_for(target).is_none(), "the lane is freed");
+        assert!(modbus.targets_of_source(modbus.source_index("Marbles: X1").unwrap()).is_empty());
+        assert!(w.notes.sources().iter().filter(|(n, _, _)| n.starts_with("Marbles")).all(|(_, _, r)| r.load(std::sync::atomic::Ordering::Relaxed) != slot), "Marbles no longer plays Plaits");
+    }
+
     #[test]
     fn every_manifest_declares_exactly_the_inputs_its_app_registers() {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
@@ -313,6 +354,13 @@ pub(crate) mod manifest_contract_tests {
 
         let mut apps = registry.build(&manifests);
         assert_eq!(apps.len(), manifests.len(), "every manifest becomes an app");
+        // Ports are read from manifests, so a manifest that says it takes audio must be right.
+        for (m, (_, app)) in manifests.iter().zip(apps.iter_mut()) {
+            app.on_enter();
+            app.on_exit();
+            let takes = app.set_audio_input(0, None);
+            assert_eq!(takes, m.audio_in, "{}: manifest audio_in = {} but the app answers {}", m.id, m.audio_in, takes);
+        }
         let instruments = notes.instruments();
         let sources = notes.sources();
         for m in &manifests {

@@ -46,8 +46,8 @@ export component PlayHub inherits Rectangle {
                     padding: 22px; alignment: space-between;
                     VerticalLayout {
                         spacing: 6px;
-                        Text { text: "RIGS"; color: door0.fg; font-family: "JetBrains Mono"; font-size: 30px; font-weight: 700; letter-spacing: 1px; }
-                        Text { text: "A voice, the things that move it, and the effects after it, on one screen. Start from a preset or build your own."; color: door0.fg.with-alpha(root.selected == 0 ? 1 : 0.75); font-family: "JetBrains Mono"; font-size: 13px; wrap: word-wrap; }
+                        Text { text: "PATCHES"; color: door0.fg; font-family: "JetBrains Mono"; font-size: 30px; font-weight: 700; letter-spacing: 1px; }
+                        Text { text: "Add the apps you want, see them as boxes, and plug them into each other. Name a patch, keep several open."; color: door0.fg.with-alpha(root.selected == 0 ? 1 : 0.75); font-family: "JetBrains Mono"; font-size: 13px; wrap: word-wrap; }
                     }
                     Text { text: root.recent-rig == "" ? "" : "LAST: " + root.recent-rig; color: door0.fg.with-alpha(0.8); font-family: "JetBrains Mono"; font-size: 11px; letter-spacing: 1px; }
                 }

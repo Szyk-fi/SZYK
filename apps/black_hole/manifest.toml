@@ -3,6 +3,7 @@ name = "Umbra"
 category = "effect"
 description = "A 24-algorithm glitch and texture multi-effect."
 audio_outputs = ["Umbra"]
+audio_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Umbra Level",

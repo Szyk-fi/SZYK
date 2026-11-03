@@ -32,6 +32,10 @@ pub struct AppManifest {
     /// The audio outputs it publishes on the AudioBus, by name.
     #[serde(default)]
     pub audio_outputs: Vec<String>,
+    /// It takes an audio input from another app (an effect): `set_audio_input`
+    /// answers true. Kept in step with the code by the registry's tests.
+    #[serde(default)]
+    pub audio_in: bool,
     /// Other apps can play it: it appears as an instrument on the note bus
     /// (see note_bus.rs) and receives notes like a MIDI keyboard.
     #[serde(default)]

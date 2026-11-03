@@ -3,6 +3,7 @@ name = "Vector Filter"
 category = "effect"
 description = "Sculpt audio in three dimensions: cutoff, resonance and drive."
 audio_outputs = ["Vector Filter"]
+audio_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Vector Filter Level",

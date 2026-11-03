@@ -3,6 +3,7 @@ name = "Clouds"
 category = "effect"
 description = "The real Mutable Instruments Clouds granular processor."
 audio_outputs = ["Clouds"]
+audio_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Clouds Level",
