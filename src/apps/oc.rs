@@ -35,11 +35,9 @@
 //!
 //! The firmware's settings are kept in its EEPROM, saved in `saves/oc/`.
 //!
-//! Four modules run at once, O&C 1-4 (the apps `oc`, `oc2`, `oc3`, `oc4`). The
-//! firmware keeps its state in globals, so build.rs compiles it four times over,
-//! each in its own namespace, and each instance has its own screen, settings,
-//! inputs ("O&C 2: CV 1"...) and outputs. A second app for the same instance is
-//! silent.
+//! One module, O&C (the app `oc`). The firmware keeps its state in globals and
+//! build.rs compiles it per instance in its own namespace; only instance 1 is
+//! installed. A second app for the same instance is silent.
 
 use super::kids_kit;
 use super::mi_kit::CvOuts;
@@ -65,9 +63,9 @@ use std::sync::{
 };
 
 /// How many modules can run at once (build.rs compiles the firmware this many times).
-pub const INSTANCES: usize = 4;
-const APP_NAMES: [&str; INSTANCES] = ["O&C", "O&C 2", "O&C 3", "O&C 4"];
-const APP_IDS: [&str; INSTANCES] = ["oc", "oc2", "oc3", "oc4"];
+pub const INSTANCES: usize = 1;
+const APP_NAMES: [&str; INSTANCES] = ["O&C"];
+const APP_IDS: [&str; INSTANCES] = ["oc"];
 
 #[path = "oc_firmware.rs"]
 mod firmware;
@@ -154,7 +152,7 @@ struct Shared {
 }
 
 /// One app per firmware instance.
-static FIRMWARE_CLAIMED: [AtomicBool; INSTANCES] = [AtomicBool::new(false), AtomicBool::new(false), AtomicBool::new(false), AtomicBool::new(false)];
+static FIRMWARE_CLAIMED: [AtomicBool; INSTANCES] = [AtomicBool::new(false)];
 
 pub struct OcApp {
     instance: usize,
@@ -1180,101 +1178,12 @@ mod tests {
     }
 
     #[test]
-    fn four_modules_run_at_once_each_with_its_own_firmware_state() {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let mut apps: Vec<OcApp> = (0..INSTANCES).map(app_n).collect();
-        // The firmware slots are process-wide, so another test that builds the O&C apps and
-        // runs their audio may hold one for a moment: wait for it rather than fail.
-        let mut procs: Vec<Box<dyn AudioProcessor>> = apps.iter_mut().map(|a| {
-            let t = std::time::Instant::now();
-            loop {
-                if let Some(p) = a.audio_processor() { break p; }
-                assert!(t.elapsed().as_secs() < 60, "each instance owns its firmware");
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
-        }).collect();
-        let mut buf = vec![0.0f32; 480 * 2];
-        // Boot them all together; their splash screens last about three seconds of real time.
-        let t0 = std::time::Instant::now();
-        while t0.elapsed().as_secs_f32() < 7.0 {
-            for p in procs.iter_mut() {
-                p.process(&mut buf, 2, 48_000.0);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(8));
-        }
-        for (i, a) in apps.iter().enumerate() {
-            assert_eq!(a.firmware_app(), "CopierMaschine", "instance {i} is up");
-        }
-        // Different CVs in, a trigger on each: each quantizes its own input.
-        let volts = [1.0, 2.0, 0.58, -1.0];
-        for (a, v) in apps.iter().zip(volts) {
-            a.p.cv_knob[0].set(v);
-        }
-        for _ in 0..6 {
-            for p in procs.iter_mut() {
-                p.process(&mut buf, 2, 48_000.0);
-            }
-        }
-        for a in &apps {
-            a.p.gate_pads[0].store(true, Ordering::Relaxed);
-        }
-        for _ in 0..3 {
-            for p in procs.iter_mut() {
-                p.process(&mut buf, 2, 48_000.0);
-            }
-        }
-        for a in &apps {
-            a.p.gate_pads[0].store(false, Ordering::Relaxed);
-        }
-        for _ in 0..6 {
-            for p in procs.iter_mut() {
-                p.process(&mut buf, 2, 48_000.0);
-            }
-        }
-        let expect = [1000, 2000, 583, -1000];
-        for (i, a) in apps.iter().enumerate() {
-            assert!((out(a, 0) - expect[i]).abs() < 20, "instance {i}: {} mV, wanted about {}", out(a, 0), expect[i]);
-        }
-        // Their screens are their own: turning one's encoder leaves the others as they were.
-        let hashes = |apps: &[OcApp]| -> Vec<u64> {
-            apps.iter()
-                .enumerate()
-                .map(|(_, a)| {
-                    let mut f = [0u8; 1024];
-                    a.fw().unwrap().frame(&mut f);
-                    f.iter().fold(0xcbf29ce484222325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3))
-                })
-                .collect()
-        };
-        // Let the screens finish redrawing the triggers just played (a slow machine redraws late).
-        for _ in 0..30 {
-            for p in procs.iter_mut() {
-                p.process(&mut buf, 2, 48_000.0);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        let before = hashes(&apps);
-        apps[2].tick(&Input { nav_x: 1, ..Default::default() });
-        for _ in 0..10 {
-            for p in procs.iter_mut() {
-                p.process(&mut buf, 2, 48_000.0);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        let after = hashes(&apps);
-        assert_ne!(before[2], after[2], "instance 2's screen changed");
-        for i in [0, 1, 3] {
-            assert_eq!(before[i], after[i], "instance {i}'s screen did not");
-        }
-    }
-
-    #[test]
     fn a_module_can_open_its_own_window_that_takes_the_keyboard() {
-        let mut a = app_n(1);
+        let mut a = app_n(0);
         assert!(a.popout().is_none(), "no window until asked");
         a.edit_row(N_CONTROLS + 1, 1); // the menu's Window row
         let (title, frame) = a.popout().expect("a window is open");
-        assert!(title.starts_with("O&C 2"), "{title}");
+        assert!(title.starts_with("O&C"), "{title}");
         assert_eq!((frame.width, frame.height), (640, 360));
         a.popout_key("\u{f703}", true); // right arrow: the right encoder
         a.popout_key("\u{f701}", true); // down arrow: the left encoder

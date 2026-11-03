@@ -29,7 +29,7 @@ pub fn render(directory: &str) {
         if manifest.id != "settings" && manifest.id != "controller" { app.on_enter(); }
         let mut processor = app.audio_processor();
         let mut samples = [0.0; 1024];
-        let startup_blocks = if matches!(manifest.id.as_str(), "oc" | "oc2" | "oc3" | "oc4") { 200 } else { 8 };
+        let startup_blocks = if manifest.id == "oc" { 200 } else { 8 };
         for _ in 0..startup_blocks {
             if let Some(p) = processor.as_mut() { p.process(&mut samples, 2, 48000.); }
             assert!(samples.iter().all(|x| x.is_finite()), "{}: non-finite startup audio", manifest.id);
