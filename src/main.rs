@@ -44,6 +44,7 @@ mod paramlist;
 mod plaits_ffi;
 mod registry;
 mod rig;
+mod patch;
 mod spleen_fonts;
 mod startup_logo;
 mod studio_link;

@@ -77,6 +77,7 @@ mod modbus;
 mod studio_link;
 #[path = "../src/rig.rs"]
 mod rig;
+mod patch;
 #[path = "../src/paramlist.rs"]
 mod paramlist;
 #[path = "../src/plaits_ffi.rs"]

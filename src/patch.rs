@@ -1,0 +1,338 @@
+//! A Patch: a named set of added apps laid out as boxes on a map, and the
+//! links between them. Links are the device's own buses -- notes on the
+//! NoteBus, audio on the AudioBus (into an effect's input), modulation on
+//! the ModBus (a CV Tools "From app" lane) -- so a Patch is the picture of
+//! what is wired, and `link` / `unlink` make the picture true. Several
+//! patches can be open at once; an app can be in more than one.
+//!
+//! Patches are JSON in `saves/patches/`.
+
+use crate::app::{App, CvLaneSpec};
+use crate::rig::{audio_index, mixer_index, Roles, Wiring, CV_TOOLS};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PBox {
+    pub app: String,
+    pub x: f32,
+    pub y: f32,
+}
+
+/// One cable. Notes and audio name the two apps; a mod link names the
+/// output and the dial ("Marbles: X1" -> "Plaits: Pulse W").
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Link {
+    Notes { from: String, to: String },
+    Audio { from: String, to: String },
+    Mod { source: String, target: String, depth: f32, #[serde(default)] lane: usize },
+}
+
+impl Link {
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            Link::Notes { .. } => "NOTES",
+            Link::Audio { .. } => "AUDIO",
+            Link::Mod { .. } => "MOD",
+        }
+    }
+    /// The app the cable leaves.
+    pub fn from_app(&self) -> String {
+        match self {
+            Link::Notes { from, .. } | Link::Audio { from, .. } => from.clone(),
+            Link::Mod { source, .. } => crate::modbus::split_name(source).0.to_string(),
+        }
+    }
+    /// The app the cable enters.
+    pub fn to_app(&self) -> String {
+        match self {
+            Link::Notes { to, .. } | Link::Audio { to, .. } => to.clone(),
+            Link::Mod { target, .. } => crate::modbus::split_name(target).0.to_string(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Patch {
+    pub name: String,
+    #[serde(default)]
+    pub boxes: Vec<PBox>,
+    #[serde(default)]
+    pub links: Vec<Link>,
+    #[serde(skip)]
+    pub path: Option<PathBuf>,
+}
+
+impl Patch {
+    pub fn new(name: &str) -> Self {
+        Self { name: name.into(), boxes: Vec::new(), links: Vec::new(), path: None }
+    }
+
+    pub fn has(&self, app: &str) -> bool {
+        self.boxes.iter().any(|b| b.app == app)
+    }
+
+    /// Adds an app on the map at the next free spot (a loose grid). Adding
+    /// one that is already there does nothing.
+    pub fn add(&mut self, app: &str) {
+        if self.has(app) {
+            return;
+        }
+        let n = self.boxes.len();
+        self.boxes.push(PBox { app: app.into(), x: 30.0 + (n % 4) as f32 * 190.0, y: 30.0 + (n / 4) as f32 * 150.0 });
+    }
+
+    /// Takes an app off the map and returns the cables that went with it
+    /// (the caller lets go of them on the buses with `release_link`).
+    pub fn remove(&mut self, app: &str) -> Vec<Link> {
+        self.boxes.retain(|b| b.app != app);
+        let (gone, kept): (Vec<Link>, Vec<Link>) = self.links.drain(..).partition(|l| l.from_app() == app || l.to_app() == app);
+        self.links = kept;
+        gone
+    }
+
+    pub fn move_box(&mut self, app: &str, x: f32, y: f32) {
+        if let Some(b) = self.boxes.iter_mut().find(|b| b.app == app) {
+            b.x = x.clamp(0.0, 2000.0);
+            b.y = y.clamp(0.0, 2000.0);
+        }
+    }
+
+    /// Cables in and out of one app, for its zoomed view.
+    pub fn links_of(&self, app: &str) -> Vec<&Link> {
+        self.links.iter().filter(|l| l.from_app() == app || l.to_app() == app).collect()
+    }
+
+    /// Makes `link` true on the device and records it. Returns what went
+    /// wrong, in words, if it could not be done (nothing is recorded then).
+    pub fn link(&mut self, mut link: Link, apps: &mut [(String, Box<dyn App>)], roles: &Roles, w: &Wiring) -> Result<(), String> {
+        let names: Vec<String> = apps.iter().map(|(n, _)| n.clone()).collect();
+        let index = |name: &str| names.iter().position(|n| n == name);
+        match &mut link {
+            Link::Notes { from, to } => {
+                let (Some(f), Some(_)) = (index(from), index(to)) else { return Err("an app is not on this device".into()) };
+                let slot = w.notes.instrument_index(to).ok_or_else(|| format!("{to} does not take notes"))?;
+                // Build first: a source without its own voices resets its route the first time it is built.
+                apps[f].1.on_enter();
+                apps[f].1.on_exit();
+                let id = roles.id_of(from).unwrap_or("");
+                let mut routed = false;
+                for (name, owner, route) in w.notes.sources() {
+                    if owner == id || name == *from || name.starts_with(&format!("{from} ")) {
+                        route.store(slot, Ordering::Relaxed);
+                        routed = true;
+                    }
+                }
+                if !routed {
+                    return Err(format!("{from} has no note output"));
+                }
+                if apps[f].1.running() == Some(false) {
+                    apps[f].1.toggle_running();
+                }
+            }
+            Link::Audio { from, to } => {
+                let (Some(_), Some(t)) = (index(from), index(to)) else { return Err("an app is not on this device".into()) };
+                let src = audio_index(&w.audio, from).ok_or_else(|| format!("{from} has no audio output"))?;
+                apps[t].1.on_enter();
+                apps[t].1.on_exit();
+                if !apps[t].1.set_audio_input(0, Some(src)) {
+                    return Err(format!("{to} cannot take an input"));
+                }
+                // The effect is an insert: the source goes quiet in the mixer.
+                if let Some(mi) = mixer_index(&w.mixer, from) {
+                    if let Some(level) = w.mixer.level(mi) {
+                        level.set(0.0);
+                    }
+                }
+            }
+            Link::Mod { source, target, depth, lane } => {
+                let cv = index(CV_TOOLS).ok_or("CV Tools is not on this device")?;
+                let src = w.modbus.source_index(source).ok_or_else(|| format!("{source} is not a modulation output"))?;
+                let t = w.modbus.index_of(target).ok_or_else(|| format!("{target} is not a dial"))?;
+                apps[cv].1.on_enter();
+                apps[cv].1.on_exit();
+                let free = apps[cv].1.free_cv_lane().ok_or("no free CV lane")?;
+                *lane = free;
+                let spec = CvLaneSpec { shape: "From app".into(), clock: "x1".into(), target: t, level: *depth, follow: None, from: Some(src), invert: false };
+                if !apps[cv].1.set_cv_lane(free, &spec) {
+                    return Err("no free CV lane".into());
+                }
+                w.modbus.bind(src, t);
+            }
+        }
+        self.links.push(link);
+        Ok(())
+    }
+
+    /// Breaks cable `i` on the device and forgets it.
+    pub fn unlink(&mut self, i: usize, apps: &mut [(String, Box<dyn App>)], w: &Wiring) {
+        if i >= self.links.len() {
+            return;
+        }
+        let link = self.links.remove(i);
+        release_link(&link, &self.links, apps, w);
+    }
+
+    /// Re-makes every cable (after load, or when the patch is opened).
+    pub fn apply(&mut self, apps: &mut [(String, Box<dyn App>)], roles: &Roles, w: &Wiring) -> Vec<String> {
+        let links = std::mem::take(&mut self.links);
+        let mut problems = Vec::new();
+        for l in links {
+            if let Err(e) = self.link(l, apps, roles, w) {
+                problems.push(e);
+            }
+        }
+        problems
+    }
+
+    pub fn slug(&self) -> String {
+        let s: String = self.name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+        let s = s.trim_matches('-').to_string();
+        if s.is_empty() { "patch".into() } else { s }
+    }
+}
+
+/// Lets go of what `link` held. `others` are the cables that remain, so a
+/// source still feeding an effect is not un-muted by mistake.
+pub fn release_link(link: &Link, others: &[Link], apps: &mut [(String, Box<dyn App>)], w: &Wiring) {
+    match link {
+        Link::Audio { from, to } => {
+            if let Some(i) = apps.iter().position(|(n, _)| n == to) {
+                apps[i].1.set_audio_input(0, None);
+            }
+            let still_inserted = others.iter().any(|l| matches!(l, Link::Audio { from: f, .. } if f == from));
+            if !still_inserted {
+                if let Some(mi) = mixer_index(&w.mixer, from) {
+                    if let Some(level) = w.mixer.level(mi) {
+                        level.set(1.0);
+                    }
+                }
+            }
+        }
+        Link::Mod { target, lane, source, .. } => {
+            if let Some(cv) = apps.iter().position(|(n, _)| n == CV_TOOLS) {
+                apps[cv].1.clear_cv_lane(*lane);
+            }
+            if let Some(t) = w.modbus.index_of(target) {
+                w.modbus.unbind_target(t);
+            }
+            // The same output may still feed other dials.
+            for l in others {
+                if let Link::Mod { source: s2, target: t2, .. } = l {
+                    if s2 == source {
+                        if let (Some(s), Some(t2)) = (w.modbus.source_index(s2), w.modbus.index_of(t2)) {
+                            w.modbus.bind(s, t2);
+                        }
+                    }
+                }
+            }
+        }
+        Link::Notes { from, .. } => {
+            for (name, _owner, route) in w.notes.sources() {
+                if name == *from || name.starts_with(&format!("{from} ")) {
+                    route.store(crate::note_bus::NONE, Ordering::Relaxed);
+                }
+            }
+        }
+    }
+}
+
+pub fn saves_dir() -> PathBuf {
+    std::env::var_os("PORTAMAX_SAVES_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")))
+        .join("patches")
+}
+
+/// Every patch the device has, in file order.
+pub struct PatchBook {
+    pub patches: Vec<Patch>,
+}
+
+impl PatchBook {
+    pub fn load() -> Self {
+        Self::load_from(&saves_dir())
+    }
+
+    pub fn load_from(dir: &std::path::Path) -> Self {
+        let mut patches = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
+            paths.sort();
+            for path in paths {
+                let Ok(text) = std::fs::read_to_string(&path) else { continue };
+                if let Ok(mut p) = serde_json::from_str::<Patch>(&text) {
+                    p.path = Some(path);
+                    patches.push(p);
+                }
+            }
+        }
+        Self { patches }
+    }
+
+    pub fn save(&mut self, i: usize) -> std::io::Result<()> {
+        self.save_in(i, &saves_dir())
+    }
+
+    /// Writes patch `i` to disk (a new one gets a file named for it).
+    pub fn save_in(&mut self, i: usize, dir: &std::path::Path) -> std::io::Result<()> {
+        let Some(p) = self.patches.get_mut(i) else { return Ok(()) };
+        std::fs::create_dir_all(dir)?;
+        let path = p.path.clone().unwrap_or_else(|| dir.join(format!("{}.json", p.slug())));
+        std::fs::write(&path, serde_json::to_string_pretty(&*p)?)?;
+        p.path = Some(path);
+        Ok(())
+    }
+
+    pub fn delete(&mut self, i: usize) {
+        if i < self.patches.len() {
+            let p = self.patches.remove(i);
+            if let Some(path) = p.path {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adding_twice_keeps_one_box_and_removing_takes_its_cables() {
+        let mut p = Patch::new("Drift");
+        p.add("Plaits");
+        p.add("Plaits");
+        p.add("Marbles");
+        assert_eq!(p.boxes.len(), 2);
+        p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.5, lane: 0 });
+        p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into() });
+        let gone = p.remove("Marbles");
+        assert_eq!(gone.len(), 1);
+        assert_eq!(p.links.len(), 1);
+        assert_eq!(p.boxes.len(), 1);
+    }
+
+    #[test]
+    fn a_patch_survives_a_trip_through_disk_and_boxes_keep_their_places() {
+        let dir = std::env::temp_dir().join(format!("portamax-patch-test-{}", std::process::id()));
+        let mut book = PatchBook { patches: vec![Patch::new("Bass Machine")] };
+        book.patches[0].add("Peaks");
+        book.patches[0].move_box("Peaks", 321.0, 77.0);
+        book.patches[0].links.push(Link::Notes { from: "Marbles".into(), to: "Plaits".into() });
+        book.save_in(0, &dir).unwrap();
+        let loaded = PatchBook::load_from(&dir);
+        assert_eq!(loaded.patches.len(), 1);
+        assert_eq!(loaded.patches[0].boxes[0].x, 321.0);
+        assert_eq!(loaded.patches[0].links[0].kind_name(), "NOTES");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn links_name_the_apps_they_join() {
+        let l = Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.3, lane: 0 };
+        assert_eq!((l.from_app().as_str(), l.to_app().as_str()), ("Marbles", "Plaits"));
+    }
+}

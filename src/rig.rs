@@ -230,12 +230,12 @@ pub struct Wiring {
 
 /// The audio source an app publishes: its own name, or its first named
 /// output ("Natural Gate: Ch1").
-fn audio_index(audio: &AudioBus, app: &str) -> Option<usize> {
+pub fn audio_index(audio: &AudioBus, app: &str) -> Option<usize> {
     let names = audio.names();
     names.iter().position(|n| n == app).or_else(|| names.iter().position(|n| n.starts_with(app) && n[app.len()..].starts_with([':', ' '])))
 }
 
-fn mixer_index(mixer: &MixerBus, app: &str) -> Option<usize> {
+pub fn mixer_index(mixer: &MixerBus, app: &str) -> Option<usize> {
     mixer.names().iter().position(|n| n == app)
 }
 
