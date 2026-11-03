@@ -434,6 +434,10 @@ struct Params {
     ext_decay: Arc<AtomicF32>,
     ext_colour: Arc<AtomicF32>,
     ext_engine: Arc<AtomicF32>,
+    /// FM: pitch modulation, +-1 = +-12 semitones, added to the note.
+    ext_fm: Arc<AtomicF32>,
+    /// The module's V/Oct, Trig and Level jacks (see `modbus::ModuleJacks`).
+    jacks: crate::modbus::ModuleJacks,
     /// This app's rendered mono output, republished every block for
     /// another app (Clouds) to tap -- see audio_bus.rs.
     bus_out: Arc<Mutex<Vec<f32>>>,
@@ -509,7 +513,9 @@ impl Params {
             ext_morph: modbus.register("Plaits: Morph"),
             ext_decay: modbus.register("Plaits: Decay"),
             ext_colour: modbus.register("Plaits: LPG Colour"),
-            ext_engine: modbus.register("Plaits: Engine"),
+            ext_engine: modbus.register("Plaits: Model"),
+            ext_fm: modbus.register("Plaits: FM"),
+            jacks: crate::modbus::ModuleJacks::register(modbus, "Plaits", crate::modbus::jack::ALL),
             bus_out: audio_bus.register("Plaits"),
             mix_level,
             ext_mix_level,
@@ -1922,6 +1928,7 @@ impl App for PlaitsApp {
             extra_buf: Vec::new(),
             perf_smooth: [0.0; 6],
             level_smooth: 1.0,
+            jacks: self.params.jacks.clone(),
         }))
     }
 
@@ -2215,6 +2222,8 @@ struct PlaitsProcessor {
     /// coarsely is audible as zipper noise.
     perf_smooth: [f32; 6],
     level_smooth: f32,
+    /// V/Oct, Trig and Level (this thread's copy: it holds the gate and gain state).
+    jacks: crate::modbus::ModuleJacks,
 }
 
 /// Time constant for the expression smoothing above: short enough that
@@ -2299,7 +2308,13 @@ impl AudioProcessor for PlaitsProcessor {
         let frames = buffer.len() / channels;
         let frames_f = frames as f32;
         let slot_mode = self.params.slot_mode.load(Ordering::Relaxed);
-        let slots = *self.params.slots.lock().unwrap();
+        let mut slots = *self.params.slots.lock().unwrap();
+        // The Trig jack gates the voice like a held key: in the slot modes (chords, poly) it takes
+        // the first slot when no key is down, playing the last note.
+        self.jacks.poll_trig();
+        if self.jacks.gate() && !slots.iter().any(|s| s.2) {
+            slots[0] = (self.params.note.get(), 1.0, true);
+        }
 
         let k = 1.0 - (-frames_f / sample_rate / PERF_SMOOTH_S).exp();
         for (sm, target) in self.perf_smooth.iter_mut().zip(self.params.perf.iter()) {
@@ -2326,6 +2341,9 @@ impl AudioProcessor for PlaitsProcessor {
         } else {
             (self.params.note.get(), self.params.gate.load(Ordering::Relaxed))
         };
+        // The Trig jack gates the mono voice alongside the keys; V/Oct and FM move its pitch.
+        let trigger = trigger || self.jacks.gate();
+        let jack_pitch = self.jacks.semitones() + self.params.ext_fm.get() * 12.0;
         // Poly: when the arp is on, only the current step's pad gates
         // -- a chord's worth of held pads becomes a rolling arpeggio
         // instead of all sounding at once; disabled, every held pad
@@ -2454,7 +2472,7 @@ impl AudioProcessor for PlaitsProcessor {
         let held = |alive: bool| if synth { Some(if alive { 0.48 } else { 0.0 }) } else { None };
         let make_params = |note: f32, gate: bool| PlaitsParams {
             engine,
-            note: (note + perf_pitch).clamp(NOTE_MIN as f32, NOTE_MAX as f32),
+            note: (note + perf_pitch + jack_pitch).clamp(NOTE_MIN as f32, NOTE_MAX as f32),
             harmonics,
             timbre,
             morph,
@@ -2536,6 +2554,9 @@ impl AudioProcessor for PlaitsProcessor {
                 *m *= gain;
             }
         }
+
+        // Level jack: amplitude CV for an envelope or LFO (unpatched = full), before the bus tap.
+        self.jacks.apply_level(&mut self.mono_buf, 1);
 
         let mut peak = 0.0f32;
         let mut sum_sq = 0.0f32;
@@ -3071,4 +3092,71 @@ mod tests {
 /// file can be dropped in or removed without editing anything else.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     Box::new(PlaitsApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()))
+}
+
+#[cfg(test)]
+mod jack_tests {
+    use super::*;
+    use crate::modbus::jack_test_util::{fundamental, render, rms};
+
+    fn rig() -> (PlaitsApp, Arc<ModBus>) {
+        let modbus = Arc::new(ModBus::new());
+        let a = PlaitsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+        (a, modbus)
+    }
+    fn pad(on: bool) -> Input {
+        Input { grid: std::array::from_fn(|i| on && i == 12), ..Default::default() }
+    }
+
+    #[test]
+    fn trig_gates_the_voice_and_level_is_its_amplitude() {
+        let (mut a, bus) = rig();
+        let mut p = a.audio_processor().unwrap();
+        assert!(rms(&render(&mut p, 10)) < 1e-4, "silent with no key and no gate");
+        bus.cv_write("Plaits: Trig", 1.0);
+        let gated = rms(&render(&mut p, 40)[8000..]);
+        assert!(gated > 0.01, "a high Trig plays the voice ({gated})");
+        bus.cv_write("Plaits: Trig", 0.0);
+        assert!(rms(&render(&mut p, 400)[100_000..]) < gated * 0.05, "and falling releases it");
+
+        let level_with = |l: f32| {
+            let (mut a, bus) = rig();
+            let mut p = a.audio_processor().unwrap();
+            bus.cv_write("Plaits: Level", l);
+            a.tick(&pad(true));
+            rms(&render(&mut p, 40)[8000..])
+        };
+        let (full, half, shut) = (level_with(1.0), level_with(0.5), level_with(0.0));
+        assert!(full > 0.01 && (half / full - 0.5).abs() < 0.08 && shut < full * 0.01, "Level scales the voice: {full} / {half} / {shut}");
+    }
+
+    #[test]
+    fn v_oct_and_fm_move_the_pitch_and_model_changes_the_engine() {
+        let pitch_with = |input: &str, v: f32| {
+            let (mut a, bus) = rig();
+            let mut p = a.audio_processor().unwrap();
+            if !input.is_empty() {
+                bus.cv_write(input, v);
+            }
+            a.tick(&pad(true));
+            render(&mut p, 20);
+            fundamental(&render(&mut p, 40))
+        };
+        let base = pitch_with("", 0.0);
+        let volt = pitch_with("Plaits: V/Oct", 0.2);
+        let fm = pitch_with("Plaits: FM", 1.0);
+        assert!((volt / base - 2.0).abs() < 0.12, "+1 V is an octave: {base} -> {volt}");
+        assert!((fm / base - 2.0).abs() < 0.12, "FM at full is +12 semitones: {base} -> {fm}");
+        let wave_with = |model: f32| {
+            let (mut a, bus) = rig();
+            let mut p = a.audio_processor().unwrap();
+            bus.cv_write("Plaits: Model", model);
+            a.tick(&pad(true));
+            render(&mut p, 20);
+            render(&mut p, 4)
+        };
+        let (m0, m1) = (wave_with(0.0), wave_with(0.5));
+        let diff = m0.iter().zip(m1.iter()).map(|(a, b)| (a - b).abs()).sum::<f32>() / m0.len() as f32;
+        assert!(diff > 0.02, "a different Model is a different voice (mean difference {diff})");
+    }
 }

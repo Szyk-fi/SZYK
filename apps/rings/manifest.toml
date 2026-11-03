@@ -15,4 +15,7 @@ mod_inputs = [
     "Rings: Polyphony",
     "Rings: FM",
     "Rings: Peace FX",
+    "Rings: V/Oct",
+    "Rings: Trig",
+    "Rings: Level",
 ]

@@ -15,4 +15,5 @@ mod_inputs = [
     "June-60: Mod Wheel",
     "June-60: Bend",
     "June-60: PWM",
+    "June-60: V/Oct",
 ]

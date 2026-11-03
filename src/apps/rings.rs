@@ -91,6 +91,8 @@ pub struct Rings {
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
     level: Arc<AtomicF32>,
+    /// V/Oct, Trig (the strum) and Level.
+    jacks: crate::modbus::ModuleJacks,
 }
 
 impl Rings {
@@ -104,6 +106,7 @@ impl Rings {
             mix_level,
             ext_mix_level,
             level: Arc::new(AtomicF32::new(0.0)),
+            jacks: crate::modbus::ModuleJacks::register(modbus, "Rings", crate::modbus::jack::ALL),
         }
     }
 }
@@ -192,6 +195,7 @@ impl Module for Rings {
             ext_mix_level: Arc::clone(&self.ext_mix_level),
             level: Arc::clone(&self.level),
             bridge: RateBridge::new(RINGS_RATE, block),
+            jacks: self.jacks.clone(),
             note: 48.0,
             pending: Vec::with_capacity(16),
             input: Vec::new(),
@@ -230,6 +234,7 @@ struct RingsProcessor {
     ext_mix_level: Arc<AtomicF32>,
     level: Arc<AtomicF32>,
     bridge: RateBridge,
+    jacks: crate::modbus::ModuleJacks,
     note: f32,
     /// Note-ons waiting for a block of their own: Rings takes one strum
     /// per block, so a chord is strummed over a few half-milliseconds.
@@ -255,6 +260,11 @@ impl AudioProcessor for RingsProcessor {
                 self.pending.push(e.note);
             }
         }
+        // A rising Trig is a strum, like a note-on.
+        if self.jacks.poll_trig() && self.pending.len() < 16 {
+            self.pending.push(self.note as u8);
+        }
+        let semis = self.jacks.semitones();
         self.input.clear();
         self.input.resize(frames, 0.0);
         let source = self.source.load(Ordering::Relaxed);
@@ -289,13 +299,14 @@ impl AudioProcessor for RingsProcessor {
             let mut l = [0.0f32; 64];
             let mut r = [0.0f32; 64];
             unsafe {
-                rings_render(handle, model, fx, poly, structure, brightness, damping, position, *note, fm, strum, (!external) as c_int, inp.as_ptr(), l.as_mut_ptr(), r.as_mut_ptr(), block as c_int);
+                rings_render(handle, model, fx, poly, structure, brightness, damping, position, *note + semis, fm, strum, (!external) as c_int, inp.as_ptr(), l.as_mut_ptr(), r.as_mut_ptr(), block as c_int);
             }
             for k in 0..block {
                 o[k] = [l[k], r[k]];
             }
         });
 
+        self.jacks.apply_level_stereo(&mut self.stereo);
         let mix = (self.mix_level.get() + self.ext_mix_level.get()).clamp(0.0, 2.0);
         let mut energy = 0.0;
         if let Ok(mut bus) = self.bus_out.try_lock() {
@@ -391,5 +402,48 @@ mod tests {
         for name in ["Rings: Structure", "Rings: Brightness", "Rings: Damping", "Rings: Position", "Rings: FM", "Mixer: Rings Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
+    }
+}
+
+#[cfg(test)]
+mod jack_tests {
+    use super::*;
+    use crate::app::{App, Input};
+    use crate::modbus::jack_test_util::{fundamental, render, rms};
+
+    fn rig() -> (RingsApp, Arc<ModBus>) {
+        let modbus = Arc::new(ModBus::new());
+        let a = MiApp::new(Rings::new(&modbus, Arc::new(AudioBus::new()), &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)));
+        (a, modbus)
+    }
+
+    #[test]
+    fn trig_strums_it_level_shuts_it_and_v_oct_retunes_the_strum() {
+        let (mut a, bus) = rig();
+        let mut p = a.audio_processor().unwrap();
+        assert!(rms(&render(&mut p, 5)) < 1e-4);
+        bus.cv_write("Rings: Trig", 1.0);
+        let strummed = rms(&render(&mut p, 30));
+        assert!(strummed > 0.003, "a rising Trig strums it ({strummed})");
+
+        let (mut a, bus) = rig();
+        let mut p = a.audio_processor().unwrap();
+        bus.cv_write("Rings: Level", 0.0);
+        bus.cv_write("Rings: Trig", 1.0);
+        a.tick(&Input::default());
+        let shut = rms(&render(&mut p, 30)[6000..]);
+        assert!(shut < strummed * 0.02, "Level 0 closes it ({shut} vs {strummed})");
+
+        let pitch_with = |volts: f32| {
+            let (mut a, bus) = rig();
+            a.m.controls.set(C_POLY, 0.0);
+            let mut p = a.audio_processor().unwrap();
+            bus.cv_write("Rings: V/Oct", volts);
+            a.tick(&Input { grid: std::array::from_fn(|i| i == 12), ..Default::default() });
+            render(&mut p, 6);
+            fundamental(&render(&mut p, 40))
+        };
+        let (base, up) = (pitch_with(0.0), pitch_with(0.2));
+        assert!((up / base - 2.0).abs() < 0.15, "+1 V is an octave: {base} -> {up}");
     }
 }

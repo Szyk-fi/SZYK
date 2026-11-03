@@ -103,6 +103,8 @@ pub struct Braids {
     ext_mix_level: Arc<AtomicF32>,
     level: Arc<AtomicF32>,
     bus_out: Arc<Mutex<Vec<f32>>>,
+    /// V/Oct, Trig (strikes it) and Level (the VCA's amplitude CV).
+    jacks: crate::modbus::ModuleJacks,
 }
 
 impl Braids {
@@ -114,6 +116,7 @@ impl Braids {
             ext_mix_level,
             level: Arc::new(AtomicF32::new(0.0)),
             bus_out: audio_bus.register("Braids"),
+            jacks: crate::modbus::ModuleJacks::register(modbus, "Braids", crate::modbus::jack::ALL),
         }
     }
 }
@@ -180,6 +183,7 @@ impl Module for Braids {
             level: Arc::clone(&self.level),
             bus_out: Arc::clone(&self.bus_out),
             bridge: RateBridge::new(BRAIDS_RATE, block),
+            jacks: self.jacks.clone(),
             note: 48.0,
             strike: false,
             stereo: Vec::new(),
@@ -209,6 +213,7 @@ struct BraidsProcessor {
     level: Arc<AtomicF32>,
     bus_out: Arc<Mutex<Vec<f32>>>,
     bridge: RateBridge,
+    jacks: crate::modbus::ModuleJacks,
     /// Last note struck (MIDI), kept so the pitch holds after release.
     note: f32,
     strike: bool,
@@ -233,12 +238,16 @@ impl AudioProcessor for BraidsProcessor {
                 self.strike = true;
             }
         }
+        // A rising Trig strikes it, like a note does.
+        if self.jacks.poll_trig() {
+            self.strike = true;
+        }
         self.stereo.clear();
         self.stereo.resize(frames, [0.0; 2]);
         let c = &self.controls;
         let shape = c.choice(C_SHAPE) as c_int;
         let (timbre, color) = (c.get(C_TIMBRE), c.get(C_COLOR));
-        let pitch_semitones = self.note + c.raw(C_OCTAVE).round() * 12.0 + c.get(C_FM);
+        let pitch_semitones = self.note + c.raw(C_OCTAVE).round() * 12.0 + c.get(C_FM) + self.jacks.semitones();
         let pitch = (pitch_semitones * 128.0).round().clamp(0.0, 16383.0) as c_int;
         // The firmware's 0..15 envelope amounts.
         let amount = |i: usize| (c.get(i) * 15.0).round() as c_int;
@@ -256,6 +265,7 @@ impl AudioProcessor for BraidsProcessor {
             }
         });
 
+        self.jacks.apply_level_stereo(&mut self.stereo);
         let mix = (self.mix_level.get() + self.ext_mix_level.get()).clamp(0.0, 2.0);
         let mut energy = 0.0;
         if let Ok(mut bus) = self.bus_out.try_lock() {
@@ -371,5 +381,51 @@ mod tests {
         for name in ["Braids: Timbre", "Braids: Color", "Braids: FM", "Mixer: Braids Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
+    }
+}
+
+#[cfg(test)]
+mod jack_tests {
+    use super::*;
+    use crate::app::{App, Input};
+    use crate::modbus::jack_test_util::{fundamental, render, rms};
+
+    fn rig() -> (BraidsApp, Arc<ModBus>) {
+        let modbus = Arc::new(ModBus::new());
+        let a = MiApp::new(Braids::new(&modbus, &crate::audio_bus::AudioBus::new(), &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)));
+        (a, modbus)
+    }
+    fn pad(on: bool) -> Input {
+        Input { grid: std::array::from_fn(|i| on && i == 12), ..Default::default() }
+    }
+
+    #[test]
+    fn trig_strikes_it_like_a_note_and_level_is_its_vca() {
+        let (mut a, bus) = rig();
+        let mut p = a.audio_processor().unwrap();
+        assert!(rms(&render(&mut p, 5)) < 1e-4, "quiet before a trigger");
+        bus.cv_write("Braids: Trig", 1.0);
+        let struck = rms(&render(&mut p, 8));
+        assert!(struck > 0.005, "a rising Trig strikes it ({struck})");
+        // Level shuts the voice, whatever struck it.
+        let (mut a, bus) = rig();
+        let mut p = a.audio_processor().unwrap();
+        bus.cv_write("Braids: Level", 0.0);
+        a.tick(&pad(true));
+        let shut = rms(&render(&mut p, 20)[8000..]);
+        assert!(shut < struck * 0.02, "Level 0 closes it ({shut} vs {struck})");
+    }
+
+    #[test]
+    fn v_oct_adds_to_the_note_pitch_one_octave_per_volt() {
+        let (mut a, bus) = rig();
+        a.m.controls.set(C_ENV_VCA, 0.0); // drone
+        let mut p = a.audio_processor().unwrap();
+        a.tick(&pad(true));
+        render(&mut p, 10);
+        let base = fundamental(&render(&mut p, 40));
+        bus.cv_write("Braids: V/Oct", 0.2); // +1 V
+        let up = fundamental(&render(&mut p, 40));
+        assert!((up / base - 2.0).abs() < 0.1, "{base} Hz -> {up} Hz");
     }
 }

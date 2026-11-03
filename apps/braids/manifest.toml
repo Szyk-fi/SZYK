@@ -19,4 +19,7 @@ mod_inputs = [
     "Braids: Env > VCA",
     "Braids: Bits",
     "Braids: Sample rate",
+    "Braids: V/Oct",
+    "Braids: Trig",
+    "Braids: Level",
 ]

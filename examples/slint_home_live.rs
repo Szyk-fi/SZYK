@@ -185,7 +185,7 @@ fn home_tile_hint(tile: usize, installed: usize) -> String {
         4 => "PROJECTS \u{B7} SD CARD / PROJECTS".into(),
         5 => "FILES \u{B7} THE SD CARD".into(),
         6 => "CV TOOLS \u{B7} CV OUT, ORNAMENTS & CRIMES".into(),
-        _ => "SYSTEM \u{B7} SELECT: SETTINGS \u{B7} L1 + SELECT: CONTROLS (WHAT EVERY BUTTON DOES)".into(),
+        _ => "SYSTEM \u{B7} SELECT: SETTINGS, FIRST ROW CONTROLS \u{B7} L1 + SELECT: CONTROLS".into(),
     }
 }
 

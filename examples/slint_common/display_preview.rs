@@ -85,6 +85,7 @@ pub fn render(directory: &str) {
     verify_play_touch(&ui, &window, directory);
     verify_keyboard_touch(&ui, &window, directory);
     verify_controls_touch(&ui, &window, directory);
+    verify_settings_controls_row_touch(&ui, &window);
     std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
 }
 fn save(window: &MinimalSoftwareWindow, directory: &str, slug: &str, w: u32, h: u32) {
@@ -520,4 +521,48 @@ fn verify_controls_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
     touch(&mut app, "< LIST");
     assert_eq!(ui.get_active_kind(), 39, "LIST returns to the action list");
     println!("Controls touch passed: diagram, tap selects, MAP switches, LIST goes back");
+}
+
+/// The System tile's Settings opens with a first row, Controls page; a touch on it
+/// jumps to the Controller app's device diagram (the same hand-off the shell uses).
+fn verify_settings_controls_row_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
+    use slint::{LogicalPosition, Model, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_play_view(0);
+    let tap = |x: f32, y: f32| {
+        ui.window().dispatch_event(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+        ui.window().dispatch_event(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    };
+    let draw = || { slint::platform::update_timers_and_animations(); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); }); };
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    let (registry, _) = instrument_preview::isolated_registry();
+    let build = |id: &str| { let m = manifests.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("{id} is installed")); registry.build(std::slice::from_ref(m)).pop().unwrap().1 };
+    let (mut settings, mut controller) = (build("settings"), build("controller"));
+    settings.on_enter();
+    settings.tick(&Input::default());
+    ui.set_active_app_name("Settings".into());
+    let (rows, _, above, below) = settings.slint_windowed_rows(7);
+    assert_eq!(rows[0].0, "Controls page", "Settings opens on the Controls page row");
+    ui.set_active_kind(25);
+    ui.set_row_names(Rc::new(slint::VecModel::from(rows.iter().map(|r| slint::SharedString::from(r.0.as_str())).collect::<Vec<_>>())).into());
+    ui.set_row_values(Rc::new(slint::VecModel::from(rows.iter().map(|r| slint::SharedString::from(r.1.as_str())).collect::<Vec<_>>())).into());
+    ui.set_row_is_group(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.2).collect::<Vec<_>>())).into());
+    ui.set_selected_row(0); ui.set_more_above(above); ui.set_more_below(below);
+    draw();
+    // Touch the first row: find where it is drawn by tapping until the panel reports row 0.
+    let touched = Rc::new(std::cell::Cell::new(-1)); { let t = touched.clone(); ui.on_parameter_touched(move |row, delta| if delta == 0 { t.set(row) }); }
+    let mut hit = false;
+    'scan: for y in (60..400).step_by(4) { for x in (24..340).step_by(8) { touched.set(-1); tap(x as f32, y as f32); if touched.get() == 0 { hit = true; break 'scan; } } }
+    assert!(hit, "the Controls page row answers a tap");
+    // The shell turns that tap into a press on the row.
+    settings.tick(&Input { knob1_press: true, ..Default::default() });
+    let jump = settings.take_jump();
+    assert_eq!(jump.as_deref(), Some("Controller"), "pressing the row asks for the Controller app");
+    controller.on_enter();
+    controller.tick(&Input::default());
+    ui.set_active_app_name("Controller".into());
+    apply_instrument_visual(ui, controller.slint_extra());
+    draw();
+    assert_eq!(ui.get_active_kind(), 48, "and it opens on the Controls page");
+    println!("Settings > Controls page touch passed: first row, tap opens the device diagram");
 }

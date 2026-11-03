@@ -206,6 +206,8 @@ struct Shared {
     output: Arc<Mutex<Vec<f32>>>,
     peak: AtomicF32,
     voices: AtomicUsize,
+    /// V/Oct: pitch CV added to every voice (its Level is the existing "Level" input).
+    jacks: crate::modbus::ModuleJacks,
 }
 
 impl Shared {
@@ -251,6 +253,8 @@ struct Patch {
     level: f32,
     bend: f32,
     wheel: f32,
+    /// Semitones from the V/Oct jack.
+    voct_st: f32,
 }
 
 impl Patch {
@@ -289,6 +293,7 @@ impl Patch {
             level: e(C_LEVEL),
             bend: e(C_BEND) * 2.0 - 1.0,
             wheel: e(C_MOD),
+            voct_st: p.jacks.semitones(),
         }
     }
 }
@@ -443,7 +448,7 @@ impl Voice {
         // Pitch.
         self.note += (self.target - self.note) * b.porta_c;
         let vib = lfo * (p.lfo_dco * lfo_gain + p.wheel);
-        let st = self.note + p.range_st + p.octave as f32 * 12.0 + p.bend * 2.0 + vib + self.detune;
+        let st = self.note + p.range_st + p.octave as f32 * 12.0 + p.bend * 2.0 + p.voct_st + vib + self.detune;
         let freq = 440.0 * ((st - 69.0) / 12.0).exp2();
         let dt = (freq / b.sr).clamp(1e-5, 0.45);
 
@@ -752,7 +757,7 @@ impl June60App {
         let (mix_level, ext_mix_level) = mixer.register(APP_NAME, &mods);
         let cv: [Arc<AtomicF32>; 8] = std::array::from_fn(|i| mods.register(format!("{APP_NAME}: {}", CV_NAMES[i])));
         let mut app = Self {
-            p: Arc::new(Shared { vals: std::array::from_fn(|i| AtomicF32::new(CTLS[i].default)), cv, mix_level, ext_mix_level, output, peak: AtomicF32::new(0.0), voices: AtomicUsize::new(0) }),
+            p: Arc::new(Shared { vals: std::array::from_fn(|i| AtomicF32::new(CTLS[i].default)), cv, mix_level, ext_mix_level, output, peak: AtomicF32::new(0.0), voices: AtomicUsize::new(0), jacks: crate::modbus::ModuleJacks::register(&mods, APP_NAME, crate::modbus::jack::VOCT) }),
             list: ParamList::new(),
             nav,
             sensitivity,
@@ -1353,5 +1358,28 @@ mod tests {
         enc.set_depth(png::BitDepth::Eight);
         let data: Vec<u8> = fb.buffer().iter().flat_map(|px| [(px >> 16) as u8, (px >> 8) as u8, *px as u8]).collect();
         enc.write_header().unwrap().write_image_data(&data).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod jack_tests {
+    use super::*;
+    use crate::modbus::jack_test_util::{fundamental, render};
+
+    #[test]
+    fn v_oct_transposes_every_voice_one_octave_per_volt() {
+        let pitch_with = |volts: f32| {
+            let modbus = Arc::new(ModBus::new());
+            let mut a = June60App::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+            let mut p = a.audio_processor().unwrap();
+            modbus.cv_write("June-60: V/Oct", volts);
+            let mut input = Input::default();
+            input.midi_keys.0[57] = 100;
+            a.tick(&input);
+            render(&mut p, 10);
+            fundamental(&render(&mut p, 40))
+        };
+        let (base, up) = (pitch_with(0.0), pitch_with(0.2));
+        assert!((up / base - 2.0).abs() < 0.1, "+1 V is an octave: {base} -> {up}");
     }
 }

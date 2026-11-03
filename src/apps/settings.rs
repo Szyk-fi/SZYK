@@ -45,6 +45,8 @@ pub const WHEEL_RADIUS_PX: f32 = 70.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Selection {
+    /// First row: opens the Controls page (the Controller app's device diagram).
+    OpenControls,
     OutputDevice(usize),
     InputDevice(usize),
     Sensitivity,
@@ -82,6 +84,8 @@ pub struct SettingsApp {
     inputs: Vec<String>,
     list: ParamList,
     expanded: [bool; NUM_GROUPS],
+    /// An app to jump to, taken once by the shell (`take_jump`).
+    jump: Option<String>,
 }
 
 impl SettingsApp {
@@ -105,6 +109,7 @@ impl SettingsApp {
             inputs: Vec::new(),
             list: ParamList::new(),
             expanded: [true; NUM_GROUPS],
+            jump: None,
         }
     }
 
@@ -125,7 +130,7 @@ impl SettingsApp {
         self.rows_with_groups(&self.expanded)
     }
     fn rows_with_groups(&self, expanded: &[bool]) -> Vec<Row> {
-        let mut rows = Vec::new();
+        let mut rows = vec![Row::Leaf(Selection::OpenControls)];
         for g in 0..NUM_GROUPS {
             rows.push(Row::Group(g));
             if expanded[g] {
@@ -145,6 +150,7 @@ impl SettingsApp {
                     group = g;
                     None
                 }
+                Row::Leaf(Selection::OpenControls) => None, // an action, not a setting
                 Row::Leaf(sel) => Some((group, sel)),
             })
             .collect()
@@ -178,6 +184,7 @@ impl SettingsApp {
 
     fn leaf_name(&self, sel: Selection) -> String {
         match sel {
+            Selection::OpenControls => "Controls page".into(),
             Selection::OutputDevice(i) => self.outputs.get(i).cloned().unwrap_or_default(),
             Selection::InputDevice(i) => self.inputs.get(i).cloned().unwrap_or_default(),
             Selection::Sensitivity => "Knob Sensitivity".into(),
@@ -192,6 +199,7 @@ impl SettingsApp {
 
     fn leaf_value(&self, sel: Selection) -> String {
         match sel {
+            Selection::OpenControls => "every button, press to open".into(),
             Selection::OutputDevice(i) => {
                 let name = self.outputs.get(i).cloned().unwrap_or_default();
                 if name == self.devices.current_output() { "active".into() } else { "press to select".into() }
@@ -215,7 +223,7 @@ impl SettingsApp {
             return;
         }
         match sel {
-            Selection::OutputDevice(_) | Selection::InputDevice(_) => {} // press-only actions, see `reset`
+            Selection::OpenControls | Selection::OutputDevice(_) | Selection::InputDevice(_) => {} // press-only actions, see `reset`
             Selection::Sensitivity => {
                 let next = (self.sensitivity.get() + accelerate(delta) * 0.01).clamp(MIN_SENSITIVITY, MAX_SENSITIVITY);
                 self.sensitivity.set(next);
@@ -243,6 +251,7 @@ impl SettingsApp {
 
     fn reset(&mut self, sel: Selection) {
         match sel {
+            Selection::OpenControls => self.jump = Some("Controller".into()),
             Selection::OutputDevice(i) => {
                 if let Some(name) = self.outputs.get(i).cloned() {
                     self.devices.request_output(name);
@@ -315,9 +324,10 @@ impl SettingsApp {
         let (h, s, v) = self.target().hsv();
         let (mx, my) = self.target().wheel_marker(WHEEL_RADIUS_PX);
         let row=self.visible_rows().get(self.list.selected).copied();
-        let section=match row {Some(Row::Group(g))=>g,Some(Row::Leaf(Selection::OutputDevice(_)))=>0,Some(Row::Leaf(Selection::InputDevice(_)))=>1,Some(Row::Leaf(Selection::Sensitivity|Selection::NavSpeed|Selection::ShowCpu))=>2,_=>3};
+        let section=match row {Some(Row::Group(g))=>g,Some(Row::Leaf(Selection::OutputDevice(_)))=>0,Some(Row::Leaf(Selection::InputDevice(_)))=>1,Some(Row::Leaf(Selection::OpenControls|Selection::Sensitivity|Selection::NavSpeed|Selection::ShowCpu))=>2,_=>3};
         let (detail,value)=match row {Some(Row::Leaf(sel))=>(self.leaf_name(sel),self.leaf_value(sel)),_ => (self.group_name(section).into(), self.group_summary(section))};
         let help=match row {
+            Some(Row::Leaf(Selection::OpenControls))=>"Opens the Controls page: a picture of the device, what every button does, and how to rebind it. Press to open.",
             Some(Row::Leaf(Selection::Sensitivity))=>"Adjust how quickly MIDI knobs change a parameter. Left / right to adjust.",
             Some(Row::Leaf(Selection::NavSpeed))=>"Encoder ticks per menu step. D-pad taps always move one row. Left / right to adjust.",
             Some(Row::Leaf(Selection::ShowCpu))=>"Show the live audio-engine load in the system header. Left / right to change.",
@@ -369,6 +379,8 @@ impl App for SettingsApp {
         }
     }
 
+    fn take_jump(&mut self) -> Option<String> { self.jump.take() }
+
     fn system_role(&self) -> Option<crate::app::SystemRole> { Some(crate::app::SystemRole::Settings) }
 
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
@@ -408,7 +420,7 @@ impl App for SettingsApp {
         }
         if let Some(Row::Leaf(sel)) = current {
             self.edit(sel, input.knob2);
-            if input.knob2_press || (input.knob1_press && matches!(sel,Selection::OutputDevice(_)|Selection::InputDevice(_))) {
+            if input.knob2_press || (input.knob1_press && matches!(sel,Selection::OpenControls|Selection::OutputDevice(_)|Selection::InputDevice(_))) {
                 self.reset(sel);
             }
         }
@@ -435,6 +447,7 @@ impl App for SettingsApp {
 
         let hint = match rows.get(self.list.selected) {
             Some(Row::Group(_)) => "up/down: browse   SELECT: expand/collapse".to_string(),
+            Some(Row::Leaf(Selection::OpenControls)) => "SELECT: open the Controls page".to_string(),
             Some(Row::Leaf(sel)) => format!("knob2: change {}   press knob2: select/reset", self.leaf_name(*sel)),
             None => String::new(),
         };
@@ -451,6 +464,14 @@ mod redesign_tests {
         for group in 0..4 {app.slint_pointer_pick(1000.+group as f32,0.);assert_eq!(app.theme_extra().section,group);assert_eq!(app.accent.hsv(),original);assert_eq!(app.expanded.iter().filter(|v|**v).count(),1);}
         app.slint_pointer_pick(1002.,0.);app.tick(&Input{navigation_steps:1,knob2:1,..Default::default()});assert!(app.sensitivity.get()>0.1);
         let (rows,selected,_,_)=app.slint_windowed_rows(10);assert!(rows.len()<=7&&selected<rows.len());
+    }
+    #[test] fn the_first_row_opens_the_controls_page() {
+        let mut app=fixture();
+        assert_eq!(app.display_rows()[0].0,"Controls page");assert_eq!(app.selected_row(),0);
+        assert!(app.controller_entries().iter().all(|(_,s)|*s!=Selection::OpenControls),"not a setting");
+        assert_eq!(app.take_jump(),None);
+        app.tick(&Input{knob1_press:true,..Default::default()});
+        assert_eq!(app.take_jump().as_deref(),Some("Controller"));assert_eq!(app.take_jump(),None,"taken once");
     }
     #[test] fn appearance_wheel_still_edits_selected_color() {
         let mut app=fixture();let background=app.background.hsv();app.slint_pointer_pick(70.,0.);assert_ne!(app.accent.hsv(),(132,62,94));assert_eq!(app.background.hsv(),background);

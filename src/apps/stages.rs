@@ -149,12 +149,15 @@ pub struct Stages {
     /// The preset last applied, so a change is applied once.
     applied: AtomicUsize,
     active_segment: Arc<AtomicUsize>,
+    /// The gate input as a jack: a rising CV starts the envelope, a falling one releases it.
+    trig: crate::modbus::GateJack,
 }
 
 impl Stages {
     fn new(modbus: Arc<ModBus>, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Stages {
         debug_assert!(PRESET_NAMES_STATIC.iter().zip(PRESETS.iter()).all(|(a, p)| *a == p.name));
         let (mix_level, ext_mix_level) = mixer_bus.register("Stages", &modbus);
+        let trig = crate::modbus::GateJack::register(&modbus, "Stages: Trig");
         let s = Stages {
             controls: Arc::new(Controls::new(&SPECS, "Stages", &modbus)),
             outs: Arc::new(CvOuts::new(&OUTS).publishing("Stages", &modbus)),
@@ -167,6 +170,7 @@ impl Stages {
             gate: Arc::new(AtomicBool::new(false)),
             applied: AtomicUsize::new(usize::MAX),
             active_segment: Arc::new(AtomicUsize::new(0)),
+            trig,
         };
         s.apply_preset(s.controls.choice(C_PRESET));
         s
@@ -286,6 +290,7 @@ impl Module for Stages {
             ext_mix_level: Arc::clone(&self.ext_mix_level),
             value: Arc::clone(&self.value),
             active_segment: Arc::clone(&self.active_segment),
+            trig: self.trig.clone(),
             bridge: RateBridge::new(unsafe { stages_sample_rate() }, block),
             configured: None,
             phase: 0.0,
@@ -346,6 +351,7 @@ struct StagesProcessor {
     ext_mix_level: Arc<AtomicF32>,
     value: Arc<AtomicF32>,
     active_segment: Arc<AtomicUsize>,
+    trig: crate::modbus::GateJack,
     bridge: RateBridge,
     /// The group configuration last sent to the generator.
     configured: Option<(bool, usize, [c_int; MAX_SEGMENTS], [c_int; MAX_SEGMENTS])>,
@@ -401,7 +407,8 @@ impl AudioProcessor for StagesProcessor {
         }
         self.stereo.clear();
         self.stereo.resize(frames, [0.0; 2]);
-        let gate = self.gate.load(Ordering::Relaxed) as c_int;
+        self.trig.poll();
+        let gate = (self.gate.load(Ordering::Relaxed) || self.trig.gate()) as c_int;
         let handle = self.handle;
         let (mut last_value, mut last_phase, mut last_segment) = (self.value.get(), self.phase, 0usize);
         self.bridge.process(&[], &mut self.stereo, sample_rate, |_, o| {
@@ -575,5 +582,35 @@ mod tests {
         for name in ["Stages: S1 Slider", "Stages: S6 Pot", "Mixer: Stages Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
+    }
+}
+
+#[cfg(test)]
+mod jack_tests {
+    use super::*;
+    use crate::app::App;
+
+    #[test]
+    fn trig_is_a_gate_input_that_runs_the_adsr() {
+        let modbus = Arc::new(ModBus::new());
+        let mut a: StagesApp = MiApp::new(Stages::new(Arc::clone(&modbus), &AudioBus::new(), &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)));
+        a.toggle_running();
+        let mut p = a.audio_processor().unwrap();
+        let mut buf = vec![0.0f32; 256 * 2];
+        let mut peak = |p: &mut Box<dyn AudioProcessor>, blocks: usize| {
+            let mut m = 0.0f32;
+            for _ in 0..blocks {
+                p.process(&mut buf, 2, 48_000.0);
+                m = m.max(a.m.value.get());
+            }
+            m
+        };
+        assert!(peak(&mut p, 40) < 0.01, "idle with no gate");
+        modbus.cv_write("Stages: Trig", 1.0);
+        let rose = peak(&mut p, 400);
+        assert!(rose > 0.9, "a high Trig attacks the envelope ({rose})");
+        modbus.cv_write("Stages: Trig", 0.0);
+        peak(&mut p, 600);
+        assert!(a.m.value.get() < 0.05, "and falling releases it ({})", a.m.value.get());
     }
 }

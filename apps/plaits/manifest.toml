@@ -12,5 +12,9 @@ mod_inputs = [
     "Plaits: Morph",
     "Plaits: Decay",
     "Plaits: LPG Colour",
-    "Plaits: Engine",
+    "Plaits: Model",
+    "Plaits: FM",
+    "Plaits: V/Oct",
+    "Plaits: Trig",
+    "Plaits: Level",
 ]

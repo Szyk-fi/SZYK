@@ -37,13 +37,33 @@ pub struct Ports {
     pub mod_out: Vec<String>,
 }
 
+/// The standard module jacks (see `modbus::ModuleJacks`) sort ahead of an
+/// app's other dials, in panel order: pitch, trigger, level.
+fn jack_rank(name: &str) -> u8 {
+    match crate::modbus::split_name(name).1 {
+        "V/Oct" => 0,
+        "Trig" | "Trig A" | "Trig B" => 1,
+        "Level" => 2,
+        _ => 3,
+    }
+}
+
+/// How hard a new cable drives `target` by default: the jacks take the
+/// source as it is (an envelope's full swing is full level, 1.0 is 5 V of
+/// pitch or a trigger), a dial starts at half so it can swing both ways.
+pub fn default_depth(target: &str) -> f32 {
+    if jack_rank(target) < 3 { 1.0 } else { 0.5 }
+}
+
 pub fn ports_of(m: &AppManifest) -> Ports {
+    let mut mod_in = m.mod_inputs.clone();
+    mod_in.sort_by_key(|n| jack_rank(n));
     Ports {
         audio_in: m.audio_in,
         audio_out: m.audio_outputs.clone(),
         notes_in: m.notes_in,
         notes_out: m.note_outputs.clone(),
-        mod_in: m.mod_inputs.clone(),
+        mod_in,
         mod_out: m.mod_outputs.clone(),
     }
 }
@@ -227,7 +247,7 @@ pub fn candidates(app: &str, row: &ZoomRow, patch: &Patch, book: &HashMap<String
             Kind::Audio if !p.audio_out.is_empty() => out.push((b.app.clone(), Link::Audio { from: b.app.clone(), to: app.into() })),
             Kind::Mod => {
                 for s in &p.mod_out {
-                    out.push((format!("{} \u{25B8} {}", b.app, short(s, &b.app)), Link::Mod { source: s.clone(), target: row.full.clone(), depth: 0.5, lane: 0 }));
+                    out.push((format!("{} \u{25B8} {}", b.app, short(s, &b.app)), Link::Mod { source: s.clone(), target: row.full.clone(), depth: default_depth(&row.full), lane: 0 }));
                 }
             }
             _ => {}
@@ -251,7 +271,7 @@ pub enum Plan {
 /// Joins `src`'s output of `kind` to `dst`'s input, or says why it cannot.
 pub fn plan(book: &HashMap<String, Ports>, kind: usize, src: &str, dst: &str) -> Result<Plan, String> {
     let (Some(a), Some(b)) = (book.get(src), book.get(dst)) else { return Err("that app is not on this device".into()) };
-    let link = |s: &str, t: &str| Link::Mod { source: s.into(), target: t.into(), depth: 0.5, lane: 0 };
+    let link = |s: &str, t: &str| Link::Mod { source: s.into(), target: t.into(), depth: default_depth(t), lane: 0 };
     match kind {
         0 if a.audio_out.is_empty() => Err(format!("{src} makes no audio")),
         0 if !b.audio_in => Err(format!("{dst} takes no audio")),
@@ -347,6 +367,33 @@ mod tests {
         // Outputs take nothing.
         let out = rows.iter().find(|r| !r.input).unwrap();
         assert!(candidates("Plaits", out, &p, &b).is_empty());
+    }
+
+    #[test]
+    fn module_jacks_lead_the_dial_list_and_cables_to_them_start_at_full_depth() {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests = crate::manifest::discover(dir);
+        let book = port_book(&manifests);
+        let plaits = &book["Plaits"].mod_in;
+        assert_eq!(&plaits[..3], ["Plaits: V/Oct", "Plaits: Trig", "Plaits: Level"], "{plaits:?}");
+        assert!(plaits.contains(&"Plaits: Model".to_string()) && plaits.contains(&"Plaits: FM".to_string()));
+        assert_eq!(default_depth("Plaits: Level"), 1.0);
+        assert_eq!(default_depth("Plaits: V/Oct"), 1.0);
+        assert_eq!(default_depth("Plaits: Timbre"), 0.5);
+        // An envelope source into a voice offers the jacks, at full depth.
+        let stages = &book["Stages"];
+        assert!(stages.mod_out.iter().any(|o| o == "Stages: Value"));
+        let p = {
+            let mut p = Patch::new("t");
+            p.add("Stages");
+            p.add("Plaits");
+            p
+        };
+        let rows = zoom_rows("Plaits", &book["Plaits"], &p);
+        let level = rows.iter().find(|r| r.input && r.full == "Plaits: Level").expect("a Level row");
+        let c = candidates("Plaits", level, &p, &book);
+        let value = c.iter().find(|(_, l)| matches!(l, Link::Mod { source, .. } if source == "Stages: Value")).expect("Stages: Value can feed Level");
+        assert!(matches!(&value.1, Link::Mod { depth, .. } if *depth == 1.0));
     }
 
     #[test]

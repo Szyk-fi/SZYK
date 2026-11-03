@@ -23,4 +23,7 @@ mod_inputs = [
     "Elements: Space",
     "Elements: Model",
     "Elements: FM",
+    "Elements: V/Oct",
+    "Elements: Trig",
+    "Elements: Level",
 ]

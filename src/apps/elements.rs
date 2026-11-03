@@ -105,6 +105,8 @@ pub struct Elements {
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
     level: Arc<AtomicF32>,
+    /// V/Oct, Trig (the gate: strikes, and holds the bow/blow open) and Level.
+    jacks: crate::modbus::ModuleJacks,
 }
 
 impl Elements {
@@ -118,6 +120,7 @@ impl Elements {
             mix_level,
             ext_mix_level,
             level: Arc::new(AtomicF32::new(0.0)),
+            jacks: crate::modbus::ModuleJacks::register(modbus, "Elements", crate::modbus::jack::ALL),
         }
     }
 }
@@ -203,6 +206,7 @@ impl Module for Elements {
             ext_mix_level: Arc::clone(&self.ext_mix_level),
             level: Arc::clone(&self.level),
             bridge: RateBridge::new(ELEMENTS_RATE, unsafe { elements_block_size() } as usize),
+            jacks: self.jacks.clone(),
             held: Vec::with_capacity(16),
             note: 48.0,
             strength: 0.8,
@@ -244,6 +248,7 @@ struct ElementsProcessor {
     ext_mix_level: Arc<AtomicF32>,
     level: Arc<AtomicF32>,
     bridge: RateBridge,
+    jacks: crate::modbus::ModuleJacks,
     /// Held notes, oldest first: the newest one sounds.
     held: Vec<u8>,
     note: f32,
@@ -301,8 +306,11 @@ impl AudioProcessor for ElementsProcessor {
         let fm = c.get(C_FM);
         let handle = self.handle;
         let block = (unsafe { elements_block_size() } as usize).min(64);
-        let gate_open = !self.held.is_empty();
-        let (note, strength) = (self.note, self.strength);
+        // The Trig jack is a gate too: a rising edge over a held note re-strikes it.
+        let edge = self.jacks.poll_trig();
+        let gate_open = !self.held.is_empty() || self.jacks.gate();
+        self.retrigger |= edge && !self.held.is_empty();
+        let (note, strength) = (self.note + self.jacks.semitones(), self.strength);
         let retrigger = &mut self.retrigger;
         let silence = [0.0f32; 64];
         self.bridge.process(&self.input, &mut self.stereo, sample_rate, |inp, o| {
@@ -320,6 +328,7 @@ impl AudioProcessor for ElementsProcessor {
             }
         });
 
+        self.jacks.apply_level_stereo(&mut self.stereo);
         let mix = (self.mix_level.get() + self.ext_mix_level.get()).clamp(0.0, 2.0);
         if let Ok(mut bus) = self.bus_out.try_lock() {
             bus.clear();
@@ -417,5 +426,47 @@ mod tests {
             assert!(modbus.index_of(&name).is_some(), "{name}");
         }
         assert!(modbus.index_of("Mixer: Elements Level").is_some());
+    }
+}
+
+#[cfg(test)]
+mod jack_tests {
+    use super::*;
+    use crate::app::{App, Input};
+    use crate::modbus::jack_test_util::{fundamental, render, rms};
+
+    fn rig() -> (ElementsApp, Arc<ModBus>) {
+        let modbus = Arc::new(ModBus::new());
+        let a = MiApp::new(Elements::new(&modbus, Arc::new(AudioBus::new()), &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)));
+        (a, modbus)
+    }
+
+    #[test]
+    fn trig_is_the_gate_level_is_the_vca_and_v_oct_tunes_the_resonator() {
+        let (mut a, bus) = rig();
+        let mut p = a.audio_processor().unwrap();
+        assert!(rms(&render(&mut p, 5)) < 1e-4, "quiet with no gate");
+        bus.cv_write("Elements: Trig", 1.0);
+        let struck = rms(&render(&mut p, 30));
+        assert!(struck > 0.003, "a rising Trig strikes it ({struck})");
+
+        let (mut a, bus) = rig();
+        let mut p = a.audio_processor().unwrap();
+        bus.cv_write("Elements: Level", 0.0);
+        bus.cv_write("Elements: Trig", 1.0);
+        a.tick(&Input::default());
+        let shut = rms(&render(&mut p, 30)[6000..]);
+        assert!(shut < struck * 0.02, "Level 0 closes it ({shut} vs {struck})");
+
+        let pitch_with = |volts: f32| {
+            let (mut a, bus) = rig();
+            let mut p = a.audio_processor().unwrap();
+            bus.cv_write("Elements: V/Oct", volts);
+            a.tick(&Input { grid: std::array::from_fn(|i| i == 12), ..Default::default() });
+            render(&mut p, 6);
+            fundamental(&render(&mut p, 40))
+        };
+        let (base, up) = (pitch_with(0.0), pitch_with(0.2));
+        assert!((up / base - 2.0).abs() < 0.2, "+1 V is an octave: {base} -> {up}");
     }
 }

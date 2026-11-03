@@ -7,6 +7,7 @@ notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Stages Level",
+    "Stages: Trig",
     "Stages: Gate trigger",
     "Stages: S1 Type",
     "Stages: S1 Loop",

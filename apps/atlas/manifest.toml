@@ -15,4 +15,5 @@ mod_inputs = [
     "Atlas: Energy",
     "Atlas: Texture",
     "Atlas: Morph",
+    "Atlas: Level",
 ]

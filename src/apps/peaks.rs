@@ -74,11 +74,14 @@ pub struct Peaks {
     levels: Arc<[AtomicF32; 2]>,
     gates: Arc<[AtomicBool; 2]>,
     lanes: Arc<super::mi_kit::Lanes>,
+    /// The module's two trigger inputs: a rising CV fires that processor, like a pad does.
+    trigs: [crate::modbus::GateJack; 2],
 }
 
 impl Peaks {
     fn new(modbus: Arc<ModBus>, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Peaks {
         let (mix_level, ext_mix_level) = mixer_bus.register("Peaks", &modbus);
+        let trigs = [crate::modbus::GateJack::register(&modbus, "Peaks: Trig A"), crate::modbus::GateJack::register(&modbus, "Peaks: Trig B")];
         Peaks {
             controls: Arc::new(Controls::new(&SPECS, "Peaks", &modbus)),
             outs: Arc::new(CvOuts::new(&OUTS).publishing("Peaks", &modbus)),
@@ -89,6 +92,7 @@ impl Peaks {
             levels: Arc::new(std::array::from_fn(|_| AtomicF32::new(0.0))),
             gates: Arc::new(std::array::from_fn(|_| AtomicBool::new(false))),
             lanes: Arc::new(super::mi_kit::Lanes::new(2)),
+            trigs,
         }
     }
 }
@@ -145,6 +149,7 @@ impl Module for Peaks {
             levels: Arc::clone(&self.levels),
             gates: Arc::clone(&self.gates),
             lanes: Arc::clone(&self.lanes),
+            trigs: self.trigs.clone(),
             held: Vec::with_capacity(16),
             bridge: RateBridge::new(PEAKS_RATE, BLOCK),
             stereo: Vec::new(),
@@ -201,6 +206,7 @@ struct PeaksProcessor {
     levels: Arc<[AtomicF32; 2]>,
     gates: Arc<[AtomicBool; 2]>,
     lanes: Arc<super::mi_kit::Lanes>,
+    trigs: [crate::modbus::GateJack; 2],
     held: Vec<u8>,
     bridge: RateBridge,
     stereo: Vec<[f32; 2]>,
@@ -233,7 +239,10 @@ impl AudioProcessor for PeaksProcessor {
         }
         // The snare and hi-hat trade places by their pots, as on the module.
         let running = [unsafe { peaks_function(self.handle, 0) } as usize, unsafe { peaks_function(self.handle, 1) } as usize];
-        let gates = [self.gates[0].load(Ordering::Relaxed), self.gates[1].load(Ordering::Relaxed)];
+        for t in self.trigs.iter_mut() {
+            t.poll();
+        }
+        let gates = [self.gates[0].load(Ordering::Relaxed) || self.trigs[0].gate(), self.gates[1].load(Ordering::Relaxed) || self.trigs[1].gate()];
         let handle = self.handle;
         let last_cv = &mut self.last_cv;
         self.stereo.clear();
@@ -385,6 +394,30 @@ mod tests {
         let (_a, modbus) = app();
         for name in ["Peaks: A Pot 1", "Peaks: B Pot 4", "Mixer: Peaks Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod jack_tests {
+    use super::*;
+    use crate::app::App;
+    use crate::modbus::jack_test_util::{render, rms};
+
+    #[test]
+    fn each_trig_input_fires_its_own_processor() {
+        for (jack, func_ctl, other) in [("Peaks: Trig A", C_FUNC_A, "Peaks: Trig B"), ("Peaks: Trig B", C_FUNC_B, "Peaks: Trig A")] {
+            let modbus = Arc::new(ModBus::new());
+            let mut a: PeaksApp = MiApp::new(Peaks::new(Arc::clone(&modbus), &AudioBus::new(), &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)));
+            a.m.controls.set(func_ctl, 3.0); // bass drum
+            a.m.controls.set(if func_ctl == C_FUNC_A { C_FUNC_B } else { C_FUNC_A }, 0.0); // the other one is an envelope (silent)
+            let mut p = a.audio_processor().unwrap();
+            assert!(rms(&render(&mut p, 5)) < 1e-6, "quiet before a gate");
+            modbus.cv_write(other, 1.0);
+            assert!(rms(&render(&mut p, 12)) < 1e-6, "the other input leaves it alone");
+            modbus.cv_write(jack, 1.0);
+            let hit = rms(&render(&mut p, 12));
+            assert!(hit > 0.02, "{jack} fires it ({hit})");
         }
     }
 }

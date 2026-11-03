@@ -305,6 +305,91 @@ pub(crate) mod manifest_contract_tests {
         assert!(w.notes.sources().iter().filter(|(n, _, _)| n.starts_with("Marbles")).all(|(_, _, r)| r.load(std::sync::atomic::Ordering::Relaxed) != slot), "Marbles no longer plays Plaits");
     }
 
+    /// The jacks are really wired: a Stages ADSR patched to a voice's Level shapes its
+    /// amplitude through the Patch map's own CV lane, and a CV on V/Oct moves its pitch.
+    #[test]
+    fn an_envelope_patched_to_level_shapes_a_voice_and_cv_on_voct_moves_its_pitch() {
+        use crate::patch::{Link, Patch};
+        use crate::app::Input;
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| ["plaits", "stages", "cv_tools"].contains(&m.id.as_str())).collect();
+        let modbus = Arc::new(ModBus::new());
+        let ctx = test_context(Arc::clone(&modbus));
+        let w = crate::rig::Wiring { notes: ctx.get::<NoteBus>(), audio: ctx.get::<AudioBus>(), mixer: ctx.get::<MixerBus>(), modbus: Arc::clone(&modbus) };
+        let registry = Registry::new(ctx);
+        let mut apps = registry.build(&manifests);
+        let roles = crate::rig::Roles::new(manifests.clone());
+        let at = |apps: &Vec<(String, Box<dyn crate::app::App>)>, n: &str| apps.iter().position(|(name, _)| name == n).unwrap();
+        let (plaits, stages, cv) = (at(&apps, "Plaits"), at(&apps, "Stages"), at(&apps, "CV Tools"));
+        let mut p = Patch::new("t");
+        for a in ["Stages", "Plaits", "CV Tools"] { p.add(a); }
+        // The ADSR cable, made the way the map makes it (jack depth is full).
+        let depth = crate::patch_map::default_depth("Plaits: Level");
+        p.link(Link::Mod { source: "Stages: Value".into(), target: "Plaits: Level".into(), depth, lane: 0 }, &mut apps, &roles, &w).expect("an envelope can patch to Level");
+        let mut procs: Vec<_> = [plaits, stages, cv].iter().map(|i| { apps[*i].1.on_enter(); apps[*i].1.audio_processor().unwrap() }).collect();
+        let (mut vp, mut sp, mut cp) = (procs.remove(0), procs.remove(0), procs.remove(0));
+        apps[stages].1.toggle_running();
+        let pad = |on: bool| Input { grid: std::array::from_fn(|i| on && i == 12), ..Default::default() };
+        // Blocks of 512 frames: returns (rms of the voice, the ADSR's value) per block.
+        let mut run = |apps: &mut Vec<(String, Box<dyn crate::app::App>)>, gate: bool, blocks: usize| -> Vec<(f32, f32)> {
+            let mut out = Vec::new();
+            for _ in 0..blocks {
+                apps[plaits].1.tick(&pad(true)); // the voice's key is held throughout
+                apps[stages].1.tick(&pad(gate));
+                let mut buf = vec![0.0f32; 512];
+                sp.process(&mut buf, 1, 48_000.0);
+                cp.process(&mut buf, 1, 48_000.0);
+                buf.fill(0.0);
+                vp.process(&mut buf, 1, 48_000.0);
+                let rms = (buf.iter().map(|v| v * v).sum::<f32>() / buf.len() as f32).sqrt();
+                out.push((rms, modbus.peek_source(modbus.source_index("Stages: Value").unwrap())));
+            }
+            out
+        };
+        // Gate low: the ADSR sits at zero, so the patched Level closes the voice.
+        let closed = run(&mut apps, false, 40);
+        let closed_rms = closed.iter().skip(10).map(|b| b.0).fold(0.0f32, f32::max);
+        // Gate high: the envelope attacks and sustains; the voice opens with it.
+        let open = run(&mut apps, true, 400);
+        let peak_env = open.iter().map(|b| b.1).fold(0.0f32, f32::max);
+        let open_rms = open.iter().map(|b| b.0).fold(0.0f32, f32::max);
+        assert!(peak_env > 0.9, "the ADSR attacks ({peak_env})");
+        assert!(open_rms > 0.02, "the voice sounds once the envelope opens it ({open_rms})");
+        assert!(closed_rms < open_rms * 0.05, "with the envelope at zero the voice is shut: {closed_rms} vs {open_rms}");
+        // The release closes it again.
+        let released = run(&mut apps, false, 400);
+        let tail = released.last().unwrap().0;
+        assert!(tail < open_rms * 0.1, "released envelope shuts the voice: {tail} vs {open_rms}");
+        // Unplug the cable: Level goes back to full, whatever the envelope does.
+        for i in (0..p.links.len()).rev() { p.unlink(i, &mut apps, &w); }
+        std::thread::sleep(std::time::Duration::from_millis(1100)); // the jack notices nothing is writing it
+        let free = run(&mut apps, false, 40);
+        assert!(free.iter().skip(20).map(|b| b.0).fold(0.0f32, f32::max) > open_rms * 0.5, "unpatched Level is full");
+
+        // CV -> V/Oct: 0.2 on the bus is one volt, one octave up.
+        let cvw = |v: f32| modbus.get(modbus.index_of("Plaits: V/Oct").unwrap()).unwrap().set(v);
+        let mut pitch = |apps: &mut Vec<(String, Box<dyn crate::app::App>)>, v: f32| -> f32 {
+            let mut all = Vec::new();
+            for b in 0..60 {
+                cvw(v);
+                apps[plaits].1.tick(&pad(true));
+                let mut buf = vec![0.0f32; 512];
+                vp.process(&mut buf, 1, 48_000.0);
+                if b >= 20 { all.extend(buf); }
+            }
+            // Fundamental by autocorrelation: the shortest lag that is nearly as strong as the best.
+            let n = 8192.min(all.len() - 2048);
+            let r: Vec<f32> = (0..1500).map(|lag| (0..n).map(|i| all[i] * all[i + lag]).sum::<f32>()).collect();
+            let best = r.iter().skip(40).cloned().fold(f32::MIN, f32::max);
+            let lag = (40..1500).find(|&l| r[l] > 0.9 * best && r[l] >= r[l - 1] && r[l] >= r[l + 1]).unwrap();
+            48_000.0 / lag as f32
+        };
+        let base = pitch(&mut apps, 0.0);
+        let up = pitch(&mut apps, 0.2);
+        let ratio = up / base;
+        assert!((ratio - 2.0).abs() < 0.12, "+1 V is an octave: {base} Hz -> {up} Hz (x{ratio})");
+    }
+
     #[test]
     fn every_manifest_declares_exactly_the_inputs_its_app_registers() {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));

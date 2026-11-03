@@ -286,6 +286,8 @@ struct Shared {
     bus_out: Arc<Mutex<Vec<f32>>>,
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
+    /// Level: amplitude CV for an envelope (unpatched = full).
+    jacks: crate::modbus::ModuleJacks,
 }
 
 impl Shared {
@@ -314,6 +316,7 @@ impl Shared {
             bus_out: audio_bus.register(name),
             mix_level,
             ext_mix_level,
+            jacks: crate::modbus::ModuleJacks::register(modbus, name, crate::modbus::jack::LEVEL),
         }
     }
 
@@ -391,6 +394,7 @@ struct AtlasProcessor {
     mono: Vec<f32>,
     ring: Vec<f32>,
     ring_pos: usize,
+    jacks: crate::modbus::ModuleJacks,
 }
 
 impl AudioProcessor for AtlasProcessor {
@@ -453,6 +457,15 @@ impl AudioProcessor for AtlasProcessor {
             s.active_voices.store(e.active_voices, Ordering::Relaxed);
             if e.unstable {
                 s.unstable.store(true, Ordering::Relaxed);
+            }
+        }
+        // Level jack, ramped over the block, before the bus tap.
+        let (g0, g1) = self.jacks.level_span();
+        if g0 != 1.0 || g1 != 1.0 {
+            for i in 0..frames {
+                let g = g0 + (g1 - g0) * ((i + 1) as f32 / frames as f32);
+                self.l[i] *= g;
+                self.r[i] *= g;
             }
         }
         let mut peak = 0.0f32;
@@ -1387,6 +1400,7 @@ impl App for AtlasApp {
             mono: Vec::new(),
             ring: vec![0.0; WAVE_LEN],
             ring_pos: 0,
+            jacks: self.s.jacks.clone(),
         }))
     }
 }
@@ -1634,4 +1648,35 @@ pub fn create(ctx: &crate::app::AppContext, id: &str) -> Box<dyn crate::app::App
         }
     }
     Box::new(AtlasApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()))
+}
+
+#[cfg(test)]
+mod jack_tests {
+    use super::*;
+
+    #[test]
+    fn level_is_the_amplitude_cv() {
+        let energy_with = |level: Option<f32>| {
+            let modbus = Arc::new(ModBus::new());
+            let mut a = AtlasApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+            let mut p = a.audio_processor().unwrap();
+            if let Some(l) = level {
+                modbus.cv_write("Atlas: Level", l);
+            }
+            a.tick(&Input { grid: std::array::from_fn(|k| k == 12), ..Default::default() });
+            let mut e = 0.0;
+            for b in 0..60 {
+                let mut out = vec![0.0f32; 1024];
+                p.process(&mut out, 2, 48_000.0);
+                if b >= 30 {
+                    e += out.iter().map(|v| v * v).sum::<f32>();
+                }
+            }
+            e
+        };
+        let (full, half, shut) = (energy_with(None), energy_with(Some(0.5)), energy_with(Some(0.0)));
+        assert!(full > 1e-3, "sounds ({full})");
+        assert!((half / full - 0.25).abs() < 0.08, "Level 0.5 is half amplitude: {half} vs {full}");
+        assert!(shut < full * 1e-3, "Level 0 closes it ({shut})");
+    }
 }

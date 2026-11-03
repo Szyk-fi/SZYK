@@ -87,11 +87,14 @@ pub struct Tides {
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
     levels: Arc<[AtomicF32; 4]>,
+    /// V/Oct (its frequency), Trig (its gate) and Level (the audio range's amplitude).
+    jacks: crate::modbus::ModuleJacks,
 }
 
 impl Tides {
     fn new(modbus: Arc<ModBus>, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Tides {
         let (mix_level, ext_mix_level) = mixer_bus.register("Tides", &modbus);
+        let modbus_for_jacks = Arc::clone(&modbus);
         Tides {
             controls: Arc::new(Controls::new(&SPECS, "Tides", &modbus)),
             outs: Arc::new(CvOuts::new(&OUTS).publishing("Tides", &modbus)),
@@ -101,6 +104,7 @@ impl Tides {
             mix_level,
             ext_mix_level,
             levels: Arc::new(std::array::from_fn(|_| AtomicF32::new(0.0))),
+            jacks: crate::modbus::ModuleJacks::register(&modbus_for_jacks, "Tides", crate::modbus::jack::ALL),
         }
     }
 }
@@ -171,6 +175,7 @@ impl Module for Tides {
             mix_level: Arc::clone(&self.mix_level),
             ext_mix_level: Arc::clone(&self.ext_mix_level),
             levels: Arc::clone(&self.levels),
+            jacks: self.jacks.clone(),
             held: Vec::with_capacity(16),
             note: 48,
             block: (unsafe { tides_max_block() } as usize).min(64),
@@ -232,6 +237,7 @@ struct TidesProcessor {
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
     levels: Arc<[AtomicF32; 4]>,
+    jacks: crate::modbus::ModuleJacks,
     held: Vec<u8>,
     note: u8,
     block: usize,
@@ -273,9 +279,10 @@ impl AudioProcessor for TidesProcessor {
         let output = c.choice(C_OUTPUT) as c_int;
         let range = c.choice(C_RANGE).min(2);
         // V/OCT from the pads: the held note transposes from C3.
-        let transpose = c.get(C_FREQUENCY) + (self.note as f32 - 48.0);
+        self.jacks.poll_trig();
+        let transpose = c.get(C_FREQUENCY) + (self.note as f32 - 48.0) + self.jacks.semitones();
         let frequency = ROOT_HZ[range] * 2f32.powf(transpose / 12.0) / sample_rate;
-        let gate = !self.held.is_empty();
+        let gate = !self.held.is_empty() || self.jacks.gate();
         let looping = ramp == 1;
 
         self.mono.clear();
@@ -304,6 +311,7 @@ impl AudioProcessor for TidesProcessor {
         }
 
         let audio = range == 2;
+        self.jacks.apply_level(&mut self.mono, 1);
         if let Ok(mut bus) = self.bus_out.try_lock() {
             bus.clear();
             bus.extend(self.mono.iter().map(|s| if audio { *s } else { 0.0 }));
@@ -386,5 +394,74 @@ mod tests {
         let crossings = buf.chunks(2).collect::<Vec<_>>().windows(2).filter(|w| w[0][0] < 0.0 && w[1][0] >= 0.0).count();
         // C4 is 261.6 Hz: about 26 cycles in 0.1 s.
         assert!((23..=29).contains(&crossings), "{crossings} cycles");
+    }
+}
+
+#[cfg(test)]
+mod jack_tests {
+    use super::*;
+    use crate::app::{App, Input};
+    use crate::modbus::jack_test_util::{fundamental, render, rms};
+
+    fn audio() -> (TidesApp, Arc<ModBus>) {
+        let modbus = Arc::new(ModBus::new());
+        let mut a = MiApp::new(Tides::new(Arc::clone(&modbus), &AudioBus::new(), &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)));
+        a.m.controls.set(C_RANGE, 2.0);
+        a.toggle_running();
+        (a, modbus)
+    }
+
+    #[test]
+    fn v_oct_tunes_the_oscillator_and_level_is_its_vca() {
+        let pitch_with = |volts: f32| {
+            let (mut a, bus) = audio();
+            let mut p = a.audio_processor().unwrap();
+            bus.cv_write("Tides: V/Oct", volts);
+            render(&mut p, 10);
+            fundamental(&render(&mut p, 40))
+        };
+        let (base, up) = (pitch_with(0.0), pitch_with(0.2));
+        assert!((up / base - 2.0).abs() < 0.1, "+1 V is an octave: {base} -> {up}");
+        let (mut a, bus) = audio();
+        let mut p = a.audio_processor().unwrap();
+        let open = rms(&render(&mut p, 20));
+        bus.cv_write("Tides: Level", 0.0);
+        let shut = rms(&render(&mut p, 20)[6000..]);
+        assert!(open > 0.01 && shut < open * 0.02, "Level 0 closes it ({shut} vs {open})");
+    }
+
+    #[test]
+    fn trig_is_a_gate_exactly_like_a_pad() {
+        // The slow AD envelope's first output over time, with the gate from nothing, a pad, or the Trig jack.
+        let trace = |how: u8| {
+            let (mut a, bus) = audio();
+            a.m.controls.set(C_RANGE, 0.0);
+            a.m.controls.set(C_RAMP, 0.0);
+            let probe = bus.register("Probe: In");
+            for _ in 0..4 {
+                if a.m.outs.app_label(&bus, 0) != "Probe" {
+                    a.m.outs.step_app(&bus, 0, 1);
+                }
+            }
+            let mut p = a.audio_processor().unwrap();
+            let mut out = Vec::new();
+            for b in 0..120 {
+                if b == 10 {
+                    match how {
+                        1 => a.tick(&Input { grid: std::array::from_fn(|i| i == crate::app::play_kit::rank_pad(0)), ..Default::default() }),
+                        2 => bus.cv_write("Tides: Trig", 1.0),
+                        _ => {}
+                    }
+                }
+                render(&mut p, 1);
+                out.push(probe.get());
+            }
+            out
+        };
+        let (none, pad, jack) = (trace(0), trace(1), trace(2));
+        let apart = |x: &[f32], y: &[f32]| x.iter().zip(y.iter()).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        assert!(apart(&none, &pad) > 0.05, "a gate changes the envelope ({})", apart(&none, &pad));
+        let diff = pad.iter().zip(jack.iter()).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        assert!(diff < 0.02, "the Trig jack fires the same envelope as the pad (max difference {diff})");
     }
 }
