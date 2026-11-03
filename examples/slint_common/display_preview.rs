@@ -348,8 +348,13 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     ui.set_selected_row(0); ui.set_menu_total(5); ui.set_menu_top(0); ui.set_menu_visible(5);
     let slid=Rc::new(std::cell::Cell::new((-1,-1.0f32))); let sink=slid.clone(); ui.on_menu_slid(move |r,f| sink.set((r,f)));
     draw(); save(window,directory,"menu2",800,480);
+    // A slider only slides once it is the selected row.
+    ui.set_selected_row(1); draw();
     let mut row_y=None; for y in (60..400).step_by(6) { slid.set((-1,-1.0)); tap(60.,y as f32); if slid.get().0==1 { row_y=Some(y); break; } }
     let y=row_y.expect("a touch finds the second slider row") as f32;
+    ui.set_selected_row(0); draw(); slid.set((-1,-1.0)); tap(400.,y);
+    assert_eq!(slid.get().0,-1,"the first touch on an unselected slider only selects it");
+    ui.set_selected_row(1); draw();
     tap(20.,y); let (_,left)=slid.get(); tap(780.,y); let (_,right)=slid.get(); tap(400.,y); let (_,mid)=slid.get();
     assert!(left<0.02,"the left edge of a slider reads 0, got {left}");
     assert!(right>0.98,"the right edge of a slider reads 1, got {right}");

@@ -163,12 +163,12 @@ export component ParamListColumn inherits Rectangle {
             }
             TouchArea {
                 width: root.wide ? parent.width : parent.width - 92px;
-                property <length> last-y; property <length> last-x; property <bool> dragged: false;
-                pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; if root.wide && row.level >= 0 && !row.group { self.dragged = true; root.row-slid(i, max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px)))); } } }
+                property <length> last-y; property <length> last-x; property <bool> dragged: false; property <bool> armed: false;
+                pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; self.armed = row.selected; if root.wide && row.level >= 0 && !row.group && row.selected { self.dragged = true; root.row-slid(i, max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px)))); } } }
                 moved => {
                     if root.wide && row.level >= 0 && !row.group {
-                        // A scaled value is a real slider: the touch is the value.
-                        if self.pressed { self.dragged = true; root.row-slid(i, max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px)))); }
+                        // First tap only selects; once selected, a scaled value is a real slider: the touch is the value.
+                        if self.pressed && self.armed { self.dragged = true; root.row-slid(i, max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px)))); }
                     } else if root.wide {
                         // Drag sideways to change the value.
                         if self.pressed && !row.group && Math.abs(self.mouse-x - self.last-x) >= 10px {

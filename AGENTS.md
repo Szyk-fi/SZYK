@@ -1869,3 +1869,6 @@ the sheet is up. Checked in `--render-display` (hold, row edit, DONE).
 - `GenMod`/`run_generic_mods`: dials without a native ModBus input get one registered in the mod sheet and driven at control rate via `adjust_setting`.
 - CV lanes gained `invert`.
 - Note: `norns::tests::every_bundled_script_runs_and_plays` is timing-sensitive (failed twice under load, passes alone on HEAD and on this tree).
+
+## Menu 2 sliders: first touch selects
+- A scaled slider row only slides once it is the selected row; the first touch just selects it. Offscreen test covers both.
