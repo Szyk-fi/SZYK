@@ -4295,6 +4295,35 @@ struct ModSheet {
 #[derive(Clone, Copy, Debug)]
 enum ModEvent { Held(usize), Row(usize), Edit(usize, i32), Remove, Close }
 
+/// A dial whose app has no mod-bus input of its own, moved from outside: the shell turns the app's own dial, at control rate, so that it reads its resting value plus what the lane puts on the bus. Only for values that state their own scale (a percent, 0..1, on/off).
+struct GenMod { app: usize, label: String, target: usize, base: f32, prev_v: f32, gain: f32, last: Option<(f32, i32)>, primed: bool }
+
+fn run_generic_mods(gens: &mut Vec<GenMod>, apps: &mut [(String, Box<dyn app::App>)], modbus: &modbus::ModBus) {
+    for g in gens.iter_mut() {
+        let settings = apps[g.app].1.instrument_settings();
+        let Some(idx) = settings.iter().position(|s| s.label == g.label) else { continue };
+        let Some(cur) = value_norm(&settings[idx].value) else { continue };
+        let v = modbus.peek(g.target).unwrap_or(0.0);
+        if !g.primed { g.base = cur; g.primed = true; }
+        // Learn what one step is worth from the last nudge.
+        if let Some((before, steps)) = g.last.take() {
+            let moved = cur - before;
+            if steps != 0 && moved.abs() > 1e-4 { g.gain = (moved / steps as f32).abs().clamp(1e-3, 0.5); }
+        }
+        // Somebody turned the dial themselves: that is the new resting value.
+        let expected = (g.base + g.prev_v).clamp(0.0, 1.0);
+        if (cur - expected).abs() > 0.03 { g.base = (cur - g.prev_v).clamp(0.0, 1.0); }
+        g.prev_v = v;
+        let desired = (g.base + v).clamp(0.0, 1.0);
+        let diff = desired - cur;
+        if diff.abs() < 0.012 { continue; }
+        let steps = ((diff / g.gain).round() as i32).clamp(-8, 8);
+        let steps = if steps == 0 { if diff > 0.0 { 1 } else { -1 } } else { steps };
+        apps[g.app].1.adjust_setting(idx, steps);
+        g.last = Some((cur, steps));
+    }
+}
+
 const MOD_SHAPES: [&str; 13] = ["Ramp Up", "Ramp Down", "Hump", "Square", "Triangle", "Sine", "Euclid", "S&H", "Smooth Random", "Curve", "Envelope", "Follower", "Manual"];
 const MOD_CLOCKS: [&str; 9] = ["/8", "/4", "/2", "x1", "x2", "x3", "x4", "x8", "x16"];
 
@@ -4335,7 +4364,7 @@ impl ModSheet {
 
 /// Once a frame for the Rove app on screen: the sheet's events, and the
 /// dials' modulation rings from the lanes aimed at them.
-fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_idx: usize, dials: &[(String, f32)], apps: &mut [(String, Box<dyn app::App>)], modbus: &modbus::ModBus) {
+fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_idx: usize, dials: &[(String, f32)], apps: &mut [(String, Box<dyn app::App>)], modbus: &modbus::ModBus, gens: &mut Vec<GenMod>) {
     let cv = apps.iter().position(|(n, _)| n == rig::CV_TOOLS);
     let events = std::mem::take(&mut m.pending);
     for e in events {
@@ -4344,6 +4373,15 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
                 let Some((label, _)) = dials.get(i) else { continue };
                 m.open = true; m.app = app_idx; m.app_name = app_name.into(); m.dial = i; m.label = label.clone(); m.sel = 2;
                 m.target = ModSheet::target_of(modbus, app_name, label);
+                // No input of its own: if the dial states its scale, give it one the shell drives.
+                if m.target.is_none() {
+                    let scaled = apps[app_idx].1.instrument_settings().iter().any(|st| st.label == *label && value_norm(&st.value).is_some());
+                    if scaled {
+                        modbus.register(format!("{app_name}: {label}"));
+                        m.target = ModSheet::target_of(modbus, app_name, label);
+                        if let Some(t) = m.target { gens.push(GenMod { app: app_idx, label: label.clone(), target: t, base: 0.0, prev_v: 0.0, gain: 0.01, last: None, primed: false }); }
+                    }
+                }
                 m.lane = None;
                 if let (Some(t), Some(c)) = (m.target, cv) {
                     if let Some((lane, spec)) = apps[c].1.cv_lane_for(t) { m.lane = Some(lane); m.spec = spec; }
@@ -4376,7 +4414,7 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
     ui.set_mod_open(m.open);
     if m.open {
         ui.set_mod_title(format!("MOVE {} OF {}", m.label.to_uppercase(), m.app_name.to_uppercase()).into());
-        ui.set_mod_note(if m.target.is_none() { "This dial has no input on the mod bus, so nothing outside the app can move it.".into() } else if m.lane.is_none() { "A CV Tools lane will take this dial as soon as you set something. Tap DONE to leave it alone.".into() } else { format!("CV Tools lane {} moves it; open CV Tools for everything else about the lane.", m.lane.unwrap_or(0) + 1).into() });
+        ui.set_mod_note(if m.target.is_none() { "This dial's value has no scale to move (a name or a unit value), so nothing outside the app can move it.".into() } else if m.lane.is_none() { "A CV Tools lane will take this dial as soon as you set something. Tap DONE to leave it alone.".into() } else { format!("CV Tools lane {} moves it; open CV Tools for everything else about the lane.", m.lane.unwrap_or(0) + 1).into() });
         let (rows, values) = m.rows();
         let strings = |v: Vec<String>| -> slint::ModelRc<slint::SharedString> { Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into() };
         let rows = if m.target.is_some() { rows } else { Vec::new() };
@@ -6394,6 +6432,7 @@ fn main() {
     let play_for_timer = Rc::clone(&play);
     let mod_for_timer = Rc::clone(&mod_sheet);
     let slide_for_timer = Rc::clone(&slide);
+    let gens_for_timer: Rc<RefCell<Vec<GenMod>>> = Rc::new(RefCell::new(Vec::new()));
     let modbus_for_mod = Arc::clone(&modbus);
     let mixer_for_play = Arc::clone(&mixer_bus);
     let tile_pick_for_timer = Rc::clone(&tile_pick);
@@ -6698,6 +6737,7 @@ fn main() {
                 }
             }
         }
+        run_generic_mods(&mut gens_for_timer.borrow_mut(), &mut apps_ref, &modbus_for_mod);
         push2_ui.performance(&mut input);
         let held_grid = input.grid;
         let mut input = routing_for_timer.borrow_mut().route(*active_for_timer.borrow(), &mut apps_ref, input);
@@ -7062,7 +7102,7 @@ fn main() {
             let rove_dials: Option<Vec<(String, f32)>> = match &extra { app::SlintExtra::Rove(r) => Some(r.dials.iter().map(|d| (d.label.clone(), d.norm)).collect()), _ => None };
             apply_instrument_visual(&ui, extra);
             match rove_dials {
-                Some(dials) => mod_sheet_frame(&ui, &mut mod_for_timer.borrow_mut(), &app_name, idx, &dials, &mut apps_ref, &modbus_for_mod),
+                Some(dials) => mod_sheet_frame(&ui, &mut mod_for_timer.borrow_mut(), &app_name, idx, &dials, &mut apps_ref, &modbus_for_mod, &mut gens_for_timer.borrow_mut()),
                 None => { let mut m = mod_for_timer.borrow_mut(); if m.open { m.open = false; ui.set_mod_open(false); } }
             }
         }

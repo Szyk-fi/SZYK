@@ -7,8 +7,12 @@ notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Streams Level",
+    "Streams: A Function",
     "Streams: A Shape",
     "Streams: A Response",
+    "Streams: A Alternate",
+    "Streams: B Function",
     "Streams: B Shape",
     "Streams: B Response",
+    "Streams: B Alternate",
 ]

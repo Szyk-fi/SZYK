@@ -41,8 +41,10 @@ impl Spec {
         Spec { name, choices: &[], min, max, default, fmt: Some(fmt), modulated: true }
     }
     pub const fn switch(name: &'static str, choices: &'static [&'static str], default: usize) -> Spec {
-        Spec { name, choices, min: 0.0, max: (choices.len() - 1) as f32, default: default as f32, fmt: None, modulated: false }
+        Spec { name, choices, min: 0.0, max: (choices.len() - 1) as f32, default: default as f32, fmt: None, modulated: true }
     }
+    /// Takes the mod-bus input away (a preset loader is not a panel control).
+    pub const fn fixed(mut self) -> Spec { self.modulated = false; self }
     pub fn is_switch(&self) -> bool {
         !self.choices.is_empty()
     }
@@ -82,8 +84,17 @@ impl Controls {
         (self.values[i].get() + ext * (s.max - s.min)).clamp(s.min, s.max)
     }
 
-    /// A switch's position.
+    /// A switch's position as the DSP sees it: the switch's own setting plus
+    /// its mod-bus input (a full 0..1 sweeps every position).
     pub fn choice(&self, i: usize) -> usize {
+        let s = &self.specs[i];
+        let ext = self.ext[i].as_ref().map_or(0.0, |e| e.get());
+        (self.values[i].get() + ext * (s.max - s.min)).clamp(s.min, s.max).round().max(0.0) as usize
+    }
+
+    /// A switch's own setting, without modulation (what the screen shows and
+    /// the next click steps from).
+    pub fn raw_choice(&self, i: usize) -> usize {
         self.values[i].get().round().max(0.0) as usize
     }
 
@@ -95,7 +106,7 @@ impl Controls {
     pub fn text(&self, i: usize) -> String {
         let s = &self.specs[i];
         if s.is_switch() {
-            return s.choices.get(self.choice(i)).copied().unwrap_or("?").to_string();
+            return s.choices.get(self.raw_choice(i)).copied().unwrap_or("?").to_string();
         }
         match s.fmt {
             Some(f) => f(self.raw(i)),
@@ -123,7 +134,7 @@ impl Controls {
         let s = &self.specs[i];
         if s.is_switch() {
             let n = s.choices.len() as i32;
-            self.set(i, (self.choice(i) as i32 + delta.signum()).rem_euclid(n) as f32);
+            self.set(i, (self.raw_choice(i) as i32 + delta.signum()).rem_euclid(n) as f32);
         } else {
             self.set(i, self.raw(i) + accelerate(delta) * sensitivity * (s.max - s.min) * 0.05);
         }
@@ -997,7 +1008,10 @@ mod tests {
         bus.get(idx).unwrap().set(0.25);
         assert!((c.get(0) - 0.75).abs() < 1e-6, "modulation adds to the knob");
         assert!((c.raw(0) - 0.5).abs() < 1e-6, "without moving it");
-        assert!(bus.index_of("Test: Mode").is_none(), "switches aren't");
+        let m = bus.index_of("Test: Mode").expect("switches are mod inputs too");
+        bus.get(m).unwrap().set(1.0);
+        assert_eq!(c.choice(1), 2, "a full sweep reaches the last position");
+        assert_eq!(c.raw_choice(1), 0, "and the switch itself has not moved");
     }
 
     #[test]

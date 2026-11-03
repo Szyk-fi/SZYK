@@ -432,6 +432,8 @@ struct Params {
     ext_timbre: Arc<AtomicF32>,
     ext_morph: Arc<AtomicF32>,
     ext_decay: Arc<AtomicF32>,
+    ext_colour: Arc<AtomicF32>,
+    ext_engine: Arc<AtomicF32>,
     /// This app's rendered mono output, republished every block for
     /// another app (Clouds) to tap -- see audio_bus.rs.
     bus_out: Arc<Mutex<Vec<f32>>>,
@@ -506,6 +508,8 @@ impl Params {
             ext_timbre: modbus.register("Plaits: Timbre"),
             ext_morph: modbus.register("Plaits: Morph"),
             ext_decay: modbus.register("Plaits: Decay"),
+            ext_colour: modbus.register("Plaits: LPG Colour"),
+            ext_engine: modbus.register("Plaits: Engine"),
             bus_out: audio_bus.register("Plaits"),
             mix_level,
             ext_mix_level,
@@ -2224,7 +2228,8 @@ impl PlaitsProcessor {
 
 impl AudioProcessor for PlaitsProcessor {
     fn process(&mut self, buffer: &mut [f32], channels: usize, sample_rate: f32) {
-        let engine = self.params.engine.load(Ordering::Relaxed) as i32;
+        // The engine CV: a full 0..1 sweeps every engine, as the module's own engine input does.
+        let engine = (self.params.engine.load(Ordering::Relaxed) as i32 + (self.params.ext_engine.get() * (NUM_ENGINES as f32 - 1.0)).round() as i32).rem_euclid(NUM_ENGINES as i32);
         let harmonics_base = self.params.harmonics.get();
         let timbre_base = self.params.timbre.get();
         let morph_base = self.params.morph.get();
@@ -2244,7 +2249,7 @@ impl AudioProcessor for PlaitsProcessor {
         }
         self.level_smooth += (self.params.level.get() - self.level_smooth) * k;
         let [perf_h, perf_t, perf_m, perf_d, perf_colour, perf_pitch] = self.perf_smooth;
-        let lpg_colour = (self.params.colour.get() + perf_colour).clamp(0.0, 1.0);
+        let lpg_colour = (self.params.colour.get() + perf_colour + self.params.ext_colour.get()).clamp(0.0, 1.0);
 
         // Real arpeggiator step -- sample-block-accurate (this is the
         // real-time thread), so it's stepped here rather than in

@@ -1862,3 +1862,10 @@ the sheet is up. Checked in `--render-display` (hold, row edit, DONE).
 - The bottom bar's touch targets are now a fixed set of 8, apart from the drawn labels.
 - Hold-a-dial sheet: all 13 CV Tools sources, all 9 speeds, depth, and Direction (`CvLaneSpec.invert`). Not yet: choosing the audio source a Follower listens to, several lanes on one dial.
 - `--render-display` asserts the slider reads 0 / ~0.5 / 1 at left / middle / right.
+
+## Modulate-everything pass (switches, Plaits/Clouds inputs, generic dial modulation)
+- MI-kit switches and `choice()` are now modulatable; `Spec::fixed()` opts out (Stages Preset/Segments).
+- Plaits gained "LPG Colour" and "Engine" inputs; Clouds gained "Freeze Gate"; manifests resynced.
+- `GenMod`/`run_generic_mods`: dials without a native ModBus input get one registered in the mod sheet and driven at control rate via `adjust_setting`.
+- CV lanes gained `invert`.
+- Note: `norns::tests::every_bundled_script_runs_and_plays` is timing-sensitive (failed twice under load, passes alone on HEAD and on this tree).

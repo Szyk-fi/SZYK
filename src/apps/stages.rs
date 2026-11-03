@@ -114,8 +114,8 @@ const fn seg(i: usize) -> usize {
 macro_rules! segment_specs {
     ($($n:literal),*) => {
         [
-            Spec::switch("Preset", &PRESET_NAMES_STATIC, 1),
-            Spec::switch("Segments", &SEGMENT_COUNTS, 3),
+            Spec::switch("Preset", &PRESET_NAMES_STATIC, 1).fixed(),
+            Spec::switch("Segments", &SEGMENT_COUNTS, 3).fixed(),
             Spec::switch("Gate trigger", &TRIGGER, 1),
             $(
                 Spec::switch(concat!("S", $n, " Type"), &TYPES, 0),

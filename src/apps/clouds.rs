@@ -122,6 +122,7 @@ struct Params {
     ext_dry_wet: Arc<AtomicF32>,
     ext_feedback: Arc<AtomicF32>,
     ext_reverb: Arc<AtomicF32>,
+    ext_freeze: Arc<AtomicF32>,
     monitor_history: Mutex<VecDeque<f32>>,
     /// The engine's live grains for the screen (count, grains), written by the audio thread with try_lock.
     grain_view: Mutex<(usize, [crate::clouds_ffi::GrainView; crate::clouds_ffi::MAX_GRAINS])>,
@@ -163,6 +164,7 @@ impl Params {
             ext_dry_wet: modbus.register("Clouds: Dry/Wet"),
             ext_feedback: modbus.register("Clouds: Feedback"),
             ext_reverb: modbus.register("Clouds: Reverb"),
+            ext_freeze: modbus.register("Clouds: Freeze Gate"),
             monitor_history: Mutex::new(VecDeque::with_capacity(MONITOR_LEN)),
             grain_view: Mutex::new((0, [crate::clouds_ffi::GrainView::default(); crate::clouds_ffi::MAX_GRAINS])),
             bus_out: audio_bus.register("Clouds"),
@@ -802,7 +804,7 @@ impl AudioProcessor for CloudsProcessor {
             stereo_spread: self.params.stereo_spread.get().clamp(0.0, 1.0),
             feedback: (self.params.feedback.get() + self.params.ext_feedback.get()).clamp(0.0, 1.0),
             reverb: (self.params.reverb.get() + self.params.ext_reverb.get()).clamp(0.0, 1.0),
-            freeze: self.params.freeze.load(Ordering::Relaxed),
+            freeze: self.params.freeze.load(Ordering::Relaxed) || self.params.ext_freeze.get() > 0.5,
             trigger: self.params.trigger.swap(false, Ordering::Relaxed),
         };
 

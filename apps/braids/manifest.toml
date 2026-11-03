@@ -7,6 +7,7 @@ notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Braids Level",
+    "Braids: Shape",
     "Braids: Timbre",
     "Braids: Color",
     "Braids: FM",
@@ -15,4 +16,7 @@ mod_inputs = [
     "Braids: Env > Timbre",
     "Braids: Env > Color",
     "Braids: Env > Pitch",
+    "Braids: Env > VCA",
+    "Braids: Bits",
+    "Braids: Sample rate",
 ]

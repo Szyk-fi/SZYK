@@ -513,6 +513,28 @@ mod tests {
 mod preset_tests {
     use super::*;
 
+    /// Lists, for every app, the parameters its menu shows that have no input on the mod bus.
+    #[test]
+    #[ignore]
+    fn audit_unmodulatable_parameters() {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests = crate::manifest::discover(dir);
+        let ctx = crate::registry::manifest_contract_tests::test_context(Arc::new(ModBus::new()));
+        let modbus = ctx.get::<ModBus>();
+        let mut apps = crate::registry::Registry::new(ctx).build(&manifests);
+        let names: Vec<String> = modbus.names().iter().map(|n| n.to_lowercase()).collect();
+        for (name, app) in apps.iter_mut() {
+            app.on_enter();
+            let rows = app.slint_rows();
+            let dials: Vec<String> = match app.slint_extra() { crate::app::SlintExtra::Rove(r) => r.dials.iter().map(|d| d.label.clone()).collect(), _ => Vec::new() };
+            let dm: Vec<&String> = dials.iter().filter(|l| !names.contains(&format!("{name}: {l}").to_lowercase())).collect();
+            println!("AUDITDIALS {name}: {} dials, no input: {:?}", dials.len(), dm);
+            let missing: Vec<String> = rows.iter().filter(|(_, v, g)| !*g && !v.is_empty()).filter(|(l, _, _)| !names.contains(&format!("{name}: {l}").to_lowercase())).map(|(l, v, _)| format!("{l} [{v}]")).collect();
+            let have = rows.iter().filter(|(l, _, g)| !*g && names.contains(&format!("{name}: {l}").to_lowercase())).count();
+            println!("AUDIT {name}: {have} modulatable, {} not: {}", missing.len(), missing.join(" | "));
+        }
+    }
+
     /// Every preset, and every saved rig, applies on the whole device
     /// without a panic (a panic in the shell's timer silently stops it).
     #[test]

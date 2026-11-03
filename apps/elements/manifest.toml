@@ -21,5 +21,6 @@ mod_inputs = [
     "Elements: Damping",
     "Elements: Position",
     "Elements: Space",
+    "Elements: Model",
     "Elements: FM",
 ]

@@ -16,4 +16,10 @@ mod_inputs = [
     "Marbles: Steps",
     "Marbles: Gate Length",
     "Marbles: Y Divider",
+    "Marbles: T Model",
+    "Marbles: T Range",
+    "Marbles: X Range",
+    "Marbles: Scale",
+    "Marbles: Deja Vu Mode",
+    "Marbles: X Mode",
 ]
