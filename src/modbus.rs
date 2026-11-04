@@ -101,6 +101,9 @@ pub struct ModBus {
     /// so the audio thread reads and writes them without a lock.
     source_values: Vec<std::sync::atomic::AtomicU32>,
     source_used: Vec<AtomicU64>,
+    /// The highest positive value each source was set to since the screen last looked, so a trigger
+    /// shorter than a UI frame still shows (`take_source_peak`). One relaxed `fetch_max` per set.
+    source_peak: Vec<std::sync::atomic::AtomicU32>,
     /// Who moves what, for the screens: (source, target) pairs set by the UI.
     uses: Mutex<Vec<(usize, usize)>>,
 }
@@ -112,6 +115,7 @@ impl ModBus {
             sources: Mutex::new(Vec::new()),
             source_values: (0..MAX_SOURCES).map(|_| std::sync::atomic::AtomicU32::new(0)).collect(),
             source_used: (0..MAX_SOURCES).map(|_| AtomicU64::new(0)).collect(),
+            source_peak: (0..MAX_SOURCES).map(|_| std::sync::atomic::AtomicU32::new(0)).collect(),
             uses: Mutex::new(Vec::new()),
         }
     }
@@ -165,8 +169,17 @@ impl ModBus {
     /// An app publishes source `idx`'s value (0..1). Lock-free.
     pub fn set_source(&self, idx: usize, value: f32) {
         if let Some(v) = self.source_values.get(idx) {
-            v.store(if value.is_finite() { value.clamp(-1.0, 1.0) } else { 0.0 }.to_bits(), Ordering::Relaxed);
+            let value = if value.is_finite() { value.clamp(-1.0, 1.0) } else { 0.0 };
+            v.store(value.to_bits(), Ordering::Relaxed);
+            // Non-negative floats order like their bits, so a max over the bits is a max over the values.
+            if value > 0.0 { self.source_peak[idx].fetch_max(value.to_bits(), Ordering::Relaxed); }
         }
+    }
+
+    /// For a screen: the highest positive value source `idx` was set to since the last call (0 if none),
+    /// and start over. Never wakes the owner; lock-free.
+    pub fn take_source_peak(&self, idx: usize) -> f32 {
+        self.source_peak.get(idx).map_or(0.0, |p| f32::from_bits(p.swap(0, Ordering::Relaxed)))
     }
 
     /// Source `idx` as something is using it: reading counts as a use, which
@@ -929,5 +942,27 @@ pub mod jack_test_util {
         trig.set(1.0);
         let fired = j.poll_trig();
         assert_eq!(t.step(&j, fired, j.semitones()), [None, Some(NoteEdge::On(64))]);
+    }
+}
+
+#[cfg(test)]
+mod source_peak_tests {
+    use super::*;
+
+    #[test]
+    fn a_trigger_shorter_than_the_screens_frame_is_still_seen() {
+        let bus = ModBus::new();
+        let i = bus.declare_source("x", "X: Trig").unwrap();
+        bus.set_source(i, 0.0);
+        bus.set_source(i, 1.0); // a one-block pulse ...
+        bus.set_source(i, 0.0); // ... that is over before the screen looks
+        assert_eq!(bus.peek_source(i), 0.0, "the value now is low");
+        assert_eq!(bus.take_source_peak(i), 1.0, "but the pulse was seen");
+        assert_eq!(bus.take_source_peak(i), 0.0, "and is taken once");
+        bus.set_source(i, -0.7);
+        assert_eq!(bus.take_source_peak(i), 0.0, "only the positive side is held");
+        bus.set_source(i, 0.2); bus.set_source(i, 0.6); bus.set_source(i, 0.3);
+        assert_eq!(bus.take_source_peak(i), 0.6);
+        assert_eq!(bus.take_source_peak(9999), 0.0, "an unknown source is quiet, not a panic");
     }
 }

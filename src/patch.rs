@@ -13,11 +13,53 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
+/// Farthest a box may sit from the origin (map pixels); NaN becomes 0 so a bad
+/// coordinate can never reach a saved file (JSON writes NaN as null, which then
+/// fails to load and the whole patch is lost).
+pub const WORLD_LIMIT: f32 = 20_000.0;
+pub const NAME_MAX: usize = 16;
+/// Most boxes and cables a patch file may hold (the catalogue has about 70 apps).
+pub const MAX_BOXES: usize = 256;
+pub const MAX_LINKS: usize = 1024;
+
+fn world(v: f32) -> f32 {
+    if v.is_nan() { 0.0 } else { v.clamp(-WORLD_LIMIT, WORLD_LIMIT) }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PBox {
     pub app: String,
     pub x: f32,
     pub y: f32,
+}
+
+static OWNERS: std::sync::OnceLock<std::sync::RwLock<std::collections::HashMap<String, String>>> = std::sync::OnceLock::new();
+
+/// Remembers which app declares each modulation name, from the manifests. A name's
+/// prefix is not always its app: every app has a "Mixer: <App> Level" dial (its Mixer
+/// strip) and Loom's tracks are "Loom T1: Gate"; a cable into either belongs to the
+/// app that declared it, or it would name an app that is not on the map (an invisible
+/// cable that removing the app does not take away).
+pub fn register_owners(manifests: &[crate::manifest::AppManifest]) {
+    let lock = OWNERS.get_or_init(Default::default);
+    let Ok(mut map) = lock.write() else { return };
+    for m in manifests {
+        for n in m.mod_inputs.iter().chain(m.mod_outputs.iter()) {
+            if crate::modbus::split_name(n).0 != m.name {
+                map.insert(n.clone(), m.name.clone());
+            }
+        }
+    }
+}
+
+/// The app a modulation name ("Plaits: Pulse W", "Mixer: Plaits Level") belongs to.
+pub fn owner_of(name: &str) -> String {
+    if let Some(Ok(map)) = OWNERS.get().map(|l| l.read()) {
+        if let Some(o) = map.get(name) {
+            return o.clone();
+        }
+    }
+    crate::modbus::split_name(name).0.to_string()
 }
 
 /// One cable. Notes and audio name the two apps; a mod link names the
@@ -44,14 +86,14 @@ impl Link {
     pub fn from_app(&self) -> String {
         match self {
             Link::Notes { from, .. } | Link::Audio { from, .. } => from.clone(),
-            Link::Mod { source, .. } => crate::modbus::split_name(source).0.to_string(),
+            Link::Mod { source, .. } => owner_of(source),
         }
     }
     /// The app the cable enters.
     pub fn to_app(&self) -> String {
         match self {
             Link::Notes { to, .. } | Link::Audio { to, .. } => to.clone(),
-            Link::Mod { target, .. } => crate::modbus::split_name(target).0.to_string(),
+            Link::Mod { target, .. } => owner_of(target),
         }
     }
 }
@@ -84,6 +126,8 @@ impl Patch {
     /// the map: the pads then reach no instrument until a cable is made.
     pub fn cut_default_notes(&mut self, w: &Wiring) {
         self.pads_cut = true;
+        // An explicit Pads cable is the same cable: cutting the pads cuts it, or the map would keep showing a dead one.
+        self.links.retain(|l| !matches!(l, Link::Notes { from, .. } if from == crate::apps::pads::NAME));
         release_link(&Link::Notes { from: crate::apps::pads::NAME.into(), to: String::new() }, &self.links, &mut [], w);
     }
 
@@ -106,7 +150,7 @@ impl Patch {
         if self.has(app) {
             return;
         }
-        self.boxes.push(PBox { app: app.into(), x, y });
+        self.boxes.push(PBox { app: app.into(), x: world(x), y: world(y) });
     }
 
     /// Sends the app's audio to the Mixer (its channel opens) or cuts it
@@ -137,8 +181,8 @@ impl Patch {
 
     pub fn move_box(&mut self, app: &str, x: f32, y: f32) {
         if let Some(b) = self.boxes.iter_mut().find(|b| b.app == app) {
-            b.x = x.clamp(-20_000.0, 20_000.0);
-            b.y = y.clamp(-20_000.0, 20_000.0);
+            b.x = world(x);
+            b.y = world(y);
         }
     }
 
@@ -152,6 +196,13 @@ impl Patch {
     pub fn link(&mut self, mut link: Link, apps: &mut [(String, Box<dyn App>)], roles: &Roles, w: &Wiring) -> Result<(), String> {
         let names: Vec<String> = apps.iter().map(|(n, _)| n.clone()).collect();
         let index = |name: &str| names.iter().position(|n| n == name);
+        // A cable joins two boxes of this map. (A sheet left open while the box went, or while
+        // another patch was shown, would otherwise wire the device with a cable nobody can see.)
+        for app in [link.from_app(), link.to_app()] {
+            if !self.has(&app) {
+                return Err(format!("{app} is not on this map"));
+            }
+        }
         match &mut link {
             Link::Notes { from, to } => {
                 let (Some(f), Some(_)) = (index(from), index(to)) else { return Err("an app is not on this device".into()) };
@@ -175,7 +226,11 @@ impl Patch {
                 }
             }
             Link::Audio { from, to } => {
-                let (Some(_), Some(t)) = (index(from), index(to)) else { return Err("an app is not on this device".into()) };
+                let (Some(f), Some(t)) = (index(from), index(to)) else { return Err("an app is not on this device".into()) };
+                // Build the source first: a source that was never opened has no Mixer channel to mute yet,
+                // and would then play twice (in the Mixer and through the effect).
+                apps[f].1.on_enter();
+                apps[f].1.on_exit();
                 let src = audio_index(&w.audio, from).ok_or_else(|| format!("{from} has no audio output"))?;
                 apps[t].1.on_enter();
                 apps[t].1.on_exit();
@@ -190,6 +245,7 @@ impl Patch {
                 }
             }
             Link::Mod { source, target, depth, lane, invert } => {
+                *depth = if depth.is_nan() { 0.5 } else { depth.clamp(0.0, 1.0) };
                 if self.links.iter().any(|l| matches!(l, Link::Mod { source: s, target: t, .. } if s == source && t == target)) {
                     return Err(format!("{source} already moves {target}"));
                 }
@@ -213,6 +269,24 @@ impl Patch {
         if matches!(&link, Link::Notes { from, .. } if from == crate::apps::pads::NAME) {
             self.pads_cut = false;
         }
+        // The buses hold one route per note source and one input per effect, so a new
+        // cable replaces the one it took over (the device already did; the map must say so).
+        let clash: Vec<usize> = self.links.iter().enumerate().filter(|(_, o)| match (&link, &**o) {
+            (Link::Notes { from, .. }, Link::Notes { from: f, .. }) => from == f,
+            (Link::Audio { to, .. }, Link::Audio { to: t, .. }) => to == t,
+            _ => false,
+        }).map(|(i, _)| i).collect();
+        for i in clash.into_iter().rev() {
+            if let Link::Audio { from, .. } = self.links.remove(i) {
+                let still = self.links.iter().chain(std::iter::once(&link)).any(|l| matches!(l, Link::Audio { from: f, .. } if *f == from));
+                if !still {
+                    self.mixer_cut.retain(|a| *a != from);
+                    if let Some(level) = mixer_index(&w.mixer, &from).and_then(|mi| w.mixer.level(mi)) {
+                        level.set(1.0);
+                    }
+                }
+            }
+        }
         self.links.push(link);
         Ok(())
     }
@@ -230,7 +304,7 @@ impl Patch {
         let cv = apps.iter().position(|(n, _)| n == CV_TOOLS).ok_or("CV Tools is not on this device")?;
         let src = w.modbus.source_index(source).ok_or_else(|| format!("{source} is not a modulation output"))?;
         let t = w.modbus.index_of(target).ok_or_else(|| format!("{target} is not a dial"))?;
-        let depth = depth.clamp(0.0, 1.0);
+        let depth = if depth.is_nan() { *d } else { depth.clamp(0.0, 1.0) };
         let spec = CvLaneSpec { shape: "From app".into(), clock: "x1".into(), target: t, level: depth, follow: None, from: Some(src), invert };
         if !apps[cv].1.set_cv_lane(*lane, &spec) {
             return Err("that cable's CV lane is gone".into());
@@ -301,8 +375,71 @@ impl Patch {
         }
     }
 
+    /// Makes a patch read from disk safe to use: the name fits the keyboard (16
+    /// characters), coordinates are finite and inside the world, an app is on the map
+    /// once, cables that name an app that is not on the map or repeat another are
+    /// dropped, mod depths are 0..1 and no dial carries more than `MAX_STACK` sources.
+    pub fn sanitize(&mut self) {
+        self.name = self.name.chars().filter(|c| !c.is_control()).take(NAME_MAX).collect::<String>().trim().to_string();
+        if self.name.is_empty() {
+            self.name = "Patch".into();
+        }
+        let mut seen = std::collections::HashSet::new();
+        self.boxes.retain(|b| seen.insert(b.app.clone()));
+        self.boxes.truncate(MAX_BOXES);
+        let seen: std::collections::HashSet<String> = self.boxes.iter().map(|b| b.app.clone()).collect();
+        for b in self.boxes.iter_mut() {
+            b.x = world(b.x);
+            b.y = world(b.y);
+        }
+        let mut kept: Vec<Link> = Vec::new();
+        // Hashed, so a hostile file with tens of thousands of cables is still cleaned in linear time.
+        let mut keys = std::collections::HashSet::new();
+        let mut stacked: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        for mut l in std::mem::take(&mut self.links) {
+            if kept.len() >= MAX_LINKS || !seen.contains(&l.from_app()) || !seen.contains(&l.to_app()) {
+                continue;
+            }
+            if let Link::Mod { depth, .. } = &mut l {
+                *depth = if depth.is_nan() { 0.5 } else { depth.clamp(0.0, 1.0) };
+            }
+            let key = match &l {
+                Link::Mod { source, target, .. } => ("mod", source.clone(), target.clone()),
+                Link::Notes { from, to } => ("notes", from.clone(), to.clone()),
+                Link::Audio { from, to } => ("audio", from.clone(), to.clone()),
+            };
+            if !keys.insert(key) {
+                continue;
+            }
+            if let Link::Mod { target, .. } = &l {
+                let n = stacked.entry(target.clone()).or_default();
+                if *n >= crate::modbus::MAX_STACK {
+                    continue;
+                }
+                *n += 1;
+            }
+            kept.push(l);
+        }
+        self.links = kept;
+        let mut once = std::collections::HashSet::new();
+        self.mixer_cut.retain(|a| once.insert(a.clone()));
+    }
+
+    /// Lets go of every cable this patch holds and gives its Mixer channels back (the
+    /// patch is closed or deleted).
+    pub fn release_all(&self, apps: &mut [(String, Box<dyn App>)], w: &Wiring) {
+        for l in self.links.iter().rev() {
+            release_link(l, &[], apps, w);
+        }
+        for a in &self.mixer_cut {
+            if let Some(level) = mixer_index(&w.mixer, a).and_then(|mi| w.mixer.level(mi)) {
+                level.set(1.0);
+            }
+        }
+    }
+
     pub fn slug(&self) -> String {
-        let s: String = self.name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+        let s: String = self.name.chars().take(48).map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
         let s = s.trim_matches('-').to_string();
         if s.is_empty() { "patch".into() } else { s }
     }
@@ -353,6 +490,9 @@ pub fn saves_dir() -> PathBuf {
         .join("patches")
 }
 
+/// Largest patch file that is read (bytes).
+pub const MAX_FILE: u64 = 4 * 1024 * 1024;
+
 /// Every patch the device has, in file order.
 pub struct PatchBook {
     pub patches: Vec<Patch>,
@@ -369,11 +509,16 @@ impl PatchBook {
             let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
             paths.sort();
             for path in paths {
+                // A patch file is a few KB; anything huge is not one.
+                if std::fs::metadata(&path).map_or(true, |m| m.len() > MAX_FILE) {
+                    continue;
+                }
                 let Ok(text) = std::fs::read_to_string(&path) else { continue };
                 if let Ok(mut p) = serde_json::from_str::<Patch>(&text) {
                     if p.is_old_sample() {
                         continue;
                     }
+                    p.sanitize();
                     p.path = Some(path);
                     patches.push(p);
                 }
@@ -390,8 +535,27 @@ impl PatchBook {
     pub fn save_in(&mut self, i: usize, dir: &std::path::Path) -> std::io::Result<()> {
         let Some(p) = self.patches.get_mut(i) else { return Ok(()) };
         std::fs::create_dir_all(dir)?;
-        let path = p.path.clone().unwrap_or_else(|| dir.join(format!("{}.json", p.slug())));
-        std::fs::write(&path, serde_json::to_string_pretty(&*p)?)?;
+        let path = match p.path.clone() {
+            Some(path) => path,
+            None => {
+                // A new patch never takes over a file another patch owns ("Drift!" and "Drift?" share a slug).
+                let slug = p.slug();
+                let mut path = dir.join(format!("{slug}.json"));
+                let mut n = 2;
+                while path.exists() {
+                    path = dir.join(format!("{slug}-{n}.json"));
+                    n += 1;
+                }
+                path
+            }
+        };
+        // Written aside and renamed in, so a full disk or a crash leaves the old file whole.
+        let tmp = path.with_extension("json.tmp");
+        let text = serde_json::to_string_pretty(&*p)?;
+        if let Err(e) = std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &path)) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
         p.path = Some(path);
         Ok(())
     }
@@ -430,6 +594,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("portamax-patch-test-{}", std::process::id()));
         let mut book = PatchBook { patches: vec![Patch::new("Bass Machine")] };
         book.patches[0].add("Peaks");
+        book.patches[0].add("Marbles");
+        book.patches[0].add("Plaits");
         book.patches[0].move_box("Peaks", 321.0, 77.0);
         book.patches[0].links.push(Link::Notes { from: "Marbles".into(), to: "Plaits".into() });
         book.save_in(0, &dir).unwrap();

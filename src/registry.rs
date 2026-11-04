@@ -98,7 +98,7 @@ impl Registry {
             .filter_map(|m| match self.constructor(m) {
                 Some(make) => {
                     let inbox = if m.notes_in { self.notes.instrument_index(&m.name).map(|i| self.notes.inbox_ref(i)) } else { None };
-                    let mut app = runtime::LazyApp::new(m.id.clone(), make, Arc::clone(&self.audio_bus)).with_modbus(Arc::clone(&self.modbus)).with_notes(Arc::clone(&self.notes), inbox);
+                    let mut app = runtime::LazyApp::new(m.id.clone(), make, Arc::clone(&self.audio_bus)).with_modbus(Arc::clone(&self.modbus)).with_notes(Arc::clone(&self.notes), inbox).with_scope(&m.name);
                     if m.grid_client.is_some() {
                         app = app.with_grid();
                     }

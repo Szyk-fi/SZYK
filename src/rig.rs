@@ -18,6 +18,7 @@ pub struct Roles {
 
 impl Roles {
     pub fn new(manifests: Vec<AppManifest>) -> Self {
+        crate::patch::register_owners(&manifests);
         Self { manifests }
     }
     fn by_name(&self, name: &str) -> Option<&AppManifest> {

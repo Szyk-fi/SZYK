@@ -13,6 +13,7 @@
 //! ModBus-based modulation.
 
 use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration,Instant};
 
 struct AudioSource {
@@ -25,11 +26,25 @@ struct AudioSource {
 
 pub struct AudioBus {
     sources: Mutex<Vec<AudioSource>>,
+    /// One live-scope tap per app name (see `ScopeTap`); looked up on the UI thread only.
+    scopes: Mutex<Vec<(String, Arc<ScopeTap>)>>,
 }
 
 impl AudioBus {
     pub fn new() -> Self {
-        Self { sources: Mutex::new(Vec::new()) }
+        Self { sources: Mutex::new(Vec::new()), scopes: Mutex::new(Vec::new()) }
+    }
+
+    /// The live-scope tap of app `name` (made on first use, shared with the app's audio processor).
+    /// UI/construction thread only: it takes a lock the audio thread never does.
+    pub fn scope(&self, name: &str) -> Arc<ScopeTap> {
+        let mut scopes = self.scopes.lock().unwrap();
+        if let Some((_, t)) = scopes.iter().find(|(n, _)| n == name) {
+            return Arc::clone(t);
+        }
+        let t = Arc::new(ScopeTap::new());
+        scopes.push((name.to_string(), Arc::clone(&t)));
+        t
     }
 
     /// Registers a new tappable output and returns the buffer the
@@ -154,4 +169,255 @@ mod optional_source_tests {
 #[cfg(test)] mod catalog_tests {
  use super::*;
  #[test] fn declared_port_is_stable_and_browsing_never_requests_dsp(){let bus=AudioBus::new();bus.declare("bloom","Anemone");let before=bus.peek(0).unwrap();assert_eq!(bus.names(),vec!["Anemone"]);assert!(!bus.requested("bloom"));assert!(!bus.is_claimed(0));let published=bus.register("Anemone");assert!(Arc::ptr_eq(&before,&published));assert_eq!(bus.len(),1);assert!(!bus.requested("bloom"));bus.get(0);assert!(bus.requested("bloom"));bus.sources.lock().unwrap()[0].last_read=Some(Instant::now()-Duration::from_secs(1));assert!(!bus.requested("bloom"));}
+}
+
+// ---------------------------------------------------------------------------
+// Live scope taps: what an app's audio output looks like right now, for the Patch map's zoomed box.
+//
+// The audio thread (`ScopeWriter::push`) folds the block it just rendered into fixed bins of
+// SCOPE_BIN frames (their lowest and highest sample) and writes each finished bin into a
+// preallocated ring of atomics: no lock, no allocation, no free. It only does so while the UI is
+// watching (`arm`): an unwatched tap costs one relaxed load per block. The UI (`ScopeReader::drain`)
+// takes whatever bins arrived since its last look. Nothing here can block either side.
+// ---------------------------------------------------------------------------
+
+/// Frames folded into one bin (5.3 ms at 48 kHz).
+pub const SCOPE_BIN: usize = 256;
+/// Bins kept: 256 x 5.3 ms is about 1.4 s, far more than a UI frame needs.
+pub const SCOPE_RING: usize = 256;
+/// Blocks the audio thread keeps capturing after the last `arm` (the UI re-arms every frame).
+pub const SCOPE_ARM_BLOCKS: u32 = 400;
+
+pub struct ScopeTap {
+    lo: Box<[AtomicU32]>,
+    hi: Box<[AtomicU32]>,
+    /// Bins finished so far (wraps); bin `n` lives in slot `n % SCOPE_RING`.
+    head: AtomicU32,
+    /// Blocks left to capture; 0 = nobody is watching.
+    armed: AtomicU32,
+}
+
+impl Default for ScopeTap {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ScopeTap {
+    pub fn new() -> Self {
+        let ring = || (0..SCOPE_RING).map(|_| AtomicU32::new(0)).collect::<Vec<_>>().into_boxed_slice();
+        Self { lo: ring(), hi: ring(), head: AtomicU32::new(0), armed: AtomicU32::new(0) }
+    }
+    /// The UI is looking: keep capturing for a while.
+    pub fn arm(&self) {
+        self.armed.store(SCOPE_ARM_BLOCKS, Ordering::Relaxed);
+    }
+    pub fn is_armed(&self) -> bool {
+        self.armed.load(Ordering::Relaxed) > 0
+    }
+    /// How many bins have been finished (wrapping).
+    pub fn head(&self) -> u32 {
+        self.head.load(Ordering::Acquire)
+    }
+    /// Bin `n` as (lowest, highest) sample; only meaningful for the last SCOPE_RING - 2 bins.
+    pub fn bin(&self, n: u32) -> (f32, f32) {
+        let i = n as usize % SCOPE_RING;
+        (f32::from_bits(self.lo[i].load(Ordering::Relaxed)), f32::from_bits(self.hi[i].load(Ordering::Relaxed)))
+    }
+    #[cfg(test)]
+    pub(crate) fn set_head_for_test(&self, h: u32) {
+        self.head.store(h, Ordering::Release);
+    }
+}
+
+/// The audio thread's end of a tap: the bin being filled. Plain fields, no heap.
+pub struct ScopeWriter {
+    n: usize,
+    lo: f32,
+    hi: f32,
+}
+
+impl Default for ScopeWriter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ScopeWriter {
+    pub fn new() -> Self {
+        Self { n: 0, lo: f32::MAX, hi: f32::MIN }
+    }
+    /// Folds one rendered block (interleaved by `channels`) into the tap, if anyone is watching.
+    /// Atomics only: no lock, no allocation. Non-finite samples are skipped.
+    pub fn push(&mut self, tap: &ScopeTap, out: &[f32], channels: usize) {
+        let armed = tap.armed.load(Ordering::Relaxed);
+        if armed == 0 {
+            self.n = 0;
+            self.lo = f32::MAX;
+            self.hi = f32::MIN;
+            return;
+        }
+        tap.armed.store(armed - 1, Ordering::Relaxed);
+        for frame in out.chunks(channels.max(1)) {
+            for &s in frame {
+                if s.is_finite() {
+                    self.lo = self.lo.min(s);
+                    self.hi = self.hi.max(s);
+                }
+            }
+            self.n += 1;
+            if self.n >= SCOPE_BIN {
+                let (lo, hi) = if self.lo <= self.hi { (self.lo, self.hi) } else { (0.0, 0.0) };
+                let head = tap.head.load(Ordering::Relaxed);
+                let i = head as usize % SCOPE_RING;
+                tap.lo[i].store(lo.to_bits(), Ordering::Relaxed);
+                tap.hi[i].store(hi.to_bits(), Ordering::Relaxed);
+                tap.head.store(head.wrapping_add(1), Ordering::Release);
+                self.n = 0;
+                self.lo = f32::MAX;
+                self.hi = f32::MIN;
+            }
+        }
+    }
+}
+
+/// The UI's end of a tap: which bins it has already seen.
+pub struct ScopeReader {
+    seen: u32,
+}
+
+impl ScopeReader {
+    /// Starts at "now": bins from before the view opened are not shown.
+    pub fn new(tap: &ScopeTap) -> Self {
+        Self { seen: tap.head() }
+    }
+    /// The lowest and highest sample of every bin finished since the last call, or `None` when
+    /// nothing new arrived (the app is asleep, or silent apps are not rendered at all). If the UI
+    /// fell more than the ring behind, the oldest bins are dropped.
+    pub fn drain(&mut self, tap: &ScopeTap) -> Option<(f32, f32)> {
+        let head = tap.head();
+        let mut n = head.wrapping_sub(self.seen) as usize;
+        if n == 0 {
+            return None;
+        }
+        if n > SCOPE_RING - 2 {
+            n = SCOPE_RING - 2;
+            self.seen = head.wrapping_sub(n as u32);
+        }
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        for k in 0..n as u32 {
+            let (l, h) = tap.bin(self.seen.wrapping_add(k));
+            lo = lo.min(l);
+            hi = hi.max(h);
+        }
+        self.seen = head;
+        Some((lo, hi))
+    }
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+
+    fn sine(amp: f32, hz: f32, frames: usize, start: usize) -> Vec<f32> {
+        (0..frames).flat_map(|i| { let v = amp * (2.0 * std::f32::consts::PI * hz * (start + i) as f32 / 48_000.0).sin(); [v, v] }).collect()
+    }
+
+    #[test]
+    fn a_sine_is_captured_at_its_real_amplitude() {
+        let tap = ScopeTap::new();
+        let (mut w, mut r) = (ScopeWriter::new(), ScopeReader::new(&tap));
+        tap.arm();
+        for b in 0..8 { w.push(&tap, &sine(0.5, 440.0, 512, b * 512), 2); }
+        let (lo, hi) = r.drain(&tap).expect("bins arrived");
+        assert!((hi - 0.5).abs() < 0.01 && (lo + 0.5).abs() < 0.01, "0.5 sine: {lo}..{hi}");
+        assert!(r.drain(&tap).is_none(), "nothing new until more audio arrives");
+    }
+
+    #[test]
+    fn a_square_wave_and_silence_and_dc_are_exact() {
+        let tap = ScopeTap::new();
+        let (mut w, mut r) = (ScopeWriter::new(), ScopeReader::new(&tap));
+        tap.arm();
+        let sq: Vec<f32> = (0..1024).map(|i| if (i / 50) % 2 == 0 { 0.3 } else { -0.3 }).collect();
+        w.push(&tap, &sq, 1);
+        assert_eq!(r.drain(&tap), Some((-0.3, 0.3)), "square +-0.3");
+        w.push(&tap, &[0.0; 1024], 2);
+        assert_eq!(r.drain(&tap), Some((0.0, 0.0)), "silence is captured as silence");
+        w.push(&tap, &[0.25; 1024], 2);
+        assert_eq!(r.drain(&tap), Some((0.25, 0.25)), "DC offset is visible (min and max, not just |peak|)");
+    }
+
+    #[test]
+    fn nothing_is_captured_until_the_ui_watches_and_stops_after_it_leaves() {
+        let tap = ScopeTap::new();
+        let (mut w, mut r) = (ScopeWriter::new(), ScopeReader::new(&tap));
+        w.push(&tap, &[0.9; 2048], 2);
+        assert!(r.drain(&tap).is_none() && tap.head() == 0, "an unwatched tap records nothing");
+        tap.arm();
+        w.push(&tap, &[0.9; 2048], 2);
+        assert!(r.drain(&tap).is_some());
+        for _ in 0..SCOPE_ARM_BLOCKS + 5 { w.push(&tap, &[0.9; 512], 2); }
+        let _ = r.drain(&tap);
+        w.push(&tap, &[0.9; 2048], 2);
+        assert!(r.drain(&tap).is_none(), "the tap goes quiet again when nobody re-arms it");
+    }
+
+    #[test]
+    fn the_ring_wraps_and_a_slow_reader_still_sees_the_newest_bins() {
+        let tap = ScopeTap::new();
+        let (mut w, mut r) = (ScopeWriter::new(), ScopeReader::new(&tap));
+        tap.arm();
+        // 3 rings of bins at 0.1 and then ten at 0.9, with the reader asleep: it sees the newest.
+        for _ in 0..3 * SCOPE_RING { w.push(&tap, &vec![0.1; SCOPE_BIN], 1); tap.arm(); }
+        for _ in 0..10 { w.push(&tap, &vec![0.9; SCOPE_BIN], 1); }
+        let (lo, hi) = r.drain(&tap).unwrap();
+        assert_eq!(hi, 0.9, "the newest bins survive the wrap");
+        assert_eq!(lo, 0.1, "and the reader is capped to the ring, not to everything ever written");
+        assert!(r.drain(&tap).is_none());
+    }
+
+    #[test]
+    fn the_bin_counter_wraps_past_u32_max() {
+        let tap = ScopeTap::new();
+        tap.set_head_for_test(u32::MAX - 2);
+        let (mut w, mut r) = (ScopeWriter::new(), ScopeReader::new(&tap));
+        tap.arm();
+        w.push(&tap, &vec![0.4; SCOPE_BIN * 6], 1);
+        assert_eq!(tap.head(), 3, "wrapped");
+        assert_eq!(r.drain(&tap), Some((0.4, 0.4)), "all six bins read across the wrap");
+    }
+
+    #[test]
+    fn non_finite_samples_are_skipped_not_drawn() {
+        let tap = ScopeTap::new();
+        let (mut w, mut r) = (ScopeWriter::new(), ScopeReader::new(&tap));
+        tap.arm();
+        let mut b = vec![0.2; SCOPE_BIN];
+        b[10] = f32::NAN; b[11] = f32::INFINITY;
+        w.push(&tap, &b, 1);
+        assert_eq!(r.drain(&tap), Some((0.2, 0.2)));
+    }
+
+    #[test]
+    fn the_scope_lookup_is_shared_by_name() {
+        let bus = AudioBus::new();
+        assert!(Arc::ptr_eq(&bus.scope("Plaits"), &bus.scope("Plaits")));
+        assert!(!Arc::ptr_eq(&bus.scope("Plaits"), &bus.scope("Clouds")));
+    }
+
+    #[test]
+    fn writing_a_tap_never_allocates_or_frees() {
+        use crate::apps::studio::tests::alloc_guard;
+        let tap = ScopeTap::new();
+        let mut w = ScopeWriter::new();
+        let block = sine(0.7, 220.0, 512, 0);
+        tap.arm();
+        let ((), n) = alloc_guard::count(|| { for _ in 0..200 { tap.arm(); w.push(&tap, &block, 2); } });
+        assert_eq!(n, 0, "ScopeWriter::push made {n} allocator calls");
+        assert!(tap.head() > 100, "and it really captured");
+        let (mut idle, quiet) = (ScopeWriter::new(), ScopeTap::new());
+        let ((), n) = alloc_guard::count(|| { for _ in 0..200 { idle.push(&quiet, &block, 2); } });
+        assert_eq!(n, 0, "an unwatched tap allocates nothing either");
+    }
 }

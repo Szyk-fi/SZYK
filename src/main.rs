@@ -50,6 +50,8 @@ mod registry;
 mod rig;
 mod patch;
 mod patch_map;
+#[cfg(test)]
+mod patch_stress;
 mod spleen_fonts;
 mod startup_logo;
 mod studio_link;

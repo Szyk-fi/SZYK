@@ -261,7 +261,7 @@ slint::slint! {
     import { SettingsPanel } from "slint_common/settings_panel.slint";
     import { LauncherPanel } from "slint_common/launcher_panel.slint";
     import { HomeTiles } from "slint_common/home_tiles.slint";
-    import { MapPanel, MapBox, MapCable, MapRow, PickRow } from "slint_common/map_panel.slint";
+    import { MapPanel, MapBox, MapCable, MapRow, MapMini, PickRow } from "slint_common/map_panel.slint";
     import { NameKeyboard, KbCell } from "slint_common/keyboard.slint";
     import { ControlsPanel, CtlCell } from "slint_common/controls_panel.slint";
     import { RoveScreen } from "slint_common/rove_screen.slint";
@@ -306,7 +306,7 @@ slint::slint! {
             { label: "", active: false },
             { label: "", active: false },
         ] : [
-            { label: root.on-home ? (root.play-view > 0 ? "BACK" : root.home-tiles ? (root.has-settings ? "SETTINGS" : "—") : "BACK") : (root.in-rig ? "MAP" : "HOME"), active: false },
+            { label: root.on-home ? (root.play-view == 5 ? root.map-f1 : root.play-view > 0 ? "BACK" : root.home-tiles ? (root.has-settings ? "SETTINGS" : "—") : "BACK") : (root.in-rig ? "MAP" : "HOME"), active: false },
             {
                 label: root.on-home ? (root.play-view == 5 ? root.map-f2 : root.home-tiles ? "APPS" : "CATEGORY") : root.grid-mode-label != "" ? "PADS: " + root.grid-mode-label : (root.midi-target-label != "" ? "DISARM" : root.pad-lock-available && !root.on-home ? "MIDI ARM" : "—"),
                 active: root.grid-mode-label != "" ? root.grid-mode-label == "PAD" : root.midi-target-label != "",
@@ -384,6 +384,11 @@ slint::slint! {
         in-out property <[MapCable]> map-cables: [];
         in-out property <string> map-zoom-title: "";
         in-out property <[MapRow]> map-zoom-rows: [];
+        in-out property <string> map-zoom-sub: "";
+        in-out property <[MapMini]> map-zoom-mini: [];
+        in-out property <length> map-zoom-focus-y: 0px;
+        in-out property <length> map-zoom-focus-h: 0px;
+        in-out property <int> map-zoom-focus-col: 0;
         in-out property <string> map-choices-title: "";
         in-out property <[string]> map-choices: [];
         in-out property <string> map-status: "";
@@ -419,6 +424,7 @@ slint::slint! {
         in-out property <length> map-wm-x: 0px; in-out property <length> map-wm-y: 0px; in-out property <length> map-wm-w: 300px; in-out property <length> map-wm-h: 100px;
         callback map-wire-delete(int); callback map-wire-row-focus(int); callback map-wire-close();
         // What F2 and F3 are on the map right now ("" = nothing).
+        in-out property <string> map-f1: "BACK";
         in-out property <string> map-f2: "ADD";
         in-out property <string> map-f3: "BUS";
         callback map-palette-cat-picked(int); callback map-palette-picked(int); callback map-palette-cancel();
@@ -1297,7 +1303,7 @@ slint::slint! {
             if root.on-home && root.play-view == 5 : MapPanel {
                 width: parent.width - 36px;
                 tabs: root.map-tabs; tab-sel: root.map-tab-sel; boxes: root.map-boxes; cables: root.map-cables;
-                zoom-title: root.map-zoom-title; zoom-rows: root.map-zoom-rows; choices-title: root.map-choices-title; choices: root.map-choices; choice-focus: root.map-choice-focus; preview: root.map-preview; preview-kind: root.map-preview-kind; status: root.map-status; zoom: root.map-zoom; tab-scroll <=> root.map-tab-scroll;
+                zoom-title: root.map-zoom-title; zoom-rows: root.map-zoom-rows; zoom-sub: root.map-zoom-sub; zoom-mini: root.map-zoom-mini; zoom-focus-y: root.map-zoom-focus-y; zoom-focus-h: root.map-zoom-focus-h; zoom-focus-col: root.map-zoom-focus-col; choices-title: root.map-choices-title; choices: root.map-choices; choice-focus: root.map-choice-focus; preview: root.map-preview; preview-kind: root.map-preview-kind; status: root.map-status; zoom: root.map-zoom; tab-scroll <=> root.map-tab-scroll;
                 accent: root.accent; ink: root.live-ink; paper: root.live-bg;
                 tab-picked(i) => { root.map-tab-picked(i); } rename => { root.map-rename(); } delete-patch => { root.map-delete-patch(); }
                 palette-open: root.map-palette-open; palette-cats: root.map-palette-cats; palette-cat: root.map-palette-cat; palette-rows: root.map-palette-rows; palette-focus: root.map-palette-focus;
@@ -4248,9 +4254,12 @@ enum MapEvent {
     /// A box wants to be at this world place.
     MoveBox(usize, f32, f32),
     Tap(usize), Hold(usize), Back, Row(usize), RowHold(usize), Choice(usize), Cancel,
+    /// The zoomed box: a line of it was tapped / held (its place in the box's own order, see `MapUi::detail`),
+    /// the app's own screen (SETTINGS), or L1 / R1 on to the box before or after.
+    DRow(usize), DHold(usize), OpenApp, ZoomTo(usize),
 }
 
-enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Invert(usize), Mixer(String, bool) }
+enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Invert(usize), Mixer(String, bool), Edit(usize), Swap(usize), Replace(usize, patch::Link) }
 
 /// The list behind a wire's handle: which box pair's bundle and which row is focused.
 #[derive(Clone)]
@@ -4285,6 +4294,153 @@ struct Pal { cat: usize, focus: usize }
 
 /// The bus list: WIRE (two columns of ticks) or WIRED (every cable, editable).
 struct Bus { wired: bool, col: usize, sf: usize, tf: usize, wf: usize, src: Vec<String>, tgt: Vec<String> }
+
+/// What one port row of the zoomed box draws: a path in a 120 x 30 box, how (`patch_map::WAVE_*`), whether it is
+/// dimmed (nothing drives it), its scale / unit label and the level bar.
+struct Live { wave: String, style: i32, dim: bool, unit: String, level: f32 }
+
+impl Live {
+    /// A port with nothing to show: a flat line and the reason, quiet.
+    fn flat(unit: &str, dim: bool) -> Live {
+        Live { wave: patch_map::flat_path(patch_map::WAVE_W, patch_map::WAVE_H), style: patch_map::WAVE_FLAT, dim, unit: unit.to_string(), level: 0.0 }
+    }
+}
+
+struct ScopeLane { tap: std::sync::Arc<audio_bus::ScopeTap>, reader: audio_bus::ScopeReader, trace: patch_map::ScopeTrace }
+#[derive(Default)]
+struct OutLane { trace: patch_map::Trace, peak: f32 }
+#[derive(Default)]
+struct NoteLane { watches: Vec<patch_map::NoteWatch>, strip: patch_map::NoteStrip }
+
+/// The live signals of the zoomed box, one lane per port, all fixed-size rings fed once per UI frame. Nothing
+/// is created for a box that is not zoomed, and the audio threads write only into the taps this arms.
+#[derive(Default)]
+struct LiveLanes {
+    scopes: std::collections::HashMap<String, ScopeLane>,
+    outs: std::collections::HashMap<String, OutLane>,
+    notes: std::collections::HashMap<String, NoteLane>,
+}
+
+impl LiveLanes {
+    fn clear(&mut self) {
+        self.scopes.clear();
+        self.outs.clear();
+        self.notes.clear();
+    }
+    /// The audio that app `name` renders: arms its tap (so the audio thread records it, lock-free), takes what
+    /// arrived since the last frame into a column of the scope ring and draws the ring as a min / max scope.
+    fn audio(&mut self, w: &rig::Wiring, name: &str, dt: f32, dim: bool) -> Live {
+        let lane = self.scopes.entry(name.to_string()).or_insert_with(|| {
+            let tap = w.audio.scope(name);
+            ScopeLane { reader: audio_bus::ScopeReader::new(&tap), tap, trace: Default::default() }
+        });
+        lane.tap.arm();
+        let d = lane.reader.drain(&lane.tap);
+        lane.trace.feed(dt, d);
+        let t = &lane.trace;
+        if t.sounding() {
+            Live { wave: t.path(patch_map::WAVE_W, patch_map::WAVE_H), style: patch_map::WAVE_SCOPE, dim, unit: format!("AUDIO \u{B1}{}", t.full_scale()), level: t.level() }
+        } else {
+            Live { level: t.level(), ..Live::flat("AUDIO  SILENT", dim) }
+        }
+    }
+    /// A mod output ("Marbles: X1", "Loom T1: Gate"): its value now, with the peak since the last look for a gate
+    /// so a short trigger still shows; a curve, or steps for a gate / trigger.
+    fn cv_out(&mut self, w: &rig::Wiring, r: &patch_map::ZoomRow, dt: f32) -> Live {
+        let dim = !r.linked;
+        let Some(i) = w.modbus.source_index(&r.full) else { return Live::flat("NO SIGNAL", dim) };
+        let gate = patch_map::is_gate(&r.label, false);
+        let lane = self.outs.entry(r.full.clone()).or_default();
+        let (v, pk) = (w.modbus.peek_source(i), w.modbus.take_source_peak(i));
+        lane.peak = lane.peak.max(pk);
+        if lane.trace.feed(dt, if gate { v.max(lane.peak) } else { v }) {
+            lane.peak = 0.0;
+        }
+        let t = &lane.trace;
+        if t.len() < 2 {
+            return Live::flat(if gate { "GATE" } else { patch_map::cv_unit(&r.label) }, dim);
+        }
+        let level = t.last().abs().min(1.0);
+        if gate {
+            Live { wave: t.step_path(patch_map::WAVE_W, patch_map::WAVE_H), style: patch_map::WAVE_STEPS, dim, unit: "GATE".into(), level }
+        } else {
+            let (lo, hi) = t.range();
+            Live { wave: t.path(patch_map::WAVE_W, patch_map::WAVE_H), style: patch_map::WAVE_LINE, dim, unit: format!("{} {lo:.2}..{hi:.2}", patch_map::cv_unit(&r.label)), level }
+        }
+    }
+    /// Notes arriving at (`input`) or sent by `app`: the note-ons and held notes its inbox / source mirror shows.
+    fn notes(&mut self, w: &rig::Wiring, app: &str, ports: &patch_map::Ports, input: bool, dt: f32, dim: bool) -> Live {
+        let lane = self.notes.entry(format!("{}:{app}", if input { "in" } else { "out" })).or_default();
+        let mut snap = patch_map::NoteSnap::default();
+        let mut merge = |s: patch_map::NoteSnap| {
+            snap.struck = snap.struck.max(s.struck);
+            snap.held = snap.held.max(s.held);
+        };
+        if input {
+            if let Some(inbox) = w.notes.instrument_index(app).and_then(|i| w.notes.inbox(i)) {
+                if lane.watches.is_empty() { lane.watches.push(Default::default()); }
+                merge(lane.watches[0].poll(inbox));
+            }
+        } else {
+            for (k, name) in ports.notes_out.iter().take(4).enumerate() {
+                let tap = w.notes.tap(name);
+                while lane.watches.len() <= k { lane.watches.push(Default::default()); }
+                merge(lane.watches[k].poll(&tap));
+            }
+        }
+        lane.strip.feed(dt, snap);
+        let unit = match lane.strip.last_note() {
+            Some((n, v)) => format!("NOTES {} v{v}", patch_map::note_name(n)),
+            None => "NOTES  QUIET".to_string(),
+        };
+        let path = lane.strip.path(patch_map::WAVE_W, patch_map::WAVE_H);
+        if path.is_empty() {
+            Live { unit, ..Live::flat("", dim) }
+        } else {
+            Live { wave: path, style: patch_map::WAVE_NOTES, dim, unit, level: 0.0 }
+        }
+    }
+}
+
+/// Opens the zoomed box of `app` (one click on a box, a hold, SELECT, L1 / R1 inside it).
+fn open_detail(m: &mut MapUi, app: &str) {
+    if m.zoom.as_deref() != Some(app) {
+        m.frow = 0;
+        m.other_open = false;
+        m.detail.clear();
+        m.traces.clear();
+        m.lanes.clear();
+    }
+    m.zoom = Some(app.to_string());
+    if let Some(i) = m.book.patches[m.tab].boxes.iter().position(|b| b.app == app) { m.fbox = i; }
+    m.status.clear();
+}
+
+/// The choices for ONE stacked source of a dial: its depth, its direction, or take it off.
+fn edit_link_menu(m: &mut MapUi, tab: usize, li: usize) {
+    let Some(patch::Link::Mod { source, target, depth, invert, .. }) = m.book.patches[tab].links.get(li).cloned() else { return };
+    m.choices.clear();
+    for d in [0.25f32, 0.5, 0.75, 1.0] { m.choices.push((format!("DEPTH {:.0}%{}", d * 100.0, if (d - depth).abs() < 0.01 { "  \u{25C0} NOW" } else { "" }), MapPick::Depth(li, d))); }
+    m.choices.push((if invert { "NORMAL DIRECTION".into() } else { "INVERT IT".into() }, MapPick::Invert(li)));
+    m.choices.push(("TAKE IT OFF".into(), MapPick::Unplug(vec![li])));
+    m.choices_title = format!("{} \u{B7} {}", target.replace(": ", " ").to_uppercase(), source.replace(": ", " ").to_uppercase());
+}
+
+/// What a tap (or a hold) on line `v` of the zoomed box asks for, as the event that does it.
+fn detail_press(m: &mut MapUi, tab: usize, v: usize, hold: bool) -> Option<MapEvent> {
+    let slot = *m.detail.get(v)?;
+    m.frow = v;
+    match slot.item {
+        patch_map::DetailItem::Row(i) => Some(if hold { MapEvent::RowHold(i) } else { MapEvent::Row(i) }),
+        patch_map::DetailItem::Other => { if !hold { m.other_open = !m.other_open; } None }
+        patch_map::DetailItem::Remove => {
+            if hold { return None; }
+            let app = m.zoom.clone()?;
+            let n = m.ports.get(&app).map(|p| patch_map::zoom_rows(&app, p, &m.book.patches[tab]).len())?;
+            Some(MapEvent::Row(n))
+        }
+    }
+}
 
 fn act_event(a: patch_map::Act) -> MapEvent {
     use patch_map::Act;
@@ -4386,6 +4542,13 @@ struct MapUi {
     ports: std::collections::HashMap<String, patch_map::Ports>,
     cats: std::collections::HashMap<String, String>,
     zoom: Option<String>,
+    /// The zoomed box: the lines the D-pad walks (rebuilt every frame), whether "other inputs" is open, and
+    /// the recent values of each patched input (a ring per input, fed once per frame).
+    detail: Vec<patch_map::DetailSlot>,
+    other_open: bool,
+    traces: std::collections::HashMap<String, patch_map::Trace>,
+    /// The zoomed box's other live signals: audio scopes, CV / gate outputs, note strips.
+    lanes: LiveLanes,
     choices: Vec<(String, MapPick)>,
     choices_title: String,
     /// The selected box (touch: tapped; D-pad: the focused one) and whether it stays selected
@@ -4435,7 +4598,7 @@ struct MapUi {
 impl MapUi {
     fn new() -> Self {
         Self {
-            book: patch::PatchBook { patches: Vec::new() }, tab: 0, ports: Default::default(), cats: Default::default(), zoom: None, choices: Vec::new(),
+            book: patch::PatchBook { patches: Vec::new() }, tab: 0, ports: Default::default(), cats: Default::default(), zoom: None, detail: Vec::new(), other_open: false, traces: Default::default(), lanes: Default::default(), choices: Vec::new(),
             choices_title: String::new(), sel: None, pinned: false, palette: None, bus: None, pending: Vec::new(), status: String::new(), ready: false, dirty: None,
             boxes: Rc::new(slint::VecModel::default()), cables_key: String::new(), rows_key: String::new(), preview: None, fbox: 0, frow: 0, fchoice: 0, had_choices: false,
             cable_model: Rc::new(slint::VecModel::default()), flows: Default::default(), mod_last: Default::default(), pulse_at: std::time::Instant::now(), step_dt: None, wire_menu: None, wire_focus: None, kb: None, focus: None,
@@ -4634,12 +4797,18 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                 else if nav.press { m.pending.push(if col == 0 { MapEvent::BusSrc(sf) } else { MapEvent::BusTgt(tf) }); }
             }
         } else if let Some(app) = m.zoom.clone() {
-            let rows = m.ports.get(&app).map(|p| patch_map::zoom_rows(&app, p, &m.book.patches[tab]).len()).unwrap_or(0) + 1;
+            // The zoomed box: up/down walk its lines, SELECT is a tap on the port (re-route), left unplugs it
+            // (the hold), right opens the app, L1 / R1 go to the box before / after, BACK returns to the map.
+            let rows = m.detail.len().max(1);
             m.frow = m.frow.min(rows - 1);
             if nav.dy != 0 { m.frow = (m.frow as i32 + nav.dy.signum()).rem_euclid(rows as i32) as usize; }
-            if nav.press { let r = m.frow; m.pending.push(MapEvent::Row(r)); }
-            else if nav.dx < 0 { let r = m.frow; m.pending.push(MapEvent::RowHold(r)); }
-            else if nav.dx > 0 { if let Some(i) = m.book.patches[tab].boxes.iter().position(|b| b.app == app) { m.pending.push(MapEvent::Tap(i)); } }
+            let (prev, next) = (l1_edge && nav.l1, r1_edge);
+            if prev || next {
+                if let Some(i) = patch_map::step_box(&m.book.patches[tab], &app, if next { 1 } else { -1 }) { m.pending.push(MapEvent::ZoomTo(i)); }
+            } else if nav.press { let r = m.frow; m.pending.push(MapEvent::DRow(r)); }
+            else if nav.dx < 0 { let r = m.frow; m.pending.push(MapEvent::DHold(r)); }
+            else if nav.dx > 0 { m.pending.push(MapEvent::OpenApp); }
+            else if nav.cancel { m.pending.push(MapEvent::Back); }
         } else if m.wire_focus.is_some() {
             // Wire mode (BACK toggles it): the arrows walk from handle to handle, SELECT opens the list.
             let cables = map_cables(&m.book.patches[tab], w, m.focus.as_deref());
@@ -4751,6 +4920,14 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
             MapEvent::Close => { m.palette = None; m.bus = None; }
             MapEvent::F(k) => {
                 if m.kb.is_some() || !m.choices.is_empty() || !m.choices_title.is_empty() || m.palette.is_some() || m.wire_menu.is_some() {
+                } else if m.zoom.is_some() && m.bus.is_none() {
+                    // In the zoomed box F2 is SETTINGS (the app's own screen) and F3 is LINK (the bus list, on this box's dials).
+                    if k == 0 { queue.push_front(MapEvent::OpenApp); }
+                    else if let Some(app) = m.zoom.take() {
+                        let tf = patch_map::bus_targets(&m.ports, &m.book.patches[tab]).iter().position(|t| crate::patch::owner_of(&t.name) == app).unwrap_or(0);
+                        m.status.clear();
+                        m.bus = Some(Bus { wired: false, col: 1, sf: 0, tf, wf: 0, src: Vec::new(), tgt: Vec::new() });
+                    }
                 } else if let Some(wired) = m.bus.as_ref().map(|b| b.wired) {
                     if k == 0 && wired { m.bus.as_mut().unwrap().wired = false; }
                     else if k == 0 {
@@ -4834,7 +5011,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                 match r { Ok(()) => { m.status.clear(); let _ = m.book.save(tab); } Err(e) => m.status = e }
             }
             MapEvent::LinkMove(bi, kind, input, x, y) => {
-                if let Some(b) = m.book.patches[tab].boxes.get(bi) {
+                if let Some(b) = m.book.patches[tab].boxes.get(bi).filter(|_| x.is_finite() && y.is_finite() && kind < 3) {
                     let v = m.gesture.view;
                     let sb = patch_map::SceneBox { x: b.x, y: b.y, ins: [false; 3], outs: [false; 3] };
                     let (px, py) = patch_map::port_screen(&v, &sb, kind, input);
@@ -4908,14 +5085,18 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
             MapEvent::Rename => start_rename(m, tab),
             MapEvent::BusDepth(..) | MapEvent::BusInvert(_) | MapEvent::BusRemove(_) => {}
             MapEvent::Kb(_) => {}
-            // A tap selects a box (its compatible ports light up); a tap on the selected box opens the app.
-            MapEvent::Tap(i) => {
-                if let Some(app) = m.book.patches[tab].boxes.get(i).map(|b| b.app.clone()) {
-                    if m.pinned && m.sel.as_deref() == Some(app.as_str()) { *open_app = Some(app); }
-                    else { m.sel = Some(app); m.pinned = true; m.status.clear(); m.fbox = i; }
-                }
+            // ONE click on a box (a press and release with no drag) zooms into it in place: every input with
+            // what drives it, the outputs with where they go. A drag still moves the box, a drag from a port
+            // still connects. A hold does the same as a click.
+            MapEvent::Tap(i) | MapEvent::Hold(i) => {
+                if let Some(app) = m.book.patches[tab].boxes.get(i).map(|b| b.app.clone()) { open_detail(m, &app); }
             }
-            MapEvent::Hold(i) => { if let Some(b) = m.book.patches[tab].boxes.get(i) { m.sel = Some(b.app.clone()); m.pinned = true; m.zoom = Some(b.app.clone()); m.status.clear(); } }
+            MapEvent::ZoomTo(i) => {
+                if let Some(app) = m.book.patches[tab].boxes.get(i).map(|b| b.app.clone()) { open_detail(m, &app); }
+            }
+            MapEvent::OpenApp => { if let Some(app) = m.zoom.clone() { *open_app = Some(app); } }
+            MapEvent::DRow(v) => { if let Some(ev) = detail_press(m, tab, v, false) { queue.push_front(ev); } }
+            MapEvent::DHold(v) => { if let Some(ev) = detail_press(m, tab, v, true) { queue.push_front(ev); } }
             // The D-pad's centre: the first press opens the box's ports and pins it; on another box it connects the two.
             MapEvent::Select(i) => {
                 let Some(app) = m.book.patches[tab].boxes.get(i).map(|b| b.app.clone()) else { continue };
@@ -4928,7 +5109,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                             _ => { m.choices_title = format!("CONNECT {} AND {}", pinned.to_uppercase(), app.to_uppercase()); m.choices = opts; }
                         }
                     }
-                    None => { m.sel = Some(app.clone()); m.pinned = true; m.zoom = Some(app); m.status.clear(); }
+                    None => { m.sel = Some(app.clone()); m.pinned = true; open_detail(m, &app); }
                 }
             }
             MapEvent::Back => {
@@ -4954,12 +5135,18 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                 m.choices.clear();
                 if let Some(li) = row.sub {
                     // One source stacked on a dial: its depth, its direction, or take it off.
-                    let (depth, inv) = match m.book.patches[tab].links.get(li) { Some(patch::Link::Mod { depth, invert, .. }) => (*depth, *invert), _ => continue };
-                    for d in [0.25f32, 0.5, 0.75, 1.0] { m.choices.push((format!("DEPTH {:.0}%{}", d * 100.0, if (d - depth).abs() < 0.01 { "  \u{25C0} NOW" } else { "" }), MapPick::Depth(li, d))); }
-                    m.choices.push((if inv { "NORMAL DIRECTION".into() } else { "INVERT IT".into() }, MapPick::Invert(li)));
-                    m.choices.push(("TAKE IT OFF".into(), MapPick::Unplug(vec![li])));
-                    m.choices_title = format!("{} \u{B7} {}", row.full.replace(": ", " ").to_uppercase(), row.label.trim().trim_start_matches('+').trim().to_uppercase());
+                    edit_link_menu(m, tab, li);
                     continue;
+                }
+                if row.kind == patch_map::Kind::Mod && row.input {
+                    // Each source already on the dial opens its own menu (depth, direction, take off), and a dial with
+                    // one source can swap it for another one.
+                    for &li in &row.links {
+                        if let Some(patch::Link::Mod { source, depth, invert, .. }) = m.book.patches[tab].links.get(li) {
+                            m.choices.push((format!("{} \u{25B8} {}", source.replace(": ", " "), patch_map::wire_text(*depth, *invert)), MapPick::Edit(li)));
+                        }
+                    }
+                    if row.links.len() == 1 { m.choices.push(("SWAP THE SOURCE".into(), MapPick::Swap(row.links[0]))); }
                 }
                 if row.linked { m.choices.push((if row.links.len() > 1 { "UNPLUG ALL".into() } else { "UNPLUG".into() }, MapPick::Unplug(row.links.clone()))); }
                 if row.input {
@@ -4992,9 +5179,13 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                 let Some(ports) = m.ports.get(&app).cloned() else { continue };
                 let rows = patch_map::zoom_rows(&app, &ports, &m.book.patches[tab]);
                 if let Some(row) = rows.get(i) {
+                    // Holding a line unlinks what feeds it (or, for an output, what it feeds): every cable on it.
+                    if row.links.is_empty() { m.status = format!("{} has nothing plugged in.", row.label.trim()); continue; }
+                    let (who, n) = patch_map::row_peer(&m.book.patches[tab], row);
                     let mut ix = row.links.clone();
                     ix.sort_unstable_by(|a, b| b.cmp(a));
                     for l in ix { m.book.patches[tab].unlink(l, apps, w); }
+                    m.status = if n > 1 { format!("Unplugged {n} cables from {}.", row.label.trim()) } else { format!("Unplugged {who} from {}.", row.label.trim()) };
                     let _ = m.book.save(tab);
                 }
             }
@@ -5013,8 +5204,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                         m.choices = targets.iter().map(|t| (patch_map::short(t, &dst), MapPick::Link(patch_map::mod_link(&source, t)))).collect();
                     }
                     MapPick::DeletePatch => {
-                        let gone = m.book.patches[tab].links.clone();
-                        for l in gone.iter().rev() { patch::release_link(l, &[], apps, w); }
+                        m.book.patches[tab].release_all(apps, w);
                         m.book.delete(tab);
                         m.sel = None; m.pinned = false;
                         if m.book.patches.is_empty() {
@@ -5044,6 +5234,25 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                         }
                     }
                     MapPick::Link(link) => { plug(m, tab, link, roles, apps, w); }
+                    MapPick::Edit(li) => { edit_link_menu(m, tab, li); continue; }
+                    MapPick::Swap(li) => {
+                        // Re-route: the same dial from another source. The new cable is made first, so a failure keeps the old one.
+                        let Some(app) = m.zoom.clone() else { continue };
+                        let Some(ports) = m.ports.get(&app).cloned() else { continue };
+                        let rows = patch_map::zoom_rows(&app, &ports, &m.book.patches[tab]);
+                        let Some(row) = rows.iter().find(|r| r.input && r.sub.is_none() && r.links.contains(&li)) else { continue };
+                        let have = |l: &patch::Link| m.book.patches[tab].links.iter().any(|x| matches!((x, l), (patch::Link::Mod { source: a, target: b, .. }, patch::Link::Mod { source: c, target: d, .. }) if a == c && b == d));
+                        let cands: Vec<(String, MapPick)> = patch_map::candidates(&app, row, &m.book.patches[tab], &m.ports).into_iter().filter(|(_, l)| !have(l)).map(|(label, l)| (label, MapPick::Replace(li, l))).collect();
+                        m.choices_title = format!("{} \u{B7} {} \u{B7} SWAP THE SOURCE", app.to_uppercase(), row.label.to_uppercase());
+                        m.choices = cands;
+                        continue;
+                    }
+                    MapPick::Replace(old, link) => {
+                        let before = m.book.patches[tab].links.len();
+                        plug(m, tab, link, roles, apps, w);
+                        if m.book.patches[tab].links.len() > before { m.book.patches[tab].unlink(old, apps, w); m.status.clear(); }
+                        else if m.status.is_empty() { m.status = "That did not connect, so the old source stays.".into(); }
+                    }
                 }
                 let _ = m.book.save(tab);
             }
@@ -5070,7 +5279,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         let (route, route_kind) = m.ports.get(&b.app).map(|p| route_of(&b.app, p, patch, w)).unwrap_or_default();
         let (sx, sy) = view.to_screen(b.x, b.y);
         let c = compat.as_ref().and_then(|c| c.get(bi)).copied().unwrap_or_default();
-        let mods = patch.links.iter().filter(|l| matches!(l, patch::Link::Mod { target, .. } if crate::modbus::split_name(target).0 == b.app)).count() as i32;
+        let mods = patch.links.iter().filter(|l| matches!(l, patch::Link::Mod { target, .. } if crate::patch::owner_of(target) == b.app)).count() as i32;
         MapBox { name: b.app.as_str().into(), x: sx, y: sy, sel: m.zoom.as_deref() == Some(b.app.as_str()) || m.sel.as_deref() == Some(b.app.as_str()), hl_in: mask(c.in_ok), hl_out: mask(c.out_ok), dim: compat.is_some() && !c.is_sel && !c.any(), mods, focus: m.zoom.is_none() && patch.boxes.get(m.fbox).is_some_and(|f| f.app == b.app), ins: mask(i), outs: mask(o), sub: m.cats.get(&b.app).cloned().unwrap_or_default().into(), route: route.into(), route_kind }
     }).collect();
     if m.boxes.row_count() != want.len() {
@@ -5192,8 +5401,9 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         for (i, v) in want.into_iter().enumerate() { if m.cable_model.row_data(i).as_ref() != Some(&v) { m.cable_model.set_row_data(i, v); } }
     }
     if m.cables_key.is_empty() { ui.set_map_cables(m.cable_model.clone().into()); m.cables_key = "set".into(); }
-    match &m.zoom {
+    match m.zoom.clone() {
         Some(app) => {
+            let app = app.as_str();
             ui.set_map_zoom_title(app.to_uppercase().into());
             let mut rows = m.ports.get(app).map(|p| patch_map::zoom_rows(app, p, patch)).unwrap_or_default();
             // An audio output with no cable goes to the Mixer (if its channel is open): say so.
@@ -5205,18 +5415,90 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                     }
                 }
             }
-            let key = format!("{:?}", rows.iter().map(|r| (&r.label, &r.value, r.linked, r.input)).collect::<Vec<_>>()) + &m.frow.to_string();
-            if key != m.rows_key {
-                let mut v: Vec<MapRow> = rows.iter().map(|r| MapRow { kind: r.kind as i32, input: r.input, label: r.label.as_str().into(), value: r.value.as_str().into(), linked: r.linked, focus: false, sub: r.sub.is_some() }).collect();
-                v.push(MapRow { kind: 2, input: false, label: "REMOVE FROM THIS PATCH".into(), value: "select".into(), linked: false, focus: false, sub: false });
-                let fr = m.frow.min(v.len() - 1);
-                if let Some(r) = v.get_mut(fr) { r.focus = true; }
-                set_model!(ui, get_map_zoom_rows, set_map_zoom_rows, v);
-                m.rows_key = key;
+            let (slots, others) = patch_map::detail_layout(&rows, m.other_open);
+            m.frow = m.frow.min(slots.len().saturating_sub(1));
+            // The real signal driving each patched dial, once per frame, into a fixed ring (the mini waveform);
+            // the level bar is the value now arriving at the input (after depth and stacking).
+            let mut live: Vec<(String, f32)> = Vec::new();
+            for r in rows.iter().filter(|r| r.input && r.sub.is_none() && r.kind == patch_map::Kind::Mod) {
+                let v = w.modbus.index_of(&r.full).and_then(|i| w.modbus.peek(i)).unwrap_or(0.0);
+                if r.linked { m.traces.entry(r.full.clone()).or_default().feed(dt, v); }
+                live.push((r.full.clone(), v));
             }
+            m.traces.retain(|k, _| rows.iter().any(|r| r.linked && r.input && r.sub.is_none() && &r.full == k));
+            let mut v: Vec<MapRow> = Vec::with_capacity(slots.len());
+            for (vi, sl) in slots.iter().enumerate() {
+                let mut row = MapRow { kind: 2, input: false, label: "".into(), value: "".into(), linked: false, focus: vi == m.frow, sub: false, col: sl.col as i32, y: sl.y, h: sl.h, source: "".into(), level: 0.0, wave: "".into(), wstyle: 0, wdim: false, unit: "".into() };
+                match sl.item {
+                    patch_map::DetailItem::Row(i) => {
+                        let r = &rows[i];
+                        let (peer, n) = patch_map::row_peer(patch, r);
+                        let more = if n > 1 { format!(" +{}", n - 1) } else { String::new() };
+                        row.kind = r.kind as i32;
+                        row.input = r.input;
+                        row.label = r.label.to_uppercase().into();
+                        row.linked = r.linked;
+                        if r.input {
+                            row.source = format!("{peer}{more}").into();
+                            row.value = if n > 1 { format!("\u{D7}{n}").into() } else { "".into() };
+                            row.level = if r.linked { live.iter().find(|(k, _)| *k == r.full).map_or(0.0, |(_, v)| v.abs().min(1.0)) } else { 0.0 };
+                            // The live signal of the line (only the main inputs of the box have room for one).
+                            let sig = if sl.col != 0 {
+                                None
+                            } else if !r.linked {
+                                Some(Live::flat("NOTHING PATCHED", true))
+                            } else {
+                                match r.kind {
+                                    patch_map::Kind::Mod => m.traces.get(&r.full).map(|t| {
+                                        if patch_map::is_gate(&r.label, true) {
+                                            Live { wave: t.step_path(patch_map::WAVE_W, patch_map::WAVE_H), style: patch_map::WAVE_STEPS, dim: false, unit: "GATE".into(), level: 0.0 }
+                                        } else {
+                                            let (lo, hi) = t.range();
+                                            let unit = if t.len() >= 2 { format!("{} {lo:.2}..{hi:.2}", patch_map::cv_unit(&r.label)) } else { String::new() };
+                                            Live { wave: t.path(patch_map::WAVE_W, patch_map::WAVE_H), style: patch_map::WAVE_LINE, dim: false, unit, level: 0.0 }
+                                        }
+                                    }),
+                                    // Audio in: what the app on the wire renders.
+                                    patch_map::Kind::Audio => Some(m.lanes.audio(w, &peer, dt, false)),
+                                    patch_map::Kind::Notes => Some(m.lanes.notes(w, app, m.ports.get(app).unwrap_or(&Default::default()), true, dt, false)),
+                                }
+                            };
+                            if let Some(g) = sig {
+                                if r.kind == patch_map::Kind::Audio { row.level = g.level; }
+                                row.wave = g.wave.into(); row.wstyle = g.style; row.wdim = g.dim; row.unit = g.unit.into();
+                            }
+                        } else {
+                            row.value = if r.linked { format!("{peer}{more}") } else { r.value.clone() }.into();
+                            // The live signal this port sends: real whether or not a cable takes it (dimmer when none does).
+                            let g = match r.kind {
+                                patch_map::Kind::Audio => m.lanes.audio(w, app, dt, !r.linked && r.value != "Mixer"),
+                                patch_map::Kind::Mod => m.lanes.cv_out(w, r, dt),
+                                patch_map::Kind::Notes => m.lanes.notes(w, app, m.ports.get(app).unwrap_or(&Default::default()), false, dt, !r.linked),
+                            };
+                            row.level = g.level;
+                            row.wave = g.wave.into(); row.wstyle = g.style; row.wdim = g.dim; row.unit = g.unit.into();
+                        }
+                    }
+                    patch_map::DetailItem::Other => {
+                        row.label = format!("+ OTHER INPUTS ({others})").into();
+                        row.value = if m.other_open { "CLOSE \u{25B4}" } else { "OPEN \u{25BE}" }.into();
+                    }
+                    patch_map::DetailItem::Remove => { row.label = "REMOVE FROM THIS PATCH".into(); }
+                }
+                v.push(row);
+            }
+            if let Some(sl) = slots.get(m.frow) { ui.set_map_zoom_focus_y(sl.y); ui.set_map_zoom_focus_h(sl.h); ui.set_map_zoom_focus_col(sl.col as i32); }
+            m.detail = slots;
+            set_model!(ui, get_map_zoom_rows, set_map_zoom_rows, v);
+            // The box's first setting (its engine, mode ...) in the header, read from the app itself.
+            let head = apps.iter().find(|(n, _)| n == app).and_then(|(_, a)| a.instrument_settings().into_iter().next()).map(|s| format!("{} \u{B7} {}", s.label.to_uppercase(), s.value.to_uppercase())).unwrap_or_default();
+            ui.set_map_zoom_sub(head.into());
+            let mini: Vec<MapMini> = patch_map::minimap(patch, app, 100.0, 42.0).iter().map(|b| MapMini { x: b.x, y: b.y, w: b.w, h: b.h, on: b.on }).collect();
+            set_model!(ui, get_map_zoom_mini, set_map_zoom_mini, mini);
         }
-        None => { ui.set_map_zoom_title("".into()); m.rows_key.clear(); }
+        None => { ui.set_map_zoom_title("".into()); m.detail.clear(); m.traces.clear(); m.lanes.clear(); }
     }
+    m.rows_key.clear();
     ui.set_map_zoom_focus(m.frow as i32);
     ui.set_map_selecting(m.sel.is_some());
     // The Add palette.
@@ -5261,6 +5543,8 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         None => ui.set_map_bus_open(false),
     }
     if m.palette.is_some() { f2 = "\u{2014}".into(); f3 = "\u{2014}".into(); }
+    else if m.zoom.is_some() && m.bus.is_none() { f2 = "SETTINGS".into(); f3 = "LINK".into(); }
+    ui.set_map_f1(if m.zoom.is_some() && m.palette.is_none() && m.bus.is_none() { "MAP" } else { "BACK" }.into());
     ui.set_map_f2(f2.as_str().into());
     ui.set_map_f3(f3.as_str().into());
     ui.set_map_choices_title(m.choices_title.as_str().into());
@@ -5278,7 +5562,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         else if m.bus.as_ref().is_some_and(|b| b.wired) { "\u{2191}\u{2193} CABLE \u{B7} \u{25C0}\u{25B6} DEPTH \u{B7} SELECT INVERT \u{B7} L1+SELECT REMOVE \u{B7} HOME BACK" }
         else if m.bus.is_some() { "\u{2191}\u{2193} MOVE \u{B7} \u{25C0}\u{25B6} OTHER LIST \u{B7} SELECT TICK \u{B7} L1+SELECT CLEAR \u{B7} HOME BACK" }
         else if m.pinned && m.zoom.is_none() { "ARROWS MOVE \u{B7} SELECT CONNECT HERE \u{B7} L1+SELECT LET GO \u{B7} EDGE: NEXT PATCH" }
-        else if m.zoom.is_some() { "\u{2191}\u{2193} PORT \u{B7} SELECT PLUG \u{B7} \u{25C0} UNPLUG \u{B7} \u{25B6} OPEN APP \u{B7} HOME BACK" }
+        else if m.zoom.is_some() { "\u{25B2}\u{25BC} PORT \u{B7} SELECT RE-ROUTE \u{B7} \u{25C0} UNLINK \u{B7} \u{25B6} APP \u{B7} L1 R1 BOX \u{B7} BACK MAP" }
         else if !cables.is_empty() { "ARROWS MOVE \u{B7} SELECT PORTS \u{B7} BACK WIRES \u{B7} L1 R1 ZOOM \u{B7} EDGE: NEXT PATCH" }
         else { "ARROWS MOVE \u{B7} SELECT PORTS \u{B7} L1 R1 ZOOM \u{B7} STICK CLICK FIT \u{B7} EDGE: NEXT PATCH" }.into());
 }
@@ -5307,8 +5591,8 @@ fn wire_map(ui: &LiveHomeScreen, mapui: &Rc<RefCell<MapUi>>) {
     let m = Rc::clone(mapui); ui.on_map_zoom_fit(move || m.borrow_mut().pending.push(MapEvent::Fit));
     let m = Rc::clone(mapui); ui.on_map_resized(move |w, h| m.borrow_mut().canvas = (w, h));
     let m = Rc::clone(mapui); ui.on_map_zoom_back(move || m.borrow_mut().pending.push(MapEvent::Back));
-    let m = Rc::clone(mapui); ui.on_map_row_tapped(move |i| m.borrow_mut().pending.push(MapEvent::Row(i.max(0) as usize)));
-    let m = Rc::clone(mapui); ui.on_map_row_held(move |i| m.borrow_mut().pending.push(MapEvent::RowHold(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_row_tapped(move |i| m.borrow_mut().pending.push(MapEvent::DRow(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_row_held(move |i| m.borrow_mut().pending.push(MapEvent::DHold(i.max(0) as usize)));
     let m = Rc::clone(mapui); ui.on_map_choice_picked(move |i| m.borrow_mut().pending.push(MapEvent::Choice(i.max(0) as usize)));
     let m = Rc::clone(mapui); ui.on_map_choices_cancel(move || m.borrow_mut().pending.push(MapEvent::Cancel));
     let m = Rc::clone(mapui); ui.on_map_wire_delete(move |i| m.borrow_mut().pending.push(MapEvent::WireDelete(i.max(0) as usize)));
@@ -7132,11 +7416,17 @@ mod key_target_preview;
 mod bebot_preview;
 #[path = "slint_common/chop_preview.rs"]
 mod chop_preview;
+#[path = "slint_common/map_stress.rs"]
+mod map_stress;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--render-chop") {
         chop_preview::render(args.get(2).expect("usage: --render-chop OUTPUT_DIRECTORY"));
+        return;
+    }
+    if args.get(1).map(String::as_str) == Some("--render-map-stress") {
+        map_stress::render(args.get(2).expect("usage: --render-map-stress OUTPUT_DIRECTORY"));
         return;
     }
     if args.get(1).map(String::as_str) == Some("--render-display") {

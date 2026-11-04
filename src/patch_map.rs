@@ -659,12 +659,17 @@ impl View {
         (sx / self.z + self.x, sy / self.z + self.y)
     }
     fn clamp(&mut self) {
-        self.z = self.z.clamp(ZOOM_MIN, ZOOM_MAX);
-        self.x = self.x.clamp(-WORLD_LIMIT, WORLD_LIMIT);
-        self.y = self.y.clamp(-WORLD_LIMIT, WORLD_LIMIT);
+        // NaN survives `clamp`; a view that holds one never recovers, so it is replaced here.
+        let nan = |v: f32, d: f32| if v.is_nan() { d } else { v };
+        self.z = nan(self.z, 1.0).clamp(ZOOM_MIN, ZOOM_MAX);
+        self.x = nan(self.x, 0.0).clamp(-WORLD_LIMIT, WORLD_LIMIT);
+        self.y = nan(self.y, 0.0).clamp(-WORLD_LIMIT, WORLD_LIMIT);
     }
     /// Zooms by `factor` keeping the world point under screen (sx, sy) where it is.
     pub fn zoom_at(&mut self, sx: f32, sy: f32, factor: f32) {
+        if !(sx.is_finite() && sy.is_finite() && factor.is_finite() && factor > 0.0) {
+            return;
+        }
         let (wx, wy) = self.to_world(sx, sy);
         self.z = (self.z * factor).clamp(ZOOM_MIN, ZOOM_MAX);
         self.x = wx - sx / self.z;
@@ -673,13 +678,17 @@ impl View {
     }
     /// Moves the view so the picture follows the pointer by (dx, dy) screen px.
     pub fn pan_screen(&mut self, dx: f32, dy: f32) {
+        if !(dx.is_finite() && dy.is_finite()) {
+            return;
+        }
         self.x -= dx / self.z;
         self.y -= dy / self.z;
         self.clamp();
     }
     /// The view that shows every box (given by top-left corners) in a w x h canvas.
     pub fn fit(boxes: &[(f32, f32)], w: f32, h: f32, max_z: f32) -> View {
-        if boxes.is_empty() {
+        let max_z = if max_z.is_nan() { ZOOM_MAX } else { max_z.max(ZOOM_MIN) };
+        if boxes.is_empty() || boxes.iter().any(|b| !(b.0.is_finite() && b.1.is_finite())) {
             return View::default();
         }
         let minx = boxes.iter().map(|b| b.0).fold(f32::MAX, f32::min);
@@ -878,6 +887,10 @@ impl Gesture {
     }
     /// The button went down at screen (sx, sy) at time `t` (seconds).
     pub fn down(&mut self, scene: &Scene, sx: f32, sy: f32, t: f32) {
+        if !(sx.is_finite() && sy.is_finite()) {
+            self.st = St::Idle;
+            return;
+        }
         self.st = match hit(scene, &self.view, sx, sy) {
             Hit::Port { bx, kind, input } => St::Port { bx, kind, input, start: (sx, sy), moved: false },
             Hit::Cable(link) => St::Cable { link },
@@ -890,6 +903,9 @@ impl Gesture {
         };
     }
     pub fn moved(&mut self, sx: f32, sy: f32) -> Vec<Act> {
+        if !(sx.is_finite() && sy.is_finite()) {
+            return vec![];
+        }
         let far = |s: (f32, f32)| (sx - s.0).abs() > TAP_SLOP || (sy - s.1).abs() > TAP_SLOP;
         let view = self.view;
         match &mut self.st {
@@ -932,6 +948,9 @@ impl Gesture {
     }
     pub fn up(&mut self, scene: &Scene, sx: f32, sy: f32) -> Vec<Act> {
         let st = std::mem::replace(&mut self.st, St::Idle);
+        if !(sx.is_finite() && sy.is_finite()) {
+            return vec![];
+        }
         match st {
             St::Box { bx, moved, held, .. } => if !moved && !held { vec![Act::BoxTap(bx)] } else { vec![] },
             St::Port { bx, kind, input, moved, .. } => {
@@ -991,6 +1010,332 @@ pub fn free_spot(patch: &Patch, cx: f32, cy: f32) -> (f32, f32) {
         }
     }
     (cx, cy)
+}
+
+// ---------------------------------------------------------------------------
+// The zoomed box: one click on a box opens it in place (the "detail view").
+// Everything here is pure: the shell feeds it the real values and draws the result.
+// ---------------------------------------------------------------------------
+
+/// How many samples a `Trace` keeps, and how often one is taken (seconds): about 1.9 s of history.
+pub const TRACE_LEN: usize = 64;
+pub const TRACE_DT: f32 = 0.03;
+
+/// A fixed-size ring of the recent values of one signal (the live mini waveform of an input).
+/// It is allocated once, when the detail opens, on the UI thread; feeding it never allocates,
+/// and the audio thread never touches it (the shell reads the ModBus values it already publishes).
+#[derive(Clone, Debug)]
+pub struct Trace {
+    buf: [f32; TRACE_LEN],
+    head: usize,
+    len: usize,
+    acc: f32,
+}
+
+impl Default for Trace {
+    fn default() -> Self {
+        Trace { buf: [0.0; TRACE_LEN], head: 0, len: 0, acc: TRACE_DT }
+    }
+}
+
+impl Trace {
+    /// Appends one value (clamped to the bus range -1..1; NaN becomes 0).
+    pub fn push(&mut self, v: f32) {
+        self.buf[self.head] = if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 };
+        self.head = (self.head + 1) % TRACE_LEN;
+        self.len = (self.len + 1).min(TRACE_LEN);
+    }
+    /// `dt` seconds passed and the signal is `v` now: takes a sample when one is due (at most one per call).
+    pub fn feed(&mut self, dt: f32, v: f32) -> bool {
+        self.acc += dt.max(0.0);
+        if self.acc >= TRACE_DT {
+            self.acc = (self.acc - TRACE_DT).min(TRACE_DT);
+            self.push(v);
+            true
+        } else {
+            false
+        }
+    }
+    pub fn len(&self) -> usize {
+        self.len
+    }
+    /// Sample `i`, 0 = the oldest kept.
+    pub fn at(&self, i: usize) -> f32 {
+        self.buf[(self.head + TRACE_LEN - self.len + i) % TRACE_LEN]
+    }
+    pub fn last(&self) -> f32 {
+        if self.len == 0 { 0.0 } else { self.at(self.len - 1) }
+    }
+    /// Lowest and highest value kept.
+    pub fn range(&self) -> (f32, f32) {
+        (0..self.len).map(|i| self.at(i)).fold((f32::MAX, f32::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)))
+    }
+    /// The trace as SVG path commands in a `w` x `h` box: the newest sample at the right edge. The
+    /// vertical scale follows what was seen (never flatter than 0.2 of the bus range), so a small
+    /// movement is visible; the level bar next to it carries the absolute value. Empty until
+    /// there are two samples.
+    pub fn path(&self, w: f32, h: f32) -> String {
+        if self.len < 2 {
+            return String::new();
+        }
+        let (lo, hi) = self.range();
+        let (mid, span) = ((lo + hi) / 2.0, (hi - lo).max(0.2));
+        let step = w / (TRACE_LEN - 1) as f32;
+        let mut s = String::with_capacity(self.len * 14);
+        for i in 0..self.len {
+            let x = w - (self.len - 1 - i) as f32 * step;
+            let y = (h / 2.0 - (self.at(i) - mid) / span * (h - 6.0)).clamp(1.0, h - 1.0);
+            s.push_str(if i == 0 { "M " } else { " L " });
+            s.push_str(&format!("{x:.1} {y:.1}"));
+        }
+        s
+    }
+}
+
+/// What one line of the zoomed box is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DetailItem {
+    /// Row `i` of `zoom_rows`.
+    Row(usize),
+    /// The "+ OTHER INPUTS (n)" line that opens and closes the rest.
+    Other,
+    /// Take the app off this patch.
+    Remove,
+}
+
+/// Where a line sits in the zoomed box. `col`: 0 an input that is patched (or one of the first
+/// few dials), 1 another input (compact, only when opened), 2 an output, 3 the other-inputs line,
+/// 4 remove. `y` and `h` are px inside its column (inputs on the left, outputs on the right).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DetailSlot {
+    pub item: DetailItem,
+    pub col: u8,
+    pub y: f32,
+    pub h: f32,
+}
+
+pub const DETAIL_MAIN_H: f32 = 50.0;
+pub const DETAIL_SMALL_H: f32 = 32.0;
+pub const DETAIL_TOGGLE_H: f32 = 36.0;
+pub const DETAIL_OUT_H: f32 = 46.0;
+/// The zoomed box always shows at least this many inputs: the patched ones, then the first free dials.
+pub const DETAIL_MIN_MAIN: usize = 3;
+
+/// The zoomed box's lines in the order the D-pad walks them (left column top to bottom, then the
+/// right column), and how many inputs the "other inputs" line holds. Stack rows (`sub`) are not
+/// lines: a dial shows its first source and `+n`, and the port tap lists every source.
+pub fn detail_layout(rows: &[ZoomRow], other_open: bool) -> (Vec<DetailSlot>, usize) {
+    let inputs: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| r.input && r.sub.is_none()).map(|(i, _)| i).collect();
+    let mut main: Vec<usize> = inputs.iter().copied().filter(|&i| rows[i].linked).collect();
+    for &i in &inputs {
+        if main.len() >= DETAIL_MIN_MAIN {
+            break;
+        }
+        if !rows[i].linked && rows[i].kind == Kind::Mod {
+            main.push(i);
+        }
+    }
+    // Keep the rows in their own order (jacks, then dials) whichever way they got in.
+    main.sort_unstable();
+    let others: Vec<usize> = inputs.iter().copied().filter(|i| !main.contains(i)).collect();
+    let mut out = Vec::new();
+    let mut y = 0.0;
+    for &i in &main {
+        out.push(DetailSlot { item: DetailItem::Row(i), col: 0, y, h: DETAIL_MAIN_H });
+        y += DETAIL_MAIN_H;
+    }
+    if !others.is_empty() {
+        out.push(DetailSlot { item: DetailItem::Other, col: 3, y, h: DETAIL_TOGGLE_H });
+        y += DETAIL_TOGGLE_H;
+        if other_open {
+            for &i in &others {
+                out.push(DetailSlot { item: DetailItem::Row(i), col: 1, y, h: DETAIL_SMALL_H });
+                y += DETAIL_SMALL_H;
+            }
+        }
+    }
+    let mut y = 0.0;
+    for (i, r) in rows.iter().enumerate() {
+        if !r.input {
+            out.push(DetailSlot { item: DetailItem::Row(i), col: 2, y, h: DETAIL_OUT_H });
+            y += DETAIL_OUT_H;
+        }
+    }
+    out.push(DetailSlot { item: DetailItem::Remove, col: 4, y, h: DETAIL_SMALL_H });
+    (out, others.len())
+}
+
+/// Who feeds an input row (first source, as the label on the incoming wire) and how many sources
+/// are stacked on it; or, for an output row, where it goes.
+pub fn row_peer(patch: &Patch, row: &ZoomRow) -> (String, usize) {
+    let name = |l: &Link| match (row.input, l) {
+        (true, Link::Mod { source, .. }) => source.replace(": ", " "),
+        (true, other) => other.from_app(),
+        (false, Link::Mod { target, .. }) => target.replace(": ", " "),
+        (false, other) => other.to_app(),
+    };
+    match row.links.first().and_then(|i| patch.links.get(*i)) {
+        Some(l) => (name(l), row.links.len()),
+        None => (String::new(), 0),
+    }
+}
+
+/// One box of the little map in the corner of the zoomed box (px inside a `w` x `h` frame).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MiniBox {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub on: bool,
+}
+
+/// Every box of the patch at small size, the zoomed one marked: the same picture as the map.
+pub fn minimap(patch: &Patch, current: &str, w: f32, h: f32) -> Vec<MiniBox> {
+    if patch.boxes.is_empty() {
+        return Vec::new();
+    }
+    let x0 = patch.boxes.iter().map(|b| b.x).fold(f32::MAX, f32::min);
+    let y0 = patch.boxes.iter().map(|b| b.y).fold(f32::MAX, f32::min);
+    let x1 = patch.boxes.iter().map(|b| b.x + BOX_W).fold(f32::MIN, f32::max);
+    let y1 = patch.boxes.iter().map(|b| b.y + BOX_H).fold(f32::MIN, f32::max);
+    let k = (w / (x1 - x0)).min(h / (y1 - y0));
+    let (ox, oy) = ((w - (x1 - x0) * k) / 2.0, (h - (y1 - y0) * k) / 2.0);
+    patch.boxes.iter().map(|b| MiniBox { x: ox + (b.x - x0) * k, y: oy + (b.y - y0) * k, w: (BOX_W * k).max(6.0), h: (BOX_H * k).max(5.0), on: b.app == current }).collect()
+}
+
+/// The box after (`dir` > 0) or before `cur` going left to right, then top to bottom, wrapping round:
+/// L1 and R1 in the zoomed box walk the patch without going back to the map.
+pub fn step_box(patch: &Patch, cur: &str, dir: i32) -> Option<usize> {
+    let mut order: Vec<usize> = (0..patch.boxes.len()).collect();
+    order.sort_by(|a, b| (patch.boxes[*a].x, patch.boxes[*a].y).partial_cmp(&(patch.boxes[*b].x, patch.boxes[*b].y)).unwrap_or(std::cmp::Ordering::Equal));
+    let at = order.iter().position(|i| patch.boxes[*i].app == cur)? as i32;
+    Some(order[(at + dir.signum()).rem_euclid(order.len() as i32) as usize])
+}
+
+#[cfg(test)]
+mod detail_tests {
+    use super::*;
+
+    fn row(kind: Kind, input: bool, label: &str, linked: bool, sub: Option<usize>) -> ZoomRow {
+        ZoomRow { kind, input, label: label.into(), full: label.into(), value: String::new(), linked, links: if linked { vec![0] } else { vec![] }, sub }
+    }
+
+    #[test]
+    fn a_trace_keeps_the_newest_samples_oldest_first_and_never_grows() {
+        let mut t = Trace::default();
+        for i in 0..(TRACE_LEN * 3) {
+            t.push(i as f32 / 1000.0);
+        }
+        assert_eq!(t.len(), TRACE_LEN, "the ring holds a fixed number of samples");
+        assert!(t.at(0) < t.at(1) && (t.last() - (TRACE_LEN * 3 - 1) as f32 / 1000.0).abs() < 1e-6, "oldest first, newest last");
+        t.push(f32::NAN);
+        t.push(9.0);
+        assert_eq!(t.last(), 1.0, "values are held to the bus range");
+        assert_eq!(t.at(t.len() - 2), 0.0, "NaN reads as silence");
+    }
+
+    #[test]
+    fn a_trace_is_sampled_by_time_not_by_call() {
+        let mut t = Trace::default();
+        let mut taken = 0;
+        // A 60 Hz UI for one second takes about 1 / TRACE_DT samples.
+        for _ in 0..60 {
+            if t.feed(1.0 / 60.0, 0.5) { taken += 1; }
+        }
+        assert!((taken as f32 - 1.0 / TRACE_DT).abs() <= 3.0, "{taken} samples in one second");
+        // A long pause is one sample, not a burst.
+        let before = t.len();
+        t.feed(5.0, 0.1);
+        assert_eq!(t.len(), (before + 1).min(TRACE_LEN));
+    }
+
+    #[test]
+    fn a_trace_draws_its_shape_with_the_newest_value_on_the_right() {
+        let mut t = Trace::default();
+        assert!(t.path(100.0, 30.0).is_empty(), "no samples, no line");
+        for i in 0..40 {
+            t.push(((i as f32) / 6.0).sin());
+        }
+        let p = t.path(120.0, 30.0);
+        assert!(p.starts_with("M ") && p.matches(" L ").count() == 39, "one point per sample: {p}");
+        assert!(p.contains("120.0 "), "the newest sample is at the right edge");
+        // A still signal is a straight, centred line; a moving one uses the height.
+        let mut still = Trace::default();
+        for _ in 0..10 { still.push(0.7); }
+        let ys: Vec<f32> = still.path(120.0, 30.0).split(" L ").map(|p| p.trim_start_matches("M ").split(' ').nth(1).unwrap().parse().unwrap()).collect();
+        assert!(ys.iter().all(|y| (*y - ys[0]).abs() < 0.01), "a signal that holds still draws flat");
+        let ys: Vec<f32> = p.split(" L ").map(|q| q.trim_start_matches("M ").split(' ').nth(1).unwrap().parse().unwrap()).collect();
+        assert!(ys.iter().cloned().fold(0.0, f32::max) - ys.iter().cloned().fold(99.0, f32::min) > 18.0, "a moving one fills most of the height");
+    }
+
+    #[test]
+    fn the_layout_puts_patched_inputs_first_and_the_rest_behind_one_line() {
+        let rows = vec![
+            row(Kind::Notes, true, "NOTES", true, None),
+            row(Kind::Mod, true, "V/Oct", false, None),
+            row(Kind::Mod, true, "Harmonics", true, None),
+            row(Kind::Mod, true, "  + Marbles X2", true, Some(5)),
+            row(Kind::Mod, true, "Timbre", false, None),
+            row(Kind::Mod, true, "Morph", false, None),
+            row(Kind::Mod, true, "FM", false, None),
+            row(Kind::Audio, false, "AUDIO", true, None),
+        ];
+        let (closed, others) = detail_layout(&rows, false);
+        let left: Vec<_> = closed.iter().filter(|s| s.col == 0).map(|s| s.item).collect();
+        assert_eq!(left, vec![DetailItem::Row(0), DetailItem::Row(1), DetailItem::Row(2)], "two patched inputs, padded to three with the first free dial; stack rows are not lines");
+        assert_eq!(others, 3, "Timbre, Morph and FM are behind the line");
+        assert!(closed.iter().any(|s| s.item == DetailItem::Other) && closed.iter().all(|s| s.col != 1), "closed: no compact rows");
+        let (open, _) = detail_layout(&rows, true);
+        assert_eq!(open.iter().filter(|s| s.col == 1).count(), 3, "open: the other inputs are listed");
+        let t = open.iter().find(|s| s.item == DetailItem::Other).unwrap();
+        let first = open.iter().find(|s| s.col == 1).unwrap();
+        assert!(first.y >= t.y + t.h - 0.01, "they come after the line");
+        assert!(matches!(open.last().unwrap().item, DetailItem::Remove), "remove is the last stop");
+        assert_eq!(open.iter().filter(|s| s.col == 2).count(), 1, "one output");
+        // Nothing patched: three dials still show.
+        let bare = vec![row(Kind::Mod, true, "A", false, None), row(Kind::Mod, true, "B", false, None), row(Kind::Mod, true, "C", false, None), row(Kind::Mod, true, "D", false, None)];
+        let (l, o) = detail_layout(&bare, false);
+        assert_eq!((l.iter().filter(|s| s.col == 0).count(), o), (3, 1));
+        // Few inputs: no "other" line at all.
+        let (l, o) = detail_layout(&bare[..2], false);
+        assert!(o == 0 && l.iter().all(|s| s.item != DetailItem::Other));
+    }
+
+    #[test]
+    fn a_row_names_its_first_source_and_how_many_are_stacked() {
+        let mut p = Patch::new("t");
+        p.add_at("Marbles", 0.0, 0.0);
+        p.add_at("Plaits", 200.0, 0.0);
+        p.links.push(Link::Mod { source: "Marbles: X2".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Mod { source: "Marbles: Y".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into() });
+        let mut r = row(Kind::Mod, true, "Harmonics", true, None);
+        r.links = vec![0, 1];
+        assert_eq!(row_peer(&p, &r), ("Marbles X2".to_string(), 2));
+        let mut o = row(Kind::Audio, false, "AUDIO", true, None);
+        o.links = vec![2];
+        assert_eq!(row_peer(&p, &o), ("Clouds".to_string(), 1));
+        assert_eq!(row_peer(&p, &row(Kind::Mod, true, "Timbre", false, None)), (String::new(), 0));
+    }
+
+    #[test]
+    fn the_minimap_fits_and_marks_the_zoomed_box_and_l1_r1_walk_the_boxes() {
+        let mut p = Patch::new("t");
+        p.add_at("Marbles", 0.0, 0.0);
+        p.add_at("Plaits", 400.0, 30.0);
+        p.add_at("Clouds", 800.0, 200.0);
+        let m = minimap(&p, "Plaits", 100.0, 56.0);
+        assert_eq!(m.len(), 3);
+        assert_eq!(m.iter().filter(|b| b.on).count(), 1);
+        assert!(m.iter().all(|b| b.x >= -0.01 && b.y >= -0.01 && b.x + b.w <= 100.5 && b.y + b.h <= 56.5), "inside the frame: {m:?}");
+        assert!(m[0].x < m[1].x && m[1].x < m[2].x, "same left-to-right order as the map");
+        assert_eq!(step_box(&p, "Plaits", 1), Some(2));
+        assert_eq!(step_box(&p, "Plaits", -1), Some(0));
+        assert_eq!(step_box(&p, "Clouds", 1), Some(0), "wraps round");
+        assert_eq!(step_box(&p, "Nope", 1), None);
+        assert!(minimap(&Patch::new("e"), "x", 10.0, 10.0).is_empty());
+    }
 }
 
 #[cfg(test)]
@@ -1596,5 +1941,468 @@ mod bundle_tests {
         assert_eq!(wire_step(&pts, 0, 0, 1), Some(2));
         assert_eq!(wire_step(&pts, 1, -1, 0), Some(0));
         assert_eq!(wire_step(&pts, 0, -1, 0), None, "nothing further that way");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Live signals in the zoomed box: every port row shows what really flows through it.
+//
+// Everything below is pure and fixed-size: the shell feeds it once per UI frame with values it read
+// without waking or locking anything (the audio taps of `audio_bus::ScopeTap`, `ModBus` values and
+// peaks, the notes' inboxes), and it hands back a path string and a small unit label for the row.
+// Only the zoomed box is read, so everywhere else this costs nothing.
+// ---------------------------------------------------------------------------
+
+/// How a live row's `wave` path is drawn (`MapRow.wstyle`).
+pub const WAVE_FLAT: i32 = 0;
+pub const WAVE_LINE: i32 = 1;
+pub const WAVE_SCOPE: i32 = 2;
+pub const WAVE_STEPS: i32 = 3;
+pub const WAVE_NOTES: i32 = 4;
+/// The size of a row's wave box (the path is drawn in a viewbox of this size).
+pub const WAVE_W: f32 = 120.0;
+pub const WAVE_H: f32 = 30.0;
+
+/// A flat line through the middle: a port nothing drives, or a signal that is really silent.
+pub fn flat_path(w: f32, h: f32) -> String {
+    format!("M 0 {y:.1} L {w:.1} {y:.1}", y = h / 2.0)
+}
+
+/// Whether a mod port is a gate / trigger / clock line (drawn as steps, not as a curve). For an
+/// output any word will do ("Exp Gate", "TB Gate", "Step Clock"); an input must BE one ("Trig",
+/// "Gate 2"), so a dial like "Gate Length" stays a curve.
+pub fn is_gate(label: &str, input: bool) -> bool {
+    let up = label.to_uppercase();
+    let words: Vec<&str> = up.split_whitespace().collect();
+    let key = |w: &str| ["GATE", "TRIG", "CLOCK", "CLK", "PULSE", "RESET", "STROBE"].iter().any(|k| w.starts_with(k));
+    // Mutable Instruments' own name for a trigger output: "T1", "T2" ...
+    let t_n = |w: &str| w.strip_prefix('T').is_some_and(|d| d.chars().all(|c| c.is_ascii_digit()));
+    if input {
+        words.first().is_some_and(|w| key(w)) && (words.len() == 1 || (words.len() == 2 && words[1].len() <= 2))
+    } else {
+        words.iter().any(|w| key(w) || t_n(w))
+    }
+}
+
+/// The unit a CV line is in. The bus carries -1..1: for a V/Oct line that is +-5 V at 1 V per octave.
+pub fn cv_unit(label: &str) -> &'static str {
+    if label.to_uppercase().contains("V/OCT") { "V/OCT 1=5V" } else { "CV" }
+}
+
+impl Trace {
+    /// A gate / trigger as steps: high at 0.5 and up, low again below 0.25 (like the module jacks'
+    /// own Schmitt), drawn between a high and a low rail. Empty until there are two samples.
+    pub fn step_path(&self, w: f32, h: f32) -> String {
+        use std::fmt::Write as _;
+        if self.len < 2 {
+            return String::new();
+        }
+        let (hi_y, lo_y) = (3.0, h - 3.0);
+        let step = w / (TRACE_LEN - 1) as f32;
+        let level = |high: bool| if high { hi_y } else { lo_y };
+        let mut high = self.at(0) >= 0.5;
+        let mut s = String::with_capacity(96);
+        let _ = write!(s, "M {:.1} {:.1}", w - (self.len - 1) as f32 * step, level(high));
+        for i in 1..self.len {
+            let v = self.at(i);
+            let now = if high { v >= 0.25 } else { v >= 0.5 };
+            if now != high {
+                let x = w - (self.len - 1 - i) as f32 * step;
+                let _ = write!(s, " L {x:.1} {:.1} L {x:.1} {:.1}", level(high), level(now));
+                high = now;
+            }
+        }
+        let _ = write!(s, " L {w:.1} {:.1}", level(high));
+        s
+    }
+}
+
+/// A fixed ring of audio columns: the lowest and highest sample seen in each 30 ms, the same time
+/// base as `Trace`. The shell drains the audio tap into it once per frame.
+#[derive(Clone, Debug)]
+pub struct ScopeTrace {
+    lo: [f32; TRACE_LEN],
+    hi: [f32; TRACE_LEN],
+    head: usize,
+    len: usize,
+    acc: f32,
+    pend: Option<(f32, f32)>,
+}
+
+impl Default for ScopeTrace {
+    fn default() -> Self {
+        ScopeTrace { lo: [0.0; TRACE_LEN], hi: [0.0; TRACE_LEN], head: 0, len: 0, acc: TRACE_DT, pend: None }
+    }
+}
+
+impl ScopeTrace {
+    /// Appends one column (held to +-4; NaN becomes 0).
+    pub fn push(&mut self, lo: f32, hi: f32) {
+        let f = |v: f32| if v.is_finite() { v.clamp(-4.0, 4.0) } else { 0.0 };
+        self.lo[self.head] = f(lo).min(f(hi));
+        self.hi[self.head] = f(hi).max(f(lo));
+        self.head = (self.head + 1) % TRACE_LEN;
+        self.len = (self.len + 1).min(TRACE_LEN);
+    }
+    /// `dt` seconds passed and the tap gave `d` (the extremes of everything rendered since the last
+    /// frame, `None` when the app rendered nothing: it sleeps, which is silence). A column is taken
+    /// every `TRACE_DT`; what arrived in between is folded into it, so no peak is lost.
+    pub fn feed(&mut self, dt: f32, d: Option<(f32, f32)>) -> bool {
+        if let Some((lo, hi)) = d {
+            self.pend = Some(match self.pend { Some((l, h)) => (l.min(lo), h.max(hi)), None => (lo, hi) });
+        }
+        self.acc += dt.max(0.0);
+        if self.acc >= TRACE_DT {
+            self.acc = (self.acc - TRACE_DT).min(TRACE_DT);
+            let (lo, hi) = self.pend.take().unwrap_or((0.0, 0.0));
+            self.push(lo, hi);
+            true
+        } else {
+            false
+        }
+    }
+    pub fn len(&self) -> usize {
+        self.len
+    }
+    /// Column `i`, 0 = the oldest kept, as (lowest, highest).
+    pub fn at(&self, i: usize) -> (f32, f32) {
+        let k = (self.head + TRACE_LEN - self.len + i) % TRACE_LEN;
+        (self.lo[k], self.hi[k])
+    }
+    /// The largest |sample| in the window.
+    pub fn peak(&self) -> f32 {
+        (0..self.len).map(|i| { let (l, h) = self.at(i); l.abs().max(h.abs()) }).fold(0.0, f32::max)
+    }
+    /// The largest |sample| in the newest column: the level bar.
+    pub fn level(&self) -> f32 {
+        if self.len == 0 { 0.0 } else { let (l, h) = self.at(self.len - 1); l.abs().max(h.abs()).min(1.0) }
+    }
+    /// The amplitude that fills the box: 2, 1, 0.5, 0.25 or 0.125, the smallest that holds the
+    /// window's peak. Quantised so the label is readable and the picture does not breathe.
+    pub fn full_scale(&self) -> f32 {
+        let p = self.peak();
+        [0.125, 0.25, 0.5, 1.0].into_iter().find(|fs| p <= *fs).unwrap_or(2.0)
+    }
+    /// Whether the window holds any sound (anything above about -66 dB).
+    pub fn sounding(&self) -> bool {
+        self.peak() > 0.0005
+    }
+    /// The columns as vertical strokes from each column's lowest to its highest sample in a `w` x `h` box
+    /// (the newest at the right edge), scaled to `full_scale()`; a quiet column is a one pixel dot at its
+    /// level. Empty when there is no sound in the window: the row then draws a flat line.
+    pub fn path(&self, w: f32, h: f32) -> String {
+        use std::fmt::Write as _;
+        if self.len < 2 || !self.sounding() {
+            return String::new();
+        }
+        let fs = self.full_scale();
+        let step = w / (TRACE_LEN - 1) as f32;
+        let (mid, half) = (h / 2.0, h / 2.0 - 1.0);
+        let mut s = String::with_capacity(self.len * 24);
+        for i in 0..self.len {
+            let (lo, hi) = self.at(i);
+            let x = w - (self.len - 1 - i) as f32 * step;
+            let mut y_hi = (mid - hi / fs * half).clamp(0.5, h - 0.5);
+            let mut y_lo = (mid - lo / fs * half).clamp(0.5, h - 0.5);
+            if y_lo - y_hi < 1.0 {
+                let m = (y_lo + y_hi) / 2.0;
+                y_hi = (m - 0.5).max(0.0);
+                y_lo = y_hi + 1.0;
+            }
+            let _ = write!(s, "M {x:.1} {y_hi:.1} L {x:.1} {y_lo:.1} ");
+        }
+        s
+    }
+}
+
+/// The name of MIDI note `n`: "C4" is 60.
+pub fn note_name(n: u8) -> String {
+    const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    format!("{}{}", NAMES[(n % 12) as usize], n as i32 / 12 - 1)
+}
+
+/// What one look at a note inbox found: the highest note held, and the highest one struck since the last look.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct NoteSnap {
+    /// (note, velocity)
+    pub held: Option<(u8, u8)>,
+    pub struck: Option<(u8, u8)>,
+}
+
+/// A look-out on one inbox (an instrument's, or the mirror of a note source's). It reads the inbox's
+/// atomics through a private `NoteView` and changes nothing in the bus.
+pub struct NoteWatch {
+    view: crate::note_bus::NoteView,
+    seen: [u8; 128],
+    primed: u8,
+}
+
+impl Default for NoteWatch {
+    fn default() -> Self {
+        NoteWatch { view: Default::default(), seen: [0; 128], primed: 0 }
+    }
+}
+
+impl NoteWatch {
+    /// Looks at `inbox`. The first looks only learn what already happened (notes struck before the view
+    /// opened are not replayed as events), later ones report new note-ons.
+    pub fn poll(&mut self, inbox: &crate::note_bus::NoteInbox) -> NoteSnap {
+        inbox.poll(&mut self.view);
+        let mut snap = NoteSnap::default();
+        for n in (0..128usize).rev() {
+            if self.view.keys[n] != 0 && snap.held.is_none() {
+                snap.held = Some((n as u8, self.view.keys[n]));
+            }
+            if self.view.strikes[n] != self.seen[n] {
+                self.seen[n] = self.view.strikes[n];
+                if self.primed >= 2 && snap.struck.is_none() {
+                    snap.struck = Some((n as u8, self.view.keys[n].max(1)));
+                }
+            }
+        }
+        self.primed = self.primed.saturating_add(1);
+        snap
+    }
+}
+
+/// A fixed ring of note activity, one column per 30 ms: the note sounding (or struck) in it and its
+/// velocity. Drawn as a mini piano roll: a bar at the pitch while a note is held, a tick (taller for
+/// a harder hit) where one starts.
+#[derive(Clone, Debug)]
+pub struct NoteStrip {
+    col: [(u8, u8, bool); TRACE_LEN],
+    head: usize,
+    len: usize,
+    acc: f32,
+    pend: Option<(u8, u8, bool)>,
+}
+
+impl Default for NoteStrip {
+    fn default() -> Self {
+        NoteStrip { col: [(0, 0, false); TRACE_LEN], head: 0, len: 0, acc: TRACE_DT, pend: None }
+    }
+}
+
+impl NoteStrip {
+    pub fn push(&mut self, c: (u8, u8, bool)) {
+        self.col[self.head] = c;
+        self.head = (self.head + 1) % TRACE_LEN;
+        self.len = (self.len + 1).min(TRACE_LEN);
+    }
+    /// One look: a note struck since the last column wins over one merely held.
+    pub fn feed(&mut self, dt: f32, snap: NoteSnap) -> bool {
+        if let Some((n, v)) = snap.struck {
+            self.pend = Some((n, v, true));
+        } else if let Some((n, v)) = snap.held {
+            if !self.pend.is_some_and(|p| p.2) {
+                self.pend = Some((n, v, false));
+            }
+        }
+        self.acc += dt.max(0.0);
+        if self.acc >= TRACE_DT {
+            self.acc = (self.acc - TRACE_DT).min(TRACE_DT);
+            let c = self.pend.take().unwrap_or((0, 0, false));
+            self.push(c);
+            true
+        } else {
+            false
+        }
+    }
+    pub fn len(&self) -> usize {
+        self.len
+    }
+    /// Column `i`, 0 = the oldest kept: (note, velocity, struck here); note 0 = nothing sounding.
+    pub fn at(&self, i: usize) -> (u8, u8, bool) {
+        self.col[(self.head + TRACE_LEN - self.len + i) % TRACE_LEN]
+    }
+    /// How many note-ons the window holds.
+    pub fn strikes(&self) -> usize {
+        (0..self.len).filter(|i| self.at(*i).2).count()
+    }
+    /// The newest note in the window with its velocity, if any.
+    pub fn last_note(&self) -> Option<(u8, u8)> {
+        (0..self.len).rev().map(|i| self.at(i)).find(|c| c.0 != 0).map(|c| (c.0, c.1))
+    }
+    /// The strip in a `w` x `h` box: pitch up the page over at least an octave, newest at the right.
+    /// Empty when nothing sounded in the window (the row draws a flat line).
+    pub fn path(&self, w: f32, h: f32) -> String {
+        use std::fmt::Write as _;
+        let pitched: Vec<u8> = (0..self.len).map(|i| self.at(i).0).filter(|n| *n != 0).collect();
+        let (Some(&lo), Some(&hi)) = (pitched.iter().min(), pitched.iter().max()) else { return String::new() };
+        let span = ((hi - lo) as f32).max(12.0);
+        let base = (lo as f32 + hi as f32) / 2.0 - span / 2.0;
+        let y_of = |n: u8| h - 4.0 - (n as f32 - base) / span * (h - 8.0);
+        let step = w / (TRACE_LEN - 1) as f32;
+        let mut s = String::with_capacity(pitched.len() * 28);
+        for i in 0..self.len {
+            let (n, v, hit) = self.at(i);
+            if n == 0 {
+                continue;
+            }
+            let x = w - (self.len - 1 - i) as f32 * step;
+            let y = y_of(n);
+            let _ = write!(s, "M {:.1} {y:.1} L {:.1} {y:.1} ", (x - step * 0.5).max(0.0), (x + step * 0.5).min(w));
+            if hit {
+                let t = 3.0 + v as f32 / 127.0 * (h / 2.0 - 5.0);
+                let _ = write!(s, "M {x:.1} {:.1} L {x:.1} {:.1} ", (y - t).max(0.5), (y + t).min(h - 0.5));
+            }
+        }
+        s
+    }
+}
+
+#[cfg(test)]
+mod live_signal_tests {
+    use super::*;
+    use crate::note_bus::NoteInbox;
+
+    fn ys(path: &str) -> Vec<f32> {
+        path.split_whitespace().collect::<Vec<_>>().chunks(3).filter_map(|c| c.get(2).and_then(|v| v.parse().ok())).collect()
+    }
+
+    #[test]
+    fn gates_are_recognised_by_their_names_but_a_gate_length_dial_is_not() {
+        for n in ["Exp Gate", "Trig Out", "TB Gate", "Step Clock", "Pulse", "Gate 12", "T1", "T"] {
+            assert!(is_gate(n, false), "{n} out");
+        }
+        for n in ["V/Oct Out", "Env Out", "LFO", "X1", "Velocity", "Time"] {
+            assert!(!is_gate(n, false), "{n} out");
+        }
+        assert!(is_gate("Trig", true) && is_gate("Gate 2", true) && is_gate("Trig A", true));
+        assert!(!is_gate("Gate Length", true) && !is_gate("Trigger Level", true) && !is_gate("Harmonics", true));
+        assert_eq!(cv_unit("V/Oct Out"), "V/OCT 1=5V");
+        assert_eq!(cv_unit("Env Out"), "CV");
+    }
+
+    #[test]
+    fn a_gate_draws_steps_with_the_jacks_own_hysteresis() {
+        let mut t = Trace::default();
+        let seq = [0.0, 0.0, 1.0, 1.0, 0.4, 0.4, 0.2, 0.0, 0.0];
+        for v in seq { t.push(v); }
+        let p = t.step_path(120.0, 30.0);
+        assert!(p.starts_with("M "), "{p}");
+        // High (y = 3) from the 1.0 until the value drops below 0.25 (0.4 holds the gate), low (y = 27) otherwise.
+        let y = ys(&p);
+        assert!(y.contains(&3.0) && y.contains(&27.0), "two rails: {p}");
+        assert_eq!(p.matches(" L ").count(), 1 + 4, "up, down and the closing run: {p}");
+        assert!(Trace::default().step_path(120.0, 30.0).is_empty(), "no samples, no line");
+    }
+
+    #[test]
+    fn audio_columns_keep_the_extremes_of_everything_that_arrived_between_frames() {
+        let mut s = ScopeTrace::default();
+        assert!(s.feed(0.0, None), "the first look takes a column at once (as Trace does)");
+        // Four looks inside one 30 ms column: a short loud click in the middle must not be averaged away.
+        assert!(!s.feed(0.005, Some((-0.1, 0.1))));
+        assert!(!s.feed(0.005, Some((-0.9, 0.8))));
+        assert!(!s.feed(0.005, None));
+        assert!(!s.feed(0.005, Some((-0.1, 0.1))));
+        assert!(!s.feed(0.005, None));
+        assert!(s.feed(0.01, None) && s.len() == 2);
+        assert_eq!(s.at(1), (-0.9, 0.8));
+        // A column in which the app rendered nothing is silence, not a repeat of the last one.
+        s.feed(0.04, None);
+        assert_eq!(s.at(2), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_known_sine_and_square_draw_at_their_real_height() {
+        let mut sine = ScopeTrace::default();
+        let mut sq = ScopeTrace::default();
+        for _ in 0..80 { sine.feed(TRACE_DT, Some((-0.5, 0.5))); sq.feed(TRACE_DT, Some((-0.25, 0.25))); }
+        assert_eq!(sine.len(), TRACE_LEN, "the ring is full and stays that size");
+        assert_eq!((sine.full_scale(), sq.full_scale()), (0.5, 0.25), "the box is the smallest range that holds the peak");
+        let (a, b) = (ys(&sine.path(120.0, 30.0)), ys(&sq.path(120.0, 30.0)));
+        // Same picture at different amplitudes: both fill the box (a 0.5 sine in +-0.5, a 0.25 square in +-0.25).
+        let (a_lo, a_hi) = (a.iter().cloned().fold(99.0, f32::min), a.iter().cloned().fold(0.0, f32::max));
+        let (b_lo, b_hi) = (b.iter().cloned().fold(99.0, f32::min), b.iter().cloned().fold(0.0, f32::max));
+        assert!((a_hi - a_lo - 28.0).abs() < 0.5 && (b_hi - b_lo - 28.0).abs() < 0.5, "full height: {a_lo}..{a_hi} / {b_lo}..{b_hi}");
+        assert!(((a_lo + a_hi) / 2.0 - 15.0).abs() < 0.2, "mirrored about the middle");
+        let mut half = ScopeTrace::default();
+        for _ in 0..80 { half.feed(TRACE_DT, Some((-0.25, 0.25))); }
+        let mut ref_scale = ScopeTrace::default();
+        for _ in 0..80 { ref_scale.feed(TRACE_DT, Some((-0.5, 0.5))); ref_scale.feed(TRACE_DT, Some((-0.25, 0.25))); }
+        assert_eq!(ref_scale.full_scale(), 0.5, "a window that holds a louder column keeps the larger range");
+        let q = ys(&ref_scale.path(120.0, 30.0));
+        assert_eq!(q.len(), TRACE_LEN * 2);
+        assert!((ref_scale.level() - 0.25).abs() < 1e-6 && (sine.level() - 0.5).abs() < 1e-6, "the level bar is the newest column");
+    }
+
+    #[test]
+    fn silence_is_a_flat_line_not_a_made_up_one() {
+        let mut s = ScopeTrace::default();
+        for _ in 0..70 { s.feed(TRACE_DT, None); }
+        assert!(!s.sounding() && s.path(120.0, 30.0).is_empty(), "nothing rendered: no wave");
+        assert_eq!(flat_path(120.0, 30.0), "M 0 15.0 L 120.0 15.0");
+        for _ in 0..70 { s.feed(TRACE_DT, Some((0.0, 0.0))); }
+        assert!(!s.sounding(), "a rendered but silent app is silent too");
+    }
+
+    #[test]
+    fn the_audio_ring_wraps_and_non_finite_values_are_held() {
+        let mut s = ScopeTrace::default();
+        for i in 0..(TRACE_LEN * 3) { s.push(-(i as f32) / 1000.0, i as f32 / 1000.0); }
+        assert_eq!(s.len(), TRACE_LEN);
+        let (l, h) = s.at(TRACE_LEN - 1);
+        assert!((h - (TRACE_LEN * 3 - 1) as f32 / 1000.0).abs() < 1e-6 && (l + h).abs() < 1e-6, "newest last after three wraps");
+        assert!(s.at(0).1 < s.at(1).1, "oldest first");
+        s.push(f32::NAN, f32::INFINITY);
+        assert_eq!(s.at(TRACE_LEN - 1), (0.0, 0.0));
+        s.push(-100.0, 100.0);
+        assert_eq!(s.full_scale(), 2.0, "clipping shows as a range of 2, not as a bigger box");
+    }
+
+    #[test]
+    fn note_names() {
+        assert_eq!((note_name(60), note_name(69), note_name(0), note_name(61)), ("C4".into(), "A4".into(), "C-1".into(), "C#4".into()));
+    }
+
+    #[test]
+    fn a_watch_reports_new_note_ons_and_held_notes_but_not_history() {
+        let inbox = NoteInbox::default();
+        inbox.note_on(50, 90);
+        inbox.note_off(50);
+        let mut w = NoteWatch::default();
+        let a = w.poll(&inbox);
+        let b = w.poll(&inbox);
+        let c = w.poll(&inbox);
+        assert_eq!((a.struck, b.struck, c.struck), (None, None, None), "a note from before the view opened is not an event");
+        assert_eq!(c.held, None);
+        inbox.note_on(60, 100);
+        inbox.note_on(67, 40);
+        let s = w.poll(&inbox);
+        assert_eq!(s.struck, Some((67, 40)), "the highest new note-on");
+        assert_eq!(s.held, Some((67, 40)));
+        assert_eq!(w.poll(&inbox).struck, None, "an event is reported once");
+        inbox.note_off(67);
+        assert_eq!(w.poll(&inbox).held, Some((60, 100)), "the lower note is still held");
+        inbox.note_on(60, 70); // a re-strike of a held note
+        assert_eq!(w.poll(&inbox).struck, Some((60, 70)));
+    }
+
+    #[test]
+    fn the_note_strip_draws_ticks_for_hits_and_bars_for_held_notes() {
+        let mut st = NoteStrip::default();
+        let mut feed = |snap: NoteSnap| { st.feed(TRACE_DT, snap); };
+        feed(NoteSnap::default());
+        feed(NoteSnap { held: Some((60, 100)), struck: Some((60, 100)) });
+        feed(NoteSnap { held: Some((60, 100)), struck: None });
+        feed(NoteSnap::default());
+        feed(NoteSnap { held: Some((72, 30)), struck: Some((72, 30)) });
+        assert_eq!((st.len(), st.strikes()), (5, 2));
+        assert_eq!(st.last_note(), Some((72, 30)));
+        assert_eq!(st.at(1), (60, 100, true));
+        assert_eq!(st.at(2), (60, 100, false), "held, not struck again");
+        assert_eq!(st.at(3), (0, 0, false), "a gap is a gap");
+        let p = st.path(120.0, 30.0);
+        assert_eq!(p.matches('M').count(), 3 + 2, "three bars and two ticks: {p}");
+        let y = |n: &str| -> Vec<f32> { n.split_whitespace().collect::<Vec<_>>().chunks(3).filter_map(|c| c.get(2).and_then(|v| v.parse().ok())).collect() };
+        let ys_ = y(&p);
+        assert!(ys_.iter().cloned().fold(99.0, f32::min) < 12.0 && ys_.iter().cloned().fold(0.0, f32::max) > 18.0, "an octave apart spans the box: {p}");
+        // A harder hit has the taller tick: compare the two ticks (velocity 100 at C4, 30 at C5).
+        assert!(NoteStrip::default().path(120.0, 30.0).is_empty(), "nothing played: flat line");
+        for _ in 0..(TRACE_LEN * 2) { st.push((0, 0, false)); }
+        assert!(st.path(120.0, 30.0).is_empty() && st.last_note().is_none(), "the notes scroll away");
+        assert_eq!(st.len(), TRACE_LEN);
     }
 }

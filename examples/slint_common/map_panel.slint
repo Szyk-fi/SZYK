@@ -65,6 +65,26 @@ export struct MapRow {
     focus: bool,
     // One of the sources stacked on the dial above it (indented, shows its depth).
     sub: bool,
+    // The zoomed box: which column and where (px inside it), see `patch_map::DetailSlot`. col 0 a patched
+    // input, 1 another input, 2 an output, 3 the "other inputs" line, 4 remove.
+    col: int,
+    y: length,
+    h: length,
+    // The label on the incoming wire ("Marbles X2 +1"), the live level of the input (0..1) and the path of
+    // its recent values (a 120 x 30 viewbox; "" = nothing drives it).
+    source: string,
+    level: float,
+    wave: string,
+    // How `wave` is drawn (see `patch_map::WAVE_*`: 0 flat, 1 curve, 2 audio min/max scope, 3 gate steps,
+    // 4 notes), whether it is dimmed (nothing drives it) and the small unit / scale label under it.
+    wstyle: int,
+    wdim: bool,
+    unit: string,
+}
+
+// One box of the little map in the corner of the zoomed box (px inside 100 x 52).
+export struct MapMini {
+    x: length, y: length, w: length, h: length, on: bool,
 }
 
 // One line of a pick list: the Add palette, the bus list's columns and wires.
@@ -198,6 +218,12 @@ export component MapPanel inherits Rectangle {
     in property <[MapCable]> cables;
     in property <string> zoom-title: "";
     in property <[MapRow]> zoom-rows;
+    // The zoomed box: its header's right side (engine, mode), the little map, and the focused line's place.
+    in property <string> zoom-sub: "";
+    in property <[MapMini]> zoom-mini;
+    in property <length> zoom-focus-y: 0px;
+    in property <length> zoom-focus-h: 0px;
+    in property <int> zoom-focus-col: 0;
     in property <string> choices-title: "";
     in property <[string]> choices;
     in property <int> choice-focus: -1;
@@ -282,6 +308,8 @@ export component MapPanel inherits Rectangle {
     property <color> c-mod: #8FB8FF;
     property <color> c-warn: #FF9A4D;
     function kind-color(k: int) -> color { return k == 0 ? root.c-audio : k == 1 ? root.c-notes : root.c-mod; }
+    // The zoomed box: width of the strip left of it, where the incoming wires and their labels run.
+    property <length> zgut: 168px;
     pure function s(v: length) -> length { return v * root.zoom; }
     pure function bit(v: int, k: int) -> bool { return mod(floor(v / pow(2, k)), 2) == 1; }
     function route-color(k: int) -> color { return k == 1 ? root.c-notes : k == 2 ? root.c-warn : k == 3 ? root.c-audio : root.ink.with-alpha(0.5); }
@@ -493,33 +521,127 @@ export component MapPanel inherits Rectangle {
     }
     Text {
         y: parent.height - 18px; width: 100%;
-        text: root.status != "" ? root.status : root.selecting ? "TAP A GLOWING PORT TO CONNECT \u{B7} TAP THE BOX AGAIN TO OPEN IT \u{B7} TAP THE BACKGROUND TO LET GO" : "TAP A BOX TO SELECT \u{B7} DRAG TO MOVE \u{B7} DRAG FROM A PORT TO CONNECT \u{B7} HOLD FOR ITS PORTS";
+        text: root.status != "" ? root.status : root.selecting ? "TAP A GLOWING PORT TO CONNECT \u{B7} TAP THE BOX AGAIN TO OPEN IT \u{B7} TAP THE BACKGROUND TO LET GO" : "TAP A BOX TO ZOOM IN \u{B7} DRAG IT TO MOVE \u{B7} DRAG FROM A PORT TO CONNECT";
         color: root.ink.with-alpha(0.7); font-family: "JetBrains Mono"; font-size: 10px; letter-spacing: 1px; overflow: elide;
     }
 
-    // Zoomed in on one box.
+    // Zoomed in on one box, in place: each input is a row (its port, name, level, the live shape of the signal
+    // driving it, and who drives it on the wire coming in), outputs on the right with where they go.
     if root.zoom-title != "" : Rectangle {
         background: root.paper;
+        property <length> gutter: root.zgut;
+        property <length> box-w: self.width - self.gutter - 8px;
+        property <length> box-h: self.height - 6px - 24px;
+        property <length> split: self.gutter + self.box-w * 0.58;
+        property <length> fy: root.zoom-focus-y;
+        property <int> fc: root.zoom-focus-col;
         function reveal-zoom() {
-            if (root.zoom-focus * 38px + zflick.content-y < 0px) { zflick.content-y = -(root.zoom-focus * 38px); }
-            else if ((root.zoom-focus + 1) * 38px + zflick.content-y > zflick.height) { zflick.content-y = zflick.height - (root.zoom-focus + 1) * 38px; }
+            if (self.fc == 2 || self.fc == 4) {
+                if (self.fy + rflick.content-y < 0px) { rflick.content-y = -self.fy; }
+                else if (self.fy + root.zoom-focus-h + rflick.content-y > rflick.height) { rflick.content-y = rflick.height - self.fy - root.zoom-focus-h; }
+            } else {
+                if (self.fy + lflick.content-y < 0px) { lflick.content-y = -self.fy; }
+                else if (self.fy + root.zoom-focus-h + lflick.content-y > lflick.height) { lflick.content-y = lflick.height - self.fy - root.zoom-focus-h; }
+            }
         }
+        changed fy => { self.reveal-zoom(); }
+        changed fc => { self.reveal-zoom(); }
         changed height => { self.reveal-zoom(); }
-        TouchArea { }
+        // Pinching the picture together zooms out: back to the map.
+        ScaleRotateGestureHandler {
+            width: parent.width; height: parent.height;
+            updated => { if self.scale < 0.8 { root.zoom-back(); } }
+            TouchArea { }
+        }
+        // The box: header strip with the app and its engine.
+        Rectangle {
+            x: parent.gutter; y: 6px; width: parent.box-w; height: parent.box-h;
+            border-width: 2px; border-color: root.accent; border-radius: 10px; background: root.paper;
+            Rectangle {
+                x: 0px; y: 0px; width: parent.width; height: 30px; background: root.accent; border-top-left-radius: 8px; border-top-right-radius: 8px;
+                Text { x: 12px; height: 30px; text: root.zoom-title; color: root.paper; font-family: "JetBrains Mono"; font-size: 15px; font-weight: 700; letter-spacing: 2px; vertical-alignment: center; }
+                Text { x: parent.width - self.width - 12px; width: parent.width * 0.5; height: 30px; text: root.zoom-sub; color: root.paper; font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+            }
+        }
         Pill { x: 0px; y: 0px; text: "\u{25C0} MAP"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.zoom-back(); } }
-        Text { x: 110px; y: 0px; height: 36px; text: root.zoom-title; color: root.accent; font-family: "JetBrains Mono"; font-size: 20px; font-weight: 700; vertical-alignment: center; }
-        Text { x: parent.width - self.width; y: 0px; height: 36px; text: "TAP A DIAL TO ADD A SOURCE \u{B7} TAP A SOURCE UNDER IT TO SET OR REMOVE"; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 10px; letter-spacing: 1px; vertical-alignment: center; }
-        zflick := Flickable {
-            y: 40px; height: parent.height - 40px - 22px; width: 100%;
-            content-height: max(root.zoom-rows.length * 38px, self.height);
-            changed content-height => { parent.reveal-zoom(); }
+        // Inputs, left. The flickable starts at the screen edge so the incoming wires and their labels scroll with the rows.
+        lflick := Flickable {
+            x: 0px; y: 40px; width: parent.split; height: parent.box-h - 38px;
+            content-height: max(self.height, 10px);
             for r[i] in root.zoom-rows : Rectangle {
-                y: i * 38px; height: 36px; width: parent.width; border-radius: 4px;
-                background: r.focus ? root.accent.with-alpha(0.28) : r.linked ? root.kind-color(r.kind).with-alpha(0.14) : root.ink.with-alpha(0.04);
-                Rectangle { visible: !r.sub; x: 10px; y: 13px; width: 10px; height: 10px; border-radius: 5px; background: r.input ? root.paper : root.kind-color(r.kind); border-width: 2px; border-color: root.kind-color(r.kind); }
-                Text { visible: !r.sub; x: 30px; width: 40px; height: 36px; text: r.input ? "IN" : "OUT"; color: root.ink.with-alpha(0.5); font-family: "JetBrains Mono"; font-size: 10px; vertical-alignment: center; }
-                Text { x: r.sub ? 44px : 70px; width: 250px; height: 36px; text: r.label; color: r.sub ? root.kind-color(r.kind) : root.ink; font-family: "JetBrains Mono"; font-size: r.sub ? 12px : 14px; font-weight: 700; vertical-alignment: center; overflow: elide; }
-                Text { x: 330px; width: parent.width - 340px; height: 36px; text: (r.linked && !r.sub ? "\u{25B8} " : "") + r.value; color: r.linked ? root.kind-color(r.kind) : root.ink.with-alpha(0.5); font-family: "JetBrains Mono"; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                visible: r.col <= 1 || r.col == 3;
+                y: r.y; x: 0px; height: r.h; width: lflick.width;
+                // The focused line (D-pad) and the tap / hold surface.
+                Rectangle { x: root.zgut - 4px; width: parent.width - root.zgut + 2px - 4px; height: parent.height - 2px; border-radius: 6px; background: r.focus ? root.accent.with-alpha(0.22) : transparent; border-width: r.focus ? 1px : 0px; border-color: root.accent; }
+                if r.col == 0 : Rectangle {
+                    // The incoming wire: dashes into the port, labelled with who drives it.
+                    if r.linked : Rectangle {
+                        for k in 8 : Rectangle { x: k * 19px + 2px; y: 22px; width: 11px; height: 2px; background: root.kind-color(r.kind).with-alpha(0.55); }
+                        Text { x: 0px; y: 4px; width: root.zgut - 14px; height: 16px; text: r.source + " \u{25B8}"; color: root.kind-color(r.kind); font-family: "JetBrains Mono"; font-size: 11px; horizontal-alignment: right; overflow: elide; }
+                    }
+                    Rectangle { x: root.zgut - 9px; y: 15px; width: 18px; height: 18px; border-radius: 9px; border-width: 2px; border-color: root.kind-color(r.kind); background: r.linked ? root.kind-color(r.kind).with-alpha(0.3) : root.paper; }
+                    Text { x: root.zgut + 16px; y: 2px; height: 22px; text: r.label; color: root.ink; font-family: "JetBrains Mono"; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                    Text { x: root.zgut + 16px + 128px; y: 2px; height: 22px; text: r.value; color: root.kind-color(r.kind); font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+                    // Level: what arrives at the input right now (the peak of the newest 30 ms for audio).
+                    Rectangle { visible: r.kind != 1; x: root.zgut + 16px; y: 31px; width: 112px; height: 4px; border-radius: 2px; background: root.ink.with-alpha(0.15);
+                        Rectangle { x: 0px; width: parent.width * clamp(r.level, 0, 1); height: 4px; border-radius: 2px; background: root.kind-color(r.kind); }
+                    }
+                    // The live shape of that signal (its last two seconds), and what its scale is.
+                    if r.wave != "" : Path {
+                        x: root.zgut + 16px + 160px; y: 8px; width: 120px; height: 30px;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 120; viewbox-height: 30;
+                        commands: r.wave; stroke: root.kind-color(r.kind).with-alpha(r.wdim ? 0.3 : 1.0); stroke-width: r.wstyle == 2 ? 1.3px : 1.6px;
+                        stroke-line-join: r.wstyle == 3 ? LineJoin.miter : LineJoin.round; stroke-line-cap: r.wstyle == 2 ? LineCap.butt : LineCap.round;
+                    }
+                    if r.wave != "" : Text { x: root.zgut + 16px + 160px; y: 38px; width: 130px; height: 11px; text: r.unit; color: root.ink.with-alpha(r.wdim ? 0.4 : 0.6); font-family: "JetBrains Mono"; font-size: 8px; letter-spacing: 0.5px; vertical-alignment: center; overflow: elide; }
+                }
+                if r.col == 1 : Rectangle {
+                    Rectangle { x: root.zgut - 6px; y: 10px; width: 12px; height: 12px; border-radius: 6px; border-width: 2px; border-color: root.kind-color(r.kind); background: root.paper; }
+                    Text { x: root.zgut + 16px; height: 32px; text: r.label; color: root.ink.with-alpha(0.8); font-family: "JetBrains Mono"; font-size: 13px; vertical-alignment: center; }
+                }
+                if r.col == 3 : Rectangle {
+                    x: root.zgut + 8px; y: 2px; width: lflick.width - root.zgut - 12px; height: parent.height - 4px;
+                    border-width: 1px; border-color: r.focus ? root.accent : root.ink.with-alpha(0.4); border-radius: 5px;
+                    Text { x: 12px; height: parent.height; text: r.label; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
+                    Text { x: parent.width - self.width - 12px; width: 90px; height: parent.height; text: r.value; color: root.ink; font-family: "JetBrains Mono"; font-size: 11px; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; }
+                }
+                TouchArea {
+                    property <bool> long: false;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down { self.long = false; lhold.running = true; }
+                        else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { lhold.running = false; }
+                    }
+                    lhold := Timer { interval: 650ms; running: false; triggered => { self.running = false; parent.long = true; root.row-held(i); } }
+                    clicked => { if !self.long { root.row-tapped(i); } }
+                }
+            }
+        }
+        // Outputs, right: the output port sits on the box's edge, with where it goes under its name.
+        rflick := Flickable {
+            x: parent.split; y: 40px; width: parent.width - parent.split; height: parent.box-h - 38px - 74px;
+            content-height: max(self.height, 10px);
+            for r[i] in root.zoom-rows : Rectangle {
+                visible: r.col == 2 || r.col == 4;
+                y: r.y; x: 0px; height: r.h; width: rflick.width;
+                if r.col == 2 : Rectangle {
+                    Rectangle { x: 4px; width: parent.width - 20px - 4px; height: parent.height - 2px; border-radius: 6px; background: r.focus ? root.accent.with-alpha(0.22) : transparent; border-width: r.focus ? 1px : 0px; border-color: root.accent; }
+                    Rectangle { x: parent.width - 17px; y: 6px; width: 18px; height: 18px; border-radius: 9px; background: root.kind-color(r.kind); border-width: 2px; border-color: root.paper; }
+                    // The live shape of what this port sends (the last two seconds) and its scale.
+                    if r.wave != "" : Path {
+                        x: 8px; y: 6px; width: 96px; height: 24px;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 120; viewbox-height: 30;
+                        commands: r.wave; stroke: root.kind-color(r.kind).with-alpha(r.wdim ? 0.3 : 1.0); stroke-width: r.wstyle == 2 ? 1.3px : 1.6px;
+                        stroke-line-join: r.wstyle == 3 ? LineJoin.miter : LineJoin.round; stroke-line-cap: r.wstyle == 2 ? LineCap.butt : LineCap.round;
+                    }
+                    if r.wave != "" : Text { x: 8px; y: 33px; width: 100px; height: 11px; text: r.unit; color: root.ink.with-alpha(r.wdim ? 0.4 : 0.6); font-family: "JetBrains Mono"; font-size: 8px; letter-spacing: 0.5px; vertical-alignment: center; overflow: elide; }
+                    Text { x: 112px; y: 1px; width: parent.width - 112px - 24px; height: 22px; text: r.label; color: root.ink; font-family: "JetBrains Mono"; font-size: 15px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+                    Text { x: 112px; y: 23px; width: parent.width - 112px - 24px; height: 18px; text: (r.linked ? "\u{25B8} " : "") + r.value; color: r.linked ? root.kind-color(r.kind) : root.ink.with-alpha(0.5); font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+                }
+                if r.col == 4 : Rectangle {
+                    x: 8px; y: 2px; width: parent.width - 28px; height: parent.height - 4px;
+                    border-width: 1px; border-color: r.focus ? root.c-warn : root.c-warn.with-alpha(0.5); border-radius: 5px; background: r.focus ? root.c-warn.with-alpha(0.2) : transparent;
+                    Text { text: r.label; color: root.c-warn; font-family: "JetBrains Mono"; font-size: 10px; letter-spacing: 1px; horizontal-alignment: center; vertical-alignment: center; }
+                }
                 TouchArea {
                     property <bool> long: false;
                     pointer-event(e) => {
@@ -531,9 +653,20 @@ export component MapPanel inherits Rectangle {
                 }
             }
         }
+        // Where this box sits among the others.
+        Rectangle {
+            x: parent.width - 112px; y: parent.height - 24px - 66px; width: 104px; height: 62px;
+            border-width: 1px; border-color: root.ink.with-alpha(0.45); border-radius: 6px; background: root.paper;
+            for b in root.zoom-mini : Rectangle {
+                x: 2px + b.x; y: 3px + b.y; width: b.w; height: b.h; border-radius: 1px;
+                border-width: 1px; border-color: b.on ? root.accent : root.ink.with-alpha(0.6); background: b.on ? root.accent : transparent;
+            }
+            Text { y: parent.height - 12px; width: 100%; text: "MAP"; color: root.ink.with-alpha(0.5); font-family: "JetBrains Mono"; font-size: 8px; letter-spacing: 1px; horizontal-alignment: center; }
+            TouchArea { clicked => { root.zoom-back(); } }
+        }
         Text {
             y: parent.height - 18px; width: 100%;
-            text: root.status != "" ? root.status : "INPUTS ARE FED BY OTHER APPS ON THIS MAP \u{B7} ADD MORE APPS TO SEE MORE SOURCES";
+            text: root.status != "" ? root.status : "TAP A PORT \u{B7} RE-ROUTE    HOLD \u{B7} UNLINK    PINCH OUT OR BACK \u{B7} RETURN TO THE MAP";
             color: root.ink.with-alpha(0.7); font-family: "JetBrains Mono"; font-size: 10px; letter-spacing: 1px; overflow: elide;
         }
     }

@@ -95,6 +95,7 @@ pub fn render(directory: &str) {
     verify_drums(&ui, &window, directory);
     verify_loom(&ui, &window, directory);
     verify_slicer(&ui, &window, directory);
+    verify_oc_panel(&ui, &window, directory);
     verify_settings_controls_row_touch(&ui, &window);
     std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
 }
@@ -598,11 +599,11 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     // Zoomed in on Plaits.
     ui.set_map_zoom_title("PLAITS".into());
     ui.set_map_zoom_rows(Rc::new(slint::VecModel::from(vec![
-        MapRow{kind:1,input:true,label:"NOTES".into(),value:"Marbles".into(),linked:true,focus:false,sub:false},
-        MapRow{kind:2,input:true,label:"Pulse W".into(),value:"Marbles X1".into(),linked:true,focus:false,sub:false},
-        MapRow{kind:2,input:true,label:"Timbre".into(),value:"\u{2014}".into(),linked:false,focus:false,sub:false},
-        MapRow{kind:0,input:false,label:"AUDIO".into(),value:"Clouds".into(),linked:true,focus:false,sub:false},
-        MapRow{kind:2,input:false,label:"REMOVE FROM THIS PATCH".into(),value:"tap".into(),linked:false,focus:false,sub:false},
+        MapRow{kind:1,input:true,label:"NOTES".into(),value:"".into(),linked:true,focus:false,sub:false,col:0,y:0.,h:50.,source:"Marbles".into(),level:0.7,wave:"".into(),wstyle:0,wdim:false,unit:"".into()},
+        MapRow{kind:2,input:true,label:"PULSE W".into(),value:"".into(),linked:true,focus:false,sub:false,col:0,y:50.,h:50.,source:"Marbles X1".into(),level:0.4,wave:"M 0 20 L 30 8 L 60 22 L 90 6 L 120 18".into(),wstyle:1,wdim:false,unit:"CV -0.20..0.80".into()},
+        MapRow{kind:2,input:true,label:"TIMBRE".into(),value:"".into(),linked:false,focus:false,sub:false,col:0,y:100.,h:50.,source:"".into(),level:0.,wave:"".into(),wstyle:0,wdim:false,unit:"".into()},
+        MapRow{kind:0,input:false,label:"AUDIO".into(),value:"Clouds".into(),linked:true,focus:false,sub:false,col:2,y:0.,h:46.,source:"".into(),level:0.,wave:"".into(),wstyle:0,wdim:false,unit:"".into()},
+        MapRow{kind:2,input:false,label:"REMOVE FROM THIS PATCH".into(),value:"".into(),linked:false,focus:false,sub:false,col:4,y:46.,h:32.,source:"".into(),level:0.,wave:"".into(),wstyle:0,wdim:false,unit:"".into()},
     ])).into());
     let rt=Rc::new(std::cell::Cell::new(-1)); let sink=rt.clone(); ui.on_map_row_tapped(move |i| sink.set(i));
     draw(); save(window,directory,"patch-zoom",800,480);
@@ -924,18 +925,33 @@ fn verify_map_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     assert!((bx1 - (bx0 + 75. * 1.5 / v.z)).abs() < 0.6, "the whole drag moved the box by what the pointer moved: {bx1} vs {}", bx0 + 112.5 / v.z);
     assert!(m.borrow().zoom.is_none(), "a drag is not a hold");
 
-    // --- A tap opens the app; a long press opens the box's ports instead.
+    // --- ONE click on a box (real press and release, with the usual mouse shake) zooms into it in place:
+    // no selection step, and it does not open the app. A drag of the same box moves it and does NOT zoom.
     let (bx0, by0) = box_pos(1);
     let (sx, sy) = view().to_screen(bx0, by0);
     let (px, py) = win(sx + 75., sy + 10.);
-    mv(px, py); down(px, py); std::thread::sleep(std::time::Duration::from_millis(60)); frame(); up(px, py);
-    assert!(frame().is_none(), "the first click on a box selects it, it does not open it");
-    assert_eq!(m.borrow().sel.as_deref(), Some("Plaits"), "the click selected the box");
-    mv(px, py); down(px, py); std::thread::sleep(std::time::Duration::from_millis(60)); frame(); up(px, py);
-    assert_eq!(frame().as_deref(), Some("Plaits"), "a click on the selected box opens its app");
+    mv(px, py); down(px, py); std::thread::sleep(std::time::Duration::from_millis(60)); mv(px + 2., py + 1.); frame(); mv(px - 1., py + 2.); up(px - 1., py + 2.);
+    assert!(frame().is_none(), "a click on a box does not open the app");
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "ONE click zooms into the box");
+    assert!(m.borrow().sel.is_none(), "and it does not need a selection step");
+    assert_eq!(ui.get_map_zoom_title().as_str(), "PLAITS", "the panel shows the zoomed box");
+    m.borrow_mut().pending.push(MapEvent::Back); frame();
+    assert!(m.borrow().zoom.is_none() && ui.get_map_zoom_title().is_empty(), "back returns to the map");
+    // A drag past the slop moves the box, and letting go does not zoom.
+    let (bx1, by1) = box_pos(1);
+    mv(px, py); down(px, py);
+    for k in 1..=10 { mv(px + k as f32 * 4., py + k as f32 * 2.); frame(); }
+    up(px + 40., py + 20.); frame();
+    let (bx2, by2) = box_pos(1);
+    assert!((bx2 - bx1).abs() > 10. && (by2 - by1).abs() > 5., "the drag moved the box ({bx1},{by1}) to ({bx2},{by2})");
+    assert!(m.borrow().zoom.is_none(), "a drag is not a click: no zoom");
+    // Put it back so the rest of the test finds it where it was.
+    m.borrow_mut().book.patches[0].move_box("Plaits", bx1, by1); frame();
+    // A long press does the same as a click (and does not also open the app).
+    let (px, py) = { let (sx, sy) = view().to_screen(bx1, by1); win(sx + 75., sy + 10.) };
     mv(px, py); down(px, py);
     for _ in 0..24 { std::thread::sleep(std::time::Duration::from_millis(30)); mv(px + 1., py); frame(); }
-    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "holding a box (with the usual mouse shake) opens its ports");
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "holding a box (with the usual mouse shake) zooms into it too");
     up(px + 1., py);
     assert!(frame().is_none(), "letting go after a hold does not also open the app");
     m.borrow_mut().zoom = None; frame();
@@ -1386,7 +1402,8 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     }
     m.borrow_mut().pending.push(MapEvent::Fit); frame();
     // --- Selecting a box lights every port that can connect to it; incompatible things dim.
-    tap(body("Marbles").0, body("Marbles").1);
+    // (The D-pad's first arrow press selects the focused box; a click now zooms in instead, see below.)
+    { let mut mm = m.borrow_mut(); mm.sel = Some("Marbles".into()); mm.pinned = true; } frame();
     assert_eq!(m.borrow().sel.as_deref(), Some("Marbles"));
     assert!(ui.get_map_selecting());
     let (plaits, clouds, marbles) = (box_row("Plaits"), box_row("Clouds"), box_row("Marbles"));
@@ -1405,7 +1422,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     assert!(m.borrow().sel.is_none() && !ui.get_map_selecting(), "tapping the background clears the selection");
     assert_eq!(box_row("Plaits").hl_in, 0, "and nothing glows");
     // Select again; the glowing notes input of Plaits connects Marbles to it with ONE tap.
-    tap(body("Marbles").0, body("Marbles").1);
+    { let mut mm = m.borrow_mut(); mm.sel = Some("Marbles".into()); mm.pinned = true; } frame();
     let (nx, ny) = port("Plaits", 1, true);
     tap(nx, ny);
     assert!(m.borrow().book.patches[0].links.iter().any(|l| matches!(l, patch::Link::Notes { from, to } if from == "Marbles" && to == "Plaits")), "tapping a glowing port connects (status {:?})", m.borrow().status);
@@ -1430,24 +1447,253 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     }
     assert_eq!(m.borrow().book.patches[0].mods_into(dial).len(), 2, "a second source did not replace the first");
     assert_eq!(box_row("Plaits").mods, 2, "the box says two cables arrive on its dials");
+    let cv = apps.borrow().iter().position(|(n, _)| n == "CV Tools").unwrap();
+    apps.borrow_mut()[cv].1.on_enter();
+    let mut cp = apps.borrow_mut()[cv].1.audio_processor().unwrap();
     {
         let (x1, y) = (modbus.source_index("Marbles: X1").unwrap(), modbus.source_index("Marbles: Y").unwrap());
         let t = modbus.index_of(dial).unwrap();
-        let cv = apps.borrow().iter().position(|(n, _)| n == "CV Tools").unwrap();
-        apps.borrow_mut()[cv].1.on_enter();
-        let mut cp = apps.borrow_mut()[cv].1.audio_processor().unwrap();
         let mut sum = |a: f32, b: f32| { let mut out = [0.0f32; 1024]; for _ in 0..200 { modbus.set_source(x1, a); modbus.set_source(y, b); cp.process(&mut out, 2, 48_000.0); } modbus.peek(t).unwrap() };
         let both = sum(0.4, 0.2);
         // Default depth for a dial is 0.5 each: (0.4 + 0.2) * 0.5.
         assert!((both - 0.3).abs() < 0.03, "both sources move the dial, as their sum: {both}");
         assert!((sum(0.4, 0.0) - 0.2).abs() < 0.03, "taking one source's signal away leaves the other's share");
     }
-    // The zoomed box lists the stack: each source under its dial, with depth.
+    // --- ONE click on Plaits zooms into it, showing real signals: each dial with its level, the live shape of what
+    // drives it and the label of the source on the wire; stacked sources show as "first +n".
+    let sel_before = m.borrow().sel.clone();
+    tap(body("Plaits").0, body("Plaits").1);
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "one click on a box zooms into it, even with another box selected");
+    assert_eq!(m.borrow().sel, sel_before, "the click did not change the selection");
+    assert!(ui.get_map_zoom_title().as_str() == "PLAITS" && !ui.get_map_zoom_rows().iter().next().is_none());
+    hints_ok("detail");
+    let rows_now = || -> Vec<MapRow> { ui.get_map_zoom_rows().iter().collect() };
+    let harm = || rows_now().into_iter().find(|r| r.label.as_str() == "HARMONICS").unwrap_or_else(|| panic!("the patched dial is a line of the zoomed box: {:?} (zoom {:?})", rows_now().iter().map(|r| (r.label.to_string(), r.col)).collect::<Vec<_>>(), (m.borrow().zoom.clone(), m.borrow().book.patches[0].links.len(), patch_map::zoom_rows("Plaits", &m.borrow().ports["Plaits"], &m.borrow().book.patches[0]).iter().filter(|r| r.linked).map(|r| r.full.clone()).collect::<Vec<_>>())));
+    assert_eq!(harm().source.as_str(), "Marbles X1 +1", "the wire's label is its first source and how many more are stacked");
+    assert_eq!(harm().value.as_str(), "\u{D7}2", "two sources stacked on the dial");
+    assert!(rows_now().iter().all(|r| !r.sub), "stack rows are not lines of the zoomed box (the port tap lists every source)");
+    assert!(rows_now().iter().any(|r| r.label.as_str().starts_with("+ OTHER INPUTS (")), "the rest of the inputs are behind one line");
+    assert_eq!((ui.get_map_f1().as_str(), ui.get_map_f2().as_str(), ui.get_map_f3().as_str()), ("MAP", "SETTINGS", "LINK"), "the F bar of the zoomed box");
+    let minis = ui.get_map_zoom_mini();
+    assert_eq!((minis.row_count(), minis.iter().filter(|b| b.on).count()), (3, 1), "the minimap shows every box, this one marked");
+    // The signal is the real one: drive the two sources like LFOs while CV Tools runs, and the line draws that movement.
+    {
+        let (x1, y) = (modbus.source_index("Marbles: X1").unwrap(), modbus.source_index("Marbles: Y").unwrap());
+        let t = modbus.index_of(dial).unwrap();
+        m.borrow_mut().step_dt = Some(1.0 / 30.0);
+        let mut out = [0.0f32; 1024];
+        let mut last_level = 0.0;
+        for k in 0..70 {
+            modbus.set_source(x1, 0.9 * (k as f32 / 6.0).sin());
+            modbus.set_source(y, 0.0);
+            for _ in 0..8 { cp.process(&mut out, 2, 48_000.0); }
+            frame();
+            last_level = modbus.peek(t).unwrap().abs().min(1.0);
+        }
+        let h = harm();
+        let ys: Vec<f32> = h.wave.split(" L ").map(|q| q.trim_start_matches("M ").split(' ').nth(1).unwrap().parse().unwrap()).collect();
+        assert!(ys.len() >= 60, "about two seconds of the signal are kept: {} points", ys.len());
+        let (lo, hi) = (ys.iter().cloned().fold(99.0, f32::min), ys.iter().cloned().fold(0.0, f32::max));
+        assert!(hi - lo > 15.0, "a moving source draws a moving line ({lo}..{hi})");
+        assert!((h.level - last_level).abs() < 0.08 && h.level > 0.0, "the level bar is what arrives at the dial: {} vs {last_level}", h.level);
+        draw_and_save(window, directory, "patch-detail");
+        // Hold both sources still: the line goes flat, so it really is the signal and not an animation.
+        for _ in 0..80 {
+            modbus.set_source(x1, 0.3);
+            for _ in 0..8 { cp.process(&mut out, 2, 48_000.0); }
+            frame();
+        }
+        let ys: Vec<f32> = harm().wave.split(" L ").map(|q| q.trim_start_matches("M ").split(' ').nth(1).unwrap().parse().unwrap()).collect();
+        assert!(ys[ys.len() - 20..].iter().all(|v| (v - ys[ys.len() - 1]).abs() < 1.0), "a signal that holds still is a flat line");
+        m.borrow_mut().step_dt = None;
+    }
+    {
+        let quiet: Vec<MapRow> = rows_now().into_iter().filter(|r| r.col == 0 && !r.linked).collect();
+        assert!(!quiet.is_empty());
+        for r in &quiet {
+            assert!(r.wstyle == 0 && r.wdim && r.unit.as_str() == "NOTHING PATCHED", "an input nothing is patched to is quiet and says why: {:?}", (r.label.to_string(), r.wstyle, r.wdim, r.unit.to_string()));
+            let ys: Vec<&str> = r.wave.split_whitespace().collect();
+            assert!(ys.len() == 6 && ys[2] == ys[5], "and its line is flat, not a made-up signal: {}", r.wave);
+        }
+    }
+    // --- Every port row draws its own REAL signal. Audio: the tap the audio thread writes (driven here through the real
+    // ScopeWriter with a known sine, then with nothing); notes: the instrument's inbox; CV / gates: the ModBus.
+    {
+        use crate::audio_bus::ScopeWriter;
+        let find = |label: &str, input: bool| -> MapRow { rows_now().into_iter().find(|r| r.label.as_str() == label && r.input == input && r.col != 4).unwrap_or_else(|| panic!("{label} (input {input}) in {:?}", rows_now().iter().map(|r| (r.label.to_string(), r.input)).collect::<Vec<_>>())) };
+        let span = |wave: &str| -> (f32, f32) { let ys: Vec<f32> = wave.split_whitespace().collect::<Vec<_>>().chunks(3).filter_map(|c| c.get(2).and_then(|v| v.parse().ok())).collect(); (ys.iter().cloned().fold(99.0, f32::min), ys.iter().cloned().fold(-99.0, f32::max)) };
+        m.borrow_mut().step_dt = Some(1.0 / 30.0);
+        let tap = audio.scope("Plaits");
+        let mut writer = ScopeWriter::new();
+        let sine = |amp: f32, k: usize| -> Vec<f32> { (0..1024).flat_map(|i| { let v = amp * (2.0 * std::f32::consts::PI * 220.0 * (k * 1024 + i) as f32 / 48_000.0).sin(); [v, v] }).collect() };
+        frame(); frame();
+        let a = find("AUDIO", false);
+        assert!(a.wstyle == 0 && a.unit.as_str() == "AUDIO  SILENT" && !a.wave.is_empty(), "an app that renders nothing is a flat silent line: {:?}", (a.wstyle, a.unit.to_string()));
+        assert!(tap.is_armed(), "the zoomed box arms the tap of its own audio (and only that)");
+        assert!(!audio.scope("Clouds").is_armed() && !audio.scope("Marbles").is_armed(), "other boxes' taps are not armed: nothing is captured for them");
+        for k in 0..70 { writer.push(&tap, &sine(0.5, k), 2); frame(); }
+        let a = find("AUDIO", false);
+        assert_eq!((a.wstyle, a.unit.as_str()), (2, "AUDIO \u{B1}0.5"), "a 0.5 sine is a scope with its scale stated");
+        let (lo, hi) = span(a.wave.as_str());
+        assert!(hi - lo > 26.0 && ((lo + hi) / 2.0 - 15.0).abs() < 1.0, "mirrored about the middle and filling the box: {lo}..{hi}");
+        assert!((a.level - 0.5).abs() < 0.05, "the level is the real peak: {}", a.level);
+        assert!(a.wave.split_whitespace().filter(|t| *t == "M").count() >= 60, "about two seconds of columns, a stroke each");
+        draw_and_save(window, directory, "patch-live-audio");
+        for k in 0..70 { writer.push(&tap, &sine(0.12, k), 2); frame(); }
+        let a = find("AUDIO", false);
+        assert_eq!(a.unit.as_str(), "AUDIO \u{B1}0.125", "a quiet signal is scaled up and says by how much");
+        for _ in 0..70 { frame(); }
+        assert_eq!((find("AUDIO", false).wstyle, find("AUDIO", false).unit.as_str().to_string()), (0, "AUDIO  SILENT".to_string()), "when the sound stops the line goes flat again");
+        // Notes arriving at Plaits (Marbles is patched to it): ticks where a note starts, a bar while it is held.
+        let n = find("NOTES", true);
+        assert!(n.wstyle == 0 && n.unit.as_str() == "NOTES  QUIET", "no notes yet: {:?}", (n.wstyle, n.unit.to_string()));
+        let inbox = notes.inbox(notes.instrument_index("Plaits").unwrap()).unwrap();
+        for k in 0..45 {
+            if k == 5 { inbox.note_on(60, 100); }
+            if k == 14 { inbox.note_off(60); }
+            if k == 20 { inbox.note_on(67, 40); }
+            if k == 30 { inbox.note_off(67); }
+            writer.push(&tap, &sine(0.5, k), 2);
+            frame();
+        }
+        let n = find("NOTES", true);
+        assert_eq!(n.wstyle, 4, "notes are drawn as a strip");
+        assert!(n.unit.as_str().starts_with("NOTES G4 v40"), "the newest note is named: {}", n.unit);
+        assert!(n.wave.split_whitespace().filter(|t| *t == "M").count() >= 2 + 2, "two hits (ticks) and the bars between: {}", n.wave);
+        draw_and_save(window, directory, "patch-live-plaits");
+        for _ in 0..70 { frame(); }
+        assert_eq!((find("NOTES", true).wstyle, find("NOTES", true).unit.as_str().to_string()), (0, "NOTES  QUIET".to_string()), "the notes scroll away");
+        // Marbles: CV curves, a trigger shorter than a frame as steps, notes out.
+        open_detail(&mut m.borrow_mut(), "Marbles");
+        frame();
+        let (x1, t1, y) = (modbus.source_index("Marbles: X1").unwrap(), modbus.source_index("Marbles: T1").unwrap(), modbus.source_index("Marbles: Y").unwrap());
+        let out = notes.tap("Marbles");
+        for k in 0..70 {
+            modbus.set_source(x1, 0.8 * (k as f32 / 5.0).sin());
+            modbus.set_source(y, 0.3);
+            if k % 12 == 0 { modbus.set_source(t1, 1.0); modbus.set_source(t1, 0.0); } // over before the screen looks
+            if k == 10 { out.note_on(64, 90); }
+            if k == 25 { out.note_off(64); }
+            frame();
+        }
+        let x = find("X1", false);
+        assert_eq!(x.wstyle, 1, "a CV output is a curve");
+        assert!(x.unit.as_str().starts_with("CV -0.") && x.unit.as_str().contains("..0."), "with its real range as the scale: {}", x.unit);
+        let (lo, hi) = span(x.wave.as_str());
+        assert!(hi - lo > 15.0, "and it moves: {lo}..{hi}");
+        let t = find("T1", false);
+        assert_eq!((t.wstyle, t.unit.as_str()), (3, "GATE"), "a trigger is drawn as steps");
+        assert!(t.wave.matches(" L ").count() >= 2 * 4, "a pulse shorter than a frame still shows, once per trigger: {}", t.wave);
+        assert!(t.wdim && !x.wdim, "T1 goes nowhere (dim), X1 drives a dial (bright)");
+        let yy = find("Y", false);
+        let (ylo, yhi) = span(yy.wave.as_str());
+        assert!(yhi - ylo < 1.0 && yy.unit.as_str() == "CV 0.30..0.30", "a held value is a flat line with its value: {} {}", yy.unit, yhi - ylo);
+        let no = find("NOTES", false);
+        assert!(no.wstyle == 4 && no.unit.as_str().starts_with("NOTES E4 v90"), "notes sent out: {:?}", (no.wstyle, no.unit.to_string()));
+        draw_and_save(window, directory, "patch-live-marbles");
+        m.borrow_mut().step_dt = None;
+        open_detail(&mut m.borrow_mut(), "Plaits");
+        frame();
+    }
+    // The screen position of a line (panel px): left column x ~ 330, outputs x ~ 650.
+    let line = |label: &str| -> (f32, f32) {
+        let r = rows_now().into_iter().find(|r| r.label.as_str() == label).unwrap_or_else(|| panic!("{label} in {:?}", rows_now().iter().map(|r| r.label.to_string()).collect::<Vec<_>>()));
+        (off.0 + if r.col == 2 || r.col == 4 { 650. } else { 330. }, panel_y + 40. + r.y + r.h / 2.)
+    };
+    // Tap a port: the same connect flow, with a menu per wire (each source of the stack), SWAP and UNPLUG.
+    let (lx, ly) = line("HARMONICS");
+    tap(lx, ly);
+    let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
+    assert!(m.borrow().choices_title.contains("HARMONICS"), "{:?}", m.borrow().choices_title);
+    assert!(labels.iter().any(|l| l.starts_with("Marbles X1 \u{25B8} ")) && labels.iter().any(|l| l.starts_with("Marbles Y \u{25B8} ")), "each source on the dial has its own entry: {labels:?}");
+    assert!(labels.iter().any(|l| l == "UNPLUG ALL") && labels.iter().any(|l| l.starts_with("+ ")), "unplug all, and add another source: {labels:?}");
+    // The per-wire menu: pick the Y wire, then take it off.
+    let k = labels.iter().position(|l| l.starts_with("Marbles Y \u{25B8} ")).unwrap();
+    assert!(k < 7);
+    tap(off.0 + 300., row_y(40., k));
+    let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
+    assert!(labels.iter().any(|l| l.starts_with("DEPTH ")) && labels.iter().any(|l| l == "TAKE IT OFF"), "the wire's own menu: {labels:?}");
+    let k = labels.iter().position(|l| l == "TAKE IT OFF").unwrap();
+    tap(off.0 + 300., row_y(40., k));
+    assert_eq!(m.borrow().book.patches[0].mods_into(dial).len(), 1, "that one source came off and the other stays");
+    assert_eq!(harm().source.as_str(), "Marbles X1", "the label follows");
+    // Re-route: SWAP THE SOURCE puts another source on the dial in its place.
+    tap(lx, ly);
+    let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
+    let k = labels.iter().position(|l| l == "SWAP THE SOURCE").unwrap_or_else(|| panic!("a dial with one source can swap it: {labels:?}"));
+    tap(off.0 + 300., row_y(40., k));
+    assert!(m.borrow().choices_title.contains("SWAP"), "{:?}", m.borrow().choices_title);
+    let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
+    let k = labels.iter().position(|l| l.contains("Y")).unwrap_or_else(|| panic!("Y is on offer: {labels:?}"));
+    assert!(k < 7);
+    tap(off.0 + 300., row_y(40., k));
+    {
+        let mm = m.borrow();
+        let now: Vec<String> = mm.book.patches[0].mods_into(dial).iter().filter_map(|i| match &mm.book.patches[0].links[*i] { patch::Link::Mod { source, .. } => Some(source.clone()), _ => None }).collect();
+        assert_eq!(now.len(), 1, "swapped, not stacked: {now:?}");
+        assert!(now[0].ends_with("Y") && !now[0].ends_with("X1"), "the new source replaced the old: {now:?}");
+    }
+    assert_eq!(harm().source.as_str(), "Marbles Y");
+    // Hold a line: unlink what feeds it.
+    let (lx, ly) = line("HARMONICS");
+    mv(lx, ly); down(lx, ly);
+    for _ in 0..30 { std::thread::sleep(std::time::Duration::from_millis(30)); frame(); }
+    up(lx, ly); frame(); frame();
+    assert!(m.borrow().book.patches[0].mods_into(dial).is_empty(), "holding the line unplugged its cable");
+    assert!(m.borrow().status.starts_with("Unplugged"), "and says so: {:?}", m.borrow().status);
+    assert!(rows_now().iter().all(|r| r.label.as_str() != "HARMONICS"), "a dial nothing drives any more goes back behind OTHER INPUTS");
+    // The other inputs fold open and shut.
+    let n_closed = rows_now().iter().filter(|r| r.col == 1).count();
+    let (ox, oy) = line(&rows_now().into_iter().find(|r| r.col == 3).unwrap().label.to_string());
+    tap(ox, oy);
+    assert!(m.borrow().other_open && rows_now().iter().filter(|r| r.col == 1).count() > n_closed, "tapping the line lists the other inputs");
+    draw_and_save(window, directory, "patch-detail-other");
+    let h = harm();
+    assert!(h.col == 1 && h.source.is_empty() && h.wave.is_empty() && h.level == 0.0, "the unpatched dial is listed without a line");
+    // Tapping its port starts the connect flow (pick a source), the same one the map uses.
+    let (hx, hy) = line("HARMONICS");
+    tap(hx, hy);
+    assert!(!m.borrow().choices.is_empty() && m.borrow().choices_title.contains("HARMONICS"), "a free dial offers sources: {:?}", m.borrow().choices_title);
+    m.borrow_mut().choices.clear(); m.borrow_mut().choices_title.clear(); frame();
+    tap(ox, oy);
+    assert!(!m.borrow().other_open && rows_now().iter().all(|r| r.col != 1), "and again folds them");
+    // D-pad: up/down walk the lines, SELECT is the tap, left is the hold, right opens the app, L1/R1 the box before/after, BACK the map.
+    let f0 = m.borrow().frow;
+    frame_nav(MapNav { dy: 1, ..idle });
+    assert_eq!(m.borrow().frow, f0 + 1, "down moves to the next line");
+    frame_nav(MapNav { press: true, ..idle });
+    assert!(!m.borrow().choices.is_empty() || !m.borrow().choices_title.is_empty() || m.borrow().other_open, "SELECT is the tap on the line");
+    m.borrow_mut().choices.clear(); m.borrow_mut().choices_title.clear(); frame();
+    frame_nav(MapNav { r1: true, ..idle });
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Clouds"), "R1 goes on to the next box on the map (left to right)");
+    frame_nav(MapNav { l1: true, ..idle });
+    frame_nav(idle);
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "L1 goes back");
+    frame_nav(MapNav { dx: 1, ..idle });
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"));
+    // F2 (SETTINGS) opens the app; F3 (LINK) is the bus list on this box's dials; F1 (MAP) goes back.
+    let opened = frame_nav(MapNav { dx: 1, ..idle });
+    assert_eq!(opened.as_deref(), Some("Plaits"), "right opens the app itself");
+    m.borrow_mut().pending.push(MapEvent::F(0));
+    assert_eq!(frame_nav(idle).as_deref(), Some("Plaits"), "F2 (SETTINGS) opens the app");
+    m.borrow_mut().pending.push(MapEvent::F(1)); frame();
+    assert!(m.borrow().bus.is_some() && m.borrow().zoom.is_none() && m.borrow().bus.as_ref().unwrap().col == 1, "F3 (LINK) is the bus list, on the dials");
+    m.borrow_mut().pending.push(MapEvent::Close); frame();
+    tap(body("Plaits").0, body("Plaits").1);
+    assert!(m.borrow().zoom.is_some());
+    frame_nav(MapNav { cancel: true, ..idle });
+    assert!(m.borrow().zoom.is_none() && ui.get_map_f1().as_str() == "BACK", "BACK returns to the map");
+    // Put the stack back for the bus-list test below.
+    {
+        let mut mm = m.borrow_mut();
+        let mut ap = apps.borrow_mut();
+        let _ = mm.book.patches[0].link(patch::Link::Mod { source: "Marbles: X1".into(), target: dial.into(), depth: 0.5, lane: 0, invert: false }, &mut ap, &roles, &wiring);
+        let _ = mm.book.patches[0].link(patch::Link::Mod { source: "Marbles: Y".into(), target: dial.into(), depth: 0.5, lane: 0, invert: false }, &mut ap, &roles, &wiring);
+    }
+    frame();
+    assert_eq!(m.borrow().book.patches[0].mods_into(dial).len(), 2);
     let pi = m.borrow().book.patches[0].boxes.iter().position(|b| b.app == "Plaits").unwrap();
-    m.borrow_mut().pending.push(MapEvent::Hold(pi)); frame();
-    let zr: Vec<_> = ui.get_map_zoom_rows().iter().map(|r| (r.label.to_string(), r.value.to_string(), r.sub)).collect();
-    assert_eq!(zr.iter().filter(|r| r.2).count(), 2, "the dial lists its two sources as rows: {zr:?}");
-    assert!(zr.iter().any(|r| r.2 && r.1.contains('%')), "each with its depth");
+    m.borrow_mut().pending.push(MapEvent::Tap(pi)); frame();
     draw_and_save(window, directory, "patch-stack-zoom");
     m.borrow_mut().pending.push(MapEvent::Back); frame();
     // --- The bus list (F3): wire by ticking sources and dials, then see and edit what is wired.
@@ -1714,4 +1960,115 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     assert!(named, "NAME (top strip) opens the keyboard");
     m.borrow_mut().kb = None; frame();
     println!("Map workflow passed: empty start, ADD palette, selection highlight, tap-to-connect, stacked sources, bundled wires and their link list (touch and D-pad), animated signals, bus list (touch and D-pad), new/delete patch");
+}
+
+/// O&C on the Rove screen as the Hemisphere Suite: the whole front panel is a touch surface.
+/// A tap on a half's title row is the module's UP / DOWN (choose that side's applet), then the
+/// title's thirds turn that side's encoder; stills of each state.
+fn verify_oc_panel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    let Some(manifest) = manifests.iter().find(|m| m.id == "oc") else { return };
+    // The suite is chosen the way a person chooses it: remembered between sessions (the audit's scratch saves).
+    let saves = std::path::PathBuf::from(std::env::var_os("PORTAMAX_SAVES_DIR").expect("the audit sets its scratch saves")).join("oc");
+    std::fs::create_dir_all(&saves).unwrap();
+    std::fs::write(saves.join("firmware.txt"), "hemi").unwrap();
+    let (registry, _) = instrument_preview::isolated_registry();
+    let (_, app) = registry.build(std::slice::from_ref(manifest)).pop().unwrap();
+    let app = Rc::new(RefCell::new(app));
+    app.borrow_mut().on_enter();
+    let Some(mut proc) = app.borrow_mut().audio_processor() else { return };
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("O&C".into());
+    // The firmware lives in real time: pump the audio and the app for `ms` of wall clock.
+    let pump = |proc: &mut Box<dyn audio::AudioProcessor>, ms: u64| {
+        let t = std::time::Instant::now();
+        let mut buf = vec![0.0f32; 480 * 2];
+        while t.elapsed().as_millis() < ms as u128 {
+            proc.process(&mut buf, 2, 48_000.);
+            app.borrow_mut().tick(&Input::default());
+            std::thread::sleep(std::time::Duration::from_millis(8));
+        }
+    };
+    let refresh = || {
+        let mut a = app.borrow_mut();
+        ui.set_hint_text(a.hint().into());
+        let extra = a.slint_extra();
+        drop(a);
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+    };
+    let picture = || match app.borrow_mut().slint_extra() { app::SlintExtra::Rove(r) => r.screen.map(|s| s.0).unwrap_or_default(), _ => Vec::new() };
+    pump(&mut proc, 7_500);
+    // The earlier pass of the audit left the menu open (the kit remembers it): back to the panel.
+    if app.borrow().hint() == app::hints::MENU_OF_PLAY_APP { app.borrow_mut().tick(&Input { shoulder_press: [false, true], ..Default::default() }); }
+    refresh();
+    let hint = app.borrow().hint();
+    assert!(hint.contains("PAD UP") && hint.contains("APPLET"), "the idle hint names the applet pads: {hint}");
+    assert!(contract::hint_problems(&hint).is_empty(), "{hint}");
+    save(window, directory, "oc-hemisphere-idle", 800, 480);
+    // Where on the window is a point of the 128 x 92 panel picture? Probe by tapping and reading what the surface reports.
+    let probe: Rc<RefCell<Vec<(f32, f32)>>> = Rc::new(RefCell::new(Vec::new()));
+    let probing = Rc::new(std::cell::Cell::new(true));
+    {
+        // The shell's own wiring of the picture as a touch surface (as in slint_home_live): route to the app;
+        // while probing it only records where the surface says it was touched.
+        let (sink, probing, a4) = (Rc::clone(&probe), Rc::clone(&probing), Rc::clone(&app));
+        ui.on_surface_touched(move |x, y, pressed| {
+            if probing.get() { if pressed { sink.borrow_mut().push((x, y)); } return; }
+            if pressed { a4.borrow_mut().slint_pointer_pick(x.clamp(0.0, 1.0) * 639.0, 42.0 + y.clamp(0.0, 1.0) * 294.0); } else { a4.borrow_mut().slint_pointer_pick(-1.0, -1.0); }
+        });
+    }
+    let mut samples: Vec<((f32, f32), (f32, f32))> = Vec::new();
+    // Only over the picture's own area (the buttons around it, FULL and MENU, are not to be pressed).
+    for py in (104..392).step_by(4) {
+        for px in (76..474).step_by(4) {
+            probe.borrow_mut().clear();
+            let pos = LogicalPosition::new(px as f32, py as f32);
+            ui.window().dispatch_event(WindowEvent::PointerMoved { position: pos });
+            ui.window().dispatch_event(WindowEvent::PointerPressed { position: pos, button: PointerEventButton::Left });
+            ui.window().dispatch_event(WindowEvent::PointerReleased { position: pos, button: PointerEventButton::Left });
+            if let Some(&(fx, fy)) = probe.borrow().last() { samples.push(((px as f32, py as f32), (fx, fy))); }
+        }
+    }
+    assert!(!samples.is_empty(), "the O&C picture is a touch surface");
+    let at = |ix: f32, iy: f32| -> LogicalPosition {
+        let (fx, fy) = (ix / 128.0, iy / 92.0);
+        let best = samples.iter().min_by(|a, b| ((a.1.0 - fx).powi(2) + (a.1.1 - fy).powi(2)).partial_cmp(&((b.1.0 - fx).powi(2) + (b.1.1 - fy).powi(2))).unwrap()).unwrap();
+        LogicalPosition::new(best.0.0, best.0.1)
+    };
+    probing.set(false);
+    let tap = |proc: &mut Box<dyn audio::AudioProcessor>, ix: f32, iy: f32| {
+        let pos = at(ix, iy);
+        ui.window().dispatch_event(WindowEvent::PointerMoved { position: pos });
+        ui.window().dispatch_event(WindowEvent::PointerPressed { position: pos, button: PointerEventButton::Left });
+        pump(proc, 150);
+        ui.window().dispatch_event(WindowEvent::PointerReleased { position: pos, button: PointerEventButton::Left });
+        pump(proc, 400);
+    };
+    let before = picture();
+    tap(&mut proc, 20.0, 4.0);
+    refresh();
+    let hint = app.borrow().hint();
+    assert!(hint.starts_with("LEFT APPLET"), "a tap on the left title chooses the left applet: {hint}");
+    assert!(contract::hint_problems(&hint).is_empty(), "{hint}");
+    save(window, directory, "oc-hemisphere-choosing-left", 800, 480);
+    let chosen = picture();
+    tap(&mut proc, 60.0, 4.0);
+    refresh();
+    assert_ne!(picture(), chosen, "the right third of the title is next applet");
+    save(window, directory, "oc-hemisphere-next-applet", 800, 480);
+    tap(&mut proc, 32.0, 4.0);
+    refresh();
+    assert!(app.borrow().hint().starts_with("PAD UP"), "the middle of the title ends the choice: {}", app.borrow().hint());
+    tap(&mut proc, 90.0, 4.0);
+    refresh();
+    let hint = app.borrow().hint();
+    assert!(hint.starts_with("RIGHT APPLET"), "a tap on the right title chooses the right applet: {hint}");
+    save(window, directory, "oc-hemisphere-choosing-right", 800, 480);
+    assert_ne!(picture(), before);
+    drop(proc);
+    app.borrow_mut().on_exit();
+    println!("O&C panel touch passed (choose each side's applet and step it by touch)");
 }

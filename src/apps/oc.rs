@@ -1160,12 +1160,13 @@ pub fn create(ctx: &crate::app::AppContext, id: &str) -> Box<dyn crate::app::App
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    /// One firmware per process, so the tests that run it take turns.
-    static LOCK: Mutex<()> = Mutex::new(());
+    /// One firmware per process, so the tests that run it take turns (the patch stress tests
+    /// take it too, because opening every app opens this one).
+    pub(crate) static LOCK: Mutex<()> = Mutex::new(());
 
     fn app() -> OcApp {
         app_n(0)
