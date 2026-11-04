@@ -457,6 +457,12 @@ impl ModuleJacks {
         }
     }
 
+    /// Whether something is writing the V/Oct input now (a cable, a held CC). A Trig-only
+    /// voice then plays middle C + the CV (V/Oct is absolute then), not its stored note + the CV.
+    pub fn voct_patched(&self) -> bool {
+        self.voct.as_ref().and_then(Jack::read).is_some()
+    }
+
     /// Steps the trigger once per block. True on a rising edge; `gate()` then
     /// says whether the CV is still high. Unpatched: never fires.
     pub fn poll_trig(&mut self) -> bool {

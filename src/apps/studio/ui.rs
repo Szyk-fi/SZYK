@@ -81,6 +81,7 @@ pub enum A {
     Metro,
     CountIn,
     Sig(i8),
+    SigUnit,
     Undo,
     Redo,
     StopAll,
@@ -117,6 +118,10 @@ pub enum A {
     AutoRec,
     AutoParam(i8),
     AutoClear,
+    /// The lane strip: a drag across it cuts the points under the drag.
+    AutoCut,
+    /// Bounce the selected note clip to an audio clip.
+    Bounce,
     // mixer
     Sel(u8),
     Arm(u8),
@@ -129,6 +134,10 @@ pub enum A {
     InstStep(i8),
     Color(i8),
     RecBars(i8),
+    /// Open the on-screen keyboard to name the selected track.
+    Rename,
+    /// A key of the on-screen keyboard (index into `Keyboard::cells`).
+    Kb(u8),
     // arrangement
     Lane(u8),
     Ruler,
@@ -175,6 +184,7 @@ enum G {
     Wave { end: bool, began: bool },
     Arr { t: usize, i: usize, grab: f64, began: bool, moved: bool },
     Loop { anchor: f64, last: f64 },
+    Cut,
     Scrub,
 }
 
@@ -202,6 +212,12 @@ pub struct Ui {
     pub projects: Vec<String>,
     pub hot: Vec<Hot>,
     pub stems: Vec<usize>,
+    /// The on-screen keyboard (naming a track), while it is open: (keyboard, track).
+    pub kb: Option<(crate::keyboard::Keyboard, usize)>,
+    /// NEW / LOAD asked while there are unsaved clips: the second tap in a row confirms.
+    pending_discard: Option<A>,
+    /// The span the pointer is cutting on the automation lane, in clip beats.
+    pub cut: Option<(f64, f64)>,
     g: G,
     down: bool,
     pub frame: u64,
@@ -246,6 +262,9 @@ impl Ui {
             projects: Vec::new(),
             hot: Vec::new(),
             stems: Vec::new(),
+            kb: None,
+            pending_discard: None,
+            cut: None,
             g: G::None,
             down: false,
             frame: 0,
@@ -260,6 +279,8 @@ impl Ui {
     pub fn set_view(&mut self, st: &mut Studio, v: View) {
         self.view = v;
         self.g = G::None;
+        self.kb = None;
+        self.cut = None;
         self.layer = 0;
         match v {
             View::Clip => self.focus_clip(st),
@@ -320,6 +341,11 @@ impl Ui {
             A::Roll => self.roll_press(st, h.r, x, y),
             A::Wave => self.wave_press(st, h.r, x),
             A::Lane(t) => self.lane_press(st, h.r, t as usize, x),
+            A::AutoCut => {
+                let b = self.cut_beat(st, h.r, x);
+                self.cut = Some((b, b));
+                self.g = G::Cut;
+            }
             A::Ruler => {
                 let b = self.arr_beat(h.r, x);
                 self.arr_cursor = b;
@@ -335,6 +361,14 @@ impl Ui {
             G::Note { .. } => self.note_drag(st, x, y),
             G::Wave { .. } => self.wave_drag(st, x),
             G::Arr { .. } => self.arr_drag(st, x),
+            G::Cut => {
+                if let Some(r) = self.hot.iter().find(|h| h.a == A::AutoCut).map(|h| h.r) {
+                    let b = self.cut_beat(st, r, x);
+                    if let Some((a, _)) = self.cut {
+                        self.cut = Some((a, b));
+                    }
+                }
+            }
             G::Loop { anchor, .. } => {
                 let r = self.hot.iter().find(|h| h.a == A::Ruler).map(|h| h.r).unwrap_or((ARR_X, 38.0, ARR_W, 22.0));
                 let b = self.arr_beat(r, x);
@@ -363,6 +397,16 @@ impl Ui {
                 }
             }
             G::Wave { began, .. } => st.end_edit(began),
+            G::Cut => {
+                if let Some((a, b)) = self.cut.take() {
+                    let (t, s) = st.sel;
+                    let len = st.p.clip(t, s).map(|c| c.len_beats()).unwrap_or(0.0);
+                    // A tap (no drag) cuts the point or two right under the finger.
+                    let (a, b) = if (b - a).abs() < len / 79.0 * 1.5 { (a - len / 40.0, a + len / 40.0) } else { (a, b) };
+                    let p = st.auto_param;
+                    st.cut_auto(t, s, p, a, b);
+                }
+            }
             G::Arr { began, moved, .. } => st.end_edit(began && moved),
             G::Loop { anchor, last } => {
                 let bar = st.p.bar();
@@ -404,6 +448,11 @@ impl Ui {
                 st.sync_globals();
             }
         }
+    }
+
+    fn cut_beat(&self, st: &Studio, r: R, x: f32) -> f64 {
+        let len = st.p.clip(st.sel.0, st.sel.1).map(|c| c.len_beats()).unwrap_or(0.0);
+        ((x - r.0 - 2.0) / (r.2 - 4.0)).clamp(0.0, 1.0) as f64 * len
     }
 
     // ---------------------------------------------------------------- roll
@@ -544,7 +593,7 @@ impl Ui {
         let G::Arr { t, i, grab, began, moved } = self.g else { return };
         let r = self.hot.iter().find(|h| h.a == A::Lane(t as u8)).map(|h| h.r).unwrap_or((ARR_X, ARR_Y, ARR_W, LANE_H));
         let beat = self.arr_beat(r, x);
-        let q = (st.p.beats_per_bar as f64).max(1.0);
+        let q = st.p.bar().max(1.0);
         let want = (((beat - grab) / q).round() * q).max(0.0);
         let Some(cur) = st.p.tracks[t].arr.get(i).map(|c| c.start) else { return };
         if (want - cur).abs() < 1e-9 {
@@ -579,6 +628,12 @@ impl Ui {
     /// Every discrete action; pads, the D-pad and touch all end up here.
     pub fn act(&mut self, st: &mut Studio, a: A) {
         let (t, s) = st.sel;
+        let asked = self.pending_discard.take();
+        if matches!(a, A::FileNew | A::FileLoad) && st.dirty && st.p.tracks.iter().any(|t| t.has_clips()) && asked != Some(a) {
+            self.pending_discard = Some(a);
+            st.status = "Unsaved changes. Tap again to discard them, or SAVE first".into();
+            return;
+        }
         match a {
             A::Tab(v) => self.set_view(st, v),
             A::Play => st.toggle_play(),
@@ -593,7 +648,8 @@ impl Ui {
             A::Quant => st.step_quant(1),
             A::Metro => st.toggle_metronome(),
             A::CountIn => st.toggle_count_in(),
-            A::Sig(d) => st.set_beats_per_bar((st.p.beats_per_bar as i32 + d as i32).clamp(2, 7) as u8),
+            A::Sig(d) => st.set_beats_per_bar((st.p.beats_per_bar as i32 + d as i32).clamp(2, 12) as u8),
+            A::SigUnit => st.toggle_beat_unit(),
             A::Undo => {
                 st.undo();
             }
@@ -808,6 +864,26 @@ impl Ui {
                 st.commit(|p| p.tracks[t].color = (p.tracks[t].color as i32 + d as i32).rem_euclid(8) as u8);
             }
             A::RecBars(d) => st.step_rec_bars(d as i32),
+            A::Bounce => {
+                st.bounce_note_clip(t, s);
+            }
+            A::Rename => {
+                let name = st.p.tracks[t].name.clone();
+                self.kb = Some((crate::keyboard::Keyboard::new(&format!("NAME TRACK {}", t + 1), &name, 12), t));
+            }
+            A::Kb(i) => {
+                if let Some((k, tr)) = self.kb.as_mut() {
+                    let tr = *tr;
+                    match k.tap(i as usize) {
+                        crate::keyboard::Outcome::Typing => {}
+                        crate::keyboard::Outcome::Submit(n) => {
+                            self.kb = None;
+                            st.rename_track(tr, &n);
+                        }
+                        crate::keyboard::Outcome::Cancel => self.kb = None,
+                    }
+                }
+            }
             A::ArrRec => {
                 let on = !st.arr_rec;
                 st.set_arr_record(on);
@@ -905,7 +981,22 @@ impl Ui {
                 st.export_midi(t, s);
             }
             // Continuous areas are handled by the pointer.
-            A::Roll | A::Wave | A::Lane(_) | A::Ruler | A::Slide(..) => {}
+            A::Roll | A::Wave | A::Lane(_) | A::Ruler | A::AutoCut | A::Slide(..) => {}
+        }
+    }
+
+    /// Hardware input while the name keyboard is open: the D-pad moves the key, SELECT
+    /// types it, `cancel` (L1 + SELECT) closes it.
+    pub fn kb_input(&mut self, st: &mut Studio, dx: i32, dy: i32, press: bool, cancel: bool) {
+        let Some((k, _)) = self.kb.as_mut() else { return };
+        if cancel {
+            self.kb = None;
+            return;
+        }
+        k.nav(dx, dy);
+        if press {
+            let i = k.focused_index();
+            self.act(st, A::Kb(i as u8));
         }
     }
 
@@ -987,7 +1078,10 @@ impl B {
         self.hot((r.0, r.1, w, r.3), dn);
         self.boxed((r.0 + r.2 - w, r.1, w, r.3), ink(0.07), ink(0.28), "+", 16.0, ink(0.95), 1, 5.0);
         self.hot((r.0 + r.2 - w, r.1, w, r.3), up);
-        self.text((r.0 + w + 2.0, r.1, r.2 - 2.0 * w - 4.0, r.3), label, 11.0, ink(0.9), 1);
+        // Long names (an app's, an instrument's) shrink a little before they are cut.
+        let n = label.chars().count();
+        let size = if n <= 13 { 11.0 } else if n <= 16 { 9.0 } else { 8.0 };
+        self.text((r.0 + w + 2.0, r.1, r.2 - 2.0 * w - 4.0, r.3), label, size, ink(0.9), 1);
     }
 }
 

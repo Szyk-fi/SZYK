@@ -4803,7 +4803,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
     ui.set_map_choice_focus(if m.choices.is_empty() { -1 } else { m.fchoice.min(m.choices.len() - 1) as i32 });
     ui.set_hint_text(if !m.choices.is_empty() { "\u{2191}\u{2193} CHOOSE \u{B7} SELECT PICK \u{B7} \u{25C0} CANCEL" }
         else if m.zoom.is_some() { "\u{2191}\u{2193} PORT \u{B7} SELECT PLUG \u{B7} \u{25C0} UNPLUG \u{B7} \u{25B6} OPEN APP \u{B7} HOME BACK" }
-        else { "ARROWS MOVE \u{B7} SELECT PORTS \u{B7} L1 R1 ZOOM \u{B7} STICK CLICK FIT \u{B7} PAST THE EDGE: NEXT PATCH" }.into());
+        else { "ARROWS MOVE \u{B7} SELECT PORTS \u{B7} L1 R1 ZOOM \u{B7} STICK CLICK FIT \u{B7} EDGE: NEXT PATCH" }.into());
 }
 
 /// Connects the Patch map's panel to a `MapUi`: every touch, drag, wheel and button becomes an event.

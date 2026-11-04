@@ -864,6 +864,14 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
         refresh(ui);
         save(window, directory, &format!("studio-{name}"), 800, 480);
     }
+    // The track-name keyboard over the mixer.
+    app.borrow_mut().studio_mut().sel = (2, 0);
+    set_view(View::Mixer);
+    { let mut a = app.borrow_mut(); let (ui_s, st) = a.ui_and_studio(); ui_s.act(st, apps::studio::ui::A::Rename); }
+    run(2, &mut proc);
+    refresh(ui);
+    save(window, directory, "studio-rename", 800, 480);
+    { let mut a = app.borrow_mut(); let (ui_s, _) = a.ui_and_studio(); ui_s.kb = None; }
     // Calibrate the panel: where does a window point land in panel units?
     set_view(View::Session);
     refresh(ui);

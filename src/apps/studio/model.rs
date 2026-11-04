@@ -19,6 +19,10 @@ pub const MAX_ARR: usize = 64;
 pub const MAX_CLIP_BARS: u32 = 16;
 pub const FORMAT: u32 = 1;
 
+fn four() -> u8 {
+    4
+}
+
 /// Track colours (0xRRGGBB), the same eight used for pads and clips.
 pub const PALETTE: [u32; 8] = [0xFF5A5A, 0xFFA21F, 0xFFDA8A, 0x7BE07B, 0x4FD1C5, 0x5AA9FF, 0xA78BFA, 0xF472B6];
 
@@ -251,6 +255,13 @@ impl AutoLane {
         let t = ((beat - a.0) / (b.0 - a.0).max(1e-9)) as f32;
         Some(a.1 + (b.1 - a.1) * t)
     }
+    /// Removes the points from `a` to `b` beats (inclusive); returns how many went.
+    pub fn cut(&mut self, a: f64, b: f64) -> usize {
+        let (a, b) = (a.min(b), a.max(b));
+        let before = self.points.len();
+        self.points.retain(|q| q.0 < a - 1e-9 || q.0 > b + 1e-9);
+        before - self.points.len()
+    }
     /// Records a point (replacing one within a 1/32 beat).
     pub fn record(&mut self, beat: f64, value: f32) {
         if let Some(q) = self.points.iter_mut().find(|q| (q.0 - beat).abs() < 1.0 / 32.0) {
@@ -406,6 +417,10 @@ pub struct Project {
     pub name: String,
     pub bpm: f64,
     pub beats_per_bar: u8,
+    /// The note value one signature beat counts: 4 (x/4) or 8 (x/8). The clock and
+    /// every position here stay in quarter-note beats, so x/8 is a shorter bar.
+    #[serde(default = "four")]
+    pub beat_unit: u8,
     pub quant: Quant,
     /// Bars an empty slot records for; 0 = until stopped (rounded up to a bar).
     pub rec_bars: u32,
@@ -434,6 +449,7 @@ impl Default for Project {
             name: "Untitled".into(),
             bpm: 120.0,
             beats_per_bar: 4,
+            beat_unit: 4,
             quant: Quant::Bar,
             rec_bars: 2,
             metronome: false,
@@ -456,7 +472,15 @@ impl Default for Project {
 
 impl Project {
     pub fn bar(&self) -> f64 {
-        self.beats_per_bar.max(1) as f64
+        self.beats_per_bar.max(1) as f64 * 4.0 / self.beat_unit.max(1) as f64
+    }
+    /// What the shared clock's whole-number beats per bar should read (6/8 is 3 beats).
+    pub fn clock_beats(&self) -> u8 {
+        (self.bar().round() as u8).max(1)
+    }
+    /// "4/4", "6/8".
+    pub fn sig_label(&self) -> String {
+        format!("{}/{}", self.beats_per_bar, self.beat_unit)
     }
     pub fn clip(&self, t: usize, s: usize) -> Option<&Clip> {
         self.tracks.get(t)?.slots.get(s)?.as_ref()
@@ -615,6 +639,7 @@ impl Project {
         }
         p.bpm = p.bpm.clamp(30.0, 300.0);
         p.beats_per_bar = p.beats_per_bar.clamp(1, 12);
+        p.beat_unit = if p.beat_unit == 8 { 8 } else { 4 };
         Ok(p)
     }
     /// Every audio clip's data id, slots and arrangement.

@@ -220,6 +220,10 @@ fn l1_arrows_set_the_tempo_and_l1_select_resets_the_focused_mixer_control() {
 #[test]
 fn the_screen_never_runs_out_of_things_to_do_with_nothing_loaded() {
     // An empty project: every view builds, every pad and every button is harmless.
+    // (The FILE pads save, so they write to a scratch card, never to the real `sd/`.)
+    let _g = FILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let scratch = std::env::temp_dir().join(format!("portamax-studio-pads-{}", std::process::id()));
+    std::env::set_var("PORTAMAX_SD_DIR", &scratch);
     let (mut a, _, _, _) = app();
     let mut p = a.audio_processor().unwrap();
     for v in View::ALL {
@@ -240,6 +244,8 @@ fn the_screen_never_runs_out_of_things_to_do_with_nothing_loaded() {
             a.tick(&Input::default());
         }
     }
+    std::env::remove_var("PORTAMAX_SD_DIR");
+    let _ = std::fs::remove_dir_all(&scratch);
 }
 
 #[test]
@@ -270,4 +276,451 @@ fn the_mixer_sees_the_studio_play_and_record() {
     run(&mut a, &mut p, 4);
     assert!(link.playing(), "the transport light follows the clock");
     assert!(link.recording(), "and the record light follows a take that is waiting or running");
+}
+
+// ---------------------------------------------------------------------------
+// Real-time rule: the audio path never allocates or frees. A counting global
+// allocator (this test binary only) counts the calls made on the calling
+// thread while a guard is armed; the tests arm it around `process` only.
+
+mod alloc_guard {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+
+    thread_local! {
+        static ARMED: Cell<bool> = const { Cell::new(false) };
+        static CALLS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub struct Counting;
+
+    fn note() {
+        // `try_with` so a call during thread teardown cannot panic inside the allocator.
+        let _ = ARMED.try_with(|a| {
+            if a.get() {
+                let _ = CALLS.try_with(|c| c.set(c.get() + 1));
+            }
+        });
+    }
+
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            note();
+            System.alloc(l)
+        }
+        unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
+            note();
+            System.alloc_zeroed(l)
+        }
+        unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+            note();
+            System.dealloc(p, l)
+        }
+        unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
+            note();
+            System.realloc(p, l, n)
+        }
+    }
+
+    #[global_allocator]
+    static COUNTING: Counting = Counting;
+
+    /// Runs `f` and returns how many allocator calls (alloc, free, realloc) it made on this thread.
+    pub fn count<R>(f: impl FnOnce() -> R) -> (R, usize) {
+        CALLS.with(|c| c.set(0));
+        ARMED.with(|a| a.set(true));
+        let r = f();
+        ARMED.with(|a| a.set(false));
+        (r, CALLS.with(|c| c.get()))
+    }
+}
+
+#[test]
+fn the_audio_path_never_allocates_or_frees_while_playing_recording_launching_and_automating() {
+    // The guard itself works: a deliberate allocation is counted.
+    let (_, n) = alloc_guard::count(|| std::hint::black_box(Vec::<u8>::with_capacity(64)));
+    assert!(n >= 1, "the counting allocator is live");
+    let (mut a, bus, _link, notes) = app();
+    let src = bus.register("Rings");
+    *src.lock().unwrap() = vec![0.3; 512];
+    let mut keys = notes.register_source("Keys");
+    let _inst = notes.declare_instrument("inst", "Inst").unwrap();
+    {
+        let st = a.studio_mut();
+        st.p.rec_bars = 1;
+        st.step_instrument(0, 1); // T1 plays the instrument
+        st.new_clip(0, 0);
+        st.edit_clip(0, 0, |c| c.as_midi_mut().map(|m| m.toggle(0.0, 60, 1.0, 100) && m.toggle(1.0, 64, 1.0, 100)).is_some());
+        st.p.tracks[3].rec_from = Some("Keys".into()); // T4 records notes from Keys
+        st.sync_inputs(3);
+        st.set_arm(3, true);
+        st.step_input(4, 1); // T5, T6 record Rings
+        st.step_input(5, 1);
+        st.set_arm(4, true);
+        st.p.tracks[4].monitor = true;
+        st.set_arm(5, true);
+        st.sync_tracks();
+        st.toggle_metronome();
+        st.toggle_count_in();
+    }
+    let mut p = a.audio_processor().unwrap();
+    let mut total = 0usize;
+    let mut worst = String::new();
+    let mut buf = vec![0.0f32; 1024];
+    // One block: UI work (pump, drains, drops) is outside the guard, `process` inside it.
+    let mut block = |a: &mut StudioApp, what: &str| {
+        buf.iter_mut().for_each(|x| *x = 0.0);
+        let ((), n) = alloc_guard::count(|| p.process(&mut buf, 2, 48_000.));
+        if n > 0 && worst.is_empty() {
+            worst = format!("{what}: {n} allocator calls in one block");
+        }
+        total += n;
+        a.studio().clock.end_block(512, 48_000.);
+        a.tick(&Input::default());
+    };
+    let mut run = |a: &mut StudioApp, blocks: usize, what: &str| {
+        for _ in 0..blocks {
+            block(a, what);
+        }
+    };
+    run(&mut a, 4, "idle");
+    // Launch a note clip, record two audio takes and a note take (with a count-in).
+    a.studio_mut().launch(0, 0);
+    a.studio_mut().tap_slot(4, 0);
+    a.studio_mut().tap_slot(5, 1);
+    a.studio_mut().tap_slot(3, 0);
+    run(&mut a, 80, "launching and queueing");
+    keys.note_on(62, 100);
+    run(&mut a, 60, "recording notes and audio");
+    keys.note_off(62);
+    run(&mut a, 600, "recording");
+    assert!(a.studio().p.clip(4, 0).is_some() && a.studio().p.clip(3, 0).is_some(), "the takes landed");
+    // Overdub the audio clip, record automation, change the mix, scenes, stops.
+    a.studio_mut().overdub_playing();
+    a.studio_mut().toggle_auto_rec();
+    for i in 0..30 {
+        a.studio_mut().set_vol(4, 0.4 + i as f32 * 0.02);
+        a.studio_mut().set_pan(4, -0.5 + i as f32 * 0.03);
+        a.studio_mut().record_auto(4, AutoParam::Vol, 0.4 + i as f32 * 0.02);
+        run(&mut a, 12, "automation and overdub");
+    }
+    a.studio_mut().toggle_auto_rec();
+    run(&mut a, 40, "automation sync");
+    a.studio_mut().set_bpm(97.0);
+    a.studio_mut().launch_scene(0);
+    run(&mut a, 120, "scene and tempo");
+    a.studio_mut().stop_track(4);
+    a.studio_mut().stop_all();
+    run(&mut a, 40, "stops");
+    // The arrangement: record a pass, then play it back with the loop on.
+    a.studio_mut().set_arr_record(true);
+    a.studio_mut().launch(0, 0);
+    a.studio_mut().launch(4, 0);
+    run(&mut a, 200, "arrangement recording");
+    a.studio_mut().set_arr_record(false);
+    a.studio_mut().toggle_loop();
+    a.studio_mut().arr_play();
+    run(&mut a, 400, "arrangement playback");
+    // Edits and undo while it plays (clips swapped under a playing voice, retired objects).
+    a.studio_mut().clear_clip_notes(0, 0);
+    a.studio_mut().undo();
+    a.studio_mut().redo();
+    a.studio_mut().delete_clip(0, 0);
+    run(&mut a, 80, "edits while playing");
+    a.studio_mut().stop();
+    a.studio_mut().play();
+    run(&mut a, 40, "transport restart");
+    assert_eq!(total, 0, "the audio thread touched the allocator: {worst}");
+}
+
+// ------------------------------------------------------------ pointer helpers
+
+/// Taps the centre of the (last) hot area carrying `a`, the way a finger does.
+fn tap(a: &mut StudioApp, act: A) {
+    a.frame();
+    let h = a.ui_state().hot.iter().rev().find(|h| h.a == act).copied().unwrap_or_else(|| panic!("no {act:?} on screen"));
+    a.pointer(h.r.0 + h.r.2 / 2.0, h.r.1 + h.r.3 / 2.0);
+    a.pointer(-1.0, -1.0);
+}
+
+fn drag(a: &mut StudioApp, act: A, from: f32, to: f32) {
+    a.frame();
+    let h = a.ui_state().hot.iter().rev().find(|h| h.a == act).copied().unwrap_or_else(|| panic!("no {act:?} on screen"));
+    let y = h.r.1 + h.r.3 / 2.0;
+    a.pointer(h.r.0 + h.r.2 * from, y);
+    a.pointer(h.r.0 + h.r.2 * (from + to) / 2.0, y);
+    a.pointer(h.r.0 + h.r.2 * to, y);
+    a.pointer(-1.0, -1.0);
+}
+
+fn key(a: &mut StudioApp, label: &str) {
+    let i = a.ui_state().kb.as_ref().unwrap().0.cells().iter().position(|c| c.label.eq_ignore_ascii_case(label)).unwrap_or_else(|| panic!("no key {label}"));
+    tap(a, A::Kb(i as u8));
+}
+
+#[test]
+fn a_track_is_renamed_with_the_on_screen_keyboard_by_touch_and_by_the_dpad() {
+    let (mut a, _, _, _) = app();
+    view(&mut a, View::Mixer);
+    tap(&mut a, A::Sel(1));
+    tap(&mut a, A::Rename);
+    assert!(a.ui_state().kb.is_some(), "NAME opens the keyboard");
+    assert!(crate::contract::hint_problems(&a.hint()).is_empty(), "{:?}", a.hint());
+    // While it is open nothing under it takes a touch.
+    a.frame();
+    assert!(a.ui_state().hot.iter().all(|h| matches!(h.a, A::Kb(_))));
+    for _ in 0..6 {
+        key(&mut a, "DEL");
+    }
+    for c in ["k", "i", "c", "k"] {
+        key(&mut a, c);
+    }
+    key(&mut a, "OK");
+    assert!(a.ui_state().kb.is_none());
+    assert_eq!(a.studio().p.tracks[1].name, "Kick");
+    assert!(a.studio().hist.can_undo(), "naming is one undo step");
+    // Hardware: open, move, type with SELECT, cancel with L1 + SELECT.
+    tap(&mut a, A::Rename);
+    a.tick(&Input { nav_x: 1, ..Default::default() });
+    a.tick(&Input { knob1_press: true, ..Default::default() });
+    assert!(a.ui_state().kb.as_ref().unwrap().0.text().len() > 4, "SELECT types the highlighted key");
+    a.tick(&Input { shoulders: [true, false], nav_select: true, ..Default::default() });
+    assert!(a.ui_state().kb.is_none());
+    assert_eq!(a.studio().p.tracks[1].name, "Kick", "cancel keeps the name");
+    // The new name fits its headers and reaches the screen.
+    let SlintExtra::Daw(d) = a.slint_extra() else { panic!() };
+    assert!(d.cells.iter().any(|c| c.text == "Kick"));
+}
+
+#[test]
+fn the_time_signature_has_x_over_4_and_x_over_8_and_the_bar_follows() {
+    let (mut a, _, _, _) = app();
+    assert_eq!(a.studio().p.bar(), 4.0);
+    tap(&mut a, A::SigUnit);
+    assert_eq!(a.studio().p.sig_label(), "4/8");
+    assert_eq!(a.studio().p.bar(), 2.0, "4/8 is two quarter-note beats");
+    for _ in 0..2 {
+        tap(&mut a, A::Sig(1));
+    }
+    assert_eq!(a.studio().p.sig_label(), "6/8");
+    assert_eq!(a.studio().p.bar(), 3.0);
+    assert_eq!(a.studio().clock.beats_per_bar.load(std::sync::atomic::Ordering::Relaxed), 3, "the shared clock counts the bar in quarter notes");
+    a.studio_mut().pump();
+    assert_eq!(a.studio().p.sig_label(), "6/8", "the pump does not mistake its own value for the Tempo app's");
+    // It is saved, and an older project (no field) opens as x/4.
+    let back = Project::from_json(&a.studio().p.to_json()).unwrap();
+    assert_eq!((back.beats_per_bar, back.beat_unit), (6, 8));
+    let old = a.studio().p.to_json().replace("\"beat_unit\": 8,", "");
+    assert_eq!(Project::from_json(&old).unwrap().beat_unit, 4);
+    // Over 8 the top number can reach 12; over 4 it stops at 7.
+    for _ in 0..10 {
+        let n = a.studio().p.beats_per_bar + 1;
+        a.studio_mut().set_beats_per_bar(n);
+    }
+    assert_eq!(a.studio().p.beats_per_bar, 12);
+    tap(&mut a, A::SigUnit);
+    assert_eq!(a.studio().p.beats_per_bar, 7, "back over 4 the number is clamped");
+    // New clips are whole bars of the new length.
+    a.studio_mut().p.beat_unit = 8;
+    a.studio_mut().p.beats_per_bar = 6;
+    assert!(a.studio_mut().new_clip(0, 0));
+    assert_eq!(a.studio().p.clip(0, 0).unwrap().len_beats() % 3.0, 0.0);
+}
+
+#[test]
+fn dragging_across_the_automation_lane_cuts_those_points_and_a_tap_cuts_one() {
+    let (mut a, _, _, _) = app();
+    let st = a.studio_mut();
+    st.p.rec_bars = 2;
+    st.new_clip(0, 0);
+    st.edit_clip(0, 0, |c| {
+        let l = c.lane_mut(AutoParam::Vol);
+        for i in 0..32 {
+            l.points.push((i as f64 * 0.25, 0.2 + i as f32 * 0.02));
+        }
+        true
+    });
+    st.sel = (0, 0);
+    view(&mut a, View::Clip);
+    let len = a.studio().p.clip(0, 0).unwrap().len_beats();
+    // Drag across the middle half of the lane.
+    drag(&mut a, A::AutoCut, 0.4, 0.7);
+    let pts = &a.studio().p.clip(0, 0).unwrap().lane(AutoParam::Vol).unwrap().points;
+    assert!(pts.len() < 32 && pts.len() > 8, "{} left", pts.len());
+    assert!(pts.iter().all(|p| p.0 < len * 0.399 || p.0 > len * 0.701), "nothing is left inside the dragged span");
+    assert!(a.studio().status.contains("Cut"), "{}", a.studio().status);
+    assert!(a.studio().hist.can_undo());
+    let before = pts.len();
+    // A tap near the start removes just the point(s) under it.
+    drag(&mut a, A::AutoCut, 0.0, 0.0);
+    let after = a.studio().p.clip(0, 0).unwrap().lane(AutoParam::Vol).unwrap().points.len();
+    assert!(after < before && before - after <= 2, "{before} -> {after}");
+    assert!(a.studio_mut().undo());
+    assert_eq!(a.studio().p.clip(0, 0).unwrap().lane(AutoParam::Vol).unwrap().points.len(), before, "undo puts the points back");
+    // Cutting the whole lane removes the lane.
+    drag(&mut a, A::AutoCut, 0.0, 1.0);
+    assert!(a.studio().p.clip(0, 0).unwrap().lane(AutoParam::Vol).is_none());
+}
+
+#[test]
+fn the_top_bar_is_at_least_36_px_tall_and_30_wide() {
+    let (mut a, _, _, _) = app();
+    for v in View::ALL {
+        view(&mut a, v);
+        a.frame();
+        for h in a.ui_state().hot.iter().filter(|h| h.r.1 < 1.0) {
+            assert!(h.r.3 >= 36.0 && h.r.2 >= 30.0, "{v:?} {:?} is {}x{}", h.a, h.r.2, h.r.3);
+        }
+    }
+}
+
+// ------------------------------------------------------------------ FILE view
+
+static FILE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn wait_for_export(a: &mut StudioApp) {
+    for _ in 0..400 {
+        a.tick(&Input::default());
+        if a.studio().export.is_none() && a.ui_state().stems.is_empty() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the export did not finish: {}", a.studio().status);
+}
+
+#[test]
+fn the_file_view_saves_loads_makes_new_and_exports_through_real_taps() {
+    let _g = FILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("portamax-studio-file-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::env::set_var("PORTAMAX_SD_DIR", &dir);
+    let (mut a, _, _, _) = app();
+    // A project with a note clip, an audio clip and both on the arrangement.
+    {
+        let st = a.studio_mut();
+        st.p.name = "Song".into();
+        st.new_clip(0, 0);
+        st.edit_clip(0, 0, |c| c.as_midi_mut().map(|m| m.toggle(0.0, 60, 1.0, 100)).is_some());
+        let sound: Vec<f32> = (0..96_000).map(|i| (i as f32 * 0.05).sin() * 0.4).collect();
+        let mut ac = AudioClip::from_take(Arc::new(AudioData { samples: sound, rate: 48_000 }), 1, 120.0);
+        ac.end_b = 4.0;
+        st.commit(|p| {
+            p.next_audio_id = 2;
+            p.put(4, 0, Some(Clip::audio("Loop", ac)));
+        });
+        st.sync_slot(4, 0);
+        assert!(st.arr_insert(4, 0, 0.0, 2));
+        assert!(st.arr_insert(0, 0, 0.0, 2));
+    }
+    view(&mut a, View::File);
+    // SAVE.
+    tap(&mut a, A::FileSave);
+    let pdir = dir.join("projects").join("Song.studio");
+    assert!(pdir.join("project.json").exists(), "{}", a.studio().status);
+    assert!(pdir.join("audio").join("1.wav").exists(), "the sound is a WAV beside it");
+    assert!(!a.studio().dirty);
+    a.frame();
+    assert_eq!(a.ui_state().projects, vec!["Song".to_string()], "the list shows it");
+    // EXPORTS: mixdown, stems, one clip, MIDI.
+    tap(&mut a, A::ExpMix);
+    wait_for_export(&mut a);
+    assert!(a.studio().status.starts_with("Exported"), "{}", a.studio().status);
+    assert!(pdir.join("exports").join("mixdown.wav").metadata().unwrap().len() > 100_000);
+    tap(&mut a, A::ExpStems);
+    wait_for_export(&mut a);
+    assert!(pdir.join("exports").join("stem_track5.wav").exists(), "one stem per audio track with arrangement clips: {}", a.studio().status);
+    a.studio_mut().sel = (4, 0);
+    tap(&mut a, A::ExpClip);
+    wait_for_export(&mut a);
+    assert!(pdir.join("exports").join("clip_t5_s1.wav").exists(), "{}", a.studio().status);
+    a.studio_mut().sel = (0, 0);
+    tap(&mut a, A::ExpMidi);
+    assert!(pdir.join("exports").join("clip_t1_s1.mid").exists(), "{}", a.studio().status);
+    // Exporting a clip of the wrong kind says why instead of writing nothing.
+    tap(&mut a, A::ExpClip);
+    wait_for_export(&mut a);
+    assert!(a.studio().status.contains("MIDI"), "{}", a.studio().status);
+    // NEW: nothing unsaved, so one tap clears everything and goes back to SESSION.
+    tap(&mut a, A::FileNew);
+    assert_eq!(a.ui_state().view, View::Session);
+    assert!(a.studio().p.tracks.iter().all(|t| !t.has_clips()));
+    // LOAD brings it all back, sound included.
+    view(&mut a, View::File);
+    a.frame();
+    // (Other tests share the process, and the card folder while this one runs: find the row by name.)
+    let row = a.ui_state().projects.iter().position(|n| n == "Song").expect("Song is listed");
+    assert!(row < 7, "on the first page");
+    tap(&mut a, A::FileRow(row as u8));
+    tap(&mut a, A::FileLoad);
+    assert_eq!(a.ui_state().view, View::Session);
+    assert_eq!(a.studio().p.name, "Song");
+    assert!(a.studio().p.clip(0, 0).is_some_and(|c| c.as_midi().is_some_and(|m| m.notes.len() == 1)));
+    let loaded = a.studio().p.clip(4, 0).and_then(|c| c.as_audio()).and_then(|x| x.data.clone()).expect("the sound loaded");
+    assert_eq!(loaded.samples.len(), 96_000);
+    assert_eq!(a.studio().p.tracks[4].arr.len(), 1, "and the arrangement");
+    // Unsaved work is not thrown away by one stray tap.
+    view(&mut a, View::File);
+    a.studio_mut().new_clip(1, 3);
+    assert!(a.studio().dirty);
+    tap(&mut a, A::FileNew);
+    assert!(a.studio().p.clip(1, 3).is_some(), "{}", a.studio().status);
+    assert!(a.studio().status.contains("again"), "{}", a.studio().status);
+    tap(&mut a, A::FileNew);
+    assert!(a.studio().p.clip(1, 3).is_none(), "the second tap confirms");
+    // SAVE AS NEW never overwrites.
+    view(&mut a, View::File);
+    a.frame();
+    let before = a.ui_state().projects.len();
+    tap(&mut a, A::FileSaveNew);
+    tap(&mut a, A::FileSaveNew);
+    a.frame();
+    let names = a.ui_state().projects.clone();
+    assert_eq!(names.len(), before + 2, "two saves, two projects: {names:?}");
+    assert!(names.contains(&"Song".to_string()));
+    // The pad layer does the same as the buttons (pad 0 = SAVE).
+    a.tick(&pad(0));
+    a.tick(&Input::default());
+    assert!(a.studio().status.starts_with("Saved"), "{}", a.studio().status);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::env::remove_var("PORTAMAX_SD_DIR");
+}
+
+#[test]
+fn a_gamepads_l1_select_and_the_reset_binding_reset_the_focused_control_like_the_device_does() {
+    // The controller map sends SELECT-with-L1-held and the Reset binding as `knob2_press`,
+    // not as `nav_select`; the Studio must treat them as the reset gesture too.
+    let (mut a, _, _, _) = app();
+    view(&mut a, View::Mixer);
+    a.tick(&Input { nav_x: 3, ..Default::default() });
+    assert!(a.studio().p.tracks[0].vol > 0.95);
+    a.tick(&Input { shoulders: [true, false], knob2_press: true, ..Default::default() });
+    assert_eq!(a.studio().p.tracks[0].vol, 0.85, "L1 + SELECT from a gamepad");
+    a.tick(&Input { nav_x: 3, ..Default::default() });
+    a.tick(&Input { knob2_press: true, ..Default::default() });
+    assert_eq!(a.studio().p.tracks[0].vol, 0.85, "the Reset binding on its own");
+    // And that is what the real controller map produces for L1 + the touchpad (SELECT).
+    {
+        use crate::controller::ControllerState;
+        use crate::controller_map::{b, ControllerMap, Mapper, Snapshot};
+        let (m, c, mut mp) = (ControllerMap::defaults(), ControllerState::new(), Mapper::default());
+        c.set_play_surface(true);
+        let t = std::time::Instant::now();
+        mp.apply(&m, &Snapshot::default(), &c, t);
+        let mut hold = Snapshot::default();
+        hold.buttons[b::L1 as usize] = true;
+        hold.buttons[b::TOUCHPAD as usize] = true;
+        mp.apply(&m, &hold, &c, t);
+        hold.buttons[b::TOUCHPAD as usize] = false;
+        mp.apply(&m, &hold, &c, t + std::time::Duration::from_millis(100));
+        let input = Input { shoulders: [true, false], knob1_press: c.take_knob1_press(), knob2_press: c.take_knob2_press(), ..Default::default() };
+        assert!(input.knob2_press && !input.knob1_press, "the map sends L1 + SELECT as the reset press");
+        a.tick(&Input { nav_x: 3, ..Default::default() });
+        assert!(a.studio().p.tracks[0].vol > 0.95);
+        a.tick(&input);
+        assert_eq!(a.studio().p.tracks[0].vol, 0.85);
+    }
+    // A plain SELECT is not a reset: it arms the track (centre).
+    a.tick(&Input { knob1_press: true, nav_select: true, ..Default::default() });
+    assert!(a.studio().p.tracks[0].arm);
 }

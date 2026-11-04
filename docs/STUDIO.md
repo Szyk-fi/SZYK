@@ -23,7 +23,10 @@ Code: `src/apps/studio/` (`model`, `engine`, `ctl`, `persist`, `ui`, `views`,
   It records notes from a chosen source: `Studio Live` (the pads and a MIDI
   keyboard while the track is armed) or any other app's note output.
 - **Audio track** records any app's audio output ("RECORDS FROM") for N bars,
-  then loops it. Arm it in the Studio or with the Mixer's record button (the
+  then loops it. Recording while one of its clips plays (REC, OVR or the slot's REC
+  button) overdubs: one pass from the clip's next loop start is summed into the
+  clip as a new sound (undoable). The take is mixed at the level it was heard
+  (the clip's gain is divided out) and follows the clip's trim and reverse. Arm it in the Studio or with the Mixer's record button (the
   two stay in step through `StudioLink`).
 - **Launch quantize**: none, 1/16, 1/8, beat, bar, 2 bars, 4 bars (global, per
   clip override). A clip starts on the exact sample of its quantize point.
@@ -43,7 +46,9 @@ reverb/delay settings, loop region, scenes, tracks, next_audio_id }`.
 monitor, input, rec_from, instrument, slots[16], arr[] }`.
 `Clip { name, content (Midi | Audio), looping, quant override, auto lanes }`.
 `ArrClip { start, len, offset, clip }`. `AutoLane { param, points }` with
-params Vol, Pan, SendA, SendB, Mod1-4. Everything is plain serde data, so a
+params Vol, Pan, SendA, SendB, Mod1-4. `Project.beat_unit` (4 or 8) is the signature's
+bottom number; positions stay in quarter-note beats, so `bar() = beats_per_bar * 4 / beat_unit`
+(6/8 is a 3-beat bar) and the shared clock is told `clock_beats()`. Everything is plain serde data, so a
 project is JSON plus the audio WAVs. `History` keeps 64 whole-project
 snapshots for undo/redo.
 
@@ -74,8 +79,12 @@ R1 = next view, L1 + R1 = previous. F2 cycles the pad layer (its label shows
 on the F bar), F3 plays/stops, F4 opens the Mixer app. L1 + left/right =
 tempo, L1 + up/down = launch quantize. L1 + SELECT = reset the focused
 control (Mixer), default note length and velocity (Clip), or stop everything
-(elsewhere). Every control also works by touch or mouse, and every touch target
-is checked to be at least 26 x 22 px (34 px on its long side).
+(elsewhere). A gamepad's L1 + SELECT and the Reset binding arrive as the second
+knob press, which counts too. While the NAME keyboard is open it owns the D-pad,
+SELECT (types the highlighted key) and L1 + SELECT (cancel). Every control also works by touch or mouse. The top bar is 36 px tall
+and every target in the views is checked to be at least 26 x 22 px (34 px on
+its long side); the session cells, mixer strips and arrangement lanes are
+still below the 36 px ideal because the 8 x 8 grid and eight strips need the room.
 
 The top bar is on every view: view tabs, PLAY/STOP, REC (record launches into
 the arrangement), OVR (overdub the playing note clips of armed tracks), tempo
@@ -85,11 +94,11 @@ button is on SESSION), UNDO, REDO, STOP ALL.
 | View | Pads (layers by F2) | D-pad | Touch |
 |---|---|---|---|
 | SESSION | CLIPS: the 4x4 window launches/stops/records clips. SCENES: 4 scene launches, 4 track stops, play, stop all, rec, ovr, page. PLAY: notes into the selected note track | arrows move the cursor; the window follows by pages; SELECT launches | tap a clip to launch, stop, or (armed empty slot) record; scene arrows; STOP row; EDIT, NEW, REC, DEL, DUP, STOP, UP, DOWN, T1-4/T5-8, CNT-IN |
-| CLIP (notes) | STEPS: 16 pads toggle 16th steps at the pitch cursor on the current page. PLAY: notes | up/down pitch, left/right page, SELECT launch | tap an empty cell to add a note, tap a note to select, drag to move (pitch and time), tap the selected note to remove; stepper rows for LEN, NOTE length, VEL; QUANTIZE, DOUBLE, HALVE, transpose -12/-1/+1/+12, CLR NOTES, LOOP, clip quantize, LAUNCH, DUP, DELETE, EXPORT .MID; UP/DOWN/</> scroll; AUTO lane strip |
+| CLIP (notes) | STEPS: 16 pads toggle 16th steps at the pitch cursor on the current page. PLAY: notes | up/down pitch, left/right page, SELECT launch | tap an empty cell to add a note, tap a note to select, drag to move (pitch and time), tap the selected note to remove; stepper rows for LEN, NOTE length, VEL; QUANTIZE, DOUBLE, HALVE, transpose -12/-1/+1/+12, CLR NOTES, LOOP, clip quantize, LAUNCH, DUP, DELETE, EXPORT .MID; UP/DOWN/</> scroll; BOUNCE; AUTO lane strip (drag across it to cut points) |
 | CLIP (audio) | trim start/end, gain, reverse, warp, length, loop, clip quantize, launch, dup, export, delete | up/down gain, left/right trim end | drag the waveform handles; GAIN, REVERSE, WARP, S-/S+/E-/E+ trim, LEN, LOOP, etc. |
-| MIXER | pads 1-8 pick a track; pads 9-16 arm / mute / solo / monitor by layer | up/down pick a control (volume, pan, send A, send B), left/right change it, SELECT arms | per track ARM, MON, M, S, send A, send B, pan, fader and meter; selected track: KIND, input source, PLAYS INTO, colour, REC bars; reverb, delay and master levels |
+| MIXER | pads 1-8 pick a track; pads 9-16 arm / mute / solo / monitor by layer | up/down pick a control (volume, pan, send A, send B), left/right change it, SELECT arms | per track ARM, MON, M, S, send A, send B, pan, fader and meter; selected track: KIND, NAME (on-screen keyboard, 12 characters), input source, PLAYS INTO, colour, REC bars; reverb, delay and master levels |
 | ARRANGE | record, play, loop, start, set loop, place clip, split, dup, del, nudge bar -/+, zoom -/+, scroll -/+, undo, redo | left/right cursor by bar, up/down track, SELECT play/stop | tap or drag a clip to select/move it (snaps to bars), drag the ruler to set the loop region, RECORD, PLAY ARR, LOOP, ZM, scroll, PLACE CLIP, SPLIT, DUP, DEL, BAR < / > |
-| FILE | save, save as new, load, new, mixdown, stems, clip wav, clip mid, undo, redo | up/down choose a project, SELECT loads | the same as buttons; list scroll |
+| FILE | save, save as new, load, new, mixdown, stems, clip wav, clip mid, undo, redo | up/down choose a project, SELECT loads | the same as buttons; list scroll. LOAD and NEW with unsaved clips ask for a second tap (the status line says so) |
 
 The stick and the depth sensors are dials while AUTO is on (see below).
 
@@ -101,7 +110,9 @@ parameter picked by the stepper beside AUTO) records a lane into that clip,
 positioned by the clip's phase. Mod 1 and 2 record the left and right depth
 sensors, Mod 3 and 4 the stick X and Y. Lanes play back every loop and
 override the fader while the clip plays. Mod lanes are published on the ModBus
-as `Studio: Auto 1-4`, so any dial can take them. CLEAR removes a lane.
+as `Studio: Auto 1-4`, so any dial can take them. CLEAR removes the lane. To edit one: drag across the lane strip under the editor
+to cut the points under the drag (a tap cuts the point or two under the finger);
+an emptied lane disappears. Each cut is one undo step.
 
 ## Projects, autosave, export
 
@@ -109,7 +120,15 @@ Projects live on the SD card at `<sd root>/projects/<name>.studio/`
 (`project.json` plus `audio/<id>.wav`, 32-bit float mono). SAVE writes
 atomically and prunes sound files the project no longer uses. A changed
 project autosaves every 30 s to `<saves>/studio/autosave.studio` (`saves/`
-in the repo, or `PORTAMAX_SAVES_DIR`). A missing sound file loads as silence and says so.
+in the repo, or `PORTAMAX_SAVES_DIR`).
+
+Why two folders: projects are files on the SD card, so they follow
+`PORTAMAX_SD_DIR` (default `sd/` in the repo, with `samples/` beside
+`projects/`), while autosave and every other app's saves follow
+`PORTAMAX_SAVES_DIR`. Moving one does not move the other on purpose: a real card
+and the device's own storage are different places. Screenshot and demo runs that
+save projects should set both. (The tests that save set `PORTAMAX_SD_DIR` to a
+scratch folder, so a test run no longer litters `sd/projects`.) A missing sound file loads as silence and says so.
 
 Exports run offline through the same engine on a worker thread and write
 24-bit stereo 48 kHz WAV into the project's `exports/` folder: MIXDOWN
@@ -117,31 +136,57 @@ Exports run offline through the same engine on a worker thread and write
 (one WAV per audio track that has arrangement clips), a single CLIP (one
 pass). Note clips export as a standard MIDI file.
 
+**Note tracks in audio.** The instrument is a live app, so the offline render
+cannot play it. BOUNCE (Clip view, note clip) does it live instead: it picks an
+audio track with that slot free (preferring one already listening to the
+instrument), points it at the instrument's audio output, arms it, and starts the
+take and the note clip together on the next bar line, for the clip's length in
+bars (rounded up). The result is an ordinary audio clip that loops, so it is in
+the mixdown and stems once placed on the arrangement. It needs the instrument
+set (PLAYS INTO), an audio source of the same name on the bus, and CNT-IN off
+(the take and the clip must start together).
+
 ## What is covered and what is not
 
 Covered: session grid with queued launch, scenes, stop clip/track/all, record
-into slots (audio and notes), note overdub, tap and dial tempo, time
-signature (2-7 beats per bar, the stepper on SESSION), metronome with count-in, loop region, global and
+into slots (audio and notes), note and audio overdub, bounce note clips to audio, track
+names, tap and dial tempo, time signature (x/4 and x/8, the stepper on SESSION), metronome with count-in, loop region, global and
 per-clip quantize, note editor, audio trim/gain/reverse/warp, mixer with two
 returns, master and meters, arrangement record/play/move/split/dup/delete/loop,
-automation (vol, pan, sends, 4 mod lanes), undo/redo, save/load, autosave,
+automation (vol, pan, sends, 4 mod lanes; record, clear, cut), undo/redo, save/load, autosave,
 exports, Mixer arming, Patch map visibility.
 
 Not covered, said plainly:
 
 - **No time-stretch.** Warp is resampling, so pitch follows tempo. Unwarped
   clips play at their recorded speed.
-- **No audio overdub.** A slot records once; record into another slot.
-- **Note tracks are not in the Studio's mixdown or stems.** Their sound is
-  made by the instrument app. Record that app onto an audio track to capture
-  it. Note clips export as `.mid`.
+- **Audio overdub** is one pass per press, summed into the clip (a new sound,
+  so undo restores the old one). An unwarped clip is lined up by time from its
+  loop start, so it can drift against the beat if the clip's length is not its
+  sound's length.
+- **Note tracks are not in the Studio's mixdown or stems** (their sound is made by
+  the instrument app). Bounce them to audio clips (above) or export `.mid`.
 - **Note timing** is block accurate (instruments read notes once per UI
   frame), not sample accurate; audio launches are sample accurate.
 - The first ~1 UI frame of a freshly recorded loop's first pass is skipped.
-- Free-length recordings stop at 8 bars.
-- Track names are fixed ("MIDI n" / "AUDIO n"); colour is changeable.
-- No automation editing by hand; only recording and clearing a lane.
+- Free-length recordings stop at 16 bars (the longest clip); the stepper says so.
+- Time signatures are 2-7 over 4 and 2-12 over 8 (tap the middle of the signature
+  stepper to flip 4 / 8). The metronome clicks every quarter note and accents the
+  bar line, so 6/8 has no eighth-note click.
+- Automation editing is cut-only (a range or a point); there is no point-by-point
+  drawing or moving.
 - Arrangement: no copy between tracks by drag, no zoom by pinch, clips snap to
-  bars. The signature is beats per bar over 4 (no 6/8 feel).
-- No allocation-counting test for the audio path (reviewed, and the CPU test
-  runs the full engine).
+  bars (a bar being the signature's).
+
+## Real-time check
+
+`apps::studio::tests::the_audio_path_never_allocates_or_frees_...` installs a
+counting global allocator in the test binary and arms it around
+`StudioProcessor::process` only (UI work between blocks is outside it). The scenario
+plays note and audio clips, records audio, notes and an audio overdub from live
+sources, runs the metronome with a count-in, records automation, launches scenes,
+changes tempo, records and plays the arrangement with a loop, and edits, undoes
+and deletes under playing clips: zero allocator calls (allocations, frees and
+reallocations) on the audio thread. The rest of the rule (no blocking) is by
+construction: `Engine::block` only uses `try_lock` (the audio-bus tap), atomics and
+the two lock-free rings; the CPU test runs the full engine.

@@ -57,6 +57,13 @@ const DIM: Rgb565 = Rgb565::new(14, 28, 14);
 /// Biggest block the processor hands the mono bus output (frames).
 const MONO_MAX: usize = 8192;
 
+/// L1 + SELECT. The device's D-pad centre and the keyboard's Enter arrive as `nav_select`;
+/// a gamepad (the controller map's SELECT with L1 held) and the Reset binding arrive as
+/// `knob2_press`, so all three count.
+fn reset_gesture(input: &Input) -> bool {
+    (input.shoulders[0] && input.nav_select) || input.knob2_press
+}
+
 pub struct StudioApp {
     st: Studio,
     ui: Ui,
@@ -398,12 +405,25 @@ impl StudioApp {
     }
 
     fn handle(&mut self, input: &Input) {
+        if self.ui.kb.is_some() {
+            // The name keyboard owns the D-pad, SELECT and the pads until it closes.
+            let cancel = reset_gesture(input);
+            let press = input.knob1_press && !cancel;
+            self.ui.kb_input(&mut self.st, input.nav_x, input.navigation_steps, press, cancel);
+            for i in 0..16 {
+                if !input.grid[i] && self.prev_pads[i] {
+                    self.pad_release(i);
+                }
+            }
+            self.prev_pads = input.grid;
+            return;
+        }
         if input.shoulder_press[1] {
             let d = if input.shoulders[0] { -1 } else { 1 };
             let v = self.ui.view.step(d);
             self.ui.set_view(&mut self.st, v);
         }
-        if input.shoulders[0] && input.nav_select {
+        if reset_gesture(input) {
             self.reset();
         } else if input.knob1_press {
             self.centre();
@@ -455,6 +475,9 @@ impl StudioApp {
     }
 
     fn view_hint(&self) -> String {
+        if self.ui.kb.is_some() {
+            return "\u{2191}\u{2193}\u{25C0}\u{25B6} KEY \u{B7} SELECT TYPE \u{B7} L1+SELECT CANCEL".into();
+        }
         match self.ui.view {
             View::Session => "\u{2191}\u{2193}\u{25C0}\u{25B6} CLIP \u{B7} SELECT LAUNCH \u{B7} R1 VIEW \u{B7} L1+\u{25C0}\u{25B6} TEMPO".into(),
             View::Clip if self.selected_midi() => "\u{2191}\u{2193} PITCH \u{B7} \u{25C0}\u{25B6} PAGE \u{B7} PADS ARE STEPS \u{B7} SELECT LAUNCH \u{B7} R1 VIEW".into(),

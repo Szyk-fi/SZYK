@@ -139,7 +139,7 @@ pub fn render(p: &Project, what: Render, sr: u32) -> Result<Vec<[f32; 2]>, Strin
     let mut eng = Engine::new(Arc::clone(&link), Vec::new());
     let clock = Clock::new();
     clock.set_bpm(p.bpm as f32);
-    clock.beats_per_bar.store(p.beats_per_bar, std::sync::atomic::Ordering::Relaxed);
+    clock.beats_per_bar.store(p.clock_beats(), std::sync::atomic::Ordering::Relaxed);
     let send = |c: Cmd| {
         let _ = link.send(c);
     };

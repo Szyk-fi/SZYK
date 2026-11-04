@@ -2313,7 +2313,7 @@ impl AudioProcessor for PlaitsProcessor {
         // the first slot when no key is down, playing the last note.
         self.jacks.poll_trig();
         if self.jacks.gate() && !slots.iter().any(|s| s.2) {
-            slots[0] = (self.params.note.get(), 1.0, true);
+            slots[0] = (if self.jacks.voct_patched() { 60.0 } else { self.params.note.get() }, 1.0, true);
         }
 
         let k = 1.0 - (-frames_f / sample_rate / PERF_SMOOTH_S).exp();
@@ -2342,7 +2342,11 @@ impl AudioProcessor for PlaitsProcessor {
             (self.params.note.get(), self.params.gate.load(Ordering::Relaxed))
         };
         // The Trig jack gates the mono voice alongside the keys; V/Oct and FM move its pitch.
+        let keyed = trigger;
         let trigger = trigger || self.jacks.gate();
+        // With a V/Oct cable and no key down, the Trig voice plays middle C + the CV (what a
+        // Pads or keyboard CV means), not the last stored note + the CV.
+        let note = if !keyed && self.jacks.gate() && self.jacks.voct_patched() { 60.0 } else { note };
         let jack_pitch = self.jacks.semitones() + self.params.ext_fm.get() * 12.0;
         // Poly: when the arp is on, only the current step's pad gates
         // -- a chord's worth of held pads becomes a rolling arpeggio
@@ -3128,6 +3132,33 @@ mod jack_tests {
         };
         let (full, half, shut) = (level_with(1.0), level_with(0.5), level_with(0.0));
         assert!(full > 0.01 && (half / full - 0.5).abs() < 0.08 && shut < full * 0.01, "Level scales the voice: {full} / {half} / {shut}");
+    }
+
+    #[test]
+    fn trig_with_a_v_oct_cable_plays_middle_c_plus_the_cv_not_the_stored_note() {
+        // What a key at middle C sounds like.
+        let reference = {
+            let (mut a, _bus) = rig();
+            let mut p = a.audio_processor().unwrap();
+            let mut keys = [0u8; 128];
+            keys[60] = 100;
+            a.tick(&Input { midi_keys: crate::app::MidiKeys(keys), ..Default::default() });
+            render(&mut p, 20);
+            fundamental(&render(&mut p, 40))
+        };
+        // Another note was played last (a pad), then released; now only Trig + V/Oct 0.0 (Pads' V/Oct at middle C).
+        let (mut a, bus) = rig();
+        let mut p = a.audio_processor().unwrap();
+        let high_pad = |on: bool| Input { grid: std::array::from_fn(|i| on && i == 3), ..Default::default() };
+        a.tick(&high_pad(true));
+        render(&mut p, 10);
+        a.tick(&high_pad(false));
+        render(&mut p, 400);
+        bus.cv_write("Plaits: V/Oct", 0.0);
+        bus.cv_write("Plaits: Trig", 1.0);
+        render(&mut p, 20);
+        let trig = fundamental(&render(&mut p, 40));
+        assert!((trig / reference - 1.0).abs() < 0.04, "Trig + V/Oct 0 is middle C ({reference} Hz), not the stored pad note: {trig} Hz");
     }
 
     #[test]

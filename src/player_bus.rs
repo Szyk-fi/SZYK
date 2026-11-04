@@ -33,7 +33,7 @@ impl PlayerBus {
     }
 
     /// The UI thread, once per frame: the controls as they are now.
-    #[allow(dead_code)] // the Slint shell publishes; the tests do too
+    #[allow(dead_code)] // the Slint shell and `Os::run` publish; the tests do too
     pub fn publish(&self, input: &Input) {
         let r = Ordering::Relaxed;
         for i in 0..16 {

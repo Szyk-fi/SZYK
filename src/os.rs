@@ -89,6 +89,9 @@ pub struct Os {
     /// A connected controller's pad/button LEDs, kept equal to the
     /// screen -- see `pad_lights.rs` and `update_leds`.
     lights: crate::pad_lights::LightSync,
+    /// The player's hands for the Pads node (player_bus.rs), published once per frame.
+    /// `None` in renders and tests that have no Pads node.
+    player: Option<Arc<crate::player_bus::PlayerBus>>,
 }
 
 impl Os {
@@ -110,7 +113,14 @@ impl Os {
             splash: Some((SplashStage::Szyk, Instant::now() + SPLASH_DURATION)),
             routing: Default::default(),
             lights: crate::pad_lights::LightSync::new(leds),
+            player: None,
         }
+    }
+
+    /// Publishes every frame's controls to `player` (the Pads node reads them), as the Slint shell does.
+    pub fn with_player(mut self, player: Arc<crate::player_bus::PlayerBus>) -> Self {
+        self.player = Some(player);
+        self
     }
 
     pub fn run(mut self) {
@@ -152,6 +162,7 @@ impl Os {
             self.controller.set_play_surface(play_surface);
             let mut input = Input::poll(&window, &self.controller, midi_armed);
             if midi_armed { push2_ui.performance(&mut input); }
+            if let Some(player) = &self.player { player.publish(&input); }
             if window.is_key_pressed(minifb::Key::F5, minifb::KeyRepeat::No) { push2_ui.choose_keyboard_target(); }
             if window.is_key_pressed(minifb::Key::F6, minifb::KeyRepeat::No) { self.routing.toggle(self.active, &self.apps); }
             let selecting_target = push2_ui.keyboard_target_menu().is_some();

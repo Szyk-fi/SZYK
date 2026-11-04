@@ -55,33 +55,53 @@ pub fn build(st: &Studio, ui: &Ui, wave: &mut WaveCache) -> B {
         View::File => file(&mut b, st, ui),
     }
     status_line(&mut b, st, ui);
+    if let Some((k, _)) = ui.kb.as_ref() {
+        kb_overlay(&mut b, k);
+    }
     b
+}
+
+/// The name keyboard over everything: only its keys take touches while it is open.
+fn kb_overlay(b: &mut B, k: &crate::keyboard::Keyboard) {
+    b.hot.clear();
+    b.rect((0.0, 0.0, VW, VH), paper(0.97), NONE, 0.0);
+    b.text((24.0, 6.0, 736.0, 18.0), &k.title, 12.0, acc(1.0), 0);
+    let shown = format!("{}_", k.text());
+    b.boxed((24.0, 26.0, 736.0, 44.0), ink(0.07), ink(0.4), &shown, 20.0, ink(1.0), 0, 6.0);
+    let (x0, y0, w, h) = (24.0, 78.0, 736.0, 250.0);
+    for (i, c) in k.cells().iter().enumerate() {
+        let r = (x0 + c.x * w + 1.0, y0 + c.y * h + 1.0, c.w * w - 2.0, c.h * h - 2.0);
+        let lit = c.focus || c.on || c.kind == 5;
+        let (fill, line, ink_c) = if c.focus { (acc(1.0), acc(1.0), paper(1.0)) } else if lit { (acc(0.25), acc(0.8), ink(1.0)) } else if c.kind == 4 { (ink(0.07), rgb(RED, 0.7), rgb(RED, 1.0)) } else { (ink(0.07), ink(0.28), ink(0.95)) };
+        b.boxed(r, fill, line, &c.label, if c.label.chars().count() > 1 { 12.0 } else { 17.0 }, ink_c, 1, 5.0);
+        b.hot(r, A::Kb(i as u8));
+    }
 }
 
 fn top_bar(b: &mut B, st: &Studio, ui: &Ui) {
     let mut x = 0.0;
     for v in View::ALL {
-        b.button((x, 0.0, 56.0, 34.0), v.label(), ui.view == v, A::Tab(v));
+        b.button((x, 0.0, 56.0, 36.0), v.label(), ui.view == v, A::Tab(v));
         x += 58.0;
     }
     let playing = st.clock.running();
-    b.button((296.0, 0.0, 44.0, 34.0), if playing { "STOP" } else { "PLAY" }, playing, A::Play);
-    b.button_rgb((342.0, 0.0, 40.0, 34.0), "REC", RED, st.arr_rec, A::Rec);
-    b.button_rgb((384.0, 0.0, 40.0, 34.0), "OVR", RED, false, A::Ovr);
-    b.button((428.0, 0.0, 26.0, 34.0), "-", false, A::BpmDn);
-    b.boxed((456.0, 0.0, 60.0, 34.0), ink(0.07), ink(0.28), &format!("{:.1}", st.p.bpm), 13.0, ink(1.0), 1, 5.0);
-    b.hot((456.0, 0.0, 60.0, 34.0), A::Tap);
-    b.button((518.0, 0.0, 26.0, 34.0), "+", false, A::BpmUp);
-    b.button((546.0, 0.0, 50.0, 34.0), st.p.quant.label(), false, A::Quant);
-    b.button((598.0, 0.0, 36.0, 34.0), "MET", st.p.metronome, A::Metro);
-    b.button((636.0, 0.0, 44.0, 34.0), "UNDO", false, A::Undo);
-    b.button((682.0, 0.0, 44.0, 34.0), "REDO", false, A::Redo);
-    b.button((728.0, 0.0, 56.0, 34.0), "STOP ALL", false, A::StopAll);
+    b.button((296.0, 0.0, 44.0, 36.0), if playing { "STOP" } else { "PLAY" }, playing, A::Play);
+    b.button_rgb((342.0, 0.0, 40.0, 36.0), "REC", RED, st.arr_rec, A::Rec);
+    b.button_rgb((384.0, 0.0, 40.0, 36.0), "OVR", RED, false, A::Ovr);
+    b.button((428.0, 0.0, 30.0, 36.0), "-", false, A::BpmDn);
+    b.boxed((460.0, 0.0, 52.0, 36.0), ink(0.07), ink(0.28), &format!("{:.1}", st.p.bpm), 13.0, ink(1.0), 1, 5.0);
+    b.hot((460.0, 0.0, 52.0, 36.0), A::Tap);
+    b.button((514.0, 0.0, 30.0, 36.0), "+", false, A::BpmUp);
+    b.button((546.0, 0.0, 50.0, 36.0), st.p.quant.label(), false, A::Quant);
+    b.button((598.0, 0.0, 36.0, 36.0), "MET", st.p.metronome, A::Metro);
+    b.button((636.0, 0.0, 44.0, 36.0), "UNDO", false, A::Undo);
+    b.button((682.0, 0.0, 44.0, 36.0), "REDO", false, A::Redo);
+    b.button((728.0, 0.0, 56.0, 36.0), "STOP ALL", false, A::StopAll);
     if !st.hist.can_undo() {
-        b.rect((636.0, 0.0, 44.0, 34.0), paper(0.55), NONE, 5.0);
+        b.rect((636.0, 0.0, 44.0, 36.0), paper(0.55), NONE, 5.0);
     }
     if !st.hist.can_redo() {
-        b.rect((682.0, 0.0, 44.0, 34.0), paper(0.55), NONE, 5.0);
+        b.rect((682.0, 0.0, 44.0, 36.0), paper(0.55), NONE, 5.0);
     }
 }
 
@@ -91,7 +111,7 @@ fn status_line(b: &mut B, st: &Studio, ui: &Ui) {
     let pos = format!("{}.{}", (beat / bar).floor() as i64 + 1, (beat % bar).floor() as i64 + 1);
     let ci = if st.link.counting_in.load(Ordering::Relaxed) { "  COUNT-IN" } else { "" };
     let lost = if st.link.lost.load(Ordering::Relaxed) > 0 { "  (commands dropped)" } else { "" };
-    let right = format!("{pos}  {}/4  rec {}b{ci}{lost}", st.p.beats_per_bar, st.p.rec_bars);
+    let right = format!("{pos}  {}  rec {}b{ci}{lost}", st.p.sig_label(), st.p.rec_bars);
     b.text((4.0, 340.0, 600.0, 18.0), &st.status, 11.0, ink(0.75), 0);
     b.text((560.0, 340.0, 220.0, 18.0), &right, 11.0, acc(1.0), 2);
     let _ = ui;
@@ -106,7 +126,7 @@ fn session(b: &mut B, st: &Studio, ui: &Ui) {
         let x = 4.0 + t as f32 * 76.0;
         let tr = &st.p.tracks[t];
         let c = track_rgb(st, t);
-        b.boxed((x, 38.0, 74.0, 22.0), rgb(c, if t == st.sel.0 { 0.55 } else { 0.28 }), if t == st.sel.0 { acc(1.0) } else { NONE }, &clip_name_short(&tr.name, 9), 10.0, ink(1.0), 1, 4.0);
+        b.boxed((x, 38.0, 74.0, 22.0), rgb(c, if t == st.sel.0 { 0.55 } else { 0.28 }), if t == st.sel.0 { acc(1.0) } else { NONE }, &clip_name_short(&tr.name, 12), if tr.name.chars().count() > 9 { 8.5 } else { 10.0 }, ink(1.0), 1, 4.0);
         if tr.arm {
             b.rect((x + 3.0, 45.0, 8.0, 8.0), rgb(RED, 1.0), NONE, 4.0);
         }
@@ -171,7 +191,9 @@ fn session(b: &mut B, st: &Studio, ui: &Ui) {
     b.button((x + 56.0, 152.0, 56.0, 34.0), "DOWN", false, A::Page(0, 1));
     b.button((x, 190.0, 54.0, 34.0), if wt == 0 { "T5-8" } else { "T1-4" }, false, A::Page(if wt == 0 { 1 } else { -1 }, 0));
     b.button((x + 56.0, 190.0, 56.0, 34.0), "CNT-IN", st.p.count_in, A::CountIn);
-    b.stepper((x, 228.0, 112.0, 32.0), &format!("{}/4", st.p.beats_per_bar), A::Sig(-1), A::Sig(1));
+    b.stepper((x, 228.0, 112.0, 32.0), &st.p.sig_label(), A::Sig(-1), A::Sig(1));
+    // The middle of the stepper flips the note value (x/4 <-> x/8).
+    b.hot((x + 36.0, 228.0, 40.0, 32.0), A::SigUnit);
     let tr = &st.p.tracks[ct];
     let info = match st.p.clip(ct, cs) {
         Some(c) => format!("T{} S{}\n{}\n{}{}", ct + 1, cs + 1, c.name, if c.is_midi() { "notes" } else { "audio" }, if c.looping { " loop" } else { " one-shot" }),
@@ -333,6 +355,8 @@ fn roll(b: &mut B, st: &Studio, ui: &Ui, c: &Clip, m: &MidiClip, t: usize, s: us
     b.button((52.0, by, 46.0, 30.0), "DOWN", false, A::RollPitch(-1));
     b.button((100.0, by, 46.0, 30.0), "<", false, A::RollBeat(-1));
     b.button((148.0, by, 46.0, 30.0), ">", false, A::RollBeat(1));
+    b.button((204.0, by, 84.0, 30.0), "BOUNCE", false, A::Bounce);
+    b.text((292.0, by, 312.0, 30.0), "record the instrument into an audio clip", 9.0, ink(0.5), 0);
     let _ = c;
 }
 
@@ -378,6 +402,7 @@ fn lane_strip(b: &mut B, st: &Studio, _ui: &Ui, c: &Clip) {
     let _ = t;
     b.button_rgb((4.0, y, 64.0, 36.0), "AUTO", RED, st.auto_rec, A::AutoRec);
     b.stepper((72.0, y, 150.0, 36.0), &st.auto_param.label(), A::AutoParam(-1), A::AutoParam(1));
+    b.hot((288.0, y, 316.0, 36.0), A::AutoCut);
     b.button((226.0, y, 56.0, 36.0), "CLEAR", false, A::AutoClear);
     let area = (288.0, y, 316.0, 36.0);
     b.rect(area, ink(0.05), ink(0.15), 3.0);
@@ -397,6 +422,14 @@ fn lane_strip(b: &mut B, st: &Studio, _ui: &Ui, c: &Clip) {
             }
         }
         _ => b.text(area, if st.auto_rec { "move the control while the clip plays" } else { "no lane. AUTO then move a fader" }, 10.0, ink(0.5), 1),
+    }
+    if let Some((a, z)) = _ui.cut {
+        let len = c.len_beats().max(0.25);
+        let (a, z) = (a.min(z), a.max(z));
+        let (x0, x1) = (area.0 + 2.0 + (a / len) as f32 * (area.2 - 4.0), area.0 + 2.0 + (z / len) as f32 * (area.2 - 4.0));
+        b.rect((x0, area.1, (x1 - x0).max(2.0), area.3), rgb(RED, 0.35), rgb(RED, 0.9), 2.0);
+    } else if c.lane(st.auto_param).is_some_and(|l| !l.points.is_empty()) {
+        b.text((area.0, area.1 - 11.0, area.2, 10.0), "drag across the lane to cut points", 8.0, ink(0.45), 2);
     }
 }
 
@@ -428,7 +461,7 @@ fn mixer(b: &mut B, st: &Studio, ui: &Ui) {
         let tr = &st.p.tracks[t];
         let c = track_rgb(st, t);
         let sel = t == st.sel.0;
-        b.boxed((x, 38.0, w, 22.0), rgb(c, if sel { 0.6 } else { 0.28 }), if sel { acc(1.0) } else { NONE }, &clip_name_short(&tr.name, 9), 10.0, ink(1.0), 1, 4.0);
+        b.boxed((x, 38.0, w, 22.0), rgb(c, if sel { 0.6 } else { 0.28 }), if sel { acc(1.0) } else { NONE }, &clip_name_short(&tr.name, 12), if tr.name.chars().count() > 9 { 8.5 } else { 10.0 }, ink(1.0), 1, 4.0);
         b.hot((x, 38.0, w, 22.0), A::Sel(t as u8));
         b.button_rgb((x, 62.0, 35.0, 32.0), "ARM", RED, tr.arm, A::Arm(t as u8));
         b.button((x + 37.0, 62.0, 35.0, 32.0), "MON", tr.monitor, A::Mon(t as u8));
@@ -462,16 +495,17 @@ fn mixer(b: &mut B, st: &Studio, ui: &Ui) {
     let x = 616.0;
     let w = 168.0;
     b.text((x, 38.0, w, 18.0), &format!("TRACK {}  {}", t + 1, if tr.kind == TrackKind::Midi { "NOTES" } else { "AUDIO" }), 11.0, acc(1.0), 0);
-    b.button((x, 58.0, w, 32.0), &format!("KIND: {} (empty only)", if tr.kind == TrackKind::Midi { "NOTES" } else { "AUDIO" }), false, A::KindToggle);
+    b.button((x, 58.0, 104.0, 32.0), &format!("KIND {}", if tr.kind == TrackKind::Midi { "NOTES" } else { "AUDIO" }), false, A::KindToggle);
+    b.button((x + 108.0, 58.0, 60.0, 32.0), "NAME", false, A::Rename);
     let input = if tr.kind == TrackKind::Audio { tr.input.clone().unwrap_or_else(|| "pick source".into()) } else { tr.rec_from.clone().unwrap_or_else(|| "pick source".into()) };
     b.text((x, 92.0, w, 12.0), if tr.kind == TrackKind::Audio { "RECORDS FROM" } else { "RECORDS NOTES FROM" }, 8.0, ink(0.55), 0);
-    b.stepper((x, 104.0, w, 32.0), &clip_name_short(&input, 14), A::InputStep(-1), A::InputStep(1));
+    b.stepper((x, 104.0, w, 32.0), &clip_name_short(&input, 18), A::InputStep(-1), A::InputStep(1));
     if tr.kind == TrackKind::Midi {
         b.text((x, 138.0, w, 12.0), "PLAYS INTO", 8.0, ink(0.55), 0);
-        b.stepper((x, 150.0, w, 32.0), &clip_name_short(&st.instrument_label(t), 14), A::InstStep(-1), A::InstStep(1));
+        b.stepper((x, 150.0, w, 32.0), &clip_name_short(&st.instrument_label(t), 18), A::InstStep(-1), A::InstStep(1));
     }
     b.stepper((x, 186.0, w, 30.0), &format!("COLOUR {}", tr.color + 1), A::Color(-1), A::Color(1));
-    b.stepper((x, 218.0, w, 30.0), &if st.p.rec_bars == 0 { "REC FREE".to_string() } else { format!("REC {} bars", st.p.rec_bars) }, A::RecBars(-1), A::RecBars(1));
+    b.stepper((x, 218.0, w, 30.0), &if st.p.rec_bars == 0 { format!("REC FREE ({FREE_BARS} max)") } else { format!("REC {} bars", st.p.rec_bars) }, A::RecBars(-1), A::RecBars(1));
     b.text((x, 250.0, w, 12.0), "RETURNS AND MASTER", 8.0, ink(0.55), 0);
     slider_h(b, (x, 262.0, w, 22.0), st.p.reverb_level, false, rgb(0x4FD1C5, 0.8), A::Slide(Tgt::Rev, true));
     b.text((x + 4.0, 262.0, w - 22.0, 22.0), &format!("REVERB {:.0}", st.p.reverb_level * 100.0), 9.0, ink(0.95), 0);
@@ -626,10 +660,10 @@ fn file(b: &mut B, st: &Studio, ui: &Ui) {
     two(b, ("CLIP AS WAV", A::ExpClip), ("CLIP AS .MID", A::ExpMidi), &mut y);
     let running = st.export.is_some() || !ui.stems.is_empty();
     let info = format!(
-        "PROJECT  {}{}\nFOLDER   {}\nAUTOSAVE every 30 s while edited\nEXPORTS  24-bit stereo WAV, 48 kHz, in the project's exports folder\nMIXDOWN renders the arrangement (record or place clips first)\nNOTE tracks export as .mid; the instrument's sound lives in its own app{}",
+        "PROJECT  {}{}\nFOLDER   {}\nAUTOSAVE every 30 s while edited\nEXPORTS  24-bit stereo WAV, 48 kHz, in the project's exports folder\nMIXDOWN renders the arrangement (record or place clips first)\nNOTE tracks: BOUNCE them to audio (CLIP view) or export .mid{}",
         st.p.name,
         if st.dirty { " (unsaved)" } else { "" },
-        st.dir.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| "not saved yet".into()),
+        st.dir.as_ref().and_then(|d| d.file_name()).map(|d| d.to_string_lossy().into_owned()).unwrap_or_else(|| "not saved yet".into()),
         if running { "\nEXPORTING ..." } else { "" }
     );
     b.text((x, y + 4.0, w * 2.0 + 8.0, 150.0), &info, 10.0, ink(0.75), 0);

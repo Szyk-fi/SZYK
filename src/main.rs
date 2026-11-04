@@ -273,6 +273,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Arc::clone(&note_bus),
     );
     context.provide(Arc::clone(&io_cards));
+    let player_bus = context.get::<player_bus::PlayerBus>();
     let registry = Registry::new(context);
     let mut apps = registry.build(&manifests);
 
@@ -332,7 +333,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // sending is a plain blocking write, and `Os::run`'s loop is the
     // natural once-per-frame place to do it -- see led_output.rs.
     let leds = led_output::LedOutput::open_all();
-    let os = Os::new(apps, controller, audio_host, device_state, leds);
+    let os = Os::new(apps, controller, audio_host, device_state, leds).with_player(player_bus);
     os.run();
 
     Ok(())

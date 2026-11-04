@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 /// The note source the pads and a MIDI keyboard play through while a MIDI track is armed.
 pub const LIVE: &str = "Studio Live";
 /// Longest free-length recording, in bars.
-pub const FREE_BARS: u32 = 8;
+pub const FREE_BARS: u32 = 16;
 
 pub fn track_source(i: usize) -> String {
     format!("Studio T{}", i + 1)
@@ -160,7 +160,7 @@ impl Studio {
     /// Sends the whole project to the engine (after a load or an undo).
     pub fn sync_all(&mut self) {
         self.clock.set_bpm(self.p.bpm as f32);
-        self.clock.beats_per_bar.store(self.p.beats_per_bar, Ordering::Relaxed);
+        self.clock.beats_per_bar.store(self.p.clock_beats(), Ordering::Relaxed);
         self.sync_globals();
         self.sync_tracks();
         for t in 0..TRACKS {
@@ -292,11 +292,101 @@ impl Studio {
         }
     }
 
+    /// The signature's top number: 2-7 over 4, 2-12 over 8.
     pub fn set_beats_per_bar(&mut self, n: u8) {
-        self.p.beats_per_bar = n.clamp(2, 7);
-        self.clock.beats_per_bar.store(self.p.beats_per_bar, Ordering::Relaxed);
+        let max = if self.p.beat_unit == 8 { 12 } else { 7 };
+        self.p.beats_per_bar = n.clamp(2, max);
+        self.clock.beats_per_bar.store(self.p.clock_beats(), Ordering::Relaxed);
         self.sync_globals();
         self.dirty = true;
+    }
+
+    /// x/4 <-> x/8. The bar gets half as long over 8 (6/8 is three quarter-note beats).
+    pub fn toggle_beat_unit(&mut self) {
+        self.p.beat_unit = if self.p.beat_unit == 8 { 4 } else { 8 };
+        let n = self.p.beats_per_bar;
+        self.set_beats_per_bar(n);
+        self.status = format!("Time signature {} ({} beats a bar)", self.p.sig_label(), self.p.bar());
+    }
+
+    /// Names track `t` (kept to 12 characters so it fits its header; empty = the default).
+    pub fn rename_track(&mut self, t: usize, name: &str) {
+        let name: String = name.trim().chars().take(12).collect();
+        let name = if name.is_empty() { Track::new(t, self.p.tracks[t].kind).name } else { name };
+        if self.p.tracks[t].name != name {
+            self.commit(|p| p.tracks[t].name = name);
+        }
+    }
+
+    /// Removes the automation points of the selected parameter between two beats of clip (t, s).
+    pub fn cut_auto(&mut self, t: usize, s: usize, param: AutoParam, a: f64, b: f64) -> usize {
+        let mut n = 0;
+        self.edit_clip(t, s, |c| {
+            if let Some(l) = c.auto.iter_mut().find(|l| l.param == param) {
+                n = l.cut(a, b);
+            }
+            if n > 0 {
+                c.auto.retain(|l| !l.points.is_empty());
+            }
+            n > 0
+        });
+        self.status = if n > 0 { format!("Cut {n} automation points") } else { "No automation points there".into() };
+        n
+    }
+
+    /// Bounces the note clip (t, s) to an audio clip: the track's instrument is recorded
+    /// (from its audio output) on a free audio track while the clip plays one pass from a
+    /// bar line. The note track is unchanged; the audio lands in a new slot and loops.
+    pub fn bounce_note_clip(&mut self, t: usize, s: usize) -> bool {
+        let Some(clip) = self.p.clip(t, s).filter(|c| c.is_midi()) else {
+            self.status = "Select a note clip to bounce".into();
+            return false;
+        };
+        let len = clip.len_beats();
+        let inst = self.instrument_label(t);
+        if inst == "no instrument" {
+            self.status = "Pick this track's instrument (PLAYS INTO on MIXER) to bounce it".into();
+            return false;
+        }
+        let sources = self.audio_sources();
+        let Some(src) = sources.iter().find(|n| n.eq_ignore_ascii_case(&inst)).cloned() else {
+            self.status = format!("{inst} has no audio on the bus to record");
+            return false;
+        };
+        if self.p.count_in {
+            self.status = "Turn CNT-IN off to bounce (the note clip and the take must start together)".into();
+            return false;
+        }
+        // An audio track with this slot free, preferring one already listening to the instrument.
+        let pick = |same: bool| (0..TRACKS).find(|&a| self.p.tracks[a].kind == TrackKind::Audio && self.p.clip(a, s).is_none() && (!same || self.p.tracks[a].input.as_deref() == Some(src.as_str())));
+        let Some(a) = pick(true).or_else(|| pick(false)) else {
+            self.status = format!("No audio track has slot {} free", s + 1);
+            return false;
+        };
+        if self.state(a, s) != EMPTY {
+            self.status = "That audio slot is busy".into();
+            return false;
+        }
+        if self.p.tracks[a].input.as_deref() != Some(src.as_str()) {
+            self.p.tracks[a].input = Some(src.clone());
+            self.dirty = true;
+            self.sync_inputs(a);
+        }
+        if !self.p.tracks[a].arm {
+            self.set_arm(a, true);
+        }
+        let bar = self.p.bar();
+        let bars = (len / bar).ceil().max(1.0) as u32;
+        let buf = vec![0.0f32; self.rec_frames(bars)].into_boxed_slice();
+        if !self.clock.running() {
+            self.clock.start();
+        }
+        // Both start at the next bar line. The engine reads the two commands in the same
+        // block, so the two quantised starts share that line.
+        self.push(Cmd::RecAudio { t: a as u8, s: s as u8, buf, bars, q: bar });
+        self.push(Cmd::Launch { t: t as u8, s: s as u8, q: bar, at: None });
+        self.status = format!("Bouncing {inst} to track {} slot {} ({bars} bars)", a + 1, s + 1);
+        true
     }
 
     pub fn step_quant(&mut self, dir: i32) {
@@ -434,16 +524,28 @@ impl Studio {
                     self.status = "Pick this track's input first (MIX view)".into();
                     return false;
                 }
-                if self.p.clip(t, s).is_some() {
-                    self.status = "That slot holds a clip. Delete it first, or use an empty slot".into();
+                // A playing audio clip is overdubbed: one pass, layered onto the clip.
+                let over = self.p.clip(t, s).and_then(|c| c.as_audio()).filter(|_| self.state(t, s) == PLAYING && self.clock.running()).map(|a| a.len_beats());
+                if self.p.clip(t, s).is_some() && over.is_none() {
+                    self.status = "Launch the clip, then record to overdub it (or use an empty slot)".into();
                     return false;
                 }
-                let buf = vec![0.0f32; self.rec_frames(self.p.rec_bars)].into_boxed_slice();
+                let bars = match over {
+                    Some(len) => (len / self.p.bar()).ceil().max(1.0) as u32,
+                    None => self.p.rec_bars,
+                };
+                let buf = vec![0.0f32; self.rec_frames(bars)].into_boxed_slice();
                 if !self.clock.running() {
                     self.clock.start();
                 }
-                self.push(Cmd::RecAudio { t: t as u8, s: s as u8, buf, bars: self.p.rec_bars, q });
-                self.status = format!("Recording {} at the next bar", self.p.tracks[t].input.clone().unwrap_or_default());
+                self.push(Cmd::RecAudio { t: t as u8, s: s as u8, buf, bars, q });
+                self.status = if over.is_some() {
+                    "Overdubbing at the clip's next loop".to_string()
+                } else if self.p.rec_bars == 0 {
+                    format!("Recording {} at the next bar (free length stops at {FREE_BARS} bars)", self.p.tracks[t].input.clone().unwrap_or_default())
+                } else {
+                    format!("Recording {} at the next bar", self.p.tracks[t].input.clone().unwrap_or_default())
+                };
                 true
             }
             TrackKind::Midi => {
@@ -474,7 +576,7 @@ impl Studio {
         let mut any = false;
         for t in 0..TRACKS {
             let slot = self.link.playing[t].load(Ordering::Relaxed);
-            if slot >= 0 && self.p.tracks[t].arm && self.p.tracks[t].kind == TrackKind::Midi {
+            if slot >= 0 && self.p.tracks[t].arm {
                 let s = slot as usize;
                 if self.state(t, s) == PLAYING {
                     any |= self.start_record(t, s);
@@ -485,7 +587,7 @@ impl Studio {
             }
         }
         if !any {
-            self.status = "Arm a note track and launch a clip to overdub".into();
+            self.status = "Arm a track and launch one of its clips to overdub".into();
         }
     }
 
@@ -896,8 +998,10 @@ impl Studio {
             self.dirty = true;
         }
         let bpb = self.clock.beats_per_bar.load(Ordering::Relaxed).clamp(1, 12);
-        if bpb != self.p.beats_per_bar {
+        if bpb != self.p.clock_beats() {
+            // Someone else (the Tempo app) set a whole number of beats: take it as x/4.
             self.p.beats_per_bar = bpb;
+            self.p.beat_unit = 4;
             self.sync_globals();
         }
         if self.arr_rec && !self.clock.running() {
@@ -958,6 +1062,10 @@ impl Studio {
             return;
         }
         let sr = self.link.sr.load(Ordering::Relaxed).max(8000);
+        if self.p.clip(t, s).is_some_and(|c| c.as_audio().is_some()) {
+            self.audio_overdub_take(t, s, &buf[..frames.min(buf.len())], sr);
+            return;
+        }
         let samples = buf[..frames.min(buf.len())].to_vec();
         // The take lasted `beats` beats on the grid, whatever tempo it ran at.
         let src_bpm = beats * 60.0 * sr as f64 / frames as f64;
@@ -975,6 +1083,26 @@ impl Studio {
         self.arr_on[t] = false;
         self.status = format!("Recorded {} bars into slot {}", (beats / self.p.bar()).round() as i64, s + 1);
         self.link.state[t][s].store(PLAYING, Ordering::Relaxed);
+    }
+
+    /// Layers a take (one pass over the clip, recorded at the device rate) onto the audio
+    /// clip in slot (t, s). The sum is a new sound (fresh id), so undo returns the old one.
+    fn audio_overdub_take(&mut self, t: usize, s: usize, take: &[f32], sr: u32) {
+        let id = self.p.next_audio_id;
+        let merged = self.p.clip(t, s).and_then(|c| c.as_audio()).and_then(|a| overdub_mix(a, take, sr));
+        let Some(data) = merged else {
+            self.status = "Overdub caught nothing".into();
+            return;
+        };
+        self.commit(|p| {
+            p.next_audio_id += 1;
+            if let Some(a) = p.clip_mut(t, s).and_then(|c| c.as_audio_mut()) {
+                a.data = Some(Arc::new(data));
+                a.data_id = id;
+            }
+        });
+        self.sync_slot(t, s);
+        self.status = "Overdubbed".into();
     }
 
     fn midi_take(&mut self, t: usize, s: usize, notes: Vec<Note>, start: f64, beats: f64, overdub: bool) {
@@ -1146,6 +1274,42 @@ impl Studio {
         let sounding = (0..TRACKS).any(|t| self.link.playing[t].load(Ordering::Relaxed) != -1 || (0..SCENES).any(|s| matches!(self.link.state_of(t, s), QUEUED | REC_QUEUED | RECORDING)));
         (running && (sounding || self.arr_on.iter().any(|a| *a))) || self.export.is_some() || self.link_armed.as_ref().is_some_and(|l| l.wanted())
     }
+}
+
+/// The clip's sound with `take` added on top: `take` is one pass over the clip's region
+/// at `sr`, mixed in at the level it was heard (the clip's gain is divided out).
+pub fn overdub_mix(a: &AudioClip, take: &[f32], sr: u32) -> Option<AudioData> {
+    let d = a.data.as_ref()?;
+    if take.is_empty() {
+        return None;
+    }
+    let per_beat = 60.0 / a.src_bpm.max(1.0) * d.rate as f64;
+    let end_f = (a.end_b * per_beat).min(d.samples.len() as f64);
+    let start_f = (a.start_b * per_beat).clamp(0.0, end_f);
+    let region = end_f - start_f;
+    if region < 2.0 {
+        return None;
+    }
+    // A warped clip stretches its region over the loop, so the take (the loop) maps by
+    // fraction; an unwarped one plays at its own rate, so it maps by time.
+    let total = take.len() as f64;
+    let g = 1.0 / a.gain.max(0.05);
+    let mut out = d.samples.clone();
+    for j in start_f.ceil() as usize..(end_f.floor() as usize).min(out.len()) {
+        let x = j as f64 - start_f;
+        let x = if a.reverse { region - 1.0 - x } else { x };
+        let ti = if a.warp { x / region * total } else { x / d.rate as f64 * sr as f64 };
+        let i0 = ti.floor();
+        if i0 < 0.0 || i0 as usize >= take.len() {
+            continue;
+        }
+        let i0 = i0 as usize;
+        let fr = (ti - ti.floor()) as f32;
+        let v0 = take[i0];
+        let v1 = take.get(i0 + 1).copied().unwrap_or(v0);
+        out[j] += (v0 + (v1 - v0) * fr) * g as f32;
+    }
+    Some(AudioData { samples: out, rate: d.rate })
 }
 
 #[cfg(test)]

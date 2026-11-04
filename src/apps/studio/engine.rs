@@ -221,7 +221,8 @@ impl Link {
 enum Act {
     Launch(u8),
     Stop,
-    RecAudio { slot: u8, bars: u32, buf: Box<[f32]> },
+    /// `over_len` > 0: an overdub of the audio clip playing in the slot (beats long).
+    RecAudio { slot: u8, bars: u32, buf: Box<[f32]>, over_len: f64 },
     RecMidi { slot: u8, bars: u32, len: f64, notes: Vec<Note>, overdub: bool },
 }
 
@@ -522,12 +523,23 @@ impl Engine {
                     return;
                 }
                 let mut when = now_or_start(q);
-                if self.g.count_in {
+                // An audio clip already playing in this slot is overdubbed: the take lines
+                // up with the clip's own loop and runs one pass.
+                let over = match self.ts[t].voice.clip.as_ref() {
+                    Some(c) if running && self.ts[t].voice.slot == s as i32 && matches!(c.body, Body::Audio { .. }) => Some(c.len),
+                    _ => None,
+                };
+                let mut over_len = 0.0;
+                if let Some(len) = over {
+                    let ph = beat0 + self.ts[t].voice.shift;
+                    when = beat0 + (len - ph.rem_euclid(len)).rem_euclid(len);
+                    over_len = len;
+                } else if self.g.count_in {
                     when = if running { when + self.g.bar } else { self.g.bar };
                     self.count_in_until = when;
                     self.link.counting_in.store(true, Ordering::Relaxed);
                 }
-                self.ts[t].queue[2] = Some(Queued { at: when, act: Act::RecAudio { slot: s, bars, buf } });
+                self.ts[t].queue[2] = Some(Queued { at: when, act: Act::RecAudio { slot: s, bars, buf, over_len } });
                 self.set_state(t, s, REC_QUEUED);
             }
             Cmd::RecMidi { t, s, notes, bars, len, q, overdub } => {
@@ -639,8 +651,14 @@ impl Engine {
 
     fn start_rec(&mut self, t: usize, act: Act, at: f64) {
         match act {
-            Act::RecAudio { slot, bars, buf } => {
-                let end = if bars == 0 { NEVER } else { at + bars as f64 * self.g.bar };
+            Act::RecAudio { slot, bars, buf, over_len } => {
+                let end = if over_len > 0.0 {
+                    at + over_len
+                } else if bars == 0 {
+                    NEVER
+                } else {
+                    at + bars as f64 * self.g.bar
+                };
                 self.ts[t].rec = Some(Rec { kind: RecKind::Audio { buf, n: 0 }, slot, start: at, end });
                 self.set_state(t, slot, RECORDING);
             }

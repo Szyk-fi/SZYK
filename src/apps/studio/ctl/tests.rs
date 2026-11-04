@@ -97,7 +97,7 @@ fn recording_without_an_input_or_into_a_full_slot_explains_itself() {
     let clip = Clip::audio("x", AudioClip::from_take(Arc::new(AudioData { samples: vec![0.1; 1000], rate: 48_000 }), 1, 120.0));
     sim.st.p.put(4, 2, Some(clip));
     assert!(!sim.st.start_record(4, 2));
-    assert!(sim.st.status.contains("holds a clip"), "{}", sim.st.status);
+    assert!(sim.st.status.contains("overdub"), "{}", sim.st.status);
 }
 
 #[test]
@@ -358,4 +358,74 @@ fn undo_restores_a_deleted_clip_in_the_engine_too() {
     sim.run(3);
     assert_eq!(sim.st.state(0, 0), EMPTY);
     assert!(!sim.st.redo());
+}
+
+#[test]
+fn overdubbing_a_playing_audio_clip_layers_a_new_take_on_it_and_undo_takes_it_off() {
+    let mut sim = Sim::new();
+    audio_ready(&mut sim, 4);
+    sim.st.p.rec_bars = 1;
+    sim.run(2);
+    sim.st.tap_slot(4, 0);
+    sim.run_to(9.5);
+    assert_eq!(sim.st.state(4, 0), PLAYING);
+    let id0 = sim.st.p.clip(4, 0).unwrap().as_audio().unwrap().data_id;
+    // A second pass with a different level on the input, laid over the playing clip.
+    *sim.input.lock().unwrap() = vec![0.5; FR];
+    assert!(sim.st.start_record(4, 0), "{}", sim.st.status);
+    sim.run_to(20.0);
+    let a = sim.st.p.clip(4, 0).unwrap().as_audio().unwrap().clone();
+    assert_ne!(a.data_id, id0, "the sum is a new sound");
+    let s = &a.data.as_ref().unwrap().samples;
+    let mid = &s[s.len() / 10..s.len() * 9 / 10];
+    let good = mid.iter().filter(|v| (**v - 0.75).abs() < 0.02).count();
+    assert!(good * 100 > mid.len() * 98, "0.25 + 0.5 layered: {good} of {}", mid.len());
+    assert_eq!(sim.st.state(4, 0), PLAYING, "it kept playing under the overdub");
+    assert!(sim.st.undo());
+    let back = sim.st.p.clip(4, 0).unwrap().as_audio().unwrap();
+    assert!(back.data.as_ref().unwrap().samples.iter().all(|v| *v == 0.25), "undo restores the first take");
+}
+
+#[test]
+fn the_overdub_mix_follows_trim_gain_and_reverse() {
+    let mut a = AudioClip::from_take(Arc::new(AudioData { samples: vec![0.0; 96_000], rate: 48_000 }), 1, 120.0);
+    a.gain = 2.0;
+    a.start_b = 1.0;
+    a.end_b = 3.0;
+    let take: Vec<f32> = (0..48_000).map(|i| i as f32 / 48_000.0).collect();
+    let out = overdub_mix(&a, &take, 48_000).unwrap();
+    assert!(out.samples[..48_000 / 2].iter().all(|v| *v == 0.0), "before the trim is untouched");
+    let j = 24_000 + 12_000; // a quarter of the way into the region
+    assert!((out.samples[j] - 0.25 / 2.0).abs() < 0.01, "level is divided by the gain: {}", out.samples[j]);
+    a.reverse = true;
+    let out = overdub_mix(&a, &take, 48_000).unwrap();
+    assert!((out.samples[j] - 0.75 / 2.0).abs() < 0.01, "reversed clips take it backwards: {}", out.samples[j]);
+}
+
+#[test]
+fn bouncing_a_note_clip_records_its_instrument_into_an_audio_clip_that_loops() {
+    let mut sim = Sim::new();
+    // The instrument is called like the audio source it makes ("Plaits" is on the bus).
+    sim.st.notes.declare_instrument("plaits", "Plaits").unwrap();
+    sim.st.step_instrument(0, 1);
+    assert_eq!(sim.st.instrument_label(0), "Plaits");
+    sim.st.p.rec_bars = 1;
+    sim.st.new_clip(0, 2);
+    sim.st.edit_clip(0, 2, |c| c.as_midi_mut().map(|m| m.toggle(0.0, 60, 1.0, 100)).is_some());
+    sim.run(2);
+    assert!(sim.st.bounce_note_clip(0, 2), "{}", sim.st.status);
+    sim.run(2);
+    // Same slot on the first audio track that listens to it.
+    assert!(matches!(sim.st.state(4, 2), REC_QUEUED | RECORDING), "{}", sim.st.state(4, 2));
+    assert!(sim.st.p.tracks[4].arm && sim.st.p.tracks[4].input.as_deref() == Some("Plaits"));
+    sim.run_to(12.0);
+    let a = sim.st.p.clip(4, 2).expect("the take became an audio clip").as_audio().unwrap();
+    assert!((a.len_beats() - 4.0).abs() < 1e-9, "one bar: {}", a.len_beats());
+    assert_eq!(sim.st.state(4, 2), PLAYING, "and loops");
+    assert!(sim.st.p.clip(0, 2).unwrap().is_midi(), "the note clip is untouched");
+    // Without an instrument, or with the count-in on, it says why.
+    sim.st.step_instrument(1, 0);
+    assert!(!sim.st.bounce_note_clip(1, 0));
+    sim.st.p.count_in = true;
+    assert!(!sim.st.bounce_note_clip(0, 2) && sim.st.status.contains("CNT-IN"), "{}", sim.st.status);
 }
