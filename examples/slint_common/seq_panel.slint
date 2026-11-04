@@ -1,0 +1,125 @@
+// Loom's screen. Rust (src/apps/loom/ui.rs) lays every view out as a list of
+// items in a 784x360 space and decides what a touch means; this panel only
+// draws them and reports the pointer, in the same units, (-1, -1) on release.
+// kinds: 0 panel, 1 button, 2 cell, 3 note, 4 piano key, 5 label, 6 line,
+// 7 meter, 8 slider, 9 playhead, 10 scroll bar, 11 tab, 12 lane bar.
+// tones: 0 dim, 1 ink, 2 accent, 3 alt (conditional), 4 sections.
+
+export struct SeqItem {
+    kind: int,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    tone: int,
+    text: string,
+    v: float,
+    v2: float,
+    on: bool,
+    sel: bool,
+    rgb: color,
+    has-rgb: bool,
+}
+
+export component SeqPanel inherits Rectangle {
+    in property <color> ink: #FFFFFF;
+    in property <color> accent: #FFDA8A;
+    in property <color> paper: #000000;
+    in property <[SeqItem]> items;
+    in property <float> vw: 784;
+    in property <float> vh: 360;
+    callback touched(float, float);
+    property <float> sc: min(self.width / (root.vw * 1px), self.height / (root.vh * 1px));
+    property <length> ox: (self.width - root.vw * 1px * root.sc) / 2;
+    property <length> oy: (self.height - root.vh * 1px * root.sc) / 2;
+    pure function tone-color(t: int) -> color {
+        return t == 0 ? root.ink.with-alpha(0.42) : t == 1 ? root.ink : t == 2 ? root.accent : t == 3 ? #8ab4ff : #7fd89a;
+    }
+    pure function fill-of(c: SeqItem) -> color {
+        return c.kind == 0 ? (c.tone == 0 ? root.ink.with-alpha(0.05) : root.ink.with-alpha(0.10))
+            : c.kind == 1 ? (c.on ? root.accent.with-alpha(0.85) : c.has-rgb ? c.rgb.with-alpha(0.30) : root.ink.with-alpha(c.tone == 0 ? 0.04 : 0.12))
+            : c.kind == 2 ? (c.has-rgb ? c.rgb.with-alpha(0.10 + 0.55 * c.v) : root.ink.with-alpha(0.05 + 0.35 * c.v))
+            : c.kind == 3 ? (c.has-rgb ? c.rgb.with-alpha(0.45 + 0.5 * c.v) : root.accent.with-alpha(0.45 + 0.5 * c.v))
+            : c.kind == 4 ? (c.on ? root.ink.with-alpha(0.22) : root.ink.with-alpha(0.07))
+            : c.kind == 6 ? (c.tone == 2 ? root.accent.with-alpha(0.14) : root.ink.with-alpha(0.08))
+            : c.kind == 7 ? root.ink.with-alpha(0.10)
+            : c.kind == 8 ? root.ink.with-alpha(0.10)
+            : c.kind == 9 ? root.accent
+            : c.kind == 10 ? root.ink.with-alpha(0.10)
+            : c.kind == 11 ? (c.on ? root.accent.with-alpha(0.9) : root.ink.with-alpha(0.08))
+            : c.kind == 12 ? (c.has-rgb ? c.rgb.with-alpha(0.85) : root.accent.with-alpha(c.tone == 2 ? 1.0 : 0.55))
+            : transparent;
+    }
+    pure function border-of(c: SeqItem) -> color {
+        return c.sel ? root.accent : (c.kind == 1 || c.kind == 8 || c.kind == 0 || c.kind == 2 || c.kind == 11) ? root.ink.with-alpha(0.28) : transparent;
+    }
+    pure function text-color(c: SeqItem) -> color {
+        return (c.kind == 1 && c.on) || (c.kind == 11 && c.on) ? root.paper : c.kind == 3 ? root.paper : root.tone-color(c.tone);
+    }
+    clip: true;
+    for c in root.items : Rectangle {
+        x: root.ox + c.x * 1px * root.sc;
+        y: root.oy + c.y * 1px * root.sc;
+        width: c.w * 1px * root.sc;
+        height: c.h * 1px * root.sc;
+        background: root.fill-of(c);
+        border-width: (c.sel ? 2px : root.border-of(c) == transparent ? 0px : 1px);
+        border-color: root.border-of(c);
+        border-radius: (c.kind == 7 || c.kind == 10 || c.kind == 12 || c.kind == 9) ? 1px : 3px * root.sc;
+        // meters fill from the bottom
+        if c.kind == 7 : Rectangle {
+            x: 0;
+            width: parent.width;
+            height: parent.height * c.v;
+            y: parent.height - self.height;
+            background: c.has-rgb ? c.rgb : root.accent;
+        }
+        // sliders fill from the left
+        if c.kind == 8 : Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width * c.v;
+            height: parent.height;
+            background: (c.has-rgb ? c.rgb : root.accent).with-alpha(0.38);
+        }
+        // scroll bars: a thumb at v of size v2 (horizontal when tone is 9)
+        if c.kind == 10 : Rectangle {
+            property <float> span: c.v2 > 0 ? c.v2 : 0.3;
+            x: c.tone == 9 ? parent.width * c.v : 0;
+            y: c.tone == 9 ? 0 : (parent.height * (1 - self.span)) * c.v;
+            width: c.tone == 9 ? max(parent.width * self.span, 6px) : parent.width;
+            height: c.tone == 9 ? parent.height : max(parent.height * self.span, 6px);
+            background: root.ink.with-alpha(0.55);
+            border-radius: 1px;
+        }
+        if c.text != "" : Text {
+            x: c.kind == 5 ? 0px : 3px;
+            width: c.kind == 5 ? parent.width : parent.width - 6px;
+            height: parent.height;
+            text: c.text;
+            color: root.text-color(c);
+            font-family: "JetBrains Mono";
+            font-size: max(7px, min(c.h * 0.62 * 1px, (c.kind == 1 || c.kind == 11) ? 10px : 13px) * root.sc);
+            font-weight: 600;
+            horizontal-alignment: c.kind == 5 ? (c.v < 0.5 ? left : c.v < 1.5 ? center : right) : c.kind == 4 ? right : (c.kind == 2 || c.kind == 3) ? left : center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    TouchArea {
+        property <float> px: (self.mouse-x - root.ox) / (1px * root.sc);
+        property <float> py: (self.mouse-y - root.oy) / (1px * root.sc);
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.touched(self.px, self.py);
+            } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                root.touched(-1, -1);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.touched(self.px, self.py);
+            }
+        }
+    }
+}

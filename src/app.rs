@@ -567,6 +567,7 @@ pub fn polyline_segments(samples: &[f32], width_px: f32, height_px: f32, centere
 pub enum SlintExtra {
     Studio(StudioExtra),
     Daw(DawExtra),
+    Seq(SeqExtra),
     Chop(ChopExtra),
     None,
     Plaits(PlaitsExtra),
@@ -736,6 +737,22 @@ pub struct DawCell {
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct DawExtra {
     pub cells: Vec<DawCell>,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// One drawn item of the Loom sequencer panel (`kind` picks the look, see
+/// `apps/loom/ui.rs`); positions are in the panel's 784x360 units.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct SeqItem {
+    pub kind: u8, pub x: f32, pub y: f32, pub w: f32, pub h: f32, pub tone: u8,
+    pub text: String, pub v: f32, pub v2: f32, pub on: bool, pub sel: bool, pub rgb: u32,
+}
+
+/// A whole Loom frame.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct SeqExtra {
+    pub items: Vec<SeqItem>,
     pub w: f32,
     pub h: f32,
 }

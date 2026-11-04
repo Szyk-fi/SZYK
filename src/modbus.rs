@@ -64,7 +64,7 @@ pub fn split_name(name: &str) -> (&str, &str) {
 }
 
 /// How many modulation outputs (sources) the bus can hold.
-pub const MAX_SOURCES: usize = 128;
+pub const MAX_SOURCES: usize = 256;
 
 /// How many modulation cables may stack on one input. Each cable has its own
 /// pre-allocated slot on the input (`AtomicF32::contribution`, 16 in all) and

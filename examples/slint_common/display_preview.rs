@@ -93,6 +93,7 @@ pub fn render(directory: &str) {
     verify_controls_touch(&ui, &window, directory);
     verify_studio(&ui, &window, directory);
     verify_drums(&ui, &window, directory);
+    verify_loom(&ui, &window, directory);
     verify_settings_controls_row_touch(&ui, &window);
     std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
 }
@@ -205,6 +206,130 @@ fn verify_drums(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: 
     assert_eq!(sh.kit.load(std::sync::atomic::Ordering::Relaxed), 4);
     run(4, &mut proc); refresh(ui);
     save(window, directory, "drums-kit-chosen", 800, 480);
+}
+/// Loom on the real panel: a still of every view, then real pointer sequences (the tabs, a
+/// note drawn and dragged in the piano roll, a pattern cell, the transport, an effect slot, a section).
+fn verify_loom(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::loom::ui::{Id, View, P, B};
+    use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Loom".into());
+    let clock = Arc::new(clock::Clock::new());
+    let app = apps::loom::LoomApp::new(Arc::clone(&clock), Some(Arc::new(note_bus::NoteBus::new())), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+    let app = Rc::new(RefCell::new(app));
+    {
+        // The demo project, whatever an earlier session autosaved.
+        let mut a = app.borrow_mut();
+        a.autosave_dir = None;
+        a.ctl.load_project(apps::loom::model::Project::default());
+        for (i, k) in [60u8, 63, 67, 70, 67, 63, 60, 58].iter().enumerate() { a.ctl.add_note(0, 0, apps::loom::model::Note::new(i as u32 * 96, 80, *k, 100)); }
+        for s in [0u32, 4, 8, 12] { a.ctl.add_note(1, 0, apps::loom::model::Note::new(s * 48, 24, 36, 110)); }
+        a.ctl.set_kind(1, apps::loom::model::Kind::Drum);
+        a.ctl.set_fx(0, 0, 8);
+        a.ctl.select_track(0);
+    }
+    let mut proc = app.borrow_mut().audio_processor().unwrap();
+    let run = |blocks: usize, proc: &mut Box<dyn audio::AudioProcessor>| {
+        let mut buf = vec![0.0f32; 512 * 2];
+        for _ in 0..blocks {
+            buf.iter_mut().for_each(|x| *x = 0.0);
+            proc.process(&mut buf, 2, 48_000.);
+            clock.end_block(512, 48_000.);
+            app.borrow_mut().tick(&Input::default());
+        }
+    };
+    let refresh = |ui: &LiveHomeScreen| {
+        let mut a = app.borrow_mut();
+        ui.set_hint_text(a.hint().into());
+        ui.set_transport_action(a.transport_action().unwrap_or("").into());
+        let extra = a.slint_extra();
+        drop(a);
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let seen = Rc::new(RefCell::new(Vec::<(f32, f32)>::new()));
+    let (a2, s2) = (Rc::clone(&app), Rc::clone(&seen));
+    ui.on_screen_touched(move |x, y| { s2.borrow_mut().push((x, y)); a2.borrow_mut().pointer(x, y); });
+    clock.start();
+    run(60, &mut proc);
+    for (name, v) in [("tracks", View::Tracks), ("roll", View::Roll), ("fx", View::Fx), ("song", View::Song), ("mod", View::Mod)] {
+        app.borrow_mut().ui.set_view(v);
+        run(4, &mut proc);
+        refresh(ui);
+        save(window, directory, &format!("loom-{name}"), 800, 480);
+    }
+    app.borrow_mut().ui.set_view(View::Tracks);
+    refresh(ui);
+    let ev = |e: WindowEvent| ui.window().dispatch_event(e);
+    let mv = |x: f32, y: f32| ev(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
+    let down = |x: f32, y: f32| ev(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let up = |x: f32, y: f32| ev(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    seen.borrow_mut().clear();
+    mv(300., 250.); down(300., 250.);
+    let p0 = *seen.borrow().last().expect("a press on Loom reaches the app");
+    mv(500., 400.);
+    let p1 = *seen.borrow().last().unwrap();
+    up(500., 400.);
+    let scale = (500. - 300.) / (p1.0 - p0.0);
+    assert!((scale - (400. - 250.) / (p1.1 - p0.1)).abs() < 0.01, "the panel scales both axes alike");
+    let (ox, oy) = (300. - p0.0 * scale, 250. - p0.1 * scale);
+    let px = |x: f32, y: f32| (ox + x * scale, oy + y * scale);
+    { let mut a = app.borrow_mut(); a.ctl.select_track(0); a.ctl.ed[0] = 0; a.pointer(-1.0, -1.0); }
+    let rect = |id: Id| -> (f32, f32, f32, f32) {
+        let mut a = app.borrow_mut();
+        a.frame();
+        a.rect_of(id).unwrap_or_else(|| panic!("no widget {id:?}"))
+    };
+    let tap_id = |id: Id| { let r = rect(id); let (a, b) = px(r.0 + r.2 * 0.5, r.1 + r.3 * 0.5); mv(a, b); down(a, b); up(a, b); };
+    tap_id(Id::Tab(View::Roll));
+    assert_eq!(app.borrow().ui.view, View::Roll, "the ROLL tab opens the piano roll");
+    // Draw a note by pressing on an empty cell and dragging right, then drag the note elsewhere.
+    app.borrow_mut().ctl.clear_pattern(0, 0);
+    let r = rect(Id::Roll);
+    let (x, y) = (r.0 + 60.0, r.1 + 30.0);
+    let (a, b) = px(x, y); mv(a, b); down(a, b);
+    let (a, b) = px(x + 40.0, y); mv(a, b);
+    let (a, b) = px(x + 40.0, y); up(a, b);
+    let n = app.borrow().ctl.pd(0, 0).notes.clone();
+    assert_eq!(n.len(), 1, "a press and drag in the roll draws one note");
+    assert!(n[0].len > 48, "and the drag set its length");
+    let (t0, k0) = (n[0].tick, n[0].key);
+    run(4, &mut proc); refresh(ui);
+    save(window, directory, "loom-roll-note-drawn", 800, 480);
+    let (a, b) = px(x + 2.0, y); mv(a, b); down(a, b);
+    for k in 1..=8 { let (a, b) = px(x + 2.0 + k as f32 * 12.0, y + k as f32 * 3.5); mv(a, b); }
+    let (a, b) = px(x + 98.0, y + 28.0); up(a, b);
+    let m = app.borrow().ctl.pd(0, 0).notes[0];
+    assert!(m.tick > t0 && m.key != k0, "dragging a note moves it in time and pitch ({t0},{k0}) -> ({},{})", m.tick, m.key);
+    run(4, &mut proc); refresh(ui);
+    save(window, directory, "loom-roll-note-moved", 800, 480);
+    // A note's detail: velocity and chance from the steppers under the grid.
+    let v0 = app.borrow().ctl.pd(0, 0).notes[0].chance;
+    tap_id(Id::Stp(P::NChance, -1));
+    assert!(app.borrow().ctl.pd(0, 0).notes[0].chance < v0 || v0 == 1, "the chance stepper changes the selected note");
+    // Tracks, transport, effects and sections.
+    tap_id(Id::Tab(View::Tracks));
+    tap_id(Id::Cell(3, 4));
+    assert_eq!((app.borrow().ctl.sel, app.borrow().ctl.ed[3]), (3, 4), "a pattern cell selects its track and pattern");
+    tap_id(Id::Btn(B::Play));
+    assert!(!clock.running(), "PLAY stops a running clock");
+    tap_id(Id::Btn(B::Play));
+    assert!(clock.running(), "and starts it again");
+    tap_id(Id::Tab(View::Fx));
+    let k = app.borrow().ctl.p.tracks[3].fx[1].kind;
+    tap_id(Id::Stp(P::FxKind(1), 1));
+    assert_ne!(app.borrow().ctl.p.tracks[3].fx[1].kind, k, "the slot stepper picks an effect");
+    run(4, &mut proc); refresh(ui);
+    save(window, directory, "loom-fx-chosen", 800, 480);
+    tap_id(Id::Tab(View::Song));
+    tap_id(Id::Sec(5));
+    assert_eq!(app.borrow().ui.sec_sel, 5, "a section cell selects the section");
+    run(4, &mut proc); refresh(ui);
+    save(window, directory, "loom-song-section", 800, 480);
+    app.borrow_mut().on_exit();
 }
 fn save(window: &MinimalSoftwareWindow, directory: &str, slug: &str, w: u32, h: u32) {
     let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(w,h);

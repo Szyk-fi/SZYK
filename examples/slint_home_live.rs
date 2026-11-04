@@ -254,6 +254,7 @@ slint::slint! {
     import { StudioPanel } from "slint_common/studio_panel.slint";
     import { ChopPanel } from "slint_common/chop_panel.slint";
     import { DawPanel, DawCell, DawPaint } from "slint_common/studio_daw.slint";
+    import { SeqPanel, SeqItem } from "slint_common/seq_panel.slint";
     import { PlayColumn } from "slint_common/play_column.slint";
     import { ControllerPanel } from "slint_common/controller_panel.slint";
     import { VectorFilterPanel } from "slint_common/vector_filter_panel.slint";
@@ -378,6 +379,7 @@ slint::slint! {
         in-out property <[string]> map-tabs: [];
         in-out property <int> map-tab-sel: 0;
         in-out property <[DawCell]> daw-cells: [];
+        in-out property <[SeqItem]> seq-items: [];
         in-out property <[MapBox]> map-boxes: [];
         in-out property <[MapCable]> map-cables: [];
         in-out property <string> map-zoom-title: "";
@@ -1330,7 +1332,7 @@ slint::slint! {
             }
             // Anemone keeps its dedicated orbital layout; all other apps use
             // the shared parameter rail with their own ink, paper, and accent.
-            if !root.on-home && root.active-kind != 47 && root.active-kind != 22 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && root.active-kind != 48 && root.active-kind != 49 && !root.pc-active : ParamListColumn {
+            if !root.on-home && root.active-kind != 47 && root.active-kind != 22 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && root.active-kind != 48 && root.active-kind != 49 && root.active-kind != 50 && !root.pc-active : ParamListColumn {
                 width: root.active-kind == 0 ? parent.width - 36px : max(278px, (root.display-width - 56px) * 0.48);
                 wide: root.active-kind == 0;
                 row-names: root.row-names;
@@ -3756,6 +3758,13 @@ slint::slint! {
                 vertical-stretch: 1;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 cells: root.daw-cells;
+                touched(x, y) => { root.screen-touched(x, y); }
+            }
+
+            if !root.on-home && root.active-kind == 50 : SeqPanel {
+                vertical-stretch: 1;
+                ink: root.live-ink; accent: root.accent; paper: root.live-bg;
+                items: root.seq-items;
                 touched(x, y) => { root.screen-touched(x, y); }
             }
 
@@ -7031,6 +7040,11 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     let paint = |p: app::Paint| DawPaint { k: p.k as i32, rgb: slint::Color::from_rgb_u8((p.rgb >> 16) as u8, (p.rgb >> 8) as u8, p.rgb as u8), a: p.a };
                     let want: Vec<DawCell> = d.cells.into_iter().map(|c| DawCell { x: c.x, y: c.y, w: c.w, h: c.h, fill: paint(c.fill), line: paint(c.line), text: c.text.into(), ink: paint(c.ink), size: c.size, align: c.align as i32, radius: c.radius }).collect();
                     set_model!(ui, get_daw_cells, set_daw_cells, want);
+                }
+                app::SlintExtra::Seq(q) => {
+                    ui.set_active_kind(50);
+                    let want: Vec<SeqItem> = q.items.into_iter().map(|c| SeqItem { kind: c.kind as i32, x: c.x, y: c.y, w: c.w, h: c.h, tone: c.tone as i32, text: c.text.into(), v: c.v, v2: c.v2, on: c.on, sel: c.sel, rgb: slint::Color::from_rgb_u8((c.rgb >> 16) as u8, (c.rgb >> 8) as u8, c.rgb as u8), has_rgb: c.rgb != 0 }).collect();
+                    set_model!(ui, get_seq_items, set_seq_items, want);
                 }
                 app::SlintExtra::Chop(ch) => {
                     ui.set_active_kind(45);
