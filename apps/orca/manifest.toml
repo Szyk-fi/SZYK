@@ -10,3 +10,9 @@ mod_inputs = [
     "Orca: Release",
     "Orca: Level",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Orca: V/Oct Out",
+    "Orca: Gate Out",
+    "Orca: Trig Out",
+]

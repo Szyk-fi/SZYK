@@ -27,7 +27,9 @@ fn fallback_description(name:&str)->&'static str {match name {
 impl Launcher {
     pub fn cycle(&mut self,delta:i32){self.category=(self.category as i32+delta).rem_euclid(CATEGORIES.len() as i32) as usize;}
     pub fn visit(&mut self,index:usize){self.recent.retain(|i|*i!=index);self.recent.insert(0,index);self.recent.truncate(12);}
-    pub fn indices(&self,names:&[String])->Vec<usize>{if self.category==RECENT {self.recent.iter().copied().filter(|i|*i<names.len()).collect()}else{names.iter().enumerate().filter(|(_,n)|self.category==0||category(n)==self.category).map(|(i,_)|i).collect()}}
+    /// A copy of an app (or the empty slot where one was) is a box on the Patch map only: never listed.
+    pub fn listed(name:&str)->bool{!name.is_empty()&&!crate::util::instance::is_copy(name)}
+    pub fn indices(&self,names:&[String])->Vec<usize>{if self.category==RECENT {self.recent.iter().copied().filter(|i|*i<names.len()&&Self::listed(&names[*i])).collect()}else{names.iter().enumerate().filter(|(_,n)|Self::listed(n)&&(self.category==0||category(n)==self.category)).map(|(i,_)|i).collect()}}
 }
 #[cfg(test)] mod tests {use super::*;
     #[test]fn filters_keep_real_indices_and_recent_order(){let names=vec!["Orbit".into(),"Portal".into(),"Vinyl".into()];let mut l=Launcher::default();l.category=4;assert_eq!(l.indices(&names),vec![2]);l.visit(2);l.visit(0);l.visit(2);l.category=RECENT;assert_eq!(l.indices(&names),vec![2,0]);l.cycle(1);assert_eq!(l.category,0);}

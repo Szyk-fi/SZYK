@@ -707,6 +707,12 @@ impl App for NaturalGateApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        crate::app::play_kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        crate::app::play_kit::restore_in(self, saved)
+    }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
     }

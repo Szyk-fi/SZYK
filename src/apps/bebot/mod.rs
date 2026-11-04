@@ -426,6 +426,22 @@ impl App for BebotApp {
         }
         self.publish();
     }
+    fn slint_selected(&self) -> usize {
+        self.selected
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape;
+        let p = &self.state.patch;
+        (0..17).map(|i| match i {
+            0 => RowShape::choice(p.v[0] as usize, MODES.len()),
+            1 => RowShape::choice(p.v[1] as usize, SCALES.len()),
+            2 => RowShape::choice(p.v[2] as usize, TUNES.len()),
+            3 => RowShape::choice(p.v[3] as usize, 12),
+            12 => RowShape::Toggle(p.v[12] > 0.5),
+            16 => RowShape::slider(p.feedback, 0., 0.9),
+            _ => { let (lo, hi, _) = Patch::bounds(i); RowShape::slider(p.v[i], lo, hi) }
+        }).collect()
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         (0..17)
             .map(|i| (LABELS[i].into(), self.value(i), false))

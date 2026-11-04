@@ -301,6 +301,8 @@ pub struct NebulaApp {
     kit: PlayKit,
     note_route: NoteRoute,
     note_out: Option<NoteOut>,
+    /// `V/Oct Out`, `Gate Out`, `Trig Out` (declared by `create`).
+    cv_plan: Option<crate::note_bus::NoteCvPlan>,
 }
 
 /// The play view's controls, most important first: the three physics
@@ -381,7 +383,14 @@ impl NebulaApp {
             kit: PlayKit::new(kit_config(), !cfg!(test)),
             note_route: NoteRoute::new(None, "Nebula", "nebula", true).0,
             note_out: None,
+            cv_plan: None,
         }
+    }
+
+    /// Gives it `V/Oct Out`, `Gate Out` and `Trig Out`.
+    pub fn with_cv(mut self, plan: crate::note_bus::NoteCvPlan) -> Self {
+        self.cv_plan = Some(plan);
+        self
     }
 
     /// Lets Nebula play other apps (see note_bus.rs).
@@ -773,6 +782,12 @@ impl App for NebulaApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        crate::app::play_kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        crate::app::play_kit::restore_in(self, saved)
+    }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
     }
@@ -867,6 +882,8 @@ impl App for NebulaApp {
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
+        let notes = self.note_out.take().unwrap_or_else(NoteOut::detached);
+        let cv = self.cv_plan.as_ref().and_then(|plan| plan.follow(vec![notes.tap_handle()]));
         Some(Box::new(NebulaProcessor {
             params: Arc::clone(&self.params),
             voices: std::array::from_fn(|_| PolyVoice::new()),
@@ -875,7 +892,8 @@ impl App for NebulaApp {
             vy: [0.0; MAX_PARTICLES],
             cooldown: [0.0; MAX_PARTICLES],
             mono_buf: Vec::new(),
-            notes: self.note_out.take().unwrap_or_else(NoteOut::detached),
+            notes,
+            cv,
             sample_rate: 48_000.0,
         }))
     }
@@ -1002,6 +1020,8 @@ struct NebulaProcessor {
     cooldown: [f32; MAX_PARTICLES],
     mono_buf: Vec<f32>,
     notes: NoteOut,
+    /// Follows `notes` for the CV outputs.
+    cv: Option<crate::note_bus::NoteCv>,
     sample_rate: f32,
 }
 
@@ -1009,6 +1029,11 @@ impl NebulaProcessor {
     /// A capture's note: on Nebula's own voices, or sent to another app
     /// (held for the Decay time), or nowhere.
     fn play(&mut self, note: f32, velocity: f32) {
+        if !self.notes.external() {
+            // Own voices (or nowhere): the CV outputs still follow the note.
+            let gate = (0.05 + self.params.decay.get() * 0.95) * self.sample_rate;
+            self.notes.mirror_trigger(note.clamp(0.0, 127.0) as u8, (velocity * 127.0).clamp(1.0, 127.0) as u8, gate as u32);
+        }
         if self.notes.internal() {
             self.trigger_note(note, velocity);
         } else if self.notes.external() {
@@ -1036,6 +1061,9 @@ impl AudioProcessor for NebulaProcessor {
         let dt = 1.0 / sample_rate;
         self.sample_rate = sample_rate;
         self.notes.advance(frames as u32);
+        if let Some(cv) = self.cv.as_mut() {
+            cv.process(frames, sample_rate);
+        }
 
         if self.params.running.load(Ordering::Relaxed) {
             let n = self.params.particle_count.load(Ordering::Relaxed).clamp(MIN_PARTICLES, MAX_PARTICLES);
@@ -1225,6 +1253,7 @@ mod tests {
             cooldown: [0.0; MAX_PARTICLES],
             mono_buf: Vec::new(),
             notes: NoteOut::detached(),
+            cv: None,
             sample_rate: 48_000.0,
         }
     }
@@ -1413,5 +1442,7 @@ mod tests {
 /// registry.rs) -- the one entry point the app registry needs, so this
 /// file can be dropped in or removed without editing anything else.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
-    Box::new(NebulaApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).with_notes(ctx.try_get()))
+    let modbus: Arc<crate::modbus::ModBus> = ctx.get();
+    let plan = crate::note_bus::NoteCvPlan::declare(&modbus, "nebula", "Nebula");
+    Box::new(NebulaApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).with_notes(ctx.try_get()).with_cv(plan))
 }

@@ -7,7 +7,7 @@
 //!
 //! Patches are JSON in `saves/patches/`.
 
-use crate::app::{App, CvLaneSpec};
+use crate::app::{App, CvLaneSpec, Param};
 use crate::rig::{audio_index, mixer_index, Roles, Wiring, CV_TOOLS};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -21,6 +21,15 @@ pub const NAME_MAX: usize = 16;
 /// Most boxes and cables a patch file may hold (the catalogue has about 70 apps).
 pub const MAX_BOXES: usize = 256;
 pub const MAX_LINKS: usize = 1024;
+/// Most saved parameters of one copy of an app, and the longest label or value kept.
+pub const MAX_PARAMS: usize = 64;
+const PARAM_TEXT_MAX: usize = 48;
+
+static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+/// A number no other patch of this run has (a patch's identity; not saved).
+pub fn next_uid() -> u64 {
+    NEXT_UID.fetch_add(1, Ordering::Relaxed)
+}
 
 fn world(v: f32) -> f32 {
     if v.is_nan() { 0.0 } else { v.clamp(-WORLD_LIMIT, WORLD_LIMIT) }
@@ -31,6 +40,18 @@ pub struct PBox {
     pub app: String,
     pub x: f32,
     pub y: f32,
+    /// Set for a runtime copy ("Plaits 2"): the installed app it is a copy of (see `instances.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_of: Option<String>,
+    /// A copy's parameters (an installed app keeps its own).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub params: Vec<Param>,
+}
+
+impl PBox {
+    pub fn plain(app: &str, x: f32, y: f32) -> PBox {
+        PBox { app: app.into(), x, y, copy_of: None, params: Vec::new() }
+    }
 }
 
 static OWNERS: std::sync::OnceLock<std::sync::RwLock<std::collections::HashMap<String, String>>> = std::sync::OnceLock::new();
@@ -115,11 +136,73 @@ pub struct Patch {
     pub mixer_cut: Vec<String>,
     #[serde(skip)]
     pub path: Option<PathBuf>,
+    /// This patch's identity for the run (the live copies of an app belong to one patch at a time).
+    #[serde(skip, default = "next_uid")]
+    pub uid: u64,
 }
 
 impl Patch {
     pub fn new(name: &str) -> Self {
-        Self { name: name.into(), boxes: Vec::new(), links: Vec::new(), pads_cut: false, mixer_cut: Vec::new(), path: None }
+        Self { name: name.into(), boxes: Vec::new(), links: Vec::new(), pads_cut: false, mixer_cut: Vec::new(), path: None, uid: next_uid() }
+    }
+
+    /// The copies of apps this patch holds, as (name, installed app it copies).
+    pub fn instances(&self) -> Vec<(String, String)> {
+        self.boxes.iter().filter_map(|b| b.copy_of.as_ref().map(|base| (b.app.clone(), base.clone()))).collect()
+    }
+
+    /// Puts a copy of `base` on the map under `name` (see `instances::next_name`), with the parameters it
+    /// starts with. Nothing happens if the name is on the map.
+    pub fn add_copy(&mut self, base: &str, name: &str, x: f32, y: f32, params: Vec<Param>) {
+        if self.has(name) {
+            return;
+        }
+        self.boxes.push(PBox { app: name.into(), x: world(x), y: world(y), copy_of: Some(base.into()), params });
+    }
+
+    fn touches(l: &Link, names: &[String]) -> bool {
+        names.iter().any(|n| *n == l.from_app() || *n == l.to_app())
+    }
+
+    /// Lets go on the device of every cable that touches the named apps (they are going away) but keeps
+    /// the records, so `relink` can make them again when the apps are back.
+    pub fn suspend(&mut self, names: &[String], apps: &mut [(String, Box<dyn App>)], w: &Wiring) {
+        let others: Vec<Link> = self.links.iter().filter(|l| !Self::touches(l, names)).cloned().collect();
+        for l in self.links.iter_mut().rev() {
+            if Self::touches(l, names) {
+                release_link(l, &others, apps, w);
+                // The CV lane it held is free now (and may be someone else's): never clear it again.
+                if let Link::Mod { lane, .. } = l {
+                    *lane = usize::MAX;
+                }
+            }
+        }
+    }
+
+    /// Makes the recorded cables that touch the named apps true again (they were rebuilt), and their
+    /// Mixer cut. Returns what could not be done.
+    pub fn relink(&mut self, names: &[String], apps: &mut [(String, Box<dyn App>)], roles: &Roles, w: &Wiring) -> Vec<String> {
+        let (mine, rest): (Vec<Link>, Vec<Link>) = std::mem::take(&mut self.links).into_iter().partition(|l| Self::touches(l, names));
+        self.links = rest;
+        let mut problems = Vec::new();
+        for l in mine {
+            if let Err(e) = self.link(l, apps, roles, w) {
+                problems.push(e);
+            }
+        }
+        for a in self.mixer_cut.clone() {
+            if !names.contains(&a) {
+                continue;
+            }
+            if let Some(x) = apps.iter_mut().find(|(n, _)| *n == a) {
+                x.1.on_enter();
+                x.1.on_exit();
+            }
+            if let Some(level) = mixer_index(&w.mixer, &a).and_then(|mi| w.mixer.level(mi)) {
+                level.set(0.0);
+            }
+        }
+        problems
     }
 
     /// Cuts the Pads node's default cable (the pads follow the screen) from
@@ -142,7 +225,7 @@ impl Patch {
             return;
         }
         let n = self.boxes.len();
-        self.boxes.push(PBox { app: app.into(), x: 30.0 + (n % 4) as f32 * 190.0, y: 30.0 + (n / 4) as f32 * 150.0 });
+        self.boxes.push(PBox::plain(app, 30.0 + (n % 4) as f32 * 190.0, 30.0 + (n / 4) as f32 * 150.0));
     }
 
     /// Adds an app with its top-left at (x, y) (nothing happens if it is already there).
@@ -150,7 +233,7 @@ impl Patch {
         if self.has(app) {
             return;
         }
-        self.boxes.push(PBox { app: app.into(), x: world(x), y: world(y) });
+        self.boxes.push(PBox::plain(app, world(x), world(y)));
     }
 
     /// Sends the app's audio to the Mixer (its channel opens) or cuts it
@@ -254,6 +337,15 @@ impl Patch {
                 }
                 let cv = index(CV_TOOLS).ok_or("CV Tools is not on this device")?;
                 let src = w.modbus.source_index(source).ok_or_else(|| format!("{source} is not a modulation output"))?;
+                // A source that has never been opened is not built, and a stopped one (Tides, Stages) publishes
+                // nothing, so the cable would carry a flat line: build it and start it, as a note cable does.
+                if let Some(o) = index(&owner_of(source)) {
+                    apps[o].1.on_enter();
+                    apps[o].1.on_exit();
+                    if apps[o].1.running() == Some(false) {
+                        apps[o].1.toggle_running();
+                    }
+                }
                 let t = w.modbus.index_of(target).ok_or_else(|| format!("{target} is not a dial"))?;
                 apps[cv].1.on_enter();
                 apps[cv].1.on_exit();
@@ -335,11 +427,21 @@ impl Patch {
     pub fn apply(&mut self, apps: &mut [(String, Box<dyn App>)], roles: &Roles, w: &Wiring) -> Vec<String> {
         let links = std::mem::take(&mut self.links);
         let mut problems = Vec::new();
+        // A cable to a copy of an app that is not built (its patch is not the open one) waits for it: the
+        // record stays, `relink` makes it when the copy is back.
+        let built: std::collections::HashSet<String> = apps.iter().map(|(n, _)| n.clone()).collect();
+        let waiting = |l: &Link, boxes: &[PBox]| [l.from_app(), l.to_app()].iter().any(|a| boxes.iter().any(|b| b.copy_of.is_some() && b.app == *a) && !built.contains(a));
+        let mut deferred = Vec::new();
         for l in links {
+            if waiting(&l, &self.boxes) {
+                deferred.push(l);
+                continue;
+            }
             if let Err(e) = self.link(l, apps, roles, w) {
                 problems.push(e);
             }
         }
+        self.links.extend(deferred);
         for a in self.mixer_cut.clone() {
             if let Some(x) = apps.iter_mut().find(|(n, _)| *n == a) {
                 x.1.on_enter();
@@ -386,6 +488,27 @@ impl Patch {
         }
         let mut seen = std::collections::HashSet::new();
         self.boxes.retain(|b| seen.insert(b.app.clone()));
+        // A copy is "<app> <n>" of an app, with a short list of short parameters; there are only so many.
+        let (mut per_app, mut total) = (std::collections::HashMap::<String, usize>::new(), 0usize);
+        self.boxes.retain_mut(|b| {
+            let Some(base) = b.copy_of.clone() else {
+                b.params.clear();
+                return true;
+            };
+            let ok = crate::instances::number_of(&base, &b.app).is_some() && total < crate::instances::MAX_TOTAL && {
+                let n = per_app.entry(base).or_default();
+                *n += 1;
+                *n <= crate::instances::MAX_PER_APP
+            };
+            total += ok as usize;
+            b.params.truncate(MAX_PARAMS);
+            for p in b.params.iter_mut() {
+                p.label = p.label.chars().take(PARAM_TEXT_MAX).collect();
+                p.value = p.value.chars().take(PARAM_TEXT_MAX).collect();
+                p.norm = p.norm.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0));
+            }
+            ok
+        });
         self.boxes.truncate(MAX_BOXES);
         let seen: std::collections::HashSet<String> = self.boxes.iter().map(|b| b.app.clone()).collect();
         for b in self.boxes.iter_mut() {
@@ -490,6 +613,64 @@ pub fn saves_dir() -> PathBuf {
         .join("patches")
 }
 
+/// The patches that ship with the device (the Rove patch book, `docs/PATCH_BOOK.md`): id and file text.
+/// They are built by `factory_patches::regenerate` with the real Patch model and checked by its tests.
+pub const FACTORY: [(&str, &str); 5] = [
+    ("garden", include_str!("../assets/factory_patches/garden.json")),
+    ("acid-line", include_str!("../assets/factory_patches/acid-line.json")),
+    ("beat-factory", include_str!("../assets/factory_patches/beat-factory.json")),
+    ("drift-cathedral", include_str!("../assets/factory_patches/drift-cathedral.json")),
+    ("orchestra-shredder", include_str!("../assets/factory_patches/orchestra-shredder.json")),
+];
+
+/// Remembers which bundled patches were already put in this folder (one id per line). It is what keeps a
+/// patch you deleted deleted: a bundled patch is written once, never again.
+pub const FACTORY_MARK: &str = ".factory-seeded";
+
+/// Writes each bundled patch into `dir` as an ordinary patch file (yours to rename, edit or delete) the
+/// first time this folder sees it, and records that in `FACTORY_MARK`. Returns how many were written.
+/// A name or file that exists is never overwritten (`save_in` picks a free file name).
+pub fn seed_factory(dir: &std::path::Path) -> usize {
+    let mark = dir.join(FACTORY_MARK);
+    let seen: std::collections::HashSet<String> = std::fs::read_to_string(&mark).map(|t| t.lines().map(|l| l.trim().to_string()).collect()).unwrap_or_default();
+    let mut book = PatchBook { patches: Vec::new() };
+    let mut ids = Vec::new();
+    for (id, text) in FACTORY {
+        if seen.contains(id) {
+            continue;
+        }
+        if let Ok(mut p) = serde_json::from_str::<Patch>(text) {
+            p.sanitize();
+            book.patches.push(p);
+            ids.push(id);
+        }
+    }
+    let mut written = Vec::new();
+    for i in 0..book.patches.len() {
+        if book.save_in(i, dir).is_ok() {
+            written.push(i);
+        }
+    }
+    if written.is_empty() {
+        return 0;
+    }
+    let mut text: String = seen.iter().map(|s| format!("{s}\n")).collect();
+    for &i in &written {
+        text.push_str(ids[i]);
+        text.push('\n');
+    }
+    if std::fs::write(&mark, text).is_err() {
+        // Without the record the next start would write them again: take these back.
+        for &i in &written {
+            if let Some(path) = &book.patches[i].path {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+        return 0;
+    }
+    written.len()
+}
+
 /// Largest patch file that is read (bytes).
 pub const MAX_FILE: u64 = 4 * 1024 * 1024;
 
@@ -500,7 +681,13 @@ pub struct PatchBook {
 
 impl PatchBook {
     pub fn load() -> Self {
-        Self::load_from(&saves_dir())
+        let dir = saves_dir();
+        // The bundled patches are put in the device's own saves folder (not in a scratch folder a
+        // test or the audit points `PORTAMAX_SAVES_DIR` at, which stays as the test made it).
+        if std::env::var_os("PORTAMAX_SAVES_DIR").is_none() {
+            seed_factory(&dir);
+        }
+        Self::load_from(&dir)
     }
 
     pub fn load_from(dir: &std::path::Path) -> Self {

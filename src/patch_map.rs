@@ -35,6 +35,9 @@ pub struct Ports {
     /// Full names ("Plaits: Pulse W").
     pub mod_in: Vec<String>,
     pub mod_out: Vec<String>,
+    /// The app can be copied on the map (`instances::why_not`), and is a copy of the app named here.
+    pub copyable: bool,
+    pub clone_of: Option<String>,
 }
 
 /// The standard module jacks (see `modbus::ModuleJacks`) sort ahead of an
@@ -70,6 +73,9 @@ pub fn ports_of(m: &AppManifest) -> Ports {
         notes_out: m.note_outputs.clone(),
         mod_in,
         mod_out: m.mod_outputs.clone(),
+        // A copy was made from an app that can be copied, so it can be copied again (into a copy of the app).
+        copyable: m.clone_of.is_some() || crate::instances::copyable(m),
+        clone_of: m.clone_of.clone(),
     }
 }
 
@@ -516,6 +522,8 @@ pub const DEPTH_STEP: f32 = 0.05;
 pub enum Add {
     NewPatch,
     App(String),
+    /// A new copy of this app ("Plaits 2"), even when the app is on the map already.
+    Copy(String),
 }
 
 /// One row of the Add palette.
@@ -529,6 +537,7 @@ pub struct PaletteRow {
 /// The category chips of the Add palette: ALL, then every category an addable app belongs to.
 pub fn palette_cats(book: &HashMap<String, Ports>, cats: &HashMap<String, String>, patch: &Patch, hide: &[&str]) -> Vec<String> {
     let mut v: Vec<String> = addable(book, patch, hide).iter().filter_map(|n| cats.get(n).cloned()).collect();
+    v.extend(copyable_apps(book, hide).iter().filter_map(|n| cats.get(n).cloned()));
     v.sort();
     v.dedup();
     v.insert(0, "ALL".into());
@@ -542,9 +551,11 @@ pub fn palette(book: &HashMap<String, Ports>, cats: &HashMap<String, String>, pa
     if cat == "ALL" {
         rows.push(PaletteRow { label: "+ NEW PATCH".into(), cat: String::new(), add: Add::NewPatch });
     }
-    let mut apps: Vec<(String, String)> = addable(book, patch, hide).into_iter().map(|n| { let c = cats.get(&n).cloned().unwrap_or_default(); (c, n) }).filter(|(c, _)| cat == "ALL" || c == cat).collect();
-    apps.sort_by(|a, b| (a.0.as_str(), a.1.to_lowercase()).cmp(&(b.0.as_str(), b.1.to_lowercase())));
-    rows.extend(apps.into_iter().map(|(c, n)| PaletteRow { label: n.clone(), cat: c, add: Add::App(n) }));
+    // (category, name, 0 = the app / 1 = a copy of it, which sits right under it)
+    let mut apps: Vec<(String, String, u8)> = addable(book, patch, hide).into_iter().map(|n| { let c = cats.get(&n).cloned().unwrap_or_default(); (c, n, 0) }).filter(|(c, _, _)| cat == "ALL" || c == cat).collect();
+    apps.extend(copyable_apps(book, hide).into_iter().map(|n| { let c = cats.get(&n).cloned().unwrap_or_default(); (c, n, 1) }).filter(|(c, _, _)| cat == "ALL" || c == cat));
+    apps.sort_by(|a, b| (a.0.as_str(), a.1.to_lowercase(), a.2).cmp(&(b.0.as_str(), b.1.to_lowercase(), b.2)));
+    rows.extend(apps.into_iter().map(|(c, n, copy)| if copy == 0 { PaletteRow { label: n.clone(), cat: c, add: Add::App(n) } } else { PaletteRow { label: format!("{n} \u{D7}"), cat: format!("{c} \u{B7} COPY"), add: Add::Copy(n) } }));
     rows
 }
 
@@ -607,7 +618,15 @@ pub fn plan(book: &HashMap<String, Ports>, kind: usize, src: &str, dst: &str) ->
 
 /// Apps that can still be added: installed, not already on the map, sorted.
 pub fn addable(book: &HashMap<String, Ports>, patch: &Patch, hide: &[&str]) -> Vec<String> {
-    let mut v: Vec<String> = book.keys().filter(|n| !patch.has(n) && !hide.contains(&n.as_str())).cloned().collect();
+    // Copies are made from their app ("Plaits ×"), never listed on their own.
+    let mut v: Vec<String> = book.iter().filter(|(n, p)| p.clone_of.is_none() && !patch.has(n) && !hide.contains(&n.as_str())).map(|(n, _)| n.clone()).collect();
+    v.sort_by_key(|n| n.to_lowercase());
+    v
+}
+
+/// Installed apps that can be copied (a copy is one more box on the map).
+pub fn copyable_apps(book: &HashMap<String, Ports>, hide: &[&str]) -> Vec<String> {
+    let mut v: Vec<String> = book.iter().filter(|(n, p)| p.copyable && p.clone_of.is_none() && !hide.contains(&n.as_str())).map(|(n, _)| n.clone()).collect();
     v.sort_by_key(|n| n.to_lowercase());
     v
 }
@@ -1099,6 +1118,8 @@ pub enum DetailItem {
     Row(usize),
     /// The "+ OTHER INPUTS (n)" line that opens and closes the rest.
     Other,
+    /// Put a copy of this app on the patch (apps that can be copied).
+    Duplicate,
     /// Take the app off this patch.
     Remove,
 }
@@ -1120,13 +1141,27 @@ pub const DETAIL_TOGGLE_H: f32 = 36.0;
 pub const DETAIL_OUT_H: f32 = 46.0;
 /// The zoomed box always shows at least this many inputs: the patched ones, then the first free dials.
 pub const DETAIL_MIN_MAIN: usize = 3;
+/// Up to this many unpatched module jacks are always on the main lines of a zoomed box.
+pub const DETAIL_MAX_JACKS: usize = 4;
 
 /// The zoomed box's lines in the order the D-pad walks them (left column top to bottom, then the
 /// right column), and how many inputs the "other inputs" line holds. Stack rows (`sub`) are not
 /// lines: a dial shows its first source and `+n`, and the port tap lists every source.
 pub fn detail_layout(rows: &[ZoomRow], other_open: bool) -> (Vec<DetailSlot>, usize) {
+    detail_layout_with(rows, other_open, false)
+}
+
+/// `detail_layout`, with the DUPLICATE line above REMOVE when the app can be copied.
+pub fn detail_layout_with(rows: &[ZoomRow], other_open: bool, duplicate: bool) -> (Vec<DetailSlot>, usize) {
     let inputs: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| r.input && r.sub.is_none()).map(|(i, _)| i).collect();
     let mut main: Vec<usize> = inputs.iter().copied().filter(|&i| rows[i].linked).collect();
+    // The module jacks (V/Oct, Trig, Level) are what a Eurorack-minded player looks for first, so they
+    // stay on the main lines whether or not a cable is in: a patched NOTES line used to push them
+    // behind "other inputs". An app with many (Loom's tracks) keeps the old rule, so the box still fits.
+    let jacks: Vec<usize> = inputs.iter().copied().filter(|&i| !rows[i].linked && rows[i].kind == Kind::Mod && (jack_rank(&rows[i].full) < 3 || jack_rank(&rows[i].label) < 3)).collect();
+    if jacks.len() <= DETAIL_MAX_JACKS {
+        main.extend(jacks);
+    }
     for &i in &inputs {
         if main.len() >= DETAIL_MIN_MAIN {
             break;
@@ -1161,8 +1196,151 @@ pub fn detail_layout(rows: &[ZoomRow], other_open: bool) -> (Vec<DetailSlot>, us
             y += DETAIL_OUT_H;
         }
     }
+    if duplicate {
+        out.push(DetailSlot { item: DetailItem::Duplicate, col: 4, y, h: DETAIL_SMALL_H });
+        y += DETAIL_SMALL_H;
+    }
     out.push(DetailSlot { item: DetailItem::Remove, col: 4, y, h: DETAIL_SMALL_H });
     (out, others.len())
+}
+
+// ---- The zoomed box as ONE scrolling page: outputs, inputs, then every parameter with its own routing.
+
+/// A line of the page. `Param(i)` / `Group(i)` index the app's settings list (`slint_rows`), `Row(i)` a port row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PageItem {
+    /// A section label (0 outputs, 1 inputs, 2 parameters); the D-pad skips it.
+    Head(u8),
+    /// A group label of the settings list; the D-pad skips it.
+    Group(usize),
+    Row(usize),
+    Param(usize),
+    /// The "+ other inputs" fold of the dials nothing drives and no setting carries.
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PageSlot {
+    pub item: PageItem,
+    pub y: f32,
+    pub h: f32,
+}
+
+impl PageSlot {
+    pub fn focusable(&self) -> bool {
+        !matches!(self.item, PageItem::Head(_) | PageItem::Group(_))
+    }
+}
+
+pub const PAGE_HEAD_H: f32 = 24.0;
+pub const PAGE_SCOPE_H: f32 = 74.0;
+pub const PAGE_OUT_H: f32 = 36.0;
+pub const PAGE_IN_H: f32 = 50.0;
+pub const PAGE_SMALL_H: f32 = 32.0;
+pub const PAGE_PARAM_H: f32 = 64.0;
+
+pub struct PageLayout {
+    pub slots: Vec<PageSlot>,
+    /// Height of the whole page.
+    pub total: f32,
+    /// How many inputs the "other inputs" line folds.
+    pub others: usize,
+    /// For each setting (`params` index): the dial port row that carries it, when there is one.
+    pub param_row: Vec<Option<usize>>,
+}
+
+/// The settings of a box whose app has not loaded yet (nothing to read): the dial ports it declares, by name.
+pub fn dial_params(rows: &[ZoomRow]) -> Vec<(String, bool)> {
+    rows.iter().filter(|r| r.input && r.sub.is_none() && r.kind == Kind::Mod && jack_rank(&r.full) >= 3 && jack_rank(&r.label) >= 3 && !r.label.contains(": ")).map(|r| (r.label.clone(), false)).collect()
+}
+
+/// The page for a box: its outputs, its inputs that are not settings (gates, triggers, notes, V/Oct), then
+/// each setting as one line with its own routing. A dial port whose name is a setting's name belongs to that
+/// setting's line; the dials no setting carries fold behind "+ other inputs". `params` is the settings list
+/// as (label, is a group label).
+pub fn page_layout(rows: &[ZoomRow], params: &[(String, bool)], other_open: bool) -> PageLayout {
+    let key = |s: &str| s.trim().to_lowercase();
+    let dial = |r: &ZoomRow| r.input && r.sub.is_none() && r.kind == Kind::Mod;
+    let mut param_row: Vec<Option<usize>> = Vec::with_capacity(params.len());
+    let mut used = vec![false; rows.len()];
+    for (label, group) in params {
+        let hit = if *group { None } else { rows.iter().enumerate().find(|(i, r)| dial(r) && !used[*i] && key(&r.label) == key(label)).map(|(i, _)| i) };
+        if let Some(i) = hit { used[i] = true; }
+        param_row.push(hit);
+    }
+    let mut slots = Vec::new();
+    let mut y = 0.0f32;
+    let mut push = |slots: &mut Vec<PageSlot>, item: PageItem, h: f32, y: &mut f32| { slots.push(PageSlot { item, y: *y, h }); *y += h; };
+    // Outputs: the first audio output is the scope strip.
+    let outs: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| !r.input).map(|(i, _)| i).collect();
+    if !outs.is_empty() {
+        push(&mut slots, PageItem::Head(0), PAGE_HEAD_H, &mut y);
+        let scope = outs.iter().copied().find(|&i| rows[i].kind == Kind::Audio);
+        if let Some(i) = scope { push(&mut slots, PageItem::Row(i), PAGE_SCOPE_H, &mut y); }
+        for &i in outs.iter().filter(|&&i| Some(i) != scope) { push(&mut slots, PageItem::Row(i), PAGE_OUT_H, &mut y); }
+    }
+    // Inputs that are not settings: patched ones, then the first free dials, the rest folded.
+    let free: Vec<usize> = rows.iter().enumerate().filter(|(i, r)| r.input && r.sub.is_none() && !used[*i]).map(|(i, _)| i).collect();
+    let mut main: Vec<usize> = free.iter().copied().filter(|&i| rows[i].linked).collect();
+    let patched = main.len();
+    // Module jacks (V/Oct, Trig, Level) stay on the main lines whether or not a cable is in (see `detail_layout_with`).
+    let jacks: Vec<usize> = free.iter().copied().filter(|&i| !rows[i].linked && rows[i].kind == Kind::Mod && (jack_rank(&rows[i].full) < 3 || jack_rank(&rows[i].label) < 3)).collect();
+    if jacks.len() <= DETAIL_MAX_JACKS { main.extend(jacks); }
+    for &i in &free {
+        if main.len() >= DETAIL_MIN_MAIN { break; }
+        if !main.contains(&i) && !rows[i].linked && rows[i].kind == Kind::Mod && !params.iter().any(|(l, g)| !*g && key(l) == key(&rows[i].label)) { main.push(i); }
+    }
+    // Patched lines stay on top; the unpatched jacks and first free dials follow in their own order.
+    main[patched..].sort_unstable();
+    let others: Vec<usize> = free.iter().copied().filter(|i| !main.contains(i)).collect();
+    if !main.is_empty() || !others.is_empty() {
+        push(&mut slots, PageItem::Head(1), PAGE_HEAD_H, &mut y);
+        for &i in &main { push(&mut slots, PageItem::Row(i), PAGE_IN_H, &mut y); }
+        if !others.is_empty() {
+            push(&mut slots, PageItem::Other, DETAIL_TOGGLE_H, &mut y);
+            if other_open { for &i in &others { push(&mut slots, PageItem::Row(i), PAGE_SMALL_H, &mut y); } }
+        }
+    }
+    if params.iter().any(|(_, g)| !*g) {
+        push(&mut slots, PageItem::Head(2), PAGE_HEAD_H, &mut y);
+        for (i, (_, group)) in params.iter().enumerate() {
+            if *group { push(&mut slots, PageItem::Group(i), PAGE_HEAD_H, &mut y); } else { push(&mut slots, PageItem::Param(i), PAGE_PARAM_H, &mut y); }
+        }
+    }
+    PageLayout { slots, total: y, others: others.len(), param_row }
+}
+
+/// How tall the zoomed box's columns are in all: the inputs on the left and the outputs on the right
+/// scroll; the pinned lines (col 4: DUPLICATE, REMOVE) sit under the outputs and do not, so they are
+/// reachable on an app with any number of ports.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct DetailScroll {
+    pub left: f32,
+    pub right: f32,
+    pub foot_y: f32,
+    pub foot_h: f32,
+}
+
+pub fn detail_scroll(slots: &[DetailSlot]) -> DetailScroll {
+    let mut d = DetailScroll::default();
+    let mut foot_start = f32::MAX;
+    for s in slots {
+        match s.col {
+            2 => d.right = d.right.max(s.y + s.h),
+            4 => { foot_start = foot_start.min(s.y); d.foot_h += s.h; }
+            _ => d.left = d.left.max(s.y + s.h),
+        }
+    }
+    d.foot_y = if foot_start == f32::MAX { 0.0 } else { foot_start };
+    d
+}
+
+/// Where a column scrolled to `scroll` (0 at the top, negative below) must go so that the line at
+/// `y`..`y + h` is in the `view` px window: the same rule as the box's Slint `reveal-zoom`.
+pub fn reveal_scroll(scroll: f32, view: f32, content: f32, y: f32, h: f32) -> f32 {
+    let mut s = scroll.min(0.0).max(-(content - view).max(0.0));
+    if y + s < 0.0 { s = -y; } else if y + h + s > view { s = view - y - h; }
+    s
 }
 
 /// Who feeds an input row (first source, as the label on the incoming wire) and how many sources
@@ -1300,6 +1478,61 @@ mod detail_tests {
         // Few inputs: no "other" line at all.
         let (l, o) = detail_layout(&bare[..2], false);
         assert!(o == 0 && l.iter().all(|s| s.item != DetailItem::Other));
+    }
+
+    #[test]
+    fn the_module_jacks_stay_on_the_main_lines_even_with_other_inputs_patched() {
+        // Notes and two dials patched: before, V/Oct / Trig / Level all went behind "other inputs".
+        let mut rows = vec![row(Kind::Notes, true, "NOTES", true, None)];
+        for (l, linked) in [("V/Oct", false), ("Trig", false), ("Level", false), ("Harmonics", true), ("Timbre", true), ("Morph", false)] {
+            rows.push(row(Kind::Mod, true, l, linked, None));
+        }
+        let (slots, others) = detail_layout(&rows, false);
+        let left: Vec<_> = slots.iter().filter(|s| s.col == 0).map(|s| s.item).collect();
+        for jack in 1..=3 {
+            assert!(left.contains(&DetailItem::Row(jack)), "{} is on a main line: {left:?}", rows[jack].label);
+        }
+        assert_eq!(others, 1, "only Morph is folded");
+        // An app with a jack set per track (Loom) keeps the compact rule so the box still fits.
+        let mut many = vec![];
+        for t in 1..=8 {
+            for j in ["V/Oct", "Trig", "Level"] {
+                many.push(ZoomRow { full: format!("Loom T{t}: {j}"), ..row(Kind::Mod, true, j, false, None) });
+            }
+        }
+        let (slots, _) = detail_layout(&many, false);
+        assert_eq!(slots.iter().filter(|s| s.col == 0).count(), DETAIL_MIN_MAIN);
+    }
+
+    /// The user report: "I can't find triggers and V/Oct in apps like Constellation". With a notes cable
+    /// and a few dials patched, every installed app still shows its jacks on the main lines.
+    #[test]
+    fn every_installed_apps_jacks_are_on_the_main_lines_with_cables_in() {
+        let manifests = crate::manifest::discover(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps")));
+        let mut checked = 0;
+        for m in &manifests {
+            let ports = ports_of(m);
+            let jacks: Vec<&String> = ports.mod_in.iter().filter(|n| jack_rank(n) < 3 && !n.starts_with("Mixer: ")).collect();
+            if jacks.is_empty() || jacks.len() > DETAIL_MAX_JACKS {
+                continue;
+            }
+            let mut p = Patch::new("t");
+            p.add(&m.name);
+            if ports.notes_in {
+                p.links.push(Link::Notes { from: "Pads".into(), to: m.name.clone() });
+            }
+            for d in ports.mod_in.iter().filter(|n| jack_rank(n) == 3).take(3) {
+                p.links.push(Link::Mod { source: "Marbles: X1".into(), target: d.clone(), depth: 0.5, lane: 0, invert: false });
+            }
+            let rows = zoom_rows(&m.name, &ports, &p);
+            let (slots, _) = detail_layout(&rows, false);
+            for j in jacks {
+                let i = rows.iter().position(|r| r.input && r.sub.is_none() && &r.full == j).unwrap();
+                assert!(slots.iter().any(|s| s.col == 0 && s.item == DetailItem::Row(i)), "{}: {j} is behind \"other inputs\"", m.name);
+            }
+            checked += 1;
+        }
+        assert!(checked >= 20, "only {checked} apps have jacks to check");
     }
 
     #[test]
@@ -2404,5 +2637,156 @@ mod live_signal_tests {
         for _ in 0..(TRACE_LEN * 2) { st.push((0, 0, false)); }
         assert!(st.path(120.0, 30.0).is_empty() && st.last_note().is_none(), "the notes scroll away");
         assert_eq!(st.len(), TRACE_LEN);
+    }
+}
+
+/// The zoomed box scrolls: every line of every installed app is reachable, REMOVE is pinned.
+#[cfg(test)]
+mod detail_scroll_tests {
+    use super::*;
+
+    /// The viewport heights of the two columns in the 800 x 480 shell (see `verify_detail_scroll`, which
+    /// measures them from the real panel and fails if they differ).
+    pub(crate) const VIEW_L: f32 = 296.0;
+
+    fn slots_of(m: &crate::manifest::AppManifest, other_open: bool) -> Vec<DetailSlot> {
+        let ports = ports_of(m);
+        let rows = zoom_rows(&m.name, &ports, &crate::patch::Patch::new("t"));
+        detail_layout_with(&rows, other_open, true).0
+    }
+
+    #[test]
+    fn remove_is_pinned_and_every_line_can_be_scrolled_into_view_for_every_app() {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests = crate::manifest::discover(dir);
+        assert!(manifests.len() > 20);
+        let (mut biggest, mut biggest_n) = (String::new(), 0usize);
+        for m in &manifests {
+            for open in [false, true] {
+                let slots = slots_of(m, open);
+                let sc = detail_scroll(&slots);
+                let removes = slots.iter().filter(|s| s.item == DetailItem::Remove).count();
+                assert_eq!(removes, 1, "{}: one REMOVE line", m.id);
+                assert!(slots.iter().filter(|s| s.item == DetailItem::Remove).all(|s| s.col == 4), "{}: REMOVE is a pinned line, not a scrolling one", m.id);
+                assert!(sc.foot_h <= 2.0 * DETAIL_SMALL_H + 0.1, "{}: the pinned lines stay two lines tall at most", m.id);
+                if open && slots.len() > biggest_n { biggest_n = slots.len(); biggest = m.id.clone(); }
+                // Walk the lines the way the D-pad does: each, after the reveal, lies inside its column's window.
+                let (mut sl, mut sr) = (0.0f32, 0.0f32);
+                for s in &slots {
+                    match s.col {
+                        4 => {}
+                        2 => { sr = reveal_scroll(sr, VIEW_L - 64.0, sc.right.max(VIEW_L - 64.0), s.y, s.h); assert!(s.y + sr >= -0.01 && s.y + s.h + sr <= VIEW_L - 64.0 + 0.01, "{}: output at {} is out of view", m.id, s.y); }
+                        _ => { sl = reveal_scroll(sl, VIEW_L, sc.left.max(VIEW_L), s.y, s.h); assert!(s.y + sl >= -0.01 && s.y + s.h + sl <= VIEW_L + 0.01, "{}: input at {} is out of view", m.id, s.y); }
+                    }
+                }
+            }
+        }
+        eprintln!("most lines: {biggest} with {biggest_n} (other inputs open)");
+    }
+
+    #[test]
+    fn reveal_keeps_the_focused_line_in_a_short_window() {
+        assert_eq!(reveal_scroll(0.0, 100.0, 400.0, 0.0, 50.0), 0.0, "already in view");
+        assert_eq!(reveal_scroll(0.0, 100.0, 400.0, 150.0, 50.0), -100.0, "walking down brings it to the bottom edge");
+        assert_eq!(reveal_scroll(-300.0, 100.0, 400.0, 50.0, 50.0), -50.0, "walking up brings it to the top edge");
+        assert_eq!(reveal_scroll(-300.0, 100.0, 150.0, 0.0, 50.0), 0.0, "a column that shrank snaps back");
+    }
+
+    #[test]
+    fn column_heights_and_the_pinned_foot() {
+        let slots = vec![
+            DetailSlot { item: DetailItem::Row(0), col: 0, y: 0.0, h: 50.0 },
+            DetailSlot { item: DetailItem::Other, col: 3, y: 50.0, h: 36.0 },
+            DetailSlot { item: DetailItem::Row(1), col: 2, y: 0.0, h: 46.0 },
+            DetailSlot { item: DetailItem::Row(2), col: 2, y: 46.0, h: 46.0 },
+            DetailSlot { item: DetailItem::Duplicate, col: 4, y: 92.0, h: 32.0 },
+            DetailSlot { item: DetailItem::Remove, col: 4, y: 124.0, h: 32.0 },
+        ];
+        assert_eq!(detail_scroll(&slots), DetailScroll { left: 86.0, right: 92.0, foot_y: 92.0, foot_h: 64.0 });
+    }
+}
+
+/// The zoomed page: one scrolling column; every port and every setting is a line of it, in order, none on
+/// top of another, and a setting's dial routes from that setting's own line.
+#[cfg(test)]
+mod page_layout_tests {
+    use super::*;
+
+    fn zr(kind: Kind, input: bool, label: &str, linked: bool) -> ZoomRow {
+        ZoomRow { kind, input, label: label.into(), full: format!("App: {label}"), value: String::new(), linked, links: if linked { vec![0] } else { vec![] }, sub: None }
+    }
+
+    fn sample() -> (Vec<ZoomRow>, Vec<(String, bool)>) {
+        let rows = vec![
+            zr(Kind::Audio, false, "AUDIO", true), zr(Kind::Mod, false, "ENV", false), zr(Kind::Notes, true, "NOTES", true),
+            zr(Kind::Mod, true, "V/Oct", false), zr(Kind::Mod, true, "Cutoff", true), zr(Kind::Mod, true, "Spare", false),
+        ];
+        let params = vec![("Filter".to_string(), true), ("Cutoff".to_string(), false), ("Reso".to_string(), false), ("Mode".to_string(), false)];
+        (rows, params)
+    }
+
+    #[test]
+    fn outputs_then_inputs_then_settings_each_under_its_heading() {
+        let (rows, params) = sample();
+        let p = page_layout(&rows, &params, false);
+        let heads: Vec<u8> = p.slots.iter().filter_map(|s| if let PageItem::Head(k) = s.item { Some(k) } else { None }).collect();
+        assert_eq!(heads, vec![0, 1, 2], "outputs, inputs, parameters");
+        // The first audio output is the scope strip; the other outputs are compact.
+        let scope = p.slots.iter().find(|s| s.item == PageItem::Row(0)).unwrap();
+        assert_eq!(scope.h, PAGE_SCOPE_H);
+        assert_eq!(p.slots.iter().find(|s| s.item == PageItem::Row(1)).unwrap().h, PAGE_OUT_H);
+    }
+
+    #[test]
+    fn lines_follow_each_other_without_overlap_and_the_total_is_their_end() {
+        let (rows, params) = sample();
+        let p = page_layout(&rows, &params, true);
+        let mut y = 0.0;
+        for s in &p.slots { assert!((s.y - y).abs() < 0.01, "{:?} starts where the one before ends", s.item); y = s.y + s.h; }
+        assert!((p.total - y).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_dial_that_is_a_setting_routes_from_the_settings_line_not_the_inputs() {
+        let (rows, params) = sample();
+        let p = page_layout(&rows, &params, true);
+        assert_eq!(p.param_row, vec![None, Some(4), None, None], "Cutoff's dial is its setting's route; the others have none");
+        assert!(!p.slots.iter().any(|s| s.item == PageItem::Row(4)), "and is not also listed under INPUTS");
+        assert!(p.slots.iter().any(|s| s.item == PageItem::Param(1)));
+    }
+
+    #[test]
+    fn group_labels_and_headings_cannot_be_focused_but_every_row_can() {
+        let (rows, params) = sample();
+        let p = page_layout(&rows, &params, true);
+        for s in &p.slots {
+            match s.item {
+                PageItem::Head(_) | PageItem::Group(_) => assert!(!s.focusable(), "{:?} is a label", s.item),
+                _ => assert!(s.focusable(), "{:?} can be focused", s.item),
+            }
+        }
+        assert_eq!(p.slots.iter().filter(|s| matches!(s.item, PageItem::Param(_))).count(), 3, "every non-group setting is a line");
+    }
+
+    #[test]
+    fn every_installed_app_lists_every_one_of_its_settings_once() {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        for m in crate::manifest::discover(dir) {
+            let ports = ports_of(&m);
+            let rows = zoom_rows(&m.name, &ports, &crate::patch::Patch::new("t"));
+            let params = dial_params(&rows);
+            for open in [false, true] {
+                let p = page_layout(&rows, &params, open);
+                let n = p.slots.iter().filter(|s| matches!(s.item, PageItem::Param(_))).count();
+                assert_eq!(n, params.len(), "{}: each declared dial is a settings line", m.id);
+                let mut seen = std::collections::HashSet::new();
+                for s in &p.slots { if let PageItem::Row(i) = s.item { assert!(seen.insert(i), "{}: port {i} listed twice", m.id); } }
+                for (i, r) in rows.iter().enumerate() {
+                    if p.param_row.contains(&Some(i)) { assert!(!seen.contains(&i), "{}: {} is both a setting and an input", m.id, r.label); }
+                }
+                let mut y = 0.0;
+                for s in &p.slots { assert!((s.y - y).abs() < 0.01 && s.h > 0.0, "{}: lines stack without a gap", m.id); y = s.y + s.h; }
+            }
+        }
     }
 }

@@ -22,6 +22,8 @@ struct AudioSource {
     claimed: bool,
     last_read: Option<Instant>,
     buffer: Arc<Mutex<Vec<f32>>>,
+    /// Handed back (`release_owner`): no name, left out of lists, reused by the next source made.
+    dead: bool,
 }
 
 pub struct AudioBus {
@@ -52,19 +54,35 @@ impl AudioBus {
     /// mono block every `process()` call. Call once per source during
     /// app construction, not per-block.
     pub fn register(&self, name: impl Into<String>) -> Arc<Mutex<Vec<f32>>> {
-        let name=name.into();let mut sources=self.sources.lock().unwrap();
+        let name:String=name.into();let name=crate::util::instance::rename_reg(&name);let mut sources=self.sources.lock().unwrap();
         if let Some(source)=sources.iter_mut().find(|s|s.name==name) {source.claimed=true;return source.buffer.clone();}
         let buffer=Arc::new(Mutex::new(Vec::new()));
-        sources.push(AudioSource{name,owner:None,claimed:true,last_read:None,buffer:buffer.clone()});buffer
+        let s=AudioSource{name,owner:crate::util::instance::owner(),claimed:true,last_read:None,buffer:buffer.clone(),dead:false};
+        match sources.iter().position(|x|x.dead){Some(i)=>sources[i]=s,None=>sources.push(s)}
+        buffer
     }
 
     /// Reserve only metadata and an empty buffer. No app or DSP is constructed.
     pub fn declare(&self, owner:&str, name:&str) {
+        let name=crate::util::instance::rename_reg(name);let owner=crate::util::instance::owner_or(owner);
         let mut sources=self.sources.lock().unwrap();
-        if let Some(s)=sources.iter_mut().find(|s|s.name==name) {s.owner=Some(owner.into());return;}
-        sources.push(AudioSource{name:name.into(),owner:Some(owner.into()),claimed:false,last_read:None,buffer:Arc::new(Mutex::new(Vec::new()))});
+        if let Some(s)=sources.iter_mut().find(|s|s.name==name) {s.owner=Some(owner);return;}
+        let s=AudioSource{name,owner:Some(owner),claimed:false,last_read:None,buffer:Arc::new(Mutex::new(Vec::new())),dead:false};
+        match sources.iter().position(|x|x.dead){Some(i)=>sources[i]=s,None=>sources.push(s)}
     }
-    pub fn index_of(&self,name:&str)->Option<usize>{self.sources.lock().unwrap().iter().position(|s|s.name==name)}
+    /// Hands back every source `owner` made (a copy of an app going away) and its scope taps (`name` is
+    /// the copy's display name): the slots lose their name, keep their index and are reused. Returns how many.
+    pub fn release_owner(&self,owner:&str,name:&str)->usize{
+        let mut n=0;
+        {let mut sources=self.sources.lock().unwrap();
+        for s in sources.iter_mut(){if s.owner.as_deref()==Some(owner)&&!s.dead{*s=AudioSource{name:String::new(),owner:None,claimed:false,last_read:None,buffer:Arc::new(Mutex::new(Vec::new())),dead:true};n+=1;}}
+        while sources.last().is_some_and(|s|s.dead){sources.pop();}}
+        self.scopes.lock().unwrap().retain(|(k,_)|k!=name);
+        n
+    }
+    /// Sources that exist (a freed slot is not counted) and scope taps held, for leak tests.
+    pub fn live_counts(&self)->(usize,usize){(self.sources.lock().unwrap().iter().filter(|s|!s.dead).count(),self.scopes.lock().unwrap().len())}
+    pub fn index_of(&self,name:&str)->Option<usize>{let name=crate::util::instance::rename(name);self.sources.lock().unwrap().iter().position(|s|s.name==name)}
     pub fn owned_indices(&self,owner:&str)->Vec<usize>{self.sources.lock().unwrap().iter().enumerate().filter(|(_,s)|s.owner.as_deref()==Some(owner)).map(|(i,_)|i).collect()}
     pub fn is_claimed(&self,index:usize)->bool{self.sources.lock().unwrap().get(index).is_some_and(|s|s.claimed)}
     pub fn requested(&self,owner:&str)->bool {self.sources.lock().unwrap().iter().any(|s|s.owner.as_deref()==Some(owner)&&s.last_read.is_some_and(|t|t.elapsed()<Duration::from_millis(500)))}

@@ -226,6 +226,9 @@ pub struct PamsApp {
     sensitivity: Arc<AtomicF32>,
     nav_speed: Arc<AtomicF32>,
     modbus: Arc<ModBus>,
+    /// `Pam's Workout: Ch 1` .. `Ch 10` on the ModBus: each channel's output as a cable (the old Target
+    /// leaf still writes straight into one chosen input as well).
+    src: Vec<usize>,
     list: ParamList,
     expanded: [bool; NUM_GROUPS],
     last_channel: usize,
@@ -313,6 +316,7 @@ impl PamsApp {
             params: Arc::new(Params::new()),
             sensitivity,
             nav_speed,
+            src: (1..=NUM_CHANNELS).map(|c| modbus.declare_source("pams", &format!("Pam's Workout: Ch {c}")).unwrap_or(usize::MAX)).collect(),
             modbus,
             list: ParamList::new(),
             expanded: [true; NUM_GROUPS],
@@ -805,6 +809,12 @@ impl App for PamsApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        crate::app::play_kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        crate::app::play_kit::restore_in(self, saved)
+    }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
     }
@@ -899,6 +909,7 @@ impl App for PamsApp {
         Some(Box::new(PamsProcessor {
             params: Arc::clone(&self.params),
             modbus: Arc::clone(&self.modbus),
+            src: self.src.clone(),
             runtimes: std::array::from_fn(|i| ChannelRuntime::new(i as u32)),
         }))
     }
@@ -1015,6 +1026,7 @@ impl ChannelRuntime {
 struct PamsProcessor {
     params: Arc<Params>,
     modbus: Arc<ModBus>,
+    src: Vec<usize>,
     runtimes: [ChannelRuntime; NUM_CHANNELS],
 }
 
@@ -1028,8 +1040,9 @@ impl AudioProcessor for PamsProcessor {
         }
 
         if !self.params.running.load(Ordering::Relaxed) {
-            for channel in &self.params.channels {
+            for (c, channel) in self.params.channels.iter().enumerate() {
                 channel.monitor.set(0.0);
+                self.modbus.set_source(self.src[c], 0.0);
                 let target = channel.target.load(Ordering::Relaxed);
                 if target > 0 { if let Some(value) = self.modbus.get(target - 1) { value.set(0.0); } }
             }
@@ -1102,6 +1115,7 @@ impl AudioProcessor for PamsProcessor {
             }
 
             ch.monitor.set(value);
+            self.modbus.set_source(self.src[c], value);
             {
                 let mut hist = ch.monitor_history.lock().unwrap();
                 hist.push_back(value);

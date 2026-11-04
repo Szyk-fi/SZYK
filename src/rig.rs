@@ -21,6 +21,15 @@ impl Roles {
         crate::patch::register_owners(&manifests);
         Self { manifests }
     }
+    /// A runtime copy of an app joins the roles (its manifest names its own ports); gone again with `remove`.
+    pub fn add(&mut self, m: AppManifest) {
+        crate::patch::register_owners(std::slice::from_ref(&m));
+        self.manifests.retain(|x| x.name != m.name);
+        self.manifests.push(m);
+    }
+    pub fn remove(&mut self, name: &str) {
+        self.manifests.retain(|x| x.name != name);
+    }
     fn by_name(&self, name: &str) -> Option<&AppManifest> {
         self.manifests.iter().find(|m| m.name == name)
     }

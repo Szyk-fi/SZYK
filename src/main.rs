@@ -41,6 +41,9 @@ mod note_bus;
 mod player_bus;
 mod midi_devices;
 mod io_cards;
+mod factory_patches;
+#[allow(dead_code)] // used by the Slint front end (examples/)
+mod instances;
 #[allow(dead_code)] // used by the Slint front end (examples/)
 mod keyboard;
 mod os;
@@ -48,6 +51,8 @@ mod paramlist;
 mod plaits_ffi;
 mod registry;
 mod rig;
+#[cfg(test)]
+mod row_audit;
 mod patch;
 mod patch_map;
 #[cfg(test)]

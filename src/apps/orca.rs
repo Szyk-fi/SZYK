@@ -283,6 +283,8 @@ pub struct OrcaApp {
     pads_down: [bool; 16],
     route: NoteRoute,
     note_out: Option<NoteOut>,
+    /// `V/Oct Out`, `Gate Out`, `Trig Out` (declared by `create`).
+    cv_plan: Option<crate::note_bus::NoteCvPlan>,
     status: String,
 }
 
@@ -322,6 +324,7 @@ impl OrcaApp {
             pads_down: [false; 16],
             route,
             note_out: Some(out),
+            cv_plan: None,
             status: String::new(),
         };
         app.rescan();
@@ -340,6 +343,12 @@ impl OrcaApp {
         let (route, out) = NoteRoute::new(bus, APP_NAME, "orca", true);
         self.route = route;
         self.note_out = Some(out);
+        self
+    }
+
+    /// Gives it `V/Oct Out`, `Gate Out` and `Trig Out`.
+    pub fn with_cv(mut self, plan: crate::note_bus::NoteCvPlan) -> Self {
+        self.cv_plan = Some(plan);
         self
     }
 
@@ -570,6 +579,12 @@ impl App for OrcaApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        crate::app::play_kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        crate::app::play_kit::restore_in(self, saved)
+    }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
     }
@@ -683,6 +698,15 @@ impl App for OrcaApp {
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()
     }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape;
+        crate::app::shapes_by_label(&self.rows(), |l| match l {
+            "BPM" => Some(RowShape::slider(self.bpm(), 30.0, 300.0)),
+            "Release" => Some(RowShape::Slider(self.p.release.get().clamp(0.0, 1.0))),
+            "Voice" => Some(RowShape::choice(self.p.wave.load(Ordering::Relaxed).min(3), 4)),
+            _ => None,
+        })
+    }
     fn slint_selected(&self) -> usize {
         self.list.selected
     }
@@ -691,10 +715,13 @@ impl App for OrcaApp {
             return None;
         }
         self.taken = true;
+        let notes = self.note_out.take().unwrap_or_else(NoteOut::detached);
+        let cv = self.cv_plan.as_ref().and_then(|plan| plan.follow(vec![notes.tap_handle()]));
         Some(Box::new(Processor {
             p: Arc::clone(&self.p),
             engine: Engine::new(),
-            notes: self.note_out.take().unwrap_or_else(NoteOut::detached),
+            notes,
+            cv,
             events: Vec::with_capacity(RESERVE),
             voices: [Voice::default(); VOICES],
             next_voice: 0,
@@ -853,6 +880,8 @@ struct Processor {
     p: Arc<Shared>,
     engine: Engine,
     notes: NoteOut,
+    /// Follows `notes` for the CV outputs.
+    cv: Option<crate::note_bus::NoteCv>,
     events: Vec<NoteEvent>,
     voices: [Voice; VOICES],
     next_voice: usize,
@@ -916,6 +945,8 @@ impl Processor {
                 let slot = self.voices.iter().position(|v| v.active && v.note == e.note).unwrap_or(self.next_voice);
                 self.next_voice = (slot + 1) % VOICES;
                 self.voices[slot] = Voice { freq: 440.0 * 2f32.powf((e.note as f32 - 69.0) / 12.0), phase: 0.0, amp: 0.0, gain: e.velocity as f32 / 127.0, gate_samples: gate as i64, gate: true, active: true, note: e.note };
+                // Its own voices: the CV outputs still follow the note.
+                self.notes.mirror_trigger(e.note, e.velocity, gate);
             } else {
                 self.notes.trigger(e.note, e.velocity, gate);
             }
@@ -1001,6 +1032,9 @@ impl AudioProcessor for Processor {
             }
             done += chunk;
         }
+        if let Some(cv) = self.cv.as_mut() {
+            cv.process(frames, rate);
+        }
         if dirty {
             self.publish();
         }
@@ -1008,7 +1042,9 @@ impl AudioProcessor for Processor {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
-    Box::new(OrcaApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).following(Clock::shared()).with_notes(ctx.try_get()))
+    let modbus: Arc<ModBus> = ctx.get();
+    let plan = crate::note_bus::NoteCvPlan::declare(&modbus, "orca", APP_NAME);
+    Box::new(OrcaApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).following(Clock::shared()).with_notes(ctx.try_get()).with_cv(plan))
 }
 
 #[cfg(test)]
@@ -1204,6 +1240,34 @@ mod tests {
             seen |= view.keys[69] > 0;
         }
         assert!(seen, "A4 (69) reached the other app's inbox");
+    }
+
+    #[test]
+    fn its_notes_are_also_v_oct_gate_and_trig_cables() {
+        let dir = dir_with(&[("p.orca", ".1D1\n...:05A\n")]);
+        let clock = Arc::new(Clock::new());
+        clock.set_bpm(120.0);
+        let modbus = Arc::new(ModBus::new());
+        let bus = Arc::new(NoteBus::new());
+        let plan = crate::note_bus::NoteCvPlan::declare(&modbus, "orca", APP_NAME);
+        let mut a = OrcaApp::with_dir(&dir, Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))
+            .following(Arc::clone(&clock))
+            .with_notes(Some(bus))
+            .with_cv(plan);
+        let (voct, gate, trig) = (modbus.source_index("Orca: V/Oct Out").unwrap(), modbus.source_index("Orca: Gate Out").unwrap(), modbus.source_index("Orca: Trig Out").unwrap());
+        let mut p = a.audio_processor().unwrap();
+        a.toggle_running();
+        let (mut v, mut g, mut t) = (f32::MIN, 0.0f32, 0.0f32);
+        for _ in 0..80 {
+            run(&mut p, &clock, 1);
+            g = g.max(modbus.peek_source(gate));
+            t = t.max(modbus.take_source_peak(trig));
+            if modbus.peek_source(gate) > 0.5 {
+                v = modbus.peek_source(voct);
+            }
+        }
+        assert!(g > 0.5 && t > 0.5, "the note raised Gate Out ({g}) and Trig Out ({t})");
+        assert!((v - 9.0 / 60.0).abs() < 1e-4, "V/Oct Out sits on A4, nine semitones above middle C: {v}");
     }
 
     #[test]

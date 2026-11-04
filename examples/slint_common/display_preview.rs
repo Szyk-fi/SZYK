@@ -20,6 +20,7 @@ pub fn render(directory: &str) {
     ui.set_preview_render(true);
     ui.show().unwrap();
     std::fs::create_dir_all(directory).unwrap();
+    if std::env::var("PORTAMAX_ONLY_COPIES").is_ok() { verify_map_copies(&ui, &window, directory); return; }
     verify_parameter_hit_targets(&ui, &window);
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     let mut report = String::from("app,view,width,height\n");
@@ -90,6 +91,7 @@ pub fn render(directory: &str) {
     verify_keyboard_touch(&ui, &window, directory);
     verify_map_pointer(&ui, &window, directory);
     verify_map_workflow(&ui, &window, directory);
+    verify_map_copies(&ui, &window, directory);
     verify_controls_touch(&ui, &window, directory);
     verify_studio(&ui, &window, directory);
     verify_drums(&ui, &window, directory);
@@ -97,6 +99,10 @@ pub fn render(directory: &str) {
     verify_slicer(&ui, &window, directory);
     verify_oc_panel(&ui, &window, directory);
     verify_settings_controls_row_touch(&ui, &window);
+    verify_row_shapes(&ui, &window, directory);
+    verify_settings_list_pointer(&ui, &window);
+    verify_detail_scroll(&ui, &window, directory);
+    verify_page_stills(&ui, &window, directory);
     std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
 }
 /// Analog Drums on the real panel: a still of every view, then real pointer sequences
@@ -599,11 +605,11 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     // Zoomed in on Plaits.
     ui.set_map_zoom_title("PLAITS".into());
     ui.set_map_zoom_rows(Rc::new(slint::VecModel::from(vec![
-        MapRow{kind:1,input:true,label:"NOTES".into(),value:"".into(),linked:true,focus:false,sub:false,col:0,y:0.,h:50.,source:"Marbles".into(),level:0.7,wave:"".into(),wstyle:0,wdim:false,unit:"".into()},
-        MapRow{kind:2,input:true,label:"PULSE W".into(),value:"".into(),linked:true,focus:false,sub:false,col:0,y:50.,h:50.,source:"Marbles X1".into(),level:0.4,wave:"M 0 20 L 30 8 L 60 22 L 90 6 L 120 18".into(),wstyle:1,wdim:false,unit:"CV -0.20..0.80".into()},
-        MapRow{kind:2,input:true,label:"TIMBRE".into(),value:"".into(),linked:false,focus:false,sub:false,col:0,y:100.,h:50.,source:"".into(),level:0.,wave:"".into(),wstyle:0,wdim:false,unit:"".into()},
-        MapRow{kind:0,input:false,label:"AUDIO".into(),value:"Clouds".into(),linked:true,focus:false,sub:false,col:2,y:0.,h:46.,source:"".into(),level:0.,wave:"".into(),wstyle:0,wdim:false,unit:"".into()},
-        MapRow{kind:2,input:false,label:"REMOVE FROM THIS PATCH".into(),value:"".into(),linked:false,focus:false,sub:false,col:4,y:46.,h:32.,source:"".into(),level:0.,wave:"".into(),wstyle:0,wdim:false,unit:"".into()},
+        MapRow{kind:1,input:true,label:"NOTES".into(),value:"".into(),linked:true,focus:false,sub:false,col:0,y:0.,h:50.,source:"Marbles".into(),level:0.7,wave:"".into(),wstyle:0,wdim:false,unit:"".into(),shape:0,frac:0.,eff:0.,count:0,text:"".into()},
+        MapRow{kind:2,input:true,label:"PULSE W".into(),value:"".into(),linked:true,focus:false,sub:false,col:0,y:50.,h:50.,source:"Marbles X1".into(),level:0.4,wave:"M 0 20 L 30 8 L 60 22 L 90 6 L 120 18".into(),wstyle:1,wdim:false,unit:"CV -0.20..0.80".into(),shape:0,frac:0.,eff:0.,count:0,text:"".into()},
+        MapRow{kind:2,input:true,label:"TIMBRE".into(),value:"".into(),linked:false,focus:false,sub:false,col:0,y:100.,h:50.,source:"".into(),level:0.,wave:"".into(),wstyle:0,wdim:false,unit:"".into(),shape:0,frac:0.,eff:0.,count:0,text:"".into()},
+        MapRow{kind:0,input:false,label:"AUDIO".into(),value:"Clouds".into(),linked:true,focus:false,sub:false,col:2,y:0.,h:46.,source:"".into(),level:0.,wave:"".into(),wstyle:0,wdim:false,unit:"".into(),shape:0,frac:0.,eff:0.,count:0,text:"".into()},
+        MapRow{kind:2,input:false,label:"REMOVE FROM THIS PATCH".into(),value:"".into(),linked:false,focus:false,sub:false,col:4,y:46.,h:32.,source:"".into(),level:0.,wave:"".into(),wstyle:0,wdim:false,unit:"".into(),shape:0,frac:0.,eff:0.,count:0,text:"".into()},
     ])).into());
     let rt=Rc::new(std::cell::Cell::new(-1)); let sink=rt.clone(); ui.on_map_row_tapped(move |i| sink.set(i));
     draw(); save(window,directory,"patch-zoom",800,480);
@@ -852,6 +858,7 @@ fn verify_map_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     ui.set_map_zoom_title("".into()); ui.set_map_choices_title("".into()); ui.set_map_choices(Rc::new(slint::VecModel::<slint::SharedString>::default()).into());
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     let roles = rig::Roles::new(manifests.clone());
+    let map_roles = RefCell::new(rig::Roles::new(manifests.clone()));
     let wiring = rig::Wiring { notes: Arc::new(note_bus::NoteBus::new()), audio: Arc::new(AudioBus::new()), mixer: Arc::new(MixerBus::new()), modbus: Arc::new(ModBus::new()) };
     let m = Rc::new(RefCell::new(MapUi::new()));
     wire_map(ui, &m);
@@ -873,7 +880,7 @@ fn verify_map_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     let frame = || -> Option<String> {
         slint::platform::update_timers_and_animations();
         let (mut open_app, mut leave) = (None, false);
-        { let mut mm = m.borrow_mut(); map_frame(ui, &mut mm, &roles, &mut [], &wiring, &mut open_app, &mut leave, idle); }
+        { let mut mm = m.borrow_mut(); map_frame(ui, &mut mm, &mut rig::Roles::new(manifests.clone()), &mut Vec::new(), None, &wiring, &mut open_app, &mut leave, idle); }
         window.request_redraw();
         window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
         open_app
@@ -1309,6 +1316,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     let subset: Vec<_> = manifests.iter().filter(|x| wanted.contains(&x.id.as_str())).cloned().collect();
     let apps = RefCell::new(registry.build(&subset));
     let roles = rig::Roles::new(manifests.clone());
+    let map_roles = RefCell::new(rig::Roles::new(manifests.clone()));
     let wiring = rig::Wiring { notes: Arc::clone(&notes), audio: Arc::clone(&audio), mixer: Arc::clone(&mixer), modbus: Arc::clone(&modbus) };
     let _ = std::fs::remove_dir_all(patch::saves_dir());
     let m = Rc::new(RefCell::new(MapUi::new()));
@@ -1322,7 +1330,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     let frame_nav = |nav: MapNav| -> Option<String> {
         slint::platform::update_timers_and_animations();
         let (mut open_app, mut leave) = (None, false);
-        { let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut(); map_frame(ui, &mut mm, &roles, &mut a[..], &wiring, &mut open_app, &mut leave, nav); }
+        { let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut(); map_frame(ui, &mut mm, &mut map_roles.borrow_mut(), &mut a, None, &wiring, &mut open_app, &mut leave, nav); }
         window.request_redraw();
         window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
         open_app
@@ -1468,12 +1476,11 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     assert!(ui.get_map_zoom_title().as_str() == "PLAITS" && !ui.get_map_zoom_rows().iter().next().is_none());
     hints_ok("detail");
     let rows_now = || -> Vec<MapRow> { ui.get_map_zoom_rows().iter().collect() };
-    let harm = || rows_now().into_iter().find(|r| r.label.as_str() == "HARMONICS").unwrap_or_else(|| panic!("the patched dial is a line of the zoomed box: {:?} (zoom {:?})", rows_now().iter().map(|r| (r.label.to_string(), r.col)).collect::<Vec<_>>(), (m.borrow().zoom.clone(), m.borrow().book.patches[0].links.len(), patch_map::zoom_rows("Plaits", &m.borrow().ports["Plaits"], &m.borrow().book.patches[0]).iter().filter(|r| r.linked).map(|r| r.full.clone()).collect::<Vec<_>>())));
+    let harm = || rows_now().into_iter().find(|r| r.label.as_str().eq_ignore_ascii_case("HARMONICS")).unwrap_or_else(|| panic!("the patched dial is a line of the zoomed box: {:?} (zoom {:?})", rows_now().iter().map(|r| (r.label.to_string(), r.col)).collect::<Vec<_>>(), (m.borrow().zoom.clone(), m.borrow().book.patches[0].links.len(), patch_map::zoom_rows("Plaits", &m.borrow().ports["Plaits"], &m.borrow().book.patches[0]).iter().filter(|r| r.linked).map(|r| r.full.clone()).collect::<Vec<_>>())));
     assert_eq!(harm().source.as_str(), "Marbles X1 +1", "the wire's label is its first source and how many more are stacked");
     assert_eq!(harm().value.as_str(), "\u{D7}2", "two sources stacked on the dial");
     assert!(rows_now().iter().all(|r| !r.sub), "stack rows are not lines of the zoomed box (the port tap lists every source)");
-    assert!(rows_now().iter().any(|r| r.label.as_str().starts_with("+ OTHER INPUTS (")), "the rest of the inputs are behind one line");
-    assert_eq!((ui.get_map_f1().as_str(), ui.get_map_f2().as_str(), ui.get_map_f3().as_str()), ("MAP", "SETTINGS", "LINK"), "the F bar of the zoomed box");
+    assert_eq!((ui.get_map_f1().as_str(), ui.get_map_f2().as_str(), ui.get_map_f3().as_str()), ("MAP", "MORE", "LINK"), "the F bar of the zoomed box");
     let minis = ui.get_map_zoom_mini();
     assert_eq!((minis.row_count(), minis.iter().filter(|b| b.on).count()), (3, 1), "the minimap shows every box, this one marked");
     // The signal is the real one: drive the two sources like LFOs while CV Tools runs, and the line draws that movement.
@@ -1597,12 +1604,21 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     }
     // The screen position of a line (panel px): left column x ~ 330, outputs x ~ 650.
     let line = |label: &str| -> (f32, f32) {
-        let r = rows_now().into_iter().find(|r| r.label.as_str() == label).unwrap_or_else(|| panic!("{label} in {:?}", rows_now().iter().map(|r| r.label.to_string()).collect::<Vec<_>>()));
-        (off.0 + if r.col == 2 || r.col == 4 { 650. } else { 330. }, panel_y + 40. + r.y + r.h / 2.)
+        use slint::{LogicalPosition, platform::WindowEvent};
+        let find = || rows_now().into_iter().find(|r| r.label.as_str().eq_ignore_ascii_case(label)).unwrap_or_else(|| panic!("{label} in {:?}", rows_now().iter().map(|r| r.label.to_string()).collect::<Vec<_>>()));
+        // The page is one scrolling column: roll the wheel until the line is in view, as a finger would.
+        for _ in 0..80 {
+            let r = find();
+            let y = panel_y + 40. + ui.get_map_zoom_scroll_l() + r.y + r.h / 2.;
+            let dy = if y < panel_y + 70. { 40. } else if y > panel_y + 330. { -40. } else { break };
+            ui.window().dispatch_event(WindowEvent::PointerScrolled { position: LogicalPosition::new(off.0 + 330., panel_y + 200.), delta_x: 0., delta_y: dy });
+            frame();
+        }
+        let r = find();
+        (off.0 + if r.col == 5 { 680. } else if r.col == 2 { 650. } else { 330. }, panel_y + 40. + ui.get_map_zoom_scroll_l() + r.y + r.h / 2.)
     };
     // Tap a port: the same connect flow, with a menu per wire (each source of the stack), SWAP and UNPLUG.
-    let (lx, ly) = line("HARMONICS");
-    tap(lx, ly);
+    let (lx, ly) = line("HARMONICS"); tap(lx, ly);
     let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
     assert!(m.borrow().choices_title.contains("HARMONICS"), "{:?}", m.borrow().choices_title);
     assert!(labels.iter().any(|l| l.starts_with("Marbles X1 \u{25B8} ")) && labels.iter().any(|l| l.starts_with("Marbles Y \u{25B8} ")), "each source on the dial has its own entry: {labels:?}");
@@ -1618,7 +1634,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     assert_eq!(m.borrow().book.patches[0].mods_into(dial).len(), 1, "that one source came off and the other stays");
     assert_eq!(harm().source.as_str(), "Marbles X1", "the label follows");
     // Re-route: SWAP THE SOURCE puts another source on the dial in its place.
-    tap(lx, ly);
+    let (lx, ly) = line("HARMONICS"); tap(lx, ly);
     let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
     let k = labels.iter().position(|l| l == "SWAP THE SOURCE").unwrap_or_else(|| panic!("a dial with one source can swap it: {labels:?}"));
     tap(off.0 + 300., row_y(40., k));
@@ -1641,41 +1657,42 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     up(lx, ly); frame(); frame();
     assert!(m.borrow().book.patches[0].mods_into(dial).is_empty(), "holding the line unplugged its cable");
     assert!(m.borrow().status.starts_with("Unplugged"), "and says so: {:?}", m.borrow().status);
-    assert!(rows_now().iter().all(|r| r.label.as_str() != "HARMONICS"), "a dial nothing drives any more goes back behind OTHER INPUTS");
-    // The other inputs fold open and shut.
-    let n_closed = rows_now().iter().filter(|r| r.col == 1).count();
-    let (ox, oy) = line(&rows_now().into_iter().find(|r| r.col == 3).unwrap().label.to_string());
-    tap(ox, oy);
-    assert!(m.borrow().other_open && rows_now().iter().filter(|r| r.col == 1).count() > n_closed, "tapping the line lists the other inputs");
-    draw_and_save(window, directory, "patch-detail-other");
+    assert!(!harm().linked && harm().source.is_empty(), "a dial nothing drives any more stays on the page as a quiet row");
     let h = harm();
-    assert!(h.col == 1 && h.source.is_empty() && h.wave.is_empty() && h.level == 0.0, "the unpatched dial is listed without a line");
+    assert!(h.col == 5 && h.source.is_empty() && !h.linked, "the unpatched setting is a row with no source chip");
     // Tapping its port starts the connect flow (pick a source), the same one the map uses.
     let (hx, hy) = line("HARMONICS");
     tap(hx, hy);
     assert!(!m.borrow().choices.is_empty() && m.borrow().choices_title.contains("HARMONICS"), "a free dial offers sources: {:?}", m.borrow().choices_title);
     m.borrow_mut().choices.clear(); m.borrow_mut().choices_title.clear(); frame();
-    tap(ox, oy);
-    assert!(!m.borrow().other_open && rows_now().iter().all(|r| r.col != 1), "and again folds them");
-    // D-pad: up/down walk the lines, SELECT is the tap, left is the hold, right opens the app, L1/R1 the box before/after, BACK the map.
+    // D-pad: up/down walk the focusable lines (labels skipped), SELECT edits the routing chip, R1/L1 the box after/before.
     let f0 = m.borrow().frow;
     frame_nav(MapNav { dy: 1, ..idle });
-    assert_eq!(m.borrow().frow, f0 + 1, "down moves to the next line");
+    assert_ne!(m.borrow().frow, f0, "down moves to the next line");
+    assert!(m.borrow().detail.get(m.borrow().frow).is_some_and(|sl| sl.focusable()), "and never rests on a section label");
     frame_nav(MapNav { press: true, ..idle });
-    assert!(!m.borrow().choices.is_empty() || !m.borrow().choices_title.is_empty() || m.borrow().other_open, "SELECT is the tap on the line");
+    assert!(!m.borrow().choices.is_empty() || !m.borrow().choices_title.is_empty() || m.borrow().other_open, "SELECT edits the routing of the line");
     m.borrow_mut().choices.clear(); m.borrow_mut().choices_title.clear(); frame();
     frame_nav(MapNav { r1: true, ..idle });
     assert_eq!(m.borrow().zoom.as_deref(), Some("Clouds"), "R1 goes on to the next box on the map (left to right)");
     frame_nav(MapNav { l1: true, ..idle });
     frame_nav(idle);
     assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "L1 goes back");
-    frame_nav(MapNav { dx: 1, ..idle });
-    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"));
-    // F2 (SETTINGS) opens the app; F3 (LINK) is the bus list on this box's dials; F1 (MAP) goes back.
-    let opened = frame_nav(MapNav { dx: 1, ..idle });
-    assert_eq!(opened.as_deref(), Some("Plaits"), "right opens the app itself");
-    m.borrow_mut().pending.push(MapEvent::F(0));
-    assert_eq!(frame_nav(idle).as_deref(), Some("Plaits"), "F2 (SETTINGS) opens the app");
+    // F2 (MORE) lists OPEN FULL APP / DUPLICATE / REMOVE and the app info; F3 (LINK) is the bus list on this box's dials; F1 (MAP) goes back.
+    m.borrow_mut().pending.push(MapEvent::F(0)); frame();
+    {
+        let mm = m.borrow();
+        assert!(mm.choices_title.contains("MORE"), "F2 opens MORE: {:?}", mm.choices_title);
+        let names: Vec<&str> = mm.choices.iter().map(|c| c.0.as_str()).collect();
+        assert_eq!(names[0], "OPEN FULL APP", "the focus starts on the safe action: {names:?}");
+        assert!(names.iter().any(|n| n.starts_with("REMOVE")), "REMOVE is in MORE: {names:?}");
+        assert!(names.iter().any(|n| n.starts_with("i  ")), "and the app's info: {names:?}");
+    }
+    m.borrow_mut().pending.push(MapEvent::Choice(0));
+    assert_eq!(frame_nav(idle).as_deref(), Some("Plaits"), "OPEN FULL APP in MORE opens the app");
+    m.borrow_mut().choices.clear(); m.borrow_mut().choices_title.clear();
+    if m.borrow().zoom.is_none() { tap(body("Plaits").0, body("Plaits").1); }
+    assert!(m.borrow().zoom.is_some(), "back on the page");
     m.borrow_mut().pending.push(MapEvent::F(1)); frame();
     assert!(m.borrow().bus.is_some() && m.borrow().zoom.is_none() && m.borrow().bus.as_ref().unwrap().col == 1, "F3 (LINK) is the bus list, on the dials");
     m.borrow_mut().pending.push(MapEvent::Close); frame();
@@ -1965,6 +1982,176 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
 /// O&C on the Rove screen as the Hemisphere Suite: the whole front panel is a touch surface.
 /// A tap on a half's title row is the module's UP / DOWN (choose that side's applet), then the
 /// title's thirds turn that side's encoder; stills of each state.
+/// Copies of apps on the Patch map, driven by real pointer events: DUPLICATE on a zoomed box, the palette's
+/// "App x" rows, the cap's message, removing a copy, and that copies never reach the app list.
+fn verify_map_copies(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::{LogicalPosition, Model, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(true); ui.set_play_view(5);
+    ui.set_map_zoom_title("".into()); ui.set_map_choices_title("".into()); ui.set_map_choices(Rc::new(slint::VecModel::<slint::SharedString>::default()).into());
+    ui.set_map_palette_open(false); ui.set_map_bus_open(false);
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    let modbus = Arc::new(ModBus::new());
+    let audio = Arc::new(AudioBus::new());
+    let mixer = Arc::new(MixerBus::new());
+    let notes = Arc::new(note_bus::NoteBus::new());
+    let registry = Rc::new(Registry::new(registry::standard_context(
+        Arc::new(AtomicF32::new(1000.0)), Arc::new(audio_devices::AudioDeviceState::new("Offline preview".into())),
+        Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::clone(&audio),
+        Arc::new(AtomicF32::new(1.0)), Arc::clone(&mixer), Arc::new(apps::prism::PrismCcTargets::new()),
+        Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(midi_map::MidiMap::new()),
+        Arc::new(theme::ThemeColor::new(theme::ACCENT_DEFAULT_HUE, theme::ACCENT_DEFAULT_SAT, theme::ACCENT_DEFAULT_VAL)),
+        Arc::new(theme::ThemeColor::new(theme::BG_DEFAULT_HUE, theme::BG_DEFAULT_SAT, theme::BG_DEFAULT_VAL)),
+        Arc::clone(&notes),
+    )));
+    let wanted = ["marbles", "plaits", "clouds", "cv_tools"];
+    let subset: Vec<_> = manifests.iter().filter(|x| wanted.contains(&x.id.as_str())).cloned().collect();
+    let apps = RefCell::new(registry.build(&subset));
+    let engine = audio::new_engine(Arc::new(AtomicF32::new(1.0)));
+    for (_, a) in apps.borrow_mut().iter_mut() { if let Some(p) = a.audio_processor() { engine.add(p); } }
+    let roles = RefCell::new(rig::Roles::new(subset.clone()));
+    let host = RefCell::new(instances::Host::new(Rc::clone(&registry), Arc::clone(&engine), subset.iter().filter(|x| registry.implements(x)).cloned().collect()));
+    let wiring = rig::Wiring { notes: Arc::clone(&notes), audio: Arc::clone(&audio), mixer: Arc::clone(&mixer), modbus: Arc::clone(&modbus) };
+    let _ = std::fs::remove_dir_all(patch::saves_dir());
+    let m = Rc::new(RefCell::new(MapUi::new()));
+    wire_map(ui, &m);
+    { let mm = Rc::clone(&m); ui.on_f_clicked(move |i| match i { 0 => mm.borrow_mut().pending.push(MapEvent::Back), 1 => mm.borrow_mut().pending.push(MapEvent::F(0)), 2 => mm.borrow_mut().pending.push(MapEvent::F(1)), _ => {} }); }
+    ui.set_play_view(0);
+    slint::platform::update_timers_and_animations(); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    ui.set_play_view(5);
+    let idle = MapNav { dx: 0, dy: 0, press: false, cancel: false, l1: false, r1: false, fit: false };
+    let frame_nav = |nav: MapNav| {
+        slint::platform::update_timers_and_animations();
+        let (mut open_app, mut leave) = (None, false);
+        { let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut(); map_frame(ui, &mut mm, &mut roles.borrow_mut(), &mut a, Some(&mut host.borrow_mut()), &wiring, &mut open_app, &mut leave, nav); }
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let frame = || frame_nav(idle);
+    frame(); frame();
+    let ev = |e: WindowEvent| ui.window().dispatch_event(e);
+    let mv = |x: f32, y: f32| ev(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
+    let down = |x: f32, y: f32| ev(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let up = |x: f32, y: f32| ev(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let tap = |x: f32, y: f32| { mv(x, y); down(x, y); std::thread::sleep(std::time::Duration::from_millis(20)); frame(); up(x, y); frame(); frame(); };
+    mv(400., 200.); down(400., 200.);
+    let off = match m.borrow().pending.iter().find_map(|e| if let MapEvent::Ptr(0, x, y) = e { Some((400. - x, 200. - y)) } else { None }) { Some(o) => o, None => panic!("a press on the canvas reaches the map") };
+    up(400., 200.);
+    m.borrow_mut().pending.clear(); m.borrow_mut().gesture.cancel();
+    let panel_y = off.1 - 44.;
+    let win = |sx: f32, sy: f32| (off.0 + sx, off.1 + sy);
+    let view = || m.borrow().gesture.view;
+    let body = |app: &str| -> (f32, f32) { let mm = m.borrow(); let b = mm.book.patches[mm.tab].boxes.iter().find(|b| b.app == app).unwrap_or_else(|| panic!("{app} is on the map")); let (sx, sy) = view().to_screen(b.x, b.y); win(sx + 75. * view().z, sy + 75. * view().z) };
+    let rows_now = || -> Vec<MapRow> { ui.get_map_zoom_rows().iter().collect() };
+    let line = |label: &str| -> (f32, f32) {
+        let r = rows_now().into_iter().find(|r| r.label.as_str().to_uppercase().starts_with(&label.to_uppercase())).unwrap_or_else(|| panic!("{label} in {:?}", rows_now().iter().map(|r| r.label.to_string()).collect::<Vec<_>>()));
+        // The pinned lines (col 4) sit under the outputs, not in the scrolling column.
+        (off.0 + if r.col == 5 { 680. } else if r.col == 2 { 650. } else { 330. }, panel_y + 40. + ui.get_map_zoom_scroll_l() + r.y + r.h / 2.)
+    };
+    let live = || host.borrow().live_count();
+    let has_app = |n: &str| apps.borrow().iter().any(|(a, _)| a == n);
+    let hints_ok = |what: &str| { let h = ui.get_hint_text().to_string(); assert!(contract::hint_problems(&h).is_empty(), "{what}: hint {h:?} breaks the control contract: {:?}", contract::hint_problems(&h)); };
+    // A Plaits on the map by the palette (the D-pad walks the list, SELECT adds).
+    let pick_from_palette = |label: &str| {
+        tap(250., 460.);
+        assert!(m.borrow().palette.is_some(), "F2 opens the palette for {label}: zoom {:?} sel {:?} f2 {:?} status {:?}", m.borrow().zoom, m.borrow().sel, ui.get_map_f2(), m.borrow().status);
+        let rows: Vec<_> = ui.get_map_palette_rows().iter().map(|r| r.text.to_string()).collect();
+        let j = rows.iter().position(|r| r == label).unwrap_or_else(|| panic!("{label} in {rows:?}"));
+        for _ in 0..j { frame_nav(MapNav { dy: 1, ..idle }); }
+        assert_eq!(ui.get_map_palette_focus() as usize, j);
+        frame_nav(MapNav { press: true, ..idle });
+    };
+    pick_from_palette("Plaits");
+    assert!(m.borrow().book.patches[0].has("Plaits"));
+    // The palette also lists a copy row for every app that can be copied -- and none for the ones that cannot.
+    tap(250., 460.);
+    let rows: Vec<_> = ui.get_map_palette_rows().iter().map(|r| r.text.to_string()).collect();
+    assert!(rows.iter().any(|r| r == "Plaits \u{D7}") && rows.iter().any(|r| r == "Clouds \u{D7}"), "copy rows: {rows:?}");
+    assert!(!rows.iter().any(|r| r == "CV Tools \u{D7}" || r == "Marbles \u{D7}"), "an app that cannot be copied has no copy row: {rows:?}");
+    draw_and_save(window, directory, "patch-palette-copies");
+    m.borrow_mut().pending.push(MapEvent::Back); frame(); frame();
+    m.borrow_mut().palette = None; frame();
+    m.borrow_mut().pending.push(MapEvent::Fit); frame();
+    // ONE click zooms into Plaits; its last line is DUPLICATE (a copy of the app, as it is set now).
+    tap(body("Plaits").0, body("Plaits").1);
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"));
+    hints_ok("detail with duplicate");
+    // MORE holds DUPLICATE and REMOVE (and OPEN FULL APP first, so the focus never starts on REMOVE).
+    let more = |action: &str| {
+        m.borrow_mut().pending.push(MapEvent::F(0)); frame();
+        let k = m.borrow().choices.iter().position(|c| c.0.starts_with(action)).unwrap_or_else(|| panic!("{action} in MORE: {:?}", m.borrow().choices.iter().map(|c| c.0.clone()).collect::<Vec<_>>()));
+        m.borrow_mut().pending.push(MapEvent::Choice(k)); frame();
+    };
+    m.borrow_mut().pending.push(MapEvent::F(0)); frame();
+    assert!(m.borrow().choices_title.contains("MORE") && m.borrow().choices.iter().any(|c| c.0.starts_with("DUPLICATE")) && m.borrow().choices[0].0 == "OPEN FULL APP", "a copyable app offers DUPLICATE in MORE: {:?}", m.borrow().choices.iter().map(|c| c.0.clone()).collect::<Vec<_>>());
+    draw_and_save(window, directory, "patch-detail-more");
+    m.borrow_mut().choices.clear(); m.borrow_mut().choices_title.clear(); frame();
+    more("DUPLICATE");
+    assert!(m.borrow().book.patches[0].has("Plaits 2"), "tapping DUPLICATE puts Plaits 2 on the map: {:?} {:?}", m.borrow().status, m.borrow().book.patches[0].boxes.iter().map(|b| &b.app).collect::<Vec<_>>());
+    assert_eq!(m.borrow().book.patches[0].instances(), vec![("Plaits 2".to_string(), "Plaits".to_string())]);
+    assert!(m.borrow().status.contains("Plaits 2"), "and says so: {:?}", m.borrow().status);
+    assert_eq!(live(), 1, "the copy is running");
+    assert!(has_app("Plaits 2") && roles.borrow().manifests.iter().any(|x| x.name == "Plaits 2"));
+    assert!(modbus.names().iter().any(|n| n == "Plaits 2: V/Oct") && modbus.names().iter().any(|n| n == "Plaits 2: Trig"), "its jacks are its own: {:?}", modbus.names().iter().filter(|n| n.contains("Plaits 2")).collect::<Vec<_>>());
+    assert!(audio.index_of("Plaits 2").is_some() && notes.instrument_index("Plaits 2").is_some(), "its audio source and its note inbox are its own");
+    assert!(m.borrow().zoom.is_none(), "back on the map");
+    // A copy has a box with all of the app's ports, and can be duplicated again.
+    pick_from_palette("Plaits \u{D7}");
+    assert!(m.borrow().book.patches[0].has("Plaits 3"), "the palette's copy row adds Plaits 3");
+    assert_eq!(live(), 2);
+    m.borrow_mut().pending.push(MapEvent::Fit); frame();
+    tap(body("Plaits 2").0, body("Plaits 2").1);
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits 2"));
+    assert_eq!(ui.get_map_zoom_title().as_str(), "PLAITS 2");
+    more("DUPLICATE");
+    assert!(m.borrow().book.patches[0].has("Plaits 4"), "a copy of a copy is a copy of the app");
+    assert_eq!(m.borrow().book.patches[0].boxes.iter().find(|b| b.app == "Plaits 4").unwrap().copy_of.as_deref(), Some("Plaits"));
+    // Copies are on the map only: never in the app list or the performance targets.
+    {
+        let names: Vec<String> = apps.borrow().iter().map(|(n, _)| n.clone()).collect();
+        let listed: Vec<&String> = names.iter().filter(|n| launcher::Launcher::listed(n)).collect();
+        assert!(listed.iter().all(|n| !n.contains(" 2") && !n.contains(" 3") && !n.contains(" 4")), "no copy in the list: {listed:?}");
+        let opts = controller::performance::Routing::option_names(&apps.borrow());
+        assert!(opts.iter().all(|n| !n.starts_with("Plaits ")), "and none among the performance targets: {opts:?}");
+    }
+    // Removing a copy gives everything back.
+    let before = (modbus.live_counts(), audio.live_counts(), mixer.live_len(), notes.live_counts(), engine.len());
+    tap(body("Plaits 4").0, body("Plaits 4").1);
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits 4"));
+    more("REMOVE");
+    assert!(!m.borrow().book.patches[0].has("Plaits 4"));
+    frame();
+    assert_eq!(live(), 2, "the copy is gone");
+    assert!(!has_app("Plaits 4") && notes.instrument_index("Plaits 4").is_none() && audio.index_of("Plaits 4").is_none(), "with its buses");
+    let after = (modbus.live_counts(), audio.live_counts(), mixer.live_len(), notes.live_counts(), engine.len());
+    assert!(after.0 .0 < before.0 .0 && after.3 .0 < before.3 .0 && after.4 + 1 == before.4, "its dials, note slot and processor were handed back: {before:?} -> {after:?}");
+    // The cap: twenty copies of one app; the twenty-first says no.
+    for _ in 0..20 {
+        let name = match instances::next_name(&m.borrow().book.patches, 0, &host.borrow().installed, "Plaits") { Ok(n) => n, Err(_) => break };
+        m.borrow_mut().book.patches[0].add_copy("Plaits", &name, 5.0, 5.0, Vec::new());
+    }
+    frame(); frame();
+    m.borrow_mut().pending.push(MapEvent::Fit); frame();
+    m.borrow_mut().status.clear();
+    tap(body("Plaits").0, body("Plaits").1);
+    more("DUPLICATE");
+    assert!(m.borrow().status.contains("20"), "the twenty-first copy is refused with a reason: {:?}", m.borrow().status);
+    assert_eq!(m.borrow().book.patches[0].instances().len(), 20);
+    assert_eq!(live(), 20, "twenty copies run");
+    m.borrow_mut().zoom = None; frame();
+    m.borrow_mut().pending.push(MapEvent::Fit); frame();
+    draw_and_save(window, directory, "patch-copies");
+    // Closing the patch (another tab) frees them all.
+    m.borrow_mut().book.patches.push(patch::Patch::new("Other"));
+    m.borrow_mut().tab = 1; frame(); frame();
+    assert_eq!(live(), 0, "another patch is open: the copies are gone");
+    assert!(!has_app("Plaits 2") && modbus.live_counts().0 < before.0 .0);
+    m.borrow_mut().tab = 0; frame(); frame();
+    assert_eq!(live(), 20, "and come back with the patch");
+    let _ = std::fs::remove_dir_all(patch::saves_dir());
+    println!("Map copies passed: DUPLICATE and the palette's copy rows by real pointer, the cap, removal, tab switch, nothing listed");
+}
+
 fn verify_oc_panel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
     use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
@@ -2071,4 +2258,361 @@ fn verify_oc_panel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     drop(proc);
     app.borrow_mut().on_exit();
     println!("O&C panel touch passed (choose each side's applet and step it by touch)");
+}
+
+/// The full-width settings menu draws what each app says about its rows: ADSR, Tempo and Wisp, before
+/// (the text alone, as it was) and after (`slint_row_shapes`).
+fn verify_row_shapes(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_play_view(0); ui.set_pc_active(false);
+    ui.set_map_zoom_title("".into());
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    let (registry, _) = instrument_preview::isolated_registry();
+    for (id, name) in [("adsr", "ADSR"), ("tempo", "Tempo"), ("bebot", "Wisp")] {
+        let m = manifests.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("{id} is installed"));
+        let mut app = registry.build(std::slice::from_ref(m)).pop().unwrap().1;
+        app.on_enter();
+        app.tick(&Input::default());
+        ui.set_active_app_name(name.into());
+        ui.set_active_kind(0);
+        let rows = app.slint_rows();
+        let show = |shapes: &[app::RowShape], slug: &str| {
+            let n = rows.len().min(5);
+            let (kinds, levels, counts) = app::shape_models(shapes, 0, n);
+            ui.set_row_names(Rc::new(slint::VecModel::from(rows.iter().take(n).map(|r| slint::SharedString::from(r.0.as_str())).collect::<Vec<_>>())).into());
+            ui.set_row_values(Rc::new(slint::VecModel::from(rows.iter().take(n).map(|r| slint::SharedString::from(r.1.as_str())).collect::<Vec<_>>())).into());
+            ui.set_row_is_group(Rc::new(slint::VecModel::from(rows.iter().take(n).map(|r| r.2).collect::<Vec<_>>())).into());
+            ui.set_row_levels(Rc::new(slint::VecModel::from(levels)).into());
+            ui.set_row_kinds(Rc::new(slint::VecModel::from(kinds)).into());
+            ui.set_row_counts(Rc::new(slint::VecModel::from(counts)).into());
+            ui.set_selected_row(1); ui.set_menu_total(rows.len() as i32); ui.set_menu_top(0); ui.set_menu_visible(5);
+            draw_and_save(window, directory, slug);
+        };
+        show(&app::shapes_from_text(&rows), &format!("rows-{id}-before"));
+        let after = app.slint_row_shapes();
+        show(&after, &format!("rows-{id}-after"));
+        // every adjustable number has a slider, and a changed value moves its fill
+        for ((label, value, g), shape) in rows.iter().zip(&after) {
+            if !g && row_audit_numeric(value) { assert!(shape.fraction().is_some(), "{id}: {label}={value} has no slider"); }
+        }
+        if id == "adsr" {
+            assert!(after.iter().all(|s| s.fraction().is_some()), "all four ADSR rows are sliders");
+            let before: Vec<f32> = after.iter().map(|s| s.fraction().unwrap()).collect();
+            app.tick(&Input { knob2: 5, ..Default::default() });
+            let moved: Vec<f32> = app.slint_row_shapes().iter().map(|s| s.fraction().unwrap()).collect();
+            assert!(moved[0] > before[0] && moved[1..] == before[1..], "turning the selected dial moves only its bar: {before:?} -> {moved:?}");
+        }
+    }
+    println!("Row shapes passed: ADSR, Tempo and Wisp stills before/after");
+}
+
+fn row_audit_numeric(v: &str) -> bool {
+    let t = v.trim().trim_start_matches(['+', '-', 'x']);
+    let d = t.chars().take_while(|c| c.is_ascii_digit() || *c == '.').count();
+    d > 0 && { let rest = t[d..].trim(); rest.chars().count() <= 6 && !rest.chars().any(|c| c.is_ascii_digit()) && !rest.contains('/') && !rest.contains(' ') }
+}
+
+/// Real pointer sequences on the shared settings list (`ParamListColumn`): tap, drag, hold, on a plain
+/// row and on a slider, in the full-width and the narrow list.
+fn verify_settings_list_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
+    use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_play_view(0); ui.set_pc_active(false);
+    ui.set_map_zoom_title("".into());
+    ui.set_active_kind(0);
+    let names: Vec<slint::SharedString> = ["Attack", "Decay", "Sustain", "Mode", "Switch"].iter().map(|s| (*s).into()).collect();
+    ui.set_row_names(Rc::new(slint::VecModel::from(names)).into());
+    ui.set_row_values(Rc::new(slint::VecModel::from(vec!["12 ms".into(), "198 ms".into(), "70%".into(), "Saw".into(), "on".into()])).into());
+    ui.set_row_is_group(Rc::new(slint::VecModel::from(vec![false; 5])).into());
+    ui.set_row_levels(Rc::new(slint::VecModel::from(vec![0.3f32, 0.5, 0.7, 0.5, 1.0])).into());
+    ui.set_row_kinds(Rc::new(slint::VecModel::from(vec![1, 1, 1, 3, 2])).into());
+    ui.set_row_counts(Rc::new(slint::VecModel::from(vec![0, 0, 0, 3, 2])).into());
+    ui.set_selected_row(0); ui.set_menu_total(5); ui.set_menu_top(0); ui.set_menu_visible(5);
+    let draw = || { slint::platform::update_timers_and_animations(); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); }); };
+    draw();
+    let log: Rc<RefCell<Vec<(i32, i32)>>> = Rc::new(RefCell::new(Vec::new()));
+    let slid: Rc<RefCell<Vec<(i32, f32)>>> = Rc::new(RefCell::new(Vec::new()));
+    { let l = Rc::clone(&log); ui.on_parameter_touched(move |r, d| l.borrow_mut().push((r, d))); }
+    { let l = Rc::clone(&slid); ui.on_menu_slid(move |r, f| l.borrow_mut().push((r, f))); }
+    let ev = |e: WindowEvent| ui.window().dispatch_event(e);
+    let mv = |x: f32, y: f32| ev(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
+    let down = |x: f32, y: f32| ev(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let up = |x: f32, y: f32| ev(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let clear = || { log.borrow_mut().clear(); slid.borrow_mut().clear(); };
+    // Find the row bands by scanning single taps down the left of the list.
+    ui.set_selected_row(3); draw();
+    let mut band: Vec<Option<f32>> = vec![None; 5];
+    for y in (40..470).step_by(2) {
+        clear(); mv(200., y as f32); down(200., y as f32); up(200., y as f32);
+        for (r, d) in log.borrow().iter() { if *d == 0 && *r >= 0 && (*r as usize) < 5 && band[*r as usize].is_none() { band[*r as usize] = Some(y as f32); } }
+    }
+    let y0 = band[0].expect("row 0 answers a tap"); let y1 = band[1].expect("row 1"); let y2 = band[2].expect("row 2");
+    let (c0, c1, c2) = (y0 + 12., y1 + 12., y2 + 12.);
+    ui.set_selected_row(3); draw();
+    // TAP on an unselected row: exactly one pick, nothing slid, and the list is not "touching" afterwards.
+    clear(); mv(300., c1); down(300., c1); assert!(ui.get_menu_touching(), "a finger down holds the list still"); up(300., c1);
+    assert_eq!(*log.borrow(), vec![(1, 0)], "one tap = one pick of row 1: {:?}", log.borrow());
+    assert!(slid.borrow().is_empty() && !ui.get_menu_touching());
+    // TAP on the SELECTED slider row sets it where touched, once, and picks nothing.
+    ui.set_selected_row(0); draw();
+    clear(); mv(500., c0); down(500., c0); up(500., c0);
+    assert_eq!(slid.borrow().len(), 1, "a tap on the selected slider is one slide: {:?}", slid.borrow());
+    assert!(log.borrow().is_empty(), "and no pick on top of it (the double fire): {:?}", log.borrow());
+    // DRAG across the selected slider: a stream of slides, no pick at the end.
+    clear(); mv(300., c0); down(300., c0); for k in 1..=10 { mv(300. + k as f32 * 20., c0 + (k % 2) as f32); } up(500., c0);
+    assert!(slid.borrow().len() >= 10 && log.borrow().is_empty(), "drag = slides only: {} slides, picks {:?}", slid.borrow().len(), log.borrow());
+    assert!(slid.borrow().windows(2).all(|w| w[1].1 >= w[0].1 - 1e-3), "the value follows the finger to the right");
+    // DRAG across an UNSELECTED slider only selects it (one pick), never slides.
+    ui.set_selected_row(0); draw();
+    clear(); mv(300., c2); down(300., c2); for k in 1..=10 { mv(300. + k as f32 * 20., c2); } up(500., c2);
+    assert!(slid.borrow().is_empty(), "an unselected slider does not slide on a drag");
+    assert_eq!(*log.borrow(), vec![(2, 0)], "it selects once: {:?}", log.borrow());
+    // HOLD: pressed for a second and let go is still ONE pick.
+    ui.set_selected_row(0); draw();
+    clear(); mv(300., c1); down(300., c1); std::thread::sleep(std::time::Duration::from_millis(700)); draw(); up(300., c1);
+    assert_eq!(*log.borrow(), vec![(1, 0)], "a hold is one pick, not zero and not two: {:?}", log.borrow());
+    // A cancelled press (the pointer leaves the window) lets the list go.
+    clear(); mv(300., c1); down(300., c1); assert!(ui.get_menu_touching()); ev(WindowEvent::PointerExited); draw();
+    up(300., c1);
+    assert!(!ui.get_menu_touching(), "the list is released after the press ends");
+    // NARROW list: a vertical drag steps the value of the row it started on, picks nothing after.
+    ui.set_active_kind(2);
+    ui.set_row_kinds(Rc::new(slint::VecModel::from(vec![0, 0, 0, 0, 0])).into());
+    draw();
+    let mut nb: Vec<Option<f32>> = vec![None; 5];
+    for y in (40..470).step_by(2) { clear(); mv(60., y as f32); down(60., y as f32); up(60., y as f32); for (r, d) in log.borrow().iter() { if *d == 0 && *r >= 0 && (*r as usize) < 5 && nb[*r as usize].is_none() { nb[*r as usize] = Some(y as f32); } } }
+    if let (Some(a), Some(_)) = (nb[1], nb[2]) {
+        clear(); mv(60., a + 20.); down(60., a + 20.); for k in 1..=6 { mv(60., a + 20. - k as f32 * 6.); } up(60., a - 16.);
+        let l = log.borrow();
+        assert!(l.iter().all(|(r, _)| *r == 1), "every step of a drag names the row it started on: {l:?}");
+        assert!(l.iter().map(|(_, d)| *d).sum::<i32>() >= 5 && !l.contains(&(1, 0)), "steps up, and no pick after the drag: {l:?}");
+    }
+    ui.set_active_kind(0);
+    println!("Settings list pointer sequences passed: tap, slide, drag, hold, cancel (wide and narrow)");
+}
+
+/// The zoomed page, synthetic lines through the real Slint panel, with REAL pointer and wheel events: it
+/// scrolls (wheel, drag), a slider drags sideways without scrolling, a chip taps and holds, a body selects.
+fn verify_detail_scroll(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::Model;
+    use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(true); ui.set_play_view(5);
+    ui.set_map_choices_title("".into()); ui.set_map_palette_open(false); ui.set_map_bus_open(false);
+    // A box with an audio output, a gate, two outputs, three patched inputs and 40 settings (every third driven).
+    let zr = |kind: patch_map::Kind, input: bool, label: &str, linked: bool| patch_map::ZoomRow { kind, input, label: label.into(), full: label.into(), value: String::new(), linked, links: if linked { vec![0] } else { vec![] }, sub: None };
+    let mut rows = vec![zr(patch_map::Kind::Audio, false, "AUDIO", true), zr(patch_map::Kind::Mod, false, "ENV OUT", false), zr(patch_map::Kind::Mod, false, "GATE OUT", false),
+        zr(patch_map::Kind::Mod, true, "GATE", true), zr(patch_map::Kind::Notes, true, "NOTES", true), zr(patch_map::Kind::Mod, true, "V/OCT", true)];
+    let params: Vec<(String, bool)> = (0..40).map(|i| (format!("Param {i}"), false)).collect();
+    for i in 0..40 { if i % 3 == 0 { rows.push(zr(patch_map::Kind::Mod, true, &format!("Param {i}"), true)); } }
+    let page = patch_map::page_layout(&rows, &params, false);
+    let mut first_param = None;
+    let mut v: Vec<MapRow> = Vec::new();
+    for (vi, sl) in page.slots.iter().enumerate() {
+        let col = match sl.item { patch_map::PageItem::Head(_) | patch_map::PageItem::Group(_) => 6, patch_map::PageItem::Param(_) => 5, patch_map::PageItem::Other => 3, patch_map::PageItem::Row(i) => if !rows[i].input { 2 } else { 0 } };
+        let mut row = MapRow { kind: 1, input: false, label: "".into(), value: "".into(), linked: false, focus: false, sub: false, col, y: sl.y, h: sl.h, source: "".into(), level: 0.0, wave: "".into(), wstyle: 0, wdim: false, unit: "".into(), shape: 0, frac: 0.0, eff: 0.0, count: 0, text: "".into() };
+        match sl.item {
+            patch_map::PageItem::Head(k) => row.label = ["OUTPUTS", "INPUTS", "PARAMETERS"][k as usize].into(),
+            patch_map::PageItem::Row(i) => { row.label = rows[i].label.clone().into(); row.input = rows[i].input; row.linked = rows[i].linked; row.source = "Marbles X1".into(); row.value = "to Clouds".into(); }
+            patch_map::PageItem::Param(p) => {
+                if first_param.is_none() { first_param = Some(vi); }
+                row.label = params[p].0.clone().into(); row.text = format!("{} ms", p * 10).into(); row.shape = 1; row.frac = (p % 10) as f32 / 10.0; row.eff = row.frac;
+                row.linked = page.param_row[p].is_some();
+                if row.linked { row.source = "Marbles X2 +1".into(); row.value = "\u{D7}2".into(); row.eff = (row.frac + 0.2).min(1.0); }
+            }
+            _ => {}
+        }
+        v.push(row);
+    }
+    let first_param = first_param.expect("settings are on the page");
+    assert!(page.slots.iter().filter(|s| matches!(s.item, patch_map::PageItem::Param(_))).count() == 40);
+    ui.set_map_zoom_title("PAGE".into());
+    ui.set_map_zoom_rows(Rc::new(slint::VecModel::from(v)).into());
+    ui.set_map_zoom_content_l(page.total);
+    ui.set_map_zoom_focus_y(0.); ui.set_map_zoom_focus_h(10.); ui.set_map_zoom_focus_col(0);
+    let draw = || { slint::platform::update_timers_and_animations(); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); }); };
+    draw(); draw();
+    #[derive(Debug, PartialEq, Clone)]
+    enum E { Tap(usize), Hold(usize), Pick(usize), Slide(usize) }
+    let log: Rc<RefCell<Vec<E>>> = Rc::new(RefCell::new(Vec::new()));
+    let slid_to: Rc<RefCell<Vec<f32>>> = Rc::new(RefCell::new(Vec::new()));
+    { let l = Rc::clone(&log); ui.on_map_row_tapped(move |i| l.borrow_mut().push(E::Tap(i as usize))); }
+    { let l = Rc::clone(&log); ui.on_map_row_held(move |i| l.borrow_mut().push(E::Hold(i as usize))); }
+    { let l = Rc::clone(&log); ui.on_map_row_picked(move |i| l.borrow_mut().push(E::Pick(i as usize))); }
+    { let l = Rc::clone(&log); let f = Rc::clone(&slid_to); ui.on_map_row_slid(move |i, x| { l.borrow_mut().push(E::Slide(i as usize)); f.borrow_mut().push(x); }); }
+    let ev = |e: WindowEvent| ui.window().dispatch_event(e);
+    let mv = |x: f32, y: f32| ev(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
+    let down = |x: f32, y: f32| ev(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let up = |x: f32, y: f32| ev(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let clear = || { log.borrow_mut().clear(); slid_to.borrow_mut().clear(); };
+    let settle = || { for _ in 0..20 { std::thread::sleep(std::time::Duration::from_millis(60)); draw(); } };
+    // Where the page starts: tap down the column until the first port line answers (a tap on it is a row tap).
+    let anchor = page.slots.iter().position(|sl| matches!(sl.item, patch_map::PageItem::Row(_))).expect("a port line is on the page");
+    let mut edge = None;
+    for y in (20..470).step_by(2) { clear(); mv(60., y as f32); down(60., y as f32); up(60., y as f32); if log.borrow().contains(&E::Tap(anchor)) { edge = Some(y as f32); break; } }
+    let mut edge = edge.expect("the first port line answers a tap");
+    while { clear(); mv(60., edge - 1.); down(60., edge - 1.); up(60., edge - 1.); log.borrow().contains(&E::Tap(anchor)) } { edge -= 1.; }
+    let list_top = edge - page.slots[anchor].y - ui.get_map_zoom_scroll_l();
+    // (An earlier screen may have left the list scrolled: roll to the top first.)
+    for _ in 0..100 { ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(60., list_top.max(40.) + 80.), delta_x: 0., delta_y: 60. }); } draw(); settle();
+    assert_eq!(ui.get_map_zoom_scroll_l(), 0.0, "the wheel takes it to the top");
+    let list_top = list_top + 0.0;
+    // The line under a window y at the current scroll.
+    let line_y = |vi: usize, dy: f32| list_top + ui.get_map_zoom_scroll_l() + page.slots[vi].y + dy;
+    // --- WHEEL scrolls the one page; it stops at both ends.
+    let (wx, wy) = (60.0f32, list_top + 80.);
+    for _ in 0..3 { ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(wx, wy), delta_x: 0., delta_y: -40. }); draw(); }
+    assert!(ui.get_map_zoom_scroll_l() < -1.0, "the wheel scrolls the page ({})", ui.get_map_zoom_scroll_l());
+    for _ in 0..300 { ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(wx, wy), delta_x: 0., delta_y: -60. }); } draw();
+    let end = ui.get_map_zoom_scroll_l();
+    let view = page.total + end;
+    assert!(view > 100.0 && view < page.total, "the viewport is shorter than the page: {view} of {}", page.total);
+    for _ in 0..300 { ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(wx, wy), delta_x: 0., delta_y: 60. }); } draw();
+    assert_eq!(ui.get_map_zoom_scroll_l(), 0.0, "and back to the top");
+    // Roll the wheel until a line is fully in view (the lines below the first screenful need it).
+    let bring = |vi: usize| {
+        for _ in 0..80 {
+            let (top, bot) = (line_y(vi, 0.), line_y(vi, 0.) + page.slots[vi].h);
+            let d = if top < list_top + 4. { 30. } else if bot > list_top + view - 4. { -30. } else { break };
+            ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(wx, wy), delta_x: 0., delta_y: d }); draw();
+        }
+    };
+    bring(first_param);
+    // The slider of the first setting, and its chip (right edge).
+    let sy = line_y(first_param, 43.);
+    // --- A SIDEWAYS DRAG on a slider sets it (many slides, the value follows the finger to the right), never scrolls, never taps.
+    let s0 = ui.get_map_zoom_scroll_l();
+    clear(); mv(150., sy); down(150., sy); std::thread::sleep(std::time::Duration::from_millis(150)); draw(); for k in 1..=12 { mv(150. + k as f32 * 20., sy); draw(); } up(390., sy); draw();
+    let sl = log.borrow().clone();
+    assert!(sl.iter().filter(|e| matches!(e, E::Slide(i) if *i == first_param)).count() >= 10, "a drag on a slider slides it: {sl:?}");
+    assert!(sl.contains(&E::Pick(first_param)), "and selects it once first: {sl:?}");
+    assert!(!sl.iter().any(|e| matches!(e, E::Tap(_) | E::Hold(_))), "a slider drag is not a chip tap or hold: {sl:?}");
+    assert!(slid_to.borrow().windows(2).all(|w| w[1] >= w[0] - 1e-3) && *slid_to.borrow().last().unwrap() > 0.4, "the value follows the finger: {:?}", slid_to.borrow());
+    assert_eq!(ui.get_map_zoom_scroll_l(), s0, "a sideways drag does not scroll the page");
+    // --- A VERTICAL DRAG that starts on a slider scrolls the page and slides nothing.
+    let s1 = ui.get_map_zoom_scroll_l();
+    clear(); mv(300., sy); down(300., sy); for k in 1..=12 { mv(300., sy - k as f32 * 10.); draw(); } up(300., sy - 120.); draw(); settle();
+    assert!(ui.get_map_zoom_scroll_l() < s1 - 40.0, "a vertical drag scrolls ({} -> {})", s1, ui.get_map_zoom_scroll_l());
+    assert!(!log.borrow().iter().any(|e| matches!(e, E::Slide(_) | E::Tap(_) | E::Hold(_))), "and slides, taps and holds nothing: {:?}", log.borrow());
+    // --- A drag back down returns to the top.
+    ui.set_map_zoom_scroll_l(0.0); draw();
+    for _ in 0..300 { ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(wx, wy), delta_x: 0., delta_y: 60. }); } draw(); settle();
+    // --- TAP on a driven setting's chip re-routes it (one tap), on its body only selects.
+    let driven = page.slots.iter().position(|sl| matches!(sl.item, patch_map::PageItem::Param(p) if page.param_row[p].is_some())).unwrap();
+    bring(driven);
+    settle();
+    let cy = line_y(driven, 31.);
+    clear(); mv(680., cy); down(680., cy); up(680., cy); draw();
+    assert_eq!(*log.borrow(), vec![E::Tap(driven)], "a tap on the chip is one tap: {:?}", log.borrow());
+    clear(); mv(60., cy); down(60., cy); up(60., cy); draw();
+    assert_eq!(*log.borrow(), vec![E::Pick(driven)], "a tap on the body is one selection: {:?}", log.borrow());
+    // --- HOLD on the chip unplugs (one hold, no tap).
+    clear(); mv(680., cy); down(680., cy); std::thread::sleep(std::time::Duration::from_millis(200)); draw(); std::thread::sleep(std::time::Duration::from_millis(800)); draw(); up(680., cy); draw();
+    assert_eq!(*log.borrow(), vec![E::Hold(driven)], "a hold on the chip is one hold: {:?}", log.borrow());
+    // --- Tap on a setting that is already focused sets it where touched (one slide), no pick.
+    let mut rows_now: Vec<MapRow> = ui.get_map_zoom_rows().iter().collect();
+    rows_now[driven].focus = true;
+    ui.set_map_zoom_rows(Rc::new(slint::VecModel::from(rows_now)).into()); draw();
+    clear(); mv(300., line_y(driven, 43.)); down(300., line_y(driven, 43.)); up(300., line_y(driven, 43.)); draw();
+    assert_eq!(*log.borrow(), vec![E::Slide(driven)], "a tap on the focused slider sets it once: {:?}", log.borrow());
+    draw_and_save(window, directory, "patch-page-synthetic");
+    println!("Detail page pointer passed: wheel, sideways slider drag, vertical drag, chip tap, body tap, hold, focused tap ({} lines)", page.slots.len());
+    ui.set_map_zoom_title("".into());
+}
+
+/// The zoomed page of REAL apps through the real shell loop: Plaits (a kit instrument, with a source driving a
+/// dial), ADSR (a small list) and Pam's Workout (many settings), each scrolled to its settings and saved as a
+/// still, with live modulation moving a fill off its ghost tick.
+fn verify_page_stills(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(true); ui.set_play_view(5);
+    ui.set_map_zoom_title("".into()); ui.set_map_choices_title("".into()); ui.set_map_choices(Rc::new(slint::VecModel::<slint::SharedString>::default()).into());
+    ui.set_map_palette_open(false); ui.set_map_bus_open(false);
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    let modbus = Arc::new(ModBus::new());
+    let audio = Arc::new(AudioBus::new());
+    let mixer = Arc::new(MixerBus::new());
+    let notes = Arc::new(note_bus::NoteBus::new());
+    let registry = Registry::new(registry::standard_context(
+        Arc::new(AtomicF32::new(1000.0)), Arc::new(audio_devices::AudioDeviceState::new("Offline preview".into())),
+        Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::clone(&audio),
+        Arc::new(AtomicF32::new(1.0)), Arc::clone(&mixer), Arc::new(apps::prism::PrismCcTargets::new()),
+        Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(midi_map::MidiMap::new()),
+        Arc::new(theme::ThemeColor::new(theme::ACCENT_DEFAULT_HUE, theme::ACCENT_DEFAULT_SAT, theme::ACCENT_DEFAULT_VAL)),
+        Arc::new(theme::ThemeColor::new(theme::BG_DEFAULT_HUE, theme::BG_DEFAULT_SAT, theme::BG_DEFAULT_VAL)),
+        Arc::clone(&notes),
+    ));
+    let wanted = ["marbles", "plaits", "adsr", "pams", "cv_tools"];
+    let subset: Vec<_> = manifests.iter().filter(|x| wanted.contains(&x.id.as_str())).cloned().collect();
+    let apps = RefCell::new(registry.build(&subset));
+    let map_roles = RefCell::new(rig::Roles::new(manifests.clone()));
+    let wiring = rig::Wiring { notes: Arc::clone(&notes), audio: Arc::clone(&audio), mixer: Arc::clone(&mixer), modbus: Arc::clone(&modbus) };
+    let _ = std::fs::remove_dir_all(patch::saves_dir());
+    let m = Rc::new(RefCell::new(MapUi::new()));
+    wire_map(ui, &m);
+    let idle = MapNav { dx: 0, dy: 0, press: false, cancel: false, l1: false, r1: false, fit: false };
+    let frame_nav = |nav: MapNav| {
+        slint::platform::update_timers_and_animations();
+        let (mut open_app, mut leave) = (None, false);
+        { let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut(); map_frame(ui, &mut mm, &mut map_roles.borrow_mut(), &mut a, None, &wiring, &mut open_app, &mut leave, nav); }
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let frame = || frame_nav(idle);
+    frame(); frame();
+    for name in ["Marbles", "Plaits", "ADSR", "Pam's Workout", "CV Tools"] {
+        let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut();
+        add_app_to_map(&mut mm, 0, name, &mut a, &wiring);
+    }
+    // The apps are running (their settings are readable), a source drives the first dial of each of three.
+    for (_, a) in apps.borrow_mut().iter_mut() { a.on_enter(); }
+    // The dial that carries a setting's own name where there is one (so its row shows the modulation).
+    let dials: Vec<(String, String)> = {
+        let mm = m.borrow(); let ap = apps.borrow();
+        ["Plaits", "ADSR", "Pam's Workout"].iter().filter_map(|n| {
+            let ports = mm.ports.get(*n)?;
+            let labels: Vec<String> = ap.iter().find(|(a, _)| a == n).map(|(_, a)| a.instrument_settings().into_iter().map(|x| x.label.to_lowercase()).collect()).unwrap_or_default();
+            let named = ports.mod_in.iter().find(|d| d.rsplit(": ").next().is_some_and(|l| labels.iter().any(|x| x == &l.to_lowercase())));
+            let any = ports.mod_in.iter().find(|d| !d.contains(": Level") && !d.contains("V/Oct") && !d.contains("Trig") && !d.contains("Gate"));
+            named.or(any).cloned().map(|d| (n.to_string(), d))
+        }).collect()
+    };
+    assert!(dials.len() >= 2, "the apps declare dials to patch: {dials:?}");
+    {
+        let mut mm = m.borrow_mut(); let mut ap = apps.borrow_mut(); let roles = rig::Roles::new(manifests.clone());
+        for (_, d) in &dials { let _ = mm.book.patches[0].link(patch::Link::Mod { source: "Marbles: X1".into(), target: d.clone(), depth: 0.5, lane: 0, invert: false }, &mut ap, &roles, &wiring); }
+    }
+    let cv = apps.borrow().iter().position(|(n, _)| n == "CV Tools").expect("CV Tools is in the set");
+    let mut cp = apps.borrow_mut()[cv].1.audio_processor().expect("CV Tools has a processor");
+    let x1 = modbus.source_index("Marbles: X1").expect("Marbles' X1 is a source");
+    for name in ["Plaits", "ADSR", "Pam's Workout"] {
+        open_detail(&mut m.borrow_mut(), name);
+        m.borrow_mut().step_dt = Some(1.0 / 30.0);
+        let mut out = [0.0f32; 1024];
+        for k in 0..60 { modbus.set_source(x1, 0.8 * (k as f32 / 5.0).sin()); for _ in 0..8 { cp.process(&mut out, 2, 48_000.0); } frame(); }
+        let (nparams, first, driven) = {
+            let mm = m.borrow();
+            let ps: Vec<usize> = mm.detail.iter().enumerate().filter(|(_, s)| matches!(s.item, patch_map::PageItem::Param(_))).map(|(i, _)| i).collect();
+            let rows: Vec<MapRow> = { use slint::Model; ui.get_map_zoom_rows().iter().collect() };
+            let d = rows.iter().filter(|r| r.col == 5 && r.linked).count();
+            (ps.len(), ps.first().copied(), d)
+        };
+        let first = first.unwrap_or_else(|| panic!("{name} shows its settings on the page"));
+        assert!(nparams >= 3, "{name}: its settings are rows of the page ({nparams})");
+        println!("page {name}: {nparams} setting rows, {driven} driven");
+        // Focus the first setting (the page scrolls it into view) and let a few frames pass.
+        // Bring the first driven setting (else the first) into view with a few neighbours under it, then focus it.
+        let rows_now: Vec<MapRow> = { use slint::Model; ui.get_map_zoom_rows().iter().collect() };
+        let dv = rows_now.iter().position(|r| r.col == 5 && r.linked).unwrap_or(first);
+        let last = m.borrow().detail.len() - 1;
+        m.borrow_mut().frow = (dv + 3).min(last); frame(); frame();
+        m.borrow_mut().frow = dv;
+        for k in 0..30 { modbus.set_source(x1, 0.8 * (k as f32 / 5.0).sin()); for _ in 0..8 { cp.process(&mut out, 2, 48_000.0); } frame(); }
+        let file = format!("page-{}", name.to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "-"));
+        draw_and_save(window, directory, &file);
+        m.borrow_mut().step_dt = None;
+        m.borrow_mut().zoom = None; frame();
+    }
+    let _ = std::fs::remove_dir_all(patch::saves_dir());
+    println!("Detail page stills passed: Plaits, ADSR, Pam's Workout with live modulation");
 }

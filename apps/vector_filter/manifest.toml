@@ -10,4 +10,5 @@ mod_inputs = [
     "Vector Filter: Cutoff",
     "Vector Filter: Resonance",
     "Vector Filter: Drive",
+    "Vector Filter: Mix",
 ]

@@ -434,6 +434,12 @@ impl App for SoundFontApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        crate::app::play_kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        crate::app::play_kit::restore_in(self, saved)
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> { Some(self.instrument_settings()) }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
@@ -541,6 +547,13 @@ impl App for SoundFontApp {
             tall: true,
             ..Default::default()
         })
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+    }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        let rows: Vec<(String, String, bool)> = self.instrument_settings().into_iter().map(|x| (x.label, x.value, false)).collect();
+        crate::app::play_kit::shapes_of(self, &rows)
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()

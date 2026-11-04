@@ -3,3 +3,16 @@ name = "Pam's Workout"
 category = "sequencer"
 description = "A multi-channel clock and gate generator with logic between channels."
 audio_outputs = []
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Pam's Workout: Ch 1",
+    "Pam's Workout: Ch 2",
+    "Pam's Workout: Ch 3",
+    "Pam's Workout: Ch 4",
+    "Pam's Workout: Ch 5",
+    "Pam's Workout: Ch 6",
+    "Pam's Workout: Ch 7",
+    "Pam's Workout: Ch 8",
+    "Pam's Workout: Ch 9",
+    "Pam's Workout: Ch 10",
+]

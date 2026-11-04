@@ -10,3 +10,9 @@ mod_inputs = [
     "Nebula: Gravity",
     "Nebula: Damping",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Nebula: V/Oct Out",
+    "Nebula: Gate Out",
+    "Nebula: Trig Out",
+]

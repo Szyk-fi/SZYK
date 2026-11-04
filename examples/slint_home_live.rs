@@ -84,6 +84,8 @@ mod contract;
 mod patch;
 #[path = "../src/patch_map.rs"]
 mod patch_map;
+#[path = "../src/instances.rs"]
+mod instances;
 #[path = "../src/keyboard.rs"]
 mod keyboard;
 #[path = "../src/paramlist.rs"]
@@ -389,6 +391,8 @@ slint::slint! {
         in-out property <length> map-zoom-focus-y: 0px;
         in-out property <length> map-zoom-focus-h: 0px;
         in-out property <int> map-zoom-focus-col: 0;
+        in-out property <length> map-zoom-content-l: 0px;
+        in-out property <length> map-zoom-scroll-l: 0px;
         in-out property <string> map-choices-title: "";
         in-out property <[string]> map-choices: [];
         in-out property <string> map-status: "";
@@ -435,7 +439,7 @@ slint::slint! {
         // Set when the open app fails the control contract (src/contract.rs).
         in-out property <string> notice: "";
         callback map-tab-picked(int); callback map-rename();
-        callback map-zoom-back(); callback map-row-tapped(int); callback map-row-held(int);
+        callback map-zoom-back(); callback map-row-tapped(int); callback map-row-held(int); callback map-row-picked(int); callback map-row-slid(int, float);
         callback map-choice-picked(int); callback map-choices-cancel();
         // The on-screen keyboard (slint_common/keyboard.slint), driven by src/keyboard.rs.
         in-out property <bool> kb-open: false;
@@ -471,6 +475,9 @@ slint::slint! {
         in-out property <[string]> row-values: [];
         in-out property <[bool]> row-is-group: [];
         in-out property <[float]> row-levels: [];
+        in-out property <[int]> row-kinds: [];
+        in-out property <[int]> row-counts: [];
+        in-out property <bool> menu-touching: false;
         in-out property <int> selected-row: 0;
         in-out property <bool> more-above: false;
         in-out property <bool> more-below: false;
@@ -1303,7 +1310,7 @@ slint::slint! {
             if root.on-home && root.play-view == 5 : MapPanel {
                 width: parent.width - 36px;
                 tabs: root.map-tabs; tab-sel: root.map-tab-sel; boxes: root.map-boxes; cables: root.map-cables;
-                zoom-title: root.map-zoom-title; zoom-rows: root.map-zoom-rows; zoom-sub: root.map-zoom-sub; zoom-mini: root.map-zoom-mini; zoom-focus-y: root.map-zoom-focus-y; zoom-focus-h: root.map-zoom-focus-h; zoom-focus-col: root.map-zoom-focus-col; choices-title: root.map-choices-title; choices: root.map-choices; choice-focus: root.map-choice-focus; preview: root.map-preview; preview-kind: root.map-preview-kind; status: root.map-status; zoom: root.map-zoom; tab-scroll <=> root.map-tab-scroll;
+                zoom-title: root.map-zoom-title; zoom-rows: root.map-zoom-rows; zoom-sub: root.map-zoom-sub; zoom-mini: root.map-zoom-mini; zoom-focus-y: root.map-zoom-focus-y; zoom-focus-h: root.map-zoom-focus-h; zoom-focus-col: root.map-zoom-focus-col; zoom-content-l: root.map-zoom-content-l; zoom-scroll-l <=> root.map-zoom-scroll-l; choices-title: root.map-choices-title; choices: root.map-choices; choice-focus: root.map-choice-focus; preview: root.map-preview; preview-kind: root.map-preview-kind; status: root.map-status; zoom: root.map-zoom; tab-scroll <=> root.map-tab-scroll;
                 accent: root.accent; ink: root.live-ink; paper: root.live-bg;
                 tab-picked(i) => { root.map-tab-picked(i); } rename => { root.map-rename(); } delete-patch => { root.map-delete-patch(); }
                 palette-open: root.map-palette-open; palette-cats: root.map-palette-cats; palette-cat: root.map-palette-cat; palette-rows: root.map-palette-rows; palette-focus: root.map-palette-focus;
@@ -1316,7 +1323,7 @@ slint::slint! {
                 bus-wire-depth(i, d) => { root.map-bus-wire-depth(i, d); } bus-wire-invert(i) => { root.map-bus-wire-invert(i); } bus-wire-remove(i) => { root.map-bus-wire-remove(i); } bus-cancel => { root.map-bus-cancel(); }
                 pointer(k, x, y) => { root.map-pointer(k, x, y); } wheel(x, y, d) => { root.map-wheel(x, y, d); } pinch-start => { root.map-pinch-start(); } pinch(x, y, sc) => { root.map-pinch(x, y, sc); }
                 zoom-step(d) => { root.map-zoom-step(d); } zoom-fit => { root.map-zoom-fit(); } resized(w, h) => { root.map-resized(w, h); }
-                zoom-back => { root.map-zoom-back(); } row-tapped(i) => { root.map-row-tapped(i); } row-held(i) => { root.map-row-held(i); }
+                zoom-back => { root.map-zoom-back(); } row-tapped(i) => { root.map-row-tapped(i); } row-held(i) => { root.map-row-held(i); } row-picked(i) => { root.map-row-picked(i); } row-slid(i, f) => { root.map-row-slid(i, f); }
                 choice-picked(i) => { root.map-choice-picked(i); } choices-cancel => { root.map-choices-cancel(); }
             }
             if root.on-home && root.home-tiles && root.play-view == 0 : HomeTiles {
@@ -1345,6 +1352,9 @@ slint::slint! {
                 row-values: root.row-values;
                 row-is-group: root.row-is-group;
                 row-levels: root.row-levels;
+                row-kinds: root.row-kinds;
+                row-counts: root.row-counts;
+                touching <=> root.menu-touching;
                 selected-row: root.selected-row;
                 more-above: root.more-above;
                 more-below: root.more-below;
@@ -4257,9 +4267,21 @@ enum MapEvent {
     /// The zoomed box: a line of it was tapped / held (its place in the box's own order, see `MapUi::detail`),
     /// the app's own screen (SETTINGS), or L1 / R1 on to the box before or after.
     DRow(usize), DHold(usize), OpenApp, ZoomTo(usize),
+    /// The zoomed page: a setting's line was selected (touch), its slider set to a fraction of its range
+    /// (a sideways drag), or the focused setting stepped by clicks (the D-pad's left / right).
+    DSelect(usize), DSlide(usize, f32), DAdjust(i32),
+    /// DUPLICATE on the zoomed box: a copy of the app on the open patch.
+    Duplicate,
 }
 
-enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Invert(usize), Mixer(String, bool), Edit(usize), Swap(usize), Replace(usize, patch::Link) }
+enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Invert(usize), Mixer(String, bool), Edit(usize), Swap(usize), Replace(usize, patch::Link), MoreDup, MoreRemove, MoreOpen }
+
+/// A setting of the zoomed page: how to change it in the app, and the dial port that routes into it.
+#[derive(Clone, Debug)]
+struct ParamEdit { label: String, /** the setting's place in `instrument_settings` (what `adjust_setting` takes) */ setting: Option<usize>, /** its row in `slint_rows` (or in `instrument_settings` when `own`) */ row: usize, /** the row is a setting of the instrument itself, not a menu row */ own: bool, dial: Option<usize> }
+
+/// A slider being dragged: the app's own step is nudged until the shape's fraction reads where the finger is.
+struct DSlide { app: String, setting: usize, row: usize, own: bool, target: f32, gain: f32, last: Option<(f32, i32)>, stall: u32 }
 
 /// The list behind a wire's handle: which box pair's bundle and which row is focused.
 #[derive(Clone)]
@@ -4426,19 +4448,39 @@ fn edit_link_menu(m: &mut MapUi, tab: usize, li: usize) {
     m.choices_title = format!("{} \u{B7} {}", target.replace(": ", " ").to_uppercase(), source.replace(": ", " ").to_uppercase());
 }
 
-/// What a tap (or a hold) on line `v` of the zoomed box asks for, as the event that does it.
-fn detail_press(m: &mut MapUi, tab: usize, v: usize, hold: bool) -> Option<MapEvent> {
+/// What a tap (or a hold) on line `v` of the zoomed page asks for, as the event that does it. A setting's
+/// chip is the port of its dial: tap re-routes, hold unplugs.
+fn detail_press(m: &mut MapUi, _tab: usize, v: usize, hold: bool) -> Option<MapEvent> {
     let slot = *m.detail.get(v)?;
+    if !slot.focusable() { return None; }
     m.frow = v;
     match slot.item {
-        patch_map::DetailItem::Row(i) => Some(if hold { MapEvent::RowHold(i) } else { MapEvent::Row(i) }),
-        patch_map::DetailItem::Other => { if !hold { m.other_open = !m.other_open; } None }
-        patch_map::DetailItem::Remove => {
-            if hold { return None; }
-            let app = m.zoom.clone()?;
-            let n = m.ports.get(&app).map(|p| patch_map::zoom_rows(&app, p, &m.book.patches[tab]).len())?;
-            Some(MapEvent::Row(n))
-        }
+        patch_map::PageItem::Row(i) => Some(if hold { MapEvent::RowHold(i) } else { MapEvent::Row(i) }),
+        patch_map::PageItem::Param(p) => match m.page_params.get(p).and_then(|e| e.dial) {
+            Some(i) => Some(if hold { MapEvent::RowHold(i) } else { MapEvent::Row(i) }),
+            None => { m.status = "This setting has no modulation input.".into(); None }
+        },
+        patch_map::PageItem::Other => { if !hold { m.other_open = !m.other_open; } None }
+        patch_map::PageItem::Head(_) | patch_map::PageItem::Group(_) => None,
+    }
+}
+
+/// MORE on the zoomed page: what the app is, DUPLICATE, REMOVE and OPEN FULL APP, as a menu.
+fn more_menu(m: &mut MapUi, manifests: &[manifest::AppManifest], app: &str) {
+    m.choices.clear();
+    m.choices_title = format!("{} \u{B7} MORE", app.to_uppercase());
+    let tab = m.tab;
+    let base = m.book.patches.get(tab).and_then(|p| p.boxes.iter().find(|b| b.app == app)).and_then(|b| b.copy_of.clone());
+    let man = manifests.iter().find(|x| x.name == base.as_deref().unwrap_or(app));
+    let cut = |t: &str| -> String { t.chars().take(60).collect() };
+    // The actions first (the focus starts on OPEN FULL APP, never on REMOVE), then what the app is.
+    m.choices.push(("OPEN FULL APP".into(), MapPick::MoreOpen));
+    if m.ports.get(app).is_some_and(|p| p.copyable) { m.choices.push(("DUPLICATE (A COPY OF THIS APP)".into(), MapPick::MoreDup)); }
+    m.choices.push(("REMOVE FROM THIS PATCH".into(), MapPick::MoreRemove));
+    if let Some(x) = man { m.choices.push((format!("i  {}", cut(&x.description)), MapPick::Nothing)); }
+    m.choices.push((match &base { Some(b) => format!("i  {app}: a copy of {b}"), None => format!("i  {app}: the installed app") }, MapPick::Nothing));
+    if let Some(p) = m.ports.get(app) {
+        m.choices.push((format!("i  PORTS: audio {}/{} \u{B7} notes {}/{} \u{B7} CV {}/{}", p.audio_in as usize, p.audio_out.len(), p.notes_in as usize, p.notes_out.len(), p.mod_in.len(), p.mod_out.len()), MapPick::Nothing));
     }
 }
 
@@ -4544,7 +4586,10 @@ struct MapUi {
     zoom: Option<String>,
     /// The zoomed box: the lines the D-pad walks (rebuilt every frame), whether "other inputs" is open, and
     /// the recent values of each patched input (a ring per input, fed once per frame).
-    detail: Vec<patch_map::DetailSlot>,
+    detail: Vec<patch_map::PageSlot>,
+    /// The zoomed page's settings, by their place in the app's settings list.
+    page_params: Vec<ParamEdit>,
+    dslide: Option<DSlide>,
     other_open: bool,
     traces: std::collections::HashMap<String, patch_map::Trace>,
     /// The zoomed box's other live signals: audio scopes, CV / gate outputs, note strips.
@@ -4598,7 +4643,7 @@ struct MapUi {
 impl MapUi {
     fn new() -> Self {
         Self {
-            book: patch::PatchBook { patches: Vec::new() }, tab: 0, ports: Default::default(), cats: Default::default(), zoom: None, detail: Vec::new(), other_open: false, traces: Default::default(), lanes: Default::default(), choices: Vec::new(),
+            book: patch::PatchBook { patches: Vec::new() }, tab: 0, ports: Default::default(), cats: Default::default(), zoom: None, detail: Vec::new(), page_params: Vec::new(), dslide: None, other_open: false, traces: Default::default(), lanes: Default::default(), choices: Vec::new(),
             choices_title: String::new(), sel: None, pinned: false, palette: None, bus: None, pending: Vec::new(), status: String::new(), ready: false, dirty: None,
             boxes: Rc::new(slint::VecModel::default()), cables_key: String::new(), rows_key: String::new(), preview: None, fbox: 0, frow: 0, fchoice: 0, had_choices: false,
             cable_model: Rc::new(slint::VecModel::default()), flows: Default::default(), mod_last: Default::default(), pulse_at: std::time::Instant::now(), step_dt: None, wire_menu: None, wire_focus: None, kb: None, focus: None,
@@ -4682,6 +4727,45 @@ fn connect_options(m: &MapUi, a: &str, b: &str) -> Vec<(String, MapPick)> {
 }
 
 /// Puts `name` where the canvas is looking and opens its audio to the Mixer so it is heard.
+/// Ports and category of every copy that a patch holds (a loaded patch names copies before they are built).
+fn copy_ports(m: &mut MapUi, roles: &rig::Roles) {
+    let boxes: Vec<(String, String)> = m.book.patches.iter().flat_map(|p| p.instances()).collect();
+    // Nothing is kept for a copy that no patch has any more.
+    m.ports.retain(|n, p| p.clone_of.is_none() || boxes.iter().any(|(b, _)| b == n));
+    for (name, base) in boxes {
+        if m.ports.contains_key(&name) { continue; }
+        let Some(bm) = roles.manifests.iter().find(|x| x.name == base && x.clone_of.is_none()) else { continue };
+        let Some(n) = instances::number_of(&base, &name) else { continue };
+        let d = instances::derive(bm, n);
+        m.ports.insert(name.clone(), patch_map::ports_of(&d));
+        m.cats.insert(name, d.category.to_uppercase());
+    }
+}
+
+/// DUPLICATE / "App x": puts a copy of `source` (an installed app, or a copy of one) on the open patch, next to
+/// it, with the state `source` has now. The copy is built by `Host::sync` in the same frame. Says why when it cannot.
+fn add_copy_to_map(m: &mut MapUi, tab: usize, source: &str, roles: &rig::Roles, apps: &[(String, Box<dyn app::App>)]) -> Result<String, String> {
+    let patch = &m.book.patches[tab];
+    let base = patch.boxes.iter().find(|b| b.app == source).and_then(|b| b.copy_of.clone()).unwrap_or_else(|| source.to_string());
+    let installed: Vec<manifest::AppManifest> = roles.manifests.iter().filter(|x| x.clone_of.is_none()).cloned().collect();
+    let name = instances::next_name(&m.book.patches, tab, &installed, &base)?;
+    // What the app is set to now (an app that was never built has nothing to copy: the copy starts as it does).
+    let params = apps.iter().find(|(n, _)| n == source).map(|(_, a)| a.instance_params()).unwrap_or_default();
+    let (cw, ch) = m.canvas;
+    let (cx, cy) = match patch.boxes.iter().find(|b| b.app == source) {
+        Some(b) => (b.x + patch_map::BOX_W * 0.5, b.y + 30.0),
+        None => m.gesture.view.to_world(cw / 2.0, ch / 2.0),
+    };
+    let (x, y) = patch_map::free_spot(patch, cx, cy);
+    m.book.patches[tab].add_copy(&base, &name, x, y, params);
+    copy_ports(m, roles);
+    m.sel = Some(name.clone());
+    m.pinned = true;
+    if let Some(k) = m.book.patches[tab].boxes.iter().position(|b| b.app == name) { m.fbox = k; }
+    let _ = m.book.save(tab);
+    Ok(name)
+}
+
 fn add_app_to_map(m: &mut MapUi, tab: usize, name: &str, apps: &mut [(String, Box<dyn app::App>)], w: &rig::Wiring) {
     let (cw, ch) = m.canvas;
     let (cx, cy) = m.gesture.view.to_world(cw / 2.0, ch / 2.0);
@@ -4699,7 +4783,7 @@ fn add_app_to_map(m: &mut MapUi, tab: usize, name: &str, apps: &mut [(String, Bo
 
 /// One frame of the map: take the touches, change the patch, make it true on
 /// the device, hand the screen what to draw.
-fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut [(String, Box<dyn app::App>)], w: &rig::Wiring, open_app: &mut Option<String>, leave: &mut bool, nav: MapNav) {
+fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &mut Vec<(String, Box<dyn app::App>)>, mut host: Option<&mut instances::Host>, w: &rig::Wiring, open_app: &mut Option<String>, leave: &mut bool, nav: MapNav) {
     use slint::Model;
     if !m.ready {
         m.ports = patch_map::port_book(&roles.manifests);
@@ -4709,6 +4793,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
             // A fresh start is one empty patch; its file is written when you first change something.
             m.book.patches.push(new_patch("Patch 1"));
         }
+        copy_ports(m, roles);
         let mut problems = Vec::new();
         for p in m.book.patches.iter_mut() { problems.extend(p.apply(apps, roles, w)); }
         if !problems.is_empty() { m.status = problems.join(" \u{B7} "); }
@@ -4801,13 +4886,22 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
             // (the hold), right opens the app, L1 / R1 go to the box before / after, BACK returns to the map.
             let rows = m.detail.len().max(1);
             m.frow = m.frow.min(rows - 1);
-            if nav.dy != 0 { m.frow = (m.frow as i32 + nav.dy.signum()).rem_euclid(rows as i32) as usize; }
+            // Up / down walk the lines that can be focused (the section and group labels are skipped).
+            if nav.dy != 0 {
+                let step = nav.dy.signum();
+                for _ in 0..rows {
+                    m.frow = (m.frow as i32 + step).rem_euclid(rows as i32) as usize;
+                    if m.detail.get(m.frow).map_or(true, |sl| sl.focusable()) { break; }
+                }
+            }
+            let on_setting = matches!(m.detail.get(m.frow).map(|sl| sl.item), Some(patch_map::PageItem::Param(_)));
             let (prev, next) = (l1_edge && nav.l1, r1_edge);
             if prev || next {
                 if let Some(i) = patch_map::step_box(&m.book.patches[tab], &app, if next { 1 } else { -1 }) { m.pending.push(MapEvent::ZoomTo(i)); }
-            } else if nav.press { let r = m.frow; m.pending.push(MapEvent::DRow(r)); }
+            } else if nav.press && nav.l1 { let r = m.frow; m.pending.push(MapEvent::DHold(r)); }
+            else if nav.press { let r = m.frow; m.pending.push(MapEvent::DRow(r)); }
+            else if nav.dx != 0 && on_setting { m.pending.push(MapEvent::DAdjust(nav.dx.signum())); }
             else if nav.dx < 0 { let r = m.frow; m.pending.push(MapEvent::DHold(r)); }
-            else if nav.dx > 0 { m.pending.push(MapEvent::OpenApp); }
             else if nav.cancel { m.pending.push(MapEvent::Back); }
         } else if m.wire_focus.is_some() {
             // Wire mode (BACK toggles it): the arrows walk from handle to handle, SELECT opens the list.
@@ -4921,8 +5015,8 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
             MapEvent::F(k) => {
                 if m.kb.is_some() || !m.choices.is_empty() || !m.choices_title.is_empty() || m.palette.is_some() || m.wire_menu.is_some() {
                 } else if m.zoom.is_some() && m.bus.is_none() {
-                    // In the zoomed box F2 is SETTINGS (the app's own screen) and F3 is LINK (the bus list, on this box's dials).
-                    if k == 0 { queue.push_front(MapEvent::OpenApp); }
+                    // In the zoomed box F2 is MORE (app info, DUPLICATE, REMOVE, OPEN FULL APP) and F3 is LINK (the bus list, on this box's dials).
+                    if k == 0 { if let Some(app) = m.zoom.clone() { more_menu(m, &roles.manifests, &app); } }
                     else if let Some(app) = m.zoom.take() {
                         let tf = patch_map::bus_targets(&m.ports, &m.book.patches[tab]).iter().position(|t| crate::patch::owner_of(&t.name) == app).unwrap_or(0);
                         m.status.clear();
@@ -4970,6 +5064,12 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                         let _ = m.book.save(m.tab);
                         m.zoom = None; m.sel = None; m.pinned = false; m.palette = None;
                         m.status = format!("{name} started. Press ADD to put apps on it.");
+                    }
+                    Some(patch_map::Add::Copy(base)) => {
+                        match add_copy_to_map(m, tab, &base, roles, apps) {
+                            Ok(name) => { m.palette = None; m.status = format!("{name} added: a copy of {base}. Tap a glowing port to connect it."); }
+                            Err(e) => m.status = e,
+                        }
                     }
                     Some(patch_map::Add::App(name)) => {
                         add_app_to_map(m, tab, &name, apps, w);
@@ -5095,8 +5195,38 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                 if let Some(app) = m.book.patches[tab].boxes.get(i).map(|b| b.app.clone()) { open_detail(m, &app); }
             }
             MapEvent::OpenApp => { if let Some(app) = m.zoom.clone() { *open_app = Some(app); } }
+            MapEvent::Duplicate => {
+                let Some(app) = m.zoom.clone() else { continue };
+                match add_copy_to_map(m, tab, &app, roles, apps) {
+                    Ok(name) => { m.status = format!("{name} added: a copy of {app}. Tap a glowing port to connect it."); m.zoom = None; }
+                    Err(e) => m.status = e,
+                }
+            }
             MapEvent::DRow(v) => { if let Some(ev) = detail_press(m, tab, v, false) { queue.push_front(ev); } }
             MapEvent::DHold(v) => { if let Some(ev) = detail_press(m, tab, v, true) { queue.push_front(ev); } }
+            MapEvent::DSelect(v) => { if m.detail.get(v).is_some_and(|sl| sl.focusable()) { m.frow = v; } }
+            MapEvent::DSlide(v, f) => {
+                let (Some(app), Some(slot)) = (m.zoom.clone(), m.detail.get(v).copied()) else { continue };
+                m.frow = v;
+                let patch_map::PageItem::Param(p) = slot.item else { continue };
+                let Some(e) = m.page_params.get(p).cloned() else { continue };
+                let Some(setting) = e.setting else { m.status = "Read-only here: MORE > OPEN FULL APP to change it.".into(); continue };
+                match m.dslide.as_mut() {
+                    Some(c) if c.app == app && c.row == e.row && c.own == e.own => { c.target = f; c.stall = 0; }
+                    _ => m.dslide = Some(DSlide { app, setting, row: e.row, own: e.own, target: f, gain: 0.02, last: None, stall: 0 }),
+                }
+            }
+            MapEvent::DAdjust(d) => {
+                let Some(app) = m.zoom.clone() else { continue };
+                let Some(patch_map::PageItem::Param(p)) = m.detail.get(m.frow).map(|sl| sl.item) else { continue };
+                let Some(e) = m.page_params.get(p).cloned() else { continue };
+                let Some(a) = apps.iter_mut().find(|(n, _)| *n == app) else { continue };
+                let Some(setting) = e.setting else { m.status = "Read-only here: MORE > OPEN FULL APP to change it.".into(); continue };
+                let read = |a: &dyn app::App| if e.own { a.instrument_settings().get(e.row).map(|r| r.value.clone()) } else { a.slint_rows().get(e.row).map(|r| r.1.clone()) };
+                let before = read(a.1.as_ref());
+                a.1.adjust_setting(setting, d);
+                if read(a.1.as_ref()) == before { m.status = "That setting does not change from here: MORE > OPEN FULL APP.".into(); } else { m.status.clear(); }
+            }
             // The D-pad's centre: the first press opens the box's ports and pins it; on another box it connects the two.
             MapEvent::Select(i) => {
                 let Some(app) = m.book.patches[tab].boxes.get(i).map(|b| b.app.clone()) else { continue };
@@ -5197,6 +5327,14 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                 m.status.clear();
                 match pick {
                     MapPick::Nothing => {}
+                    MapPick::MoreDup => queue.push_front(MapEvent::Duplicate),
+                    MapPick::MoreRemove => {
+                        if let Some(app) = m.zoom.clone() {
+                            let n = m.ports.get(&app).map(|p| patch_map::zoom_rows(&app, p, &m.book.patches[tab]).len()).unwrap_or(0);
+                            queue.push_front(MapEvent::Row(n));
+                        }
+                    }
+                    MapPick::MoreOpen => queue.push_front(MapEvent::OpenApp),
                     MapPick::Connect(kind, src, dst) => { let plan = connect_plan(&m.ports, kind, &src, &dst); take_plan(m, tab, plan, roles, apps, w); }
                     MapPick::ModFrom(source, dst) => {
                         let targets = m.ports.get(&dst).map(|p| p.mod_in.clone()).unwrap_or_default();
@@ -5257,6 +5395,14 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                 let _ = m.book.save(tab);
             }
         }
+    }
+    copy_ports(m, roles);
+    // The copies of apps that the open patch holds are the ones that exist (built, freed, re-cabled).
+    if let Some(h) = host.as_deref_mut() {
+        let rep = h.sync(&mut m.book.patches, m.tab, apps, roles, w);
+        if !rep.errors.is_empty() { m.status = rep.errors.join(" \u{B7} "); }
+        if rep.params_changed { m.dirty = Some(std::time::Instant::now()); }
+        if m.zoom.as_ref().is_some_and(|z| !m.book.patches[m.tab].has(z)) { m.zoom = None; }
     }
     if m.dirty.is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(600)) {
         let _ = m.book.save(m.tab);
@@ -5415,8 +5561,69 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                     }
                 }
             }
-            let (slots, others) = patch_map::detail_layout(&rows, m.other_open);
+            // A slider being dragged: nudge the app's own step until its fraction reads where the finger is.
+            if let Some(mut c) = m.dslide.take() {
+                let mut done = true;
+                if let Some((_, a)) = apps.iter_mut().find(|(n, _)| *n == c.app) {
+                    if let Some((k, cur, _)) = (if c.own { a.setting_shapes() } else { a.slint_row_shapes() }).get(c.row).map(|sh| sh.parts()).filter(|p| p.0 != 0) {
+                        let _ = k;
+                        if let Some((before, steps)) = c.last {
+                            let moved = cur - before;
+                            if steps != 0 && moved.abs() > 1e-4 { c.gain = (moved / steps as f32).abs().clamp(1e-4, 0.5); c.stall = 0; } else { c.stall += 1; }
+                        }
+                        let diff = c.target - cur;
+                        if diff.abs() >= 0.006 && c.stall < 4 {
+                            let mut steps = (diff / c.gain).round() as i32;
+                            if steps == 0 { steps = if diff > 0.0 { 1 } else { -1 }; }
+                            let steps = steps.clamp(-60, 60);
+                            a.adjust_setting(c.setting, steps);
+                            c.last = Some((cur, steps));
+                            done = false;
+                        }
+                    }
+                }
+                if !done { m.dslide = Some(c); }
+            }
+            // The app's settings, each with how to change it, how it is drawn, and the dial port that routes into it.
+            let from_app: Option<(Vec<(String, bool)>, Vec<String>, Vec<app::RowShape>, Vec<ParamEdit>)> = apps.iter().find(|(n, _)| n == app).and_then(|(_, a)| {
+                let inst = a.instrument_settings();
+                if inst.is_empty() { return None; }
+                let srows = a.slint_rows();
+                let same = srows.iter().filter(|r| !r.2).map(|r| r.0.as_str()).eq(inst.iter().map(|x| x.label.as_str()));
+                if same {
+                    // The settings are the menu's own rows (groups stay as labels).
+                    let mut shapes = a.slint_row_shapes();
+                    shapes.resize(srows.len(), app::RowShape::Plain);
+                    let mut seen: std::collections::HashMap<String, usize> = Default::default();
+                    let mut edits = Vec::with_capacity(srows.len());
+                    for (ri, (label, _, group)) in srows.iter().enumerate() {
+                        let nth = { let c = seen.entry(label.clone()).or_insert(0); *c += 1; *c - 1 };
+                        let setting = if *group { None } else { inst.iter().enumerate().filter(|(_, x)| x.label == *label).nth(nth).map(|(i, _)| i) };
+                        edits.push(ParamEdit { label: label.clone(), setting, row: ri, own: false, dial: None });
+                    }
+                    Some((srows.iter().map(|(l, _, g)| (l.clone(), *g)).collect(), srows.iter().map(|(_, v, _)| v.clone()).collect(), shapes, edits))
+                } else {
+                    // The instrument's own controls (its menu is something else, e.g. collapsed groups).
+                    let mut shapes = a.setting_shapes();
+                    shapes.resize(inst.len(), app::RowShape::Plain);
+                    let edits = inst.iter().enumerate().map(|(i, x)| ParamEdit { label: x.label.clone(), setting: Some(i), row: i, own: true, dial: None }).collect();
+                    Some((inst.iter().map(|x| (x.label.clone(), false)).collect(), inst.iter().map(|x| x.value.clone()).collect(), shapes, edits))
+                }
+            });
+            // An app that has not loaded (nothing to read yet) shows the dials it declares, by name.
+            let (plist, pvals, pshapes, pedits) = from_app.unwrap_or_else(|| {
+                let pl = patch_map::dial_params(&rows);
+                let edits = pl.iter().enumerate().map(|(i, (l, _))| ParamEdit { label: l.clone(), setting: None, row: i, own: false, dial: None }).collect();
+                let n = pl.len();
+                (pl, vec![String::new(); n], vec![app::RowShape::Plain; n], edits)
+            });
+            let page = patch_map::page_layout(&rows, &plist, m.other_open);
+            let (slots, others) = (page.slots.clone(), page.others);
+            m.page_params = pedits.into_iter().enumerate().map(|(i, mut e)| { e.dial = page.param_row.get(i).copied().flatten(); e }).collect();
             m.frow = m.frow.min(slots.len().saturating_sub(1));
+            if m.detail.is_empty() || !slots.get(m.frow).is_some_and(|sl| sl.focusable()) {
+                if let Some(first) = slots.iter().position(|sl| sl.focusable()) { if !m.detail.is_empty() || m.frow == 0 { m.frow = first; } }
+            }
             // The real signal driving each patched dial, once per frame, into a fixed ring (the mini waveform);
             // the level bar is the value now arriving at the input (after depth and stacking).
             let mut live: Vec<(String, f32)> = Vec::new();
@@ -5428,9 +5635,15 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
             m.traces.retain(|k, _| rows.iter().any(|r| r.linked && r.input && r.sub.is_none() && &r.full == k));
             let mut v: Vec<MapRow> = Vec::with_capacity(slots.len());
             for (vi, sl) in slots.iter().enumerate() {
-                let mut row = MapRow { kind: 2, input: false, label: "".into(), value: "".into(), linked: false, focus: vi == m.frow, sub: false, col: sl.col as i32, y: sl.y, h: sl.h, source: "".into(), level: 0.0, wave: "".into(), wstyle: 0, wdim: false, unit: "".into() };
+                let col: i32 = match sl.item {
+                    patch_map::PageItem::Head(_) | patch_map::PageItem::Group(_) => 6,
+                    patch_map::PageItem::Param(_) => 5,
+                    patch_map::PageItem::Other => 3,
+                    patch_map::PageItem::Row(i) => if !rows[i].input { 2 } else if sl.h == patch_map::PAGE_IN_H { 0 } else { 1 },
+                };
+                let mut row = MapRow { kind: 2, input: false, label: "".into(), value: "".into(), linked: false, focus: vi == m.frow, sub: false, col, y: sl.y, h: sl.h, source: "".into(), level: 0.0, wave: "".into(), wstyle: 0, wdim: false, unit: "".into(), shape: 0, frac: 0.0, eff: 0.0, count: 0, text: "".into() };
                 match sl.item {
-                    patch_map::DetailItem::Row(i) => {
+                    patch_map::PageItem::Row(i) => {
                         let r = &rows[i];
                         let (peer, n) = patch_map::row_peer(patch, r);
                         let more = if n > 1 { format!(" +{}", n - 1) } else { String::new() };
@@ -5443,7 +5656,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                             row.value = if n > 1 { format!("\u{D7}{n}").into() } else { "".into() };
                             row.level = if r.linked { live.iter().find(|(k, _)| *k == r.full).map_or(0.0, |(_, v)| v.abs().min(1.0)) } else { 0.0 };
                             // The live signal of the line (only the main inputs of the box have room for one).
-                            let sig = if sl.col != 0 {
+                            let sig = if col != 0 {
                                 None
                             } else if !r.linked {
                                 Some(Live::flat("NOTHING PATCHED", true))
@@ -5479,15 +5692,43 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                             row.wave = g.wave.into(); row.wstyle = g.style; row.wdim = g.dim; row.unit = g.unit.into();
                         }
                     }
-                    patch_map::DetailItem::Other => {
+                    patch_map::PageItem::Other => {
                         row.label = format!("+ OTHER INPUTS ({others})").into();
                         row.value = if m.other_open { "CLOSE \u{25B4}" } else { "OPEN \u{25BE}" }.into();
                     }
-                    patch_map::DetailItem::Remove => { row.label = "REMOVE FROM THIS PATCH".into(); }
+                    patch_map::PageItem::Head(k) => { row.label = ["OUTPUTS", "INPUTS", "PARAMETERS"][k as usize % 3].into(); }
+                    patch_map::PageItem::Group(g) => { row.label = plist[g].0.to_uppercase().into(); }
+                    patch_map::PageItem::Param(pi) => {
+                        row.label = plist[pi].0.trim().into();
+                        row.text = pvals[pi].as_str().into();
+                        let (kind, level, count) = pshapes.get(pi).map_or((0, -1.0, 0), |sh| sh.parts());
+                        row.shape = kind; row.frac = level.max(0.0); row.count = count; row.eff = row.frac;
+                        row.kind = patch_map::Kind::Mod as i32;
+                        match page.param_row[pi] {
+                            None => { row.unit = "-".into(); }
+                            Some(ri) => {
+                                let r = &rows[ri];
+                                let (peer, n) = patch_map::row_peer(patch, r);
+                                let more = if n > 1 { format!(" +{}", n - 1) } else { String::new() };
+                                row.linked = r.linked;
+                                if r.linked {
+                                    row.source = format!("{peer}{more}").into();
+                                    row.value = if n > 1 { format!("\u{D7}{n}").into() } else { "".into() };
+                                    // The live value is what arrives at the dial now: the fill follows it, the tick stays where it was set.
+                                    let v = live.iter().find(|(k, _)| *k == r.full).map_or(0.0, |(_, v)| *v);
+                                    if kind == 1 { row.eff = (row.frac + v).clamp(0.0, 1.0); }
+                                    row.level = v.abs().min(1.0);
+                                    if let Some(t) = m.traces.get(&r.full) { row.wave = t.path(patch_map::WAVE_W, patch_map::WAVE_H).into(); row.wstyle = patch_map::WAVE_LINE; }
+                                }
+                            }
+                        }
+                    }
                 }
                 v.push(row);
             }
-            if let Some(sl) = slots.get(m.frow) { ui.set_map_zoom_focus_y(sl.y); ui.set_map_zoom_focus_h(sl.h); ui.set_map_zoom_focus_col(sl.col as i32); }
+            // How tall the page is (set before the focus, so the focused line can be brought into view).
+            ui.set_map_zoom_content_l(page.total);
+            if let Some(sl) = slots.get(m.frow) { ui.set_map_zoom_focus_y(sl.y); ui.set_map_zoom_focus_h(sl.h); ui.set_map_zoom_focus_col(0); }
             m.detail = slots;
             set_model!(ui, get_map_zoom_rows, set_map_zoom_rows, v);
             // The box's first setting (its engine, mode ...) in the header, read from the app itself.
@@ -5543,7 +5784,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         None => ui.set_map_bus_open(false),
     }
     if m.palette.is_some() { f2 = "\u{2014}".into(); f3 = "\u{2014}".into(); }
-    else if m.zoom.is_some() && m.bus.is_none() { f2 = "SETTINGS".into(); f3 = "LINK".into(); }
+    else if m.zoom.is_some() && m.bus.is_none() { f2 = "MORE".into(); f3 = "LINK".into(); }
     ui.set_map_f1(if m.zoom.is_some() && m.palette.is_none() && m.bus.is_none() { "MAP" } else { "BACK" }.into());
     ui.set_map_f2(f2.as_str().into());
     ui.set_map_f3(f3.as_str().into());
@@ -5562,7 +5803,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         else if m.bus.as_ref().is_some_and(|b| b.wired) { "\u{2191}\u{2193} CABLE \u{B7} \u{25C0}\u{25B6} DEPTH \u{B7} SELECT INVERT \u{B7} L1+SELECT REMOVE \u{B7} HOME BACK" }
         else if m.bus.is_some() { "\u{2191}\u{2193} MOVE \u{B7} \u{25C0}\u{25B6} OTHER LIST \u{B7} SELECT TICK \u{B7} L1+SELECT CLEAR \u{B7} HOME BACK" }
         else if m.pinned && m.zoom.is_none() { "ARROWS MOVE \u{B7} SELECT CONNECT HERE \u{B7} L1+SELECT LET GO \u{B7} EDGE: NEXT PATCH" }
-        else if m.zoom.is_some() { "\u{25B2}\u{25BC} PORT \u{B7} SELECT RE-ROUTE \u{B7} \u{25C0} UNLINK \u{B7} \u{25B6} APP \u{B7} L1 R1 BOX \u{B7} BACK MAP" }
+        else if m.zoom.is_some() { "\u{25B2}\u{25BC} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT ROUTE \u{B7} L1+SELECT UNPLUG \u{B7} BACK MAP" }
         else if !cables.is_empty() { "ARROWS MOVE \u{B7} SELECT PORTS \u{B7} BACK WIRES \u{B7} L1 R1 ZOOM \u{B7} EDGE: NEXT PATCH" }
         else { "ARROWS MOVE \u{B7} SELECT PORTS \u{B7} L1 R1 ZOOM \u{B7} STICK CLICK FIT \u{B7} EDGE: NEXT PATCH" }.into());
 }
@@ -5593,6 +5834,8 @@ fn wire_map(ui: &LiveHomeScreen, mapui: &Rc<RefCell<MapUi>>) {
     let m = Rc::clone(mapui); ui.on_map_zoom_back(move || m.borrow_mut().pending.push(MapEvent::Back));
     let m = Rc::clone(mapui); ui.on_map_row_tapped(move |i| m.borrow_mut().pending.push(MapEvent::DRow(i.max(0) as usize)));
     let m = Rc::clone(mapui); ui.on_map_row_held(move |i| m.borrow_mut().pending.push(MapEvent::DHold(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_row_picked(move |i| m.borrow_mut().pending.push(MapEvent::DSelect(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_row_slid(move |i, f| m.borrow_mut().pending.push(MapEvent::DSlide(i.max(0) as usize, f)));
     let m = Rc::clone(mapui); ui.on_map_choice_picked(move |i| m.borrow_mut().pending.push(MapEvent::Choice(i.max(0) as usize)));
     let m = Rc::clone(mapui); ui.on_map_choices_cancel(move || m.borrow_mut().pending.push(MapEvent::Cancel));
     let m = Rc::clone(mapui); ui.on_map_wire_delete(move |i| m.borrow_mut().pending.push(MapEvent::WireDelete(i.max(0) as usize)));
@@ -7509,7 +7752,7 @@ fn main() {
     context.provide(Arc::clone(&io_cards));
     // The Pads node reads the player's hands from here; the timer publishes them.
     let player_bus = context.get::<player_bus::PlayerBus>();
-    let registry = Registry::new(context);
+    let registry = Rc::new(Registry::new(context));
     launcher::install_catalog(manifests.iter().filter(|m| registry.implements(m)).map(|m| (m.name.clone(), m.category.clone(), m.description.clone())));
     let mut apps = registry.build(&manifests);
 
@@ -7523,6 +7766,7 @@ fn main() {
         }
     }
 
+    let instance_host = Rc::new(RefCell::new(instances::Host::new(Rc::clone(&registry), Arc::clone(&engine), manifests.iter().filter(|m| registry.implements(m)).cloned().collect())));
     let apps = Rc::new(RefCell::new(apps));
     // Windows of apps' own, by app index (see PopoutWindow).
     let popouts: Rc<RefCell<std::collections::HashMap<usize, PopoutWindow>>> = Rc::default();
@@ -7599,12 +7843,19 @@ fn main() {
         }
     });
     // Merge touch menu edits into the normal frame so held pads/MIDI remain intact.
-    let pending_parameter = Rc::new(RefCell::new(None::<(usize, i32, i32)>));
+    // A touch names a row of the WHOLE list (`RowTouch`), by the window the screen showed when the finger
+    // went down; touches before the next frame are merged instead of the last one winning.
+    let pending_parameter = Rc::new(RefCell::new(None::<(usize, paramlist::RowTouch)>));
+    let shown_top = Rc::new(std::cell::Cell::new(0i32));
     let parameter_for_callback = Rc::clone(&pending_parameter);
     let active_for_parameters = Rc::clone(&active);
+    let top_for_callback = Rc::clone(&shown_top);
     ui.on_parameter_touched(move |row, delta| {
         if let Some(idx) = *active_for_parameters.borrow() {
-            *parameter_for_callback.borrow_mut() = Some((idx, row, delta));
+            let touch = paramlist::RowTouch::on_screen(top_for_callback.get(), row, delta);
+            let mut slot = parameter_for_callback.borrow_mut();
+            let prev = slot.filter(|(i, _)| *i == idx).map(|(_, t)| t);
+            *slot = Some((idx, paramlist::RowTouch::merge(prev, touch)));
         }
     });
     // A touch on the mixer board, handed to the app through its Input.
@@ -7633,15 +7884,17 @@ fn main() {
         if let (Some(idx), Some(ui)) = (*active_for_scroll.borrow(), ui_weak_scroll.upgrade()) {
             let total = ui.get_menu_total().max(1);
             let target = (f * (total - 1) as f32).round() as i32;
-            *parameter_for_scroll.borrow_mut() = Some((idx, target - ui.get_menu_top(), i32::MIN));
+            *parameter_for_scroll.borrow_mut() = Some((idx, paramlist::RowTouch::select(target)));
         }
     });
     // A touch on a slider row: the value follows the finger (left edge 0, right edge 100).
     let slide: Rc<RefCell<Option<Slide>>> = Rc::new(RefCell::new(None));
     let slide_for_cb = Rc::clone(&slide);
     let active_for_slide = active.clone();
+    let top_for_slide = Rc::clone(&shown_top);
     ui.on_menu_slid(move |row, f| {
         if let Some(idx) = *active_for_slide.borrow() {
+            let row = row + top_for_slide.get();
             let mut s = slide_for_cb.borrow_mut();
             match s.as_mut() {
                 Some(c) if c.idx == idx && c.row == row => { c.target = f; c.stall = 0; }
@@ -7656,7 +7909,7 @@ fn main() {
     ui.on_menu_page_picked(move |n| {
         if let (Some(idx), Some(ui)) = (*active_for_page.borrow(), ui_weak_page.upgrade()) {
             let target = n * ui.get_menu_visible().max(1);
-            *parameter_for_page.borrow_mut() = Some((idx, target - ui.get_menu_top(), i32::MIN));
+            *parameter_for_page.borrow_mut() = Some((idx, paramlist::RowTouch::select(target)));
         }
     });
     // Clicks on a full-screen app's picture (the Grid app's keys).
@@ -7833,8 +8086,10 @@ fn main() {
     let home_tiles_for_timer = Rc::clone(&home_tiles);
     let home_tile_for_timer = Rc::clone(&home_tile);
     let play_for_timer = Rc::clone(&play);
+    let host_for_timer = Rc::clone(&instance_host);
     let mod_for_timer = Rc::clone(&mod_sheet);
     let slide_for_timer = Rc::clone(&slide);
+    let shown_top_for_timer = Rc::clone(&shown_top);
     let gens_for_timer: Rc<RefCell<Vec<GenMod>>> = Rc::new(RefCell::new(Vec::new()));
     let modbus_for_mod = Arc::clone(&modbus);
     let tile_pick_for_timer = Rc::clone(&tile_pick);
@@ -8199,6 +8454,7 @@ fn main() {
             // Home follows the Settings colour wheel (accent + background); only the ink is fixed.
             ui.set_live_ink(slint::Color::from_rgb_u8(237,237,237));
             let names_all:Vec<_>=apps_ref.iter().map(|(n,_)|n.clone()).collect();
+            let listed_n=names_all.iter().filter(|n|launcher::Launcher::listed(n)).count();
             let mut browser=launcher_for_timer.borrow_mut();let mut list=home_list_for_timer.borrow_mut();
             ui.set_home_tiles(home_tiles_for_timer.get());
             let play_view = play_for_timer.borrow().view;
@@ -8210,7 +8466,7 @@ fn main() {
                 match p.view {
                     PlayView::Map => {
                         let mut leave = false;
-                        { let mut m = map_for_timer.borrow_mut(); m.focus = routing_for_timer.borrow().pinned().or(last_instrument_for_timer.get()).and_then(|i| apps_ref.get(i)).map(|(n, _)| n.clone()); map_frame(&ui, &mut m, &p.roles, &mut apps_ref, &wiring, &mut open_app, &mut leave, MapNav { dx, dy: navigation.signum(), press: press1, cancel: press2, l1: ui.get_live_l1_held(), r1: ui.get_live_r1_held(), fit: clicks > 0 }); }
+                        { let mut m = map_for_timer.borrow_mut(); m.focus = routing_for_timer.borrow().pinned().or(last_instrument_for_timer.get()).and_then(|i| apps_ref.get(i)).map(|(n, _)| n.clone()); map_frame(&ui, &mut m, &mut p.roles, &mut apps_ref, Some(&mut *host_for_timer.borrow_mut()), &wiring, &mut open_app, &mut leave, MapNav { dx, dy: navigation.signum(), press: press1, cancel: press2, l1: ui.get_live_l1_held(), r1: ui.get_live_r1_held(), fit: clicks > 0 }); }
                         if leave { p.view = PlayView::Off; }
                     }
                     PlayView::Off => {}
@@ -8236,8 +8492,8 @@ fn main() {
                 home_tile_for_timer.set(sel);
                 let pick = tile_pick_for_timer.take().or(if press1 { Some(sel) } else { None });
                 ui.set_home_tile(sel as i32);
-                ui.set_home_total(names_all.len() as i32);
-                ui.set_hint_text(home_tile_hint(sel, names_all.len()).into());
+                ui.set_home_total(listed_n as i32);
+                ui.set_hint_text(home_tile_hint(sel, listed_n).into());
                 // L1 + click anywhere on Home: the Controls page (device diagram, bindings).
                 if pick.is_none() && press2 {
                     if let Some(idx) = apps_ref.iter().position(|(n, _)| n == "Controller") { apps_ref[idx].1.on_enter(); ui.set_active_app_name(apps_ref[idx].0.as_str().into()); *active_for_timer.borrow_mut() = Some(idx); browser.visit(idx); }
@@ -8265,7 +8521,7 @@ fn main() {
             set_model!(ui, get_home_names, set_home_names, indices[start..end].iter().map(|i|slint::SharedString::from(names_all[*i].as_str())).collect::<Vec<_>>());
             set_model!(ui, get_home_ids, set_home_ids, indices[start..end].iter().map(|i|*i as i32).collect::<Vec<_>>());
             set_model!(ui, get_home_running, set_home_running, indices[start..end].iter().map(|i|apps_ref[*i].1.running()==Some(true)).collect::<Vec<_>>());
-            ui.set_home_category(browser.category as i32);ui.set_home_total(names_all.len() as i32);ui.set_home_count(indices.len() as i32);
+            ui.set_home_category(browser.category as i32);ui.set_home_total(listed_n as i32);ui.set_home_count(indices.len() as i32);
             let name=indices.get(list.selected).map(|i|names_all[*i].as_str()).unwrap_or("");
             ui.set_home_title(name.into());ui.set_home_description(if name.is_empty(){"Open an app to add it to your recent list.".to_string()}else{launcher::description(name)}.into());ui.set_home_family(if name.is_empty(){"WELCOME"}else{launcher::CATEGORIES[launcher::category(name)]}.into());
             }
@@ -8301,10 +8557,12 @@ fn main() {
                 let mut done = false;
                 if let Some(c) = sl.as_mut() {
                     if c.idx != idx { done = true; } else {
-                        let (rows, selected, _, _, _, _) = menu_window(app.as_mut(), wide_menu, visible_rows);
+                        let (rows, _, _, _, top, _) = menu_window(app.as_mut(), wide_menu, visible_rows);
+                        let selected = app.slint_selected();
                         let levels = app.slint_levels(visible_rows);
-                        let r = c.row as usize;
-                        let cur = levels.get(r).copied().flatten().or_else(|| rows.get(r).and_then(|(_, v, g)| if *g { None } else { value_norm(v) }));
+                        let r = (c.row - top as i32).max(0) as usize;
+                        let shape = app.slint_row_shapes().get(c.row.max(0) as usize).and_then(|sh| sh.fraction());
+                        let cur = shape.or_else(|| levels.get(r).copied().flatten()).or_else(|| rows.get(r).and_then(|(_, v, g)| if *g { None } else { value_norm(v) }));
                         match cur {
                             None => done = true,
                             Some(cur) => {
@@ -8327,13 +8585,13 @@ fn main() {
                 }
                 if done { *sl = None; }
             }
-            if let Some((target, row, delta)) = parameter_touch {
+            if let Some((target, touch)) = parameter_touch {
                 if target == idx {
-                    let (_, selected, _, _, _, _) = menu_window(app.as_mut(), wide_menu, visible_rows);
-                    input.navigation_steps += row - selected as i32;
-                    if delta != i32::MIN {
-                        input.knob2 += delta;
-                        input.knob1_press |= delta == 0 && row >= 0; // one tap selects and activates
+                    // The touch names a row of the whole list; walk from where the app's selection is now.
+                    input.navigation_steps += touch.steps_from(app.slint_selected());
+                    if touch.delta != paramlist::TOUCH_SELECT {
+                        input.knob2 += touch.delta;
+                        input.knob1_press |= touch.activate; // one tap selects and activates
                     }
                 }
             }
@@ -8347,26 +8605,46 @@ fn main() {
             let names: Vec<slint::SharedString> = rows.iter().map(|(n, _, _)| n.as_str().into()).collect();
             let values: Vec<slint::SharedString> = rows.iter().map(|(_, v, _)| v.as_str().into()).collect();
             let is_group: Vec<bool> = rows.iter().map(|(_, _, g)| *g).collect();
-            let level_values: Vec<f32> = if levels.is_empty() {
-                // The paged menu draws each value as a bar where the value
-                // states its own scale (0..1, a percent, on/off); anything
-                // else gets no bar rather than a guessed one.
-                if wide_menu { rows.iter().map(|(_, v, g)| if *g { -1.0 } else { value_norm(v).unwrap_or(-1.0) }).collect() } else { vec![-1.0; rows.len()] }
+            // How each shown row is drawn: the app's own shapes (slider with its true fill, toggle, choice,
+            // plain), cut to the window. A list whose shapes do not line up with its rows draws plain.
+            let (kind_values, level_values, count_values): (Vec<i32>, Vec<f32>, Vec<i32>) = if !levels.is_empty() {
+                let l: Vec<f32> = levels.iter().map(|l| l.unwrap_or(-1.0)).collect();
+                (l.iter().map(|v| if *v >= 0.0 { 1 } else { 0 }).collect(), l, vec![0; levels.len()])
             } else {
-                levels.iter().map(|l| l.unwrap_or(-1.0)).collect()
+                // Only the paged full-width menu knows where its window sits in the list; the narrow side lists
+                // (each app windows them its own way) keep drawing without bars.
+                let shapes = if wide_menu { app.slint_row_shapes() } else { Vec::new() };
+                app::shape_models(&shapes, m_top, rows.len())
             };
-            // Keep row gesture targets alive across ordinary live value updates.
-            if !model_matches(&ui.get_row_names(), &names) {
-                set_model!(ui, get_row_names, set_row_names, names);
+            // A finger is down on a row and the window moved under it (the list re-centred on the row it
+            // just changed): rebuilding the rows now would destroy the row being touched, so the window
+            // waits until the finger lifts. Values keep updating while the rows are the same.
+            // (A press that never reports its release, a row destroyed by a page change, lets go after ~3 s.)
+            thread_local! { static HELD_FRAMES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
+            let mut held = ui.get_menu_touching() && !model_matches(&ui.get_row_names(), &names);
+            if held {
+                let n = HELD_FRAMES.with(|h| { h.set(h.get() + 1); h.get() });
+                if n > 100 { ui.set_menu_touching(false); held = false; }
+            } else {
+                HELD_FRAMES.with(|h| h.set(0));
             }
-            set_model!(ui, get_row_values, set_row_values, values);
-            set_model!(ui, get_row_is_group, set_row_is_group, is_group);
-            set_model!(ui, get_row_levels, set_row_levels, level_values);
-            ui.set_selected_row(selected_in_window as i32);
-            ui.set_more_above(more_above);
-            ui.set_more_below(more_below);
-            ui.set_menu_top(m_top as i32);
-            ui.set_menu_total(m_total as i32);
+            if !held {
+                // Keep row gesture targets alive across ordinary live value updates.
+                if !model_matches(&ui.get_row_names(), &names) {
+                    set_model!(ui, get_row_names, set_row_names, names);
+                }
+                set_model!(ui, get_row_values, set_row_values, values);
+                set_model!(ui, get_row_is_group, set_row_is_group, is_group);
+                set_model!(ui, get_row_levels, set_row_levels, level_values);
+                set_model!(ui, get_row_kinds, set_row_kinds, kind_values);
+                set_model!(ui, get_row_counts, set_row_counts, count_values);
+                ui.set_selected_row(selected_in_window as i32);
+                ui.set_more_above(more_above);
+                ui.set_more_below(more_below);
+                ui.set_menu_top(m_top as i32);
+                ui.set_menu_total(m_total as i32);
+                shown_top_for_timer.set(app.slint_selected() as i32 - selected_in_window as i32);
+            }
             ui.set_menu_visible(visible_rows as i32);
             ui.set_transport_label(match app.running() {
                 Some(true) => "RUNNING".into(),

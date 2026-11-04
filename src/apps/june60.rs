@@ -206,7 +206,8 @@ struct Shared {
     output: Arc<Mutex<Vec<f32>>>,
     peak: AtomicF32,
     voices: AtomicUsize,
-    /// V/Oct: pitch CV added to every voice (its Level is the existing "Level" input).
+    /// V/Oct: pitch CV added to every voice. Trig: plays the last key (middle C if none) while high.
+    /// Its Level is the existing additive "Level" input (the VCA knob's CV), not a gain jack.
     jacks: crate::modbus::ModuleJacks,
 }
 
@@ -661,6 +662,8 @@ struct Processor {
     notes: Arc<NoteQueue>,
     engine: Engine,
     master_prev: f32,
+    jacks: crate::modbus::ModuleJacks,
+    trig: crate::modbus::TrigNote,
 }
 
 impl AudioProcessor for Processor {
@@ -671,11 +674,20 @@ impl AudioProcessor for Processor {
         }
         self.engine.sr = rate;
         let patch = Patch::read(&self.p);
+        let fired = self.jacks.poll_trig();
         while let Some(e) = self.notes.pop() {
             if e.velocity > 0 {
+                self.trig.played(e.note);
                 self.engine.note_on(e.note, &patch);
             } else {
                 self.engine.note_off(e.note, &patch);
+            }
+        }
+        // The engine bends every voice by V/Oct itself (`patch.voct_st`), so the edge carries no offset.
+        for ev in self.trig.step(&self.jacks, fired, 0.0).into_iter().flatten() {
+            match ev {
+                crate::modbus::NoteEdge::On(n) => self.engine.note_on(n, &patch),
+                crate::modbus::NoteEdge::Off(n) => self.engine.note_off(n, &patch),
             }
         }
         let block = Block::new(&patch, rate);
@@ -757,7 +769,7 @@ impl June60App {
         let (mix_level, ext_mix_level) = mixer.register(APP_NAME, &mods);
         let cv: [Arc<AtomicF32>; 8] = std::array::from_fn(|i| mods.register(format!("{APP_NAME}: {}", CV_NAMES[i])));
         let mut app = Self {
-            p: Arc::new(Shared { vals: std::array::from_fn(|i| AtomicF32::new(CTLS[i].default)), cv, mix_level, ext_mix_level, output, peak: AtomicF32::new(0.0), voices: AtomicUsize::new(0), jacks: crate::modbus::ModuleJacks::register(&mods, APP_NAME, crate::modbus::jack::VOCT) }),
+            p: Arc::new(Shared { vals: std::array::from_fn(|i| AtomicF32::new(CTLS[i].default)), cv, mix_level, ext_mix_level, output, peak: AtomicF32::new(0.0), voices: AtomicUsize::new(0), jacks: crate::modbus::ModuleJacks::register(&mods, APP_NAME, crate::modbus::jack::VOCT | crate::modbus::jack::TRIG) }),
             list: ParamList::new(),
             nav,
             sensitivity,
@@ -1076,6 +1088,12 @@ impl App for June60App {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        kit::restore_in(self, saved)
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> { Some(self.instrument_settings()) }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         kit::adjust_in(self, index, delta)
@@ -1146,6 +1164,13 @@ impl App for June60App {
             ..Default::default()
         })
     }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+    }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        let rows: Vec<(String, String, bool)> = self.instrument_settings().into_iter().map(|x| (x.label, x.value, false)).collect();
+        crate::app::play_kit::shapes_of(self, &rows)
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()
     }
@@ -1157,7 +1182,7 @@ impl App for June60App {
             return None;
         }
         self.taken = true;
-        Some(Box::new(Processor { p: Arc::clone(&self.p), notes: Arc::clone(&self.keys.queue), engine: Engine::new(), master_prev: 0.0 }))
+        Some(Box::new(Processor { p: Arc::clone(&self.p), notes: Arc::clone(&self.keys.queue), engine: Engine::new(), master_prev: 0.0, jacks: self.p.jacks.clone(), trig: crate::modbus::TrigNote::new() }))
     }
 }
 
@@ -1381,5 +1406,24 @@ mod jack_tests {
         };
         let (base, up) = (pitch_with(0.0), pitch_with(0.2));
         assert!((up / base - 2.0).abs() < 0.1, "+1 V is an octave: {base} -> {up}");
+    }
+
+    #[test]
+    fn trig_plays_a_held_note_and_ends_with_the_gate() {
+        let modbus = Arc::new(ModBus::new());
+        let mut a = June60App::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+        let mut p = a.audio_processor().unwrap();
+        a.tick(&Input::default());
+        let quiet = crate::modbus::jack_test_util::rms(&render(&mut p, 20));
+        modbus.cv_write("June-60: Trig", 1.0);
+        render(&mut p, 2);
+        modbus.cv_write("June-60: Trig", 1.0);
+        let held = crate::modbus::jack_test_util::rms(&render(&mut p, 30));
+        assert!(quiet < 1e-4 && held > 5e-3, "a high Trig plays a note: {quiet} -> {held}");
+        modbus.cv_write("June-60: Trig", 0.0);
+        render(&mut p, 120);
+        modbus.cv_write("June-60: Trig", 0.0);
+        let after = crate::modbus::jack_test_util::rms(&render(&mut p, 30));
+        assert!(after < held * 0.1, "the gate falling releases it: {held} -> {after}");
     }
 }

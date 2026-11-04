@@ -218,8 +218,22 @@ impl App for Tempo {
         self.draw(&mut fb);
         kit::screen_extra(&fb)
     }
+    fn slint_selected(&self) -> usize {
+        self.row
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         ROWS.iter().map(|r| (Tempo::label(*r).to_string(), self.value(*r), false)).collect()
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape;
+        ROWS.iter().map(|r| match r {
+            Row::Tempo => RowShape::slider(self.clock.bpm(), crate::clock::MIN_BPM, crate::clock::MAX_BPM),
+            Row::Source => RowShape::Choice((self.clock.source() != Source::Internal) as usize, 2),
+            Row::SendClock => RowShape::Toggle(self.clock.send_midi.load(Ordering::Relaxed)),
+            Row::Meter => RowShape::slider(self.clock.bar_beats() as f32, 1.0, 12.0),
+            Row::Click => RowShape::choice(self.s.click.load(Ordering::Relaxed) as usize, 3),
+            Row::ClickLevel => RowShape::Slider(self.s.click_level.get().clamp(0.0, 1.0)),
+        }).collect()
     }
     fn running(&self) -> Option<bool> {
         Some(self.clock.running())

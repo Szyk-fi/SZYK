@@ -1170,6 +1170,8 @@ pub struct BloomApp {
     /// sending ends go to the audio thread with the processor.
     note_routes: Vec<NoteRoute>,
     note_outs: Option<Vec<NoteOut>>,
+    /// `V/Oct Out`, `Gate Out`, `Trig Out`: the notes of all eight shapes as cables.
+    cv_plan: Option<crate::note_bus::NoteCvPlan>,
     /// For the names of the audio sources a shape can gate.
     audio_bus: Arc<AudioBus>,
 }
@@ -1257,8 +1259,15 @@ impl BloomApp {
             modbus,
             note_routes,
             note_outs: Some(note_outs),
+            cv_plan: None,
             audio_bus: Arc::clone(&audio_bus),
         }
+    }
+
+    /// Gives it `V/Oct Out`, `Gate Out` and `Trig Out` (declared by `create`).
+    pub fn with_cv(mut self, plan: crate::note_bus::NoteCvPlan) -> Self {
+        self.cv_plan = Some(plan);
+        self
     }
 
     /// Lets Anemone play other apps (see note_bus.rs).
@@ -2264,6 +2273,12 @@ impl App for BloomApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        crate::app::play_kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        crate::app::play_kit::restore_in(self, saved)
+    }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
     }
@@ -2400,14 +2415,17 @@ impl App for BloomApp {
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
+        let notes: [NoteOut; NUM_SHAPES] = {
+            let mut outs = self.note_outs.take().unwrap_or_default().into_iter();
+            std::array::from_fn(|_| outs.next().unwrap_or_else(NoteOut::detached))
+        };
+        let cv = self.cv_plan.as_ref().and_then(|plan| plan.follow(notes.iter().map(|n| n.tap_handle()).collect()));
         Some(Box::new(BloomProcessor {
             params: Arc::clone(&self.params),
             shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)),
             mono_buf: Vec::new(),
-            notes: {
-                let mut outs = self.note_outs.take().unwrap_or_default().into_iter();
-                std::array::from_fn(|_| outs.next().unwrap_or_else(NoteOut::detached))
-            },
+            notes,
+            cv,
             modbus: Arc::clone(&self.modbus),
             gate_left: 0.0,
             pitch: 0.0,
@@ -2638,6 +2656,8 @@ struct BloomProcessor {
     mono_buf: Vec<f32>,
     /// One sending end per shape.
     notes: [NoteOut; NUM_SHAPES],
+    /// Follows `notes` for the CV outputs.
+    cv: Option<crate::note_bus::NoteCv>,
     modbus: Arc<ModBus>,
     /// Seconds the Gate CV stays high.
     gate_left: f32,
@@ -2763,6 +2783,10 @@ impl AudioProcessor for BloomProcessor {
                             let velocity = vmin + rt.next_rand01() * (vmax - vmin);
                             // Own voices, another app, or nothing but the CVs.
                             let gate_s = 0.05 + sp.decay.get() * 0.95;
+                            if !self.notes[s].external() {
+                                // Played on its own voices (or nowhere): the CV outputs still follow it.
+                                self.notes[s].mirror_trigger(note.clamp(0.0, 127.0) as u8, (velocity * 127.0).clamp(1.0, 127.0) as u8, (gate_s * sample_rate) as u32);
+                            }
                             if self.notes[s].internal() {
                                 rt.trigger_note(note, velocity);
                             } else if self.notes[s].external() {
@@ -2853,6 +2877,9 @@ impl AudioProcessor for BloomProcessor {
         for n in self.notes.iter_mut() {
             n.advance(frames as u32);
         }
+        if let Some(cv) = self.cv.as_mut() {
+            cv.process(frames, sample_rate);
+        }
         let gate = if self.gate_left > 0.0 { 1.0 } else { 0.0 };
         self.gate_left = (self.gate_left - dt).max(0.0);
         for (route, v) in [(self.params.gate_cv.load(Ordering::Relaxed), gate), (self.params.pitch_cv.load(Ordering::Relaxed), self.pitch)] {
@@ -2899,7 +2926,7 @@ mod tests {
         params.shapes[0].running.store(true, Ordering::Relaxed);
         params.shapes[0].speed_hz.set(2.0); // fast, so the test doesn't need many blocks
 
-        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new() };
+        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new() };
 
         let dot0_start = params.shapes[0].dot_phases[0].get();
         let gen_start = proc.shapes[0].voice_gen;
@@ -3002,7 +3029,7 @@ mod tests {
             params.shapes[s].vel_max.set(1.0);
         }
 
-        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new() };
+        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new() };
 
         for s in 0..NUM_SHAPES {
             for _ in 0..NUM_VOICES {
@@ -3164,7 +3191,7 @@ mod tests {
             params.shapes[0].running.store(true, Ordering::Relaxed);
             params.shapes[0].speed_hz.set(4.0);
             params.shapes[0].octave_transpose.store(octave_transpose_index, Ordering::Relaxed);
-            let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new() };
+            let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new() };
             let mut buffer = vec![0.0f32; 512 * 2];
             for _ in 0..400 {
                 proc.process(&mut buffer, 2, 48000.0);
@@ -3200,7 +3227,7 @@ mod tests {
         params.shapes[0].octave_range.store(MAX_OCTAVE_RANGE, Ordering::Relaxed); // wide native range
         params.shapes[0].min_note.store(60, Ordering::Relaxed);
         params.shapes[0].max_note.store(61, Ordering::Relaxed); // deliberately narrow
-        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new() };
+        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new() };
 
         let mut buffer = vec![0.0f32; 512 * 2];
         let mut saw_a_trigger = false;
@@ -3237,7 +3264,7 @@ mod tests {
         params.shapes[0].outer.store(2, Ordering::Relaxed);
         params.shapes[0].outer_octave[0].store(0, Ordering::Relaxed);
         params.shapes[0].outer_octave[1].store(2, Ordering::Relaxed); // +2 octaves = +24 semitones
-        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new() };
+        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new() };
 
         let mut notes_by_outer: [Vec<f32>; 2] = [Vec::new(), Vec::new()];
         let mut buffer = vec![0.0f32; 512 * 2];
@@ -3438,7 +3465,7 @@ mod tests {
     #[test]
     fn every_pattern_applies_and_runs_without_panicking() {
         let mut app = new_app();
-        let mut proc = BloomProcessor { params: Arc::clone(&app.params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new() };
+        let mut proc = BloomProcessor { params: Arc::clone(&app.params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new() };
         let mut buffer = vec![0.0f32; 128 * 2];
         for idx in 0..PATTERN_PRESETS.len() {
             app.apply_pattern(0, idx);
@@ -3590,7 +3617,7 @@ mod tests {
         let mut app = BloomApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)), Arc::new(ModBus::new()), Arc::clone(&audio), Arc::new(MixerBus::new()));
         app.edit(Selection::GateSource(0), 1);
         app.params.shapes[0].decay.set(0.0);
-        let mut proc = BloomProcessor { params: Arc::clone(&app.params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: Some(Arc::clone(&audio)), gate_mix: Vec::new(), gate_scratch: Vec::new() };
+        let mut proc = BloomProcessor { params: Arc::clone(&app.params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: Some(Arc::clone(&audio)), gate_mix: Vec::new(), gate_scratch: Vec::new() };
         let mut buf = vec![0.0f32; 1024];
         let mut block = |proc: &mut BloomProcessor| {
             *source.lock().unwrap() = vec![0.5; 512];
@@ -3623,7 +3650,7 @@ mod tests {
         let audio = Arc::new(AudioBus::new());
         let app = BloomApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)), Arc::new(ModBus::new()), Arc::clone(&audio), Arc::new(MixerBus::new()));
         app.params.shapes[0].gate_src.store(9, Ordering::Relaxed); // no such source
-        let mut proc = BloomProcessor { params: Arc::clone(&app.params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: Some(Arc::clone(&audio)), gate_mix: Vec::new(), gate_scratch: Vec::new() };
+        let mut proc = BloomProcessor { params: Arc::clone(&app.params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: Some(Arc::clone(&audio)), gate_mix: Vec::new(), gate_scratch: Vec::new() };
         proc.shapes[0].gate_hold = 1.0;
         let mut buf = vec![0.0f32; 1024];
         proc.process(&mut buf, 2, 48_000.0);
@@ -3636,5 +3663,7 @@ mod tests {
 /// registry.rs) -- the one entry point the app registry needs, so this
 /// file can be dropped in or removed without editing anything else.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
-    Box::new(BloomApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).with_notes(ctx.try_get()))
+    let modbus: Arc<ModBus> = ctx.get();
+    let plan = crate::note_bus::NoteCvPlan::declare(&modbus, "bloom", "Anemone");
+    Box::new(BloomApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).with_notes(ctx.try_get()).with_cv(plan))
 }

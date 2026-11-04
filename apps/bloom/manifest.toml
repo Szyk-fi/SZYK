@@ -48,3 +48,9 @@ mod_inputs = [
     "Anemone 8: Dot Angle",
     "Anemone 8: Ring Rotation",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Anemone: V/Oct Out",
+    "Anemone: Gate Out",
+    "Anemone: Trig Out",
+]

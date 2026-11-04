@@ -24,6 +24,14 @@ export component ParamListColumn inherits Rectangle {
     // sentinel is the simplest way to make this genuinely optional
     // without a second parallel bool array.
     in property <[float]> row-levels: [];
+    // How each row's indicator is drawn: 0 none (a name, an action, a readout), 1 slider (its fill is
+    // `row-levels`), 2 on/off, 3 pick from `row-counts` items (the lit one is `row-levels` * (count - 1)).
+    // Left empty, a row with a level is a slider and the rest draw none: every caller that predates the kinds.
+    in property <[int]> row-kinds: [];
+    in property <[int]> row-counts: [];
+    // True while a finger is down on a row: the owner holds the row list still until it lifts, so the row
+    // being touched is never rebuilt under the finger.
+    in-out property <bool> touching: false;
     in property <int> selected-row: 0;
     in property <bool> more-above: false;
     in property <bool> more-below: false;
@@ -92,6 +100,9 @@ export component ParamListColumn inherits Rectangle {
             property <bool> selected: i == root.selected-row;
             property <bool> group: i < root.row-is-group.length && root.row-is-group[i];
             property <float> level: i < root.row-levels.length ? root.row-levels[i] : -1;
+            property <int> kind: i < root.row-kinds.length ? root.row-kinds[i] : (row.level >= 0 ? 1 : 0);
+            property <int> count: i < root.row-counts.length ? max(root.row-counts[i], 2) : 2;
+            property <int> lit: round(max(0, min(1, row.level)) * (row.count - 1));
             height: row.group ? 30px : (root.wide ? 58px : 44px);
             background: transparent;
             Rectangle {visible:row.selected&&!row.group&&!root.wide;x:0px;y:8px;width:3px;height:28px;border-radius:1.5px;background:root.accent;}
@@ -117,17 +128,29 @@ export component ParamListColumn inherits Rectangle {
                 }
                 Rectangle {
                     x: 12px; y: 40px; width: parent.width - 24px; height: 6px; border-radius: 3px;
-                    background: root.ink.with-alpha(0.14);
-                    if row.level >= 0 : Rectangle {
+                    background: (row.kind == 2 || (row.kind == 3 && row.count <= 24)) ? transparent : root.ink.with-alpha(0.14);
+                    if row.kind == 1 : Rectangle {
                         x: 0; width: parent.width * max(0, min(1, row.level)); height: 6px; border-radius: 3px;
                         background: row.selected ? root.accent : root.ink;
                     }
-                    if row.level >= 0 && row.selected : Rectangle {
+                    if row.kind == 1 && row.selected : Rectangle {
                         x: parent.width * max(0, min(1, row.level)) - 7px; y: -4px; width: 14px; height: 14px; border-radius: 7px;
                         background: root.accent;
                     }
-                    // A stepped or named value has no scale to draw: a tick where it sits.
-                    if row.level < 0 : Rectangle { x: 0; width: 100%; height: 6px; border-radius: 3px; background: root.ink.with-alpha(row.selected ? 0.3 : 0.14); }
+                    // On/off and a pick from a short list: one segment per item, the chosen one lit.
+                    if row.kind == 2 || (row.kind == 3 && row.count <= 24) : Rectangle {
+                        for seg in row.count : Rectangle {
+                            x: seg * (parent.width / row.count); width: parent.width / row.count - 3px; height: 6px; border-radius: 3px;
+                            background: seg == row.lit ? (row.selected ? root.accent : root.ink) : root.ink.with-alpha(row.selected ? 0.3 : 0.14);
+                        }
+                    }
+                    // A long list of items: a marker where the chosen one sits.
+                    if row.kind == 3 && row.count > 24 : Rectangle {
+                        x: parent.width * max(0, min(1, row.level)) - 3px; y: -3px; width: 6px; height: 12px; border-radius: 3px;
+                        background: row.selected ? root.accent : root.ink;
+                    }
+                    // Text, an action or a readout has no scale to draw: a dim track.
+                    if row.kind == 0 : Rectangle { x: 0; width: 100%; height: 6px; border-radius: 3px; background: root.ink.with-alpha(row.selected ? 0.3 : 0.14); }
                 }
             }
             if root.wide && row.group : HorizontalLayout {
@@ -164,9 +187,9 @@ export component ParamListColumn inherits Rectangle {
             TouchArea {
                 width: root.wide ? parent.width : parent.width - 92px;
                 property <length> last-y; property <length> last-x; property <bool> dragged: false; property <bool> armed: false;
-                pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; self.armed = row.selected; if root.wide && row.level >= 0 && !row.group && row.selected { self.dragged = true; root.row-slid(i, max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px)))); } } }
+                pointer-event(e) => { if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.touching = false; } if e.kind == PointerEventKind.down { root.touching = true; self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; self.armed = row.selected; if root.wide && row.kind == 1 && !row.group && row.selected { self.dragged = true; root.row-slid(i, max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px)))); } } }
                 moved => {
-                    if root.wide && row.level >= 0 && !row.group {
+                    if root.wide && row.kind == 1 && !row.group {
                         // First tap only selects; once selected, a scaled value is a real slider: the touch is the value.
                         if self.pressed && self.armed { self.dragged = true; root.row-slid(i, max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px)))); }
                     } else if root.wide {
@@ -186,7 +209,7 @@ export component ParamListColumn inherits Rectangle {
                 Text { text: delta < 0 ? "−" : "+"; color: root.accent; font-size: 22px; horizontal-alignment: center; vertical-alignment: center; }
                 TouchArea { clicked => { root.row-adjusted(i, delta); } }
             }
-            if row.level >= 0 && !root.wide : Rectangle {
+            if row.kind == 1 && !root.wide : Rectangle {
                 x: 8px; y: parent.height - 2px;
                 width: (parent.width - 16px) * max(0, min(1, row.level)); height: 2px;
                 background: root.accent;

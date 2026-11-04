@@ -20,3 +20,9 @@ mod_inputs = [
     "Orbit: Trig",
     "Orbit: Level",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Orbit: V/Oct Out",
+    "Orbit: Gate Out",
+    "Orbit: Trig Out",
+]

@@ -149,6 +149,8 @@ impl App for LazyApp {
         self.ensure().controller_select(index);
     }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> { self.instance.as_ref().map_or_else(Vec::new, |a| a.instrument_settings()) }
+    fn instance_params(&self) -> Vec<crate::app::Param> { self.instance.as_ref().map_or_else(Vec::new, |a| a.instance_params()) }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) { self.ensure().restore_params(saved); self.wake(); }
     fn adjust_setting(&mut self, index: usize, delta: i32) { self.ensure().adjust_setting(index, delta); self.wake(); }
     fn play_surface(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.play_surface()) }
     fn owns_shoulders(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.owns_shoulders()) }
@@ -191,6 +193,8 @@ impl App for LazyApp {
     fn grid_led_overlay(&self) -> [PadColor;16] { self.instance.as_ref().map_or([PadColor::Off;16], |a| a.grid_led_overlay()) }
     fn slint_rows(&self) -> Vec<(String,String,bool)> { self.instance.as_ref().map_or_else(Vec::new, |a| a.slint_rows()) }
     fn slint_selected(&self) -> usize { self.instance.as_ref().map_or(0, |a| a.slint_selected()) }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> { self.instance.as_ref().map_or_else(Vec::new, |a| a.setting_shapes()) }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> { self.instance.as_ref().map_or_else(Vec::new, |a| a.slint_row_shapes()) }
     fn slint_windowed_rows(&mut self, n:usize) -> (Vec<(String,String,bool)>,usize,bool,bool) { self.ensure().slint_windowed_rows(n) }
     fn slint_levels(&mut self, n:usize) -> Vec<Option<f32>> { self.ensure().slint_levels(n) }
     fn slint_scale_info(&self) -> Option<crate::app::music_scales::ScaleInfo> { self.instance.as_ref().and_then(|a| a.slint_scale_info()) }

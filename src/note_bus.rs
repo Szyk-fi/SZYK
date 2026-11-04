@@ -38,7 +38,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 /// Instrument slots. Fixed, so the audio thread can index without locks.
-pub const MAX_INSTRUMENTS: usize = 96;
+pub const MAX_INSTRUMENTS: usize = 192;
 /// Route: the source plays its own built-in voices.
 pub const INTERNAL: usize = usize::MAX;
 /// Route: the source plays nothing (it may still send CV/gates).
@@ -91,6 +91,14 @@ impl NoteInbox {
     /// cable for each one. Read-only; the audio thread is not touched.
     pub fn strike_total(&self) -> u32 {
         self.notes.iter().fold(0u32, |a, n| a.wrapping_add(n.load(Ordering::Relaxed) >> 16))
+    }
+
+    /// Forgets everything (the instrument went away).
+    pub fn clear(&self) {
+        for n in &self.notes {
+            n.store(0, Ordering::Relaxed);
+        }
+        self.last_use.store(0, Ordering::Relaxed);
     }
 
     /// Any note held right now.
@@ -164,6 +172,8 @@ struct InstrumentMeta {
     name: String,
     owner: String,
     claimed: bool,
+    /// Handed back (`release_owner`): no name, never offered as a route, reused by the next declared.
+    dead: bool,
 }
 
 struct SourceMeta {
@@ -199,16 +209,68 @@ impl NoteBus {
     /// Declares an installed app's instrument before the app exists, so
     /// sources can pick it. Returns its slot. Idempotent per name.
     pub fn declare_instrument(&self, owner: &str, name: &str) -> Option<usize> {
+        // A copy of an app (util::instance) declares under its own name and owner.
+        let name = crate::util::instance::rename_reg(name);
+        let name = name.as_str();
+        let owner = crate::util::instance::owner_or(owner);
         let mut list = self.instruments.lock().unwrap();
         if let Some(i) = list.iter().position(|m| m.name == name) {
+            return Some(i);
+        }
+        if let Some(i) = list.iter().position(|m| m.dead) {
+            list[i] = InstrumentMeta { name: name.into(), owner, claimed: false, dead: false };
             return Some(i);
         }
         if list.len() >= MAX_INSTRUMENTS {
             eprintln!("notes: no slot left for instrument {name:?}");
             return None;
         }
-        list.push(InstrumentMeta { name: name.into(), owner: owner.into(), claimed: false });
+        list.push(InstrumentMeta { name: name.into(), owner, claimed: false, dead: false });
         Some(list.len() - 1)
+    }
+
+    /// Hands back what `owner` (a copy of an app going away) made: its instrument slots (any source still
+    /// routed to one is set to play nothing), its note sources and their taps (`name` is the copy's display
+    /// name). Returns (instruments, sources) freed.
+    pub fn release_owner(&self, owner: &str, name: &str) -> (usize, usize) {
+        if owner.is_empty() {
+            return (0, 0);
+        }
+        let mut freed = Vec::new();
+        {
+            let mut list = self.instruments.lock().unwrap();
+            for (i, m) in list.iter_mut().enumerate() {
+                if m.owner == owner && !m.dead {
+                    *m = InstrumentMeta { name: String::new(), owner: String::new(), claimed: false, dead: true };
+                    self.inboxes[i].clear();
+                    *self.ports[i].rows.lock().unwrap() = Vec::new();
+                    self.ports[i].edits.lock().unwrap().clear();
+                    self.ports[i].asked.store(0, Ordering::Relaxed);
+                    freed.push(i);
+                }
+            }
+            while list.last().is_some_and(|m| m.dead) {
+                list.pop();
+            }
+        }
+        let mut sources = self.sources.lock().unwrap();
+        for s in sources.iter() {
+            if freed.contains(&s.route.load(Ordering::Relaxed)) {
+                s.route.store(NONE, Ordering::Relaxed);
+            }
+        }
+        let before = sources.len();
+        let gone: Vec<String> = sources.iter().filter(|s| s.owner == owner).map(|s| s.name.clone()).collect();
+        sources.retain(|s| s.owner != owner);
+        let n = before - sources.len();
+        drop(sources);
+        self.taps.lock().unwrap().retain(|(k, _)| k != name && !gone.contains(k));
+        (freed.len(), n)
+    }
+
+    /// (instruments, sources, taps) that exist, for leak tests.
+    pub fn live_counts(&self) -> (usize, usize, usize) {
+        (self.instruments.lock().unwrap().iter().filter(|m| !m.dead).count(), self.sources.lock().unwrap().len(), self.taps.lock().unwrap().len())
     }
 
     /// An instrument's inbox (declaring it if it wasn't). For apps and
@@ -235,6 +297,7 @@ impl NoteBus {
 
     /// The slot of an instrument by name.
     pub fn instrument_index(&self, name: &str) -> Option<usize> {
+        let name = crate::util::instance::rename(name);
         self.instruments.lock().unwrap().iter().position(|m| m.name == name)
     }
 
@@ -249,7 +312,7 @@ impl NoteBus {
 
     /// (slot, name, owner app id) of every instrument, in slot order.
     pub fn instruments(&self) -> Vec<(usize, String, String)> {
-        self.instruments.lock().unwrap().iter().enumerate().map(|(i, m)| (i, m.name.clone(), m.owner.clone())).collect()
+        self.instruments.lock().unwrap().iter().enumerate().filter(|(_, m)| !m.dead).map(|(i, m)| (i, m.name.clone(), m.owner.clone())).collect()
     }
 
     /// The slots of the instruments owned by app `owner`.
@@ -308,6 +371,10 @@ impl NoteBus {
     /// Declares a note output before its app exists, so routing UIs can
     /// list it. Routes start at `INTERNAL`.
     pub fn declare_source(&self, owner: &str, name: &str) {
+        let name = crate::util::instance::rename_reg(name);
+        let name = name.as_str();
+        let owner = crate::util::instance::owner_or(owner);
+        let owner = owner.as_str();
         let mut list = self.sources.lock().unwrap();
         if !list.iter().any(|s| s.name == name) {
             list.push(SourceMeta { name: name.into(), owner: owner.into(), route: Arc::new(AtomicUsize::new(INTERNAL)), claimed: false, has_internal: true });
@@ -323,6 +390,8 @@ impl NoteBus {
     /// As `register_source`, with the route a newly made source starts on
     /// (an app with no voices of its own starts on `NONE`).
     pub fn register_source_routed(&self, name: &str, initial: usize) -> NoteOut {
+        let name = crate::util::instance::rename_reg(name);
+        let name = name.as_str();
         let mut list = self.sources.lock().unwrap();
         let route = match list.iter_mut().find(|s| s.name == name) {
             Some(s) => {
@@ -335,7 +404,7 @@ impl NoteBus {
             }
             None => {
                 let route = Arc::new(AtomicUsize::new(initial));
-                list.push(SourceMeta { name: name.into(), owner: String::new(), route: Arc::clone(&route), claimed: true, has_internal: initial == INTERNAL });
+                list.push(SourceMeta { name: name.into(), owner: crate::util::instance::owner().unwrap_or_default(), route: Arc::clone(&route), claimed: true, has_internal: initial == INTERNAL });
                 route
             }
         };
@@ -378,7 +447,7 @@ impl NoteBus {
         }
         choices.push(NONE);
         for (i, m) in self.instruments.lock().unwrap().iter().enumerate() {
-            if m.owner != self_owner || self_owner.is_empty() {
+            if !m.dead && (m.owner != self_owner || self_owner.is_empty()) {
                 choices.push(i);
             }
         }
@@ -622,6 +691,120 @@ impl NoteOut {
     /// Whether it holds anything right now.
     pub fn holding(&self) -> bool {
         self.held.iter().any(|h| *h > 0)
+    }
+
+    /// A note that ends by itself, shown ONLY on the tap (`NoteBus::tap`): no instrument gets it. For an
+    /// app that plays a note on its own voices but still has to tell the CV outputs (`NoteCv`) about it.
+    /// `advance` ends it, like `trigger`.
+    pub fn mirror_trigger(&mut self, note: u8, velocity: u8, gate_samples: u32) {
+        let n = note.min(127) as usize;
+        let Some(tap) = self.tap.clone() else { return };
+        if self.timers[n] > 0 {
+            self.note_off(n as u8);
+        }
+        tap.note_on(n as u8, velocity);
+        self.tap_held[n] = self.tap_held[n].saturating_add(1);
+        self.timers[n] = gate_samples.max(1);
+    }
+
+    /// `mirror_trigger` for a note held until `note_off` (a key held on the app's own voices).
+    pub fn mirror_on(&mut self, note: u8, velocity: u8) {
+        let n = note.min(127) as usize;
+        if let Some(tap) = self.tap.as_ref() {
+            tap.note_on(n as u8, velocity);
+            self.tap_held[n] = self.tap_held[n].saturating_add(1);
+        }
+    }
+
+    /// The tap this output feeds (what `NoteCv` follows).
+    pub fn tap_handle(&self) -> Option<Arc<NoteInbox>> {
+        self.tap.clone()
+    }
+}
+
+/// `V/Oct Out`, `Gate Out` and `Trig Out` for an app that makes notes: the same three signals a
+/// Eurorack keyboard or sequencer has, on the ModBus, so the notes an app plays can also drive a
+/// V/Oct input, an ADSR's gate or a trigger input with cables. They follow the notes the app sends
+/// (its `NoteOut`'s tap), whether it plays them on its own voices, sends them to an instrument or to
+/// nowhere. Mono, last note wins: V/Oct holds the last pitch (0 = middle C, 1.0 = 60 semitones, the
+/// same as `ModuleJacks` and Pads), Gate is high while any note is held, Trig is a 15 ms pulse on a
+/// fresh gate edge. Written once per audio block with atomics only.
+pub const CV_OUT_NAMES: [&str; 3] = ["V/Oct Out", "Gate Out", "Trig Out"];
+const CV_TRIG_SECONDS: f32 = 0.015;
+
+/// What the constructor declares (so the outputs are on the map before the app has ever run).
+#[derive(Clone)]
+pub struct NoteCvPlan {
+    modbus: Arc<crate::modbus::ModBus>,
+    src: [usize; 3],
+}
+
+impl NoteCvPlan {
+    /// Declares `"{app}: V/Oct Out"`, `"Gate Out"`, `"Trig Out"` for installed app `owner`.
+    pub fn declare(modbus: &Arc<crate::modbus::ModBus>, owner: &str, app: &str) -> NoteCvPlan {
+        let src = std::array::from_fn(|i| modbus.declare_source(owner, &format!("{app}: {}", CV_OUT_NAMES[i])).unwrap_or(usize::MAX));
+        NoteCvPlan { modbus: Arc::clone(modbus), src }
+    }
+
+    /// The audio-thread half, following these note outputs' taps. `None` when there is nothing to follow.
+    pub fn follow(&self, taps: Vec<Option<Arc<NoteInbox>>>) -> Option<NoteCv> {
+        let taps: Vec<_> = taps.into_iter().flatten().map(|t| (t, NoteView::default())).collect();
+        (!taps.is_empty()).then(|| NoteCv { modbus: Arc::clone(&self.modbus), src: self.src, taps, stamp: [0; 128], prev: [false; 128], clock: 0, last: 60, gate_prev: false, trig_blocks: 0 })
+    }
+}
+
+pub struct NoteCv {
+    modbus: Arc<crate::modbus::ModBus>,
+    src: [usize; 3],
+    taps: Vec<(Arc<NoteInbox>, NoteView)>,
+    stamp: [u32; 128],
+    prev: [bool; 128],
+    clock: u32,
+    last: u8,
+    gate_prev: bool,
+    trig_blocks: u32,
+}
+
+impl NoteCv {
+    /// Once per audio block of `frames` at `rate`.
+    pub fn process(&mut self, frames: usize, rate: f32) {
+        let dt = frames.max(1) as f32 / rate.max(1.0);
+        let mut held = [false; 128];
+        for (inbox, view) in self.taps.iter_mut() {
+            inbox.poll(view);
+            for (h, k) in held.iter_mut().zip(view.keys.iter()) {
+                *h |= *k > 0;
+            }
+        }
+        // Last note priority: the newest held note wins, releasing it falls back to the newest still held.
+        let mut newest: Option<usize> = None;
+        let mut any = false;
+        for n in 0..128 {
+            if held[n] {
+                any = true;
+                if !self.prev[n] {
+                    self.clock += 1;
+                    self.stamp[n] = self.clock;
+                }
+                if newest.is_none_or(|m| self.stamp[n] > self.stamp[m]) {
+                    newest = Some(n);
+                }
+            }
+            self.prev[n] = held[n];
+        }
+        if let Some(n) = newest {
+            self.last = n as u8;
+        }
+        if any && !self.gate_prev {
+            self.trig_blocks = ((CV_TRIG_SECONDS / dt).ceil() as u32).max(2);
+        }
+        self.gate_prev = any;
+        let trig = self.trig_blocks > 0;
+        self.trig_blocks = self.trig_blocks.saturating_sub(1);
+        let on = |b: bool| if b { 1.0 } else { 0.0 };
+        self.modbus.set_source(self.src[0], (self.last as f32 - 60.0) / crate::modbus::VOCT_SEMITONES_PER_UNIT);
+        self.modbus.set_source(self.src[1], on(any));
+        self.modbus.set_source(self.src[2], on(trig));
     }
 }
 

@@ -287,6 +287,9 @@ struct Params {
     bus_out: Arc<Mutex<Vec<f32>>>,
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
+    /// CV into Dry/Wet (added to the knob) and the Level jack (output VCA, unpatched = full).
+    cv_wet: Arc<AtomicF32>,
+    jacks: crate::modbus::ModuleJacks,
 }
 
 impl Params {
@@ -307,6 +310,8 @@ impl Params {
             bus_out: audio_bus.register("Umbra"),
             mix_level,
             ext_mix_level,
+            cv_wet: modbus.register("Umbra: Dry/Wet"),
+            jacks: crate::modbus::ModuleJacks::register(modbus, "Umbra", crate::modbus::jack::LEVEL),
         }
     }
 }
@@ -765,6 +770,12 @@ impl App for BlackHoleApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        crate::app::play_kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        crate::app::play_kit::restore_in(self, saved)
+    }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
     }
@@ -862,6 +873,7 @@ impl App for BlackHoleApp {
             drone_phase: [0.0; 3],
             crush_hold: 0.0,
             crush_counter: 0.0,
+            jacks: self.params.jacks.clone(),
         }))
     }
 
@@ -1052,6 +1064,7 @@ fn read_delay(capture: &[f32], write_pos: usize, delay_samples: f32) -> f32 {
 
 struct BlackHoleProcessor {
     params: Arc<Params>,
+    jacks: crate::modbus::ModuleJacks,
     audio_bus: Arc<AudioBus>,
     /// A rolling capture of the (level-staged) tapped source -- every
     /// delay/echo/pitch/freeze algorithm reads from this at its own
@@ -1439,8 +1452,9 @@ impl AudioProcessor for BlackHoleProcessor {
         let p2 = self.params.param2.get().clamp(0.0, 1.0);
         let p3 = self.params.param3.get().clamp(0.0, 1.0);
         let crush = self.params.crush.get().clamp(0.0, 1.0);
-        let dry_wet = self.params.dry_wet.get().clamp(0.0, 1.0);
+        let dry_wet = (self.params.dry_wet.get() + self.params.cv_wet.get()).clamp(0.0, 1.0);
         let mix_level = (self.params.mix_level.get() + self.params.ext_mix_level.get()).clamp(0.0, 2.0);
+        let (lv0, lv1) = self.jacks.level_span();
         let cap_len = self.capture.len();
 
         let frames = buffer.len() / channels;
@@ -1462,7 +1476,8 @@ impl AudioProcessor for BlackHoleProcessor {
             self.write_pos = (self.write_pos + 1) % cap_len;
 
             let mixed = dry_in * (1.0 - dry_wet) + crushed_wet * dry_wet;
-            mono[n] = (mixed * mix_level).clamp(-4.0, 4.0).tanh();
+            let level = lv0 + (lv1 - lv0) * ((n + 1) as f32 / frames.max(1) as f32);
+            mono[n] = (mixed * mix_level * level).clamp(-4.0, 4.0).tanh();
         }
 
         self.params.clip.store(clipped, Ordering::Relaxed);

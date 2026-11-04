@@ -214,7 +214,7 @@ impl MixerApp {
     fn group_leaves(&self, g: usize) -> Vec<Selection> {
         match g {
             0 => vec![Selection::MasterVolume],
-            _ => (0..self.mixer_bus.len()).map(Selection::ChannelLevel).collect(),
+            _ => (0..self.mixer_bus.len()).filter(|&i| self.mixer_bus.is_live(i)).map(Selection::ChannelLevel).collect(),
         }
     }
 
@@ -272,7 +272,7 @@ impl MixerApp {
         if g == 0 {
             self.leaf_value(Selection::MasterVolume)
         } else {
-            format!("{} apps", self.mixer_bus.len())
+            format!("{} apps", self.mixer_bus.live_len())
         }
     }
 

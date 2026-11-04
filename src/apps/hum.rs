@@ -431,6 +431,9 @@ impl App for Hum {
         self.draw(&mut fb);
         kit::screen_extra(&fb)
     }
+    fn slint_selected(&self) -> usize {
+        self.row
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows().iter().map(|r| (self.label(*r), self.value(*r), false)).collect()
     }

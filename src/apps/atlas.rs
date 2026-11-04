@@ -286,7 +286,8 @@ struct Shared {
     bus_out: Arc<Mutex<Vec<f32>>>,
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
-    /// Level: amplitude CV for an envelope (unpatched = full).
+    /// V/Oct (transposes in whole semitones), Trig (holds the first pad while high) and Level
+    /// (amplitude CV for an envelope, unpatched = full).
     jacks: crate::modbus::ModuleJacks,
 }
 
@@ -316,7 +317,7 @@ impl Shared {
             bus_out: audio_bus.register(name),
             mix_level,
             ext_mix_level,
-            jacks: crate::modbus::ModuleJacks::register(modbus, name, crate::modbus::jack::LEVEL),
+            jacks: crate::modbus::ModuleJacks::register(modbus, name, crate::modbus::jack::ALL),
         }
     }
 
@@ -429,6 +430,13 @@ impl AudioProcessor for AtlasProcessor {
         }
 
         let mut ctl = s.controls();
+        // V/Oct and Trig, read once per block: the CV transposes by whole semitones, and a high Trig
+        // holds the first pad (the root of the scale), like a key held on a keyboard.
+        self.jacks.poll_trig();
+        ctl.transpose += self.jacks.semitones().round() as i32;
+        if self.jacks.gate() {
+            ctl.held[0] = true;
+        }
         let budget = s.b(B::Budget);
         if let Some(e) = self.current.as_mut() {
             let fit = e.voices_within(budget);
@@ -1249,6 +1257,12 @@ impl App for AtlasApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        crate::app::play_kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        crate::app::play_kit::restore_in(self, saved)
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> { Some(self.instrument_settings()) }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
@@ -1678,5 +1692,40 @@ mod jack_tests {
         assert!(full > 1e-3, "sounds ({full})");
         assert!((half / full - 0.25).abs() < 0.08, "Level 0.5 is half amplitude: {half} vs {full}");
         assert!(shut < full * 1e-3, "Level 0 closes it ({shut})");
+    }
+
+    /// Trig with no pad touched plays the root pad for as long as it is high; V/Oct transposes it.
+    #[test]
+    fn trig_plays_the_root_pad_and_v_oct_transposes_it() {
+        let render = |trig: Option<f32>, voct: Option<f32>| {
+            let modbus = Arc::new(ModBus::new());
+            let mut a = AtlasApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+            let mut p = a.audio_processor().unwrap();
+            a.tick(&Input::default());
+            let mut all = Vec::new();
+            for b in 0..60 {
+                if let Some(t) = trig {
+                    modbus.cv_write("Atlas: Trig", t);
+                }
+                if let Some(v) = voct {
+                    modbus.cv_write("Atlas: V/Oct", v);
+                }
+                let mut out = vec![0.0f32; 1024];
+                p.process(&mut out, 2, 48_000.0);
+                if b >= 30 {
+                    all.extend(out.chunks(2).map(|f| f[0] + f[1]));
+                }
+            }
+            all
+        };
+        let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        let (quiet, held) = (render(None, None), render(Some(1.0), None));
+        assert!(rms(&quiet) < 1e-4, "nothing is held without a cable ({})", rms(&quiet));
+        assert!(rms(&held) > 1e-3, "a high Trig plays ({})", rms(&held));
+        assert!(render(Some(0.0), None).iter().all(|v| v.abs() < 1e-3), "a low Trig does not");
+        let up = render(Some(1.0), Some(0.2));
+        let zc = |x: &[f32]| x.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count() as f32;
+        let ratio = zc(&up) / zc(&held).max(1.0);
+        assert!(ratio > 1.4, "V/Oct +0.2 (one octave) raises the pitch: zero crossings x{ratio:.2}");
     }
 }

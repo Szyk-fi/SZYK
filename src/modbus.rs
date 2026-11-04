@@ -40,6 +40,9 @@ struct ModTarget {
     /// Milliseconds since `epoch()` of the last write through `get` /
     /// `contribution`, or 0 if never.
     last_use: Arc<AtomicU64>,
+    /// Handed back (see `release_owner`): the slot keeps its index so every other index stays valid,
+    /// has no name, is left out of the pickers and is reused by the next input that is declared.
+    dead: bool,
 }
 
 fn epoch() -> Instant {
@@ -64,7 +67,7 @@ pub fn split_name(name: &str) -> (&str, &str) {
 }
 
 /// How many modulation outputs (sources) the bus can hold.
-pub const MAX_SOURCES: usize = 256;
+pub const MAX_SOURCES: usize = 1024;
 
 /// How many modulation cables may stack on one input. Each cable has its own
 /// pre-allocated slot on the input (`AtomicF32::contribution`, 16 in all) and
@@ -92,6 +95,8 @@ struct ModSource {
     name: String,
     /// Installed app id that declared it.
     owner: String,
+    /// Handed back (see `release_owner`), reusable.
+    dead: bool,
 }
 
 pub struct ModBus {
@@ -123,14 +128,25 @@ impl ModBus {
     /// Declares a modulation output of installed app `owner` ("Marbles: X1").
     /// Idempotent per name; returns its index, or `None` when the bus is full.
     pub fn declare_source(&self, owner: &str, name: &str) -> Option<usize> {
+        // A copy of an app (util::instance) declares under its own name and owner.
+        let name = crate::util::instance::rename_reg(name);
+        let name = name.as_str();
+        let owner = crate::util::instance::owner_or(owner);
         let mut sources = self.sources.lock().unwrap();
         if let Some(i) = sources.iter().position(|s| s.name == name) {
+            return Some(i);
+        }
+        if let Some(i) = sources.iter().position(|s| s.dead) {
+            self.source_values[i].store(0, Ordering::Relaxed);
+            self.source_used[i].store(0, Ordering::Relaxed);
+            self.source_peak[i].store(0, Ordering::Relaxed);
+            sources[i] = ModSource { name: name.into(), owner, dead: false };
             return Some(i);
         }
         if sources.len() >= MAX_SOURCES {
             return None;
         }
-        sources.push(ModSource { name: name.into(), owner: owner.into() });
+        sources.push(ModSource { name: name.into(), owner, dead: false });
         Some(sources.len() - 1)
     }
 
@@ -143,6 +159,7 @@ impl ModBus {
     }
 
     pub fn source_index(&self, name: &str) -> Option<usize> {
+        let name = crate::util::instance::rename(name);
         self.sources.lock().unwrap().iter().position(|s| s.name == name)
     }
 
@@ -156,6 +173,9 @@ impl ModBus {
         let sources = self.sources.lock().unwrap();
         let mut out: Vec<(String, Vec<usize>)> = Vec::new();
         for (i, s) in sources.iter().enumerate() {
+            if s.dead {
+                continue;
+            }
             let app = split_name(&s.name).0;
             match out.iter_mut().find(|(a, _)| a == app) {
                 Some((_, v)) => v.push(i),
@@ -272,19 +292,19 @@ impl ModBus {
     /// Declares an installed app's input before the app exists, so it can
     /// be listed and patched. Idempotent per name.
     pub fn declare(&self, owner: &str, name: &str) {
+        let name = crate::util::instance::rename_reg(name);
+        let owner = crate::util::instance::owner_or(owner);
         let mut targets = self.targets.lock().unwrap();
         if targets.iter().any(|t| t.name == name) {
             return;
         }
         let value = Arc::new(AtomicF32::new(0.0));
         value.prepare_contributions();
-        targets.push(ModTarget {
-            name: name.into(),
-            value,
-            owner: owner.into(),
-            claimed: false,
-            last_use: Arc::new(AtomicU64::new(0)),
-        });
+        let t = ModTarget { name, value, owner, claimed: false, last_use: Arc::new(AtomicU64::new(0)), dead: false };
+        match targets.iter().position(|t| t.dead) {
+            Some(i) => targets[i] = t,
+            None => targets.push(t),
+        }
     }
 
     /// Registers a new modulation target and returns the atomic the
@@ -300,7 +320,8 @@ impl ModBus {
     /// never): `get` stamps it on every write through the bus, so the owner
     /// can tell a patched input from a quiet one without waking anything.
     pub fn register_tracked(&self, name: impl Into<String>) -> (Arc<AtomicF32>, Arc<AtomicU64>) {
-        let name = name.into();
+        let name: String = name.into();
+        let name = crate::util::instance::rename_reg(&name);
         let mut targets = self.targets.lock().unwrap();
         if let Some(t) = targets.iter_mut().find(|t| t.name == name && !t.claimed) {
             t.claimed = true;
@@ -309,7 +330,11 @@ impl ModBus {
         let value = Arc::new(AtomicF32::new(0.0));
         value.prepare_contributions();
         let last_use = Arc::new(AtomicU64::new(0));
-        targets.push(ModTarget { name, value: Arc::clone(&value), owner: String::new(), claimed: true, last_use: Arc::clone(&last_use) });
+        let t = ModTarget { name, value: Arc::clone(&value), owner: crate::util::instance::owner().unwrap_or_default(), claimed: true, last_use: Arc::clone(&last_use), dead: false };
+        match targets.iter().position(|t| t.dead) {
+            Some(i) => targets[i] = t,
+            None => targets.push(t),
+        }
         (value, last_use)
     }
 
@@ -321,6 +346,59 @@ impl ModBus {
         self.targets.lock().unwrap().len()
     }
 
+    /// Test only: how many holders besides the bus itself keep input `name`'s handle. 0 means the
+    /// app registered the input and dropped the handle, so nothing in it can ever read the value.
+    #[cfg(test)]
+    pub fn handle_holders(&self, name: &str) -> Option<usize> {
+        self.targets.lock().unwrap().iter().find(|t| t.name == name).map(|t| Arc::strong_count(&t.value) - 1)
+    }
+
+    /// Hands back every input and output `owner` made (a copy of an app that is going away): the slots
+    /// lose their name and cables, keep their index, and are reused by the next ones declared. Trailing
+    /// free slots are dropped. Returns (inputs, outputs) freed. UI thread only.
+    pub fn release_owner(&self, owner: &str) -> (usize, usize) {
+        if owner.is_empty() {
+            return (0, 0);
+        }
+        let (mut freed_t, mut freed_s) = (Vec::new(), Vec::new());
+        {
+            let mut targets = self.targets.lock().unwrap();
+            for (i, t) in targets.iter_mut().enumerate() {
+                if t.owner == owner && !t.dead {
+                    let value = Arc::new(AtomicF32::new(0.0));
+                    value.prepare_contributions();
+                    *t = ModTarget { name: String::new(), value, owner: String::new(), claimed: false, last_use: Arc::new(AtomicU64::new(0)), dead: true };
+                    freed_t.push(i);
+                }
+            }
+            while targets.last().is_some_and(|t| t.dead) {
+                targets.pop();
+            }
+        }
+        {
+            let mut sources = self.sources.lock().unwrap();
+            for (i, s) in sources.iter_mut().enumerate() {
+                if s.owner == owner && !s.dead {
+                    *s = ModSource { name: String::new(), owner: String::new(), dead: true };
+                    self.source_values[i].store(0, Ordering::Relaxed);
+                    self.source_used[i].store(0, Ordering::Relaxed);
+                    self.source_peak[i].store(0, Ordering::Relaxed);
+                    freed_s.push(i);
+                }
+            }
+            while sources.last().is_some_and(|s| s.dead) {
+                sources.pop();
+            }
+        }
+        self.uses.lock().unwrap().retain(|(s, t)| !freed_s.contains(s) && !freed_t.contains(t));
+        (freed_t.len(), freed_s.len())
+    }
+
+    /// (inputs, outputs) that exist (a freed slot is not counted), for the leak tests and the map.
+    pub fn live_counts(&self) -> (usize, usize) {
+        (self.targets.lock().unwrap().iter().filter(|t| !t.dead).count(), self.sources.lock().unwrap().iter().filter(|s| !s.dead).count())
+    }
+
     /// Whether the app behind input `idx` has been built and registered it.
     #[allow(dead_code)] // tests and tools
     pub fn is_claimed(&self, idx: usize) -> bool {
@@ -330,6 +408,7 @@ impl ModBus {
     /// Index of a receiver by its full name.
     #[allow(dead_code)] // tests and tools
     pub fn index_of(&self, name: &str) -> Option<usize> {
+        let name = crate::util::instance::rename(name);
         self.targets.lock().unwrap().iter().position(|t| t.name == name)
     }
 
@@ -340,6 +419,9 @@ impl ModBus {
         let targets = self.targets.lock().unwrap();
         let mut out: Vec<(String, Vec<usize>)> = Vec::new();
         for (i, t) in targets.iter().enumerate() {
+            if t.dead {
+                continue;
+            }
             let app = split_name(&t.name).0;
             match out.iter_mut().find(|(a, _)| a == app) {
                 Some((_, v)) => v.push(i),

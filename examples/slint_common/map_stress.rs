@@ -80,6 +80,7 @@ fn stress(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, seed: u64, steps:
     let subset: Vec<_> = manifests.iter().filter(|x| wanted.contains(&x.id.as_str())).cloned().collect();
     let apps = RefCell::new(registry.build(&subset));
     let roles = rig::Roles::new(manifests.clone());
+    let map_roles = RefCell::new(rig::Roles::new(manifests.clone()));
     let wiring = rig::Wiring { notes: Arc::clone(&notes), audio: Arc::clone(&audio), mixer: Arc::clone(&mixer), modbus: Arc::clone(&modbus) };
     let _ = std::fs::remove_dir_all(patch::saves_dir());
     let m = Rc::new(RefCell::new(MapUi::new()));
@@ -94,7 +95,7 @@ fn stress(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, seed: u64, steps:
         slint::platform::update_timers_and_animations();
         let (mut open_app, mut leave) = (None, false);
         let t = std::time::Instant::now();
-        { let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut(); map_frame(ui, &mut mm, &roles, &mut a[..], &wiring, &mut open_app, &mut leave, nav); }
+        { let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut(); map_frame(ui, &mut mm, &mut map_roles.borrow_mut(), &mut a, None, &wiring, &mut open_app, &mut leave, nav); }
         if render {
             window.request_redraw();
             let (w, h) = (window.size().width.clamp(1, 4000), window.size().height.clamp(1, 4000));

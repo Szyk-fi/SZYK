@@ -139,6 +139,42 @@ pub fn settings_of(host: &dyn PlayHost) -> Vec<super::Setting> {
     (0..host.kit_control_count()).map(|i| super::Setting { label: host.kit_label(i), value: host.kit_value(i) }).collect()
 }
 
+/// The shapes of a kit app's menu rows: a row that is one of its controls (matched by label, only where
+/// the label is unique among the controls) sits where `kit_norm` says; a stepped control, an action and
+/// the rows of another app's instrument settings read from their text.
+pub fn shapes_of(host: &dyn PlayHost, rows: &[(String, String, bool)]) -> Vec<super::RowShape> {
+    let labels: Vec<String> = (0..host.kit_control_count()).map(|i| host.kit_label(i)).collect();
+    super::shapes_by_label(rows, |label| {
+        let mut hits = labels.iter().enumerate().filter(|(_, l)| l.as_str() == label.trim());
+        let (i, _) = hits.next()?;
+        if hits.next().is_some() || host.kit_stepped(i) { return None; }
+        host.kit_norm(i).map(|n| super::RowShape::Slider(n.clamp(0.0, 1.0)))
+    })
+}
+
+/// A kit app's controls as saved parameters (`App::instance_params`): label, shown value and position. The
+/// "Plays" control (where a sequencer sends its notes) is a cable of the patch, not a parameter.
+pub fn params_of(host: &dyn PlayHost) -> Vec<super::Param> {
+    (0..host.kit_control_count())
+        .filter(|&i| host.kit_label(i) != "Plays")
+        .map(|i| super::Param { label: host.kit_label(i), value: host.kit_value(i), norm: host.kit_norm(i) })
+        .collect()
+}
+
+/// `App::restore_params` for a kit app: each saved control with a position is set to it, matched by label
+/// (and by order among equal labels). Controls the app shows without a position are left alone: they are
+/// actions, not values.
+pub fn restore_in(host: &mut dyn PlayHost, saved: &[super::Param]) {
+    let mut used = vec![false; host.kit_control_count()];
+    for p in saved {
+        let Some(norm) = p.norm.filter(|v| v.is_finite()) else { continue };
+        if let Some(i) = (0..used.len()).find(|&i| !used[i] && host.kit_label(i) == p.label) {
+            used[i] = true;
+            host.kit_set_norm(i, norm);
+        }
+    }
+}
+
 /// What a menu row of a kit app is when the settings of the instrument its
 /// control 0 ("Plays") points at are listed right under that row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -317,7 +353,9 @@ const SOURCE_NAMES: [&str; 4] = ["Stick X", "Stick Y", "Left hand", "Right hand"
 impl PlayKit {
     /// `persist`: false keeps moments in memory (tests, previews).
     pub fn new(cfg: KitConfig, persist: bool) -> PlayKit {
-        let path = persist.then(|| saves_root().join(cfg.app_id).join("moments.json"));
+        // A runtime copy of the app ("Plaits 2") keeps its own folder: plaits-2.
+        let key = crate::util::instance::save_key(cfg.app_id);
+        let path = persist.then(|| saves_root().join(&key).join("moments.json"));
         let mut moments = vec![None; 16];
         if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
             if let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(&text) {
@@ -326,7 +364,7 @@ impl PlayKit {
                 }
             }
         }
-        let routes_path = persist.then(|| saves_root().join(cfg.app_id).join("routes.json"));
+        let routes_path = persist.then(|| saves_root().join(&key).join("routes.json"));
         let mut routes = cfg.routes;
         let mut pressure_route = None;
         let mut routes_loaded = false;

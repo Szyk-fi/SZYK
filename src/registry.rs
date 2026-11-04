@@ -11,6 +11,9 @@
 use crate::app::{App, AppContext, AppFactory};
 #[path = "app_runtime.rs"]
 mod runtime;
+#[cfg(test)]
+#[path = "port_audit.rs"]
+mod port_audit;
 use crate::audio_bus::AudioBus;
 use crate::manifest::AppManifest;
 use crate::modbus::ModBus;
@@ -57,6 +60,57 @@ impl Registry {
         Some(Rc::new(move || factory(&ctx, &id)))
     }
 
+    /// Puts everything `m` offers other apps on the buses (see `build`).
+    fn declare(&self, m: &AppManifest) {
+        for name in &m.audio_outputs {
+            self.audio_bus.declare(&m.id, name);
+        }
+        for name in &m.mod_inputs {
+            self.modbus.declare(&m.id, name);
+        }
+        for name in &m.mod_outputs {
+            self.modbus.declare_source(&m.id, name);
+        }
+        if let Some(client) = &m.grid_client {
+            crate::apps::grid_kit::grid().declare(&m.id, client);
+        }
+        if m.notes_in {
+            self.notes.declare_instrument(&m.id, &m.name);
+        }
+        for name in &m.note_outputs {
+            self.notes.declare_source(&m.id, name);
+        }
+    }
+
+    /// Builds copy `n` (2, 3, ...) of the installed app `base` at run time: the same code, its own state, and
+    /// every port, bus and Mixer name its own ("Plaits 2: V/Oct", "Mixer: Plaits 2 Level"). Returns the
+    /// manifest derived for it and the app (a `LazyApp`: the app itself is built when something needs it,
+    /// so an unwired copy does no work). UI thread; the caller adds the audio processor to the mix.
+    pub fn build_clone(&self, base: &AppManifest, n: usize) -> Result<(AppManifest, Box<dyn App>), String> {
+        let factory = *self.factories.get(base.module()).ok_or_else(|| format!("no implementation for '{}'", base.name))?;
+        let derived = crate::instances::derive(base, n);
+        self.declare(&derived);
+        let inbox = if derived.notes_in { self.notes.instrument_index(&derived.name).map(|i| self.notes.inbox_ref(i)) } else { None };
+        let mut ctx = self.ctx.clone();
+        ctx.provide_named("manifest", Arc::new(base.clone()));
+        let (bases, owner, full, base_id) = (crate::instances::bases_of(base, n), derived.id.clone(), derived.name.clone(), base.id.clone());
+        let make: Constructor = Rc::new(move || {
+            // The constructor registers "Plaits: Harmonics" and friends; in this scope they become "Plaits 2: ...".
+            let _scope = crate::util::instance::enter(bases.clone(), &owner, &full, n);
+            let app = factory(&ctx, &base_id);
+            let shared = crate::util::instance::take_unrenamed();
+            if !shared.is_empty() {
+                eprintln!("instances: {full} registered names it would share with the original: {shared:?}");
+            }
+            app
+        });
+        let mut app = runtime::LazyApp::new(derived.id.clone(), make, Arc::clone(&self.audio_bus)).with_modbus(Arc::clone(&self.modbus)).with_notes(Arc::clone(&self.notes), inbox).with_scope(&derived.name);
+        if let Some(link) = self.ctx.try_get::<crate::studio_link::StudioLink>() {
+            app = app.with_studio(link);
+        }
+        Ok((derived, Box::new(app) as Box<dyn App>))
+    }
+
     /// Builds the launcher's app list from discovered manifests, in the
     /// order given. A manifest with no matching implementation is skipped
     /// with a warning rather than panicking the whole OS, and nothing about
@@ -68,24 +122,7 @@ impl Registry {
         // any app exists, so every picker lists it and using it wakes the
         // app (see modbus.rs, audio_bus.rs, note_bus.rs).
         for m in &installed {
-            for name in &m.audio_outputs {
-                self.audio_bus.declare(&m.id, name);
-            }
-            for name in &m.mod_inputs {
-                self.modbus.declare(&m.id, name);
-            }
-            for name in &m.mod_outputs {
-                self.modbus.declare_source(&m.id, name);
-            }
-            if let Some(client) = &m.grid_client {
-                crate::apps::grid_kit::grid().declare(&m.id, client);
-            }
-            if m.notes_in {
-                self.notes.declare_instrument(&m.id, &m.name);
-            }
-            for name in &m.note_outputs {
-                self.notes.declare_source(&m.id, name);
-            }
+            self.declare(m);
         }
         let mut seen = HashSet::new();
         manifests
@@ -411,7 +448,10 @@ pub(crate) mod manifest_contract_tests {
         p.link(Link::Mod { source: "Stages: Value".into(), target: "Plaits: Level".into(), depth, lane: 0, invert: false }, &mut apps, &roles, &w).expect("an envelope can patch to Level");
         let mut procs: Vec<_> = [plaits, stages, cv].iter().map(|i| { apps[*i].1.on_enter(); apps[*i].1.audio_processor().unwrap() }).collect();
         let (mut vp, mut sp, mut cp) = (procs.remove(0), procs.remove(0), procs.remove(0));
-        apps[stages].1.toggle_running();
+        // The cable above already started Stages (a stopped source is started by `Patch::link`).
+        if apps[stages].1.running() == Some(false) {
+            apps[stages].1.toggle_running();
+        }
         let pad = |on: bool| Input { grid: std::array::from_fn(|i| on && i == 12), ..Default::default() };
         // Blocks of 512 frames: returns (rms of the voice, the ADSR's value) per block.
         let mut run = |apps: &mut Vec<(String, Box<dyn crate::app::App>)>, gate: bool, blocks: usize| -> Vec<(f32, f32)> {

@@ -47,7 +47,7 @@ use std::sync::Arc;
 /// Lanes start at sixteen; add as many as you need, up to this many. Every
 /// lane is allocated up front so adding one never allocates on the audio
 /// thread -- `Params::count` is how many are in use.
-pub const MAX_LANES: usize = 64;
+pub const MAX_LANES: usize = 256;
 pub const DEFAULT_LANES: usize = 16;
 const CURVE_PTS: usize = 16;
 const HISTORY: usize = 150;
@@ -986,6 +986,12 @@ impl App for CvToolsApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        kit::restore_in(self, saved)
+    }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         kit::adjust_in(self, index, delta)
     }
@@ -1009,6 +1015,13 @@ impl App for CvToolsApp {
         self.params.running.store(!was, Ordering::Relaxed);
     }
 
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+    }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        let rows: Vec<(String, String, bool)> = self.instrument_settings().into_iter().map(|x| (x.label, x.value, false)).collect();
+        crate::app::play_kit::shapes_of(self, &rows)
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.visible_rows()
             .iter()
@@ -1631,6 +1644,30 @@ mod tests {
         }
     }
 
+    /// What the lane limit costs: the lanes run every block whether or not anything is patched into them.
+    #[test]
+    fn many_lanes_cost_is_measured() {
+        let time = |lanes: usize| {
+            let mut app = app_with(Arc::new(ModBus::new()), Arc::new(AudioBus::new()));
+            while app.num_lanes() < lanes {
+                app.edit(Selection::Lanes, 1);
+            }
+            let mut p = app.audio_processor().unwrap();
+            let mut buf = vec![0.0f32; 512];
+            for _ in 0..50 {
+                p.process(&mut buf, 2, 48_000.0);
+            }
+            let t = std::time::Instant::now();
+            for _ in 0..400 {
+                p.process(&mut buf, 2, 48_000.0);
+            }
+            t.elapsed().as_secs_f64() / 400.0 / (256.0 / 48_000.0) * 100.0
+        };
+        let (a, b) = (time(DEFAULT_LANES), time(MAX_LANES));
+        eprintln!("CV TOOLS: {DEFAULT_LANES} lanes {a:.2}% of real time, {MAX_LANES} lanes {b:.2}%");
+        assert!(b < 30.0, "{MAX_LANES} lanes cost {b:.1}% of real time");
+    }
+
     #[test]
     fn lanes_start_at_sixteen_and_grow_without_losing_a_lane_s_settings() {
         let mut app = app_with(Arc::new(ModBus::new()), Arc::new(AudioBus::new()));
@@ -1639,12 +1676,12 @@ mod tests {
         app.edit(Selection::Lanes, 1);
         assert_eq!(app.num_lanes(), 17);
         assert_eq!(app.visible_rows().iter().filter(|r| matches!(r, Row::Group(_))).count(), 18, "Global plus one group per lane");
-        for _ in 0..100 {
+        for _ in 0..MAX_LANES + 36 {
             app.edit(Selection::Lanes, 1);
         }
         assert_eq!(app.num_lanes(), MAX_LANES);
         app.last_lane = MAX_LANES - 1;
-        for _ in 0..60 {
+        for _ in 0..MAX_LANES - 4 {
             app.edit(Selection::Lanes, -1);
         }
         assert_eq!(app.num_lanes(), 4);

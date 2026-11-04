@@ -23,6 +23,10 @@ use std::sync::{Arc, Mutex};
 struct MixerChannel {
     name: String,
     level: Arc<AtomicF32>,
+    /// The copy of an app that made it (util::instance), "" for an installed app.
+    owner: String,
+    /// Handed back (`release_owner`): no name, reused by the next channel registered.
+    dead: bool,
 }
 
 pub struct MixerBus {
@@ -40,10 +44,16 @@ impl MixerBus {
     /// same additive-modulation convention used everywhere else. Call
     /// once per app during construction, not per-block.
     pub fn register(&self, name: impl Into<String>, modbus: &ModBus) -> (Arc<AtomicF32>, Arc<AtomicF32>) {
-        let name = name.into();
+        let name: String = name.into();
+        let name = crate::util::instance::rename_reg(&name);
         let level = Arc::new(AtomicF32::new(1.0));
         let ext_level = modbus.register(format!("Mixer: {name} Level"));
-        self.channels.lock().unwrap().push(MixerChannel { name, level: Arc::clone(&level) });
+        let c = MixerChannel { name, level: Arc::clone(&level), owner: crate::util::instance::owner().unwrap_or_default(), dead: false };
+        let mut channels = self.channels.lock().unwrap();
+        match channels.iter().position(|c| c.dead) {
+            Some(i) => channels[i] = c,
+            None => channels.push(c),
+        }
         (level, ext_level)
     }
 
@@ -53,6 +63,32 @@ impl MixerBus {
 
     pub fn len(&self) -> usize {
         self.channels.lock().unwrap().len()
+    }
+
+    /// Hands back the strips `owner` registered (a copy going away). Returns how many.
+    pub fn release_owner(&self, owner: &str) -> usize {
+        let mut channels = self.channels.lock().unwrap();
+        let mut n = 0;
+        for c in channels.iter_mut() {
+            if !owner.is_empty() && c.owner == owner && !c.dead {
+                *c = MixerChannel { name: String::new(), level: Arc::new(AtomicF32::new(1.0)), owner: String::new(), dead: true };
+                n += 1;
+            }
+        }
+        while channels.last().is_some_and(|c| c.dead) {
+            channels.pop();
+        }
+        n
+    }
+
+    /// Strips that exist (a freed slot is not counted).
+    pub fn live_len(&self) -> usize {
+        self.channels.lock().unwrap().iter().filter(|c| !c.dead).count()
+    }
+
+    /// Whether channel `idx` is a live strip (the Mixer skips freed ones).
+    pub fn is_live(&self, idx: usize) -> bool {
+        self.channels.lock().unwrap().get(idx).is_some_and(|c| !c.dead)
     }
 
     /// The fader handle for channel `idx`, for the Mixer app to

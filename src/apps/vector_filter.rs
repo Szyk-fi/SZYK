@@ -69,6 +69,8 @@ const VF_FAINT: Rgb565 = Rgb565::new(3, 9, 13);
 struct Shared {
     xyz: [AtomicF32; 3],
     cv: [Arc<AtomicF32>; 3],
+    /// CV into the dry/wet mix (added to the Wet knob).
+    cv_mix: Arc<AtomicF32>,
     wet: AtomicF32,
     enabled: AtomicBool,
     mode: AtomicUsize,
@@ -106,6 +108,7 @@ impl VectorFilterApp {
                     mods.register("Vector Filter: Resonance"),
                     mods.register("Vector Filter: Drive"),
                 ],
+                cv_mix: mods.register("Vector Filter: Mix"),
                 wet: AtomicF32::new(1.),
                 enabled: AtomicBool::new(true),
                 mode: AtomicUsize::new(0),
@@ -274,6 +277,12 @@ impl App for VectorFilterApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        crate::app::play_kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        crate::app::play_kit::restore_in(self, saved)
+    }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
     }
@@ -318,6 +327,17 @@ impl App for VectorFilterApp {
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape;
+        // The three axes are 0..1 knobs (cutoff 40 Hz..16 kHz, Q 0.5..8, drive 1..8x are their curves).
+        let p = self.xyz();
+        vec![
+            RowShape::from_text(&self.bus.source_name(self.p.source.load(Ordering::Relaxed)), false),
+            RowShape::Slider(p[0]), RowShape::Slider(p[1]), RowShape::Slider(p[2]),
+            RowShape::Slider(self.p.wet.get().clamp(0.0, 1.0)),
+            RowShape::choice(self.p.mode.load(Ordering::Relaxed), MODES.len()),
+        ]
     }
     fn slint_selected(&self) -> usize {
         self.list.selected
@@ -440,7 +460,7 @@ impl AudioProcessor for Processor {
         let tk = 1. / (0.5 + xyz[1] * 7.5);
         let td = 1. + 7. * xyz[2];
         let tw = if self.p.enabled.load(Ordering::Relaxed) {
-            self.p.wet.get()
+            (self.p.wet.get() + self.p.cv_mix.get()).clamp(0., 1.)
         } else {
             0.
         };

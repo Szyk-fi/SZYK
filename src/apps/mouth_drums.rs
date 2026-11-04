@@ -375,6 +375,9 @@ impl App for MouthDrums {
             ..Default::default()
         })
     }
+    fn slint_selected(&self) -> usize {
+        self.row
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         ROWS.iter().map(|r| (MouthDrums::label(*r).to_string(), self.value(*r), false)).collect()
     }

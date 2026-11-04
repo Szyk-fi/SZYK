@@ -195,6 +195,45 @@ impl ParamList {
     }
 }
 
+/// A touch on a settings row, as the shell hands it to the app: `row` is the row's place in the WHOLE
+/// list (not in the window on screen: a window re-centres as the selection moves, so an index into it goes
+/// stale between the finger's first move and the next frame, which made a drag jump to a neighbour).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RowTouch {
+    pub row: i32,
+    /// Value clicks (a drag), 0 for a tap, `TOUCH_SELECT` for a move of the selection only (scroll rail, page).
+    pub delta: i32,
+    /// A tap on a row that was on screen: select it and press it.
+    pub activate: bool,
+}
+
+pub const TOUCH_SELECT: i32 = i32::MIN;
+
+impl RowTouch {
+    /// The touch on screen row `shown` of a window that starts at list row `top`.
+    pub fn on_screen(top: i32, shown: i32, delta: i32) -> Self {
+        RowTouch { row: top + shown, delta, activate: delta == 0 && shown >= 0 }
+    }
+    /// Select list row `row` and nothing else.
+    pub fn select(row: i32) -> Self {
+        RowTouch { row, delta: TOUCH_SELECT, activate: false }
+    }
+    /// Two touches before one frame ran become one: clicks on the same row add up, and two taps are one
+    /// press (the old single slot dropped all but the last, and a drag lost its clicks).
+    pub fn merge(prev: Option<RowTouch>, new: RowTouch) -> RowTouch {
+        match prev {
+            Some(p) if p.row == new.row && p.delta != TOUCH_SELECT && new.delta != TOUCH_SELECT => {
+                RowTouch { row: new.row, delta: p.delta.saturating_add(new.delta), activate: p.activate || new.activate }
+            }
+            _ => new,
+        }
+    }
+    /// Navigation steps from the app's selected list row to this one.
+    pub fn steps_from(&self, selected: usize) -> i32 {
+        self.row - selected as i32
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,5 +358,54 @@ mod discrete_navigation_tests {
         assert_eq!(list.selected, 12);
         list.navigate_input(&crate::app::Input { navigation_steps: 1, ..Default::default() }, 18, 1);
         assert_eq!(list.selected, 13);
+    }
+}
+
+#[cfg(test)]
+mod row_touch_tests {
+    use super::*;
+
+    /// The window re-centres around the selection (`centered_scroll_window`): a finger dragging row 7
+    /// of a 20-row list must keep editing list row 7, not whatever the shifted window shows at that spot.
+    #[test]
+    fn a_drag_keeps_its_row_while_the_window_moves() {
+        let mut list = ParamList::new();
+        list.selected = 2;
+        let (top0, _) = list.centered_scroll_window(5, 20);
+        let shown = 3 + 0; // finger lands on the fourth shown row
+        let first = RowTouch::on_screen(top0 as i32, shown, 1);
+        assert_eq!(first.row, top0 as i32 + 3);
+        // the app moves its selection to the touched row; the window follows it
+        list.selected = first.row as usize;
+        let (top1, _) = list.centered_scroll_window(5, 20);
+        assert_ne!(top0, top1, "the window really moved under the finger");
+        // the next move event of the same drag still names the row the screen showed when it began
+        let second = RowTouch::on_screen(top0 as i32, shown, 1);
+        assert_eq!(second.row, first.row);
+        assert_eq!(second.steps_from(list.selected), 0, "no selection jump to a neighbour");
+    }
+
+    #[test]
+    fn clicks_in_one_frame_add_up_and_taps_collapse() {
+        let a = RowTouch::on_screen(0, 4, 1);
+        let b = RowTouch::on_screen(0, 4, 2);
+        assert_eq!(RowTouch::merge(Some(a), b).delta, 3, "no drag click is lost");
+        let t1 = RowTouch::on_screen(0, 4, 0);
+        let t2 = RowTouch::on_screen(0, 4, 0);
+        let m = RowTouch::merge(Some(t1), t2);
+        assert!(m.activate && m.delta == 0, "a double tap inside one frame presses once");
+        let other = RowTouch::on_screen(0, 5, 0);
+        assert_eq!(RowTouch::merge(Some(t1), other).row, 5, "a different row wins");
+        let rail = RowTouch::select(9);
+        assert_eq!(RowTouch::merge(Some(a), rail), rail);
+        assert_eq!(RowTouch::merge(Some(rail), a), a);
+    }
+
+    #[test]
+    fn the_up_arrow_row_selects_the_row_above_without_pressing() {
+        let up = RowTouch::on_screen(6, -1, 0);
+        assert_eq!(up.row, 5);
+        assert!(!up.activate);
+        assert_eq!(up.steps_from(8), -3);
     }
 }

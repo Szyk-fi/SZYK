@@ -733,6 +733,8 @@ pub struct CollectionApp {
     /// audio thread with the processor.
     note_route: crate::note_bus::NoteRoute,
     note_out: Option<crate::note_bus::NoteOut>,
+    /// `V/Oct Out`, `Gate Out`, `Trig Out`: the notes the generator plays, as cables (synth kinds).
+    cv_plan: Option<crate::note_bus::NoteCvPlan>,
 }
 
 /// One play-view control. `Param(j)` is one of the kind's six engine
@@ -971,7 +973,7 @@ impl CollectionApp {
                 out,
                 mix,
                 ext,
-                jacks: crate::modbus::ModuleJacks::register(&mods, kind.name(), if kind.synth() { crate::modbus::jack::ALL } else { 0 }),
+                jacks: crate::modbus::ModuleJacks::register(&mods, kind.name(), if kind.synth() { crate::modbus::jack::ALL } else if kind == Kind::Master { crate::modbus::jack::LEVEL } else { 0 }),
             }),
             bus,
             terrain: Vec::new(),
@@ -1009,6 +1011,7 @@ impl CollectionApp {
             pending_load: None,
             note_route: crate::note_bus::NoteRoute::new(None, kind.name(), kind.id(), true).0,
             note_out: None,
+            cv_plan: kind.synth().then(|| crate::note_bus::NoteCvPlan::declare(&mods, kind.id(), kind.name())),
         }
     }
 
@@ -1935,6 +1938,12 @@ impl App for CollectionApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        crate::app::play_kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        crate::app::play_kit::restore_in(self, saved)
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> { Some(self.instrument_settings()) }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
@@ -2542,6 +2551,7 @@ impl App for CollectionApp {
         if let Some(out) = self.note_out.take() {
             processor.notes = out;
         }
+        processor.cv = self.cv_plan.as_ref().and_then(|plan| plan.follow(vec![processor.notes.tap_handle()]));
         Some(Box::new(processor))
     }
 }
@@ -3114,6 +3124,8 @@ struct Processor {
     audition: Option<i32>,
     /// Where generated notes go (synth kinds; see note_bus.rs).
     notes: crate::note_bus::NoteOut,
+    /// Follows `notes` for the CV outputs.
+    cv: Option<crate::note_bus::NoteCv>,
     jacks: crate::modbus::ModuleJacks,
     /// A Trig edge waiting for the next frame to step the generator.
     ext_step: bool,
@@ -3213,6 +3225,7 @@ impl Processor {
             perf: [0.; 8],
             audition: None,
             notes: crate::note_bus::NoteOut::detached(),
+            cv: None,
         }
     }
     fn random(&mut self) -> f32 {
@@ -3411,6 +3424,9 @@ impl Processor {
             self.note_values[i] = note;
             if fire && self.notes.external() {
                 self.notes.trigger(note.round().clamp(0., 127.) as u8, 100, (beat_len * 1.5) as u32);
+            } else if fire || manual_edge {
+                // Played on its own voices (or a pad): the CV outputs still follow it.
+                self.notes.mirror_trigger(note.round().clamp(0., 127.) as u8, 100, (beat_len * 1.5) as u32);
             }
             if self.env[i] < 0.00001 && self.voice_amplitude[i] < 0.00001 {
                 self.voice_amplitude[i] = 0.;
@@ -3913,6 +3929,9 @@ impl AudioProcessor for Processor {
             self.notes.advance((out.len() / channels) as u32);
         } else {
             self.notes.all_off();
+        }
+        if let Some(cv) = self.cv.as_mut() {
+            cv.process(out.len() / channels, rate);
         }
         self.mono.clear();
         let radio = self.p.radio.try_lock().ok().and_then(|s| s.clone());

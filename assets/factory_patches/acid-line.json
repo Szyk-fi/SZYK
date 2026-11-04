@@ -1,0 +1,354 @@
+{
+  "name": "Acid Line",
+  "boxes": [
+    {
+      "app": "Turing Machine",
+      "x": 30.0,
+      "y": 40.0
+    },
+    {
+      "app": "Peaks 3",
+      "x": 260.0,
+      "y": 230.0,
+      "copy_of": "Peaks",
+      "params": [
+        {
+          "label": "A Function",
+          "value": "Envelope",
+          "norm": 0.0
+        },
+        {
+          "label": "A Pot 1",
+          "value": "40%",
+          "norm": 0.4
+        },
+        {
+          "label": "A Pot 2",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "A Pot 3",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "A Pot 4",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "B Function",
+          "value": "Envelope",
+          "norm": 0.0
+        },
+        {
+          "label": "B Pot 1",
+          "value": "40%",
+          "norm": 0.4
+        },
+        {
+          "label": "B Pot 2",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "B Pot 3",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "B Pot 4",
+          "value": "50%",
+          "norm": 0.5
+        }
+      ]
+    },
+    {
+      "app": "Braids 2",
+      "x": 260.0,
+      "y": 40.0,
+      "copy_of": "Braids",
+      "params": [
+        {
+          "label": "Shape",
+          "value": "Csaw",
+          "norm": 0.0
+        },
+        {
+          "label": "Timbre",
+          "value": "45%",
+          "norm": 0.45
+        },
+        {
+          "label": "Color",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "FM",
+          "value": "+0 st",
+          "norm": 0.5
+        },
+        {
+          "label": "Octave",
+          "value": "+0",
+          "norm": 0.5
+        },
+        {
+          "label": "Attack",
+          "value": "0%",
+          "norm": 0.0
+        },
+        {
+          "label": "Decay",
+          "value": "45%",
+          "norm": 0.45
+        },
+        {
+          "label": "Env > Timbre",
+          "value": "0%",
+          "norm": 0.0
+        },
+        {
+          "label": "Env > Color",
+          "value": "0%",
+          "norm": 0.0
+        },
+        {
+          "label": "Env > Pitch",
+          "value": "0%",
+          "norm": 0.0
+        },
+        {
+          "label": "Env > VCA",
+          "value": "On",
+          "norm": 1.0
+        },
+        {
+          "label": "Bits",
+          "value": "16 bit",
+          "norm": 1.0
+        },
+        {
+          "label": "Sample rate",
+          "value": "96 kHz",
+          "norm": 1.0
+        }
+      ]
+    },
+    {
+      "app": "Warps 2",
+      "x": 490.0,
+      "y": 40.0,
+      "copy_of": "Warps",
+      "params": [
+        {
+          "label": "Timbre",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "Algorithm",
+          "value": "Crossfold",
+          "norm": 0.145
+        },
+        {
+          "label": "Level 1",
+          "value": "80%",
+          "norm": 0.8
+        },
+        {
+          "label": "Level 2",
+          "value": "100%",
+          "norm": 0.5
+        },
+        {
+          "label": "Int. Osc",
+          "value": "off",
+          "norm": 0.0
+        },
+        {
+          "label": "Osc Wave",
+          "value": "Sine",
+          "norm": 0.0
+        },
+        {
+          "label": "Algo Step",
+          "value": "Crossfold"
+        }
+      ]
+    },
+    {
+      "app": "Vector Filter 2",
+      "x": 720.0,
+      "y": 40.0,
+      "copy_of": "Vector Filter",
+      "params": [
+        {
+          "label": "Cutoff",
+          "value": "241 Hz",
+          "norm": 0.3
+        },
+        {
+          "label": "Resonance",
+          "value": "Q 5.75",
+          "norm": 0.7
+        },
+        {
+          "label": "Drive",
+          "value": "2.8×",
+          "norm": 0.25
+        },
+        {
+          "label": "Wet",
+          "value": "100%",
+          "norm": 1.0
+        },
+        {
+          "label": "Filter type",
+          "value": "Low pass",
+          "norm": 0.0
+        },
+        {
+          "label": "Filter on",
+          "value": "on",
+          "norm": 1.0
+        }
+      ]
+    },
+    {
+      "app": "Clouds 3",
+      "x": 720.0,
+      "y": 230.0,
+      "copy_of": "Clouds",
+      "params": [
+        {
+          "label": "Position",
+          "value": "0.50",
+          "norm": 0.5
+        },
+        {
+          "label": "Size",
+          "value": "0.50",
+          "norm": 0.5
+        },
+        {
+          "label": "Density",
+          "value": "0.50",
+          "norm": 0.5
+        },
+        {
+          "label": "Texture",
+          "value": "0.50",
+          "norm": 0.5
+        },
+        {
+          "label": "Pitch",
+          "value": "+0.0 st",
+          "norm": 0.5
+        },
+        {
+          "label": "Dry/Wet",
+          "value": "1.00",
+          "norm": 1.0
+        },
+        {
+          "label": "Feedback",
+          "value": "0.45",
+          "norm": 0.45
+        },
+        {
+          "label": "Reverb",
+          "value": "0.00",
+          "norm": 0.0
+        },
+        {
+          "label": "Spread",
+          "value": "0.00",
+          "norm": 0.0
+        },
+        {
+          "label": "Freeze",
+          "value": "off",
+          "norm": 0.0
+        },
+        {
+          "label": "Mode",
+          "value": "Looping Delay",
+          "norm": 0.6666667
+        },
+        {
+          "label": "Trigger",
+          "value": "hold SELECT"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "kind": "notes",
+      "from": "Turing Machine",
+      "to": "Braids 2"
+    },
+    {
+      "kind": "audio",
+      "from": "Braids 2",
+      "to": "Warps 2"
+    },
+    {
+      "kind": "audio",
+      "from": "Warps 2",
+      "to": "Vector Filter 2"
+    },
+    {
+      "kind": "audio",
+      "from": "Warps 2",
+      "to": "Clouds 3"
+    },
+    {
+      "kind": "mod",
+      "source": "Turing Machine: Pulse",
+      "target": "Peaks 3: Trig A",
+      "depth": 0.8,
+      "lane": 0,
+      "invert": false
+    },
+    {
+      "kind": "mod",
+      "source": "Turing Machine: Pulse",
+      "target": "Peaks 3: Trig B",
+      "depth": 0.8,
+      "lane": 1,
+      "invert": false
+    },
+    {
+      "kind": "mod",
+      "source": "Peaks 3: Out A",
+      "target": "Vector Filter 2: Cutoff",
+      "depth": 0.7,
+      "lane": 2,
+      "invert": false
+    },
+    {
+      "kind": "mod",
+      "source": "Peaks 3: Out B",
+      "target": "Braids 2: Level",
+      "depth": 1.0,
+      "lane": 3,
+      "invert": false
+    },
+    {
+      "kind": "mod",
+      "source": "Turing Machine: Exp CV",
+      "target": "Vector Filter 2: Cutoff",
+      "depth": 0.3,
+      "lane": 4,
+      "invert": false
+    }
+  ],
+  "pads_cut": false,
+  "mixer_cut": [
+    "Peaks 3"
+  ]
+}

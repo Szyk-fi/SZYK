@@ -266,6 +266,8 @@ pub struct LedgerApp {
     /// the audio thread with the processor.
     track_routes: Vec<crate::note_bus::NoteRoute>,
     track_outs: Vec<crate::note_bus::NoteOut>,
+    /// `V/Oct Out`, `Gate Out`, `Trig Out` over all eight tracks (declared by `create`).
+    cv_plan: Option<crate::note_bus::NoteCvPlan>,
     /// The tempo last seen, to tell which side changed it.
     last_bpm: f32,
 }
@@ -314,6 +316,7 @@ impl LedgerApp {
             quiet: 0,
             track_routes: Vec::new(),
             track_outs: Vec::new(),
+            cv_plan: None,
             last_bpm: 118.0,
         };
         if !app.load() {
@@ -814,6 +817,12 @@ impl App for LedgerApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        crate::app::play_kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        crate::app::play_kit::restore_in(self, saved)
+    }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
     }
@@ -930,6 +939,13 @@ impl App for LedgerApp {
     /// The editor's list: every row of the pattern for the focused track
     /// (the grid panel shows four tracks across); the cursor is the
     /// selection.
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+    }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        let rows: Vec<(String, String, bool)> = self.instrument_settings().into_iter().map(|x| (x.label, x.value, false)).collect();
+        crate::app::play_kit::shapes_of(self, &rows)
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         if !self.kit.menu {
             return CONTROLS.iter().enumerate().map(|(i, _)| (self.label(i), self.value(i), false)).collect();
@@ -1040,6 +1056,7 @@ impl App for LedgerApp {
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
         let mut p = Processor::new(Arc::clone(&self.p));
         p.notes = std::mem::take(&mut self.track_outs);
+        p.cv = self.cv_plan.as_ref().and_then(|plan| plan.follow(p.notes.iter().map(|n| n.tap_handle()).collect()));
         Some(Box::new(p))
     }
 }
@@ -1099,6 +1116,8 @@ struct Processor {
     loop_anchor: Option<usize>,
     /// Per track note outputs (see `LedgerApp::with_notes`).
     notes: Vec<crate::note_bus::NoteOut>,
+    /// Follows `notes` for the CV outputs.
+    cv: Option<crate::note_bus::NoteCv>,
     /// Following the clock: the beat the next row falls on, and the
     /// transport start it belongs to.
     next_beat: f64,
@@ -1107,7 +1126,7 @@ struct Processor {
 
 impl Processor {
     fn new(p: Arc<Shared>) -> Self {
-        Self { p, tracks: (0..TRACKS).map(|_| TrackDsp::new()).collect(), until_row: 0.0, next_row: 0, ticks: 0, was_running: false, rng: 0x1234_abcd, buf: vec![0.0; 4096], mix: vec![0.0; 4096], loop_anchor: None, notes: Vec::new(), next_beat: 0.0, epoch: u64::MAX }
+        Self { p, tracks: (0..TRACKS).map(|_| TrackDsp::new()).collect(), until_row: 0.0, next_row: 0, ticks: 0, was_running: false, rng: 0x1234_abcd, buf: vec![0.0; 4096], mix: vec![0.0; 4096], loop_anchor: None, notes: Vec::new(), cv: None, next_beat: 0.0, epoch: u64::MAX }
     }
 
     fn rand100(&mut self) -> u32 {
@@ -1315,6 +1334,11 @@ impl AudioProcessor for Processor {
                                     tr.note = note;
                                     tr.gate = true;
                                     tr.idle = 0.0;
+                                    // Its own Plaits voice plays it; the CV outputs follow it all the same.
+                                    if let Some(o) = out.as_deref_mut() {
+                                        o.mirror_on(note, (tr.vol * 110.0).clamp(1.0, 127.0) as u8);
+                                        tr.ext_note = Some(note);
+                                    }
                                 }
                                 Ev::Off => tr.gate = false,
                             }
@@ -1361,6 +1385,9 @@ impl AudioProcessor for Processor {
                 self.until_row -= chunk as f64;
             }
             done += chunk;
+        }
+        if let Some(cv) = self.cv.as_mut() {
+            cv.process(frames, rate);
         }
         for (frame, m) in out.chunks_mut(channels).zip(&self.mix[..frames]) {
             let y = (m * level).tanh();
@@ -1424,6 +1451,26 @@ mod tests {
         render(&mut p, 5);
         let tail = render(&mut p, 1200);
         assert!(rms(&tail[tail.len() - 4800..]) < 0.005, "and decays after stop");
+    }
+
+    #[test]
+    fn its_notes_are_also_v_oct_gate_and_trig_cables() {
+        let modbus = Arc::new(ModBus::new());
+        let bus = Arc::new(crate::note_bus::NoteBus::new());
+        let mut a = LedgerApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new())).with_notes(Some(bus));
+        a.cv_plan = Some(crate::note_bus::NoteCvPlan::declare(&modbus, "ledger", APP_NAME));
+        let (voct, gate, trig) = (modbus.source_index("Ledger: V/Oct Out").unwrap(), modbus.source_index("Ledger: Gate Out").unwrap(), modbus.source_index("Ledger: Trig Out").unwrap());
+        let mut p = a.audio_processor().unwrap();
+        a.toggle_running();
+        let (mut g, mut t, mut moved) = (0.0f32, 0.0f32, false);
+        for _ in 0..400 {
+            render(&mut p, 1);
+            g = g.max(modbus.peek_source(gate));
+            t = t.max(modbus.take_source_peak(trig));
+            moved |= modbus.peek_source(voct) != 0.0;
+        }
+        assert!(g > 0.5 && t > 0.5, "the demo pattern raised Gate Out ({g}) and Trig Out ({t})");
+        assert!(moved, "V/Oct Out follows the notes it plays");
     }
 
     #[test]
@@ -1537,5 +1584,9 @@ mod tests {
 /// registry.rs) -- the one entry point the app registry needs, so this
 /// file can be dropped in or removed without editing anything else.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
-    Box::new(LedgerApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).following(crate::clock::Clock::shared()).with_notes(ctx.try_get()))
+    let modbus: Arc<ModBus> = ctx.get();
+    let plan = crate::note_bus::NoteCvPlan::declare(&modbus, "ledger", APP_NAME);
+    let mut app = LedgerApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).following(crate::clock::Clock::shared()).with_notes(ctx.try_get());
+    app.cv_plan = Some(plan);
+    Box::new(app)
 }

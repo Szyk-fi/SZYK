@@ -8,3 +8,9 @@ note_outputs = ["Ledger T1", "Ledger T2", "Ledger T3", "Ledger T4", "Ledger T5",
 mod_inputs = [
     "Mixer: Ledger Level",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Ledger: V/Oct Out",
+    "Ledger: Gate Out",
+    "Ledger: Trig Out",
+]

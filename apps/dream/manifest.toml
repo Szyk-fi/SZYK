@@ -20,3 +20,9 @@ mod_inputs = [
     "Dream: Trig",
     "Dream: Level",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Dream: V/Oct Out",
+    "Dream: Gate Out",
+    "Dream: Trig Out",
+]

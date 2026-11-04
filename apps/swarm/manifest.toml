@@ -20,3 +20,9 @@ mod_inputs = [
     "Swarm: Trig",
     "Swarm: Level",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Swarm: V/Oct Out",
+    "Swarm: Gate Out",
+    "Swarm: Trig Out",
+]

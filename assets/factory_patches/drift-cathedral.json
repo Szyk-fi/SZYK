@@ -1,0 +1,607 @@
+{
+  "name": "Drift Cathedral",
+  "boxes": [
+    {
+      "app": "Marbles",
+      "x": 30.0,
+      "y": 40.0
+    },
+    {
+      "app": "Stages 3",
+      "x": 30.0,
+      "y": 230.0,
+      "copy_of": "Stages",
+      "params": [
+        {
+          "label": "Preset",
+          "value": "Sequencer",
+          "norm": 0.9285714
+        },
+        {
+          "label": "Segments",
+          "value": "4",
+          "norm": 0.6
+        },
+        {
+          "label": "Gate trigger",
+          "value": "On",
+          "norm": 1.0
+        },
+        {
+          "label": "S1 Type",
+          "value": "Ramp",
+          "norm": 0.0
+        },
+        {
+          "label": "S1 Loop",
+          "value": "Off",
+          "norm": 0.0
+        },
+        {
+          "label": "S1 Slider",
+          "value": "15%",
+          "norm": 0.15
+        },
+        {
+          "label": "S1 Pot",
+          "value": "100%",
+          "norm": 1.0
+        },
+        {
+          "label": "S2 Type",
+          "value": "Ramp",
+          "norm": 0.0
+        },
+        {
+          "label": "S2 Loop",
+          "value": "Off",
+          "norm": 0.0
+        },
+        {
+          "label": "S2 Slider",
+          "value": "30%",
+          "norm": 0.3
+        },
+        {
+          "label": "S2 Pot",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "S3 Type",
+          "value": "Hold",
+          "norm": 0.6666667
+        },
+        {
+          "label": "S3 Loop",
+          "value": "On",
+          "norm": 1.0
+        },
+        {
+          "label": "S3 Slider",
+          "value": "60%",
+          "norm": 0.6
+        },
+        {
+          "label": "S3 Pot",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "S4 Type",
+          "value": "Ramp",
+          "norm": 0.0
+        },
+        {
+          "label": "S4 Loop",
+          "value": "Off",
+          "norm": 0.0
+        },
+        {
+          "label": "S4 Slider",
+          "value": "35%",
+          "norm": 0.35
+        },
+        {
+          "label": "S4 Pot",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "S5 Type",
+          "value": "Ramp",
+          "norm": 0.0
+        },
+        {
+          "label": "S5 Loop",
+          "value": "Off",
+          "norm": 0.0
+        },
+        {
+          "label": "S5 Slider",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "S5 Pot",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "S6 Type",
+          "value": "Ramp",
+          "norm": 0.0
+        },
+        {
+          "label": "S6 Loop",
+          "value": "Off",
+          "norm": 0.0
+        },
+        {
+          "label": "S6 Slider",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "S6 Pot",
+          "value": "50%",
+          "norm": 0.5
+        }
+      ]
+    },
+    {
+      "app": "Tides 4",
+      "x": 260.0,
+      "y": 420.0,
+      "copy_of": "Tides",
+      "params": [
+        {
+          "label": "Frequency",
+          "value": "+0 st",
+          "norm": 0.5
+        },
+        {
+          "label": "Shape",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "Slope",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "Smoothness",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "Shift",
+          "value": "60%",
+          "norm": 0.6
+        },
+        {
+          "label": "Ramp",
+          "value": "Looping",
+          "norm": 0.5
+        },
+        {
+          "label": "Outputs",
+          "value": "Phases",
+          "norm": 0.6666667
+        },
+        {
+          "label": "Range",
+          "value": "Slow",
+          "norm": 0.0
+        }
+      ]
+    },
+    {
+      "app": "Elements 2",
+      "x": 260.0,
+      "y": 40.0,
+      "copy_of": "Elements",
+      "params": [
+        {
+          "label": "Contour",
+          "value": "60%",
+          "norm": 0.6
+        },
+        {
+          "label": "Bow",
+          "value": "40%",
+          "norm": 0.4
+        },
+        {
+          "label": "Bow Timbre",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "Blow",
+          "value": "0%",
+          "norm": 0.0
+        },
+        {
+          "label": "Flow",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "Blow Timbre",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "Strike",
+          "value": "80%",
+          "norm": 0.8
+        },
+        {
+          "label": "Mallet",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "Strike Timbre",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "Geometry",
+          "value": "20%",
+          "norm": 0.2
+        },
+        {
+          "label": "Brightness",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "Damping",
+          "value": "25%",
+          "norm": 0.25
+        },
+        {
+          "label": "Position",
+          "value": "30%",
+          "norm": 0.3
+        },
+        {
+          "label": "Space",
+          "value": "25%",
+          "norm": 0.25
+        },
+        {
+          "label": "Model",
+          "value": "Modal",
+          "norm": 0.0
+        },
+        {
+          "label": "Octave",
+          "value": "+0",
+          "norm": 0.5
+        },
+        {
+          "label": "FM",
+          "value": "+0 st",
+          "norm": 0.5
+        }
+      ]
+    },
+    {
+      "app": "Braids 3",
+      "x": 260.0,
+      "y": 230.0,
+      "copy_of": "Braids",
+      "params": [
+        {
+          "label": "Shape",
+          "value": "Sine/Triangle",
+          "norm": 0.06521739
+        },
+        {
+          "label": "Timbre",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "Color",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "FM",
+          "value": "+0 st",
+          "norm": 0.5
+        },
+        {
+          "label": "Octave",
+          "value": "+0",
+          "norm": 0.5
+        },
+        {
+          "label": "Attack",
+          "value": "0%",
+          "norm": 0.0
+        },
+        {
+          "label": "Decay",
+          "value": "90%",
+          "norm": 0.9
+        },
+        {
+          "label": "Env > Timbre",
+          "value": "0%",
+          "norm": 0.0
+        },
+        {
+          "label": "Env > Color",
+          "value": "0%",
+          "norm": 0.0
+        },
+        {
+          "label": "Env > Pitch",
+          "value": "0%",
+          "norm": 0.0
+        },
+        {
+          "label": "Env > VCA",
+          "value": "On",
+          "norm": 1.0
+        },
+        {
+          "label": "Bits",
+          "value": "16 bit",
+          "norm": 1.0
+        },
+        {
+          "label": "Sample rate",
+          "value": "96 kHz",
+          "norm": 1.0
+        }
+      ]
+    },
+    {
+      "app": "Rings 3",
+      "x": 490.0,
+      "y": 230.0,
+      "copy_of": "Rings",
+      "params": [
+        {
+          "label": "Structure",
+          "value": "30%",
+          "norm": 0.3
+        },
+        {
+          "label": "Brightness",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "Damping",
+          "value": "30%",
+          "norm": 0.3
+        },
+        {
+          "label": "Position",
+          "value": "40%",
+          "norm": 0.4
+        },
+        {
+          "label": "Model",
+          "value": "Modal",
+          "norm": 0.0
+        },
+        {
+          "label": "Polyphony",
+          "value": "4",
+          "norm": 1.0
+        },
+        {
+          "label": "Octave",
+          "value": "+0",
+          "norm": 0.5
+        },
+        {
+          "label": "FM",
+          "value": "+0 st",
+          "norm": 0.5
+        },
+        {
+          "label": "Peace FX",
+          "value": "Chorus",
+          "norm": 0.2
+        }
+      ]
+    },
+    {
+      "app": "Warps 3",
+      "x": 490.0,
+      "y": 40.0,
+      "copy_of": "Warps",
+      "params": [
+        {
+          "label": "Timbre",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "Algorithm",
+          "value": "Crossfade",
+          "norm": 0.0
+        },
+        {
+          "label": "Level 1",
+          "value": "5120 Hz",
+          "norm": 0.8
+        },
+        {
+          "label": "Level 2",
+          "value": "100%",
+          "norm": 0.5
+        },
+        {
+          "label": "Int. Osc",
+          "value": "on",
+          "norm": 1.0
+        },
+        {
+          "label": "Osc Wave",
+          "value": "Sine",
+          "norm": 0.0
+        },
+        {
+          "label": "Algo Step",
+          "value": "Crossfade"
+        }
+      ]
+    },
+    {
+      "app": "Clouds 5",
+      "x": 720.0,
+      "y": 40.0,
+      "copy_of": "Clouds",
+      "params": [
+        {
+          "label": "Position",
+          "value": "0.50",
+          "norm": 0.5
+        },
+        {
+          "label": "Size",
+          "value": "0.50",
+          "norm": 0.5
+        },
+        {
+          "label": "Density",
+          "value": "0.50",
+          "norm": 0.5
+        },
+        {
+          "label": "Texture",
+          "value": "0.60",
+          "norm": 0.6
+        },
+        {
+          "label": "Pitch",
+          "value": "+0.0 st",
+          "norm": 0.5
+        },
+        {
+          "label": "Dry/Wet",
+          "value": "0.50",
+          "norm": 0.5
+        },
+        {
+          "label": "Feedback",
+          "value": "0.00",
+          "norm": 0.0
+        },
+        {
+          "label": "Reverb",
+          "value": "0.85",
+          "norm": 0.85
+        },
+        {
+          "label": "Spread",
+          "value": "0.00",
+          "norm": 0.0
+        },
+        {
+          "label": "Freeze",
+          "value": "off",
+          "norm": 0.0
+        },
+        {
+          "label": "Mode",
+          "value": "Granular",
+          "norm": 0.0
+        },
+        {
+          "label": "Trigger",
+          "value": "hold SELECT"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "kind": "notes",
+      "from": "Marbles",
+      "to": "Elements 2"
+    },
+    {
+      "kind": "audio",
+      "from": "Elements 2",
+      "to": "Warps 3"
+    },
+    {
+      "kind": "audio",
+      "from": "Warps 3",
+      "to": "Clouds 5"
+    },
+    {
+      "kind": "mod",
+      "source": "Stages 3: Value",
+      "target": "Braids 3: V/Oct",
+      "depth": 0.4,
+      "lane": 0,
+      "invert": false
+    },
+    {
+      "kind": "mod",
+      "source": "Marbles: T1",
+      "target": "Braids 3: Trig",
+      "depth": 0.8,
+      "lane": 1,
+      "invert": false
+    },
+    {
+      "kind": "mod",
+      "source": "Marbles: T2",
+      "target": "Rings 3: Trig",
+      "depth": 0.8,
+      "lane": 2,
+      "invert": false
+    },
+    {
+      "kind": "mod",
+      "source": "Marbles: X1",
+      "target": "Rings 3: V/Oct",
+      "depth": 1.0,
+      "lane": 3,
+      "invert": false
+    },
+    {
+      "kind": "mod",
+      "source": "Marbles: Y",
+      "target": "Elements 2: Level",
+      "depth": 0.8,
+      "lane": 4,
+      "invert": false
+    },
+    {
+      "kind": "mod",
+      "source": "Tides 4: Out 1",
+      "target": "Warps 3: Timbre",
+      "depth": 0.5,
+      "lane": 5,
+      "invert": false
+    },
+    {
+      "kind": "mod",
+      "source": "Tides 4: Out 2",
+      "target": "Clouds 5: Position",
+      "depth": 0.6,
+      "lane": 6,
+      "invert": false
+    }
+  ],
+  "pads_cut": false,
+  "mixer_cut": [
+    "Stages 3",
+    "Tides 4"
+  ]
+}

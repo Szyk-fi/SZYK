@@ -53,7 +53,7 @@ impl Routing {
             .chain(
                 apps.iter()
                     .enumerate()
-                    .filter(|(_, (_, a))| a.supports_pad_lock() || a.play_surface())
+                    .filter(|(_, (n, a))| !n.is_empty() && !crate::util::instance::is_copy(n) && (a.supports_pad_lock() || a.play_surface()))
                     .map(|(i, _)| Target::Instrument(i)),
             )
             .collect()

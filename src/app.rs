@@ -233,7 +233,99 @@ pub struct Setting {
     pub value: String,
 }
 
+/// How one row of the full-width settings menu is drawn (`App::slint_row_shapes`). The menu draws what the
+/// app says, never a guess from the text: a number the app can place on its own range is a `Slider`, an
+/// on/off is a `Toggle`, a pick from a fixed list is a `Choice`, everything else (a name, an action, a
+/// readout) is `Plain`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RowShape {
+    Group,
+    /// Where the value sits on its own range, 0..1 (the fill of the bar).
+    Slider(f32),
+    Toggle(bool),
+    /// Item `index` (from 0) of `count` fixed items.
+    Choice(usize, usize),
+    Plain,
+}
+
+impl RowShape {
+    /// A number `v` on `lo..=hi`.
+    pub fn slider(v: f32, lo: f32, hi: f32) -> Self {
+        RowShape::Slider(if hi > lo && v.is_finite() { ((v - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.0 })
+    }
+    pub fn choice(index: usize, count: usize) -> Self {
+        if count < 2 { RowShape::Plain } else { RowShape::Choice(index.min(count - 1), count) }
+    }
+    /// What a value says about itself and nothing more: on/off, a percent, a signed or plain 0..1 decimal.
+    pub fn from_text(value: &str, group: bool) -> Self {
+        if group { return RowShape::Group; }
+        let t = value.trim();
+        match t.to_ascii_lowercase().as_str() {
+            "on" | "yes" | "true" => return RowShape::Toggle(true),
+            "off" | "no" | "false" => return RowShape::Toggle(false),
+            _ => {}
+        }
+        if let Some(p) = t.strip_suffix('%') {
+            return match p.trim().parse::<f32>() {
+                Ok(n) => RowShape::Slider(if p.trim().starts_with('+') || p.trim().starts_with('-') { (n + 100.0) / 200.0 } else { n / 100.0 }.clamp(0.0, 1.0)),
+                Err(_) => RowShape::Plain,
+            };
+        }
+        match t.parse::<f32>() {
+            Ok(n) if t.contains('.') && (-1.0..=1.0).contains(&n) => RowShape::Slider(if t.starts_with('+') || t.starts_with('-') { (n + 1.0) / 2.0 } else { n }),
+            _ => RowShape::Plain,
+        }
+    }
+    /// The bar's fill, for a numeric row.
+    pub fn fraction(self) -> Option<f32> {
+        if let RowShape::Slider(f) = self { Some(f) } else { None }
+    }
+    /// The model the menu is drawn from: (kind, level, count). Kinds: 0 plain, 1 slider, 2 toggle, 3 choice.
+    pub fn parts(self) -> (i32, f32, i32) {
+        match self {
+            RowShape::Group | RowShape::Plain => (0, -1.0, 0),
+            RowShape::Slider(f) => (1, f.clamp(0.0, 1.0), 0),
+            RowShape::Toggle(on) => (2, if on { 1.0 } else { 0.0 }, 2),
+            RowShape::Choice(i, n) => (3, i as f32 / (n - 1).max(1) as f32, n as i32),
+        }
+    }
+}
+
+/// The shapes of `rows` when the app can place only some of them by label (the rest read from their text).
+/// Rows an app lists for another app's instrument settings come through as text.
+pub fn shapes_by_label(rows: &[(String, String, bool)], place: impl Fn(&str) -> Option<RowShape>) -> Vec<RowShape> {
+    rows.iter().map(|(l, v, g)| if *g { RowShape::Group } else { place(l.as_str()).unwrap_or_else(|| RowShape::from_text(v, false)) }).collect()
+}
+
+/// The three models the menu draws `n` rows from, starting at list row `first`: (kinds, levels, counts).
+/// A window that does not lie inside the shapes (a list the app did not describe) draws plain.
+pub fn shape_models(shapes: &[RowShape], first: usize, n: usize) -> (Vec<i32>, Vec<f32>, Vec<i32>) {
+    let ok = first + n <= shapes.len();
+    let p: Vec<(i32, f32, i32)> = (0..n).map(|k| if ok { shapes[first + k].parts() } else { (0, -1.0, 0) }).collect();
+    (p.iter().map(|x| x.0).collect(), p.iter().map(|x| x.1).collect(), p.iter().map(|x| x.2).collect())
+}
+
+/// The shapes a row list says by its text alone (what `App::slint_row_shapes` starts from).
+pub fn shapes_from_text(rows: &[(String, String, bool)]) -> Vec<RowShape> {
+    rows.iter().map(|(_, v, g)| RowShape::from_text(v, *g)).collect()
+}
+
+/// One saved parameter of a runtime copy of an app (the patch file keeps a list of these per copy): the
+/// control's label, what it shows, and, when the app can say, its position 0..1 (what restores it exactly).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Param {
+    pub label: String,
+    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub norm: Option<f32>,
+}
+
 pub trait App {
+    /// The app's parameters as the patch file keeps them for a copy of the app (empty = this app does not
+    /// save any). Apps built on the shared play kit answer from their controls.
+    fn instance_params(&self) -> Vec<Param> { Vec::new() }
+    /// Puts saved parameters back (a copy is rebuilt from the patch file, or made from another one).
+    fn restore_params(&mut self, _saved: &[Param]) {}
     /// Configured live routes, frozen buffers, or external control outputs that
     /// must continue after leaving this screen. Transport is handled separately.
     fn needs_background_audio(&self) -> bool { false }
@@ -486,6 +578,20 @@ pub trait App {
         let more_below = b < rows.len();
         MENU_SCROLL.with(|m| m.set((a, rows.len(), b - a)));
         (rows[a..b].to_vec(), selected - a, a > 0, more_below)
+    }
+
+    /// How each row of `slint_rows` is drawn in the full-width menu (same length and order). The default
+    /// reads only what the text states about itself (on/off, a percent, a 0..1 decimal); an app whose values
+    /// carry a unit ("120 ms", "+3 st", "Q 2.0") overrides it with the real range, so the bar's fill is the
+    /// value's true place and not a guess. `registry::row_shape_tests` holds every app to this.
+    fn slint_row_shapes(&self) -> Vec<RowShape> {
+        shapes_from_text(&self.slint_rows())
+    }
+
+    /// The shapes of `instrument_settings`, one per setting (the zoomed patch page draws a slider for each). A kit
+    /// app answers from its controls; any other reads the text of the value.
+    fn setting_shapes(&self) -> Vec<RowShape> {
+        self.instrument_settings().iter().map(|s| RowShape::from_text(&s.value, false)).collect()
     }
 
     /// Real fader-level fraction (0..1) per windowed row, aligned with

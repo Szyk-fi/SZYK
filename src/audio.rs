@@ -27,6 +27,8 @@ const MAX_MASTER_VOLUME: f32 = 2.0;
 const MAX_CONSECUTIVE_PANICS: u32 = 8;
 
 struct ProcessorSlot {
+    /// Set for the processor of a runtime copy of an app, so it can be taken out again (`remove`).
+    tag: Option<String>,
     processor: Box<dyn AudioProcessor>,
     consecutive_panics: u32,
     disabled: bool,
@@ -69,7 +71,28 @@ impl MixBus {
     /// Registers an audio slot. Lazy slots expose their current activity and
     /// retain state while suspended; registration itself does not start DSP.
     pub fn add(&self, processor: Box<dyn AudioProcessor>) {
-        self.processors.lock().unwrap().push(ProcessorSlot { processor, consecutive_panics: 0, disabled: false });
+        self.processors.lock().unwrap().push(ProcessorSlot { tag: None, processor, consecutive_panics: 0, disabled: false });
+    }
+
+    /// `add`, for a processor that will be taken out again (a copy of an app, see `instances.rs`).
+    pub fn add_tagged(&self, tag: &str, processor: Box<dyn AudioProcessor>) {
+        self.processors.lock().unwrap().push(ProcessorSlot { tag: Some(tag.to_string()), processor, consecutive_panics: 0, disabled: false });
+    }
+
+    /// Takes out the processor added with `tag`. The audio callback holds the list while it renders, so
+    /// when this returns the callback is not inside the processor; it is dropped here, on the caller's
+    /// (UI) thread, never on the audio thread. Returns whether there was one.
+    pub fn remove(&self, tag: &str) -> bool {
+        let slot = {
+            let mut processors = self.processors.lock().unwrap();
+            processors.iter().position(|s| s.tag.as_deref() == Some(tag)).map(|i| processors.remove(i))
+        };
+        slot.is_some()
+    }
+
+    /// How many processors are in the mix (leak tests).
+    pub fn len(&self) -> usize {
+        self.processors.lock().unwrap().len()
     }
 
     pub fn process(&self, buffer: &mut [f32], channels: usize, sample_rate: f32) {

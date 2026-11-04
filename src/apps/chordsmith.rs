@@ -202,6 +202,8 @@ enum Out {
 struct Player {
     s: Arc<Shared>,
     notes: NoteOut,
+    /// V/Oct Out, Gate Out, Trig Out: follows `notes`.
+    cv: Option<crate::note_bus::NoteCv>,
     /// (samples from now, what to do)
     queue: Vec<(u32, Out)>,
     sounding: Vec<u8>,
@@ -253,6 +255,9 @@ impl Extra for Player {
     fn block(&mut self, frames: usize, sr: f32) {
         self.sr = sr;
         self.notes.advance(frames as u32);
+        if let Some(cv) = self.cv.as_mut() {
+            cv.process(frames, sr);
+        }
         let Ok(h) = self.s.held.try_lock() else { return };
         if h.gen != self.gen {
             self.gen = h.gen;
@@ -325,6 +330,7 @@ impl Extra for Player {
                     Out::On(n, v) => {
                         if internal {
                             out.push(Ev::Note(Note::new(tone, n as f32).vel(v as f32 / 127.0).held(n as u32).pan((n as f32 - 64.0) / 30.0)));
+                            self.notes.mirror_on(n, v);
                         } else {
                             self.notes.note_on(n, v);
                         }
@@ -374,6 +380,7 @@ pub struct Chordsmith {
     s: Arc<Shared>,
     route: NoteRoute,
     notes: Option<NoteOut>,
+    cv_plan: Option<crate::note_bus::NoteCvPlan>,
     key: i32,
     minor: bool,
     bass: usize,
@@ -393,11 +400,17 @@ pub struct Chordsmith {
 }
 
 impl Chordsmith {
+    /// Gives it `V/Oct Out`, `Gate Out` and `Trig Out` (declared by `create`).
+    pub fn with_cv(mut self, plan: crate::note_bus::NoteCvPlan) -> Chordsmith {
+        self.cv_plan = Some(plan);
+        self
+    }
+
     pub fn new(sound: Sound, notes: Option<Arc<NoteBus>>) -> Chordsmith {
         let (route, out) = NoteRoute::new(notes, NAME, "chordsmith", true);
         let s = Arc::new(Shared { held: Mutex::new(Held::default()), style: AtomicUsize::new(1), tone: AtomicUsize::new(0), strum_ms: AtomicF32::new(22.0), tempo: AtomicF32::new(100.0), route: out.route_handle(), played: AtomicU64::new(0), busy: AtomicUsize::new(0) });
         sound.set_reverb(0.25);
-        Chordsmith { sound, s, route, notes: Some(out), key: 0, minor: false, bass: 1, row: 0, prev_pads: [false; 16], touch_pads:[false;16], voicing: Vec::new(), current: None, sel: 0, latch: 0, slots: DEFAULT_SLOTS, slot: 0, audition: 0 }
+        Chordsmith { sound, s, route, notes: Some(out), cv_plan: None, key: 0, minor: false, bass: 1, row: 0, prev_pads: [false; 16], touch_pads:[false;16], voicing: Vec::new(), current: None, sel: 0, latch: 0, slots: DEFAULT_SLOTS, slot: 0, audition: 0 }
     }
 
     /// Plays degree `d` with `mods`.
@@ -655,6 +668,18 @@ impl App for Chordsmith {
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows().iter().map(|r| (self.label(*r), self.value(*r), false)).collect()
     }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape;
+        // Rows an instrument lists under Plays (InstSetting) are another app's: they read from their text.
+        self.rows().iter().map(|r| match r {
+            Row::Style | Row::Strum | Row::Tempo => RowShape::Slider(self.dial_norm(*r).clamp(0.0, 1.0)),
+            Row::Bass => RowShape::choice(self.bass, 3),
+            Row::Mode => RowShape::choice(self.minor as usize, 2),
+            Row::Type => RowShape::choice(self.latch, TYPE_NAMES.len()),
+            Row::Key => RowShape::choice(self.key as usize % 12, 12),
+            _ => RowShape::from_text(&self.value(*r), false),
+        }).collect()
+    }
     fn on_enter(&mut self) {
         // Nothing carried over from the last visit: no stale pad edges, no held chord.
         self.touch_pads = [false; 16];
@@ -804,7 +829,8 @@ impl App for Chordsmith {
 
     fn audio_processor(&mut self) -> Option<Box<dyn crate::audio::AudioProcessor>> {
         let notes = self.notes.take().unwrap_or_else(NoteOut::detached);
-        let player = Player { s: Arc::clone(&self.s), notes, queue: Vec::with_capacity(32), sounding: Vec::with_capacity(16), gen: 0, chord: Held::default(), arp_i: 0, arp_dir: 1, until: 0, sr: 48_000.0 };
+        let cv = self.cv_plan.as_ref().and_then(|plan| plan.follow(vec![notes.tap_handle()]));
+        let player = Player { s: Arc::clone(&self.s), notes, cv, queue: Vec::with_capacity(32), sounding: Vec::with_capacity(16), gen: 0, chord: Held::default(), arp_i: 0, arp_dir: 1, until: 0, sr: 48_000.0 };
         Some(self.sound.processor(None, Some(Box::new(player))))
     }
 }
@@ -813,7 +839,8 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     let modbus: Arc<crate::modbus::ModBus> = ctx.get();
     let mixer: Arc<crate::mixer_bus::MixerBus> = ctx.get();
     let bus: Arc<crate::audio_bus::AudioBus> = ctx.get();
-    Box::new(Chordsmith::new(Sound::new(NAME, &modbus, &mixer, &bus), ctx.try_get()))
+    let plan = crate::note_bus::NoteCvPlan::declare(&modbus, "chordsmith", NAME);
+    Box::new(Chordsmith::new(Sound::new(NAME, &modbus, &mixer, &bus), ctx.try_get()).with_cv(plan))
 }
 
 #[cfg(test)]

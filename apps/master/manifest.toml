@@ -13,4 +13,5 @@ mod_inputs = [
     "Master: Presence dB",
     "Master: Drive",
     "Master: Ceiling dB",
+    "Master: Level",
 ]

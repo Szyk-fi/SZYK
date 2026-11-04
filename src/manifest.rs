@@ -66,6 +66,9 @@ pub struct AppManifest {
     /// The folder the manifest was found in (set by `discover`).
     #[serde(skip)]
     pub dir: std::path::PathBuf,
+    /// Set on the manifest of a runtime copy ("Plaits 2"): the installed app it is a copy of.
+    #[serde(skip)]
+    pub clone_of: Option<String>,
 }
 
 impl AppManifest {

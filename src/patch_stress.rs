@@ -411,7 +411,7 @@ fn corrupted_truncated_old_and_hostile_patch_files_never_panic() {
 fn a_hostile_patch_file_is_cleaned_in_linear_time() {
     let mut p = Patch::new("Big");
     for i in 0..5000 {
-        p.boxes.push(crate::patch::PBox { app: format!("App {}", i % 700), x: f32::NAN, y: 1e30 });
+        p.boxes.push(crate::patch::PBox::plain(&format!("App {}", i % 700), f32::NAN, 1e30));
     }
     for i in 0..60_000 {
         p.links.push(Link::Mod { source: format!("App {}: Out", i % 300), target: format!("App {}: In {}", (i / 7) % 300, i % 3), depth: f32::NAN, lane: i, invert: false });
@@ -544,7 +544,7 @@ fn opening_a_patch_with_missing_apps_and_unknown_ports_reports_and_survives() {
 #[test]
 fn pointer_wheel_and_pinch_fuzz_never_corrupts_the_view_or_the_boxes() {
     let mut rig_ports = HashMap::new();
-    let ports = pm::Ports { audio_in: true, audio_out: vec!["A".into()], notes_in: true, notes_out: vec!["N".into()], mod_in: vec!["X: i".into()], mod_out: vec!["X: o".into()] };
+    let ports = pm::Ports { audio_in: true, audio_out: vec!["A".into()], notes_in: true, notes_out: vec!["N".into()], mod_in: vec!["X: i".into()], mod_out: vec!["X: o".into()], ..Default::default() };
     for n in ["A", "B", "C", "D", "E"] { rig_ports.insert(n.to_string(), ports.clone()); }
     let mut p = Patch::new("Fuzz");
     for (i, n) in ["A", "B", "C", "D", "E"].iter().enumerate() { p.add_at(n, i as f32 * 100.0, (i % 2) as f32 * 80.0); }
@@ -911,4 +911,98 @@ fn patching_o_and_c_over_and_over_is_safe_and_leaves_the_firmware_usable() {
         check(&rig, &p).unwrap_or_else(|e| panic!("step {i}: {e}"));
     }
     for i in (0..p.links.len()).rev() { p.unlink(i, &mut rig.apps, &rig.w); }
+}
+
+// ---------------------------------------------------------------------------
+// Copies of apps (src/instances.rs) under the same kind of storm
+// ---------------------------------------------------------------------------
+
+#[test]
+fn copies_added_cabled_deleted_and_swapped_between_patches_never_leak_or_break_the_audio() {
+    use crate::instances::{next_name, tests::fx};
+    use crate::patch::PBox;
+    let mut f = fx(&["plaits", "clouds", "rings", "braids", "pads", "marbles", "cv_tools", "mixer"]);
+    f.patches[0].add("Pads");
+    f.patches[0].add("Marbles");
+    f.patches[0].add("Plaits");
+    f.patches[0].add("Clouds");
+    f.patches.push(Patch::new("second"));
+    f.patches[1].add("Pads");
+    for p in ["Pads", "Marbles", "Plaits", "Clouds"] {
+        let i = f.apps.iter().position(|(n, _)| n == p).unwrap();
+        f.apps[i].1.on_enter();
+    }
+    let baseline = f.snapshot();
+    let mut rng = Rng(0xC10E);
+    let (mut made, mut refused, mut cabled, mut deleted, mut swaps) = (0, 0, 0, 0, 0);
+    let mut active = 0usize;
+    for step in 0..400 {
+        match rng.below(8) {
+            0 | 1 => {
+                let base = ["Plaits", "Clouds", "Rings", "Braids"][rng.below(4)];
+                match next_name(&f.patches, active, &f.host.installed, base) {
+                    Ok(name) => {
+                        f.patches[active].add_copy(base, &name, rng.f() * 800.0, rng.f() * 500.0, Vec::new());
+                        made += 1;
+                    }
+                    Err(_) => refused += 1,
+                }
+            }
+            2 | 3 => {
+                let names: Vec<String> = f.patches[active].boxes.iter().filter(|b| b.copy_of.is_some()).map(|b| b.app.clone()).collect();
+                if !names.is_empty() {
+                    let n = &names[rng.below(names.len())];
+                    f.patches[active].remove(n);
+                    deleted += 1;
+                }
+            }
+            4 => {
+                active = rng.below(2);
+                swaps += 1;
+            }
+            _ => {
+                // A random cable between two apps on the open patch (most are refused: wrong kinds).
+                let boxes: Vec<String> = f.patches[active].boxes.iter().map(|b| b.app.clone()).collect();
+                let live: Vec<&String> = boxes.iter().filter(|n| f.apps.iter().any(|(a, _)| a == *n)).collect();
+                if live.len() >= 2 {
+                    let (a, b) = (live[rng.below(live.len())].clone(), live[rng.below(live.len())].clone());
+                    let link = match rng.below(3) {
+                        0 => Link::Notes { from: a, to: b },
+                        1 => Link::Audio { from: a, to: b },
+                        _ => Link::Mod { source: "Marbles: X1".into(), target: format!("{b}: Timbre"), depth: 0.4, lane: 0, invert: false },
+                    };
+                    if f.patches[active].link(link, &mut f.apps, &f.roles, &f.w).is_ok() {
+                        cabled += 1;
+                    }
+                }
+            }
+        }
+        let rep = f.sync(active);
+        assert!(rep.errors.iter().all(|e| !e.contains("panic")), "step {step}: {:?}", rep.errors);
+        let want: std::collections::HashSet<_> = f.patches[active].instances().into_iter().map(|(n, _)| n).collect();
+        let have: std::collections::HashSet<_> = f.host.live.iter().map(|l| l.name.clone()).collect();
+        assert_eq!(want, have, "step {step}: the live copies are the open patch's copies");
+        if step % 5 == 0 {
+            for (k, (n, a)) in f.apps.iter_mut().enumerate() {
+                if !n.is_empty() && crate::util::instance::is_copy(n) && k % 3 == 0 {
+                    a.on_enter();
+                    a.tick(&crate::instances::tests::held(48 + (k % 20) as u8));
+                }
+            }
+            let (_, bad) = f.render(2);
+            assert_eq!(bad, 0, "step {step}: audio stays finite");
+        }
+    }
+    eprintln!("COPY STORM: made {made}, refused {refused}, cabled {cabled}, deleted {deleted}, patch swaps {swaps}");
+    assert!(made > 40 && cabled > 5 && deleted > 20 && swaps > 20, "the storm did something");
+    // Every box gone, every cable gone: back to where it began.
+    for p in f.patches.iter_mut() {
+        p.boxes.retain(|b: &PBox| b.copy_of.is_none());
+        p.links.retain(|l| !crate::util::instance::is_copy(&l.from_app()) && !crate::util::instance::is_copy(&l.to_app()));
+    }
+    f.sync(active);
+    f.sync(1 - active);
+    f.sync(active);
+    assert!(f.host.live.is_empty());
+    assert_eq!(f.snapshot()[..11], baseline[..11], "after the storm every bus slot, jack, strip, processor and role is back");
 }

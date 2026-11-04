@@ -175,6 +175,13 @@ impl App for AdsrApp {
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         (0..4).map(|i| (LABELS[i].to_string(), show(i, self.params.dial[i].get()), false)).collect()
     }
+    fn adjust_setting(&mut self, index: usize, delta: i32) {
+        if let Some(d) = self.params.dial.get(index) { d.set((d.get() + delta as f32 * 0.02).clamp(0.0, 1.0)); }
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        // Each row is a dial 0..1 (time and level follow it through their own curves): the bar is the dial.
+        (0..4).map(|i| crate::app::RowShape::Slider(self.params.dial[i].get())).collect()
+    }
     fn slint_selected(&self) -> usize {
         self.row
     }

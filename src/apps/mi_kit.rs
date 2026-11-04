@@ -865,6 +865,12 @@ impl<M: Module> App for MiApp<M> {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        crate::app::play_kit::params_of(self)
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        crate::app::play_kit::restore_in(self, saved)
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> { Some(self.instrument_settings()) }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
@@ -902,6 +908,17 @@ impl<M: Module> App for MiApp<M> {
 
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows().into_iter().map(|(a, b)| (a, b, false)).collect()
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape;
+        // A knob is where it sits between its own min and max; a switch is its position among its choices.
+        let c = self.m.controls();
+        let controls = (0..c.len()).map(|i| {
+            let s = &c.specs[i];
+            if s.is_switch() { RowShape::choice(c.raw_choice(i), s.choices.len()) } else { RowShape::Slider(c.norm(i).clamp(0.0, 1.0)) }
+        });
+        let extra: Vec<RowShape> = crate::app::shapes_from_text(&self.m.extra_rows().into_iter().map(|(a, b)| (a, b, false)).collect::<Vec<_>>());
+        if self.m.extras_first() { extra.into_iter().chain(controls).collect() } else { controls.chain(extra).collect() }
     }
     fn slint_selected(&self) -> usize {
         self.list.selected
