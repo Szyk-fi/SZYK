@@ -94,6 +94,7 @@ pub fn render(directory: &str) {
     verify_studio(&ui, &window, directory);
     verify_drums(&ui, &window, directory);
     verify_loom(&ui, &window, directory);
+    verify_slicer(&ui, &window, directory);
     verify_settings_controls_row_touch(&ui, &window);
     std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
 }
@@ -206,6 +207,42 @@ fn verify_drums(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: 
     assert_eq!(sh.kit.load(std::sync::atomic::Ordering::Relaxed), 4);
     run(4, &mut proc); refresh(ui);
     save(window, directory, "drums-kit-chosen", 800, 480);
+}
+/// Slicer on the real panel with a cut demo clip: a still of every view, and a pad pressed by touch.
+fn verify_slicer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::slicer::View;
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Slicer".into());
+    let app = Rc::new(RefCell::new(apps::slicer::demo(Some(Arc::new(note_bus::NoteBus::new())), Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Some(Arc::new(AudioBus::new())))));
+    let mut proc = app.borrow_mut().audio_processor().unwrap();
+    let refresh = |ui: &LiveHomeScreen| {
+        let mut a = app.borrow_mut();
+        ui.set_hint_text(a.hint().into());
+        let extra = a.slint_extra();
+        drop(a);
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let a2 = Rc::clone(&app);
+    ui.on_screen_touched(move |x, y| a2.borrow_mut().pointer(x, y));
+    let mut buf = vec![0.0f32; 512 * 2];
+    for (name, v) in [("slice", View::Slice), ("pads", View::Pads), ("tone", View::Tone), ("file", View::File)] {
+        app.borrow_mut().set_view(v);
+        app.borrow_mut().tick(&Input::default());
+        refresh(ui);
+        save(window, directory, &format!("slicer-loaded-{name}"), 800, 480);
+    }
+    // Play a slice from the pads and watch the playhead move across the wave.
+    app.borrow_mut().set_view(View::Slice);
+    app.borrow_mut().pad_press(1, 1.0, false);
+    for _ in 0..6 { buf.iter_mut().for_each(|x| *x = 0.0); proc.process(&mut buf, 2, 48_000.); app.borrow_mut().tick(&Input::default()); }
+    assert!(buf.iter().any(|x| x.abs() > 0.01), "pad 2 sounds");
+    refresh(ui);
+    save(window, directory, "slicer-loaded-playing", 800, 480);
+    println!("Slicer display passed: four views loaded, a pad played");
 }
 /// Loom on the real panel: a still of every view, then real pointer sequences (the tabs, a
 /// note drawn and dragged in the piano roll, a pattern cell, the transport, an effect slot, a section).

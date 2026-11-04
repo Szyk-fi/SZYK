@@ -1,0 +1,34 @@
+id = "slicer"
+name = "Slicer"
+category = "instrument"
+description = "Cut a clip into its notes (onsets plus pitch changes), see each slice's pitch, deal the slices onto the pads in order or by pitch, and play them as an instrument."
+audio_outputs = ["Slicer"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Slicer Level",
+    "Slicer: V/Oct",
+    "Slicer: Trig",
+    "Slicer: Level",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Slicer: Gate 1",
+    "Slicer: Gate 2",
+    "Slicer: Gate 3",
+    "Slicer: Gate 4",
+    "Slicer: Gate 5",
+    "Slicer: Gate 6",
+    "Slicer: Gate 7",
+    "Slicer: Gate 8",
+    "Slicer: Gate 9",
+    "Slicer: Gate 10",
+    "Slicer: Gate 11",
+    "Slicer: Gate 12",
+    "Slicer: Gate 13",
+    "Slicer: Gate 14",
+    "Slicer: Gate 15",
+    "Slicer: Gate 16",
+    "Slicer: V/Oct Out",
+    "Slicer: Env Out",
+]
