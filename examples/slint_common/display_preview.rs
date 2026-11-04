@@ -92,8 +92,119 @@ pub fn render(directory: &str) {
     verify_map_workflow(&ui, &window, directory);
     verify_controls_touch(&ui, &window, directory);
     verify_studio(&ui, &window, directory);
+    verify_drums(&ui, &window, directory);
     verify_settings_controls_row_touch(&ui, &window);
     std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
+}
+/// Analog Drums on the real panel: a still of every view, then real pointer sequences
+/// (play, a step tap and a drag across a row, a dial drag, the tabs, a pattern and a kit).
+fn verify_drums(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::analog_drums::ui::{Id, View};
+    use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Analog Drums".into());
+    let clock = Arc::new(clock::Clock::new());
+    let notes = Arc::new(note_bus::NoteBus::new());
+    let bus = Arc::new(AudioBus::new());
+    let app = apps::analog_drums::DrumApp::new(Arc::clone(&clock), Arc::new(ModBus::new()), Arc::clone(&bus), Arc::new(MixerBus::new()), Some(notes));
+    let app = Rc::new(RefCell::new(app));
+    let mut proc = app.borrow_mut().audio_processor().unwrap();
+    let run = |blocks: usize, proc: &mut Box<dyn audio::AudioProcessor>| {
+        let mut buf = vec![0.0f32; 512 * 2];
+        for _ in 0..blocks {
+            buf.iter_mut().for_each(|x| *x = 0.0);
+            proc.process(&mut buf, 2, 48_000.);
+            clock.end_block(512, 48_000.);
+            app.borrow_mut().tick(&Input::default());
+        }
+    };
+    let refresh = |ui: &LiveHomeScreen| {
+        let mut a = app.borrow_mut();
+        ui.set_hint_text(a.hint().into());
+        ui.set_transport_action(a.transport_action().unwrap_or("").into());
+        let extra = a.slint_extra();
+        drop(a);
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let seen = Rc::new(RefCell::new(Vec::<(f32, f32)>::new()));
+    let (a2, s2) = (Rc::clone(&app), Rc::clone(&seen));
+    ui.on_screen_touched(move |x, y| { s2.borrow_mut().push((x, y)); a2.borrow_mut().pointer(x, y); });
+    clock.start();
+    run(40, &mut proc);
+    for (name, v) in [("seq", View::Seq), ("sound", View::Sound), ("pattern", View::Pattern), ("kit", View::Kit)] {
+        app.borrow_mut().view = v;
+        run(4, &mut proc);
+        refresh(ui);
+        save(window, directory, &format!("drums-{name}"), 800, 480);
+    }
+    app.borrow_mut().view = View::Seq;
+    refresh(ui);
+    let ev = |e: WindowEvent| ui.window().dispatch_event(e);
+    let mv = |x: f32, y: f32| ev(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
+    let down = |x: f32, y: f32| ev(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let up = |x: f32, y: f32| ev(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    seen.borrow_mut().clear();
+    mv(300., 250.); down(300., 250.);
+    let p0 = *seen.borrow().last().expect("a press on the drum machine reaches the app");
+    mv(500., 400.);
+    let p1 = *seen.borrow().last().unwrap();
+    up(500., 400.);
+    let scale = (500. - 300.) / (p1.0 - p0.0);
+    assert!((scale - (400. - 250.) / (p1.1 - p0.1)).abs() < 0.01, "the panel scales both axes alike");
+    let (ox, oy) = (300. - p0.0 * scale, 250. - p0.1 * scale);
+    let px = |x: f32, y: f32| (ox + x * scale, oy + y * scale);
+    let centre = |id: Id| -> (f32, f32) {
+        let mut a = app.borrow_mut();
+        a.frame();
+        let w = a.widgets.iter().find(|w| w.id == id).unwrap_or_else(|| panic!("no widget {id:?}")).r;
+        (w.0 + w.2 * 0.5, w.1 + w.3 * 0.5)
+    };
+    let tap_id = |id: Id| { let (x, y) = centre(id); let (a, b) = px(x, y); mv(a, b); down(a, b); up(a, b); };
+    // Tabs and the transport.
+    tap_id(Id::Tab(View::Kit));
+    assert_eq!(app.borrow().view, View::Kit, "the KIT tab opens the kit page");
+    tap_id(Id::Tab(View::Seq));
+    assert_eq!(app.borrow().view, View::Seq);
+    tap_id(Id::Play);
+    assert!(!clock.running(), "PLAY stops a running clock");
+    tap_id(Id::Play);
+    assert!(clock.running(), "and starts it again");
+    // A step tap, then a drag across a row paints it.
+    let sh = app.borrow().sh.clone();
+    tap_id(Id::Step(1, 6));
+    assert_eq!(sh.step(0, 1, 6) & 1, 1, "a tap puts a hit on the step");
+    let (x0, y0) = centre(Id::Step(5, 8));
+    let (a, b) = px(x0, y0); mv(a, b); down(a, b);
+    for st in 9..=12u8 { let (x, y) = centre(Id::Step(5, st)); let (a, b) = px(x, y); mv(a, b); }
+    let (x, y) = centre(Id::Step(5, 12)); let (a, b) = px(x, y); up(a, b);
+    assert!((8..=12).all(|st| sh.step(0, 5, st) & 1 == 1), "a drag along a row paints every step it crosses");
+    run(4, &mut proc); refresh(ui);
+    save(window, directory, "drums-seq-painted", 800, 480);
+    // Sound page: choose a voice, then drag a dial.
+    tap_id(Id::Tab(View::Sound));
+    tap_id(Id::Voice(2));
+    assert_eq!(app.borrow().voice, 2);
+    let before = sh.dial(2, 1);
+    let (dx, dy) = centre(Id::Dial(1));
+    let (a, b) = px(dx, dy + 30.0); mv(a, b); down(a, b);
+    for k in 1..=8 { let (a, b) = px(dx, dy + 30.0 - k as f32 * 8.0); mv(a, b); }
+    let (a, b) = px(dx, dy - 40.0); up(a, b);
+    assert!(sh.dial(2, 1) > before + 0.05, "dragging up on a dial raises it ({} -> {})", before, sh.dial(2, 1));
+    run(4, &mut proc); refresh(ui);
+    save(window, directory, "drums-sound-dragged", 800, 480);
+    // Pattern and kit pages.
+    tap_id(Id::Tab(View::Pattern));
+    tap_id(Id::Pat(9));
+    assert_eq!(app.borrow().edit_pat, 9);
+    tap_id(Id::Tab(View::Kit));
+    tap_id(Id::KitSel(4));
+    assert_eq!(sh.kit.load(std::sync::atomic::Ordering::Relaxed), 4);
+    run(4, &mut proc); refresh(ui);
+    save(window, directory, "drums-kit-chosen", 800, 480);
 }
 fn save(window: &MinimalSoftwareWindow, directory: &str, slug: &str, w: u32, h: u32) {
     let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(w,h);

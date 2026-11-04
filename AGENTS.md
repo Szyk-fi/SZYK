@@ -1994,3 +1994,11 @@ the sheet is up. Checked in `--render-display` (hold, row edit, DONE).
 - Stills: `cargo run --release --example slint_home_live -- --render-display target/rv` (filter with `PORTAMAX_RENDER_APP=studio`) writes `studio-*.png`.
 - Known gaps (details in the doc): no time-stretch (warp resamples), no audio overdub, note tracks are not in the mixdown, note timing is block accurate, free recordings cap at 8 bars, fixed track names.
 
+
+## Analog Drums (drum machine app) (Claude)
+- New app `src/apps/analog_drums/` (`dsp.rs`, `kits.rs`, `engine.rs`, `persist.rs`, `ui.rs`, `mod.rs`, `tests.rs`), manifest `apps/analog_drums/manifest.toml` (synced with `tools/sync_manifests.sh`). Six kits x 16 voices, all synthesised (no samples), per-voice dials, accent, flam/ratchet, choke, drift/drive/comp/out filter, 16 patterns, song chain, tap/step write, quantised record, mute/solo, 8 save slots. Details, port list, note map and gaps: `docs/DRUMS.md`.
+- Real-time: the engine communicates through atomics and a hit mailbox; no locks or allocation in `process` (test with the Studio's counting allocator).
+- UI: reuses the Studio's generic `SlintExtra::Daw` surface, so there is no new `drum_*.slint` and no change to `slint_home_live.rs`/`app.rs`. Instrument settings (Kit, Pattern, Tempo, Swing, Accent, Voice, dials) are editable from the Plays row (`adjust_setting`).
+- SHARED files touched, please review: `src/apps/studio/mod.rs` (`mod tests` is now `pub(crate)`), `src/apps/studio/tests.rs` (`alloc_guard` is `pub(crate)`, so the drums reuse it), `examples/slint_common/display_preview.rs` (`verify_drums`: stills of every view, real pointer sequences for play, step tap, drag paint, dial drag, tabs, pattern, kit). Nothing removed. `docs/CONTROL_CONTRACT.md` not edited.
+- Stills: `PORTAMAX_RENDER_APP=analog_drums cargo run --release --example slint_home_live -- --render-display target/rv` writes `drums-*.png`.
+- Known gaps: see `docs/DRUMS.md` (no samples, no parameter locks or probability, no dedicated slint panel, Tempo comes from the shared clock only).

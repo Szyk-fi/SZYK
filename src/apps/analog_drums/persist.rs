@@ -1,0 +1,152 @@
+//! Saving and loading a whole drum bank (kit, dials, patterns, song) to
+//! `<saves>/analog_drums/bank-N.json`. `PORTAMAX_SAVES_DIR` moves the folder
+//! (the same convention as every other app's saves), so tests and renders
+//! never touch the player's own files. Writes are atomic (temp file, rename).
+
+use super::engine::{Shared, LANES, MAXSTEPS, PATTERNS, SONG_MAX};
+use super::kits::VOICES;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::atomic::Ordering::Relaxed;
+
+pub const SLOTS: usize = 8;
+const VERSION: u32 = 1;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SavedPattern {
+    pub index: u8,
+    pub len: u8,
+    pub lanes: Vec<Vec<u8>>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Saved {
+    pub version: u32,
+    pub kit: u8,
+    pub dials: Vec<f32>,
+    pub pan: Vec<f32>,
+    pub mute: Vec<bool>,
+    pub solo: Vec<bool>,
+    pub accent: f32,
+    pub swing: f32,
+    pub drift: f32,
+    pub drive: f32,
+    pub filter: f32,
+    pub comp: f32,
+    pub bpm: f32,
+    pub patterns: Vec<SavedPattern>,
+    pub song: Vec<u8>,
+    pub song_on: bool,
+}
+
+pub fn capture(sh: &Shared, bpm: f32) -> Saved {
+    let mut patterns = Vec::new();
+    for p in 0..PATTERNS {
+        if sh.pattern_used(p) || sh.plen(p) != 16 {
+            let lanes = (0..LANES).map(|l| (0..MAXSTEPS).map(|s| sh.step(p, l, s)).collect()).collect();
+            patterns.push(SavedPattern { index: p as u8, len: sh.plen(p) as u8, lanes });
+        }
+    }
+    Saved {
+        version: VERSION,
+        kit: sh.kit.load(Relaxed),
+        dials: (0..VOICES).flat_map(|v| (0..5).map(move |i| (v, i))).map(|(v, i)| sh.dial(v, i)).collect(),
+        pan: sh.pan.iter().map(|p| p.get()).collect(),
+        mute: sh.mute.iter().map(|m| m.load(Relaxed)).collect(),
+        solo: sh.solo.iter().map(|m| m.load(Relaxed)).collect(),
+        accent: sh.accent.get(),
+        swing: sh.swing.get(),
+        drift: sh.drift.get(),
+        drive: sh.drive.get(),
+        filter: sh.filter.get(),
+        comp: sh.comp.get(),
+        bpm,
+        patterns,
+        song: (0..sh.song_len.load(Relaxed) as usize).map(|i| sh.song(i)).collect(),
+        song_on: sh.song_on.load(Relaxed),
+    }
+}
+
+/// Puts a saved bank into the live state. Returns the saved tempo.
+pub fn apply(sh: &Shared, s: &Saved) -> f32 {
+    sh.kit.store(s.kit.min(5), Relaxed);
+    for (k, d) in s.dials.iter().take(VOICES * 5).enumerate() {
+        sh.set_dial(k / 5, k % 5, if d.is_finite() { *d } else { 0.5 });
+    }
+    for (k, p) in s.pan.iter().take(VOICES).enumerate() {
+        sh.pan[k].set(p.clamp(-1.0, 1.0));
+    }
+    for (k, m) in s.mute.iter().take(VOICES).enumerate() {
+        sh.mute[k].store(*m, Relaxed);
+    }
+    for (k, m) in s.solo.iter().take(VOICES).enumerate() {
+        sh.solo[k].store(*m, Relaxed);
+    }
+    sh.accent.set(s.accent.clamp(0.0, 1.0));
+    sh.swing.set(s.swing.clamp(0.0, 0.4));
+    sh.drift.set(s.drift.clamp(0.0, 1.0));
+    sh.drive.set(s.drive.clamp(0.0, 1.0));
+    sh.filter.set(s.filter.clamp(0.0, 1.0));
+    sh.comp.set(s.comp.clamp(0.0, 1.0));
+    for p in 0..PATTERNS {
+        sh.clear_pattern(p);
+        sh.set_plen(p, 16);
+    }
+    for sp in &s.patterns {
+        let p = sp.index as usize;
+        if p >= PATTERNS {
+            continue;
+        }
+        sh.set_plen(p, sp.len as usize);
+        for (l, lane) in sp.lanes.iter().take(LANES).enumerate() {
+            for (st, b) in lane.iter().take(MAXSTEPS).enumerate() {
+                sh.set_step(p, l, st, *b);
+            }
+        }
+    }
+    let n = s.song.len().min(SONG_MAX);
+    for i in 0..SONG_MAX {
+        sh.set_song(i, if i < n { s.song[i].min(PATTERNS as u8 - 1) } else { 255 });
+    }
+    sh.song_len.store(n as u8, Relaxed);
+    sh.song_on.store(s.song_on && n > 0, Relaxed);
+    s.bpm
+}
+
+pub fn dir() -> PathBuf {
+    let root = std::env::var_os("PORTAMAX_SAVES_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")));
+    root.join("analog_drums")
+}
+
+pub fn path(slot: usize) -> PathBuf {
+    dir().join(format!("bank-{}.json", slot.clamp(1, SLOTS)))
+}
+
+pub fn exists(slot: usize) -> bool {
+    path(slot).is_file()
+}
+
+pub fn save(slot: usize, s: &Saved) -> Result<(), String> {
+    save_to(&dir(), slot, s)
+}
+
+pub fn load(slot: usize) -> Result<Saved, String> {
+    load_from(&dir(), slot)
+}
+
+pub fn save_to(dir: &std::path::Path, slot: usize, s: &Saved) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string(s).map_err(|e| e.to_string())?;
+    let tmp = dir.join(format!("bank-{slot}.json.tmp"));
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, dir.join(format!("bank-{}.json", slot.clamp(1, SLOTS)))).map_err(|e| e.to_string())
+}
+
+pub fn load_from(dir: &std::path::Path, slot: usize) -> Result<Saved, String> {
+    let text = std::fs::read_to_string(dir.join(format!("bank-{}.json", slot.clamp(1, SLOTS)))).map_err(|_| "nothing saved there".to_string())?;
+    let s: Saved = serde_json::from_str(&text).map_err(|e| format!("unreadable: {e}"))?;
+    if s.version > VERSION {
+        return Err("saved by a newer version".into());
+    }
+    Ok(s)
+}

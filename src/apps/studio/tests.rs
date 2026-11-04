@@ -283,7 +283,7 @@ fn the_mixer_sees_the_studio_play_and_record() {
 // allocator (this test binary only) counts the calls made on the calling
 // thread while a guard is armed; the tests arm it around `process` only.
 
-mod alloc_guard {
+pub(crate) mod alloc_guard {
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::cell::Cell;
 

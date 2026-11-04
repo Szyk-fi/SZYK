@@ -1,0 +1,549 @@
+//! The drum machine's audio side: shared state, the step sequencer and the
+//! processor that renders the sixteen voices.
+//!
+//! Real-time rules (the same as the Studio's): the audio thread never
+//! allocates, locks or frees. The UI thread and the audio thread share
+//! `Shared`, which is nothing but pre-allocated atomics: the patterns
+//! themselves are atomic bytes, so editing a step while the pattern plays is
+//! safe and takes effect on the next pass. Anything the UI wants played
+//! (a pad, a button) goes through a per-voice mailbox word; notes come from the
+//! note bus inbox, polled here; gates come from `GateJack`s.
+//!
+//! Timing: the sequencer follows the device clock (`clock.rs`) and fires each
+//! step on the exact sample it begins, swing included, whatever the block
+//! size is. A swing step is delayed by the clock's own `step_at`, so every app
+//! that follows the clock swings the same way. Ratchets and flams are counted
+//! in samples from the step.
+
+use super::dsp::{Compressor, Rng, Voice};
+use super::kits::{chokes, note_voice, recipe, Kit, VOICES};
+use crate::clock::{Clock, Snap, StepFollower};
+use crate::modbus::{GateJack, ModBus};
+use crate::note_bus::{NoteInboxRef, NoteView};
+use crate::util::AtomicF32;
+use std::f32::consts::TAU;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+
+pub const PATTERNS: usize = 16;
+/// 16 voices and the global accent lane.
+pub const LANES: usize = VOICES + 1;
+pub const ACCENT_LANE: usize = VOICES;
+pub const MAXSTEPS: usize = 64;
+pub const SONG_MAX: usize = 32;
+pub const DIALS: usize = 5;
+pub const NONE: u32 = u32::MAX;
+
+/// A step byte: bit 0 on, bit 1 accent, bits 2-3 ratchet (hits - 1), bit 4 flam.
+pub const ST_ON: u8 = 1;
+pub const ST_ACC: u8 = 2;
+pub const ST_FLAM: u8 = 16;
+pub fn ratchet_of(b: u8) -> u8 {
+    (b >> 2) & 3
+}
+
+const MAXB: usize = 512;
+const HOLD_BLOCKS: u8 = 2;
+const TRIG_SECONDS: f32 = 0.015;
+
+pub struct Shared {
+    pub kit: AtomicU8,
+    dial: Vec<AtomicF32>,
+    pub pan: Vec<AtomicF32>,
+    pub mute: Vec<AtomicBool>,
+    pub solo: Vec<AtomicBool>,
+    pub accent: AtomicF32,
+    pub swing: AtomicF32,
+    pub drift: AtomicF32,
+    pub drive: AtomicF32,
+    pub filter: AtomicF32,
+    pub comp: AtomicF32,
+    steps: Vec<AtomicU8>,
+    plen: Vec<AtomicU8>,
+    pub play_pat: AtomicU8,
+    pub queued: AtomicU8,
+    pub song_on: AtomicBool,
+    song: Vec<AtomicU8>,
+    pub song_len: AtomicU8,
+    pub song_pos: AtomicU8,
+    hits: Vec<AtomicU32>,
+    pub strikes: Vec<AtomicU32>,
+    pub playhead: AtomicU32,
+    pub meters: Vec<AtomicF32>,
+    pub rec: AtomicBool,
+    pub rec_writes: AtomicU32,
+}
+
+impl Shared {
+    pub fn new() -> Shared {
+        let mut dial = Vec::with_capacity(VOICES * DIALS);
+        for _ in 0..VOICES {
+            for d in super::kits::defaults(Kit::Boom8, 0) {
+                dial.push(AtomicF32::new(d));
+            }
+        }
+        Shared {
+            kit: AtomicU8::new(Kit::Boom8.index() as u8),
+            dial,
+            pan: (0..VOICES).map(|_| AtomicF32::new(0.0)).collect(),
+            mute: (0..VOICES).map(|_| AtomicBool::new(false)).collect(),
+            solo: (0..VOICES).map(|_| AtomicBool::new(false)).collect(),
+            accent: AtomicF32::new(0.7),
+            swing: AtomicF32::new(0.0),
+            drift: AtomicF32::new(0.25),
+            drive: AtomicF32::new(0.0),
+            filter: AtomicF32::new(1.0),
+            comp: AtomicF32::new(0.0),
+            steps: (0..PATTERNS * LANES * MAXSTEPS).map(|_| AtomicU8::new(0)).collect(),
+            plen: (0..PATTERNS).map(|_| AtomicU8::new(16)).collect(),
+            play_pat: AtomicU8::new(0),
+            queued: AtomicU8::new(255),
+            song_on: AtomicBool::new(false),
+            song: (0..SONG_MAX).map(|_| AtomicU8::new(255)).collect(),
+            song_len: AtomicU8::new(0),
+            song_pos: AtomicU8::new(0),
+            hits: (0..VOICES).map(|_| AtomicU32::new(0)).collect(),
+            strikes: (0..VOICES).map(|_| AtomicU32::new(0)).collect(),
+            playhead: AtomicU32::new(NONE),
+            meters: (0..VOICES).map(|_| AtomicF32::new(0.0)).collect(),
+            rec: AtomicBool::new(false),
+            rec_writes: AtomicU32::new(0),
+        }
+    }
+
+    pub fn kit(&self) -> Kit {
+        Kit::from_index(self.kit.load(Relaxed) as usize)
+    }
+    pub fn dial(&self, v: usize, i: usize) -> f32 {
+        self.dial[v.min(VOICES - 1) * DIALS + i.min(DIALS - 1)].get()
+    }
+    pub fn set_dial(&self, v: usize, i: usize, x: f32) {
+        self.dial[v.min(VOICES - 1) * DIALS + i.min(DIALS - 1)].set(x.clamp(0.0, 1.0));
+    }
+    fn idx(pat: usize, lane: usize, s: usize) -> usize {
+        (pat.min(PATTERNS - 1) * LANES + lane.min(LANES - 1)) * MAXSTEPS + s.min(MAXSTEPS - 1)
+    }
+    pub fn step(&self, pat: usize, lane: usize, s: usize) -> u8 {
+        self.steps[Self::idx(pat, lane, s)].load(Relaxed)
+    }
+    pub fn set_step(&self, pat: usize, lane: usize, s: usize, b: u8) {
+        self.steps[Self::idx(pat, lane, s)].store(b, Relaxed);
+    }
+    pub fn plen(&self, pat: usize) -> usize {
+        (self.plen[pat.min(PATTERNS - 1)].load(Relaxed) as usize).clamp(1, MAXSTEPS)
+    }
+    pub fn set_plen(&self, pat: usize, n: usize) {
+        self.plen[pat.min(PATTERNS - 1)].store(n.clamp(1, MAXSTEPS) as u8, Relaxed);
+    }
+    pub fn clear_pattern(&self, pat: usize) {
+        for lane in 0..LANES {
+            for s in 0..MAXSTEPS {
+                self.set_step(pat, lane, s, 0);
+            }
+        }
+    }
+    pub fn copy_pattern(&self, from: usize, to: usize) {
+        for lane in 0..LANES {
+            for s in 0..MAXSTEPS {
+                self.set_step(to, lane, s, self.step(from, lane, s));
+            }
+        }
+        self.set_plen(to, self.plen(from));
+    }
+    pub fn pattern_used(&self, pat: usize) -> bool {
+        (0..LANES).any(|l| (0..MAXSTEPS).any(|s| self.step(pat, l, s) & ST_ON != 0))
+    }
+    pub fn song(&self, i: usize) -> u8 {
+        self.song[i.min(SONG_MAX - 1)].load(Relaxed)
+    }
+    pub fn set_song(&self, i: usize, p: u8) {
+        self.song[i.min(SONG_MAX - 1)].store(p, Relaxed);
+    }
+    /// Ask the audio thread to play voice `v` (a pad, a button, the screen).
+    /// `rec` marks a player's hit, which is written into the pattern when RECORD is on.
+    pub fn hit(&self, v: usize, vel: f32, accent: bool, rec: bool) {
+        let v = v.min(VOICES - 1);
+        let vel = ((vel.clamp(0.01, 1.0) * 127.0) as u32).clamp(1, 127);
+        let flags = vel | if accent { 0x100 } else { 0 } | if rec { 0x200 } else { 0 };
+        let _ = self.hits[v].try_update(Relaxed, Relaxed, |old| {
+            let mut seq = ((old >> 16) + 1) & 0xffff;
+            if seq == 0 {
+                seq = 1;
+            }
+            Some(seq << 16 | flags)
+        });
+    }
+    fn take_hit(&self, v: usize, seen: &mut u16) -> Option<(f32, bool, bool)> {
+        let h = self.hits[v].load(Relaxed);
+        let seq = (h >> 16) as u16;
+        if seq == *seen {
+            return None;
+        }
+        *seen = seq;
+        Some(((h & 0x7f) as f32 / 127.0, h & 0x100 != 0, h & 0x200 != 0))
+    }
+    pub fn audible(&self, v: usize) -> bool {
+        let any_solo = self.solo.iter().any(|s| s.load(Relaxed));
+        !self.mute[v].load(Relaxed) && (!any_solo || self.solo[v].load(Relaxed))
+    }
+}
+
+/// Everything the processor is wired to; built once by the app.
+pub struct Wiring {
+    pub sh: Arc<Shared>,
+    pub clock: Arc<Clock>,
+    pub modbus: Arc<ModBus>,
+    pub inbox: Option<Arc<NoteInboxRef>>,
+    pub trig: Vec<GateJack>,
+    pub acc_gate: GateJack,
+    pub lvl_cv: Vec<Arc<AtomicF32>>,
+    pub tune_cv: Vec<Arc<AtomicF32>>,
+    pub decay_cv: Vec<Arc<AtomicF32>>,
+    pub accent_cv: Arc<AtomicF32>,
+    pub out_gate: Vec<usize>,
+    pub out_step: usize,
+    pub out_accent: usize,
+    pub mix_level: Arc<AtomicF32>,
+    pub ext_mix_level: Arc<AtomicF32>,
+    pub bus_mix: Arc<Mutex<Vec<f32>>>,
+    pub bus_voice: Vec<Arc<Mutex<Vec<f32>>>>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Burst {
+    left: u8,
+    cd: u32,
+    every: u32,
+    vel: f32,
+    acc: bool,
+}
+
+pub const LOG: usize = 256;
+
+pub struct DrumProcessor {
+    w: Wiring,
+    view: NoteView,
+    seen_strikes: [u8; 128],
+    seen_hits: [u16; VOICES],
+    voices: Vec<Voice>,
+    noise: Rng,
+    follower: StepFollower,
+    epoch: u64,
+    started: bool,
+    local: u32,
+    pat: u8,
+    song_pos: u8,
+    age: u32,
+    step_len: f32,
+    bursts: [Burst; VOICES],
+    gate_hold: [u8; VOICES + 2],
+    gate_samples: [u32; VOICES + 2],
+    comp: [Compressor; 2],
+    filt: [[f32; 2]; 2],
+    voice_buf: Vec<f32>,
+    mix_l: Vec<f32>,
+    mix_r: Vec<f32>,
+    pub sample_pos: u64,
+    /// The last `LOG` strikes: (voice, absolute sample). For the timing tests.
+    pub fire_log: [(u8, u64); LOG],
+    pub fire_n: usize,
+    peak: [f32; VOICES],
+}
+
+impl DrumProcessor {
+    pub fn new(w: Wiring) -> DrumProcessor {
+        DrumProcessor {
+            view: NoteView::default(),
+            seen_strikes: [0; 128],
+            seen_hits: [0; VOICES],
+            voices: (0..VOICES).map(|i| Voice::new(0x9E37_79B9u32.wrapping_mul(i as u32 + 1))).collect(),
+            noise: Rng::new(0x1234_5678),
+            follower: StepFollower::default(),
+            epoch: u64::MAX,
+            started: false,
+            local: 0,
+            pat: 0,
+            song_pos: 0,
+            age: 0,
+            step_len: 6000.0,
+            bursts: [Burst::default(); VOICES],
+            gate_hold: [0; VOICES + 2],
+            gate_samples: [0; VOICES + 2],
+            comp: [Compressor::new(); 2],
+            filt: [[0.0; 2]; 2],
+            voice_buf: vec![0.0; VOICES * MAXB],
+            mix_l: vec![0.0; MAXB],
+            mix_r: vec![0.0; MAXB],
+            sample_pos: 0,
+            fire_log: [(0, 0); LOG],
+            fire_n: 0,
+            peak: [0.0; VOICES],
+            w,
+        }
+    }
+
+    fn fire(&mut self, v: usize, vel: f32, acc: bool, sr: f32) {
+        let sh = &self.w.sh;
+        let kit = sh.kit();
+        // Gate outputs fire whether or not the voice is audible: the pattern drives other modules too.
+        self.gate_hold[v] = HOLD_BLOCKS;
+        self.gate_samples[v] = (TRIG_SECONDS * sr) as u32;
+        sh.strikes[v].fetch_add(1, Relaxed);
+        self.fire_log[self.fire_n % LOG] = (v as u8, self.sample_pos);
+        self.fire_n += 1;
+        if !sh.audible(v) {
+            return;
+        }
+        let tune = (sh.dial(v, 0) + 0.5 * self.w.tune_cv[v].get()).clamp(0.0, 1.0);
+        let decay = (sh.dial(v, 1) + 0.5 * self.w.decay_cv[v].get()).clamp(0.0, 1.0);
+        let acc_amt = if acc { (sh.accent.get() + self.w.accent_cv.get()).clamp(0.0, 1.0) } else { 0.0 };
+        let rec = recipe(kit, v, [tune, decay, sh.dial(v, 2), sh.dial(v, 3)], acc_amt);
+        if let Some(t) = chokes(v) {
+            self.voices[t].choke(sr);
+        }
+        let cents = 14.0 * sh.drift.get();
+        self.voices[v].trigger(&rec, vel * (0.4 + 0.6 * vel.min(1.0)), cents, sr);
+    }
+
+    /// A player's hit lands on the nearest step of the playing pattern.
+    fn record(&mut self, v: usize, acc: bool) {
+        if !self.started || !self.w.sh.rec.load(Relaxed) {
+            return;
+        }
+        let pat = self.pat as usize;
+        let len = self.w.sh.plen(pat) as u32;
+        let s = if self.age as f32 > 0.5 * self.step_len { (self.local + 1) % len } else { self.local };
+        let old = self.w.sh.step(pat, v, s as usize);
+        self.w.sh.set_step(pat, v, s as usize, old | ST_ON | if acc { ST_ACC } else { 0 });
+        self.w.sh.rec_writes.fetch_add(1, Relaxed);
+    }
+
+    fn on_step(&mut self, abs: u64, snap: &Snap, sr: f32) {
+        let sh = Arc::clone(&self.w.sh);
+        let song_ok = sh.song_on.load(Relaxed) && sh.song_len.load(Relaxed) > 0;
+        if !self.started || snap.epoch != self.epoch {
+            if snap.epoch != self.epoch || abs == 0 {
+                self.song_pos = 0;
+            }
+            self.started = true;
+            self.epoch = snap.epoch;
+            self.pat = if song_ok { sh.song(self.song_pos as usize).min(PATTERNS as u8 - 1) } else { sh.play_pat.load(Relaxed) };
+            self.local = (abs % sh.plen(self.pat as usize) as u64) as u32;
+        } else {
+            self.local += 1;
+            if self.local >= sh.plen(self.pat as usize) as u32 {
+                self.local = 0;
+                if song_ok {
+                    self.song_pos = (self.song_pos + 1) % sh.song_len.load(Relaxed).min(SONG_MAX as u8);
+                    self.pat = sh.song(self.song_pos as usize).min(PATTERNS as u8 - 1);
+                } else {
+                    let q = sh.queued.swap(255, Relaxed);
+                    if (q as usize) < PATTERNS {
+                        self.pat = q;
+                        sh.play_pat.store(q, Relaxed);
+                    }
+                }
+            }
+        }
+        sh.song_pos.store(self.song_pos, Relaxed);
+        sh.playhead.store(self.local, Relaxed);
+        self.age = 0;
+        self.step_len = sr * 60.0 / (snap.bpm.max(1.0) * 4.0);
+        let pat = self.pat as usize;
+        let s = self.local as usize;
+        let acc_all = sh.step(pat, ACCENT_LANE, s) & ST_ON != 0;
+        self.gate_hold[VOICES] = HOLD_BLOCKS;
+        self.gate_samples[VOICES] = (TRIG_SECONDS * sr) as u32;
+        if acc_all {
+            self.gate_hold[VOICES + 1] = HOLD_BLOCKS;
+            self.gate_samples[VOICES + 1] = (TRIG_SECONDS * sr) as u32;
+        }
+        for v in 0..VOICES {
+            let b = sh.step(pat, v, s);
+            if b & ST_ON == 0 {
+                continue;
+            }
+            let acc = acc_all || b & ST_ACC != 0;
+            let hits = 1 + ratchet_of(b) as u32;
+            if b & ST_FLAM != 0 {
+                // A flam: a soft grace hit, then the real one 24 ms later.
+                self.fire(v, 0.5, acc, sr);
+                self.bursts[v] = Burst { left: 1, cd: (0.024 * sr) as u32, every: (0.024 * sr) as u32, vel: 1.0, acc };
+            } else {
+                self.fire(v, 1.0, acc, sr);
+                if hits > 1 {
+                    let every = (self.step_len / hits as f32) as u32;
+                    self.bursts[v] = Burst { left: (hits - 1) as u8, cd: every, every, vel: 0.8, acc };
+                }
+            }
+        }
+    }
+
+    pub fn process_block(&mut self, buffer: &mut [f32], channels: usize, sr: f32) {
+        let ch = channels.max(1);
+        let frames = buffer.len() / ch;
+        if frames == 0 {
+            return;
+        }
+        let snap0 = self.w.clock.snap();
+        if !snap0.running {
+            self.started = false;
+            self.w.sh.playhead.store(NONE, Relaxed);
+        }
+        // Block-rate inputs: gates, the mailbox, the note bus.
+        let acc_gate = {
+            self.w.acc_gate.poll();
+            self.w.acc_gate.gate()
+        };
+        for v in 0..VOICES {
+            if self.w.trig[v].poll() {
+                self.fire(v, 1.0, acc_gate, sr);
+            }
+        }
+        for v in 0..VOICES {
+            let mut seen = self.seen_hits[v];
+            let h = self.w.sh.take_hit(v, &mut seen);
+            self.seen_hits[v] = seen;
+            if let Some((vel, acc, rec)) = h {
+                self.fire(v, vel, acc || acc_gate, sr);
+                if rec {
+                    self.record(v, acc);
+                }
+            }
+        }
+        if let Some(inbox) = self.w.inbox.clone() {
+            inbox.poll(&mut self.view);
+            for n in 0..128 {
+                if self.view.strikes[n] != self.seen_strikes[n] {
+                    self.seen_strikes[n] = self.view.strikes[n];
+                    if let Some(v) = note_voice(n as u8) {
+                        let vel = self.view.keys[n].max(1);
+                        self.fire(v, vel as f32 / 127.0, vel >= 112 || acc_gate, sr);
+                        self.record(v, vel >= 112);
+                    }
+                }
+            }
+        }
+
+        let sh = Arc::clone(&self.w.sh);
+        let swing = (sh.swing.get()).clamp(0.0, 0.4);
+        let master = (self.w.mix_level.get() + self.w.ext_mix_level.get()).clamp(0.0, 2.0);
+        let drive = sh.drive.get().clamp(0.0, 1.0);
+        let dg = 1.0 + 3.0 * drive;
+        let dn = dg.tanh();
+        let comp_amt = sh.comp.get().clamp(0.0, 1.0);
+        let fil = sh.filter.get().clamp(0.0, 1.0);
+        let fa = 1.0 - (-TAU * (200.0 * 100f32.powf(fil)) / sr).exp();
+        let mut lgain = [0.0f32; VOICES];
+        let mut pan_l = [0.0f32; VOICES];
+        let mut pan_r = [0.0f32; VOICES];
+        for v in 0..VOICES {
+            lgain[v] = if sh.audible(v) { (sh.dial(v, 4) + self.w.lvl_cv[v].get()).clamp(0.0, 1.0) * 1.25 } else { 0.0 };
+            let p = (sh.pan[v].get().clamp(-1.0, 1.0) + 1.0) * 0.25 * std::f32::consts::PI;
+            pan_l[v] = p.cos();
+            pan_r[v] = p.sin();
+        }
+
+        let mut done = 0;
+        while done < frames {
+            let n = (frames - done).min(MAXB);
+            for i in 0..n {
+                let g = done + i;
+                let beat = snap0.beat_at(g, sr);
+                if let Some(step) = self.follower.poll(&snap0, beat, 4, swing) {
+                    self.on_step(step, &snap0, sr);
+                }
+                for v in 0..VOICES {
+                    if self.bursts[v].left > 0 {
+                        let b = &mut self.bursts[v];
+                        if b.cd > 0 {
+                            b.cd -= 1;
+                        }
+                        if b.cd == 0 {
+                            b.left -= 1;
+                            b.cd = b.every;
+                            let (vel, acc) = (b.vel, b.acc);
+                            self.fire(v, vel, acc, sr);
+                        }
+                    }
+                }
+                let (mut l, mut r) = (0.0f32, 0.0f32);
+                for v in 0..VOICES {
+                    let s = self.voices[v].tick(sr, &mut self.noise) * lgain[v];
+                    self.voice_buf[v * MAXB + i] = s;
+                    l += s * pan_l[v];
+                    r += s * pan_r[v];
+                }
+                self.age = self.age.saturating_add(1);
+                self.sample_pos += 1;
+                self.mix_l[i] = l;
+                self.mix_r[i] = r;
+            }
+            // The master section: drive, compressor, output filter.
+            for i in 0..n {
+                let mut o = [self.mix_l[i], self.mix_r[i]];
+                for c in 0..2 {
+                    let mut x = o[c];
+                    if drive > 0.001 {
+                        x = (x * dg).tanh() / dn;
+                    }
+                    x = self.comp[c].run(x, comp_amt, sr);
+                    if fil < 0.995 {
+                        self.filt[c][0] += (x - self.filt[c][0]) * fa;
+                        self.filt[c][1] += (self.filt[c][0] - self.filt[c][1]) * fa;
+                        x = self.filt[c][1];
+                    }
+                    o[c] = x * 0.8;
+                }
+                let at = (done + i) * ch;
+                if ch == 1 {
+                    buffer[at] += (o[0] + o[1]) * 0.5 * master;
+                } else {
+                    buffer[at] += o[0] * master;
+                    buffer[at + 1] += o[1] * master;
+                }
+                self.mix_l[i] = (o[0] + o[1]) * 0.5 * master;
+            }
+            for v in 0..VOICES {
+                let mut pk = 0.0f32;
+                for i in 0..n {
+                    pk = pk.max(self.voice_buf[v * MAXB + i].abs());
+                }
+                self.peak[v] = self.peak[v].max(pk);
+                if let Ok(mut b) = self.w.bus_voice[v].try_lock() {
+                    if done == 0 {
+                        b.clear();
+                    }
+                    b.extend_from_slice(&self.voice_buf[v * MAXB..v * MAXB + n]);
+                }
+            }
+            if let Ok(mut b) = self.w.bus_mix.try_lock() {
+                if done == 0 {
+                    b.clear();
+                }
+                b.extend_from_slice(&self.mix_l[..n]);
+            }
+            done += n;
+        }
+
+        // Publish: meters, the pulses on the gate outputs.
+        for v in 0..VOICES {
+            let old = sh.meters[v].get();
+            sh.meters[v].set(if self.peak[v] > old { self.peak[v] } else { old * 0.85 });
+            self.peak[v] = 0.0;
+        }
+        for k in 0..VOICES + 2 {
+            let high = self.gate_hold[k] > 0 || self.gate_samples[k] > 0;
+            let idx = if k < VOICES { self.w.out_gate[k] } else if k == VOICES { self.w.out_step } else { self.w.out_accent };
+            self.w.modbus.set_source(idx, if high { 1.0 } else { 0.0 });
+            self.gate_hold[k] = self.gate_hold[k].saturating_sub(1);
+            self.gate_samples[k] = self.gate_samples[k].saturating_sub(frames as u32);
+        }
+    }
+}
+
+impl crate::audio::AudioProcessor for DrumProcessor {
+    fn process(&mut self, buffer: &mut [f32], channels: usize, sample_rate: f32) {
+        self.process_block(buffer, channels, sample_rate);
+    }
+}

@@ -1,0 +1,1159 @@
+//! Analog Drums: one drum machine that is six of them.
+//!
+//! Six kits modelled on the classic analog and sample-based rhythm machines
+//! (neutral names on screen; the models are in docs/DRUMS.md). Sixteen voices
+//! per kit, each built by real synthesis (`dsp.rs`, `kits.rs`): pinged
+//! bridged-T resonators, swept VCOs, filtered noise, six-square metal banks,
+//! clap bursts, a scraped guiro. No recording is played.
+//!
+//! The sequencer follows the device clock (the Tempo app's), is sample
+//! accurate, and has 16 patterns of up to 64 steps, per-step accent, ratchet
+//! and flam, a global accent lane, swing, a song chain, tap-write (record
+//! while it plays, quantised) and step-write, mute and solo.
+//!
+//! It is modular: notes in (General MIDI / Roland drum map) play the voices;
+//! every voice has Trig, Level, Tune and Decay inputs, there are Accent,
+//! Accent Gate and Run inputs; every voice has a gate output and there are
+//! step-clock and accent outputs; the mix and each voice are audio outputs.
+//!
+//! Screen: four views (R1 cycles), drawn as data and shown by the shared DAW
+//! panel (`ui.rs`). Everything is reachable by touch and by the D-pad.
+
+// The Slint shell (an example binary) reaches the screen and pointer code; the
+// simulator binary does not, so some of it looks unused to this build.
+#![allow(dead_code)]
+
+pub mod dsp;
+pub mod engine;
+pub mod kits;
+pub mod persist;
+pub mod ui;
+
+#[cfg(test)]
+pub(crate) mod tests;
+
+use crate::app::{App, DawExtra, Input, SlintExtra};
+use crate::audio::AudioProcessor;
+use crate::audio_bus::AudioBus;
+use crate::clock::Clock;
+use crate::display::{FrameBuffer, HEIGHT, WIDTH};
+use crate::led_output::PadColor;
+use crate::mixer_bus::MixerBus;
+use crate::modbus::{GateJack, ModBus};
+use crate::note_bus::NoteBus;
+use crate::spleen_fonts::{SPLEEN_16X32, SPLEEN_6X12};
+use embedded_graphics::mono_font::MonoTextStyle;
+use embedded_graphics::pixelcolor::Rgb565;
+use embedded_graphics::prelude::*;
+use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
+use embedded_graphics::text::Text;
+use engine::*;
+use kits::{Kit, KITS, VOICES};
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::Arc;
+use ui::*;
+
+pub const NAME: &str = "Analog Drums";
+pub const ID: &str = "analog_drums";
+
+const BG: Rgb565 = Rgb565::new(2, 4, 6);
+const INKC: Rgb565 = Rgb565::new(28, 56, 28);
+const DIM: Rgb565 = Rgb565::new(12, 24, 16);
+
+/// What a tap or a SELECT writes into a step.
+pub const TYPES: [(&str, u8); 6] = [("STEP", ST_ON), ("ACCENT", ST_ON | ST_ACC), ("RATCHET 2", ST_ON | (1 << 2)), ("RATCHET 3", ST_ON | (2 << 2)), ("RATCHET 4", ST_ON | (3 << 2)), ("FLAM", ST_ON | ST_FLAM)];
+const GLOBALS: [&str; 6] = ["ACCENT", "SWING", "DRIFT", "DRIVE", "OUT FILTER", "COMP"];
+const GLOBAL_DEFAULT: [f32; 6] = [0.7, 0.0, 0.25, 0.0, 1.0, 0.0];
+const LAYERS: [&str; 3] = ["STEPS", "PLAY", "PATTERN"];
+
+pub fn pattern_name(i: usize) -> String {
+    format!("{}{}", if i < 8 { 'A' } else { 'B' }, i % 8 + 1)
+}
+
+/// The fixed port names (the same for every kit).
+pub fn short(v: usize) -> &'static str {
+    kits::short(Kit::Boom8, v)
+}
+pub fn audio_names() -> Vec<String> {
+    let mut v = vec![NAME.to_string()];
+    v.extend((0..VOICES).map(|i| format!("{NAME}: {}", short(i))));
+    v
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Drag {
+    id: Id,
+    r: R,
+}
+
+pub struct DrumApp {
+    pub sh: Arc<Shared>,
+    pub clock: Arc<Clock>,
+    wiring: Option<Wiring>,
+    run_jack: GateJack,
+    run_was: bool,
+    pub view: View,
+    pub layer: usize,
+    pub voice: usize,
+    pub cur_step: usize,
+    pub cur_lane: usize,
+    pub step_type: usize,
+    pub edit_pat: usize,
+    clip: Option<(Vec<u8>, usize)>,
+    clear_armed: u32,
+    pub step_write: bool,
+    pub slot: usize,
+    pub status: String,
+    status_age: u32,
+    pub focus: Option<Id>,
+    pub widgets: Vec<Wid>,
+    drag: Option<Drag>,
+    down: bool,
+    paint: Option<bool>,
+    last_cell: Option<(u8, u8)>,
+    prev_pads: [bool; 16],
+    pub voice_win: usize,
+    frames: u32,
+}
+
+impl DrumApp {
+    pub fn new(clock: Arc<Clock>, modbus: Arc<ModBus>, audio_bus: Arc<AudioBus>, mixer_bus: Arc<MixerBus>, notes: Option<Arc<NoteBus>>) -> DrumApp {
+        let sh = Arc::new(Shared::new());
+        let (mix_level, ext_mix_level) = mixer_bus.register(NAME, &modbus);
+        let reserve = |b: Arc<std::sync::Mutex<Vec<f32>>>| {
+            b.lock().unwrap().reserve(16_384);
+            b
+        };
+        let bus_mix = reserve(audio_bus.register(NAME));
+        let bus_voice: Vec<_> = (0..VOICES).map(|v| reserve(audio_bus.register(format!("{NAME}: {}", short(v))))).collect();
+        let trig = (0..VOICES).map(|v| GateJack::register(&modbus, &format!("{NAME}: {} Trig", short(v)))).collect();
+        let lvl_cv = (0..VOICES).map(|v| modbus.register(format!("{NAME}: {} Level", short(v)))).collect();
+        let tune_cv = (0..VOICES).map(|v| modbus.register(format!("{NAME}: {} Tune", short(v)))).collect();
+        let decay_cv = (0..VOICES).map(|v| modbus.register(format!("{NAME}: {} Decay", short(v)))).collect();
+        let accent_cv = modbus.register(format!("{NAME}: Accent"));
+        let acc_gate = GateJack::register(&modbus, &format!("{NAME}: Accent Gate"));
+        let run_jack = GateJack::register(&modbus, &format!("{NAME}: Run"));
+        let out_gate = (0..VOICES).map(|v| modbus.declare_source(ID, &format!("{NAME}: {} Gate", short(v))).expect("room on the mod bus")).collect();
+        let out_step = modbus.declare_source(ID, &format!("{NAME}: Step Clock")).expect("room on the mod bus");
+        let out_accent = modbus.declare_source(ID, &format!("{NAME}: Accent Step")).expect("room on the mod bus");
+        let inbox = notes.and_then(|b| b.register_instrument(ID, NAME));
+        let wiring = Wiring { sh: Arc::clone(&sh), clock: Arc::clone(&clock), modbus: Arc::clone(&modbus), inbox, trig, acc_gate, lvl_cv, tune_cv, decay_cv, accent_cv, out_gate, out_step, out_accent, mix_level, ext_mix_level, bus_mix, bus_voice };
+        let mut app = DrumApp {
+            sh,
+            clock,
+            wiring: Some(wiring),
+            run_jack,
+            run_was: false,
+            view: View::Seq,
+            layer: 0,
+            voice: 0,
+            cur_step: 0,
+            cur_lane: 0,
+            step_type: 0,
+            edit_pat: 0,
+            clip: None,
+            clear_armed: 0,
+            step_write: false,
+            slot: 1,
+            status: String::new(),
+            status_age: 0,
+            focus: None,
+            widgets: Vec::new(),
+            drag: None,
+            down: false,
+            paint: None,
+            last_cell: None,
+            prev_pads: [false; 16],
+            voice_win: 0,
+            frames: 0,
+        };
+        app.demo_pattern();
+        app
+    }
+
+    /// A first beat on pattern A1 so a fresh machine has something to play.
+    fn demo_pattern(&mut self) {
+        let sh = &self.sh;
+        for s in [0usize, 4, 8, 12] {
+            sh.set_step(0, 0, s, ST_ON);
+        }
+        for s in [4usize, 12] {
+            sh.set_step(0, 1, s, ST_ON);
+        }
+        for s in (0..16).step_by(2) {
+            sh.set_step(0, 7, s, ST_ON);
+        }
+        sh.set_step(0, 8, 14, ST_ON);
+        sh.set_step(0, ACCENT_LANE, 0, ST_ON);
+    }
+
+    fn say(&mut self, s: impl Into<String>) {
+        self.status = s.into();
+        self.status_age = 0;
+    }
+
+    pub fn bpm(&self) -> f32 {
+        self.clock.bpm()
+    }
+    fn len(&self) -> usize {
+        self.sh.plen(self.edit_pat)
+    }
+    fn page(&self) -> usize {
+        self.cur_step / 16
+    }
+    fn playing_here(&self) -> bool {
+        self.clock.running() && self.sh.playhead.load(Relaxed) != NONE && self.sh.play_pat.load(Relaxed) as usize == self.edit_pat
+    }
+
+    pub fn set_view(&mut self, v: View) {
+        self.view = v;
+        self.drag = None;
+        self.focus = match v {
+            View::Seq => None,
+            View::Sound => Some(Id::Voice(self.voice as u8)),
+            View::Pattern => Some(Id::Pat(self.edit_pat as u8)),
+            View::Kit => Some(Id::KitSel(self.sh.kit.load(Relaxed))),
+        };
+    }
+
+    pub fn select_voice(&mut self, v: usize) {
+        self.voice = v.min(VOICES - 1);
+        self.cur_lane = self.voice;
+        self.voice_win = self.voice / 8;
+    }
+
+    // ---- values -------------------------------------------------------------
+
+    pub fn global_get(&self, i: usize) -> f32 {
+        let s = &self.sh;
+        match i {
+            0 => s.accent.get(),
+            1 => s.swing.get() / 0.4,
+            2 => s.drift.get(),
+            3 => s.drive.get(),
+            4 => s.filter.get(),
+            _ => s.comp.get(),
+        }
+    }
+    pub fn global_set(&self, i: usize, x: f32) {
+        let x = x.clamp(0.0, 1.0);
+        let s = &self.sh;
+        match i {
+            0 => s.accent.set(x),
+            1 => s.swing.set(x * 0.4),
+            2 => s.drift.set(x),
+            3 => s.drive.set(x),
+            4 => s.filter.set(x),
+            _ => s.comp.set(x),
+        }
+    }
+    fn global_text(&self, i: usize) -> String {
+        let x = self.global_get(i);
+        match i {
+            1 => format!("{:.0}%", 50.0 + x * 20.0),
+            4 => {
+                let hz = 200.0 * 100f32.powf(x);
+                if hz >= 1000.0 {
+                    format!("{:.1}k", hz / 1000.0)
+                } else {
+                    format!("{hz:.0}")
+                }
+            }
+            _ => format!("{:.0}%", x * 100.0),
+        }
+    }
+    pub fn dial_text(&self, i: usize) -> String {
+        let x = self.sh.dial(self.voice, i);
+        match i {
+            0 => format!("{:+.1} st", (x - 0.5) * 24.0 * if self.voice < 5 { 0.6 } else { 0.5 }),
+            1 => format!("x{:.2}", 3f32.powf((x - 0.5) * 2.0)),
+            4 => format!("{:.0}%", x * 100.0),
+            _ => format!("{:.0}%", x * 100.0),
+        }
+    }
+    fn pan_text(&self) -> String {
+        let p = self.sh.pan[self.voice].get();
+        if p.abs() < 0.03 {
+            "C".into()
+        } else if p < 0.0 {
+            format!("L{:.0}", -p * 100.0)
+        } else {
+            format!("R{:.0}", p * 100.0)
+        }
+    }
+
+    /// The 0..1 position of a draggable widget's value.
+    fn norm_of(&self, id: Id) -> f32 {
+        match id {
+            Id::Dial(i) => self.sh.dial(self.voice, i as usize),
+            Id::Pan => (self.sh.pan[self.voice].get() + 1.0) * 0.5,
+            Id::Global(i) => self.global_get(i as usize),
+            _ => 0.0,
+        }
+    }
+    fn set_norm(&mut self, id: Id, x: f32) {
+        let x = x.clamp(0.0, 1.0);
+        match id {
+            Id::Dial(i) => self.sh.set_dial(self.voice, i as usize, x),
+            Id::Pan => self.sh.pan[self.voice].set(x * 2.0 - 1.0),
+            Id::Global(i) => self.global_set(i as usize, x),
+            _ => {}
+        }
+    }
+    fn adjust(&mut self, id: Id, clicks: i32) {
+        let step = match id {
+            Id::Global(1) => 0.02,
+            _ => 0.02,
+        };
+        let x = self.norm_of(id) + clicks as f32 * step;
+        self.set_norm(id, x);
+        if matches!(id, Id::Dial(_)) {
+            self.audition();
+        }
+    }
+    fn reset_value(&mut self, id: Id) {
+        match id {
+            Id::Dial(i) => {
+                let d = kits::defaults(self.sh.kit(), self.voice)[i as usize];
+                self.sh.set_dial(self.voice, i as usize, d);
+            }
+            Id::Pan => self.sh.pan[self.voice].set(0.0),
+            Id::Global(i) => self.global_set(i as usize, GLOBAL_DEFAULT[i as usize]),
+            _ => {}
+        }
+    }
+
+    fn audition(&mut self) {
+        self.sh.hit(self.voice, 0.9, false, false);
+    }
+
+    // ---- actions ------------------------------------------------------------
+
+    /// Writes (or clears) a step. `paint` sets the state a drag is painting.
+    fn write_step(&mut self, lane: usize, s: usize, paint: Option<bool>) -> Option<bool> {
+        if s >= self.len() || lane >= LANES {
+            return None;
+        }
+        let want = if lane == ACCENT_LANE { ST_ON } else { TYPES[self.step_type].1 };
+        let cur = self.sh.step(self.edit_pat, lane, s);
+        let new = match paint {
+            Some(true) => want,
+            Some(false) => 0,
+            None => {
+                if cur == want {
+                    0
+                } else {
+                    want
+                }
+            }
+        };
+        self.sh.set_step(self.edit_pat, lane, s, new);
+        if new != 0 && lane < VOICES && !self.clock.running() {
+            self.sh.hit(lane, 0.9, new & ST_ACC != 0, false);
+        }
+        Some(new != 0)
+    }
+
+    pub fn press(&mut self, id: Id) {
+        match id {
+            Id::Tab(v) => self.set_view(v),
+            Id::Play => self.clock.toggle(),
+            Id::Rec => {
+                let on = !self.sh.rec.load(Relaxed);
+                self.sh.rec.store(on, Relaxed);
+                self.say(if on { "RECORD ON: PLAY PADS WHILE IT RUNS" } else { "RECORD OFF" });
+            }
+            Id::TempoDown => self.clock.set_bpm((self.bpm() - 1.0).max(crate::clock::MIN_BPM)),
+            Id::TempoUp => self.clock.set_bpm((self.bpm() + 1.0).min(crate::clock::MAX_BPM)),
+            Id::Step(l, s) => {
+                self.cur_lane = l as usize;
+                self.cur_step = s as usize;
+                if (l as usize) < VOICES {
+                    self.voice = l as usize;
+                }
+                self.focus = None;
+                self.paint = self.write_step(l as usize, s as usize, None);
+            }
+            Id::Row(l) => {
+                self.select_voice(l as usize);
+                self.focus = None;
+                self.audition();
+            }
+            Id::VoiceWin => {
+                self.voice_win = 1 - self.voice_win;
+                self.cur_lane = self.voice_win * 8;
+                self.voice = self.cur_lane;
+            }
+            Id::Page(p) => self.cur_step = (p as usize * 16).min(self.len() - 1),
+            Id::StepType => self.step_type = (self.step_type + 1) % TYPES.len(),
+            Id::Voice(v) => {
+                self.select_voice(v as usize);
+                self.audition();
+            }
+            Id::Dial(_) | Id::Audition => self.audition(),
+            Id::Pan | Id::Global(_) => {}
+            Id::Mute => {
+                let m = &self.sh.mute[self.voice];
+                m.store(!m.load(Relaxed), Relaxed);
+            }
+            Id::Solo => {
+                let m = &self.sh.solo[self.voice];
+                m.store(!m.load(Relaxed), Relaxed);
+            }
+            Id::ResetVoice => {
+                let d = kits::defaults(self.sh.kit(), self.voice);
+                for i in 0..5 {
+                    self.sh.set_dial(self.voice, i, d[i]);
+                }
+                self.sh.pan[self.voice].set(0.0);
+                self.say("VOICE BACK TO ITS DEFAULTS");
+            }
+            Id::Pat(p) => self.choose_pattern(p as usize),
+            Id::Copy => {
+                let p = self.edit_pat;
+                let data: Vec<u8> = (0..LANES).flat_map(|l| (0..MAXSTEPS).map(move |s| (l, s))).map(|(l, s)| self.sh.step(p, l, s)).collect();
+                self.clip = Some((data, self.sh.plen(p)));
+                self.say(format!("COPIED {}", pattern_name(p)));
+            }
+            Id::Paste => {
+                if let Some((data, len)) = self.clip.clone() {
+                    let p = self.edit_pat;
+                    for (k, b) in data.iter().enumerate() {
+                        self.sh.set_step(p, k / MAXSTEPS, k % MAXSTEPS, *b);
+                    }
+                    self.sh.set_plen(p, len);
+                    self.say(format!("PASTED INTO {}", pattern_name(p)));
+                } else {
+                    self.say("COPY A PATTERN FIRST");
+                }
+            }
+            Id::Clear => self.clear_pattern(),
+            Id::LenDown => self.set_len(self.len() as i32 - 16),
+            Id::LenUp => self.set_len(self.len() as i32 + 16),
+            Id::SongOn => {
+                let on = !self.sh.song_on.load(Relaxed);
+                let ok = self.sh.song_len.load(Relaxed) > 0;
+                self.sh.song_on.store(on && ok, Relaxed);
+                self.say(if on && !ok { "ADD PATTERNS TO THE SONG FIRST" } else if on { "SONG PLAYS THE CHAIN" } else { "SONG OFF: ONE PATTERN LOOPS" });
+            }
+            Id::SongAdd => {
+                let n = self.sh.song_len.load(Relaxed) as usize;
+                if n < SONG_MAX {
+                    self.sh.set_song(n, self.edit_pat as u8);
+                    self.sh.song_len.store(n as u8 + 1, Relaxed);
+                } else {
+                    self.say("THE SONG IS FULL");
+                }
+            }
+            Id::SongDel => {
+                let n = self.sh.song_len.load(Relaxed) as usize;
+                if n > 0 {
+                    self.sh.set_song(n - 1, 255);
+                    self.sh.song_len.store(n as u8 - 1, Relaxed);
+                    if n == 1 {
+                        self.sh.song_on.store(false, Relaxed);
+                    }
+                }
+            }
+            Id::SongClear => {
+                for i in 0..SONG_MAX {
+                    self.sh.set_song(i, 255);
+                }
+                self.sh.song_len.store(0, Relaxed);
+                self.sh.song_on.store(false, Relaxed);
+            }
+            Id::SongSlot(i) => {
+                let p = self.sh.song(i as usize);
+                if (p as usize) < PATTERNS {
+                    self.edit_pat = p as usize;
+                    self.cur_step = 0;
+                }
+            }
+            Id::KitSel(k) => {
+                self.sh.kit.store(k, Relaxed);
+                self.say(format!("KIT: {}", Kit::from_index(k as usize).name()));
+                self.audition();
+            }
+            Id::WriteMode => {
+                self.step_write = !self.step_write;
+                self.say(if self.step_write { "STEP WRITE: PLAY PADS PLACE VOICES AT THE CURSOR" } else { "TAP WRITE: PADS RECORD WHILE IT RUNS" });
+            }
+            Id::Slot(n) => self.slot = n as usize,
+            Id::Save => {
+                let s = persist::capture(&self.sh, self.bpm());
+                match persist::save(self.slot, &s) {
+                    Ok(()) => self.say(format!("SAVED TO SLOT {}", self.slot)),
+                    Err(e) => self.say(format!("SAVE FAILED: {e}")),
+                }
+            }
+            Id::Load => match persist::load(self.slot) {
+                Ok(s) => {
+                    let bpm = persist::apply(&self.sh, &s);
+                    if bpm.is_finite() && bpm > 0.0 {
+                        self.clock.set_bpm(bpm.clamp(crate::clock::MIN_BPM, crate::clock::MAX_BPM));
+                    }
+                    self.edit_pat = 0;
+                    self.sh.play_pat.store(0, Relaxed);
+                    self.say(format!("LOADED SLOT {}", self.slot));
+                }
+                Err(e) => self.say(format!("LOAD FAILED: {e}")),
+            },
+        }
+    }
+
+    fn set_len(&mut self, n: i32) {
+        let n = n.clamp(16, 64) as usize;
+        self.sh.set_plen(self.edit_pat, n);
+        self.cur_step = self.cur_step.min(n - 1);
+    }
+
+    fn choose_pattern(&mut self, p: usize) {
+        let p = p.min(PATTERNS - 1);
+        self.edit_pat = p;
+        self.cur_step = self.cur_step.min(self.sh.plen(p) - 1);
+        if self.clock.running() && self.sh.playhead.load(Relaxed) != NONE {
+            self.sh.queued.store(p as u8, Relaxed);
+            self.say(format!("{} PLAYS WHEN THE PATTERN ENDS", pattern_name(p)));
+        } else {
+            self.sh.play_pat.store(p as u8, Relaxed);
+            self.sh.queued.store(255, Relaxed);
+        }
+    }
+
+    fn clear_pattern(&mut self) {
+        if self.clear_armed > 0 {
+            self.sh.clear_pattern(self.edit_pat);
+            self.clear_armed = 0;
+            self.say(format!("{} CLEARED", pattern_name(self.edit_pat)));
+        } else {
+            self.clear_armed = 120;
+            self.say(format!("PRESS CLEAR AGAIN TO ERASE {}", pattern_name(self.edit_pat)));
+        }
+    }
+
+    // ---- input --------------------------------------------------------------
+
+    fn pad_voice(i: usize) -> usize {
+        (3 - i / 4) * 4 + i % 4
+    }
+
+    fn pad_press(&mut self, i: usize, input: &Input) {
+        match (self.layer, self.view) {
+            (1, _) => {
+                let v = Self::pad_voice(i);
+                let pr = input.pad_pressure[i];
+                let vel = (0.55 + 0.45 * pr).min(1.0);
+                let acc = pr >= 0.9 || input.shoulders[0];
+                self.voice = v;
+                self.cur_lane = v;
+                self.voice_win = v / 8;
+                if self.step_write && !self.clock.running() {
+                    let (l, s) = (v, self.cur_step);
+                    let want = TYPES[self.step_type].1;
+                    if s < self.len() {
+                        self.sh.set_step(self.edit_pat, l, s, want);
+                        self.cur_step = (s + 1) % self.len();
+                    }
+                    self.sh.hit(v, vel, acc, false);
+                } else {
+                    self.sh.hit(v, vel, acc, true);
+                }
+            }
+            (2, _) | (_, View::Pattern) => self.choose_pattern(i),
+            (_, View::Seq) => {
+                let s = self.page() * 16 + i;
+                let lane = self.voice;
+                self.paint = None;
+                self.write_step(lane, s, None);
+            }
+            (_, View::Sound) => {
+                self.select_voice(Self::pad_voice(i));
+                self.audition();
+                self.focus = Some(Id::Voice(self.voice as u8));
+            }
+            (_, View::Kit) => {
+                if i < KITS.len() {
+                    self.press(Id::KitSel(i as u8));
+                }
+            }
+        }
+    }
+
+    fn centre(&mut self) {
+        match (self.view, self.focus) {
+            (View::Seq, None) => {
+                let (l, s) = (self.cur_lane, self.cur_step);
+                self.paint = None;
+                self.write_step(l, s, None);
+            }
+            (_, Some(id)) => self.press(id),
+            _ => {}
+        }
+    }
+
+    fn reset_focus(&mut self) {
+        match (self.view, self.focus) {
+            (View::Seq, None) => {
+                let (l, s) = (self.cur_lane, self.cur_step);
+                if s < self.len() {
+                    self.sh.set_step(self.edit_pat, l, s, 0);
+                }
+            }
+            (_, Some(id)) if id.adjustable() => self.reset_value(id),
+            (View::Pattern, Some(Id::Pat(_))) | (_, Some(Id::Clear)) => self.clear_pattern(),
+            (_, Some(Id::TempoDown)) | (_, Some(Id::TempoUp)) => self.clock.set_bpm(120.0),
+            (_, Some(Id::Mute)) => self.sh.mute[self.voice].store(false, Relaxed),
+            (_, Some(Id::Solo)) => self.sh.solo[self.voice].store(false, Relaxed),
+            _ => {}
+        }
+    }
+
+    fn header(id: Id) -> bool {
+        matches!(id, Id::Tab(_) | Id::Play | Id::Rec | Id::TempoDown | Id::TempoUp)
+    }
+
+    fn dpad(&mut self, input: &Input) {
+        let (dx, dy) = (input.nav_x.signum(), input.navigation_steps.signum());
+        if dx == 0 && dy == 0 {
+            return;
+        }
+        if input.shoulders[0] {
+            if dx != 0 {
+                self.clock.set_bpm((self.bpm() + dx as f32).clamp(crate::clock::MIN_BPM, crate::clock::MAX_BPM));
+            }
+            if dy != 0 && self.view == View::Seq {
+                self.step_type = (self.step_type as i32 - dy).rem_euclid(TYPES.len() as i32) as usize;
+            }
+            return;
+        }
+        if self.view == View::Seq && self.focus.is_none() {
+            let len = self.len() as i32;
+            if dx != 0 {
+                self.cur_step = (self.cur_step as i32 + dx).clamp(0, len - 1) as usize;
+            }
+            if dy != 0 {
+                let l = self.cur_lane as i32 + dy;
+                if l < 0 {
+                    self.focus = Some(Id::Tab(View::Seq));
+                } else {
+                    self.cur_lane = l.min(LANES as i32 - 1) as usize;
+                    if self.cur_lane < VOICES {
+                        self.voice = self.cur_lane;
+                        self.voice_win = self.voice / 8;
+                    }
+                }
+            }
+            return;
+        }
+        let Some(cur) = self.focus else {
+            return;
+        };
+        if cur.adjustable() && dx != 0 {
+            self.adjust(cur, dx);
+        }
+        let mut f = cur;
+        let pool: Vec<Wid> = if self.view == View::Seq { self.widgets.iter().copied().filter(|w| Self::header(w.id)).collect() } else { self.widgets.clone() };
+        if dx != 0 && !cur.adjustable() {
+            if let Some(n) = nav(&pool, f, (dx, 0)) {
+                f = n;
+            }
+        }
+        if dy != 0 {
+            if self.view == View::Seq && dy > 0 {
+                self.focus = None;
+                return;
+            }
+            if let Some(n) = nav(&pool, f, (0, dy)) {
+                f = n;
+            }
+        }
+        self.focus = Some(f);
+        match f {
+            Id::Voice(v) => self.select_voice(v as usize),
+            Id::Pat(p) if f != cur => {
+                // Looking at a pattern is not choosing it: SELECT chooses.
+                self.edit_pat = p as usize;
+            }
+            _ => {}
+        }
+    }
+
+    fn handle(&mut self, input: &Input) {
+        if input.shoulder_press[1] {
+            let d = if input.shoulders[0] { -1 } else { 1 };
+            self.set_view(self.view.step(d));
+        }
+        let reset = (input.shoulders[0] && input.nav_select) || input.knob2_press;
+        if reset {
+            self.reset_focus();
+        } else if input.knob1_press {
+            self.centre();
+        }
+        self.dpad(input);
+        for i in 0..16 {
+            if input.grid[i] && !self.prev_pads[i] {
+                self.pad_press(i, input);
+            }
+        }
+        self.prev_pads = input.grid;
+    }
+
+    /// Touch and mouse, in the panel's 784 x 360 units; (-1, -1) is a release.
+    pub fn pointer(&mut self, x: f32, y: f32) {
+        if self.widgets.is_empty() {
+            self.frame();
+        }
+        if x < 0.0 {
+            if let Some(d) = self.drag.take() {
+                if matches!(d.id, Id::Dial(_)) {
+                    self.audition();
+                }
+            }
+            self.down = false;
+            self.paint = None;
+            self.last_cell = None;
+            return;
+        }
+        let first = !self.down;
+        self.down = true;
+        if let Some(d) = self.drag {
+            let v = 1.0 - (y - (d.r.1 + 40.0)) / (d.r.3 - 50.0);
+            self.set_norm(d.id, v);
+            return;
+        }
+        let hit = self.widgets.iter().rev().find(|w| inside(w.r, x, y)).copied();
+        let Some(w) = hit else {
+            return;
+        };
+        if first {
+            if w.id.draggable() {
+                self.focus = Some(w.id);
+                self.drag = Some(Drag { id: w.id, r: w.r });
+                let v = 1.0 - (y - (w.r.1 + 40.0)) / (w.r.3 - 50.0);
+                self.set_norm(w.id, v);
+            } else {
+                if !matches!(w.id, Id::Step(..)) {
+                    self.focus = if self.view == View::Seq && !Self::header(w.id) { None } else { Some(w.id) };
+                }
+                if let Id::Step(l, s) = w.id {
+                    self.last_cell = Some((l, s));
+                }
+                self.press(w.id);
+            }
+        } else if let Id::Step(l, s) = w.id {
+            if self.last_cell != Some((l, s)) {
+                self.last_cell = Some((l, s));
+                let p = self.paint;
+                if p.is_some() {
+                    self.write_step(l as usize, s as usize, p);
+                }
+            }
+        }
+    }
+
+    // ---- lights -------------------------------------------------------------
+
+    fn lights(&self) -> [PadColor; 16] {
+        let mut out = [PadColor::Off; 16];
+        let sh = &self.sh;
+        let layer = self.layer % LAYERS.len();
+        let head = sh.playhead.load(Relaxed);
+        let here = self.playing_here();
+        let pattern_lights = |out: &mut [PadColor; 16]| {
+            for (i, o) in out.iter_mut().enumerate() {
+                *o = if i == self.edit_pat {
+                    PadColor::Red
+                } else if i == sh.play_pat.load(Relaxed) as usize {
+                    PadColor::Green
+                } else if sh.queued.load(Relaxed) as usize == i {
+                    PadColor::Yellow
+                } else if sh.pattern_used(i) {
+                    PadColor::Blue
+                } else {
+                    PadColor::Off
+                };
+            }
+        };
+        match (layer, self.view) {
+            (1, _) => {
+                for i in 0..16 {
+                    let v = Self::pad_voice(i);
+                    out[i] = if !sh.audible(v) {
+                        PadColor::Off
+                    } else if v == self.voice {
+                        PadColor::Yellow
+                    } else {
+                        PadColor::Blue
+                    };
+                }
+            }
+            (2, _) | (_, View::Pattern) => pattern_lights(&mut out),
+            (_, View::Seq) => {
+                for i in 0..16 {
+                    let s = self.page() * 16 + i;
+                    let b = if s < self.len() { sh.step(self.edit_pat, self.voice, s) } else { 0 };
+                    out[i] = if here && head as usize == s {
+                        PadColor::Yellow
+                    } else if b & ST_ACC != 0 {
+                        PadColor::Red
+                    } else if b & ST_ON != 0 {
+                        PadColor::Green
+                    } else {
+                        PadColor::Off
+                    };
+                }
+            }
+            (_, View::Sound) => {
+                for i in 0..16 {
+                    let v = Self::pad_voice(i);
+                    out[i] = if v == self.voice { PadColor::Yellow } else if sh.mute[v].load(Relaxed) { PadColor::Red } else { PadColor::Blue };
+                }
+            }
+            (_, View::Kit) => {
+                for i in 0..KITS.len() {
+                    out[i] = if i == sh.kit.load(Relaxed) as usize { PadColor::Green } else { PadColor::Blue };
+                }
+            }
+        }
+        out
+    }
+
+    // ---- drawing ------------------------------------------------------------
+
+    fn focused(&self, id: Id) -> bool {
+        self.focus == Some(id)
+    }
+
+    fn header_cells(&self, f: &mut Frame) {
+        for (i, v) in VIEWS.iter().enumerate() {
+            f.button(Id::Tab(*v), (i as f32 * 96.0, 2.0, 92.0, 28.0), v.name(), *v == self.view, self.focused(Id::Tab(*v)));
+        }
+        f.button(Id::TempoDown, (392.0, 2.0, 30.0, 28.0), "-", false, self.focused(Id::TempoDown));
+        f.text((424.0, 2.0, 70.0, 28.0), &format!("{:.1}", self.bpm()), 14.0, accent(1.0), 1);
+        f.button(Id::TempoUp, (496.0, 2.0, 30.0, 28.0), "+", false, self.focused(Id::TempoUp));
+        f.button(Id::Play, (534.0, 2.0, 84.0, 28.0), if self.clock.running() { "STOP" } else { "PLAY" }, self.clock.running(), self.focused(Id::Play));
+        let rec = self.sh.rec.load(Relaxed);
+        f.button_c(Id::Rec, (622.0, 2.0, 56.0, 28.0), "REC", rec, self.focused(Id::Rec), Some(0xE8574A));
+        f.text((684.0, 2.0, 100.0, 28.0), self.sh.kit().name(), 11.0, ink(0.8), 1);
+    }
+
+    fn build_seq(&self, f: &mut Frame) {
+        let len = self.len();
+        let kit = self.sh.kit();
+        f.button(Id::VoiceWin, (0.0, 36.0, 86.0, 26.0), if self.voice_win == 0 { "VOICES 1-8" } else { "VOICES 9-16" }, false, false);
+        for p in 0..4 {
+            if p * 16 < len {
+                f.button(Id::Page(p as u8), (92.0 + p as f32 * 50.0, 36.0, 46.0, 26.0), &format!("P{}", p + 1), p == self.page(), false);
+            } else {
+                f.rect((92.0 + p as f32 * 50.0, 36.0, 46.0, 26.0), ink(0.03), ink(0.15), 3.0);
+            }
+        }
+        f.button(Id::StepType, (300.0, 36.0, 150.0, 26.0), &format!("TYPE {}", TYPES[self.step_type].0), self.step_type != 0, false);
+        let kind = if self.playing_here() { "PLAYING" } else { "EDITING" };
+        f.text((456.0, 36.0, 150.0, 26.0), &format!("{} {} LEN {}", kind, pattern_name(self.edit_pat), len), 11.0, ink(0.85), 0);
+        f.text((606.0, 36.0, 178.0, 26.0), if self.step_write { "STEP WRITE" } else { "TAP WRITE" }, 11.0, accent(1.0), 2);
+        let head = self.sh.playhead.load(Relaxed);
+        let here = self.playing_here();
+        let rows: Vec<usize> = (self.voice_win * 8..self.voice_win * 8 + 8).chain(std::iter::once(ACCENT_LANE)).collect();
+        for (r, lane) in rows.iter().enumerate() {
+            let y = 68.0 + r as f32 * 28.0;
+            let lane = *lane;
+            if lane == ACCENT_LANE {
+                f.button(Id::Row(ACCENT_LANE as u8), (0.0, y, 70.0, 26.0), "ACCENT", false, false);
+            } else {
+                let muted = !self.sh.audible(lane);
+                let mut label = kits::short(kit, lane).to_string();
+                if !kits::on_original(kit, lane) {
+                    label.push('*');
+                }
+                if muted {
+                    label.push('-');
+                }
+                f.button_c(Id::Row(lane as u8), (0.0, y, 70.0, 26.0), &label, lane == self.voice, false, Some(VOICE_RGB[lane]));
+            }
+            let page = self.page();
+            for col in 0..16 {
+                let s = page * 16 + col;
+                let x = 76.0 + col as f32 * 42.0 + (col / 4) as f32 * 4.0;
+                let rr = (x, y, 40.0, 26.0);
+                if s >= len {
+                    f.rect(rr, ink(0.02), ink(0.1), 3.0);
+                    continue;
+                }
+                let b = self.sh.step(self.edit_pat, lane, s);
+                let color = if lane == ACCENT_LANE { 0xF2F2F2 } else { VOICE_RGB[lane] };
+                if b & ST_ON != 0 {
+                    let label = if b & ST_FLAM != 0 {
+                        "FL".to_string()
+                    } else if ratchet_of(b) > 0 {
+                        format!("x{}", ratchet_of(b) + 1)
+                    } else if b & ST_ACC != 0 {
+                        "!".to_string()
+                    } else {
+                        String::new()
+                    };
+                    f.cells.push(crate::app::DawCell { x: rr.0, y: rr.1, w: rr.2, h: rr.3, fill: rgb(color, if b & ST_ACC != 0 { 1.0 } else { 0.7 }), line: if b & ST_ACC != 0 { ink(1.0) } else { rgb(color, 1.0) }, text: label, ink: paper(1.0), size: 11.0, align: 1, radius: 3.0 });
+                } else {
+                    let tint = if (s / 4) % 2 == 0 { 0.08 } else { 0.04 };
+                    f.rect(rr, ink(tint), ink(0.25), 3.0);
+                }
+                if here && head as usize == s {
+                    f.rect(rr, accent(0.22), accent(1.0), 3.0);
+                }
+                if self.focus.is_none() && lane == self.cur_lane && s == self.cur_step {
+                    f.rect((rr.0 - 2.0, rr.1 - 2.0, rr.2 + 4.0, rr.3 + 4.0), NOPAINT, accent(1.0), 5.0);
+                }
+                f.widgets.push(Wid { r: rr, id: Id::Step(lane as u8, s as u8) });
+            }
+        }
+        let b = self.sh.step(self.edit_pat, self.cur_lane, self.cur_step);
+        let what = if self.cur_lane == ACCENT_LANE { "ACCENT".to_string() } else { kits::long(kit, self.cur_lane).to_uppercase() };
+        let state = if b & ST_ON == 0 { "OFF" } else if b & ST_FLAM != 0 { "FLAM" } else if ratchet_of(b) > 0 { "RATCHET" } else if b & ST_ACC != 0 { "ACCENT" } else { "ON" };
+        let line = if self.status.is_empty() { format!("{} STEP {} {}", what, self.cur_step + 1, state) } else { self.status.clone() };
+        f.text((0.0, 326.0, 784.0, 26.0), &line, 12.0, ink(0.8), 0);
+    }
+
+    fn build_sound(&self, f: &mut Frame) {
+        let kit = self.sh.kit();
+        for v in 0..VOICES {
+            let (c, r) = (v % 8, v / 8);
+            let mut label = kits::short(kit, v).to_string();
+            if !kits::on_original(kit, v) {
+                label.push('*');
+            }
+            if !self.sh.audible(v) {
+                label.push('-');
+            }
+            f.button_c(Id::Voice(v as u8), (c as f32 * 98.0, 36.0 + r as f32 * 30.0, 94.0, 26.0), &label, v == self.voice, self.focused(Id::Voice(v as u8)), Some(VOICE_RGB[v]));
+        }
+        let names = kits::labels(kit, self.voice);
+        let color = Some(VOICE_RGB[self.voice]);
+        for i in 0..4 {
+            f.tile(Id::Dial(i as u8), (i as f32 * 131.0, 100.0, 124.0, 196.0), names[i], &self.dial_text(i), self.sh.dial(self.voice, i), self.focused(Id::Dial(i as u8)), color);
+        }
+        f.tile(Id::Dial(4), (4.0 * 131.0, 100.0, 124.0, 196.0), "LEVEL", &self.dial_text(4), self.sh.dial(self.voice, 4), self.focused(Id::Dial(4)), color);
+        f.tile(Id::Pan, (5.0 * 131.0, 100.0, 124.0, 196.0), "PAN", &self.pan_text(), (self.sh.pan[self.voice].get() + 1.0) * 0.5, self.focused(Id::Pan), color);
+        let m = self.sh.mute[self.voice].load(Relaxed);
+        let s = self.sh.solo[self.voice].load(Relaxed);
+        f.button(Id::Mute, (0.0, 302.0, 120.0, 28.0), "MUTE", m, self.focused(Id::Mute));
+        f.button(Id::Solo, (128.0, 302.0, 120.0, 28.0), "SOLO", s, self.focused(Id::Solo));
+        f.button(Id::Audition, (256.0, 302.0, 130.0, 28.0), "HIT", false, self.focused(Id::Audition));
+        f.button(Id::ResetVoice, (394.0, 302.0, 150.0, 28.0), "RESET VOICE", false, self.focused(Id::ResetVoice));
+        let note = if kits::on_original(kit, self.voice) { "" } else { "  * built in this kit's style" };
+        f.text((552.0, 302.0, 232.0, 28.0), &format!("{}{}", kits::long(kit, self.voice), note), 10.0, ink(0.8), 0);
+        let line = if self.status.is_empty() { format!("NOTE {} PLAYS THIS VOICE", kits::voice_note(self.voice)) } else { self.status.clone() };
+        f.text((0.0, 334.0, 784.0, 22.0), &line, 11.0, ink(0.7), 0);
+    }
+
+    fn build_pattern(&self, f: &mut Frame) {
+        let sh = &self.sh;
+        let playing = sh.play_pat.load(Relaxed) as usize;
+        let queued = sh.queued.load(Relaxed) as usize;
+        for p in 0..PATTERNS {
+            let (c, r) = (p % 8, p / 8);
+            let rr = (c as f32 * 98.0, 38.0 + r as f32 * 42.0, 94.0, 38.0);
+            let used = sh.pattern_used(p);
+            let on = p == self.edit_pat;
+            let tag = if p == playing && self.clock.running() { "PLAYING" } else if p == queued { "NEXT" } else if used { "USED" } else { "" };
+            f.button_c(Id::Pat(p as u8), rr, &pattern_name(p), on, self.focused(Id::Pat(p as u8)), if p == playing { Some(0x6FD18A) } else { None });
+            if !tag.is_empty() {
+                f.text((rr.0, rr.1 + 24.0, rr.2, 12.0), tag, 8.0, if on { paper(1.0) } else { ink(0.7) }, 1);
+            }
+        }
+        f.button(Id::Copy, (0.0, 128.0, 94.0, 28.0), "COPY", false, self.focused(Id::Copy));
+        f.button(Id::Paste, (98.0, 128.0, 94.0, 28.0), "PASTE", self.clip.is_some(), self.focused(Id::Paste));
+        f.button(Id::Clear, (196.0, 128.0, 110.0, 28.0), if self.clear_armed > 0 { "CLEAR?" } else { "CLEAR" }, self.clear_armed > 0, self.focused(Id::Clear));
+        f.button(Id::LenDown, (320.0, 128.0, 40.0, 28.0), "-", false, self.focused(Id::LenDown));
+        f.text((362.0, 128.0, 90.0, 28.0), &format!("LEN {}", self.len()), 12.0, accent(1.0), 1);
+        f.button(Id::LenUp, (454.0, 128.0, 40.0, 28.0), "+", false, self.focused(Id::LenUp));
+        let on = sh.song_on.load(Relaxed);
+        let n = sh.song_len.load(Relaxed) as usize;
+        f.text((0.0, 166.0, 70.0, 26.0), "SONG", 12.0, ink(0.9), 0);
+        f.button(Id::SongOn, (60.0, 164.0, 100.0, 28.0), if on { "SONG ON" } else { "SONG OFF" }, on, self.focused(Id::SongOn));
+        f.button(Id::SongAdd, (168.0, 164.0, 120.0, 28.0), &format!("ADD {}", pattern_name(self.edit_pat)), false, self.focused(Id::SongAdd));
+        f.button(Id::SongDel, (296.0, 164.0, 110.0, 28.0), "DEL LAST", false, self.focused(Id::SongDel));
+        f.button(Id::SongClear, (414.0, 164.0, 110.0, 28.0), "CLEAR SONG", false, self.focused(Id::SongClear));
+        f.text((540.0, 164.0, 244.0, 28.0), &format!("{n} OF {SONG_MAX} LONG"), 11.0, ink(0.7), 2);
+        let pos = sh.song_pos.load(Relaxed) as usize;
+        for i in 0..SONG_MAX {
+            let (c, r) = (i % 8, i / 8);
+            let rr = (c as f32 * 98.0, 200.0 + r as f32 * 32.0, 94.0, 28.0);
+            let p = sh.song(i);
+            let label = if (p as usize) < PATTERNS && i < n { format!("{}: {}", i + 1, pattern_name(p as usize)) } else { format!("{}: -", i + 1) };
+            f.button_c(Id::SongSlot(i as u8), rr, &label, on && self.clock.running() && i == pos, self.focused(Id::SongSlot(i as u8)), None);
+        }
+        let line = if self.status.is_empty() { "A PATTERN CHANGE WAITS FOR THE END OF THE LOOP".to_string() } else { self.status.clone() };
+        f.text((0.0, 332.0, 784.0, 24.0), &line, 11.0, ink(0.7), 0);
+    }
+
+    fn build_kit(&self, f: &mut Frame) {
+        let cur = self.sh.kit.load(Relaxed) as usize;
+        for (i, k) in KITS.iter().enumerate() {
+            let rr = (i as f32 * 131.0, 38.0, 124.0, 44.0);
+            f.button(Id::KitSel(i as u8), rr, k.name(), i == cur, self.focused(Id::KitSel(i as u8)));
+            f.text((rr.0, rr.1 + 28.0, rr.2, 14.0), k.blurb(), 8.0, if i == cur { paper(1.0) } else { ink(0.7) }, 1);
+        }
+        for i in 0..6 {
+            f.tile(Id::Global(i as u8), (i as f32 * 131.0, 90.0, 124.0, 150.0), GLOBALS[i], &self.global_text(i), self.global_get(i), self.focused(Id::Global(i as u8)), None);
+        }
+        f.button(Id::WriteMode, (0.0, 248.0, 160.0, 28.0), if self.step_write { "STEP WRITE" } else { "TAP WRITE" }, self.step_write, self.focused(Id::WriteMode));
+        f.text((170.0, 248.0, 614.0, 28.0), if self.step_write { "PLAY PADS PLACE VOICES AT THE CURSOR, THEN IT MOVES ON" } else { "REC + PLAY PADS: HITS LAND ON THE NEAREST STEP" }, 10.0, ink(0.7), 0);
+        for n in 1..=persist::SLOTS {
+            let rr = ((n - 1) as f32 * 60.0, 286.0, 56.0, 28.0);
+            f.button_c(Id::Slot(n as u8), rr, &n.to_string(), n == self.slot, self.focused(Id::Slot(n as u8)), if persist::exists(n) { Some(0x6FD18A) } else { None });
+        }
+        f.button(Id::Save, (500.0, 286.0, 90.0, 28.0), "SAVE", false, self.focused(Id::Save));
+        f.button(Id::Load, (598.0, 286.0, 90.0, 28.0), "LOAD", false, self.focused(Id::Load));
+        let line = if self.status.is_empty() { format!("BANK {} ON THE CARD: KIT, DIALS, PATTERNS, SONG, TEMPO", self.slot) } else { self.status.clone() };
+        f.text((0.0, 324.0, 784.0, 28.0), &line, 11.0, ink(0.7), 0);
+    }
+
+    pub fn frame(&mut self) -> DawExtra {
+        let mut f = Frame::default();
+        self.header_cells(&mut f);
+        match self.view {
+            View::Seq => self.build_seq(&mut f),
+            View::Sound => self.build_sound(&mut f),
+            View::Pattern => self.build_pattern(&mut f),
+            View::Kit => self.build_kit(&mut f),
+        }
+        self.widgets = f.widgets;
+        DawExtra { cells: f.cells, w: W, h: H }
+    }
+
+    fn view_hint(&self) -> String {
+        match self.view {
+            View::Seq if self.focus.is_none() => "\u{25C0}\u{25B6} STEP \u{B7} \u{25B2}\u{25BC} VOICE \u{B7} SELECT TOGGLE \u{B7} L1+\u{25B2}\u{25BC} TYPE \u{B7} R1 VIEW".into(),
+            View::Seq => "\u{25C0}\u{25B6} MOVE \u{B7} \u{25BC} BACK TO THE GRID \u{B7} SELECT PRESS \u{B7} R1 VIEW".into(),
+            View::Sound => "\u{25B2}\u{25BC} MOVE \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} SELECT HIT \u{B7} L1+SELECT RESET \u{B7} R1 VIEW".into(),
+            View::Pattern => "ARROWS MOVE \u{B7} SELECT CHOOSE \u{B7} L1+SELECT CLEAR \u{B7} R1 VIEW".into(),
+            View::Kit => "ARROWS MOVE \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} SELECT PRESS \u{B7} L1+\u{25C0}\u{25B6} TEMPO \u{B7} R1 VIEW".into(),
+        }
+    }
+}
+
+impl App for DrumApp {
+    fn play_surface(&self) -> bool {
+        true
+    }
+    fn owns_shoulders(&self) -> bool {
+        true
+    }
+    fn hint(&self) -> String {
+        self.view_hint()
+    }
+    fn needs_background_audio(&self) -> bool {
+        self.sh.meters.iter().any(|m| m.get() > 0.002)
+    }
+    fn on_exit(&mut self) {
+        self.drag = None;
+        self.down = false;
+        self.prev_pads = [false; 16];
+    }
+    fn grid_mode_label(&self) -> Option<&'static str> {
+        Some(LAYERS[self.layer % LAYERS.len()])
+    }
+    fn toggle_grid_mode(&mut self) {
+        self.layer = (self.layer + 1) % LAYERS.len();
+    }
+    fn grid_led_overlay(&self) -> [PadColor; 16] {
+        self.lights()
+    }
+    fn running(&self) -> Option<bool> {
+        Some(self.clock.running())
+    }
+    fn transport_action(&self) -> Option<&'static str> {
+        Some(if self.clock.running() { "STOP" } else { "PLAY" })
+    }
+    fn toggle_running(&mut self) {
+        self.clock.toggle();
+    }
+    fn slint_pointer_pick(&mut self, x: f32, y: f32) {
+        self.pointer(x, y);
+    }
+    fn slint_extra(&mut self) -> SlintExtra {
+        SlintExtra::Daw(self.frame())
+    }
+    fn background_tick(&mut self) {
+        // A gate on Run starts the shared clock; letting it fall stops it.
+        let edge = self.run_jack.poll();
+        let high = self.run_jack.gate();
+        if edge {
+            self.clock.start();
+        } else if self.run_was && !high {
+            self.clock.stop();
+        }
+        self.run_was = high;
+    }
+    fn tick(&mut self, input: &Input) {
+        self.frames = self.frames.wrapping_add(1);
+        self.status_age += 1;
+        if self.status_age > 240 {
+            self.status.clear();
+        }
+        self.clear_armed = self.clear_armed.saturating_sub(1);
+        self.handle(input);
+        self.background_tick();
+    }
+    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
+        self.wiring.take().map(|w| Box::new(DrumProcessor::new(w)) as Box<dyn AudioProcessor>)
+    }
+    fn slint_rows(&self) -> Vec<(String, String, bool)> {
+        let kit = self.sh.kit();
+        let mut rows = vec![
+            ("Kit".to_string(), kit.name().to_string(), false),
+            ("Pattern".to_string(), format!("{} ({} steps)", pattern_name(self.edit_pat), self.len()), false),
+            ("Tempo".to_string(), format!("{:.1} BPM", self.bpm()), false),
+            ("Swing".to_string(), self.global_text(1), false),
+            ("Accent".to_string(), self.global_text(0), false),
+            ("Voice".to_string(), kits::long(kit, self.voice).to_string(), false),
+        ];
+        let names = kits::labels(kit, self.voice);
+        for i in 0..4 {
+            rows.push((names[i].to_string(), self.dial_text(i), false));
+        }
+        rows.push(("LEVEL".to_string(), self.dial_text(4), false));
+        rows
+    }
+    fn adjust_setting(&mut self, index: usize, delta: i32) {
+        let n = KITS.len() as i32;
+        match index {
+            0 => {
+                let k = (self.sh.kit.load(Relaxed) as i32 + delta).rem_euclid(n);
+                self.press(Id::KitSel(k as u8));
+            }
+            1 => {
+                let p = (self.edit_pat as i32 + delta).rem_euclid(PATTERNS as i32);
+                self.choose_pattern(p as usize);
+            }
+            2 => self.clock.set_bpm((self.bpm() + delta as f32).clamp(30.0, 300.0)),
+            3 => self.adjust(Id::Global(1), delta),
+            4 => self.adjust(Id::Global(0), delta),
+            5 => self.voice = (self.voice as i32 + delta).rem_euclid(VOICES as i32) as usize,
+            6..=9 => self.adjust(Id::Dial(index as u8 - 6), delta),
+            10 => self.adjust(Id::Dial(4), delta),
+            _ => {}
+        }
+    }
+    fn draw(&mut self, fb: &mut FrameBuffer) {
+        Rectangle::new(Point::new(0, 0), Size::new(WIDTH as u32, HEIGHT as u32)).into_styled(PrimitiveStyle::with_fill(BG)).draw(fb).ok();
+        Text::new(NAME, Point::new(16, 30), MonoTextStyle::new(&SPLEEN_16X32, INKC)).draw(fb).ok();
+        let dim = MonoTextStyle::new(&SPLEEN_6X12, DIM);
+        let ink = MonoTextStyle::new(&SPLEEN_6X12, INKC);
+        let kit = self.sh.kit();
+        let lines = [
+            format!("View {}   Kit {}   Pad layer {}", self.view.name(), kit.name(), LAYERS[self.layer % LAYERS.len()]),
+            format!("Pattern {} ({} steps)   Tempo {:.1}   {}", pattern_name(self.edit_pat), self.len(), self.bpm(), if self.clock.running() { "running" } else { "stopped" }),
+            format!("Voice {}   Cursor lane {} step {}   Focus {:?}", kits::long(kit, self.voice), self.cur_lane, self.cur_step + 1, self.focus),
+            format!("Step type {}   {}", TYPES[self.step_type].0, if self.step_write { "step write" } else { "tap write" }),
+        ];
+        for (i, l) in lines.iter().enumerate() {
+            Text::new(l, Point::new(16, 60 + i as i32 * 16), ink).draw(fb).ok();
+        }
+        Text::new(&self.view_hint(), Point::new(16, 340), dim).draw(fb).ok();
+    }
+}
+
+pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
+    Box::new(DrumApp::new(Clock::shared(), ctx.get(), ctx.get(), ctx.get(), ctx.try_get()))
+}
