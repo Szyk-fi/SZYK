@@ -142,6 +142,9 @@ export component RoveScreen inherits Rectangle {
     callback mod-row-edited(int, int);
     callback mod-remove();
     callback mod-close();
+    // Several sources can stack on one dial: this steps the sheet to the next one (empty label = only one, hidden).
+    in property <string> mod-next-label: "";
+    callback mod-next();
     callback layer-pressed();
     callback menu-pressed();
     // The picture's own height in its coordinates (its width is always 760).
@@ -355,6 +358,11 @@ export component RoveScreen inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing: 8px; alignment: end;
+                    if root.mod-next-label != "" : Rectangle {
+                        width: max(92px, next-text.preferred-width + 24px); height: 28px; border-radius: 4px; border-width: 1px; border-color: root.accent;
+                        next-text := Text { text: root.mod-next-label; color: root.accent; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        TouchArea { clicked => { root.mod-next(); } }
+                    }
                     Rectangle {
                         width: 92px; height: 28px; border-radius: 4px; border-width: 1px; border-color: root.ink.with-alpha(0.35);
                         Text { text: "LET GO"; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }

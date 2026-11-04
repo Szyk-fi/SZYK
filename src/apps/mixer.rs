@@ -203,12 +203,21 @@ impl MixerApp {
     /// modbus-modulation indicator) plus the master, for a bespoke
     /// mixer-strip panel -- see `App::slint_extra`.
     pub(crate) fn output_visual(&self) -> Vec<(String, f32, f32)> {
-        (0..self.mixer_bus.len())
+        let names = self.mixer_bus.names();
+        self.live_slots()
+            .into_iter()
             .map(|i| {
-                let name = self.mixer_bus.names().get(i).cloned().unwrap_or_else(|| format!("Ch{}", i + 1));
+                let name = names.get(i).cloned().unwrap_or_else(|| format!("Ch{}", i + 1));
                 (name, self.shown_level(i), self.channel_live_level(i))
             })
             .collect()
+    }
+
+    /// The bus channels that are strips, in order. A strip handed back by a deleted copy leaves a hole in
+    /// the bus (its slot is reused by the next channel); the board skips the hole instead of drawing a
+    /// blank strip, so its positions (what a touch names) are positions in THIS list.
+    pub(crate) fn live_slots(&self) -> Vec<usize> {
+        (0..self.mixer_bus.len()).filter(|&i| self.mixer_bus.is_live(i)).collect()
     }
 
     fn group_leaves(&self, g: usize) -> Vec<Selection> {
@@ -374,6 +383,8 @@ impl MixerApp {
     /// A touch on the board: `channel` -1 is the master; `action` 0 moves
     /// the fader by `delta`, 1 mutes, 2 solos.
     fn board_touch(&mut self, channel: i32, delta: i32, action: i32) {
+        // The board's strips are the live ones in order: its position is not the bus slot once one was freed.
+        let channel = if channel < 0 { channel } else { match self.live_slots().get(channel as usize) { Some(&s) => s as i32, None => return } };
         let rows = self.visible_rows();
         let want = if channel < 0 { Selection::MasterVolume } else { Selection::ChannelLevel(channel as usize) };
         if let Some(at) = rows.iter().position(|r| matches!(r, Row::Leaf(s) if *s == want)) {
@@ -442,13 +453,13 @@ impl App for MixerApp {
         self.grow();
         let master = self.master_volume.get().clamp(MIN_LEVEL, MAX_LEVEL);
         let channels = self.output_visual();
+        let slots = self.live_slots();
         let selected = match self.visible_rows().get(self.list.selected) {
-            Some(Row::Leaf(Selection::ChannelLevel(i))) => *i as i32,
+            Some(Row::Leaf(Selection::ChannelLevel(i))) => slots.iter().position(|s| s == i).map_or(-1, |p| p as i32),
             _ => -1,
         };
-        let n = channels.len();
         let names = self.mixer_bus.names();
-        let armed: Vec<bool> = (0..n).map(|i| self.studio.as_ref().is_some_and(|l| names.get(i).is_some_and(|nm| l.is_armed(nm)))).collect();
+        let armed: Vec<bool> = slots.iter().map(|&i| self.studio.as_ref().is_some_and(|l| names.get(i).is_some_and(|nm| l.is_armed(nm)))).collect();
         let studio_recording = self.studio.as_ref().is_some_and(|l| l.recording());
         crate::app::SlintExtra::Mixer(crate::app::MixerExtra {
             armed,
@@ -457,8 +468,8 @@ impl App for MixerApp {
             master_db: Self::db_text(master),
             dbs: channels.iter().map(|(_, f, _)| Self::db_text(*f)).collect(),
             channels,
-            muted: (0..n).map(|i| self.muted.get(i).copied().unwrap_or(false)).collect(),
-            solo: (0..n).map(|i| self.solo == Some(i)).collect(),
+            muted: slots.iter().map(|&i| self.muted.get(i).copied().unwrap_or(false)).collect(),
+            solo: slots.iter().map(|&i| self.solo == Some(i)).collect(),
             selected,
         })
     }
@@ -569,13 +580,14 @@ impl App for MixerApp {
         draw_fader(base_x, self.master_volume.get().clamp(MIN_LEVEL, MAX_LEVEL), "MST", master_lit);
 
         let names = self.mixer_bus.names();
-        let n = names.len();
+        let slots = self.live_slots();
+        let n = slots.len();
         let channel_x0 = base_x + stride; // right after Master's own fixed slot
         let available_w = (display::WIDTH as i32 - channel_x0 - right_margin).max(0);
         let visible_faders = (available_w / stride).max(1) as usize;
 
         let selected_channel = match rows.get(self.list.selected) {
-            Some(Row::Leaf(Selection::ChannelLevel(i))) => Some(*i),
+            Some(Row::Leaf(Selection::ChannelLevel(i))) => slots.iter().position(|s| s == i),
             _ => None,
         };
         let scroll = if n <= visible_faders {
@@ -586,9 +598,10 @@ impl App for MixerApp {
         };
         let end = (scroll + visible_faders).min(n);
 
-        for (slot, i) in (scroll..end).enumerate() {
+        for (slot, pos) in (scroll..end).enumerate() {
+            let i = slots[pos];
+            let lit = selected_channel == Some(pos);
             let level = self.mixer_bus.level(i).map(|l| l.get()).unwrap_or(DEFAULT_LEVEL).clamp(MIN_LEVEL, MAX_LEVEL);
-            let lit = selected_channel == Some(i);
             let x = channel_x0 + slot as i32 * stride;
             draw_fader(x, level, &names[i], lit);
         }
@@ -717,4 +730,44 @@ mod mute_solo_tests {
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     Box::new(MixerApp::new(ctx.named("master_volume"), ctx.get(), ctx.named("nav_speed"), ctx.get()).with_studio(ctx.try_get()))
+}
+
+#[cfg(test)]
+mod ghost_strip_tests {
+    use super::*;
+    use crate::modbus::ModBus;
+
+    /// A strip handed back by a deleted copy leaves a hole in the bus. The board draws only the live strips, and a
+    /// touch names a POSITION in that list: it must reach the strip drawn there, never the freed slot or its neighbour.
+    #[test]
+    fn a_freed_strip_leaves_no_ghost_and_touches_land_on_the_strip_drawn_there() {
+        let modbus = ModBus::new();
+        let mixer_bus = Arc::new(MixerBus::new());
+        mixer_bus.register("A", &modbus);
+        {
+            let _g = crate::util::instance::enter(vec![("B".into(), "B 2".into())], "copy-b", "B 2", 2);
+            mixer_bus.register("B", &modbus);
+        }
+        mixer_bus.register("C", &modbus);
+        mixer_bus.register("D", &modbus);
+        assert_eq!(mixer_bus.release_owner("copy-b"), 1);
+        let mut app = MixerApp::new(Arc::new(AtomicF32::new(1.0)), Arc::clone(&mixer_bus), Arc::new(AtomicF32::new(6.0)), Arc::new(AudioBus::new()));
+        assert_eq!(app.live_slots(), vec![0, 2, 3], "the hole is skipped");
+        let names: Vec<String> = app.output_visual().into_iter().map(|s| s.0).collect();
+        assert_eq!(names, vec!["A", "C", "D"], "three strips, no blank one");
+        assert!(app.output_visual().iter().all(|s| !s.0.is_empty()));
+        // Position 1 on the board is C (slot 2): dragging it moves C's fader and nothing else.
+        let before: Vec<f32> = (0..4).map(|i| mixer_bus.level(i).unwrap().get()).collect();
+        app.tick(&Input { board_touch: Some((1, -20, 0)), ..Default::default() });
+        let after: Vec<f32> = (0..4).map(|i| mixer_bus.level(i).unwrap().get()).collect();
+        assert_ne!(before[2], after[2], "C moved");
+        assert_eq!((before[0], before[1], before[3]), (after[0], after[1], after[3]), "A, the freed slot and D stayed");
+        // A position past the last strip is ignored.
+        app.tick(&Input { board_touch: Some((3, -20, 0)), ..Default::default() });
+        let last: Vec<f32> = (0..4).map(|i| mixer_bus.level(i).unwrap().get()).collect();
+        assert_eq!(after, last);
+        // The next strip that registers takes the hole and shows up in order.
+        mixer_bus.register("E", &modbus);
+        assert_eq!(app.live_slots(), vec![0, 1, 2, 3]);
+    }
 }

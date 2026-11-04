@@ -306,7 +306,7 @@ impl Params {
             dry_wet: AtomicF32::new(0.5),
             clip: AtomicBool::new(false),
             patches: Mutex::new([SavedPatch::default(); NUM_ALGORITHMS]),
-            waveform_snapshot: Mutex::new(Vec::new()),
+            waveform_snapshot: crate::util::primed_mutex(Vec::with_capacity(96)),
             bus_out: audio_bus.register("Umbra"),
             mix_level,
             ext_mix_level,
@@ -554,7 +554,7 @@ impl BlackHoleApp {
         match sel {
             Selection::Source => {
                 let cur = self.params.source.load(Ordering::Relaxed);
-                self.params.source.store(crate::audio_bus::cycle_source(cur, step, self.audio_bus.len()), Ordering::Relaxed);
+                self.params.source.store(self.audio_bus.cycle(cur, step), Ordering::Relaxed);
             }
             Selection::InLevel => bump(&self.params.in_level, delta, sensitivity, 0.0, 1.0),
             Selection::Algorithm => {
@@ -770,6 +770,9 @@ impl App for BlackHoleApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
     }
@@ -851,6 +854,8 @@ impl App for BlackHoleApp {
             params: Arc::clone(&self.params),
             audio_bus: Arc::clone(&self.audio_bus),
             capture: vec![0.0; (CAPTURE_SECONDS * 48000.0) as usize],
+            tap_buf: Vec::with_capacity(8192),
+            mono_buf: Vec::with_capacity(8192),
             write_pos: 0,
             filter_a: OnePole::default(),
             filter_b: OnePole::default(),
@@ -909,6 +914,9 @@ impl App for BlackHoleApp {
         }
     }
 
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()
     }
@@ -1070,6 +1078,9 @@ struct BlackHoleProcessor {
     /// delay/echo/pitch/freeze algorithm reads from this at its own
     /// offsets instead of owning a separate delay line.
     capture: Vec<f32>,
+    /// Per-block scratch, sized once: the audio thread never allocates.
+    tap_buf: Vec<f32>,
+    mono_buf: Vec<f32>,
     write_pos: usize,
     filter_a: OnePole,
     filter_b: OnePole,
@@ -1444,7 +1455,18 @@ impl AudioProcessor for BlackHoleProcessor {
         }
 
         let source_idx = self.params.source.load(Ordering::Relaxed);
-        let tapped = self.audio_bus.get(source_idx).map(|b| b.lock().unwrap().clone());
+        let mut tap = std::mem::take(&mut self.tap_buf);
+        let have_tap = match self.audio_bus.get(source_idx) {
+            Some(b) => {
+                if let Ok(g) = b.try_lock() {
+                    tap.clear();
+                    tap.extend_from_slice(&g);
+                }
+                true
+            }
+            None => false,
+        };
+        let tapped = have_tap.then_some(&tap);
 
         let algo = self.params.algorithm.load(Ordering::Relaxed) as usize % NUM_ALGORITHMS;
         let in_gain = self.params.in_level.get().clamp(0.0, 1.0) * 2.0;
@@ -1458,11 +1480,13 @@ impl AudioProcessor for BlackHoleProcessor {
         let cap_len = self.capture.len();
 
         let frames = buffer.len() / channels;
-        let mut mono = vec![0.0f32; frames];
+        let mut mono = std::mem::take(&mut self.mono_buf);
+        mono.clear();
+        mono.resize(frames, 0.0);
         let mut clipped = false;
 
         for n in 0..frames {
-            let dry_in = tapped.as_ref().and_then(|b| b.get(n % b.len().max(1)).copied()).unwrap_or(0.0);
+            let dry_in = tapped.and_then(|b| b.get(n % b.len().max(1)).copied()).unwrap_or(0.0);
             let leveled = dry_in * in_gain;
             if leveled.abs() > 0.98 {
                 clipped = true;
@@ -1485,8 +1509,10 @@ impl AudioProcessor for BlackHoleProcessor {
         const SNAPSHOT_POINTS: usize = 80;
         if mono.len() >= SNAPSHOT_POINTS {
             let step = mono.len() as f32 / SNAPSHOT_POINTS as f32;
-            let snapshot: Vec<f32> = (0..SNAPSHOT_POINTS).map(|i| mono[((i as f32 * step) as usize).min(mono.len() - 1)]).collect();
-            *self.params.waveform_snapshot.lock().unwrap() = snapshot;
+            if let Ok(mut w) = self.params.waveform_snapshot.try_lock() {
+                w.clear();
+                w.extend((0..SNAPSHOT_POINTS).map(|i| mono[((i as f32 * step) as usize).min(mono.len() - 1)]));
+            }
         }
 
         for (out, s) in buffer.chunks_mut(channels).zip(mono.iter()) {
@@ -1494,7 +1520,12 @@ impl AudioProcessor for BlackHoleProcessor {
                 *ch = *s;
             }
         }
-        *self.params.bus_out.lock().unwrap() = mono;
+        if let Ok(mut b) = self.params.bus_out.try_lock() {
+            b.clear();
+            b.extend_from_slice(&mono);
+        }
+        self.mono_buf = mono;
+        self.tap_buf = tap;
     }
 }
 

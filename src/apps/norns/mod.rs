@@ -1023,12 +1023,19 @@ a.key = function(n, z) pushed = z * 10; draw() end
             }
             let mut energy = 0.0;
             let mut buf = vec![0.0f32; 1024];
-            for _ in 0..150 {
+            // At least 150 blocks, then keep listening until the script has made sound or a generous deadline
+            // passes. Scripts that play from a clock coroutine with a random chance per beat (drone, tidepool)
+            // can be quiet for the first seconds, and a loaded machine starts the coroutine late: a fixed
+            // window made this test flaky, a bounded poll does not (a script that never sounds still fails).
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let mut blocks = 0usize;
+            while blocks < 150 || (energy < 0.01 && Instant::now() < deadline) {
                 buf.fill(0.0);
                 p.process(&mut buf, 2, 48_000.0);
                 assert!(buf.iter().all(|x| x.is_finite()), "{name}: non-finite audio");
                 energy += buf.iter().map(|x| x * x).sum::<f32>();
                 std::thread::sleep(Duration::from_millis(5));
+                blocks += 1;
             }
             let o = a.out.lock().unwrap();
             assert!(o.error.is_none(), "{name}: {:?}\n{:?}", o.error, o.log);

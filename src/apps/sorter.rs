@@ -1049,6 +1049,16 @@ impl App for Sorter {
             ..Default::default()
         })
     }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape as S;
+        // View is a pick; the sound count is a reading; the zoom runs 1..MAX_ZOOM in multiplicative steps, so its bar is logarithmic.
+        vec![
+            S::choice(self.view, VIEWS.len()),
+            S::Readout,
+            S::Slider((self.zoom_target.max(1.0).ln() / MAX_ZOOM.ln()).clamp(0.0, 1.0)),
+            S::Plain,
+        ]
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         let es = self.s.entries.lock().unwrap_or_else(|p| p.into_inner());
         vec![
@@ -1339,7 +1349,7 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     let bus: Arc<crate::audio_bus::AudioBus> = ctx.get();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let media = std::env::var_os("PORTAMAX_MEDIA_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("media"));
-    let index = (!cfg!(test)).then(|| root.join("saves/sorter/index.json"));
+    let index = (!cfg!(test)).then(|| root.join(format!("saves/{}/index.json", crate::util::instance::save_key("sorter"))));
     Box::new(Sorter::new(Sound::new(NAME, &modbus, &mixer, &bus), media, index))
 }
 

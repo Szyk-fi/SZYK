@@ -259,3 +259,12 @@ pub mod instance {
         }
     }
 }
+
+/// A `Mutex` that has been locked once. On this platform a std `Mutex` boxes its pthread mutex the first time
+/// it is locked, which is an allocation; build the ones the audio thread locks with this, so that happens on
+/// the thread that builds them and not in the first audio block.
+pub fn primed_mutex<T>(v: T) -> std::sync::Mutex<T> {
+    let m = std::sync::Mutex::new(v);
+    drop(m.lock());
+    m
+}

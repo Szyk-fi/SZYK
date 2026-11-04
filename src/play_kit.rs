@@ -139,17 +139,56 @@ pub fn settings_of(host: &dyn PlayHost) -> Vec<super::Setting> {
     (0..host.kit_control_count()).map(|i| super::Setting { label: host.kit_label(i), value: host.kit_value(i) }).collect()
 }
 
-/// The shapes of a kit app's menu rows: a row that is one of its controls (matched by label, only where
-/// the label is unique among the controls) sits where `kit_norm` says; a stepped control, an action and
-/// the rows of another app's instrument settings read from their text.
+/// The shapes of a kit app's menu rows. A row that is one of the app's controls (matched by label, only where
+/// the label is unique among the controls) is drawn from what the control says about itself: a continuous
+/// control sits where `kit_norm` says; a stepped one is a `Choice` of `kit_steps` items when the app gives the
+/// count (2..=24, drawn as segments), else a slider at its `kit_norm` place on the range; an on/off reads as
+/// a toggle. Rows listed from the instrument this app plays (indented labels) take the shapes that
+/// instrument published (`kit_route_shapes`); anything else reads from its text.
 pub fn shapes_of(host: &dyn PlayHost, rows: &[(String, String, bool)]) -> Vec<super::RowShape> {
     let labels: Vec<String> = (0..host.kit_control_count()).map(|i| host.kit_label(i)).collect();
-    super::shapes_by_label(rows, |label| {
-        let mut hits = labels.iter().enumerate().filter(|(_, l)| l.as_str() == label.trim());
-        let (i, _) = hits.next()?;
-        if hits.next().is_some() || host.kit_stepped(i) { return None; }
-        host.kit_norm(i).map(|n| super::RowShape::Slider(n.clamp(0.0, 1.0)))
-    })
+    let routed = host.kit_route_shapes();
+    let mut next_routed = 0usize;
+    rows.iter()
+        .map(|(label, value, group)| {
+            if *group { return super::RowShape::Group; }
+            let text = super::RowShape::from_text(value, false);
+            let mut hits = labels.iter().enumerate().filter(|(_, l)| l.as_str() == label.trim());
+            if let Some((i, _)) = hits.next() {
+                if hits.next().is_none() && !routed.get(next_routed).is_some_and(|(l, _)| l == label) {
+                    if matches!(text, super::RowShape::Toggle(_)) { return text; }
+                    return match (host.kit_norm(i), host.kit_stepped(i), host.kit_steps(i)) {
+                        (Some(n), true, steps) if (2..=24).contains(&steps) => super::RowShape::choice((n.clamp(0.0, 1.0) * (steps - 1) as f32).round() as usize, steps),
+                        (Some(n), _, _) if n.is_finite() => super::RowShape::Slider(n.clamp(0.0, 1.0)),
+                        _ => text,
+                    };
+                }
+            }
+            if let Some((l, shape)) = routed.get(next_routed) {
+                if l == label {
+                    next_routed += 1;
+                    return if matches!(text, super::RowShape::Toggle(_)) { text } else { *shape };
+                }
+            }
+            text
+        })
+        .collect()
+}
+
+/// The shapes of a kit app's `settings_of` (`App::setting_shapes`): each control as its own menu row is drawn.
+pub fn setting_shapes_of(host: &dyn PlayHost) -> Vec<super::RowShape> {
+    let rows: Vec<(String, String, bool)> = settings_of(host).into_iter().map(|x| (x.label, x.value, false)).collect();
+    shapes_of(host, &rows)
+}
+
+/// `shapes_of` plus declared ranges for the rows that are not controls of the kit (an app's own extra
+/// rows: a clock rate, a pad count); a row the kit placed already keeps its shape.
+pub fn shapes_of_ranged(host: &dyn PlayHost, rows: &[(String, String, bool)], ranges: &[super::Range]) -> Vec<super::RowShape> {
+    let mut shapes = shapes_of(host, rows);
+    for (shape, ranged) in shapes.iter_mut().zip(super::shapes_ranged(rows, ranges)) {
+        if matches!(shape, super::RowShape::Plain) { *shape = ranged; }
+    }
+    shapes
 }
 
 /// A kit app's controls as saved parameters (`App::instance_params`): label, shown value and position. The
@@ -223,6 +262,16 @@ pub trait PlayHost {
     /// pushed by expression, which needs a continuous control.
     fn kit_stepped(&self, _i: usize) -> bool {
         false
+    }
+    /// How many distinct values a stepped control has (octave -4..4 is 9, a 6-way mode is 6), so its row
+    /// is drawn as that many segments; 0 when it is continuous or the count is not known.
+    fn kit_steps(&self, _i: usize) -> usize {
+        0
+    }
+    /// Where each of the settings listed under the "Plays" row sits on its range, in the order listed, with the
+    /// row label it is listed under (`NoteRoute::labelled_shapes`); empty for an app that lists none.
+    fn kit_route_shapes(&self) -> Vec<(String, crate::app::RowShape)> {
+        Vec::new()
     }
     fn kit_edit(&mut self, i: usize, delta: i32);
     fn kit_reset(&mut self, i: usize);

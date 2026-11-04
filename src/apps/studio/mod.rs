@@ -317,6 +317,8 @@ impl StudioApp {
             }
             View::Mixer => {
                 self.ui.mix_focus = (self.ui.mix_focus as i32 + dy).clamp(0, 3) as usize;
+                // Level is on the STRIPS page, pan and the sends on SENDS: show the page the focus is on.
+                self.ui.mix_page = if self.ui.mix_focus == 0 { 0 } else { 1 };
                 if dx != 0 {
                     self.mix_adjust(dx as f32 * 0.04);
                 }
@@ -332,6 +334,8 @@ impl StudioApp {
                 }
                 let t = (self.st.sel.0 as i32 + dy).clamp(0, TRACKS as i32 - 1) as usize;
                 self.st.sel.0 = t;
+                // Only five of the eight lanes show at a time: scroll to the one the D-pad reached.
+                self.ui.keep_track_in_view(t);
                 self.ui.arr_sel = self.st.p.arr_at(t, self.ui.arr_cursor + 1e-6).map(|i| (t, i));
             }
             View::File => {
@@ -585,6 +589,7 @@ impl App for StudioApp {
     fn controller_select(&mut self, index: usize) {
         if (1..=4).contains(&index) {
             self.ui.mix_focus = index - 1;
+            self.ui.mix_page = if self.ui.mix_focus == 0 { 0 } else { 1 };
         }
     }
 
@@ -603,7 +608,7 @@ impl App for StudioApp {
     fn on_enter(&mut self) {
         self.entered = true;
         self.st.follow_live_route();
-        self.ui.projects = persist::list_projects();
+        self.ui.projects = self.st.project_list();
     }
 
     fn on_exit(&mut self) {
@@ -753,3 +758,6 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::Ap
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+#[cfg(test)]
+mod audit_tests;

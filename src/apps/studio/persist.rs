@@ -31,6 +31,19 @@ pub fn autosave_dir() -> PathBuf {
     std::env::var_os("PORTAMAX_SAVES_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves"))).join("studio").join("autosave.studio")
 }
 
+/// The FILE list's last row when an autosave exists: loading it restores what the Studio saved by itself.
+pub const AUTOSAVE_ENTRY: &str = "(autosave)";
+
+/// `name` if no project of that name is in `root` yet, else "name 2", "name 3", ... the first that is free.
+/// A fresh project is called "Untitled": saving it must not write over another "Untitled" (and prune its sound).
+pub fn unused_name(root: &Path, name: &str) -> String {
+    let free = |n: &str| !root.join(format!("{}.studio", clean_name(n))).join("project.json").exists();
+    if free(name) {
+        return name.to_string();
+    }
+    (2..).map(|k| format!("{name} {k}")).find(|n| free(n)).unwrap_or_else(|| name.to_string())
+}
+
 /// Names of the Studio projects on the card, newest first.
 pub fn list_projects() -> Vec<String> {
     let mut v: Vec<(std::time::SystemTime, String)> = std::fs::read_dir(projects_root())
@@ -131,6 +144,20 @@ pub enum Render {
     Stem(usize),
     /// One clip, a single pass.
     Clip(usize, usize),
+}
+
+/// The note tracks whose clips are on the arrangement and that an offline render leaves out. Their
+/// notes drive instruments of OTHER apps (Plaits, Rings, ...) over the note bus; those apps live in the
+/// running device, not in this project, so the offline engine has nothing to play them with. Rendering
+/// them would mean running the whole app graph (every instrument, its state, its randomness) offline in
+/// lock step with the arrangement, which is not deterministic for the many instruments that seed their
+/// own noise or follow wall-clock. The live way is BOUNCE (records the instrument into an audio clip);
+/// the export then contains that clip.
+pub fn note_tracks_left_out(p: &Project, what: &Render) -> Vec<usize> {
+    match what {
+        Render::Mixdown => (0..TRACKS).filter(|t| p.tracks[*t].kind == TrackKind::Midi && p.audible(*t) && !p.tracks[*t].arr.is_empty()).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// Renders offline through the real engine. Returns stereo frames.
@@ -369,6 +396,20 @@ mod tests {
         p.tracks[4].mute = true;
         let out = render(&p, Render::Mixdown, 48_000).unwrap();
         assert!(out.iter().all(|f| f[0] == 0.0 && f[1] == 0.0));
+    }
+
+    #[test]
+    fn a_mixdown_names_the_note_tracks_it_cannot_play_and_the_other_exports_have_none() {
+        let mut p = project_with_audio();
+        let audio = p.clip(4, 0).unwrap().clone();
+        p.arr_add(4, 0.0, 4.0, 0.0, audio);
+        assert!(note_tracks_left_out(&p, &Render::Mixdown).is_empty(), "no note track on the arrangement yet");
+        let notes = p.clip(0, 1).unwrap().clone();
+        p.arr_add(0, 0.0, 4.0, 0.0, notes);
+        assert_eq!(note_tracks_left_out(&p, &Render::Mixdown), vec![0]);
+        assert!(note_tracks_left_out(&p, &Render::Stem(4)).is_empty());
+        p.tracks[0].mute = true;
+        assert!(note_tracks_left_out(&p, &Render::Mixdown).is_empty(), "a muted note track is not expected in it");
     }
 
     #[test]

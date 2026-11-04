@@ -292,6 +292,9 @@ impl App for ArcKnobsApp {
         self.draw(&mut fb);
         kids_kit::screen_extra(&fb)
     }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()
     }

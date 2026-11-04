@@ -11,3 +11,7 @@ mod_inputs = [
     "Starlab: Trig",
     "Starlab: Level",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Starlab: Trig" = "trig"

@@ -386,6 +386,7 @@ public:
 
     // does not modify the preset, only the manager
     void SetApplet(HEM_SIDE hemisphere, int index) {
+        OcHostIsrGuard isr_guard; // host: the ISR runs on another thread (vendor/o_c_phaz/PATCHES.md)
         // special case guard for first load
         if (my_applet[hemisphere] >= 0 && my_applet[hemisphere] < HEMISPHERE_AVAILABLE_APPLETS)
           HS::available_applets[my_applet[hemisphere]].instance[hemisphere]->Unload();

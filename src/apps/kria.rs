@@ -1882,6 +1882,9 @@ impl KriaApp {
 }
 
 impl PlayHost for KriaApp {
+    fn kit_route_shapes(&self) -> Vec<(String, crate::app::RowShape)> {
+        self.route.labelled_shapes()
+    }
     fn kit_control_count(&self) -> usize {
         N_CONTROLS
     }
@@ -2010,6 +2013,9 @@ impl App for KriaApp {
     }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
+    }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
     }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
@@ -2143,6 +2149,9 @@ impl App for KriaApp {
         let mut fb = FrameBuffer::new();
         self.draw(&mut fb);
         kids_kit::screen_extra(&fb)
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()

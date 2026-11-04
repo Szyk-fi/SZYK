@@ -6,6 +6,10 @@ export component LauncherPanel inherits Rectangle {
     in property <bool> above; in property <bool> below;
     in property <string> title; in property <string> description; in property <string> family;
     in property <color> accent: #FFDA8A;
+    // App pictures (a manifest's `icon`): one entry per visible row. A row without a picture
+    // (has-icon false) draws the neutral ring with its initial. `detail-*` is the selected app's.
+    in property <[image]> icons; in property <[bool]> has-icon; in property <[string]> initials;
+    in property <image> detail-icon; in property <bool> detail-has-icon; in property <string> detail-initial;
     callback scroll-to(float);
     callback category-picked(int); callback open-app(int);
     background:#000000;
@@ -43,7 +47,13 @@ export component LauncherPanel inherits Rectangle {
         VerticalLayout {spacing:5px;
             HorizontalLayout {height:22px;Text {text:root.count+" APPS";color:#8e8e96;font-size:12px;}Text {text:(root.above?"↑ ":"")+(root.below?"↓":"");color:root.accent;horizontal-alignment:right;font-size:12px;}}
             for name[i] in root.names : Rectangle {height:44px;border-radius:5px;background:i==root.selected?root.accent:#ffffff06;
-                Text {x:11px;width:parent.width - 30px;height:100%;text:name;color:i==root.selected?#000000:#dcdce0;font-family:"Space Grotesk";font-size:16px;font-weight:i==root.selected?600:400;vertical-alignment:center;overflow:elide;}
+                // 30px picture slot: the symbol as a one-colour mask (accent; black on the selected row), or the same-size
+                // neutral ring with the initial for an app without one.
+                if root.has-icon[i] : Image {x:8px;y:7px;width:30px;height:30px;source:root.icons[i];image-fit:contain;colorize:i==root.selected?#000000:root.accent;}
+                if !root.has-icon[i] : Rectangle {x:9px;y:8px;width:28px;height:28px;border-radius:14px;border-width:1.5px;border-color:i==root.selected?#00000099:#9a9aa2aa;
+                    Text {text:root.initials[i];color:i==root.selected?#000000:#9a9aa2;font-size:14px;font-weight:600;horizontal-alignment:center;vertical-alignment:center;}
+                }
+                Text {x:46px;width:parent.width - 66px;height:100%;text:name;color:i==root.selected?#000000:#dcdce0;font-family:"Space Grotesk";font-size:16px;font-weight:i==root.selected?600:400;vertical-alignment:center;overflow:elide;}
                 Rectangle {x:parent.width - 15px;y:14px;width:5px;height:5px;border-radius:3px;visible:root.running[i];background:i==root.selected?#000000:#FFFFFF;}
 
             }
@@ -93,11 +103,14 @@ export component LauncherPanel inherits Rectangle {
         }
         VerticalLayout {spacing:10px;
             Text {text:root.family;color:#b0b0b8;font-size:14px;letter-spacing:1px;height:22px;}
-            Rectangle {height:66px;
-                for i in 7 : Rectangle {x:i*22px;y:8px+mod(i*7,5)*7px;width:14px;height:45px - mod(i*7,5)*7px;border-radius:3px;background:root.accent.with-alpha(0.15+i*0.1);}
-                Text {x:160px;y:8px;text:"S\nZ\nY\nK";color:#55555c;font-size:12px;}
+            // The selected app's picture, large and centred; it gives way (down to 84px) when a long title or description needs the room.
+            Rectangle {min-height:84px;preferred-height:124px;max-height:150px;vertical-stretch:0;
+                if root.detail-has-icon : Image {width:parent.width;height:parent.height;source:root.detail-icon;image-fit:contain;colorize:root.accent;}
+                if !root.detail-has-icon && root.title != "" : Rectangle {width:min(parent.height,110px);height:self.width;border-radius:self.width / 2;border-width:2px;border-color:#9a9aa266;
+                    Text {text:root.detail-initial;color:#9a9aa2;font-family:"Space Grotesk";font-size:parent.width * 0.4;font-weight:500;horizontal-alignment:center;vertical-alignment:center;}
+                }
             }
-            Text {text:root.title==""?"Your next session":root.title;color:#FFFFFF;font-family:"Space Grotesk";font-size:29px;font-weight:600;wrap:word-wrap;height:69px;}
+            Text {text:root.title==""?"Your next session":root.title;color:#FFFFFF;font-family:"Space Grotesk";font-size:29px;font-weight:600;wrap:word-wrap;}
             Text {text:root.description;color:#c4c4cc;font-size:17px;wrap:word-wrap;vertical-stretch:1;}
             Rectangle {height:27px;border-radius:4px;background:#ffffff0b;Text {text:root.names.length>0?"OPEN APPLICATION":"← →  BROWSE CATEGORIES";color:root.accent;font-size:12px;horizontal-alignment:center;vertical-alignment:center;} TouchArea { enabled: root.ids.length > 0; clicked => { root.open-app(root.ids[root.selected]); } }}
         }

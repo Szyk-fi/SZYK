@@ -2,6 +2,8 @@ id = "beads"
 name = "Beads"
 category = "effect"
 description = "Mutable Instruments Beads, the module's own code: granular textures, delay, and a wavetable synth with nothing patched."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_symbols/logo/beads.svg"
 audio_outputs = ["Beads"]
 audio_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).

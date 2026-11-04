@@ -30,7 +30,7 @@ use crate::app::{App, Input};
 use crate::apps::pams::{euclidean_pattern, quantize, shape_value, MAX_EUCLID_STEPS};
 use crate::apps::plaits::{ROOT_NAMES, SCALE_TYPES};
 use crate::audio::AudioProcessor;
-use crate::audio_bus::{cycle_source, AudioBus, NO_SOURCE};
+use crate::audio_bus::{AudioBus, NO_SOURCE};
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
 use crate::modbus::{ModBus, ModCable, Patch};
 use crate::paramlist::ParamList;
@@ -549,7 +549,7 @@ impl CvToolsApp {
             Follow(c) => self.audio_bus.source_name(self.lane(c).follow.load(Ordering::Relaxed)),
             From(c) => {
                 let f = self.lane(c).from.load(Ordering::Relaxed);
-                if f == NO_SOURCE { "None".to_string() } else { self.modbus.source_label(f) }
+                if f == NO_SOURCE || !self.modbus.is_source_live(f) { "None".to_string() } else { self.modbus.source_label(f) }
             }
             FollowGain(c) => format!("{:.2}", self.lane(c).follow_gain.get()),
             Slew(c) => format!("{:.2}", self.lane(c).slew.get()),
@@ -636,11 +636,11 @@ impl CvToolsApp {
             Attack(c) => bump(&lane(c).attack, delta, sens, 0.0, 1.0),
             Release(c) => bump(&lane(c).release, delta, sens, 0.0, 1.0),
             Follow(c) => {
-                let next = cycle_source(lane(c).follow.load(Ordering::Relaxed), step, self.audio_bus.len());
+                let next = self.audio_bus.cycle(lane(c).follow.load(Ordering::Relaxed), step);
                 lane(c).follow.store(next, Ordering::Relaxed);
             }
             From(c) => {
-                let next = cycle_source(lane(c).from.load(Ordering::Relaxed), step, self.modbus.source_len());
+                let next = self.modbus.cycle_source(lane(c).from.load(Ordering::Relaxed), step);
                 lane(c).from.store(next, Ordering::Relaxed);
             }
             FollowGain(c) => bump(&lane(c).follow_gain, delta, sens, 0.0, 1.0),
@@ -953,7 +953,10 @@ impl App for CvToolsApp {
         true
     }
     fn cv_lane_for(&self, target: usize) -> Option<(usize, crate::app::CvLaneSpec)> {
-        (0..self.num_lanes()).find(|&c| {
+        self.cv_lanes_for(target).into_iter().next()
+    }
+    fn cv_lanes_for(&self, target: usize) -> Vec<(usize, crate::app::CvLaneSpec)> {
+        (0..self.num_lanes()).filter(|&c| {
             let ln = self.lane(c);
             ln.awake.load(Ordering::Relaxed) && ln.target.load(Ordering::Relaxed) == target + 1
         }).map(|c| {
@@ -969,7 +972,7 @@ impl App for CvToolsApp {
                 from: (from != NO_SOURCE).then_some(from),
                 invert: ln.invert.load(Ordering::Relaxed),
             })
-        })
+        }).collect()
     }
     fn clear_cv_lane(&mut self, lane: usize) -> bool {
         if lane >= self.num_lanes() { return false; }
@@ -1016,11 +1019,11 @@ impl App for CvToolsApp {
     }
 
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
-        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+        crate::app::play_kit::shapes_of_ranged(self, &self.slint_rows(), ROW_RANGES)
     }
     fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
         let rows: Vec<(String, String, bool)> = self.instrument_settings().into_iter().map(|x| (x.label, x.value, false)).collect();
-        crate::app::play_kit::shapes_of(self, &rows)
+        crate::app::play_kit::shapes_of_ranged(self, &rows, ROW_RANGES)
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.visible_rows()
@@ -1777,3 +1780,10 @@ mod tests {
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     Box::new(CvToolsApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get()))
 }
+
+/// The real range of each numeric row of this app's menu (what its edit code clamps to), for the row bars.
+const ROW_RANGES: &[crate::app::Range] = &[
+    crate::app::Range::new("BPM", 20.0, 300.0, 0.0),
+    crate::app::Range::new("Lanes", 1.0, 256.0, 0.0),
+    crate::app::Range::pick("Clock Mod", &["/8", "/4", "/2", "x1", "x2", "x3", "x4", "x8", "x16"]),
+];

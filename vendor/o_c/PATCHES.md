@@ -51,3 +51,7 @@ CV, DAC and frame; each variant's `host/oc_host_fw.cpp` defines the members of t
 firmware's own classes (ADC, DAC, display) and its entry points. A module is stopped by
 `ocfw_stop`, which makes the firmware's blocking calls throw out of its thread, then the
 copy is unloaded and deleted. The libraries are built without RTTI, as on the Teensy.
+
+Thread safety of the host core (`host/oc_host_core.cpp`, `host/Arduino.h`), found by stepping through every Phazerville applet (SIGSEGV, `DrLoFi::Controller` reading a null buffer; and `libc++abi: terminating` at process exit):
+- The firmware's loop is a thread of its own but the host runs the ISRs (`ocfw_run_isrs`) on the audio thread, so changing applet (the loop thread: `Unload()` of the old, `Start()` of the new, `my_applet[]` set in between) raced the ISR calling `Controller()` on an applet that was not started yet or had just freed its buffer. On the Teensy the same window exists but is a few microseconds. Now `ocfw_run_isrs` takes a recursive `isr_mutex` with `try_lock` (the audio thread never waits: a block's ISRs are skipped if the loop thread is switching), and the firmware's `SetApplet` (Hemisphere and Phazerville) holds `OcHostIsrGuard` (`oc_host_isr_lock/unlock`, declared in `host/Arduino.h`).
+- `Hardware` had a joinable `std::thread` member: a process that exits while a module runs (the display render example, any app that ends with a module alive) destroyed it with the library's statics, which is `std::terminate`. `~Hardware` now asks the thread to stop and joins it.

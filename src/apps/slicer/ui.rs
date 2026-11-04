@@ -61,6 +61,7 @@ pub enum Act {
     Poly(i32),
     Notes(NoteMode),
     Base(i32),
+    Stereo,
     Pad(usize),
     Bank(usize),
     Map(MapMode),
@@ -432,6 +433,7 @@ impl SlicerApp {
         }
         c.button(r(290.0, 272.0, 100.0, 34.0), "REVERSE", m.is_some_and(|m| m.1), focus == Row::Reverse, 0, Act::Reverse);
         c.button(r(10.0, 312.0, 120.0, 22.0), "PLAY SLICE", false, false, 0, Act::PlaySlice);
+        c.button(r(136.0, 312.0, 130.0, 22.0), if self.settings.stereo { "STEREO" } else { "MONO MIX" }, !self.settings.stereo, focus == Row::Stereo, 0, Act::Stereo);
 
         let choke = self.selected().map_or(0, |s| s.tone.choke);
         c.label(r(410.0, 30.0, 364.0, 18.0), "CHOKE GROUP (slices in a group cut each other)", 0, 0.0);
@@ -626,6 +628,7 @@ impl SlicerApp {
             Act::Poly(d) => self.step_poly(d),
             Act::Notes(m) => self.set_note_mode(m),
             Act::Base(d) => self.step_base(d),
+            Act::Stereo => self.toggle_stereo(),
             Act::Bank(k) => self.bank = k.min(self.banks() - 1),
             Act::Map(m) => {
                 self.map_mode = m;

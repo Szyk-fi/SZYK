@@ -73,15 +73,31 @@ pub struct Ctl {
     pub rng: Rng,
     pub euclid: (u8, u8, u8),
     pub scale_lock: bool,
+    /// The note output route of every track (shared with the patch map) and the bus that names them.
+    pub routes: Vec<Arc<std::sync::atomic::AtomicUsize>>,
+    pub notes: Option<Arc<crate::note_bus::NoteBus>>,
+    /// LOOPER layers: what each pass of the loop added, newest last (UNDO LAYER takes the last one off).
+    pub layers: Vec<Layer>,
+    layer_loops: u32,
 }
 
+/// One pass of a looper recording: the track and pattern it went into, the notes it added, and the notes
+/// of the same tick and key they replaced.
+#[derive(Clone, Debug, Default)]
+pub struct Layer {
+    pub track: usize,
+    pub pat: usize,
+    pub added: Vec<(Note, Option<Note>)>,
+}
+
+pub const REC_MODES: [&str; 3] = ["OVERDUB", "REPLACE", "LOOPER"];
 pub const REC_Q: [(&str, i64); 5] = [("OFF", 0), ("1/32", 24), ("1/16", 48), ("1/8", 96), ("1/4", 192)];
 
 impl Ctl {
     pub fn blank(sh: Arc<Shared>, clock: Arc<Clock>) -> Ctl {
         let p = Project::default();
         sh.write_project(&p);
-        Ctl { p, sh, clock, sel: 0, ed: [0; TRACKS], undo: Vec::new(), redo: Vec::new(), clip: None, status: String::new(), dirty: false, rec_tail: 0, rec_quant: 0, rec_cleared: false, auto_rec: false, auto_lane: 0, taps: Vec::new(), rng: Rng(0x1234_5678), euclid: (5, 8, 0), scale_lock: false }
+        Ctl { p, sh, clock, sel: 0, ed: [0; TRACKS], undo: Vec::new(), redo: Vec::new(), clip: None, status: String::new(), dirty: false, rec_tail: 0, rec_quant: 0, rec_cleared: false, auto_rec: false, auto_lane: 0, taps: Vec::new(), rng: Rng(0x1234_5678), euclid: (5, 8, 0), scale_lock: false, routes: Vec::new(), notes: None, layers: Vec::new(), layer_loops: u32::MAX }
     }
 
     /// A first pattern or two so a fresh Loom has something to show and play.
@@ -787,28 +803,82 @@ impl Ctl {
                 note.tick = ((((note.tick as i64 + g / 2) / g) * g) % len_ticks) as u32;
                 note.len = note.len.max(g as u32 / 2);
             }
-            if self.sh.rec_mode.load(std::sync::atomic::Ordering::Relaxed) == 1 && !self.rec_cleared {
+            let mode = self.sh.rec_mode.load(std::sync::atomic::Ordering::Relaxed);
+            if mode == 1 && !self.rec_cleared {
                 self.p.tracks[t].pats[p].notes.clear();
                 self.rec_cleared = true;
             }
-            self.add_note_quiet(t, p, note);
+            let (stored, replaced) = self.add_note_quiet(t, p, note);
+            if mode == 2 {
+                // A looper: every pass of the loop is a layer of its own.
+                let loops = self.sh.tr[t].loops.load(std::sync::atomic::Ordering::Relaxed);
+                let fresh = loops != self.layer_loops || self.layers.last().map_or(true, |l| l.track != t || l.pat != p);
+                if fresh {
+                    self.layer_loops = loops;
+                    self.layers.push(Layer { track: t, pat: p, added: Vec::new() });
+                    if self.layers.len() > 32 {
+                        self.layers.remove(0);
+                    }
+                }
+                if let Some(l) = self.layers.last_mut() {
+                    l.added.push((stored, replaced));
+                }
+            }
         }
         n
     }
 
-    fn add_note_quiet(&mut self, t: usize, p: usize, n: Note) {
+    fn add_note_quiet(&mut self, t: usize, p: usize, n: Note) -> (Note, Option<Note>) {
+        let mut replaced = None;
         let pd = &mut self.p.tracks[t].pats[p];
         let max = pd.len_ticks() as u32;
         let mut n = n;
         n.tick = n.tick.min(max.saturating_sub(1));
         n.len = n.len.clamp(1, max.max(1));
         if let Some(i) = pd.notes.iter().position(|o| o.tick == n.tick && o.key == n.key) {
+            replaced = Some(pd.notes[i]);
             pd.notes[i] = n;
         } else if pd.notes.len() < CAP {
             pd.notes.push(n);
         }
         self.dirty = true;
         self.push_pat(t, p);
+        (n, replaced)
+    }
+
+    /// Takes the newest looper layer back off: its notes go, and the notes it had replaced return.
+    pub fn undo_layer(&mut self) -> bool {
+        let Some(l) = self.layers.pop() else { return false };
+        let pd = &mut self.p.tracks[l.track].pats[l.pat];
+        for (added, replaced) in l.added.iter().rev() {
+            if let Some(i) = pd.notes.iter().position(|o| o.tick == added.tick && o.key == added.key) {
+                match replaced {
+                    Some(old) => pd.notes[i] = *old,
+                    None => {
+                        pd.notes.remove(i);
+                    }
+                }
+            }
+        }
+        self.dirty = true;
+        self.push_pat(l.track, l.pat);
+        true
+    }
+
+    /// The name of what track `t` plays, from the patch map's route.
+    pub fn plays_into(&self, t: usize) -> String {
+        match (self.routes.get(t), &self.notes) {
+            (Some(r), Some(n)) => n.route_name(r.load(std::sync::atomic::Ordering::Relaxed)),
+            _ => "no note bus".into(),
+        }
+    }
+
+    /// Steps the instrument track `t` plays (the same route the patch map's cable sets).
+    pub fn step_plays_into(&mut self, t: usize, d: i32) {
+        if let (Some(r), Some(n)) = (self.routes.get(t), &self.notes) {
+            let next = n.step_route(r.load(std::sync::atomic::Ordering::Relaxed), d, "loom", false);
+            r.store(next, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     pub fn load_project(&mut self, mut p: Project) {

@@ -412,7 +412,7 @@ impl HydraApp {
         let n = self.lib.presets.iter().filter(|p| p.user && p.category == category).count() + 1;
         let name = format!("User {n}");
         let values = self.sh.params.snapshot().to_vec();
-        self.status = match presets::save_user(&category, &name, &values, &self.macros) {
+        self.status = match presets::save_user_in(&presets::user_dir_for(&self.lib.key), &category, &name, &values, &self.macros) {
             Ok(_) => {
                 let mut p = Preset::new(&name, values.iter().copied().enumerate().collect());
                 p.category = category.clone();
@@ -773,6 +773,9 @@ impl App for HydraApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
     }
@@ -932,6 +935,9 @@ impl App for HydraApp {
             tall: true,
             ..Default::default()
         })
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.menu_rows()

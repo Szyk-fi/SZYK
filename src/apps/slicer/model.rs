@@ -367,11 +367,13 @@ pub struct Settings {
     pub poly: usize,
     pub note_mode: NoteMode,
     pub base_note: u8,
+    /// Play a stereo file in stereo (the slices are still cut on the mono mix of it).
+    pub stereo: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { sensitivity: 0.5, min_len_ms: 60.0, poly: 8, note_mode: NoteMode::Pads, base_note: 36 }
+        Settings { sensitivity: 0.5, min_len_ms: 60.0, poly: 8, note_mode: NoteMode::Pads, base_note: 36, stereo: true }
     }
 }
 

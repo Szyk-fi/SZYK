@@ -16,3 +16,8 @@ mod_outputs = [
     "Orca: Gate Out",
     "Orca: Trig Out",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Orca: Gate Out" = "gate"
+"Orca: Trig Out" = "trig"

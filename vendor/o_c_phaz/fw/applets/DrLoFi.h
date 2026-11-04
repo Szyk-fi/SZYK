@@ -50,7 +50,8 @@ public:
     }
 
     void Unload() override {
-        delete lofi_pcm_buffer;
+        delete[] lofi_pcm_buffer; // allocated with new[]; the pointer is nulled so a late Controller() cannot read it
+        lofi_pcm_buffer = nullptr;
     }
 
     void Controller() {

@@ -97,6 +97,7 @@ public:
     }
 
     void SetApplet(int hemisphere, int index) {
+        OcHostIsrGuard isr_guard; // host: the ISR runs on another thread (vendor/o_c_hemi/PATCHES.md)
         my_applet[hemisphere] = index;
         if (midi_in_hemisphere == hemisphere) midi_in_hemisphere = -1;
         if (available_applets[index].id & 0x80) midi_in_hemisphere = hemisphere;

@@ -103,6 +103,8 @@ pub struct DrumApp {
     clear_armed: u32,
     pub step_write: bool,
     pub slot: usize,
+    /// Where this instance keeps its banks (`saves/analog_drums`, or `analog_drums-2` for copy 2).
+    bank_dir: std::path::PathBuf,
     pub status: String,
     status_age: u32,
     pub focus: Option<Id>,
@@ -155,6 +157,7 @@ impl DrumApp {
             clear_armed: 0,
             step_write: false,
             slot: 1,
+            bank_dir: persist::dir_for(&crate::util::instance::save_key("analog_drums")),
             status: String::new(),
             status_age: 0,
             focus: None,
@@ -213,6 +216,7 @@ impl DrumApp {
             View::Sound => Some(Id::Voice(self.voice as u8)),
             View::Pattern => Some(Id::Pat(self.edit_pat as u8)),
             View::Kit => Some(Id::KitSel(self.sh.kit.load(Relaxed))),
+            View::Locks => Some(Id::LStep((self.cur_step % 16) as u8)),
         };
     }
 
@@ -288,6 +292,7 @@ impl DrumApp {
             Id::Dial(i) => self.sh.dial(self.voice, i as usize),
             Id::Pan => (self.sh.pan[self.voice].get() + 1.0) * 0.5,
             Id::Global(i) => self.global_get(i as usize),
+            Id::Lock(k) => self.lock_norm(k as usize),
             _ => 0.0,
         }
     }
@@ -297,6 +302,7 @@ impl DrumApp {
             Id::Dial(i) => self.sh.set_dial(self.voice, i as usize, x),
             Id::Pan => self.sh.pan[self.voice].set(x * 2.0 - 1.0),
             Id::Global(i) => self.global_set(i as usize, x),
+            Id::Lock(k) => self.set_lock_norm(k as usize, x),
             _ => {}
         }
     }
@@ -319,7 +325,55 @@ impl DrumApp {
             }
             Id::Pan => self.sh.pan[self.voice].set(0.0),
             Id::Global(i) => self.global_set(i as usize, GLOBAL_DEFAULT[i as usize]),
+            Id::Lock(k) => self.unlock(k as usize),
             _ => {}
+        }
+    }
+
+    // ---- parameter locks and chance of the selected step -----------------------
+
+    /// The step the LOCKS view edits: (pattern, voice, step).
+    pub fn lock_target(&self) -> (usize, usize, usize) {
+        (self.edit_pat, self.voice, self.cur_step.min(self.len() - 1))
+    }
+    /// Where a lock tile's value sits: the lock, else what the step uses today (the voice's dial / always).
+    fn lock_norm(&self, k: usize) -> f32 {
+        let (p, v, s) = self.lock_target();
+        if k == 3 {
+            return self.sh.chance(p, v, s) as f32 / 100.0;
+        }
+        self.sh.lock(p, v, s, k).unwrap_or_else(|| self.sh.dial(v, [0, 1, 4][k]))
+    }
+    fn set_lock_norm(&mut self, k: usize, x: f32) {
+        let (p, v, s) = self.lock_target();
+        if k == 3 {
+            self.sh.set_chance(p, v, s, (x.clamp(0.0, 1.0) * 100.0).round() as u8);
+        } else {
+            self.sh.set_lock(p, v, s, k, Some(x.clamp(0.0, 1.0)));
+        }
+    }
+    /// Takes one lock off (chance back to always).
+    fn unlock(&mut self, k: usize) {
+        let (p, v, s) = self.lock_target();
+        if k == 3 {
+            self.sh.set_chance(p, v, s, NO_CHANCE);
+        } else {
+            self.sh.set_lock(p, v, s, k, None);
+        }
+    }
+    fn lock_text(&self, k: usize) -> String {
+        let (p, v, s) = self.lock_target();
+        if k == 3 {
+            let c = self.sh.chance(p, v, s);
+            return if c == NO_CHANCE { "ALWAYS".into() } else { format!("{c}%") };
+        }
+        match self.sh.lock(p, v, s, k) {
+            None => "OFF".into(),
+            Some(x) => match k {
+                0 => format!("{:+.1} st", (x - 0.5) * 24.0 * if v < 5 { 0.6 } else { 0.5 }),
+                1 => format!("x{:.2}", 3f32.powf((x - 0.5) * 2.0)),
+                _ => format!("{:.0}%", x * 100.0),
+            },
         }
     }
 
@@ -408,6 +462,21 @@ impl DrumApp {
                 self.sh.pan[self.voice].set(0.0);
                 self.say("VOICE BACK TO ITS DEFAULTS");
             }
+            Id::LStep(s) => {
+                self.cur_step = (self.page() * 16 + s as usize).min(self.len() - 1);
+                self.focus = Some(id);
+            }
+            Id::Lock(_) => {}
+            Id::LockClear => {
+                let (p, v, s) = self.lock_target();
+                self.sh.clear_step_locks(p, v, s);
+                self.say("LOCKS AND CHANCE OF THIS STEP CLEARED");
+            }
+            Id::Rate => {
+                let n = (self.sh.rate.load(Relaxed) as usize + 1) % RATES.len();
+                self.sh.rate.store(n as u8, Relaxed);
+                self.say(format!("STEP RATE {} OF THE SHARED CLOCK", RATES[n].0));
+            }
             Id::Pat(p) => self.choose_pattern(p as usize),
             Id::Copy => {
                 let p = self.edit_pat;
@@ -481,12 +550,12 @@ impl DrumApp {
             Id::Slot(n) => self.slot = n as usize,
             Id::Save => {
                 let s = persist::capture(&self.sh, self.bpm());
-                match persist::save(self.slot, &s) {
+                match persist::save_to(&self.bank_dir, self.slot, &s) {
                     Ok(()) => self.say(format!("SAVED TO SLOT {}", self.slot)),
                     Err(e) => self.say(format!("SAVE FAILED: {e}")),
                 }
             }
-            Id::Load => match persist::load(self.slot) {
+            Id::Load => match persist::load_from(&self.bank_dir, self.slot) {
                 Ok(s) => {
                     let bpm = persist::apply(&self.sh, &s);
                     if bpm.is_finite() && bpm > 0.0 {
@@ -565,6 +634,10 @@ impl DrumApp {
                 let lane = self.voice;
                 self.paint = None;
                 self.write_step(lane, s, None);
+            }
+            (_, View::Locks) => {
+                self.cur_step = (self.page() * 16 + i).min(self.len() - 1);
+                self.focus = Some(Id::LStep((self.cur_step % 16) as u8));
             }
             (_, View::Sound) => {
                 self.select_voice(Self::pad_voice(i));
@@ -669,6 +742,7 @@ impl DrumApp {
         }
         self.focus = Some(f);
         match f {
+            Id::LStep(s) => self.cur_step = (self.page() * 16 + s as usize).min(self.len() - 1),
             Id::Voice(v) => self.select_voice(v as usize),
             Id::Pat(p) if f != cur => {
                 // Looking at a pattern is not choosing it: SELECT chooses.
@@ -788,7 +862,7 @@ impl DrumApp {
                 }
             }
             (2, _) | (_, View::Pattern) => pattern_lights(&mut out),
-            (_, View::Seq) => {
+            (_, View::Seq) | (_, View::Locks) => {
                 for i in 0..16 {
                     let s = self.page() * 16 + i;
                     let b = if s < self.len() { sh.step(self.edit_pat, self.voice, s) } else { 0 };
@@ -826,7 +900,7 @@ impl DrumApp {
 
     fn header_cells(&self, f: &mut Frame) {
         for (i, v) in VIEWS.iter().enumerate() {
-            f.button(Id::Tab(*v), (i as f32 * 96.0, 2.0, 92.0, 28.0), v.name(), *v == self.view, self.focused(Id::Tab(*v)));
+            f.button(Id::Tab(*v), (i as f32 * 78.0, 2.0, 74.0, 28.0), v.name(), *v == self.view, self.focused(Id::Tab(*v)));
         }
         f.button(Id::TempoDown, (392.0, 2.0, 30.0, 28.0), "-", false, self.focused(Id::TempoDown));
         f.text((424.0, 2.0, 70.0, 28.0), &format!("{:.1}", self.bpm()), 14.0, accent(1.0), 1);
@@ -945,6 +1019,64 @@ impl DrumApp {
         f.text((0.0, 334.0, 784.0, 22.0), &line, 11.0, ink(0.7), 0);
     }
 
+    fn build_locks(&self, f: &mut Frame) {
+        let kit = self.sh.kit();
+        let (pat, voice, step) = self.lock_target();
+        let len = self.len();
+        for v in 0..VOICES {
+            let (c, r) = (v % 8, v / 8);
+            f.button_c(Id::Voice(v as u8), (c as f32 * 98.0, 34.0 + r as f32 * 26.0, 94.0, 24.0), kits::short(kit, v), v == voice, self.focused(Id::Voice(v as u8)), Some(VOICE_RGB[v]));
+        }
+        let page = self.page();
+        let head = self.sh.playhead.load(Relaxed);
+        let here = self.playing_here();
+        for col in 0..16 {
+            let s = page * 16 + col;
+            let rr = (4.0 + col as f32 * 48.0, 90.0, 44.0, 44.0);
+            if s >= len {
+                f.rect(rr, ink(0.02), ink(0.1), 3.0);
+                continue;
+            }
+            let on = self.sh.step(pat, voice, s) & ST_ON != 0;
+            let ch = self.sh.chance(pat, voice, s);
+            let locked = (0..LOCKS).any(|k| self.sh.lock_raw(pat, voice, s, k) != 0);
+            let color = VOICE_RGB[voice];
+            f.rect(rr, if on { rgb(color, 0.22) } else { ink(0.05) }, if s == step { accent(1.0) } else if on { rgb(color, 0.8) } else { ink(0.25) }, 3.0);
+            if on {
+                // the chance as a bar rising from the bottom of the step
+                f.rect((rr.0 + 2.0, rr.1 + rr.3 - 2.0 - 30.0 * ch as f32 / 100.0, rr.2 - 4.0, 30.0 * ch as f32 / 100.0), rgb(color, 0.85), NOPAINT, 2.0);
+            }
+            let tag = if locked && ch != NO_CHANCE { "L %" } else if locked { "L" } else if ch != NO_CHANCE { "%" } else { "" };
+            f.text((rr.0, rr.1 + 1.0, rr.2, 14.0), &(s + 1).to_string(), 9.0, ink(0.8), 1);
+            if !tag.is_empty() {
+                f.text((rr.0, rr.1 + 14.0, rr.2, 14.0), tag, 10.0, accent(1.0), 1);
+            }
+            if here && head as usize == s {
+                f.rect(rr, accent(0.2), accent(1.0), 3.0);
+            }
+            if self.focused(Id::LStep(col as u8)) {
+                f.rect((rr.0 - 2.0, rr.1 - 2.0, rr.2 + 4.0, rr.3 + 4.0), NOPAINT, accent(1.0), 5.0);
+            }
+            f.widgets.push(Wid { r: rr, id: Id::LStep(col as u8) });
+        }
+        for p in 0..4 {
+            if p * 16 < len {
+                f.button(Id::Page(p as u8), (4.0 + p as f32 * 50.0, 138.0, 46.0, 22.0), &format!("P{}", p + 1), p == page, false);
+            }
+        }
+        let on = self.sh.step(pat, voice, step) & ST_ON != 0;
+        f.text((210.0, 138.0, 574.0, 22.0), &format!("{} {} STEP {}{}", kits::long(kit, voice).to_uppercase(), pattern_name(pat), step + 1, if on { "" } else { "  (OFF: LOCKS WAIT FOR IT TO BE ON)" }), 11.0, ink(0.85), 0);
+        let color = Some(VOICE_RGB[voice]);
+        let names = ["TUNE", "DECAY", "LEVEL", "CHANCE"];
+        for k in 0..4 {
+            let locked = if k == 3 { self.sh.chance(pat, voice, step) != NO_CHANCE } else { self.sh.lock(pat, voice, step, k).is_some() };
+            f.tile(Id::Lock(k as u8), (k as f32 * 131.0, 164.0, 124.0, 146.0), names[k], &self.lock_text(k), self.lock_norm(k), self.focused(Id::Lock(k as u8)), if locked { color } else { None });
+        }
+        f.button(Id::LockClear, (4.0 * 131.0, 164.0, 124.0, 30.0), "UNLOCK STEP", false, self.focused(Id::LockClear));
+        let line = if self.status.is_empty() { "A LOCK REPLACES THE VOICE DIAL FOR THIS STEP ONLY; CHANCE IS HOW OFTEN IT FIRES".to_string() } else { self.status.clone() };
+        f.text((0.0, 330.0, 784.0, 24.0), &line, 11.0, ink(0.7), 0);
+    }
+
     fn build_pattern(&self, f: &mut Frame) {
         let sh = &self.sh;
         let playing = sh.play_pat.load(Relaxed) as usize;
@@ -997,10 +1129,11 @@ impl DrumApp {
             f.tile(Id::Global(i as u8), (i as f32 * 131.0, 90.0, 124.0, 150.0), GLOBALS[i], &self.global_text(i), self.global_get(i), self.focused(Id::Global(i as u8)), None);
         }
         f.button(Id::WriteMode, (0.0, 248.0, 160.0, 28.0), if self.step_write { "STEP WRITE" } else { "TAP WRITE" }, self.step_write, self.focused(Id::WriteMode));
-        f.text((170.0, 248.0, 614.0, 28.0), if self.step_write { "PLAY PADS PLACE VOICES AT THE CURSOR, THEN IT MOVES ON" } else { "REC + PLAY PADS: HITS LAND ON THE NEAREST STEP" }, 10.0, ink(0.7), 0);
+        f.button(Id::Rate, (168.0, 248.0, 150.0, 28.0), &format!("RATE {}", RATES[(self.sh.rate.load(Relaxed) as usize).min(RATES.len() - 1)].0), self.sh.rate.load(Relaxed) != 0, self.focused(Id::Rate));
+        f.text((326.0, 248.0, 458.0, 28.0), if self.step_write { "PLAY PADS PLACE VOICES AT THE CURSOR, THEN IT MOVES ON" } else { "REC + PLAY PADS: HITS LAND ON THE NEAREST STEP" }, 10.0, ink(0.7), 0);
         for n in 1..=persist::SLOTS {
             let rr = ((n - 1) as f32 * 60.0, 286.0, 56.0, 28.0);
-            f.button_c(Id::Slot(n as u8), rr, &n.to_string(), n == self.slot, self.focused(Id::Slot(n as u8)), if persist::exists(n) { Some(0x6FD18A) } else { None });
+            f.button_c(Id::Slot(n as u8), rr, &n.to_string(), n == self.slot, self.focused(Id::Slot(n as u8)), if persist::path_in(&self.bank_dir, n).is_file() { Some(0x6FD18A) } else { None });
         }
         f.button(Id::Save, (500.0, 286.0, 90.0, 28.0), "SAVE", false, self.focused(Id::Save));
         f.button(Id::Load, (598.0, 286.0, 90.0, 28.0), "LOAD", false, self.focused(Id::Load));
@@ -1016,6 +1149,7 @@ impl DrumApp {
             View::Sound => self.build_sound(&mut f),
             View::Pattern => self.build_pattern(&mut f),
             View::Kit => self.build_kit(&mut f),
+            View::Locks => self.build_locks(&mut f),
         }
         self.widgets = f.widgets;
         DawExtra { cells: f.cells, w: W, h: H }
@@ -1027,12 +1161,80 @@ impl DrumApp {
             View::Seq => "\u{25C0}\u{25B6} MOVE \u{B7} \u{25BC} BACK TO THE GRID \u{B7} SELECT PRESS \u{B7} R1 VIEW".into(),
             View::Sound => "\u{25B2}\u{25BC} MOVE \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} SELECT HIT \u{B7} L1+SELECT RESET \u{B7} R1 VIEW".into(),
             View::Pattern => "ARROWS MOVE \u{B7} SELECT CHOOSE \u{B7} L1+SELECT CLEAR \u{B7} R1 VIEW".into(),
+            View::Locks => "\u{25C0}\u{25B6} STEP OR VALUE \u{B7} \u{25B2}\u{25BC} MOVE \u{B7} L1+SELECT UNLOCK \u{B7} R1 VIEW".into(),
             View::Kit => "ARROWS MOVE \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} SELECT PRESS \u{B7} L1+\u{25C0}\u{25B6} TEMPO \u{B7} R1 VIEW".into(),
         }
     }
 }
 
 impl App for DrumApp {
+    /// The kit, the master section, the step rate and every voice dial / pan / mute / solo that differs
+    /// from the kit's own default (at most 64 values in a patch file: patterns are not part of a copy).
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        let sh = &self.sh;
+        let kit = sh.kit();
+        let p = |label: String, value: String, norm: f32| crate::app::Param { label, value, norm: Some(norm) };
+        let mut out = vec![p("Kit".into(), kit.name().into(), sh.kit.load(Relaxed) as f32 / (KITS.len() - 1) as f32), p("Step rate".into(), RATES[sh.rate.load(Relaxed) as usize % RATES.len()].0.into(), sh.rate.load(Relaxed) as f32 / (RATES.len() - 1) as f32)];
+        for (i, g) in GLOBALS.iter().enumerate() {
+            out.push(p(g.to_string(), self.global_text(i), self.global_get(i)));
+        }
+        for v in 0..VOICES {
+            let d = kits::defaults(kit, v);
+            for i in 0..DIALS {
+                if (sh.dial(v, i) - d[i]).abs() > 0.004 && out.len() < 64 {
+                    out.push(p(format!("{} dial {}", short(v), i + 1), format!("{:.0}%", sh.dial(v, i) * 100.0), sh.dial(v, i)));
+                }
+            }
+            if sh.pan[v].get().abs() > 0.01 && out.len() < 64 {
+                out.push(p(format!("{} pan", short(v)), format!("{:+.2}", sh.pan[v].get()), (sh.pan[v].get() + 1.0) * 0.5));
+            }
+            for (name, on) in [("mute", sh.mute[v].load(Relaxed)), ("solo", sh.solo[v].load(Relaxed))] {
+                if on && out.len() < 64 {
+                    out.push(p(format!("{} {name}", short(v)), "on".into(), 1.0));
+                }
+            }
+        }
+        out
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        let sh = Arc::clone(&self.sh);
+        // Kit first: it resets nothing but sets which defaults the dials below are compared with.
+        for s in saved.iter().filter(|s| s.label == "Kit") {
+            if let Some(n) = s.norm.filter(|n| n.is_finite()) {
+                sh.kit.store((n.clamp(0.0, 1.0) * (KITS.len() - 1) as f32).round() as u8, Relaxed);
+            }
+        }
+        let kit = sh.kit();
+        // Every voice back to its defaults, then the saved differences on top.
+        for v in 0..VOICES {
+            let d = kits::defaults(kit, v);
+            for i in 0..DIALS {
+                sh.set_dial(v, i, d[i]);
+            }
+            sh.pan[v].set(0.0);
+            sh.mute[v].store(false, Relaxed);
+            sh.solo[v].store(false, Relaxed);
+        }
+        for s in saved {
+            let Some(n) = s.norm.filter(|n| n.is_finite()).map(|n| n.clamp(0.0, 1.0)) else { continue };
+            if s.label == "Step rate" {
+                sh.rate.store((n * (RATES.len() - 1) as f32).round() as u8, Relaxed);
+            } else if let Some(i) = GLOBALS.iter().position(|g| *g == s.label) {
+                self.global_set(i, n);
+            } else if let Some(v) = (0..VOICES).find(|v| s.label.starts_with(&format!("{} ", short(*v)))) {
+                let rest = &s.label[short(v).len() + 1..];
+                if let Some(d) = rest.strip_prefix("dial ").and_then(|d| d.parse::<usize>().ok()) {
+                    sh.set_dial(v, d.saturating_sub(1), n);
+                } else if rest == "pan" {
+                    sh.pan[v].set(n * 2.0 - 1.0);
+                } else if rest == "mute" {
+                    sh.mute[v].store(n > 0.5, Relaxed);
+                } else if rest == "solo" {
+                    sh.solo[v].store(n > 0.5, Relaxed);
+                }
+            }
+        }
+    }
     fn play_surface(&self) -> bool {
         true
     }
@@ -1098,6 +1300,21 @@ impl App for DrumApp {
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
         self.wiring.take().map(|w| Box::new(DrumProcessor::new(w)) as Box<dyn AudioProcessor>)
     }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape as S;
+        // Same order as `slint_rows`: every dial is a 0..1 knob, so the bar is the knob itself.
+        let mut shapes = vec![
+            S::choice(self.sh.kit.load(Relaxed) as usize, KITS.len()),
+            S::choice(self.edit_pat, PATTERNS),
+            S::slider(self.bpm(), 30.0, 300.0),
+            S::Slider(self.global_get(1).clamp(0.0, 1.0)),
+            S::Slider(self.global_get(0).clamp(0.0, 1.0)),
+            S::choice(self.voice, VOICES),
+        ];
+        shapes.extend((0..5).map(|i| S::Slider(self.sh.dial(self.voice, i).clamp(0.0, 1.0))));
+        shapes.push(S::choice(self.sh.rate.load(Relaxed) as usize, RATES.len()));
+        shapes
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         let kit = self.sh.kit();
         let mut rows = vec![
@@ -1113,6 +1330,7 @@ impl App for DrumApp {
             rows.push((names[i].to_string(), self.dial_text(i), false));
         }
         rows.push(("LEVEL".to_string(), self.dial_text(4), false));
+        rows.push(("Step rate".to_string(), format!("{} of the shared clock", RATES[(self.sh.rate.load(Relaxed) as usize).min(RATES.len() - 1)].0), false));
         rows
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
@@ -1132,6 +1350,10 @@ impl App for DrumApp {
             5 => self.voice = (self.voice as i32 + delta).rem_euclid(VOICES as i32) as usize,
             6..=9 => self.adjust(Id::Dial(index as u8 - 6), delta),
             10 => self.adjust(Id::Dial(4), delta),
+            11 => {
+                let n = (self.sh.rate.load(Relaxed) as i32 + delta).rem_euclid(RATES.len() as i32);
+                self.sh.rate.store(n as u8, Relaxed);
+            }
             _ => {}
         }
     }

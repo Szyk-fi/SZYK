@@ -57,7 +57,19 @@ unsigned long oc_host_millis();
 void oc_host_attach(uint8_t pin, void (*fn)(), int mode);
 void oc_host_timer_begin(void (*fn)(), unsigned long microseconds);
 void oc_host_delay(unsigned long ms);
+// The host runs the interrupt routines on the audio thread while the firmware's loop is a thread of
+// its own, so code that rebuilds what an ISR reads (switching an applet: Unload, Start) holds this
+// lock; the host skips a block of ISRs rather than wait for it. Recursive: an ISR may switch too.
+void oc_host_isr_lock();
+void oc_host_isr_unlock();
 }
+
+struct OcHostIsrGuard {
+  OcHostIsrGuard() { oc_host_isr_lock(); }
+  ~OcHostIsrGuard() { oc_host_isr_unlock(); }
+  OcHostIsrGuard(const OcHostIsrGuard &) = delete;
+  OcHostIsrGuard &operator=(const OcHostIsrGuard &) = delete;
+};
 
 static inline void pinMode(uint8_t pin, uint8_t mode) { oc_host_pin_mode(pin, mode); }
 static inline int digitalReadFast(uint8_t pin) { return oc_host_pin_read(pin); }

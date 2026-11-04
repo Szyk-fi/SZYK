@@ -30,3 +30,8 @@ mod_outputs = [
     "Pads: Hand L",
     "Pads: Hand R",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Pads: Gate" = "gate"
+"Pads: Trig" = "trig"

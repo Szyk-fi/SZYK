@@ -3,7 +3,7 @@
 //! (the same convention as every other app's saves), so tests and renders
 //! never touch the player's own files. Writes are atomic (temp file, rename).
 
-use super::engine::{Shared, LANES, MAXSTEPS, PATTERNS, SONG_MAX};
+use super::engine::{Shared, LANES, LOCKS, MAXSTEPS, NO_CHANCE, PATTERNS, RATES, SONG_MAX};
 use super::kits::VOICES;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -17,6 +17,12 @@ pub struct SavedPattern {
     pub index: u8,
     pub len: u8,
     pub lanes: Vec<Vec<u8>>,
+    /// Parameter locks, `[voice][step][tune, decay, level]` flattened (older files have none).
+    #[serde(default)]
+    pub locks: Vec<u8>,
+    /// Chance per `[voice][step]`, percent (older files have none: always).
+    #[serde(default)]
+    pub chance: Vec<u8>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -34,6 +40,9 @@ pub struct Saved {
     pub filter: f32,
     pub comp: f32,
     pub bpm: f32,
+    /// The step rate (index into `RATES`).
+    #[serde(default)]
+    pub rate: u8,
     pub patterns: Vec<SavedPattern>,
     pub song: Vec<u8>,
     pub song_on: bool,
@@ -44,7 +53,9 @@ pub fn capture(sh: &Shared, bpm: f32) -> Saved {
     for p in 0..PATTERNS {
         if sh.pattern_used(p) || sh.plen(p) != 16 {
             let lanes = (0..LANES).map(|l| (0..MAXSTEPS).map(|s| sh.step(p, l, s)).collect()).collect();
-            patterns.push(SavedPattern { index: p as u8, len: sh.plen(p) as u8, lanes });
+            let locks = (0..VOICES).flat_map(|v| (0..MAXSTEPS).flat_map(move |s| (0..LOCKS).map(move |k| (v, s, k)))).map(|(v, s, k)| sh.lock_raw(p, v, s, k)).collect();
+            let chance = (0..VOICES).flat_map(|v| (0..MAXSTEPS).map(move |s| (v, s))).map(|(v, s)| sh.chance(p, v, s)).collect();
+            patterns.push(SavedPattern { index: p as u8, len: sh.plen(p) as u8, lanes, locks, chance });
         }
     }
     Saved {
@@ -61,6 +72,7 @@ pub fn capture(sh: &Shared, bpm: f32) -> Saved {
         filter: sh.filter.get(),
         comp: sh.comp.get(),
         bpm,
+        rate: sh.rate.load(Relaxed),
         patterns,
         song: (0..sh.song_len.load(Relaxed) as usize).map(|i| sh.song(i)).collect(),
         song_on: sh.song_on.load(Relaxed),
@@ -88,6 +100,7 @@ pub fn apply(sh: &Shared, s: &Saved) -> f32 {
     sh.drive.set(s.drive.clamp(0.0, 1.0));
     sh.filter.set(s.filter.clamp(0.0, 1.0));
     sh.comp.set(s.comp.clamp(0.0, 1.0));
+    sh.rate.store(s.rate.min(RATES.len() as u8 - 1), Relaxed);
     for p in 0..PATTERNS {
         sh.clear_pattern(p);
         sh.set_plen(p, 16);
@@ -103,6 +116,13 @@ pub fn apply(sh: &Shared, s: &Saved) -> f32 {
                 sh.set_step(p, l, st, *b);
             }
         }
+        for (i, b) in sp.locks.iter().take(VOICES * MAXSTEPS * LOCKS).enumerate() {
+            let (v, rest) = (i / (MAXSTEPS * LOCKS), i % (MAXSTEPS * LOCKS));
+            sh.set_lock_raw(p, v, rest / LOCKS, rest % LOCKS, *b);
+        }
+        for (i, c) in sp.chance.iter().take(VOICES * MAXSTEPS).enumerate() {
+            sh.set_chance(p, i / MAXSTEPS, i % MAXSTEPS, if *c > 100 { NO_CHANCE } else { *c });
+        }
     }
     let n = s.song.len().min(SONG_MAX);
     for i in 0..SONG_MAX {
@@ -114,25 +134,27 @@ pub fn apply(sh: &Shared, s: &Saved) -> f32 {
 }
 
 pub fn dir() -> PathBuf {
+    dir_for("analog_drums")
+}
+
+/// The bank folder of the original (`analog_drums`) or of copy N (`analog_drums-N`).
+pub fn dir_for(key: &str) -> PathBuf {
     let root = std::env::var_os("PORTAMAX_SAVES_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")));
-    root.join("analog_drums")
+    root.join(key)
 }
 
 pub fn path(slot: usize) -> PathBuf {
-    dir().join(format!("bank-{}.json", slot.clamp(1, SLOTS)))
+    path_in(&dir(), slot)
+}
+
+pub fn path_in(dir: &std::path::Path, slot: usize) -> PathBuf {
+    dir.join(format!("bank-{}.json", slot.clamp(1, SLOTS)))
 }
 
 pub fn exists(slot: usize) -> bool {
     path(slot).is_file()
 }
 
-pub fn save(slot: usize, s: &Saved) -> Result<(), String> {
-    save_to(&dir(), slot, s)
-}
-
-pub fn load(slot: usize) -> Result<Saved, String> {
-    load_from(&dir(), slot)
-}
 
 pub fn save_to(dir: &std::path::Path, slot: usize, s: &Saved) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;

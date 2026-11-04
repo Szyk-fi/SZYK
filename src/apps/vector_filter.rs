@@ -4,7 +4,7 @@ use crate::{
     app::play_kit::{self as kit, KitConfig, Knob, Layer, PlayHost, PlayKit, Routes, Throw},
     app::{App, Input, SlintExtra, VectorFilterExtra},
     audio::AudioProcessor,
-    audio_bus::{cycle_source, AudioBus, NO_SOURCE},
+    audio_bus::{AudioBus, NO_SOURCE},
     display::FrameBuffer,
     mixer_bus::MixerBus,
     modbus::ModBus,
@@ -168,13 +168,9 @@ impl VectorFilterApp {
         }
         match row {
             0 => {
-                let mut s = cycle_source(
-                    self.p.source.load(Ordering::Relaxed),
-                    d.signum(),
-                    self.bus.len(),
-                );
+                let mut s = self.bus.cycle(self.p.source.load(Ordering::Relaxed), d.signum());
                 if s == self.own {
-                    s = cycle_source(s, d.signum(), self.bus.len());
+                    s = self.bus.cycle(s, d.signum());
                 }
                 self.p.source.store(s, Ordering::Relaxed);
             }
@@ -276,6 +272,9 @@ impl App for VectorFilterApp {
     }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
+    }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
     }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
@@ -424,6 +423,7 @@ impl App for VectorFilterApp {
             p: self.p.clone(),
             bus: self.bus.clone(),
             input: Vec::with_capacity(4096),
+            pre: vec![0.; 8192],
             state: [0.; 2],
             g: 0.1,
             k: 1.,
@@ -436,6 +436,8 @@ struct Processor {
     p: Arc<Shared>,
     bus: Arc<AudioBus>,
     input: Vec<f32>,
+    /// The filtered signal before the Mixer level: what the audio bus carries.
+    pre: Vec<f32>,
     state: [f32; 2],
     g: f32,
     k: f32,
@@ -489,12 +491,18 @@ impl AudioProcessor for Processor {
                 2 => v0 - self.k * v1 - v2,
                 _ => v2,
             };
-            let value = (dry * (1. - self.wet) + filtered * self.wet).clamp(-1., 1.) * gain;
-            frame.fill(value);
+            let value = (dry * (1. - self.wet) + filtered * self.wet).clamp(-1., 1.);
+            // The bus carries the filter before its Mixer level (as every app does), so a filter that
+            // feeds another effect still passes audio when the insert pulls its Mixer level to 0.
+            if let Some(slot) = self.pre.get_mut(n) {
+                *slot = value;
+            }
+            frame.fill(value * gain);
         }
         if let Ok(mut b) = self.p.output.try_lock() {
             b.clear();
-            b.extend(out.chunks(channels).map(|f| f[0]));
+            let frames = (out.len() / channels).min(self.pre.len());
+            b.extend_from_slice(&self.pre[..frames]);
         }
         if let Ok(mut w) = self.p.wave.try_lock() {
             for i in 0..w.len() {
@@ -567,6 +575,31 @@ mod tests {
             p.process(&mut out, 2, 48000.);
             assert!(out.iter().all(|v| v.is_finite() && v.abs() <= 1.));
         }
+    }
+    #[test]
+    fn a_filter_feeding_another_effect_still_passes_audio_when_its_mixer_level_is_zero() {
+        // An insert pulls the source's Mixer level to 0; the audio bus carries every app before that level.
+        let (mut a, input) = fixture();
+        a.kit.menu = true;
+        a.tick(&Input { knob2: 1, ..Default::default() });
+        a.slint_pointer_pick(1., 0.);
+        let mut p = a.audio_processor().unwrap();
+        let mut out = [0.; 512];
+        let mut heard = 0.0f32;
+        let mut sent = 0.0f32;
+        for block in 0..100 {
+            *input.lock().unwrap() = (0..256).map(|n| (std::f32::consts::TAU * 400. * (n + block * 256) as f32 / 48000.).sin() * 0.3).collect();
+            a.p.mix.set(0.);
+            p.process(&mut out, 2, 48000.);
+            heard = heard.max(out.iter().fold(0., |m, v| m.max(v.abs())));
+            sent = sent.max(a.p.output.lock().unwrap().iter().fold(0., |m, v| m.max(v.abs())));
+        }
+        assert_eq!(heard, 0., "the mixer strip at 0 is silent in the mix");
+        assert!(sent > 0.05, "but the next effect still hears the filter: {sent}");
+        a.p.mix.set(1.);
+        *input.lock().unwrap() = (0..256).map(|n| (n as f32 * 0.1).sin() * 0.3).collect();
+        for _ in 0..50 { p.process(&mut out, 2, 48000.); }
+        assert!(out.iter().any(|v| v.abs() > 0.01), "and at 1 it sounds");
     }
     fn pad(rank: usize) -> Input {
         Input { grid: std::array::from_fn(|k| k == kit::rank_pad(rank)), ..Default::default() }

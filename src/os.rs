@@ -92,6 +92,8 @@ pub struct Os {
     /// The player's hands for the Pads node (player_bus.rs), published once per frame.
     /// `None` in renders and tests that have no Pads node.
     player: Option<Arc<crate::player_bus::PlayerBus>>,
+    /// The note bus, so the Pads node's Notes cable (the patch map's default pads route) decides where the pads go here too.
+    notes: Option<Arc<crate::note_bus::NoteBus>>,
 }
 
 impl Os {
@@ -114,6 +116,21 @@ impl Os {
             routing: Default::default(),
             lights: crate::pad_lights::LightSync::new(leds),
             player: None,
+            notes: None,
+        }
+    }
+
+    /// Lets the Pads node's Notes cable steer the pads in this shell, as it does in the Slint one.
+    pub fn with_notes(mut self, notes: Arc<crate::note_bus::NoteBus>) -> Self {
+        self.notes = Some(notes);
+        self
+    }
+
+    /// The Pads node's Notes cable decides where the pads go: untouched while it follows the screen,
+    /// off when it is cut, else the instrument it is cabled to (F5/F6 pick the target only while it is the default).
+    fn apply_pads_cable(&mut self) {
+        if let Some(n) = &self.notes {
+            self.routing.set_cable(crate::apps::pads::cable_target(n, &self.apps));
         }
     }
 
@@ -154,6 +171,7 @@ impl Os {
             // If Settings requested a different output device, this is
             // where it actually gets swapped -- see audio_devices.rs.
             self.audio_host.poll(&self.device_state);
+            self.apply_pads_cable();
 
             // Capture the playing app's MIDI independently of the visible app.
             let midi_armed = self.splash.is_some() || self.routing.target(self.active).is_some();

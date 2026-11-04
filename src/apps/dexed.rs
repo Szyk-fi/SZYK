@@ -472,6 +472,9 @@ impl App for DexedApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
     }
@@ -586,6 +589,9 @@ impl App for DexedApp {
             tall: true,
             ..Default::default()
         })
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()

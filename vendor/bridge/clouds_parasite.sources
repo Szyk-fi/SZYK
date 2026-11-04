@@ -1,0 +1,12 @@
+# Parasites (Matthias Puech, MIT) Clouds Parasite DSP, vendored under vendor/alt/parasites/pclouds
+# (namespace and include paths renamed, see vendor/alt/PATCHES.md). Relative to vendor/eurorack.
+../alt/parasites/pstmlib/dsp/atan.cc
+../alt/parasites/pclouds/dsp/correlator.cc
+../alt/parasites/pclouds/dsp/granular_processor.cc
+../alt/parasites/pclouds/dsp/mu_law.cc
+../alt/parasites/pstmlib/utils/random.cc
+../alt/parasites/pclouds/resources.cc
+../alt/parasites/pclouds/dsp/pvoc/frame_transformation.cc
+../alt/parasites/pclouds/dsp/pvoc/phase_vocoder.cc
+../alt/parasites/pclouds/dsp/pvoc/stft.cc
+../alt/parasites/pstmlib/dsp/units.cc

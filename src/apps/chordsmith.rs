@@ -670,15 +670,17 @@ impl App for Chordsmith {
     }
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
         use crate::app::RowShape;
-        // Rows an instrument lists under Plays (InstSetting) are another app's: they read from their text.
-        self.rows().iter().map(|r| match r {
+        // Rows an instrument lists under Plays (InstSetting) are another app's: they take the ranges it published.
+        let mut shapes: Vec<RowShape> = self.rows().iter().map(|r| match r {
             Row::Style | Row::Strum | Row::Tempo => RowShape::Slider(self.dial_norm(*r).clamp(0.0, 1.0)),
             Row::Bass => RowShape::choice(self.bass, 3),
             Row::Mode => RowShape::choice(self.minor as usize, 2),
             Row::Type => RowShape::choice(self.latch, TYPE_NAMES.len()),
             Row::Key => RowShape::choice(self.key as usize % 12, 12),
             _ => RowShape::from_text(&self.value(*r), false),
-        }).collect()
+        }).collect();
+        crate::app::place_route_shapes(&mut shapes, &self.slint_rows(), &self.route.labelled_shapes());
+        shapes
     }
     fn on_enter(&mut self) {
         // Nothing carried over from the last visit: no stale pad edges, no held chord.

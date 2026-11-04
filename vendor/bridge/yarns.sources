@@ -1,0 +1,12 @@
+# Sources for yarns_bridge.cc, relative to vendor/eurorack: everything in yarns/ that is not the board
+# (ui.cc, yarns.cc, drivers/) and not flash storage (storage_manager.cc: see vendor/bridge/yarns_shim).
+yarns/settings.cc
+yarns/multi.cc
+yarns/part.cc
+yarns/voice.cc
+yarns/midi_handler.cc
+yarns/layout_configurator.cc
+yarns/just_intonation_processor.cc
+yarns/resources.cc
+stmlib/dsp/units.cc
+stmlib/utils/random.cc

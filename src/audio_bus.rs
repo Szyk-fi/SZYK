@@ -26,6 +26,17 @@ struct AudioSource {
     dead: bool,
 }
 
+/// Frames a source's buffer holds without growing: the audio thread writes into it every block and must not allocate.
+pub const BUS_FRAMES: usize = 4096;
+
+/// A bus buffer whose mutex has been locked once. On this platform a std `Mutex` boxes its pthread mutex the
+/// first time it is locked, which is an allocation: that must happen here, not in the first audio block.
+fn primed(v: Vec<f32>) -> Arc<Mutex<Vec<f32>>> {
+    let m = Arc::new(Mutex::new(v));
+    drop(m.lock());
+    m
+}
+
 pub struct AudioBus {
     sources: Mutex<Vec<AudioSource>>,
     /// One live-scope tap per app name (see `ScopeTap`); looked up on the UI thread only.
@@ -56,9 +67,9 @@ impl AudioBus {
     pub fn register(&self, name: impl Into<String>) -> Arc<Mutex<Vec<f32>>> {
         let name:String=name.into();let name=crate::util::instance::rename_reg(&name);let mut sources=self.sources.lock().unwrap();
         if let Some(source)=sources.iter_mut().find(|s|s.name==name) {source.claimed=true;return source.buffer.clone();}
-        let buffer=Arc::new(Mutex::new(Vec::new()));
+        let buffer=primed(Vec::with_capacity(BUS_FRAMES));
         let s=AudioSource{name,owner:crate::util::instance::owner(),claimed:true,last_read:None,buffer:buffer.clone(),dead:false};
-        match sources.iter().position(|x|x.dead){Some(i)=>sources[i]=s,None=>sources.push(s)}
+        sources.push(s);
         buffer
     }
 
@@ -67,16 +78,18 @@ impl AudioBus {
         let name=crate::util::instance::rename_reg(name);let owner=crate::util::instance::owner_or(owner);
         let mut sources=self.sources.lock().unwrap();
         if let Some(s)=sources.iter_mut().find(|s|s.name==name) {s.owner=Some(owner);return;}
-        let s=AudioSource{name,owner:Some(owner),claimed:false,last_read:None,buffer:Arc::new(Mutex::new(Vec::new())),dead:false};
-        match sources.iter().position(|x|x.dead){Some(i)=>sources[i]=s,None=>sources.push(s)}
+        let s=AudioSource{name,owner:Some(owner),claimed:false,last_read:None,buffer:primed(Vec::with_capacity(BUS_FRAMES)),dead:false};
+        sources.push(s)
     }
     /// Hands back every source `owner` made (a copy of an app going away) and its scope taps (`name` is
-    /// the copy's display name): the slots lose their name, keep their index and are reused. Returns how many.
+    /// the copy's display name): the slots lose their name and stay as dead slots. A dead slot is NEVER reused or
+    /// dropped, so an input that was set to it (apps keep a raw index) reads silence and shows "none" for good,
+    /// and can never end up listening to some other app's source that took the slot over. Returns how many.
     pub fn release_owner(&self,owner:&str,name:&str)->usize{
         let mut n=0;
         {let mut sources=self.sources.lock().unwrap();
         for s in sources.iter_mut(){if s.owner.as_deref()==Some(owner)&&!s.dead{*s=AudioSource{name:String::new(),owner:None,claimed:false,last_read:None,buffer:Arc::new(Mutex::new(Vec::new())),dead:true};n+=1;}}
-        while sources.last().is_some_and(|s|s.dead){sources.pop();}}
+        }
         self.scopes.lock().unwrap().retain(|(k,_)|k!=name);
         n
     }
@@ -107,8 +120,24 @@ impl AudioBus {
         if idx == NO_SOURCE {
             "none".to_string()
         } else {
-            self.names().get(idx).cloned().unwrap_or_else(|| "none found".into())
+            match self.names().get(idx) {
+                Some(n) if !n.is_empty() => n.clone(),
+                // A freed source (its copy was deleted) has no name: it is "none", and it plays nothing.
+                Some(_) => "none".to_string(),
+                None => "none found".into(),
+            }
         }
+    }
+
+    /// Whether `idx` is a source that exists (not freed, not out of range).
+    pub fn is_live(&self, idx: usize) -> bool {
+        self.sources.lock().unwrap().get(idx).is_some_and(|s| !s.dead)
+    }
+
+    /// `cycle_source` over this bus: steps through the sources that exist and "none", skipping freed slots.
+    pub fn cycle(&self, cur: usize, step: i32) -> usize {
+        let live: Vec<bool> = self.sources.lock().unwrap().iter().map(|s| !s.dead).collect();
+        cycle_live(cur, step, &live)
     }
 }
 
@@ -121,6 +150,20 @@ impl AudioBus {
 /// literal unity-gain self-feedback loop (Beads registers its own bus
 /// first, so its own default Source pointed at itself).
 pub const NO_SOURCE: usize = usize::MAX;
+
+/// `cycle_source` that skips the slots that are not `live` (a freed source is never offered, and a pick
+/// that sits on one steps off it).
+pub fn cycle_live(cur: usize, step: i32, live: &[bool]) -> usize {
+    let step = if step == 0 { return cur } else { step };
+    let mut cur = if cur != NO_SOURCE && cur >= live.len() { NO_SOURCE } else { cur };
+    for _ in 0..=live.len() {
+        cur = cycle_source(cur, step.signum(), live.len());
+        if cur == NO_SOURCE || live[cur] {
+            return cur;
+        }
+    }
+    NO_SOURCE
+}
 
 /// Steps a Source selection (an index into a bus, or `NO_SOURCE`) by
 /// `step`, cycling through every real index plus one extra "none"

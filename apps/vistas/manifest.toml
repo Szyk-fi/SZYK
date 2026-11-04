@@ -18,3 +18,7 @@ mod_inputs = [
     "Vistas: Density",
     "Vistas: Width",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Vistas: Trig" = "trig"

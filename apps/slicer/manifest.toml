@@ -29,6 +29,42 @@ mod_outputs = [
     "Slicer: Gate 14",
     "Slicer: Gate 15",
     "Slicer: Gate 16",
+    "Slicer: Bank 1 Gate",
+    "Slicer: Bank 2 Gate",
+    "Slicer: Bank 3 Gate",
+    "Slicer: Bank 4 Gate",
+    "Slicer: Bank 5 Gate",
+    "Slicer: Bank 6 Gate",
+    "Slicer: Bank 7 Gate",
+    "Slicer: Bank 8 Gate",
     "Slicer: V/Oct Out",
     "Slicer: Env Out",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Slicer: Trig" = "trig"
+"Slicer: Gate 1" = "gate"
+"Slicer: Gate 2" = "gate"
+"Slicer: Gate 3" = "gate"
+"Slicer: Gate 4" = "gate"
+"Slicer: Gate 5" = "gate"
+"Slicer: Gate 6" = "gate"
+"Slicer: Gate 7" = "gate"
+"Slicer: Gate 8" = "gate"
+"Slicer: Gate 9" = "gate"
+"Slicer: Gate 10" = "gate"
+"Slicer: Gate 11" = "gate"
+"Slicer: Gate 12" = "gate"
+"Slicer: Gate 13" = "gate"
+"Slicer: Gate 14" = "gate"
+"Slicer: Gate 15" = "gate"
+"Slicer: Gate 16" = "gate"
+"Slicer: Bank 1 Gate" = "gate"
+"Slicer: Bank 2 Gate" = "gate"
+"Slicer: Bank 3 Gate" = "gate"
+"Slicer: Bank 4 Gate" = "gate"
+"Slicer: Bank 5 Gate" = "gate"
+"Slicer: Bank 6 Gate" = "gate"
+"Slicer: Bank 7 Gate" = "gate"
+"Slicer: Bank 8 Gate" = "gate"

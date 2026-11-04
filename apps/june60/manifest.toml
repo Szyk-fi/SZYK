@@ -18,3 +18,7 @@ mod_inputs = [
     "June-60: V/Oct",
     "June-60: Trig",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"June-60: Trig" = "trig"

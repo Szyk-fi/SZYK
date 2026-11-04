@@ -839,7 +839,7 @@ impl NoiseLayer {
         let trem = 1.0 - t[5] * (0.3 + 0.7 * cx.p.motion) * (0.5 + 0.5 * lb);
         // A narrow band-pass keeps only about sqrt(bandwidth / Nyquist) of white
         // noise, so each band is scaled back up to a steady level.
-        let norm: Vec<f32> = (0..4).map(|i| self.bands[i].k * (t[1] * sr * 0.5 / self.band_f[i].max(100.0)).sqrt() * 0.5).collect();
+        let norm: [f32; 4] = std::array::from_fn(|i| self.bands[i].k * (t[1] * sr * 0.5 / self.band_f[i].max(100.0)).sqrt() * 0.5);
         for k in 0..cx.n {
             self.amp += (if self.gate { 1.0 } else { 0.0 } - self.amp) * ca;
             let (n1, n2) = (self.rng.signed(), self.rng.signed());

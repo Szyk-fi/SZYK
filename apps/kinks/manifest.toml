@@ -1,0 +1,28 @@
+id = "kinks"
+name = "Kinks"
+module = "mi_analog"
+category = "utility"
+description = "The Mutable Instruments Kinks utilities: rectifiers, analog logic, noise and a sample and hold (modelled from its published behaviour)."
+icon = "mi_symbols/logo/kinks.svg"
+audio_outputs = ["Kinks", "Kinks: Inverted", "Kinks: Half-wave", "Kinks: Full-wave", "Kinks: Max", "Kinks: Min", "Kinks: Noise", "Kinks: S&H"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Kinks Level",
+    "Kinks: Monitor",
+    "Kinks: Trig",
+    "Kinks: Level",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Kinks: Inverted",
+    "Kinks: Half-wave",
+    "Kinks: Full-wave",
+    "Kinks: Max",
+    "Kinks: Min",
+    "Kinks: Noise",
+    "Kinks: S&H",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Kinks: Trig" = "trig"

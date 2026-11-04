@@ -378,6 +378,15 @@ impl App for MouthDrums {
     fn slint_selected(&self) -> usize {
         self.row
     }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape as S;
+        ROWS.iter().map(|r| match r {
+            Row::Pad => S::choice(self.pad, SOUNDS),
+            Row::Strict => S::Slider(self.s.strict.get().clamp(0.0, 1.0)),
+            Row::Tempo => S::slider(self.sound.tempo(), 40.0, 240.0),
+            _ => S::Plain,
+        }).collect()
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         ROWS.iter().map(|r| (MouthDrums::label(*r).to_string(), self.value(*r), false)).collect()
     }

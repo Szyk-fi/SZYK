@@ -1109,3 +1109,163 @@ fn none_input() -> Input {
     Input::default()
 }
 
+
+// ---------------------------------------------------------------------------
+// A realistic clip, bank gates, stereo and resampling
+
+/// A bowed-string-like clip: a sawtooth-ish tone (ten harmonics, 1/h) with a soft 90 ms attack, vibrato,
+/// bow noise riding on the note and a room-noise bed. `legato` joins a note to the next with a 40 ms
+/// cross-fade; otherwise a 100 ms gap follows. Returns the clip and the start of each note's attack.
+fn bowed(notes: &[(f32, f32, bool)], seed: u32) -> (Vec<f32>, Vec<f32>) {
+    let total: f32 = notes.iter().map(|n| n.1 + 0.2).sum::<f32>() + 0.4;
+    let mut out = vec![0.0f32; (total * SR) as usize];
+    let mut rng = seed | 1;
+    let mut noise = move || {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        rng as f32 / 2_147_483_648.0 - 1.0
+    };
+    let mut starts = Vec::new();
+    let mut t0 = 0.2f32;
+    let mut lp = 0.0f32;
+    for (k, (m, dur, legato)) in notes.iter().enumerate() {
+        starts.push(t0);
+        let (a, n) = ((t0 * SR) as usize, (*dur * SR) as usize);
+        let join = if *legato && k + 1 < notes.len() { 0.04 } else { 0.0 };
+        let mut phase = 0.0f32;
+        for i in 0..n {
+            let t = i as f32 / SR;
+            let att = (t / 0.09).min(1.0);
+            let att = 0.5 - 0.5 * (std::f32::consts::PI * att).cos();
+            let rel = if join > 0.0 { ((*dur - t) / join).clamp(0.0, 1.0) } else { ((*dur - t) / 0.06).clamp(0.0, 1.0) };
+            let vib = 1.0 + 0.007 * (TAU * 5.5 * t).sin() * (t / 0.3).min(1.0);
+            phase = (phase + hz(*m) * vib / SR).fract();
+            let mut s = 0.0;
+            for h in 1..=10 {
+                s += (TAU * h as f32 * phase).sin() / h as f32;
+            }
+            // bow noise: low-passed white noise, louder in the attack
+            lp += 0.35 * (noise() - lp);
+            let bow = lp * (0.10 + 0.25 * (1.0 - att));
+            if a + i < out.len() {
+                out[a + i] += (s * 0.45 + bow) * att * rel;
+            }
+        }
+        t0 += *dur - join + if join > 0.0 { 0.0 } else { 0.1 };
+    }
+    for v in out.iter_mut() {
+        *v += 0.004 * noise();
+    }
+    (out, starts)
+}
+
+#[test]
+fn a_noisy_bowed_phrase_with_soft_attacks_is_cut_into_its_notes_at_the_default_sensitivity() {
+    let notes = [(57.0, 0.8, false), (60.0, 0.7, true), (64.0, 0.8, true), (62.0, 0.7, false), (55.0, 0.9, false), (59.0, 0.8, false)];
+    let defaults = Settings::default();
+    assert!((defaults.sensitivity - 0.5).abs() < 0.3, "the default sensitivity is mid-range: {}", defaults.sensitivity);
+    for seed in [1u32, 7, 99] {
+        let (clip, starts) = bowed(&notes, seed);
+        let params = Params { sensitivity: defaults.sensitivity, min_len_ms: defaults.min_len_ms };
+        let found = analysis::analyse(&clip, &params);
+        let got: Vec<f32> = found.iter().map(|f| secs(f.start)).collect();
+        eprintln!("seed {seed}: wanted {starts:?}\n          got    {got:?}");
+        // every note is found once, within its soft attack (0.09 s) plus a little
+        for (k, want) in starts.iter().enumerate() {
+            let near: Vec<&f32> = got.iter().filter(|g| **g >= want - 0.04 && **g <= want + 0.16).collect();
+            assert_eq!(near.len(), 1, "seed {seed}: note {k} at {want:.2} s should be cut exactly once, got {got:?}");
+        }
+        // and nothing else: bow noise and vibrato make no extra slices
+        assert_eq!(found.len(), notes.len(), "seed {seed}: {got:?}");
+    }
+}
+
+#[test]
+fn a_bowed_phrase_is_not_over_cut_by_vibrato_and_noise_and_the_dial_still_works() {
+    let notes = [(57.0, 1.2, false), (57.0, 1.2, false)];
+    let (clip, _) = bowed(&notes, 5);
+    let lo = analysis::analyse(&clip, &Params { sensitivity: 0.2, min_len_ms: 60.0 });
+    let hi = analysis::analyse(&clip, &Params { sensitivity: 0.9, min_len_ms: 60.0 });
+    assert!(lo.len() >= 2 && lo.len() <= 3, "two bowed notes: {}", lo.len());
+    assert!(hi.len() >= lo.len() && hi.len() <= 8, "more sensitive may add, never lose: {} vs {}", hi.len(), lo.len());
+}
+
+#[test]
+fn bank_gates_cover_the_slices_past_sixteen() {
+    let mut r = Rig::new();
+    r.clip(dc(400_000, 0, 400_000, 0.5));
+    let spec: Vec<(usize, usize)> = (0..40).map(|i| (i * 9_000, i * 9_000 + 8_000)).collect();
+    r.slices(&spec);
+    let b = |r: &Rig, k: usize| r.modbus.peek_source(r.modbus.source_index(&format!("Slicer: Bank {k} Gate")).unwrap());
+    let g = |r: &Rig, k: usize| r.modbus.peek_source(r.modbus.source_index(&format!("Slicer: Gate {k}")).unwrap());
+    r.run(64);
+    assert_eq!((b(&r, 1), b(&r, 2), b(&r, 3)), (0.0, 0.0, 0.0));
+    r.app.sh.send(Ev::SliceOn, 20, 1.0);
+    r.run(600);
+    assert_eq!((b(&r, 1), b(&r, 2), b(&r, 3)), (0.0, 1.0, 0.0), "slice 21 is in bank 2 and has no gate of its own");
+    assert_eq!(g(&r, 5), 0.0);
+    r.app.sh.send(Ev::SliceOn, 2, 1.0);
+    r.run(600);
+    assert_eq!((b(&r, 1), b(&r, 2)), (1.0, 1.0));
+    assert_eq!(g(&r, 3), 1.0, "and the first sixteen keep their own gates");
+    assert_eq!(crate::apps::slicer::engine::BANK_GATES, 8);
+}
+
+#[test]
+fn a_stereo_clip_plays_both_channels_and_the_mono_option_folds_them() {
+    let (l, r_): (Vec<f32>, Vec<f32>) = (dc(48_000, 0, 48_000, 0.8), dc(48_000, 0, 48_000, -0.2));
+    let (mono, st) = split_channels(&l, &r_, 48_000.0);
+    assert!((mono[100] - 0.3).abs() < 1e-5, "the mono mix is the average");
+    let (lc, rc) = st.clone().expect("different channels are kept");
+    let mut r = Rig::new();
+    r.app.install_clip_st(mono, Some((lc, rc)), None);
+    r.slices(&[(0, 40_000)]);
+    let stereo = |r: &mut Rig, frames: usize| {
+        let mut buf = vec![0.0f32; frames * 2];
+        for c in buf.chunks_mut(128) {
+            r.proc.process(c, 2, SR);
+        }
+        buf
+    };
+    r.pad(0);
+    let out = stereo(&mut r, 2_000);
+    let (a, b) = (out[1_000 * 2].abs(), out[1_000 * 2 + 1].abs());
+    assert!(a > 3.0 * b && b > 0.001, "left is much louder than right: {a} vs {b}");
+    r.release(0);
+    stereo(&mut r, 30_000);
+    r.app.settings.stereo = false;
+    r.app.edited();
+    r.pad(0);
+    let out = stereo(&mut r, 2_000);
+    let (a, b) = (out[1_000 * 2].abs(), out[1_000 * 2 + 1].abs());
+    assert!((a - b).abs() < 1e-5 && a > 0.001, "MONO MIX plays the same in both ears: {a} vs {b}");
+    // identical channels are stored once
+    assert!(split_channels(&l, &l, 48_000.0).1.is_none());
+}
+
+#[test]
+fn resampling_keeps_pitch_and_length_and_does_not_alias() {
+    let make = |rate: f64, hz_: f64, secs_: f64| (0..(rate * secs_) as usize).map(|i| (TAU as f64 * hz_ * i as f64 / rate).sin() as f32 * 0.5).collect::<Vec<f32>>();
+    for rate in [22_050.0, 44_100.0, 96_000.0, 192_000.0] {
+        let x = make(rate, 1_000.0, 0.5);
+        let y = resample_48k(&x, rate);
+        assert!((y.len() as i64 - 24_000).abs() <= 2, "{rate}: {}", y.len());
+        // a 1 kHz sine at 48 kHz crosses zero upward every 48 samples
+        let ups = y.windows(2).skip(200).take(20_000).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+        assert!((ups as i64 - (20_000 / 48) as i64).abs() <= 1, "{rate}: {ups}");
+        let rms = (y[500..y.len() - 500].iter().map(|v| v * v).sum::<f32>() / (y.len() - 1000) as f32).sqrt();
+        assert!((rms - 0.5 / 2f32.sqrt()).abs() < 0.02, "{rate}: level {rms}");
+    }
+    // a 30 kHz tone in a 192 kHz file is above the 24 kHz Nyquist: it must be removed, not folded to 18 kHz
+    let x = make(192_000.0, 30_000.0, 0.2);
+    let y = resample_48k(&x, 192_000.0);
+    let rms = (y[400..y.len() - 400].iter().map(|v| v * v).sum::<f32>() / (y.len() - 800) as f32).sqrt();
+    assert!(rms < 0.03, "an ultrasonic tone does not alias into the band: {rms}");
+    assert_eq!(resample_48k(&[0.1, 0.2], 48_000.0), vec![0.1, 0.2]);
+}
+
+#[test]
+fn a_clip_can_be_longer_than_two_minutes_now() {
+    assert!(MAX_CLIP_SECS >= 300);
+}

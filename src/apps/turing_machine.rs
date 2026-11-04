@@ -708,6 +708,9 @@ impl TuringMachineApp {
 }
 
 impl PlayHost for TuringMachineApp {
+    fn kit_route_shapes(&self) -> Vec<(String, crate::app::RowShape)> {
+        self.note_route.labelled_shapes()
+    }
     fn kit_control_count(&self) -> usize {
         NUM_CONTROLS
     }
@@ -903,6 +906,7 @@ impl App for TuringMachineApp {
             phase: 0.0,
             rng: 0xDEAD_BEEF ^ (Arc::as_ptr(&self.params) as u32).wrapping_mul(0x9E3779B9) | 1,
             notes: self.note_out.take().unwrap_or_else(NoteOut::detached),
+            cables: Default::default(),
         }))
     }
 
@@ -994,6 +998,8 @@ struct TuringMachineProcessor {
     phase: f32,
     rng: u32,
     notes: NoteOut,
+    /// One cable per output on the dial it is patched to: adds to the dial, never overwrites it.
+    cables: [crate::modbus::CableOut; NUM_OUTPUTS],
 }
 
 impl TuringMachineProcessor {
@@ -1126,11 +1132,7 @@ impl AudioProcessor for TuringMachineProcessor {
             for (k, (value, out)) in outputs.into_iter().enumerate() {
                 if let Some(s) = self.params.sources.get(k) { self.modbus.set_source(*s, value); }
                 let target = out.target.load(Ordering::Relaxed);
-                if target > 0 {
-                    if let Some(handle) = self.modbus.get(target - 1) {
-                        handle.set(value * out.level.get());
-                    }
-                }
+                self.cables[k].write(&self.modbus, target, value * out.level.get());
             }
         }
     }
@@ -1564,4 +1566,22 @@ mod tests {
 /// file can be dropped in or removed without editing anything else.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     Box::new(TuringMachineApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get()).with_notes(ctx.try_get()))
+}
+
+#[cfg(test)]
+mod stack_tests {
+    use super::*;
+
+    /// End to end: a Turing Machine output routed to a dial adds to a real CV Tools lane on the same dial.
+    #[test]
+    fn a_turing_output_and_a_cv_tools_lane_stack_on_one_dial() {
+        let mut bed = crate::patch_stress::StackBed::new();
+        let mut app = TuringMachineApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(6.0)), Arc::clone(&bed.rig.w.modbus));
+        app.params.outputs[0].target.store(bed.target(), Ordering::Relaxed);
+        app.params.outputs[0].level.set(1.0);
+        app.params.rate_hz.set(MAX_RATE_HZ);
+        let mut p = app.audio_processor().unwrap();
+        let mut buf = vec![0.0f32; 512 * 2];
+        bed.check(|| p.process(&mut buf, 2, 48_000.0), false);
+    }
 }

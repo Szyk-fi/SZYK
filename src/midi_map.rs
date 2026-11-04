@@ -30,11 +30,20 @@ pub struct MidiMap {
     /// Set by the MIDI thread once Learn captures a CC; consumed
     /// (taken) by the app's own `tick()` on the UI side.
     learned_cc: Mutex<Option<u8>>,
+    /// One cable per mapped target, by name: a CC adds its share to the dial like any other cable on it
+    /// (a patch cable, an app's output) instead of overwriting the dial's value.
+    cables: Mutex<Vec<(String, crate::modbus::ModCable)>>,
 }
 
 impl MidiMap {
     pub fn new() -> Self {
-        Self { mappings: Mutex::new(Vec::new()), armed: AtomicBool::new(false), learned_cc: Mutex::new(None) }
+        Self { mappings: Mutex::new(Vec::new()), armed: AtomicBool::new(false), learned_cc: Mutex::new(None), cables: Mutex::new(Vec::new()) }
+    }
+
+    /// Drops the cables of targets that are no longer mapped (their share goes back to zero).
+    fn forget_unmapped(&self) {
+        let names: Vec<String> = self.mappings.lock().unwrap().iter().map(|(_, n)| n.clone()).collect();
+        self.cables.lock().unwrap().retain(|(n, _)| names.contains(n));
     }
 
     /// All current mappings, in the order they were added.
@@ -54,6 +63,8 @@ impl MidiMap {
         let mut m = self.mappings.lock().unwrap();
         m.retain(|(c, n)| *c != cc && *n != target_name);
         m.push((cc, target_name));
+        drop(m);
+        self.forget_unmapped();
     }
 
     pub fn remove_at(&self, idx: usize) {
@@ -61,6 +72,8 @@ impl MidiMap {
         if idx < m.len() {
             m.remove(idx);
         }
+        drop(m);
+        self.forget_unmapped();
     }
 
     /// Arms Learn mode -- the next real CC (not already mapped, not
@@ -101,8 +114,13 @@ impl MidiMap {
         // Looked up live against modbus's own current name list, not
         // a snapshotted index -- see module doc comment.
         if let Some(idx) = modbus.names().iter().position(|n| *n == name) {
-            if let Some(handle) = modbus.get(idx) {
-                handle.set(value_0_127 as f32 / 127.0);
+            let v = value_0_127 as f32 / 127.0;
+            let mut cables = self.cables.lock().unwrap();
+            if let Some((_, c)) = cables.iter().find(|(n, _)| *n == name) {
+                c.set(v);
+            } else if let Some(c) = modbus.cable(idx) {
+                c.set(v);
+                cables.push((name, c));
             }
         }
     }
@@ -171,5 +189,22 @@ mod tests {
         map.set(2, "B".into());
         map.remove_at(0);
         assert_eq!(map.mappings(), vec![(2, "B".to_string())]);
+    }
+}
+
+#[cfg(test)]
+mod stack_tests {
+    use super::*;
+    use std::sync::Arc;
+
+    /// End to end: a mapped CC and a real CV Tools lane on one dial add, and the lane letting go leaves the CC.
+    #[test]
+    fn a_mapped_cc_and_a_cv_tools_lane_stack_on_one_dial() {
+        let mut bed = crate::patch_stress::StackBed::new();
+        let map = MidiMap::new();
+        map.set(21, crate::patch_stress::StackBed::DIAL.into());
+        let modbus = Arc::clone(&bed.rig.w.modbus);
+        let (base, _) = bed.check(|| map.observe_cc(21, 64, &modbus), true);
+        assert!((base - 64.0 / 127.0).abs() < 0.03, "the CC's own share is its value: {base}");
     }
 }

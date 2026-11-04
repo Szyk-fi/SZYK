@@ -173,11 +173,16 @@ const INIT_MACROS: MacroSet = [
 
 /// Where the user's own presets live: one folder per category.
 pub fn user_dir() -> PathBuf {
-    PathBuf::from("saves/hydra/presets")
+    user_dir_for("hydra")
 }
 
-fn favorites_path() -> PathBuf {
-    PathBuf::from("saves/hydra/favorites.json")
+/// The presets folder of the original (`hydra`) or of copy N (`hydra-N`).
+pub fn user_dir_for(key: &str) -> PathBuf {
+    PathBuf::from(format!("saves/{key}/presets"))
+}
+
+fn favorites_path(key: &str) -> PathBuf {
+    PathBuf::from(format!("saves/{key}/favorites.json"))
 }
 
 /// Characters a file name can safely hold.
@@ -237,11 +242,16 @@ pub fn load_user_in(root: &std::path::Path) -> Vec<Preset> {
 pub struct Library {
     pub presets: Vec<Preset>,
     favorites: HashSet<String>,
+    /// Folder name under saves: `hydra`, or `hydra-2` for copy 2.
+    pub key: String,
 }
 
 impl Library {
     pub fn new() -> Self {
-        Self::with(factory(), load_user(), load_favorites())
+        let key = crate::util::instance::save_key("hydra");
+        let mut lib = Self::with(factory(), load_user_in(&user_dir_for(&key)), load_favorites(&key));
+        lib.key = key;
+        lib
     }
 
     pub fn with(factory: Vec<Preset>, user: Vec<Preset>, favorites: HashSet<String>) -> Self {
@@ -251,7 +261,7 @@ impl Library {
             let at = presets.iter().rposition(|p| p.category == u.category).map(|i| i + 1).unwrap_or(presets.len());
             presets.insert(at, u);
         }
-        Self { presets, favorites }
+        Self { presets, favorites, key: "hydra".into() }
     }
 
     /// The folders to browse: Favorites first, then every folder with sounds.
@@ -290,7 +300,7 @@ impl Library {
         if now {
             self.favorites.insert(key);
         }
-        save_favorites(&self.favorites);
+        save_favorites(&self.key, &self.favorites);
         now
     }
 
@@ -312,18 +322,18 @@ impl Library {
     }
 }
 
-fn load_favorites() -> HashSet<String> {
-    std::fs::read_to_string(favorites_path())
+fn load_favorites(key: &str) -> HashSet<String> {
+    std::fs::read_to_string(favorites_path(key))
         .ok()
         .and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
         .map(|v| v.into_iter().collect())
         .unwrap_or_default()
 }
 
-fn save_favorites(f: &HashSet<String>) {
+fn save_favorites(key: &str, f: &HashSet<String>) {
     let mut list: Vec<&String> = f.iter().collect();
     list.sort();
-    let _ = std::fs::create_dir_all("saves/hydra").and_then(|_| std::fs::write(favorites_path(), serde_json::to_string(&list).unwrap_or_default()));
+    let _ = std::fs::create_dir_all(format!("saves/{key}")).and_then(|_| std::fs::write(favorites_path(key), serde_json::to_string(&list).unwrap_or_default()));
 }
 
 /// Every parameter value a preset produces (the initial patch with its

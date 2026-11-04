@@ -89,6 +89,38 @@ impl ModCable {
     }
 }
 
+/// The cable an app's own output holds on the input it is patched to (Pam's Workout, Turing Machine, Natural
+/// Gate, Bloom...). It writes only ITS share of the dial, so it adds to the dial's own value and to every other
+/// cable on it (a patch cable, another app's output) instead of overwriting them, and it zeroes its share when the
+/// app is patched elsewhere or unpatched. `target` is 1 + the input's index, 0 = unpatched (the apps' own convention).
+#[derive(Default)]
+pub struct CableOut {
+    target: usize,
+    cable: Option<ModCable>,
+}
+
+impl CableOut {
+    /// Writes `value` to the input `target - 1` (nothing when 0). The slot is taken when the target changes (a
+    /// short lock on the input list, no allocation: the same cost as the `ModBus::get` it replaces).
+    pub fn write(&mut self, modbus: &ModBus, target: usize, value: f32) {
+        if target != self.target {
+            self.cable = None;
+            self.target = target;
+            if target > 0 {
+                self.cable = modbus.cable(target - 1);
+            }
+        }
+        if let Some(c) = &self.cable {
+            c.set(value);
+        }
+    }
+    /// Lets go of the input now (this output is silent): its share goes back to 0.
+    pub fn release(&mut self) {
+        self.cable = None;
+        self.target = 0;
+    }
+}
+
 /// A modulation output an app publishes ("Marbles: X1"): the other side of
 /// an input. Its value is 0..1; a dial's mod sheet picks one to move it.
 struct ModSource {
@@ -136,14 +168,17 @@ impl ModBus {
         if let Some(i) = sources.iter().position(|s| s.name == name) {
             return Some(i);
         }
-        if let Some(i) = sources.iter().position(|s| s.dead) {
-            self.source_values[i].store(0, Ordering::Relaxed);
-            self.source_used[i].store(0, Ordering::Relaxed);
-            self.source_peak[i].store(0, Ordering::Relaxed);
-            sources[i] = ModSource { name: name.into(), owner, dead: false };
-            return Some(i);
-        }
+        // A freed slot is NEVER handed to another source while there is room: a picker (CV Tools "From") keeps a
+        // raw index, and a reused slot would silently listen to some other app's output. Only a full bus
+        // (MAX_SOURCES slots, most of them dead) takes one back, the last resort.
         if sources.len() >= MAX_SOURCES {
+            if let Some(i) = sources.iter().position(|s| s.dead) {
+                self.source_values[i].store(0, Ordering::Relaxed);
+                self.source_used[i].store(0, Ordering::Relaxed);
+                self.source_peak[i].store(0, Ordering::Relaxed);
+                sources[i] = ModSource { name: name.into(), owner, dead: false };
+                return Some(i);
+            }
             return None;
         }
         sources.push(ModSource { name: name.into(), owner, dead: false });
@@ -156,6 +191,18 @@ impl ModBus {
 
     pub fn source_len(&self) -> usize {
         self.sources.lock().unwrap().len()
+    }
+
+    /// Whether `idx` is an output that exists (not freed, not out of range).
+    pub fn is_source_live(&self, idx: usize) -> bool {
+        self.sources.lock().unwrap().get(idx).is_some_and(|s| !s.dead)
+    }
+
+    /// A source picker's step: through the outputs that exist and "none", skipping freed slots; a pick that
+    /// sits on a freed slot steps off it (same rule as `AudioBus::cycle`).
+    pub fn cycle_source(&self, cur: usize, step: i32) -> usize {
+        let live: Vec<bool> = self.sources.lock().unwrap().iter().map(|s| !s.dead).collect();
+        crate::audio_bus::cycle_live(cur, step, &live)
     }
 
     pub fn source_index(&self, name: &str) -> Option<usize> {
@@ -386,9 +433,7 @@ impl ModBus {
                     freed_s.push(i);
                 }
             }
-            while sources.last().is_some_and(|s| s.dead) {
-                sources.pop();
-            }
+            // Dead sources stay in the list, even at the end: a picker's raw index must never meet a new source.
         }
         self.uses.lock().unwrap().retain(|(s, t)| !freed_s.contains(s) && !freed_t.contains(t));
         (freed_t.len(), freed_s.len())
@@ -513,6 +558,22 @@ impl Jack {
     }
     fn read(&self) -> Option<f32> {
         self.patched().then(|| self.value.get())
+    }
+}
+
+/// A plain CV input read as a value: `read()` is `None` while nothing is patched to it, so an unpatched
+/// jack never acts. (Loom's per-track Pattern select.)
+#[derive(Clone)]
+pub struct CvJack {
+    jack: Jack,
+}
+
+impl CvJack {
+    pub fn register(modbus: &ModBus, full_name: &str) -> CvJack {
+        CvJack { jack: Jack::new(modbus, full_name.to_string()) }
+    }
+    pub fn read(&self) -> Option<f32> {
+        self.jack.read()
     }
 }
 

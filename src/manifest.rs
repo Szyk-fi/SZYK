@@ -36,6 +36,10 @@ pub struct AppManifest {
     /// answers true. Kept in step with the code by the registry's tests.
     #[serde(default)]
     pub audio_in: bool,
+    /// Names of its audio inputs when it has more than one (Warps: carrier and modulator), port 0 first.
+    /// Empty = one input. A cable names the port it enters (`Link::Audio.port`).
+    #[serde(default)]
+    pub audio_in_ports: Vec<String>,
     /// Other apps can play it: it appears as an instrument on the note bus
     /// (see note_bus.rs) and receives notes like a MIDI keyboard.
     #[serde(default)]
@@ -54,6 +58,11 @@ pub struct AppManifest {
     /// they can be picked before the app has ever been opened.
     #[serde(default)]
     pub mod_outputs: Vec<String>,
+    /// Which modulation ports are gates or triggers: `"Marbles: T1" = "gate"` (or `"trig"`), drawn as steps on the
+    /// Patch map. Declared, never guessed from the port's name; every port not listed is a CV. Names are the
+    /// ports' full names, as in `mod_inputs` / `mod_outputs` (`registry::port_kind_tests` keeps the two in step).
+    #[serde(default)]
+    pub port_kinds: std::collections::BTreeMap<String, String>,
     /// The name this app plays the shared grid under (grid_kit.rs). Declared
     /// at startup so the Grid app can hand the grid to it before it has ever
     /// been built; the grid then builds it.
@@ -63,6 +72,19 @@ pub struct AppManifest {
     /// manifest's folder.
     #[serde(default)]
     pub data: Option<String>,
+    /// A picture for the launcher: a path under the repo's `assets/` folder
+    /// (`"mi_symbols/logo/braids.svg"`). Optional; an app without one shows a
+    /// plain ring with its initial. The launcher draws it as a one-colour
+    /// mask tinted with the accent, so the file only needs a shape (white or
+    /// `currentColor` on transparent). A pre-rasterized `png/<name>.png` next
+    /// to an SVG is preferred (tools/rasterize_mi_symbols.py).
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// The firmwares of a Mutable Instruments module that has alternates, as the app's `Firmware` setting lists
+    /// them, stock first (`["Stock", "Parasite"]`). Empty for every other app. Shown in the launcher's detail panel;
+    /// `firmware_audit` keeps it in step with the app (same names, same order).
+    #[serde(default)]
+    pub firmware: Vec<String>,
     /// The folder the manifest was found in (set by `discover`).
     #[serde(skip)]
     pub dir: std::path::PathBuf,
@@ -72,6 +94,30 @@ pub struct AppManifest {
 }
 
 impl AppManifest {
+    /// The launcher picture as a file to load: `icon` under `assets/`, or the
+    /// pre-rasterized `png/<stem>.png` beside it when that exists (one decode
+    /// of a small PNG at start instead of parsing a 350 KB SVG). None when the
+    /// manifest names no icon or the file is missing (the launcher then draws
+    /// its neutral ring).
+    #[allow(dead_code)] // the launcher example
+    pub fn icon_file(&self) -> Option<std::path::PathBuf> {
+        let rel = std::path::Path::new(self.icon.as_deref()?);
+        let svg = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).join(rel);
+        if let (Some(dir), Some(stem)) = (svg.parent(), svg.file_stem()) {
+            let png = dir.join("png").join(stem).with_extension("png");
+            if png.is_file() { return Some(png); }
+        }
+        svg.is_file().then_some(svg)
+    }
+
+    /// The description as the launcher's detail panel shows it: the manifest's text, then the firmwares to choose from
+    /// when the app has alternates ("FIRMWARE  Stock / Parasite / Sheep").
+    #[allow(dead_code)] // the launcher examples
+    pub fn launcher_description(&self) -> String {
+        if self.firmware.len() < 2 { return self.description.clone(); }
+        format!("{}\n\nFIRMWARE  {}", self.description, self.firmware.join(" / "))
+    }
+
     pub fn module(&self) -> &str {
         self.module.as_deref().unwrap_or(&self.id)
     }
@@ -157,5 +203,32 @@ mod tests {
         assert_eq!(apps[rev].name, "Rev2");
         assert!(apps[..rev].iter().all(|m| m.name.to_lowercase() <= "rev2".to_string()));
         assert!(apps[rev+1..].iter().all(|m| m.name.to_lowercase() >= "rev2".to_string()));
+    }
+
+    /// Every `icon` a manifest names is a real file under assets/ (with a
+    /// pre-rasterized PNG), and the twelve module symbols are wired to the
+    /// apps that are those modules. The ids below are the apps that exist.
+    #[test]
+    fn manifest_icons_exist_and_the_symbols_are_assigned() {
+        let apps = discover(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps")));
+        for m in &apps {
+            let Some(icon) = &m.icon else { continue };
+            assert!(!icon.starts_with('/') && !icon.contains(".."), "{}: icon must stay under assets/", m.id);
+            let file = m.icon_file().unwrap_or_else(|| panic!("{}: icon {icon} is not a file under assets/", m.id));
+            assert!(file.to_string_lossy().ends_with(".png"), "{}: run tools/rasterize_mi_symbols.py (no png for {icon})", m.id);
+        }
+        // Every Mutable Instruments module that has an app here gets its logo tile (assets/mi_symbols/logo/),
+        // with the small row variant beside the detail PNG (tools/rasterize_mi_symbols.py).
+        for (id, tile) in [("beads", "beads"), ("braids", "braids"), ("clouds", "clouds"), ("elements", "elements"), ("marbles", "marbles"),
+                           ("rings", "rings"), ("tides", "tides_2018"), ("plaits", "plaits"), ("warps", "warps"), ("peaks", "peaks"),
+                           ("streams", "streams"), ("stages", "stages")] {
+            let m = apps.iter().find(|m| m.id == id).unwrap();
+            assert_eq!(m.icon.as_deref(), Some(format!("mi_symbols/logo/{tile}.svg").as_str()), "{id}");
+            let big = m.icon_file().unwrap();
+            assert!(big.with_file_name(format!("{tile}_s.png")).is_file(), "{id}: no small row PNG");
+        }
+        for id in ["keyboard", "orca", "pads", "settings"] {
+            assert!(apps.iter().find(|m| m.id == id).unwrap().icon.is_none(), "{id} is not a module: neutral ring");
+        }
     }
 }

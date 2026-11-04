@@ -295,10 +295,10 @@ impl Params {
             aux_out: audio_bus.register("Warps (Aux)"),
             mix_level,
             ext_mix_level,
-            carrier_snapshot: Mutex::new(Vec::new()),
-            modulator_snapshot: Mutex::new(Vec::new()),
-            output_snapshot: Mutex::new(Vec::new()),
-            vocoder_band_snapshot: Mutex::new([0.0; VOCODER_BANDS]),
+            carrier_snapshot: crate::util::primed_mutex(Vec::with_capacity(VISUAL_SNAPSHOT_POINTS)),
+            modulator_snapshot: crate::util::primed_mutex(Vec::with_capacity(VISUAL_SNAPSHOT_POINTS)),
+            output_snapshot: crate::util::primed_mutex(Vec::with_capacity(VISUAL_SNAPSHOT_POINTS)),
+            vocoder_band_snapshot: crate::util::primed_mutex([0.0; VOCODER_BANDS]),
         }
     }
 }
@@ -547,11 +547,11 @@ impl WarpsApp {
         match sel {
             Selection::CarrierSource => {
                 let cur = self.params.source_a.load(Ordering::Relaxed);
-                self.params.source_a.store(crate::audio_bus::cycle_source(cur, step, self.audio_bus.len()), Ordering::Relaxed);
+                self.params.source_a.store(self.audio_bus.cycle(cur, step), Ordering::Relaxed);
             }
             Selection::ModulatorSource => {
                 let cur = self.params.source_b.load(Ordering::Relaxed);
-                self.params.source_b.store(crate::audio_bus::cycle_source(cur, step, self.audio_bus.len()), Ordering::Relaxed);
+                self.params.source_b.store(self.audio_bus.cycle(cur, step), Ordering::Relaxed);
             }
             Selection::Algorithm => bump(&self.params.algorithm, delta, sensitivity, 0.0, 1.0),
             Selection::Timbre => bump(&self.params.timbre, delta, sensitivity, 0.0, 1.0),
@@ -745,6 +745,16 @@ fn one_pole_coef(time_ms: f32, sample_rate: f32) -> f32 {
 /// the shared primitive behind every `WarpsVisual` trace. Cheap (no
 /// extra DSP, just array reads) and safe for any block size, including
 /// blocks shorter than `points` (returns `src.len()` points instead).
+/// `downsample` into a vector that already has room (the audio thread's version).
+fn downsample_into(src: &[f32], points: usize, out: &mut Vec<f32>) {
+    out.clear();
+    if src.is_empty() || points == 0 {
+        return;
+    }
+    let take = points.min(src.len());
+    out.extend((0..take).map(|i| src[i * src.len() / take]));
+}
+
 fn downsample(src: &[f32], points: usize) -> Vec<f32> {
     if src.is_empty() || points == 0 {
         return Vec::new();
@@ -1020,16 +1030,7 @@ impl App for WarpsApp {
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
-        Some(Box::new(WarpsProcessor {
-            params: Arc::clone(&self.params),
-            audio_bus: Arc::clone(&self.audio_bus),
-            osc_phase: 0.0,
-            note_env: 0.0,
-            noise_lp: 0.0,
-            rng: 0xC0FF_EE11,
-            band_freqs: vocoder_band_freqs(),
-            bands: std::array::from_fn(|_| VocoderBand::default()),
-        }))
+        Some(Box::new(WarpsProcessor::new(Arc::clone(&self.params), Arc::clone(&self.audio_bus))))
     }
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
@@ -1090,6 +1091,9 @@ struct VocoderBand {
     env: f32,
 }
 
+/// Frames of scratch a `WarpsProcessor` holds without growing.
+const SCRATCH_FRAMES: usize = 8192;
+
 struct WarpsProcessor {
     params: Arc<Params>,
     audio_bus: Arc<AudioBus>,
@@ -1102,9 +1106,35 @@ struct WarpsProcessor {
     rng: u32,
     band_freqs: [f32; VOCODER_BANDS],
     bands: [VocoderBand; VOCODER_BANDS],
+    /// Per-block scratch, sized once for any block a device asks for: the audio thread never allocates.
+    a_buf: Vec<f32>,
+    b_buf: Vec<f32>,
+    mono: Vec<f32>,
+    aux: Vec<f32>,
+    carrier_buf: Vec<f32>,
+    modulator_buf: Vec<f32>,
 }
 
 impl WarpsProcessor {
+    fn new(params: Arc<Params>, audio_bus: Arc<AudioBus>) -> Self {
+        Self {
+            params,
+            audio_bus,
+            osc_phase: 0.0,
+            note_env: 0.0,
+            noise_lp: 0.0,
+            rng: 0xC0FF_EE11,
+            band_freqs: vocoder_band_freqs(),
+            bands: std::array::from_fn(|_| VocoderBand::default()),
+            a_buf: Vec::with_capacity(SCRATCH_FRAMES),
+            b_buf: Vec::with_capacity(SCRATCH_FRAMES),
+            mono: Vec::with_capacity(SCRATCH_FRAMES),
+            aux: Vec::with_capacity(SCRATCH_FRAMES),
+            carrier_buf: Vec::with_capacity(SCRATCH_FRAMES),
+            modulator_buf: Vec::with_capacity(SCRATCH_FRAMES),
+        }
+    }
+
     fn next_noise(&mut self) -> f32 {
         self.rng ^= self.rng << 13;
         self.rng ^= self.rng >> 17;
@@ -1196,8 +1226,30 @@ impl AudioProcessor for WarpsProcessor {
         // index by the user, which would mean locking the *same*
         // `Mutex` twice in a row and deadlocking the audio thread
         // forever if either lock were held while acquiring the other.
-        let a_buf = self.audio_bus.get(a_idx).map(|b| b.lock().unwrap().clone()).unwrap_or_default();
-        let b_buf = self.audio_bus.get(b_idx).map(|b| b.lock().unwrap().clone()).unwrap_or_default();
+        // The scratch vectors are taken out of `self` for the block (a move of three words, no allocation)
+        // so the per-sample helpers may borrow `self`, and put back at the end.
+        let mut a_buf = std::mem::take(&mut self.a_buf);
+        let mut b_buf = std::mem::take(&mut self.b_buf);
+        // `try_lock`: never wait for the UI; a busy source repeats its previous block. A source that is
+        // not there reads as silence.
+        match self.audio_bus.get(a_idx) {
+            Some(b) => {
+                if let Ok(g) = b.try_lock() {
+                    a_buf.clear();
+                    a_buf.extend_from_slice(&g);
+                }
+            }
+            None => a_buf.clear(),
+        }
+        match self.audio_bus.get(b_idx) {
+            Some(b) => {
+                if let Ok(g) = b.try_lock() {
+                    b_buf.clear();
+                    b_buf.extend_from_slice(&g);
+                }
+            }
+            None => b_buf.clear(),
+        }
 
         let osc_enabled = self.params.osc_enabled.load(Ordering::Relaxed);
         let osc_waveform = self.params.osc_waveform.load(Ordering::Relaxed);
@@ -1212,14 +1264,22 @@ impl AudioProcessor for WarpsProcessor {
         let env_target = if self.params.note_gate.load(Ordering::Relaxed) { 1.0 } else { 0.0 };
         let env_slew = if env_target > self.note_env { 1.0 / (0.004 * sample_rate) } else { 1.0 / (0.15 * sample_rate) };
 
-        let mut mono = vec![0.0f32; frames];
-        let mut aux = vec![0.0f32; frames];
+        let mut mono = std::mem::take(&mut self.mono);
+        let mut aux = std::mem::take(&mut self.aux);
+        mono.clear();
+        mono.resize(frames, 0.0);
+        aux.clear();
+        aux.resize(frames, 0.0);
         // Real per-sample carrier/modulator traces, kept only for this
         // block's downsampled visual snapshot (see below) -- exactly
         // the two signals fed into `cross_mod_output`/`vocoder_step`,
         // not a separate/fabricated tap.
-        let mut carrier_buf = vec![0.0f32; frames];
-        let mut modulator_buf = vec![0.0f32; frames];
+        let mut carrier_buf = std::mem::take(&mut self.carrier_buf);
+        let mut modulator_buf = std::mem::take(&mut self.modulator_buf);
+        carrier_buf.clear();
+        carrier_buf.resize(frames, 0.0);
+        modulator_buf.clear();
+        modulator_buf.resize(frames, 0.0);
 
         for n in 0..frames {
             let a_raw = if a_buf.is_empty() { 0.0 } else { a_buf[n % a_buf.len()] };
@@ -1271,22 +1331,35 @@ impl AudioProcessor for WarpsProcessor {
             }
         }
 
-        *self.params.bus_out.lock().unwrap() = mono.clone();
-        *self.params.aux_out.lock().unwrap() = aux;
+        if let Ok(mut g) = self.params.bus_out.try_lock() {
+            g.clear();
+            g.extend_from_slice(&mono);
+        }
+        if let Ok(mut g) = self.params.aux_out.try_lock() {
+            g.clear();
+            g.extend_from_slice(&aux);
+        }
 
         // Once per block (not per-sample): downsampled real carrier/
         // modulator/output snapshots and the Vocoder's real per-band
         // envelope state -- `WarpsApp::output_visual` reads all four
         // directly, no fabricated data. See `WarpsVisual`.
-        *self.params.carrier_snapshot.lock().unwrap() = downsample(&carrier_buf, VISUAL_SNAPSHOT_POINTS);
-        *self.params.modulator_snapshot.lock().unwrap() = downsample(&modulator_buf, VISUAL_SNAPSHOT_POINTS);
-        *self.params.output_snapshot.lock().unwrap() = downsample(&mono, VISUAL_SNAPSHOT_POINTS);
-        {
-            let mut bands = self.params.vocoder_band_snapshot.lock().unwrap();
+        for (slot, src) in [(&self.params.carrier_snapshot, &carrier_buf), (&self.params.modulator_snapshot, &modulator_buf), (&self.params.output_snapshot, &mono)] {
+            if let Ok(mut g) = slot.try_lock() {
+                downsample_into(src, VISUAL_SNAPSHOT_POINTS, &mut g);
+            }
+        }
+        if let Ok(mut bands) = self.params.vocoder_band_snapshot.try_lock() {
             for (i, band) in self.bands.iter().enumerate() {
                 bands[i] = band.env;
             }
         }
+        self.a_buf = a_buf;
+        self.b_buf = b_buf;
+        self.mono = mono;
+        self.aux = aux;
+        self.carrier_buf = carrier_buf;
+        self.modulator_buf = modulator_buf;
     }
 }
 
@@ -1555,16 +1628,7 @@ mod tests {
             app.params.level1.set(1.0);
             app.params.level2.set(0.5);
 
-            let mut processor = WarpsProcessor {
-                params: Arc::clone(&app.params),
-                audio_bus: Arc::clone(&app.audio_bus),
-                osc_phase: 0.0,
-                note_env: 0.0,
-                noise_lp: 0.0,
-                rng: 0xC0FF_EE11,
-                band_freqs: vocoder_band_freqs(),
-                bands: std::array::from_fn(|_| VocoderBand::default()),
-            };
+            let mut processor = WarpsProcessor::new(Arc::clone(&app.params), Arc::clone(&app.audio_bus));
             let mut buffer = vec![0.0f32; n * 2];
             for _ in 0..20 {
                 processor.process(&mut buffer, 2, sample_rate);

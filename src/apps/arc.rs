@@ -414,6 +414,9 @@ impl App for ArcApp {
         self.draw(&mut fb);
         kids_kit::screen_extra(&fb)
     }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of_ranged(self, &self.slint_rows(), ROW_RANGES)
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()
     }
@@ -530,3 +533,9 @@ mod tests {
         std::fs::write(std::path::Path::new(&dir).join("arc.ppm"), out).unwrap();
     }
 }
+
+/// The real range of each numeric row of this app's menu (what its edit code clamps to), for the row bars.
+const ROW_RANGES: &[crate::app::Range] = &[
+    crate::app::Range::new("Encoders", 2.0, 4.0, 2.0),
+    crate::app::Range::new("Steps per click", 1.0, 64.0, 0.0),
+];

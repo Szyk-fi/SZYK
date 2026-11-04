@@ -1,0 +1,20 @@
+id = "scale_snap"
+name = "Scale Snap"
+category = "cv"
+description = "Pitch quantizer: a V/Oct in snapped to the notes of a scale and root, with transpose and sample-and-hold."
+audio_outputs = []
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Scale Snap: In",
+    "Scale Snap: Sample",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Scale Snap: Out",
+    "Scale Snap: Changed",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Scale Snap: Sample" = "gate"
+"Scale Snap: Changed" = "trig"

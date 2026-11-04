@@ -17,9 +17,10 @@ pub enum View {
     Sound,
     Pattern,
     Kit,
+    Locks,
 }
 
-pub const VIEWS: [View; 4] = [View::Seq, View::Sound, View::Pattern, View::Kit];
+pub const VIEWS: [View; 5] = [View::Seq, View::Sound, View::Pattern, View::Kit, View::Locks];
 
 impl View {
     pub fn name(self) -> &'static str {
@@ -28,6 +29,7 @@ impl View {
             View::Sound => "SOUND",
             View::Pattern => "PATTERN",
             View::Kit => "KIT",
+            View::Locks => "LOCKS",
         }
     }
     pub fn step(self, d: i32) -> View {
@@ -70,6 +72,11 @@ pub enum Id {
     SongDel,
     SongClear,
     SongSlot(u8),
+    // locks: a step of the selected voice, a locked value (tune, decay, level, chance), clear, step rate
+    LStep(u8),
+    Lock(u8),
+    LockClear,
+    Rate,
     // kit
     KitSel(u8),
     Global(u8),
@@ -82,7 +89,7 @@ pub enum Id {
 impl Id {
     /// The arrows adjust these left/right instead of moving the focus.
     pub fn adjustable(self) -> bool {
-        matches!(self, Id::Dial(_) | Id::Pan | Id::Global(_))
+        matches!(self, Id::Dial(_) | Id::Pan | Id::Global(_) | Id::Lock(_))
     }
     /// A drag on these changes a value.
     pub fn draggable(self) -> bool {

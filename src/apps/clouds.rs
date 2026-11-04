@@ -51,7 +51,16 @@ use std::sync::{Arc, Mutex};
 /// exactly today's count, so the next few apps someone adds don't
 /// quietly hit the same ceiling again.
 const MAX_INPUTS: usize = 128;
+/// Stock Clouds' four playback modes.
 const PLAYBACK_MODE_NAMES: [&str; 4] = ["Granular", "Stretch", "Looping Delay", "Spectral"];
+/// Clouds Parasite (Matthias Puech) keeps those four and adds Oliverb and Resonestor.
+const PARASITE_MODE_NAMES: [&str; 6] = ["Granular", "Stretch", "Looping Delay", "Spectral", "Oliverb", "Resonestor"];
+/// The firmwares this app can run (see `clouds_ffi::FIRMWARES`).
+const FIRMWARE_NAMES: [&str; 2] = crate::clouds_ffi::FIRMWARES;
+
+fn mode_names(firmware: u32) -> &'static [&'static str] {
+    if firmware == 1 { &PARASITE_MODE_NAMES } else { &PLAYBACK_MODE_NAMES }
+}
 const MONITOR_LEN: usize = 150;
 
 fn bump(value: &AtomicF32, delta: i32, sensitivity: f32, min: f32, max: f32) {
@@ -63,6 +72,8 @@ fn bump(value: &AtomicF32, delta: i32, sensitivity: f32, min: f32, max: f32) {
 enum Selection {
     Input,
     PlaybackMode,
+    Firmware,
+    Reverse,
     Position,
     Size,
     Pitch,
@@ -101,6 +112,10 @@ struct Params {
     input_levels: Vec<AtomicF32>,
     ext_input_level: Vec<Arc<AtomicF32>>,
     playback_mode: AtomicU32,
+    /// 0 stock, 1 Parasite. The audio thread crossfades when it changes.
+    firmware: AtomicU32,
+    /// Parasite only: grains play backwards.
+    reverse: AtomicBool,
     position: AtomicF32,
     size: AtomicF32,
     pitch: AtomicF32,
@@ -141,12 +156,20 @@ struct Params {
 }
 
 impl Params {
+    /// The playback mode as the running firmware has it (a stock Clouds has no Oliverb or Resonestor).
+    fn mode(&self) -> usize {
+        let names = mode_names(self.firmware.load(Ordering::Relaxed));
+        (self.playback_mode.load(Ordering::Relaxed) as usize).min(names.len() - 1)
+    }
+
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
         let (mix_level, ext_mix_level) = mixer_bus.register("Clouds", modbus);
         Self {
             input_levels: (0..audio_bus.len().saturating_add(1).max(MAX_INPUTS)).map(|_| AtomicF32::new(0.0)).collect(),
             ext_input_level: (0..audio_bus.len().saturating_add(1).max(MAX_INPUTS)).map(|i| modbus.register(format!("Clouds: Input {} Level", i + 1))).collect(),
             playback_mode: AtomicU32::new(0),
+            firmware: AtomicU32::new(0),
+            reverse: AtomicBool::new(false),
             position: AtomicF32::new(0.5),
             size: AtomicF32::new(0.5),
             pitch: AtomicF32::new(0.0),
@@ -193,7 +216,7 @@ pub struct CloudsApp {
 /// pairs, Pitch and Dry/Wet next, then the blend parameters, Freeze, the
 /// playback mode and the Trigger action on the upper pads. The input
 /// mixer's per-source levels stay menu-only -- they're routing.
-const CONTROLS: [(Selection, &str); 12] = [
+const CONTROLS: [(Selection, &str); 14] = [
     (Selection::Position, "Position"),
     (Selection::Size, "Size"),
     (Selection::Density, "Density"),
@@ -206,6 +229,9 @@ const CONTROLS: [(Selection, &str); 12] = [
     (Selection::Freeze, "Freeze"),
     (Selection::PlaybackMode, "Mode"),
     (Selection::Trigger, "Trigger"),
+    // Last, so the knobs and pads above keep their places. Saved with the patch like the rest.
+    (Selection::Firmware, "Firmware"),
+    (Selection::Reverse, "Reverse"),
 ];
 const C_MODE: usize = 10;
 /// Pitch's knob range, the same bounds `edit` and the processor clamp to.
@@ -273,7 +299,7 @@ impl CloudsApp {
 
     /// The one source Clouds listens to (the first that is on), like an input select.
     fn input_choice(&self) -> Option<usize> {
-        (0..self.source_count()).find(|&i| self.params.input_levels[i].get() > 0.0)
+        (0..self.source_count()).find(|&i| self.audio_bus.is_live(i) && self.params.input_levels[i].get() > 0.0)
     }
 
     /// Listen to exactly one source (or none).
@@ -285,10 +311,14 @@ impl CloudsApp {
 
     /// Step through none, source 1, source 2, ... and round again.
     fn step_input(&self, step: i32) {
-        let n = self.source_count() as i32 + 1;
-        let cur = self.input_choice().map(|i| i as i32 + 1).unwrap_or(0);
-        let next = (cur + step).rem_euclid(n);
-        self.select_input(if next == 0 { None } else { Some(next as usize - 1) });
+        // A freed source (its copy was deleted) is never offered: it would read as an empty name and play nothing.
+        let live: Vec<bool> = (0..self.source_count()).map(|i| self.audio_bus.is_live(i)).collect();
+        let cur = self.input_choice().unwrap_or(crate::audio_bus::NO_SOURCE);
+        let mut next = cur;
+        for _ in 0..step.unsigned_abs() {
+            next = crate::audio_bus::cycle_live(next, step.signum(), &live);
+        }
+        self.select_input(if next == crate::audio_bus::NO_SOURCE { None } else { Some(next) });
     }
 
     fn group_leaves(&self, g: usize) -> Vec<Selection> {
@@ -296,7 +326,8 @@ impl CloudsApp {
             0 => vec![Selection::Input],
             1 => vec![Selection::Position, Selection::Size, Selection::Pitch, Selection::Density, Selection::Texture],
             2 => vec![Selection::DryWet, Selection::Spread, Selection::Feedback, Selection::Reverb],
-            _ => vec![Selection::PlaybackMode, Selection::Freeze, Selection::Trigger],
+            _ if self.params.firmware.load(Ordering::Relaxed) == 1 => vec![Selection::Firmware, Selection::PlaybackMode, Selection::Reverse, Selection::Freeze, Selection::Trigger],
+            _ => vec![Selection::Firmware, Selection::PlaybackMode, Selection::Freeze, Selection::Trigger],
         }
     }
 
@@ -333,6 +364,8 @@ impl CloudsApp {
         match sel {
             Selection::Input => "Input".into(),
             Selection::PlaybackMode => "Mode".into(),
+            Selection::Firmware => "Firmware".into(),
+            Selection::Reverse => "Reverse".into(),
             Selection::Position => "Position".into(),
             Selection::Size => "Size".into(),
             Selection::Pitch => "Pitch".into(),
@@ -350,12 +383,13 @@ impl CloudsApp {
     fn leaf_value(&self, sel: Selection) -> String {
         match sel {
             Selection::Input => match self.input_choice() {
-                Some(i) => self.audio_bus.names().get(i).cloned().unwrap_or_else(|| format!("Input {}", i + 1)),
+                Some(i) => self.audio_bus.source_name(i),
                 None => "none".into(),
             },
-            Selection::PlaybackMode => {
-                let idx = self.params.playback_mode.load(Ordering::Relaxed) as usize % PLAYBACK_MODE_NAMES.len();
-                PLAYBACK_MODE_NAMES[idx].to_string()
+            Selection::PlaybackMode => mode_names(self.params.firmware.load(Ordering::Relaxed))[self.params.mode()].to_string(),
+            Selection::Firmware => FIRMWARE_NAMES[(self.params.firmware.load(Ordering::Relaxed) as usize).min(FIRMWARE_NAMES.len() - 1)].to_string(),
+            Selection::Reverse => {
+                if self.params.firmware.load(Ordering::Relaxed) != 1 { "Parasite only".into() } else if self.params.reverse.load(Ordering::Relaxed) { "on".into() } else { "off".into() }
             }
             Selection::Position => format!("{:.2}", self.params.position.get()),
             Selection::Size => format!("{:.2}", self.params.size.get()),
@@ -377,16 +411,13 @@ impl CloudsApp {
         match g {
             0 => {
                 match self.input_choice() {
-                    Some(i) => self.audio_bus.names().get(i).cloned().unwrap_or_else(|| format!("Input {}", i + 1)),
+                    Some(i) => self.audio_bus.source_name(i),
                     None => "none".into(),
                 }
             }
             1 => format!("pos {:.2}", self.params.position.get()),
             2 => format!("wet {:.2}", self.params.dry_wet.get()),
-            _ => {
-                let idx = self.params.playback_mode.load(Ordering::Relaxed) as usize % PLAYBACK_MODE_NAMES.len();
-                PLAYBACK_MODE_NAMES[idx].to_string()
-            }
+            _ => mode_names(self.params.firmware.load(Ordering::Relaxed))[self.params.mode()].to_string(),
         }
     }
 
@@ -399,9 +430,18 @@ impl CloudsApp {
         match sel {
             Selection::Input => self.step_input(step),
             Selection::PlaybackMode => {
-                let cur = self.params.playback_mode.load(Ordering::Relaxed) as i32;
-                let next = (cur + step).rem_euclid(PLAYBACK_MODE_NAMES.len() as i32);
+                let cur = self.params.mode() as i32;
+                let next = (cur + step).rem_euclid(mode_names(self.params.firmware.load(Ordering::Relaxed)).len() as i32);
                 self.params.playback_mode.store(next as u32, Ordering::Relaxed);
+            }
+            Selection::Firmware => {
+                let cur = self.params.firmware.load(Ordering::Relaxed) as i32;
+                self.params.firmware.store((cur + step).rem_euclid(FIRMWARE_NAMES.len() as i32) as u32, Ordering::Relaxed);
+            }
+            Selection::Reverse => {
+                if self.params.firmware.load(Ordering::Relaxed) == 1 {
+                    self.params.reverse.store(delta > 0, Ordering::Relaxed);
+                }
             }
             Selection::Position => bump(&self.params.position, delta, sensitivity, 0.0, 1.0),
             Selection::Size => bump(&self.params.size, delta, sensitivity, 0.0, 1.0),
@@ -432,6 +472,8 @@ impl CloudsApp {
             Selection::Freeze => self.params.freeze.store(false, Ordering::Relaxed),
             Selection::Trigger => self.params.trigger.store(true, Ordering::Relaxed),
             Selection::PlaybackMode => {} // no sensible single default
+            Selection::Firmware => self.params.firmware.store(0, Ordering::Relaxed),
+            Selection::Reverse => self.params.reverse.store(false, Ordering::Relaxed),
         }
     }
 }
@@ -478,7 +520,7 @@ impl CloudsApp {
     /// line-segment geometry (see `crate::app::polyline_segments`)
     /// instead of drawn directly.
     pub(crate) fn output_visual(&self, n: usize) -> crate::app::CloudsExtra {
-        let mode = self.params.playback_mode.load(Ordering::Relaxed) as usize % PLAYBACK_MODE_NAMES.len();
+        let mode = self.params.mode();
         let history = self.params.monitor_history.lock().unwrap();
         let raw: Vec<f32> = history.iter().copied().collect();
         drop(history);
@@ -492,7 +534,7 @@ impl CloudsApp {
         };
         crate::app::CloudsExtra {
             playback_mode: mode,
-            playback_mode_name: PLAYBACK_MODE_NAMES[mode].to_string(),
+            playback_mode_name: mode_names(self.params.firmware.load(Ordering::Relaxed))[mode].to_string(),
             frozen: self.params.freeze.load(Ordering::Relaxed),
             waveform,
         }
@@ -513,7 +555,9 @@ impl CloudsApp {
             Selection::Reverb => Knob::F(&p.reverb, 0.0, 1.0),
             Selection::Spread => Knob::F(&p.stereo_spread, 0.0, 1.0),
             Selection::Freeze => Knob::B(&p.freeze),
-            Selection::PlaybackMode => Knob::U(&p.playback_mode, PLAYBACK_MODE_NAMES.len() as u32),
+            Selection::PlaybackMode => Knob::U(&p.playback_mode, mode_names(p.firmware.load(Ordering::Relaxed)).len() as u32),
+            Selection::Firmware => Knob::U(&p.firmware, FIRMWARE_NAMES.len() as u32),
+            Selection::Reverse => Knob::B(&p.reverse),
             // Trigger is an action (fired by knob 2's press, as in the
             // menu), InputLevel is never on the play view.
             Selection::Trigger | Selection::Input => Knob::None,
@@ -536,6 +580,13 @@ impl PlayHost for CloudsApp {
     }
     fn kit_stepped(&self, i: usize) -> bool {
         self.knob(i).stepped()
+    }
+    fn kit_steps(&self, i: usize) -> usize {
+        match CONTROLS[i % CONTROLS.len()].0 {
+            Selection::Firmware => FIRMWARE_NAMES.len(),
+            Selection::PlaybackMode => mode_names(self.params.firmware.load(Ordering::Relaxed)).len(),
+            _ => 0,
+        }
     }
     fn kit_edit(&mut self, i: usize, delta: i32) {
         self.edit(CONTROLS[i % CONTROLS.len()].0, delta);
@@ -595,10 +646,17 @@ impl App for CloudsApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
     }
     fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        // The firmware first: the saved Mode position is a fraction of that firmware's mode list.
+        if let Some(fw) = saved.iter().find(|p| p.label == "Firmware").and_then(|p| p.norm).filter(|v| v.is_finite()) {
+            self.params.firmware.store((fw.clamp(0.0, 1.0) * (FIRMWARE_NAMES.len() - 1) as f32).round() as u32, Ordering::Relaxed);
+        }
         crate::app::play_kit::restore_in(self, saved)
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
@@ -617,6 +675,9 @@ impl App for CloudsApp {
         self.kit.led_overlay(self)
     }
     fn needs_background_audio(&self) -> bool { self.params.input_levels.iter().any(|v| v.get() > 0.0) || self.params.ext_input_level.iter().any(|v| v.get() > 0.0) || self.params.freeze.load(Ordering::Relaxed) }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()
     }
@@ -628,7 +689,7 @@ impl App for CloudsApp {
     }
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
         if let Some(col) = self.play_column() {
-            let mode = self.params.playback_mode.load(Ordering::Relaxed) as usize % PLAYBACK_MODE_NAMES.len();
+            let mode = self.params.mode();
             let raw: Vec<f32> = self.params.monitor_history.lock().unwrap().iter().copied().collect();
             let trace = crate::app::resample_trace(&raw, 240);
             let (level, level_text) = crate::app::trace_level(&trace);
@@ -646,7 +707,7 @@ impl App for CloudsApp {
                 curve_hi: [-1.0, -1.0],
                 extras: Vec::new(),
                 kicker: "GRANULAR PROCESSOR".into(),
-                title: PLAYBACK_MODE_NAMES[mode].to_string(),
+                title: mode_names(self.params.firmware.load(Ordering::Relaxed))[mode].to_string(),
                 layer: col.layer,
                 trace,
                 tag_left: format!("{} GRAINS", self.params.grain_view.lock().unwrap().0),
@@ -805,7 +866,9 @@ impl AudioProcessor for CloudsProcessor {
         }
 
         let params = CloudsParams {
-            playback_mode: self.params.playback_mode.load(Ordering::Relaxed) as i32,
+            firmware: self.params.firmware.load(Ordering::Relaxed) as usize,
+            reverse: self.params.reverse.load(Ordering::Relaxed),
+            playback_mode: self.params.mode() as i32,
             position: (self.params.position.get() + self.params.ext_position.get()).clamp(0.0, 1.0),
             size: (self.params.size.get() + self.params.ext_size.get()).clamp(0.0, 1.0),
             pitch: (self.params.pitch.get() + self.params.ext_pitch.get()).clamp(-48.0, 48.0),
@@ -937,6 +1000,144 @@ mod tests {
         };
         let (quiet, struck) = (run(false), run(true));
         assert!(struck > quiet * 1.5 + 1e-9, "trig edges fire grains: {quiet} vs {struck}");
+    }
+
+    // --- Firmware: Stock / Parasite -------------------------------------------------------------------
+
+    fn firmware_row(app: &CloudsApp) -> Option<(String, crate::app::RowShape)> {
+        let rows = app.slint_rows();
+        let shapes = app.slint_row_shapes();
+        rows.iter().position(|(l, _, g)| !g && l == "Firmware").map(|i| (rows[i].1.clone(), shapes[i]))
+    }
+
+    #[test]
+    fn the_firmware_row_lists_stock_and_parasite_and_is_saved_with_the_patch() {
+        let mut app = new_app();
+        assert_eq!(firmware_row(&app), Some(("Stock".to_string(), crate::app::RowShape::Choice(0, 2))), "a Firmware row in the menu");
+        app.edit(Selection::Firmware, 1);
+        assert_eq!(firmware_row(&app), Some(("Parasite".to_string(), crate::app::RowShape::Choice(1, 2))));
+        app.edit(Selection::PlaybackMode, -1); // from Granular back round to the last mode
+        assert_eq!(app.leaf_value(Selection::PlaybackMode), "Resonestor");
+        let saved = app.instance_params();
+        assert!(saved.iter().any(|p| p.label == "Firmware" && p.norm == Some(1.0)), "the firmware is a saved parameter");
+        let mut copy = new_app();
+        copy.restore_params(&saved);
+        assert_eq!(copy.leaf_value(Selection::Firmware), "Parasite");
+        assert_eq!(copy.leaf_value(Selection::PlaybackMode), "Resonestor", "the mode comes back as the Parasite's mode, not a stock one");
+        // And through the adjust_setting path the launcher/node view use.
+        let mut third = new_app();
+        let idx = third.instrument_settings().iter().position(|s| s.label == "Firmware").unwrap();
+        third.adjust_setting(idx, 1);
+        assert_eq!(third.leaf_value(Selection::Firmware), "Parasite");
+        assert_eq!(third.instrument_settings()[idx].value, "Parasite", "the launcher detail panel and node view read this");
+    }
+
+    #[test]
+    fn oliverb_and_resonestor_exist_only_on_the_parasite() {
+        let mut app = new_app();
+        for _ in 0..4 { app.edit(Selection::PlaybackMode, 1); }
+        assert_eq!(app.params.mode(), 0, "stock Clouds has four modes and wraps");
+        app.edit(Selection::Firmware, 1);
+        for _ in 0..4 { app.edit(Selection::PlaybackMode, 1); }
+        assert_eq!(app.leaf_value(Selection::PlaybackMode), "Oliverb");
+        app.edit(Selection::PlaybackMode, 1);
+        assert_eq!(app.leaf_value(Selection::PlaybackMode), "Resonestor");
+        // Back to stock with a Parasite-only mode chosen: the mode reads as the last stock one, never out of range.
+        app.edit(Selection::Firmware, -1);
+        assert!(app.params.mode() < 4);
+    }
+
+    /// A processor fed a steady tone on bus input 0, plus the app to drive it.
+    fn tone_rig(setup: impl FnOnce(&mut CloudsApp)) -> (CloudsApp, Box<dyn AudioProcessor>, Arc<Mutex<Vec<f32>>>) {
+        let bus = Arc::new(AudioBus::new());
+        let src = bus.register("Src");
+        let mut app = CloudsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(6.0)), Arc::new(ModBus::new()), Arc::clone(&bus), Arc::new(MixerBus::new()));
+        app.params.input_levels[0].set(1.0);
+        app.params.dry_wet.set(1.0);
+        // Below 0.5 Density seeds grains on a steady clock (above it, by chance): the test hears grains every time.
+        app.params.density.set(0.3);
+        setup(&mut app);
+        let p = app.audio_processor().unwrap();
+        (app, p, src)
+    }
+
+    fn feed(src: &Arc<Mutex<Vec<f32>>>, block: usize) {
+        *src.lock().unwrap() = (0..512).map(|n| ((n + block * 512) as f32 * 0.09).sin() * 0.4).collect();
+    }
+
+    fn run_blocks(p: &mut Box<dyn AudioProcessor>, src: &Arc<Mutex<Vec<f32>>>, from: usize, n: usize, out: &mut Vec<f32>) {
+        let mut buf = vec![0.0f32; 1024];
+        for b in from..from + n {
+            feed(src, b);
+            p.process(&mut buf, 2, 48_000.0);
+            out.extend(buf.chunks(2).map(|f| f[0]));
+        }
+    }
+
+    fn energy(v: &[f32]) -> f32 {
+        v.iter().map(|x| x * x).sum::<f32>() / v.len().max(1) as f32
+    }
+
+    #[test]
+    fn the_parasite_runs_its_own_engine_not_the_stock_one() {
+        let play = |fw: u32, mode: u32| {
+            let (_app, mut p, src) = tone_rig(|a| {
+                a.params.firmware.store(fw, Ordering::Relaxed);
+                a.params.playback_mode.store(mode, Ordering::Relaxed);
+            });
+            let mut out = Vec::new();
+            run_blocks(&mut p, &src, 0, 120, &mut out);
+            out
+        };
+        let (stock, para) = (play(0, 0), play(1, 0));
+        let diff: f32 = stock.iter().zip(&para).map(|(a, b)| (a - b) * (a - b)).sum::<f32>() / stock.len() as f32;
+        assert!(energy(&para[20_000..]) > 1e-5 && energy(&stock[20_000..]) > 1e-5, "both sound: parasite {} stock {}", energy(&para[20_000..]), energy(&stock[20_000..]));
+        assert!(diff > 1e-5, "the Parasite's granular differs from stock's (diff energy {diff})");
+        // Resonestor is the Parasite's: a tuned resonator that rings with energy, where stock mode 3 is Spectral.
+        let reso = play(1, 5);
+        assert!(energy(&reso[20_000..]) > 1e-5, "Resonestor sounds");
+        let oliverb = play(1, 4);
+        assert!(energy(&oliverb[20_000..]) > 1e-5, "Oliverb sounds");
+        assert!(reso.iter().chain(oliverb.iter()).all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn switching_firmware_crossfades_without_a_click_in_either_direction() {
+        let max_step = |v: &[f32]| v.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        let (_steady_app, mut p, src) = tone_rig(|_| {});
+        let mut steady = Vec::new();
+        run_blocks(&mut p, &src, 0, 60, &mut steady);
+        let base = max_step(&steady[10_000..]);
+        // Drive the switch through the same shared params the menu edits.
+        let (app, mut p, src) = tone_rig(|_| {});
+        let mut out = Vec::new();
+        run_blocks(&mut p, &src, 0, 40, &mut out);
+        let before = out.len();
+        for (i, fw) in [1u32, 0, 1].into_iter().enumerate() {
+            app.params.firmware.store(fw, Ordering::Relaxed);
+            run_blocks(&mut p, &src, 40 + i * 20, 20, &mut out);
+        }
+        let around = max_step(&out[before.saturating_sub(64)..]);
+        assert!(out.iter().all(|v| v.is_finite()));
+        assert!(around <= base * 1.5 + 0.05, "no click across three switches: biggest step {around} vs steady {base}");
+    }
+
+    #[test]
+    fn switching_firmware_on_the_audio_thread_allocates_nothing() {
+        use crate::apps::studio::tests::alloc_guard;
+        let (app, mut p, src) = tone_rig(|_| {});
+        let mut buf = vec![0.0f32; 1024];
+        let mut block = |p: &mut Box<dyn AudioProcessor>, i: usize| {
+            feed(&src, i);
+            alloc_guard::count(|| p.process(&mut buf, 2, 48_000.0)).1
+        };
+        for i in 0..6 { block(&mut p, i); } // warm-up sizes the scratch
+        let mut calls = 0;
+        for i in 0..40 {
+            if i % 8 == 0 { app.params.firmware.store((i as u32 / 8) % 2, Ordering::Relaxed); }
+            calls += block(&mut p, 6 + i);
+        }
+        assert_eq!(calls, 0, "a firmware switch builds nothing: both engines were made with the processor");
     }
 
     #[test]

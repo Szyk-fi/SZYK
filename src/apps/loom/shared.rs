@@ -25,6 +25,8 @@ pub struct TrackShared {
     pub mod_a: AtomicI32,
     pub mod_b: AtomicI32,
     pub cur: AtomicI32,
+    /// How the Pattern CV input is read: 0 the range 0..1 spread over the 16 patterns, 1 V/Oct (a semitone is a pattern).
+    pub patmap: AtomicI32,
     /// Pattern the UI queued (-1 none); the engine takes it.
     pub req: AtomicI32,
     // Reported by the engine for the screen.
@@ -50,6 +52,7 @@ impl TrackShared {
             mod_a: AtomicI32::new(0),
             mod_b: AtomicI32::new(0),
             cur: AtomicI32::new(0),
+            patmap: AtomicI32::new(0),
             req: AtomicI32::new(-1),
             pos: AtomicI32::new(0),
             queued: AtomicI32::new(-1),

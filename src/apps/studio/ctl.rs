@@ -769,8 +769,14 @@ impl Studio {
         if names.is_empty() {
             return;
         }
-        let cur = self.p.tracks[t].rec_from.as_ref().and_then(|n| names.iter().position(|x| x == n)).unwrap_or(0) as i32;
-        let next = (cur + dir).rem_euclid(names.len() as i32) as usize;
+        // Nothing picked yet (or the picked source is gone): the first step in either direction lands on an end
+        // of the list, so "+" reaches Studio Live (the pads and a MIDI keyboard) at once instead of skipping it.
+        let cur = self.p.tracks[t].rec_from.as_ref().and_then(|n| names.iter().position(|x| x == n));
+        let next = match cur {
+            Some(c) => (c as i32 + dir).rem_euclid(names.len() as i32) as usize,
+            None if dir >= 0 => 0,
+            None => names.len() - 1,
+        };
         self.p.tracks[t].rec_from = Some(names[next].clone());
         self.dirty = true;
         self.sync_inputs(t);
@@ -1151,7 +1157,23 @@ impl Studio {
         }
     }
 
+    /// The FILE list: the projects on the card (newest first), then the autosave when there is one.
+    pub fn project_list(&self) -> Vec<String> {
+        let mut v = super::persist::list_projects();
+        if self.autosave.as_ref().is_some_and(|d| d.join("project.json").exists()) {
+            v.push(super::persist::AUTOSAVE_ENTRY.to_string());
+        }
+        v
+    }
+
     pub fn save_project(&mut self) -> bool {
+        if self.dir.is_none() {
+            // Not saved yet: never write over a project that is already on the card under this name.
+            let name = super::persist::unused_name(&super::persist::projects_root(), &self.p.name);
+            if name != self.p.name {
+                self.p.name = name;
+            }
+        }
         let dir = self.dir.clone().unwrap_or_else(|| super::persist::project_dir(&self.p.name));
         match super::persist::save(&self.p, &dir) {
             Ok(()) => {
@@ -1184,7 +1206,19 @@ impl Studio {
     }
 
     pub fn load_project(&mut self, name: &str) -> bool {
-        match super::persist::load(&super::persist::project_dir(name)) {
+        let restoring = name == super::persist::AUTOSAVE_ENTRY;
+        let src = if restoring {
+            match self.autosave.clone() {
+                Some(d) => d,
+                None => {
+                    self.status = "There is no autosave to restore".into();
+                    return false;
+                }
+            }
+        } else {
+            super::persist::project_dir(name)
+        };
+        match super::persist::load(&src) {
             Ok((p, missing)) => {
                 self.clock.stop();
                 self.p = p;
@@ -1193,11 +1227,12 @@ impl Studio {
                 self.arr_open = [None; TRACKS];
                 self.arr_rec = false;
                 self.auto_rec = false;
-                self.dir = Some(super::persist::project_dir(name));
+                // A restored autosave is not saved anywhere yet: SAVE puts it on the card under its name.
+                self.dir = if restoring { None } else { Some(src) };
                 self.sel = (0, 0);
                 self.sync_all();
-                self.dirty = false;
-                self.status = if missing > 0 { format!("Loaded {name} ({missing} sound files were missing)") } else { format!("Loaded {name}") };
+                self.dirty = restoring;
+                self.status = if restoring { "Restored the autosave. SAVE to keep it".to_string() } else if missing > 0 { format!("Loaded {name} ({missing} sound files were missing)") } else { format!("Loaded {name}") };
                 true
             }
             Err(e) => {
@@ -1239,12 +1274,14 @@ impl Studio {
             Render::Clip(t, s) => format!("clip_t{}_s{}.wav", t + 1, s + 1),
         };
         self.status = format!("Exporting {file}...");
+        let left_out = super::persist::note_tracks_left_out(&p, &what);
         self.export = Some(std::thread::spawn(move || {
             let frames = super::persist::render(&p, what, 48_000)?;
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let path = dir.join(&file);
             super::persist::write_wav_stereo(&path, &frames, 48_000)?;
-            Ok(format!("Exported {}", path.display()))
+            let note = if left_out.is_empty() { String::new() } else { format!(" (note track {} not in it: BOUNCE to audio first)", left_out.iter().map(|t| (t + 1).to_string()).collect::<Vec<_>>().join(", ")) };
+            Ok(format!("Exported {}{note}", path.display()))
         }));
     }
 

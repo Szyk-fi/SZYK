@@ -246,7 +246,7 @@ impl SingularityApp {
 
     fn group_leaves(&self, g: usize) -> Vec<Selection> {
         match g {
-            0 => (0..self.audio_bus.len().min(self.params.input_levels.len())).map(Selection::InputLevel).collect(),
+            0 => (0..self.audio_bus.len().min(self.params.input_levels.len())).filter(|&i| self.audio_bus.is_live(i)).map(Selection::InputLevel).collect(),
             _ => vec![Selection::Mode, Selection::Amount, Selection::Rate, Selection::Feedback, Selection::Mix],
         }
     }
@@ -282,7 +282,7 @@ impl SingularityApp {
 
     fn leaf_name(&self, sel: Selection) -> String {
         match sel {
-            Selection::InputLevel(i) => self.audio_bus.names().get(i).cloned().unwrap_or_else(|| format!("Input {}", i + 1)),
+            Selection::InputLevel(i) => { let n = self.audio_bus.source_name(i); if n == "none found" { format!("Input {}", i + 1) } else { n } }
             Selection::Mode => "Mode".into(),
             Selection::Amount => "Amount".into(),
             Selection::Rate => "Rate".into(),
@@ -487,6 +487,9 @@ impl App for SingularityApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
     }
@@ -509,6 +512,9 @@ impl App for SingularityApp {
         self.kit.led_overlay(self)
     }
     fn needs_background_audio(&self) -> bool { self.params.input_levels.iter().any(|v| v.get() > 0.0) || self.params.ext_input_level.iter().any(|v| v.get() > 0.0) }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()
     }

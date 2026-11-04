@@ -2,6 +2,8 @@ id = "braids"
 name = "Braids"
 category = "instrument"
 description = "The real Mutable Instruments Braids macro oscillator: 47 models from saws to physical models."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_symbols/logo/braids.svg"
 audio_outputs = ["Braids"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
@@ -23,3 +25,7 @@ mod_inputs = [
     "Braids: Trig",
     "Braids: Level",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Braids: Trig" = "trig"

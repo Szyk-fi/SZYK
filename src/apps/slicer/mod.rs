@@ -43,7 +43,7 @@ use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;
-use engine::{Clip, Engine, Ev, ModOut, Shared, GATES, PREVIEW};
+use engine::{Clip, Engine, Ev, ModOut, Shared, BANK_GATES, GATES, PREVIEW};
 use model::*;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering::*};
@@ -51,7 +51,8 @@ use std::sync::{Arc, Mutex};
 
 pub const NAME: &str = "Slicer";
 /// Longest clip, seconds.
-pub const MAX_CLIP_SECS: usize = 120;
+/// Longest clip, seconds (300 s of mono 48 kHz is 58 MB; a stereo file keeps both channels too).
+pub const MAX_CLIP_SECS: usize = 300;
 const BG: Rgb565 = Rgb565::new(0, 0, 0);
 const INKC: Rgb565 = Rgb565::new(31, 63, 31);
 const DIM: Rgb565 = Rgb565::new(14, 28, 14);
@@ -151,6 +152,7 @@ pub enum Row {
     Poly,
     Notes,
     Base,
+    Stereo,
     ClipSel,
     Source,
     Record,
@@ -163,14 +165,14 @@ pub fn rows_of(v: View) -> &'static [Row] {
     match v {
         View::Slice => &[SliceSel, Start, End, Cursor, Sens, MinLen, Zoom, Merge, Delete, PlayClip],
         View::Pads => &[Bank, PadSel, MapMode, Deal, ChipSel, AssignHere, ClearPad, ClearAll],
-        View::Tone => &[ToneMode, Reverse, Tune, Gain, Attack, Decay, Sustain, Release, Choke, Poly, Notes, Base],
+        View::Tone => &[ToneMode, Reverse, Tune, Gain, Attack, Decay, Sustain, Release, Choke, Poly, Notes, Base, Stereo],
         View::File => &[ClipSel, Source, Record, SetSel, SaveSet],
     }
 }
 
 /// Background work: decoding and analysing never run on the UI or audio thread.
 enum JobOut {
-    Loaded { path: PathBuf, data: Vec<f32>, track: Track, found: Option<Vec<Found>>, saved: Option<Box<Saved>> },
+    Loaded { path: PathBuf, data: Vec<f32>, stereo: Option<(Vec<f32>, Vec<f32>)>, track: Track, found: Option<Vec<Found>>, saved: Option<Box<Saved>> },
     Analysed { clip_id: u64, found: Vec<Found>, track: Track },
     Failed(String),
 }
@@ -232,6 +234,7 @@ impl SlicerApp {
         let jacks = ModuleJacks::register(&modbus, NAME, jack::ALL);
         let out = ModOut {
             gates: (1..=GATES).filter_map(|k| modbus.declare_source("slicer", &format!("{NAME}: Gate {k}"))).collect(),
+            bank_gates: (1..=BANK_GATES).filter_map(|k| modbus.declare_source("slicer", &format!("{NAME}: Bank {k} Gate"))).collect(),
             voct: modbus.declare_source("slicer", &format!("{NAME}: V/Oct Out")),
             env: modbus.declare_source("slicer", &format!("{NAME}: Env Out")),
             bus: Arc::clone(&modbus),
@@ -394,11 +397,11 @@ impl SlicerApp {
         let (p, params) = (path.to_path_buf(), self.params());
         self.sh.send(Ev::Kill, 0, 0.0);
         self.flash(format!("Loading {}", path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned())));
-        self.spawn("LOADING", move || match read_audio(&p) {
-            Ok(data) => {
+        self.spawn("LOADING", move || match read_audio_stereo(&p) {
+            Ok((data, stereo)) => {
                 let track = analysis::pitch_track(&data);
                 let found = detect.then(|| analysis::analyse_with(&data, &params, &track));
-                JobOut::Loaded { path: p, data, track, found, saved }
+                JobOut::Loaded { path: p, data, stereo, track, found, saved }
             }
             Err(e) => JobOut::Failed(e),
         });
@@ -438,8 +441,8 @@ impl SlicerApp {
                     self.flash(if n == 0 { "No notes found: try a higher sensitivity".to_string() } else { format!("{n} slices") });
                 }
             }
-            JobOut::Loaded { path, data, track, found, saved } => {
-                let clip = self.install_clip(data, Some(track));
+            JobOut::Loaded { path, data, stereo, track, found, saved } => {
+                let clip = self.install_clip_st(data, stereo, Some(track));
                 let name = path.file_stem().map_or("clip".to_string(), |n| n.to_string_lossy().into_owned());
                 self.clip_ref = Some(ClipRef { path: self.rel_path(&path), name, frames: clip.data.len(), digest: digest(&clip.data) });
                 self.set = SliceSet::default();
@@ -480,9 +483,13 @@ impl SlicerApp {
     }
 
     fn install_clip(&mut self, data: Vec<f32>, track: Option<Track>) -> Arc<Clip> {
+        self.install_clip_st(data, None, track)
+    }
+
+    fn install_clip_st(&mut self, data: Vec<f32>, stereo: Option<(Vec<f32>, Vec<f32>)>, track: Option<Track>) -> Arc<Clip> {
         self.next_id += 1;
         let id = CLIP_IDS.fetch_add(1, Relaxed) * 1000 + self.next_id;
-        let clip = Arc::new(Clip { id, data });
+        let clip = Arc::new(Clip { id, data, stereo });
         self.clip = Some(Arc::clone(&clip));
         self.track = track.map(Arc::new);
         self.sh.post_clip(Arc::clone(&clip));
@@ -568,7 +575,7 @@ impl SlicerApp {
 
     pub fn step_source(&mut self, d: i32) {
         if let Some(b) = &self.bus {
-            self.source = crate::audio_bus::cycle_source(self.source, d, b.len());
+            self.source = b.cycle(self.source, d);
         }
     }
 
@@ -895,6 +902,12 @@ impl SlicerApp {
         self.edited();
     }
 
+    pub fn toggle_stereo(&mut self) {
+        self.settings.stereo = !self.settings.stereo;
+        self.edited();
+        self.flash(if self.settings.stereo { "A stereo clip plays in stereo" } else { "A stereo clip plays as its mono mix" });
+    }
+
     pub fn step_base(&mut self, d: i32) {
         self.settings.base_note = (self.settings.base_note as i32 + d).clamp(0, 100) as u8;
         self.edited();
@@ -968,6 +981,7 @@ impl SlicerApp {
             Poly => "Polyphony",
             Notes => "Notes play",
             Base => "Lowest note",
+            Stereo => "Stereo clips",
             ClipSel => "Clip",
             Source => "Record from",
             Record => "Record",
@@ -1011,6 +1025,7 @@ impl SlicerApp {
             Poly => format!("{}", self.settings.poly),
             Notes => self.settings.note_mode.name().into(),
             Base => format!("{}", analysis::note_short(self.settings.base_note as f32)),
+            Stereo => if self.settings.stereo { "STEREO".into() } else { "MONO MIX".into() },
             ClipSel => self.library.get(self.lib_sel).map_or("none".into(), |p| self.lib_label(p)),
             Source => self.source_name(),
             Record => if self.recording() { "STOP".into() } else { "START".into() },
@@ -1064,6 +1079,7 @@ impl SlicerApp {
             Poly => self.step_poly(d),
             Notes => self.set_note_mode(self.settings.note_mode.step(d)),
             Base => self.step_base(d),
+            Stereo => self.toggle_stereo(),
             ClipSel => {
                 if !self.library.is_empty() {
                     self.lib_sel = (self.lib_sel as i32 + d).rem_euclid(self.library.len() as i32) as usize;
@@ -1242,28 +1258,97 @@ fn scan(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
     }
 }
 
-/// Decodes any supported file to mono at 48 kHz.
+/// Decodes any supported file to mono at 48 kHz (a stereo file is mixed down).
 pub fn read_audio(path: &Path) -> Result<Vec<f32>, String> {
+    read_audio_stereo(path).map(|(mono, _)| mono)
+}
+
+/// Decodes any supported file at 48 kHz: the mono mix the slices are cut on, and the left and right
+/// channels when the file really is stereo (identical channels count as mono).
+pub fn read_audio_stereo(path: &Path) -> Result<(Vec<f32>, Option<(Vec<f32>, Vec<f32>)>), String> {
     let clip = crate::apps::collection::decode::load(path)?;
-    let n = (clip.samples.len() as f64 * 48_000.0 / clip.rate as f64) as usize;
+    let len = clip.samples.len();
+    if len == 0 {
+        return Err("The file has no audio".into());
+    }
+    let n = (len as f64 * 48_000.0 / clip.rate as f64) as usize;
     if n > MAX_CLIP_SECS * 48_000 {
         return Err(format!("Choose audio no longer than {MAX_CLIP_SECS} seconds"));
     }
-    let last = clip.samples.len() - 1;
-    Ok((0..n)
+    let (l, r): (Vec<f32>, Vec<f32>) = (0..len).map(|i| { let f = clip.samples.at(i); (f[0], f[1]) }).unzip();
+    Ok(split_channels(&l, &r, clip.rate as f64))
+}
+
+/// Resamples two channels to 48 kHz and returns their mono mix, plus the channels when they differ.
+pub fn split_channels(l: &[f32], r: &[f32], rate: f64) -> (Vec<f32>, Option<(Vec<f32>, Vec<f32>)>) {
+    let same = l.iter().zip(r).all(|(a, b)| (a - b).abs() < 1e-6);
+    let lo = resample_48k(l, rate);
+    if same {
+        return (lo, None);
+    }
+    let ro = resample_48k(r, rate);
+    let mono = lo.iter().zip(&ro).map(|(a, b)| 0.5 * (a + b)).collect();
+    (mono, Some((lo, ro)))
+}
+
+/// Band-limited resampling to 48 kHz: a Hann-windowed sinc whose cutoff is the lower of the two Nyquists,
+/// so a 96 kHz or 192 kHz file does not alias and an 8 to 44.1 kHz one is not imaged.
+pub fn resample_48k(x: &[f32], rate: f64) -> Vec<f32> {
+    if (rate - 48_000.0).abs() < 0.5 || x.is_empty() {
+        return x.to_vec();
+    }
+    let ratio = rate / 48_000.0;
+    let n = (x.len() as f64 / ratio) as usize;
+    let scale = ratio.max(1.0);
+    let half = (12.0 * scale).ceil() as isize;
+    let last = x.len() as isize - 1;
+    (0..n)
         .map(|i| {
-            let pos = i as f64 * clip.rate as f64 / 48_000.0;
-            let j = pos as usize;
-            let f = pos.fract() as f32;
-            let a = clip.samples.at(j.min(last));
-            let b = clip.samples.at((j + 1).min(last));
-            let (a, b) = ((a[0] + a[1]) * 0.5, (b[0] + b[1]) * 0.5);
-            a + (b - a) * f
+            let pos = i as f64 * ratio;
+            let c = pos.floor() as isize;
+            let mut acc = 0.0f64;
+            let mut norm = 0.0f64;
+            for j in (c - half + 1)..=(c + half) {
+                let d = (j as f64 - pos) / scale;
+                let w = 0.5 + 0.5 * (std::f64::consts::PI * (j as f64 - pos) / (half as f64 + 1.0)).cos();
+                let k = if d.abs() < 1e-9 { 1.0 } else { (std::f64::consts::PI * d).sin() / (std::f64::consts::PI * d) } * w;
+                acc += x[j.clamp(0, last) as usize] as f64 * k;
+                norm += k;
+            }
+            (acc / norm.max(1e-9)) as f32
         })
-        .collect())
+        .collect()
 }
 
 impl App for SlicerApp {
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        let s = &self.settings;
+        vec![
+            crate::app::Param { label: "Sensitivity".into(), value: self.p_text(P::Sens), norm: Some(self.p_norm(P::Sens)) },
+            crate::app::Param { label: "Minimum length".into(), value: self.p_text(P::MinLen), norm: Some(self.p_norm(P::MinLen)) },
+            crate::app::Param { label: "Polyphony".into(), value: s.poly.to_string(), norm: Some((s.poly as f32 - 1.0) / (engine::VOICES as f32 - 1.0)) },
+            crate::app::Param { label: "Lowest note".into(), value: s.base_note.to_string(), norm: Some(s.base_note as f32 / 100.0) },
+        ]
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        for p in saved {
+            let Some(n) = p.norm.filter(|n| n.is_finite()).map(|n| n.clamp(0.0, 1.0)) else { continue };
+            match p.label.as_str() {
+                "Sensitivity" => {
+                    let (lo, hi) = self.p_range(P::Sens);
+                    self.settings.sensitivity = lo + n * (hi - lo);
+                }
+                "Minimum length" => {
+                    let (lo, hi) = self.p_range(P::MinLen);
+                    self.settings.min_len_ms = (lo + n * (hi - lo)).round();
+                }
+                "Polyphony" => self.settings.poly = (1.0 + n * (engine::VOICES as f32 - 1.0)).round() as usize,
+                "Lowest note" => self.settings.base_note = (n * 100.0).round() as u8,
+                _ => {}
+            }
+        }
+        self.edited();
+    }
     fn needs_background_audio(&self) -> bool {
         self.sh.active.load(Relaxed) > 0 || self.recording()
     }
@@ -1382,7 +1467,7 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let sd = crate::apps::sd_browser::sd_root().join("samples");
     let media = std::env::var_os("PORTAMAX_MEDIA_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("media"));
-    let paths = Paths { libs: vec![sd, root.join("samples"), media], saves: (!cfg!(test)).then(|| root.join("saves/slicer")) };
+    let paths = Paths { libs: vec![sd, root.join("samples"), media], saves: (!cfg!(test)).then(|| root.join(format!("saves/{}", crate::util::instance::save_key("slicer")))) };
     Box::new(SlicerApp::new(ctx.try_get(), ctx.get(), ctx.get(), ctx.try_get(), paths))
 }
 

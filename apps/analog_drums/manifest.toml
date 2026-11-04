@@ -97,3 +97,23 @@ mod_outputs = [
     "Analog Drums: Step Clock",
     "Analog Drums: Accent Step",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Analog Drums: BD Gate" = "gate"
+"Analog Drums: SD Gate" = "gate"
+"Analog Drums: LT Gate" = "gate"
+"Analog Drums: MT Gate" = "gate"
+"Analog Drums: HT Gate" = "gate"
+"Analog Drums: RS Gate" = "gate"
+"Analog Drums: CP Gate" = "gate"
+"Analog Drums: CH Gate" = "gate"
+"Analog Drums: OH Gate" = "gate"
+"Analog Drums: CY Gate" = "gate"
+"Analog Drums: RD Gate" = "gate"
+"Analog Drums: CB Gate" = "gate"
+"Analog Drums: CL Gate" = "gate"
+"Analog Drums: MA Gate" = "gate"
+"Analog Drums: CG Gate" = "gate"
+"Analog Drums: TB Gate" = "gate"
+"Analog Drums: Step Clock" = "gate"

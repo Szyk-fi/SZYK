@@ -1,7 +1,7 @@
 //! Shared-bus signal analysis, with an explicit internal demonstration source.
 use crate::app::{App, Input};
 use crate::audio::AudioProcessor;
-use crate::audio_bus::{AudioBus,NO_SOURCE,cycle_source};
+use crate::audio_bus::{AudioBus,NO_SOURCE};
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
 use crate::paramlist::ParamList;
 use crate::util::{note_name, AtomicF32};
@@ -235,7 +235,7 @@ impl App for AnalyzerApp {
                     let next = (cur + input.knob2).rem_euclid(DEMO_NAMES.len() as i32);
                     self.shared.demo_kind.store(next as u32, Ordering::Relaxed);
                 }
-                Selection::Source => {let mut next=cycle_source(self.shared.source.load(Ordering::Relaxed),input.knob2,self.bus.len());while self.bus.source_name(next)=="Analyzer" || self.bus.source_name(next)=="Visualizer" {next=cycle_source(next,input.knob2.signum(),self.bus.len());}self.shared.source.store(next,Ordering::Relaxed);},
+                Selection::Source => {let mut next=self.bus.cycle(self.shared.source.load(Ordering::Relaxed), input.knob2);while self.bus.source_name(next)=="Analyzer" || self.bus.source_name(next)=="Visualizer" {next=self.bus.cycle(next, input.knob2.signum());}self.shared.source.store(next,Ordering::Relaxed);},
                 Selection::Monitor => self.set_monitor(input.knob2>0),
                 Selection::Frequency => {
                     let next = (self.shared.frequency.get() * 1.05f32.powi(input.knob2)).clamp(20.0, 8000.0);

@@ -14,3 +14,7 @@ mod_inputs = [
     "Dexed: Mod",
     "Dexed: Pressure",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Dexed: Trig" = "trig"

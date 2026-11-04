@@ -640,7 +640,39 @@ impl Project {
         p.bpm = p.bpm.clamp(30.0, 300.0);
         p.beats_per_bar = p.beats_per_bar.clamp(1, 12);
         p.beat_unit = if p.beat_unit == 8 { 8 } else { 4 };
+        p.sanitize();
         Ok(p)
+    }
+    /// Pulls every loaded setting into the range its control can reach, so a hand-edited or damaged file
+    /// cannot ask for a multi-gigabyte take buffer, a delay longer than the engine's, or a loop that ends
+    /// before it starts.
+    fn sanitize(&mut self) {
+        let unit = |v: f32, hi: f32, dflt: f32| if v.is_finite() { v.clamp(0.0, hi) } else { dflt };
+        // The signature stepper's own range: 2-7 over 4, 2-12 over 8.
+        self.beats_per_bar = self.beats_per_bar.clamp(2, if self.beat_unit == 8 { 12 } else { 7 });
+        if ![0, 1, 2, 4, 8].contains(&self.rec_bars) {
+            self.rec_bars = 2;
+        }
+        self.master = unit(self.master, 1.5, 0.9);
+        self.reverb_size = unit(self.reverb_size, 1.0, 0.6);
+        self.reverb_level = unit(self.reverb_level, 1.0, 1.0);
+        self.delay_fb = unit(self.delay_fb, 0.95, 0.4);
+        self.delay_level = unit(self.delay_level, 1.0, 1.0);
+        self.delay_beats = if self.delay_beats.is_finite() { self.delay_beats.clamp(0.25, 4.0) } else { 0.75 };
+        if !(self.loop_a.is_finite() && self.loop_b.is_finite()) || self.loop_a < 0.0 {
+            self.loop_a = 0.0;
+            self.loop_b = 16.0;
+        }
+        if self.loop_b < self.loop_a + self.bar() {
+            self.loop_b = self.loop_a + self.bar();
+        }
+        for t in &mut self.tracks {
+            t.vol = unit(t.vol, 1.5, 0.85);
+            t.send_a = unit(t.send_a, 1.0, 0.0);
+            t.send_b = unit(t.send_b, 1.0, 0.0);
+            t.pan = if t.pan.is_finite() { t.pan.clamp(-1.0, 1.0) } else { 0.0 };
+            t.name = t.name.chars().take(12).collect();
+        }
     }
     /// Every audio clip's data id, slots and arrangement.
     pub fn audio_ids(&self) -> Vec<u32> {

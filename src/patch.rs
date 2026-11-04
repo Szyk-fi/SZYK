@@ -89,10 +89,15 @@ pub fn owner_of(name: &str) -> String {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Link {
     Notes { from: String, to: String },
-    Audio { from: String, to: String },
+    /// `port` is the input of `to` it enters (0 unless the app has several: Warps 0 carrier, 1 modulator).
+    Audio { from: String, to: String, #[serde(default, skip_serializing_if = "is_zero")] port: usize },
     /// Several `Mod` links may share one `target`: they stack (the dial moves by
     /// their sum), each with its own depth and its own direction (`invert`).
     Mod { source: String, target: String, depth: f32, #[serde(default)] lane: usize, #[serde(default)] invert: bool },
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 impl Link {
@@ -288,8 +293,13 @@ impl Patch {
         }
         match &mut link {
             Link::Notes { from, to } => {
-                let (Some(f), Some(_)) = (index(from), index(to)) else { return Err("an app is not on this device".into()) };
-                let slot = w.notes.instrument_index(to).ok_or_else(|| format!("{to} does not take notes"))?;
+                // `to` is an app, a copy, or a device on the note bus (a "MIDI Out: ..." port): anything with an inbox.
+                let Some(f) = index(from) else { return Err("an app is not on this device".into()) };
+                let Some(slot) = w.notes.instrument_index(to) else {
+                    return Err(if index(to).is_some() { format!("{to} does not take notes") } else { "an app is not on this device".into() });
+                };
+                let to_is_app = index(to).is_some();
+                let is_pads = from == crate::apps::pads::NAME;
                 // Build first: a source without its own voices resets its route the first time it is built.
                 apps[f].1.on_enter();
                 apps[f].1.on_exit();
@@ -297,7 +307,23 @@ impl Patch {
                 let mut routed = false;
                 for (name, owner, route) in w.notes.sources() {
                     if owner == id || name == *from || name.starts_with(&format!("{from} ")) {
-                        route.store(slot, Ordering::Relaxed);
+                        if is_pads {
+                            // The pads play several instruments: the first app is the route (its pad layout, as
+                            // before); every other cable (a second copy, a MIDI Out) is fanned out.
+                            let cur = route.load(Ordering::Relaxed);
+                            let fan = w.notes.fan_of(&name);
+                            if cur == slot {
+                            } else if (cur == crate::note_bus::INTERNAL || cur == crate::note_bus::NONE) && to_is_app {
+                                route.store(slot, Ordering::Relaxed);
+                                if let Some(fan) = &fan {
+                                    fan.remove(slot);
+                                }
+                            } else if !fan.is_some_and(|f| f.add(slot)) {
+                                return Err(format!("{from} already plays {} instruments", crate::note_bus::FAN_MAX + 1));
+                            }
+                        } else {
+                            route.store(slot, Ordering::Relaxed);
+                        }
                         routed = true;
                     }
                 }
@@ -308,7 +334,7 @@ impl Patch {
                     apps[f].1.toggle_running();
                 }
             }
-            Link::Audio { from, to } => {
+            Link::Audio { from, to, port } => {
                 let (Some(f), Some(t)) = (index(from), index(to)) else { return Err("an app is not on this device".into()) };
                 // Build the source first: a source that was never opened has no Mixer channel to mute yet,
                 // and would then play twice (in the Mixer and through the effect).
@@ -317,7 +343,7 @@ impl Patch {
                 let src = audio_index(&w.audio, from).ok_or_else(|| format!("{from} has no audio output"))?;
                 apps[t].1.on_enter();
                 apps[t].1.on_exit();
-                if !apps[t].1.set_audio_input(0, Some(src)) {
+                if !apps[t].1.set_audio_input(*port, Some(src)) {
                     return Err(format!("{to} cannot take an input"));
                 }
                 // The effect is an insert: the source goes quiet in the mixer.
@@ -364,8 +390,9 @@ impl Patch {
         // The buses hold one route per note source and one input per effect, so a new
         // cable replaces the one it took over (the device already did; the map must say so).
         let clash: Vec<usize> = self.links.iter().enumerate().filter(|(_, o)| match (&link, &**o) {
-            (Link::Notes { from, .. }, Link::Notes { from: f, .. }) => from == f,
-            (Link::Audio { to, .. }, Link::Audio { to: t, .. }) => to == t,
+            // One route per source, except the Pads node: it plays every instrument it is cabled to.
+            (Link::Notes { from, to }, Link::Notes { from: f, to: t }) => from == f && (from != crate::apps::pads::NAME || to == t),
+            (Link::Audio { to, port, .. }, Link::Audio { to: t, port: q, .. }) => to == t && port == q,
             _ => false,
         }).map(|(i, _)| i).collect();
         for i in clash.into_iter().rev() {
@@ -432,8 +459,18 @@ impl Patch {
         let built: std::collections::HashSet<String> = apps.iter().map(|(n, _)| n.clone()).collect();
         let waiting = |l: &Link, boxes: &[PBox]| [l.from_app(), l.to_app()].iter().any(|a| boxes.iter().any(|b| b.copy_of.is_some() && b.app == *a) && !built.contains(a));
         let mut deferred = Vec::new();
-        for l in links {
+        for mut l in links {
             if waiting(&l, &self.boxes) {
+                deferred.push(l);
+                continue;
+            }
+            // A cable that names an app this device does not have (uninstalled, or from another build) is DORMANT:
+            // it stays in the patch (greyed on the map, written back on save) and is made true the next time
+            // the app is here. Dropping it would lose it for good with the next save.
+            if Self::dormant_in(&l, &built, w) {
+                if let Link::Mod { lane, .. } = &mut l {
+                    *lane = usize::MAX;
+                }
                 deferred.push(l);
                 continue;
             }
@@ -451,10 +488,24 @@ impl Patch {
                 level.set(0.0);
             }
         }
+        for m in self.missing_apps(apps, w) {
+            problems.push(format!("{m} is not installed: its cables wait for it"));
+        }
         if self.pads_cut && !self.links.iter().any(|l| matches!(l, Link::Notes { from, .. } if from == crate::apps::pads::NAME)) {
             release_link(&Link::Notes { from: crate::apps::pads::NAME.into(), to: String::new() }, &self.links, apps, w);
         }
         problems
+    }
+
+    /// True when the cable names an app that is not among `built` (the apps this device has).
+    pub fn dormant_in(l: &Link, built: &std::collections::HashSet<String>, w: &Wiring) -> bool {
+        let present = |n: &str| built.contains(n) || w.notes.instrument_index(n).is_some();
+        !present(&l.from_app()) || !present(&l.to_app())
+    }
+
+    /// The apps a box of this patch names that this device does not have (shown as "missing app").
+    pub fn missing_apps(&self, apps: &[(String, Box<dyn App>)], w: &Wiring) -> Vec<String> {
+        self.boxes.iter().filter(|b| b.copy_of.is_none() && !apps.iter().any(|(n, _)| *n == b.app) && w.notes.instrument_index(&b.app).is_none()).map(|b| b.app.clone()).collect()
     }
 
     /// True for a patch that is only what an older build made on its own and
@@ -481,6 +532,16 @@ impl Patch {
     /// characters), coordinates are finite and inside the world, an app is on the map
     /// once, cables that name an app that is not on the map or repeat another are
     /// dropped, mod depths are 0..1 and no dial carries more than `MAX_STACK` sources.
+    /// Applies the saved settings of the installed (non-copy) boxes to the running apps. Copies
+    /// are restored by `Host::sync`; this is the same thing for the apps every rig has.
+    pub fn apply_params(&self, apps: &mut [(String, Box<dyn App>)]) {
+        for b in self.boxes.iter().filter(|b| b.copy_of.is_none() && !b.params.is_empty()) {
+            if let Some((_, app)) = apps.iter_mut().find(|(n, _)| *n == b.app) {
+                app.restore_params(&b.params);
+            }
+        }
+    }
+
     pub fn sanitize(&mut self) {
         self.name = self.name.chars().filter(|c| !c.is_control()).take(NAME_MAX).collect::<String>().trim().to_string();
         if self.name.is_empty() {
@@ -492,7 +553,14 @@ impl Patch {
         let (mut per_app, mut total) = (std::collections::HashMap::<String, usize>::new(), 0usize);
         self.boxes.retain_mut(|b| {
             let Some(base) = b.copy_of.clone() else {
-                b.params.clear();
+                // An installed app has no instance name to rebuild, but the patch may still carry
+                // the few settings it wants (a Marbles jitter, a Pam's tempo): applied on open.
+                b.params.truncate(MAX_PARAMS);
+                for p in b.params.iter_mut() {
+                    p.label = p.label.chars().take(PARAM_TEXT_MAX).collect();
+                    p.value = p.value.chars().take(PARAM_TEXT_MAX).collect();
+                    p.norm = p.norm.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0));
+                }
                 return true;
             };
             let ok = crate::instances::number_of(&base, &b.app).is_some() && total < crate::instances::MAX_TOTAL && {
@@ -529,7 +597,7 @@ impl Patch {
             let key = match &l {
                 Link::Mod { source, target, .. } => ("mod", source.clone(), target.clone()),
                 Link::Notes { from, to } => ("notes", from.clone(), to.clone()),
-                Link::Audio { from, to } => ("audio", from.clone(), to.clone()),
+                Link::Audio { from, to, port } => ("audio", from.clone(), format!("{to}#{port}")),
             };
             if !keys.insert(key) {
                 continue;
@@ -572,9 +640,9 @@ impl Patch {
 /// source still feeding an effect is not un-muted by mistake.
 pub fn release_link(link: &Link, others: &[Link], apps: &mut [(String, Box<dyn App>)], w: &Wiring) {
     match link {
-        Link::Audio { from, to } => {
+        Link::Audio { from, to, port } => {
             if let Some(i) = apps.iter().position(|(n, _)| n == to) {
-                apps[i].1.set_audio_input(0, None);
+                apps[i].1.set_audio_input(*port, None);
             }
             let still_inserted = others.iter().any(|l| matches!(l, Link::Audio { from: f, .. } if f == from));
             if !still_inserted {
@@ -596,10 +664,28 @@ pub fn release_link(link: &Link, others: &[Link], apps: &mut [(String, Box<dyn A
             }
             let _ = others;
         }
-        Link::Notes { from, .. } => {
+        Link::Notes { from, to } => {
+            let slot = w.notes.instrument_index(to);
             for (name, _owner, route) in w.notes.sources() {
                 if name == *from || name.starts_with(&format!("{from} ")) {
-                    route.store(crate::note_bus::NONE, Ordering::Relaxed);
+                    if *from == crate::apps::pads::NAME && !to.is_empty() {
+                        // One cable of several: only the instrument it named lets go.
+                        if let Some(slot) = slot {
+                            if route.load(Ordering::Relaxed) == slot {
+                                route.store(crate::note_bus::NONE, Ordering::Relaxed);
+                            }
+                            if let Some(fan) = w.notes.fan_of(&name) {
+                                fan.remove(slot);
+                            }
+                        }
+                    } else {
+                        route.store(crate::note_bus::NONE, Ordering::Relaxed);
+                        if *from == crate::apps::pads::NAME {
+                            if let Some(fan) = w.notes.fan_of(&name) {
+                                fan.clear();
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -769,7 +855,7 @@ mod tests {
         p.add("Marbles");
         assert_eq!(p.boxes.len(), 2);
         p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into() });
+        p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 });
         let gone = p.remove("Marbles");
         assert_eq!(gone.len(), 1);
         assert_eq!(p.links.len(), 1);

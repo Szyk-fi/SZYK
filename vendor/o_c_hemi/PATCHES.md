@@ -21,3 +21,4 @@ APP_HEMISPHERE.ino OC_scales.h OC_strings.h braids_quantizer.h OC_patterns.h`.
 - `fw/HEM_LoFiPCM.ino` (`DrawWaveform`): the centring of the playhead tested `head < 0` instead of `pos < 0`, so
   with the head near the start `pcm[pos]` read up to 120 bytes before the buffer. Harmless on the Teensy, a
   SIGSEGV on the host (found by stepping through every applet). Same fix as Phazerville's `DrLoFi.h`.
+- `fw/APP_HEMISPHERE.ino` (`SetApplet`): holds `OcHostIsrGuard`, as in Phazerville (see `vendor/o_c/PATCHES.md`, thread safety of the host core).

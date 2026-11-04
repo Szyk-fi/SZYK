@@ -138,12 +138,21 @@ pub struct Entry {
 }
 
 pub fn user_dir() -> PathBuf {
-    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves/atlas/presets"))
+    user_dir_for("atlas")
+}
+
+/// The user presets of the original (`atlas`) or of copy N (`atlas-N`).
+pub fn user_dir_for(key: &str) -> PathBuf {
+    PathBuf::from(format!("{}/saves/{key}/presets", env!("CARGO_MANIFEST_DIR")))
 }
 
 /// Factory presets first, then saved ones (by name). Unreadable files are
 /// skipped rather than failing the whole library.
 pub fn scan() -> Vec<Entry> {
+    scan_in(&user_dir())
+}
+
+pub fn scan_in(user: &std::path::Path) -> Vec<Entry> {
     let mut out: Vec<Entry> = FACTORY
         .iter()
         .enumerate()
@@ -152,7 +161,7 @@ pub fn scan() -> Vec<Entry> {
             Some(Entry { name: p.name, category: p.category, source: Source::Factory(i) })
         })
         .collect();
-    let mut files: Vec<Entry> = std::fs::read_dir(user_dir())
+    let mut files: Vec<Entry> = std::fs::read_dir(user)
         .into_iter()
         .flatten()
         .flatten()
@@ -539,6 +548,8 @@ pub struct AtlasApp {
     kit: PlayKit,
     list: ParamList,
     library: Vec<Entry>,
+    /// Where this instance saves presets (`saves/atlas/presets`, `saves/atlas-2/presets` for copy 2).
+    user_dir: PathBuf,
     preset: usize,
     patch: Patch,
     maps: Vec<ParamMap>,
@@ -557,7 +568,7 @@ pub struct AtlasApp {
 
 impl AtlasApp {
     pub fn new(sensitivity: Arc<AtomicF32>, nav: Arc<AtomicF32>, modbus: Arc<ModBus>, audio_bus: Arc<AudioBus>, mixer_bus: Arc<MixerBus>) -> Self {
-        Self::build(APP_NAME, "atlas", scan(), sensitivity, nav, modbus, audio_bus, mixer_bus)
+        Self::build(APP_NAME, "atlas", scan_in(&user_dir_for(&crate::util::instance::save_key("atlas"))), sensitivity, nav, modbus, audio_bus, mixer_bus)
     }
 
     /// A cartridge: one patch file as its own app, under its own name
@@ -582,6 +593,7 @@ impl AtlasApp {
             kit: PlayKit::new(cfg, !cfg!(test)),
             list: ParamList::new(),
             library,
+            user_dir: user_dir_for(&crate::util::instance::save_key("atlas")),
             preset: 0,
             patch: Patch::from_json(FACTORY[0].1).expect("factory preset parses"),
             maps: Vec::new(),
@@ -752,7 +764,7 @@ impl AtlasApp {
 
     fn save(&mut self) {
         let p = self.current_patch();
-        let dir = user_dir();
+        let dir = self.user_dir.clone();
         let res = std::fs::create_dir_all(&dir).map_err(|e| e.to_string()).and_then(|_| {
             let base = slug(&p.name);
             let mut path = dir.join(format!("{base}.json"));
@@ -766,7 +778,7 @@ impl AtlasApp {
         match res {
             Ok(path) => {
                 if self.kit.cfg.app_id == "atlas" {
-                    self.library = scan();
+                    self.library = scan_in(&self.user_dir);
                 }
                 if let Some(i) = self.library.iter().position(|e| matches!(&e.source, Source::File(f) if *f == path)) {
                     self.preset = i;
@@ -1257,6 +1269,9 @@ impl App for AtlasApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
     }
@@ -1365,6 +1380,35 @@ impl App for AtlasApp {
         Text::new(&format!("{} / {}  ·  cpu {:.0}%", self.s.active_voices.load(Ordering::Relaxed), self.value(C_VOICES), self.s.load.get() * 100.0), Point::new(x, 318), small).draw(f).ok();
         let foot = if self.status.is_empty() { "pads: play   L/R: macros   U/D: preset   R1: menu" } else { self.status.as_str() };
         Text::new(foot, Point::new(16, 340), small).draw(f).ok();
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape as S;
+        self.rows()
+            .into_iter()
+            .map(|row| match row {
+                Row::Header(_) | Row::PageHeader(_) => S::Group,
+                Row::Preset => S::choice(self.preset, self.library.len()),
+                Row::Depth => S::choice(self.depth, DEPTHS.len()),
+                Row::Macro(k) => S::Slider(self.s.macros[k].get().clamp(0.0, 1.0)),
+                Row::Morph => S::Slider(self.s.morph.get().clamp(0.0, 1.0)),
+                Row::Builtin(b) => {
+                    let (spec, v) = (bspec(b), self.s.b(b));
+                    if matches!(b, B::Voices | B::Scale) {
+                        S::choice((v.round() - spec.min).max(0.0) as usize, (spec.max - spec.min) as usize + 1)
+                    } else if spec.step == 0.0 && spec.min > 0.0 {
+                        // times are edited in proportional steps, so the bar is the same scale
+                        S::Slider(((v / spec.min).ln() / (spec.max / spec.min).ln()).clamp(0.0, 1.0))
+                    } else {
+                        S::slider(v, spec.min, spec.max)
+                    }
+                }
+                Row::Param(i) if i < self.n_params() => match self.maps[i].steps() {
+                    Some(n) if n >= 2 => S::choice((self.s.norm(i) * (n - 1) as f32).round() as usize, n),
+                    _ => S::Slider(self.s.norm(i).clamp(0.0, 1.0)),
+                },
+                _ => S::Plain,
+            })
+            .collect()
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows().into_iter().map(|r| self.row_text(r)).collect()

@@ -1,0 +1,32 @@
+id = "veils"
+name = "Veils"
+module = "mi_analog"
+category = "utility"
+description = "The Mutable Instruments Veils quad VCA: four voltage-controlled amplifiers with linear to exponential response, outputs summed down the chain (modelled from its published behaviour)."
+icon = "mi_symbols/logo/veils_original.svg"
+audio_outputs = ["Veils", "Veils: Out 1", "Veils: Out 2", "Veils: Out 3", "Veils: Out 4"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Veils Level",
+    "Veils: Gain 1",
+    "Veils: Gain 2",
+    "Veils: Gain 3",
+    "Veils: Gain 4",
+    "Veils: Response 1",
+    "Veils: Response 2",
+    "Veils: Response 3",
+    "Veils: Response 4",
+    "Veils: Monitor",
+    "Veils: CV 1",
+    "Veils: CV 2",
+    "Veils: CV 3",
+    "Veils: CV 4",
+    "Veils: Level",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Veils: Out 1",
+    "Veils: Out 2",
+    "Veils: Out 3",
+    "Veils: Out 4",
+]

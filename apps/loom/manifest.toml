@@ -73,6 +73,22 @@ mod_inputs = [
     "Loom T14: Mute",
     "Loom T15: Mute",
     "Loom T16: Mute",
+    "Loom T1: Pattern",
+    "Loom T2: Pattern",
+    "Loom T3: Pattern",
+    "Loom T4: Pattern",
+    "Loom T5: Pattern",
+    "Loom T6: Pattern",
+    "Loom T7: Pattern",
+    "Loom T8: Pattern",
+    "Loom T9: Pattern",
+    "Loom T10: Pattern",
+    "Loom T11: Pattern",
+    "Loom T12: Pattern",
+    "Loom T13: Pattern",
+    "Loom T14: Pattern",
+    "Loom T15: Pattern",
+    "Loom T16: Pattern",
     "Loom: Reset",
     "Loom: Clock",
     "Loom: Fill",
@@ -192,3 +208,67 @@ mod_outputs = [
     "Loom: LFO 3",
     "Loom: LFO 4",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Loom T1: Trig" = "trig"
+"Loom T2: Trig" = "trig"
+"Loom T3: Trig" = "trig"
+"Loom T4: Trig" = "trig"
+"Loom T5: Trig" = "trig"
+"Loom T6: Trig" = "trig"
+"Loom T7: Trig" = "trig"
+"Loom T8: Trig" = "trig"
+"Loom T9: Trig" = "trig"
+"Loom T10: Trig" = "trig"
+"Loom T11: Trig" = "trig"
+"Loom T12: Trig" = "trig"
+"Loom T13: Trig" = "trig"
+"Loom T14: Trig" = "trig"
+"Loom T15: Trig" = "trig"
+"Loom T16: Trig" = "trig"
+"Loom: Reset" = "gate"
+"Loom: Clock" = "gate"
+"Loom T1: Gate" = "gate"
+"Loom T1: Trig Out" = "trig"
+"Loom T2: Gate" = "gate"
+"Loom T2: Trig Out" = "trig"
+"Loom T3: Gate" = "gate"
+"Loom T3: Trig Out" = "trig"
+"Loom T4: Gate" = "gate"
+"Loom T4: Trig Out" = "trig"
+"Loom T5: Gate" = "gate"
+"Loom T5: Trig Out" = "trig"
+"Loom T6: Gate" = "gate"
+"Loom T6: Trig Out" = "trig"
+"Loom T7: Gate" = "gate"
+"Loom T7: Trig Out" = "trig"
+"Loom T8: Gate" = "gate"
+"Loom T8: Trig Out" = "trig"
+"Loom T9: Gate" = "gate"
+"Loom T9: Trig Out" = "trig"
+"Loom T10: Gate" = "gate"
+"Loom T10: Trig Out" = "trig"
+"Loom T11: Gate" = "gate"
+"Loom T11: Trig Out" = "trig"
+"Loom T12: Gate" = "gate"
+"Loom T12: Trig Out" = "trig"
+"Loom T13: Gate" = "gate"
+"Loom T13: Trig Out" = "trig"
+"Loom T14: Gate" = "gate"
+"Loom T14: Trig Out" = "trig"
+"Loom T15: Gate" = "gate"
+"Loom T15: Trig Out" = "trig"
+"Loom T16: Gate" = "gate"
+"Loom T16: Trig Out" = "trig"
+"Loom: Step Clock" = "gate"
+"Loom: Bar Clock" = "gate"
+"Loom: Section Clock" = "gate"
+"Loom: Drum BD Trig" = "trig"
+"Loom: Drum SD Trig" = "trig"
+"Loom: Drum CH Trig" = "trig"
+"Loom: Drum OH Trig" = "trig"
+"Loom: Drum LT Trig" = "trig"
+"Loom: Drum MT Trig" = "trig"
+"Loom: Drum CY Trig" = "trig"
+"Loom: Drum CP Trig" = "trig"

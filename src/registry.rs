@@ -323,7 +323,7 @@ pub(crate) mod manifest_contract_tests {
         let slot = w.notes.instrument_index("Plaits").unwrap();
         assert!(w.notes.sources().iter().any(|(n, _, r)| n.starts_with("Marbles") && r.load(std::sync::atomic::Ordering::Relaxed) == slot), "Marbles plays Plaits");
 
-        p.link(Link::Audio { from: "Plaits".into(), to: "Clouds".into() }, &mut apps, &roles, &w).expect("audio");
+        p.link(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 }, &mut apps, &roles, &w).expect("audio");
 
         p.link(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false }, &mut apps, &roles, &w).expect("mod");
         let cv = apps.iter().position(|(n, _)| n == "CV Tools").unwrap();
@@ -334,7 +334,7 @@ pub(crate) mod manifest_contract_tests {
 
         // A link to something that cannot take it says so and records nothing.
         let before = p.links.len();
-        assert!(p.link(Link::Audio { from: "Plaits".into(), to: "Marbles".into() }, &mut apps, &roles, &w).is_err());
+        assert!(p.link(Link::Audio { from: "Plaits".into(), to: "Marbles".into(), port: 0 }, &mut apps, &roles, &w).is_err());
         assert_eq!(p.links.len(), before);
 
         // Unplugging lets go of each.
@@ -380,7 +380,7 @@ pub(crate) mod manifest_contract_tests {
         assert_eq!(fader("Plaits"), 1.0);
         assert!(q.mixer_cut.is_empty());
         // An effect is an insert: the source leaves the Mixer; unplugging gives it back.
-        q.link(Link::Audio { from: "Plaits".into(), to: "Clouds".into() }, &mut apps, &roles, &w).expect("audio into Clouds");
+        q.link(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 }, &mut apps, &roles, &w).expect("audio into Clouds");
         assert_eq!(fader("Plaits"), 0.0, "an insert takes the source out of the Mixer");
         q.unlink(0, &mut apps, &w);
         assert_eq!(fader("Plaits"), 1.0, "unplugging hands it back");

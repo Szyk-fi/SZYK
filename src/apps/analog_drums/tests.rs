@@ -733,3 +733,207 @@ fn hints_follow_the_control_contract_in_every_view() {
         assert!(problems.is_empty(), "{v:?}: {problems:?} for {h:?}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Parameter locks, chance, step rate
+
+/// One pass of a one-step pattern on voice `v`, 0.6 s of left channel.
+fn played_step(v: usize, prep: impl Fn(&Shared)) -> Vec<f32> {
+    let mut r = Rig::new();
+    r.sh().drift.set(0.0);
+    put(&r, 0, v, &[0], ST_ON);
+    prep(&r.sh());
+    r.clock.set_bpm(120.0);
+    r.start();
+    r.render(28_800, 512)
+}
+
+#[test]
+fn a_level_lock_makes_only_that_step_quieter() {
+    let free = played_step(0, |_| {});
+    let locked = played_step(0, |s| s.set_lock(0, 0, 0, 2, Some(0.25)));
+    assert!(rms(&locked) < 0.45 * rms(&free), "{} vs {}", rms(&locked), rms(&free));
+    assert!(rms(&locked) > 0.02 * rms(&free), "a quarter level still sounds");
+}
+
+#[test]
+fn a_tune_lock_moves_the_pitch_and_a_decay_lock_the_tail() {
+    let low = played_step(0, |s| s.set_lock(0, 0, 0, 0, Some(0.1)));
+    let high = played_step(0, |s| s.set_lock(0, 0, 0, 0, Some(0.9)));
+    let (a, b) = (peak_hz(&low[256..], 30.0, 400.0), peak_hz(&high[256..], 30.0, 400.0));
+    assert!(b > a * 1.3, "tune lock 0.9 is higher than 0.1: {a} Hz vs {b} Hz");
+    let short = played_step(0, |s| s.set_lock(0, 0, 0, 1, Some(0.0)));
+    let long = played_step(0, |s| s.set_lock(0, 0, 0, 1, Some(1.0)));
+    assert!(rms(&long[9_000..]) > 2.0 * rms(&short[9_000..]).max(1e-6), "decay lock lengthens the tail: {} vs {}", rms(&long[9_000..]), rms(&short[9_000..]));
+}
+
+#[test]
+fn a_lock_survives_a_ratchet_and_a_neighbouring_step_is_unlocked() {
+    let mut r = Rig::new();
+    r.sh().drift.set(0.0);
+    put(&r, 0, 3, &[0], ST_ON | (1 << 2));
+    put(&r, 0, 3, &[4], ST_ON);
+    r.sh().set_lock(0, 3, 0, 2, Some(0.3));
+    r.clock.set_bpm(120.0);
+    r.start();
+    let out = r.render(40_000, 512);
+    // step 0 is a locked ratchet (two quiet hits), step 4 (24000) is free: it is louder.
+    assert!(rms(&out[24_000..30_000]) > 1.5 * rms(&out[0..6_000]), "{} vs {}", rms(&out[24_000..30_000]), rms(&out[0..6_000]));
+    assert_eq!(r.fires(3).len(), 3);
+}
+
+#[test]
+fn chance_never_always_and_in_between() {
+    let run = |chance: u8| {
+        let mut r = Rig::new();
+        for s in 0..16 {
+            put(&r, 0, 0, &[s], ST_ON);
+            r.sh().set_chance(0, 0, s, chance);
+        }
+        r.clock.set_bpm(300.0);
+        r.start();
+        // 20 loops of 16 steps at 300 BPM (2400 samples a step)
+        let mut hits = 0;
+        for _ in 0..20 {
+            r.render(16 * 2400, 480);
+            hits = r.proc.fire_n;
+        }
+        hits
+    };
+    assert_eq!(run(0), 0, "0 percent never fires");
+    let always = run(100);
+    assert!(always >= 300, "100 percent always fires: {always}");
+    let half = run(50);
+    assert!(half > 120 && half < 200, "50 percent fires about half of {always}: {half}");
+    let tenth = run(10);
+    assert!(tenth < half / 2, "10 percent fires much less than 50: {tenth} vs {half}");
+}
+
+#[test]
+fn chance_still_lets_gate_outputs_follow_only_what_fired() {
+    let mut r = Rig::new();
+    put(&r, 0, 0, &[0, 4, 8, 12], ST_ON);
+    for s in [4usize, 12] {
+        r.sh().set_chance(0, 0, s, 0);
+    }
+    r.clock.set_bpm(120.0);
+    r.start();
+    r.render(96_000, 512);
+    assert_eq!(r.fires(0).len(), 2, "the two steps at 0 percent are silent and send no gate");
+}
+
+#[test]
+fn the_step_rate_is_its_own_and_the_default_follows_the_clock() {
+    let gap = |rate: u8| {
+        let mut r = Rig::new();
+        put(&r, 0, 0, &[0, 1, 2, 3, 4, 5, 6, 7, 8], ST_ON);
+        r.sh().rate.store(rate, Relaxed);
+        r.clock.set_bpm(120.0);
+        r.start();
+        r.render(150_000, 480);
+        let f = r.fires(0);
+        assert!(f.len() >= 3, "{f:?}");
+        f[2] as i64 - f[1] as i64
+    };
+    assert_eq!(RATES[0].1, 4, "the default is the shared sixteenth grid");
+    assert!((gap(0) - 6_000).abs() <= 1);
+    assert!((gap(1) - 3_000).abs() <= 1, "x2 is twice as fast");
+    assert!((gap(2) - 12_000).abs() <= 1, "x1/2 is half as fast");
+    assert!((gap(3) - 4_000).abs() <= 1, "x3/2 is triplet sixteenths");
+}
+
+#[test]
+fn changing_the_rate_while_running_keeps_the_pattern_going() {
+    let mut r = Rig::new();
+    for s in 0..16 {
+        put(&r, 0, 0, &[s], ST_ON);
+    }
+    r.clock.set_bpm(120.0);
+    r.start();
+    r.render(30_000, 480);
+    let before = r.proc.fire_n;
+    r.sh().rate.store(1, Relaxed);
+    r.render(30_000, 480);
+    assert!(r.proc.fire_n > before + 5, "it keeps firing after a rate change");
+}
+
+#[test]
+fn locks_chance_and_rate_are_saved_copied_and_cleared() {
+    let r = Rig::new();
+    let sh = r.sh();
+    put(&r, 2, 4, &[3], ST_ON);
+    sh.set_lock(2, 4, 3, 0, Some(0.8));
+    sh.set_lock(2, 4, 3, 2, Some(0.2));
+    sh.set_chance(2, 4, 3, 35);
+    sh.rate.store(3, Relaxed);
+    let saved = persist::capture(&sh, 100.0);
+    let json = serde_json::to_string(&saved).unwrap();
+    let back: persist::Saved = serde_json::from_str(&json).unwrap();
+    let fresh = Rig::new();
+    persist::apply(&fresh.sh(), &back);
+    let f = fresh.sh();
+    assert!((f.lock(2, 4, 3, 0).unwrap() - 0.8).abs() < 0.01 && f.lock(2, 4, 3, 1).is_none());
+    assert!((f.lock(2, 4, 3, 2).unwrap() - 0.2).abs() < 0.01);
+    assert_eq!(f.chance(2, 4, 3), 35);
+    assert_eq!(f.chance(2, 4, 4), NO_CHANCE);
+    assert_eq!(f.rate.load(Relaxed), 3);
+    // a bank saved before locks existed still loads, with no locks and the clock's rate
+    let mut v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    v.as_object_mut().unwrap().remove("rate");
+    for p in v["patterns"].as_array_mut().unwrap() {
+        p.as_object_mut().unwrap().remove("locks");
+        p.as_object_mut().unwrap().remove("chance");
+    }
+    let old: persist::Saved = serde_json::from_value(v).unwrap();
+    let o = Rig::new();
+    o.sh().set_lock(2, 4, 3, 0, Some(0.5));
+    persist::apply(&o.sh(), &old);
+    assert!(o.sh().lock(2, 4, 3, 0).is_none() && o.sh().chance(2, 4, 3) == NO_CHANCE && o.sh().rate.load(Relaxed) == 0);
+    // copy and clear
+    sh.copy_pattern(2, 5);
+    assert!((sh.lock(5, 4, 3, 0).unwrap() - 0.8).abs() < 0.01 && sh.chance(5, 4, 3) == 35);
+    sh.clear_pattern(5);
+    assert!(sh.lock(5, 4, 3, 0).is_none() && sh.chance(5, 4, 3) == NO_CHANCE);
+}
+
+#[test]
+fn the_locks_view_edits_a_step_by_touch_and_d_pad() {
+    let mut r = Rig::new();
+    r.app.set_view(View::Locks);
+    r.app.select_voice(2);
+    r.app.cur_step = 5;
+    r.app.frame();
+    assert!(r.app.widgets.iter().any(|w| matches!(w.id, Id::LStep(_))) && r.app.widgets.iter().any(|w| w.id == Id::Lock(3)));
+    // tapping a step of the grid moves the cursor
+    let w = *r.app.widgets.iter().find(|w| w.id == Id::LStep(9)).unwrap();
+    r.app.pointer(w.r.0 + 4.0, w.r.1 + 4.0);
+    r.app.pointer(-1.0, -1.0);
+    assert_eq!(r.app.cur_step, 9);
+    // dragging the CHANCE tile sets the chance of that step
+    r.app.frame();
+    let c = *r.app.widgets.iter().find(|w| w.id == Id::Lock(3)).unwrap();
+    r.app.pointer(c.r.0 + 20.0, c.r.1 + 40.0 + (c.r.3 - 50.0) * 0.5);
+    r.app.pointer(-1.0, -1.0);
+    let ch = r.sh().chance(0, 2, 9);
+    assert!((45..=55).contains(&ch), "{ch}");
+    // a tune lock by drag, then UNLOCK STEP clears both
+    r.app.frame();
+    let t = *r.app.widgets.iter().find(|w| w.id == Id::Lock(0)).unwrap();
+    r.app.pointer(t.r.0 + 20.0, t.r.1 + 40.0 + (t.r.3 - 50.0) * 0.2);
+    r.app.pointer(-1.0, -1.0);
+    assert!(r.sh().lock(0, 2, 9, 0).unwrap() > 0.7);
+    r.app.frame();
+    let u = *r.app.widgets.iter().find(|w| w.id == Id::LockClear).unwrap();
+    r.app.pointer(u.r.0 + 4.0, u.r.1 + 4.0);
+    r.app.pointer(-1.0, -1.0);
+    assert!(r.sh().lock(0, 2, 9, 0).is_none() && r.sh().chance(0, 2, 9) == NO_CHANCE);
+    // the RATE button in the KIT view cycles the rate
+    r.app.set_view(View::Kit);
+    r.app.frame();
+    let b = *r.app.widgets.iter().find(|w| w.id == Id::Rate).unwrap();
+    r.app.pointer(b.r.0 + 4.0, b.r.1 + 4.0);
+    r.app.pointer(-1.0, -1.0);
+    assert_eq!(r.sh().rate.load(Relaxed), 1);
+    // five tabs fit left of the tempo
+    assert!(VIEWS.len() as f32 * 78.0 <= 392.0);
+}

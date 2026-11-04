@@ -16,3 +16,8 @@ mod_outputs = [
     "Nebula: Gate Out",
     "Nebula: Trig Out",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Nebula: Gate Out" = "gate"
+"Nebula: Trig Out" = "trig"

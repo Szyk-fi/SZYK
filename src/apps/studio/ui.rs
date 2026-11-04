@@ -65,6 +65,12 @@ pub enum Tgt {
     Master,
     Rev,
     Dly,
+    /// Reverb room size.
+    RevSize,
+    /// Delay time, in sixteenths (0.25 beat steps) up to a whole bar of four beats.
+    DlyTime,
+    /// Delay feedback.
+    DlyFb,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -123,6 +129,8 @@ pub enum A {
     /// Bounce the selected note clip to an audio clip.
     Bounce,
     // mixer
+    /// STRIPS <-> SENDS: the mixer shows the strips (record, mute, fader) or the sends and pan, each control 36 px tall.
+    MixPage,
     Sel(u8),
     Arm(u8),
     Mon(u8),
@@ -146,6 +154,8 @@ pub enum A {
     ArrLoop,
     ArrZoom(i8),
     ArrScroll(i8),
+    /// The arrangement shows five tracks at a time (36 px lanes): step the first one.
+    ArrTrack(i8),
     ArrSplit,
     ArrDup,
     ArrDel,
@@ -195,6 +205,10 @@ pub struct Ui {
     pub win: (usize, usize),
     pub layer: u8,
     pub mix_focus: usize,
+    /// Mixer: 0 strips, 1 sends and pan.
+    pub mix_page: u8,
+    /// Arrangement: the first track shown (`ARR_LANES` at a time).
+    pub arr_top: usize,
     /// Piano roll: first visible beat, top pitch row, the pitch the pads write at.
     pub roll_beat: f64,
     pub top_pitch: u8,
@@ -223,6 +237,16 @@ pub struct Ui {
     pub frame: u64,
 }
 
+/// The delay-time slider's fraction as beats: 16th-note steps from 1/16 to 4 beats.
+pub fn delay_beats_from(f: f32) -> f64 {
+    0.25 + (f.clamp(0.0, 1.0) as f64 * 15.0).round() * 0.25
+}
+
+/// The slider fraction that shows `beats` (the inverse of `delay_beats_from`).
+pub fn delay_fraction(beats: f64) -> f32 {
+    (((beats - 0.25) / 3.75).clamp(0.0, 1.0)) as f32
+}
+
 pub const NOTE_LENS: [f64; 5] = [0.25, 0.5, 1.0, 2.0, 4.0];
 pub const ARR_ZOOMS: [f32; 5] = [4.0, 8.0, 14.0, 28.0, 56.0];
 pub const ROLL_X: f32 = 46.0;
@@ -233,8 +257,12 @@ pub const ROLL_ROW_H: f32 = 24.0;
 pub const ROLL_SPAN: f64 = 8.0;
 pub const ARR_X: f32 = 60.0;
 pub const ARR_W: f32 = 720.0;
-pub const ARR_Y: f32 = 62.0;
-pub const LANE_H: f32 = 25.0;
+pub const ARR_Y: f32 = 76.0;
+/// 36 px lanes (the touch minimum), five at a time: `A::ArrTrack` steps through the eight tracks.
+pub const LANE_H: f32 = 37.0;
+pub const ARR_LANES: usize = 5;
+/// Session rows on screen: 36 px cells at a 38 px pitch (`top_scene` is the first).
+pub const SESSION_ROWS: usize = 6;
 pub const WAVE_X: f32 = 4.0;
 pub const WAVE_W: f32 = 600.0;
 pub const WAVE_Y: f32 = 62.0;
@@ -247,6 +275,8 @@ impl Ui {
             win: (0, 0),
             layer: 0,
             mix_focus: 0,
+            mix_page: 0,
+            arr_top: 0,
             roll_beat: 0.0,
             top_pitch: 72,
             cur_pitch: 64,
@@ -273,7 +303,7 @@ impl Ui {
 
     /// The first session row on screen (the pad window always shows).
     pub fn top_scene(&self) -> usize {
-        (self.win.1 / 4 * 4).min(SCENES - 8)
+        (self.win.1 / 4 * 4).min(SCENES - SESSION_ROWS)
     }
 
     pub fn set_view(&mut self, st: &mut Studio, v: View) {
@@ -284,7 +314,7 @@ impl Ui {
         self.layer = 0;
         match v {
             View::Clip => self.focus_clip(st),
-            View::File => self.projects = super::persist::list_projects(),
+            View::File => self.projects = st.project_list(),
             _ => {}
         }
         let _ = st;
@@ -306,6 +336,17 @@ impl Ui {
 
     pub fn follow_selection(&mut self, st: &Studio) {
         self.win = (st.sel.0 / 4 * 4, st.sel.1 / 4 * 4);
+        self.keep_track_in_view(st.sel.0);
+    }
+
+    /// The arrangement's first track, moved just far enough that `track` shows.
+    pub fn keep_track_in_view(&mut self, track: usize) {
+        if track < self.arr_top {
+            self.arr_top = track;
+        } else if track >= self.arr_top + ARR_LANES {
+            self.arr_top = track + 1 - ARR_LANES;
+        }
+        self.arr_top = self.arr_top.min(TRACKS - ARR_LANES);
     }
 
     // -------------------------------------------------------------- pointer
@@ -370,7 +411,7 @@ impl Ui {
                 }
             }
             G::Loop { anchor, .. } => {
-                let r = self.hot.iter().find(|h| h.a == A::Ruler).map(|h| h.r).unwrap_or((ARR_X, 38.0, ARR_W, 22.0));
+                let r = self.hot.iter().find(|h| h.a == A::Ruler).map(|h| h.r).unwrap_or((ARR_X, 38.0, ARR_W, 36.0));
                 let b = self.arr_beat(r, x);
                 self.g = G::Loop { anchor, last: b };
             }
@@ -444,6 +485,22 @@ impl Ui {
             }
             Tgt::Dly => {
                 st.p.delay_level = f;
+                st.dirty = true;
+                st.sync_globals();
+            }
+            Tgt::RevSize => {
+                st.p.reverb_size = f;
+                st.dirty = true;
+                st.sync_globals();
+            }
+            Tgt::DlyTime => {
+                st.p.delay_beats = delay_beats_from(f);
+                st.dirty = true;
+                st.sync_globals();
+            }
+            Tgt::DlyFb => {
+                // The delay stops feeding itself at 0.95 (fx::Delay), so the slider ends there.
+                st.p.delay_fb = f * 0.95;
                 st.dirty = true;
                 st.sync_globals();
             }
@@ -728,7 +785,9 @@ impl Ui {
                 self.sel_note = None;
             }
             A::Double => {
-                if !st.edit_clip(t, s, |c| c.as_midi_mut().is_some_and(|m| m.double())) {
+                // 16 bars is the longest clip (`MidiClip::double` alone allows twice that in 4/4).
+                let longest = MAX_CLIP_BARS as f64 * st.p.bar();
+                if !st.edit_clip(t, s, |c| c.as_midi_mut().is_some_and(|m| m.len * 2.0 <= longest + 1e-9 && m.double())) {
                     st.status = "Doubling needs room (16 bars at most)".into();
                 }
             }
@@ -782,13 +841,18 @@ impl Ui {
                 st.edit_clip(t, s, |c| match c.as_audio_mut() {
                     Some(a) => {
                         let total = a.data_beats();
+                        // No sound (a missing file loads as silence) or less than a step of it: nothing to trim.
+                        // `clamp` panics when its bounds cross.
+                        if total < 0.25 {
+                            return false;
+                        }
                         if end {
-                            let e = (a.end_b + dx).clamp(a.start_b + 0.25, total);
+                            let e = (a.end_b + dx).clamp((a.start_b + 0.25).min(total), total);
                             let ch = e != a.end_b;
                             a.end_b = e;
                             ch
                         } else {
-                            let b = (a.start_b + dx).clamp(0.0, a.end_b - 0.25);
+                            let b = (a.start_b + dx).clamp(0.0, (a.end_b - 0.25).max(0.0));
                             let ch = b != a.start_b;
                             a.start_b = b;
                             ch
@@ -843,6 +907,12 @@ impl Ui {
             A::Sel(t) => {
                 st.sel.0 = t as usize;
                 self.follow_selection(st);
+            }
+            A::MixPage => self.mix_page = 1 - self.mix_page.min(1),
+            A::ArrTrack(d) => {
+                self.arr_top = (self.arr_top as i32 + d as i32).clamp(0, (TRACKS - ARR_LANES) as i32) as usize;
+                // The selected track stays on screen: it moves with the page.
+                st.sel.0 = st.sel.0.clamp(self.arr_top, self.arr_top + ARR_LANES - 1);
             }
             A::Arm(t) => st.toggle_arm(t as usize),
             A::Mon(t) => st.toggle_monitor(t as usize),
@@ -948,11 +1018,11 @@ impl Ui {
             }
             A::FileSave => {
                 st.save_project();
-                self.projects = super::persist::list_projects();
+                self.projects = st.project_list();
             }
             A::FileSaveNew => {
                 st.save_as_new();
-                self.projects = super::persist::list_projects();
+                self.projects = st.project_list();
             }
             A::FileLoad => {
                 if let Some(n) = self.projects.get(self.file_sel).cloned() {

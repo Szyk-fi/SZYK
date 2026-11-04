@@ -9,7 +9,7 @@ use crate::spleen_fonts::SPLEEN_6X12;
 use crate::{
     app::{App, CollectionExtra, Input, SlintExtra},
     audio::AudioProcessor,
-    audio_bus::{cycle_source, AudioBus, NO_SOURCE},
+    audio_bus::{AudioBus, NO_SOURCE},
     display::FrameBuffer,
     mixer_bus::MixerBus,
     modbus::ModBus,
@@ -554,8 +554,14 @@ impl Pcm {
     }
     /// Peak per bucket, for thumbnails (see `take_overview`).
     pub(crate) fn overview(&self, count: usize) -> Vec<f32> {
+        let mut v = Vec::with_capacity(count);
+        self.overview_into(&mut v, count);
+        v
+    }
+    /// Appends the buckets to `dst`.
+    pub(crate) fn overview_into(&self, dst: &mut Vec<f32>, count: usize) {
         let n = self.0.len();
-        (0..count)
+        dst.extend((0..count)
             .map(|i| {
                 let start = i * n / count;
                 let end = ((i + 1) * n / count).max(start + 1).min(n);
@@ -563,8 +569,7 @@ impl Pcm {
                     return 0.0;
                 }
                 self.0[start..end].iter().step_by(((end - start) / 16).max(1)).map(|f| f[0].unsigned_abs().max(f[1].unsigned_abs()) as f32 / 32767.0).fold(0f32, f32::max)
-            })
-            .collect()
+            }));
     }
 }
 
@@ -585,8 +590,22 @@ pub(crate) struct Clip {
     pub(crate) peak: f32,
 }
 // Bounded peak sampling avoids zero-crossing aliasing in take thumbnails.
+/// `collect` into a vector that already has room (the audio thread's snapshots).
+fn fill<T>(dst: &mut Vec<T>, it: impl Iterator<Item = T>) {
+    dst.clear();
+    dst.extend(it);
+}
+
+#[allow(dead_code)]
 fn take_overview(samples: &[[f32; 2]], count: usize) -> Vec<f32> {
-    (0..count)
+    let mut v = Vec::with_capacity(count);
+    take_overview_into(&mut v, samples, count);
+    v
+}
+
+/// Appends the peak per bucket to `dst` (see `take_overview`).
+fn take_overview_into(dst: &mut Vec<f32>, samples: &[[f32; 2]], count: usize) {
+    dst.extend((0..count)
         .map(|i| {
             let start = i * samples.len() / count;
             let end = ((i + 1) * samples.len() / count)
@@ -597,8 +616,7 @@ fn take_overview(samples: &[[f32; 2]], count: usize) -> Vec<f32> {
                 .step_by(((end - start) / 16).max(1))
                 .map(|f| f[0].abs().max(f[1].abs()))
                 .fold(0f32, f32::max)
-        })
-        .collect()
+        }));
 }
 const PATTERNS: [&str;6] = ["Up", "Down", "Bounce", "Random", "Random walk", "Chords"];
 const RHYTHMS: [&str;5] = ["Straight", "Offbeat", "Euclidean 5/8", "Sparse", "Bursts"];
@@ -648,6 +666,13 @@ struct Shared {
     /// V/Oct (transposes the generated and played notes), Trig (steps the generator once per rising
     /// edge, like an external clock) and Level (output VCA). Synth kinds only; empty for the rest.
     jacks: crate::modbus::ModuleJacks,
+}
+impl View {
+    /// With room for every snapshot, so the audio thread's `fill`s never grow them.
+    fn sized() -> Self {
+        let v = |n| Vec::with_capacity(n);
+        Self { wave: v(96), spectrum: v(48), levels: v(64), peak: 0., rms: 0., buffer: v(128), tracks: v(256), phases: v(64), notes: v(64), genes: v(64), pitches: v(64) }
+    }
 }
 #[derive(Default, Clone)]
 #[allow(dead_code)] // not used by the main binary
@@ -968,8 +993,8 @@ impl CollectionApp {
                 audible: AtomicBool::new(false),
                 loaded: AtomicBool::new(false),
                 export_busy: AtomicBool::new(false),
-                view: Mutex::new(View::default()),
-                radio: Mutex::new(None),
+                view: crate::util::primed_mutex(View::sized()),
+                radio: crate::util::primed_mutex(None),
                 out,
                 mix,
                 ext,
@@ -1938,6 +1963,9 @@ impl App for CollectionApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
     }
@@ -2021,9 +2049,9 @@ impl App for CollectionApp {
                         &self.p.source
                     };
                     let mut next =
-                        cycle_source(p.load(Ordering::Relaxed), d.signum(), self.bus.len());
+                        self.bus.cycle(p.load(Ordering::Relaxed), d.signum());
                     if next == self.own {
-                        next = cycle_source(next, d.signum(), self.bus.len());
+                        next = self.bus.cycle(next, d.signum());
                     }
                     p.store(next, Ordering::Relaxed);
                     if self.kind.synth() && next != NO_SOURCE {
@@ -2065,13 +2093,9 @@ impl App for CollectionApp {
             }
             if self.kind == Kind::Portal {
                 if j == 1 {
-                    let mut next = cycle_source(
-                        self.p.reference.load(Ordering::Relaxed),
-                        d.signum(),
-                        self.bus.len(),
-                    );
+                    let mut next = self.bus.cycle(self.p.reference.load(Ordering::Relaxed), d.signum());
                     if next == self.own {
-                        next = cycle_source(next, d.signum(), self.bus.len());
+                        next = self.bus.cycle(next, d.signum());
                     }
                     self.p.reference.store(next, Ordering::Relaxed);
                 } else if j == 2 {
@@ -2341,6 +2365,50 @@ impl App for CollectionApp {
             .map(|(a, b, _)| (a, b))
             .collect::<Vec<_>>();
         self.list.draw(fb, 16, 44, 24, rows.len(), &rows);
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape as S;
+        let rows = self.rows();
+        let mut shapes = crate::app::play_kit::shapes_of(self, &rows);
+        let labels = self.kind.labels();
+        let ranges = self.kind.ranges();
+        // A label can come twice (a kind's own "Root note" and the instruments' row of the same name): the first is the kind's.
+        let mut used = [false; 6];
+        for ((label, value, group), shape) in rows.iter().zip(shapes.iter_mut()) {
+            if *group { continue; }
+            // The kind's own six values: each has its range (lo, hi, step) and its value.
+            if let Some(i) = labels.iter().enumerate().position(|(k, l)| l == label && !used[k]) {
+                used[i] = true;
+                let (lo, hi, step) = ranges[i];
+                let v = self.p.values[i].get();
+                *shape = if hi == 1. && step == 1. {
+                    S::Toggle(v > 0.)
+                } else {
+                    let items = ((hi - lo) / step).round() as usize + 1;
+                    if step >= 1. && (2..=24).contains(&items) { S::choice(((v - lo) / step).round().max(0.) as usize, items) } else { S::slider(v, lo, hi) }
+                };
+                continue;
+            }
+            if !self.kind.synth() && label != "Recall scene / R1" { continue; }
+            let p = &self.p;
+            let placed = match label.as_str() {
+                "Recall scene / R1" => S::choice(p.variation.load(Ordering::Relaxed) % 4, 4),
+                "Instrument" => S::choice(p.voice.load(Ordering::Relaxed).min(7), 8),
+                "Tone color" => S::Slider(p.color.get().clamp(0., 1.)),
+                "Attack" => S::slider(p.attack.get(), 0.001, 1.),
+                "Tail length" => S::slider(p.release.get(), 0.09, 1.8),
+                "Main scale" => S::choice(p.scale.load(Ordering::Relaxed) % SCALE_TYPES.len(), SCALE_TYPES.len()),
+                "Octave" => S::choice((p.octave.get().round() + 2.).clamp(0., 4.) as usize, 5),
+                "Motion rate" => S::slider(p.motion_rate.get(), 0.05, 8.),
+                "Motion depth" => S::Slider(p.motion_depth.get().clamp(0., 1.)),
+                "Root note" => S::choice(self.root_note() as usize % 12, 12),
+                "Pattern" => S::choice(p.pattern.load(Ordering::Relaxed) % 6, 6),
+                "Rhythm" => S::choice(p.rhythm.load(Ordering::Relaxed) % 5, 5),
+                _ => { let _ = value; continue; }
+            };
+            *shape = placed;
+        }
+        shapes
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()
@@ -2632,6 +2700,9 @@ impl CollectionApp {
 }
 
 impl PlayHost for CollectionApp {
+    fn kit_route_shapes(&self) -> Vec<(String, crate::app::RowShape)> {
+        self.note_route.labelled_shapes()
+    }
     fn kit_control_count(&self) -> usize {
         controls(self.kind).len()
     }
@@ -3097,6 +3168,7 @@ struct Processor {
     reference: Vec<f32>,
     mono: Vec<f32>,
     view_clock: usize,
+    view_scratch: View,
     fft: Arc<dyn rustfft::Fft<f32>>,
     fft_buf: Vec<Complex<f32>>,
     fft_scratch: Vec<Complex<f32>>,
@@ -3191,6 +3263,7 @@ impl Processor {
             reference: Vec::with_capacity(4096),
             mono: Vec::with_capacity(4096),
             view_clock: 0,
+            view_scratch: View::sized(),
             fft,
             fft_buf: vec![Complex::default(); 512],
             fft_scratch: scratch,
@@ -4059,7 +4132,8 @@ impl AudioProcessor for Processor {
                     }
                 }
             }
-            let wave = (0..96)
+            let mut sv = std::mem::take(&mut self.view_scratch);
+            fill(&mut sv.wave, (0..96)
                 .map(|i| {
                     if scope {
                         self.delay((lookback - start - i * span.max(1) / 96) as f32) * gain
@@ -4069,8 +4143,7 @@ impl AudioProcessor for Processor {
                             .copied()
                             .unwrap_or(0.)
                     }
-                })
-                .collect();
+                }));
             for i in 0..512 {
                 let sample = if scope {
                     self.delay((512 - i) as f32)
@@ -4086,17 +4159,16 @@ impl AudioProcessor for Processor {
             }
             self.fft
                 .process_with_scratch(&mut self.fft_buf, &mut self.fft_scratch);
-            let spectrum: Vec<f32> = (0..48)
+            fill(&mut sv.spectrum, (0..48)
                 .map(|i| {
                     let a = 1 + i * 5;
                     self.fft_buf[a..(a + 5).min(256)]
                         .iter()
                         .map(|c| c.norm() / 128.)
                         .fold(0f32, f32::max)
-                })
-                .collect();
-            let levels = if self.kind == Kind::Studio {
-                (0..8)
+                }));
+            if self.kind == Kind::Studio {
+                fill(&mut sv.levels, (0..8)
                     .map(|i| {
                         let index = self.read as usize;
                         let end = index.min(self.recordings[i].len());
@@ -4104,15 +4176,16 @@ impl AudioProcessor for Processor {
                             .iter()
                             .map(|f| f[0].abs() * self.track_settings[i][0])
                             .fold(0f32, f32::max)
-                    })
-                    .collect()
+                    }));
             } else {
-                self.env.to_vec()
-            };
-            let buffer: Vec<f32> = if self.kind==Kind::Fracture {
-                (0..128).map(|i|self.delay(v[0]*rate*((i/8+1) as f32-(i%8) as f32/8.))).collect()
+                sv.levels.clear();
+                sv.levels.extend_from_slice(&self.env);
+            }
+            if self.kind==Kind::Fracture {
+                fill(&mut sv.buffer, (0..128).map(|i|self.delay(v[0]*rate*((i/8+1) as f32-(i%8) as f32/8.))));
             } else if let Some(clip) = &self.clip {
-                clip.samples.overview(128)
+                sv.buffer.clear();
+                clip.samples.overview_into(&mut sv.buffer, 128);
             } else if self.kind.capture() {
                 let track = if self.kind == Kind::Studio {
                     (v[0] as usize - 1).min(7)
@@ -4120,9 +4193,10 @@ impl AudioProcessor for Processor {
                     0
                 };
                 let take = &self.recordings[track];
-                take_overview(take, 128)
+                sv.buffer.clear();
+                take_overview_into(&mut sv.buffer, take, 128);
             } else if !self.ring.is_empty() {
-                (0..128)
+                fill(&mut sv.buffer, (0..128)
                     .map(|i| {
                         (0..16)
                             .map(|j| {
@@ -4130,41 +4204,36 @@ impl AudioProcessor for Processor {
                                     .abs()
                             })
                             .fold(0f32, f32::max)
-                    })
-                    .collect()
+                    }));
             } else {
-                Vec::new()
-            };
-            let tracks: Vec<f32> = if self.kind==Kind::Ghosts {
-                (0..4).flat_map(|layer| (0..64).map(move |i|(layer,i))).map(|(layer,i)|{
+                sv.buffer.clear();
+            }
+            if self.kind==Kind::Ghosts {
+                fill(&mut sv.tracks, (0..4).flat_map(|layer| (0..64).map(move |i|(layer,i))).map(|(layer,i)|{
                     let n=(layer+1) as f32;
                     let drift=(self.clock/rate*(0.11*n)*TAU).sin()*v[2]*rate*0.01;
                     let reverse=if v[4]>0.{(self.clock%(v[0]*rate))*2.}else{0.};
                     self.delay((v[0]*rate*n+drift+reverse-i as f32*8.).max(1.))*v[1].powi(layer+1)
-                }).collect()
+                }));
             } else if self.kind == Kind::Studio {
-                self.recordings
-                    .iter()
-                    .flat_map(|take| take_overview(take, 32))
-                    .collect()
+                sv.tracks.clear();
+                for take in &self.recordings {
+                    take_overview_into(&mut sv.tracks, take, 32);
+                }
             } else {
-                Vec::new()
-            };
-            if let Ok(mut view) = self.p.view.try_lock() {
-                *view = View {
-                    buffer,
-                    tracks,
-                    phases: self.phases.to_vec(),
-                    pitches: self.freq.to_vec(),
-                    notes: self.note_values.to_vec(),
-                    genes: self.genes.to_vec(),
-                    wave,
-                    spectrum,
-                    levels,
-                    peak,
-                    rms,
-                };
+                sv.tracks.clear();
             }
+            for (dst, src) in [(&mut sv.phases, &self.phases[..]), (&mut sv.pitches, &self.freq[..]), (&mut sv.notes, &self.note_values[..]), (&mut sv.genes, &self.genes[..])] {
+                dst.clear();
+                dst.extend_from_slice(src);
+            }
+            sv.peak = peak;
+            sv.rms = rms;
+            // The visual snapshot is swapped in, not rebuilt: both Views keep their buffers, so no allocation here.
+            if let Ok(mut view) = self.p.view.try_lock() {
+                std::mem::swap(&mut *view, &mut sv);
+            }
+            self.view_scratch = sv;
         }
         if self.pending_save && !record {
             // At most 512 frames copied per callback. No bulk take clone or disk

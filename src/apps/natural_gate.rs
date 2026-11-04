@@ -273,7 +273,7 @@ impl ChannelParams {
             envelope: AtomicF32::new(0.0),
             gate_open: AtomicF32::new(0.0),
             hit_flash: AtomicBool::new(false),
-            envelope_history: Mutex::new(Vec::new()),
+            envelope_history: crate::util::primed_mutex(Vec::with_capacity(ENV_HISTORY_LEN)),
             bus_out: audio_bus.register(format!("Natural Gate: Ch{}", idx + 1)),
             mix_level,
             ext_mix_level,
@@ -445,7 +445,7 @@ impl NaturalGateApp {
         if idx == 0 {
             "None (env out)".into()
         } else {
-            self.audio_bus.names().get(idx - 1).cloned().unwrap_or_else(|| "None (env out)".into())
+            { let n = self.audio_bus.source_name(idx - 1); if n.starts_with("none") { "None (env out)".into() } else { n } }
         }
     }
 
@@ -454,7 +454,7 @@ impl NaturalGateApp {
         if idx == 0 {
             "None".into()
         } else {
-            self.audio_bus.names().get(idx - 1).cloned().unwrap_or_else(|| "None".into())
+            { let n = self.audio_bus.source_name(idx - 1); if n.starts_with("none") { "None".into() } else { n } }
         }
     }
 
@@ -707,6 +707,9 @@ impl App for NaturalGateApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
     }
@@ -788,6 +791,10 @@ impl App for NaturalGateApp {
             audio_bus: Arc::clone(&self.audio_bus),
             modbus: Arc::clone(&self.modbus),
             channels: std::array::from_fn(|_| ChannelState::default()),
+            cables: Default::default(),
+            tap_in: Vec::with_capacity(8192),
+            tap_hit: Vec::with_capacity(8192),
+            mono_buf: Vec::with_capacity(8192),
         }))
     }
 
@@ -847,6 +854,9 @@ impl App for NaturalGateApp {
         }
     }
 
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of_ranged(self, &self.slint_rows(), ROW_RANGES)
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()
     }
@@ -902,6 +912,26 @@ struct NaturalGateProcessor {
     audio_bus: Arc<AudioBus>,
     modbus: Arc<ModBus>,
     channels: [ChannelState; NUM_CHANNELS],
+    /// One cable per channel on the dial its gate is patched to: adds to the dial, never overwrites it.
+    cables: [crate::modbus::CableOut; NUM_CHANNELS],
+    /// Per-block scratch, sized once: the audio thread never allocates.
+    tap_in: Vec<f32>,
+    tap_hit: Vec<f32>,
+    mono_buf: Vec<f32>,
+}
+
+/// Copies the bus source `idx` into `dst` (a busy source repeats the last block); false when there is no such source.
+fn copy_tap(bus: &AudioBus, idx: usize, dst: &mut Vec<f32>) -> bool {
+    match bus.get(idx) {
+        Some(b) => {
+            if let Ok(g) = b.try_lock() {
+                dst.clear();
+                dst.extend_from_slice(&g);
+            }
+            true
+        }
+        None => false,
+    }
 }
 
 impl AudioProcessor for NaturalGateProcessor {
@@ -920,9 +950,11 @@ impl AudioProcessor for NaturalGateProcessor {
             let st = &mut self.channels[c];
 
             let in_idx = cp.in_source.load(Ordering::Relaxed);
-            let tapped_in = if in_idx > 0 { self.audio_bus.get(in_idx - 1).map(|b| b.lock().unwrap().clone()) } else { None };
+            let have_in = in_idx > 0 && copy_tap(&self.audio_bus, in_idx - 1, &mut self.tap_in);
+            let tapped_in = have_in.then_some(&self.tap_in);
             let hit_idx = cp.hit_source.load(Ordering::Relaxed);
-            let tapped_hit = if hit_idx > 0 { self.audio_bus.get(hit_idx - 1).map(|b| b.lock().unwrap().clone()) } else { None };
+            let have_hit = hit_idx > 0 && copy_tap(&self.audio_bus, hit_idx - 1, &mut self.tap_hit);
+            let tapped_hit = have_hit.then_some(&self.tap_hit);
 
             let material = material_profile(cp.material.load(Ordering::Relaxed));
             let decay_knob = cp.decay.get().clamp(0.0, 1.0);
@@ -934,7 +966,9 @@ impl AudioProcessor for NaturalGateProcessor {
             let level = cp.level.get().clamp(0.0, 1.0);
             let mix_level = (cp.mix_level.get() + cp.ext_mix_level.get()).clamp(0.0, 2.0);
 
-            let mut mono = vec![0.0f32; frames];
+            let mut mono = std::mem::take(&mut self.mono_buf);
+            mono.clear();
+            mono.resize(frames, 0.0);
             // True if a HIT trigger fires anywhere in this block --
             // published once below as a one-block flash for a "HIT"
             // indicator LED.
@@ -942,7 +976,7 @@ impl AudioProcessor for NaturalGateProcessor {
             for n in 0..frames {
                 st.since_last_trigger += dt;
 
-                let hit_sample = tapped_hit.as_ref().and_then(|b| b.get(n % b.len().max(1)).copied()).unwrap_or(0.0);
+                let hit_sample = tapped_hit.and_then(|b| b.get(n % b.len().max(1)).copied()).unwrap_or(0.0);
                 let abs_hit = hit_sample.abs();
                 if st.hit_armed && abs_hit >= HIT_THRESHOLD && st.since_last_trigger >= HIT_REFRACTORY_S {
                     // Velocity-sensitive: a louder hit drives the
@@ -984,7 +1018,7 @@ impl AudioProcessor for NaturalGateProcessor {
                 let gate_open = (st.env + open + ctrl_amount * ctrl_cv).clamp(0.0, 1.0);
 
                 let out_sample = if in_idx > 0 {
-                    let in_sample = tapped_in.as_ref().and_then(|b| b.get(n % b.len().max(1)).copied()).unwrap_or(0.0);
+                    let in_sample = tapped_in.and_then(|b| b.get(n % b.len().max(1)).copied()).unwrap_or(0.0);
                     let cutoff_hz = material.cutoff_min_hz * (material.cutoff_max_hz / material.cutoff_min_hz).powf(gate_open);
                     let rc_coef = (1.0 - (-std::f32::consts::TAU * cutoff_hz * dt).exp()).clamp(0.0, 1.0);
                     st.lowpass += (in_sample - st.lowpass) * rc_coef;
@@ -1009,7 +1043,11 @@ impl AudioProcessor for NaturalGateProcessor {
                     *ch += *s * level * mix_level;
                 }
             }
-            *cp.bus_out.lock().unwrap() = mono;
+            if let Ok(mut b) = cp.bus_out.try_lock() {
+                b.clear();
+                b.extend_from_slice(&mono);
+            }
+            self.mono_buf = mono;
 
             // Once per block (not per-sample): push this block's final
             // envelope value onto the rolling history and publish both
@@ -1019,15 +1057,14 @@ impl AudioProcessor for NaturalGateProcessor {
                 st.history.remove(0);
             }
             st.history.push(st.env);
-            *cp.envelope_history.lock().unwrap() = st.history.clone();
+            if let Ok(mut h) = cp.envelope_history.try_lock() {
+                h.clear();
+                h.extend_from_slice(&st.history);
+            }
             cp.hit_flash.store(hit_this_block, Ordering::Relaxed);
 
             let target = cp.out_target.load(Ordering::Relaxed);
-            if target > 0 {
-                if let Some(handle) = self.modbus.get(target - 1) {
-                    handle.set(cp.gate_open.get() * cp.out_level.get());
-                }
-            }
+            self.cables[c].write(&self.modbus, target, cp.gate_open.get() * cp.out_level.get());
         }
 
         for s in buffer.iter_mut() {
@@ -1422,4 +1459,31 @@ mod tests {
 /// file can be dropped in or removed without editing anything else.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     Box::new(NaturalGateApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()))
+}
+
+/// The real range of each numeric row of this app's menu (what its edit code clamps to), for the row bars.
+const ROW_RANGES: &[crate::app::Range] = &[
+    crate::app::Range::new("Decay", MIN_DECAY_S * 1000.0, MAX_DECAY_S * 1000.0, 0.0),
+];
+
+#[cfg(test)]
+mod stack_tests {
+    use super::*;
+
+    /// End to end: Natural Gate's Env Out routed to a dial adds to a real CV Tools lane on the same dial.
+    #[test]
+    fn a_natural_gate_env_out_and_a_cv_tools_lane_stack_on_one_dial() {
+        let mut bed = crate::patch_stress::StackBed::new();
+        let audio_bus = Arc::new(AudioBus::new());
+        let hit = audio_bus.register("Hit Source");
+        *hit.lock().unwrap() = vec![0.9; 8];
+        let mut app = NaturalGateApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(6.0)), Arc::clone(&bed.rig.w.modbus), Arc::clone(&audio_bus), Arc::new(MixerBus::new()));
+        app.params.channels[0].hit_source.store(audio_bus.len(), Ordering::Relaxed);
+        app.params.channels[0].open.set(1.0);
+        app.params.channels[0].out_target.store(bed.target(), Ordering::Relaxed);
+        app.params.channels[0].out_level.set(1.0);
+        let mut p = app.audio_processor().unwrap();
+        let mut buf = vec![0.0f32; 512 * 2];
+        bed.check(|| p.process(&mut buf, 2, 48_000.0), true);
+    }
 }

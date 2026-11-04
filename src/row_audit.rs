@@ -1,5 +1,6 @@
 //! Registry-wide audit of the full-width settings menu: every adjustable numeric row must carry a slider
-//! fraction (`App::slint_row_shapes`), so the bar is never missing for a value that has a range.
+//! shape (`App::slint_row_shapes`): a slider fraction, or segments for a toggle or a pick from a fixed list. A numeric
+//! row drawn `Plain` (a dim track) has no range behind it.
 #[cfg(test)]
 mod row_shape_tests {
     use crate::app::RowShape;
@@ -18,53 +19,10 @@ mod row_shape_tests {
     }
 
     /// Apps whose numeric rows still have no range to draw, with the reason. The test fails when an app
-    /// NOT on this list has such a row, and when an app on it no longer does (so the list only shrinks).
-    const KNOWN_GAPS: &[(&str, &str)] = &[
-        ("analog_drums", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("bloom", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("arc", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("atlas", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("beads", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("braids", "stepped integer control: PlayHost does not expose the item count/range (octave, polyphony, bits)"),
-        ("chop", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("clouds", "stepped integer control: PlayHost does not expose the item count/range (octave, polyphony, bits)"),
-        ("constellation", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("cv_out", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("cv_tools", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("dexed", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("dream", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("field", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("grid", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("june60", "stepped integer control: PlayHost does not expose the item count/range (octave, polyphony, bits)"),
-        ("keyboard", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("ledger", "stepped integer control: PlayHost does not expose the item count/range (octave, polyphony, bits)"),
-        ("loom", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("marbles", "stepped integer control: PlayHost does not expose the item count/range (octave, polyphony, bits)"),
-        ("master", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("memories", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("mouth_drums", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("natural_gate", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("nebula", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("orbit", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("pads", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("pams", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("plaits", "stepped integer control: PlayHost does not expose the item count/range (octave, polyphony, bits)"),
-        ("radio", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("prophet", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("rings", "stepped integer control: PlayHost does not expose the item count/range (octave, polyphony, bits)"),
-        ("sample_hunter", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("scope", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("settings", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("sorter", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("soundfont", "stepped integer control: PlayHost does not expose the item count/range (octave, polyphony, bits)"),
-        ("stages", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("starlab", "stepped integer control: PlayHost does not expose the item count/range (octave, polyphony, bits)"),
-        ("swarm", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("tinkertone", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("turing_machine", "stepped integer control: PlayHost does not expose the item count/range (octave, polyphony, bits)"),
-        ("black_hole", "row ranges live inside the app and are not yet wired to slint_row_shapes"),
-        ("vistas", "stepped integer control: PlayHost does not expose the item count/range (octave, polyphony, bits)"),
-    ];
+    /// NOT on this list has such a row, and when an app on it no longer does (so the list can only shrink).
+    /// Empty: every adjustable numeric row of every app has a slider fraction or segments, and a number that
+    /// is only shown (a count) is `RowShape::Readout`. A new entry needs a one-line reason why the row is text.
+    const KNOWN_GAPS: &[(&str, &str)] = &[];
 
     pub(super) fn audit() -> (Vec<String>, Vec<String>) {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
@@ -87,9 +45,9 @@ mod row_shape_tests {
                     RowShape::Choice(i, n) if i >= n => bad.push(format!("{}: {label} choice {i} of {n}", m.id)),
                     _ => {}
                 }
-                if !group && numeric_looking(value) && shape.fraction().is_none() { missing.push(format!("{label}={value}")); }
+                if !group && numeric_looking(value) && matches!(shape, RowShape::Plain) { missing.push(format!("{label}={value}")); }
             }
-            if !missing.is_empty() { gaps.push(format!("{} [{}]: {}", m.id, missing.len(), missing.iter().take(6).cloned().collect::<Vec<_>>().join(" | "))); }
+            if !missing.is_empty() { gaps.push(format!("{} [{}]: {}", m.id, missing.len(), missing.iter().take(80).cloned().collect::<Vec<_>>().join(" | "))); }
             app.on_exit();
         }
         (bad, gaps)
@@ -113,6 +71,62 @@ mod row_shape_tests {
         // a text-only row of the old kind is exactly what the default cannot place on a range:
         assert_eq!(RowShape::from_text("12 ms", false).fraction(), None);
         assert!(RowShape::from_text("50%", false).fraction().is_some());
+    }
+
+    #[test]
+    fn declared_ranges_place_a_value_on_its_bar() {
+        use crate::app::{leading_number, Range};
+        assert_eq!(leading_number("+3 st"), Some(3.0));
+        assert_eq!(leading_number("-3.0 dB"), Some(-3.0));
+        assert_eq!(leading_number("x1.00"), Some(1.0));
+        assert_eq!(leading_number("1.00\u{d7}"), Some(1.0));
+        assert_eq!(leading_number("C4"), None);
+        // a continuous range is a slider at the true place
+        assert_eq!(RowShape::in_range("150 ms", &Range::new("t", 100.0, 200.0, 0.0)), RowShape::Slider(0.5));
+        // a short stepped range is a pick of its items (octave -2..2 is five items, 0 is the middle one)
+        assert_eq!(RowShape::in_range("+0", &Range::new("o", -2.0, 2.0, 1.0)), RowShape::Choice(2, 5));
+        // a long stepped range is still a slider
+        assert!(matches!(RowShape::in_range("20", &Range::new("n", 1.0, 64.0, 1.0)), RowShape::Slider(_)));
+        // a named pick finds its item by the shown name; an unknown name is plain
+        let names = Range::pick("c", &["/2", "x1", "x2"]);
+        assert_eq!(RowShape::in_range("x1", &names), RowShape::Choice(1, 3));
+        assert_eq!(RowShape::in_range("??", &names), RowShape::Plain);
+        // a value outside the declared range stays on the bar
+        assert_eq!(RowShape::in_range("500", &Range::new("x", 0.0, 100.0, 0.0)), RowShape::Slider(1.0));
+    }
+
+    /// The instrument settings a sequencer lists under "Plays" travel with their ranges: one shape per setting.
+    #[test]
+    fn every_app_gives_one_shape_per_instrument_setting() {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests = crate::manifest::discover(dir);
+        let registry = Registry::new(test_context(Arc::new(ModBus::new())));
+        let mut apps = registry.build(&manifests);
+        let mut bad = Vec::new();
+        for (m, (_, app)) in manifests.iter().zip(apps.iter_mut()) {
+            if m.id.starts_with("oc") { continue; }
+            app.on_enter();
+            for _ in 0..3 { app.tick(&crate::app::Input::default()); }
+            let (n, shapes) = (app.instrument_settings().len(), app.setting_shapes());
+            if n != shapes.len() { bad.push(format!("{}: {n} settings but {} shapes", m.id, shapes.len())); }
+            if shapes.iter().any(|s| matches!(s, RowShape::Group)) { bad.push(format!("{}: a setting drawn as a group", m.id)); }
+            app.on_exit();
+        }
+        assert!(bad.is_empty(), "settings and their shapes disagree:\n{}", bad.join("\n"));
+    }
+
+    #[test]
+    fn the_note_bus_carries_the_ranges_of_an_instruments_settings() {
+        use crate::note_bus::NoteBus;
+        let bus = NoteBus::new();
+        assert!(bus.instrument_shapes(0).is_empty());
+        bus.publish_setting_shapes(0, vec![RowShape::Slider(0.25), RowShape::Choice(1, 4)]);
+        assert_eq!(bus.instrument_shapes(0), vec![RowShape::Slider(0.25), RowShape::Choice(1, 4)]);
+        // the rows listed under Plays pick them up by their (indented) label, and an on/off stays a toggle
+        let rows = vec![("Plays".to_string(), "Own".to_string(), false), ("  Cutoff".to_string(), "8 kHz".to_string(), false), ("  Mode".to_string(), "on".to_string(), false)];
+        let mut shapes = crate::app::shapes_from_text(&rows);
+        crate::app::place_route_shapes(&mut shapes, &rows, &[("  Cutoff".to_string(), RowShape::Slider(0.25)), ("  Mode".to_string(), RowShape::Choice(1, 4))]);
+        assert_eq!(shapes, vec![RowShape::Plain, RowShape::Slider(0.25), RowShape::Toggle(true)]);
     }
 
     #[test]

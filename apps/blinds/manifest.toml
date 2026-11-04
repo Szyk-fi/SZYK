@@ -1,0 +1,32 @@
+id = "blinds"
+name = "Blinds"
+module = "mi_analog"
+category = "utility"
+description = "The Mutable Instruments Blinds quad voltage-controlled polarizer: scale, invert and offset four signals, mix, or ring-modulate (modelled from its published behaviour)."
+icon = "mi_symbols/logo/blinds.svg"
+audio_outputs = ["Blinds", "Blinds: Out 1", "Blinds: Out 2", "Blinds: Out 3", "Blinds: Out 4"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Blinds Level",
+    "Blinds: Gain 1",
+    "Blinds: Gain 2",
+    "Blinds: Gain 3",
+    "Blinds: Gain 4",
+    "Blinds: Mod Amount 1",
+    "Blinds: Mod Amount 2",
+    "Blinds: Mod Amount 3",
+    "Blinds: Mod Amount 4",
+    "Blinds: Monitor",
+    "Blinds: Mod 1",
+    "Blinds: Mod 2",
+    "Blinds: Mod 3",
+    "Blinds: Mod 4",
+    "Blinds: Level",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Blinds: Out 1",
+    "Blinds: Out 2",
+    "Blinds: Out 3",
+    "Blinds: Out 4",
+]

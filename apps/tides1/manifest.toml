@@ -1,0 +1,40 @@
+id = "tides1"
+name = "Tides 1"
+category = "sequencer"
+description = "The real original Mutable Instruments Tides (2013): one slope generator, four outputs: envelope, LFO or oscillator."
+icon = "mi_symbols/logo/tides_original.svg"
+audio_outputs = ["Tides 1"]
+notes_in = true
+
+firmware = ["Stock", "Parasite", "Sheep"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Tides 1 Level",
+    "Tides 1: Frequency",
+    "Tides 1: Shape",
+    "Tides 1: Slope",
+    "Tides 1: Smoothness",
+    "Tides 1: FM Attenuverter",
+    "Tides 1: Mode",
+    "Tides 1: Range",
+    "Tides 1: Ratio",
+    "Tides 1: V/Oct",
+    "Tides 1: Trig",
+    "Tides 1: Level",
+    "Tides 1: FM",
+    "Tides 1: Clock",
+    "Tides 1: Freeze",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Tides 1: High",
+    "Tides 1: Low",
+    "Tides 1: Uni",
+    "Tides 1: Bi",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Tides 1: Trig" = "trig"
+"Tides 1: Clock" = "trig"
+"Tides 1: Freeze" = "gate"

@@ -1,0 +1,5 @@
+TEST
+WAVETABLE_HACK
+-Dtides=sheep
+-Dstmlib=sstmlib
+-Wno-c++11-narrowing

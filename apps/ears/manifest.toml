@@ -1,0 +1,26 @@
+id = "ears"
+name = "Ears"
+module = "mi_analog"
+category = "utility"
+description = "The Mutable Instruments Ears contact microphone, envelope follower and gate detector (modelled from its published behaviour; it listens to its Input source)."
+icon = "mi_symbols/logo/ears.svg"
+audio_outputs = ["Ears", "Ears: Audio", "Ears: Envelope", "Ears: Gate"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Ears Level",
+    "Ears: Gain",
+    "Ears: Follower",
+    "Ears: Gate Sensitivity",
+    "Ears: Monitor",
+    "Ears: Level",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Ears: Audio",
+    "Ears: Envelope",
+    "Ears: Gate",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Ears: Gate" = "gate"

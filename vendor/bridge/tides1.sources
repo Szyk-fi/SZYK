@@ -1,0 +1,5 @@
+# Sources for tides1_bridge.cc, relative to vendor/eurorack -- tides/test/makefile's
+# CC_FILES minus its test harness (the 2013 Tides; the 2018 Tides is tides.sources).
+tides/generator.cc
+tides/resources.cc
+stmlib/dsp/units.cc

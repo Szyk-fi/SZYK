@@ -11,3 +11,7 @@ mod_inputs = [
     "Wisp: Trig",
     "Wisp: Level",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Wisp: Trig" = "trig"

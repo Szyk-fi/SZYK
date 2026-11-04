@@ -26,3 +26,9 @@ mod_outputs = [
     "Dream: Gate Out",
     "Dream: Trig Out",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Dream: Trig" = "trig"
+"Dream: Gate Out" = "gate"
+"Dream: Trig Out" = "trig"

@@ -1,0 +1,35 @@
+id = "shelves"
+name = "Shelves"
+module = "mi_analog"
+category = "effect"
+description = "The Mutable Instruments Shelves equalizer: low shelf, two parametric sections and a high shelf (modelled from its published behaviour)."
+icon = "mi_symbols/logo/shelves.svg"
+audio_outputs = ["Shelves", "Shelves: Out", "Shelves: P1 LP", "Shelves: P1 BP", "Shelves: P1 HP", "Shelves: P2 LP", "Shelves: P2 BP", "Shelves: P2 HP"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Shelves Level",
+    "Shelves: Low Freq",
+    "Shelves: Low Gain",
+    "Shelves: P1 Freq",
+    "Shelves: P1 Gain",
+    "Shelves: P1 Q",
+    "Shelves: P2 Freq",
+    "Shelves: P2 Gain",
+    "Shelves: P2 Q",
+    "Shelves: High Freq",
+    "Shelves: High Gain",
+    "Shelves: Monitor",
+    "Shelves: Gain CV",
+    "Shelves: V/Oct",
+    "Shelves: Level",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Shelves: Out",
+    "Shelves: P1 LP",
+    "Shelves: P1 BP",
+    "Shelves: P1 HP",
+    "Shelves: P2 LP",
+    "Shelves: P2 BP",
+    "Shelves: P2 HP",
+]

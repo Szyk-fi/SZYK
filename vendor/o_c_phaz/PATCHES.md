@@ -20,3 +20,5 @@ table built at start-up), `OC_scales.h/.cpp` (Scala file load/save need the SD c
 deferred-task queue gets a mutex because the ISR and loop are real threads here),
 `Main.cpp` (serial screen-capture block off), `weegfx.cpp` (`print` width type),
 `applets/EnvSeq.h` (an enum cast).
+
+- `APP_HEMISPHERE.h` (`SetApplet`): holds `OcHostIsrGuard` (see `vendor/o_c/PATCHES.md`, thread safety of the host core); the ISR could run `Controller()` of the applet being started. `applets/DrLoFi.h`: `Unload()` used `delete` on a `new[]` buffer and left the pointer dangling; now `delete[]` and null.

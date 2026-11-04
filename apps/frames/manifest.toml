@@ -1,0 +1,32 @@
+id = "frames"
+name = "Frames"
+category = "utility"
+description = "The real Mutable Instruments Frames: a keyframer and four-channel VCA mixer, with sequencer and poly LFO modes."
+icon = "mi_symbols/logo/frames.svg"
+audio_outputs = ["Frames", "Frames: Out 1", "Frames: Out 2", "Frames: Out 3", "Frames: Out 4"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Frames Level",
+    "Frames: Frame",
+    "Frames: Modulation",
+    "Frames: Gain 1",
+    "Frames: Gain 2",
+    "Frames: Gain 3",
+    "Frames: Gain 4",
+    "Frames: +10V Offset",
+    "Frames: CV Range",
+    "Frames: Frame CV",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Frames: Out 1",
+    "Frames: Out 2",
+    "Frames: Out 3",
+    "Frames: Out 4",
+    "Frames: Mix",
+    "Frames: Fr. Step",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Frames: Fr. Step" = "trig"

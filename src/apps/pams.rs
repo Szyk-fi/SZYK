@@ -204,7 +204,7 @@ impl ChannelParams {
             swing: AtomicF32::new(0.0),
             human: AtomicF32::new(0.0),
             monitor: AtomicF32::new(0.0),
-            monitor_history: Mutex::new(VecDeque::with_capacity(MONITOR_LEN)),
+            monitor_history: crate::util::primed_mutex(VecDeque::with_capacity(MONITOR_LEN + 1)),
         }
     }
 }
@@ -809,11 +809,27 @@ impl App for PamsApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
-        crate::app::play_kit::params_of(self)
+        // The Channel row picks which channel the knobs edit, so it has no saved position; swing is per channel,
+        // so each channel's swing is saved under its own name ("Ch 2 Swing").
+        let mut v = crate::app::play_kit::params_of(self);
+        for (c, ch) in self.params.channels.iter().enumerate() {
+            v.push(crate::app::Param { label: format!("Ch {} Swing", c + 1), value: format!("{:.2}", ch.swing.get()), norm: Some((ch.swing.get() / MAX_SWING).clamp(0.0, 1.0)) });
+        }
+        v
     }
     fn restore_params(&mut self, saved: &[crate::app::Param]) {
-        crate::app::play_kit::restore_in(self, saved)
+        crate::app::play_kit::restore_in(self, saved);
+        for p in saved {
+            let Some(n) = p.norm.filter(|n| n.is_finite()) else { continue };
+            let channel = p.label.strip_prefix("Ch ").and_then(|r| r.strip_suffix(" Swing")).and_then(|c| c.parse::<usize>().ok());
+            if let Some(c) = channel.filter(|c| (1..=NUM_CHANNELS).contains(c)) {
+                self.params.channels[c - 1].swing.set(n.clamp(0.0, 1.0) * MAX_SWING);
+            }
+        }
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
@@ -836,6 +852,9 @@ impl App for PamsApp {
         self.params.running.store(!was_running, Ordering::Relaxed);
     }
 
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of_ranged(self, &self.slint_rows(), ROW_RANGES)
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()
     }
@@ -911,6 +930,7 @@ impl App for PamsApp {
             modbus: Arc::clone(&self.modbus),
             src: self.src.clone(),
             runtimes: std::array::from_fn(|i| ChannelRuntime::new(i as u32)),
+            cables: Default::default(),
         }))
     }
 
@@ -1028,6 +1048,8 @@ struct PamsProcessor {
     modbus: Arc<ModBus>,
     src: Vec<usize>,
     runtimes: [ChannelRuntime; NUM_CHANNELS],
+    /// One cable per channel on the dial it is patched to: adds to the dial, never overwrites it.
+    cables: [crate::modbus::CableOut; NUM_CHANNELS],
 }
 
 impl AudioProcessor for PamsProcessor {
@@ -1044,7 +1066,7 @@ impl AudioProcessor for PamsProcessor {
                 channel.monitor.set(0.0);
                 self.modbus.set_source(self.src[c], 0.0);
                 let target = channel.target.load(Ordering::Relaxed);
-                if target > 0 { if let Some(value) = self.modbus.get(target - 1) { value.set(0.0); } }
+                self.cables[c].write(&self.modbus, target, 0.0);
             }
             return;
         }
@@ -1116,20 +1138,15 @@ impl AudioProcessor for PamsProcessor {
 
             ch.monitor.set(value);
             self.modbus.set_source(self.src[c], value);
-            {
-                let mut hist = ch.monitor_history.lock().unwrap();
-                hist.push_back(value);
-                if hist.len() > MONITOR_LEN {
+            if let Ok(mut hist) = ch.monitor_history.try_lock() {
+                if hist.len() >= MONITOR_LEN {
                     hist.pop_front();
                 }
+                hist.push_back(value);
             }
 
             let target = ch.target.load(Ordering::Relaxed);
-            if target > 0 {
-                if let Some(handle) = self.modbus.get(target - 1) {
-                    handle.set(value);
-                }
-            }
+            self.cables[c].write(&self.modbus, target, value);
         }
     }
 }
@@ -1147,7 +1164,7 @@ mod transport_contract_tests {
         let mut audio = [0.0; 1024];
         processor.process(&mut audio, 2, 48000.0);
         assert_eq!(app.transport_action(), Some("STOP"));
-        app.toggle_running(); target.set(1.0);
+        app.toggle_running();
         processor.process(&mut audio, 2, 48000.0);
         assert_eq!(target.get(), 0.0);
         assert_eq!(app.transport_action(), Some("PLAY"));
@@ -1212,4 +1229,26 @@ mod tests {
 /// file can be dropped in or removed without editing anything else.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     Box::new(PamsApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get()))
+}
+
+/// The real range of each numeric row of this app's menu (what its edit code clamps to), for the row bars.
+const ROW_RANGES: &[crate::app::Range] = &[
+    crate::app::Range::new("BPM", 40.0, 300.0, 0.0),
+    crate::app::Range::pick("Clock Mod", &["/8", "/4", "/2", "x1", "x2", "x3", "x4", "x8", "x16"]),
+];
+
+#[cfg(test)]
+mod stack_tests {
+    use super::*;
+
+    /// End to end: a Pam's Workout channel routed to a dial adds to a real CV Tools lane on the same dial.
+    #[test]
+    fn a_pams_channel_and_a_cv_tools_lane_stack_on_one_dial() {
+        let mut bed = crate::patch_stress::StackBed::new();
+        let mut app = PamsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)), Arc::clone(&bed.rig.w.modbus));
+        app.params.channels[0].target.store(bed.target(), Ordering::Relaxed);
+        let mut p = app.audio_processor().unwrap();
+        let mut buf = vec![0.0f32; 512 * 2];
+        bed.check(|| p.process(&mut buf, 2, 48_000.0), false);
+    }
 }

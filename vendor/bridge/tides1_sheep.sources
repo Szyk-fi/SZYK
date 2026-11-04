@@ -1,0 +1,7 @@
+# Sheep: Tides with Tides' own WAVETABLE_HACK switch (generator.h), the wavetable oscillator firmware Emilie Gillet
+# published for the same module (MIT). It is the vendored tides source compiled a second time under other namespaces
+# (-Dtides=sheep, -Dstmlib=sstmlib), so it links beside the stock generator. Relative to vendor/eurorack.
+tides/generator.cc
+tides/resources.cc
+stmlib/dsp/units.cc
+stmlib/utils/random.cc

@@ -700,6 +700,9 @@ impl NebulaApp {
 }
 
 impl PlayHost for NebulaApp {
+    fn kit_route_shapes(&self) -> Vec<(String, crate::app::RowShape)> {
+        self.note_route.labelled_shapes()
+    }
     fn kit_control_count(&self) -> usize {
         CONTROLS.len()
     }
@@ -782,6 +785,9 @@ impl App for NebulaApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
     }
@@ -804,6 +810,9 @@ impl App for NebulaApp {
         self.kit.led_overlay(self)
     }
 
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of_ranged(self, &self.slint_rows(), ROW_RANGES)
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()
     }
@@ -1446,3 +1455,9 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::Ap
     let plan = crate::note_bus::NoteCvPlan::declare(&modbus, "nebula", "Nebula");
     Box::new(NebulaApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).with_notes(ctx.try_get()).with_cv(plan))
 }
+
+/// The real range of each numeric row of this app's menu (what its edit code clamps to), for the row bars.
+const ROW_RANGES: &[crate::app::Range] = &[
+    crate::app::Range::new("Particles", MIN_PARTICLES as f32, MAX_PARTICLES as f32, 1.0),
+    crate::app::Range::new("Octave Range", MIN_OCTAVE_RANGE as f32, MAX_OCTAVE_RANGE as f32, 1.0),
+];

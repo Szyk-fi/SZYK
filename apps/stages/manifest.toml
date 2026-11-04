@@ -2,6 +2,8 @@ id = "stages"
 name = "Stages"
 category = "utility"
 description = "The real Mutable Instruments Stages: six segments as envelopes, LFOs, oscillators, sequencers."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_symbols/logo/stages.svg"
 audio_outputs = ["Stages"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
@@ -39,3 +41,7 @@ mod_outputs = [
     "Stages: Value",
     "Stages: Phase",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Stages: Trig" = "trig"

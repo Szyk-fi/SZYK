@@ -32,7 +32,8 @@ struct Spec {
     name: &'static str,
     boxes: Vec<Bx>,
     notes: Vec<(&'static str, &'static str)>,
-    audio: Vec<(&'static str, &'static str)>,
+    /// (source, effect, input of the effect): Warps has two, 0 carrier and 1 modulator.
+    audio: Vec<(&'static str, &'static str, usize)>,
     /// (source, target, depth, invert); names start with the app's installed name ("Peaks: Out A").
     mods: Vec<(&'static str, &'static str, f32, bool)>,
     /// Apps whose own audio is a control signal (an envelope, an LFO): off the Mixer.
@@ -45,27 +46,42 @@ fn b(base: &'static str, copy: bool, x: f32, y: f32, sets: &'static [(&'static s
 
 use W::{N, T};
 
+/// Settings of the installed (non-copy) apps, saved in the patch and applied when it opens.
+const MARBLES_GARDEN: &[(&str, W)] = &[("Jitter", N(0.55)), ("Deja Vu", N(0.30))];
+/// 128 BPM on Pam's 40..300 clock.
+/// plus swing 54% on the four drum lanes: Pam's swing is per channel (saved as "Ch N Swing"), and a swing of s
+/// makes the first step of a pair last (1 + s) / 2, so 54% is s = 0.08.
+const PAMS_128: &[(&str, W)] = &[
+    ("Clock", N(88.0 / 260.0)),
+    ("Ch 1 Swing", T("0.08")), ("Ch 2 Swing", T("0.08")), ("Ch 3 Swing", T("0.08")), ("Ch 4 Swing", T("0.08")),
+];
+
 fn specs() -> Vec<Spec> {
     vec![
         Spec {
             id: "garden",
             name: "Garden",
             boxes: vec![
-                b("Marbles", false, 30.0, 40.0, &[]),
+                b("Marbles", false, 30.0, 40.0, MARBLES_GARDEN),
                 b("Stages", true, 30.0, 230.0, &[("Preset", T("free lfo"))]),
                 b("Tides", true, 260.0, 230.0, &[("Range", T("low"))]),
                 b("Peaks", true, 260.0, 40.0, &[("A Function", T("envelope")), ("B Function", T("envelope"))]),
                 b("Plaits", true, 490.0, 40.0, &[("Root", T("D")), ("Scale", T("dorian"))]),
                 b("Rings", true, 490.0, 230.0, &[("Structure", N(0.4)), ("Polyphony", T("4"))]),
                 b("Clouds", true, 720.0, 40.0, &[("Dry/Wet", N(0.4))]),
+                // Stand-ins for the book's Branches (Chance) and Quantizer (Scale Snap): D Dorian.
+                b("Chance", false, 30.0, 420.0, &[("Probability 1", N(0.5))]),
+                b("Scale Snap", false, 260.0, 420.0, &[("Scale", T("dorian")), ("Root", T("D"))]),
             ],
             notes: vec![("Marbles", "Plaits")],
-            audio: vec![("Plaits", "Clouds")],
+            audio: vec![("Plaits", "Clouds", 0)],
             mods: vec![
-                ("Marbles: T1", "Peaks: Trig A", 0.8, false),
-                ("Marbles: T3", "Peaks: Trig B", 0.8, false),
-                ("Marbles: T3", "Rings: Trig", 0.8, false),
-                ("Marbles: X2", "Rings: V/Oct", 1.0, false),
+                ("Marbles: T1", "Chance: Clock 1", 0.8, false),
+                ("Chance: A 1", "Peaks: Trig A", 0.8, false),
+                ("Chance: B 1", "Peaks: Trig B", 0.8, false),
+                ("Chance: B 1", "Rings: Trig", 0.8, false),
+                ("Marbles: X2", "Scale Snap: In", 1.0, false),
+                ("Scale Snap: Out", "Rings: V/Oct", 1.0, false),
                 ("Marbles: T2", "Clouds: Freeze Gate", 0.8, false),
                 ("Peaks: Out A", "Plaits: Level", 1.0, false),
                 ("Peaks: Out B", "Rings: Level", 1.0, false),
@@ -85,12 +101,15 @@ fn specs() -> Vec<Spec> {
                 b("Warps", true, 490.0, 40.0, &[("Int. Osc", T("off")), ("Algorithm", T("crossfold"))]),
                 b("Vector Filter", true, 720.0, 40.0, &[("Cutoff", N(0.3)), ("Resonance", N(0.7)), ("Drive", N(0.25))]),
                 b("Clouds", true, 720.0, 230.0, &[("Mode", T("looping delay")), ("Feedback", N(0.45)), ("Dry/Wet", N(1.0))]),
+                // The book's Branches "drops some" sweeps: 80% of the pulses pass.
+                b("Chance", false, 30.0, 230.0, &[("Probability 1", N(0.8))]),
             ],
             notes: vec![("Turing Machine", "Braids")],
-            audio: vec![("Braids", "Warps"), ("Warps", "Vector Filter"), ("Warps", "Clouds")],
+            audio: vec![("Braids", "Warps", 0), ("Warps", "Vector Filter", 0), ("Vector Filter", "Clouds", 0)],
             mods: vec![
-                ("Turing Machine: Pulse", "Peaks: Trig A", 0.8, false),
-                ("Turing Machine: Pulse", "Peaks: Trig B", 0.8, false),
+                ("Turing Machine: Pulse", "Chance: Clock 1", 0.8, false),
+                ("Chance: A 1", "Peaks: Trig A", 0.8, false),
+                ("Chance: A 1", "Peaks: Trig B", 0.8, false),
                 ("Peaks: Out A", "Vector Filter: Cutoff", 0.7, false),
                 ("Peaks: Out B", "Braids: Level", 1.0, false),
                 ("Turing Machine: Exp CV", "Vector Filter: Cutoff", 0.3, false),
@@ -101,19 +120,22 @@ fn specs() -> Vec<Spec> {
             id: "beat-factory",
             name: "Beat Factory",
             boxes: vec![
-                b("Pam's Workout", false, 30.0, 40.0, &[]),
+                b("Pam's Workout", false, 30.0, 40.0, PAMS_128),
                 b("Marbles", false, 30.0, 230.0, &[]),
                 b("Tides", true, 260.0, 420.0, &[("Range", T("low"))]),
                 b("Peaks", true, 260.0, 40.0, &[("A Function", T("bass")), ("B Function", T("snare")), ("A Pot 1", N(0.45)), ("B Pot 1", N(0.55))]),
                 b("Plaits", true, 260.0, 230.0, &[("Engine", T("hi-hat")), ("Decay", N(0.25))]),
                 b("Clouds", true, 490.0, 40.0, &[("Dry/Wet", N(0.2)), ("Size", N(0.3))]),
+                // The book's Branches on the snare fill lane: 25% chance.
+                b("Chance", false, 490.0, 230.0, &[("Probability 1", N(0.25))]),
             ],
             notes: vec![],
-            audio: vec![("Peaks", "Clouds")],
+            audio: vec![("Peaks", "Clouds", 0)],
             mods: vec![
                 ("Pam's Workout: Ch 1", "Peaks: Trig A", 0.8, false),
                 ("Pam's Workout: Ch 2", "Peaks: Trig B", 0.8, false),
-                ("Pam's Workout: Ch 4", "Peaks: Trig B", 0.8, false),
+                ("Pam's Workout: Ch 4", "Chance: Clock 1", 0.8, false),
+                ("Chance: A 1", "Peaks: Trig B", 0.8, false),
                 ("Pam's Workout: Ch 3", "Plaits: Trig", 0.8, false),
                 ("Marbles: X1", "Plaits: Level", 0.3, false),
                 ("Tides: Out 1", "Plaits: Decay", 0.3, false),
@@ -132,11 +154,14 @@ fn specs() -> Vec<Spec> {
                 b("Rings", true, 490.0, 230.0, &[("Damping", N(0.3))]),
                 b("Warps", true, 490.0, 40.0, &[("Algorithm", T("crossfade"))]),
                 b("Clouds", true, 720.0, 40.0, &[("Texture", N(0.6)), ("Reverb", N(0.85)), ("Dry/Wet", N(0.5))]),
+                // The book's Quantizer: D Lydian.
+                b("Scale Snap", false, 30.0, 420.0, &[("Scale", T("lydian")), ("Root", T("D"))]),
             ],
             notes: vec![("Marbles", "Elements")],
-            audio: vec![("Elements", "Warps"), ("Warps", "Clouds")],
+            audio: vec![("Elements", "Warps", 0), ("Braids", "Warps", 1), ("Warps", "Clouds", 0)],
             mods: vec![
-                ("Stages: Value", "Braids: V/Oct", 0.4, false),
+                ("Stages: Value", "Scale Snap: In", 0.4, false),
+                ("Scale Snap: Out", "Braids: V/Oct", 1.0, false),
                 ("Marbles: T1", "Braids: Trig", 0.8, false),
                 ("Marbles: T2", "Rings: Trig", 0.8, false),
                 ("Marbles: X1", "Rings: V/Oct", 1.0, false),
@@ -156,12 +181,15 @@ fn specs() -> Vec<Spec> {
                 b("Warps", true, 260.0, 40.0, &[("Algorithm", T("vocoder")), ("Int. Osc", T("on")), ("Osc Wave", T("saw"))]),
                 b("Clouds", true, 260.0, 230.0, &[("Density", N(0.65))]),
                 b("Vector Filter", true, 490.0, 40.0, &[("Resonance", N(0.8))]),
+                // The book's Branches: mutes a stem at random, probability 50%.
+                b("Chance", false, 490.0, 230.0, &[("Probability 1", N(0.5))]),
             ],
             notes: vec![],
-            audio: vec![("Slicer", "Warps"), ("Slicer", "Clouds"), ("Slicer", "Vector Filter")],
+            audio: vec![("Slicer", "Warps", 1), ("Slicer", "Clouds", 0), ("Slicer", "Vector Filter", 0)],
             mods: vec![
                 ("Pam's Workout: Ch 1", "Slicer: Trig", 0.8, false),
-                ("Pam's Workout: Ch 2", "Slicer: Level", 1.0, false),
+                ("Pam's Workout: Ch 2", "Chance: Clock 1", 0.8, false),
+                ("Chance: A 1", "Slicer: Level", 1.0, false),
                 ("Tides: Out 1", "Clouds: Position", 0.7, false),
             ],
             cut: vec!["Tides"],
@@ -216,7 +244,8 @@ pub fn build_all(f: &mut Fx) -> Vec<Built> {
         let rep = f.sync(i);
         assert!(rep.errors.is_empty(), "{}: {:?}", s.name, rep.errors);
         let mut settings = Vec::new();
-        for bx in s.boxes.iter().filter(|b| b.copy) {
+        let mut kept: Vec<(String, Vec<Param>)> = Vec::new();
+        for bx in s.boxes.iter().filter(|b| b.copy || !b.sets.is_empty()) {
             let name = map[bx.base].clone();
             let ai = f.index(&name);
             let app = &mut f.apps[ai].1;
@@ -230,8 +259,16 @@ pub fn build_all(f: &mut Fx) -> Vec<Built> {
                 match n {
                     Some(n) => {
                         app.restore_params(&[Param { label: (*label).into(), value: String::new(), norm: Some(n) }]);
-                        let shown = app.instance_params().into_iter().find(|p| p.label == *label).map(|p| p.value);
-                        match shown {
+                        let shown = app.instance_params().into_iter().find(|p| p.label == *label);
+                        if !bx.copy {
+                            if let Some(p) = shown.clone() {
+                                match kept.iter_mut().find(|(k, _)| *k == name) {
+                                    Some((_, v)) => v.push(p),
+                                    None => kept.push((name.clone(), vec![p])),
+                                }
+                            }
+                        }
+                        match shown.map(|p| p.value) {
                             Some(v) => settings.push(format!("{name}: {label} = {v}")),
                             None => settings.push(format!("{name}: {label} NOT FOUND")),
                         }
@@ -242,12 +279,17 @@ pub fn build_all(f: &mut Fx) -> Vec<Built> {
         }
         let names: Vec<String> = map.values().cloned().collect();
         f.host.capture(&mut f.patches[i], &f.apps, &names);
+        for (name, ps) in kept {
+            if let Some(b) = f.patches[i].boxes.iter_mut().find(|b| b.app == name && b.copy_of.is_none()) {
+                b.params = ps;
+            }
+        }
         let mut p = f.patches[i].clone();
         for (a, c) in &s.notes {
             p.link(Link::Notes { from: resolve(&map, a), to: resolve(&map, c) }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("{}: notes {a}>{c}: {e}", s.name));
         }
-        for (a, c) in &s.audio {
-            p.link(Link::Audio { from: resolve(&map, a), to: resolve(&map, c) }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("{}: audio {a}>{c}: {e}", s.name));
+        for (a, c, port) in &s.audio {
+            p.link(Link::Audio { from: resolve(&map, a), to: resolve(&map, c), port: *port }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("{}: audio {a}>{c}: {e}", s.name));
         }
         for (src, tgt, depth, invert) in &s.mods {
             p.link(Link::Mod { source: resolve(&map, src), target: resolve(&map, tgt), depth: *depth, lane: 0, invert: *invert }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("{}: mod {src}>{tgt}: {e}", s.name));
@@ -286,6 +328,19 @@ fn regenerate() {
         for l in &b.settings {
             eprintln!("   {l}");
         }
+    }
+}
+
+#[test]
+#[ignore]
+fn dump_params() {
+    let mut f = fx(&[]);
+    for app in ["Pam's Workout", "Turing Machine", "Chance", "Scale Snap", "Marbles"] {
+        let i = f.index(app);
+        f.apps[i].1.on_enter();
+        f.apps[i].1.on_exit();
+        let ps: Vec<String> = f.apps[i].1.instance_params().into_iter().map(|p| format!("{}={}", p.label, p.value)).collect();
+        eprintln!("PARAMS {app}: {}", ps.join(" | "));
     }
 }
 
@@ -406,7 +461,7 @@ fn every_cable_of_every_bundled_patch_resolves_when_the_patch_is_opened() {
                     assert!(f.w.modbus.sources_of_target(t).contains(source), "{}: {source} is not bound to {target}", p.name);
                 }
                 Link::Notes { from, to } => assert!(f.w.notes.instrument_index(to).is_some() && f.apps.iter().any(|(n, _)| n == from), "{}: {from} > {to}", p.name),
-                Link::Audio { from, to } => assert!(crate::rig::audio_index(&f.w.audio, from).is_some() && f.apps.iter().any(|(n, _)| n == to), "{}: {from} > {to}", p.name),
+                Link::Audio { from, to, .. } => assert!(crate::rig::audio_index(&f.w.audio, from).is_some() && f.apps.iter().any(|(n, _)| n == to), "{}: {from} > {to}", p.name),
             }
         }
     }
@@ -463,6 +518,47 @@ fn a_few_seconds_of_every_bundled_patch_is_finite_and_the_report_says_what_sound
             assert!(energy > 0.0, "{} made no sound in 3 seconds on its own", names[i]);
         }
     }
+}
+
+/// "Warps 2" is the copy of "Warps": the app it was made from.
+fn base_name(n: &str) -> String {
+    match n.rsplit_once(' ') {
+        Some((b, d)) if d.chars().all(|c| c.is_ascii_digit()) && !d.is_empty() => b.to_string(),
+        _ => n.to_string(),
+    }
+}
+
+#[test]
+fn acid_line_runs_warps_through_the_filter_into_the_clouds_delay() {
+    let _t = lock();
+    let mut f = fx(&[]);
+    let ps = bundled();
+    let acid = ps.iter().position(|p| p.name == "Acid Line").unwrap();
+    let audio: Vec<(String, String)> = ps[acid].links.iter().filter_map(|l| match l { Link::Audio { from, to, .. } => Some((base_name(from), base_name(to))), _ => None }).collect();
+    assert_eq!(audio, vec![("Braids".into(), "Warps".into()), ("Warps".into(), "Vector Filter".into()), ("Vector Filter".into(), "Clouds".into())], "the delay comes after the filter");
+    open_all(&mut f, ps);
+    let rep = f.sync(acid);
+    assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+    let boxes: Vec<String> = f.patches[acid].boxes.iter().map(|b| b.app.clone()).collect();
+    for n in &boxes {
+        let ai = f.index(n);
+        f.apps[ai].1.on_enter();
+        f.apps[ai].1.on_exit();
+    }
+    let (mut filter, mut delay) = (0.0f32, 0.0f32);
+    let find = |base: &str| boxes.iter().find(|b| base_name(b) == base).unwrap().clone();
+    let (vf, cl) = (find("Vector Filter"), find("Clouds"));
+    for _ in 0..600 {
+        for n in &boxes {
+            let ai = f.index(n);
+            f.apps[ai].1.tick(&Input::default());
+        }
+        f.render(1);
+        filter = filter.max(f.bus_energy(&vf));
+        delay = delay.max(f.bus_energy(&cl));
+    }
+    assert!(filter > 0.0, "the filter passes audio on the bus although an insert muted its mixer strip");
+    assert!(delay > 0.0, "and Clouds hears it: {delay}");
 }
 
 fn scratch(tag: &str) -> std::path::PathBuf {

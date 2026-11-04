@@ -58,6 +58,15 @@ struct Hardware {
   std::atomic<bool> started{false};
   std::atomic<bool> stop{false};
   std::thread thread;
+  // Held while the host runs a block of interrupts and while the loop thread switches applets.
+  std::recursive_mutex isr_mutex;
+
+  // A joinable std::thread destroyed with the library's statics (the process exits
+  // with the module still running) is std::terminate ("libc++abi: terminating").
+  ~Hardware() {
+    stop = true;
+    if (thread.joinable()) thread.join();
+  }
 
   Hardware() {
     for (auto &p : pin) p = 1;
@@ -88,6 +97,8 @@ const char *ocfw_current_app_name();
 
 extern "C" {
 
+void oc_host_isr_lock() { g.isr_mutex.lock(); }
+void oc_host_isr_unlock() { g.isr_mutex.unlock(); }
 void oc_host_pin_mode(uint8_t, uint8_t) {}
 int oc_host_pin_read(uint8_t pin) { return pin < 64 ? g.pin[pin].load(std::memory_order_relaxed) : 1; }
 void oc_host_pin_write(uint8_t, uint8_t) {}
@@ -181,6 +192,9 @@ int ocfw_timers_running() { return (g.core_begun.load() && g.ui_begun.load()) ? 
 // one, interleaved the way they'd fall in real time.
 void ocfw_run_isrs(int core_ticks, int ui_ticks) {
   if (!g.core_begun.load() || !g.core_isr || g.stop.load()) return;
+  // The audio thread never waits: while the loop thread is switching applets this block's interrupts are skipped.
+  std::unique_lock<std::recursive_mutex> isr_lock(g.isr_mutex, std::try_to_lock);
+  if (!isr_lock.owns_lock()) return;
   int ui_done = 0;
   for (int i = 0; i < core_ticks; ++i) {
     g.core_isr();

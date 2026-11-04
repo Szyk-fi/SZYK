@@ -1,0 +1,5 @@
+# Sources for frames_bridge.cc, relative to vendor/eurorack: the keyframer, the poly LFO and their
+# lookup tables (frames' hardware drivers and ui.cc are board-specific; see the bridge).
+frames/keyframer.cc
+frames/poly_lfo.cc
+frames/resources.cc

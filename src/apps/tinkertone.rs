@@ -1130,7 +1130,7 @@ impl TinkertoneApp {
             prev_grid: [false; 16],
             pad_keys: [None; 16],
             menu_fill_frames: 0,
-            line_path: (!cfg!(test)).then(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves/tinkertone/bassline.json"))),
+            line_path: (!cfg!(test)).then(|| std::path::PathBuf::from(format!("{}/saves/{}/bassline.json", env!("CARGO_MANIFEST_DIR"), crate::util::instance::save_key("tinkertone")))),
             line_saved: 0,
             line_seen: 0,
             line_quiet: 0,
@@ -1708,6 +1708,9 @@ impl App for TinkertoneApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
     }
@@ -1949,6 +1952,9 @@ impl App for TinkertoneApp {
         self.kit.led_overlay(self)
     }
 
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of_ranged(self, &self.slint_rows(), ROW_RANGES)
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()
     }
@@ -2380,3 +2386,9 @@ mod tests {
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     Box::new(TinkertoneApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()))
 }
+
+/// The real range of each numeric row of this app's menu (what its edit code clamps to), for the row bars.
+const ROW_RANGES: &[crate::app::Range] = &[
+    crate::app::Range::new("Tone Preset", 1.0, 4.0, 1.0),
+    crate::app::Range::new("Tempo", TEMPO_MIN, TEMPO_MAX, 0.0),
+];

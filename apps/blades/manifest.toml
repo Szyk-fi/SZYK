@@ -1,0 +1,45 @@
+id = "blades"
+name = "Blades"
+module = "mi_analog"
+category = "effect"
+description = "The Mutable Instruments Blades dual multimode filter with overdrive and wavefolding, single, parallel or series (modelled from its published behaviour)."
+icon = "mi_symbols/logo/blades.svg"
+audio_outputs = ["Blades", "Blades: Out 1", "Blades: Out 2", "Blades: Main"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Blades Level",
+    "Blades: Frequency 1",
+    "Blades: Frequency 2",
+    "Blades: Resonance 1",
+    "Blades: Resonance 2",
+    "Blades: Drive 1",
+    "Blades: Drive 2",
+    "Blades: Mode 1",
+    "Blades: Mode 2",
+    "Blades: Response",
+    "Blades: Routing",
+    "Blades: Cutoff Coupling",
+    "Blades: Freq Att 1",
+    "Blades: Freq Att 2",
+    "Blades: Res Att 1",
+    "Blades: Res Att 2",
+    "Blades: Routing Att",
+    "Blades: Monitor",
+    "Blades: Freq CV 1",
+    "Blades: Freq CV 2",
+    "Blades: Res CV 1",
+    "Blades: Res CV 2",
+    "Blades: Mode CV 1",
+    "Blades: Mode CV 2",
+    "Blades: Drive CV 1",
+    "Blades: Drive CV 2",
+    "Blades: Routing CV",
+    "Blades: V/Oct",
+    "Blades: Level",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Blades: Out 1",
+    "Blades: Out 2",
+    "Blades: Main",
+]

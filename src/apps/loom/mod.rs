@@ -78,6 +78,8 @@ impl LoomApp {
         let run_jack = GateJack::register(&modbus, &format!("{NAME}: Run"));
         let wiring = Wiring::build(Arc::clone(&sh), Arc::clone(&clock), notes.as_ref(), &modbus);
         let mut ctl = Ctl::new(Arc::clone(&sh), Arc::clone(&clock));
+        ctl.routes = wiring.outs.iter().map(|o| o.route_handle()).collect();
+        ctl.notes = notes.clone();
         let autosave_dir = if cfg!(test) { None } else { Some(persist::dir()) };
         if let Some(d) = &autosave_dir {
             if let Ok(p) = persist::load_from(d, persist::AUTOSAVE) {
@@ -556,6 +558,20 @@ impl App for LoomApp {
             row("Root", self.ui.p_text(&self.ctl, P::Root).0),
             row("Scale", self.ui.p_text(&self.ctl, P::Scale).0),
         ])
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape as S;
+        // Same order as `controller_settings`.
+        let t = self.ctl.sel;
+        vec![
+            S::choice(t, TRACKS),
+            S::choice(self.ctl.edit_pat(), PATS),
+            S::slider(self.clock.bpm(), 30.0, 300.0),
+            S::slider(self.ctl.cfg(t).transpose as f32, -48.0, 48.0),
+            S::choice(self.ctl.p.launch_q as usize, Q_NAMES.len()),
+            S::choice(self.ctl.p.root as usize % 12, 12),
+            S::choice(self.ctl.p.scale as usize, SCALES.len()),
+        ]
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.controller_settings().unwrap_or_default().into_iter().map(|s| (s.label, s.value, false)).collect()

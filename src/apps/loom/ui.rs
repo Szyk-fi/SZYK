@@ -5,7 +5,7 @@
 //! answers the pointer (touch, mouse) and the D-pad, so everything that can be
 //! touched can be reached with the arrows and SELECT.
 
-use super::ctl::{Algo, Ctl, ALGOS, REC_Q};
+use super::ctl::{Algo, Ctl, ALGOS, REC_MODES, REC_Q};
 use super::model::*;
 use crate::app::SeqItem;
 use std::sync::atomic::Ordering::Relaxed;
@@ -72,6 +72,10 @@ pub enum P {
     Grid,
     RecQ,
     RecMode,
+    PunchIn,
+    PunchOut,
+    PlaysInto,
+    PatMap,
     Root,
     Scale,
     PatSel,
@@ -146,6 +150,8 @@ pub enum B {
     Lane(u8),
     Fill,
     ScaleLock,
+    UndoLayer,
+    Ghost,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -314,6 +320,8 @@ pub struct Ui {
     pub song0: usize,
     pub page: usize,
     pub erase: bool,
+    /// The roll also shows the playing patterns of the other tracks, dimmed.
+    pub ghost: bool,
     pub zx: usize,
     pub zy: usize,
     pub grid: usize,
@@ -353,6 +361,7 @@ impl Ui {
             song0: 0,
             page: 0,
             erase: false,
+            ghost: false,
             zx: 2,
             zy: 1,
             grid: 2,
@@ -501,7 +510,17 @@ impl Ui {
             P::NLockV => nn(&|x| if x.lock == 0 { "--".into() } else { x.lockv.to_string() }),
             P::Grid => (GRIDS[self.grid].0.to_string(), true),
             P::RecQ => (REC_Q[c.rec_quant as usize].0.to_string(), true),
-            P::RecMode => (["OVERDUB", "REPLACE"][self.rec_mode_i(c)].to_string(), true),
+            P::RecMode => (REC_MODES[self.rec_mode_i(c)].to_string(), true),
+            P::PunchIn => {
+                let (pi, po) = (c.sh.punch_in.load(Relaxed), c.sh.punch_out.load(Relaxed));
+                (if po > pi { format!("{}", pi + 1) } else { "OFF".to_string() }, true)
+            }
+            P::PunchOut => {
+                let (pi, po) = (c.sh.punch_in.load(Relaxed), c.sh.punch_out.load(Relaxed));
+                (if po > pi { format!("{po}") } else { "OFF".to_string() }, true)
+            }
+            P::PlaysInto => (c.plays_into(t), true),
+            P::PatMap => (["RANGE 0-1", "V/OCT"][c.sh.tr[t].patmap.load(Relaxed).clamp(0, 1) as usize].to_string(), true),
             P::Root => (NOTE_NAMES[c.p.root as usize].to_string(), true),
             P::Scale => (SCALES[c.p.scale as usize].0.to_string(), true),
             P::PatSel => (format!("{}", c.edit_pat() + 1), true),
@@ -542,7 +561,7 @@ impl Ui {
     }
 
     fn rec_mode_i(&self, c: &Ctl) -> usize {
-        c.sh.rec_mode.load(Relaxed).clamp(0, 1) as usize
+        c.sh.rec_mode.load(Relaxed).clamp(0, 2) as usize
     }
 
     pub fn p_adjust(&mut self, c: &mut Ctl, p: P, d: i32) {
@@ -566,7 +585,24 @@ impl Ui {
             P::NLockV => note(c, &|n| n.lockv = (n.lockv as i32 + d * 8).clamp(0, 127) as u8),
             P::Grid => self.grid = (self.grid as i32 + d).clamp(0, 4) as usize,
             P::RecQ => c.rec_quant = (c.rec_quant as i32 + d).rem_euclid(REC_Q.len() as i32) as u8,
-            P::RecMode => c.sh.rec_mode.store(((self.rec_mode_i(c) as i32 + d).rem_euclid(2)) as i32, Relaxed),
+            P::RecMode => c.sh.rec_mode.store(((self.rec_mode_i(c) as i32 + d).rem_euclid(REC_MODES.len() as i32)) as i32, Relaxed),
+            P::PunchIn | P::PunchOut => {
+                // Steps 1..: IN is the first step recorded, OUT the last. Either one first switches punch on around the cursor's pattern.
+                let len = c.pd(t, ep).len as i32;
+                let (mut pi, mut po) = (c.sh.punch_in.load(Relaxed), c.sh.punch_out.load(Relaxed));
+                if po <= pi {
+                    pi = 0;
+                    po = len.min(16);
+                } else if p == P::PunchIn {
+                    pi = (pi + d).clamp(0, po - 1);
+                } else {
+                    po = (po + d).clamp(pi + 1, len.max(pi + 1));
+                }
+                c.sh.punch_in.store(pi, Relaxed);
+                c.sh.punch_out.store(po, Relaxed);
+            }
+            P::PlaysInto => c.step_plays_into(t, d),
+            P::PatMap => c.sh.tr[t].patmap.store((c.sh.tr[t].patmap.load(Relaxed) + d).rem_euclid(2), Relaxed),
             P::Root => c.set_scale((c.p.root as i32 + d).rem_euclid(12) as u8, c.p.scale),
             P::Scale => c.set_scale(c.p.root, (c.p.scale as i32 + d).rem_euclid(SCALES.len() as i32) as u8),
             P::PatSel => {
@@ -780,7 +816,12 @@ impl Ui {
             }
             B::BpmDn => c.set_bpm(c.p.bpm - 1.0),
             B::BpmUp => c.set_bpm(c.p.bpm + 1.0),
-            B::Page => self.page = (self.page + 1) % 3,
+            B::Page => self.page = (self.page + 1) % 4,
+            B::Ghost => self.ghost = !self.ghost,
+            B::UndoLayer => {
+                let ok = c.undo_layer();
+                self.say(if ok { "Last looper pass taken off" } else { "No looper pass to take off" });
+            }
             B::Erase => self.erase = !self.erase,
             B::ZxIn => self.zx = (self.zx + 1).min(4),
             B::ZxOut => self.zx = self.zx.saturating_sub(1),
@@ -1235,6 +1276,22 @@ impl Ui {
             let (a, b) = (self.x_of_tick(cfg.ls as i64 * STEP), self.x_of_tick((if cfg.le == 0 { pd.len } else { cfg.le }) as i64 * STEP));
             f.item(K_LANE, (a.max(CX), CY - 3.0, (b.min(CX + CW) - a.max(CX)).max(1.0), 3.0), "", 2, 1.0, false, false, 0);
         }
+        // Other tracks, dimmed behind the notes of this one (not editable).
+        if self.ghost {
+            for u in (0..TRACKS).filter(|u| *u != t) {
+                let up = c.playing_pat(u);
+                let upd = c.pd(u, up);
+                for n in upd.notes.iter().take(256) {
+                    let Some(r) = self.row_of_key(c, n.key) else { continue };
+                    let x0 = self.x_of_tick(n.tick as i64).max(CX);
+                    let x1 = self.x_of_tick((n.tick + n.len) as i64).min(CX + CW);
+                    if x1 <= CX || x0 >= CX + CW {
+                        continue;
+                    }
+                    f.item(K_CELL, (x0, CY + r as f32 * rh + 2.0, (x1 - x0).max(2.0), rh - 4.0), "", 0, 0.2, false, false, TRACK_RGB[u]);
+                }
+            }
+        }
         // Notes.
         for (i, n) in pd.notes.iter().enumerate() {
             let Some(r) = self.row_of_key(c, n.key) else { continue };
@@ -1289,12 +1346,13 @@ impl Ui {
         f.add(Id::VelLane, vr);
         // Toolbar.
         let tb = |i: usize| (744.0, 38.0 + i as f32 * 36.0, 40.0, 36.0);
-        f.button(Id::Btn(B::Page), tb(0), ["NOTE", "PATT", "GEN"][self.page % 3], false, 0);
+        f.button(Id::Btn(B::Page), tb(0), ["NOTE", "PATT", "GEN", "REC"][self.page % 4], false, 0);
         f.button(Id::Btn(B::Erase), tb(1), "ERASE", self.erase, 0);
         f.button(Id::Btn(B::ZxIn), tb(2), "X +", false, 0);
         f.button(Id::Btn(B::ZxOut), tb(3), "X -", false, 0);
         f.button(Id::Btn(B::ZyIn), tb(4), "Y +", false, 0);
         f.button(Id::Btn(B::ZyOut), tb(5), "Y -", false, 0);
+        f.button(Id::Btn(B::Ghost), tb(6), if self.ghost { "ALL" } else { "ONE" }, self.ghost, 0);
         // Parameter panel.
         let cell = |i: usize| ((i % 4) as f32 * 186.0, 220.0 + (i / 4) as f32 * 36.0, 186.0, 36.0);
         let has = self.sel_note.is_some();
@@ -1302,7 +1360,16 @@ impl Ui {
             let (v, ok) = self.p_text(c, p);
             f.stepper(p, cell(i), label, &v, ok && en);
         };
-        match self.page % 3 {
+        match self.page % 4 {
+            3 => {
+                st(f, 0, P::RecMode, "REC MODE", true);
+                st(f, 1, P::RecQ, "REC QUANT", true);
+                st(f, 2, P::PunchIn, "PUNCH IN", true);
+                st(f, 3, P::PunchOut, "PUNCH OUT", true);
+                st(f, 4, P::PlaysInto, "PLAYS INTO", true);
+                st(f, 5, P::PatMap, "PATTERN CV", true);
+                f.button(Id::Btn(B::UndoLayer), cell(8), &format!("UNDO LAYER ({})", c.layers.len()), false, 0);
+            }
             0 => {
                 st(f, 0, P::NLen, "LENGTH", has);
                 st(f, 1, P::NVel, "VELOCITY", has);

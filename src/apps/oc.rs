@@ -662,6 +662,9 @@ impl OcApp {
 }
 
 impl PlayHost for OcApp {
+    fn kit_route_shapes(&self) -> Vec<(String, crate::app::RowShape)> {
+        self.note_route.labelled_shapes()
+    }
     fn kit_control_count(&self) -> usize {
         N_CONTROLS
     }
@@ -750,6 +753,9 @@ impl App for OcApp {
     }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
+    }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
     }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
@@ -939,6 +945,9 @@ impl App for OcApp {
             tall: true,
             ..Default::default()
         })
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()
@@ -1423,28 +1432,33 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn phazerville_applets_can_be_chosen_for_each_side_too() {
+    fn every_phazerville_applet_can_be_chosen_for_each_side_from_the_pads_and_the_d_pad() {
         let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let Some((mut a, mut p)) = suite_app("phaz") else { return };
-        // Phazerville keeps the same UP / DOWN / encoder gesture. (Its whole list is
-        // not walked here: stepping all of it crashed the firmware intermittently,
-        // see the Work log.)
-        tap_pad(&mut a, &mut p, 0);
-        assert_eq!(a.applet_select(), Some(0), "pad UP chooses the left applet");
-        let (before, right) = (title_hash(&a, 0), title_hash(&a, 1));
-        a.tick(&Input { navigation_steps: 1, ..Default::default() });
-        settle(&mut p);
-        assert_ne!(title_hash(&a, 0), before, "the left applet changed");
-        assert_eq!(title_hash(&a, 1), right);
-        tap_pad(&mut a, &mut p, 2);
-        assert_eq!(a.applet_select(), None);
-        tap_pad(&mut a, &mut p, 1);
-        assert_eq!(a.applet_select(), Some(1), "pad DOWN chooses the right applet");
-        let (left, before) = (title_hash(&a, 0), title_hash(&a, 1));
-        a.tick(&Input { nav_x: 1, ..Default::default() });
-        settle(&mut p);
-        assert_ne!(title_hash(&a, 1), before, "the right applet changed");
-        assert_eq!(title_hash(&a, 0), left);
+        // Phazerville keeps the same UP / DOWN / encoder gesture; the whole list (about 44 applets) is walked
+        // on each side. (This used to crash the firmware intermittently, see vendor/o_c_phaz/PATCHES.md.)
+        pads_choose_applets(&mut a, &mut p, 40);
+    }
+
+    /// Helper of `a_process_that_exits_with_a_module_running_does_not_terminate`: boots a module and leaves
+    /// the process through `exit` with it still running, as the display render example does.
+    #[test]
+    #[ignore = "run as a child process by a_process_that_exits_with_a_module_running_does_not_terminate"]
+    fn exit_with_a_module_running_helper() {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((a, p)) = hemisphere_app() else { std::process::exit(0) };
+        std::mem::forget((a, p));
+        std::process::exit(0);
+    }
+
+    #[test]
+    fn a_process_that_exits_with_a_module_running_does_not_terminate() {
+        let exe = std::env::current_exe().unwrap();
+        let out = std::process::Command::new(exe)
+            .args(["--ignored", "--exact", "apps::oc::tests::exit_with_a_module_running_helper", "--test-threads=1"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "exit status {:?}: {}", out.status, String::from_utf8_lossy(&out.stderr));
     }
 
     fn pads_choose_applets(a: &mut OcApp, p: &mut Box<dyn AudioProcessor>, at_least: usize) {

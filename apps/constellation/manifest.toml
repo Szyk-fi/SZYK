@@ -26,3 +26,9 @@ mod_outputs = [
     "Constellation: Gate Out",
     "Constellation: Trig Out",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Constellation: Trig" = "trig"
+"Constellation: Gate Out" = "gate"
+"Constellation: Trig Out" = "trig"

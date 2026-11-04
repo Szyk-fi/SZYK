@@ -2,6 +2,8 @@ id = "streams"
 name = "Streams"
 category = "effect"
 description = "The real Mutable Instruments Streams: a dual dynamics gate: envelope, vactrol, follower, compressor, filter controller, Lorenz."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_symbols/logo/streams.svg"
 audio_outputs = ["Streams"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).

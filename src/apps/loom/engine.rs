@@ -74,6 +74,8 @@ struct Ts {
     muted_seen: bool,
     jacks: ModuleJacks,
     mute_in: GateJack,
+    pat_cv: crate::modbus::CvJack,
+    last_pat: i32,
 }
 
 pub struct Mods {
@@ -93,6 +95,7 @@ pub struct Wiring {
     pub outs: Vec<NoteOut>,
     pub inbox: Option<Arc<NoteInboxRef>>,
     pub jacks: Vec<ModuleJacks>,
+    pub pat_cv: Vec<crate::modbus::CvJack>,
     pub mutes: Vec<GateJack>,
     pub reset_in: GateJack,
     pub clock_in: GateJack,
@@ -125,6 +128,7 @@ impl Wiring {
         };
         let jacks = (0..TRACKS).map(|t| ModuleJacks::register(modbus, &track_source(t), jack::ALL)).collect();
         let mutes = (0..TRACKS).map(|t| GateJack::register(modbus, &out_name(t, "Mute"))).collect();
+        let pat_cv = (0..TRACKS).map(|t| crate::modbus::CvJack::register(modbus, &out_name(t, "Pattern"))).collect();
         Wiring {
             sh,
             clock,
@@ -133,6 +137,7 @@ impl Wiring {
             outs,
             inbox,
             jacks,
+            pat_cv,
             mutes,
             reset_in: GateJack::register(modbus, &format!("{NAME}: Reset")),
             clock_in: GateJack::register(modbus, &format!("{NAME}: Clock")),
@@ -195,12 +200,13 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(w: Wiring) -> Engine {
-        let Wiring { sh, modbus, mods, outs, inbox, jacks, mutes, reset_in, clock_in, fill_in, next_in, .. } = w;
+        let Wiring { sh, modbus, mods, outs, inbox, jacks, pat_cv, mutes, reset_in, clock_in, fill_in, next_in, .. } = w;
         let ts = outs
             .into_iter()
             .zip(jacks)
             .zip(mutes)
-            .map(|((out, jacks), mute_in)| Ts {
+            .zip(pat_cv)
+            .map(|(((out, jacks), mute_in), pat_cv)| Ts {
                 out,
                 origin: 0,
                 cycle: 0,
@@ -220,6 +226,8 @@ impl Engine {
                 muted_seen: false,
                 jacks,
                 mute_in,
+                pat_cv,
+                last_pat: -1,
             })
             .collect();
         let seed = sh.seed.load(Relaxed);
@@ -560,6 +568,26 @@ impl Engine {
             let q = sh.launch_q.load(Relaxed).clamp(0, Q_END as i32) as u8;
             self.ts[t].qat = self.boundary(q, n);
             sh.tr[t].queued.store(next as i32, Relaxed);
+        }
+        // The Pattern CV: a new value that names another pattern queues it, like a launch.
+        match self.ts[t].pat_cv.read().filter(|v| v.is_finite()) {
+            Some(v) => {
+                let target = match sh.tr[t].patmap.load(Relaxed) {
+                    1 => ((v * crate::modbus::VOCT_SEMITONES_PER_UNIT).round() as i32).rem_euclid(PATS as i32),
+                    _ => ((v.clamp(0.0, 1.0) * PATS as f32) as i32).min(PATS as i32 - 1),
+                };
+                if target != self.ts[t].last_pat {
+                    self.ts[t].last_pat = target;
+                    let cur = sh.tr[t].cur.load(Relaxed);
+                    if target != cur || self.ts[t].queued >= 0 {
+                        let q = sh.launch_q.load(Relaxed).clamp(0, Q_END as i32) as u8;
+                        self.ts[t].queued = target;
+                        self.ts[t].qat = self.boundary(q, n);
+                        sh.tr[t].queued.store(target, Relaxed);
+                    }
+                }
+            }
+            None => self.ts[t].last_pat = -1,
         }
         let muted = sh.tr[t].mute.load(Relaxed) || self.ts[t].mute_in.gate();
         if muted && !self.ts[t].muted_seen {

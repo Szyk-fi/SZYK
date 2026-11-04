@@ -1,0 +1,2 @@
+8ab2aaee77cbacb47b646d46d22ee5d358effe2d Sat Jul 1 17:13:02 2017 +0200
+mqtthiqs/stmlib (the Parasites' fork of Mutable Instruments stmlib)

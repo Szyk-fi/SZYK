@@ -20,7 +20,7 @@
 use super::mi_kit::{Controls, Keys, MiApp, Module, NoteQueue, RateBridge, Spec};
 use crate::app::play_kit::{KitConfig, Layer, Routes};
 use crate::audio::AudioProcessor;
-use crate::audio_bus::{cycle_source, AudioBus, NO_SOURCE};
+use crate::audio_bus::{AudioBus, NO_SOURCE};
 use crate::mixer_bus::MixerBus;
 use crate::modbus::ModBus;
 use crate::util::AtomicF32;
@@ -146,7 +146,7 @@ impl Module for Streams {
     fn edit_extra(&mut self, i: usize, delta: i32) {
         if i < 4 {
             let cur = self.sources[i].load(Ordering::Relaxed);
-            self.sources[i].store(cycle_source(cur, delta.signum(), self.audio_bus.len()), Ordering::Relaxed);
+            self.sources[i].store(self.audio_bus.cycle(cur, delta.signum()), Ordering::Relaxed);
         }
     }
 

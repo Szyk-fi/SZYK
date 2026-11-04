@@ -255,8 +255,14 @@ pub struct NoteEvent {
 
 /// Note events on their way from the UI thread to the audio thread. The
 /// audio side only ever `try_lock`s, so a busy UI never stalls it.
-#[derive(Default)]
 pub struct NoteQueue(Mutex<VecDeque<NoteEvent>>);
+
+impl Default for NoteQueue {
+    /// Primed and sized here: the audio side `try_lock`s it, and a first lock or a first push would allocate.
+    fn default() -> Self {
+        Self(crate::util::primed_mutex(VecDeque::with_capacity(96)))
+    }
+}
 
 impl NoteQueue {
     pub fn pop(&self) -> Option<NoteEvent> {
@@ -690,6 +696,12 @@ pub trait Module: 'static {
     fn extra_rows(&self) -> Vec<(String, String)> {
         Vec::new()
     }
+    /// How each of `extra_rows` is drawn (same order). Default: what the value's text says about itself; a
+    /// module whose extra rows carry a range (the settings listed under a note source's Plays row) answers
+    /// with it.
+    fn extra_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::shapes_from_text(&self.extra_rows().into_iter().map(|(a, b)| (a, b, false)).collect::<Vec<_>>())
+    }
     fn edit_extra(&mut self, _i: usize, _delta: i32) {}
     fn reset_extra(&mut self, _i: usize) {}
     /// Whether the extra rows lead the menu (a note source's Plays row and
@@ -834,6 +846,9 @@ impl<M: Module> PlayHost for MiApp<M> {
     fn kit_stepped(&self, i: usize) -> bool {
         self.m.controls().specs[i].is_switch()
     }
+    fn kit_steps(&self, i: usize) -> usize {
+        self.m.controls().specs[i].choices.len()
+    }
     fn kit_edit(&mut self, i: usize, delta: i32) {
         self.m.controls().edit(i, delta, self.sensitivity.get());
     }
@@ -864,6 +879,9 @@ impl<M: Module> PlayHost for MiApp<M> {
 impl<M: Module> App for MiApp<M> {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
+    }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
     }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
@@ -917,7 +935,7 @@ impl<M: Module> App for MiApp<M> {
             let s = &c.specs[i];
             if s.is_switch() { RowShape::choice(c.raw_choice(i), s.choices.len()) } else { RowShape::Slider(c.norm(i).clamp(0.0, 1.0)) }
         });
-        let extra: Vec<RowShape> = crate::app::shapes_from_text(&self.m.extra_rows().into_iter().map(|(a, b)| (a, b, false)).collect::<Vec<_>>());
+        let extra: Vec<RowShape> = self.m.extra_shapes();
         if self.m.extras_first() { extra.into_iter().chain(controls).collect() } else { controls.chain(extra).collect() }
     }
     fn slint_selected(&self) -> usize {

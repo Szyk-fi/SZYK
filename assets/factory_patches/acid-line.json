@@ -281,6 +281,28 @@
         {
           "label": "Trigger",
           "value": "hold SELECT"
+        },
+        {
+          "label": "Firmware",
+          "value": "Stock",
+          "norm": 0.0
+        },
+        {
+          "label": "Reverse",
+          "value": "Parasite only",
+          "norm": 0.0
+        }
+      ]
+    },
+    {
+      "app": "Chance",
+      "x": 30.0,
+      "y": 230.0,
+      "params": [
+        {
+          "label": "Probability 1",
+          "value": "80% to A",
+          "norm": 0.8
         }
       ]
     }
@@ -303,23 +325,31 @@
     },
     {
       "kind": "audio",
-      "from": "Warps 2",
+      "from": "Vector Filter 2",
       "to": "Clouds 3"
     },
     {
       "kind": "mod",
       "source": "Turing Machine: Pulse",
-      "target": "Peaks 3: Trig A",
+      "target": "Chance: Clock 1",
       "depth": 0.8,
-      "lane": 0,
+      "lane": 1,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Turing Machine: Pulse",
+      "source": "Chance: A 1",
+      "target": "Peaks 3: Trig A",
+      "depth": 0.8,
+      "lane": 2,
+      "invert": false
+    },
+    {
+      "kind": "mod",
+      "source": "Chance: A 1",
       "target": "Peaks 3: Trig B",
       "depth": 0.8,
-      "lane": 1,
+      "lane": 3,
       "invert": false
     },
     {
@@ -327,7 +357,7 @@
       "source": "Peaks 3: Out A",
       "target": "Vector Filter 2: Cutoff",
       "depth": 0.7,
-      "lane": 2,
+      "lane": 5,
       "invert": false
     },
     {
@@ -335,7 +365,7 @@
       "source": "Peaks 3: Out B",
       "target": "Braids 2: Level",
       "depth": 1.0,
-      "lane": 3,
+      "lane": 6,
       "invert": false
     },
     {
@@ -343,7 +373,7 @@
       "source": "Turing Machine: Exp CV",
       "target": "Vector Filter 2: Cutoff",
       "depth": 0.3,
-      "lane": 4,
+      "lane": 7,
       "invert": false
     }
   ],

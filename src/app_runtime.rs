@@ -35,7 +35,7 @@ pub struct LazyApp {
 }
 impl LazyApp {
     pub fn new(id: String, make: Rc<dyn Fn() -> Box<dyn App>>, bus: Arc<AudioBus>) -> Self {
-        Self { id, make, instance: None, processor: Arc::new(Mutex::new(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, bus, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None }
+        Self { id, make, instance: None, processor: Arc::new(crate::util::primed_mutex(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, bus, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None }
     }
     /// Names this app's audio output for the Patch map's live scope (the manifest name). The audio
     /// thread then folds each rendered block into the tap, but only while the map is watching it.
@@ -98,6 +98,7 @@ impl LazyApp {
                 app.adjust_setting(index, delta);
             }
             notes.publish_settings(slot, app.instrument_settings());
+            notes.publish_setting_shapes(slot, app.setting_shapes());
         }
     }
     fn wake(&mut self) { self.last_input = Some(Instant::now()); self.enabled.store(true, Ordering::Release); }
@@ -123,7 +124,7 @@ impl AudioProcessor for DeferredProcessor {
     fn is_active(&self) -> bool { self.enabled.load(Ordering::Acquire) }
     fn process(&mut self, out: &mut [f32], channels: usize, rate: f32) {
         if !self.is_active() { out.fill(0.0); return; }
-        if let Some(processor) = self.processor.lock().unwrap().as_mut() { processor.process(out, channels, rate); }
+        match self.processor.try_lock() { Ok(mut g) => { if let Some(processor) = g.as_mut() { processor.process(out, channels, rate); } else { out.fill(0.0); } } Err(_) => out.fill(0.0) } // never wait for the UI thread building the app
         // The Patch map's live scope: atomics only, and nothing at all unless the map is watching.
         if let Some((tap, writer)) = self.scope.as_mut() { writer.push(tap, out, channels); }
     }
@@ -167,6 +168,7 @@ impl App for LazyApp {
     fn set_cv_lane(&mut self, lane: usize, spec: &crate::app::CvLaneSpec) -> bool { self.ensure(); self.instance.as_mut().is_some_and(|a| a.set_cv_lane(lane, spec)) }
     fn cv_lane_for(&self, target: usize) -> Option<(usize, crate::app::CvLaneSpec)> { self.instance.as_ref().and_then(|a| a.cv_lane_for(target)) }
     fn clear_cv_lane(&mut self, lane: usize) -> bool { self.instance.as_mut().is_some_and(|a| a.clear_cv_lane(lane)) }
+    fn cv_lanes_for(&self, target: usize) -> Vec<(usize, crate::app::CvLaneSpec)> { self.instance.as_ref().map(|a| a.cv_lanes_for(target)).unwrap_or_default() }
     fn free_cv_lane(&self) -> Option<usize> { self.instance.as_ref().and_then(|a| a.free_cv_lane()) }
     fn on_exit(&mut self) { if let Some(app) = self.instance.as_mut() { if self.performance_active { app.on_performance_blur(); } else { app.on_exit(); } } self.screen_open = false; self.update_activity(); }
     fn tick(&mut self, input: &Input) { let input = self.with_bus_notes(input); self.delivering = false; self.ensure().tick(&input); self.wake(); }

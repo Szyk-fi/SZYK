@@ -186,7 +186,7 @@ impl Module for Elements {
 
     fn edit_extra(&mut self, _i: usize, delta: i32) {
         let cur = self.source.load(Ordering::Relaxed);
-        self.source.store(crate::audio_bus::cycle_source(cur, delta.signum(), self.audio_bus.len()), Ordering::Relaxed);
+        self.source.store(self.audio_bus.cycle(cur, delta.signum()), Ordering::Relaxed);
     }
 
     fn reset_extra(&mut self, _i: usize) {

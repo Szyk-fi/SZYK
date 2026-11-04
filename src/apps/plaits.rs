@@ -490,7 +490,7 @@ impl Params {
             mod_rate: std::array::from_fn(|_| AtomicF32::new(1.0)),
             mod_depth: std::array::from_fn(|_| AtomicF32::new(0.0)),
             mod_value: std::array::from_fn(|_| AtomicF32::new(0.0)),
-            mod_history: std::array::from_fn(|_| Mutex::new(VecDeque::with_capacity(MOD_HISTORY_LEN))),
+            mod_history: std::array::from_fn(|_| crate::util::primed_mutex(VecDeque::with_capacity(MOD_HISTORY_LEN))),
             env_level: AtomicF32::new(0.0),
             env_stage: AtomicU32::new(0),
             roll_visible: AtomicBool::new(true),
@@ -501,10 +501,10 @@ impl Params {
             scale_type: AtomicU32::new(7),
             note: AtomicF32::new(BASE_NOTE as f32),
             gate: AtomicBool::new(false),
-            held: Mutex::new([false; 16]),
+            held: crate::util::primed_mutex([false; 16]),
             analyzer_type: AtomicU32::new(1), // Oscilloscope ("scope") -- the default view
-            spectrum: Mutex::new([MIN_DB; ANALYZER_BARS]),
-            waveform: Mutex::new([0.0; ANALYZER_FFT_SIZE]),
+            spectrum: crate::util::primed_mutex([MIN_DB; ANALYZER_BARS]),
+            waveform: crate::util::primed_mutex([0.0; ANALYZER_FFT_SIZE]),
             peak_db: AtomicF32::new(MIN_DB),
             rms_db: AtomicF32::new(MIN_DB),
             detected_note: AtomicI32::new(NO_PITCH),
@@ -524,7 +524,7 @@ impl Params {
             perf: std::array::from_fn(|_| AtomicF32::new(0.0)),
             level: AtomicF32::new(1.0),
             slot_mode: AtomicBool::new(false),
-            slots: Mutex::new([(BASE_NOTE as f32, 1.0, false); 16]),
+            slots: crate::util::primed_mutex([(BASE_NOTE as f32, 1.0, false); 16]),
         }
     }
 
@@ -1668,6 +1668,17 @@ impl PlayHost for PlaitsApp {
     fn kit_stepped(&self, i: usize) -> bool {
         i >= C_ENGINE && i != 14
     }
+    fn kit_steps(&self, i: usize) -> usize {
+        match i {
+            C_ENGINE => NUM_ENGINES as usize,
+            9 => 9, // octave -4..=4
+            10 => 12,
+            11 => SCALE_TYPES.len(),
+            12 | 13 => 2,
+            15 => ARP_PATTERN_NAMES.len(),
+            _ => 0,
+        }
+    }
     fn kit_edit(&mut self, i: usize, delta: i32) {
         self.edit(Self::control_sel(i), delta);
     }
@@ -1825,11 +1836,11 @@ impl App for PlaitsApp {
     }
 
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
-        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+        crate::app::play_kit::shapes_of_ranged(self, &self.slint_rows(), ROW_RANGES)
     }
     fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
         let rows: Vec<(String, String, bool)> = self.instrument_settings().into_iter().map(|x| (x.label, x.value, false)).collect();
-        crate::app::play_kit::shapes_of(self, &rows)
+        crate::app::play_kit::shapes_of_ranged(self, &rows, ROW_RANGES)
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()
@@ -1924,6 +1935,7 @@ impl App for PlaitsApp {
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
         let mut planner = FftPlanner::new();
         let fft = planner.plan_fft_forward(ANALYZER_FFT_SIZE);
+        let scratch_len = fft.get_inplace_scratch_len();
         Some(Box::new(PlaitsProcessor {
             params: Arc::clone(&self.params),
             voice: PlaitsVoice::new(),
@@ -1934,11 +1946,15 @@ impl App for PlaitsApp {
             poly_adsr: [AdsrState::default(); 16],
             poly_norm: 1.0,
             fft,
-            history: VecDeque::with_capacity(ANALYZER_FFT_SIZE),
+            history: VecDeque::with_capacity(ANALYZER_FFT_SIZE + 16),
+            fft_scratch: vec![Complex::new(0.0, 0.0); scratch_len],
+            slots_cache: [(BASE_NOTE as f32, 1.0, false); 16],
+            held_cache: [false; 16],
             fft_buf: [Complex::new(0.0, 0.0); ANALYZER_FFT_SIZE],
-            mono_buf: Vec::new(),
-            scratch_buf: Vec::new(),
-            extra_buf: Vec::new(),
+            // Sized for any block a device asks for, so the audio thread never grows them.
+            mono_buf: Vec::with_capacity(8192),
+            scratch_buf: Vec::with_capacity(8192),
+            extra_buf: Vec::with_capacity(8192),
             perf_smooth: [0.0; 6],
             level_smooth: 1.0,
             jacks: self.params.jacks.clone(),
@@ -2229,6 +2245,11 @@ struct PlaitsProcessor {
     fft_buf: [Complex<f32>; ANALYZER_FFT_SIZE],
     mono_buf: Vec<f32>,
     scratch_buf: Vec<f32>,
+    /// The FFT's scratch space (`process_with_scratch`; `process` allocates one every call).
+    fft_scratch: Vec<Complex<f32>>,
+    /// The last slots / held keys read, kept when the UI holds the lock for that block.
+    slots_cache: [(f32, f32, bool); 16],
+    held_cache: [bool; 16],
     extra_buf: Vec<f32>,
     /// Block-smoothed copies of `Params::perf`/`level` -- `tick` writes
     /// them at frame rate (~60 Hz), and stepping a timbre or level that
@@ -2257,18 +2278,17 @@ impl PlaitsProcessor {
             let w = 0.5 - 0.5 * (TAU * i as f32 / (ANALYZER_FFT_SIZE - 1) as f32).cos();
             self.fft_buf[i] = Complex::new(*s * w, 0.0);
         }
-        self.fft.process(&mut self.fft_buf);
+        self.fft.process_with_scratch(&mut self.fft_buf, &mut self.fft_scratch);
 
         let bins_per_bar = (ANALYZER_FFT_SIZE / 2) / ANALYZER_BARS;
-        let mut bars = self.params.spectrum.lock().unwrap();
+        if let Ok(mut bars) = self.params.spectrum.try_lock() {
         for (bar, group) in bars.iter_mut().zip(self.fft_buf[..ANALYZER_FFT_SIZE / 2].chunks(bins_per_bar.max(1))) {
             let mag = group.iter().map(|c| c.norm()).fold(0.0f32, f32::max);
             *bar = (20.0 * (mag / ANALYZER_FFT_SIZE as f32 + 1e-9).log10()).clamp(MIN_DB, MAX_DB);
         }
-        drop(bars);
+        }
 
-        {
-            let mut wf = self.params.waveform.lock().unwrap();
+        if let Ok(mut wf) = self.params.waveform.try_lock() {
             for (i, s) in self.history.iter().enumerate() {
                 wf[i] = *s;
             }
@@ -2321,7 +2341,10 @@ impl AudioProcessor for PlaitsProcessor {
         let frames = buffer.len() / channels;
         let frames_f = frames as f32;
         let slot_mode = self.params.slot_mode.load(Ordering::Relaxed);
-        let mut slots = *self.params.slots.lock().unwrap();
+        if let Ok(g) = self.params.slots.try_lock() {
+            self.slots_cache = *g;
+        }
+        let mut slots = self.slots_cache;
         // The Trig jack gates the voice like a held key: in the slot modes (chords, poly) it takes
         // the first slot when no key is down, playing the last note.
         self.jacks.poll_trig();
@@ -2342,7 +2365,10 @@ impl AudioProcessor for PlaitsProcessor {
         // `tick`. Held pads are converted to pitch-rank order first
         // (see `pad_rank`) so Up/Down walk ascending/descending pitch,
         // not raw physical pad index.
-        let held_raw = *self.params.held.lock().unwrap();
+        if let Ok(g) = self.params.held.try_lock() {
+            self.held_cache = *g;
+        }
+        let held_raw = self.held_cache;
         let held_by_rank: [bool; 16] = std::array::from_fn(|r| held_raw[pad_rank(r as i32) as usize]);
         let arp_rank = self.params.arp.step(&held_by_rank, frames_f / sample_rate);
 
@@ -2452,12 +2478,11 @@ impl AudioProcessor for PlaitsProcessor {
             };
 
             self.params.mod_value[slot].set(value);
-            {
-                let mut hist = self.params.mod_history[slot].lock().unwrap();
-                hist.push_back(value);
-                if hist.len() > MOD_HISTORY_LEN {
+            if let Ok(mut hist) = self.params.mod_history[slot].try_lock() {
+                if hist.len() >= MOD_HISTORY_LEN {
                     hist.pop_front();
                 }
+                hist.push_back(value);
             }
 
             let target = self.params.mod_target[slot].load(Ordering::Relaxed);
@@ -2590,8 +2615,7 @@ impl AudioProcessor for PlaitsProcessor {
         self.params.rms_db.set((20.0 * (rms + 1e-9).log10()).clamp(MIN_DB, MAX_DB));
         self.analyze(sample_rate);
 
-        {
-            let mut bus_out = self.params.bus_out.lock().unwrap();
+        if let Ok(mut bus_out) = self.params.bus_out.try_lock() {
             bus_out.clear();
             bus_out.extend_from_slice(&self.mono_buf);
         }
@@ -3204,3 +3228,20 @@ mod jack_tests {
         assert!(diff > 0.02, "a different Model is a different voice (mean difference {diff})");
     }
 }
+
+/// The real range of each numeric row of this app's menu (what its edit code clamps to), for the row bars.
+const ROW_RANGES: &[crate::app::Range] = &[
+    crate::app::Range::new("LFO 1 Rate", 0.05, 20.0, 0.0),
+    crate::app::Range::new("LFO 2 Rate", 0.05, 20.0, 0.0),
+    crate::app::Range::new("LFO 3 Rate", 0.05, 20.0, 0.0),
+    crate::app::Range::new("LFO 4 Rate", 0.05, 20.0, 0.0),
+    crate::app::Range::new("S&H Rate", 0.05, 20.0, 0.0),
+    crate::app::Range::new("Follower Rate", 0.05, 20.0, 0.0),
+    crate::app::Range::new("Ramp Rate", 0.05, 20.0, 0.0),
+    crate::app::Range::new("Drift Rate", 0.05, 20.0, 0.0),
+    crate::app::Range::new("Sequencer Rate", 0.05, 20.0, 0.0),
+    crate::app::Range::new("Height", 20.0, 140.0, 5.0),
+    crate::app::Range::new("Rate", 0.5, 30.0, 0.0),
+    crate::app::Range::new("Hand range", 1.0, 36.0, 1.0),
+    crate::app::Range::new("Bend range", 0.0, 24.0, 1.0),
+];

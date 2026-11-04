@@ -2,6 +2,8 @@ id = "plaits"
 name = "Plaits"
 category = "instrument"
 description = "The real Mutable Instruments Plaits voice: 24 engines."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_symbols/logo/plaits.svg"
 audio_outputs = ["Plaits"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
@@ -18,3 +20,7 @@ mod_inputs = [
     "Plaits: Trig",
     "Plaits: Level",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Plaits: Trig" = "trig"

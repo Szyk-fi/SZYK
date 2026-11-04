@@ -164,6 +164,8 @@ impl NoteView {
 #[derive(Default)]
 struct SettingsPort {
     rows: Mutex<Vec<Setting>>,
+    /// How each row sits on its range (`App::setting_shapes`), same order as `rows`; empty = text only.
+    shapes: Mutex<Vec<crate::app::RowShape>>,
     edits: Mutex<Vec<(usize, i32)>>,
     asked: AtomicU64,
 }
@@ -180,6 +182,8 @@ struct SourceMeta {
     name: String,
     owner: String,
     route: Arc<AtomicUsize>,
+    /// More instruments the source plays besides `route` (see `NoteFan`).
+    fan: Arc<NoteFan>,
     claimed: bool,
     /// The source has voices of its own (`INTERNAL` is a choice).
     has_internal: bool,
@@ -258,6 +262,9 @@ impl NoteBus {
             if freed.contains(&s.route.load(Ordering::Relaxed)) {
                 s.route.store(NONE, Ordering::Relaxed);
             }
+            for &f in &freed {
+                s.fan.remove(f);
+            }
         }
         let before = sources.len();
         let gone: Vec<String> = sources.iter().filter(|s| s.owner == owner).map(|s| s.name.clone()).collect();
@@ -329,6 +336,12 @@ impl NoteBus {
         port.rows.lock().unwrap().clone()
     }
 
+    /// Where each of instrument `slot`'s settings sits on its own range, as last published (same order as
+    /// `instrument_settings`; may be shorter or empty for an instrument that gave no ranges).
+    pub fn instrument_shapes(&self, slot: usize) -> Vec<crate::app::RowShape> {
+        self.ports.get(slot).map(|p| p.shapes.lock().unwrap().clone()).unwrap_or_default()
+    }
+
     /// Queues "step setting `index` by `delta`" for instrument `slot`.
     pub fn adjust_instrument_setting(&self, slot: usize, index: usize, delta: i32) {
         let Some(port) = self.ports.get(slot) else { return };
@@ -357,6 +370,13 @@ impl NoteBus {
         }
     }
 
+    /// `publish_settings` together with each row's place on its range (`App::setting_shapes`).
+    pub fn publish_setting_shapes(&self, slot: usize, shapes: Vec<crate::app::RowShape>) {
+        if let Some(port) = self.ports.get(slot) {
+            *port.shapes.lock().unwrap() = shapes;
+        }
+    }
+
     /// The runtime side: the edits queued for instrument `slot`, oldest first.
     pub fn take_setting_edits(&self, slot: usize) -> Vec<(usize, i32)> {
         self.ports.get(slot).map(|p| std::mem::take(&mut *p.edits.lock().unwrap())).unwrap_or_default()
@@ -377,7 +397,7 @@ impl NoteBus {
         let owner = owner.as_str();
         let mut list = self.sources.lock().unwrap();
         if !list.iter().any(|s| s.name == name) {
-            list.push(SourceMeta { name: name.into(), owner: owner.into(), route: Arc::new(AtomicUsize::new(INTERNAL)), claimed: false, has_internal: true });
+            list.push(SourceMeta { name: name.into(), owner: owner.into(), route: Arc::new(AtomicUsize::new(INTERNAL)), fan: Arc::new(NoteFan::new()), claimed: false, has_internal: true });
         }
     }
 
@@ -404,13 +424,24 @@ impl NoteBus {
             }
             None => {
                 let route = Arc::new(AtomicUsize::new(initial));
-                list.push(SourceMeta { name: name.into(), owner: crate::util::instance::owner().unwrap_or_default(), route: Arc::clone(&route), claimed: true, has_internal: initial == INTERNAL });
+                list.push(SourceMeta { name: name.into(), owner: crate::util::instance::owner().unwrap_or_default(), route: Arc::clone(&route), fan: Arc::new(NoteFan::new()), claimed: true, has_internal: initial == INTERNAL });
                 route
             }
         };
         let mut out = NoteOut::new(Arc::clone(&self.inboxes), route);
         out.tap = Some(self.tap(name));
         out
+    }
+
+    /// The extra instruments note source `name` plays (see `NoteFan`).
+    pub fn fan_of(&self, name: &str) -> Option<Arc<NoteFan>> {
+        let name = crate::util::instance::rename(name);
+        self.sources.lock().unwrap().iter().find(|s| s.name == name).map(|s| Arc::clone(&s.fan))
+    }
+
+    /// The instrument inboxes, for a sender on the audio thread that holds its own notes (`FanOut`).
+    pub fn inboxes(&self) -> Arc<Vec<NoteInbox>> {
+        Arc::clone(&self.inboxes)
     }
 
     /// (name, owner, route) of every note source.
@@ -453,6 +484,100 @@ impl NoteBus {
         }
         let pos = choices.iter().position(|c| *c == current).unwrap_or(0) as i32;
         choices[(pos + dir.signum()).rem_euclid(choices.len() as i32) as usize]
+    }
+}
+
+/// Most instruments one source can play besides its route.
+pub const FAN_MAX: usize = 32;
+
+/// The instruments a source plays IN ADDITION to its route (`NOTE_NONE`-filled slots are unused). A route is one
+/// instrument; the Pads node can be cabled to several (two copies of Plaits, a MIDI Out) and plays them all.
+/// The UI edits it, the audio thread (`FanOut`) reads it: plain atomics.
+pub struct NoteFan {
+    slots: [AtomicUsize; FAN_MAX],
+}
+
+impl Default for NoteFan {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl NoteFan {
+    pub fn new() -> Self {
+        Self { slots: std::array::from_fn(|_| AtomicUsize::new(NONE)) }
+    }
+    /// Adds instrument `slot`. False when there is no room (it is already there: true).
+    pub fn add(&self, slot: usize) -> bool {
+        if self.has(slot) {
+            return true;
+        }
+        for s in &self.slots {
+            if s.compare_exchange(NONE, slot, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+                return true;
+            }
+        }
+        false
+    }
+    pub fn remove(&self, slot: usize) {
+        for s in &self.slots {
+            let _ = s.compare_exchange(slot, NONE, Ordering::AcqRel, Ordering::Acquire);
+        }
+    }
+    pub fn clear(&self) {
+        for s in &self.slots {
+            s.store(NONE, Ordering::Release);
+        }
+    }
+    pub fn has(&self, slot: usize) -> bool {
+        self.slots.iter().any(|s| s.load(Ordering::Acquire) == slot)
+    }
+    pub fn slots(&self) -> Vec<usize> {
+        self.slots.iter().map(|s| s.load(Ordering::Acquire)).filter(|s| *s != NONE).collect()
+    }
+}
+
+/// The audio-thread end of a `NoteFan`: given the notes a source holds now (velocity per note, 0 = off), keeps
+/// every fan instrument's inbox in step (note-on when one appears, note-off when it goes, everything released
+/// when a slot is removed or changed). Fixed arrays made up front: no lock, no allocation.
+pub struct FanOut {
+    inboxes: Arc<Vec<NoteInbox>>,
+    fan: Arc<NoteFan>,
+    held: Box<[[u8; 128]; FAN_MAX]>,
+    on: [usize; FAN_MAX],
+}
+
+impl FanOut {
+    pub fn new(inboxes: Arc<Vec<NoteInbox>>, fan: Arc<NoteFan>) -> Self {
+        Self { inboxes, fan, held: Box::new([[0; 128]; FAN_MAX]), on: [NONE; FAN_MAX] }
+    }
+    pub fn sync(&mut self, vel: &[u8; 128]) {
+        for e in 0..FAN_MAX {
+            let want = self.fan.slots[e].load(Ordering::Acquire);
+            if want != self.on[e] {
+                // The slot changed: let go of what the old instrument holds.
+                if let Some(inbox) = self.inboxes.get(self.on[e]) {
+                    for n in 0..128 {
+                        if self.held[e][n] > 0 {
+                            inbox.note_off(n as u8);
+                        }
+                    }
+                }
+                self.held[e] = [0; 128];
+                self.on[e] = want;
+            }
+            let Some(inbox) = self.inboxes.get(want) else { continue };
+            for n in 0..128 {
+                let (cur, now) = (self.held[e][n], vel[n]);
+                if now > 0 && cur == 0 {
+                    inbox.note_on(n as u8, now);
+                    self.held[e][n] = now;
+                } else if now == 0 && cur > 0 {
+                    inbox.note_off(n as u8);
+                    self.held[e][n] = 0;
+                }
+            }
+        }
     }
 }
 
@@ -523,6 +648,21 @@ impl NoteRoute {
             (Some(b), r) if r < MAX_INSTRUMENTS => b.instrument_settings(r),
             _ => Vec::new(),
         }
+    }
+
+    /// Where each of `settings()` sits on its range (same order; empty when the instrument gave none), so
+    /// the rows listed under "Plays" get the same bars as the instrument's own menu.
+    pub fn shapes(&self) -> Vec<crate::app::RowShape> {
+        match (&self.bus, self.route()) {
+            (Some(b), r) if r < MAX_INSTRUMENTS => b.instrument_shapes(r),
+            _ => Vec::new(),
+        }
+    }
+
+    /// `shapes()` with the row label each setting is listed under ("  Cutoff"), in the order listed.
+    pub fn labelled_shapes(&self) -> Vec<(String, crate::app::RowShape)> {
+        let shapes = self.shapes();
+        self.settings().into_iter().zip(shapes).map(|(s, shape)| (format!("  {}", s.label), shape)).collect()
     }
 
     /// Steps setting `index` of `settings()` by `delta`.

@@ -2,6 +2,8 @@ id = "clouds"
 name = "Clouds"
 category = "effect"
 description = "The real Mutable Instruments Clouds granular processor."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_symbols/logo/clouds.svg"
 audio_outputs = ["Clouds"]
 audio_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
@@ -146,3 +148,8 @@ mod_inputs = [
     "Clouds: Freeze Gate",
     "Clouds: Trig",
 ]
+
+firmware = ["Stock", "Parasite"]
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Clouds: Trig" = "trig"

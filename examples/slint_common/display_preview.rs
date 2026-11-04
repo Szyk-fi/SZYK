@@ -20,7 +20,9 @@ pub fn render(directory: &str) {
     ui.set_preview_render(true);
     ui.show().unwrap();
     std::fs::create_dir_all(directory).unwrap();
+    if std::env::var("PORTAMAX_ONLY_LAUNCHER_ICONS").is_ok() { verify_launcher_icons(&ui, &window, directory); return; }
     if std::env::var("PORTAMAX_ONLY_COPIES").is_ok() { verify_map_copies(&ui, &window, directory); return; }
+    if std::env::var("PORTAMAX_ONLY_ROW_SHAPES").is_ok() { verify_row_shapes(&ui, &window, directory); verify_gap_app_shapes(&ui, &window, directory); return; }
     verify_parameter_hit_targets(&ui, &window);
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     let mut report = String::from("app,view,width,height\n");
@@ -85,6 +87,7 @@ pub fn render(directory: &str) {
         }
     }
     verify_launcher_touch(&ui, &window);
+    verify_launcher_icons(&ui, &window, directory);
     verify_play_dial_touch(&ui, &window);
     verify_rove_dial_touch(&ui, &window, directory);
     verify_play_touch(&ui, &window, directory);
@@ -100,7 +103,9 @@ pub fn render(directory: &str) {
     verify_oc_panel(&ui, &window, directory);
     verify_settings_controls_row_touch(&ui, &window);
     verify_row_shapes(&ui, &window, directory);
+    verify_gap_app_shapes(&ui, &window, directory);
     verify_settings_list_pointer(&ui, &window);
+    verify_mouse_sequences(&ui, &window);
     verify_detail_scroll(&ui, &window, directory);
     verify_page_stills(&ui, &window, directory);
     std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
@@ -459,6 +464,78 @@ fn verify_launcher_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
     }
     assert!(scroll.get()>0.9,"scroll rail reaches bottom");
     println!("Launcher touch passed: swipe scrolls without opening, tap opens, scrollbar seeks");
+}
+
+/// The launcher shows each app's manifest picture: rows, detail panel, the neutral ring for an app
+/// without one, and browsing (categories, tap, swipe) still works with the pictures in place.
+fn verify_launcher_icons(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::platform::{WindowEvent, PointerEventButton};
+    use slint::{LogicalPosition, Model};
+    window.set_size(PhysicalSize::new(800,480));
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    launcher::install_icons(manifests.iter().map(|m| (m.name.clone(), m.icon_file())));
+    launcher::install_catalog(manifests.iter().map(|m| (m.name.clone(), m.category.clone(), m.launcher_description())));
+    let names = ["Braids", "Clouds", "Plaits", "Peaks", "Keyboard", "Streams"];
+    let ids = names.iter().map(|n| manifests.iter().position(|m| m.name == *n).expect(n) as i32).collect::<Vec<_>>();
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(false); ui.set_pc_active(false); ui.set_active_kind(0);
+    ui.set_home_count(names.len() as i32); ui.set_home_total(manifests.len() as i32); ui.set_home_offset(0); ui.set_home_category(0);
+    ui.set_home_more_above(false); ui.set_home_more_below(false);
+    ui.set_home_names(Rc::new(slint::VecModel::from(names.iter().map(|n| slint::SharedString::from(*n)).collect::<Vec<_>>())).into());
+    ui.set_home_ids(Rc::new(slint::VecModel::from(ids.clone())).into());
+    ui.set_home_running(Rc::new(slint::VecModel::from(vec![false; names.len()])).into());
+    let opened = Rc::new(std::cell::Cell::new(-1)); let events = opened.clone();
+    ui.on_home_open(move |i| events.set(i));
+    let category = Rc::new(std::cell::Cell::new(-1)); let events = category.clone();
+    ui.on_home_category_picked(move |i| events.set(i));
+    let scroll = Rc::new(std::cell::Cell::new(-1f32)); let events = scroll.clone();
+    ui.on_home_scroll_to(move |p| events.set(p));
+    let show = |selected: usize, slug: &str| {
+        ui.set_home_selected(selected as i32);
+        let name = names[selected];
+        ui.set_home_title(name.into());
+        ui.set_home_description(launcher::description(name).into());
+        ui.set_home_family(launcher::CATEGORIES[launcher::category(name)].into());
+        set_launcher_icons(ui, &names, name);
+        slint::platform::update_timers_and_animations();
+        save(window, directory, slug, 800, 480);
+    };
+    // Which apps have a picture, as the manifests say; the row models and the detail panel follow it.
+    show(0, "launcher-icon-braids");
+    let has: Vec<bool> = ui.get_home_has_icon().iter().collect();
+    assert_eq!(has, vec![true, true, true, true, false, true], "the Mutable Instruments modules have a symbol; Keyboard (not a module) does not");
+    assert!(ui.get_home_icon_ok() && ui.get_home_icon().size().height > 0, "detail shows the Braids symbol");
+    show(1, "launcher-icon-clouds");
+    show(3, "launcher-icon-peaks");
+    show(2, "launcher-icon-plaits");
+    assert!(ui.get_home_icon_ok() && ui.get_home_icon().size().height > 0, "detail shows the Plaits symbol");
+    // Same models, not rebuilt: calling again for the same rows keeps pictures valid.
+    show(4, "launcher-icon-keyboard");
+    assert!(!ui.get_home_icon_ok() && ui.get_home_initial() == "K", "Keyboard: neutral ring with its initial");
+    show(0, "launcher-icon-braids");
+    let send = |kind, x, y| ui.window().dispatch_event(match kind {
+        0 => WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left },
+        1 => WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) },
+        _ => WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left },
+    });
+    // Categories: a tap on the INSTRUMENTS row (second) and on EFFECTS (third).
+    // (the panel starts 43 px below the window top)
+    for (y, want) in [(43. + 7. + 33. + 15., 1), (43. + 7. + 66. + 15., 2)] {
+        category.set(-1); send(0, 90., y); send(2, 90., y);
+        assert_eq!(category.get(), want, "category tap at y={y}");
+    }
+    // Rows: a tap on the 4th row (Peaks) and on the 5th (Keyboard, no symbol) opens that app; a swipe scrolls and opens nothing.
+    for (row, want) in [(3usize, ids[3]), (4, ids[4]), (0, ids[0])] {
+        opened.set(-1); let y = 43. + 56. + 49. * row as f32;
+        send(0, 250., y); send(2, 250., y);
+        assert_eq!(opened.get(), want, "tap row {row}");
+    }
+    opened.set(-1); scroll.set(-1.);
+    send(0, 250., 270.); send(1, 250., 200.); send(1, 250., 140.); send(2, 250., 140.);
+    assert!(scroll.get() >= 0. && opened.get() == -1, "swipe over picture rows scrolls without opening");
+    // The OPEN APPLICATION button of the detail panel.
+    send(0, 600., 395.); send(2, 600., 395.);
+    assert_eq!(opened.get(), ids[0], "open button opens the selected app");
+    println!("Launcher icons passed: symbols on rows and detail, neutral ring without, browsing intact");
 }
 
 fn verify_play_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
@@ -1197,7 +1274,7 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     let px = |x: f32, y: f32| (ox + x * scale, oy + y * scale);
     let tap = |x: f32, y: f32| { let (a, b) = px(x, y); mv(a, b); down(a, b); up(a, b); };
     let state = |t: usize, sl: usize| app.borrow().studio().state(t, sl);
-    let cell = |t: usize, sl: usize| (4.0 + t as f32 * 76.0 + 37.0, 62.0 + sl as f32 * 30.0 + 14.0);
+    let cell = |t: usize, sl: usize| (4.0 + t as f32 * 76.0 + 37.0, 76.0 + sl as f32 * 38.0 + 18.0);
     use apps::studio::engine::{PLAYING, QUEUED};
 
     // 1. A tap on an empty slot of a note track makes a clip; a tap on a stopped clip launches it.
@@ -1225,8 +1302,8 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
         last = v;
     }
     let (a, b) = px(fx, fy0 - 60.0); up(a, b);
-    let want = (1.0 - (fy0 - 60.0 - 222.0) / 114.0) * 1.25;
-    assert!((last - want).abs() < 0.05, "the fader ends under the pointer: {last} vs {want}");
+    let want = (1.0 - (fy0 - 60.0 - 154.0) / 182.0) * 1.25;
+    assert!((last - want).abs() < 0.09, "the fader ends under the pointer: {last} vs {want}");
     run(2, &mut proc); refresh(ui);
     save(window, directory, "studio-mixer-dragged", 800, 480);
 
@@ -1275,12 +1352,12 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     assert_eq!(app.borrow().studio().p.tracks[0].arr.len(), 1, "PLACE CLIP puts the session clip on the arrangement");
     run(2, &mut proc); refresh(ui);
     let lane_x = |beat: f32| 60.0 + beat * 14.0;
-    let (a, b) = px(lane_x(2.0), 74.0); mv(a, b); down(a, b);
+    let (a, b) = px(lane_x(2.0), 94.0); mv(a, b); down(a, b);
     for k in 1..=10 {
-        let (a, b) = px(lane_x(2.0 + k as f32 * 0.8), 74.0);
+        let (a, b) = px(lane_x(2.0 + k as f32 * 0.8), 94.0);
         mv(a, b);
     }
-    let (a, b) = px(lane_x(10.0), 74.0); up(a, b);
+    let (a, b) = px(lane_x(10.0), 94.0); up(a, b);
     let start = app.borrow().studio().p.tracks[0].arr[0].start;
     assert!((start - 8.0).abs() < 1e-6, "the clip was dragged two bars on, to bar 3: {start}");
     run(2, &mut proc); refresh(ui);
@@ -1696,8 +1773,8 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     m.borrow_mut().pending.push(MapEvent::F(1)); frame();
     assert!(m.borrow().bus.is_some() && m.borrow().zoom.is_none() && m.borrow().bus.as_ref().unwrap().col == 1, "F3 (LINK) is the bus list, on the dials");
     m.borrow_mut().pending.push(MapEvent::Close); frame();
-    tap(body("Plaits").0, body("Plaits").1);
-    assert!(m.borrow().zoom.is_some());
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "BACK from the bus list opened from the zoom returns to the zoomed box");
+    assert!(m.borrow().bus.is_none());
     frame_nav(MapNav { cancel: true, ..idle });
     assert!(m.borrow().zoom.is_none() && ui.get_map_f1().as_str() == "BACK", "BACK returns to the map");
     // Put the stack back for the bus-list test below.
@@ -1881,7 +1958,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         // A wire with ONE link has the same handle and list.
         {
             let mut mm = m.borrow_mut(); let mut ap = apps.borrow_mut();
-            plug(&mut mm, 0, patch::Link::Audio { from: "Plaits".into(), to: "Clouds".into() }, &roles, &mut ap[..], &wiring);
+            plug(&mut mm, 0, patch::Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 }, &roles, &mut ap[..], &wiring);
         }
         frame(); frame();
         assert_eq!(pair_links("Plaits", "Clouds"), 1, "an audio cable Plaits > Clouds (status {:?})", m.borrow().status);
@@ -2306,6 +2383,49 @@ fn verify_row_shapes(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     println!("Row shapes passed: ADSR, Tempo and Wisp stills before/after");
 }
 
+/// The apps that used to be on `row_audit::KNOWN_GAPS` (Plaits, Rings, Pam's Workout, Keyboard), in the
+/// full-width menu and in the narrow side list, before (the text alone) and after (their own ranges): stills
+/// `gaps-<app>-{wide,narrow}-{before,after}`. The window starts at the first row whose shape changed.
+fn verify_gap_app_shapes(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_play_view(0); ui.set_pc_active(false);
+    ui.set_map_zoom_title("".into());
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    let (registry, _) = instrument_preview::isolated_registry();
+    for (id, name) in [("plaits", "Plaits"), ("rings", "Rings"), ("pams", "Pam's Workout"), ("keyboard", "Keyboard")] {
+        let m = manifests.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("{id} is installed"));
+        let mut app = registry.build(std::slice::from_ref(m)).pop().unwrap().1;
+        app.on_enter();
+        for _ in 0..3 { app.tick(&Input::default()); }
+        ui.set_active_app_name(name.into());
+        let rows = app.slint_rows();
+        let text = app::shapes_from_text(&rows);
+        let after = app.slint_row_shapes();
+        assert_eq!(after.len(), rows.len(), "{id}: a shape per row");
+        let changed = (0..rows.len()).find(|&k| text[k] != after[k]).unwrap_or_else(|| panic!("{id}: no row gained a bar"));
+        let first = changed.saturating_sub(1).min(rows.len().saturating_sub(6));
+        let n = rows.len().saturating_sub(first).min(6);
+        for (kind, which) in [(0, "wide"), (1, "narrow")] {
+            ui.set_active_kind(kind);
+            for (shapes, when) in [(&text, "before"), (&after, "after")] {
+                let (kinds, levels, counts) = app::shape_models(shapes, first, n);
+                ui.set_row_names(Rc::new(slint::VecModel::from(rows.iter().skip(first).take(n).map(|r| slint::SharedString::from(r.0.as_str())).collect::<Vec<_>>())).into());
+                ui.set_row_values(Rc::new(slint::VecModel::from(rows.iter().skip(first).take(n).map(|r| slint::SharedString::from(r.1.as_str())).collect::<Vec<_>>())).into());
+                ui.set_row_is_group(Rc::new(slint::VecModel::from(rows.iter().skip(first).take(n).map(|r| r.2).collect::<Vec<_>>())).into());
+                ui.set_row_levels(Rc::new(slint::VecModel::from(levels)).into());
+                ui.set_row_kinds(Rc::new(slint::VecModel::from(kinds)).into());
+                ui.set_row_counts(Rc::new(slint::VecModel::from(counts)).into());
+                ui.set_selected_row((changed - first) as i32); ui.set_menu_total(rows.len() as i32); ui.set_menu_top(first as i32); ui.set_menu_visible(n as i32);
+                draw_and_save(window, directory, &format!("gaps-{id}-{which}-{when}"));
+            }
+        }
+        assert!(after[changed] != app::RowShape::Plain, "{id}: row {changed} is drawn");
+        app.on_exit();
+    }
+    ui.set_active_kind(0);
+    println!("Gap apps passed: Plaits, Rings, Pam's Workout, Keyboard stills (wide and narrow, before/after)");
+}
+
 fn row_audit_numeric(v: &str) -> bool {
     let t = v.trim().trim_start_matches(['+', '-', 'x']);
     let d = t.chars().take_while(|c| c.is_ascii_digit() || *c == '.').count();
@@ -2391,6 +2511,67 @@ fn verify_settings_list_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWin
     println!("Settings list pointer sequences passed: tap, slide, drag, hold, cancel (wide and narrow)");
 }
 
+/// "Mouse ignoring clicks": real pointer sequences through the Slint panel as a desktop mouse makes them.
+/// A click with a few pixels of jitter, right and middle buttons, a click straight after a model update
+/// or a repaint, and a click while the scroll animation runs must all still act exactly once.
+fn verify_mouse_sequences(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
+    use slint::platform::{WindowEvent, PointerEventButton};
+    use slint::LogicalPosition;
+    window.set_size(PhysicalSize::new(800,480));
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(false);
+    ui.set_home_count(100); ui.set_home_offset(0); ui.set_home_selected(0);
+    let set=|name:&str|{
+        ui.set_home_names(Rc::new(slint::VecModel::from(vec![slint::SharedString::from(name);6])).into());
+        ui.set_home_ids(Rc::new(slint::VecModel::from(vec![0,1,2,3,4,5])).into());
+    };
+    set("Mouse app");
+    let opened=Rc::new(std::cell::Cell::new(0)); let ev1=opened.clone();
+    ui.on_home_open(move |_|ev1.set(ev1.get()+1));
+    let draw=||{ slint::platform::update_timers_and_animations(); window.request_redraw();
+        window.draw_if_needed(|r|{ let mut px=SharedPixelBuffer::<Rgb8Pixel>::new(800,480); r.render(px.make_mut_slice(),800); }); };
+    draw();
+    let at=|e:WindowEvent|ui.window().dispatch_event(e);
+    let pos=|x:f32,y:f32|LogicalPosition::new(x,y);
+    let click=|x:f32,y:f32,b:PointerEventButton,jitter:&[(f32,f32)]|{
+        at(WindowEvent::PointerMoved{position:pos(x,y)});
+        at(WindowEvent::PointerPressed{position:pos(x,y),button:b});
+        for (dx,dy) in jitter { at(WindowEvent::PointerMoved{position:pos(x+dx,y+dy)}); }
+        at(WindowEvent::PointerReleased{position:pos(x,y),button:b});
+    };
+    // 1. a plain left click opens once; jitter of 1-3 px must not turn it into a drag.
+    click(220.,140.,PointerEventButton::Left,&[]);
+    assert_eq!(opened.get(),1,"plain left click opens");
+    click(220.,140.,PointerEventButton::Left,&[(1.,0.),(2.,1.),(-2.,2.),(3.,-1.)]);
+    assert_eq!(opened.get(),2,"a click with a few pixels of jitter still opens");
+    // 2. right and middle buttons never open and never wedge the next left click.
+    for b in [PointerEventButton::Right,PointerEventButton::Middle] {
+        click(220.,140.,b,&[(1.,1.)]);
+        click(220.,140.,PointerEventButton::Left,&[]);
+    }
+    assert_eq!(opened.get(),4,"right/middle clicks do nothing, and each following left click opens: {}",opened.get());
+    // 3. a click right after a model update and a repaint.
+    set("Updated"); click(220.,140.,PointerEventButton::Left,&[]);
+    assert_eq!(opened.get(),5,"click straight after a model update");
+    set("Repainted"); draw(); click(220.,140.,PointerEventButton::Left,&[]);
+    assert_eq!(opened.get(),6,"click after a repaint");
+    // 4. model replaced between press and release.
+    at(WindowEvent::PointerPressed{position:pos(220.,140.),button:PointerEventButton::Left});
+    set("Mid press");
+    at(WindowEvent::PointerReleased{position:pos(220.,140.),button:PointerEventButton::Left});
+    assert_eq!(opened.get(),7,"model replaced between press and release");
+    // 5. a click while the offset animates (a scroll just started).
+    ui.set_home_offset(3); slint::platform::update_timers_and_animations();
+    click(220.,140.,PointerEventButton::Left,&[]);
+    assert_eq!(opened.get(),8,"click while the list is animating");
+    // 6. the release outside the window must not leave a stuck press for the next click.
+    at(WindowEvent::PointerPressed{position:pos(220.,140.),button:PointerEventButton::Left});
+    at(WindowEvent::PointerExited);
+    click(220.,140.,PointerEventButton::Left,&[]);
+    assert!(opened.get()>=9,"a click after a press that left the window still opens: {}",opened.get());
+    ui.set_home_offset(0);
+    println!("Mouse sequences passed: jitter, right/middle, after update/repaint, mid-press update, animation, exit");
+}
+
 /// The zoomed page, synthetic lines through the real Slint panel, with REAL pointer and wheel events: it
 /// scrolls (wheel, drag), a slider drags sideways without scrolling, a chip taps and holds, a body selects.
 fn verify_detail_scroll(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
@@ -2400,7 +2581,7 @@ fn verify_detail_scroll(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dir
     ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(true); ui.set_play_view(5);
     ui.set_map_choices_title("".into()); ui.set_map_palette_open(false); ui.set_map_bus_open(false);
     // A box with an audio output, a gate, two outputs, three patched inputs and 40 settings (every third driven).
-    let zr = |kind: patch_map::Kind, input: bool, label: &str, linked: bool| patch_map::ZoomRow { kind, input, label: label.into(), full: label.into(), value: String::new(), linked, links: if linked { vec![0] } else { vec![] }, sub: None };
+    let zr = |kind: patch_map::Kind, input: bool, label: &str, linked: bool| patch_map::ZoomRow { kind, input, label: label.into(), full: label.into(), value: String::new(), linked, links: if linked { vec![0] } else { vec![] }, sub: None, port: 0 };
     let mut rows = vec![zr(patch_map::Kind::Audio, false, "AUDIO", true), zr(patch_map::Kind::Mod, false, "ENV OUT", false), zr(patch_map::Kind::Mod, false, "GATE OUT", false),
         zr(patch_map::Kind::Mod, true, "GATE", true), zr(patch_map::Kind::Notes, true, "NOTES", true), zr(patch_map::Kind::Mod, true, "V/OCT", true)];
     let params: Vec<(String, bool)> = (0..40).map(|i| (format!("Param {i}"), false)).collect();

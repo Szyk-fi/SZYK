@@ -383,6 +383,9 @@ impl App for SettingsApp {
 
     fn system_role(&self) -> Option<crate::app::SystemRole> { Some(crate::app::SystemRole::Settings) }
 
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::shapes_ranged(&self.slint_rows(), &[crate::app::Range::new("List Nav Speed", MIN_NAV_SPEED, MAX_NAV_SPEED, 1.0)])
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()
     }

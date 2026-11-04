@@ -1,0 +1,28 @@
+id = "chance"
+name = "Chance"
+category = "cv"
+description = "Probabilistic clock splitter: two splitters send each clock pulse to A or B by chance (direct or toggle)."
+audio_outputs = []
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Chance: Clock 1",
+    "Chance: Clock 2",
+    "Chance: Prob 1",
+    "Chance: Prob 2",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Chance: A 1",
+    "Chance: B 1",
+    "Chance: A 2",
+    "Chance: B 2",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Chance: Clock 1" = "gate"
+"Chance: Clock 2" = "gate"
+"Chance: A 1" = "gate"
+"Chance: B 1" = "gate"
+"Chance: A 2" = "gate"
+"Chance: B 2" = "gate"

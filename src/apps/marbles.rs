@@ -170,6 +170,14 @@ impl Module for Marbles {
         rows
     }
 
+    fn extra_shapes(&self) -> Vec<crate::app::RowShape> {
+        // "Plays" is a pick of routes (text); the settings under it are the instrument's own, placed on its ranges.
+        let rows: Vec<(String, String, bool)> = self.extra_rows().into_iter().map(|(a, b)| (a, b, false)).collect();
+        let mut shapes = crate::app::shapes_from_text(&rows);
+        crate::app::place_route_shapes(&mut shapes, &rows, &self.route.labelled_shapes());
+        shapes
+    }
+
     fn edit_extra(&mut self, i: usize, delta: i32) {
         let n = self.route.settings().len();
         match i {

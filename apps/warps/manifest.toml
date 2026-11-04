@@ -2,8 +2,11 @@ id = "warps"
 name = "Warps"
 category = "effect"
 description = "Cross-modulate two live sources."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_symbols/logo/warps.svg"
 audio_outputs = ["Warps", "Warps (Aux)"]
 audio_in = true
+audio_in_ports = ["Carrier", "Modulator"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Warps Level",

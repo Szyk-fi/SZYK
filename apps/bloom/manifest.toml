@@ -54,3 +54,8 @@ mod_outputs = [
     "Anemone: Gate Out",
     "Anemone: Trig Out",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Anemone: Gate Out" = "gate"
+"Anemone: Trig Out" = "trig"

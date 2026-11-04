@@ -33,6 +33,22 @@ pub const MAXSTEPS: usize = 64;
 pub const SONG_MAX: usize = 32;
 pub const DIALS: usize = 5;
 pub const NONE: u32 = u32::MAX;
+/// Parameter locks per step: tune, decay, level (a byte of 0 is "no lock",
+/// 1..=255 is the value 0..1) and a chance (0..=100 percent, 100 = always).
+pub const LOCKS: usize = 3;
+pub const NO_CHANCE: u8 = 100;
+/// The step rates: steps per beat. Rate 0 is the sixteenth grid every other app follows.
+pub const RATES: [(&str, u32); 6] = [("x1", 4), ("x2", 8), ("x1/2", 2), ("x3/2", 6), ("x3/4", 3), ("x3", 12)];
+pub fn lock_byte(x: f32) -> u8 {
+    1 + (x.clamp(0.0, 1.0) * 254.0).round() as u8
+}
+pub fn lock_value(b: u8) -> Option<f32> {
+    if b == 0 {
+        None
+    } else {
+        Some((b - 1) as f32 / 254.0)
+    }
+}
 
 /// A step byte: bit 0 on, bit 1 accent, bits 2-3 ratchet (hits - 1), bit 4 flam.
 pub const ST_ON: u8 = 1;
@@ -59,6 +75,10 @@ pub struct Shared {
     pub filter: AtomicF32,
     pub comp: AtomicF32,
     steps: Vec<AtomicU8>,
+    locks: Vec<AtomicU8>,
+    chance: Vec<AtomicU8>,
+    /// Index into `RATES`: the sequencer's own step rate against the shared clock.
+    pub rate: AtomicU8,
     plen: Vec<AtomicU8>,
     pub play_pat: AtomicU8,
     pub queued: AtomicU8,
@@ -95,6 +115,9 @@ impl Shared {
             filter: AtomicF32::new(1.0),
             comp: AtomicF32::new(0.0),
             steps: (0..PATTERNS * LANES * MAXSTEPS).map(|_| AtomicU8::new(0)).collect(),
+            locks: (0..PATTERNS * VOICES * MAXSTEPS * LOCKS).map(|_| AtomicU8::new(0)).collect(),
+            chance: (0..PATTERNS * VOICES * MAXSTEPS).map(|_| AtomicU8::new(NO_CHANCE)).collect(),
+            rate: AtomicU8::new(0),
             plen: (0..PATTERNS).map(|_| AtomicU8::new(16)).collect(),
             play_pat: AtomicU8::new(0),
             queued: AtomicU8::new(255),
@@ -129,6 +152,41 @@ impl Shared {
     pub fn set_step(&self, pat: usize, lane: usize, s: usize, b: u8) {
         self.steps[Self::idx(pat, lane, s)].store(b, Relaxed);
     }
+    fn cell(pat: usize, v: usize, s: usize) -> usize {
+        (pat.min(PATTERNS - 1) * VOICES + v.min(VOICES - 1)) * MAXSTEPS + s.min(MAXSTEPS - 1)
+    }
+    /// The lock `k` (0 tune, 1 decay, 2 level) of a step, if any.
+    pub fn lock(&self, pat: usize, v: usize, s: usize, k: usize) -> Option<f32> {
+        lock_value(self.locks[Self::cell(pat, v, s) * LOCKS + k.min(LOCKS - 1)].load(Relaxed))
+    }
+    pub fn set_lock(&self, pat: usize, v: usize, s: usize, k: usize, x: Option<f32>) {
+        self.locks[Self::cell(pat, v, s) * LOCKS + k.min(LOCKS - 1)].store(x.map_or(0, lock_byte), Relaxed);
+    }
+    pub fn lock_raw(&self, pat: usize, v: usize, s: usize, k: usize) -> u8 {
+        self.locks[Self::cell(pat, v, s) * LOCKS + k.min(LOCKS - 1)].load(Relaxed)
+    }
+    pub fn set_lock_raw(&self, pat: usize, v: usize, s: usize, k: usize, b: u8) {
+        self.locks[Self::cell(pat, v, s) * LOCKS + k.min(LOCKS - 1)].store(b, Relaxed);
+    }
+    /// Percent chance (0..=100) that a step fires.
+    pub fn chance(&self, pat: usize, v: usize, s: usize) -> u8 {
+        self.chance[Self::cell(pat, v, s)].load(Relaxed).min(100)
+    }
+    pub fn set_chance(&self, pat: usize, v: usize, s: usize, p: u8) {
+        self.chance[Self::cell(pat, v, s)].store(p.min(100), Relaxed);
+    }
+    pub fn has_locks(&self, pat: usize, v: usize, s: usize) -> bool {
+        (0..LOCKS).any(|k| self.lock_raw(pat, v, s, k) != 0) || self.chance(pat, v, s) != NO_CHANCE
+    }
+    pub fn clear_step_locks(&self, pat: usize, v: usize, s: usize) {
+        for k in 0..LOCKS {
+            self.set_lock_raw(pat, v, s, k, 0);
+        }
+        self.set_chance(pat, v, s, NO_CHANCE);
+    }
+    pub fn rate_steps(&self) -> u32 {
+        RATES[(self.rate.load(Relaxed) as usize).min(RATES.len() - 1)].1
+    }
     pub fn plen(&self, pat: usize) -> usize {
         (self.plen[pat.min(PATTERNS - 1)].load(Relaxed) as usize).clamp(1, MAXSTEPS)
     }
@@ -141,11 +199,24 @@ impl Shared {
                 self.set_step(pat, lane, s, 0);
             }
         }
+        for v in 0..VOICES {
+            for s in 0..MAXSTEPS {
+                self.clear_step_locks(pat, v, s);
+            }
+        }
     }
     pub fn copy_pattern(&self, from: usize, to: usize) {
         for lane in 0..LANES {
             for s in 0..MAXSTEPS {
                 self.set_step(to, lane, s, self.step(from, lane, s));
+            }
+        }
+        for v in 0..VOICES {
+            for s in 0..MAXSTEPS {
+                for k in 0..LOCKS {
+                    self.set_lock_raw(to, v, s, k, self.lock_raw(from, v, s, k));
+                }
+                self.set_chance(to, v, s, self.chance(from, v, s));
             }
         }
         self.set_plen(to, self.plen(from));
@@ -216,6 +287,7 @@ struct Burst {
     every: u32,
     vel: f32,
     acc: bool,
+    lk: [u8; LOCKS],
 }
 
 pub const LOG: usize = 256;
@@ -228,6 +300,7 @@ pub struct DrumProcessor {
     voices: Vec<Voice>,
     noise: Rng,
     follower: StepFollower,
+    last_spb: u32,
     epoch: u64,
     started: bool,
     local: u32,
@@ -259,6 +332,7 @@ impl DrumProcessor {
             voices: (0..VOICES).map(|i| Voice::new(0x9E37_79B9u32.wrapping_mul(i as u32 + 1))).collect(),
             noise: Rng::new(0x1234_5678),
             follower: StepFollower::default(),
+            last_spb: 4,
             epoch: u64::MAX,
             started: false,
             local: 0,
@@ -283,6 +357,11 @@ impl DrumProcessor {
     }
 
     fn fire(&mut self, v: usize, vel: f32, acc: bool, sr: f32) {
+        self.fire_l(v, vel, acc, sr, [0; LOCKS]);
+    }
+
+    /// `lk` are the step's parameter locks (0 = none): tune and decay replace the dials, level scales the hit.
+    fn fire_l(&mut self, v: usize, vel: f32, acc: bool, sr: f32, lk: [u8; LOCKS]) {
         let sh = &self.w.sh;
         let kit = sh.kit();
         // Gate outputs fire whether or not the voice is audible: the pattern drives other modules too.
@@ -294,13 +373,14 @@ impl DrumProcessor {
         if !sh.audible(v) {
             return;
         }
-        let tune = (sh.dial(v, 0) + 0.5 * self.w.tune_cv[v].get()).clamp(0.0, 1.0);
-        let decay = (sh.dial(v, 1) + 0.5 * self.w.decay_cv[v].get()).clamp(0.0, 1.0);
+        let tune = (lock_value(lk[0]).unwrap_or(sh.dial(v, 0)) + 0.5 * self.w.tune_cv[v].get()).clamp(0.0, 1.0);
+        let decay = (lock_value(lk[1]).unwrap_or(sh.dial(v, 1)) + 0.5 * self.w.decay_cv[v].get()).clamp(0.0, 1.0);
         let acc_amt = if acc { (sh.accent.get() + self.w.accent_cv.get()).clamp(0.0, 1.0) } else { 0.0 };
         let rec = recipe(kit, v, [tune, decay, sh.dial(v, 2), sh.dial(v, 3)], acc_amt);
         if let Some(t) = chokes(v) {
             self.voices[t].choke(sr);
         }
+        let vel = vel * lock_value(lk[2]).unwrap_or(1.0);
         let cents = 14.0 * sh.drift.get();
         self.voices[v].trigger(&rec, vel * (0.4 + 0.6 * vel.min(1.0)), cents, sr);
     }
@@ -348,7 +428,7 @@ impl DrumProcessor {
         sh.song_pos.store(self.song_pos, Relaxed);
         sh.playhead.store(self.local, Relaxed);
         self.age = 0;
-        self.step_len = sr * 60.0 / (snap.bpm.max(1.0) * 4.0);
+        self.step_len = sr * 60.0 / (snap.bpm.max(1.0) * sh.rate_steps() as f32);
         let pat = self.pat as usize;
         let s = self.local as usize;
         let acc_all = sh.step(pat, ACCENT_LANE, s) & ST_ON != 0;
@@ -363,17 +443,22 @@ impl DrumProcessor {
             if b & ST_ON == 0 {
                 continue;
             }
+            let chance = sh.chance(pat, v, s);
+            if chance < NO_CHANCE && (chance == 0 || self.noise.next_u32() % 100 >= chance as u32) {
+                continue;
+            }
+            let lk = [sh.lock_raw(pat, v, s, 0), sh.lock_raw(pat, v, s, 1), sh.lock_raw(pat, v, s, 2)];
             let acc = acc_all || b & ST_ACC != 0;
             let hits = 1 + ratchet_of(b) as u32;
             if b & ST_FLAM != 0 {
                 // A flam: a soft grace hit, then the real one 24 ms later.
-                self.fire(v, 0.5, acc, sr);
-                self.bursts[v] = Burst { left: 1, cd: (0.024 * sr) as u32, every: (0.024 * sr) as u32, vel: 1.0, acc };
+                self.fire_l(v, 0.5, acc, sr, lk);
+                self.bursts[v] = Burst { left: 1, cd: (0.024 * sr) as u32, every: (0.024 * sr) as u32, vel: 1.0, acc, lk };
             } else {
-                self.fire(v, 1.0, acc, sr);
+                self.fire_l(v, 1.0, acc, sr, lk);
                 if hits > 1 {
                     let every = (self.step_len / hits as f32) as u32;
-                    self.bursts[v] = Burst { left: (hits - 1) as u8, cd: every, every, vel: 0.8, acc };
+                    self.bursts[v] = Burst { left: (hits - 1) as u8, cd: every, every, vel: 0.8, acc, lk };
                 }
             }
         }
@@ -444,13 +529,19 @@ impl DrumProcessor {
             pan_r[v] = p.sin();
         }
 
+        // A change of rate restarts the follower (it counts steps in the old unit); it joins at the next step.
+        let spb = sh.rate_steps();
+        if spb != self.last_spb {
+            self.last_spb = spb;
+            self.follower = StepFollower::default();
+        }
         let mut done = 0;
         while done < frames {
             let n = (frames - done).min(MAXB);
             for i in 0..n {
                 let g = done + i;
                 let beat = snap0.beat_at(g, sr);
-                if let Some(step) = self.follower.poll(&snap0, beat, 4, swing) {
+                if let Some(step) = self.follower.poll(&snap0, beat, spb, swing) {
                     self.on_step(step, &snap0, sr);
                 }
                 for v in 0..VOICES {
@@ -462,8 +553,8 @@ impl DrumProcessor {
                         if b.cd == 0 {
                             b.left -= 1;
                             b.cd = b.every;
-                            let (vel, acc) = (b.vel, b.acc);
-                            self.fire(v, vel, acc, sr);
+                            let (vel, acc, lk) = (b.vel, b.acc, b.lk);
+                            self.fire_l(v, vel, acc, sr, lk);
                         }
                     }
                 }

@@ -290,6 +290,12 @@ pub(crate) mod alloc_guard {
     thread_local! {
         static ARMED: Cell<bool> = const { Cell::new(false) };
         static CALLS: Cell<usize> = const { Cell::new(0) };
+        /// Debugging aid: print the backtrace of the next N allocator calls while armed (`PORTAMAX_ALLOC_TRACE=N`).
+        static TRACE_LEFT: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub fn trace_next(n: usize) {
+        TRACE_LEFT.with(|t| t.set(n));
     }
 
     pub struct Counting;
@@ -299,6 +305,15 @@ pub(crate) mod alloc_guard {
         let _ = ARMED.try_with(|a| {
             if a.get() {
                 let _ = CALLS.try_with(|c| c.set(c.get() + 1));
+                if TRACE_LEFT.try_with(|t| { let n = t.get(); t.set(n.saturating_sub(1)); n > 0 }).unwrap_or(false) {
+                    a.set(false);
+                    {
+                        let bt = std::backtrace::Backtrace::force_capture().to_string();
+                        let short: Vec<&str> = bt.lines().filter(|l| l.trim_start().starts_with("at ") && (l.contains("./src/") || l.contains("portamax-sim/src/")) && !l.contains("rt_audit") && !l.contains("studio/tests.rs") && !l.contains("app_runtime")).take(4).map(|l| l.trim()).collect();
+                        eprintln!("ALLOC TRACE: {}", short.join("  <-  "));
+                    }
+                    a.set(true);
+                }
             }
         });
     }
@@ -562,6 +577,73 @@ fn dragging_across_the_automation_lane_cuts_those_points_and_a_tap_cuts_one() {
     assert!(a.studio().p.clip(0, 0).unwrap().lane(AutoParam::Vol).is_none());
 }
 
+/// Every touch target of every view: 36 px tall and 30 wide at least (the touch minimum), not only the top bar.
+/// The session shows six scene rows, the mixer two pages, the arrangement five tracks, so nothing shrinks to fit.
+#[test]
+fn every_touch_target_of_every_view_is_at_least_36_px_tall_and_30_wide() {
+    let (mut a, _, _, _) = app();
+    for page in 0..2 {
+        for v in View::ALL {
+            view(&mut a, v);
+            if v == View::Mixer && page == 1 { tap(&mut a, A::MixPage); }
+            a.frame();
+            let hot = a.ui_state().hot.clone();
+            assert!(!hot.is_empty());
+            for h in hot.iter() {
+                assert!(h.r.3 >= 36.0 && h.r.2 >= 30.0, "{v:?} page {page}: {:?}@{:.0},{:.0} is {}x{}", h.a, h.r.0, h.r.1, h.r.2, h.r.3);
+            }
+        }
+    }
+}
+
+/// Nothing was lost by the bigger targets: all sixteen scenes, the sends and pan, the returns and all eight tracks
+/// of the arrangement can still be reached by taps.
+#[test]
+fn the_bigger_targets_keep_every_function_reachable() {
+    let (mut a, _, _, _) = app();
+    // Session: UP / DOWN page through the sixteen scenes, six rows show at a time, and each shown cell is hot.
+    view(&mut a, View::Session);
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..6 {
+        a.frame();
+        for h in a.ui_state().hot.iter() { if let A::Scene(s) = h.a { seen.insert(s); } }
+        tap(&mut a, A::Page(0, 1));
+    }
+    assert_eq!(seen.len(), 16, "all scenes were on screen at some point: {seen:?}");
+    a.frame();
+    let slots = a.ui_state().hot.iter().filter(|h| matches!(h.a, A::Slot(..))).count();
+    assert_eq!(slots, TRACKS * SESSION_ROWS);
+    // Mixer: the strips page has ARM / MON / M / S and the fader; the sends page the sends and pan; PAGE flips.
+    view(&mut a, View::Mixer);
+    a.frame();
+    let has = |a: &StudioApp, f: &dyn Fn(&A) -> bool| a.ui_state().hot.iter().any(|h| f(&h.a));
+    assert!(has(&a, &|x| matches!(x, A::Arm(7))) && has(&a, &|x| matches!(x, A::Slide(Tgt::Vol(7), _))) && !has(&a, &|x| matches!(x, A::Slide(Tgt::SendA(0), _))));
+    tap(&mut a, A::MixPage);
+    a.frame();
+    assert!(has(&a, &|x| matches!(x, A::Slide(Tgt::SendA(7), _))) && has(&a, &|x| matches!(x, A::Slide(Tgt::SendB(0), _))) && has(&a, &|x| matches!(x, A::Slide(Tgt::Pan(3), _))) && has(&a, &|x| matches!(x, A::Slide(Tgt::Master, _))) && !has(&a, &|x| matches!(x, A::Arm(0))));
+    // A tap on a send slider really moves the send.
+    let r = a.ui_state().hot.iter().find(|h| h.a == A::Slide(Tgt::SendA(2), true)).unwrap().r;
+    a.pointer(r.0 + r.2 * 0.9, r.1 + r.3 / 2.0);
+    a.pointer(-1.0, -1.0);
+    assert!(a.studio().p.tracks[2].send_a > 0.6, "{}", a.studio().p.tracks[2].send_a);
+    tap(&mut a, A::MixPage);
+    // Arrangement: five lanes, TRK v / TRK ^ reach the other three, and the selection follows.
+    view(&mut a, View::Arrange);
+    a.frame();
+    let lanes = |a: &StudioApp| a.ui_state().hot.iter().filter_map(|h| if let A::Lane(t) = h.a { Some(t) } else { None }).collect::<Vec<_>>();
+    assert_eq!(lanes(&a), vec![0, 1, 2, 3, 4]);
+    tap(&mut a, A::ArrTrack(1));
+    tap(&mut a, A::ArrTrack(1));
+    tap(&mut a, A::ArrTrack(1));
+    tap(&mut a, A::ArrTrack(1));
+    a.frame();
+    assert_eq!(lanes(&a), vec![3, 4, 5, 6, 7], "stops at the last page");
+    assert!(a.studio().sel.0 >= 3, "the selected track moved onto the page: {}", a.studio().sel.0);
+    tap(&mut a, A::ArrTrack(-1));
+    a.frame();
+    assert_eq!(lanes(&a)[0], 2);
+}
+
 #[test]
 fn the_top_bar_is_at_least_36_px_tall_and_30_wide() {
     let (mut a, _, _, _) = app();
@@ -723,4 +805,17 @@ fn a_gamepads_l1_select_and_the_reset_binding_reset_the_focused_control_like_the
     // A plain SELECT is not a reset: it arms the track (centre).
     a.tick(&Input { knob1_press: true, nav_select: true, ..Default::default() });
     assert!(a.studio().p.tracks[0].arm);
+}
+
+#[test]
+#[ignore]
+fn dump_small_targets() {
+    let (mut a, _, _, _) = app();
+    for v in View::ALL {
+        view(&mut a, v);
+        a.frame();
+        let mut small: Vec<String> = a.ui_state().hot.iter().filter(|h| h.r.3 < 36.0 || h.r.2 < 30.0).map(|h| format!("{:?}@{:.0},{:.0} {:.0}x{:.0}", h.a, h.r.0, h.r.1, h.r.2, h.r.3)).collect();
+        small.dedup();
+        eprintln!("SMALL {v:?} ({} of {}): {}", small.len(), a.ui_state().hot.len(), small.iter().take(14).cloned().collect::<Vec<_>>().join(" | "));
+    }
 }

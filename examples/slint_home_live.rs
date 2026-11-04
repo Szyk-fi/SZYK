@@ -367,6 +367,9 @@ slint::slint! {
         in property <[int]> home-ids; in property <[bool]> home-running;
         in property <int> home-category; in property <int> home-total; in property <int> home-count;
         in property <string> home-title; in property <string> home-description; in property <string> home-family;
+        // Launcher pictures (set by `set_launcher_icons`, only when the visible rows or the selection change).
+        in-out property <[image]> home-icons: []; in-out property <[bool]> home-has-icon: []; in-out property <[string]> home-initials: [];
+        in-out property <image> home-icon; in-out property <bool> home-icon-ok: false; in-out property <string> home-initial: "";
         callback play-dial-edited(int, int);
         callback home-scroll-to(float);
         in-out property <int> home-offset: 0;
@@ -1280,6 +1283,8 @@ slint::slint! {
         callback mod-row-edited(int, int);
         callback mod-remove();
         callback mod-close();
+        in-out property <string> mod-next-label: "";
+        callback mod-next();
         in-out property <[string]> deck-names: [];
         in-out property <[bool]> deck-pinned: [];
         in-out property <int> deck-current: -1;
@@ -1341,6 +1346,7 @@ slint::slint! {
                 offset:root.home-offset;scroll-to(p)=>{root.home-scroll-to(p);}
                 category:root.home-category;total:root.home-total;count:root.home-count;above:root.home-more-above;below:root.home-more-below;
                 title:root.home-title;description:root.home-description;family:root.home-family;
+                icons:root.home-icons;has-icon:root.home-has-icon;initials:root.home-initials;detail-icon:root.home-icon;detail-has-icon:root.home-icon-ok;detail-initial:root.home-initial;
                 category-picked(i)=>{root.home-category-picked(i);} open-app(i)=>{root.home-open(i);}
             }
             // Anemone keeps its dedicated orbital layout; all other apps use
@@ -1404,10 +1410,11 @@ slint::slint! {
                 dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-subs: root.rove-dial-subs; hint: root.hint-text; action: root.rove-action; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
                 footer: root.rove-footer; level: root.rove-level; level-text: root.rove-level-text;
                 picture-height: root.rove-picture-height; tall: root.rove-tall; picture-width: root.rove-picture-width; split: root.rove-split; screen: root.rove-screen; screen-shown: root.rove-screen-shown; surface: root.rove-surface;
-                dial-mod: root.rove-dial-mod; dial-mod-now: root.rove-dial-mod-now; mod-open: root.mod-open; mod-title: root.mod-title; mod-note: root.mod-note; mod-rows: root.mod-rows; mod-values: root.mod-values; mod-sel: root.mod-sel;
+                dial-mod: root.rove-dial-mod; dial-mod-now: root.rove-dial-mod-now; mod-open: root.mod-open; mod-title: root.mod-title; mod-note: root.mod-note; mod-rows: root.mod-rows; mod-values: root.mod-values; mod-sel: root.mod-sel; mod-next-label: root.mod-next-label;
                 dial-held(i) => { root.rove-dial-held(i); }
                 mod-row-picked(i) => { root.mod-row-picked(i); }
                 mod-row-edited(i, d) => { root.mod-row-edited(i, d); }
+                mod-next => { root.mod-next(); }
                 mod-remove => { root.mod-remove(); }
                 mod-close => { root.mod-close(); }
                 surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
@@ -4102,6 +4109,31 @@ fn app_palette(name: &str) -> Option<(slint::Color, slint::Color, slint::Color, 
 #[path = "slint_common/launcher.rs"]
 mod launcher;
 
+/// The launcher picture of an app (its manifest's `icon`), decoded once and kept: the PNG next to the
+/// SVG when there is one (`AppManifest::icon_file`), else the SVG itself, which Slint parses once.
+/// `small` is the bolder 64 px variant for the 30 px list rows (`launcher::icon_small_file`), the 360 px
+/// one is for the detail panel.
+fn launcher_icon(name: &str, small: bool) -> Option<slint::Image> {
+    thread_local! { static CACHE: RefCell<std::collections::HashMap<(String, bool), Option<slint::Image>>> = RefCell::new(Default::default()); }
+    CACHE.with(|c| c.borrow_mut().entry((name.to_string(), small)).or_insert_with(|| {
+        let file = if small { launcher::icon_small_file(name) } else { launcher::icon_file(name) };
+        file.and_then(|f| slint::Image::load_from_path(&f).ok())
+    }).clone())
+}
+
+/// Hands the launcher the pictures of the rows on screen and of the selected app. Call it when the
+/// visible rows or the selection change, not every frame.
+fn set_launcher_icons(ui: &LiveHomeScreen, shown: &[&str], selected: &str) {
+    let icons: Vec<Option<slint::Image>> = shown.iter().map(|n| launcher_icon(n, true)).collect();
+    ui.set_home_has_icon(Rc::new(slint::VecModel::from(icons.iter().map(|i| i.is_some()).collect::<Vec<_>>())).into());
+    ui.set_home_initials(Rc::new(slint::VecModel::from(shown.iter().map(|n| slint::SharedString::from(launcher::initial(n))).collect::<Vec<_>>())).into());
+    ui.set_home_icons(Rc::new(slint::VecModel::from(icons.into_iter().map(|i| i.unwrap_or_default()).collect::<Vec<_>>())).into());
+    let detail = if selected.is_empty() { None } else { launcher_icon(selected, false) };
+    ui.set_home_icon_ok(detail.is_some());
+    ui.set_home_icon(detail.unwrap_or_default());
+    ui.set_home_initial(launcher::initial(selected).into());
+}
+
 fn apply_scale_visual(ui: &LiveHomeScreen, info: Option<app::music_scales::ScaleInfo>) {
     ui.set_scale_visible(info.is_some());
     if let Some(info)=info {
@@ -4198,6 +4230,19 @@ fn menu_window(app: &mut dyn app::App, wide: bool, visible: usize) -> (Vec<(Stri
     let (rows, sel, above, below) = app.slint_windowed_rows(visible);
     let (top, total, _) = app::menu_scroll();
     (rows, sel, above, below, top, total)
+}
+
+/// Where the rows `window` (what a narrow side list shows) start in the whole list `all`: at `hint` when the
+/// rows there are the same, else the first place whose names and groups match. None when the window is not a
+/// stretch of the list (an app that shows other rows than it lists), so no bar is guessed for it.
+fn window_start(all: &[(String, String, bool)], window: &[(String, String, bool)], hint: usize) -> Option<usize> {
+    if window.is_empty() { return Some(0); }
+    let same = |at: usize, values: bool| at + window.len() <= all.len() && window.iter().zip(&all[at..]).all(|(w, a)| w.0 == a.0 && w.2 == a.2 && (!values || w.1 == a.1));
+    for values in [true, false] {
+        if same(hint, values) { return Some(hint); }
+        if let Some(at) = (0..=all.len().saturating_sub(window.len())).find(|&at| same(at, values)) { return Some(at); }
+    }
+    None
 }
 
 /// Where a value sits on its own scale, when the value says so: "0.62" on
@@ -4315,7 +4360,7 @@ fn curve_len(e: [f32; 4], z: f32) -> f32 {
 struct Pal { cat: usize, focus: usize }
 
 /// The bus list: WIRE (two columns of ticks) or WIRED (every cable, editable).
-struct Bus { wired: bool, col: usize, sf: usize, tf: usize, wf: usize, src: Vec<String>, tgt: Vec<String> }
+struct Bus { from_zoom: Option<String>, wired: bool, col: usize, sf: usize, tf: usize, wf: usize, src: Vec<String>, tgt: Vec<String> }
 
 /// What one port row of the zoomed box draws: a path in a 120 x 30 box, how (`patch_map::WAVE_*`), whether it is
 /// dimmed (nothing drives it), its scale / unit label and the level bar.
@@ -4368,10 +4413,9 @@ impl LiveLanes {
     }
     /// A mod output ("Marbles: X1", "Loom T1: Gate"): its value now, with the peak since the last look for a gate
     /// so a short trigger still shows; a curve, or steps for a gate / trigger.
-    fn cv_out(&mut self, w: &rig::Wiring, r: &patch_map::ZoomRow, dt: f32) -> Live {
+    fn cv_out(&mut self, w: &rig::Wiring, r: &patch_map::ZoomRow, gate: bool, dt: f32) -> Live {
         let dim = !r.linked;
         let Some(i) = w.modbus.source_index(&r.full) else { return Live::flat("NO SIGNAL", dim) };
-        let gate = patch_map::is_gate(&r.label, false);
         let lane = self.outs.entry(r.full.clone()).or_default();
         let (v, pk) = (w.modbus.peek_source(i), w.modbus.take_source_peak(i));
         lane.peak = lane.peak.max(pk);
@@ -4517,7 +4561,7 @@ fn delete_link(m: &mut MapUi, tab: usize, li: usize, apps: &mut [(String, Box<dy
 /// Where a box's audio goes, as the footer on the map says it: the Mixer, an effect, or nowhere.
 fn route_of(app: &str, ports: &patch_map::Ports, patch: &patch::Patch, w: &rig::Wiring) -> (String, i32) {
     if ports.audio_out.is_empty() { return (String::new(), 0); }
-    if let Some(to) = patch.links.iter().find_map(|l| match l { patch::Link::Audio { from, to } if from == app => Some(to.clone()), _ => None }) {
+    if let Some(to) = patch.links.iter().find_map(|l| match l { patch::Link::Audio { from, to, .. } if from == app => Some(to.clone()), _ => None }) {
         return (format!("\u{25B8} {}", to.to_uppercase()), 3);
     }
     if patch.mixer_cut.iter().any(|a| a == app) { return ("NOT IN MIXER".into(), 2); }
@@ -4547,6 +4591,9 @@ fn connect_plan(book: &std::collections::HashMap<String, patch_map::Ports>, kind
         patch_map::Plan::Dials { source, targets } => Next::Pick(
             format!("{} \u{25B8} {}: WHICH DIAL?", src.to_uppercase(), dst.to_uppercase()),
             targets.iter().map(|t| (patch_map::short(t, dst), MapPick::Link(patch_map::mod_link(&source, t)))).collect()),
+        patch_map::Plan::Inputs { src, dst, names } => Next::Pick(
+            format!("{} \u{25B8} {}: WHICH INPUT?", src.to_uppercase(), dst.to_uppercase()),
+            names.iter().enumerate().map(|(k, n)| (n.to_uppercase(), MapPick::Link(patch::Link::Audio { from: src.clone(), to: dst.clone(), port: k }))).collect()),
         patch_map::Plan::Outputs { sources } => Next::Pick(
             format!("{} \u{25B8} {}: WHICH OUTPUT?", src.to_uppercase(), dst.to_uppercase()),
             sources.iter().map(|o| (patch_map::short(o, src), MapPick::ModFrom(o.clone(), dst.into()))).collect()),
@@ -4562,7 +4609,8 @@ fn new_patch(name: &str) -> patch::Patch {
 fn plug(m: &mut MapUi, tab: usize, link: patch::Link, roles: &rig::Roles, apps: &mut [(String, Box<dyn app::App>)], w: &rig::Wiring) {
     let p = &mut m.book.patches[tab];
     if !matches!(link, patch::Link::Mod { .. }) {
-        let old: Vec<usize> = p.links.iter().enumerate().filter(|(_, l)| l.kind_name() == link.kind_name() && l.to_app() == link.to_app()).map(|(i, _)| i).collect();
+        let port = |l: &patch::Link| if let patch::Link::Audio { port, .. } = l { *port } else { 0 };
+        let old: Vec<usize> = p.links.iter().enumerate().filter(|(_, l)| l.kind_name() == link.kind_name() && l.to_app() == link.to_app() && port(l) == port(&link)).map(|(i, _)| i).collect();
         for i in old.into_iter().rev() { p.unlink(i, apps, w); }
     }
     if let Err(e) = p.link(link, apps, roles, w) { m.status = e; }
@@ -4726,6 +4774,30 @@ fn connect_options(m: &MapUi, a: &str, b: &str) -> Vec<(String, MapPick)> {
     v
 }
 
+/// Devices on the note bus that are not apps ("MIDI Out: <port>", an I/O card's outputs) are boxes the Pads node and
+/// any other note source can be cabled to: they take notes and make nothing else. They come and go with the hardware.
+fn sync_devices(m: &mut MapUi, roles: &rig::Roles, w: &rig::Wiring) {
+    let ids: std::collections::HashSet<&str> = roles.manifests.iter().map(|x| x.id.as_str()).collect();
+    let live: Vec<String> = w.notes.instruments().into_iter().filter(|(_, n, o)| !ids.contains(o.as_str()) && !o.contains('~') && !o.is_empty() && !n.is_empty() && !roles.manifests.iter().any(|x| x.name == *n)).map(|(_, n, _)| n).collect();
+    m.ports.retain(|n, _| m.cats.get(n).map_or(true, |c| c != "DEVICE") || live.contains(n));
+    m.cats.retain(|n, c| c != "DEVICE" || live.contains(n));
+    for n in live {
+        if !m.ports.contains_key(&n) {
+            m.ports.insert(n.clone(), patch_map::Ports { notes_in: true, ..Default::default() });
+            m.cats.insert(n, "DEVICE".into());
+        }
+    }
+}
+
+/// Closes the bus list. When it was opened with LINK from a zoomed box, goes back to that box (not to the map).
+fn leave_bus(m: &mut MapUi) {
+    if let Some(b) = m.bus.take() {
+        if let Some(app) = b.from_zoom.filter(|a| m.book.patches.get(m.tab).is_some_and(|p| p.has(a))) {
+            open_detail(m, &app);
+        }
+    }
+}
+
 /// Puts `name` where the canvas is looking and opens its audio to the Mixer so it is heard.
 /// Ports and category of every copy that a patch holds (a loaded patch names copies before they are built).
 fn copy_ports(m: &mut MapUi, roles: &rig::Roles) {
@@ -4794,12 +4866,16 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
             m.book.patches.push(new_patch("Patch 1"));
         }
         copy_ports(m, roles);
+        sync_devices(m, roles, w);
         let mut problems = Vec::new();
         for p in m.book.patches.iter_mut() { problems.extend(p.apply(apps, roles, w)); }
         if !problems.is_empty() { m.status = problems.join(" \u{B7} "); }
+        let t = m.tab.min(m.book.patches.len() - 1);
+        m.book.patches[t].apply_params(apps);
         ui.set_map_boxes(m.boxes.clone().into());
         m.ready = true;
     }
+    sync_devices(m, roles, w);
     let n = m.book.patches.len();
     m.tab = m.tab.min(n - 1);
     // Each patch keeps its own view; a patch seen for the first time is fitted to the canvas.
@@ -4814,6 +4890,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
         });
         m.gesture.cancel();
         m.preview = None;
+        if m.view_init { m.book.patches[t].apply_params(apps); }
         m.view_tab = t;
         m.view_init = true;
     }
@@ -5011,7 +5088,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
             }
             MapEvent::Tab(i) => { if i < n { m.tab = i; m.wire_menu = None; m.wire_focus = None; m.zoom = None; m.sel = None; m.pinned = false; m.choices.clear(); m.choices_title.clear(); m.status.clear(); } }
             MapEvent::Deselect => { m.sel = None; m.pinned = false; }
-            MapEvent::Close => { m.palette = None; m.bus = None; }
+            MapEvent::Close => { m.palette = None; leave_bus(m); }
             MapEvent::F(k) => {
                 if m.kb.is_some() || !m.choices.is_empty() || !m.choices_title.is_empty() || m.palette.is_some() || m.wire_menu.is_some() {
                 } else if m.zoom.is_some() && m.bus.is_none() {
@@ -5020,7 +5097,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                     else if let Some(app) = m.zoom.take() {
                         let tf = patch_map::bus_targets(&m.ports, &m.book.patches[tab]).iter().position(|t| crate::patch::owner_of(&t.name) == app).unwrap_or(0);
                         m.status.clear();
-                        m.bus = Some(Bus { wired: false, col: 1, sf: 0, tf, wf: 0, src: Vec::new(), tgt: Vec::new() });
+                        m.bus = Some(Bus { from_zoom: Some(app), wired: false, col: 1, sf: 0, tf, wf: 0, src: Vec::new(), tgt: Vec::new() });
                     }
                 } else if let Some(wired) = m.bus.as_ref().map(|b| b.wired) {
                     if k == 0 && wired { m.bus.as_mut().unwrap().wired = false; }
@@ -5048,7 +5125,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                     m.palette = Some(Pal { cat: 0, focus: 0 });
                 } else {
                     m.zoom = None; m.status.clear();
-                    m.bus = Some(Bus { wired: false, col: 0, sf: 0, tf: 0, wf: 0, src: Vec::new(), tgt: Vec::new() });
+                    m.bus = Some(Bus { from_zoom: None, wired: false, col: 0, sf: 0, tf: 0, wf: 0, src: Vec::new(), tgt: Vec::new() });
                 }
             }
             MapEvent::PalCat(c) => { if let Some(p) = m.palette.as_mut() { p.cat = c; p.focus = 0; } }
@@ -5243,7 +5320,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                 }
             }
             MapEvent::Back => {
-                if m.palette.is_some() || m.bus.is_some() { m.palette = None; m.bus = None; }
+                if m.palette.is_some() || m.bus.is_some() { m.palette = None; leave_bus(m); }
                 else if !m.choices.is_empty() || !m.choices_title.is_empty() { m.choices.clear(); m.choices_title.clear(); }
                 else if m.zoom.is_some() { m.zoom = None; m.status.clear(); }
                 else { *leave = true; }
@@ -5292,8 +5369,17 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                     let (_, rk) = route_of(&app, &ports, &m.book.patches[tab], w);
                     if rk != 3 { m.choices.push((if rk == 1 { "CUT FROM THE MIXER".into() } else { "SEND TO THE MIXER".into() }, MapPick::Mixer(app.clone(), rk != 1))); }
                     for b in &m.book.patches[tab].boxes {
-                        if b.app != app && m.ports.get(&b.app).is_some_and(|p| p.audio_in) {
-                            m.choices.push((format!("INTO {}", b.app.to_uppercase()), MapPick::Link(patch::Link::Audio { from: app.clone(), to: b.app.clone() })));
+                        if b.app != app {
+                            if let Some(p) = m.ports.get(&b.app).filter(|p| p.audio_in) {
+                                // An app with several audio inputs (Warps) offers each one.
+                                if p.audio_in_ports.len() > 1 {
+                                    for (k, name) in p.audio_in_ports.iter().enumerate() {
+                                        m.choices.push((format!("INTO {} {}", b.app.to_uppercase(), name.to_uppercase()), MapPick::Link(patch::Link::Audio { from: app.clone(), to: b.app.clone(), port: k })));
+                                    }
+                                } else {
+                                    m.choices.push((format!("INTO {}", b.app.to_uppercase()), MapPick::Link(patch::Link::Audio { from: app.clone(), to: b.app.clone(), port: 0 })));
+                                }
+                            }
                         }
                     }
                     m.choices_title = format!("{} \u{B7} AUDIO OUT", app.to_uppercase());
@@ -5426,7 +5512,8 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
         let (sx, sy) = view.to_screen(b.x, b.y);
         let c = compat.as_ref().and_then(|c| c.get(bi)).copied().unwrap_or_default();
         let mods = patch.links.iter().filter(|l| matches!(l, patch::Link::Mod { target, .. } if crate::patch::owner_of(target) == b.app)).count() as i32;
-        MapBox { name: b.app.as_str().into(), x: sx, y: sy, sel: m.zoom.as_deref() == Some(b.app.as_str()) || m.sel.as_deref() == Some(b.app.as_str()), hl_in: mask(c.in_ok), hl_out: mask(c.out_ok), dim: compat.is_some() && !c.is_sel && !c.any(), mods, focus: m.zoom.is_none() && patch.boxes.get(m.fbox).is_some_and(|f| f.app == b.app), ins: mask(i), outs: mask(o), sub: m.cats.get(&b.app).cloned().unwrap_or_default().into(), route: route.into(), route_kind }
+        let missing = !m.ports.contains_key(&b.app);
+        MapBox { name: b.app.as_str().into(), x: sx, y: sy, sel: m.zoom.as_deref() == Some(b.app.as_str()) || m.sel.as_deref() == Some(b.app.as_str()), hl_in: mask(c.in_ok), hl_out: mask(c.out_ok), dim: missing || (compat.is_some() && !c.is_sel && !c.any()), mods, focus: m.zoom.is_none() && patch.boxes.get(m.fbox).is_some_and(|f| f.app == b.app), ins: mask(i), outs: mask(o), sub: if missing { "MISSING APP".into() } else { m.cats.get(&b.app).cloned().unwrap_or_default().into() }, route: route.into(), route_kind }
     }).collect();
     if m.boxes.row_count() != want.len() {
         m.boxes.set_vec(want);
@@ -5663,7 +5750,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                             } else {
                                 match r.kind {
                                     patch_map::Kind::Mod => m.traces.get(&r.full).map(|t| {
-                                        if patch_map::is_gate(&r.label, true) {
+                                        if m.ports.get(app).is_some_and(|p| p.is_gate_port(&r.full)) {
                                             Live { wave: t.step_path(patch_map::WAVE_W, patch_map::WAVE_H), style: patch_map::WAVE_STEPS, dim: false, unit: "GATE".into(), level: 0.0 }
                                         } else {
                                             let (lo, hi) = t.range();
@@ -5685,7 +5772,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                             // The live signal this port sends: real whether or not a cable takes it (dimmer when none does).
                             let g = match r.kind {
                                 patch_map::Kind::Audio => m.lanes.audio(w, app, dt, !r.linked && r.value != "Mixer"),
-                                patch_map::Kind::Mod => m.lanes.cv_out(w, r, dt),
+                                patch_map::Kind::Mod => { let gate = m.ports.get(app).is_some_and(|p| p.is_gate_port(&r.full)); m.lanes.cv_out(w, r, gate, dt) }
                                 patch_map::Kind::Notes => m.lanes.notes(w, app, m.ports.get(app).unwrap_or(&Default::default()), false, dt, !r.linked),
                             };
                             row.level = g.level;
@@ -5863,10 +5950,14 @@ struct ModSheet {
     spec: app::CvLaneSpec,
     sel: usize,
     pending: Vec<ModEvent>,
+    /// Every CV Tools lane aimed at the dial (several sources stack on one dial) and which one the sheet edits;
+    /// `cur == lanes.len()` is a source not made yet.
+    lanes: Vec<(usize, app::CvLaneSpec)>,
+    cur: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
-enum ModEvent { Held(usize), Row(usize), Edit(usize, i32), Remove, Close }
+enum ModEvent { Held(usize), Row(usize), Edit(usize, i32), Remove, Close, Next }
 
 /// A dial whose app has no mod-bus input of its own, moved from outside: the shell turns the app's own dial, at control rate, so that it reads its resting value plus what the lane puts on the bus. Only for values that state their own scale (a percent, 0..1, on/off).
 struct GenMod { app: usize, label: String, target: usize, base: f32, prev_v: f32, gain: f32, last: Option<(f32, i32)>, primed: bool }
@@ -5902,7 +5993,18 @@ const MOD_CLOCKS: [&str; 9] = ["/8", "/4", "/2", "x1", "x2", "x3", "x4", "x8", "
 
 impl ModSheet {
     fn new() -> Self {
-        Self { open: false, app: 0, app_name: String::new(), dial: 0, label: String::new(), target: None, lane: None, spec: app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target: 0, level: 0.3, follow: None, from: None, invert: false }, sel: 0, pending: Vec::new() }
+        Self { open: false, app: 0, app_name: String::new(), dial: 0, label: String::new(), target: None, lane: None, spec: app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target: 0, level: 0.3, follow: None, from: None, invert: false }, sel: 0, pending: Vec::new(), lanes: Vec::new(), cur: 0 }
+    }
+
+    /// Makes lane number `cur` of `lanes` the one the sheet edits (a source not made yet when `cur` is past the end).
+    fn pick_lane(&mut self, target: usize) {
+        match self.lanes.get(self.cur) {
+            Some((lane, spec)) => { self.lane = Some(*lane); self.spec = spec.clone(); }
+            None => {
+                self.lane = None;
+                self.spec = app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target, level: 0.3, follow: None, from: None, invert: false };
+            }
+        }
     }
 
     /// The ModBus input a dial of `app` is, by its label ("Rings: Position").
@@ -5982,12 +6084,22 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
                     }
                 }
                 m.lane = None;
+                m.lanes.clear();
+                m.cur = 0;
                 if let (Some(t), Some(c)) = (m.target, cv) {
-                    if let Some((lane, spec)) = apps[c].1.cv_lane_for(t) {
-                        if let Some(src) = spec.from { modbus.bind(src, t); }
-                        m.lane = Some(lane); m.spec = spec;
-                    }
-                    else { m.spec = app::CvLaneSpec { shape: "Sine".into(), clock: "x1".into(), target: t, level: 0.3, follow: None, from: None, invert: false }; }
+                    m.lanes = apps[c].1.cv_lanes_for(t);
+                    for (_, spec) in &m.lanes { if let Some(src) = spec.from { modbus.bind(src, t); } }
+                    m.pick_lane(t);
+                }
+            }
+            ModEvent::Next => {
+                // The next source stacked on this dial; after the last, a new one (while there is room), then the first.
+                if let Some(t) = m.target {
+                    let n = m.lanes.len();
+                    let room = n > 0 && n < modbus::MAX_STACK;
+                    m.cur = if m.cur + 1 < n { m.cur + 1 } else if room && m.cur + 1 == n { n } else { 0 };
+                    m.pick_lane(t);
+                    m.sel = 2;
                 }
             }
             ModEvent::Row(i) => m.sel = i.min(3),
@@ -6002,16 +6114,27 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
                         m.lane = apps[c].1.free_cv_lane();
                     }
                     if let Some(lane) = m.lane { apps[c].1.set_cv_lane(lane, &m.spec); }
-                    // Tell the source app what it is moving now.
+                    // Tell the source apps what they are moving now (every source stacked on the dial, not just this one).
+                    m.lanes = apps[c].1.cv_lanes_for(t);
+                    if let Some(lane) = m.lane { m.cur = m.lanes.iter().position(|(l, _)| *l == lane).unwrap_or(m.cur); }
                     modbus.unbind_target(t);
-                    if let Some(src) = m.spec.from { modbus.bind(src, t); }
+                    for (_, spec) in &m.lanes { if let Some(src) = spec.from { modbus.bind(src, t); } }
                 }
             }
             ModEvent::Remove => {
+                // Lets go of the source on screen; the others stacked on the dial stay.
                 if let (Some(lane), Some(c)) = (m.lane, cv) { apps[c].1.clear_cv_lane(lane); }
-                if let Some(t) = m.target { modbus.unbind_target(t); }
-                m.lane = None;
-                m.open = false;
+                if let (Some(t), Some(c)) = (m.target, cv) {
+                    modbus.unbind_target(t);
+                    m.lanes = apps[c].1.cv_lanes_for(t);
+                    for (_, spec) in &m.lanes { if let Some(src) = spec.from { modbus.bind(src, t); } }
+                    m.cur = m.cur.min(m.lanes.len().saturating_sub(1));
+                    m.pick_lane(t);
+                    if m.lanes.is_empty() { m.open = false; }
+                } else {
+                    m.lane = None;
+                    m.open = false;
+                }
             }
             ModEvent::Close => m.open = false,
         }
@@ -6019,7 +6142,11 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
     // The sheet.
     ui.set_mod_open(m.open);
     if m.open {
-        ui.set_mod_title(format!("MOVE {} OF {}", m.label.to_uppercase(), m.app_name.to_uppercase()).into());
+        let which = if m.lanes.len() > 1 || (m.lanes.len() == 1 && m.cur >= m.lanes.len()) { if m.cur >= m.lanes.len() { format!(" \u{B7} NEW SOURCE") } else { format!(" \u{B7} SOURCE {} OF {}", m.cur + 1, m.lanes.len()) } } else { String::new() };
+        ui.set_mod_title(format!("MOVE {} OF {}{which}", m.label.to_uppercase(), m.app_name.to_uppercase()).into());
+        let n = m.lanes.len();
+        let next_label: String = if n == 0 { String::new() } else if m.cur + 1 < n { format!("NEXT SOURCE {}/{}", m.cur + 2, n) } else if m.cur + 1 == n && n < modbus::MAX_STACK { "+ SOURCE".to_string() } else { "FIRST SOURCE".to_string() };
+        ui.set_mod_next_label(next_label.as_str().into());
         ui.set_mod_note(if m.target.is_none() { "This dial's value has no scale to move (a name or a unit value), so nothing outside the app can move it.".into() } else if m.lane.is_none() { "Pick a source app with From (Marbles, Tides, Turing...), then which of its outputs. Tap DONE to leave it alone.".into() } else { (if m.spec.from.is_some() { format!("Fed live by {}. Depth sets how far it moves the dial.", modbus.source_label(m.spec.from.unwrap_or(0))) } else { format!("CV Tools lane {} moves it with its own shape; choose From to use another app instead.", m.lane.unwrap_or(0) + 1) }).into() });
         let (rows, values) = m.rows(modbus);
         let strings = |v: Vec<String>| -> slint::ModelRc<slint::SharedString> { Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into() };
@@ -6035,8 +6162,9 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
     for (label, norm) in dials {
         let want = format!("{app_name}: {label}").to_lowercase();
         let t = names.iter().position(|n| n.to_lowercase() == want);
-        let lane = t.and_then(|t| cv.and_then(|c| apps[c].1.cv_lane_for(t)));
-        depth.push(lane.as_ref().map(|(_, s)| s.level).unwrap_or(0.0));
+        // Several sources can stack on one dial: the ring shows how far they can move it together.
+        let lanes = t.and_then(|t| cv.map(|c| apps[c].1.cv_lanes_for(t))).unwrap_or_default();
+        depth.push(lanes.iter().map(|(_, s)| s.level).sum::<f32>().clamp(0.0, 1.0));
         now.push(t.and_then(|t| modbus.peek(t)).map(|v| (norm + v).clamp(0.0, 1.0)).unwrap_or(*norm));
     }
     set_model!(ui, get_rove_dial_mod, set_rove_dial_mod, depth);
@@ -7753,7 +7881,8 @@ fn main() {
     // The Pads node reads the player's hands from here; the timer publishes them.
     let player_bus = context.get::<player_bus::PlayerBus>();
     let registry = Rc::new(Registry::new(context));
-    launcher::install_catalog(manifests.iter().filter(|m| registry.implements(m)).map(|m| (m.name.clone(), m.category.clone(), m.description.clone())));
+    launcher::install_catalog(manifests.iter().filter(|m| registry.implements(m)).map(|m| (m.name.clone(), m.category.clone(), m.launcher_description())));
+    launcher::install_icons(manifests.iter().map(|m| (m.name.clone(), m.icon_file())));
     let mut apps = registry.build(&manifests);
 
     // Every app's processor goes into the one shared engine exactly
@@ -7966,6 +8095,7 @@ fn main() {
         let m = Rc::clone(&mod_sheet); ui.on_mod_row_edited(move |i, d| m.borrow_mut().pending.push(ModEvent::Edit(i.max(0) as usize, d)));
         let m = Rc::clone(&mod_sheet); ui.on_mod_remove(move || m.borrow_mut().pending.push(ModEvent::Remove));
         let m = Rc::clone(&mod_sheet); ui.on_mod_close(move || m.borrow_mut().pending.push(ModEvent::Close));
+        let m = Rc::clone(&mod_sheet); ui.on_mod_next(move || m.borrow_mut().pending.push(ModEvent::Next));
     }
     { let t = home_tile.clone(); ui.on_home_tile_focused(move |i| t.set((i.max(0) as usize).min(HOME_TILES - 1))); }
     { let t = home_tile.clone(); let p = tile_pick.clone(); ui.on_home_tile_picked(move |i| { let i = (i.max(0) as usize).min(HOME_TILES - 1); t.set(i); p.set(Some(i)); }); }
@@ -8097,6 +8227,8 @@ fn main() {
     let deck_for_timer=Rc::clone(&deck);
     let map_for_timer=Rc::clone(&mapui);
     let mut previous_visit=None;
+    // What the launcher pictures were last built for (visible app indices, selected app index).
+    let mut icon_key:(Vec<usize>,Option<usize>)=(Vec::new(),None);
     let routing_for_timer = Rc::clone(&routing);
     let player_for_timer = Arc::clone(&player_bus);
     let wiring_notes_for_timer = Arc::clone(&note_bus);
@@ -8523,6 +8655,8 @@ fn main() {
             set_model!(ui, get_home_running, set_home_running, indices[start..end].iter().map(|i|apps_ref[*i].1.running()==Some(true)).collect::<Vec<_>>());
             ui.set_home_category(browser.category as i32);ui.set_home_total(listed_n as i32);ui.set_home_count(indices.len() as i32);
             let name=indices.get(list.selected).map(|i|names_all[*i].as_str()).unwrap_or("");
+            {let key=(indices[start..end].to_vec(),indices.get(list.selected).copied());
+            if key!=icon_key{let shown:Vec<&str>=indices[start..end].iter().map(|i|names_all[*i].as_str()).collect();set_launcher_icons(&ui,&shown,name);icon_key=key;}}
             ui.set_home_title(name.into());ui.set_home_description(if name.is_empty(){"Open an app to add it to your recent list.".to_string()}else{launcher::description(name)}.into());ui.set_home_family(if name.is_empty(){"WELCOME"}else{launcher::CATEGORIES[launcher::category(name)]}.into());
             }
         } else {
@@ -8611,10 +8745,11 @@ fn main() {
                 let l: Vec<f32> = levels.iter().map(|l| l.unwrap_or(-1.0)).collect();
                 (l.iter().map(|v| if *v >= 0.0 { 1 } else { 0 }).collect(), l, vec![0; levels.len()])
             } else {
-                // Only the paged full-width menu knows where its window sits in the list; the narrow side lists
-                // (each app windows them its own way) keep drawing without bars.
-                let shapes = if wide_menu { app.slint_row_shapes() } else { Vec::new() };
-                app::shape_models(&shapes, m_top, rows.len())
+                // The paged full-width menu knows where its window sits in the list; a narrow side list (each app
+                // windows it its own way) is found in the whole list by its rows, so it draws the same bars.
+                let shapes = app.slint_row_shapes();
+                let first = if wide_menu { Some(m_top) } else { window_start(&app.slint_rows(), &rows, m_top) };
+                match first { Some(first) => app::shape_models(&shapes, first, rows.len()), None => app::shape_models(&[], 0, rows.len()) }
             };
             // A finger is down on a row and the window moved under it (the list re-centred on the row it
             // just changed): rebuilding the rows now would destroy the row being touched, so the window

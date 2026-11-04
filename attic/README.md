@@ -14,3 +14,5 @@ there, `git mv attic/src/apps/<id>.rs src/apps/<id>.rs`. build.rs finds it
 on the next build; nothing central to edit. The kids apps also want
 `all_kids_worlds_reach_slint` back in `kids_kit.rs` (git history, commit
 "Shelve the apps that did not get the overhaul").
+
+`attic/examples/` holds the live prototypes of shelved apps (`slint_madness_live.rs`, `slint_sequencer_live.rs`): they `#[path]`-include the app's source, which is in `attic/src/apps/`, so they no longer build from `examples/`. To bring one back, move the app (above) and the example back together.

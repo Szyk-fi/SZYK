@@ -2,6 +2,8 @@ id = "tides"
 name = "Tides"
 category = "sequencer"
 description = "The real Mutable Instruments Tides: four linked envelopes, LFOs or oscillators."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_symbols/logo/tides_2018.svg"
 audio_outputs = ["Tides"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
@@ -26,3 +28,7 @@ mod_outputs = [
     "Tides: Out 3",
     "Tides: Out 4",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Tides: Trig" = "trig"

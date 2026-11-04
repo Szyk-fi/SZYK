@@ -1,0 +1,4 @@
+TEST
+-Dtides=ptides
+-Wno-c++11-narrowing
+-Dstmlib=pstmlib

@@ -15,3 +15,8 @@ mod_outputs = [
     "Turing Machine: Exp Gate",
     "Turing Machine: Exp CV",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Turing Machine: Pulse" = "gate"
+"Turing Machine: Exp Gate" = "gate"

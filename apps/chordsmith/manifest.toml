@@ -14,3 +14,8 @@ mod_outputs = [
     "Chordsmith: Gate Out",
     "Chordsmith: Trig Out",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Chordsmith: Gate Out" = "gate"
+"Chordsmith: Trig Out" = "trig"

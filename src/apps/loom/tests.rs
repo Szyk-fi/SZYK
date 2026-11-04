@@ -972,3 +972,162 @@ fn the_controller_settings_adjust_the_selected_track() {
     let s = a.controller_settings().unwrap();
     assert_eq!(s.len(), 7);
 }
+
+// ------------------------------------------- pattern CV, punch, looper, routing, roll
+
+#[test]
+fn the_pattern_cv_input_picks_a_pattern_and_unpatched_does_nothing() {
+    let mut r = Rig::new();
+    two_patterns(&mut r);
+    r.ctl().set_launch_q(0);
+    r.run(2.0);
+    assert!(!keys(&r.ons(0)).contains(&70), "nothing patched: the track stays on pattern 1");
+    // range mapping: 0..1 spread over the sixteen patterns; 0.07 is pattern 2
+    r.modbus.cv_write("Loom T1: Pattern", 0.0);
+    r.run(0.3);
+    r.modbus.cv_write("Loom T1: Pattern", 0.07);
+    r.run(1.5);
+    assert!(keys(&r.ons(0)).contains(&70), "a CV in pattern 2's slice of the range launches pattern 2");
+    assert_eq!(r.app.sh.tr[0].cur.load(std::sync::atomic::Ordering::Relaxed), 1);
+
+    // V/Oct mapping: one semitone is one pattern; 2 semitones is pattern 3 (empty), back to 0 is pattern 1
+    let mut r = Rig::new();
+    two_patterns(&mut r);
+    r.ctl().set_launch_q(0);
+    r.app.sh.tr[0].patmap.store(1, std::sync::atomic::Ordering::Relaxed);
+    r.modbus.cv_write("Loom T1: Pattern", 0.0);
+    r.run(0.3);
+    r.modbus.cv_write("Loom T1: Pattern", 1.0 / 60.0);
+    r.run(1.5);
+    assert!(keys(&r.ons(0)).contains(&70), "V/Oct: one semitone up is pattern 2");
+    r.modbus.cv_write("Loom T1: Pattern", 2.0 / 60.0);
+    r.run(0.5);
+    assert_eq!(r.app.sh.tr[0].cur.load(std::sync::atomic::Ordering::Relaxed), 2);
+    r.modbus.cv_write("Loom T1: Pattern", 0.0);
+    r.run(0.5);
+    assert_eq!(r.app.sh.tr[0].cur.load(std::sync::atomic::Ordering::Relaxed), 0, "and a CV back at 0 returns to pattern 1");
+}
+
+#[test]
+fn punch_in_and_out_keep_a_recording_inside_the_region() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut r = Rig::new();
+    // steps 1 to 4 (ticks 0..192) only
+    r.app.sh.punch_in.store(0, Relaxed);
+    r.app.sh.punch_out.store(4, Relaxed);
+    r.ctl().record(true, 0);
+    r.run(0.25);
+    r.app.sh.live.note_on(64, 100);
+    r.run(0.25);
+    r.app.sh.live.note_off(64);
+    r.run(1.5);
+    r.app.sh.live.note_on(66, 100);
+    r.run(0.25);
+    r.app.sh.live.note_off(66);
+    r.run(0.5);
+    r.app.ctl.pump_rec();
+    let n = r.app.ctl.pd(0, 0).notes.clone();
+    assert_eq!(n.iter().map(|x| x.key).collect::<Vec<_>>(), vec![64], "only the note inside the punch region is kept: {n:?}");
+
+    // the controls set and show it
+    let mut a = app();
+    let ui = &mut a.ui;
+    assert_eq!(ui.p_text(&a.ctl, ui::P::PunchIn).0, "OFF");
+    ui.p_adjust(&mut a.ctl, ui::P::PunchIn, 1);
+    let (i, o) = (a.ctl.sh.punch_in.load(Relaxed), a.ctl.sh.punch_out.load(Relaxed));
+    assert!(o > i, "turning IN switches punch on: {i}..{o}");
+    ui.p_adjust(&mut a.ctl, ui::P::PunchOut, -1);
+    assert_eq!(a.ctl.sh.punch_out.load(Relaxed), o - 1);
+    for _ in 0..40 {
+        ui.p_adjust(&mut a.ctl, ui::P::PunchIn, 1);
+    }
+    assert!(a.ctl.sh.punch_in.load(Relaxed) < a.ctl.sh.punch_out.load(Relaxed), "IN never passes OUT");
+}
+
+#[test]
+fn the_looper_keeps_each_pass_as_a_layer_that_can_be_taken_off() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut r = Rig::new();
+    r.app.sh.rec_mode.store(2, Relaxed);
+    r.ctl().record(true, 0);
+    // pass 1 (the pattern is one bar): a note on beat 0.5
+    r.run(0.5);
+    r.app.sh.live.note_on(60, 100);
+    r.run(0.25);
+    r.app.sh.live.note_off(60);
+    r.run(0.5);
+    r.app.ctl.pump_rec();
+    // pass 2: another note, and a note on the same tick and key as pass 1's
+    r.run(3.0);
+    r.app.sh.live.note_on(64, 100);
+    r.run(0.25);
+    r.app.sh.live.note_off(64);
+    r.run(0.5);
+    r.app.ctl.pump_rec();
+    let keys_now = |r: &Rig| {
+        let mut k: Vec<u8> = r.app.ctl.pd(0, 0).notes.iter().map(|n| n.key).collect();
+        k.sort();
+        k
+    };
+    assert_eq!(keys_now(&r), vec![60, 64], "overdubbing: both passes are kept");
+    assert_eq!(r.app.ctl.layers.len(), 2, "one layer a pass");
+    assert!(r.app.ctl.undo_layer());
+    assert_eq!(keys_now(&r), vec![60], "UNDO LAYER takes the newest pass off");
+    assert!(r.app.ctl.undo_layer());
+    assert!(keys_now(&r).is_empty());
+    assert!(!r.app.ctl.undo_layer(), "nothing left to take off");
+}
+
+#[test]
+fn each_track_has_a_plays_into_row_that_sets_the_same_route_as_a_cable() {
+    let mut r = Rig::new();
+    let _ = r.notes.register_instrument("synthapp", "Test Synth");
+    assert_eq!(r.app.ctl.plays_into(0), "None (signal only)");
+    r.app.ctl.step_plays_into(0, 1);
+    assert_eq!(r.app.ctl.plays_into(0), "Test Synth");
+    assert_eq!(r.app.ctl.plays_into(1), "None (signal only)", "other tracks are not touched");
+    let route = r.notes.sources().into_iter().find(|s| s.0 == "Loom T1").map(|s| s.2.load(std::sync::atomic::Ordering::Relaxed));
+    assert_eq!(route, r.notes.instrument_index("Test Synth"), "it is the patch map's own route");
+    r.app.ctl.step_plays_into(0, -1);
+    assert_eq!(r.app.ctl.plays_into(0), "None (signal only)");
+    let (txt, ok) = r.app.ui.p_text(&r.app.ctl, ui::P::PlaysInto);
+    assert!(ok && txt == "None (signal only)");
+}
+
+#[test]
+fn the_roll_can_show_the_other_tracks_behind_the_selected_one() {
+    let mut a = app();
+    a.ctl.add_note(0, 0, Note::new(0, 48, 60, 100));
+    a.ctl.add_note(3, 0, Note::new(48, 48, 62, 100));
+    a.ctl.add_note(5, 0, Note::new(96, 48, 64, 100));
+    tap(&mut a, Id::Tab(View::Roll));
+    a.frame();
+    let ghosts = |a: &mut LoomApp| a.frame().items.iter().filter(|i| i.kind == ui::K_CELL && i.tone == 0 && i.rgb != 0 && !i.sel).count();
+    let before = ghosts(&mut a);
+    tap(&mut a, Id::Btn(B::Ghost));
+    let after = ghosts(&mut a);
+    assert!(after >= before + 2, "two other tracks' notes appear dimmed: {before} -> {after}");
+    tap(&mut a, Id::Btn(B::Ghost));
+    assert_eq!(ghosts(&mut a), before, "and go again");
+    assert_eq!(a.ctl.pd(0, 0).notes.len(), 1, "ghosts are never edited");
+}
+
+#[test]
+fn the_rec_page_of_the_roll_has_the_new_controls_and_they_are_touch_sized() {
+    let mut a = app();
+    tap(&mut a, Id::Tab(View::Roll));
+    for _ in 0..3 {
+        tap(&mut a, Id::Btn(B::Page));
+    }
+    a.frame();
+    for p in [ui::P::RecMode, ui::P::PunchIn, ui::P::PunchOut, ui::P::PlaysInto, ui::P::PatMap] {
+        let w = a.ui.wids.iter().find(|w| w.id == Id::Stp(p, 1)).unwrap_or_else(|| panic!("no stepper for {p:?}"));
+        assert!(w.r.2 >= 36.0 && w.r.3 >= 34.0, "{p:?}");
+    }
+    assert!(a.rect_of(Id::Btn(B::UndoLayer)).is_some());
+    // the REC MODE stepper now has a third mode
+    for _ in 0..2 {
+        tap(&mut a, Id::Stp(ui::P::RecMode, 1));
+    }
+    assert_eq!(a.ui.p_text(&a.ctl, ui::P::RecMode).0, "LOOPER");
+}

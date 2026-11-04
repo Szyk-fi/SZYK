@@ -190,3 +190,7 @@ and deletes under playing clips: zero allocator calls (allocations, frees and
 reallocations) on the audio thread. The rest of the rule (no blocking) is by
 construction: `Engine::block` only uses `try_lock` (the audio-bus tap), atomics and
 the two lock-free rings; the CPU test runs the full engine.
+
+## Note tracks in mixdown and stems
+
+BOUNCE renders audio clips and the master only. Note tracks drive live apps, which cannot be rendered offline, so they are left out. The export status names the tracks left out; record them to an audio clip to include them.

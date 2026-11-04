@@ -33,7 +33,7 @@ Frequencies and times are chosen by ear and by the circuits' known behaviour; th
 
 ## Controls
 
-Pages: SEQ, SOUND, PATTERN, KIT. R1 steps through them; L1 + R1 steps back.
+Pages: SEQ, SOUND, PATTERN, KIT, LOCKS. R1 steps through them; L1 + R1 steps back.
 
 Pad layers (the grid-mode key): STEPS (pads = steps 1-16 of the selected voice), PLAY (pads play voices, pressure = velocity, quantised record while REC runs), PATTERN (pads pick A1-B8).
 
@@ -42,7 +42,8 @@ Pad layers (the grid-mode key): STEPS (pads = steps 1-16 of the selected voice),
 - SOUND: voice choice, five dials (Tune, Decay, Tone, Attack/Snappy, Level) and Pan, Mute, Solo, Hit, Reset voice. Dragging on a dial sets its value.
 - PATTERN: 16 patterns, copy, paste, clear (asks twice), length, and the song chain (add, delete, clear, on).
 - KIT: the six kits, the global dials (Accent, Swing, Drift, Drive, Out filter, Comp), tap or step write, eight save slots (SD card or `PORTAMAX_SAVES_DIR`, folder `analog_drums`).
-- Tempo and run state are the shared clock's (the Tempo app and the transport); swing is applied by the clock's own swing maths.
+- LOCKS: the sixteen steps of the selected voice (pages of 16), with the chance of each drawn as a bar and an L when it has a lock. The tiles under them edit the selected step: TUNE, DECAY and LEVEL locks (a lock replaces the voice's dial for that one step; OFF until you touch it; L1 + SELECT or UNLOCK STEP takes it off) and CHANCE (0 to 100 percent, ALWAYS by default; 0 never fires and sends no gate). Locks and chance follow the step through a ratchet or flam, copy/paste of a pattern, clear, and the saved bank (old banks load with none).
+- KIT has a RATE button: the sequencer's step rate against the shared clock (x1 = the sixteenth grid every app follows, x2, x1/2, x3/2 triplet sixteenths, x3/4, x3). Tempo, transport and swing stay the shared clock's; only how many steps a beat holds is the drum machine's own. The default is x1. (the Tempo app and the transport); swing is applied by the clock's own swing maths.
 
 ## Ports
 
@@ -58,4 +59,4 @@ Mod outputs: per voice Gate, Step Clock, Accent Step.
 
 Covered: all of the above, with tests for band energy, kit differences, every dial on every voice, accent, choke, sample-accurate and block-size independent timing, swing, ratchet and flam, song chain, queued pattern, record quantise, trig/level/tune/decay/accent inputs, gate outputs, non-finite audio, no allocation on the audio thread, save/load, hints, and a display render with real pointer sequences.
 
-Not covered: no samples (the 707-style kit is an emulation of its digital character, not of its ROM sounds); no per-step probability, per-step parameter locks, or per-voice swing; the sequencer can only lay out one pattern at a time (no pattern-level mute scenes); the song chain is a flat list; no MIDI clock output of its own (use the Tempo app); the Tempo/Run inputs: Run is supported, tempo comes from the shared clock only; the panel reuses the generic DAW surface (no dedicated `drum_*.slint`).
+Not covered: no samples (the 707-style kit is an emulation of its digital character, not of its ROM sounds); no per-voice swing, no per-step locks for pan or the other dials (tune, decay and level only); the sequencer can only lay out one pattern at a time (no pattern-level mute scenes); the song chain is a flat list; no MIDI clock output of its own (use the Tempo app); there is no tempo of its own (a second BPM would need a second clock: the Tempo app and the transport stay the one source, the RATE button multiplies it); the panel is drawn on the generic cell surface that Studio also uses (`DawPanel`, kind 49): it already is a data-driven panel with the app's own layout, and a new `.slint` would need a new active kind in `slint_home_live.rs`, which the patch/UI agents were editing, with nothing visible gained. A copy of Analog Drums keeps its kit, master section, rate and the dials that differ from the kit (not its patterns) and its banks in `saves/analog_drums-N`.

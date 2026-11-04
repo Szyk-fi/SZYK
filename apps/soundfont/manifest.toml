@@ -13,3 +13,7 @@ mod_inputs = [
     "SoundFont: Bend",
     "SoundFont: Pan",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"SoundFont: Trig" = "trig"

@@ -102,7 +102,7 @@ impl Listen {
     }
 
     pub fn step(&mut self, d: i32) {
-        self.source = crate::audio_bus::cycle_source(self.source, d.signum(), self.bus.len());
+        self.source = self.bus.cycle(self.source, d.signum());
         self.connect();
     }
 

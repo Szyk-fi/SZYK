@@ -27,3 +27,7 @@ mod_inputs = [
     "Rev2: B Noise",
     "Rev2: B Filter Env Amount",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Rev2: Trig" = "trig"

@@ -173,7 +173,7 @@ impl ProphetApp {
             bus,
             mixer,
             Path::new("patches/prophet-rev2"),
-            Path::new("saves/prophet-rev2"),
+            Path::new(&format!("saves/{}", crate::util::instance::save_key("prophet-rev2"))),
         )
     }
     fn with_dirs(
@@ -1084,6 +1084,27 @@ impl App for ProphetApp {
             }
             _ => panel::pointer(self, x, y),
         }
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape as S;
+        // Every patch byte has its own minimum and maximum (`spec`): two values is a switch, a short list is a pick
+        // (named or numbered), anything wider a slider. Sequencer steps and actions have no such range.
+        self.rows()
+            .into_iter()
+            .map(|r| match r.offset {
+                Some(o) if o % 1024 < 256 => {
+                    let (lo, hi, v) = (spec::minimum(o) as i32, spec::maximum(o) as i32, self.state.patch.data[o] as i32);
+                    let items = (hi - lo + 1).max(0) as usize;
+                    match items {
+                        2 => S::Toggle(v > lo),
+                        3..=12 => S::choice((v - lo).max(0) as usize, items),
+                        13..=24 if spec::parameter(o % 1024).is_some_and(|p| !p.choices.is_empty()) => S::choice((v - lo).max(0) as usize, items),
+                        _ => S::slider(v as f32, lo as f32, hi as f32),
+                    }
+                }
+                _ => S::Plain,
+            })
+            .collect()
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()

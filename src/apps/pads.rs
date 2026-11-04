@@ -36,7 +36,7 @@ use crate::audio::AudioProcessor;
 use crate::display::FrameBuffer;
 use crate::modbus::ModBus;
 use crate::app::music_scales::{degree, SCALE_TYPES};
-use crate::note_bus::{NoteBus, NoteInbox, NoteRoute, NoteView, INTERNAL};
+use crate::note_bus::{FanOut, NoteBus, NoteInbox, NoteRoute, NoteView, INTERNAL};
 use crate::player_bus::PlayerBus;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -213,6 +213,19 @@ impl App for PadsApp {
     fn hint(&self) -> String {
         "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} L1 + SELECT RESET".into()
     }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape as S;
+        let p = &self.params;
+        let mut shapes: Vec<S> = self.rows().into_iter().map(|r| match r {
+            Row::Plays | Row::InstSetting(_) => S::Plain,
+            Row::PadNotes => S::Toggle(p.pad_notes.load(Ordering::Relaxed)),
+            Row::Scale => S::choice(p.scale.load(Ordering::Relaxed) % SCALE_TYPES.len(), SCALE_TYPES.len()),
+            Row::Root => S::choice(p.root.load(Ordering::Relaxed).rem_euclid(12) as usize, 12),
+            Row::Octave => S::choice((p.octave.load(Ordering::Relaxed) + 3).clamp(0, 6) as usize, 7),
+        }).collect();
+        crate::app::place_route_shapes(&mut shapes, &self.slint_rows(), &self.route.labelled_shapes());
+        shapes
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows().iter().map(|r| (self.label(*r), self.value(*r), false)).collect()
     }
@@ -282,6 +295,7 @@ impl App for PadsApp {
             src: self.src.clone(),
             voice: MonoVoice::new(),
             tap,
+            fan: self.notes.as_ref().and_then(|n| n.fan_of(NAME).map(|f| FanOut::new(n.inboxes(), f))),
             gate_prev: false,
             trig_blocks: 0,
         }))
@@ -295,6 +309,8 @@ struct PadsProcessor {
     src: Vec<usize>,
     voice: MonoVoice,
     tap: Option<(Arc<NoteInbox>, NoteView)>,
+    /// The other instruments the Notes cable plays (copies, MIDI Out): see `NoteFan`.
+    fan: Option<FanOut>,
     gate_prev: bool,
     trig_blocks: u32,
 }
@@ -305,25 +321,36 @@ impl AudioProcessor for PadsProcessor {
         let frames = (buffer.len() / channels.max(1)).max(1) as f32;
         let dt = frames / sample_rate.max(1.0);
         let mut held = [false; 128];
+        // The same notes with their velocity, for the extra instruments the Notes cable fans out to.
+        let mut vel = [0u8; 128];
         if self.params.pad_notes.load(Ordering::Relaxed) {
             for i in 0..16 {
-                if self.bus.pad(i) > 0 {
-                    held[self.params.pad_note(i)] = true;
+                let p = self.bus.pad(i);
+                if p > 0 {
+                    let n = self.params.pad_note(i);
+                    held[n] = true;
+                    vel[n] = vel[n].max(p.min(127) as u8);
                 }
             }
         }
         for (n, h) in held.iter_mut().enumerate() {
-            if self.bus.key(n) > 0 {
+            let k = self.bus.key(n);
+            if k > 0 {
                 *h = true;
+                vel[n] = vel[n].max(k.min(127) as u8);
             }
         }
         if let Some((inbox, view)) = self.tap.as_mut() {
             inbox.poll(view);
-            for (h, k) in held.iter_mut().zip(view.keys.iter()) {
+            for (n, (h, k)) in held.iter_mut().zip(view.keys.iter()).enumerate() {
                 if *k > 0 {
                     *h = true;
+                    vel[n] = vel[n].max(*k);
                 }
             }
+        }
+        if let Some(fan) = self.fan.as_mut() {
+            fan.sync(&vel);
         }
         let gate = self.voice.step(&held);
         if gate && !self.gate_prev {

@@ -26,3 +26,9 @@ mod_outputs = [
     "Swarm: Gate Out",
     "Swarm: Trig Out",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Swarm: Trig" = "trig"
+"Swarm: Gate Out" = "gate"
+"Swarm: Trig Out" = "trig"

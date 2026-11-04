@@ -1,0 +1,3 @@
+# replaces the default -DTEST: the SysEx / MIDI handling inside "#ifndef TEST" is the real thing and compiles here.
+# The host storage_manager.h (RAM slots instead of flash pages) is found before the one in vendor/eurorack:
+-iquotevendor/bridge/yarns_shim

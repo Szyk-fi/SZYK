@@ -16,3 +16,8 @@ mod_inputs = [
 mod_outputs = [
     "ADSR: Envelope",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"ADSR: Gate" = "gate"
+"ADSR: Trig" = "trig"

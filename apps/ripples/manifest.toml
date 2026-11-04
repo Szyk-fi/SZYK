@@ -1,0 +1,28 @@
+id = "ripples"
+name = "Ripples"
+module = "mi_analog"
+category = "effect"
+description = "The Mutable Instruments Ripples four-pole resonant filter with LP2, BP2, LP3 and LP4 outputs (modelled from its published behaviour)."
+icon = "mi_symbols/logo/ripples_original.svg"
+audio_outputs = ["Ripples", "Ripples: LP2", "Ripples: BP2", "Ripples: LP3", "Ripples: LP4"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Ripples Level",
+    "Ripples: Frequency",
+    "Ripples: Resonance",
+    "Ripples: FM Amount",
+    "Ripples: Gain",
+    "Ripples: Monitor",
+    "Ripples: Frequency CV",
+    "Ripples: Resonance CV",
+    "Ripples: Gain CV",
+    "Ripples: V/Oct",
+    "Ripples: Level",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Ripples: LP2",
+    "Ripples: BP2",
+    "Ripples: LP3",
+    "Ripples: LP4",
+]

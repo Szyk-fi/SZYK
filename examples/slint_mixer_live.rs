@@ -58,6 +58,8 @@ mod plaits_ffi;
 mod spleen_fonts;
 #[path = "../src/util.rs"]
 mod util;
+#[path = "../src/studio_link.rs"]
+mod studio_link;
 // Flat, sibling modules at this example's own crate root -- not
 // nested under an `apps` module -- since `#[path]` resolves relative
 // to a *real* directory on disk, and a virtual `examples/apps/`

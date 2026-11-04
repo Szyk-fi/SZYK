@@ -65,7 +65,9 @@ Touch / mouse reaches everything; the pads, D-pad and F bar are a second route.
 Notes out (patch map, start unrouted): `Loom T1` .. `Loom T16`, polyphonic with velocity.
 Mod outputs: per track `V/Oct Out`, `Gate`, `Trig Out`, `Vel`, `Mod A`, `Mod B`;
 `Step Clock`, `Bar Clock`, `Section Clock`; `Drum BD/SD/CH/OH/LT/MT/CY/CP Trig`; `LFO 1..4`.
-Inputs: per track `V/Oct` (transposes), `Trig` (queue the next pattern), `Level` (scales
+Inputs: per track `V/Oct` (transposes), `Trig` (queue the next pattern), `Pattern` (a CV that
+selects the pattern: RANGE spreads 0..1 over patterns 1 to 16, V/OCT makes a semitone a pattern; read
+only while a cable is on it; it queues like a launch), `Level` (scales
 velocity) and `Mute`; global `Run` (starts / stops the shared clock), `Reset`, `Clock`
 (48 ticks per pulse; drives the steps even with the transport stopped), `Fill`, `Next
 Section`. Notes in: records, and plays through the selected track. Audio out `Loom`: only
@@ -81,8 +83,16 @@ touch UI, pads, D-pad and hints), unit tests in `model.rs`, `fx.rs`, `persist.rs
 
 ## Covered / not covered
 
-Not done: two projects open at once; punch in / out (the engine honours
-`punch_in` / `punch_out` but no control sets them) and a looper mode beyond overdub /
-replace; a CV-style pattern-select input (Trig steps to the next pattern); the
+Added since: the roll's fourth parameter page, REC, holds REC MODE (OVERDUB, REPLACE, LOOPER), REC QUANT,
+PUNCH IN / PUNCH OUT (steps; OFF until you turn one; a recorded note outside the region is dropped), PLAYS INTO
+(the instrument the selected track plays: the same route a cable on the patch map sets), PATTERN CV (RANGE or
+V/OCT mapping of the track's `Pattern` input) and UNDO LAYER. In LOOPER mode every pass of the loop is a layer of
+its own and UNDO LAYER takes the newest pass off (notes it replaced come back). The ALL / ONE button on the roll's
+toolbar draws the playing patterns of the other fifteen tracks dimmed behind the selected one (not editable).
+The pattern CV mapping is not saved in the project file.
+
+Not done: two projects open at once (the project is one `Ctl` and one set of atomics shared with the audio thread,
+and Loom is a single instance because it owns 120+ modulation outputs and the shared clock; a second one would need
+a second engine and port set: use the 8 project slots and snapshots instead); the
 cross-app test uses Analog Drums, not Plaits; scale-aware chord "generator" is the CHORD
-pad layer and the STACK effect, not a separate editor; the roll shows one track at a time.
+pad layer and the STACK effect, not a separate editor.

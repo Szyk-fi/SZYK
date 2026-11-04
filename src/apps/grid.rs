@@ -448,6 +448,20 @@ impl App for GridApp {
         self.draw(&mut fb);
         kids_kit::screen_extra(&fb)
     }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::Range;
+        // Ranges that depend on the grid as it is now: the hardware's window sits anywhere on it, the pads' window is four wide.
+        let (rows, cols) = self.g.size();
+        let ranges = [
+            Range::new("Rows", 1.0, grid_kit::MAX_ROWS as f32, 1.0),
+            Range::new("Columns", 1.0, grid_kit::MAX_COLS as f32, 1.0),
+            Range::new("Hardware column", 1.0, cols as f32, 1.0),
+            Range::new("Hardware row", 1.0, rows as f32, 1.0),
+            Range::new("Pads column", 1.0, cols.saturating_sub(3).max(1) as f32, 1.0),
+            Range::new("Pads row", 1.0, rows.saturating_sub(3).max(1) as f32, 1.0),
+        ];
+        crate::app::play_kit::shapes_of_ranged(self, &self.slint_rows(), &ranges)
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()
     }

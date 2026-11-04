@@ -273,8 +273,8 @@ impl Params {
             clear_trigger: AtomicU32::new(0),
             tap_active: AtomicBool::new(false),
             tap_ms: AtomicF32::new(300.0),
-            held: Mutex::new([false; 16]),
-            waveform_snapshot: Mutex::new(Vec::new()),
+            held: crate::util::primed_mutex([false; 16]),
+            waveform_snapshot: crate::util::primed_mutex(Vec::with_capacity(96)),
             lfo_phase: AtomicF32::new(0.0),
             lfo_value: AtomicF32::new(0.0),
             tank_energy: AtomicF32::new(0.0),
@@ -386,6 +386,14 @@ const STARLAB_FAINT: Rgb565 = Rgb565::new(3, 7, 9);
 
 #[allow(dead_code)] // not used by the main binary
 impl StarlabApp {
+    /// `shapes_of` with the shimmer interval placed on its real knob (it is shown in semitones, but the knob runs 0..1).
+    fn with_interval(&self, rows: &[(String, String, bool)]) -> Vec<crate::app::RowShape> {
+        let mut shapes = crate::app::play_kit::shapes_of(self, rows);
+        for (shape, (label, _, _)) in shapes.iter_mut().zip(rows) {
+            if label.trim() == "Shimmer Interval" { *shape = crate::app::RowShape::Slider(self.params.shimmer_interval.get().clamp(0.0, 1.0)); }
+        }
+        shapes
+    }
     pub fn new(sensitivity: Arc<AtomicF32>, nav_speed: Arc<AtomicF32>, modbus: Arc<ModBus>, audio_bus: Arc<AudioBus>, mixer_bus: Arc<MixerBus>) -> Self {
         Self {
             params: Arc::new(Params::new(&modbus, &audio_bus, &mixer_bus)),
@@ -614,7 +622,7 @@ impl StarlabApp {
         match sel {
             Selection::Source => {
                 let cur = self.params.source.load(Ordering::Relaxed);
-                self.params.source.store(crate::audio_bus::cycle_source(cur, step, self.audio_bus.len()), Ordering::Relaxed);
+                self.params.source.store(self.audio_bus.cycle(cur, step), Ordering::Relaxed);
             }
             Selection::Texture => {
                 let cur = self.params.texture.load(Ordering::Relaxed) as i32;
@@ -980,6 +988,9 @@ impl App for StarlabApp {
             size_pitch_shifter: PitchShifter::new((SIZE_PITCH_BUF_SECONDS * sample_rate) as usize),
             shimmer_shifter: PitchShifter::new((SHIMMER_BUF_SECONDS * sample_rate) as usize),
             delay_buf: vec![0.0; (DELAY_MAX_MS * 0.001 * sample_rate) as usize + 8],
+            tap_buf: Vec::with_capacity(8192),
+            mono_buf: Vec::with_capacity(8192),
+            held_cache: [false; 16],
             delay_pos: 0,
             karplus_buf: vec![0.0; (sample_rate / KARPLUS_MIN_HZ) as usize + 8],
             karplus_pos: 0,
@@ -1037,11 +1048,11 @@ impl App for StarlabApp {
     }
 
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
-        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+        self.with_interval(&self.slint_rows())
     }
     fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
         let rows: Vec<(String, String, bool)> = self.instrument_settings().into_iter().map(|x| (x.label, x.value, false)).collect();
-        crate::app::play_kit::shapes_of(self, &rows)
+        self.with_interval(&rows)
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()
@@ -1207,6 +1218,10 @@ struct StarlabProcessor {
     /// regenerating tail (regen shimmer), per SHIMMER REGEN.
     shimmer_shifter: PitchShifter,
     delay_buf: Vec<f32>,
+    /// Per-block scratch, sized once: the audio thread never allocates.
+    tap_buf: Vec<f32>,
+    mono_buf: Vec<f32>,
+    held_cache: [bool; 16],
     delay_pos: usize,
     karplus_buf: Vec<f32>,
     karplus_pos: usize,
@@ -1312,7 +1327,18 @@ impl AudioProcessor for StarlabProcessor {
         }
 
         let source_idx = self.params.source.load(Ordering::Relaxed);
-        let tapped = self.audio_bus.get(source_idx).map(|b| b.lock().unwrap().clone());
+        let mut tap = std::mem::take(&mut self.tap_buf);
+        let have_tap = match self.audio_bus.get(source_idx) {
+            Some(b) => {
+                if let Ok(g) = b.try_lock() {
+                    tap.clear();
+                    tap.extend_from_slice(&g);
+                }
+                true
+            }
+            None => false,
+        };
+        let tapped = have_tap.then_some(&tap);
 
         let texture = self.params.texture.load(Ordering::Relaxed) % 3;
         let input_gain = 0.3 + self.params.input_gain.get().clamp(0.0, 1.0) * 3.7;
@@ -1338,14 +1364,19 @@ impl AudioProcessor for StarlabProcessor {
         let lfo_depth = self.params.lfo_depth.get().clamp(0.0, 1.0);
         let dry_level = self.params.dry.get().clamp(0.0, 1.0);
         let wet_level = self.params.wet.get().clamp(0.0, 1.0);
-        let held = *self.params.held.lock().unwrap();
+        if let Ok(g) = self.params.held.try_lock() {
+            self.held_cache = *g;
+        }
+        let held = self.held_cache;
 
         let fired = self.jacks.poll_trig();
         let gate = self.jacks.gate();
         let voct = self.jacks.semitones();
         let (lv0, lv1) = self.jacks.level_span();
         let frames = buffer.len() / channels;
-        let mut mono = vec![0.0f32; frames];
+        let mut mono = std::mem::take(&mut self.mono_buf);
+        mono.clear();
+        mono.resize(frames, 0.0);
 
         // Real per-block state captured for the Slint visualization
         // (see `StarlabVisual`): the LFO's last computed value this
@@ -1358,7 +1389,7 @@ impl AudioProcessor for StarlabProcessor {
         let bipolar_base = (self.params.size_pitch.get().clamp(0.0, 1.0) - 0.5) * 2.0;
 
         for n in 0..frames {
-            let dry_raw = tapped.as_ref().and_then(|b| b.get(n % b.len().max(1)).copied()).unwrap_or(0.0);
+            let dry_raw = tapped.and_then(|b| b.get(n % b.len().max(1)).copied()).unwrap_or(0.0);
 
             // --- Pad-grid edge detection: stands in for TAP/TRIG and IN GATE. ---
             let mut rising_pad: Option<usize> = None;
@@ -1547,7 +1578,10 @@ impl AudioProcessor for StarlabProcessor {
                 *ch = *s;
             }
         }
-        *self.params.bus_out.lock().unwrap() = mono.clone();
+        if let Ok(mut b) = self.params.bus_out.try_lock() {
+            b.clear();
+            b.extend_from_slice(&mono);
+        }
 
         // Once per block (not per-sample): a downsampled snapshot of
         // the real processed output for the Slint oscilloscope (same
@@ -1557,11 +1591,18 @@ impl AudioProcessor for StarlabProcessor {
         const SNAPSHOT_POINTS: usize = 80;
         if mono.len() >= SNAPSHOT_POINTS {
             let step = mono.len() as f32 / SNAPSHOT_POINTS as f32;
-            let snapshot: Vec<f32> = (0..SNAPSHOT_POINTS).map(|i| mono[((i as f32 * step) as usize).min(mono.len() - 1)]).collect();
-            *self.params.waveform_snapshot.lock().unwrap() = snapshot;
+            if let Ok(mut w) = self.params.waveform_snapshot.try_lock() {
+                w.clear();
+                w.extend((0..SNAPSHOT_POINTS).map(|i| mono[((i as f32 * step) as usize).min(mono.len() - 1)]));
+            }
         } else if !mono.is_empty() {
-            *self.params.waveform_snapshot.lock().unwrap() = mono.clone();
+            if let Ok(mut w) = self.params.waveform_snapshot.try_lock() {
+                w.clear();
+                w.extend_from_slice(&mono);
+            }
         }
+        self.mono_buf = mono;
+        self.tap_buf = tap;
 
         self.params.lfo_phase.set(self.lfo_phase);
         self.params.lfo_value.set(last_lfo_value);

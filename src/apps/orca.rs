@@ -279,6 +279,8 @@ pub struct OrcaApp {
     patterns: Vec<(String, Option<PathBuf>)>,
     pattern: usize,
     dir: PathBuf,
+    /// Folder of this instance's saved patterns inside `dir`: `saved`, or `saved-2` for copy 2.
+    saved_dir: String,
     cursor: (usize, usize),
     pads_down: [bool; 16],
     route: NoteRoute,
@@ -320,6 +322,7 @@ impl OrcaApp {
             patterns: Vec::new(),
             pattern: 0,
             dir: dir.to_path_buf(),
+            saved_dir: crate::util::instance::save_key("saved"),
             cursor: (0, 0),
             pads_down: [false; 16],
             route,
@@ -421,7 +424,7 @@ impl OrcaApp {
     /// Writes the grid to `orca/saved/NN.orca`.
     fn save(&mut self) {
         let grid = self.p.view.lock().map(|v| v.grid.clone()).unwrap_or_default();
-        let dir = self.dir.join("saved");
+        let dir = self.dir.join(&self.saved_dir);
         if std::fs::create_dir_all(&dir).is_err() {
             self.status = "Could not create the saved folder".into();
             return;
@@ -486,6 +489,9 @@ fn release_ms(p: f32) -> f32 {
 }
 
 impl PlayHost for OrcaApp {
+    fn kit_route_shapes(&self) -> Vec<(String, crate::app::RowShape)> {
+        self.route.labelled_shapes()
+    }
     fn kit_control_count(&self) -> usize {
         N_CONTROLS
     }
@@ -578,6 +584,9 @@ impl App for OrcaApp {
     }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
+    }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
     }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
@@ -700,12 +709,15 @@ impl App for OrcaApp {
     }
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
         use crate::app::RowShape;
-        crate::app::shapes_by_label(&self.rows(), |l| match l {
+        let rows = self.rows();
+        let mut shapes = crate::app::shapes_by_label(&rows, |l| match l {
             "BPM" => Some(RowShape::slider(self.bpm(), 30.0, 300.0)),
             "Release" => Some(RowShape::Slider(self.p.release.get().clamp(0.0, 1.0))),
             "Voice" => Some(RowShape::choice(self.p.wave.load(Ordering::Relaxed).min(3), 4)),
             _ => None,
-        })
+        });
+        crate::app::place_route_shapes(&mut shapes, &rows, &self.route.labelled_shapes());
+        shapes
     }
     fn slint_selected(&self) -> usize {
         self.list.selected

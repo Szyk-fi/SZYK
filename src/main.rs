@@ -53,10 +53,16 @@ mod registry;
 mod rig;
 #[cfg(test)]
 mod row_audit;
+#[cfg(test)]
+mod rt_audit;
+#[cfg(test)]
+mod firmware_audit;
 mod patch;
 mod patch_map;
 #[cfg(test)]
 mod patch_stress;
+#[cfg(test)]
+mod patch_fixes;
 mod spleen_fonts;
 mod startup_logo;
 mod studio_link;
@@ -340,7 +346,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // sending is a plain blocking write, and `Os::run`'s loop is the
     // natural once-per-frame place to do it -- see led_output.rs.
     let leds = led_output::LedOutput::open_all();
-    let os = Os::new(apps, controller, audio_host, device_state, leds).with_player(player_bus);
+    let os = Os::new(apps, controller, audio_host, device_state, leds).with_player(player_bus).with_notes(Arc::clone(&note_bus));
     os.run();
 
     Ok(())

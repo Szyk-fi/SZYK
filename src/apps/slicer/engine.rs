@@ -19,6 +19,9 @@ pub const VOICES: usize = 16;
 pub const PREVIEW: usize = MAX_SLICES;
 /// Slices whose gate is a patchable output.
 pub const GATES: usize = 16;
+/// One gate per bank of 16 slices (`model::BANK`), high while any slice of the bank sounds: reaches the
+/// slices past the 16 that have a gate of their own.
+pub const BANK_GATES: usize = MAX_SLICES / super::model::BANK;
 /// Longest recording, frames (30 s). The buffer is reserved up front.
 pub const REC_MAX: usize = 48_000 * 30;
 pub const NO_PAD: u8 = 255;
@@ -29,7 +32,12 @@ const TAG_TRIG: u16 = 400;
 
 pub struct Clip {
     pub id: u64,
+    /// The mono clip (left and right averaged for a stereo file): what the screen draws and the
+    /// detector analyses, and what plays when there is no `stereo`.
     pub data: Vec<f32>,
+    /// Left and right of a stereo file, same length as `data`; the slices are cut on `data` and play
+    /// both channels from the same positions.
+    pub stereo: Option<(Vec<f32>, Vec<f32>)>,
 }
 
 /// One slice as the audio thread reads it.
@@ -124,6 +132,7 @@ pub struct Shared {
     pub nslices: AtomicUsize,
     pub pad_slice: Vec<AtomicU8>,
     pub poly: AtomicUsize,
+    pub stereo: AtomicBool,
     pub note_mode: AtomicU8,
     pub base_note: AtomicU8,
     pub selected: AtomicUsize,
@@ -161,6 +170,7 @@ impl Shared {
             nslices: AtomicUsize::new(0),
             pad_slice: (0..PADS).map(|_| AtomicU8::new(NO_PAD)).collect(),
             poly: AtomicUsize::new(8),
+            stereo: AtomicBool::new(true),
             note_mode: AtomicU8::new(0),
             base_note: AtomicU8::new(36),
             selected: AtomicUsize::new(0),
@@ -222,6 +232,7 @@ impl Shared {
         self.poly.store(settings.poly.clamp(1, VOICES), Relaxed);
         self.note_mode.store(settings.note_mode as u8, Relaxed);
         self.base_note.store(settings.base_note, Relaxed);
+        self.stereo.store(settings.stereo, Relaxed);
     }
 
     /// The cell the clip preview plays: from `start` to the end of the clip.
@@ -322,7 +333,7 @@ impl Voice {
         }
     }
 
-    fn render(&mut self, data: &[f32]) -> f32 {
+    fn render(&mut self, data: &[f32], st: Option<(&[f32], &[f32])>) -> (f32, f32) {
         match self.stage {
             ATTACK => {
                 self.env += self.atk;
@@ -342,7 +353,7 @@ impl Voice {
                 self.env -= self.rel;
                 if self.env <= 0.0 {
                     self.on = false;
-                    return 0.0;
+                    return (0.0, 0.0);
                 }
             }
             _ => {}
@@ -353,7 +364,7 @@ impl Voice {
             let left = if fwd { self.hi - self.pos } else { self.pos - self.lo };
             if left <= 0.0 {
                 self.on = false;
-                return 0.0;
+                return (0.0, 0.0);
             }
             if left <= self.tail_src {
                 // Fade so that the voice reaches silence exactly at the end of the slice.
@@ -365,17 +376,27 @@ impl Voice {
                 }
             }
         }
-        let mut s = cubic(data, self.pos);
-        if looping && self.xf > 0.0 {
-            let span = self.hi - self.lo;
-            let d = if fwd { self.hi - self.pos } else { self.pos - self.lo };
-            if d < self.xf {
-                let t = (1.0 - d / self.xf) as f32;
-                let other = if fwd { self.pos - span } else { self.pos + span };
-                s = s * (1.0 - t) + cubic(data, other) * t;
+        let read = |d: &[f32]| {
+            let mut s = cubic(d, self.pos);
+            if looping && self.xf > 0.0 {
+                let span = self.hi - self.lo;
+                let dist = if fwd { self.hi - self.pos } else { self.pos - self.lo };
+                if dist < self.xf {
+                    let t = (1.0 - dist / self.xf) as f32;
+                    let other = if fwd { self.pos - span } else { self.pos + span };
+                    s = s * (1.0 - t) + cubic(d, other) * t;
+                }
             }
-        }
-        let out = s * self.env * self.gain;
+            s
+        };
+        let k = self.env * self.gain;
+        let out = match st {
+            Some((l, r)) => (read(l) * k, read(r) * k),
+            None => {
+                let s = read(data) * k;
+                (s, s)
+            }
+        };
         self.pos += self.step;
         if looping {
             let span = self.hi - self.lo;
@@ -411,6 +432,8 @@ fn cubic(d: &[f32], pos: f64) -> f32 {
 pub struct ModOut {
     pub bus: Arc<ModBus>,
     pub gates: Vec<usize>,
+    /// `Bank k Gate`: any slice of bank k sounding.
+    pub bank_gates: Vec<usize>,
     pub voct: Option<usize>,
     pub env: Option<usize>,
 }
@@ -680,6 +703,7 @@ impl Engine {
     fn post_block(&mut self, peak: f32) {
         let mut n = 0;
         let mut gates = 0u32;
+        let mut banks = 0u32;
         for (i, v) in self.voices.iter().enumerate() {
             if v.on {
                 n += 1;
@@ -687,6 +711,9 @@ impl Engine {
                 self.s.head_slice[i].store(v.slice, Relaxed);
                 if v.stage != RELEASE && !v.fast && (v.slice as usize) < GATES {
                     gates |= 1 << v.slice;
+                }
+                if v.stage != RELEASE && !v.fast && (v.slice as usize) < MAX_SLICES {
+                    banks |= 1 << (v.slice as usize / super::model::BANK);
                 }
             } else {
                 self.s.head_pos[i].store(u32::MAX, Relaxed);
@@ -698,6 +725,9 @@ impl Engine {
         if let Some(o) = &self.out {
             for (k, idx) in o.gates.iter().enumerate() {
                 o.bus.set_source(*idx, if gates & (1 << k) != 0 { 1.0 } else { 0.0 });
+            }
+            for (k, idx) in o.bank_gates.iter().enumerate() {
+                o.bus.set_source(*idx, if banks & (1 << k) != 0 { 1.0 } else { 0.0 });
             }
             if let Some(i) = o.voct {
                 o.bus.set_source(i, ((self.last_midi - 60.0) / crate::modbus::VOCT_SEMITONES_PER_UNIT).clamp(-1.0, 1.0));
@@ -725,19 +755,31 @@ impl crate::audio::AudioProcessor for Engine {
                 Some(c) => &c.data,
                 None => &[],
             };
+            let st: Option<(&[f32], &[f32])> = match &self.clip {
+                Some(c) if self.s.stereo.load(Relaxed) => c.stereo.as_ref().map(|(l, r)| (l.as_slice(), r.as_slice())),
+                _ => None,
+            };
             let voices = &mut self.voices;
             for f in 0..frames {
-                let mut acc = 0.0;
+                let (mut al, mut ar) = (0.0, 0.0);
                 for v in voices.iter_mut() {
                     if v.on {
-                        acc += v.render(data);
+                        let (l, r) = v.render(data, st);
+                        al += l;
+                        ar += r;
                     }
                 }
                 let g = g0 + (g1 - g0) * ((f + 1) as f32 / frames as f32);
-                let s = acc * g * mix;
-                peak = peak.max(s.abs());
-                for c in 0..ch {
-                    buffer[f * ch + c] += s;
+                let (l, r) = (al * g * mix, ar * g * mix);
+                peak = peak.max(l.abs().max(r.abs()));
+                if ch >= 2 {
+                    buffer[f * ch] += l;
+                    buffer[f * ch + 1] += r;
+                    for c in 2..ch {
+                        buffer[f * ch + c] += 0.5 * (l + r);
+                    }
+                } else {
+                    buffer[f * ch] += 0.5 * (l + r);
                 }
             }
         }

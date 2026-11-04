@@ -1175,6 +1175,25 @@ impl App for KeyboardApp {
         }))
     }
 
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape as S;
+        // Every parameter has its own range (`Def`): a name or scale is a pick among max - min + 1 items, a short
+        // stepped number is a pick too, anything wider a slider.
+        let mut shapes: Vec<S> = self.rows().into_iter().map(|r| match r {
+            Row::Group(_) => S::Group,
+            Row::Plays | Row::Inst(_) => S::Plain,
+            Row::Param(p) => {
+                let (d, v) = (p.def(), self.shared.get(p));
+                let stepped = !matches!(d.fmt, Fmt::Names(_) | Fmt::Scale);
+                let step = if stepped { d.step.max(1) } else { 1 };
+                let items = ((d.max - d.min) / step + 1).max(0) as usize;
+                if items >= 2 && items <= if stepped { 12 } else { 24 } { S::choice(((v - d.min) / step).max(0) as usize, items) } else { S::slider(v as f32, d.min as f32, d.max as f32) }
+            }
+        }).collect();
+        crate::app::place_route_shapes(&mut shapes, &self.slint_rows(), &self.route.labelled_shapes());
+        shapes
+    }
+
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         let settings = self.route.settings();
         self.rows()

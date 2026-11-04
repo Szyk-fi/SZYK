@@ -1,0 +1,23 @@
+id = "shades"
+name = "Shades"
+module = "mi_analog"
+category = "utility"
+description = "The Mutable Instruments Shades triple attenuverter and mixer, outputs summed down the chain (modelled from its published behaviour)."
+icon = "mi_symbols/logo/shades_original.svg"
+audio_outputs = ["Shades", "Shades: Out 1", "Shades: Out 2", "Shades: Out 3"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Shades Level",
+    "Shades: Gain 1",
+    "Shades: Gain 2",
+    "Shades: Gain 3",
+    "Shades: Normalled to",
+    "Shades: Monitor",
+    "Shades: Level",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Shades: Out 1",
+    "Shades: Out 2",
+    "Shades: Out 3",
+]

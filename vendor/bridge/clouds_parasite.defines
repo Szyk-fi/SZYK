@@ -1,0 +1,4 @@
+TEST
+-Dclouds=pclouds
+-Wno-c++11-narrowing
+-Dstmlib=pstmlib

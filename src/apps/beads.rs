@@ -695,11 +695,11 @@ impl BeadsApp {
         match sel {
             Selection::SourceL => {
                 let cur = p.source_l.load(Ordering::Relaxed);
-                p.source_l.store(crate::audio_bus::cycle_source(cur, step, self.audio_bus.len()), Ordering::Relaxed);
+                p.source_l.store(self.audio_bus.cycle(cur, step), Ordering::Relaxed);
             }
             Selection::SourceR => {
                 let cur = p.source_r.load(Ordering::Relaxed);
-                p.source_r.store(crate::audio_bus::cycle_source(cur, step, self.audio_bus.len()), Ordering::Relaxed);
+                p.source_r.store(self.audio_bus.cycle(cur, step), Ordering::Relaxed);
             }
             Selection::Quality => {
                 let cur = p.media.load(Ordering::Relaxed) as i32;
@@ -909,6 +909,9 @@ impl App for BeadsApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
     }
@@ -1036,6 +1039,9 @@ impl App for BeadsApp {
         }
     }
 
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()
     }

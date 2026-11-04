@@ -516,7 +516,7 @@ impl RainmakerApp {
         match sel {
             Selection::Source => {
                 let cur = self.params.source.load(Ordering::Relaxed);
-                self.params.source.store(crate::audio_bus::cycle_source(cur, step, self.audio_bus.len()), Ordering::Relaxed);
+                self.params.source.store(self.audio_bus.cycle(cur, step), Ordering::Relaxed);
             }
             Selection::Grid => {
                 let cur = self.params.grid.load(Ordering::Relaxed) as i32;
@@ -775,6 +775,9 @@ impl App for RainmakerApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::setting_shapes_of(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
     }
@@ -875,6 +878,9 @@ impl App for RainmakerApp {
         }
     }
 
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()
     }

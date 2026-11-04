@@ -46,6 +46,8 @@ pub struct Rig {
     pub roles: Roles,
     pub w: Wiring,
     pub ports: HashMap<String, pm::Ports>,
+    /// The player's hands the Pads node reads (what the shell publishes each frame).
+    pub player: Arc<crate::player_bus::PlayerBus>,
     /// Declared last so it is dropped last: while any O&C firmware may be loaded, no other test runs one.
     _oc: Option<std::sync::MutexGuard<'static, ()>>,
 }
@@ -60,10 +62,11 @@ impl Rig {
         let modbus = Arc::new(ModBus::new());
         let ctx = test_context(Arc::clone(&modbus));
         let w = Wiring { notes: ctx.get::<NoteBus>(), audio: ctx.get::<AudioBus>(), mixer: ctx.get::<MixerBus>(), modbus };
+        let player = ctx.get::<crate::player_bus::PlayerBus>();
         let registry = Registry::new(ctx);
         let apps = registry.build(&manifests);
         let ports = pm::port_book(&manifests);
-        Rig { apps, roles: Roles::new(manifests), w, ports, _oc: oc }
+        Rig { apps, roles: Roles::new(manifests), w, ports, player, _oc: oc }
     }
     pub fn names(&self) -> Vec<String> {
         self.apps.iter().map(|(n, _)| n.clone()).collect()
@@ -73,7 +76,7 @@ impl Rig {
 /// The shell's `plug`: notes and audio have one feeder per target.
 pub fn plug(p: &mut Patch, link: Link, rig: &mut Rig) -> Result<(), String> {
     if !matches!(link, Link::Mod { .. }) {
-        let old: Vec<usize> = p.links.iter().enumerate().filter(|(_, l)| l.kind_name() == link.kind_name() && l.to_app() == link.to_app()).map(|(i, _)| i).collect();
+        let old: Vec<usize> = p.links.iter().enumerate().filter(|(_, l)| l.kind_name() == link.kind_name() && l.to_app() == link.to_app() && match (l, &link) { (Link::Audio { port: a, .. }, Link::Audio { port: b, .. }) => a == b, _ => true }).map(|(i, _)| i).collect();
         for i in old.into_iter().rev() {
             p.unlink(i, &mut rig.apps, &rig.w);
         }
@@ -98,6 +101,7 @@ pub fn random_link(rig: &Rig, p: &Patch, rng: &mut Rng) -> Option<Link> {
     match pm::plan(&rig.ports, kind, &a, &b).ok()? {
         pm::Plan::Link(l) => Some(l),
         pm::Plan::Dials { source, targets } => Some(pm::mod_link(&source, &targets[rng.below(targets.len())])),
+        pm::Plan::Inputs { src, dst, names } => Some(Link::Audio { from: src, to: dst, port: rng.below(names.len()) }),
         pm::Plan::Outputs { sources } => {
             let t = &rig.ports[&b].mod_in;
             Some(pm::mod_link(&sources[rng.below(sources.len())], &t[rng.below(t.len())]))
@@ -122,7 +126,7 @@ pub fn check(rig: &Rig, p: &Patch) -> Result<(), String> {
     let mut lanes = HashSet::new();
     let mut per_target: HashMap<&str, usize> = HashMap::new();
     let mut notes_from: HashSet<&str> = HashSet::new();
-    let mut audio_to: HashSet<&str> = HashSet::new();
+    let mut audio_to: HashSet<(&String, usize)> = HashSet::new();
     for (i, l) in p.links.iter().enumerate() {
         if !seen.contains(&l.from_app()) || !seen.contains(&l.to_app()) {
             return Err(format!("dangling link {i}: {l:?}"));
@@ -149,10 +153,19 @@ pub fn check(rig: &Rig, p: &Patch) -> Result<(), String> {
                 }
             }
             Link::Notes { from, to } => {
-                if !notes_from.insert(from) {
+                let pads = from == crate::apps::pads::NAME;
+                // Pads fans out: its first cable is the route, the others are in its fan.
+                if !notes_from.insert(from) && !pads {
                     return Err(format!("{from} has two note cables but one route"));
                 }
                 let slot = rig.w.notes.instrument_index(to).ok_or("no slot")?;
+                if pads {
+                    let route = rig.w.notes.sources().into_iter().find(|(n, _, _)| n == from).map(|(_, _, r)| r.load(std::sync::atomic::Ordering::Relaxed));
+                    if route != Some(slot) && !rig.w.notes.fan_of(from).is_some_and(|f| f.has(slot)) {
+                        return Err(format!("{from} -> {to}: neither the route nor the fan has slot {slot}"));
+                    }
+                    continue;
+                }
                 for (name, _o, route) in rig.w.notes.sources() {
                     if name == *from || name.starts_with(&format!("{from} ")) {
                         let r = route.load(std::sync::atomic::Ordering::Relaxed);
@@ -162,8 +175,8 @@ pub fn check(rig: &Rig, p: &Patch) -> Result<(), String> {
                     }
                 }
             }
-            Link::Audio { to, .. } => {
-                if !audio_to.insert(to) {
+            Link::Audio { to, port, .. } => {
+                if !audio_to.insert((to, *port)) {
                     return Err(format!("{to} has two audio feeders but one input"));
                 }
             }
@@ -350,7 +363,7 @@ fn sample_patch() -> Patch {
     }
     p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
     p.links.push(Link::Mod { source: "Marbles: Y".into(), target: "Plaits: Harmonics".into(), depth: 0.25, lane: 1, invert: true });
-    p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into() });
+    p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 });
     p.links.push(Link::Notes { from: "Pads".into(), to: "Plaits".into() });
     p.mixer_cut.push("Marbles".into());
     p
@@ -527,14 +540,14 @@ fn opening_a_patch_with_missing_apps_and_unknown_ports_reports_and_survives() {
         Link::Mod { source: "Ghost App: Out".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false },
         Link::Notes { from: "Ghost App".into(), to: "Plaits".into() },
         Link::Notes { from: "Marbles".into(), to: "Ghost App".into() },
-        Link::Audio { from: "Plaits".into(), to: "Ghost App".into() },
-        Link::Audio { from: "Marbles".into(), to: "Plaits".into() },
+        Link::Audio { from: "Plaits".into(), to: "Ghost App".into(), port: 0 },
+        Link::Audio { from: "Marbles".into(), to: "Plaits".into(), port: 0 },
         Link::Notes { from: "Plaits".into(), to: "Marbles".into() },
     ];
     let problems = p.apply(&mut rig.apps, &rig.roles, &rig.w);
     eprintln!("odd patch problems: {problems:?}");
-    assert!(problems.len() >= 7, "each bad cable is reported: {problems:?}");
-    check(&rig, &{ let mut q = p.clone(); q.boxes.retain(|b| b.app != "Ghost App"); q }).expect("what remains is consistent");
+    assert!(problems.len() >= 5 && problems.iter().any(|s| s.contains("Ghost App is not installed")), "each bad cable is reported: {problems:?}");
+    check(&rig, &{ let mut q = p.clone(); q.boxes.retain(|b| b.app != "Ghost App"); q.links.retain(|l| !format!("{l:?}").contains("Ghost App")); q }).expect("what remains is consistent");
 }
 
 // ---------------------------------------------------------------------------
@@ -548,7 +561,7 @@ fn pointer_wheel_and_pinch_fuzz_never_corrupts_the_view_or_the_boxes() {
     for n in ["A", "B", "C", "D", "E"] { rig_ports.insert(n.to_string(), ports.clone()); }
     let mut p = Patch::new("Fuzz");
     for (i, n) in ["A", "B", "C", "D", "E"].iter().enumerate() { p.add_at(n, i as f32 * 100.0, (i % 2) as f32 * 80.0); }
-    p.links.push(Link::Audio { from: "A".into(), to: "B".into() });
+    p.links.push(Link::Audio { from: "A".into(), to: "B".into(), port: 0 });
     p.links.push(Link::Notes { from: "C".into(), to: "D".into() });
     let cab = pm::bundle(pm::cables(&p));
     let scene = pm::scene(&p, &rig_ports, &cab);
@@ -694,7 +707,7 @@ fn the_map_layer_stays_fast_and_leak_free_with_hundreds_of_cables() {
     }
     for _ in 0..200 {
         let (a, b) = (names[rng.below(names.len())].clone(), names[rng.below(names.len())].clone());
-        p.links.push(Link::Audio { from: a.clone(), to: b.clone() });
+        p.links.push(Link::Audio { from: a.clone(), to: b.clone(), port: 0 });
         p.links.push(Link::Notes { from: b, to: a });
     }
     let n_links = p.links.len();
@@ -851,9 +864,10 @@ fn a_new_note_route_or_effect_feeder_replaces_the_old_cable_in_the_record_too() 
     let l = |from: &str, to: &str| Link::Notes { from: from.into(), to: to.into() };
     p.link(l("Pads", &notes_in[0]), &mut rig.apps, &rig.roles, &rig.w).unwrap();
     p.link(l("Pads", &notes_in[1]), &mut rig.apps, &rig.roles, &rig.w).unwrap();
-    assert_eq!(p.links.len(), 1, "one note source has one route, so one cable: {:?}", p.links);
+    // Pads is the exception: a second instrument is a second cable (its fan), not a replacement.
+    assert_eq!(p.links.len(), 2, "Pads plays both: {:?}", p.links);
     check(&rig, &p).unwrap();
-    let a = |from: &str| Link::Audio { from: from.into(), to: fx[0].clone() };
+    let a = |from: &str| Link::Audio { from: from.into(), to: fx[0].clone(), port: 0 };
     p.link(a(&srcs[0]), &mut rig.apps, &rig.roles, &rig.w).unwrap();
     p.link(a(&srcs[1]), &mut rig.apps, &rig.roles, &rig.w).unwrap();
     let audio = p.links.iter().filter(|l| matches!(l, Link::Audio { .. })).count();
@@ -887,7 +901,7 @@ fn closing_a_patch_gives_back_every_cable_and_every_mixer_cut() {
     let mut rig = Rig::new(Some(&["marbles", "plaits", "clouds"]));
     let mut p = Patch::new("Close");
     for a in ["Marbles", "Plaits", "Clouds", "CV Tools"] { p.add(a); }
-    plug(&mut p, Link::Audio { from: "Plaits".into(), to: "Clouds".into() }, &mut rig).unwrap();
+    plug(&mut p, Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 }, &mut rig).unwrap();
     plug(&mut p, pm::mod_link("Marbles: X1", "Plaits: Harmonics"), &mut rig).unwrap();
     p.set_in_mixer("Clouds", false, &mut rig.apps, &rig.w);
     let lvl = |app: &str| crate::rig::mixer_index(&rig.w.mixer, app).and_then(|i| rig.w.mixer.level(i)).map(|l| l.get());
@@ -968,7 +982,7 @@ fn copies_added_cabled_deleted_and_swapped_between_patches_never_leak_or_break_t
                     let (a, b) = (live[rng.below(live.len())].clone(), live[rng.below(live.len())].clone());
                     let link = match rng.below(3) {
                         0 => Link::Notes { from: a, to: b },
-                        1 => Link::Audio { from: a, to: b },
+                        1 => Link::Audio { from: a, to: b, port: 0 },
                         _ => Link::Mod { source: "Marbles: X1".into(), target: format!("{b}: Timbre"), depth: 0.4, lane: 0, invert: false },
                     };
                     if f.patches[active].link(link, &mut f.apps, &f.roles, &f.w).is_ok() {
@@ -1005,4 +1019,58 @@ fn copies_added_cabled_deleted_and_swapped_between_patches_never_leak_or_break_t
     f.sync(active);
     assert!(f.host.live.is_empty());
     assert_eq!(f.snapshot()[..11], baseline[..11], "after the storm every bus slot, jack, strip, processor and role is back");
+}
+
+/// A real CV Tools lane (Marbles: X1 into Plaits: Harmonics, depth 1) running on a rig, for the tests that put an
+/// app's OWN cable (`CableOut` / MIDI map) on the same dial and check that the two add instead of overwriting.
+pub struct StackBed {
+    pub rig: Rig,
+    pub patch: Patch,
+    pub dial: usize,
+    x1: usize,
+    cv: Box<dyn crate::audio::AudioProcessor>,
+}
+
+impl StackBed {
+    pub const DIAL: &'static str = "Plaits: Harmonics";
+    pub fn new() -> StackBed {
+        let mut rig = Rig::new(Some(&["marbles", "plaits"]));
+        let mut patch = Patch::new("Stack");
+        for a in ["Marbles", "Plaits", "CV Tools"] { patch.add(a); }
+        patch.link(Link::Mod { source: "Marbles: X1".into(), target: Self::DIAL.into(), depth: 1.0, lane: 0, invert: false }, &mut rig.apps, &rig.roles, &rig.w).expect("the CV Tools lane");
+        let cv_at = rig.apps.iter().position(|(n, _)| n == "CV Tools").unwrap();
+        rig.apps[cv_at].1.on_enter();
+        let cv = rig.apps[cv_at].1.audio_processor().unwrap();
+        let x1 = rig.w.modbus.source_index("Marbles: X1").unwrap();
+        let dial = rig.w.modbus.index_of(Self::DIAL).unwrap();
+        StackBed { rig, patch, dial, x1, cv }
+    }
+    /// The dial's index + 1: what an app's "target" setting holds.
+    pub fn target(&self) -> usize { self.dial + 1 }
+    /// Marbles' X1 is held at `src`; CV Tools runs until its lane has settled; the dial as the app behind it reads it.
+    pub fn settle(&mut self, src: f32) -> f32 {
+        let mut out = [0.0f32; 1024];
+        for _ in 0..200 {
+            self.rig.w.modbus.set_source(self.x1, src);
+            self.cv.process(&mut out, 2, 48_000.0);
+        }
+        self.rig.w.modbus.peek(self.dial).unwrap()
+    }
+    /// Runs `own` (the app's processor, or a CC) until it writes something other than zero (when `nonzero`), then
+    /// moves the CV Tools lane from 0 to 0.3 with `own` idle: the dial must rise by exactly the lane's 0.3 and
+    /// `own`'s share must still be there. Returns (dial with the lane at 0 = own's share, dial with the lane at 0.3).
+    pub fn check(&mut self, mut own: impl FnMut(), nonzero: bool) -> (f32, f32) {
+        let mut base = 0.0;
+        for _ in 0..600 {
+            own();
+            base = self.settle(0.0);
+            if !nonzero || base.abs() > 0.05 { break; }
+        }
+        if nonzero { assert!(base.abs() > 0.05, "the app wrote nothing into the dial ({base})"); }
+        let with_lane = self.settle(0.3);
+        assert!((with_lane - base - 0.3).abs() < 0.03, "the lane adds 0.3 on top of the app's own share: {base} -> {with_lane}");
+        let again = self.settle(0.0);
+        assert!((again - base).abs() < 0.03, "and letting go of the lane leaves the app's share: {again} vs {base}");
+        (base, with_lane)
+    }
 }

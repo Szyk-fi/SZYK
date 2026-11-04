@@ -314,6 +314,9 @@ impl App for CvOutApp {
     }
 
     fn needs_background_audio(&self) -> bool { true }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::shapes_ranged(&self.slint_rows(), &[crate::app::Range::new("MIDI Channel", 1.0, 16.0, 1.0)])
+    }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()
     }

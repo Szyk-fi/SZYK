@@ -310,7 +310,7 @@ impl LedgerApp {
             edit_octave: 4,
             step_add: 1,
             prev_grid: [false; 16],
-            save_path: (!cfg!(test)).then(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves/ledger/project.json"))),
+            save_path: (!cfg!(test)).then(|| std::path::PathBuf::from(format!("{}/saves/{}/project.json", env!("CARGO_MANIFEST_DIR"), crate::util::instance::save_key("ledger")))),
             saved: 0,
             seen: 0,
             quiet: 0,

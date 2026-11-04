@@ -1,0 +1,6 @@
+# Parasites (Matthias Puech, MIT) Tides Parasite generator, vendored under vendor/alt/parasites/ptides
+# (namespace and include paths renamed, see vendor/alt/PATCHES.md). Relative to vendor/eurorack.
+../alt/parasites/ptides/generator.cc
+../alt/parasites/ptides/resources.cc
+../alt/parasites/pstmlib/dsp/units.cc
+../alt/parasites/pstmlib/utils/random.cc

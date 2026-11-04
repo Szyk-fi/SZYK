@@ -1,0 +1,85 @@
+# Patch manual
+
+The PATCH tile on the home screen opens the patch map: an infinite canvas of app boxes joined by cables. This manual describes what the code does today.
+
+## 1. Patches and tabs
+
+- A patch is a set of boxes (one per app or copy, with position and saved settings) and cables.
+- A tab bar lists your patches. **NAME** opens the keyboard to rename (16 characters maximum). **DELETE** asks for confirmation.
+- Patches are saved as JSON in `saves/patches`. Saves are atomic (written to a temporary file, then renamed). A file over 4 MB is ignored on load.
+- Moves are saved 600 ms after you stop; other edits save at once.
+
+## 2. The map
+
+- Each box is 150 x 150. Colours: AUDIO, NOTES and MOD cables each have their own colour (legend at the bottom).
+- **Drag** a box to move it. **Drag from a port** to start a cable; compatible ports glow when a box is selected.
+- **Tap or hold** a box to zoom into its page (section 3).
+- **Zoom**: bottom bar `-` / `%` / `+` / **FIT** (steps of x1.25 and x0.8), mouse wheel, or pinch. Range 25% to 250%.
+- Tapping a cable's handle opens its wire list. The Pads node starts with a default cable to dim.
+
+## 3. The node page
+
+Zooming into a box shows one scrolling page with the sections **OUTPUTS**, **INPUTS**, **PARAMETERS** and **+ OTHER INPUTS (n)**.
+
+- Drag a slider to set a parameter (saved in the patch).
+- Tap a chip to re-route or open its menu: swap, unplug, add source, depth 25/50/75/100%, invert. Hold a chip to unplug.
+- A dial accepts up to 8 modulation sources.
+
+## 4. The F-bar
+
+| Key | On the map | Zoomed into a box |
+|---|---|---|
+| F1 | BACK | MAP |
+| F2 | ADD | MORE |
+| F3 | BUS | LINK |
+| F4 | MIXER | MIXER |
+
+- **ADD** opens the palette: category chips, **+ NEW PATCH**, app rows and "<App> x" COPY rows.
+- **BUS** is the modulation list: tick sources and dials, **CONNECT n x m**; **WIRED** edits depth, invert, remove.
+- **MORE** menu: OPEN FULL APP, DUPLICATE (a copy of this app, when the app can be copied), REMOVE FROM THIS PATCH, then information rows.
+- **LINK** from a box returns to that box when you press BACK.
+
+## 5. Cables
+
+- **Audio** cables connect an output to an input. Audio outputs can be sent to or cut from the Mixer; an audio cable into an effect mutes the source in the Mixer (insert behaviour).
+- **Notes** cables carry note events between apps.
+- **Mod** cables have depth, invert and a lane; up to 8 sources can stack on one dial.
+
+## 6. Copies
+
+You can add a second instance of an app: palette copy rows or DUPLICATE. Limits: 20 copies per app and 64 per patch; beyond that a refusal message appears. Apps that cannot be copied have no DUPLICATE row. Saved parameters are applied to copies when they start.
+
+## 7. Missing apps
+
+If a patch names an app that is not installed, its cables are kept (dormant). The box is drawn dim labelled **MISSING APP**, and the message "X is not installed: its cables wait for it" is shown. Saving keeps those cables, so installing the app later restores them.
+
+## 8. Saved parameters
+
+Each box stores its parameters. They are applied when you open the patch or switch to its tab.
+
+## 9. Limits
+
+| Item | Limit |
+|---|---|
+| Boxes per patch | 256 (enforced when a file is loaded) |
+| Cables per patch | 1024 (enforced when a file is loaded; adding more in the editor is not blocked, but extra cables are dropped on reload) |
+| Copies | 20 per app, 64 per patch |
+| Mod sources per dial | 8 |
+| Parameters per box | 64 |
+| Name | 16 characters |
+| Zoom | 25% - 250% |
+
+## 10. Factory patches
+
+Five are created once in `saves/patches`: Garden, Acid Line, Beat Factory, Drift Cathedral and Orch Shredder. A deleted factory patch is not recreated. Nothing is seeded when `PORTAMAX_SAVES_DIR` is set.
+
+## 11. Hardware controls
+
+D-pad moves focus. SELECT pins a box and zooms or connects. BACK walks the wires. L1 / R1 zoom (previous/next box when zoomed). Stick click fits the view. Moving past the edge goes to the next patch.
+
+## 12. Troubleshooting
+
+- **A box is dim and says MISSING APP**: install that app; its cables are intact.
+- **No DUPLICATE**: the app cannot be copied, or a copy limit has been reached.
+- **Instrument silent after a cable**: audio into an effect mutes the source in the Mixer; use the Mixer send/cut on the output.
+- **Patch missing after restart**: files over 4 MB are ignored.

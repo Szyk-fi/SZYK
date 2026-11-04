@@ -112,6 +112,8 @@ impl Default for Control {
     }
 }
 pub struct BebotApp {
+    /// Folder name under saves: `bebot`, or `bebot-2` for copy 2.
+    key: String,
     shared: Arc<Mutex<Control>>,
     state: Control,
     pointer: Option<(f32, f32)>,
@@ -132,6 +134,7 @@ impl BebotApp {
         let (level, ext) = mixer.register(NAME, &mods);
         let jacks = crate::modbus::ModuleJacks::register(&mods, NAME, crate::modbus::jack::ALL);
         Self {
+            key: crate::util::instance::save_key("bebot"),
             jacks,
             shared: Arc::new(Mutex::new(Control::default())),
             state: Control::default(),
@@ -245,7 +248,7 @@ impl BebotApp {
         let path = std::env::var_os("PORTAMAX_SAVES_DIR")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| "saves".into())
-            .join("bebot");
+            .join(&self.key);
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             std::fs::create_dir_all(&path)?;
             std::fs::write(
@@ -264,7 +267,8 @@ impl BebotApp {
         let path = std::env::var_os("PORTAMAX_SAVES_DIR")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| "saves".into())
-            .join("bebot/user.json");
+            .join(&self.key)
+            .join("user.json");
         match std::fs::read(path)
             .ok()
             .and_then(|b| serde_json::from_slice::<Patch>(&b).ok())
@@ -280,6 +284,33 @@ impl BebotApp {
     }
 }
 impl App for BebotApp {
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        let p = &self.state.patch;
+        let mut out: Vec<crate::app::Param> = (0..16)
+            .map(|i| {
+                let (lo, hi, _) = Patch::bounds(i);
+                crate::app::Param { label: LABELS[i].to_string(), value: format!("{}", p.v[i]), norm: Some(((p.v[i] - lo) / (hi - lo)).clamp(0.0, 1.0)) }
+            })
+            .collect();
+        out.push(crate::app::Param { label: LABELS[16].to_string(), value: format!("{:.2}", p.feedback), norm: Some((p.feedback / 0.9).clamp(0.0, 1.0)) });
+        out
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        for s in saved {
+            let Some(n) = s.norm.filter(|n| n.is_finite()) else { continue };
+            let n = n.clamp(0.0, 1.0);
+            if let Some(i) = LABELS.iter().position(|l| *l == s.label) {
+                if i < 16 {
+                    let (lo, hi, _) = Patch::bounds(i);
+                    self.state.patch.v[i] = lo + n * (hi - lo);
+                } else {
+                    self.state.patch.feedback = n * 0.9;
+                }
+            }
+        }
+        self.state.patch.sanitize();
+        self.publish();
+    }
     fn supports_pad_lock(&self) -> bool {
         true
     }

@@ -26,3 +26,9 @@ mod_outputs = [
     "Orbit: Gate Out",
     "Orbit: Trig Out",
 ]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Orbit: Trig" = "trig"
+"Orbit: Gate Out" = "gate"
+"Orbit: Trig Out" = "trig"

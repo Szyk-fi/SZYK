@@ -2379,7 +2379,7 @@ impl Chop {
             }
             View::Sample => match self.row {
                 0 => {
-                    self.source = crate::audio_bus::cycle_source(self.source, d, self.bus.len());
+                    self.source = self.bus.cycle(self.source, d);
                     self.connect();
                 }
                 1 => self.chop = (self.chop as i32 + d).rem_euclid(CHOPS.len() as i32) as usize,
@@ -2728,6 +2728,10 @@ impl App for Chop {
             values: rows.iter().map(|(_, value)| value.clone()).collect(),
             selected: self.row,
         })
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape as S;
+        vec![S::choice(self.view, VIEWS.len()), S::slider((self.pad + 1) as f32, 1.0, PADS as f32)]
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         vec![
@@ -3212,7 +3216,7 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     let media = std::env::var_os("PORTAMAX_MEDIA_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("media"));
-    let dir = (!cfg!(test)).then(|| root.join("saves/chop"));
+    let dir = (!cfg!(test)).then(|| root.join(format!("saves/{}", crate::util::instance::save_key("chop"))));
     let mut chop = Chop::new(
         Sound::new(NAME, &modbus, &mixer, &bus),
         Arc::clone(&bus),

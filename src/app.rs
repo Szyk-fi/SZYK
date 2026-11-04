@@ -246,6 +246,8 @@ pub enum RowShape {
     /// Item `index` (from 0) of `count` fixed items.
     Choice(usize, usize),
     Plain,
+    /// A number that is only shown (a count, a reading) and cannot be set, so there is no range to place it on.
+    Readout,
 }
 
 impl RowShape {
@@ -283,12 +285,91 @@ impl RowShape {
     /// The model the menu is drawn from: (kind, level, count). Kinds: 0 plain, 1 slider, 2 toggle, 3 choice.
     pub fn parts(self) -> (i32, f32, i32) {
         match self {
-            RowShape::Group | RowShape::Plain => (0, -1.0, 0),
+            RowShape::Group | RowShape::Plain | RowShape::Readout => (0, -1.0, 0),
             RowShape::Slider(f) => (1, f.clamp(0.0, 1.0), 0),
             RowShape::Toggle(on) => (2, if on { 1.0 } else { 0.0 }, 2),
             RowShape::Choice(i, n) => (3, i as f32 / (n - 1).max(1) as f32, n as i32),
         }
     }
+}
+
+/// One row's real range, declared by the app that edits it: the label as listed, the lowest and highest
+/// value the row can take and the step between them (0 = continuous). A row with a step is a pick from
+/// `(hi - lo) / step + 1` items (segments, up to 24; more is a slider); one without is a slider.
+#[derive(Clone, Copy, Debug)]
+pub struct Range {
+    pub label: &'static str,
+    pub lo: f32,
+    pub hi: f32,
+    pub step: f32,
+    /// A pick from named items instead of a number: the shown value is one of these, in order.
+    pub names: &'static [&'static str],
+}
+
+impl Range {
+    pub const fn new(label: &'static str, lo: f32, hi: f32, step: f32) -> Self {
+        Self { label, lo, hi, step, names: &[] }
+    }
+    /// A row that shows one of `names` (a clock multiplier, a shape).
+    pub const fn pick(label: &'static str, names: &'static [&'static str]) -> Self {
+        Self { label, lo: 0.0, hi: 0.0, step: 0.0, names }
+    }
+}
+
+/// The number a row's value starts with ("+3 st", "x1.00", "1204 ms", "-3.0 dB", "4 of 8" is 4).
+pub fn leading_number(value: &str) -> Option<f32> {
+    let t = value.trim().trim_start_matches(['x', '\u{d7}']);
+    let signed = t.starts_with(['+', '-']);
+    let body = if signed { &t[1..] } else { t };
+    let end = body.char_indices().find(|(_, c)| !(c.is_ascii_digit() || *c == '.')).map_or(body.len(), |(i, _)| i);
+    if end == 0 { return None; }
+    let n: f32 = body[..end].parse().ok()?;
+    Some(if t.starts_with('-') { -n } else { n })
+}
+
+impl RowShape {
+    /// A numeric row of `range`, placed where its shown value sits on the range the app declared.
+    pub fn in_range(value: &str, range: &Range) -> Self {
+        if !range.names.is_empty() {
+            return range.names.iter().position(|n| *n == value.trim()).map_or(RowShape::Plain, |i| RowShape::choice(i, range.names.len()));
+        }
+        let Some(n) = leading_number(value) else { return RowShape::Plain };
+        if range.step > 0.0 {
+            let items = ((range.hi - range.lo) / range.step).round() as usize + 1;
+            if (2..=24).contains(&items) {
+                return RowShape::choice((((n - range.lo) / range.step).round().max(0.0)) as usize, items);
+            }
+        }
+        RowShape::slider(n, range.lo, range.hi)
+    }
+}
+
+/// Gives the rows an app lists under its note source's "Plays" row (the instrument's own settings, indented)
+/// the ranges that instrument published (`NoteRoute::labelled_shapes`); the other rows keep their shape. A
+/// setting that reads on/off stays a toggle.
+pub fn place_route_shapes(shapes: &mut [RowShape], rows: &[(String, String, bool)], routed: &[(String, RowShape)]) {
+    let mut next = 0;
+    for ((label, value, _), shape) in rows.iter().zip(shapes.iter_mut()) {
+        if let Some((l, placed)) = routed.get(next) {
+            if l == label {
+                next += 1;
+                if !matches!(RowShape::from_text(value, false), RowShape::Toggle(_)) { *shape = *placed; }
+            }
+        }
+    }
+}
+
+/// The shapes of `rows` where the app declares each row's range (matched by trimmed label); a row
+/// without an entry reads from its own text (on/off, percent, 0..1).
+pub fn shapes_ranged(rows: &[(String, String, bool)], ranges: &[Range]) -> Vec<RowShape> {
+    rows.iter()
+        .map(|(l, v, g)| {
+            if *g { return RowShape::Group; }
+            let text = RowShape::from_text(v, false);
+            if !matches!(text, RowShape::Plain) { return text; }
+            ranges.iter().find(|r| r.label == l.trim()).map_or(text, |r| RowShape::in_range(v, r))
+        })
+        .collect()
 }
 
 /// The shapes of `rows` when the app can place only some of them by label (the rest read from their text).
@@ -391,6 +472,11 @@ pub trait App {
     /// The awake lane aimed at ModBus input `target`, if any, and what it is.
     fn cv_lane_for(&self, _target: usize) -> Option<(usize, CvLaneSpec)> {
         None
+    }
+
+    /// Every awake lane aimed at ModBus input `target` (several sources stack on one dial), oldest first.
+    fn cv_lanes_for(&self, target: usize) -> Vec<(usize, CvLaneSpec)> {
+        self.cv_lane_for(target).into_iter().collect()
     }
 
     /// Puts lane `lane` to sleep and unroutes it.
@@ -591,7 +677,17 @@ pub trait App {
     /// The shapes of `instrument_settings`, one per setting (the zoomed patch page draws a slider for each). A kit
     /// app answers from its controls; any other reads the text of the value.
     fn setting_shapes(&self) -> Vec<RowShape> {
-        self.instrument_settings().iter().map(|s| RowShape::from_text(&s.value, false)).collect()
+        let settings = self.instrument_settings();
+        // The default settings are the menu rows themselves (groups left out): then they are drawn as the menu draws them.
+        let rows = self.slint_rows();
+        let shapes = self.slint_row_shapes();
+        if shapes.len() == rows.len() {
+            let listed: Vec<(&(String, String, bool), RowShape)> = rows.iter().zip(shapes).filter(|(r, _)| !r.2).collect();
+            if listed.len() == settings.len() && listed.iter().zip(&settings).all(|((r, _), s)| r.0 == s.label) {
+                return listed.into_iter().map(|(_, sh)| sh).collect();
+            }
+        }
+        settings.iter().map(|s| RowShape::from_text(&s.value, false)).collect()
     }
 
     /// Real fader-level fraction (0..1) per windowed row, aligned with

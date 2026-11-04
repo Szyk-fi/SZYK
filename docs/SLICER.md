@@ -43,10 +43,10 @@ Manifest ports (synced with `tools/sync_manifests.sh`): Notes in, Audio out `Sli
 
 ## Gaps and caveats
 
-- Segmentation is monophonic. Chords, dense mixes and drums are cut by onsets only and get no reliable pitch. Pitch is only as good as YIN: very low notes (below about 50 Hz) and noisy input are reported as unpitched.
-- Cuts are tuned on synthetic notes (sines with a harmonic, vibrato, gaps). Real instruments with soft attacks (bowed strings, breathy voice) will need the sensitivity dial; this has not been tried on a library of real recordings.
-- Clips are limited to 120 s mono, 48 kHz; stereo is mixed down. Slice start and end are sample-accurate; the one-shot tail is faded over the last frames of the slice.
+- Segmentation is monophonic. Chords, dense mixes and drums are cut by onsets only (spectral flux and level rises, which do not need a pitch) and get no reliable pitch: a slice of a chord is reported unpitched or as one of its partials, so for chords or polyphonic material use the pads/slices note modes (not Tuned) and, if a pitch matters, set the tone's tune by hand. The pitch-change cuts only fire inside two stable single-pitch runs, so a chord change with no new attack is not cut: raise the sensitivity or split by hand. Pitch is only as good as YIN: very low notes (below about 50 Hz) and noisy input are reported as unpitched.
+- Cuts are tuned on synthetic notes, now also on a synthesised bowed phrase (ten harmonics, 90 ms soft attacks, vibrato, bow noise that is louder in the attack, a room-noise bed, legato joins and gaps; three noise seeds, `a_noisy_bowed_phrase_with_soft_attacks...`): the default sensitivity (0.5) finds every note once within its attack and makes no extra cuts, so the default was kept. A real library of recordings has still not been tried; the dial is the answer for anything the defaults miss.
+- Clips can be up to 300 s (`MAX_CLIP_SECS`). Any sample rate is resampled to 48 kHz on load with a band-limited (Hann-windowed sinc) resampler whose cutoff is the lower Nyquist, so a 96 or 192 kHz file does not alias. A stereo file is cut on its mono mix and plays in stereo from the same slice positions (a `STEREO / MONO MIX` button on the Tone view and a row of the same name; files whose channels are identical are stored mono). Slice start and end are sample-accurate; the one-shot tail is faded over the last frames of the slice.
 - Tuned note mode transposes by resampling (the slice gets shorter as it goes up); there is no time-stretch.
-- The Patch-map gate outputs cover slice indices 1-16 only.
+- Gate outputs: `Slicer: Gate 1..16` (slices 1-16) and `Slicer: Bank 1..8 Gate` (high while any slice of that bank of 16 sounds, so slices 17-128 can be patched too).
 - Analysis runs on a background thread; a 2 minute clip takes a moment and the screen says so.
 - The minifb OS shell does not show the Seq panel (Slint shell only), like Loom.

@@ -38,15 +38,15 @@ const NEVER: &[(&str, &str)] = &[
     ("tempo", "it owns the shared clock"),
     ("master", "it is the final output stage (the master volume)"),
     ("scope", "it taps the master output: one per device"),
+    ("yarns", "the Yarns firmware keeps its state in globals: there is one per process"),
 ];
 
-/// Apps whose own code writes files under a fixed path (found by the source scan in the tests): a copy
-/// would read and write the same files as the original. Copies of apps built on the shared play kit keep
-/// their moments and routes in their own folder (`util::instance::save_key`); these have more.
-const KEEPS_FILES: &[&str] = &[
-    "analog_drums", "atlas", "bebot", "chop", "hydra", "ledger", "orca", "prophet", "slicer", "tinkertone",
-    "constellation", "dream", "orbit", "swarm", "sorter",
-];
+/// Apps whose source writes files but never to a path a second instance would also write: the Collection
+/// family only writes a recording under a unique timestamped name and a sidecar next to the media file
+/// it describes (that metadata belongs to the media, so every copy should see it). Every other app that
+/// writes keeps its files under `util::instance::save_key` (`saves/<app>` for the original, `saves/<app>-N`
+/// for copy N), found by the source scan in the tests.
+const SHARES_BY_DESIGN: &[&str] = &["collection"];
 
 /// Why `m` cannot be copied, or `None` when it can.
 pub fn why_not(m: &AppManifest) -> Option<String> {
@@ -67,9 +67,6 @@ pub fn why_not(m: &AppManifest) -> Option<String> {
     }
     if m.audio_outputs.is_empty() && !m.notes_in && !m.audio_in {
         return Some("it makes no sound of its own".into());
-    }
-    if KEEPS_FILES.contains(&m.id.as_str()) {
-        return Some("it keeps its own files, which a copy would share with the original".into());
     }
     None
 }
@@ -112,12 +109,16 @@ pub fn derive(base: &AppManifest, n: usize) -> AppManifest {
         description: base.description.clone(),
         audio_outputs: r(&base.audio_outputs),
         audio_in: base.audio_in,
+        audio_in_ports: base.audio_in_ports.clone(),
         notes_in: base.notes_in,
         note_outputs: r(&base.note_outputs),
         mod_inputs: r(&base.mod_inputs),
         mod_outputs: r(&base.mod_outputs),
+        port_kinds: base.port_kinds.iter().map(|(k, v)| (scope::rename_with(&bases, k).into_owned(), v.clone())).collect(),
         grid_client: None,
         data: base.data.clone(),
+        icon: base.icon.clone(),
+        firmware: base.firmware.clone(),
         dir: base.dir.clone(),
         clone_of: Some(base.name.clone()),
     }
@@ -530,7 +531,7 @@ pub(crate) mod tests {
         f.patches[0].link(Link::Notes { from: "Pads".into(), to: plaits[0].clone() }, &mut f.apps, &f.roles, &f.w).unwrap();
         for k in 0..MAX_PER_APP {
             f.patches[0].link(Link::Mod { source: "Marbles: X1".into(), target: format!("{}: Timbre", plaits[k]), depth: 0.5, lane: 0, invert: false }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("mod into {}: {e}", plaits[k]));
-            f.patches[0].link(Link::Audio { from: plaits[k].clone(), to: clouds[k].clone() }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("audio {} -> {}: {e}", plaits[k], clouds[k]));
+            f.patches[0].link(Link::Audio { from: plaits[k].clone(), to: clouds[k].clone(), port: 0 }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("audio {} -> {}: {e}", plaits[k], clouds[k]));
         }
         assert_eq!(f.patches[0].links.len(), 41);
         for n in plaits.iter().chain(&clouds) {
@@ -739,10 +740,25 @@ pub(crate) mod tests {
         eprintln!("20 PLAITS: {:.1} us per 256-frame block = {:.1}% of real time (one core)", per * 1e6, per / budget * 100.0);
     }
 
+    /// The text before the first inline test module (`#[cfg(test)]` followed by `mod name {`): a bare
+    /// `#[cfg(test)] mod tests;` line only declares a file and cuts nothing.
+    fn non_test_part(text: &str) -> &str {
+        let mut from = 0;
+        while let Some(i) = text[from..].find("#[cfg(test)]") {
+            let at = from + i;
+            let rest = text[at + 12..].trim_start();
+            if rest.starts_with("mod ") && rest.lines().next().is_some_and(|l| l.contains('{')) {
+                return &text[..at];
+            }
+            from = at + 12;
+        }
+        text
+    }
+
     /// Every app source file that writes files must be either excluded from copying or use the play kit's
     /// per-copy folders: this finds the ones that would share a file with their original.
     #[test]
-    fn every_app_that_writes_its_own_files_is_not_copyable() {
+    fn every_app_that_writes_its_own_files_keeps_them_per_copy() {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src/apps"));
         let mut found = Vec::new();
         for e in std::fs::read_dir(dir).unwrap().flatten() {
@@ -751,7 +767,8 @@ pub(crate) mod tests {
                 let mut t = String::new();
                 for s in std::fs::read_dir(&p).unwrap().flatten() {
                     if s.path().extension().is_some_and(|x| x == "rs") && !s.file_name().to_string_lossy().contains("test") {
-                        t += &std::fs::read_to_string(s.path()).unwrap_or_default();
+                        let text = std::fs::read_to_string(s.path()).unwrap_or_default();
+                        t += non_test_part(&text);
                         t.push('\n');
                     }
                 }
@@ -761,9 +778,9 @@ pub(crate) mod tests {
             } else {
                 continue;
             };
-            let body = text.split("#[cfg(test)]").next().unwrap_or("");
+            let body = non_test_part(&text);
             let writes = ["fs::write(", "File::create(", "OpenOptions", "fs::create_dir", "fs::rename(", "save_json", "std::fs::copy("].iter().any(|w| body.contains(w));
-            if writes {
+            if writes && !body.contains("save_key(") && !SHARES_BY_DESIGN.contains(&stem.as_str()) {
                 found.push(stem);
             }
         }
