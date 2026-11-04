@@ -40,14 +40,20 @@ export struct MapCable {
     mx: length,
     my: length,
     link: int,
-    // Three pulses riding the cable (positions) and how bright they are:
-    // 0 = nothing is flowing. Pulse speed is the signal's real activity.
-    p1x: length, p1y: length, p2x: length, p2y: length, p3x: length, p3y: length,
+    // The curve in canvas pixels (start, end, horizontal handle length, approximate length), so the
+    // panel can place particles on it itself: the shell sends only the phase, never positions.
+    ax: length, ay: length, bx: length, by: length, hdx: length, len: length,
+    // What is really flowing: mode 0 nothing (the cable is still and dim), 1 a stream of `dots`
+    // particles whose place is `phase` (0..1, moving along `dir` = +1 output to input, -1 back),
+    // 2 note pulses at e1..e3 (0..1, -1 = none). `glow` is the brightness (the signal's level).
+    mode: int, phase: float, dir: float, dots: int, e1: float, e2: float, e3: float,
     glow: float,
     // A default cable nobody made: drawn faint until it is edited.
     dim: bool,
     // A selection is on and this cable does not touch the selected box.
     faded: bool,
+    // This strand carries the handle of its box pair's bundle; `n` links in the bundle; D-pad focus.
+    handle: bool, n: int, hfocus: bool,
 }
 
 export struct MapRow {
@@ -131,6 +137,47 @@ component PickList inherits Rectangle {
     }
 }
 
+// One particle of a flow: a comet (head and two fading tail dots) at a place `t` (0..1) along a cable.
+component Comet inherits Rectangle {
+    in property <MapCable> c;
+    in property <color> tint;
+    in property <float> t;
+    in property <length> size;
+    in property <float> alpha;
+    pure function bz(a: length, h: length, b: length, u: float) -> length {
+        return (1 - u) * (1 - u) * (1 - u) * a + 3 * (1 - u) * (1 - u) * u * (a + h) + 3 * (1 - u) * u * u * (b - h) + u * u * u * b;
+    }
+    pure function px(u: float) -> length { return bz(c.ax, c.hdx, c.bx, u); }
+    pure function py(u: float) -> length { return c.ay + (c.by - c.ay) * (3 * u * u - 2 * u * u * u); }
+    // Particles fade in and out at the ports.
+    pure function ends(u: float) -> float { return clamp(min(u, 1 - u) * 12, 0, 1); }
+    // The tail trails behind the direction of travel, about one head-size apart.
+    property <float> tau: root.size * 1.05 / max(root.c.len, 40px);
+    for j in 3 : Rectangle {
+        property <float> u: mod(mod(root.t - root.c.dir * j * root.tau, 1.0) + 1.0, 1.0);
+        property <length> sz: root.size * (j == 0 ? 1.0 : j == 1 ? 0.72 : 0.5);
+        x: root.px(self.u) - self.sz / 2; y: root.py(self.u) - self.sz / 2; width: self.sz; height: self.sz; border-radius: self.sz / 2;
+        background: root.tint.with-alpha(clamp(root.alpha * (j == 0 ? 1.0 : j == 1 ? 0.5 : 0.22) * root.ends(self.u), 0, 1));
+    }
+}
+
+// What flows along one cable, from the real signal: a stream (audio, modulation) or note pulses.
+component Flow inherits Rectangle {
+    in property <MapCable> c;
+    in property <color> tint;
+    in property <float> zoom: 1.0;
+    in property <float> fade: 1.0;
+    property <length> sz: max(5px, (c.kind == 1 ? 9px : 7px) * max(root.zoom, 0.8));
+    if root.c.mode == 1 && root.c.glow > 0.02 : Rectangle {
+        for k in root.c.dots : Comet { c: root.c; tint: root.tint; t: mod(root.c.phase + k / root.c.dots, 1.0); size: root.sz; alpha: root.c.glow * root.fade; }
+    }
+    if root.c.mode == 2 && root.c.glow > 0.02 : Rectangle {
+        for e[k] in [root.c.e1, root.c.e2, root.c.e3] : Rectangle {
+            if e >= 0 : Comet { c: root.c; tint: root.tint; t: e; size: root.sz; alpha: root.fade; }
+        }
+    }
+}
+
 // A small square button inside a row (36 px tall hit area).
 component MiniBtn inherits Rectangle {
     in property <string> text;
@@ -190,6 +237,18 @@ export component MapPanel inherits Rectangle {
     // The selected box's name ("" = none): the map says what to do next.
     in property <bool> selecting: false;
 
+    // The list behind a wire's handle (see `wm-` below): its place on the canvas, rows, focused row.
+    in property <bool> wm-open: false;
+    in property <string> wm-title: "";
+    in property <[PickRow]> wm-rows;
+    in property <int> wm-focus: 0;
+    in property <length> wm-x: 0px;
+    in property <length> wm-y: 0px;
+    in property <length> wm-w: 300px;
+    in property <length> wm-h: 100px;
+    callback wire-delete(int);
+    callback wire-row-focus(int);
+    callback wire-close();
     callback palette-cat-picked(int);
     callback palette-picked(int);
     callback palette-cancel();
@@ -287,7 +346,8 @@ export component MapPanel inherits Rectangle {
             x: 0px; y: 0px; width: canvas.width; height: canvas.height;
             viewbox-x: 0; viewbox-y: 0; viewbox-width: canvas.width / 1px; viewbox-height: canvas.height / 1px;
             commands: c.path;
-            stroke: root.kind-color(c.kind).with-alpha(c.dim ? 0.35 : c.faded ? 0.18 : 1.0);
+            // Idle cables sit back; the more is flowing, the brighter the wire.
+            stroke: root.kind-color(c.kind).with-alpha(c.dim ? 0.35 : c.faded ? 0.18 : 0.55 + 0.45 * c.glow);
             stroke-width: max(1.5px, (c.kind == 0 ? 3.5px : c.kind == 1 ? 2.5px : 2px) * max(root.zoom, 0.6));
             stroke-line-cap: round;
         }
@@ -296,12 +356,9 @@ export component MapPanel inherits Rectangle {
             viewbox-x: 0; viewbox-y: 0; viewbox-width: canvas.width / 1px; viewbox-height: canvas.height / 1px;
             commands: root.preview; stroke: root.kind-color(root.preview-kind).with-alpha(0.8); stroke-width: 3px; stroke-line-cap: round;
         }
-        for c[i] in root.cables : Rectangle {
-            visible: c.glow > 0.02;
-            for px[k] in [c.p1x, c.p2x, c.p3x] : Rectangle {
-                x: px - 4px; y: (k == 0 ? c.p1y : k == 1 ? c.p2y : c.p3y) - 4px; width: 8px; height: 8px; border-radius: 4px;
-                background: root.kind-color(c.kind).with-alpha(c.glow);
-            }
+        for c[i] in root.cables : Flow {
+            x: 0px; y: 0px; width: canvas.width; height: canvas.height;
+            c: c; tint: root.kind-color(c.kind); zoom: root.zoom; fade: c.dim ? 0.5 : c.faded ? 0.25 : 1.0;
         }
         for c[i] in root.cables : Rectangle {
             visible: c.label != "";
@@ -348,11 +405,14 @@ export component MapPanel inherits Rectangle {
                 background: root.kind-color(k); border-width: self.lit ? 3px : 0px; border-color: root.ink;
             }
         }
-        // Tap the cross on a cable to unplug it.
+        // The handle of a bundle: tap it to open the list of every link on the wire (each with its own trash can).
         for c[i] in root.cables : Rectangle {
-            x: c.mx - 9px; y: c.my - 9px + (c.label != "" ? 19px : 0px); width: 18px; height: 18px; border-radius: 9px;
-            background: root.paper; border-width: 1px; border-color: root.kind-color(c.kind).with-alpha(0.7);
-            Text { text: "\u{D7}"; color: root.kind-color(c.kind); font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            visible: c.handle;
+            x: c.mx - 17px; y: c.my - 10px + (c.label != "" ? 19px : 0px); width: 34px; height: 20px; border-radius: 10px;
+            opacity: c.faded ? 0.4 : 1.0;
+            background: c.hfocus ? root.accent.with-alpha(0.35) : root.paper; border-width: c.hfocus ? 2px : 1px;
+            border-color: c.hfocus ? root.accent : c.n > 1 ? root.ink.with-alpha(0.85) : root.kind-color(c.kind).with-alpha(0.8);
+            Text { text: (c.n > 1 ? c.n + " " : "") + "\u{25BE}"; color: root.kind-color(c.kind); font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
         }
         // The one pointer surface of the canvas.
         ScaleRotateGestureHandler {
@@ -360,7 +420,7 @@ export component MapPanel inherits Rectangle {
             started => { root.pinch-start(); }
             updated => { root.pinch(self.center.x, self.center.y, self.scale); }
             TouchArea {
-                enabled: root.zoom-title == "" && root.choices-title == "";
+                enabled: root.zoom-title == "" && root.choices-title == "" && !root.wm-open;
                 pointer-event(e) => {
                     if e.button != PointerEventButton.left && e.button != PointerEventButton.other { return; }
                     if e.kind == PointerEventKind.down { root.pointer(0, self.mouse-x, self.mouse-y); }
@@ -369,6 +429,49 @@ export component MapPanel inherits Rectangle {
                 }
                 moved => { root.pointer(1, self.mouse-x, self.mouse-y); }
                 scroll-event(e) => { root.wheel(self.mouse-x, self.mouse-y, e.delta-y / 1px); return accept; }
+            }
+        }
+        // The list behind a wire's handle: every link on it, each with its own trash can.
+        if root.wm-open : Rectangle {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            // A tap anywhere else closes it.
+            TouchArea { clicked => { root.wire-close(); } }
+            Rectangle {
+                x: root.wm-x; y: root.wm-y; width: root.wm-w; height: root.wm-h;
+                background: root.paper; border-width: 2px; border-color: root.accent; border-radius: 8px; clip: true;
+                property <int> f: root.wm-focus;
+                function reveal() {
+                    if (self.f * 38px + wmflick.content-y < 0px) { wmflick.content-y = -(self.f * 38px); }
+                    else if ((self.f + 1) * 38px + wmflick.content-y > wmflick.height) { wmflick.content-y = wmflick.height - (self.f + 1) * 38px; }
+                }
+                changed f => { self.reveal(); }
+                init => { self.reveal(); }
+                TouchArea { }
+                Text { x: 10px; y: 0px; height: 30px; width: parent.width - 20px; text: root.wm-title; color: root.accent; font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; overflow: elide; }
+                wmflick := Flickable {
+                    x: 0px; y: 30px; width: parent.width; height: parent.height - 36px;
+                    content-height: max(root.wm-rows.length * 38px, self.height);
+                    for r[i] in root.wm-rows : Rectangle {
+                        y: i * 38px; x: 4px; height: 36px; width: wmflick.width - 8px; border-radius: 4px;
+                        background: i == root.wm-focus ? root.accent.with-alpha(0.3) : root.ink.with-alpha(0.06);
+                        TouchArea { width: parent.width - 44px; clicked => { root.wire-row-focus(i); } }
+                        Rectangle { x: 10px; y: 13px; width: 10px; height: 10px; border-radius: 5px; background: root.kind-color(r.kind); }
+                        Text { x: 28px; width: parent.width - 28px - 44px - sb.preferred-width - 6px; height: 36px; text: r.text; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                        sb := Text { x: parent.width - 44px - self.preferred-width - 4px; height: 36px; text: r.sub; color: root.kind-color(r.kind); font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+                        // The trash can: a 40 x 36 px button.
+                        Rectangle {
+                            x: parent.width - 42px; y: 0px; width: 40px; height: 36px; border-radius: 4px;
+                            background: i == root.wm-focus ? root.accent.with-alpha(0.25) : root.ink.with-alpha(0.08);
+                            border-width: 1px; border-color: root.ink.with-alpha(0.4);
+                            Path {
+                                x: 10px; y: 8px; width: 20px; height: 20px; viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+                                commands: "M 3 6 L 21 6 M 9 6 L 9 3 L 15 3 L 15 6 M 5.5 6 L 6.8 21 L 17.2 21 L 18.5 6 M 10 10 L 10 17 M 14 10 L 14 17";
+                                stroke: root.ink; stroke-width: 1.8px; stroke-line-cap: round; stroke-line-join: round;
+                            }
+                            TouchArea { clicked => { root.wire-delete(i); } }
+                        }
+                    }
+                }
             }
         }
         // Zoom controls and what the colours mean.

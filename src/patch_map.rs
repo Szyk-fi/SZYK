@@ -128,6 +128,16 @@ pub struct CableView {
     /// A default cable nobody made (drawn faint): it only becomes a real one
     /// when the user edits it.
     pub dim: bool,
+    /// Every link this strand carries (patch link numbers, `DEFAULT_LINK` for the Pads default).
+    /// Links of one kind between the same two boxes share a strand.
+    pub links: Vec<usize>,
+    /// The apps it runs between.
+    pub from: String,
+    pub to: String,
+    /// This strand carries the handle of its box pair's bundle (one handle per pair).
+    pub handle: bool,
+    /// How many links the whole bundle of this pair holds (the handle's badge).
+    pub bundle_n: usize,
 }
 
 /// The `link` number of the Pads node's default cable, which is no entry of the patch.
@@ -181,9 +191,118 @@ pub fn cables(patch: &Patch) -> Vec<CableView> {
             Link::Mod { source, .. } => short(source, &l.from_app()),
             _ => String::new(),
         };
-        out.push(CableView { path: bezier(ax, ay, bx, by), kind: k as i32, label, link: i, mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by], dim: false });
+        out.push(CableView { path: bezier(ax, ay, bx, by), kind: k as i32, label, link: i, mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by], dim: false, links: vec![i], from: l.from_app(), to: l.to_app(), handle: true, bundle_n: 1 });
     }
     out
+}
+
+/// Several signals between the same two boxes make ONE bundle: links of one kind share a strand
+/// (they run port to port on the same curve) and the pair gets a single handle, which opens the
+/// list of every link on it. `cables` is the raw list (one strand per link); the result keeps the
+/// strands in order, with `handle` set on one strand per pair and `bundle_n` on all of them.
+pub fn bundle(raw: Vec<CableView>) -> Vec<CableView> {
+    let mut out: Vec<CableView> = Vec::new();
+    for c in raw {
+        match out.iter_mut().find(|o| o.from == c.from && o.to == c.to && o.kind == c.kind) {
+            Some(o) => {
+                o.links.extend(c.links.iter().copied());
+                o.dim &= c.dim;
+            }
+            None => out.push(c),
+        }
+    }
+    for c in out.iter_mut() {
+        if c.kind == Kind::Mod as i32 && c.links.len() > 1 && !c.label.is_empty() {
+            c.label = format!("{} +{}", c.label, c.links.len() - 1);
+        }
+    }
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    for c in &out {
+        let p = (c.from.clone(), c.to.clone());
+        if !pairs.contains(&p) {
+            pairs.push(p);
+        }
+    }
+    for (f, t) in pairs {
+        let idx: Vec<usize> = (0..out.len()).filter(|&i| out[i].from == f && out[i].to == t).collect();
+        let n: usize = idx.iter().map(|&i| out[i].links.len()).sum();
+        let avg = idx.iter().map(|&i| out[i].mid.1).sum::<f32>() / idx.len() as f32;
+        // The handle sits ON a strand: the one nearest the middle of the bundle.
+        let owner = idx.iter().copied().min_by(|&a, &b| (out[a].mid.1 - avg).abs().total_cmp(&(out[b].mid.1 - avg).abs())).unwrap_or(idx[0]);
+        for &i in &idx {
+            out[i].handle = i == owner;
+            out[i].bundle_n = n;
+        }
+    }
+    out
+}
+
+/// One link on a bundle, as the handle's list shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BundleRow {
+    pub link: usize,
+    /// 0 audio, 1 notes, 2 modulation.
+    pub kind: i32,
+    /// "from-port > to-port" (a modulation link: source > dial).
+    pub text: String,
+    /// Depth for a modulation link ("50%", "\u{2212}50%" when inverted), "DEFAULT" for the Pads cable.
+    pub sub: String,
+}
+
+/// Every link between `from` and `to`, grouped audio, notes, modulation.
+pub fn bundle_rows(patch: &Patch, cables: &[CableView], from: &str, to: &str) -> Vec<BundleRow> {
+    let mut strands: Vec<&CableView> = cables.iter().filter(|c| c.from == from && c.to == to).collect();
+    strands.sort_by_key(|c| c.kind);
+    let mut out = Vec::new();
+    for c in strands {
+        for &li in &c.links {
+            if li == DEFAULT_LINK {
+                out.push(BundleRow { link: li, kind: 1, text: "Notes out \u{2192} Notes in".into(), sub: "DEFAULT".into() });
+                continue;
+            }
+            match patch.links.get(li) {
+                Some(Link::Audio { .. }) => out.push(BundleRow { link: li, kind: 0, text: "Audio out \u{2192} Audio in".into(), sub: String::new() }),
+                Some(Link::Notes { .. }) => out.push(BundleRow { link: li, kind: 1, text: "Notes out \u{2192} Notes in".into(), sub: String::new() }),
+                Some(Link::Mod { source, target, depth, invert, .. }) => out.push(BundleRow {
+                    link: li,
+                    kind: 2,
+                    text: format!("{} \u{2192} {}", short(source, from), short(target, to)),
+                    sub: format!("{}{}%", if *invert { "\u{2212}" } else { "" }, (depth * 100.0).round() as i32),
+                }),
+                None => {}
+            }
+        }
+    }
+    out
+}
+
+/// Row height, header height, width and the most rows shown before the list scrolls.
+pub const MENU_ROW: f32 = 38.0;
+pub const MENU_HEAD: f32 = 30.0;
+pub const MENU_W: f32 = 300.0;
+pub const MENU_MAX_ROWS: usize = 5;
+
+/// Where the handle's list sits on a canvas of `cw` x `ch`: under the handle if it fits, else above, always inside.
+pub fn menu_rect(anchor: (f32, f32), rows: usize, cw: f32, ch: f32) -> (f32, f32, f32, f32) {
+    let vis = rows.clamp(1, MENU_MAX_ROWS) as f32;
+    let h = MENU_HEAD + vis * MENU_ROW + 6.0;
+    let w = MENU_W.min(cw - 8.0);
+    let x = (anchor.0 - w / 2.0).clamp(4.0, (cw - w - 4.0).max(4.0));
+    let below = anchor.1 + 16.0;
+    let y = if below + h <= ch - 4.0 { below } else { anchor.1 - 16.0 - h };
+    let y = y.min(ch - h - 4.0).max(4.0);
+    (x, y, w, h)
+}
+
+/// The D-pad walking from one wire handle (`points`, world) to its neighbour in a direction.
+pub fn wire_step(points: &[(f32, f32)], cur: usize, dx: i32, dy: i32) -> Option<usize> {
+    let c = *points.get(cur)?;
+    let (sx, sy) = (dx.signum() as f32, dy.signum() as f32);
+    points.iter().enumerate().filter(|(i, _)| *i != cur).filter_map(|(i, p)| {
+        let (ox, oy) = (p.0 - c.0, p.1 - c.1);
+        let (along, across) = if sx != 0.0 { (ox * sx, oy.abs()) } else { (oy * sy, ox.abs()) };
+        if along > 1.0 { Some((i, along + 2.0 * across)) } else { None }
+    }).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0)
 }
 
 /// The one default cable the map draws without it being in the patch: a
@@ -200,7 +319,7 @@ pub fn follow_cable(patch: &Patch, source: &str, focus: Option<&str>) -> Option<
     let k = Kind::Notes;
     let (ax, ay) = (a.x + BOX_W, a.y + kind_y(k));
     let (bx, by) = (b.x, b.y + kind_y(k));
-    Some(CableView { path: bezier(ax, ay, bx, by), kind: k as i32, label: String::new(), link: DEFAULT_LINK, mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by], dim: true })
+    Some(CableView { path: bezier(ax, ay, bx, by), kind: k as i32, label: String::new(), link: DEFAULT_LINK, mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by], dim: true, links: vec![DEFAULT_LINK], from: source.to_string(), to: focus.to_string(), handle: true, bundle_n: 1 })
 }
 
 /// One line of a zoomed box.
@@ -629,7 +748,7 @@ pub fn scene(patch: &Patch, book: &HashMap<String, Ports>, cables: &[CableView])
                 SceneBox { x: b.x, y: b.y, ins: i, outs: o }
             })
             .collect(),
-        cables: cables.iter().map(|c| SceneCable { link: c.link, mid: c.mid, labelled: !c.label.is_empty() }).collect(),
+        cables: cables.iter().filter(|c| c.handle).map(|c| SceneCable { link: c.link, mid: c.mid, labelled: !c.label.is_empty() }).collect(),
         hl: Vec::new(),
     }
 }
@@ -655,7 +774,7 @@ pub fn port_screen(v: &View, b: &SceneBox, kind: usize, input: bool) -> (f32, f3
     (if input { sx } else { sx + BOX_W * v.z }, sy + PORT_Y[kind] * v.z)
 }
 
-/// Where the cross that unplugs a cable sits on screen (a fixed 18 px button).
+/// Where a bundle's handle (the badge that opens its list of links) sits on screen: a fixed 30 x 20 px pill.
 pub fn cross_screen(v: &View, c: &SceneCable) -> (f32, f32) {
     let (x, y) = v.to_screen(c.mid.0, c.mid.1);
     (x, if c.labelled { y + 19.0 } else { y })
@@ -689,7 +808,7 @@ pub fn hit(scene: &Scene, v: &View, sx: f32, sy: f32) -> Hit {
     }
     for c in scene.cables.iter().rev() {
         let (cx, cy) = cross_screen(v, c);
-        if (sx - cx).abs() <= 11.0 && (sy - cy).abs() <= 11.0 {
+        if (sx - cx).abs() <= 17.0 && (sy - cy).abs() <= 13.0 {
             return Hit::Cable(c.link);
         }
     }
@@ -721,6 +840,7 @@ pub enum Act {
     PortDrag { bx: usize, kind: usize, input: bool, sx: f32, sy: f32 },
     /// A pulled cable was let go at world (wx, wy).
     PortDrop { bx: usize, kind: usize, input: bool, wx: f32, wy: f32 },
+    /// A bundle's handle was tapped (the number is one of its links).
     CableTap(usize),
     /// The empty canvas was tapped (not dragged): the selection lets go.
     EmptyTap,
@@ -1402,5 +1522,79 @@ mod selection_and_bus_tests {
         let fx = palette(&b, &cats, &p, &[], "EFFECT");
         assert_eq!(fx.iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), vec!["Clouds", "Quiet"], "a category chip shows only that category and no NEW PATCH");
         assert!(palette(&b, &cats, &p, &["Plaits"], "ALL").iter().all(|r| r.label != "Plaits"), "system apps stay hidden");
+    }
+}
+
+#[cfg(test)]
+mod bundle_tests {
+    use super::*;
+
+    fn three_ways() -> Patch {
+        let mut p = Patch::new("t");
+        p.add_at("A", 0.0, 0.0);
+        p.add_at("B", 400.0, 0.0);
+        p.add_at("C", 400.0, 300.0);
+        p.links.push(Link::Notes { from: "A".into(), to: "B".into() });
+        p.links.push(Link::Audio { from: "A".into(), to: "B".into() });
+        p.links.push(mod_link("A: X1", "B: Pitch"));
+        p.links.push(mod_link("A: Y", "B: Cutoff"));
+        p.links.push(mod_link("A: X1", "C: Pitch"));
+        p
+    }
+
+    #[test]
+    fn links_between_the_same_two_boxes_are_one_bundle_with_one_handle() {
+        let p = three_ways();
+        let raw = cables(&p);
+        assert_eq!(raw.len(), 5);
+        let b = bundle(raw);
+        // Notes, audio and one shared mod strand for A>B, plus A>C.
+        assert_eq!(b.len(), 4, "two mod links to one box share a strand");
+        let ab: Vec<_> = b.iter().filter(|c| c.from == "A" && c.to == "B").collect();
+        assert_eq!(ab.len(), 3);
+        assert_eq!(ab.iter().filter(|c| c.handle).count(), 1, "one handle for the pair");
+        assert!(ab.iter().all(|c| c.bundle_n == 4), "and it counts every link: {:?}", ab.iter().map(|c| c.bundle_n).collect::<Vec<_>>());
+        let ac: Vec<_> = b.iter().filter(|c| c.to == "C").collect();
+        assert!(ac.len() == 1 && ac[0].handle && ac[0].bundle_n == 1, "a lone link still has its handle");
+        let m = ab.iter().find(|c| c.kind == 2).unwrap();
+        assert_eq!(m.links, vec![2, 3]);
+        assert!(m.label.ends_with("+1"), "stacked sources say so: {}", m.label);
+        // Only handles are hit-test targets.
+        let sc = scene(&p, &HashMap::new(), &b);
+        assert_eq!(sc.cables.len(), 2, "one tappable handle per pair");
+    }
+
+    #[test]
+    fn the_list_names_every_link_with_its_ports_and_depth() {
+        let p = three_ways();
+        let b = bundle(cables(&p));
+        let rows = bundle_rows(&p, &b, "A", "B");
+        assert_eq!(rows.iter().map(|r| r.kind).collect::<Vec<_>>(), vec![0, 1, 2, 2], "audio, notes, then modulation");
+        assert_eq!(rows.iter().map(|r| r.link).collect::<Vec<_>>(), vec![1, 0, 2, 3]);
+        assert!(rows[2].text.contains("X1") && rows[2].text.contains("Pitch"), "{}", rows[2].text);
+        assert!(rows[2].sub.ends_with('%'));
+        assert!(bundle_rows(&p, &b, "A", "C").len() == 1 && bundle_rows(&p, &b, "B", "A").is_empty());
+    }
+
+    #[test]
+    fn the_list_stays_inside_the_canvas_wherever_the_handle_is() {
+        for (ax, ay) in [(5.0, 5.0), (380.0, 20.0), (760.0, 320.0), (10.0, 160.0), (400.0, 165.0)] {
+            for rows in [1usize, 3, 9] {
+                let (x, y, w, h) = menu_rect((ax, ay), rows, 764.0, 330.0);
+                assert!(x >= 4.0 && x + w <= 764.0 - 4.0 + 0.01 && y >= 4.0 && y + h <= 330.0 - 4.0 + 0.01, "{ax},{ay},{rows}: {x},{y},{w},{h}");
+                assert!(h <= MENU_HEAD + MENU_MAX_ROWS as f32 * MENU_ROW + 6.0, "long lists scroll instead of growing");
+            }
+        }
+        let (_, y, _, _) = menu_rect((300.0, 40.0), 2, 764.0, 330.0);
+        assert!(y > 40.0, "under the handle when there is room");
+    }
+
+    #[test]
+    fn the_dpad_walks_from_handle_to_handle() {
+        let pts = [(100.0, 100.0), (300.0, 110.0), (110.0, 300.0)];
+        assert_eq!(wire_step(&pts, 0, 1, 0), Some(1));
+        assert_eq!(wire_step(&pts, 0, 0, 1), Some(2));
+        assert_eq!(wire_step(&pts, 1, -1, 0), Some(0));
+        assert_eq!(wire_step(&pts, 0, -1, 0), None, "nothing further that way");
     }
 }

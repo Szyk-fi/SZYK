@@ -409,6 +409,13 @@ slint::slint! {
         in-out property <int> map-bus-wire-focus: 0;
         in-out property <int> map-zoom-focus: 0;
         in-out property <bool> map-selecting: false;
+        // The list behind a wire's handle.
+        in-out property <bool> map-wm-open: false;
+        in-out property <string> map-wm-title: "";
+        in-out property <[PickRow]> map-wm-rows: [];
+        in-out property <int> map-wm-focus: 0;
+        in-out property <length> map-wm-x: 0px; in-out property <length> map-wm-y: 0px; in-out property <length> map-wm-w: 300px; in-out property <length> map-wm-h: 100px;
+        callback map-wire-delete(int); callback map-wire-row-focus(int); callback map-wire-close();
         // What F2 and F3 are on the map right now ("" = nothing).
         in-out property <string> map-f2: "ADD";
         in-out property <string> map-f3: "BUS";
@@ -1294,6 +1301,8 @@ slint::slint! {
                 palette-open: root.map-palette-open; palette-cats: root.map-palette-cats; palette-cat: root.map-palette-cat; palette-rows: root.map-palette-rows; palette-focus: root.map-palette-focus;
                 bus-open: root.map-bus-open; bus-wired: root.map-bus-wired; bus-title: root.map-bus-title; bus-src: root.map-bus-src; bus-tgt: root.map-bus-tgt; bus-wires: root.map-bus-wires;
                 bus-col: root.map-bus-col; bus-src-focus: root.map-bus-src-focus; bus-tgt-focus: root.map-bus-tgt-focus; bus-wire-focus: root.map-bus-wire-focus; zoom-focus: root.map-zoom-focus; selecting: root.map-selecting;
+                wm-open: root.map-wm-open; wm-title: root.map-wm-title; wm-rows: root.map-wm-rows; wm-focus: root.map-wm-focus; wm-x: root.map-wm-x; wm-y: root.map-wm-y; wm-w: root.map-wm-w; wm-h: root.map-wm-h;
+                wire-delete(i) => { root.map-wire-delete(i); } wire-row-focus(i) => { root.map-wire-row-focus(i); } wire-close => { root.map-wire-close(); }
                 palette-cat-picked(i) => { root.map-palette-cat-picked(i); } palette-picked(i) => { root.map-palette-picked(i); } palette-cancel => { root.map-palette-cancel(); }
                 bus-src-tapped(i) => { root.map-bus-src-tapped(i); } bus-tgt-tapped(i) => { root.map-bus-tgt-tapped(i); } bus-wire-tapped(i) => { root.map-bus-wire-tapped(i); }
                 bus-wire-depth(i, d) => { root.map-bus-wire-depth(i, d); } bus-wire-invert(i) => { root.map-bus-wire-invert(i); } bus-wire-remove(i) => { root.map-bus-wire-remove(i); } bus-cancel => { root.map-bus-cancel(); }
@@ -4215,6 +4224,8 @@ enum MapEvent {
     /// A pulled cable let go, or a port tapped: (box, kind, input, world x, world y, pulled).
     LinkDrop(usize, usize, bool, f32, f32, bool),
     CableTap(usize), DeletePatch, Tab(usize), Rename, Kb(usize),
+    /// The list behind a wire's handle: focus a row, delete a row (its link), close.
+    WireRow(usize), WireDelete(usize), WireClose,
     /// F2 (0) and F3 (1) on the map: ADD and BUS, or what the open palette or bus list makes of them.
     F(usize),
     /// The empty canvas was tapped, or the D-pad's cancel: the selection lets go.
@@ -4231,6 +4242,34 @@ enum MapEvent {
 }
 
 enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Invert(usize), Mixer(String, bool) }
+
+/// The list behind a wire's handle: which box pair's bundle and which row is focused.
+#[derive(Clone)]
+struct WireMenu { from: String, to: String, focus: usize }
+
+/// What really flows along one strand (the links of one kind between two boxes), frame to frame.
+/// Idle strands keep their numbers, so nothing is sent to the panel for them.
+#[derive(Clone, Default)]
+struct Flow { phase: f32, glow: f32, speed: f32, dir: f32, dots: i32, strikes: Option<u32>, pulses: Vec<f32> }
+
+fn strand_key(c: &patch_map::CableView) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (&c.from, &c.to, c.kind).hash(&mut h);
+    h.finish()
+}
+
+/// Length of a cable's curve in pixels (eight chords): particles move at pixels per second.
+fn curve_len(e: [f32; 4], z: f32) -> f32 {
+    let mut p = (e[0], e[1]);
+    let mut s = 0.0;
+    for i in 1..=8 {
+        let q = patch_map::point_on_k(e, i as f32 / 8.0, z);
+        s += ((q.0 - p.0).powi(2) + (q.1 - p.1).powi(2)).sqrt();
+        p = q;
+    }
+    s.max(20.0)
+}
 
 /// The Add palette: which category chip is lit and which row the D-pad is on.
 struct Pal { cat: usize, focus: usize }
@@ -4258,7 +4297,14 @@ fn map_cables(patch: &patch::Patch, w: &rig::Wiring, focus: Option<&str>) -> Vec
     if apps::pads::follows_screen(&w.notes) {
         c.extend(patch_map::follow_cable(patch, apps::pads::NAME, focus));
     }
-    c
+    patch_map::bundle(c)
+}
+
+/// Takes one link off the map with the semantics the old cross had: the Pads default cable is
+/// released (and `pads_cut` saved), any other link is unplugged (an effect hands its source back to the Mixer).
+fn delete_link(m: &mut MapUi, tab: usize, li: usize, apps: &mut [(String, Box<dyn app::App>)], w: &rig::Wiring) {
+    if li == patch_map::DEFAULT_LINK { m.book.patches[tab].cut_default_notes(w); } else { m.book.patches[tab].unlink(li, apps, w); }
+    let _ = m.book.save(tab);
 }
 
 /// Where a box's audio goes, as the footer on the map says it: the Mixer, an effect, or nowhere.
@@ -4352,9 +4398,15 @@ struct MapUi {
     fchoice: usize,
     had_choices: bool,
     cable_model: Rc<slint::VecModel<MapCable>>,
-    /// Per link: how far along its cable the pulses are, and the last value seen.
-    pulse: std::collections::HashMap<usize, (f32, f32)>,
+    /// Per strand (see `strand_key`): what flows along it. `mod_last` is each source's last value.
+    flows: std::collections::HashMap<u64, Flow>,
+    mod_last: std::collections::HashMap<String, f32>,
     pulse_at: std::time::Instant,
+    /// Tests step the flow clock by hand (the shell uses the real one).
+    step_dt: Option<f32>,
+    /// The list behind a wire's handle, and the wire the D-pad is on (BACK toggles wire mode).
+    wire_menu: Option<WireMenu>,
+    wire_focus: Option<(String, String)>,
     /// The on-screen keyboard while a name is being typed.
     kb: Option<keyboard::Keyboard>,
     /// The instrument the pads follow while the Pads cable is the default (set by the timer).
@@ -4377,7 +4429,7 @@ impl MapUi {
             book: patch::PatchBook { patches: Vec::new() }, tab: 0, ports: Default::default(), cats: Default::default(), zoom: None, choices: Vec::new(),
             choices_title: String::new(), sel: None, pinned: false, palette: None, bus: None, pending: Vec::new(), status: String::new(), ready: false, dirty: None,
             boxes: Rc::new(slint::VecModel::default()), cables_key: String::new(), rows_key: String::new(), preview: None, fbox: 0, frow: 0, fchoice: 0, had_choices: false,
-            cable_model: Rc::new(slint::VecModel::default()), pulse: Default::default(), pulse_at: std::time::Instant::now(), kb: None, focus: None,
+            cable_model: Rc::new(slint::VecModel::default()), flows: Default::default(), mod_last: Default::default(), pulse_at: std::time::Instant::now(), step_dt: None, wire_menu: None, wire_focus: None, kb: None, focus: None,
             gesture: Default::default(), views: Vec::new(), view_tab: 0, view_init: false, canvas: (764.0, 330.0), t0: std::time::Instant::now(), l1_prev: true, r1_prev: true,
         }
     }
@@ -4516,7 +4568,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
     let nav = if m.kb.is_some() { kb_frame(ui, m, &nav); MapNav { dx: 0, dy: 0, press: false, cancel: false, l1: false, r1: false, fit: false } } else { ui.set_kb_open(false); nav };
     let hide: Vec<String> = roles.manifests.iter().filter(|x| x.category == "system").map(|x| x.name.clone()).collect();
     // The hardware: the D-pad does what a finger does; L1/R1 zoom out/in, a stick click fits everything.
-    if m.kb.is_none() && m.choices.is_empty() && m.choices_title.is_empty() && m.zoom.is_none() && m.palette.is_none() && m.bus.is_none() {
+    if m.kb.is_none() && m.choices.is_empty() && m.choices_title.is_empty() && m.zoom.is_none() && m.palette.is_none() && m.bus.is_none() && m.wire_menu.is_none() {
         if l1_edge { m.pending.push(MapEvent::ZoomStep(-1)); }
         if r1_edge { m.pending.push(MapEvent::ZoomStep(1)); }
         if fit_click { m.pending.push(MapEvent::Fit); }
@@ -4524,7 +4576,16 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
     {
         let tab = m.tab.min(n - 1);
         let choosing = !m.choices.is_empty() || !m.choices_title.is_empty();
-        if choosing {
+        if m.wire_menu.is_some() {
+            // The list behind a wire's handle: up/down move, SELECT (or left, the unplug key) deletes the row, BACK or L1 closes.
+            let cables = map_cables(&m.book.patches[tab], w, m.focus.as_deref());
+            let wm = m.wire_menu.clone().unwrap();
+            let nrows = patch_map::bundle_rows(&m.book.patches[tab], &cables, &wm.from, &wm.to).len();
+            let f = if nrows == 0 { 0 } else if nav.dy != 0 { (wm.focus.min(nrows - 1) as i32 + nav.dy.signum()).rem_euclid(nrows as i32) as usize } else { wm.focus.min(nrows - 1) };
+            m.wire_menu.as_mut().unwrap().focus = f;
+            if nav.cancel || l1_edge { m.pending.push(MapEvent::WireClose); }
+            else if (nav.press || nav.dx < 0) && nrows > 0 { m.pending.push(MapEvent::WireDelete(f)); }
+        } else if choosing {
             if !m.had_choices { m.fchoice = 0; }
             if nav.dy != 0 && !m.choices.is_empty() { m.fchoice = (m.fchoice as i32 + nav.dy.signum()).rem_euclid(m.choices.len() as i32) as usize; }
             if nav.press && !m.choices.is_empty() { let c = m.fchoice.min(m.choices.len() - 1); m.pending.push(MapEvent::Choice(c)); }
@@ -4570,6 +4631,26 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
             if nav.press { let r = m.frow; m.pending.push(MapEvent::Row(r)); }
             else if nav.dx < 0 { let r = m.frow; m.pending.push(MapEvent::RowHold(r)); }
             else if nav.dx > 0 { if let Some(i) = m.book.patches[tab].boxes.iter().position(|b| b.app == app) { m.pending.push(MapEvent::Tap(i)); } }
+        } else if m.wire_focus.is_some() {
+            // Wire mode (BACK toggles it): the arrows walk from handle to handle, SELECT opens the list.
+            let cables = map_cables(&m.book.patches[tab], w, m.focus.as_deref());
+            let hs: Vec<&patch_map::CableView> = cables.iter().filter(|c| c.handle).collect();
+            let pts: Vec<(f32, f32)> = hs.iter().map(|c| (c.mid.0, c.mid.1)).collect();
+            let cur = m.wire_focus.as_ref().and_then(|p| hs.iter().position(|c| c.from == p.0 && c.to == p.1));
+            match cur {
+                None => m.wire_focus = None,
+                Some(ci) => {
+                    if nav.dx != 0 || nav.dy != 0 {
+                        if let Some(j) = patch_map::wire_step(&pts, ci, nav.dx, nav.dy) {
+                            m.wire_focus = Some((hs[j].from.clone(), hs[j].to.clone()));
+                            let (cw, ch) = m.canvas;
+                            m.gesture.view.ensure_visible(hs[j].mid.0 - 75.0, hs[j].mid.1 - 75.0, cw, ch);
+                        }
+                    }
+                    if nav.press { m.pending.push(MapEvent::CableTap(hs[ci].links[0])); }
+                    else if nav.cancel { m.wire_focus = None; }
+                }
+            }
         } else {
             let boxes = m.book.patches[tab].boxes.clone();
             if !boxes.is_empty() {
@@ -4601,7 +4682,14 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                     }
                 }
                 if nav.press { let f = m.fbox; m.pending.push(MapEvent::Select(f)); }
-                else if nav.cancel { m.pending.push(MapEvent::Deselect); }
+                else if nav.cancel && (m.sel.is_some() || m.pinned) { m.pending.push(MapEvent::Deselect); }
+                // With nothing selected BACK walks the wires: the focus goes to a wire of the focused box, else the first one.
+                else if nav.cancel {
+                    let cables = map_cables(&m.book.patches[tab], w, m.focus.as_deref());
+                    let fb = boxes[m.fbox].app.clone();
+                    let pick = cables.iter().filter(|c| c.handle).find(|c| c.from == fb || c.to == fb).or_else(|| cables.iter().find(|c| c.handle));
+                    if let Some(c) = pick { m.wire_focus = Some((c.from.clone(), c.to.clone())); }
+                }
             } else if nav.dx != 0 && n > 1 {
                 m.pending.push(MapEvent::Tab((m.tab as i32 + nav.dx.signum()).rem_euclid(n as i32) as usize));
             }
@@ -4649,11 +4737,11 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                     m.dirty = Some(std::time::Instant::now());
                 }
             }
-            MapEvent::Tab(i) => { if i < n { m.tab = i; m.zoom = None; m.sel = None; m.pinned = false; m.choices.clear(); m.choices_title.clear(); m.status.clear(); } }
+            MapEvent::Tab(i) => { if i < n { m.tab = i; m.wire_menu = None; m.wire_focus = None; m.zoom = None; m.sel = None; m.pinned = false; m.choices.clear(); m.choices_title.clear(); m.status.clear(); } }
             MapEvent::Deselect => { m.sel = None; m.pinned = false; }
             MapEvent::Close => { m.palette = None; m.bus = None; }
             MapEvent::F(k) => {
-                if m.kb.is_some() || !m.choices.is_empty() || !m.choices_title.is_empty() || m.palette.is_some() {
+                if m.kb.is_some() || !m.choices.is_empty() || !m.choices_title.is_empty() || m.palette.is_some() || m.wire_menu.is_some() {
                 } else if let Some(wired) = m.bus.as_ref().map(|b| b.wired) {
                     if k == 0 && wired { m.bus.as_mut().unwrap().wired = false; }
                     else if k == 0 {
@@ -4782,9 +4870,26 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                     }
                 }
             }
+            // The handle opens the list of every link on that wire.
             MapEvent::CableTap(li) => {
-                if li == patch_map::DEFAULT_LINK { m.book.patches[tab].cut_default_notes(w); } else { m.book.patches[tab].unlink(li, apps, w); }
-                let _ = m.book.save(tab);
+                let cables = map_cables(&m.book.patches[tab], w, m.focus.as_deref());
+                if let Some(c) = cables.iter().find(|c| c.links.contains(&li)) {
+                    m.wire_menu = Some(WireMenu { from: c.from.clone(), to: c.to.clone(), focus: 0 });
+                    m.gesture.cancel();
+                }
+            }
+            MapEvent::WireRow(i) => { if let Some(wm) = m.wire_menu.as_mut() { wm.focus = i; } }
+            MapEvent::WireClose => { m.wire_menu = None; }
+            MapEvent::WireDelete(i) => {
+                if let Some(wm) = m.wire_menu.clone() {
+                    let cables = map_cables(&m.book.patches[tab], w, m.focus.as_deref());
+                    let rows = patch_map::bundle_rows(&m.book.patches[tab], &cables, &wm.from, &wm.to);
+                    if let Some(r) = rows.get(i) {
+                        delete_link(m, tab, r.link, apps, w);
+                        m.status = format!("Unplugged {}.", r.text);
+                        if let Some(wm) = m.wire_menu.as_mut() { wm.focus = i.min(rows.len().saturating_sub(2)); }
+                    }
+                }
             }
             MapEvent::DeletePatch => {
                 let name = m.book.patches[tab].name.clone();
@@ -4967,44 +5072,111 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         }
     }
     let cables: Vec<patch_map::CableView> = map_cables(patch, w, m.focus.as_deref()).iter().map(|c| c.on_screen(&view)).collect();
-    // Pulses ride each cable at the speed of what really flows through it:
-    // audio at its level, notes while the target plays, a mod cable at how
-    // fast its source value is moving. Still signal, no pulse.
+    // What flows along each strand is what really flows through it: audio at its mixer level (a
+    // stream whose brightness follows the level), notes as one pulse per note-on that reaches the
+    // target, modulation as a stream while its source moves (faster when it moves faster, backwards
+    // when the value is negative or the link inverted, brighter with the value). Still signal: a
+    // still, dim cable and nothing sent to the panel.
     let now = std::time::Instant::now();
-    let dt = now.duration_since(m.pulse_at).as_secs_f32().min(0.2);
+    let dt = m.step_dt.unwrap_or_else(|| now.duration_since(m.pulse_at).as_secs_f32().min(0.2));
     m.pulse_at = now;
-    let mut flows: Vec<(f32, f32)> = Vec::with_capacity(cables.len());
-    for c in &cables {
-        let Some(l) = patch.links.get(c.link) else { flows.push((0.0, 0.0)); continue };
-        let entry = m.pulse.entry(c.link).or_insert((0.0, 0.0));
-        let (rate, glow) = match l {
-            patch::Link::Audio { from, .. } => {
-                let lvl = rig::mixer_index(&w.mixer, from).and_then(|i| w.mixer.level(i)).map_or(0.0, |a| a.get());
-                if lvl > 0.003 { (1.0, (lvl * 8.0).clamp(0.35, 1.0)) } else { (0.0, 0.0) }
-            }
-            patch::Link::Notes { to, .. } => {
-                let busy = w.notes.instrument_index(to).and_then(|i| w.notes.inbox(i)).is_some_and(|b| b.busy());
-                if busy { (0.6, 1.0) } else { (0.0, 0.0) }
-            }
-            patch::Link::Mod { source, .. } => {
-                let v = w.modbus.source_index(source).map_or(0.0, |i| w.modbus.peek_source(i));
-                let speed = if dt > 0.0 { (v - entry.1).abs() / dt } else { 0.0 };
-                entry.1 = v;
-                let r = (speed * 4.0).clamp(0.0, 3.0);
-                if r > 0.05 { (0.3 + r, 1.0) } else { (0.0, 0.0) }
-            }
-        };
-        entry.0 = (entry.0 + rate * dt).fract();
-        flows.push((entry.0, glow));
+    // Each modulation source once per frame: its value and how fast it is moving.
+    let mut srcs: std::collections::HashMap<&str, (f32, f32)> = std::collections::HashMap::new();
+    for l in &patch.links {
+        if let patch::Link::Mod { source, .. } = l {
+            if srcs.contains_key(source.as_str()) { continue; }
+            let v = w.modbus.source_index(source).map_or(0.0, |i| w.modbus.peek_source(i));
+            let last = match m.mod_last.get_mut(source) { Some(x) => std::mem::replace(x, v), None => { m.mod_last.insert(source.clone(), v); v } };
+            srcs.insert(source.as_str(), (v, if dt > 0.0 { (v - last).abs() / dt } else { 0.0 }));
+        }
     }
-    let want: Vec<MapCable> = cables.iter().zip(&flows).map(|(c, (ph, glow))| {
-        let at = |k: f32| patch_map::point_on_k(c.ends, (ph + k).fract(), view.z);
-        let (a, b, d) = (at(0.0), at(1.0 / 3.0), at(2.0 / 3.0));
+    let zs = view.z.clamp(0.6, 1.5);
+    let mut want: Vec<MapCable> = Vec::with_capacity(cables.len());
+    for c in &cables {
+        let len = curve_len(c.ends, view.z);
+        let fl = m.flows.entry(strand_key(c)).or_default();
+        if c.kind == 1 {
+            // Notes: one pulse per note-on that reached the target's inbox.
+            let strikes = w.notes.instrument_index(&c.to).and_then(|i| w.notes.inbox(i)).map(|b| b.strike_total());
+            if let Some(t) = strikes {
+                if let Some(prev) = fl.strikes {
+                    for _ in 0..t.wrapping_sub(prev).min(3) {
+                        if fl.pulses.len() >= 3 { fl.pulses.remove(0); }
+                        fl.pulses.push(0.0);
+                    }
+                }
+                fl.strikes = Some(t);
+            }
+            let step = 260.0 * zs * dt / len;
+            for p in fl.pulses.iter_mut() { *p += step; }
+            fl.pulses.retain(|p| *p < 1.0);
+            let target = if fl.pulses.is_empty() { 0.0 } else { 1.0 };
+            fl.glow = if target >= fl.glow { target } else { (fl.glow - dt * 2.5).max(0.0) };
+        } else {
+            // Audio and modulation: the most active link of the strand sets the stream.
+            let mut best: Option<(f32, f32, f32, i32)> = None;
+            for &li in &c.links {
+                let cand = match patch.links.get(li) {
+                    Some(patch::Link::Audio { from, .. }) => {
+                        let lvl = rig::mixer_index(&w.mixer, from).and_then(|i| w.mixer.level(i)).map_or(0.0, |a| a.get());
+                        if lvl > 0.003 { let g = (lvl * 8.0).clamp(0.35, 1.0); Some((g, 70.0 + 50.0 * g, 1.0, 3 + (g * 2.0).round() as i32)) } else { None }
+                    }
+                    Some(patch::Link::Mod { source, invert, .. }) => {
+                        let (v, rate) = srcs.get(source.as_str()).copied().unwrap_or((0.0, 0.0));
+                        let r = (rate * 4.0).clamp(0.0, 3.0);
+                        if r > 0.05 { Some((0.4 + 0.6 * v.abs().min(1.0), 40.0 + 40.0 * r, if (v < 0.0) != *invert { -1.0 } else { 1.0 }, 3 + (r > 1.5) as i32)) } else { None }
+                    }
+                    _ => None,
+                };
+                if let Some(cd) = cand { if best.map_or(true, |b| cd.0 > b.0) { best = Some(cd); } }
+            }
+            let target = best.map_or(0.0, |b| b.0);
+            if let Some((_, sp, dir, dots)) = best { fl.speed = sp * zs; fl.dir = dir; fl.dots = dots; }
+            fl.glow = if target >= fl.glow { target } else { (fl.glow - dt * 2.5).max(0.0) };
+            if fl.glow > 0.02 { fl.phase = (fl.phase + fl.dir * fl.speed * dt / len).rem_euclid(1.0); }
+        }
+        let live = fl.glow > 0.02;
+        let pl = |k: usize| fl.pulses.get(k).copied().unwrap_or(-1.0);
         // With a box selected, cables that do not touch it step back.
-        let faded = m.sel.as_ref().is_some_and(|s| patch.links.get(c.link).is_some_and(|l| l.from_app() != *s && l.to_app() != *s));
-        MapCable { path: c.path.as_str().into(), kind: c.kind, label: c.label.as_str().into(), mx: c.mid.0, my: c.mid.1, link: c.link as i32,
-            p1x: a.0, p1y: a.1, p2x: b.0, p2y: b.1, p3x: d.0, p3y: d.1, glow: *glow, dim: c.dim, faded }
-    }).collect();
+        let faded = m.sel.as_ref().is_some_and(|s| c.from != *s && c.to != *s);
+        let hdx = ((c.ends[2] - c.ends[0]).abs() * 0.5).max(40.0 * view.z);
+        want.push(MapCable { path: c.path.as_str().into(), kind: c.kind, label: c.label.as_str().into(), mx: c.mid.0, my: c.mid.1, link: c.link as i32,
+            ax: c.ends[0], ay: c.ends[1], bx: c.ends[2], by: c.ends[3], hdx, len,
+            mode: if !live { 0 } else if c.kind == 1 { 2 } else { 1 }, phase: fl.phase, dir: if fl.dir == 0.0 { 1.0 } else { fl.dir }, dots: fl.dots.max(0),
+            e1: pl(0), e2: pl(1), e3: pl(2), glow: if live { fl.glow } else { 0.0 }, dim: c.dim, faded,
+            handle: c.handle, n: c.bundle_n as i32, hfocus: c.handle && m.wire_focus.as_ref().is_some_and(|p| p.0 == c.from && p.1 == c.to) });
+    }
+    // Strands that left the map stop being tracked.
+    if m.flows.len() > cables.len() + 8 {
+        let keep: std::collections::HashSet<u64> = cables.iter().map(strand_key).collect();
+        m.flows.retain(|k, _| keep.contains(k));
+    }
+    // The wire focus (D-pad) and the list stay only while their wire exists.
+    if m.wire_focus.as_ref().is_some_and(|p| !cables.iter().any(|c| c.handle && c.from == p.0 && c.to == p.1)) { m.wire_focus = None; }
+    match m.wire_menu.clone() {
+        Some(wm) => {
+            let rows = patch_map::bundle_rows(patch, &cables, &wm.from, &wm.to);
+            let handle = cables.iter().find(|c| c.handle && c.from == wm.from && c.to == wm.to);
+            match (rows.is_empty(), handle) {
+                (false, Some(h)) => {
+                    let anchor = (h.mid.0, h.mid.1 + if h.label.is_empty() { 0.0 } else { 19.0 });
+                    let (cw, ch) = m.canvas;
+                    let (x, y, mw, mh) = patch_map::menu_rect(anchor, rows.len(), cw, ch);
+                    let focus = wm.focus.min(rows.len() - 1);
+                    ui.set_map_wm_open(true);
+                    ui.set_map_wm_title(format!("{} \u{2192} {} \u{B7} {} LINK{}", wm.from.to_uppercase(), wm.to.to_uppercase(), rows.len(), if rows.len() == 1 { "" } else { "S" }).into());
+                    let pr: Vec<PickRow> = rows.iter().map(|r| PickRow { text: r.text.as_str().into(), sub: r.sub.as_str().into(), on: false, kind: r.kind }).collect();
+                    set_model!(ui, get_map_wm_rows, set_map_wm_rows, pr);
+                    ui.set_map_wm_focus(focus as i32);
+                    ui.set_map_wm_x(x); ui.set_map_wm_y(y); ui.set_map_wm_w(mw); ui.set_map_wm_h(mh);
+                    if let Some(w2) = m.wire_menu.as_mut() { w2.focus = focus; }
+                }
+                // The last link on the wire went: the wire, and its list, are gone.
+                _ => { m.wire_menu = None; ui.set_map_wm_open(false); }
+            }
+        }
+        None => ui.set_map_wm_open(false),
+    }
     if m.cable_model.row_count() != want.len() {
         m.cable_model.set_vec(want);
     } else {
@@ -5090,12 +5262,15 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
     ui.set_map_preview(m.preview.as_ref().map(|p| p.0.as_str()).unwrap_or("").into());
     ui.set_map_preview_kind(m.preview.as_ref().map(|p| p.1).unwrap_or(0));
     ui.set_map_choice_focus(if m.choices.is_empty() { -1 } else { m.fchoice.min(m.choices.len() - 1) as i32 });
-    ui.set_hint_text(if !m.choices.is_empty() { "\u{2191}\u{2193} CHOOSE \u{B7} SELECT PICK \u{B7} \u{25C0} CANCEL" }
+    ui.set_hint_text(if m.wire_menu.is_some() { "\u{2191}\u{2193} LINK \u{B7} SELECT UNPLUG IT \u{B7} BACK CLOSE" }
+        else if m.wire_focus.is_some() && m.choices.is_empty() { "ARROWS WIRE \u{B7} SELECT OPEN ITS LINKS \u{B7} BACK BOXES" }
+        else if !m.choices.is_empty() { "\u{2191}\u{2193} CHOOSE \u{B7} SELECT PICK \u{B7} \u{25C0} CANCEL" }
         else if m.palette.is_some() { "\u{2191}\u{2193} APP \u{B7} \u{25C0}\u{25B6} CATEGORY \u{B7} SELECT ADD \u{B7} HOME BACK" }
         else if m.bus.as_ref().is_some_and(|b| b.wired) { "\u{2191}\u{2193} CABLE \u{B7} \u{25C0}\u{25B6} DEPTH \u{B7} SELECT INVERT \u{B7} L1+SELECT REMOVE \u{B7} HOME BACK" }
         else if m.bus.is_some() { "\u{2191}\u{2193} MOVE \u{B7} \u{25C0}\u{25B6} OTHER LIST \u{B7} SELECT TICK \u{B7} L1+SELECT CLEAR \u{B7} HOME BACK" }
         else if m.pinned && m.zoom.is_none() { "ARROWS MOVE \u{B7} SELECT CONNECT HERE \u{B7} L1+SELECT LET GO \u{B7} EDGE: NEXT PATCH" }
         else if m.zoom.is_some() { "\u{2191}\u{2193} PORT \u{B7} SELECT PLUG \u{B7} \u{25C0} UNPLUG \u{B7} \u{25B6} OPEN APP \u{B7} HOME BACK" }
+        else if !cables.is_empty() { "ARROWS MOVE \u{B7} SELECT PORTS \u{B7} BACK WIRES \u{B7} L1 R1 ZOOM \u{B7} EDGE: NEXT PATCH" }
         else { "ARROWS MOVE \u{B7} SELECT PORTS \u{B7} L1 R1 ZOOM \u{B7} STICK CLICK FIT \u{B7} EDGE: NEXT PATCH" }.into());
 }
 
@@ -5127,6 +5302,9 @@ fn wire_map(ui: &LiveHomeScreen, mapui: &Rc<RefCell<MapUi>>) {
     let m = Rc::clone(mapui); ui.on_map_row_held(move |i| m.borrow_mut().pending.push(MapEvent::RowHold(i.max(0) as usize)));
     let m = Rc::clone(mapui); ui.on_map_choice_picked(move |i| m.borrow_mut().pending.push(MapEvent::Choice(i.max(0) as usize)));
     let m = Rc::clone(mapui); ui.on_map_choices_cancel(move || m.borrow_mut().pending.push(MapEvent::Cancel));
+    let m = Rc::clone(mapui); ui.on_map_wire_delete(move |i| m.borrow_mut().pending.push(MapEvent::WireDelete(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_wire_row_focus(move |i| m.borrow_mut().pending.push(MapEvent::WireRow(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_wire_close(move || m.borrow_mut().pending.push(MapEvent::WireClose));
 }
 
 impl Play {

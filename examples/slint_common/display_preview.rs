@@ -300,10 +300,12 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     ui.set_play_view(5);
     ui.set_map_tabs(strings(vec!["Drift","Pulse"])); ui.set_map_tab_sel(0);
     let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,focus:false,ins:i,outs:o,sub:sub.into(),route:"".into(),route_kind:0,hl_in:0,hl_out:0,dim:false,mods:0};
+    // A cable as the shell sends it: the curve ends, and what flows (mode 1 stream / 2 note pulses / 0 idle).
+    let mc=|path:&str,kind:i32,label:&str,mid:(f32,f32),link:i32,e:[f32;4],mode:i32,phase:f32,glow:f32,dim:bool| MapCable{path:path.into(),kind,label:label.into(),mx:mid.0,my:mid.1,link,ax:e[0],ay:e[1],bx:e[2],by:e[3],hdx:((e[2]-e[0]).abs()*0.5).max(40.),len:(e[2]-e[0]).abs()*1.05+(e[3]-e[1]).abs(),mode,phase,dir:1.,dots:4,e1:-1.,e2:-1.,e3:-1.,glow,dim,faded:false,handle:true,n:1,hfocus:false};
     ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Marbles",30.,30.,false,4,7,"SEQUENCER"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());
     ui.set_map_cables(Rc::new(slint::VecModel::from(vec![
-        MapCable{path:"M 180.0 138.0 C 230.0 138.0 230.0 128.0 280.0 128.0".into(),kind:2,label:"X1".into(),mx:230.,my:133.,link:0,p1x:200.,p1y:136.,p2x:230.,p2y:133.,p3x:260.,p3y:130.,glow:1.,dim:false,faded:false},
-        MapCable{path:"M 430.0 60.0 C 475.0 60.0 475.0 100.0 520.0 100.0".into(),kind:0,label:"".into(),mx:475.,my:80.,link:1,p1x:450.,p1y:60.,p2x:475.,p2y:80.,p3x:500.,p3y:98.,glow:0.,dim:false,faded:false},
+        mc("M 180.0 138.0 C 230.0 138.0 230.0 128.0 280.0 128.0",2,"X1",(230.,133.),0,[180.,138.,280.,128.],1,0.3,1.,false),
+        mc("M 430.0 60.0 C 475.0 60.0 475.0 100.0 520.0 100.0",0,"",(475.,80.),1,[430.,60.,520.,100.],0,0.,0.,false),
     ])).into());
     let tabp=Rc::new(std::cell::Cell::new(-1)); let sink=tabp.clone(); ui.on_map_tab_picked(move |i| sink.set(i));
     draw(); save(window,directory,"patch-map",800,480);
@@ -311,8 +313,8 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     let original_boxes=ui.get_map_boxes(); let original_cables=ui.get_map_cables();
     ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Pads",30.,40.,false,0,23,"CV"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());
     ui.set_map_cables(Rc::new(slint::VecModel::from(vec![
-        MapCable{path:"M 180.0 114.0 C 230.0 114.0 230.0 94.0 280.0 94.0".into(),kind:1,label:"".into(),mx:230.,my:104.,link:100000,p1x:200.,p1y:112.,p2x:230.,p2y:104.,p3x:260.,p3y:96.,glow:0.,dim:true,faded:false},
-        MapCable{path:"M 430.0 60.0 C 475.0 60.0 475.0 100.0 520.0 100.0".into(),kind:0,label:"".into(),mx:475.,my:80.,link:1,p1x:450.,p1y:60.,p2x:475.,p2y:80.,p3x:500.,p3y:98.,glow:0.,dim:false,faded:false},
+        mc("M 180.0 114.0 C 230.0 114.0 230.0 94.0 280.0 94.0",1,"",(230.,104.),100000,[180.,114.,280.,94.],0,0.,0.,true),
+        mc("M 430.0 60.0 C 475.0 60.0 475.0 100.0 520.0 100.0",0,"",(475.,80.),1,[430.,60.,520.,100.],0,0.,0.,false),
     ])).into());
     draw(); save(window,directory,"patch-pads",800,480);
     ui.set_map_boxes(original_boxes); ui.set_map_cables(original_cables);
@@ -1255,6 +1257,165 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     assert!(!m.borrow().bus.as_ref().unwrap().wired);
     tap(100., 460.);
     assert!(m.borrow().bus.is_none() && !ui.get_map_bus_open(), "BACK closes the bus list");
+    // --- Wires: ONE bundle per pair of boxes; its handle opens a list with a trash can for each link.
+    {
+        { let mut mm = m.borrow_mut(); mm.sel = None; mm.pinned = false; mm.zoom = None; mm.step_dt = Some(1.0 / 60.0); mm.pending.push(MapEvent::Fit); }
+        frame(); frame();
+        let cabs = || -> Vec<MapCable> { ui.get_map_cables().iter().collect() };
+        let pair_links = |a: &str, b: &str| -> usize { m.borrow().book.patches[0].links.iter().filter(|l| l.from_app() == a && l.to_app() == b).count() };
+        // Stack what a bundle is for: several modulation links between the same two boxes, besides the notes.
+        for (src, dst) in [("Marbles: X1", "Plaits: Harmonics"), ("Marbles: Y", "Plaits: Harmonics"), ("Marbles: X1", "Plaits: Timbre")] {
+            let have = m.borrow().book.patches[0].links.iter().any(|l| matches!(l, patch::Link::Mod { source, target, .. } if source == src && target == dst));
+            if !have { let mut mm = m.borrow_mut(); let mut ap = apps.borrow_mut(); plug(&mut mm, 0, patch_map::mod_link(src, dst), &roles, &mut ap[..], &wiring); }
+        }
+        frame(); frame();
+        let n_mp = pair_links("Marbles", "Plaits");
+        assert!(n_mp >= 3, "Marbles reaches Plaits by notes and several modulation links: {n_mp}");
+        let distinct = { let mm = m.borrow(); let mut v: Vec<(String, String)> = mm.book.patches[0].links.iter().map(|l| (l.from_app(), l.to_app())).collect(); v.sort(); v.dedup(); v.len() };
+        let handles: Vec<MapCable> = cabs().into_iter().filter(|c| c.handle).collect();
+        assert_eq!(handles.len(), distinct, "one handle per pair of boxes, not one per link");
+        assert!(cabs().len() > handles.len(), "different kinds keep their own strands (they run port to port)");
+        assert_eq!(handles.iter().map(|c| c.n).max().unwrap() as usize, n_mp, "the handle counts every link of its bundle");
+        let handle_xy = |from: &str, to: &str| -> (f32, f32) {
+            let p = m.borrow().book.patches[0].clone();
+            let c = cabs().into_iter().find(|c| c.handle && p.links.get(c.link as usize).is_some_and(|l| l.from_app() == from && l.to_app() == to)).unwrap_or_else(|| panic!("a handle for {from} > {to}"));
+            win(c.mx, c.my + if c.label.is_empty() { 0.0 } else { 19.0 })
+        };
+        let rows_of = |a: &str, b: &str| -> Vec<patch_map::BundleRow> { let p = m.borrow().book.patches[0].clone(); patch_map::bundle_rows(&p, &patch_map::bundle(patch_map::cables(&p)), a, b) };
+        // Tap the handle: the list opens, one row per link, each at least 36 px tall.
+        let (hx, hy) = handle_xy("Marbles", "Plaits");
+        tap(hx, hy);
+        assert!(m.borrow().wire_menu.is_some() && ui.get_map_wm_open(), "tapping a handle opens its list");
+        assert_eq!(ui.get_map_wm_rows().row_count(), n_mp, "one row per link");
+        hints_ok("wire list");
+        draw_and_save(window, directory, "patch-wire-menu");
+        let (mx, my, mw, mh) = (ui.get_map_wm_x(), ui.get_map_wm_y(), ui.get_map_wm_w(), ui.get_map_wm_h());
+        assert!(mx >= 0. && my >= 0. && mx + mw <= m.borrow().canvas.0 && my + mh <= m.borrow().canvas.1, "the list is inside the canvas");
+        let trash = |k: usize| win(mx + mw - 4. - 22., my + 30. + 38. * k as f32 + 18.);
+        // A trash can unplugs ITS link only; the others stay and the list stays open.
+        let before = m.borrow().book.patches[0].links.clone();
+        let rows = rows_of("Marbles", "Plaits");
+        assert_eq!(rows.iter().map(|r| r.kind).collect::<Vec<_>>(), { let mut k: Vec<i32> = rows.iter().map(|r| r.kind).collect(); k.sort(); k }, "rows are grouped audio, notes, modulation");
+        let k = 1usize;
+        let gone = rows[k].link;
+        let (tx, ty) = trash(k);
+        tap(tx, ty);
+        let mut expect = before.clone(); expect.remove(gone);
+        assert_eq!(m.borrow().book.patches[0].links, expect, "only the link on that row was removed");
+        assert!(m.borrow().wire_menu.is_some() && ui.get_map_wm_rows().row_count() == n_mp - 1, "the list stays open with one row fewer");
+        // Tap away closes it and removes nothing.
+        let (ex, ey) = win(700., 20.);
+        tap(ex, ey);
+        assert!(m.borrow().wire_menu.is_none() && !ui.get_map_wm_open(), "a tap anywhere else closes the list");
+        assert_eq!(m.borrow().book.patches[0].links, expect, "and deletes nothing");
+        // BACK (also Esc) and L1 close it as well.
+        let (hx, hy) = handle_xy("Marbles", "Plaits");
+        tap(hx, hy); assert!(m.borrow().wire_menu.is_some());
+        frame_nav(MapNav { cancel: true, ..idle });
+        assert!(m.borrow().wire_menu.is_none(), "BACK closes the list");
+        let (hx, hy) = handle_xy("Marbles", "Plaits");
+        tap(hx, hy); assert!(m.borrow().wire_menu.is_some());
+        frame_nav(MapNav { l1: true, ..idle });
+        assert!(m.borrow().wire_menu.is_none(), "L1 closes the list");
+        frame(); frame();
+        m.borrow_mut().pending.push(MapEvent::Fit); frame();
+        // Hardware: BACK walks the wires, SELECT opens the list, up/down move, SELECT unplugs, BACK closes.
+        { let mut mm = m.borrow_mut(); mm.sel = None; mm.pinned = false; }
+        frame_nav(MapNav { cancel: true, ..idle });
+        assert!(m.borrow().wire_focus.is_some() && m.borrow().wire_menu.is_none(), "BACK with nothing selected puts the focus on a wire");
+        assert!(ui.get_map_cables().iter().any(|c| c.hfocus), "the focused handle is drawn lit");
+        hints_ok("wire focus");
+        frame_nav(MapNav { press: true, ..idle });
+        assert!(m.borrow().wire_menu.is_some(), "SELECT opens its list");
+        let wm = m.borrow().wire_menu.clone().unwrap();
+        let (a, b) = (wm.from.clone(), wm.to.clone());
+        let n0 = rows_of(&a, &b).len();
+        assert!(n0 >= 2, "{a} > {b} has several links left: {n0}");
+        frame_nav(MapNav { dy: 1, ..idle });
+        assert_eq!(m.borrow().wire_menu.as_ref().unwrap().focus, 1, "down moves to the next row");
+        let want = rows_of(&a, &b)[1].link;
+        let before = m.borrow().book.patches[0].links.clone();
+        frame_nav(MapNav { press: true, ..idle });
+        let mut expect = before.clone(); expect.remove(want);
+        assert_eq!(m.borrow().book.patches[0].links, expect, "SELECT unplugs the focused row's link");
+        frame_nav(MapNav { cancel: true, ..idle });
+        assert!(m.borrow().wire_menu.is_none() && m.borrow().wire_focus.is_some(), "BACK closes the list, the wire keeps the focus");
+        frame_nav(MapNav { cancel: true, ..idle });
+        assert!(m.borrow().wire_focus.is_none(), "BACK again returns to the boxes");
+        // A wire with ONE link has the same handle and list.
+        {
+            let mut mm = m.borrow_mut(); let mut ap = apps.borrow_mut();
+            plug(&mut mm, 0, patch::Link::Audio { from: "Plaits".into(), to: "Clouds".into() }, &roles, &mut ap[..], &wiring);
+        }
+        frame(); frame();
+        assert_eq!(pair_links("Plaits", "Clouds"), 1, "an audio cable Plaits > Clouds (status {:?})", m.borrow().status);
+        let (hx, hy) = handle_xy("Plaits", "Clouds");
+        tap(hx, hy);
+        assert!(m.borrow().wire_menu.is_some() && ui.get_map_wm_rows().row_count() == 1, "a single link opens a list of one");
+        let (mx, my, mw) = (ui.get_map_wm_x(), ui.get_map_wm_y(), ui.get_map_wm_w());
+        let (tx, ty) = win(mx + mw - 26., my + 30. + 18.);
+        tap(tx, ty);
+        assert_eq!(pair_links("Plaits", "Clouds"), 0, "its trash can unplugs it");
+        assert!(m.borrow().wire_menu.is_none() && !ui.get_map_wm_open(), "and with no link left the wire and its list are gone");
+
+        // --- Animated signals: real activity only. Idle is still and dim; activity flows.
+        // Lay the boxes out left to right so the cables have some length to flow along.
+        { let mut mm = m.borrow_mut(); let p = &mut mm.book.patches[0]; p.move_box("Marbles", 0.0, 40.0); p.move_box("Plaits", 330.0, 20.0); p.move_box("Clouds", 330.0, 220.0); mm.pending.push(MapEvent::Fit); }
+        frame(); frame();
+        let inbox = notes.instrument_index("Plaits").expect("Plaits has a note inbox");
+        let modrow = || cabs().into_iter().find(|c| c.kind == 2).expect("a modulation strand");
+        let noterow = || cabs().into_iter().find(|c| c.kind == 1).expect("a notes strand");
+        let sources: Vec<usize> = { let mm = m.borrow(); mm.book.patches[0].links.iter().filter_map(|l| match l { patch::Link::Mod { source, .. } => modbus.source_index(source), _ => None }).collect() };
+        assert!(!sources.is_empty());
+        let drive = |v: f32| { for &s in &sources { modbus.set_source(s, v); } };
+        for _ in 0..60 { drive(0.5); frame(); }
+        let (s0, nr0) = (modrow(), noterow());
+        for _ in 0..6 { frame(); }
+        let (s1, nr1) = (modrow(), noterow());
+        assert!(s0.mode == 0 && s0.glow == 0.0 && s0.phase == s1.phase && s0 == s1, "a modulation cable whose source holds still is static and dim");
+        assert!(nr0.mode == 0 && nr0.e1 < 0.0 && nr0 == nr1, "a notes cable with no notes is static and dim");
+        // Modulation: moving source -> a stream whose phase advances every frame.
+        let mut phases = vec![];
+        for i in 0..14 { drive(0.05 + 0.06 * i as f32); if i == 9 { notes.inbox(inbox).unwrap().note_on(62, 100); } frame(); phases.push(modrow()); }
+        let last = phases.last().unwrap().clone();
+        assert!(last.mode == 1 && last.glow > 0.4 && last.dots >= 3, "a moving source flows: mode {} glow {}", last.mode, last.glow);
+        assert!(last.dir == 1.0, "a rising positive value flows output to input");
+        for w2 in phases.windows(2).skip(1) { assert_ne!(w2[0].phase, w2[1].phase, "the phase advances over the frames"); }
+        draw_and_save(window, directory, "patch-flow");
+        // A negative value runs the other way.
+        let mut ph = vec![];
+        for i in 0..6 { drive(-0.1 - 0.06 * i as f32); frame(); ph.push(modrow()); }
+        assert!(ph.last().unwrap().dir == -1.0, "a negative value flows back from the input");
+        let (p0, p1) = (ph[4].phase, ph[5].phase);
+        assert!((p1 - p0).rem_euclid(1.0) > 0.5, "and the phase moves backwards: {p0} -> {p1}");
+        // Brightness follows the value.
+        for i in 0..40 { drive(0.9 + 0.002 * (i % 2) as f32); frame(); }
+        let hi = modrow().glow;
+        for i in 0..40 { drive(0.1 + 0.002 * (i % 2) as f32); frame(); }
+        let lo = modrow().glow;
+        assert!(hi > lo + 0.25, "a stronger value is brighter: {hi} vs {lo}");
+        // And it comes to rest again.
+        for _ in 0..80 { drive(0.3); frame(); }
+        let (r0, r1) = (modrow(), { for _ in 0..6 { frame(); } modrow() });
+        assert!(r0.mode == 0 && r0 == r1, "when the source stops the cable is still and dim again");
+        // Notes: one discrete pulse per note-on, travelling output to input, then gone.
+        for _ in 0..90 { frame(); }
+        notes.inbox(inbox).unwrap().note_on(60, 100); frame();
+        let n1 = noterow();
+        assert!(n1.mode == 2 && n1.e1 >= 0.0 && n1.glow > 0.9, "a note-on sends a pulse: mode {} e1 {}", n1.mode, n1.e1);
+        frame(); frame();
+        assert!(noterow().e1 > n1.e1, "the pulse travels toward the input");
+        notes.inbox(inbox).unwrap().note_off(60);
+        notes.inbox(inbox).unwrap().note_on(64, 100); frame(); frame();
+        assert!(noterow().e2 >= 0.0, "a second note is a second pulse");
+        for _ in 0..180 { frame(); }
+        let n2 = noterow();
+        assert!(n2.mode == 0 && n2.e1 < 0.0, "pulses arrive and the cable rests");
+        notes.inbox(inbox).unwrap().note_off(64);
+        // Many cables stay cheap: all the strands of this patch are driven for a frame burst.
+        m.borrow_mut().step_dt = None;
+        m.borrow_mut().pending.push(MapEvent::Fit); frame();
+    }
     // --- Hardware: the D-pad selects (the focused box lights up), SELECT pins and opens its ports, and on another box connects.
     m.borrow_mut().sel = None; m.borrow_mut().pinned = false; m.borrow_mut().zoom = None; frame();
     frame_nav(MapNav { dx: 1, ..idle });
@@ -1279,5 +1440,5 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     for x in (300..790).step_by(6) { tap(off.0 + x as f32 - 20., panel_y + 18.); if m.borrow().kb.is_some() { named = true; break; } }
     assert!(named, "NAME (top strip) opens the keyboard");
     m.borrow_mut().kb = None; frame();
-    println!("Map workflow passed: empty start, ADD palette, selection highlight, tap-to-connect, stacked sources, bus list (touch and D-pad), new/delete patch");
+    println!("Map workflow passed: empty start, ADD palette, selection highlight, tap-to-connect, stacked sources, bundled wires and their link list (touch and D-pad), animated signals, bus list (touch and D-pad), new/delete patch");
 }

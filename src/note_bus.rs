@@ -87,6 +87,12 @@ impl NoteInbox {
         self.last_use.store(now_ms(), Ordering::Relaxed);
     }
 
+    /// How many note-ons this inbox has had (wrapping): the Patch map shows a pulse on a Notes
+    /// cable for each one. Read-only; the audio thread is not touched.
+    pub fn strike_total(&self) -> u32 {
+        self.notes.iter().fold(0u32, |a, n| a.wrapping_add(n.load(Ordering::Relaxed) >> 16))
+    }
+
     /// Any note held right now.
     pub fn any_held(&self) -> bool {
         self.notes.iter().any(|n| n.load(Ordering::Relaxed) & 0xff != 0)
