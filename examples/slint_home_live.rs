@@ -260,7 +260,7 @@ slint::slint! {
     import { SettingsPanel } from "slint_common/settings_panel.slint";
     import { LauncherPanel } from "slint_common/launcher_panel.slint";
     import { HomeTiles } from "slint_common/home_tiles.slint";
-    import { MapPanel, MapBox, MapCable, MapRow } from "slint_common/map_panel.slint";
+    import { MapPanel, MapBox, MapCable, MapRow, PickRow } from "slint_common/map_panel.slint";
     import { NameKeyboard, KbCell } from "slint_common/keyboard.slint";
     import { ControlsPanel, CtlCell } from "slint_common/controls_panel.slint";
     import { RoveScreen } from "slint_common/rove_screen.slint";
@@ -307,10 +307,10 @@ slint::slint! {
         ] : [
             { label: root.on-home ? (root.play-view > 0 ? "BACK" : root.home-tiles ? (root.has-settings ? "SETTINGS" : "—") : "BACK") : (root.in-rig ? "MAP" : "HOME"), active: false },
             {
-                label: root.on-home ? (root.play-view == 5 ? "+ APP" : root.home-tiles ? "APPS" : "CATEGORY") : root.grid-mode-label != "" ? "PADS: " + root.grid-mode-label : (root.midi-target-label != "" ? "DISARM" : root.pad-lock-available && !root.on-home ? "MIDI ARM" : "—"),
+                label: root.on-home ? (root.play-view == 5 ? root.map-f2 : root.home-tiles ? "APPS" : "CATEGORY") : root.grid-mode-label != "" ? "PADS: " + root.grid-mode-label : (root.midi-target-label != "" ? "DISARM" : root.pad-lock-available && !root.on-home ? "MIDI ARM" : "—"),
                 active: root.grid-mode-label != "" ? root.grid-mode-label == "PAD" : root.midi-target-label != "",
             },
-            { label: root.on-home ? (root.play-view == 5 ? "+ PATCH" : "RECENT") : root.transport-action == "" ? "—" : "" + root.transport-action, active: !root.on-home && root.transport-label == "RUNNING" },
+            { label: root.on-home ? (root.play-view == 5 ? root.map-f3 : "RECENT") : root.transport-action == "" ? "—" : "" + root.transport-action, active: !root.on-home && root.transport-label == "RUNNING" },
             { label: root.has-mixer ? "MIXER" : "—", active: false },
         ];
         // Both driven live from `theme::ThemeColor` every tick (see
@@ -391,11 +391,35 @@ slint::slint! {
         in-out property <float> map-zoom: 1.0;
         in-out property <length> map-tab-scroll: 0px;
         callback map-delete-patch();
+        // The Add palette (F2) and the bus list (F3) over the map.
+        in-out property <bool> map-palette-open: false;
+        in-out property <[string]> map-palette-cats: [];
+        in-out property <int> map-palette-cat: 0;
+        in-out property <[PickRow]> map-palette-rows: [];
+        in-out property <int> map-palette-focus: 0;
+        in-out property <bool> map-bus-open: false;
+        in-out property <bool> map-bus-wired: false;
+        in-out property <string> map-bus-title: "";
+        in-out property <[PickRow]> map-bus-src: [];
+        in-out property <[PickRow]> map-bus-tgt: [];
+        in-out property <[PickRow]> map-bus-wires: [];
+        in-out property <int> map-bus-col: 0;
+        in-out property <int> map-bus-src-focus: 0;
+        in-out property <int> map-bus-tgt-focus: 0;
+        in-out property <int> map-bus-wire-focus: 0;
+        in-out property <int> map-zoom-focus: 0;
+        in-out property <bool> map-selecting: false;
+        // What F2 and F3 are on the map right now ("" = nothing).
+        in-out property <string> map-f2: "ADD";
+        in-out property <string> map-f3: "BUS";
+        callback map-palette-cat-picked(int); callback map-palette-picked(int); callback map-palette-cancel();
+        callback map-bus-src-tapped(int); callback map-bus-tgt-tapped(int); callback map-bus-wire-tapped(int);
+        callback map-bus-wire-depth(int, int); callback map-bus-wire-invert(int); callback map-bus-wire-remove(int); callback map-bus-cancel();
         callback map-pointer(int, length, length); callback map-wheel(length, length, float); callback map-pinch-start(); callback map-pinch(length, length, float);
         callback map-zoom-step(int); callback map-zoom-fit(); callback map-resized(length, length);
         // Set when the open app fails the control contract (src/contract.rs).
         in-out property <string> notice: "";
-        callback map-tab-picked(int); callback map-new-patch(); callback map-add-app(); callback map-rename();
+        callback map-tab-picked(int); callback map-rename();
         callback map-zoom-back(); callback map-row-tapped(int); callback map-row-held(int);
         callback map-choice-picked(int); callback map-choices-cancel();
         // The on-screen keyboard (slint_common/keyboard.slint), driven by src/keyboard.rs.
@@ -1266,7 +1290,13 @@ slint::slint! {
                 tabs: root.map-tabs; tab-sel: root.map-tab-sel; boxes: root.map-boxes; cables: root.map-cables;
                 zoom-title: root.map-zoom-title; zoom-rows: root.map-zoom-rows; choices-title: root.map-choices-title; choices: root.map-choices; choice-focus: root.map-choice-focus; preview: root.map-preview; preview-kind: root.map-preview-kind; status: root.map-status; zoom: root.map-zoom; tab-scroll <=> root.map-tab-scroll;
                 accent: root.accent; ink: root.live-ink; paper: root.live-bg;
-                tab-picked(i) => { root.map-tab-picked(i); } new-patch => { root.map-new-patch(); } add-app => { root.map-add-app(); } rename => { root.map-rename(); } delete-patch => { root.map-delete-patch(); }
+                tab-picked(i) => { root.map-tab-picked(i); } rename => { root.map-rename(); } delete-patch => { root.map-delete-patch(); }
+                palette-open: root.map-palette-open; palette-cats: root.map-palette-cats; palette-cat: root.map-palette-cat; palette-rows: root.map-palette-rows; palette-focus: root.map-palette-focus;
+                bus-open: root.map-bus-open; bus-wired: root.map-bus-wired; bus-title: root.map-bus-title; bus-src: root.map-bus-src; bus-tgt: root.map-bus-tgt; bus-wires: root.map-bus-wires;
+                bus-col: root.map-bus-col; bus-src-focus: root.map-bus-src-focus; bus-tgt-focus: root.map-bus-tgt-focus; bus-wire-focus: root.map-bus-wire-focus; zoom-focus: root.map-zoom-focus; selecting: root.map-selecting;
+                palette-cat-picked(i) => { root.map-palette-cat-picked(i); } palette-picked(i) => { root.map-palette-picked(i); } palette-cancel => { root.map-palette-cancel(); }
+                bus-src-tapped(i) => { root.map-bus-src-tapped(i); } bus-tgt-tapped(i) => { root.map-bus-tgt-tapped(i); } bus-wire-tapped(i) => { root.map-bus-wire-tapped(i); }
+                bus-wire-depth(i, d) => { root.map-bus-wire-depth(i, d); } bus-wire-invert(i) => { root.map-bus-wire-invert(i); } bus-wire-remove(i) => { root.map-bus-wire-remove(i); } bus-cancel => { root.map-bus-cancel(); }
                 pointer(k, x, y) => { root.map-pointer(k, x, y); } wheel(x, y, d) => { root.map-wheel(x, y, d); } pinch-start => { root.map-pinch-start(); } pinch(x, y, sc) => { root.map-pinch(x, y, sc); }
                 zoom-step(d) => { root.map-zoom-step(d); } zoom-fit => { root.map-zoom-fit(); } resized(w, h) => { root.map-resized(w, h); }
                 zoom-back => { root.map-zoom-back(); } row-tapped(i) => { root.map-row-tapped(i); } row-held(i) => { root.map-row-held(i); }
@@ -4184,13 +4214,29 @@ enum MapEvent {
     LinkMove(usize, usize, bool, f32, f32),
     /// A pulled cable let go, or a port tapped: (box, kind, input, world x, world y, pulled).
     LinkDrop(usize, usize, bool, f32, f32, bool),
-    CableTap(usize), DeletePatch, Tab(usize), NewPatch, AddApp, Rename, Kb(usize),
+    CableTap(usize), DeletePatch, Tab(usize), Rename, Kb(usize),
+    /// F2 (0) and F3 (1) on the map: ADD and BUS, or what the open palette or bus list makes of them.
+    F(usize),
+    /// The empty canvas was tapped, or the D-pad's cancel: the selection lets go.
+    Deselect,
+    /// The D-pad's centre on a box: ports for the first press, connect to the pinned box after.
+    Select(usize),
+    PalCat(usize), PalPick(usize),
+    BusSrc(usize), BusTgt(usize), BusWire(usize), BusDepth(usize, i32), BusInvert(usize), BusRemove(usize),
+    /// Closes the palette or the bus list.
+    Close,
     /// A box wants to be at this world place.
     MoveBox(usize, f32, f32),
     Tap(usize), Hold(usize), Back, Row(usize), RowHold(usize), Choice(usize), Cancel,
 }
 
-enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Add(String), Mixer(String, bool) }
+enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Invert(usize), Mixer(String, bool) }
+
+/// The Add palette: which category chip is lit and which row the D-pad is on.
+struct Pal { cat: usize, focus: usize }
+
+/// The bus list: WIRE (two columns of ticks) or WIRED (every cable, editable).
+struct Bus { wired: bool, col: usize, sf: usize, tf: usize, wf: usize, src: Vec<String>, tgt: Vec<String> }
 
 fn act_event(a: patch_map::Act) -> MapEvent {
     use patch_map::Act;
@@ -4202,6 +4248,7 @@ fn act_event(a: patch_map::Act) -> MapEvent {
         Act::PortDrag { bx, kind, input, sx, sy } => MapEvent::LinkMove(bx, kind, input, sx, sy),
         Act::PortDrop { bx, kind, input, wx, wy } => MapEvent::LinkDrop(bx, kind, input, wx, wy, true),
         Act::CableTap(l) => MapEvent::CableTap(l),
+        Act::EmptyTap => MapEvent::Deselect,
     }
 }
 
@@ -4229,7 +4276,10 @@ fn route_of(app: &str, ports: &patch_map::Ports, patch: &patch::Patch, w: &rig::
     }
 }
 
-const PATCH_NAMES: [&str; 24] = ["Drift", "Pulse", "Bloom", "Tide", "Ember", "Haze", "Echo", "Moss", "Dusk", "Flint", "Orbit", "Reed", "Slate", "Fern", "Glow", "Wisp", "Cinder", "Lumen", "Marsh", "Prism", "Quill", "Rift", "Sable", "Thorn"];
+/// "Patch 1", "Patch 2", ...: the first number no patch has taken. There are no shipped or canned patches.
+fn next_patch_name(book: &patch::PatchBook) -> String {
+    (1..).map(|n| format!("Patch {n}")).find(|name| !book.patches.iter().any(|p| &p.name == name)).unwrap()
+}
 
 /// What the hardware did this frame: the D-pad and its centre button.
 #[derive(Clone, Copy)]
@@ -4250,11 +4300,9 @@ fn connect_plan(book: &std::collections::HashMap<String, patch_map::Ports>, kind
     })
 }
 
-/// A new patch starts with the Pads node on it: the player's hands are always a source.
+/// A new patch is empty: the apps you want come from the Add palette.
 fn new_patch(name: &str) -> patch::Patch {
-    let mut p = patch::Patch::new(name);
-    p.add(apps::pads::NAME);
-    p
+    patch::Patch::new(name)
 }
 
 /// Puts a finished cable on the patch. Notes and audio have one feeder: a new one replaces the old.
@@ -4285,6 +4333,12 @@ struct MapUi {
     zoom: Option<String>,
     choices: Vec<(String, MapPick)>,
     choices_title: String,
+    /// The selected box (touch: tapped; D-pad: the focused one) and whether it stays selected
+    /// while the D-pad moves on (a tap, or a SELECT, pins it).
+    sel: Option<String>,
+    pinned: bool,
+    palette: Option<Pal>,
+    bus: Option<Bus>,
     pending: Vec<MapEvent>,
     status: String,
     ready: bool,
@@ -4321,7 +4375,7 @@ impl MapUi {
     fn new() -> Self {
         Self {
             book: patch::PatchBook { patches: Vec::new() }, tab: 0, ports: Default::default(), cats: Default::default(), zoom: None, choices: Vec::new(),
-            choices_title: String::new(), pending: Vec::new(), status: String::new(), ready: false, dirty: None,
+            choices_title: String::new(), sel: None, pinned: false, palette: None, bus: None, pending: Vec::new(), status: String::new(), ready: false, dirty: None,
             boxes: Rc::new(slint::VecModel::default()), cables_key: String::new(), rows_key: String::new(), preview: None, fbox: 0, frow: 0, fchoice: 0, had_choices: false,
             cable_model: Rc::new(slint::VecModel::default()), pulse: Default::default(), pulse_at: std::time::Instant::now(), kb: None, focus: None,
             gesture: Default::default(), views: Vec::new(), view_tab: 0, view_init: false, canvas: (764.0, 330.0), t0: std::time::Instant::now(), l1_prev: true, r1_prev: true,
@@ -4380,6 +4434,45 @@ fn kb_frame(ui: &LiveHomeScreen, m: &mut MapUi, nav: &MapNav) -> Option<keyboard
     None
 }
 
+/// The Add palette's category chips and rows for the open patch.
+fn pal_rows(m: &MapUi, tab: usize, hide: &[&str]) -> (Vec<String>, Vec<patch_map::PaletteRow>) {
+    let patch = &m.book.patches[tab];
+    let cats = patch_map::palette_cats(&m.ports, &m.cats, patch, hide);
+    let cat = m.palette.as_ref().map_or(0, |p| p.cat).min(cats.len() - 1);
+    let rows = patch_map::palette(&m.ports, &m.cats, patch, hide, &cats[cat]);
+    (cats, rows)
+}
+
+/// Every way `a` and `b` could be cabled, either way round, as choices.
+fn connect_options(m: &MapUi, a: &str, b: &str) -> Vec<(String, MapPick)> {
+    let names = ["AUDIO", "NOTES", "MOD"];
+    let mut v = Vec::new();
+    for kind in 0..3 {
+        for (s, d) in [(a, b), (b, a)] {
+            if patch_map::plan(&m.ports, kind, s, d).is_ok() {
+                v.push((format!("{} {} \u{25B8} {}", names[kind], s, d), MapPick::Connect(kind, s.into(), d.into())));
+            }
+        }
+    }
+    v
+}
+
+/// Puts `name` where the canvas is looking and opens its audio to the Mixer so it is heard.
+fn add_app_to_map(m: &mut MapUi, tab: usize, name: &str, apps: &mut [(String, Box<dyn app::App>)], w: &rig::Wiring) {
+    let (cw, ch) = m.canvas;
+    let (cx, cy) = m.gesture.view.to_world(cw / 2.0, ch / 2.0);
+    let (x, y) = patch_map::free_spot(&m.book.patches[tab], cx, cy);
+    m.book.patches[tab].add_at(name, x, y);
+    m.status = format!("{name} added. Tap a glowing port to connect it.");
+    if let Some(p) = m.ports.get(name).cloned() {
+        if !p.audio_out.is_empty() {
+            let (_, rk) = route_of(name, &p, &m.book.patches[tab], w);
+            if rk == 2 { m.book.patches[tab].set_in_mixer(name, true, apps, w); }
+            m.status = format!("{name} added: its audio goes to the Mixer. Tap a glowing port to connect it.");
+        }
+    }
+}
+
 /// One frame of the map: take the touches, change the patch, make it true on
 /// the device, hand the screen what to draw.
 fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut [(String, Box<dyn app::App>)], w: &rig::Wiring, open_app: &mut Option<String>, leave: &mut bool, nav: MapNav) {
@@ -4389,8 +4482,8 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         m.cats = roles.manifests.iter().map(|x| (x.name.clone(), x.category.to_uppercase())).collect();
         m.book = patch::PatchBook::load();
         if m.book.patches.is_empty() {
-            m.book.patches.push(new_patch(PATCH_NAMES[0]));
-            let _ = m.book.save(0);
+            // A fresh start is one empty patch; its file is written when you first change something.
+            m.book.patches.push(new_patch("Patch 1"));
         }
         let mut problems = Vec::new();
         for p in m.book.patches.iter_mut() { problems.extend(p.apply(apps, roles, w)); }
@@ -4423,7 +4516,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
     let nav = if m.kb.is_some() { kb_frame(ui, m, &nav); MapNav { dx: 0, dy: 0, press: false, cancel: false, l1: false, r1: false, fit: false } } else { ui.set_kb_open(false); nav };
     let hide: Vec<String> = roles.manifests.iter().filter(|x| x.category == "system").map(|x| x.name.clone()).collect();
     // The hardware: the D-pad does what a finger does; L1/R1 zoom out/in, a stick click fits everything.
-    if m.kb.is_none() && m.choices.is_empty() && m.choices_title.is_empty() && m.zoom.is_none() {
+    if m.kb.is_none() && m.choices.is_empty() && m.choices_title.is_empty() && m.zoom.is_none() && m.palette.is_none() && m.bus.is_none() {
         if l1_edge { m.pending.push(MapEvent::ZoomStep(-1)); }
         if r1_edge { m.pending.push(MapEvent::ZoomStep(1)); }
         if fit_click { m.pending.push(MapEvent::Fit); }
@@ -4436,6 +4529,40 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
             if nav.dy != 0 && !m.choices.is_empty() { m.fchoice = (m.fchoice as i32 + nav.dy.signum()).rem_euclid(m.choices.len() as i32) as usize; }
             if nav.press && !m.choices.is_empty() { let c = m.fchoice.min(m.choices.len() - 1); m.pending.push(MapEvent::Choice(c)); }
             else if nav.dx < 0 { m.pending.push(MapEvent::Cancel); }
+        } else if m.palette.is_some() {
+            let hide_refs: Vec<&str> = hide.iter().map(|x| x.as_str()).collect();
+            let (cats, rows) = pal_rows(m, tab, &hide_refs);
+            let p = m.palette.as_mut().unwrap();
+            p.cat = p.cat.min(cats.len() - 1);
+            if nav.dy != 0 && !rows.is_empty() { p.focus = (p.focus as i32 + nav.dy.signum()).rem_euclid(rows.len() as i32) as usize; }
+            p.focus = p.focus.min(rows.len().saturating_sub(1));
+            let (cat, focus) = (p.cat, p.focus);
+            if nav.dx != 0 { m.pending.push(MapEvent::PalCat((cat as i32 + nav.dx.signum()).rem_euclid(cats.len() as i32) as usize)); }
+            else if nav.press && !rows.is_empty() { m.pending.push(MapEvent::PalPick(focus)); }
+            else if nav.cancel { m.pending.push(MapEvent::Close); }
+        } else if m.bus.is_some() {
+            let patch = &m.book.patches[tab];
+            let (ns, nt, nw) = (patch_map::bus_sources(&m.ports, patch).len(), patch_map::bus_targets(&m.ports, patch).len(), patch_map::wires(patch).len());
+            let wrap = |f: usize, n: usize, d: i32| if n == 0 { 0 } else { (f as i32 + d).rem_euclid(n as i32) as usize };
+            let b = m.bus.as_mut().unwrap();
+            b.sf = b.sf.min(ns.saturating_sub(1));
+            b.tf = b.tf.min(nt.saturating_sub(1));
+            b.wf = b.wf.min(nw.saturating_sub(1));
+            if b.wired {
+                if nav.dy != 0 { b.wf = wrap(b.wf, nw, nav.dy.signum()); }
+                let wf = b.wf;
+                if nw > 0 {
+                    if nav.dx != 0 { m.pending.push(MapEvent::BusDepth(wf, nav.dx.signum())); }
+                    else if nav.press { m.pending.push(MapEvent::BusInvert(wf)); }
+                    else if nav.cancel { m.pending.push(MapEvent::BusRemove(wf)); }
+                }
+            } else {
+                if nav.dx != 0 { b.col = 1 - b.col; }
+                if nav.dy != 0 { if b.col == 0 { b.sf = wrap(b.sf, ns, nav.dy.signum()); } else { b.tf = wrap(b.tf, nt, nav.dy.signum()); } }
+                let (col, sf, tf) = (b.col, b.sf, b.tf);
+                if nav.cancel { b.src.clear(); b.tgt.clear(); }
+                else if nav.press { m.pending.push(if col == 0 { MapEvent::BusSrc(sf) } else { MapEvent::BusTgt(tf) }); }
+            }
         } else if let Some(app) = m.zoom.clone() {
             let rows = m.ports.get(&app).map(|p| patch_map::zoom_rows(&app, p, &m.book.patches[tab]).len()).unwrap_or(0) + 1;
             m.frow = m.frow.min(rows - 1);
@@ -4447,6 +4574,8 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
             let boxes = m.book.patches[tab].boxes.clone();
             if !boxes.is_empty() {
                 m.fbox = m.fbox.min(boxes.len() - 1);
+                // The first arrow press lights up what the focused box can connect to.
+                if (nav.dx != 0 || nav.dy != 0) && !m.pinned && m.sel.is_none() { m.sel = Some(boxes[m.fbox].app.clone()); }
                 if nav.dx != 0 || nav.dy != 0 {
                     let cur = &boxes[m.fbox];
                     let (sx, sy) = (nav.dx.signum() as f32, nav.dy.signum() as f32);
@@ -4467,9 +4596,12 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                     // Walking to a box that is off screen brings it into view.
                     if m.fbox != had {
                         if let Some(b) = boxes.get(m.fbox) { let (cw, ch) = m.canvas; m.gesture.view.ensure_visible(b.x, b.y, cw, ch); }
+                        // Until a box is pinned, the selection walks with the focus.
+                        if !m.pinned { m.sel = boxes.get(m.fbox).map(|b| b.app.clone()); }
                     }
                 }
-                if nav.press { let f = m.fbox; m.pending.push(MapEvent::Hold(f)); }
+                if nav.press { let f = m.fbox; m.pending.push(MapEvent::Select(f)); }
+                else if nav.cancel { m.pending.push(MapEvent::Deselect); }
             } else if nav.dx != 0 && n > 1 {
                 m.pending.push(MapEvent::Tab((m.tab as i32 + nav.dx.signum()).rem_euclid(n as i32) as usize));
             }
@@ -4488,7 +4620,10 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         match e {
             MapEvent::Ptr(k, x, y) => {
                 let cables = map_cables(&m.book.patches[tab], w, m.focus.as_deref());
-                let scene = patch_map::scene(&m.book.patches[tab], &m.ports, &cables);
+                let scene = match &m.sel {
+                    Some(s) => patch_map::scene_selected(&m.book.patches[tab], &m.ports, &cables, s),
+                    None => patch_map::scene(&m.book.patches[tab], &m.ports, &cables),
+                };
                 let now = m.t0.elapsed().as_secs_f32();
                 let acts = match k {
                     0 => { m.gesture.down(&scene, x, y, now); Vec::new() }
@@ -4514,14 +4649,92 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                     m.dirty = Some(std::time::Instant::now());
                 }
             }
-            MapEvent::Tab(i) => { if i < n { m.tab = i; m.zoom = None; m.choices.clear(); m.choices_title.clear(); m.status.clear(); } }
-            MapEvent::NewPatch => {
-                let name = PATCH_NAMES.iter().find(|x| !m.book.patches.iter().any(|p| p.name == **x)).map(|x| x.to_string()).unwrap_or_else(|| format!("Patch {}", n + 1));
-                m.book.patches.push(new_patch(&name));
-                m.tab = m.book.patches.len() - 1;
-                m.views.resize(m.book.patches.len(), None);
-                let _ = m.book.save(m.tab);
-                m.zoom = None;
+            MapEvent::Tab(i) => { if i < n { m.tab = i; m.zoom = None; m.sel = None; m.pinned = false; m.choices.clear(); m.choices_title.clear(); m.status.clear(); } }
+            MapEvent::Deselect => { m.sel = None; m.pinned = false; }
+            MapEvent::Close => { m.palette = None; m.bus = None; }
+            MapEvent::F(k) => {
+                if m.kb.is_some() || !m.choices.is_empty() || !m.choices_title.is_empty() || m.palette.is_some() {
+                } else if let Some(wired) = m.bus.as_ref().map(|b| b.wired) {
+                    if k == 0 && wired { m.bus.as_mut().unwrap().wired = false; }
+                    else if k == 0 {
+                        let (src, tgt) = { let b = m.bus.as_ref().unwrap(); (b.src.clone(), b.tgt.clone()) };
+                        if src.is_empty() || tgt.is_empty() { m.status = "Tick at least one source and one dial first.".into(); }
+                        else {
+                            let links = patch_map::bus_connect(&m.book.patches[tab], &src, &tgt);
+                            if links.is_empty() { m.status = "Those are already wired (or the dial is full).".into(); }
+                            else {
+                                let (before, want) = (m.book.patches[tab].links.len(), links.len());
+                                m.status.clear();
+                                for l in links { plug(m, tab, l, roles, apps, w); }
+                                let made = m.book.patches[tab].links.len() - before;
+                                if made == want { m.status = format!("{made} cable{} made.", if made == 1 { "" } else { "s" }); }
+                                let _ = m.book.save(tab);
+                                let b = m.bus.as_mut().unwrap();
+                                b.src.clear();
+                                b.tgt.clear();
+                            }
+                        }
+                    } else if !wired { m.bus.as_mut().unwrap().wired = true; }
+                } else if k == 0 {
+                    m.zoom = None; m.status.clear();
+                    m.palette = Some(Pal { cat: 0, focus: 0 });
+                } else {
+                    m.zoom = None; m.status.clear();
+                    m.bus = Some(Bus { wired: false, col: 0, sf: 0, tf: 0, wf: 0, src: Vec::new(), tgt: Vec::new() });
+                }
+            }
+            MapEvent::PalCat(c) => { if let Some(p) = m.palette.as_mut() { p.cat = c; p.focus = 0; } }
+            MapEvent::PalPick(i) => {
+                let hide_refs: Vec<&str> = hide.iter().map(|x| x.as_str()).collect();
+                let (_, rows) = pal_rows(m, tab, &hide_refs);
+                match rows.get(i).map(|r| r.add.clone()) {
+                    Some(patch_map::Add::NewPatch) => {
+                        let name = next_patch_name(&m.book);
+                        m.book.patches.push(new_patch(&name));
+                        m.tab = m.book.patches.len() - 1;
+                        m.views.resize(m.book.patches.len(), None);
+                        let _ = m.book.save(m.tab);
+                        m.zoom = None; m.sel = None; m.pinned = false; m.palette = None;
+                        m.status = format!("{name} started. Press ADD to put apps on it.");
+                    }
+                    Some(patch_map::Add::App(name)) => {
+                        add_app_to_map(m, tab, &name, apps, w);
+                        let _ = m.book.save(tab);
+                        m.sel = Some(name.clone()); m.pinned = true; m.palette = None;
+                        if let Some(k) = m.book.patches[tab].boxes.iter().position(|b| b.app == name) { m.fbox = k; }
+                    }
+                    None => {}
+                }
+            }
+            MapEvent::BusSrc(i) => {
+                let name = patch_map::bus_sources(&m.ports, &m.book.patches[tab]).get(i).map(|s| s.name.clone());
+                if let (Some(b), Some(name)) = (m.bus.as_mut(), name) {
+                    b.sf = i; b.col = 0;
+                    if let Some(k) = b.src.iter().position(|x| *x == name) { b.src.remove(k); } else { b.src.push(name); }
+                }
+            }
+            MapEvent::BusTgt(i) => {
+                let name = patch_map::bus_targets(&m.ports, &m.book.patches[tab]).get(i).map(|s| s.name.clone());
+                if let (Some(b), Some(name)) = (m.bus.as_mut(), name) {
+                    b.tf = i; b.col = 1;
+                    if let Some(k) = b.tgt.iter().position(|x| *x == name) { b.tgt.remove(k); } else { b.tgt.push(name); }
+                }
+            }
+            MapEvent::BusWire(i) => { if let Some(b) = m.bus.as_mut() { b.wf = i; } }
+            MapEvent::BusDepth(..) | MapEvent::BusInvert(_) | MapEvent::BusRemove(_) if m.bus.is_some() => {
+                let i = match e { MapEvent::BusDepth(i, _) | MapEvent::BusInvert(i) | MapEvent::BusRemove(i) => i, _ => 0 };
+                let ws = patch_map::wires(&m.book.patches[tab]);
+                let Some(wr) = ws.get(i).cloned() else { continue };
+                m.bus.as_mut().unwrap().wf = i;
+                let r = match e {
+                    MapEvent::BusDepth(_, d) => {
+                        let nd = (((wr.depth / patch_map::DEPTH_STEP).round() + d as f32) * patch_map::DEPTH_STEP).clamp(0.0, 1.0);
+                        m.book.patches[tab].set_mod(wr.link, nd, wr.invert, apps, w)
+                    }
+                    MapEvent::BusInvert(_) => m.book.patches[tab].set_mod(wr.link, wr.depth, !wr.invert, apps, w),
+                    _ => { m.book.patches[tab].unlink(wr.link, apps, w); Ok(()) }
+                };
+                match r { Ok(()) => { m.status.clear(); let _ = m.book.save(tab); } Err(e) => m.status = e }
             }
             MapEvent::LinkMove(bi, kind, input, x, y) => {
                 if let Some(b) = m.book.patches[tab].boxes.get(bi) {
@@ -4543,6 +4756,13 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                         Some(t) => { let (s, d) = if input { (t, app) } else { (app, t) }; let plan = connect_plan(&m.ports, kind, &s, &d); take_plan(m, tab, plan, roles, apps, w); }
                         None => m.status = "Drop the cable on another box, or tap a port to pick from a list.".into(),
                     }
+                } else if let Some(sel) = m.sel.clone().filter(|s| *s != app && m.book.patches[tab].has(s)).filter(|s| {
+                    // A glowing port of another box: the tap connects it to the selected box.
+                    patch_map::compat(&m.ports, &m.book.patches[tab], s).get(bi).is_some_and(|c| if input { c.in_ok[kind] } else { c.out_ok[kind] })
+                }) {
+                    let (s, d) = if input { (sel, app) } else { (app, sel) };
+                    let plan = connect_plan(&m.ports, kind, &s, &d);
+                    take_plan(m, tab, plan, roles, apps, w);
                 } else {
                     // A tap: list the boxes this port can reach.
                     let names = ["AUDIO", "NOTES", "MOD"];
@@ -4572,17 +4792,34 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                 m.choices = vec![(format!("DELETE {}", name.to_uppercase()), MapPick::DeletePatch), ("KEEP IT".into(), MapPick::Nothing)];
             }
             MapEvent::Rename => start_rename(m, tab),
+            MapEvent::BusDepth(..) | MapEvent::BusInvert(_) | MapEvent::BusRemove(_) => {}
             MapEvent::Kb(_) => {}
-            MapEvent::AddApp => {
-                let hide_refs: Vec<&str> = hide.iter().map(|x| x.as_str()).collect();
-                let names = patch_map::addable(&m.ports, &m.book.patches[tab], &hide_refs);
-                m.choices_title = format!("ADD AN APP TO {}", m.book.patches[tab].name.to_uppercase());
-                m.choices = names.into_iter().map(|x| (x.clone(), MapPick::Add(x))).collect();
+            // A tap selects a box (its compatible ports light up); a tap on the selected box opens the app.
+            MapEvent::Tap(i) => {
+                if let Some(app) = m.book.patches[tab].boxes.get(i).map(|b| b.app.clone()) {
+                    if m.pinned && m.sel.as_deref() == Some(app.as_str()) { *open_app = Some(app); }
+                    else { m.sel = Some(app); m.pinned = true; m.status.clear(); m.fbox = i; }
+                }
             }
-            MapEvent::Tap(i) => { if let Some(b) = m.book.patches[tab].boxes.get(i) { *open_app = Some(b.app.clone()); } }
-            MapEvent::Hold(i) => { if let Some(b) = m.book.patches[tab].boxes.get(i) { m.zoom = Some(b.app.clone()); m.status.clear(); } }
+            MapEvent::Hold(i) => { if let Some(b) = m.book.patches[tab].boxes.get(i) { m.sel = Some(b.app.clone()); m.pinned = true; m.zoom = Some(b.app.clone()); m.status.clear(); } }
+            // The D-pad's centre: the first press opens the box's ports and pins it; on another box it connects the two.
+            MapEvent::Select(i) => {
+                let Some(app) = m.book.patches[tab].boxes.get(i).map(|b| b.app.clone()) else { continue };
+                match m.sel.clone().filter(|p| m.pinned && *p != app && m.book.patches[tab].has(p)) {
+                    Some(pinned) => {
+                        let mut opts = connect_options(m, &pinned, &app);
+                        match opts.len() {
+                            0 => m.status = format!("{pinned} and {app} have no ports that fit."),
+                            1 => { if let (_, MapPick::Connect(kind, s, d)) = opts.remove(0) { let plan = connect_plan(&m.ports, kind, &s, &d); take_plan(m, tab, plan, roles, apps, w); } }
+                            _ => { m.choices_title = format!("CONNECT {} AND {}", pinned.to_uppercase(), app.to_uppercase()); m.choices = opts; }
+                        }
+                    }
+                    None => { m.sel = Some(app.clone()); m.pinned = true; m.zoom = Some(app); m.status.clear(); }
+                }
+            }
             MapEvent::Back => {
-                if !m.choices.is_empty() || !m.choices_title.is_empty() { m.choices.clear(); m.choices_title.clear(); }
+                if m.palette.is_some() || m.bus.is_some() { m.palette = None; m.bus = None; }
+                else if !m.choices.is_empty() || !m.choices_title.is_empty() { m.choices.clear(); m.choices_title.clear(); }
                 else if m.zoom.is_some() { m.zoom = None; m.status.clear(); }
                 else { *leave = true; }
             }
@@ -4601,13 +4838,24 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                 }
                 let Some(row) = rows.get(i) else { continue };
                 m.choices.clear();
-                if row.linked { m.choices.push(("UNPLUG".into(), MapPick::Unplug(row.links.clone()))); }
+                if let Some(li) = row.sub {
+                    // One source stacked on a dial: its depth, its direction, or take it off.
+                    let (depth, inv) = match m.book.patches[tab].links.get(li) { Some(patch::Link::Mod { depth, invert, .. }) => (*depth, *invert), _ => continue };
+                    for d in [0.25f32, 0.5, 0.75, 1.0] { m.choices.push((format!("DEPTH {:.0}%{}", d * 100.0, if (d - depth).abs() < 0.01 { "  \u{25C0} NOW" } else { "" }), MapPick::Depth(li, d))); }
+                    m.choices.push((if inv { "NORMAL DIRECTION".into() } else { "INVERT IT".into() }, MapPick::Invert(li)));
+                    m.choices.push(("TAKE IT OFF".into(), MapPick::Unplug(vec![li])));
+                    m.choices_title = format!("{} \u{B7} {}", row.full.replace(": ", " ").to_uppercase(), row.label.trim().trim_start_matches('+').trim().to_uppercase());
+                    continue;
+                }
+                if row.linked { m.choices.push((if row.links.len() > 1 { "UNPLUG ALL".into() } else { "UNPLUG".into() }, MapPick::Unplug(row.links.clone()))); }
                 if row.input {
-                    if row.linked && row.kind == patch_map::Kind::Mod {
-                        for d in [0.25f32, 0.5, 1.0] { m.choices.push((format!("DEPTH {:.0}%", d * 100.0), MapPick::Depth(row.links[0], d))); }
+                    // Another source on a dial stacks on the ones already there.
+                    let have = |l: &patch::Link| m.book.patches[tab].links.iter().any(|x| x == l || matches!((x, l), (patch::Link::Mod { source: a, target: b, .. }, patch::Link::Mod { source: c, target: d, .. }) if a == c && b == d));
+                    for (label, link) in patch_map::candidates(&app, row, &m.book.patches[tab], &m.ports) {
+                        if matches!(link, patch::Link::Mod { .. }) && have(&link) { continue; }
+                        m.choices.push((if row.kind == patch_map::Kind::Mod && row.linked { format!("+ {label}") } else { label }, MapPick::Link(link)));
                     }
-                    for (label, link) in patch_map::candidates(&app, row, &m.book.patches[tab], &m.ports) { m.choices.push((label, MapPick::Link(link))); }
-                    m.choices_title = format!("{} \u{B7} {}", app.to_uppercase(), row.label.to_uppercase());
+                    m.choices_title = format!("{} \u{B7} {}{}", app.to_uppercase(), row.label.to_uppercase(), if row.kind == patch_map::Kind::Mod && row.linked { " \u{B7} ADD A SOURCE" } else { "" });
                 } else if row.kind == patch_map::Kind::Audio {
                     // An audio output: to the Mixer (or cut from it), or into an effect on this map.
                     let (_, rk) = route_of(&app, &ports, &m.book.patches[tab], w);
@@ -4654,29 +4902,15 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                         let gone = m.book.patches[tab].links.clone();
                         for l in gone.iter().rev() { patch::release_link(l, &[], apps, w); }
                         m.book.delete(tab);
+                        m.sel = None; m.pinned = false;
                         if m.book.patches.is_empty() {
-                            m.book.patches.push(new_patch(PATCH_NAMES[0]));
-                            let _ = m.book.save(0);
+                            m.book.patches.push(new_patch(&next_patch_name(&m.book)));
                         }
                         if tab < m.views.len() { m.views.remove(tab); }
                         m.view_init = false;
                         m.tab = m.tab.saturating_sub(1).min(m.book.patches.len() - 1);
                         m.zoom = None;
                         continue;
-                    }
-                    MapPick::Add(name) => {
-                        // Put it where the canvas is looking, and open its audio to the Mixer so it is heard.
-                        let (cw, ch) = m.canvas;
-                        let (cx, cy) = m.gesture.view.to_world(cw / 2.0, ch / 2.0);
-                        let (x, y) = patch_map::free_spot(&m.book.patches[tab], cx, cy);
-                        m.book.patches[tab].add_at(&name, x, y);
-                        if let Some(p) = m.ports.get(&name).cloned() {
-                            if !p.audio_out.is_empty() {
-                                let (_, rk) = route_of(&name, &p, &m.book.patches[tab], w);
-                                if rk == 2 { m.book.patches[tab].set_in_mixer(&name, true, apps, w); }
-                                m.status = format!("{name} added: its audio goes to the Mixer.");
-                            }
-                        }
                     }
                     MapPick::Mixer(app, on) => {
                         m.book.patches[tab].set_in_mixer(&app, on, apps, w);
@@ -4687,10 +4921,12 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
                         for l in ix { m.book.patches[tab].unlink(l, apps, w); }
                     }
                     MapPick::Depth(li, d) => {
-                        let p = &mut m.book.patches[tab];
-                        if let Some(patch::Link::Mod { source, target, .. }) = p.links.get(li).cloned() {
-                            p.unlink(li, apps, w);
-                            if let Err(e) = p.link(patch::Link::Mod { source, target, depth: d, lane: 0 }, apps, roles, w) { m.status = e; }
+                        let inv = matches!(m.book.patches[tab].links.get(li), Some(patch::Link::Mod { invert: true, .. }));
+                        if let Err(e) = m.book.patches[tab].set_mod(li, d, inv, apps, w) { m.status = e; }
+                    }
+                    MapPick::Invert(li) => {
+                        if let Some(patch::Link::Mod { depth, invert, .. }) = m.book.patches[tab].links.get(li).cloned() {
+                            if let Err(e) = m.book.patches[tab].set_mod(li, depth, !invert, apps, w) { m.status = e; }
                         }
                     }
                     MapPick::Link(link) => { plug(m, tab, link, roles, apps, w); }
@@ -4706,17 +4942,22 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
 
     // The screen.
     let tab = m.tab;
+    if m.sel.as_ref().is_some_and(|s| !m.book.patches[tab].has(s)) { m.sel = None; m.pinned = false; }
     let patch = &m.book.patches[tab];
+    // What the selected box can connect to, on every box.
+    let compat = m.sel.as_ref().map(|s| patch_map::compat(&m.ports, patch, s));
     let tabs: Vec<slint::SharedString> = m.book.patches.iter().map(|p| p.name.as_str().into()).collect();
     set_model!(ui, get_map_tabs, set_map_tabs, tabs);
     ui.set_map_tab_sel(tab as i32);
     let view = m.gesture.view;
-    let want: Vec<MapBox> = patch.boxes.iter().map(|b| {
+    let want: Vec<MapBox> = patch.boxes.iter().enumerate().map(|(bi, b)| {
         let (i, o) = m.ports.get(&b.app).map(patch_map::chips).unwrap_or(([false; 3], [false; 3]));
         let mask = |v: [bool; 3]| (v[0] as i32) | ((v[1] as i32) << 1) | ((v[2] as i32) << 2);
         let (route, route_kind) = m.ports.get(&b.app).map(|p| route_of(&b.app, p, patch, w)).unwrap_or_default();
         let (sx, sy) = view.to_screen(b.x, b.y);
-        MapBox { name: b.app.as_str().into(), x: sx, y: sy, sel: m.zoom.as_deref() == Some(b.app.as_str()), focus: m.zoom.is_none() && patch.boxes.get(m.fbox).is_some_and(|f| f.app == b.app), ins: mask(i), outs: mask(o), sub: m.cats.get(&b.app).cloned().unwrap_or_default().into(), route: route.into(), route_kind }
+        let c = compat.as_ref().and_then(|c| c.get(bi)).copied().unwrap_or_default();
+        let mods = patch.links.iter().filter(|l| matches!(l, patch::Link::Mod { target, .. } if crate::modbus::split_name(target).0 == b.app)).count() as i32;
+        MapBox { name: b.app.as_str().into(), x: sx, y: sy, sel: m.zoom.as_deref() == Some(b.app.as_str()) || m.sel.as_deref() == Some(b.app.as_str()), hl_in: mask(c.in_ok), hl_out: mask(c.out_ok), dim: compat.is_some() && !c.is_sel && !c.any(), mods, focus: m.zoom.is_none() && patch.boxes.get(m.fbox).is_some_and(|f| f.app == b.app), ins: mask(i), outs: mask(o), sub: m.cats.get(&b.app).cloned().unwrap_or_default().into(), route: route.into(), route_kind }
     }).collect();
     if m.boxes.row_count() != want.len() {
         m.boxes.set_vec(want);
@@ -4759,8 +5000,10 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
     let want: Vec<MapCable> = cables.iter().zip(&flows).map(|(c, (ph, glow))| {
         let at = |k: f32| patch_map::point_on_k(c.ends, (ph + k).fract(), view.z);
         let (a, b, d) = (at(0.0), at(1.0 / 3.0), at(2.0 / 3.0));
+        // With a box selected, cables that do not touch it step back.
+        let faded = m.sel.as_ref().is_some_and(|s| patch.links.get(c.link).is_some_and(|l| l.from_app() != *s && l.to_app() != *s));
         MapCable { path: c.path.as_str().into(), kind: c.kind, label: c.label.as_str().into(), mx: c.mid.0, my: c.mid.1, link: c.link as i32,
-            p1x: a.0, p1y: a.1, p2x: b.0, p2y: b.1, p3x: d.0, p3y: d.1, glow: *glow, dim: c.dim }
+            p1x: a.0, p1y: a.1, p2x: b.0, p2y: b.1, p3x: d.0, p3y: d.1, glow: *glow, dim: c.dim, faded }
     }).collect();
     if m.cable_model.row_count() != want.len() {
         m.cable_model.set_vec(want);
@@ -4783,8 +5026,8 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
             }
             let key = format!("{:?}", rows.iter().map(|r| (&r.label, &r.value, r.linked, r.input)).collect::<Vec<_>>()) + &m.frow.to_string();
             if key != m.rows_key {
-                let mut v: Vec<MapRow> = rows.iter().map(|r| MapRow { kind: r.kind as i32, input: r.input, label: r.label.as_str().into(), value: r.value.as_str().into(), linked: r.linked, focus: false }).collect();
-                v.push(MapRow { kind: 2, input: false, label: "REMOVE FROM THIS PATCH".into(), value: "select".into(), linked: false, focus: false });
+                let mut v: Vec<MapRow> = rows.iter().map(|r| MapRow { kind: r.kind as i32, input: r.input, label: r.label.as_str().into(), value: r.value.as_str().into(), linked: r.linked, focus: false, sub: r.sub.is_some() }).collect();
+                v.push(MapRow { kind: 2, input: false, label: "REMOVE FROM THIS PATCH".into(), value: "select".into(), linked: false, focus: false, sub: false });
                 let fr = m.frow.min(v.len() - 1);
                 if let Some(r) = v.get_mut(fr) { r.focus = true; }
                 set_model!(ui, get_map_zoom_rows, set_map_zoom_rows, v);
@@ -4793,6 +5036,52 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
         }
         None => { ui.set_map_zoom_title("".into()); m.rows_key.clear(); }
     }
+    ui.set_map_zoom_focus(m.frow as i32);
+    ui.set_map_selecting(m.sel.is_some());
+    // The Add palette.
+    match &m.palette {
+        Some(p) => {
+            let hide_refs: Vec<&str> = hide.iter().map(|x| x.as_str()).collect();
+            let (cats, rows) = pal_rows(m, tab, &hide_refs);
+            ui.set_map_palette_open(true);
+            let chips: Vec<slint::SharedString> = cats.iter().map(|c| c.as_str().into()).collect();
+            set_model!(ui, get_map_palette_cats, set_map_palette_cats, chips);
+            ui.set_map_palette_cat(p.cat.min(cats.len() - 1) as i32);
+            let pr: Vec<PickRow> = rows.iter().map(|r| PickRow { text: r.label.as_str().into(), sub: r.cat.as_str().into(), on: matches!(r.add, patch_map::Add::NewPatch), kind: -1 }).collect();
+            set_model!(ui, get_map_palette_rows, set_map_palette_rows, pr);
+            ui.set_map_palette_focus(p.focus.min(rows.len().saturating_sub(1)) as i32);
+        }
+        None => ui.set_map_palette_open(false),
+    }
+    // The bus list.
+    let (mut f2, mut f3) = ("ADD".to_string(), "BUS".to_string());
+    match &m.bus {
+        Some(b) => {
+            ui.set_map_bus_open(true);
+            ui.set_map_bus_wired(b.wired);
+            let srcs = patch_map::bus_sources(&m.ports, patch);
+            let tgts = patch_map::bus_targets(&m.ports, patch);
+            let wires = patch_map::wires(patch);
+            let sr: Vec<PickRow> = srcs.iter().map(|s| PickRow { text: s.label.as_str().into(), sub: "".into(), on: b.src.contains(&s.name), kind: 2 }).collect();
+            let tr: Vec<PickRow> = tgts.iter().map(|t| PickRow { text: t.label.as_str().into(), sub: if t.stack > 0 { format!("\u{D7}{}", t.stack).into() } else { "".into() }, on: b.tgt.contains(&t.name), kind: 2 }).collect();
+            let wr: Vec<PickRow> = wires.iter().map(|x| PickRow { text: x.label.as_str().into(), sub: patch_map::wire_text(x.depth, x.invert).into(), on: x.invert, kind: 2 }).collect();
+            let (ns, nt) = (b.src.len(), b.tgt.len());
+            ui.set_map_bus_title(if b.wired { format!("MOD BUS \u{B7} {} WIRED", wires.len()) } else { format!("MOD BUS \u{B7} TICK SOURCES AND DIALS \u{B7} {ns} \u{D7} {nt}") }.into());
+            set_model!(ui, get_map_bus_src, set_map_bus_src, sr);
+            set_model!(ui, get_map_bus_tgt, set_map_bus_tgt, tr);
+            set_model!(ui, get_map_bus_wires, set_map_bus_wires, wr);
+            ui.set_map_bus_col(b.col as i32);
+            ui.set_map_bus_src_focus(b.sf as i32);
+            ui.set_map_bus_tgt_focus(b.tf as i32);
+            ui.set_map_bus_wire_focus(b.wf as i32);
+            if b.wired { f2 = "WIRE".into(); f3 = "\u{2014}".into(); }
+            else { f2 = if ns > 0 && nt > 0 { format!("CONNECT {ns}\u{D7}{nt}") } else { "CONNECT".into() }; f3 = "WIRED".into(); }
+        }
+        None => ui.set_map_bus_open(false),
+    }
+    if m.palette.is_some() { f2 = "\u{2014}".into(); f3 = "\u{2014}".into(); }
+    ui.set_map_f2(f2.as_str().into());
+    ui.set_map_f3(f3.as_str().into());
     ui.set_map_choices_title(m.choices_title.as_str().into());
     let labels: Vec<slint::SharedString> = m.choices.iter().map(|(l, _)| l.as_str().into()).collect();
     set_model!(ui, get_map_choices, set_map_choices, labels);
@@ -4802,6 +5091,10 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
     ui.set_map_preview_kind(m.preview.as_ref().map(|p| p.1).unwrap_or(0));
     ui.set_map_choice_focus(if m.choices.is_empty() { -1 } else { m.fchoice.min(m.choices.len() - 1) as i32 });
     ui.set_hint_text(if !m.choices.is_empty() { "\u{2191}\u{2193} CHOOSE \u{B7} SELECT PICK \u{B7} \u{25C0} CANCEL" }
+        else if m.palette.is_some() { "\u{2191}\u{2193} APP \u{B7} \u{25C0}\u{25B6} CATEGORY \u{B7} SELECT ADD \u{B7} HOME BACK" }
+        else if m.bus.as_ref().is_some_and(|b| b.wired) { "\u{2191}\u{2193} CABLE \u{B7} \u{25C0}\u{25B6} DEPTH \u{B7} SELECT INVERT \u{B7} L1+SELECT REMOVE \u{B7} HOME BACK" }
+        else if m.bus.is_some() { "\u{2191}\u{2193} MOVE \u{B7} \u{25C0}\u{25B6} OTHER LIST \u{B7} SELECT TICK \u{B7} L1+SELECT CLEAR \u{B7} HOME BACK" }
+        else if m.pinned && m.zoom.is_none() { "ARROWS MOVE \u{B7} SELECT CONNECT HERE \u{B7} L1+SELECT LET GO \u{B7} EDGE: NEXT PATCH" }
         else if m.zoom.is_some() { "\u{2191}\u{2193} PORT \u{B7} SELECT PLUG \u{B7} \u{25C0} UNPLUG \u{B7} \u{25B6} OPEN APP \u{B7} HOME BACK" }
         else { "ARROWS MOVE \u{B7} SELECT PORTS \u{B7} L1 R1 ZOOM \u{B7} STICK CLICK FIT \u{B7} EDGE: NEXT PATCH" }.into());
 }
@@ -4810,8 +5103,16 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &rig::Roles, apps: &mut 
 fn wire_map(ui: &LiveHomeScreen, mapui: &Rc<RefCell<MapUi>>) {
     { let m = Rc::clone(mapui); ui.on_kb_tapped(move |i| m.borrow_mut().pending.push(MapEvent::Kb(i.max(0) as usize))); }
     let m = Rc::clone(mapui); ui.on_map_tab_picked(move |i| m.borrow_mut().pending.push(MapEvent::Tab(i.max(0) as usize)));
-    let m = Rc::clone(mapui); ui.on_map_new_patch(move || m.borrow_mut().pending.push(MapEvent::NewPatch));
-    let m = Rc::clone(mapui); ui.on_map_add_app(move || m.borrow_mut().pending.push(MapEvent::AddApp));
+    let m = Rc::clone(mapui); ui.on_map_palette_cat_picked(move |i| m.borrow_mut().pending.push(MapEvent::PalCat(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_palette_picked(move |i| m.borrow_mut().pending.push(MapEvent::PalPick(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_palette_cancel(move || m.borrow_mut().pending.push(MapEvent::Close));
+    let m = Rc::clone(mapui); ui.on_map_bus_src_tapped(move |i| m.borrow_mut().pending.push(MapEvent::BusSrc(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_bus_tgt_tapped(move |i| m.borrow_mut().pending.push(MapEvent::BusTgt(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_bus_wire_tapped(move |i| m.borrow_mut().pending.push(MapEvent::BusWire(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_bus_wire_depth(move |i, d| m.borrow_mut().pending.push(MapEvent::BusDepth(i.max(0) as usize, d.signum())));
+    let m = Rc::clone(mapui); ui.on_map_bus_wire_invert(move |i| m.borrow_mut().pending.push(MapEvent::BusInvert(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_bus_wire_remove(move |i| m.borrow_mut().pending.push(MapEvent::BusRemove(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_bus_cancel(move || m.borrow_mut().pending.push(MapEvent::Close));
     let m = Rc::clone(mapui); ui.on_map_rename(move || m.borrow_mut().pending.push(MapEvent::Rename));
     let m = Rc::clone(mapui); ui.on_map_delete_patch(move || m.borrow_mut().pending.push(MapEvent::DeletePatch));
     let m = Rc::clone(mapui); ui.on_map_pointer(move |k, x, y| m.borrow_mut().pending.push(MapEvent::Ptr(k, x, y)));
@@ -6974,12 +7275,12 @@ fn main() {
     let play_for_f = Rc::clone(&play);
     { let apps = Rc::clone(&apps); let active = Rc::clone(&active); ui.on_rove_action_pressed(move || { if let Some(i) = *active.borrow() { apps.borrow_mut()[i].1.rove_action(); } }); }
     ui.on_f_clicked(move |i| { if std::env::var("PLAY_TRACE").is_ok() { eprintln!("cb f_clicked {i}"); } match i {
-        // On the Patch map F2 adds an app and F3 starts a patch; the bar says so.
+        // On the Patch map F2 is ADD (the palette) and F3 is BUS (the bus list); the bar says so.
         1 if active_for_f.borrow().is_none() && play_for_f.borrow().view == PlayView::Map => {
-            map_for_f.borrow_mut().pending.push(MapEvent::AddApp);
+            map_for_f.borrow_mut().pending.push(MapEvent::F(0));
         }
         2 if active_for_f.borrow().is_none() && play_for_f.borrow().view == PlayView::Map => {
-            map_for_f.borrow_mut().pending.push(MapEvent::NewPatch);
+            map_for_f.borrow_mut().pending.push(MapEvent::F(1));
         }
         0 => {
             // A HOME press that opened the Deck is the Deck's, not Home's.

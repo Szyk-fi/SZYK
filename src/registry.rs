@@ -288,7 +288,7 @@ pub(crate) mod manifest_contract_tests {
 
         p.link(Link::Audio { from: "Plaits".into(), to: "Clouds".into() }, &mut apps, &roles, &w).expect("audio");
 
-        p.link(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0 }, &mut apps, &roles, &w).expect("mod");
+        p.link(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false }, &mut apps, &roles, &w).expect("mod");
         let cv = apps.iter().position(|(n, _)| n == "CV Tools").unwrap();
         let target = modbus.index_of("Plaits: Harmonics").unwrap();
         let (_, spec) = apps[cv].1.cv_lane_for(target).expect("a CV lane now feeds the dial");
@@ -349,6 +349,45 @@ pub(crate) mod manifest_contract_tests {
         assert_eq!(fader("Plaits"), 1.0, "unplugging hands it back");
     }
 
+    /// Two sources on one dial are summed by the real CV Tools lanes, each with its own
+    /// depth and direction; unplugging one leaves the other.
+    #[test]
+    fn two_sources_on_one_dial_are_summed_and_each_can_be_taken_away() {
+        use crate::patch::{Link, Patch};
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| ["marbles", "plaits", "cv_tools"].contains(&m.id.as_str())).collect();
+        let modbus = Arc::new(ModBus::new());
+        let ctx = test_context(Arc::clone(&modbus));
+        let w = crate::rig::Wiring { notes: ctx.get::<NoteBus>(), audio: ctx.get::<AudioBus>(), mixer: ctx.get::<MixerBus>(), modbus: Arc::clone(&modbus) };
+        let registry = Registry::new(ctx);
+        let mut apps = registry.build(&manifests);
+        let roles = crate::rig::Roles::new(manifests.clone());
+        let mut p = Patch::new("t");
+        for a in ["Marbles", "Plaits", "CV Tools"] { p.add(a); }
+        let dial = "Plaits: Harmonics";
+        let mk = |s: &str, depth: f32| Link::Mod { source: s.into(), target: dial.into(), depth, lane: 0, invert: false };
+        p.link(mk("Marbles: X1", 1.0), &mut apps, &roles, &w).expect("first source");
+        p.link(mk("Marbles: Y", 0.5), &mut apps, &roles, &w).expect("a second source on the same dial");
+        assert!(p.link(mk("Marbles: Y", 0.5), &mut apps, &roles, &w).is_err(), "the same cable twice is refused");
+        assert_eq!(p.mods_into(dial), vec![0, 1]);
+        assert_eq!(modbus.sources_of_target(modbus.index_of(dial).unwrap()).len(), 2, "both are bound, for the sources' own screens");
+        let cv = apps.iter().position(|(n, _)| n == "CV Tools").unwrap();
+        apps[cv].1.on_enter();
+        let mut cp = apps[cv].1.audio_processor().unwrap();
+        let (x1, y) = (modbus.source_index("Marbles: X1").unwrap(), modbus.source_index("Marbles: Y").unwrap());
+        let t = modbus.index_of(dial).unwrap();
+        let mut settle = |cp: &mut Box<dyn crate::audio::AudioProcessor>| { let mut out = [0.0f32; 1024]; for _ in 0..200 { modbus.set_source(x1, 0.4); modbus.set_source(y, 0.2); cp.process(&mut out, 2, 48_000.0); } modbus.peek(t).unwrap() };
+        let both = settle(&mut cp);
+        assert!((both - 0.5).abs() < 0.03, "0.4 * 1.0 + 0.2 * 0.5 = 0.5, got {both}");
+        p.set_mod(1, 0.5, true, &mut apps, &w).expect("flip the second source");
+        let flipped = settle(&mut cp);
+        assert!((flipped - 0.3).abs() < 0.03, "inverted, the second subtracts: 0.4 - 0.1, got {flipped}");
+        p.unlink(1, &mut apps, &w);
+        let alone = settle(&mut cp);
+        assert!((alone - 0.4).abs() < 0.03, "taking the second away leaves the first, got {alone}");
+        assert_eq!(modbus.sources_of_target(t), vec!["Marbles: X1".to_string()]);
+    }
+
     /// The jacks are really wired: a Stages ADSR patched to a voice's Level shapes its
     /// amplitude through the Patch map's own CV lane, and a CV on V/Oct moves its pitch.
     #[test]
@@ -369,7 +408,7 @@ pub(crate) mod manifest_contract_tests {
         for a in ["Stages", "Plaits", "CV Tools"] { p.add(a); }
         // The ADSR cable, made the way the map makes it (jack depth is full).
         let depth = crate::patch_map::default_depth("Plaits: Level");
-        p.link(Link::Mod { source: "Stages: Value".into(), target: "Plaits: Level".into(), depth, lane: 0 }, &mut apps, &roles, &w).expect("an envelope can patch to Level");
+        p.link(Link::Mod { source: "Stages: Value".into(), target: "Plaits: Level".into(), depth, lane: 0, invert: false }, &mut apps, &roles, &w).expect("an envelope can patch to Level");
         let mut procs: Vec<_> = [plaits, stages, cv].iter().map(|i| { apps[*i].1.on_enter(); apps[*i].1.audio_processor().unwrap() }).collect();
         let (mut vp, mut sp, mut cp) = (procs.remove(0), procs.remove(0), procs.remove(0));
         apps[stages].1.toggle_running();
@@ -467,7 +506,7 @@ pub(crate) mod manifest_contract_tests {
         // Gate -> Plaits Trig, Gate -> ADSR Gate, Envelope -> Plaits Level, V/Oct -> Plaits V/Oct.
         let mut cable = |p: &mut Patch, apps: &mut Vec<(String, Box<dyn crate::app::App>)>, s: &str, t: &str| {
             let depth = crate::patch_map::default_depth(t);
-            p.link(Link::Mod { source: s.into(), target: t.into(), depth, lane: 0 }, apps, &roles, &w).unwrap_or_else(|e| panic!("{s} -> {t}: {e}"));
+            p.link(Link::Mod { source: s.into(), target: t.into(), depth, lane: 0, invert: false }, apps, &roles, &w).unwrap_or_else(|e| panic!("{s} -> {t}: {e}"));
         };
         cable(&mut p, &mut apps, "Pads: Gate", "Plaits: Trig");
         cable(&mut p, &mut apps, "Pads: Gate", "ADSR: Gate");

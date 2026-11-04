@@ -32,7 +32,7 @@ use crate::apps::plaits::{ROOT_NAMES, SCALE_TYPES};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::{cycle_source, AudioBus, NO_SOURCE};
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
-use crate::modbus::{ModBus, Patch};
+use crate::modbus::{ModBus, ModCable, Patch};
 use crate::paramlist::ParamList;
 use crate::spleen_fonts::{SPLEEN_16X32, SPLEEN_6X12};
 use crate::util::{accelerate, AtomicF32};
@@ -1102,6 +1102,7 @@ impl App for CvToolsApp {
             modbus: Arc::clone(&self.modbus),
             audio_bus: Arc::clone(&self.audio_bus),
             runtimes: (0..MAX_LANES).map(|i| LaneRuntime::new(i as u32)).collect(),
+            cables: (0..MAX_LANES).map(|_| [None, None]).collect(),
         }))
     }
 
@@ -1197,14 +1198,26 @@ struct CvProcessor {
     modbus: Arc<ModBus>,
     audio_bus: Arc<AudioBus>,
     runtimes: Vec<LaneRuntime>,
+    /// Each lane's cables onto its two targets (preallocated, one pair per
+    /// lane). A lane adds its share to an input instead of overwriting it, so
+    /// lanes aimed at the same input stack and the input reads their sum.
+    cables: Vec<[Option<(usize, ModCable)>; 2]>,
 }
 
 impl CvProcessor {
-    fn write(&self, target: usize, value: f32) {
-        if target > 0 {
-            if let Some(handle) = self.modbus.get(target - 1) {
-                handle.set(value);
-            }
+    /// Lane `lane`'s share of its `slot`th target (`target` is the bus index
+    /// + 1, 0 = none). A changed target moves the cable; none lets go of it.
+    fn write(&mut self, lane: usize, slot: usize, target: usize, value: f32) {
+        let cell = &mut self.cables[lane][slot];
+        if target == 0 {
+            *cell = None;
+            return;
+        }
+        if cell.as_ref().map(|c| c.0) != Some(target) {
+            *cell = self.modbus.cable(target - 1).map(|c| (target, c));
+        }
+        if let Some((_, cable)) = cell {
+            cable.set(value);
         }
     }
 
@@ -1228,10 +1241,12 @@ impl AudioProcessor for CvProcessor {
         }
         let count = self.params.count.load(Ordering::Relaxed).clamp(1, MAX_LANES);
         if !self.params.running.load(Ordering::Relaxed) {
-            for ln in &self.params.lanes[..count] {
+            for c in 0..count {
+                let ln = &self.params.lanes[c];
                 ln.monitor.set(0.0);
-                self.write(ln.target.load(Ordering::Relaxed), 0.0);
-                self.write(ln.target2.load(Ordering::Relaxed), 0.0);
+                let (t1, t2) = (ln.target.load(Ordering::Relaxed), ln.target2.load(Ordering::Relaxed));
+                self.write(c, 0, t1, 0.0);
+                self.write(c, 1, t2, 0.0);
             }
             return;
         }
@@ -1375,8 +1390,9 @@ impl AudioProcessor for CvProcessor {
             let head = ln.head.load(Ordering::Relaxed);
             ln.history[head % HISTORY].store(value.to_bits(), Ordering::Relaxed);
             ln.head.store(head.wrapping_add(1), Ordering::Release);
-            self.write(ln.target.load(Ordering::Relaxed), value);
-            self.write(ln.target2.load(Ordering::Relaxed), (value * ln.amount2.get()).clamp(-1.0, 1.0));
+            let (t1, t2, a2) = (ln.target.load(Ordering::Relaxed), ln.target2.load(Ordering::Relaxed), ln.amount2.get());
+            self.write(c, 0, t1, value);
+            self.write(c, 1, t2, (value * a2).clamp(-1.0, 1.0));
         }
     }
 }
@@ -1389,12 +1405,20 @@ mod tests {
         CvToolsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)), bus, audio)
     }
 
+    thread_local! {
+        /// The app's one running processor: lanes hold their cables on the dials
+        /// for as long as it lives, like the audio thread's copy does.
+        static RUNNING: std::cell::RefCell<std::collections::HashMap<usize, Box<dyn AudioProcessor>>> = Default::default();
+    }
+
     fn run(app: &mut CvToolsApp, blocks: usize) {
-        let mut p = app.audio_processor().unwrap();
+        let key = app as *const CvToolsApp as usize;
+        let mut p = RUNNING.with(|r| r.borrow_mut().remove(&key)).unwrap_or_else(|| app.audio_processor().unwrap());
         let mut out = [0.0f32; 1024];
         for _ in 0..blocks {
             p.process(&mut out, 2, 48_000.0);
         }
+        RUNNING.with(|r| r.borrow_mut().insert(key, p));
     }
 
     fn routed() -> (CvToolsApp, Arc<crate::util::AtomicF32>) {
@@ -1518,6 +1542,33 @@ mod tests {
         run(&mut app, 8);
         assert!((target.get() + 0.4).abs() < 0.05, "and follows it, got {}", target.get());
         assert_eq!(app.cv_lane_for(bus.index_of("Plaits: Pulse W").unwrap()).unwrap().1.from, Some(src));
+    }
+
+    #[test]
+    fn two_lanes_into_one_dial_add_up_and_letting_go_of_one_restores_the_other() {
+        let bus = Arc::new(ModBus::new());
+        let target = bus.register("Plaits: Pulse W");
+        let t = bus.index_of("Plaits: Pulse W").unwrap();
+        let a = bus.declare_source("Marbles", "Marbles: X1").unwrap();
+        let b = bus.declare_source("Marbles", "Marbles: Y").unwrap();
+        let mut app = app_with(Arc::clone(&bus), Arc::new(AudioBus::new()));
+        let spec = |from: usize, level: f32, invert: bool| crate::app::CvLaneSpec { shape: "From app".into(), clock: "x1".into(), target: t, level, follow: None, from: Some(from), invert };
+        assert!(app.set_cv_lane(0, &spec(a, 1.0, false)));
+        app.lane(0).slew.set(0.0);
+        bus.set_source(a, 0.3);
+        bus.set_source(b, 0.2);
+        run(&mut app, 8);
+        assert!((target.get() - 0.3).abs() < 0.02, "one source alone, got {}", target.get());
+        assert!(app.set_cv_lane(1, &spec(b, 0.5, false)));
+        app.lane(1).slew.set(0.0);
+        run(&mut app, 8);
+        assert!((target.get() - (0.3 + 0.2 * 0.5)).abs() < 0.02, "two sources are summed (depth applies to each), got {}", target.get());
+        assert!(app.set_cv_lane(1, &spec(b, 0.5, true)));
+        run(&mut app, 8);
+        assert!((target.get() - (0.3 - 0.2 * 0.5)).abs() < 0.02, "an inverted source subtracts, got {}", target.get());
+        assert!(app.clear_cv_lane(1));
+        run(&mut app, 8);
+        assert!((target.get() - 0.3).abs() < 0.02, "taking one away restores the other alone, got {}", target.get());
     }
 
     #[test]
@@ -1678,11 +1729,9 @@ mod tests {
     fn stopping_the_clock_silences_every_route() {
         let (mut app, target) = routed();
         run(&mut app, 4);
-        let mut p = app.audio_processor().unwrap();
+        assert_ne!(target.get(), 0.0, "the lane is moving the dial");
         app.toggle_running();
-        target.set(1.0);
-        let mut out = [0.0f32; 1024];
-        p.process(&mut out, 2, 48_000.0);
+        run(&mut app, 1);
         assert_eq!(target.get(), 0.0);
         assert_eq!(app.transport_action(), Some("PLAY"));
     }

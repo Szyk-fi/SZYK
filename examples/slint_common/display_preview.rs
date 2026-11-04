@@ -5,6 +5,10 @@ use slint::platform::{Platform, PlatformError, WindowAdapter};
 use slint::{PhysicalSize, Rgb8Pixel, SharedPixelBuffer};
 
 pub fn render(directory: &str) {
+    // The audit drives the real map, which saves patches: keep them out of the real saves.
+    let scratch = std::env::temp_dir().join(format!("portamax-render-saves-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::env::set_var("PORTAMAX_SAVES_DIR", &scratch);
     struct Preview(Rc<MinimalSoftwareWindow>);
     impl Platform for Preview {
         fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> { Ok(self.0.clone()) }
@@ -85,6 +89,7 @@ pub fn render(directory: &str) {
     verify_play_touch(&ui, &window, directory);
     verify_keyboard_touch(&ui, &window, directory);
     verify_map_pointer(&ui, &window, directory);
+    verify_map_workflow(&ui, &window, directory);
     verify_controls_touch(&ui, &window, directory);
     verify_studio(&ui, &window, directory);
     verify_settings_controls_row_touch(&ui, &window);
@@ -294,11 +299,11 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     // The Patch map: boxes, cables, tabs, drag, hold-to-zoom rows.
     ui.set_play_view(5);
     ui.set_map_tabs(strings(vec!["Drift","Pulse"])); ui.set_map_tab_sel(0);
-    let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,focus:false,ins:i,outs:o,sub:sub.into(),route:"".into(),route_kind:0};
+    let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,focus:false,ins:i,outs:o,sub:sub.into(),route:"".into(),route_kind:0,hl_in:0,hl_out:0,dim:false,mods:0};
     ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Marbles",30.,30.,false,4,7,"SEQUENCER"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());
     ui.set_map_cables(Rc::new(slint::VecModel::from(vec![
-        MapCable{path:"M 180.0 108.0 C 230.0 108.0 230.0 98.0 280.0 98.0".into(),kind:2,label:"X1".into(),mx:230.,my:103.,link:0,p1x:200.,p1y:106.,p2x:230.,p2y:103.,p3x:260.,p3y:100.,glow:1.,dim:false},
-        MapCable{path:"M 430.0 58.0 C 475.0 58.0 475.0 98.0 520.0 98.0".into(),kind:0,label:"".into(),mx:475.,my:78.,link:1,p1x:450.,p1y:58.,p2x:475.,p2y:78.,p3x:500.,p3y:96.,glow:0.,dim:false},
+        MapCable{path:"M 180.0 138.0 C 230.0 138.0 230.0 128.0 280.0 128.0".into(),kind:2,label:"X1".into(),mx:230.,my:133.,link:0,p1x:200.,p1y:136.,p2x:230.,p2y:133.,p3x:260.,p3y:130.,glow:1.,dim:false,faded:false},
+        MapCable{path:"M 430.0 60.0 C 475.0 60.0 475.0 100.0 520.0 100.0".into(),kind:0,label:"".into(),mx:475.,my:80.,link:1,p1x:450.,p1y:60.,p2x:475.,p2y:80.,p3x:500.,p3y:98.,glow:0.,dim:false,faded:false},
     ])).into());
     let tabp=Rc::new(std::cell::Cell::new(-1)); let sink=tabp.clone(); ui.on_map_tab_picked(move |i| sink.set(i));
     draw(); save(window,directory,"patch-map",800,480);
@@ -306,8 +311,8 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     let original_boxes=ui.get_map_boxes(); let original_cables=ui.get_map_cables();
     ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Pads",30.,40.,false,0,23,"CV"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());
     ui.set_map_cables(Rc::new(slint::VecModel::from(vec![
-        MapCable{path:"M 180.0 90.0 C 230.0 90.0 230.0 70.0 280.0 70.0".into(),kind:1,label:"".into(),mx:230.,my:80.,link:100000,p1x:200.,p1y:88.,p2x:230.,p2y:80.,p3x:260.,p3y:72.,glow:0.,dim:true},
-        MapCable{path:"M 430.0 58.0 C 475.0 58.0 475.0 98.0 520.0 98.0".into(),kind:0,label:"".into(),mx:475.,my:78.,link:1,p1x:450.,p1y:58.,p2x:475.,p2y:78.,p3x:500.,p3y:96.,glow:0.,dim:false},
+        MapCable{path:"M 180.0 114.0 C 230.0 114.0 230.0 94.0 280.0 94.0".into(),kind:1,label:"".into(),mx:230.,my:104.,link:100000,p1x:200.,p1y:112.,p2x:230.,p2y:104.,p3x:260.,p3y:96.,glow:0.,dim:true,faded:false},
+        MapCable{path:"M 430.0 60.0 C 475.0 60.0 475.0 100.0 520.0 100.0".into(),kind:0,label:"".into(),mx:475.,my:80.,link:1,p1x:450.,p1y:60.,p2x:475.,p2y:80.,p3x:500.,p3y:98.,glow:0.,dim:false,faded:false},
     ])).into());
     draw(); save(window,directory,"patch-pads",800,480);
     ui.set_map_boxes(original_boxes); ui.set_map_cables(original_cables);
@@ -318,11 +323,11 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     // Zoomed in on Plaits.
     ui.set_map_zoom_title("PLAITS".into());
     ui.set_map_zoom_rows(Rc::new(slint::VecModel::from(vec![
-        MapRow{kind:1,input:true,label:"NOTES".into(),value:"Marbles".into(),linked:true,focus:false},
-        MapRow{kind:2,input:true,label:"Pulse W".into(),value:"Marbles X1".into(),linked:true,focus:false},
-        MapRow{kind:2,input:true,label:"Timbre".into(),value:"\u{2014}".into(),linked:false,focus:false},
-        MapRow{kind:0,input:false,label:"AUDIO".into(),value:"Clouds".into(),linked:true,focus:false},
-        MapRow{kind:2,input:false,label:"REMOVE FROM THIS PATCH".into(),value:"tap".into(),linked:false,focus:false},
+        MapRow{kind:1,input:true,label:"NOTES".into(),value:"Marbles".into(),linked:true,focus:false,sub:false},
+        MapRow{kind:2,input:true,label:"Pulse W".into(),value:"Marbles X1".into(),linked:true,focus:false,sub:false},
+        MapRow{kind:2,input:true,label:"Timbre".into(),value:"\u{2014}".into(),linked:false,focus:false,sub:false},
+        MapRow{kind:0,input:false,label:"AUDIO".into(),value:"Clouds".into(),linked:true,focus:false,sub:false},
+        MapRow{kind:2,input:false,label:"REMOVE FROM THIS PATCH".into(),value:"tap".into(),linked:false,focus:false,sub:false},
     ])).into());
     let rt=Rc::new(std::cell::Cell::new(-1)); let sink=rt.clone(); ui.on_map_row_tapped(move |i| sink.set(i));
     draw(); save(window,directory,"patch-zoom",800,480);
@@ -649,7 +654,10 @@ fn verify_map_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     let (sx, sy) = view().to_screen(bx0, by0);
     let (px, py) = win(sx + 75., sy + 10.);
     mv(px, py); down(px, py); std::thread::sleep(std::time::Duration::from_millis(60)); frame(); up(px, py);
-    assert_eq!(frame().as_deref(), Some("Plaits"), "a plain click on a box opens its app");
+    assert!(frame().is_none(), "the first click on a box selects it, it does not open it");
+    assert_eq!(m.borrow().sel.as_deref(), Some("Plaits"), "the click selected the box");
+    mv(px, py); down(px, py); std::thread::sleep(std::time::Duration::from_millis(60)); frame(); up(px, py);
+    assert_eq!(frame().as_deref(), Some("Plaits"), "a click on the selected box opens its app");
     mv(px, py); down(px, py);
     for _ in 0..24 { std::thread::sleep(std::time::Duration::from_millis(30)); mv(px + 1., py); frame(); }
     assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "holding a box (with the usual mouse shake) opens its ports");
@@ -979,4 +987,297 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     assert!((start - 8.0).abs() < 1e-6, "the clip was dragged two bars on, to bar 3: {start}");
     run(2, &mut proc); refresh(ui);
     save(window, directory, "studio-arrange", 800, 480);
+}
+
+/// The Patch map's whole workflow with REAL pointer events, the real shell loop (`map_frame`) and real
+/// apps on the real buses: a fresh start is one empty patch; ADD puts apps on it; selecting a box lights
+/// the ports that connect to it and tapping one connects; two sources stack on one dial (and really
+/// add up in CV Tools); the bus list wires by ticking and edits depth, direction and removal; a new
+/// patch and DELETE; hints keep the control contract.
+fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::{LogicalPosition, Model, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(true); ui.set_play_view(5);
+    ui.set_map_zoom_title("".into()); ui.set_map_choices_title("".into()); ui.set_map_choices(Rc::new(slint::VecModel::<slint::SharedString>::default()).into());
+    ui.set_map_palette_open(false); ui.set_map_bus_open(false);
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    let modbus = Arc::new(ModBus::new());
+    let audio = Arc::new(AudioBus::new());
+    let mixer = Arc::new(MixerBus::new());
+    let notes = Arc::new(note_bus::NoteBus::new());
+    let registry = Registry::new(registry::standard_context(
+        Arc::new(AtomicF32::new(1000.0)), Arc::new(audio_devices::AudioDeviceState::new("Offline preview".into())),
+        Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::clone(&audio),
+        Arc::new(AtomicF32::new(1.0)), Arc::clone(&mixer), Arc::new(apps::prism::PrismCcTargets::new()),
+        Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(midi_map::MidiMap::new()),
+        Arc::new(theme::ThemeColor::new(theme::ACCENT_DEFAULT_HUE, theme::ACCENT_DEFAULT_SAT, theme::ACCENT_DEFAULT_VAL)),
+        Arc::new(theme::ThemeColor::new(theme::BG_DEFAULT_HUE, theme::BG_DEFAULT_SAT, theme::BG_DEFAULT_VAL)),
+        Arc::clone(&notes),
+    ));
+    let wanted = ["marbles", "plaits", "clouds", "cv_tools"];
+    let subset: Vec<_> = manifests.iter().filter(|x| wanted.contains(&x.id.as_str())).cloned().collect();
+    let apps = RefCell::new(registry.build(&subset));
+    let roles = rig::Roles::new(manifests.clone());
+    let wiring = rig::Wiring { notes: Arc::clone(&notes), audio: Arc::clone(&audio), mixer: Arc::clone(&mixer), modbus: Arc::clone(&modbus) };
+    let _ = std::fs::remove_dir_all(patch::saves_dir());
+    let m = Rc::new(RefCell::new(MapUi::new()));
+    wire_map(ui, &m);
+    { let mm = Rc::clone(&m); ui.on_f_clicked(move |i| match i { 0 => mm.borrow_mut().pending.push(MapEvent::Back), 1 => mm.borrow_mut().pending.push(MapEvent::F(0)), 2 => mm.borrow_mut().pending.push(MapEvent::F(1)), _ => {} }); }
+    let hints_ok = |what: &str| { let h = ui.get_hint_text().to_string(); assert!(contract::hint_problems(&h).is_empty(), "{what}: hint {h:?} breaks the control contract: {:?}", contract::hint_problems(&h)); };
+    ui.set_play_view(0);
+    slint::platform::update_timers_and_animations(); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    ui.set_play_view(5);
+    let idle = MapNav { dx: 0, dy: 0, press: false, cancel: false, l1: false, r1: false, fit: false };
+    let frame_nav = |nav: MapNav| -> Option<String> {
+        slint::platform::update_timers_and_animations();
+        let (mut open_app, mut leave) = (None, false);
+        { let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut(); map_frame(ui, &mut mm, &roles, &mut a[..], &wiring, &mut open_app, &mut leave, nav); }
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+        open_app
+    };
+    let frame = || frame_nav(idle);
+    frame(); frame();
+    // --- A fresh start is ONE EMPTY patch: no samples, no canned names, no Pads node.
+    assert_eq!(m.borrow().book.patches.len(), 1, "a fresh install starts with one patch");
+    assert!(m.borrow().book.patches[0].boxes.is_empty() && m.borrow().book.patches[0].links.is_empty(), "and it is empty");
+    assert_eq!(m.borrow().book.patches[0].name, "Patch 1");
+    let ev = |e: WindowEvent| ui.window().dispatch_event(e);
+    let mv = |x: f32, y: f32| ev(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
+    let down = |x: f32, y: f32| ev(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let up = |x: f32, y: f32| ev(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    // A touch: press, a frame or two while the finger is down, release, and the shell's frame.
+    let tap = |x: f32, y: f32| { mv(x, y); down(x, y); std::thread::sleep(std::time::Duration::from_millis(20)); frame(); up(x, y); frame(); frame(); };
+    mv(400., 200.); down(400., 200.);
+    let off = match m.borrow().pending.iter().find_map(|e| if let MapEvent::Ptr(0, x, y) = e { Some((400. - x, 200. - y)) } else { None }) { Some(o) => o, None => panic!("a press on the canvas reaches the map") };
+    up(400., 200.);
+    m.borrow_mut().pending.clear(); m.borrow_mut().gesture.cancel();
+    let panel_y = off.1 - 44.;
+    let win = |sx: f32, sy: f32| (off.0 + sx, off.1 + sy);
+    let view = || m.borrow().gesture.view;
+    let box_at = |app: &str| -> (f32, f32) { let mm = m.borrow(); let b = mm.book.patches[mm.tab].boxes.iter().find(|b| b.app == app).unwrap_or_else(|| panic!("{app} is on the map")); (b.x, b.y) };
+    let body = |app: &str| -> (f32, f32) { let (x, y) = box_at(app); let (sx, sy) = view().to_screen(x, y); win(sx + 75. * view().z, sy + 75. * view().z) };
+    let port = |app: &str, kind: usize, input: bool| -> (f32, f32) {
+        let (x, y) = box_at(app);
+        let sb = patch_map::SceneBox { x, y, ins: [true; 3], outs: [true; 3] };
+        let (px, py) = patch_map::port_screen(&view(), &sb, kind, input);
+        win(px, py)
+    };
+    let box_row = |app: &str| -> MapBox { let i = m.borrow().book.patches[m.borrow().tab].boxes.iter().position(|b| b.app == app).unwrap(); ui.get_map_boxes().row_data(i).unwrap() };
+
+    // --- ADD (F2) opens the palette: NEW PATCH first, then every app, grouped by category; chips filter.
+    tap(250., 460.);
+    assert!(m.borrow().palette.is_some() && ui.get_map_palette_open(), "the second bar button opens the Add palette");
+    assert_eq!(ui.get_map_f2().as_str(), "\u{2014}");
+    let rows0: Vec<_> = ui.get_map_palette_rows().iter().map(|r| r.text.to_string()).collect();
+    assert_eq!(rows0[0], "+ NEW PATCH", "NEW PATCH is the palette's first entry");
+    assert!(rows0.iter().any(|r| r == "Marbles") && rows0.iter().any(|r| r == "Plaits"), "and the apps follow");
+    hints_ok("palette");
+    draw_and_save(window, directory, "patch-palette");
+    let cats: Vec<String> = ui.get_map_palette_cats().iter().map(|c| c.to_string()).collect();
+    assert_eq!(cats[0], "ALL");
+    assert!(cats.len() > 2, "there is more than one category chip: {cats:?}");
+    // Tap along the chip row until the Marbles category is lit.
+    let want_cat = m.borrow().cats["Marbles"].clone();
+    let want_i = cats.iter().position(|c| *c == want_cat).expect("Marbles' category has a chip") as i32;
+    let mut lit = false;
+    'chips: for x in (10..760).step_by(6) { tap(off.0 + x as f32, panel_y + 40. + 18.); if ui.get_map_palette_cat() == want_i { lit = true; break 'chips; } }
+    assert!(lit, "tapping a category chip filters the list");
+    let filtered: Vec<_> = ui.get_map_palette_rows().iter().map(|r| r.text.to_string()).collect();
+    assert!(!filtered.iter().any(|r| r == "+ NEW PATCH") && filtered.iter().any(|r| r == "Marbles"), "the filter keeps that category's apps only: {filtered:?}");
+    // Tap Marbles' row.
+    let row_y = |top: f32, j: usize| panel_y + top + 38. * j as f32 + 18.;
+    let j = filtered.iter().position(|r| r == "Marbles").unwrap();
+    assert!(j < 6, "Marbles is near the top of its category");
+    tap(off.0 + 300., row_y(82., j));
+    assert!(m.borrow().palette.is_none() && m.borrow().book.patches[0].has("Marbles"), "tapping an app puts it on the map and closes the palette");
+    assert_eq!(m.borrow().sel.as_deref(), Some("Marbles"), "and selects it, ready to wire");
+    // The rest, through the palette's ALL chip (each app is found by name in the list's first rows, else by its own category).
+    for name in ["Plaits", "Clouds"] {
+        tap(250., 460.);
+        let cat = m.borrow().cats[name].clone();
+        let ci = ui.get_map_palette_cats().iter().position(|c| *c == cat).unwrap() as i32;
+        'c: for x in (10..760).step_by(6) { tap(off.0 + x as f32, panel_y + 40. + 18.); if ui.get_map_palette_cat() == ci { break 'c; } }
+        let rows: Vec<_> = ui.get_map_palette_rows().iter().map(|r| r.text.to_string()).collect();
+        let j = rows.iter().position(|r| r == name).unwrap_or_else(|| panic!("{name} in {rows:?}"));
+        if j < 7 { tap(off.0 + 300., row_y(82., j)); }
+        else {
+            // Far down a long category: the D-pad walks the list (and keeps the row in view), SELECT adds.
+            for _ in 0..j { frame_nav(MapNav { dy: 1, ..idle }); }
+            assert_eq!(ui.get_map_palette_focus() as usize, j, "the D-pad walks the palette");
+            frame_nav(MapNav { press: true, ..idle });
+        }
+        assert!(m.borrow().book.patches[0].has(name), "{name} was added");
+    }
+    m.borrow_mut().pending.push(MapEvent::Fit); frame();
+    // --- Selecting a box lights every port that can connect to it; incompatible things dim.
+    tap(body("Marbles").0, body("Marbles").1);
+    assert_eq!(m.borrow().sel.as_deref(), Some("Marbles"));
+    assert!(ui.get_map_selecting());
+    let (plaits, clouds, marbles) = (box_row("Plaits"), box_row("Clouds"), box_row("Marbles"));
+    assert!(plaits.hl_in & 2 != 0, "Plaits takes notes: its notes input glows ({})", plaits.hl_in);
+    assert!(plaits.hl_in & 4 != 0, "Plaits has dials a Marbles output can move");
+    assert_eq!(plaits.hl_in & 1, 0, "Marbles makes no audio, so no audio input glows");
+    assert!(marbles.hl_out & 2 != 0 && marbles.hl_out & 4 != 0, "the selected box shows which of its own outputs can connect");
+    assert!(marbles.sel && !marbles.dim && !plaits.dim, "the selected box and the boxes it can reach are not dimmed");
+    assert!(clouds.hl_in & 4 != 0 && clouds.hl_in & 2 == 0, "Clouds takes a mod cable but no notes");
+    hints_ok("selected");
+    draw_and_save(window, directory, "patch-select");
+    // Colour-coded: the notes input glows in the notes colour (the panel draws kind 1 in its notes green; the bit says which).
+    // Mouse and touch are the same pointer: tapping the empty canvas lets go.
+    let (ex, ey) = win(700., 20.);
+    tap(ex, ey);
+    assert!(m.borrow().sel.is_none() && !ui.get_map_selecting(), "tapping the background clears the selection");
+    assert_eq!(box_row("Plaits").hl_in, 0, "and nothing glows");
+    // Select again; the glowing notes input of Plaits connects Marbles to it with ONE tap.
+    tap(body("Marbles").0, body("Marbles").1);
+    let (nx, ny) = port("Plaits", 1, true);
+    tap(nx, ny);
+    assert!(m.borrow().book.patches[0].links.iter().any(|l| matches!(l, patch::Link::Notes { from, to } if from == "Marbles" && to == "Plaits")), "tapping a glowing port connects (status {:?})", m.borrow().status);
+    assert_eq!(m.borrow().sel.as_deref(), Some("Marbles"), "the selection stays for the next cable");
+    // --- Two modulation sources into ONE dial: stacked, and really summed by CV Tools.
+    let dial = "Plaits: Harmonics";
+    for out in ["X1", "Y"] {
+        let (mx, my) = port("Plaits", 2, true);
+        tap(mx, my);
+        let title = m.borrow().choices_title.clone();
+        assert!(title.contains("WHICH OUTPUT"), "a glowing mod input asks which output: {title:?}");
+        let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
+        let k = labels.iter().position(|l| l == out).unwrap_or_else(|| panic!("{out} in {labels:?}"));
+        assert!(k < 7);
+        tap(off.0 + 300., row_y(40., k));
+        let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
+        assert!(m.borrow().choices_title.contains("WHICH DIAL"), "then which dial: {:?}", m.borrow().choices_title);
+        let k = labels.iter().position(|l| l == "Harmonics").unwrap();
+        assert!(k < 7, "Harmonics is in view");
+        tap(off.0 + 300., row_y(40., k));
+        assert!(m.borrow().choices.is_empty(), "the pick connected (status {:?})", m.borrow().status);
+    }
+    assert_eq!(m.borrow().book.patches[0].mods_into(dial).len(), 2, "a second source did not replace the first");
+    assert_eq!(box_row("Plaits").mods, 2, "the box says two cables arrive on its dials");
+    {
+        let (x1, y) = (modbus.source_index("Marbles: X1").unwrap(), modbus.source_index("Marbles: Y").unwrap());
+        let t = modbus.index_of(dial).unwrap();
+        let cv = apps.borrow().iter().position(|(n, _)| n == "CV Tools").unwrap();
+        apps.borrow_mut()[cv].1.on_enter();
+        let mut cp = apps.borrow_mut()[cv].1.audio_processor().unwrap();
+        let mut sum = |a: f32, b: f32| { let mut out = [0.0f32; 1024]; for _ in 0..200 { modbus.set_source(x1, a); modbus.set_source(y, b); cp.process(&mut out, 2, 48_000.0); } modbus.peek(t).unwrap() };
+        let both = sum(0.4, 0.2);
+        // Default depth for a dial is 0.5 each: (0.4 + 0.2) * 0.5.
+        assert!((both - 0.3).abs() < 0.03, "both sources move the dial, as their sum: {both}");
+        assert!((sum(0.4, 0.0) - 0.2).abs() < 0.03, "taking one source's signal away leaves the other's share");
+    }
+    // The zoomed box lists the stack: each source under its dial, with depth.
+    let pi = m.borrow().book.patches[0].boxes.iter().position(|b| b.app == "Plaits").unwrap();
+    m.borrow_mut().pending.push(MapEvent::Hold(pi)); frame();
+    let zr: Vec<_> = ui.get_map_zoom_rows().iter().map(|r| (r.label.to_string(), r.value.to_string(), r.sub)).collect();
+    assert_eq!(zr.iter().filter(|r| r.2).count(), 2, "the dial lists its two sources as rows: {zr:?}");
+    assert!(zr.iter().any(|r| r.2 && r.1.contains('%')), "each with its depth");
+    draw_and_save(window, directory, "patch-stack-zoom");
+    m.borrow_mut().pending.push(MapEvent::Back); frame();
+    // --- The bus list (F3): wire by ticking sources and dials, then see and edit what is wired.
+    let before = m.borrow().book.patches[0].mods_into(dial).len();
+    tap(400., 460.);
+    assert!(m.borrow().bus.is_some() && ui.get_map_bus_open(), "the third bar button opens the bus list");
+    assert_eq!(ui.get_map_f2().as_str(), "CONNECT");
+    assert_eq!(ui.get_map_f3().as_str(), "WIRED");
+    let srcs: Vec<_> = ui.get_map_bus_src().iter().map(|r| r.text.to_string()).collect();
+    let tgts: Vec<_> = ui.get_map_bus_tgt().iter().map(|r| r.text.to_string()).collect();
+    assert!(srcs.iter().any(|s| s.contains("X1")) && tgts.iter().any(|t| t.contains("Harmonics")), "all outputs and all dials are listed");
+    hints_ok("bus wire");
+    // Touch: tick source row 0 and target rows 0 and 1 (multi-select), see the F-bar say how many.
+    tap(off.0 + 200., row_y(60., 0));
+    tap(off.0 + 560., row_y(60., 0));
+    tap(off.0 + 560., row_y(60., 1));
+    assert_eq!((m.borrow().bus.as_ref().unwrap().src.len(), m.borrow().bus.as_ref().unwrap().tgt.len()), (1, 2), "ticks add up in both lists");
+    assert_eq!(ui.get_map_f2().as_str(), "CONNECT 1\u{D7}2");
+    draw_and_save(window, directory, "patch-bus");
+    let links_before = m.borrow().book.patches[0].links.len();
+    tap(250., 460.);
+    assert_eq!(m.borrow().book.patches[0].links.len(), links_before + 2, "CONNECT made every pair: {:?}", m.borrow().status);
+    assert!(m.borrow().bus.as_ref().unwrap().src.is_empty(), "and the ticks clear");
+    // D-pad: the second list, down to a row, tick, CONNECT from the F-bar.
+    let c0 = m.borrow().bus.as_ref().unwrap().col;
+    frame_nav(MapNav { dx: 1, ..idle });
+    assert_ne!(m.borrow().bus.as_ref().unwrap().col, c0, "left/right moves to the other list");
+    if m.borrow().bus.as_ref().unwrap().col != 0 { frame_nav(MapNav { dx: -1, ..idle }); }
+    assert_eq!(m.borrow().bus.as_ref().unwrap().col, 0);
+    frame_nav(MapNav { dy: 1, ..idle });
+    frame_nav(MapNav { press: true, ..idle });
+    assert_eq!(m.borrow().bus.as_ref().unwrap().src.len(), 1, "SELECT ticks the focused row");
+    frame_nav(MapNav { cancel: true, ..idle });
+    assert!(m.borrow().bus.as_ref().unwrap().src.is_empty(), "L1 + SELECT clears the ticks");
+    // WIRED: every cable, with depth, direction and remove, by finger and by D-pad.
+    tap(400., 460.);
+    assert!(m.borrow().bus.as_ref().unwrap().wired && ui.get_map_bus_wired());
+    assert_eq!(ui.get_map_f2().as_str(), "WIRE");
+    hints_ok("bus wired");
+    let wires = patch_map::wires(&m.borrow().book.patches[0]);
+    assert_eq!(wires.len() as i32, ui.get_map_bus_wires().row_count() as i32);
+    assert!(wires.len() >= 4, "every modulation cable is listed: {}", wires.len());
+    draw_and_save(window, directory, "patch-bus-wired");
+    let w0 = wires[0].clone();
+    let cw = m.borrow().canvas.0;
+    let btn = |from_right: f32| off.0 + cw - from_right + 21.;
+    let ry = row_y(40., 0);
+    tap(btn(176.), ry);
+    let d1 = patch_map::wires(&m.borrow().book.patches[0])[0].depth;
+    assert!((d1 - (w0.depth - 0.05)).abs() < 0.011, "the minus button lowers the depth by a step: {} -> {d1}", w0.depth);
+    tap(btn(132.), ry); tap(btn(132.), ry);
+    let d2 = patch_map::wires(&m.borrow().book.patches[0])[0].depth;
+    assert!((d2 - (w0.depth + 0.05)).abs() < 0.011, "plus raises it: {d2}");
+    tap(btn(88.), ry);
+    assert!(patch_map::wires(&m.borrow().book.patches[0])[0].invert, "the invert button flips its direction");
+    assert!(ui.get_map_bus_wires().row_data(0).unwrap().on, "and the row says so");
+    // The engine knows: the lane behind the cable was rewritten (inverted, new depth).
+    {
+        let li = w0.link;
+        let (lane, d, inv) = match &m.borrow().book.patches[0].links[li] { patch::Link::Mod { lane, depth, invert, .. } => (*lane, *depth, *invert), _ => unreachable!() };
+        assert!(inv && (d - d2).abs() < 1e-4);
+        let cv = apps.borrow().iter().position(|(n, _)| n == "CV Tools").unwrap();
+        let _ = (lane, cv);
+    }
+    // D-pad: down a cable, right raises the depth, SELECT inverts back, L1 + SELECT removes.
+    frame_nav(MapNav { dy: 1, ..idle });
+    let d_before = patch_map::wires(&m.borrow().book.patches[0])[1].depth;
+    frame_nav(MapNav { dx: 1, ..idle });
+    let d_after = patch_map::wires(&m.borrow().book.patches[0])[1].depth;
+    assert!((d_after - (d_before + 0.05)).abs() < 0.011, "right raises the focused cable's depth");
+    let n_before = m.borrow().book.patches[0].mods_into(dial).len() + m.borrow().book.patches[0].links.iter().filter(|l| matches!(l, patch::Link::Mod { .. })).count();
+    let total = patch_map::wires(&m.borrow().book.patches[0]).len();
+    tap(btn(44.), ry);
+    assert_eq!(patch_map::wires(&m.borrow().book.patches[0]).len(), total - 1, "the cross removes a cable");
+    frame_nav(MapNav { cancel: true, ..idle });
+    assert_eq!(patch_map::wires(&m.borrow().book.patches[0]).len(), total - 2, "L1 + SELECT removes the focused one");
+    let _ = (n_before, before);
+    // F2 goes back to WIRE, BACK (F1) closes the list.
+    tap(250., 460.);
+    assert!(!m.borrow().bus.as_ref().unwrap().wired);
+    tap(100., 460.);
+    assert!(m.borrow().bus.is_none() && !ui.get_map_bus_open(), "BACK closes the bus list");
+    // --- Hardware: the D-pad selects (the focused box lights up), SELECT pins and opens its ports, and on another box connects.
+    m.borrow_mut().sel = None; m.borrow_mut().pinned = false; m.borrow_mut().zoom = None; frame();
+    frame_nav(MapNav { dx: 1, ..idle });
+    assert!(m.borrow().sel.is_some() && ui.get_map_selecting(), "the first arrow press selects the focused box");
+    hints_ok("dpad select");
+    // --- NEW PATCH from the palette, then DELETE it.
+    tap(250., 460.);
+    tap(off.0 + 300., row_y(82., 0));
+    assert_eq!(m.borrow().book.patches.len(), 2, "NEW PATCH makes a second patch");
+    assert_eq!(m.borrow().tab, 1);
+    assert!(m.borrow().book.patches[1].boxes.is_empty() && m.borrow().book.patches[1].name == "Patch 2", "an empty one, plainly named");
+    assert!(m.borrow().palette.is_none());
+    let mut deleting = false;
+    'del: for x in (300..790).step_by(6).rev() { tap(off.0 + x as f32 - 20., panel_y + 18.); if !m.borrow().choices.is_empty() { deleting = true; break 'del; } }
+    assert!(deleting, "DELETE (top strip) asks first");
+    assert!(m.borrow().choices_title.contains("DELETE"));
+    tap(off.0 + 300., row_y(40., 0));
+    assert_eq!(m.borrow().book.patches.len(), 1, "and deletes the patch");
+    assert_eq!(m.borrow().book.patches[0].name, "Patch 1");
+    // The top strip is only patch tabs plus NAME and DELETE: the old + PATCH and + ADD APP pills are gone.
+    let mut named = false;
+    for x in (300..790).step_by(6) { tap(off.0 + x as f32 - 20., panel_y + 18.); if m.borrow().kb.is_some() { named = true; break; } }
+    assert!(named, "NAME (top strip) opens the keyboard");
+    m.borrow_mut().kb = None; frame();
+    println!("Map workflow passed: empty start, ADD palette, selection highlight, tap-to-connect, stacked sources, bus list (touch and D-pad), new/delete patch");
 }

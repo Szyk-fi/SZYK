@@ -27,7 +27,9 @@ pub struct PBox {
 pub enum Link {
     Notes { from: String, to: String },
     Audio { from: String, to: String },
-    Mod { source: String, target: String, depth: f32, #[serde(default)] lane: usize },
+    /// Several `Mod` links may share one `target`: they stack (the dial moves by
+    /// their sum), each with its own depth and its own direction (`invert`).
+    Mod { source: String, target: String, depth: f32, #[serde(default)] lane: usize, #[serde(default)] invert: bool },
 }
 
 impl Link {
@@ -187,7 +189,13 @@ impl Patch {
                     }
                 }
             }
-            Link::Mod { source, target, depth, lane } => {
+            Link::Mod { source, target, depth, lane, invert } => {
+                if self.links.iter().any(|l| matches!(l, Link::Mod { source: s, target: t, .. } if s == source && t == target)) {
+                    return Err(format!("{source} already moves {target}"));
+                }
+                if self.links.iter().filter(|l| matches!(l, Link::Mod { target: t, .. } if t == target)).count() >= crate::modbus::MAX_STACK {
+                    return Err(format!("{target} already has {} sources", crate::modbus::MAX_STACK));
+                }
                 let cv = index(CV_TOOLS).ok_or("CV Tools is not on this device")?;
                 let src = w.modbus.source_index(source).ok_or_else(|| format!("{source} is not a modulation output"))?;
                 let t = w.modbus.index_of(target).ok_or_else(|| format!("{target} is not a dial"))?;
@@ -195,7 +203,7 @@ impl Patch {
                 apps[cv].1.on_exit();
                 let free = apps[cv].1.free_cv_lane().ok_or("no free CV lane")?;
                 *lane = free;
-                let spec = CvLaneSpec { shape: "From app".into(), clock: "x1".into(), target: t, level: *depth, follow: None, from: Some(src), invert: false };
+                let spec = CvLaneSpec { shape: "From app".into(), clock: "x1".into(), target: t, level: *depth, follow: None, from: Some(src), invert: *invert };
                 if !apps[cv].1.set_cv_lane(free, &spec) {
                     return Err("no free CV lane".into());
                 }
@@ -206,6 +214,29 @@ impl Patch {
             self.pads_cut = false;
         }
         self.links.push(link);
+        Ok(())
+    }
+
+    /// The modulation cables stacked on `target` ("Plaits: Pulse W"), as indices into `links`.
+    pub fn mods_into(&self, target: &str) -> Vec<usize> {
+        self.links.iter().enumerate().filter(|(_, l)| matches!(l, Link::Mod { target: t, .. } if t == target)).map(|(i, _)| i).collect()
+    }
+
+    /// Changes the depth (0..1) and direction of modulation cable `i` while it
+    /// runs (its CV Tools lane is rewritten in place; the other cables on the
+    /// dial are untouched).
+    pub fn set_mod(&mut self, i: usize, depth: f32, invert: bool, apps: &mut [(String, Box<dyn App>)], w: &Wiring) -> Result<(), String> {
+        let Some(Link::Mod { source, target, depth: d, lane, invert: inv }) = self.links.get_mut(i) else { return Err("that is not a modulation cable".into()) };
+        let cv = apps.iter().position(|(n, _)| n == CV_TOOLS).ok_or("CV Tools is not on this device")?;
+        let src = w.modbus.source_index(source).ok_or_else(|| format!("{source} is not a modulation output"))?;
+        let t = w.modbus.index_of(target).ok_or_else(|| format!("{target} is not a dial"))?;
+        let depth = depth.clamp(0.0, 1.0);
+        let spec = CvLaneSpec { shape: "From app".into(), clock: "x1".into(), target: t, level: depth, follow: None, from: Some(src), invert };
+        if !apps[cv].1.set_cv_lane(*lane, &spec) {
+            return Err("that cable's CV lane is gone".into());
+        }
+        *d = depth;
+        *inv = invert;
         Ok(())
     }
 
@@ -250,6 +281,26 @@ impl Patch {
         problems
     }
 
+    /// True for a patch that is only what an older build made on its own and
+    /// nobody touched: the auto-named empty tabs ("Echo", "Pulse", ...), the same
+    /// with just the Pads node on it, and the three-box "Drift" fixture the map's
+    /// pointer test used to write into the real saves. Such a file is ignored when
+    /// the patches load (it is left on disk); a patch you named, or put anything
+    /// else on, or cabled, is never one.
+    pub fn is_old_sample(&self) -> bool {
+        const OLD_NAMES: [&str; 24] = ["Drift", "Pulse", "Bloom", "Tide", "Ember", "Haze", "Echo", "Moss", "Dusk", "Flint", "Orbit", "Reed", "Slate", "Fern", "Glow", "Wisp", "Cinder", "Lumen", "Marsh", "Prism", "Quill", "Rift", "Sable", "Thorn"];
+        if !OLD_NAMES.contains(&self.name.as_str()) || !self.links.is_empty() || !self.mixer_cut.is_empty() {
+            return false;
+        }
+        let at = |i: usize, app: &str, x: f32, y: f32| self.boxes.get(i).is_some_and(|b| b.app == app && b.x == x && b.y == y);
+        match self.boxes.len() {
+            0 => true,
+            1 => self.boxes[0].app == crate::apps::pads::NAME,
+            3 => self.name == "Drift" && at(0, "Marbles", 30.0, 30.0) && at(1, "Plaits", 280.0, 20.0) && at(2, "Clouds", 520.0, 60.0),
+            _ => false,
+        }
+    }
+
     pub fn slug(&self) -> String {
         let s: String = self.name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
         let s = s.trim_matches('-').to_string();
@@ -278,19 +329,12 @@ pub fn release_link(link: &Link, others: &[Link], apps: &mut [(String, Box<dyn A
             if let Some(cv) = apps.iter().position(|(n, _)| n == CV_TOOLS) {
                 apps[cv].1.clear_cv_lane(*lane);
             }
-            if let Some(t) = w.modbus.index_of(target) {
-                w.modbus.unbind_target(t);
+            // Only this cable's binding goes: other sources stacked on the dial, and
+            // this source's other dials, stay bound.
+            if let (Some(s), Some(t)) = (w.modbus.source_index(source), w.modbus.index_of(target)) {
+                w.modbus.unbind(s, t);
             }
-            // The same output may still feed other dials.
-            for l in others {
-                if let Link::Mod { source: s2, target: t2, .. } = l {
-                    if s2 == source {
-                        if let (Some(s), Some(t2)) = (w.modbus.source_index(s2), w.modbus.index_of(t2)) {
-                            w.modbus.bind(s, t2);
-                        }
-                    }
-                }
-            }
+            let _ = others;
         }
         Link::Notes { from, .. } => {
             for (name, _owner, route) in w.notes.sources() {
@@ -327,6 +371,9 @@ impl PatchBook {
             for path in paths {
                 let Ok(text) = std::fs::read_to_string(&path) else { continue };
                 if let Ok(mut p) = serde_json::from_str::<Patch>(&text) {
+                    if p.is_old_sample() {
+                        continue;
+                    }
                     p.path = Some(path);
                     patches.push(p);
                 }
@@ -370,7 +417,7 @@ mod tests {
         p.add("Plaits");
         p.add("Marbles");
         assert_eq!(p.boxes.len(), 2);
-        p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.5, lane: 0 });
+        p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
         p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into() });
         let gone = p.remove("Marbles");
         assert_eq!(gone.len(), 1);
@@ -394,8 +441,43 @@ mod tests {
     }
 
     #[test]
+    fn old_auto_made_patches_are_ignored_but_yours_are_not() {
+        let mut empty = Patch::new("Echo");
+        assert!(empty.is_old_sample(), "an untouched auto-named tab is a sample");
+        empty.add(crate::apps::pads::NAME);
+        assert!(empty.is_old_sample(), "just the Pads node is still untouched");
+        empty.add("Plaits");
+        assert!(!empty.is_old_sample(), "anything else on it makes it yours");
+        assert!(!Patch::new("My bass").is_old_sample(), "a name you chose is yours");
+        let mut cabled = Patch::new("Haze");
+        cabled.links.push(Link::Notes { from: "Marbles".into(), to: "Plaits".into() });
+        assert!(!cabled.is_old_sample());
+        let dir = std::env::temp_dir().join(format!("portamax-sample-test-{}", std::process::id()));
+        let mut book = PatchBook { patches: vec![Patch::new("Pulse"), Patch::new("Mine")] };
+        book.save_in(0, &dir).unwrap();
+        book.save_in(1, &dir).unwrap();
+        let loaded = PatchBook::load_from(&dir);
+        assert_eq!(loaded.patches.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["Mine"]);
+        assert!(dir.join("pulse.json").exists(), "the old file is not deleted");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn mod_links_stack_and_old_files_without_invert_still_load() {
+        let old = r#"{"name":"Old","boxes":[],"links":[{"kind":"mod","source":"Marbles: X1","target":"Plaits: Pulse W","depth":0.5,"lane":2}]}"#;
+        let p: Patch = serde_json::from_str(old).unwrap();
+        assert!(matches!(&p.links[0], Link::Mod { invert: false, lane: 2, .. }));
+        let mut q = p.clone();
+        q.links.push(Link::Mod { source: "Marbles: Y".into(), target: "Plaits: Pulse W".into(), depth: 0.2, lane: 3, invert: true });
+        q.links.push(Link::Mod { source: "Marbles: Y".into(), target: "Plaits: Timbre".into(), depth: 0.2, lane: 4, invert: false });
+        assert_eq!(q.mods_into("Plaits: Pulse W"), vec![0, 1]);
+        let again: Patch = serde_json::from_str(&serde_json::to_string(&q).unwrap()).unwrap();
+        assert_eq!(again.links, q.links);
+    }
+
+    #[test]
     fn links_name_the_apps_they_join() {
-        let l = Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.3, lane: 0 };
+        let l = Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.3, lane: 0, invert: false };
         assert_eq!((l.from_app().as_str(), l.to_app().as_str()), ("Marbles", "Plaits"));
     }
 

@@ -13,7 +13,10 @@ use crate::patch::{Link, Patch};
 use std::collections::HashMap;
 
 pub const BOX_W: f32 = 150.0;
-pub const BOX_H: f32 = 110.0;
+pub const BOX_H: f32 = 150.0;
+/// Where the audio, notes and mod ports sit down a box's edge (box pixels at 100%):
+/// 34 px apart, so a port a selection lights up can have a 36 px touch target.
+pub const PORT_Y: [f32; 3] = [40.0, 74.0, 108.0];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -54,7 +57,7 @@ pub fn default_depth(target: &str) -> f32 {
 
 /// A modulation cable from `source` to the dial/jack `target`, at the depth a new one starts at.
 pub fn mod_link(source: &str, target: &str) -> Link {
-    Link::Mod { source: source.into(), target: target.into(), depth: default_depth(target), lane: 0 }
+    Link::Mod { source: source.into(), target: target.into(), depth: default_depth(target), lane: 0, invert: false }
 }
 
 pub fn ports_of(m: &AppManifest) -> Ports {
@@ -93,11 +96,7 @@ impl Ports {
 }
 
 fn kind_y(k: Kind) -> f32 {
-    match k {
-        Kind::Audio => 38.0,
-        Kind::Notes => 58.0,
-        Kind::Mod => 78.0,
-    }
+    PORT_Y[k as usize]
 }
 
 fn kind_of(l: &Link) -> Kind {
@@ -217,6 +216,9 @@ pub struct ZoomRow {
     pub linked: bool,
     /// The patch's links that touch this row.
     pub links: Vec<usize>,
+    /// A row under a dial that lists one of the sources stacked on it: that cable's
+    /// index in the patch (the row shows its depth and direction).
+    pub sub: Option<usize>,
 }
 
 /// Every port of `app` as rows: inputs first, then outputs.
@@ -249,28 +251,181 @@ pub fn zoom_rows(app: &str, ports: &Ports, patch: &Patch) -> Vec<ZoomRow> {
     };
     if ports.notes_in {
         let l = into(Kind::Notes, app);
-        rows.push(ZoomRow { kind: Kind::Notes, input: true, label: "NOTES".into(), full: app.into(), value: join(&l, &name_of_source), linked: !l.is_empty(), links: l });
+        rows.push(ZoomRow { kind: Kind::Notes, input: true, label: "NOTES".into(), full: app.into(), value: join(&l, &name_of_source), linked: !l.is_empty(), links: l, sub: None });
     }
     if ports.audio_in {
         let l = into(Kind::Audio, app);
-        rows.push(ZoomRow { kind: Kind::Audio, input: true, label: "AUDIO".into(), full: app.into(), value: join(&l, &name_of_source), linked: !l.is_empty(), links: l });
+        rows.push(ZoomRow { kind: Kind::Audio, input: true, label: "AUDIO".into(), full: app.into(), value: join(&l, &name_of_source), linked: !l.is_empty(), links: l, sub: None });
     }
     for full in &ports.mod_in {
         let l = into(Kind::Mod, full);
-        rows.push(ZoomRow { kind: Kind::Mod, input: true, label: short(full, app), full: full.clone(), value: join(&l, &name_of_source), linked: !l.is_empty(), links: l });
+        rows.push(ZoomRow { kind: Kind::Mod, input: true, label: short(full, app), full: full.clone(), value: join(&l, &name_of_source), linked: !l.is_empty(), links: l.clone(), sub: None });
+        // The stack: one row for each source on this dial, with its depth and direction.
+        for i in l {
+            if let Link::Mod { source, depth, invert, .. } = &patch.links[i] {
+                rows.push(ZoomRow { kind: Kind::Mod, input: true, label: format!("  + {}", source.replace(": ", " ")), full: full.clone(), value: wire_text(*depth, *invert), linked: true, links: vec![i], sub: Some(i) });
+            }
+        }
     }
     if !ports.audio_out.is_empty() {
         let l = from(Kind::Audio, app);
-        rows.push(ZoomRow { kind: Kind::Audio, input: false, label: "AUDIO".into(), full: app.into(), value: join(&l, &name_of_dest), linked: !l.is_empty(), links: l });
+        rows.push(ZoomRow { kind: Kind::Audio, input: false, label: "AUDIO".into(), full: app.into(), value: join(&l, &name_of_dest), linked: !l.is_empty(), links: l, sub: None });
     }
     if !ports.notes_out.is_empty() {
         let l = from(Kind::Notes, app);
-        rows.push(ZoomRow { kind: Kind::Notes, input: false, label: "NOTES".into(), full: app.into(), value: join(&l, &name_of_dest), linked: !l.is_empty(), links: l });
+        rows.push(ZoomRow { kind: Kind::Notes, input: false, label: "NOTES".into(), full: app.into(), value: join(&l, &name_of_dest), linked: !l.is_empty(), links: l, sub: None });
     }
     for full in &ports.mod_out {
         let l = from(Kind::Mod, full);
-        rows.push(ZoomRow { kind: Kind::Mod, input: false, label: short(full, app), full: full.clone(), value: join(&l, &name_of_dest), linked: !l.is_empty(), links: l });
+        rows.push(ZoomRow { kind: Kind::Mod, input: false, label: short(full, app), full: full.clone(), value: join(&l, &name_of_dest), linked: !l.is_empty(), links: l, sub: None });
     }
+    rows
+}
+
+/// "50%" or "50% INVERTED": a mod cable's depth and direction in words.
+pub fn wire_text(depth: f32, invert: bool) -> String {
+    format!("{}%{}", (depth * 100.0).round() as i32, if invert { " INVERTED" } else { "" })
+}
+
+/// What a selected box lights up on every box: the ports that can be joined to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BoxCompat {
+    /// Input ports of this box (by kind: audio, notes, mod) that the selected box can feed;
+    /// on the selected box itself, its inputs that some other box can feed.
+    pub in_ok: [bool; 3],
+    /// Output ports that can feed the selected box (on the selected box: its outputs that can feed some other box).
+    pub out_ok: [bool; 3],
+    pub is_sel: bool,
+}
+
+impl BoxCompat {
+    pub fn any(&self) -> bool {
+        self.in_ok.iter().chain(self.out_ok.iter()).any(|b| *b)
+    }
+}
+
+/// For each box of `patch` (in order): what could connect to `sel`. A box that
+/// could not connect at all comes back with nothing lit (the screen dims it).
+pub fn compat(book: &HashMap<String, Ports>, patch: &Patch, sel: &str) -> Vec<BoxCompat> {
+    const KINDS: [Kind; 3] = [Kind::Audio, Kind::Notes, Kind::Mod];
+    let Some(s) = book.get(sel) else { return vec![BoxCompat::default(); patch.boxes.len()] };
+    patch.boxes.iter().map(|b| {
+        let mut c = BoxCompat { is_sel: b.app == sel, ..Default::default() };
+        if c.is_sel {
+            for (k, kind) in KINDS.iter().enumerate() {
+                c.out_ok[k] = s.has_out(*kind) && patch.boxes.iter().any(|o| o.app != sel && book.get(&o.app).is_some_and(|p| p.has_in(*kind)));
+                c.in_ok[k] = s.has_in(*kind) && patch.boxes.iter().any(|o| o.app != sel && book.get(&o.app).is_some_and(|p| p.has_out(*kind)));
+            }
+        } else if let Some(p) = book.get(&b.app) {
+            for (k, kind) in KINDS.iter().enumerate() {
+                c.in_ok[k] = p.has_in(*kind) && s.has_out(*kind);
+                c.out_ok[k] = p.has_out(*kind) && s.has_in(*kind);
+            }
+        }
+        c
+    }).collect()
+}
+
+/// One modulation output on the bus list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BusSource {
+    pub name: String,
+    pub label: String,
+}
+
+/// One modulation input on the bus list, with how many sources are stacked on it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BusTarget {
+    pub name: String,
+    pub label: String,
+    pub stack: usize,
+}
+
+/// Every modulation output of the boxes on this patch, box by box.
+pub fn bus_sources(book: &HashMap<String, Ports>, patch: &Patch) -> Vec<BusSource> {
+    patch.boxes.iter().filter_map(|b| book.get(&b.app).map(|p| (b, p))).flat_map(|(b, p)| {
+        p.mod_out.iter().map(|n| BusSource { name: n.clone(), label: format!("{} \u{25B8} {}", b.app, short(n, &b.app)) })
+    }).collect()
+}
+
+/// Every modulation input (dial or jack) of the boxes on this patch, box by box.
+pub fn bus_targets(book: &HashMap<String, Ports>, patch: &Patch) -> Vec<BusTarget> {
+    patch.boxes.iter().filter_map(|b| book.get(&b.app).map(|p| (b, p))).flat_map(|(b, p)| {
+        p.mod_in.iter().map(|n| BusTarget { name: n.clone(), label: format!("{} \u{25B8} {}", b.app, short(n, &b.app)), stack: patch.mods_into(n).len() })
+    }).collect()
+}
+
+/// The cables that connecting every picked source to every picked target would add
+/// (a pair already wired is skipped, and a dial takes no more than `MAX_STACK`).
+pub fn bus_connect(patch: &Patch, sources: &[String], targets: &[String]) -> Vec<Link> {
+    let mut out = Vec::new();
+    for t in targets {
+        let mut room = crate::modbus::MAX_STACK.saturating_sub(patch.mods_into(t).len());
+        for s in sources {
+            let have = patch.links.iter().any(|l| matches!(l, Link::Mod { source, target, .. } if source == s && target == t));
+            if !have && room > 0 {
+                out.push(mod_link(s, t));
+                room -= 1;
+            }
+        }
+    }
+    out
+}
+
+/// One line of the bus list's wired view.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wire {
+    pub link: usize,
+    pub label: String,
+    pub depth: f32,
+    pub invert: bool,
+}
+
+/// Every modulation cable of the patch: "Marbles X1 > Plaits Pulse W".
+pub fn wires(patch: &Patch) -> Vec<Wire> {
+    patch.links.iter().enumerate().filter_map(|(i, l)| match l {
+        Link::Mod { source, target, depth, invert, .. } => Some(Wire { link: i, label: format!("{} \u{25B8} {}", source.replace(": ", " "), target.replace(": ", " ")), depth: *depth, invert: *invert }),
+        _ => None,
+    }).collect()
+}
+
+/// Depth steps for the bus list and the dial's cable menu.
+pub const DEPTH_STEP: f32 = 0.05;
+
+/// What a row of the Add palette does.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Add {
+    NewPatch,
+    App(String),
+}
+
+/// One row of the Add palette.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PaletteRow {
+    pub label: String,
+    pub cat: String,
+    pub add: Add,
+}
+
+/// The category chips of the Add palette: ALL, then every category an addable app belongs to.
+pub fn palette_cats(book: &HashMap<String, Ports>, cats: &HashMap<String, String>, patch: &Patch, hide: &[&str]) -> Vec<String> {
+    let mut v: Vec<String> = addable(book, patch, hide).iter().filter_map(|n| cats.get(n).cloned()).collect();
+    v.sort();
+    v.dedup();
+    v.insert(0, "ALL".into());
+    v
+}
+
+/// The Add palette: "NEW PATCH" first (under ALL), then the apps that can still be
+/// added, grouped by category (or just the one `cat`), then by name.
+pub fn palette(book: &HashMap<String, Ports>, cats: &HashMap<String, String>, patch: &Patch, hide: &[&str], cat: &str) -> Vec<PaletteRow> {
+    let mut rows = Vec::new();
+    if cat == "ALL" {
+        rows.push(PaletteRow { label: "+ NEW PATCH".into(), cat: String::new(), add: Add::NewPatch });
+    }
+    let mut apps: Vec<(String, String)> = addable(book, patch, hide).into_iter().map(|n| { let c = cats.get(&n).cloned().unwrap_or_default(); (c, n) }).filter(|(c, _)| cat == "ALL" || c == cat).collect();
+    apps.sort_by(|a, b| (a.0.as_str(), a.1.to_lowercase()).cmp(&(b.0.as_str(), b.1.to_lowercase())));
+    rows.extend(apps.into_iter().map(|(c, n)| PaletteRow { label: n.clone(), cat: c, add: Add::App(n) }));
     rows
 }
 
@@ -291,7 +446,7 @@ pub fn candidates(app: &str, row: &ZoomRow, patch: &Patch, book: &HashMap<String
             Kind::Audio if !p.audio_out.is_empty() => out.push((b.app.clone(), Link::Audio { from: b.app.clone(), to: app.into() })),
             Kind::Mod => {
                 for s in &p.mod_out {
-                    out.push((format!("{} \u{25B8} {}", b.app, short(s, &b.app)), Link::Mod { source: s.clone(), target: row.full.clone(), depth: default_depth(&row.full), lane: 0 }));
+                    out.push((format!("{} \u{25B8} {}", b.app, short(s, &b.app)), Link::Mod { source: s.clone(), target: row.full.clone(), depth: default_depth(&row.full), lane: 0, invert: false }));
                 }
             }
             _ => {}
@@ -458,6 +613,9 @@ pub struct SceneCable {
 pub struct Scene {
     pub boxes: Vec<SceneBox>,
     pub cables: Vec<SceneCable>,
+    /// While a box is selected: per box, the (input, output) ports of each kind
+    /// that can connect to it. Those get a full 36 px touch target.
+    pub hl: Vec<([bool; 3], [bool; 3])>,
 }
 
 /// Builds the hit-test scene for a patch (cables from `cables(..)` plus any default cable).
@@ -472,7 +630,15 @@ pub fn scene(patch: &Patch, book: &HashMap<String, Ports>, cables: &[CableView])
             })
             .collect(),
         cables: cables.iter().map(|c| SceneCable { link: c.link, mid: c.mid, labelled: !c.label.is_empty() }).collect(),
+        hl: Vec::new(),
     }
+}
+
+/// `scene` for a map with `sel` selected: the ports that connect to it are tappable at full size.
+pub fn scene_selected(patch: &Patch, book: &HashMap<String, Ports>, cables: &[CableView], sel: &str) -> Scene {
+    let mut s = scene(patch, book, cables);
+    s.hl = compat(book, patch, sel).iter().map(|c| (c.in_ok, c.out_ok)).collect();
+    s
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -486,7 +652,7 @@ pub enum Hit {
 /// Screen position of a port dot: box edge, row of its kind.
 pub fn port_screen(v: &View, b: &SceneBox, kind: usize, input: bool) -> (f32, f32) {
     let (sx, sy) = v.to_screen(b.x, b.y);
-    (if input { sx } else { sx + BOX_W * v.z }, sy + [38.0, 58.0, 78.0][kind] * v.z)
+    (if input { sx } else { sx + BOX_W * v.z }, sy + PORT_Y[kind] * v.z)
 }
 
 /// Where the cross that unplugs a cable sits on screen (a fixed 18 px button).
@@ -507,7 +673,9 @@ pub fn hit(scene: &Scene, v: &View, sx: f32, sy: f32) -> Hit {
                     continue;
                 }
                 let (px, py) = port_screen(v, b, k, input);
-                let (rx, ry) = ((9.0 * z + 6.0).max(14.0), (10.0 * z).clamp(7.0, 11.0));
+                let lit = scene.hl.get(i).is_some_and(|h| if input { h.0[k] } else { h.1[k] });
+                // A port the selection lights up is a 48 x 36 px target; the others stay small.
+                let (rx, ry) = if lit { (24.0, 18.0) } else { ((9.0 * z + 6.0).max(14.0), (10.0 * z).clamp(7.0, 11.0)) };
                 let (dx, dy) = ((sx - px) / rx, (sy - py) / ry);
                 let d = dx * dx + dy * dy;
                 if d <= 1.0 && best.as_ref().map_or(true, |(bd, _)| d < *bd) {
@@ -554,6 +722,8 @@ pub enum Act {
     /// A pulled cable was let go at world (wx, wy).
     PortDrop { bx: usize, kind: usize, input: bool, wx: f32, wy: f32 },
     CableTap(usize),
+    /// The empty canvas was tapped (not dragged): the selection lets go.
+    EmptyTap,
 }
 
 #[derive(Clone, Debug)]
@@ -653,7 +823,8 @@ impl Gesture {
                 }
             }
             St::Cable { link } => if hit(scene, &self.view, sx, sy) == Hit::Cable(link) { vec![Act::CableTap(link)] } else { vec![] },
-            St::Pan { .. } | St::Idle => vec![],
+            St::Pan { moved, .. } => if moved { vec![] } else { vec![Act::EmptyTap] },
+            St::Idle => vec![],
         }
     }
     /// Time passes (seconds): a box held down long enough opens its ports.
@@ -717,7 +888,7 @@ mod tests {
     fn patch() -> Patch {
         let mut p = Patch::new("Drift");
         for a in ["Marbles", "Plaits", "Clouds"] { p.add(a); }
-        p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.5, lane: 0 });
+        p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
         p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into() });
         p
     }
@@ -907,6 +1078,7 @@ mod view_tests {
         Scene {
             boxes: boxes.iter().map(|&(x, y)| SceneBox { x, y, ins: [true, true, true], outs: [true, true, true] }).collect(),
             cables: vec![],
+            hl: vec![],
         }
     }
 
@@ -1112,9 +1284,123 @@ mod view_tests {
         let c = &cables(&p)[0];
         let v = View { x: -10.0, y: -10.0, z: 0.5 };
         let s = c.on_screen(&v);
-        let (ax, ay) = v.to_screen(BOX_W, 38.0);
+        let (ax, ay) = v.to_screen(BOX_W, PORT_Y[0]);
         assert!((s.ends[0] - ax).abs() < 1e-3 && (s.ends[1] - ay).abs() < 1e-3);
         assert!(s.path.starts_with(&format!("M {:.1} {:.1}", ax, ay)), "{}", s.path);
         assert_eq!(s.link, c.link);
+    }
+}
+
+#[cfg(test)]
+mod selection_and_bus_tests {
+    use super::*;
+
+    fn book() -> HashMap<String, Ports> {
+        let mut b = HashMap::new();
+        b.insert("Marbles".into(), Ports { notes_out: vec!["Marbles".into()], mod_out: vec!["Marbles: X1".into(), "Marbles: Y".into()], ..Default::default() });
+        b.insert("Plaits".into(), Ports { notes_in: true, audio_out: vec!["Plaits".into()], mod_in: vec!["Plaits: Pulse W".into(), "Plaits: Timbre".into()], ..Default::default() });
+        b.insert("Clouds".into(), Ports { audio_in: true, audio_out: vec!["Clouds".into()], mod_in: vec!["Clouds: Position".into()], ..Default::default() });
+        b.insert("Quiet".into(), Ports::default());
+        b
+    }
+
+    fn patch() -> Patch {
+        let mut p = Patch::new("t");
+        for (i, a) in ["Marbles", "Plaits", "Clouds", "Quiet"].iter().enumerate() { p.add_at(a, i as f32 * 200.0, 0.0); }
+        p
+    }
+
+    #[test]
+    fn selecting_a_box_lights_what_can_connect_and_boxes_with_nothing_go_dim() {
+        let c = compat(&book(), &patch(), "Marbles");
+        // Marbles: notes + mod out. Plaits takes notes and mod; Clouds takes mod only; Quiet nothing.
+        assert!(c[0].is_sel && c[0].out_ok == [false, true, true] && c[0].in_ok == [false; 3], "the selected box shows its own connectable outputs: {:?}", c[0]);
+        assert_eq!(c[1].in_ok, [false, true, true]);
+        assert_eq!(c[2].in_ok, [false, false, true]);
+        assert!(!c[3].any() && !c[3].is_sel, "a box with no matching port is left unlit (the screen dims it)");
+        // Outputs of others light up when the selected box takes them: Clouds takes audio.
+        let c = compat(&book(), &patch(), "Clouds");
+        assert_eq!(c[1].out_ok, [true, false, false], "Plaits' audio output can feed Clouds");
+        assert_eq!(c[0].out_ok, [false, false, true], "and Marbles' mod outputs can move Clouds' dial");
+        assert!(c[2].is_sel, "the selected box itself is marked");
+    }
+
+    #[test]
+    fn a_lit_port_gets_a_36_px_target_and_the_others_stay_small() {
+        let p = patch();
+        let b = book();
+        let scene = scene_selected(&p, &b, &[], "Marbles");
+        let v = View { x: 0.0, y: 0.0, z: 1.0 };
+        // Plaits (box 1) notes input is lit; 17 px above and below its dot still hit it (a 36 px target).
+        let (px, py) = port_screen(&v, &scene.boxes[1], 1, true);
+        for dy in [-17.0, 0.0, 17.0] { assert_eq!(hit(&scene, &v, px, py + dy), Hit::Port { bx: 1, kind: 1, input: true }, "dy {dy}"); }
+        assert_eq!(hit(&scene, &v, px - 22.0, py), Hit::Port { bx: 1, kind: 1, input: true }, "and wide");
+        // Without a selection the same spot is just the box's edge.
+        let plain = scene_selected(&p, &b, &[], "Quiet");
+        assert!(!matches!(hit(&plain, &v, px, py + 17.0), Hit::Port { .. }), "nothing lit: a small target only");
+    }
+
+    #[test]
+    fn tapping_the_empty_canvas_is_reported_but_dragging_it_is_a_pan() {
+        let scene = Scene::default();
+        let mut g = Gesture::default();
+        g.down(&scene, 100.0, 100.0, 0.0);
+        assert_eq!(g.up(&scene, 101.0, 100.0), vec![Act::EmptyTap]);
+        g.down(&scene, 100.0, 100.0, 0.0);
+        g.moved(160.0, 100.0);
+        assert!(g.up(&scene, 160.0, 100.0).is_empty(), "a pan lets go of nothing");
+    }
+
+    #[test]
+    fn the_bus_list_pairs_every_source_with_every_dial_without_doubling_or_overflowing() {
+        let b = book();
+        let mut p = patch();
+        let srcs = bus_sources(&b, &p);
+        let tgts = bus_targets(&b, &p);
+        assert_eq!(srcs.iter().map(|s| s.label.as_str()).collect::<Vec<_>>(), vec!["Marbles \u{25B8} X1", "Marbles \u{25B8} Y"]);
+        assert_eq!(tgts.len(), 3);
+        let links = bus_connect(&p, &["Marbles: X1".into(), "Marbles: Y".into()], &["Plaits: Timbre".into(), "Clouds: Position".into()]);
+        assert_eq!(links.len(), 4, "2 sources x 2 dials");
+        p.links.push(links[0].clone());
+        assert_eq!(bus_connect(&p, &["Marbles: X1".into(), "Marbles: Y".into()], &["Plaits: Timbre".into()]).len(), 1, "a pair already wired is skipped");
+        assert_eq!(bus_targets(&b, &p).iter().find(|t| t.name == "Plaits: Timbre").unwrap().stack, 1, "the list says how many are stacked on a dial");
+        // A dial takes MAX_STACK cables and no more.
+        let many: Vec<String> = (0..20).map(|i| format!("S: {i}")).collect();
+        assert_eq!(bus_connect(&Patch::new("e"), &many, &["Plaits: Timbre".into()]).len(), crate::modbus::MAX_STACK);
+        let w = wires(&p);
+        assert_eq!(w.len(), 1);
+        assert_eq!(w[0].label, "Marbles X1 \u{25B8} Plaits Timbre");
+        assert_eq!(wire_text(0.5, true), "50% INVERTED");
+    }
+
+    #[test]
+    fn a_dial_lists_each_source_stacked_on_it_under_the_dial() {
+        let b = book();
+        let mut p = patch();
+        p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Timbre".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Mod { source: "Marbles: Y".into(), target: "Plaits: Timbre".into(), depth: 0.25, lane: 1, invert: true });
+        let rows = zoom_rows("Plaits", &b["Plaits"], &p);
+        let at = rows.iter().position(|r| r.label == "Timbre").unwrap();
+        assert_eq!(rows[at].links, vec![0, 1]);
+        assert_eq!(rows[at].value, "Marbles X1, Marbles Y");
+        assert_eq!((rows[at + 1].sub, rows[at + 2].sub), (Some(0), Some(1)), "one row per source, right under its dial");
+        assert_eq!(rows[at + 1].value, "50%");
+        assert_eq!(rows[at + 2].value, "25% INVERTED");
+        assert!(rows.iter().filter(|r| r.sub.is_some()).count() == 2 && rows[at + 3].sub.is_none());
+    }
+
+    #[test]
+    fn the_add_palette_leads_with_new_patch_groups_by_category_and_filters() {
+        let b = book();
+        let cats: HashMap<String, String> = [("Marbles", "SEQUENCER"), ("Plaits", "INSTRUMENT"), ("Clouds", "EFFECT"), ("Quiet", "EFFECT")].iter().map(|(a, c)| (a.to_string(), c.to_string())).collect();
+        let mut p = Patch::new("t");
+        p.add("Marbles");
+        assert_eq!(palette_cats(&b, &cats, &p, &[]), vec!["ALL", "EFFECT", "INSTRUMENT"], "chips only for categories that still have something to add");
+        let all = palette(&b, &cats, &p, &[], "ALL");
+        assert_eq!(all[0].add, Add::NewPatch, "NEW PATCH is first");
+        assert_eq!(all[1..].iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), vec!["Clouds", "Quiet", "Plaits"], "grouped by category, then name; Marbles is already on the map");
+        let fx = palette(&b, &cats, &p, &[], "EFFECT");
+        assert_eq!(fx.iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), vec!["Clouds", "Quiet"], "a category chip shows only that category and no NEW PATCH");
+        assert!(palette(&b, &cats, &p, &["Plaits"], "ALL").iter().all(|r| r.label != "Plaits"), "system apps stay hidden");
     }
 }

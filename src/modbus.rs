@@ -66,6 +66,26 @@ pub fn split_name(name: &str) -> (&str, &str) {
 /// How many modulation outputs (sources) the bus can hold.
 pub const MAX_SOURCES: usize = 128;
 
+/// How many modulation cables may stack on one input. Each cable has its own
+/// pre-allocated slot on the input (`AtomicF32::contribution`, 16 in all) and
+/// the input is read as the sum of its own value and all of them.
+pub const MAX_STACK: usize = 8;
+
+/// One cable's hold on an input: writing sets only this cable's share, the
+/// input reads the sum of every cable, and dropping it lets go. Writing is
+/// lock-free and also keeps the input's app awake (it stamps `last_use`).
+pub struct ModCable {
+    contribution: crate::util::AtomicContribution,
+    last_use: Arc<AtomicU64>,
+}
+
+impl ModCable {
+    pub fn set(&self, value: f32) {
+        self.last_use.store(now_ms(), Ordering::Relaxed);
+        self.contribution.set(value);
+    }
+}
+
 /// A modulation output an app publishes ("Marbles: X1"): the other side of
 /// an input. Its value is 0..1; a dial's mod sheet picks one to move it.
 struct ModSource {
@@ -189,6 +209,28 @@ impl ModBus {
         self.uses.lock().unwrap().retain(|(_, t)| *t != target);
     }
 
+    /// Forgets the one binding of `source` to `target` (other cables on the
+    /// same input, and the source's other targets, stay).
+    pub fn unbind(&self, source: usize, target: usize) {
+        self.uses.lock().unwrap().retain(|u| *u != (source, target));
+    }
+
+    /// The sources stacked on `target`, in the order they were bound.
+    pub fn sources_of_target(&self, target: usize) -> Vec<String> {
+        let uses = self.uses.lock().unwrap().clone();
+        let sources = self.sources.lock().unwrap();
+        uses.iter().filter(|(_, t)| *t == target).filter_map(|(s, _)| sources.get(*s).map(|s| s.name.clone())).collect()
+    }
+
+    /// A new cable onto input `idx`, or `None` when the input does not exist or
+    /// all its slots are taken. Takes no allocation (the slots are made when the
+    /// input is declared), so the audio thread may call it.
+    pub fn cable(&self, idx: usize) -> Option<ModCable> {
+        let targets = self.targets.lock().unwrap();
+        let t = targets.get(idx)?;
+        Some(ModCable { contribution: t.value.contribution()?, last_use: Arc::clone(&t.last_use) })
+    }
+
     /// What a module's outputs are moving, for its own screen:
     /// "X1 \u{2192} Plaits: Pulse W  \u{B7}  Y \u{2192} ...". `patched` is each output's
     /// own menu patch (0 = none, else input index + 1). Empty when nothing is moved.
@@ -221,9 +263,11 @@ impl ModBus {
         if targets.iter().any(|t| t.name == name) {
             return;
         }
+        let value = Arc::new(AtomicF32::new(0.0));
+        value.prepare_contributions();
         targets.push(ModTarget {
             name: name.into(),
-            value: Arc::new(AtomicF32::new(0.0)),
+            value,
             owner: owner.into(),
             claimed: false,
             last_use: Arc::new(AtomicU64::new(0)),
@@ -250,6 +294,7 @@ impl ModBus {
             return (Arc::clone(&t.value), Arc::clone(&t.last_use));
         }
         let value = Arc::new(AtomicF32::new(0.0));
+        value.prepare_contributions();
         let last_use = Arc::new(AtomicU64::new(0));
         targets.push(ModTarget { name, value: Arc::clone(&value), owner: String::new(), claimed: true, last_use: Arc::clone(&last_use) });
         (value, last_use)

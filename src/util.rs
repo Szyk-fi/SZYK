@@ -41,6 +41,11 @@ impl AtomicF32 {
             }
         }
     }
+    /// Allocates the slot storage now (off the audio thread) so that taking a
+    /// `contribution` later allocates nothing. Idempotent.
+    pub fn prepare_contributions(&self) {
+        self.1.get_or_init(||Box::new(std::array::from_fn(|_|AtomicU32::new(0))));
+    }
     pub fn set(&self, value: f32) {
         self.0.store(value.to_bits(), Ordering::Relaxed);
     }
