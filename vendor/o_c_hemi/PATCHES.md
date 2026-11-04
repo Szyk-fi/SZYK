@@ -17,3 +17,7 @@ APP_HEMISPHERE.ino OC_scales.h OC_strings.h braids_quantizer.h OC_patterns.h`.
   their functions (the Arduino build's prototypes covered that).
 - Host: `usbMIDI` is a stub that receives nothing and drops what is sent (no MIDI
   transport into the firmware yet).
+
+- `fw/HEM_LoFiPCM.ino` (`DrawWaveform`): the centring of the playhead tested `head < 0` instead of `pos < 0`, so
+  with the head near the start `pcm[pos]` read up to 120 bytes before the buffer. Harmless on the Teensy, a
+  SIGSEGV on the host (found by stepping through every applet). Same fix as Phazerville's `DrLoFi.h`.

@@ -30,10 +30,18 @@ pub struct LazyApp {
     grid_client: bool,
     /// Arming a track from the Mixer wants the Studio built and running.
     studio: Option<Arc<crate::studio_link::StudioLink>>,
+    /// The live-scope tap of this app's audio output (the Patch map's zoomed box), see `audio_bus::ScopeTap`.
+    scope: Option<Arc<crate::audio_bus::ScopeTap>>,
 }
 impl LazyApp {
     pub fn new(id: String, make: Rc<dyn Fn() -> Box<dyn App>>, bus: Arc<AudioBus>) -> Self {
-        Self { id, make, instance: None, processor: Arc::new(Mutex::new(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, bus, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None }
+        Self { id, make, instance: None, processor: Arc::new(Mutex::new(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, bus, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None }
+    }
+    /// Names this app's audio output for the Patch map's live scope (the manifest name). The audio
+    /// thread then folds each rendered block into the tap, but only while the map is watching it.
+    pub fn with_scope(mut self, name: &str) -> Self {
+        self.scope = Some(self.bus.scope(name));
+        self
     }
     pub fn with_studio(mut self, link: Arc<crate::studio_link::StudioLink>) -> Self {
         self.studio = Some(link);
@@ -110,12 +118,14 @@ struct PublishingProcessor {inner:Box<dyn AudioProcessor>,publications:Vec<Arc<M
 impl AudioProcessor for PublishingProcessor {
     fn process(&mut self,out:&mut[f32],channels:usize,rate:f32){self.inner.process(out,channels,rate);if channels==0{return;}for buffer in &self.publications {if let Ok(mut b)=buffer.try_lock(){b.clear();b.extend(out.chunks(channels).map(|frame|frame.iter().sum::<f32>()/frame.len() as f32));}}}
 }
-struct DeferredProcessor { processor: Arc<Mutex<Option<Box<dyn AudioProcessor>>>>, enabled: Arc<AtomicBool> }
+struct DeferredProcessor { processor: Arc<Mutex<Option<Box<dyn AudioProcessor>>>>, enabled: Arc<AtomicBool>, scope: Option<(Arc<crate::audio_bus::ScopeTap>, crate::audio_bus::ScopeWriter)> }
 impl AudioProcessor for DeferredProcessor {
     fn is_active(&self) -> bool { self.enabled.load(Ordering::Acquire) }
     fn process(&mut self, out: &mut [f32], channels: usize, rate: f32) {
         if !self.is_active() { out.fill(0.0); return; }
         if let Some(processor) = self.processor.lock().unwrap().as_mut() { processor.process(out, channels, rate); }
+        // The Patch map's live scope: atomics only, and nothing at all unless the map is watching.
+        if let Some((tap, writer)) = self.scope.as_mut() { writer.push(tap, out, channels); }
     }
 }
 impl App for LazyApp {
@@ -143,6 +153,8 @@ impl App for LazyApp {
     fn play_surface(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.play_surface()) }
     fn owns_shoulders(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.owns_shoulders()) }
     fn play_column(&self) -> Option<crate::app::PlayColumn> { self.instance.as_ref().and_then(|a| a.play_column()) }
+    // The wrapped app's own hint line (without this every override of `App::hint` was dead in the shell).
+    fn hint(&self) -> String { self.instance.as_ref().map_or_else(|| crate::app::hints::LIST.to_string(), |a| a.hint()) }
     fn transport_action(&self) -> Option<&'static str> { self.instance.as_ref().and_then(|a| a.transport_action()) }
     fn running(&self) -> Option<bool> { self.instance.as_ref().and_then(|a| a.running()) }
     fn wants_fullscreen(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.wants_fullscreen()) }
@@ -157,7 +169,7 @@ impl App for LazyApp {
     fn on_exit(&mut self) { if let Some(app) = self.instance.as_mut() { if self.performance_active { app.on_performance_blur(); } else { app.on_exit(); } } self.screen_open = false; self.update_activity(); }
     fn tick(&mut self, input: &Input) { let input = self.with_bus_notes(input); self.delivering = false; self.ensure().tick(&input); self.wake(); }
     fn draw(&mut self, fb: &mut FrameBuffer) { self.ensure().draw(fb); }
-    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(DeferredProcessor { processor: Arc::clone(&self.processor), enabled: Arc::clone(&self.enabled) })) }
+    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(DeferredProcessor { processor: Arc::clone(&self.processor), enabled: Arc::clone(&self.enabled), scope: self.scope.as_ref().map(|t| (Arc::clone(t), crate::audio_bus::ScopeWriter::new())) })) }
     fn toggle_running(&mut self) { self.ensure().toggle_running(); self.wake(); }
     fn toggle_grid_mode(&mut self) { self.ensure().toggle_grid_mode(); self.wake(); }
     fn background_tick(&mut self) {
@@ -294,5 +306,59 @@ mod routing_lifecycle_tests {
         assert!(bus.peek(0).unwrap().lock().unwrap().iter().all(|s|*s==0.));
         sink.on_enter();engine.process(&mut out,2,48000.);source.background_tick();engine.process(&mut out,2,48000.);
         assert_eq!(builds.get(),1,"reopening reuses source state");assert_eq!(reads.load(Ordering::Relaxed),2);
+    }
+}
+
+#[cfg(test)]
+mod live_scope_tests {
+    use super::*;
+    use crate::audio_bus::{ScopeReader, SCOPE_BIN};
+
+    struct Sine;
+    struct SineDsp(usize);
+    impl App for Sine { fn tick(&mut self, _: &Input) {} fn draw(&mut self, _: &mut FrameBuffer) {} fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(SineDsp(0))) } }
+    impl AudioProcessor for SineDsp {
+        fn process(&mut self, out: &mut [f32], channels: usize, _: f32) {
+            for frame in out.chunks_mut(channels) { let v = 0.6 * (2.0 * std::f32::consts::PI * 330.0 * self.0 as f32 / 48_000.0).sin(); frame.fill(v); self.0 += 1; }
+        }
+    }
+
+    fn lazy(bus: &Arc<AudioBus>) -> LazyApp {
+        let mut app = LazyApp::new("sine".into(), Rc::new(|| Box::new(Sine) as Box<dyn App>), bus.clone()).with_scope("Sine");
+        app.on_enter();
+        app
+    }
+
+    #[test]
+    fn a_real_app_through_its_runtime_wrapper_shows_up_on_its_tap_only_while_watched() {
+        let bus = Arc::new(AudioBus::new());
+        let mut app = lazy(&bus);
+        let engine = crate::audio::new_engine(Arc::new(crate::util::AtomicF32::new(1.0)));
+        engine.add(app.audio_processor().unwrap());
+        let tap = bus.scope("Sine");
+        let mut reader = ScopeReader::new(&tap);
+        let mut out = [0.0f32; 1024];
+        engine.process(&mut out, 2, 48_000.0);
+        assert_eq!(tap.head(), 0, "unwatched: nothing recorded");
+        for _ in 0..6 { tap.arm(); engine.process(&mut out, 2, 48_000.0); }
+        let (lo, hi) = reader.drain(&tap).expect("watched: bins arrived");
+        assert!((hi - 0.6).abs() < 0.02 && (lo + 0.6).abs() < 0.02, "the app's own output, before the mixer: {lo}..{hi}");
+        assert_eq!(tap.head() as usize, 6 * 512 / SCOPE_BIN, "one bin per {SCOPE_BIN} frames");
+    }
+
+    #[test]
+    fn the_wrapper_adds_no_allocation_to_the_audio_path_while_watched() {
+        use crate::apps::studio::tests::alloc_guard;
+        let bus = Arc::new(AudioBus::new());
+        let mut app = lazy(&bus);
+        let mut p = app.audio_processor().unwrap();
+        let tap = bus.scope("Sine");
+        let mut out = vec![0.0f32; 1024];
+        p.process(&mut out, 2, 48_000.0); // first block builds nothing more: the app is already ensured below
+        app.background_tick();
+        tap.arm();
+        let ((), n) = alloc_guard::count(|| { for _ in 0..100 { tap.arm(); p.process(&mut out, 2, 48_000.0); } });
+        assert_eq!(n, 0, "DeferredProcessor with a watched tap made {n} allocator calls");
+        assert!(tap.head() > 0, "and it did capture");
     }
 }

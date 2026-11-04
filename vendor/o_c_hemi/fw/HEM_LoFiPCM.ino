@@ -115,14 +115,14 @@ private:
         int disp[32];
         int high = 1;
         int pos = head - (inc * 15) - random(1,3); // Try to center the head
-        if (head < 0) head += length;
+        while (pos < 0) pos += length; // host fix: was `head < 0`, which left pos negative and read before pcm[]
         for (int i = 0; i < 32; i++)
         {
             int v = (int)pcm[pos] - 127;
             if (v < 0) v = 0;
             if (v > high) high = v;
             pos += inc;
-            if (pos >= HEM_LOFI_PCM_BUFFER_SIZE) pos -= length;
+            while (pos >= HEM_LOFI_PCM_BUFFER_SIZE) pos -= length;
             disp[i] = v;
         }
         

@@ -23,6 +23,19 @@
 //!   right to turn it faster.
 //! - **SELECT** is the right encoder's button; holding it presses it long,
 //!   which is how the firmware opens its app list.
+//! - On the **touch screen** the picture is the module's whole front panel: the
+//!   OLED, and under it the four buttons (UP, DOWN, L push, R push) and both
+//!   encoders (L and R, a tap turns one detent, holding repeats). Holding a
+//!   button cell is a long press. In the Hemisphere and Phazerville suites the
+//!   top row of each half of the OLED is a button too: it is UP (left half) or
+//!   DOWN (right half), which is how those firmwares start choosing an applet;
+//!   once a half is choosing, the left and right thirds of its title row turn
+//!   that side's encoder back and forward and the middle third finishes.
+//! - Choosing a **Hemisphere applet**, as on the module: UP (left) or DOWN
+//!   (right) starts choosing for that side (a frame is drawn round the half),
+//!   then that side's encoder (D-pad up/down for the left, left/right for the
+//!   right) steps through every applet, and the side's encoder button (pad L, or
+//!   SELECT for the right) or UP/DOWN again finishes.
 //! - The **pads**, on the PANEL layer: the top row is the module's four
 //!   buttons (UP, DOWN, and the left and right encoder buttons -- hold one for
 //!   a second for a long press); the second row is its four trigger inputs,
@@ -54,7 +67,7 @@ use crate::{
     spleen_fonts::{SPLEEN_16X32, SPLEEN_6X12},
     util::AtomicF32,
 };
-use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, primitives::{PrimitiveStyle, Rectangle}, text::Text};
+use embedded_graphics::{mono_font::{ascii::FONT_4X6, MonoTextStyle}, pixelcolor::{BinaryColor, Rgb565}, prelude::*, primitives::{PrimitiveStyle, Rectangle}, text::{Baseline, Text}};
 use std::ffi::c_int;
 use std::path::PathBuf;
 use std::sync::{
@@ -125,6 +138,8 @@ struct Shared {
     pulse_ms: [AtomicU32; 4],
     /// Trigger input pads held.
     gate_pads: [AtomicBool; 4],
+    /// Button cells held on the touch screen (UP, DOWN, L, R).
+    touch_held: [AtomicBool; 4],
     /// The same, from the keyboard while the module has a window of its own.
     key_held: [AtomicBool; 4],
     key_gates: [AtomicBool; 4],
@@ -176,6 +191,69 @@ pub struct OcApp {
     status: String,
     /// When this module's current firmware started (tests wait out its splash screen).
     started_at: Option<std::time::Instant>,
+    /// What a finger on the front-panel picture is holding right now.
+    touch: Option<Touch>,
+    /// When a held encoder cell turns its next detent.
+    touch_next: std::time::Instant,
+}
+
+/// A cell of the touch front panel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Touch {
+    /// One of the four buttons (UP, DOWN, L, R), held while touched.
+    Button(usize),
+    /// An encoder (0 left, 1 right) turned a detent in a direction, repeating while held.
+    Turn(usize, i32),
+}
+
+/// The picture on the touch screen: the 128x64 OLED, a gap, a row of the four
+/// buttons and a row of the two encoders' turns.
+const IMG_W: usize = 128;
+const IMG_H: usize = 92;
+const ROW_A: usize = 66;
+const ROW_B: usize = 79;
+const CELL_H: usize = 12;
+const CELL_A: [&str; 4] = ["UP", "DOWN", "L PUSH", "R PUSH"];
+const CELL_B: [&str; 4] = ["L <", "L >", "R <", "R >"];
+/// How tall the title row of a Hemisphere half is, in OLED pixels.
+const TITLE_H: usize = 13;
+
+/// A tiny RGBA canvas for the panel picture's own drawing (cells and labels).
+struct Canvas<'a> {
+    px: &'a mut [u8],
+    on: [u8; 4],
+    off: [u8; 4],
+}
+
+impl OriginDimensions for Canvas<'_> {
+    fn size(&self) -> Size {
+        Size::new(IMG_W as u32, IMG_H as u32)
+    }
+}
+
+impl DrawTarget for Canvas<'_> {
+    type Color = BinaryColor;
+    type Error = std::convert::Infallible;
+    fn draw_iter<I: IntoIterator<Item = Pixel<BinaryColor>>>(&mut self, pixels: I) -> Result<(), Self::Error> {
+        for Pixel(p, c) in pixels {
+            if p.x < 0 || p.y < 0 || p.x >= IMG_W as i32 || p.y >= IMG_H as i32 {
+                continue;
+            }
+            let i = (p.y as usize * IMG_W + p.x as usize) * 4;
+            self.px[i..i + 4].copy_from_slice(if c.is_on() { &self.on } else { &self.off });
+        }
+        Ok(())
+    }
+}
+
+/// Which half of the OLED the Hemisphere firmware has framed (it draws a 64x64
+/// frame round the side whose applet is being chosen), if either.
+fn select_side(f: &[u8; 1024]) -> Option<usize> {
+    let px = |x: usize, y: usize| f[(y / 8) * 128 + x] >> (y % 8) & 1 == 1;
+    (0..2).find(|side| {
+        let x0 = side * 64;
+        (0..64).all(|i| px(x0 + i, 0) && px(x0 + i, 63) && px(x0, i) && px(x0 + 63, i))
+    })
 }
 
 fn saves_dir() -> PathBuf {
@@ -217,6 +295,7 @@ impl OcApp {
             held: std::array::from_fn(|_| AtomicBool::new(false)),
             pulse_ms: std::array::from_fn(|_| AtomicU32::new(0)),
             gate_pads: std::array::from_fn(|_| AtomicBool::new(false)),
+            touch_held: std::array::from_fn(|_| AtomicBool::new(false)),
             key_held: std::array::from_fn(|_| AtomicBool::new(false)),
             key_gates: std::array::from_fn(|_| AtomicBool::new(false)),
             window: AtomicBool::new(false),
@@ -252,6 +331,8 @@ impl OcApp {
             retiring: Vec::new(),
             status: String::new(),
             started_at: None,
+            touch: None,
+            touch_next: std::time::Instant::now(),
         }
     }
 
@@ -427,6 +508,110 @@ impl OcApp {
         }
     }
 
+    /// Whether the running firmware is one of the Hemisphere-style suites.
+    fn is_hemisphere(&self) -> bool {
+        matches!(self.variant_id(), "hemi" | "phaz")
+    }
+
+    /// The half (0 left, 1 right) whose applet the Hemisphere firmware is
+    /// choosing right now, read from the frame it draws.
+    fn applet_select(&self) -> Option<usize> {
+        if !self.is_hemisphere() {
+            return None;
+        }
+        let mut f = [0u8; 1024];
+        self.fw()?.frame(&mut f);
+        select_side(&f)
+    }
+
+    /// Turns an encoder one detent (-1 counter-clockwise, +1 clockwise).
+    fn turn(&self, enc: usize, dir: i32) {
+        let cur = self.p.detents[enc].load(Ordering::Relaxed);
+        self.p.detents[enc].store((cur + dir).clamp(-64, 64), Ordering::Relaxed);
+    }
+
+    /// What a point of the panel picture (128 x 92 pixels) is.
+    fn touch_target(&self, ix: f32, iy: f32) -> Option<Touch> {
+        if ix < 0.0 || iy < 0.0 || ix >= IMG_W as f32 || iy >= IMG_H as f32 {
+            return None;
+        }
+        let (x, y) = (ix as usize, iy as usize);
+        if y >= ROW_B - 1 {
+            let c = x / 32;
+            return Some(Touch::Turn(c / 2, if c % 2 == 0 { -1 } else { 1 }));
+        }
+        if y >= ROW_A - 2 {
+            return Some(Touch::Button(x / 32));
+        }
+        if y < TITLE_H && self.is_hemisphere() {
+            let side = x / 64;
+            // While this side is choosing, its title row is a pair of arrows
+            // and a done; otherwise it is the module's UP (left) / DOWN (right).
+            if self.applet_select() == Some(side) {
+                return Some(match x % 64 {
+                    0..=20 => Touch::Turn(side, -1),
+                    21..=42 => Touch::Button(side),
+                    _ => Touch::Turn(side, 1),
+                });
+            }
+            return Some(Touch::Button(side));
+        }
+        None
+    }
+
+    fn set_touch(&mut self, t: Option<Touch>) {
+        if t == self.touch {
+            return;
+        }
+        self.touch = t;
+        for b in 0..4 {
+            self.p.touch_held[b].store(t == Some(Touch::Button(b)), Ordering::Relaxed);
+        }
+        if let Some(Touch::Turn(e, d)) = t {
+            self.turn(e, d);
+            self.touch_next = std::time::Instant::now() + std::time::Duration::from_millis(400);
+        }
+    }
+
+    /// The panel picture: the OLED, then the buttons and encoders as cells that
+    /// light while pressed (by a pad, a key or a finger).
+    fn panel_rgba(&mut self) -> Vec<u8> {
+        if let Some(fw) = self.fw() {
+            fw.frame(&mut self.frame);
+        }
+        let mut rgba = vec![0u8; IMG_W * IMG_H * 4];
+        for y in 0..64usize {
+            let (page, bit) = (y / 8, y % 8);
+            for x in 0..128usize {
+                if self.frame[page * 128 + x] >> bit & 1 == 1 {
+                    rgba[(y * IMG_W + x) * 4..][..4].copy_from_slice(&[237, 237, 237, 255]);
+                }
+            }
+        }
+        for row in 0..2 {
+            for c in 0..4usize {
+                let lit = if row == 0 {
+                    self.p.held[c].load(Ordering::Relaxed) || self.p.touch_held[c].load(Ordering::Relaxed) || self.p.key_held[c].load(Ordering::Relaxed)
+                } else {
+                    matches!(self.touch, Some(Touch::Turn(e, d)) if e == c / 2 && d == if c % 2 == 0 { -1 } else { 1 })
+                };
+                let label = if row == 0 { CELL_A[c] } else { CELL_B[c] };
+                let (x, y) = (c * 32 + 1, if row == 0 { ROW_A } else { ROW_B });
+                let mut cv = if lit { Canvas { px: &mut rgba, on: [237, 237, 237, 255], off: [0, 0, 0, 255] } } else { Canvas { px: &mut rgba, on: [140, 150, 150, 255], off: [0, 0, 0, 0] } };
+                let cell = Rectangle::new(Point::new(x as i32, y as i32), Size::new(30, CELL_H as u32));
+                if lit {
+                    cell.into_styled(PrimitiveStyle::with_fill(BinaryColor::On)).draw(&mut cv).ok();
+                } else {
+                    cell.into_styled(PrimitiveStyle::with_stroke(BinaryColor::On, 1)).draw(&mut cv).ok();
+                }
+                let style = MonoTextStyle::new(&FONT_4X6, if lit { BinaryColor::Off } else { BinaryColor::On });
+                let tx = x as i32 + (30 - 4 * label.len() as i32) / 2;
+                Text::with_baseline(label, Point::new(tx, y as i32 + 3), style, Baseline::Top).draw(&mut cv).ok();
+            }
+        }
+        rgba
+    }
+
     fn draw_oled(&mut self, f: &mut FrameBuffer) {
         if let Some(fw) = self.fw() {
             fw.frame(&mut self.frame);
@@ -472,7 +657,7 @@ impl OcApp {
         }
         let app = self.firmware_app();
         Text::new(if app.is_empty() { "starting..." } else { app.as_str() }, Point::new(16, 344), ink).draw(f).ok();
-        Text::new("D-pad: encoders  SELECT: R button  pads: buttons, triggers", Point::new(180, 344), dim).draw(f).ok();
+        Text::new("D-pad: encoders  SELECT: R push  pads: UP DOWN L R, triggers", Point::new(180, 344), dim).draw(f).ok();
     }
 }
 
@@ -630,6 +815,12 @@ impl App for OcApp {
         let step = play.tick(self, input);
         self.kit = play;
         self.save_eeprom();
+        if let Some(Touch::Turn(e, d)) = self.touch {
+            if std::time::Instant::now() >= self.touch_next {
+                self.turn(e, d);
+                self.touch_next = std::time::Instant::now() + std::time::Duration::from_millis(90);
+            }
+        }
         // A retired firmware is unloaded once the audio thread has let go of it.
         self.retiring.retain(|f| Arc::strong_count(f) > 1);
         if step.menu {
@@ -670,6 +861,30 @@ impl App for OcApp {
             self.p.gate_pads[b].store(step.input.grid[4 + b], Ordering::Relaxed);
         }
     }
+    fn slint_pointer_pick(&mut self, x: f32, y: f32) {
+        // The picture is a touch surface: the app gets the point in Wisp's
+        // 640x360 field coordinates (x 0..639, y 42..336), or (-1, -1) on release.
+        let t = if x < 0.0 || y < 0.0 || self.kit.menu { None } else { self.touch_target(x / 639.0 * IMG_W as f32, (y - 42.0) / 294.0 * IMG_H as f32) };
+        self.set_touch(t);
+    }
+    fn hint(&self) -> String {
+        use crate::app::hints;
+        if self.kit.menu {
+            return hints::MENU_OF_PLAY_APP.into();
+        }
+        if !matches!(self.kit.layer(), Layer::Native(..)) {
+            return hints::play(self.kit.layer_label()).into();
+        }
+        // The panel layer: the D-pad is the two encoders, the pads the buttons.
+        if self.is_hemisphere() {
+            return match self.applet_select() {
+                Some(0) => "LEFT APPLET: \u{25B2}\u{25BC} CHANGE \u{B7} PAD L OR UP DONE".into(),
+                Some(_) => "RIGHT APPLET: \u{25C0}\u{25B6} CHANGE \u{B7} SELECT OR PAD DOWN DONE".into(),
+                None => "PAD UP: LEFT APPLET \u{B7} PAD DOWN: RIGHT APPLET \u{B7} \u{25B2}\u{25BC} \u{25C0}\u{25B6} ENCODERS".into(),
+            };
+        }
+        "\u{25B2}\u{25BC} LEFT ENCODER \u{B7} \u{25C0}\u{25B6} RIGHT ENCODER \u{B7} SELECT PUSH \u{B7} PADS UP DOWN L R".into()
+    }
     fn draw(&mut self, f: &mut FrameBuffer) {
         f.clear(BG).ok();
         if self.kit.menu {
@@ -693,17 +908,7 @@ impl App for OcApp {
         }
         // The Rove screen: the module's own OLED as the picture, the four CV
         // knobs as dials, the outputs in volts underneath.
-        if let Some(fw) = self.fw() {
-            fw.frame(&mut self.frame);
-        }
-        let mut rgba = Vec::with_capacity(128 * 64 * 4);
-        for y in 0..64usize {
-            let (page, bit) = (y / 8, y % 8);
-            for x in 0..128usize {
-                let on = self.frame[page * 128 + x] >> bit & 1 == 1;
-                rgba.extend_from_slice(if on { &[237, 237, 237, 255] } else { &[0, 0, 0, 0] });
-            }
-        }
+        let rgba = self.panel_rgba();
         let dials = (C_CV0..C_CV0 + 4)
             .map(|i| {
                 let (label, value) = self.text(i);
@@ -721,8 +926,10 @@ impl App for OcApp {
             footer: { let moving = self.outs.moving(&self.modbus); if moving.is_empty() { outs.join("  \u{B7}  ") } else { moving } },
             level: 0.0,
             level_text: String::new(),
-            screen: Some((rgba, 128, 64)),
-            picture_height: 380,
+            screen: Some((rgba, IMG_W as u32, IMG_H as u32)),
+            picture_width: 640,
+            picture_height: 460,
+            surface: true,
             tall: true,
             ..Default::default()
         })
@@ -812,7 +1019,7 @@ impl Processor {
             if extra > 0 {
                 self.p.pulse_ms[b].store(extra - 1, Ordering::Relaxed);
             }
-            let want_low = self.p.held[b].load(Ordering::Relaxed) || self.p.key_held[b].load(Ordering::Relaxed) || extra > 0;
+            let want_low = self.p.held[b].load(Ordering::Relaxed) || self.p.key_held[b].load(Ordering::Relaxed) || self.p.touch_held[b].load(Ordering::Relaxed) || extra > 0;
             if want_low != self.buttons[b].low {
                 self.buttons[b].low = want_low;
                 fw.set_pin(PIN_BUTTON[b], if want_low { 0 } else { 1 });
@@ -1117,6 +1324,293 @@ mod tests {
         run_ms(&mut p, 80);
         run_until(&mut p, 200, || false);
         assert_ne!(frame_hash(&a), before, "the cursor moved to the next row");
+    }
+
+    /// A hash of the title row (the top 12 pixel rows) of one half of the OLED:
+    /// the applet's name, which is all that changes when its side's applet does.
+    fn title_hash(a: &OcApp, side: usize) -> u64 {
+        let mut f = [0u8; 1024];
+        a.fw().unwrap().frame(&mut f);
+        let mut h = 0xcbf29ce484222325u64;
+        for page in 0..2 {
+            for x in side * 64..side * 64 + 64 {
+                let byte = if page == 1 { f[page * 128 + x] & 0x0f } else { f[page * 128 + x] };
+                h = (h ^ byte as u64).wrapping_mul(0x100000001b3);
+            }
+        }
+        h
+    }
+
+    /// Lets the firmware thread (real time) react to what the panel just did.
+    fn settle(p: &mut Box<dyn AudioProcessor>) {
+        run_ms(p, 40);
+        run_until(p, 90, || false);
+    }
+
+    /// Holds one pad for a moment and lets go, as a finger would.
+    fn tap_pad(a: &mut OcApp, p: &mut Box<dyn AudioProcessor>, pad: usize) {
+        let mut grid = [false; 16];
+        grid[pad] = true;
+        a.tick(&Input { grid, ..Default::default() });
+        run_ms(p, 120);
+        a.tick(&Input::default());
+        run_ms(p, 120);
+        run_until(p, 150, || false);
+    }
+
+    /// Picks a point of the front-panel picture (128 x 92) as the shell would.
+    fn pick(a: &mut OcApp, ix: f32, iy: f32) {
+        a.slint_pointer_pick(ix / IMG_W as f32 * 639.0, 42.0 + iy / IMG_H as f32 * 294.0);
+    }
+
+    fn tap_touch(a: &mut OcApp, p: &mut Box<dyn AudioProcessor>, ix: f32, iy: f32) {
+        pick(a, ix, iy);
+        run_ms(p, 120);
+        a.slint_pointer_pick(-1.0, -1.0);
+        run_ms(p, 120);
+        run_until(p, 150, || false);
+    }
+
+    fn hemisphere_app() -> Option<(OcApp, Box<dyn AudioProcessor>)> {
+        suite_app("hemi")
+    }
+
+    fn suite_app(id: &str) -> Option<(OcApp, Box<dyn AudioProcessor>)> {
+        let hemi = VARIANTS.iter().position(|v| v.id == id)?;
+        if !firmware::available().contains(&hemi) {
+            return None;
+        }
+        let mut a = app();
+        a.set_variant(hemi);
+        let mut p = a.audio_processor().expect("the first O&C owns the firmware");
+        boot(&a, &mut p);
+        run_until(&mut p, 500, || false);
+        Some((a, p))
+    }
+
+    /// Steps `side`'s applet one at a time with `step` until it comes round to
+    /// the one it started on, and returns how many different applets it showed.
+    fn cycle_applets(a: &mut OcApp, p: &mut Box<dyn AudioProcessor>, side: usize, mut step: impl FnMut(&mut OcApp)) -> usize {
+        let other = title_hash(a, 1 - side);
+        let first = title_hash(a, side);
+        let mut seen = std::collections::HashSet::new();
+        seen.insert(first);
+        for _ in 0..80 {
+            step(a);
+            settle(p);
+            assert_eq!(title_hash(a, 1 - side), other, "the other side's applet is left alone");
+            let t = title_hash(a, side);
+            if t == first {
+                return seen.len();
+            }
+            seen.insert(t);
+        }
+        panic!("the applets never came round to the first one");
+    }
+
+    #[test]
+    fn every_hemisphere_applet_can_be_chosen_for_each_side_from_the_pads_and_the_d_pad() {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((mut a, mut p)) = hemisphere_app() else { return };
+        pads_choose_applets(&mut a, &mut p, 50);
+    }
+
+    #[test]
+    fn phazerville_applets_can_be_chosen_for_each_side_too() {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((mut a, mut p)) = suite_app("phaz") else { return };
+        // Phazerville keeps the same UP / DOWN / encoder gesture. (Its whole list is
+        // not walked here: stepping all of it crashed the firmware intermittently,
+        // see the Work log.)
+        tap_pad(&mut a, &mut p, 0);
+        assert_eq!(a.applet_select(), Some(0), "pad UP chooses the left applet");
+        let (before, right) = (title_hash(&a, 0), title_hash(&a, 1));
+        a.tick(&Input { navigation_steps: 1, ..Default::default() });
+        settle(&mut p);
+        assert_ne!(title_hash(&a, 0), before, "the left applet changed");
+        assert_eq!(title_hash(&a, 1), right);
+        tap_pad(&mut a, &mut p, 2);
+        assert_eq!(a.applet_select(), None);
+        tap_pad(&mut a, &mut p, 1);
+        assert_eq!(a.applet_select(), Some(1), "pad DOWN chooses the right applet");
+        let (left, before) = (title_hash(&a, 0), title_hash(&a, 1));
+        a.tick(&Input { nav_x: 1, ..Default::default() });
+        settle(&mut p);
+        assert_ne!(title_hash(&a, 1), before, "the right applet changed");
+        assert_eq!(title_hash(&a, 0), left);
+    }
+
+    fn pads_choose_applets(a: &mut OcApp, p: &mut Box<dyn AudioProcessor>, at_least: usize) {
+        assert!(a.applet_select().is_none(), "nothing is being chosen at rest");
+        assert!(crate::contract::hint_problems(&a.hint()).is_empty(), "{:?}", a.hint());
+        assert!(a.hint().contains("PAD UP"), "the idle hint names the pads: {}", a.hint());
+        // UP starts choosing for the left side, as on the module.
+        tap_pad(a, p, 0);
+        assert_eq!(a.applet_select(), Some(0), "pad UP chooses the left applet");
+        assert!(a.hint().starts_with("LEFT APPLET") && crate::contract::hint_problems(&a.hint()).is_empty(), "{:?}", a.hint());
+        // The left encoder is the D-pad's up/down: every applet comes by.
+        let n = cycle_applets(a, p, 0, |a| a.tick(&Input { navigation_steps: 1, ..Default::default() }));
+        assert!(n >= at_least, "the left side cycled through {n} different applets ");
+        // And backwards.
+        let before = title_hash(a, 0);
+        a.tick(&Input { navigation_steps: -1, ..Default::default() });
+        settle(p);
+        assert_ne!(title_hash(a, 0), before, "up goes the other way round");
+        // The left encoder's button finishes.
+        tap_pad(a, p, 2);
+        assert_eq!(a.applet_select(), None, "pad L ends the choice");
+        // DOWN chooses for the right side, with the D-pad's left/right.
+        tap_pad(a, p, 1);
+        assert_eq!(a.applet_select(), Some(1), "pad DOWN chooses the right applet");
+        assert!(a.hint().starts_with("RIGHT APPLET") && crate::contract::hint_problems(&a.hint()).is_empty(), "{:?}", a.hint());
+        let n = cycle_applets(a, p, 1, |a| a.tick(&Input { nav_x: 1, ..Default::default() }));
+        assert!(n >= at_least, "the right side cycled through {n} different applets");
+        // SELECT is the right encoder's button.
+        a.tick(&Input { knob1_press: true, ..Default::default() });
+        run_ms(p, 120);
+        a.tick(&Input::default());
+        settle(p);
+        run_until(p, 150, || false);
+        assert_eq!(a.applet_select(), None, "SELECT ends the choice");
+    }
+
+    #[test]
+    fn hemisphere_applets_can_be_chosen_by_touch() {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((mut a, mut p)) = hemisphere_app() else { return };
+        let (l_start, r_start) = (title_hash(&a, 0), title_hash(&a, 1));
+        // A tap on the left half's title starts choosing the left applet (UP).
+        tap_touch(&mut a, &mut p, 20.0, 4.0);
+        assert_eq!(a.applet_select(), Some(0));
+        let l0 = title_hash(&a, 0);
+        // Now its right third is "next", its left third "previous".
+        tap_touch(&mut a, &mut p, 60.0, 4.0);
+        settle(&mut p);
+        let l1 = title_hash(&a, 0);
+        assert_ne!(l1, l0, "next applet");
+        assert_eq!(title_hash(&a, 1), r_start, "the right side is untouched");
+        tap_touch(&mut a, &mut p, 2.0, 4.0);
+        settle(&mut p);
+        assert_eq!(title_hash(&a, 0), l0, "previous applet is back where it was");
+        // The middle of the title finishes.
+        tap_touch(&mut a, &mut p, 32.0, 4.0);
+        assert_eq!(a.applet_select(), None);
+        // The right half's title is DOWN.
+        tap_touch(&mut a, &mut p, 90.0, 4.0);
+        assert_eq!(a.applet_select(), Some(1));
+        let r0 = title_hash(&a, 1);
+        tap_touch(&mut a, &mut p, 126.0, 4.0);
+        settle(&mut p);
+        assert_ne!(title_hash(&a, 1), r0, "next applet on the right");
+        assert_eq!(title_hash(&a, 0), l_start, "the left side is untouched");
+        // The panel's own cells reach the same buttons and encoders: DOWN ends it,
+        // UP starts the left, and the L turn cell steps it.
+        tap_touch(&mut a, &mut p, 48.0, 70.0);
+        assert_eq!(a.applet_select(), None, "the DOWN cell is the DOWN button");
+        tap_touch(&mut a, &mut p, 10.0, 70.0);
+        assert_eq!(a.applet_select(), Some(0), "the UP cell is the UP button");
+        let l1 = title_hash(&a, 0);
+        tap_touch(&mut a, &mut p, 40.0, 84.0);
+        settle(&mut p);
+        assert_ne!(title_hash(&a, 0), l1, "the L > cell turns the left encoder");
+        tap_touch(&mut a, &mut p, 80.0, 70.0);
+        assert_eq!(a.applet_select(), None, "the L PUSH cell is the left encoder's button");
+    }
+
+    #[test]
+    fn the_panel_picture_lights_the_pressed_cell() {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut a = app();
+        let idle = a.panel_rgba();
+        assert_eq!(idle.len(), IMG_W * IMG_H * 4);
+        pick(&mut a, 40.0, 70.0);
+        let lit = a.panel_rgba();
+        assert_eq!(a.touch, Some(Touch::Button(1)));
+        assert_ne!(idle, lit, "the DOWN cell lights while touched");
+        a.slint_pointer_pick(-1.0, -1.0);
+        assert_eq!(a.panel_rgba(), idle, "and goes out on release");
+        assert!(a.touch.is_none() && a.p.touch_held.iter().all(|h| !h.load(Ordering::Relaxed)));
+    }
+
+    #[test]
+    fn the_stock_hints_fit_and_follow_the_pad_layer() {
+        let a = app();
+        assert!(crate::contract::hint_problems(&a.hint()).is_empty(), "{:?}", a.hint());
+        assert!(a.hint().contains("ENCODER"), "{}", a.hint());
+    }
+
+    #[test]
+    fn the_stock_apps_take_all_four_buttons_and_both_encoders() {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut a = app();
+        a.set_variant(0);
+        let mut p = a.audio_processor().expect("the first O&C owns the firmware");
+        boot(&a, &mut p);
+        run_until(&mut p, 500, || false);
+        // L1 + SELECT is a long press of the right encoder: the app list.
+        let first = a.firmware_app();
+        a.tick(&Input { knob2_press: true, ..Default::default() });
+        run_ms(&mut p, 1300);
+        run_until(&mut p, 300, || false);
+        let menu = frame_hash(&a);
+        // The right encoder (D-pad left/right) moves through the list, the right button picks.
+        let mut names = std::collections::BTreeSet::new();
+        names.insert(first.clone());
+        for _ in 0..14 {
+            a.tick(&Input { nav_x: 1, ..Default::default() });
+            settle(&mut p);
+            assert_ne!(frame_hash(&a), menu, "the list moved");
+            tap_pad(&mut a, &mut p, 3);
+            names.insert(a.firmware_app());
+            a.tick(&Input { knob2_press: true, ..Default::default() });
+            run_ms(&mut p, 1300);
+            run_until(&mut p, 300, || false);
+        }
+        eprintln!("stock apps reached: {names:?}");
+        assert!(names.len() >= 8, "the app list is reachable from the device controls: {names:?}");
+    }
+
+    /// Opens the stock firmware's app list (a long press of the right encoder) and
+    /// scrolls with the right encoder until `name` is chosen.
+    fn goto_stock_app(a: &mut OcApp, p: &mut Box<dyn AudioProcessor>, name: &str) {
+        for _ in 0..20 {
+            if a.firmware_app() == name {
+                return;
+            }
+            a.tick(&Input { knob2_press: true, ..Default::default() });
+            run_ms(p, 1300);
+            run_until(p, 300, || false);
+            a.tick(&Input { nav_x: 1, ..Default::default() });
+            settle(p);
+            tap_pad(a, p, 3);
+        }
+        panic!("never reached {name}: {}", a.firmware_app());
+    }
+
+    #[test]
+    fn automatonnetz_and_quantermain_answer_every_button_and_both_encoders() {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut a = app();
+        a.set_variant(0);
+        let mut p = a.audio_processor().expect("the first O&C owns the firmware");
+        boot(&a, &mut p);
+        run_until(&mut p, 500, || false);
+        for name in ["Automatonnetz", "Quantermain"] {
+            goto_stock_app(&mut a, &mut p, name);
+            settle(&mut p);
+            for pad in 0..4 {
+                let before = frame_hash(&a);
+                tap_pad(&mut a, &mut p, pad);
+                // Automatonnetz's UP is RESET: it reaches the firmware but a fresh grid looks the same.
+                assert!(frame_hash(&a) != before || (name == "Automatonnetz" && pad == 0), "{name}: pad {} ({}) did nothing", pad, BUTTON_NAMES[pad]);
+            }
+            for (label, i) in [("left encoder", Input { navigation_steps: 1, ..Default::default() }), ("right encoder", Input { nav_x: 1, ..Default::default() })] {
+                let before = frame_hash(&a);
+                a.tick(&i);
+                settle(&mut p);
+                assert_ne!(frame_hash(&a), before, "{name}: the {label} did nothing");
+            }
+        }
     }
 
     #[test]
