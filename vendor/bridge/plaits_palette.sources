@@ -1,0 +1,49 @@
+# Plaits Palette (Lyle Mills / Rubato Audio, MIT; github.com/lylepmills/eurorack plaits/, see vendor/alt/PATCHES.md and
+# vendor/alt/palette/NOTICE.md). Paths relative to vendor/eurorack; the vendored copy lives at vendor/alt/palette (include prefix
+# "pplaits/", namespaces renamed with -Dplaits=pplaits -Dstmlib=pstmlib so it links beside the stock Plaits).
+# The default recipe (dsp/engine_config.h, 24 engines): the 16 stock engines as the fork modified them, and VA VCF, Phase Distortion,
+# Glisson, GENDY, Scanned, Pulsar, String Machine and Chiptune.
+../alt/palette/pplaits/dsp/chords/chord_bank.cc
+../alt/palette/pplaits/dsp/engine/additive_engine.cc
+../alt/palette/pplaits/dsp/engine/bass_drum_engine.cc
+../alt/palette/pplaits/dsp/engine/chord_engine.cc
+../alt/palette/pplaits/dsp/engine/fm_engine.cc
+../alt/palette/pplaits/dsp/engine/grain_engine.cc
+../alt/palette/pplaits/dsp/engine/hi_hat_engine.cc
+../alt/palette/pplaits/dsp/engine/modal_engine.cc
+../alt/palette/pplaits/dsp/engine/noise_engine.cc
+../alt/palette/pplaits/dsp/engine/particle_engine.cc
+../alt/palette/pplaits/dsp/engine/snare_drum_engine.cc
+../alt/palette/pplaits/dsp/engine/speech_engine.cc
+../alt/palette/pplaits/dsp/engine/string_engine.cc
+../alt/palette/pplaits/dsp/engine/swarm_engine.cc
+../alt/palette/pplaits/dsp/engine/virtual_analog_engine.cc
+../alt/palette/pplaits/dsp/engine/waveshaping_engine.cc
+../alt/palette/pplaits/dsp/engine/wavetable_engine.cc
+../alt/palette/pplaits/dsp/engine2/chiptune_engine.cc
+../alt/palette/pplaits/dsp/engine2/gendy_engine.cc
+../alt/palette/pplaits/dsp/engine2/glisson_engine.cc
+../alt/palette/pplaits/dsp/engine2/phase_distortion_engine.cc
+../alt/palette/pplaits/dsp/engine2/pulsar_engine.cc
+../alt/palette/pplaits/dsp/engine2/scanned_engine.cc
+../alt/palette/pplaits/dsp/engine2/string_machine_engine.cc
+../alt/palette/pplaits/dsp/engine2/virtual_analog_vcf_engine.cc
+../alt/palette/pplaits/dsp/envelope.cc
+../alt/palette/pplaits/dsp/fm/algorithms.cc
+../alt/palette/pplaits/dsp/fm/dx_units.cc
+../alt/palette/pplaits/dsp/parameter_randomizer.cc
+../alt/palette/pplaits/dsp/physical_modelling/modal_voice.cc
+../alt/palette/pplaits/dsp/physical_modelling/resonator.cc
+../alt/palette/pplaits/dsp/physical_modelling/string.cc
+../alt/palette/pplaits/dsp/physical_modelling/string_voice.cc
+../alt/palette/pplaits/dsp/speech/lpc_speech_synth.cc
+../alt/palette/pplaits/dsp/speech/lpc_speech_synth_controller.cc
+../alt/palette/pplaits/dsp/speech/lpc_speech_synth_phonemes.cc
+../alt/palette/pplaits/dsp/speech/lpc_speech_synth_words.cc
+../alt/palette/pplaits/dsp/speech/naive_speech_synth.cc
+../alt/palette/pplaits/dsp/speech/sam_speech_synth.cc
+../alt/palette/pplaits/dsp/voice.cc
+../alt/palette/pplaits/resources.cc
+../alt/palette/pstmlib/utils/random.cc
+stmlib/dsp/units.cc
+stmlib/dsp/atan.cc

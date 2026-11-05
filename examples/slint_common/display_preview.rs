@@ -77,6 +77,26 @@ pub fn render(directory: &str) {
             assert!(samples.iter().all(|x| x.is_finite()), "{}: non-finite startup audio", manifest.id);
         }
         app.tick(&Input::default());
+        // PORTAMAX_RENDER_FIRMWARE=1 walks the menu to the `Firmware` row and steps it once, so the stills show the second firmware.
+        if std::env::var("PORTAMAX_RENDER_FIRMWARE").as_deref() == Ok("1") {
+            app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
+            let mut found = false;
+            for _ in 0..120 {
+                let (rows, selected, _, _) = app.slint_windowed_rows(VISIBLE_ROWS);
+                if rows.get(selected).map(|r| r.0.as_str()) == Some("Firmware") { found = true; break; }
+                let is_group = rows.get(selected).map(|r| r.2).unwrap_or(false);
+                app.tick(&Input { navigation_steps: if is_group { 0 } else { 1 }, knob1_press: is_group, ..Default::default() });
+                if is_group { app.tick(&Input { navigation_steps: 1, ..Default::default() }); }
+            }
+            assert!(found, "{}: no Firmware row reachable", manifest.id);
+            app.tick(&Input { knob2: 1, ..Default::default() });
+            // Then to the Engine row, onto one of the engines only Palette has (index 3 of the table).
+            app.tick(&Input { navigation_steps: -5, ..Default::default() });
+            let (rows, selected, _, _) = app.slint_windowed_rows(VISIBLE_ROWS);
+            if rows.get(selected).map(|r| r.0.as_str()) == Some("Engine") { app.tick(&Input { knob2: -5, ..Default::default() }); }
+            app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
+            for _ in 0..8 { if let Some(p) = processor.as_mut() { p.process(&mut samples, 2, 48000.); } }
+        }
         for menu in [false, true] {
             if menu { app.tick(&Input { shoulder_press: [false, true], ..Default::default() }); }
             let (rows, selected, above, below) = app.slint_windowed_rows(VISIBLE_ROWS);

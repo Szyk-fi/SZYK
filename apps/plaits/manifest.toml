@@ -1,7 +1,8 @@
 id = "plaits"
 name = "Plaits"
 category = "instrument"
-description = "The real Mutable Instruments Plaits voice: 24 engines."
+description = "The real Mutable Instruments Plaits voice: 24 engines; the Palette firmware (Rubato Audio) trades the three 6-op FM engines and Wave Terrain for Glisson, GENDY, Scanned and Pulsar."
+firmware = ["Stock", "Palette"]
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_symbols/logo/plaits.svg"
 audio_outputs = ["Plaits"]

@@ -331,6 +331,11 @@
           "label": "Arp Pattern",
           "value": "Up",
           "norm": 0.0
+        },
+        {
+          "label": "Firmware",
+          "value": "Stock",
+          "norm": 0.0
         }
       ]
     },

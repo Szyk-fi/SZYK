@@ -1,0 +1,6 @@
+Plaits Palette (Lyle Mills / Rubato Audio), https://github.com/lylepmills/eurorack
+commit 83f86ae77f4078740c6cf64cbee397eeae5931cd (2026-10-23), directory plaits/ (dsp/ plus build_config.h, section_marks.h,
+user_data.h, user_data_region.h, resources.{cc,h}); only the files the default recipe compiles and includes (127 of 292).
+Recipe: the committed plaits/dsp/engine_config.h (= alt_firmwares/plaits_lab_builder/default_recipe.json: 24 slots), not regenerated.
+stmlib: the fork pins pichenettes/stmlib at 0a641fb2fd1572b9d8c849a50b7d9bb70aeba3aa (2022-01-05). Its dsp/, utils/ and stmlib.h
+are byte-identical to vendor/eurorack/stmlib, so the shared copy serves (checked file by file, 25 files, md5).

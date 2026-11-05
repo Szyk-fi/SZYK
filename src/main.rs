@@ -62,6 +62,8 @@ mod app_walk_audit;
 mod docs_audit;
 #[cfg(test)]
 mod firmware_audit;
+#[cfg(test)]
+mod plaits_palette_tests;
 mod patch;
 mod patch_map;
 #[cfg(test)]

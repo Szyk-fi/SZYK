@@ -1,0 +1,4 @@
+TEST
+-Dplaits=pplaits
+-Dstmlib=pstmlib
+-Wno-c++11-narrowing

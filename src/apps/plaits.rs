@@ -7,6 +7,13 @@
 //! own descriptions; treat engines 0-7 (the newer "engine2" bank) as
 //! lower-confidence than 8-23 (widely documented).
 //!
+//! Firmware: the Plaits app runs the stock Plaits or Plaits Palette (Lyle Mills / Rubato Audio's
+//! fork, MIT; vendor/alt/palette). The engine table is the active firmware's (`engine_table`):
+//! names, count and the Harmonics/Timbre/Morph labels all follow it. Palette keeps the sixteen
+//! original engines at indices 8-23, so switching keeps the engine; indices 0-7 differ (see
+//! `PALETTE_ENGINE_NAMES`). A switch cross-fades (plaits_ffi.rs); `Stock` is the default and the
+//! other apps that host Plaits voices (`ENGINE_NAMES`, `engine_param_names`) stay on it.
+//!
 //! Layout: settings grouped into collapsible dropdowns on the left, a
 //! hidable/resizable piano-roll strip along the bottom, and a
 //! context-sensitive visualizer panel on the right. That panel shows a
@@ -152,7 +159,67 @@ const ENGINE_PARAM_NAMES: [[&str; 3]; NUM_ENGINES as usize] = [
     ["Noise Type", "Tone/Metallic", "Decay"],
 ];
 
-/// The 24 engines as 3 banks of 8, echoing the real Plaits hardware's
+/// The firmwares the Plaits app can run: the stock Plaits and Plaits Palette (manifest `firmware`, in this order).
+pub const FIRMWARES: [&str; 2] = ["Stock", "Palette"];
+
+/// Plaits Palette's default recipe (vendor/alt/palette/pplaits/dsp/engine_config.h): indices 0-7 are the "amber" bank, 8-23 the
+/// sixteen original engines in their original order. Names follow the Palette catalogue (alt_firmwares/plaits_lab_catalog).
+pub const PALETTE_ENGINE_NAMES: [&str; 24] = [
+    "VA VCF", "Phase Dist", "Glisson", "GENDY", "Scanned", "Pulsar", "String Machine", "Chiptune",
+    "Virtual Analog", "Waveshaper", "FM", "Grain", "Additive", "Wavetable", "Chord", "Speech", "Swarm", "Noise",
+    "Particle", "String", "Modal", "Bass Drum", "Snare Drum", "Hi-Hat",
+];
+
+/// [Harmonics, Timbre, Morph] labels per Palette engine, from the Palette manual (catalog.json `manuals`): the three panel knobs.
+/// The fourth "macro" of the module stays at its centre (stock) value in the sim.
+const PALETTE_PARAM_NAMES: [[&str; 3]; 24] = [
+    ["Filter Mode", "Cutoff", "Waveform"],
+    ["Mod Ratio", "PD Amount", "Asymmetry"],
+    ["Scatter", "Grains", "Direction"],
+    ["Breakpoints", "Amp Walk", "Dur Walk"],
+    ["Structure", "Scan Path", "Wavefold"],
+    ["Formant", "Pulse Width", "Clusters"],
+    ["Chord", "Filter/Chorus", "Registration"],
+    ["Chord/Pattern", "Arp/Inversion", "Width/Sync"],
+    ["Detune", "Pulse W/Sync", "Tri->Saw"],
+    ["Waveform", "Fold Amount", "Asymmetry"],
+    ["Ratio", "Index", "Feedback"],
+    ["Formant Ratio", "Formant Freq", "Width/Shape"],
+    ["Bumps", "Prominent", "Bump Shape"],
+    ["Bank", "Row", "Column"],
+    ["Chord", "Inversion", "Waveform"],
+    ["Model/Bank", "Species", "Phoneme/Word"],
+    ["Pitch Spread", "Density", "Duration"],
+    ["Filter Type", "Clock Freq", "Resonance"],
+    ["Freq Spread", "Density", "Filter Type"],
+    ["Dispersion", "Brightness", "Damping"],
+    ["Structure", "Brightness", "Damping"],
+    ["Attack/Drive", "Brightness", "Decay"],
+    ["Shell/Noise", "Mode Balance", "Decay"],
+    ["Metal/Noise", "HP Cutoff", "Decay"],
+];
+
+/// One firmware's engines: what the app lists, counts and labels. Every place that used to read the 24 stock engines reads this.
+pub struct EngineTable {
+    pub names: &'static [&'static str],
+    pub params: &'static [[&'static str; 3]],
+}
+
+impl EngineTable {
+    pub fn len(&self) -> usize {
+        self.names.len()
+    }
+}
+
+static STOCK_TABLE: EngineTable = EngineTable { names: &ENGINE_NAMES, params: &ENGINE_PARAM_NAMES };
+static PALETTE_TABLE: EngineTable = EngineTable { names: &PALETTE_ENGINE_NAMES, params: &PALETTE_PARAM_NAMES };
+
+/// The engine table of firmware `firmware` (an index of `FIRMWARES`; anything past the end reads as the last).
+pub fn engine_table(firmware: usize) -> &'static EngineTable {
+    if firmware == 0 { &STOCK_TABLE } else { &PALETTE_TABLE }
+}
+
+/// The engines in banks of 8, echoing the real Plaits hardware's
 /// column of 8 LEDs that changes color to page through banks -- red,
 /// green, and yellow here, each covering 8 consecutive engine indices.
 const NUM_BANKS: usize = 3;
@@ -294,6 +361,8 @@ enum Selection {
     Aftertouch,
     AudioIn,
     ChordSize,
+    /// Stock Plaits or Plaits Palette; the engine table follows it.
+    Firmware,
 }
 
 const NUM_GROUPS: usize = 8;
@@ -321,7 +390,7 @@ fn group_name(g: usize) -> &'static str {
 /// per-slot sub-groups built directly in `visible_rows` instead.
 fn group_leaves(g: usize) -> Vec<Selection> {
     match g {
-        0 => vec![Selection::Engine, Selection::Harmonics, Selection::Timbre, Selection::Morph, Selection::Colour],
+        0 => vec![Selection::Engine, Selection::Harmonics, Selection::Timbre, Selection::Morph, Selection::Colour, Selection::Firmware],
         1 => vec![
             Selection::Attack,
             Selection::Decay,
@@ -375,6 +444,8 @@ enum PanelMode {
 
 struct Params {
     engine: AtomicU32,
+    /// Index into `FIRMWARES`: which firmware's engine table `engine` is an index of.
+    firmware: AtomicU32,
     harmonics: AtomicF32,
     timbre: AtomicF32,
     morph: AtomicF32,
@@ -472,6 +543,7 @@ impl Params {
         let (mix_level, ext_mix_level) = mixer_bus.register("Plaits", modbus);
         Self {
             engine: AtomicU32::new(8), // start on "Virtual Analog"
+            firmware: AtomicU32::new(0),
             harmonics: AtomicF32::new(0.5),
             timbre: AtomicF32::new(0.5),
             morph: AtomicF32::new(0.5),
@@ -526,6 +598,16 @@ impl Params {
             slot_mode: AtomicBool::new(false),
             slots: crate::util::primed_mutex([(BASE_NOTE as f32, 1.0, false); 16]),
         }
+    }
+
+    /// The active firmware's engine table.
+    fn table(&self) -> &'static EngineTable {
+        engine_table(self.firmware.load(Ordering::Relaxed) as usize)
+    }
+
+    /// The engine index in range for the active table.
+    fn engine_index(&self) -> usize {
+        self.engine.load(Ordering::Relaxed) as usize % self.table().len()
     }
 
     /// `rank` is 0=lowest..15=highest, NOT the physical pad index -- see
@@ -680,7 +762,7 @@ impl PlaitsApp {
 
     /// The current engine's display name (see `ENGINE_NAMES`).
     pub(crate) fn engine_name(&self) -> &'static str {
-        ENGINE_NAMES[self.params.engine.load(Ordering::Relaxed) as usize % ENGINE_NAMES.len()]
+        self.params.table().names[self.params.engine_index()]
     }
 
     /// Whether a note is actually sounding right now (mono voice
@@ -694,7 +776,7 @@ impl PlaitsApp {
     /// its bank index (0..NUM_BANKS) -- same split `draw_engine_panel`
     /// uses for the real firmware's bank/LED display.
     pub(crate) fn engine_bank_and_led(&self) -> (usize, usize) {
-        let engine = self.params.engine.load(Ordering::Relaxed) as usize % ENGINE_NAMES.len();
+        let engine = self.params.engine_index();
         (engine / BANK_SIZE, engine % BANK_SIZE)
     }
 
@@ -790,7 +872,7 @@ impl PlaitsApp {
     fn panel_mode(&self, rows: &[Row]) -> PanelMode {
         match rows.get(self.list.selected) {
             Some(Row::Group(g)) if *g == ENGINE_GROUP => PanelMode::Engine,
-            Some(Row::Leaf(Selection::Engine | Selection::Harmonics | Selection::Timbre | Selection::Morph)) => {
+            Some(Row::Leaf(Selection::Engine | Selection::Harmonics | Selection::Timbre | Selection::Morph | Selection::Firmware)) => {
                 PanelMode::Engine
             }
             Some(Row::Group(g)) if *g == ENVELOPE_GROUP => PanelMode::Adsr,
@@ -809,9 +891,8 @@ impl PlaitsApp {
 
     fn leaf_value(&self, sel: Selection) -> String {
         match sel {
-            Selection::Engine => {
-                ENGINE_NAMES[self.params.engine.load(Ordering::Relaxed) as usize % ENGINE_NAMES.len()].to_string()
-            }
+            Selection::Engine => self.engine_name().to_string(),
+            Selection::Firmware => FIRMWARES[self.params.firmware.load(Ordering::Relaxed) as usize % FIRMWARES.len()].to_string(),
             Selection::Harmonics => format!("{:.2}", self.params.harmonics.get()),
             Selection::Timbre => format!("{:.2}", self.params.timbre.get()),
             Selection::Morph => format!("{:.2}", self.params.morph.get()),
@@ -878,9 +959,9 @@ impl PlaitsApp {
     fn leaf_name(&self, sel: Selection) -> String {
         match sel {
             Selection::Engine => "Engine".into(),
+            Selection::Firmware => "Firmware".into(),
             Selection::Harmonics | Selection::Timbre | Selection::Morph => {
-                let idx = self.params.engine.load(Ordering::Relaxed) as usize % ENGINE_NAMES.len();
-                let names = ENGINE_PARAM_NAMES[idx];
+                let names = self.params.table().params[self.params.engine_index()];
                 match sel {
                     Selection::Harmonics => names[0].into(),
                     Selection::Timbre => names[1].into(),
@@ -945,6 +1026,17 @@ impl PlaitsApp {
         if t == 0 { "off".into() } else { format!("-> {}", target_name(t)) }
     }
 
+    /// Chooses the firmware and keeps the engine in range of its table (the processor cross-fades to it).
+    fn set_firmware(&mut self, firmware: u32) {
+        let firmware = firmware.min(FIRMWARES.len() as u32 - 1);
+        self.params.firmware.store(firmware, Ordering::Relaxed);
+        let len = engine_table(firmware as usize).len() as u32;
+        let engine = self.params.engine.load(Ordering::Relaxed);
+        if engine >= len {
+            self.params.engine.store(len - 1, Ordering::Relaxed);
+        }
+    }
+
     fn edit(&mut self, sel: Selection, delta: i32) {
         if delta == 0 {
             return;
@@ -954,8 +1046,12 @@ impl PlaitsApp {
         match sel {
             Selection::Engine => {
                 let cur = self.params.engine.load(Ordering::Relaxed) as i32;
-                let next = (cur + step).rem_euclid(NUM_ENGINES as i32);
+                let next = (cur + step).rem_euclid(self.params.table().len() as i32);
                 self.params.engine.store(next as u32, Ordering::Relaxed);
+            }
+            Selection::Firmware => {
+                let cur = self.params.firmware.load(Ordering::Relaxed) as i32;
+                self.set_firmware((cur + step).rem_euclid(FIRMWARES.len() as i32) as u32);
             }
             Selection::Harmonics => bump(&self.params.harmonics, delta, sensitivity),
             Selection::Timbre => bump(&self.params.timbre, delta, sensitivity),
@@ -1066,6 +1162,7 @@ impl PlaitsApp {
             Selection::ArpPattern => self.params.arp.pattern.store(0, Ordering::Relaxed), // Up
             Selection::ArpRate => self.params.arp.rate_hz.set(8.0),
             Selection::Engine => {} // no sensible single "default" engine to reset to
+            Selection::Firmware => self.set_firmware(0),
             Selection::Colour => self.params.colour.set(LPG_COLOUR),
             Selection::StickX => self.expr.stick_x = ExprSettings::default().stick_x,
             Selection::StickY => self.expr.stick_y = ExprSettings::default().stick_y,
@@ -1094,8 +1191,9 @@ impl PlaitsApp {
     /// seeing the spectrum/scope/levels react to it, rather than
     /// having to leave this panel to check.
     fn draw_engine_panel(&self, fb: &mut FrameBuffer, x: i32, y: i32, w: i32, h: i32, dim: MonoTextStyle<Rgb565>) {
-        let engine = self.params.engine.load(Ordering::Relaxed) as usize % ENGINE_NAMES.len();
-        let bank = engine / BANK_SIZE;
+        let table = self.params.table();
+        let engine = self.params.engine_index();
+        let bank = (engine / BANK_SIZE).min(NUM_BANKS - 1);
         let led_index = engine % BANK_SIZE;
 
         let legend_row_h = 14;
@@ -1125,7 +1223,7 @@ impl PlaitsApp {
         }
 
         let name_y = leds_y + led_d + 16;
-        let name_text = format!("{} ({}/{})", ENGINE_NAMES[engine], engine + 1, ENGINE_NAMES.len());
+        let name_text = format!("{} ({}/{})", table.names[engine], engine + 1, table.len());
         let name_w = name_text.len() as i32 * 6; // SPLEEN_6X12's advance width
         Text::new(&name_text, Point::new(x + (w - name_w) / 2, name_y), dim).draw(fb).ok();
 
@@ -1374,6 +1472,8 @@ const LAYER_NOTES: u8 = 0;
 const LAYER_CHORDS: u8 = 1;
 /// Indexes into `PlaitsApp::control_sel`.
 const C_ENGINE: usize = 8;
+/// The firmware choice: the last control, so the 16 pads of the Controls layer and the knob pages are as they were.
+const C_FIRMWARE: usize = 16;
 
 fn kit_config() -> KitConfig {
     KitConfig {
@@ -1393,7 +1493,7 @@ fn kit_config() -> KitConfig {
 impl PlaitsApp {
     /// The Selection a Controls-layer / hero control edits.
     fn control_sel(c: usize) -> Selection {
-        const SELS: [Selection; 16] = [
+        const SELS: [Selection; 17] = [
             Selection::Harmonics,
             Selection::Timbre,
             Selection::Morph,
@@ -1410,15 +1510,16 @@ impl PlaitsApp {
             Selection::ArpOn,
             Selection::ArpRate,
             Selection::ArpPattern,
+            Selection::Firmware,
         ];
-        SELS[c % 16]
+        SELS[c % 17]
     }
 
     /// A control's on-screen label: the engine's own name for
     /// Harmonics/Timbre/Morph (what they really do on this engine).
     fn control_label(&self, c: usize) -> String {
         match c {
-            0..=2 => self.leaf_name(Self::control_sel(c)),
+            0..=2 | C_FIRMWARE => self.leaf_name(Self::control_sel(c)),
             _ => play::CONTROL_NAMES[c].to_string(),
         }
     }
@@ -1443,6 +1544,7 @@ impl PlaitsApp {
         let p = &self.params;
         Moment {
             engine: p.engine.load(Ordering::Relaxed),
+            firmware: Some(p.firmware.load(Ordering::Relaxed)),
             harmonics: p.harmonics.get(),
             timbre: p.timbre.get(),
             morph: p.morph.get(),
@@ -1464,7 +1566,11 @@ impl PlaitsApp {
 
     fn recall(&mut self, m: Moment) {
         let p = &self.params;
-        p.engine.store(m.engine % NUM_ENGINES, Ordering::Relaxed);
+        // A moment saved on one firmware recalls on it (older moments carry none and keep the current one).
+        if let Some(f) = m.firmware {
+            p.firmware.store(f.min(FIRMWARES.len() as u32 - 1), Ordering::Relaxed);
+        }
+        p.engine.store(m.engine % p.table().len() as u32, Ordering::Relaxed);
         p.harmonics.set(m.harmonics);
         p.timbre.set(m.timbre);
         p.morph.set(m.morph);
@@ -1639,7 +1745,7 @@ impl PlaitsApp {
 
 impl PlayHost for PlaitsApp {
     fn kit_control_count(&self) -> usize {
-        16
+        17
     }
     fn kit_label(&self, i: usize) -> String {
         self.control_label(i)
@@ -1654,7 +1760,8 @@ impl PlayHost for PlaitsApp {
             return Some(k.get());
         }
         Some(match i {
-            C_ENGINE => frac(p.engine.load(Ordering::Relaxed), NUM_ENGINES as usize),
+            C_ENGINE => frac(p.engine.load(Ordering::Relaxed), p.table().len()),
+            C_FIRMWARE => frac(p.firmware.load(Ordering::Relaxed), FIRMWARES.len()),
             9 => (p.octave.load(Ordering::Relaxed) + 4) as f32 / 8.0,
             10 => frac(p.root_note.load(Ordering::Relaxed), 12),
             11 => frac(p.scale_type.load(Ordering::Relaxed), SCALE_TYPES.len()),
@@ -1670,7 +1777,8 @@ impl PlayHost for PlaitsApp {
     }
     fn kit_steps(&self, i: usize) -> usize {
         match i {
-            C_ENGINE => NUM_ENGINES as usize,
+            C_ENGINE => self.params.table().len(),
+            C_FIRMWARE => FIRMWARES.len(),
             9 => 9, // octave -4..=4
             10 => 12,
             11 => SCALE_TYPES.len(),
@@ -1694,7 +1802,11 @@ impl PlayHost for PlaitsApp {
             return;
         }
         match i {
-            C_ENGINE => p.engine.store(pick(NUM_ENGINES as usize), Ordering::Relaxed),
+            C_ENGINE => p.engine.store(pick(p.table().len()), Ordering::Relaxed),
+            C_FIRMWARE => {
+                let firmware = pick(FIRMWARES.len());
+                self.set_firmware(firmware);
+            }
             9 => p.octave.store((v * 8.0).round() as i32 - 4, Ordering::Relaxed),
             10 => p.root_note.store(pick(12), Ordering::Relaxed),
             11 => p.scale_type.store(pick(SCALE_TYPES.len()), Ordering::Relaxed),
@@ -1881,7 +1993,7 @@ impl App for PlaitsApp {
                 title,
                 layer: col.layer,
                 trace: crate::app::resample_trace(&self.waveform_samples(), 240),
-                tag_left: format!("ENGINE {} / {}", bank * BANK_SIZE + led + 1, ENGINE_NAMES.len()),
+                tag_left: format!("ENGINE {} / {}", bank * BANK_SIZE + led + 1, self.params.table().len()),
                 tag_right: "SCOPE".into(),
                 dials: col.dials,
                 footer: format!("PITCH {}", self.detected_note_name()),
@@ -1938,9 +2050,10 @@ impl App for PlaitsApp {
         let scratch_len = fft.get_inplace_scratch_len();
         Some(Box::new(PlaitsProcessor {
             params: Arc::clone(&self.params),
-            voice: PlaitsVoice::new(),
-            chord_voices: std::array::from_fn(|_| PlaitsVoice::new()),
-            poly_voices: std::array::from_fn(|_| PlaitsVoice::new()),
+            // Every voice carries both firmwares, made now: a switch on the audio thread allocates nothing.
+            voice: PlaitsVoice::with_palette(),
+            chord_voices: std::array::from_fn(|_| PlaitsVoice::with_palette()),
+            poly_voices: std::array::from_fn(|_| PlaitsVoice::with_palette()),
             mod_runtime: std::array::from_fn(|i| ModRuntime::new(i as u32)),
             mono_adsr: AdsrState::default(),
             poly_adsr: [AdsrState::default(); 16],
@@ -2329,7 +2442,10 @@ impl PlaitsProcessor {
 impl AudioProcessor for PlaitsProcessor {
     fn process(&mut self, buffer: &mut [f32], channels: usize, sample_rate: f32) {
         // The engine CV: a full 0..1 sweeps every engine, as the module's own engine input does.
-        let engine = (self.params.engine.load(Ordering::Relaxed) as i32 + (self.params.ext_engine.get() * (NUM_ENGINES as f32 - 1.0)).round() as i32).rem_euclid(NUM_ENGINES as i32);
+        // The firmware is the one the menu chose; the engine table is its own (a Palette index is a Palette engine).
+        let firmware = self.params.firmware.load(Ordering::Relaxed) as usize;
+        let engines = engine_table(firmware).len() as i32;
+        let engine = (self.params.engine.load(Ordering::Relaxed) as i32 + (self.params.ext_engine.get() * (engines as f32 - 1.0)).round() as i32).rem_euclid(engines);
         let harmonics_base = self.params.harmonics.get();
         let timbre_base = self.params.timbre.get();
         let morph_base = self.params.morph.get();
@@ -2512,6 +2628,11 @@ impl AudioProcessor for PlaitsProcessor {
         // strike strength they get when unpatched (Plaits' compressed level 0.8).
         let synth = self.params.env_mode.load(Ordering::Relaxed) == 0;
         let held = |alive: bool| if synth { Some(if alive { 0.48 } else { 0.0 }) } else { None };
+        // A change of firmware starts an equal-power cross-fade in every voice (plaits_ffi.rs); a voice already fading waits for it.
+        self.voice.set_firmware(firmware);
+        for v in self.chord_voices.iter_mut().chain(self.poly_voices.iter_mut()) {
+            v.set_firmware(firmware);
+        }
         let make_params = |note: f32, gate: bool| PlaitsParams {
             engine,
             note: (note + perf_pitch + jack_pitch).clamp(NOTE_MIN as f32, NOTE_MAX as f32),
@@ -3125,6 +3246,169 @@ mod tests {
         a.toggle_running();
         assert_eq!(a.running(), Some(true));
         assert_eq!(a.transport_action(), Some("ARP OFF"));
+    }
+
+    // --- the Palette firmware ---
+
+    fn rows_of(a: &PlaitsApp) -> Vec<(String, String, bool)> {
+        a.slint_rows()
+    }
+
+    #[test]
+    fn firmware_is_a_choice_row_that_starts_on_stock() {
+        let a = app();
+        let rows = rows_of(&a);
+        let shapes = a.slint_row_shapes();
+        let at = rows.iter().position(|(l, _, g)| !g && l == "Firmware").expect("a Firmware row in the Engine group");
+        assert_eq!(rows[at].1, "Stock");
+        assert_eq!(shapes[at], crate::app::RowShape::Choice(0, 2));
+        assert_eq!(FIRMWARES, ["Stock", "Palette"]);
+        let idx = a.instrument_settings().iter().position(|s| s.label == "Firmware").expect("a Firmware setting for the launcher and node view");
+        assert_eq!(a.setting_shapes()[idx], crate::app::RowShape::Choice(0, 2));
+    }
+
+    #[test]
+    fn the_engine_table_follows_the_firmware() {
+        let mut a = app();
+        a.params.engine.store(2, Ordering::Relaxed);
+        assert_eq!(a.engine_name(), "6-OP FM A");
+        assert_eq!(a.leaf_name(Selection::Harmonics), "Patch");
+        a.edit(Selection::Firmware, 1);
+        assert_eq!(a.params.firmware.load(Ordering::Relaxed), 1);
+        assert_eq!(a.leaf_value(Selection::Firmware), "Palette");
+        assert_eq!(a.engine_name(), "Glisson", "the same slot is another engine");
+        assert_eq!(
+            [Selection::Harmonics, Selection::Timbre, Selection::Morph].map(|s| a.leaf_name(s)),
+            ["Scatter", "Grains", "Direction"],
+            "the knobs are labelled for the Palette engine"
+        );
+        assert!(rows_of(&a).iter().any(|(l, v, _)| l == "Scatter" && v == "0.50"), "the menu shows the Palette labels");
+        // Browsing steps through the Palette's own list and wraps at its length.
+        a.params.engine.store(23, Ordering::Relaxed);
+        a.edit(Selection::Engine, 1);
+        assert_eq!(a.params.engine.load(Ordering::Relaxed), 0);
+        assert_eq!(a.engine_name(), "VA VCF");
+        // The play view's title, counter and LEDs read the table too.
+        match a.slint_extra() {
+            crate::app::SlintExtra::Rove(r) => {
+                assert_eq!(r.title, "VA VCF");
+                assert_eq!(r.tag_left, "ENGINE 1 / 24");
+            }
+            _ => panic!("the play view is the Rove screen"),
+        }
+        a.edit(Selection::Firmware, 1);
+        assert_eq!(a.params.firmware.load(Ordering::Relaxed), 0, "the choice wraps back to Stock");
+        assert_eq!(a.engine_name(), "VA VCF");
+        // Everything the other apps read stays the stock table.
+        assert_eq!(ENGINE_NAMES.len(), 24);
+        assert_eq!(engine_param_names(2), ["Patch", "Index", "Mod"]);
+        // Reset puts the firmware back on Stock.
+        a.edit(Selection::Firmware, 1);
+        a.reset(Selection::Firmware);
+        assert_eq!(a.params.firmware.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn firmware_is_saved_with_the_instance_and_the_moments() {
+        let mut a = app();
+        a.edit(Selection::Firmware, 1);
+        a.params.engine.store(4, Ordering::Relaxed);
+        let saved = a.instance_params();
+        assert!(saved.iter().any(|p| p.label == "Firmware" && p.norm == Some(1.0)), "the firmware is a saved parameter");
+        let mut b = app();
+        b.restore_params(&saved);
+        assert_eq!(b.params.firmware.load(Ordering::Relaxed), 1, "a copy comes back on Palette");
+        assert_eq!(b.engine_name(), "Scanned");
+        // A moment remembers the firmware its engine index is on.
+        let m = a.snapshot();
+        assert_eq!(m.firmware, Some(1));
+        a.edit(Selection::Firmware, 1);
+        assert_eq!(a.engine_name(), "6-OP FM C");
+        a.recall(m);
+        assert_eq!(a.params.firmware.load(Ordering::Relaxed), 1);
+        assert_eq!(a.engine_name(), "Scanned");
+        // An older moment (no firmware) leaves the current one alone.
+        let mut old = m;
+        old.firmware = None;
+        a.edit(Selection::Firmware, 1);
+        a.recall(old);
+        assert_eq!(a.params.firmware.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn the_firmware_dial_is_the_seventeenth_control_and_the_pads_are_untouched() {
+        let mut a = app();
+        assert_eq!(a.kit_control_count(), 17);
+        assert_eq!(a.kit_label(16), "Firmware");
+        assert_eq!(a.kit_value(16), "Stock");
+        assert!(a.kit_stepped(16));
+        assert_eq!(a.kit_steps(16), 2);
+        a.kit_set_norm(16, 1.0);
+        assert_eq!(a.kit_value(16), "Palette");
+        a.kit_edit(16, 1);
+        assert_eq!(a.kit_value(16), "Stock");
+        // The first sixteen controls are what they were.
+        assert_eq!(a.kit_label(8), "Engine");
+        assert_eq!(a.kit_label(15), "Arp Pattern");
+        assert_eq!(a.kit_norm(16), Some(0.0));
+    }
+
+    #[test]
+    fn a_held_note_sounds_on_palette_and_the_switch_never_drops_out() {
+        let mut a = app();
+        a.params.engine.store(4, Ordering::Relaxed); // 6-OP FM C on Stock, Scanned on Palette
+        let mut proc = a.audio_processor().unwrap();
+        a.tick(&pad(LOWEST_PAD));
+        assert!(render(&mut proc, 40) > 0.01, "stock sounds");
+        let mut buf = vec![0.0f32; 512];
+        let mut last = 0.0f32;
+        let mut base_step = 0.0f32;
+        for _ in 0..20 {
+            proc.process(&mut buf, 1, 48_000.0);
+            for s in &buf {
+                base_step = base_step.max((s - last).abs());
+                last = *s;
+            }
+        }
+        a.edit(Selection::Firmware, 1);
+        let mut peak = 0.0f32;
+        let mut biggest_step = 0.0f32;
+        for _ in 0..80 {
+            proc.process(&mut buf, 1, 48_000.0);
+            assert!(buf.iter().all(|s| s.is_finite()));
+            peak = peak.max(buf.iter().fold(0.0f32, |m, s| m.max(s.abs())));
+            for s in &buf {
+                biggest_step = biggest_step.max((s - last).abs());
+                last = *s;
+            }
+        }
+        assert!(peak > 0.01, "palette sounds ({peak})");
+        assert!(biggest_step < 3.0 * base_step + 0.2, "the switch does not click (biggest step {biggest_step}, the stock sound's own {base_step})");
+        // The Palette engine is not the stock one: a different engine table entry, a different waveform.
+        let wave = |fw: u32| {
+            let mut a = app();
+            a.params.engine.store(2, Ordering::Relaxed);
+            a.set_firmware(fw);
+            let mut proc = a.audio_processor().unwrap();
+            a.tick(&pad(LOWEST_PAD));
+            let _ = render(&mut proc, 60);
+            let mut buf = vec![0.0f32; 512];
+            proc.process(&mut buf, 1, 48_000.0);
+            buf
+        };
+        let (s, p) = (wave(0), wave(1));
+        let diff = s.iter().zip(p.iter()).map(|(x, y)| (x - y).abs()).sum::<f32>() / s.len() as f32;
+        assert!(diff > 0.005, "Glisson is not 6-OP FM A (mean difference {diff})");
+    }
+
+    #[test]
+    fn engine_reads_are_modulo_the_active_table() {
+        let mut a = app();
+        a.edit(Selection::Firmware, 1);
+        assert_eq!(a.params.table().len(), 24);
+        a.params.engine.store(30, Ordering::Relaxed); // out of range for any table: always read modulo the table
+        assert_eq!(a.engine_name(), PALETTE_ENGINE_NAMES[30 % 24]);
+        assert_eq!(a.engine_bank_and_led(), (0, 6));
     }
 }
 

@@ -316,6 +316,9 @@ pub const HERO_PAGES: [[usize; 2]; 4] = [[0, 1], [2, 3], [4, 6], [7, 9]];
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Moment {
     pub engine: u32,
+    /// The firmware `engine` is an index of (`FIRMWARES` in plaits.rs). Optional so moments saved before the firmware choice
+    /// still load, on whichever firmware is current.
+    pub firmware: Option<u32>,
     pub harmonics: f32,
     pub timbre: f32,
     pub morph: f32,
@@ -344,6 +347,7 @@ impl Moment {
             "colour": self.colour, "octave": self.octave,
         });
         let o = v.as_object_mut().unwrap();
+        if let Some(x) = self.firmware { o.insert("firmware".into(), x.into()); }
         if let Some(x) = self.root { o.insert("root".into(), x.into()); }
         if let Some(x) = self.scale { o.insert("scale".into(), x.into()); }
         if let Some(x) = self.poly { o.insert("poly".into(), x.into()); }
@@ -357,6 +361,7 @@ impl Moment {
         let f = |k: &str| v.get(k).and_then(|x| x.as_f64()).map(|x| (x as f32).clamp(0.0, 1.0));
         Some(Moment {
             engine: (v.get("engine")?.as_u64()? as u32).min(23),
+            firmware: v.get("firmware").and_then(|x| x.as_u64()).map(|x| (x as u32).min(1)),
             harmonics: f("harmonics")?,
             timbre: f("timbre")?,
             morph: f("morph")?,
@@ -429,10 +434,11 @@ mod tests {
 
     #[test]
     fn moments_round_trip_through_json() {
-        let m = Moment { engine: 13, harmonics: 0.1, timbre: 0.2, morph: 0.3, decay: 0.4, attack: 0.0, sustain: 1.0, release: 0.3, colour: 0.7, octave: -1, root: Some(7), scale: Some(2), poly: Some(true), arp_on: Some(false), arp_rate: Some(12.5), arp_pattern: Some(1), sevenths: Some(true) };
+        let m = Moment { engine: 13, firmware: Some(1), harmonics: 0.1, timbre: 0.2, morph: 0.3, decay: 0.4, attack: 0.0, sustain: 1.0, release: 0.3, colour: 0.7, octave: -1, root: Some(7), scale: Some(2), poly: Some(true), arp_on: Some(false), arp_rate: Some(12.5), arp_pattern: Some(1), sevenths: Some(true) };
         assert_eq!(Moment::from_json(&m.to_json()), Some(m));
         let old = serde_json::json!({"engine": 3, "harmonics": 0.1, "timbre": 0.2, "morph": 0.3, "decay": 0.4});
         assert_eq!(Moment::from_json(&old).unwrap().root, None, "a moment saved before the key was stored leaves the key alone");
+        assert_eq!(Moment::from_json(&old).unwrap().firmware, None, "a moment saved before the firmware choice keeps the current firmware");
         assert_eq!(Moment::from_json(&serde_json::json!({"engine": 3})), None, "a broken entry is skipped, not guessed");
     }
 }
