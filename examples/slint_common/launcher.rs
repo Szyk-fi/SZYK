@@ -17,9 +17,9 @@ pub fn install_icons(entries:impl Iterator<Item=(String,Option<std::path::PathBu
 pub fn icon_file(name:&str)->Option<std::path::PathBuf>{icons().lock().unwrap().get(name).cloned()}
 pub fn category(name:&str)->usize {catalog().lock().unwrap().get(name).map(|e|e.0).unwrap_or_else(||fallback_category(name))}
 fn fallback_category(name:&str)->usize {match name {
-    "Forge"|"Orbit"|"Swarm"|"Mutant"|"Constellation"|"Dream"|"Fount"|"Synth"|"Cascade"|"Sample Drum"|"Queen of Pentacles"|"Tinkertone"|"Oracle"=>1,
-    "Fracture"|"Ghosts"|"Tape Machine"|"Mote"|"Umbra"|"Hail"|"Magnito"|"Natural Gate"|"Nautilus"|"Prism"|"Rainmaker"|"Singularity"|"Starlab"|"Tonestack"|"Shear"|"Morph"|"Master"|"Vector Filter"=>2,
-    "Anemone"|"Madness"|"Nebula"|"Sequencer"|"Turing Machine"|"Pam's Workout"|"Pams Workout"|"Voltage"|"Pulsar"=>3,
+    "Forge"|"Orbit"|"Swarm"|"Mutant"|"Constellation"|"Dream"|"Fount"|"Synth"|"Cascade"|"Sample Drum"|"Squall"|"Hearth"|"Oracle"=>1,
+    "Fracture"|"Ghosts"|"Tape Machine"|"Mote"|"Sinkhole"|"Hail"|"Magnito"|"Weir"|"Nautilus"|"Prism"|"Backwater"|"Quicksand"|"Vale"|"Tonestack"|"Shear"|"Morph"|"Master"|"Vector Filter"=>2,
+    "Anemone"|"Madness"|"Nebula"|"Sequencer"|"Oxbow"|"Rill"|"Pams Workout"|"Voltage"|"Pulsar"=>3,
     "Reference"|"Vinyl"|"Practice"|"Radio"|"Memories"|"Field"|"Sample Hunter"|"Studio"=>4,
     _=>5,
 }}
@@ -134,9 +134,9 @@ pub mod tour{
         l.query.clear();assert_eq!(l.indices(&n),by_section);
     }
     #[test]fn matches_rank_name_start_then_word_then_inside_then_description(){
-        assert_eq!(matches("Fount","fou"),Some(0));assert_eq!(matches("Pam's Workout","wor"),Some(1));assert_eq!(matches("Fount","oun"),Some(2));
+        assert_eq!(matches("Fount","fou"),Some(0));assert_eq!(matches("Rill","wor"),Some(1));assert_eq!(matches("Fount","oun"),Some(2));
         assert_eq!(matches("Fount","zzz"),None);assert_eq!(matches("Anything",""),Some(0));
-        assert!(matches("Pam's Workout","pam wor").is_some(),"several words all have to match");assert_eq!(matches("Pam's Workout","pam zz"),None);
+        assert!(matches("Rill","pam wor").is_some(),"several words all have to match");assert_eq!(matches("Rill","pam zz"),None);
         let mut l=Launcher::default();let n:Vec<String>=["Wave Folder","Brown Wave","Waves"].iter().map(|s|s.to_string()).collect();l.query="wave".into();
         assert_eq!(l.indices(&n),vec![0,2,1],"name starts first (in list order), then a later word, then...");
     }

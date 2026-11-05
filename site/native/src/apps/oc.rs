@@ -69,7 +69,7 @@ use std::sync::{
 
 /// How many modules can run at once (build.rs compiles the firmware this many times).
 pub const INSTANCES: usize = 4;
-const APP_NAMES: [&str; INSTANCES] = ["O&C", "O&C 2", "O&C 3", "O&C 4"];
+const APP_NAMES: [&str; INSTANCES] = ["Outcrop", "Outcrop 2", "Outcrop 3", "Outcrop 4"];
 const APP_IDS: [&str; INSTANCES] = ["oc", "oc2", "oc3", "oc4"];
 
 #[path = "oc_firmware.rs"]
@@ -1198,7 +1198,7 @@ mod tests {
         let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let a = app();
         let mut a = a;
-        let mut p = a.audio_processor().expect("the first O&C owns the firmware");
+        let mut p = a.audio_processor().expect("the first Outcrop owns the firmware");
         boot(&a, &mut p);
         assert_eq!(a.firmware_app(), "CopierMaschine", "the firmware's default app is up");
         // CopierMaschine samples CV 1 on trigger 1 and quantizes it: a volt is a volt,
@@ -1224,7 +1224,7 @@ mod tests {
         }
         let mut a = app();
         a.set_variant(hemi);
-        let mut p = a.audio_processor().expect("the first O&C owns the firmware");
+        let mut p = a.audio_processor().expect("the first Outcrop owns the firmware");
         boot(&a, &mut p);
         assert_eq!(a.variant_id(), "hemi");
         assert_eq!(a.firmware_app(), "Hemisphere", "the Hemisphere Suite's own app is up");
@@ -1243,7 +1243,7 @@ mod tests {
         let Some(phaz) = VARIANTS.iter().position(|v| v.id == "phaz").filter(|i| firmware::available().contains(i)) else { return };
         let mut a = app();
         a.set_variant(phaz);
-        let mut p = a.audio_processor().expect("the first O&C owns the firmware");
+        let mut p = a.audio_processor().expect("the first Outcrop owns the firmware");
         boot(&a, &mut p);
         assert_eq!(a.variant_id(), "phaz");
         let name = a.firmware_app();
@@ -1258,7 +1258,7 @@ mod tests {
     fn the_right_encoder_changes_what_the_firmware_shows() {
         let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut a = app();
-        let mut p = a.audio_processor().expect("the first O&C owns the firmware");
+        let mut p = a.audio_processor().expect("the first Outcrop owns the firmware");
         boot(&a, &mut p);
         run_until(&mut p, 1000, || false);
         let before = frame_hash(&a);
@@ -1285,7 +1285,7 @@ mod tests {
         assert_eq!(a.note_route.label(), "Test Synth");
         a.kit_set_norm(C_NOTE_CH, 0.25); // output A
         a.kit_set_norm(C_NOTE_GATE, 0.25); // struck by TR 1
-        let mut p = a.audio_processor().expect("the first O&C owns the firmware");
+        let mut p = a.audio_processor().expect("the first Outcrop owns the firmware");
         boot(&a, &mut p);
         a.p.cv_knob[0].set(2.0);
         run_ms(&mut p, 60);
@@ -1325,7 +1325,7 @@ mod tests {
     fn its_inputs_are_mod_inputs_and_the_pads_are_the_panel() {
         let modbus = Arc::new(ModBus::new());
         let a = OcApp::build(0, Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(MixerBus::new()), false);
-        for name in ["O&C: CV 1", "O&C: CV 4", "O&C: TR 1", "O&C: TR 4"] {
+        for name in ["Outcrop: CV 1", "Outcrop: CV 4", "Outcrop: TR 1", "Outcrop: TR 4"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
         assert_eq!(a.kit.layer_label(), "PANEL");
@@ -1419,7 +1419,7 @@ mod tests {
         assert!(a.popout().is_none(), "no window until asked");
         a.edit_row(N_CONTROLS + 1, 1); // the menu's Window row
         let (title, frame) = a.popout().expect("a window is open");
-        assert!(title.starts_with("O&C 2"), "{title}");
+        assert!(title.starts_with("Outcrop 2"), "{title}");
         assert_eq!((frame.width, frame.height), (640, 360));
         a.popout_key("\u{f703}", true); // right arrow: the right encoder
         a.popout_key("\u{f701}", true); // down arrow: the left encoder
@@ -1457,7 +1457,7 @@ mod tests {
         pads.grid[14] = true;
         q.tick(&pads);
         assert_eq!(q.focus, 2, "pad 15 of the bottom row is the third module");
-        assert!(q.hint().contains("O&C 3"));
+        assert!(q.hint().contains("Outcrop 3"));
         q.tick(&Input::default());
         q.slint_pointer_pick(500.0, 40.0);
         assert_eq!(q.focus, 1, "top right quadrant");

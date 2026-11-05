@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Heath (instrument). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="24" cy="24" r="20.4"/>
+    <path d="M10.5 36 C10.5 24 37.5 24 37.5 36"/>
+    <path d="M24 36 V28"/>
+    <circle cx="16.5" cy="19" r="2.3" fill="currentColor" stroke="none"/>
+    <circle cx="24" cy="15" r="2.6" fill="currentColor" stroke="none"/>
+    <circle cx="31.5" cy="19" r="2.3" fill="currentColor" stroke="none"/>
+    <circle cx="20" cy="24.5" r="1.9" fill="currentColor" stroke="none"/>
+    <circle cx="28" cy="24.5" r="1.9" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

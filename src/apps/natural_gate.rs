@@ -256,17 +256,17 @@ struct ChannelParams {
 
 impl ChannelParams {
     fn new(idx: usize, modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register(format!("Natural Gate Ch{}", idx + 1), modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register(format!("Weir Ch{}", idx + 1), modbus);
         Self {
             in_source: AtomicUsize::new(0),
             hit_source: AtomicUsize::new(0),
             material: AtomicU32::new(1),
             decay: AtomicF32::new(0.3),
             decay_cv_amount: AtomicF32::new(0.0),
-            decay_cv: modbus.register(format!("Natural Gate: Ch{} Decay CV", idx + 1)),
+            decay_cv: modbus.register(format!("Weir: Ch{} Decay CV", idx + 1)),
             open: AtomicF32::new(0.0),
             ctrl_amount: AtomicF32::new(0.0),
-            ctrl_cv: modbus.register(format!("Natural Gate: Ch{} Ctrl CV", idx + 1)),
+            ctrl_cv: modbus.register(format!("Weir: Ch{} Ctrl CV", idx + 1)),
             level: AtomicF32::new(1.0),
             out_target: AtomicUsize::new(0),
             out_level: AtomicF32::new(1.0),
@@ -274,7 +274,7 @@ impl ChannelParams {
             gate_open: AtomicF32::new(0.0),
             hit_flash: AtomicBool::new(false),
             envelope_history: crate::util::primed_mutex(Vec::with_capacity(ENV_HISTORY_LEN)),
-            bus_out: audio_bus.register(format!("Natural Gate: Ch{}", idx + 1)),
+            bus_out: audio_bus.register(format!("Weir: Ch{}", idx + 1)),
             mix_level,
             ext_mix_level,
         }
@@ -771,7 +771,7 @@ impl App for NaturalGateApp {
             curve_hi: [v.channels[0].gate_open_now, v.channels[1].gate_open_now],
             grains: vec![[v.channels[0].envelope_now, if v.channels[0].hit_flash { 1.0 } else { 0.0 }, v.channels[1].envelope_now, if v.channels[1].hit_flash { 1.0 } else { 0.0 }]],
             kicker: "DUAL LOWPASS GATE".into(),
-            title: "Natural Gate".into(),
+            title: "Weir".into(),
             layer: col.layer,
             tag_left: "CHANNEL 1".into(),
             tag_right: "CHANNEL 2".into(),
@@ -805,7 +805,7 @@ impl App for NaturalGateApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, NATURAL_GATE_TITLE);
-        Text::new("Natural Gate", Point::new(16, 26), title).draw(fb).ok();
+        Text::new("Weir", Point::new(16, 26), title).draw(fb).ok();
 
         let accent = MonoTextStyle::new(&SPLEEN_8X16, NATURAL_GATE_ACCENT);
         let dim = MonoTextStyle::new(&SPLEEN_6X12, NATURAL_GATE_DIM);

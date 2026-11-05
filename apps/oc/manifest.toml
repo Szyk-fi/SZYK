@@ -1,25 +1,27 @@
 id = "oc"
-name = "O&C"
+name = "Outcrop"
 category = "cv"
-description = "The Ornaments & Crimes eurorack CV firmware: quantizers, sequencers, envelopes, LFOs, chord sequencers and more, running as the module's own code."
+description = "Four-channel CV firmware: quantizers, sequencers, envelopes, LFOs and more, running published open-source module code by Patrick Dowling, Max Stadler, Tim Churches and others; the applet suites are by Jason Justian and djphazer."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_icons/oc.svg"
 audio_outputs = []
-note_outputs = ["O&C"]
+note_outputs = ["Outcrop"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: O&C Level",
-    "O&C: CV 1",
-    "O&C: CV 2",
-    "O&C: CV 3",
-    "O&C: CV 4",
-    "O&C: TR 1",
-    "O&C: TR 2",
-    "O&C: TR 3",
-    "O&C: TR 4",
+    "Mixer: Outcrop Level",
+    "Outcrop: CV 1",
+    "Outcrop: CV 2",
+    "Outcrop: CV 3",
+    "Outcrop: CV 4",
+    "Outcrop: TR 1",
+    "Outcrop: TR 2",
+    "Outcrop: TR 3",
+    "Outcrop: TR 4",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "O&C: A",
-    "O&C: B",
-    "O&C: C",
-    "O&C: D",
+    "Outcrop: A",
+    "Outcrop: B",
+    "Outcrop: C",
+    "Outcrop: D",
 ]

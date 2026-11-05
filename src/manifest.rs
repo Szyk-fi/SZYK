@@ -197,12 +197,12 @@ pub fn sd_apps_dir() -> std::path::PathBuf {
 mod tests {
     use super::*;
     #[test]
-    fn rev2_is_sorted_under_its_visible_name() {
+    fn butte_is_sorted_under_its_visible_name() {
         let apps = discover(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps")));
         let rev = apps.iter().position(|m| m.id == "prophet").unwrap();
-        assert_eq!(apps[rev].name, "Rev2");
-        assert!(apps[..rev].iter().all(|m| m.name.to_lowercase() <= "rev2".to_string()));
-        assert!(apps[rev+1..].iter().all(|m| m.name.to_lowercase() >= "rev2".to_string()));
+        assert_eq!(apps[rev].name, "Butte");
+        assert!(apps[..rev].iter().all(|m| m.name.to_lowercase() <= "butte".to_string()));
+        assert!(apps[rev+1..].iter().all(|m| m.name.to_lowercase() >= "butte".to_string()));
     }
 
     /// The apps that began as eurorack-module firmware (or a model of a module), with the name they ship under.
@@ -260,7 +260,7 @@ mod tests {
             assert!(big.with_file_name(format!("{id}_s.png")).is_file(), "{id}: no small row PNG");
         }
         assert!(apps.iter().all(|m| !m.icon.as_deref().unwrap_or("").contains("mi_symbols")), "the CC BY-SA tiles are retired");
-        for id in ["keyboard", "orca", "pads", "settings"] {
+        for id in ["keyboard", "pads", "settings"] {
             assert!(apps.iter().find(|m| m.id == id).unwrap().icon.is_none(), "{id} is not a module: neutral ring");
         }
     }

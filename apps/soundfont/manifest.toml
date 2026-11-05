@@ -1,19 +1,21 @@
 id = "soundfont"
-name = "SoundFont"
+name = "Quarry"
 category = "instrument"
-description = "Plays your SF2/SF3 banks with TinySoundFont: any General MIDI bank or single instrument."
-audio_outputs = ["SoundFont"]
+description = "Plays your SF2/SF3 sound banks with TinySoundFont (Bernhard Schelling, MIT): any General MIDI bank or single instrument."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_icons/soundfont.svg"
+audio_outputs = ["Quarry"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: SoundFont Level",
-    "SoundFont: V/Oct",
-    "SoundFont: Trig",
-    "SoundFont: Level",
-    "SoundFont: Bend",
-    "SoundFont: Pan",
+    "Mixer: Quarry Level",
+    "Quarry: V/Oct",
+    "Quarry: Trig",
+    "Quarry: Level",
+    "Quarry: Bend",
+    "Quarry: Pan",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"SoundFont: Trig" = "trig"
+"Quarry: Trig" = "trig"

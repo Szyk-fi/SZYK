@@ -9,11 +9,11 @@ records SHA-256 provenance. It applies only these documented platform changes:
 - Run background file/inference jobs cooperatively in the dedicated worker.
 - Keep the shared AudioBus, NoteBus, ModBus, clock, presets, app controls and DSP.
 - Add file-change notifications that call the apps' existing scanners/loaders.
-- Replace O&C's desktop dynamic loader/thread with isolated firmware Wasm images
+- Replace Outcrop's desktop dynamic loader/thread with isolated firmware Wasm images
   and Asyncify. The three original firmware implementations and their ISR code
   are unchanged; `build_oc.py` contains the host adaptation and source lists.
 
-Norns retains the unmodified Lua 5.3 scripts/prelude/musicutil in Fengari's Lua
+Burrow retains the unmodified Lua 5.3 scripts/prelude/musicutil in Fengari's Lua
 5.3 VM, its touch/grid/arc presentation, and now uses the **original Rust**
 `norns/engine.rs` for PolyPerc/softcut and the native NoteBus for outgoing MIDI.
 It is not a native `mlua` build or the SuperCollider norns firmware.
@@ -52,10 +52,10 @@ from the public site itself; its source archive is downloadable separately.
 ## Tests
 
 `node tools/qa/native-test.mjs` runs the compiled Wasm in WASI, including actual
-sampler playback/recording, audio capture from Voltage, Norns MIDI into Voltage,
-Turing CV into Voltage, original app rendering/processing, and O&C OLED frames.
+sampler playback/recording, audio capture from Voltage, Burrow MIDI into Voltage,
+Turing CV into Voltage, original app rendering/processing, and Outcrop OLED frames.
 `tools/qa/native-browser.html` checks the actual browser worker/audio graph,
-touch adapters, libraries, audio and Norns. The older JavaScript-adaptation
+touch adapters, libraries, audio and Burrow. The older JavaScript-adaptation
 harness describes the superseded implementation and is not the acceptance test.
 
 ## Browser boundaries
@@ -72,7 +72,7 @@ hardware audio or every firmware operation.
 ## Source and licences
 
 ROVE-owned source keeps its original MIT licence. Mutable Instruments' DSP,
-Dexed's MSFA engine, O&C-family firmware and the other bundled components retain
+Fjord's MSFA engine, Outcrop-family firmware and the other bundled components retain
 their own notices/licences. The downloadable corresponding-source archive
 contains the selected vendor sources, notices, the browser adaptations and build
 instructions; distributing the Wasm does not relicense these components as MIT.

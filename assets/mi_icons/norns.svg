@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Burrow (instrument). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="24" cy="24" r="20.4"/>
+    <path d="M8.5 20 H39.5"/>
+    <ellipse cx="24" cy="20" rx="7" ry="3" fill="currentColor" stroke="none"/>
+    <path d="M24 23 C24 31 14.5 30 14.5 37.5"/>
+    <circle cx="14.5" cy="37.5" r="3.4" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

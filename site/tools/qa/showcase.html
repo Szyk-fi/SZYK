@@ -386,7 +386,7 @@
           ),
           "Nebula native wall and speed bounds hold",
         );
-        const t = open("Turing Machine");
+        const t = open("Oxbow");
         t.on = false;
         t.reg.fill(0);
         t.reg[15] = 1;
@@ -400,11 +400,11 @@
           "Turing uses native register orientation, full-length CV and output pulse",
         );
         t.on = false;
-        const n = open("Norns");
+        const n = open("Burrow");
         await until(() => n.names.length > 0);
         check(
           n.names.length === 133,
-          "Norns contains all 133 real native scripts",
+          "Burrow contains all 133 real native scripts",
         );
         await n.loadScript("steps");
         await until(() => n.started || n.error, 10000);
@@ -422,22 +422,22 @@
         await wait(100);
         check(
           n.paramRows.find((r) => r[1] === "tempo")?.[2] !== tempo,
-          "Norns E1 edits the actual Lua clock parameter",
+          "Burrow E1 edits the actual Lua clock parameter",
         );
         shot("norns-steps");
         await label(n, "PARAMS");
         check(
           n.mode === "params" && n.paramRows.length > 4,
-          "Norns exposes real script parameters",
+          "Burrow exposes real script parameters",
         );
         const count = n.noteCount;
         os.home();
         await wait(350);
         check(
           n.noteCount > count,
-          "Norns keeps running off screen like native",
+          "Burrow keeps running off screen like native",
         );
-        os.open(os.apps.find((a) => a.def.name === "Norns"));
+        os.open(os.apps.find((a) => a.def.name === "Burrow"));
         await n.loadScript("gridsteps");
         await until(() => n.started || n.error);
         await until(() => n.grid.some(Boolean) || n.error);
@@ -453,7 +453,7 @@
         await wait(80);
         check(
           !n.error && n.gridTouches.size === 0,
-          "Norns grid receives held multi-touch and releases",
+          "Burrow grid receives held multi-touch and releases",
         );
         shot("norns-grid");
         await n.loadScript("shoals");
@@ -469,7 +469,7 @@
           !n.worker && !n.started,
           "Stop Script terminates Lua and clears the engine",
         );
-        const dex = open("Dexed");
+        const dex = open("Fjord");
         dex.kit.menu = true;
         os.draw();
         const original = dex.c[0].value;

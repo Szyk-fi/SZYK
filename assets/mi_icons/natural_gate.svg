@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Weir (effect). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3.6" y="3.6" width="40.8" height="40.8" rx="10"/>
+    <path d="M9 15.5 H22"/>
+    <path d="M10 21 H24 L31 35 H10 Z" fill="currentColor" stroke="none"/>
+    <path d="M30 22 q2.5 3 5 0 t5 0"/>
+    <path d="M33 30 q2.5 3 5 0"/>
+  </g>
+</svg>

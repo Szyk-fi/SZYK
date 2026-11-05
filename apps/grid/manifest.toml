@@ -1,7 +1,9 @@
 id = "grid"
-name = "Grid"
+name = "Plot"
 category = "utility"
-description = "An on-screen monome grid, 8 x 16 or any size up to 64 x 128, played by click, touch or pads. A real monome grid plugged in through serialosc plays and lights along with it."
+description = "An on-screen button grid, 8 x 16 or any size up to 64 x 128, played by click, touch or pads. A compatible grid controller plugged in through serialosc plays and lights along with it."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_icons/grid.svg"
 audio_outputs = []
 note_outputs = []
 # Modulation inputs this app registers (checked by registry.rs's tests).

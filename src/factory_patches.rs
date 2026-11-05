@@ -95,7 +95,7 @@ fn specs() -> Vec<Spec> {
             id: "acid-line",
             name: "Acid Line",
             boxes: vec![
-                b("Turing Machine", false, 30.0, 40.0, &[]),
+                b("Oxbow", false, 30.0, 40.0, &[]),
                 b("Ridge", true, 260.0, 230.0, &[("A Function", T("envelope")), ("B Function", T("envelope"))]),
                 b("Ore", true, 260.0, 40.0, &[("Shape", T("csaw")), ("Timbre", N(0.45))]),
                 b("Shear", true, 490.0, 40.0, &[("Int. Osc", T("off")), ("Algorithm", T("crossfold"))]),
@@ -104,15 +104,15 @@ fn specs() -> Vec<Spec> {
                 // The book's Branches "drops some" sweeps: 80% of the pulses pass.
                 b("Chance", false, 30.0, 230.0, &[("Probability 1", N(0.8))]),
             ],
-            notes: vec![("Turing Machine", "Ore")],
+            notes: vec![("Oxbow", "Ore")],
             audio: vec![("Ore", "Shear", 0), ("Shear", "Vector Filter", 0), ("Vector Filter", "Hail", 0)],
             mods: vec![
-                ("Turing Machine: Pulse", "Chance: Clock 1", 0.8, false),
+                ("Oxbow: Pulse", "Chance: Clock 1", 0.8, false),
                 ("Chance: A 1", "Ridge: Trig A", 0.8, false),
                 ("Chance: A 1", "Ridge: Trig B", 0.8, false),
                 ("Ridge: Out A", "Vector Filter: Cutoff", 0.7, false),
                 ("Ridge: Out B", "Ore: Level", 1.0, false),
-                ("Turing Machine: Exp CV", "Vector Filter: Cutoff", 0.3, false),
+                ("Oxbow: Exp CV", "Vector Filter: Cutoff", 0.3, false),
             ],
             cut: vec!["Ridge"],
         },
@@ -120,7 +120,7 @@ fn specs() -> Vec<Spec> {
             id: "beat-factory",
             name: "Beat Factory",
             boxes: vec![
-                b("Pam's Workout", false, 30.0, 40.0, PAMS_128),
+                b("Rill", false, 30.0, 40.0, PAMS_128),
                 b("Gust", false, 30.0, 230.0, &[]),
                 b("Spate", true, 260.0, 420.0, &[("Range", T("low"))]),
                 b("Ridge", true, 260.0, 40.0, &[("A Function", T("bass")), ("B Function", T("snare")), ("A Pot 1", N(0.45)), ("B Pot 1", N(0.55))]),
@@ -132,11 +132,11 @@ fn specs() -> Vec<Spec> {
             notes: vec![],
             audio: vec![("Ridge", "Hail", 0)],
             mods: vec![
-                ("Pam's Workout: Ch 1", "Ridge: Trig A", 0.8, false),
-                ("Pam's Workout: Ch 2", "Ridge: Trig B", 0.8, false),
-                ("Pam's Workout: Ch 4", "Chance: Clock 1", 0.8, false),
+                ("Rill: Ch 1", "Ridge: Trig A", 0.8, false),
+                ("Rill: Ch 2", "Ridge: Trig B", 0.8, false),
+                ("Rill: Ch 4", "Chance: Clock 1", 0.8, false),
                 ("Chance: A 1", "Ridge: Trig B", 0.8, false),
-                ("Pam's Workout: Ch 3", "Fount: Trig", 0.8, false),
+                ("Rill: Ch 3", "Fount: Trig", 0.8, false),
                 ("Gust: X1", "Fount: Level", 0.3, false),
                 ("Spate: Out 1", "Fount: Decay", 0.3, false),
             ],
@@ -176,7 +176,7 @@ fn specs() -> Vec<Spec> {
             name: "Orch Shredder",
             boxes: vec![
                 b("Slicer", false, 30.0, 40.0, &[]),
-                b("Pam's Workout", false, 30.0, 230.0, &[]),
+                b("Rill", false, 30.0, 230.0, &[]),
                 b("Spate", true, 260.0, 420.0, &[("Range", T("low"))]),
                 b("Shear", true, 260.0, 40.0, &[("Algorithm", T("vocoder")), ("Int. Osc", T("on")), ("Osc Wave", T("saw"))]),
                 b("Hail", true, 260.0, 230.0, &[("Density", N(0.65))]),
@@ -187,8 +187,8 @@ fn specs() -> Vec<Spec> {
             notes: vec![],
             audio: vec![("Slicer", "Shear", 1), ("Slicer", "Hail", 0), ("Slicer", "Vector Filter", 0)],
             mods: vec![
-                ("Pam's Workout: Ch 1", "Slicer: Trig", 0.8, false),
-                ("Pam's Workout: Ch 2", "Chance: Clock 1", 0.8, false),
+                ("Rill: Ch 1", "Slicer: Trig", 0.8, false),
+                ("Rill: Ch 2", "Chance: Clock 1", 0.8, false),
                 ("Chance: A 1", "Slicer: Level", 1.0, false),
                 ("Spate: Out 1", "Hail: Position", 0.7, false),
             ],
@@ -335,7 +335,7 @@ fn regenerate() {
 #[ignore]
 fn dump_params() {
     let mut f = fx(&[]);
-    for app in ["Pam's Workout", "Turing Machine", "Chance", "Scale Snap", "Gust"] {
+    for app in ["Rill", "Oxbow", "Chance", "Scale Snap", "Gust"] {
         let i = f.index(app);
         f.apps[i].1.on_enter();
         f.apps[i].1.on_exit();

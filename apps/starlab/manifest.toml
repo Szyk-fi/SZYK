@@ -1,17 +1,19 @@
 id = "starlab"
-name = "Starlab"
+name = "Vale"
 category = "instrument"
 description = "A plucked-string voice sharing a shimmering reverb tank."
-audio_outputs = ["Starlab"]
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_icons/starlab.svg"
+audio_outputs = ["Vale"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Starlab Level",
-    "Starlab: V/Oct",
-    "Starlab: Trig",
-    "Starlab: Level",
+    "Mixer: Vale Level",
+    "Vale: V/Oct",
+    "Vale: Trig",
+    "Vale: Level",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Starlab: Trig" = "trig"
+"Vale: Trig" = "trig"

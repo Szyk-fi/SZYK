@@ -1,5 +1,5 @@
 id = "cv_tools"
 name = "CV Tools"
 category = "cv"
-description = "Eight CV lanes: every Pam's shape plus curves, envelopes and audio followers, routed to any input or the expander."
+description = "Eight CV lanes: every clock-generator shape plus curves, envelopes and audio followers, routed to any input or the expander."
 audio_outputs = []

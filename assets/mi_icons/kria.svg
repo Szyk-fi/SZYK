@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Sedge (sequencer). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5.6 44.4 V23 A18.4 18.4 0 0 1 42.4 23 V44.4 Z"/>
+    <path d="M13.5 38 V24"/>
+    <path d="M20.5 38 V14.5"/>
+    <path d="M28 38 V27"/>
+    <path d="M35 38 V19"/>
+    <circle cx="13.5" cy="21.5" r="2.4" fill="currentColor" stroke="none"/>
+    <circle cx="20.5" cy="12" r="2.4" fill="currentColor" stroke="none"/>
+    <circle cx="28" cy="24.5" r="2.4" fill="currentColor" stroke="none"/>
+    <circle cx="35" cy="16.5" r="2.4" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

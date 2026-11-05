@@ -291,7 +291,7 @@ struct Params {
 
 impl Params {
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Umbra", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Sinkhole", modbus);
         Self {
             source: AtomicUsize::new(crate::audio_bus::NO_SOURCE),
             in_level: AtomicF32::new(0.5),
@@ -304,7 +304,7 @@ impl Params {
             clip: AtomicBool::new(false),
             patches: Mutex::new([SavedPatch::default(); NUM_ALGORITHMS]),
             waveform_snapshot: Mutex::new(Vec::new()),
-            bus_out: audio_bus.register("Umbra"),
+            bus_out: audio_bus.register("Sinkhole"),
             mix_level,
             ext_mix_level,
         }
@@ -837,7 +837,7 @@ impl App for BlackHoleApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, BLACK_HOLE_TITLE);
-        Text::new("Umbra", Point::new(16, 26), title).draw(fb).ok();
+        Text::new("Sinkhole", Point::new(16, 26), title).draw(fb).ok();
         let dim = MonoTextStyle::new(&SPLEEN_6X12, BLACK_HOLE_DIM);
         let rows = self.visible_rows();
         let display_rows: Vec<(String, String)> = rows

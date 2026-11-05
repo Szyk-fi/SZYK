@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Plot (utility). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 3.6 L41.8 13.8 L41.8 34.2 L24 44.4 L6.2 34.2 L6.2 13.8 Z"/>
+    <path d="M11 11 h7.4 v7.4 h-7.4 Z"/>
+    <path d="M20.6 11 h7.4 v7.4 h-7.4 Z"/>
+    <path d="M30.2 11 h7.4 v7.4 h-7.4 Z"/>
+    <path d="M11 20.6 h7.4 v7.4 h-7.4 Z"/>
+    <path d="M30.2 20.6 h7.4 v7.4 h-7.4 Z"/>
+    <path d="M20.6 30.2 h7.4 v7.4 h-7.4 Z"/>
+    <path d="M21.8 20.6 H26.8 A1.2 1.2 0 0 1 28 21.8 V26.8 A1.2 1.2 0 0 1 26.8 28 H21.8 A1.2 1.2 0 0 1 20.6 26.8 V21.8 A1.2 1.2 0 0 1 21.8 20.6 Z" fill="currentColor" stroke="none"/>
+    <path d="M12.2 30.2 H17.2 A1.2 1.2 0 0 1 18.4 31.4 V36.4 A1.2 1.2 0 0 1 17.2 37.6 H12.2 A1.2 1.2 0 0 1 11 36.4 V31.4 A1.2 1.2 0 0 1 12.2 30.2 Z" fill="currentColor" stroke="none"/>
+    <path d="M31.4 30.2 H36.4 A1.2 1.2 0 0 1 37.6 31.4 V36.4 A1.2 1.2 0 0 1 36.4 37.6 H31.4 A1.2 1.2 0 0 1 30.2 36.4 V31.4 A1.2 1.2 0 0 1 31.4 30.2 Z" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

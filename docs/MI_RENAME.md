@@ -172,3 +172,5 @@ It runs at start-up in `main` and in the Slint front end, and on first use of th
 * Old saves outside the saves folder (a copy on an SD card the app does not open) are not migrated.
 * The `Mini` firmware row is the author's firmware under a shorter display name; if Lyle Mills asks for his name for it
   back, it is one string in `src/apps/rings.rs`.
+
+> Second naming pass (product-name and trade-dress look-alikes, licence audit): see [NAMING_AND_LICENCES.md](NAMING_AND_LICENCES.md).

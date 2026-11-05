@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Quarry (instrument). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="24" cy="24" r="20.4"/>
+    <path d="M24 11.5 L36 18.5 L36 32.5 L24 39.5 L12 32.5 L12 18.5 Z"/>
+    <path d="M12 18.5 L24 25.5 L36 18.5"/>
+    <path d="M24 25.5 V39.5"/>
+  </g>
+</svg>

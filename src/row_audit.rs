@@ -174,7 +174,7 @@ mod named_pick_tests {
         let mut apps = registry.build(&manifests);
         let want: &[(&str, &[(&str, usize)])] = &[
             ("plaits", &[("Voice Mode", 2), ("Envelope", 2), ("Chord Type", 7), ("Root note", 12), ("Type", 4), ("Pattern", 4)]),
-            ("starlab", &[("LFO Target", 3), ("LFO Shape", 6), ("Glimmer Band", 2)]),
+            ("starlab", &[("LFO Target", 3), ("LFO Shape", 6), ("Sparkle Band", 2)]),
             ("warps", &[("Osc Waveform", 3)]),
             ("natural_gate", &[("Material", 3)]),
         ];

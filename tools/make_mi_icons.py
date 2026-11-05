@@ -13,6 +13,9 @@ Shared rules (so the set reads as drawn by one hand):
   * a glyph inside the frame: a landscape/weather subject for the app's new name, strokes plus a few solid
     shapes (solid shapes carry the weight at 30 px, strokes carry the detail at 150 px)
 
+The second family (ICONS2, docs/NAMING_AND_LICENCES.md) is the apps renamed away from the product they were
+modelled on; the "cv" category has a fifth frame, the diamond.
+
 Writes assets/mi_icons/<manifest id>.svg.   python3 tools/make_mi_icons.py
 """
 import math, os, sys
@@ -148,6 +151,89 @@ ICONS = {
         S("M11.5 13 L15.5 19.5"), S("M36.5 13 L32.5 19.5"), F("M24 27.5 L21.8 33 L26.2 33 Z")]),
 }
 
+# ---- the second family of renames (docs/NAMING_AND_LICENCES.md): apps that began as copies of, or lookalikes
+# of, a named product.  Same grid, same stroke, same frames; "cv" gets a fifth frame, the diamond.
+FRAMES["cv"] = '<path d="' + poly([(24, 3.6), (44.4, 24), (24, 44.4), (3.6, 24)], True) + '"/>'
+
+
+def ellipse(cx, cy, rx, ry, solid=False):
+    if solid:
+        return f'<ellipse cx="{n(cx)}" cy="{n(cy)}" rx="{n(rx)}" ry="{n(ry)}" fill="currentColor" stroke="none"/>'
+    return f'<ellipse cx="{n(cx)}" cy="{n(cy)}" rx="{n(rx)}" ry="{n(ry)}"/>'
+
+
+def arc_pts(cx, cy, r, a0, a1, steps=24):
+    pts = []
+    for i in range(steps + 1):
+        a = math.radians(a0 + (a1 - a0) * i / steps)
+        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
+ICONS2 = {
+    # ---- instruments: ring ----
+    "june60":   ("instrument", "Heath", [          # a low mound of heather in bloom
+        S("M10.5 36 C10.5 24 37.5 24 37.5 36"), S("M24 36 V28"),
+        DOT(16.5, 19, 2.3), DOT(24, 15, 2.6), DOT(31.5, 19, 2.3), DOT(20, 24.5, 1.9), DOT(28, 24.5, 1.9)]),
+    "prophet":  ("instrument", "Butte", [          # a flat-topped hill, two strata
+        S("M11.5 37 V26 H16 L17.5 15.5 H30.5 L32 26 H36.5 V37 Z"), S("M11.5 31.5 H36.5")]),
+    "dexed":    ("instrument", "Fjord", [          # a steep-sided inlet with the water modulating inside it
+        S("M10.5 11 V29 Q10.5 37.5 19 37.5 H29 Q37.5 37.5 37.5 29 V11"), wave(25, 3.2, 0.0, 15, 33, 2.0)]),
+    "norns":    ("instrument", "Burrow", [         # a hole in the ground, the tunnel turning off to a chamber
+        S("M8.5 20 H39.5"), ellipse(24, 20, 7, 3, True), S("M24 23 C24 31 14.5 30 14.5 37.5"), DOT(14.5, 37.5, 3.4)]),
+    "starlab":  ("instrument", "Vale", [           # a valley, its echo nested inside it
+        S("M9.5 14 C15 37 33 37 38.5 14"), S("M16.5 17.5 C20 29.5 28 29.5 31.5 17.5"), DOT(24, 14, 2.4)]),
+    "soundfont": ("instrument", "Quarry", [        # a cut block of stone
+        S(poly([(24, 11.5), (36, 18.5), (36, 32.5), (24, 39.5), (12, 32.5), (12, 18.5)], True)),
+        S("M12 18.5 L24 25.5 L36 18.5"), S("M24 25.5 V39.5")]),
+    "tinkertone": ("instrument", "Hearth", [       # a fire on a hearthstone
+        F("M24 10.5 C26.5 17 33.5 20 32 28.5 C31 34 27.5 35.5 24 35.5 C20.5 35.5 17 34 16 28.5 C14.5 20 21.5 17 24 10.5 Z"),
+        S("M12.5 40 H35.5")]),
+    "hydra":    ("instrument", "Basin", [          # three streams run down into one bowl
+        S("M12 12 C13.5 20 20 22 24 26.5"), S("M24 11 V26.5"), S("M36 12 C34.5 20 28 22 24 26.5"),
+        F("M11.5 30 H36.5 C36.5 39.5 30.5 41.5 24 41.5 C17.5 41.5 11.5 39.5 11.5 30 Z")]),
+    # ---- effects: rounded square ----
+    "natural_gate": ("effect", "Weir", [           # a low wall across the river, the water spilling over it
+        S("M9 15.5 H22"), F("M10 21 H24 L31 35 H10 Z"), S("M30 22 q2.5 3 5 0 t5 0"), S("M33 30 q2.5 3 5 0")]),
+    "black_hole": ("effect", "Sinkhole", [         # a pit opening in the ground, rubble falling in
+        ellipse(24, 29, 14, 8), ellipse(24, 29, 6, 3.2, True), DOT(24, 12.5, 2.2), DOT(17.5, 16.5, 1.7), DOT(30.5, 17.5, 1.7)]),
+    "singularity": ("effect", "Quicksand", [       # a funnel of ever smaller rings, something sinking
+        ellipse(24, 14.5, 13, 4.2), ellipse(24, 23, 8.8, 3.2), ellipse(24, 30, 5, 2.2), DOT(24, 37.5, 2.3)]),
+    # ---- sequencers: arch ----
+    "pams":     ("sequencer", "Rill", [            # a narrow channel winding downhill, a drop at its mouth
+        S("M13.5 13 C23 16.5 13.5 24 22 27.5 C29.5 30.5 26 35 33 37"), S("M13.5 13 H10.5"), DOT(35.5, 37, 2.6), DOT(18, 32, 1.8)]),
+    "orca":     ("sequencer", "Lichen", [          # a rosette of growth spreading over rock
+        RING(24, 27, 3.6), *[DOT(24 + 10 * math.cos(math.radians(a)), 27 + 10 * math.sin(math.radians(a)), r)
+                              for a, r in ((-90, 2.4), (-30, 2.9), (30, 2.0), (90, 2.6), (150, 2.2), (210, 2.8))]]),
+    "turing_machine": ("sequencer", "Oxbow", [     # a river loop, cut off from the stream and circling on itself
+        S(poly(arc_pts(24, 26, 12.5, -48, 228, 40))), S("M31.7 16 H40"), S("M16.3 16 H8"), DOT(24, 26, 3.2)]),
+    "ledger":   ("sequencer", "Furrow", [          # ploughed rows running to the horizon
+        S("M24 12.5 L10.5 38.5"), S("M24 12.5 V38.5"), S("M24 12.5 L37.5 38.5"), S("M17.5 25 H30.5"), S("M14 32 H34")]),
+    "queen_of_pentacles": ("cv", "Squall", [       # a storm's bolt
+        S("M27.5 9.5 L18.5 25 H27 L20 39")]),
+    "kria":     ("sequencer", "Sedge", [           # four stalks, each its own height
+        S("M13.5 38 V24"), S("M20.5 38 V14.5"), S("M28 38 V27"), S("M35 38 V19"),
+        DOT(13.5, 21.5, 2.4), DOT(20.5, 12, 2.4), DOT(28, 24.5, 2.4), DOT(35, 16.5, 2.4)]),
+    # ---- utilities: hexagon ----
+    "arc":      ("utility", "Tarn", [              # a round pool inside its broken rim of rock
+        S(poly(arc_pts(24, 24, 12.5, 200, 340, 18))), S(poly(arc_pts(24, 24, 12.5, 20, 160, 18))), DOT(24, 24, 5.2)]),
+    "arc_knobs": ("utility", "Tarn Dials", [       # a dial: the rim, a pointer, the pivot
+        RING(24, 25, 11.5), S("M24 25 L30.5 17"), DOT(24, 25, 2.4), DOT(24, 11.2, 1.5)]),
+    "grid":     ("utility", "Plot", [              # a patchwork of fields, some sown
+        *[S(f"M{x} {y} h7.4 v7.4 h-7.4 Z") for x, y in ((11, 11), (20.6, 11), (30.2, 11), (11, 20.6), (30.2, 20.6), (20.6, 30.2))],
+        rrect(20.6, 20.6, 7.4, 7.4, 1.2), rrect(11, 30.2, 7.4, 7.4, 1.2), rrect(30.2, 30.2, 7.4, 7.4, 1.2)]),
+    "teletype": ("utility", "Rune", [              # a standing stone with a carved mark
+        S("M15.5 38 V17 Q15.5 9.5 24 9.5 Q32.5 9.5 32.5 17 V38 Z"), S("M24 17 V31"), S("M24 21 L29 17"), S("M24 27 L29 23")]),
+    # ---- cv: diamond ----
+    "oc":       ("cv", "Outcrop", [                # two blocks of bare rock breaking through the ground
+        F("M16.5 31.5 V27.5 L20 24.5 L24 27.5 V31.5 Z"), F("M24 31.5 V21 L27.5 17 L32 20.5 V31.5 Z"), S("M14.5 31.5 H33.5")]),
+    # ---- the delay that was called after a module ----
+    "rainmaker": ("effect", "Backwater", [         # taps in a row, each quieter, in still water
+        DOT(11.5, 21, 3.6), DOT(19, 21, 3.1), DOT(26, 21, 2.6), DOT(32, 21, 2.0), DOT(37, 21, 1.4),
+        S("M10 31 H38"), S("M15 36.5 H33")]),
+}
+
+ICONS.update(ICONS2)
 ORDER = list(ICONS)
 
 

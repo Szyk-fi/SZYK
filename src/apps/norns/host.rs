@@ -87,7 +87,7 @@ pub struct GridHost {
 }
 
 /// The name the grid knows a running script by.
-pub const GRID_CLIENT: &str = "Norns";
+pub const GRID_CLIENT: &str = "Burrow";
 
 impl GridHost {
     pub fn new(grid: Arc<Grid>, arc: Arc<ArcHub>) -> GridHost {

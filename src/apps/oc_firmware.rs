@@ -34,9 +34,9 @@ pub struct Variant {
 
 /// Every firmware, in menu order. Only those whose library was built are offered.
 pub const VARIANTS: [Variant; 3] = [
-    Variant { id: "stock", name: "Ornaments & Crimes" },
-    Variant { id: "hemi", name: "Hemisphere Suite" },
-    Variant { id: "phaz", name: "Phazerville Suite" },
+    Variant { id: "stock", name: "Original" },
+    Variant { id: "hemi", name: "Twin applets" },
+    Variant { id: "phaz", name: "Extended applets" },
 ];
 
 fn library_dir() -> PathBuf {

@@ -1,5 +1,7 @@
 id = "queen_of_pentacles"
-name = "Queen of Pentacles"
+name = "Squall"
 category = "sequencer"
 description = "Chaotic CV and gates from real 1D chaos maps."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_icons/queen_of_pentacles.svg"
 audio_outputs = []

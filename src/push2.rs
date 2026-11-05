@@ -1874,7 +1874,7 @@ mod app_integration_tests {
         );
         let manifests = [crate::manifest::AppManifest {
             id: "june60".into(),
-            name: "June-60".into(),
+            name: "Heath".into(),
             ..Default::default()
         }];
         let mut apps = registry.build(&manifests);
@@ -1886,7 +1886,7 @@ mod app_integration_tests {
         let before = app.controller_settings().unwrap()[1].value.clone();
         c.push2.lock().unwrap().encoders[1] = 20;
         let mut input = Input::default();
-        h.prepare("June-60", app, &mut input);
+        h.prepare("Heath", app, &mut input);
         assert_ne!(
             app.controller_settings().unwrap()[1].value,
             before,
@@ -1930,7 +1930,7 @@ mod app_integration_tests {
         let c = Arc::new(ControllerState::new());
         c.push2.lock().unwrap().connected = true;
         let mut h = Host::new(c.clone());
-        h.identify("Pam's");
+        h.identify("Rill's");
         h.bank = index / 8;
         let before = rows[index].value.clone();
         let first = rows
@@ -1939,7 +1939,7 @@ mod app_integration_tests {
             .unwrap();
         let other = rows[first].value.clone();
         c.push2.lock().unwrap().encoders[index % 8] = 30;
-        h.prepare("Pam's", app.as_mut(), &mut Input::default());
+        h.prepare("Rill's", app.as_mut(), &mut Input::default());
         let after = app.controller_settings().unwrap();
         assert_ne!(
             after[index].value, before,
@@ -2142,12 +2142,12 @@ mod preview_tests {
                         &super::app_integration_tests::context(),
                         "prophet",
                     ),
-                    "Rev2",
+                    "Butte",
                 )
             } else {
                 (
                     crate::apps::june60::create(&super::app_integration_tests::context(), "june60"),
-                    "June-60",
+                    "Heath",
                 )
             };
             app.on_enter();

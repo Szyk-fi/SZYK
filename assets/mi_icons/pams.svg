@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Rill (sequencer). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5.6 44.4 V23 A18.4 18.4 0 0 1 42.4 23 V44.4 Z"/>
+    <path d="M13.5 13 C23 16.5 13.5 24 22 27.5 C29.5 30.5 26 35 33 37"/>
+    <path d="M13.5 13 H10.5"/>
+    <circle cx="35.5" cy="37" r="2.6" fill="currentColor" stroke="none"/>
+    <circle cx="18" cy="32" r="1.8" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

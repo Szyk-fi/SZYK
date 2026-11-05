@@ -220,7 +220,7 @@ mod tests {
         let notes = Arc::new(NoteBus::new());
         let audio = Arc::new(AudioBus::new());
         let mixer = Arc::new(MixerBus::new());
-        notes.declare_instrument("hydra", "Hydra");
+        notes.declare_instrument("hydra", "Basin");
         notes.declare_instrument("plaits", "Fount");
         let out = notes.register_source("Sequencer");
         let app = NowPlayingApp::new(notes.clone(), audio.clone(), mixer.clone(), Arc::new(AtomicF32::new(1.0)));
@@ -240,8 +240,8 @@ mod tests {
         let first = app.row_text(row).1;
         assert!(first.contains("None"), "{first}");
         app.edit(row, 1, false);
-        assert!(app.row_text(row).1.contains("Hydra"));
-        assert_eq!(notes.route_name(out.route()), "Hydra", "it is the bus's own route, the same one Portal and the app's Plays row show");
+        assert!(app.row_text(row).1.contains("Basin"));
+        assert_eq!(notes.route_name(out.route()), "Basin", "it is the bus's own route, the same one Portal and the app's Plays row show");
         app.edit(row, -1, false);
         assert!(app.row_text(row).1.contains("None"));
     }
@@ -249,10 +249,10 @@ mod tests {
     #[test]
     fn a_source_lights_up_while_its_instrument_has_notes_in_it() {
         let (notes, _a, _m, app, out) = world();
-        out.set_route(notes.instrument_index("Hydra").unwrap());
+        out.set_route(notes.instrument_index("Basin").unwrap());
         let row = row_of(&app, "Sequencer");
         assert!(!app.row_text(row).1.starts_with('*'));
-        notes.inbox(notes.instrument_index("Hydra").unwrap()).unwrap().note_on(60, 100);
+        notes.inbox(notes.instrument_index("Basin").unwrap()).unwrap().note_on(60, 100);
         assert!(app.row_text(row).1.starts_with('*'), "{}", app.row_text(row).1);
         assert!(app.row_text(Row::Header(0)).0.contains("1 sounding"));
     }
@@ -260,7 +260,7 @@ mod tests {
     #[test]
     fn pressing_a_source_lists_its_instruments_settings_and_turning_one_sends_the_edit() {
         let (notes, _a, _m, mut app, out) = world();
-        let slot = notes.instrument_index("Hydra").unwrap();
+        let slot = notes.instrument_index("Basin").unwrap();
         out.set_route(slot);
         notes.publish_settings(slot, vec![Setting { label: "Cutoff".into(), value: "8 kHz".into() }, Setting { label: "Preset".into(), value: "Super Saw".into() }]);
         let row = row_of(&app, "Sequencer");
@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn choosing_another_instrument_closes_the_old_ones_settings() {
         let (notes, _a, _m, mut app, out) = world();
-        let slot = notes.instrument_index("Hydra").unwrap();
+        let slot = notes.instrument_index("Basin").unwrap();
         out.set_route(slot);
         notes.publish_settings(slot, vec![Setting { label: "Cutoff".into(), value: "1".into() }]);
         let row = row_of(&app, "Sequencer");
@@ -291,15 +291,15 @@ mod tests {
     fn only_channels_that_are_making_sound_are_listed_and_their_fader_moves() {
         let (_n, audio, mixer, mut app, _o) = world();
         let mods = ModBus::new();
-        let loud = audio.register("Hydra");
+        let loud = audio.register("Basin");
         let _quiet = audio.register("Fount");
-        let (level, _) = mixer.register("Hydra", &mods);
+        let (level, _) = mixer.register("Basin", &mods);
         mixer.register("Fount", &mods);
         *loud.lock().unwrap() = vec![0.0, 0.5, -0.4, 0.1];
         let sounding: Vec<Row> = app.rows().into_iter().filter(|r| matches!(r, Row::Sound(_))).collect();
         assert_eq!(sounding.len(), 1, "Fount is silent");
         let text = app.row_text(sounding[0]);
-        assert_eq!(text.0, "Hydra");
+        assert_eq!(text.0, "Basin");
         assert!(text.1.contains('#') && text.1.contains("100%"), "{}", text.1);
         app.edit(sounding[0], 5, false);
         assert!((level.get() - 1.02).abs() < 1e-4, "the Mixer's own fader moved: {}", level.get());

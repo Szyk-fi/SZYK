@@ -7,7 +7,7 @@
       "y": 40.0
     },
     {
-      "app": "Pam's Workout",
+      "app": "Rill",
       "x": 30.0,
       "y": 230.0,
       "params": [
@@ -379,7 +379,7 @@
     },
     {
       "kind": "mod",
-      "source": "Pam's Workout: Ch 1",
+      "source": "Rill: Ch 1",
       "target": "Slicer: Trig",
       "depth": 0.8,
       "lane": 2,
@@ -387,7 +387,7 @@
     },
     {
       "kind": "mod",
-      "source": "Pam's Workout: Ch 2",
+      "source": "Rill: Ch 2",
       "target": "Chance: Clock 1",
       "depth": 0.8,
       "lane": 3,

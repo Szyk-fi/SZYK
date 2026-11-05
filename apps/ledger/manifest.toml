@@ -1,21 +1,23 @@
 id = "ledger"
-name = "Ledger"
+name = "Furrow"
 category = "sequencer"
 description = "A tracker: 8 tracks, 64 rows, 16 patterns. Plays its own Fount voices or any instrument."
-audio_outputs = ["Ledger"]
-note_outputs = ["Ledger T1", "Ledger T2", "Ledger T3", "Ledger T4", "Ledger T5", "Ledger T6", "Ledger T7", "Ledger T8"]
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_icons/ledger.svg"
+audio_outputs = ["Furrow"]
+note_outputs = ["Furrow T1", "Furrow T2", "Furrow T3", "Furrow T4", "Furrow T5", "Furrow T6", "Furrow T7", "Furrow T8"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Ledger Level",
+    "Mixer: Furrow Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Ledger: V/Oct Out",
-    "Ledger: Gate Out",
-    "Ledger: Trig Out",
+    "Furrow: V/Oct Out",
+    "Furrow: Gate Out",
+    "Furrow: Trig Out",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Ledger: Gate Out" = "gate"
-"Ledger: Trig Out" = "trig"
+"Furrow: Gate Out" = "gate"
+"Furrow: Trig Out" = "trig"

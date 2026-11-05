@@ -2,7 +2,7 @@
 use super::{patch::Patch, Program};
 pub(super) fn factory() -> Vec<Program> {
     let names = [
-        "Init Rev2",
+        "Init Butte",
         "Warm Stack",
         "Split Bass + Pad",
         "Pulse Motion",

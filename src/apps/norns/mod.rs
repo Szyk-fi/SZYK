@@ -57,7 +57,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 
-const APP_NAME: &str = "Norns";
+const APP_NAME: &str = "Burrow";
 const BG: Rgb565 = Rgb565::new(1, 2, 1);
 const INK: Rgb565 = Rgb565::new(26, 52, 26);
 const DIM: Rgb565 = Rgb565::new(12, 24, 12);
@@ -254,7 +254,7 @@ impl NornsApp {
     /// Lets a script's MIDI notes play other apps (see note_bus.rs).
     pub fn with_notes(mut self, bus: Option<Arc<crate::note_bus::NoteBus>>) -> Self {
         if bus.is_some() {
-            let (route, out) = crate::note_bus::NoteRoute::new(bus, "Norns", "norns", false);
+            let (route, out) = crate::note_bus::NoteRoute::new(bus, "Burrow", "norns", false);
             self.note_route = Some(route);
             self.note_out = Some(out);
         }

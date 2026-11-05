@@ -57,7 +57,7 @@ use std::sync::{
     Arc, Mutex,
 };
 
-const APP_NAME: &str = "June-60";
+const APP_NAME: &str = "Heath";
 const VOICES: usize = 6;
 
 // ---------------------------------------------------------------- controls
@@ -1397,7 +1397,7 @@ mod jack_tests {
             let modbus = Arc::new(ModBus::new());
             let mut a = June60App::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
             let mut p = a.audio_processor().unwrap();
-            modbus.cv_write("June-60: V/Oct", volts);
+            modbus.cv_write("Heath: V/Oct", volts);
             let mut input = Input::default();
             input.midi_keys.0[57] = 100;
             a.tick(&input);
@@ -1415,14 +1415,14 @@ mod jack_tests {
         let mut p = a.audio_processor().unwrap();
         a.tick(&Input::default());
         let quiet = crate::modbus::jack_test_util::rms(&render(&mut p, 20));
-        modbus.cv_write("June-60: Trig", 1.0);
+        modbus.cv_write("Heath: Trig", 1.0);
         render(&mut p, 2);
-        modbus.cv_write("June-60: Trig", 1.0);
+        modbus.cv_write("Heath: Trig", 1.0);
         let held = crate::modbus::jack_test_util::rms(&render(&mut p, 30));
         assert!(quiet < 1e-4 && held > 5e-3, "a high Trig plays a note: {quiet} -> {held}");
-        modbus.cv_write("June-60: Trig", 0.0);
+        modbus.cv_write("Heath: Trig", 0.0);
         render(&mut p, 120);
-        modbus.cv_write("June-60: Trig", 0.0);
+        modbus.cv_write("Heath: Trig", 0.0);
         let after = crate::modbus::jack_test_util::rms(&render(&mut p, 30));
         assert!(after < held * 0.1, "the gate falling releases it: {held} -> {after}");
     }

@@ -189,7 +189,7 @@ fn main() {
     the_app.on_enter();
 
     let (audio_host, device_state) = AudioHost::open_default(Arc::clone(&engine)).expect("open default audio output");
-    println!("Live Natural Gate prototype -- output device: {}", device_state.current_output());
+    println!("Live Weir prototype -- output device: {}", device_state.current_output());
     let _audio_host = audio_host;
 
     let ui = LiveNaturalGateScreen::new().unwrap();

@@ -388,7 +388,7 @@ fn pad_layouts_play_the_scale_every_semitone_or_fourths() {
 fn control_voltage_inputs_exist() {
     let mods = Arc::new(ModBus::new());
     let _a = HydraApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), mods.clone(), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
-    assert!(mods.names().iter().any(|n| n == "Hydra: Cutoff"));
+    assert!(mods.names().iter().any(|n| n == "Basin: Cutoff"));
 }
 
 // -------------------------------------------------- the factory library
@@ -516,7 +516,7 @@ fn the_module_jacks_move_pitch_gate_the_voice_and_shape_its_level() {
     // Level is the VCA.
     let (mut a, bus) = mk();
     let mut p = a.audio_processor().unwrap();
-    bus.cv_write("Hydra: Level", 0.0);
+    bus.cv_write("Basin: Level", 0.0);
     a.tick(&keys(&[60]));
     render(&mut p, 20);
     assert!(rms(&render(&mut p, 20)) < base_rms * 0.02, "Level 0 closes it");
@@ -525,7 +525,7 @@ fn the_module_jacks_move_pitch_gate_the_voice_and_shape_its_level() {
     let mut p = a.audio_processor().unwrap();
     a.tick(&keys(&[60]));
     render(&mut p, 20);
-    bus.cv_write("Hydra: V/Oct", 0.2);
+    bus.cv_write("Basin: V/Oct", 0.2);
     render(&mut p, 20);
     let up = fundamental(&render(&mut p, 40));
     assert!((up / base_hz - 2.0).abs() < 0.1, "{base_hz} Hz -> {up} Hz");
@@ -533,11 +533,11 @@ fn the_module_jacks_move_pitch_gate_the_voice_and_shape_its_level() {
     let (mut a, bus) = mk();
     let mut p = a.audio_processor().unwrap();
     assert!(rms(&render(&mut p, 10)) < 1e-4);
-    bus.cv_write("Hydra: Trig", 1.0);
+    bus.cv_write("Basin: Trig", 1.0);
     render(&mut p, 10);
     let held = render(&mut p, 40);
     assert!(rms(&held) > base_rms * 0.3, "a gate sounds ({} vs {base_rms})", rms(&held));
-    bus.cv_write("Hydra: Trig", 0.0);
+    bus.cv_write("Basin: Trig", 0.0);
     render(&mut p, 60);
     assert!(rms(&render(&mut p, 10)) < base_rms * 0.05, "and falling ends it");
 }

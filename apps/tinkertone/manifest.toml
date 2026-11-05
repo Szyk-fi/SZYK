@@ -1,20 +1,22 @@
 id = "tinkertone"
-name = "Tinkertone"
+name = "Hearth"
 category = "instrument"
 description = "An early-80s home keyboard with bass, rhythms and your own bass line."
-audio_outputs = ["Tinkertone"]
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_icons/tinkertone.svg"
+audio_outputs = ["Hearth"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Tinkertone Level",
-    "Tinkertone: V/Oct",
-    "Tinkertone: Trig",
-    "Tinkertone: Level",
-    "Tinkertone: Volume",
-    "Tinkertone: Accomp Volume",
-    "Tinkertone: Tempo",
+    "Mixer: Hearth Level",
+    "Hearth: V/Oct",
+    "Hearth: Trig",
+    "Hearth: Level",
+    "Hearth: Volume",
+    "Hearth: Accomp Volume",
+    "Hearth: Tempo",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Tinkertone: Trig" = "trig"
+"Hearth: Trig" = "trig"

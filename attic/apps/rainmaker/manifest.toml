@@ -1,9 +1,11 @@
 id = "rainmaker"
-name = "Rainmaker"
+name = "Backwater"
 category = "effect"
 description = "A 16-tap pitched rhythmic delay."
-audio_outputs = ["Rainmaker"]
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_icons/rainmaker.svg"
+audio_outputs = ["Backwater"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Rainmaker Level",
+    "Mixer: Backwater Level",
 ]

@@ -1,7 +1,7 @@
 id = "studio"
 name = "Studio"
 category = "utility"
-description = "A small Ableton Live: launch clips in a session grid, record audio and notes, mix, arrange and export."
+description = "A session studio: launch clips in a grid, record audio and notes, mix, arrange and export."
 note_outputs = ["Studio T1", "Studio T2", "Studio T3", "Studio T4", "Studio T5", "Studio T6", "Studio T7", "Studio T8", "Studio Live"]
 audio_outputs = ["Studio"]
 # Modulation inputs this app registers (checked by registry.rs's tests).

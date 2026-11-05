@@ -13,7 +13,7 @@
 //!   room/stalker/saturated) and 3 shimmer variants (bidirectional,
 //!   +1oct, -1oct) built on a shared comb+allpass reverb tank,
 //!   modulation (chorus, flanger), a 2-stage distortion+bitcrush+
-//!   tremolo "Ripper", a dual-lane allpass "Space Phaser", a dual
+//!   tremolo "Rend", a dual-lane allpass "Twin Phaser", a dual
 //!   independent pitch shifter, 2 filtered freeze-loopers, and a
 //!   3-oscillator drone generator.
 //! - CRUSH: manual sample-rate + bit-depth reduction (48kHz down to
@@ -156,9 +156,9 @@ const ALGORITHMS: [AlgoSpec; NUM_ALGORITHMS] = [
     AlgoSpec { name: "Chirp Delay", p: ["Feedback", "Delay Time", "Chirp Amount"], unit: [Unit::Pct, Unit::Ms, Unit::Pct], bold: [false, false, false], full_wet: false },
     AlgoSpec { name: "Lowpass Delay", p: ["Feedback", "Delay Time", "Low Pass Filter"], unit: [Unit::Pct, Unit::Ms, Unit::Hz], bold: [false, false, false], full_wet: false },
     AlgoSpec { name: "Hipass Delay", p: ["Feedback", "Delay Time", "Hi Pass Filter"], unit: [Unit::Pct, Unit::Ms, Unit::Hz], bold: [false, false, false], full_wet: false },
-    AlgoSpec { name: "Tap Tap Delay", p: ["Feedback", "Delay Time", "Feedback Tap Time"], unit: [Unit::Pct, Unit::Ms, Unit::Ms], bold: [false, false, false], full_wet: false },
-    AlgoSpec { name: "Hellraiser Delay", p: ["Feedback", "Delay Time", "Raiser"], unit: [Unit::Pct, Unit::Ms, Unit::Pct], bold: [false, false, true], full_wet: false },
-    AlgoSpec { name: "Phazed Delay", p: ["Feedback", "Delay Time", "Phazer Amount"], unit: [Unit::Pct, Unit::Ms, Unit::Pct], bold: [false, false, false], full_wet: false },
+    AlgoSpec { name: "Twin Tap Delay", p: ["Feedback", "Delay Time", "Feedback Tap Time"], unit: [Unit::Pct, Unit::Ms, Unit::Ms], bold: [false, false, false], full_wet: false },
+    AlgoSpec { name: "Riser Delay", p: ["Feedback", "Delay Time", "Rise"], unit: [Unit::Pct, Unit::Ms, Unit::Pct], bold: [false, false, true], full_wet: false },
+    AlgoSpec { name: "Phase Delay", p: ["Feedback", "Delay Time", "Phase Amount"], unit: [Unit::Pct, Unit::Ms, Unit::Pct], bold: [false, false, false], full_wet: false },
     AlgoSpec { name: "Granular Delay", p: ["Feedback", "Grain Size", "Width"], unit: [Unit::Pct, Unit::Ms, Unit::Pct], bold: [false, false, false], full_wet: false },
     AlgoSpec { name: "Pitch Shift Delay", p: ["Feedback", "Delay Time", "Pitch Shifter"], unit: [Unit::Pct, Unit::Ms, Unit::St], bold: [false, false, false], full_wet: false },
     AlgoSpec { name: "Shimmer Drift", p: ["Pre Delay", "Reverb Size", "Shimmer Pitch"], unit: [Unit::Ms, Unit::Pct, Unit::St], bold: [false, false, true], full_wet: false },
@@ -166,16 +166,16 @@ const ALGORITHMS: [AlgoSpec; NUM_ALGORITHMS] = [
     AlgoSpec { name: "Shimmer -", p: ["Pre Delay", "Reverb Size", "Shimmer Amount"], unit: [Unit::Ms, Unit::Pct, Unit::St], bold: [false, false, false], full_wet: false },
     AlgoSpec { name: "Big / Hall Reverb", p: ["Pre Delay", "Size", "Tone"], unit: [Unit::Ms, Unit::Pct, Unit::Hz], bold: [false, false, false], full_wet: false },
     AlgoSpec { name: "Room Reverb", p: ["Pre Delay", "Size", "Tone"], unit: [Unit::Ms, Unit::Pct, Unit::Hz], bold: [false, false, false], full_wet: false },
-    AlgoSpec { name: "Stalker Reverb", p: ["Feedback", "Size", "Tone"], unit: [Unit::Pct, Unit::Pct, Unit::Hz], bold: [true, false, false], full_wet: false },
+    AlgoSpec { name: "Regen Reverb", p: ["Feedback", "Size", "Tone"], unit: [Unit::Pct, Unit::Pct, Unit::Hz], bold: [true, false, false], full_wet: false },
     AlgoSpec { name: "Saturated Reverb", p: ["Saturation", "Reverb Size", "Tone"], unit: [Unit::Pct, Unit::Pct, Unit::Hz], bold: [false, false, false], full_wet: false },
-    AlgoSpec { name: "Havoc Chorus", p: ["Feedback", "Rate", "Width"], unit: [Unit::Pct, Unit::Hz, Unit::Pct], bold: [true, false, false], full_wet: false },
-    AlgoSpec { name: "Servo Flanger", p: ["Feedback", "Time Left", "Time Right"], unit: [Unit::Pct, Unit::Ms, Unit::Ms], bold: [true, false, false], full_wet: false },
-    AlgoSpec { name: "Ripper", p: ["Overdrive", "Bitcrush", "Rip"], unit: [Unit::Pct, Unit::Pct, Unit::Pct], bold: [false, false, true], full_wet: true },
-    AlgoSpec { name: "Space Phaser", p: ["Feedback", "Phase Left", "Phase Right"], unit: [Unit::Pct, Unit::Pct, Unit::Pct], bold: [false, false, false], full_wet: false },
+    AlgoSpec { name: "Wild Chorus", p: ["Feedback", "Rate", "Width"], unit: [Unit::Pct, Unit::Hz, Unit::Pct], bold: [true, false, false], full_wet: false },
+    AlgoSpec { name: "Dual Flanger", p: ["Feedback", "Time Left", "Time Right"], unit: [Unit::Pct, Unit::Ms, Unit::Ms], bold: [true, false, false], full_wet: false },
+    AlgoSpec { name: "Rend", p: ["Overdrive", "Bitcrush", "Tear"], unit: [Unit::Pct, Unit::Pct, Unit::Pct], bold: [false, false, true], full_wet: true },
+    AlgoSpec { name: "Twin Phaser", p: ["Feedback", "Phase Left", "Phase Right"], unit: [Unit::Pct, Unit::Pct, Unit::Pct], bold: [false, false, false], full_wet: false },
     AlgoSpec { name: "Dual Pitch Shifter", p: ["Shift 1", "Shift 2", "Crossfade"], unit: [Unit::St, Unit::St, Unit::Pct], bold: [false, false, false], full_wet: false },
     AlgoSpec { name: "LP Freezer", p: ["Record", "Time", "Low Pass Filter"], unit: [Unit::Pct, Unit::Ms, Unit::Hz], bold: [false, false, false], full_wet: true },
     AlgoSpec { name: "HP Freezer", p: ["Record", "Time", "Hi Pass Filter"], unit: [Unit::Pct, Unit::Ms, Unit::Hz], bold: [false, false, false], full_wet: true },
-    AlgoSpec { name: "Drone Bank", p: ["Freq 1", "Freq 2", "Freq 3"], unit: [Unit::Hz, Unit::Hz, Unit::Hz], bold: [true, true, true], full_wet: true },
+    AlgoSpec { name: "Drone Trio", p: ["Freq 1", "Freq 2", "Freq 3"], unit: [Unit::Hz, Unit::Hz, Unit::Hz], bold: [true, true, true], full_wet: true },
 ];
 
 /// Which family an algorithm belongs to, per the manual's own grouping
@@ -294,7 +294,7 @@ struct Params {
 
 impl Params {
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Umbra", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Sinkhole", modbus);
         Self {
             source: AtomicUsize::new(crate::audio_bus::NO_SOURCE),
             in_level: AtomicF32::new(0.5),
@@ -307,11 +307,11 @@ impl Params {
             clip: AtomicBool::new(false),
             patches: Mutex::new([SavedPatch::default(); NUM_ALGORITHMS]),
             waveform_snapshot: crate::util::primed_mutex(Vec::with_capacity(96)),
-            bus_out: audio_bus.register("Umbra"),
+            bus_out: audio_bus.register("Sinkhole"),
             mix_level,
             ext_mix_level,
-            cv_wet: modbus.register("Umbra: Dry/Wet"),
-            jacks: crate::modbus::ModuleJacks::register(modbus, "Umbra", crate::modbus::jack::LEVEL),
+            cv_wet: modbus.register("Sinkhole: Dry/Wet"),
+            jacks: crate::modbus::ModuleJacks::register(modbus, "Sinkhole", crate::modbus::jack::LEVEL),
         }
     }
 }
@@ -892,7 +892,7 @@ impl App for BlackHoleApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, BLACK_HOLE_TITLE);
-        Text::new("Umbra", Point::new(16, 26), title).draw(fb).ok();
+        Text::new("Sinkhole", Point::new(16, 26), title).draw(fb).ok();
         let dim = MonoTextStyle::new(&SPLEEN_6X12, BLACK_HOLE_DIM);
         let rows = self.visible_rows();
         let display_rows: Vec<(String, String)> = rows

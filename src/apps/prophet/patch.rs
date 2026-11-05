@@ -52,7 +52,7 @@ impl Default for Patch {
             for i in [101, 103, 105, 107, 109] {
                 p.data[b + i] = 127;
             }
-            p.set_name(layer, "Init Rev2");
+            p.set_name(layer, "Init Butte");
         }
         p
     }
@@ -132,7 +132,7 @@ impl Patch {
 }
 fn decode(message: &[u8]) -> Result<Patch, String> {
     if message.len() < 5 || message[..3] != [0xf0, 1, 0x2f] || message.last() != Some(&0xf7) {
-        return Err("Not a Sequential Rev2 SysEx dump".into());
+        return Err("Not a two-layer SysEx dump".into());
     }
     let (start, location) = match message[3] {
         2 if message.len() >= 7 => {
@@ -142,11 +142,11 @@ fn decode(message: &[u8]) -> Result<Patch, String> {
             (6, Some((message[4], message[5])))
         }
         3 => (4, None),
-        _ => return Err("Expected a Rev2 program or edit-buffer dump".into()),
+        _ => return Err("Expected a two-layer program or edit-buffer dump".into()),
     };
     let packed = &message[start..message.len() - 1];
     if packed.len() != PACKED_LEN || packed.iter().any(|&v| v >= 128) {
-        return Err("Invalid Rev2 dump length or MIDI data byte".into());
+        return Err("Invalid two-layer dump length or MIDI data byte".into());
     }
     let mut p = Patch {
         data: [0; 2048],
@@ -165,7 +165,7 @@ fn decode(message: &[u8]) -> Result<Patch, String> {
     // The hardware omits B track 6 velocities 63/64. They are unavailable,
     // not duplicated from A or inferred from neighbouring steps.
     if index != RAW_LEN {
-        return Err("Incomplete Rev2 patch".into());
+        return Err("Incomplete two-layer patch".into());
     }
     Ok(p)
 }
@@ -204,7 +204,7 @@ pub fn import(bytes: &[u8]) -> Result<Vec<Patch>, String> {
         return Err("Truncated SysEx".into());
     }
     if patches.is_empty() {
-        return Err("No Rev2 patches found".into());
+        return Err("No two-layer patches found".into());
     }
     Ok(patches)
 }

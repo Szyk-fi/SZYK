@@ -153,8 +153,8 @@ pub fn render(directory: &str) {
             assert_eq!(app.running(), Some(false));
             app.toggle_running();
         }
-        if name == "Rev2" { app.slint_pointer_pick(1001., 0.); }
-        if ["Fount", "Pam's Workout", "Mote", "Umbra", "Anemone"].contains(&name) {
+        if name == "Butte" { app.slint_pointer_pick(1001., 0.); }
+        if ["Fount", "Rill", "Mote", "Sinkhole", "Anemone"].contains(&name) {
         // Exercise actual short pointer taps all the way into the module menu,
         // using the normal three-tick encoder setting that exposed the regression.
         let before = app.slint_selected();
@@ -188,7 +188,7 @@ pub fn render(directory: &str) {
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left });
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left });
                 assert_eq!(ui.get_navigation_delta(), delta);
-                app.tick(&Input { navigation_steps: ui.get_navigation_delta(), nav_down:name=="Norns"&&delta>0,nav_up:name=="Norns"&&delta<0, ..Default::default() });
+                app.tick(&Input { navigation_steps: ui.get_navigation_delta(), nav_down:name=="Burrow"&&delta>0,nav_up:name=="Burrow"&&delta<0, ..Default::default() });
                 ui.set_navigation_delta(0);
                 assert_eq!(app.slint_selected(), if delta == 1 { before + 1 } else { before }, "{name}: short tap navigation");
             }
@@ -257,7 +257,7 @@ pub fn render(directory: &str) {
             app.tick(&Input::default());let app::SlintExtra::Studio(view)=app.slint_extra() else {panic!()};assert_eq!(view.levels[12],0.);
             println!("Chordsmith: native Slint chord pad press/release and real harmony state passed");
         }
-        if name == "Rev2" {
+        if name == "Butte" {
             // Dispatch real Slint pointer events, then pass its commands through
             // the same App callback used by the live simulator.
             let events = Rc::new(RefCell::new(Vec::new()));
@@ -308,7 +308,7 @@ pub fn render(directory: &str) {
                     assert_eq!(v.labels[0], "Track 2 step 17");
                 }
             }
-            println!("Rev2: real Slint button/drag editing, layer/page/tab selection and keyboard release passed");
+            println!("Butte: real Slint button/drag editing, layer/page/tab selection and keyboard release passed");
         }
         // Everything below drives the menu again.
         if has_play_view {
@@ -392,7 +392,7 @@ pub fn render(directory: &str) {
             ui.set_selected_row(selected as i32); ui.set_more_above(above); ui.set_more_below(below);
             save_extra_frame(&window,directory,&format!("{slug}-instruments"));
         }
-        if ["Orbit","Swarm","Mutant","Constellation","Dream","Fount","Anemone","Madness","Nebula","Pam's Workout"].contains(&name) {
+        if ["Orbit","Swarm","Mutant","Constellation","Dream","Fount","Anemone","Madness","Nebula","Rill"].contains(&name) {
             for _ in 0..64 {
                 let rows=app.slint_rows();
                 if let Some(scale)=rows.iter().position(|r|r.0.trim()=="Main scale") {
@@ -405,7 +405,7 @@ pub fn render(directory: &str) {
                     ui.set_selected_row(selected as i32);ui.set_more_above(above);ui.set_more_below(below);
                     save_extra_frame(&window,directory,&format!("{slug}-scale")); break;
                 }
-                if name=="Pam's Workout" {
+                if name=="Rill" {
                     if let Some(q)=rows.iter().position(|r|r.0.trim()=="Quantizer") {
                         app.tick(&Input{navigation_steps:q as i32-app.slint_selected() as i32,..Default::default()});
                         app.tick(&Input{knob2:1,..Default::default()});continue;
@@ -473,7 +473,7 @@ pub fn render(directory: &str) {
     ui.set_audio_connected(false);
     ui.set_preview_render(false);
     save_extra_frame(&window, directory, "audio-unavailable");
-    ui.set_home_names(Rc::new(slint::VecModel::from(["Mote", "Umbra", "Anemone", "Cascade", "Hail", "Madness"].map(slint::SharedString::from).to_vec())).into());
+    ui.set_home_names(Rc::new(slint::VecModel::from(["Mote", "Sinkhole", "Anemone", "Cascade", "Hail", "Madness"].map(slint::SharedString::from).to_vec())).into());
     ui.set_splash_active(true);
     ui.set_splash_is_szyk(true);
     save_extra_frame(&window, directory, "startup-szyk");

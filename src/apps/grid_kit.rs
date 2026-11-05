@@ -1381,29 +1381,29 @@ mod tests {
     #[test]
     fn keys_and_leds_belong_to_the_app_holding_the_grid() {
         let g = Grid::new();
-        g.register("Kria");
-        g.register("Teletype");
-        assert_eq!(g.focus().as_deref(), Some("Kria"));
+        g.register("Sedge");
+        g.register("Rune");
+        assert_eq!(g.focus().as_deref(), Some("Sedge"));
         g.press(3, 2, true);
         g.press(3, 2, true); // a repeat isn't a second press
         g.press(3, 2, false);
         g.press(99, 0, true); // off the grid
-        assert!(g.keys("Teletype").is_empty());
-        assert_eq!(g.keys("Kria"), vec![Key { x: 3, y: 2, down: true }, Key { x: 3, y: 2, down: false }]);
+        assert!(g.keys("Rune").is_empty());
+        assert_eq!(g.keys("Sedge"), vec![Key { x: 3, y: 2, down: true }, Key { x: 3, y: 2, down: false }]);
 
         let mut l = Leds::new(8, 16);
         l.set(15, 7, 12);
         l.add(15, 7, 9); // clamps at 15
-        assert!(!g.show("Teletype", &l));
-        assert!(g.show("Kria", &l));
+        assert!(!g.show("Rune", &l));
+        assert!(g.show("Sedge", &l));
         assert_eq!(g.snapshot().leds[7 * 16 + 15], 15);
 
         // Handing it over darkens the old picture and forgets held keys.
         g.press(0, 0, true);
-        g.set_focus("Teletype");
+        g.set_focus("Rune");
         let s = g.snapshot();
         assert!(s.leds.iter().all(|&v| v == 0) && s.held.iter().all(|&h| !h));
-        assert!(g.keys("Teletype").is_empty());
+        assert!(g.keys("Rune").is_empty());
     }
 
     #[test]
@@ -1615,7 +1615,7 @@ mod tests {
         });
         let g = Arc::new(Grid::new());
         g.set_size(16, 32);
-        g.register("Kria");
+        g.register("Sedge");
         let mut d = serial::Driver::new(Arc::clone(&g), Arc::new(crate::apps::arc_kit::ArcHub::new()));
         d.attach(&path).expect("the pretend grid answers");
         let dev = g.device().unwrap();
@@ -1626,13 +1626,13 @@ mod tests {
         let t0 = Instant::now();
         while got.len() < 2 && t0.elapsed() < Duration::from_secs(2) {
             d.step();
-            got.extend(g.keys("Kria"));
+            got.extend(g.keys("Sedge"));
         }
         assert_eq!(got, [Key { x: 3, y: 2, down: true }, Key { x: 3, y: 2, down: false }]);
         let mut l = Leds::new(8, 16);
         l.set(5, 1, 15);
         l.set(9, 0, 7);
-        g.show("Kria", &l);
+        g.show("Sedge", &l);
         let (mut left, mut right) = (false, false);
         let t0 = Instant::now();
         while !(left && right) && t0.elapsed() < Duration::from_secs(2) {

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Vale (instrument). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="24" cy="24" r="20.4"/>
+    <path d="M9.5 14 C15 37 33 37 38.5 14"/>
+    <path d="M16.5 17.5 C20 29.5 28 29.5 31.5 17.5"/>
+    <circle cx="24" cy="14" r="2.4" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

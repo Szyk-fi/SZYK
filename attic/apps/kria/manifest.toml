@@ -1,12 +1,14 @@
 id = "kria"
-name = "Kria"
+name = "Sedge"
 category = "sequencer"
-description = "monome Kria: a four-track step sequencer where every parameter has its own loop, clock division and probability. Teletype drives it with KR ops."
-audio_outputs = ["Kria"]
-grid_client = "Kria"
-note_outputs = ["Kria"]
+description = "A four-track step sequencer where every parameter has its own loop, clock division and probability. Rune drives it with its KR ops."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_icons/kria.svg"
+audio_outputs = ["Sedge"]
+grid_client = "Sedge"
+note_outputs = ["Sedge"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Kria Level",
-    "Kria: Clock",
+    "Mixer: Sedge Level",
+    "Sedge: Clock",
 ]

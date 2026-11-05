@@ -189,7 +189,7 @@ fn the_factory_patches_carry_the_books_settings_for_installed_apps() {
     let m = g.boxes.iter().find(|b| b.app == "Gust").unwrap();
     assert!(m.params.iter().any(|p| p.label == "Jitter" && p.norm.is_some_and(|n| (n - 0.55).abs() < 0.02)));
     let b = read("beat-factory");
-    let pam = b.boxes.iter().find(|b| b.app == "Pam's Workout").unwrap();
+    let pam = b.boxes.iter().find(|b| b.app == "Rill").unwrap();
     assert!(pam.params.iter().any(|p| p.label == "Clock" && p.value.contains("128")), "{:?}", pam.params.iter().map(|p| &p.value).collect::<Vec<_>>());
 }
 
@@ -237,7 +237,7 @@ fn gate_and_trigger_ports_are_declared_in_the_manifests_not_guessed_from_names()
 fn pams_swing_is_saved_per_channel_and_applied() {
     let read = |f: &str| -> Patch { serde_json::from_str(&std::fs::read_to_string(format!("{}/assets/factory_patches/{f}.json", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap() };
     let mut b = read("beat-factory");
-    let pam = b.boxes.iter().find(|x| x.app == "Pam's Workout").unwrap();
+    let pam = b.boxes.iter().find(|x| x.app == "Rill").unwrap();
     for c in 1..=4 {
         let p = pam.params.iter().find(|p| p.label == format!("Ch {c} Swing")).unwrap_or_else(|| panic!("Ch {c} Swing is not saved"));
         assert_eq!(p.value, "0.08");
@@ -245,7 +245,7 @@ fn pams_swing_is_saved_per_channel_and_applied() {
     assert!(pam.params.iter().all(|p| p.label != "Ch 5 Swing"));
     let mut rig = Rig::new(Some(&["pams"]));
     b.apply_params(&mut rig.apps);
-    let a = &rig.apps.iter().find(|(n, _)| n == "Pam's Workout").unwrap().1;
+    let a = &rig.apps.iter().find(|(n, _)| n == "Rill").unwrap().1;
     let swing = |c: usize| a.instance_params().into_iter().find(|p| p.label == format!("Ch {c} Swing")).unwrap().value;
     assert_eq!((swing(1).as_str(), swing(4).as_str(), swing(5).as_str()), ("0.08", "0.08", "0.00"));
     // 0.08 is a 54 : 46 swing: the first step of a pair is (1 + s) / 2 of it.

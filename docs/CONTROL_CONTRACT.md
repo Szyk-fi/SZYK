@@ -195,7 +195,7 @@ An app conforms when, using only the hardware above, a new player can:
 |---|---|---|
 | Retro and games | D-pad, face buttons and shoulders belong to the game; R1 flips to the menu as today | The game is the instrument. F1 and F4 still work, and hold-F1 shows the hint line |
 | Kids apps | Their own large-target UI; the contract's gestures still apply to anything they expose as a value | Children's UI is deliberately different. Home still works |
-| Oracle, Norns and other script/AI apps | Text entry and scripts may define their own gestures inside their pane | The pane is not a value; the frame around it follows the contract |
+| Oracle, Burrow and other script/AI apps | Text entry and scripts may define their own gestures inside their pane | The pane is not a value; the frame around it follows the contract |
 
 Anything else that wants an exception writes it here first.
 

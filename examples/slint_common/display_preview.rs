@@ -888,7 +888,7 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     tap(100.,460.); assert_eq!(f.get(),0,"the first bar button answers a tap");
     tap(250.,460.); assert_eq!(f.get(),1,"the second bar button answers a tap");
     // Menu 2: a touch on a scaled row is the value, left edge 0 and right edge 1.
-    ui.set_play_view(0); ui.set_on_home(false); ui.set_active_kind(0); ui.set_active_app_name("Umbra".into());
+    ui.set_play_view(0); ui.set_on_home(false); ui.set_active_kind(0); ui.set_active_app_name("Sinkhole".into());
     ui.set_row_names(strings(vec!["Feedback","Time left","Time right","Dry/wet","Size"]));
     ui.set_row_values(strings(vec!["50%","0.30","0.30","50%","0.60"]));
     ui.set_row_levels(Rc::new(slint::VecModel::from(vec![0.5f32,0.3,0.3,0.5,0.6])).into());
@@ -2521,7 +2521,7 @@ fn verify_oc_panel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     let Some(mut proc) = app.borrow_mut().audio_processor() else { return };
     window.set_size(PhysicalSize::new(800, 480));
     ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
-    ui.set_active_app_name("O&C".into());
+    ui.set_active_app_name("Outcrop".into());
     // The firmware lives in real time: pump the audio and the app for `ms` of wall clock.
     let pump = |proc: &mut Box<dyn audio::AudioProcessor>, ms: u64| {
         let t = std::time::Instant::now();
@@ -2573,7 +2573,7 @@ fn verify_oc_panel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
             if let Some(&(fx, fy)) = probe.borrow().last() { samples.push(((px as f32, py as f32), (fx, fy))); }
         }
     }
-    assert!(!samples.is_empty(), "the O&C picture is a touch surface");
+    assert!(!samples.is_empty(), "the Outcrop picture is a touch surface");
     let at = |ix: f32, iy: f32| -> LogicalPosition {
         let (fx, fy) = (ix / 128.0, iy / 92.0);
         let best = samples.iter().min_by(|a, b| ((a.1.0 - fx).powi(2) + (a.1.1 - fy).powi(2)).partial_cmp(&((b.1.0 - fx).powi(2) + (b.1.1 - fy).powi(2))).unwrap()).unwrap();
@@ -2611,7 +2611,7 @@ fn verify_oc_panel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     assert_ne!(picture(), before);
     drop(proc);
     app.borrow_mut().on_exit();
-    println!("O&C panel touch passed (choose each side's applet and step it by touch)");
+    println!("Outcrop panel touch passed (choose each side's applet and step it by touch)");
 }
 
 /// The full-width settings menu draws what each app says about its rows: ADSR, Tempo and Wisp, before
@@ -2669,7 +2669,7 @@ fn verify_gap_app_shapes(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
     ui.set_map_zoom_title("".into());
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     let (registry, _) = instrument_preview::isolated_registry();
-    for (id, name) in [("plaits", "Fount"), ("rings", "Cove"), ("pams", "Pam's Workout"), ("keyboard", "Keyboard")] {
+    for (id, name) in [("plaits", "Fount"), ("rings", "Cove"), ("pams", "Rill"), ("keyboard", "Keyboard")] {
         let m = manifests.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("{id} is installed"));
         let mut app = registry.build(std::slice::from_ref(m)).pop().unwrap().1;
         app.on_enter();
@@ -2700,7 +2700,7 @@ fn verify_gap_app_shapes(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
         app.on_exit();
     }
     ui.set_active_kind(0);
-    println!("Gap apps passed: Fount, Cove, Pam's Workout, Keyboard stills (wide and narrow, before/after)");
+    println!("Gap apps passed: Fount, Cove, Rill, Keyboard stills (wide and narrow, before/after)");
 }
 
 fn row_audit_numeric(v: &str) -> bool {
@@ -3046,7 +3046,7 @@ fn verify_page_stills(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     };
     let frame = || frame_nav(idle);
     frame(); frame();
-    for name in ["Gust", "Fount", "ADSR", "Pam's Workout", "CV Tools"] {
+    for name in ["Gust", "Fount", "ADSR", "Rill", "CV Tools"] {
         let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut();
         add_app_to_map(&mut mm, 0, name, &mut a, &wiring);
     }
@@ -3055,7 +3055,7 @@ fn verify_page_stills(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     // The dial that carries a setting's own name where there is one (so its row shows the modulation).
     let dials: Vec<(String, String)> = {
         let mm = m.borrow(); let ap = apps.borrow();
-        ["Fount", "ADSR", "Pam's Workout"].iter().filter_map(|n| {
+        ["Fount", "ADSR", "Rill"].iter().filter_map(|n| {
             let ports = mm.ports.get(*n)?;
             let labels: Vec<String> = ap.iter().find(|(a, _)| a == n).map(|(_, a)| a.instrument_settings().into_iter().map(|x| x.label.to_lowercase()).collect()).unwrap_or_default();
             let named = ports.mod_in.iter().find(|d| d.rsplit(": ").next().is_some_and(|l| labels.iter().any(|x| x == &l.to_lowercase())));
@@ -3071,7 +3071,7 @@ fn verify_page_stills(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     let cv = apps.borrow().iter().position(|(n, _)| n == "CV Tools").expect("CV Tools is in the set");
     let mut cp = apps.borrow_mut()[cv].1.audio_processor().expect("CV Tools has a processor");
     let x1 = modbus.source_index("Gust: X1").expect("Gust' X1 is a source");
-    for name in ["Fount", "ADSR", "Pam's Workout"] {
+    for name in ["Fount", "ADSR", "Rill"] {
         open_detail(&mut m.borrow_mut(), name);
         m.borrow_mut().step_dt = Some(1.0 / 30.0);
         let mut out = [0.0f32; 1024];
@@ -3100,7 +3100,7 @@ fn verify_page_stills(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
         m.borrow_mut().zoom = None; frame();
     }
     let _ = std::fs::remove_dir_all(patch::saves_dir());
-    println!("Detail page stills passed: Fount, ADSR, Pam's Workout with live modulation");
+    println!("Detail page stills passed: Fount, ADSR, Rill with live modulation");
 }
 
 /// The menu-tree walker. EVERY installed app is put on one patch and its page is walked through the real shell loop:

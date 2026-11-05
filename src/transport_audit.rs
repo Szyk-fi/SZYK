@@ -60,16 +60,16 @@ impl World {
         std::fs::write(orca_dir.join("p.orca"), ".8D1\n...:05A.4\n").unwrap();
         // The Own players, as the registry builds them (Own is the default), on this shared clock.
         let own = vec![
-            player("Ledger", Box::new(crate::apps::ledger::LedgerApp::new(sens(), nav(), Arc::clone(&modbus), Arc::clone(&bus), Arc::clone(&mixer)).on_device(Arc::clone(&clock)))),
-            player("Kria", Box::new(crate::apps::kria::KriaApp::with(&temp("kria"), Arc::new(crate::apps::kria::Link::new()), sens(), nav(), Arc::clone(&modbus), Arc::clone(&bus), Arc::clone(&mixer)).on_device(Arc::clone(&clock)))),
-            player("Orca", Box::new(crate::apps::orca::OrcaApp::with_dir(&orca_dir, sens(), nav(), Arc::clone(&modbus), Arc::clone(&bus), Arc::clone(&mixer)).on_device(Arc::clone(&clock)))),
+            player("Furrow", Box::new(crate::apps::ledger::LedgerApp::new(sens(), nav(), Arc::clone(&modbus), Arc::clone(&bus), Arc::clone(&mixer)).on_device(Arc::clone(&clock)))),
+            player("Sedge", Box::new(crate::apps::kria::KriaApp::with(&temp("kria"), Arc::new(crate::apps::kria::Link::new()), sens(), nav(), Arc::clone(&modbus), Arc::clone(&bus), Arc::clone(&mixer)).on_device(Arc::clone(&clock)))),
+            player("Lichen", Box::new(crate::apps::orca::OrcaApp::with_dir(&orca_dir, sens(), nav(), Arc::clone(&modbus), Arc::clone(&bus), Arc::clone(&mixer)).on_device(Arc::clone(&clock)))),
             player("Skins", Box::new(crate::apps::skins::Skins::new(crate::apps::kids_kit::Sound::detached_with_clock(Arc::clone(&clock)), None))),
             player("Analog Drums", Box::new(crate::apps::analog_drums::DrumApp::new(Arc::clone(&clock), Arc::clone(&modbus), Arc::clone(&bus), Arc::clone(&mixer), None))),
         ];
         // The same kinds of app switched to Follow.
         let ledger_f = crate::apps::ledger::LedgerApp::new(sens(), nav(), Arc::clone(&modbus), Arc::clone(&bus), Arc::clone(&mixer)).following(Arc::clone(&clock));
         let orca_f = crate::apps::orca::OrcaApp::with_dir(&orca_dir, sens(), nav(), Arc::clone(&modbus), Arc::clone(&bus), Arc::clone(&mixer)).following(Arc::clone(&clock));
-        let follow = vec![player("Ledger (Follow)", Box::new(ledger_f)), player("Orca (Follow)", Box::new(orca_f))];
+        let follow = vec![player("Furrow (Follow)", Box::new(ledger_f)), player("Lichen (Follow)", Box::new(orca_f))];
         World { clock, loom, loom_proc, studio, studio_proc, own, follow }
     }
 
@@ -122,7 +122,7 @@ fn pressing_play_in_loom_or_studio_starts_the_clock_but_not_the_own_apps() {
             assert_eq!(p.app.running(), Some(true), "{master}: {} (Follow) joins the transport", p.name);
         }
         let ledger_follow = &w.follow[0];
-        assert!(ledger_follow.heard > 1e-6, "{master}: a Follow Ledger plays in time ({})", ledger_follow.heard);
+        assert!(ledger_follow.heard > 1e-6, "{master}: a Follow Furrow plays in time ({})", ledger_follow.heard);
         // stopping the master leaves the Own apps exactly as they were (stopped)
         if master == "loom" {
             w.loom.toggle_running();

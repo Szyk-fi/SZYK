@@ -183,17 +183,17 @@ impl ProphetApp {
         import: &Path,
         save: &Path,
     ) -> Self {
-        let (level, external) = mixer.register("Rev2", &mods);
-        let jacks = crate::modbus::ModuleJacks::register(&mods, "Rev2", crate::modbus::jack::ALL);
+        let (level, external) = mixer.register("Butte", &mods);
+        let jacks = crate::modbus::ModuleJacks::register(&mods, "Butte", crate::modbus::jack::ALL);
         let mods = (0..2)
             .flat_map(|l| {
                 MOD_NAMES
                     .iter()
-                    .map(move |n| format!("Rev2: {} {n}", if l == 0 { "A" } else { "B" }))
+                    .map(move |n| format!("Butte: {} {n}", if l == 0 { "A" } else { "B" }))
             })
             .map(|n| mods.register(n))
             .collect();
-        let output = bus.register("Rev2");
+        let output = bus.register("Butte");
         output.lock().unwrap().reserve(8192);
         let state = State::default();
         let shared = Arc::new(Shared {
@@ -297,7 +297,7 @@ impl ProphetApp {
         self.programs = p;
         self.program = self.program.min(self.programs.len() - 1);
         self.status = if errors.is_empty() {
-            format!("{} programs; native Rev2 .syx", self.programs.len())
+            format!("{} programs; native two-layer .syx", self.programs.len())
         } else {
             format!(
                 "{} programs; rejected {} file(s): {}",
@@ -562,7 +562,7 @@ impl ProphetApp {
         self.restore_compare();
         if let Some(i) = row.offset {
             if i >= patch::RAW_LEN {
-                self.status = "Rev2 SysEx omits these two velocities".into();
+                self.status = "SysEx omits these two velocities".into();
                 return;
             }
             let v = (self.state.patch.data[i] as i32 + d)
@@ -706,7 +706,7 @@ impl ProphetApp {
                         });
                     }
                     self.load(self.programs.len() - 1);
-                    self.status = "Received Rev2 SysEx".into();
+                    self.status = "Received two-layer SysEx".into();
                 }
                 Err(e) => self.status = e,
             }

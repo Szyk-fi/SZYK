@@ -1,7 +1,7 @@
 id = "retro"
 name = "Retro"
 category = "utility"
-description = "Play your own NES, SNES, Game Boy, arcade and Neo Geo games. Save states, a screen setup for each game, and the game's sound and events as patch outputs."
+description = "Play your own console and arcade games from ROM files you supply. Save states, a screen setup for each game, and the game's sound and events as patch outputs."
 audio_outputs = ["Retro"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [

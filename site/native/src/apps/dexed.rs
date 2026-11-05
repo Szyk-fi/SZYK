@@ -42,7 +42,7 @@ use std::sync::{
     Arc, Mutex,
 };
 
-const APP_NAME: &str = "Dexed";
+const APP_NAME: &str = "Fjord";
 
 /// Where banks live, anchored at the crate root like `samples/`.
 const DX7_PRESETS_DIR: &str = concat!("/rove", "/dx7_presets");
@@ -967,7 +967,7 @@ mod tests {
         let dir = dir_with(&[]);
         let modbus = Arc::new(ModBus::new());
         let a = DexedApp::with_dir(&dir, Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
-        for name in ["Dexed: Level", "Dexed: Bend", "Dexed: Mod", "Dexed: Pressure", "Mixer: Dexed Level"] {
+        for name in ["Fjord: Level", "Fjord: Bend", "Fjord: Mod", "Fjord: Pressure", "Mixer: Fjord Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
         assert!(a.play_column().is_some());

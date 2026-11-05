@@ -797,7 +797,7 @@ impl App for QueenOfPentaclesApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, QOP_TITLE);
-        Text::new("Queen of Pentacles", Point::new(16, 26), title).draw(fb).ok();
+        Text::new("Squall", Point::new(16, 26), title).draw(fb).ok();
 
         let accent = MonoTextStyle::new(&SPLEEN_8X16, QOP_ACCENT);
         let dim = MonoTextStyle::new(&SPLEEN_6X12, QOP_DIM);

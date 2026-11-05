@@ -1,6 +1,6 @@
 {
   "name": "Nebula Pad",
-  "voice": "June-60",
+  "voice": "Heath",
   "effects": [
     "Hail"
   ],
@@ -14,7 +14,7 @@
       "lane": 4,
       "shape": "Sine",
       "clock": "/8",
-      "target": "June-60: Cutoff",
+      "target": "Heath: Cutoff",
       "depth": 0.3
     }
   ]

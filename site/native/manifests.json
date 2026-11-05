@@ -13,14 +13,14 @@
  },
  {
   "id": "turing_machine",
-  "name": "Turing Machine",
+  "name": "Oxbow",
   "audio": [],
   "notes": [
-   "Turing Machine"
+   "Oxbow"
   ],
   "notesIn": false,
   "mods": [
-   "Turing Machine: Locks CV"
+   "Oxbow: Locks CV"
   ]
  },
  {
@@ -449,30 +449,30 @@
  },
  {
   "id": "black_hole",
-  "name": "Umbra",
+  "name": "Sinkhole",
   "audio": [
-   "Umbra"
+   "Sinkhole"
   ],
   "notes": [],
   "notesIn": false,
   "mods": [
-   "Mixer: Umbra Level"
+   "Mixer: Sinkhole Level"
   ]
  },
  {
   "id": "dexed",
-  "name": "Dexed",
+  "name": "Fjord",
   "audio": [
-   "Dexed"
+   "Fjord"
   ],
   "notes": [],
   "notesIn": true,
   "mods": [
-   "Mixer: Dexed Level",
-   "Dexed: Level",
-   "Dexed: Bend",
-   "Dexed: Mod",
-   "Dexed: Pressure"
+   "Mixer: Fjord Level",
+   "Fjord: Level",
+   "Fjord: Bend",
+   "Fjord: Mod",
+   "Fjord: Pressure"
   ]
  },
  {
@@ -526,90 +526,90 @@
  },
  {
   "id": "teletype",
-  "name": "Teletype",
+  "name": "Rune",
   "audio": [
-   "Teletype"
+   "Rune"
   ],
   "notes": [
-   "Teletype"
+   "Rune"
   ],
   "notesIn": false,
   "mods": [
-   "Mixer: Teletype Level",
-   "Teletype: Trig 1",
-   "Teletype: Trig 2",
-   "Teletype: Trig 3",
-   "Teletype: Trig 4",
-   "Teletype: Trig 5",
-   "Teletype: Trig 6",
-   "Teletype: Trig 7",
-   "Teletype: Trig 8",
-   "Teletype: IN",
-   "Teletype: PARAM"
+   "Mixer: Rune Level",
+   "Rune: Trig 1",
+   "Rune: Trig 2",
+   "Rune: Trig 3",
+   "Rune: Trig 4",
+   "Rune: Trig 5",
+   "Rune: Trig 6",
+   "Rune: Trig 7",
+   "Rune: Trig 8",
+   "Rune: IN",
+   "Rune: PARAM"
   ]
  },
  {
   "id": "norns",
-  "name": "Norns",
+  "name": "Burrow",
   "audio": [
-   "Norns"
+   "Burrow"
   ],
   "notes": [
-   "Norns"
+   "Burrow"
   ],
   "notesIn": false,
   "mods": [
-   "Mixer: Norns Level"
+   "Mixer: Burrow Level"
   ]
  },
  {
   "id": "oc",
-  "name": "O&C",
+  "name": "Outcrop",
   "audio": [],
   "notes": [
-   "O&C",
-   "O&C 2",
-   "O&C 3",
-   "O&C 4"
+   "Outcrop",
+   "Outcrop 2",
+   "Outcrop 3",
+   "Outcrop 4"
   ],
   "notesIn": false,
   "mods": [
-   "Mixer: O&C Level",
-   "O&C: CV 1",
-   "O&C: CV 2",
-   "O&C: CV 3",
-   "O&C: CV 4",
-   "O&C: TR 1",
-   "O&C: TR 2",
-   "O&C: TR 3",
-   "O&C: TR 4",
-   "Mixer: O&C 2 Level",
-   "O&C 2: CV 1",
-   "O&C 2: CV 2",
-   "O&C 2: CV 3",
-   "O&C 2: CV 4",
-   "O&C 2: TR 1",
-   "O&C 2: TR 2",
-   "O&C 2: TR 3",
-   "O&C 2: TR 4",
-   "Mixer: O&C 3 Level",
-   "O&C 3: CV 1",
-   "O&C 3: CV 2",
-   "O&C 3: CV 3",
-   "O&C 3: CV 4",
-   "O&C 3: TR 1",
-   "O&C 3: TR 2",
-   "O&C 3: TR 3",
-   "O&C 3: TR 4",
-   "Mixer: O&C 4 Level",
-   "O&C 4: CV 1",
-   "O&C 4: CV 2",
-   "O&C 4: CV 3",
-   "O&C 4: CV 4",
-   "O&C 4: TR 1",
-   "O&C 4: TR 2",
-   "O&C 4: TR 3",
-   "O&C 4: TR 4"
+   "Mixer: Outcrop Level",
+   "Outcrop: CV 1",
+   "Outcrop: CV 2",
+   "Outcrop: CV 3",
+   "Outcrop: CV 4",
+   "Outcrop: TR 1",
+   "Outcrop: TR 2",
+   "Outcrop: TR 3",
+   "Outcrop: TR 4",
+   "Mixer: Outcrop 2 Level",
+   "Outcrop 2: CV 1",
+   "Outcrop 2: CV 2",
+   "Outcrop 2: CV 3",
+   "Outcrop 2: CV 4",
+   "Outcrop 2: TR 1",
+   "Outcrop 2: TR 2",
+   "Outcrop 2: TR 3",
+   "Outcrop 2: TR 4",
+   "Mixer: Outcrop 3 Level",
+   "Outcrop 3: CV 1",
+   "Outcrop 3: CV 2",
+   "Outcrop 3: CV 3",
+   "Outcrop 3: CV 4",
+   "Outcrop 3: TR 1",
+   "Outcrop 3: TR 2",
+   "Outcrop 3: TR 3",
+   "Outcrop 3: TR 4",
+   "Mixer: Outcrop 4 Level",
+   "Outcrop 4: CV 1",
+   "Outcrop 4: CV 2",
+   "Outcrop 4: CV 3",
+   "Outcrop 4: CV 4",
+   "Outcrop 4: TR 1",
+   "Outcrop 4: TR 2",
+   "Outcrop 4: TR 3",
+   "Outcrop 4: TR 4"
   ]
  }
 ]

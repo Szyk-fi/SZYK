@@ -316,7 +316,7 @@ impl PamsApp {
             params: Arc::new(Params::new()),
             sensitivity,
             nav_speed,
-            src: (1..=NUM_CHANNELS).map(|c| modbus.declare_source("pams", &format!("Pam's Workout: Ch {c}")).unwrap_or(usize::MAX)).collect(),
+            src: (1..=NUM_CHANNELS).map(|c| modbus.declare_source("pams", &format!("Rill: Ch {c}")).unwrap_or(usize::MAX)).collect(),
             modbus,
             list: ParamList::new(),
             expanded: [true; NUM_GROUPS],
@@ -941,7 +941,7 @@ impl App for PamsApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, PAMS_TITLE);
-        Text::new("Pam's Workout", Point::new(16, 30), title).draw(fb).ok();
+        Text::new("Rill", Point::new(16, 30), title).draw(fb).ok();
 
         let accent = MonoTextStyle::new(&SPLEEN_6X12, PAMS_ACCENT);
         let dim = MonoTextStyle::new(&SPLEEN_6X12, PAMS_DIM);

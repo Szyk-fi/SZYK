@@ -933,7 +933,7 @@ pub(crate) mod manifest_contract_tests {
         // flat menu, and Ledger's menu is the kit's control list, which has
         // nowhere to insert rows. The Studio picks each track's instrument on its MIXER view (PLAYS INTO), a full-screen panel with no parameter list. Chordsmith opens on its Chord, Type and Slot rows
         // so a chord is one D-pad press away; Plays follows them. Their own tests cover them.
-        let nested = |n: &str| ["Anemone Shape", "Madness", "Norns", "Sequencer T", "Session ", "Ledger T", "Chordsmith", "Studio T", "Studio Live", "Loom T"].iter().any(|p| n.starts_with(p));
+        let nested = |n: &str| ["Anemone Shape", "Madness", "Burrow", "Sequencer T", "Session ", "Furrow T", "Chordsmith", "Studio T", "Studio Live", "Loom T"].iter().any(|p| n.starts_with(p));
         for (src, owner, route) in notes.sources() {
             if nested(&src) {
                 continue;
@@ -980,16 +980,16 @@ pub(crate) mod manifest_contract_tests {
         let registry = Registry::new(ctx);
         let mut apps = registry.build(&manifests);
         let grid = crate::apps::grid_kit::grid();
-        assert!(grid.clients().contains(&"Teletype".to_string()), "declared from its manifest, before it is built");
+        assert!(grid.clients().contains(&"Rune".to_string()), "declared from its manifest, before it is built");
         assert_eq!(grid.focus(), None, "declaring takes nothing");
-        grid.set_focus("Teletype");
+        grid.set_focus("Rune");
         for _ in 0..3 {
             for (_, app) in apps.iter_mut() {
                 app.background_tick();
             }
         }
         let s = grid.snapshot();
-        assert!(s.hint.is_some(), "Teletype was built and says how it uses the grid");
+        assert!(s.hint.is_some(), "Rune was built and says how it uses the grid");
         // The first scene draws its own grid once the audio side has run its
         // init script (not in this test), and says so either way.
         assert!(s.hint.as_deref().is_some_and(|h| h.contains("draws this grid")), "{:?}", s.hint);
@@ -1096,10 +1096,10 @@ mod norns_grid_arc_tests {
         let ctx = super::manifest_contract_tests::test_context(Arc::new(ModBus::new()));
         let registry = Registry::new(ctx);
         let mut apps = registry.build(&manifests);
-        let norns = apps.iter().position(|(n, _)| n == "Norns").unwrap();
-        let grid_app = apps.iter().position(|(n, _)| n == "Grid").unwrap();
+        let norns = apps.iter().position(|(n, _)| n == "Burrow").unwrap();
+        let grid_app = apps.iter().position(|(n, _)| n == "Plot").unwrap();
         let grid = grid_kit::grid();
-        assert!(grid.clients().contains(&"Norns".to_string()), "Norns is declared as a grid client: {:?}", grid.clients());
+        assert!(grid.clients().contains(&"Burrow".to_string()), "Burrow is declared as a grid client: {:?}", grid.clients());
 
         // Open Norns and run gridsteps.
         apps[norns].1.on_enter();
@@ -1114,7 +1114,7 @@ mod norns_grid_arc_tests {
         apps[norns].1.tick(&crate::app::Input { knob1_press: true, ..Default::default() });
         let mut dsp = apps[norns].1.audio_processor().unwrap();
         let mut buf = vec![0.0f32; 1024];
-        assert!(wait(|| { dsp.process(&mut buf, 2, 48_000.0); apps[norns].1.tick(&Default::default()); grid.focus().as_deref() == Some("Norns") }), "running a grid script takes the grid; focus {:?}", grid.focus());
+        assert!(wait(|| { dsp.process(&mut buf, 2, 48_000.0); apps[norns].1.tick(&Default::default()); grid.focus().as_deref() == Some("Burrow") }), "running a grid script takes the grid; focus {:?}", grid.focus());
         assert!(wait(|| { apps[norns].1.tick(&Default::default()); grid.snapshot().leds.iter().any(|&l| l > 0) }), "the script lights the grid");
 
         // Home, then the Grid app: it shows Norns' lights, and a key reaches the script.
@@ -1122,12 +1122,12 @@ mod norns_grid_arc_tests {
         apps[grid_app].1.on_enter();
         apps[grid_app].1.tick(&Default::default());
         apps[norns].1.background_tick();
-        assert_eq!(grid.focus().as_deref(), Some("Norns"), "entering the Grid app keeps Norns on the grid");
+        assert_eq!(grid.focus().as_deref(), Some("Burrow"), "entering the Plot app keeps Burrow on the grid");
         let before = grid.snapshot().leds.clone();
         assert!(before.iter().any(|&l| l > 0));
         grid.press(0, 0, true);
         grid.press(0, 0, false);
-        assert!(wait(|| { apps[norns].1.background_tick(); dsp.process(&mut buf, 2, 48_000.0); grid.snapshot().leds != before }), "a press on the Grid app changes what the script draws");
+        assert!(wait(|| { apps[norns].1.background_tick(); dsp.process(&mut buf, 2, 48_000.0); grid.snapshot().leds != before }), "a press on the Plot app changes what the script draws");
 
         // The arc: arcarp lights the Arc app's rings.
         drop(dsp);
@@ -1142,7 +1142,7 @@ mod norns_grid_arc_tests {
         assert_eq!(apps[norns].1.slint_selected(), at, "a tap on a row lands on that row");
         apps[norns].1.tick(&crate::app::Input { knob1_press: true, ..Default::default() });
         let mut dsp = apps[norns].1.audio_processor().unwrap();
-        assert!(wait(|| { dsp.process(&mut buf, 2, 48_000.0); apps[norns].1.tick(&Default::default()); arc.focus().as_deref() == Some("Norns") }), "an arc script takes the arc; focus {:?}", arc.focus());
+        assert!(wait(|| { dsp.process(&mut buf, 2, 48_000.0); apps[norns].1.tick(&Default::default()); arc.focus().as_deref() == Some("Burrow") }), "an arc script takes the arc; focus {:?}", arc.focus());
         assert!(wait(|| { apps[norns].1.tick(&Default::default()); arc.snapshot().leds.iter().flatten().any(|&l| l > 0) }), "the script lights the arc");
         let _ = (Arc::new(AudioBus::new()), Arc::new(MixerBus::new()), AtomicF32::new(0.0));
     }

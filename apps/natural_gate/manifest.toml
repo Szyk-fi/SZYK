@@ -1,15 +1,17 @@
 id = "natural_gate"
-name = "Natural Gate"
+name = "Weir"
 category = "effect"
 description = "A dual low-pass gate with zero bleed."
-audio_outputs = ["Natural Gate: Ch1", "Natural Gate: Ch2"]
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_icons/natural_gate.svg"
+audio_outputs = ["Weir: Ch1", "Weir: Ch2"]
 audio_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Natural Gate Ch1 Level",
-    "Natural Gate: Ch1 Decay CV",
-    "Natural Gate: Ch1 Ctrl CV",
-    "Mixer: Natural Gate Ch2 Level",
-    "Natural Gate: Ch2 Decay CV",
-    "Natural Gate: Ch2 Ctrl CV",
+    "Mixer: Weir Ch1 Level",
+    "Weir: Ch1 Decay CV",
+    "Weir: Ch1 Ctrl CV",
+    "Mixer: Weir Ch2 Level",
+    "Weir: Ch2 Decay CV",
+    "Weir: Ch2 Ctrl CV",
 ]

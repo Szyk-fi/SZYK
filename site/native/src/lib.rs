@@ -89,7 +89,7 @@ pub mod platform {
 }
 const IDS: &[(&str, &str)] = &[
     ("chop", "Chop"),
-    ("turing_machine", "Turing Machine"),
+    ("turing_machine", "Oxbow"),
     ("voltage", "Voltage"),
     ("bebot", "Wisp"),
     ("vector_filter", "Vector Filter"),
@@ -105,14 +105,14 @@ const IDS: &[(&str, &str)] = &[
     ("clouds", "Hail"),
     ("chordsmith", "Chordsmith"),
     ("vistas", "Vistas"),
-    ("black-hole", "Umbra"),
-    ("dexed", "Dexed"),
+    ("black-hole", "Sinkhole"),
+    ("dexed", "Fjord"),
     ("pulsar", "Pulsar"),
     ("sorter", "Sorter"),
     ("timbre-map", "Timbre Map"),
-    ("teletype", "Teletype"),
-    ("norns", "Norns"),
-    ("oc", "O&C"),
+    ("teletype", "Rune"),
+    ("norns", "Burrow"),
+    ("oc", "Outcrop"),
 ];
 struct Slot {
     app: Box<dyn App>,
@@ -410,7 +410,7 @@ pub extern "C" fn rove_render(frames: usize) {
                 if let Some(dsp) = s.dsp.as_mut() {
                     dsp.process(&mut s.audio, 2, 48000.);
                     if IDS[n].0 == "norns" {
-                        let out = h.bus.register("Norns");
+                        let out = h.bus.register("Burrow");
                         let mut out = out.lock().unwrap();
                         out.clear();
                         out.extend(s.audio.chunks_exact(2).map(|f| (f[0] + f[1]) * 0.5));
@@ -515,14 +515,14 @@ impl App for NativeNorns {
     fn audio_processor(&mut self) -> Option<Box<dyn audio::AudioProcessor>> {
         let mods = self.ctx.get();
         let mixer: Arc<mixer_bus::MixerBus> = self.ctx.get();
-        let (a, b) = mixer.register("Norns", &mods);
+        let (a, b) = mixer.register("Burrow", &mods);
         let mut p = apps::norns_engine::Processor::new(
             self.queue.clone(),
             a,
             b,
             Arc::new(util::AtomicF32::new(0.)),
         );
-        let (_, notes) = note_bus::NoteRoute::new(self.ctx.try_get(), "Norns", "norns", true);
+        let (_, notes) = note_bus::NoteRoute::new(self.ctx.try_get(), "Burrow", "norns", true);
         p.notes = notes;
         Some(Box::new(p))
     }

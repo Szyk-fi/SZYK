@@ -21,7 +21,7 @@ out.mkdir(parents=True, exist_ok=True)
 APPS = [
     ("plaits", "Plaits", "The Mutable Instruments Plaits voice, 24 engines, with a live oscilloscope. Its engine LED colours follow the bank.", "Instruments"),
     ("voltage", "Voltage", "A subtractive analog synth with live oscillator, filter and envelope views.", "Instruments"),
-    ("dexed", "Dexed", "Six-operator FM from the DX7 engine, with a factory bank of original voices.", "Instruments"),
+    ("dexed", "Fjord", "Six-operator FM from the DX7 engine, with a factory bank of original voices.", "Instruments"),
     ("anemone", "Anemone", "Generative orbits that play notes. Pick a scale and it plays itself.", "Instruments"),
     ("wisp", "Wisp", "An XY touch synth: pitch left to right, tone bottom to top, locked to a scale.", "Instruments"),
     ("chordsmith", "Chordsmith", "Whole chords from single pads, in any key and mode.", "Instruments"),
@@ -31,16 +31,16 @@ APPS = [
     ("orbit", "Orbit", "Sixteen voices on four rings, each ring dividing time differently.", "Instruments"),
     ("vistas", "Vistas", "A cinematic chord generator that composes in moods.", "Instruments"),
     ("pulsar", "Pulsar", "A generative drum machine: 30 genres, eight lanes and an editable step grid.", "Sequencing"),
-    ("turing-machine", "Turing Machine", "A looping shift register that evolves melodies as you loosen it.", "Sequencing"),
-    ("teletype", "Teletype", "The Teletype scripting language for patterns and control voltage.", "Sequencing"),
-    ("oandc", "O&C", "The Ornaments & Crimes eurorack firmware, running as the module's own code.", "Sequencing"),
-    ("norns", "Norns", "Original Norns Lua scripts, with the native audio engine.", "Sequencing"),
+    ("turing-machine", "Oxbow", "A looping shift register that evolves melodies as you loosen it.", "Sequencing"),
+    ("teletype", "Rune", "The Rune scripting language for patterns and control voltage.", "Sequencing"),
+    ("oandc", "Outcrop", "Four-channel CV firmware, running as the module's own code.", "Sequencing"),
+    ("norns", "Burrow", "Original Burrow Lua scripts, with the native audio engine.", "Sequencing"),
     ("chop", "Chop", "A sampler: slice, play and loop. Shown with the ROVE sample pack loaded onto its pads.", "Samples"),
     ("sorter", "Sorter", "Sorts a whole library by how it sounds, and lets you walk the map.", "Samples"),
     ("timbre-map", "Timbre Map", "A neural map of instrument timbres: slide across it and morph.", "Samples"),
     ("clouds", "Clouds", "The Mutable Instruments Clouds granular processor.", "Effects"),
     ("beads", "Beads", "Granular texture from the Mutable Instruments Beads engine.", "Effects"),
-    ("umbra", "Umbra", "A 24-algorithm glitch and texture multi-effect.", "Effects"),
+    ("umbra", "Sinkhole", "A 24-algorithm glitch and texture multi-effect.", "Effects"),
     ("vector-filter", "Vector Filter", "A resonant filter you play in three dimensions.", "Effects"),
     ("scope", "Scope", "Live analysis of any app's audio.", "Effects"),
 ]
@@ -160,13 +160,13 @@ page = f'''<!doctype html>
 <section class="section dark show-film" aria-labelledby="film-h">
   <div class="wrap">
     <h2 id="film-h">A song, played on the apps.</h2>
-    <p class="lede">An 82 BPM lo-fi piece in C minor. Pulsar plays the drums, Voltage the bass, Dexed the electric piano, Plaits the tune and Anemone the bells, each one played from its own pads and mixed by the real engine.</p>
+    <p class="lede">An 82 BPM lo-fi piece in C minor. Pulsar plays the drums, Voltage the bass, Fjord the electric piano, Plaits the tune and Anemone the bells, each one played from its own pads and mixed by the real engine.</p>
     <figure class="film">
       <video controls preload="metadata" playsinline poster="assets/showcase/poster.jpg" aria-describedby="film-d">
         <source src="assets/showcase/ROVE-showcase.mp4" type="video/mp4">
         Your browser can't play this video. <a href="assets/showcase/ROVE-showcase.mp4">Download it (MP4, 5 MB).</a>
       </video>
-      <figcaption id="film-d">1 min 25 s, with sound. It opens on the SZYK and ROVE boot screens, then the console picks up one app at a time: Pulsar's lo-fi shuffle, a Voltage sub bass, Dexed's Dream EP chords, a Plaits string lead, Anemone's generative bells and the Mixer, before everything fades out.</figcaption>
+      <figcaption id="film-d">1 min 25 s, with sound. It opens on the SZYK and ROVE boot screens, then the console picks up one app at a time: Pulsar's lo-fi shuffle, a Voltage sub bass, Fjord's Dream EP chords, a Plaits string lead, Anemone's generative bells and the Mixer, before everything fades out.</figcaption>
     </figure>
     <p class="show-note">The film is rendered, not recorded: the apps run faster than real time into a mix, and the console is drawn frame by frame, so nothing depends on a screen or a sound card. The notes and the pad presses are written out as a score, and every sound is the engine's own.</p>
   </div>

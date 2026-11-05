@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Basin (instrument). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="24" cy="24" r="20.4"/>
+    <path d="M12 12 C13.5 20 20 22 24 26.5"/>
+    <path d="M24 11 V26.5"/>
+    <path d="M36 12 C34.5 20 28 22 24 26.5"/>
+    <path d="M11.5 30 H36.5 C36.5 39.5 30.5 41.5 24 41.5 C17.5 41.5 11.5 39.5 11.5 30 Z" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

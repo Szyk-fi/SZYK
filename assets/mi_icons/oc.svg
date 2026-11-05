@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Outcrop (cv). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 3.6 L44.4 24 L24 44.4 L3.6 24 Z"/>
+    <path d="M16.5 31.5 V27.5 L20 24.5 L24 27.5 V31.5 Z" fill="currentColor" stroke="none"/>
+    <path d="M24 31.5 V21 L27.5 17 L32 20.5 V31.5 Z" fill="currentColor" stroke="none"/>
+    <path d="M14.5 31.5 H33.5"/>
+  </g>
+</svg>

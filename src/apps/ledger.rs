@@ -52,7 +52,7 @@ use std::sync::{
     Arc, Mutex,
 };
 
-const APP_NAME: &str = "Ledger";
+const APP_NAME: &str = "Furrow";
 pub const TRACKS: usize = 8;
 /// Tracks the grid panel shows side by side.
 const VISIBLE_TRACKS: usize = 3;
@@ -333,7 +333,7 @@ impl LedgerApp {
 
     /// Lets each track play another app (see note_bus.rs).
     pub fn with_notes(mut self, bus: Option<Arc<crate::note_bus::NoteBus>>) -> Self {
-        let (routes, outs): (Vec<_>, Vec<_>) = (0..TRACKS).map(|t| crate::note_bus::NoteRoute::new(bus.clone(), &format!("Ledger T{}", t + 1), "ledger", true)).unzip();
+        let (routes, outs): (Vec<_>, Vec<_>) = (0..TRACKS).map(|t| crate::note_bus::NoteRoute::new(bus.clone(), &format!("Furrow T{}", t + 1), "ledger", true)).unzip();
         self.track_routes = routes;
         self.track_outs = outs;
         self
@@ -493,7 +493,7 @@ impl LedgerApp {
     pub fn on_device(self, clock: Arc<crate::clock::Clock>) -> Self {
         let mut s = self;
         let p = Arc::get_mut(&mut s.p).map(|p| p.clock = clock);
-        assert!(p.is_some(), "set the clock before anything else holds Ledger's state");
+        assert!(p.is_some(), "set the clock before anything else holds Furrow's state");
         s
     }
 
@@ -506,7 +506,7 @@ impl LedgerApp {
             p.clock = Arc::clone(&clock);
             p.follow.store(true, Ordering::Relaxed);
         });
-        assert!(p.is_some(), "set the clock before anything else holds Ledger's state");
+        assert!(p.is_some(), "set the clock before anything else holds Furrow's state");
         s.last_bpm = s.p.bpm.get();
         s
     }
@@ -709,7 +709,7 @@ impl LedgerApp {
             let _ = std::fs::create_dir_all(dir);
         }
         if let Err(e) = std::fs::write(&path, serde_json::to_string(&doc).unwrap_or_default()) {
-            eprintln!("Ledger: couldn't save: {e}");
+            eprintln!("Furrow: couldn't save: {e}");
         }
     }
 
@@ -1510,7 +1510,7 @@ mod tests {
         let bus = Arc::new(crate::note_bus::NoteBus::new());
         let mut a = LedgerApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new())).with_notes(Some(bus));
         a.cv_plan = Some(crate::note_bus::NoteCvPlan::declare(&modbus, "ledger", APP_NAME));
-        let (voct, gate, trig) = (modbus.source_index("Ledger: V/Oct Out").unwrap(), modbus.source_index("Ledger: Gate Out").unwrap(), modbus.source_index("Ledger: Trig Out").unwrap());
+        let (voct, gate, trig) = (modbus.source_index("Furrow: V/Oct Out").unwrap(), modbus.source_index("Furrow: Gate Out").unwrap(), modbus.source_index("Furrow: Trig Out").unwrap());
         let mut p = a.audio_processor().unwrap();
         a.toggle_running();
         let (mut g, mut t, mut moved) = (0.0f32, 0.0f32, false);
@@ -1604,7 +1604,7 @@ mod tests {
             clock.end_block(512, 48_000.0);
         }
         assert!(clock.snap().running);
-        assert!(!a.p.is_running() && rms(&buf.iter().step_by(2).copied().collect::<Vec<_>>()) < 1e-4, "Ledger stayed silent");
+        assert!(!a.p.is_running() && rms(&buf.iter().step_by(2).copied().collect::<Vec<_>>()) < 1e-4, "Furrow stayed silent");
         // starting it here neither starts nor stops the device transport
         clock.stop();
         clock.end_block(512, 48_000.0);
@@ -1657,7 +1657,7 @@ mod tests {
             p.process(&mut buf, 2, 48_000.0);
             clock.end_block(512, 48_000.0);
         }
-        assert!(a.p.is_running(), "a Follow Ledger plays when the device plays");
+        assert!(a.p.is_running(), "a Follow Furrow plays when the device plays");
         a.toggle_running();
         clock.end_block(512, 48_000.0);
         assert!(!clock.snap().running, "and its play button is the device's");

@@ -216,7 +216,7 @@ buses already understand, so apps need no changes:
 |---|---|---|
 | Audio in | an audio-bus source, "Slot A Audio In 1-2" | any effect's Source row, Portal, Hail, Cove' exciter... |
 | CV in, gate in | an audio-bus source, "Slot B CV In 1" | Portal cables (Signal, Envelope, Gate, S&H transforms) |
-| CV out, gate out | a mod input, "Slot B: CV Out 1" | Turing Machine, Gust and Spate outputs; Portal destinations; MIDI Learn |
+| CV out, gate out | a mod input, "Slot B: CV Out 1" | Oxbow, Gust and Spate outputs; Portal destinations; MIDI Learn |
 | MIDI out | a note-bus instrument, "Slot A MIDI Out" | every Plays row and Portal's Notes page |
 | MIDI in | a note-bus source, "Slot A MIDI In" | routable to any instrument |
 | Audio out | the main outputs | everything already goes there |

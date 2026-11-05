@@ -1,20 +1,20 @@
 {
   "name": "Turing Bass",
-  "voice": "Rev2",
+  "voice": "Butte",
   "effects": [
-    "Natural Gate"
+    "Weir"
   ],
   "movers": [
     {
       "kind": "notes",
-      "app": "Turing Machine"
+      "app": "Oxbow"
     },
     {
       "kind": "dial",
       "lane": 3,
       "shape": "Square",
       "clock": "x2",
-      "target": "Rev2: A Cutoff",
+      "target": "Butte: A Cutoff",
       "depth": 0.4
     }
   ]

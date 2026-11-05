@@ -798,13 +798,124 @@ pub mod legacy_names {
         n
     }
 
+    /// The second rename (docs/NAMING_AND_LICENCES.md): apps that carried a product name, or something close to one.
+    /// Longer names first ("Arc Knobs" before "Arc"). The third field is true for a name that is also an ordinary
+    /// word in saved text ("Grid", "Arc", "Orca", "Ledger", "Hydra", "SoundFont"): it moves bare only where the file
+    /// says "this is an app" (`APP_FIELDS`, or a `mixer_cut` entry); with a port, a copy number or a Level suffix it
+    /// always moves. "Black Hole" is the name "Umbra" replaced, so a very old file lands on the new one too.
+    pub const LEGACY_V3: &[(&str, &str, bool)] = &[
+        ("Pam's Workout", "Rill", false), ("Arc Knobs", "Tarn Dials", false), ("Queen of Pentacles", "Squall", false),
+        ("Turing Machine", "Oxbow", false), ("Natural Gate", "Weir", false), ("O&C", "Outcrop", false),
+        ("June-60", "Heath", false), ("Rev2", "Butte", false), ("Dexed", "Fjord", false), ("StarLab", "Vale", false),
+        ("Starlab", "Vale", false), ("Black Hole", "Sinkhole", false), ("Umbra", "Sinkhole", false),
+        ("Tinkertone", "Hearth", false), ("Hydra", "Basin", true), ("Singularity", "Quicksand", false),
+        ("Norns", "Burrow", false), ("Orca", "Lichen", true), ("Ledger", "Furrow", true), ("Teletype", "Rune", false),
+        ("Kria", "Sedge", false), ("Rainmaker", "Backwater", false), ("SoundFont", "Quarry", true),
+        ("Arc", "Tarn", true), ("Grid", "Plot", true),
+    ];
+
+    /// Keys whose string value is an app's display name (a box, the ends of a cable, a copy's origin, a rig voice).
+    const APP_FIELDS: &[&str] = &["app", "from", "to", "copy_of", "voice", "instrument"];
+
+    /// `rest_ok`, plus the two other shapes a name has in a save: a note route ("Ledger T3", "Ledger T3: Gate") and a
+    /// channel ("Natural Gate Ch2", "Mixer: Natural Gate Ch2 Level").
+    fn rest_ok_v3(rest: &str) -> bool {
+        if rest_ok(rest) {
+            return true;
+        }
+        for tag in [" T", " Ch"] {
+            if let Some(r) = rest.strip_prefix(tag) {
+                let d = r.chars().take_while(|c| c.is_ascii_digit()).count();
+                if d > 0 {
+                    let after = &r[d..];
+                    return after.is_empty() || after.starts_with(':') || after == " Level";
+                }
+            }
+        }
+        false
+    }
+
+    /// The new spelling of one saved string under the second rename, or None. `app_field` says the string is the
+    /// value of an app field, which is the only place a bare ordinary-word name ("Grid") is read as an app.
+    pub fn migrate_str_v3(s: &str, app_field: bool) -> Option<String> {
+        for prefix in ["", "Mixer: "] {
+            let Some(body) = s.strip_prefix(prefix) else { continue };
+            for (old, new, ordinary) in LEGACY_V3 {
+                if let Some(rest) = body.strip_prefix(old) {
+                    if !rest_ok_v3(rest) || (*ordinary && rest.is_empty() && !(app_field && prefix.is_empty())) {
+                        continue;
+                    }
+                    return Some(format!("{prefix}{new}{rest}"));
+                }
+            }
+        }
+        None
+    }
+
+    /// `migrate_json` for the second rename. `key` is the object key the value sits under ("mixer_cut" for the entries
+    /// of that array), which is what separates the app "Grid" from a setting whose value is the word "Grid".
+    pub fn migrate_json_v3(v: &mut serde_json::Value, key: Option<&str>) -> bool {
+        match v {
+            serde_json::Value::String(s) => {
+                let app_field = key.is_some_and(|k| APP_FIELDS.contains(&k) || k == "mixer_cut");
+                match migrate_str_v3(s, app_field) { Some(n) => { *s = n; true } None => false }
+            }
+            serde_json::Value::Array(a) => a.iter_mut().fold(false, |c, x| migrate_json_v3(x, key) | c),
+            serde_json::Value::Object(m) => {
+                let mut changed = false;
+                let old: Vec<String> = m.keys().cloned().collect();
+                let mut out = serde_json::Map::new();
+                for k in old {
+                    let mut val = m.remove(&k).unwrap();
+                    changed |= migrate_json_v3(&mut val, Some(&k));
+                    let nk = match migrate_str_v3(&k, false) { Some(n) => { changed = true; n } None => k };
+                    out.insert(nk, val);
+                }
+                *m = out;
+                changed
+            }
+            _ => false,
+        }
+    }
+
+    /// The second pass over a saves folder: once (`.names_v3` is the marker), every `*.json` under it, the original of
+    /// each file it changes kept as `<file>.pre-rename3`. Run it after `migrate_root`, so a folder
+    /// from the Plaits era goes all the way (`migrate_default` does). Returns the files rewritten.
+    pub fn migrate_root_v3(root: &Path) -> usize {
+        let marker = root.join(".names_v3");
+        if marker.exists() || !root.is_dir() { return 0; }
+        let mut files = Vec::new();
+        walk(root, 0, &mut files);
+        let mut n = 0;
+        for f in files {
+            let Ok(text) = std::fs::read_to_string(&f) else { continue };
+            let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
+            if !migrate_json_v3(&mut v, None) { continue; }
+            let mut backup = f.clone().into_os_string();
+            backup.push(".pre-rename3");
+            let backup = PathBuf::from(backup);
+            if !backup.exists() { let _ = std::fs::copy(&f, &backup); }
+            if let Ok(out) = serde_json::to_string_pretty(&v) {
+                let tmp = f.with_extension("json.tmp");
+                if std::fs::write(&tmp, out).is_ok() && std::fs::rename(&tmp, &f).is_ok() { n += 1; }
+            }
+        }
+        let _ = std::fs::write(&marker, "1\n");
+        n
+    }
+
+    /// Both passes, in order.
+    pub fn migrate_all(root: &Path) -> usize {
+        migrate_root(root) + migrate_root_v3(root)
+    }
+
     /// The player's own saves folder (`PORTAMAX_SAVES_DIR` or the project's `saves/`), migrated once per process.
     pub fn migrate_default() {
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(|| {
             let root = std::env::var_os("PORTAMAX_SAVES_DIR").map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")));
-            let n = migrate_root(&root);
+            let n = migrate_all(&root);
             if n > 0 { eprintln!("saves: {n} file(s) moved to the new app names (originals kept as *.pre-rename)"); }
         });
     }
@@ -845,6 +956,53 @@ pub mod legacy_names {
             assert_eq!(std::fs::read_to_string(dir.join("patches/old.json.pre-rename")).unwrap(), old, "the original is kept");
             assert_eq!(std::fs::read_to_string(dir.join("patches/notjson.json")).unwrap(), "not json at all");
             assert_eq!(migrate_root(&dir), 0, "runs once");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn the_second_rename_moves_product_names_and_leaves_ordinary_words() {
+            for (from, to) in [
+                ("Pam's Workout", "Rill"), ("Pam's Workout: Ch 3", "Rill: Ch 3"), ("Mixer: Pam's Workout Level", "Mixer: Rill Level"),
+                ("Turing Machine: Locks CV", "Oxbow: Locks CV"), ("Natural Gate Ch2", "Weir Ch2"), ("Mixer: Natural Gate Ch1 Level", "Mixer: Weir Ch1 Level"),
+                ("Ledger T3", "Furrow T3"), ("Ledger T3: Gate", "Furrow T3: Gate"), ("O&C: CV 1", "Outcrop: CV 1"), ("Rev2: A Cutoff", "Butte: A Cutoff"),
+                ("Starlab", "Vale"), ("StarLab", "Vale"), ("Umbra", "Sinkhole"), ("Black Hole", "Sinkhole"), ("Arc Knobs", "Tarn Dials"),
+                ("Hydra: Cutoff", "Basin: Cutoff"), ("Orca 2", "Lichen 2"), ("Grid: Key", "Plot: Key"), ("SoundFont (Aux)", "Quarry (Aux)"),
+                ("Singularity: Feedback", "Quicksand: Feedback"), ("Teletype", "Rune"), ("Kria: Gate", "Sedge: Gate"),
+            ] {
+                assert_eq!(migrate_str_v3(from, true).as_deref(), Some(to), "{from}");
+                assert_eq!(migrate_str_v3(to, true), None, "{to}: a second run changes nothing");
+            }
+            // ordinary words that are not apps stay: as a setting value, in a sentence, as another word
+            for keep in ["Grid", "Arc", "Orca", "Ledger", "Hydra", "SoundFont", "Grid view", "Arcade", "Orcas", "Hydrangea", "Ledgers", "Grid Edit", "My Ledger riff", "Plot", "Rill"] {
+                assert_eq!(migrate_str_v3(keep, false), None, "{keep}");
+            }
+            // the bare word is an app only in an app field
+            assert_eq!(migrate_str_v3("Grid", true).as_deref(), Some("Plot"));
+            assert_eq!(migrate_str_v3("Mixer: Grid", true), None, "a bare mixer entry is not an app field");
+        }
+
+        #[test]
+        fn a_folder_from_before_the_second_rename_is_migrated_once_with_its_own_backup() {
+            let dir = std::env::temp_dir().join(format!("portamax-legacy4-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("rigs")).unwrap();
+            let old = r#"{"name":"Norns Grid","voice":"Spring","view":"Grid","boxes":[{"app":"Norns"},{"app":"Grid"},{"app":"Ledger 2","copy_of":"Ledger"}],
+                "links":[{"kind":"notes","from":"Norns","to":"Ledger"},{"kind":"mod","source":"Pam's Workout: Ch 1","target":"Spring: Morph"}],"mixer_cut":["Hydra","Orca"]}"#;
+            std::fs::write(dir.join("rigs/a.json"), old).unwrap();
+            std::fs::write(dir.join("rigs/untouched.json"), r#"{"view":"Grid","note":"Arc"}"#).unwrap();
+            // a folder the first two passes already handled
+            std::fs::write(dir.join(".names_v1"), "1\n").unwrap();
+            std::fs::write(dir.join(".names_v2"), "1\n").unwrap();
+            assert_eq!(migrate_all(&dir), 1);
+            let new = std::fs::read_to_string(dir.join("rigs/a.json")).unwrap();
+            for want in ["\"app\": \"Burrow\"", "\"app\": \"Plot\"", "\"app\": \"Furrow 2\"", "\"copy_of\": \"Furrow\"", "\"from\": \"Burrow\"", "\"to\": \"Furrow\"",
+                "\"Rill: Ch 1\"", "\"Basin\"", "\"Lichen\"", "\"view\": \"Grid\"", "Norns Grid"] {
+                assert!(new.contains(want), "{want} in {new}");
+            }
+            assert_eq!(std::fs::read_to_string(dir.join("rigs/a.json.pre-rename3")).unwrap(), old, "the original is kept");
+            assert!(!dir.join("rigs/untouched.json.pre-rename3").exists(), "a file with nothing to change is not touched");
+            assert!(dir.join(".names_v3").exists());
+            assert_eq!(migrate_all(&dir), 0, "runs once");
             let _ = std::fs::remove_dir_all(&dir);
         }
 

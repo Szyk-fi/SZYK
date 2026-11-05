@@ -3334,7 +3334,7 @@ mod tests {
             let full = format!("Anemone 1: {expected}");
             assert!(names.contains(&full), "expected modbus target {full:?}, got {names:?}");
         }
-        assert!(!names.iter().any(|n| n.contains("Anemone 1: Level")), "Level should no longer be a Anemone Pam's target");
+        assert!(!names.iter().any(|n| n.contains("Anemone 1: Level")), "Level should no longer be a Anemone Rill's target");
     }
 
     /// should shift exactly where `crosses` reports a hit.

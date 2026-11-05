@@ -1,11 +1,13 @@
 id = "norns"
-name = "Norns"
+name = "Burrow"
 category = "instrument"
-description = "Run norns scripts: Lua instruments, sequencers and toys."
-audio_outputs = ["Norns"]
-grid_client = "Norns"
-note_outputs = ["Norns"]
+description = "Run Lua scripts: instruments, sequencers and toys, with a screen, keys, knobs, a grid and an arc to play them."
+# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
+icon = "mi_icons/norns.svg"
+audio_outputs = ["Burrow"]
+grid_client = "Burrow"
+note_outputs = ["Burrow"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Norns Level",
+    "Mixer: Burrow Level",
 ]

@@ -2,7 +2,7 @@
   "name": "Acid Line",
   "boxes": [
     {
-      "app": "Turing Machine",
+      "app": "Oxbow",
       "x": 30.0,
       "y": 40.0
     },
@@ -325,7 +325,7 @@
   "links": [
     {
       "kind": "notes",
-      "from": "Turing Machine",
+      "from": "Oxbow",
       "to": "Ore 2"
     },
     {
@@ -345,7 +345,7 @@
     },
     {
       "kind": "mod",
-      "source": "Turing Machine: Pulse",
+      "source": "Oxbow: Pulse",
       "target": "Chance: Clock 1",
       "depth": 0.8,
       "lane": 1,
@@ -385,7 +385,7 @@
     },
     {
       "kind": "mod",
-      "source": "Turing Machine: Exp CV",
+      "source": "Oxbow: Exp CV",
       "target": "Vector Filter 2: Cutoff",
       "depth": 0.3,
       "lane": 7,

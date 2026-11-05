@@ -12,7 +12,7 @@ aspect-preserving scaling.
 Shared parameter rails show five 44px rows, with selection and ± editing
 through the existing app navigation contract. Windowing preserves access to
 long menus. Launcher entries are 44px; categories scroll. Dedicated rails
-forward the same callbacks. Rev2 has larger actions and section tabs and a
+forward the same callbacks. Butte has larger actions and section tabs and a
 repositioned keyboard. Each app retains its own palette and visual identity.
 The special illustrated style remains confined to the existing ten Kids apps.
 
@@ -68,7 +68,7 @@ The display remains 800×480; these are preview coordinates, not enclosure milli
 Touchscreen gestures: tap an app to open it; drag the app rows vertically to
 browse without launching. The launcher scrollbar also supports click/drag
 seeking. Shared play knobs and parameter rows increase on upward drags and
-decrease on downward drags; Rev2 retains its direct knob drags. The browser
+decrease on downward drags; Butte retains its direct knob drags. The browser
 preview follows the same gesture conventions. SZYK grille now uses 94 larger
 6.5px holes; left slots removed, camera up 10px and hand sensors down 10px.
 

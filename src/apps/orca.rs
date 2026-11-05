@@ -54,7 +54,7 @@ use std::sync::{
     Arc, Mutex,
 };
 
-const APP_NAME: &str = "Orca";
+const APP_NAME: &str = "Lichen";
 
 /// Where patterns live: the bundled `examples/` and anything saved.
 const ORCA_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/orca");
@@ -341,13 +341,13 @@ impl OrcaApp {
     /// transport.
     #[cfg(test)]
     pub fn on_device(mut self, clock: Arc<Clock>) -> Self {
-        Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Orca's state").clock = Transport::new(clock);
+        Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Lichen's state").clock = Transport::new(clock);
         self
     }
 
     /// Follows `clock` (Transport = Follow) instead of the process-wide transport (tests).
     pub fn following(mut self, clock: Arc<Clock>) -> Self {
-        Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Orca's state").clock = Transport::new(clock).with_mode(TransportMode::Follow);
+        Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Lichen's state").clock = Transport::new(clock).with_mode(TransportMode::Follow);
         self
     }
 
@@ -710,7 +710,7 @@ impl App for OrcaApp {
         let col = (!self.kit.menu).then(|| self.kit.column(self));
         SlintExtra::Rove(crate::app::RoveExtra {
             kicker: "LIVECODING SEQUENCER".into(),
-            title: "Orca".into(),
+            title: "Lichen".into(),
             layer: col.as_ref().map(|c| c.layer.clone()).unwrap_or_default(),
             tag_left: self.kit_line().to_uppercase(),
             tag_right: if self.p.clock.running() { "RUNNING".into() } else { "STOPPED".into() },
@@ -1282,7 +1282,7 @@ mod tests {
         a.toggle_running();
         let out = run(&mut p, &device, 80);
         assert!(rms(&out) > 0.02, "it plays on its own ({})", rms(&out));
-        assert!(!device.running(), "starting Orca did not start the device");
+        assert!(!device.running(), "starting Lichen did not start the device");
         let tick = a.p.view.lock().unwrap().tick;
         assert!((5..=8).contains(&tick), "own tempo = the device tempo it was built with (120): {tick}");
         // the device starting and stopping does not touch it
@@ -1315,7 +1315,7 @@ mod tests {
         a.p.wave.store(0, Ordering::Relaxed);
         let mut p = a.audio_processor().unwrap();
         device.start();
-        assert!(rms(&run(&mut p, &device, 80)) > 0.02, "a Follow Orca plays with the device");
+        assert!(rms(&run(&mut p, &device, 80)) > 0.02, "a Follow Lichen plays with the device");
         a.toggle_running();
         run(&mut p, &device, 2);
         assert!(!device.running(), "and its play button stops the device");
@@ -1364,7 +1364,7 @@ mod tests {
             .following(Arc::clone(&clock))
             .with_notes(Some(bus))
             .with_cv(plan);
-        let (voct, gate, trig) = (modbus.source_index("Orca: V/Oct Out").unwrap(), modbus.source_index("Orca: Gate Out").unwrap(), modbus.source_index("Orca: Trig Out").unwrap());
+        let (voct, gate, trig) = (modbus.source_index("Lichen: V/Oct Out").unwrap(), modbus.source_index("Lichen: Gate Out").unwrap(), modbus.source_index("Lichen: Trig Out").unwrap());
         let mut p = a.audio_processor().unwrap();
         a.toggle_running();
         let (mut v, mut g, mut t) = (f32::MIN, 0.0f32, 0.0f32);
@@ -1399,7 +1399,7 @@ mod tests {
         let dir = dir_with(&[]);
         let modbus = Arc::new(ModBus::new());
         let a = OrcaApp::with_dir(&dir, Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
-        for name in ["Orca: Release", "Orca: Level", "Mixer: Orca Level"] {
+        for name in ["Lichen: Release", "Lichen: Level", "Mixer: Lichen Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
         assert_eq!(a.kit.layer_label(), "OPS A-P");

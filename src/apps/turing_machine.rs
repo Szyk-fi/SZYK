@@ -239,7 +239,7 @@ impl Params {
             note_scale: AtomicUsize::new(1),
             rate_hz: AtomicF32::new(4.0),
             locks: AtomicF32::new(0.5),
-            ext_locks: modbus.register("Turing Machine: Locks CV"),
+            ext_locks: modbus.register("Oxbow: Locks CV"),
             length_idx: AtomicUsize::new(DEFAULT_LENGTH_IDX),
             write_mode: AtomicU32::new(0),
             gate_bit_a: AtomicU32::new(0),
@@ -247,7 +247,7 @@ impl Params {
             gate_mode: AtomicU32::new(0),
             volts_weight: std::array::from_fn(|_| AtomicF32::new(1.0)),
             outputs: std::array::from_fn(|_| OutputParams { target: AtomicUsize::new(0), level: AtomicF32::new(1.0) }),
-            sources: OUTPUT_NAMES.iter().filter_map(|n| modbus.declare_source("", &format!("Turing Machine: {n}"))).collect(),
+            sources: OUTPUT_NAMES.iter().filter_map(|n| modbus.declare_source("", &format!("Oxbow: {n}"))).collect(),
             register: AtomicU16::new(0xACE1), // any nonzero seed
             pulse: AtomicBool::new(false),
             cv: AtomicF32::new(0.0),
@@ -354,14 +354,14 @@ impl TuringMachineApp {
             list: ParamList::new(),
             expanded: [true; NUM_GROUPS],
             kit: PlayKit::new(kit_config(), !cfg!(test)),
-            note_route: NoteRoute::new(None, "Turing Machine", "turing_machine", false).0,
+            note_route: NoteRoute::new(None, "Oxbow", "turing_machine", false).0,
             note_out: None,
         }
     }
 
     /// Lets the register play other apps (see note_bus.rs).
     pub fn with_notes(mut self, bus: Option<Arc<NoteBus>>) -> Self {
-        let (route, out) = NoteRoute::new(bus, "Turing Machine", "turing_machine", false);
+        let (route, out) = NoteRoute::new(bus, "Oxbow", "turing_machine", false);
         self.note_route = route;
         self.note_out = Some(out);
         self
@@ -917,7 +917,7 @@ impl App for TuringMachineApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, TURING_TITLE);
-        Text::new("Turing Machine", Point::new(16, 26), title).draw(fb).ok();
+        Text::new("Oxbow", Point::new(16, 26), title).draw(fb).ok();
 
         let accent = MonoTextStyle::new(&SPLEEN_8X16, TURING_ACCENT);
         let dim = MonoTextStyle::new(&SPLEEN_6X12, TURING_DIM);

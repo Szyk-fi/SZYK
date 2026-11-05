@@ -101,7 +101,7 @@ use std::sync::{
     Arc, Mutex, OnceLock,
 };
 
-const APP_NAME: &str = "Kria";
+const APP_NAME: &str = "Sedge";
 const SAVE_DIR: &str = concat!("/rove", "/saves/kria");
 
 pub const TRACKS: usize = 4;
@@ -125,7 +125,7 @@ const MAX: [u8; PARAMS] = [1, 6, 5, 5, 5, 6, 6];
 
 const DIRS: [&str; 5] = ["Forward", "Reverse", "Triangle", "Drunk", "Random"];
 const LOOP_SYNC: [&str; 3] = ["None", "Track", "All"];
-const CLOCKS: [&str; 4] = ["Device", "Internal", "Clock input", "Teletype"];
+const CLOCKS: [&str; 4] = ["Device", "Internal", "Clock input", "Rune"];
 const C_DEVICE: u8 = 0;
 const C_INTERNAL: u8 = 1;
 const C_INPUT: u8 = 2;
@@ -1008,7 +1008,7 @@ impl KriaApp {
 
     /// Follows `clock` instead of the device transport (tests).
     pub fn following(mut self, clock: Arc<Clock>) -> Self {
-        Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Kria's state").clock = clock;
+        Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Sedge's state").clock = clock;
         self
     }
 
@@ -1860,7 +1860,7 @@ impl KriaApp {
             C_PRESET => self.preset = cycle(self.preset as u8, PRESETS as u8) as usize,
             C_LOADPRE => self.load_preset(self.preset),
             C_SAVEPRE => self.save_to(self.preset_path(self.preset), format!("preset {}", self.preset + 1)),
-            C_SAVE => self.save_to(self.dir.join("current.json"), "Kria".into()),
+            C_SAVE => self.save_to(self.dir.join("current.json"), "Sedge".into()),
             C_RESET => self.send(UiCmd::Reset),
             _ => {
                 let k = (i - C_OUTS) / 2;

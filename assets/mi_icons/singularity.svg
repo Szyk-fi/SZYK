@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Quicksand (effect). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3.6" y="3.6" width="40.8" height="40.8" rx="10"/>
+    <ellipse cx="24" cy="14.5" rx="13" ry="4.2"/>
+    <ellipse cx="24" cy="23" rx="8.8" ry="3.2"/>
+    <ellipse cx="24" cy="30" rx="5" ry="2.2"/>
+    <circle cx="24" cy="37.5" r="2.3" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

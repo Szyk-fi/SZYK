@@ -63,7 +63,7 @@ floor.
   F-button labels.
 - **Panels** must fit 280 px at these type sizes. Atlas and the grid
   panel were re-laid-out for this:
-  - Ledger now shows 3 tracks × 10 rows.
+  - Furrow now shows 3 tracks × 10 rows.
   - The grid rows are 15 px.
 - **Menus** are windowed around the selection, so long lists scroll and
   never run off the screen.
