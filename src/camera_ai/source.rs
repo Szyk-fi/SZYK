@@ -257,10 +257,29 @@ impl Webcam {
     pub fn open(index: u32, w: u32, h: u32, fps: u32) -> Result<Webcam, String> {
         use nokhwa::pixel_format::RgbFormat;
         use nokhwa::utils::{CameraFormat, CameraIndex, FrameFormat, RequestedFormat, RequestedFormatType, Resolution};
-        let wanted = CameraFormat::new(Resolution::new(w, h), FrameFormat::MJPEG, fps);
-        let req = RequestedFormat::new::<RgbFormat>(RequestedFormatType::Closest(wanted));
-        let mut cam = nokhwa::Camera::new(CameraIndex::Index(index), req).map_err(|e| e.to_string())?;
-        cam.open_stream().map_err(|e| e.to_string())?;
+        // AVFoundation (macOS) lists UVC cameras as YUYV or NV12, never MJPEG, and "closest MJPEG" is then refused with
+        // "Cannot fulfill request". Try each pixel format a camera may offer, then fall back to the fastest it has.
+        let mut kinds: Vec<RequestedFormatType> = [FrameFormat::YUYV, FrameFormat::NV12, FrameFormat::MJPEG]
+            .into_iter()
+            .map(|f| RequestedFormatType::Closest(CameraFormat::new(Resolution::new(w, h), f, fps)))
+            .collect();
+        kinds.push(RequestedFormatType::AbsoluteHighestFrameRate);
+        let mut last = String::from("no camera format worked");
+        let mut opened = None;
+        for kind in kinds {
+            let req = RequestedFormat::new::<RgbFormat>(kind);
+            match nokhwa::Camera::new(CameraIndex::Index(index), req) {
+                Ok(mut c) => match c.open_stream() {
+                    Ok(()) => {
+                        opened = Some(c);
+                        break;
+                    }
+                    Err(e) => last = e.to_string(),
+                },
+                Err(e) => last = e.to_string(),
+            }
+        }
+        let mut cam = opened.ok_or(last)?;
         let fmt = cam.camera_format();
         Ok(Webcam { name: cam.info().human_name(), w: fmt.width() as usize, h: fmt.height() as usize, cam, seq: 0 })
     }
