@@ -62,6 +62,8 @@ If a patch names an app that is not installed, its cables are kept (dormant). Th
 
 Each box stores its parameters. They are applied when you open the patch or switch to its tab.
 
+The pattern players (Ledger, Orca, Kria, Skins, Analog Drums, Rev2) save their **Transport** pick (Own or Follow) per box like any other parameter, so a copy and a reopened patch come back as you left them. A new box is **Own**: it plays only when started in that app and is not started by Studio, Loom or Tempo; set a box to **Follow** to make it play with the device clock (see the user manual, section 5.1). An Own Analog Drums box also saves its own tempo.
+
 ## 9. Limits
 
 | Item | Limit |

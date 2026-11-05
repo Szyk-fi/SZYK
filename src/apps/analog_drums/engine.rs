@@ -17,7 +17,7 @@
 
 use super::dsp::{Compressor, Rng, Voice};
 use super::kits::{chokes, note_voice, recipe, Kit, VOICES};
-use crate::clock::{Clock, Snap, StepFollower};
+use crate::clock::{Snap, StepFollower, Transport};
 use crate::modbus::{GateJack, ModBus};
 use crate::note_bus::{NoteInboxRef, NoteView};
 use crate::util::AtomicF32;
@@ -262,7 +262,7 @@ impl Shared {
 /// Everything the processor is wired to; built once by the app.
 pub struct Wiring {
     pub sh: Arc<Shared>,
-    pub clock: Arc<Clock>,
+    pub clock: Arc<Transport>,
     pub modbus: Arc<ModBus>,
     pub inbox: Option<Arc<NoteInboxRef>>,
     pub trig: Vec<GateJack>,
@@ -300,6 +300,8 @@ pub struct DrumProcessor {
     voices: Vec<Voice>,
     noise: Rng,
     follower: StepFollower,
+    /// The transport mode last block: a switch re-syncs to the other clock.
+    was_follow: bool,
     last_spb: u32,
     epoch: u64,
     started: bool,
@@ -332,6 +334,7 @@ impl DrumProcessor {
             voices: (0..VOICES).map(|i| Voice::new(0x9E37_79B9u32.wrapping_mul(i as u32 + 1))).collect(),
             noise: Rng::new(0x1234_5678),
             follower: StepFollower::default(),
+            was_follow: false,
             last_spb: 4,
             epoch: u64::MAX,
             started: false,
@@ -469,6 +472,14 @@ impl DrumProcessor {
         let frames = buffer.len() / ch;
         if frames == 0 {
             return;
+        }
+        let follow = self.w.clock.follows();
+        if follow != self.was_follow {
+            // the other clock has its own beat and epochs: join it from the next step
+            self.was_follow = follow;
+            self.follower = StepFollower::default();
+            self.epoch = u64::MAX;
+            self.started = false;
         }
         let snap0 = self.w.clock.snap();
         if !snap0.running {
@@ -630,6 +641,8 @@ impl DrumProcessor {
             self.gate_hold[k] = self.gate_hold[k].saturating_sub(1);
             self.gate_samples[k] = self.gate_samples[k].saturating_sub(frames as u32);
         }
+        // Its own clock moves on one block (a Follow drum machine rides the mix engine's shared one)
+        self.w.clock.end_block(frames, sr);
     }
 }
 

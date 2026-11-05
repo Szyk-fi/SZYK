@@ -144,7 +144,7 @@ way.
 | **Elements** | The real Mutable Instruments Elements: a bowed, blown and struck physical-modelling voice with its own reverb (see §3.5). |
 | **Braids** | The real Mutable Instruments Braids macro oscillator: 47 models (saws, sync, filtered and vocal shapes, FM, plucked/bowed/blown, drums, wavetables, noises), TIMBRE and COLOR, an AD envelope on timbre/colour/pitch/VCA, bit and rate reduction (see §3.5). |
 | **Chordsmith** | A whole chord under one finger, on any instrument: the bottom two pad rows are the key's chords (I ii iii IV V vi vii° bVII), the top two rows modify them (7th, sus4, add9, flip, 6th, power, bass on the fifth, wide). Each chord is voice-led from the last. Styles: pad, strum, arp up, arp up-down, pulse. **Plays** picks the instrument. |
-| **Skins** | A drum synthesizer: eight synthesized voices (kick, snare, clap, hats, tom, rim, metal) with six controls each, 16-step lanes of independent length (polymeter), accents, ratchets, chance, and per-step sound locks. Four factory kits. Follows the device clock (see §5.1). Notes from 36 (C2) up play the voices. |
+| **Skins** | A drum synthesizer: eight synthesized voices (kick, snare, clap, hats, tom, rim, metal) with six controls each, 16-step lanes of independent length (polymeter), accents, ratchets, chance, and per-step sound locks. Four factory kits. Plays only when started in Skins; its **Transport** setting (Own / Follow) can join the device clock instead (see §5.1). Notes from 36 (C2) up play the voices. |
 | **Chop** | A resampling sampler in the spirit of the SP-404 (see §3.6): record or load into 16 pads, chop at hits or into equal slices, two effect slots, and resample its own output. Notes from 36 play the pads. The **ROVE sample pack** (about 100 original hip-hop break loops, drum shots, Italian-cinema-style library loops, instrument one-shots and textures, all synthesised so they are royalty-free; regenerate with `tools/make_sample_pack.mjs`) lives in `samples/Samples/ROVE Pack`. |
 | **Looper** | Four loops locked to the device clock, with overdub, undo and redo (see §3.7). |
 
@@ -441,8 +441,8 @@ loop; up/down picks the loop.
 - **With the clock stopped**, the first recording starts the moment you
   press and stops when you press again. Closing it sets the tempo — the
   number of bars that puts it nearest 110 bpm — and starts the clock, so
-  Session, Skins and anything else following the clock play along in
-  time with what you just played.
+  Studio, Loom and every app whose **Transport** is set to Follow play
+  along in time with what you just played.
 - **With the clock running**, recording waits for the next bar (SETUP:
   *Start on* bar, beat or at once) and closes on a bar line, so loops are
   whole bars; *Length* can fix it at 1–16 bars instead. A press up to a
@@ -662,17 +662,38 @@ row) rather than generating their own signal.
 | **Marbles** | The real Mutable Instruments Marbles: random rhythms and melodies with deja vu, played on any instrument (see §3.5). |
 | **Tides** | The real Mutable Instruments Tides (2018): four linked envelopes, LFOs or oscillators (see §3.5). |
 | **Sequencer** | Multi-track step sequencer in the spirit of Sugar Bytes DrumComputer. Per step (the step you last touched): pitch, rolls, delay, **velocity, accent, flam and chance**; per track: length, rate, probability, **accent amount**. The Drum instrument has the basic Kick/Snare/Hat/Clap plus **808 and 909 voices** (kicks, snares, claps, closed/open hats, toms, 808 rim and cowbell); a closed hat cuts an open one. The 808/909 voices model how those machines make their sounds; the 909's hats were ROM samples on the real machine, so here they are the same six-oscillator metal, brighter and tighter. |
-| **Ledger** | A tracker: 8 tracks × up to 64 rows × 16 patterns, each track a Plaits voice or (its Plays row) any instrument app. Follows the device clock (§5.1). Play view = performance (pads 1–8 mute, 9–16 loop / reverse / octave / half speed / dark); R1 = the editor (knob 1 rows, press for next field; knob 2 value, press to clear; pads enter notes). Effects: T M H D (sound locks), R retrigger, P chance, N nudge. |
+| **Ledger** | A tracker: 8 tracks × up to 64 rows × 16 patterns, each track a Plaits voice or (its Plays row) any instrument app. Plays only when started in Ledger; **Transport** (Own / Follow) can join the device clock (§5.1). Play view = performance (pads 1–8 mute, 9–16 loop / reverse / octave / half speed / dark); R1 = the editor (knob 1 rows, press for next field; knob 2 value, press to clear; pads enter notes). Effects: T M H D (sound locks), R retrigger, P chance, N nudge. |
 | **CV Out** | 32 independent CV outputs sent as MIDI CC to an external MIDI-to-CV box. |
 | **MIDI Learn** | Browse/add/remove CC → modulation-target mappings. |
 | **Portal** | Eight-cable patch matrix: any registered source (LFOs, clocked random, audio buses) to any registered destination (Portal's own sends, or another app's modulation parameter). Direct monitor is off by default. Patches last for the session only — no patch-file persistence yet. |
 
 ### 5.1 The device clock
 
-There's one tempo and one transport for the whole device. Session,
-Skins, Ledger and the Looper follow it (Session and Skins have a
-**Clock** setting to run on their own tempo instead), so pressing play
-in any of them starts all of them, locked to the same sample. Tempo is its front panel:
+There's one tempo and one transport for the whole device, and an
+instrument decides whether to take part in it:
+
+- **Masters.** Studio, Loom and Tempo drive the device clock: their play
+  button starts and stops it. They do not make any other app play unless
+  that app has chosen to follow.
+- **Pattern players (sequencers, trackers, drum machines).** Ledger,
+  Orca, Kria, Skins, Analog Drums and Rev2's sequencer and arpeggiator
+  each have a **Transport** setting, **Own** by default. *Own*: the app
+  plays only when you start it in that app, on its own tempo (it starts at
+  the device tempo), and starting or stopping it never starts or stops
+  the device clock, nor does anyone else's play button start it. *Follow*:
+  the app joins the device transport: it plays while the clock runs,
+  locked to the same sample as every other follower, takes the device
+  tempo, and its own play button starts and stops the device clock. When
+  the setting changes the app stops; the device clock is left as it is.
+  (An Own app does not follow external MIDI clock either: set it to
+  Follow for that.)
+- **Phase followers.** The Looper, ARP and the Keyboard's arpeggiator keep
+  following the device clock so loops and arpeggios stay in time. They only
+  sound while a loop is armed or a key is held, and they never start the
+  clock (the Looper starts it only when you close the first loop of an
+  empty session, as before).
+
+Tempo is the device clock's front panel:
 
 - **Tap**: any pad, in time (four taps or more average out).
 - **Follow**: *internal*, or *MIDI clock in* — another device's clock
@@ -687,7 +708,8 @@ in any of them starts all of them, locked to the same sample. Tempo is its front
 ### 5.2 Orca and O&C
 
 **Orca** runs Orca's own simulation. Every letter is an operator, every tick of
-the device clock (a sixteenth note) runs the whole grid once. The pad pages are
+its clock (a sixteenth note) runs the whole grid once. The clock is Orca's own
+unless its **Transport** setting is Follow (the device clock). The pad pages are
 the glyph keyboard: operators A–P, then Q–Z with `* # : ! ? %`, then the values
 0–F, G–V and W–Z. `:` plays a note (channel, octave, note, velocity, length),
 `%` a monophonic one. Notes go to the app named in **Plays** (menu: R1) or to

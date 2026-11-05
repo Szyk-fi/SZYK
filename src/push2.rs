@@ -2165,7 +2165,7 @@ mod preview_tests {
                     .controller_settings()
                     .unwrap()
                     .iter()
-                    .position(|r| r.label == "Performance / Follow device clock")
+                    .position(|r| r.label == "Performance / Transport")
                     .unwrap()
                     / 8;
             }

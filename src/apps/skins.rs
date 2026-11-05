@@ -299,8 +299,9 @@ pub struct Shared {
     /// Steps played since start.
     pub step: AtomicU32,
     pub step_fraction: crate::util::AtomicF32,
-    /// The device transport, and whether the pattern follows it (on the
-    /// device, by default: press play in Session and Skins plays along).
+    /// The device transport, and whether the pattern follows it. Off by default
+    /// (Transport = Own): the pattern plays only when started in Skins. Transport = Follow joins the
+    /// device transport (press play in Studio and Skins plays along).
     pub clock: Arc<crate::clock::Clock>,
     pub follow: AtomicBool,
 }
@@ -329,6 +330,21 @@ impl Shared {
         } else {
             self.playing.store(on, Ordering::Relaxed);
         }
+    }
+    pub fn mode(&self) -> crate::clock::TransportMode {
+        if self.following() { crate::clock::TransportMode::Follow } else { crate::clock::TransportMode::Own }
+    }
+    /// Own: the pattern plays only when started here, on its own tempo. Follow: it joins the device transport.
+    /// Switching never touches the device clock; the pattern itself stops (it was on the other transport).
+    pub fn set_mode(&self, mode: crate::clock::TransportMode) {
+        if mode == self.mode() {
+            return;
+        }
+        self.playing.store(false, Ordering::Relaxed);
+        if mode == crate::clock::TransportMode::Own {
+            self.tempo.set(self.clock.bpm().clamp(40.0, 240.0));
+        }
+        self.follow.store(mode == crate::clock::TransportMode::Follow, Ordering::Relaxed);
     }
     pub fn bpm(&self) -> f32 {
         if self.following() {
@@ -360,6 +376,8 @@ struct Engine {
     snap: crate::clock::Snap,
     fi: usize,
     follower: crate::clock::StepFollower,
+    /// The transport mode last frame: a switch re-primes the follower on the other clock.
+    was_follow: bool,
     /// Ratchets still to come: (samples until, voice, velocity, params).
     pending: Vec<(u32, usize, f32, [f32; PARAMS])>,
     inbox: Option<Arc<NoteInboxRef>>,
@@ -461,6 +479,10 @@ impl Extra for Engine {
 
     fn frame(&mut self, sr: f32) -> (f32, f32) {
         let follow = self.s.following();
+        if follow != self.was_follow {
+            self.was_follow = follow;
+            self.follower = Default::default();
+        }
         let playing = if follow { self.snap.running } else { self.s.playing.load(Ordering::Relaxed) };
         if follow {
             // Sample-locked to the device transport (see clock.rs).
@@ -629,7 +651,7 @@ impl Skins {
             7 => ("Pan".into(), format!("{:+.0}", vs.pan * 100.0)),
             8 => ("Tempo".into(), format!("{:.0} bpm", self.s.bpm())),
             9 => ("Swing".into(), format!("{:.0}%", self.s.swing.get() * 100.0)),
-            10 => ("Clock".into(), if self.s.following() { "device".into() } else { "own".into() }),
+            10 => (crate::clock::TRANSPORT_LABEL.into(), self.s.mode().label().into()),
             _ => ("Kit".into(), format!("{} (< > loads)", self.kits[self.kit_index].name)),
         }
     }
@@ -637,8 +659,7 @@ impl Skins {
     fn sound_edit(&mut self, d: i32) {
         let i = self.row;
         if i == 10 {
-            self.s.set_playing(false);
-            self.s.follow.store(!self.s.following(), Ordering::Relaxed);
+            self.s.set_mode(self.s.mode().stepped(d));
             return;
         }
         if i == 11 {
@@ -670,6 +691,23 @@ impl Skins {
 impl App for Skins {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         (0..self.sound_rows()).map(|i| self.sound_row(i)).map(|(label, value)| crate::app::Setting { label, value }).collect()
+    }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        let rows: Vec<(String, String, bool)> = self.instrument_settings().into_iter().map(|x| (x.label, x.value, false)).collect();
+        let mut shapes = crate::app::shapes_from_text(&rows);
+        crate::app::place_picks(&mut shapes, &rows, &[crate::clock::TRANSPORT_PICK]);
+        shapes
+    }
+    /// Saved with a copy / patch box: the Transport pick (the pattern itself is the Kit and its saves).
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        vec![crate::app::Param { label: crate::clock::TRANSPORT_LABEL.into(), value: self.s.mode().label().into(), norm: Some(self.s.mode().norm()) }]
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        if let Some(p) = saved.iter().find(|p| p.label == crate::clock::TRANSPORT_LABEL) {
+            if let Some(n) = p.norm {
+                self.s.set_mode(crate::clock::TransportMode::from_norm(n));
+            }
+        }
     }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         use crate::app::Setting;
@@ -1010,7 +1048,7 @@ impl App for Skins {
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn crate::audio::AudioProcessor>> {
-        let engine = Engine { s: Arc::clone(&self.s), hits: (0..24).map(|i| Hit::idle(0x1234 + i * 7919)).collect(), next_hit: 0, until: 0.0, step: 0, was_playing: false, snap: self.s.clock.snap(), fi: 0, follower: Default::default(), pending: Vec::with_capacity(32), inbox: self.inbox.take(), view: NoteView::default(), strikes: [0; 128], rng: kit::Rng::seeded_from_time(), sr: 48_000.0 };
+        let engine = Engine { s: Arc::clone(&self.s), hits: (0..24).map(|i| Hit::idle(0x1234 + i * 7919)).collect(), next_hit: 0, until: 0.0, step: 0, was_playing: false, snap: self.s.clock.snap(), fi: 0, follower: Default::default(), was_follow: false, pending: Vec::with_capacity(32), inbox: self.inbox.take(), view: NoteView::default(), strikes: [0; 128], rng: kit::Rng::seeded_from_time(), sr: 48_000.0 };
         Some(self.sound.processor(None, Some(Box::new(engine))))
     }
 }
@@ -1019,8 +1057,9 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     let modbus: Arc<crate::modbus::ModBus> = ctx.get();
     let mixer: Arc<crate::mixer_bus::MixerBus> = ctx.get();
     let bus: Arc<crate::audio_bus::AudioBus> = ctx.get();
+    // Own by default (the Transport row): it plays only when started here; it starts on the device tempo.
     let skins = Skins::new(Sound::new(NAME, &modbus, &mixer, &bus), ctx.try_get());
-    skins.s.follow.store(true, Ordering::Relaxed);
+    skins.s.tempo.set(crate::clock::Clock::shared().bpm().clamp(40.0, 240.0));
     Box::new(skins)
 }
 
@@ -1142,6 +1181,61 @@ mod tests {
         render(&mut p, 30);
         let tail = energy(&render(&mut p, 10));
         assert!(tail < 1e-7, "the open hat was cut: {tail}");
+    }
+
+    #[test]
+    fn own_by_default_it_ignores_the_device_transport_and_plays_when_started_here() {
+        let clock = Arc::new(crate::clock::Clock::new());
+        let mut s = Skins::new(Sound::detached_with_clock(Arc::clone(&clock)), None);
+        assert_eq!(s.s.mode(), crate::clock::TransportMode::Own);
+        let mut p = s.audio_processor().unwrap();
+        clock.set_bpm(120.0);
+        clock.start(); // Loom / Studio / another app's play button
+        assert_eq!(s.running(), Some(false));
+        let mut buf = vec![0.0f32; 480 * 2];
+        for _ in 0..400 {
+            p.process(&mut buf, 2, 48_000.0);
+            clock.end_block(480, 48_000.0);
+        }
+        assert!(clock.snap().running);
+        assert_eq!(s.s.hits[0].load(Ordering::Relaxed), 0, "no kick: the pattern did not start");
+        // its own play: plays, and leaves the device clock alone either way
+        clock.stop();
+        clock.end_block(480, 48_000.0);
+        s.toggle_running();
+        assert_eq!(s.running(), Some(true));
+        assert!(!clock.running(), "starting Skins does not start the device");
+        for _ in 0..400 {
+            p.process(&mut buf, 2, 48_000.0);
+            clock.end_block(480, 48_000.0);
+        }
+        assert!(s.s.hits[0].load(Ordering::Relaxed) > 0, "it plays on its own clock");
+        clock.start();
+        clock.end_block(480, 48_000.0);
+        clock.stop();
+        clock.end_block(480, 48_000.0);
+        assert_eq!(s.running(), Some(true), "the device stopping does not stop it");
+        s.toggle_running();
+        assert!(!s.s.is_playing());
+    }
+
+    #[test]
+    fn the_transport_row_is_a_pick_that_is_saved_and_restored_with_a_copy() {
+        let clock = Arc::new(crate::clock::Clock::new());
+        let mut s = Skins::new(Sound::detached_with_clock(Arc::clone(&clock)), None);
+        let rows = s.instrument_settings();
+        let i = rows.iter().position(|r| r.label == "Transport").expect("a Transport row");
+        assert_eq!(rows[i].value, "Own");
+        assert_eq!(s.setting_shapes()[i], crate::app::RowShape::choice(0, 2));
+        s.adjust_setting(i, 1);
+        assert_eq!(s.s.mode(), crate::clock::TransportMode::Follow);
+        assert_eq!(s.setting_shapes()[i], crate::app::RowShape::choice(1, 2));
+        let saved = s.instance_params();
+        let mut copy = Skins::new(Sound::detached_with_clock(clock), None);
+        copy.restore_params(&saved);
+        assert_eq!(copy.s.mode(), crate::clock::TransportMode::Follow);
+        copy.adjust_setting(i, -1);
+        assert_eq!(copy.s.mode(), crate::clock::TransportMode::Own);
     }
 
     #[test]

@@ -13,7 +13,14 @@ struct Rig {
 }
 
 impl Rig {
+    /// A drum machine on the device transport (Transport = Follow), the way most of these tests drive it.
     fn new() -> Rig {
+        let r = Rig::own();
+        r.app.clock.set_mode(TransportMode::Follow);
+        r
+    }
+    /// As the registry builds it: Transport = Own.
+    fn own() -> Rig {
         let clock = Arc::new(Clock::new());
         let modbus = Arc::new(ModBus::new());
         let audio = Arc::new(AudioBus::new());
@@ -936,4 +943,91 @@ fn the_locks_view_edits_a_step_by_touch_and_d_pad() {
     assert_eq!(r.sh().rate.load(Relaxed), 1);
     // five tabs fit left of the tempo
     assert!(VIEWS.len() as f32 * 78.0 <= 392.0);
+}
+
+#[test]
+fn by_default_it_plays_only_when_started_here_and_never_touches_the_device_transport() {
+    let mut r = Rig::own();
+    assert_eq!(r.app.clock.mode(), TransportMode::Own);
+    put(&r, 0, 3, &[0, 4, 8, 12], ST_ON);
+    r.clock.set_bpm(120.0);
+    // Loom / Studio / Tempo press play on the device
+    r.clock.start();
+    r.render(48_000, 256);
+    assert!(r.clock.snap().running);
+    assert!(r.fires(3).is_empty(), "the pattern did not start: {:?}", r.fires(3));
+    assert_eq!(r.app.running(), Some(false));
+    // starting it here: it plays on its own clock; the device clock is left running
+    r.app.toggle_running();
+    r.render(48_000, 256);
+    assert!(!r.fires(3).is_empty(), "it plays when started in the app");
+    assert!(r.clock.snap().running, "the device clock was neither stopped...");
+    r.clock.stop();
+    r.run(256);
+    assert_eq!(r.app.running(), Some(true), "...nor does the device stopping stop it");
+    let before = r.fires(3).len();
+    r.render(24_000, 256);
+    assert!(r.fires(3).len() > before);
+    // stopping it leaves the device alone too (here: stopped)
+    r.clock.start();
+    r.run(256);
+    r.app.toggle_running();
+    r.run(256);
+    assert_eq!(r.app.running(), Some(false));
+    assert!(r.clock.snap().running, "its stop did not stop the device clock");
+    // the Run gate input drives its own transport
+    r.clock.stop();
+    r.run(256);
+}
+
+#[test]
+fn the_transport_row_is_a_pick_saved_with_the_copy_and_follow_joins_the_device_in_time() {
+    let mut r = Rig::own();
+    let shapes = r.app.slint_row_shapes();
+    let rows = r.app.slint_rows();
+    let i = rows.iter().position(|x| x.0 == "Transport").expect("a Transport row");
+    assert_eq!(shapes[i], crate::app::RowShape::choice(0, 2));
+    r.app.adjust_setting(i, 1);
+    assert_eq!(r.app.clock.mode(), TransportMode::Follow);
+    assert_eq!(r.app.slint_row_shapes()[i], crate::app::RowShape::choice(1, 2));
+    let saved = r.app.instance_params();
+    assert!(saved.iter().any(|p| p.label == "Transport" && p.norm == Some(1.0)));
+    assert!(!saved.iter().any(|p| p.label == "Tempo"), "a Follow box takes the device tempo");
+    let mut copy = Rig::own();
+    copy.app.restore_params(&saved);
+    assert_eq!(copy.app.clock.mode(), TransportMode::Follow);
+    // an Own box saves its own tempo
+    let mut o = Rig::own();
+    o.app.clock.set_bpm(150.0);
+    let saved = o.app.instance_params();
+    let mut copy = Rig::own();
+    copy.app.restore_params(&saved);
+    assert_eq!(copy.app.clock.mode(), TransportMode::Own);
+    assert!((copy.app.bpm() - 150.0).abs() < 0.05, "{}", copy.app.bpm());
+    // Follow: the device's play starts it, on the exact sample
+    put(&r, 0, 3, &[0], ST_ON);
+    r.clock.set_bpm(120.0);
+    let t0 = r.start();
+    r.render(4000, 256);
+    let f = r.fires(3);
+    assert_eq!(f.first().map(|s| s - t0), Some(0), "{f:?}");
+}
+
+#[test]
+fn switching_the_transport_while_it_plays_is_clean() {
+    let mut r = Rig::new();
+    put(&r, 0, 3, &[0, 2, 4, 6, 8, 10, 12, 14], ST_ON);
+    r.clock.set_bpm(120.0);
+    r.render(10_000, 256);
+    r.start();
+    r.render(30_000, 256);
+    let n = r.fires(3).len();
+    assert!(n > 0);
+    r.app.clock.set_mode(TransportMode::Own);
+    r.render(30_000, 256);
+    assert_eq!(r.fires(3).len(), n, "switching to Own stops it; no burst, no stray strikes");
+    assert!(r.clock.snap().running, "the device transport is untouched");
+    r.app.clock.set_mode(TransportMode::Follow);
+    r.render(30_000, 256);
+    assert!(r.fires(3).len() > n && r.fires(3).len() < n + 40, "rejoined without a burst: {}", r.fires(3).len() - n);
 }

@@ -35,7 +35,7 @@ pub(crate) mod tests;
 use crate::app::{App, DawExtra, Input, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
-use crate::clock::Clock;
+use crate::clock::{Clock, Transport, TransportMode};
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
 use crate::led_output::PadColor;
 use crate::mixer_bus::MixerBus;
@@ -88,7 +88,8 @@ struct Drag {
 
 pub struct DrumApp {
     pub sh: Arc<Shared>,
-    pub clock: Arc<Clock>,
+    /// Own (the default): the drum machine's own run state and tempo, started here; Follow: the device transport.
+    pub clock: Arc<Transport>,
     wiring: Option<Wiring>,
     run_jack: GateJack,
     run_was: bool,
@@ -139,6 +140,7 @@ impl DrumApp {
         let out_step = modbus.declare_source(ID, &format!("{NAME}: Step Clock")).expect("room on the mod bus");
         let out_accent = modbus.declare_source(ID, &format!("{NAME}: Accent Step")).expect("room on the mod bus");
         let inbox = notes.and_then(|b| b.register_instrument(ID, NAME));
+        let clock = Arc::new(Transport::new(clock));
         let wiring = Wiring { sh: Arc::clone(&sh), clock: Arc::clone(&clock), modbus: Arc::clone(&modbus), inbox, trig, acc_gate, lvl_cv, tune_cv, decay_cv, accent_cv, out_gate, out_step, out_accent, mix_level, ext_mix_level, bus_mix, bus_voice };
         let mut app = DrumApp {
             sh,
@@ -1175,6 +1177,11 @@ impl App for DrumApp {
         let kit = sh.kit();
         let p = |label: String, value: String, norm: f32| crate::app::Param { label, value, norm: Some(norm) };
         let mut out = vec![p("Kit".into(), kit.name().into(), sh.kit.load(Relaxed) as f32 / (KITS.len() - 1) as f32), p("Step rate".into(), RATES[sh.rate.load(Relaxed) as usize % RATES.len()].0.into(), sh.rate.load(Relaxed) as f32 / (RATES.len() - 1) as f32)];
+        out.push(p(crate::clock::TRANSPORT_LABEL.into(), self.clock.mode().label().into(), self.clock.mode().norm()));
+        if !self.clock.follows() {
+            // its own tempo is its own; a Follow box takes the device's
+            out.push(p("Tempo".into(), format!("{:.1} BPM", self.bpm()), (self.bpm() - crate::clock::MIN_BPM) / (crate::clock::MAX_BPM - crate::clock::MIN_BPM)));
+        }
         for (i, g) in GLOBALS.iter().enumerate() {
             out.push(p(g.to_string(), self.global_text(i), self.global_get(i)));
         }
@@ -1205,6 +1212,15 @@ impl App for DrumApp {
             }
         }
         let kit = sh.kit();
+        // Transport first, then (for an Own box) its tempo.
+        if let Some(n) = saved.iter().find(|s| s.label == crate::clock::TRANSPORT_LABEL).and_then(|s| s.norm).filter(|n| n.is_finite()) {
+            self.clock.set_mode(TransportMode::from_norm(n));
+        }
+        if !self.clock.follows() {
+            if let Some(n) = saved.iter().find(|s| s.label == "Tempo").and_then(|s| s.norm).filter(|n| n.is_finite()) {
+                self.clock.set_bpm(crate::clock::MIN_BPM + n.clamp(0.0, 1.0) * (crate::clock::MAX_BPM - crate::clock::MIN_BPM));
+            }
+        }
         // Every voice back to its defaults, then the saved differences on top.
         for v in 0..VOICES {
             let d = kits::defaults(kit, v);
@@ -1277,7 +1293,7 @@ impl App for DrumApp {
         SlintExtra::Daw(self.frame())
     }
     fn background_tick(&mut self) {
-        // A gate on Run starts the shared clock; letting it fall stops it.
+        // A gate on Run starts the drum machine's clock (the device's when Transport = Follow); letting it fall stops it.
         let edge = self.run_jack.poll();
         let high = self.run_jack.gate();
         if edge {
@@ -1313,6 +1329,7 @@ impl App for DrumApp {
         ];
         shapes.extend((0..5).map(|i| S::Slider(self.sh.dial(self.voice, i).clamp(0.0, 1.0))));
         shapes.push(S::choice(self.sh.rate.load(Relaxed) as usize, RATES.len()));
+        shapes.push(S::choice(self.clock.mode().index(), 2));
         shapes
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
@@ -1330,7 +1347,8 @@ impl App for DrumApp {
             rows.push((names[i].to_string(), self.dial_text(i), false));
         }
         rows.push(("LEVEL".to_string(), self.dial_text(4), false));
-        rows.push(("Step rate".to_string(), format!("{} of the shared clock", RATES[(self.sh.rate.load(Relaxed) as usize).min(RATES.len() - 1)].0), false));
+        rows.push(("Step rate".to_string(), format!("{} of the clock", RATES[(self.sh.rate.load(Relaxed) as usize).min(RATES.len() - 1)].0), false));
+        rows.push((crate::clock::TRANSPORT_LABEL.to_string(), self.clock.mode().label().to_string(), false));
         rows
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
@@ -1354,6 +1372,7 @@ impl App for DrumApp {
                 let n = (self.sh.rate.load(Relaxed) as i32 + delta).rem_euclid(RATES.len() as i32);
                 self.sh.rate.store(n as u8, Relaxed);
             }
+            12 => self.clock.set_mode(self.clock.mode().stepped(delta)),
             _ => {}
         }
     }

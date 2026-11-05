@@ -31,6 +31,7 @@ use crate::{
     app::{App, Input},
     audio::AudioProcessor,
     audio_bus::AudioBus,
+    clock::TransportMode,
     display::FrameBuffer,
     led_output::PadColor,
     mixer_bus::MixerBus,
@@ -189,6 +190,9 @@ impl Shared {
     fn following(&self) -> bool {
         self.follow.load(Ordering::Relaxed)
     }
+    fn mode(&self) -> TransportMode {
+        if self.following() { TransportMode::Follow } else { TransportMode::Own }
+    }
     fn is_running(&self) -> bool {
         if self.following() {
             self.clock.running()
@@ -211,7 +215,7 @@ impl Shared {
 
 // ------------------------------------------------------------ controls
 
-const CONTROLS: [&str; 17] = ["Plays", "Timbre", "Morph", "Track", "Engine", "Tempo", "Swing", "Harmonics", "Decay", "Level", "Pattern", "Length", "Edit Octave", "Step Add", "Run", "Next Pattern", "Clear Pattern"];
+const CONTROLS: [&str; 18] = ["Plays", "Timbre", "Morph", "Track", "Engine", "Tempo", "Swing", "Harmonics", "Decay", "Level", "Pattern", "Length", "Edit Octave", "Step Add", "Run", "Next Pattern", "Clear Pattern", "Transport"];
 const C_PLAYS: usize = 0;
 const C_TIMBRE: usize = 1;
 const C_MORPH: usize = 2;
@@ -229,6 +233,7 @@ const C_STEP: usize = 13;
 const C_RUN: usize = 14;
 const C_NEXT: usize = 15;
 const C_CLEAR: usize = 16;
+const C_TRANSPORT: usize = 17;
 
 fn kit_config() -> KitConfig {
     KitConfig {
@@ -389,6 +394,7 @@ impl LedgerApp {
             C_STEP => format!("{}", self.step_add),
             C_RUN => (if self.p.is_running() { "playing" } else { "stopped" }).into(),
             C_NEXT => format!("{:02}", self.p.queued.load(Ordering::Relaxed) % PATTERNS + 1),
+            C_TRANSPORT => self.p.mode().label().into(),
             _ => "press to clear".into(),
         }
     }
@@ -450,6 +456,7 @@ impl LedgerApp {
             C_OCTAVE => self.edit_octave = (self.edit_octave as i32 + d.signum()).clamp(0, 8) as usize,
             C_STEP => self.step_add = (self.step_add as i32 + d.signum()).clamp(0, 16) as usize,
             C_RUN => self.set_running(d > 0),
+            C_TRANSPORT => self.set_mode(self.p.mode().stepped(d)),
             C_NEXT => p.queued.store((p.queued.load(Ordering::Relaxed) as i32 + d.signum()).rem_euclid(PATTERNS as i32) as usize, Ordering::Relaxed),
             _ => {}
         }
@@ -457,6 +464,37 @@ impl LedgerApp {
 
     fn set_running(&self, on: bool) {
         self.p.set_running(on);
+    }
+
+    /// Own: this pattern plays only when it is started here, on its own tempo. Follow: it joins the device
+    /// transport (and takes its tempo). Either way the device clock is left as it is by the switch itself.
+    fn set_mode(&mut self, mode: TransportMode) {
+        if mode == self.p.mode() {
+            return;
+        }
+        match mode {
+            TransportMode::Follow => {
+                self.p.running.store(false, Ordering::Relaxed);
+                self.p.follow.store(true, Ordering::Relaxed);
+                self.p.bpm.set(self.p.clock.bpm().clamp(40.0, 240.0));
+                self.last_bpm = self.p.bpm.get();
+            }
+            TransportMode::Own => {
+                // the tempo it had on the device stays; the pattern stops
+                self.p.follow.store(false, Ordering::Relaxed);
+                self.p.running.store(false, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// Sits on `clock` as its device transport but stays Own (the default): for tests with several apps
+    /// on one transport.
+    #[cfg(test)]
+    pub fn on_device(self, clock: Arc<crate::clock::Clock>) -> Self {
+        let mut s = self;
+        let p = Arc::get_mut(&mut s.p).map(|p| p.clock = clock);
+        assert!(p.is_some(), "set the clock before anything else holds Ledger's state");
+        s
     }
 
     /// Follows the device clock (see `Shared::follow`), on `clock`.
@@ -731,11 +769,15 @@ impl PlayHost for LedgerApp {
             C_STEP => u(self.step_add, 17),
             C_NEXT => u(self.p.queued.load(Ordering::Relaxed), PATTERNS),
             C_CLEAR => 0.0,
+            C_TRANSPORT => self.p.mode().norm(),
             _ => return self.knob(i).norm(),
         })
     }
     fn kit_stepped(&self, i: usize) -> bool {
-        matches!(i, C_PLAYS | C_TRACK | C_ENGINE | C_PATTERN | C_LENGTH | C_OCTAVE | C_STEP | C_RUN | C_NEXT | C_CLEAR)
+        matches!(i, C_PLAYS | C_TRACK | C_ENGINE | C_PATTERN | C_LENGTH | C_OCTAVE | C_STEP | C_RUN | C_NEXT | C_CLEAR | C_TRANSPORT)
+    }
+    fn kit_steps(&self, i: usize) -> usize {
+        if i == C_TRANSPORT { 2 } else { 0 }
     }
     fn kit_edit(&mut self, i: usize, delta: i32) {
         self.edit(i, delta);
@@ -754,6 +796,7 @@ impl PlayHost for LedgerApp {
             C_LEVEL => t.level.set(0.7),
             C_TEMPO => self.p.bpm.set(118.0),
             C_SWING => self.p.swing.set(0.0),
+            C_TRANSPORT => self.set_mode(TransportMode::Own),
             C_CLEAR => self.clear_pattern(),
             _ => {}
         }
@@ -771,6 +814,7 @@ impl PlayHost for LedgerApp {
             C_OCTAVE => self.edit_octave = pick(9),
             C_STEP => self.step_add = pick(17),
             C_NEXT => self.p.queued.store(pick(PATTERNS), Ordering::Relaxed),
+            C_TRANSPORT => self.set_mode(TransportMode::from_norm(v)),
             C_CLEAR => {}
             _ => self.knob(i).set(v),
         }
@@ -1110,6 +1154,8 @@ struct Processor {
     /// Rows played in total (for swing parity and loop moves).
     ticks: u64,
     was_running: bool,
+    /// The transport mode last block: a switch re-syncs to the other clock's epochs.
+    was_follow: bool,
     rng: u32,
     buf: Vec<f32>,
     mix: Vec<f32>,
@@ -1126,7 +1172,7 @@ struct Processor {
 
 impl Processor {
     fn new(p: Arc<Shared>) -> Self {
-        Self { p, tracks: (0..TRACKS).map(|_| TrackDsp::new()).collect(), until_row: 0.0, next_row: 0, ticks: 0, was_running: false, rng: 0x1234_abcd, buf: vec![0.0; 4096], mix: vec![0.0; 4096], loop_anchor: None, notes: Vec::new(), cv: None, next_beat: 0.0, epoch: u64::MAX }
+        Self { p, tracks: (0..TRACKS).map(|_| TrackDsp::new()).collect(), until_row: 0.0, next_row: 0, ticks: 0, was_running: false, was_follow: false, rng: 0x1234_abcd, buf: vec![0.0; 4096], mix: vec![0.0; 4096], loop_anchor: None, notes: Vec::new(), cv: None, next_beat: 0.0, epoch: u64::MAX }
     }
 
     fn rand100(&mut self) -> u32 {
@@ -1204,6 +1250,11 @@ impl AudioProcessor for Processor {
             return;
         }
         let follow = self.p.following();
+        if follow != self.was_follow {
+            // the other transport has its own beat and epochs: join it from the next row
+            self.was_follow = follow;
+            self.epoch = u64::MAX;
+        }
         let snap = self.p.clock.snap();
         let half = self.p.moves[6].load(Ordering::Relaxed);
         let rows_per_beat = if half { 2.0 } else { 4.0 };
@@ -1539,6 +1590,80 @@ mod tests {
     }
 
     #[test]
+    fn by_default_the_pattern_is_not_dragged_along_by_the_device_transport() {
+        let mut a = app();
+        assert_eq!(a.p.mode(), TransportMode::Own);
+        assert_eq!(a.value(C_TRANSPORT), "Own");
+        let clock = Arc::clone(&a.p.clock);
+        let mut p = a.audio_processor().unwrap();
+        // Studio / Loom / Tempo / another app presses play on the device
+        clock.start();
+        let mut buf = vec![0.0f32; 2 * 512];
+        for _ in 0..40 {
+            p.process(&mut buf, 2, 48_000.0);
+            clock.end_block(512, 48_000.0);
+        }
+        assert!(clock.snap().running);
+        assert!(!a.p.is_running() && rms(&buf.iter().step_by(2).copied().collect::<Vec<_>>()) < 1e-4, "Ledger stayed silent");
+        // starting it here neither starts nor stops the device transport
+        clock.stop();
+        clock.end_block(512, 48_000.0);
+        a.toggle_running();
+        assert!(a.p.is_running() && !clock.running(), "its own play does not start the device clock");
+        let sound = render(&mut p, 30);
+        assert!(rms(&sound) > 1e-4, "the demo pattern plays on its own");
+        clock.start();
+        clock.end_block(512, 48_000.0);
+        clock.stop();
+        clock.end_block(512, 48_000.0);
+        assert!(a.p.is_running(), "the device stopping does not stop it");
+        a.toggle_running();
+        assert!(!a.p.is_running());
+    }
+
+    #[test]
+    fn the_transport_row_is_a_two_segment_pick_that_saves_and_restores() {
+        let mut a = app();
+        let i = (0..a.kit_control_count()).find(|&i| a.kit_label(i) == "Transport").expect("a Transport row");
+        let shapes = crate::app::play_kit::setting_shapes_of(&a);
+        assert_eq!(shapes[i], crate::app::RowShape::choice(0, 2), "Own is segment 1 of 2");
+        a.kit_edit(i, 1);
+        assert_eq!(a.p.mode(), TransportMode::Follow);
+        assert_eq!(crate::app::play_kit::setting_shapes_of(&a)[i], crate::app::RowShape::choice(1, 2));
+        let saved = a.instance_params();
+        assert_eq!(saved.iter().find(|p| p.label == "Transport").map(|p| (p.value.as_str(), p.norm)), Some(("Follow", Some(1.0))));
+        let mut copy = app();
+        copy.restore_params(&saved);
+        assert_eq!(copy.p.mode(), TransportMode::Follow, "a copy / a reopened patch box comes back as saved");
+        copy.kit_edit(i, -1);
+        assert_eq!(copy.p.mode(), TransportMode::Own);
+        let mut fresh = app();
+        fresh.restore_params(&copy.instance_params());
+        assert_eq!(fresh.p.mode(), TransportMode::Own);
+    }
+
+    #[test]
+    fn set_to_follow_it_joins_the_transport_and_starts_it_from_its_own_play() {
+        let mut a = app();
+        let clock = Arc::clone(&a.p.clock);
+        clock.set_bpm(120.0);
+        let i = (0..a.kit_control_count()).find(|&i| a.kit_label(i) == "Transport").unwrap();
+        a.kit_edit(i, 1);
+        assert_eq!(a.p.bpm.get(), 120.0, "took the device tempo");
+        let mut p = a.audio_processor().unwrap();
+        clock.start();
+        let mut buf = vec![0.0f32; 2 * 512];
+        for _ in 0..30 {
+            p.process(&mut buf, 2, 48_000.0);
+            clock.end_block(512, 48_000.0);
+        }
+        assert!(a.p.is_running(), "a Follow Ledger plays when the device plays");
+        a.toggle_running();
+        clock.end_block(512, 48_000.0);
+        assert!(!clock.snap().running, "and its play button is the device's");
+    }
+
+    #[test]
     fn following_the_device_clock_its_rows_land_on_the_clocks_sixteenths() {
         let clock = Arc::new(crate::clock::Clock::new());
         clock.set_bpm(120.0); // a row = 6000 samples
@@ -1586,7 +1711,11 @@ mod tests {
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     let modbus: Arc<ModBus> = ctx.get();
     let plan = crate::note_bus::NoteCvPlan::declare(&modbus, "ledger", APP_NAME);
-    let mut app = LedgerApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).following(crate::clock::Clock::shared()).with_notes(ctx.try_get());
+    let mut app = LedgerApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).with_notes(ctx.try_get());
+    // Own by default (the Transport row): the pattern plays only when it is started here. It starts on the
+    // device tempo.
+    app.p.bpm.set(crate::clock::Clock::shared().bpm().clamp(40.0, 240.0));
+    app.last_bpm = app.p.bpm.get();
     app.cv_plan = Some(plan);
     Box::new(app)
 }

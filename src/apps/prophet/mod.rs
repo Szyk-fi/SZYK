@@ -486,10 +486,12 @@ impl ProphetApp {
             action(12, "Hold", self.state.hold.to_string());
             action(13, "Pad octave", self.octave.to_string());
             action(14, "Transpose", self.transpose.to_string());
+            // Own (the default): the sequencer and arpeggiator run when started here; Follow: they stop
+            // with the device transport and take its tempo.
             action(
                 15,
-                "Follow device clock",
-                self.state.follow_clock.to_string(),
+                crate::clock::TRANSPORT_LABEL,
+                if self.state.follow_clock { "Follow" } else { "Own" }.into(),
             );
             action(16, "Mono output", self.state.mono.to_string());
             action(17, "Breath", format!("{:.0}", self.state.breath * 127.));
@@ -1085,6 +1087,16 @@ impl App for ProphetApp {
             _ => panel::pointer(self, x, y),
         }
     }
+    fn instance_params(&self) -> Vec<crate::app::Param> {
+        let mode = if self.state.follow_clock { crate::clock::TransportMode::Follow } else { crate::clock::TransportMode::Own };
+        vec![crate::app::Param { label: crate::clock::TRANSPORT_LABEL.into(), value: mode.label().into(), norm: Some(mode.norm()) }]
+    }
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        if let Some(n) = saved.iter().find(|p| p.label == crate::clock::TRANSPORT_LABEL).and_then(|p| p.norm) {
+            self.state.follow_clock = crate::clock::TransportMode::from_norm(n) == crate::clock::TransportMode::Follow;
+            self.publish();
+        }
+    }
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
         use crate::app::RowShape as S;
         // Every patch byte has its own minimum and maximum (`spec`): two values is a switch, a short list is a pick
@@ -1102,6 +1114,7 @@ impl App for ProphetApp {
                         _ => S::slider(v as f32, lo as f32, hi as f32),
                     }
                 }
+                None if r.name == crate::clock::TRANSPORT_LABEL => S::choice(self.state.follow_clock as usize, 2),
                 _ => S::Plain,
             })
             .collect()

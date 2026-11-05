@@ -64,9 +64,10 @@
 //! the root. PATTERN: tap to switch (or cue), hold to copy the current one
 //! there. SELECT toggles the selected step's trigger.
 //!
-//! The clock is the device transport (a step per sixteenth, F3 starts and
-//! stops it), Kria's internal clock (a period in ms), the `Kria: Clock` mod
-//! input, or Teletype (`KR.CLK`). Each TR plays its track's pitch to the
+//! The Transport row picks the clock: Own (Kria's internal clock, a period in
+//! ms; F3 starts and stops only Kria, the default), Follow (the device
+//! transport, a step per sixteenth: F3 starts and stops it), the `Kria: Clock`
+//! mod input, or Teletype (`KR.CLK`). Each TR plays its track's pitch to the
 //! built-in voice or an app the Plays row names; TR and CV can also be
 //! routed to any mod input.
 //!
@@ -125,9 +126,11 @@ const MAX: [u8; PARAMS] = [1, 6, 5, 5, 5, 6, 6];
 
 const DIRS: [&str; 5] = ["Forward", "Reverse", "Triangle", "Drunk", "Random"];
 const LOOP_SYNC: [&str; 3] = ["None", "Track", "All"];
-const CLOCKS: [&str; 4] = ["Device", "Internal", "Clock input", "Teletype"];
-const C_DEVICE: u8 = 0;
-const C_INTERNAL: u8 = 1;
+/// The Transport row: Own (Kria's internal clock, started in Kria), Follow (the device transport), or one of
+/// the two external clocks (which, like Own, never touch the device transport).
+const CLOCKS: [&str; 4] = ["Own", "Follow", "Clock input", "Teletype"];
+const C_INTERNAL: u8 = 0;
+const C_DEVICE: u8 = 1;
 const C_INPUT: u8 = 2;
 const C_TELETYPE: u8 = 3;
 
@@ -966,7 +969,7 @@ impl KriaApp {
                 data: Mutex::new(data),
                 cmds: Mutex::new(VecDeque::new()),
                 view: Mutex::new(View::default()),
-                clock_src: AtomicU8::new(C_DEVICE),
+                clock_src: AtomicU8::new(C_INTERNAL),
                 running: AtomicBool::new(false),
                 clock: Clock::shared(),
                 clock_in: mods.register(format!("{APP_NAME}: Clock")),
@@ -1006,9 +1009,19 @@ impl KriaApp {
         app
     }
 
-    /// Follows `clock` instead of the device transport (tests).
-    pub fn following(mut self, clock: Arc<Clock>) -> Self {
+    /// Sits on `clock` as its device transport but stays Own (the default): for tests with several apps on one
+    /// transport.
+    #[cfg(test)]
+    pub fn on_device(mut self, clock: Arc<Clock>) -> Self {
         Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Kria's state").clock = clock;
+        self
+    }
+
+    /// Follows `clock` (Transport = Follow) instead of the device transport (tests).
+    pub fn following(mut self, clock: Arc<Clock>) -> Self {
+        let p = Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Kria's state");
+        p.clock = clock;
+        p.clock_src.store(C_DEVICE, Ordering::Relaxed);
         self
     }
 
@@ -1779,7 +1792,7 @@ impl KriaApp {
         let tr = d.p[self.pattern() % PATTERNS].t[self.track];
         let onoff = |b: bool| if b { "on" } else { "off" }.to_string();
         match i {
-            C_CLOCK => ("Clock".into(), CLOCKS[self.p.clock_src.load(Ordering::Relaxed) as usize % 4].into()),
+            C_CLOCK => (crate::clock::TRANSPORT_LABEL.into(), CLOCKS[self.p.clock_src.load(Ordering::Relaxed) as usize % 4].into()),
             C_PERIOD => ("Internal period (KR.PERIOD)".into(), format!("{} ms", self.link.period.load(Ordering::Relaxed))),
             C_TRACK => ("Track (menu rows below)".into(), format!("{}", self.track + 1)),
             C_DIR => ("Direction".into(), DIRS[tr.dir as usize % 5].into()),
@@ -1835,7 +1848,7 @@ impl KriaApp {
         let step = d as f32 * 0.01 * self.sensitivity.get().max(0.01) * 10.0;
         let cycle = |v: u8, n: u8| ((v as i32 + d.signum()).rem_euclid(n as i32)) as u8;
         match i {
-            C_CLOCK => self.p.clock_src.store(cycle(self.p.clock_src.load(Ordering::Relaxed), 4), Ordering::Relaxed),
+            C_CLOCK => self.set_clock_src(cycle(self.p.clock_src.load(Ordering::Relaxed), 4)),
             C_PERIOD => {
                 let v = self.link.period.load(Ordering::Relaxed) as i32;
                 self.link.period.store((v + d * if v >= 200 { 10 } else { 2 }).clamp(20, 2000) as i16, Ordering::Relaxed);
@@ -1872,6 +1885,15 @@ impl KriaApp {
         self.publish_data();
     }
 
+    /// Picks the clock. Changing it stops Kria (it was on another transport); the device transport is
+    /// never started or stopped by the change.
+    fn set_clock_src(&self, src: u8) {
+        let src = src.min(3);
+        if self.p.clock_src.swap(src, Ordering::Relaxed) != src {
+            self.p.running.store(false, Ordering::Relaxed);
+        }
+    }
+
     fn is_running(&self) -> bool {
         if self.p.clock_src.load(Ordering::Relaxed) == C_DEVICE {
             self.p.clock.running()
@@ -1897,6 +1919,7 @@ impl PlayHost for KriaApp {
     fn kit_norm(&self, i: usize) -> Option<f32> {
         Some(match i {
             C_PERIOD => (self.link.period.load(Ordering::Relaxed) as f32 - 20.0) / 1980.0,
+            C_CLOCK => self.p.clock_src.load(Ordering::Relaxed).min(3) as f32 / 3.0,
             C_RELEASE => self.p.release.get(),
             C_LEVEL => self.p.level.get(),
             _ => return None,
@@ -1904,6 +1927,9 @@ impl PlayHost for KriaApp {
     }
     fn kit_stepped(&self, i: usize) -> bool {
         !matches!(i, C_PERIOD | C_RELEASE | C_LEVEL)
+    }
+    fn kit_steps(&self, i: usize) -> usize {
+        if i == C_CLOCK { CLOCKS.len() } else { 0 }
     }
     fn kit_pads_play(&self, _layer: u8) -> bool {
         false
@@ -1914,6 +1940,7 @@ impl PlayHost for KriaApp {
     fn kit_reset(&mut self, i: usize) {
         match i {
             C_PERIOD => self.link.period.store(120, Ordering::Relaxed),
+            C_CLOCK => self.set_clock_src(C_INTERNAL),
             C_BASE => self.p.base.store(36, Ordering::Relaxed),
             C_ROUTE => self.route.reset(),
             C_RELEASE => self.p.release.set(0.2),
@@ -1925,6 +1952,7 @@ impl PlayHost for KriaApp {
     fn kit_set_norm(&mut self, i: usize, v: f32) {
         match i {
             C_PERIOD => self.link.period.store((20.0 + v.clamp(0.0, 1.0) * 1980.0) as i16, Ordering::Relaxed),
+            C_CLOCK => self.set_clock_src((v.clamp(0.0, 1.0) * 3.0).round() as u8),
             C_RELEASE => self.p.release.set(v.clamp(0.0, 1.0)),
             C_LEVEL => self.p.level.set(v.clamp(0.0, 1.0)),
             _ => {}
@@ -2178,6 +2206,7 @@ impl App for KriaApp {
             internal: 0.0,
             clk_prev: false,
             was_running: false,
+            last_src: C_INTERNAL,
         }))
     }
 }
@@ -2396,6 +2425,8 @@ struct Processor {
     internal: f64,
     clk_prev: bool,
     was_running: bool,
+    /// The clock source last block: a switch re-primes the device-clock follower.
+    last_src: u8,
 }
 
 impl Processor {
@@ -2519,6 +2550,10 @@ impl AudioProcessor for Processor {
         self.seq.rate = rate;
         self.commands();
         let src = self.p.clock_src.load(Ordering::Relaxed);
+        if src != self.last_src {
+            self.last_src = src;
+            self.follower = StepFollower::default();
+        }
         let snap = self.p.clock.snap();
         let running = if src == C_DEVICE { snap.running } else { self.p.running.load(Ordering::Relaxed) };
         if running && !self.was_running {
@@ -2825,6 +2860,58 @@ mod tests {
         assert!(rms(&out) > 0.01, "{}", rms(&out));
         let v = a.view();
         assert!(v.pos[0][TR] < 8, "the demo's 8-step trigger loop");
+    }
+
+    fn plain() -> (KriaApp, Arc<Clock>) {
+        // as the registry builds it: a fresh Kria whose device transport is `clock`
+        let clock = Arc::new(Clock::new());
+        clock.set_bpm(120.0);
+        let mut a = KriaApp::with(&dir(), Arc::new(Link::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+        Arc::get_mut(&mut a.p).unwrap().clock = Arc::clone(&clock);
+        (a, clock)
+    }
+
+    #[test]
+    fn by_default_kria_is_not_dragged_along_by_the_device_transport() {
+        let (mut a, clock) = plain();
+        assert_eq!(a.text(C_CLOCK), ("Transport".to_string(), "Own".to_string()));
+        let mut p = a.audio_processor().unwrap();
+        clock.start(); // Loom / Studio / Tempo
+        assert!(rms(&play(&mut p, &clock, 200)) < 1e-6, "Kria stays silent");
+        assert!(clock.running() && !a.is_running());
+        clock.stop();
+        clock.end_block(480, 48_000.0);
+        a.toggle_running();
+        assert!(a.is_running() && !clock.running(), "its own play does not start the device clock");
+        assert!(rms(&play(&mut p, &clock, 200)) > 0.01, "the demo plays on Kria's own clock");
+        clock.start();
+        clock.end_block(480, 48_000.0);
+        clock.stop();
+        clock.end_block(480, 48_000.0);
+        assert!(a.is_running(), "the device stopping does not stop it");
+        a.toggle_running();
+        assert!(!a.is_running() && !clock.running());
+    }
+
+    #[test]
+    fn the_transport_row_is_a_pick_saved_with_the_copy_and_follow_joins_the_device() {
+        let (mut a, clock) = plain();
+        let shapes = crate::app::play_kit::setting_shapes_of(&a);
+        assert_eq!(shapes[C_CLOCK], crate::app::RowShape::choice(0, 4));
+        a.kit_edit(C_CLOCK, 1);
+        assert_eq!(a.text(C_CLOCK).1, "Follow");
+        let saved = a.instance_params();
+        assert_eq!(saved.iter().find(|p| p.label == "Transport").map(|p| p.value.as_str()), Some("Follow"));
+        let (mut copy, _) = plain();
+        copy.restore_params(&saved);
+        assert_eq!(copy.text(C_CLOCK).1, "Follow");
+        // joined: the device's play starts it, in time, and its play is the device's
+        let mut p = a.audio_processor().unwrap();
+        clock.start();
+        assert!(rms(&play(&mut p, &clock, 200)) > 0.01);
+        a.toggle_running();
+        play(&mut p, &clock, 2);
+        assert!(!clock.running());
     }
 
     #[test]

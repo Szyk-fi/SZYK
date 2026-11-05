@@ -193,3 +193,55 @@ mod named_pick_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod transport_row_tests {
+    use crate::app::RowShape;
+    use crate::modbus::ModBus;
+    use crate::registry::{manifest_contract_tests::test_context, Registry};
+    use std::sync::Arc;
+
+    /// Every app that lists a Transport row (Own / Follow) draws it as a pick of segments, defaults to Own, and the
+    /// apps that make sound from a pattern all have one. The row is also in the settings the patch page zooms into.
+    #[test]
+    fn every_transport_row_is_a_segment_pick_that_starts_on_own() {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests = crate::manifest::discover(dir);
+        let registry = Registry::new(test_context(Arc::new(ModBus::new())));
+        let mut apps = registry.build(&manifests);
+        let mut with_row = Vec::new();
+        for (m, (_, app)) in manifests.iter().zip(apps.iter_mut()) {
+            if m.id.starts_with("oc") { continue; }
+            app.on_enter();
+            for _ in 0..3 { app.tick(&crate::app::Input::default()); }
+            let mut seen = false;
+            // the full-width menu, and the zoomed settings
+            let rows = app.slint_rows();
+            let shapes = app.slint_row_shapes();
+            for ((label, value, group), shape) in rows.iter().zip(&shapes) {
+                if !group && label.trim() == crate::clock::TRANSPORT_LABEL {
+                    seen = true;
+                    assert!(matches!(shape, RowShape::Choice(_, n) if *n >= 2), "{}: Transport={value} is drawn {shape:?}", m.id);
+                    assert_eq!(value, "Own", "{}: a new app starts on Own", m.id);
+                }
+            }
+            let settings = app.instrument_settings();
+            let setting_shapes = app.setting_shapes();
+            if settings.len() == setting_shapes.len() {
+                for (s, shape) in settings.iter().zip(&setting_shapes) {
+                    if s.label.trim() == crate::clock::TRANSPORT_LABEL {
+                        seen = true;
+                        assert!(matches!(shape, RowShape::Choice(_, n) if *n >= 2), "{}: setting Transport={} is drawn {shape:?}", m.id, s.value);
+                        assert_eq!(s.value, "Own", "{}", m.id);
+                    }
+                }
+            }
+            if seen { with_row.push(m.id.clone()); }
+            app.on_exit();
+        }
+        // (Kria and Skins are not registered apps; Rev2 lists it on its Performance page: their own tests cover them)
+        for id in ["ledger", "orca", "analog_drums"] {
+            assert!(with_row.iter().any(|w| w.contains(id)), "{id} has no Transport row (apps with one: {with_row:?})");
+        }
+    }
+}

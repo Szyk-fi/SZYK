@@ -35,7 +35,7 @@ Left to right:
 | Control | What it does |
 |---|---|
 | **SESSION CLIP MIXER ARRANGE FILE** | the five views (the lit one is the current view) |
-| **PLAY / STOP** | starts or stops the shared clock. Shows STOP while running |
+| **PLAY / STOP** | starts or stops the shared clock. Shows STOP while running. Other apps play with it only if their **Transport** setting is *Follow* (Ledger, Orca, Kria, Skins, Analog Drums and Rev2 start on *Own* and are not started by Studio) |
 | **REC** (red) | records what you launch and stop into the arrangement (section 5.4). Stopping the transport also ends it |
 | **OVR** (red) | overdubs into the clips that are playing on armed tracks (section 6.4) |
 | **-**  **number**  **+** | tempo down 1 BPM, the tempo, tempo up 1 BPM. Tap the number four or more times in rhythm to **tap tempo** (a gap over 2 s starts again; the last 6 taps are averaged). 30 to 300 BPM |
@@ -67,6 +67,7 @@ bars) or `rec free`, `COUNT-IN` while counting in, and `(commands dropped)` if t
   Studio's own output (the app **Studio** in the Mixer).
 - **Returns.** Every track has two sends: **A = reverb**, **B = tempo-synced ping-pong delay**.
 - **Arrangement.** A timeline per track, made of copies of clips. It is a separate thing from the session grid.
+- **Transport.** Studio is a transport master: PLAY starts the device clock, and apps whose Transport is *Follow*, the Looper and ARP keep time with it. A pattern player on *Own* (the default for Ledger, Orca, Kria, Skins and Analog Drums) does not start with Studio and does not stop with it; start it in its own app, or set it to Follow. Starting an Own app never starts or stops the Studio.
 
 ## 4. Controls
 

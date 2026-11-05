@@ -1,6 +1,26 @@
-//! The shared transport: one tempo and one beat position that every
-//! sequencer, looper and arpeggiator can follow, so pressing play in
-//! Session also starts Skins' pattern and the Looper's loops, in time.
+//! The shared transport: one tempo and one beat position that sequencers,
+//! loopers and arpeggiators CAN follow, so that pressing play in Studio also
+//! starts the pattern of every app that has chosen to follow, in time.
+//!
+//! Who follows (the rule, see `TransportMode` and `Transport` at the end):
+//!
+//! * Masters -- Studio, Loom, Tempo -- drive the shared clock: their play
+//!   button starts and stops it. They never start another app's pattern.
+//! * Pattern players (Ledger, Orca, Kria, Skins, Analog Drums, Rev2's
+//!   sequencer) have a "Transport" row, **Own** by default. An Own app plays
+//!   only when it is started in that app, on its own run state and tempo
+//!   (a private clock, or its own scheduler); it never reads the shared run
+//!   state and never starts or stops the shared clock. **Follow** joins the
+//!   shared clock as before: it plays while the clock runs, takes the device
+//!   tempo, and the app's own play button starts/stops the shared clock.
+//!   The only things that start or stop the shared clock are a master's play,
+//!   a Follow app's play, an external MIDI Start/Stop (when the source is
+//!   MIDI in) and the Looper closing a first loop. Changing the row stops
+//!   that app and leaves the shared clock alone. Own apps do not follow
+//!   external MIDI clock either (Follow does).
+//! * Phase followers -- ARP, the Looper, the Keyboard's arpeggiator -- keep
+//!   reading the shared clock so loops and arpeggios stay in time; they only
+//!   sound while armed or while keys are held and never start it.
 //!
 //! How it stays sample-locked without any app talking to another: the
 //! mix engine (`audio::MixBus::process`) calls `end_block` once after
@@ -359,9 +379,247 @@ impl StepFollower {
     }
 }
 
+// ------------------------------------------------------------ per-app transport
+
+/// The label of the pick row every pattern-playing app lists (Own / Follow).
+pub const TRANSPORT_LABEL: &str = "Transport";
+/// Its two items, in order: the segment row's items, and the saved position (0 = Own, 1 = Follow).
+pub const TRANSPORT_ITEMS: [&str; 2] = ["Own", "Follow"];
+/// The row's declared range (`app::place_picks`), for apps that draw their own list.
+pub const TRANSPORT_PICK: crate::app::Range = crate::app::Range::pick(TRANSPORT_LABEL, &TRANSPORT_ITEMS);
+
+/// How one app relates to the shared device transport.
+///
+/// * **Own** (the default of every sequencer, tracker and drum machine): the app plays only when it is
+///   started in that app, on its own run state and tempo. It never reads the shared transport's run state
+///   and never starts or stops it, so pressing play in Studio, Loom, Tempo or another app does not make it
+///   play, and starting it does not make anything else play.
+/// * **Follow**: the app joins the device transport as before: it plays while the shared clock runs, in
+///   sample-exact time with every other follower, takes the device tempo, and its own play button starts
+///   and stops the shared clock.
+///
+/// The masters (Studio, Loom, Tempo) always drive the shared clock; the phase followers that only sound
+/// while you hold or arm them (ARP, Looper, Keyboard's arpeggiator) keep following and never start it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum TransportMode {
+    #[default]
+    Own,
+    Follow,
+}
+
+impl TransportMode {
+    pub fn label(self) -> &'static str {
+        TRANSPORT_ITEMS[self.index()]
+    }
+    pub fn index(self) -> usize {
+        (self == TransportMode::Follow) as usize
+    }
+    /// The saved/shown position: 0 = Own, 1 = Follow.
+    pub fn norm(self) -> f32 {
+        self.index() as f32
+    }
+    pub fn from_norm(v: f32) -> Self {
+        if v.is_finite() && v >= 0.5 {
+            TransportMode::Follow
+        } else {
+            TransportMode::Own
+        }
+    }
+    /// A row step: right goes to Follow, left to Own, zero toggles.
+    pub fn stepped(self, delta: i32) -> Self {
+        match delta.signum() {
+            1 => TransportMode::Follow,
+            -1 => TransportMode::Own,
+            _ => match self {
+                TransportMode::Own => TransportMode::Follow,
+                TransportMode::Follow => TransportMode::Own,
+            },
+        }
+    }
+    pub fn from_label(s: &str) -> Option<Self> {
+        TRANSPORT_ITEMS.iter().position(|n| n.eq_ignore_ascii_case(s.trim())).map(|i| if i == 1 { TransportMode::Follow } else { TransportMode::Own })
+    }
+}
+
+/// An app's transport: the shared clock, a private clock of its own, and the mode that picks one.
+/// Every method answers from the *active* clock, so an app written against `Clock` swaps its
+/// `Arc<Clock>` for this and keeps its call sites.
+///
+/// The private clock has no external sync and is advanced by the app itself: its audio processor
+/// calls [`Transport::end_block`] once at the end of each block (the mix engine does this for the
+/// shared clock), which also applies the app's own start/stop requests at the block boundary.
+pub struct Transport {
+    shared: Arc<Clock>,
+    own: Clock,
+    follow: AtomicBool,
+}
+
+impl Transport {
+    /// Own by default, with the device tempo as the starting tempo.
+    pub fn new(shared: Arc<Clock>) -> Self {
+        let own = Clock::new();
+        own.set_bpm(shared.bpm());
+        Transport { shared, own, follow: AtomicBool::new(false) }
+    }
+    /// The device's transport (`Clock::shared()`), Own.
+    pub fn device() -> Self {
+        Self::new(Clock::shared())
+    }
+    /// Builder: starts in `mode`.
+    pub fn with_mode(self, mode: TransportMode) -> Self {
+        self.follow.store(mode == TransportMode::Follow, Ordering::Relaxed);
+        self
+    }
+    /// Builder: this transport's shared clock is `shared` (tests), and the app follows it.
+    pub fn following(mut self, shared: Arc<Clock>) -> Self {
+        self.own.set_bpm(shared.bpm());
+        self.shared = shared;
+        self.follow.store(true, Ordering::Relaxed);
+        self
+    }
+    pub fn mode(&self) -> TransportMode {
+        if self.follow.load(Ordering::Relaxed) {
+            TransportMode::Follow
+        } else {
+            TransportMode::Own
+        }
+    }
+    pub fn follows(&self) -> bool {
+        self.follow.load(Ordering::Relaxed)
+    }
+    /// Switches mode. To Follow: the app takes what the device transport is doing (it plays if that runs).
+    /// To Own: the app takes the device tempo as its own, and stops (the device transport is left as it is).
+    pub fn set_mode(&self, mode: TransportMode) {
+        if mode == self.mode() {
+            return;
+        }
+        match mode {
+            TransportMode::Follow => {
+                self.own.stop();
+                self.follow.store(true, Ordering::Relaxed);
+            }
+            TransportMode::Own => {
+                self.own.set_bpm(self.shared.bpm());
+                self.own.stop();
+                self.follow.store(false, Ordering::Relaxed);
+            }
+        }
+    }
+    /// The clock this app is on right now.
+    pub fn active(&self) -> &Clock {
+        if self.follows() {
+            &self.shared
+        } else {
+            &self.own
+        }
+    }
+    /// The device's transport, whatever the mode (for tests and status lines).
+    pub fn device_clock(&self) -> &Arc<Clock> {
+        &self.shared
+    }
+    pub fn snap(&self) -> Snap {
+        self.active().snap()
+    }
+    pub fn bpm(&self) -> f32 {
+        self.active().bpm()
+    }
+    pub fn set_bpm(&self, bpm: f32) {
+        self.active().set_bpm(bpm)
+    }
+    pub fn running(&self) -> bool {
+        self.active().running()
+    }
+    pub fn start(&self) {
+        self.active().start()
+    }
+    pub fn stop(&self) {
+        self.active().stop()
+    }
+    pub fn resume(&self) {
+        self.active().resume()
+    }
+    pub fn toggle(&self) {
+        self.active().toggle()
+    }
+    pub fn bar_beats(&self) -> f64 {
+        self.shared.bar_beats()
+    }
+    /// Call once at the end of every audio block of the app: advances the private clock (a no-op while
+    /// following, where the mix engine advances the shared one).
+    pub fn end_block(&self, frames: usize, sr: f32) {
+        if !self.follows() {
+            self.own.end_block(frames, sr);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_own_transport_neither_starts_nor_stops_the_device_clock_and_is_not_dragged_by_it() {
+        let dev = Arc::new(Clock::new());
+        dev.set_bpm(100.0);
+        let t = Transport::new(Arc::clone(&dev));
+        assert_eq!(t.mode(), TransportMode::Own, "Own is the default");
+        assert_eq!(t.bpm(), 100.0, "it starts on the device tempo");
+        // someone else presses play on the device: the Own app does not run
+        dev.start();
+        dev.end_block(256, 48_000.0);
+        t.end_block(256, 48_000.0);
+        assert!(dev.snap().running && !t.snap().running && !t.running());
+        // starting the Own app leaves the device clock exactly as it was, and tempo is its own
+        t.set_bpm(140.0);
+        t.start();
+        assert!(t.running() && dev.running());
+        dev.stop();
+        dev.end_block(256, 48_000.0);
+        t.end_block(256, 48_000.0);
+        assert!(t.snap().running, "stopping the device does not stop an Own app");
+        assert_eq!(dev.bpm(), 100.0);
+        t.stop();
+        t.end_block(256, 48_000.0);
+        assert!(!t.snap().running && !dev.snap().running);
+        // an Own app that starts while the device is stopped does not start it
+        t.start();
+        t.end_block(256, 48_000.0);
+        assert!(t.snap().running && !dev.running());
+    }
+
+    #[test]
+    fn a_following_transport_is_the_device_clock() {
+        let dev = Arc::new(Clock::new());
+        let t = Transport::new(Arc::clone(&dev)).with_mode(TransportMode::Follow);
+        t.start();
+        assert!(dev.running(), "a Follow app's play starts the device clock");
+        dev.end_block(512, 48_000.0);
+        t.end_block(512, 48_000.0);
+        assert!(t.snap().running && t.snap().epoch == dev.snap().epoch);
+        t.set_bpm(90.0);
+        assert_eq!(dev.bpm(), 90.0, "and its tempo is the device's");
+        t.stop();
+        dev.end_block(512, 48_000.0);
+        assert!(!dev.snap().running);
+    }
+
+    #[test]
+    fn switching_mode_keeps_the_device_clock_alone() {
+        let dev = Arc::new(Clock::new());
+        let t = Transport::new(Arc::clone(&dev));
+        dev.start();
+        dev.end_block(64, 48_000.0);
+        t.set_mode(TransportMode::Follow);
+        assert!(t.running(), "joining takes the device state");
+        t.set_mode(TransportMode::Own);
+        t.end_block(64, 48_000.0);
+        assert!(!t.running(), "leaving stops this app");
+        assert!(dev.snap().running, "and never the device clock");
+        assert_eq!(TransportMode::from_norm(0.9), TransportMode::Follow);
+        assert_eq!(TransportMode::from_norm(0.0), TransportMode::Own);
+        assert_eq!(TransportMode::Own.stepped(0), TransportMode::Follow);
+        assert_eq!(TransportMode::from_label("follow"), Some(TransportMode::Follow));
+    }
 
     #[test]
     fn requests_apply_at_the_block_boundary_and_time_advances_at_tempo() {

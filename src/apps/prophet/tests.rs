@@ -727,3 +727,23 @@ fn the_module_jacks_transpose_gate_and_scale_the_voices() {
     let held = energy(&go(&mut a, &b, None, &[("Rev2: Trig", 1.0)]));
     assert!(held > base_e * 0.1, "{held} vs {base_e}");
 }
+
+#[test]
+fn the_transport_row_defaults_to_own_is_a_pick_and_is_saved_with_a_copy() {
+    let mut a = app();
+    assert!(!a.state.follow_clock, "the sequencer and arpeggiator run when started here");
+    a.section = 15;
+    let rows = a.slint_rows();
+    let i = rows.iter().position(|r| r.0 == "Transport").expect("a Transport row");
+    assert_eq!(rows[i].1, "Own");
+    assert_eq!(a.slint_row_shapes()[i], crate::app::RowShape::choice(0, 2));
+    a.state.follow_clock = true;
+    assert_eq!(a.slint_rows()[i].1, "Follow");
+    assert_eq!(a.slint_row_shapes()[i], crate::app::RowShape::choice(1, 2));
+    let saved = a.instance_params();
+    let mut copy = app();
+    copy.restore_params(&saved);
+    assert!(copy.state.follow_clock, "a copy comes back as saved");
+    copy.restore_params(&app().instance_params());
+    assert!(!copy.state.follow_clock);
+}

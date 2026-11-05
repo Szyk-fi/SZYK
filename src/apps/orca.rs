@@ -36,7 +36,7 @@ use crate::{
     app::{App, Input, SlintExtra},
     audio::AudioProcessor,
     audio_bus::AudioBus,
-    clock::Clock,
+    clock::{Clock, Transport, TransportMode},
     display::FrameBuffer,
     mixer_bus::MixerBus,
     modbus::ModBus,
@@ -236,7 +236,8 @@ const C_WAVE: usize = 3;
 const C_RELEASE: usize = 4;
 const C_LEVEL: usize = 5;
 const C_SAVE: usize = 6;
-const N_CONTROLS: usize = 7;
+const C_TRANSPORT: usize = 7;
+const N_CONTROLS: usize = 8;
 
 const WAVES: [&str; 4] = ["Sine", "Triangle", "Saw", "Square"];
 
@@ -266,7 +267,8 @@ struct Shared {
     /// Notes played by the last tick, newest last, as MIDI numbers (display).
     recent: AtomicU64,
     notes_played: AtomicU32,
-    clock: Arc<Clock>,
+    /// Own (the default): Orca's own run state and tempo, started here; Follow: the device transport.
+    clock: Transport,
 }
 
 pub struct OrcaApp {
@@ -312,7 +314,7 @@ impl OrcaApp {
                 output,
                 recent: AtomicU64::new(0),
                 notes_played: AtomicU32::new(0),
-                clock: Clock::shared(),
+                clock: Transport::device(),
             }),
             list: ParamList::new(),
             nav,
@@ -335,9 +337,17 @@ impl OrcaApp {
         app
     }
 
-    /// Follows `clock` instead of the process-wide transport (tests).
+    /// Sits on `clock` as its device transport but stays Own (the default): for tests with several apps on one
+    /// transport.
+    #[cfg(test)]
+    pub fn on_device(mut self, clock: Arc<Clock>) -> Self {
+        Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Orca's state").clock = Transport::new(clock);
+        self
+    }
+
+    /// Follows `clock` (Transport = Follow) instead of the process-wide transport (tests).
     pub fn following(mut self, clock: Arc<Clock>) -> Self {
-        Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Orca's state").clock = clock;
+        Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Orca's state").clock = Transport::new(clock).with_mode(TransportMode::Follow);
         self
     }
 
@@ -452,6 +462,7 @@ impl OrcaApp {
             C_PATTERN => ("Pattern".into(), format!("{} {}/{}", self.patterns.get(self.pattern).map_or("?", |p| p.0.as_str()), self.pattern + 1, self.patterns.len())),
             C_BPM => ("BPM".into(), format!("{:.0}", self.bpm())),
             C_ROUTE => ("Plays".into(), self.route.label()),
+            C_TRANSPORT => (crate::clock::TRANSPORT_LABEL.into(), self.p.clock.mode().label().into()),
             C_WAVE => ("Voice".into(), WAVES[self.p.wave.load(Ordering::Relaxed).min(3)].into()),
             C_RELEASE => ("Release".into(), format!("{:.0} ms", release_ms(self.p.release.get()))),
             C_LEVEL => ("Level".into(), format!("{:.0}%", self.p.level.get() * 100.0)),
@@ -506,13 +517,17 @@ impl PlayHost for OrcaApp {
             C_PATTERN => if self.patterns.len() > 1 { self.pattern as f32 / (self.patterns.len() - 1) as f32 } else { 0.0 },
             C_BPM => (self.bpm() - 30.0) / 270.0,
             C_WAVE => self.p.wave.load(Ordering::Relaxed) as f32 / 3.0,
+            C_TRANSPORT => self.p.clock.mode().norm(),
             C_RELEASE => self.p.release.get(),
             C_LEVEL => self.p.level.get(),
             _ => return None,
         })
     }
     fn kit_stepped(&self, i: usize) -> bool {
-        matches!(i, C_PATTERN | C_ROUTE | C_WAVE | C_SAVE)
+        matches!(i, C_PATTERN | C_ROUTE | C_WAVE | C_SAVE | C_TRANSPORT)
+    }
+    fn kit_steps(&self, i: usize) -> usize {
+        if i == C_TRANSPORT { 2 } else { 0 }
     }
     fn kit_pads_play(&self, _layer: u8) -> bool {
         false
@@ -535,6 +550,7 @@ impl PlayHost for OrcaApp {
                     self.save();
                 }
             }
+            C_TRANSPORT => self.p.clock.set_mode(self.p.clock.mode().stepped(delta)),
             _ => self.edit_continuous(i, delta),
         }
     }
@@ -543,6 +559,7 @@ impl PlayHost for OrcaApp {
             C_BPM => self.p.clock.set_bpm(120.0),
             C_ROUTE => self.route.reset(),
             C_WAVE => self.p.wave.store(1, Ordering::Relaxed),
+            C_TRANSPORT => self.p.clock.set_mode(TransportMode::Own),
             C_RELEASE => self.p.release.set(0.35),
             C_LEVEL => self.p.level.set(0.7),
             _ => {}
@@ -561,6 +578,7 @@ impl PlayHost for OrcaApp {
             }
             C_BPM => self.p.clock.set_bpm(30.0 + v * 270.0),
             C_WAVE => self.p.wave.store((v * 3.0).round() as usize, Ordering::Relaxed),
+            C_TRANSPORT => self.p.clock.set_mode(TransportMode::from_norm(v)),
             C_RELEASE => self.p.release.set(v),
             C_LEVEL => self.p.level.set(v),
             _ => {}
@@ -714,6 +732,7 @@ impl App for OrcaApp {
             "BPM" => Some(RowShape::slider(self.bpm(), 30.0, 300.0)),
             "Release" => Some(RowShape::Slider(self.p.release.get().clamp(0.0, 1.0))),
             "Voice" => Some(RowShape::choice(self.p.wave.load(Ordering::Relaxed).min(3), 4)),
+            "Transport" => Some(RowShape::choice(self.p.clock.mode().index(), 2)),
             _ => None,
         });
         crate::app::place_route_shapes(&mut shapes, &rows, &self.route.labelled_shapes());
@@ -740,6 +759,7 @@ impl App for OrcaApp {
             next_beat: 0.0,
             epoch: u64::MAX,
             was_running: false,
+            was_follow: false,
             mono: [None; 16],
         }))
     }
@@ -901,6 +921,8 @@ struct Processor {
     next_beat: f64,
     epoch: u64,
     was_running: bool,
+    /// The transport mode last block: a switch re-syncs the grid to the other clock.
+    was_follow: bool,
     /// The mono note sounding on each channel.
     mono: [Option<u8>; 16],
 }
@@ -977,6 +999,12 @@ impl AudioProcessor for Processor {
         }
         let frames = out.len() / channels;
         let mut dirty = self.apply_edits();
+        let follow = self.p.clock.follows();
+        if follow != self.was_follow {
+            // the other clock has its own beat and epochs: start over from it
+            self.was_follow = follow;
+            self.epoch = u64::MAX;
+        }
         let snap = self.p.clock.snap();
         let running = snap.running;
         if running && (!self.was_running || snap.epoch != self.epoch) {
@@ -1050,13 +1078,15 @@ impl AudioProcessor for Processor {
         if dirty {
             self.publish();
         }
+        // Orca's own clock moves on one block (a Follow Orca rides the mix engine's shared one)
+        self.p.clock.end_block(frames, rate);
     }
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     let modbus: Arc<ModBus> = ctx.get();
     let plan = crate::note_bus::NoteCvPlan::declare(&modbus, "orca", APP_NAME);
-    Box::new(OrcaApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).following(Clock::shared()).with_notes(ctx.try_get()).with_cv(plan))
+    Box::new(OrcaApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).with_notes(ctx.try_get()).with_cv(plan))
 }
 
 #[cfg(test)]
@@ -1227,6 +1257,74 @@ mod tests {
         a.toggle_running();
         let after = run(&mut p, &clock, 60);
         assert!(rms(&after[after.len() - 4800..]) < 0.001, "stopping releases the notes");
+    }
+
+    fn own_app(dir: &Path) -> OrcaApp {
+        OrcaApp::with_dir(dir, Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))
+    }
+
+    #[test]
+    fn by_default_orca_plays_only_when_started_in_orca_and_never_touches_the_device_clock() {
+        let dir = dir_with(&[("p.orca", ".8D1\n...:05A.4\n")]);
+        let mut a = own_app(&dir);
+        assert_eq!(a.text(C_TRANSPORT), ("Transport".to_string(), "Own".to_string()));
+        let device = Arc::clone(a.p.clock.device_clock());
+        a.p.wave.store(0, Ordering::Relaxed);
+        a.p.release.set(0.0);
+        let mut p = a.audio_processor().unwrap();
+        // the device transport runs (Studio / Loom / Tempo): Orca stays quiet
+        device.start();
+        assert!(rms(&run(&mut p, &device, 80)) < 1e-6);
+        assert!(device.running() && !a.running().unwrap());
+        // starting Orca here: it plays on its own clock; the device clock is neither started nor stopped
+        device.stop();
+        device.end_block(512, 48_000.0);
+        a.toggle_running();
+        let out = run(&mut p, &device, 80);
+        assert!(rms(&out) > 0.02, "it plays on its own ({})", rms(&out));
+        assert!(!device.running(), "starting Orca did not start the device");
+        let tick = a.p.view.lock().unwrap().tick;
+        assert!((5..=8).contains(&tick), "own tempo = the device tempo it was built with (120): {tick}");
+        // the device starting and stopping does not touch it
+        device.start();
+        run(&mut p, &device, 4);
+        device.stop();
+        run(&mut p, &device, 4);
+        assert!(a.running().unwrap());
+        a.toggle_running();
+        let after = run(&mut p, &device, 60);
+        assert!(rms(&after[after.len() - 4800..]) < 0.001);
+        assert!(!device.running());
+    }
+
+    #[test]
+    fn orcas_transport_row_is_a_two_segment_pick_saved_with_the_copy_and_follow_joins_in_time() {
+        let dir = dir_with(&[("p.orca", ".8D1\n...:05A.4\n")]);
+        let mut a = own_app(&dir);
+        assert_eq!(crate::app::play_kit::setting_shapes_of(&a)[C_TRANSPORT], crate::app::RowShape::choice(0, 2));
+        assert!(a.slint_row_shapes().contains(&crate::app::RowShape::choice(0, 2)));
+        a.kit_edit(C_TRANSPORT, 1);
+        assert!(a.p.clock.follows());
+        let saved = a.instance_params();
+        assert_eq!(saved.iter().find(|p| p.label == "Transport").and_then(|p| p.norm), Some(1.0));
+        let mut copy = own_app(&dir);
+        copy.restore_params(&saved);
+        assert!(copy.p.clock.follows(), "restored as saved");
+        // Follow: the device's play starts it, and its play is the device's
+        let device = Arc::clone(a.p.clock.device_clock());
+        a.p.wave.store(0, Ordering::Relaxed);
+        let mut p = a.audio_processor().unwrap();
+        device.start();
+        assert!(rms(&run(&mut p, &device, 80)) > 0.02, "a Follow Orca plays with the device");
+        a.toggle_running();
+        run(&mut p, &device, 2);
+        assert!(!device.running(), "and its play button stops the device");
+        // back to Own: stopped, device untouched
+        device.start();
+        run(&mut p, &device, 2);
+        a.kit_edit(C_TRANSPORT, -1);
+        run(&mut p, &device, 2);
+        assert!(device.running() && !a.running().unwrap());
     }
 
     #[test]

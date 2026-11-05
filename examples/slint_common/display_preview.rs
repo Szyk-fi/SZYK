@@ -203,7 +203,7 @@ fn verify_drums(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: 
     let seen = Rc::new(RefCell::new(Vec::<(f32, f32)>::new()));
     let (a2, s2) = (Rc::clone(&app), Rc::clone(&seen));
     ui.on_screen_touched(move |x, y| { s2.borrow_mut().push((x, y)); a2.borrow_mut().pointer(x, y); });
-    clock.start();
+    app.borrow().clock.start(); // Analog Drums is Own by default: its PLAY is its own transport
     run(40, &mut proc);
     for (name, v) in [("seq", View::Seq), ("sound", View::Sound), ("pattern", View::Pattern), ("kit", View::Kit), ("locks", View::Locks)] {
         app.borrow_mut().view = v;
@@ -240,9 +240,9 @@ fn verify_drums(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: 
     tap_id(Id::Tab(View::Seq));
     assert_eq!(app.borrow().view, View::Seq);
     tap_id(Id::Play);
-    assert!(!clock.running(), "PLAY stops a running clock");
+    assert!(!app.borrow().clock.running(), "PLAY stops a running clock");
     tap_id(Id::Play);
-    assert!(clock.running(), "and starts it again");
+    assert!(app.borrow().clock.running(), "and starts it again");
     // A step tap, then a drag across a row paints it.
     let sh = app.borrow().sh.clone();
     tap_id(Id::Step(1, 6));
