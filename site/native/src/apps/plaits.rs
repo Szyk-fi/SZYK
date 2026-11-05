@@ -463,7 +463,7 @@ struct Params {
 
 impl Params {
     fn new(default_roll_height: i32, modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Fount", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Spring", modbus);
         Self {
             engine: AtomicU32::new(8), // start on "Virtual Analog"
             harmonics: AtomicF32::new(0.5),
@@ -502,11 +502,11 @@ impl Params {
             peak_db: AtomicF32::new(MIN_DB),
             rms_db: AtomicF32::new(MIN_DB),
             detected_note: AtomicI32::new(NO_PITCH),
-            ext_harmonics: modbus.register("Fount: Harmonics"),
-            ext_timbre: modbus.register("Fount: Timbre"),
-            ext_morph: modbus.register("Fount: Morph"),
-            ext_decay: modbus.register("Fount: Decay"),
-            bus_out: audio_bus.register("Fount"),
+            ext_harmonics: modbus.register("Spring: Harmonics"),
+            ext_timbre: modbus.register("Spring: Timbre"),
+            ext_morph: modbus.register("Spring: Morph"),
+            ext_decay: modbus.register("Spring: Decay"),
+            bus_out: audio_bus.register("Spring"),
             mix_level,
             ext_mix_level,
             arp: Arpeggiator::new(),
@@ -1876,7 +1876,7 @@ impl App for PlaitsApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, PLAITS_TITLE);
-        Text::new("Fount", Point::new(16, 30), title).draw(fb).ok();
+        Text::new("Spring", Point::new(16, 30), title).draw(fb).ok();
 
         let accent = MonoTextStyle::new(&SPLEEN_8X16, PLAITS_ACCENT);
         let small_dim = MonoTextStyle::new(&SPLEEN_6X12, PLAITS_DIM);
@@ -2666,7 +2666,7 @@ mod tests {
         let mut keys = crate::app::MidiKeys::default();
         keys.0[67] = 40;
         a.tick(&Input { midi_keys: keys, ..Default::default() });
-        assert_eq!(a.params.note.get(), 67.0, "MIDI note numbers map 1:1 onto Fount' note units");
+        assert_eq!(a.params.note.get(), 67.0, "MIDI note numbers map 1:1 onto Spring' note units");
         let soft = a.params.level.get();
         assert!((soft - (0.35 + 0.65 * 40.0 / 127.0)).abs() < 1e-4);
         let soft_peak = render(&mut proc, 30);

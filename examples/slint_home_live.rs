@@ -7106,7 +7106,7 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
 }
 
 fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
-    ui.global::<ShowcaseStyle>().set_enabled(matches!(ui.get_active_app_name().as_str(),"Mote"|"Anemone"|"Wisp"|"Sinkhole"|"Chop"|"Chordsmith"|"Hail"|"Constellation"|"Fjord"|"Dream"|"Nebula"|"Burrow"|"Outcrop"|"Outcrop 2"|"Outcrop 3"|"Outcrop 4"|"Orbit"|"Fount"|"Pulsar"|"Radio"|"Scope"|"Sorter"|"Timbre Map"|"Rune"|"Oxbow"|"Vector Filter"|"Vistas"|"Voltage"));
+    ui.global::<ShowcaseStyle>().set_enabled(matches!(ui.get_active_app_name().as_str(),"Mote"|"Anemone"|"Wisp"|"Sinkhole"|"Chop"|"Chordsmith"|"Hail"|"Constellation"|"Fjord"|"Dream"|"Nebula"|"Burrow"|"Outcrop"|"Outcrop 2"|"Outcrop 3"|"Outcrop 4"|"Orbit"|"Spring"|"Pulsar"|"Radio"|"Scope"|"Sorter"|"Timbre Map"|"Rune"|"Oxbow"|"Vector Filter"|"Vistas"|"Voltage"));
             match extra {
                 app::SlintExtra::Studio(s)=>{
                     ui.set_active_kind(46);ui.set_studio_kind(s.kind);ui.set_studio_title(s.title.into());ui.set_studio_subtitle(s.subtitle.into());ui.set_studio_detail(s.detail.into());

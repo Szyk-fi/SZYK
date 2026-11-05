@@ -978,7 +978,7 @@ mod tests {
     fn a_source_plays_a_declared_instrument_and_releases_on_reroute() {
         let bus = NoteBus::new();
         let a = bus.declare_instrument("voltage", "Voltage").unwrap();
-        let b = bus.declare_instrument("plaits", "Fount").unwrap();
+        let b = bus.declare_instrument("plaits", "Spring").unwrap();
         let mut out = bus.register_source("Anemone");
         assert!(out.internal(), "sources start on their own sound");
         out.set_route(a);

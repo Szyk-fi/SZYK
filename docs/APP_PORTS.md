@@ -684,23 +684,6 @@ No ports (a screen-only app).
 | in | Fjord: Pressure | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Fjord | audio | works | audible in the audit |
 
-### Fount
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Fount: Harmonics | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Fount: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Fount: Morph | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Fount: Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Fount: LPG Colour | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Fount: Model | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Fount: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Fount: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Fount: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Fount: Level | level | works | measured: driving it changes the sound |
-| out | audio Fount | audio | works | audible in the audit |
-
 ### Hearth
 
 | dir | port | kind | status | note |
@@ -843,6 +826,23 @@ No ports (a screen-only app).
 | out | Slicer: Bank 1–8 Gate (8) | gate/trig | unverified | declared; did not move in the generic scenario |
 | out | Slicer: V/Oct Out | V/Oct | unverified | declared; did not move in the generic scenario |
 | out | Slicer: Env Out | CV | unverified | declared; did not move in the generic scenario |
+
+### Spring
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Spring: Harmonics | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spring: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spring: Morph | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spring: Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spring: LPG Colour | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spring: Model | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spring: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spring: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Spring: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Spring: Level | level | works | measured: driving it changes the sound |
+| out | audio Spring | audio | works | audible in the audit |
 
 ### Swarm
 

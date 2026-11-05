@@ -251,8 +251,8 @@ pub mod instance {
         use super::*;
         #[test]
         fn rename_covers_the_ports_the_mixer_dial_and_is_idempotent() {
-            let b = vec![("Fount".to_string(), "Fount 2".to_string())];
-            for (from, to) in [("Fount", "Fount 2"), ("Fount: V/Oct", "Fount 2: V/Oct"), ("Mixer: Fount Level", "Mixer: Fount 2 Level"), ("Fount (Aux)", "Fount 2 (Aux)"), ("Hardware input", "Hardware input"), ("Plaitsy", "Plaitsy")] {
+            let b = vec![("Spring".to_string(), "Spring 2".to_string())];
+            for (from, to) in [("Spring", "Spring 2"), ("Spring: V/Oct", "Spring 2: V/Oct"), ("Mixer: Spring Level", "Mixer: Spring 2 Level"), ("Spring (Aux)", "Spring 2 (Aux)"), ("Hardware input", "Hardware input"), ("Plaitsy", "Plaitsy")] {
                 assert_eq!(rename_with(&b, from), to);
                 assert_eq!(rename_with(&b, to), to, "renaming twice changes nothing");
             }

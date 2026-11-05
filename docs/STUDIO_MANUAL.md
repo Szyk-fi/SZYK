@@ -46,7 +46,7 @@ Left to right:
 
 ### The status line (bottom of every view)
 
-Left: the last message ("Recording Fount at the next bar", "Unsaved changes. Tap again to discard them,
+Left: the last message ("Recording Spring at the next bar", "Unsaved changes. Tap again to discard them,
 or SAVE first"). Right: the play position as `bar.beat`, the time signature, `rec Nb` (the record length in
 bars) or `rec free`, `COUNT-IN` while counting in, and `(commands dropped)` if the engine ever missed a command
 (it should not appear).
@@ -61,7 +61,7 @@ bars) or `rec free`, `COUNT-IN` while counting in, and `(commands dropped)` if t
 - **Scene.** A row of slots. Launching a scene launches every clip in it.
 - **Launch quantize.** A clip starts exactly on the next grid line (sample accurate). NONE starts it at once.
   Each clip can override the global setting (CLIP view, the button next to LOOP).
-- **Note track.** Makes no sound itself. It sends notes to an instrument app (Fount, Cove, ...) chosen with
+- **Note track.** Makes no sound itself. It sends notes to an instrument app (Spring, Cove, ...) chosen with
   PLAYS INTO. The instrument's own sound reaches the Mixer, not the Studio.
 - **Audio track.** Records another app's audio output for a number of bars, then loops it. It plays through the
   Studio's own output (the app **Studio** in the Mixer).

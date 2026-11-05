@@ -125,7 +125,7 @@ way.
 
 | App | What it does |
 |---|---|
-| **Fount** | Fount voice (ported DSP, not an approximation) — all 24 engines of the Eurorack module's 1.2 firmware, with a play view built around the whole device (see §3.1). It plays like a normal synth by default: **Poly** voices (a chord is about as loud as one note) and an **Envelope** row set to **Synth**, so a held note sustains under the Attack/Sustain/Release envelope. Set Voice Mode to Mono and Envelope to **Pluck** for the module's own behaviour, where every note is a strike that rings and dies away even with the key down. A new key pressed over a held one is always struck. |
+| **Spring** | Spring voice (ported DSP, not an approximation) — all 24 engines of the Eurorack module's 1.2 firmware, with a play view built around the whole device (see §3.1). It plays like a normal synth by default: **Poly** voices (a chord is about as loud as one note) and an **Envelope** row set to **Synth**, so a held note sustains under the Attack/Sustain/Release envelope. Set Voice Mode to Mono and Envelope to **Pluck** for the module's own behaviour, where every note is a strike that rings and dies away even with the key down. A new key pressed over a held one is always struck. |
 | **Voltage** | Classic 2-oscillator subtractive synth (Saw/Square/Triangle/Sine), filter, envelopes, mono/glide, chorus, delay and reverb. 100 preset slots, 20 synthwave factory presets. |
 | **Fjord** | A 6-operator FM synth with 32 algorithms, running an engine that matches the classic chip's integer envelopes, scaling and LFO. Loads real `.syx` banks from `dx7_presets/`. A factory bank of 32 original voices, **Factory ROVE Voices** (electric pianos, mallets and bells, plucks, basses, organs, pads, brass and leads; regenerate it with `tools/make_dx7_bank.py`), is included and loads first. Add your own banks alongside it. Replaces the earlier Cascade (see §3.8). |
 | **Quarry** | Plays your `.sf2`/`.sf3` sound banks with TinySoundFont: any General MIDI bank or single instrument. U/D browses a bank's presets. Banks go in `soundfonts/` (see §3.8). |
@@ -134,8 +134,8 @@ way.
 | **Nebula** | A small real 2D gravity simulation — particles drift and get captured into orbits, each capture fires a note. |
 | **Squall** | CV/gate generator driven by real 1D chaotic maps (logistic map and two relatives), not a disguised sequencer. |
 | **Vale** | A Karplus-Strong string voice sharing a comb/allpass reverb tank with the effect side. |
-| **Atlas** | The meta-synth: a library of designed sounds (wavetable, granular, modal, Fount, supersaw, ladder...) all played with the same eight controls — CHARACTER, COLOR, MOTION, SPACE, SHAPE, ENERGY, TEXTURE and MORPH (see §3.3). |
-| **Trio** | Three layered Fount engines that split what you play: Full, Bass, Top or Arp per layer; pads play the scale or diatonic chords. |
+| **Atlas** | The meta-synth: a library of designed sounds (wavetable, granular, modal, Spring, supersaw, ladder...) all played with the same eight controls — CHARACTER, COLOR, MOTION, SPACE, SHAPE, ENERGY, TEXTURE and MORPH (see §3.3). |
+| **Trio** | Three layered Spring engines that split what you play: Full, Bass, Top or Arp per layer; pads play the scale or diatonic chords. |
 | **Basin** | The all-in-one hybrid synth (see §3.9): 16 voices, three oscillators each Analog / Wavetable / FM / Pluck / Noise, two filters, a 12-slot mod matrix, effects, an arpeggiator, chords, Hold, and over 250 presets in 16 folders. |
 | **Blaster** | Hold a key and it charges up; let go and it fires. A charge-and-release sound designer for video-game blasts, with 28 characters (see §3.10). |
 | **Hearth** | An early-80s home keyboard with the MT-40's feature set (37 keys, 22 tones, 15-key bass, 6 rhythms) in an original look. Analog-modelled bass and drums, and you can record your own looping bass line (see §3.2). |
@@ -148,9 +148,9 @@ way.
 | **Chop** | A resampling sampler in the spirit of the SP-404 (see §3.6): record or load into 16 pads, chop at hits or into equal slices, two effect slots, and resample its own output. Notes from 36 play the pads. The **ROVE sample pack** (about 100 original hip-hop break loops, drum shots, Italian-cinema-style library loops, instrument one-shots and textures, all synthesised so they are royalty-free; regenerate with `tools/make_sample_pack.mjs`) lives in `samples/Samples/ROVE Pack`. |
 | **Looper** | Four loops locked to the device clock, with overdub, undo and redo (see §3.7). |
 
-### 3.1 Playing Fount
+### 3.1 Playing Spring
 
-Fount opens on its **play view**; **R1** flips to the full parameter menu and
+Spring opens on its **play view**; **R1** flips to the full parameter menu and
 back. Notes keep sounding in both.
 
 | Surface | What it does |
@@ -168,7 +168,7 @@ back. Notes keep sounding in both.
 Every routing above lives in the menu's **Play Surface** group. Expression is
 always an offset on top of the knobs, never overwriting them. Moments are
 saved to `saves/plaits/moments.json` (the SD card on hardware). The camera is
-not used by Fount.
+not used by Spring.
 
 ### 3.2 Hearth's bass line
 
@@ -268,7 +268,7 @@ chorus → ping-pong delay → reverb, in stereo.
 ### 3.5 Apps built on open-source eurorack firmware: Cove, Reed, Gust, Ore...
 
 These run the original C++ firmware (Emilie Gillet's open-source eurorack
-repository, MIT-licensed; the credit is in Settings > About > Licences), as Fount and Hail do.
+repository, MIT-licensed; the credit is in Settings > About > Licences), as Spring and Hail do.
 The apps have their own names and icons (`docs/MI_RENAME.md`).
 Each opens on a play view with the module's panel on the dials; R1 shows
 every control, plus the module's routing rows.
@@ -284,7 +284,7 @@ every control, plus the module's routing rows.
 | **Spate** | F3 starts it. Pads are its TRIG and V/OCT: they fire the AD/AR envelopes and transpose from C3, so in the Audio range they play it. | **Out 1–4 App / Input**: patch each output to a mod input. Looping slopes swing both ways around the knob; envelopes push one way. |
 
 Ore, Tier and Ridge follow the same pattern (below), and Sluice is an effect (§4). Why these: they fill the gaps the other modules leave. Cove and
-Reed are physical-modelling voices (Fount has only a simple modal
+Reed are physical-modelling voices (Spring has only a simple modal
 engine); Gust is a generative source for every instrument on the note
 bus; Spate is the modulation source the mod bus didn't have. Grids, the
 other obvious candidate, isn't here because its code is GPL-licensed and
@@ -653,7 +653,7 @@ row) rather than generating their own signal.
 |---|---|
 | **Session** | The song layer: 8 tracks × 8 scenes of clips, each track playing any instrument app or Session's own sounds (drum tracks on the built-in kit). LAUNCH (pads launch clips and scenes on the next bar), STEP (edit steps: note, velocity, length, chance, lock), PLAY (play and record from pads or MIDI), SONG (chain scenes into an arrangement), SETUP (routing, mute, octave, lock-lane target, tempo, swing, clock, 8 project slots). Each track's lock lane sends a value per step to any app's modulation input. |
 | **Tempo** | The device clock's front panel (see §5.1): tempo, tap tempo, play/stop, MIDI clock in and out, bar length, and a metronome. |
-| **Anemone** | Generative circular sequencer built from two groups of the same element ("dots"). Each of its eight shapes picks its own engine right under Pattern: its own Fount voice, nothing, or any instrument (whose patch and settings then list there). **Gate audio** (under the engine) takes any app's audio output (a Looper, a sampler, an effect) and opens it only while that shape's notes sound, so a shape also works as a rhythmic gate; **Gate level** sets how loud, and the shape's Decay sets how long it takes to close. A new Anemone opens light and airy: seven dots on five gates, a pentatonic scale over three octaves, a soft resonant voice with long decays, and small moving dots. |
+| **Anemone** | Generative circular sequencer built from two groups of the same element ("dots"). Each of its eight shapes picks its own engine right under Pattern: its own Spring voice, nothing, or any instrument (whose patch and settings then list there). **Gate audio** (under the engine) takes any app's audio output (a Looper, a sampler, an effect) and opens it only while that shape's notes sound, so a shape also works as a rhythmic gate; **Gate level** sets how loud, and the shape's Decay sets how long it takes to close. A new Anemone opens light and airy: seven dots on five gates, a pentatonic scale over three octaves, a soft resonant voice with long decays, and small moving dots. |
 | **Rill** | Multi-channel clock/gate generator with logic combinators between channels. |
 | **Oxbow** | Clocked 16-bit shift register, "Locks" sets random-vs-repeat. |
 | **Rune** | Eight trigger scripts (S1-S8), a metro (M) and an init script (I) in its own little language, with four patterns. Plays any instrument through its **Plays** row and drives the grid (see §5.3). |
@@ -663,7 +663,7 @@ row) rather than generating their own signal.
 | **Gust** | Gust: random rhythms and melodies with deja vu, played on any instrument (see §3.5). |
 | **Spate** | Spate (2018): four linked envelopes, LFOs or oscillators (see §3.5). |
 | **Sequencer** | Multi-track step sequencer in the spirit of Sugar Bytes DrumComputer. Per step (the step you last touched): pitch, rolls, delay, **velocity, accent, flam and chance**; per track: length, rate, probability, **accent amount**. The Drum instrument has the basic Kick/Snare/Hat/Clap plus **808 and 909 voices** (kicks, snares, claps, closed/open hats, toms, 808 rim and cowbell); a closed hat cuts an open one. The 808/909 voices model how those machines make their sounds; the 909's hats were ROM samples on the real machine, so here they are the same six-oscillator metal, brighter and tighter. |
-| **Furrow** | A tracker: 8 tracks × up to 64 rows × 16 patterns, each track a Fount voice or (its Plays row) any instrument app. Plays only when started in Furrow; **Transport** (Own / Follow) can join the device clock (§5.1). Play view = performance (pads 1–8 mute, 9–16 loop / reverse / octave / half speed / dark); R1 = the editor (knob 1 rows, press for next field; knob 2 value, press to clear; pads enter notes). Effects: T M H D (sound locks), R retrigger, P chance, N nudge. |
+| **Furrow** | A tracker: 8 tracks × up to 64 rows × 16 patterns, each track a Spring voice or (its Plays row) any instrument app. Plays only when started in Furrow; **Transport** (Own / Follow) can join the device clock (§5.1). Play view = performance (pads 1–8 mute, 9–16 loop / reverse / octave / half speed / dark); R1 = the editor (knob 1 rows, press for next field; knob 2 value, press to clear; pads enter notes). Effects: T M H D (sound locks), R retrigger, P chance, N nudge. |
 | **CV Out** | 32 independent CV outputs sent as MIDI CC to an external MIDI-to-CV box. |
 | **MIDI Learn** | Browse/add/remove CC → modulation-target mappings. |
 | **Portal** | Eight-cable patch matrix: any registered source (LFOs, clocked random, audio buses) to any registered destination (Portal's own sends, or another app's modulation parameter). Direct monitor is off by default. Patches last for the session only — no patch-file persistence yet. |

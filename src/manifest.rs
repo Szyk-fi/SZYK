@@ -208,7 +208,7 @@ mod tests {
     /// The apps that began as eurorack-module firmware (or a model of a module), with the name they ship under.
     /// docs/MI_RENAME.md has the reasons; ids never change (saves and patches use them).
     const MODULE_APPS: &[(&str, &str)] = &[
-        ("plaits", "Fount"), ("braids", "Ore"), ("elements", "Reed"), ("rings", "Cove"), ("clouds", "Hail"), ("beads", "Mote"),
+        ("plaits", "Spring"), ("braids", "Ore"), ("elements", "Reed"), ("rings", "Cove"), ("clouds", "Hail"), ("beads", "Mote"),
         ("warps", "Shear"), ("marbles", "Gust"), ("streams", "Sluice"), ("stages", "Tier"), ("peaks", "Ridge"), ("tides", "Spate"),
         ("tides1", "Eddy"), ("frames", "Trek"), ("yarns", "Ford"), ("veils", "Mist"), ("blinds", "Lake"), ("shades", "Ebb"),
         ("kinks", "Shale"), ("links", "Fork"), ("ripples", "Strait"), ("shelves", "Terrace"), ("blades", "Ravine"), ("ears", "Owl"),

@@ -1,7 +1,7 @@
 id = "ledger"
 name = "Furrow"
 category = "sequencer"
-description = "A tracker: 8 tracks, 64 rows, 16 patterns. Plays its own Fount voices or any instrument."
+description = "A tracker: 8 tracks, 64 rows, 16 patterns. Plays its own Spring voices or any instrument."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/ledger.svg"
 audio_outputs = ["Furrow"]

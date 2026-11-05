@@ -1,7 +1,7 @@
 # Selected app UI review - October 2026
 
 The showcase selection is Mote, Anemone, Wisp, Sinkhole, Chop, Chordsmith,
-Hail, Constellation, Fjord, Dream, Nebula, Burrow, Outcrop, Orbit, Fount, Pulsar,
+Hail, Constellation, Fjord, Dream, Nebula, Burrow, Outcrop, Orbit, Spring, Pulsar,
 Radio, Scope, Sorter, Timbre Map, Rune, Oxbow, Vector Filter,
 Vistas and Voltage.
 

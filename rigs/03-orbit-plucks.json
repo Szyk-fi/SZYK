@@ -1,6 +1,6 @@
 {
   "name": "Orbit Plucks",
-  "voice": "Fount",
+  "voice": "Spring",
   "effects": [
     "Mote"
   ],
@@ -14,7 +14,7 @@
       "lane": 2,
       "shape": "Smooth Random",
       "clock": "x1",
-      "target": "Fount: Timbre",
+      "target": "Spring: Timbre",
       "depth": 0.35
     }
   ]

@@ -17,7 +17,7 @@ pub fn install_icons(entries:impl Iterator<Item=(String,Option<std::path::PathBu
 pub fn icon_file(name:&str)->Option<std::path::PathBuf>{icons().lock().unwrap().get(name).cloned()}
 pub fn category(name:&str)->usize {catalog().lock().unwrap().get(name).map(|e|e.0).unwrap_or_else(||fallback_category(name))}
 fn fallback_category(name:&str)->usize {match name {
-    "Forge"|"Orbit"|"Swarm"|"Mutant"|"Constellation"|"Dream"|"Fount"|"Synth"|"Cascade"|"Sample Drum"|"Squall"|"Hearth"|"Oracle"=>1,
+    "Forge"|"Orbit"|"Swarm"|"Mutant"|"Constellation"|"Dream"|"Spring"|"Synth"|"Cascade"|"Sample Drum"|"Squall"|"Hearth"|"Oracle"=>1,
     "Fracture"|"Ghosts"|"Tape Machine"|"Mote"|"Sinkhole"|"Hail"|"Magnito"|"Weir"|"Nautilus"|"Prism"|"Backwater"|"Quicksand"|"Vale"|"Tonestack"|"Shear"|"Morph"|"Master"|"Vector Filter"=>2,
     "Anemone"|"Madness"|"Nebula"|"Sequencer"|"Oxbow"|"Rill"|"Pams Workout"|"Voltage"|"Pulsar"=>3,
     "Reference"|"Vinyl"|"Practice"|"Radio"|"Memories"|"Field"|"Sample Hunter"|"Studio"=>4,
@@ -126,7 +126,7 @@ pub mod tour{
 #[cfg(test)] mod tests {use super::*;
     #[test]fn filters_keep_real_indices_and_recent_order(){let names=vec!["Orbit".into(),"Portal".into(),"Vinyl".into()];let mut l=Launcher::default();l.category=4;assert_eq!(l.indices(&names),vec![2]);l.visit(2);l.visit(0);l.visit(2);l.category=RECENT;assert_eq!(l.indices(&names),vec![2,0]);l.cycle(1);assert_eq!(l.category,0);}
 
-    fn names()->Vec<String>{["Fount","Hail","Ore","Cove","Keyboard","Atlas"].iter().map(|s|s.to_string()).collect()}
+    fn names()->Vec<String>{["Spring","Hail","Ore","Cove","Keyboard","Atlas"].iter().map(|s|s.to_string()).collect()}
     #[test]fn an_empty_search_changes_nothing_and_a_search_spans_every_section(){
         let mut l=Launcher::default();l.category=2;let n=names();let by_section=l.indices(&n);
         l.query="ore".into();assert_eq!(l.indices(&n),vec![2],"Ore, found from the Effects section");
@@ -134,8 +134,8 @@ pub mod tour{
         l.query.clear();assert_eq!(l.indices(&n),by_section);
     }
     #[test]fn matches_rank_name_start_then_word_then_inside_then_description(){
-        assert_eq!(matches("Fount","fou"),Some(0));assert_eq!(matches("Rill","wor"),Some(1));assert_eq!(matches("Fount","oun"),Some(2));
-        assert_eq!(matches("Fount","zzz"),None);assert_eq!(matches("Anything",""),Some(0));
+        assert_eq!(matches("Spring","fou"),Some(0));assert_eq!(matches("Rill","wor"),Some(1));assert_eq!(matches("Spring","oun"),Some(2));
+        assert_eq!(matches("Spring","zzz"),None);assert_eq!(matches("Anything",""),Some(0));
         assert!(matches("Rill","pam wor").is_some(),"several words all have to match");assert_eq!(matches("Rill","pam zz"),None);
         let mut l=Launcher::default();let n:Vec<String>=["Wave Folder","Brown Wave","Waves"].iter().map(|s|s.to_string()).collect();l.query="wave".into();
         assert_eq!(l.indices(&n),vec![0,2,1],"name starts first (in list order), then a later word, then...");
@@ -155,10 +155,10 @@ pub mod tour{
         install_catalog(manifests.iter().map(|m|(m.name.clone(),m.category.clone(),m.launcher_description())));
         let n:Vec<String>=manifests.iter().map(|m|m.name.clone()).collect();
         let find=|q:&str|{let mut l=Launcher::default();l.query=q.into();l.indices(&n).into_iter().map(|i|n[i].clone()).collect::<Vec<_>>()};
-        assert_eq!(find("fount").first().map(|s|s.as_str()),Some("Fount"));
+        assert_eq!(find("spring").first().map(|s|s.as_str()),Some("Spring"));
         // the old module names are not search aliases (docs/MI_RENAME.md): what the app does finds it, not the retired name
         for old in ["plaits","braids","clouds","tides","mutable"]{assert!(find(old).is_empty(),"{old} finds {:?}",find(old));}
-        assert!(find("macro oscillator").contains(&"Fount".to_string())&&find("macro oscillator").contains(&"Ore".to_string()),"{:?}",find("macro oscillator"));
+        assert!(find("macro oscillator").contains(&"Spring".to_string())&&find("macro oscillator").contains(&"Ore".to_string()),"{:?}",find("macro oscillator"));
         assert!(find("reverb").len()>=2,"description words find apps: {:?}",find("reverb"));
         assert!(find("envelope").contains(&"Spate".to_string())&&find("envelope").contains(&"Eddy".to_string()));
         assert!(find("qqqq").is_empty());
