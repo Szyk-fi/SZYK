@@ -1,7 +1,7 @@
 # Selected app UI review - October 2026
 
 The showcase selection is Mote, Anemone, Wisp, Umbra, Chop, Chordsmith,
-Hail, Constellation, Dexed, Dream, Nebula, Norns, O&C, Orbit, Fount, Pulsar,
+Hail, Constellation, Dexed, Dream, Nebula, Norns, O&C, Orbit, Spring, Pulsar,
 Radio, Scope, Sorter, Timbre Map, Teletype, Turing Machine, Vector Filter,
 Vistas and Voltage.
 

@@ -4,21 +4,21 @@
   "patches": [
     {
       "id": "garden", "name": "Garden", "style": "Generative",
-      "chain": ["Gust","Quantizer","Fount","Cove","Mist","Hail","Mixer"],
+      "chain": ["Gust","Quantizer","Spring","Cove","Mist","Hail","Mixer"],
       "modules": [
         ["Gust","Random clock and note source","t jitter 55%, deja vu 30%"],
         ["Branches","Splits the clock into two lanes","Probability 60/40"],
         ["Tier","Slow looping drift envelope","Loop on, 40 s cycle"],
         ["Quantizer","Snaps Gust X to a scale","D Dorian"],
-        ["Fount","Melody voice, chord engine","Morph driven by Spate"],
+        ["Spring","Melody voice, chord engine","Morph driven by Spate"],
         ["Cove","Resonator struck by lane B","Chord 4, structure 40%"],
         ["Ridge","Pluck envelope for each voice","Decay 350 ms"],
         ["Spate","Two slow LFOs for timbre","Ramp 17 s, sine 29 s"],
         ["Mist","VCA per voice","Level from Ridge"],
         ["Hail","Granular smear plus reverb","Freeze on gate, wet 40%"],
-        ["Mixer","Sums voices, stereo spread","Fount left, Cove right"]
+        ["Mixer","Sums voices, stereo spread","Spring left, Cove right"]
       ],
-      "how": "Gust makes a jittery clock and random voltages. Branches splits the clock: lane A triggers Fount, lane B strikes Cove. Quantizer keeps pitches in D Dorian. Deja vu repeats a loop then mutates it; Spate and Tier drift timbre and grain position."
+      "how": "Gust makes a jittery clock and random voltages. Branches splits the clock: lane A triggers Spring, lane B strikes Cove. Quantizer keeps pitches in D Dorian. Deja vu repeats a loop then mutates it; Spate and Tier drift timbre and grain position."
     },
     {
       "id": "acid-line", "name": "Acid Line", "style": "Sequenced bass",
@@ -41,13 +41,13 @@
     },
     {
       "id": "beat-factory", "name": "Beat Factory", "style": "Drum machine",
-      "chain": ["Tier","Grids","Ridge x2 + Fount","Mist","Mixer","Sluice"],
+      "chain": ["Tier","Grids","Ridge x2 + Spring","Mist","Mixer","Sluice"],
       "modules": [
         ["Tier","Master clock and swing","128 BPM, swing 54%"],
         ["Grids","Pattern map, three drum lanes","X 40, Y 65, density 55/50/45"],
         ["Ridge (kick)","Bass drum model","Frequency 45, decay 60%"],
         ["Ridge (snare)","Snare model","Snap 55%, decay 40%"],
-        ["Fount","Hi-hat and percussion","Hat engine, decay 25%"],
+        ["Spring","Hi-hat and percussion","Hat engine, decay 25%"],
         ["Gust","Random velocity, ghost notes","Voltage spread 30%"],
         ["Branches","Fills on the snare lane","25% chance per bar"],
         ["Spate","Slow LFO on hat decay","8-beat cycle"],

@@ -491,11 +491,11 @@ pub(crate) mod tests {
             assert!(why_not(by(id)).is_some(), "{id} must not be copyable");
         }
         let d = derive(by("plaits"), 2);
-        assert_eq!(d.name, "Fount 2");
-        assert!(d.mod_inputs.iter().all(|n| n.contains("Fount 2")), "{:?}", d.mod_inputs);
-        assert!(d.mod_inputs.iter().any(|n| n == "Fount 2: V/Oct"), "{:?}", d.mod_inputs);
-        assert!(d.mod_inputs.iter().any(|n| n == "Fount 2 Level" || n == "Fount 2: Level"), "{:?}", d.mod_inputs);
-        assert_eq!(d.audio_outputs, vec!["Fount 2".to_string()]);
+        assert_eq!(d.name, "Spring 2");
+        assert!(d.mod_inputs.iter().all(|n| n.contains("Spring 2")), "{:?}", d.mod_inputs);
+        assert!(d.mod_inputs.iter().any(|n| n == "Spring 2: V/Oct"), "{:?}", d.mod_inputs);
+        assert!(d.mod_inputs.iter().any(|n| n == "Spring 2 Level" || n == "Spring 2: Level"), "{:?}", d.mod_inputs);
+        assert_eq!(d.audio_outputs, vec!["Spring 2".to_string()]);
         // Print the verdict for every app, so the exclusion list in the docs can be checked against it.
         let mut out: Vec<String> = f.roles.manifests.iter().filter_map(|m| why_not(m).map(|w| format!("{}: {w}", m.id))).collect();
         out.sort();
@@ -516,17 +516,17 @@ pub(crate) mod tests {
         f.apps[marbles].1.on_enter();
         f.apps[marbles].1.on_exit();
         let before = f.snapshot();
-        let plaits = f.add_copies("Fount", MAX_PER_APP);
+        let plaits = f.add_copies("Spring", MAX_PER_APP);
         let clouds = f.add_copies("Hail", MAX_PER_APP);
-        let err = next_name(&f.patches, 0, &f.host.installed, "Fount").unwrap_err();
+        let err = next_name(&f.patches, 0, &f.host.installed, "Spring").unwrap_err();
         assert!(err.contains("20"), "the refusal says the cap: {err}");
         let rep = f.sync(0);
         assert!(rep.errors.is_empty(), "{:?}", rep.errors);
         assert_eq!(rep.spawned.len(), 40, "spawned {:?}", rep.spawned);
         let uniq: HashSet<_> = plaits.iter().chain(&clouds).collect();
         assert_eq!(uniq.len(), 40, "names are unique");
-        assert_eq!(plaits[0], "Fount 2");
-        assert_eq!(plaits[19], "Fount 21");
+        assert_eq!(plaits[0], "Spring 2");
+        assert_eq!(plaits[19], "Spring 21");
         // Wire every one: Plaits k -> Clouds k audio, Marbles X1 -> Plaits k Timbre (a source fans out to many
         // dials); Pads has one note route, so it plays one copy at a time (the rest are played through their inboxes).
         f.patches[0].link(Link::Notes { from: "Pads".into(), to: plaits[0].clone() }, &mut f.apps, &f.roles, &f.w).unwrap();
@@ -551,7 +551,7 @@ pub(crate) mod tests {
         // Each copy has its own parameters: turn one and the next one does not move.
         let (a, b) = (f.index(&plaits[4]), f.index(&plaits[5]));
         let pa = f.apps[a].1.instance_params();
-        assert!(!pa.is_empty(), "Fount copies expose parameters");
+        assert!(!pa.is_empty(), "Spring copies expose parameters");
         let k = pa.iter().position(|p| p.norm.is_some()).unwrap();
         let before_b = f.apps[b].1.instance_params();
         let mut set = pa.clone();
@@ -570,7 +570,7 @@ pub(crate) mod tests {
         let rep = f.sync(0);
         assert_eq!(rep.freed.len(), 40);
         assert_eq!(f.snapshot(), before, "deleting the boxes frees every bus slot, jack, strip, processor and role");
-        assert_eq!(f.w.notes.instrument_index("Fount 2"), None);
+        assert_eq!(f.w.notes.instrument_index("Spring 2"), None);
         let (after, bad) = f.render(10);
         assert_eq!(bad, 0);
         assert!(after < 1e-6, "nothing is left playing");
@@ -585,7 +585,7 @@ pub(crate) mod tests {
         let pads = f.index("Pads");
         f.apps[pads].1.on_enter();
         let before = f.snapshot();
-        let names = f.add_copies("Fount", 3);
+        let names = f.add_copies("Spring", 3);
         f.sync(0);
         f.patches[0].link(Link::Notes { from: "Pads".into(), to: names[1].clone() }, &mut f.apps, &f.roles, &f.w).unwrap();
         let live = f.snapshot();
@@ -604,7 +604,7 @@ pub(crate) mod tests {
         let dir = std::env::temp_dir().join(format!("portamax-instances-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let mut f = fx(&["plaits", "pads", "cv_tools", "mixer"]);
-        let names = f.add_copies("Fount", 2);
+        let names = f.add_copies("Spring", 2);
         f.sync(0);
         let i = f.index(&names[1]);
         f.apps[i].1.on_enter();
@@ -620,7 +620,7 @@ pub(crate) mod tests {
         let mut book = PatchBook { patches: std::mem::take(&mut f.patches) };
         book.save_in(0, &dir).unwrap();
         let text = std::fs::read_to_string(dir.join(std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap().file_name())).unwrap();
-        assert!(text.contains("copy_of") && text.contains("Fount 3"), "{text}");
+        assert!(text.contains("copy_of") && text.contains("Spring 3"), "{text}");
         // A fresh device loads it.
         let mut g = fx(&["plaits", "pads", "cv_tools", "mixer"]);
         g.patches = PatchBook::load_from(&dir).patches;
@@ -640,14 +640,14 @@ pub(crate) mod tests {
     fn the_caps_refuse_with_a_message() {
         let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let mut f = fx(&["plaits", "clouds"]);
-        f.add_copies("Fount", MAX_PER_APP);
-        let e = next_name(&f.patches, 0, &f.host.installed, "Fount").unwrap_err();
-        assert!(e.contains("Fount") && e.contains("20"), "{e}");
+        f.add_copies("Spring", MAX_PER_APP);
+        let e = next_name(&f.patches, 0, &f.host.installed, "Spring").unwrap_err();
+        assert!(e.contains("Spring") && e.contains("20"), "{e}");
         let mut g = fx(&["plaits"]);
         for k in 0..MAX_TOTAL {
             g.patches[0].boxes.push(crate::patch::PBox { app: format!("Z {}", k + 2), x: 0.0, y: 0.0, copy_of: Some("Z".into()), params: Vec::new() });
         }
-        let e = next_name(&g.patches, 0, &g.host.installed, "Fount").unwrap_err();
+        let e = next_name(&g.patches, 0, &g.host.installed, "Spring").unwrap_err();
         assert!(e.contains("64"), "{e}");
         let e = next_name(&g.patches, 0, &g.host.installed, "Mixer").unwrap_err();
         assert!(e.contains("not installed") || e.contains("cannot"), "{e}");
@@ -693,7 +693,7 @@ pub(crate) mod tests {
         let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let mut f = fx(&["plaits", "pads", "cv_tools", "mixer"]);
         f.patches[0].add("Pads");
-        let names = f.add_copies("Fount", MAX_PER_APP);
+        let names = f.add_copies("Spring", MAX_PER_APP);
         f.sync(0);
         for n in &names {
             f.patches[0].link(Link::Notes { from: "Pads".into(), to: n.clone() }, &mut f.apps, &f.roles, &f.w).unwrap();
@@ -709,9 +709,9 @@ pub(crate) mod tests {
         }
         // What one Plaits costs through the same mix (the original, nothing else).
         let mut solo = fx(&["plaits"]);
-        let i = solo.index("Fount");
+        let i = solo.index("Spring");
         solo.apps[i].1.on_enter();
-        solo.play("Fount", 52, 20);
+        solo.play("Spring", 52, 20);
         let mut sbuf = vec![0.0f32; 512];
         let ((), solo_allocs) = alloc_guard::count(|| {
             for _ in 0..100 {
@@ -719,7 +719,7 @@ pub(crate) mod tests {
                 solo.engine.process(&mut sbuf, 2, 48_000.0);
             }
         });
-        eprintln!("ALLOCS per 100 blocks: one Fount {solo_allocs}");
+        eprintln!("ALLOCS per 100 blocks: one Spring {solo_allocs}");
         let mut buf = vec![0.0f32; 512];
         let ((), allocs) = alloc_guard::count(|| {
             for _ in 0..100 {
@@ -727,7 +727,7 @@ pub(crate) mod tests {
                 f.engine.process(&mut buf, 2, 48_000.0);
             }
         });
-        eprintln!("ALLOCS per 100 blocks: 21 Fount {allocs}");
+        eprintln!("ALLOCS per 100 blocks: 21 Spring {allocs}");
         assert!(allocs <= solo_allocs * 21, "copies add no allocation of their own: {allocs} vs 21 x {solo_allocs}");
         // Time it: the numbers go in the work log.
         let t = std::time::Instant::now();
@@ -738,7 +738,7 @@ pub(crate) mod tests {
         }
         let per = t.elapsed().as_secs_f64() / blocks as f64;
         let budget = 256.0 / 48_000.0;
-        eprintln!("20 FOUNT: {:.1} us per 256-frame block = {:.1}% of real time (one core)", per * 1e6, per / budget * 100.0);
+        eprintln!("20 SPRING: {:.1} us per 256-frame block = {:.1}% of real time (one core)", per * 1e6, per / budget * 100.0);
     }
 
     /// The text before the first inline test module (`#[cfg(test)]` followed by `mod name {`): a bare

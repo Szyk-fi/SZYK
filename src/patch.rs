@@ -525,7 +525,7 @@ impl Patch {
         match self.boxes.len() {
             0 => true,
             1 => self.boxes[0].app == crate::apps::pads::NAME,
-            3 => self.name == "Drift" && at(0, "Gust", 30.0, 30.0) && at(1, "Fount", 280.0, 20.0) && at(2, "Hail", 520.0, 60.0),
+            3 => self.name == "Drift" && at(0, "Gust", 30.0, 30.0) && at(1, "Spring", 280.0, 20.0) && at(2, "Hail", 520.0, 60.0),
             _ => false,
         }
     }
@@ -698,12 +698,14 @@ pub fn release_link(link: &Link, others: &[Link], apps: &mut [(String, Box<dyn A
 /// mixer and note routes, Studio projects and copies ("Plaits 2") save an app by its DISPLAY name and its ports
 /// ("Plaits: Harmonics", "Mixer: Plaits Level"), so files written before the rename name apps that no longer exist.
 /// This reads them once and writes the new names; the old file is kept beside it as `<file>.pre-rename`.
+/// "Plaits" was first renamed "Fount" and then "Spring"; both old names map to "Spring". A folder already migrated
+/// to the Fount names (marker `.names_v1`) gets a second pass (marker `.names_v2`) whose backup is `<file>.pre-rename2`.
 pub mod legacy_names {
     use std::path::{Path, PathBuf};
 
     /// Old display name -> new display name. "Tides 1" must be tried before "Tides".
     pub const LEGACY: &[(&str, &str)] = &[
-        ("Tides 1", "Eddy"), ("Plaits", "Fount"), ("Braids", "Ore"), ("Elements", "Reed"), ("Rings", "Cove"), ("Clouds", "Hail"),
+        ("Tides 1", "Eddy"), ("Plaits", "Spring"), ("Fount", "Spring"), ("Braids", "Ore"), ("Elements", "Reed"), ("Rings", "Cove"), ("Clouds", "Hail"),
         ("Beads", "Mote"), ("Warps", "Shear"), ("Marbles", "Gust"), ("Streams", "Sluice"), ("Stages", "Tier"), ("Peaks", "Ridge"),
         ("Tides", "Spate"), ("Frames", "Trek"), ("Yarns", "Ford"), ("Veils", "Mist"), ("Blinds", "Lake"), ("Shades", "Ebb"),
         ("Kinks", "Shale"), ("Links", "Fork"), ("Ripples", "Strait"), ("Shelves", "Terrace"), ("Blades", "Ravine"), ("Ears", "Owl"),
@@ -774,10 +776,13 @@ pub mod legacy_names {
     }
 
     /// Migrates every `*.json` under a saves folder (patches, rigs, routes, Studio projects, copies). Runs once per
-    /// folder (`.names_v1` is the marker); a file that is not valid JSON is left alone. Returns the files rewritten.
+    /// folder (`.names_v2` is the marker; `.names_v1` is the first pass's, and a folder that has it keeps its `.pre-rename` files and gets `.pre-rename2` ones); a file that is not valid JSON is left alone. Returns the files rewritten.
     pub fn migrate_root(root: &Path) -> usize {
-        let marker = root.join(".names_v1");
-        if marker.exists() || !root.is_dir() { return 0; }
+        let (m1, m2) = (root.join(".names_v1"), root.join(".names_v2"));
+        if m2.exists() || !root.is_dir() { return 0; }
+        // A folder already migrated by the first pass (Plaits -> Fount) keeps that pass's backup; this pass saves
+        // what it found (the Fount-era file) as `.pre-rename2`.
+        let suffix = if m1.exists() { ".pre-rename2" } else { ".pre-rename" };
         let mut files = Vec::new();
         walk(root, 0, &mut files);
         let mut n = 0;
@@ -786,7 +791,7 @@ pub mod legacy_names {
             let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
             if !migrate_json(&mut v) { continue; }
             let mut backup = f.clone().into_os_string();
-            backup.push(".pre-rename");
+            backup.push(suffix);
             let backup = PathBuf::from(backup);
             if !backup.exists() { let _ = std::fs::copy(&f, &backup); }
             if let Ok(out) = serde_json::to_string_pretty(&v) {
@@ -794,7 +799,8 @@ pub mod legacy_names {
                 if std::fs::write(&tmp, out).is_ok() && std::fs::rename(&tmp, &f).is_ok() { n += 1; }
             }
         }
-        let _ = std::fs::write(&marker, "1\n");
+        let _ = std::fs::write(&m1, "1\n");
+        let _ = std::fs::write(&m2, "1\n");
         n
     }
 
@@ -816,15 +822,19 @@ pub mod legacy_names {
         #[test]
         fn old_names_and_their_ports_map_and_other_text_does_not() {
             for (from, to) in [
-                ("Plaits", "Fount"), ("Plaits: Harmonics", "Fount: Harmonics"), ("Plaits 2", "Fount 2"), ("Plaits 2: V/Oct", "Fount 2: V/Oct"),
-                ("Mixer: Plaits Level", "Mixer: Fount Level"), ("Mixer: Plaits 2 Level", "Mixer: Fount 2 Level"), ("Plaits (Aux)", "Fount (Aux)"),
+                ("Plaits", "Spring"), ("Plaits: Harmonics", "Spring: Harmonics"), ("Plaits 2", "Spring 2"), ("Plaits 2: V/Oct", "Spring 2: V/Oct"),
+                ("Mixer: Plaits Level", "Mixer: Spring Level"), ("Mixer: Plaits 2 Level", "Mixer: Spring 2 Level"), ("Plaits (Aux)", "Spring (Aux)"),
                 ("Tides 1", "Eddy"), ("Tides 1: Clock", "Eddy: Clock"), ("Tides", "Spate"), ("Tides: Out 1", "Spate: Out 1"),
                 ("Tides 2", "Spate 2"), ("Mixer: Tides 1 Level", "Mixer: Eddy Level"), ("Warps (Aux)", "Shear (Aux)"), ("Ears", "Owl"),
             ] {
                 assert_eq!(migrate_str(from).as_deref(), Some(to), "{from}");
                 assert_eq!(migrate_str(to), None, "{to}: a second run changes nothing");
             }
-            for keep in ["Plaitsy", "My Plaits riff", "Frames per second", "Links and nodes", "Ear", "plaits", "Rings of Saturn", "Peaks and valleys"] {
+            for (from, to) in [("Fount", "Spring"), ("Fount: Harmonics", "Spring: Harmonics"), ("Fount 2", "Spring 2"), ("Fount 2: V/Oct", "Spring 2: V/Oct"),
+                ("Mixer: Fount Level", "Mixer: Spring Level"), ("Mixer: Fount 2 Level", "Mixer: Spring 2 Level"), ("Fount (Aux)", "Spring (Aux)"), ("Fount: Level", "Spring: Level")] {
+                assert_eq!(migrate_str(from).as_deref(), Some(to), "{from}");
+            }
+            for keep in ["Fountain", "My Fount riff", "Spring reverb", "Springs", "Plaitsy", "My Plaits riff", "Frames per second", "Links and nodes", "Ear", "plaits", "Rings of Saturn", "Peaks and valleys"] {
                 assert_eq!(migrate_str(keep), None, "{keep}");
             }
         }
@@ -840,7 +850,7 @@ pub mod legacy_names {
             std::fs::write(dir.join("patches/notjson.json"), "not json at all").unwrap();
             assert_eq!(migrate_root(&dir), 1);
             let new = std::fs::read_to_string(dir.join("patches/old.json")).unwrap();
-            assert!(new.contains("\"app\": \"Fount\"") && new.contains("\"Fount: Morph\"") && new.contains("\"Spate: Out 1\"") && new.contains("\"to\": \"Hail\""), "{new}");
+            assert!(new.contains("\"app\": \"Spring\"") && new.contains("\"Spring: Morph\"") && new.contains("\"Spate: Out 1\"") && new.contains("\"to\": \"Hail\""), "{new}");
             assert!(new.contains("Plaits and Clouds"), "a patch's own name is the player's text and stays");
             assert_eq!(std::fs::read_to_string(dir.join("patches/old.json.pre-rename")).unwrap(), old, "the original is kept");
             assert_eq!(std::fs::read_to_string(dir.join("patches/notjson.json")).unwrap(), "not json at all");
@@ -849,10 +859,48 @@ pub mod legacy_names {
         }
 
         #[test]
+        fn a_folder_already_moved_to_fount_moves_on_to_spring_with_its_own_backup() {
+            let dir = std::env::temp_dir().join(format!("portamax-legacy2-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("patches")).unwrap();
+            // As the first pass left it: Fount names, marker v1, the Plaits-era original beside it.
+            let fount = r#"{"name":"Fount pad","boxes":[{"app":"Fount"},{"app":"Fount 2"}],"links":[{"Mod":{"src":"Gust: X1","dst":"Fount: Morph"}},{"Mixer":"Mixer: Fount Level"}]}"#;
+            std::fs::write(dir.join("patches/a.json"), fount).unwrap();
+            std::fs::write(dir.join("patches/a.json.pre-rename"), "plaits-era original").unwrap();
+            std::fs::write(dir.join(".names_v1"), "1\n").unwrap();
+            assert_eq!(migrate_root(&dir), 1);
+            let new = std::fs::read_to_string(dir.join("patches/a.json")).unwrap();
+            assert!(new.contains("\"app\": \"Spring\"") && new.contains("\"app\": \"Spring 2\"") && new.contains("\"Spring: Morph\"") && new.contains("Mixer: Spring Level"), "{new}");
+            assert!(new.contains("Fount pad"), "a patch's own name is the player's text and stays");
+            assert_eq!(std::fs::read_to_string(dir.join("patches/a.json.pre-rename")).unwrap(), "plaits-era original", "the first backup is untouched");
+            assert_eq!(std::fs::read_to_string(dir.join("patches/a.json.pre-rename2")).unwrap(), fount, "the Fount-era file is kept");
+            assert!(dir.join(".names_v2").exists());
+            assert_eq!(migrate_root(&dir), 0, "runs once");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn a_plaits_era_folder_goes_straight_to_spring() {
+            let dir = std::env::temp_dir().join(format!("portamax-legacy3-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("x.json"), r#"{"a":"Plaits: Harmonics","b":"Mixer: Plaits Level","c":"Fount (Aux)"}"#).unwrap();
+            assert_eq!(migrate_root(&dir), 1);
+            let new = std::fs::read_to_string(dir.join("x.json")).unwrap();
+            assert!(new.contains("Spring: Harmonics") && new.contains("Mixer: Spring Level") && new.contains("Spring (Aux)") && !new.contains("Plaits") && !new.contains("Fount"), "{new}");
+            assert!(dir.join("x.json.pre-rename").exists() && !dir.join("x.json.pre-rename2").exists());
+            assert!(dir.join(".names_v1").exists() && dir.join(".names_v2").exists());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
         fn object_keys_are_migrated_too() {
             let mut v: serde_json::Value = serde_json::from_str(r#"{"Plaits: Harmonics":{"target":"Marbles"}}"#).unwrap();
             assert!(migrate_json(&mut v));
-            assert_eq!(v["Fount: Harmonics"]["target"], "Gust");
+            assert_eq!(v["Spring: Harmonics"]["target"], "Gust");
+            let mut w: serde_json::Value = serde_json::from_str(r#"{"Fount: Harmonics":{"target":"Marbles"}}"#).unwrap();
+            assert!(migrate_json(&mut w));
+            assert_eq!(w["Spring: Harmonics"]["target"], "Gust");
         }
     }
 }
@@ -1016,12 +1064,12 @@ mod tests {
     #[test]
     fn adding_twice_keeps_one_box_and_removing_takes_its_cables() {
         let mut p = Patch::new("Drift");
-        p.add("Fount");
-        p.add("Fount");
+        p.add("Spring");
+        p.add("Spring");
         p.add("Gust");
         assert_eq!(p.boxes.len(), 2);
-        p.links.push(Link::Mod { source: "Gust: X1".into(), target: "Fount: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Audio { from: "Fount".into(), to: "Hail".into(), port: 0, out: 0 });
+        p.links.push(Link::Mod { source: "Gust: X1".into(), target: "Spring: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Audio { from: "Spring".into(), to: "Hail".into(), port: 0, out: 0 });
         let gone = p.remove("Gust");
         assert_eq!(gone.len(), 1);
         assert_eq!(p.links.len(), 1);
@@ -1034,9 +1082,9 @@ mod tests {
         let mut book = PatchBook { patches: vec![Patch::new("Bass Machine")] };
         book.patches[0].add("Ridge");
         book.patches[0].add("Gust");
-        book.patches[0].add("Fount");
+        book.patches[0].add("Spring");
         book.patches[0].move_box("Ridge", 321.0, 77.0);
-        book.patches[0].links.push(Link::Notes { from: "Gust".into(), to: "Fount".into() });
+        book.patches[0].links.push(Link::Notes { from: "Gust".into(), to: "Spring".into() });
         book.save_in(0, &dir).unwrap();
         let loaded = PatchBook::load_from(&dir);
         assert_eq!(loaded.patches.len(), 1);
@@ -1051,11 +1099,11 @@ mod tests {
         assert!(empty.is_old_sample(), "an untouched auto-named tab is a sample");
         empty.add(crate::apps::pads::NAME);
         assert!(empty.is_old_sample(), "just the Pads node is still untouched");
-        empty.add("Fount");
+        empty.add("Spring");
         assert!(!empty.is_old_sample(), "anything else on it makes it yours");
         assert!(!Patch::new("My bass").is_old_sample(), "a name you chose is yours");
         let mut cabled = Patch::new("Haze");
-        cabled.links.push(Link::Notes { from: "Gust".into(), to: "Fount".into() });
+        cabled.links.push(Link::Notes { from: "Gust".into(), to: "Spring".into() });
         assert!(!cabled.is_old_sample());
         let dir = std::env::temp_dir().join(format!("portamax-sample-test-{}", std::process::id()));
         let mut book = PatchBook { patches: vec![Patch::new("Pulse"), Patch::new("Mine")] };
@@ -1069,21 +1117,21 @@ mod tests {
 
     #[test]
     fn mod_links_stack_and_old_files_without_invert_still_load() {
-        let old = r#"{"name":"Old","boxes":[],"links":[{"kind":"mod","source":"Gust: X1","target":"Fount: Pulse W","depth":0.5,"lane":2}]}"#;
+        let old = r#"{"name":"Old","boxes":[],"links":[{"kind":"mod","source":"Gust: X1","target":"Spring: Pulse W","depth":0.5,"lane":2}]}"#;
         let p: Patch = serde_json::from_str(old).unwrap();
         assert!(matches!(&p.links[0], Link::Mod { invert: false, lane: 2, .. }));
         let mut q = p.clone();
-        q.links.push(Link::Mod { source: "Gust: Y".into(), target: "Fount: Pulse W".into(), depth: 0.2, lane: 3, invert: true });
-        q.links.push(Link::Mod { source: "Gust: Y".into(), target: "Fount: Timbre".into(), depth: 0.2, lane: 4, invert: false });
-        assert_eq!(q.mods_into("Fount: Pulse W"), vec![0, 1]);
+        q.links.push(Link::Mod { source: "Gust: Y".into(), target: "Spring: Pulse W".into(), depth: 0.2, lane: 3, invert: true });
+        q.links.push(Link::Mod { source: "Gust: Y".into(), target: "Spring: Timbre".into(), depth: 0.2, lane: 4, invert: false });
+        assert_eq!(q.mods_into("Spring: Pulse W"), vec![0, 1]);
         let again: Patch = serde_json::from_str(&serde_json::to_string(&q).unwrap()).unwrap();
         assert_eq!(again.links, q.links);
     }
 
     #[test]
     fn links_name_the_apps_they_join() {
-        let l = Link::Mod { source: "Gust: X1".into(), target: "Fount: Pulse W".into(), depth: 0.3, lane: 0, invert: false };
-        assert_eq!((l.from_app().as_str(), l.to_app().as_str()), ("Gust", "Fount"));
+        let l = Link::Mod { source: "Gust: X1".into(), target: "Spring: Pulse W".into(), depth: 0.3, lane: 0, invert: false };
+        assert_eq!((l.from_app().as_str(), l.to_app().as_str()), ("Gust", "Spring"));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Mutable Instruments modules in the simulator
 
-> **Names.** In the product these apps are called Fount, Ore, Reed, Cove, Hail, Mote, Shear, Gust, Sluice, Tier, Ridge, Spate, Eddy, Trek, Ford, Mist, Lake, Ebb, Shale, Fork, Strait, Terrace, Ravine and Owl, with their own icons (`docs/MI_RENAME.md` has the table, the checks and the attribution rule). This page names the upstream modules because it says where each port comes from; ids (`plaits`, `clouds`, ...) are unchanged.
+> **Names.** In the product these apps are called Spring, Ore, Reed, Cove, Hail, Mote, Shear, Gust, Sluice, Tier, Ridge, Spate, Eddy, Trek, Ford, Mist, Lake, Ebb, Shale, Fork, Strait, Terrace, Ravine and Owl, with their own icons (`docs/MI_RENAME.md` has the table, the checks and the attribution rule). This page names the upstream modules because it says where each port comes from; ids (`plaits`, `clouds`, ...) are unchanged.
 
 Every Mutable Instruments Eurorack module that has a directory under `vendor/eurorack` (the repository
 github.com/pichenettes/eurorack) is listed here with what it is, the licence of its source, whether it is

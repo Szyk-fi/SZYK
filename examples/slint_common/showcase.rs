@@ -329,7 +329,7 @@ fn lofi() -> Track {
         for i in 0..4 {
             let b = bar(2 + cycle * 4 + i);
             for (n, s, l) in if second { p2[i] } else { p1[i] } {
-                f.note("Fount", n, b + s, *l);
+                f.note("Spring", n, b + s, *l);
             }
         }
     }
@@ -338,7 +338,7 @@ fn lofi() -> Track {
         (0, "Pulsar", "Pulsar", "Generative drum machine · Lo-Fi, 82 BPM"),
         (2, "Voltage", "Voltage", "Analog synth · After Hours Sub, played from the pads"),
         (6, "Dexed", "Dexed", "Six-operator FM · Dream EP, a new ROVE factory voice"),
-        (10, "Fount", "Fount", "The Fount voice · String engine, scale-locked"),
+        (10, "Spring", "Spring", "The Spring voice · String engine, scale-locked"),
         (14, "Anemone", "Anemone", "Generative orbits · C minor pentatonic, playing itself"),
         (18, "Mixer", "Mixer", "Five apps, one real-time engine"),
         (22, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
@@ -351,7 +351,7 @@ fn lofi() -> Track {
             m("Pulsar", 0.42, vec![Op::Row("Genre", 13), Op::Press(GENERATE)], vec![]),
             m("Voltage", 0.28, vec![Op::Row("Preset", 17)], vec![]),
             m("Dexed", 1.0, vec![Op::Row("Voice", 2)], vec![]),
-            m("Fount", 1.9, vec![Op::Open("Engine"), Op::Row("Engine", 11)], vec![(3, 10), (1, -2)]),
+            m("Spring", 1.9, vec![Op::Open("Engine"), Op::Row("Engine", 11)], vec![(3, 10), (1, -2)]),
             m("Anemone", 2.4, vec![Op::Open("Shape 1"), Op::Row("Main scale", 1)], vec![]),
         ],
         film: f,
@@ -432,12 +432,12 @@ fn jungle() -> Track {
         (8, 0.0, 1.0), (9, 1.0, 0.5), (10, 1.5, 1.5), (8, 3.5, 0.5), (9, 4.0, 1.0), (8, 5.0, 0.5), (6, 5.5, 2.5),
         (10, 8.0, 1.5), (11, 9.5, 0.5), (10, 10.0, 1.0), (9, 11.0, 1.0), (8, 12.0, 2.0), (6, 14.0, 1.0), (8, 15.0, 1.0),
     ];
-    f.tune("Fount", &lead, 16.0, 16, 28);
+    f.tune("Spring", &lead, 16.0, 16, 28);
     f.scenes(&[
         (0, "Pulsar", "Pulsar", "Generative drum machine · Jungle, 165 BPM"),
         (4, "Voltage", "Voltage", "Analog synth · a half-time sub bass"),
         (8, "Dexed", "Dexed", "Six-operator FM · Strings, a new ROVE factory voice"),
-        (16, "Fount", "Fount", "The Fount voice · Phase Distortion engine, F minor"),
+        (16, "Spring", "Spring", "The Spring voice · Phase Distortion engine, F minor"),
         (28, "Mixer", "Mixer", "Four apps, one real-time engine"),
         (34, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
     ], 42);
@@ -449,7 +449,7 @@ fn jungle() -> Track {
             m("Pulsar", 0.3, vec![Op::Row("Genre", 8), Op::Press(GENERATE)], vec![]),
             m("Voltage", 0.24, volt(17, vec![]), vec![]),
             m("Dexed", 0.18, vec![Op::Row("Voice", 22)], vec![]),
-            m("Fount", 0.21, vec![Op::Open("Engine"), Op::Row("Engine", -7), Op::Open("Piano Roll"), Op::Row("Root note", 5)], vec![(3, 8)]),
+            m("Spring", 0.21, vec![Op::Open("Engine"), Op::Row("Engine", -7), Op::Open("Piano Roll"), Op::Row("Root note", 5)], vec![(3, 8)]),
         ],
         film: f,
     }
@@ -520,13 +520,13 @@ fn boombap() -> Track {
         (7, 8.0, 1.0), (5, 9.0, 1.0), (4, 10.0, 1.0), (2, 11.0, 1.0),
         (3, 12.0, 1.5), (4, 13.5, 0.5), (6, 14.0, 2.0),
     ];
-    f.tune("Fount", &lead, 16.0, 14, 12);
+    f.tune("Spring", &lead, 16.0, 14, 12);
     f.scenes(&[
         (0, "Chop", "Chop", "Sampler · a dusty kit from the ROVE pack, played loose like an MPC"),
         (4, "Chop", "808 bass", "The same sampler · 808 Bass pads under the beat"),
         (6, "Dexed", "Dexed", "Six-operator FM · Wurly, a new ROVE factory voice"),
         (10, "Voltage", "Voltage", "Analog synth · Chrome Brass, horn hits"),
-        (14, "Fount", "Fount", "The Fount voice · String engine, a plucked line in A minor"),
+        (14, "Spring", "Spring", "The Spring voice · String engine, a plucked line in A minor"),
         (18, "Mixer", "Mixer", "Four apps, one real-time engine"),
         (22, "Chop", "Everything together", "Every sound on this page is played on the real ROVE apps"),
     ], 26);
@@ -538,7 +538,7 @@ fn boombap() -> Track {
             m("Chop", 1.1, vec![Op::Kit(BOOM_KIT)], vec![]),
             m("Voltage", 0.78, volt(4, vec![]), vec![]),
             m("Dexed", 0.45, vec![Op::Row("Voice", 3)], vec![]),
-            m("Fount", 2.4, vec![Op::Open("Engine"), Op::Row("Engine", 11), Op::Open("Piano Roll"), Op::Row("Root note", 9)], vec![(3, 6)]),
+            m("Spring", 2.4, vec![Op::Open("Engine"), Op::Row("Engine", 11), Op::Open("Piano Roll"), Op::Row("Root note", 9)], vec![(3, 6)]),
         ],
         film: f,
     }
@@ -573,7 +573,7 @@ fn funk() -> Track {
         }
         if bar >= 8 {
             for (rs, s, l) in horns[i] {
-                f.chord_r("Fount", rs, b + s, *l);
+                f.chord_r("Spring", rs, b + s, *l);
             }
         }
     }
@@ -581,7 +581,7 @@ fn funk() -> Track {
         (0, "Pulsar", "Pulsar", "Generative drum machine · Funk, 100 BPM"),
         (2, "Voltage", "Voltage", "Analog synth · Night Drive Bass, a mono funk line"),
         (4, "Dexed", "Dexed", "Six-operator FM · Clav, comping in sixteenths"),
-        (8, "Fount", "Fount", "The Fount voice · Waveshaper engine, short horn hits"),
+        (8, "Spring", "Spring", "The Spring voice · Waveshaper engine, short horn hits"),
         (14, "Mixer", "Mixer", "Four apps, one real-time engine"),
         (18, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
     ], 22);
@@ -593,7 +593,7 @@ fn funk() -> Track {
             m("Pulsar", 0.4, vec![Op::Row("Genre", 20), Op::Press(GENERATE)], vec![]),
             m("Voltage", 0.38, volt(1, vec![]), vec![]),
             m("Dexed", 1.1, vec![Op::Row("Voice", 14)], vec![]),
-            m("Fount", 0.4, vec![Op::Open("Engine"), Op::Row("Engine", 1), Op::Open("Piano Roll"), Op::Row("Root note", 4)], vec![(3, -4)]),
+            m("Spring", 0.4, vec![Op::Open("Engine"), Op::Row("Engine", 1), Op::Open("Piano Roll"), Op::Row("Root note", 4)], vec![(3, -4)]),
         ],
         film: f,
     }
@@ -625,12 +625,12 @@ fn synthpop() -> Track {
         (8, 8.0, 1.0), (10, 9.0, 1.0), (9, 10.0, 1.0), (10, 11.0, 1.0),
         (11, 12.0, 1.0), (12, 13.0, 0.5), (11, 13.5, 0.5), (10, 14.0, 1.0), (9, 15.0, 1.0),
     ];
-    f.tune("Fount", &hook, 16.0, 10, 20);
+    f.tune("Spring", &hook, 16.0, 10, 20);
     f.scenes(&[
         (0, "Pulsar", "Pulsar", "Generative drum machine · Electro, 128 BPM"),
         (2, "Dexed", "Dexed", "Six-operator FM · FM Bass, a new ROVE factory voice"),
         (6, "Voltage", "Voltage", "Analog synth · Neon Arp through a low-pass filter, held chords"),
-        (10, "Fount", "Fount", "The Fount voice · Wavetable engine, D major"),
+        (10, "Spring", "Spring", "The Spring voice · Wavetable engine, D major"),
         (22, "Mixer", "Mixer", "Four apps, one real-time engine"),
         (26, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
     ], 32);
@@ -642,7 +642,7 @@ fn synthpop() -> Track {
             m("Pulsar", 0.36, vec![Op::Row("Genre", 19), Op::Press(GENERATE)], vec![]),
             m("Voltage", 0.28, volt(0, vec![Op::Open("Filter"), Op::Below("Cutoff", 650.0)]), vec![]),
             m("Dexed", 2.1, vec![Op::Row("Voice", 18), Op::Row("Octave", -1)], vec![]),
-            m("Fount", 0.56, vec![Op::Open("Engine"), Op::Row("Engine", 5), Op::Open("Piano Roll"), Op::Row("Root note", 2), Op::Row("Main scale", -1)], vec![]),
+            m("Spring", 0.56, vec![Op::Open("Engine"), Op::Row("Engine", 5), Op::Open("Piano Roll"), Op::Row("Root note", 2), Op::Row("Main scale", -1)], vec![]),
         ],
         film: f,
     }
@@ -667,11 +667,11 @@ fn ambient() -> Track {
         }
     }
     let line = [(12, 2.0, 3.0), (11, 6.0, 2.5), (10, 10.0, 3.0), (12, 13.0, 2.0), (14, 18.0, 3.0), (13, 22.0, 2.5), (11, 26.0, 3.0), (12, 29.0, 2.0)];
-    f.tune("Fount", &line, 32.0, 8, 12);
+    f.tune("Spring", &line, 32.0, 8, 12);
     f.scenes(&[
         (0, "Dexed", "Dexed", "Six-operator FM · Warm Pad, slow chords"),
         (4, "Voltage", "Voltage", "Analog synth · Tape Choir, a drone under the chords"),
-        (8, "Fount", "Fount", "The Fount voice · Wavetable engine, a slow melody"),
+        (8, "Spring", "Spring", "The Spring voice · Wavetable engine, a slow melody"),
         (12, "Chop", "Chop", "Sampler · vinyl crackle from the ROVE pack, under everything"),
         (16, "Mixer", "Mixer", "Four apps, one real-time engine"),
     ], 19);
@@ -682,7 +682,7 @@ fn ambient() -> Track {
         members: vec![
             m("Dexed", 0.28, vec![Op::Row("Voice", 23)], vec![]),
             m("Voltage", 0.31, volt(13, vec![]), vec![]),
-            m("Fount", 0.84, vec![Op::Open("Engine"), Op::Row("Engine", 5), Op::Open("Piano Roll"), Op::Row("Main scale", -1)], vec![(3, 14)]),
+            m("Spring", 0.84, vec![Op::Open("Engine"), Op::Row("Engine", 5), Op::Open("Piano Roll"), Op::Row("Main scale", -1)], vec![(3, 14)]),
             m("Chop", 1.0, vec![Op::Kit(&["Vinyl Crackle Loop A"])], vec![]),
         ],
         film: f,
@@ -716,12 +716,12 @@ fn deephouse() -> Track {
         (11, 8.0, 0.75), (13, 9.0, 0.5), (12, 9.5, 0.5), (11, 10.0, 1.0), (9, 11.5, 0.5),
         (10, 12.0, 0.75), (9, 13.0, 0.5), (8, 13.5, 0.5), (9, 14.0, 2.0),
     ];
-    f.tune("Fount", &hook, 16.0, 10, 20);
+    f.tune("Spring", &hook, 16.0, 10, 20);
     f.scenes(&[
         (0, "Pulsar", "Pulsar", "Generative drum machine · Deep House, 120 BPM"),
         (2, "Dexed", "Dexed", "Six-operator FM · Pluck Bass, a new ROVE factory voice"),
         (6, "Voltage", "Voltage", "Analog synth · Chrome Brass, off-beat stabs"),
-        (10, "Fount", "Fount", "The Fount voice · Waveshaper engine, C minor"),
+        (10, "Spring", "Spring", "The Spring voice · Waveshaper engine, C minor"),
         (22, "Mixer", "Mixer", "Four apps, one real-time engine"),
         (26, "Pulsar", "Everything together", "Every sound on this page is played on the real ROVE apps"),
     ], 32);
@@ -733,7 +733,7 @@ fn deephouse() -> Track {
             m("Pulsar", 0.36, vec![Op::Row("Genre", 1), Op::Press(GENERATE)], vec![]),
             m("Voltage", 0.72, volt(4, vec![]), vec![]),
             m("Dexed", 4.2, vec![Op::Row("Voice", 16)], vec![]),
-            m("Fount", 0.31, vec![Op::Open("Engine"), Op::Row("Engine", 1), Op::Open("Piano Roll")], vec![(3, 6)]),
+            m("Spring", 0.31, vec![Op::Open("Engine"), Op::Row("Engine", 1), Op::Open("Piano Roll")], vec![(3, 6)]),
         ],
         film: f,
     }
@@ -789,11 +789,11 @@ fn dress(name: &'static str, app: &mut Box<dyn App>) {
         }
         "Voltage" => step(app, row_of(app.as_ref(), "Preset"), 17), // After Hours Sub
         "Dexed" => step(app, row_of(app.as_ref(), "Voice"), 2), // Dream EP
-        "Fount" => {
+        "Spring" => {
             app.tick(&Input { knob1_press: true, ..Default::default() }); // open the Engine group
             let at = app.slint_rows().iter().position(|r| r.0 == "Engine").unwrap();
             step(app, at, 11); // Virtual Analog -> String
-            println!("Fount engine: {}", app.slint_rows()[at].1);
+            println!("Spring engine: {}", app.slint_rows()[at].1);
             app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
             edit_play_dial(app.as_mut(), 3, 10); // Decay: let the plucks ring
             edit_play_dial(app.as_mut(), 1, -2); // Brightness: a little warmer
@@ -1116,7 +1116,7 @@ pub fn stills(directory: &str) {
     let list: Vec<&str> = match &only {
         Some(s) => s.split(',').collect(),
         None => vec![
-            "Fount", "Pulsar", "Voltage", "Dexed", "Anemone", "Chop", "Sorter", "Hail", "Mote", "Umbra", "Nebula", "Constellation", "Dream",
+            "Spring", "Pulsar", "Voltage", "Dexed", "Anemone", "Chop", "Sorter", "Hail", "Mote", "Umbra", "Nebula", "Constellation", "Dream",
             "Orbit", "Vector Filter", "Vistas", "Turing Machine", "Scope", "Norns", "O&C", "Teletype", "Timbre Map", "Wisp", "Chordsmith",
         ],
     };
@@ -1127,7 +1127,7 @@ pub fn stills(directory: &str) {
         let n: &'static str = Box::leak(name.to_string().into_boxed_str());
         app.on_enter();
         let mut dsp = app.audio_processor();
-        if matches!(name, "Fount" | "Dexed" | "Voltage" | "Anemone" | "Orbit" | "Constellation" | "Dream" | "Nebula" | "Vistas" | "Pulsar" | "Turing Machine") {
+        if matches!(name, "Spring" | "Dexed" | "Voltage" | "Anemone" | "Orbit" | "Constellation" | "Dream" | "Nebula" | "Vistas" | "Pulsar" | "Turing Machine") {
             dress_play(n, &mut app);
         }
         let mut held = [false; 16];
@@ -1180,7 +1180,7 @@ pub fn stills(directory: &str) {
     ui.set_live_bg(slint::Color::from_rgb_u8(11, 11, 12));
     ui.set_live_ink(slint::Color::from_rgb_u8(237, 237, 237));
     ui.set_live_accent(slint::Color::from_rgb_u8(255, 218, 138));
-    let pick = names.iter().position(|n| n == "Fount").unwrap_or(0);
+    let pick = names.iter().position(|n| n == "Spring").unwrap_or(0);
     let first = pick.saturating_sub(2);
     let visible: Vec<usize> = (first..first + 6).collect();
     ui.set_home_names(Rc::new(slint::VecModel::from(visible.iter().map(|i| slint::SharedString::from(names[*i].as_str())).collect::<Vec<_>>())).into());

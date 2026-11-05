@@ -317,31 +317,31 @@ pub(crate) mod manifest_contract_tests {
         let mut apps = registry.build(&manifests);
         let roles = crate::rig::Roles::new(manifests.clone());
         let mut p = Patch::new("t");
-        for a in ["Gust", "Fount", "Hail", "CV Tools"] { p.add(a); }
+        for a in ["Gust", "Spring", "Hail", "CV Tools"] { p.add(a); }
 
-        p.link(Link::Notes { from: "Gust".into(), to: "Fount".into() }, &mut apps, &roles, &w).expect("notes");
-        let slot = w.notes.instrument_index("Fount").unwrap();
-        assert!(w.notes.sources().iter().any(|(n, _, r)| n.starts_with("Gust") && r.load(std::sync::atomic::Ordering::Relaxed) == slot), "Gust plays Fount");
+        p.link(Link::Notes { from: "Gust".into(), to: "Spring".into() }, &mut apps, &roles, &w).expect("notes");
+        let slot = w.notes.instrument_index("Spring").unwrap();
+        assert!(w.notes.sources().iter().any(|(n, _, r)| n.starts_with("Gust") && r.load(std::sync::atomic::Ordering::Relaxed) == slot), "Gust plays Spring");
 
-        p.link(Link::Audio { from: "Fount".into(), to: "Hail".into(), port: 0, out: 0 }, &mut apps, &roles, &w).expect("audio");
+        p.link(Link::Audio { from: "Spring".into(), to: "Hail".into(), port: 0, out: 0 }, &mut apps, &roles, &w).expect("audio");
 
-        p.link(Link::Mod { source: "Gust: X1".into(), target: "Fount: Harmonics".into(), depth: 0.5, lane: 0, invert: false }, &mut apps, &roles, &w).expect("mod");
+        p.link(Link::Mod { source: "Gust: X1".into(), target: "Spring: Harmonics".into(), depth: 0.5, lane: 0, invert: false }, &mut apps, &roles, &w).expect("mod");
         let cv = apps.iter().position(|(n, _)| n == "CV Tools").unwrap();
-        let target = modbus.index_of("Fount: Harmonics").unwrap();
+        let target = modbus.index_of("Spring: Harmonics").unwrap();
         let (_, spec) = apps[cv].1.cv_lane_for(target).expect("a CV lane now feeds the dial");
         assert_eq!(spec.from, modbus.source_index("Gust: X1"));
-        assert_eq!(modbus.targets_of_source(modbus.source_index("Gust: X1").unwrap()), vec!["Fount: Harmonics".to_string()], "Gust' own screen says what it moves");
+        assert_eq!(modbus.targets_of_source(modbus.source_index("Gust: X1").unwrap()), vec!["Spring: Harmonics".to_string()], "Gust' own screen says what it moves");
 
         // A link to something that cannot take it says so and records nothing.
         let before = p.links.len();
-        assert!(p.link(Link::Audio { from: "Fount".into(), to: "Gust".into(), port: 0, out: 0 }, &mut apps, &roles, &w).is_err());
+        assert!(p.link(Link::Audio { from: "Spring".into(), to: "Gust".into(), port: 0, out: 0 }, &mut apps, &roles, &w).is_err());
         assert_eq!(p.links.len(), before);
 
         // Unplugging lets go of each.
         for i in (0..p.links.len()).rev() { p.unlink(i, &mut apps, &w); }
         assert!(apps[cv].1.cv_lane_for(target).is_none(), "the lane is freed");
         assert!(modbus.targets_of_source(modbus.source_index("Gust: X1").unwrap()).is_empty());
-        assert!(w.notes.sources().iter().filter(|(n, _, _)| n.starts_with("Gust")).all(|(_, _, r)| r.load(std::sync::atomic::Ordering::Relaxed) != slot), "Gust no longer plays Fount");
+        assert!(w.notes.sources().iter().filter(|(n, _, _)| n.starts_with("Gust")).all(|(_, _, r)| r.load(std::sync::atomic::Ordering::Relaxed) != slot), "Gust no longer plays Spring");
     }
 
     /// Sound reaches the Mixer by default (every channel starts open); sending an app's audio to
@@ -360,30 +360,30 @@ pub(crate) mod manifest_contract_tests {
         let roles = crate::rig::Roles::new(manifests.clone());
         let fader = |n: &str| crate::rig::mixer_index(&w.mixer, n).and_then(|i| w.mixer.level(i)).unwrap_or_else(|| panic!("{n} has a Mixer channel")).get();
         let mut p = Patch::new("t");
-        p.add_at("Fount", 0.0, 0.0);
+        p.add_at("Spring", 0.0, 0.0);
         p.add_at("Hail", 300.0, 0.0);
         for (_, a) in apps.iter_mut() { a.on_enter(); a.on_exit(); }
-        assert_eq!(fader("Fount"), 1.0, "a new instrument is heard through the Mixer with nothing cabled");
-        p.set_in_mixer("Fount", false, &mut apps, &w);
-        assert_eq!(fader("Fount"), 0.0);
-        assert_eq!(p.mixer_cut, vec!["Fount".to_string()]);
+        assert_eq!(fader("Spring"), 1.0, "a new instrument is heard through the Mixer with nothing cabled");
+        p.set_in_mixer("Spring", false, &mut apps, &w);
+        assert_eq!(fader("Spring"), 0.0);
+        assert_eq!(p.mixer_cut, vec!["Spring".to_string()]);
         // The cut is saved with the patch and applied again when it is opened.
         let json = serde_json::to_string(&p).unwrap();
         let mut q: Patch = serde_json::from_str(&json).unwrap();
-        w.mixer.level(crate::rig::mixer_index(&w.mixer, "Fount").unwrap()).unwrap().set(1.0);
+        w.mixer.level(crate::rig::mixer_index(&w.mixer, "Spring").unwrap()).unwrap().set(1.0);
         assert!(q.apply(&mut apps, &roles, &w).is_empty());
-        assert_eq!(fader("Fount"), 0.0, "opening the patch re-cuts it");
+        assert_eq!(fader("Spring"), 0.0, "opening the patch re-cuts it");
         // An old patch file (no field) still loads.
         let old: Patch = serde_json::from_str(r#"{"name":"old","boxes":[],"links":[]}"#).unwrap();
         assert!(old.mixer_cut.is_empty());
-        q.set_in_mixer("Fount", true, &mut apps, &w);
-        assert_eq!(fader("Fount"), 1.0);
+        q.set_in_mixer("Spring", true, &mut apps, &w);
+        assert_eq!(fader("Spring"), 1.0);
         assert!(q.mixer_cut.is_empty());
         // An effect is an insert: the source leaves the Mixer; unplugging gives it back.
-        q.link(Link::Audio { from: "Fount".into(), to: "Hail".into(), port: 0, out: 0 }, &mut apps, &roles, &w).expect("audio into Hail");
-        assert_eq!(fader("Fount"), 0.0, "an insert takes the source out of the Mixer");
+        q.link(Link::Audio { from: "Spring".into(), to: "Hail".into(), port: 0, out: 0 }, &mut apps, &roles, &w).expect("audio into Hail");
+        assert_eq!(fader("Spring"), 0.0, "an insert takes the source out of the Mixer");
         q.unlink(0, &mut apps, &w);
-        assert_eq!(fader("Fount"), 1.0, "unplugging hands it back");
+        assert_eq!(fader("Spring"), 1.0, "unplugging hands it back");
     }
 
     /// Two sources on one dial are summed by the real CV Tools lanes, each with its own
@@ -400,8 +400,8 @@ pub(crate) mod manifest_contract_tests {
         let mut apps = registry.build(&manifests);
         let roles = crate::rig::Roles::new(manifests.clone());
         let mut p = Patch::new("t");
-        for a in ["Gust", "Fount", "CV Tools"] { p.add(a); }
-        let dial = "Fount: Harmonics";
+        for a in ["Gust", "Spring", "CV Tools"] { p.add(a); }
+        let dial = "Spring: Harmonics";
         let mk = |s: &str, depth: f32| Link::Mod { source: s.into(), target: dial.into(), depth, lane: 0, invert: false };
         p.link(mk("Gust: X1", 1.0), &mut apps, &roles, &w).expect("first source");
         p.link(mk("Gust: Y", 0.5), &mut apps, &roles, &w).expect("a second source on the same dial");
@@ -440,12 +440,12 @@ pub(crate) mod manifest_contract_tests {
         let mut apps = registry.build(&manifests);
         let roles = crate::rig::Roles::new(manifests.clone());
         let at = |apps: &Vec<(String, Box<dyn crate::app::App>)>, n: &str| apps.iter().position(|(name, _)| name == n).unwrap();
-        let (plaits, stages, cv) = (at(&apps, "Fount"), at(&apps, "Tier"), at(&apps, "CV Tools"));
+        let (plaits, stages, cv) = (at(&apps, "Spring"), at(&apps, "Tier"), at(&apps, "CV Tools"));
         let mut p = Patch::new("t");
-        for a in ["Tier", "Fount", "CV Tools"] { p.add(a); }
+        for a in ["Tier", "Spring", "CV Tools"] { p.add(a); }
         // The ADSR cable, made the way the map makes it (jack depth is full).
-        let depth = crate::patch_map::default_depth("Fount: Level");
-        p.link(Link::Mod { source: "Tier: Value".into(), target: "Fount: Level".into(), depth, lane: 0, invert: false }, &mut apps, &roles, &w).expect("an envelope can patch to Level");
+        let depth = crate::patch_map::default_depth("Spring: Level");
+        p.link(Link::Mod { source: "Tier: Value".into(), target: "Spring: Level".into(), depth, lane: 0, invert: false }, &mut apps, &roles, &w).expect("an envelope can patch to Level");
         let mut procs: Vec<_> = [plaits, stages, cv].iter().map(|i| { apps[*i].1.on_enter(); apps[*i].1.audio_processor().unwrap() }).collect();
         let (mut vp, mut sp, mut cp) = (procs.remove(0), procs.remove(0), procs.remove(0));
         // The cable above already started Stages (a stopped source is started by `Patch::link`).
@@ -490,7 +490,7 @@ pub(crate) mod manifest_contract_tests {
         assert!(free.iter().skip(20).map(|b| b.0).fold(0.0f32, f32::max) > open_rms * 0.5, "unpatched Level is full");
 
         // CV -> V/Oct: 0.2 on the bus is one volt, one octave up.
-        let cvw = |v: f32| modbus.get(modbus.index_of("Fount: V/Oct").unwrap()).unwrap().set(v);
+        let cvw = |v: f32| modbus.get(modbus.index_of("Spring: V/Oct").unwrap()).unwrap().set(v);
         let mut pitch = |apps: &mut Vec<(String, Box<dyn crate::app::App>)>, v: f32| -> f32 {
             let mut all = Vec::new();
             for b in 0..60 {
@@ -530,14 +530,14 @@ pub(crate) mod manifest_contract_tests {
         let mut apps = registry.build(&manifests);
         let roles = crate::rig::Roles::new(manifests.clone());
         let at = |apps: &Vec<(String, Box<dyn crate::app::App>)>, n: &str| apps.iter().position(|(name, _)| name == n).unwrap();
-        let (plaits, pads, adsr, cv) = (at(&apps, "Fount"), at(&apps, "Pads"), at(&apps, "ADSR"), at(&apps, "CV Tools"));
+        let (plaits, pads, adsr, cv) = (at(&apps, "Spring"), at(&apps, "Pads"), at(&apps, "ADSR"), at(&apps, "CV Tools"));
         let mut p = Patch::new("t");
-        for a in ["Pads", "ADSR", "Fount", "CV Tools"] { p.add(a); }
+        for a in ["Pads", "ADSR", "Spring", "CV Tools"] { p.add(a); }
 
         // Out of the box the pads follow the screen: no pin, no cut.
         assert_eq!(crate::apps::pads::cable_target(&w.notes, &apps), None);
         // Cabled to Plaits they are pinned to it (the app the instrument belongs to).
-        p.link(Link::Notes { from: "Pads".into(), to: "Fount".into() }, &mut apps, &roles, &w).expect("pads can play an instrument");
+        p.link(Link::Notes { from: "Pads".into(), to: "Spring".into() }, &mut apps, &roles, &w).expect("pads can play an instrument");
         assert_eq!(crate::apps::pads::cable_target(&w.notes, &apps), Some(Target::Instrument(plaits)));
         // Cut (the cable removed), they play nothing.
         p.unlink(0, &mut apps, &w);
@@ -548,10 +548,10 @@ pub(crate) mod manifest_contract_tests {
             let depth = crate::patch_map::default_depth(t);
             p.link(Link::Mod { source: s.into(), target: t.into(), depth, lane: 0, invert: false }, apps, &roles, &w).unwrap_or_else(|e| panic!("{s} -> {t}: {e}"));
         };
-        cable(&mut p, &mut apps, "Pads: Gate", "Fount: Trig");
+        cable(&mut p, &mut apps, "Pads: Gate", "Spring: Trig");
         cable(&mut p, &mut apps, "Pads: Gate", "ADSR: Gate");
-        cable(&mut p, &mut apps, "ADSR: Envelope", "Fount: Level");
-        cable(&mut p, &mut apps, "Pads: V/Oct", "Fount: V/Oct");
+        cable(&mut p, &mut apps, "ADSR: Envelope", "Spring: Level");
+        cable(&mut p, &mut apps, "Pads: V/Oct", "Spring: V/Oct");
         let mut procs: Vec<_> = [pads, adsr, cv, plaits].iter().map(|i| { apps[*i].1.on_enter(); apps[*i].1.audio_processor().unwrap() }).collect();
         let key = |note: Option<usize>| { let mut i = crate::app::Input::default(); if let Some(n) = note { i.midi_keys.0[n] = 100; } player.publish(&i); };
         let mut run = |note: Option<usize>, blocks: usize| -> Vec<(f32, f32, Vec<f32>)> {
@@ -595,7 +595,7 @@ pub(crate) mod manifest_contract_tests {
         let low = pitch(run(Some(60), 60));
         let _ = run(None, 200);
         let high = pitch(run(Some(72), 60));
-        assert!((high / low - 2.0).abs() < 0.12, "Pads V/Oct moves Fount an octave: {low} Hz -> {high} Hz");
+        assert!((high / low - 2.0).abs() < 0.12, "Pads V/Oct moves Spring an octave: {low} Hz -> {high} Hz");
     }
 
     #[test]
@@ -754,10 +754,10 @@ pub(crate) mod manifest_contract_tests {
         let modbus = Arc::new(ModBus::new());
         let registry = fresh_registry(Arc::clone(&modbus));
         let mut apps = registry.build(&manifests);
-        let idx = modbus.index_of("Fount: Harmonics").expect("declared before Fount exists");
+        let idx = modbus.index_of("Spring: Harmonics").expect("declared before Spring exists");
         let groups = modbus.apps();
-        assert!(groups.iter().any(|(a, v)| a == "Fount" && v.contains(&idx)), "{groups:?}");
-        assert!(!modbus.is_claimed(idx), "Fount isn't built yet");
+        assert!(groups.iter().any(|(a, v)| a == "Spring" && v.contains(&idx)), "{groups:?}");
+        assert!(!modbus.is_claimed(idx), "Spring isn't built yet");
         // a source writes into it...
         modbus.get(idx).unwrap().set(0.25);
         // ...and the next background tick builds Plaits, which registers
@@ -766,7 +766,7 @@ pub(crate) mod manifest_contract_tests {
         for (_, app) in apps.iter_mut() {
             app.background_tick();
         }
-        assert!(modbus.is_claimed(idx), "the write woke Fount");
+        assert!(modbus.is_claimed(idx), "the write woke Spring");
         assert_eq!(modbus.len(), before, "registering reused the declared inputs");
         assert_eq!(modbus.get(idx).unwrap().get(), 0.25);
     }
@@ -927,7 +927,7 @@ pub(crate) mod manifest_contract_tests {
                 gaps.push(format!("instrument {iname}: settings read-only ({} rows)", rows.len()));
             }
         }
-        let want = ["Synth", "Fount", "Sample Drum"];
+        let want = ["Synth", "Spring", "Sample Drum"];
         // These keep Plays inside a group or a view of their own (a track, a
         // shape, the SETUP page, the PARAMS list) rather than at the top of a
         // flat menu, and Ledger's menu is the kit's control list, which has

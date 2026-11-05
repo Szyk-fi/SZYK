@@ -1545,10 +1545,10 @@ mod tests {
     #[test]
     fn a_lane_fed_from_another_apps_output_moves_its_target() {
         let bus = Arc::new(ModBus::new());
-        let target = bus.register("Fount: Pulse W");
+        let target = bus.register("Spring: Pulse W");
         let src = bus.declare_source("Gust", "Gust: X1").unwrap();
         let mut app = app_with(Arc::clone(&bus), Arc::new(AudioBus::new()));
-        let spec = crate::app::CvLaneSpec { shape: "From app".into(), clock: "x1".into(), target: bus.index_of("Fount: Pulse W").unwrap(), level: 1.0, follow: None, from: Some(src), invert: false };
+        let spec = crate::app::CvLaneSpec { shape: "From app".into(), clock: "x1".into(), target: bus.index_of("Spring: Pulse W").unwrap(), level: 1.0, follow: None, from: Some(src), invert: false };
         assert!(app.set_cv_lane(0, &spec));
         app.lane(0).slew.set(0.0);
         bus.set_source(src, 0.6);
@@ -1557,14 +1557,14 @@ mod tests {
         bus.set_source(src, -0.4);
         run(&mut app, 8);
         assert!((target.get() + 0.4).abs() < 0.05, "and follows it, got {}", target.get());
-        assert_eq!(app.cv_lane_for(bus.index_of("Fount: Pulse W").unwrap()).unwrap().1.from, Some(src));
+        assert_eq!(app.cv_lane_for(bus.index_of("Spring: Pulse W").unwrap()).unwrap().1.from, Some(src));
     }
 
     #[test]
     fn two_lanes_into_one_dial_add_up_and_letting_go_of_one_restores_the_other() {
         let bus = Arc::new(ModBus::new());
-        let target = bus.register("Fount: Pulse W");
-        let t = bus.index_of("Fount: Pulse W").unwrap();
+        let target = bus.register("Spring: Pulse W");
+        let t = bus.index_of("Spring: Pulse W").unwrap();
         let a = bus.declare_source("Gust", "Gust: X1").unwrap();
         let b = bus.declare_source("Gust", "Gust: Y").unwrap();
         let mut app = app_with(Arc::clone(&bus), Arc::new(AudioBus::new()));

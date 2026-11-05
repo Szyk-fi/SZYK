@@ -85,7 +85,7 @@ def rrect(x, y, w, h, r):
 # id: (category, new name, [shapes])
 ICONS = {
     # ---- instruments: ring ----
-    "plaits":   ("instrument", "Fount", [          # one source, many voices fanning out
+    "plaits":   ("instrument", "Spring", [          # one source, many voices fanning out
         DOT(24, 35.5, 3.4), S("M24 31 V19.5"), DOT(24, 13.5, 2.2),
         S("M24 31 C24 23 17.5 18.5 12.5 21"), S("M24 31 C24 23 30.5 18.5 35.5 21")]),
     "braids":   ("instrument", "Ore", [            # a faceted nugget with a solid crown

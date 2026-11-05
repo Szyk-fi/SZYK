@@ -1,27 +1,27 @@
 id = "plaits"
-name = "Fount"
+name = "Spring"
 category = "instrument"
 description = "A macro oscillator with 24 engines, from virtual analogue to physical models. Built on open-source firmware by Emilie Gillet. The Palette firmware (Rubato Audio) trades the three 6-op FM engines and Wave Terrain for Glisson, GENDY, Scanned and Pulsar."
 firmware = ["Stock", "Palette"]
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/plaits.svg"
-audio_outputs = ["Fount"]
+audio_outputs = ["Spring"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Fount Level",
-    "Fount: Harmonics",
-    "Fount: Timbre",
-    "Fount: Morph",
-    "Fount: Decay",
-    "Fount: LPG Colour",
-    "Fount: Model",
-    "Fount: FM",
-    "Fount: V/Oct",
-    "Fount: Trig",
-    "Fount: Level",
+    "Mixer: Spring Level",
+    "Spring: Harmonics",
+    "Spring: Timbre",
+    "Spring: Morph",
+    "Spring: Decay",
+    "Spring: LPG Colour",
+    "Spring: Model",
+    "Spring: FM",
+    "Spring: V/Oct",
+    "Spring: Trig",
+    "Spring: Level",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Fount: Trig" = "trig"
+"Spring: Trig" = "trig"

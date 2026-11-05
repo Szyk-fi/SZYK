@@ -1,6 +1,6 @@
 # Mutable Instruments alternate firmwares: survey, licences and what the sim runs
 
-> **Names.** The apps these firmwares run in are shipped under their own names now (`docs/MI_RENAME.md`: Plaits is Fount, Clouds is Hail, Tides 2013 is Eddy, Peaks is Ridge, Rings is Cove, Stages is Tier). This page names the upstream modules as provenance. Lyle Mills' "Mini-Elements" is shown in the app as **Mini**.
+> **Names.** The apps these firmwares run in are shipped under their own names now (`docs/MI_RENAME.md`: Plaits is Spring, Clouds is Hail, Tides 2013 is Eddy, Peaks is Ridge, Rings is Cove, Stages is Tier). This page names the upstream modules as provenance. Lyle Mills' "Mini-Elements" is shown in the app as **Mini**.
 
 Surveyed 2026-11-04 from the repositories themselves (cloned and diffed against upstream where it mattered), not from
 lists. Every module's alternates the survey found are in the table; "not found" rows say what was looked for.

@@ -746,9 +746,9 @@ mod tests {
     #[test]
     fn it_plays_another_app() {
         let bus = Arc::new(NoteBus::new());
-        let inbox = bus.register_instrument("plaits", "Fount").unwrap();
+        let inbox = bus.register_instrument("plaits", "Spring").unwrap();
         let mut c = Chordsmith::new(Sound::detached(), Some(Arc::clone(&bus)));
-        while c.route.label() != "Fount" {
+        while c.route.label() != "Spring" {
             c.route.step(1);
         }
         c.s.style.store(0, Ordering::Relaxed);

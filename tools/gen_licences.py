@@ -158,7 +158,7 @@ def main():
     # The module apps that are built, under the names they ship as (docs/MI_RENAME.md); the product name of the
     # upstream modules is not used, the author is credited by name.
     NEW = {"Beads": "Mote", "Blades": "Ravine", "Blinds": "Lake", "Braids": "Ore", "Clouds": "Hail", "Ears": "Owl", "Elements": "Reed",
-           "Frames": "Trek", "Kinks": "Shale", "Links": "Fork", "Marbles": "Gust", "Peaks": "Ridge", "Plaits": "Fount", "Rings": "Cove",
+           "Frames": "Trek", "Kinks": "Shale", "Links": "Fork", "Marbles": "Gust", "Peaks": "Ridge", "Plaits": "Spring", "Rings": "Cove",
            "Ripples": "Strait", "Shades": "Ebb", "Shelves": "Terrace", "Stages": "Tier", "Streams": "Sluice", "Veils": "Mist",
            "Warps": "Shear", "Yarns": "Ford", "Tides (2013, `tides`)": "Eddy", "Tides (2018, `tides2`)": "Spate", "Tides (2013)": "Eddy"}
     mi = open(os.path.join(ROOT, "docs", "MI_MODULES.md")).read().splitlines()

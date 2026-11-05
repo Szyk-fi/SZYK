@@ -223,7 +223,7 @@ fn stress(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, seed: u64, steps:
                         tag = format!("remove {name} from the patch under the pointer");
                     } else {
                         tag = "nothing to remove".into();
-                        mm.book.patches[t].add_at("Fount", 10., 10.);
+                        mm.book.patches[t].add_at("Spring", 10., 10.);
                     }
                 }
                 // Put apps back so there is always something to hit.

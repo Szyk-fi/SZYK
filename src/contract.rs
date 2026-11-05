@@ -57,7 +57,7 @@ mod tests {
         assert!(hint_problems("F2 PADS \u{B7} R1 MENU").iter().any(|p| p.contains("F2")));
         assert!(hint_problems("HOLD SELECT RESET").iter().any(|p| p.contains("does not have")));
         assert!(hint_problems("L/R: dial").iter().any(|p| p.contains("shared arrows")));
-        let n = notice("Fount", &hint_problems("F2 PADS \u{B7} L/R DIAL"));
-        assert!(n.starts_with("Fount FAILED THE CONTROL CHECK") && n.contains("+1 MORE"), "{n}");
+        let n = notice("Spring", &hint_problems("F2 PADS \u{B7} L/R DIAL"));
+        assert!(n.starts_with("Spring FAILED THE CONTROL CHECK") && n.contains("+1 MORE"), "{n}");
     }
 }

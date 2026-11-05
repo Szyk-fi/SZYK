@@ -17,7 +17,7 @@ two syllables, reads at 16 px in a list, and none is a sound-alike or a translat
 
 | Group | Landscape | Apps |
 |---|---|---|
-| Voices (instrument) | where sound comes from | Fount, Ore, Reed, Cove |
+| Voices (instrument) | where sound comes from | Spring, Ore, Reed, Cove |
 | Textures and shapers (effect) | weather and rock | Hail, Mote, Shear, Sluice, Strait, Terrace, Ravine |
 | Moving water (sequencer) | things that flow and come round again | Gust, Spate, Eddy |
 | Ground and trail (utility) | the ground you stand on, and the way across it | Tier, Ridge, Trek, Ford, Mist, Lake, Ebb, Shale, Fork, Owl |
@@ -31,7 +31,7 @@ name turned up in the searches; it is not a trademark clearance.
 
 | id | Old name | New name | Function | Why this name | Conflict check |
 |---|---|---|---|---|---|
-| `plaits` | Plaits | **Fount** | macro oscillator, 24 engines | one source, many voices welling up | none found |
+| `plaits` | Plaits (briefly Fount) | **Spring** | macro oscillator, 24 engines | one source, many voices welling up | no synth, oscillator or module of this name found; the word is a spring-reverb term, see section 3a |
 | `braids` | Braids | **Ore** | macro oscillator, 47 models | raw material you shape into a timbre | none found (a short name: "OR", "Ore-Some Volts" are unrelated) |
 | `elements` | Elements | **Reed** | bowed, blown, struck physical model | the thing you blow, bow or strike | none found as a product (moForte sells "Reeds" bundles, plural) |
 | `rings` | Rings | **Cove** | modal / string / FM resonator | a hollow that rings when struck | none found |
@@ -81,6 +81,29 @@ register (USPTO, EUIPO, DPMA, PRH in classes 9, 15 and 41), a check of app store
 in languages other than English. **Do that before a commercial release.** A short list of names the searches could
 not tell apart from noise is in section 6.
 
+## 3a. The name Spring
+
+The owner renamed the Plaits app from **Fount** to **Spring** on 2026-11-05 (id `plaits` unchanged). Searched the same
+way as section 3 (KVR, ModularGrid, VCV Rack library, an open web search):
+
+* **No synth, oscillator or eurorack module is named just "Spring".** No macro oscillator or voice product turned up.
+* **"Spring" is the standard word for a spring reverb**, and products carry it in their names: Befaco Spring Reverb,
+  Doepfer A-199 Spring Reverb, Erica Synths Black Spring Reverb, Music Thing Modular Spring Reverb, Behringer Spring
+  Reverberation 636/646, Eventide H9 "Spring" and Spring Reverb plugin, AudioThing Springs, Physical Audio Dual Spring
+  Reverb, OSC Audio Springverb. These are descriptive names of a different kind of product (an effect), not a product
+  called Spring that makes oscillator sound.
+* **Inside this project** `spring` is also the id of a spring-reverb block in the synthesis platform
+  (`src/synthesis/blocks.rs`, `docs/SYNTH_PLATFORM.md`). It is a block id in the patch builder, not an app name, and
+  never shown as an app, so nothing collides in code; a reader of the docs may need the distinction.
+
+**Acceptable risk, and why.** The app is a source-of-sound voice, not a reverb, and it sits in the launcher's
+Instrument group, so the word does not mislead a player; the water-spring meaning (a source, welling up) is the one the
+theme (section 1) uses. The cost is search noise: someone looking for "Spring" will find spring reverbs first, and a
+future reverb app called "Spring" would clash in the launcher. Accepted for now; reconsider before a commercial release
+together with the trademark search in section 3 (a common word in classes 9 and 41 is weaker as a mark, and likely to
+meet prior users of the word for reverbs). If it must change, the icon and every string are in one place (the
+rename script history is in git: the Fount to Spring commit shows all touched files).
+
 ## 4. Attribution: what the licence needs, and what the trademark asks
 
 **The code.** The STM32 module firmware in `vendor/eurorack` is MIT-licensed. The licence says "The above copyright
@@ -121,7 +144,7 @@ hidden keywords. Reason: the guideline asks derivatives not to keep the module n
 module name still used to bring this product up, which is the use the guideline is about. What finds an app is what
 it does (the descriptions carry the functional words: "macro oscillator", "granular", "resonator", "envelope",
 "equalizer", "MIDI-to-CV"); a test pins both (`launcher::tests`: the old names find nothing, "macro oscillator"
-finds Fount and Ore). If the owner decides a descriptive alias is fine ("works like ..."), put it in the description
+finds Spring and Ore). If the owner decides a descriptive alias is fine ("works like ..."), put it in the description
 text, not in a hidden field.
 
 ## 5. The icons
@@ -152,15 +175,19 @@ history. `ATTRIBUTION.md` is therefore not in `assets/`: nothing shipped needs i
 
 Patches, rigs, note routes, Studio projects and copies ("Plaits 2") save an app by its display name and its ports
 ("Plaits: Harmonics", "Mixer: Plaits Level"). `patch::legacy_names` reads every `*.json` under the saves folder once
-(marker `saves/.names_v1`), rewrites the old names to the new ones in values and keys, and keeps each original as
-`<file>.pre-rename`. It touches only strings that are exactly an old app name, a port of it, a copy number or
+(marker `saves/.names_v1`, now also `.names_v2`), rewrites the old names to the new ones in values and keys, and keeps
+each original as `<file>.pre-rename`. Plaits was renamed twice (Plaits, then Fount, then Spring); the table maps both
+Plaits and Fount, with their ports ("Plaits: ..." and "Fount: ...", "Mixer: Fount Level"), to Spring. A folder that
+the Fount-era build already migrated (`.names_v1` present, `.names_v2` absent) gets a second pass that rewrites
+Fount to Spring, keeping the Fount-era file as `<file>.pre-rename2` and leaving the first `.pre-rename` alone; a folder
+never migrated goes straight from Plaits to Spring in one pass with `.pre-rename`. It touches only strings that are exactly an old app name, a port of it, a copy number or
 "(Aux)"/"Level" form, so a patch the player called "Plaits and Clouds" or a clip named "My Plaits riff" is left alone.
 It runs at start-up in `main` and in the Slint front end, and on first use of the saves folder. Factory patches and
-`rigs/*.json` were rewritten in place (`factory_patches::regenerate`). Tests: `patch::legacy_names::tests`.
+`rigs/*.json` were rewritten in place (`factory_patches::regenerate`). Tests: `patch::legacy_names::tests` (including the Fount to Spring second pass).
 
 ## 7. What is not done
 
-* **No legal clearance.** Web search is not a trademark search; see section 3. Names to look at hardest: Spate (rare
+* **No legal clearance.** Web search is not a trademark search; see section 3. Names to look at hardest: Spring (a spring-reverb term, section 3a), Spate (rare
   word, no hit), Ford (a car mark, other classes), Owl, Mist and Lake (very common words), Shear and Ridge (vendor
   names close by).
 * The developer documents (`docs/MI_MODULES.md`, `docs/MI_ALT_FIRMWARE.md`, `AGENTS.md`, `vendor/`, code comments and

@@ -38,9 +38,9 @@ slint::slint! {
 
                 for row in [
                     { text: "\u{25b8}  Global", value: "120 BPM", chip: false, indent: 0 },
-                    { text: "\u{25be}  Channel 1", value: "Sine \u{2192} Fount", chip: false, indent: 0 },
+                    { text: "\u{25be}  Channel 1", value: "Sine \u{2192} Spring", chip: false, indent: 0 },
                     { text: "\u{203a} Shape", value: "Sine", chip: true, indent: 1 },
-                    { text: "Target", value: "Fount: Harmonics", chip: false, indent: 1 },
+                    { text: "Target", value: "Spring: Harmonics", chip: false, indent: 1 },
                     { text: "Clock Mod", value: "/4", chip: false, indent: 1 },
                     { text: "\u{25b8}  Channel 2", value: "off", chip: false, indent: 0 },
                 ] : Rectangle {

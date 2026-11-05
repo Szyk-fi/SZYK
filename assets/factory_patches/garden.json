@@ -443,10 +443,10 @@
       ]
     },
     {
-      "app": "Fount 2",
+      "app": "Spring 2",
       "x": 490.0,
       "y": 40.0,
-      "copy_of": "Fount",
+      "copy_of": "Spring",
       "params": [
         {
           "label": "Detune",
@@ -729,11 +729,11 @@
     {
       "kind": "notes",
       "from": "Gust",
-      "to": "Fount 2"
+      "to": "Spring 2"
     },
     {
       "kind": "audio",
-      "from": "Fount 2",
+      "from": "Spring 2",
       "to": "Hail 2"
     },
     {
@@ -795,7 +795,7 @@
     {
       "kind": "mod",
       "source": "Ridge 2: Out A",
-      "target": "Fount 2: Level",
+      "target": "Spring 2: Level",
       "depth": 1.0,
       "lane": 7,
       "invert": false
@@ -811,7 +811,7 @@
     {
       "kind": "mod",
       "source": "Spate 2: Out 1",
-      "target": "Fount 2: Morph",
+      "target": "Spring 2: Morph",
       "depth": 0.6,
       "lane": 9,
       "invert": false
@@ -819,7 +819,7 @@
     {
       "kind": "mod",
       "source": "Spate 2: Out 2",
-      "target": "Fount 2: Timbre",
+      "target": "Spring 2: Timbre",
       "depth": 0.5,
       "lane": 10,
       "invert": false
