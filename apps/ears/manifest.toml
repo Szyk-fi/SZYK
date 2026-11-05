@@ -1,27 +1,27 @@
 id = "ears"
-name = "Ears"
+name = "Owl"
 module = "mi_analog"
 category = "utility"
-description = "The Mutable Instruments Ears contact microphone, envelope follower and gate detector (modelled from its published behaviour; it listens to its Input source)."
-icon = "mi_symbols/logo/ears.svg"
-audio_outputs = ["Ears", "Ears: Audio", "Ears: Envelope", "Ears: Gate"]
+description = "A contact microphone, envelope follower and gate detector (it listens to its Input source). Modelled from the published behaviour of an open-source eurorack design by Emilie Gillet."
+icon = "mi_icons/ears.svg"
+audio_outputs = ["Owl", "Owl: Audio", "Owl: Envelope", "Owl: Gate"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Ears Level",
-    "Ears: Gain",
-    "Ears: Follower",
-    "Ears: Gate Sensitivity",
-    "Ears: Monitor",
-    "Ears: Level",
+    "Mixer: Owl Level",
+    "Owl: Gain",
+    "Owl: Follower",
+    "Owl: Gate Sensitivity",
+    "Owl: Monitor",
+    "Owl: Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Ears: Audio",
-    "Ears: Envelope",
-    "Ears: Gate",
+    "Owl: Audio",
+    "Owl: Envelope",
+    "Owl: Gate",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Mixer: Ears Level" = "scale"
-"Ears: Gate" = "gate"
+"Mixer: Owl Level" = "scale"
+"Owl: Gate" = "gate"

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Fount (instrument). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="24" cy="24" r="20.4"/>
+    <circle cx="24" cy="35.5" r="3.4" fill="currentColor" stroke="none"/>
+    <path d="M24 31 V19.5"/>
+    <circle cx="24" cy="13.5" r="2.2" fill="currentColor" stroke="none"/>
+    <path d="M24 31 C24 23 17.5 18.5 12.5 21"/>
+    <path d="M24 31 C24 23 30.5 18.5 35.5 21"/>
+  </g>
+</svg>

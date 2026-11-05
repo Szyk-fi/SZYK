@@ -1,3 +1,8 @@
+> **Retired.** Nothing here is shipped any more: the launcher icons are original artwork in `assets/mi_icons/`
+> (see `docs/MI_RENAME.md`). These files are CC BY-SA 3.0 adaptations of third-party module artwork; if they ever go
+> back into a build, this attribution and the share-alike condition below come with them. The tools are in `tools/`
+> beside this file (their paths were written for `assets/mi_symbols/`).
+
 # Module symbols: attribution and licence
 
 ## The module logo tiles (`logo/`), the symbols the apps use

@@ -583,7 +583,7 @@ fn the_eurorack_rule_holds_for_every_app() {
 
 /// Every jack the audit could drive responded. A jack that did not is either broken or listed here.
 const NO_RESPONSE_OK: &[(&str, &str)] = &[
-    ("Clouds: Trig", "an effect: it fires the granulator, which needs audio in; the audit feeds none (covered by clouds' own test)"),
+    ("Hail: Trig", "an effect: it fires the granulator, which needs audio in; the audit feeds none (covered by clouds' own test)"),
     ("June-60: Level", "the VCA knob's own CV, added to the knob (kept so saved patches and learned CCs still mean the same); not a 0..1 gain jack"),
 
 ];

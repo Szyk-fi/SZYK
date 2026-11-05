@@ -951,9 +951,9 @@ mod tests {
     #[test]
     fn it_plays_another_app() {
         let bus = Arc::new(NoteBus::new());
-        let inbox = bus.register_instrument("plaits", "Plaits").unwrap();
+        let inbox = bus.register_instrument("plaits", "Fount").unwrap();
         let mut c = Chordsmith::new(Sound::detached(), Some(Arc::clone(&bus)));
-        while c.route.label() != "Plaits" {
+        while c.route.label() != "Fount" {
             c.route.step(1);
         }
         c.s.style.store(0, Ordering::Relaxed);
@@ -971,9 +971,9 @@ mod tests {
 
     fn patched() -> (Arc<NoteBus>, Arc<crate::note_bus::NoteInboxRef>, Chordsmith, Box<dyn crate::audio::AudioProcessor>) {
         let bus = Arc::new(NoteBus::new());
-        let inbox = bus.register_instrument("plaits", "Plaits").unwrap();
+        let inbox = bus.register_instrument("plaits", "Fount").unwrap();
         let mut c = Chordsmith::new(Sound::detached(), Some(Arc::clone(&bus)));
-        while c.route.label() != "Plaits" {
+        while c.route.label() != "Fount" {
             c.route.step(1);
         }
         c.s.style.store(0, Ordering::Relaxed);

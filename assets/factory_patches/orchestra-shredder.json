@@ -143,10 +143,10 @@
       ]
     },
     {
-      "app": "Tides 5",
+      "app": "Spate 5",
       "x": 260.0,
       "y": 420.0,
-      "copy_of": "Tides",
+      "copy_of": "Spate",
       "params": [
         {
           "label": "Frequency",
@@ -191,10 +191,10 @@
       ]
     },
     {
-      "app": "Warps 4",
+      "app": "Shear 4",
       "x": 260.0,
       "y": 40.0,
-      "copy_of": "Warps",
+      "copy_of": "Shear",
       "params": [
         {
           "label": "Timbre",
@@ -233,10 +233,10 @@
       ]
     },
     {
-      "app": "Clouds 6",
+      "app": "Hail 6",
       "x": 260.0,
       "y": 230.0,
-      "copy_of": "Clouds",
+      "copy_of": "Hail",
       "params": [
         {
           "label": "Position",
@@ -364,13 +364,13 @@
     {
       "kind": "audio",
       "from": "Slicer",
-      "to": "Warps 4",
+      "to": "Shear 4",
       "port": 1
     },
     {
       "kind": "audio",
       "from": "Slicer",
-      "to": "Clouds 6"
+      "to": "Hail 6"
     },
     {
       "kind": "audio",
@@ -403,8 +403,8 @@
     },
     {
       "kind": "mod",
-      "source": "Tides 5: Out 1",
-      "target": "Clouds 6: Position",
+      "source": "Spate 5: Out 1",
+      "target": "Hail 6: Position",
       "depth": 0.7,
       "lane": 7,
       "invert": false
@@ -412,6 +412,6 @@
   ],
   "pads_cut": false,
   "mixer_cut": [
-    "Tides 5"
+    "Spate 5"
   ]
 }

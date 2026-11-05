@@ -36,8 +36,8 @@ slint::slint! {
         ];
 
         in-out property <[string]> apps: [
-            "Anemone", "Cascade", "Clouds", "CV Out", "Madness", "Mixer", "Nebula",
-            "Pam's Workout", "Plaits", "Prism", "Sequencer", "Settings",
+            "Anemone", "Cascade", "Hail", "CV Out", "Madness", "Mixer", "Nebula",
+            "Pam's Workout", "Fount", "Prism", "Sequencer", "Settings",
             "Singularity", "Studio", "Voltage",
         ];
         in-out property <int> selected: 0;

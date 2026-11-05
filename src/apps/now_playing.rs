@@ -221,7 +221,7 @@ mod tests {
         let audio = Arc::new(AudioBus::new());
         let mixer = Arc::new(MixerBus::new());
         notes.declare_instrument("hydra", "Hydra");
-        notes.declare_instrument("plaits", "Plaits");
+        notes.declare_instrument("plaits", "Fount");
         let out = notes.register_source("Sequencer");
         let app = NowPlayingApp::new(notes.clone(), audio.clone(), mixer.clone(), Arc::new(AtomicF32::new(1.0)));
         (notes, audio, mixer, app, out)
@@ -292,12 +292,12 @@ mod tests {
         let (_n, audio, mixer, mut app, _o) = world();
         let mods = ModBus::new();
         let loud = audio.register("Hydra");
-        let _quiet = audio.register("Plaits");
+        let _quiet = audio.register("Fount");
         let (level, _) = mixer.register("Hydra", &mods);
-        mixer.register("Plaits", &mods);
+        mixer.register("Fount", &mods);
         *loud.lock().unwrap() = vec![0.0, 0.5, -0.4, 0.1];
         let sounding: Vec<Row> = app.rows().into_iter().filter(|r| matches!(r, Row::Sound(_))).collect();
-        assert_eq!(sounding.len(), 1, "Plaits is silent");
+        assert_eq!(sounding.len(), 1, "Fount is silent");
         let text = app.row_text(sounding[0]);
         assert_eq!(text.0, "Hydra");
         assert!(text.1.contains('#') && text.1.contains("100%"), "{}", text.1);

@@ -1,48 +1,48 @@
 id = "blades"
-name = "Blades"
+name = "Ravine"
 module = "mi_analog"
 category = "effect"
-description = "The Mutable Instruments Blades dual multimode filter with overdrive and wavefolding, single, parallel or series (modelled from its published behaviour)."
-icon = "mi_symbols/logo/blades.svg"
-audio_outputs = ["Blades", "Blades: Out 1", "Blades: Out 2", "Blades: Main"]
+description = "A dual multimode filter with overdrive and wavefolding, single, parallel or series. Modelled from the published behaviour of an open-source eurorack design by Emilie Gillet."
+icon = "mi_icons/blades.svg"
+audio_outputs = ["Ravine", "Ravine: Out 1", "Ravine: Out 2", "Ravine: Main"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Blades Level",
-    "Blades: Frequency 1",
-    "Blades: Frequency 2",
-    "Blades: Resonance 1",
-    "Blades: Resonance 2",
-    "Blades: Drive 1",
-    "Blades: Drive 2",
-    "Blades: Mode 1",
-    "Blades: Mode 2",
-    "Blades: Response",
-    "Blades: Routing",
-    "Blades: Cutoff Coupling",
-    "Blades: Freq Att 1",
-    "Blades: Freq Att 2",
-    "Blades: Res Att 1",
-    "Blades: Res Att 2",
-    "Blades: Routing Att",
-    "Blades: Monitor",
-    "Blades: Freq CV 1",
-    "Blades: Freq CV 2",
-    "Blades: Res CV 1",
-    "Blades: Res CV 2",
-    "Blades: Mode CV 1",
-    "Blades: Mode CV 2",
-    "Blades: Drive CV 1",
-    "Blades: Drive CV 2",
-    "Blades: Routing CV",
-    "Blades: V/Oct",
-    "Blades: Level",
+    "Mixer: Ravine Level",
+    "Ravine: Frequency 1",
+    "Ravine: Frequency 2",
+    "Ravine: Resonance 1",
+    "Ravine: Resonance 2",
+    "Ravine: Drive 1",
+    "Ravine: Drive 2",
+    "Ravine: Mode 1",
+    "Ravine: Mode 2",
+    "Ravine: Response",
+    "Ravine: Routing",
+    "Ravine: Cutoff Coupling",
+    "Ravine: Freq Att 1",
+    "Ravine: Freq Att 2",
+    "Ravine: Res Att 1",
+    "Ravine: Res Att 2",
+    "Ravine: Routing Att",
+    "Ravine: Monitor",
+    "Ravine: Freq CV 1",
+    "Ravine: Freq CV 2",
+    "Ravine: Res CV 1",
+    "Ravine: Res CV 2",
+    "Ravine: Mode CV 1",
+    "Ravine: Mode CV 2",
+    "Ravine: Drive CV 1",
+    "Ravine: Drive CV 2",
+    "Ravine: Routing CV",
+    "Ravine: V/Oct",
+    "Ravine: Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Blades: Out 1",
-    "Blades: Out 2",
-    "Blades: Main",
+    "Ravine: Out 1",
+    "Ravine: Out 2",
+    "Ravine: Main",
 ]
 
 [port_kinds]
-"Mixer: Blades Level" = "scale"
+"Mixer: Ravine Level" = "scale"

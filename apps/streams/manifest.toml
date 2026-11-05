@@ -1,27 +1,27 @@
 id = "streams"
-name = "Streams"
+name = "Sluice"
 category = "effect"
-description = "The real Mutable Instruments Streams: a dual dynamics gate: envelope, vactrol, follower, compressor, filter controller, Lorenz."
+description = "A dual dynamics gate: envelope, vactrol, follower, compressor, filter controller, Lorenz. Built on open-source firmware by Emilie Gillet."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
-icon = "mi_symbols/logo/streams.svg"
-audio_outputs = ["Streams"]
+icon = "mi_icons/streams.svg"
+audio_outputs = ["Sluice"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Streams Level",
-    "Streams: A Function",
-    "Streams: A Shape",
-    "Streams: A Response",
-    "Streams: A Alternate",
-    "Streams: B Function",
-    "Streams: B Shape",
-    "Streams: B Response",
-    "Streams: B Alternate",
+    "Mixer: Sluice Level",
+    "Sluice: A Function",
+    "Sluice: A Shape",
+    "Sluice: A Response",
+    "Sluice: A Alternate",
+    "Sluice: B Function",
+    "Sluice: B Shape",
+    "Sluice: B Response",
+    "Sluice: B Alternate",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Streams: Gain A",
-    "Streams: Freq A",
-    "Streams: Gain B",
-    "Streams: Freq B",
+    "Sluice: Gain A",
+    "Sluice: Freq A",
+    "Sluice: Gain B",
+    "Sluice: Freq B",
 ]

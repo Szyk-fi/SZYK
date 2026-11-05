@@ -1,35 +1,35 @@
 id = "peaks"
-name = "Peaks"
+name = "Ridge"
 category = "utility"
-description = "The real Mutable Instruments Peaks: two processors of twelve functions (twenty-six with the Dead Man's Catch firmware): envelopes, LFOs, drums, pulse tools, bouncing ball, sequencer."
+description = "Two processors of twelve functions (twenty-six with the Dead Man's Catch firmware): envelopes, LFOs, drums, pulse tools, bouncing ball, sequencer. Built on open-source firmware by Emilie Gillet."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
-icon = "mi_symbols/logo/peaks.svg"
+icon = "mi_icons/peaks.svg"
 firmware = ["Stock", "Dead Man's Catch"]
-audio_outputs = ["Peaks"]
+audio_outputs = ["Ridge"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Peaks Level",
-    "Peaks: Trig A",
-    "Peaks: Trig B",
-    "Peaks: A Function",
-    "Peaks: A Pot 1",
-    "Peaks: A Pot 2",
-    "Peaks: A Pot 3",
-    "Peaks: A Pot 4",
-    "Peaks: B Function",
-    "Peaks: B Pot 1",
-    "Peaks: B Pot 2",
-    "Peaks: B Pot 3",
-    "Peaks: B Pot 4",
+    "Mixer: Ridge Level",
+    "Ridge: Trig A",
+    "Ridge: Trig B",
+    "Ridge: A Function",
+    "Ridge: A Pot 1",
+    "Ridge: A Pot 2",
+    "Ridge: A Pot 3",
+    "Ridge: A Pot 4",
+    "Ridge: B Function",
+    "Ridge: B Pot 1",
+    "Ridge: B Pot 2",
+    "Ridge: B Pot 3",
+    "Ridge: B Pot 4",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Peaks: Out A",
-    "Peaks: Out B",
+    "Ridge: Out A",
+    "Ridge: Out B",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Peaks: Trig A" = "trig"
-"Peaks: Trig B" = "trig"
+"Ridge: Trig A" = "trig"
+"Ridge: Trig B" = "trig"

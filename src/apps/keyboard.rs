@@ -1751,7 +1751,7 @@ mod tests {
     #[test]
     fn plays_any_other_instrument_over_the_note_bus() {
         let bus = Arc::new(NoteBus::new());
-        let slot = bus.declare_instrument("plaits", "Plaits").unwrap();
+        let slot = bus.declare_instrument("plaits", "Fount").unwrap();
         let mut a = app(Some(Arc::clone(&bus)));
         a.route.set(slot);
         let mut proc = a.audio_processor().unwrap();
@@ -1759,7 +1759,7 @@ mod tests {
         let silent = blocks(&mut proc, 4);
         assert!(silent.iter().all(|s| *s == 0.0), "the keyboard's own sound stays out of the way");
         let inbox = bus.inbox(slot).unwrap();
-        assert!(inbox.any_held(), "Plaits was handed the note");
+        assert!(inbox.any_held(), "Fount was handed the note");
         let mut view = crate::note_bus::NoteView::default();
         inbox.poll(&mut view);
         assert!(view.keys[48] > 0, "C3 as a held key, like a MIDI keyboard");
@@ -1771,7 +1771,7 @@ mod tests {
     #[test]
     fn chords_and_the_arp_reach_the_linked_instrument_too() {
         let bus = Arc::new(NoteBus::new());
-        let slot = bus.declare_instrument("plaits", "Plaits").unwrap();
+        let slot = bus.declare_instrument("plaits", "Fount").unwrap();
         let mut a = app(Some(Arc::clone(&bus)));
         a.route.set(slot);
         a.shared.set(P::Chord, 1);
@@ -1786,8 +1786,8 @@ mod tests {
     #[test]
     fn moving_the_link_releases_the_old_instruments_notes() {
         let bus = Arc::new(NoteBus::new());
-        let one = bus.declare_instrument("plaits", "Plaits").unwrap();
-        let two = bus.declare_instrument("rings", "Rings").unwrap();
+        let one = bus.declare_instrument("plaits", "Fount").unwrap();
+        let two = bus.declare_instrument("rings", "Cove").unwrap();
         let mut a = app(Some(Arc::clone(&bus)));
         a.route.set(one);
         let mut proc = a.audio_processor().unwrap();

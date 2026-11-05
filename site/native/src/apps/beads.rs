@@ -453,7 +453,7 @@ struct Params {
 
 impl Params {
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Beads", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Mote", modbus);
         Self {
             source_l: AtomicUsize::new(crate::audio_bus::NO_SOURCE),
             source_r: AtomicUsize::new(crate::audio_bus::NO_SOURCE),
@@ -462,20 +462,20 @@ impl Params {
             gain: AtomicU32::new(0),
             freeze: AtomicBool::new(false),
             seed: AtomicU32::new(SeedState::Locked as u32),
-            ext_time: modbus.register("Beads: Time"),
-            ext_size: modbus.register("Beads: Size"),
-            ext_shape: modbus.register("Beads: Shape"),
-            ext_pitch: modbus.register("Beads: Pitch"),
-            ext_density: modbus.register("Beads: Density"),
-            ext_feedback: modbus.register("Beads: Feedback"),
-            ext_dry_wet: modbus.register("Beads: Dry/Wet"),
-            ext_reverb: modbus.register("Beads: Reverb"),
-            ext_seed: modbus.register("Beads: Seed Gate"),
-            ext_freeze: modbus.register("Beads: Freeze Gate"),
+            ext_time: modbus.register("Mote: Time"),
+            ext_size: modbus.register("Mote: Size"),
+            ext_shape: modbus.register("Mote: Shape"),
+            ext_pitch: modbus.register("Mote: Pitch"),
+            ext_density: modbus.register("Mote: Density"),
+            ext_feedback: modbus.register("Mote: Feedback"),
+            ext_dry_wet: modbus.register("Mote: Dry/Wet"),
+            ext_reverb: modbus.register("Mote: Reverb"),
+            ext_seed: modbus.register("Mote: Seed Gate"),
+            ext_freeze: modbus.register("Mote: Freeze Gate"),
             view: Mutex::new(View::default()),
             out_peak: AtomicF32::new(0.0),
             seed_quiet_frames: AtomicU64::new(u64::MAX),
-            bus_out: audio_bus.register("Beads"),
+            bus_out: audio_bus.register("Mote"),
             mix_level,
             ext_mix_level,
         }
@@ -1071,7 +1071,7 @@ fn clip(s: &str, max: usize) -> String {
 
 impl BeadsApp {
     fn draw_header(&self, fb: &mut FrameBuffer, v: &View, accent: Rgb) {
-        text(fb, "Beads", 16, 30, &SPLEEN_16X32, INK);
+        text(fb, "Mote", 16, 30, &SPLEEN_16X32, INK);
         text(fb, "TEXTURE SYNTHESIZER", 102, 22, &SPLEEN_6X12, DIM);
         let sub = if v.mode == 2 {
             "synth mode".to_string()
@@ -1124,7 +1124,7 @@ impl BeadsApp {
     fn draw_readout(&self, fb: &mut FrameBuffer, v: &View, accent: Rgb, y: i32) {
         let p = &self.params;
         let items: Vec<(&str, String)> = if v.mode == 2 {
-            vec![("SYNTH", "no input, so Beads plays its own wavetables".into())]
+            vec![("SYNTH", "no input, so Mote plays its own wavetables".into())]
         } else {
             vec![
                 ("GRAINS", v.num_grains.to_string()),

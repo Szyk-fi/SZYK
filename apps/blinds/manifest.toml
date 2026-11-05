@@ -1,39 +1,39 @@
 id = "blinds"
-name = "Blinds"
+name = "Lake"
 module = "mi_analog"
 category = "utility"
-description = "The Mutable Instruments Blinds quad voltage-controlled polarizer: scale, invert and offset four signals, mix, or ring-modulate (modelled from its published behaviour)."
-icon = "mi_symbols/logo/blinds.svg"
-audio_outputs = ["Blinds", "Blinds: Out 1", "Blinds: Out 2", "Blinds: Out 3", "Blinds: Out 4"]
+description = "A quad voltage-controlled polarizer: scale, invert and offset four signals, mix, or ring-modulate. Modelled from the published behaviour of an open-source eurorack design by Emilie Gillet."
+icon = "mi_icons/blinds.svg"
+audio_outputs = ["Lake", "Lake: Out 1", "Lake: Out 2", "Lake: Out 3", "Lake: Out 4"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Blinds Level",
-    "Blinds: Gain 1",
-    "Blinds: Gain 2",
-    "Blinds: Gain 3",
-    "Blinds: Gain 4",
-    "Blinds: Mod Amount 1",
-    "Blinds: Mod Amount 2",
-    "Blinds: Mod Amount 3",
-    "Blinds: Mod Amount 4",
-    "Blinds: Monitor",
-    "Blinds: Mod 1",
-    "Blinds: Mod 2",
-    "Blinds: Mod 3",
-    "Blinds: Mod 4",
-    "Blinds: Level",
+    "Mixer: Lake Level",
+    "Lake: Gain 1",
+    "Lake: Gain 2",
+    "Lake: Gain 3",
+    "Lake: Gain 4",
+    "Lake: Mod Amount 1",
+    "Lake: Mod Amount 2",
+    "Lake: Mod Amount 3",
+    "Lake: Mod Amount 4",
+    "Lake: Monitor",
+    "Lake: Mod 1",
+    "Lake: Mod 2",
+    "Lake: Mod 3",
+    "Lake: Mod 4",
+    "Lake: Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Blinds: Out 1",
-    "Blinds: Out 2",
-    "Blinds: Out 3",
-    "Blinds: Out 4",
+    "Lake: Out 1",
+    "Lake: Out 2",
+    "Lake: Out 3",
+    "Lake: Out 4",
 ]
 
 [port_kinds]
-"Mixer: Blinds Level" = "scale"
-"Blinds: Gain 1" = "scale"
-"Blinds: Gain 2" = "scale"
-"Blinds: Gain 3" = "scale"
-"Blinds: Gain 4" = "scale"
+"Mixer: Lake Level" = "scale"
+"Lake: Gain 1" = "scale"
+"Lake: Gain 2" = "scale"
+"Lake: Gain 3" = "scale"
+"Lake: Gain 4" = "scale"

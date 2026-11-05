@@ -1,29 +1,29 @@
 id = "rings"
-name = "Rings"
+name = "Cove"
 category = "instrument"
-description = "The real Mutable Instruments Rings resonator: modal, strings, FM; or Mini-Elements, Lyle Mills' firmware with a built-in exciter."
+description = "A resonator: modal, strings or FM. Built on open-source firmware by Emilie Gillet. Lyle Mills' Mini firmware adds a built-in exciter."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
-icon = "mi_symbols/logo/rings.svg"
-firmware = ["Stock", "Mini-Elements"]
-audio_outputs = ["Rings"]
+icon = "mi_icons/rings.svg"
+firmware = ["Stock", "Mini"]
+audio_outputs = ["Cove"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Rings Level",
-    "Rings: Structure",
-    "Rings: Brightness",
-    "Rings: Damping",
-    "Rings: Position",
-    "Rings: Model",
-    "Rings: Polyphony",
-    "Rings: FM",
-    "Rings: Peace FX",
-    "Rings: Mini Timbre",
-    "Rings: V/Oct",
-    "Rings: Trig",
-    "Rings: Level",
+    "Mixer: Cove Level",
+    "Cove: Structure",
+    "Cove: Brightness",
+    "Cove: Damping",
+    "Cove: Position",
+    "Cove: Model",
+    "Cove: Polyphony",
+    "Cove: FM",
+    "Cove: Peace FX",
+    "Cove: Mini Timbre",
+    "Cove: V/Oct",
+    "Cove: Trig",
+    "Cove: Level",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Rings: Trig" = "trig"
+"Cove: Trig" = "trig"

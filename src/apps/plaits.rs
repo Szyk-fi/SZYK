@@ -540,7 +540,7 @@ struct Params {
 
 impl Params {
     fn new(default_roll_height: i32, modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Plaits", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Fount", modbus);
         Self {
             engine: AtomicU32::new(8), // start on "Virtual Analog"
             firmware: AtomicU32::new(0),
@@ -580,15 +580,15 @@ impl Params {
             peak_db: AtomicF32::new(MIN_DB),
             rms_db: AtomicF32::new(MIN_DB),
             detected_note: AtomicI32::new(NO_PITCH),
-            ext_harmonics: modbus.register("Plaits: Harmonics"),
-            ext_timbre: modbus.register("Plaits: Timbre"),
-            ext_morph: modbus.register("Plaits: Morph"),
-            ext_decay: modbus.register("Plaits: Decay"),
-            ext_colour: modbus.register("Plaits: LPG Colour"),
-            ext_engine: modbus.register("Plaits: Model"),
-            ext_fm: modbus.register("Plaits: FM"),
-            jacks: crate::modbus::ModuleJacks::register(modbus, "Plaits", crate::modbus::jack::ALL),
-            bus_out: audio_bus.register("Plaits"),
+            ext_harmonics: modbus.register("Fount: Harmonics"),
+            ext_timbre: modbus.register("Fount: Timbre"),
+            ext_morph: modbus.register("Fount: Morph"),
+            ext_decay: modbus.register("Fount: Decay"),
+            ext_colour: modbus.register("Fount: LPG Colour"),
+            ext_engine: modbus.register("Fount: Model"),
+            ext_fm: modbus.register("Fount: FM"),
+            jacks: crate::modbus::ModuleJacks::register(modbus, "Fount", crate::modbus::jack::ALL),
+            bus_out: audio_bus.register("Fount"),
             mix_level,
             ext_mix_level,
             arp: Arpeggiator::new(),
@@ -2081,7 +2081,7 @@ impl App for PlaitsApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, PLAITS_TITLE);
-        Text::new("Plaits", Point::new(16, 30), title).draw(fb).ok();
+        Text::new("Fount", Point::new(16, 30), title).draw(fb).ok();
 
         let accent = MonoTextStyle::new(&SPLEEN_8X16, PLAITS_ACCENT);
         let small_dim = MonoTextStyle::new(&SPLEEN_6X12, PLAITS_DIM);
@@ -2906,7 +2906,7 @@ mod tests {
         let mut keys = crate::app::MidiKeys::default();
         keys.0[67] = 40;
         a.tick(&Input { midi_keys: keys, ..Default::default() });
-        assert_eq!(a.params.note.get(), 67.0, "MIDI note numbers map 1:1 onto Plaits' note units");
+        assert_eq!(a.params.note.get(), 67.0, "MIDI note numbers map 1:1 onto Fount' note units");
         let soft = a.params.level.get();
         assert!((soft - (0.35 + 0.65 * 40.0 / 127.0)).abs() < 1e-4);
         let soft_peak = render(&mut proc, 30);
@@ -3438,16 +3438,16 @@ mod jack_tests {
         let (mut a, bus) = rig();
         let mut p = a.audio_processor().unwrap();
         assert!(rms(&render(&mut p, 10)) < 1e-4, "silent with no key and no gate");
-        bus.cv_write("Plaits: Trig", 1.0);
+        bus.cv_write("Fount: Trig", 1.0);
         let gated = rms(&render(&mut p, 40)[8000..]);
         assert!(gated > 0.01, "a high Trig plays the voice ({gated})");
-        bus.cv_write("Plaits: Trig", 0.0);
+        bus.cv_write("Fount: Trig", 0.0);
         assert!(rms(&render(&mut p, 400)[100_000..]) < gated * 0.05, "and falling releases it");
 
         let level_with = |l: f32| {
             let (mut a, bus) = rig();
             let mut p = a.audio_processor().unwrap();
-            bus.cv_write("Plaits: Level", l);
+            bus.cv_write("Fount: Level", l);
             a.tick(&pad(true));
             rms(&render(&mut p, 40)[8000..])
         };
@@ -3475,8 +3475,8 @@ mod jack_tests {
         render(&mut p, 10);
         a.tick(&high_pad(false));
         render(&mut p, 400);
-        bus.cv_write("Plaits: V/Oct", 0.0);
-        bus.cv_write("Plaits: Trig", 1.0);
+        bus.cv_write("Fount: V/Oct", 0.0);
+        bus.cv_write("Fount: Trig", 1.0);
         render(&mut p, 20);
         let trig = fundamental(&render(&mut p, 40));
         assert!((trig / reference - 1.0).abs() < 0.04, "Trig + V/Oct 0 is middle C ({reference} Hz), not the stored pad note: {trig} Hz");
@@ -3495,14 +3495,14 @@ mod jack_tests {
             fundamental(&render(&mut p, 40))
         };
         let base = pitch_with("", 0.0);
-        let volt = pitch_with("Plaits: V/Oct", 0.2);
-        let fm = pitch_with("Plaits: FM", 1.0);
+        let volt = pitch_with("Fount: V/Oct", 0.2);
+        let fm = pitch_with("Fount: FM", 1.0);
         assert!((volt / base - 2.0).abs() < 0.12, "+1 V is an octave: {base} -> {volt}");
         assert!((fm / base - 2.0).abs() < 0.12, "FM at full is +12 semitones: {base} -> {fm}");
         let wave_with = |model: f32| {
             let (mut a, bus) = rig();
             let mut p = a.audio_processor().unwrap();
-            bus.cv_write("Plaits: Model", model);
+            bus.cv_write("Fount: Model", model);
             a.tick(&pad(true));
             render(&mut p, 20);
             render(&mut p, 4)

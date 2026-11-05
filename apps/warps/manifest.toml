@@ -1,17 +1,17 @@
 id = "warps"
-name = "Warps"
+name = "Shear"
 category = "effect"
-description = "Cross-modulate two live sources."
+description = "Cross-modulate two live sources: fold, ring-modulate, vocode and shift. Modelled on the behaviour of an open-source eurorack design by Emilie Gillet."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
-icon = "mi_symbols/logo/warps.svg"
-audio_outputs = ["Warps", "Warps (Aux)"]
+icon = "mi_icons/warps.svg"
+audio_outputs = ["Shear", "Shear (Aux)"]
 audio_in = true
 audio_in_ports = ["Carrier", "Modulator"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Warps Level",
-    "Warps: Algorithm",
-    "Warps: Timbre",
-    "Warps: Level 1",
-    "Warps: Level 2",
+    "Mixer: Shear Level",
+    "Shear: Algorithm",
+    "Shear: Timbre",
+    "Shear: Level 1",
+    "Shear: Level 2",
 ]

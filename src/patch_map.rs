@@ -1454,7 +1454,7 @@ mod detail_tests {
             row(Kind::Notes, true, "NOTES", true, None),
             row(Kind::Mod, true, "V/Oct", false, None),
             row(Kind::Mod, true, "Harmonics", true, None),
-            row(Kind::Mod, true, "  + Marbles X2", true, Some(5)),
+            row(Kind::Mod, true, "  + Gust X2", true, Some(5)),
             row(Kind::Mod, true, "Timbre", false, None),
             row(Kind::Mod, true, "Morph", false, None),
             row(Kind::Mod, true, "FM", false, None),
@@ -1516,7 +1516,7 @@ mod detail_tests {
                 p.links.push(Link::Notes { from: "Pads".into(), to: m.name.clone() });
             }
             for d in ports.mod_in.iter().filter(|n| jack_rank(n) == 3).take(3) {
-                p.links.push(Link::Mod { source: "Marbles: X1".into(), target: d.clone(), depth: 0.5, lane: 0, invert: false });
+                p.links.push(Link::Mod { source: "Gust: X1".into(), target: d.clone(), depth: 0.5, lane: 0, invert: false });
             }
             let rows = zoom_rows(&m.name, &ports, &p);
             let (main, _, _) = input_lines(&rows, false);
@@ -1532,34 +1532,34 @@ mod detail_tests {
     #[test]
     fn a_row_names_its_first_source_and_how_many_are_stacked() {
         let mut p = Patch::new("t");
-        p.add_at("Marbles", 0.0, 0.0);
-        p.add_at("Plaits", 200.0, 0.0);
-        p.links.push(Link::Mod { source: "Marbles: X2".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Mod { source: "Marbles: Y".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 });
+        p.add_at("Gust", 0.0, 0.0);
+        p.add_at("Fount", 200.0, 0.0);
+        p.links.push(Link::Mod { source: "Gust: X2".into(), target: "Fount: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Mod { source: "Gust: Y".into(), target: "Fount: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Audio { from: "Fount".into(), to: "Hail".into(), port: 0, out: 0 });
         let mut r = row(Kind::Mod, true, "Harmonics", true, None);
         r.links = vec![0, 1];
-        assert_eq!(row_peer(&p, &r), ("Marbles X2".to_string(), 2));
+        assert_eq!(row_peer(&p, &r), ("Gust X2".to_string(), 2));
         let mut o = row(Kind::Audio, false, "AUDIO", true, None);
         o.links = vec![2];
-        assert_eq!(row_peer(&p, &o), ("Clouds".to_string(), 1));
+        assert_eq!(row_peer(&p, &o), ("Hail".to_string(), 1));
         assert_eq!(row_peer(&p, &row(Kind::Mod, true, "Timbre", false, None)), (String::new(), 0));
     }
 
     #[test]
     fn the_minimap_fits_and_marks_the_zoomed_box_and_l1_r1_walk_the_boxes() {
         let mut p = Patch::new("t");
-        p.add_at("Marbles", 0.0, 0.0);
-        p.add_at("Plaits", 400.0, 30.0);
-        p.add_at("Clouds", 800.0, 200.0);
-        let m = minimap(&p, "Plaits", 100.0, 56.0);
+        p.add_at("Gust", 0.0, 0.0);
+        p.add_at("Fount", 400.0, 30.0);
+        p.add_at("Hail", 800.0, 200.0);
+        let m = minimap(&p, "Fount", 100.0, 56.0);
         assert_eq!(m.len(), 3);
         assert_eq!(m.iter().filter(|b| b.on).count(), 1);
         assert!(m.iter().all(|b| b.x >= -0.01 && b.y >= -0.01 && b.x + b.w <= 100.5 && b.y + b.h <= 56.5), "inside the frame: {m:?}");
         assert!(m[0].x < m[1].x && m[1].x < m[2].x, "same left-to-right order as the map");
-        assert_eq!(step_box(&p, "Plaits", 1), Some(2));
-        assert_eq!(step_box(&p, "Plaits", -1), Some(0));
-        assert_eq!(step_box(&p, "Clouds", 1), Some(0), "wraps round");
+        assert_eq!(step_box(&p, "Fount", 1), Some(2));
+        assert_eq!(step_box(&p, "Fount", -1), Some(0));
+        assert_eq!(step_box(&p, "Hail", 1), Some(0), "wraps round");
         assert_eq!(step_box(&p, "Nope", 1), None);
         assert!(minimap(&Patch::new("e"), "x", 10.0, 10.0).is_empty());
     }
@@ -1571,17 +1571,17 @@ mod tests {
 
     fn book() -> HashMap<String, Ports> {
         let mut b = HashMap::new();
-        b.insert("Marbles".into(), Ports { notes_out: vec!["Marbles".into()], mod_out: vec!["Marbles: X1".into(), "Marbles: Y".into()], mod_in: vec!["Marbles: Rate".into()], ..Default::default() });
-        b.insert("Plaits".into(), Ports { notes_in: true, audio_out: vec!["Plaits".into()], mod_in: vec!["Plaits: Pulse W".into(), "Plaits: Timbre".into()], ..Default::default() });
-        b.insert("Clouds".into(), Ports { audio_in: true, audio_out: vec!["Clouds".into()], mod_in: vec!["Clouds: Position".into()], ..Default::default() });
+        b.insert("Gust".into(), Ports { notes_out: vec!["Gust".into()], mod_out: vec!["Gust: X1".into(), "Gust: Y".into()], mod_in: vec!["Gust: Rate".into()], ..Default::default() });
+        b.insert("Fount".into(), Ports { notes_in: true, audio_out: vec!["Fount".into()], mod_in: vec!["Fount: Pulse W".into(), "Fount: Timbre".into()], ..Default::default() });
+        b.insert("Hail".into(), Ports { audio_in: true, audio_out: vec!["Hail".into()], mod_in: vec!["Hail: Position".into()], ..Default::default() });
         b
     }
 
     fn patch() -> Patch {
         let mut p = Patch::new("Drift");
-        for a in ["Marbles", "Plaits", "Clouds"] { p.add(a); }
-        p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 });
+        for a in ["Gust", "Fount", "Hail"] { p.add(a); }
+        p.links.push(Link::Mod { source: "Gust: X1".into(), target: "Fount: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Audio { from: "Fount".into(), to: "Hail".into(), port: 0, out: 0 });
         p
     }
 
@@ -1599,19 +1599,19 @@ mod tests {
     #[test]
     fn a_cable_to_an_app_that_left_the_map_is_not_drawn() {
         let mut p = patch();
-        p.boxes.retain(|b| b.app != "Clouds");
+        p.boxes.retain(|b| b.app != "Hail");
         assert_eq!(cables(&p).len(), 1);
     }
 
     #[test]
     fn a_zoomed_box_lists_each_port_and_what_is_on_it() {
-        let rows = zoom_rows("Plaits", &book()["Plaits"], &patch());
+        let rows = zoom_rows("Fount", &book()["Fount"], &patch());
         let pw = rows.iter().find(|r| r.label == "Pulse W").unwrap();
-        assert!(pw.linked && pw.value == "Marbles X1");
+        assert!(pw.linked && pw.value == "Gust X1");
         let timbre = rows.iter().find(|r| r.label == "Timbre").unwrap();
         assert!(!timbre.linked && timbre.value == "\u{2014}");
         let audio_out = rows.iter().find(|r| !r.input && r.kind == Kind::Audio).unwrap();
-        assert_eq!(audio_out.value, "Clouds");
+        assert_eq!(audio_out.value, "Hail");
         // Inputs come before outputs.
         assert!(rows.iter().position(|r| !r.input).unwrap() > rows.iter().rposition(|r| r.input).unwrap());
     }
@@ -1620,17 +1620,17 @@ mod tests {
     fn an_input_offers_only_what_fits_it() {
         let b = book();
         let p = patch();
-        let rows = zoom_rows("Plaits", &b["Plaits"], &p);
+        let rows = zoom_rows("Fount", &b["Fount"], &p);
         let notes = rows.iter().find(|r| r.input && r.kind == Kind::Notes).unwrap();
-        let c = candidates("Plaits", notes, &p, &b);
-        assert_eq!(c.len(), 1, "only Marbles has note outputs");
+        let c = candidates("Fount", notes, &p, &b);
+        assert_eq!(c.len(), 1, "only Gust has note outputs");
         let timbre = rows.iter().find(|r| r.label == "Timbre").unwrap();
-        let c = candidates("Plaits", timbre, &p, &b);
-        assert_eq!(c.len(), 2, "Marbles X1 and Y");
-        assert!(matches!(&c[0].1, Link::Mod { target, .. } if target == "Plaits: Timbre"));
+        let c = candidates("Fount", timbre, &p, &b);
+        assert_eq!(c.len(), 2, "Gust X1 and Y");
+        assert!(matches!(&c[0].1, Link::Mod { target, .. } if target == "Fount: Timbre"));
         // Outputs take nothing.
         let out = rows.iter().find(|r| !r.input).unwrap();
-        assert!(candidates("Plaits", out, &p, &b).is_empty());
+        assert!(candidates("Fount", out, &p, &b).is_empty());
     }
 
     #[test]
@@ -1638,25 +1638,25 @@ mod tests {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
         let manifests = crate::manifest::discover(dir);
         let book = port_book(&manifests);
-        let plaits = &book["Plaits"].mod_in;
-        assert_eq!(&plaits[..3], ["Plaits: V/Oct", "Plaits: Trig", "Plaits: Level"], "{plaits:?}");
-        assert!(plaits.contains(&"Plaits: Model".to_string()) && plaits.contains(&"Plaits: FM".to_string()));
-        assert_eq!(default_depth("Plaits: Level"), 1.0);
-        assert_eq!(default_depth("Plaits: V/Oct"), 1.0);
-        assert_eq!(default_depth("Plaits: Timbre"), 0.5);
+        let plaits = &book["Fount"].mod_in;
+        assert_eq!(&plaits[..3], ["Fount: V/Oct", "Fount: Trig", "Fount: Level"], "{plaits:?}");
+        assert!(plaits.contains(&"Fount: Model".to_string()) && plaits.contains(&"Fount: FM".to_string()));
+        assert_eq!(default_depth("Fount: Level"), 1.0);
+        assert_eq!(default_depth("Fount: V/Oct"), 1.0);
+        assert_eq!(default_depth("Fount: Timbre"), 0.5);
         // An envelope source into a voice offers the jacks, at full depth.
-        let stages = &book["Stages"];
-        assert!(stages.mod_out.iter().any(|o| o == "Stages: Value"));
+        let stages = &book["Tier"];
+        assert!(stages.mod_out.iter().any(|o| o == "Tier: Value"));
         let p = {
             let mut p = Patch::new("t");
-            p.add("Stages");
-            p.add("Plaits");
+            p.add("Tier");
+            p.add("Fount");
             p
         };
-        let rows = zoom_rows("Plaits", &book["Plaits"], &p);
-        let level = rows.iter().find(|r| r.input && r.full == "Plaits: Level").expect("a Level row");
-        let c = candidates("Plaits", level, &p, &book);
-        let value = c.iter().find(|(_, l)| matches!(l, Link::Mod { source, .. } if source == "Stages: Value")).expect("Stages: Value can feed Level");
+        let rows = zoom_rows("Fount", &book["Fount"], &p);
+        let level = rows.iter().find(|r| r.input && r.full == "Fount: Level").expect("a Level row");
+        let c = candidates("Fount", level, &p, &book);
+        let value = c.iter().find(|(_, l)| matches!(l, Link::Mod { source, .. } if source == "Tier: Value")).expect("Tier: Value can feed Level");
         assert!(matches!(&value.1, Link::Mod { depth, .. } if *depth == 1.0));
     }
 
@@ -1664,9 +1664,9 @@ mod tests {
     fn only_apps_not_yet_on_the_map_can_be_added() {
         let b = book();
         let mut p = Patch::new("x");
-        p.add("Plaits");
-        assert_eq!(addable(&b, &p, &[]), vec!["Clouds".to_string(), "Marbles".to_string()]);
-        assert_eq!(addable(&b, &p, &["Clouds"]), vec!["Marbles".to_string()]);
+        p.add("Fount");
+        assert_eq!(addable(&b, &p, &[]), vec!["Gust".to_string(), "Hail".to_string()]);
+        assert_eq!(addable(&b, &p, &["Hail"]), vec!["Gust".to_string()]);
     }
 
     /// The cartridge promise: every installed app can sit on a map, and a
@@ -1708,58 +1708,58 @@ mod plan_tests {
     use super::*;
     fn book() -> HashMap<String, Ports> {
         let mut b = HashMap::new();
-        b.insert("Marbles".into(), Ports { notes_out: vec!["Marbles".into()], mod_out: vec!["Marbles: X1".into(), "Marbles: Y".into()], ..Default::default() });
-        b.insert("Plaits".into(), Ports { notes_in: true, audio_out: vec!["Plaits".into()], mod_in: vec!["Plaits: Pulse W".into(), "Plaits: Timbre".into()], ..Default::default() });
-        b.insert("Clouds".into(), Ports { audio_in: true, mod_in: vec!["Clouds: Size".into()], ..Default::default() });
-        b.insert("Peaks".into(), Ports { mod_out: vec!["Peaks: A".into()], ..Default::default() });
+        b.insert("Gust".into(), Ports { notes_out: vec!["Gust".into()], mod_out: vec!["Gust: X1".into(), "Gust: Y".into()], ..Default::default() });
+        b.insert("Fount".into(), Ports { notes_in: true, audio_out: vec!["Fount".into()], mod_in: vec!["Fount: Pulse W".into(), "Fount: Timbre".into()], ..Default::default() });
+        b.insert("Hail".into(), Ports { audio_in: true, mod_in: vec!["Hail: Size".into()], ..Default::default() });
+        b.insert("Ridge".into(), Ports { mod_out: vec!["Ridge: A".into()], ..Default::default() });
         b
     }
     #[test]
     fn audio_and_notes_connect_at_once_and_say_why_not() {
         let b = book();
-        assert_eq!(plan(&b, 1, "Marbles", "Plaits"), Ok(Plan::Link(Link::Notes { from: "Marbles".into(), to: "Plaits".into() })));
-        assert_eq!(plan(&b, 0, "Plaits", "Clouds"), Ok(Plan::Link(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 })));
-        assert!(plan(&b, 0, "Marbles", "Clouds").unwrap_err().contains("makes no audio"));
+        assert_eq!(plan(&b, 1, "Gust", "Fount"), Ok(Plan::Link(Link::Notes { from: "Gust".into(), to: "Fount".into() })));
+        assert_eq!(plan(&b, 0, "Fount", "Hail"), Ok(Plan::Link(Link::Audio { from: "Fount".into(), to: "Hail".into(), port: 0, out: 0 })));
+        assert!(plan(&b, 0, "Gust", "Hail").unwrap_err().contains("makes no audio"));
         // A target with two audio inputs asks which one; the choice becomes the cable's port.
         let mut b2 = book();
-        b2.insert("Warps".into(), Ports { audio_in: true, audio_in_ports: vec!["Carrier".into(), "Modulator".into()], ..Default::default() });
-        match plan(&b2, 0, "Plaits", "Warps") {
-            Ok(Plan::Inputs { src, dst, names }) => { assert_eq!((src.as_str(), dst.as_str()), ("Plaits", "Warps")); assert_eq!(names, vec!["Carrier".to_string(), "Modulator".to_string()]); }
+        b2.insert("Shear".into(), Ports { audio_in: true, audio_in_ports: vec!["Carrier".into(), "Modulator".into()], ..Default::default() });
+        match plan(&b2, 0, "Fount", "Shear") {
+            Ok(Plan::Inputs { src, dst, names }) => { assert_eq!((src.as_str(), dst.as_str()), ("Fount", "Shear")); assert_eq!(names, vec!["Carrier".to_string(), "Modulator".to_string()]); }
             other => panic!("{other:?}"),
         }
-        assert_eq!(plan(&b2, 0, "Plaits", "Clouds"), Ok(Plan::Link(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 })), "one input: no question");
-        assert!(plan(&b, 1, "Marbles", "Clouds").unwrap_err().contains("takes no notes"));
+        assert_eq!(plan(&b2, 0, "Fount", "Hail"), Ok(Plan::Link(Link::Audio { from: "Fount".into(), to: "Hail".into(), port: 0, out: 0 })), "one input: no question");
+        assert!(plan(&b, 1, "Gust", "Hail").unwrap_err().contains("takes no notes"));
     }
     #[test]
     fn a_mod_cable_asks_only_what_is_ambiguous() {
         let b = book();
-        assert!(matches!(plan(&b, 2, "Marbles", "Plaits"), Ok(Plan::Outputs { sources }) if sources.len() == 2));
-        assert!(matches!(plan(&b, 2, "Peaks", "Plaits"), Ok(Plan::Dials { targets, .. }) if targets.len() == 2));
-        assert!(matches!(plan(&b, 2, "Peaks", "Clouds"), Ok(Plan::Link(Link::Mod { .. }))));
-        assert!(plan(&b, 2, "Plaits", "Clouds").unwrap_err().contains("no modulation outputs"));
+        assert!(matches!(plan(&b, 2, "Gust", "Fount"), Ok(Plan::Outputs { sources }) if sources.len() == 2));
+        assert!(matches!(plan(&b, 2, "Ridge", "Fount"), Ok(Plan::Dials { targets, .. }) if targets.len() == 2));
+        assert!(matches!(plan(&b, 2, "Ridge", "Hail"), Ok(Plan::Link(Link::Mod { .. }))));
+        assert!(plan(&b, 2, "Fount", "Hail").unwrap_err().contains("no modulation outputs"));
     }
 
     #[test]
     fn the_pads_default_cable_is_drawn_dim_to_the_focused_instrument_until_a_real_one_replaces_it() {
         let mut p = Patch::new("t");
-        for a in ["Pads", "Plaits"] { p.add(a); }
-        let c = follow_cable(&p, "Pads", Some("Plaits")).expect("both boxes are on the map");
+        for a in ["Pads", "Fount"] { p.add(a); }
+        let c = follow_cable(&p, "Pads", Some("Fount")).expect("both boxes are on the map");
         assert!(c.dim && c.link == DEFAULT_LINK && c.kind == Kind::Notes as i32);
         assert!(c.path.starts_with(&format!("M {:.1} ", p.boxes[0].x + BOX_W)));
         assert!(cables(&p).is_empty(), "it is not one of the patch's own cables");
         assert!(follow_cable(&p, "Pads", None).is_none(), "nothing in focus");
-        assert!(follow_cable(&p, "Pads", Some("Clouds")).is_none(), "focus is not on this map");
+        assert!(follow_cable(&p, "Pads", Some("Hail")).is_none(), "focus is not on this map");
         assert!(follow_cable(&p, "Pads", Some("Pads")).is_none());
-        p.links.push(Link::Notes { from: "Pads".into(), to: "Plaits".into() });
-        assert!(follow_cable(&p, "Pads", Some("Plaits")).is_none(), "a real cable replaces it");
+        p.links.push(Link::Notes { from: "Pads".into(), to: "Fount".into() });
+        assert!(follow_cable(&p, "Pads", Some("Fount")).is_none(), "a real cable replaces it");
         assert!(cables(&p).iter().all(|c| !c.dim));
     }
 
     #[test]
     fn a_cable_picked_from_a_dial_list_starts_at_the_depth_of_its_target() {
         // Dragging a cable onto a box and then choosing the dial must not undo the jack depth.
-        assert!(matches!(mod_link("Stages: Value", "Plaits: Level"), Link::Mod { depth, .. } if depth == 1.0));
-        assert!(matches!(mod_link("Stages: Value", "Plaits: Timbre"), Link::Mod { depth, .. } if depth == 0.5));
+        assert!(matches!(mod_link("Tier: Value", "Fount: Level"), Link::Mod { depth, .. } if depth == 1.0));
+        assert!(matches!(mod_link("Tier: Value", "Fount: Timbre"), Link::Mod { depth, .. } if depth == 0.5));
     }
 
     #[test]
@@ -1997,31 +1997,31 @@ mod selection_and_bus_tests {
 
     fn book() -> HashMap<String, Ports> {
         let mut b = HashMap::new();
-        b.insert("Marbles".into(), Ports { notes_out: vec!["Marbles".into()], mod_out: vec!["Marbles: X1".into(), "Marbles: Y".into()], ..Default::default() });
-        b.insert("Plaits".into(), Ports { notes_in: true, audio_out: vec!["Plaits".into()], mod_in: vec!["Plaits: Pulse W".into(), "Plaits: Timbre".into()], ..Default::default() });
-        b.insert("Clouds".into(), Ports { audio_in: true, audio_out: vec!["Clouds".into()], mod_in: vec!["Clouds: Position".into()], ..Default::default() });
+        b.insert("Gust".into(), Ports { notes_out: vec!["Gust".into()], mod_out: vec!["Gust: X1".into(), "Gust: Y".into()], ..Default::default() });
+        b.insert("Fount".into(), Ports { notes_in: true, audio_out: vec!["Fount".into()], mod_in: vec!["Fount: Pulse W".into(), "Fount: Timbre".into()], ..Default::default() });
+        b.insert("Hail".into(), Ports { audio_in: true, audio_out: vec!["Hail".into()], mod_in: vec!["Hail: Position".into()], ..Default::default() });
         b.insert("Quiet".into(), Ports::default());
         b
     }
 
     fn patch() -> Patch {
         let mut p = Patch::new("t");
-        for (i, a) in ["Marbles", "Plaits", "Clouds", "Quiet"].iter().enumerate() { p.add_at(a, i as f32 * 200.0, 0.0); }
+        for (i, a) in ["Gust", "Fount", "Hail", "Quiet"].iter().enumerate() { p.add_at(a, i as f32 * 200.0, 0.0); }
         p
     }
 
     #[test]
     fn selecting_a_box_lights_what_can_connect_and_boxes_with_nothing_go_dim() {
-        let c = compat(&book(), &patch(), "Marbles");
+        let c = compat(&book(), &patch(), "Gust");
         // Marbles: notes + mod out. Plaits takes notes and mod; Clouds takes mod only; Quiet nothing.
         assert!(c[0].is_sel && c[0].out_ok == [false, true, true] && c[0].in_ok == [false; 3], "the selected box shows its own connectable outputs: {:?}", c[0]);
         assert_eq!(c[1].in_ok, [false, true, true]);
         assert_eq!(c[2].in_ok, [false, false, true]);
         assert!(!c[3].any() && !c[3].is_sel, "a box with no matching port is left unlit (the screen dims it)");
         // Outputs of others light up when the selected box takes them: Clouds takes audio.
-        let c = compat(&book(), &patch(), "Clouds");
-        assert_eq!(c[1].out_ok, [true, false, false], "Plaits' audio output can feed Clouds");
-        assert_eq!(c[0].out_ok, [false, false, true], "and Marbles' mod outputs can move Clouds' dial");
+        let c = compat(&book(), &patch(), "Hail");
+        assert_eq!(c[1].out_ok, [true, false, false], "Fount' audio output can feed Hail");
+        assert_eq!(c[0].out_ok, [false, false, true], "and Gust' mod outputs can move Hail' dial");
         assert!(c[2].is_sel, "the selected box itself is marked");
     }
 
@@ -2029,7 +2029,7 @@ mod selection_and_bus_tests {
     fn a_lit_port_gets_a_36_px_target_and_the_others_stay_small() {
         let p = patch();
         let b = book();
-        let scene = scene_selected(&p, &b, &[], "Marbles");
+        let scene = scene_selected(&p, &b, &[], "Gust");
         let v = View { x: 0.0, y: 0.0, z: 1.0 };
         // Plaits (box 1) notes input is lit; 17 px above and below its dot still hit it (a 36 px target).
         let (px, py) = port_screen(&v, &scene.boxes[1], 1, true);
@@ -2057,19 +2057,19 @@ mod selection_and_bus_tests {
         let mut p = patch();
         let srcs = bus_sources(&b, &p);
         let tgts = bus_targets(&b, &p);
-        assert_eq!(srcs.iter().map(|s| s.label.as_str()).collect::<Vec<_>>(), vec!["Marbles \u{25B8} X1", "Marbles \u{25B8} Y"]);
+        assert_eq!(srcs.iter().map(|s| s.label.as_str()).collect::<Vec<_>>(), vec!["Gust \u{25B8} X1", "Gust \u{25B8} Y"]);
         assert_eq!(tgts.len(), 3);
-        let links = bus_connect(&p, &["Marbles: X1".into(), "Marbles: Y".into()], &["Plaits: Timbre".into(), "Clouds: Position".into()]);
+        let links = bus_connect(&p, &["Gust: X1".into(), "Gust: Y".into()], &["Fount: Timbre".into(), "Hail: Position".into()]);
         assert_eq!(links.len(), 4, "2 sources x 2 dials");
         p.links.push(links[0].clone());
-        assert_eq!(bus_connect(&p, &["Marbles: X1".into(), "Marbles: Y".into()], &["Plaits: Timbre".into()]).len(), 1, "a pair already wired is skipped");
-        assert_eq!(bus_targets(&b, &p).iter().find(|t| t.name == "Plaits: Timbre").unwrap().stack, 1, "the list says how many are stacked on a dial");
+        assert_eq!(bus_connect(&p, &["Gust: X1".into(), "Gust: Y".into()], &["Fount: Timbre".into()]).len(), 1, "a pair already wired is skipped");
+        assert_eq!(bus_targets(&b, &p).iter().find(|t| t.name == "Fount: Timbre").unwrap().stack, 1, "the list says how many are stacked on a dial");
         // A dial takes MAX_STACK cables and no more.
         let many: Vec<String> = (0..20).map(|i| format!("S: {i}")).collect();
-        assert_eq!(bus_connect(&Patch::new("e"), &many, &["Plaits: Timbre".into()]).len(), crate::modbus::MAX_STACK);
+        assert_eq!(bus_connect(&Patch::new("e"), &many, &["Fount: Timbre".into()]).len(), crate::modbus::MAX_STACK);
         let w = wires(&p);
         assert_eq!(w.len(), 1);
-        assert_eq!(w[0].label, "Marbles X1 \u{25B8} Plaits Timbre");
+        assert_eq!(w[0].label, "Gust X1 \u{25B8} Fount Timbre");
         assert_eq!(wire_text(0.5, true), "50% INVERTED");
     }
 
@@ -2077,12 +2077,12 @@ mod selection_and_bus_tests {
     fn a_dial_lists_each_source_stacked_on_it_under_the_dial() {
         let b = book();
         let mut p = patch();
-        p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Timbre".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Mod { source: "Marbles: Y".into(), target: "Plaits: Timbre".into(), depth: 0.25, lane: 1, invert: true });
-        let rows = zoom_rows("Plaits", &b["Plaits"], &p);
+        p.links.push(Link::Mod { source: "Gust: X1".into(), target: "Fount: Timbre".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Mod { source: "Gust: Y".into(), target: "Fount: Timbre".into(), depth: 0.25, lane: 1, invert: true });
+        let rows = zoom_rows("Fount", &b["Fount"], &p);
         let at = rows.iter().position(|r| r.label == "Timbre").unwrap();
         assert_eq!(rows[at].links, vec![0, 1]);
-        assert_eq!(rows[at].value, "Marbles X1, Marbles Y");
+        assert_eq!(rows[at].value, "Gust X1, Gust Y");
         assert_eq!((rows[at + 1].sub, rows[at + 2].sub), (Some(0), Some(1)), "one row per source, right under its dial");
         assert_eq!(rows[at + 1].value, "50%");
         assert_eq!(rows[at + 2].value, "25% INVERTED");
@@ -2092,16 +2092,16 @@ mod selection_and_bus_tests {
     #[test]
     fn the_add_palette_leads_with_new_patch_groups_by_category_and_filters() {
         let b = book();
-        let cats: HashMap<String, String> = [("Marbles", "SEQUENCER"), ("Plaits", "INSTRUMENT"), ("Clouds", "EFFECT"), ("Quiet", "EFFECT")].iter().map(|(a, c)| (a.to_string(), c.to_string())).collect();
+        let cats: HashMap<String, String> = [("Gust", "SEQUENCER"), ("Fount", "INSTRUMENT"), ("Hail", "EFFECT"), ("Quiet", "EFFECT")].iter().map(|(a, c)| (a.to_string(), c.to_string())).collect();
         let mut p = Patch::new("t");
-        p.add("Marbles");
+        p.add("Gust");
         assert_eq!(palette_cats(&b, &cats, &p, &[]), vec!["ALL", "EFFECT", "INSTRUMENT"], "chips only for categories that still have something to add");
         let all = palette(&b, &cats, &p, &[], "ALL");
         assert_eq!(all[0].add, Add::NewPatch, "NEW PATCH is first");
-        assert_eq!(all[1..].iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), vec!["Clouds", "Quiet", "Plaits"], "grouped by category, then name; Marbles is already on the map");
+        assert_eq!(all[1..].iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), vec!["Hail", "Quiet", "Fount"], "grouped by category, then name; Gust is already on the map");
         let fx = palette(&b, &cats, &p, &[], "EFFECT");
-        assert_eq!(fx.iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), vec!["Clouds", "Quiet"], "a category chip shows only that category and no NEW PATCH");
-        assert!(palette(&b, &cats, &p, &["Plaits"], "ALL").iter().all(|r| r.label != "Plaits"), "system apps stay hidden");
+        assert_eq!(fx.iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), vec!["Hail", "Quiet"], "a category chip shows only that category and no NEW PATCH");
+        assert!(palette(&b, &cats, &p, &["Fount"], "ALL").iter().all(|r| r.label != "Fount"), "system apps stay hidden");
     }
 }
 

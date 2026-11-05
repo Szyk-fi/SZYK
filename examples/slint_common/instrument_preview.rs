@@ -154,7 +154,7 @@ pub fn render(directory: &str) {
             app.toggle_running();
         }
         if name == "Rev2" { app.slint_pointer_pick(1001., 0.); }
-        if ["Plaits", "Pam's Workout", "Beads", "Umbra", "Anemone"].contains(&name) {
+        if ["Fount", "Pam's Workout", "Mote", "Umbra", "Anemone"].contains(&name) {
         // Exercise actual short pointer taps all the way into the module menu,
         // using the normal three-tick encoder setting that exposed the regression.
         let before = app.slint_selected();
@@ -315,7 +315,7 @@ pub fn render(directory: &str) {
             app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
             apply_play_column(&ui, app.play_column());
         }
-        if name == "Plaits" {
+        if name == "Fount" {
             // Show the actual pressed-state styling, without synthetic audio data.
             let position = slint::LogicalPosition::new(913.0, 149.0);
             ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {
@@ -392,7 +392,7 @@ pub fn render(directory: &str) {
             ui.set_selected_row(selected as i32); ui.set_more_above(above); ui.set_more_below(below);
             save_extra_frame(&window,directory,&format!("{slug}-instruments"));
         }
-        if ["Orbit","Swarm","Mutant","Constellation","Dream","Plaits","Anemone","Madness","Nebula","Pam's Workout"].contains(&name) {
+        if ["Orbit","Swarm","Mutant","Constellation","Dream","Fount","Anemone","Madness","Nebula","Pam's Workout"].contains(&name) {
             for _ in 0..64 {
                 let rows=app.slint_rows();
                 if let Some(scale)=rows.iter().position(|r|r.0.trim()=="Main scale") {
@@ -473,7 +473,7 @@ pub fn render(directory: &str) {
     ui.set_audio_connected(false);
     ui.set_preview_render(false);
     save_extra_frame(&window, directory, "audio-unavailable");
-    ui.set_home_names(Rc::new(slint::VecModel::from(["Beads", "Umbra", "Anemone", "Cascade", "Clouds", "Madness"].map(slint::SharedString::from).to_vec())).into());
+    ui.set_home_names(Rc::new(slint::VecModel::from(["Mote", "Umbra", "Anemone", "Cascade", "Hail", "Madness"].map(slint::SharedString::from).to_vec())).into());
     ui.set_splash_active(true);
     ui.set_splash_is_szyk(true);
     save_extra_frame(&window, directory, "startup-szyk");

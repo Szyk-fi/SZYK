@@ -76,7 +76,7 @@ slint::slint! {
                     { label: "Master", value: 0.667, lit: true },
                     { label: "Anemone", value: 0.667, lit: false },
                     { label: "Cascade", value: 0.667, lit: false },
-                    { label: "Clouds", value: 0.667, lit: false },
+                    { label: "Hail", value: 0.667, lit: false },
                 ] : VerticalLayout {
                     width: 60px;
                     spacing: 6px;

@@ -120,7 +120,7 @@ engine handover (pending/retired slots plus a crossfade) is the pattern to
 copy. Often a new "synth" is just a new preset in
 `assets/atlas/presets/` rather than a new app.
 
-## Wrapping a Mutable Instruments module (or other C++ DSP)
+## Wrapping a eurorack module's firmware (or other C++ DSP)
 
 The eurorack repository is vendored in `vendor/eurorack`. To run another
 of its modules:

@@ -10,8 +10,9 @@ where an NPU inference call would sit in the signal chain) can be validated
 entirely on a Mac before any hardware is built.
 
 Several apps are ports of real, well-known DSP rather than approximations
-of it — Mutable Instruments' Plaits, Clouds, Warps, and Beads all run their
-actual C++ engines via FFI, not reimplementations. See
+of it — Fount, Hail, Ore, and Mote (built on open-source eurorack firmware
+by Emilie Gillet, MIT) all run the original C++ engines via FFI, not
+reimplementations. See
 [docs/USER_MANUAL.md](docs/USER_MANUAL.md) for the full app list and what
 each one actually does today.
 
@@ -29,8 +30,8 @@ cd portamax-sim
 cargo run
 ```
 
-`--recurse-submodules` matters — `vendor/eurorack` (Mutable Instruments'
-real DSP source) is a git submodule. If you already cloned without it:
+`--recurse-submodules` matters — `vendor/eurorack` (Emilie Gillet's open-source
+eurorack firmware) is a git submodule. If you already cloned without it:
 
 ```sh
 git submodule update --init

@@ -94,5 +94,5 @@ The pattern CV mapping is not saved in the project file.
 Not done: two projects open at once (the project is one `Ctl` and one set of atomics shared with the audio thread,
 and Loom is a single instance because it owns 120+ modulation outputs and the shared clock; a second one would need
 a second engine and port set: use the 8 project slots and snapshots instead); the
-cross-app test uses Analog Drums, not Plaits; scale-aware chord "generator" is the CHORD
+cross-app test uses Analog Drums, not Fount; scale-aware chord "generator" is the CHORD
 pad layer and the STACK effect, not a separate editor.

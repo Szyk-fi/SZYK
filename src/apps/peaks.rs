@@ -120,13 +120,13 @@ impl Peaks {
         if fw == 1 { (1, c.choice(C_DMC_A).min(25), c.choice(C_DMC_B).min(25)) } else { (0, c.choice(C_FUNC_A).min(11), c.choice(C_FUNC_B).min(11)) }
     }
     fn new(modbus: Arc<ModBus>, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Peaks {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Peaks", &modbus);
-        let trigs = [crate::modbus::GateJack::register(&modbus, "Peaks: Trig A"), crate::modbus::GateJack::register(&modbus, "Peaks: Trig B")];
+        let (mix_level, ext_mix_level) = mixer_bus.register("Ridge", &modbus);
+        let trigs = [crate::modbus::GateJack::register(&modbus, "Ridge: Trig A"), crate::modbus::GateJack::register(&modbus, "Ridge: Trig B")];
         Peaks {
-            controls: Arc::new(Controls::new(&SPECS, "Peaks", &modbus)),
-            outs: Arc::new(CvOuts::new(&OUTS).publishing("Peaks", &modbus)),
+            controls: Arc::new(Controls::new(&SPECS, "Ridge", &modbus)),
+            outs: Arc::new(CvOuts::new(&OUTS).publishing("Ridge", &modbus)),
             modbus,
-            bus_out: audio_bus.register("Peaks"),
+            bus_out: audio_bus.register("Ridge"),
             mix_level,
             ext_mix_level,
             levels: Arc::new(std::array::from_fn(|_| AtomicF32::new(0.0))),
@@ -155,7 +155,7 @@ impl Module for Peaks {
             trace: Some(Vec::new()),
         })
     }
-    const NAME: &'static str = "Peaks";
+    const NAME: &'static str = "Ridge";
     // Black faceplate, white legends, a green LED.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(1, 3, 2), Rgb565::new(29, 58, 29), Rgb565::new(6, 54, 12), Rgb565::new(13, 28, 15)];
 
@@ -581,7 +581,7 @@ mod tests {
     #[test]
     fn its_pots_are_mod_inputs() {
         let (_a, modbus) = app();
-        for name in ["Peaks: A Pot 1", "Peaks: B Pot 4", "Mixer: Peaks Level"] {
+        for name in ["Ridge: A Pot 1", "Ridge: B Pot 4", "Mixer: Ridge Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
     }
@@ -595,7 +595,7 @@ mod jack_tests {
 
     #[test]
     fn each_trig_input_fires_its_own_processor() {
-        for (jack, func_ctl, other) in [("Peaks: Trig A", C_FUNC_A, "Peaks: Trig B"), ("Peaks: Trig B", C_FUNC_B, "Peaks: Trig A")] {
+        for (jack, func_ctl, other) in [("Ridge: Trig A", C_FUNC_A, "Ridge: Trig B"), ("Ridge: Trig B", C_FUNC_B, "Ridge: Trig A")] {
             let modbus = Arc::new(ModBus::new());
             let mut a: PeaksApp = MiApp::new(Peaks::new(Arc::clone(&modbus), &AudioBus::new(), &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)));
             a.m.controls.set(func_ctl, 3.0); // bass drum

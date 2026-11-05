@@ -1,27 +1,27 @@
 id = "plaits"
-name = "Plaits"
+name = "Fount"
 category = "instrument"
-description = "The real Mutable Instruments Plaits voice: 24 engines; the Palette firmware (Rubato Audio) trades the three 6-op FM engines and Wave Terrain for Glisson, GENDY, Scanned and Pulsar."
+description = "A macro oscillator with 24 engines, from virtual analogue to physical models. Built on open-source firmware by Emilie Gillet. The Palette firmware (Rubato Audio) trades the three 6-op FM engines and Wave Terrain for Glisson, GENDY, Scanned and Pulsar."
 firmware = ["Stock", "Palette"]
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
-icon = "mi_symbols/logo/plaits.svg"
-audio_outputs = ["Plaits"]
+icon = "mi_icons/plaits.svg"
+audio_outputs = ["Fount"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Plaits Level",
-    "Plaits: Harmonics",
-    "Plaits: Timbre",
-    "Plaits: Morph",
-    "Plaits: Decay",
-    "Plaits: LPG Colour",
-    "Plaits: Model",
-    "Plaits: FM",
-    "Plaits: V/Oct",
-    "Plaits: Trig",
-    "Plaits: Level",
+    "Mixer: Fount Level",
+    "Fount: Harmonics",
+    "Fount: Timbre",
+    "Fount: Morph",
+    "Fount: Decay",
+    "Fount: LPG Colour",
+    "Fount: Model",
+    "Fount: FM",
+    "Fount: V/Oct",
+    "Fount: Trig",
+    "Fount: Level",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Plaits: Trig" = "trig"
+"Fount: Trig" = "trig"

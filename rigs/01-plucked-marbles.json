@@ -1,21 +1,21 @@
 {
-  "name": "Plucked Marbles",
-  "voice": "Rings",
+  "name": "Plucked Gust",
+  "voice": "Cove",
   "effects": [
-    "Clouds",
+    "Hail",
     "Umbra"
   ],
   "movers": [
     {
       "kind": "notes",
-      "app": "Marbles"
+      "app": "Gust"
     },
     {
       "kind": "dial",
       "lane": 0,
       "shape": "Sine",
       "clock": "/2",
-      "target": "Rings: Position",
+      "target": "Cove: Position",
       "depth": 0.3
     }
   ]

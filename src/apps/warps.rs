@@ -272,7 +272,7 @@ struct Params {
 
 impl Params {
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Warps", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Shear", modbus);
         Self {
             source_a: AtomicUsize::new(crate::audio_bus::NO_SOURCE),
             source_b: AtomicUsize::new(crate::audio_bus::NO_SOURCE),
@@ -287,12 +287,12 @@ impl Params {
             note_gate: AtomicBool::new(false),
             played: AtomicBool::new(false),
             osc_waveform: AtomicU32::new(0),
-            ext_algorithm: modbus.register("Warps: Algorithm"),
-            ext_timbre: modbus.register("Warps: Timbre"),
-            ext_level1: modbus.register("Warps: Level 1"),
-            ext_level2: modbus.register("Warps: Level 2"),
-            bus_out: audio_bus.register("Warps"),
-            aux_out: audio_bus.register("Warps (Aux)"),
+            ext_algorithm: modbus.register("Shear: Algorithm"),
+            ext_timbre: modbus.register("Shear: Timbre"),
+            ext_level1: modbus.register("Shear: Level 1"),
+            ext_level2: modbus.register("Shear: Level 2"),
+            bus_out: audio_bus.register("Shear"),
+            aux_out: audio_bus.register("Shear (Aux)"),
             mix_level,
             ext_mix_level,
             carrier_snapshot: crate::util::primed_mutex(Vec::with_capacity(VISUAL_SNAPSHOT_POINTS)),
@@ -1048,7 +1048,7 @@ impl App for WarpsApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, WARPS_TITLE);
-        Text::new("Warps", Point::new(16, 26), title).draw(fb).ok();
+        Text::new("Shear", Point::new(16, 26), title).draw(fb).ok();
 
         let dim = MonoTextStyle::new(&SPLEEN_6X12, WARPS_DIM);
         let rows = self.visible_rows();
@@ -1667,7 +1667,7 @@ mod tests {
         app.params.source_b.store(b_idx, Ordering::Relaxed);
         app.params.algorithm.set(0.0);
 
-        assert!(audio_bus.names().iter().any(|n| n == "Warps (Aux)"), "expected a separately-registered AUX bus");
+        assert!(audio_bus.names().iter().any(|n| n == "Shear (Aux)"), "expected a separately-registered AUX bus");
 
         let mut processor = app.audio_processor().unwrap();
         let mut buffer = vec![0.0f32; 128 * 2];

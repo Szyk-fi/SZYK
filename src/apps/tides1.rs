@@ -183,26 +183,26 @@ pub struct Tides1 {
 
 impl Tides1 {
     fn new(modbus: Arc<ModBus>, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Tides1 {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Tides 1", &modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Eddy", &modbus);
         Tides1 {
-            controls: Arc::new(Controls::new(&SPECS, "Tides 1", &modbus)),
-            outs: Arc::new(CvOuts::new(&OUTS).publishing("Tides 1", &modbus)),
+            controls: Arc::new(Controls::new(&SPECS, "Eddy", &modbus)),
+            outs: Arc::new(CvOuts::new(&OUTS).publishing("Eddy", &modbus)),
             running: Arc::new(AtomicBool::new(false)),
-            bus_out: audio_bus.register("Tides 1"),
+            bus_out: audio_bus.register("Eddy"),
             mix_level,
             ext_mix_level,
             levels: Arc::new(std::array::from_fn(|_| AtomicF32::new(0.0))),
-            jacks: crate::modbus::ModuleJacks::register(&modbus, "Tides 1", crate::modbus::jack::ALL),
-            fm: modbus.register("Tides 1: FM"),
-            clock: modbus.register("Tides 1: Clock"),
-            freeze: modbus.register("Tides 1: Freeze"),
+            jacks: crate::modbus::ModuleJacks::register(&modbus, "Eddy", crate::modbus::jack::ALL),
+            fm: modbus.register("Eddy: FM"),
+            clock: modbus.register("Eddy: Clock"),
+            freeze: modbus.register("Eddy: Freeze"),
             modbus,
         }
     }
 }
 
 impl Module for Tides1 {
-    const NAME: &'static str = "Tides 1";
+    const NAME: &'static str = "Eddy";
     // Black faceplate, white legends, the first Tides' blue-green.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(1, 5, 8), Rgb565::new(26, 58, 30), Rgb565::new(4, 44, 24), Rgb565::new(8, 24, 16)];
 

@@ -41,7 +41,7 @@ slint::slint! {
                 for row in [
                     { text: "\u{25be}  Mixer", value: "3 active", chip: false, indent: 0 },
                     { text: "Anemone", value: "70%", chip: true, indent: 1 },
-                    { text: "Plaits", value: "100%", chip: false, indent: 1 },
+                    { text: "Fount", value: "100%", chip: false, indent: 1 },
                     { text: "Madness", value: "45%", chip: false, indent: 1 },
                     { text: "\u{25b8}  Effect", value: "Ring Mod", chip: false, indent: 0 },
                 ] : Rectangle {

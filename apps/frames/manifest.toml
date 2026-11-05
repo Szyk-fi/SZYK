@@ -1,32 +1,32 @@
 id = "frames"
-name = "Frames"
+name = "Trek"
 category = "utility"
-description = "The real Mutable Instruments Frames: a keyframer and four-channel VCA mixer, with sequencer and poly LFO modes."
-icon = "mi_symbols/logo/frames.svg"
-audio_outputs = ["Frames", "Frames: Out 1", "Frames: Out 2", "Frames: Out 3", "Frames: Out 4"]
+description = "A keyframer and four-channel VCA mixer, with sequencer and poly LFO modes. Built on open-source firmware by Emilie Gillet."
+icon = "mi_icons/frames.svg"
+audio_outputs = ["Trek", "Trek: Out 1", "Trek: Out 2", "Trek: Out 3", "Trek: Out 4"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Frames Level",
-    "Frames: Frame",
-    "Frames: Modulation",
-    "Frames: Gain 1",
-    "Frames: Gain 2",
-    "Frames: Gain 3",
-    "Frames: Gain 4",
-    "Frames: +10V Offset",
-    "Frames: CV Range",
-    "Frames: Frame CV",
+    "Mixer: Trek Level",
+    "Trek: Frame",
+    "Trek: Modulation",
+    "Trek: Gain 1",
+    "Trek: Gain 2",
+    "Trek: Gain 3",
+    "Trek: Gain 4",
+    "Trek: +10V Offset",
+    "Trek: CV Range",
+    "Trek: Frame CV",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Frames: Out 1",
-    "Frames: Out 2",
-    "Frames: Out 3",
-    "Frames: Out 4",
-    "Frames: Mix",
-    "Frames: Fr. Step",
+    "Trek: Out 1",
+    "Trek: Out 2",
+    "Trek: Out 3",
+    "Trek: Out 4",
+    "Trek: Mix",
+    "Trek: Fr. Step",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Frames: Fr. Step" = "trig"
+"Trek: Fr. Step" = "trig"

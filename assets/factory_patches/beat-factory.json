@@ -34,7 +34,7 @@
       ]
     },
     {
-      "app": "Marbles",
+      "app": "Gust",
       "x": 30.0,
       "y": 230.0,
       "params": [
@@ -126,10 +126,10 @@
       ]
     },
     {
-      "app": "Tides 3",
+      "app": "Spate 3",
       "x": 260.0,
       "y": 420.0,
-      "copy_of": "Tides",
+      "copy_of": "Spate",
       "params": [
         {
           "label": "Frequency",
@@ -174,10 +174,10 @@
       ]
     },
     {
-      "app": "Peaks 4",
+      "app": "Ridge 4",
       "x": 260.0,
       "y": 40.0,
-      "copy_of": "Peaks",
+      "copy_of": "Ridge",
       "params": [
         {
           "label": "A Function",
@@ -247,10 +247,10 @@
       ]
     },
     {
-      "app": "Plaits 3",
+      "app": "Fount 3",
       "x": 260.0,
       "y": 230.0,
-      "copy_of": "Plaits",
+      "copy_of": "Fount",
       "params": [
         {
           "label": "Noise Type",
@@ -340,10 +340,10 @@
       ]
     },
     {
-      "app": "Clouds 4",
+      "app": "Hail 4",
       "x": 490.0,
       "y": 40.0,
-      "copy_of": "Clouds",
+      "copy_of": "Hail",
       "params": [
         {
           "label": "Position",
@@ -432,13 +432,13 @@
   "links": [
     {
       "kind": "audio",
-      "from": "Peaks 4",
-      "to": "Clouds 4"
+      "from": "Ridge 4",
+      "to": "Hail 4"
     },
     {
       "kind": "mod",
       "source": "Pam's Workout: Ch 1",
-      "target": "Peaks 4: Trig A",
+      "target": "Ridge 4: Trig A",
       "depth": 0.8,
       "lane": 2,
       "invert": false
@@ -446,7 +446,7 @@
     {
       "kind": "mod",
       "source": "Pam's Workout: Ch 2",
-      "target": "Peaks 4: Trig B",
+      "target": "Ridge 4: Trig B",
       "depth": 0.8,
       "lane": 3,
       "invert": false
@@ -462,7 +462,7 @@
     {
       "kind": "mod",
       "source": "Chance: A 1",
-      "target": "Peaks 4: Trig B",
+      "target": "Ridge 4: Trig B",
       "depth": 0.8,
       "lane": 6,
       "invert": false
@@ -470,23 +470,23 @@
     {
       "kind": "mod",
       "source": "Pam's Workout: Ch 3",
-      "target": "Plaits 3: Trig",
+      "target": "Fount 3: Trig",
       "depth": 0.8,
       "lane": 7,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Marbles: X1",
-      "target": "Plaits 3: Level",
+      "source": "Gust: X1",
+      "target": "Fount 3: Level",
       "depth": 0.3,
       "lane": 8,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Tides 3: Out 1",
-      "target": "Plaits 3: Decay",
+      "source": "Spate 3: Out 1",
+      "target": "Fount 3: Decay",
       "depth": 0.3,
       "lane": 9,
       "invert": false
@@ -494,6 +494,6 @@
   ],
   "pads_cut": false,
   "mixer_cut": [
-    "Tides 3"
+    "Spate 3"
   ]
 }

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Strait (effect). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3.6" y="3.6" width="40.8" height="40.8" rx="10"/>
+    <path d="M12 11 C21 17 21 31 12 37"/>
+    <path d="M36 11 C27 17 27 31 36 37"/>
+    <circle cx="24" cy="24" r="2.9" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

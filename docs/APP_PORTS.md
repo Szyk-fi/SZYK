@@ -184,69 +184,23 @@ No ports (a screen-only app).
 
 ## effect
 
-### Beads
+### Hail
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | in | audio | audio | wired | takes another app's audio (contract test) |
-| in | Beads: Time | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Beads: Size | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Beads: Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Beads: Pitch | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Beads: Density | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Beads: Feedback | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Beads: Dry/Wet | level | wired | the app holds the input; the audit cannot drive it generically |
-| in | Beads: Reverb | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Beads: Seed Gate | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
-| in | Beads: Freeze Gate | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Beads | audio | wired | declared on the AudioBus |
-
-### Blades
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | Blades: Frequency 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Resonance 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Drive 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Mode 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Response | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Routing | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Cutoff Coupling | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Freq Att 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Res Att 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Routing Att | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Freq CV 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Res CV 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Mode CV 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Drive CV 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Routing CV | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: V/Oct | V/Oct | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blades: Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Blades | audio | wired | declared on the AudioBus |
-| out | audio Blades: Out 1 | audio | wired | declared on the AudioBus |
-| out | audio Blades: Out 2 | audio | wired | declared on the AudioBus |
-| out | audio Blades: Main | audio | wired | declared on the AudioBus |
-| out | Blades: Out 1–2 (2) | CV | works | moved in the audit |
-| out | Blades: Main | CV | works | moved in the audit |
-
-### Clouds
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | audio | audio | wired | takes another app's audio (contract test) |
-| in | Clouds: Input 1–128 Level (128) | level | wired | the app holds the input; the audit cannot drive it generically |
-| in | Clouds: Position | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Clouds: Size | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Clouds: Pitch | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Clouds: Density | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Clouds: Texture | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Clouds: Dry/Wet | level | wired | the app holds the input; the audit cannot drive it generically |
-| in | Clouds: Feedback | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Clouds: Reverb | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Clouds: Freeze Gate | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
-| in | Clouds: Trig | gate/trig | unverified | no response in the generic scenario |
-| out | audio Clouds | audio | wired | declared on the AudioBus |
+| in | Hail: Input 1–128 Level (128) | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Hail: Position | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Hail: Size | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Hail: Pitch | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Hail: Density | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Hail: Texture | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Hail: Dry/Wet | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Hail: Feedback | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Hail: Reverb | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Hail: Freeze Gate | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
+| in | Hail: Trig | gate/trig | unverified | no response in the generic scenario |
+| out | audio Hail | audio | wired | declared on the AudioBus |
 
 ### Looper
 
@@ -275,6 +229,23 @@ No ports (a screen-only app).
 | in | Master: Level | level | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Master | audio | wired | declared on the AudioBus |
 
+### Mote
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
+| in | Mote: Time | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Mote: Size | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Mote: Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Mote: Pitch | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Mote: Density | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Mote: Feedback | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Mote: Dry/Wet | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Mote: Reverb | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Mote: Seed Gate | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
+| in | Mote: Freeze Gate | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Mote | audio | wired | declared on the AudioBus |
+
 ### Natural Gate
 
 | dir | port | kind | status | note |
@@ -287,55 +258,45 @@ No ports (a screen-only app).
 | out | audio Natural Gate: Ch2 | audio | wired | declared on the AudioBus |
 | n/a | Mix | - | n/a | a gate: Decay CV and Ctrl CV are its controls and the Mixer strip is its level. |
 
-### Ripples
+### Ravine
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
-| in | Ripples: Frequency | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Ripples: Resonance | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Ripples: FM Amount | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Ripples: Gain | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Ripples: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Ripples: Frequency CV | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Ripples: Resonance CV | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Ripples: Gain CV | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Ripples: V/Oct | V/Oct | wired | the app holds the input; the audit cannot drive it generically |
-| in | Ripples: Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Ripples | audio | wired | declared on the AudioBus |
-| out | audio Ripples: LP2 | audio | wired | declared on the AudioBus |
-| out | audio Ripples: BP2 | audio | wired | declared on the AudioBus |
-| out | audio Ripples: LP3 | audio | wired | declared on the AudioBus |
-| out | audio Ripples: LP4 | audio | wired | declared on the AudioBus |
-| out | Ripples: LP2–4 (3) | CV | unverified | declared; did not move in the generic scenario |
-| out | Ripples: BP2 | CV | unverified | declared; did not move in the generic scenario |
+| in | Ravine: Frequency 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Resonance 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Drive 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Mode 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Response | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Routing | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Cutoff Coupling | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Freq Att 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Res Att 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Routing Att | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Freq CV 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Res CV 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Mode CV 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Drive CV 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Routing CV | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: V/Oct | V/Oct | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ravine: Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Ravine | audio | wired | declared on the AudioBus |
+| out | audio Ravine: Out 1 | audio | wired | declared on the AudioBus |
+| out | audio Ravine: Out 2 | audio | wired | declared on the AudioBus |
+| out | audio Ravine: Main | audio | wired | declared on the AudioBus |
+| out | Ravine: Out 1–2 (2) | CV | works | moved in the audit |
+| out | Ravine: Main | CV | works | moved in the audit |
 
-### Shelves
+### Shear
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
-| in | Shelves: Low Freq | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Shelves: Low Gain | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Shelves: P1–2 Freq (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Shelves: P1–2 Gain (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Shelves: P1–2 Q (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Shelves: High Freq | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Shelves: High Gain | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Shelves: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Shelves: Gain CV | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Shelves: V/Oct | V/Oct | wired | the app holds the input; the audit cannot drive it generically |
-| in | Shelves: Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Shelves | audio | wired | declared on the AudioBus |
-| out | audio Shelves: Out | audio | wired | declared on the AudioBus |
-| out | audio Shelves: P1 LP | audio | wired | declared on the AudioBus |
-| out | audio Shelves: P1 BP | audio | wired | declared on the AudioBus |
-| out | audio Shelves: P1 HP | audio | wired | declared on the AudioBus |
-| out | audio Shelves: P2 LP | audio | wired | declared on the AudioBus |
-| out | audio Shelves: P2 BP | audio | wired | declared on the AudioBus |
-| out | audio Shelves: P2 HP | audio | wired | declared on the AudioBus |
-| out | Shelves: Out | CV | unverified | declared; did not move in the generic scenario |
-| out | Shelves: P1–2 LP (2) | CV | unverified | declared; did not move in the generic scenario |
-| out | Shelves: P1–2 BP (2) | CV | unverified | declared; did not move in the generic scenario |
-| out | Shelves: P1–2 HP (2) | CV | unverified | declared; did not move in the generic scenario |
+| in | audio | audio | wired | takes another app's audio (contract test) |
+| in | Shear: Algorithm | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Shear: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Shear: Level 1–2 (2) | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Shear | audio | wired | declared on the AudioBus |
+| out | audio Shear (Aux) | audio | wired | declared on the AudioBus |
 
 ### Singularity
 
@@ -347,24 +308,74 @@ No ports (a screen-only app).
 | in | Singularity: Mix | level | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Singularity | audio | wired | declared on the AudioBus |
 
-### Streams
+### Sluice
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | in | notes | notes | wired | declared instrument; silent in the generic scenario (needs a loaded sample or voice) |
-| in | Streams: A Function | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Streams: A Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Streams: A Response | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Streams: A Alternate | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Streams: B Function | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Streams: B Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Streams: B Response | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Streams: B Alternate | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Streams | audio | wired | declared on the AudioBus |
-| out | Streams: Gain A | CV | works | moved in the audit |
-| out | Streams: Freq A | CV | works | moved in the audit |
-| out | Streams: Gain B | CV | works | moved in the audit |
-| out | Streams: Freq B | CV | works | moved in the audit |
+| in | Sluice: A Function | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Sluice: A Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Sluice: A Response | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Sluice: A Alternate | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Sluice: B Function | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Sluice: B Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Sluice: B Response | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Sluice: B Alternate | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Sluice | audio | wired | declared on the AudioBus |
+| out | Sluice: Gain A | CV | works | moved in the audit |
+| out | Sluice: Freq A | CV | works | moved in the audit |
+| out | Sluice: Gain B | CV | works | moved in the audit |
+| out | Sluice: Freq B | CV | works | moved in the audit |
+
+### Strait
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Strait: Frequency | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Strait: Resonance | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Strait: FM Amount | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Strait: Gain | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Strait: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Strait: Frequency CV | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Strait: Resonance CV | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Strait: Gain CV | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Strait: V/Oct | V/Oct | wired | the app holds the input; the audit cannot drive it generically |
+| in | Strait: Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Strait | audio | wired | declared on the AudioBus |
+| out | audio Strait: LP2 | audio | wired | declared on the AudioBus |
+| out | audio Strait: BP2 | audio | wired | declared on the AudioBus |
+| out | audio Strait: LP3 | audio | wired | declared on the AudioBus |
+| out | audio Strait: LP4 | audio | wired | declared on the AudioBus |
+| out | Strait: LP2–4 (3) | CV | unverified | declared; did not move in the generic scenario |
+| out | Strait: BP2 | CV | unverified | declared; did not move in the generic scenario |
+
+### Terrace
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Terrace: Low Freq | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Terrace: Low Gain | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Terrace: P1–2 Freq (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Terrace: P1–2 Gain (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Terrace: P1–2 Q (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Terrace: High Freq | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Terrace: High Gain | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Terrace: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Terrace: Gain CV | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Terrace: V/Oct | V/Oct | wired | the app holds the input; the audit cannot drive it generically |
+| in | Terrace: Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Terrace | audio | wired | declared on the AudioBus |
+| out | audio Terrace: Out | audio | wired | declared on the AudioBus |
+| out | audio Terrace: P1 LP | audio | wired | declared on the AudioBus |
+| out | audio Terrace: P1 BP | audio | wired | declared on the AudioBus |
+| out | audio Terrace: P1 HP | audio | wired | declared on the AudioBus |
+| out | audio Terrace: P2 LP | audio | wired | declared on the AudioBus |
+| out | audio Terrace: P2 BP | audio | wired | declared on the AudioBus |
+| out | audio Terrace: P2 HP | audio | wired | declared on the AudioBus |
+| out | Terrace: Out | CV | unverified | declared; did not move in the generic scenario |
+| out | Terrace: P1–2 LP (2) | CV | unverified | declared; did not move in the generic scenario |
+| out | Terrace: P1–2 BP (2) | CV | unverified | declared; did not move in the generic scenario |
+| out | Terrace: P1–2 HP (2) | CV | unverified | declared; did not move in the generic scenario |
 
 ### Umbra
 
@@ -397,17 +408,6 @@ No ports (a screen-only app).
 | in | Vocoder: Carrier Pitch | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Vocoder: Hold | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Vocoder | audio | works | audible in the audit |
-
-### Warps
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | audio | audio | wired | takes another app's audio (contract test) |
-| in | Warps: Algorithm | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Warps: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Warps: Level 1–2 (2) | level | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Warps | audio | wired | declared on the AudioBus |
-| out | audio Warps (Aux) | audio | wired | declared on the AudioBus |
 
 ## instrument
 
@@ -500,14 +500,14 @@ No ports (a screen-only app).
 | out | audio Analog Drums: MA | audio | works | audible in the audit |
 | out | audio Analog Drums: CG | audio | works | audible in the audit |
 | out | audio Analog Drums: TB | audio | works | audible in the audit |
-| out | Analog Drums: BD Gate | gate/trig | unverified | declared; did not move in the generic scenario |
-| out | Analog Drums: SD Gate | gate/trig | unverified | declared; did not move in the generic scenario |
+| out | Analog Drums: BD Gate | gate/trig | works | moved in the audit |
+| out | Analog Drums: SD Gate | gate/trig | works | moved in the audit |
 | out | Analog Drums: LT Gate | gate/trig | unverified | declared; did not move in the generic scenario |
 | out | Analog Drums: MT Gate | gate/trig | works | moved in the audit |
 | out | Analog Drums: HT Gate | gate/trig | unverified | declared; did not move in the generic scenario |
 | out | Analog Drums: RS Gate | gate/trig | unverified | declared; did not move in the generic scenario |
 | out | Analog Drums: CP Gate | gate/trig | unverified | declared; did not move in the generic scenario |
-| out | Analog Drums: CH Gate | gate/trig | unverified | declared; did not move in the generic scenario |
+| out | Analog Drums: CH Gate | gate/trig | works | moved in the audit |
 | out | Analog Drums: OH Gate | gate/trig | unverified | declared; did not move in the generic scenario |
 | out | Analog Drums: CY Gate | gate/trig | unverified | declared; did not move in the generic scenario |
 | out | Analog Drums: RD Gate | gate/trig | unverified | declared; did not move in the generic scenario |
@@ -516,8 +516,8 @@ No ports (a screen-only app).
 | out | Analog Drums: MA Gate | gate/trig | unverified | declared; did not move in the generic scenario |
 | out | Analog Drums: CG Gate | gate/trig | unverified | declared; did not move in the generic scenario |
 | out | Analog Drums: TB Gate | gate/trig | unverified | declared; did not move in the generic scenario |
-| out | Analog Drums: Step Clock | gate/trig | unverified | declared; did not move in the generic scenario |
-| out | Analog Drums: Accent Step | CV | unverified | declared; did not move in the generic scenario |
+| out | Analog Drums: Step Clock | gate/trig | works | moved in the audit |
+| out | Analog Drums: Accent Step | CV | works | moved in the audit |
 | n/a | V/Oct | - | n/a | unpitched drum voices: every voice has its own Tune input (BD Tune ...) instead, and its own Trig, Level and Gate. |
 
 ### Atlas
@@ -537,28 +537,6 @@ No ports (a screen-only app).
 | in | Atlas: Trig | gate/trig | works | measured: driving it changes the sound |
 | in | Atlas: Level | level | works | measured: driving it changes the sound |
 | out | audio Atlas | audio | works | audible in the audit |
-
-### Braids
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Braids: Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Braids: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Braids: Color | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Braids: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Braids: Attack | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Braids: Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Braids: Env > Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Braids: Env > Color | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Braids: Env > Pitch | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Braids: Env > VCA | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Braids: Bits | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Braids: Sample rate | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Braids: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Braids: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Braids: Level | level | works | measured: driving it changes the sound |
-| out | audio Braids | audio | works | audible in the audit |
 
 ### Chop
 
@@ -601,6 +579,25 @@ No ports (a screen-only app).
 | out | Constellation: Gate Out | gate/trig | works | moved in the audit |
 | out | Constellation: Trig Out | gate/trig | works | moved in the audit |
 
+### Cove
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Cove: Structure | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Cove: Brightness | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Cove: Damping | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Cove: Position | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Cove: Model | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Cove: Polyphony | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Cove: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Cove: Peace FX | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Cove: Mini Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Cove: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Cove: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Cove: Level | level | works | measured: driving it changes the sound |
+| out | audio Cove | audio | works | audible in the audit |
+
 ### Dexed
 
 | dir | port | kind | status | note |
@@ -635,31 +632,22 @@ No ports (a screen-only app).
 | out | Dream: Gate Out | gate/trig | works | moved in the audit |
 | out | Dream: Trig Out | gate/trig | works | moved in the audit |
 
-### Elements
+### Fount
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | in | notes | notes | works | a held note makes sound |
-| in | Elements: Contour | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Bow | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Bow Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Blow | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Flow | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Blow Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Strike | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Mallet | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Strike Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Geometry | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Brightness | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Damping | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Position | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Space | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: Model | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Elements: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Elements: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Elements: Level | level | works | measured: driving it changes the sound |
-| out | audio Elements | audio | works | audible in the audit |
+| in | Fount: Harmonics | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Fount: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Fount: Morph | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Fount: Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Fount: LPG Colour | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Fount: Model | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Fount: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Fount: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Fount: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Fount: Level | level | works | measured: driving it changes the sound |
+| out | audio Fount | audio | works | audible in the audit |
 
 ### Hydra
 
@@ -745,22 +733,53 @@ No ports (a screen-only app).
 | out | Orbit: Gate Out | gate/trig | works | moved in the audit |
 | out | Orbit: Trig Out | gate/trig | works | moved in the audit |
 
-### Plaits
+### Ore
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | in | notes | notes | works | a held note makes sound |
-| in | Plaits: Harmonics | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Plaits: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Plaits: Morph | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Plaits: Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Plaits: LPG Colour | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Plaits: Model | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Plaits: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Plaits: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Plaits: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Plaits: Level | level | works | measured: driving it changes the sound |
-| out | audio Plaits | audio | works | audible in the audit |
+| in | Ore: Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ore: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ore: Color | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ore: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ore: Attack | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ore: Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ore: Env > Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ore: Env > Color | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ore: Env > Pitch | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ore: Env > VCA | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ore: Bits | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ore: Sample rate | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ore: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Ore: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Ore: Level | level | works | measured: driving it changes the sound |
+| out | audio Ore | audio | works | audible in the audit |
+
+### Reed
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Reed: Contour | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Bow | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Bow Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Blow | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Flow | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Blow Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Strike | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Mallet | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Strike Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Geometry | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Brightness | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Damping | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Position | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Space | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: Model | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Reed: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Reed: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Reed: Level | level | works | measured: driving it changes the sound |
+| out | audio Reed | audio | works | audible in the audit |
 
 ### Rev2
 
@@ -785,25 +804,6 @@ No ports (a screen-only app).
 | in | Rev2: B Noise | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Rev2: B Filter Env Amount | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Rev2 | audio | wired | declared on the AudioBus |
-
-### Rings
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Rings: Structure | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rings: Brightness | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rings: Damping | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rings: Position | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rings: Model | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rings: Polyphony | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rings: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rings: Peace FX | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rings: Mini Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rings: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Rings: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Rings: Level | level | works | measured: driving it changes the sound |
-| out | audio Rings | audio | works | audible in the audit |
 
 ### Slicer
 
@@ -996,15 +996,65 @@ No ports (a screen-only app).
 | out | ARP: Gate Out | gate/trig | works | moved in the audit |
 | out | ARP: Trig Out | gate/trig | works | moved in the audit |
 
+### Eddy
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Eddy: Frequency | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Eddy: Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Eddy: Slope | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Eddy: Smoothness | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Eddy: FM Attenuverter | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Eddy: Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Eddy: Range | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Eddy: Ratio | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Eddy: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Eddy: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Eddy: Level | level | works | measured: driving it changes the sound |
+| in | Eddy: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Eddy: Clock | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
+| in | Eddy: Freeze | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Eddy | audio | works | audible in the audit |
+| out | Eddy: High | CV | works | moved in the audit |
+| out | Eddy: Low | CV | works | moved in the audit |
+| out | Eddy: Uni | CV | works | moved in the audit |
+| out | Eddy: Bi | CV | works | moved in the audit |
+
+### Gust
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Gust: Rate | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: T Bias | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: Jitter | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: Deja Vu | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: Length | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: Spread | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: X Bias | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: Steps | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: Gate Length | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: Y Divider | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: T Model | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: T Range | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: X Range | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: Scale | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: Deja Vu Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gust: X Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | notes Gust | notes | works | notes seen in the audit |
+| out | Gust: T1–3 (3) | gate/trig | works/unverified | moved in the audit |
+| out | Gust: X1–3 (3) | CV | works/unverified | moved in the audit |
+| out | Gust: Y | CV | works | moved in the audit |
+
 ### Ledger
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | out | audio Ledger | audio | wired | declared on the AudioBus |
-| out | notes Ledger T1–8 (8) | notes | unverified | declared; the generic scenario did not make it play |
-| out | Ledger: V/Oct Out | V/Oct | unverified | declared; did not move in the generic scenario |
-| out | Ledger: Gate Out | gate/trig | unverified | declared; did not move in the generic scenario |
-| out | Ledger: Trig Out | gate/trig | unverified | declared; did not move in the generic scenario |
+| out | notes Ledger T1–8 (8) | notes | works | notes seen in the audit |
+| out | Ledger: V/Oct Out | V/Oct | works | moved in the audit |
+| out | Ledger: Gate Out | gate/trig | works | moved in the audit |
+| out | Ledger: Trig Out | gate/trig | works | moved in the audit |
 
 ### Loom
 
@@ -1042,31 +1092,6 @@ No ports (a screen-only app).
 | out | Loom: Drum CP Trig | gate/trig | unverified | declared; did not move in the generic scenario |
 | out | Loom: LFO 1–4 (4) | CV | works | moved in the audit |
 
-### Marbles
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | Marbles: Rate | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: T Bias | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: Jitter | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: Deja Vu | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: Length | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: Spread | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: X Bias | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: Steps | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: Gate Length | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: Y Divider | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: T Model | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: T Range | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: X Range | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: Scale | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: Deja Vu Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Marbles: X Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | notes Marbles | notes | works | notes seen in the audit |
-| out | Marbles: T1–3 (3) | gate/trig | works/unverified | moved in the audit |
-| out | Marbles: X1–3 (3) | CV | works/unverified | moved in the audit |
-| out | Marbles: Y | CV | works | moved in the audit |
-
 ### Nebula
 
 | dir | port | kind | status | note |
@@ -1086,10 +1111,10 @@ No ports (a screen-only app).
 | in | Orca: Release | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Orca: Level | level | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Orca | audio | wired | declared on the AudioBus |
-| out | notes Orca | notes | unverified | declared; the generic scenario did not make it play |
-| out | Orca: V/Oct Out | V/Oct | unverified | declared; did not move in the generic scenario |
-| out | Orca: Gate Out | gate/trig | unverified | declared; did not move in the generic scenario |
-| out | Orca: Trig Out | gate/trig | unverified | declared; did not move in the generic scenario |
+| out | notes Orca | notes | works | notes seen in the audit |
+| out | Orca: V/Oct Out | V/Oct | works | moved in the audit |
+| out | Orca: Gate Out | gate/trig | works | moved in the audit |
+| out | Orca: Trig Out | gate/trig | works | moved in the audit |
 
 ### Pam's Workout
 
@@ -1097,49 +1122,24 @@ No ports (a screen-only app).
 |---|---|---|---|---|
 | out | Pam's Workout: Ch 1–10 (10) | CV | works | moved in the audit |
 
-### Tides
+### Spate
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | in | notes | notes | wired | declared instrument; silent in the generic scenario (needs a loaded sample or voice) |
-| in | Tides: Frequency | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides: Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides: Slope | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides: Smoothness | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides: Shift | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides: Ramp | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides: Outputs | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides: Range | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides: V/Oct | V/Oct | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Tides: Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Tides | audio | wired | declared on the AudioBus |
-| out | Tides: Out 1–4 (4) | CV | works | moved in the audit |
-
-### Tides 1
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Tides 1: Frequency | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides 1: Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides 1: Slope | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides 1: Smoothness | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides 1: FM Attenuverter | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides 1: Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides 1: Range | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides 1: Ratio | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides 1: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Tides 1: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Tides 1: Level | level | works | measured: driving it changes the sound |
-| in | Tides 1: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides 1: Clock | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tides 1: Freeze | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Tides 1 | audio | works | audible in the audit |
-| out | Tides 1: High | CV | works | moved in the audit |
-| out | Tides 1: Low | CV | works | moved in the audit |
-| out | Tides 1: Uni | CV | works | moved in the audit |
-| out | Tides 1: Bi | CV | works | moved in the audit |
+| in | Spate: Frequency | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spate: Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spate: Slope | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spate: Smoothness | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spate: Shift | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spate: Ramp | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spate: Outputs | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spate: Range | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spate: V/Oct | V/Oct | wired | the app holds the input; the audit cannot drive it generically |
+| in | Spate: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Spate: Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Spate | audio | wired | declared on the AudioBus |
+| out | Spate: Out 1–4 (4) | CV | works | moved in the audit |
 
 ### Turing Machine
 
@@ -1188,116 +1188,104 @@ No ports (a screen-only app).
 
 No ports (a screen-only app).
 
-### Blinds
+### Ebb
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
-| in | Blinds: Gain 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blinds: Mod Amount 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blinds: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blinds: Mod 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Blinds: Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Blinds | audio | wired | declared on the AudioBus |
-| out | audio Blinds: Out 1 | audio | wired | declared on the AudioBus |
-| out | audio Blinds: Out 2 | audio | wired | declared on the AudioBus |
-| out | audio Blinds: Out 3 | audio | wired | declared on the AudioBus |
-| out | audio Blinds: Out 4 | audio | wired | declared on the AudioBus |
-| out | Blinds: Out 1–4 (4) | CV | works | moved in the audit |
+| in | Ebb: Gain 1–3 (3) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ebb: Normalled to | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ebb: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ebb: Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Ebb | audio | wired | declared on the AudioBus |
+| out | audio Ebb: Out 1 | audio | wired | declared on the AudioBus |
+| out | audio Ebb: Out 2 | audio | wired | declared on the AudioBus |
+| out | audio Ebb: Out 3 | audio | wired | declared on the AudioBus |
+| out | Ebb: Out 1–3 (3) | CV | works | moved in the audit |
 
-### Ears
+### Ford
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
-| in | Ears: Gain | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Ears: Follower | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Ears: Gate Sensitivity | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
-| in | Ears: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Ears: Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Ears | audio | wired | declared on the AudioBus |
-| out | audio Ears: Audio | audio | wired | declared on the AudioBus |
-| out | audio Ears: Envelope | audio | wired | declared on the AudioBus |
-| out | audio Ears: Gate | audio | wired | declared on the AudioBus |
-| out | Ears: Audio | CV | unverified | declared; did not move in the generic scenario |
-| out | Ears: Envelope | CV | unverified | declared; did not move in the generic scenario |
-| out | Ears: Gate | gate/trig | unverified | declared; did not move in the generic scenario |
+| in | notes | notes | wired | declared instrument; silent in the generic scenario (needs a loaded sample or voice) |
+| in | Ford: Play Channel | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Ford | audio | wired | declared on the AudioBus |
+| out | audio Ford: CV 1 | audio | wired | declared on the AudioBus |
+| out | audio Ford: CV 2 | audio | wired | declared on the AudioBus |
+| out | audio Ford: CV 3 | audio | wired | declared on the AudioBus |
+| out | audio Ford: CV 4 | audio | wired | declared on the AudioBus |
+| out | notes Ford | notes | works | notes seen in the audit |
+| out | Ford: CV 1–4 (4) | CV | works/unverified | moved in the audit |
+| out | Ford: Gate 1–4 (4) | gate/trig | works/unverified | moved in the audit |
 
-### Frames
+### Fork
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
-| in | Frames: Frame | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Frames: Modulation | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Frames: Gain 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Frames: +10V Offset | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Frames: CV Range | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Frames: Frame CV | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Frames | audio | wired | declared on the AudioBus |
-| out | audio Frames: Out 1 | audio | wired | declared on the AudioBus |
-| out | audio Frames: Out 2 | audio | wired | declared on the AudioBus |
-| out | audio Frames: Out 3 | audio | wired | declared on the AudioBus |
-| out | audio Frames: Out 4 | audio | wired | declared on the AudioBus |
-| out | Frames: Out 1–4 (4) | CV | unverified | declared; did not move in the generic scenario |
-| out | Frames: Mix | level | unverified | declared; did not move in the generic scenario |
-| out | Frames: Fr. Step | CV | unverified | declared; did not move in the generic scenario |
+| in | Fork: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Fork: Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Fork | audio | wired | declared on the AudioBus |
+| out | audio Fork: Multiple 1 | audio | wired | declared on the AudioBus |
+| out | audio Fork: Multiple 2 | audio | wired | declared on the AudioBus |
+| out | audio Fork: Multiple 3 | audio | wired | declared on the AudioBus |
+| out | audio Fork: Sum 1 | audio | wired | declared on the AudioBus |
+| out | audio Fork: Sum 2 | audio | wired | declared on the AudioBus |
+| out | audio Fork: Mix | audio | wired | declared on the AudioBus |
+| out | Fork: Multiple 1–3 (3) | CV | unverified | declared; did not move in the generic scenario |
+| out | Fork: Sum 1–2 (2) | CV | unverified | declared; did not move in the generic scenario |
+| out | Fork: Mix | level | unverified | declared; did not move in the generic scenario |
 
 ### Grid
 
 No ports (a screen-only app).
 
-### Kinks
+### Lake
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
-| in | Kinks: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Kinks: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Kinks: Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Kinks | audio | wired | declared on the AudioBus |
-| out | audio Kinks: Inverted | audio | wired | declared on the AudioBus |
-| out | audio Kinks: Half-wave | audio | wired | declared on the AudioBus |
-| out | audio Kinks: Full-wave | audio | wired | declared on the AudioBus |
-| out | audio Kinks: Max | audio | wired | declared on the AudioBus |
-| out | audio Kinks: Min | audio | wired | declared on the AudioBus |
-| out | audio Kinks: Noise | audio | wired | declared on the AudioBus |
-| out | audio Kinks: S&H | audio | wired | declared on the AudioBus |
-| out | Kinks: Inverted | CV | unverified | declared; did not move in the generic scenario |
-| out | Kinks: Half-wave | CV | unverified | declared; did not move in the generic scenario |
-| out | Kinks: Full-wave | CV | unverified | declared; did not move in the generic scenario |
-| out | Kinks: Max | CV | unverified | declared; did not move in the generic scenario |
-| out | Kinks: Min | CV | unverified | declared; did not move in the generic scenario |
-| out | Kinks: Noise | CV | works | moved in the audit |
-| out | Kinks: S&H | CV | unverified | declared; did not move in the generic scenario |
+| in | Lake: Gain 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Lake: Mod Amount 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Lake: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Lake: Mod 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Lake: Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Lake | audio | wired | declared on the AudioBus |
+| out | audio Lake: Out 1 | audio | wired | declared on the AudioBus |
+| out | audio Lake: Out 2 | audio | wired | declared on the AudioBus |
+| out | audio Lake: Out 3 | audio | wired | declared on the AudioBus |
+| out | audio Lake: Out 4 | audio | wired | declared on the AudioBus |
+| out | Lake: Out 1–4 (4) | CV | works | moved in the audit |
 
-### Links
+### Mist
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
-| in | Links: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Links: Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Links | audio | wired | declared on the AudioBus |
-| out | audio Links: Multiple 1 | audio | wired | declared on the AudioBus |
-| out | audio Links: Multiple 2 | audio | wired | declared on the AudioBus |
-| out | audio Links: Multiple 3 | audio | wired | declared on the AudioBus |
-| out | audio Links: Sum 1 | audio | wired | declared on the AudioBus |
-| out | audio Links: Sum 2 | audio | wired | declared on the AudioBus |
-| out | audio Links: Mix | audio | wired | declared on the AudioBus |
-| out | Links: Multiple 1–3 (3) | CV | unverified | declared; did not move in the generic scenario |
-| out | Links: Sum 1–2 (2) | CV | unverified | declared; did not move in the generic scenario |
-| out | Links: Mix | level | unverified | declared; did not move in the generic scenario |
+| in | Mist: Gain 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Mist: Response 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Mist: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Mist: CV 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Mist: Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Mist | audio | wired | declared on the AudioBus |
+| out | audio Mist: Out 1 | audio | wired | declared on the AudioBus |
+| out | audio Mist: Out 2 | audio | wired | declared on the AudioBus |
+| out | audio Mist: Out 3 | audio | wired | declared on the AudioBus |
+| out | audio Mist: Out 4 | audio | wired | declared on the AudioBus |
+| out | Mist: Out 1–4 (4) | CV | unverified | declared; did not move in the generic scenario |
 
-### Peaks
+### Owl
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Peaks: Trig A | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
-| in | Peaks: Trig B | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
-| in | Peaks: A Function | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Peaks: A Pot 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Peaks: B Function | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Peaks: B Pot 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Peaks | audio | works | audible in the audit |
-| out | Peaks: Out A | CV | unverified | declared; did not move in the generic scenario |
-| out | Peaks: Out B | CV | works | moved in the audit |
+| in | Owl: Gain | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Owl: Follower | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Owl: Gate Sensitivity | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
+| in | Owl: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Owl: Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Owl | audio | wired | declared on the AudioBus |
+| out | audio Owl: Audio | audio | wired | declared on the AudioBus |
+| out | audio Owl: Envelope | audio | wired | declared on the AudioBus |
+| out | audio Owl: Gate | audio | wired | declared on the AudioBus |
+| out | Owl: Audio | CV | unverified | declared; did not move in the generic scenario |
+| out | Owl: Envelope | CV | unverified | declared; did not move in the generic scenario |
+| out | Owl: Gate | gate/trig | unverified | declared; did not move in the generic scenario |
 
 ### Retro
 
@@ -1320,41 +1308,49 @@ No ports (a screen-only app).
 | out | Retro: Luma | CV | unverified | declared; did not move in the generic scenario |
 | out | Retro: Buttons | CV | works | moved in the audit |
 
+### Ridge
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Ridge: Trig A | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ridge: Trig B | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ridge: A Function | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ridge: A Pot 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ridge: B Function | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ridge: B Pot 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Ridge | audio | works | audible in the audit |
+| out | Ridge: Out A | CV | unverified | declared; did not move in the generic scenario |
+| out | Ridge: Out B | CV | works | moved in the audit |
+
 ### Scope
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | out | audio Scope | audio | wired | declared on the AudioBus |
 
-### Shades
+### Shale
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
-| in | Shades: Gain 1–3 (3) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Shades: Normalled to | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Shades: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Shades: Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Shades | audio | wired | declared on the AudioBus |
-| out | audio Shades: Out 1 | audio | wired | declared on the AudioBus |
-| out | audio Shades: Out 2 | audio | wired | declared on the AudioBus |
-| out | audio Shades: Out 3 | audio | wired | declared on the AudioBus |
-| out | Shades: Out 1–3 (3) | CV | works | moved in the audit |
-
-### Stages
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | wired | declared instrument; silent in the generic scenario (needs a loaded sample or voice) |
-| in | Stages: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Stages: Gate trigger | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
-| in | Stages: S1–6 Type (6) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Stages: S1–6 Loop (6) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Stages: S1–6 Slider (6) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Stages: S1–6 Pot (6) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Stages: S1–6 CV (6) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Stages | audio | wired | declared on the AudioBus |
-| out | Stages: Value | CV | works | moved in the audit |
-| out | Stages: Phase | CV | works | moved in the audit |
+| in | Shale: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Shale: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Shale: Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Shale | audio | wired | declared on the AudioBus |
+| out | audio Shale: Inverted | audio | wired | declared on the AudioBus |
+| out | audio Shale: Half-wave | audio | wired | declared on the AudioBus |
+| out | audio Shale: Full-wave | audio | wired | declared on the AudioBus |
+| out | audio Shale: Max | audio | wired | declared on the AudioBus |
+| out | audio Shale: Min | audio | wired | declared on the AudioBus |
+| out | audio Shale: Noise | audio | wired | declared on the AudioBus |
+| out | audio Shale: S&H | audio | wired | declared on the AudioBus |
+| out | Shale: Inverted | CV | unverified | declared; did not move in the generic scenario |
+| out | Shale: Half-wave | CV | unverified | declared; did not move in the generic scenario |
+| out | Shale: Full-wave | CV | unverified | declared; did not move in the generic scenario |
+| out | Shale: Max | CV | unverified | declared; did not move in the generic scenario |
+| out | Shale: Min | CV | unverified | declared; did not move in the generic scenario |
+| out | Shale: Noise | CV | works | moved in the audit |
+| out | Shale: S&H | CV | unverified | declared; did not move in the generic scenario |
 
 ### Studio
 
@@ -1371,6 +1367,41 @@ No ports (a screen-only app).
 |---|---|---|---|---|
 | out | audio Tempo | audio | wired | declared on the AudioBus |
 
+### Tier
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | wired | declared instrument; silent in the generic scenario (needs a loaded sample or voice) |
+| in | Tier: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Tier: Gate trigger | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
+| in | Tier: S1–6 Type (6) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Tier: S1–6 Loop (6) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Tier: S1–6 Slider (6) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Tier: S1–6 Pot (6) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Tier: S1–6 CV (6) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Tier | audio | wired | declared on the AudioBus |
+| out | Tier: Value | CV | works | moved in the audit |
+| out | Tier: Phase | CV | works | moved in the audit |
+
+### Trek
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Trek: Frame | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trek: Modulation | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trek: Gain 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trek: +10V Offset | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trek: CV Range | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trek: Frame CV | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Trek | audio | wired | declared on the AudioBus |
+| out | audio Trek: Out 1 | audio | wired | declared on the AudioBus |
+| out | audio Trek: Out 2 | audio | wired | declared on the AudioBus |
+| out | audio Trek: Out 3 | audio | wired | declared on the AudioBus |
+| out | audio Trek: Out 4 | audio | wired | declared on the AudioBus |
+| out | Trek: Out 1–4 (4) | CV | unverified | declared; did not move in the generic scenario |
+| out | Trek: Mix | level | unverified | declared; did not move in the generic scenario |
+| out | Trek: Fr. Step | CV | unverified | declared; did not move in the generic scenario |
+
 ### Tuner
 
 | dir | port | kind | status | note |
@@ -1384,37 +1415,6 @@ No ports (a screen-only app).
 | out | Tuner: In Tune | CV | unverified | declared; did not move in the generic scenario |
 | out | Tuner: Signal | CV | unverified | declared; did not move in the generic scenario |
 
-### Veils
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | Veils: Gain 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Veils: Response 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Veils: Monitor | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Veils: CV 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Veils: Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Veils | audio | wired | declared on the AudioBus |
-| out | audio Veils: Out 1 | audio | wired | declared on the AudioBus |
-| out | audio Veils: Out 2 | audio | wired | declared on the AudioBus |
-| out | audio Veils: Out 3 | audio | wired | declared on the AudioBus |
-| out | audio Veils: Out 4 | audio | wired | declared on the AudioBus |
-| out | Veils: Out 1–4 (4) | CV | unverified | declared; did not move in the generic scenario |
-
-### Yarns
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | wired | declared instrument; silent in the generic scenario (needs a loaded sample or voice) |
-| in | Yarns: Play Channel | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Yarns | audio | wired | declared on the AudioBus |
-| out | audio Yarns: CV 1 | audio | wired | declared on the AudioBus |
-| out | audio Yarns: CV 2 | audio | wired | declared on the AudioBus |
-| out | audio Yarns: CV 3 | audio | wired | declared on the AudioBus |
-| out | audio Yarns: CV 4 | audio | wired | declared on the AudioBus |
-| out | notes Yarns | notes | works | notes seen in the audit |
-| out | Yarns: CV 1–4 (4) | CV | works/unverified | moved in the audit |
-| out | Yarns: Gate 1–4 (4) | gate/trig | works/unverified | moved in the audit |
-
 ## Totals
 
-94 apps. Port rows: 183 works, 553 wired, 180 unverified, 0 declared only, 0 missing, 9 n/a.
+94 apps. Port rows: 196 works, 553 wired, 167 unverified, 0 declared only, 0 missing, 9 n/a.

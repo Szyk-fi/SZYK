@@ -6,7 +6,7 @@ Sources, all read from the repository (run it from the repository root, on a mac
 registry cache; crates that are not in the local cache are looked up on crates.io):
   * `cargo metadata`  -> every Rust crate in Cargo.lock (licence, authors, repository)
   * vendor/*          -> the vendored C/C++ trees (table VENDOR below, checked by a test against the folders)
-  * docs/MI_MODULES.md and docs/MI_ALT_FIRMWARE.md -> the Mutable Instruments modules / firmwares that are built
+  * docs/MI_MODULES.md and docs/MI_ALT_FIRMWARE.md -> the eurorack-module apps and firmwares that are built (shown under their own names, see docs/MI_RENAME.md)
   * docs/RETRO.md     -> the emulator cores (their crates are in Cargo.lock; git crates whose Cargo.toml has no
                          licence field are in OVERRIDES with the evidence)
   * MAME              -> the Neo Geo files that were transcribed from MAME (table MAME below)
@@ -35,12 +35,12 @@ OVERRIDES = {
 # (name, licence, holder, source, note)
 VENDOR = [
     ("airwindows", "MIT", "Chris Johnson (Airwindows)", "vendor/airwindows/LICENSE", ""),
-    ("alt", "MIT", "Matthias Puech (Parasites firmwares)", "vendor/alt/parasites", "Parasite firmwares for Clouds / Tides; built on Mutable Instruments code (MIT, Olivier Gillet)"),
+    ("alt", "MIT", "Matthias Puech (Parasites firmwares)", "vendor/alt/parasites", "Parasite firmwares for Hail / Eddy / Spate; built on open-source firmware by Emilie Gillet (MIT)"),
     ("bridge", "MIT", "Portamax", "vendor/bridge", "first-party glue between the C++ engines and Rust"),
     ("dexed", "Apache-2.0", "Google Inc. (Raph Levien), Pascal Gauthier (Dexed msfa engine)", "vendor/dexed/LICENSE-APACHE-2.0", "only the msfa engine; the GPL-3.0 rest of Dexed is not included; Apache NOTICE requirements in vendor/dexed/NOTICE.md"),
-    ("eurorack", "MIT", "Olivier Gillet (Mutable Instruments)", "vendor/eurorack/README.md", "STM32 module code and stmlib are MIT. The AVR projects (branches, edges, grids, avrlib, avrlibx) are GPL-3.0 and are NOT built into the product; the hardware designs are CC-BY-SA-3.0 (no code)"),
+    ("eurorack", "MIT", "Emilie Gillet", "vendor/eurorack/README.md", "STM32 module code and stmlib are MIT. The AVR projects (branches, edges, grids, avrlib, avrlibx) are GPL-3.0 and are NOT built into the product; the hardware designs are CC-BY-SA-3.0 (no code)"),
     ("gme", "LGPL-2.1-or-later", "Shay Green (Blargg), Game_Music_Emu 0.6.6", "vendor/gme/LICENSE-LGPL-2.1", "REVIEW: LGPL-2.1. Closed commercial distribution with static linking needs the LGPL relinking offer (object files or a shared library) and the notice; decide before shipping"),
-    ("o_c", "MIT", "mxmxmx, Patrick Dowling, Tim Churches, Mutable Instruments (Gillet), PJRC", "vendor/o_c/NOTICE.md", "REVIEW: about 35 upstream files carry no licence header and the project has no top-level licence file (see vendor/o_c/NOTICE.md); ask the maintainers or drop it before a commercial release"),
+    ("o_c", "MIT", "mxmxmx, Patrick Dowling, Tim Churches, Emilie Gillet, PJRC", "vendor/o_c/NOTICE.md", "REVIEW: about 35 upstream files carry no licence header and the project has no top-level licence file (see vendor/o_c/NOTICE.md); ask the maintainers or drop it before a commercial release"),
     ("o_c_hemi", "MIT", "Hemisphere applets for Ornaments & Crimes (Logarhythm, Jason Justian and others)", "vendor/o_c_hemi/NOTICE.md", "REVIEW: same upstream licensing gap as o_c, see its NOTICE.md"),
     ("o_c_phaz", "MIT", "O&C Phazerville firmware contributors", "vendor/o_c_phaz/NOTICE.md", "REVIEW: same upstream licensing gap as o_c, see its NOTICE.md"),
     ("orca", "MIT", "Hundredrabbits", "vendor/orca/LICENSE.md", ""),
@@ -155,7 +155,12 @@ def main():
         rows.append(("vendor", name, "", lic, holder, source, note))
     for name, lic, holder, source, note in MAME:
         rows.append(("mame", name, "", lic, holder, source, note))
-    # Mutable Instruments modules that are built
+    # The module apps that are built, under the names they ship as (docs/MI_RENAME.md); the product name of the
+    # upstream modules is not used, the author is credited by name.
+    NEW = {"Beads": "Mote", "Blades": "Ravine", "Blinds": "Lake", "Braids": "Ore", "Clouds": "Hail", "Ears": "Owl", "Elements": "Reed",
+           "Frames": "Trek", "Kinks": "Shale", "Links": "Fork", "Marbles": "Gust", "Peaks": "Ridge", "Plaits": "Fount", "Rings": "Cove",
+           "Ripples": "Strait", "Shades": "Ebb", "Shelves": "Terrace", "Stages": "Tier", "Streams": "Sluice", "Veils": "Mist",
+           "Warps": "Shear", "Yarns": "Ford", "Tides (2013, `tides`)": "Eddy", "Tides (2018, `tides2`)": "Spate", "Tides (2013)": "Eddy"}
     mi = open(os.path.join(ROOT, "docs", "MI_MODULES.md")).read().splitlines()
     for line in mi:
         c = [x.strip() for x in line.strip().strip("|").split("|")]
@@ -163,12 +168,14 @@ def main():
             lic = c[2]
             if lic.startswith("hardware"):
                 lic = "CC-BY-SA-3.0 (hardware design; no firmware code)" if "cc-by-sa" in lic else lic
-            rows.append(("mi", "Mutable Instruments " + c[0], "", lic, "Olivier Gillet / Mutable Instruments", "vendor/eurorack (docs/MI_MODULES.md)", ""))
+            firm = not lic.startswith("CC-BY-SA")
+            note = ("Built on open-source firmware by Emilie Gillet" if firm else "Modelled from the published behaviour of an open-source hardware design by Emilie Gillet; no firmware code") + " (docs/MI_RENAME.md)"
+            rows.append(("mi", NEW[c[0]], "", lic, "Emilie Gillet", "vendor/eurorack (docs/MI_MODULES.md)", note))
     alt = open(os.path.join(ROOT, "docs", "MI_ALT_FIRMWARE.md")).read().splitlines()
     for line in alt:
         c = [x.strip() for x in line.strip().strip("|").split("|")]
         if len(c) >= 8 and "**BUILT**" in c[7]:
-            rows.append(("mi", f"{c[0]} {re.sub(r'[*]', '', c[1])}", "", c[4].split(" (")[0], c[2], c[3], "alternate firmware (docs/MI_ALT_FIRMWARE.md)"))
+            rows.append(("mi", f"{NEW.get(c[0], c[0])} {re.sub(r'[*]', '', c[1]).replace('Mini-Elements', 'Mini')}", "", c[4].split(" (")[0], c[2].replace(" (Mutable Instruments)", ""), c[3], "alternate firmware (docs/MI_ALT_FIRMWARE.md)"))
     order = {"core": 0, "mame": 1, "vendor": 2, "mi": 3, "crate": 4}
     rows.sort(key=lambda r: (order[r[0]], r[1].lower(), r[2]))
     with open(os.path.join(OUT, "licences.tsv"), "w") as f:

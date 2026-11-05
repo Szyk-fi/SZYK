@@ -109,14 +109,14 @@ pub struct Braids {
 
 impl Braids {
     fn new(modbus: &ModBus, audio_bus: &crate::audio_bus::AudioBus, mixer_bus: &MixerBus) -> Braids {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Braids", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Ore", modbus);
         Braids {
-            controls: Arc::new(Controls::new(&SPECS, "Braids", modbus)),
+            controls: Arc::new(Controls::new(&SPECS, "Ore", modbus)),
             mix_level,
             ext_mix_level,
             level: Arc::new(AtomicF32::new(0.0)),
-            bus_out: audio_bus.register("Braids"),
-            jacks: crate::modbus::ModuleJacks::register(modbus, "Braids", crate::modbus::jack::ALL),
+            bus_out: audio_bus.register("Ore"),
+            jacks: crate::modbus::ModuleJacks::register(modbus, "Ore", crate::modbus::jack::ALL),
         }
     }
 }
@@ -145,7 +145,7 @@ impl Module for Braids {
             trace: None,
         })
     }
-    const NAME: &'static str = "Braids";
+    const NAME: &'static str = "Ore";
     // Black faceplate, white legends, a warm red accent.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(2, 3, 3), Rgb565::new(30, 58, 28), Rgb565::new(30, 24, 8), Rgb565::new(15, 28, 14)];
 
@@ -378,7 +378,7 @@ mod tests {
     fn its_knobs_are_mod_inputs() {
         let modbus = ModBus::new();
         let _b = Braids::new(&modbus, &crate::audio_bus::AudioBus::new(), &MixerBus::new());
-        for name in ["Braids: Timbre", "Braids: Color", "Braids: FM", "Mixer: Braids Level"] {
+        for name in ["Ore: Timbre", "Ore: Color", "Ore: FM", "Mixer: Ore Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
     }
@@ -404,13 +404,13 @@ mod jack_tests {
         let (mut a, bus) = rig();
         let mut p = a.audio_processor().unwrap();
         assert!(rms(&render(&mut p, 5)) < 1e-4, "quiet before a trigger");
-        bus.cv_write("Braids: Trig", 1.0);
+        bus.cv_write("Ore: Trig", 1.0);
         let struck = rms(&render(&mut p, 8));
         assert!(struck > 0.005, "a rising Trig strikes it ({struck})");
         // Level shuts the voice, whatever struck it.
         let (mut a, bus) = rig();
         let mut p = a.audio_processor().unwrap();
-        bus.cv_write("Braids: Level", 0.0);
+        bus.cv_write("Ore: Level", 0.0);
         a.tick(&pad(true));
         let shut = rms(&render(&mut p, 20)[8000..]);
         assert!(shut < struck * 0.02, "Level 0 closes it ({shut} vs {struck})");
@@ -424,7 +424,7 @@ mod jack_tests {
         a.tick(&pad(true));
         render(&mut p, 10);
         let base = fundamental(&render(&mut p, 40));
-        bus.cv_write("Braids: V/Oct", 0.2); // +1 V
+        bus.cv_write("Ore: V/Oct", 0.2); // +1 V
         let up = fundamental(&render(&mut p, 40));
         assert!((up / base - 2.0).abs() < 0.1, "{base} Hz -> {up} Hz");
     }

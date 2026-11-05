@@ -1,0 +1,174 @@
+# The module apps: names, icons, attribution
+
+The 24 apps that began as eurorack-module firmware (or as a model of a module) used to carry the module's product
+names and the module's logo tiles. They now ship under one family of names and one family of icons made for this
+project. This page is the record: the theme, every old and new name, the checks, the licence rule, what the code
+does with old saves, and what is not done.
+
+**Ids never changed.** `plaits` is still `plaits` in `apps/`, in `saves/<id>/`, in `vendor/`, in the source. Only the
+display name, the description, the icon and the strings the player reads changed.
+
+## 1. The theme: the lay of the land
+
+Rove is a pocket instrument you roam with. Every module app is a place or a force in the country you walk through:
+a spring, a cave, a hailstorm, a ford, a ridge. The name says what the app does by what that thing does in the
+landscape (a gate holds water back, a strait pinches a flow, a terrace is a shelf cut into a hill), each is one or
+two syllables, reads at 16 px in a list, and none is a sound-alike or a translation of the old name.
+
+| Group | Landscape | Apps |
+|---|---|---|
+| Voices (instrument) | where sound comes from | Fount, Ore, Reed, Cove |
+| Textures and shapers (effect) | weather and rock | Hail, Mote, Shear, Sluice, Strait, Terrace, Ravine |
+| Moving water (sequencer) | things that flow and come round again | Gust, Spate, Eddy |
+| Ground and trail (utility) | the ground you stand on, and the way across it | Tier, Ridge, Trek, Ford, Mist, Lake, Ebb, Shale, Fork, Owl |
+
+The groups are the launcher's own categories, so the icon frame (section 5) and the name group agree.
+
+## 2. The mapping
+
+"Conflict check" is the result of the search described in section 3. "none found" means no audio product of that
+name turned up in the searches; it is not a trademark clearance.
+
+| id | Old name | New name | Function | Why this name | Conflict check |
+|---|---|---|---|---|---|
+| `plaits` | Plaits | **Fount** | macro oscillator, 24 engines | one source, many voices welling up | none found |
+| `braids` | Braids | **Ore** | macro oscillator, 47 models | raw material you shape into a timbre | none found (a short name: "OR", "Ore-Some Volts" are unrelated) |
+| `elements` | Elements | **Reed** | bowed, blown, struck physical model | the thing you blow, bow or strike | none found as a product (moForte sells "Reeds" bundles, plural) |
+| `rings` | Rings | **Cove** | modal / string / FM resonator | a hollow that rings when struck | none found |
+| `clouds` | Clouds | **Hail** | granular processor | grains falling, no two alike | none found |
+| `beads` | Beads | **Mote** | granular, delay, wavetable | a speck with its halo and echoes | none found |
+| `warps` | Warps | **Shear** | cross-modulation of two sources | two layers sliding on each other | no product; "Shear Electronic" is a vendor name, low risk |
+| `marbles` | Marbles | **Gust** | random rhythm and melody | chance in bursts | none found |
+| `streams` | Streams | **Sluice** | dual dynamics gate, compressor | a gate that holds water back | none found |
+| `stages` | Stages | **Tier** | six-segment envelope / LFO / sequencer | stacked levels, one per stage | none found |
+| `peaks` | Peaks | **Ridge** | two function generators, drums | two summits on one line | none found; "Ridge Sound" is a vendor, low risk |
+| `tides` | Tides (2018) | **Spate** | four related slopes | a sudden rise, then the fall | none found (an uncommon word; see section 6) |
+| `tides1` | Tides (2013) | **Eddy** | one slope generator, four outputs | a current winding round on itself | none found |
+| `frames` | Frames | **Trek** | keyframer, four-channel VCA mixer | a path through waypoints | none found |
+| `yarns` | Yarns | **Ford** | MIDI to CV, polyphonic | the crossing between two banks | none found in audio; Ford is a famous car mark in another field |
+| `veils` | Veils | **Mist** | quad VCA | density thinning out, four at once | none found |
+| `blinds` | Blinds | **Lake** | quad polarizer, ring modulator | a reflection that inverts | none found |
+| `shades` | Shades | **Ebb** | triple attenuverter | level falling away and through zero | none found; Synthfox "EBB & FLOW" is a different name, low risk |
+| `kinks` | Kinks | **Shale** | rectifier, logic, noise, sample and hold | broken, stepped, layered rock | none found |
+| `links` | Links | **Fork** | multiple, summer, mixer | one stream, three ways | none found |
+| `ripples` | Ripples | **Strait** | four-pole resonant filter | a pinched channel with the resonance in it | none found |
+| `shelves` | Shelves | **Terrace** | equalizer, shelves and bands | a shelf cut into a hillside | none found |
+| `blades` | Blades | **Ravine** | dual filter with overdrive and folding | two cliffs and the cut between them | none found; "Ravine DSP" is a vendor, low risk |
+| `ears` | Ears | **Owl** | contact mic, envelope follower, gate | it listens | none found |
+
+Alternate-firmware names are unchanged except the one that carried a module name: **Parasite**, **Sheep**, **Palette**,
+**Kammerl**, **qiemem**, **Dead Man's Catch** are their authors' own names. Lyle Mills' firmware, released as
+"Mini-Elements", is listed as **Mini** (the row, the mode names, the licence screen); the credit to Lyle Mills stays.
+
+### Names looked at and dropped
+
+Found in the same searches, so not used: **Lode** (a free Lode synth for Ableton Live and Push 3), **Grotto** (Grotto,
+The Lower Rhythm, KVR), **Scree** ("Scree Swarm" synth beta on KVR), **Swell** (Intellijel Swells reverb, one letter
+away), **Dawn** (Dawn reverb, Wave Alchemy), **Gorge** (Gorge Bass Resonance, Austral Tone), **Gravel** (gravel bit
+crusher, Taiga DSP), **Contour** (several plugins), **Relief** (Relief, Feld Audio; Relief EQ), **Cairn** (Instruo
+carn module), **Canyon** (After Later Audio Canyon), **Delta** (many modules), **Fault** (Unfiltered Audio Fault),
+**Silt** (Silt synth, Tunary Instruments), **Fog** (Fog Convolver, AudioThing), **Trail** (Trails modules by Earthlink
+and Bela, Fracture Sounds), **Ferry** (knob.farm Ferry module), **Flume** (the artist), **Cascade** (NullPath Cascade),
+**Rapids** (RAPID synthesizer, Parawave), **Waymark** (Waymaker, Aqeel Aadam Sound). Also avoided: any name that is
+already a factory patch (Dusk, Flint, Haze, Echo, Ember, Tide) so a patch and an app never share a name.
+
+## 3. How the names were checked, and the limits
+
+For every candidate a web search was run against the places an audio product of that name would show up (KVR Audio,
+ModularGrid, the VCV Rack library, Plugin Boutique, plus an open web search), 2026-11-05. A hit on the exact name for a
+synth, effect or eurorack module made the name drop out (list above). What this is not: a search of a trademark
+register (USPTO, EUIPO, DPMA, PRH in classes 9, 15 and 41), a check of app stores, or a check of what the words mean
+in languages other than English. **Do that before a commercial release.** A short list of names the searches could
+not tell apart from noise is in section 6.
+
+## 4. Attribution: what the licence needs, and what the trademark asks
+
+**The code.** The STM32 module firmware in `vendor/eurorack` is MIT-licensed. The licence says "The above copyright
+notice and this permission notice shall be included in all copies or substantial portions of the Software." Every
+file keeps its own header ("Copyright 2012 Emilie Gillet." and so on); `assets/third_party/NOTICES.txt` carries the
+notice texts and Settings > About > Licences lists every built app with its licence, holder and source. Nothing in
+the licence requires the module's product name; it requires the notice.
+
+**The trademark.** The upstream README (`vendor/eurorack/README.md`, "Guidelines for derivative works") says:
+
+> **Mutable Instruments is a registered trademark.**
+> The name "Mutable Instruments" should not be used on any of the derivative works you create from these files.
+> We do not recommend you to keep the original name of the Mutable Instruments module for your derivative works.
+> For example, your 5U adaptation of Mutable Instruments Clouds can be called "Foobar Modular - Particle Generator".
+
+So: no module app is called by the brand or by the old module name, and no screen or manifest uses either as a
+product name.
+
+**The rule the code follows.**
+
+1. The credit is to the author by personal name: *"Built on open-source firmware by Emilie Gillet."* That sentence is
+   in the description of every app that runs her firmware (`apps/*/manifest.toml`, shown in the launcher detail
+   panel). The nine analog apps and Shear run no firmware code; theirs says *"Modelled from the published behaviour
+   of an open-source eurorack design by Emilie Gillet."*
+2. Settings > About > Licences has one row per app under its own name, holder Emilie Gillet, licence MIT (or
+   CC BY-SA 3.0 for the hardware design that the analog models follow, with no firmware code), source
+   `vendor/eurorack`. Alternate firmwares are listed as "<new name> <firmware>" with their own authors.
+3. The brand is never a product name. Naming the upstream *repository* (`vendor/eurorack`, `pichenettes/eurorack`),
+   the copyright holder, and the old names in developer documents that say where a port came from
+   (`docs/MI_MODULES.md`, `docs/MI_ALT_FIRMWARE.md`, this page, `AGENTS.md`) is a factual reference, not a product
+   name, and is kept.
+4. A test (`manifest::module_apps_ship_under_their_own_names_with_the_author_credited`) fails if a module app's name
+   or description contains the brand or an old name, or lacks the author's name; another
+   (`settings_licences`) fails if a built app has no licence row.
+
+**Search aliases: not kept.** The launcher's FIND matches names, descriptions and sections. The old names are not
+hidden keywords. Reason: the guideline asks derivatives not to keep the module name, and a hidden keyword is the
+module name still used to bring this product up, which is the use the guideline is about. What finds an app is what
+it does (the descriptions carry the functional words: "macro oscillator", "granular", "resonator", "envelope",
+"equalizer", "MIDI-to-CV"); a test pins both (`launcher::tests`: the old names find nothing, "macro oscillator"
+finds Fount and Ore). If the owner decides a descriptive alias is fine ("works like ..."), put it in the description
+text, not in a hidden field.
+
+## 5. The icons
+
+`assets/mi_icons/<id>.svg`, drawn by hand as geometry in `tools/make_mi_icons.py`: circles, lines, arcs, polygons.
+Nothing is traced, extracted or derived from the module logos or panel art; they are original work for this project
+(licence as the rest of the repository). `assets/mi_icons/contact_sheet.png` shows all 24 at 150 px and 30 px.
+
+* **One grid and one weight.** 48 x 48 units, 3 unit safe margin, one stroke weight (3.2 units: 2 px at the 30 px list
+  size, 10 px at 150 px), round caps and joins, one colour (`currentColor`, the launcher tints it), no letters.
+* **One frame per launcher category.** Instrument: ring. Effect: rounded square. Sequencer: arch. Utility: hexagon.
+  The frame is the family resemblance; the glyph inside is the subject of the name, built from strokes plus a few solid
+  shapes (the solid shapes carry weight at 30 px, the strokes carry detail at 150 px).
+* **Distinct at 30 px.** Each icon has its own silhouette; the contact sheet and a 30 px strip were rendered and looked
+  at, and the ones that failed were redrawn (Sluice, Ebb, Ford and Lake changed after the first look).
+* **Pipeline.** `python3 tools/make_mi_icons.py` writes the SVGs; `python3 tools/rasterize_mi_icons.py [--sheet]`
+  writes `png/<id>.png` (360 px, detail panel) and `png/<id>_s.png` (64 px, list rows), white on transparent, exactly
+  where `AppManifest::icon_file` looks. The small PNG is the same drawing at 64 px (the tiles needed an erosion step,
+  these do not). Manifests say `icon = "mi_icons/<id>.svg"`.
+
+**The old tiles.** The 24 logo tiles and the panel ornaments were CC BY-SA 3.0 adaptations of the module artwork, so a
+build that shipped them had to be share-alike and keep their ATTRIBUTION. They are removed from the shipped path:
+`assets/mi_symbols/` moved to `attic/mi_symbols_cc_by_sa/` with its ATTRIBUTION.md and the extraction tools (not
+referenced by any code, manifest or test; `attic/` is not part of the product). Delete the folder when nobody wants the
+history. `ATTRIBUTION.md` is therefore not in `assets/`: nothing shipped needs it.
+
+## 6. Old saves
+
+Patches, rigs, note routes, Studio projects and copies ("Plaits 2") save an app by its display name and its ports
+("Plaits: Harmonics", "Mixer: Plaits Level"). `patch::legacy_names` reads every `*.json` under the saves folder once
+(marker `saves/.names_v1`), rewrites the old names to the new ones in values and keys, and keeps each original as
+`<file>.pre-rename`. It touches only strings that are exactly an old app name, a port of it, a copy number or
+"(Aux)"/"Level" form, so a patch the player called "Plaits and Clouds" or a clip named "My Plaits riff" is left alone.
+It runs at start-up in `main` and in the Slint front end, and on first use of the saves folder. Factory patches and
+`rigs/*.json` were rewritten in place (`factory_patches::regenerate`). Tests: `patch::legacy_names::tests`.
+
+## 7. What is not done
+
+* **No legal clearance.** Web search is not a trademark search; see section 3. Names to look at hardest: Spate (rare
+  word, no hit), Ford (a car mark, other classes), Owl, Mist and Lake (very common words), Shear and Ridge (vendor
+  names close by).
+* The developer documents (`docs/MI_MODULES.md`, `docs/MI_ALT_FIRMWARE.md`, `AGENTS.md`, `vendor/`, code comments and
+  file names such as `src/apps/plaits.rs`, `plaits_ffi.rs`, `mi_kit.rs`) still use the module names as provenance.
+  Renaming files and Rust identifiers changes nothing the player sees.
+* `site/showcase.html` and the generated `site/` pages were not regenerated; `site/native/src` got the same
+  string-level rename as `src/` but the web build was not run.
+* Hardware: any panel print, packaging or store text that says the old names is outside this repository.
+* Old saves outside the saves folder (a copy on an SD card the app does not open) are not migrated.
+* The `Mini` firmware row is the author's firmware under a shorter display name; if Lyle Mills asks for his name for it
+  back, it is one string in `src/apps/rings.rs`.

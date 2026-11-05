@@ -18,7 +18,7 @@ pub fn render(directory: &str) {
     ui.set_splash_active(false);
     ui.set_preview_render(true);
     ui.set_on_home(false);
-    ui.set_active_app_name("Beads".into());
+    ui.set_active_app_name("Mote".into());
     let mut context = app::AppContext::new();
     context
         .provide(Arc::new(AudioBus::new()))
@@ -44,7 +44,7 @@ pub fn render(directory: &str) {
         },
         manifest::AppManifest {
             id: "beads".into(),
-            name: "Beads".into(),
+            name: "Mote".into(),
             ..Default::default()
         },
     ])));
@@ -79,7 +79,7 @@ pub fn render(directory: &str) {
     assert_eq!(routing.borrow().pinned(), Some(0));
     assert_eq!(
         ui.get_active_app_name(),
-        "Beads",
+        "Mote",
         "picking an instrument must not switch the control screen"
     );
     let mut input = Input::default();
@@ -184,5 +184,5 @@ pub fn render(directory: &str) {
         screen.midi_keys.0[60], 0,
         "reassignment must wait for a held key's release"
     );
-    println!("ROVE MIDI Arm: cold Wisp plays while Beads stays visible; Disarm stops notes; Follow screen restores automatic routing. Preview rendered.");
+    println!("ROVE MIDI Arm: cold Wisp plays while Mote stays visible; Disarm stops notes; Follow screen restores automatic routing. Preview rendered.");
 }

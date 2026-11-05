@@ -1,35 +1,35 @@
 id = "elements"
-name = "Elements"
+name = "Reed"
 category = "instrument"
-description = "The real Mutable Instruments Elements: bowed, blown and struck physical models."
+description = "Bowed, blown and struck physical models: an exciter feeding a resonator. Built on open-source firmware by Emilie Gillet."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
-icon = "mi_symbols/logo/elements.svg"
-audio_outputs = ["Elements"]
+icon = "mi_icons/elements.svg"
+audio_outputs = ["Reed"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Elements Level",
-    "Elements: Contour",
-    "Elements: Bow",
-    "Elements: Bow Timbre",
-    "Elements: Blow",
-    "Elements: Flow",
-    "Elements: Blow Timbre",
-    "Elements: Strike",
-    "Elements: Mallet",
-    "Elements: Strike Timbre",
-    "Elements: Geometry",
-    "Elements: Brightness",
-    "Elements: Damping",
-    "Elements: Position",
-    "Elements: Space",
-    "Elements: Model",
-    "Elements: FM",
-    "Elements: V/Oct",
-    "Elements: Trig",
-    "Elements: Level",
+    "Mixer: Reed Level",
+    "Reed: Contour",
+    "Reed: Bow",
+    "Reed: Bow Timbre",
+    "Reed: Blow",
+    "Reed: Flow",
+    "Reed: Blow Timbre",
+    "Reed: Strike",
+    "Reed: Mallet",
+    "Reed: Strike Timbre",
+    "Reed: Geometry",
+    "Reed: Brightness",
+    "Reed: Damping",
+    "Reed: Position",
+    "Reed: Space",
+    "Reed: Model",
+    "Reed: FM",
+    "Reed: V/Oct",
+    "Reed: Trig",
+    "Reed: Level",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Elements: Trig" = "trig"
+"Reed: Trig" = "trig"

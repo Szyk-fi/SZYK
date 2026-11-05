@@ -15,7 +15,7 @@ python3 site/tools/make_showcase.py
 ```
 
 The film is a scripted performance (`examples/slint_common/showcase.rs`): C minor, 82 BPM. Pulsar (Lo-Fi), Voltage
-("After Hours Sub"), Dexed ("Dream EP"), Plaits (String engine) and Anemone play from their own pads, mixed through
+("After Hours Sub"), Dexed ("Dream EP"), Fount (String engine) and Anemone play from their own pads, mixed through
 the real `MixBus`, and every frame is the real `LiveHomeScreen` drawn with the software renderer. The audio is
 mastered with ffmpeg (EQ, gentle compression, -16 LUFS) and captions are overlaid at the mux step. The 1920x1080
 canvas, captions and mastering chain live in the commands in AGENTS.md's 2026-10-17 showcase entry.

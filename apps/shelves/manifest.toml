@@ -1,38 +1,38 @@
 id = "shelves"
-name = "Shelves"
+name = "Terrace"
 module = "mi_analog"
 category = "effect"
-description = "The Mutable Instruments Shelves equalizer: low shelf, two parametric sections and a high shelf (modelled from its published behaviour)."
-icon = "mi_symbols/logo/shelves.svg"
-audio_outputs = ["Shelves", "Shelves: Out", "Shelves: P1 LP", "Shelves: P1 BP", "Shelves: P1 HP", "Shelves: P2 LP", "Shelves: P2 BP", "Shelves: P2 HP"]
+description = "An equalizer: low shelf, two parametric sections and a high shelf. Modelled from the published behaviour of an open-source eurorack design by Emilie Gillet."
+icon = "mi_icons/shelves.svg"
+audio_outputs = ["Terrace", "Terrace: Out", "Terrace: P1 LP", "Terrace: P1 BP", "Terrace: P1 HP", "Terrace: P2 LP", "Terrace: P2 BP", "Terrace: P2 HP"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Shelves Level",
-    "Shelves: Low Freq",
-    "Shelves: Low Gain",
-    "Shelves: P1 Freq",
-    "Shelves: P1 Gain",
-    "Shelves: P1 Q",
-    "Shelves: P2 Freq",
-    "Shelves: P2 Gain",
-    "Shelves: P2 Q",
-    "Shelves: High Freq",
-    "Shelves: High Gain",
-    "Shelves: Monitor",
-    "Shelves: Gain CV",
-    "Shelves: V/Oct",
-    "Shelves: Level",
+    "Mixer: Terrace Level",
+    "Terrace: Low Freq",
+    "Terrace: Low Gain",
+    "Terrace: P1 Freq",
+    "Terrace: P1 Gain",
+    "Terrace: P1 Q",
+    "Terrace: P2 Freq",
+    "Terrace: P2 Gain",
+    "Terrace: P2 Q",
+    "Terrace: High Freq",
+    "Terrace: High Gain",
+    "Terrace: Monitor",
+    "Terrace: Gain CV",
+    "Terrace: V/Oct",
+    "Terrace: Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Shelves: Out",
-    "Shelves: P1 LP",
-    "Shelves: P1 BP",
-    "Shelves: P1 HP",
-    "Shelves: P2 LP",
-    "Shelves: P2 BP",
-    "Shelves: P2 HP",
+    "Terrace: Out",
+    "Terrace: P1 LP",
+    "Terrace: P1 BP",
+    "Terrace: P1 HP",
+    "Terrace: P2 LP",
+    "Terrace: P2 BP",
+    "Terrace: P2 HP",
 ]
 
 [port_kinds]
-"Mixer: Shelves Level" = "scale"
+"Mixer: Terrace Level" = "scale"

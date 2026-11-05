@@ -766,14 +766,14 @@ pub trait Module: 'static {
     /// The small-capitals line over the title: what kind of module this is.
     fn kicker(&self) -> &'static str {
         match Self::NAME {
-            "Rings" => "RESONATOR",
-            "Braids" => "MACRO OSCILLATOR",
-            "Elements" => "PHYSICAL MODELING",
-            "Stages" => "SEGMENT GENERATOR",
-            "Tides" => "FUNCTION GENERATOR",
-            "Peaks" => "TWO FUNCTION PROCESSORS",
-            "Marbles" => "RANDOM SAMPLER",
-            "Streams" => "DYNAMICS GATE",
+            "Cove" => "RESONATOR",
+            "Ore" => "MACRO OSCILLATOR",
+            "Reed" => "PHYSICAL MODELING",
+            "Tier" => "SEGMENT GENERATOR",
+            "Spate" => "FUNCTION GENERATOR",
+            "Ridge" => "TWO FUNCTION PROCESSORS",
+            "Gust" => "RANDOM SAMPLER",
+            "Sluice" => "DYNAMICS GATE",
             _ => "MUTABLE INSTRUMENTS",
         }
     }

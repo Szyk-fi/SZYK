@@ -26,7 +26,7 @@ patch JSON ──migrate──▶ Patch ──compile (UI thread)──▶ Engin
 - `osc`: sine/tri/saw/square/pulse with PolyBLEP.
 - `supersaw`.
 - `wavetable`: tables analog/vocal/glass/metal/digital, with position, phase-mod and warp.
-- `plaits`: the real Mutable Instruments engines via FFI.
+- `plaits`: the engines of Fount (open-source eurorack firmware by Emilie Gillet) via FFI.
 - `sampler`: a WAV from `samples/`, with start/end/reverse/loop.
 - `noise`: white/pink/brown.
 - `modal`: an 8-mode resonator (strings, bars, bells, plates).
@@ -59,7 +59,7 @@ patch JSON ──migrate──▶ Patch ──compile (UI thread)──▶ Engin
 **Ported from Cardinal** (`blocks/ports.rs`)
 
 These are ten modules from Cardinal, the open-source VCV Rack distribution,
-that ROVE had no equivalent for. Mutable Instruments is left out
+that ROVE had no equivalent for. Emilie Gillet's eurorack firmware is left out
 because its real code already runs here. Each port is written from the
 published technique the module uses, not copied from its source. Nearly
 all of Cardinal is GPL-3 and this project is MIT, so copying the code

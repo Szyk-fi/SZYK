@@ -1,25 +1,25 @@
 id = "links"
-name = "Links"
+name = "Fork"
 module = "mi_analog"
 category = "utility"
-description = "The Mutable Instruments Links buffered multiple, summer and mixer (modelled from its published behaviour)."
-icon = "mi_symbols/logo/links.svg"
-audio_outputs = ["Links", "Links: Multiple 1", "Links: Multiple 2", "Links: Multiple 3", "Links: Sum 1", "Links: Sum 2", "Links: Mix"]
+description = "A buffered multiple, summer and mixer. Modelled from the published behaviour of an open-source eurorack design by Emilie Gillet."
+icon = "mi_icons/links.svg"
+audio_outputs = ["Fork", "Fork: Multiple 1", "Fork: Multiple 2", "Fork: Multiple 3", "Fork: Sum 1", "Fork: Sum 2", "Fork: Mix"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Links Level",
-    "Links: Monitor",
-    "Links: Level",
+    "Mixer: Fork Level",
+    "Fork: Monitor",
+    "Fork: Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Links: Multiple 1",
-    "Links: Multiple 2",
-    "Links: Multiple 3",
-    "Links: Sum 1",
-    "Links: Sum 2",
-    "Links: Mix",
+    "Fork: Multiple 1",
+    "Fork: Multiple 2",
+    "Fork: Multiple 3",
+    "Fork: Sum 1",
+    "Fork: Sum 2",
+    "Fork: Mix",
 ]
 
 [port_kinds]
-"Mixer: Links Level" = "scale"
+"Mixer: Fork Level" = "scale"

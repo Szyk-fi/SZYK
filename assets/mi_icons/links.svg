@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Fork (utility). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 3.6 L41.8 13.8 L41.8 34.2 L24 44.4 L6.2 34.2 L6.2 13.8 Z"/>
+    <circle cx="9.5" cy="24" r="3" fill="currentColor" stroke="none"/>
+    <path d="M9.5 24 H17"/>
+    <path d="M17 24 C24 24 25 14 31.5 14"/>
+    <path d="M17 24 H31.5"/>
+    <path d="M17 24 C24 24 25 34 31.5 34"/>
+    <circle cx="35" cy="14" r="2.8" fill="currentColor" stroke="none"/>
+    <circle cx="35" cy="24" r="2.8" fill="currentColor" stroke="none"/>
+    <circle cx="35" cy="34" r="2.8" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

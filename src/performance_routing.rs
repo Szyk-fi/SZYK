@@ -197,7 +197,7 @@ mod tests {
     }
     fn apps() -> (Vec<(String, Box<dyn App>)>, Vec<Rc<RefCell<Vec<Input>>>>) {
         let frames: Vec<Rc<RefCell<Vec<Input>>>> = vec![Rc::default(), Rc::default()];
-        let apps = ["Wisp", "Beads"]
+        let apps = ["Wisp", "Mote"]
             .iter()
             .enumerate()
             .map(|(i, n)| {

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Ore (instrument). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="24" cy="24" r="20.4"/>
+    <path d="M16 18 L24 12.5 L32 18 L35 27 L24 36.5 L13 27 Z"/>
+    <path d="M18.2 19 L24 15.4 L29.8 19 L27.4 25.6 L20.6 25.6 Z" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

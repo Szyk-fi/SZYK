@@ -62,114 +62,114 @@ fn specs() -> Vec<Spec> {
             id: "garden",
             name: "Garden",
             boxes: vec![
-                b("Marbles", false, 30.0, 40.0, MARBLES_GARDEN),
-                b("Stages", true, 30.0, 230.0, &[("Preset", T("free lfo"))]),
-                b("Tides", true, 260.0, 230.0, &[("Range", T("low"))]),
-                b("Peaks", true, 260.0, 40.0, &[("A Function", T("envelope")), ("B Function", T("envelope"))]),
-                b("Plaits", true, 490.0, 40.0, &[("Root", T("D")), ("Scale", T("dorian"))]),
-                b("Rings", true, 490.0, 230.0, &[("Structure", N(0.4)), ("Polyphony", T("4"))]),
-                b("Clouds", true, 720.0, 40.0, &[("Dry/Wet", N(0.4))]),
+                b("Gust", false, 30.0, 40.0, MARBLES_GARDEN),
+                b("Tier", true, 30.0, 230.0, &[("Preset", T("free lfo"))]),
+                b("Spate", true, 260.0, 230.0, &[("Range", T("low"))]),
+                b("Ridge", true, 260.0, 40.0, &[("A Function", T("envelope")), ("B Function", T("envelope"))]),
+                b("Fount", true, 490.0, 40.0, &[("Root", T("D")), ("Scale", T("dorian"))]),
+                b("Cove", true, 490.0, 230.0, &[("Structure", N(0.4)), ("Polyphony", T("4"))]),
+                b("Hail", true, 720.0, 40.0, &[("Dry/Wet", N(0.4))]),
                 // Stand-ins for the book's Branches (Chance) and Quantizer (Scale Snap): D Dorian.
                 b("Chance", false, 30.0, 420.0, &[("Probability 1", N(0.5))]),
                 b("Scale Snap", false, 260.0, 420.0, &[("Scale", T("dorian")), ("Root", T("D"))]),
             ],
-            notes: vec![("Marbles", "Plaits")],
-            audio: vec![("Plaits", "Clouds", 0)],
+            notes: vec![("Gust", "Fount")],
+            audio: vec![("Fount", "Hail", 0)],
             mods: vec![
-                ("Marbles: T1", "Chance: Clock 1", 0.8, false),
-                ("Chance: A 1", "Peaks: Trig A", 0.8, false),
-                ("Chance: B 1", "Peaks: Trig B", 0.8, false),
-                ("Chance: B 1", "Rings: Trig", 0.8, false),
-                ("Marbles: X2", "Scale Snap: In", 1.0, false),
-                ("Scale Snap: Out", "Rings: V/Oct", 1.0, false),
-                ("Marbles: T2", "Clouds: Freeze Gate", 0.8, false),
-                ("Peaks: Out A", "Plaits: Level", 1.0, false),
-                ("Peaks: Out B", "Rings: Level", 1.0, false),
-                ("Tides: Out 1", "Plaits: Morph", 0.6, false),
-                ("Tides: Out 2", "Plaits: Timbre", 0.5, false),
-                ("Stages: Value", "Clouds: Position", 0.6, false),
+                ("Gust: T1", "Chance: Clock 1", 0.8, false),
+                ("Chance: A 1", "Ridge: Trig A", 0.8, false),
+                ("Chance: B 1", "Ridge: Trig B", 0.8, false),
+                ("Chance: B 1", "Cove: Trig", 0.8, false),
+                ("Gust: X2", "Scale Snap: In", 1.0, false),
+                ("Scale Snap: Out", "Cove: V/Oct", 1.0, false),
+                ("Gust: T2", "Hail: Freeze Gate", 0.8, false),
+                ("Ridge: Out A", "Fount: Level", 1.0, false),
+                ("Ridge: Out B", "Cove: Level", 1.0, false),
+                ("Spate: Out 1", "Fount: Morph", 0.6, false),
+                ("Spate: Out 2", "Fount: Timbre", 0.5, false),
+                ("Tier: Value", "Hail: Position", 0.6, false),
             ],
-            cut: vec!["Peaks", "Tides", "Stages"],
+            cut: vec!["Ridge", "Spate", "Tier"],
         },
         Spec {
             id: "acid-line",
             name: "Acid Line",
             boxes: vec![
                 b("Turing Machine", false, 30.0, 40.0, &[]),
-                b("Peaks", true, 260.0, 230.0, &[("A Function", T("envelope")), ("B Function", T("envelope"))]),
-                b("Braids", true, 260.0, 40.0, &[("Shape", T("csaw")), ("Timbre", N(0.45))]),
-                b("Warps", true, 490.0, 40.0, &[("Int. Osc", T("off")), ("Algorithm", T("crossfold"))]),
+                b("Ridge", true, 260.0, 230.0, &[("A Function", T("envelope")), ("B Function", T("envelope"))]),
+                b("Ore", true, 260.0, 40.0, &[("Shape", T("csaw")), ("Timbre", N(0.45))]),
+                b("Shear", true, 490.0, 40.0, &[("Int. Osc", T("off")), ("Algorithm", T("crossfold"))]),
                 b("Vector Filter", true, 720.0, 40.0, &[("Cutoff", N(0.3)), ("Resonance", N(0.7)), ("Drive", N(0.25))]),
-                b("Clouds", true, 720.0, 230.0, &[("Mode", T("looping delay")), ("Feedback", N(0.45)), ("Dry/Wet", N(1.0))]),
+                b("Hail", true, 720.0, 230.0, &[("Mode", T("looping delay")), ("Feedback", N(0.45)), ("Dry/Wet", N(1.0))]),
                 // The book's Branches "drops some" sweeps: 80% of the pulses pass.
                 b("Chance", false, 30.0, 230.0, &[("Probability 1", N(0.8))]),
             ],
-            notes: vec![("Turing Machine", "Braids")],
-            audio: vec![("Braids", "Warps", 0), ("Warps", "Vector Filter", 0), ("Vector Filter", "Clouds", 0)],
+            notes: vec![("Turing Machine", "Ore")],
+            audio: vec![("Ore", "Shear", 0), ("Shear", "Vector Filter", 0), ("Vector Filter", "Hail", 0)],
             mods: vec![
                 ("Turing Machine: Pulse", "Chance: Clock 1", 0.8, false),
-                ("Chance: A 1", "Peaks: Trig A", 0.8, false),
-                ("Chance: A 1", "Peaks: Trig B", 0.8, false),
-                ("Peaks: Out A", "Vector Filter: Cutoff", 0.7, false),
-                ("Peaks: Out B", "Braids: Level", 1.0, false),
+                ("Chance: A 1", "Ridge: Trig A", 0.8, false),
+                ("Chance: A 1", "Ridge: Trig B", 0.8, false),
+                ("Ridge: Out A", "Vector Filter: Cutoff", 0.7, false),
+                ("Ridge: Out B", "Ore: Level", 1.0, false),
                 ("Turing Machine: Exp CV", "Vector Filter: Cutoff", 0.3, false),
             ],
-            cut: vec!["Peaks"],
+            cut: vec!["Ridge"],
         },
         Spec {
             id: "beat-factory",
             name: "Beat Factory",
             boxes: vec![
                 b("Pam's Workout", false, 30.0, 40.0, PAMS_128),
-                b("Marbles", false, 30.0, 230.0, &[]),
-                b("Tides", true, 260.0, 420.0, &[("Range", T("low"))]),
-                b("Peaks", true, 260.0, 40.0, &[("A Function", T("bass")), ("B Function", T("snare")), ("A Pot 1", N(0.45)), ("B Pot 1", N(0.55))]),
-                b("Plaits", true, 260.0, 230.0, &[("Engine", T("hi-hat")), ("Decay", N(0.25))]),
-                b("Clouds", true, 490.0, 40.0, &[("Dry/Wet", N(0.2)), ("Size", N(0.3))]),
+                b("Gust", false, 30.0, 230.0, &[]),
+                b("Spate", true, 260.0, 420.0, &[("Range", T("low"))]),
+                b("Ridge", true, 260.0, 40.0, &[("A Function", T("bass")), ("B Function", T("snare")), ("A Pot 1", N(0.45)), ("B Pot 1", N(0.55))]),
+                b("Fount", true, 260.0, 230.0, &[("Engine", T("hi-hat")), ("Decay", N(0.25))]),
+                b("Hail", true, 490.0, 40.0, &[("Dry/Wet", N(0.2)), ("Size", N(0.3))]),
                 // The book's Branches on the snare fill lane: 25% chance.
                 b("Chance", false, 490.0, 230.0, &[("Probability 1", N(0.25))]),
             ],
             notes: vec![],
-            audio: vec![("Peaks", "Clouds", 0)],
+            audio: vec![("Ridge", "Hail", 0)],
             mods: vec![
-                ("Pam's Workout: Ch 1", "Peaks: Trig A", 0.8, false),
-                ("Pam's Workout: Ch 2", "Peaks: Trig B", 0.8, false),
+                ("Pam's Workout: Ch 1", "Ridge: Trig A", 0.8, false),
+                ("Pam's Workout: Ch 2", "Ridge: Trig B", 0.8, false),
                 ("Pam's Workout: Ch 4", "Chance: Clock 1", 0.8, false),
-                ("Chance: A 1", "Peaks: Trig B", 0.8, false),
-                ("Pam's Workout: Ch 3", "Plaits: Trig", 0.8, false),
-                ("Marbles: X1", "Plaits: Level", 0.3, false),
-                ("Tides: Out 1", "Plaits: Decay", 0.3, false),
+                ("Chance: A 1", "Ridge: Trig B", 0.8, false),
+                ("Pam's Workout: Ch 3", "Fount: Trig", 0.8, false),
+                ("Gust: X1", "Fount: Level", 0.3, false),
+                ("Spate: Out 1", "Fount: Decay", 0.3, false),
             ],
-            cut: vec!["Tides"],
+            cut: vec!["Spate"],
         },
         Spec {
             id: "drift-cathedral",
             name: "Drift Cathedral",
             boxes: vec![
-                b("Marbles", false, 30.0, 40.0, &[]),
-                b("Stages", true, 30.0, 230.0, &[("Preset", T("sequencer"))]),
-                b("Tides", true, 260.0, 420.0, &[("Range", T("low"))]),
-                b("Elements", true, 260.0, 40.0, &[("Bow", N(0.4)), ("Contour", N(0.6))]),
-                b("Braids", true, 260.0, 230.0, &[("Shape", T("sine/triangle")), ("Decay", N(0.9))]),
-                b("Rings", true, 490.0, 230.0, &[("Damping", N(0.3))]),
-                b("Warps", true, 490.0, 40.0, &[("Algorithm", T("crossfade"))]),
-                b("Clouds", true, 720.0, 40.0, &[("Texture", N(0.6)), ("Reverb", N(0.85)), ("Dry/Wet", N(0.5))]),
+                b("Gust", false, 30.0, 40.0, &[]),
+                b("Tier", true, 30.0, 230.0, &[("Preset", T("sequencer"))]),
+                b("Spate", true, 260.0, 420.0, &[("Range", T("low"))]),
+                b("Reed", true, 260.0, 40.0, &[("Bow", N(0.4)), ("Contour", N(0.6))]),
+                b("Ore", true, 260.0, 230.0, &[("Shape", T("sine/triangle")), ("Decay", N(0.9))]),
+                b("Cove", true, 490.0, 230.0, &[("Damping", N(0.3))]),
+                b("Shear", true, 490.0, 40.0, &[("Algorithm", T("crossfade"))]),
+                b("Hail", true, 720.0, 40.0, &[("Texture", N(0.6)), ("Reverb", N(0.85)), ("Dry/Wet", N(0.5))]),
                 // The book's Quantizer: D Lydian.
                 b("Scale Snap", false, 30.0, 420.0, &[("Scale", T("lydian")), ("Root", T("D"))]),
             ],
-            notes: vec![("Marbles", "Elements")],
-            audio: vec![("Elements", "Warps", 0), ("Braids", "Warps", 1), ("Warps", "Clouds", 0)],
+            notes: vec![("Gust", "Reed")],
+            audio: vec![("Reed", "Shear", 0), ("Ore", "Shear", 1), ("Shear", "Hail", 0)],
             mods: vec![
-                ("Stages: Value", "Scale Snap: In", 0.4, false),
-                ("Scale Snap: Out", "Braids: V/Oct", 1.0, false),
-                ("Marbles: T1", "Braids: Trig", 0.8, false),
-                ("Marbles: T2", "Rings: Trig", 0.8, false),
-                ("Marbles: X1", "Rings: V/Oct", 1.0, false),
-                ("Marbles: Y", "Elements: Level", 0.8, false),
-                ("Tides: Out 1", "Warps: Timbre", 0.5, false),
-                ("Tides: Out 2", "Clouds: Position", 0.6, false),
+                ("Tier: Value", "Scale Snap: In", 0.4, false),
+                ("Scale Snap: Out", "Ore: V/Oct", 1.0, false),
+                ("Gust: T1", "Ore: Trig", 0.8, false),
+                ("Gust: T2", "Cove: Trig", 0.8, false),
+                ("Gust: X1", "Cove: V/Oct", 1.0, false),
+                ("Gust: Y", "Reed: Level", 0.8, false),
+                ("Spate: Out 1", "Shear: Timbre", 0.5, false),
+                ("Spate: Out 2", "Hail: Position", 0.6, false),
             ],
-            cut: vec!["Stages", "Tides"],
+            cut: vec!["Tier", "Spate"],
         },
         Spec {
             id: "orchestra-shredder",
@@ -177,22 +177,22 @@ fn specs() -> Vec<Spec> {
             boxes: vec![
                 b("Slicer", false, 30.0, 40.0, &[]),
                 b("Pam's Workout", false, 30.0, 230.0, &[]),
-                b("Tides", true, 260.0, 420.0, &[("Range", T("low"))]),
-                b("Warps", true, 260.0, 40.0, &[("Algorithm", T("vocoder")), ("Int. Osc", T("on")), ("Osc Wave", T("saw"))]),
-                b("Clouds", true, 260.0, 230.0, &[("Density", N(0.65))]),
+                b("Spate", true, 260.0, 420.0, &[("Range", T("low"))]),
+                b("Shear", true, 260.0, 40.0, &[("Algorithm", T("vocoder")), ("Int. Osc", T("on")), ("Osc Wave", T("saw"))]),
+                b("Hail", true, 260.0, 230.0, &[("Density", N(0.65))]),
                 b("Vector Filter", true, 490.0, 40.0, &[("Resonance", N(0.8))]),
                 // The book's Branches: mutes a stem at random, probability 50%.
                 b("Chance", false, 490.0, 230.0, &[("Probability 1", N(0.5))]),
             ],
             notes: vec![],
-            audio: vec![("Slicer", "Warps", 1), ("Slicer", "Clouds", 0), ("Slicer", "Vector Filter", 0)],
+            audio: vec![("Slicer", "Shear", 1), ("Slicer", "Hail", 0), ("Slicer", "Vector Filter", 0)],
             mods: vec![
                 ("Pam's Workout: Ch 1", "Slicer: Trig", 0.8, false),
                 ("Pam's Workout: Ch 2", "Chance: Clock 1", 0.8, false),
                 ("Chance: A 1", "Slicer: Level", 1.0, false),
-                ("Tides: Out 1", "Clouds: Position", 0.7, false),
+                ("Spate: Out 1", "Hail: Position", 0.7, false),
             ],
-            cut: vec!["Tides"],
+            cut: vec!["Spate"],
         },
     ]
 }
@@ -335,7 +335,7 @@ fn regenerate() {
 #[ignore]
 fn dump_params() {
     let mut f = fx(&[]);
-    for app in ["Pam's Workout", "Turing Machine", "Chance", "Scale Snap", "Marbles"] {
+    for app in ["Pam's Workout", "Turing Machine", "Chance", "Scale Snap", "Gust"] {
         let i = f.index(app);
         f.apps[i].1.on_enter();
         f.apps[i].1.on_exit();
@@ -348,7 +348,7 @@ fn dump_params() {
 #[ignore]
 fn dump_options() {
     let mut f = fx(&[]);
-    for (app, label) in [("Plaits", "Engine"), ("Braids", "Shape"), ("Warps", "Algorithm"), ("Clouds", "Mode"), ("Peaks", "A Function"), ("Stages", "Preset"), ("Streams", "A Function")] {
+    for (app, label) in [("Fount", "Engine"), ("Ore", "Shape"), ("Shear", "Algorithm"), ("Hail", "Mode"), ("Ridge", "A Function"), ("Tier", "Preset"), ("Sluice", "A Function")] {
         let i = f.index(app);
         f.apps[i].1.on_enter();
         f.apps[i].1.on_exit();
@@ -535,7 +535,7 @@ fn acid_line_runs_warps_through_the_filter_into_the_clouds_delay() {
     let ps = bundled();
     let acid = ps.iter().position(|p| p.name == "Acid Line").unwrap();
     let audio: Vec<(String, String)> = ps[acid].links.iter().filter_map(|l| match l { Link::Audio { from, to, .. } => Some((base_name(from), base_name(to))), _ => None }).collect();
-    assert_eq!(audio, vec![("Braids".into(), "Warps".into()), ("Warps".into(), "Vector Filter".into()), ("Vector Filter".into(), "Clouds".into())], "the delay comes after the filter");
+    assert_eq!(audio, vec![("Ore".into(), "Shear".into()), ("Shear".into(), "Vector Filter".into()), ("Vector Filter".into(), "Hail".into())], "the delay comes after the filter");
     open_all(&mut f, ps);
     let rep = f.sync(acid);
     assert!(rep.errors.is_empty(), "{:?}", rep.errors);
@@ -547,7 +547,7 @@ fn acid_line_runs_warps_through_the_filter_into_the_clouds_delay() {
     }
     let (mut filter, mut delay) = (0.0f32, 0.0f32);
     let find = |base: &str| boxes.iter().find(|b| base_name(b) == base).unwrap().clone();
-    let (vf, cl) = (find("Vector Filter"), find("Clouds"));
+    let (vf, cl) = (find("Vector Filter"), find("Hail"));
     for _ in 0..600 {
         for n in &boxes {
             let ai = f.index(n);
@@ -558,7 +558,7 @@ fn acid_line_runs_warps_through_the_filter_into_the_clouds_delay() {
         delay = delay.max(f.bus_energy(&cl));
     }
     assert!(filter > 0.0, "the filter passes audio on the bus although an insert muted its mixer strip");
-    assert!(delay > 0.0, "and Clouds hears it: {delay}");
+    assert!(delay > 0.0, "and Hail hears it: {delay}");
 }
 
 fn scratch(tag: &str) -> std::path::PathBuf {
@@ -589,7 +589,7 @@ fn the_bundled_patches_are_written_once_as_ordinary_files_and_stay_deleted() {
     let mut book = PatchBook::load_from(&dir);
     let j = book.patches.iter().position(|p| p.name == "Acid Line").unwrap();
     book.patches[j].name = "My acid".into();
-    book.patches[j].move_box("Braids 2", 1.0, 2.0);
+    book.patches[j].move_box("Ore 2", 1.0, 2.0);
     book.save(j).ok();
     let _ = book.save_in(j, &dir);
     assert_eq!(seed_factory(&dir), 0);
@@ -603,10 +603,10 @@ fn the_bundled_patches_are_written_once_as_ordinary_files_and_stay_deleted() {
 fn a_patch_of_the_same_name_or_file_is_never_overwritten_by_the_bundled_one() {
     let dir = scratch("keep");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("garden.json"), r#"{"name":"Garden","boxes":[{"app":"Plaits","x":1.0,"y":2.0}],"links":[]}"#).unwrap();
+    std::fs::write(dir.join("garden.json"), r#"{"name":"Garden","boxes":[{"app":"Fount","x":1.0,"y":2.0}],"links":[]}"#).unwrap();
     assert_eq!(seed_factory(&dir), 5);
     let mine = std::fs::read_to_string(dir.join("garden.json")).unwrap();
-    assert!(mine.contains("\"Plaits\"") && !mine.contains("Marbles"), "the user's file is untouched");
+    assert!(mine.contains("\"Fount\"") && !mine.contains("Gust"), "the user's file is untouched");
     assert!(dir.join("garden-2.json").exists());
     let _ = std::fs::remove_dir_all(dir);
 }

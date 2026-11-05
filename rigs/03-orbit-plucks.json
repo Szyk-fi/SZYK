@@ -1,8 +1,8 @@
 {
   "name": "Orbit Plucks",
-  "voice": "Plaits",
+  "voice": "Fount",
   "effects": [
-    "Beads"
+    "Mote"
   ],
   "movers": [
     {
@@ -14,7 +14,7 @@
       "lane": 2,
       "shape": "Smooth Random",
       "clock": "x1",
-      "target": "Plaits: Timbre",
+      "target": "Fount: Timbre",
       "depth": 0.35
     }
   ]

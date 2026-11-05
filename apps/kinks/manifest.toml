@@ -1,29 +1,29 @@
 id = "kinks"
-name = "Kinks"
+name = "Shale"
 module = "mi_analog"
 category = "utility"
-description = "The Mutable Instruments Kinks utilities: rectifiers, analog logic, noise and a sample and hold (modelled from its published behaviour)."
-icon = "mi_symbols/logo/kinks.svg"
-audio_outputs = ["Kinks", "Kinks: Inverted", "Kinks: Half-wave", "Kinks: Full-wave", "Kinks: Max", "Kinks: Min", "Kinks: Noise", "Kinks: S&H"]
+description = "Utilities: rectifiers, analog logic, noise and a sample and hold. Modelled from the published behaviour of an open-source eurorack design by Emilie Gillet."
+icon = "mi_icons/kinks.svg"
+audio_outputs = ["Shale", "Shale: Inverted", "Shale: Half-wave", "Shale: Full-wave", "Shale: Max", "Shale: Min", "Shale: Noise", "Shale: S&H"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Kinks Level",
-    "Kinks: Monitor",
-    "Kinks: Trig",
-    "Kinks: Level",
+    "Mixer: Shale Level",
+    "Shale: Monitor",
+    "Shale: Trig",
+    "Shale: Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Kinks: Inverted",
-    "Kinks: Half-wave",
-    "Kinks: Full-wave",
-    "Kinks: Max",
-    "Kinks: Min",
-    "Kinks: Noise",
-    "Kinks: S&H",
+    "Shale: Inverted",
+    "Shale: Half-wave",
+    "Shale: Full-wave",
+    "Shale: Max",
+    "Shale: Min",
+    "Shale: Noise",
+    "Shale: S&H",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Mixer: Kinks Level" = "scale"
-"Kinks: Trig" = "trig"
+"Mixer: Shale Level" = "scale"
+"Shale: Trig" = "trig"

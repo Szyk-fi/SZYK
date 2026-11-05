@@ -1,22 +1,22 @@
 id = "beads"
-name = "Beads"
+name = "Mote"
 category = "effect"
-description = "Mutable Instruments Beads, the module's own code: granular textures, delay, and a wavetable synth with nothing patched."
+description = "Granular textures, delay and a wavetable synth, with nothing patched. Built on open-source firmware by Emilie Gillet."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
-icon = "mi_symbols/logo/beads.svg"
-audio_outputs = ["Beads"]
+icon = "mi_icons/beads.svg"
+audio_outputs = ["Mote"]
 audio_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Beads Level",
-    "Beads: Time",
-    "Beads: Size",
-    "Beads: Shape",
-    "Beads: Pitch",
-    "Beads: Density",
-    "Beads: Feedback",
-    "Beads: Dry/Wet",
-    "Beads: Reverb",
-    "Beads: Seed Gate",
-    "Beads: Freeze Gate",
+    "Mixer: Mote Level",
+    "Mote: Time",
+    "Mote: Size",
+    "Mote: Shape",
+    "Mote: Pitch",
+    "Mote: Density",
+    "Mote: Feedback",
+    "Mote: Dry/Wet",
+    "Mote: Reverb",
+    "Mote: Seed Gate",
+    "Mote: Freeze Gate",
 ]

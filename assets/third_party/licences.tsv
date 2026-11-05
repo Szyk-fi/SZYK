@@ -13,43 +13,47 @@ mame	MAME src/devices/bus/neogeo/prot_cmc.cpp (CMC42/CMC40 tables and graphics d
 mame	MAME src/devices/bus/neogeo/prot_sma.cpp (NEO-SMA, Metal Slug 3 bank and decrypt tables)		BSD-3-Clause	S. Smith, David Haywood, Fabio Priuli, Razoola, Mr.K	github.com/mamedev/mame (header checked 2026-11-05, last changed 0fb0e9d242)	reimplemented in src/apps/neogeo_core.rs (sma_*); keep this notice with binaries
 mame	MAME src/mame/snk/neogeo.cpp (memory map and register behaviour used as reference)		BSD-3-Clause	Bryan McPhail, Ernesto Corvi, Andrew Prime, Zsolt Vasvari	github.com/mamedev/mame (header checked 2026-11-05)	documentation reference for addresses and behaviour; MAME as a whole is GPL, individual files are BSD-3-Clause as their headers say
 vendor	airwindows		MIT	Chris Johnson (Airwindows)	vendor/airwindows/LICENSE	
-vendor	alt		MIT	Matthias Puech (Parasites firmwares)	vendor/alt/parasites	Parasite firmwares for Clouds / Tides; built on Mutable Instruments code (MIT, Olivier Gillet)
+vendor	alt		MIT	Matthias Puech (Parasites firmwares)	vendor/alt/parasites	Parasite firmwares for Hail / Eddy / Spate; built on open-source firmware by Emilie Gillet (MIT)
 vendor	bridge		MIT	Portamax	vendor/bridge	first-party glue between the C++ engines and Rust
 vendor	dexed		Apache-2.0	Google Inc. (Raph Levien), Pascal Gauthier (Dexed msfa engine)	vendor/dexed/LICENSE-APACHE-2.0	only the msfa engine; the GPL-3.0 rest of Dexed is not included; Apache NOTICE requirements in vendor/dexed/NOTICE.md
-vendor	eurorack		MIT	Olivier Gillet (Mutable Instruments)	vendor/eurorack/README.md	STM32 module code and stmlib are MIT. The AVR projects (branches, edges, grids, avrlib, avrlibx) are GPL-3.0 and are NOT built into the product; the hardware designs are CC-BY-SA-3.0 (no code)
+vendor	eurorack		MIT	Emilie Gillet	vendor/eurorack/README.md	STM32 module code and stmlib are MIT. The AVR projects (branches, edges, grids, avrlib, avrlibx) are GPL-3.0 and are NOT built into the product; the hardware designs are CC-BY-SA-3.0 (no code)
 vendor	gme		LGPL-2.1-or-later	Shay Green (Blargg), Game_Music_Emu 0.6.6	vendor/gme/LICENSE-LGPL-2.1	REVIEW: LGPL-2.1. Closed commercial distribution with static linking needs the LGPL relinking offer (object files or a shared library) and the notice; decide before shipping
-vendor	o_c		MIT	mxmxmx, Patrick Dowling, Tim Churches, Mutable Instruments (Gillet), PJRC	vendor/o_c/NOTICE.md	REVIEW: about 35 upstream files carry no licence header and the project has no top-level licence file (see vendor/o_c/NOTICE.md); ask the maintainers or drop it before a commercial release
+vendor	o_c		MIT	mxmxmx, Patrick Dowling, Tim Churches, Emilie Gillet, PJRC	vendor/o_c/NOTICE.md	REVIEW: about 35 upstream files carry no licence header and the project has no top-level licence file (see vendor/o_c/NOTICE.md); ask the maintainers or drop it before a commercial release
 vendor	o_c_hemi		MIT	Hemisphere applets for Ornaments & Crimes (Logarhythm, Jason Justian and others)	vendor/o_c_hemi/NOTICE.md	REVIEW: same upstream licensing gap as o_c, see its NOTICE.md
 vendor	o_c_phaz		MIT	O&C Phazerville firmware contributors	vendor/o_c_phaz/NOTICE.md	REVIEW: same upstream licensing gap as o_c, see its NOTICE.md
 vendor	orca		MIT	Hundredrabbits	vendor/orca/LICENSE.md	
 vendor	tinysoundfont		MIT	Bernhard Schelling	vendor/tinysoundfont/LICENSE	SoundFont synth; includes the sfzero / stb_vorbis parts under their own permissive notices
-mi	Clouds Parasite v1.x		MIT	Matthias Puech	github.com/mqtthiqs/parasites (`clouds/`)	alternate firmware (docs/MI_ALT_FIRMWARE.md)
-mi	Mutable Instruments Beads		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Blades		CC-BY-SA-3.0 (hardware design; no firmware code)	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Blinds		CC-BY-SA-3.0 (hardware design; no firmware code)	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Braids		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Clouds		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Ears		CC-BY-SA-3.0 (hardware design; no firmware code)	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Elements		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Frames		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Kinks		CC-BY-SA-3.0 (hardware design; no firmware code)	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Links		CC-BY-SA-3.0 (hardware design; no firmware code)	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Marbles		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Peaks		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Plaits		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Rings		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Ripples		CC-BY-SA-3.0 (hardware design; no firmware code)	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Shades		CC-BY-SA-3.0 (hardware design; no firmware code)	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Shelves		CC-BY-SA-3.0 (hardware design; no firmware code)	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Stages		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Streams		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Tides (2013, `tides`)		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Tides (2018, `tides2`)		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Veils		CC-BY-SA-3.0 (hardware design; no firmware code)	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Warps		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Mutable Instruments Yarns		MIT	Olivier Gillet / Mutable Instruments	vendor/eurorack (docs/MI_MODULES.md)	
-mi	Tides (2013) Parasite v1.121		MIT	Matthias Puech	github.com/mqtthiqs/parasites (`tides/`)	alternate firmware (docs/MI_ALT_FIRMWARE.md)
-mi	Tides (2013) Sheep		MIT	Emilie Gillet (Mutable Instruments)	official: `tides/generator.*` with `WAVETABLE_HACK` in pichenettes/eurorack	alternate firmware (docs/MI_ALT_FIRMWARE.md)
+mi	Cove		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Cove Mini		MIT	Lyle Mills	github.com/lylepmills/eurorack (`rings/`, `alt_firmwares/README.md`)	alternate firmware (docs/MI_ALT_FIRMWARE.md)
+mi	Ebb		CC-BY-SA-3.0 (hardware design; no firmware code)	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Modelled from the published behaviour of an open-source hardware design by Emilie Gillet; no firmware code (docs/MI_RENAME.md)
+mi	Eddy		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Eddy Parasite v1.121		MIT	Matthias Puech	github.com/mqtthiqs/parasites (`tides/`)	alternate firmware (docs/MI_ALT_FIRMWARE.md)
+mi	Eddy Sheep		MIT	Emilie Gillet	official: `tides/generator.*` with `WAVETABLE_HACK` in pichenettes/eurorack	alternate firmware (docs/MI_ALT_FIRMWARE.md)
+mi	Ford		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Fork		CC-BY-SA-3.0 (hardware design; no firmware code)	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Modelled from the published behaviour of an open-source hardware design by Emilie Gillet; no firmware code (docs/MI_RENAME.md)
+mi	Fount		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Fount Palette (Rubato Audio) banks and engines		MIT per file for 119 of the 127 vendored files	Lyle Mills et al.	github.com/lylepmills/eurorack (`plaits/`, commit 83f86ae; rubato.audio/plaits-palette)	alternate firmware (docs/MI_ALT_FIRMWARE.md)
+mi	Gust		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Hail		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Hail Beat-Repeat + Spectral Clouds v0.42		MIT. Verified file by file 2026-11-05: every DSP file has the MIT notice	Julius Kammerl	github.com/jkammerl/eurorack (`clouds/`, 2017, commit in `vendor/alt/kammerl/UPSTREAM_COMMIT.txt`)	alternate firmware (docs/MI_ALT_FIRMWARE.md)
+mi	Hail Parasite v1.x		MIT	Matthias Puech	github.com/mqtthiqs/parasites (`clouds/`)	alternate firmware (docs/MI_ALT_FIRMWARE.md)
+mi	Lake		CC-BY-SA-3.0 (hardware design; no firmware code)	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Modelled from the published behaviour of an open-source hardware design by Emilie Gillet; no firmware code (docs/MI_RENAME.md)
+mi	Mist		CC-BY-SA-3.0 (hardware design; no firmware code)	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Modelled from the published behaviour of an open-source hardware design by Emilie Gillet; no firmware code (docs/MI_RENAME.md)
+mi	Mote		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Ore		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Owl		CC-BY-SA-3.0 (hardware design; no firmware code)	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Modelled from the published behaviour of an open-source hardware design by Emilie Gillet; no firmware code (docs/MI_RENAME.md)
+mi	Ravine		CC-BY-SA-3.0 (hardware design; no firmware code)	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Modelled from the published behaviour of an open-source hardware design by Emilie Gillet; no firmware code (docs/MI_RENAME.md)
+mi	Reed		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Ridge		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Ridge Dead Man's Catch v0.7-beta		MIT	Tim Churches	github.com/timchurches/Mutated-Mutables (`peaks/`)	alternate firmware (docs/MI_ALT_FIRMWARE.md)
+mi	Shale		CC-BY-SA-3.0 (hardware design; no firmware code)	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Modelled from the published behaviour of an open-source hardware design by Emilie Gillet; no firmware code (docs/MI_RENAME.md)
+mi	Shear		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Sluice		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Spate		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Strait		CC-BY-SA-3.0 (hardware design; no firmware code)	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Modelled from the published behaviour of an open-source hardware design by Emilie Gillet; no firmware code (docs/MI_RENAME.md)
+mi	Terrace		CC-BY-SA-3.0 (hardware design; no firmware code)	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Modelled from the published behaviour of an open-source hardware design by Emilie Gillet; no firmware code (docs/MI_RENAME.md)
+mi	Tier		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Trek		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
 crate	ab_glyph	0.2.32	Apache-2.0	Alex Butler	registry+https://github.com/rust-lang/crates.io-index	
 crate	ab_glyph_rasterizer	0.1.10	Apache-2.0	Alex Butler	registry+https://github.com/rust-lang/crates.io-index	
 crate	accesskit	0.24.1	MIT OR Apache-2.0	The AccessKit contributors	https://github.com/AccessKit/accesskit	

@@ -75,12 +75,12 @@ pub struct Streams {
 
 impl Streams {
     fn new(modbus: Arc<ModBus>, audio_bus: Arc<AudioBus>, mixer_bus: &MixerBus) -> Streams {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Streams", &modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Sluice", &modbus);
         Streams {
-            controls: Arc::new(Controls::new(&SPECS, "Streams", &modbus)),
-            outs: Arc::new(super::mi_kit::CvOuts::new(&OUTS).publishing("Streams", &modbus)),
+            controls: Arc::new(Controls::new(&SPECS, "Sluice", &modbus)),
+            outs: Arc::new(super::mi_kit::CvOuts::new(&OUTS).publishing("Sluice", &modbus)),
             modbus,
-            bus_out: audio_bus.register("Streams"),
+            bus_out: audio_bus.register("Sluice"),
             audio_bus,
             sources: Arc::new(std::array::from_fn(|_| AtomicUsize::new(NO_SOURCE))),
             mix_level,
@@ -106,7 +106,7 @@ impl Module for Streams {
     fn graph_kind(&self) -> u8 {
         6
     }
-    const NAME: &'static str = "Streams";
+    const NAME: &'static str = "Sluice";
     // Black faceplate, white legends, a warm orange bargraph.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(2, 3, 3), Rgb565::new(29, 58, 28), Rgb565::new(31, 34, 3), Rgb565::new(14, 28, 14)];
 
@@ -436,7 +436,7 @@ mod tests {
     #[test]
     fn its_knobs_are_mod_inputs() {
         let (_a, modbus, _, _) = fixture();
-        for name in ["Streams: A Shape", "Streams: B Response", "Mixer: Streams Level"] {
+        for name in ["Sluice: A Shape", "Sluice: B Response", "Mixer: Sluice Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
     }

@@ -135,16 +135,16 @@ pub struct Frames {
 
 impl Frames {
     fn new(modbus: Arc<ModBus>, audio_bus: Arc<AudioBus>, mixer_bus: &MixerBus) -> Frames {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Frames", &modbus);
-        let mut bus_outs = vec![audio_bus.register("Frames")];
+        let (mix_level, ext_mix_level) = mixer_bus.register("Trek", &modbus);
+        let mut bus_outs = vec![audio_bus.register("Trek")];
         for i in 1..=4 {
-            bus_outs.push(audio_bus.register(format!("Frames: Out {i}")));
+            bus_outs.push(audio_bus.register(format!("Trek: Out {i}")));
         }
         let core = primed(Core(unsafe { frames_create() }));
         Frames {
-            controls: Arc::new(Controls::new(&SPECS, "Frames", &modbus)),
-            outs: Arc::new(CvOuts::new(&OUTS).publishing("Frames", &modbus)),
-            frame_cv: modbus.register("Frames: Frame CV"),
+            controls: Arc::new(Controls::new(&SPECS, "Trek", &modbus)),
+            outs: Arc::new(CvOuts::new(&OUTS).publishing("Trek", &modbus)),
+            frame_cv: modbus.register("Trek: Frame CV"),
             modbus,
             audio_bus,
             core,
@@ -172,7 +172,7 @@ fn primed<T>(v: T) -> Arc<Mutex<T>> {
 }
 
 impl Module for Frames {
-    const NAME: &'static str = "Frames";
+    const NAME: &'static str = "Trek";
     // The panel's black with white legends and the colour ring of the FRAME knob.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(2, 3, 3), Rgb565::new(29, 58, 28), Rgb565::new(31, 22, 10), Rgb565::new(14, 28, 14)];
 
@@ -323,7 +323,7 @@ impl Module for Frames {
     fn title(&self) -> String {
         match self.core.lock() {
             Ok(c) => unsafe { format!("{} keyframes", frames_num_keyframes(c.0)) },
-            Err(_) => "Frames".into(),
+            Err(_) => "Trek".into(),
         }
     }
 

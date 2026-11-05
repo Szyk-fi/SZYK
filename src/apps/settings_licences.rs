@@ -112,13 +112,23 @@ mod tests {
                 assert!(notices().iter().any(|n| n.kind == "vendor" && n.name == name), "vendor/{name} has no licence row");
             }
         }
-        for line in include_str!("../../docs/MI_MODULES.md").lines() {
-            let c: Vec<&str> = line.trim().trim_matches('|').split('|').map(str::trim).collect();
-            if c.len() >= 4 && (c[3].starts_with("ported") || c[3].starts_with("modelled")) {
-                let want = format!("Mutable Instruments {}", c[0]);
-                assert!(notices().iter().any(|n| n.kind == "mi" && n.name == want), "{want} has no licence row");
-            }
+        // every app that ships eurorack-module firmware (or a model of a module) is listed under the name it ships as,
+        // credited to the author by name (docs/MI_RENAME.md)
+        let apps = crate::manifest::discover(&root.join("apps"));
+        let module_apps: Vec<_> = apps.iter().filter(|m| m.description.contains("Emilie Gillet")).collect();
+        assert!(module_apps.len() >= 24, "the module apps: {}", module_apps.len());
+        for m in &module_apps {
+            assert!(notices().iter().any(|n| n.kind == "mi" && n.name == m.name && n.holder.contains("Emilie Gillet")), "{} has no licence row", m.name);
         }
+        for n in notices().iter().filter(|n| n.kind == "mi") {
+            assert!(!n.name.contains("Mutable") && !n.name.contains("Elements"), "the brand and the module names are not product names: {}", n.name);
+        }
+        // and the doc table of built modules is complete: one row per ported or modelled module
+        let built = include_str!("../../docs/MI_MODULES.md").lines().filter(|l| {
+            let c: Vec<&str> = l.trim().trim_matches('|').split('|').map(str::trim).collect();
+            c.len() >= 4 && (c[3].starts_with("ported") || c[3].starts_with("modelled"))
+        }).count();
+        assert_eq!(built, module_apps.len(), "docs/MI_MODULES.md and the manifests disagree about which modules are built");
     }
 
     #[test]

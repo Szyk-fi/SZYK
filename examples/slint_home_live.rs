@@ -4106,7 +4106,7 @@ fn app_palette(name: &str) -> Option<(slint::Color, slint::Color, slint::Color, 
         "Tonestack" => (0xeee6d3, 0x3a2d21, 0x995020, 0x80715b),
         "Sample Drum" => (0x211c19, 0xefebe6, 0xff6919, 0x7b716b),
         "Starlab" | "StarLab" => (0x080c21, 0xd6e7ff, 0x8cbeff, 0x4a4d6b),
-        "Beads" => (0x251d19, 0xf4e4cf, 0xeda76b, 0xa68c74),
+        "Mote" => (0x251d19, 0xf4e4cf, 0xeda76b, 0xa68c74),
         "MIDI Learn" => (0x191821, 0xeff3ef, 0xb5d2ff, 0x7b8e9c),
         "CV Out" => (0x191c21, 0xefefef, 0xffaa00, 0x6b7d84),
         "Natural Gate" => (0x191410, 0xefdbbd, 0xe4b569, 0xa68e6e),
@@ -6279,7 +6279,7 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
         let n = m.lanes.len();
         let next_label: String = if n == 0 { String::new() } else if m.cur + 1 < n { format!("NEXT SOURCE {}/{}", m.cur + 2, n) } else if m.cur + 1 == n && n < modbus::MAX_STACK { "+ SOURCE".to_string() } else { "FIRST SOURCE".to_string() };
         ui.set_mod_next_label(next_label.as_str().into());
-        ui.set_mod_note(if m.target.is_none() { "This dial's value has no scale to move (a name or a unit value), so nothing outside the app can move it.".into() } else if m.lane.is_none() { "Pick a source app with From (Marbles, Tides, Turing...), then which of its outputs. Tap DONE to leave it alone.".into() } else { (if m.spec.from.is_some() { format!("Fed live by {}. Depth sets how far it moves the dial.", modbus.source_label(m.spec.from.unwrap_or(0))) } else { format!("CV Tools lane {} moves it with its own shape; choose From to use another app instead.", m.lane.unwrap_or(0) + 1) }).into() });
+        ui.set_mod_note(if m.target.is_none() { "This dial's value has no scale to move (a name or a unit value), so nothing outside the app can move it.".into() } else if m.lane.is_none() { "Pick a source app with From (Gust, Spate, Turing...), then which of its outputs. Tap DONE to leave it alone.".into() } else { (if m.spec.from.is_some() { format!("Fed live by {}. Depth sets how far it moves the dial.", modbus.source_label(m.spec.from.unwrap_or(0))) } else { format!("CV Tools lane {} moves it with its own shape; choose From to use another app instead.", m.lane.unwrap_or(0) + 1) }).into() });
         let (rows, values) = m.rows(modbus);
         let strings = |v: Vec<String>| -> slint::ModelRc<slint::SharedString> { Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into() };
         let rows = if m.target.is_some() { rows } else { Vec::new() };
@@ -7106,7 +7106,7 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
 }
 
 fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
-    ui.global::<ShowcaseStyle>().set_enabled(matches!(ui.get_active_app_name().as_str(),"Beads"|"Anemone"|"Wisp"|"Umbra"|"Chop"|"Chordsmith"|"Clouds"|"Constellation"|"Dexed"|"Dream"|"Nebula"|"Norns"|"O&C"|"O&C 2"|"O&C 3"|"O&C 4"|"Orbit"|"Plaits"|"Pulsar"|"Radio"|"Scope"|"Sorter"|"Timbre Map"|"Teletype"|"Turing Machine"|"Vector Filter"|"Vistas"|"Voltage"));
+    ui.global::<ShowcaseStyle>().set_enabled(matches!(ui.get_active_app_name().as_str(),"Mote"|"Anemone"|"Wisp"|"Umbra"|"Chop"|"Chordsmith"|"Hail"|"Constellation"|"Dexed"|"Dream"|"Nebula"|"Norns"|"O&C"|"O&C 2"|"O&C 3"|"O&C 4"|"Orbit"|"Fount"|"Pulsar"|"Radio"|"Scope"|"Sorter"|"Timbre Map"|"Teletype"|"Turing Machine"|"Vector Filter"|"Vistas"|"Voltage"));
             match extra {
                 app::SlintExtra::Studio(s)=>{
                     ui.set_active_kind(46);ui.set_studio_kind(s.kind);ui.set_studio_title(s.title.into());ui.set_studio_subtitle(s.subtitle.into());ui.set_studio_detail(s.detail.into());
@@ -7928,6 +7928,7 @@ mod chop_preview;
 mod map_stress;
 
 fn main() {
+    patch::legacy_names::migrate_default();
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--render-chop") {
         chop_preview::render(args.get(2).expect("usage: --render-chop OUTPUT_DIRECTORY"));

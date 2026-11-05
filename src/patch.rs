@@ -525,7 +525,7 @@ impl Patch {
         match self.boxes.len() {
             0 => true,
             1 => self.boxes[0].app == crate::apps::pads::NAME,
-            3 => self.name == "Drift" && at(0, "Marbles", 30.0, 30.0) && at(1, "Plaits", 280.0, 20.0) && at(2, "Clouds", 520.0, 60.0),
+            3 => self.name == "Drift" && at(0, "Gust", 30.0, 30.0) && at(1, "Fount", 280.0, 20.0) && at(2, "Hail", 520.0, 60.0),
             _ => false,
         }
     }
@@ -694,7 +694,171 @@ pub fn release_link(link: &Link, others: &[Link], apps: &mut [(String, Box<dyn A
     }
 }
 
+/// The apps that began as eurorack-module firmware were renamed (docs/MI_RENAME.md). Ids never changed, but patches,
+/// mixer and note routes, Studio projects and copies ("Plaits 2") save an app by its DISPLAY name and its ports
+/// ("Plaits: Harmonics", "Mixer: Plaits Level"), so files written before the rename name apps that no longer exist.
+/// This reads them once and writes the new names; the old file is kept beside it as `<file>.pre-rename`.
+pub mod legacy_names {
+    use std::path::{Path, PathBuf};
+
+    /// Old display name -> new display name. "Tides 1" must be tried before "Tides".
+    pub const LEGACY: &[(&str, &str)] = &[
+        ("Tides 1", "Eddy"), ("Plaits", "Fount"), ("Braids", "Ore"), ("Elements", "Reed"), ("Rings", "Cove"), ("Clouds", "Hail"),
+        ("Beads", "Mote"), ("Warps", "Shear"), ("Marbles", "Gust"), ("Streams", "Sluice"), ("Stages", "Tier"), ("Peaks", "Ridge"),
+        ("Tides", "Spate"), ("Frames", "Trek"), ("Yarns", "Ford"), ("Veils", "Mist"), ("Blinds", "Lake"), ("Shades", "Ebb"),
+        ("Kinks", "Shale"), ("Links", "Fork"), ("Ripples", "Strait"), ("Shelves", "Terrace"), ("Blades", "Ravine"), ("Ears", "Owl"),
+    ];
+
+    /// True when `rest` (what follows an app's name) is one of the shapes an app name has in a save: nothing, a port
+    /// (": Out"), a copy number ("2", "2: Out", "2 Level"), "(Aux)", "Level", or a multiply sign.
+    fn rest_ok(rest: &str) -> bool {
+        if rest.is_empty() || rest.starts_with(':') || rest.starts_with(" (") || rest == " Level" || rest.starts_with(" \u{d7}") {
+            return true;
+        }
+        match rest.strip_prefix(' ') {
+            Some(r) => {
+                let digits = r.chars().take_while(|c| c.is_ascii_digit()).count();
+                digits > 0 && { let after = &r[digits..]; after.is_empty() || after.starts_with(':') || after.starts_with(" (") || after == " Level" }
+            }
+            None => false,
+        }
+    }
+
+    /// The new spelling of one saved string, or None when it is not an old app name (or one of its ports).
+    pub fn migrate_str(s: &str) -> Option<String> {
+        for prefix in ["", "Mixer: "] {
+            let Some(body) = s.strip_prefix(prefix) else { continue };
+            for (old, new) in LEGACY {
+                if let Some(rest) = body.strip_prefix(old) {
+                    if rest_ok(rest) {
+                        return Some(format!("{prefix}{new}{rest}"));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Rewrites every old name in a JSON value, in string values and in object keys. True when something changed.
+    pub fn migrate_json(v: &mut serde_json::Value) -> bool {
+        match v {
+            serde_json::Value::String(s) => match migrate_str(s) { Some(n) => { *s = n; true } None => false },
+            serde_json::Value::Array(a) => a.iter_mut().fold(false, |c, x| migrate_json(x) | c),
+            serde_json::Value::Object(m) => {
+                let mut changed = false;
+                let old: Vec<String> = m.keys().cloned().collect();
+                let mut out = serde_json::Map::new();
+                for k in old {
+                    let mut val = m.remove(&k).unwrap();
+                    changed |= migrate_json(&mut val);
+                    let key = match migrate_str(&k) { Some(n) => { changed = true; n } None => k };
+                    out.insert(key, val);
+                }
+                *m = out;
+                changed
+            }
+            _ => false,
+        }
+    }
+
+    fn walk(dir: &Path, depth: usize, files: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                if depth < 4 { walk(&p, depth + 1, files); }
+            } else if p.extension().and_then(|x| x.to_str()) == Some("json") {
+                files.push(p);
+            }
+        }
+    }
+
+    /// Migrates every `*.json` under a saves folder (patches, rigs, routes, Studio projects, copies). Runs once per
+    /// folder (`.names_v1` is the marker); a file that is not valid JSON is left alone. Returns the files rewritten.
+    pub fn migrate_root(root: &Path) -> usize {
+        let marker = root.join(".names_v1");
+        if marker.exists() || !root.is_dir() { return 0; }
+        let mut files = Vec::new();
+        walk(root, 0, &mut files);
+        let mut n = 0;
+        for f in files {
+            let Ok(text) = std::fs::read_to_string(&f) else { continue };
+            let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
+            if !migrate_json(&mut v) { continue; }
+            let mut backup = f.clone().into_os_string();
+            backup.push(".pre-rename");
+            let backup = PathBuf::from(backup);
+            if !backup.exists() { let _ = std::fs::copy(&f, &backup); }
+            if let Ok(out) = serde_json::to_string_pretty(&v) {
+                let tmp = f.with_extension("json.tmp");
+                if std::fs::write(&tmp, out).is_ok() && std::fs::rename(&tmp, &f).is_ok() { n += 1; }
+            }
+        }
+        let _ = std::fs::write(&marker, "1\n");
+        n
+    }
+
+    /// The player's own saves folder (`PORTAMAX_SAVES_DIR` or the project's `saves/`), migrated once per process.
+    pub fn migrate_default() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let root = std::env::var_os("PORTAMAX_SAVES_DIR").map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")));
+            let n = migrate_root(&root);
+            if n > 0 { eprintln!("saves: {n} file(s) moved to the new app names (originals kept as *.pre-rename)"); }
+        });
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn old_names_and_their_ports_map_and_other_text_does_not() {
+            for (from, to) in [
+                ("Plaits", "Fount"), ("Plaits: Harmonics", "Fount: Harmonics"), ("Plaits 2", "Fount 2"), ("Plaits 2: V/Oct", "Fount 2: V/Oct"),
+                ("Mixer: Plaits Level", "Mixer: Fount Level"), ("Mixer: Plaits 2 Level", "Mixer: Fount 2 Level"), ("Plaits (Aux)", "Fount (Aux)"),
+                ("Tides 1", "Eddy"), ("Tides 1: Clock", "Eddy: Clock"), ("Tides", "Spate"), ("Tides: Out 1", "Spate: Out 1"),
+                ("Tides 2", "Spate 2"), ("Mixer: Tides 1 Level", "Mixer: Eddy Level"), ("Warps (Aux)", "Shear (Aux)"), ("Ears", "Owl"),
+            ] {
+                assert_eq!(migrate_str(from).as_deref(), Some(to), "{from}");
+                assert_eq!(migrate_str(to), None, "{to}: a second run changes nothing");
+            }
+            for keep in ["Plaitsy", "My Plaits riff", "Frames per second", "Links and nodes", "Ear", "plaits", "Rings of Saturn", "Peaks and valleys"] {
+                assert_eq!(migrate_str(keep), None, "{keep}");
+            }
+        }
+
+        #[test]
+        fn a_patch_file_written_before_the_rename_loads_under_the_new_names() {
+            let dir = std::env::temp_dir().join(format!("portamax-legacy-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("patches")).unwrap();
+            let old = r#"{"name":"Plaits and Clouds","boxes":[{"app":"Plaits","x":1.0,"y":2.0},{"app":"Clouds","x":3.0,"y":4.0}],
+                "links":[{"Audio":{"from":"Plaits","to":"Clouds","out":0}},{"Mod":{"src":"Tides: Out 1","dst":"Plaits: Morph","amount":0.6}}],"pads_cut":false}"#;
+            std::fs::write(dir.join("patches/old.json"), old).unwrap();
+            std::fs::write(dir.join("patches/notjson.json"), "not json at all").unwrap();
+            assert_eq!(migrate_root(&dir), 1);
+            let new = std::fs::read_to_string(dir.join("patches/old.json")).unwrap();
+            assert!(new.contains("\"app\": \"Fount\"") && new.contains("\"Fount: Morph\"") && new.contains("\"Spate: Out 1\"") && new.contains("\"to\": \"Hail\""), "{new}");
+            assert!(new.contains("Plaits and Clouds"), "a patch's own name is the player's text and stays");
+            assert_eq!(std::fs::read_to_string(dir.join("patches/old.json.pre-rename")).unwrap(), old, "the original is kept");
+            assert_eq!(std::fs::read_to_string(dir.join("patches/notjson.json")).unwrap(), "not json at all");
+            assert_eq!(migrate_root(&dir), 0, "runs once");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn object_keys_are_migrated_too() {
+            let mut v: serde_json::Value = serde_json::from_str(r#"{"Plaits: Harmonics":{"target":"Marbles"}}"#).unwrap();
+            assert!(migrate_json(&mut v));
+            assert_eq!(v["Fount: Harmonics"]["target"], "Gust");
+        }
+    }
+}
+
 pub fn saves_dir() -> PathBuf {
+    legacy_names::migrate_default();
     std::env::var_os("PORTAMAX_SAVES_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")))
@@ -852,13 +1016,13 @@ mod tests {
     #[test]
     fn adding_twice_keeps_one_box_and_removing_takes_its_cables() {
         let mut p = Patch::new("Drift");
-        p.add("Plaits");
-        p.add("Plaits");
-        p.add("Marbles");
+        p.add("Fount");
+        p.add("Fount");
+        p.add("Gust");
         assert_eq!(p.boxes.len(), 2);
-        p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 });
-        let gone = p.remove("Marbles");
+        p.links.push(Link::Mod { source: "Gust: X1".into(), target: "Fount: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Audio { from: "Fount".into(), to: "Hail".into(), port: 0, out: 0 });
+        let gone = p.remove("Gust");
         assert_eq!(gone.len(), 1);
         assert_eq!(p.links.len(), 1);
         assert_eq!(p.boxes.len(), 1);
@@ -868,11 +1032,11 @@ mod tests {
     fn a_patch_survives_a_trip_through_disk_and_boxes_keep_their_places() {
         let dir = std::env::temp_dir().join(format!("portamax-patch-test-{}", std::process::id()));
         let mut book = PatchBook { patches: vec![Patch::new("Bass Machine")] };
-        book.patches[0].add("Peaks");
-        book.patches[0].add("Marbles");
-        book.patches[0].add("Plaits");
-        book.patches[0].move_box("Peaks", 321.0, 77.0);
-        book.patches[0].links.push(Link::Notes { from: "Marbles".into(), to: "Plaits".into() });
+        book.patches[0].add("Ridge");
+        book.patches[0].add("Gust");
+        book.patches[0].add("Fount");
+        book.patches[0].move_box("Ridge", 321.0, 77.0);
+        book.patches[0].links.push(Link::Notes { from: "Gust".into(), to: "Fount".into() });
         book.save_in(0, &dir).unwrap();
         let loaded = PatchBook::load_from(&dir);
         assert_eq!(loaded.patches.len(), 1);
@@ -887,11 +1051,11 @@ mod tests {
         assert!(empty.is_old_sample(), "an untouched auto-named tab is a sample");
         empty.add(crate::apps::pads::NAME);
         assert!(empty.is_old_sample(), "just the Pads node is still untouched");
-        empty.add("Plaits");
+        empty.add("Fount");
         assert!(!empty.is_old_sample(), "anything else on it makes it yours");
         assert!(!Patch::new("My bass").is_old_sample(), "a name you chose is yours");
         let mut cabled = Patch::new("Haze");
-        cabled.links.push(Link::Notes { from: "Marbles".into(), to: "Plaits".into() });
+        cabled.links.push(Link::Notes { from: "Gust".into(), to: "Fount".into() });
         assert!(!cabled.is_old_sample());
         let dir = std::env::temp_dir().join(format!("portamax-sample-test-{}", std::process::id()));
         let mut book = PatchBook { patches: vec![Patch::new("Pulse"), Patch::new("Mine")] };
@@ -905,21 +1069,21 @@ mod tests {
 
     #[test]
     fn mod_links_stack_and_old_files_without_invert_still_load() {
-        let old = r#"{"name":"Old","boxes":[],"links":[{"kind":"mod","source":"Marbles: X1","target":"Plaits: Pulse W","depth":0.5,"lane":2}]}"#;
+        let old = r#"{"name":"Old","boxes":[],"links":[{"kind":"mod","source":"Gust: X1","target":"Fount: Pulse W","depth":0.5,"lane":2}]}"#;
         let p: Patch = serde_json::from_str(old).unwrap();
         assert!(matches!(&p.links[0], Link::Mod { invert: false, lane: 2, .. }));
         let mut q = p.clone();
-        q.links.push(Link::Mod { source: "Marbles: Y".into(), target: "Plaits: Pulse W".into(), depth: 0.2, lane: 3, invert: true });
-        q.links.push(Link::Mod { source: "Marbles: Y".into(), target: "Plaits: Timbre".into(), depth: 0.2, lane: 4, invert: false });
-        assert_eq!(q.mods_into("Plaits: Pulse W"), vec![0, 1]);
+        q.links.push(Link::Mod { source: "Gust: Y".into(), target: "Fount: Pulse W".into(), depth: 0.2, lane: 3, invert: true });
+        q.links.push(Link::Mod { source: "Gust: Y".into(), target: "Fount: Timbre".into(), depth: 0.2, lane: 4, invert: false });
+        assert_eq!(q.mods_into("Fount: Pulse W"), vec![0, 1]);
         let again: Patch = serde_json::from_str(&serde_json::to_string(&q).unwrap()).unwrap();
         assert_eq!(again.links, q.links);
     }
 
     #[test]
     fn links_name_the_apps_they_join() {
-        let l = Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.3, lane: 0, invert: false };
-        assert_eq!((l.from_app().as_str(), l.to_app().as_str()), ("Marbles", "Plaits"));
+        let l = Link::Mod { source: "Gust: X1".into(), target: "Fount: Pulse W".into(), depth: 0.3, lane: 0, invert: false };
+        assert_eq!((l.from_app().as_str(), l.to_app().as_str()), ("Gust", "Fount"));
     }
 
     #[test]

@@ -1,54 +1,54 @@
 id = "stages"
-name = "Stages"
+name = "Tier"
 category = "utility"
-description = "The real Mutable Instruments Stages: six segments as envelopes, LFOs, oscillators, sequencers; qiemem's firmware adds bipolar, slow and audio-rate ranges, quantised steps, probabilistic gates and random segments."
+description = "Six segments as envelopes, LFOs, oscillators and sequencers. Built on open-source firmware by Emilie Gillet. qiemem's firmware adds bipolar, slow and audio-rate ranges, quantised steps, probabilistic gates and random segments."
 firmware = ["Stock", "qiemem"]
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
-icon = "mi_symbols/logo/stages.svg"
-audio_outputs = ["Stages"]
+icon = "mi_icons/stages.svg"
+audio_outputs = ["Tier"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Stages Level",
-    "Stages: Trig",
-    "Stages: Gate trigger",
-    "Stages: S1 Type",
-    "Stages: S1 Loop",
-    "Stages: S1 Slider",
-    "Stages: S1 Pot",
-    "Stages: S2 Type",
-    "Stages: S2 Loop",
-    "Stages: S2 Slider",
-    "Stages: S2 Pot",
-    "Stages: S3 Type",
-    "Stages: S3 Loop",
-    "Stages: S3 Slider",
-    "Stages: S3 Pot",
-    "Stages: S4 Type",
-    "Stages: S4 Loop",
-    "Stages: S4 Slider",
-    "Stages: S4 Pot",
-    "Stages: S5 Type",
-    "Stages: S5 Loop",
-    "Stages: S5 Slider",
-    "Stages: S5 Pot",
-    "Stages: S6 Type",
-    "Stages: S6 Loop",
-    "Stages: S6 Slider",
-    "Stages: S6 Pot",
-    "Stages: S1 CV",
-    "Stages: S2 CV",
-    "Stages: S3 CV",
-    "Stages: S4 CV",
-    "Stages: S5 CV",
-    "Stages: S6 CV",
+    "Mixer: Tier Level",
+    "Tier: Trig",
+    "Tier: Gate trigger",
+    "Tier: S1 Type",
+    "Tier: S1 Loop",
+    "Tier: S1 Slider",
+    "Tier: S1 Pot",
+    "Tier: S2 Type",
+    "Tier: S2 Loop",
+    "Tier: S2 Slider",
+    "Tier: S2 Pot",
+    "Tier: S3 Type",
+    "Tier: S3 Loop",
+    "Tier: S3 Slider",
+    "Tier: S3 Pot",
+    "Tier: S4 Type",
+    "Tier: S4 Loop",
+    "Tier: S4 Slider",
+    "Tier: S4 Pot",
+    "Tier: S5 Type",
+    "Tier: S5 Loop",
+    "Tier: S5 Slider",
+    "Tier: S5 Pot",
+    "Tier: S6 Type",
+    "Tier: S6 Loop",
+    "Tier: S6 Slider",
+    "Tier: S6 Pot",
+    "Tier: S1 CV",
+    "Tier: S2 CV",
+    "Tier: S3 CV",
+    "Tier: S4 CV",
+    "Tier: S5 CV",
+    "Tier: S6 CV",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Stages: Value",
-    "Stages: Phase",
+    "Tier: Value",
+    "Tier: Phase",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Stages: Trig" = "trig"
+"Tier: Trig" = "trig"

@@ -73,11 +73,11 @@ pub struct AppManifest {
     #[serde(default)]
     pub data: Option<String>,
     /// A picture for the launcher: a path under the repo's `assets/` folder
-    /// (`"mi_symbols/logo/braids.svg"`). Optional; an app without one shows a
+    /// (`"mi_icons/braids.svg"`). Optional; an app without one shows a
     /// plain ring with its initial. The launcher draws it as a one-colour
     /// mask tinted with the accent, so the file only needs a shape (white or
     /// `currentColor` on transparent). A pre-rasterized `png/<name>.png` next
-    /// to an SVG is preferred (tools/rasterize_mi_symbols.py).
+    /// to an SVG is preferred (tools/rasterize_mi_icons.py).
     #[serde(default)]
     pub icon: Option<String>,
     /// The firmwares of a Mutable Instruments module that has alternates, as the app's `Firmware` setting lists
@@ -205,6 +205,39 @@ mod tests {
         assert!(apps[rev+1..].iter().all(|m| m.name.to_lowercase() >= "rev2".to_string()));
     }
 
+    /// The apps that began as eurorack-module firmware (or a model of a module), with the name they ship under.
+    /// docs/MI_RENAME.md has the reasons; ids never change (saves and patches use them).
+    const MODULE_APPS: &[(&str, &str)] = &[
+        ("plaits", "Fount"), ("braids", "Ore"), ("elements", "Reed"), ("rings", "Cove"), ("clouds", "Hail"), ("beads", "Mote"),
+        ("warps", "Shear"), ("marbles", "Gust"), ("streams", "Sluice"), ("stages", "Tier"), ("peaks", "Ridge"), ("tides", "Spate"),
+        ("tides1", "Eddy"), ("frames", "Trek"), ("yarns", "Ford"), ("veils", "Mist"), ("blinds", "Lake"), ("shades", "Ebb"),
+        ("kinks", "Shale"), ("links", "Fork"), ("ripples", "Strait"), ("shelves", "Terrace"), ("blades", "Ravine"), ("ears", "Owl"),
+    ];
+
+    /// The shipped names are the new family, and no name, description or icon of these apps carries the trademarked
+    /// brand or the old module names (the credit is to the author by personal name).
+    #[test]
+    fn module_apps_ship_under_their_own_names_with_the_author_credited() {
+        let apps = discover(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps")));
+        let old = ["Plaits", "Braids", "Elements", "Rings", "Clouds", "Beads", "Warps", "Marbles", "Streams", "Stages", "Peaks", "Tides",
+                   "Frames", "Yarns", "Veils", "Blinds", "Shades", "Kinks", "Links", "Ripples", "Shelves", "Blades", "Ears"];
+        let mut names = std::collections::HashSet::new();
+        for (id, name) in MODULE_APPS {
+            let m = apps.iter().find(|m| m.id == *id).unwrap_or_else(|| panic!("{id}: no manifest"));
+            assert_eq!(m.name, *name, "{id}");
+            assert!(names.insert(m.name.clone()), "{name} is used twice");
+            assert!(!m.description.contains("Mutable"), "{id}: the brand is not a product name");
+            assert!(m.description.contains("Emilie Gillet"), "{id}: the licence asks for the author to be credited");
+            for o in old {
+                assert!(!m.name.split_whitespace().any(|w| w == o), "{id}: old name {o} in the name");
+                assert!(!m.description.split(|c: char| !c.is_alphanumeric()).any(|w| w == o), "{id}: old name {o} in the description");
+            }
+        }
+        // every app, by name, is unique: the launcher, the patch files and the mixer find an app by it
+        let mut all = std::collections::HashSet::new();
+        for m in &apps { assert!(all.insert(m.name.to_lowercase()), "two apps are called {}", m.name); }
+    }
+
     /// Every `icon` a manifest names is a real file under assets/ (with a
     /// pre-rasterized PNG), and the twelve module symbols are wired to the
     /// apps that are those modules. The ids below are the apps that exist.
@@ -215,18 +248,18 @@ mod tests {
             let Some(icon) = &m.icon else { continue };
             assert!(!icon.starts_with('/') && !icon.contains(".."), "{}: icon must stay under assets/", m.id);
             let file = m.icon_file().unwrap_or_else(|| panic!("{}: icon {icon} is not a file under assets/", m.id));
-            assert!(file.to_string_lossy().ends_with(".png"), "{}: run tools/rasterize_mi_symbols.py (no png for {icon})", m.id);
+            assert!(file.to_string_lossy().ends_with(".png"), "{}: run tools/rasterize_mi_icons.py (no png for {icon})", m.id);
         }
-        // Every Mutable Instruments module that has an app here gets its logo tile (assets/mi_symbols/logo/),
-        // with the small row variant beside the detail PNG (tools/rasterize_mi_symbols.py).
-        for (id, tile) in [("beads", "beads"), ("braids", "braids"), ("clouds", "clouds"), ("elements", "elements"), ("marbles", "marbles"),
-                           ("rings", "rings"), ("tides", "tides_2018"), ("plaits", "plaits"), ("warps", "warps"), ("peaks", "peaks"),
-                           ("streams", "streams"), ("stages", "stages")] {
-            let m = apps.iter().find(|m| m.id == id).unwrap();
-            assert_eq!(m.icon.as_deref(), Some(format!("mi_symbols/logo/{tile}.svg").as_str()), "{id}");
+        // Every app that began as eurorack-module firmware has its own icon in assets/mi_icons/ (drawn for this
+        // project, see docs/MI_RENAME.md), with the small row variant beside the detail PNG
+        // (tools/make_mi_icons.py, tools/rasterize_mi_icons.py). No manifest may point at the retired tiles.
+        for (id, _) in MODULE_APPS {
+            let m = apps.iter().find(|m| m.id == *id).unwrap();
+            assert_eq!(m.icon.as_deref(), Some(format!("mi_icons/{id}.svg").as_str()), "{id}");
             let big = m.icon_file().unwrap();
-            assert!(big.with_file_name(format!("{tile}_s.png")).is_file(), "{id}: no small row PNG");
+            assert!(big.with_file_name(format!("{id}_s.png")).is_file(), "{id}: no small row PNG");
         }
+        assert!(apps.iter().all(|m| !m.icon.as_deref().unwrap_or("").contains("mi_symbols")), "the CC BY-SA tiles are retired");
         for id in ["keyboard", "orca", "pads", "settings"] {
             assert!(apps.iter().find(|m| m.id == id).unwrap().icon.is_none(), "{id} is not a module: neutral ring");
         }

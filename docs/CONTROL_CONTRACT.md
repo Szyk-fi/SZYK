@@ -47,7 +47,7 @@ the point).
 
 | Finding | Evidence |
 |---|---|
-| The same press moves values by very different amounts | Every app keeps a private multiplier (`sensitivity × 0.005` up to `× 0.2`, with 0.01, 0.02, 0.04 and 0.05 between) applied to ranges of very different size. Three apps checked, at the default sensitivity of 0.1: Synth's volume moves 0.5% of its range per press, Atlas's controls 1%, and Plaits' and Cascade's rate (range 0.5 to 30) about 0.07%, a spread of more than 10x |
+| The same press moves values by very different amounts | Every app keeps a private multiplier (`sensitivity × 0.005` up to `× 0.2`, with 0.01, 0.02, 0.04 and 0.05 between) applied to ranges of very different size. Three apps checked, at the default sensitivity of 0.1: Synth's volume moves 0.5% of its range per press, Atlas's controls 1%, and Fount' and Cascade's rate (range 0.5 to 30) about 0.07%, a spread of more than 10x |
 | Even the best case is slow, and acceleration never engages | One press is 1% in Atlas; holding repeats at about ten a second (250 ms, then 100 ms), so a 0 to 100% sweep takes about ten seconds. The existing `accelerate()` (used in about 30 app files) grows with *several encoder ticks arriving in one frame*; a D-pad delivers at most one step per repeat, so for the D-pad it always returns 1 |
 | The stick is a four-way button in most apps | Outside play apps the shell turns it into one step per repeat on its dominant axis once it passes 0.35 deflection. Pushing harder is no faster |
 | The D-pad's meaning depends on where you are (PS5) | Home and menus: ◄ ► browse, ▲ ▼ edit. Play apps: ▲ ▼ browse, ◄ ► edit. The device's own D-pad is ▲ ▼ rows, ◄ ► value everywhere |

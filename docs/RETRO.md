@@ -220,7 +220,7 @@ name, version, licence (SPDX), holder, where the licence text is, and a note; op
   previous tsv).
 * **The tests fail when a dependency has no recorded licence** (`settings_licences.rs`): every line has seven
   columns and a licence; every package in `Cargo.lock` has a row with a real licence (not empty, not
-  `UNKNOWN`); every folder in `vendor/` and every built Mutable Instruments module has a row; the emulator
+  `UNKNOWN`); every folder in `vendor/` and every built eurorack-firmware app has a row; the emulator
   cores and the MAME files are listed with their holders; nothing GPL is listed without a `REVIEW:` note; and
   the detail text fits the screen.
 
@@ -257,7 +257,7 @@ build.
 * **`vendor/o_c`, `o_c_hemi`, `o_c_phaz`** (Ornaments & Crimes and applets): MIT as declared, but about 35
   upstream files have no licence header and the project has no top-level licence file (see
   `vendor/o_c/NOTICE.md`). Ask the maintainers or drop them before a commercial release.
-* Not built in, not a problem: the GPL-3.0 Mutable Instruments AVR projects (branches, edges, grids ...) are
+* Not built in, not a problem: the GPL-3.0 eurorack AVR projects (branches, edges, grids ...) are
   not part of the product; the GPL rest of Dexed is not included (`vendor/dexed` is the Apache-2.0 msfa engine).
 * GPL code is not linked. If a core is added, check its licence first (MAME itself, FCEUX and Snes9x variants
   carry non-commercial or GPL terms).

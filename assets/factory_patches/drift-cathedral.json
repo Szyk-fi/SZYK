@@ -2,7 +2,7 @@
   "name": "Drift Cathedral",
   "boxes": [
     {
-      "app": "Marbles",
+      "app": "Gust",
       "x": 30.0,
       "y": 40.0,
       "params": [
@@ -94,10 +94,10 @@
       ]
     },
     {
-      "app": "Stages 3",
+      "app": "Tier 3",
       "x": 30.0,
       "y": 230.0,
-      "copy_of": "Stages",
+      "copy_of": "Tier",
       "params": [
         {
           "label": "Preset",
@@ -397,10 +397,10 @@
       ]
     },
     {
-      "app": "Tides 4",
+      "app": "Spate 4",
       "x": 260.0,
       "y": 420.0,
-      "copy_of": "Tides",
+      "copy_of": "Spate",
       "params": [
         {
           "label": "Frequency",
@@ -445,10 +445,10 @@
       ]
     },
     {
-      "app": "Elements 2",
+      "app": "Reed 2",
       "x": 260.0,
       "y": 40.0,
-      "copy_of": "Elements",
+      "copy_of": "Reed",
       "params": [
         {
           "label": "Contour",
@@ -538,10 +538,10 @@
       ]
     },
     {
-      "app": "Braids 3",
+      "app": "Ore 3",
       "x": 260.0,
       "y": 230.0,
-      "copy_of": "Braids",
+      "copy_of": "Ore",
       "params": [
         {
           "label": "Shape",
@@ -611,10 +611,10 @@
       ]
     },
     {
-      "app": "Rings 3",
+      "app": "Cove 3",
       "x": 490.0,
       "y": 230.0,
-      "copy_of": "Rings",
+      "copy_of": "Cove",
       "params": [
         {
           "label": "Structure",
@@ -668,7 +668,7 @@
         },
         {
           "label": "Mini Mode",
-          "value": "Mini-Elements",
+          "value": "Mini",
           "norm": 0.6666667
         },
         {
@@ -694,10 +694,10 @@
       ]
     },
     {
-      "app": "Warps 3",
+      "app": "Shear 3",
       "x": 490.0,
       "y": 40.0,
-      "copy_of": "Warps",
+      "copy_of": "Shear",
       "params": [
         {
           "label": "Timbre",
@@ -736,10 +736,10 @@
       ]
     },
     {
-      "app": "Clouds 5",
+      "app": "Hail 5",
       "x": 720.0,
       "y": 40.0,
-      "copy_of": "Clouds",
+      "copy_of": "Hail",
       "params": [
         {
           "label": "Position",
@@ -833,28 +833,28 @@
   "links": [
     {
       "kind": "notes",
-      "from": "Marbles",
-      "to": "Elements 2"
+      "from": "Gust",
+      "to": "Reed 2"
     },
     {
       "kind": "audio",
-      "from": "Elements 2",
-      "to": "Warps 3"
+      "from": "Reed 2",
+      "to": "Shear 3"
     },
     {
       "kind": "audio",
-      "from": "Braids 3",
-      "to": "Warps 3",
+      "from": "Ore 3",
+      "to": "Shear 3",
       "port": 1
     },
     {
       "kind": "audio",
-      "from": "Warps 3",
-      "to": "Clouds 5"
+      "from": "Shear 3",
+      "to": "Hail 5"
     },
     {
       "kind": "mod",
-      "source": "Stages 3: Value",
+      "source": "Tier 3: Value",
       "target": "Scale Snap: In",
       "depth": 0.4,
       "lane": 2,
@@ -863,55 +863,55 @@
     {
       "kind": "mod",
       "source": "Scale Snap: Out",
-      "target": "Braids 3: V/Oct",
+      "target": "Ore 3: V/Oct",
       "depth": 1.0,
       "lane": 3,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Marbles: T1",
-      "target": "Braids 3: Trig",
+      "source": "Gust: T1",
+      "target": "Ore 3: Trig",
       "depth": 0.8,
       "lane": 6,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Marbles: T2",
-      "target": "Rings 3: Trig",
+      "source": "Gust: T2",
+      "target": "Cove 3: Trig",
       "depth": 0.8,
       "lane": 7,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Marbles: X1",
-      "target": "Rings 3: V/Oct",
+      "source": "Gust: X1",
+      "target": "Cove 3: V/Oct",
       "depth": 1.0,
       "lane": 8,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Marbles: Y",
-      "target": "Elements 2: Level",
+      "source": "Gust: Y",
+      "target": "Reed 2: Level",
       "depth": 0.8,
       "lane": 9,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Tides 4: Out 1",
-      "target": "Warps 3: Timbre",
+      "source": "Spate 4: Out 1",
+      "target": "Shear 3: Timbre",
       "depth": 0.5,
       "lane": 10,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Tides 4: Out 2",
-      "target": "Clouds 5: Position",
+      "source": "Spate 4: Out 2",
+      "target": "Hail 5: Position",
       "depth": 0.6,
       "lane": 11,
       "invert": false
@@ -919,7 +919,7 @@
   ],
   "pads_cut": false,
   "mixer_cut": [
-    "Stages 3",
-    "Tides 4"
+    "Tier 3",
+    "Spate 4"
   ]
 }

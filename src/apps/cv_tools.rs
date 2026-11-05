@@ -1545,10 +1545,10 @@ mod tests {
     #[test]
     fn a_lane_fed_from_another_apps_output_moves_its_target() {
         let bus = Arc::new(ModBus::new());
-        let target = bus.register("Plaits: Pulse W");
-        let src = bus.declare_source("Marbles", "Marbles: X1").unwrap();
+        let target = bus.register("Fount: Pulse W");
+        let src = bus.declare_source("Gust", "Gust: X1").unwrap();
         let mut app = app_with(Arc::clone(&bus), Arc::new(AudioBus::new()));
-        let spec = crate::app::CvLaneSpec { shape: "From app".into(), clock: "x1".into(), target: bus.index_of("Plaits: Pulse W").unwrap(), level: 1.0, follow: None, from: Some(src), invert: false };
+        let spec = crate::app::CvLaneSpec { shape: "From app".into(), clock: "x1".into(), target: bus.index_of("Fount: Pulse W").unwrap(), level: 1.0, follow: None, from: Some(src), invert: false };
         assert!(app.set_cv_lane(0, &spec));
         app.lane(0).slew.set(0.0);
         bus.set_source(src, 0.6);
@@ -1557,16 +1557,16 @@ mod tests {
         bus.set_source(src, -0.4);
         run(&mut app, 8);
         assert!((target.get() + 0.4).abs() < 0.05, "and follows it, got {}", target.get());
-        assert_eq!(app.cv_lane_for(bus.index_of("Plaits: Pulse W").unwrap()).unwrap().1.from, Some(src));
+        assert_eq!(app.cv_lane_for(bus.index_of("Fount: Pulse W").unwrap()).unwrap().1.from, Some(src));
     }
 
     #[test]
     fn two_lanes_into_one_dial_add_up_and_letting_go_of_one_restores_the_other() {
         let bus = Arc::new(ModBus::new());
-        let target = bus.register("Plaits: Pulse W");
-        let t = bus.index_of("Plaits: Pulse W").unwrap();
-        let a = bus.declare_source("Marbles", "Marbles: X1").unwrap();
-        let b = bus.declare_source("Marbles", "Marbles: Y").unwrap();
+        let target = bus.register("Fount: Pulse W");
+        let t = bus.index_of("Fount: Pulse W").unwrap();
+        let a = bus.declare_source("Gust", "Gust: X1").unwrap();
+        let b = bus.declare_source("Gust", "Gust: Y").unwrap();
         let mut app = app_with(Arc::clone(&bus), Arc::new(AudioBus::new()));
         let spec = |from: usize, level: f32, invert: bool| crate::app::CvLaneSpec { shape: "From app".into(), clock: "x1".into(), target: t, level, follow: None, from: Some(from), invert };
         assert!(app.set_cv_lane(0, &spec(a, 1.0, false)));
@@ -1699,24 +1699,24 @@ mod tests {
     #[test]
     fn a_rig_can_set_a_lane_by_name_and_it_writes_its_target() {
         let bus = Arc::new(ModBus::new());
-        let target = bus.register("Rings: Position");
+        let target = bus.register("Cove: Position");
         let mut app = app_with(Arc::clone(&bus), Arc::new(AudioBus::new()));
-        let spec = crate::app::CvLaneSpec { shape: "Sine".into(), clock: "/2".into(), target: bus.index_of("Rings: Position").unwrap(), level: 0.3, follow: None, from: None, invert: false };
+        let spec = crate::app::CvLaneSpec { shape: "Sine".into(), clock: "/2".into(), target: bus.index_of("Cove: Position").unwrap(), level: 0.3, follow: None, from: None, invert: false };
         assert!(app.set_cv_lane(20, &spec), "a lane past the count is reached by growing");
         assert_eq!(app.num_lanes(), 21);
         assert_eq!(app.lane(20).source.load(Ordering::Relaxed), S_SINE);
         assert_eq!(app.lane(20).clock_mod.load(Ordering::Relaxed), 2);
         run(&mut app, 40);
-        assert!(target.get().abs() > 0.0 && target.get().abs() <= 0.3 + 1e-4, "the lane moves Rings' position within its depth: {}", target.get());
+        assert!(target.get().abs() > 0.0 && target.get().abs() <= 0.3 + 1e-4, "the lane moves Cove' position within its depth: {}", target.get());
         assert!(!app.set_cv_lane(0, &crate::app::CvLaneSpec { shape: "Nope".into(), ..spec }), "an unknown shape is refused");
     }
 
     #[test]
     fn a_held_dial_finds_its_lane_and_can_let_it_go() {
         let bus = Arc::new(ModBus::new());
-        let _t = bus.register("Rings: Position");
+        let _t = bus.register("Cove: Position");
         let mut app = app_with(Arc::clone(&bus), Arc::new(AudioBus::new()));
-        let target = bus.index_of("Rings: Position").unwrap();
+        let target = bus.index_of("Cove: Position").unwrap();
         assert!(app.cv_lane_for(target).is_none());
         let free = app.free_cv_lane().unwrap();
         let spec = crate::app::CvLaneSpec { shape: "Triangle".into(), clock: "x2".into(), target, level: 0.4, follow: None, from: None, invert: false };

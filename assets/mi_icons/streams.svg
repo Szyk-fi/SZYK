@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Sluice (effect). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3.6" y="3.6" width="40.8" height="40.8" rx="10"/>
+    <path d="M10.6 16.5 H18.9 A1.6 1.6 0 0 1 20.5 18.1 V35.9 A1.6 1.6 0 0 1 18.9 37.5 H10.6 A1.6 1.6 0 0 1 9 35.9 V18.1 A1.6 1.6 0 0 1 10.6 16.5 Z" fill="currentColor" stroke="none"/>
+    <path d="M29.1 29 H37.4 A1.6 1.6 0 0 1 39 30.6 V35.9 A1.6 1.6 0 0 1 37.4 37.5 H29.1 A1.6 1.6 0 0 1 27.5 35.9 V30.6 A1.6 1.6 0 0 1 29.1 29 Z" fill="currentColor" stroke="none"/>
+    <path d="M23.2 9.5 H24.8 A1.6 1.6 0 0 1 26.4 11.1 V29.9 A1.6 1.6 0 0 1 24.8 31.5 H23.2 A1.6 1.6 0 0 1 21.6 29.9 V11.1 A1.6 1.6 0 0 1 23.2 9.5 Z" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

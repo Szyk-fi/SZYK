@@ -357,7 +357,7 @@ pub const SPECS: &[BlockSpec] = &[
     },
     BlockSpec {
         name: "plaits",
-        summary: "a Mutable Instruments Plaits voice (the real DSP): 24 engines with their own envelope",
+        summary: "a Fount voice (open-source firmware by Emilie Gillet): 24 engines with their own envelope",
         output: "-1..1",
         inputs: &[
             ig("freq", "pitch", "110", "pitch Hz"),

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Owl (utility). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 3.6 L41.8 13.8 L41.8 34.2 L24 44.4 L6.2 34.2 L6.2 13.8 Z"/>
+    <circle cx="15.5" cy="27" r="5.4"/>
+    <circle cx="32.5" cy="27" r="5.4"/>
+    <circle cx="15.5" cy="27" r="1.9" fill="currentColor" stroke="none"/>
+    <circle cx="32.5" cy="27" r="1.9" fill="currentColor" stroke="none"/>
+    <path d="M11.5 13 L15.5 19.5"/>
+    <path d="M36.5 13 L32.5 19.5"/>
+    <path d="M24 27.5 L21.8 33 L26.2 33 Z" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

@@ -240,7 +240,7 @@ mod tests {
 #[cfg(test)] mod demand_tests {
  use super::*;use std::cell::Cell;
  struct Silent;impl App for Silent{fn tick(&mut self,_:&Input){}fn draw(&mut self,_:&mut FrameBuffer){}}
- #[test] fn catalog_read_wakes_only_the_requested_owner(){let bus=Arc::new(AudioBus::new());bus.declare("bloom","Anemone");bus.declare("plaits","Plaits");let count=Rc::new(Cell::new(0));let make={let c=count.clone();Rc::new(move||{c.set(c.get()+1);Box::new(Silent) as Box<dyn App>})};let mut bloom=LazyApp::new("bloom".into(),make.clone(),bus.clone());let mut plaits=LazyApp::new("plaits".into(),make,bus.clone());bus.names();bus.peek(0);bloom.background_tick();plaits.background_tick();assert_eq!(count.get(),0);bus.get(0);bloom.background_tick();plaits.background_tick();assert_eq!(count.get(),1);assert!(bloom.instance.is_some());assert!(plaits.instance.is_none());}
+ #[test] fn catalog_read_wakes_only_the_requested_owner(){let bus=Arc::new(AudioBus::new());bus.declare("bloom","Anemone");bus.declare("plaits","Fount");let count=Rc::new(Cell::new(0));let make={let c=count.clone();Rc::new(move||{c.set(c.get()+1);Box::new(Silent) as Box<dyn App>})};let mut bloom=LazyApp::new("bloom".into(),make.clone(),bus.clone());let mut plaits=LazyApp::new("plaits".into(),make,bus.clone());bus.names();bus.peek(0);bloom.background_tick();plaits.background_tick();assert_eq!(count.get(),0);bus.get(0);bloom.background_tick();plaits.background_tick();assert_eq!(count.get(),1);assert!(bloom.instance.is_some());assert!(plaits.instance.is_none());}
 }
 
 #[cfg(test)]

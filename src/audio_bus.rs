@@ -463,8 +463,8 @@ mod scope_tests {
     #[test]
     fn the_scope_lookup_is_shared_by_name() {
         let bus = AudioBus::new();
-        assert!(Arc::ptr_eq(&bus.scope("Plaits"), &bus.scope("Plaits")));
-        assert!(!Arc::ptr_eq(&bus.scope("Plaits"), &bus.scope("Clouds")));
+        assert!(Arc::ptr_eq(&bus.scope("Fount"), &bus.scope("Fount")));
+        assert!(!Arc::ptr_eq(&bus.scope("Fount"), &bus.scope("Hail")));
     }
 
     #[test]

@@ -28,7 +28,7 @@ fn every_app_with_alternate_firmwares_lists_saves_and_switches_them() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
     let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| m.firmware.len() > 1).collect();
-    assert!(manifests.len() >= 2, "Clouds and Tides 1 have alternate firmwares; found {:?}", manifests.iter().map(|m| &m.id).collect::<Vec<_>>());
+    assert!(manifests.len() >= 2, "Hail and Eddy have alternate firmwares; found {:?}", manifests.iter().map(|m| &m.id).collect::<Vec<_>>());
     for m in &manifests {
         assert_eq!(m.firmware[0], "Stock", "{}: stock first", m.id);
     }

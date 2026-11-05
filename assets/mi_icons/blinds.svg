@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Lake (utility). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 3.6 L41.8 13.8 L41.8 34.2 L24 44.4 L6.2 34.2 L6.2 13.8 Z"/>
+    <path d="M13 24.5 A11 11 0 0 1 35 24.5 Z" fill="currentColor" stroke="none"/>
+    <path d="M13.5 30 H34.5"/>
+    <path d="M17.5 35.5 H30.5"/>
+  </g>
+</svg>

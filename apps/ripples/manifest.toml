@@ -1,31 +1,31 @@
 id = "ripples"
-name = "Ripples"
+name = "Strait"
 module = "mi_analog"
 category = "effect"
-description = "The Mutable Instruments Ripples four-pole resonant filter with LP2, BP2, LP3 and LP4 outputs (modelled from its published behaviour)."
-icon = "mi_symbols/logo/ripples_original.svg"
-audio_outputs = ["Ripples", "Ripples: LP2", "Ripples: BP2", "Ripples: LP3", "Ripples: LP4"]
+description = "A four-pole resonant filter with LP2, BP2, LP3 and LP4 outputs. Modelled from the published behaviour of an open-source eurorack design by Emilie Gillet."
+icon = "mi_icons/ripples.svg"
+audio_outputs = ["Strait", "Strait: LP2", "Strait: BP2", "Strait: LP3", "Strait: LP4"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Ripples Level",
-    "Ripples: Frequency",
-    "Ripples: Resonance",
-    "Ripples: FM Amount",
-    "Ripples: Gain",
-    "Ripples: Monitor",
-    "Ripples: Frequency CV",
-    "Ripples: Resonance CV",
-    "Ripples: Gain CV",
-    "Ripples: V/Oct",
-    "Ripples: Level",
+    "Mixer: Strait Level",
+    "Strait: Frequency",
+    "Strait: Resonance",
+    "Strait: FM Amount",
+    "Strait: Gain",
+    "Strait: Monitor",
+    "Strait: Frequency CV",
+    "Strait: Resonance CV",
+    "Strait: Gain CV",
+    "Strait: V/Oct",
+    "Strait: Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Ripples: LP2",
-    "Ripples: BP2",
-    "Ripples: LP3",
-    "Ripples: LP4",
+    "Strait: LP2",
+    "Strait: BP2",
+    "Strait: LP3",
+    "Strait: LP4",
 ]
 
 [port_kinds]
-"Mixer: Ripples Level" = "scale"
+"Mixer: Strait Level" = "scale"
