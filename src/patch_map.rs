@@ -1533,10 +1533,10 @@ mod detail_tests {
     fn a_row_names_its_first_source_and_how_many_are_stacked() {
         let mut p = Patch::new("t");
         p.add_at("Gust", 0.0, 0.0);
-        p.add_at("Spring", 200.0, 0.0);
-        p.links.push(Link::Mod { source: "Gust: X2".into(), target: "Spring: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Mod { source: "Gust: Y".into(), target: "Spring: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Audio { from: "Spring".into(), to: "Hail".into(), port: 0, out: 0 });
+        p.add_at("Oasis", 200.0, 0.0);
+        p.links.push(Link::Mod { source: "Gust: X2".into(), target: "Oasis: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Mod { source: "Gust: Y".into(), target: "Oasis: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Audio { from: "Oasis".into(), to: "Hail".into(), port: 0, out: 0 });
         let mut r = row(Kind::Mod, true, "Harmonics", true, None);
         r.links = vec![0, 1];
         assert_eq!(row_peer(&p, &r), ("Gust X2".to_string(), 2));
@@ -1550,15 +1550,15 @@ mod detail_tests {
     fn the_minimap_fits_and_marks_the_zoomed_box_and_l1_r1_walk_the_boxes() {
         let mut p = Patch::new("t");
         p.add_at("Gust", 0.0, 0.0);
-        p.add_at("Spring", 400.0, 30.0);
+        p.add_at("Oasis", 400.0, 30.0);
         p.add_at("Hail", 800.0, 200.0);
-        let m = minimap(&p, "Spring", 100.0, 56.0);
+        let m = minimap(&p, "Oasis", 100.0, 56.0);
         assert_eq!(m.len(), 3);
         assert_eq!(m.iter().filter(|b| b.on).count(), 1);
         assert!(m.iter().all(|b| b.x >= -0.01 && b.y >= -0.01 && b.x + b.w <= 100.5 && b.y + b.h <= 56.5), "inside the frame: {m:?}");
         assert!(m[0].x < m[1].x && m[1].x < m[2].x, "same left-to-right order as the map");
-        assert_eq!(step_box(&p, "Spring", 1), Some(2));
-        assert_eq!(step_box(&p, "Spring", -1), Some(0));
+        assert_eq!(step_box(&p, "Oasis", 1), Some(2));
+        assert_eq!(step_box(&p, "Oasis", -1), Some(0));
         assert_eq!(step_box(&p, "Hail", 1), Some(0), "wraps round");
         assert_eq!(step_box(&p, "Nope", 1), None);
         assert!(minimap(&Patch::new("e"), "x", 10.0, 10.0).is_empty());
@@ -1572,16 +1572,16 @@ mod tests {
     fn book() -> HashMap<String, Ports> {
         let mut b = HashMap::new();
         b.insert("Gust".into(), Ports { notes_out: vec!["Gust".into()], mod_out: vec!["Gust: X1".into(), "Gust: Y".into()], mod_in: vec!["Gust: Rate".into()], ..Default::default() });
-        b.insert("Spring".into(), Ports { notes_in: true, audio_out: vec!["Spring".into()], mod_in: vec!["Spring: Pulse W".into(), "Spring: Timbre".into()], ..Default::default() });
+        b.insert("Oasis".into(), Ports { notes_in: true, audio_out: vec!["Oasis".into()], mod_in: vec!["Oasis: Pulse W".into(), "Oasis: Timbre".into()], ..Default::default() });
         b.insert("Hail".into(), Ports { audio_in: true, audio_out: vec!["Hail".into()], mod_in: vec!["Hail: Position".into()], ..Default::default() });
         b
     }
 
     fn patch() -> Patch {
         let mut p = Patch::new("Drift");
-        for a in ["Gust", "Spring", "Hail"] { p.add(a); }
-        p.links.push(Link::Mod { source: "Gust: X1".into(), target: "Spring: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Audio { from: "Spring".into(), to: "Hail".into(), port: 0, out: 0 });
+        for a in ["Gust", "Oasis", "Hail"] { p.add(a); }
+        p.links.push(Link::Mod { source: "Gust: X1".into(), target: "Oasis: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Audio { from: "Oasis".into(), to: "Hail".into(), port: 0, out: 0 });
         p
     }
 
@@ -1605,7 +1605,7 @@ mod tests {
 
     #[test]
     fn a_zoomed_box_lists_each_port_and_what_is_on_it() {
-        let rows = zoom_rows("Spring", &book()["Spring"], &patch());
+        let rows = zoom_rows("Oasis", &book()["Oasis"], &patch());
         let pw = rows.iter().find(|r| r.label == "Pulse W").unwrap();
         assert!(pw.linked && pw.value == "Gust X1");
         let timbre = rows.iter().find(|r| r.label == "Timbre").unwrap();
@@ -1620,17 +1620,17 @@ mod tests {
     fn an_input_offers_only_what_fits_it() {
         let b = book();
         let p = patch();
-        let rows = zoom_rows("Spring", &b["Spring"], &p);
+        let rows = zoom_rows("Oasis", &b["Oasis"], &p);
         let notes = rows.iter().find(|r| r.input && r.kind == Kind::Notes).unwrap();
-        let c = candidates("Spring", notes, &p, &b);
+        let c = candidates("Oasis", notes, &p, &b);
         assert_eq!(c.len(), 1, "only Gust has note outputs");
         let timbre = rows.iter().find(|r| r.label == "Timbre").unwrap();
-        let c = candidates("Spring", timbre, &p, &b);
+        let c = candidates("Oasis", timbre, &p, &b);
         assert_eq!(c.len(), 2, "Gust X1 and Y");
-        assert!(matches!(&c[0].1, Link::Mod { target, .. } if target == "Spring: Timbre"));
+        assert!(matches!(&c[0].1, Link::Mod { target, .. } if target == "Oasis: Timbre"));
         // Outputs take nothing.
         let out = rows.iter().find(|r| !r.input).unwrap();
-        assert!(candidates("Spring", out, &p, &b).is_empty());
+        assert!(candidates("Oasis", out, &p, &b).is_empty());
     }
 
     #[test]
@@ -1638,24 +1638,24 @@ mod tests {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
         let manifests = crate::manifest::discover(dir);
         let book = port_book(&manifests);
-        let plaits = &book["Spring"].mod_in;
-        assert_eq!(&plaits[..3], ["Spring: V/Oct", "Spring: Trig", "Spring: Level"], "{plaits:?}");
-        assert!(plaits.contains(&"Spring: Model".to_string()) && plaits.contains(&"Spring: FM".to_string()));
-        assert_eq!(default_depth("Spring: Level"), 1.0);
-        assert_eq!(default_depth("Spring: V/Oct"), 1.0);
-        assert_eq!(default_depth("Spring: Timbre"), 0.5);
+        let plaits = &book["Oasis"].mod_in;
+        assert_eq!(&plaits[..3], ["Oasis: V/Oct", "Oasis: Trig", "Oasis: Level"], "{plaits:?}");
+        assert!(plaits.contains(&"Oasis: Model".to_string()) && plaits.contains(&"Oasis: FM".to_string()));
+        assert_eq!(default_depth("Oasis: Level"), 1.0);
+        assert_eq!(default_depth("Oasis: V/Oct"), 1.0);
+        assert_eq!(default_depth("Oasis: Timbre"), 0.5);
         // An envelope source into a voice offers the jacks, at full depth.
         let stages = &book["Tier"];
         assert!(stages.mod_out.iter().any(|o| o == "Tier: Value"));
         let p = {
             let mut p = Patch::new("t");
             p.add("Tier");
-            p.add("Spring");
+            p.add("Oasis");
             p
         };
-        let rows = zoom_rows("Spring", &book["Spring"], &p);
-        let level = rows.iter().find(|r| r.input && r.full == "Spring: Level").expect("a Level row");
-        let c = candidates("Spring", level, &p, &book);
+        let rows = zoom_rows("Oasis", &book["Oasis"], &p);
+        let level = rows.iter().find(|r| r.input && r.full == "Oasis: Level").expect("a Level row");
+        let c = candidates("Oasis", level, &p, &book);
         let value = c.iter().find(|(_, l)| matches!(l, Link::Mod { source, .. } if source == "Tier: Value")).expect("Tier: Value can feed Level");
         assert!(matches!(&value.1, Link::Mod { depth, .. } if *depth == 1.0));
     }
@@ -1664,7 +1664,7 @@ mod tests {
     fn only_apps_not_yet_on_the_map_can_be_added() {
         let b = book();
         let mut p = Patch::new("x");
-        p.add("Spring");
+        p.add("Oasis");
         assert_eq!(addable(&b, &p, &[]), vec!["Gust".to_string(), "Hail".to_string()]);
         assert_eq!(addable(&b, &p, &["Hail"]), vec!["Gust".to_string()]);
     }
@@ -1709,7 +1709,7 @@ mod plan_tests {
     fn book() -> HashMap<String, Ports> {
         let mut b = HashMap::new();
         b.insert("Gust".into(), Ports { notes_out: vec!["Gust".into()], mod_out: vec!["Gust: X1".into(), "Gust: Y".into()], ..Default::default() });
-        b.insert("Spring".into(), Ports { notes_in: true, audio_out: vec!["Spring".into()], mod_in: vec!["Spring: Pulse W".into(), "Spring: Timbre".into()], ..Default::default() });
+        b.insert("Oasis".into(), Ports { notes_in: true, audio_out: vec!["Oasis".into()], mod_in: vec!["Oasis: Pulse W".into(), "Oasis: Timbre".into()], ..Default::default() });
         b.insert("Hail".into(), Ports { audio_in: true, mod_in: vec!["Hail: Size".into()], ..Default::default() });
         b.insert("Ridge".into(), Ports { mod_out: vec!["Ridge: A".into()], ..Default::default() });
         b
@@ -1717,49 +1717,49 @@ mod plan_tests {
     #[test]
     fn audio_and_notes_connect_at_once_and_say_why_not() {
         let b = book();
-        assert_eq!(plan(&b, 1, "Gust", "Spring"), Ok(Plan::Link(Link::Notes { from: "Gust".into(), to: "Spring".into() })));
-        assert_eq!(plan(&b, 0, "Spring", "Hail"), Ok(Plan::Link(Link::Audio { from: "Spring".into(), to: "Hail".into(), port: 0, out: 0 })));
+        assert_eq!(plan(&b, 1, "Gust", "Oasis"), Ok(Plan::Link(Link::Notes { from: "Gust".into(), to: "Oasis".into() })));
+        assert_eq!(plan(&b, 0, "Oasis", "Hail"), Ok(Plan::Link(Link::Audio { from: "Oasis".into(), to: "Hail".into(), port: 0, out: 0 })));
         assert!(plan(&b, 0, "Gust", "Hail").unwrap_err().contains("makes no audio"));
         // A target with two audio inputs asks which one; the choice becomes the cable's port.
         let mut b2 = book();
         b2.insert("Shear".into(), Ports { audio_in: true, audio_in_ports: vec!["Carrier".into(), "Modulator".into()], ..Default::default() });
-        match plan(&b2, 0, "Spring", "Shear") {
-            Ok(Plan::Inputs { src, dst, names }) => { assert_eq!((src.as_str(), dst.as_str()), ("Spring", "Shear")); assert_eq!(names, vec!["Carrier".to_string(), "Modulator".to_string()]); }
+        match plan(&b2, 0, "Oasis", "Shear") {
+            Ok(Plan::Inputs { src, dst, names }) => { assert_eq!((src.as_str(), dst.as_str()), ("Oasis", "Shear")); assert_eq!(names, vec!["Carrier".to_string(), "Modulator".to_string()]); }
             other => panic!("{other:?}"),
         }
-        assert_eq!(plan(&b2, 0, "Spring", "Hail"), Ok(Plan::Link(Link::Audio { from: "Spring".into(), to: "Hail".into(), port: 0, out: 0 })), "one input: no question");
+        assert_eq!(plan(&b2, 0, "Oasis", "Hail"), Ok(Plan::Link(Link::Audio { from: "Oasis".into(), to: "Hail".into(), port: 0, out: 0 })), "one input: no question");
         assert!(plan(&b, 1, "Gust", "Hail").unwrap_err().contains("takes no notes"));
     }
     #[test]
     fn a_mod_cable_asks_only_what_is_ambiguous() {
         let b = book();
-        assert!(matches!(plan(&b, 2, "Gust", "Spring"), Ok(Plan::Outputs { sources }) if sources.len() == 2));
-        assert!(matches!(plan(&b, 2, "Ridge", "Spring"), Ok(Plan::Dials { targets, .. }) if targets.len() == 2));
+        assert!(matches!(plan(&b, 2, "Gust", "Oasis"), Ok(Plan::Outputs { sources }) if sources.len() == 2));
+        assert!(matches!(plan(&b, 2, "Ridge", "Oasis"), Ok(Plan::Dials { targets, .. }) if targets.len() == 2));
         assert!(matches!(plan(&b, 2, "Ridge", "Hail"), Ok(Plan::Link(Link::Mod { .. }))));
-        assert!(plan(&b, 2, "Spring", "Hail").unwrap_err().contains("no modulation outputs"));
+        assert!(plan(&b, 2, "Oasis", "Hail").unwrap_err().contains("no modulation outputs"));
     }
 
     #[test]
     fn the_pads_default_cable_is_drawn_dim_to_the_focused_instrument_until_a_real_one_replaces_it() {
         let mut p = Patch::new("t");
-        for a in ["Pads", "Spring"] { p.add(a); }
-        let c = follow_cable(&p, "Pads", Some("Spring")).expect("both boxes are on the map");
+        for a in ["Pads", "Oasis"] { p.add(a); }
+        let c = follow_cable(&p, "Pads", Some("Oasis")).expect("both boxes are on the map");
         assert!(c.dim && c.link == DEFAULT_LINK && c.kind == Kind::Notes as i32);
         assert!(c.path.starts_with(&format!("M {:.1} ", p.boxes[0].x + BOX_W)));
         assert!(cables(&p).is_empty(), "it is not one of the patch's own cables");
         assert!(follow_cable(&p, "Pads", None).is_none(), "nothing in focus");
         assert!(follow_cable(&p, "Pads", Some("Hail")).is_none(), "focus is not on this map");
         assert!(follow_cable(&p, "Pads", Some("Pads")).is_none());
-        p.links.push(Link::Notes { from: "Pads".into(), to: "Spring".into() });
-        assert!(follow_cable(&p, "Pads", Some("Spring")).is_none(), "a real cable replaces it");
+        p.links.push(Link::Notes { from: "Pads".into(), to: "Oasis".into() });
+        assert!(follow_cable(&p, "Pads", Some("Oasis")).is_none(), "a real cable replaces it");
         assert!(cables(&p).iter().all(|c| !c.dim));
     }
 
     #[test]
     fn a_cable_picked_from_a_dial_list_starts_at_the_depth_of_its_target() {
         // Dragging a cable onto a box and then choosing the dial must not undo the jack depth.
-        assert!(matches!(mod_link("Tier: Value", "Spring: Level"), Link::Mod { depth, .. } if depth == 1.0));
-        assert!(matches!(mod_link("Tier: Value", "Spring: Timbre"), Link::Mod { depth, .. } if depth == 0.5));
+        assert!(matches!(mod_link("Tier: Value", "Oasis: Level"), Link::Mod { depth, .. } if depth == 1.0));
+        assert!(matches!(mod_link("Tier: Value", "Oasis: Timbre"), Link::Mod { depth, .. } if depth == 0.5));
     }
 
     #[test]
@@ -1998,7 +1998,7 @@ mod selection_and_bus_tests {
     fn book() -> HashMap<String, Ports> {
         let mut b = HashMap::new();
         b.insert("Gust".into(), Ports { notes_out: vec!["Gust".into()], mod_out: vec!["Gust: X1".into(), "Gust: Y".into()], ..Default::default() });
-        b.insert("Spring".into(), Ports { notes_in: true, audio_out: vec!["Spring".into()], mod_in: vec!["Spring: Pulse W".into(), "Spring: Timbre".into()], ..Default::default() });
+        b.insert("Oasis".into(), Ports { notes_in: true, audio_out: vec!["Oasis".into()], mod_in: vec!["Oasis: Pulse W".into(), "Oasis: Timbre".into()], ..Default::default() });
         b.insert("Hail".into(), Ports { audio_in: true, audio_out: vec!["Hail".into()], mod_in: vec!["Hail: Position".into()], ..Default::default() });
         b.insert("Quiet".into(), Ports::default());
         b
@@ -2006,7 +2006,7 @@ mod selection_and_bus_tests {
 
     fn patch() -> Patch {
         let mut p = Patch::new("t");
-        for (i, a) in ["Gust", "Spring", "Hail", "Quiet"].iter().enumerate() { p.add_at(a, i as f32 * 200.0, 0.0); }
+        for (i, a) in ["Gust", "Oasis", "Hail", "Quiet"].iter().enumerate() { p.add_at(a, i as f32 * 200.0, 0.0); }
         p
     }
 
@@ -2020,7 +2020,7 @@ mod selection_and_bus_tests {
         assert!(!c[3].any() && !c[3].is_sel, "a box with no matching port is left unlit (the screen dims it)");
         // Outputs of others light up when the selected box takes them: Clouds takes audio.
         let c = compat(&book(), &patch(), "Hail");
-        assert_eq!(c[1].out_ok, [true, false, false], "Spring' audio output can feed Hail");
+        assert_eq!(c[1].out_ok, [true, false, false], "Oasis' audio output can feed Hail");
         assert_eq!(c[0].out_ok, [false, false, true], "and Gust' mod outputs can move Hail' dial");
         assert!(c[2].is_sel, "the selected box itself is marked");
     }
@@ -2059,17 +2059,17 @@ mod selection_and_bus_tests {
         let tgts = bus_targets(&b, &p);
         assert_eq!(srcs.iter().map(|s| s.label.as_str()).collect::<Vec<_>>(), vec!["Gust \u{25B8} X1", "Gust \u{25B8} Y"]);
         assert_eq!(tgts.len(), 3);
-        let links = bus_connect(&p, &["Gust: X1".into(), "Gust: Y".into()], &["Spring: Timbre".into(), "Hail: Position".into()]);
+        let links = bus_connect(&p, &["Gust: X1".into(), "Gust: Y".into()], &["Oasis: Timbre".into(), "Hail: Position".into()]);
         assert_eq!(links.len(), 4, "2 sources x 2 dials");
         p.links.push(links[0].clone());
-        assert_eq!(bus_connect(&p, &["Gust: X1".into(), "Gust: Y".into()], &["Spring: Timbre".into()]).len(), 1, "a pair already wired is skipped");
-        assert_eq!(bus_targets(&b, &p).iter().find(|t| t.name == "Spring: Timbre").unwrap().stack, 1, "the list says how many are stacked on a dial");
+        assert_eq!(bus_connect(&p, &["Gust: X1".into(), "Gust: Y".into()], &["Oasis: Timbre".into()]).len(), 1, "a pair already wired is skipped");
+        assert_eq!(bus_targets(&b, &p).iter().find(|t| t.name == "Oasis: Timbre").unwrap().stack, 1, "the list says how many are stacked on a dial");
         // A dial takes MAX_STACK cables and no more.
         let many: Vec<String> = (0..20).map(|i| format!("S: {i}")).collect();
-        assert_eq!(bus_connect(&Patch::new("e"), &many, &["Spring: Timbre".into()]).len(), crate::modbus::MAX_STACK);
+        assert_eq!(bus_connect(&Patch::new("e"), &many, &["Oasis: Timbre".into()]).len(), crate::modbus::MAX_STACK);
         let w = wires(&p);
         assert_eq!(w.len(), 1);
-        assert_eq!(w[0].label, "Gust X1 \u{25B8} Spring Timbre");
+        assert_eq!(w[0].label, "Gust X1 \u{25B8} Oasis Timbre");
         assert_eq!(wire_text(0.5, true), "50% INVERTED");
     }
 
@@ -2077,9 +2077,9 @@ mod selection_and_bus_tests {
     fn a_dial_lists_each_source_stacked_on_it_under_the_dial() {
         let b = book();
         let mut p = patch();
-        p.links.push(Link::Mod { source: "Gust: X1".into(), target: "Spring: Timbre".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Mod { source: "Gust: Y".into(), target: "Spring: Timbre".into(), depth: 0.25, lane: 1, invert: true });
-        let rows = zoom_rows("Spring", &b["Spring"], &p);
+        p.links.push(Link::Mod { source: "Gust: X1".into(), target: "Oasis: Timbre".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Mod { source: "Gust: Y".into(), target: "Oasis: Timbre".into(), depth: 0.25, lane: 1, invert: true });
+        let rows = zoom_rows("Oasis", &b["Oasis"], &p);
         let at = rows.iter().position(|r| r.label == "Timbre").unwrap();
         assert_eq!(rows[at].links, vec![0, 1]);
         assert_eq!(rows[at].value, "Gust X1, Gust Y");
@@ -2092,16 +2092,16 @@ mod selection_and_bus_tests {
     #[test]
     fn the_add_palette_leads_with_new_patch_groups_by_category_and_filters() {
         let b = book();
-        let cats: HashMap<String, String> = [("Gust", "SEQUENCER"), ("Spring", "INSTRUMENT"), ("Hail", "EFFECT"), ("Quiet", "EFFECT")].iter().map(|(a, c)| (a.to_string(), c.to_string())).collect();
+        let cats: HashMap<String, String> = [("Gust", "SEQUENCER"), ("Oasis", "INSTRUMENT"), ("Hail", "EFFECT"), ("Quiet", "EFFECT")].iter().map(|(a, c)| (a.to_string(), c.to_string())).collect();
         let mut p = Patch::new("t");
         p.add("Gust");
         assert_eq!(palette_cats(&b, &cats, &p, &[]), vec!["ALL", "EFFECT", "INSTRUMENT"], "chips only for categories that still have something to add");
         let all = palette(&b, &cats, &p, &[], "ALL");
         assert_eq!(all[0].add, Add::NewPatch, "NEW PATCH is first");
-        assert_eq!(all[1..].iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), vec!["Hail", "Quiet", "Spring"], "grouped by category, then name; Gust is already on the map");
+        assert_eq!(all[1..].iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), vec!["Hail", "Quiet", "Oasis"], "grouped by category, then name; Gust is already on the map");
         let fx = palette(&b, &cats, &p, &[], "EFFECT");
         assert_eq!(fx.iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), vec!["Hail", "Quiet"], "a category chip shows only that category and no NEW PATCH");
-        assert!(palette(&b, &cats, &p, &["Spring"], "ALL").iter().all(|r| r.label != "Spring"), "system apps stay hidden");
+        assert!(palette(&b, &cats, &p, &["Oasis"], "ALL").iter().all(|r| r.label != "Oasis"), "system apps stay hidden");
     }
 }
 

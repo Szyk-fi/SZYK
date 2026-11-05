@@ -10,7 +10,7 @@ where an NPU inference call would sit in the signal chain) can be validated
 entirely on a Mac before any hardware is built.
 
 Several apps are ports of real, well-known DSP rather than approximations
-of it — Spring, Hail, Ore, and Mote (built on open-source eurorack firmware
+of it — Oasis, Hail, Ore, and Mote (built on open-source eurorack firmware
 by Emilie Gillet, MIT) all run the original C++ engines via FFI, not
 reimplementations. See
 [docs/USER_MANUAL.md](docs/USER_MANUAL.md) for the full app list and what

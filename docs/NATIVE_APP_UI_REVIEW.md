@@ -29,7 +29,7 @@ firmware displays contain-fit their original proportions; they are not stretched
 | Norns | Centred, pixel-exact script screen in a larger padded frame; larger script/state text and readable parameter rail. |
 | O&C | Separate input/output/trigger cards below the original firmware display; firmware pixels, keys and encoder behavior retained. |
 | Orbit | Larger tempo/probability cards and clearer running/status layout; live orbital lanes and pad gates retained. |
-| Spring | Larger engine heading and model chips, rounded live analyzer, clearer parameters; actual engine bank/voice and signal trace retained. |
+| Oasis | Larger engine heading and model chips, rounded live analyzer, clearer parameters; actual engine bank/voice and signal trace retained. |
 | Pulsar | Larger genre heading and drum grid, wider lane labels and clearer parameter cards; slots, locks, rolls, playhead and performance layers retained. |
 | Radio | Clear station empty state, stronger source/status layout and larger output controls; station files, stream transport and library retained. |
 | Scope | Larger spectral-terrain caption and better status spacing; all existing visual modes, freeze, sources and analysis values retained. |

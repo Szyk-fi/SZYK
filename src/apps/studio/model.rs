@@ -1427,7 +1427,7 @@ mod tests {
         p.new_midi_clip(0, 0, 1);
         {
             let c = p.clip_mut(0, 0).unwrap();
-            c.device = Some("Spring".into());
+            c.device = Some("Oasis".into());
             let l = c.lane_id_mut(&LaneId::device("Harmonics"));
             l.insert(1.0, 0.3, 4.0);
             l.insert(2.0, 0.9, 4.0);
@@ -1435,11 +1435,11 @@ mod tests {
         }
         let dup = p.duplicate(0, 0).unwrap();
         let (a, b) = (p.clip(0, 0).unwrap(), p.clip(0, dup).unwrap());
-        assert_eq!(b.device.as_deref(), Some("Spring"));
+        assert_eq!(b.device.as_deref(), Some("Oasis"));
         assert_eq!(b.lane_id(&LaneId::device("Harmonics")).unwrap().points, a.lane_id(&LaneId::device("Harmonics")).unwrap().points);
         assert_eq!(b.lane_id(&LaneId::device("Harmonics")).unwrap().curve_at(0), Curve::Smooth);
         let back = Project::from_json(&p.to_json()).unwrap();
-        assert_eq!(back.clip(0, dup).unwrap().device.as_deref(), Some("Spring"));
+        assert_eq!(back.clip(0, dup).unwrap().device.as_deref(), Some("Oasis"));
         assert_eq!(back.clip(0, 0).unwrap().lane_id(&LaneId::device("Harmonics")).unwrap().curve_at(0), Curve::Smooth);
     }
 

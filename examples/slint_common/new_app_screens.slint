@@ -238,7 +238,7 @@ export component NewAppScreen inherits DeviceFrame {
                         x: mod(i,2) == 0 ? 12px : parent.width - 112px; y: 15px + floor(i/2) * 58px;
                         width: 100px; height: 42px; border-radius: 4px; background: root.screen-bg;
                         border-width: 1px; border-color: root.enabled[i] ? root.accent : root.screen-ink.with-alpha(0.25);
-                        Text { text: ["SPRING","BEADS","ORBIT","UMBRA","PAM'S","MASTER"][i]; color: root.screen-ink; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                        Text { text: ["OASIS","BEADS","ORBIT","UMBRA","PAM'S","MASTER"][i]; color: root.screen-ink; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
                         TouchArea { pointer-event(e) => { if e.kind == PointerEventKind.down { root.pad(i,true); } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.pad(i,false); } } }
                     }
                 }

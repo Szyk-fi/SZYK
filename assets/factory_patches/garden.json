@@ -443,10 +443,10 @@
       ]
     },
     {
-      "app": "Spring 2",
+      "app": "Oasis 2",
       "x": 490.0,
       "y": 40.0,
-      "copy_of": "Spring",
+      "copy_of": "Oasis",
       "params": [
         {
           "label": "Detune",
@@ -729,11 +729,11 @@
     {
       "kind": "notes",
       "from": "Gust",
-      "to": "Spring 2"
+      "to": "Oasis 2"
     },
     {
       "kind": "audio",
-      "from": "Spring 2",
+      "from": "Oasis 2",
       "to": "Hail 2"
     },
     {
@@ -795,7 +795,7 @@
     {
       "kind": "mod",
       "source": "Ridge 2: Out A",
-      "target": "Spring 2: Level",
+      "target": "Oasis 2: Level",
       "depth": 1.0,
       "lane": 7,
       "invert": false
@@ -811,7 +811,7 @@
     {
       "kind": "mod",
       "source": "Spate 2: Out 1",
-      "target": "Spring 2: Morph",
+      "target": "Oasis 2: Morph",
       "depth": 0.6,
       "lane": 9,
       "invert": false
@@ -819,7 +819,7 @@
     {
       "kind": "mod",
       "source": "Spate 2: Out 2",
-      "target": "Spring 2: Timbre",
+      "target": "Oasis 2: Timbre",
       "depth": 0.5,
       "lane": 10,
       "invert": false

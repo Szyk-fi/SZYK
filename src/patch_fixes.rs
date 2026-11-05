@@ -11,10 +11,10 @@ use crate::patch_stress::Rig;
 fn cables_of_a_missing_app_wait_are_saved_and_come_back() {
     let mut rig = Rig::new(Some(&["plaits", "marbles"]));
     let mut p = Patch::new("Ghosts");
-    for a in ["Spring", "Gust", "Ghost App"] { p.add(a); }
+    for a in ["Oasis", "Gust", "Ghost App"] { p.add(a); }
     p.links = vec![
-        Link::Mod { source: "Ghost App: Out".into(), target: "Spring: Harmonics".into(), depth: 0.5, lane: 0, invert: false },
-        Link::Audio { from: "Spring".into(), to: "Ghost App".into(), port: 0, out: 0 },
+        Link::Mod { source: "Ghost App: Out".into(), target: "Oasis: Harmonics".into(), depth: 0.5, lane: 0, invert: false },
+        Link::Audio { from: "Oasis".into(), to: "Ghost App".into(), port: 0, out: 0 },
     ];
     let problems = p.apply(&mut rig.apps, &rig.roles, &rig.w);
     assert!(problems.iter().any(|s| s.contains("Ghost App") && s.contains("not installed")), "{problems:?}");
@@ -122,12 +122,12 @@ fn a_pads_fan_holds_several_instruments_and_lets_go() {
 fn a_note_held_on_the_pads_reaches_both_devices_through_the_fan() {
     let mut rig = Rig::new(Some(&["pads", "plaits", "braids"]));
     let mut p = Patch::new("Fan");
-    for a in ["Pads", "Spring", "Ore"] { p.add(a); }
-    crate::patch_stress::plug(&mut p, Link::Notes { from: "Pads".into(), to: "Spring".into() }, &mut rig).unwrap();
+    for a in ["Pads", "Oasis", "Ore"] { p.add(a); }
+    crate::patch_stress::plug(&mut p, Link::Notes { from: "Pads".into(), to: "Oasis".into() }, &mut rig).unwrap();
     crate::patch_stress::plug(&mut p, Link::Notes { from: "Pads".into(), to: "Ore".into() }, &mut rig).unwrap();
     let fan = rig.w.notes.fan_of(crate::apps::pads::NAME).expect("the Pads fan");
     let braids = rig.w.notes.instrument_index("Ore").unwrap();
-    assert_eq!(fan.slots(), vec![braids], "Spring is the route, Ore the fan");
+    assert_eq!(fan.slots(), vec![braids], "Oasis is the route, Ore the fan");
     let at = rig.apps.iter().position(|(n, _)| n == "Pads").unwrap();
     rig.apps[at].1.on_enter();
     let mut proc = rig.apps[at].1.audio_processor().unwrap();

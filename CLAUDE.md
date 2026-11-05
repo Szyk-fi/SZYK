@@ -18,7 +18,7 @@ knobs/encoders, four top buttons F1-F4). See
 [docs/USER_MANUAL.md](docs/USER_MANUAL.md) for what every existing app does.
 
 **The one rule that matters most: no fakes.** Several apps here are real
-ports of well-known hardware/software DSP — Spring, Hail, Ore, and Mote
+ports of well-known hardware/software DSP — Oasis, Hail, Ore, and Mote
 (open-source eurorack firmware by Emilie Gillet) run the original C++ engines via `cxx` FFI, not
 reimplementations or approximations. When you build a new app, its DSP
 should be genuinely correct for what it claims to be (a real filter

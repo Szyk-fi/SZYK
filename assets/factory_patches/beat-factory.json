@@ -247,10 +247,10 @@
       ]
     },
     {
-      "app": "Spring 3",
+      "app": "Oasis 3",
       "x": 260.0,
       "y": 230.0,
-      "copy_of": "Spring",
+      "copy_of": "Oasis",
       "params": [
         {
           "label": "Noise Type",
@@ -470,7 +470,7 @@
     {
       "kind": "mod",
       "source": "Pam's Workout: Ch 3",
-      "target": "Spring 3: Trig",
+      "target": "Oasis 3: Trig",
       "depth": 0.8,
       "lane": 7,
       "invert": false
@@ -478,7 +478,7 @@
     {
       "kind": "mod",
       "source": "Gust: X1",
-      "target": "Spring 3: Level",
+      "target": "Oasis 3: Level",
       "depth": 0.3,
       "lane": 8,
       "invert": false
@@ -486,7 +486,7 @@
     {
       "kind": "mod",
       "source": "Spate 3: Out 1",
-      "target": "Spring 3: Decay",
+      "target": "Oasis 3: Decay",
       "depth": 0.3,
       "lane": 9,
       "invert": false

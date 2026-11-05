@@ -98,7 +98,7 @@ const IDS: &[(&str, &str)] = &[
     ("dream", "Dream"),
     ("scope", "Scope"),
     ("radio", "Radio"),
-    ("plaits", "Spring"),
+    ("plaits", "Oasis"),
     ("bloom", "Anemone"),
     ("nebula", "Nebula"),
     ("beads", "Mote"),

@@ -695,6 +695,23 @@ No ports (a screen-only app).
 | out | notes Norns | notes | unverified | declared; the generic scenario did not make it play |
 | n/a | Gate Out | - | n/a | a script decides what it sends; the host only forwards its notes and audio. |
 
+### Oasis
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Oasis: Harmonics | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: Morph | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: LPG Colour | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: Model | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Oasis: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Oasis: Level | level | works | measured: driving it changes the sound |
+| out | audio Oasis | audio | works | audible in the audit |
+
 ### Orbit
 
 | dir | port | kind | status | note |
@@ -813,23 +830,6 @@ No ports (a screen-only app).
 | in | SoundFont: Bend | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | SoundFont: Pan | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio SoundFont | audio | wired | declared on the AudioBus |
-
-### Spring
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Spring: Harmonics | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: Morph | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: LPG Colour | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: Model | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Spring: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Spring: Level | level | works | measured: driving it changes the sound |
-| out | audio Spring | audio | works | audible in the audit |
 
 ### Starlab
 
@@ -1042,8 +1042,8 @@ No ports (a screen-only app).
 | in | Gust: Deja Vu Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Gust: X Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | notes Gust | notes | works | notes seen in the audit |
-| out | Gust: T1–3 (3) | gate/trig | works/unverified | moved in the audit |
-| out | Gust: X1–3 (3) | CV | works/unverified | moved in the audit |
+| out | Gust: T1–3 (3) | gate/trig | works | moved in the audit |
+| out | Gust: X1–3 (3) | CV | works | moved in the audit |
 | out | Gust: Y | CV | works | moved in the audit |
 
 ### Ledger

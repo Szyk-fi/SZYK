@@ -25,8 +25,8 @@ bundled copies live in `assets/` (compiled in with `include_str!`).
 | Gust | Gust | real |
 | Branches | **Chance** (stand-in) in Garden, Acid Line, Beat Factory, Orch Shredder; Gust T1-T3 in Garden; Pam's Workout channels | Chance is an original app (two probabilistic clock splitters, Direct or Toggle). It is NOT a Branches clone and uses no Mutable code. Garden: 50%; Acid Line: 80%; Beat Factory: 25% on the Pam's Ch 4 fill lane; Orch Shredder: 50% mutes the Slicer level |
 | Tier | Tier (copy) | Garden: Free LFO preset; Drift: Sequencer preset. Master clock and swing of Beat Factory: not mapped (Tempo owns the clock and has no saved settings) |
-| Quantizer | **Scale Snap** (stand-in) in Garden (D Dorian, Gust X2 to Cove V/Oct) and Drift Cathedral (D Lydian, Tier value to Ore V/Oct) | Scale Snap is an original app (16 scales, root, transpose, Track or Sample mode, hysteresis), not the Mutable Quantizer. Gust, Turing Machine and Spring also quantise their own notes |
-| Spring | Spring (copy) | real |
+| Quantizer | **Scale Snap** (stand-in) in Garden (D Dorian, Gust X2 to Cove V/Oct) and Drift Cathedral (D Lydian, Tier value to Ore V/Oct) | Scale Snap is an original app (16 scales, root, transpose, Track or Sample mode, hysteresis), not the Mutable Quantizer. Gust, Turing Machine and Oasis also quantise their own notes |
+| Oasis | Oasis (copy) | real |
 | Cove | Cove (copy) | real. It has no audio input, so "resonator on a stem" is not possible; used as a struck voice |
 | Ridge | Ridge (copy) | Garden, Acid Line: A and B as envelopes. Beat Factory: A bass drum, B snare drum. One Ridge holds both processors, so "Ridge x2" is one app |
 | Spate | Spate (copy) | LFO source, range Slow |
@@ -45,13 +45,13 @@ bundled copies live in `assets/` (compiled in with `include_str!`).
 
 ## The patches
 
-Left to right in the map; every cable is real. Copies are numbered so no two patches share a name (`Spring 2`, `Hail 3`, ...).
+Left to right in the map; every cable is real. Copies are numbered so no two patches share a name (`Oasis 2`, `Hail 3`, ...).
 
-**Garden** (generative): Gust notes play Spring 2 (Root D, Scale Dorian). Gust T1/T3 trigger Ridge 2 (A to Spring 2 Level, B to Cove 2 Level), T3 also triggers Cove 2 with X2 as its V/Oct, T2 is the Hail 2 freeze gate. Spate 2 Out 1 and 2 drift Spring Morph and Timbre, Tier 2 (Free LFO) drifts Hail Position. Spring goes through Hail 2 (wet 0.40); Cove goes to the Mixer. Ridge, Spate, Tier are off the Mixer.
+**Garden** (generative): Gust notes play Oasis 2 (Root D, Scale Dorian). Gust T1/T3 trigger Ridge 2 (A to Oasis 2 Level, B to Cove 2 Level), T3 also triggers Cove 2 with X2 as its V/Oct, T2 is the Hail 2 freeze gate. Spate 2 Out 1 and 2 drift Oasis Morph and Timbre, Tier 2 (Free LFO) drifts Hail Position. Oasis goes through Hail 2 (wet 0.40); Cove goes to the Mixer. Ridge, Spate, Tier are off the Mixer.
 
 **Acid Line**: Turing Machine notes play Ore 2 (Csaw, Timbre 45%). Its Pulse triggers Ridge 3 (A to the filter cutoff, B to Ore Level); Exp CV adds to the cutoff. Ore goes to Shear 2 (Crossfold, internal oscillator off), which feeds Vector Filter 2 (Cutoff, Resonance, Drive set), which feeds Hail 3 (Looping Delay, wet only, feedback 0.45).
 
-**Beat Factory**: Pam's Workout channels fire the drums: Ch 1 Ridge 4 bass drum, Ch 2 and Ch 4 (fill lane) the snare, Ch 3 Spring 3 (Hi-Hat engine, decay 0.25). Gust X1 sets the hat level (ghost notes), Spate 3 breathes the hat decay. Ridge goes through Hail 4 (wet 0.20, size 0.30).
+**Beat Factory**: Pam's Workout channels fire the drums: Ch 1 Ridge 4 bass drum, Ch 2 and Ch 4 (fill lane) the snare, Ch 3 Oasis 3 (Hi-Hat engine, decay 0.25). Gust X1 sets the hat level (ghost notes), Spate 3 breathes the hat decay. Ridge goes through Hail 4 (wet 0.20, size 0.30).
 
 **Drift Cathedral**: Gust notes play Reed 2 (Bow 40%, Contour 60%), swelled by Gust Y on its Level; it goes through Shear 3 (Crossfade; Reed into the carrier input, Ore 3 into the modulator input) into Hail 5 (Texture 0.60, Reverb 0.85, wet 0.50). Ore 3 (Sine/Triangle, Decay 90%) is triggered by Gust T1 with Tier 3 (Sequencer) as V/Oct; Cove 3 (Damping 30%) is struck by T2. Spate 4 moves the Shear timbre and the Hail position.
 

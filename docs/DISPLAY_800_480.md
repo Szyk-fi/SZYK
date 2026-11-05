@@ -84,4 +84,4 @@ on-screen stick and hand controls update the same expression values as the
 console. These bindings exist in both ordinary and full-screen play-column
 placements. New-app pad widgets now emit release/cancel too. Browser play
 kit exposes the equivalent controls, menu row editing and a Play return.
-Regression captures include Atlas, Anemone and Spring at all four display sizes.
+Regression captures include Atlas, Anemone and Oasis at all four display sizes.

@@ -251,8 +251,8 @@ mod patch_tests {
 
     fn bus() -> ModBus {
         let b = ModBus::new();
-        b.register("Spring: Harmonics");
-        b.register("Spring: Timbre");
+        b.register("Oasis: Harmonics");
+        b.register("Oasis: Timbre");
         b.declare("bloom", "Anemone: Density");
         b.register("Hail: Size");
         b.declare("bloom", "Anemone: Pitch");
@@ -272,31 +272,31 @@ mod patch_tests {
         r = Patch::step_app(&b, r, 1);
         assert_eq!(Patch::label(&b, r), "Hail > Size");
         r = Patch::step_app(&b, r, 1);
-        assert_eq!(Patch::label(&b, r), "Spring > Harmonics");
+        assert_eq!(Patch::label(&b, r), "Oasis > Harmonics");
         r = Patch::step_app(&b, r, 1);
         assert_eq!(r, 0, "past the last app is None");
-        assert_eq!(Patch::step_app(&b, 0, -1), b.index_of("Spring: Harmonics").unwrap() + 1);
+        assert_eq!(Patch::step_app(&b, 0, -1), b.index_of("Oasis: Harmonics").unwrap() + 1);
         assert_eq!(Patch::step_input(&b, 0, 1), 0);
     }
 
     #[test]
     fn a_declared_input_keeps_its_handle_when_the_app_registers_it() {
         let b = ModBus::new();
-        b.declare("plaits", "Spring: Harmonics");
+        b.declare("plaits", "Oasis: Harmonics");
         let patched = b.get(0).unwrap();
         patched.set(0.5);
-        let mine = b.register("Spring: Harmonics");
+        let mine = b.register("Oasis: Harmonics");
         assert_eq!(mine.get(), 0.5);
         assert_eq!(b.len(), 1);
         // a second instance registering the same name gets its own
-        b.register("Spring: Harmonics");
+        b.register("Oasis: Harmonics");
         assert_eq!(b.len(), 2);
     }
 
     #[test]
     fn writing_a_declared_input_requests_its_app() {
         let b = ModBus::new();
-        b.declare("plaits", "Spring: Harmonics");
+        b.declare("plaits", "Oasis: Harmonics");
         assert!(!b.requested("plaits"));
         b.names();
         b.apps();
