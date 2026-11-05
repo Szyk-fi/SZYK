@@ -96,6 +96,16 @@ impl Ports {
     pub fn is_gate_port(&self, full: &str) -> bool {
         self.kinds.get(full).is_some_and(|k| k == "gate" || k == "trig")
     }
+    /// A mod input declared `"scale"`: the CV multiplies the dial (1 + CV) instead of adding to it, so the page's fill
+    /// shows the product. Every input not declared is additive (the ModBus sums sources onto the dial).
+    pub fn is_scale_port(&self, full: &str) -> bool {
+        self.kinds.get(full).is_some_and(|k| k == "scale")
+    }
+    /// Where the dial sits once the CV `v` arrives, given where it was set (`set`, 0..1): the one rule both the
+    /// page fill and the tests use.
+    pub fn effective(&self, full: &str, set: f32, v: f32) -> f32 {
+        if self.is_scale_port(full) { (set * (1.0 + v)).clamp(0.0, 1.0) } else { (set + v).clamp(0.0, 1.0) }
+    }
     pub fn has_in(&self, k: Kind) -> bool {
         match k {
             Kind::Audio => self.audio_in,
@@ -155,6 +165,9 @@ pub struct CableView {
     pub handle: bool,
     /// How many links the whole bundle of this pair holds (the handle's badge).
     pub bundle_n: usize,
+    /// The y of the curve's two inner control points (canvas pixels). A lone strand leaves and arrives level
+    /// (`[ay, by]`); the strands of a bundle are pulled to one trunk so they run together through the middle.
+    pub cy: [f32; 2],
 }
 
 /// The `link` number of the Pads node's default cable, which is no entry of the patch.
@@ -167,12 +180,17 @@ pub fn point_on(e: [f32; 4], t: f32) -> (f32, f32) {
 
 /// `point_on` for a cable drawn at zoom `k` (its minimum handle is 40 px at 100%).
 pub fn point_on_k(e: [f32; 4], t: f32, k: f32) -> (f32, f32) {
+    point_on_cy(e, [e[1], e[3]], t, k)
+}
+
+/// `point_on_k` for a strand whose inner control points sit at y = `cy` (a bundled strand).
+pub fn point_on_cy(e: [f32; 4], cy: [f32; 2], t: f32, k: f32) -> (f32, f32) {
     let [ax, ay, bx, by] = e;
     let dx = ((bx - ax).abs() * 0.5).max(40.0 * k);
     let (c1x, c2x) = (ax + dx, bx - dx);
     let u = 1.0 - t;
     let x = u * u * u * ax + 3.0 * u * u * t * c1x + 3.0 * u * t * t * c2x + t * t * t * bx;
-    let y = u * u * u * ay + 3.0 * u * u * t * ay + 3.0 * u * t * t * by + t * t * t * by;
+    let y = u * u * u * ay + 3.0 * u * u * t * cy[0] + 3.0 * u * t * t * cy[1] + t * t * t * by;
     (x, y)
 }
 
@@ -183,8 +201,13 @@ pub fn bezier(ax: f32, ay: f32, bx: f32, by: f32) -> String {
 
 /// `bezier` for a cable drawn at zoom `k`.
 pub fn bezier_k(ax: f32, ay: f32, bx: f32, by: f32, k: f32) -> String {
+    bezier_cy(ax, ay, bx, by, [ay, by], k)
+}
+
+/// `bezier_k` with the inner control points at y = `cy`.
+pub fn bezier_cy(ax: f32, ay: f32, bx: f32, by: f32, cy: [f32; 2], k: f32) -> String {
     let dx = ((bx - ax).abs() * 0.5).max(40.0 * k);
-    format!("M {ax:.1} {ay:.1} C {:.1} {ay:.1} {:.1} {by:.1} {bx:.1} {by:.1}", ax + dx, bx - dx)
+    format!("M {ax:.1} {ay:.1} C {:.1} {:.1} {:.1} {:.1} {bx:.1} {by:.1}", ax + dx, cy[0], bx - dx, cy[1])
 }
 
 impl CableView {
@@ -192,7 +215,11 @@ impl CableView {
     pub fn on_screen(&self, v: &View) -> CableView {
         let (ax, ay) = v.to_screen(self.ends[0], self.ends[1]);
         let (bx, by) = v.to_screen(self.ends[2], self.ends[3]);
-        CableView { path: bezier_k(ax, ay, bx, by, v.z), mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by], ..self.clone() }
+        // A bundled strand keeps its trunk: the control points and the handle follow the view, and the handle stays
+        // on the curve (its y at the middle is the trunk's).
+        let cy = [v.to_screen(self.ends[0], self.cy[0]).1, v.to_screen(self.ends[2], self.cy[1]).1];
+        let my = if self.cy == [self.ends[1], self.ends[3]] { (ay + by) / 2.0 } else { v.to_screen(self.mid.0, self.mid.1).1 };
+        CableView { path: bezier_cy(ax, ay, bx, by, cy, v.z), mid: ((ax + bx) / 2.0, my), ends: [ax, ay, bx, by], cy, ..self.clone() }
     }
 }
 
@@ -208,7 +235,7 @@ pub fn cables(patch: &Patch) -> Vec<CableView> {
             Link::Mod { source, .. } => short(source, &l.from_app()),
             _ => String::new(),
         };
-        out.push(CableView { path: bezier(ax, ay, bx, by), kind: k as i32, label, link: i, mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by], dim: false, links: vec![i], from: l.from_app(), to: l.to_app(), handle: true, bundle_n: 1 });
+        out.push(CableView { path: bezier(ax, ay, bx, by), kind: k as i32, label, link: i, mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by], dim: false, links: vec![i], from: l.from_app(), to: l.to_app(), handle: true, bundle_n: 1, cy: [ay, by] });
     }
     out
 }
@@ -246,7 +273,17 @@ pub fn bundle(raw: Vec<CableView>) -> Vec<CableView> {
         let avg = idx.iter().map(|&i| out[i].mid.1).sum::<f32>() / idx.len() as f32;
         // The handle sits ON a strand: the one nearest the middle of the bundle.
         let owner = idx.iter().copied().min_by(|&a, &b| (out[a].mid.1 - avg).abs().total_cmp(&(out[b].mid.1 - avg).abs())).unwrap_or(idx[0]);
+        // Strands of different kinds leave their own ports (different rows) but run together through the middle:
+        // each curve is bent to pass through one trunk point, where the single handle sits.
+        let trunk = avg;
         for &i in &idx {
+            if idx.len() > 1 {
+                let [ax, ay, bx, by] = out[i].ends;
+                let c = (trunk - (ay + by) / 8.0) / 0.75;
+                out[i].cy = [c, c];
+                out[i].path = bezier_cy(ax, ay, bx, by, [c, c], 1.0);
+                out[i].mid.1 = trunk;
+            }
             out[i].handle = i == owner;
             out[i].bundle_n = n;
         }
@@ -278,7 +315,7 @@ pub fn bundle_rows(patch: &Patch, cables: &[CableView], from: &str, to: &str) ->
                 continue;
             }
             match patch.links.get(li) {
-                Some(Link::Audio { .. }) => out.push(BundleRow { link: li, kind: 0, text: "Audio out \u{2192} Audio in".into(), sub: String::new() }),
+                Some(Link::Audio { out: o, port, .. }) => out.push(BundleRow { link: li, kind: 0, text: format!("Audio out{} \u{2192} Audio in{}", if *o > 0 { format!(" {}", o + 1) } else { String::new() }, if *port > 0 { format!(" {}", port + 1) } else { String::new() }), sub: String::new() }),
                 Some(Link::Notes { .. }) => out.push(BundleRow { link: li, kind: 1, text: "Notes out \u{2192} Notes in".into(), sub: String::new() }),
                 Some(Link::Mod { source, target, depth, invert, .. }) => out.push(BundleRow {
                     link: li,
@@ -336,7 +373,7 @@ pub fn follow_cable(patch: &Patch, source: &str, focus: Option<&str>) -> Option<
     let k = Kind::Notes;
     let (ax, ay) = (a.x + BOX_W, a.y + kind_y(k));
     let (bx, by) = (b.x, b.y + kind_y(k));
-    Some(CableView { path: bezier(ax, ay, bx, by), kind: k as i32, label: String::new(), link: DEFAULT_LINK, mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by], dim: true, links: vec![DEFAULT_LINK], from: source.to_string(), to: focus.to_string(), handle: true, bundle_n: 1 })
+    Some(CableView { path: bezier(ax, ay, bx, by), kind: k as i32, label: String::new(), link: DEFAULT_LINK, mid: ((ax + bx) / 2.0, (ay + by) / 2.0), ends: [ax, ay, bx, by], dim: true, links: vec![DEFAULT_LINK], from: source.to_string(), to: focus.to_string(), handle: true, bundle_n: 1, cy: [ay, by] })
 }
 
 /// One line of a zoomed box.
@@ -369,13 +406,14 @@ pub fn zoom_rows(app: &str, ports: &Ports, patch: &Patch) -> Vec<ZoomRow> {
             Link::Mod { target, .. } => k == Kind::Mod && target == full,
         }).map(|(i, _)| i).collect()
     };
-    let from = |k: Kind, full: &str| -> Vec<usize> {
+    let from_out = |k: Kind, full: &str, o: usize| -> Vec<usize> {
         patch.links.iter().enumerate().filter(|(_, l)| match l {
             Link::Notes { from, .. } => k == Kind::Notes && from == app,
-            Link::Audio { from, .. } => k == Kind::Audio && from == app,
+            Link::Audio { from, out, .. } => k == Kind::Audio && from == app && *out == o,
             Link::Mod { source, .. } => k == Kind::Mod && source == full,
         }).map(|(i, _)| i).collect()
     };
+    let from = |k: Kind, full: &str| from_out(k, full, 0);
     let name_of_source = |l: &Link| match l {
         Link::Mod { source, .. } => source.replace(": ", " "),
         other => other.from_app(),
@@ -416,10 +454,20 @@ pub fn zoom_rows(app: &str, ports: &Ports, patch: &Patch) -> Vec<ZoomRow> {
     if !ports.audio_out.is_empty() {
         let l = from(Kind::Audio, app);
         rows.push(ZoomRow { kind: Kind::Audio, input: false, label: "AUDIO".into(), full: app.into(), value: join(&l, &name_of_dest), linked: !l.is_empty(), links: l, sub: None, port: 0 });
+        // The other named audio outputs (a drum machine's voices, a module's Out 1..4): a line each with its own
+        // live scope and its own cables (`Link::Audio.out` is the output's place in `ports.audio_out`, which is `port` here).
+        for (k, name) in ports.audio_out.iter().enumerate().skip(1) {
+            let l = from_out(Kind::Audio, name, k);
+            rows.push(ZoomRow { kind: Kind::Audio, input: false, label: short(name, app), full: name.clone(), value: join(&l, &name_of_dest), linked: !l.is_empty(), links: l, sub: None, port: k });
+        }
     }
     if !ports.notes_out.is_empty() {
         let l = from(Kind::Notes, app);
         rows.push(ZoomRow { kind: Kind::Notes, input: false, label: "NOTES".into(), full: app.into(), value: join(&l, &name_of_dest), linked: !l.is_empty(), links: l, sub: None, port: 0 });
+        // The named note outputs (a looper's tracks, a sequencer's lanes), one line each, in the fold of the page's outputs.
+        for (k, name) in ports.notes_out.iter().enumerate().skip(1) {
+            rows.push(ZoomRow { kind: Kind::Notes, input: false, label: short(name, app), full: name.clone(), value: String::new(), linked: false, links: Vec::new(), sub: None, port: k });
+        }
     }
     for full in &ports.mod_out {
         let l = from(Kind::Mod, full);
@@ -594,7 +642,12 @@ pub fn candidates(app: &str, row: &ZoomRow, patch: &Patch, book: &HashMap<String
         let Some(p) = book.get(&b.app) else { continue };
         match row.kind {
             Kind::Notes if !p.notes_out.is_empty() => out.push((b.app.clone(), Link::Notes { from: b.app.clone(), to: app.into() })),
-            Kind::Audio if !p.audio_out.is_empty() => out.push((b.app.clone(), Link::Audio { from: b.app.clone(), to: app.into(), port: row.port })),
+            Kind::Audio if p.audio_out.len() > 1 => {
+                for (k, name) in p.audio_out.iter().enumerate() {
+                    out.push((format!("{} \u{25B8} {}", b.app, short(name, &b.app)), Link::Audio { from: b.app.clone(), to: app.into(), port: row.port, out: k }));
+                }
+            }
+            Kind::Audio if !p.audio_out.is_empty() => out.push((b.app.clone(), Link::Audio { from: b.app.clone(), to: app.into(), port: row.port, out: 0 })),
             Kind::Mod => {
                 for s in &p.mod_out {
                     out.push((format!("{} \u{25B8} {}", b.app, short(s, &b.app)), Link::Mod { source: s.clone(), target: row.full.clone(), depth: default_depth(&row.full), lane: 0, invert: false }));
@@ -618,6 +671,9 @@ pub enum Plan {
     Outputs { sources: Vec<String> },
     /// `dst` has several audio inputs (Warps: Carrier, Modulator); which one? `names[k]` is port `k`.
     Inputs { src: String, dst: String, names: Vec<String> },
+    /// `src` has several audio outputs (a drum machine's voices); which one? `outs[k]` is output `k`. When `dst` also has
+    /// several audio inputs `ins` names them (else it is empty and the input is 0), so every pair is offered.
+    AudioOuts { src: String, dst: String, outs: Vec<String>, ins: Vec<String> },
 }
 
 /// Joins `src`'s output of `kind` to `dst`'s input, or says why it cannot.
@@ -627,8 +683,9 @@ pub fn plan(book: &HashMap<String, Ports>, kind: usize, src: &str, dst: &str) ->
     match kind {
         0 if a.audio_out.is_empty() => Err(format!("{src} makes no audio")),
         0 if !b.audio_in => Err(format!("{dst} takes no audio")),
+        0 if a.audio_out.len() > 1 => Ok(Plan::AudioOuts { src: src.into(), dst: dst.into(), outs: a.audio_out.clone(), ins: if b.audio_in_ports.len() > 1 { b.audio_in_ports.clone() } else { Vec::new() } }),
         0 if b.audio_in_ports.len() > 1 => Ok(Plan::Inputs { src: src.into(), dst: dst.into(), names: b.audio_in_ports.clone() }),
-        0 => Ok(Plan::Link(Link::Audio { from: src.into(), to: dst.into(), port: 0 })),
+        0 => Ok(Plan::Link(Link::Audio { from: src.into(), to: dst.into(), port: 0, out: 0 })),
         1 if a.notes_out.is_empty() => Err(format!("{src} sends no notes")),
         1 if !b.notes_in => Err(format!("{dst} takes no notes")),
         1 => Ok(Plan::Link(Link::Notes { from: src.into(), to: dst.into() })),
@@ -1155,6 +1212,8 @@ pub enum PageItem {
     Param(usize),
     /// The "+ other inputs" fold of the dials nothing drives and no setting carries.
     Other,
+    /// The "+ more outputs" fold of the extra named audio and notes outputs (`is_extra_output`).
+    OutMore,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1183,6 +1242,8 @@ pub struct PageLayout {
     pub total: f32,
     /// How many inputs the "other inputs" line folds.
     pub others: usize,
+    /// How many extra named outputs the "more outputs" line folds (open or not).
+    pub extra_outs: usize,
     /// For each setting (`params` index): the dial port row that carries it, when there is one.
     pub param_row: Vec<Option<usize>>,
 }
@@ -1197,6 +1258,17 @@ pub fn dial_params(rows: &[ZoomRow]) -> Vec<(String, bool)> {
 /// setting's line; the dials no setting carries fold behind "+ other inputs". `params` is the settings list
 /// as (label, is a group label).
 pub fn page_layout(rows: &[ZoomRow], params: &[(String, bool)], other_open: bool) -> PageLayout {
+    page_layout_with(rows, params, other_open, false)
+}
+
+/// An output line past the first of its kind (the 2nd..nth named audio output, note output): listed behind the
+/// "+ more outputs" fold, each with its own live signal.
+pub fn is_extra_output(r: &ZoomRow) -> bool {
+    !r.input && r.port > 0
+}
+
+/// `page_layout` with the "more outputs" fold open or closed.
+pub fn page_layout_with(rows: &[ZoomRow], params: &[(String, bool)], other_open: bool, outs_open: bool) -> PageLayout {
     let key = |s: &str| s.trim().to_lowercase();
     let dial = |r: &ZoomRow| r.input && r.sub.is_none() && r.kind == Kind::Mod;
     let mut param_row: Vec<Option<usize>> = Vec::with_capacity(params.len());
@@ -1208,14 +1280,22 @@ pub fn page_layout(rows: &[ZoomRow], params: &[(String, bool)], other_open: bool
     }
     let mut slots = Vec::new();
     let mut y = 0.0f32;
-    let mut push = |slots: &mut Vec<PageSlot>, item: PageItem, h: f32, y: &mut f32| { slots.push(PageSlot { item, y: *y, h }); *y += h; };
+    let push = |slots: &mut Vec<PageSlot>, item: PageItem, h: f32, y: &mut f32| { slots.push(PageSlot { item, y: *y, h }); *y += h; };
     // Outputs: the first audio output is the scope strip.
-    let outs: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| !r.input).map(|(i, _)| i).collect();
-    if !outs.is_empty() {
+    let outs: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| !r.input && !is_extra_output(r)).map(|(i, _)| i).collect();
+    let extras: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| is_extra_output(r)).map(|(i, _)| i).collect();
+    if !outs.is_empty() || !extras.is_empty() {
         push(&mut slots, PageItem::Head(0), PAGE_HEAD_H, &mut y);
         let scope = outs.iter().copied().find(|&i| rows[i].kind == Kind::Audio);
         if let Some(i) = scope { push(&mut slots, PageItem::Row(i), PAGE_SCOPE_H, &mut y); }
         for &i in outs.iter().filter(|&&i| Some(i) != scope) { push(&mut slots, PageItem::Row(i), PAGE_OUT_H, &mut y); }
+        // The other named outputs: a fold; open, every audio output has its own scope and every note output its strip.
+        if !extras.is_empty() {
+            push(&mut slots, PageItem::OutMore, DETAIL_TOGGLE_H, &mut y);
+            if outs_open {
+                for &i in &extras { push(&mut slots, PageItem::Row(i), if rows[i].kind == Kind::Audio { PAGE_SCOPE_H } else { PAGE_OUT_H }, &mut y); }
+            }
+        }
     }
     // Inputs that are not settings: patched ones, then the first free dials, the rest folded.
     let free: Vec<usize> = rows.iter().enumerate().filter(|(i, r)| r.input && r.sub.is_none() && !used[*i]).map(|(i, _)| i).collect();
@@ -1245,7 +1325,7 @@ pub fn page_layout(rows: &[ZoomRow], params: &[(String, bool)], other_open: bool
             if *group { push(&mut slots, PageItem::Group(i), PAGE_HEAD_H, &mut y); } else { push(&mut slots, PageItem::Param(i), PAGE_PARAM_H, &mut y); }
         }
     }
-    PageLayout { slots, total: y, others: others.len(), param_row }
+    PageLayout { slots, total: y, others: others.len(), extra_outs: extras.len(), param_row }
 }
 
 /// Who feeds an input row (first source, as the label on the incoming wire) and how many sources
@@ -1456,7 +1536,7 @@ mod detail_tests {
         p.add_at("Plaits", 200.0, 0.0);
         p.links.push(Link::Mod { source: "Marbles: X2".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
         p.links.push(Link::Mod { source: "Marbles: Y".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 });
+        p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 });
         let mut r = row(Kind::Mod, true, "Harmonics", true, None);
         r.links = vec![0, 1];
         assert_eq!(row_peer(&p, &r), ("Marbles X2".to_string(), 2));
@@ -1501,7 +1581,7 @@ mod tests {
         let mut p = Patch::new("Drift");
         for a in ["Marbles", "Plaits", "Clouds"] { p.add(a); }
         p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 });
+        p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 });
         p
     }
 
@@ -1638,7 +1718,7 @@ mod plan_tests {
     fn audio_and_notes_connect_at_once_and_say_why_not() {
         let b = book();
         assert_eq!(plan(&b, 1, "Marbles", "Plaits"), Ok(Plan::Link(Link::Notes { from: "Marbles".into(), to: "Plaits".into() })));
-        assert_eq!(plan(&b, 0, "Plaits", "Clouds"), Ok(Plan::Link(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 })));
+        assert_eq!(plan(&b, 0, "Plaits", "Clouds"), Ok(Plan::Link(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 })));
         assert!(plan(&b, 0, "Marbles", "Clouds").unwrap_err().contains("makes no audio"));
         // A target with two audio inputs asks which one; the choice becomes the cable's port.
         let mut b2 = book();
@@ -1647,7 +1727,7 @@ mod plan_tests {
             Ok(Plan::Inputs { src, dst, names }) => { assert_eq!((src.as_str(), dst.as_str()), ("Plaits", "Warps")); assert_eq!(names, vec!["Carrier".to_string(), "Modulator".to_string()]); }
             other => panic!("{other:?}"),
         }
-        assert_eq!(plan(&b2, 0, "Plaits", "Clouds"), Ok(Plan::Link(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 })), "one input: no question");
+        assert_eq!(plan(&b2, 0, "Plaits", "Clouds"), Ok(Plan::Link(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 })), "one input: no question");
         assert!(plan(&b, 1, "Marbles", "Clouds").unwrap_err().contains("takes no notes"));
     }
     #[test]
@@ -1900,7 +1980,7 @@ mod view_tests {
         let mut p = Patch::new("t");
         p.add_at("A", 0.0, 0.0);
         p.add_at("B", 300.0, 0.0);
-        p.links.push(Link::Audio { from: "A".into(), to: "B".into(), port: 0 });
+        p.links.push(Link::Audio { from: "A".into(), to: "B".into(), port: 0, out: 0 });
         let c = &cables(&p)[0];
         let v = View { x: -10.0, y: -10.0, z: 0.5 };
         let s = c.on_screen(&v);
@@ -2035,7 +2115,7 @@ mod bundle_tests {
         p.add_at("B", 400.0, 0.0);
         p.add_at("C", 400.0, 300.0);
         p.links.push(Link::Notes { from: "A".into(), to: "B".into() });
-        p.links.push(Link::Audio { from: "A".into(), to: "B".into(), port: 0 });
+        p.links.push(Link::Audio { from: "A".into(), to: "B".into(), port: 0, out: 0 });
         p.links.push(mod_link("A: X1", "B: Pitch"));
         p.links.push(mod_link("A: Y", "B: Cutoff"));
         p.links.push(mod_link("A: X1", "C: Pitch"));
@@ -2062,6 +2142,34 @@ mod bundle_tests {
         // Only handles are hit-test targets.
         let sc = scene(&p, &HashMap::new(), &b);
         assert_eq!(sc.cables.len(), 2, "one tappable handle per pair");
+    }
+
+    #[test]
+    fn note_audio_and_mod_strands_of_one_pair_run_together_through_the_handle() {
+        let p = three_ways();
+        let b = bundle(cables(&p));
+        let ab: Vec<_> = b.iter().filter(|c| c.from == "A" && c.to == "B").collect();
+        // They start and end on their own ports (different rows) ...
+        let ys: Vec<f32> = ab.iter().map(|c| c.ends[1]).collect();
+        assert!(ys.iter().any(|y| (y - ys[0]).abs() > 1.0), "the three kinds leave different rows: {ys:?}");
+        // ... but every one of them passes through the one handle point.
+        let h = ab.iter().find(|c| c.handle).unwrap().mid;
+        for c in &ab {
+            let on = point_on_cy(c.ends, c.cy, 0.5, 1.0);
+            assert!((on.0 - h.0).abs() < 0.5 && (on.1 - h.1).abs() < 0.5, "{:?} runs through the handle {h:?}, not {on:?}", c.kind);
+            assert!((c.mid.1 - h.1).abs() < 1e-3, "all strands agree on the handle");
+        }
+        // The same holds drawn at another zoom / pan.
+        let v = View { x: 30.0, y: -10.0, z: 1.7 };
+        let sc: Vec<CableView> = ab.iter().map(|c| c.on_screen(&v)).collect();
+        let h2 = sc.iter().find(|c| c.handle).unwrap().mid;
+        for c in &sc {
+            let on = point_on_cy(c.ends, c.cy, 0.5, v.z);
+            assert!((on.0 - h2.0).abs() < 0.5 && (on.1 - h2.1).abs() < 0.5, "on screen: {on:?} vs {h2:?}");
+        }
+        // A lone strand is untouched: level at both ends.
+        let ac = b.iter().find(|c| c.to == "C").unwrap();
+        assert_eq!(ac.cy, [ac.ends[1], ac.ends[3]]);
     }
 
     #[test]
@@ -2644,5 +2752,24 @@ mod page_layout_tests {
                 for s in &p.slots { assert!((s.y - y).abs() < 0.01 && s.h > 0.0, "{}: lines stack without a gap", m.id); y = s.y + s.h; }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod cv_law_tests {
+    use super::*;
+
+    #[test]
+    fn a_dial_adds_unless_its_manifest_says_the_cv_scales_it() {
+        let mut p = Ports::default();
+        p.kinds.insert("Amp: Level".into(), "scale".into());
+        assert!(p.is_scale_port("Amp: Level") && !p.is_gate_port("Amp: Level"));
+        // Undeclared: the CV adds to where the dial was set.
+        assert!((p.effective("Amp: Cutoff", 0.4, 0.25) - 0.65).abs() < 1e-6);
+        assert!((p.effective("Amp: Cutoff", 0.4, -0.7) - 0.0).abs() < 1e-6);
+        // Declared: the CV scales it (1 + cv), and a dial at rest stays at rest.
+        assert!((p.effective("Amp: Level", 0.4, 0.25) - 0.5).abs() < 1e-6);
+        assert!(p.effective("Amp: Level", 0.0, 1.0).abs() < 1e-6);
+        assert!((p.effective("Amp: Level", 0.8, 1.0) - 1.0).abs() < 1e-6);
     }
 }

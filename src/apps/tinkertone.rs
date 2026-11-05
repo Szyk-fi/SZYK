@@ -1953,7 +1953,15 @@ impl App for TinkertoneApp {
     }
 
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
-        crate::app::play_kit::shapes_of_ranged(self, &self.slint_rows(), ROW_RANGES)
+        let rows = self.slint_rows();
+        let mut shapes = crate::app::play_kit::shapes_of_ranged(self, &rows, ROW_RANGES);
+        // The tone a preset key holds is a pick from the tone list.
+        for (shape, (label, _, group)) in shapes.iter_mut().zip(&rows) {
+            if !*group && label.trim() == "Preset Holds" {
+                *shape = crate::app::RowShape::choice(self.shared.tone(), TONES.len());
+            }
+        }
+        shapes
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()

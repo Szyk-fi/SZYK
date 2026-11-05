@@ -94,25 +94,32 @@ button is on SESSION), UNDO, REDO, STOP ALL.
 | View | Pads (layers by F2) | D-pad | Touch |
 |---|---|---|---|
 | SESSION | CLIPS: the 4x4 window launches/stops/records clips. SCENES: 4 scene launches, 4 track stops, play, stop all, rec, ovr, page. PLAY: notes into the selected note track | arrows move the cursor; the window follows by pages; SELECT launches | tap a clip to launch, stop, or (armed empty slot) record; scene arrows; STOP row; EDIT, NEW, REC, DEL, DUP, STOP, UP, DOWN, T1-4/T5-8, CNT-IN |
-| CLIP (notes) | STEPS: 16 pads toggle 16th steps at the pitch cursor on the current page. PLAY: notes | up/down pitch, left/right page, SELECT launch | tap an empty cell to add a note, tap a note to select, drag to move (pitch and time), tap the selected note to remove; stepper rows for LEN, NOTE length, VEL; QUANTIZE, DOUBLE, HALVE, transpose -12/-1/+1/+12, CLR NOTES, LOOP, clip quantize, LAUNCH, DUP, DELETE, EXPORT .MID; UP/DOWN/</> scroll; BOUNCE; AUTO lane strip (drag across it to cut points) |
+| CLIP (notes) | STEPS: 16 pads toggle 16th steps at the pitch cursor on the current page. PLAY: notes. DEVICE: pick dial / step it / PLAYS INTO / AUTO REC. AUTO: REC, lane, CLEAR, six presets, SNAP, ZOOM, ADD, SHAPE, DELETE | up/down pitch, left/right page, SELECT launch | tap an empty cell to add a note, tap a note to select, drag to move (pitch and time), tap the selected note to remove; stepper rows for LEN, NOTE length, VEL; QUANTIZE, DOUBLE, HALVE, transpose -12/-1/+1/+12, CLR NOTES, LOOP, clip quantize, LAUNCH, DUP, DELETE, EXPORT .MID; UP/DOWN/</> scroll; BOUNCE; pages EDIT / DEVICE / AUTO; velocity lane under the roll |
 | CLIP (audio) | trim start/end, gain, reverse, warp, length, loop, clip quantize, launch, dup, export, delete | up/down gain, left/right trim end | drag the waveform handles; GAIN, REVERSE, WARP, S-/S+/E-/E+ trim, LEN, LOOP, etc. |
 | MIXER | pads 1-8 pick a track; pads 9-16 arm / mute / solo / monitor by layer | up/down pick a control (volume, pan, send A, send B), left/right change it, SELECT arms | per track ARM, MON, M, S, send A, send B, pan, fader and meter; selected track: KIND, NAME (on-screen keyboard, 12 characters), input source, PLAYS INTO, colour, REC bars; reverb, delay and master levels |
 | ARRANGE | record, play, loop, start, set loop, place clip, split, dup, del, nudge bar -/+, zoom -/+, scroll -/+, undo, redo | left/right cursor by bar, up/down track, SELECT play/stop | tap or drag a clip to select/move it (snaps to bars), drag the ruler to set the loop region, RECORD, PLAY ARR, LOOP, ZM, scroll, PLACE CLIP, SPLIT, DUP, DEL, BAR < / > |
 | FILE | save, save as new, load, new, mixdown, stems, clip wav, clip mid, undo, redo | up/down choose a project, SELECT loads | the same as buttons; list scroll. LOAD and NEW with unsaved clips ask for a second tap (the status line says so) |
 
-The stick and the depth sensors are dials while AUTO is on (see below).
+The stick and the depth sensors are dials while automation recording is armed (see below).
 
-## Automation
+## Clip device and automation
 
-AUTO (Clip view) arms recording. While a clip plays, moving the selected
-track's volume, pan, send A or send B (by touch or the stick, with the
-parameter picked by the stepper beside AUTO) records a lane into that clip,
-positioned by the clip's phase. Mod 1 and 2 record the left and right depth
-sensors, Mod 3 and 4 the stick X and Y. Lanes play back every loop and
-override the fader while the clip plays. Mod lanes are published on the ModBus
-as `Studio: Auto 1-4`, so any dial can take them. CLEAR removes the lane. To edit one: drag across the lane strip under the editor
-to cut the points under the drag (a tap cuts the point or two under the finger);
-an emptied lane disappears. Each cut is one undo step.
+A clip has an optional `device` (an instrument's name): note clips play into it instead of their track's
+Plays-into. The engine resolves the name to a note-bus slot when the clip is sent (`ClipRt::route`, re-resolved when
+instruments come and go) and writes the notes into that inbox directly, so the Studio Tn tap mirror is not fed for such
+clips. The CLIP view's DEVICE page lists the instrument's published rows (`instrument_settings`/`instrument_shapes`).
+
+`Clip.auto` holds lanes: `AutoLane { param, dev, points: [(beat, value)], curves: [Linear|Hold|Smooth] }`. `param` is a
+built-in (volume, pan, sends, Mod 1-4) or `Dev`, in which case `dev` is the label of an instrument dial and the values are
+the dial's 0..1 place on its range. The engine evaluates every lane per block by clip phase (no allocation); built-in
+lanes override the fader/pan/send or publish a Mod value, dial lanes publish `Link::dev_val`. The UI thread steers the
+instrument closed-loop: the note bus only takes "step dial i by n clicks", so `device.rs` learns each dial's click size from
+the published position, sends clicks, and waits for the answer. Old files (points as plain tuples, no `curves`/`dev`) load as
+linear lanes; on load every lane is clamped (finite, in the clip, in range, sorted, <= 1024 points, <= 32 lanes per clip).
+
+The AUTO page is a breakpoint editor (`ui/lanes.rs`): tap adds, drag moves, tap deletes; snap, per-lane zoom, shapes,
+presets, record (samples collected during one pass, smoothed and thinned by `thin_samples`). Every edit is an undo step
+(a drag is one). The velocity lane under the roll edits note velocity (`G::Vel`).
 
 ## Projects, autosave, export
 
@@ -173,8 +180,10 @@ Not covered, said plainly:
 - Time signatures are 2-7 over 4 and 2-12 over 8 (tap the middle of the signature
   stepper to flip 4 / 8). The metronome clicks every quarter note and accents the
   bar line, so 6/8 has no eighth-note click.
-- Automation editing is cut-only (a range or a point); there is no point-by-point
-  drawing or moving.
+- A dial lane steers by clicks, so it lags a very fast sweep and cannot set a dial to an exact value; a dial that is
+  at its end or read-only is left alone for a while.
+- A clip with its own instrument does not feed the Studio Tn tap (the Studio's own recorder/monitor of that track).
+- The picture in the CLIP header is the app's manifest `icon`; an app without one shows its initial.
 - Arrangement: no copy between tracks by drag, no zoom by pinch, clips snap to
   bars (a bar being the signature's).
 

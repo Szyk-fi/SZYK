@@ -26,3 +26,6 @@ mod_outputs = [
     "Ripples: LP3",
     "Ripples: LP4",
 ]
+
+[port_kinds]
+"Mixer: Ripples Level" = "scale"

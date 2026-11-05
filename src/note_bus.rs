@@ -472,6 +472,18 @@ impl NoteBus {
     /// the source has voices of its own), `NONE`, then every instrument
     /// except the source's own app.
     pub fn step_route(&self, current: usize, dir: i32, self_owner: &str, has_internal: bool) -> usize {
+        let choices = self.route_choices(self_owner, has_internal);
+        let pos = choices.iter().position(|c| *c == current).unwrap_or(0) as i32;
+        choices[(pos + dir.signum()).rem_euclid(choices.len() as i32) as usize]
+    }
+
+    /// Where `current` sits in the routes `step_route` steps through, and how many there are (for the row's segments).
+    pub fn route_position(&self, current: usize, self_owner: &str, has_internal: bool) -> (usize, usize) {
+        let choices = self.route_choices(self_owner, has_internal);
+        (choices.iter().position(|c| *c == current).unwrap_or(0), choices.len())
+    }
+
+    fn route_choices(&self, self_owner: &str, has_internal: bool) -> Vec<usize> {
         let mut choices = Vec::new();
         if has_internal {
             choices.push(INTERNAL);
@@ -482,8 +494,7 @@ impl NoteBus {
                 choices.push(i);
             }
         }
-        let pos = choices.iter().position(|c| *c == current).unwrap_or(0) as i32;
-        choices[(pos + dir.signum()).rem_euclid(choices.len() as i32) as usize]
+        choices
     }
 }
 
@@ -662,7 +673,12 @@ impl NoteRoute {
     /// `shapes()` with the row label each setting is listed under ("  Cutoff"), in the order listed.
     pub fn labelled_shapes(&self) -> Vec<(String, crate::app::RowShape)> {
         let shapes = self.shapes();
-        self.settings().into_iter().zip(shapes).map(|(s, shape)| (format!("  {}", s.label), shape)).collect()
+        // The "Plays" row itself is a pick from the routes `step` goes through (a row that is not listed is skipped by the readers).
+        let plays = self.bus.as_ref().map(|b| {
+            let (at, of) = b.route_position(self.route(), &self.owner, self.has_internal);
+            ("Plays".to_string(), crate::app::RowShape::choice(at, of))
+        });
+        plays.into_iter().chain(self.settings().into_iter().zip(shapes).map(|(s, shape)| (format!("  {}", s.label), shape))).collect()
     }
 
     /// Steps setting `index` of `settings()` by `delta`.

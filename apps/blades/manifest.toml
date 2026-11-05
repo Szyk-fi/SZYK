@@ -43,3 +43,6 @@ mod_outputs = [
     "Blades: Out 2",
     "Blades: Main",
 ]
+
+[port_kinds]
+"Mixer: Blades Level" = "scale"

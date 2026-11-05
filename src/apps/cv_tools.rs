@@ -1785,5 +1785,6 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::Ap
 const ROW_RANGES: &[crate::app::Range] = &[
     crate::app::Range::new("BPM", 20.0, 300.0, 0.0),
     crate::app::Range::new("Lanes", 1.0, 256.0, 0.0),
+    crate::app::Range::pick("Polarity", &POLARITY_NAMES),
     crate::app::Range::pick("Clock Mod", &["/8", "/4", "/2", "x1", "x2", "x3", "x4", "x8", "x16"]),
 ];

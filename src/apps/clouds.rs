@@ -55,11 +55,18 @@ const MAX_INPUTS: usize = 128;
 const PLAYBACK_MODE_NAMES: [&str; 4] = ["Granular", "Stretch", "Looping Delay", "Spectral"];
 /// Clouds Parasite (Matthias Puech) keeps those four and adds Oliverb and Resonestor.
 const PARASITE_MODE_NAMES: [&str; 6] = ["Granular", "Stretch", "Looping Delay", "Spectral", "Oliverb", "Resonestor"];
+/// Julius Kammerl's Clouds (2017) has Spectral Cloud as its fourth mode and adds a beat-repeat (the stock Spectral is a different
+/// processor, so the names are the firmware's own).
+const KAMMERL_MODE_NAMES: [&str; 5] = ["Granular", "Stretch", "Looping Delay", "Spectral Cloud", "Beat Repeat"];
 /// The firmwares this app can run (see `clouds_ffi::FIRMWARES`).
-const FIRMWARE_NAMES: [&str; 2] = crate::clouds_ffi::FIRMWARES;
+const FIRMWARE_NAMES: [&str; 3] = crate::clouds_ffi::FIRMWARES;
 
 fn mode_names(firmware: u32) -> &'static [&'static str] {
-    if firmware == 1 { &PARASITE_MODE_NAMES } else { &PLAYBACK_MODE_NAMES }
+    match firmware {
+        1 => &PARASITE_MODE_NAMES,
+        2 => &KAMMERL_MODE_NAMES,
+        _ => &PLAYBACK_MODE_NAMES,
+    }
 }
 const MONITOR_LEN: usize = 150;
 
@@ -1013,13 +1020,13 @@ mod tests {
     #[test]
     fn the_firmware_row_lists_stock_and_parasite_and_is_saved_with_the_patch() {
         let mut app = new_app();
-        assert_eq!(firmware_row(&app), Some(("Stock".to_string(), crate::app::RowShape::Choice(0, 2))), "a Firmware row in the menu");
+        assert_eq!(firmware_row(&app), Some(("Stock".to_string(), crate::app::RowShape::Choice(0, 3))), "a Firmware row in the menu");
         app.edit(Selection::Firmware, 1);
-        assert_eq!(firmware_row(&app), Some(("Parasite".to_string(), crate::app::RowShape::Choice(1, 2))));
+        assert_eq!(firmware_row(&app), Some(("Parasite".to_string(), crate::app::RowShape::Choice(1, 3))));
         app.edit(Selection::PlaybackMode, -1); // from Granular back round to the last mode
         assert_eq!(app.leaf_value(Selection::PlaybackMode), "Resonestor");
         let saved = app.instance_params();
-        assert!(saved.iter().any(|p| p.label == "Firmware" && p.norm == Some(1.0)), "the firmware is a saved parameter");
+        assert!(saved.iter().any(|p| p.label == "Firmware" && p.norm == Some(0.5)), "the firmware is a saved parameter");
         let mut copy = new_app();
         copy.restore_params(&saved);
         assert_eq!(copy.leaf_value(Selection::Firmware), "Parasite");
@@ -1076,6 +1083,40 @@ mod tests {
 
     fn energy(v: &[f32]) -> f32 {
         v.iter().map(|x| x * x).sum::<f32>() / v.len().max(1) as f32
+    }
+
+    #[test]
+    fn kammerl_runs_its_own_engine_and_has_a_beat_repeat() {
+        let play = |fw: u32, mode: u32| {
+            let (_app, mut p, src) = tone_rig(|a| {
+                a.params.firmware.store(fw, Ordering::Relaxed);
+                a.params.playback_mode.store(mode, Ordering::Relaxed);
+                a.params.trigger.store(true, Ordering::Relaxed);
+            });
+            let mut out = Vec::new();
+            run_blocks(&mut p, &src, 0, 120, &mut out);
+            out
+        };
+        let kam = play(2, 0);
+        assert!(energy(&kam[20_000..]) > 1e-5, "Kammerl's granular sounds ({})", energy(&kam[20_000..]));
+        let beat = play(2, 4);
+        assert!(beat.iter().all(|v| v.is_finite()), "beat repeat is finite");
+        assert!(energy(&beat[20_000..]) > 1e-6, "beat repeat sounds ({})", energy(&beat[20_000..]));
+        let diff: f32 = beat.iter().zip(&kam).map(|(a, b)| (a - b) * (a - b)).sum::<f32>() / beat.len() as f32;
+        assert!(diff > 1e-6, "beat repeat is not the granular mode (diff energy {diff})");
+        let spectral = play(2, 3);
+        assert!(spectral.iter().all(|v| v.is_finite()) && energy(&spectral[20_000..]) > 1e-7, "spectral cloud sounds");
+    }
+
+    #[test]
+    fn beat_repeat_and_spectral_cloud_exist_only_on_kammerl() {
+        let mut app = new_app();
+        app.edit(Selection::Firmware, -1); // wraps to the last firmware
+        assert_eq!(app.leaf_value(Selection::Firmware), "Kammerl");
+        for _ in 0..4 { app.edit(Selection::PlaybackMode, 1); }
+        assert_eq!(app.leaf_value(Selection::PlaybackMode), "Beat Repeat");
+        app.edit(Selection::PlaybackMode, 1);
+        assert_eq!(app.leaf_value(Selection::PlaybackMode), "Granular", "five modes, then wraps");
     }
 
     #[test]

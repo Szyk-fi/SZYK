@@ -974,7 +974,16 @@ impl App for TuringMachineApp {
     }
 
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
-        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+        let rows = self.slint_rows();
+        let mut shapes = crate::app::play_kit::shapes_of(self, &rows);
+        // The note scale is a pick from the shared scale list.
+        for (shape, (label, _, group)) in shapes.iter_mut().zip(&rows) {
+            if !*group && label.trim() == "Note scale" {
+                let n = SCALE_TYPES.len();
+                *shape = crate::app::RowShape::choice(self.params.note_scale.load(Ordering::Relaxed) % n, n);
+            }
+        }
+        shapes
     }
     fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
         let rows: Vec<(String, String, bool)> = self.instrument_settings().into_iter().map(|x| (x.label, x.value, false)).collect();

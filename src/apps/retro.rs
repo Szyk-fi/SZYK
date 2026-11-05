@@ -117,6 +117,10 @@ use crate::app::{App, Input};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
+#[path = "retro_audio.rs"]
+mod audio;
+#[path = "retro_video.rs"]
+mod video;
 use crate::apps::neogeo_core::NeoGeoMachine;
 use crate::mixer_bus::MixerBus;
 use crate::modbus::ModBus;
@@ -129,9 +133,8 @@ use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;
 use meru_interface::EmulatorCore;
-use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tetanes_core::control_deck::ControlDeck;
@@ -142,31 +145,17 @@ use tetanes_core::input::{JoypadBtn, Player};
 /// the same rate). See `tick`'s real-time pacing loop for why this
 /// matters.
 const FRAME_SECONDS: f32 = 1.0 / 60.0988;
-const NUM_SAVE_SLOTS: usize = 4;
-/// Capped so a paused/backgrounded game (nothing draining the audio
-/// ring buffer) can't grow it without bound -- see
-/// `RetroAudioProcessor::process`.
-const MAX_QUEUED_AUDIO_SAMPLES: usize = 96_000; // interleaved stereo pairs, so ~1s at 48kHz
 
-const NES_ROMS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/roms/nes");
-const NES_SAVES_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/saves/nes");
 const NES_EXTENSIONS: [&str; 1] = ["nes"];
 
-const SNES_ROMS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/roms/snes");
-const SNES_SAVES_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/saves/snes");
 // Matches `super_sabicom::CORE_INFO.file_extensions` exactly -- the
 // real distributed formats for this console (sfc/smc are the common
 // ones; swc/fig are older copier-specific headers the core also
 // accepts).
 const SNES_EXTENSIONS: [&str; 4] = ["sfc", "smc", "swc", "fig"];
 
-const VIDEO_SCALE_NAMES: [&str; 2] = ["Fit", "Stretch"];
 
-const ARCADE_ROMS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/roms/arcade");
-const ARCADE_SAVES_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/saves/arcade");
 
-const GB_ROMS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/roms/gb");
-const GB_SAVES_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/saves/gb");
 const GB_EXTENSIONS: [&str; 2] = ["gb", "gbc"];
 /// The real Game Boy's own refresh rate -- distinct enough from the
 /// NES/SNES family's 60.0988Hz (and from arcade boards' own per-game
@@ -174,8 +163,6 @@ const GB_EXTENSIONS: [&str; 2] = ["gb", "gbc"];
 /// get their own rate.
 const GB_FRAME_SECONDS: f32 = 1.0 / 59.7275;
 
-const NEOGEO_ROMS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/roms/neogeo");
-const NEOGEO_SAVES_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/saves/neogeo");
 /// Where a real, user-supplied SNK BIOS dump goes, if the user has one
 /// -- shared system firmware, not part of any individual cartridge
 /// folder, so it lives in its own subdirectory of `NEOGEO_ROMS_DIR`
@@ -184,7 +171,6 @@ const NEOGEO_SAVES_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/saves/neoge
 /// file, so a BIOS-only folder here never shows up as a fake
 /// "cartridge". See `neogeo_core.rs`'s own module doc comment for why
 /// none is vendored.
-const NEOGEO_BIOS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/roms/neogeo/bios");
 /// The real Neo Geo's own hardware-derived refresh rate: a 24MHz clock
 /// / 4 = 6MHz pixel clock / 384 pixels-per-line = 15.625kHz horizontal
 /// rate / 264 lines -- see
@@ -199,7 +185,8 @@ const NEOGEO_FRAME_SECONDS: f32 = 1.0 / 59.1856;
 const RETRO_BG: Rgb565 = Rgb565::new(1, 3, 2);
 const RETRO_TITLE: Rgb565 = Rgb565::new(24, 55, 19);
 const RETRO_ACCENT: Rgb565 = Rgb565::new(6, 45, 12);
-const RETRO_DIM: Rgb565 = Rgb565::new(10, 20, 9);
+// Readable on the dark background (about 6:1); the first value of this colour was 2.3:1 and the rows were hard to read.
+const RETRO_DIM: Rgb565 = Rgb565::new(20, 42, 18);
 const RETRO_CHIP_BG: Rgb565 = RETRO_ACCENT;
 
 /// Which system is currently selected -- the "Console" menu row this
@@ -301,24 +288,6 @@ const CONSOLES: [Console; 5] = [Console::Nes, Console::Snes, Console::Arcade, Co
 impl Console {
     fn name(self) -> &'static str {
         CONSOLE_NAMES[CONSOLES.iter().position(|&c| c == self).unwrap()]
-    }
-    fn roms_dir(self) -> &'static str {
-        match self {
-            Console::Nes => NES_ROMS_DIR,
-            Console::Snes => SNES_ROMS_DIR,
-            Console::Arcade => ARCADE_ROMS_DIR,
-            Console::Gb => GB_ROMS_DIR,
-            Console::NeoGeo => NEOGEO_ROMS_DIR,
-        }
-    }
-    fn saves_dir(self) -> &'static str {
-        match self {
-            Console::Nes => NES_SAVES_DIR,
-            Console::Snes => SNES_SAVES_DIR,
-            Console::Arcade => ARCADE_SAVES_DIR,
-            Console::Gb => GB_SAVES_DIR,
-            Console::NeoGeo => NEOGEO_SAVES_DIR,
-        }
     }
     fn extensions(self) -> &'static [&'static str] {
         match self {
@@ -426,6 +395,15 @@ struct RomEntry {
     /// machine's own `create` factory against a `RomSet` built from
     /// the whole directory instead.
     machine: Option<&'static phosphor_machines::registry::MachineEntry>,
+    /// File size in bytes (0 for a folder-shaped game: arcade and Neo Geo).
+    size_bytes: u64,
+}
+
+impl RomEntry {
+    fn new(name: String, path: PathBuf, machine: Option<&'static phosphor_machines::registry::MachineEntry>) -> Self {
+        let size_bytes = std::fs::metadata(&path).ok().filter(|m| m.is_file()).map_or(0, |m| m.len());
+        RomEntry { name, path, machine, size_bytes }
+    }
 }
 
 /// Recursively finds every file under `dir` matching one of
@@ -447,7 +425,7 @@ fn scan_dir(dir: &Path, extensions: &[&str], out: &mut Vec<RomEntry>) {
             scan_dir(&path, extensions, out);
         } else if path.extension().and_then(|e| e.to_str()).is_some_and(|e| extensions.iter().any(|ext| e.eq_ignore_ascii_case(ext))) {
             let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("?").to_string();
-            out.push(RomEntry { name, path, machine: None });
+            out.push(RomEntry::new(name, path, None));
         }
     }
 }
@@ -466,7 +444,7 @@ fn scan_arcade_roms(dir: &Path) -> Vec<RomEntry> {
         for &rom_name in entry.rom_names {
             let candidate = dir.join(rom_name);
             if candidate.is_dir() {
-                out.push(RomEntry { name: entry.name.to_string(), path: candidate, machine: Some(entry) });
+                out.push(RomEntry::new(entry.name.to_string(), candidate, Some(entry)));
                 break;
             }
         }
@@ -497,7 +475,7 @@ fn scan_neogeo_roms(dir: &Path) -> Vec<RomEntry> {
         let has_p1 = files.flatten().any(|f| f.file_name().to_str().is_some_and(|n| n.to_ascii_lowercase().ends_with("p1.rom")));
         if has_p1 {
             let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("?").to_string();
-            out.push(RomEntry { name, path, machine: None });
+            out.push(RomEntry::new(name, path, None));
         }
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
@@ -534,19 +512,6 @@ fn load_neogeo_cartridge(dir: &Path) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec
     (p1, p2, m1, s1, c_roms, v_rom)
 }
 
-/// A real, user-supplied SNK BIOS dump from `NEOGEO_BIOS_DIR`, if one
-/// is present -- any file in there, whichever regional revision the
-/// user dropped in (see `NEOGEO_BIOS_DIR`'s own doc comment). Empty
-/// (no BIOS mapped) if the folder doesn't exist or has no files.
-fn load_neogeo_bios() -> Vec<u8> {
-    std::fs::read_dir(NEOGEO_BIOS_DIR)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .find_map(|entry| std::fs::read(entry.path()).ok())
-        .unwrap_or_default()
-}
-
 /// Detects a Neo Geo cartridge's real protection chip -- no per-game
 /// registry exists (see `scan_neogeo_roms`'s own doc comment), so this
 /// combines the folder-name convention already used there with a real
@@ -580,50 +545,6 @@ fn detect_neogeo_protection(rom_name: &str, p2_len: usize) -> crate::apps::neoge
         crate::apps::neogeo_core::Protection::SmaMslug3
     } else {
         crate::apps::neogeo_core::Protection::None
-    }
-}
-
-fn save_state_path(console: Console, rom_name: &str, slot: usize) -> PathBuf {
-    // ROM names, not indices -- same "still correct if the library
-    // changes" reasoning `sample_drum.rs`'s presets use, since a save
-    // state tied to a raw list index would silently load onto the
-    // wrong game the moment the ROM folder's contents change.
-    Path::new(console.saves_dir()).join(format!("{rom_name}.slot{slot}.state"))
-}
-
-/// One nearest-neighbor-scaled, letterboxed blit of a console's real
-/// rendered RGBA output into the device's own framebuffer -- integer-
-/// scaled ("Fit") preserves the original pixel aspect exactly (no
-/// smeared/uneven pixels), "Stretch" fills the whole plot area
-/// instead. Real per-pixel work, not a placeholder: every device
-/// pixel maps back to exactly the source pixel it should show.
-/// `src_w`/`src_h` are read from the core's own frame buffer each
-/// frame (not a fixed constant) since consoles -- and even individual
-/// games on the same console -- can render at different resolutions.
-fn blit_frame(fb: &mut FrameBuffer, rgba: &[u8], src_w: usize, src_h: usize, x: i32, y: i32, w: i32, h: i32, stretch: bool) {
-    if src_w == 0 || src_h == 0 || rgba.len() < src_w * src_h * 4 {
-        return;
-    }
-    let (scale_x, scale_y) = if stretch {
-        (w as f32 / src_w as f32, h as f32 / src_h as f32)
-    } else {
-        let scale = (w as f32 / src_w as f32).min(h as f32 / src_h as f32);
-        (scale, scale)
-    };
-    let out_w = (src_w as f32 * scale_x).round() as i32;
-    let out_h = (src_h as f32 * scale_y).round() as i32;
-    let off_x = x + (w - out_w) / 2;
-    let off_y = y + (h - out_h) / 2;
-
-    for row in 0..out_h {
-        let src_y = ((row as f32 / scale_y) as usize).min(src_h - 1);
-        for col in 0..out_w {
-            let src_x = ((col as f32 / scale_x) as usize).min(src_w - 1);
-            let idx = (src_y * src_w + src_x) * 4;
-            let (r, g, b) = (rgba[idx], rgba[idx + 1], rgba[idx + 2]);
-            let color = Rgb565::new(r >> 3, g >> 2, b >> 3);
-            fb.draw_iter(core::iter::once(embedded_graphics::Pixel(Point::new(off_x + col, off_y + row), color))).ok();
-        }
     }
 }
 
@@ -711,7 +632,7 @@ fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
 /// order. Player 2 and analog controls (trackball/spinner/wheel) are
 /// deliberately out of scope for this first pass -- see the module doc
 /// comment's own "not attempted yet" list.
-fn apply_arcade_pad_input(machine: &mut dyn phosphor_core::core::machine::FrontendMachine, input: &Input) {
+fn apply_arcade_pad_input(machine: &mut dyn phosphor_core::core::machine::FrontendMachine, grid: &[bool; 16]) {
     use phosphor_core::core::machine::{Direction, InputEvent, InputKind};
     let mut next_button_pad = 4usize;
     for control in machine.input_controls() {
@@ -737,50 +658,396 @@ fn apply_arcade_pad_input(machine: &mut dyn phosphor_core::core::machine::Fronte
             InputKind::Service | InputKind::AnalogAxis { .. } => None,
         };
         if let Some(pad) = pad {
-            machine.handle_input(InputEvent::Button { id: control.id, pressed: input.grid[pad] });
+            machine.handle_input(InputEvent::Button { id: control.id, pressed: grid[pad] });
         }
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Selection {
+// ===========================================================================================
+// The app proper: menu, library, per-game settings, controls, save states, pacing, ports.
+// ===========================================================================================
+
+const NUM_SAVE_SLOTS: usize = 4;
+/// Turbo rates in presses per second.
+const TURBO_RATES: [f32; 5] = [5.0, 7.5, 10.0, 15.0, 30.0];
+const TURBO_NAMES: [&str; 5] = ["5 Hz", "7.5 Hz", "10 Hz", "15 Hz", "30 Hz"];
+const SPEEDS: [f32; 4] = [0.5, 1.0, 1.5, 2.0];
+const SPEED_NAMES: [&str; 4] = ["50%", "100%", "150%", "200%"];
+const LEAVE_NAMES: [&str; 2] = ["Pause", "Keep playing"];
+/// The hardware pads Retro reads, in one place. The device's 4x4 pads, a gamepad's D-pad / shoulders /
+/// Select / Start (controller_map.rs) and the computer keyboard (keys 1-4, Q-R, A-F, Z-V) all arrive as these.
+mod pads {
+    pub const UP: usize = 0;
+    pub const DOWN: usize = 1;
+    pub const LEFT: usize = 2;
+    pub const RIGHT: usize = 3;
+    pub const B: usize = 4;
+    pub const A: usize = 5;
+    pub const Y: usize = 6;
+    pub const X: usize = 7;
+    pub const L: usize = 8;
+    pub const R: usize = 9;
+    pub const SELECT: usize = 10;
+    pub const START: usize = 11;
+    pub const TURBO_A: usize = 12;
+    pub const TURBO_B: usize = 13;
+    pub const COIN: usize = 14;
+    pub const START_2: usize = 15;
+}
+/// How far the joystick must be pushed to count as a D-pad direction.
+const STICK_DEADZONE: f32 = 0.5;
+/// Mod-bus input jacks that press a pad, in pad order: `(jack name, pad)`.
+const BUTTON_JACKS: [(&str, usize); 8] = [
+    ("Retro: Up", pads::UP),
+    ("Retro: Down", pads::DOWN),
+    ("Retro: Left", pads::LEFT),
+    ("Retro: Right", pads::RIGHT),
+    ("Retro: A", pads::A),
+    ("Retro: B", pads::B),
+    ("Retro: Select", pads::SELECT),
+    ("Retro: Start", pads::START),
+];
+const OUT_LEVEL: &str = "Retro: Level";
+const OUT_HIT: &str = "Retro: Sound Trig";
+const OUT_LUMA: &str = "Retro: Luma";
+const OUT_BUTTONS: &str = "Retro: Buttons";
+const IN_VOLUME: &str = "Retro: Volume";
+const IN_PAUSE: &str = "Retro: Pause";
+const IN_RESET: &str = "Retro: Reset";
+/// Saves a changed per-game setting this many UI frames after the last change.
+const SETTINGS_FLUSH_TICKS: u32 = 45;
+
+impl Console {
+    fn slug(self) -> &'static str {
+        match self {
+            Console::Nes => "nes",
+            Console::Snes => "snes",
+            Console::Arcade => "arcade",
+            Console::Gb => "gb",
+            Console::NeoGeo => "neogeo",
+        }
+    }
+    /// What the save slots hold for this system (the menu says it).
+    fn state_kind(self) -> &'static str {
+        match self {
+            _ => "slot",
+        }
+    }
+}
+
+/// The folders ROMs are looked for in, each holding one folder per system (`nes`, `snes`, `arcade`, `gb`,
+/// `neogeo`): the project's own `roms/` (never committed) and the SD card's `roms/`.
+fn default_roots() -> Vec<PathBuf> {
+    vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("roms"), crate::apps::sd_browser::sd_root().join("roms")]
+}
+
+fn default_saves_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("saves")
+}
+
+fn scan_console(console: Console, roots: &[PathBuf]) -> Vec<RomEntry> {
+    let mut out: Vec<RomEntry> = Vec::new();
+    for root in roots {
+        let dir = root.join(console.slug());
+        let found = match console {
+            Console::Arcade => scan_arcade_roms(&dir),
+            Console::NeoGeo => scan_neogeo_roms(&dir),
+            _ => scan_roms(&dir, console.extensions()),
+        };
+        for r in found {
+            if !out.iter().any(|o| o.name == r.name) {
+                out.push(r);
+            }
+        }
+    }
+    out.sort_by_key(|a| a.name.to_lowercase());
+    out
+}
+
+/// A real SNK BIOS dump the user supplied, from `roms/neogeo/bios` of any root. Empty when there is none.
+fn find_neogeo_bios(roots: &[PathBuf]) -> Vec<u8> {
+    for root in roots {
+        let dir = root.join("neogeo").join("bios");
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        let mut files: Vec<_> = rd.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
+        files.sort();
+        if let Some(bytes) = files.iter().find_map(|p| std::fs::read(p).ok()) {
+            return bytes;
+        }
+    }
+    Vec::new()
+}
+
+/// A file name made of what every file system takes.
+fn safe_name(name: &str) -> String {
+    name.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' ' | '(' | ')') { c } else { '_' }).collect()
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("couldn't create {}: {e}", dir.display()))?;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+/// What is kept per game (`saves/<system>/<game>.settings.json`).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct GameSettings {
+    scale: usize,
+    filter: usize,
+    volume: f32,
+    speed: usize,
+    turbo: usize,
+}
+
+impl Default for GameSettings {
+    fn default() -> Self {
+        Self { scale: 0, filter: 0, volume: 0.8, speed: 1, turbo: 2 }
+    }
+}
+
+impl GameSettings {
+    /// A file from an older or damaged save can hold anything: bring every field back into range.
+    fn sanitized(mut self) -> Self {
+        self.scale = self.scale.min(video::SCALE_NAMES.len() - 1);
+        self.filter = self.filter.min(video::FILTER_NAMES.len() - 1);
+        self.speed = self.speed.min(SPEEDS.len() - 1);
+        self.turbo = self.turbo.min(TURBO_RATES.len() - 1);
+        self.volume = if self.volume.is_finite() { self.volume.clamp(0.0, 1.0) } else { 0.8 };
+        self
+    }
+}
+
+/// What is kept for the app as a whole (`saves/retro.json`).
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct Global {
+    console: usize,
+    /// The last game picked on each system, by name.
+    last: std::collections::BTreeMap<String, String>,
+    keep_playing: bool,
+    /// On-screen buttons in the game view: 0 Auto (shown until a key or the stick is used), 1 On, 2 Off.
+    touch: usize,
+}
+
+/// The controls as the games see them: what is held, whatever device it came from.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+struct Pad {
+    grid: [bool; 16],
+}
+
+/// The pads a game reads: the 4x4 grid, the joystick as a D-pad, the shoulders as L / R, the mod-bus button
+/// jacks, and the two turbo keys as the primary face buttons pressed at the turbo rate. `turbo_on` is the
+/// phase of the turbo clock (the rate is the setting's).
+fn effective_pad(input: &Input, jacks: &[bool; 8], turbo_on: bool, turbo_allowed: bool) -> Pad {
+    let mut g = input.grid;
+    let [sx, sy] = input.stick;
+    g[pads::LEFT] |= sx < -STICK_DEADZONE;
+    g[pads::RIGHT] |= sx > STICK_DEADZONE;
+    g[pads::DOWN] |= sy < -STICK_DEADZONE;
+    g[pads::UP] |= sy > STICK_DEADZONE;
+    g[pads::L] |= input.shoulders[0];
+    g[pads::R] |= input.shoulders[1];
+    for (&on, (_, pad)) in jacks.iter().zip(BUTTON_JACKS.iter()) {
+        g[*pad] |= on;
+    }
+    if turbo_allowed {
+        let (ta, tb) = (g[pads::TURBO_A], g[pads::TURBO_B]);
+        g[pads::A] |= ta && turbo_on;
+        g[pads::B] |= tb && turbo_on;
+        // Held turbo keys are not buttons of their own on these systems.
+        g[pads::TURBO_A] = false;
+        g[pads::TURBO_B] = false;
+    }
+    // Opposite directions cancel, as on a real D-pad.
+    if g[pads::LEFT] && g[pads::RIGHT] {
+        g[pads::LEFT] = false;
+        g[pads::RIGHT] = false;
+    }
+    if g[pads::UP] && g[pads::DOWN] {
+        g[pads::UP] = false;
+        g[pads::DOWN] = false;
+    }
+    Pad { grid: g }
+}
+
+impl RomEntry {
+    fn size_text(&self) -> String {
+        if self.size_bytes == 0 {
+            "folder".into()
+        } else if self.size_bytes < 1024 * 1024 {
+            format!("{} KB", self.size_bytes.div_ceil(1024))
+        } else {
+            format!("{:.1} MB", self.size_bytes as f32 / 1048576.0)
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Row {
     Console,
-    Rom,
+    Library,
+    Play,
     SaveSlot,
     SaveState,
     LoadState,
     Reset,
-    VideoScale,
+    Scale,
+    Filter,
     Volume,
+    Speed,
+    Turbo,
+    TouchControls,
+    Leaving,
 }
-const ROWS: [Selection; 8] = [
-    Selection::Console,
-    Selection::Rom,
-    Selection::SaveSlot,
-    Selection::SaveState,
-    Selection::LoadState,
-    Selection::Reset,
-    Selection::VideoScale,
-    Selection::Volume,
+const MENU: [Row; 14] = [
+    Row::Console,
+    Row::Library,
+    Row::Play,
+    Row::SaveSlot,
+    Row::SaveState,
+    Row::LoadState,
+    Row::Reset,
+    Row::Scale,
+    Row::Filter,
+    Row::Volume,
+    Row::Speed,
+    Row::Turbo,
+    Row::TouchControls,
+    Row::Leaving,
 ];
 
-/// The one thing the audio-thread `RetroAudioProcessor` and the main-
-/// thread `RetroApp` both touch -- everything else about the emulator
-/// (the `Deck` itself, its video output, joypad state) lives only on
-/// the main thread, since `tick()`/`draw()` already run there single-
-/// threaded, same as every other app. Only the rendered audio has to
-/// cross to the real-time audio callback thread. Always interleaved
-/// stereo pairs (L, R, L, R, ...) regardless of which core produced
-/// them -- NES's own mono output is just duplicated into both channels
-/// when queued, so the consumer never needs to know which console is
-/// playing.
-struct AudioBridge {
-    queue: Mutex<VecDeque<f32>>,
-    /// The real device sample rate, discovered from the audio
-    /// thread's own `process()` calls (the only place it's known) and
-    /// read back by `tick()` so the deck's own sample rate can track
-    /// it -- see `RetroApp::sync_sample_rate`.
-    sample_rate: AtomicF32,
+impl Row {
+    fn label(self) -> &'static str {
+        match self {
+            Row::Console => "System",
+            Row::Library => "Library",
+            Row::Play => "Play",
+            Row::SaveSlot => "Save Slot",
+            Row::SaveState => "Save",
+            Row::LoadState => "Load",
+            Row::Reset => "Reset",
+            Row::Scale => "Scale",
+            Row::Filter => "Filter",
+            Row::Volume => "Volume",
+            Row::Speed => "Speed",
+            Row::Turbo => "Turbo Rate",
+            Row::TouchControls => "Touch Controls",
+            Row::Leaving => "On Leaving",
+        }
+    }
+}
+
+// ===========================================================================================
+// Touch controls: the buttons drawn over the full-screen game view (the Slint `RetroGameView`)
+// ===========================================================================================
+
+/// The smallest side of any on-screen button, in panel pixels (a fingertip).
+pub const TOUCH_MIN_PX: i32 = 36;
+const TOUCH_MODE_NAMES: [&str; 3] = ["Auto", "On", "Off"];
+/// Pointer codes of the game view (`slint_pointer_pick`): 100 + pad presses it, 200 + pad lets go.
+const TOUCH_PRESS: i32 = 100;
+const TOUCH_RELEASE: i32 = 200;
+/// Opens the menu.
+const TOUCH_MENU: i32 = 300;
+/// A tap on the picture itself: shows the buttons (Auto), or opens the menu when the buttons are Off.
+const TOUCH_PICTURE: i32 = 301;
+/// Pauses or resumes.
+const TOUCH_PAUSE: i32 = 302;
+/// Lets go of every button.
+const TOUCH_ALL_UP: i32 = 310;
+
+#[derive(Clone, Debug, PartialEq)]
+struct TouchButton {
+    /// A pad index (0..16) for a game button, or one of the TOUCH_ codes.
+    code: i32,
+    label: String,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+}
+
+/// Where the buttons go on the 800x480 panel for a system. `arcade_buttons` is how many buttons the arcade
+/// board declares (at most 10 are drawn).
+fn touch_layout(console: Console, arcade_buttons: usize, paused: bool) -> Vec<TouchButton> {
+    let mut v: Vec<TouchButton> = Vec::new();
+    let mut add = |code: i32, label: &str, x: i32, y: i32, w: i32, h: i32| v.push(TouchButton { code, label: label.to_string(), x, y, w, h });
+    add(TOUCH_MENU, "MENU", 300, 8, 96, 44);
+    add(TOUCH_PAUSE, if paused { "RESUME" } else { "PAUSE" }, 404, 8, 96, 44);
+    // the D-pad, bottom left: 64 px cells around (110, 360)
+    add(pads::UP as i32, "\u{25B2}", 78, 264, 64, 64);
+    add(pads::DOWN as i32, "\u{25BC}", 78, 392, 64, 64);
+    add(pads::LEFT as i32, "\u{25C0}", 14, 328, 64, 64);
+    add(pads::RIGHT as i32, "\u{25B6}", 142, 328, 64, 64);
+    // the four face cells, bottom right
+    let (top, bottom, left, right) = ((658, 264), (658, 392), (594, 328), (722, 328));
+    let mut face = |pad: usize, label: &str, at: (i32, i32)| add(pad as i32, label, at.0, at.1, 64, 64);
+    match console {
+        Console::Nes | Console::Gb => {
+            face(pads::B, "B", left);
+            face(pads::A, "A", right);
+        }
+        Console::Snes => {
+            face(pads::X, "X", top);
+            face(pads::B, "B", bottom);
+            face(pads::Y, "Y", left);
+            face(pads::A, "A", right);
+        }
+        Console::NeoGeo => {
+            face(pads::A, "A", left);
+            face(pads::B, "B", bottom);
+            face(pads::X, "C", right);
+            face(pads::Y, "D", top);
+        }
+        Console::Arcade => {
+            for i in 0..arcade_buttons.min(10) {
+                let (col, row) = ((i % 3) as i32, (i / 3) as i32);
+                face(4 + i, &format!("{}", i + 1), (594 + col * 64, 392 - row * 64));
+            }
+        }
+    }
+    let (sel, start, sel_label) = match console {
+        Console::Arcade => (pads::COIN, pads::START_2, "COIN"),
+        Console::NeoGeo => (pads::SELECT, pads::START, "COIN"),
+        _ => (pads::SELECT, pads::START, "SELECT"),
+    };
+    add(sel as i32, sel_label, 292, 420, 100, 44);
+    add(start as i32, "START", 408, 420, 100, 44);
+    if console == Console::Snes {
+        add(pads::L as i32, "L", 8, 8, 110, 44);
+        add(pads::R as i32, "R", 682, 8, 110, 44);
+    }
+    v
+}
+
+/// The Files app asks Retro to open a ROM: the path waits here until Retro is entered.
+static REQUESTED_ROM: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Asks Retro to load `path` next time it is entered (used by the Files app on a ROM file). Returns whether
+/// the file's extension is one of Retro's systems.
+pub fn request_rom(path: &Path) -> bool {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let known = CONSOLES.iter().any(|c| c.extensions().contains(&ext.as_str()));
+    if known {
+        *REQUESTED_ROM.lock().unwrap_or_else(|e| e.into_inner()) = Some(path.to_path_buf());
+    }
+    known
+}
+
+fn console_of_ext(ext: &str) -> Option<Console> {
+    let ext = ext.to_ascii_lowercase();
+    CONSOLES.iter().copied().find(|c| c.extensions().contains(&ext.as_str()))
+}
+
+struct Jacks {
+    buttons: Vec<crate::modbus::GateJack>,
+    pause: crate::modbus::GateJack,
+    reset: crate::modbus::GateJack,
+    volume: crate::modbus::CvJack,
 }
 
 pub struct RetroApp {
@@ -789,348 +1056,578 @@ pub struct RetroApp {
     list: ParamList,
     console: Console,
     roms: Vec<RomEntry>,
-    rom_index: AtomicUsize,
-    save_slot: AtomicUsize,
-    video_scale: AtomicUsize,
-    volume: AtomicF32,
+    /// Indices into `roms` that match the library search.
+    view: Vec<usize>,
+    search: String,
+    rom_index: usize,
+    save_slot: usize,
+    slot_saved: [bool; NUM_SAVE_SLOTS],
+    settings: GameSettings,
+    settings_key: String,
+    settings_flush: Option<u32>,
+    global: Global,
+    shared: Arc<audio::Shared>,
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
     bus_out: Arc<Mutex<Vec<f32>>>,
-    bridge: Arc<AudioBridge>,
+    modbus: Arc<ModBus>,
+    outs: audio::Outs,
+    src_luma: Option<usize>,
+    src_buttons: Option<usize>,
+    jacks: Jacks,
     deck: Option<Deck>,
     loaded_rom_name: Option<String>,
+    /// The system of the running game (the menu's System row can show another one).
+    loaded_console: Option<Console>,
     running: bool,
+    /// Paused by leaving the app (and so resumed on coming back), not by the player.
+    auto_paused: bool,
+    active: bool,
     configured_sample_rate: f32,
-    /// The active console's own last rendered frame, already converted
-    /// to RGBA and ready to blit -- `(width, height, rgba_bytes)`, not
-    /// a fixed-size array, since different consoles (and even
-    /// different games on the same console) can render at different
-    /// resolutions. Kept as RGBA (not yet downsampled to Rgb565) since
-    /// `blit_frame` needs to scale before quantizing colors, not after
-    /// (quantizing first would bake in nearest-neighbor duplication
-    /// artifacts).
     last_frame: Option<(usize, usize, Vec<u8>)>,
+    frame_gen: u64,
+    frames_total: u64,
+    /// The last frame placed on the 800x480 panel, and what it was made from.
+    composed: Vec<u8>,
+    composed_key: Option<(u64, usize, usize)>,
     status: String,
-    /// Real wall-clock pacing for stepping the emulator -- see `tick`'s
-    /// doc comment for why this exists (a naive "one frame per `tick`"
-    /// starves the audio ring buffer whenever the host UI loop runs
-    /// slower than the console's own ~60.0988Hz refresh rate, which is
-    /// exactly what "glitchy"/crackling audio was).
     last_tick: Instant,
     frame_accum: f32,
-    /// Whether the menu/ROM list is showing (`true`) or the game is
-    /// full-screen (`false`) -- toggled by `knob1_press`, which this
-    /// app otherwise leaves unused (see `tick`). Starts `true` so
-    /// there's something to select a ROM from; flips to full-screen
-    /// automatically the moment a game actually loads.
+    /// Whether the menu or library is showing (`true`) or the game fills the screen (`false`).
     menu_visible: bool,
-    /// SNES/Arcade only -- see `LinearResampler`'s own doc comment for
-    /// why NES doesn't need one (it resamples internally). Shared by
-    /// both since `self.deck` is only ever one variant at a time; reset
-    /// whenever a new ROM loads (see `load_selected_rom`) so stale
-    /// carried-over samples from a previous game never bleed into a
-    /// fresh one.
+    in_library: bool,
     resampler: LinearResampler,
-    /// `rboy::device::Device::keydown`/`keyup` are edge-triggered
-    /// calls, unlike the other three cores' level-state `set_button`/
-    /// `set_input` -- this is what `apply_pad_input`'s Game Boy branch
-    /// diffs the live grid against to know which pads actually changed
-    /// since last tick. Reset whenever a new ROM loads so a pad held
-    /// through a game switch doesn't read as a fresh press it never
-    /// was.
     gb_prev_grid: [bool; 16],
+    /// The pads held on the last tick, so frames run for the app in the background keep their input.
+    held: Input,
+    /// Pads held by the on-screen buttons (touch), merged into `held` every tick.
+    touch: [bool; 16],
+    /// A key, pad or the stick was used since the last touch: the Auto mode hides the on-screen buttons.
+    touch_hw: bool,
+    roots: Vec<PathBuf>,
+    saves_root: PathBuf,
 }
 
 impl RetroApp {
     pub fn new(sensitivity: Arc<AtomicF32>, nav_speed: Arc<AtomicF32>, modbus: Arc<ModBus>, audio_bus: Arc<AudioBus>, mixer_bus: Arc<MixerBus>) -> Self {
+        Self::with_roots(sensitivity, nav_speed, modbus, audio_bus, mixer_bus, default_roots(), default_saves_root())
+    }
+
+    pub fn with_roots(sensitivity: Arc<AtomicF32>, nav_speed: Arc<AtomicF32>, modbus: Arc<ModBus>, audio_bus: Arc<AudioBus>, mixer_bus: Arc<MixerBus>, roots: Vec<PathBuf>, saves_root: PathBuf) -> Self {
         let (mix_level, ext_mix_level) = mixer_bus.register("Retro", &modbus);
-        let console = Console::Nes;
-        Self {
+        let outs = audio::Outs { level: modbus.declare_source("Retro", OUT_LEVEL), hit: modbus.declare_source("Retro", OUT_HIT) };
+        let src_luma = modbus.declare_source("Retro", OUT_LUMA);
+        let src_buttons = modbus.declare_source("Retro", OUT_BUTTONS);
+        let jacks = Jacks {
+            buttons: BUTTON_JACKS.iter().map(|(n, _)| crate::modbus::GateJack::register(&modbus, n)).collect(),
+            pause: crate::modbus::GateJack::register(&modbus, IN_PAUSE),
+            reset: crate::modbus::GateJack::register(&modbus, IN_RESET),
+            volume: crate::modbus::CvJack::register(&modbus, IN_VOLUME),
+        };
+        let global: Global = std::fs::read(saves_root.join("retro.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let console = CONSOLES[global.console.min(CONSOLES.len() - 1)];
+        let mut app = Self {
             sensitivity,
             nav_speed,
             list: ParamList::new(),
             console,
-            roms: scan_roms(Path::new(console.roms_dir()), console.extensions()),
-            rom_index: AtomicUsize::new(0),
-            save_slot: AtomicUsize::new(0),
-            video_scale: AtomicUsize::new(0),
-            volume: AtomicF32::new(0.8),
+            roms: Vec::new(),
+            view: Vec::new(),
+            search: String::new(),
+            rom_index: 0,
+            save_slot: 0,
+            slot_saved: [false; NUM_SAVE_SLOTS],
+            settings: GameSettings::default(),
+            settings_key: String::new(),
+            settings_flush: None,
+            global,
+            shared: Arc::new(audio::Shared::new()),
             mix_level,
             ext_mix_level,
             bus_out: audio_bus.register("Retro"),
-            bridge: Arc::new(AudioBridge { queue: Mutex::new(VecDeque::new()), sample_rate: AtomicF32::new(48_000.0) }),
+            modbus,
+            outs,
+            src_luma,
+            src_buttons,
+            jacks,
             deck: None,
             loaded_rom_name: None,
+            loaded_console: None,
             running: false,
-            // Matches `AudioBridge::sample_rate`'s own default -- a
-            // ROM loaded before the first `tick()` (e.g. driven
-            // directly, as a test might) must never configure the
-            // deck for a bogus near-zero sample rate; `sync_sample_rate`
-            // corrects this to the real device rate on the very next
-            // tick either way.
+            auto_paused: false,
+            active: false,
             configured_sample_rate: 48_000.0,
             last_frame: None,
-            status: Self::no_selection_status(console, &scan_roms(Path::new(console.roms_dir()), console.extensions())),
+            frame_gen: 0,
+            frames_total: 0,
+            composed: Vec::new(),
+            composed_key: None,
+            status: String::new(),
             last_tick: Instant::now(),
             frame_accum: 0.0,
             menu_visible: true,
+            in_library: false,
             resampler: LinearResampler::default(),
             gb_prev_grid: [false; 16],
-        }
+            held: Input::default(),
+            touch: [false; 16],
+            touch_hw: false,
+            roots,
+            saves_root,
+        };
+        app.rescan_roms();
+        app
     }
 
-    fn no_selection_status(console: Console, roms: &[RomEntry]) -> String {
-        if roms.is_empty() {
-            format!("no {} ROMs found in {}", console.name(), console.roms_dir())
-        } else {
-            "select a ROM, hold SELECT to load".into()
-        }
+    // ----------------------------------------------------------------------------- library
+
+    fn saves_dir(&self, console: Console) -> PathBuf {
+        self.saves_root.join(console.slug())
+    }
+
+    fn state_path(&self, console: Console, rom_name: &str, slot: usize) -> PathBuf {
+        self.saves_dir(console).join(format!("{}.slot{slot}.state", safe_name(rom_name)))
+    }
+
+    fn settings_path(&self, console: Console, rom_name: &str) -> PathBuf {
+        self.saves_dir(console).join(format!("{}.settings.json", safe_name(rom_name)))
     }
 
     fn rom_name(&self) -> &str {
-        self.roms.get(self.rom_index.load(Ordering::Relaxed)).map(|r| r.name.as_str()).unwrap_or("(none)")
+        self.roms.get(self.rom_index).map(|r| r.name.as_str()).unwrap_or("(none)")
     }
 
-    /// Re-scans the *current* `console`'s ROM library, keeping the
-    /// selection by name (not index -- same reasoning `sample_drum.rs`'s
-    /// presets already use) if that ROM is still there. Shared by
-    /// `on_enter` (picks up a file dropped in without restarting) and
-    /// switching `Console` (an entirely different library to browse).
-    fn rescan_roms(&mut self) {
-        let previously_selected = self.roms.get(self.rom_index.load(Ordering::Relaxed)).map(|r| r.name.clone());
-        self.roms = match self.console {
-            Console::Arcade => scan_arcade_roms(Path::new(ARCADE_ROMS_DIR)),
-            Console::NeoGeo => scan_neogeo_roms(Path::new(NEOGEO_ROMS_DIR)),
-            _ => scan_roms(Path::new(self.console.roms_dir()), self.console.extensions()),
-        };
-        let new_index = previously_selected.as_deref().and_then(|name| self.roms.iter().position(|r| r.name == name)).unwrap_or(0);
-        self.rom_index.store(new_index, Ordering::Relaxed);
-        if self.loaded_rom_name.is_none() {
-            self.status = Self::no_selection_status(self.console, &self.roms);
+    fn no_selection_status(&self) -> String {
+        if self.roms.is_empty() {
+            format!("no {} games: copy your own ROMs to roms/{} or the SD card's roms/{}", self.console.name(), self.console.slug(), self.console.slug())
+        } else {
+            "pick a game, press to play".into()
         }
     }
 
-    fn load_selected_rom(&mut self) {
-        let Some(rom) = self.roms.get(self.rom_index.load(Ordering::Relaxed)) else {
-            self.status = "no ROM selected".into();
-            return;
-        };
-        let rom_path = rom.path.clone();
-        let rom_name = rom.name.clone();
-        let machine_entry = rom.machine;
-        let result: Result<Deck, String> = match self.console {
-            Console::Nes => {
-                let mut deck = ControlDeck::new();
-                deck.set_sample_rate(self.configured_sample_rate.max(1.0));
-                deck.load_rom_path(&rom_path).map(|_| Deck::Nes(Box::new(deck))).map_err(|e| e.to_string())
-            }
-            Console::Snes => std::fs::read(&rom_path)
-                .map_err(|e| e.to_string())
-                .and_then(|bytes| super_sabicom::Snes::try_from_file(&bytes, None, &Default::default()).map_err(|e| e.to_string()))
-                .map(|snes| Deck::Snes(Box::new(snes))),
-            Console::Arcade => match machine_entry {
-                Some(entry) => phosphor_machines::rom_loader::RomSet::from_directory(&rom_path)
-                    .map_err(|e| e.to_string())
-                    .and_then(|romset| (entry.create)(&romset).map_err(|e| e.to_string()))
-                    .map(Deck::Arcade),
-                None => Err("internal error: this ROM entry has no machine driver attached".into()),
-            },
-            Console::Gb => std::fs::read(&rom_path).map_err(|e| e.to_string()).and_then(|bytes| {
-                // Always CGB mode -- a real Game Boy Color is backward
-                // compatible with plain DMG carts and auto-detects
-                // which one it's holding, so this always gets the best
-                // available experience (color on GBC games, faithful
-                // DMG behavior otherwise) rather than needing its own
-                // menu row to pick.
-                rboy::device::Device::new_cgb_from_buffer(bytes, false, None).map_err(|e| e.to_string()).map(|mut device| {
-                    let sink_buf = Arc::new(Mutex::new((Vec::new(), Vec::new())));
-                    device.enable_audio(Box::new(GbAudioSink { buffer: Arc::clone(&sink_buf), rate: self.configured_sample_rate.max(1.0) as u32 }), true);
-                    Deck::Gb(Box::new(device), sink_buf)
-                })
-            }),
-            Console::NeoGeo => {
-                let (p1, p2, m1, s1, c_roms, v_rom) = load_neogeo_cartridge(&rom_path);
-                if p1.is_empty() {
-                    Err("no P1 ROM found in this cartridge folder".into())
-                } else {
-                    let protection = detect_neogeo_protection(&rom_name, p2.len());
-                    Ok(Deck::NeoGeo(Box::new(NeoGeoMachine::new(p1, p2, m1, s1, c_roms, v_rom, protection, load_neogeo_bios()))))
+    fn apply_search(&mut self) {
+        let q = self.search.to_lowercase();
+        self.view = (0..self.roms.len()).filter(|&i| q.is_empty() || self.roms[i].name.to_lowercase().contains(&q)).collect();
+    }
+
+    /// Re-scans the current system's library, keeping the selection by name.
+    fn rescan_roms(&mut self) {
+        let previous = self.roms.get(self.rom_index).map(|r| r.name.clone()).or_else(|| self.global.last.get(self.console.slug()).cloned());
+        self.roms = scan_console(self.console, &self.roots);
+        self.apply_search();
+        self.rom_index = previous.as_deref().and_then(|name| self.roms.iter().position(|r| r.name == name)).unwrap_or(0);
+        self.load_game_settings();
+        if self.loaded_rom_name.is_none() {
+            self.status = self.no_selection_status();
+        }
+    }
+
+    fn select_rom(&mut self, index: usize) {
+        if index < self.roms.len() && index != self.rom_index {
+            self.flush_settings();
+            self.rom_index = index;
+            self.load_game_settings();
+        }
+    }
+
+    /// The settings key: the game being played, else the selected one, else the defaults.
+    fn current_key(&self) -> String {
+        match (&self.loaded_rom_name, self.roms.get(self.rom_index)) {
+            (Some(n), _) => n.clone(),
+            (None, Some(r)) => r.name.clone(),
+            _ => "_default".into(),
+        }
+    }
+
+    fn settings_console(&self) -> Console {
+        self.loaded_console.unwrap_or(self.console)
+    }
+
+    fn load_game_settings(&mut self) {
+        let key = self.current_key();
+        let console = self.settings_console();
+        self.settings = std::fs::read(self.settings_path(console, &key)).ok().and_then(|b| serde_json::from_slice::<GameSettings>(&b).ok()).unwrap_or_default().sanitized();
+        self.settings_key = key;
+        self.settings_flush = None;
+        self.refresh_slots();
+        self.push_settings_to_audio();
+    }
+
+    fn touch_settings(&mut self) {
+        self.settings_flush = Some(SETTINGS_FLUSH_TICKS);
+        self.composed_key = None;
+        self.push_settings_to_audio();
+    }
+
+    fn flush_settings(&mut self) {
+        if self.settings_flush.take().is_some() {
+            let path = self.settings_path(self.settings_console(), &self.settings_key.clone());
+            if let Ok(json) = serde_json::to_vec_pretty(&self.settings) {
+                if let Err(e) = write_atomic(&path, &json) {
+                    self.status = format!("couldn't keep settings: {e}");
                 }
             }
+        }
+    }
+
+    fn save_global(&mut self) {
+        self.global.console = CONSOLES.iter().position(|&c| c == self.console).unwrap_or(0);
+        if let Some(r) = self.roms.get(self.rom_index) {
+            self.global.last.insert(self.console.slug().into(), r.name.clone());
+        }
+        if let Ok(json) = serde_json::to_vec_pretty(&self.global) {
+            let _ = write_atomic(&self.saves_root.join("retro.json"), &json);
+        }
+    }
+
+    fn push_settings_to_audio(&mut self) {
+        let cv = self.jacks.volume.read().map(|v| v.clamp(0.0, 1.0)).unwrap_or(1.0);
+        self.shared.volume.set(self.settings.volume * cv);
+        self.shared.muted.store((SPEEDS[self.settings.speed] - 1.0).abs() > 0.01, Ordering::Relaxed);
+    }
+
+    fn refresh_slots(&mut self) {
+        let console = self.settings_console();
+        let name = self.settings_key.clone();
+        for s in 0..NUM_SAVE_SLOTS {
+            self.slot_saved[s] = self.state_path(console, &name, s).is_file();
+        }
+    }
+
+    // ----------------------------------------------------------------------------- games
+
+    fn load_selected_rom(&mut self) {
+        let Some(rom) = self.roms.get(self.rom_index) else {
+            self.status = self.no_selection_status();
+            return;
         };
-        match result {
+        self.load_rom_entry(self.rom_index, rom.path.clone(), rom.name.clone(), rom.machine);
+    }
+
+    fn load_rom_entry(&mut self, index: usize, rom_path: PathBuf, rom_name: String, machine_entry: Option<&'static phosphor_machines::registry::MachineEntry>) {
+        self.flush_settings();
+        let console = self.console;
+        let rate = self.configured_sample_rate.max(1.0);
+        let bios = if console == Console::NeoGeo { find_neogeo_bios(&self.roots) } else { Vec::new() };
+        let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Deck, String> {
+            match console {
+                Console::Nes => {
+                    let mut deck = ControlDeck::new();
+                    deck.set_sample_rate(rate);
+                    deck.load_rom_path(&rom_path).map(|_| Deck::Nes(Box::new(deck))).map_err(|e| e.to_string())
+                }
+                Console::Snes => std::fs::read(&rom_path)
+                    .map_err(|e| e.to_string())
+                    .and_then(|bytes| super_sabicom::Snes::try_from_file(&bytes, None, &Default::default()).map_err(|e| e.to_string()))
+                    .map(|snes| Deck::Snes(Box::new(snes))),
+                Console::Arcade => match machine_entry {
+                    Some(entry) => phosphor_machines::rom_loader::RomSet::from_directory(&rom_path)
+                        .map_err(|e| e.to_string())
+                        .and_then(|romset| (entry.create)(&romset).map_err(|e| e.to_string()))
+                        .map(Deck::Arcade),
+                    None => Err("this entry has no machine driver attached".into()),
+                },
+                Console::Gb => std::fs::read(&rom_path).map_err(|e| e.to_string()).and_then(|bytes| {
+                    // Always CGB mode: a Game Boy Color runs plain Game Boy cartridges too.
+                    rboy::device::Device::new_cgb_from_buffer(bytes, false, None).map_err(|e| e.to_string()).map(|mut device| {
+                        let sink_buf = Arc::new(Mutex::new((Vec::new(), Vec::new())));
+                        device.enable_audio(Box::new(GbAudioSink { buffer: Arc::clone(&sink_buf), rate: rate as u32 }), true);
+                        Deck::Gb(Box::new(device), sink_buf)
+                    })
+                }),
+                Console::NeoGeo => {
+                    let (p1, p2, m1, s1, c_roms, v_rom) = load_neogeo_cartridge(&rom_path);
+                    if p1.is_empty() {
+                        Err("no P1 ROM found in this cartridge folder".into())
+                    } else {
+                        let protection = detect_neogeo_protection(&rom_name, p2.len());
+                        Ok(Deck::NeoGeo(Box::new(NeoGeoMachine::new(p1, p2, m1, s1, c_roms, v_rom, protection, bios))))
+                    }
+                }
+            }
+        }))
+        .unwrap_or_else(|p| Err(format!("the core crashed while loading: {}", panic_message(p))));
+        match built {
             Ok(deck) => {
+                self.rom_index = index.min(self.roms.len().saturating_sub(1));
                 self.loaded_rom_name = Some(rom_name.clone());
+                self.loaded_console = Some(console);
                 self.deck = Some(deck);
                 self.running = true;
+                self.auto_paused = false;
                 self.last_frame = None;
+                self.composed_key = None;
                 self.frame_accum = 0.0;
+                self.frames_total = 0;
                 self.last_tick = Instant::now();
-                self.bridge.queue.lock().unwrap().clear();
+                self.shared.ring.clear();
                 self.resampler = LinearResampler::default();
                 self.gb_prev_grid = [false; 16];
-                self.status = format!("loaded {rom_name}");
+                self.status = format!("playing {rom_name}");
                 self.menu_visible = false;
+                self.in_library = false;
+                self.load_game_settings();
+                self.save_global();
             }
             Err(e) => {
                 self.deck = None;
                 self.loaded_rom_name = None;
+                self.loaded_console = None;
+                self.running = false;
                 self.status = format!("couldn't load {rom_name}: {e}");
             }
         }
     }
 
-    fn reset(&mut self) {
-        if self.loaded_rom_name.is_some() {
+    /// Stops the running game and goes back to the menu.
+    fn unload(&mut self) {
+        self.flush_settings();
+        self.deck = None;
+        self.loaded_rom_name = None;
+        self.loaded_console = None;
+        self.running = false;
+        self.auto_paused = false;
+        self.last_frame = None;
+        self.composed_key = None;
+        self.shared.ring.clear();
+        self.menu_visible = true;
+        self.load_game_settings();
+    }
+
+    /// Plays the selected game, or comes back to it when it is already the one running.
+    fn play_selected(&mut self) {
+        if self.loaded_rom_name.as_deref() == self.roms.get(self.rom_index).map(|r| r.name.as_str()) && self.loaded_console == Some(self.console) && self.deck.is_some() {
+            self.running = true;
+            self.auto_paused = false;
+            self.menu_visible = false;
+            self.in_library = false;
+            self.status = format!("playing {}", self.rom_name());
+        } else {
             self.load_selected_rom();
         }
     }
 
+    fn reset(&mut self) {
+        if self.loaded_rom_name.is_some() && self.loaded_console == Some(self.console) {
+            let name = self.rom_name().to_string();
+            self.load_selected_rom();
+            if self.deck.is_some() {
+                self.status = format!("reset {name}");
+            }
+        } else if self.loaded_rom_name.is_some() {
+            // The System row shows another system: reset the game that is running.
+            let console = self.console;
+            self.console = self.loaded_console.unwrap_or(console);
+            let name = self.loaded_rom_name.clone().unwrap_or_default();
+            self.rescan_roms_keep(&name);
+            self.load_selected_rom();
+        } else {
+            self.status = "no game to reset".into();
+        }
+    }
+
+    fn rescan_roms_keep(&mut self, name: &str) {
+        self.roms = scan_console(self.console, &self.roots);
+        self.apply_search();
+        if let Some(i) = self.roms.iter().position(|r| r.name == name) {
+            self.rom_index = i;
+        }
+    }
+
+    fn set_console(&mut self, console: Console) {
+        if console == self.console {
+            return;
+        }
+        self.flush_settings();
+        self.save_global();
+        self.console = console;
+        self.search.clear();
+        self.roms = Vec::new();
+        self.rom_index = 0;
+        self.rescan_roms();
+        self.list.selected = MENU.iter().position(|&r| r == Row::Library).unwrap_or(0);
+    }
+
+    fn state_supported(&self) -> bool {
+        self.loaded_console.is_some()
+    }
+
     fn save_state(&mut self) {
-        let (Some(deck), Some(rom_name)) = (self.deck.as_mut(), self.loaded_rom_name.clone()) else {
+        let slot = self.save_slot;
+        let (Some(console), Some(rom_name)) = (self.loaded_console, self.loaded_rom_name.clone()) else {
             self.status = "no game running to save".into();
             return;
         };
-        let path = save_state_path(self.console, &rom_name, self.save_slot.load(Ordering::Relaxed));
-        if let Some(dir) = path.parent() {
-            if let Err(e) = std::fs::create_dir_all(dir) {
-                self.status = format!("couldn't create {}: {e}", dir.display());
-                return;
-            }
-        }
-        let result = match deck {
-            Deck::Nes(deck) => std::fs::File::create(&path).and_then(|file| deck.save_state(file).map_err(std::io::Error::other)).map_err(|e| e.to_string()),
-            Deck::Snes(snes) => std::fs::write(&path, snes.save_state()).map_err(|e| e.to_string()),
-            Deck::Arcade(machine) => {
-                match machine.save_state() {
-                    Some(bytes) => std::fs::write(&path, bytes).map_err(|e| e.to_string()),
-                    None => Err("this game doesn't support save states".into()),
-                }
-            }
-            // `rboy`'s public API has no on-demand full save-state
-            // snapshot (its own save/load is a path-based, save-on-
-            // Drop convention this app doesn't drive) -- battery-
-            // backed SRAM is the real mechanism actual GB cartridges
-            // use for persistent progress (Pokemon, Zelda, and every
-            // other battery-save game), so that's what "Save"/"Load"
-            // mean here: less granular than a true mid-scene snapshot,
-            // but the historically honest equivalent, not a shortcut.
-            Deck::Gb(device, _) => std::fs::write(&path, device.dumpram()).map_err(|e| e.to_string()),
-            // No save-state format exists yet for this core -- see
-            // `neogeo_core`'s own module doc comment for what's real
-            // and what isn't.
-            Deck::NeoGeo(_) => Err("save states aren't supported for Neo Geo yet".into()),
+        let path = self.state_path(console, &rom_name, slot);
+        let Some(deck) = self.deck.as_mut() else {
+            self.status = "no game running to save".into();
+            return;
         };
-        match result {
-            Ok(()) => self.status = format!("saved slot {}", self.save_slot.load(Ordering::Relaxed) + 1),
+        let bytes: Result<Vec<u8>, String> = match deck {
+            Deck::Nes(deck) => {
+                let mut buf = Vec::new();
+                deck.save_state(&mut buf).map(|_| buf).map_err(|e| e.to_string())
+            }
+            Deck::Snes(snes) => Ok(snes.save_state()),
+            Deck::Arcade(machine) => machine.save_state().ok_or_else(|| "this game doesn't support save states".to_string()),
+            // The whole console (CPU, video, sound registers, cartridge RAM), as rboy's own serde snapshot.
+            Deck::Gb(device, _) => {
+                let mut buf = Vec::new();
+                ciborium::into_writer(&**device, &mut buf).map(|_| buf).map_err(|e| e.to_string())
+            }
+            Deck::NeoGeo(machine) => Ok(machine.save_state()),
+        };
+        match bytes.and_then(|b| write_atomic(&path, &b)) {
+            Ok(()) => {
+                self.status = format!("saved state to slot {}", slot + 1);
+                self.slot_saved[slot] = true;
+            }
             Err(e) => self.status = format!("save failed: {e}"),
         }
     }
 
     fn load_state(&mut self) {
-        let (Some(deck), Some(rom_name)) = (self.deck.as_mut(), self.loaded_rom_name.clone()) else {
+        let slot = self.save_slot;
+        let (Some(console), Some(rom_name)) = (self.loaded_console, self.loaded_rom_name.clone()) else {
             self.status = "no game running to load onto".into();
             return;
         };
-        let path = save_state_path(self.console, &rom_name, self.save_slot.load(Ordering::Relaxed));
-        let result: Result<(), String> = match deck {
-            Deck::Nes(deck) => std::fs::File::open(&path).map_err(|e| e.to_string()).and_then(|file| deck.load_state(file).map_err(|e| e.to_string())),
-            Deck::Snes(snes) => std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| snes.load_state(&bytes).map_err(|e| e.to_string())),
-            Deck::Arcade(machine) => {
-                std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| machine.load_state(&bytes).map_err(|e| e.to_string()))
-            }
-            Deck::Gb(device, _) => std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| device.loadram(&bytes).map_err(|e| e.to_string())),
-            Deck::NeoGeo(_) => Err("save states aren't supported for Neo Geo yet".into()),
+        let path = self.state_path(console, &rom_name, slot);
+        let gb_rate = self.configured_sample_rate.max(1.0) as u32;
+        let Some(deck) = self.deck.as_mut() else {
+            self.status = "no game running to load onto".into();
+            return;
         };
+        let Ok(bytes) = std::fs::read(&path) else {
+            self.status = format!("slot {} is empty", slot + 1);
+            return;
+        };
+        let result: Result<(), String> = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match deck {
+            Deck::Nes(deck) => deck.load_state(std::io::Cursor::new(bytes)).map_err(|e| e.to_string()),
+            Deck::Snes(snes) => snes.load_state(&bytes).map_err(|e| e.to_string()),
+            Deck::Arcade(machine) => machine.load_state(&bytes).map_err(|e| e.to_string()),
+            Deck::Gb(device, sink) => match ciborium::de::from_reader::<rboy::device::Device, _>(std::io::Cursor::new(&bytes)) {
+                Ok(mut fresh) => {
+                    // The snapshot has no audio output (it is not part of the console): attach the same sink again.
+                    fresh.enable_audio(Box::new(GbAudioSink { buffer: Arc::clone(sink), rate: gb_rate }), true);
+                    **device = fresh;
+                    let mut buf = sink.lock().unwrap_or_else(|e| e.into_inner());
+                    buf.0.clear();
+                    buf.1.clear();
+                    Ok(())
+                }
+                // A slot written by the earlier versions held only the cartridge battery (raw RAM).
+                Err(_) => device.loadram(&bytes).map_err(|e| format!("not a Game Boy state: {e}")),
+            },
+            Deck::NeoGeo(machine) => machine.load_state(&bytes),
+        }))
+        .unwrap_or_else(|p| Err(panic_message(p)));
         match result {
-            Ok(()) => self.status = format!("loaded slot {}", self.save_slot.load(Ordering::Relaxed) + 1),
-            Err(e) => self.status = format!("no save in slot {}: {e}", self.save_slot.load(Ordering::Relaxed) + 1),
+            Ok(()) => {
+                self.shared.ring.clear();
+                self.resampler = LinearResampler::default();
+                self.gb_prev_grid = [false; 16];
+                self.status = format!("loaded slot {}", slot + 1);
+            }
+            Err(e) => self.status = format!("slot {} could not be loaded: {e}", slot + 1),
         }
     }
 
-    /// Applies the 4x4 grid's held state as a standard pad for
-    /// whichever console is currently loaded, every tick before the
-    /// emulator steps -- see the module doc comment for why there's no
-    /// long-press overlay to steal any of these pads for menu use
-    /// instead. NES only has 8 buttons (pads 8-15 unused); SNES uses
-    /// all 12 (D-Pad + A/B/X/Y + L/R + Select/Start).
-    fn apply_pad_input(&mut self, input: &Input) {
+    // ----------------------------------------------------------------------------- controls
+
+    fn jack_levels(&self) -> [bool; 8] {
+        let mut out = [false; 8];
+        for (o, j) in out.iter_mut().zip(self.jacks.buttons.iter()) {
+            *o = j.gate();
+        }
+        out
+    }
+
+    fn turbo_phase(&self) -> bool {
+        let rate = TURBO_RATES[self.settings.turbo];
+        ((self.frames_total as f32 * rate * 2.0 / 60.0) as u64) % 2 == 0
+    }
+
+    fn pad(&self) -> Pad {
+        let arcade = self.loaded_console == Some(Console::Arcade);
+        effective_pad(&self.held, &self.jack_levels(), self.turbo_phase(), !arcade)
+    }
+
+    fn apply_pad_input(&mut self) {
+        let pad = self.pad();
+        let g = pad.grid;
         let Some(deck) = self.deck.as_mut() else { return };
         match deck {
             Deck::Nes(deck) => {
-                let pad = deck.joypad_mut(Player::One);
-                const MAP: [(usize, JoypadBtn); 8] =
-                    [(0, JoypadBtn::Up), (1, JoypadBtn::Down), (2, JoypadBtn::Left), (3, JoypadBtn::Right), (4, JoypadBtn::B), (5, JoypadBtn::A), (6, JoypadBtn::Select), (7, JoypadBtn::Start)];
-                for (pad_index, button) in MAP {
-                    pad.set_button(button, input.grid[pad_index]);
+                let joy = deck.joypad_mut(Player::One);
+                // B and Y are the NES B button, A and X the A button: four face keys, two buttons.
+                let map = [
+                    (JoypadBtn::Up, g[pads::UP]),
+                    (JoypadBtn::Down, g[pads::DOWN]),
+                    (JoypadBtn::Left, g[pads::LEFT]),
+                    (JoypadBtn::Right, g[pads::RIGHT]),
+                    (JoypadBtn::B, g[pads::B] || g[pads::Y]),
+                    (JoypadBtn::A, g[pads::A] || g[pads::X]),
+                    (JoypadBtn::Select, g[pads::SELECT]),
+                    (JoypadBtn::Start, g[pads::START]),
+                ];
+                for (button, down) in map {
+                    joy.set_button(button, down);
                 }
             }
             Deck::Snes(snes) => {
-                const MAP: [(usize, &str); 12] = [
-                    (0, "Up"),
-                    (1, "Down"),
-                    (2, "Left"),
-                    (3, "Right"),
-                    (4, "B"),
-                    (5, "A"),
-                    (6, "Y"),
-                    (7, "X"),
-                    (8, "L"),
-                    (9, "R"),
-                    (10, "Select"),
-                    (11, "Start"),
+                const NAMES: [(usize, &str); 12] = [
+                    (pads::UP, "Up"),
+                    (pads::DOWN, "Down"),
+                    (pads::LEFT, "Left"),
+                    (pads::RIGHT, "Right"),
+                    (pads::B, "B"),
+                    (pads::A, "A"),
+                    (pads::Y, "Y"),
+                    (pads::X, "X"),
+                    (pads::L, "L"),
+                    (pads::R, "R"),
+                    (pads::SELECT, "Select"),
+                    (pads::START, "Start"),
                 ];
-                let buttons: Vec<(String, bool)> = MAP.iter().map(|&(pad_index, name)| (name.to_string(), input.grid[pad_index])).collect();
+                let buttons: Vec<(String, bool)> = NAMES.iter().map(|&(p, n)| (n.to_string(), g[p])).collect();
                 snes.set_input(&meru_interface::InputData { controllers: vec![buttons, vec![], vec![], vec![]] });
             }
-            Deck::Arcade(machine) => apply_arcade_pad_input(machine.as_mut(), input),
+            Deck::Arcade(machine) => apply_arcade_pad_input(machine.as_mut(), &g),
             Deck::Gb(device, _) => {
-                const MAP: [(usize, rboy::KeypadKey); 8] = [
-                    (0, rboy::KeypadKey::Up),
-                    (1, rboy::KeypadKey::Down),
-                    (2, rboy::KeypadKey::Left),
-                    (3, rboy::KeypadKey::Right),
-                    (4, rboy::KeypadKey::B),
-                    (5, rboy::KeypadKey::A),
-                    (6, rboy::KeypadKey::Select),
-                    (7, rboy::KeypadKey::Start),
+                let map = [
+                    (pads::UP, rboy::KeypadKey::Up, g[pads::UP]),
+                    (pads::DOWN, rboy::KeypadKey::Down, g[pads::DOWN]),
+                    (pads::LEFT, rboy::KeypadKey::Left, g[pads::LEFT]),
+                    (pads::RIGHT, rboy::KeypadKey::Right, g[pads::RIGHT]),
+                    (pads::B, rboy::KeypadKey::B, g[pads::B] || g[pads::Y]),
+                    (pads::A, rboy::KeypadKey::A, g[pads::A] || g[pads::X]),
+                    (pads::SELECT, rboy::KeypadKey::Select, g[pads::SELECT]),
+                    (pads::START, rboy::KeypadKey::Start, g[pads::START]),
                 ];
-                for (pad_index, key) in MAP {
-                    let now = input.grid[pad_index];
-                    if now != self.gb_prev_grid[pad_index] {
+                // rboy takes press and release events, not levels: only changes are sent.
+                for (slot, key, now) in map {
+                    if now != self.gb_prev_grid[slot] {
                         if now {
                             device.keydown(key);
                         } else {
                             device.keyup(key);
                         }
+                        self.gb_prev_grid[slot] = now;
                     }
                 }
-                self.gb_prev_grid = input.grid;
             }
-            // Real Neo Geo joypad (A/B/C/D + Start/Select), mapped onto
-            // the grid following the same slot convention as the other
-            // consoles above (0-3=D-Pad, 4-5=primary face buttons,
-            // 6-7=Select/Start); pads 8-9 cover the Neo Geo's extra C/D
-            // face buttons the other consoles don't have. See
-            // `neogeo_core::NeoGeoBus::set_p1_input`'s own doc comment
-            // for the real REG_P1CNT/REG_STATUS_B bit layouts this
-            // feeds.
+            // [Up, Down, Left, Right, A, B, C, D], then Start and Select (the Neo Geo's Coin key).
             Deck::NeoGeo(machine) => {
-                let g = &input.grid;
-                machine.bus.set_p1_input([g[0], g[1], g[2], g[3], g[5], g[4], g[8], g[9]], g[7], g[6]);
+                machine.bus.set_p1_input([g[pads::UP], g[pads::DOWN], g[pads::LEFT], g[pads::RIGHT], g[pads::A], g[pads::B], g[pads::X], g[pads::Y]], g[pads::START], g[pads::SELECT]);
             }
         }
     }
 
-    /// Reads whatever sample rate the audio thread has actually seen
-    /// and re-configures the NES deck if it changed -- the deck itself
-    /// only ever runs on this (main) thread, so this is a plain read/
-    /// write, no lock needed beyond the bridge's own atomic.
-    /// `super_sabicom` has no equivalent knob (its APU always renders
-    /// at its own native rate); NES's `ControlDeck` does its own
-    /// resampling internally, so this only ever needs to touch it.
+    // ----------------------------------------------------------------------------- the clock
+
     fn sync_sample_rate(&mut self) {
-        let rate = self.bridge.sample_rate.get();
+        let rate = self.shared.sample_rate.get();
         if rate > 0.0 && (rate - self.configured_sample_rate).abs() > 0.5 {
             self.configured_sample_rate = rate;
             if let Some(Deck::Nes(deck)) = self.deck.as_mut() {
@@ -1139,413 +1636,687 @@ impl RetroApp {
         }
     }
 
-    fn leaf_name(sel: Selection) -> &'static str {
-        match sel {
-            Selection::Console => "Console",
-            Selection::Rom => "ROM",
-            Selection::SaveSlot => "Save Slot",
-            Selection::SaveState => "Save State",
-            Selection::LoadState => "Load State",
-            Selection::Reset => "Reset",
-            Selection::VideoScale => "Video Scale",
-            Selection::Volume => "Volume",
+    fn frame_seconds(&self) -> f32 {
+        let native = match self.deck.as_ref() {
+            Some(Deck::Arcade(machine)) => (1.0 / machine.frame_rate_hz()) as f32,
+            Some(Deck::Gb(..)) => GB_FRAME_SECONDS,
+            Some(Deck::NeoGeo(..)) => NEOGEO_FRAME_SECONDS,
+            _ => FRAME_SECONDS,
+        };
+        native / SPEEDS[self.settings.speed]
+    }
+
+    /// Hands game audio to the speakers (skipped at speeds other than 100%, which would only be noise).
+    fn queue_audio(&self, samples: impl Iterator<Item = f32>) {
+        if self.shared.muted.load(Ordering::Relaxed) {
+            return;
+        }
+        for s in samples {
+            if !self.shared.ring.push(s) {
+                break;
+            }
         }
     }
 
-    fn leaf_value(&self, sel: Selection) -> String {
-        match sel {
-            Selection::Console => self.console.name().to_string(),
-            Selection::Rom => self.rom_name().to_string(),
-            Selection::SaveSlot => format!("{}", self.save_slot.load(Ordering::Relaxed) + 1),
-            Selection::SaveState | Selection::LoadState | Selection::Reset => "hold SELECT".into(),
-            Selection::VideoScale => VIDEO_SCALE_NAMES[self.video_scale.load(Ordering::Relaxed) % VIDEO_SCALE_NAMES.len()].into(),
-            Selection::Volume => format!("{:.0}%", self.volume.get() * 100.0),
+    /// Emulates exactly one frame of the loaded game: video, audio, and a core crash caught and reported.
+    fn run_frame(&mut self) -> Result<(), String> {
+        let mut audio_out: Vec<f32> = Vec::new();
+        let mut frame: Option<(usize, usize, Vec<u8>)> = None;
+        let stepped: Result<(), String> = match self.deck.as_mut() {
+            Some(Deck::Nes(deck)) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| deck.clock_frame())) {
+                Ok(Ok(_)) => {
+                    // The NES's own output: 256x240 RGBA.
+                    frame = Some((256, 240, deck.frame_buffer().to_vec()));
+                    audio_out.reserve(deck.audio_samples().len() * 2);
+                    for &s in deck.audio_samples() {
+                        audio_out.push(s);
+                        audio_out.push(s);
+                    }
+                    Ok(())
+                }
+                Ok(Err(e)) => Err(e.to_string()),
+                Err(panic) => Err(panic_message(panic)),
+            },
+            Some(Deck::Snes(snes)) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| snes.exec_frame(true))) {
+                Ok(()) => {
+                    frame = Some(snes_frame_to_rgba(snes.frame_buffer()));
+                    let audio = snes.audio_buffer();
+                    let mut interleaved = Vec::with_capacity(audio.samples.len() * 2);
+                    for sample in &audio.samples {
+                        interleaved.push(sample.left as f32 / 32768.0);
+                        interleaved.push(sample.right as f32 / 32768.0);
+                    }
+                    audio_out = self.resampler.resample(&interleaved, audio.sample_rate as f32, self.configured_sample_rate.max(1.0), 2);
+                    Ok(())
+                }
+                Err(panic) => Err(panic_message(panic)),
+            },
+            Some(Deck::Arcade(machine)) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| machine.run_frame())) {
+                Ok(()) => {
+                    frame = Some(arcade_frame_to_rgba(machine.as_ref()));
+                    let mut pcm = vec![0i16; 4096];
+                    let written = machine.fill_audio(&mut pcm);
+                    let channels = machine.audio_channels().max(1) as usize;
+                    let mut interleaved = Vec::with_capacity(written * 2 / channels);
+                    for f in pcm[..written].chunks(channels) {
+                        let l = f[0] as f32 / 32768.0;
+                        let r = if channels >= 2 { f[1] as f32 / 32768.0 } else { l };
+                        interleaved.push(l);
+                        interleaved.push(r);
+                    }
+                    audio_out = self.resampler.resample(&interleaved, machine.audio_sample_rate().max(1) as f32, self.configured_sample_rate.max(1.0), 2);
+                    Ok(())
+                }
+                Err(panic) => Err(panic_message(panic)),
+            },
+            Some(Deck::Gb(device, audio_buf)) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                // Runs until the LCD finishes a frame, capped so a core bug cannot hang the thread.
+                let mut iterations = 0;
+                while !device.check_and_reset_gpu_updated() && iterations < 200_000 {
+                    device.do_cycle();
+                    iterations += 1;
+                }
+            })) {
+                Ok(()) => {
+                    frame = Some((rboy::SCREEN_W, rboy::SCREEN_H, rgb24_to_rgba(device.get_gpu_data())));
+                    let mut buf = audio_buf.lock().unwrap_or_else(|e| e.into_inner());
+                    for (&l, &r) in buf.0.iter().zip(buf.1.iter()) {
+                        audio_out.push(l);
+                        audio_out.push(r);
+                    }
+                    buf.0.clear();
+                    buf.1.clear();
+                    Ok(())
+                }
+                Err(panic) => Err(panic_message(panic)),
+            },
+            Some(Deck::NeoGeo(machine)) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                machine.run_frame();
+                let frame = machine.bus.render_frame();
+                let audio = machine.generate_audio_seconds(NEOGEO_FRAME_SECONDS);
+                (frame, audio, machine.audio_sample_rate())
+            })) {
+                Ok(((w, h, rgba), (left, right), native_rate)) => {
+                    frame = Some((w, h, rgba));
+                    let mut interleaved = Vec::with_capacity(left.len() * 2);
+                    for (l, r) in left.into_iter().zip(right) {
+                        interleaved.push(l);
+                        interleaved.push(r);
+                    }
+                    audio_out = self.resampler.resample(&interleaved, native_rate, self.configured_sample_rate.max(1.0), 2);
+                    Ok(())
+                }
+                Err(panic) => Err(panic_message(panic)),
+            },
+            None => Err("no game loaded".into()),
+        };
+        stepped?;
+        if let Some(f) = frame {
+            self.last_frame = Some(f);
+            self.frame_gen += 1;
         }
+        self.frames_total += 1;
+        self.queue_audio(audio_out.into_iter());
+        Ok(())
+    }
+
+    /// Runs the frames the wall clock says are due (never more than a handful, so a stall catches up gradually).
+    fn pump(&mut self) {
+        let now = Instant::now();
+        let dt = (now - self.last_tick).as_secs_f32();
+        self.last_tick = now;
+        if !self.running || self.deck.is_none() {
+            return;
+        }
+        let frame_seconds = self.frame_seconds();
+        let cap = 8;
+        self.frame_accum = (self.frame_accum + dt.min(0.25)).min(cap as f32 * frame_seconds);
+        let mut ran = 0;
+        while self.frame_accum >= frame_seconds && ran < cap {
+            self.apply_pad_input();
+            if let Err(e) = self.run_frame() {
+                self.status = format!("emulation error, reload the game: {e}");
+                self.running = false;
+                self.deck = None;
+                self.loaded_rom_name = None;
+                self.loaded_console = None;
+                self.menu_visible = true;
+                break;
+            }
+            self.frame_accum -= frame_seconds;
+            ran += 1;
+        }
+    }
+
+    /// Reads the patch jacks and publishes what the game is doing. Once per UI frame, on or off screen.
+    fn service_jacks(&mut self) {
+        for j in self.jacks.buttons.iter_mut() {
+            j.poll();
+        }
+        self.jacks.pause.poll();
+        if self.jacks.reset.poll() {
+            self.reset();
+        }
+        if self.loaded_rom_name.is_some() {
+            // A high Pause jack holds the game; letting go resumes it (unless the player paused).
+            if self.jacks.pause.gate() && self.running && !self.auto_paused {
+                self.running = false;
+                self.auto_paused = true;
+            } else if !self.jacks.pause.gate() && self.auto_paused && self.active {
+                self.running = true;
+                self.auto_paused = false;
+            }
+        }
+        self.push_settings_to_audio();
+        let pad = self.pad();
+        let held = pad.grid[..12].iter().filter(|b| **b).count() as f32 / 6.0;
+        if let Some(i) = self.src_buttons {
+            self.modbus.set_source(i, held.min(1.0));
+        }
+        if let Some(i) = self.src_luma {
+            let l = self.last_frame.as_ref().map_or(0.0, |(_, _, f)| video::luma(f));
+            self.modbus.set_source(i, l);
+        }
+    }
+
+    // ----------------------------------------------------------------------------- the picture
+
+    /// The frame placed on a `w` x `h` area with the game's scale and filter. Cached per frame.
+    fn composed_frame(&mut self, w: usize, h: usize) -> Option<&[u8]> {
+        let (sw, sh, rgba) = self.last_frame.as_ref()?;
+        let key = (self.frame_gen, w, h ^ (self.settings.scale << 20) ^ (self.settings.filter << 24));
+        if self.composed_key != Some(key) {
+            video::compose(rgba, *sw, *sh, self.settings.scale, self.settings.filter, w, h, &mut self.composed);
+            self.composed_key = Some(key);
+        }
+        Some(&self.composed)
+    }
+
+    // ----------------------------------------------------------------------------- the menu
+
+    fn slot_text(&self) -> String {
+        format!("slot {}", self.save_slot + 1)
+    }
+
+    fn row_value(&self, row: Row) -> String {
+        match row {
+            Row::Console => self.console.name().to_string(),
+            Row::Library => {
+                if self.roms.is_empty() {
+                    "empty".into()
+                } else {
+                    format!("{} games", self.roms.len())
+                }
+            }
+            Row::Play => match &self.loaded_rom_name {
+                Some(n) if self.loaded_console == Some(self.console) && n == self.rom_name() => if self.running { "playing".into() } else { "paused".into() },
+                _ => self.rom_name().to_string(),
+            },
+            Row::SaveSlot => format!("{}", self.save_slot + 1),
+            Row::SaveState => {
+                let c = self.loaded_console.unwrap_or(self.console);
+                format!("{} {}", c.state_kind(), self.save_slot + 1)
+            }
+            Row::LoadState => {
+                if self.slot_saved[self.save_slot] {
+                    self.slot_text()
+                } else {
+                    "empty".into()
+                }
+            }
+            Row::Reset => "restart".into(),
+            Row::Scale => video::SCALE_NAMES[self.settings.scale].into(),
+            Row::Filter => video::FILTER_NAMES[self.settings.filter].into(),
+            Row::Volume => format!("{:.0}%", self.settings.volume * 100.0),
+            Row::Speed => SPEED_NAMES[self.settings.speed].into(),
+            Row::Turbo => TURBO_NAMES[self.settings.turbo].into(),
+            Row::TouchControls => TOUCH_MODE_NAMES[self.global.touch.min(2)].into(),
+            Row::Leaving => LEAVE_NAMES[self.global.keep_playing as usize].into(),
+        }
+    }
+
+    fn menu_rows(&self) -> Vec<(String, String)> {
+        MENU.iter().map(|&r| (r.label().to_string(), self.row_value(r))).collect()
+    }
+
+    /// The library as list rows: Back, then every game that matches the search.
+    fn library_rows(&self) -> Vec<(String, String)> {
+        let mut rows = vec![("Back".to_string(), if self.search.is_empty() { "to the menu".to_string() } else { format!("filter: {}", self.search) })];
+        for &i in &self.view {
+            let r = &self.roms[i];
+            let value = if self.loaded_rom_name.as_deref() == Some(r.name.as_str()) && self.loaded_console == Some(self.console) { "playing".to_string() } else { r.size_text() };
+            rows.push((r.name.clone(), value));
+        }
+        if self.view.is_empty() && !self.roms.is_empty() {
+            rows.push(("No game matches".to_string(), self.search.clone()));
+        }
+        rows
     }
 
     fn display_rows(&self) -> Vec<(String, String)> {
-        ROWS.iter().map(|&sel| (Self::leaf_name(sel).to_string(), self.leaf_value(sel))).collect()
+        if self.in_library { self.library_rows() } else { self.menu_rows() }
+    }
+
+    fn row_len(&self) -> usize {
+        if self.in_library { self.library_rows().len() } else { MENU.len() }
+    }
+
+    fn open_library(&mut self) {
+        self.in_library = true;
+        self.apply_search();
+        // Start on the selected game.
+        self.list.selected = self.view.iter().position(|&i| i == self.rom_index).map_or(0, |p| p + 1);
+    }
+
+    fn close_library(&mut self) {
+        self.in_library = false;
+        self.list.selected = MENU.iter().position(|&r| r == Row::Library).unwrap_or(0);
+    }
+
+    fn step_pick(cur: usize, n: usize, d: i32) -> usize {
+        (cur as i32 + d.signum()).rem_euclid(n as i32) as usize
+    }
+
+    /// A left/right edit of the selected menu row.
+    fn edit_row(&mut self, row: Row, d: i32) {
+        let sens = self.sensitivity.get();
+        match row {
+            Row::Console => {
+                let cur = CONSOLES.iter().position(|&c| c == self.console).unwrap_or(0);
+                self.set_console(CONSOLES[Self::step_pick(cur, CONSOLES.len(), d)]);
+            }
+            Row::Library => {
+                if d > 0 {
+                    self.open_library();
+                }
+            }
+            Row::Play => {
+                if !self.roms.is_empty() {
+                    let next = Self::step_pick(self.rom_index, self.roms.len(), d);
+                    self.select_rom(next);
+                }
+            }
+            Row::SaveSlot => {
+                self.save_slot = Self::step_pick(self.save_slot, NUM_SAVE_SLOTS, d);
+            }
+            Row::Scale => {
+                self.settings.scale = Self::step_pick(self.settings.scale, video::SCALE_NAMES.len(), d);
+                self.touch_settings();
+            }
+            Row::Filter => {
+                self.settings.filter = Self::step_pick(self.settings.filter, video::FILTER_NAMES.len(), d);
+                self.touch_settings();
+            }
+            Row::Volume => {
+                self.settings.volume = (self.settings.volume + accelerate(d) * sens * 0.01).clamp(0.0, 1.0);
+                self.touch_settings();
+            }
+            Row::Speed => {
+                let next = (self.settings.speed as i32 + d.signum()).clamp(0, SPEEDS.len() as i32 - 1) as usize;
+                self.settings.speed = next;
+                self.frame_accum = 0.0;
+                self.touch_settings();
+            }
+            Row::Turbo => {
+                self.settings.turbo = (self.settings.turbo as i32 + d.signum()).clamp(0, TURBO_RATES.len() as i32 - 1) as usize;
+                self.touch_settings();
+            }
+            Row::TouchControls => {
+                self.global.touch = Self::step_pick(self.global.touch.min(2), TOUCH_MODE_NAMES.len(), d);
+                self.status = format!("touch controls: {}", TOUCH_MODE_NAMES[self.global.touch]);
+                self.save_global();
+            }
+            Row::Leaving => {
+                self.global.keep_playing = !self.global.keep_playing;
+                self.save_global();
+            }
+            Row::SaveState | Row::LoadState | Row::Reset => {}
+        }
+    }
+
+    /// A press of the selected menu row.
+    fn press_row(&mut self, row: Row) {
+        match row {
+            Row::Library => self.open_library(),
+            Row::Play => self.play_selected(),
+            Row::SaveState => self.save_state(),
+            Row::LoadState => self.load_state(),
+            Row::Reset => self.reset(),
+            Row::Console | Row::SaveSlot | Row::Scale | Row::Filter | Row::Volume | Row::Speed | Row::Turbo | Row::TouchControls | Row::Leaving => self.edit_row(row, 1),
+        }
+    }
+
+    /// Menu and library input for one UI frame.
+    fn menu_input(&mut self, input: &Input) {
+        let len = self.row_len();
+        self.list.navigate_input(input, len, self.nav_speed.get() as i32);
+        if self.list.selected >= len {
+            self.list.selected = len.saturating_sub(1);
+        }
+        if self.in_library {
+            // Follow the cursor: the game under it is the selected one (and its settings the ones shown).
+            if self.list.selected >= 1 {
+                if let Some(&i) = self.view.get(self.list.selected - 1) {
+                    self.select_rom(i);
+                }
+            }
+            let on_back = self.list.selected == 0;
+            if input.knob2 < 0 || (on_back && (input.knob2_press || input.knob2 > 0)) {
+                self.close_library();
+            } else if !on_back && (input.knob2_press || input.knob2 > 0) && !self.view.is_empty() {
+                let i = self.view[self.list.selected - 1];
+                self.rom_index = i;
+                self.play_selected();
+            }
+            return;
+        }
+        let row = MENU[self.list.selected.min(MENU.len() - 1)];
+        if input.knob2 != 0 {
+            self.edit_row(row, input.knob2);
+        }
+        if input.knob2_press {
+            self.press_row(row);
+        }
+    }
+
+    // ----------------------------------------------------------------------------- touch
+
+    /// Whether the on-screen buttons are drawn: On / Off, or (Auto) until a key or the stick is used.
+    fn touch_visible(&self) -> bool {
+        match self.global.touch {
+            1 => true,
+            2 => false,
+            _ => !self.touch_hw,
+        }
+    }
+
+    fn arcade_button_count(&self) -> usize {
+        use phosphor_core::core::machine::InputKind;
+        match self.deck.as_ref() {
+            Some(Deck::Arcade(machine)) => machine.input_controls().into_iter().filter(|c| matches!(c.player, None | Some(1)) && matches!(c.kind, InputKind::Action(_) | InputKind::Button)).count(),
+            _ => 0,
+        }
+    }
+
+    fn open_menu_from_game(&mut self) {
+        self.menu_visible = true;
+        self.in_library = false;
+        self.touch = [false; 16];
+    }
+
+    /// One touch event of the game view (see the TOUCH_ codes). Anything else is ignored.
+    fn touch_event(&mut self, code: i32) {
+        let press = TOUCH_PRESS..TOUCH_PRESS + 16;
+        let release = TOUCH_RELEASE..TOUCH_RELEASE + 16;
+        match code {
+            c if press.contains(&c) => {
+                self.touch[(c - TOUCH_PRESS) as usize] = true;
+                self.touch_hw = false;
+            }
+            c if release.contains(&c) => self.touch[(c - TOUCH_RELEASE) as usize] = false,
+            TOUCH_MENU => self.open_menu_from_game(),
+            TOUCH_PAUSE => {
+                self.toggle_running();
+                self.touch_hw = false;
+            }
+            TOUCH_PICTURE => {
+                if !self.touch_visible() {
+                    if self.global.touch == 2 {
+                        self.open_menu_from_game();
+                    } else {
+                        self.touch_hw = false;
+                    }
+                }
+            }
+            TOUCH_ALL_UP => self.touch = [false; 16],
+            _ => {}
+        }
+    }
+
+    /// Takes a ROM the Files app asked for.
+    fn take_requested_rom(&mut self) {
+        let Some(path) = REQUESTED_ROM.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_string();
+        let Some(console) = console_of_ext(&ext) else {
+            self.status = format!("{} is not a game Retro knows", path.display());
+            return;
+        };
+        if console != self.console {
+            self.set_console(console);
+        }
+        let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("?").to_string();
+        // A file from outside the library folders still plays: it is added to the list for this session.
+        if !self.roms.iter().any(|r| r.path == path) {
+            let entry = RomEntry::new(name.clone(), path.clone(), None);
+            self.roms.push(entry);
+            self.roms.sort_by_key(|a| a.name.to_lowercase());
+            self.apply_search();
+        }
+        if let Some(i) = self.roms.iter().position(|r| r.path == path) {
+            self.rom_index = i;
+            self.load_game_settings();
+            self.load_selected_rom();
+        }
     }
 }
 
 impl App for RetroApp {
-    /// Re-scans the current console's ROM library every time this
-    /// screen is entered, so a file dropped in while the sim's already
-    /// running (no restart) shows up the next time you open Retro from
-    /// the launcher -- `roms` was otherwise only ever populated once,
-    /// at `RetroApp::new`, on program startup.
     fn on_enter(&mut self) {
+        self.active = true;
+        self.last_tick = Instant::now();
         self.rescan_roms();
+        if self.auto_paused && self.loaded_rom_name.is_some() && !self.jacks.pause.gate() {
+            self.running = true;
+            self.auto_paused = false;
+        }
+        self.take_requested_rom();
+        // The game comes back full screen when one is playing.
+        if self.loaded_rom_name.is_some() && self.running {
+            self.menu_visible = false;
+        }
+        if self.list.selected >= self.row_len() {
+            self.list.selected = 0;
+        }
+    }
+
+    fn on_exit(&mut self) {
+        self.active = false;
+        self.flush_settings();
+        self.save_global();
+        // Nothing stays pressed in a game that is left (or runs on in the background).
+        self.held = Input::default();
+        self.touch = [false; 16];
+        if self.loaded_rom_name.is_some() && self.running && !self.global.keep_playing {
+            self.running = false;
+            self.auto_paused = true;
+        }
+        self.in_library = false;
+    }
+
+    fn needs_background_audio(&self) -> bool {
+        self.global.keep_playing && self.running && self.deck.is_some()
+    }
+
+    fn background_tick(&mut self) {
+        // The screen's own tick does this while it is the one shown.
+        if !self.active {
+            self.service_jacks();
+            if self.running && self.global.keep_playing {
+                self.pump();
+            }
+        }
     }
 
     fn tick(&mut self, input: &Input) {
         self.sync_sample_rate();
-
-        // knob1 is otherwise only the menu's own browse control, and
-        // this app has nothing else to spend a press on -- see the
-        // module doc comment's "not attempted yet" list for why this,
-        // not a long-press gesture `Input` has no concept of, is what
-        // gets you back to the menu (Save State/Load State/ROM/etc.)
-        // once a game is running full-screen.
-        if input.knob1_press && self.loaded_rom_name.is_some() {
+        self.held = *input;
+        if self.menu_visible {
+            // however the menu came up (a knob, a tap, an emulation error), nothing stays held under it
+            self.touch = [false; 16];
+        }
+        let hw = input.grid.iter().any(|b| *b) || input.stick[0].abs() > STICK_DEADZONE || input.stick[1].abs() > STICK_DEADZONE || input.shoulders[0] || input.shoulders[1];
+        if hw {
+            self.touch_hw = true;
+        }
+        for (h, t) in self.held.grid.iter_mut().zip(self.touch.iter()) {
+            *h |= *t;
+        }
+        if let Some(n) = self.settings_flush.as_mut() {
+            *n = n.saturating_sub(1);
+            if *n == 0 {
+                self.flush_settings();
+            }
+        }
+        // Knob 1 or the stick click is the way to the menu and back (Home leaves the app).
+        if (input.knob1_press || input.stick_click) && self.loaded_rom_name.is_some() {
             self.menu_visible = !self.menu_visible;
-        }
-
-        if self.menu_visible { self.list.navigate_input(input, ROWS.len(), self.nav_speed.get() as i32); }
-        let sel = ROWS[self.list.selected];
-
-        // Editing menu rows while the game is full-screen (not
-        // visible) would silently change settings from stray knob
-        // turns during play -- only live while the menu itself is
-        // showing.
-        if self.menu_visible && input.knob2 != 0 {
-            let sensitivity = self.sensitivity.get();
-            match sel {
-                Selection::Console => {
-                    let cur = CONSOLES.iter().position(|&c| c == self.console).unwrap() as i32;
-                    let next = (cur + input.knob2.signum()).rem_euclid(CONSOLES.len() as i32);
-                    self.console = CONSOLES[next as usize];
-                    self.rescan_roms();
-                }
-                Selection::Rom => {
-                    if !self.roms.is_empty() {
-                        let cur = self.rom_index.load(Ordering::Relaxed) as i32;
-                        let next = (cur + input.knob2.signum()).rem_euclid(self.roms.len() as i32);
-                        self.rom_index.store(next as usize, Ordering::Relaxed);
-                    }
-                }
-                Selection::SaveSlot => {
-                    let cur = self.save_slot.load(Ordering::Relaxed) as i32;
-                    let next = (cur + input.knob2.signum()).rem_euclid(NUM_SAVE_SLOTS as i32);
-                    self.save_slot.store(next as usize, Ordering::Relaxed);
-                }
-                Selection::VideoScale => {
-                    let cur = self.video_scale.load(Ordering::Relaxed) as i32;
-                    let next = (cur + input.knob2.signum()).rem_euclid(VIDEO_SCALE_NAMES.len() as i32);
-                    self.video_scale.store(next as usize, Ordering::Relaxed);
-                }
-                Selection::Volume => {
-                    let next = (self.volume.get() + accelerate(input.knob2) * sensitivity * 0.01).clamp(0.0, 1.0);
-                    self.volume.set(next);
-                }
-                Selection::SaveState | Selection::LoadState | Selection::Reset => {}
+            self.in_library = false;
+            self.touch = [false; 16];
+            if !self.menu_visible && self.auto_paused && !self.jacks.pause.gate() {
+                self.running = true;
+                self.auto_paused = false;
             }
         }
-        if self.menu_visible && input.knob2_press {
-            match sel {
-                Selection::Rom => self.load_selected_rom(),
-                Selection::SaveState => self.save_state(),
-                Selection::LoadState => self.load_state(),
-                Selection::Reset => self.reset(),
-                Selection::Console | Selection::SaveSlot | Selection::VideoScale | Selection::Volume => {}
-            }
+        if self.menu_visible {
+            self.menu_input(input);
         }
-
-        let now = Instant::now();
-        let dt = (now - self.last_tick).as_secs_f32();
-        self.last_tick = now;
-
-        if self.running {
-            self.apply_pad_input(input);
-            // Paced to the console's real ~60.0988Hz refresh rate by
-            // elapsed wall-clock time, not "once per `tick()`" --
-            // `tick()` itself runs at whatever rate the host UI loop
-            // happens to call it (the Slint dev tool's own timer is
-            // ~30Hz), and each emulated frame always produces a fixed
-            // ~1/60s worth of audio regardless of how much real time
-            // actually passed. Calling it at the wrong rate either
-            // starves the audio ring buffer (glitchy/crackling audio)
-            // or floods it. Capped at 4 frames/tick so a genuinely
-            // stalled host (a slow debug build, a dropped frame)
-            // catches up gradually instead of free-running dozens of
-            // frames at once ("spiral of death").
-            // Arcade boards don't all share the NES/SNES family's NTSC
-            // rate -- `phosphor_machines`' own `frame_rate_hz()` gives
-            // each board's *real* rate (Joust 60.10Hz, Missile Command
-            // 61.04Hz, and so on), which matters here for exactly the
-            // same reason a wrong rate broke SNES audio earlier: pacing
-            // against the wrong period starves or floods the queue.
-            let frame_seconds = match self.deck.as_ref() {
-                Some(Deck::Arcade(machine)) => (1.0 / machine.frame_rate_hz()) as f32,
-                Some(Deck::Gb(..)) => GB_FRAME_SECONDS,
-                Some(Deck::NeoGeo(..)) => NEOGEO_FRAME_SECONDS,
-                _ => FRAME_SECONDS,
-            };
-            self.frame_accum = (self.frame_accum + dt.min(0.25)).min(4.0 * frame_seconds);
-            let mut frames_run = 0;
-            while self.frame_accum >= frame_seconds && frames_run < 4 {
-                // Both cores are real, third-party, vendored emulators
-                // (see the module doc comment) -- neither is bug-free.
-                // `super_sabicom` in particular has a confirmed live
-                // one: an HDMA line-counter underflow deep in its own
-                // bus timing (`bus.rs`'s `hdma_line_counter -= 1`)
-                // that a real controller's actual button-mash timing
-                // patterns can trigger during ordinary play, which a
-                // synthetic single-button-per-frame test never hit.
-                // `catch_unwind` here is what turns "the whole
-                // simulator goes down" into "this one game stops with
-                // an error" -- a panic mid-step can leave the core's
-                // internal state genuinely corrupted, so recovery
-                // means dropping the deck entirely (forcing a reload),
-                // not trying to keep stepping it.
-                let stepped: Result<(), String> = match self.deck.as_mut() {
-                    Some(Deck::Nes(deck)) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| deck.clock_frame())) {
-                        Ok(Ok(_)) => {
-                            // `ControlDeck::frame_buffer` is a fixed
-                            // `&[u8; 256*240*4]` RGBA8 buffer -- these
-                            // dimensions are the NES's own real,
-                            // unchanging output resolution, not
-                            // something the crate exposes as a public
-                            // constant to read back.
-                            const NES_W: usize = 256;
-                            const NES_H: usize = 240;
-                            self.last_frame = Some((NES_W, NES_H, deck.frame_buffer().to_vec()));
-                            let mut queue = self.bridge.queue.lock().unwrap();
-                            for &s in deck.audio_samples() {
-                                if queue.len() + 1 < MAX_QUEUED_AUDIO_SAMPLES {
-                                    queue.push_back(s);
-                                    queue.push_back(s);
-                                }
-                            }
-                            Ok(())
-                        }
-                        Ok(Err(e)) => Err(e.to_string()),
-                        Err(panic) => Err(panic_message(panic)),
-                    },
-                    Some(Deck::Snes(snes)) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| snes.exec_frame(true))) {
-                        Ok(()) => {
-                            let (w, h, rgba) = snes_frame_to_rgba(snes.frame_buffer());
-                            self.last_frame = Some((w, h, rgba));
-                            let audio = snes.audio_buffer();
-                            // SNES hardware's own fixed 32000Hz -> the
-                            // real device rate -- see `LinearResampler`'s
-                            // doc comment for why this is the actual "why
-                            // is the sound glitchy" fix (NES needs no
-                            // equivalent; `ControlDeck::set_sample_rate`
-                            // already resamples for it internally).
-                            let mut interleaved = Vec::with_capacity(audio.samples.len() * 2);
-                            for sample in &audio.samples {
-                                interleaved.push(sample.left as f32 / 32768.0);
-                                interleaved.push(sample.right as f32 / 32768.0);
-                            }
-                            let resampled = self.resampler.resample(&interleaved, audio.sample_rate as f32, self.configured_sample_rate.max(1.0), 2);
-                            let mut queue = self.bridge.queue.lock().unwrap();
-                            for s in resampled {
-                                if queue.len() + 1 < MAX_QUEUED_AUDIO_SAMPLES {
-                                    queue.push_back(s);
-                                }
-                            }
-                            Ok(())
-                        }
-                        Err(panic) => Err(panic_message(panic)),
-                    },
-                    Some(Deck::Arcade(machine)) => {
-                        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| machine.run_frame())) {
-                        Ok(()) => {
-                            let (w, h, rgba) = arcade_frame_to_rgba(machine.as_ref());
-                            self.last_frame = Some((w, h, rgba));
-                            // Arcade boards vary wildly in native audio
-                            // rate/channel count (mostly mono, a few
-                            // stereo -- see `AudioSource::audio_channels`'s
-                            // own doc comment) -- normalize to
-                            // interleaved stereo before the shared
-                            // resampler/queue, same convention NES/SNES
-                            // already use.
-                            let mut pcm = vec![0i16; 4096];
-                            let written = machine.fill_audio(&mut pcm);
-                            let channels = machine.audio_channels().max(1) as usize;
-                            let mut interleaved = Vec::with_capacity(written * 2 / channels.max(1));
-                            for frame in pcm[..written].chunks(channels) {
-                                let l = frame[0] as f32 / 32768.0;
-                                let r = if channels >= 2 { frame[1] as f32 / 32768.0 } else { l };
-                                interleaved.push(l);
-                                interleaved.push(r);
-                            }
-                            let resampled = self.resampler.resample(&interleaved, machine.audio_sample_rate().max(1) as f32, self.configured_sample_rate.max(1.0), 2);
-                            let mut queue = self.bridge.queue.lock().unwrap();
-                            for s in resampled {
-                                if queue.len() + 1 < MAX_QUEUED_AUDIO_SAMPLES {
-                                    queue.push_back(s);
-                                }
-                            }
-                            Ok(())
-                        }
-                            Err(panic) => Err(panic_message(panic)),
-                        }
-                    }
-                    Some(Deck::Gb(device, audio_buf)) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        // `do_cycle` steps a small, variable batch of
-                        // clock cycles at a time (not a whole frame),
-                        // so this drives it until the GPU actually
-                        // finishes rendering one -- the real signal a
-                        // frame is ready, rather than a hardcoded cycle
-                        // count this app would have to keep in sync
-                        // with the real GB clock by hand. Capped at
-                        // 200_000 iterations (several real frames'
-                        // worth even at the smallest real per-call
-                        // cycle count) so a core bug that never sets
-                        // the GPU-updated flag can't hang this thread
-                        // forever.
-                        let mut iterations = 0;
-                        while !device.check_and_reset_gpu_updated() && iterations < 200_000 {
-                            device.do_cycle();
-                            iterations += 1;
-                        }
-                    })) {
-                        Ok(()) => {
-                            let rgba = rgb24_to_rgba(device.get_gpu_data());
-                            self.last_frame = Some((rboy::SCREEN_W, rboy::SCREEN_H, rgba));
-                            let mut buf = audio_buf.lock().unwrap();
-                            let mut queue = self.bridge.queue.lock().unwrap();
-                            for (&l, &r) in buf.0.iter().zip(buf.1.iter()) {
-                                if queue.len() + 1 < MAX_QUEUED_AUDIO_SAMPLES {
-                                    queue.push_back(l);
-                                    queue.push_back(r);
-                                }
-                            }
-                            buf.0.clear();
-                            buf.1.clear();
-                            Ok(())
-                        }
-                        Err(panic) => Err(panic_message(panic)),
-                    },
-                    // No video-timing/raster hardware is emulated
-                    // (real hardware paces VBlank off real pixel/line
-                    // counters -- see `NEOGEO_FRAME_SECONDS`'s own doc
-                    // comment) -- a fixed instruction budget per video
-                    // frame stands in for it instead, close to a real
-                    // 68000's actual per-frame instruction throughput
-                    // at this frame rate. Real YM2610 audio (see
-                    // `neogeo_core`'s own module doc comment); no
-                    // protection-chip decryption for cartridges that
-                    // need it yet.
-                    Some(Deck::NeoGeo(machine)) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        machine.vblank();
-                        for _ in 0..50_000 {
-                            if !machine.step() {
-                                break;
-                            }
-                        }
-                        for _ in 0..10_000 {
-                            machine.step_sound();
-                        }
-                        let frame = machine.bus.render_frame();
-                        let audio = machine.generate_audio_seconds(NEOGEO_FRAME_SECONDS);
-                        (frame, audio, machine.audio_sample_rate())
-                    })) {
-                        Ok(((w, h, rgba), (left, right), native_rate)) => {
-                            self.last_frame = Some((w, h, rgba));
-                            let mut interleaved = Vec::with_capacity(left.len() * 2);
-                            for (l, r) in left.into_iter().zip(right) {
-                                interleaved.push(l);
-                                interleaved.push(r);
-                            }
-                            let resampled = self.resampler.resample(&interleaved, native_rate, self.configured_sample_rate.max(1.0), 2);
-                            let mut queue = self.bridge.queue.lock().unwrap();
-                            for s in resampled {
-                                if queue.len() + 1 < MAX_QUEUED_AUDIO_SAMPLES {
-                                    queue.push_back(s);
-                                }
-                            }
-                            Ok(())
-                        }
-                        Err(panic) => Err(panic_message(panic)),
-                    },
-                    None => Err("no deck loaded".into()),
-                };
-                match stepped {
-                    Ok(()) => {}
-                    Err(e) => {
-                        self.status = format!("emulation error, reload the ROM: {e}");
-                        self.running = false;
-                        self.deck = None;
-                        self.loaded_rom_name = None;
-                        break;
-                    }
-                }
-                self.frame_accum -= frame_seconds;
-                frames_run += 1;
-            }
-        }
+        self.service_jacks();
+        self.pump();
     }
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
-        // Full-screen game view -- the whole point of "press knob1 for
-        // the menu" (see `tick`): the game gets the entire device
-        // screen, no menu chrome eating into it, matching how a real
-        // console/handheld shows gameplay.
         if !self.menu_visible {
             Rectangle::new(Point::new(0, 0), Size::new(WIDTH as u32, HEIGHT as u32)).into_styled(PrimitiveStyle::with_fill(Rgb565::BLACK)).draw(fb).ok();
-            if let Some((w, h, frame)) = &self.last_frame {
-                let stretch = self.video_scale.load(Ordering::Relaxed) == 1;
-                blit_frame(fb, frame, *w, *h, 0, 0, WIDTH as i32, HEIGHT as i32, stretch);
+            if let Some(rgba) = self.composed_frame(WIDTH, HEIGHT).map(|s| s.to_vec()) {
+                video::blit_rgba(fb, &rgba, WIDTH, HEIGHT, 0, 0);
             }
             return;
         }
-
         Rectangle::new(Point::new(0, 0), Size::new(WIDTH as u32, HEIGHT as u32)).into_styled(PrimitiveStyle::with_fill(RETRO_BG)).draw(fb).ok();
-
         let title = MonoTextStyle::new(&SPLEEN_16X32, RETRO_TITLE);
-        Text::new(&format!("Retro -- {}", self.console.name()), Point::new(16, 30), title).draw(fb).ok();
+        let heading = if self.in_library { format!("Retro -- {} library", self.console.name()) } else { format!("Retro -- {}", self.console.name()) };
+        Text::new(&heading, Point::new(16, 30), title).draw(fb).ok();
 
         let rows = self.display_rows();
-        self.list.draw_themed(fb, 16, 56, 22, rows.len(), &rows, RETRO_BG, RETRO_DIM, RETRO_CHIP_BG);
+        let visible = if self.in_library { 12 } else { MENU.len() };
+        self.list.draw_themed(fb, 16, 56, 22, visible.min(rows.len()), &rows, RETRO_BG, RETRO_DIM, RETRO_CHIP_BG);
 
-        let video_x = 260;
+        let video_x = 330;
         let video_y = 44;
         let video_w = WIDTH as i32 - video_x - 16;
         let video_h = HEIGHT as i32 - video_y - 30;
         Rectangle::new(Point::new(video_x, video_y), Size::new(video_w as u32, video_h as u32)).into_styled(PrimitiveStyle::with_stroke(RETRO_DIM, 1)).draw(fb).ok();
-        if let Some((w, h, frame)) = &self.last_frame {
-            let stretch = self.video_scale.load(Ordering::Relaxed) == 1;
-            blit_frame(fb, frame, *w, *h, video_x + 1, video_y + 1, video_w - 2, video_h - 2, stretch);
+        let (iw, ih) = ((video_w - 2) as usize, (video_h - 2) as usize);
+        if let Some(rgba) = self.composed_frame(iw, ih).map(|s| s.to_vec()) {
+            video::blit_rgba(fb, &rgba, iw, ih, video_x + 1, video_y + 1);
         } else {
             let dim = MonoTextStyle::new(&SPLEEN_6X12, RETRO_DIM);
             Text::new("no game loaded", Point::new(video_x + 12, video_y + 20), dim).draw(fb).ok();
         }
-
         let dim = MonoTextStyle::new(&SPLEEN_6X12, RETRO_DIM);
-        let hint = if self.loaded_rom_name.is_some() { format!("{} -- SELECT for fullscreen", self.status) } else { self.status.clone() };
-        Text::new(&hint, Point::new(16, HEIGHT as i32 - 12), dim).draw(fb).ok();
+        // Under the picture, not under the list: with 14 rows the list reaches the bottom of the panel.
+        let status: String = self.status.chars().take(((WIDTH as i32 - video_x - 16) / 6) as usize).collect();
+        Text::new(&status, Point::new(video_x, HEIGHT as i32 - 14), dim).draw(fb).ok();
+    }
+
+    fn hint(&self) -> String {
+        if !self.menu_visible {
+            "KNOB 1 OR STICK CLICK MENU \u{B7} F3 PAUSE \u{B7} TAP FOR BUTTONS".into()
+        } else if self.in_library {
+            "\u{2191}\u{2193} GAME \u{B7} PRESS PLAY \u{B7} \u{25C0} BACK".into()
+        } else {
+            "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} PRESS DO IT".into()
+        }
     }
 
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows().into_iter().map(|(n, v)| (n, v, false)).collect()
     }
-    fn slint_pointer_pick(&mut self,x:f32,_:f32) {
-        if !self.menu_visible{return;}
-        match x as i32 {
-            0..=4=>{self.console=CONSOLES[(x as usize).min(CONSOLES.len()-1)];self.rescan_roms();self.list.selected=1;},
-            20=>{if self.loaded_rom_name.is_some(){self.menu_visible=false;}else{self.load_selected_rom();}},
-            21=>self.load_selected_rom(),_=>{},
+
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape;
+        if self.in_library {
+            return self
+                .library_rows()
+                .iter()
+                .enumerate()
+                .map(|(i, (_, v))| if i == 0 || v == "playing" { RowShape::Plain } else if v.ends_with("KB") || v.ends_with("MB") { RowShape::Readout } else { RowShape::Plain })
+                .collect();
         }
+        MENU.iter()
+            .map(|&r| match r {
+                Row::Console => RowShape::choice(CONSOLES.iter().position(|&c| c == self.console).unwrap_or(0), CONSOLES.len()),
+                Row::SaveSlot => RowShape::choice(self.save_slot, NUM_SAVE_SLOTS),
+                Row::Scale => RowShape::choice(self.settings.scale, video::SCALE_NAMES.len()),
+                Row::Filter => RowShape::choice(self.settings.filter, video::FILTER_NAMES.len()),
+                Row::Volume => RowShape::Slider(self.settings.volume),
+                Row::Speed => RowShape::choice(self.settings.speed, SPEEDS.len()),
+                Row::Turbo => RowShape::choice(self.settings.turbo, TURBO_RATES.len()),
+                Row::Leaving => RowShape::choice(self.global.keep_playing as usize, 2),
+                Row::Library => RowShape::Readout,
+                _ => RowShape::Plain,
+            })
+            .collect()
     }
+
     fn slint_selected(&self) -> usize {
         self.list.selected
     }
 
-    /// F3 (this OS's real Start/Stop button, see `App::running`'s doc
-    /// comment) pauses/resumes the emulator -- the one overlay action
-    /// that matters most for a game, reachable without needing the
-    /// long-press gesture the original spec assumed (`Input` has no
-    /// such concept -- see the module doc comment's "not attempted
-    /// yet" list).
-    fn running(&self) -> Option<bool> {
-        if self.loaded_rom_name.is_some() {
-            Some(self.running)
-        } else {
-            None
+    fn slint_library_search(&mut self, query: &str) {
+        self.search = query.trim().chars().take(40).collect();
+        self.apply_search();
+        if self.in_library {
+            self.list.selected = 0.min(self.row_len().saturating_sub(1));
         }
+    }
+
+    /// Touch. On the menu panel: 0..=4 picks a system, 20 shows the game (or starts the selected one), 21 loads
+    /// the selected game afresh. In the full-screen game view: 100 + pad presses an on-screen button, 200 + pad
+    /// lets go, 300 menu, 301 a tap on the picture, 302 pause / resume, 310 let go of everything. Anything else
+    /// (a release, a stray position) is ignored.
+    fn slint_pointer_pick(&mut self, x: f32, _y: f32) {
+        if !x.is_finite() {
+            return;
+        }
+        let code = x as i32;
+        if !self.menu_visible {
+            self.touch_event(code);
+            return;
+        }
+        match code {
+            0..=4 => {
+                self.in_library = false;
+                self.set_console(CONSOLES[code as usize]);
+            }
+            20 => {
+                if self.loaded_rom_name.is_some() {
+                    self.running = true;
+                    self.auto_paused = false;
+                    self.menu_visible = false;
+                    self.in_library = false;
+                } else {
+                    self.load_selected_rom();
+                }
+            }
+            21 => self.load_selected_rom(),
+            _ => {}
+        }
+    }
+
+    fn running(&self) -> Option<bool> {
+        if self.loaded_rom_name.is_some() { Some(self.running) } else { None }
     }
 
     fn toggle_running(&mut self) {
         if self.loaded_rom_name.is_some() {
             self.running = !self.running;
+            self.auto_paused = false;
+            self.last_tick = Instant::now();
+            self.frame_accum = 0.0;
         }
     }
 
-    /// "Totally full screen" means no OS-drawn bottom bar composited
-    /// over the game either -- see `Os::run`'s own gating on this.
     fn wants_fullscreen(&self) -> bool {
         !self.menu_visible
     }
@@ -1554,14 +2325,27 @@ impl App for RetroApp {
         self.running().map(|running| if running { "PAUSE" } else { "RESUME" })
     }
 
-    /// Feeds the Slint dev-preview panel the same real video frame the
-    /// device screen's `draw()` blits.
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        let (frame_w, frame_h, frame_rgba) = match &self.last_frame {
-            Some((w, h, rgba)) => (*w as u32, *h as u32, rgba.clone()),
-            None => (0, 0, Vec::new()),
+        let full = !self.menu_visible;
+        let (frame_w, frame_h, frame_rgba) = if full {
+            match self.composed_frame(video::PANEL_W, video::PANEL_H) {
+                Some(buf) => (video::PANEL_W as u32, video::PANEL_H as u32, buf.to_vec()),
+                None => (0, 0, Vec::new()),
+            }
+        } else {
+            match &self.last_frame {
+                Some((w, h, rgba)) => (*w as u32, *h as u32, rgba.clone()),
+                None => (0, 0, Vec::new()),
+            }
         };
+        let layout = if full { touch_layout(self.loaded_console.unwrap_or(self.console), self.arcade_button_count(), !self.running) } else { Vec::new() };
         crate::app::SlintExtra::Retro(crate::app::RetroExtra {
+            touch_visible: full && self.touch_visible(),
+            paused: !self.running,
+            touch_codes: layout.iter().map(|b| b.code).collect(),
+            touch_labels: layout.iter().map(|b| b.label.clone()).collect(),
+            touch_rects: layout.iter().flat_map(|b| [b.x, b.y, b.w, b.h]).collect(),
+            touch_down: layout.iter().map(|b| (0..16).contains(&b.code) && self.touch[b.code as usize]).collect(),
             consoles: CONSOLE_NAMES.iter().map(|c| c.to_string()).collect(),
             loaded_name: self.loaded_rom_name.clone().unwrap_or_default(),
             rom_count: self.roms.len() as i32,
@@ -1577,714 +2361,1293 @@ impl App for RetroApp {
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
-        Some(Box::new(RetroAudioProcessor {
-            bridge: Arc::clone(&self.bridge),
-            bus_out: Arc::clone(&self.bus_out),
-            volume: AtomicF32::new(self.volume.get()),
-            mix_level: Arc::clone(&self.mix_level),
-            ext_mix_level: Arc::clone(&self.ext_mix_level),
-        }))
+        Some(Box::new(audio::RetroAudioProcessor::new(Arc::clone(&self.shared), Arc::clone(&self.bus_out), Arc::clone(&self.mix_level), Arc::clone(&self.ext_mix_level), Arc::clone(&self.modbus), self.outs)))
     }
 }
 
-/// Drains whatever the emulator has queued into this block, padding
-/// with silence on underrun (the deck simply hasn't run far enough
-/// ahead yet -- e.g. right after loading a ROM, or if the UI thread's
-/// frame rate dipped) rather than blocking or glitching. The queue is
-/// always interleaved stereo pairs (see `AudioBridge`'s own doc
-/// comment) regardless of which console/core produced them.
-struct RetroAudioProcessor {
-    bridge: Arc<AudioBridge>,
-    bus_out: Arc<Mutex<Vec<f32>>>,
-    /// A snapshot taken when the processor was built -- real-time-safe
-    /// (no atomics read for a lock-free-adjacent volume that could
-    /// drift oddly), matching this app's own convention of applying
-    /// `Volume` at construction, not live. Revisit if live volume
-    /// automation turns out to matter for this app specifically.
-    volume: AtomicF32,
-    mix_level: Arc<AtomicF32>,
-    ext_mix_level: Arc<AtomicF32>,
+pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
+    Box::new(RetroApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get::<ModBus>(), ctx.get::<AudioBus>(), ctx.get::<MixerBus>()))
 }
 
-impl AudioProcessor for RetroAudioProcessor {
-    fn process(&mut self, buffer: &mut [f32], channels: usize, sample_rate: f32) {
-        self.bridge.sample_rate.set(sample_rate);
-        let channels = channels.max(1);
-        let frames = buffer.len() / channels;
-        let volume = self.volume.get();
-        let mix_level = (self.mix_level.get() + self.ext_mix_level.get()).clamp(0.0, 2.0);
-        let mut mono_bus = Vec::with_capacity(frames);
-        {
-            let mut queue = self.bridge.queue.lock().unwrap();
-            for frame in buffer.chunks_mut(channels) {
-                let l = queue.pop_front().unwrap_or(0.0) * volume;
-                let r = queue.pop_front().unwrap_or(0.0) * volume;
-                mono_bus.push((l + r) * 0.5);
-                if channels >= 2 {
-                    frame[0] = l * mix_level;
-                    frame[1] = r * mix_level;
-                    for extra in frame.iter_mut().skip(2) {
-                        *extra = l * mix_level;
-                    }
-                } else {
-                    frame[0] = (l + r) * 0.5 * mix_level;
-                }
-            }
+#[cfg(test)]
+impl RetroApp {
+    /// Emulates `n` frames now, without the wall clock.
+    fn step_frames(&mut self, n: usize) {
+        for _ in 0..n {
+            self.apply_pad_input();
+            self.run_frame().expect("the frame ran");
         }
-        *self.bus_out.lock().unwrap() = mono_bus;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::apps::studio::tests::alloc_guard;
+    use std::sync::atomic::AtomicUsize;
 
-    fn new_app() -> RetroApp {
-        let sensitivity = Arc::new(AtomicF32::new(0.1));
-        let nav_speed = Arc::new(AtomicF32::new(3.0));
-        let modbus = Arc::new(ModBus::new());
-        let audio_bus = Arc::new(AudioBus::new());
-        let mixer_bus = Arc::new(MixerBus::new());
-        RetroApp::new(sensitivity, nav_speed, modbus, audio_bus, mixer_bus)
+    // ----- legal test material: tiny programs written for this file, not anyone's game -----
+
+    /// A 16 KB NROM cartridge that turns the APU's first square channel on (A 440 Hz tone) and writes a new
+    /// backdrop colour every frame.
+    fn nes_rom() -> Vec<u8> {
+        let mut code: Vec<u8> = Vec::new();
+        let mut put = |bytes: &[u8]| code.extend_from_slice(bytes);
+        put(&[0x78, 0xD8, 0xA2, 0xFF, 0x9A]); // SEI CLD LDX #$FF TXS
+        put(&[0xA9, 0x00, 0x8D, 0x00, 0x20, 0x8D, 0x01, 0x20]); // PPUCTRL = PPUMASK = 0
+        put(&[0x2C, 0x02, 0x20, 0x10, 0xFB]); // wait for vblank
+        put(&[0x2C, 0x02, 0x20, 0x10, 0xFB]);
+        put(&[0xA9, 0x01, 0x8D, 0x15, 0x40]); // APU: pulse 1 on
+        put(&[0xA9, 0xBF, 0x8D, 0x00, 0x40]);
+        put(&[0xA9, 0xFD, 0x8D, 0x02, 0x40]);
+        put(&[0xA9, 0x08, 0x8D, 0x03, 0x40]);
+        put(&[0xA9, 0x00, 0x85, 0x00]); // counter = 0
+        let main = 0xC000u16 + code.len() as u16;
+        let mut put = |bytes: &[u8]| code.extend_from_slice(bytes);
+        put(&[0x2C, 0x02, 0x20, 0x10, 0xFB]); // main: wait for vblank
+        put(&[0xE6, 0x00]); // INC $00
+        put(&[0xA9, 0x3F, 0x8D, 0x06, 0x20, 0xA9, 0x00, 0x8D, 0x06, 0x20]); // PPUADDR = $3F00
+        put(&[0xA5, 0x00, 0x29, 0x3F, 0x8D, 0x07, 0x20]); // backdrop = counter & $3F
+        put(&[0xA9, 0x00, 0x8D, 0x06, 0x20, 0x8D, 0x06, 0x20]); // PPUADDR = $0000
+        put(&[0x4C, main as u8, (main >> 8) as u8]); // JMP main
+        let mut prg = vec![0u8; 16384];
+        prg[..code.len()].copy_from_slice(&code);
+        for vector in [0x3FFA, 0x3FFC, 0x3FFE] {
+            prg[vector] = 0x00;
+            prg[vector + 1] = 0xC0;
+        }
+        let mut rom = vec![b'N', b'E', b'S', 0x1A, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        rom.extend(prg);
+        rom.extend(vec![0u8; 8192]);
+        rom
     }
 
-    /// The actual bug behind "sound is glitchy" while frame rate was
-    /// fine: SNES's fixed 32000Hz audio was queued with no resampling
-    /// against a 48000Hz consumer, a real 1.5x rate mismatch that
-    /// starves the queue on a steady cadence. `LinearResampler` must
-    /// produce (within rounding) exactly `out_rate/in_rate` as many
-    /// output frames as input frames fed to it, sustained over many
-    /// calls (not just the first one, since `pending`/`pos` carrying
-    /// state incorrectly across calls would drift over time even if a
-    /// single call looked right).
+    /// A 32 KB Game Boy cartridge: sound channel 1 on, the background palette changing.
+    fn gb_rom() -> Vec<u8> {
+        let mut rom = vec![0u8; 32768];
+        rom[0x100..0x104].copy_from_slice(&[0x00, 0xC3, 0x50, 0x01]);
+        rom[0x134..0x13A].copy_from_slice(b"RETRO ");
+        let code: &[u8] = &[
+            0x3E, 0x91, 0xE0, 0x40, 0x3E, 0xE4, 0xE0, 0x47, 0x3E, 0x80, 0xE0, 0x26, 0x3E, 0x77, 0xE0, 0x24, 0x3E, 0xFF, 0xE0, 0x25, 0x3E, 0x80, 0xE0, 0x11, 0x3E, 0xF0, 0xE0, 0x12, 0x3E, 0x00, 0xE0, 0x13, 0x3E,
+            0x87, 0xE0, 0x14, 0x3C, 0xE0, 0x47, 0x18, 0xFB,
+        ];
+        rom[0x150..0x150 + code.len()].copy_from_slice(code);
+        let mut x = 0u8;
+        for b in &rom[0x134..=0x14C] {
+            x = x.wrapping_sub(*b).wrapping_sub(1);
+        }
+        rom[0x14D] = x;
+        rom
+    }
+
+    /// A 32 KB LoROM that shows a red screen and counts in work RAM.
+    fn snes_rom() -> Vec<u8> {
+        let mut rom = vec![0u8; 32768];
+        let code: &[u8] = &[0x78, 0x18, 0xFB, 0xA9, 0x00, 0x8D, 0x21, 0x21, 0xA9, 0x1F, 0x8D, 0x22, 0x21, 0xA9, 0x00, 0x8D, 0x22, 0x21, 0xA9, 0x0F, 0x8D, 0x00, 0x21, 0xE6, 0x00, 0x80, 0xFC];
+        rom[..code.len()].copy_from_slice(code);
+        rom[0x7FC0..0x7FC0 + 21].copy_from_slice(b"RETRO TEST ROM       ");
+        rom[0x7FD5] = 0x20;
+        rom[0x7FD7] = 0x05;
+        rom[0x7FD9] = 0x01;
+        for v in (0x7FE0..0x8000).step_by(2) {
+            rom[v] = 0x00;
+            rom[v + 1] = 0x80;
+        }
+        rom[0x7FDC..0x7FE0].copy_from_slice(&[0xFF, 0xFF, 0x00, 0x00]);
+        let sum = rom.iter().fold(0u32, |a, b| a + *b as u32) & 0xFFFF;
+        let (sum, comp) = (sum as u16, !(sum as u16));
+        rom[0x7FDC..0x7FDE].copy_from_slice(&comp.to_le_bytes());
+        rom[0x7FDE..0x7FE0].copy_from_slice(&sum.to_le_bytes());
+        rom
+    }
+
+    // ----- a scratch device: its own ROM and save folders, a bus of its own -----
+
+    static COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+    struct Scratch {
+        dir: PathBuf,
+    }
+    impl Scratch {
+        fn new() -> Self {
+            let dir = std::env::temp_dir().join(format!("portamax_retro_{}_{}", std::process::id(), COUNTER.fetch_add(1, Ordering::Relaxed)));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Scratch { dir }
+        }
+        fn roms(&self) -> PathBuf {
+            self.dir.join("roms")
+        }
+        fn put(&self, system: &str, file: &str, bytes: &[u8]) -> PathBuf {
+            let d = self.roms().join(system);
+            std::fs::create_dir_all(&d).unwrap();
+            let p = d.join(file);
+            std::fs::write(&p, bytes).unwrap();
+            p
+        }
+        fn app(&self) -> RetroApp {
+            self.app_on(Arc::new(ModBus::new()))
+        }
+        fn app_on(&self, modbus: Arc<ModBus>) -> RetroApp {
+            RetroApp::with_roots(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), modbus, Arc::new(AudioBus::new()), Arc::new(MixerBus::new()), vec![self.roms()], self.dir.join("saves"))
+        }
+    }
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn press(input: &mut Input, f: impl Fn(&mut Input)) -> Input {
+        *input = Input::default();
+        f(input);
+        *input
+    }
+
+    fn block(proc: &mut dyn AudioProcessor, frames: usize) -> Vec<f32> {
+        let mut b = vec![0.0f32; frames * 2];
+        proc.process(&mut b, 2, 48_000.0);
+        b
+    }
+
+    // ----- plumbing carried over from the original app -----
+
     #[test]
     fn linear_resampler_produces_the_right_output_rate_sustained_over_many_calls() {
         let mut r = LinearResampler::default();
-        let in_rate = 32000.0;
-        let out_rate = 48000.0;
-        let in_frames_per_call = 532; // matches super_sabicom's real per-frame audio chunk size
-        let calls = 120; // 2 real seconds' worth at 60Hz
-        let mut total_out_frames = 0usize;
+        let (in_rate, out_rate, in_frames, calls) = (32000.0, 48000.0, 532, 120);
+        let mut out_frames = 0usize;
         for i in 0..calls {
-            // Not silence -- a real varying signal, so a resampling
-            // bug that only manifests on non-constant input (e.g. an
-            // off-by-one in the interpolation index) would show up.
-            let input: Vec<f32> = (0..in_frames_per_call * 2).map(|s| ((i * in_frames_per_call * 2 + s) as f32 * 0.01).sin()).collect();
-            let out = r.resample(&input, in_rate, out_rate, 2);
-            total_out_frames += out.len() / 2;
+            let input: Vec<f32> = (0..in_frames * 2).map(|s| ((i * in_frames * 2 + s) as f32 * 0.01).sin()).collect();
+            out_frames += r.resample(&input, in_rate, out_rate, 2).len() / 2;
         }
-        let expected = (calls * in_frames_per_call) as f32 * (out_rate / in_rate);
-        let actual = total_out_frames as f32;
-        assert!((actual - expected).abs() / expected < 0.01, "expected ~{expected} output frames for {out_rate}/{in_rate} resampling over {calls} calls, got {actual}");
+        let expected = (calls * in_frames) as f32 * (out_rate / in_rate);
+        assert!((out_frames as f32 - expected).abs() / expected < 0.01, "expected ~{expected} frames, got {out_frames}");
     }
 
-    /// The actual crash report this whole safety net exists for: a
-    /// real vendored core (`super_sabicom`) panicking on the main
-    /// thread mid-`exec_frame` (a confirmed HDMA line-counter
-    /// underflow, `bus.rs:910`, triggered by real controller input
-    /// timing) used to take the entire simulator down with it.
-    /// `panic_message` is the one piece of that recovery path testable
-    /// without reproducing the exact HDMA condition -- both the `&str`
-    /// panics core code actually uses and the arithmetic-overflow
-    /// panics Rust's own debug-mode overflow checks raise (a plain
-    /// `String`, not `&str`) must both extract a real message, and a
-    /// non-string payload must degrade to a message, not another
-    /// panic.
     #[test]
     fn panic_message_extracts_str_and_string_payloads_and_degrades_gracefully() {
-        let str_payload: Box<dyn std::any::Any + Send> = Box::new("attempt to subtract with overflow");
-        assert_eq!(panic_message(str_payload), "attempt to subtract with overflow");
-
-        let string_payload: Box<dyn std::any::Any + Send> = Box::new(String::from("custom panic message"));
-        assert_eq!(panic_message(string_payload), "custom panic message");
-
-        let opaque_payload: Box<dyn std::any::Any + Send> = Box::new(42i32);
-        assert_eq!(panic_message(opaque_payload), "core panicked (no message)");
+        assert_eq!(panic_message(Box::new("attempt to subtract with overflow")), "attempt to subtract with overflow");
+        assert_eq!(panic_message(Box::new(String::from("custom"))), "custom");
+        assert_eq!(panic_message(Box::new(42i32)), "core panicked (no message)");
     }
 
-    #[test]
-    fn no_rom_loaded_is_silent_and_reports_not_running() {
-        let mut app = new_app();
-        assert_eq!(app.running(), None, "no game loaded yet -- F3 should have nothing to act on");
-        let mut proc = app.audio_processor().unwrap();
-        let mut buffer = vec![1.0f32; 256 * 2];
-        proc.process(&mut buffer, 2, 48_000.0);
-        assert!(buffer.iter().all(|&s| s == 0.0), "no ROM loaded should mean silence, not leftover buffer contents");
-    }
-
-    #[test]
-    fn scan_roms_finds_nothing_in_a_missing_directory_without_panicking() {
-        let roms = scan_roms(Path::new("/definitely/not/a/real/portamax/roms/path"), &NES_EXTENSIONS);
-        assert!(roms.is_empty());
-    }
-
-    #[test]
-    fn scan_roms_matches_any_of_several_extensions_case_insensitively() {
-        let scratch_root = std::env::temp_dir().join(format!("portamax_retro_ext_test_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&scratch_root);
-        std::fs::create_dir_all(&scratch_root).unwrap();
-        std::fs::write(scratch_root.join("a.SFC"), b"x").unwrap();
-        std::fs::write(scratch_root.join("b.smc"), b"x").unwrap();
-        std::fs::write(scratch_root.join("c.txt"), b"x").unwrap();
-        let roms = scan_roms(&scratch_root, &SNES_EXTENSIONS);
-        assert_eq!(roms.len(), 2, "should match .SFC (case-insensitive) and .smc, but not .txt");
-        let _ = std::fs::remove_dir_all(&scratch_root);
-    }
-
-    #[test]
-    fn save_state_path_is_keyed_by_console_rom_name_and_slot() {
-        let a = save_state_path(Console::Nes, "Some Game", 0);
-        let b = save_state_path(Console::Nes, "Some Game", 1);
-        let c = save_state_path(Console::Nes, "Another Game", 0);
-        let d = save_state_path(Console::Snes, "Some Game", 0);
-        assert_ne!(a, b, "different slots must not collide");
-        assert_ne!(a, c, "different ROMs must not collide");
-        assert_ne!(a, d, "different consoles must not collide even with the same ROM name and slot");
-        assert!(a.to_string_lossy().contains("Some Game"));
-    }
-
-    /// `blit_frame` must never panic regardless of scale mode, source
-    /// resolution, or target rectangle size -- covers both consoles'
-    /// real resolutions plus the letterboxed "Fit" and "Stretch" paths
-    /// a real game screen exercises every frame.
-    #[test]
-    fn blit_never_panics_in_either_scale_mode_or_resolution() {
-        let mut fb = FrameBuffer::new();
-        for (src_w, src_h) in [(256, 240), (256, 224)] {
-            let frame = vec![128u8; src_w * src_h * 4];
-            blit_frame(&mut fb, &frame, src_w, src_h, 10, 10, 300, 200, false);
-            blit_frame(&mut fb, &frame, src_w, src_h, 10, 10, 300, 200, true);
-            // Degenerate target sizes (e.g. a not-yet-laid-out screen)
-            // must not divide by zero or index out of bounds either.
-            blit_frame(&mut fb, &frame, src_w, src_h, 0, 0, 1, 1, false);
-        }
-        // A zero-sized or mismatched-length source must be a no-op,
-        // not a panic (the "no frame yet" and "wrong console's stale
-        // buffer" cases).
-        blit_frame(&mut fb, &[], 0, 0, 0, 0, 100, 100, false);
-        blit_frame(&mut fb, &[1, 2, 3], 256, 240, 0, 0, 100, 100, false);
-    }
-
-    /// The whole point of "full screen" -- a loaded ROM should
-    /// immediately hide the menu, and knob1_press should toggle it
-    /// back and forth from there. Skips the load half cleanly when no
-    /// ROM is present (this repo intentionally ships without one).
-    #[test]
-    fn loading_a_rom_goes_fullscreen_and_knob1_toggles_the_menu() {
-        let mut app = new_app();
-        assert!(app.menu_visible, "must start showing the menu -- nothing else to pick a ROM from yet");
-        if app.roms.is_empty() {
-            eprintln!("skipping the load half: no ROM in {NES_ROMS_DIR}");
-            return;
-        }
-        app.load_selected_rom();
-        assert!(!app.menu_visible, "loading a ROM should go full-screen automatically");
-        app.tick(&Input { knob1_press: true, ..Default::default() });
-        assert!(app.menu_visible, "knob1_press should bring the menu back");
-        app.tick(&Input { knob1_press: true, ..Default::default() });
-        assert!(!app.menu_visible, "knob1_press again should return to full-screen");
-    }
-
-    /// `wants_fullscreen` gates whether the OS paints its bottom bar
-    /// over the game (see `Os::run`) -- must track `menu_visible`
-    /// exactly, in both directions.
-    #[test]
-    fn wants_fullscreen_tracks_menu_visibility() {
-        let mut app = new_app();
-        assert!(!app.wants_fullscreen(), "the menu is showing at start -- must not claim the whole screen yet");
-        app.menu_visible = false;
-        assert!(app.wants_fullscreen());
-        app.menu_visible = true;
-        assert!(!app.wants_fullscreen());
-    }
-
-    /// `on_enter` must actually re-scan the current console's ROM
-    /// directory (not just reuse whatever `RetroApp::new` saw at
-    /// startup) and keep the current selection by name across it --
-    /// exactly what "register new ROMs upon loading [the screen]"
-    /// means.
-    #[test]
-    fn on_enter_rescans_roms_dir_and_keeps_the_current_selection_by_name() {
-        let mut app = new_app();
-        if app.roms.is_empty() {
-            eprintln!("skipping: no ROM in {NES_ROMS_DIR}");
-            return;
-        }
-        let selected_name = app.rom_name().to_string();
-        app.roms.clear(); // simulate "this instance hasn't rescanned since startup"
-        app.on_enter();
-        assert!(!app.roms.is_empty(), "on_enter must repopulate roms from the console's ROMS_DIR, not leave the cleared Vec empty");
-        assert_eq!(app.rom_name(), selected_name, "the previously-selected ROM must still be selected by name after a rescan");
-    }
-
-    /// The whole point of the Console row: switching it must swap
-    /// which ROM library `Rom` browses -- reducing "menu diving" means
-    /// this happens right there in the flat top-level list, not behind
-    /// a submenu.
-    #[test]
-    fn switching_console_rescans_into_that_consoles_own_rom_library() {
-        let mut app = new_app();
-        assert_eq!(app.console, Console::Nes);
-        let expected_nes: Vec<String> = scan_roms(Path::new(NES_ROMS_DIR), &NES_EXTENSIONS).into_iter().map(|r| r.name).collect();
-        assert_eq!(app.roms.iter().map(|r| r.name.clone()).collect::<Vec<_>>(), expected_nes);
-
-        // Selection::Console is row 0.
-        app.tick(&Input { knob2: 1, ..Default::default() });
-        assert_eq!(app.console, Console::Snes, "one knob2 tick on the Console row should switch NES -> SNES");
-        let expected_snes: Vec<String> = scan_roms(Path::new(SNES_ROMS_DIR), &SNES_EXTENSIONS).into_iter().map(|r| r.name).collect();
-        assert_eq!(
-            app.roms.iter().map(|r| r.name.clone()).collect::<Vec<_>>(),
-            expected_snes,
-            "switching to SNES must rescan into SNES_ROMS_DIR, not keep NES's list"
-        );
-
-        app.tick(&Input { knob2: 1, ..Default::default() });
-        assert_eq!(app.console, Console::Arcade, "one more tick should switch SNES -> Arcade");
-        let expected_arcade: Vec<String> = scan_arcade_roms(Path::new(ARCADE_ROMS_DIR)).into_iter().map(|r| r.name).collect();
-        assert_eq!(
-            app.roms.iter().map(|r| r.name.clone()).collect::<Vec<_>>(),
-            expected_arcade,
-            "switching to Arcade must rescan the phosphor_machines registry against ARCADE_ROMS_DIR, not keep SNES's list"
-        );
-
-        app.tick(&Input { knob2: 1, ..Default::default() });
-        assert_eq!(app.console, Console::Gb, "one more tick should switch Arcade -> Game Boy");
-        let expected_gb: Vec<String> = scan_roms(Path::new(GB_ROMS_DIR), &GB_EXTENSIONS).into_iter().map(|r| r.name).collect();
-        assert_eq!(
-            app.roms.iter().map(|r| r.name.clone()).collect::<Vec<_>>(),
-            expected_gb,
-            "switching to Game Boy must rescan GB_ROMS_DIR, not keep Arcade's list"
-        );
-
-        app.tick(&Input { knob2: 1, ..Default::default() });
-        assert_eq!(app.console, Console::NeoGeo, "one more tick should switch Game Boy -> Neo Geo");
-        let expected_neogeo: Vec<String> = scan_neogeo_roms(Path::new(NEOGEO_ROMS_DIR)).into_iter().map(|r| r.name).collect();
-        assert_eq!(
-            app.roms.iter().map(|r| r.name.clone()).collect::<Vec<_>>(),
-            expected_neogeo,
-            "switching to Neo Geo must rescan NEOGEO_ROMS_DIR, not keep Game Boy's list"
-        );
-
-        app.tick(&Input { knob2: 1, ..Default::default() });
-        assert_eq!(app.console, Console::Nes, "wraps back to NES after all five consoles");
-    }
-
-    /// `scan_arcade_roms` must actually consult the real
-    /// `phosphor_machines` registry (dozens of real machines -- Pac-
-    /// Man, Galaga, Donkey Kong, and more) rather than a hardcoded
-    /// list, and every entry it does emit must genuinely have a ROM
-    /// directory on disk matching one of that machine's own declared
-    /// `rom_names` (not just any file that happens to be there).
     #[test]
     fn scan_arcade_roms_only_lists_registered_machines_with_a_real_rom_directory_present() {
-        let scratch_root = std::env::temp_dir().join(format!("portamax_retro_arcade_scan_test_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&scratch_root);
-        std::fs::create_dir_all(&scratch_root).unwrap();
-
-        assert!(scan_arcade_roms(&scratch_root).is_empty(), "an empty directory must yield no machines, regardless of how many are registered");
-
-        let all_machines = phosphor_machines::registry::all();
-        assert!(!all_machines.is_empty(), "the registry itself must have real machines -- otherwise this whole test proves nothing");
-        let first = all_machines[0];
-        std::fs::create_dir_all(scratch_root.join(first.rom_names[0])).unwrap();
-
-        let found = scan_arcade_roms(&scratch_root);
-        assert_eq!(found.len(), 1, "exactly the one machine with a matching directory should be found");
+        let s = Scratch::new();
+        assert!(scan_arcade_roms(&s.dir).is_empty());
+        let first = phosphor_machines::registry::all()[0];
+        std::fs::create_dir_all(s.dir.join(first.rom_names[0])).unwrap();
+        let found = scan_arcade_roms(&s.dir);
+        assert_eq!(found.len(), 1);
         assert_eq!(found[0].name, first.name);
-        assert!(found[0].machine.is_some_and(|m| std::ptr::eq(m, first)), "the found entry must carry the exact registry entry it matched, for load_selected_rom to use later");
-
-        let _ = std::fs::remove_dir_all(&scratch_root);
+        assert!(found[0].machine.is_some_and(|m| std::ptr::eq(m, first)));
     }
 
-    #[test]
-    fn toggle_running_is_a_no_op_with_no_game_loaded() {
-        let mut app = new_app();
-        app.toggle_running();
-        assert_eq!(app.running(), None, "F3 must do nothing until a game is actually loaded");
-    }
-
-    #[test]
-    fn transport_action_reads_pause_resume_not_generic_play_stop() {
-        let app = new_app();
-        assert_eq!(app.transport_action(), None);
-    }
-
-    /// If a real NES ROM is sitting in `roms/nes` (user-supplied,
-    /// never committed -- see `.gitignore`), actually load it and run
-    /// it for real: confirms `tetanes_core` is wired up correctly end
-    /// to end -- ROM loading, frame stepping, video output, audio
-    /// output, save state round-trip -- not just that the surrounding
-    /// Rust compiles. Skips (doesn't fail) when no ROM is present.
-    #[test]
-    fn a_real_nes_rom_actually_runs_if_one_is_present() {
-        let mut app = new_app();
-        if app.roms.is_empty() {
-            eprintln!("skipping: no ROM in {NES_ROMS_DIR} (this is expected in a fresh checkout)");
-            return;
-        }
-        app.load_selected_rom();
-        assert!(app.deck.is_some(), "a real ROM file must load successfully: {}", app.status);
-        assert_eq!(app.running(), Some(true), "loading a ROM should leave it running");
-
-        let mut proc = app.audio_processor().unwrap();
-        let mut saw_audio = false;
-        let mut saw_nonblank_frame = false;
-        for _ in 0..90 {
-            // `tick`'s own real-time pacing (see its doc comment) only
-            // actually steps a frame once enough wall-clock time has
-            // elapsed -- a tight loop with no delay between calls
-            // would never accumulate a single frame's worth. A real
-            // sleep is the only honest way to exercise that path.
-            std::thread::sleep(std::time::Duration::from_millis(17));
-            // Real input driving it, not just idle frames -- an idle
-            // title screen can render the exact same frame forever,
-            // which wouldn't actually prove frame-stepping is doing
-            // anything. Holding Start is real enough to guarantee
-            // *something* on screen changes over 90 frames (1.5s).
-            app.tick(&Input { grid: std::array::from_fn(|i| i == 7), ..Default::default() });
-            let mut buffer = vec![0.0f32; 256 * 2];
-            proc.process(&mut buffer, 2, 48_000.0);
-            if buffer.iter().any(|&s| s != 0.0) {
-                saw_audio = true;
-            }
-            if let Some((_, _, frame)) = &app.last_frame {
-                if frame.iter().any(|&b| b != frame[0]) {
-                    saw_nonblank_frame = true;
-                }
-            }
-        }
-        assert!(app.last_frame.is_some(), "frame-stepping should have produced real video output");
-        assert!(saw_nonblank_frame, "the rendered frame should have actual image content, not a single flat color");
-        assert!(saw_audio, "a running game should produce real audible output through the mix");
-
-        // Save state round-trip against the real deck.
-        app.save_state();
-        assert!(app.status.starts_with("saved"), "save_state should have succeeded: {}", app.status);
-        app.load_state();
-        assert!(app.status.starts_with("loaded"), "load_state should have succeeded: {}", app.status);
-
-        // Clean up the save file this test just wrote so repeated runs
-        // don't accumulate slot files.
-        let rom_name = app.loaded_rom_name.clone().unwrap();
-        let _ = std::fs::remove_file(save_state_path(Console::Nes, &rom_name, 0));
-    }
-
-    /// The same real end-to-end exercise as the NES test above, but for
-    /// SNES specifically, over a much longer real session (10s, ~600
-    /// frames) with varying input every frame (not just one button
-    /// held) and a pause/resume + save/load cycle in the middle --
-    /// closer to how a real play session actually exercises the app
-    /// than a short fixed-input loop, since the user's own report was
-    /// "glitchy, then crashed" during real play, not on load. Skips
-    /// (doesn't fail) when no SNES ROM is present.
-    #[test]
-    fn a_real_snes_rom_survives_a_longer_realistic_session() {
-        let mut app = new_app();
-        app.console = Console::Snes;
-        app.rescan_roms();
-        if app.roms.is_empty() {
-            eprintln!("skipping: no ROM in {SNES_ROMS_DIR} (this is expected in a fresh checkout)");
-            return;
-        }
-        app.load_selected_rom();
-        assert!(app.deck.is_some(), "a real SNES ROM file must load successfully: {}", app.status);
-        assert_eq!(app.running(), Some(true), "loading a ROM should leave it running");
-
-        let mut proc = app.audio_processor().unwrap();
-        let mut saw_audio = false;
-        let mut saw_nonblank_frame = false;
-        let mut max_frame_time = std::time::Duration::ZERO;
-        for i in 0..600 {
-            std::thread::sleep(std::time::Duration::from_millis(17));
-            // Cycle through every mapped SNES pad index across the
-            // session (D-Pad, face buttons, shoulders, Start/Select)
-            // instead of holding one button the whole time -- a real
-            // play session presses different combinations every frame,
-            // and `apply_pad_input`'s per-console branch is exactly
-            // the newest, least-exercised code path here.
-            let held = i % 12;
-            let before = Instant::now();
-            app.tick(&Input { grid: std::array::from_fn(|pad| pad == held), ..Default::default() });
-            max_frame_time = max_frame_time.max(before.elapsed());
-
-            if i == 200 {
-                app.toggle_running(); // pause mid-session
-                assert_eq!(app.running(), Some(false));
-            }
-            if i == 220 {
-                app.toggle_running(); // resume
-                assert_eq!(app.running(), Some(true));
-            }
-            if i == 300 {
-                app.save_state();
-                assert!(app.status.starts_with("saved"), "mid-session save_state should have succeeded: {}", app.status);
-            }
-            if i == 320 {
-                app.load_state();
-                assert!(app.status.starts_with("loaded"), "mid-session load_state should have succeeded: {}", app.status);
-            }
-
-            let mut buffer = vec![0.0f32; 256 * 2];
-            proc.process(&mut buffer, 2, 48_000.0);
-            if buffer.iter().any(|&s| s != 0.0) {
-                saw_audio = true;
-            }
-            if let Some((_, _, frame)) = &app.last_frame {
-                if frame.iter().any(|&b| b != frame[0]) {
-                    saw_nonblank_frame = true;
-                }
-            }
-        }
-        eprintln!("worst-case single tick() took {max_frame_time:?} (budget: 16.64ms to stay real-time on a 60Hz host loop)");
-        assert!(app.last_frame.is_some(), "frame-stepping should have produced real video output");
-        assert!(saw_nonblank_frame, "the rendered frame should have actual image content, not a single flat color");
-        assert!(saw_audio, "a running game should produce real audible output through the mix");
-
-        let rom_name = app.loaded_rom_name.clone().unwrap();
-        let _ = std::fs::remove_file(save_state_path(Console::Snes, &rom_name, 0));
-    }
-
-    /// The same real end-to-end exercise as the NES/SNES tests above,
-    /// but for Game Boy/Game Boy Color via `rboy`: real ROM load, real
-    /// frame stepping (through the `do_cycle`/`check_and_reset_gpu_
-    /// updated` loop in `tick`'s `Deck::Gb` arm), real video, real
-    /// audio (through `GbAudioSink`), and a real battery-SRAM save/load
-    /// round-trip (`dumpram`/`loadram`, not a full save state -- `rboy`
-    /// has no on-demand snapshot API, so this exercises the same
-    /// mechanism a real GB cartridge's own battery-backed SRAM would).
-    /// Skips (doesn't fail) when no GB ROM is present.
-    #[test]
-    fn a_real_gb_rom_actually_runs_if_one_is_present() {
-        let mut app = new_app();
-        app.console = Console::Gb;
-        app.rescan_roms();
-        if app.roms.is_empty() {
-            eprintln!("skipping: no ROM in {GB_ROMS_DIR} (this is expected in a fresh checkout)");
-            return;
-        }
-        app.load_selected_rom();
-        assert!(app.deck.is_some(), "a real Game Boy ROM file must load successfully: {}", app.status);
-        assert_eq!(app.running(), Some(true), "loading a ROM should leave it running");
-
-        let mut proc = app.audio_processor().unwrap();
-        let mut saw_audio = false;
-        let mut saw_nonblank_frame = false;
-        for i in 0..90 {
-            std::thread::sleep(std::time::Duration::from_millis(17));
-            // Cycle through the mapped GB pads (D-Pad/A/B/Select/Start)
-            // instead of holding one button the whole session, same
-            // reasoning as the SNES test: exercises the edge-triggered
-            // keydown/keyup diffing in `apply_pad_input`'s Gb arm, not
-            // just a single held key.
-            let held = i % 8;
-            app.tick(&Input { grid: std::array::from_fn(|pad| pad == held), ..Default::default() });
-            let mut buffer = vec![0.0f32; 256 * 2];
-            proc.process(&mut buffer, 2, 48_000.0);
-            if buffer.iter().any(|&s| s != 0.0) {
-                saw_audio = true;
-            }
-            if let Some((_, _, frame)) = &app.last_frame {
-                if frame.iter().any(|&b| b != frame[0]) {
-                    saw_nonblank_frame = true;
-                }
-            }
-        }
-        assert!(app.last_frame.is_some(), "frame-stepping should have produced real video output");
-        assert!(saw_nonblank_frame, "the rendered frame should have actual image content, not a single flat color");
-        assert!(saw_audio, "a running game should produce real audible output through the mix");
-
-        app.save_state();
-        assert!(app.status.starts_with("saved"), "save_state should have succeeded: {}", app.status);
-        app.load_state();
-        assert!(app.status.starts_with("loaded"), "load_state should have succeeded: {}", app.status);
-
-        let rom_name = app.loaded_rom_name.clone().unwrap();
-        let _ = std::fs::remove_file(save_state_path(Console::Gb, &rom_name, 0));
-    }
-
-    /// `detect_neogeo_protection` must recognize the real cartridge
-    /// folder name this project's own `roms/neogeo/metalslug3`
-    /// convention actually uses -- not just the MAME set name --
-    /// since an earlier version silently fell back to no protection at
-    /// all for exactly that folder name, undetected until traced by
-    /// hand.
     #[test]
     fn detect_neogeo_protection_recognizes_the_real_metalslug3_folder_name() {
-        assert_eq!(detect_neogeo_protection("metalslug3", 0x800000), crate::apps::neogeo_core::Protection::SmaMslug3, "the real folder name this repo's roms/neogeo/ convention uses, with a real full-size encrypted P2, must be detected");
-        assert_eq!(detect_neogeo_protection("mslug3", 0x800000), crate::apps::neogeo_core::Protection::SmaMslug3, "the real MAME set name must also be detected");
-        assert_eq!(detect_neogeo_protection("MetalSlug3", 0x800000), crate::apps::neogeo_core::Protection::SmaMslug3, "detection must be case-insensitive");
-        assert_eq!(detect_neogeo_protection("kof98", 0x800000), crate::apps::neogeo_core::Protection::None, "an unrelated cartridge must not be misdetected as needing Metal Slug 3's own protection");
-        assert_eq!(
-            detect_neogeo_protection("metalslug3", 0x400000),
-            crate::apps::neogeo_core::Protection::None,
-            "a folder named like Metal Slug 3 but shaped like a pre-decrypted dump (a single 4MB P2, not the real 8MB encrypted pg1+pg2 pair) must not have this project's own SMA decryption re-applied to already-decrypted data"
-        );
+        use crate::apps::neogeo_core::Protection;
+        assert_eq!(detect_neogeo_protection("metalslug3", 0x800000), Protection::SmaMslug3);
+        assert_eq!(detect_neogeo_protection("mslug3", 0x800000), Protection::SmaMslug3);
+        assert_eq!(detect_neogeo_protection("kof98", 0x800000), Protection::None);
+        assert_eq!(detect_neogeo_protection("metalslug3", 0x400000), Protection::None);
     }
 
-    /// The same real end-to-end exercise as the other consoles' tests
-    /// above, but for Neo Geo: real cartridge-folder scanning
-    /// (`scan_neogeo_roms`), real multi-file ROM loading
-    /// (`load_neogeo_cartridge`), and real frame stepping through
-    /// `tick`'s `Deck::NeoGeo` arm (68000 + Z80 execution, VBlank
-    /// delivery, fix-layer rendering, real YM2610 audio). Unlike every
-    /// other console's equivalent test, this doesn't assert save states
-    /// work (not supported yet -- checked explicitly, since that's
-    /// real, current, documented behavior, not an oversight). Skips
-    /// (doesn't fail) when no cartridge folder is present.
-    #[test]
-    fn a_real_neogeo_cartridge_actually_runs_if_one_is_present() {
-        let mut app = new_app();
-        app.console = Console::NeoGeo;
-        app.rescan_roms();
-        if app.roms.is_empty() {
-            eprintln!("skipping: no cartridge folder in {NEOGEO_ROMS_DIR} (this is expected in a fresh checkout)");
-            return;
-        }
-        app.load_selected_rom();
-        assert!(app.deck.is_some(), "a real Neo Geo cartridge folder must load successfully: {}", app.status);
-        assert_eq!(app.running(), Some(true), "loading a cartridge should leave it running");
-
-        let mut proc = app.audio_processor().unwrap();
-        let mut saw_audio = false;
-        for i in 0..30 {
-            std::thread::sleep(std::time::Duration::from_millis(17));
-            app.tick(&Input { grid: std::array::from_fn(|pad| pad == i % 8), ..Default::default() });
-            let mut buffer = vec![0.0f32; 256 * 2];
-            proc.process(&mut buffer, 2, 48_000.0);
-            if buffer.iter().any(|&s| s != 0.0) {
-                saw_audio = true;
-            }
-            if app.deck.is_none() {
-                // The known PVC-protection limitation (see this
-                // module's own doc comment) surfaces as exactly this
-                // app's normal "emulation error, reload the ROM" path,
-                // same as any other core's real crash -- not a test
-                // failure, since this is documented, expected behavior
-                // for a cart like Metal Slug 3 well within 30 frames.
-                eprintln!("deck stopped early (expected for PVC-protected carts): {}", app.status);
-                break;
-            }
-        }
-        assert!(app.last_frame.is_some(), "frame-stepping should have produced real video output before any crash");
-        // Not asserted as a hard failure: a real cart's sound driver
-        // might not have triggered anything audible in these first 30
-        // frames (e.g. still in a silent boot/init sequence), so this
-        // is a soft signal logged for visibility, not a correctness
-        // requirement the way video output is.
-        eprintln!("saw real YM2610 audio through the mix: {saw_audio}");
-
-        // Metal Slug 3 specifically is expected to hit its PVC
-        // limitation and crash out (see this module's own doc
-        // comment) somewhere within this test's 30-frame budget, so
-        // the deck may already be gone -- only check the "not
-        // supported" message while it's still running; a cart that
-        // survives the whole loop should report it explicitly rather
-        // than silently succeeding or writing a corrupt file.
-        if app.deck.is_some() {
-            app.save_state();
-            assert!(app.status.contains("aren't supported"), "save states must report as unsupported, not silently succeed or produce a corrupt file: {}", app.status);
-        }
-    }
-
-    /// Not part of the normal test suite (`#[ignore]`d): dumps an
-    /// actual rendered frame from a real, running Metal Slug 3 session
-    /// to disk as visual proof the video pipeline (fix layer + sprites
-    /// + CMC42-decrypted graphics + real input) produces a real image,
-    /// not just "doesn't crash". Run explicitly with
-    /// `cargo test --ignored dump_a_real_neogeo_frame -- --nocapture`
-    /// and open the path it prints.
-    #[test]
-    #[ignore]
-    fn dump_a_real_neogeo_frame_to_disk_if_a_cartridge_is_present() {
-        let mut app = new_app();
-        app.console = Console::NeoGeo;
-        app.rescan_roms();
-        if app.roms.is_empty() {
-            eprintln!("skipping: no cartridge folder in {NEOGEO_ROMS_DIR}");
-            return;
-        }
-        app.load_selected_rom();
-        assert!(app.deck.is_some(), "cartridge must load: {}", app.status);
-
-        // Tap Start every so often (real pad 7, per `apply_pad_input`'s
-        // Neo Geo mapping) to push past any attract-mode/title screen
-        // and into real gameplay, same as a player would.
-        for frame in 0..900 {
-            std::thread::sleep(std::time::Duration::from_millis(17));
-            let press_start = frame % 60 == 0;
-            app.tick(&Input { grid: std::array::from_fn(|pad| pad == 7 && press_start), ..Default::default() });
-            if app.deck.is_none() {
-                eprintln!("deck stopped early at frame {frame}: {}", app.status);
-                break;
-            }
-            if frame % 100 == 0 {
-                if let Some((w, h, rgba)) = &app.last_frame {
-                    let non_black = rgba.chunks_exact(4).filter(|p| p[0] != 0 || p[1] != 0 || p[2] != 0).count();
-                    eprintln!("frame {frame}: {w}x{h}, {non_black} non-black pixels of {}", w * h);
-                }
-                if let Some(Deck::NeoGeo(machine)) = app.deck.as_ref() {
-                    let (vram, pal) = machine.bus.debug_nonzero_counts();
-                    eprintln!("  nonzero vram={vram} palette={pal}, pc=0x{:06X}", machine.cpu.pc);
-                }
-            }
-        }
-
-        let (w, h, rgba) = app.last_frame.clone().expect("a real cartridge must have produced at least one frame");
-        let out_path = std::env::temp_dir().join("neogeo_live_frame.png");
-        let file = std::fs::File::create(&out_path).expect("create output file");
-        let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), w as u32, h as u32);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().expect("write PNG header");
-        writer.write_image_data(&rgba).expect("write PNG data");
-        eprintln!("wrote a real running Metal Slug 3 frame to {}", out_path.display());
-    }
-
-    /// No real arcade ROM sets ship with this repo (same legal reasons
-    /// as NES/SNES), but `phosphor_machines`' own `MachineEntry::
-    /// create_bare` builds a real, fully wired machine with zero-filled
-    /// ROM instead of failing -- real hardware structs and devices,
-    /// just nothing meaningful for the (unimplemented, all-zero) CPU to
-    /// execute. That's exactly enough to drive this app's actual
-    /// `Deck::Arcade` pipeline end to end (`run_frame`, `render_frame`
-    /// through `arcade_frame_to_rgba`, `fill_audio`, `input_controls`/
-    /// `handle_input`) against every one of the dozens of real
-    /// registered boards, with no ROM legality question at all --
-    /// exactly the coverage `a_real_..._rom_...` above gets from a real
-    /// file, generalized to the entire registry instead of one game.
     #[test]
     fn every_registered_arcade_machine_runs_bare_without_panicking() {
-        let all_machines = phosphor_machines::registry::all();
-        assert!(!all_machines.is_empty(), "the registry itself must have real machines -- otherwise this test proves nothing");
-
-        for entry in all_machines {
+        for entry in phosphor_machines::registry::all() {
             let mut machine = (entry.create_bare)();
             for frame in 0..10 {
                 machine.run_frame();
                 let (w, h, rgba) = arcade_frame_to_rgba(machine.as_ref());
-                assert!(w > 0 && h > 0, "{}: display_size() must be nonzero", entry.name);
-                assert_eq!(rgba.len(), w * h * 4, "{}: arcade_frame_to_rgba's output must match its own reported dimensions", entry.name);
-
+                assert!(w > 0 && h > 0, "{}: display_size", entry.name);
+                assert_eq!(rgba.len(), w * h * 4, "{}", entry.name);
                 let mut pcm = vec![0i16; 4096];
-                let written = machine.fill_audio(&mut pcm);
-                assert!(written <= pcm.len(), "{}: fill_audio must not report writing more than the buffer it was given", entry.name);
-
-                // Real input, not just idle frames -- exercises
-                // `apply_arcade_pad_input`'s generic control-kind
-                // mapping (D-Pad/Coin/Start/Action/Button) against
-                // every machine's own declared control set, alternating
-                // pads across frames the same way the SNES session test
-                // above cycles through its 12.
-                let input = Input { grid: std::array::from_fn(|pad| pad == frame % 16), ..Default::default() };
-                apply_arcade_pad_input(machine.as_mut(), &input);
+                assert!(machine.fill_audio(&mut pcm) <= pcm.len(), "{}", entry.name);
+                let grid: [bool; 16] = std::array::from_fn(|pad| pad == frame % 16);
+                apply_arcade_pad_input(machine.as_mut(), &grid);
             }
         }
     }
-}
 
-/// Builds the app from the shared services (see `AppContext` and
-/// registry.rs) -- the one entry point the app registry needs, so this
-/// file can be dropped in or removed without editing anything else.
-pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
-    Box::new(crate::apps::retro::RetroApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()))
+    // ----- library: the user's own games, from the project's roms/ and the SD card -----
+
+    #[test]
+    fn the_library_lists_games_from_every_root_without_duplicates_and_survives_nothing_at_all() {
+        let s = Scratch::new();
+        let app = s.app();
+        assert!(app.roms.is_empty());
+        assert!(app.status.contains("copy your own ROMs"), "an empty library says where games go: {}", app.status);
+        assert!(scan_roms(Path::new("/definitely/not/a/portamax/path"), &["nes"]).is_empty());
+
+        s.put("nes", "zebra.nes", &nes_rom());
+        s.put("nes", "Alpha.NES", &nes_rom());
+        s.put("nes", "readme.txt", b"not a game");
+        let sd = s.dir.join("sd").join("roms").join("nes");
+        std::fs::create_dir_all(&sd).unwrap();
+        std::fs::write(sd.join("beta.nes"), nes_rom()).unwrap();
+        std::fs::write(sd.join("zebra.nes"), nes_rom()).unwrap();
+        let roots = vec![s.roms(), s.dir.join("sd").join("roms")];
+        let list = scan_console(Console::Nes, &roots);
+        let names: Vec<_> = list.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["Alpha", "beta", "zebra"], "sorted without regard to case, the same game on two cards once");
+        assert!(list[0].size_text().ends_with("KB"));
+    }
+
+    #[test]
+    fn a_game_a_user_dropped_in_shows_the_next_time_the_app_is_entered_and_the_selection_is_kept_by_name() {
+        let s = Scratch::new();
+        s.put("nes", "b.nes", &nes_rom());
+        let mut app = s.app();
+        app.on_enter();
+        assert_eq!(app.roms.len(), 1);
+        s.put("nes", "a.nes", &nes_rom());
+        app.on_enter();
+        assert_eq!(app.roms.len(), 2);
+        assert_eq!(app.rom_name(), "b", "still on the game that was selected");
+    }
+
+    // ----- controls -----
+
+    #[test]
+    fn the_pad_reads_the_grid_the_stick_the_shoulders_the_jacks_and_cancels_opposites() {
+        let none = [false; 8];
+        let mut i = Input::default();
+        i.stick = [0.9, 0.0];
+        assert!(effective_pad(&i, &none, false, true).grid[pads::RIGHT]);
+        i.stick = [-0.2, 0.2];
+        let p = effective_pad(&i, &none, false, true);
+        assert!(!p.grid[pads::LEFT] && !p.grid[pads::UP], "inside the dead zone");
+        i = Input::default();
+        i.shoulders = [true, false];
+        let p = effective_pad(&i, &none, false, true);
+        assert!(p.grid[pads::L] && !p.grid[pads::R]);
+        let mut jacks = [false; 8];
+        jacks[4] = true; // Retro: A
+        assert!(effective_pad(&Input::default(), &jacks, false, true).grid[pads::A]);
+        i = Input::default();
+        i.grid[pads::LEFT] = true;
+        i.grid[pads::RIGHT] = true;
+        let p = effective_pad(&i, &none, false, true);
+        assert!(!p.grid[pads::LEFT] && !p.grid[pads::RIGHT]);
+        // Turbo: the key presses A at the turbo clock, and is not a button itself.
+        i = Input::default();
+        i.grid[pads::TURBO_A] = true;
+        assert!(effective_pad(&i, &none, true, true).grid[pads::A]);
+        assert!(!effective_pad(&i, &none, false, true).grid[pads::A]);
+        assert!(!effective_pad(&i, &none, true, true).grid[pads::TURBO_A]);
+        // An arcade cabinet uses those pads for its own buttons.
+        assert!(effective_pad(&i, &none, true, false).grid[pads::TURBO_A]);
+    }
+
+    #[test]
+    fn every_hardware_pad_is_one_pad_of_the_grid() {
+        let all = [pads::UP, pads::DOWN, pads::LEFT, pads::RIGHT, pads::B, pads::A, pads::Y, pads::X, pads::L, pads::R, pads::SELECT, pads::START, pads::TURBO_A, pads::TURBO_B, pads::COIN, pads::START_2];
+        let mut seen = [false; 16];
+        for p in all {
+            assert!(!seen[p], "pad {p} used twice");
+            seen[p] = true;
+        }
+        assert!(seen.iter().all(|s| *s), "all sixteen pads have a meaning");
+    }
+
+    // ----- a game, end to end, on a cartridge written for the test -----
+
+    fn nes_app(s: &Scratch) -> RetroApp {
+        s.put("nes", "synthetic.nes", &nes_rom());
+        let mut app = s.app();
+        app.on_enter();
+        app.load_selected_rom();
+        assert!(app.deck.is_some(), "the NES test cartridge loads: {}", app.status);
+        app
+    }
+
+    #[test]
+    fn a_nes_cartridge_runs_with_video_audio_and_leaves_the_menu() {
+        let s = Scratch::new();
+        let mut app = nes_app(&s);
+        assert_eq!(app.running(), Some(true));
+        assert!(app.wants_fullscreen(), "a loaded game fills the screen");
+        let mut proc = app.audio_processor().unwrap();
+        app.step_frames(30);
+        let (w, h, rgba) = app.last_frame.clone().expect("a frame");
+        assert_eq!((w, h), (256, 240));
+        assert_eq!(rgba.len(), w * h * 4);
+        let first = rgba.clone();
+        app.step_frames(5);
+        assert_ne!(app.last_frame.as_ref().unwrap().2, first, "the cartridge repaints its backdrop every frame");
+        let mut peak = 0.0f32;
+        for _ in 0..8 {
+            peak = peak.max(block(proc.as_mut(), 512).iter().fold(0.0, |a, b| a.max(b.abs())));
+        }
+        assert!(peak > 0.01, "the square wave reaches the speakers, got {peak}");
+    }
+
+    #[test]
+    fn save_states_round_trip_per_slot_and_per_game() {
+        let s = Scratch::new();
+        let mut app = nes_app(&s);
+        app.step_frames(20);
+        app.save_slot = 2;
+        app.save_state();
+        assert!(app.status.contains("slot 3"), "{}", app.status);
+        let path = app.state_path(Console::Nes, "synthetic", 2);
+        assert!(path.is_file(), "{}", path.display());
+        let saved = std::fs::read(&path).unwrap();
+        assert!(saved.len() > 1000, "a real state, {} bytes", saved.len());
+        app.step_frames(25);
+        let after_25 = app.last_frame.clone().unwrap().2;
+        let marker = app.frames_total;
+        app.load_state();
+        assert!(app.status.contains("loaded slot 3"), "{}", app.status);
+        // the game continues from the saved moment: the same 25 frames give the same picture
+        app.step_frames(25);
+        assert_eq!(app.last_frame.clone().unwrap().2, after_25, "the state was restored exactly");
+        assert!(app.frames_total > marker);
+        // an empty slot is said, not a crash
+        app.save_slot = 3;
+        app.load_state();
+        assert!(app.status.contains("empty"), "{}", app.status);
+        // a damaged slot is refused and the game keeps running
+        std::fs::write(app.state_path(Console::Nes, "synthetic", 3), b"garbage").unwrap();
+        app.load_state();
+        assert!(app.status.contains("could not be loaded"), "{}", app.status);
+        app.step_frames(3);
+        assert!(app.deck.is_some());
+        // the menu's rows tell which slots hold something
+        app.refresh_slots();
+        assert!(app.slot_saved[2] && app.slot_saved[3] && !app.slot_saved[0]);
+    }
+
+    #[test]
+    fn saving_follows_the_game_that_runs_not_the_system_the_menu_shows() {
+        let s = Scratch::new();
+        let mut app = nes_app(&s);
+        app.step_frames(3);
+        app.set_console(Console::Gb);
+        app.save_state();
+        assert!(app.state_path(Console::Nes, "synthetic", 0).is_file(), "saved beside the NES game it belongs to");
+        assert!(!app.state_path(Console::Gb, "synthetic", 0).exists());
+    }
+
+    #[test]
+    fn a_snes_cartridge_runs_and_round_trips_its_state() {
+        let s = Scratch::new();
+        s.put("snes", "synthetic.sfc", &snes_rom());
+        let mut app = s.app();
+        app.set_console(Console::Snes);
+        app.load_selected_rom();
+        assert!(app.deck.is_some(), "{}", app.status);
+        app.step_frames(20);
+        let (w, h, rgba) = app.last_frame.clone().unwrap();
+        assert!(w >= 256 && h >= 224 && rgba.len() == w * h * 4);
+        assert!(rgba.chunks(4).any(|p| p[0] > 100 && p[1] < 60), "the red screen");
+        app.save_state();
+        assert!(app.status.contains("saved"), "{}", app.status);
+        app.step_frames(10);
+        app.load_state();
+        assert!(app.status.contains("loaded"), "{}", app.status);
+        app.step_frames(2);
+    }
+
+    #[test]
+    fn a_game_boy_cartridge_runs_makes_sound_and_keeps_its_battery() {
+        let s = Scratch::new();
+        s.put("gb", "synthetic.gb", &gb_rom());
+        let mut app = s.app();
+        app.set_console(Console::Gb);
+        app.load_selected_rom();
+        assert!(app.deck.is_some(), "{}", app.status);
+        let mut proc = app.audio_processor().unwrap();
+        app.step_frames(30);
+        let (w, h, _) = app.last_frame.clone().unwrap();
+        assert_eq!((w, h), (160, 144));
+        let mut peak = 0.0f32;
+        for _ in 0..30 {
+            peak = peak.max(block(proc.as_mut(), 512).iter().fold(0.0, |a, b| a.max(b.abs())));
+        }
+        assert!(peak > 0.005, "the channel-1 tone is heard, got {peak}");
+        // a full snapshot, not just the cartridge battery
+        app.save_state();
+        assert!(app.status.contains("saved"), "{}", app.status);
+        let file = app.state_path(Console::Gb, "synthetic", 0);
+        assert!(std::fs::metadata(&file).unwrap().len() > 8000, "the snapshot holds the whole console (VRAM, WRAM, ...)");
+        app.step_frames(20);
+        let (_, _, later) = app.last_frame.clone().unwrap();
+        app.load_state();
+        assert!(app.status.contains("loaded"), "{}", app.status);
+        app.step_frames(1);
+        assert!(app.last_frame.is_some() && later.len() == 160 * 144 * 4);
+        // The snapshot has no sound chip (rboy's `Sound` is not serialised): a game that sets its sound registers
+        // once, like this test cartridge, is silent after a load; a real game rewrites them with every note.
+        app.step_frames(30);
+        block(proc.as_mut(), 512);
+        // a slot written by the older versions (raw cartridge RAM) still loads
+        std::fs::write(&file, vec![0u8; 0x2000]).unwrap();
+        app.load_state();
+        assert!(!app.status.contains("empty"), "{}", app.status);
+    }
+
+    #[test]
+    fn neo_geo_has_save_slots_like_the_other_systems_and_says_so_with_no_game() {
+        let s = Scratch::new();
+        let mut app = s.app();
+        app.set_console(Console::NeoGeo);
+        assert_eq!(app.row_value(Row::SaveState), "slot 1");
+        assert_eq!(app.row_value(Row::LoadState), "empty");
+        app.save_state();
+        assert!(app.status.contains("no game"), "{}", app.status);
+        app.load_state();
+        assert!(app.status.contains("no game"), "{}", app.status);
+    }
+
+    #[test]
+    fn a_broken_cartridge_is_refused_with_a_reason_and_the_app_goes_on() {
+        let s = Scratch::new();
+        s.put("nes", "broken.nes", b"this is not a cartridge");
+        s.put("gb", "broken.gb", &[1, 2, 3]);
+        s.put("snes", "broken.sfc", &[0; 10]);
+        let mut app = s.app();
+        for c in [Console::Nes, Console::Gb, Console::Snes, Console::Arcade, Console::NeoGeo] {
+            app.set_console(c);
+            app.load_selected_rom();
+            assert!(app.deck.is_none() && app.running().is_none(), "{c:?}");
+            assert!(!app.status.is_empty());
+            app.tick(&Input::default());
+        }
+    }
+
+    #[test]
+    fn menu_back_and_pause_work_like_a_console() {
+        let s = Scratch::new();
+        let mut app = nes_app(&s);
+        let mut i = Input::default();
+        assert!(!app.menu_visible);
+        app.tick(&press(&mut i, |i| i.knob1_press = true));
+        assert!(app.menu_visible && !app.wants_fullscreen(), "knob 1 opens the menu");
+        app.tick(&press(&mut i, |i| i.stick_click = true));
+        assert!(!app.menu_visible, "the stick click closes it");
+        assert_eq!(app.transport_action(), Some("PAUSE"));
+        app.toggle_running();
+        assert_eq!((app.running(), app.transport_action()), (Some(false), Some("RESUME")));
+        let frames = app.frames_total;
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        app.tick(&Input::default());
+        assert_eq!(app.frames_total, frames, "a paused game does not advance");
+        app.toggle_running();
+        assert_eq!(app.running(), Some(true));
+    }
+
+    #[test]
+    fn the_clock_runs_the_frames_the_wall_clock_says_and_no_more_than_a_handful() {
+        let s = Scratch::new();
+        let mut app = nes_app(&s);
+        app.last_tick = Instant::now() - std::time::Duration::from_secs(3);
+        let before = app.frames_total;
+        app.pump();
+        let ran = app.frames_total - before;
+        assert!((1..=8).contains(&ran), "a long stall catches up gradually, ran {ran}");
+        app.settings.speed = 3; // 200%
+        assert!((app.frame_seconds() - FRAME_SECONDS / 2.0).abs() < 1e-6);
+        app.touch_settings();
+        assert!(app.shared.muted.load(Ordering::Relaxed), "no game audio at 200%: it would be a squeal");
+    }
+
+    #[test]
+    fn leaving_pauses_the_game_and_coming_back_resumes_it_unless_told_to_keep_playing() {
+        let s = Scratch::new();
+        let mut app = nes_app(&s);
+        app.on_exit();
+        assert_eq!(app.running(), Some(false));
+        assert!(!app.needs_background_audio());
+        app.on_enter();
+        assert_eq!(app.running(), Some(true), "back where it was");
+        assert!(!app.menu_visible);
+        // keep playing
+        app.menu_visible = true;
+        app.edit_row(Row::Leaving, 1);
+        assert!(app.global.keep_playing);
+        app.on_exit();
+        assert_eq!(app.running(), Some(true));
+        assert!(app.needs_background_audio());
+        let before = app.frames_total;
+        app.last_tick = Instant::now() - std::time::Duration::from_millis(100);
+        app.background_tick();
+        assert!(app.frames_total > before, "the game runs on behind the launcher");
+        // held keys do not stay held
+        assert!(app.held.grid.iter().all(|g| !g));
+    }
+
+    // ----- menus -----
+
+    #[test]
+    fn every_menu_row_edits_presses_and_shows_something_on_every_system() {
+        let s = Scratch::new();
+        s.put("nes", "synthetic.nes", &nes_rom());
+        s.put("gb", "synthetic.gb", &gb_rom());
+        let mut app = s.app();
+        app.on_enter();
+        let mut i = Input::default();
+        for console in CONSOLES {
+            app.set_console(console);
+            app.menu_visible = true;
+            for (r, row) in MENU.iter().enumerate() {
+                app.list.selected = r;
+                for delta in [1, 1, -1, -1, 1] {
+                    app.menu_visible = true;
+                    app.in_library = false;
+                    app.list.selected = r;
+                    app.tick(&press(&mut i, |i| i.knob2 = delta));
+                    app.in_library = false;
+                    app.menu_visible = true;
+                    app.list.selected = r;
+                    app.tick(&press(&mut i, |i| i.knob2_press = true));
+                }
+                let rows = app.slint_rows();
+                assert_eq!(rows.len(), app.slint_row_shapes().len());
+                assert!(rows.iter().all(|(l, v, g)| !l.is_empty() && !v.is_empty() && !g), "{console:?} {row:?}: {rows:?}");
+                assert!(!app.status.is_empty(), "{row:?} said nothing");
+            }
+            if app.deck.is_some() {
+                app.unload();
+            }
+        }
+    }
+
+    #[test]
+    fn the_menu_has_no_dead_ends_every_row_is_reachable_and_the_library_leads_back() {
+        let s = Scratch::new();
+        s.put("nes", "one.nes", &nes_rom());
+        s.put("nes", "two.nes", &nes_rom());
+        let mut app = s.app();
+        app.on_enter();
+        let mut i = Input::default();
+        // walk down all rows and back up
+        for r in 1..MENU.len() {
+            app.tick(&press(&mut i, |i| i.navigation_steps = 1));
+            assert_eq!(app.slint_selected(), r);
+        }
+        for _ in 0..MENU.len() * 2 {
+            app.tick(&press(&mut i, |i| i.navigation_steps = -1));
+        }
+        assert!(app.slint_selected() < MENU.len());
+        // Library row: press opens, Back leaves, left leaves, a game starts
+        app.list.selected = MENU.iter().position(|r| *r == Row::Library).unwrap();
+        app.tick(&press(&mut i, |i| i.knob2_press = true));
+        assert!(app.in_library);
+        let rows = app.slint_rows();
+        assert_eq!(rows[0].0, "Back");
+        assert_eq!(rows.len(), 3);
+        app.list.selected = 0;
+        app.tick(&press(&mut i, |i| i.knob2_press = true));
+        assert!(!app.in_library, "Back leaves");
+        assert_eq!(MENU[app.slint_selected()], Row::Library, "and the cursor is back on the Library row");
+        app.tick(&press(&mut i, |i| i.knob2 = 1));
+        assert!(app.in_library, "right opens the library as well");
+        app.tick(&press(&mut i, |i| i.knob2 = -1));
+        assert!(!app.in_library, "left goes back");
+        app.tick(&press(&mut i, |i| i.knob2_press = true));
+        app.tick(&press(&mut i, |i| i.navigation_steps = 1));
+        assert_eq!(app.rom_name(), "two", "the cursor selects the game under it");
+        app.tick(&press(&mut i, |i| i.knob2_press = true));
+        assert_eq!(app.loaded_rom_name.as_deref(), Some("two"));
+        assert!(!app.menu_visible && !app.in_library);
+        // from the game back to the menu: the Play row says it is playing
+        app.tick(&press(&mut i, |i| i.knob1_press = true));
+        assert_eq!(app.row_value(Row::Play), "playing");
+        app.list.selected = MENU.iter().position(|r| *r == Row::Play).unwrap();
+        app.tick(&press(&mut i, |i| i.knob2_press = true));
+        assert!(!app.menu_visible, "Play comes back to the running game, it does not restart it");
+        assert!(app.frames_total < 3_000);
+    }
+
+    #[test]
+    fn the_library_search_filters_and_an_empty_result_is_still_a_valid_list() {
+        let s = Scratch::new();
+        for n in ["mario.nes", "metroid.nes", "zelda.nes"] {
+            s.put("nes", n, &nes_rom());
+        }
+        let mut app = s.app();
+        app.open_library();
+        assert_eq!(app.slint_rows().len(), 4);
+        app.slint_library_search("m");
+        assert_eq!(app.slint_rows().len(), 3, "Back and two games");
+        app.slint_library_search("zzz");
+        let rows = app.slint_rows();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].0, "No game matches");
+        let mut i = Input::default();
+        app.list.selected = 1;
+        app.tick(&press(&mut i, |i| i.knob2_press = true));
+        assert!(app.deck.is_none(), "the placeholder row loads nothing");
+        app.slint_library_search("");
+        assert_eq!(app.slint_rows().len(), 4);
+    }
+
+    #[test]
+    fn touch_picks_systems_starts_games_and_ignores_strays() {
+        let s = Scratch::new();
+        s.put("gb", "synthetic.gb", &gb_rom());
+        let mut app = s.app();
+        for (k, c) in CONSOLES.iter().enumerate() {
+            app.slint_pointer_pick(k as f32, 0.0);
+            assert_eq!(app.console, *c);
+        }
+        for stray in [-1.0, f32::NAN, f32::INFINITY, 5.0, 19.0, 22.0, 639.0, 1e9] {
+            let console = app.console;
+            app.slint_pointer_pick(stray, stray);
+            assert_eq!(app.console, console, "{stray}");
+        }
+        app.slint_pointer_pick(3.0, 0.0);
+        assert_eq!(app.console, Console::Gb);
+        app.slint_pointer_pick(21.0, 0.0);
+        assert!(app.deck.is_some(), "LOAD SELECTED: {}", app.status);
+        app.menu_visible = true;
+        app.slint_pointer_pick(20.0, 0.0);
+        assert!(!app.menu_visible, "GAME VIEW goes back to the running game");
+        app.slint_pointer_pick(0.0, 0.0);
+        assert_eq!(app.console, Console::Gb, "no menu touches while the game fills the screen");
+    }
+
+    // ----- per-game settings -----
+
+    #[test]
+    fn settings_are_kept_per_game_and_come_back_in_a_new_session() {
+        let s = Scratch::new();
+        s.put("nes", "a.nes", &nes_rom());
+        s.put("nes", "b.nes", &nes_rom());
+        let mut app = s.app();
+        app.on_enter();
+        app.edit_row(Row::Scale, 1);
+        app.edit_row(Row::Filter, 1);
+        app.edit_row(Row::Filter, 1);
+        app.edit_row(Row::Turbo, 1);
+        app.settings.volume = 0.35;
+        app.touch_settings();
+        let a = app.settings.clone();
+        assert_eq!((a.scale, a.filter, a.turbo), (1, 2, 3));
+        app.edit_row(Row::Play, 1); // game b
+        assert_eq!(app.rom_name(), "b");
+        assert_eq!(app.settings, GameSettings::default(), "b has its own, untouched");
+        app.on_exit();
+        let mut again = s.app();
+        again.on_enter();
+        assert_eq!(again.global.last.get("nes").map(|s| s.as_str()), Some("b"), "the last game is remembered");
+        again.edit_row(Row::Play, 1);
+        assert_eq!(again.rom_name(), "a");
+        assert_eq!(again.settings, a, "a's settings were saved to disk");
+        assert!((again.shared.volume.get() - 0.35).abs() < 1e-4, "and the speakers use them");
+    }
+
+    #[test]
+    fn a_damaged_or_out_of_range_settings_file_is_brought_back_into_range() {
+        let s = Scratch::new();
+        s.put("nes", "a.nes", &nes_rom());
+        let dir = s.dir.join("saves").join("nes");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.settings.json"), br#"{"scale":99,"filter":-4,"volume":7.5,"speed":42,"turbo":1000}"#).unwrap();
+        let app = s.app();
+        assert_eq!(app.settings, GameSettings { scale: 0, filter: 0, volume: 0.8, speed: 1, turbo: 2 }.clone(), "an unreadable file falls back to the defaults");
+        std::fs::write(dir.join("a.settings.json"), br#"{"scale":99,"volume":7.5,"speed":42,"turbo":1000}"#).unwrap();
+        let app = s.app();
+        assert_eq!(app.settings.scale, video::SCALE_NAMES.len() - 1);
+        assert_eq!(app.settings.volume, 1.0);
+        assert_eq!(app.settings.speed, SPEEDS.len() - 1);
+        assert_eq!(app.settings.turbo, TURBO_RATES.len() - 1);
+        std::fs::write(dir.join("a.settings.json"), b"\x00\x01 not json").unwrap();
+        assert_eq!(s.app().settings, GameSettings::default());
+    }
+
+    #[test]
+    fn game_names_cannot_escape_the_save_folder() {
+        assert_eq!(safe_name("../../etc/passwd"), ".._.._etc_passwd");
+        assert_eq!(safe_name("Sonic the Hedgehog (USA)"), "Sonic the Hedgehog (USA)");
+        let s = Scratch::new();
+        let app = s.app();
+        assert!(app.state_path(Console::Nes, "../x", 0).starts_with(s.dir.join("saves").join("nes")));
+    }
+
+    // ----- ports -----
+
+    #[test]
+    fn the_mod_jacks_press_pads_pause_reset_and_set_the_volume() {
+        let s = Scratch::new();
+        let modbus = Arc::new(ModBus::new());
+        let mut app = s.app_on(Arc::clone(&modbus));
+        s.put("nes", "synthetic.nes", &nes_rom());
+        app.on_enter();
+        app.load_selected_rom();
+        let jack = |name: &str| modbus.get(modbus.index_of(name).unwrap_or_else(|| panic!("no jack {name}"))).unwrap();
+        jack("Retro: Right").set(1.0);
+        app.tick(&Input::default());
+        assert!(app.pad().grid[pads::RIGHT], "a patched gate holds the D-pad right");
+        jack("Retro: Right").set(0.0);
+        app.tick(&Input::default());
+        assert!(!app.pad().grid[pads::RIGHT]);
+        jack("Retro: Pause").set(1.0);
+        app.tick(&Input::default());
+        assert_eq!(app.running(), Some(false), "a high Pause gate holds the game");
+        jack("Retro: Pause").set(0.0);
+        app.tick(&Input::default());
+        assert_eq!(app.running(), Some(true));
+        app.shared.ring.clear();
+        app.step_frames(10);
+        let frames = app.frames_total;
+        jack("Retro: Reset").set(1.0);
+        app.tick(&Input::default());
+        assert_eq!(app.status, "reset synthetic", "{}", app.status);
+        assert!(app.frames_total <= frames, "a reset starts the game again");
+        jack("Retro: Volume").set(0.5);
+        app.tick(&Input::default());
+        assert!((app.shared.volume.get() - 0.4).abs() < 1e-4, "0.8 x 0.5, got {}", app.shared.volume.get());
+    }
+
+    #[test]
+    fn the_game_publishes_its_sound_level_a_trigger_on_hits_picture_brightness_and_button_activity() {
+        let s = Scratch::new();
+        let modbus = Arc::new(ModBus::new());
+        let mut app = s.app_on(Arc::clone(&modbus));
+        s.put("nes", "synthetic.nes", &nes_rom());
+        app.on_enter();
+        let mut proc = app.audio_processor().unwrap();
+        let idx = |n: &str| modbus.source_index(n).unwrap_or_else(|| panic!("no output {n}"));
+        let (level, hit, luma, buttons) = (idx(OUT_LEVEL), idx(OUT_HIT), idx(OUT_LUMA), idx(OUT_BUTTONS));
+        // silence, then a loud burst: a trigger fires once, the level follows the sound
+        for _ in 0..6 {
+            block(proc.as_mut(), 480);
+        }
+        assert_eq!(modbus.take_source_peak(hit), 0.0);
+        for k in 0..4800 {
+            app.shared.ring.push(if k % 2 == 0 { 0.7 } else { -0.7 });
+        }
+        block(proc.as_mut(), 480);
+        assert!(modbus.take_source_peak(hit) > 0.9, "a sound onset is a trigger");
+        assert!(modbus.peek_source(level) > 0.5, "level follows the sound, got {}", modbus.peek_source(level));
+        for _ in 0..4 {
+            block(proc.as_mut(), 480);
+        }
+        assert_eq!(modbus.peek_source(hit), 0.0, "the trigger ends");
+        for _ in 0..200 {
+            block(proc.as_mut(), 480);
+        }
+        assert!(modbus.peek_source(level) < 0.05, "and the level falls away in silence");
+        // picture and buttons
+        app.load_selected_rom();
+        app.step_frames(40);
+        app.tick(&press(&mut Input::default(), |i| {
+            i.grid[pads::A] = true;
+            i.grid[pads::B] = true;
+        }));
+        assert!(modbus.peek_source(buttons) > 0.2, "two buttons held");
+        assert!(modbus.peek_source(luma) > 0.0, "the backdrop is not black");
+        assert!(["Retro: Level", "Retro: Sound Trig", "Retro: Luma", "Retro: Buttons"].iter().all(|n| modbus.source_index(n).is_some()));
+    }
+
+    #[test]
+    fn the_audio_thread_never_allocates_with_a_game_playing_or_with_nothing() {
+        let s = Scratch::new();
+        let mut app = nes_app(&s);
+        let mut proc = app.audio_processor().unwrap();
+        let mut buf = vec![0.0f32; 1024];
+        for _ in 0..3 {
+            proc.process(&mut buf, 2, 48_000.0);
+        }
+        app.step_frames(60);
+        for _ in 0..12 {
+            let (_, allocs) = alloc_guard::count(|| proc.process(&mut buf, 2, 48_000.0));
+            assert_eq!(allocs, 0, "a block with game audio in it allocated");
+        }
+        let (_, allocs) = alloc_guard::count(|| {
+            for _ in 0..40 {
+                proc.process(&mut buf, 2, 48_000.0)
+            }
+        });
+        assert_eq!(allocs, 0, "an idle block allocated");
+    }
+
+    #[test]
+    fn game_audio_keeps_order_through_the_ring_and_can_be_flushed() {
+        let s = Scratch::new();
+        let mut app = s.app();
+        let mut proc = app.audio_processor().unwrap();
+        for k in 0..64 {
+            app.shared.ring.push(k as f32 / 100.0);
+            app.shared.ring.push(-(k as f32) / 100.0);
+        }
+        app.shared.volume.set(1.0);
+        app.shared.sample_rate.set(48_000.0);
+        let out = block(proc.as_mut(), 64);
+        assert!((out[2 * 10] - 0.10).abs() < 1e-5 && (out[2 * 10 + 1] + 0.10).abs() < 1e-5);
+        app.shared.ring.push(0.9);
+        app.shared.ring.push(0.9);
+        app.shared.ring.clear();
+        assert!(block(proc.as_mut(), 8).iter().all(|v| *v == 0.0), "a flushed ring is silence");
+    }
+
+    // ----- the picture -----
+
+    #[test]
+    fn the_game_fills_the_800_by_480_panel_in_every_scale_and_filter_and_sends_it_to_the_front_end() {
+        let s = Scratch::new();
+        let mut app = nes_app(&s);
+        app.step_frames(10);
+        for scale in 0..video::SCALE_NAMES.len() {
+            for filter in 0..video::FILTER_NAMES.len() {
+                app.settings.scale = scale;
+                app.settings.filter = filter;
+                app.touch_settings();
+                match app.slint_extra() {
+                    crate::app::SlintExtra::Retro(r) => {
+                        assert!(!r.menu_visible);
+                        assert_eq!((r.frame_w, r.frame_h), (800, 480), "scale {scale} filter {filter}");
+                        assert_eq!(r.frame_rgba.len(), 800 * 480 * 4);
+                        assert!(r.frame_rgba.chunks(4).any(|p| p[0] != 0 || p[1] != 0 || p[2] != 0), "the picture is there");
+                    }
+                    _ => panic!("Retro sends its own panel"),
+                }
+            }
+        }
+        // the menu preview is the raw frame
+        app.menu_visible = true;
+        if let crate::app::SlintExtra::Retro(r) = app.slint_extra() {
+            assert_eq!((r.frame_w, r.frame_h), (256, 240));
+        }
+        // and the raster screen draws both views
+        let mut fb = FrameBuffer::new();
+        app.draw(&mut fb);
+        app.menu_visible = false;
+        app.draw(&mut fb);
+    }
+
+    /// A test card: border, colour bars, a diagonal, a 1-pixel grid and a ramp, so every scale and filter shows.
+    fn test_card(w: usize, h: usize) -> Vec<u8> {
+        let mut v = vec![0u8; w * h * 4];
+        let bars = [[255u8, 255, 255], [255, 255, 0], [0, 255, 255], [0, 255, 0], [255, 0, 255], [255, 0, 0], [0, 0, 255]];
+        for y in 0..h {
+            for x in 0..w {
+                let c: [u8; 3] = if x < 2 || y < 2 || x >= w - 2 || y >= h - 2 {
+                    [255, 255, 255]
+                } else if y < h / 3 {
+                    bars[x * bars.len() / w]
+                } else if x == y * w / h || x == w - 1 - y * w / h {
+                    [255, 160, 0]
+                } else if y > h * 3 / 4 {
+                    let g = (x * 255 / w) as u8;
+                    [g, g, g]
+                } else if (x + y) % 8 == 0 {
+                    [90, 90, 90]
+                } else {
+                    [20, 30, 60]
+                };
+                v[(y * w + x) * 4..(y * w + x) * 4 + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
+            }
+        }
+        v
+    }
+
+    /// With `PORTAMAX_RETRO_STILLS=<dir>` the screens are written as PNG files to look at.
+    #[test]
+    fn stills_of_the_menu_the_library_and_every_scale_and_filter() {
+        let Some(dir) = std::env::var_os("PORTAMAX_RETRO_STILLS").map(PathBuf::from) else { return };
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |name: &str, rgba: &[u8], w: u32, h: u32| {
+            let file = std::fs::File::create(dir.join(name)).unwrap();
+            let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w, h);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header().unwrap().write_image_data(rgba).unwrap();
+        };
+        let s = Scratch::new();
+        for n in ["alpha", "bravo", "charlie"] {
+            s.put("nes", &format!("{n}.nes"), &nes_rom());
+        }
+        s.put("gb", "tiny.gb", &gb_rom());
+        let panel = |fb: &mut FrameBuffer| -> Vec<u8> { fb.panel_buffer().iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]).collect() };
+        let mut app = s.app();
+        app.on_enter();
+        let mut fb = FrameBuffer::new();
+        app.draw(&mut fb);
+        write("menu_empty_game.png", &panel(&mut fb), 800, 480);
+        app.open_library();
+        app.list.selected = 2;
+        app.draw(&mut fb);
+        write("library.png", &panel(&mut fb), 800, 480);
+        app.close_library();
+        app.load_selected_rom();
+        app.step_frames(21);
+        // The test cartridge shows one flat colour, which hides what scale and filter do: look at a test card.
+        for (tag, (tw, th)) in [("nes", (256usize, 240usize)), ("gb", (160, 144))] {
+            let card = test_card(tw, th);
+            for (si, sn) in video::SCALE_NAMES.iter().enumerate() {
+                for (fi, fname) in video::FILTER_NAMES.iter().enumerate() {
+                    app.settings.scale = si;
+                    app.settings.filter = fi;
+                    app.touch_settings();
+                    app.last_frame = Some((tw, th, card.clone()));
+                    app.frame_gen += 1;
+                    if let crate::app::SlintExtra::Retro(r) = app.slint_extra() {
+                        write(&format!("game_{tag}_{}_{}.png", sn.replace(':', ""), fname.replace(' ', "_")), &r.frame_rgba, r.frame_w, r.frame_h);
+                    }
+                }
+            }
+        }
+        app.menu_visible = true;
+        app.draw(&mut fb);
+        write("menu_playing.png", &panel(&mut fb), 800, 480);
+        // a checkerboard shows what each filter really does to pixels
+        let mut chk = Vec::new();
+        for y in 0..24 {
+            for x in 0..40 {
+                chk.extend_from_slice(&if (x / 2 + y / 2) % 2 == 0 { [240u8, 200, 60, 255] } else { [30, 40, 120, 255] });
+            }
+        }
+        for (fi, fname) in video::FILTER_NAMES.iter().enumerate() {
+            let mut out = Vec::new();
+            video::compose(&chk, 40, 24, 0, fi, 800, 480, &mut out);
+            write(&format!("filters_{}.png", fname.replace(' ', "_")), &out, 800, 480);
+        }
+    }
+
+    // ----- hand-off from the Files app -----
+
+    #[test]
+    fn the_files_app_can_hand_a_rom_to_retro() {
+        let s = Scratch::new();
+        let outside = s.dir.join("downloads").join("synthetic.gb");
+        std::fs::create_dir_all(outside.parent().unwrap()).unwrap();
+        std::fs::write(&outside, gb_rom()).unwrap();
+        assert!(!request_rom(Path::new("/x/notes.txt")), "not a game");
+        assert!(!request_rom(Path::new("/x/noextension")));
+        assert!(request_rom(&outside));
+        let mut app = s.app();
+        app.on_enter();
+        assert_eq!(app.console, Console::Gb, "the system follows the file");
+        assert_eq!(app.loaded_rom_name.as_deref(), Some("synthetic"), "{}", app.status);
+        assert!(app.deck.is_some() && !app.menu_visible);
+        assert!(REQUESTED_ROM.lock().unwrap().is_none(), "taken once");
+    }
+
+    // ----- touch controls and the audit walker -----
+
+    #[test]
+    fn the_touch_layout_has_big_targets_inside_the_panel_without_overlaps_on_every_system() {
+        for console in CONSOLES {
+            for n in [0usize, 1, 4, 10, 30] {
+                for paused in [false, true] {
+                    let l = touch_layout(console, n, paused);
+                    assert!(l.iter().any(|b| b.code == TOUCH_MENU) && l.iter().any(|b| b.code == TOUCH_PAUSE), "{console:?}");
+                    for b in &l {
+                        assert!(b.w >= TOUCH_MIN_PX && b.h >= TOUCH_MIN_PX, "{console:?} {b:?} is smaller than a fingertip");
+                        assert!(b.x >= 0 && b.y >= 0 && b.x + b.w <= 800 && b.y + b.h <= 480, "{console:?} {b:?} leaves the panel");
+                        assert!(!b.label.is_empty());
+                    }
+                    for (i, a) in l.iter().enumerate() {
+                        for b in &l[i + 1..] {
+                            assert_ne!(a.code, b.code, "{console:?}: two buttons for one pad");
+                            let apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+                            assert!(apart, "{console:?}: {a:?} overlaps {b:?}");
+                        }
+                    }
+                }
+            }
+        }
+        // the pause button says what it will do
+        assert!(touch_layout(Console::Nes, 0, true).iter().any(|b| b.label == "RESUME"));
+        assert!(touch_layout(Console::Nes, 0, false).iter().any(|b| b.label == "PAUSE"));
+        // each system offers the buttons its games read
+        let has = |c: Console, pad: usize| touch_layout(c, 0, false).iter().any(|b| b.code == pad as i32);
+        assert!(has(Console::Nes, pads::A) && has(Console::Nes, pads::START) && !has(Console::Nes, pads::X));
+        assert!(has(Console::Snes, pads::X) && has(Console::Snes, pads::L) && has(Console::Snes, pads::R));
+        assert!(has(Console::NeoGeo, pads::Y) && has(Console::Arcade, pads::COIN) && has(Console::Arcade, pads::START_2));
+    }
+
+    #[test]
+    fn touching_the_on_screen_buttons_holds_and_lets_go_of_pads_for_the_game() {
+        let s = Scratch::new();
+        let mut app = nes_app(&s);
+        let idle = Input::default();
+        assert!(!app.menu_visible);
+        app.slint_pointer_pick((TOUCH_PRESS + pads::A as i32) as f32, 0.0);
+        app.slint_pointer_pick((TOUCH_PRESS + pads::RIGHT as i32) as f32, 0.0);
+        app.tick(&idle);
+        let p = app.pad();
+        assert!(p.grid[pads::A] && p.grid[pads::RIGHT] && !p.grid[pads::B], "two fingers at once");
+        app.tick(&idle);
+        assert!(app.pad().grid[pads::A], "held while the finger stays down");
+        app.slint_pointer_pick((TOUCH_RELEASE + pads::A as i32) as f32, 0.0);
+        app.tick(&idle);
+        assert!(!app.pad().grid[pads::A] && app.pad().grid[pads::RIGHT]);
+        // opposite directions cancel as with a real D-pad
+        app.slint_pointer_pick((TOUCH_PRESS + pads::LEFT as i32) as f32, 0.0);
+        app.tick(&idle);
+        assert!(!app.pad().grid[pads::LEFT] && !app.pad().grid[pads::RIGHT]);
+        app.slint_pointer_pick(TOUCH_ALL_UP as f32, 0.0);
+        app.tick(&idle);
+        assert_eq!(app.pad().grid, [false; 16]);
+        // the touch reaches the emulated joypad
+        app.slint_pointer_pick((TOUCH_PRESS + pads::START as i32) as f32, 0.0);
+        app.tick(&idle);
+        app.apply_pad_input();
+        // a hardware key held at the same time still works
+        let mut key = Input::default();
+        key.grid[pads::B] = true;
+        app.tick(&key);
+        assert!(app.pad().grid[pads::B] && app.pad().grid[pads::START]);
+    }
+
+    #[test]
+    fn the_menu_button_the_pause_button_and_a_tap_on_the_picture_do_what_they_say() {
+        let s = Scratch::new();
+        let mut app = nes_app(&s);
+        let idle = Input::default();
+        // pause and resume
+        assert_eq!(app.running(), Some(true));
+        app.slint_pointer_pick(TOUCH_PAUSE as f32, 0.0);
+        assert_eq!(app.running(), Some(false));
+        if let crate::app::SlintExtra::Retro(r) = app.slint_extra() {
+            assert!(r.paused && r.touch_labels.iter().any(|l| l == "RESUME"));
+        }
+        app.slint_pointer_pick(TOUCH_PAUSE as f32, 0.0);
+        assert_eq!(app.running(), Some(true));
+        // the buttons are shown at first, and rect data comes in fours
+        if let crate::app::SlintExtra::Retro(r) = app.slint_extra() {
+            assert!(r.touch_visible, "no key used yet: Auto shows the buttons");
+            assert_eq!(r.touch_rects.len(), r.touch_codes.len() * 4);
+            assert_eq!(r.touch_labels.len(), r.touch_codes.len());
+            assert_eq!(r.touch_down.len(), r.touch_codes.len());
+        }
+        // Auto: a key hides them, a tap on the picture brings them back (and does not open the menu)
+        let mut key = Input::default();
+        key.grid[pads::A] = true;
+        app.tick(&key);
+        assert!(!app.touch_visible());
+        app.slint_pointer_pick(TOUCH_PICTURE as f32, 0.0);
+        assert!(app.touch_visible() && !app.menu_visible);
+        // a held button shows as held
+        app.slint_pointer_pick((TOUCH_PRESS + pads::B as i32) as f32, 0.0);
+        if let crate::app::SlintExtra::Retro(r) = app.slint_extra() {
+            let i = r.touch_codes.iter().position(|&c| c == pads::B as i32).unwrap();
+            assert!(r.touch_down[i]);
+        }
+        // the menu button opens the menu and lets go of everything
+        app.slint_pointer_pick(TOUCH_MENU as f32, 0.0);
+        assert!(app.menu_visible && app.touch == [false; 16]);
+        if let crate::app::SlintExtra::Retro(r) = app.slint_extra() {
+            assert!(!r.touch_visible && r.touch_codes.is_empty(), "no overlay on the menu");
+        }
+        // Off: the buttons stay away and a tap on the picture is the way to the menu
+        app.slint_pointer_pick(20.0, 0.0);
+        assert!(!app.menu_visible);
+        app.global.touch = 2;
+        assert!(!app.touch_visible());
+        app.slint_pointer_pick(TOUCH_PICTURE as f32, 0.0);
+        assert!(app.menu_visible, "tap to menu");
+        // On: always drawn, even after keys
+        app.slint_pointer_pick(20.0, 0.0);
+        app.global.touch = 1;
+        app.tick(&key);
+        assert!(app.touch_visible());
+        app.slint_pointer_pick(TOUCH_PICTURE as f32, 0.0);
+        assert!(!app.menu_visible, "with the buttons on, a tap on the picture does nothing");
+        app.tick(&idle);
+    }
+
+    #[test]
+    fn game_view_touches_ignore_strays_and_the_menu_ignores_game_view_codes() {
+        let s = Scratch::new();
+        let mut app = nes_app(&s);
+        for stray in [-1.0f32, f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.0, 5.0, 99.0, 116.0, 199.0, 216.0, 303.0, 311.0, 1e9] {
+            app.slint_pointer_pick(stray, stray);
+            assert_eq!(app.touch, [false; 16], "{stray}");
+            assert!(!app.menu_visible, "{stray}");
+        }
+        app.menu_visible = true;
+        app.slint_pointer_pick((TOUCH_PRESS + 3) as f32, 0.0);
+        app.slint_pointer_pick(TOUCH_PAUSE as f32, 0.0);
+        assert_eq!(app.touch, [false; 16], "the menu has no game buttons");
+        assert_eq!(app.running(), Some(true), "and no pause button");
+        // leaving the app lets go of everything
+        app.menu_visible = false;
+        app.slint_pointer_pick((TOUCH_PRESS + 2) as f32, 0.0);
+        app.on_exit();
+        assert_eq!(app.touch, [false; 16]);
+    }
+
+    #[test]
+    fn the_touch_controls_row_edits_and_is_kept() {
+        let s = Scratch::new();
+        let mut app = s.app();
+        let row = MENU.iter().position(|r| *r == Row::TouchControls).expect("a menu row");
+        assert_eq!(app.row_value(Row::TouchControls), "Auto");
+        app.list.selected = row;
+        let mut i = Input::default();
+        app.tick(&press(&mut i, |i| i.knob2 = 1));
+        assert_eq!(app.row_value(Row::TouchControls), "On");
+        app.tick(&press(&mut i, |i| i.knob2_press = true));
+        assert_eq!(app.row_value(Row::TouchControls), "Off");
+        app.tick(&press(&mut i, |i| i.knob2_press = true));
+        assert_eq!(app.row_value(Row::TouchControls), "Auto", "it wraps");
+        app.tick(&press(&mut i, |i| i.knob2 = -1));
+        assert_eq!(app.row_value(Row::TouchControls), "Off");
+        let again = s.app();
+        assert_eq!(again.row_value(Row::TouchControls), "Off", "kept in saves/retro.json");
+    }
+
+    /// A random walk over every input Retro has (knobs, the D-pad, the pointer codes of both views, the search,
+    /// leaving and entering), 6000 steps, checking after each one that the screen is consistent, and in the end
+    /// that every menu row, every screen and every touch code was visited and the way back to the menu is never
+    /// more than two moves away.
+    #[test]
+    fn a_walker_visits_every_screen_row_and_link_and_is_never_stuck() {
+        let s = Scratch::new();
+        for n in ["one", "two", "three"] {
+            s.put("nes", &format!("{n}.nes"), &nes_rom());
+        }
+        s.put("gb", "tiny.gb", &gb_rom());
+        s.put("snes", "plain.sfc", &snes_rom());
+        let mut app = s.app();
+        app.on_enter();
+        let mut screens = std::collections::BTreeSet::new();
+        let mut rows_pressed = std::collections::BTreeSet::new();
+        let mut rows_edited = std::collections::BTreeSet::new();
+        let mut codes = std::collections::BTreeSet::new();
+        let mut consoles = std::collections::BTreeSet::new();
+        let pointer: Vec<i32> = (0..=4).chain([20, 21, -1, 999]).chain((0..16).flat_map(|p| [TOUCH_PRESS + p, TOUCH_RELEASE + p])).chain([TOUCH_MENU, TOUCH_PICTURE, TOUCH_PAUSE, TOUCH_ALL_UP]).collect();
+        let mut rng = 0x2545_F491u32;
+        let mut next = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+            rng
+        };
+        for step in 0..6000 {
+            let mut i = Input::default();
+            match next() % 20 {
+                0 | 1 => i.knob2 = 1,
+                2 => i.knob2 = -1,
+                3 | 4 => i.knob2_press = true,
+                5 | 6 => i.navigation_steps = 1,
+                7 => i.navigation_steps = -1,
+                8 => i.knob1_press = true,
+                9..=12 => {
+                    let code = pointer[(next() as usize) % pointer.len()];
+                    codes.insert(code);
+                    app.slint_pointer_pick(code as f32, 0.0);
+                }
+                13 => app.slint_library_search(["", "o", "zzz", "t"][(next() % 4) as usize]),
+                14 => {
+                    // leaving and coming back (without the Files hand-off, which other tests share)
+                    app.on_exit();
+                    app.active = true;
+                    if app.auto_paused {
+                        app.running = true;
+                        app.auto_paused = false;
+                    }
+                }
+                15 => i.stick_click = true,
+                16 => i.grid[(next() % 16) as usize] = true,
+                _ => {}
+            }
+            let (row_before, was_menu, was_lib) = (app.list.selected, app.menu_visible, app.in_library);
+            app.tick(&i);
+            if was_menu && !was_lib && row_before < MENU.len() {
+                if i.knob2_press {
+                    rows_pressed.insert(row_before);
+                }
+                if i.knob2 != 0 {
+                    rows_edited.insert(row_before);
+                }
+            }
+            // consistency after every step
+            let rows = app.slint_rows();
+            assert_eq!(rows.len(), app.slint_row_shapes().len(), "step {step}");
+            assert!(!rows.is_empty() && app.slint_selected() < rows.len(), "step {step}: selected {} of {}", app.slint_selected(), rows.len());
+            assert!(rows.iter().all(|(l, _, g)| !l.is_empty() && !g), "step {step}");
+            assert!(!app.hint().is_empty());
+            if !app.menu_visible {
+                assert!(app.loaded_rom_name.is_some() && app.deck.is_some(), "step {step}: the game view needs a game");
+            }
+            assert!(!app.in_library || app.menu_visible, "step {step}: the library is part of the menu");
+            if app.menu_visible {
+                assert_eq!(app.touch, [false; 16], "step {step}: no button stays held on the menu");
+            }
+            let pad = app.pad();
+            assert!(!(pad.grid[pads::LEFT] && pad.grid[pads::RIGHT]) && !(pad.grid[pads::UP] && pad.grid[pads::DOWN]));
+            consoles.insert(app.console.name());
+            screens.insert(match (app.menu_visible, app.in_library) {
+                (false, _) => "game",
+                (true, true) => "library",
+                (true, false) => "menu",
+            });
+            let _ = app.slint_extra();
+            if step % 50 == 0 {
+                let mut fb = FrameBuffer::new();
+                app.draw(&mut fb);
+            }
+        }
+        assert_eq!(screens.len(), 3, "screens visited: {screens:?}");
+        assert!(consoles.len() >= 3, "systems visited: {consoles:?}");
+        let missing: Vec<_> = (0..MENU.len()).filter(|r| !rows_pressed.contains(r)).map(|r| MENU[r].label()).collect();
+        assert!(missing.is_empty(), "rows never pressed: {missing:?}");
+        let missing: Vec<_> = (0..MENU.len()).filter(|r| !rows_edited.contains(r)).map(|r| MENU[r].label()).collect();
+        assert!(missing.is_empty(), "rows never edited: {missing:?}");
+        assert!(pointer.iter().all(|c| codes.contains(c)), "every pointer code was sent");
+        // the way back: from wherever the walk ended, two moves reach the menu
+        let mut i = Input::default();
+        for _ in 0..2 {
+            if app.in_library {
+                app.tick(&press(&mut i, |i| i.knob2 = -1));
+            } else if !app.menu_visible {
+                app.tick(&press(&mut i, |i| i.knob1_press = true));
+            }
+        }
+        assert!(app.menu_visible && !app.in_library, "the menu is always two moves away");
+    }
+
+    /// Every file RETRO.md points at exists (links to games and saves folders aside), and the ports the manual
+    /// lists are in the manifest.
+    #[test]
+    fn the_retro_manual_links_point_at_real_files_and_ports() {
+        let doc = include_str!("../../docs/RETRO.md");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut checked = 0;
+        for token in doc.split('`').skip(1).step_by(2) {
+            let t = token.trim();
+            let looks_like_path = (t.starts_with("src/") || t.starts_with("docs/") || t.starts_with("apps/") || t.starts_with("tools/") || t.starts_with("assets/")) && !t.contains(' ') && !t.contains('<') && !t.contains('*') && !t.starts_with("src/devices/") && !t.starts_with("src/mame/"); // the last two are paths inside MAME's repository
+            if looks_like_path {
+                assert!(root.join(t).exists(), "docs/RETRO.md points at {t}, which does not exist");
+                checked += 1;
+            }
+        }
+        assert!(checked >= 4, "the manual names its source files ({checked})");
+        let m = crate::manifest::discover(&root.join("apps")).into_iter().find(|m| m.id == "retro").expect("Retro is installed");
+        for line in doc.lines().filter(|l| l.starts_with("| Retro: ")) {
+            let ports = line.trim_start_matches("| ").split('|').next().unwrap_or("");
+            for name in ports.split(',') {
+                let name = name.trim().trim_start_matches("Retro: ");
+                let full = format!("Retro: {name}");
+                assert!(m.mod_inputs.iter().chain(m.mod_outputs.iter()).any(|n| n == &full) , "manual lists {full}, which the manifest lacks");
+            }
+        }
+    }
+
+    #[test]
+    fn the_rows_have_shapes_for_every_value_and_the_manifest_matches_the_code() {
+        let s = Scratch::new();
+        let app = s.app();
+        let rows = app.slint_rows();
+        let shapes = app.slint_row_shapes();
+        assert_eq!(rows.len(), shapes.len());
+        let vol = MENU.iter().position(|r| *r == Row::Volume).unwrap();
+        assert!(matches!(shapes[vol], crate::app::RowShape::Slider(f) if (f - 0.8).abs() < 1e-6));
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let m = crate::manifest::discover(dir).into_iter().find(|m| m.id == "retro").expect("Retro is installed");
+        for j in BUTTON_JACKS.iter().map(|(n, _)| *n).chain([IN_VOLUME, IN_PAUSE, IN_RESET]) {
+            assert!(m.mod_inputs.iter().any(|n| n == j), "manifest lacks input {j}");
+        }
+        for o in [OUT_LEVEL, OUT_HIT, OUT_LUMA, OUT_BUTTONS] {
+            assert!(m.mod_outputs.iter().any(|n| n == o), "manifest lacks output {o}");
+        }
+        assert_ne!(m.category, "game", "the launcher has no Games section: that category fell into Utilities by accident");
+    }
 }

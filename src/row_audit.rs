@@ -129,9 +129,67 @@ mod row_shape_tests {
         assert_eq!(shapes, vec![RowShape::Plain, RowShape::Slider(0.25), RowShape::Toggle(true)]);
     }
 
+    /// A survey for declaring named picks: rows drawn `Plain` whose value is a short name, per app, written to
+    /// target/picks.txt. Read by a person (a file name or an action is not a pick); never probes an app.
+    #[test]
+    fn print_plain_named_rows() {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests = crate::manifest::discover(dir);
+        let registry = Registry::new(test_context(Arc::new(ModBus::new())));
+        let mut apps = registry.build(&manifests);
+        let mut out = Vec::new();
+        for (m, (_, app)) in manifests.iter().zip(apps.iter_mut()) {
+            if m.id.starts_with("oc") { continue; }
+            app.on_enter();
+            for _ in 0..3 { app.tick(&crate::app::Input::default()); }
+            let (rows, shapes) = (app.slint_rows(), app.slint_row_shapes());
+            let named: Vec<String> = rows.iter().zip(&shapes).filter(|((_, v, g), s)| !g && matches!(s, RowShape::Plain) && !v.trim().is_empty() && v.chars().count() <= 14 && v.chars().next().is_some_and(|c| c.is_alphabetic())).map(|((l, v, _), _)| format!("{}={}", l.trim(), v)).collect();
+            if !named.is_empty() { out.push(format!("{} [{}]: {}", m.id, named.len(), named.join(" | "))); }
+            app.on_exit();
+        }
+        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/target/picks.txt"), out.join("\n")).unwrap();
+    }
+
     #[test]
     fn print_gaps() {
         let (_, gaps) = audit();
         std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/target/gaps.txt"), gaps.join("\n")).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod named_pick_tests {
+    use crate::app::RowShape;
+    use crate::modbus::ModBus;
+    use crate::registry::{manifest_contract_tests::test_context, Registry};
+    use std::sync::Arc;
+
+    /// A stepped choice with a name ("Poly", "Triangle") draws as segments because its app DECLARED the items
+    /// (`Range::pick`); nothing is probed.
+    #[test]
+    fn named_picks_the_apps_declare_are_segments() {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests = crate::manifest::discover(dir);
+        let registry = Registry::new(test_context(Arc::new(ModBus::new())));
+        let mut apps = registry.build(&manifests);
+        let want: &[(&str, &[(&str, usize)])] = &[
+            ("plaits", &[("Voice Mode", 2), ("Envelope", 2), ("Chord Type", 7), ("Root note", 12), ("Type", 4), ("Pattern", 4)]),
+            ("starlab", &[("LFO Target", 3), ("LFO Shape", 6), ("Glimmer Band", 2)]),
+            ("warps", &[("Osc Waveform", 3)]),
+            ("natural_gate", &[("Material", 3)]),
+        ];
+        for (id, rows_wanted) in want {
+            let i = manifests.iter().position(|m| m.id == *id).unwrap();
+            let app = &mut apps[i].1;
+            app.on_enter();
+            for _ in 0..3 { app.tick(&crate::app::Input::default()); }
+            let (rows, shapes) = (app.slint_rows(), app.slint_row_shapes());
+            for (label, n) in *rows_wanted {
+                let found: Vec<&RowShape> = rows.iter().zip(&shapes).filter(|((l, _, _), _)| l.trim() == *label).map(|(_, s)| s).collect();
+                assert!(!found.is_empty(), "{id}: no row {label}");
+                for s in found { assert!(matches!(s, RowShape::Choice(i, c) if c == n && i < c), "{id}: {label} is {s:?}, wanted {n} segments"); }
+            }
+            app.on_exit();
+        }
     }
 }

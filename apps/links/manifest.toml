@@ -20,3 +20,6 @@ mod_outputs = [
     "Links: Sum 2",
     "Links: Mix",
 ]
+
+[port_kinds]
+"Mixer: Links Level" = "scale"

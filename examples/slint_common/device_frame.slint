@@ -72,15 +72,30 @@ export component ParamListColumn inherits Rectangle {
         alignment: start;
         spacing: 1px;
         if root.wide : Rectangle {
-            height: 28px;
+            height: 36px;
             HorizontalLayout {
                 padding-left: 14px; padding-right: 14px; spacing: 4px; alignment: stretch;
-                for n in root.pages : Rectangle {
-                    height: 28px; horizontal-stretch: 1;
-                    Rectangle { y: 12px; height: 4px; width: 100%; background: n == root.page ? root.ink : root.ink.with-alpha(0.2); }
-                    TouchArea { clicked => { root.page-picked(n); } }
+                // The pages, drawn as segments. One touch area covers the whole strip (no dead gaps between segments): a tap picks
+                // the page under the finger, and a drag along it scrubs through the pages (a long list has more pages than 36 px each).
+                Rectangle {
+                    horizontal-stretch: 1; height: 36px;
+                    HorizontalLayout {
+                        spacing: 4px; alignment: stretch;
+                        for n in root.pages : Rectangle {
+                            height: 36px; horizontal-stretch: 1;
+                            Rectangle { y: 16px; height: 4px; width: 100%; background: n == root.page ? root.ink : root.ink.with-alpha(0.2); }
+                        }
+                    }
+                    strip-touch := TouchArea {
+                        property <int> last: -1;
+                        function page-at() -> int { return max(0, min(root.pages - 1, floor(self.mouse-x / self.width * root.pages))); }
+                        pointer-event(e) => { if e.kind == PointerEventKind.down { self.last = -1; } }
+                        moved => { if self.pressed && self.page-at() != self.last { self.last = self.page-at(); root.page-picked(self.last); } }
+                        clicked => { root.page-picked(self.page-at()); }
+                    }
                 }
                 Text {
+                    width: 100px; horizontal-alignment: right;
                     text: root.pages > 1 ? "PAGE " + (root.page + 1) + " / " + root.pages : "";
                     color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 11px; letter-spacing: 1px; vertical-alignment: center;
                 }
@@ -102,8 +117,13 @@ export component ParamListColumn inherits Rectangle {
             property <float> level: i < root.row-levels.length ? root.row-levels[i] : -1;
             property <int> kind: i < root.row-kinds.length ? root.row-kinds[i] : (row.level >= 0 ? 1 : 0);
             property <int> count: i < root.row-counts.length ? max(root.row-counts[i], 2) : 2;
-            property <int> lit: round(max(0, min(1, row.level)) * (row.count - 1));
-            height: row.group ? 30px : (root.wide ? 58px : 44px);
+            // Where the finger has the slider while it is down (and a moment after), -1 when it is not: the bar shows the
+            // finger, not the app's value, which follows in its own steps a few frames late.
+            property <float> dv: -1;
+            property <float> shown: row.dv >= 0 ? row.dv : row.level;
+            property <int> lit: round(max(0, min(1, row.shown)) * (row.count - 1));
+            rest := Timer { interval: 450ms; running: false; triggered => { self.running = false; row.dv = -1; } }
+            height: row.group ? (root.wide ? 36px : 30px) : (root.wide ? 58px : 44px);
             background: transparent;
             Rectangle {visible:row.selected&&!row.group&&!root.wide;x:0px;y:8px;width:3px;height:28px;border-radius:1.5px;background:root.accent;}
             // Menu 2: each row is its own slider -- name and value on one
@@ -130,11 +150,11 @@ export component ParamListColumn inherits Rectangle {
                     x: 12px; y: 40px; width: parent.width - 24px; height: 6px; border-radius: 3px;
                     background: (row.kind == 2 || (row.kind == 3 && row.count <= 24)) ? transparent : root.ink.with-alpha(0.14);
                     if row.kind == 1 : Rectangle {
-                        x: 0; width: parent.width * max(0, min(1, row.level)); height: 6px; border-radius: 3px;
+                        x: 0; width: parent.width * max(0, min(1, row.shown)); height: 6px; border-radius: 3px;
                         background: row.selected ? root.accent : root.ink;
                     }
-                    if row.kind == 1 && row.selected : Rectangle {
-                        x: parent.width * max(0, min(1, row.level)) - 7px; y: -4px; width: 14px; height: 14px; border-radius: 7px;
+                    if row.kind == 1 && (row.selected || row.dv >= 0) : Rectangle {
+                        x: parent.width * max(0, min(1, row.shown)) - 7px; y: -4px; width: 14px; height: 14px; border-radius: 7px;
                         background: root.accent;
                     }
                     // On/off and a pick from a short list: one segment per item, the chosen one lit.
@@ -146,7 +166,7 @@ export component ParamListColumn inherits Rectangle {
                     }
                     // A long list of items: a marker where the chosen one sits.
                     if row.kind == 3 && row.count > 24 : Rectangle {
-                        x: parent.width * max(0, min(1, row.level)) - 3px; y: -3px; width: 6px; height: 12px; border-radius: 3px;
+                        x: parent.width * max(0, min(1, row.shown)) - 3px; y: -3px; width: 6px; height: 12px; border-radius: 3px;
                         background: row.selected ? root.accent : root.ink;
                     }
                     // Text, an action or a readout has no scale to draw: a dim track.
@@ -187,11 +207,21 @@ export component ParamListColumn inherits Rectangle {
             TouchArea {
                 width: root.wide ? parent.width : parent.width - 92px;
                 property <length> last-y; property <length> last-x; property <bool> dragged: false; property <bool> armed: false;
-                pointer-event(e) => { if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.touching = false; } if e.kind == PointerEventKind.down { root.touching = true; self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; self.armed = row.selected; if root.wide && row.kind == 1 && !row.group && row.selected { self.dragged = true; root.row-slid(i, max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px)))); } } }
+                property <length> start-x; property <float> v0: 0;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.touching = false; if self.dragged && row.kind == 1 { rest.running = true; } }
+                    if e.kind == PointerEventKind.down { root.touching = true; self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; self.armed = row.selected; self.start-x = self.mouse-x; self.v0 = row.level; rest.running = false; }
+                }
                 moved => {
                     if root.wide && row.kind == 1 && !row.group {
-                        // First tap only selects; once selected, a scaled value is a real slider: the touch is the value.
-                        if self.pressed && self.armed { self.dragged = true; root.row-slid(i, max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px)))); }
+                        // First tap only selects; once selected, a scaled value is a real slider. A drag is RELATIVE: the
+                        // value starts where it was and follows the finger by the pixels it has moved (every pixel from the
+                        // press counts, nothing jumps on touch); a plain tap on it sets it where touched (see `clicked`).
+                        if self.pressed && self.armed && (self.dragged || Math.abs(self.mouse-x - self.start-x) >= 3px) {
+                            self.dragged = true;
+                            row.dv = max(0.0, min(1.0, self.v0 + (self.mouse-x - self.start-x) / (self.width - 52px)));
+                            root.row-slid(i, row.dv);
+                        }
                     } else if root.wide {
                         // Drag sideways to change the value.
                         if self.pressed && !row.group && Math.abs(self.mouse-x - self.last-x) >= 10px {
@@ -201,7 +231,30 @@ export component ParamListColumn inherits Rectangle {
                         self.dragged = true; root.row-adjusted(i, round((self.last-y - self.mouse-y) / 4px)); self.last-y = self.mouse-y;
                     }
                 }
-                clicked => { if !self.dragged { root.row-picked(i); } }
+                clicked => {
+                    if !self.dragged {
+                        if root.wide && row.kind == 1 && !row.group && self.armed { row.dv = max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px))); rest.running = true; root.row-slid(i, row.dv); }
+                        else { root.row-picked(i); }
+                    }
+                }
+            }
+            // The narrow list's slider (the selected row's bar): touch it to set it, drag it to change it. Like the wide
+            // menu a drag is relative to the press, and the bar shows the finger while it is down.
+            if !root.wide && row.kind == 1 && !row.group && row.selected : TouchArea {
+                x: 14px; y: parent.height - 20px; width: parent.width - 14px - 95px; height: 20px;
+                property <length> start-x; property <float> v0: 0; property <bool> dragged: false;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down { root.touching = true; self.start-x = self.mouse-x; self.v0 = row.level; self.dragged = false; rest.running = false; }
+                    else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.touching = false; if self.dragged { rest.running = true; } }
+                }
+                moved => {
+                    if self.pressed && (self.dragged || Math.abs(self.mouse-x - self.start-x) >= 3px) {
+                        self.dragged = true;
+                        row.dv = max(0.0, min(1.0, self.v0 + (self.mouse-x - self.start-x) / self.width));
+                        root.row-slid(i, row.dv);
+                    }
+                }
+                clicked => { if !self.dragged { row.dv = max(0.0, min(1.0, self.mouse-x / self.width)); rest.running = true; root.row-slid(i, row.dv); } }
             }
             for delta in [-1, 1] : Rectangle {
                 x: parent.width - (delta < 0 ? 90px : 44px); width: 44px; height: 44px;
@@ -215,7 +268,7 @@ export component ParamListColumn inherits Rectangle {
                 x: 14px; y: parent.height - 5px; width: parent.width - 14px - 95px; height: 3px;
                 if row.kind == 1 : Rectangle { width: 100%; height: 3px; border-radius: 1.5px; background: root.ink.with-alpha(row.selected ? 0.3 : 0.14); }
                 if row.kind == 1 : Rectangle {
-                    width: parent.width * max(0, min(1, row.level)); height: 3px; border-radius: 1.5px;
+                    width: parent.width * max(0, min(1, row.shown)); height: 3px; border-radius: 1.5px;
                     background: row.selected ? root.accent : root.ink;
                 }
                 if row.kind == 2 || (row.kind == 3 && row.count <= 24) : Rectangle {
@@ -225,7 +278,7 @@ export component ParamListColumn inherits Rectangle {
                     }
                 }
                 if row.kind == 3 && row.count > 24 : Rectangle {
-                    x: parent.width * max(0, min(1, row.level)) - 2px; y: -2px; width: 4px; height: 7px; border-radius: 2px;
+                    x: parent.width * max(0, min(1, row.shown)) - 2px; y: -2px; width: 4px; height: 7px; border-radius: 2px;
                     background: row.selected ? root.accent : root.ink;
                 }
             }

@@ -10,6 +10,9 @@ use super::model::*;
 use super::persist::Render;
 use crate::app::{DawCell, Paint};
 
+pub mod device_page;
+pub mod lanes;
+
 pub const VW: f32 = 784.0;
 pub const VH: f32 = 360.0;
 pub type R = (f32, f32, f32, f32);
@@ -71,6 +74,16 @@ pub enum Tgt {
     DlyTime,
     /// Delay feedback.
     DlyFb,
+    /// Dial `n` (counted from the first) of the selected clip's instrument, on the DEVICE page.
+    Dial(u8),
+}
+
+/// The three pages of the CLIP view: the editor, the instrument's dials, and the automation editor.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ClipPage {
+    Edit,
+    Device,
+    Auto,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -124,8 +137,33 @@ pub enum A {
     AutoRec,
     AutoParam(i8),
     AutoClear,
-    /// The lane strip: a drag across it cuts the points under the drag.
-    AutoCut,
+    /// A page of the CLIP view.
+    ClipPage(ClipPage),
+    /// The clip's instrument: step through the instruments (the first stop is "follow the track").
+    DevStep(i8),
+    /// The clip plays its track's instrument again.
+    DevFollow,
+    /// Select dial `n` (counted from the first) on the DEVICE page.
+    DevSel(u8),
+    /// Step the selected dial.
+    DevDial(i8),
+    /// Scroll the dial list.
+    DevTop(i8),
+    /// Open the automation editor on dial `n`'s lane.
+    DialLane(u8),
+    /// The breakpoint editor's canvas (a pointer area).
+    LaneCanvas,
+    /// The velocity lane under the piano roll (a pointer area).
+    VelLane,
+    LaneSnap(i8),
+    LaneZoom(i8),
+    LaneScroll(i8),
+    /// Cycle the shape after the selected point (or of every segment when none is selected).
+    LaneCurve,
+    LaneDel,
+    LaneAdd,
+    /// Fill the lane with `Preset::ALL[n]`; the same preset again doubles its cycles.
+    LanePreset(u8),
     /// Bounce the selected note clip to an audio clip.
     Bounce,
     // mixer
@@ -194,7 +232,10 @@ enum G {
     Wave { end: bool, began: bool },
     Arr { t: usize, i: usize, grab: f64, began: bool, moved: bool },
     Loop { anchor: f64, last: f64 },
-    Cut,
+    /// Dragging breakpoint `i` of the lane in the editor.
+    Pt { i: usize, began: bool, moved: bool, hit: bool, x0: f32, y0: f32 },
+    /// Setting the velocity of the note at `start` / `key` from the velocity lane.
+    Vel { start: f64, key: u8, began: bool },
     Scrub,
 }
 
@@ -230,8 +271,11 @@ pub struct Ui {
     pub kb: Option<(crate::keyboard::Keyboard, usize)>,
     /// NEW / LOAD asked while there are unsaved clips: the second tap in a row confirms.
     pending_discard: Option<A>,
-    /// The span the pointer is cutting on the automation lane, in clip beats.
-    pub cut: Option<(f64, f64)>,
+    /// The automation editor's state (selected point, snap, zoom of each lane).
+    pub lane_ed: lanes::LaneEd,
+    /// DEVICE page: the first dial shown and the selected dial.
+    pub dev_top: usize,
+    pub dev_sel: usize,
     g: G,
     down: bool,
     pub frame: u64,
@@ -250,10 +294,10 @@ pub fn delay_fraction(beats: f64) -> f32 {
 pub const NOTE_LENS: [f64; 5] = [0.25, 0.5, 1.0, 2.0, 4.0];
 pub const ARR_ZOOMS: [f32; 5] = [4.0, 8.0, 14.0, 28.0, 56.0];
 pub const ROLL_X: f32 = 46.0;
-pub const ROLL_Y: f32 = 62.0;
+pub const ROLL_Y: f32 = 86.0;
 pub const ROLL_W: f32 = 560.0;
 pub const ROLL_ROWS: usize = 8;
-pub const ROLL_ROW_H: f32 = 24.0;
+pub const ROLL_ROW_H: f32 = 20.0;
 pub const ROLL_SPAN: f64 = 8.0;
 pub const ARR_X: f32 = 60.0;
 pub const ARR_W: f32 = 720.0;
@@ -265,7 +309,7 @@ pub const ARR_LANES: usize = 5;
 pub const SESSION_ROWS: usize = 6;
 pub const WAVE_X: f32 = 4.0;
 pub const WAVE_W: f32 = 600.0;
-pub const WAVE_Y: f32 = 62.0;
+pub const WAVE_Y: f32 = 86.0;
 pub const WAVE_H: f32 = 200.0;
 
 impl Ui {
@@ -294,7 +338,9 @@ impl Ui {
             stems: Vec::new(),
             kb: None,
             pending_discard: None,
-            cut: None,
+            lane_ed: lanes::LaneEd::default(),
+            dev_top: 0,
+            dev_sel: 0,
             g: G::None,
             down: false,
             frame: 0,
@@ -310,8 +356,8 @@ impl Ui {
         self.view = v;
         self.g = G::None;
         self.kb = None;
-        self.cut = None;
         self.layer = 0;
+        self.lane_ed.reset();
         match v {
             View::Clip => self.focus_clip(st),
             View::File => self.projects = st.project_list(),
@@ -367,6 +413,32 @@ impl Ui {
         }
     }
 
+    /// The page of the CLIP view the pad layer shows. A note clip has four layers (STEPS, PLAY, DEVICE, AUTO), an
+    /// audio clip two (EDIT, AUTO).
+    pub fn clip_page(&self, midi: bool) -> ClipPage {
+        let n = if midi { 4 } else { 2 };
+        match (midi, self.layer as usize % n) {
+            (true, 2) => ClipPage::Device,
+            (true, 3) | (false, 1) => ClipPage::Auto,
+            _ => ClipPage::Edit,
+        }
+    }
+
+    fn set_clip_page(&mut self, st: &mut Studio, p: ClipPage) {
+        let midi = st.p.clip(st.sel.0, st.sel.1).is_some_and(|c| c.is_midi());
+        self.layer = match (p, midi) {
+            (ClipPage::Edit, _) => 0,
+            (ClipPage::Device, true) => 2,
+            (ClipPage::Device, false) => {
+                st.status = "An audio clip has no instrument".into();
+                self.layer
+            }
+            (ClipPage::Auto, true) => 3,
+            (ClipPage::Auto, false) => 1,
+        };
+        self.g = G::None;
+    }
+
     pub fn is_down(&self) -> bool {
         self.down
     }
@@ -382,11 +454,8 @@ impl Ui {
             A::Roll => self.roll_press(st, h.r, x, y),
             A::Wave => self.wave_press(st, h.r, x),
             A::Lane(t) => self.lane_press(st, h.r, t as usize, x),
-            A::AutoCut => {
-                let b = self.cut_beat(st, h.r, x);
-                self.cut = Some((b, b));
-                self.g = G::Cut;
-            }
+            A::LaneCanvas => self.edit_press(st, h.r, x, y),
+            A::VelLane => self.vel_press(st, h.r, x, y),
             A::Ruler => {
                 let b = self.arr_beat(h.r, x);
                 self.arr_cursor = b;
@@ -402,14 +471,8 @@ impl Ui {
             G::Note { .. } => self.note_drag(st, x, y),
             G::Wave { .. } => self.wave_drag(st, x),
             G::Arr { .. } => self.arr_drag(st, x),
-            G::Cut => {
-                if let Some(r) = self.hot.iter().find(|h| h.a == A::AutoCut).map(|h| h.r) {
-                    let b = self.cut_beat(st, r, x);
-                    if let Some((a, _)) = self.cut {
-                        self.cut = Some((a, b));
-                    }
-                }
-            }
+            G::Pt { .. } => self.lane_drag(st, x, y),
+            G::Vel { .. } => self.vel_drag(st, y),
             G::Loop { anchor, .. } => {
                 let r = self.hot.iter().find(|h| h.a == A::Ruler).map(|h| h.r).unwrap_or((ARR_X, 38.0, ARR_W, 36.0));
                 let b = self.arr_beat(r, x);
@@ -438,16 +501,8 @@ impl Ui {
                 }
             }
             G::Wave { began, .. } => st.end_edit(began),
-            G::Cut => {
-                if let Some((a, b)) = self.cut.take() {
-                    let (t, s) = st.sel;
-                    let len = st.p.clip(t, s).map(|c| c.len_beats()).unwrap_or(0.0);
-                    // A tap (no drag) cuts the point or two right under the finger.
-                    let (a, b) = if (b - a).abs() < len / 79.0 * 1.5 { (a - len / 40.0, a + len / 40.0) } else { (a, b) };
-                    let p = st.auto_param;
-                    st.cut_auto(t, s, p, a, b);
-                }
-            }
+            G::Pt { .. } => self.lane_release(st),
+            G::Vel { began, .. } => st.end_edit(began),
             G::Arr { began, moved, .. } => st.end_edit(began && moved),
             G::Loop { anchor, last } => {
                 let bar = st.p.bar();
@@ -498,6 +553,7 @@ impl Ui {
                 st.dirty = true;
                 st.sync_globals();
             }
+            Tgt::Dial(n) => self.dial_slide(st, n as usize, f),
             Tgt::DlyFb => {
                 // The delay stops feeding itself at 0.95 (fx::Delay), so the slider ends there.
                 st.p.delay_fb = f * 0.95;
@@ -505,11 +561,6 @@ impl Ui {
                 st.sync_globals();
             }
         }
-    }
-
-    fn cut_beat(&self, st: &Studio, r: R, x: f32) -> f64 {
-        let len = st.p.clip(st.sel.0, st.sel.1).map(|c| c.len_beats()).unwrap_or(0.0);
-        ((x - r.0 - 2.0) / (r.2 - 4.0)).clamp(0.0, 1.0) as f64 * len
     }
 
     // ---------------------------------------------------------------- roll
@@ -894,16 +945,37 @@ impl Ui {
                 });
             }
             A::AutoRec => st.toggle_auto_rec(),
-            A::AutoParam(d) => {
-                let i = AutoParam::ALL.iter().position(|p| *p == st.auto_param).unwrap_or(0) as i32;
-                st.auto_param = AutoParam::ALL[(i + d as i32).rem_euclid(AutoParam::ALL.len() as i32) as usize];
-            }
+            A::AutoParam(d) => self.lane_pick(st, d as i32),
             A::AutoClear => {
-                let p = st.auto_param;
-                if !st.clear_auto(t, s, p) {
+                let id = st.auto_id.clone();
+                if st.clear_lane(t, s, &id) {
+                    self.lane_ed.sel = None;
+                } else {
                     st.status = "That clip has no lane for this control".into();
                 }
             }
+            A::ClipPage(p) => self.set_clip_page(st, p),
+            A::DevStep(d) => {
+                st.step_clip_device(t, s, d as i32);
+                self.dev_top = 0;
+                self.dev_sel = 0;
+            }
+            A::DevFollow => {
+                st.set_clip_device(t, s, None);
+                self.dev_top = 0;
+                self.dev_sel = 0;
+            }
+            A::DevSel(n) => self.dev_select(st, n as usize),
+            A::DevDial(d) => self.dev_dial(st, d as i32),
+            A::DevTop(d) => self.dev_scroll(st, d as i32),
+            A::DialLane(n) => self.dial_lane(st, n as usize),
+            A::LaneSnap(d) => self.lane_snap(d as i32),
+            A::LaneZoom(d) => self.lane_zoom(st, d as i32),
+            A::LaneScroll(d) => self.lane_scroll(st, d as i32),
+            A::LaneCurve => self.lane_curve(st),
+            A::LaneDel => self.lane_delete(st),
+            A::LaneAdd => self.lane_add(st),
+            A::LanePreset(n) => self.lane_preset_pick(st, n as usize),
             A::Sel(t) => {
                 st.sel.0 = t as usize;
                 self.follow_selection(st);
@@ -1051,7 +1123,7 @@ impl Ui {
                 st.export_midi(t, s);
             }
             // Continuous areas are handled by the pointer.
-            A::Roll | A::Wave | A::Lane(_) | A::Ruler | A::AutoCut | A::Slide(..) => {}
+            A::Roll | A::Wave | A::Lane(_) | A::Ruler | A::LaneCanvas | A::VelLane | A::Slide(..) => {}
         }
     }
 

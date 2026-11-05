@@ -1085,7 +1085,7 @@ impl CollectionApp {
         if !self.kind.synth() {
             if self.kind.media() {
                 r.push((
-                    "Library / R1 load".into(),
+                    "Library (R1)".into(),
                     self.files
                         .get(self.file)
                         .and_then(|p| p.file_stem())
@@ -2389,6 +2389,8 @@ impl App for CollectionApp {
                 };
                 continue;
             }
+            // The two pad modes (named in the row's value): the default one, then the alternate.
+            if label == "Pads" { *shape = S::choice(self.p.alternate.load(Ordering::Relaxed) as usize, 2); continue; }
             if !self.kind.synth() && label != "Recall scene / R1" { continue; }
             let p = &self.p;
             let placed = match label.as_str() {

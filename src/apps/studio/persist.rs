@@ -215,7 +215,7 @@ pub fn render(p: &Project, what: Render, sr: u32) -> Result<Vec<[f32; 2]>, Strin
                         let one = ClipRt { body: match &rt.body {
                             Body::Audio { data, start_f, end_f, gain, reverse, warp } => Body::Audio { data: Arc::clone(data), start_f: *start_f, end_f: *end_f, gain: *gain, reverse: *reverse, warp: *warp },
                             Body::Midi { notes, loop_start } => Body::Midi { notes: notes.clone(), loop_start: *loop_start },
-                        }, len: rt.len, looping: false, auto: Box::new([]) };
+                        }, len: rt.len, looping: false, auto: Box::new([]), route: std::sync::atomic::AtomicUsize::new(NO_ROUTE), serial: 0 };
                         send(Cmd::Arr(t as u8, vec![ArrRt { start: 0.0, len: rt.len, offset: 0.0, clip: Arc::new(one) }].into()));
                         send(Cmd::ArrMode(t as u8, true));
                     }

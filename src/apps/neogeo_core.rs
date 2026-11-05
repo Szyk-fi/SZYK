@@ -139,6 +139,8 @@ struct Lspc {
     vram: Vec<u16>,
     vram_addr: u16,
     vram_mod: i16,
+    /// The word `REG_VRAMRW` reads back (see `read_data`).
+    read_buffer: u16,
     /// `REG_LSPCMODE`'s high byte: the down-counter's reload value.
     anim_speed: u8,
     /// The down-counter itself, ticking once per `advance_animation` call.
@@ -149,7 +151,7 @@ struct Lspc {
 
 impl Lspc {
     fn new() -> Self {
-        Self { vram: vec![0; 0x10000], vram_addr: 0, vram_mod: 0, anim_speed: 0, anim_timer: 0, anim_counter: 0 }
+        Self { vram: vec![0; 0x10000], vram_addr: 0, vram_mod: 0, read_buffer: 0, anim_speed: 0, anim_timer: 0, anim_counter: 0 }
     }
 
     /// Ticks the auto-animation down-counter once (real hardware does
@@ -165,15 +167,25 @@ impl Lspc {
         }
     }
 
+    /// `REG_VRAMRW` read: the word latched when the address was last set or last written. Reading does not move
+    /// the address (as in MAME's `videoram_data_r`, and as the BIOS's own VRAM test needs: it reads a word and
+    /// writes it back to the same place).
     fn read_data(&mut self) -> u16 {
-        let value = self.vram[self.vram_addr as usize];
-        self.vram_addr = self.vram_addr.wrapping_add_signed(self.vram_mod);
-        value
+        self.read_buffer
     }
 
+    /// `REG_VRAMADDR` write: sets the address and latches the word there for reading.
+    fn set_addr(&mut self, addr: u16) {
+        self.vram_addr = addr;
+        self.read_buffer = self.vram[addr as usize];
+    }
+
+    /// `REG_VRAMRW` write: stores the word, then moves the address by `REG_VRAMMOD` (bit 15, the half of VRAM,
+    /// stays) and latches the word at the new address.
     fn write_data(&mut self, value: u16) {
         self.vram[self.vram_addr as usize] = value;
-        self.vram_addr = self.vram_addr.wrapping_add_signed(self.vram_mod);
+        self.vram_addr = (self.vram_addr & 0x8000) | (self.vram_addr.wrapping_add_signed(self.vram_mod) & 0x7FFF);
+        self.read_buffer = self.vram[self.vram_addr as usize];
     }
 
     /// Reads a VRAM word directly by address, without going through
@@ -432,6 +444,25 @@ pub struct NeoGeoBus {
     /// call into this window for standard system services throughout
     /// the whole run, not just at boot.
     bios_rom: Vec<u8>,
+    /// The 68000 vector table ($000000-$00007F) shows the BIOS's own (power-on state, `REG_SWPBIOS`) or the
+    /// cartridge's (`REG_SWPROM`). Only meaningful with a BIOS.
+    vectors_bios: bool,
+    /// The 64 KB of battery-backed RAM at $D00000 (mirrored to $DFFFFF) the BIOS keeps its settings and the
+    /// games their high scores in. Writes only land while it is unlocked (`REG_SRAMUNLOCK`); the BIOS's own
+    /// start-up test fails without it. Not written to disk yet.
+    backup_ram: Vec<u8>,
+    backup_unlocked: bool,
+    /// 68000 cycles run so far this frame (the raster position `REG_LSPCMODE` reports).
+    frame_cycles: u32,
+    rtc: Rtc,
+    /// Diagnostic only: bits forced to 0 in REG_STATUS_A / REG_STATUS_B / REG_DIPSW reads.
+    dbg_clear: [u8; 3],
+    /// 68000 cycles since power on (the calendar's time pulse runs from it).
+    total_cycles: u64,
+    /// Diagnostics: the count of reads and writes (`true`) per register address in $300000-$3FFFFF.
+    pub io_log: Option<std::collections::BTreeMap<(u32, bool), u32>>,
+    /// Diagnostics: the last LSPC register events (`(address, write, value)`) while `io_log` is on.
+    pub lspc_events: std::collections::VecDeque<(u32, bool, u16)>,
 }
 
 #[allow(dead_code)] // not used by the main binary
@@ -453,6 +484,7 @@ impl NeoGeoBus {
                 deinterleave_c_rom_pairs(&combined, c_roms.len().div_ceil(2))
             }
         };
+        let bios_rom = word_swap(bios_rom);
         Self {
             work_ram: vec![0; WORK_RAM_SIZE],
             p1_rom,
@@ -467,7 +499,16 @@ impl NeoGeoBus {
             even_c_rom,
             p1_input: 0xFF,
             status_b: 0xFF,
-            bios_rom: word_swap(bios_rom),
+            vectors_bios: !bios_rom.is_empty(),
+            backup_ram: vec![0; 0x10000],
+            backup_unlocked: false,
+            bios_rom,
+            frame_cycles: 0,
+            rtc: Rtc::new(),
+            dbg_clear: [0; 3],
+            total_cycles: 0,
+            io_log: None,
+            lspc_events: Default::default(),
         }
     }
 
@@ -706,7 +747,32 @@ impl NeoGeoBus {
         self.work_ram[index] = value;
     }
 
+    fn note_lspc(&mut self, addr: u32, write: bool, value: u16) {
+        if self.io_log.is_some() && (0x3C0000..0x3C0008).contains(&addr) {
+            self.lspc_events.push_back((addr, write, value));
+            if self.lspc_events.len() > 4000 {
+                self.lspc_events.pop_front();
+            }
+        }
+    }
+
+    fn note_io(&mut self, addr: u32, write: bool) {
+        if let Some(log) = self.io_log.as_mut() {
+            if (0x300000..0x400000).contains(&addr) {
+                *log.entry((addr, write)).or_insert(0) += 1;
+            }
+        }
+    }
+
+    /// The raster line `REG_LSPCMODE` reports (bits 15-7): 248 at the top of a frame, 511 at the bottom.
+    fn raster_line(&self) -> u16 {
+        248 + ((self.frame_cycles as u64 * 264 / FRAME_68K_CYCLES as u64).min(263) as u16)
+    }
+
     fn read_p1(&self, addr: u32) -> u8 {
+        if self.vectors_bios && addr < 0x80 && !self.bios_rom.is_empty() {
+            return self.read_bios(addr);
+        }
         if self.p1_rom.is_empty() {
             return 0;
         }
@@ -746,20 +812,23 @@ impl NeoGeoBus {
 impl AddressBus for NeoGeoBus {
     fn read_byte(&mut self, address: u32) -> u8 {
         let address = address & 0xFF_FFFF;
+        self.note_io(address, false);
         match address {
             0x000000..=0x0FFFFF => self.read_p1(address),
             0x100000..=0x1FFFFF => self.read_work_ram(address),
             0x200000..=0x2FFFFF => self.read_p2_banked(address - 0x200000),
+            0xD00000..=0xDFFFFF => self.backup_ram[(address & 0xFFFF) as usize],
             // The real BIOS's fixed window -- see `read_bios`'s own
             // doc comment.
             0xC00000..=0xC1FFFF => self.read_bios(address - 0xC00000),
             // REG_SOUND: the Z80's last reply byte.
             0x320000 => self.sound_latch.reply.get(),
             // REG_P1CNT: real, live joypad state -- see `set_p1_input`.
-            0x300000 | 0x300001 | 0x300081 => self.p1_input,
+            0x300000 | 0x300081 => self.p1_input,
+            0x300001 => self.p1_input & !self.dbg_clear[2],
             // REG_STATUS_B: real, live Start/Select + fixed system
             // config bits -- see `set_p1_input`.
-            0x380000 | 0x380001 => self.status_b,
+            0x380000 | 0x380001 => self.status_b & !self.dbg_clear[1],
             // Remaining DIP/system registers: not modeled yet, so read
             // back as fully idle. Active-low per
             // <https://wiki.neogeodev.org/index.php?title=Joypad> (a
@@ -769,20 +838,29 @@ impl AddressBus for NeoGeoBus {
             // once, which is exactly backwards and would send real
             // cartridge code down input-handling paths it shouldn't
             // take.
-            0x320001 | 0x340000 => 0xFF,
+            // REG_STATUS_A: coins and service idle (1), bit 6 the calendar's time pulse, bit 7 its data (idle 1).
+            0x320001 => (0x3F & !self.dbg_clear[0]) | ((self.rtc.tp(self.total_cycles) as u8) << 6) | ((self.rtc.data_out() as u8) << 7),
+            0x340000 => 0xFF,
             _ => 0,
         }
     }
 
     fn read_word(&mut self, address: u32) -> u16 {
+        self.note_io(address & 0xFF_FFFF, false);
         match address & 0xFF_FFFF {
             // REG_VRAMADDR readback and REG_VRAMRW (which also
             // auto-increments -- see `Lspc`'s own doc comment).
             0x3C0000 => self.lspc.vram_addr,
-            0x3C0002 => self.lspc.read_data(),
+            0x3C0002 => {
+                let at = self.lspc.vram_addr;
+                let v = self.lspc.read_data();
+                self.note_lspc(0x3C0002, false, v);
+                let _ = at;
+                v
+            }
             // REG_LSPCMODE readback: only the real 3-bit animation
             // counter (low bits) is modeled -- see `Lspc::advance_animation`.
-            0x3C0006 => self.lspc.anim_counter as u16,
+            0x3C0006 => (self.raster_line() << 7) | self.lspc.anim_counter as u16,
             // NEO-SMA's "chip present" check: always replies $9A37,
             // per MAME's own `sma_prot_device::prot_9a37_r` and the
             // real hardware address neogeo.cpp installs it at for
@@ -805,7 +883,24 @@ impl AddressBus for NeoGeoBus {
 
     fn write_byte(&mut self, address: u32, value: u8) {
         let address = address & 0xFF_FFFF;
+        self.note_io(address, true);
         match address {
+            // REG_RTCCTRL: the calendar chip's data, clock and strobe lines.
+            0x380051 => {
+                let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+                self.rtc.write(value, unix);
+            }
+            // REG_SWPBIOS / REG_SWPROM: which vector table the 68000 sees (the BIOS's at power-on).
+            0x3A0003 => self.vectors_bios = true,
+            0x3A0013 => self.vectors_bios = false,
+            // REG_SRAMLOCK / REG_SRAMUNLOCK
+            0x3A000D => self.backup_unlocked = false,
+            0x3A001D => self.backup_unlocked = true,
+            0xD00000..=0xDFFFFF => {
+                if self.backup_unlocked {
+                    self.backup_ram[(address & 0xFFFF) as usize] = value;
+                }
+            }
             0x100000..=0x1FFFFF => self.write_work_ram(address, value),
             // The generic P2 bankswitch scheme most cartridges use --
             // any write anywhere in this window latches the value's
@@ -833,10 +928,20 @@ impl AddressBus for NeoGeoBus {
     }
 
     fn write_word(&mut self, address: u32, value: u16) {
+        self.note_io(address & 0xFF_FFFF, true);
         match address & 0xFF_FFFF {
-            0x3C0000 => self.lspc.vram_addr = value,
-            0x3C0002 => self.lspc.write_data(value),
-            0x3C0004 => self.lspc.vram_mod = value as i16,
+            0x3C0000 => {
+                self.note_lspc(0x3C0000, true, value);
+                self.lspc.set_addr(value)
+            }
+            0x3C0002 => {
+                self.note_lspc(0x3C0002, true, value);
+                self.lspc.write_data(value)
+            }
+            0x3C0004 => {
+                self.note_lspc(0x3C0004, true, value);
+                self.lspc.vram_mod = value as i16
+            }
             // REG_LSPCMODE: only the auto-animation speed divider
             // (high byte) is implemented -- see `Lspc::advance_animation`'s
             // own doc comment. The rest of this register (display mode
@@ -879,6 +984,146 @@ const HEADER_ENTRY_TRAMPOLINE: u32 = 0x0122;
 /// A Neo Geo cartridge's 68000 side, wired up and ready to step --
 /// just the CPU and memory map for now (see this module's own doc
 /// comment for what's still missing).
+/// 68000 cycles in one video frame (12 MHz / 59.1856 Hz).
+const FRAME_68K_CYCLES: i32 = 202_753;
+
+/// The calendar chip (uPD4990A), as far as the BIOS's start-up test and a game's clock reads use it. `REG_RTCCTRL`
+/// ($380051) bit 0 is data in, bit 1 the clock, bit 2 the strobe; the chip answers on `REG_STATUS_A` ($320001):
+/// bit 6 the time pulse, bit 7 data out. A 4-bit command is clocked in (strobe low) and executed on the strobe's
+/// rising edge: 1 register shift, 3 time read (the clock's 48 bits go to the shift register: seconds, minutes,
+/// hours, day as BCD digits, then weekday, month (hex) and year digits, least significant bit first), 4 to 7 the
+/// time pulse at 64, 256, 2048 or 4096 Hz, 8 and up an interval of a second or more. Setting the time is accepted
+/// and ignored: the time is the computer's (UTC).
+struct Rtc {
+    di: bool,
+    clk: bool,
+    stb: bool,
+    cmd_in: u8,
+    mode: u8,
+    shift: u64,
+    tp_hz: u64,
+}
+
+impl Rtc {
+    fn new() -> Self {
+        Self { di: false, clk: false, stb: false, cmd_in: 0, mode: 0, shift: 0, tp_hz: 64 }
+    }
+
+    /// The 48-bit time register for `unix` seconds.
+    fn time_bits(unix: u64) -> u64 {
+        let days = (unix / 86_400) as i64;
+        let secs = unix % 86_400;
+        // civil date from days since 1970-01-01 (Howard Hinnant's algorithm)
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z.rem_euclid(146_097);
+        let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let day = (doy - (153 * mp + 2) / 5 + 1) as u64;
+        let month = (if mp < 10 { mp + 3 } else { mp - 9 }) as u64;
+        let year = (yoe + era * 400 + if month <= 2 { 1 } else { 0 }) as u64;
+        let weekday = ((days + 4).rem_euclid(7)) as u64;
+        let bcd = |v: u64| ((v / 10) << 4) | (v % 10);
+        let (sec, min, hour) = (secs % 60, (secs / 60) % 60, secs / 3_600);
+        bcd(sec) | (bcd(min) << 8) | (bcd(hour) << 16) | (bcd(day) << 24) | (weekday << 32) | (month << 36) | (bcd(year % 100) << 40)
+    }
+
+    fn write(&mut self, data: u8, unix: u64) {
+        let (di, clk, stb) = (data & 1 != 0, data & 2 != 0, data & 4 != 0);
+        self.di = di;
+        if clk && !self.clk && !stb {
+            if self.mode == 1 {
+                self.shift = (self.shift >> 1) | ((di as u64) << 47);
+            } else {
+                self.cmd_in = (self.cmd_in >> 1) | ((di as u8) << 3);
+            }
+        }
+        if stb && !self.stb {
+            let cmd = self.cmd_in & 0xF;
+            self.mode = cmd;
+            match cmd {
+                3 => self.shift = Self::time_bits(unix),
+                4 => self.tp_hz = 64,
+                5 => self.tp_hz = 256,
+                6 => self.tp_hz = 2048,
+                7 => self.tp_hz = 4096,
+                8..=11 => self.tp_hz = 1,
+                _ => {}
+            }
+            // a command that is not "shift" leaves the shift register as it is; the mode follows the command
+            if cmd == 3 {
+                self.mode = 1;
+            }
+        }
+        self.clk = clk;
+        self.stb = stb;
+    }
+
+    fn data_out(&self) -> bool {
+        if self.mode == 1 { self.shift & 1 != 0 } else { true }
+    }
+
+    /// The time pulse at emulated cycle `cycles` (12 MHz).
+    fn tp(&self, cycles: u64) -> bool {
+        (cycles * 2 * self.tp_hz / 12_000_000) & 1 == 0
+    }
+}
+
+const NG_STATE_MAGIC: &str = "portamax-neogeo-state-1";
+
+#[derive(serde::Serialize)]
+struct NgState<'a> {
+    magic: String,
+    cpu: &'a CpuCore,
+    work_ram: Vec<u8>,
+    palette_ram: Vec<u16>,
+    vram: Vec<u16>,
+    lspc: [i64; 5],
+    bank: u64,
+    latch: [u8; 3],
+    snd_ram: Vec<u8>,
+    m1_banks: [u64; 4],
+    z80: Vec<u8>,
+    ym: Vec<u8>,
+    backup: Vec<u8>,
+}
+
+#[derive(serde::Deserialize)]
+struct NgStateOwned {
+    magic: String,
+    cpu: CpuCore,
+    work_ram: Vec<u8>,
+    palette_ram: Vec<u16>,
+    vram: Vec<u16>,
+    lspc: [i64; 5],
+    bank: u64,
+    latch: [u8; 3],
+    snd_ram: Vec<u8>,
+    m1_banks: [u64; 4],
+    z80: Vec<u8>,
+    ym: Vec<u8>,
+    backup: Vec<u8>,
+}
+
+/// The Z80 core keeps its registers in private plain-integer fields, with no accessors: its state is copied as
+/// bytes (it holds no pointers and has no destructor).
+fn z80_to_bytes(z: &Z80) -> Vec<u8> {
+    let n = std::mem::size_of::<Z80>();
+    let mut v = vec![0u8; n];
+    // SAFETY: `Z80` is plain integers and bools; the copy stays inside both buffers.
+    unsafe { std::ptr::copy_nonoverlapping(z as *const Z80 as *const u8, v.as_mut_ptr(), n) };
+    v
+}
+
+fn z80_from_bytes(z: &mut Z80, bytes: &[u8]) {
+    if bytes.len() == std::mem::size_of::<Z80>() {
+        // SAFETY: the bytes came from `z80_to_bytes` of this build (the length is checked above), so every
+        // field holds a value it held before (bools are 0 or 1).
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), z as *mut Z80 as *mut u8, bytes.len()) };
+    }
+}
+
 pub struct NeoGeoMachine {
     pub cpu: CpuCore,
     pub bus: NeoGeoBus,
@@ -902,7 +1147,11 @@ impl NeoGeoMachine {
         // documented entry trampoline afterward is what the real BIOS
         // does in its place.
         cpu.reset(&mut bus);
-        cpu.pc = HEADER_ENTRY_TRAMPOLINE;
+        // With a BIOS the reset vectors are the BIOS's own and it boots the cartridge itself (it calls the
+        // header's USER routine). Without one, the BIOS's one required job is imitated: jump to the header.
+        if bus.bios_rom.is_empty() {
+            cpu.pc = HEADER_ENTRY_TRAMPOLINE;
+        }
 
         // The Z80, unlike the 68000, has no vector table to read --
         // real hardware simply starts fetching from address 0 on
@@ -940,8 +1189,99 @@ impl NeoGeoMachine {
     /// interrupt-flood failure mode the real hardware quirk exists to
     /// prevent.
     pub fn vblank(&mut self) {
+        self.bus.frame_cycles = 0;
         self.cpu.set_irq(1);
         self.bus.lspc.advance_animation();
+    }
+
+    /// A snapshot of everything that changes while a game runs (68000 and Z80 registers, work RAM, VRAM,
+    /// palette RAM, bank, the sound latch, the Z80's RAM and banks, and the YM2610). The ROMs are not in it: a
+    /// state belongs to the cartridge that wrote it (the name is in the file name). Two parts are approximations
+    /// worth knowing: the Z80 is stored as the raw bytes of its (plain-data) struct, so a state only loads into
+    /// the same build; and the YM2610 comes back through `ymfm`'s own save/restore.
+    pub fn save_state(&mut self) -> Vec<u8> {
+        let z80 = z80_to_bytes(&self.sound_cpu);
+        let st = NgState {
+            magic: NG_STATE_MAGIC.to_string(),
+            cpu: &self.cpu,
+            work_ram: self.bus.work_ram.clone(),
+            palette_ram: self.bus.palette_ram.clone(),
+            vram: self.bus.lspc.vram.clone(),
+            lspc: [self.bus.lspc.vram_addr as i64, self.bus.lspc.vram_mod as i64, self.bus.lspc.anim_speed as i64, self.bus.lspc.anim_timer as i64, self.bus.lspc.anim_counter as i64],
+            bank: self.bus.bank as u64,
+            latch: [self.sound_bus.sound_latch.command.get(), self.sound_bus.sound_latch.reply.get(), self.sound_bus.sound_latch.nmi_pending.get() as u8],
+            snd_ram: self.sound_bus.work_ram.to_vec(),
+            m1_banks: [self.sound_bus.m1_banks[0].get() as u64, self.sound_bus.m1_banks[1].get() as u64, self.sound_bus.m1_banks[2].get() as u64, self.sound_bus.m1_banks[3].get() as u64],
+            z80,
+            ym: self.sound_bus.ym2610.chip.borrow_mut().pin_mut().save_state(),
+            backup: self.bus.backup_ram.clone(),
+        };
+        let mut out = Vec::new();
+        ciborium::into_writer(&st, &mut out).expect("a state is always serialisable");
+        out
+    }
+
+    /// Restores a snapshot made by `save_state`; on any error nothing is changed.
+    pub fn load_state(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let st: NgStateOwned = ciborium::de::from_reader(bytes).map_err(|e| format!("not a Neo Geo state: {e}"))?;
+        if st.magic != NG_STATE_MAGIC {
+            return Err("not a Neo Geo state of this version".into());
+        }
+        if st.work_ram.len() != self.bus.work_ram.len() || st.palette_ram.len() != self.bus.palette_ram.len() || st.vram.len() != self.bus.lspc.vram.len() || st.snd_ram.len() != self.sound_bus.work_ram.len() {
+            return Err("the state has the wrong sizes".into());
+        }
+        if st.backup.len() != self.bus.backup_ram.len() {
+            return Err("the state has the wrong sizes".into());
+        }
+        if st.z80.len() != std::mem::size_of::<Z80>() {
+            return Err("the state was made by another build".into());
+        }
+        self.cpu = st.cpu;
+        self.bus.work_ram = st.work_ram;
+        self.bus.palette_ram = st.palette_ram;
+        self.bus.lspc.vram = st.vram;
+        self.bus.lspc.set_addr(st.lspc[0] as u16);
+        self.bus.lspc.vram_mod = st.lspc[1] as i16;
+        self.bus.lspc.anim_speed = st.lspc[2] as u8;
+        self.bus.lspc.anim_timer = st.lspc[3] as u8;
+        self.bus.lspc.anim_counter = st.lspc[4] as u8;
+        self.bus.bank = st.bank as usize;
+        self.bus.backup_ram = st.backup;
+        self.sound_bus.sound_latch.command.set(st.latch[0]);
+        self.sound_bus.sound_latch.reply.set(st.latch[1]);
+        self.sound_bus.sound_latch.nmi_pending.set(st.latch[2] != 0);
+        self.sound_bus.work_ram.copy_from_slice(&st.snd_ram);
+        for (cell, v) in self.sound_bus.m1_banks.iter().zip(st.m1_banks) {
+            cell.set(v as usize);
+        }
+        z80_from_bytes(&mut self.sound_cpu, &st.z80);
+        self.sound_bus.ym2610.chip.borrow_mut().pin_mut().restore_state(&st.ym);
+        Ok(())
+    }
+
+    /// One whole video frame by the clock: VBlank, then the 68000 for a frame's worth of cycles (12 MHz at
+    /// 59.18 Hz) with the Z80 (4 MHz) interleaved cycle for cycle. Returns `false` if the 68000 faulted.
+    pub fn run_frame(&mut self) -> bool {
+        self.vblank();
+        let mut cycles = 0i32;
+        let mut z80_owed = 0i32;
+        while cycles < FRAME_68K_CYCLES {
+            let used = match self.cpu.step(&mut self.bus) {
+                StepResult::Ok { cycles: c } => c.max(1),
+                _ => return false,
+            };
+            cycles += used;
+            self.bus.frame_cycles = cycles as u32;
+            self.bus.total_cycles += used as u64;
+            z80_owed += used / 3;
+            while z80_owed > 0 {
+                if self.sound_bus.sound_latch.nmi_pending.replace(false) {
+                    self.sound_cpu.pulse_nmi();
+                }
+                z80_owed -= (self.sound_cpu.step(&mut self.sound_bus) as i32).max(1);
+            }
+        }
+        true
     }
 
     /// Steps the sound CPU once. Timing synchronization between the
@@ -1448,7 +1788,16 @@ mod tests {
     const ROM_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/roms/neogeo/metalslug3");
     const BIOS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/roms/neogeo/bios");
 
+    /// Tests that look at a commercial cartridge or BIOS the owner keeps in `roms/` are opt-in
+    /// (`PORTAMAX_USER_ROMS=1`): a plain `cargo test` opens nobody's game.
+    fn user_roms_enabled() -> bool {
+        std::env::var_os("PORTAMAX_USER_ROMS").is_some()
+    }
+
     fn load_real_rom(name: &str) -> Option<Vec<u8>> {
+        if !user_roms_enabled() {
+            return None;
+        }
         std::fs::read(Path::new(ROM_DIR).join(name)).ok()
     }
 
@@ -1457,11 +1806,15 @@ mod tests {
     /// file in `BIOS_DIR`, since which exact region/revision is
     /// present isn't fixed the way a cartridge's own filenames are.
     fn load_real_bios() -> Vec<u8> {
+        if !user_roms_enabled() {
+            return Vec::new();
+        }
         std::fs::read_dir(BIOS_DIR)
             .into_iter()
             .flatten()
             .flatten()
-            .find_map(|entry| std::fs::read(entry.path()).ok())
+            .filter_map(|entry| std::fs::read(entry.path()).ok())
+            .find(|bytes| bytes.len() >= 0x20000)
             .unwrap_or_default()
     }
 
@@ -1534,6 +1887,279 @@ mod tests {
         rom[(HEADER_ENTRY_TRAMPOLINE as usize)..(HEADER_ENTRY_TRAMPOLINE as usize + 2)].copy_from_slice(&0x4EF9u16.to_be_bytes());
         rom[(HEADER_ENTRY_TRAMPOLINE as usize + 2)..(HEADER_ENTRY_TRAMPOLINE as usize + 6)].copy_from_slice(&entry.to_be_bytes());
         word_swap(rom)
+    }
+
+    /// A cartridge written for the BIOS boot tests: the standard header (signature, a USER routine that hands
+    /// control straight back to the BIOS) and nothing else. Not a game.
+    fn homebrew_cartridge() -> Vec<u8> {
+        let mut rom = vec![0u8; 0x800];
+        let put32 = |rom: &mut Vec<u8>, at: usize, v: u32| rom[at..at + 4].copy_from_slice(&v.to_be_bytes());
+        let put16 = |rom: &mut Vec<u8>, at: usize, v: u16| rom[at..at + 2].copy_from_slice(&v.to_be_bytes());
+        put32(&mut rom, 0, 0x0010_F300);
+        put32(&mut rom, 4, 0x0000_0408);
+        for v in 2..64 {
+            put32(&mut rom, v * 4, 0x0000_0300);
+        }
+        // the vertical-blank and timer interrupts are the BIOS's (SYSTEM_INT1 / SYSTEM_INT2), as in every game
+        put32(&mut rom, 0x64, 0x00C0_0438);
+        put32(&mut rom, 0x68, 0x00C0_043E);
+        put16(&mut rom, 0x300, 0x4E73); // RTE
+        rom[0x100..0x107].copy_from_slice(b"NEO-GEO");
+        put16(&mut rom, 0x108, 0x0999);
+        put32(&mut rom, 0x10A, 0x0010_0000);
+        // the jump table: USER, PLAYER_START, DEMO_END, COIN_SOUND
+        for (at, target) in [(0x122usize, 0x400u32), (0x128, 0x304), (0x12E, 0x304), (0x134, 0x304)] {
+            put16(&mut rom, at, 0x4EF9);
+            put32(&mut rom, at + 2, target);
+        }
+        put16(&mut rom, 0x304, 0x4E75); // RTS
+        // USER: leave a mark in work RAM (so a test can tell the BIOS called it), then jmp SYSTEM_RETURN ($C00444)
+        put16(&mut rom, 0x400, 0x13FC); // move.b #1,$100000
+        put16(&mut rom, 0x402, 0x0001);
+        put32(&mut rom, 0x404, 0x0010_0000);
+        put16(&mut rom, 0x408, 0x4EF9);
+        put32(&mut rom, 0x40A, 0x00C0_0444);
+        rom
+    }
+
+    /// The homebrew cartridge on a real BIOS (the owner's own dump), with a stand-in sound driver and the cartridge's
+    /// security code. Nothing here is stored in the repository: the security code is read out of the BIOS dump at
+    /// test time, and the "sound driver" is sixteen bytes of Z80.
+    fn bios_homebrew_machine(bios: Vec<u8>) -> NeoGeoMachine {
+        // A stand-in sound driver (no sound ROM may be bundled): loops, and its NMI handler answers the BIOS's
+        // start-up commands 1 and 3 with the acknowledge byte 1, as every real driver does.
+        let mut m1 = vec![0u8; 0x80];
+        m1[0] = 0x18;
+        m1[1] = 0xFE;
+        m1[0x66..0x76].copy_from_slice(&[0xDB, 0x00, 0xFE, 0x03, 0x28, 0x04, 0xFE, 0x01, 0x20, 0x04, 0x3E, 0x01, 0xD3, 0x0C, 0xED, 0x45]);
+        // The BIOS refuses a cartridge whose "security code" (pointed to by the long at $182) differs from its own
+        // copy. A homebrew author supplies that code; here it is taken from the owner's BIOS dump at test time,
+        // never stored in the repository.
+        let mut cart = homebrew_cartridge();
+        let swapped = word_swap(bios.clone());
+        if swapped.len() >= 0x1471C {
+            cart[0x186..0x186 + 0x7A].copy_from_slice(&swapped[0x146A2..0x1471C]);
+            cart[0x182..0x186].copy_from_slice(&0x186u32.to_be_bytes());
+        }
+        NeoGeoMachine::new(word_swap(cart), Vec::new(), m1, Vec::new(), Vec::new(), Vec::new(), Protection::None, bios)
+    }
+
+    /// With the owner's BIOS the machine must get through the BIOS's whole start-up (memory tests, the calendar chip,
+    /// the sound CPU's handshake, the cartridge's security code) and have the BIOS call the cartridge's USER routine,
+    /// which here leaves a mark in work RAM. Opt-in (`PORTAMAX_USER_ROMS=1`): needs a BIOS dump in `roms/neogeo/bios`.
+    #[test]
+    fn a_real_bios_boots_the_homebrew_cartridge_as_far_as_its_user_routine() {
+        if !user_roms_enabled() {
+            return;
+        }
+        let bios = load_real_bios();
+        if bios.is_empty() {
+            return;
+        }
+        let mut m = bios_homebrew_machine(bios);
+        for frame in 0..600 {
+            assert!(m.run_frame(), "the 68000 faulted in frame {frame}");
+            if m.bus.read_byte(0x100000) == 1 {
+                return;
+            }
+        }
+        panic!("the BIOS never called the cartridge's USER routine in 600 frames");
+    }
+
+    /// What the BIOS does with a cartridge it did not write: booting a real BIOS (the owner's own dump) with
+    /// the homebrew header above. Opt-in (`PORTAMAX_NEOGEO_DIAG=1 cargo test --release -- --nocapture`), and it
+    /// looks at no commercial cartridge. Prints where the 68000 is and what hardware the BIOS touches.
+    #[test]
+    fn bios_boot_diagnostic() {
+        if std::env::var_os("PORTAMAX_NEOGEO_DIAG").is_none() {
+            return;
+        }
+        let want = std::env::var("PORTAMAX_NEOGEO_BIOS").unwrap_or_default();
+        let bios: Vec<u8> = std::fs::read_dir(BIOS_DIR).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_file() && p.to_string_lossy().contains(&want)).min().and_then(|p| std::fs::read(p).ok()).unwrap_or_default();
+        if bios.is_empty() {
+            eprintln!("no BIOS in {BIOS_DIR}");
+            return;
+        }
+        let mut m = bios_homebrew_machine(bios);
+        m.bus.io_log = Some(Default::default());
+        let mut hist: std::collections::BTreeMap<u32, u32> = Default::default();
+        let mut user_called = false;
+        let mut first_user = None;
+        let mut ring: std::collections::VecDeque<(u32, u16)> = Default::default();
+        let mut frozen = false;
+        let freeze_pc = std::env::var("PORTAMAX_NEOGEO_FREEZE_PC").ok().and_then(|v| u32::from_str_radix(&v, 16).ok()).unwrap_or(0xC16BAA);
+        let mut prev_pc = 0u32;
+        let mut watch = [0u8; 16];
+        let mut region_trace: Vec<u32> = Vec::new();
+        let mut watch_log: Vec<String> = Vec::new();
+        let mut jumps: std::collections::VecDeque<(u32, u32)> = Default::default();
+        for (i, name) in ["PORTAMAX_NEOGEO_CLEAR_A", "PORTAMAX_NEOGEO_CLEAR_B", "PORTAMAX_NEOGEO_CLEAR_DIP"].into_iter().enumerate() {
+            if let Some(v) = std::env::var(name).ok().and_then(|v| u8::from_str_radix(&v, 16).ok()) {
+                m.bus.dbg_clear[i] = v;
+            }
+        }
+        let press_start = std::env::var_os("PORTAMAX_NEOGEO_START").is_some();
+        for frame in 0..400 {
+            m.bus.set_p1_input([false; 8], press_start && (300..320).contains(&frame), false);
+            m.vblank();
+            let mut cycles = 0;
+            while cycles < FRAME_68K_CYCLES {
+                let pc = m.cpu.pc;
+                if pc == 0x122 && !user_called {
+                    user_called = true;
+                    first_user = Some(frame);
+                }
+                if frame >= 380 {
+                    *hist.entry(pc).or_insert(0) += 1;
+                }
+                if pc == freeze_pc {
+                    frozen = true;
+                }
+                if !frozen && !(prev_pc..=prev_pc + 12).contains(&pc) && !(0x300000..0x400000).contains(&pc) {
+                    if jumps.back() != Some(&(prev_pc, pc)) {
+                        jumps.push_back((prev_pc, pc));
+                    }
+                    if jumps.len() > 40 {
+                        jumps.pop_front();
+                    }
+                }
+                if (0xC12FE0..0xC13110).contains(&pc) && region_trace.len() < 400 && !region_trace.contains(&pc) {
+                    region_trace.push(pc);
+                }
+                prev_pc = pc;
+                if !frozen {
+                    let op = ((m.bus.read_byte(pc) as u16) << 8) | m.bus.read_byte(pc + 1) as u16;
+                    ring.push_back((pc, op));
+                    if ring.len() > 80 {
+                        ring.pop_front();
+                    }
+                }
+                match m.cpu.step(&mut m.bus) {
+                    StepResult::Ok { cycles: c } => {
+                        cycles += c.max(1);
+                        m.bus.frame_cycles = cycles as u32;
+                        m.bus.total_cycles += c.max(1) as u64;
+                        for _ in 0..(c / 3) {
+                            m.step_sound();
+                        }
+                        let now: [u8; 16] = m.bus.backup_ram[0x124..0x134].try_into().unwrap();
+                        if now != watch && watch_log.len() < 24 {
+                            watch_log.push(format!("{pc:06X}:{}", now.iter().map(|b| format!("{b:02X}")).collect::<String>()));
+                        }
+                        watch = now;
+                    }
+                    other => {
+                        eprintln!("frame {frame}: 68000 stopped: {other:?} at pc {:06X}", m.cpu.pc);
+                        break;
+                    }
+                }
+            }
+            if press_start && (296..335).contains(&frame) {
+                eprintln!("frame {frame}: FEDC {:02X} FEDD {:02X} state {:02X}{:02X} status_b {:02X}", m.bus.read_byte(0x10FEDC), m.bus.read_byte(0x10FEDD), m.bus.read_byte(0x10FCD8), m.bus.read_byte(0x10FCD9), m.bus.status_b);
+            }
+            if [0, 1, 2, 5, 10, 50, 100, 399].contains(&frame) {
+                eprintln!("frame {frame}: pc {:06X} sr {:04X} vectors_bios {}", m.cpu.pc, m.cpu.get_sr(), m.bus.vectors_bios);
+            }
+        }
+        let (nz_vram, nz_pal) = m.bus.debug_nonzero_counts();
+        eprintln!("USER ($122) called: {user_called} first at frame {first_user:?}; nonzero vram {nz_vram} palette {nz_pal}");
+        let mut top: Vec<_> = hist.into_iter().collect();
+        top.sort_by_key(|&(_, n)| std::cmp::Reverse(n));
+        for (pc, n) in top.iter().take(12) {
+            eprintln!("  pc {pc:06X} x{n}");
+        }
+        if let Some(&(pc, _)) = top.first() {
+            let code: Vec<String> = (0..40).map(|i| format!("{:02X}", m.bus.read_byte(pc.wrapping_sub(8) + i))).collect();
+            eprintln!("code around {pc:06X} (from -8): {}", code.join(" "));
+        }
+        eprintln!("last instructions before frame 380 (pc:opcode word): {}", ring.iter().map(|(p, o)| format!("{p:06X}:{o:04X}")).collect::<Vec<_>>().join(" "));
+        eprintln!("writes to backup RAM $D00124..: {}", watch_log.join(" "));
+        eprintln!("cart-check trace: {}", region_trace.iter().map(|p| format!("{p:X}")).collect::<Vec<_>>().join(" "));
+        eprintln!("D00047 = {:02X}", m.bus.backup_ram[0x47]);
+        eprintln!("control-flow jumps before the freeze pc: {}", jumps.iter().map(|(a, b)| format!("{a:06X}>{b:06X}")).collect::<Vec<_>>().join(" "));
+        eprintln!("D0-D7 {:08X?} A0-A7 {:08X?}", &m.cpu.dar[0..8], &m.cpu.dar[8..16]);
+        for row in 0..28u16 {
+            let line: String = (0..40u16).map(|col| {
+                let t = (m.bus.lspc.peek(0x7000 + col * 32 + row) & 0xFF) as u8;
+                if (0x20..0x7F).contains(&t) { t as char } else { '.' }
+            }).collect();
+            eprintln!("fix |{line}|");
+        }
+        // the last LSPC events, runs of data accesses folded: "W 3C0002 x100 (first value)" ...
+        let mut folded: Vec<String> = Vec::new();
+        let mut run: Option<(u32, bool, u32, u16, u16)> = None;
+        for &(a, w, v) in m.bus.lspc_events.iter() {
+            match run.as_mut() {
+                Some(r) if r.0 == a && r.1 == w && a == 0x3C0002 => {
+                    r.2 += 1;
+                    r.4 = v;
+                }
+                _ => {
+                    if let Some(r) = run.take() {
+                        folded.push(format!("{}{:06X}x{}[{:04X}..{:04X}]", if r.1 { "W" } else { "R" }, r.0, r.2, r.3, r.4));
+                    }
+                    run = Some((a, w, 1, v, v));
+                }
+            }
+        }
+        if let Some(r) = run.take() {
+            folded.push(format!("{}{:06X}x{}[{:04X}..{:04X}]", if r.1 { "W" } else { "R" }, r.0, r.2, r.3, r.4));
+        }
+        let n = folded.len();
+        eprintln!("lspc events (last {} runs): {}", n.min(120), folded[n.saturating_sub(120)..].join(" "));
+        let ram: Vec<String> = (0..0x40).map(|i| format!("{:02X}", m.bus.read_byte(0x10FE80 + i))).collect();
+        eprintln!("ram 10FE80: {}", ram.join(" "));
+        eprintln!("BIOS state word $10FCD8 = {:04X}, $D0005E = {:02X}", ((m.bus.read_byte(0x10FCD8) as u16) << 8) | m.bus.read_byte(0x10FCD9) as u16, m.bus.read_byte(0xD0005E));
+        let sp = m.cpu.dar[15];
+        let stack: Vec<String> = (0..8).map(|i| format!("{:06X}", ((m.bus.read_byte(sp + i * 4) as u32) << 24) | ((m.bus.read_byte(sp + i * 4 + 1) as u32) << 16) | ((m.bus.read_byte(sp + i * 4 + 2) as u32) << 8) | m.bus.read_byte(sp + i * 4 + 3) as u32)).collect();
+        eprintln!("FEE3 {:02X} FEE4 {:02X} sp {sp:06X} stack {}", m.bus.read_byte(0x10FEE3), m.bus.read_byte(0x10FEE4), stack.join(" "));
+        for ((addr, write), n) in m.bus.io_log.take().unwrap() {
+            eprintln!("  io {} {addr:06X} x{n}", if write { "W" } else { "R" });
+        }
+    }
+
+    /// A counting loop written for this test (not a game): D0 += 1, stored at $100000, forever.
+    fn counting_machine() -> NeoGeoMachine {
+        let mut rom = vec![0u8; 0x400];
+        rom[0..4].copy_from_slice(&0x0010F000u32.to_be_bytes());
+        rom[0x122..0x124].copy_from_slice(&0x4EF9u16.to_be_bytes());
+        rom[0x124..0x128].copy_from_slice(&0x0000_0200u32.to_be_bytes());
+        let program: [u16; 7] = [0x303C, 0x0001, 0x5240, 0x33C0, 0x0010, 0x0000, 0x60F6];
+        for (i, w) in program.iter().enumerate() {
+            rom[0x200 + i * 2..0x202 + i * 2].copy_from_slice(&w.to_be_bytes());
+        }
+        NeoGeoMachine::new(word_swap(rom), Vec::new(), vec![0x18, 0xFE], Vec::new(), Vec::new(), Vec::new(), Protection::None, Vec::new())
+    }
+
+    #[test]
+    fn a_state_round_trips_and_the_game_goes_on_the_same_way() {
+        let mut a = counting_machine();
+        for _ in 0..200 {
+            a.step();
+            a.step_sound();
+        }
+        let state = a.save_state();
+        let (pc_then, ram_then) = (a.cpu.pc, a.bus.work_ram.clone());
+        assert_ne!(ram_then[..2], [0, 0], "the loop has stored a count");
+        for _ in 0..500 {
+            a.step();
+            a.step_sound();
+        }
+        assert_ne!(a.bus.work_ram, ram_then);
+        a.load_state(&state).expect("its own state loads");
+        assert_eq!((a.cpu.pc, a.bus.work_ram.clone()), (pc_then, ram_then));
+        let mut b = counting_machine();
+        b.load_state(&state).expect("a fresh machine takes the state");
+        for _ in 0..300 {
+            a.step();
+            b.step();
+        }
+        assert_eq!(a.cpu.pc, b.cpu.pc, "both follow the same path");
+        assert_eq!(a.bus.work_ram, b.bus.work_ram);
+        let before = a.bus.work_ram.clone();
+        assert!(a.load_state(b"junk").is_err());
+        assert!(a.load_state(&state[..10]).is_err());
+        assert_eq!(a.bus.work_ram, before, "a refused state changes nothing");
     }
 
     /// `reset` must load the cartridge's own real initial stack
@@ -1655,7 +2281,7 @@ mod tests {
     /// real mechanism games use to scan through the sprite list/fix
     /// layer via repeated accesses instead of re-seeking every word.
     #[test]
-    fn vram_mod_auto_increments_the_address_after_each_access() {
+    fn vram_mod_moves_the_address_after_each_write_and_not_after_reads() {
         let mut machine = NeoGeoMachine::new(vec![0u8; 0x200], Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Protection::None, Vec::new());
         machine.bus.write_word(0x3C0000, 0x0100); // REG_VRAMADDR
         machine.bus.write_word(0x3C0004, 1); // REG_VRAMMOD: +1 per access
@@ -1665,8 +2291,18 @@ mod tests {
 
         machine.bus.write_word(0x3C0000, 0x0100); // seek back to the start
         assert_eq!(machine.bus.read_word(0x3C0002), 0xAAAA, "first word at the base address");
+        assert_eq!(machine.bus.read_word(0x3C0002), 0xAAAA, "reading does not move the address");
+        // the way the BIOS tests VRAM: read a word, write it back, and the address has moved on by REG_VRAMMOD
+        let word = machine.bus.read_word(0x3C0002);
+        machine.bus.write_word(0x3C0002, word);
         assert_eq!(machine.bus.read_word(0x3C0002), 0xBBBB, "second word, one past the base");
+        machine.bus.write_word(0x3C0002, 0xBBBB);
         assert_eq!(machine.bus.read_word(0x3C0002), 0xCCCC, "third word, two past the base");
+        assert_eq!(machine.bus.read_word(0x3C0000), 0x0102);
+        // bit 15 of the address stays where it is when the address moves
+        machine.bus.write_word(0x3C0000, 0x8000 | 0x7FFF);
+        machine.bus.write_word(0x3C0002, 1);
+        assert_eq!(machine.bus.read_word(0x3C0000), 0x8000);
     }
 
     /// Palette RAM is directly 68k-addressable (unlike VRAM's indirect

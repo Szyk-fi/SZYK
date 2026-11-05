@@ -1,0 +1,27 @@
+id = "looper"
+name = "Looper"
+category = "effect"
+description = "One-button live looper: record, overdub, undo, redo, half speed, reverse and multiply, synced to the clock, from the audio input or any app."
+audio_outputs = ["Looper"]
+audio_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Looper Level",
+    "Looper: Mix",
+    "Looper: Feedback",
+    "Looper: Button",
+    "Looper: Undo",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Looper: Phase",
+    "Looper: Recording",
+    "Looper: Loop Start",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Looper: Button" = "gate"
+"Looper: Undo" = "gate"
+"Looper: Recording" = "gate"
+"Looper: Loop Start" = "trig"

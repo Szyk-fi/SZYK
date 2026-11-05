@@ -73,6 +73,20 @@ fn eq_text(v: f32) -> String {
 fn qtext(v: f32) -> String {
     format!("{v:.1}")
 }
+fn response_text(v: f32) -> String {
+    if v <= 0.02 { "Linear".into() } else if v >= 0.98 { "Exponential".into() } else { format!("Linear to exp {:.0}%", v * 100.0) }
+}
+fn mode_text(v: f32) -> String {
+    if v <= 0.02 { "Low-pass".into() } else if v >= 0.98 { "High-pass".into() } else if (v - 0.5).abs() <= 0.02 { "Band-pass".into() }
+    else if v < 0.5 { format!("LP to BP {:.0}%", v * 200.0) } else { format!("BP to HP {:.0}%", (v - 0.5) * 200.0) }
+}
+fn fold_text(v: f32) -> String {
+    if v <= 0.02 { "Soft clip".into() } else if v >= 0.98 { "Wavefold".into() } else { format!("Clip to fold {:.0}%", v * 100.0) }
+}
+fn routing_text(v: f32) -> String {
+    if v <= 0.02 { "Single".into() } else if v >= 0.98 { "Series".into() } else if (v - 0.5).abs() <= 0.02 { "Parallel".into() }
+    else if v < 0.5 { format!("Single to par. {:.0}%", v * 200.0) } else { format!("Par. to series {:.0}%", (v - 0.5) * 200.0) }
+}
 fn gain_db_text(v: f32) -> String {
     format!("+{v:.0} dB")
 }
@@ -91,21 +105,21 @@ const SENSE: [&str; 3] = ["High", "Medium", "Low"];
 const ON_OFF: [&str; 2] = ["Off", "On"];
 
 static SP_VEILS: [Spec; 9] = [
-    Spec::knob("Gain 1", 0.8),
-    Spec::knob("Gain 2", 0.8),
-    Spec::knob("Gain 3", 0.8),
-    Spec::knob("Gain 4", 0.8),
-    Spec::knob("Response 1", 1.0),
-    Spec::knob("Response 2", 1.0),
-    Spec::knob("Response 3", 1.0),
-    Spec::knob("Response 4", 1.0),
+    Spec::knob("Gain 1", 0.8).scaled(),
+    Spec::knob("Gain 2", 0.8).scaled(),
+    Spec::knob("Gain 3", 0.8).scaled(),
+    Spec::knob("Gain 4", 0.8).scaled(),
+    Spec::range("Response 1", 0.0, 1.0, 1.0, response_text),
+    Spec::range("Response 2", 0.0, 1.0, 1.0, response_text),
+    Spec::range("Response 3", 0.0, 1.0, 1.0, response_text),
+    Spec::range("Response 4", 0.0, 1.0, 1.0, response_text),
     Spec::switch("Monitor", &MON_4, 3),
 ];
 static SP_BLINDS: [Spec; 9] = [
-    Spec::range("Gain 1", -1.0, 1.0, 0.5, pm),
-    Spec::range("Gain 2", -1.0, 1.0, 0.5, pm),
-    Spec::range("Gain 3", -1.0, 1.0, 0.5, pm),
-    Spec::range("Gain 4", -1.0, 1.0, 0.5, pm),
+    Spec::range("Gain 1", -1.0, 1.0, 0.5, pm).scaled(),
+    Spec::range("Gain 2", -1.0, 1.0, 0.5, pm).scaled(),
+    Spec::range("Gain 3", -1.0, 1.0, 0.5, pm).scaled(),
+    Spec::range("Gain 4", -1.0, 1.0, 0.5, pm).scaled(),
     Spec::range("Mod Amount 1", -1.0, 1.0, 0.0, pm),
     Spec::range("Mod Amount 2", -1.0, 1.0, 0.0, pm),
     Spec::range("Mod Amount 3", -1.0, 1.0, 0.0, pm),
@@ -113,9 +127,9 @@ static SP_BLINDS: [Spec; 9] = [
     Spec::switch("Monitor", &MON_4, 3),
 ];
 static SP_SHADES: [Spec; 5] = [
-    Spec::range("Gain 1", -1.0, 1.0, 0.5, pm),
-    Spec::range("Gain 2", -1.0, 1.0, 0.5, pm),
-    Spec::range("Gain 3", -1.0, 1.0, 0.5, pm),
+    Spec::range("Gain 1", -1.0, 1.0, 0.5, pm).scaled(),
+    Spec::range("Gain 2", -1.0, 1.0, 0.5, pm).scaled(),
+    Spec::range("Gain 3", -1.0, 1.0, 0.5, pm).scaled(),
     Spec::switch("Normalled to", &NORMALLED, 0),
     Spec::switch("Monitor", &MON_3, 2),
 ];
@@ -148,10 +162,10 @@ static SP_BLADES: [Spec; 17] = [
     Spec::knob("Resonance 2", 0.2),
     Spec::knob("Drive 1", 0.37),
     Spec::knob("Drive 2", 0.37),
-    Spec::knob("Mode 1", 0.0),
-    Spec::knob("Mode 2", 0.0),
-    Spec::knob("Response", 0.0),
-    Spec::knob("Routing", 0.5),
+    Spec::range("Mode 1", 0.0, 1.0, 0.0, mode_text),
+    Spec::range("Mode 2", 0.0, 1.0, 0.0, mode_text),
+    Spec::range("Response", 0.0, 1.0, 0.0, fold_text),
+    Spec::range("Routing", 0.0, 1.0, 0.5, routing_text),
     Spec::switch("Cutoff Coupling", &ON_OFF, 0),
     Spec::range("Freq Att 1", -1.0, 1.0, 0.0, pm),
     Spec::range("Freq Att 2", -1.0, 1.0, 0.0, pm),
@@ -920,7 +934,8 @@ impl AudioProcessor for AnalogProcessor {
                 b.extend_from_slice(&self.full[o]);
             }
         }
-        let mix = (self.mix_level.get() + self.ext_mix_level.get()).clamp(0.0, 2.0) * 0.5;
+        // The CV scales the channel level (x (1 + CV)), as a VCA does: a channel pulled to zero stays shut.
+        let mix = (self.mix_level.get() * (1.0 + self.ext_mix_level.get())).clamp(0.0, 2.0) * 0.5;
         for (frame, s) in buffer.chunks_mut(channels).zip(self.full[pick].iter()) {
             if !self.dc_primed {
                 self.dc_x = *s;
@@ -1415,6 +1430,25 @@ mod tests {
             assert!((g * 5.0 - 8.0).abs() < 1e-4, "+8 V, got {} V", g * 5.0);
             assert_eq!(run(&mut e, &[vec![thr * 0.8; n]], &p, n)[2][n - 1], EARS_GATE_OUT, "hysteresis holds it above half the threshold");
         }
+    }
+
+    /// The manifest says which knobs scale their CV; the Spec says what the DSP does. They must agree, or the
+    /// Patch page would draw a fill the sound does not follow.
+    #[test]
+    fn the_cv_law_the_manifest_declares_is_the_one_the_knob_obeys() {
+        let manifests = crate::manifest::discover(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps")));
+        let mut seen = 0;
+        for k in 0..9 {
+            let m = manifests.iter().find(|m| m.name == NAMES[k]).unwrap_or_else(|| panic!("{} has no manifest", NAMES[k]));
+            for sp in specs(k).iter().filter(|s| s.modulated) {
+                let port = format!("{}: {}", NAMES[k], sp.name);
+                assert_eq!(m.port_kinds.get(&port).is_some_and(|v| v == "scale"), sp.scale, "{port}");
+                seen += sp.scale as usize;
+            }
+            // The channel level multiplies for the whole family.
+            assert_eq!(m.port_kinds.get(&format!("Mixer: {} Level", NAMES[k])).map(String::as_str), Some("scale"), "{}", NAMES[k]);
+        }
+        assert_eq!(seen, 11, "Veils 4 + Blinds 4 + Shades 3 gains");
     }
 
     #[test]

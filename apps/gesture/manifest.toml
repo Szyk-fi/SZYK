@@ -1,0 +1,66 @@
+id = "gesture"
+name = "Gesture"
+category = "ai"
+description = "Hand tracking from the front camera: positions, finger curls, pinch and gestures as CV, gates and notes."
+audio_outputs = []
+icon = "camera/icons/gesture.svg"
+note_outputs = ["Gesture"]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Gesture: L X",
+    "Gesture: L Y",
+    "Gesture: L Depth",
+    "Gesture: L Pinch",
+    "Gesture: L Spread",
+    "Gesture: L Thumb",
+    "Gesture: L Index",
+    "Gesture: L Middle",
+    "Gesture: L Ring",
+    "Gesture: L Little",
+    "Gesture: L Fist",
+    "Gesture: L Point",
+    "Gesture: L Peace",
+    "Gesture: L Thumbs Up",
+    "Gesture: L Pinching",
+    "Gesture: L Palm",
+    "Gesture: R X",
+    "Gesture: R Y",
+    "Gesture: R Depth",
+    "Gesture: R Pinch",
+    "Gesture: R Spread",
+    "Gesture: R Thumb",
+    "Gesture: R Index",
+    "Gesture: R Middle",
+    "Gesture: R Ring",
+    "Gesture: R Little",
+    "Gesture: R Fist",
+    "Gesture: R Point",
+    "Gesture: R Peace",
+    "Gesture: R Thumbs Up",
+    "Gesture: R Pinching",
+    "Gesture: R Palm",
+    "Gesture: Swipe Left",
+    "Gesture: Swipe Right",
+    "Gesture: Swipe Up",
+    "Gesture: Swipe Down",
+    "Gesture: Hands",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Gesture: L Fist" = "gate"
+"Gesture: L Point" = "gate"
+"Gesture: L Peace" = "gate"
+"Gesture: L Thumbs Up" = "gate"
+"Gesture: L Pinching" = "gate"
+"Gesture: L Palm" = "gate"
+"Gesture: R Fist" = "gate"
+"Gesture: R Point" = "gate"
+"Gesture: R Peace" = "gate"
+"Gesture: R Thumbs Up" = "gate"
+"Gesture: R Pinching" = "gate"
+"Gesture: R Palm" = "gate"
+"Gesture: Swipe Left" = "trig"
+"Gesture: Swipe Right" = "trig"
+"Gesture: Swipe Up" = "trig"
+"Gesture: Swipe Down" = "trig"

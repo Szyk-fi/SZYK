@@ -18,6 +18,24 @@ component PressTarget inherits TouchArea {
         else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.held(false); }
     }
 }
+// A drag that moves a value by how far the finger moves (never jumps to the finger). `base-x` / `base-y` are the
+// value(s) at touch, as 0..1 fractions of the track; a tap with no drag reports the touched place instead.
+component RelTouch inherits TouchArea {
+    in property <float> base-x; in property <float> base-y;
+    callback dragged-to(float, float);
+    callback tapped(float, float);
+    property <length> ax; property <length> ay; property <float> bx; property <float> by; property <bool> moved-far;
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down { self.ax = self.mouse-x; self.ay = self.mouse-y; self.bx = self.base-x; self.by = self.base-y; self.moved-far = false; }
+        else if e.kind == PointerEventKind.up && !self.moved-far { root.tapped(max(0, min(1, self.mouse-x / self.width)), max(0, min(1, self.mouse-y / self.height))); }
+    }
+    moved => {
+        if self.pressed {
+            if abs(self.mouse-x - self.ax) > 4px || abs(self.mouse-y - self.ay) > 4px { self.moved-far = true; }
+            if self.moved-far { root.dragged-to(max(0, min(1, self.bx + (self.mouse-x - self.ax) / self.width)), max(0, min(1, self.by + (self.mouse-y - self.ay) / self.height))); }
+        }
+    }
+}
 export component CollectionScene inherits Rectangle {
     in property <[float]> terrain;
     in property <[float]> visual-lines;
@@ -157,8 +175,8 @@ export component CollectionScene inherits Rectangle {
         for i in 16 : Rectangle { x: 12px+i*(parent.width - 24px)/16; y: parent.height*0.79; width: (parent.width - 24px)/16 - 2px; height: parent.height*0.15; border-radius: 2px; background: root.pads[i] ? root.accent : root.accent.with-alpha(0.2);
             TouchArea { clicked => {root.xy(-50 - i,0);} }
         }
-        TouchArea { x: 12px; y: 16px; width: parent.width - 24px; height: parent.height*0.28; moved => {if self.pressed{root.xy(-20,self.mouse-x/self.width);}} }
-        TouchArea { x: 12px; y: parent.height*0.35; width: parent.width - 24px; height: parent.height*0.28; moved => {if self.pressed{root.xy(-21,self.mouse-x/self.width);}} }
+        RelTouch { x: 12px; y: 16px; width: parent.width - 24px; height: parent.height*0.28; base-x: root.controls[0]; dragged-to(vx, vy) => {root.xy(-20, vx);} }
+        RelTouch { x: 12px; y: parent.height*0.35; width: parent.width - 24px; height: parent.height*0.28; base-x: root.controls[1]; dragged-to(vx, vy) => {root.xy(-21, vx);} }
     }
     // 13: eight real take lanes, rather than eight identical output meters.
     if root.kind == 13 : Rectangle {
@@ -206,11 +224,11 @@ export component CollectionScene inherits Rectangle {
             }
         }
         if root.kind==6 : Rectangle {
-            TouchArea {y:24px;height:parent.height - 72px;moved=>{if self.pressed {root.xy(-71,self.mouse-x/self.width);root.xy(-72,1 - self.mouse-y/self.height);}}}
+            RelTouch {y:24px;height:parent.height - 72px;base-x:root.controls[2];base-y:1 - root.controls[1];dragged-to(vx,vy)=>{root.xy(-71,vx);root.xy(-72,1 - vy);}}
 
             for i in 3 : Rectangle {x:i*parent.width/3;y:parent.height - 44px;width:parent.width/3;height:44px;
                 Micro {text:["ROOT","INVERSION","SPREAD"][i];ink:root.accent;x:8px;y:16px;font-size:13px;}
-                TouchArea {moved=>{if self.pressed {root.xy(-70-i,self.mouse-x/self.width);}} clicked=>{root.xy(-70-i,self.mouse-x/self.width);}}
+                RelTouch {base-x:root.controls[i==0?0:(i==1?2:1)];dragged-to(vx,vy)=>{root.xy(-70-i,vx);} tapped(tx,ty)=>{root.xy(-70-i,tx);}}
             }
         }
     }

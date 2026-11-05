@@ -9,6 +9,9 @@ use crate::audio_bus::AudioBus;
 use crate::clock::Clock;
 use crate::modbus::ModBus;
 use crate::note_bus::{NoteBus, NoteOut, NONE};
+use super::device::{DevDrive, DevReg};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -27,6 +30,16 @@ pub fn mod_source(i: usize) -> String {
     format!("Studio: Auto {}", i + 1)
 }
 
+/// A control move being recorded into a lane: the raw (beat, value) samples of one pass over a clip, smoothed
+/// and thinned into breakpoints when the pass ends.
+pub struct AutoCap {
+    pub t: usize,
+    pub s: usize,
+    pub id: LaneId,
+    pub samples: Vec<(f64, f32)>,
+    pub len: f64,
+}
+
 pub struct Studio {
     pub link: Arc<Link>,
     pub clock: Arc<Clock>,
@@ -41,10 +54,17 @@ pub struct Studio {
     arr_open: [Option<(usize, f64, f64)>; TRACKS],
     /// Tracks the arrangement is driving (a launch takes a track back to the session).
     pub arr_on: [bool; TRACKS],
+    /// Automation recording is armed: a moving control is captured into the playing clip (see `AutoCap`).
     pub auto_rec: bool,
-    pub auto_param: AutoParam,
-    auto_dirty: [Option<usize>; TRACKS],
-    last_auto_sync: Instant,
+    /// The lane the editor shows and the AUTO stepper picks.
+    pub auto_id: LaneId,
+    pub caps: Vec<AutoCap>,
+    /// Instrument-dial lanes of the clip builds the engine holds, by `ClipRt::serial`.
+    pub dev_reg: RefCell<HashMap<u64, DevReg>>,
+    pub dev: DevDrive,
+    pub frame_no: u64,
+    dev_sig: Vec<(String, Option<usize>)>,
+    next_route_check: Instant,
     pub dirty: bool,
     pub live: NoteOut,
     live_route: Arc<AtomicUsize>,
@@ -91,9 +111,13 @@ impl Studio {
             arr_open: [None; TRACKS],
             arr_on: [false; TRACKS],
             auto_rec: false,
-            auto_param: AutoParam::Vol,
-            auto_dirty: [None; TRACKS],
-            last_auto_sync: Instant::now(),
+            auto_id: LaneId::builtin(AutoParam::Vol),
+            caps: Vec::new(),
+            dev_reg: RefCell::new(HashMap::new()),
+            dev: DevDrive::default(),
+            frame_no: 0,
+            dev_sig: Vec::new(),
+            next_route_check: Instant::now(),
             dirty: false,
             live,
             live_route,
@@ -139,13 +163,69 @@ impl Studio {
     }
 
     pub fn sync_slot(&self, t: usize, s: usize) {
-        let rt = self.p.clip(t, s).and_then(ClipRt::from_clip);
+        let rt = self.p.clip(t, s).and_then(|c| self.make_rt(c));
         self.push(Cmd::Slot(t as u8, s as u8, rt));
     }
 
     pub fn sync_arr(&self, t: usize) {
-        let arr: Vec<ArrRt> = self.p.tracks[t].arr.iter().filter_map(|a| Some(ArrRt { start: a.start, len: a.len, offset: a.offset, clip: ClipRt::from_clip(&a.clip)? })).collect();
+        let arr: Vec<ArrRt> = self.p.tracks[t].arr.iter().filter_map(|a| Some(ArrRt { start: a.start, len: a.len, offset: a.offset, clip: self.make_rt(&a.clip)? })).collect();
         self.push(Cmd::Arr(t as u8, arr.into()));
+    }
+
+    /// The audio thread's copy of a clip: its notes, lanes and the instrument slot it plays into, and the names of
+    /// its dial lanes kept here under the build's serial so a dial value can be matched to its dial.
+    pub fn make_rt(&self, clip: &Clip) -> Option<Arc<ClipRt>> {
+        let rt = ClipRt::from_clip(clip)?;
+        rt.route.store(self.resolve_device(clip.device.as_deref()), Ordering::Relaxed);
+        let labels = ClipRt::dev_labels(clip);
+        if !labels.is_empty() {
+            let mut reg = self.dev_reg.borrow_mut();
+            if reg.len() > 512 {
+                let keep = rt.serial.saturating_sub(256);
+                reg.retain(|k, _| *k >= keep);
+            }
+            reg.insert(rt.serial, DevReg { device: clip.device.clone(), labels });
+        }
+        Some(rt)
+    }
+
+    /// The note-bus slot of instrument `name`, or `NO_ROUTE` (the track's own) for none or an unknown one.
+    pub fn resolve_device(&self, name: Option<&str>) -> usize {
+        name.and_then(|n| self.notes.instrument_index(n)).unwrap_or(NO_ROUTE)
+    }
+
+    /// Instruments come and go (a copy of an app is made or removed): clips that name one are sent again when
+    /// the slot a name resolves to has changed.
+    fn refresh_device_routes(&mut self) {
+        if Instant::now() < self.next_route_check {
+            return;
+        }
+        self.next_route_check = Instant::now() + Duration::from_millis(250);
+        let mut sig: Vec<(String, Option<usize>)> = Vec::new();
+        for tr in &self.p.tracks {
+            for c in tr.slots.iter().flatten().chain(tr.arr.iter().map(|a| &a.clip)) {
+                if let Some(d) = c.device.as_ref() {
+                    if !sig.iter().any(|(n, _)| n == d) {
+                        sig.push((d.clone(), self.notes.instrument_index(d)));
+                    }
+                }
+            }
+        }
+        sig.sort();
+        if sig == self.dev_sig {
+            return;
+        }
+        self.dev_sig = sig;
+        for t in 0..TRACKS {
+            for s in 0..SCENES {
+                if self.p.clip(t, s).is_some_and(|c| c.device.is_some()) {
+                    self.sync_slot(t, s);
+                }
+            }
+            if self.p.tracks[t].arr.iter().any(|a| a.clip.device.is_some()) {
+                self.sync_arr(t);
+            }
+        }
     }
 
     /// Points the engine's inputs at the track's audio source and note source.
@@ -318,20 +398,24 @@ impl Studio {
         }
     }
 
-    /// Removes the automation points of the selected parameter between two beats of clip (t, s).
-    pub fn cut_auto(&mut self, t: usize, s: usize, param: AutoParam, a: f64, b: f64) -> usize {
+    /// Removes the automation points of lane `id` between two beats of clip (t, s).
+    pub fn cut_lane(&mut self, t: usize, s: usize, id: &LaneId, a: f64, b: f64) -> usize {
         let mut n = 0;
         self.edit_clip(t, s, |c| {
-            if let Some(l) = c.auto.iter_mut().find(|l| l.param == param) {
+            if let Some(l) = c.auto.iter_mut().find(|l| l.param == id.param && l.dev == id.dev) {
                 n = l.cut(a, b);
             }
             if n > 0 {
-                c.auto.retain(|l| !l.points.is_empty());
+                c.prune_lanes();
             }
             n > 0
         });
         self.status = if n > 0 { format!("Cut {n} automation points") } else { "No automation points there".into() };
         n
+    }
+
+    pub fn cut_auto(&mut self, t: usize, s: usize, param: AutoParam, a: f64, b: f64) -> usize {
+        self.cut_lane(t, s, &LaneId::builtin(param), a, b)
     }
 
     /// Bounces the note clip (t, s) to an audio clip: the track's instrument is recorded
@@ -343,7 +427,11 @@ impl Studio {
             return false;
         };
         let len = clip.len_beats();
-        let inst = self.instrument_label(t);
+        // The clip's own instrument, else the track's.
+        let inst = match clip.device.clone().filter(|d| self.notes.instrument_index(d).is_some()) {
+            Some(d) => d,
+            None => self.instrument_label(t),
+        };
         if inst == "no instrument" {
             self.status = "Pick this track's instrument (PLAYS INTO on MIXER) to bounce it".into();
             return false;
@@ -842,9 +930,14 @@ impl Studio {
 
     // -------------------------------------------------------------- automation
 
-    /// Records a control move into the playing clip of `t`, if automation recording is on.
+    /// Takes a control move for the playing clip of `t`, if automation recording is armed. The moves of one pass
+    /// over the clip are collected and become breakpoints (smoothed and thinned) when the pass ends.
     pub fn record_auto(&mut self, t: usize, param: AutoParam, value: f32) {
-        if !self.auto_rec || !self.clock.running() {
+        self.record_lane(t, LaneId::builtin(param), value);
+    }
+
+    pub fn record_lane(&mut self, t: usize, id: LaneId, value: f32) {
+        if !self.auto_rec || !self.clock.running() || !value.is_finite() {
             return;
         }
         let slot = self.link.playing[t].load(Ordering::Relaxed);
@@ -853,33 +946,126 @@ impl Studio {
         }
         let s = slot as usize;
         let phase = self.link.phase[t].get() as f64;
-        let Some(clip) = self.p.clip_mut(t, s) else { return };
-        let beat = phase * clip.len_beats();
-        clip.lane_mut(param).record(beat, value);
-        self.auto_dirty[t] = Some(s);
+        let Some(len) = self.p.clip(t, s).map(|c| c.len_beats()) else { return };
+        if len <= 0.0 {
+            return;
+        }
+        let beat = phase * len;
+        let (lo, hi) = id.range();
+        let value = value.clamp(lo, hi);
+        let i = match self.caps.iter().position(|c| c.t == t && c.s == s && c.id == id) {
+            Some(i) => i,
+            None => {
+                self.caps.push(AutoCap { t, s, id, samples: Vec::new(), len });
+                self.caps.len() - 1
+            }
+        };
+        let cap = &mut self.caps[i];
+        if let Some(last) = cap.samples.last().copied() {
+            if beat < last.0 - len * 0.5 {
+                // The clip came round again: one pass is done.
+                self.finish_caps();
+                self.auto_rec = false;
+                return;
+            }
+            // A pause in the move is a plateau, not a slow ramp.
+            if beat - last.0 > 0.25 {
+                cap.samples.push((beat - 0.02, last.1));
+            }
+        }
+        if cap.samples.len() < 8192 {
+            cap.samples.push((beat, value));
+        }
+    }
+
+    /// Turns what was captured into breakpoints in the clips (one undo step for the lot).
+    pub fn finish_caps(&mut self) -> usize {
+        let caps = std::mem::take(&mut self.caps);
+        if caps.iter().all(|c| c.samples.len() < 2) {
+            return 0;
+        }
+        self.hist.record(&self.p);
+        let mut points = 0;
+        let mut touched: Vec<(usize, usize)> = Vec::new();
+        for cap in caps {
+            let Some(c) = self.p.clip_mut(cap.t, cap.s) else { continue };
+            let pts = thin_samples(&cap.samples, cap.id.range(), 0.012, 192);
+            let (Some(first), Some(last)) = (pts.first().copied(), pts.last().copied()) else { continue };
+            points += pts.len();
+            c.lane_id_mut(&cap.id).merge(&pts, first.0, last.0);
+            c.prune_lanes();
+            if !touched.contains(&(cap.t, cap.s)) {
+                touched.push((cap.t, cap.s));
+            }
+        }
+        if points == 0 {
+            self.hist.cancel();
+            return 0;
+        }
         self.dirty = true;
+        for (t, s) in touched {
+            self.sync_slot(t, s);
+        }
+        points
     }
 
     pub fn toggle_auto_rec(&mut self) {
         self.auto_rec = !self.auto_rec;
         if self.auto_rec {
-            self.hist.record(&self.p);
-            self.status = format!("Automation recording {}: move a control while a clip plays", self.auto_param.label());
+            self.caps.clear();
+            self.status = format!("Recording {}: move the control while the clip plays. One pass, or tap REC again", self.auto_id.label());
         } else {
-            for t in 0..TRACKS {
-                if let Some(s) = self.auto_dirty[t].take() {
-                    self.sync_slot(t, s);
-                }
-            }
-            self.status = "Automation recording off".into();
+            let n = self.finish_caps();
+            self.status = if n > 0 { format!("Recorded {n} breakpoints") } else { "Automation recording off".into() };
         }
     }
 
     pub fn clear_auto(&mut self, t: usize, s: usize, param: AutoParam) -> bool {
+        self.clear_lane(t, s, &LaneId::builtin(param))
+    }
+
+    pub fn clear_lane(&mut self, t: usize, s: usize, id: &LaneId) -> bool {
         self.edit_clip(t, s, |c| {
             let before = c.auto.len();
-            c.auto.retain(|l| l.param != param);
+            c.auto.retain(|l| !(l.param == id.param && l.dev == id.dev));
             c.auto.len() != before
+        })
+    }
+
+    /// Fills lane `id` of clip (t, s) with a preset shape over the whole clip (one undo step).
+    pub fn lane_preset(&mut self, t: usize, s: usize, id: &LaneId, preset: Preset, cycles: u32, seed: u64) -> bool {
+        let (lo, hi) = id.range();
+        let ok = self.edit_clip(t, s, |c| {
+            let len = c.len_beats();
+            if len <= 0.0 {
+                return false;
+            }
+            let (pts, curves) = preset.generate(len, cycles, lo, hi, seed);
+            let l = c.lane_id_mut(id);
+            l.points = pts;
+            l.curves = curves;
+            true
+        });
+        if ok {
+            self.status = format!("{} on {}", preset.label(), id.label());
+        }
+        ok
+    }
+
+    /// Sets the shape of the segment after point `i` of lane `id`.
+    pub fn lane_set_curve(&mut self, t: usize, s: usize, id: &LaneId, i: usize, curve: Curve) -> bool {
+        self.edit_clip(t, s, |c| match c.auto.iter_mut().find(|l| l.param == id.param && l.dev == id.dev) {
+            Some(l) => l.set_curve(i, curve),
+            None => false,
+        })
+    }
+
+    /// Takes breakpoint `i` off lane `id`.
+    pub fn lane_remove_point(&mut self, t: usize, s: usize, id: &LaneId, i: usize) -> bool {
+        self.edit_clip(t, s, |c| {
+            let ok = c.auto.iter_mut().find(|l| l.param == id.param && l.dev == id.dev).is_some_and(|l| l.remove(i));
+            c.prune_lanes();
+            ok
         })
     }
 
@@ -1013,7 +1199,13 @@ impl Studio {
         if self.arr_rec && !self.clock.running() {
             self.set_arr_record(false);
         }
+        if self.auto_rec && !self.clock.running() && !self.caps.is_empty() {
+            let n = self.finish_caps();
+            self.status = format!("Recorded {n} breakpoints");
+        }
         self.read_routes();
+        self.refresh_device_routes();
+        self.drive_devices();
         // Sources being recorded or monitored must stay awake: reading is what asks for them.
         if Instant::now() >= self.next_input_wake {
             self.next_input_wake = Instant::now() + Duration::from_millis(100);
@@ -1026,15 +1218,7 @@ impl Studio {
                 }
             }
         }
-        // Automation recorded since the last push goes to the engine a few times a second.
-        if self.last_auto_sync.elapsed() > Duration::from_millis(120) {
-            self.last_auto_sync = Instant::now();
-            for t in 0..TRACKS {
-                if let Some(s) = self.auto_dirty[t].take() {
-                    self.sync_slot(t, s);
-                }
-            }
-        }
+
         if let Some((m, idx)) = &self.modbus {
             for i in 0..4 {
                 if let Some(ix) = idx[i] {
@@ -1227,6 +1411,7 @@ impl Studio {
                 self.arr_open = [None; TRACKS];
                 self.arr_rec = false;
                 self.auto_rec = false;
+                self.caps.clear();
                 // A restored autosave is not saved anywhere yet: SAVE puts it on the card under its name.
                 self.dir = if restoring { None } else { Some(src) };
                 self.sel = (0, 0);

@@ -1,0 +1,29 @@
+id = "theremin"
+name = "Theremin"
+category = "instrument"
+description = "Play pitch and volume with the two depth sensors: sine, vocal, string and glass voices, scales, glide and vibrato."
+audio_outputs = ["Theremin"]
+note_outputs = ["Theremin"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Theremin Level",
+    "Theremin: V/Oct",
+    "Theremin: Trig",
+    "Theremin: Level",
+    "Theremin: Vibrato",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Theremin: V/Oct Out",
+    "Theremin: Gate Out",
+    "Theremin: Trig Out",
+    "Theremin: Volume Out",
+    "Theremin: Pitch Hand",
+    "Theremin: Control Hand",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Theremin: Trig" = "gate"
+"Theremin: Gate Out" = "gate"
+"Theremin: Trig Out" = "trig"

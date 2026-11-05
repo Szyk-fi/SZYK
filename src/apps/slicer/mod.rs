@@ -1026,7 +1026,12 @@ impl SlicerApp {
             Notes => self.settings.note_mode.name().into(),
             Base => format!("{}", analysis::note_short(self.settings.base_note as f32)),
             Stereo => if self.settings.stereo { "STEREO".into() } else { "MONO MIX".into() },
-            ClipSel => self.library.get(self.lib_sel).map_or("none".into(), |p| self.lib_label(p)),
+            ClipSel => self.library.get(self.lib_sel).map_or("none".into(), |p| {
+                // The menu row has one line: the file's name without its folder and extension, its tail kept when long.
+                let stem = p.file_stem().map_or_else(|| self.lib_label(p), |n| n.to_string_lossy().into_owned());
+                let n = stem.chars().count();
+                if n > 40 { format!("...{}", stem.chars().skip(n - 37).collect::<String>()) } else { stem }
+            }),
             Source => self.source_name(),
             Record => if self.recording() { "STOP".into() } else { "START".into() },
             SetSel => self.sets.get(self.set_sel).and_then(|p| p.file_stem()).map_or("none".into(), |n| n.to_string_lossy().into_owned()),

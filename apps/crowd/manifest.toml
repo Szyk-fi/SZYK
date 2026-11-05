@@ -1,0 +1,27 @@
+id = "crowd"
+name = "Crowd"
+category = "ai"
+description = "Headcount and motion energy from the camera as modulation, tempo and density sources."
+audio_outputs = []
+icon = "camera/icons/crowd.svg"
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Crowd: Headcount",
+    "Crowd: Motion",
+    "Crowd: Flow X",
+    "Crowd: Flow Y",
+    "Crowd: Centre X",
+    "Crowd: Centre Y",
+    "Crowd: Tempo",
+    "Crowd: Busy",
+    "Crowd: Arrive",
+    "Crowd: Leave",
+    "Crowd: Clock",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Crowd: Busy" = "gate"
+"Crowd: Arrive" = "trig"
+"Crowd: Leave" = "trig"
+"Crowd: Clock" = "trig"

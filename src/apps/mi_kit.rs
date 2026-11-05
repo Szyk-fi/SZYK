@@ -31,19 +31,25 @@ pub struct Spec {
     pub fmt: Option<fn(f32) -> String>,
     /// Registers "<App>: <name>" on the mod bus.
     pub modulated: bool,
+    /// The CV law of the mod-bus input: false adds (the knob plus CV x range, the default), true multiplies
+    /// (the knob x (1 + CV)), as a VCA's gain does. A scaling knob must also be declared `"scale"` in the
+    /// manifest's `port_kinds` so the Patch page draws the same law (a test checks both agree).
+    pub scale: bool,
 }
 
 impl Spec {
     pub const fn knob(name: &'static str, default: f32) -> Spec {
-        Spec { name, choices: &[], min: 0.0, max: 1.0, default, fmt: None, modulated: true }
+        Spec { name, choices: &[], min: 0.0, max: 1.0, default, fmt: None, modulated: true, scale: false }
     }
     pub const fn range(name: &'static str, min: f32, max: f32, default: f32, fmt: fn(f32) -> String) -> Spec {
-        Spec { name, choices: &[], min, max, default, fmt: Some(fmt), modulated: true }
+        Spec { name, choices: &[], min, max, default, fmt: Some(fmt), modulated: true, scale: false }
     }
     pub const fn switch(name: &'static str, choices: &'static [&'static str], default: usize) -> Spec {
-        Spec { name, choices, min: 0.0, max: (choices.len() - 1) as f32, default: default as f32, fmt: None, modulated: true }
+        Spec { name, choices, min: 0.0, max: (choices.len() - 1) as f32, default: default as f32, fmt: None, modulated: true, scale: false }
     }
     /// Takes the mod-bus input away (a preset loader is not a panel control).
+    /// The CV multiplies the knob (x (1 + CV)) instead of adding to it.
+    pub const fn scaled(mut self) -> Spec { self.scale = true; self }
     pub const fn fixed(mut self) -> Spec { self.modulated = false; self }
     pub fn is_switch(&self) -> bool {
         !self.choices.is_empty()
@@ -81,6 +87,9 @@ impl Controls {
     pub fn get(&self, i: usize) -> f32 {
         let s = &self.specs[i];
         let ext = self.ext[i].as_ref().map_or(0.0, |e| e.get());
+        if s.scale {
+            return (self.values[i].get() * (1.0 + ext)).clamp(s.min, s.max);
+        }
         (self.values[i].get() + ext * (s.max - s.min)).clamp(s.min, s.max)
     }
 
@@ -1053,6 +1062,23 @@ mod tests {
     use super::*;
 
     static SPECS: [Spec; 2] = [Spec::knob("Tone", 0.5), Spec::switch("Mode", &["A", "B", "C"], 1)];
+
+    static SCALED: [Spec; 1] = [Spec::knob("Gain", 0.5).scaled()];
+
+    #[test]
+    fn a_scaled_knob_multiplies_its_cv_and_a_plain_one_adds() {
+        let bus = ModBus::new();
+        let c = Controls::new(&SCALED, "Amp", &bus);
+        let idx = bus.index_of("Amp: Gain").unwrap();
+        bus.get(idx).unwrap().set(0.5);
+        assert!((c.get(0) - 0.75).abs() < 1e-6, "0.5 x (1 + 0.5)");
+        bus.get(idx).unwrap().set(-1.0);
+        assert!(c.get(0).abs() < 1e-6, "-1 closes it");
+        c.set(0, 0.0);
+        bus.get(idx).unwrap().set(1.0);
+        assert!(c.get(0).abs() < 1e-6, "a knob at zero stays at zero: a VCA with its gain down is shut");
+        assert!((c.raw(0)).abs() < 1e-6);
+    }
 
     #[test]
     fn controls_edit_wrap_and_modulate() {

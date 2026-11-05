@@ -1,0 +1,27 @@
+id = "face"
+name = "Face"
+category = "ai"
+description = "Head pose, mouth, smile and eyebrows from the front camera as modulation sources."
+audio_outputs = []
+icon = "camera/icons/face.svg"
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Face: Yaw",
+    "Face: Pitch",
+    "Face: Roll",
+    "Face: Mouth",
+    "Face: Smile",
+    "Face: Brows",
+    "Face: X",
+    "Face: Y",
+    "Face: Depth",
+    "Face: Mouth Open",
+    "Face: Smiling",
+    "Face: Brows Up",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Face: Mouth Open" = "gate"
+"Face: Smiling" = "gate"
+"Face: Brows Up" = "gate"

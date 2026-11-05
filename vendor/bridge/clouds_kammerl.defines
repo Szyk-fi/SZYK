@@ -1,0 +1,4 @@
+TEST
+-Dclouds=kclouds
+-Dstmlib=kstmlib
+-Wno-c++11-narrowing

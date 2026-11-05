@@ -20,9 +20,44 @@ pub fn render(directory: &str) {
     ui.set_preview_render(true);
     ui.show().unwrap();
     std::fs::create_dir_all(directory).unwrap();
-    if std::env::var("PORTAMAX_ONLY_LAUNCHER_ICONS").is_ok() { verify_launcher_icons(&ui, &window, directory); return; }
+    if std::env::var("PORTAMAX_ONLY_LAUNCHER_ICONS").is_ok() { verify_launcher_icons(&ui, &window, directory); verify_launcher_find_and_tour(&ui, &window, directory); return; }
     if std::env::var("PORTAMAX_ONLY_COPIES").is_ok() { verify_map_copies(&ui, &window, directory); return; }
     if std::env::var("PORTAMAX_ONLY_ROW_SHAPES").is_ok() { verify_row_shapes(&ui, &window, directory); verify_gap_app_shapes(&ui, &window, directory); return; }
+    if std::env::var("PORTAMAX_ONLY_PATCH").is_ok() {
+        verify_map_pointer(&ui, &window, directory);
+        verify_map_workflow(&ui, &window, directory);
+        verify_map_copies(&ui, &window, directory);
+        verify_row_shapes(&ui, &window, directory);
+        verify_settings_list_pointer(&ui, &window);
+        verify_mouse_sequences(&ui, &window);
+        verify_detail_scroll(&ui, &window, directory);
+        verify_page_stills(&ui, &window, directory);
+        verify_menu_walk(&ui, &window, directory);
+        return;
+    }
+    // PORTAMAX_VERIFY=drums,studio,... runs just those checks (names below), skipping the per-app stills: a failing check
+    // elsewhere in the long run no longer hides the ones after it.
+    if let Ok(list) = std::env::var("PORTAMAX_VERIFY") {
+        window.set_size(PhysicalSize::new(800,480)); ui.set_splash_active(false);
+        for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            match name {
+                "launcher_touch" => verify_launcher_touch(&ui, &window), "launcher_icons" => verify_launcher_icons(&ui, &window, directory),
+                "launcher_find" => verify_launcher_find_and_tour(&ui, &window, directory), "play_dial" => verify_play_dial_touch(&ui, &window),
+                "rove_dial" => verify_rove_dial_touch(&ui, &window, directory), "play_touch" => verify_play_touch(&ui, &window, directory),
+                "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
+                "map_workflow" => verify_map_workflow(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
+                "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
+                "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
+                "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
+                "detail_scroll" => verify_detail_scroll(&ui, &window, directory), "page_stills" => verify_page_stills(&ui, &window, directory),
+                "menu_walk" => verify_menu_walk(&ui, &window, directory), "app_pointer" => verify_app_pointer_walk(&ui, &window, directory),
+                other => panic!("PORTAMAX_VERIFY: unknown check {other:?}"),
+            }
+        }
+        return;
+    }
     verify_parameter_hit_targets(&ui, &window);
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     let mut report = String::from("app,view,width,height\n");
@@ -108,6 +143,7 @@ pub fn render(directory: &str) {
     verify_mouse_sequences(&ui, &window);
     verify_detail_scroll(&ui, &window, directory);
     verify_page_stills(&ui, &window, directory);
+    verify_app_pointer_walk(&ui, &window, directory);
     std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
 }
 /// Analog Drums on the real panel: a still of every view, then real pointer sequences
@@ -149,7 +185,7 @@ fn verify_drums(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: 
     ui.on_screen_touched(move |x, y| { s2.borrow_mut().push((x, y)); a2.borrow_mut().pointer(x, y); });
     clock.start();
     run(40, &mut proc);
-    for (name, v) in [("seq", View::Seq), ("sound", View::Sound), ("pattern", View::Pattern), ("kit", View::Kit)] {
+    for (name, v) in [("seq", View::Seq), ("sound", View::Sound), ("pattern", View::Pattern), ("kit", View::Kit), ("locks", View::Locks)] {
         app.borrow_mut().view = v;
         run(4, &mut proc);
         refresh(ui);
@@ -355,6 +391,26 @@ fn verify_loom(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &
     assert!(m.tick > t0 && m.key != k0, "dragging a note moves it in time and pitch ({t0},{k0}) -> ({},{})", m.tick, m.key);
     run(4, &mut proc); refresh(ui);
     save(window, directory, "loom-roll-note-moved", 800, 480);
+    // Every page of the roll's strip (NOTE, PATT, GEN, REC) and the ghost notes of the other tracks behind the roll.
+    for (name, pg) in [("note", 0usize), ("patt", 1), ("gen", 2), ("rec", 3)] {
+        app.borrow_mut().ui.page = pg;
+        run(2, &mut proc); refresh(ui);
+        save(window, directory, &format!("loom-roll-page-{name}"), 800, 480);
+    }
+    // A note of another track inside the roll's view, so the ghost still has something to show.
+    app.borrow_mut().ctl.add_note(2, 0, apps::loom::model::Note::new(96, 96, 64, 90));
+    for pg in 0..4usize {
+        app.borrow_mut().ui.page = pg;
+        let has = { let mut a = app.borrow_mut(); a.frame(); a.rect_of(Id::Btn(B::Ghost)).is_some() };
+        if has {
+            tap_id(Id::Btn(B::Ghost));
+            run(2, &mut proc); refresh(ui);
+            save(window, directory, "loom-roll-ghost", 800, 480);
+            tap_id(Id::Btn(B::Ghost));
+            break;
+        }
+    }
+    app.borrow_mut().ui.page = 0;
     // A note's detail: velocity and chance from the steppers under the grid.
     let v0 = app.borrow().ctl.pd(0, 0).notes[0].chance;
     tap_id(Id::Stp(P::NChance, -1));
@@ -495,14 +551,12 @@ fn verify_launcher_icons(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
         ui.set_home_title(name.into());
         ui.set_home_description(launcher::description(name).into());
         ui.set_home_family(launcher::CATEGORIES[launcher::category(name)].into());
-        set_launcher_icons(ui, &names, name);
+        set_launcher_icons(ui, name);
         slint::platform::update_timers_and_animations();
         save(window, directory, slug, 800, 480);
     };
     // Which apps have a picture, as the manifests say; the row models and the detail panel follow it.
     show(0, "launcher-icon-braids");
-    let has: Vec<bool> = ui.get_home_has_icon().iter().collect();
-    assert_eq!(has, vec![true, true, true, true, false, true], "the Mutable Instruments modules have a symbol; Keyboard (not a module) does not");
     assert!(ui.get_home_icon_ok() && ui.get_home_icon().size().height > 0, "detail shows the Braids symbol");
     show(1, "launcher-icon-clouds");
     show(3, "launcher-icon-peaks");
@@ -510,7 +564,7 @@ fn verify_launcher_icons(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
     assert!(ui.get_home_icon_ok() && ui.get_home_icon().size().height > 0, "detail shows the Plaits symbol");
     // Same models, not rebuilt: calling again for the same rows keeps pictures valid.
     show(4, "launcher-icon-keyboard");
-    assert!(!ui.get_home_icon_ok() && ui.get_home_initial() == "K", "Keyboard: neutral ring with its initial");
+    assert!(!ui.get_home_icon_ok(), "Keyboard (not a module) has no picture and the detail panel gives the room back");
     show(0, "launcher-icon-braids");
     let send = |kind, x, y| ui.window().dispatch_event(match kind {
         0 => WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left },
@@ -535,8 +589,115 @@ fn verify_launcher_icons(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
     // The OPEN APPLICATION button of the detail panel.
     send(0, 600., 395.); send(2, 600., 395.);
     assert_eq!(opened.get(), ids[0], "open button opens the selected app");
-    println!("Launcher icons passed: symbols on rows and detail, neutral ring without, browsing intact");
+    println!("Launcher icons passed: symbol in the detail panel, name-only rows, browsing intact");
 }
+
+/// FIND (the letters in the launcher) and the first-run tour, on the real panel at 800x480: every key and button is a
+/// real touch target of at least 36 px (measured by tapping the whole area, not by reading the layout), the keys send
+/// their letters, the list shows what the query leaves, and the tour card walks, goes back, skips and finishes.
+fn verify_launcher_find_and_tour(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::platform::{WindowEvent, PointerEventButton};
+    use slint::LogicalPosition;
+    window.set_size(PhysicalSize::new(800,480));
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    launcher::install_catalog(manifests.iter().map(|m| (m.name.clone(), m.category.clone(), m.launcher_description())));
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(false); ui.set_pc_active(false); ui.set_active_kind(0);
+    let names = ["Braids", "Clouds", "Plaits", "Peaks"];
+    ui.set_home_count(names.len() as i32); ui.set_home_total(manifests.len() as i32); ui.set_home_offset(0); ui.set_home_category(0);
+    ui.set_home_more_above(false); ui.set_home_more_below(false); ui.set_home_selected(0);
+    ui.set_home_names(Rc::new(slint::VecModel::from(names.iter().map(|n| slint::SharedString::from(*n)).collect::<Vec<_>>())).into());
+    ui.set_home_ids(Rc::new(slint::VecModel::from(vec![0, 1, 2, 3])).into());
+    ui.set_home_running(Rc::new(slint::VecModel::from(vec![false; 4])).into());
+    ui.set_home_title("Braids".into()); ui.set_home_description(launcher::description("Braids").into()); ui.set_home_family("Instruments".into());
+    set_launcher_icons(ui, "Braids");
+    ui.set_tour_page(-1); ui.set_home_find_open(false); ui.set_home_find_query("".into());
+    let keys: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new())); let k2 = keys.clone();
+    ui.on_home_find_key(move |k| k2.borrow_mut().push(k.to_string()));
+    let tours: Rc<RefCell<Vec<i32>>> = Rc::new(RefCell::new(Vec::new())); let t2 = tours.clone();
+    ui.on_tour_act(move |i| t2.borrow_mut().push(i));
+    let replays = Rc::new(std::cell::Cell::new(0)); let r2 = replays.clone();
+    ui.on_home_tour(move || r2.set(r2.get() + 1));
+    let cats: Rc<RefCell<Vec<i32>>> = Rc::new(RefCell::new(Vec::new())); let c2 = cats.clone();
+    ui.on_home_category_picked(move |i| c2.borrow_mut().push(i));
+    let tap = |x: f32, y: f32| {
+        for kind in 0..2 { ui.window().dispatch_event(if kind == 0 { WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left } } else { WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left } }); }
+    };
+    slint::platform::update_timers_and_animations();
+    save(window, directory, "launcher-find-closed", 800, 480);
+    // The category rows and the FIND / TOUR buttons: scan the left column, one pixel row at a time, for what answers.
+    let mut cat_rows: std::collections::BTreeMap<i32, (i32, i32)> = Default::default();
+    let (mut find_rows, mut tour_rows): (Vec<i32>, Vec<i32>) = (Vec::new(), Vec::new());
+    for y in 44..470 {
+        cats.borrow_mut().clear(); ui.set_home_find_open(false); replays.set(0);
+        tap(60., y as f32);
+        if let Some(c) = cats.borrow().first() { let e = cat_rows.entry(*c).or_insert((y, y)); e.1 = y; }
+        if ui.get_home_find_open() { find_rows.push(y); }
+        tap(150., y as f32);
+        if replays.get() > 0 { tour_rows.push(y); }
+    }
+    ui.set_home_find_open(false);
+    assert_eq!(cat_rows.len(), 8, "all eight sections answer a tap: {cat_rows:?}");
+    for (c, (a, b)) in &cat_rows { assert!(b - a + 1 >= 36, "section {c} is {} px tall: a touch target is at least 36 px", b - a + 1); }
+    assert!(find_rows.len() >= 36 && find_rows.windows(2).all(|w| w[1] == w[0] + 1), "FIND is one button at least 36 px tall: {find_rows:?}");
+    assert!(tour_rows.len() >= 36 && tour_rows.windows(2).all(|w| w[1] == w[0] + 1), "TOUR is one button at least 36 px tall: {tour_rows:?}");
+    assert!(find_rows[0] > cat_rows[&7].1, "FIND sits below the sections");
+    // Open the letters: the detail column holds 30 keys, SPACE / DEL / CLEAR and DONE.
+    ui.set_home_find_open(true); slint::platform::update_timers_and_animations();
+    save(window, directory, "launcher-find-open", 800, 480);
+    let mut hits: std::collections::BTreeMap<String, (i32, i32, i32, i32)> = Default::default();
+    for y in (40..470).step_by(2) { for x in (480..796).step_by(2) {
+        keys.borrow_mut().clear(); tap(x as f32, y as f32);
+        let k = keys.borrow().first().cloned();
+        let k = k.or_else(|| if !ui.get_home_find_open() { ui.set_home_find_open(true); Some("DONE".to_string()) } else { None });
+        if let Some(k) = k { let e = hits.entry(k).or_insert((x, x, y, y)); e.0 = e.0.min(x); e.1 = e.1.max(x); e.2 = e.2.min(y); e.3 = e.3.max(y); }
+    } }
+    let want: Vec<String> = ('A'..='Z').map(|c| c.to_string()).chain(["1","2","3","4","SPACE","DEL","CLEAR","DONE"].map(String::from)).collect();
+    for k in &want {
+        let (x0, x1, y0, y1) = hits.get(k).copied().unwrap_or_else(|| panic!("key {k} answers no tap: {:?}", hits.keys().collect::<Vec<_>>()));
+        assert!(x1 - x0 + 2 >= 36 && y1 - y0 + 2 >= 36, "key {k} is {}x{} px: a touch target is at least 36 px", x1 - x0 + 2, y1 - y0 + 2);
+    }
+    assert_eq!(hits.len(), want.len(), "no stray targets: {:?}", hits.keys().collect::<Vec<_>>());
+    // Spelling shows in the field and the header; the real list model comes from `Launcher::indices` (unit tests), here it is a model.
+    ui.set_home_find_query("bra".into());
+    ui.set_home_count(1); ui.set_home_names(Rc::new(slint::VecModel::from(vec![slint::SharedString::from("Braids")])).into());
+    ui.set_home_ids(Rc::new(slint::VecModel::from(vec![0])).into()); ui.set_home_running(Rc::new(slint::VecModel::from(vec![false])).into());
+    slint::platform::update_timers_and_animations();
+    save(window, directory, "launcher-find-bra", 800, 480);
+    ui.set_home_find_open(false); ui.set_home_find_query("".into());
+    ui.set_home_count(4); ui.set_home_names(Rc::new(slint::VecModel::from(names.iter().map(|n| slint::SharedString::from(*n)).collect::<Vec<_>>())).into());
+    ui.set_home_ids(Rc::new(slint::VecModel::from(vec![0, 1, 2, 3])).into()); ui.set_home_running(Rc::new(slint::VecModel::from(vec![false; 4])).into());
+    // The tour card, page by page: stills, then every button measured and tapped.
+    for page in 0..launcher::tour::PAGES.len() {
+        let t = {
+            let mut t = launcher::tour::Tour::memory(); t.replay(); for _ in 0..page { t.act(launcher::tour::Act::Next); }
+            // `memory()` never writes; its page is what the card shows.
+            (t.title(), t.text(), t.last())
+        };
+        ui.set_tour_count(launcher::tour::PAGES.len() as i32); ui.set_tour_page(page as i32);
+        ui.set_tour_title(t.0.into()); ui.set_tour_body(t.1.into()); ui.set_tour_last(t.2);
+        slint::platform::update_timers_and_animations();
+        if page == 0 || page == launcher::tour::PAGES.len() - 1 || page == 4 { save(window, directory, &format!("tour-{}", page + 1), 800, 480); }
+    }
+    ui.set_tour_page(2); ui.set_tour_last(false); slint::platform::update_timers_and_animations();
+    let mut acts: std::collections::BTreeMap<i32, (i32, i32, i32, i32)> = Default::default();
+    for y in (20..480).step_by(2) { for x in (20..780).step_by(2) {
+        tours.borrow_mut().clear(); tap(x as f32, y as f32);
+        let a = tours.borrow().first().copied();
+        if let Some(a) = a { let e = acts.entry(a).or_insert((x, x, y, y)); e.0 = e.0.min(x); e.1 = e.1.max(x); e.2 = e.2.min(y); e.3 = e.3.max(y); }
+    } }
+    assert_eq!(acts.keys().copied().collect::<Vec<_>>(), vec![0, 1, 2], "SKIP, BACK and NEXT all answer: {acts:?}");
+    for (a, (x0, x1, y0, y1)) in &acts { assert!(x1 - x0 + 2 >= 36 && y1 - y0 + 2 >= 36, "tour button {a} is {}x{} px", x1 - x0 + 2, y1 - y0 + 2); }
+    // Nothing under the card answers while it is up (a tap on the launcher beneath it opens nothing).
+    cats.borrow_mut().clear(); tap(60., 65.); assert!(cats.borrow().is_empty(), "the card blocks the launcher under it");
+    // On the first page there is no BACK.
+    ui.set_tour_page(0); slint::platform::update_timers_and_animations();
+    tours.borrow_mut().clear(); let (bx, by) = ((acts[&1].0 + acts[&1].1) / 2, (acts[&1].2 + acts[&1].3) / 2); tap(bx as f32, by as f32);
+    assert!(tours.borrow().is_empty(), "BACK is not offered on the first page");
+    ui.set_tour_page(-1); slint::platform::update_timers_and_animations();
+    tours.borrow_mut().clear(); keys.borrow_mut().clear();
+    println!("Launcher FIND and tour passed: 30 letters + 4 keys, FIND/TOUR/sections and the tour buttons all >= 36 px, card blocks the launcher");
+}
+
 
 fn verify_play_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
     use slint::{LogicalPosition,platform::{WindowEvent,PointerEventButton}};
@@ -566,7 +727,9 @@ fn verify_play_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
     ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(70.,52.),button:PointerEventButton::Left});
     assert_eq!(*functions.borrow(),vec![1],"on-screen layer control uses F2 action");
     ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(58.,if modern{365.}else{275.}),button:PointerEventButton::Left});
-    assert!(ui.get_live_stick_x()>0.5,"on-screen stick responds");
+    assert_eq!(ui.get_live_stick_x(),0.,"touching the stick does not make it jump (it is relative to where the finger lands)");
+    ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(78.,if modern{365.}else{275.})});
+    assert!(ui.get_live_stick_x()>0.5,"on-screen stick responds to a drag");
     ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(58.,if modern{365.}else{275.}),button:PointerEventButton::Left});
     assert_eq!(ui.get_live_stick_x(),0.,"on-screen stick releases");
     let before_menu=ui.get_r1_presses();
@@ -658,7 +821,7 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     ui.set_map_tabs(strings(vec!["Drift","Pulse"])); ui.set_map_tab_sel(0);
     let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,focus:false,ins:i,outs:o,sub:sub.into(),route:"".into(),route_kind:0,hl_in:0,hl_out:0,dim:false,mods:0};
     // A cable as the shell sends it: the curve ends, and what flows (mode 1 stream / 2 note pulses / 0 idle).
-    let mc=|path:&str,kind:i32,label:&str,mid:(f32,f32),link:i32,e:[f32;4],mode:i32,phase:f32,glow:f32,dim:bool| MapCable{path:path.into(),kind,label:label.into(),mx:mid.0,my:mid.1,link,ax:e[0],ay:e[1],bx:e[2],by:e[3],hdx:((e[2]-e[0]).abs()*0.5).max(40.),len:(e[2]-e[0]).abs()*1.05+(e[3]-e[1]).abs(),mode,phase,dir:1.,dots:4,e1:-1.,e2:-1.,e3:-1.,glow,dim,faded:false,handle:true,n:1,hfocus:false};
+    let mc=|path:&str,kind:i32,label:&str,mid:(f32,f32),link:i32,e:[f32;4],mode:i32,phase:f32,glow:f32,dim:bool| MapCable{path:path.into(),kind,label:label.into(),mx:mid.0,my:mid.1,link,ax:e[0],ay:e[1],bx:e[2],by:e[3],hdx:((e[2]-e[0]).abs()*0.5).max(40.),cy1:e[1],cy2:e[3],len:(e[2]-e[0]).abs()*1.05+(e[3]-e[1]).abs(),mode,phase,dir:1.,dots:4,e1:-1.,e2:-1.,e3:-1.,glow,dim,faded:false,handle:true,n:1,hfocus:false};
     ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Marbles",30.,30.,false,4,7,"SEQUENCER"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());
     ui.set_map_cables(Rc::new(slint::VecModel::from(vec![
         mc("M 180.0 138.0 C 230.0 138.0 230.0 128.0 280.0 128.0",2,"X1",(230.,133.),0,[180.,138.,280.,128.],1,0.3,1.,false),
@@ -1181,6 +1344,11 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     let bus = Arc::new(AudioBus::new());
     let src = bus.register("Plaits");
     *src.lock().unwrap() = vec![0.2; 512];
+    // An instrument with two dials, so the CLIP view has a device to show (Plaits: it has a launcher picture).
+    let inst_slot = notes.declare_instrument("plaits", "Plaits").expect("an instrument slot");
+    notes.publish_settings(inst_slot, vec![app::Setting { label: "Cutoff".into(), value: "20%".into() }, app::Setting { label: "Resonance".into(), value: "50%".into() }, app::Setting { label: "Engine".into(), value: "Saw".into() }]);
+    notes.publish_setting_shapes(inst_slot, vec![app::RowShape::Slider(0.2), app::RowShape::Slider(0.5), app::RowShape::Plain]);
+    let notes_h = Arc::clone(&notes);
     let app = apps::studio::StudioApp::new(Arc::clone(&clock), notes, Arc::new(ModBus::new()), Arc::clone(&bus), Arc::new(MixerBus::new()), Arc::new(studio_link::StudioLink::new()));
     let app = Rc::new(RefCell::new(app));
     let mut proc = app.borrow_mut().audio_processor().unwrap();
@@ -1207,6 +1375,7 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
         st.p.tracks[4].send_b = 0.3;
         st.p.tracks[3].pan = -0.5;
         st.p.quant = Quant::None;
+        st.set_clip_device(0, 0, Some("Plaits".into()));
         st.sync_all();
         st.launch(0, 0);
         st.launch(4, 0);
@@ -1313,7 +1482,7 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     assert_eq!(app.borrow().ui_state().view, View::Clip);
     run(2, &mut proc); refresh(ui);
     let (top, b0) = { let a = app.borrow(); (a.ui_state().top_pitch, a.ui_state().roll_beat) };
-    let at = |beat: f64, pitch: u8| (46.0 + ((beat - b0) * 70.0) as f32, 62.0 + (top - pitch) as f32 * 24.0 + 12.0);
+    let at = |beat: f64, pitch: u8| (46.0 + ((beat - b0) * 70.0) as f32, 86.0 + (top - pitch) as f32 * 20.0 + 10.0);
     let has = |start: f64, key: u8| app.borrow().studio().p.clip(0, 0).and_then(|c| c.as_midi()).is_some_and(|m| m.note_at(start, key).is_some());
     let (x1, y1) = at(1.1, top);
     assert!(!has(1.0, top));
@@ -1362,6 +1531,64 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     assert!((start - 8.0).abs() < 1e-6, "the clip was dragged two bars on, to bar 3: {start}");
     run(2, &mut proc); refresh(ui);
     save(window, directory, "studio-arrange", 800, 480);
+
+    // 5. The CLIP pages with real pointer events: DEVICE dials, then the AUTO breakpoint editor, then the velocity lane.
+    use apps::studio::ui::{ClipPage, A as SA};
+    app.borrow_mut().studio_mut().sel = (0, 0);
+    tap(1.0 * 58.0 + 28.0, 17.0);
+    assert_eq!(app.borrow().ui_state().view, View::Clip);
+    run(2, &mut proc); refresh(ui);
+    let tab = |i: usize| tap(336.0 + i as f32 * 90.0 + 43.0, 56.0);
+    tab(1);
+    assert_eq!(app.borrow().ui_state().clip_page(true), ClipPage::Device, "the DEVICE tab opens the device page");
+    run(2, &mut proc); refresh(ui);
+    save(window, directory, "studio-clip-device", 800, 480);
+    notes_h.take_setting_edits(inst_slot);
+    let (a, b) = px(174.0 + 292.0 * 0.9, 138.0); mv(a, b); down(a, b);
+    let (a, b) = px(174.0 + 292.0 * 0.95, 138.0); mv(a, b); up(a, b);
+    run(4, &mut proc);
+    let edits = notes_h.take_setting_edits(inst_slot);
+    assert!(!edits.is_empty() && edits.iter().all(|e| e.0 == 0 && e.1 > 0), "dragging the Cutoff slider sends clicks to the instrument: {edits:?}");
+    // LANE opens that dial in the editor.
+    tap(587.0, 138.0);
+    assert_eq!(app.borrow().ui_state().clip_page(true), ClipPage::Auto);
+    assert_eq!(app.borrow().studio().auto_id.label(), "Cutoff");
+    run(2, &mut proc); refresh(ui);
+    let canvas = |beat: f32, f: f32| (34.0 + beat / 8.0 * 570.0, 120.0 + 140.0 - 8.0 - f * 124.0);
+    let lane_pts = || app.borrow().studio().p.clip(0, 0).and_then(|c| c.lane_id(&apps::studio::model::LaneId::device("Cutoff"))).map(|l| l.points.clone()).unwrap_or_default();
+    let (cx, cy) = canvas(2.0, 0.7);
+    tap(cx, cy);
+    let (cx2, cy2) = canvas(5.0, 0.2);
+    tap(cx2, cy2);
+    assert_eq!(lane_pts().len(), 2, "two taps on the canvas make two points");
+    // Drag the first point up and later in time.
+    let (a, b) = px(cx, cy); mv(a, b); down(a, b);
+    for k in 1..=8 { let (nx, ny) = canvas(2.0 + k as f32 * 0.25, 0.7 + k as f32 * 0.03); let (a, b) = px(nx, ny); mv(a, b); }
+    let (nx, ny) = canvas(4.0, 0.94); let (a, b) = px(nx, ny); up(a, b);
+    let pts = lane_pts();
+    assert_eq!(pts.len(), 2, "a drag moves a point, it does not add one: {pts:?}");
+    assert!((pts[0].0 - 4.0).abs() < 0.3 && pts[0].1 > 0.85, "the point followed the pointer: {pts:?}");
+    run(2, &mut proc); refresh(ui);
+    save(window, directory, "studio-clip-auto", 800, 480);
+    // A tap on the second point deletes it; a preset fills the lane again.
+    tap(cx2, cy2);
+    assert_eq!(lane_pts().len(), 1, "a tap on a point deletes it");
+    tap(4.0 + 300.0 + 48.0, 282.0);
+    assert!(lane_pts().len() > 4, "the SINE preset fills the lane: {}", lane_pts().len());
+    run(2, &mut proc); refresh(ui);
+    save(window, directory, "studio-clip-auto-sine", 800, 480);
+    // The velocity lane: dragging the first note's bar down lowers its velocity.
+    tab(0);
+    assert_eq!(app.borrow().ui_state().clip_page(true), ClipPage::Edit);
+    run(2, &mut proc); refresh(ui);
+    let v0 = app.borrow().studio().p.clip(0, 0).and_then(|c| c.as_midi()).map(|m| m.notes[0].vel).unwrap();
+    let (a, b) = px(46.0, 262.0); mv(a, b); down(a, b);
+    let (a, b) = px(46.0, 294.0); mv(a, b); up(a, b);
+    let v1 = app.borrow().studio().p.clip(0, 0).and_then(|c| c.as_midi()).map(|m| m.notes[0].vel).unwrap();
+    assert!(v1 < v0 && v1 < 20, "the velocity bar follows the pointer down: {v0} -> {v1}");
+    run(2, &mut proc); refresh(ui);
+    save(window, directory, "studio-clip-velocity", 800, 480);
+    let _ = SA::Undo;
 }
 
 /// The Patch map's whole workflow with REAL pointer events, the real shell loop (`map_frame`) and real
@@ -1464,8 +1691,12 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     // Tap Marbles' row.
     let row_y = |top: f32, j: usize| panel_y + top + 38. * j as f32 + 18.;
     let j = filtered.iter().position(|r| r == "Marbles").unwrap();
-    assert!(j < 6, "Marbles is near the top of its category");
-    tap(off.0 + 300., row_y(82., j));
+    if j < 6 { tap(off.0 + 300., row_y(82., j)); } else {
+        // Marbles is below the first page of its category (more apps are installed in it now): focus its row, which scrolls
+        // it into view at the bottom of the list, then tap the lowest row that answers.
+        m.borrow_mut().palette.as_mut().expect("the palette is open").focus = j; let _ = frame();
+        for yy in (82..=360).rev().step_by(3) { tap(off.0 + 300., panel_y + yy as f32); if m.borrow().palette.is_none() { break; } }
+    }
     assert!(m.borrow().palette.is_none() && m.borrow().book.patches[0].has("Marbles"), "tapping an app puts it on the map and closes the palette");
     assert_eq!(m.borrow().sel.as_deref(), Some("Marbles"), "and selects it, ready to wire");
     // The rest, through the palette's ALL chip (each app is found by name in the list's first rows, else by its own category).
@@ -1734,14 +1965,40 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     up(lx, ly); frame(); frame();
     assert!(m.borrow().book.patches[0].mods_into(dial).is_empty(), "holding the line unplugged its cable");
     assert!(m.borrow().status.starts_with("Unplugged"), "and says so: {:?}", m.borrow().status);
+    // The page lazily loads the app, so it shows Plaits's real settings: Harmonics is not one of them, and once nothing drives
+    // it the dial folds into "+ OTHER INPUTS" (open it to see the quiet row).
+    m.borrow_mut().other_open = true; frame(); frame();
     assert!(!harm().linked && harm().source.is_empty(), "a dial nothing drives any more stays on the page as a quiet row");
     let h = harm();
-    assert!(h.col == 5 && h.source.is_empty() && !h.linked, "the unpatched setting is a row with no source chip");
+    assert!((h.col == 5 || h.col == 1) && h.source.is_empty() && !h.linked, "the unpatched dial is a row with no source chip");
     // Tapping its port starts the connect flow (pick a source), the same one the map uses.
     let (hx, hy) = line("HARMONICS");
     tap(hx, hy);
     assert!(!m.borrow().choices.is_empty() && m.borrow().choices_title.contains("HARMONICS"), "a free dial offers sources: {:?}", m.borrow().choices_title);
     m.borrow_mut().choices.clear(); m.borrow_mut().choices_title.clear(); frame();
+    // --- NO DEAD ENDS: every line of the box answers a tap (a menu with rows, or a status that says why not), the menu can be
+    // cancelled, and the page is where it was after.
+    {
+        let rows = { let mm = m.borrow(); patch_map::zoom_rows("Plaits", &mm.ports["Plaits"], &mm.book.patches[0]) };
+        for (i, r) in rows.iter().enumerate() {
+            { let mut mm = m.borrow_mut(); mm.status.clear(); mm.pending.push(MapEvent::Row(i)); }
+            frame(); frame();
+            { let mm = m.borrow();
+              assert!(!mm.choices.is_empty() || !mm.status.is_empty(), "line {} ({:?}, input {}) answers a tap", r.label, r.kind as i32, r.input);
+              assert!(mm.choices.iter().all(|(l, _)| !l.trim().is_empty()), "no blank menu rows on {}", r.label);
+              assert!(mm.choices_title.is_empty() == mm.choices.is_empty(), "{}: a menu has both a title and rows, or neither ({:?}, {})", r.label, mm.choices_title, mm.choices.len()); }
+            { let mut mm = m.borrow_mut(); mm.pending.push(MapEvent::Cancel); }
+            frame();
+            assert!(m.borrow().choices.is_empty() && m.borrow().zoom.as_deref() == Some("Plaits"), "{}: cancel closes the menu and stays on the page", r.label);
+            // Hold on a line with nothing plugged says so (a plugged line would be unplugged, which the later tests need).
+            if r.links.is_empty() {
+                { let mut mm = m.borrow_mut(); mm.status.clear(); mm.pending.push(MapEvent::RowHold(i)); }
+                frame();
+                assert!(m.borrow().status.contains("nothing plugged"), "hold on {} with nothing in it says so: {:?}", r.label, m.borrow().status);
+            }
+        }
+        m.borrow_mut().status.clear(); frame();
+    }
     // D-pad: up/down walk the focusable lines (labels skipped), SELECT edits the routing chip, R1/L1 the box after/before.
     let f0 = m.borrow().frow;
     frame_nav(MapNav { dy: 1, ..idle });
@@ -1958,7 +2215,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         // A wire with ONE link has the same handle and list.
         {
             let mut mm = m.borrow_mut(); let mut ap = apps.borrow_mut();
-            plug(&mut mm, 0, patch::Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 }, &roles, &mut ap[..], &wiring);
+            plug(&mut mm, 0, patch::Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 }, &roles, &mut ap[..], &wiring);
         }
         frame(); frame();
         assert_eq!(pair_links("Plaits", "Clouds"), 1, "an audio cable Plaits > Clouds (status {:?})", m.borrow().status);
@@ -2590,7 +2847,7 @@ fn verify_detail_scroll(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dir
     let mut first_param = None;
     let mut v: Vec<MapRow> = Vec::new();
     for (vi, sl) in page.slots.iter().enumerate() {
-        let col = match sl.item { patch_map::PageItem::Head(_) | patch_map::PageItem::Group(_) => 6, patch_map::PageItem::Param(_) => 5, patch_map::PageItem::Other => 3, patch_map::PageItem::Row(i) => if !rows[i].input { 2 } else { 0 } };
+        let col = match sl.item { patch_map::PageItem::Head(_) | patch_map::PageItem::Group(_) => 6, patch_map::PageItem::OutMore => 3, patch_map::PageItem::Param(_) => 5, patch_map::PageItem::Other => 3, patch_map::PageItem::Row(i) => if !rows[i].input { 2 } else { 0 } };
         let mut row = MapRow { kind: 1, input: false, label: "".into(), value: "".into(), linked: false, focus: false, sub: false, col, y: sl.y, h: sl.h, source: "".into(), level: 0.0, wave: "".into(), wstyle: 0, wdim: false, unit: "".into(), shape: 0, frac: 0.0, eff: 0.0, count: 0, text: "".into() };
         match sl.item {
             patch_map::PageItem::Head(k) => row.label = ["OUTPUTS", "INPUTS", "PARAMETERS"][k as usize].into(),
@@ -2640,6 +2897,28 @@ fn verify_detail_scroll(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dir
     let list_top = list_top + 0.0;
     // The line under a window y at the current scroll.
     let line_y = |vi: usize, dy: f32| list_top + ui.get_map_zoom_scroll_l() + page.slots[vi].y + dy;
+    // --- OPEN APP: a 36 px pill in the header, outside the scrolling list, answers a tap wherever the page is scrolled.
+    {
+        let opened = Rc::new(RefCell::new(0u32));
+        { let o = Rc::clone(&opened); ui.on_map_open_app(move || *o.borrow_mut() += 1); }
+        let hit = |x: f32, y: f32| { let b = *opened.borrow(); mv(x, y); down(x, y); up(x, y); draw(); *opened.borrow() > b };
+        // Find the pill by probing the header band (the panel's place in the window is not assumed).
+        let mut at = None;
+        'find: for y in (0..70).step_by(3) { for x in (100..800).step_by(6) { if hit(x as f32, y as f32) { at = Some((x as f32, y as f32)); break 'find; } } }
+        let (px, py) = at.expect("OPEN APP is in the header");
+        let (mut top, mut bot) = (py, py);
+        while top > 0.0 && hit(px, top - 1.) { top -= 1.; }
+        while bot < 120.0 && hit(px, bot + 1.) { bot += 1.; }
+        assert!(bot - top + 1. >= 35.0, "OPEN APP is a touch target of at least 36 px tall ({top}..{bot})");
+        for (scroll, tag) in [(0.0f32, "at the top"), (-120.0, "scrolled down")] {
+            ui.set_map_zoom_scroll_l(scroll); draw();
+            assert!(hit(px, (top + bot) / 2.), "OPEN APP answers a tap {tag}");
+            assert!(hit(px, top + 2.) && hit(px, bot - 2.), "and near both edges {tag}");
+        }
+        ui.set_map_zoom_scroll_l(0.0); draw();
+        assert!(log.borrow().iter().all(|e| !matches!(e, E::Tap(_) | E::Hold(_) | E::Pick(_))), "the pill is not a list line: {:?}", log.borrow());
+        clear();
+    }
     // --- WHEEL scrolls the one page; it stops at both ends.
     let (wx, wy) = (60.0f32, list_top + 80.);
     for _ in 0..3 { ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(wx, wy), delta_x: 0., delta_y: -40. }); draw(); }
@@ -2670,6 +2949,12 @@ fn verify_detail_scroll(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dir
     assert!(!sl.iter().any(|e| matches!(e, E::Tap(_) | E::Hold(_))), "a slider drag is not a chip tap or hold: {sl:?}");
     assert!(slid_to.borrow().windows(2).all(|w| w[1] >= w[0] - 1e-3) && *slid_to.borrow().last().unwrap() > 0.4, "the value follows the finger: {:?}", slid_to.borrow());
     assert_eq!(ui.get_map_zoom_scroll_l(), s0, "a sideways drag does not scroll the page");
+    {
+        // NO JUMP: the value starts from the one the slider showed (the drag is relative to the touch, not absolute).
+        let v0 = slint::Model::row_data(&ui.get_map_zoom_rows(), first_param).map_or(0.0, |r| r.frac);
+        let first = slid_to.borrow()[0];
+        assert!((first - v0).abs() < 0.15, "the first slide stays near the shown value ({v0}), not under the finger: {first}");
+    }
     // --- A VERTICAL DRAG that starts on a slider scrolls the page and slides nothing.
     let s1 = ui.get_map_zoom_scroll_l();
     clear(); mv(300., sy); down(300., sy); for k in 1..=12 { mv(300., sy - k as f32 * 10.); draw(); } up(300., sy - 120.); draw(); settle();
@@ -2796,4 +3081,407 @@ fn verify_page_stills(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     }
     let _ = std::fs::remove_dir_all(patch::saves_dir());
     println!("Detail page stills passed: Plaits, ADSR, Pam's Workout with live modulation");
+}
+
+/// The menu-tree walker. EVERY installed app is put on one patch and its page is walked through the real shell loop:
+/// each line is tapped, each menu that opens is walked down (the first three non-destructive choices of each, at most
+/// three levels deep), the MORE and LINK menus are opened, and a seeded D-pad storm (deterministic: the same moves in
+/// every run) is thrown at the page. It asserts, for every app: no panic; a tapped line answers with a menu or a status
+/// (no dead end); a menu has a title and rows or neither, and no blank row; CANCEL closes a menu and stays on the
+/// page; and BACK always gets out (cancels reach the map in a bounded number of presses). Bounded by `MAX_ROWS`,
+/// `MAX_PICKS` and `MAX_DEPTH`; destructive choices (REMOVE, DELETE, DUPLICATE, OPEN) are skipped by the walk and
+/// covered by `verify_map_workflow` and `verify_map_copies`.
+fn verify_menu_walk(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, _directory: &str) {
+    const MAX_ROWS: usize = 40;
+    const MAX_PICKS: usize = 3;
+    const MAX_DEPTH: usize = 3;
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(true); ui.set_play_view(5);
+    ui.set_map_zoom_title("".into()); ui.set_map_choices_title("".into()); ui.set_map_choices(Rc::new(slint::VecModel::<slint::SharedString>::default()).into());
+    ui.set_map_palette_open(false); ui.set_map_bus_open(false);
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    let modbus = Arc::new(ModBus::new());
+    let audio = Arc::new(AudioBus::new());
+    let mixer = Arc::new(MixerBus::new());
+    let notes = Arc::new(note_bus::NoteBus::new());
+    let registry = Registry::new(registry::standard_context(
+        Arc::new(AtomicF32::new(1000.0)), Arc::new(audio_devices::AudioDeviceState::new("Offline preview".into())),
+        Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::clone(&audio),
+        Arc::new(AtomicF32::new(1.0)), Arc::clone(&mixer), Arc::new(apps::prism::PrismCcTargets::new()),
+        Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(midi_map::MidiMap::new()),
+        Arc::new(theme::ThemeColor::new(theme::ACCENT_DEFAULT_HUE, theme::ACCENT_DEFAULT_SAT, theme::ACCENT_DEFAULT_VAL)),
+        Arc::new(theme::ThemeColor::new(theme::BG_DEFAULT_HUE, theme::BG_DEFAULT_SAT, theme::BG_DEFAULT_VAL)),
+        Arc::clone(&notes),
+    ));
+    let apps = RefCell::new(registry.build(&manifests));
+    let map_roles = RefCell::new(rig::Roles::new(manifests.clone()));
+    let wiring = rig::Wiring { notes: Arc::clone(&notes), audio: Arc::clone(&audio), mixer: Arc::clone(&mixer), modbus: Arc::clone(&modbus) };
+    let _ = std::fs::remove_dir_all(patch::saves_dir());
+    let m = Rc::new(RefCell::new(MapUi::new()));
+    wire_map(ui, &m);
+    let idle = MapNav { dx: 0, dy: 0, press: false, cancel: false, l1: false, r1: false, fit: false };
+    let frame_nav = |nav: MapNav| {
+        slint::platform::update_timers_and_animations();
+        let (mut open_app, mut leave) = (None, false);
+        { let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut(); map_frame(ui, &mut mm, &mut map_roles.borrow_mut(), &mut a, None, &wiring, &mut open_app, &mut leave, nav); }
+    };
+    let draw = || { window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); }); };
+    frame_nav(idle); frame_nav(idle);
+    let names: Vec<String> = apps.borrow().iter().map(|(n, _)| n.clone()).collect();
+    assert!(names.len() > 60, "the walk covers the whole registry ({} apps)", names.len());
+    for name in &names { let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut(); add_app_to_map(&mut mm, 0, name, &mut a, &wiring); }
+    frame_nav(idle);
+    let send = |e: MapEvent| { m.borrow_mut().pending.push(e); frame_nav(idle); frame_nav(idle); };
+    // The invariants of any state the page can be in.
+    let sane = |what: &str| {
+        let mm = m.borrow();
+        assert!(mm.choices_title.is_empty() == mm.choices.is_empty(), "{what}: a menu has a title and rows, or neither ({:?}, {} rows)", mm.choices_title, mm.choices.len());
+        assert!(mm.choices.iter().all(|(l, _)| !l.trim().is_empty()), "{what}: no blank menu rows");
+    };
+    let close_menus = |what: &str| {
+        for _ in 0..(MAX_DEPTH + 2) { if m.borrow().choices.is_empty() && m.borrow().choices_title.is_empty() { break; } send(MapEvent::Cancel); }
+        assert!(m.borrow().choices.is_empty() && m.borrow().choices_title.is_empty(), "{what}: CANCEL closes the menu");
+    };
+    let destructive = |l: &str| { let l = l.to_uppercase(); ["REMOVE", "DELETE", "DUPLICATE", "OPEN", "UNPLUG ALL"].iter().any(|w| l.starts_with(w)) };
+    struct Walk<'a> { m: &'a Rc<RefCell<MapUi>>, send: &'a dyn Fn(MapEvent), sane: &'a dyn Fn(&str), close: &'a dyn Fn(&str), destructive: &'a dyn Fn(&str) -> bool, menus: std::cell::Cell<usize>, picks: std::cell::Cell<usize> }
+    impl Walk<'_> {
+        /// Opens the menu reached by row `row` (None = the F2 MORE menu) and the choices `path`.
+        fn replay(&self, row: Option<usize>, path: &[usize]) {
+            match row { Some(i) => (self.send)(MapEvent::Row(i)), None => (self.send)(MapEvent::F(0)) }
+            for &c in path { (self.send)(MapEvent::Choice(c)); }
+        }
+        fn dfs(&self, name: &str, what: &str, row: Option<usize>, path: &mut Vec<usize>) {
+            let labels: Vec<String> = self.m.borrow().choices.iter().map(|c| c.0.clone()).collect();
+            self.menus.set(self.menus.get() + 1);
+            (self.sane)(what);
+            (self.close)(what);
+            assert!(self.m.borrow().zoom.as_deref() == Some(name), "{what}: cancel stays on the page of {name}");
+            if path.len() >= MAX_DEPTH { return; }
+            let picks: Vec<usize> = (0..labels.len()).filter(|&j| !(self.destructive)(&labels[j])).take(MAX_PICKS).collect();
+            for j in picks {
+                self.replay(row, path);
+                if self.m.borrow().choices.len() != labels.len() { return; } // the menu changed under the walk (a cable made earlier): stop this branch
+                (self.send)(MapEvent::Choice(j));
+                self.picks.set(self.picks.get() + 1);
+                (self.sane)(&format!("{what} > {}", labels[j]));
+                if !self.m.borrow().choices.is_empty() {
+                    path.push(j);
+                    self.dfs(name, &format!("{what} > {}", labels[j]), row, path);
+                    path.pop();
+                } else {
+                    // The pick was done: it answered with a status or a change, not with silence, and the page is still there.
+                    assert!(self.m.borrow().zoom.as_deref() == Some(name) || self.m.borrow().zoom.is_none(), "{what} > {}: still on the map", labels[j]);
+                }
+                (self.close)(what);
+            }
+        }
+    }
+    let walk = Walk { m: &m, send: &send, sane: &sane, close: &close_menus, destructive: &destructive, menus: Default::default(), picks: Default::default() };
+    let t0 = std::time::Instant::now();
+    let (mut rows_tapped, mut storms) = (0usize, 0usize);
+    for (ai, name) in names.iter().enumerate() {
+        if !m.borrow().book.patches[0].has(name) { let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut(); add_app_to_map(&mut mm, 0, name, &mut a, &wiring); }
+        open_detail(&mut m.borrow_mut(), name);
+        frame_nav(idle); frame_nav(idle); frame_nav(idle); draw();
+        assert_eq!(m.borrow().zoom.as_deref(), Some(name.as_str()), "{name}: its page opens");
+        let rows_now = || { let mm = m.borrow(); mm.ports.get(name).map(|p| patch_map::zoom_rows(name, p, &mm.book.patches[0])).unwrap_or_default() };
+        // Every line answers a tap, and the menu behind it is walked. The rows are read again for each line: a cable made by
+        // an earlier pick changes them (and a row number past the last one is REMOVE).
+        for i in 0..rows_now().len().min(MAX_ROWS) {
+            let rows = rows_now();
+            let Some(r) = rows.get(i) else { break };
+            let what = format!("{name} / {}", r.label);
+            { let mut mm = m.borrow_mut(); mm.status.clear(); }
+            send(MapEvent::Row(i));
+            rows_tapped += 1;
+            { let mm = m.borrow();
+              assert!(!mm.choices.is_empty() || !mm.status.is_empty() || mm.kb.is_some(), "{what} (kind {}, input {}) answers a tap: no menu and no status", r.kind as i32, r.input); }
+            if m.borrow().choices.is_empty() { sane(&what); continue; }
+            walk.dfs(name, &what, Some(i), &mut Vec::new());
+            // The walk may have made or broken cables; the row list is rebuilt on the next frame.
+            if m.borrow().zoom.as_deref() != Some(name.as_str()) { open_detail(&mut m.borrow_mut(), name); frame_nav(idle); }
+        }
+        // MORE (F2) and LINK (F3) menus.
+        close_menus(&format!("{name} / before MORE"));
+        send(MapEvent::F(0));
+        { let mm = m.borrow(); assert!(!mm.choices.is_empty() && mm.choices_title.contains("MORE"), "{name}: F2 opens MORE (zoom {:?}, menu {:?}, status {:?}, keyboard {}, palette {}, bus {}, wire menu {})", mm.zoom, mm.choices_title, mm.status, mm.kb.is_some(), mm.palette.is_some(), mm.bus.is_some(), mm.wire_menu.is_some()); }
+        walk.dfs(name, &format!("{name} / MORE"), None, &mut Vec::new());
+        send(MapEvent::F(1));
+        if m.borrow().bus.is_some() { send(MapEvent::Close); }
+        if m.borrow().zoom.as_deref() != Some(name.as_str()) { open_detail(&mut m.borrow_mut(), name); frame_nav(idle); }
+        // A deterministic storm of D-pad moves (never L1 / R1, which leave for the next box).
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64 ^ (ai as u64 + 1).wrapping_mul(0xD1B5_4A32_D192_ED03);
+        let mut next = || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed >> 16) as u32 };
+        for _ in 0..48 {
+            let r = next() % 10;
+            let nav = match r { 0 | 1 => MapNav { dy: 1, ..idle }, 2 => MapNav { dy: -1, ..idle }, 3 => MapNav { dx: 1, ..idle }, 4 => MapNav { dx: -1, ..idle }, 5 | 6 => MapNav { press: true, ..idle }, 7 => MapNav { cancel: true, ..idle }, _ => idle };
+            frame_nav(nav);
+            sane(&format!("{name} / storm"));
+        }
+        storms += 1;
+        // BACK always gets out: bounded presses reach the bare map, whatever the storm left open.
+        let mut out = false;
+        for _ in 0..(MAX_DEPTH + 6) {
+            { let mm = m.borrow(); if mm.zoom.is_none() && mm.choices.is_empty() && mm.palette.is_none() && mm.bus.is_none() && mm.kb.is_none() && mm.wire_menu.is_none() { out = true; break; } }
+            frame_nav(MapNav { cancel: true, ..idle });
+            send(MapEvent::Back);
+        }
+        assert!(out, "{name}: BACK / cancel did not reach the map (zoom {:?}, menu {:?}, palette {}, bus {}, keyboard {})", m.borrow().zoom, m.borrow().choices_title, m.borrow().palette.is_some(), m.borrow().bus.is_some(), m.borrow().kb.is_some());
+    }
+    println!("menu walk: {} apps, {rows_tapped} lines tapped, {} menus opened, {} choices picked, {storms} storms, {:.1}s", names.len(), walk.menus.get(), walk.picks.get(), t0.elapsed().as_secs_f32());
+    ui.set_map_zoom_title("".into());
+}
+
+/// A Slint-level POINTER walk of every app's list screen (the full-width menu the shell draws for an app): real presses
+/// and releases on the real `LiveHomeScreen`, handed to the app the way the live loop hands them (`RowTouch`).
+/// For every app: each row is tapped (reaching it through the page strip when it is on another page), dragged sideways,
+/// the F bar is tapped (HOME leaves and re-enters, RUN toggles), and after every touch the list must still exist
+/// (no dead end) with a selection that exists. The hit regions are measured by probing the screen, and every one
+/// (row, group header, page segment, F button) must be at least 36 px tall. Apps with their own full-screen pictures
+/// are walked on their list only; their pictures have their own checks. `PORTAMAX_RENDER_APP=a,b` narrows it.
+fn verify_app_pointer_walk(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, _directory: &str) {
+    use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    const MIN_TARGET: i32 = 36;
+    const WINDOW: usize = 5;
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_play_view(0); ui.set_pc_active(false);
+    ui.set_map_zoom_title("".into()); ui.set_active_kind(0);
+    let touches: Rc<RefCell<Vec<(i32, i32)>>> = Rc::new(RefCell::new(Vec::new()));
+    let slid: Rc<RefCell<Vec<(i32, f32)>>> = Rc::new(RefCell::new(Vec::new()));
+    let pages: Rc<RefCell<Vec<i32>>> = Rc::new(RefCell::new(Vec::new()));
+    let fs: Rc<RefCell<Vec<i32>>> = Rc::new(RefCell::new(Vec::new()));
+    { let l = Rc::clone(&touches); ui.on_parameter_touched(move |r, d| l.borrow_mut().push((r, d))); }
+    { let l = Rc::clone(&slid); ui.on_menu_slid(move |r, f| l.borrow_mut().push((r, f))); }
+    { let l = Rc::clone(&pages); ui.on_menu_page_picked(move |n| l.borrow_mut().push(n)); }
+    { let l = Rc::clone(&fs); ui.on_f_clicked(move |i| l.borrow_mut().push(i)); }
+    let draw = || { slint::platform::update_timers_and_animations(); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); }); };
+    let ev = |e: WindowEvent| ui.window().dispatch_event(e);
+    let tap = |x: f32, y: f32| {
+        ev(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+        ev(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    };
+    let drag = |x0: f32, x1: f32, y: f32| {
+        ev(WindowEvent::PointerPressed { position: LogicalPosition::new(x0, y), button: PointerEventButton::Left });
+        let steps = 6;
+        for k in 1..=steps { ev(WindowEvent::PointerMoved { position: LogicalPosition::new(x0 + (x1 - x0) * k as f32 / steps as f32, y) }); }
+        ev(WindowEvent::PointerReleased { position: LogicalPosition::new(x1, y), button: PointerEventButton::Left });
+    };
+    thread_local! { static FRAME_EXTRA: std::cell::Cell<(i32, i32)> = const { std::cell::Cell::new((0, 0)) }; }
+    let frame_extra = &FRAME_EXTRA;
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    let (registry, _) = instrument_preview::isolated_registry();
+    let only = std::env::var("PORTAMAX_RENDER_APP").ok();
+    let mut bad: Vec<String> = Vec::new();
+    let (mut apps_walked, mut taps) = (0usize, 0usize);
+    let mut bar_checked = false;
+    let mut own_screen: Vec<String> = Vec::new();
+    let mut list_changed: Vec<String> = Vec::new();
+    for m in &manifests {
+        if m.id.starts_with("oc") { continue; } // the firmware slot is process-wide; oc has its own touch check
+        if let Some(o) = &only { if !o.split(',').any(|n| n == m.id || n == m.name) { continue; } }
+        let id = m.id.clone();
+        let mut app = registry.build(std::slice::from_ref(m)).pop().unwrap().1;
+        if m.id != "settings" && m.id != "controller" { app.on_enter(); }
+        for _ in 0..3 { app.tick(&Input::default()); }
+        // The list screen of a play-kit app is behind R1 (MENU); every other app ignores it.
+        app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
+        ui.set_active_app_name(m.name.as_str().into());
+        // One frame as the live loop makes it: the touch (if any) reaches the app, then the window of rows is shown.
+        let mut frame = |app: &mut Box<dyn app::App>, touch: Option<paramlist::RowTouch>| -> (usize, usize, usize) {
+            let mut input = Input::default();
+            frame_extra.with(|e| { let (s, k) = e.get(); input.navigation_steps += s; input.knob2 += k; e.set((0, 0)); });
+            if let Some(t) = touch {
+                input.navigation_steps += t.steps_from(app.slint_selected());
+                if t.delta != paramlist::TOUCH_SELECT { input.knob2 += t.delta; input.knob1_press |= t.activate; }
+            }
+            app.tick(&input);
+            app.background_tick();
+            let (rows, selected, above, below, top, total) = menu_window(app.as_mut(), true, WINDOW);
+            let shapes = app.slint_row_shapes();
+            if std::env::var("PORTAMAX_WALK_DEBUG").as_deref() == Ok(id.as_str()) { eprintln!("walk {id}: top {top} sel {selected} rows {:?} shapes {:?}", &rows[..rows.len().min(3)], &shapes[top.min(shapes.len())..(top + 3).min(shapes.len())]); }
+            let (kinds, levels, counts) = app::shape_models(&shapes, top, rows.len());
+            ui.set_row_names(Rc::new(slint::VecModel::from(rows.iter().map(|r| slint::SharedString::from(r.0.as_str())).collect::<Vec<_>>())).into());
+            ui.set_row_values(Rc::new(slint::VecModel::from(rows.iter().map(|r| slint::SharedString::from(r.1.as_str())).collect::<Vec<_>>())).into());
+            ui.set_row_is_group(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.2).collect::<Vec<_>>())).into());
+            ui.set_row_levels(Rc::new(slint::VecModel::from(levels)).into());
+            ui.set_row_kinds(Rc::new(slint::VecModel::from(kinds)).into());
+            ui.set_row_counts(Rc::new(slint::VecModel::from(counts)).into());
+            ui.set_selected_row(selected as i32); ui.set_more_above(above); ui.set_more_below(below);
+            ui.set_menu_top(top as i32); ui.set_menu_total(total as i32); ui.set_menu_visible(WINDOW as i32);
+            ui.set_hint_text(app.hint().into());
+            ui.set_transport_action(app.transport_action().unwrap_or("").into());
+            ui.set_grid_mode_label(app.grid_mode_label().unwrap_or("").into());
+            ui.set_pad_lock_available(app.supports_pad_lock());
+            draw();
+            (top, total, rows.len())
+        };
+        let r = catch_unwind(AssertUnwindSafe(|| {
+            let mut bad: Vec<String> = Vec::new();
+            let mut taps = 0usize;
+            let (mut top, total, _) = frame(&mut app, None);
+            if total == 0 { return (bad, taps); }
+            // PORTAMAX_WALK_STILLS=dir keeps a still of every page the walk reaches (as the shell shows it, before any probing touch).
+            let still = |page: usize| { if let Ok(d) = std::env::var("PORTAMAX_WALK_STILLS") { let _ = std::fs::create_dir_all(&d); draw_and_save(window, &d, &format!("walk-{id}-p{page:02}")); } };
+            still(1);
+            // Measure the hit regions by probing a column of the screen: which row answers at each y.
+            let probe_rows = |touches: &Rc<RefCell<Vec<(i32, i32)>>>| -> Vec<(i32, i32, i32)> {
+                let mut spans: Vec<(i32, i32, i32)> = Vec::new(); // (row, first y, last y)
+                for y in (40..430).step_by(2) {
+                    touches.borrow_mut().clear(); slid.borrow_mut().clear();
+                    tap(300.0, y as f32);
+                    // The selected slider row answers a tap with a fraction, any other row with a pick.
+                    let hit = touches.borrow().last().map(|t| t.0).or_else(|| slid.borrow().last().map(|t| t.0));
+                    if let Some(r) = hit {
+                        match spans.iter_mut().find(|s| s.0 == r) { Some(s) => s.2 = y, None => spans.push((r, y, y)) }
+                    }
+                }
+                spans
+            };
+            let check_spans = |what: &str, spans: &[(i32, i32, i32)], bad: &mut Vec<String>| {
+                for (r, a, b) in spans {
+                    if *r >= 0 && b - a + 2 < MIN_TARGET { bad.push(format!("{id}: {what}: row {r} is {} px tall (min {MIN_TARGET})", b - a + 2)); }
+                }
+            };
+            let spans = probe_rows(&touches);
+            if spans.is_empty() { bad.push(format!("{id}: no row answers a tap on the list screen")); return (bad, taps); }
+            check_spans("hit target", &spans, &mut bad);
+            // The page strip: which x answers which page, and how tall it is.
+            let strip_y = |pages: &Rc<RefCell<Vec<i32>>>| -> Option<(i32, i32)> {
+                let (mut first, mut last) = (None, None);
+                for y in (30..90).step_by(2) {
+                    pages.borrow_mut().clear();
+                    tap(60.0, y as f32);
+                    if !pages.borrow().is_empty() { first.get_or_insert(y); last = Some(y); }
+                }
+                first.zip(last)
+            };
+            let strip = strip_y(&pages);
+            if strip.is_none() && std::env::var("PORTAMAX_WALK_DEBUG").is_ok() {
+                for y in (30..90).step_by(6) {
+                    let mut seen = Vec::new();
+                    for x in (10..790).step_by(40) {
+                        pages.borrow_mut().clear(); touches.borrow_mut().clear(); slid.borrow_mut().clear(); fs.borrow_mut().clear();
+                        tap(x as f32, y as f32);
+                        seen.push((x, pages.borrow().clone(), touches.borrow().clone(), slid.borrow().len(), fs.borrow().clone()));
+                    }
+                    eprintln!("walk {id} strip debug y={y}: {:?}", seen.iter().filter(|s| !s.1.is_empty() || !s.2.is_empty() || s.3 > 0 || !s.4.is_empty()).collect::<Vec<_>>());
+                }
+                eprintln!("walk {id}: menu_total {} visible {} top {}", ui.get_menu_total(), ui.get_menu_visible(), ui.get_menu_top());
+            }
+            match strip {
+                None => bad.push(format!("{id}: the page strip does not answer a tap ({total} rows, {} hit spans {:?})", spans.len(), spans)),
+                Some((a, b)) => if b - a + 2 < MIN_TARGET { bad.push(format!("{id}: page strip is {} px tall (min {MIN_TARGET})", b - a + 2)); }
+            }
+            let page_x = |n: usize, y: f32, pages: &Rc<RefCell<Vec<i32>>>| -> Option<f32> {
+                let (mut a, mut b) = (None, None);
+                for x in (0..800).step_by(2) {
+                    pages.borrow_mut().clear();
+                    tap(x as f32, y);
+                    if pages.borrow().last() == Some(&(n as i32)) { a.get_or_insert(x); b = Some(x); }
+                }
+                a.zip(b).map(|(a, b)| (a + b) as f32 / 2.0)
+            };
+            let row_y = |local: usize, touches: &Rc<RefCell<Vec<(i32, i32)>>>| -> Option<f32> {
+                let spans = probe_rows(touches);
+                spans.iter().find(|s| s.0 == local as i32).map(|s| (s.1 + s.2) as f32 / 2.0)
+            };
+            for r in 0..total.min(24) {
+                // Reach the page the row is on through the strip, as a finger does.
+                if r / WINDOW != top / WINDOW {
+                    let Some((a, b)) = strip else { break };
+                    pages.borrow_mut().clear();
+                    let Some(x) = page_x(r / WINDOW, ((a + b) / 2) as f32, &pages) else { bad.push(format!("{id}: page {} has no segment on the strip", r / WINDOW + 1)); break };
+                    pages.borrow_mut().clear(); tap(x, ((a + b) / 2) as f32); taps += 1;
+                    let Some(&n) = pages.borrow().last() else { bad.push(format!("{id}: a tap on page {} of the strip is not answered", r / WINDOW + 1)); break };
+                    let sel = (n.max(0) as usize * WINDOW) as i32;
+                    let (t, _, _) = frame(&mut app, Some(paramlist::RowTouch::select(sel)));
+                    top = t;
+                    if top / WINDOW != r / WINDOW {
+                        // The app did not move its selection to the page: the generic list is not its screen (own-screen apps).
+                        own_screen.push(id.clone());
+                        break;
+                    }
+                }
+                if r % WINDOW == 0 && r > 0 { still(r / WINDOW + 1); }
+                let local = r - top;
+                let Some(y) = row_y(local, &touches) else { bad.push(format!("{id}: row {r} (window row {local}) cannot be touched")); continue };
+                touches.borrow_mut().clear(); slid.borrow_mut().clear();
+                tap(300.0, y); taps += 1;
+                let (touch, fraction) = (touches.borrow().last().copied(), slid.borrow().last().copied());
+                if touch.is_none() && fraction.is_none() { bad.push(format!("{id}: a tap on row {r} is not answered")); continue; }
+                if let Some((row, delta)) = touch { let (t, _, _) = frame(&mut app, Some(paramlist::RowTouch::on_screen(top as i32, row, delta))); top = t; }
+                if let Some((row, f)) = fraction {
+                    // A tap on a selected slider: the shell nudges the app until its fraction is where the finger is.
+                    let abs = top as i32 + row;
+                    let mut ctl = paramlist::SlideCtl::new(f);
+                    for _ in 0..80 {
+                        let Some(cur) = app.slint_row_shapes().get(abs.max(0) as usize).and_then(|sh| sh.fraction()) else { break };
+                        let Some(steps) = ctl.step(cur) else { break };
+                        frame_extra.with(|e| e.set((abs - app.slint_selected() as i32, steps)));
+                        let (t, _, _) = frame(&mut app, None);
+                        top = t;
+                    }
+                }
+                let (t, total_now, shown) = frame(&mut app, None);
+                top = t;
+                if shown == 0 || total_now == 0 { bad.push(format!("{id}: the list is empty after a tap on row {r} (a dead end)")); break; }
+                // A tap that opened a folder or a sub-list changed the rows: the walk of this list ends there (the new list is
+                // the app's own, reached from the drag and F-bar checks below).
+                if total_now != total { list_changed.push(id.clone()); break; }
+                if app.slint_selected() >= app.slint_rows().len() { bad.push(format!("{id}: selection {} past {} rows after a tap on row {r}", app.slint_selected(), app.slint_rows().len())); }
+                // A sideways drag on the same row edits it (when it is a value row), a drag on a slider reports its fraction.
+                let local = (app.slint_selected()).saturating_sub(top);
+                if let Some(y) = row_y(local.min(WINDOW - 1), &touches) {
+                    for (x0, x1) in [(200.0, 300.0), (400.0, 250.0)] {
+                        touches.borrow_mut().clear(); slid.borrow_mut().clear();
+                        drag(x0, x1, y); taps += 1;
+                        let ts: Vec<(i32, i32)> = touches.borrow().clone();
+                        let mut t_in = None;
+                        for (row, delta) in ts { t_in = Some(paramlist::RowTouch::merge(t_in, paramlist::RowTouch::on_screen(top as i32, row, delta))); }
+                        let (t, total_now, shown) = frame(&mut app, t_in);
+                        top = t;
+                        if shown == 0 || total_now == 0 { bad.push(format!("{id}: the list is empty after a drag on row {r} (a dead end)")); break; }
+                    }
+                }
+            }
+            // The F bar: HOME leaves (and the app comes back), RUN toggles, the buttons are all reachable.
+            fs.borrow_mut().clear();
+            let bar_y: Vec<i32> = (420..480).step_by(2).filter(|y| { fs.borrow_mut().clear(); tap(100.0, *y as f32); !fs.borrow().is_empty() }).collect();
+            if bar_y.is_empty() { bad.push(format!("{id}: the F bar does not answer")); }
+            else if bar_y.last().unwrap() - bar_y[0] + 2 < MIN_TARGET { bad.push(format!("{id}: F bar is {} px tall (min {MIN_TARGET})", bar_y.last().unwrap() - bar_y[0] + 2)); }
+            let yb = if bar_y.is_empty() { 456.0 } else { (bar_y[0] + bar_y[bar_y.len() - 1]) as f32 / 2.0 };
+            for (k, x) in [100.0f32, 300.0, 500.0, 700.0].iter().enumerate() {
+                fs.borrow_mut().clear(); tap(*x, yb); taps += 1;
+                // F2 (pad mode / MIDI ARM) and F3 (RUN) are lit only when the app has that to do; a dim key is silent by design.
+                let enabled = match k { 1 => app.grid_mode_label().is_some() || app.supports_pad_lock(), 2 => app.transport_action().is_some_and(|t| !t.is_empty()), _ => true };
+                if !enabled { if !fs.borrow().is_empty() { bad.push(format!("{id}: the dim F{} answered a tap", k + 1)); } continue; }
+                if fs.borrow().last() != Some(&(k as i32)) { bad.push(format!("{id}: F{} did not answer a tap (got {:?})", k + 1, fs.borrow())); continue; }
+                match k {
+                    0 => { app.on_exit(); app.on_enter(); }
+                    2 => { if app.running().is_some() { app.toggle_running(); } }
+                    _ => {}
+                }
+                let (_, total_now, shown) = frame(&mut app, None);
+                if total_now == 0 || shown == 0 { bad.push(format!("{id}: the list is empty after F{} (a dead end)", k + 1)); }
+            }
+            app.on_exit();
+            (bad, taps)
+        }));
+        match r {
+            Ok((b, t)) => { bad.extend(b); taps += t; }
+            Err(e) => {
+                let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+                bad.push(format!("{id}: PANIC in the pointer walk: {msg}"));
+            }
+        }
+        apps_walked += 1;
+        bar_checked = true;
+    }
+    let _ = bar_checked;
+    bad.sort(); bad.dedup();
+    assert!(bad.is_empty(), "app pointer walk: {} findings:\n{}", bad.len(), bad.join("\n"));
+    own_screen.sort(); own_screen.dedup(); list_changed.sort(); list_changed.dedup();
+    println!("App pointer walk: the page strip does not move the selection (own-screen apps, walked on rows only): {own_screen:?}; a tap changed the list (folders and sub-lists): {list_changed:?}");
+    println!("App pointer walk passed: {apps_walked} apps, {taps} taps and drags on the list, page strip and F bar; every target >= {MIN_TARGET} px");
 }

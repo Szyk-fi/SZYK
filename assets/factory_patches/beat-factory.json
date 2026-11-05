@@ -228,6 +228,21 @@
           "label": "B Pot 4",
           "value": "50%",
           "norm": 0.5
+        },
+        {
+          "label": "Firmware",
+          "value": "Stock",
+          "norm": 0.0
+        },
+        {
+          "label": "A DMC Function",
+          "value": "Bass drum",
+          "norm": 0.12
+        },
+        {
+          "label": "B DMC Function",
+          "value": "Envelope",
+          "norm": 0.0
         }
       ]
     },

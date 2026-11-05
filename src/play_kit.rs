@@ -147,7 +147,7 @@ pub fn settings_of(host: &dyn PlayHost) -> Vec<super::Setting> {
 /// instrument published (`kit_route_shapes`); anything else reads from its text.
 pub fn shapes_of(host: &dyn PlayHost, rows: &[(String, String, bool)]) -> Vec<super::RowShape> {
     let labels: Vec<String> = (0..host.kit_control_count()).map(|i| host.kit_label(i)).collect();
-    let routed = host.kit_route_shapes();
+    let routed: Vec<(String, super::RowShape)> = host.kit_route_shapes().into_iter().filter(|(l, _)| rows.iter().any(|r| r.0 == *l)).collect();
     let mut next_routed = 0usize;
     rows.iter()
         .map(|(label, value, group)| {

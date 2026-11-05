@@ -135,6 +135,12 @@ pub fn printed(i: usize) -> String {
     buf.iter().take_while(|c| **c != 0).map(|c| *c as u8 as char).collect::<String>().trim().to_string()
 }
 
+/// `printed` for the menu: the module's two-character display says "OF" where a screen row has room for "OFF".
+fn shown(i: usize) -> String {
+    let p = printed(i);
+    if p == "OF" { "OFF".into() } else { p }
+}
+
 /// The menu of the current layout (setting indices).
 pub fn menu() -> Vec<usize> {
     let mut out = [0 as c_int; 64];
@@ -236,7 +242,7 @@ impl Module for Yarns {
         };
         let mut rows: Vec<(String, String)> = vec![("Plays".into(), self.route.label())];
         rows.extend(self.route.settings().into_iter().map(|s| (format!("  {}", s.label), s.value)));
-        rows.extend(names.into_iter().map(|(i, n)| (n, printed(i))));
+        rows.extend(names.into_iter().map(|(i, n)| (n, shown(i))));
         let on = |b: c_int| if b != 0 { "ON" } else { "OFF" };
         let (run, latch, rec) = unsafe { (yarns_running(), yarns_latched(), yarns_recording()) };
         rows.push((ACTIONS[0].into(), if run != 0 { "RUNNING" } else { "STOPPED" }.into()));

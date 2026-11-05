@@ -475,6 +475,14 @@ impl WarpsApp {
         self.algorithm_slot().0 == VOCODER_IDX
     }
 
+    /// The row shapes, with the carrier oscillator's waveform as three segments (its names depend on the category).
+    fn with_picks(&self, rows: &[(String, String, bool)]) -> Vec<crate::app::RowShape> {
+        let mut shapes = crate::app::play_kit::shapes_of(self, rows);
+        let names: &'static [&'static str] = if self.osc_category_vocoder() { &OSC_WAVEFORM_NAMES_VOCODER } else { &OSC_WAVEFORM_NAMES_XMOD };
+        crate::app::place_picks(&mut shapes, rows, &[crate::app::Range::pick("Osc Waveform", names)]);
+        shapes
+    }
+
     fn osc_waveform_name(&self) -> &'static str {
         let idx = self.params.osc_waveform.load(Ordering::Relaxed) as usize % 3;
         if self.osc_category_vocoder() {
@@ -1064,11 +1072,11 @@ impl App for WarpsApp {
     }
 
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
-        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+        self.with_picks(&self.slint_rows())
     }
     fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
         let rows: Vec<(String, String, bool)> = self.instrument_settings().into_iter().map(|x| (x.label, x.value, false)).collect();
-        crate::app::play_kit::shapes_of(self, &rows)
+        self.with_picks(&rows)
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.display_rows()

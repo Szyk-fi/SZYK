@@ -1125,6 +1125,9 @@ pub struct Chop {
     pending_erase: Option<usize>,
     held_targets: [Option<usize>; BANK_PADS],
     touch: Option<Touch>,
+    /// Where a grabbed marker sat relative to the finger when it was grabbed (a fraction of the source): the marker keeps
+    /// that offset while it follows the finger, so a touch near a marker never makes it jump to the finger. 0 for a new marker.
+    grab_dx: f32,
     // Retire clips on the UI thread after the engine drops its cached Arc.
     retired_loops: Vec<Arc<Vec<f32>>>,
 }
@@ -1228,6 +1231,7 @@ impl Chop {
             pending_erase: None,
             held_targets: [None; BANK_PADS],
             touch: None,
+            grab_dx: 0.0,
             retired_loops: Vec::new(),
         };
         c.connect();
@@ -1372,10 +1376,12 @@ impl Chop {
         let tolerance = (n as f32 / self.wave_zoom * 10. / 720.).max(1.);
         if let Some(i) = self.markers.iter().enumerate().min_by_key(|(_,m)|m.abs_diff(frame))
             .filter(|(_,m)| m.abs_diff(frame) as f32 <= tolerance).map(|(i,_)|i) {
+            self.grab_dx = self.markers[i] as f32 / n as f32 - fraction;
             self.pad=i; self.touch=Some(Touch::Marker(i));
         } else if self.markers.len()<PADS && frame>1 && frame<n.saturating_sub(2) {
             self.markers.push(frame);self.markers.sort_unstable();
             self.pad=self.markers.iter().position(|m|*m==frame).unwrap();
+            self.grab_dx = 0.0;
             self.touch=Some(Touch::Marker(self.pad));
         }
     }
@@ -1933,7 +1939,7 @@ impl Chop {
                                 .saturating_sub(2);
                             if lo <= hi {
                                 self.markers[i] =
-                                    (((x - 334.) / 294.).clamp(0., 1.) * data.len() as f32).round()
+                                    ((((x - 334.) / 294.).clamp(0., 1.) + self.grab_dx).clamp(0., 1.) * data.len() as f32).round()
                                         as usize;
                                 self.markers[i] = self.markers[i].clamp(lo, hi);
                             }
@@ -2024,12 +2030,14 @@ impl Chop {
                 })
                 .map(|(i, _)| i)
             {
+                self.grab_dx = self.markers[i] as f32 / n as f32 - ((x - 334.) / 294.).clamp(0., 1.);
                 self.pad = i;
                 self.touch = Some(Touch::Marker(i));
             } else if self.markers.len() < PADS && frame > 1 && frame < n.saturating_sub(2) {
                 self.markers.push(frame);
                 self.markers.sort_unstable();
                 self.pad = self.markers.iter().position(|&m| m == frame).unwrap();
+                self.grab_dx = 0.0;
                 self.touch = Some(Touch::Marker(self.pad));
             }
             return;

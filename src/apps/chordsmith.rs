@@ -677,6 +677,7 @@ impl App for Chordsmith {
             Row::Mode => RowShape::choice(self.minor as usize, 2),
             Row::Type => RowShape::choice(self.latch, TYPE_NAMES.len()),
             Row::Key => RowShape::choice(self.key as usize % 12, 12),
+            Row::Sound => RowShape::choice(self.s.tone.load(Ordering::Relaxed) % TONES.len(), TONES.len()),
             _ => RowShape::from_text(&self.value(*r), false),
         }).collect();
         crate::app::place_route_shapes(&mut shapes, &self.slint_rows(), &self.route.labelled_shapes());

@@ -13,12 +13,12 @@
 //! the first sample at or after the bar line.
 
 use super::fx::{Delay, Reverb};
-use super::model::{AudioData, AutoParam, Note, MAX_NOTES, SCENES, TRACKS};
+use super::model::{lane_eval, AudioData, AutoParam, Curve, Note, MAX_NOTES, SCENES, TRACKS};
 use super::queue::Spsc;
 use crate::clock::Snap;
-use crate::note_bus::{NoteInbox, NoteOut, NoteView};
+use crate::note_bus::{NoteInbox, NoteOut, NoteView, MAX_INSTRUMENTS};
 use crate::util::AtomicF32;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Most frames one `block` call renders; the processor chunks bigger buffers.
@@ -41,18 +41,54 @@ pub enum Body {
     Audio { data: Arc<AudioData>, start_f: f64, end_f: f64, gain: f32, reverse: bool, warp: bool },
 }
 
+/// "This clip has no instrument of its own": its notes go where the track's go.
+pub const NO_ROUTE: usize = usize::MAX - 2;
+/// Most instrument-dial lanes one clip plays back at a time.
+pub const MAX_DEV: usize = 8;
+
+/// One automation lane as the audio thread reads it.
+pub struct LaneRt {
+    pub param: AutoParam,
+    pub pts: Box<[(f64, f32)]>,
+    pub curves: Box<[Curve]>,
+}
+
+static SERIAL: AtomicU64 = AtomicU64::new(1);
+
 /// A clip as the audio thread sees it: immutable, shared by `Arc`.
 pub struct ClipRt {
     pub body: Body,
     pub len: f64,
     pub looping: bool,
-    pub auto: Box<[(AutoParam, Box<[(f64, f32)]>)]>,
+    pub auto: Box<[LaneRt]>,
+    /// The note-bus instrument slot this clip plays into instead of its track's (`NO_ROUTE` = the track's). The UI
+    /// thread keeps it current when instruments come and go; the audio thread only loads it.
+    pub route: AtomicUsize,
+    /// Names this clip's build for the UI: the engine publishes it with the dial lanes' values.
+    pub serial: u64,
 }
 
 impl ClipRt {
+    /// A clip with no automation and no instrument of its own.
+    pub fn plain(body: Body, len: f64, looping: bool) -> ClipRt {
+        ClipRt { body, len, looping, auto: Box::new([]), route: AtomicUsize::new(NO_ROUTE), serial: SERIAL.fetch_add(1, Ordering::Relaxed) }
+    }
+    /// The labels of the clip's instrument-dial lanes in the order the engine publishes them (`Link::dev_val`).
+    pub fn dev_labels(c: &super::model::Clip) -> Vec<String> {
+        c.auto.iter().filter(|l| !l.points.is_empty() && l.param == AutoParam::Dev).take(MAX_DEV).map(|l| l.dev.clone()).collect()
+    }
     pub fn from_clip(c: &super::model::Clip) -> Option<Arc<ClipRt>> {
         use super::model::ContentSer;
-        let auto: Box<[(AutoParam, Box<[(f64, f32)]>)]> = c.auto.iter().filter(|l| !l.points.is_empty()).map(|l| (l.param, l.points.clone().into_boxed_slice())).collect();
+        let auto: Box<[LaneRt]> = c
+            .auto
+            .iter()
+            .filter(|l| !l.points.is_empty())
+            .map(|l| {
+                let mut curves = l.curves.clone();
+                curves.resize(l.points.len(), Curve::Linear);
+                LaneRt { param: l.param, pts: l.points.clone().into_boxed_slice(), curves: curves.into_boxed_slice() }
+            })
+            .collect();
         let body = match &c.content {
             ContentSer::Midi(m) => Body::Midi { notes: m.notes.clone().into_boxed_slice(), loop_start: m.loop_start },
             ContentSer::Audio(a) => {
@@ -70,7 +106,9 @@ impl ClipRt {
         if len <= 0.0 {
             return None;
         }
-        Some(Arc::new(ClipRt { body, len, looping: c.looping, auto }))
+        let mut rt = ClipRt::plain(body, len, c.looping);
+        rt.auto = auto;
+        Some(Arc::new(rt))
     }
 }
 
@@ -174,6 +212,10 @@ pub struct Link {
     /// Effective (automation-applied) volume, pan, send A, send B per track.
     pub live: [[AtomicF32; 4]; TRACKS],
     pub modv: [AtomicF32; 4],
+    /// The playing clip's instrument-dial lanes right now, per track (0..1), and which build of the clip they
+    /// belong to (`ClipRt::serial`, 0 = nothing is playing a dial lane).
+    pub dev_val: [[AtomicF32; MAX_DEV]; TRACKS],
+    pub dev_serial: [AtomicU64; TRACKS],
     pub rec_notes: [AtomicU32; TRACKS],
     pub counting_in: AtomicBool,
     pub lost: AtomicU32,
@@ -196,6 +238,8 @@ impl Link {
             ret_peak: std::array::from_fn(|_| AtomicF32::new(0.0)),
             live: std::array::from_fn(|_| std::array::from_fn(|_| AtomicF32::new(0.0))),
             modv: std::array::from_fn(|_| AtomicF32::new(0.0)),
+            dev_val: std::array::from_fn(|_| std::array::from_fn(|_| AtomicF32::new(0.0))),
+            dev_serial: std::array::from_fn(|_| AtomicU64::new(0)),
             rec_notes: std::array::from_fn(|_| AtomicU32::new(0)),
             counting_in: AtomicBool::new(false),
             lost: AtomicU32::new(0),
@@ -273,7 +317,10 @@ struct Ts {
     midi_in: Option<Arc<NoteInbox>>,
     view: NoteView,
     out: NoteOut,
-    active: [(u8, f64); 32],
+    /// Where a clip with an instrument of its own plays.
+    over: OverOut,
+    /// Sounding notes: key, the beat they end, and where they were sent (`NO_ROUTE` = the track's output).
+    active: [(u8, f64, usize); 32],
     n_act: usize,
     arr: Option<Arc<[ArrRt]>>,
     arr_mode: bool,
@@ -283,9 +330,58 @@ struct Ts {
     peak: f32,
 }
 
+/// Notes straight into one instrument's inbox, for a clip that plays into an instrument of its own. Holds are
+/// counted per key so every note-on is matched by a note-off, and a change of instrument lets go first.
+struct OverOut {
+    inboxes: Arc<Vec<NoteInbox>>,
+    slot: usize,
+    held: [u8; 128],
+}
+
+impl OverOut {
+    fn new(inboxes: Arc<Vec<NoteInbox>>) -> OverOut {
+        OverOut { inboxes, slot: NO_ROUTE, held: [0; 128] }
+    }
+    fn on(&mut self, slot: usize, key: u8, vel: u8) {
+        if slot != self.slot {
+            self.all_off();
+            self.slot = slot;
+        }
+        if let Some(i) = self.inboxes.get(slot) {
+            i.note_on(key, vel);
+            let h = &mut self.held[key as usize & 127];
+            *h = h.saturating_add(1);
+        }
+    }
+    fn off(&mut self, key: u8) {
+        let h = &mut self.held[key as usize & 127];
+        if *h > 0 {
+            if let Some(i) = self.inboxes.get(self.slot) {
+                i.note_off(key);
+            }
+            *h -= 1;
+        }
+    }
+    fn all_off(&mut self) {
+        for k in 0..128 {
+            while self.held[k] > 0 {
+                if let Some(i) = self.inboxes.get(self.slot) {
+                    i.note_off(k as u8);
+                }
+                self.held[k] -= 1;
+            }
+        }
+    }
+}
+
 impl Ts {
-    fn new(out: NoteOut) -> Ts {
+    fn all_off(&mut self) {
+        self.out.all_off();
+        self.over.all_off();
+    }
+    fn new(out: NoteOut, inboxes: Arc<Vec<NoteInbox>>) -> Ts {
         Ts {
+            over: OverOut::new(inboxes),
             p: TrackRt::default(),
             g: [0.85, 0.0, 0.0, 0.0],
             init: false,
@@ -297,7 +393,7 @@ impl Ts {
             midi_in: None,
             view: NoteView::default(),
             out,
-            active: [(0, 0.0); 32],
+            active: [(0, 0.0, NO_ROUTE); 32],
             n_act: 0,
             arr: None,
             arr_mode: false,
@@ -342,8 +438,13 @@ fn boundary(beat: f64, grid: f64) -> f64 {
 impl Engine {
     /// `outs` are the per-track note outputs (one per track; extra are ignored).
     pub fn new(link: Arc<Link>, outs: Vec<NoteOut>) -> Engine {
+        Engine::with_inboxes(link, outs, Arc::new(Vec::new()))
+    }
+
+    /// As `new`, with the note bus's instrument inboxes, which a clip with an instrument of its own plays into.
+    pub fn with_inboxes(link: Arc<Link>, outs: Vec<NoteOut>, inboxes: Arc<Vec<NoteInbox>>) -> Engine {
         let mut outs = outs.into_iter();
-        let ts = (0..TRACKS).map(|_| Ts::new(outs.next().unwrap_or_else(NoteOut::detached))).collect();
+        let ts = (0..TRACKS).map(|_| Ts::new(outs.next().unwrap_or_else(NoteOut::detached), Arc::clone(&inboxes))).collect();
         Engine {
             link,
             ts,
@@ -626,7 +727,7 @@ impl Engine {
     fn notes_off(&mut self, t: usize) {
         let ts = &mut self.ts[t];
         ts.n_act = 0;
-        ts.out.all_off();
+        ts.all_off();
     }
 
     fn stop_voice(&mut self, t: usize, beat: f64) {
@@ -776,7 +877,7 @@ impl Engine {
                     ts.voice.fpos = 0.0;
                     ts.voice.emitted_to = beat;
                     ts.n_act = 0;
-                    ts.out.all_off();
+                    ts.all_off();
                 }
                 ts.voice.shift = shift;
                 ts.voice.slot = -2;
@@ -786,7 +887,7 @@ impl Engine {
                 if let Some(old) = ts.voice.clip.take() {
                     let _ = self.link.evt.push(Evt::Retire(Retired::Clip(old))).map_err(|e| std::mem::forget(e));
                     ts.n_act = 0;
-                    ts.out.all_off();
+                    ts.all_off();
                 }
                 ts.voice.slot = -1;
                 self.link.playing[t].store(-1, Ordering::Relaxed);
@@ -838,7 +939,7 @@ impl Engine {
                         }
                     }
                     ts.n_act = 0;
-                    ts.out.all_off();
+                    ts.all_off();
                 }
             }
             self.last_epoch = snap.epoch;
@@ -1087,6 +1188,8 @@ impl Engine {
     fn emit_notes(ts: &mut Ts, clip: &ClipRt, a: f64, b: f64) {
         let Body::Midi { notes, loop_start } = &clip.body else { return };
         let len = clip.len;
+        let route = clip.route.load(Ordering::Relaxed);
+        let over = route < MAX_INSTRUMENTS;
         let shift = ts.voice.shift;
         // Windows are [a, b) shifted down by a hair, so a note that lands within
         // float error of a block edge belongs to exactly one of the two blocks.
@@ -1112,8 +1215,12 @@ impl Engine {
                     }
                     let on_abs = base + rel - shift;
                     let off_abs = on_abs + n.len.min(len - rel).max(0.03125);
-                    ts.out.note_on(n.key, n.vel);
-                    ts.active[ts.n_act] = (n.key, off_abs);
+                    if over {
+                        ts.over.on(route, n.key, n.vel);
+                    } else {
+                        ts.out.note_on(n.key, n.vel);
+                    }
+                    ts.active[ts.n_act] = (n.key, off_abs, if over { route } else { NO_ROUTE });
                     ts.n_act += 1;
                 }
             }
@@ -1122,7 +1229,11 @@ impl Engine {
         let mut i = 0;
         while i < ts.n_act {
             if ts.active[i].1 <= b + 1e-9 {
-                ts.out.note_off(ts.active[i].0);
+                if ts.active[i].2 == NO_ROUTE {
+                    ts.out.note_off(ts.active[i].0);
+                } else {
+                    ts.over.off(ts.active[i].0);
+                }
                 ts.n_act -= 1;
                 ts.active[i] = ts.active[ts.n_act];
             } else {
@@ -1175,24 +1286,36 @@ impl Engine {
         let ts = &mut self.ts[t];
         // Automation of the playing clip, read once per block.
         let mut tgt = [ts.p.vol, ts.p.pan, ts.p.sa, ts.p.sb];
+        let mut serial = 0u64;
         if let Some(c) = ts.voice.clip.as_ref() {
             let ph = beat0 + ts.voice.shift;
             let ph = if c.looping { ph.rem_euclid(c.len) } else { ph.clamp(0.0, c.len) };
-            for (param, pts) in c.auto.iter() {
-                let v = Self::lane_value(pts, ph);
-                match param {
+            let mut k = 0;
+            for l in c.auto.iter() {
+                let Some(v) = lane_eval(&l.pts, &l.curves, ph) else { continue };
+                match l.param {
                     AutoParam::Vol => tgt[0] = v,
                     AutoParam::Pan => tgt[1] = v,
                     AutoParam::SendA => tgt[2] = v,
                     AutoParam::SendB => tgt[3] = v,
                     AutoParam::Mod(i) => {
-                        if let Some(m) = self.mod_hold.get_mut(*i as usize) {
+                        if let Some(m) = self.mod_hold.get_mut(i as usize) {
                             *m = v;
+                        }
+                    }
+                    AutoParam::Dev => {
+                        if k < MAX_DEV {
+                            self.link.dev_val[t][k].set(v);
+                            k += 1;
                         }
                     }
                 }
             }
+            if k > 0 {
+                serial = c.serial;
+            }
         }
+        self.link.dev_serial[t].store(serial, Ordering::Relaxed);
         for (i, v) in tgt.iter().enumerate() {
             self.link.live[t][i].set(*v);
         }
@@ -1217,19 +1340,6 @@ impl Engine {
         self.link.peak[t].set(ts.peak);
     }
 
-    fn lane_value(pts: &[(f64, f32)], beat: f64) -> f32 {
-        let Some(first) = pts.first() else { return 0.0 };
-        if beat <= first.0 {
-            return first.1;
-        }
-        let last = pts[pts.len() - 1];
-        if beat >= last.0 {
-            return last.1;
-        }
-        let i = pts.partition_point(|q| q.0 <= beat);
-        let (a, b) = (pts[i - 1], pts[i]);
-        a.1 + (b.1 - a.1) * ((beat - a.0) / (b.0 - a.0).max(1e-9)) as f32
-    }
 
     #[allow(clippy::too_many_arguments)]
     fn finish_mix(&mut self, snap: &Snap, sr: f32, frames: usize, beat0: f64, bps: f64, running: bool, bpm: f32) {

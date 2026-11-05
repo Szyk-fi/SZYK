@@ -1,0 +1,16 @@
+# Dead Man's Catch (Tim Churches' Peaks firmware, Mutated Mutables, MIT): the sources vendored at
+# vendor/alt/dmc/dpeaks (include prefix "dpeaks/", namespace renamed with -Dpeaks=dpeaks so it links beside the stock
+# Peaks). Paths here are relative to vendor/eurorack, so the DMC files are reached with ../alt/dmc.
+../alt/dmc/dpeaks/drums/bass_drum.cc
+../alt/dmc/dpeaks/drums/fm_drum.cc
+../alt/dmc/dpeaks/drums/high_hat.cc
+../alt/dmc/dpeaks/drums/snare_drum.cc
+../alt/dmc/dpeaks/modulations/lfo.cc
+../alt/dmc/dpeaks/modulations/multistage_envelope.cc
+../alt/dmc/dpeaks/number_station/bytebeats.cc
+../alt/dmc/dpeaks/number_station/number_station.cc
+../alt/dmc/dpeaks/processors.cc
+../alt/dmc/dpeaks/pulse_processor/pulse_randomizer.cc
+../alt/dmc/dpeaks/pulse_processor/pulse_shaper.cc
+../alt/dmc/dpeaks/resources.cc
+../alt/dmc/dpeaks/dstmlib/utils/random.cc

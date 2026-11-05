@@ -30,3 +30,10 @@ mod_outputs = [
     "Veils: Out 3",
     "Veils: Out 4",
 ]
+
+[port_kinds]
+"Mixer: Veils Level" = "scale"
+"Veils: Gain 1" = "scale"
+"Veils: Gain 2" = "scale"
+"Veils: Gain 3" = "scale"
+"Veils: Gain 4" = "scale"

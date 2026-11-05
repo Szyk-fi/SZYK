@@ -15,13 +15,18 @@ The PATCH tile on the home screen opens the patch map: an infinite canvas of app
 - **Drag** a box to move it. **Drag from a port** to start a cable; compatible ports glow when a box is selected.
 - **Tap or hold** a box to zoom into its page (section 3).
 - **Zoom**: bottom bar `-` / `%` / `+` / **FIT** (steps of x1.25 and x0.8), mouse wheel, or pinch. Range 25% to 250%.
-- Tapping a cable's handle opens its wire list. The Pads node starts with a default cable to dim.
+- Cables of different kinds between the same two boxes run together through one handle (a bundle): they leave their own ports and meet at the handle, whose number is every link between the pair. Tapping the handle opens its wire list. The Pads node starts with a default cable to dim.
 
 ## 3. The node page
 
 Zooming into a box shows one scrolling page with the sections **OUTPUTS**, **INPUTS**, **PARAMETERS** and **+ OTHER INPUTS (n)**.
 
-- Drag a slider to set a parameter (saved in the patch).
+- **OPEN APP** (36 px pill in the header, always on screen, it does not scroll) opens the box's own full screen; the same as MORE > OPEN FULL APP. It works for copies ("Plaits 2" opens that copy). F1 (labelled MAP while you are in the app) comes back to the node page where you left it.
+- Opening a page loads an app that has never been opened, so its real settings are listed (a dial that is not one of the app's settings and has no cable folds into **+ OTHER INPUTS**).
+- An app with several audio or notes outputs shows the first as the main line and the rest under **+ MORE OUTPUTS (n)**; open it and every audio output has its own scope and every notes output its own strip. Each of those outputs has its own cables: tap its line and choose where it goes, and the cable leaves THAT output (a cable list shows "Audio out 3"). Connecting by dragging from an app with several outputs asks which one. Old patch files have no output number and mean the first output.
+- Tap an output line: UNPLUG, SEND TO / CUT FROM THE MIXER (audio), or TO <box> for every other box that can take it (notes, modulation).
+- Drag a slider to set a parameter (saved in the patch). The drag is relative: the value starts from where the bar is and moves by how far your finger moves, so touching a slider never makes it jump, and a refresh of the page while you drag does not move the bar under your finger. A tap on a selected slider sets that value. Narrow side lists do the same (touch to set, drag to adjust).
+- A dial's fill adds the live CV to where you set it, unless the app's manifest declares the input `"scale"` in `port_kinds` (then the CV multiplies the dial: set x (1 + CV)). The gain dials of Veils, Blinds and Shades and the Mixer level of every Mutable analog module (Veils, Blinds, Shades, Kinks, Links, Ripples, Shelves, Blades, Ears) scale. A stepped pick with names (Plaits Voice Mode, Chord Type, Root note...) is drawn as segments where its app declares the items.
 - Tap a chip to re-route or open its menu: swap, unplug, add source, depth 25/50/75/100%, invert. Hold a chip to unplug.
 - A dial accepts up to 8 modulation sources.
 

@@ -487,7 +487,8 @@ impl SlicerApp {
         c.button(r(398.0, 52.0, 36.0, 34.0), "\u{25B2}", false, false, 0, Act::LibPage(-1));
         c.button(r(398.0, 90.0, 36.0, 34.0), "\u{25BC}", false, false, 0, Act::LibPage(1));
         if self.library.is_empty() {
-            c.label(r(10.0, 150.0, 384.0, 20.0), "Put audio in samples/ or on the SD card", 0, 1.0);
+            // In the first (empty) slot, not across the border between two.
+            c.label(r(10.0, 59.0, 384.0, 20.0), "Put audio in samples/ or on the SD card", 0, 1.0);
         }
         c.label(r(450.0, 30.0, 324.0, 18.0), self.clip_ref.as_ref().map_or("No clip loaded".to_string(), |c| format!("CLIP  {}", c.name)), 1, 0.0);
         c.button(r(450.0, 52.0, 324.0, 34.0), "LOAD SELECTED CLIP", false, focus == Row::ClipSel, 0, Act::LoadClip);

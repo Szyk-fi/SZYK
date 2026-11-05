@@ -1,0 +1,41 @@
+id = "retro"
+name = "Retro"
+category = "utility"
+description = "Play your own NES, SNES, Game Boy, arcade and Neo Geo games. Save states, a screen setup for each game, and the game's sound and events as patch outputs."
+audio_outputs = ["Retro"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Retro Level",
+    "Retro: Up",
+    "Retro: Down",
+    "Retro: Left",
+    "Retro: Right",
+    "Retro: A",
+    "Retro: B",
+    "Retro: Select",
+    "Retro: Start",
+    "Retro: Pause",
+    "Retro: Reset",
+    "Retro: Volume",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Retro: Level",
+    "Retro: Sound Trig",
+    "Retro: Luma",
+    "Retro: Buttons",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Retro: Up" = "gate"
+"Retro: Down" = "gate"
+"Retro: Left" = "gate"
+"Retro: Right" = "gate"
+"Retro: A" = "gate"
+"Retro: B" = "gate"
+"Retro: Select" = "gate"
+"Retro: Start" = "gate"
+"Retro: Pause" = "gate"
+"Retro: Reset" = "trig"
+"Retro: Sound Trig" = "trig"

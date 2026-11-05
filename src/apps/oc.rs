@@ -1363,6 +1363,24 @@ pub(crate) mod tests {
         run_until(p, 90, || false);
     }
 
+    /// Waits (real time) until the firmware thread has caught up with what the panel just did: the screen has
+    /// not changed for 150 ms, but never less than 150 ms in all and at most 4 s. A fixed wait is not enough on a
+    /// busy machine (another test run or a compile starves the firmware thread), which is what made the touch
+    /// tests flaky.
+    fn quiesce(a: &OcApp, p: &mut Box<dyn AudioProcessor>) {
+        let t0 = std::time::Instant::now();
+        let mut buf = vec![0.0f32; 480 * 2];
+        let mut last = frame_hash(a);
+        let mut since = std::time::Instant::now();
+        while t0.elapsed() < std::time::Duration::from_secs(4) {
+            p.process(&mut buf, 2, 48_000.0);
+            std::thread::sleep(std::time::Duration::from_millis(8));
+            let h = frame_hash(a);
+            if h != last { last = h; since = std::time::Instant::now(); }
+            if since.elapsed() >= std::time::Duration::from_millis(150) && t0.elapsed() >= std::time::Duration::from_millis(150) { break; }
+        }
+    }
+
     /// Holds one pad for a moment and lets go, as a finger would.
     fn tap_pad(a: &mut OcApp, p: &mut Box<dyn AudioProcessor>, pad: usize) {
         let mut grid = [false; 16];
@@ -1382,9 +1400,10 @@ pub(crate) mod tests {
     fn tap_touch(a: &mut OcApp, p: &mut Box<dyn AudioProcessor>, ix: f32, iy: f32) {
         pick(a, ix, iy);
         run_ms(p, 120);
+        quiesce(a, p);
         a.slint_pointer_pick(-1.0, -1.0);
         run_ms(p, 120);
-        run_until(p, 150, || false);
+        quiesce(a, p);
     }
 
     fn hemisphere_app() -> Option<(OcApp, Box<dyn AudioProcessor>)> {
@@ -1506,12 +1525,12 @@ pub(crate) mod tests {
         let l0 = title_hash(&a, 0);
         // Now its right third is "next", its left third "previous".
         tap_touch(&mut a, &mut p, 60.0, 4.0);
-        settle(&mut p);
+        quiesce(&a, &mut p);
         let l1 = title_hash(&a, 0);
         assert_ne!(l1, l0, "next applet");
         assert_eq!(title_hash(&a, 1), r_start, "the right side is untouched");
         tap_touch(&mut a, &mut p, 2.0, 4.0);
-        settle(&mut p);
+        quiesce(&a, &mut p);
         assert_eq!(title_hash(&a, 0), l0, "previous applet is back where it was");
         // The middle of the title finishes.
         tap_touch(&mut a, &mut p, 32.0, 4.0);
@@ -1521,7 +1540,7 @@ pub(crate) mod tests {
         assert_eq!(a.applet_select(), Some(1));
         let r0 = title_hash(&a, 1);
         tap_touch(&mut a, &mut p, 126.0, 4.0);
-        settle(&mut p);
+        quiesce(&a, &mut p);
         assert_ne!(title_hash(&a, 1), r0, "next applet on the right");
         assert_eq!(title_hash(&a, 0), l_start, "the left side is untouched");
         // The panel's own cells reach the same buttons and encoders: DOWN ends it,
@@ -1532,7 +1551,7 @@ pub(crate) mod tests {
         assert_eq!(a.applet_select(), Some(0), "the UP cell is the UP button");
         let l1 = title_hash(&a, 0);
         tap_touch(&mut a, &mut p, 40.0, 84.0);
-        settle(&mut p);
+        quiesce(&a, &mut p);
         assert_ne!(title_hash(&a, 0), l1, "the L > cell turns the left encoder");
         tap_touch(&mut a, &mut p, 80.0, 70.0);
         assert_eq!(a.applet_select(), None, "the L PUSH cell is the left encoder's button");
@@ -1579,7 +1598,7 @@ pub(crate) mod tests {
         names.insert(first.clone());
         for _ in 0..14 {
             a.tick(&Input { nav_x: 1, ..Default::default() });
-            settle(&mut p);
+            quiesce(&a, &mut p);
             assert_ne!(frame_hash(&a), menu, "the list moved");
             tap_pad(&mut a, &mut p, 3);
             names.insert(a.firmware_app());
@@ -1618,7 +1637,7 @@ pub(crate) mod tests {
         run_until(&mut p, 500, || false);
         for name in ["Automatonnetz", "Quantermain"] {
             goto_stock_app(&mut a, &mut p, name);
-            settle(&mut p);
+            quiesce(&a, &mut p);
             for pad in 0..4 {
                 let before = frame_hash(&a);
                 tap_pad(&mut a, &mut p, pad);
@@ -1628,7 +1647,7 @@ pub(crate) mod tests {
             for (label, i) in [("left encoder", Input { navigation_steps: 1, ..Default::default() }), ("right encoder", Input { nav_x: 1, ..Default::default() })] {
                 let before = frame_hash(&a);
                 a.tick(&i);
-                settle(&mut p);
+                quiesce(&a, &mut p);
                 assert_ne!(frame_hash(&a), before, "{name}: the {label} did nothing");
             }
         }

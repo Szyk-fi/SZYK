@@ -1,9 +1,10 @@
 id = "peaks"
 name = "Peaks"
 category = "utility"
-description = "The real Mutable Instruments Peaks: two processors of twelve functions: envelopes, LFOs, drums, pulse tools, bouncing ball, sequencer."
+description = "The real Mutable Instruments Peaks: two processors of twelve functions (twenty-six with the Dead Man's Catch firmware): envelopes, LFOs, drums, pulse tools, bouncing ball, sequencer."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_symbols/logo/peaks.svg"
+firmware = ["Stock", "Dead Man's Catch"]
 audio_outputs = ["Peaks"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).

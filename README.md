@@ -1,6 +1,6 @@
 # ROVE
 
-ROVE is a self-contained groovebox/instrument simulator: 63 installed
+ROVE is a self-contained groovebox/instrument simulator: <!--n:total-->94<!--/n--> installed
 apps (synths, effects, sequencers, recorders) sharing one real-time audio
 engine, one modulation bus, and one control surface (4x4 pad grid, D-pad,
 four knobs/encoders, F1-F4). It's a software simulation of a piece of
@@ -111,7 +111,9 @@ core). No ROMs, BIOS files, or copyrighted sample content ship with this
 repo — `roms/` and `saves/` are entirely gitignored, and you supply your own
 legally-owned dumps under `roms/<console>/`. See
 [docs/USER_MANUAL.md](docs/USER_MANUAL.md) for the exact folder layout each
-console expects.
+console expects. Controls, save states, per-game settings, patch ports and the
+licence of every emulator crate are in [docs/RETRO.md](docs/RETRO.md); the
+Files app also opens a `.nes`/`.sfc`/`.gb` file in Retro.
 
 **Current known limitation**: the Neo Geo core is real but incomplete — it
 needs a user-supplied BIOS dump to make any progress past boot, and even

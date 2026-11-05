@@ -208,9 +208,12 @@ pub enum AutoParam {
     SendB,
     /// One of the four modulation lanes the Studio publishes on the ModBus.
     Mod(u8),
+    /// A dial of the clip's instrument (named by `AutoLane::dev`); its values are the dial's 0..1 place on its range.
+    Dev,
 }
 
 impl AutoParam {
+    /// The lanes every clip can have; the instrument's own dials are added to these per clip.
     pub const ALL: [AutoParam; 8] = [AutoParam::Vol, AutoParam::Pan, AutoParam::SendA, AutoParam::SendB, AutoParam::Mod(0), AutoParam::Mod(1), AutoParam::Mod(2), AutoParam::Mod(3)];
     pub fn label(self) -> String {
         match self {
@@ -219,6 +222,7 @@ impl AutoParam {
             AutoParam::SendA => "SEND A".into(),
             AutoParam::SendB => "SEND B".into(),
             AutoParam::Mod(i) => format!("MOD {}", i + 1),
+            AutoParam::Dev => "DIAL".into(),
         }
     }
     /// Value range (min, max) of the parameter.
@@ -231,48 +235,391 @@ impl AutoParam {
     }
 }
 
+/// How the line runs from one breakpoint to the next.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Curve {
+    #[default]
+    Linear,
+    /// Stays at the first point's value until the next point (a step).
+    Hold,
+    /// An S-curve (smoothstep): eases out of one point and into the next.
+    Smooth,
+}
+
+impl Curve {
+    pub fn label(self) -> &'static str {
+        match self {
+            Curve::Linear => "LINEAR",
+            Curve::Hold => "HOLD",
+            Curve::Smooth => "SMOOTH",
+        }
+    }
+    pub fn next(self) -> Curve {
+        match self {
+            Curve::Linear => Curve::Hold,
+            Curve::Hold => Curve::Smooth,
+            Curve::Smooth => Curve::Linear,
+        }
+    }
+}
+
+/// Most breakpoints on one lane, and most lanes on one clip.
+pub const MAX_LANE_POINTS: usize = 1024;
+pub const MAX_LANES: usize = 32;
+/// Two breakpoints are never closer than this (beats).
+pub const MIN_GAP: f64 = 1.0 / 64.0;
+
+/// Which lane: one of the built-in parameters, or a dial of the clip's instrument by its label.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LaneId {
+    pub param: AutoParam,
+    pub dev: String,
+}
+
+impl LaneId {
+    pub fn builtin(p: AutoParam) -> LaneId {
+        LaneId { param: p, dev: String::new() }
+    }
+    pub fn device(label: &str) -> LaneId {
+        LaneId { param: AutoParam::Dev, dev: label.chars().take(48).collect() }
+    }
+    pub fn label(&self) -> String {
+        if self.param == AutoParam::Dev {
+            self.dev.clone()
+        } else {
+            self.param.label()
+        }
+    }
+    pub fn range(&self) -> (f32, f32) {
+        self.param.range()
+    }
+}
+
+/// The line through breakpoints `pts` (sorted by beat) with the shape of each segment in `curves`
+/// (`curves[i]` is the segment from point i to i+1; missing = linear), held before the first and after the last.
+/// Pure arithmetic, no allocation: the audio thread calls it.
+pub fn lane_eval(pts: &[(f64, f32)], curves: &[Curve], beat: f64) -> Option<f32> {
+    let first = pts.first()?;
+    if beat <= first.0 {
+        return Some(first.1);
+    }
+    let last = pts.last()?;
+    if beat >= last.0 {
+        return Some(last.1);
+    }
+    let i = pts.partition_point(|q| q.0 <= beat);
+    let (a, b) = (pts[i - 1], pts[i]);
+    let t = ((beat - a.0) / (b.0 - a.0).max(1e-9)) as f32;
+    Some(match curves.get(i - 1).copied().unwrap_or_default() {
+        Curve::Linear => a.1 + (b.1 - a.1) * t,
+        Curve::Hold => a.1,
+        Curve::Smooth => a.1 + (b.1 - a.1) * (t * t * (3.0 - 2.0 * t)),
+    })
+}
+
+/// Shapes a lane can be filled with in one tap.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Preset {
+    RampUp,
+    RampDown,
+    Triangle,
+    Sine,
+    Square,
+    RandomSteps,
+}
+
+impl Preset {
+    pub const ALL: [Preset; 6] = [Preset::RampUp, Preset::RampDown, Preset::Triangle, Preset::Sine, Preset::Square, Preset::RandomSteps];
+    pub fn label(self) -> &'static str {
+        match self {
+            Preset::RampUp => "RAMP UP",
+            Preset::RampDown => "RAMP DOWN",
+            Preset::Triangle => "TRIANGLE",
+            Preset::Sine => "SINE",
+            Preset::Square => "SQUARE",
+            Preset::RandomSteps => "RANDOM STEPS",
+        }
+    }
+    pub fn step(self, d: i32) -> Preset {
+        let i = Preset::ALL.iter().position(|p| *p == self).unwrap_or(0) as i32;
+        Preset::ALL[(i + d).rem_euclid(Preset::ALL.len() as i32) as usize]
+    }
+    /// The breakpoints of this shape over `len` beats, `cycles` times, between `lo` and `hi`.
+    /// `seed` only matters for the random steps (the same seed gives the same steps).
+    pub fn generate(self, len: f64, cycles: u32, lo: f32, hi: f32, seed: u64) -> (Vec<(f64, f32)>, Vec<Curve>) {
+        let cycles = cycles.clamp(1, 16);
+        let len = len.max(MIN_GAP * 4.0);
+        let p = len / cycles as f64;
+        let mid = (lo + hi) * 0.5;
+        let amp = (hi - lo) * 0.5;
+        let mut pts: Vec<(f64, f32)> = Vec::new();
+        let mut cv: Vec<Curve> = Vec::new();
+        match self {
+            Preset::RampUp | Preset::RampDown => {
+                let (a, b) = if self == Preset::RampUp { (lo, hi) } else { (hi, lo) };
+                for c in 0..cycles {
+                    let s = c as f64 * p;
+                    pts.push((s, a));
+                    cv.push(Curve::Linear);
+                    // The drop back to the start happens within one gap, so the next cycle begins cleanly.
+                    pts.push((if c + 1 == cycles { len } else { s + p - MIN_GAP }, b));
+                    cv.push(Curve::Linear);
+                }
+            }
+            Preset::Triangle => {
+                for c in 0..cycles {
+                    let s = c as f64 * p;
+                    pts.push((s, lo));
+                    cv.push(Curve::Linear);
+                    pts.push((s + p * 0.5, hi));
+                    cv.push(Curve::Linear);
+                }
+                pts.push((len, lo));
+                cv.push(Curve::Linear);
+            }
+            Preset::Sine => {
+                let n = 16;
+                for c in 0..cycles {
+                    for k in 0..n {
+                        let x = k as f64 / n as f64;
+                        pts.push((c as f64 * p + x * p, mid - amp * (x * std::f64::consts::TAU).cos() as f32));
+                        cv.push(Curve::Linear);
+                    }
+                }
+                pts.push((len, lo));
+                cv.push(Curve::Linear);
+            }
+            Preset::Square => {
+                for c in 0..cycles {
+                    let s = c as f64 * p;
+                    pts.push((s, hi));
+                    cv.push(Curve::Hold);
+                    pts.push((s + p * 0.5, lo));
+                    cv.push(Curve::Hold);
+                }
+            }
+            Preset::RandomSteps => {
+                let n = (cycles as usize * 4).min(64);
+                let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+                for k in 0..n {
+                    x ^= x << 13;
+                    x ^= x >> 7;
+                    x ^= x << 17;
+                    let r = (x >> 11) as f64 / (1u64 << 53) as f64;
+                    pts.push((len * k as f64 / n as f64, lo + (hi - lo) * r as f32));
+                    cv.push(Curve::Hold);
+                }
+            }
+        }
+        for q in pts.iter_mut() {
+            q.1 = q.1.clamp(lo.min(hi), lo.max(hi));
+        }
+        (pts, cv)
+    }
+}
+
+/// Raw control moves turned into a few breakpoints: the values are smoothed (a short moving average), then
+/// thinned with the Ramer-Douglas-Peucker rule so the line stays within `tol` (a fraction of `range`) of the
+/// smoothed move. `samples` are (beat, value) in time order. At most `max` points come back.
+pub fn thin_samples(samples: &[(f64, f32)], range: (f32, f32), tol: f32, max: usize) -> Vec<(f64, f32)> {
+    let mut s: Vec<(f64, f32)> = Vec::with_capacity(samples.len());
+    for q in samples.iter().filter(|q| q.0.is_finite() && q.1.is_finite()) {
+        match s.last_mut() {
+            Some(l) if q.0 <= l.0 + 1e-9 => l.1 = q.1,
+            _ => s.push(*q),
+        }
+    }
+    if s.len() < 3 {
+        return s;
+    }
+    // Smooth: a 5-point moving average that keeps the two ends where they were.
+    let raw: Vec<f32> = s.iter().map(|q| q.1).collect();
+    for i in 1..s.len() - 1 {
+        let (a, b) = (i.saturating_sub(2), (i + 2).min(s.len() - 1));
+        let w = &raw[a..=b];
+        s[i].1 = w.iter().sum::<f32>() / w.len() as f32;
+    }
+    let tol = tol.max(1e-6) * (range.1 - range.0).abs();
+    let mut keep = vec![false; s.len()];
+    keep[0] = true;
+    keep[s.len() - 1] = true;
+    let mut stack = vec![(0usize, s.len() - 1)];
+    while let Some((a, b)) = stack.pop() {
+        let (pa, pb) = (s[a], s[b]);
+        let mut worst = (0.0f32, a);
+        for i in a + 1..b {
+            let t = ((s[i].0 - pa.0) / (pb.0 - pa.0).max(1e-9)) as f32;
+            let d = (s[i].1 - (pa.1 + (pb.1 - pa.1) * t)).abs();
+            if d > worst.0 {
+                worst = (d, i);
+            }
+        }
+        if worst.0 > tol && worst.1 > a {
+            keep[worst.1] = true;
+            stack.push((a, worst.1));
+            stack.push((worst.1, b));
+        }
+    }
+    let mut out: Vec<(f64, f32)> = s.iter().zip(&keep).filter(|(_, k)| **k).map(|(q, _)| *q).collect();
+    // Still too many: keep the evenly spaced ones (the ends stay).
+    while out.len() > max.max(2) {
+        let step = out.len().div_ceil(max.max(2));
+        let last = *out.last().unwrap();
+        out = out.iter().step_by(step).copied().collect();
+        if out.last().map(|q| q.0) != Some(last.0) {
+            out.push(last);
+        }
+        if step == 1 {
+            break;
+        }
+    }
+    out
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AutoLane {
     pub param: AutoParam,
+    /// For `AutoParam::Dev`: the label of the instrument's dial.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub dev: String,
     /// (beat in the clip, value), sorted by beat.
     pub points: Vec<(f64, f32)>,
+    /// The shape of the segment after each point (missing in a file from before shapes existed = linear).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub curves: Vec<Curve>,
 }
 
 impl AutoLane {
-    /// The value at `beat` (linear between points, held outside them).
+    pub fn new(id: &LaneId) -> AutoLane {
+        AutoLane { param: id.param, dev: id.dev.clone(), points: Vec::new(), curves: Vec::new() }
+    }
+    pub fn id(&self) -> LaneId {
+        LaneId { param: self.param, dev: self.dev.clone() }
+    }
+    pub fn range(&self) -> (f32, f32) {
+        self.param.range()
+    }
+    /// The value at `beat` (the segment shapes, held outside the first and last point).
     pub fn value_at(&self, beat: f64) -> Option<f32> {
-        let p = &self.points;
-        let first = p.first()?;
-        if beat <= first.0 {
-            return Some(first.1);
-        }
-        let last = p.last()?;
-        if beat >= last.0 {
-            return Some(last.1);
-        }
-        let i = p.partition_point(|q| q.0 <= beat);
-        let (a, b) = (p[i - 1], p[i]);
-        let t = ((beat - a.0) / (b.0 - a.0).max(1e-9)) as f32;
-        Some(a.1 + (b.1 - a.1) * t)
+        lane_eval(&self.points, &self.curves, beat)
+    }
+    pub fn curve_at(&self, i: usize) -> Curve {
+        self.curves.get(i).copied().unwrap_or_default()
+    }
+    /// Keeps `curves` as long as `points`.
+    fn fit(&mut self) {
+        self.curves.resize(self.points.len(), Curve::Linear);
     }
     /// Removes the points from `a` to `b` beats (inclusive); returns how many went.
     pub fn cut(&mut self, a: f64, b: f64) -> usize {
         let (a, b) = (a.min(b), a.max(b));
+        self.fit();
         let before = self.points.len();
+        let mut i = 0;
+        self.curves.retain(|_| {
+            let q = self.points[i].0;
+            i += 1;
+            q < a - 1e-9 || q > b + 1e-9
+        });
         self.points.retain(|q| q.0 < a - 1e-9 || q.0 > b + 1e-9);
         before - self.points.len()
     }
     /// Records a point (replacing one within a 1/32 beat).
     pub fn record(&mut self, beat: f64, value: f32) {
+        self.fit();
         if let Some(q) = self.points.iter_mut().find(|q| (q.0 - beat).abs() < 1.0 / 32.0) {
             q.1 = value;
             return;
         }
-        if self.points.len() >= 1024 {
+        if self.points.len() >= MAX_LANE_POINTS {
             return;
         }
         let i = self.points.partition_point(|q| q.0 < beat);
         self.points.insert(i, (beat, value));
+        self.curves.insert(i, Curve::Linear);
+    }
+    /// A breakpoint at (`beat`, `value`), clamped into the clip and the parameter's range. One already within a
+    /// gap of that beat only changes its value. Returns its index, or None when the lane is full.
+    pub fn insert(&mut self, beat: f64, value: f32, len: f64) -> Option<usize> {
+        self.fit();
+        let (lo, hi) = self.range();
+        let beat = beat.clamp(0.0, len.max(0.0));
+        let value = value.clamp(lo, hi);
+        if let Some(i) = self.points.iter().position(|q| (q.0 - beat).abs() < MIN_GAP) {
+            self.points[i].1 = value;
+            return Some(i);
+        }
+        if self.points.len() >= MAX_LANE_POINTS {
+            return None;
+        }
+        let i = self.points.partition_point(|q| q.0 < beat);
+        // A new point carries on the shape of the segment it lands in.
+        let shape = if i > 0 { self.curves[i - 1] } else { Curve::Linear };
+        self.points.insert(i, (beat, value));
+        self.curves.insert(i, shape);
+        Some(i)
+    }
+    /// Takes point `i` away.
+    pub fn remove(&mut self, i: usize) -> bool {
+        self.fit();
+        if i >= self.points.len() {
+            return false;
+        }
+        self.points.remove(i);
+        self.curves.remove(i);
+        true
+    }
+    /// Moves point `i` to (`beat`, `value`) without passing its neighbours; returns where it is (always `i`).
+    pub fn move_point(&mut self, i: usize, beat: f64, value: f32, len: f64) -> usize {
+        self.fit();
+        let (lo, hi) = self.range();
+        if i >= self.points.len() {
+            return i;
+        }
+        let min = if i > 0 { self.points[i - 1].0 + MIN_GAP } else { 0.0 };
+        let max = if i + 1 < self.points.len() { self.points[i + 1].0 - MIN_GAP } else { len.max(min) };
+        self.points[i] = (beat.clamp(min, max.max(min)), value.clamp(lo, hi));
+        i
+    }
+    pub fn set_curve(&mut self, i: usize, c: Curve) -> bool {
+        self.fit();
+        match self.curves.get_mut(i) {
+            Some(x) => {
+                let ch = *x != c;
+                *x = c;
+                ch
+            }
+            None => false,
+        }
+    }
+    /// Replaces everything from `from` to `to` beats with `new` (a recorded pass), keeping the rest.
+    pub fn merge(&mut self, new: &[(f64, f32)], from: f64, to: f64) {
+        self.fit();
+        let (a, b) = (from.min(to) - 1e-9, from.max(to) + 1e-9);
+        let mut kept: Vec<(f64, f32, Curve)> = self.points.iter().zip(&self.curves).filter(|(q, _)| q.0 < a || q.0 > b).map(|(q, c)| (q.0, q.1, *c)).collect();
+        kept.extend(new.iter().map(|q| (q.0, q.1, Curve::Linear)));
+        kept.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap_or(std::cmp::Ordering::Equal));
+        kept.truncate(MAX_LANE_POINTS);
+        self.points = kept.iter().map(|q| (q.0, q.1)).collect();
+        self.curves = kept.iter().map(|q| q.2).collect();
+    }
+    /// Pulls a lane read from a file into shape: finite numbers inside the clip and the parameter's range, in
+    /// time order, no two points on one beat, at most `MAX_LANE_POINTS`, one shape per point.
+    pub fn sanitize(&mut self, len: f64) {
+        if self.param != AutoParam::Dev {
+            self.dev.clear();
+        } else {
+            self.dev = self.dev.chars().take(48).collect();
+        }
+        let (lo, hi) = self.range();
+        self.fit();
+        let top = if len.is_finite() && len > 0.0 { len } else { f64::MAX };
+        let mut v: Vec<(f64, f32, Curve)> = self.points.iter().zip(&self.curves).filter(|(q, _)| q.0.is_finite() && q.1.is_finite()).map(|(q, c)| (q.0.clamp(0.0, top), q.1.clamp(lo, hi), *c)).collect();
+        v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        v.dedup_by(|b, a| (b.0 - a.0).abs() < 1e-9);
+        v.truncate(MAX_LANE_POINTS);
+        self.points = v.iter().map(|q| (q.0, q.1)).collect();
+        self.curves = v.iter().map(|q| q.2).collect();
     }
 }
 
@@ -285,6 +632,9 @@ pub struct Clip {
     pub quant: Option<Quant>,
     #[serde(default)]
     pub auto: Vec<AutoLane>,
+    /// The instrument (a note-bus instrument name) this clip plays into instead of its track's; None follows the track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
 }
 
 /// The serialisable shape of `Content` (audio refers to its WAV by id).
@@ -296,10 +646,10 @@ pub enum ContentSer {
 
 impl Clip {
     pub fn midi(name: &str, m: MidiClip) -> Clip {
-        Clip { name: name.into(), content: ContentSer::Midi(m), looping: true, quant: None, auto: Vec::new() }
+        Clip { name: name.into(), content: ContentSer::Midi(m), looping: true, quant: None, auto: Vec::new(), device: None }
     }
     pub fn audio(name: &str, a: AudioClip) -> Clip {
-        Clip { name: name.into(), content: ContentSer::Audio(a), looping: true, quant: None, auto: Vec::new() }
+        Clip { name: name.into(), content: ContentSer::Audio(a), looping: true, quant: None, auto: Vec::new(), device: None }
     }
     pub fn len_beats(&self) -> f64 {
         match &self.content {
@@ -334,15 +684,45 @@ impl Clip {
             _ => None,
         }
     }
+    /// The built-in lane for `p` (not an instrument dial).
     pub fn lane(&self, p: AutoParam) -> Option<&AutoLane> {
-        self.auto.iter().find(|l| l.param == p)
+        self.auto.iter().find(|l| l.param == p && l.dev.is_empty())
     }
     pub fn lane_mut(&mut self, p: AutoParam) -> &mut AutoLane {
-        if let Some(i) = self.auto.iter().position(|l| l.param == p) {
+        self.lane_id_mut(&LaneId::builtin(p))
+    }
+    pub fn lane_id(&self, id: &LaneId) -> Option<&AutoLane> {
+        self.auto.iter().find(|l| l.param == id.param && l.dev == id.dev)
+    }
+    /// The lane `id`, made empty if the clip has none yet.
+    pub fn lane_id_mut(&mut self, id: &LaneId) -> &mut AutoLane {
+        if let Some(i) = self.auto.iter().position(|l| l.param == id.param && l.dev == id.dev) {
             return &mut self.auto[i];
         }
-        self.auto.push(AutoLane { param: p, points: Vec::new() });
+        self.auto.push(AutoLane::new(id));
         self.auto.last_mut().unwrap()
+    }
+    /// Drops lanes with no points (after an edit emptied them).
+    pub fn prune_lanes(&mut self) {
+        self.auto.retain(|l| !l.points.is_empty());
+    }
+    /// Pulls the clip's lanes and device name into shape (see `AutoLane::sanitize`).
+    pub fn sanitize(&mut self) {
+        let len = self.len_beats();
+        self.device = self.device.take().map(|d| d.chars().take(64).collect::<String>()).filter(|d| !d.trim().is_empty());
+        for l in &mut self.auto {
+            l.sanitize(len);
+        }
+        let mut seen: Vec<LaneId> = Vec::new();
+        self.auto.retain(|l| {
+            let id = l.id();
+            let fresh = !l.points.is_empty() && (l.param != AutoParam::Dev || !l.dev.is_empty()) && !seen.contains(&id);
+            if fresh {
+                seen.push(id);
+            }
+            fresh
+        });
+        self.auto.truncate(MAX_LANES);
     }
 }
 
@@ -667,6 +1047,12 @@ impl Project {
             self.loop_b = self.loop_a + self.bar();
         }
         for t in &mut self.tracks {
+            for c in t.slots.iter_mut().flatten() {
+                c.sanitize();
+            }
+            for a in t.arr.iter_mut() {
+                a.clip.sanitize();
+            }
             t.vol = unit(t.vol, 1.5, 0.85);
             t.send_a = unit(t.send_a, 1.0, 0.0);
             t.send_b = unit(t.send_b, 1.0, 0.0);
@@ -890,7 +1276,7 @@ mod tests {
 
     #[test]
     fn automation_lanes_interpolate_and_hold() {
-        let mut l = AutoLane { param: AutoParam::Vol, points: Vec::new() };
+        let mut l = AutoLane::new(&LaneId::builtin(AutoParam::Vol));
         assert_eq!(l.value_at(1.0), None);
         l.record(0.0, 0.0);
         l.record(4.0, 1.0);
@@ -901,6 +1287,160 @@ mod tests {
         assert_eq!(l.points.len(), 2, "a point within 1/32 beat is replaced");
         l.record(2.0, 0.9);
         assert!(l.points.windows(2).all(|w| w[0].0 < w[1].0));
+    }
+
+    #[test]
+    fn segments_run_linear_hold_or_smooth_and_the_edits_keep_the_shapes_in_step() {
+        let mut l = AutoLane::new(&LaneId::builtin(AutoParam::Vol));
+        let a = l.insert(0.0, 0.0, 8.0).unwrap();
+        let b = l.insert(4.0, 1.0, 8.0).unwrap();
+        l.insert(8.0, 0.0, 8.0).unwrap();
+        assert_eq!((a, b), (0, 1));
+        assert_eq!(l.value_at(2.0), Some(0.5), "linear");
+        l.set_curve(0, Curve::Hold);
+        assert_eq!(l.value_at(2.0), Some(0.0), "hold stays at the first value");
+        assert_eq!(l.value_at(4.0), Some(1.0), "and steps at the next point");
+        l.set_curve(0, Curve::Smooth);
+        let s = l.value_at(1.0).unwrap();
+        assert!(s < 0.25 && s > 0.0, "smooth eases in: {s}");
+        assert_eq!(l.value_at(2.0), Some(0.5), "and passes the middle");
+        // A point inserted into a segment carries its shape; the shapes stay as long as the points.
+        l.set_curve(1, Curve::Hold);
+        let i = l.insert(6.0, 0.7, 8.0).unwrap();
+        assert_eq!(l.curve_at(i), Curve::Hold);
+        assert_eq!(l.curves.len(), l.points.len());
+        assert!(l.remove(i) && l.curves.len() == l.points.len());
+        assert_eq!(l.cut(3.9, 4.1), 1);
+        assert_eq!(l.curves.len(), l.points.len());
+        // Inserting on top of a point changes its value, outside the clip is clamped in, a value out of range too.
+        let j = l.insert(0.001, 5.0, 8.0).unwrap();
+        assert_eq!(j, 0);
+        assert_eq!(l.points[0].1, 1.5, "the volume lane tops out at 1.5");
+        assert_eq!(l.points.len(), 2);
+        let k = l.insert(99.0, 0.1, 8.0).unwrap();
+        assert_eq!(l.points[k].0, 8.0, "inside the clip");
+    }
+
+    #[test]
+    fn a_dragged_point_stops_at_its_neighbours_and_the_range() {
+        let mut l = AutoLane::new(&LaneId::device("Cutoff"));
+        for (b, v) in [(0.0, 0.1), (2.0, 0.5), (4.0, 0.9)] {
+            l.insert(b, v, 4.0);
+        }
+        l.move_point(1, 9.0, 3.0, 4.0);
+        assert!(l.points[1].0 < 4.0 && l.points[1].0 > 3.9, "{:?}", l.points);
+        assert_eq!(l.points[1].1, 1.0, "a dial lane is 0 to 1");
+        l.move_point(1, -3.0, -3.0, 4.0);
+        assert!(l.points[1].0 > 0.0 && l.points[1].1 == 0.0);
+        assert!(l.points.windows(2).all(|w| w[0].0 < w[1].0));
+    }
+
+    #[test]
+    fn a_recorded_move_is_smoothed_and_thinned_to_a_few_points() {
+        // 400 jittery samples of a ramp up then down over 8 beats.
+        let mut raw = Vec::new();
+        for i in 0..400 {
+            let b = i as f64 * 0.02;
+            let ideal = if b < 4.0 { b as f32 / 4.0 } else { (8.0 - b) as f32 / 4.0 };
+            let jitter = if i % 2 == 0 { 0.01 } else { -0.01 };
+            raw.push((b, ideal + jitter));
+        }
+        let pts = thin_samples(&raw, (0.0, 1.0), 0.02, 64);
+        assert!(pts.len() >= 3 && pts.len() < 20, "{} points", pts.len());
+        assert_eq!(pts[0].0, 0.0);
+        assert!((pts.last().unwrap().0 - 7.98).abs() < 0.05);
+        // The thinned line stays near the move it came from.
+        let l = AutoLane { param: AutoParam::Dev, dev: "x".into(), points: pts, curves: Vec::new() };
+        for (b, v) in raw.iter().step_by(7) {
+            assert!((l.value_at(*b).unwrap() - v).abs() < 0.06, "at {b}");
+        }
+        // Capped.
+        assert!(thin_samples(&raw, (0.0, 1.0), 0.0, 10).len() <= 11);
+        assert!(thin_samples(&[(0.0, 0.5)], (0.0, 1.0), 0.02, 8).len() == 1);
+    }
+
+    #[test]
+    fn presets_make_the_shapes_they_name_inside_the_range() {
+        let (up, _) = Preset::RampUp.generate(8.0, 1, 0.0, 1.0, 1);
+        assert_eq!((up.first().unwrap().1, up.last().unwrap().1), (0.0, 1.0));
+        let (dn, _) = Preset::RampDown.generate(8.0, 2, 0.2, 0.8, 1);
+        assert!(dn.windows(2).all(|w| w[0].0 < w[1].0), "{dn:?}");
+        let (tri, _) = Preset::Triangle.generate(8.0, 2, 0.0, 1.0, 1);
+        assert_eq!(tri.iter().filter(|p| p.1 == 1.0).count(), 2, "two peaks");
+        let (sine, sc) = Preset::Sine.generate(8.0, 1, 0.0, 1.0, 1);
+        assert_eq!(sine.len(), sc.len());
+        let l = AutoLane { param: AutoParam::Dev, dev: "x".into(), points: sine, curves: sc };
+        assert!((l.value_at(4.0).unwrap() - 1.0).abs() < 0.02, "a sine peaks in the middle");
+        assert!(l.value_at(0.0).unwrap() < 0.01 && l.value_at(8.0).unwrap() < 0.01);
+        let (sq, cv) = Preset::Square.generate(8.0, 1, 0.0, 1.0, 1);
+        assert!(cv.iter().all(|c| *c == Curve::Hold) && sq.len() == 2);
+        let (r1, c1) = Preset::RandomSteps.generate(8.0, 2, 0.0, 1.0, 7);
+        let (r2, _) = Preset::RandomSteps.generate(8.0, 2, 0.0, 1.0, 7);
+        let (r3, _) = Preset::RandomSteps.generate(8.0, 2, 0.0, 1.0, 8);
+        assert_eq!(r1, r2, "same seed, same steps");
+        assert_ne!(r1, r3);
+        assert!(r1.len() == 8 && c1.iter().all(|c| *c == Curve::Hold));
+        for p in Preset::ALL {
+            let (pts, cv) = p.generate(16.0, 16, 0.0, 1.0, 3);
+            assert!(pts.len() <= MAX_LANE_POINTS && pts.len() == cv.len(), "{p:?}");
+            assert!(pts.iter().all(|q| q.0 >= 0.0 && q.0 <= 16.0 && (0.0..=1.0).contains(&q.1)), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn old_lane_data_still_loads_and_new_data_is_clamped_on_load() {
+        // A project written before shapes, clip devices and dial lanes existed.
+        let mut p = Project::default();
+        p.new_midi_clip(0, 0, 1);
+        let mut v: serde_json::Value = serde_json::from_str(&p.to_json()).unwrap();
+        v["tracks"][0]["slots"][0]["auto"] = serde_json::json!([{"param": "Vol", "points": [[0.0, 0.5], [2.0, 1.0]]}, {"param": {"Mod": 1}, "points": [[1.0, 0.25]]}]);
+        v["tracks"][0]["slots"][0].as_object_mut().unwrap().remove("device");
+        let old = Project::from_json(&v.to_string()).unwrap();
+        let c = old.clip(0, 0).unwrap();
+        assert_eq!(c.device, None);
+        assert_eq!(c.lane(AutoParam::Vol).unwrap().points, vec![(0.0, 0.5), (2.0, 1.0)]);
+        assert_eq!(c.lane(AutoParam::Vol).unwrap().value_at(1.0), Some(0.75), "old lanes are linear");
+        assert_eq!(c.lane(AutoParam::Mod(1)).unwrap().points.len(), 1);
+        // A damaged new file: out of range values, points past the end, a lane with no name, a long device name.
+        v["tracks"][0]["slots"][0]["auto"] = serde_json::json!([
+            {"param": "Dev", "dev": "Cutoff", "points": [[9.0, 7.0], [1.0, -3.0], [1.0, 0.4]], "curves": ["Hold"]},
+            {"param": "Dev", "dev": "", "points": [[0.0, 0.5]]},
+            {"param": "Vol", "points": []},
+            {"param": "Pan", "dev": "leftover", "points": [[0.5, 4.0]]}
+        ]);
+        v["tracks"][0]["slots"][0]["device"] = serde_json::json!("x".repeat(500));
+        let fixed = Project::from_json(&v.to_string()).unwrap();
+        let c = fixed.clip(0, 0).unwrap();
+        assert_eq!(c.device.as_ref().unwrap().len(), 64);
+        assert_eq!(c.auto.len(), 2, "empty and nameless lanes are dropped");
+        let d = c.lane_id(&LaneId::device("Cutoff")).unwrap();
+        assert_eq!(d.points.len(), 2, "one beat holds one point");
+        assert!(d.points.iter().all(|q| q.0 <= 4.0 && (0.0..=1.0).contains(&q.1)), "{:?}", d.points);
+        assert!(d.points.windows(2).all(|w| w[0].0 < w[1].0) && d.curves.len() == d.points.len());
+        assert_eq!(c.lane(AutoParam::Pan).unwrap().points[0].1, 1.0, "pan clamps to its range");
+        assert!(c.lane(AutoParam::Pan).unwrap().dev.is_empty());
+    }
+
+    #[test]
+    fn a_clip_copy_carries_its_device_and_every_lane() {
+        let mut p = Project::default();
+        p.new_midi_clip(0, 0, 1);
+        {
+            let c = p.clip_mut(0, 0).unwrap();
+            c.device = Some("Plaits".into());
+            let l = c.lane_id_mut(&LaneId::device("Harmonics"));
+            l.insert(1.0, 0.3, 4.0);
+            l.insert(2.0, 0.9, 4.0);
+            l.set_curve(0, Curve::Smooth);
+        }
+        let dup = p.duplicate(0, 0).unwrap();
+        let (a, b) = (p.clip(0, 0).unwrap(), p.clip(0, dup).unwrap());
+        assert_eq!(b.device.as_deref(), Some("Plaits"));
+        assert_eq!(b.lane_id(&LaneId::device("Harmonics")).unwrap().points, a.lane_id(&LaneId::device("Harmonics")).unwrap().points);
+        assert_eq!(b.lane_id(&LaneId::device("Harmonics")).unwrap().curve_at(0), Curve::Smooth);
+        let back = Project::from_json(&p.to_json()).unwrap();
+        assert_eq!(back.clip(0, dup).unwrap().device.as_deref(), Some("Plaits"));
+        assert_eq!(back.clip(0, 0).unwrap().lane_id(&LaneId::device("Harmonics")).unwrap().curve_at(0), Curve::Smooth);
     }
 
     #[test]

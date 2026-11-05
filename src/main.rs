@@ -22,6 +22,7 @@ mod arpeggiator;
 mod audio;
 mod audio_bus;
 mod audio_devices;
+mod camera_ai;
 mod clock;
 mod clouds_ffi;
 mod controller;
@@ -55,6 +56,10 @@ mod rig;
 mod row_audit;
 #[cfg(test)]
 mod rt_audit;
+#[cfg(test)]
+mod app_walk_audit;
+#[cfg(test)]
+mod docs_audit;
 #[cfg(test)]
 mod firmware_audit;
 mod patch;

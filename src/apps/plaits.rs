@@ -3230,7 +3230,27 @@ mod jack_tests {
 }
 
 /// The real range of each numeric row of this app's menu (what its edit code clamps to), for the row bars.
+const CHORD_NAMES: [&str; 7] = ["Major", "Minor", "Maj7", "Min7", "Dim", "Sus4", "Sus2"];
+const TARGET_NAMES: [&str; 7] = ["Off", "Harmonics", "Timbre", "Morph", "Decay", "Colour", "Pitch"];
 const ROW_RANGES: &[crate::app::Range] = &[
+    // Named picks: the app states each list (the same arrays its edit code steps through).
+    crate::app::Range::pick("Voice Mode", &["Mono", "Poly"]),
+    crate::app::Range::pick("Envelope", &["Synth", "Pluck"]),
+    crate::app::Range::pick("Chord Type", &CHORD_NAMES),
+    crate::app::Range::pick("Root note", &ROOT_NAMES),
+    crate::app::Range::pick("Type", &ANALYZER_TYPE_NAMES),
+    crate::app::Range::pick("Pattern", &crate::arpeggiator::PATTERN_NAMES),
+    // "n/a (Poly)" is not one of the two, so it stays a plain row.
+    crate::app::Range::pick("Chord Mode", &["off", "ON"]),
+    crate::app::Range::pick("Show", &["hidden", "shown"]),
+    crate::app::Range::pick("Chord pads", &["Triads", "7ths"]),
+    crate::app::Range::pick("Stick X ->", &TARGET_NAMES),
+    crate::app::Range::pick("Stick Y ->", &TARGET_NAMES),
+    crate::app::Range::pick("Left hand ->", &TARGET_NAMES),
+    crate::app::Range::pick("Right hand ->", &TARGET_NAMES),
+    crate::app::Range::pick("Mod wheel ->", &TARGET_NAMES),
+    crate::app::Range::pick("Aftertouch ->", &TARGET_NAMES),
+    crate::app::Range::pick("Audio in ->", &TARGET_NAMES),
     crate::app::Range::new("LFO 1 Rate", 0.05, 20.0, 0.0),
     crate::app::Range::new("LFO 2 Rate", 0.05, 20.0, 0.0),
     crate::app::Range::new("LFO 3 Rate", 0.05, 20.0, 0.0),

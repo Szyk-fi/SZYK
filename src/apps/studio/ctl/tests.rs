@@ -293,7 +293,7 @@ fn recording_a_control_move_makes_an_automation_lane_that_plays_back() {
     sim.st.toggle_auto_rec();
     sim.run(3);
     let pts = sim.st.p.clip(4, 0).unwrap().lane(AutoParam::Vol).expect("a lane was recorded").points.len();
-    assert!(pts > 10, "{pts} points");
+    assert!((2..=24).contains(&pts), "a smooth ramp is thinned to a few points, not kept sample by sample: {pts} points");
     sim.run(3);
     sim.out.clear();
     sim.st.set_vol(4, 1.0);

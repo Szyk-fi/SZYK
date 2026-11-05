@@ -1,7 +1,8 @@
 id = "stages"
 name = "Stages"
 category = "utility"
-description = "The real Mutable Instruments Stages: six segments as envelopes, LFOs, oscillators, sequencers."
+description = "The real Mutable Instruments Stages: six segments as envelopes, LFOs, oscillators, sequencers; qiemem's firmware adds bipolar, slow and audio-rate ranges, quantised steps, probabilistic gates and random segments."
+firmware = ["Stock", "qiemem"]
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_symbols/logo/stages.svg"
 audio_outputs = ["Stages"]
@@ -35,6 +36,12 @@ mod_inputs = [
     "Stages: S6 Loop",
     "Stages: S6 Slider",
     "Stages: S6 Pot",
+    "Stages: S1 CV",
+    "Stages: S2 CV",
+    "Stages: S3 CV",
+    "Stages: S4 CV",
+    "Stages: S5 CV",
+    "Stages: S6 CV",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [

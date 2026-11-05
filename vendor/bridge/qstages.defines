@@ -1,0 +1,5 @@
+TEST
+-Dstages=qstages
+-Dstmlib=qstmlib
+-Dtides=qtides
+-Dplaits=qplaits

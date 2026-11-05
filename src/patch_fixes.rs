@@ -14,7 +14,7 @@ fn cables_of_a_missing_app_wait_are_saved_and_come_back() {
     for a in ["Plaits", "Marbles", "Ghost App"] { p.add(a); }
     p.links = vec![
         Link::Mod { source: "Ghost App: Out".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false },
-        Link::Audio { from: "Plaits".into(), to: "Ghost App".into(), port: 0 },
+        Link::Audio { from: "Plaits".into(), to: "Ghost App".into(), port: 0, out: 0 },
     ];
     let problems = p.apply(&mut rig.apps, &rig.roles, &rig.w);
     assert!(problems.iter().any(|s| s.contains("Ghost App") && s.contains("not installed")), "{problems:?}");
@@ -83,11 +83,11 @@ fn warps_has_two_cabled_audio_inputs_that_save_and_load() {
     let mut rig = Rig::new(Some(&["warps", "elements", "braids"]));
     let mut p = Patch::new("Two");
     for a in ["Warps", "Elements", "Braids"] { p.add(a); }
-    crate::patch_stress::plug(&mut p, Link::Audio { from: "Elements".into(), to: "Warps".into(), port: 0 }, &mut rig).unwrap();
-    crate::patch_stress::plug(&mut p, Link::Audio { from: "Braids".into(), to: "Warps".into(), port: 1 }, &mut rig).unwrap();
+    crate::patch_stress::plug(&mut p, Link::Audio { from: "Elements".into(), to: "Warps".into(), port: 0, out: 0 }, &mut rig).unwrap();
+    crate::patch_stress::plug(&mut p, Link::Audio { from: "Braids".into(), to: "Warps".into(), port: 1, out: 0 }, &mut rig).unwrap();
     assert_eq!(p.links.iter().filter(|l| matches!(l, Link::Audio { to, .. } if to == "Warps")).count(), 2);
     let q: Patch = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
-    assert!(q.links.contains(&Link::Audio { from: "Braids".into(), to: "Warps".into(), port: 1 }));
+    assert!(q.links.contains(&Link::Audio { from: "Braids".into(), to: "Warps".into(), port: 1, out: 0 }));
     // A file from before ports existed has none and means port 0.
     let old: Link = serde_json::from_str(r#"{"kind":"audio","from":"Elements","to":"Warps"}"#).unwrap();
     assert!(matches!(old, Link::Audio { port: 0, .. }));
@@ -98,7 +98,7 @@ fn the_factory_patches_cable_both_warps_inputs() {
     for (file, want) in [("drift-cathedral", (1usize, "Braids")), ("orchestra-shredder", (1, "Slicer"))] {
         let text = std::fs::read_to_string(format!("{}/assets/factory_patches/{file}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
         let p: Patch = serde_json::from_str(&text).unwrap();
-        assert!(p.links.iter().any(|l| matches!(l, Link::Audio { from, to, port } if to.starts_with("Warps") && *port == want.0 && from.starts_with(want.1))), "{file}");
+        assert!(p.links.iter().any(|l| matches!(l, Link::Audio { from, to, port, .. } if to.starts_with("Warps") && *port == want.0 && from.starts_with(want.1))), "{file}");
     }
 }
 
@@ -200,7 +200,8 @@ fn gate_and_trigger_ports_are_declared_in_the_manifests_not_guessed_from_names()
     let mut declared = 0;
     for m in &manifests {
         for (port, kind) in &m.port_kinds {
-            assert!(kind == "gate" || kind == "trig", "{}: {port} is {kind}", m.id);
+            assert!(kind == "gate" || kind == "trig" || kind == "scale", "{}: {port} is {kind}", m.id);
+            if kind == "scale" { assert!(m.mod_inputs.contains(port), "{}: {port} is declared a scaling input but is not a mod input", m.id); }
             assert!(m.mod_inputs.contains(port) || m.mod_outputs.contains(port), "{}: {port} is declared a {kind} but is not a port of the app", m.id);
             declared += 1;
         }
@@ -249,4 +250,46 @@ fn pams_swing_is_saved_per_channel_and_applied() {
     assert_eq!((swing(1).as_str(), swing(4).as_str(), swing(5).as_str()), ("0.08", "0.08", "0.00"));
     // 0.08 is a 54 : 46 swing: the first step of a pair is (1 + s) / 2 of it.
     assert!(((1.0f32 + 0.08) / 2.0 - 0.54).abs() < 1e-6);
+}
+
+/// A cable leaves a NAMED output: `Link::Audio.out` is its place in the app's `audio_outputs`. Old files have no
+/// number (output 0), the number survives a save, each output has its own cables on the node page, and connecting
+/// from an app with several outputs asks which one.
+#[test]
+fn an_audio_cable_leaves_a_specific_named_output() {
+    let mut rig = Rig::new(Some(&["veils", "clouds"]));
+    let mut p = Patch::new("Outs");
+    for a in ["Veils", "Clouds"] { p.add(a); }
+    // Output 2 ("Veils: Out 2") resolves to its own bus source, distinct from the main one.
+    let main = crate::rig::audio_source(&rig.w.audio, &rig.roles, "Veils", 0);
+    let two = crate::rig::audio_source(&rig.w.audio, &rig.roles, "Veils", 2);
+    for a in rig.apps.iter_mut().filter(|(n, _)| n == "Veils") { a.1.on_enter(); a.1.on_exit(); }
+    let (main, two) = (crate::rig::audio_source(&rig.w.audio, &rig.roles, "Veils", 0).or(main), crate::rig::audio_source(&rig.w.audio, &rig.roles, "Veils", 2).or(two));
+    assert!(main.is_some() && two.is_some() && main != two, "{main:?} {two:?}");
+    assert_eq!(rig.w.audio.names()[two.unwrap()], "Veils: Out 2");
+    assert!(crate::rig::audio_source(&rig.w.audio, &rig.roles, "Veils", 9).is_none(), "an output the app does not have");
+    assert!(crate::patch_stress::plug(&mut p, Link::Audio { from: "Veils".into(), to: "Clouds".into(), port: 0, out: 9 }, &mut rig).is_err(), "no such output");
+    crate::patch_stress::plug(&mut p, Link::Audio { from: "Veils".into(), to: "Clouds".into(), port: 0, out: 2 }, &mut rig).unwrap();
+    // It is saved with its number; a file without one means output 0; a number of 0 is not written.
+    let json = serde_json::to_string(&p).unwrap();
+    assert!(json.contains("\"out\":2"), "{json}");
+    let q: Patch = serde_json::from_str(&json).unwrap();
+    assert!(q.links.iter().any(|l| matches!(l, Link::Audio { out: 2, .. })));
+    let old: Link = serde_json::from_str(r#"{"kind":"audio","from":"Veils","to":"Clouds"}"#).unwrap();
+    assert!(matches!(old, Link::Audio { out: 0, port: 0, .. }));
+    assert!(!serde_json::to_string(&old).unwrap().contains("out"));
+    // The node page: the cable is on the "Out 2" line, not on the main AUDIO line.
+    let book = crate::patch_map::port_book(&rig.roles.manifests);
+    let rows = crate::patch_map::zoom_rows("Veils", &book["Veils"], &p);
+    let line = |label: &str| rows.iter().find(|r| !r.input && r.kind == crate::patch_map::Kind::Audio && r.label.eq_ignore_ascii_case(label)).unwrap_or_else(|| panic!("no {label} line"));
+    assert!(line("Out 2").linked && line("Out 2").value.contains("Clouds") && line("Out 2").port == 2);
+    assert!(!line("AUDIO").linked, "the main output has no cable");
+    // Connecting from a multi-output app asks which output; a single-output app does not.
+    assert!(matches!(crate::patch_map::plan(&book, 0, "Veils", "Clouds"), Ok(crate::patch_map::Plan::AudioOuts { ref outs, .. }) if outs.len() == 5));
+    assert!(!matches!(crate::patch_map::plan(&book, 0, "Clouds", "Veils"), Ok(crate::patch_map::Plan::AudioOuts { .. })), "a one-output app does not ask");
+    // The destination's input lists one candidate per output of the source.
+    let into = crate::patch_map::zoom_rows("Clouds", &book["Clouds"], &p);
+    let row = into.iter().find(|r| r.input && r.kind == crate::patch_map::Kind::Audio).unwrap();
+    let c = crate::patch_map::candidates("Clouds", row, &p, &book);
+    assert_eq!(c.iter().filter(|(_, l)| matches!(l, Link::Audio { from, .. } if from == "Veils")).count(), 5);
 }

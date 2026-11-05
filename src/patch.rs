@@ -8,7 +8,7 @@
 //! Patches are JSON in `saves/patches/`.
 
 use crate::app::{App, CvLaneSpec, Param};
-use crate::rig::{audio_index, mixer_index, Roles, Wiring, CV_TOOLS};
+use crate::rig::{audio_source, mixer_index, Roles, Wiring, CV_TOOLS};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -90,7 +90,9 @@ pub fn owner_of(name: &str) -> String {
 pub enum Link {
     Notes { from: String, to: String },
     /// `port` is the input of `to` it enters (0 unless the app has several: Warps 0 carrier, 1 modulator).
-    Audio { from: String, to: String, #[serde(default, skip_serializing_if = "is_zero")] port: usize },
+    /// `out` is the output of `from` the cable leaves: its place in the app's manifest `audio_outputs` (0 = the first,
+    /// the main output; old files have none and mean 0).
+    Audio { from: String, to: String, #[serde(default, skip_serializing_if = "is_zero")] port: usize, #[serde(default, skip_serializing_if = "is_zero")] out: usize },
     /// Several `Mod` links may share one `target`: they stack (the dial moves by
     /// their sum), each with its own depth and its own direction (`invert`).
     Mod { source: String, target: String, depth: f32, #[serde(default)] lane: usize, #[serde(default)] invert: bool },
@@ -334,13 +336,13 @@ impl Patch {
                     apps[f].1.toggle_running();
                 }
             }
-            Link::Audio { from, to, port } => {
+            Link::Audio { from, to, port, out } => {
                 let (Some(f), Some(t)) = (index(from), index(to)) else { return Err("an app is not on this device".into()) };
                 // Build the source first: a source that was never opened has no Mixer channel to mute yet,
                 // and would then play twice (in the Mixer and through the effect).
                 apps[f].1.on_enter();
                 apps[f].1.on_exit();
-                let src = audio_index(&w.audio, from).ok_or_else(|| format!("{from} has no audio output"))?;
+                let src = audio_source(&w.audio, roles, from, *out).ok_or_else(|| format!("{from} has no audio output {}", *out + 1))?;
                 apps[t].1.on_enter();
                 apps[t].1.on_exit();
                 if !apps[t].1.set_audio_input(*port, Some(src)) {
@@ -597,7 +599,7 @@ impl Patch {
             let key = match &l {
                 Link::Mod { source, target, .. } => ("mod", source.clone(), target.clone()),
                 Link::Notes { from, to } => ("notes", from.clone(), to.clone()),
-                Link::Audio { from, to, port } => ("audio", from.clone(), format!("{to}#{port}")),
+                Link::Audio { from, to, port, out } => ("audio", format!("{from}#{out}"), format!("{to}#{port}")),
             };
             if !keys.insert(key) {
                 continue;
@@ -640,7 +642,7 @@ impl Patch {
 /// source still feeding an effect is not un-muted by mistake.
 pub fn release_link(link: &Link, others: &[Link], apps: &mut [(String, Box<dyn App>)], w: &Wiring) {
     match link {
-        Link::Audio { from, to, port } => {
+        Link::Audio { from, to, port, .. } => {
             if let Some(i) = apps.iter().position(|(n, _)| n == to) {
                 apps[i].1.set_audio_input(*port, None);
             }
@@ -855,7 +857,7 @@ mod tests {
         p.add("Marbles");
         assert_eq!(p.boxes.len(), 2);
         p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 });
+        p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 });
         let gone = p.remove("Marbles");
         assert_eq!(gone.len(), 1);
         assert_eq!(p.links.len(), 1);

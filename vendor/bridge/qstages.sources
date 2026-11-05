@@ -1,0 +1,10 @@
+# qiemem's Stages firmware (MIT; github.com/qiemem/eurorack stages/, see vendor/alt/PATCHES.md). Paths relative to
+# vendor/eurorack; the vendored copy lives at vendor/alt/qstages (include prefix "qstages/", namespace renamed with
+# -Dstages=qstages so it links beside the stock Stages).
+../alt/qstages/qstages/segment_generator.cc
+../alt/qstages/qstages/resources.cc
+../alt/qstages/qstages/quantizer.cc
+../alt/qstages/qstages/braids_quantizer.cc
+../alt/qstages/qstages/ramp/ramp_extractor.cc
+../alt/qstages/qstages/qstmlib/utils/random.cc
+stmlib/dsp/units.cc

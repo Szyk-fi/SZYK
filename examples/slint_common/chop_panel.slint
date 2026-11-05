@@ -244,7 +244,19 @@ export component ChopPanel inherits Rectangle {
             Rectangle {x:20px;y:284px;width:parent.width - 40px;height:44px;background:root.paper;border-radius:6px;clip:true;
                 for peak[i] in root.wave : Rectangle {x:i*parent.width/max(1,root.wave.length);y:(parent.height - self.height)/2;width:max(1px,parent.width/max(1,root.wave.length) - 1px);height:max(1px,peak*36px);background:root.ink.with-alpha(0.35);}
                 Rectangle {x:root.wave-start*parent.width;width:max(2px,parent.width/root.wave-zoom);height:parent.height;border-width:2px;border-color:root.accent;background:root.accent.with-alpha(0.13);}
-                TouchArea {pointer-event(e)=>{if e.kind==PointerEventKind.down {root.action(2072,self.mouse-x/self.width);}}moved=>{if self.pressed{root.action(2072,max(0,min(1,self.mouse-x/self.width)));}}}
+                // The view window drags RELATIVELY: it moves by how far the finger moves, so touching it never makes it jump; a tap
+                // (no drag) still centres the window on that point.
+                TouchArea {
+                    property <length> anchor-x; property <float> start0; property <bool> dragged;
+                    pointer-event(e)=>{
+                        if e.kind==PointerEventKind.down {self.anchor-x=self.mouse-x;self.start0=root.wave-start;self.dragged=false;}
+                        else if e.kind==PointerEventKind.up && !self.dragged {root.action(2072,max(0,min(1,self.mouse-x/self.width)));}
+                    }
+                    moved=>{if self.pressed{
+                        if abs(self.mouse-x - self.anchor-x)>4px {self.dragged=true;}
+                        if self.dragged {root.action(2072,max(0,min(1,self.start0+(self.mouse-x - self.anchor-x)/self.width+0.5/root.wave-zoom)));}
+                    }}
+                }
             }
             Text {x:20px;y:340px;text:"Marker "+(root.pad+1)+" · sample "+round(root.markers[root.pad]*root.source-seconds*48000);font-size:15px;color:root.ink;}
             ChopButton {ink:root.ink;accent:root.accent;paper:root.paper;x:parent.width - 252px;y:334px;width:108px;height:44px;label:"− 1 sample";disabled:root.pad==0||root.markers.length==0;clicked=>{root.action(2073,-1);}}

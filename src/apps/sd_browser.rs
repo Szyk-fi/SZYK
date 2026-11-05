@@ -295,6 +295,8 @@ pub struct SdApp {
     /// The file being auditioned, for the "playing" mark.
     current: Option<PathBuf>,
     note: String,
+    /// An app to jump to, taken once by the shell (a game file opens in Retro).
+    jump: Option<String>,
 }
 
 impl SdApp {
@@ -308,7 +310,7 @@ impl SdApp {
         let _ = std::fs::create_dir_all(&root);
         let mut list = ParamList::new();
         list.selected = 1;
-        SdApp { flavor, browser: Browser::new(root), base, list, nav_speed, shared: Arc::new(Shared::default()), current: None, note: String::new() }
+        SdApp { flavor, browser: Browser::new(root), base, list, nav_speed, shared: Arc::new(Shared::default()), current: None, note: String::new(), jump: None }
     }
 
     /// Row 0 is the path; then ".." when below the root; then the entries.
@@ -372,6 +374,9 @@ impl SdApp {
             } else {
                 self.audition(p);
             }
+        } else if self.flavor == Flavor::Files && crate::apps::retro::request_rom(&self.browser.cwd.join(&e.name)) {
+            self.note = format!("{} opens in Retro", e.name);
+            self.jump = Some("Retro".into());
         } else {
             self.note = format!("{} · {}", e.name, human_size(e.size));
         }
@@ -379,6 +384,10 @@ impl SdApp {
 }
 
 impl App for SdApp {
+    fn take_jump(&mut self) -> Option<String> {
+        self.jump.take()
+    }
+
     fn needs_background_audio(&self) -> bool {
         self.shared.playing.load(Ordering::Relaxed)
     }
@@ -432,9 +441,10 @@ impl App for SdApp {
     fn tick(&mut self, input: &Input) {
         let len = self.len();
         self.list.navigate_input(input, len, self.nav_speed.get() as i32);
-        // Row 0 is the path header: never rest on it.
+        // Row 0 is the path header: never rest on it. One step up from the first row wraps to the last; a bigger jump
+        // (a touch on the scroll rail or the page strip, which ends on row 0) lands on the first row instead.
         if self.list.selected == 0 {
-            self.list.selected = if input.navigation_steps < 0 || input.knob1 < 0 { len.saturating_sub(1).max(1) } else { 1 };
+            self.list.selected = if input.navigation_steps == -1 || input.knob1 < 0 { len.saturating_sub(1).max(1) } else { 1 };
         }
         self.list.selected = self.list.selected.min(len.saturating_sub(1));
         if input.nav_x < 0 {

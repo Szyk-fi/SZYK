@@ -1,0 +1,13 @@
+# Julius Kammerl's Clouds (Beat-Repeat + Spectral Clouds, 2017, MIT), vendored under vendor/alt/kammerl/kclouds with its own
+# 2017 stmlib (kstmlib). Namespace and include paths renamed, see vendor/alt/PATCHES.md. Relative to vendor/eurorack.
+../alt/kammerl/kstmlib/dsp/atan.cc
+../alt/kammerl/kclouds/dsp/correlator.cc
+../alt/kammerl/kclouds/dsp/granular_processor.cc
+../alt/kammerl/kclouds/dsp/kammerl_player.cc
+../alt/kammerl/kclouds/dsp/mu_law.cc
+../alt/kammerl/kstmlib/utils/random.cc
+../alt/kammerl/kclouds/resources.cc
+../alt/kammerl/kclouds/dsp/pvoc/phase_vocoder.cc
+../alt/kammerl/kclouds/dsp/pvoc/spectral_clouds_transformation.cc
+../alt/kammerl/kclouds/dsp/pvoc/stft.cc
+../alt/kammerl/kstmlib/dsp/units.cc

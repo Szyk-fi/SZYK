@@ -3676,6 +3676,8 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::Ap
 /// The real range of each numeric row of this app's menu (what its edit code clamps to), for the row bars.
 const ROW_RANGES: &[crate::app::Range] = &[
     crate::app::Range::new("BPM", 40.0, 300.0, 0.0),
+    crate::app::Range::pick("Voice", &ENGINE_NAMES),
+    crate::app::Range::pick("Direction", &DIRECTION_NAMES),
     crate::app::Range::new("Dots", 2.0, 32.0, 1.0),
     crate::app::Range::new("Outer Dots", 1.0, 8.0, 1.0),
     crate::app::Range::new("Octave Range", 1.0, 4.0, 1.0),

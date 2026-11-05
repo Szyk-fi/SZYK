@@ -6,29 +6,39 @@ export component LauncherPanel inherits Rectangle {
     in property <bool> above; in property <bool> below;
     in property <string> title; in property <string> description; in property <string> family;
     in property <color> accent: #FFDA8A;
-    // App pictures (a manifest's `icon`): one entry per visible row. A row without a picture
-    // (has-icon false) draws the neutral ring with its initial. `detail-*` is the selected app's.
-    in property <[image]> icons; in property <[bool]> has-icon; in property <[string]> initials;
-    in property <image> detail-icon; in property <bool> detail-has-icon; in property <string> detail-initial;
+    // The selected app's picture (a manifest's `icon`), large, in the detail panel. List rows carry only the name.
+    in property <image> detail-icon; in property <bool> detail-has-icon;
+    // FIND: the letters of a search live in the detail column while `find-open`; the list shows what matches `find-query`.
+    in property <bool> find-open; in property <string> find-query;
     callback scroll-to(float);
     callback category-picked(int); callback open-app(int);
+    callback find-toggle(); callback find-key(string); callback tour();
     background:#000000;
     HorizontalLayout {spacing:18px;padding-top:7px;padding-bottom:9px;
         HorizontalLayout { width:168px; spacing:6px;
         VerticalLayout {width:146px;spacing:2px;
             for name[i] in ["ALL APPS","INSTRUMENTS","EFFECTS","SEQUENCING","LIBRARY","UTILITIES","CV TOOLS","RECENT"] : Rectangle {
-                height:31px;border-radius:4px;background:root.category==i?root.accent:#ffffff08;
-                Text {x:12px;text:name;color:root.category==i?#000000:#FFFFFF;font-size:14px;letter-spacing:0.5px;font-weight:root.category==i?700:500;vertical-alignment:center;}
+                height:36px;border-radius:4px;background:root.category==i&&root.find-query==""?root.accent:#ffffff08;
+                Text {x:12px;text:name;color:root.category==i&&root.find-query==""?#000000:#FFFFFF;font-size:14px;letter-spacing:0.5px;font-weight:root.category==i?700:500;vertical-alignment:center;}
                 TouchArea {clicked=>{root.category-picked(i);}}
             }
             Rectangle {vertical-stretch:1;}
-            Text {text:root.total+" INSTALLED";color:#9a9aa2;font-size:13px;height:20px;}
+            HorizontalLayout {height:36px;spacing:4px;
+                Rectangle {border-radius:4px;background:root.find-open?root.accent:#ffffff14;
+                    Text {text:"FIND";color:root.find-open?#000000:#FFFFFF;font-size:14px;font-weight:700;letter-spacing:0.5px;horizontal-alignment:center;vertical-alignment:center;}
+                    TouchArea {clicked=>{root.find-toggle();}}
+                }
+                Rectangle {width:60px;border-radius:4px;background:#ffffff14;
+                    Text {text:"TOUR";color:#FFFFFF;font-size:14px;font-weight:700;letter-spacing:0.5px;horizontal-alignment:center;vertical-alignment:center;}
+                    TouchArea {clicked=>{root.tour();}}
+                }
+            }
         }
         // Category slider: the handle sits on the current category; drag or tap to change it.
         Rectangle {
             width:16px; background:#ffffff0c; border-radius:6px;
             Rectangle {
-                x:3px; y:3px; width:10px; height:parent.height - 6px - 20px;
+                x:3px; y:3px; width:10px; height:parent.height - 6px - 38px;
                 background:#3a3a42; border-radius:5px;
                 Rectangle {
                     width:10px; border-radius:5px; background:root.accent;
@@ -37,27 +47,21 @@ export component LauncherPanel inherits Rectangle {
                 }
             }
             TouchArea {
-                pointer-event(event) => { if event.kind == PointerEventKind.down { root.category-picked(max(0, min(7, floor((self.mouse-y - 3px) / ((self.height - 26px) / 8))))); } }
-                moved => { if self.pressed { root.category-picked(max(0, min(7, floor((self.mouse-y - 3px) / ((self.height - 26px) / 8))))); } }
+                pointer-event(event) => { if event.kind == PointerEventKind.down { root.category-picked(max(0, min(7, floor((self.mouse-y - 3px) / ((self.height - 44px) / 8))))); } }
+                moved => { if self.pressed { root.category-picked(max(0, min(7, floor((self.mouse-y - 3px) / ((self.height - 44px) / 8))))); } }
             }
         }
         }
         HorizontalLayout { spacing: 3px;
         Rectangle { width:260px;
         VerticalLayout {spacing:5px;
-            HorizontalLayout {height:22px;Text {text:root.count+" APPS";color:#8e8e96;font-size:12px;}Text {text:(root.above?"↑ ":"")+(root.below?"↓":"");color:root.accent;horizontal-alignment:right;font-size:12px;}}
+            HorizontalLayout {height:22px;Text {text:root.find-query!=""?"FIND: "+root.find-query+"  ("+root.count+")":(root.count==root.total?root.count+" APPS":root.count+" OF "+root.total+" APPS");color:root.find-query!=""?root.accent:#8e8e96;font-size:12px;overflow:elide;}Text {text:(root.above?"↑ ":"")+(root.below?"↓":"");color:root.accent;horizontal-alignment:right;font-size:12px;}}
             for name[i] in root.names : Rectangle {height:44px;border-radius:5px;background:i==root.selected?root.accent:#ffffff06;
-                // 30px picture slot: the symbol as a one-colour mask (accent; black on the selected row), or the same-size
-                // neutral ring with the initial for an app without one.
-                if root.has-icon[i] : Image {x:8px;y:7px;width:30px;height:30px;source:root.icons[i];image-fit:contain;colorize:i==root.selected?#000000:root.accent;}
-                if !root.has-icon[i] : Rectangle {x:9px;y:8px;width:28px;height:28px;border-radius:14px;border-width:1.5px;border-color:i==root.selected?#00000099:#9a9aa2aa;
-                    Text {text:root.initials[i];color:i==root.selected?#000000:#9a9aa2;font-size:14px;font-weight:600;horizontal-alignment:center;vertical-alignment:center;}
-                }
-                Text {x:46px;width:parent.width - 66px;height:100%;text:name;color:i==root.selected?#000000:#dcdce0;font-family:"Space Grotesk";font-size:16px;font-weight:i==root.selected?600:400;vertical-alignment:center;overflow:elide;}
+                Text {x:12px;width:parent.width - 32px;height:100%;text:name;color:i==root.selected?#000000:#dcdce0;font-family:"Space Grotesk";font-size:16px;font-weight:i==root.selected?600:400;vertical-alignment:center;overflow:elide;}
                 Rectangle {x:parent.width - 15px;y:14px;width:5px;height:5px;border-radius:3px;visible:root.running[i];background:i==root.selected?#000000:#FFFFFF;}
 
             }
-            if root.names.length==0 : Text {text:"No recent apps yet.\nChoose All apps to begin.";color:#8e8e96;font-size:12px;wrap:word-wrap;}
+            if root.names.length==0 : Text {text:root.find-query!=""?"No app matches.\nDelete a letter or tap CLEAR.":"No recent apps yet.\nChoose All apps to begin.";color:#8e8e96;font-size:12px;wrap:word-wrap;}
             Rectangle {vertical-stretch:1;}
         }
         // This gesture target survives list model updates during the live timer.
@@ -101,18 +105,31 @@ export component LauncherPanel inherits Rectangle {
                 }
             }
         }
-        VerticalLayout {spacing:10px;
+        if !root.find-open : VerticalLayout {spacing:10px;
             Text {text:root.family;color:#b0b0b8;font-size:14px;letter-spacing:1px;height:22px;}
             // The selected app's picture, large and centred; it gives way (down to 84px) when a long title or description needs the room.
-            Rectangle {min-height:84px;preferred-height:124px;max-height:150px;vertical-stretch:0;
+            Rectangle {min-height:root.detail-has-icon?84px:0px;preferred-height:root.detail-has-icon?124px:0px;max-height:root.detail-has-icon?150px:0px;vertical-stretch:0;
                 if root.detail-has-icon : Image {width:parent.width;height:parent.height;source:root.detail-icon;image-fit:contain;colorize:root.accent;}
-                if !root.detail-has-icon && root.title != "" : Rectangle {width:min(parent.height,110px);height:self.width;border-radius:self.width / 2;border-width:2px;border-color:#9a9aa266;
-                    Text {text:root.detail-initial;color:#9a9aa2;font-family:"Space Grotesk";font-size:parent.width * 0.4;font-weight:500;horizontal-alignment:center;vertical-alignment:center;}
-                }
             }
             Text {text:root.title==""?"Your next session":root.title;color:#FFFFFF;font-family:"Space Grotesk";font-size:29px;font-weight:600;wrap:word-wrap;}
             Text {text:root.description;color:#c4c4cc;font-size:17px;wrap:word-wrap;vertical-stretch:1;}
             Rectangle {height:27px;border-radius:4px;background:#ffffff0b;Text {text:root.names.length>0?"OPEN APPLICATION":"← →  BROWSE CATEGORIES";color:root.accent;font-size:12px;horizontal-alignment:center;vertical-alignment:center;} TouchArea { enabled: root.ids.length > 0; clicked => { root.open-app(root.ids[root.selected]); } }}
+        }
+        if root.find-open : Rectangle {
+            // What has been spelled so far; the keys are 41 x 36 px, the bottom row 64 x 36 px.
+            Rectangle {x:0px;y:0px;width:parent.width;height:36px;border-radius:4px;background:#ffffff14;
+                Text {x:10px;width:parent.width - 20px;text:root.find-query==""?"SPELL A NAME":root.find-query.to-uppercase();color:root.find-query==""?#8e8e96:root.accent;font-family:"JetBrains Mono";font-size:18px;font-weight:700;vertical-alignment:center;overflow:elide;}
+            }
+            for key[i] in ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z","1","2","3","4"] : Rectangle {
+                x:mod(i,6)*45px;y:40px+floor(i/6)*40px;width:41px;height:36px;border-radius:4px;background:#ffffff0f;
+                Text {text:key;color:#FFFFFF;font-size:16px;font-weight:600;horizontal-alignment:center;vertical-alignment:center;}
+                TouchArea {clicked=>{root.find-key(key);}}
+            }
+            for lab[j] in ["SPACE","DEL","CLEAR","DONE"] : Rectangle {
+                x:j*68px;y:240px;width:64px;height:36px;border-radius:4px;background:lab=="DONE"?root.accent:#ffffff14;
+                Text {text:lab;color:lab=="DONE"?#000000:#FFFFFF;font-size:12px;font-weight:700;horizontal-alignment:center;vertical-alignment:center;}
+                TouchArea {clicked=>{root.find-key(lab);}}
+            }
         }
     }
 }

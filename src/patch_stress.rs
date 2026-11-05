@@ -101,7 +101,8 @@ pub fn random_link(rig: &Rig, p: &Patch, rng: &mut Rng) -> Option<Link> {
     match pm::plan(&rig.ports, kind, &a, &b).ok()? {
         pm::Plan::Link(l) => Some(l),
         pm::Plan::Dials { source, targets } => Some(pm::mod_link(&source, &targets[rng.below(targets.len())])),
-        pm::Plan::Inputs { src, dst, names } => Some(Link::Audio { from: src, to: dst, port: rng.below(names.len()) }),
+        pm::Plan::Inputs { src, dst, names } => Some(Link::Audio { from: src, to: dst, port: rng.below(names.len()), out: 0 }),
+        pm::Plan::AudioOuts { src, dst, outs, ins } => Some(Link::Audio { from: src, to: dst, port: if ins.is_empty() { 0 } else { rng.below(ins.len()) }, out: rng.below(outs.len()) }),
         pm::Plan::Outputs { sources } => {
             let t = &rig.ports[&b].mod_in;
             Some(pm::mod_link(&sources[rng.below(sources.len())], &t[rng.below(t.len())]))
@@ -363,7 +364,7 @@ fn sample_patch() -> Patch {
     }
     p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
     p.links.push(Link::Mod { source: "Marbles: Y".into(), target: "Plaits: Harmonics".into(), depth: 0.25, lane: 1, invert: true });
-    p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 });
+    p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 });
     p.links.push(Link::Notes { from: "Pads".into(), to: "Plaits".into() });
     p.mixer_cut.push("Marbles".into());
     p
@@ -540,8 +541,8 @@ fn opening_a_patch_with_missing_apps_and_unknown_ports_reports_and_survives() {
         Link::Mod { source: "Ghost App: Out".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false },
         Link::Notes { from: "Ghost App".into(), to: "Plaits".into() },
         Link::Notes { from: "Marbles".into(), to: "Ghost App".into() },
-        Link::Audio { from: "Plaits".into(), to: "Ghost App".into(), port: 0 },
-        Link::Audio { from: "Marbles".into(), to: "Plaits".into(), port: 0 },
+        Link::Audio { from: "Plaits".into(), to: "Ghost App".into(), port: 0, out: 0 },
+        Link::Audio { from: "Marbles".into(), to: "Plaits".into(), port: 0, out: 0 },
         Link::Notes { from: "Plaits".into(), to: "Marbles".into() },
     ];
     let problems = p.apply(&mut rig.apps, &rig.roles, &rig.w);
@@ -561,7 +562,7 @@ fn pointer_wheel_and_pinch_fuzz_never_corrupts_the_view_or_the_boxes() {
     for n in ["A", "B", "C", "D", "E"] { rig_ports.insert(n.to_string(), ports.clone()); }
     let mut p = Patch::new("Fuzz");
     for (i, n) in ["A", "B", "C", "D", "E"].iter().enumerate() { p.add_at(n, i as f32 * 100.0, (i % 2) as f32 * 80.0); }
-    p.links.push(Link::Audio { from: "A".into(), to: "B".into(), port: 0 });
+    p.links.push(Link::Audio { from: "A".into(), to: "B".into(), port: 0, out: 0 });
     p.links.push(Link::Notes { from: "C".into(), to: "D".into() });
     let cab = pm::bundle(pm::cables(&p));
     let scene = pm::scene(&p, &rig_ports, &cab);
@@ -707,7 +708,7 @@ fn the_map_layer_stays_fast_and_leak_free_with_hundreds_of_cables() {
     }
     for _ in 0..200 {
         let (a, b) = (names[rng.below(names.len())].clone(), names[rng.below(names.len())].clone());
-        p.links.push(Link::Audio { from: a.clone(), to: b.clone(), port: 0 });
+        p.links.push(Link::Audio { from: a.clone(), to: b.clone(), port: 0, out: 0 });
         p.links.push(Link::Notes { from: b, to: a });
     }
     let n_links = p.links.len();
@@ -867,7 +868,7 @@ fn a_new_note_route_or_effect_feeder_replaces_the_old_cable_in_the_record_too() 
     // Pads is the exception: a second instrument is a second cable (its fan), not a replacement.
     assert_eq!(p.links.len(), 2, "Pads plays both: {:?}", p.links);
     check(&rig, &p).unwrap();
-    let a = |from: &str| Link::Audio { from: from.into(), to: fx[0].clone(), port: 0 };
+    let a = |from: &str| Link::Audio { from: from.into(), to: fx[0].clone(), port: 0, out: 0 };
     p.link(a(&srcs[0]), &mut rig.apps, &rig.roles, &rig.w).unwrap();
     p.link(a(&srcs[1]), &mut rig.apps, &rig.roles, &rig.w).unwrap();
     let audio = p.links.iter().filter(|l| matches!(l, Link::Audio { .. })).count();
@@ -901,7 +902,7 @@ fn closing_a_patch_gives_back_every_cable_and_every_mixer_cut() {
     let mut rig = Rig::new(Some(&["marbles", "plaits", "clouds"]));
     let mut p = Patch::new("Close");
     for a in ["Marbles", "Plaits", "Clouds", "CV Tools"] { p.add(a); }
-    plug(&mut p, Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0 }, &mut rig).unwrap();
+    plug(&mut p, Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 }, &mut rig).unwrap();
     plug(&mut p, pm::mod_link("Marbles: X1", "Plaits: Harmonics"), &mut rig).unwrap();
     p.set_in_mixer("Clouds", false, &mut rig.apps, &rig.w);
     let lvl = |app: &str| crate::rig::mixer_index(&rig.w.mixer, app).and_then(|i| rig.w.mixer.level(i)).map(|l| l.get());
@@ -982,7 +983,7 @@ fn copies_added_cabled_deleted_and_swapped_between_patches_never_leak_or_break_t
                     let (a, b) = (live[rng.below(live.len())].clone(), live[rng.below(live.len())].clone());
                     let link = match rng.below(3) {
                         0 => Link::Notes { from: a, to: b },
-                        1 => Link::Audio { from: a, to: b, port: 0 },
+                        1 => Link::Audio { from: a, to: b, port: 0, out: 0 },
                         _ => Link::Mod { source: "Marbles: X1".into(), target: format!("{b}: Timbre"), depth: 0.4, lane: 0, invert: false },
                     };
                     if f.patches[active].link(link, &mut f.apps, &f.roles, &f.w).is_ok() {

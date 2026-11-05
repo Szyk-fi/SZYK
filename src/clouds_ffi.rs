@@ -27,6 +27,32 @@ unsafe extern "C" {
     fn cloudsp_processor_create() -> *mut c_void;
     fn cloudsp_processor_destroy(handle: *mut c_void);
     fn cloudsp_processor_grains(handle: *mut c_void, out: *mut f32, max_grains: c_int) -> c_int;
+    // Julius Kammerl's 2017 Clouds (Beat-Repeat + Spectral Clouds), vendor/bridge/clouds_kammerl_bridge.cc.
+    #[cfg(test)]
+    fn cloudsk_seed(seed: u32);
+    fn cloudsk_processor_create() -> *mut c_void;
+    fn cloudsk_processor_destroy(handle: *mut c_void);
+    fn cloudsk_processor_grains(handle: *mut c_void, out: *mut f32, max_grains: c_int) -> c_int;
+    #[allow(clippy::too_many_arguments)]
+    fn cloudsk_processor_render(
+        handle: *mut c_void,
+        playback_mode: c_int,
+        position: f32,
+        size: f32,
+        pitch: f32,
+        density: f32,
+        texture: f32,
+        dry_wet: f32,
+        stereo_spread: f32,
+        feedback: f32,
+        reverb: f32,
+        freeze: c_int,
+        trigger: c_int,
+        reverse: c_int,
+        in_interleaved: *const f32,
+        out_interleaved: *mut f32,
+        num_frames: c_int,
+    );
     #[allow(clippy::too_many_arguments)]
     fn cloudsp_processor_render(
         handle: *mut c_void,
@@ -71,11 +97,11 @@ unsafe extern "C" {
 /// Mirrors clouds::Parameters, reduced to what this app drives (the
 /// same knobs exposed on the real module's panel).
 pub struct CloudsParams {
-    /// Which firmware runs: 0 = stock Clouds, 1 = Clouds Parasite (Matthias Puech, MIT).
+    /// Which firmware runs: 0 = stock Clouds, 1 = Clouds Parasite (Matthias Puech, MIT), 2 = Kammerl (Julius Kammerl, MIT).
     pub firmware: usize,
     /// Parasite only: play the grains backwards (the firmware's own Reverse toggle).
     pub reverse: bool,
-    pub playback_mode: i32, // 0=Granular, 1=Stretch, 2=Looping Delay, 3=Spectral (Parasite: 4=Oliverb, 5=Resonestor)
+    pub playback_mode: i32, // 0=Granular, 1=Stretch, 2=Looping Delay, 3=Spectral (Parasite: 4=Oliverb, 5=Resonestor; Kammerl: 3=Spectral Cloud, 4=Beat Repeat)
     pub position: f32,      // 0..1
     pub size: f32,          // 0..1
     pub pitch: f32,         // semitones, -48..48 (real hardware's own range)
@@ -90,7 +116,7 @@ pub struct CloudsParams {
 }
 
 /// Firmwares this module can run (index = `CloudsParams::firmware`).
-pub const FIRMWARES: [&str; 2] = ["Stock", "Parasite"];
+pub const FIRMWARES: [&str; 3] = ["Stock", "Parasite", "Kammerl"];
 /// Switching firmware crossfades the old engine into the new over this many device-rate frames.
 const FADE_FRAMES: usize = 1536;
 
@@ -100,6 +126,7 @@ const FADE_FRAMES: usize = 1536;
 pub struct Granulator {
     stock: *mut c_void,
     parasite: *mut c_void,
+    kammerl: *mut c_void,
     active: usize,
     fade_from: Option<usize>,
     fade_pos: usize,
@@ -135,7 +162,7 @@ impl Granulator {
     /// without allocating; returns how many.
     pub fn grains(&self, out: &mut [GrainView; MAX_GRAINS]) -> usize {
         let mut raw = [0.0f32; MAX_GRAINS * 5];
-        let n = unsafe { if self.active == 0 { clouds_processor_grains(self.stock, raw.as_mut_ptr(), MAX_GRAINS as c_int) } else { cloudsp_processor_grains(self.parasite, raw.as_mut_ptr(), MAX_GRAINS as c_int) } }.clamp(0, MAX_GRAINS as c_int) as usize;
+        let n = unsafe { match self.active { 0 => clouds_processor_grains(self.stock, raw.as_mut_ptr(), MAX_GRAINS as c_int), 1 => cloudsp_processor_grains(self.parasite, raw.as_mut_ptr(), MAX_GRAINS as c_int), _ => cloudsk_processor_grains(self.kammerl, raw.as_mut_ptr(), MAX_GRAINS as c_int) } }.clamp(0, MAX_GRAINS as c_int) as usize;
         for (i, g) in out.iter_mut().take(n).enumerate() {
             *g = GrainView { position: raw[i * 5], length: raw[i * 5 + 1], age: raw[i * 5 + 2], pan: raw[i * 5 + 3], gain: raw[i * 5 + 4] };
         }
@@ -145,7 +172,8 @@ impl Granulator {
     pub fn new() -> Self {
         let stock = unsafe { clouds_processor_create() };
         let parasite = unsafe { cloudsp_processor_create() };
-        Self { stock, parasite, active: 0, fade_from: None, fade_pos: 0, in_interleaved: Vec::new(), out_interleaved: Vec::new(), out_old: Vec::new() }
+        let kammerl = unsafe { cloudsk_processor_create() };
+        Self { stock, parasite, kammerl, active: 0, fade_from: None, fade_pos: 0, in_interleaved: Vec::new(), out_interleaved: Vec::new(), out_old: Vec::new() }
     }
 
     /// The firmware that is playing now (the target of a fade in progress).
@@ -160,6 +188,12 @@ impl Granulator {
                     self.stock, params.playback_mode.clamp(0, 3), params.position, params.size, params.pitch, params.density, params.texture,
                     params.dry_wet, params.stereo_spread, params.feedback, params.reverb, params.freeze as c_int, params.trigger as c_int,
                     input.as_ptr(), out.as_mut_ptr(), frames,
+                );
+            } else if which == 2 {
+                cloudsk_processor_render(
+                    self.kammerl, params.playback_mode.clamp(0, 4), params.position, params.size, params.pitch, params.density, params.texture,
+                    params.dry_wet, params.stereo_spread, params.feedback, params.reverb, params.freeze as c_int, params.trigger as c_int,
+                    0, input.as_ptr(), out.as_mut_ptr(), frames,
                 );
             } else {
                 cloudsp_processor_render(
@@ -257,6 +291,58 @@ impl Drop for Granulator {
         unsafe {
             clouds_processor_destroy(self.stock);
             cloudsp_processor_destroy(self.parasite);
+            cloudsk_processor_destroy(self.kammerl);
         }
+    }
+}
+
+#[cfg(test)]
+mod golden {
+    use super::*;
+
+    /// tools/golden/clouds_kammerl_ref.cc drives kclouds::GranularProcessor the way the firmware does, with no bridge; the bridge,
+    /// fed the same input in blocks of 32 with the same trigger, must agree on every output sample.
+    #[test]
+    fn kammerl_matches_the_cpp_reference_sample_for_sample() {
+        let text = include_str!("../tests/golden/clouds_kammerl.out");
+        let mut n = 0;
+        for l in text.lines().filter(|l| !l.trim().is_empty()) {
+            let (a, b) = l.split_once('|').unwrap();
+            let a: Vec<i64> = a.split_whitespace().map(|x| x.parse().unwrap()).collect();
+            let mut b = b.split_whitespace();
+            let (mn_w, mx_w) = (b.next().unwrap().parse::<i32>().unwrap(), b.next().unwrap().parse::<i32>().unwrap());
+            let hash_w = u64::from_str_radix(b.next().unwrap(), 16).unwrap();
+            let mode = a[0] as c_int;
+            let v: Vec<f32> = a[1..10].iter().map(|x| *x as f32 / 1000.0).collect();
+            let (freeze, calls) = (a[10] as c_int, a[11] as usize);
+            unsafe { cloudsk_seed(1) };
+            let h = unsafe { cloudsk_processor_create() };
+            let (mut hash, mut mn, mut mx) = (1469598103934665603u64, f32::MAX, f32::MIN);
+            let mut t = 0i64;
+            for c in 0..calls {
+                let mut input = [0.0f32; 64];
+                for i in 0..32 {
+                    let x = (((t * 37) % 200) - 100) as f32 / 200.0;
+                    input[i * 2] = x;
+                    input[i * 2 + 1] = x;
+                    t += 1;
+                }
+                let mut out = [0.0f32; 64];
+                let trigger = (c % 16) < 4;
+                unsafe { cloudsk_processor_render(h, mode, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], freeze, trigger as c_int, 0, input.as_ptr(), out.as_mut_ptr(), 32) };
+                for y in out {
+                    for byte in y.to_bits().to_le_bytes() {
+                        hash ^= byte as u64;
+                        hash = hash.wrapping_mul(1099511628211);
+                    }
+                    mn = mn.min(y);
+                    mx = mx.max(y);
+                }
+            }
+            unsafe { cloudsk_processor_destroy(h) };
+            assert_eq!(((mn * 10000.0).round() as i32, (mx * 10000.0).round() as i32, hash), (mn_w, mx_w, hash_w), "case {a:?}");
+            n += 1;
+        }
+        assert_eq!(n, 8);
     }
 }

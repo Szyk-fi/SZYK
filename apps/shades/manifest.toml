@@ -21,3 +21,9 @@ mod_outputs = [
     "Shades: Out 2",
     "Shades: Out 3",
 ]
+
+[port_kinds]
+"Mixer: Shades Level" = "scale"
+"Shades: Gain 1" = "scale"
+"Shades: Gain 2" = "scale"
+"Shades: Gain 3" = "scale"

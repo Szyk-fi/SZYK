@@ -389,6 +389,11 @@ impl StarlabApp {
     /// `shapes_of` with the shimmer interval placed on its real knob (it is shown in semitones, but the knob runs 0..1).
     fn with_interval(&self, rows: &[(String, String, bool)]) -> Vec<crate::app::RowShape> {
         let mut shapes = crate::app::play_kit::shapes_of(self, rows);
+        crate::app::place_picks(&mut shapes, rows, &[
+            crate::app::Range::pick("LFO Target", &LFO_TARGET_NAMES),
+            crate::app::Range::pick("LFO Shape", &LFO_SHAPE_NAMES),
+            crate::app::Range::pick("Glimmer Band", &["low", "high"]),
+        ]);
         for (shape, (label, _, _)) in shapes.iter_mut().zip(rows) {
             if label.trim() == "Shimmer Interval" { *shape = crate::app::RowShape::Slider(self.params.shimmer_interval.get().clamp(0.0, 1.0)); }
         }

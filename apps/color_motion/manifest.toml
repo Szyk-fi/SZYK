@@ -1,0 +1,30 @@
+id = "color_motion"
+name = "Color Motion"
+category = "ai"
+description = "Dominant colour, brightness and optical flow from the camera as modulation sources."
+audio_outputs = []
+icon = "camera/icons/color_motion.svg"
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Color Motion: Hue",
+    "Color Motion: Saturation",
+    "Color Motion: Value",
+    "Color Motion: Red",
+    "Color Motion: Green",
+    "Color Motion: Blue",
+    "Color Motion: Brightness",
+    "Color Motion: Contrast",
+    "Color Motion: Motion",
+    "Color Motion: Flow X",
+    "Color Motion: Flow Y",
+    "Color Motion: Speed",
+    "Color Motion: Moving",
+    "Color Motion: Bright",
+    "Color Motion: Hit",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Color Motion: Moving" = "gate"
+"Color Motion: Bright" = "gate"
+"Color Motion: Hit" = "trig"

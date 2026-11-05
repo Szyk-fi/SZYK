@@ -33,3 +33,6 @@ mod_outputs = [
     "Shelves: P2 BP",
     "Shelves: P2 HP",
 ]
+
+[port_kinds]
+"Mixer: Shelves Level" = "scale"

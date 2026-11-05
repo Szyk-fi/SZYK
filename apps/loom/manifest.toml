@@ -1,7 +1,7 @@
 id = "loom"
 name = "Loom"
 category = "sequencer"
-description = "A sixteen-track polymetric sequencer: patterns of any length from a sixteenth to 32 bars, four run modes, chance, conditions, ratchets, micro timing, a six-slot effect chain per track, sections and a song, and note plus V/Oct, gate and mod outputs for every track."
+description = "A sixteen-track polymetric sequencer: patterns from a sixteenth to 32 bars, four run modes, chance, conditions, ratchets, micro timing, a six-slot effect chain per track, sections, a song, and note, V/Oct, gate and mod outputs per track."
 notes_in = true
 note_outputs = ["Loom T1", "Loom T2", "Loom T3", "Loom T4", "Loom T5", "Loom T6", "Loom T7", "Loom T8", "Loom T9", "Loom T10", "Loom T11", "Loom T12", "Loom T13", "Loom T14", "Loom T15", "Loom T16"]
 audio_outputs = ["Loom"]

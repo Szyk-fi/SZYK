@@ -136,9 +136,10 @@ up adds 4 semitones. In CLIP the base is the cursor pitch minus 6 (never below 1
 
 - A connected MIDI keyboard plays the **Studio Live** note source. It plays the instrument of the armed note track (or, if none is
   armed, the selected note track), and is recorded if that track records from Studio Live.
-- While **AUTO** is on (CLIP view) the stick and the two depth sensors are dials for the lane you chose on the AUTO stepper:
-  MOD 1 records the left depth sensor, MOD 2 the right one, MOD 3 the stick X, MOD 4 the stick Y. With VOLUME, PAN, SEND A or
-  SEND B chosen, the stick's Y axis moves that control of the selected track (and records it).
+- While recording is armed (**REC** on the AUTO page, **AUTO REC** on the DEVICE page) the stick and the two depth sensors are
+  dials for the lane you chose: MOD 1 records the left depth sensor, MOD 2 the right one, MOD 3 the stick X, MOD 4 the stick Y.
+  With VOLUME, PAN, SEND A or SEND B chosen, the stick's Y axis moves that control of the selected track (and records it). With
+  one of the instrument's own dials chosen, the first depth sensor (else the stick's X axis) moves that dial and records it.
 
 ---
 
@@ -193,6 +194,13 @@ Under the buttons: the selected slot's clip name, kind (notes or audio) and loop
 
 Edits the selected clip. With no clip selected it says so and offers **BACK TO SESSION**.
 
+The header shows the picture and name of the instrument the clip plays into (the app's launcher picture, or its initial),
+`(THIS CLIP)` or `(TRACK)`, then the clip's track, slot, name and length, and the page tabs **EDIT / DEVICE / AUTO**
+(an audio clip has no DEVICE page). Tapping the picture opens DEVICE. On the pads, F2 steps the layers: note clip STEPS,
+PLAY, DEVICE, AUTO; audio clip EDIT, AUTO. Every button on these pages is at least 36 px tall.
+
+#### EDIT
+
 **Note clip.** The roll shows 8 beats and 8 pitches. The numbers above are beat numbers; the bar line is brighter. The
 cursor pitch row is outlined.
 
@@ -200,27 +208,66 @@ cursor pitch row is outlined.
   stepper's. A note it cannot hold (512 notes) says "That clip holds no more notes".
 - **Tap a note** to select it (its velocity shows in VEL). **Tap the selected note again to delete it.**
 - **Drag a note** to move it (time snaps to 16ths, pitch to rows). The whole drag is one undo step.
+- **Velocity lane** (under the roll, one bar per note in view): press near a bar and drag up or down to set that note's
+  velocity (1 to 127). A drag is one undo step.
 - The right panel: **LEN** in bars (1 to 16; shortening cuts notes past the end), **NOTE** length 1/16, 1/8, 1/4, 1/2, 1 bar
   (also changes the selected note), **VEL** in steps of 8 (also changes the selected note), **QUANTIZE** (snap every note to
   a 16th), **DOUBLE** (repeat the notes to make the clip twice as long; refuses past 16 bars or 512 notes), **-12 -1 +1 +12** (transpose all
   notes), **HALVE** (cut the length in half; only when longer than 1 beat), **CLR NOTES**, **LOOP** (loop or one-shot), the
   quantize button (GLOBAL, or this clip's own value; each tap steps through NONE...4 BARS and back to GLOBAL),
-  **LAUNCH / STOP**, **DUP**, **DELETE**, **EXPORT .MID**.
-- Under the roll: 16 small step lights (what the STEPS pads write), then **UP / DOWN** (scroll pitch by three rows),
-  **< / >** (scroll four beats) and **BOUNCE** (section 6.6).
+  **LAUNCH / STOP**, **DUP**.
+- Along the bottom: **UP / DOWN** (scroll pitch by three rows), **< / >** (scroll four beats), **BOUNCE** (section 6.6),
+  **DELETE** and **EXPORT .MID**. The 16 small lights under the roll are what the STEPS pads write.
 
 **Audio clip.** The waveform fills the left. The two bright bars are the **start** and **end** trim handles: press near one
-and drag (snaps to quarter beats). Right panel: **GAIN** in dB (1 dB steps, -20 to +12), **REVERSE**, **WARP** (follow the
-project tempo by resampling, so pitch follows tempo), **S- S+ E- E+** (trim by a quarter beat), **LEN** in bars (moves the
-end), **LOOP**, the clip quantize button, **LAUNCH / STOP**, **DUP**, **DELETE**, **EXPORT WAV** (one pass). If the clip's
+and drag (snaps to quarter beats). Right panel: **LEN** in bars (moves the end), **GAIN** in dB (1 dB steps, -20 to +12),
+**REVERSE**, **WARP** (follow the project tempo by resampling, so pitch follows tempo), **S- S+ E- E+** (trim by a quarter
+beat), **LOOP**, the clip quantize button, **LAUNCH / STOP**, **DUP**, **DELETE**, **EXPORT WAV** (one pass). If the clip's
 sound file was missing when the project loaded, the clip is silent and the trim buttons do nothing.
 
-**Automation strip** (bottom, both kinds): **AUTO** (red) arms automation recording. The stepper picks the parameter:
-VOLUME, PAN, SEND A, SEND B, MOD 1 to MOD 4. While AUTO is on and the clip is playing, moving that control of the selected
-track (a fader, or the stick; MOD lanes follow the depth sensors and stick) records a lane into the clip, placed by the clip's
-phase. A lane replaces the fader while the clip plays. **CLEAR** removes the lane for the chosen parameter. **Drag across the
-strip** to cut the points under the drag; a tap cuts the point or two under the finger. Each cut is one undo step. MOD lanes
-also appear on the Patch map as `Studio: Auto 1` to `Auto 4`.
+#### DEVICE (note clips)
+
+**PLAYS INTO** picks the instrument this clip plays: **- / +** step through "follow the track" (shown as `Name (track)`) and every
+instrument; **FOLLOW TRACK** goes back to the track's. A clip with an instrument of its own overrides its track's **Plays into**
+(the MIXER stepper), and the session cell shows `> Name` under the clip name; the SESSION right panel has **DEV- / DEV+** for the
+selected clip. The choice is saved with the clip, copies with it (DUP, PLACE CLIP) and is one undo step. If that instrument is
+gone when a project loads, the clip follows its track.
+
+Under it, the instrument's real dials, as it publishes them (**5 at a time**; **DIALS UP / DOWN** or the D-pad scroll): the name,
+a slider and the value. **Drag a slider** to move the instrument's own dial; **LANE** opens that dial's automation lane in the AUTO
+page (lit when the clip already has points for it). Choice and switch rows are also on the slider (left half off, right half on, or
+the item along the track). Rows that are only readings show `read-only`. **AUTO REC**, then move dials while the clip plays: the move
+(of one or several dials) becomes a lane per dial. D-pad: up and down pick a dial, left and right step it.
+Pads: 1 to 4 pick a dial, 5 and 6 step it, 7 and 8 PLAYS INTO -/+, 9 FOLLOW TRACK, 10 AUTO REC, 11 and 12 scroll the dials, 13 LAUNCH, 14 DUP, 15 UNDO, 16 REDO.
+
+The dial is set the only way an instrument takes edits, by clicks, so Studio steers it: it learns how far one click moves that dial
+and sends clicks until the published position reaches the lane. It is a loop with a delay of a few frames: a lane can lag a very
+fast sweep and a dial at its limit stops short, but a held value lands within about a click.
+
+#### AUTO (all clips)
+
+A breakpoint editor for one lane of the clip. The lane stepper (**- / +**) picks: VOLUME, PAN, SEND A, SEND B, MOD 1 to MOD 4,
+then every dial of the clip's instrument (and any lane the clip already has, even for a dial the instrument no longer lists;
+that lane is kept, shown `(silent)`, and plays again when the dial returns). Lanes of the same clip play with it and override the
+control while the clip plays; MOD lanes appear on the Patch map as `Studio: Auto 1` to `Auto 4`.
+
+- **Tap an empty place** to add a point; **drag a point** to move it (it stops at its neighbours); **tap a point** to delete it.
+  The selected point (the one last added or dragged) shows its beat and value in a label and in the right panel.
+- **SNAP** steps OFF, 1/16, 1/8, BEAT, BAR (the time of a point snaps; values stick to the ends and the middle of a bipolar range).
+- **SHAPE** cycles the line after the selected point: LINEAR, HOLD (a step) or SMOOTH (an S curve). With no point selected it
+  sets every segment of the lane.
+- **Presets** fill the lane over the whole clip: RAMP UP, RAMP DOWN, TRIANGLE, SINE, SQUARE, RANDOM STEPS. The same preset tapped
+  again doubles its cycles (x2, x4, x8, back to 1). RANDOM STEPS gives a new pattern each tap.
+- **ZOOM - / +** shows the whole clip, 1/2, 1/4 or 1/8 of it (each lane remembers its own zoom); **< / >** scroll.
+- **ADD PT** puts a point at the cursor (the thin line; the D-pad moves it) on the line, **DELETE PT** removes the selected one,
+  **CLEAR** removes the lane. **UNDO / REDO** are in the right panel.
+- **REC** arms recording for the chosen lane. While the clip plays, moves of the control (a fader, the stick or sensors, or a dial
+  on the DEVICE page) are collected for one pass over the clip (or until you tap REC again), then smoothed and thinned into a few
+  breakpoints, replacing that part of the lane. One undo step.
+- Pads: 1 REC, 2 and 3 lane -/+, 4 CLEAR, 5 to 10 presets, 11 SNAP, 12 and 13 ZOOM -/+, 14 ADD PT, 15 SHAPE, 16 DELETE PT.
+  D-pad: with a point selected, left/right move it in time (by the snap step) and up/down in value; with none, left/right move the
+  cursor and up/down pick the lane.
+- Old projects load unchanged: lanes without shapes are linear; values and times are clamped into the clip and the range on load.
 
 ### 5.3 MIXER
 
@@ -340,6 +387,7 @@ The Mixer's ARM button and a Studio track's arm stay in step (StudioLink). Note 
 | Tempo | 30-300 BPM |
 | Clip length | 16 bars |
 | Notes per clip | 512 |
+| Breakpoints per lane / lanes per clip | 1024 / 32 |
 | Arrangement clips per track | 64 |
 | Undo depth | 64 |
 | Free-length recording | 16 bars |

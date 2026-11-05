@@ -24,6 +24,8 @@ export struct DawCell {
     size: float,
     align: int,
     radius: float,
+    /// The picture of a cell whose fill is `DawPaint.k == 5` (an app's launcher icon).
+    pic: image,
 }
 
 export component DawPanel inherits Rectangle {
@@ -38,7 +40,7 @@ export component DawPanel inherits Rectangle {
     property <length> ox: (self.width - root.vw * 1px * root.sc) / 2;
     property <length> oy: (self.height - root.vh * 1px * root.sc) / 2;
     pure function paint(p: DawPaint) -> color {
-        return p.k == 0 ? transparent : p.k == 1 ? root.ink.with-alpha(p.a) : p.k == 2 ? root.accent.with-alpha(p.a) : p.k == 3 ? root.paper.with-alpha(p.a) : p.rgb.with-alpha(p.a);
+        return p.k == 0 || p.k == 5 ? transparent : p.k == 1 ? root.ink.with-alpha(p.a) : p.k == 2 ? root.accent.with-alpha(p.a) : p.k == 3 ? root.paper.with-alpha(p.a) : p.rgb.with-alpha(p.a);
     }
     clip: true;
     for c in root.cells : Rectangle {
@@ -50,6 +52,12 @@ export component DawPanel inherits Rectangle {
         border-width: c.line.k == 0 ? 0px : 1px;
         border-color: root.paint(c.line);
         border-radius: c.radius * 1px * root.sc;
+        if c.fill.k == 5 : Image {
+            width: parent.width;
+            height: parent.height;
+            source: c.pic;
+            image-fit: contain;
+        }
         if c.text != "" : Text {
             property <bool> multi: c.h > c.size * 4.2;
             x: 3px;

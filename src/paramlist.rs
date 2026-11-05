@@ -234,6 +234,154 @@ impl RowTouch {
     }
 }
 
+/// A slider being dragged on a row whose value the app changes only in its own steps: the shell nudges the
+/// app (`adjust_setting` / the knob) until the fraction it reads (`RowShape`) equals where the finger is.
+/// Shared by the full-width menu and the node view's page, so both behave alike.
+///
+/// It never jumps: the first nudge is ONE step (that measures what a step is worth: a 0.5% step and a 25%
+/// step both start the same way), later nudges are sized from the measured step, and it stops within half
+/// a step of the finger instead of hunting across it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SlideCtl {
+    pub target: f32,
+    gain: f32,
+    last: Option<(f32, i32)>,
+    stall: u32,
+}
+
+impl SlideCtl {
+    pub fn new(target: f32) -> Self {
+        SlideCtl { target: target.clamp(0.0, 1.0), gain: 0.02, last: None, stall: 0 }
+    }
+    /// The finger moved: aim at the new fraction (what was learnt about the step is kept).
+    pub fn retarget(&mut self, target: f32) {
+        self.target = if target.is_finite() { target.clamp(0.0, 1.0) } else { self.target };
+        self.stall = 0;
+    }
+    /// The fraction the app reads now is `cur`: how many steps to apply (a signed count), or `None` when the
+    /// value is where the finger is, or the app does not follow.
+    pub fn step(&mut self, cur: f32) -> Option<i32> {
+        if let Some((before, steps)) = self.last {
+            let moved = cur - before;
+            if steps != 0 && moved.abs() > 1e-4 {
+                self.gain = (moved / steps as f32).abs().clamp(1e-4, 0.5);
+                self.stall = 0;
+            } else {
+                self.stall += 1;
+            }
+        }
+        let diff = self.target - cur;
+        if diff.abs() < 0.006 || self.stall >= 4 {
+            return None;
+        }
+        let sign = if diff > 0.0 { 1 } else { -1 };
+        let steps = if self.last.is_none() {
+            sign
+        } else {
+            // Within half a step the value is as close as the app can get.
+            if diff.abs() < self.gain * 0.5 { return None; }
+            ((diff / self.gain).round() as i32).clamp(-60, 60)
+        };
+        let steps = if steps == 0 { sign } else { steps };
+        self.last = Some((cur, steps));
+        Some(steps)
+    }
+}
+
+/// Where a relative slider drag puts the value: it started at `v0` under a finger at `x0` and the finger is at
+/// `x` on a track `track` pixels long. Every pixel counts from the press (no dead zone is subtracted, so the first
+/// pixels of a drag are not lost), and nothing moves until the finger does (no jump on touch).
+pub fn drag_value(v0: f32, x0: f32, x: f32, track: f32) -> f32 {
+    if track <= 1.0 || !x.is_finite() { return v0.clamp(0.0, 1.0); }
+    (v0 + (x - x0) / track).clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod slide_tests {
+    use super::*;
+
+    /// An app whose setting moves `per_step` of its range for each click and keeps `n` positions.
+    struct Fake { pos: i32, n: i32 }
+    impl Fake {
+        fn frac(&self) -> f32 { self.pos as f32 / (self.n - 1) as f32 }
+        fn click(&mut self, steps: i32) { self.pos = (self.pos + steps).clamp(0, self.n - 1); }
+    }
+
+    fn run(app: &mut Fake, ctl: &mut SlideCtl, frames: usize) -> Vec<f32> {
+        let mut seen = vec![app.frac()];
+        for _ in 0..frames {
+            match ctl.step(app.frac()) { Some(s) => app.click(s), None => break }
+            seen.push(app.frac());
+        }
+        seen
+    }
+
+    #[test]
+    fn the_first_nudge_is_one_step_whatever_a_step_is_worth() {
+        for n in [5, 21, 101, 1001] {
+            let mut app = Fake { pos: (n - 1) / 2, n };
+            let start = app.frac();
+            let mut ctl = SlideCtl::new(start + 0.2);
+            let first = ctl.step(app.frac()).unwrap();
+            assert_eq!(first, 1, "the first nudge measures one step ({n} positions)");
+            app.click(first);
+            assert!((app.frac() - start).abs() <= 1.0 / (n - 1) as f32 + 1e-6, "one click moved one position");
+        }
+    }
+
+    #[test]
+    fn it_lands_on_the_finger_without_running_past_it() {
+        for n in [5, 11, 101, 1001] {
+            for target in [0.0f32, 0.13, 0.5, 0.77, 1.0] {
+                let mut app = Fake { pos: (n - 1) / 2, n };
+                let mut ctl = SlideCtl::new(target);
+                let seen = run(&mut app, &mut ctl, 400);
+                let half_step = 0.5 / (n - 1) as f32;
+                assert!((app.frac() - target).abs() <= half_step.max(0.006) + 1e-4, "{n} positions, target {target}: ended at {}", app.frac());
+                // Monotone toward the target: it may stop short or on it but never crosses and comes back more than a step.
+                let from = seen[0];
+                let overshoot = seen.iter().map(|v| if target >= from { (v - target).max(0.0) } else { (target - v).max(0.0) }).fold(0.0f32, f32::max);
+                assert!(overshoot <= 1.5 / (n - 1) as f32 + 0.01, "{n} positions, target {target}: overshot by {overshoot}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_app_that_does_not_follow_gives_up() {
+        let mut ctl = SlideCtl::new(0.9);
+        let mut n = 0;
+        while ctl.step(0.3).is_some() { n += 1; assert!(n < 20, "it keeps pushing an app that does not move"); }
+    }
+
+    #[test]
+    fn retargeting_keeps_what_it_learnt() {
+        let mut app = Fake { pos: 0, n: 101 };
+        let mut ctl = SlideCtl::new(0.3);
+        run(&mut app, &mut ctl, 100);
+        ctl.retarget(0.6);
+        let before = app.pos;
+        let s = ctl.step(app.frac()).unwrap();
+        assert!(s > 5, "the second target is reached in big strides, not one click at a time ({s})");
+        app.click(s);
+        assert!(app.pos > before);
+    }
+
+    #[test]
+    fn a_drag_is_relative_to_the_press() {
+        // Touching the track at the far end does not move the value.
+        assert_eq!(drag_value(0.25, 300.0, 300.0, 400.0), 0.25);
+        // Every pixel counts from the press.
+        assert!((drag_value(0.25, 300.0, 340.0, 400.0) - 0.35).abs() < 1e-6);
+        assert!((drag_value(0.25, 300.0, 260.0, 400.0) - 0.15).abs() < 1e-6);
+        // The ends hold.
+        assert_eq!(drag_value(0.9, 0.0, 1000.0, 400.0), 1.0);
+        assert_eq!(drag_value(0.1, 0.0, -1000.0, 400.0), 0.0);
+        // A broken track or position cannot throw the value.
+        assert_eq!(drag_value(0.4, 0.0, f32::NAN, 400.0), 0.4);
+        assert_eq!(drag_value(0.4, 0.0, 10.0, 0.0), 0.4);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

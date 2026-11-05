@@ -1,9 +1,10 @@
 id = "rings"
 name = "Rings"
 category = "instrument"
-description = "The real Mutable Instruments Rings resonator: modal, strings, FM."
+description = "The real Mutable Instruments Rings resonator: modal, strings, FM; or Mini-Elements, Lyle Mills' firmware with a built-in exciter."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_symbols/logo/rings.svg"
+firmware = ["Stock", "Mini-Elements"]
 audio_outputs = ["Rings"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
@@ -17,6 +18,7 @@ mod_inputs = [
     "Rings: Polyphony",
     "Rings: FM",
     "Rings: Peace FX",
+    "Rings: Mini Timbre",
     "Rings: V/Oct",
     "Rings: Trig",
     "Rings: Level",

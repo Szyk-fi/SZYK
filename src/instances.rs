@@ -39,6 +39,7 @@ const NEVER: &[(&str, &str)] = &[
     ("master", "it is the final output stage (the master volume)"),
     ("scope", "it taps the master output: one per device"),
     ("yarns", "the Yarns firmware keeps its state in globals: there is one per process"),
+    ("retro", "it is one game system: the ROM library, save states and controller belong to the device"),
 ];
 
 /// Apps whose source writes files but never to a path a second instance would also write: the Collection
@@ -531,7 +532,7 @@ pub(crate) mod tests {
         f.patches[0].link(Link::Notes { from: "Pads".into(), to: plaits[0].clone() }, &mut f.apps, &f.roles, &f.w).unwrap();
         for k in 0..MAX_PER_APP {
             f.patches[0].link(Link::Mod { source: "Marbles: X1".into(), target: format!("{}: Timbre", plaits[k]), depth: 0.5, lane: 0, invert: false }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("mod into {}: {e}", plaits[k]));
-            f.patches[0].link(Link::Audio { from: plaits[k].clone(), to: clouds[k].clone(), port: 0 }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("audio {} -> {}: {e}", plaits[k], clouds[k]));
+            f.patches[0].link(Link::Audio { from: plaits[k].clone(), to: clouds[k].clone(), port: 0, out: 0 }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("audio {} -> {}: {e}", plaits[k], clouds[k]));
         }
         assert_eq!(f.patches[0].links.len(), 41);
         for n in plaits.iter().chain(&clouds) {

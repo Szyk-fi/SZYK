@@ -24,7 +24,7 @@ impl Rig {
         let bus = Arc::new(NoteBus::new());
         let outs = (0..TRACKS).map(|i| bus.register_source_routed(&format!("Studio T{}", i + 1), NONE)).collect();
         let link = Link::new();
-        let eng = Engine::new(Arc::clone(&link), outs);
+        let eng = Engine::with_inboxes(Arc::clone(&link), outs, bus.inboxes());
         let clock = Arc::new(Clock::new());
         clock.set_bpm(120.0);
         Rig { eng, link, clock, bus }
@@ -76,12 +76,12 @@ impl Rig {
 pub fn audio_clip(beats: f64, f: impl Fn(f32) -> f32, looping: bool) -> Arc<ClipRt> {
     let n = (beats * 0.5 * SR as f64) as usize;
     let samples: Vec<f32> = (0..n).map(|i| f(i as f32 / n as f32)).collect();
-    Arc::new(ClipRt { body: Body::Audio { data: Arc::new(AudioData { samples, rate: 48_000 }), start_f: 0.0, end_f: n as f64, gain: 1.0, reverse: false, warp: true }, len: beats, looping, auto: Box::new([]) })
+    Arc::new(ClipRt::plain(Body::Audio { data: Arc::new(AudioData { samples, rate: 48_000 }), start_f: 0.0, end_f: n as f64, gain: 1.0, reverse: false, warp: true }, beats, looping))
 }
 
 pub fn midi_clip(len: f64, notes: &[(f64, f64, u8)]) -> Arc<ClipRt> {
     let notes: Vec<Note> = notes.iter().map(|(s, l, k)| Note { start: *s, len: *l, key: *k, vel: 100 }).collect();
-    Arc::new(ClipRt { body: Body::Midi { notes: notes.into_boxed_slice(), loop_start: 0.0 }, len, looping: true, auto: Box::new([]) })
+    Arc::new(ClipRt::plain(Body::Midi { notes: notes.into_boxed_slice(), loop_start: 0.0 }, len, true))
 }
 
 fn first_nonzero(x: &[f32]) -> Option<usize> {
@@ -420,7 +420,7 @@ fn the_arrangement_plays_its_clips_where_they_sit_and_loops_a_region() {
 fn track_automation_overrides_the_fader_while_the_clip_plays() {
     let mut r = Rig::new();
     let mut c = audio_clip(4.0, |_| 1.0, true);
-    Arc::get_mut(&mut c).unwrap().auto = vec![(AutoParam::Vol, vec![(0.0, 0.0), (4.0, 1.0)].into_boxed_slice())].into_boxed_slice();
+    Arc::get_mut(&mut c).unwrap().auto = vec![LaneRt { param: AutoParam::Vol, pts: vec![(0.0, 0.0), (4.0, 1.0)].into_boxed_slice(), curves: Box::new([]) }].into_boxed_slice();
     r.send(Cmd::Slot(0, 0, Some(c)));
     r.start();
     r.send(Cmd::Launch { t: 0, s: 0, q: 0.0, at: None });
@@ -460,6 +460,88 @@ fn muting_fades_the_track_out_and_solo_logic_is_the_uis_audible_flag() {
     let (out, _) = r.run(40);
     assert!(out[out.len() - 1].abs() < 1e-3, "muted");
     assert!(out[0].abs() > 0.1, "but not with a click: the change is ramped");
+}
+
+fn lane(param: AutoParam, pts: &[(f64, f32)], curves: &[Curve]) -> LaneRt {
+    LaneRt { param, pts: pts.to_vec().into_boxed_slice(), curves: curves.to_vec().into_boxed_slice() }
+}
+
+#[test]
+fn a_hold_lane_steps_and_a_smooth_lane_eases_in_the_engine_too() {
+    let mut r = Rig::new();
+    let mut c = audio_clip(4.0, |_| 1.0, true);
+    // Volume: 0 until beat 2, then 1 (a step).
+    Arc::get_mut(&mut c).unwrap().auto = vec![lane(AutoParam::Vol, &[(0.0, 0.0), (2.0, 1.0)], &[Curve::Hold, Curve::Linear])].into_boxed_slice();
+    r.send(Cmd::Slot(0, 0, Some(c)));
+    r.start();
+    r.send(Cmd::Launch { t: 0, s: 0, q: 0.0, at: None });
+    let (out, _) = r.run_to(4.0);
+    assert!(out[(1.9 * 24_000.0) as usize].abs() < 0.02, "held at 0 until the next point");
+    assert!(out[(3.0 * 24_000.0) as usize].abs() > 0.5, "and at 1 after it");
+}
+
+#[test]
+fn dial_lanes_are_published_with_the_clip_that_owns_them_and_stop_when_it_stops() {
+    let mut r = Rig::new();
+    let mut c = midi_clip(4.0, &[(0.0, 1.0, 60)]);
+    let serial = c.serial;
+    Arc::get_mut(&mut c).unwrap().auto = vec![lane(AutoParam::Dev, &[(0.0, 0.0), (4.0, 1.0)], &[]), lane(AutoParam::Dev, &[(0.0, 0.5)], &[])].into_boxed_slice();
+    r.send(Cmd::Track(0, TrackRt { midi: true, ..TrackRt::default() }));
+    r.send(Cmd::Slot(0, 0, Some(c)));
+    r.start();
+    assert_eq!(r.link.dev_serial[0].load(Ordering::Relaxed), 0, "nothing plays yet");
+    r.send(Cmd::Launch { t: 0, s: 0, q: 0.0, at: None });
+    r.run_to(2.0);
+    assert_eq!(r.link.dev_serial[0].load(Ordering::Relaxed), serial);
+    let v = r.link.dev_val[0][0].get();
+    assert!((v - 0.5).abs() < 0.08, "halfway through the clip the first dial lane reads about 0.5: {v}");
+    assert_eq!(r.link.dev_val[0][1].get(), 0.5, "the second lane is a constant");
+    r.send(Cmd::Stop { t: 0, q: 0.0 });
+    r.run(3);
+    assert_eq!(r.link.dev_serial[0].load(Ordering::Relaxed), 0, "a stopped clip publishes nothing");
+}
+
+#[test]
+fn a_clip_with_an_instrument_of_its_own_plays_there_and_not_on_the_tracks_instrument() {
+    let mut r = Rig::new();
+    let track_inst = instrument_for(&r, 0);
+    let own = r.bus.declare_instrument("other", "Other").unwrap();
+    let mut c = midi_clip(4.0, &[(0.0, 1.0, 60), (2.0, 1.0, 64)]);
+    c.route.store(own, Ordering::Relaxed);
+    let plain = midi_clip(4.0, &[(0.0, 1.0, 67)]);
+    r.send(Cmd::Track(0, TrackRt { midi: true, ..TrackRt::default() }));
+    r.send(Cmd::Slot(0, 0, Some(c)));
+    r.send(Cmd::Slot(0, 1, Some(plain)));
+    r.start();
+    r.send(Cmd::Launch { t: 0, s: 0, q: 0.0, at: None });
+    let (mut a, mut b) = (NoteView::default(), NoteView::default());
+    let (mut own_strikes, mut track_strikes) = (0u32, 0u32);
+    let mut last = [[0u8; 128]; 2];
+    while r.beat() < 3.0 {
+        r.run(1);
+        r.bus.inbox(own).unwrap().poll(&mut a);
+        r.bus.inbox(track_inst).unwrap().poll(&mut b);
+        for k in 0..128 {
+            if a.strikes[k] != last[0][k] {
+                own_strikes += 1;
+                last[0][k] = a.strikes[k];
+            }
+            if b.strikes[k] != last[1][k] {
+                track_strikes += 1;
+                last[1][k] = b.strikes[k];
+            }
+        }
+    }
+    assert!(own_strikes >= 2 && track_strikes == 0, "the clip's own instrument got {own_strikes}, the track's {track_strikes}");
+    // Another clip on the same track without one goes to the track's instrument, and nothing hangs on the first.
+    r.send(Cmd::Launch { t: 0, s: 1, q: 0.0, at: None });
+    for _ in 0..30 {
+        r.run(1);
+    }
+    r.bus.inbox(own).unwrap().poll(&mut a);
+    r.bus.inbox(track_inst).unwrap().poll(&mut b);
+    assert!(!a.any(), "no note is left holding on the clip's instrument after the track moved on");
+    assert!(b.strikes[67] != 0, "the plain clip plays the track's instrument");
 }
 
 #[test]

@@ -542,38 +542,97 @@ fn the_time_signature_has_x_over_4_and_x_over_8_and_the_bar_follows() {
     assert_eq!(a.studio().p.clip(0, 0).unwrap().len_beats() % 3.0, 0.0);
 }
 
+fn lane_pts(a: &StudioApp, p: AutoParam) -> Vec<(f64, f32)> {
+    a.studio().p.clip(0, 0).and_then(|c| c.lane(p)).map(|l| l.points.clone()).unwrap_or_default()
+}
+
+fn at(a: &mut StudioApp, x: f32, y: f32) {
+    a.pointer(x, y);
+}
+
 #[test]
-fn dragging_across_the_automation_lane_cuts_those_points_and_a_tap_cuts_one() {
+fn the_breakpoint_editor_adds_moves_and_deletes_points_snaps_and_shapes_curves() {
     let (mut a, _, _, _) = app();
-    let st = a.studio_mut();
-    st.p.rec_bars = 2;
-    st.new_clip(0, 0);
-    st.edit_clip(0, 0, |c| {
-        let l = c.lane_mut(AutoParam::Vol);
-        for i in 0..32 {
-            l.points.push((i as f64 * 0.25, 0.2 + i as f32 * 0.02));
-        }
-        true
-    });
-    st.sel = (0, 0);
+    a.studio_mut().p.rec_bars = 2;
+    a.studio_mut().new_clip(0, 0);
+    a.studio_mut().sel = (0, 0);
     view(&mut a, View::Clip);
-    let len = a.studio().p.clip(0, 0).unwrap().len_beats();
-    // Drag across the middle half of the lane.
-    drag(&mut a, A::AutoCut, 0.4, 0.7);
-    let pts = &a.studio().p.clip(0, 0).unwrap().lane(AutoParam::Vol).unwrap().points;
-    assert!(pts.len() < 32 && pts.len() > 8, "{} left", pts.len());
-    assert!(pts.iter().all(|p| p.0 < len * 0.399 || p.0 > len * 0.701), "nothing is left inside the dragged span");
-    assert!(a.studio().status.contains("Cut"), "{}", a.studio().status);
-    assert!(a.studio().hist.can_undo());
-    let before = pts.len();
-    // A tap near the start removes just the point(s) under it.
-    drag(&mut a, A::AutoCut, 0.0, 0.0);
-    let after = a.studio().p.clip(0, 0).unwrap().lane(AutoParam::Vol).unwrap().points.len();
-    assert!(after < before && before - after <= 2, "{before} -> {after}");
+    tap(&mut a, A::ClipPage(ClipPage::Auto));
+    a.frame();
+    let g = ui::lanes::geo(a.studio(), &a.ui_state().lane_ed).unwrap();
+    // A tap on empty canvas adds a point, snapped to a 16th.
+    at(&mut a, g.x(2.13), g.y(0.5));
+    at(&mut a, -1.0, -1.0);
+    let pts = lane_pts(&a, AutoParam::Vol);
+    assert_eq!(pts.len(), 1);
+    assert!((pts[0].0 - 2.25).abs() < 1e-9, "snapped to {}", pts[0].0);
+    assert!((pts[0].1 - 0.5).abs() < 0.02, "value {}", pts[0].1);
+    // Dragging it moves it (one undo step for the drag).
+    at(&mut a, g.x(2.25), g.y(0.5));
+    at(&mut a, g.x(2.6), g.y(1.0));
+    at(&mut a, g.x(3.0), g.y(1.0));
+    at(&mut a, -1.0, -1.0);
+    let pts = lane_pts(&a, AutoParam::Vol);
+    assert_eq!(pts.len(), 1, "a drag moves, it does not add");
+    assert!((pts[0].0 - 3.0).abs() < 1e-9 && (pts[0].1 - 1.0).abs() < 0.02, "{pts:?}");
+    // A tap on the point deletes it, and the empty lane goes with it.
+    at(&mut a, g.x(3.0), g.y(1.0));
+    at(&mut a, -1.0, -1.0);
+    assert!(lane_pts(&a, AutoParam::Vol).is_empty());
+    assert!(a.studio().p.clip(0, 0).unwrap().lane(AutoParam::Vol).is_none());
+    // Undo brings back the point, then the drag, then the add.
     assert!(a.studio_mut().undo());
-    assert_eq!(a.studio().p.clip(0, 0).unwrap().lane(AutoParam::Vol).unwrap().points.len(), before, "undo puts the points back");
-    // Cutting the whole lane removes the lane.
-    drag(&mut a, A::AutoCut, 0.0, 1.0);
+    assert_eq!(lane_pts(&a, AutoParam::Vol).len(), 1);
+    assert!(a.studio_mut().undo());
+    assert!((lane_pts(&a, AutoParam::Vol)[0].0 - 2.25).abs() < 1e-9, "undo of the drag");
+    assert!(a.studio_mut().undo());
+    assert!(lane_pts(&a, AutoParam::Vol).is_empty());
+    // Snap off: the beat is where the finger is.
+    tap(&mut a, A::LaneSnap(1));
+    tap(&mut a, A::LaneSnap(1));
+    tap(&mut a, A::LaneSnap(1));
+    tap(&mut a, A::LaneSnap(1));
+    assert_eq!(ui::lanes::snap_step(a.studio(), &a.ui_state().lane_ed), None);
+    a.frame();
+    at(&mut a, g.x(1.13), g.y(0.8));
+    at(&mut a, -1.0, -1.0);
+    assert!((lane_pts(&a, AutoParam::Vol)[0].0 - 1.13).abs() < 0.02);
+    // A second point; the shape button changes the segment after the selected point.
+    at(&mut a, g.x(3.0), g.y(0.2));
+    at(&mut a, -1.0, -1.0);
+    assert_eq!(lane_pts(&a, AutoParam::Vol).len(), 2);
+    assert_eq!(a.ui_state().lane_ed.sel, Some(1));
+    // Select point 0 by dragging it a little, then cycle its shape: linear, hold, smooth.
+    at(&mut a, g.x(1.13), g.y(0.8));
+    at(&mut a, g.x(1.13), g.y(0.9));
+    at(&mut a, g.x(1.13), g.y(0.9));
+    at(&mut a, -1.0, -1.0);
+    assert_eq!(a.ui_state().lane_ed.sel, Some(0));
+    tap(&mut a, A::LaneCurve);
+    assert_eq!(a.studio().p.clip(0, 0).unwrap().lane(AutoParam::Vol).unwrap().curve_at(0), Curve::Hold);
+    tap(&mut a, A::LaneCurve);
+    assert_eq!(a.studio().p.clip(0, 0).unwrap().lane(AutoParam::Vol).unwrap().curve_at(0), Curve::Smooth);
+    // The delete button takes the selected point.
+    tap(&mut a, A::LaneDel);
+    assert_eq!(lane_pts(&a, AutoParam::Vol).len(), 1);
+    // Presets fill the lane; the same one again doubles the cycles.
+    tap(&mut a, A::LanePreset(3));
+    let one = lane_pts(&a, AutoParam::Vol).len();
+    tap(&mut a, A::LanePreset(3));
+    let two = lane_pts(&a, AutoParam::Vol).len();
+    assert!(one > 4 && two > one, "{one} then {two}");
+    let (lo, hi) = AutoParam::Vol.range();
+    assert!(lane_pts(&a, AutoParam::Vol).iter().all(|p| p.1 >= lo && p.1 <= hi));
+    // Zoom and scroll move the window the canvas shows.
+    tap(&mut a, A::LaneZoom(1));
+    tap(&mut a, A::LaneZoom(1));
+    let z = ui::lanes::geo(a.studio(), &a.ui_state().lane_ed).unwrap();
+    assert!((z.span - z.len / 4.0).abs() < 1e-9);
+    tap(&mut a, A::LaneScroll(1));
+    let z2 = ui::lanes::geo(a.studio(), &a.ui_state().lane_ed).unwrap();
+    assert!(z2.b0 > z.b0);
+    // Clearing removes the lane.
+    tap(&mut a, A::AutoClear);
     assert!(a.studio().p.clip(0, 0).unwrap().lane(AutoParam::Vol).is_none());
 }
 
@@ -818,4 +877,132 @@ fn dump_small_targets() {
         small.dedup();
         eprintln!("SMALL {v:?} ({} of {}): {}", small.len(), a.ui_state().hot.len(), small.iter().take(14).cloned().collect::<Vec<_>>().join(" | "));
     }
+}
+
+/// An instrument that has published two dials, for the CLIP view's DEVICE page.
+fn with_dials(a: &StudioApp) -> usize {
+    let slot = a.studio().notes.declare_instrument("fake", "Fake").expect("a slot");
+    let rows = vec![
+        crate::app::Setting { label: "Cutoff".into(), value: "20%".into() },
+        crate::app::Setting { label: "Res".into(), value: "50%".into() },
+        crate::app::Setting { label: "Name".into(), value: "x".into() },
+    ];
+    a.studio().notes.publish_settings(slot, rows);
+    a.studio().notes.publish_setting_shapes(slot, vec![crate::app::RowShape::Slider(0.2), crate::app::RowShape::Slider(0.5), crate::app::RowShape::Plain]);
+    slot
+}
+
+#[test]
+fn every_page_of_the_clip_view_has_touch_sized_targets_inside_the_panel() {
+    let (mut a, _, _, _) = app();
+    with_dials(&a);
+    a.studio_mut().new_clip(0, 0);
+    a.studio_mut().set_clip_device(0, 0, Some("Fake".into()));
+    a.studio_mut().edit_clip(0, 0, |c| {
+        let len = c.len_beats();
+        let l = c.lane_id_mut(&LaneId::device("Cutoff"));
+        l.insert(0.0, 0.3, len);
+        l.insert(len / 2.0, 0.8, len);
+        true
+    });
+    let clip = Clip::audio("a", AudioClip::from_take(Arc::new(AudioData { samples: vec![0.1; 96_000], rate: 48_000 }), 1, 120.0));
+    a.studio_mut().p.put(4, 0, Some(clip));
+    a.studio_mut().sync_slot(4, 0);
+    for (sel, pages) in [((0, 0), vec![ClipPage::Edit, ClipPage::Device, ClipPage::Auto]), ((4, 0), vec![ClipPage::Edit, ClipPage::Auto])] {
+        for p in pages {
+            a.studio_mut().sel = sel;
+            view(&mut a, View::Clip);
+            tap(&mut a, A::ClipPage(p));
+            if p == ClipPage::Auto && sel == (0, 0) {
+                // The instrument's dial lane too.
+                a.studio_mut().auto_id = LaneId::device("Cutoff");
+            }
+            let SlintExtra::Daw(d) = a.slint_extra() else { panic!() };
+            assert!(d.cells.len() < 700, "{sel:?} {p:?}: {} cells", d.cells.len());
+            for h in a.ui_state().hot.iter() {
+                assert!(h.r.3 >= 36.0 && h.r.2 >= 30.0, "{sel:?} {p:?}: {:?} is {}x{}", h.a, h.r.2, h.r.3);
+                assert!(h.r.0 >= 0.0 && h.r.0 + h.r.2 <= VW + 0.5 && h.r.1 + h.r.3 <= 340.5, "{sel:?} {p:?}: {:?} leaves the panel: {:?}", h.a, h.r);
+            }
+            for c in d.cells.iter() {
+                assert!(c.x >= -0.5 && c.x + c.w <= VW + 0.5 && c.y + c.h <= VH + 0.5, "{sel:?} {p:?}: a cell leaves the panel: {:?} {:?}", c.text, (c.x, c.y, c.w, c.h));
+            }
+            assert!(crate::contract::hint_problems(&a.hint()).is_empty(), "{:?}", a.hint());
+        }
+    }
+}
+
+#[test]
+fn the_device_page_shows_the_dials_and_a_touch_on_one_sends_clicks_to_the_instrument() {
+    let (mut a, _, _, _) = app();
+    let slot = with_dials(&a);
+    a.studio_mut().new_clip(0, 0);
+    a.studio_mut().sel = (0, 0);
+    view(&mut a, View::Clip);
+    // The header names no instrument yet; stepping PLAYS INTO gives the clip one of its own.
+    tap(&mut a, A::ClipPage(ClipPage::Device));
+    tap(&mut a, A::DevStep(1));
+    assert_eq!(a.studio().p.clip(0, 0).unwrap().device.as_deref(), Some("Fake"));
+    a.frame();
+    let sliders: Vec<_> = a.ui_state().hot.iter().filter(|h| matches!(h.a, A::Slide(Tgt::Dial(_), _))).copied().collect();
+    assert_eq!(sliders.len(), 2, "both dials are sliders; the text row is read-only");
+    let r = sliders[0].r;
+    a.pointer(r.0 + r.2 * 0.9, r.1 + r.3 / 2.0);
+    a.pointer(-1.0, -1.0);
+    a.studio_mut().pump();
+    let edits = a.studio().notes.take_setting_edits(slot);
+    assert!(!edits.is_empty() && edits.iter().all(|e| e.0 == 0 && e.1 > 0), "{edits:?}");
+    // LANE opens the editor on that dial.
+    tap(&mut a, A::DialLane(0));
+    assert_eq!(a.studio().auto_id, LaneId::device("Cutoff"));
+    assert_eq!(a.ui_state().clip_page(true), ClipPage::Auto);
+    // FOLLOW TRACK clears the clip's own device.
+    tap(&mut a, A::ClipPage(ClipPage::Device));
+    tap(&mut a, A::DevFollow);
+    assert_eq!(a.studio().p.clip(0, 0).unwrap().device, None);
+}
+
+#[test]
+fn the_device_and_auto_pages_are_reachable_by_pads_and_the_dpad_too() {
+    let (mut a, _, _, _) = app();
+    let slot = with_dials(&a);
+    a.studio_mut().new_clip(0, 0);
+    a.studio_mut().sel = (0, 0);
+    view(&mut a, View::Clip);
+    assert_eq!(a.grid_mode_label(), Some("STEPS"));
+    a.toggle_grid_mode();
+    a.toggle_grid_mode();
+    assert_eq!(a.grid_mode_label(), Some("DEVICE"));
+    assert!(crate::contract::hint_problems(&a.hint()).is_empty(), "{:?}", a.hint());
+    // Pad 7 steps the clip's instrument; the D-pad picks a dial and moves it.
+    a.tick(&pad(7));
+    a.tick(&Input::default());
+    assert_eq!(a.studio().p.clip(0, 0).unwrap().device.as_deref(), Some("Fake"));
+    a.tick(&Input { navigation_steps: 1, ..Default::default() });
+    assert_eq!(a.ui_state().dev_sel, 1);
+    a.tick(&Input { nav_x: 1, ..Default::default() });
+    a.studio_mut().pump();
+    assert!(a.studio().notes.take_setting_edits(slot).iter().any(|e| e.0 == 1 && e.1 > 0));
+    // Pad 14 / 15 are UNDO / REDO here: undo takes the device off again.
+    a.tick(&pad(14));
+    a.tick(&Input::default());
+    assert_eq!(a.studio().p.clip(0, 0).unwrap().device, None);
+    // AUTO page: pad 4 fills the lane with a ramp, 13 adds a point, 15 deletes it, 3 clears.
+    a.toggle_grid_mode();
+    assert_eq!(a.grid_mode_label(), Some("AUTO"));
+    assert!(crate::contract::hint_problems(&a.hint()).is_empty(), "{:?}", a.hint());
+    a.tick(&pad(4));
+    a.tick(&Input::default());
+    let n = lane_pts(&a, AutoParam::Vol).len();
+    assert!(n >= 2, "{n}");
+    a.tick(&Input { nav_x: 1, ..Default::default() });
+    a.tick(&pad(13));
+    a.tick(&Input::default());
+    assert!(a.ui_state().lane_ed.sel.is_some());
+    a.tick(&Input { nav_x: 1, ..Default::default() });
+    a.tick(&pad(15));
+    a.tick(&Input::default());
+    assert!(a.ui_state().lane_ed.sel.is_none());
+    a.tick(&pad(3));
+    a.tick(&Input::default());
+    assert!(lane_pts(&a, AutoParam::Vol).is_empty());
 }

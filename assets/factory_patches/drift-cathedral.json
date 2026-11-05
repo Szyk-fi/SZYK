@@ -233,6 +233,166 @@
           "label": "S6 Pot",
           "value": "50%",
           "norm": 0.5
+        },
+        {
+          "label": "Firmware",
+          "value": "Stock",
+          "norm": 0.0
+        },
+        {
+          "label": "qiemem Mode",
+          "value": "Segment Gen",
+          "norm": 0.0
+        },
+        {
+          "label": "S1 Range",
+          "value": "Default",
+          "norm": 0.0
+        },
+        {
+          "label": "S1 Polarity",
+          "value": "Unipolar",
+          "norm": 0.0
+        },
+        {
+          "label": "S1 Scale",
+          "value": "Off",
+          "norm": 0.0
+        },
+        {
+          "label": "S1 Reset",
+          "value": "Clock",
+          "norm": 0.0
+        },
+        {
+          "label": "S1 CV",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "S2 Range",
+          "value": "Default",
+          "norm": 0.0
+        },
+        {
+          "label": "S2 Polarity",
+          "value": "Unipolar",
+          "norm": 0.0
+        },
+        {
+          "label": "S2 Scale",
+          "value": "Off",
+          "norm": 0.0
+        },
+        {
+          "label": "S2 Reset",
+          "value": "Clock",
+          "norm": 0.0
+        },
+        {
+          "label": "S2 CV",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "S3 Range",
+          "value": "Default",
+          "norm": 0.0
+        },
+        {
+          "label": "S3 Polarity",
+          "value": "Unipolar",
+          "norm": 0.0
+        },
+        {
+          "label": "S3 Scale",
+          "value": "Off",
+          "norm": 0.0
+        },
+        {
+          "label": "S3 Reset",
+          "value": "Clock",
+          "norm": 0.0
+        },
+        {
+          "label": "S3 CV",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "S4 Range",
+          "value": "Default",
+          "norm": 0.0
+        },
+        {
+          "label": "S4 Polarity",
+          "value": "Unipolar",
+          "norm": 0.0
+        },
+        {
+          "label": "S4 Scale",
+          "value": "Off",
+          "norm": 0.0
+        },
+        {
+          "label": "S4 Reset",
+          "value": "Clock",
+          "norm": 0.0
+        },
+        {
+          "label": "S4 CV",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "S5 Range",
+          "value": "Default",
+          "norm": 0.0
+        },
+        {
+          "label": "S5 Polarity",
+          "value": "Unipolar",
+          "norm": 0.0
+        },
+        {
+          "label": "S5 Scale",
+          "value": "Off",
+          "norm": 0.0
+        },
+        {
+          "label": "S5 Reset",
+          "value": "Clock",
+          "norm": 0.0
+        },
+        {
+          "label": "S5 CV",
+          "value": "50%",
+          "norm": 0.5
+        },
+        {
+          "label": "S6 Range",
+          "value": "Default",
+          "norm": 0.0
+        },
+        {
+          "label": "S6 Polarity",
+          "value": "Unipolar",
+          "norm": 0.0
+        },
+        {
+          "label": "S6 Scale",
+          "value": "Off",
+          "norm": 0.0
+        },
+        {
+          "label": "S6 Reset",
+          "value": "Clock",
+          "norm": 0.0
+        },
+        {
+          "label": "S6 CV",
+          "value": "50%",
+          "norm": 0.5
         }
       ]
     },
@@ -500,6 +660,36 @@
           "label": "Peace FX",
           "value": "Chorus",
           "norm": 0.2
+        },
+        {
+          "label": "Firmware",
+          "value": "Stock",
+          "norm": 0.0
+        },
+        {
+          "label": "Mini Mode",
+          "value": "Mini-Elements",
+          "norm": 0.6666667
+        },
+        {
+          "label": "Mini Exciter",
+          "value": "Saw / Strike",
+          "norm": 1.0
+        },
+        {
+          "label": "Mini Hold",
+          "value": "Off",
+          "norm": 0.0
+        },
+        {
+          "label": "Chord Table",
+          "value": "Classic",
+          "norm": 0.0
+        },
+        {
+          "label": "Mini Timbre",
+          "value": "50%",
+          "norm": 0.5
         }
       ]
     },

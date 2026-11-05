@@ -289,7 +289,7 @@ pub fn build_all(f: &mut Fx) -> Vec<Built> {
             p.link(Link::Notes { from: resolve(&map, a), to: resolve(&map, c) }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("{}: notes {a}>{c}: {e}", s.name));
         }
         for (a, c, port) in &s.audio {
-            p.link(Link::Audio { from: resolve(&map, a), to: resolve(&map, c), port: *port }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("{}: audio {a}>{c}: {e}", s.name));
+            p.link(Link::Audio { from: resolve(&map, a), to: resolve(&map, c), port: *port, out: 0 }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("{}: audio {a}>{c}: {e}", s.name));
         }
         for (src, tgt, depth, invert) in &s.mods {
             p.link(Link::Mod { source: resolve(&map, src), target: resolve(&map, tgt), depth: *depth, lane: 0, invert: *invert }, &mut f.apps, &f.roles, &f.w).unwrap_or_else(|e| panic!("{}: mod {src}>{tgt}: {e}", s.name));

@@ -159,6 +159,11 @@ fn session(b: &mut B, st: &Studio, ui: &Ui) {
                 _ => b.rect(cell, ink(0.05), NONE, 4.0),
             }
             b.hot(cell, A::Slot(t as u8, s as u8));
+            // A clip with an instrument of its own says which (it overrides its track's).
+            if let Some(d) = st.p.clip(t, s).and_then(|c| c.device.as_deref()) {
+                let on = matches!(state, PLAYING | STOP_QUEUED);
+                b.text((x + 3.0, y + 22.0, 70.0, 10.0), &format!("> {}", clip_name_short(d, 10)), 7.5, if on { paper(0.9) } else { acc(1.0) }, 0);
+            }
         }
         let sc = (612.0, y, 52.0, 36.0);
         let any = (0..TRACKS).any(|t| st.p.clip(t, s).is_some());
@@ -196,11 +201,15 @@ fn session(b: &mut B, st: &Studio, ui: &Ui) {
     // The middle of the stepper flips the note value (x/4 <-> x/8).
     b.hot((x + 36.0, 228.0, 40.0, 36.0), A::SigUnit);
     let tr = &st.p.tracks[ct];
+    // The clip's instrument: its own, else its track's. DEV- / DEV+ step through them (the first stop follows the track).
+    b.button((x, 266.0, 54.0, 36.0), "DEV-", false, A::DevStep(-1));
+    b.button((x + 56.0, 266.0, 56.0, 36.0), "DEV+", false, A::DevStep(1));
     let info = match st.p.clip(ct, cs) {
-        Some(c) => format!("T{} S{}\n{}\n{}{}", ct + 1, cs + 1, c.name, if c.is_midi() { "notes" } else { "audio" }, if c.looping { " loop" } else { " one-shot" }),
+        Some(c) if c.is_midi() => format!("T{} S{} notes{}\n{}\n> {}", ct + 1, cs + 1, if c.looping { " loop" } else { " 1-shot" }, clip_name_short(&c.name, 18), clip_name_short(&st.clip_device_label(ct, cs), 18)),
+        Some(c) => format!("T{} S{} audio{}\n{}", ct + 1, cs + 1, if c.looping { " loop" } else { " 1-shot" }, clip_name_short(&c.name, 18)),
         None => format!("T{} S{}\nempty\n{}", ct + 1, cs + 1, if tr.arm { "armed: tap to record" } else { "arm in MIXER" }),
     };
-    b.text((x, 266.0, 112.0, 64.0), &info, 10.0, ink(0.8), 0);
+    b.text((x, 304.0, 112.0, 36.0), &info, 9.0, ink(0.8), 0);
 }
 
 // ------------------------------------------------------------------- clip
@@ -221,86 +230,120 @@ fn clip(b: &mut B, st: &Studio, ui: &Ui, wave: &mut WaveCache) {
         b.button((20.0, 190.0, 160.0, 36.0), "BACK TO SESSION", false, A::Tab(View::Session));
         return;
     };
-    let tr = &st.p.tracks[t];
-    let title = format!("T{} S{}  {}  {}  {:.1} bars", t + 1, s + 1, tr.name, c.name, c.len_beats() / st.p.bar());
-    b.text((4.0, 38.0, 600.0, 20.0), &title, 12.0, acc(1.0), 0);
-    let px = 612.0;
-    let pw = 172.0;
-    let mut y = 38.0;
-    let row = |y: &mut f32| -> R {
-        let r = (px, *y, pw, 32.0);
-        *y += 33.0;
-        r
-    };
-    let bar = st.p.bar();
-    b.stepper(row(&mut y), &format!("LEN {} bars", (c.len_beats() / bar).round() as i32), A::ClipLen(-1), A::ClipLen(1));
-    if let Some(m) = c.as_midi() {
-        let nl = NOTE_LENS.iter().position(|v| *v == ui.note_len).unwrap_or(0);
-        let nlab = ["1/16", "1/8", "1/4", "1/2", "1 bar"][nl];
-        b.stepper(row(&mut y), &format!("NOTE {nlab}"), A::NoteLen(-1), A::NoteLen(1));
-        b.stepper(row(&mut y), &format!("VEL {}", ui.vel), A::Vel(-1), A::Vel(1));
-        let r = row(&mut y);
-        b.button((r.0, r.1, 84.0, r.3), "QUANTIZE", false, A::Quantize);
-        b.button((r.0 + 88.0, r.1, 84.0, r.3), "DOUBLE", false, A::Double);
-        let r = row(&mut y);
-        for (i, (l, a)) in [("-12", A::Transpose(-12)), ("-1", A::Transpose(-1)), ("+1", A::Transpose(1)), ("+12", A::Transpose(12))].into_iter().enumerate() {
-            b.button((r.0 + i as f32 * 43.0, r.1, 40.0, r.3), l, false, a);
+    let page = ui.clip_page(c.is_midi());
+    header(b, st, c, t, s, page);
+    match page {
+        ClipPage::Edit => {
+            edit_panel(b, st, ui, c, t, s);
+            if let Some(m) = c.as_midi() {
+                roll(b, st, ui, m, t, s);
+                vel_lane(b, st, ui, m, t);
+                roll_buttons(b, c);
+            } else if let Some(a) = c.as_audio() {
+                wave_view(b, st, a, t, s, wave);
+            }
         }
-        let r = row(&mut y);
-        b.button((r.0, r.1, 84.0, r.3), "HALVE", false, A::Halve);
-        b.button((r.0 + 88.0, r.1, 84.0, r.3), "CLR NOTES", false, A::ClearNotes);
-        let _ = m;
-    } else if let Some(a) = c.as_audio() {
-        let db = 20.0 * a.gain.max(1e-4).log10();
-        b.stepper(row(&mut y), &format!("GAIN {db:+.0} dB"), A::Gain(-1), A::Gain(1));
-        let r = row(&mut y);
-        b.button((r.0, r.1, 84.0, r.3), "REVERSE", a.reverse, A::Reverse);
-        b.button((r.0 + 88.0, r.1, 84.0, r.3), "WARP", a.warp, A::Warp);
-        let r = row(&mut y);
-        b.button((r.0, r.1, 40.0, r.3), "S-", false, A::Trim(0));
-        b.button((r.0 + 43.0, r.1, 40.0, r.3), "S+", false, A::Trim(1));
-        b.button((r.0 + 89.0, r.1, 40.0, r.3), "E-", false, A::Trim(2));
-        b.button((r.0 + 132.0, r.1, 40.0, r.3), "E+", false, A::Trim(3));
-        let r = row(&mut y);
-        let note = if a.warp { format!("at {:.0} (rec {:.0}) BPM", st.p.bpm, a.src_bpm) } else { "native speed".to_string() };
-        b.text(r, &note, 10.0, ink(0.7), 1);
-        let r = row(&mut y);
-        b.text(r, "warp = resample, pitch follows", 9.0, ink(0.5), 1);
+        ClipPage::Device => {
+            device_panel(b, st, c, t, s);
+            device_page(b, st, ui, c, t, s);
+        }
+        ClipPage::Auto => {
+            auto_panel(b, st, ui, c, t, s);
+            auto_page(b, st, ui, c, t, s);
+        }
     }
-    let r = row(&mut y);
-    b.button((r.0, r.1, 84.0, r.3), "LOOP", c.looping, A::Looping);
-    let ql = c.quant.map(|q| q.label()).unwrap_or("GLOBAL");
-    b.button((r.0 + 88.0, r.1, 84.0, r.3), ql, false, A::ClipQ(1));
-    let r = row(&mut y);
-    let playing = matches!(st.state(t, s), PLAYING | RECORDING);
-    b.button((r.0, r.1, 84.0, r.3), if playing { "STOP" } else { "LAUNCH" }, playing, A::ClipGo);
-    b.button((r.0 + 88.0, r.1, 84.0, r.3), "DUP", false, A::ClipDup);
-    let r = (px, 38.0 + 33.0 * 8.0, pw, 32.0);
-    b.button((r.0, r.1, 84.0, r.3), "DELETE", false, A::ClipDel);
-    if c.is_midi() {
-        b.button((r.0 + 88.0, r.1, 84.0, r.3), "EXPORT .MID", false, A::ExpMidi);
-    } else {
-        b.button((r.0 + 88.0, r.1, 84.0, r.3), "EXPORT WAV", false, A::ExpClip);
-    }
-
-    if let Some(m) = c.as_midi() {
-        roll(b, st, ui, c, m, t, s);
-    } else if let Some(a) = c.as_audio() {
-        wave_view(b, st, a, c, t, s, wave);
-    }
-    lane_strip(b, st, ui, c);
 }
 
-fn roll(b: &mut B, st: &Studio, ui: &Ui, c: &Clip, m: &MidiClip, t: usize, s: usize) {
+/// The Bitwig-style header: the picture and name of the instrument the clip plays into, what the clip is, and
+/// the pages.
+fn header(b: &mut B, st: &Studio, c: &Clip, t: usize, s: usize, page: ClipPage) {
+    let midi = c.is_midi();
+    let (dev, own) = st.clip_device(t, s);
+    let r = (4.0, 38.0, 36.0, 36.0);
+    let name = if midi { dev.clone() } else { None };
+    match name.as_deref().and_then(|n| super::device::picture_id(st, n)) {
+        Some(id) => b.cells.push(crate::app::DawCell { x: r.0, y: r.1, w: r.2, h: r.3, fill: Paint { k: 5, rgb: id, a: 1.0 }, line: ink(0.3), radius: 6.0, ..Default::default() }),
+        None => {
+            let initial = name.as_deref().and_then(|n| n.chars().next()).map(|ch| ch.to_uppercase().to_string()).unwrap_or_else(|| if midi { "-".into() } else { "~".into() });
+            b.boxed(r, rgb(track_rgb(st, t), 0.35), ink(0.3), &initial, 16.0, ink(1.0), 1, 6.0);
+        }
+    }
+    if midi {
+        b.hot(r, A::ClipPage(ClipPage::Device));
+    }
+    let title = if midi {
+        match &dev {
+            Some(d) => format!("{}  {}", clip_name_short(&d.to_uppercase(), 18), if own { "(THIS CLIP)" } else { "(TRACK)" }),
+            None => "NO INSTRUMENT".to_string(),
+        }
+    } else {
+        "AUDIO CLIP".to_string()
+    };
+    b.text((44.0, 38.0, 286.0, 20.0), &title, 13.0, acc(1.0), 0);
+    let sub = format!("T{} S{}  {}  {:.1} bars", t + 1, s + 1, clip_name_short(&c.name, 14), c.len_beats() / st.p.bar());
+    b.text((44.0, 58.0, 286.0, 16.0), &sub, 10.0, ink(0.7), 0);
+    let tabs: &[(&str, ClipPage)] = if midi { &[("EDIT", ClipPage::Edit), ("DEVICE", ClipPage::Device), ("AUTO", ClipPage::Auto)] } else { &[("EDIT", ClipPage::Edit), ("AUTO", ClipPage::Auto)] };
+    for (i, (l, p)) in tabs.iter().enumerate() {
+        b.button((336.0 + i as f32 * 90.0, 38.0, 86.0, 36.0), l, page == *p, A::ClipPage(*p));
+    }
+}
+
+/// Two half-width buttons on one row of the right-hand panel.
+fn pair(b: &mut B, r: R, l: (&str, bool, A), rt: (&str, bool, A)) {
+    b.button((r.0, r.1, 84.0, r.3), l.0, l.1, l.2);
+    b.button((r.0 + 88.0, r.1, 84.0, r.3), rt.0, rt.1, rt.2);
+}
+
+const PX: f32 = 612.0;
+const PW: f32 = 172.0;
+fn prow(i: usize) -> R {
+    (PX, 38.0 + 38.0 * i as f32, PW, 36.0)
+}
+
+fn edit_panel(b: &mut B, st: &Studio, ui: &Ui, c: &Clip, t: usize, s: usize) {
+    let bar = st.p.bar();
+    let playing = matches!(st.state(t, s), PLAYING | RECORDING);
+    let ql = c.quant.map(|q| q.label()).unwrap_or("GLOBAL");
+    b.stepper(prow(0), &format!("LEN {} bars", (c.len_beats() / bar).round() as i32), A::ClipLen(-1), A::ClipLen(1));
+    if c.is_midi() {
+        let nl = NOTE_LENS.iter().position(|v| *v == ui.note_len).unwrap_or(0);
+        let nlab = ["1/16", "1/8", "1/4", "1/2", "1 bar"][nl];
+        b.stepper(prow(1), &format!("NOTE {nlab}"), A::NoteLen(-1), A::NoteLen(1));
+        b.stepper(prow(2), &format!("VEL {}", ui.vel), A::Vel(-1), A::Vel(1));
+        pair(b, prow(3), ("QUANTIZE", false, A::Quantize), ("DOUBLE", false, A::Double));
+        let r = prow(4);
+        for (i, (l, a)) in [("-12", A::Transpose(-12)), ("-1", A::Transpose(-1)), ("+1", A::Transpose(1)), ("+12", A::Transpose(12))].into_iter().enumerate() {
+            b.button((r.0 + i as f32 * 44.0, r.1, 40.0, r.3), l, false, a);
+        }
+        pair(b, prow(5), ("HALVE", false, A::Halve), ("CLR NOTES", false, A::ClearNotes));
+        pair(b, prow(6), ("LOOP", c.looping, A::Looping), (ql, false, A::ClipQ(1)));
+        pair(b, prow(7), (if playing { "STOP" } else { "LAUNCH" }, playing, A::ClipGo), ("DUP", false, A::ClipDup));
+    } else if let Some(a) = c.as_audio() {
+        let db = 20.0 * a.gain.max(1e-4).log10();
+        b.stepper(prow(1), &format!("GAIN {db:+.0} dB"), A::Gain(-1), A::Gain(1));
+        pair(b, prow(2), ("REVERSE", a.reverse, A::Reverse), ("WARP", a.warp, A::Warp));
+        let r = prow(3);
+        for (i, (l, act)) in [("S-", A::Trim(0)), ("S+", A::Trim(1)), ("E-", A::Trim(2)), ("E+", A::Trim(3))].into_iter().enumerate() {
+            b.button((r.0 + i as f32 * 44.0, r.1, 40.0, r.3), l, false, act);
+        }
+        let note = if a.warp { format!("warp: at {:.0} (rec {:.0}) BPM, pitch follows", st.p.bpm, a.src_bpm) } else { "native speed".to_string() };
+        b.text(prow(4), &note, 9.0, ink(0.6), 1);
+        pair(b, prow(5), ("LOOP", c.looping, A::Looping), (ql, false, A::ClipQ(1)));
+        pair(b, prow(6), (if playing { "STOP" } else { "LAUNCH" }, playing, A::ClipGo), ("DUP", false, A::ClipDup));
+        pair(b, prow(7), ("DELETE", false, A::ClipDel), ("EXPORT WAV", false, A::ExpClip));
+    }
+}
+
+fn roll(b: &mut B, st: &Studio, ui: &Ui, m: &MidiClip, t: usize, s: usize) {
     let ppb = ROLL_W as f64 / ROLL_SPAN;
     let col = track_rgb(st, t);
     // Ruler.
     let b0 = ui.roll_beat;
-    for i in 0..=(ROLL_SPAN as i32) {
+    for i in 0..(ROLL_SPAN as i32) {
         let beat = b0 + i as f64;
         let x = ROLL_X + i as f32 * ppb as f32;
-        if beat <= m.len + 1e-9 && i < ROLL_SPAN as i32 {
-            b.text((x + 2.0, 58.0, 40.0, 4.0 + 8.0), &format!("{}", beat as i64 + 1), 8.0, ink(0.5), 0);
+        if beat <= m.len + 1e-9 {
+            b.text((x + 2.0, 76.0, 40.0, 10.0), &format!("{}", beat as i64 + 1), 8.0, ink(0.5), 0);
         }
     }
     for r in 0..ROLL_ROWS {
@@ -350,18 +393,43 @@ fn roll(b: &mut B, st: &Studio, ui: &Ui, c: &Clip, m: &MidiClip, t: usize, s: us
         b.rect((x + 1.0, ROLL_Y + h + 2.0, (ppb / 4.0) as f32 - 3.0, 6.0), if on { acc(1.0) } else { ink(0.2) }, NONE, 1.0);
     }
     b.hot((ROLL_X, ROLL_Y, ROLL_W, h), A::Roll);
-    // Scroll buttons.
-    let by = ROLL_Y + h + 10.0;
-    b.button((4.0, by, 46.0, 30.0), "UP", false, A::RollPitch(1));
-    b.button((52.0, by, 46.0, 30.0), "DOWN", false, A::RollPitch(-1));
-    b.button((100.0, by, 46.0, 30.0), "<", false, A::RollBeat(-1));
-    b.button((148.0, by, 46.0, 30.0), ">", false, A::RollBeat(1));
-    b.button((204.0, by, 84.0, 30.0), "BOUNCE", false, A::Bounce);
-    b.text((292.0, by, 312.0, 30.0), "record the instrument into an audio clip", 9.0, ink(0.5), 0);
+}
+
+/// The velocity of every note in view as a bar under the roll: drag a bar to set it.
+fn vel_lane(b: &mut B, st: &Studio, ui: &Ui, m: &MidiClip, t: usize) {
+    let r = lanes::VEL_R;
+    let col = track_rgb(st, t);
+    b.rect(r, ink(0.05), ink(0.15), 3.0);
+    b.text((4.0, r.1, 40.0, r.3), "VEL", 10.0, ink(0.6), 1);
+    let ppb = r.2 as f64 / ROLL_SPAN;
+    let b0 = ui.roll_beat;
+    let mut any = false;
+    for n in m.notes.iter().filter(|n| n.start >= b0 - 1e-9 && n.start < b0 + ROLL_SPAN) {
+        any = true;
+        let x = r.0 + ((n.start - b0) * ppb) as f32;
+        let h = (n.vel as f32 / 127.0 * (r.3 - 6.0)).max(2.0);
+        let sel = ui.sel_note == Some((n.start, n.key));
+        b.rect((x - 3.0, r.1 + r.3 - 3.0 - h, 6.0, h), rgb(col, if sel { 1.0 } else { 0.7 }), if sel { ink(1.0) } else { NONE }, 2.0);
+    }
+    if !any {
+        b.text(r, "velocity bars appear under the notes", 9.0, ink(0.4), 1);
+    }
+    b.hot(r, A::VelLane);
+}
+
+fn roll_buttons(b: &mut B, c: &Clip) {
+    let by = 302.0;
+    b.button((4.0, by, 46.0, 36.0), "UP", false, A::RollPitch(1));
+    b.button((52.0, by, 46.0, 36.0), "DOWN", false, A::RollPitch(-1));
+    b.button((100.0, by, 46.0, 36.0), "<", false, A::RollBeat(-1));
+    b.button((148.0, by, 46.0, 36.0), ">", false, A::RollBeat(1));
+    b.button((198.0, by, 84.0, 36.0), "BOUNCE", false, A::Bounce);
+    b.button((286.0, by, 76.0, 36.0), "DELETE", false, A::ClipDel);
+    b.button((366.0, by, 104.0, 36.0), "EXPORT .MID", false, A::ExpMidi);
     let _ = c;
 }
 
-fn wave_view(b: &mut B, st: &Studio, a: &AudioClip, _c: &Clip, t: usize, s: usize, wave: &mut WaveCache) {
+fn wave_view(b: &mut B, st: &Studio, a: &AudioClip, t: usize, s: usize, wave: &mut WaveCache) {
     let col = track_rgb(st, t);
     b.rect((WAVE_X, WAVE_Y, WAVE_W, WAVE_H), ink(0.05), ink(0.15), 4.0);
     let total = a.data_beats().max(0.25);
@@ -392,46 +460,181 @@ fn wave_view(b: &mut B, st: &Studio, a: &AudioClip, _c: &Clip, t: usize, s: usiz
         b.rect((x, WAVE_Y, 2.0, WAVE_H), ink(1.0), NONE, 0.0);
     }
     b.hot((WAVE_X, WAVE_Y, WAVE_W, WAVE_H), A::Wave);
-    let info = format!("trim {:.2} to {:.2} of {:.2} beats  ·  drag the handles", a.start_b, a.end_b, total);
+    let info = format!("trim {:.2} to {:.2} of {:.2} beats  -  drag the handles", a.start_b, a.end_b, total);
     b.text((4.0, WAVE_Y + WAVE_H + 4.0, 600.0, 16.0), &info, 11.0, ink(0.7), 0);
 }
 
-/// The automation lane under the editor: the recorded line, and the record switch.
-fn lane_strip(b: &mut B, st: &Studio, _ui: &Ui, c: &Clip) {
-    let y = 298.0;
-    let (t, _s) = st.sel;
-    let _ = t;
-    b.button_rgb((4.0, y, 64.0, 36.0), "AUTO", RED, st.auto_rec, A::AutoRec);
-    b.stepper((72.0, y, 150.0, 36.0), &st.auto_param.label(), A::AutoParam(-1), A::AutoParam(1));
-    b.hot((288.0, y, 316.0, 36.0), A::AutoCut);
-    b.button((226.0, y, 56.0, 36.0), "CLEAR", false, A::AutoClear);
-    let area = (288.0, y, 316.0, 36.0);
-    b.rect(area, ink(0.05), ink(0.15), 3.0);
-    match c.lane(st.auto_param) {
-        Some(l) if !l.points.is_empty() => {
-            let (lo, hi) = st.auto_param.range();
-            let len = c.len_beats().max(0.25);
-            let n = 79;
+// ----------------------------------------------------------------- device
+
+fn device_panel(b: &mut B, st: &Studio, c: &Clip, t: usize, s: usize) {
+    let playing = matches!(st.state(t, s), PLAYING | RECORDING);
+    b.button_rgb(prow(0), "AUTO REC", RED, st.auto_rec, A::AutoRec);
+    pair(b, prow(1), ("DIALS UP", false, A::DevTop(-1)), ("DIALS DOWN", false, A::DevTop(1)));
+    pair(b, prow(2), (if playing { "STOP" } else { "LAUNCH" }, playing, A::ClipGo), ("DUP", false, A::ClipDup));
+    pair(b, prow(3), ("UNDO", false, A::Undo), ("REDO", false, A::Redo));
+    let lanes_n = c.auto.iter().filter(|l| l.param == AutoParam::Dev).count();
+    let help = format!("Drag a dial to hear it move.\nAUTO REC, then move one while the clip plays: its moves become a lane ({lanes_n} dial lanes here).\nLANE edits the points.");
+    b.text((PX, 38.0 + 38.0 * 4.0, PW, 150.0), &help, 9.0, ink(0.6), 0);
+}
+
+fn device_page(b: &mut B, st: &Studio, ui: &Ui, c: &Clip, t: usize, s: usize) {
+    let (_, own) = st.clip_device(t, s);
+    b.text((4.0, 80.0, 70.0, 36.0), "PLAYS INTO", 9.0, ink(0.6), 0);
+    b.stepper((76.0, 80.0, 330.0, 36.0), &st.clip_device_label(t, s), A::DevStep(-1), A::DevStep(1));
+    b.button((412.0, 80.0, 130.0, 36.0), "FOLLOW TRACK", !own, A::DevFollow);
+    let rows = st.dev_rows(t, s);
+    if rows.is_empty() {
+        let msg = if st.clip_device(t, s).0.is_none() { "No instrument. Step PLAYS INTO with + / - to give this clip one, or pick the track's in the MIXER." } else { "This instrument has published no dials yet." };
+        b.text((4.0, 126.0, 600.0, 40.0), msg, 12.0, ink(0.7), 0);
+        return;
+    }
+    let col = track_rgb(st, t);
+    for k in 0..device_page::DEV_ROWS {
+        let n = ui.dev_top + k;
+        let Some(r) = rows.get(n) else { break };
+        let y = device_page::DEV_Y + k as f32 * 38.0;
+        let sel = n == ui.dev_sel;
+        b.boxed((4.0, y, 166.0, 36.0), if sel { ink(0.16) } else { ink(0.06) }, if sel { acc(1.0) } else { ink(0.2) }, &clip_name_short(r.label.trim(), 20), 10.0, ink(0.95), 0, 4.0);
+        b.hot((4.0, y, 166.0, 36.0), A::DevSel(n as u8));
+        match r.frac() {
+            Some(f) => slider_h(b, (174.0, y, 292.0, 36.0), f, false, rgb(col, 0.8), A::Slide(Tgt::Dial(n as u8), true)),
+            None => b.boxed((174.0, y, 292.0, 36.0), ink(0.04), ink(0.12), "read-only", 10.0, ink(0.4), 1, 4.0),
+        }
+        b.text((470.0, y, 92.0, 36.0), &clip_name_short(r.value.trim(), 12), 10.0, ink(0.95), 0);
+        let has = r.frac().is_some() && c.lane_id(&LaneId::device(r.label.trim())).is_some_and(|l| !l.points.is_empty());
+        if r.frac().is_some() {
+            b.button((566.0, y, 42.0, 36.0), "LANE", has, A::DialLane(n as u8));
+        }
+    }
+    let end = (ui.dev_top + device_page::DEV_ROWS).min(rows.len());
+    b.text((4.0, 312.0, 560.0, 16.0), &format!("dials {}-{} of {}", ui.dev_top + 1, end, rows.len()), 10.0, ink(0.5), 0);
+}
+
+// ------------------------------------------------------------------- auto
+
+fn auto_panel(b: &mut B, st: &Studio, ui: &Ui, c: &Clip, t: usize, s: usize) {
+    let id = &st.auto_id;
+    let lane = c.lane_id(id);
+    let sel = ui.lane_ed.sel.filter(|i| lane.is_some_and(|l| *i < l.points.len()));
+    let readout = match (lane, sel) {
+        (Some(l), Some(i)) => format!("POINT {} OF {}\nbeat {:.2}\nvalue {}\nthen {}", i + 1, l.points.len(), l.points[i].0, lanes::fmt_val(id, l.points[i].1), l.curve_at(i).label()),
+        (Some(l), None) => format!("{}\n{} points\nno point selected\ndrag one to select it", id.label(), l.points.len()),
+        _ => format!("{}\nno points yet\ntap the editor", id.label()),
+    };
+    b.boxed((PX, 38.0, PW, 74.0), ink(0.05), ink(0.15), &readout, 10.0, ink(0.9), 0, 4.0);
+    pair(b, prow(2), ("UNDO", false, A::Undo), ("REDO", false, A::Redo));
+    let playing = matches!(st.state(t, s), PLAYING | RECORDING);
+    let _ = playing;
+    let help = "Tap an empty place: add a point.\nDrag a point: move it.\nTap a point: delete it.\nA preset tapped twice doubles its cycles.\nPADS and the D-PAD do the same.";
+    b.text((PX, 38.0 + 38.0 * 3.0, PW, 150.0), help, 9.0, ink(0.6), 0);
+}
+
+fn auto_page(b: &mut B, st: &Studio, ui: &Ui, c: &Clip, t: usize, s: usize) {
+    let id = &st.auto_id;
+    let ed = &ui.lane_ed;
+    let playing = matches!(st.state(t, s), PLAYING | RECORDING);
+    b.button_rgb((4.0, 80.0, 64.0, 36.0), "REC", RED, st.auto_rec, A::AutoRec);
+    let live = st.lane_is_live(t, s, id);
+    b.stepper((72.0, 80.0, 236.0, 36.0), &format!("{}{}", id.label(), if live { "" } else { " (silent)" }), A::AutoParam(-1), A::AutoParam(1));
+    b.button((312.0, 80.0, 60.0, 36.0), "CLEAR", false, A::AutoClear);
+    b.button((376.0, 80.0, 100.0, 36.0), &format!("SNAP {}", lanes::SNAPS[ed.snap as usize % lanes::SNAPS.len()].0), false, A::LaneSnap(1));
+    b.button((480.0, 80.0, 124.0, 36.0), if playing { "STOP" } else { "LAUNCH" }, playing, A::ClipGo);
+
+    let Some(g) = lanes::geo(st, ed) else { return };
+    let r = g.r;
+    b.rect(r, ink(0.05), if st.auto_rec { rgb(RED, 0.9) } else { ink(0.18) }, 4.0);
+    // Value axis.
+    b.text((0.0, r.1 + 2.0, 32.0, 12.0), &lanes::fmt_val(id, g.hi), 8.0, ink(0.5), 2);
+    b.text((0.0, r.1 + r.3 - 14.0, 32.0, 12.0), &lanes::fmt_val(id, g.lo), 8.0, ink(0.5), 2);
+    for f in [0.25f32, 0.5, 0.75] {
+        let v = g.lo + (g.hi - g.lo) * f;
+        b.rect((r.0, g.y(v), r.2, 1.0), ink(if (f - 0.5).abs() < 0.01 { 0.14 } else { 0.07 }), NONE, 0.0);
+    }
+    // Time grid: bars, beats, and the snap step when there is room.
+    let bar = st.p.bar();
+    let step = lanes::snap_step(st, ed);
+    let ppb = r.2 as f64 / g.span;
+    let mut k = (g.b0 * 4.0).ceil() / 4.0;
+    while k <= g.b0 + g.span + 1e-9 {
+        let on_bar = (k % bar).abs() < 1e-9;
+        let on_beat = (k % 1.0).abs() < 1e-9;
+        let on_step = step.is_some_and(|s| ((k / s).round() * s - k).abs() < 1e-9) && ppb * step.unwrap_or(1.0) >= 12.0;
+        if on_bar || on_beat || on_step {
+            b.rect((g.x(k), r.1, 1.0, r.3), ink(if on_bar { 0.35 } else if on_beat { 0.18 } else { 0.07 }), NONE, 0.0);
+        }
+        k += 0.25;
+    }
+    // The line.
+    let lane = c.lane_id(id);
+    match lane.filter(|l| !l.points.is_empty()) {
+        Some(l) => {
+            let colw = 4.0f32;
+            let n = (r.2 / colw) as usize;
             let mut prev: Option<f32> = None;
             for i in 0..n {
-                let beat = len * i as f64 / (n - 1) as f64;
-                let v = l.value_at(beat).unwrap_or(lo);
-                let f = ((v - lo) / (hi - lo)).clamp(0.0, 1.0);
-                let h = (f * 30.0).max(1.0);
-                let _ = prev.replace(f);
-                b.rect((area.0 + 2.0 + i as f32 * 3.95, area.1 + area.3 - 2.0 - h, 3.0, h), acc(0.8), NONE, 0.0);
+                let beat = g.b0 + g.span * (i as f64 + 0.5) / n as f64;
+                let v = l.value_at(beat).unwrap_or(g.lo);
+                let y = g.y(v);
+                let (y0, y1) = match prev {
+                    Some(p) => (p.min(y), p.max(y)),
+                    None => (y, y),
+                };
+                b.rect((r.0 + i as f32 * colw, y0 - 1.0, colw, (y1 - y0) + 2.5), acc(if live { 0.9 } else { 0.35 }), NONE, 0.0);
+                prev = Some(y);
+            }
+            for (i, p) in l.points.iter().enumerate() {
+                if p.0 < g.b0 - 1e-9 || p.0 > g.b0 + g.span + 1e-9 {
+                    continue;
+                }
+                let is_sel = ed.sel == Some(i);
+                let sz = if is_sel { 14.0 } else { 10.0 };
+                b.rect((g.x(p.0) - sz / 2.0, g.y(p.1) - sz / 2.0, sz, sz), if is_sel { paper(1.0) } else { ink(0.95) }, if is_sel { acc(1.0) } else { ink(0.4) }, sz / 2.0);
+            }
+            if let Some(i) = ed.sel.filter(|i| *i < l.points.len()) {
+                let p = l.points[i];
+                let label = format!("{:.2}  {}", p.0, lanes::fmt_val(id, p.1));
+                let lx = (g.x(p.0) - 40.0).clamp(r.0 + 2.0, r.0 + r.2 - 82.0);
+                let ly = if g.y(p.1) - r.1 > 30.0 { g.y(p.1) - 30.0 } else { g.y(p.1) + 12.0 };
+                b.boxed((lx, ly, 80.0, 16.0), paper(0.92), acc(1.0), &label, 10.0, ink(1.0), 1, 3.0);
             }
         }
-        _ => b.text(area, if st.auto_rec { "move the control while the clip plays" } else { "no lane. AUTO then move a fader" }, 10.0, ink(0.5), 1),
+        None => {
+            let msg = if st.auto_rec { "recording: move a dial, the stick or a hand while the clip plays" } else { "tap to add a point, drag to move it, tap a point to delete it" };
+            b.text(r, msg, 11.0, ink(0.45), 1);
+        }
     }
-    if let Some((a, z)) = _ui.cut {
-        let len = c.len_beats().max(0.25);
-        let (a, z) = (a.min(z), a.max(z));
-        let (x0, x1) = (area.0 + 2.0 + (a / len) as f32 * (area.2 - 4.0), area.0 + 2.0 + (z / len) as f32 * (area.2 - 4.0));
-        b.rect((x0, area.1, (x1 - x0).max(2.0), area.3), rgb(RED, 0.35), rgb(RED, 0.9), 2.0);
-    } else if c.lane(st.auto_param).is_some_and(|l| !l.points.is_empty()) {
-        b.text((area.0, area.1 - 11.0, area.2, 10.0), "drag across the lane to cut points", 8.0, ink(0.45), 2);
+    if !live {
+        b.text((r.0 + 4.0, r.1 + 2.0, r.2 - 8.0, 14.0), "this clip's instrument has no dial of this name now: the lane is kept, but silent", 9.0, rgb(RED, 0.9), 0);
     }
+    // The cursor and the playhead.
+    if ed.cursor >= g.b0 && ed.cursor <= g.b0 + g.span {
+        b.rect((g.x(ed.cursor), r.1, 1.0, r.3), acc(0.5), NONE, 0.0);
+    }
+    if st.state(t, s) == PLAYING {
+        let ph = st.link.phase[t].get() as f64 * g.len;
+        if ph >= g.b0 && ph <= g.b0 + g.span {
+            b.rect((g.x(ph), r.1, 2.0, r.3), ink(1.0), NONE, 0.0);
+        }
+    }
+    b.hot(r, A::LaneCanvas);
+
+    // Presets (a second tap on the same one doubles its cycles).
+    for (i, p) in Preset::ALL.iter().enumerate() {
+        let mut l = p.label().to_string();
+        if ed.preset == Some(i as u8) && ed.cycles > 0 {
+            l = format!("{l} x{}", lanes::CYCLES[ed.cycles as usize % lanes::CYCLES.len()]);
+        }
+        b.button((4.0 + i as f32 * 100.0, 264.0, 96.0, 36.0), &l, ed.preset == Some(i as u8), A::LanePreset(i as u8));
+    }
+    // Zoom, scroll, add, shape, delete.
+    let (zi, _) = ed.zoom_of(id);
+    b.stepper((4.0, 302.0, 150.0, 36.0), &format!("ZOOM {}x", lanes::ZOOMS[zi as usize % lanes::ZOOMS.len()]), A::LaneZoom(-1), A::LaneZoom(1));
+    b.button((158.0, 302.0, 46.0, 36.0), "<", false, A::LaneScroll(-1));
+    b.button((208.0, 302.0, 46.0, 36.0), ">", false, A::LaneScroll(1));
+    b.button((260.0, 302.0, 90.0, 36.0), "ADD PT", false, A::LaneAdd);
+    let sel_curve = lane.and_then(|l| ed.sel.filter(|i| *i < l.points.len()).map(|i| l.curve_at(i).label()));
+    b.button((354.0, 302.0, 128.0, 36.0), &format!("SHAPE {}", sel_curve.unwrap_or("ALL")), false, A::LaneCurve);
+    b.button((486.0, 302.0, 118.0, 36.0), "DELETE PT", false, A::LaneDel);
 }
 
 // ------------------------------------------------------------------ mixer

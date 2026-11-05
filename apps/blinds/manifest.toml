@@ -30,3 +30,10 @@ mod_outputs = [
     "Blinds: Out 3",
     "Blinds: Out 4",
 ]
+
+[port_kinds]
+"Mixer: Blinds Level" = "scale"
+"Blinds: Gain 1" = "scale"
+"Blinds: Gain 2" = "scale"
+"Blinds: Gain 3" = "scale"
+"Blinds: Gain 4" = "scale"

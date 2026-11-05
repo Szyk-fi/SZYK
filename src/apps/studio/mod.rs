@@ -11,6 +11,8 @@
 
 #[allow(dead_code)]
 pub mod ctl;
+#[doc(hidden)]
+pub mod device;
 #[allow(dead_code)]
 pub mod engine;
 #[allow(dead_code)]
@@ -90,7 +92,7 @@ impl StudioApp {
         if !cfg!(test) {
             st.autosave = Some(persist::autosave_dir());
         }
-        let engine = Engine::new(elink, outs);
+        let engine = Engine::with_inboxes(elink, outs, st.notes.inboxes());
         Self { st, ui: Ui::new(), wave: views::WaveCache::default(), link, engine: Some(engine), bus_out, mix_level, ext_mix_level, prev_pads: [false; 16], prev_keys: [0; 128], held_pads: [0; 16], entered: false }
     }
 
@@ -176,7 +178,8 @@ impl StudioApp {
     fn layers(&self) -> &'static [&'static str] {
         match self.ui.view {
             View::Session => &["CLIPS", "SCENES", "PLAY"],
-            View::Clip => &["STEPS", "PLAY"],
+            View::Clip if self.selected_midi() => &["STEPS", "PLAY", "DEVICE", "AUTO"],
+            View::Clip => &["EDIT", "AUTO"],
             View::Mixer => &["ARM", "MUTE", "SOLO", "MON"],
             View::Arrange => &["EDIT"],
             View::File => &["FILES"],
@@ -215,21 +218,32 @@ impl StudioApp {
                 }
                 _ => self.play_pad(i, 48),
             },
-            View::Clip => {
-                if self.selected_midi() {
-                    if layer == 1 {
-                        self.play_pad(i, self.ui.cur_pitch.saturating_sub(6).max(12));
-                    } else {
-                        let (t, s) = self.st.sel;
-                        let beat = self.ui.roll_beat + i as f64 * 0.25;
-                        let (key, len, vel) = (self.ui.cur_pitch, self.ui.note_len, self.ui.vel);
-                        self.st.edit_clip(t, s, |c| c.as_midi_mut().is_some_and(|m| beat < m.len && m.toggle(beat, key, len.min(m.len - beat), vel)));
-                    }
-                } else {
-                    let a = [A::Trim(0), A::Trim(1), A::Trim(2), A::Trim(3), A::Gain(-1), A::Gain(1), A::Reverse, A::Warp, A::ClipLen(-1), A::ClipLen(1), A::Looping, A::ClipQ(1), A::ClipGo, A::ClipDup, A::ExpClip, A::ClipDel][i];
+            View::Clip => match self.ui.clip_page(self.selected_midi()) {
+                ClipPage::Device => {
+                    let top = self.ui.dev_top as u8;
+                    let a = [A::DevSel(top), A::DevSel(top + 1), A::DevSel(top + 2), A::DevSel(top + 3), A::DevDial(-1), A::DevDial(1), A::DevStep(-1), A::DevStep(1), A::DevFollow, A::AutoRec, A::DevTop(-1), A::DevTop(1), A::ClipGo, A::ClipDup, A::Undo, A::Redo][i];
                     self.ui.act(&mut self.st, a);
                 }
-            }
+                ClipPage::Auto => {
+                    let a = [A::AutoRec, A::AutoParam(-1), A::AutoParam(1), A::AutoClear, A::LanePreset(0), A::LanePreset(1), A::LanePreset(2), A::LanePreset(3), A::LanePreset(4), A::LanePreset(5), A::LaneSnap(1), A::LaneZoom(-1), A::LaneZoom(1), A::LaneAdd, A::LaneCurve, A::LaneDel][i];
+                    self.ui.act(&mut self.st, a);
+                }
+                ClipPage::Edit => {
+                    if self.selected_midi() {
+                        if layer == 1 {
+                            self.play_pad(i, self.ui.cur_pitch.saturating_sub(6).max(12));
+                        } else {
+                            let (t, s) = self.st.sel;
+                            let beat = self.ui.roll_beat + i as f64 * 0.25;
+                            let (key, len, vel) = (self.ui.cur_pitch, self.ui.note_len, self.ui.vel);
+                            self.st.edit_clip(t, s, |c| c.as_midi_mut().is_some_and(|m| beat < m.len && m.toggle(beat, key, len.min(m.len - beat), vel)));
+                        }
+                    } else {
+                        let a = [A::Trim(0), A::Trim(1), A::Trim(2), A::Trim(3), A::Gain(-1), A::Gain(1), A::Reverse, A::Warp, A::ClipLen(-1), A::ClipLen(1), A::Looping, A::ClipQ(1), A::ClipGo, A::ClipDup, A::ExpClip, A::ClipDel][i];
+                        self.ui.act(&mut self.st, a);
+                    }
+                }
+            },
             View::Mixer => {
                 if i < 8 {
                     self.ui.act(&mut self.st, A::Sel(i as u8));
@@ -294,6 +308,8 @@ impl StudioApp {
                 self.st.sel = ((t as i32 + dx).clamp(0, TRACKS as i32 - 1) as usize, (s as i32 + dy).clamp(0, SCENES as i32 - 1) as usize);
                 self.ui.follow_selection(&self.st);
             }
+            View::Clip if self.ui.clip_page(self.selected_midi()) == ClipPage::Device => self.ui.dev_nav(&mut self.st, dx, dy),
+            View::Clip if self.ui.clip_page(self.selected_midi()) == ClipPage::Auto => self.ui.lane_nudge(&mut self.st, dx, dy),
             View::Clip => {
                 if self.selected_midi() {
                     let p = (self.ui.cur_pitch as i32 - dy).clamp(0, 127) as u8;
@@ -452,22 +468,28 @@ impl StudioApp {
         self.prev_keys = input.midi_keys.0;
         // The stick and the depth sensors are the dials: recorded into the clip when AUTO is on.
         if self.st.auto_rec {
-            let t = self.st.sel.0;
-            let val = match self.st.auto_param {
+            let (t, s) = self.st.sel;
+            let id = self.st.auto_id.clone();
+            let moved = input.hands.iter().any(|h| *h > 0.0) || input.stick != [0.0, 0.0];
+            let val = match id.param {
                 AutoParam::Mod(0) => Some(input.hands[0]),
                 AutoParam::Mod(1) => Some(input.hands[1]),
                 AutoParam::Mod(2) => Some((input.stick[0] + 1.0) * 0.5),
                 AutoParam::Mod(_) => Some((input.stick[1] + 1.0) * 0.5),
+                // An instrument's dial follows the first hand, else the stick's side-to-side.
+                AutoParam::Dev => Some(if input.hands[0] > 0.0 { input.hands[0] } else { (input.stick[0] + 1.0) * 0.5 }),
                 _ => None,
             };
-            if let (Some(v), p) = (val, self.st.auto_param) {
-                if input.hands.iter().any(|h| *h > 0.0) || input.stick != [0.0, 0.0] {
-                    self.st.record_auto(t, p, v);
+            if let (Some(v), true) = (val, moved) {
+                if id.param == AutoParam::Dev {
+                    self.st.set_dial(t, s, &id.dev, v);
+                } else {
+                    self.st.record_lane(t, id.clone(), v);
                 }
             }
             if input.stick[1].abs() > 0.2 {
                 let tr = &self.st.p.tracks[t];
-                match self.st.auto_param {
+                match id.param {
                     AutoParam::Vol => self.st.set_vol(t, tr.vol + input.stick[1] * 0.02),
                     AutoParam::Pan => self.st.set_pan(t, tr.pan + input.stick[1] * 0.04),
                     AutoParam::SendA => self.st.set_send(t, 0, tr.send_a + input.stick[1] * 0.02),
@@ -484,8 +506,12 @@ impl StudioApp {
         }
         match self.ui.view {
             View::Session => "\u{2191}\u{2193}\u{25C0}\u{25B6} CLIP \u{B7} SELECT LAUNCH \u{B7} R1 VIEW \u{B7} L1+\u{25C0}\u{25B6} TEMPO".into(),
-            View::Clip if self.selected_midi() => "\u{2191}\u{2193} PITCH \u{B7} \u{25C0}\u{25B6} PAGE \u{B7} PADS ARE STEPS \u{B7} SELECT LAUNCH \u{B7} R1 VIEW".into(),
-            View::Clip => "\u{2191}\u{2193} GAIN \u{B7} \u{25C0}\u{25B6} TRIM END \u{B7} PADS EDIT \u{B7} SELECT LAUNCH \u{B7} R1 VIEW".into(),
+            View::Clip => match self.ui.clip_page(self.selected_midi()) {
+                ClipPage::Device => "\u{2191}\u{2193} DIAL \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} PADS PICK \u{B7} SELECT LAUNCH \u{B7} R1 VIEW".into(),
+                ClipPage::Auto => "\u{25C0}\u{25B6} POINT TIME \u{B7} \u{2191}\u{2193} VALUE \u{B7} PADS SHAPE \u{B7} SELECT LAUNCH \u{B7} R1 VIEW".into(),
+                ClipPage::Edit if self.selected_midi() => "\u{2191}\u{2193} PITCH \u{B7} \u{25C0}\u{25B6} PAGE \u{B7} PADS ARE STEPS \u{B7} SELECT LAUNCH \u{B7} R1 VIEW".into(),
+                ClipPage::Edit => "\u{2191}\u{2193} GAIN \u{B7} \u{25C0}\u{25B6} TRIM END \u{B7} PADS EDIT \u{B7} SELECT LAUNCH \u{B7} R1 VIEW".into(),
+            },
             View::Mixer => "\u{2191}\u{2193} CONTROL \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} PADS PICK TRACK \u{B7} SELECT ARM \u{B7} R1 VIEW".into(),
             View::Arrange => "\u{25C0}\u{25B6} CURSOR \u{B7} \u{2191}\u{2193} TRACK \u{B7} SELECT PLAY \u{B7} PADS EDIT \u{B7} R1 VIEW".into(),
             View::File => "\u{2191}\u{2193} PROJECT \u{B7} SELECT LOAD \u{B7} PADS SAVE AND EXPORT \u{B7} R1 VIEW".into(),
@@ -526,6 +552,25 @@ impl StudioApp {
                     }
                 }
             }
+            (View::Clip, _) => match self.ui.clip_page(self.selected_midi()) {
+                ClipPage::Device => {
+                    for k in 0..4 {
+                        out[k] = if self.ui.dev_top + k == self.ui.dev_sel { PadColor::Yellow } else { PadColor::Blue };
+                    }
+                    out[8] = if self.st.p.clip(self.st.sel.0, self.st.sel.1).is_some_and(|c| c.device.is_some()) { PadColor::Green } else { PadColor::Off };
+                    out[9] = if self.st.auto_rec { PadColor::Red } else { PadColor::Off };
+                }
+                ClipPage::Auto => {
+                    out[0] = if self.st.auto_rec { PadColor::Red } else { PadColor::Off };
+                    for k in 4..10 {
+                        out[k] = PadColor::Blue;
+                    }
+                    for k in 10..16 {
+                        out[k] = PadColor::Yellow;
+                    }
+                }
+                ClipPage::Edit => {}
+            },
             (View::Mixer, l) => {
                 for t in 0..TRACKS {
                     out[t] = if t == self.st.sel.0 { PadColor::Yellow } else { PadColor::Blue };

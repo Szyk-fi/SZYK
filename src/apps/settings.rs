@@ -27,6 +27,8 @@ use embedded_graphics::mono_font::MonoTextStyle;
 use embedded_graphics::pixelcolor::{Rgb565, RgbColor};
 use embedded_graphics::prelude::*;
 use embedded_graphics::text::Text;
+#[path = "settings_licences.rs"]
+pub mod licences;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -56,6 +58,11 @@ enum Selection {
     Hue,
     Saturation,
     Brightness,
+    /// About: the version line, and the third-party licence list (opens it; `LicenceBack` closes it).
+    AboutVersion,
+    Licences,
+    LicenceBack,
+    Licence(usize),
 }
 
 #[derive(Clone, Copy)]
@@ -64,7 +71,7 @@ enum Row {
     Leaf(Selection),
 }
 
-const NUM_GROUPS: usize = 4;
+const NUM_GROUPS: usize = 5;
 
 pub struct SettingsApp {
     devices: Arc<AudioDeviceState>,
@@ -86,6 +93,8 @@ pub struct SettingsApp {
     expanded: [bool; NUM_GROUPS],
     /// An app to jump to, taken once by the shell (`take_jump`).
     jump: Option<String>,
+    /// The list of third-party licences is open (About > Licences) instead of the groups.
+    licences_open: bool,
 }
 
 impl SettingsApp {
@@ -110,6 +119,7 @@ impl SettingsApp {
             list: ParamList::new(),
             expanded: [true; NUM_GROUPS],
             jump: None,
+            licences_open: false,
         }
     }
 
@@ -122,6 +132,7 @@ impl SettingsApp {
             0 => (0..self.outputs.len()).map(Selection::OutputDevice).collect(),
             1 => (0..self.inputs.len()).map(Selection::InputDevice).collect(),
             2 => vec![Selection::Sensitivity, Selection::NavSpeed, Selection::ShowCpu],
+            4 => vec![Selection::AboutVersion, Selection::Licences],
             _ => vec![Selection::ColorTarget, Selection::Hue, Selection::Saturation, Selection::Brightness],
         }
     }
@@ -130,6 +141,9 @@ impl SettingsApp {
         self.rows_with_groups(&self.expanded)
     }
     fn rows_with_groups(&self, expanded: &[bool]) -> Vec<Row> {
+        if self.licences_open {
+            return std::iter::once(Row::Leaf(Selection::LicenceBack)).chain((0..licences::notices().len()).map(|i| Row::Leaf(Selection::Licence(i)))).collect();
+        }
         let mut rows = vec![Row::Leaf(Selection::OpenControls)];
         for g in 0..NUM_GROUPS {
             rows.push(Row::Group(g));
@@ -150,7 +164,7 @@ impl SettingsApp {
                     group = g;
                     None
                 }
-                Row::Leaf(Selection::OpenControls) => None, // an action, not a setting
+                Row::Leaf(Selection::OpenControls | Selection::AboutVersion | Selection::Licences | Selection::LicenceBack | Selection::Licence(_)) => None, // actions and read-outs, not settings
                 Row::Leaf(sel) => Some((group, sel)),
             })
             .collect()
@@ -161,6 +175,7 @@ impl SettingsApp {
             0 => "Output Device",
             1 => "Input Device",
             2 => "Controls",
+            4 => "About",
             _ => "Appearance",
         }
     }
@@ -178,6 +193,7 @@ impl SettingsApp {
                 self.nav_speed.get(),
                 if self.show_cpu.load(Ordering::Relaxed) { "on" } else { "off" }
             ),
+            4 => format!("version {}, {} licences", env!("CARGO_PKG_VERSION"), licences::notices().len()),
             _ => format!("accent {}, background {}", self.accent.hex(), self.background.hex()),
         }
     }
@@ -194,6 +210,10 @@ impl SettingsApp {
             Selection::Hue => "Hue".into(),
             Selection::Saturation => "Saturation".into(),
             Selection::Brightness => "Brightness".into(),
+            Selection::AboutVersion => "Version".into(),
+            Selection::Licences => "Licences".into(),
+            Selection::LicenceBack => "< Back to Settings".into(),
+            Selection::Licence(i) => licences::notices().get(i).map(|n| licence_title(n)).unwrap_or_default(),
         }
     }
 
@@ -215,6 +235,14 @@ impl SettingsApp {
             Selection::Hue => format!("{}\u{b0} ({})", self.target().hsv().0, self.target().hex()),
             Selection::Saturation => format!("{}%", self.target().hsv().1),
             Selection::Brightness => format!("{}%", self.target().hsv().2),
+            Selection::AboutVersion => format!("Portamax {}", env!("CARGO_PKG_VERSION")),
+            Selection::Licences => format!("{} notices, press to open", licences::notices().len()),
+            Selection::LicenceBack => "press".into(),
+            // Elided to what fits beside the title on the 800 px line; the detail text below the list has it whole.
+            Selection::Licence(i) => licences::notices().get(i).map(|n| {
+                let room = ((660.0 - licence_title(n).chars().count() as f32 * 10.5) / 10.8).max(8.0) as usize;
+                if n.licence.chars().count() <= room { n.licence.to_string() } else { n.licence.chars().take(room - 3).collect::<String>() + "..." }
+            }).unwrap_or_default(),
         }
     }
 
@@ -223,7 +251,7 @@ impl SettingsApp {
             return;
         }
         match sel {
-            Selection::OpenControls | Selection::OutputDevice(_) | Selection::InputDevice(_) => {} // press-only actions, see `reset`
+            Selection::OpenControls | Selection::OutputDevice(_) | Selection::InputDevice(_) | Selection::AboutVersion | Selection::Licences | Selection::LicenceBack | Selection::Licence(_) => {} // press-only actions and read-outs, see `reset`
             Selection::Sensitivity => {
                 let next = (self.sensitivity.get() + accelerate(delta) * 0.01).clamp(MIN_SENSITIVITY, MAX_SENSITIVITY);
                 self.sensitivity.set(next);
@@ -252,6 +280,15 @@ impl SettingsApp {
     fn reset(&mut self, sel: Selection) {
         match sel {
             Selection::OpenControls => self.jump = Some("Controller".into()),
+            Selection::Licences => {
+                self.licences_open = true;
+                self.list.selected = 0;
+            }
+            Selection::LicenceBack => {
+                self.licences_open = false;
+                self.list.selected = self.visible_rows().iter().position(|r| matches!(r, Row::Leaf(Selection::Licences))).unwrap_or(0);
+            }
+            Selection::AboutVersion | Selection::Licence(_) => {}
             Selection::OutputDevice(i) => {
                 if let Some(name) = self.outputs.get(i).cloned() {
                     self.devices.request_output(name);
@@ -324,7 +361,7 @@ impl SettingsApp {
         let (h, s, v) = self.target().hsv();
         let (mx, my) = self.target().wheel_marker(WHEEL_RADIUS_PX);
         let row=self.visible_rows().get(self.list.selected).copied();
-        let section=match row {Some(Row::Group(g))=>g,Some(Row::Leaf(Selection::OutputDevice(_)))=>0,Some(Row::Leaf(Selection::InputDevice(_)))=>1,Some(Row::Leaf(Selection::OpenControls|Selection::Sensitivity|Selection::NavSpeed|Selection::ShowCpu))=>2,_=>3};
+        let section=match row {Some(Row::Group(g))=>g,Some(Row::Leaf(Selection::OutputDevice(_)))=>0,Some(Row::Leaf(Selection::InputDevice(_)))=>1,Some(Row::Leaf(Selection::OpenControls|Selection::Sensitivity|Selection::NavSpeed|Selection::ShowCpu))=>2,Some(Row::Leaf(Selection::AboutVersion|Selection::Licences|Selection::LicenceBack|Selection::Licence(_)))=>4,_=>3};
         let (detail,value)=match row {Some(Row::Leaf(sel))=>(self.leaf_name(sel),self.leaf_value(sel)),_ => (self.group_name(section).into(), self.group_summary(section))};
         let help=match row {
             Some(Row::Leaf(Selection::OpenControls))=>"Opens the Controls page: a picture of the device, what every button does, and how to rebind it. Press to open.",
@@ -333,8 +370,16 @@ impl SettingsApp {
             Some(Row::Leaf(Selection::ShowCpu))=>"Show the live audio-engine load in the system header. Left / right to change.",
             _=>match section {0=>"Expand Output Device, choose an output, then press R1 to connect.",1=>"Choose an input and press R1. Route Hardware input inside an app to use its signal.",2=>"Expand Controls to adjust controls and the CPU display.",_=>"Choose Accent or Background. Touch the wheel, or adjust Hue, Saturation and Brightness."},
         };
+        let help: String = match row {
+            Some(Row::Leaf(Selection::Licence(i))) => licences::notices().get(i).map(|n| n.detail()).unwrap_or_default(),
+            Some(Row::Leaf(Selection::Licences)) => "Every crate, emulator core, vendored library and MAME-derived file in the product, with its licence. Press to open.".into(),
+            Some(Row::Leaf(Selection::LicenceBack)) => "Press to go back to Settings. Up and down browse the list; the licence texts are in NOTICES.txt.".into(),
+            Some(Row::Leaf(Selection::AboutVersion)) => "The software version. Licences below lists everything that is built in.".into(),
+            _ if section == 4 => "About this software: version and third-party licences.".into(),
+            _ => help.into(),
+        };
         ThemeExtra {
-            section,detail,value,help:help.into(),output:self.devices.current_output(),input:self.devices.current_input(),device_count:if section==0 {self.outputs.len()}else{self.inputs.len()},
+            section,detail,value,help,output:self.devices.current_output(),input:self.devices.current_input(),device_count:if section==0 {self.outputs.len()}else{self.inputs.len()},
             editing_background: self.editing_background,
             hue: h as f32,
             saturation: s as f32,
@@ -399,10 +444,11 @@ impl App for SettingsApp {
         SlintExtra::Theme(self.theme_extra())
     }
     fn slint_pointer_pick(&mut self, x: f32, y: f32) {
-        if (1000. ..1004.).contains(&x) {
+        if (1000. ..1000.+NUM_GROUPS as f32).contains(&x) {
+            self.licences_open=false;
             let group=(x-1000.) as usize;self.expanded=[false;NUM_GROUPS];self.expanded[group]=true;
             self.list.selected=self.visible_rows().iter().position(|r|matches!(r,Row::Group(g) if *g==group)).unwrap_or(0);
-        } else if x==1004. || x==1005. {self.editing_background=x==1005.;} else {self.target().set_from_wheel(x, y, WHEEL_RADIUS_PX);}
+        } else if x==1010. || x==1011. {self.editing_background=x==1011.;} else {self.target().set_from_wheel(x, y, WHEEL_RADIUS_PX);}
     }
 
     fn on_enter(&mut self) {
@@ -423,7 +469,7 @@ impl App for SettingsApp {
         }
         if let Some(Row::Leaf(sel)) = current {
             self.edit(sel, input.knob2);
-            if input.knob2_press || (input.knob1_press && matches!(sel,Selection::OpenControls|Selection::OutputDevice(_)|Selection::InputDevice(_))) {
+            if input.knob2_press || (input.knob1_press && matches!(sel,Selection::OpenControls|Selection::OutputDevice(_)|Selection::InputDevice(_)|Selection::Licences|Selection::LicenceBack)) {
                 self.reset(sel);
             }
         }
@@ -464,7 +510,7 @@ mod redesign_tests {
     fn fixture()->SettingsApp {SettingsApp::new(Arc::new(AudioDeviceState::new("Test output".into())),Arc::new(AtomicF32::new(0.1)),Arc::new(AtomicF32::new(3.)),Arc::new(AtomicBool::new(false)),Arc::new(ThemeColor::new(132,62,94)),Arc::new(ThemeColor::new(132,31,6)))}
     #[test] fn tabs_preserve_theme_and_preferences_remain_editable() {
         let mut app=fixture();let original=app.accent.hsv();
-        for group in 0..4 {app.slint_pointer_pick(1000.+group as f32,0.);assert_eq!(app.theme_extra().section,group);assert_eq!(app.accent.hsv(),original);assert_eq!(app.expanded.iter().filter(|v|**v).count(),1);}
+        for group in 0..NUM_GROUPS {app.slint_pointer_pick(1000.+group as f32,0.);assert_eq!(app.theme_extra().section,group);assert_eq!(app.accent.hsv(),original);assert_eq!(app.expanded.iter().filter(|v|**v).count(),1);}
         app.slint_pointer_pick(1002.,0.);app.tick(&Input{navigation_steps:1,knob2:1,..Default::default()});assert!(app.sensitivity.get()>0.1);
         let (rows,selected,_,_)=app.slint_windowed_rows(10);assert!(rows.len()<=7&&selected<rows.len());
     }
@@ -487,4 +533,11 @@ mod redesign_tests {
 /// file can be dropped in or removed without editing anything else.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     Box::new(SettingsApp::new(ctx.get(), ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.named("show_cpu"), ctx.named("accent"), ctx.named("background")))
+}
+
+
+/// A notice's title as the list shows it: long MAME file names are cut (the detail text has the whole name).
+fn licence_title(n: &licences::Notice) -> String {
+    let t = n.title();
+    if t.chars().count() <= 44 { t } else { t.chars().take(41).collect::<String>() + "..." }
 }

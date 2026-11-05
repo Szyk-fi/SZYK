@@ -84,6 +84,10 @@ mod contract;
 mod patch;
 #[path = "../src/patch_map.rs"]
 mod patch_map;
+// Tests of apps and the patch map build their test beds from here (the bin has it too).
+#[cfg(test)]
+#[path = "../src/patch_stress.rs"]
+mod patch_stress;
 #[path = "../src/instances.rs"]
 mod instances;
 #[path = "../src/keyboard.rs"]
@@ -109,6 +113,9 @@ mod live_midi;
 
 // Every app, found by build.rs exactly as the device binary finds them
 // (see src/apps/mod.rs) -- adding an app needs no edit here.
+// The camera apps (apps/gesture, face, crowd, color_motion...) use it; owned by whoever builds them (see AGENTS.md).
+#[path = "../src/camera_ai/mod.rs"]
+mod camera_ai;
 #[path = "../src/apps/mod.rs"]
 mod apps;
 #[path = "../src/note_bus.rs"]
@@ -268,7 +275,7 @@ slint::slint! {
     import { ControlsPanel, CtlCell } from "slint_common/controls_panel.slint";
     import { RoveScreen } from "slint_common/rove_screen.slint";
     import { MixerBoard } from "slint_common/mixer_board.slint";
-    import { RetroPanel } from "slint_common/retro_panel.slint";
+    import { RetroPanel, RetroGameView } from "slint_common/retro_panel.slint";
     import { NornsPanel } from "slint_common/norns_panel.slint";
     import { AtlasPanel } from "slint_common/atlas_panel.slint";
     import { GridPanel } from "slint_common/grid_panel.slint";
@@ -368,8 +375,12 @@ slint::slint! {
         in property <int> home-category; in property <int> home-total; in property <int> home-count;
         in property <string> home-title; in property <string> home-description; in property <string> home-family;
         // Launcher pictures (set by `set_launcher_icons`, only when the visible rows or the selection change).
-        in-out property <[image]> home-icons: []; in-out property <[bool]> home-has-icon: []; in-out property <[string]> home-initials: [];
-        in-out property <image> home-icon; in-out property <bool> home-icon-ok: false; in-out property <string> home-initial: "";
+        in-out property <image> home-icon; in-out property <bool> home-icon-ok: false;
+        // FIND (the letters in the launcher) and the first-run tour card.
+        in-out property <bool> home-find-open: false; in property <string> home-find-query;
+        callback home-find-key(string); callback home-tour();
+        in property <int> tour-page: -1; in property <int> tour-count: 1; in property <string> tour-title; in property <string> tour-body; in property <bool> tour-last;
+        callback tour-act(int);
         callback play-dial-edited(int, int);
         callback home-scroll-to(float);
         in-out property <int> home-offset: 0;
@@ -442,7 +453,7 @@ slint::slint! {
         // Set when the open app fails the control contract (src/contract.rs).
         in-out property <string> notice: "";
         callback map-tab-picked(int); callback map-rename();
-        callback map-zoom-back(); callback map-row-tapped(int); callback map-row-held(int); callback map-row-picked(int); callback map-row-slid(int, float);
+        callback map-zoom-back(); callback map-open-app(); callback map-row-tapped(int); callback map-row-held(int); callback map-row-picked(int); callback map-row-slid(int, float);
         callback map-choice-picked(int); callback map-choices-cancel();
         // The on-screen keyboard (slint_common/keyboard.slint), driven by src/keyboard.rs.
         in-out property <bool> kb-open: false;
@@ -1215,6 +1226,11 @@ slint::slint! {
         in-out property <bool> retro-menu-visible: true;
         in-out property <string> retro-status: "";
         in-out property <image> retro-frame;
+        in-out property <bool> retro-touch-visible: false;
+        in-out property <[int]> retro-touch-codes;
+        in-out property <[string]> retro-touch-labels;
+        in-out property <[int]> retro-touch-rects;
+        in-out property <[bool]> retro-touch-down;
         // A Kids app's own full screen (active-kind 43).
         in-out property <image> screen-frame;
         in property <float> frame-width: 640;
@@ -1328,7 +1344,7 @@ slint::slint! {
                 bus-wire-depth(i, d) => { root.map-bus-wire-depth(i, d); } bus-wire-invert(i) => { root.map-bus-wire-invert(i); } bus-wire-remove(i) => { root.map-bus-wire-remove(i); } bus-cancel => { root.map-bus-cancel(); }
                 pointer(k, x, y) => { root.map-pointer(k, x, y); } wheel(x, y, d) => { root.map-wheel(x, y, d); } pinch-start => { root.map-pinch-start(); } pinch(x, y, sc) => { root.map-pinch(x, y, sc); }
                 zoom-step(d) => { root.map-zoom-step(d); } zoom-fit => { root.map-zoom-fit(); } resized(w, h) => { root.map-resized(w, h); }
-                zoom-back => { root.map-zoom-back(); } row-tapped(i) => { root.map-row-tapped(i); } row-held(i) => { root.map-row-held(i); } row-picked(i) => { root.map-row-picked(i); } row-slid(i, f) => { root.map-row-slid(i, f); }
+                zoom-back => { root.map-zoom-back(); } open-app => { root.map-open-app(); } row-tapped(i) => { root.map-row-tapped(i); } row-held(i) => { root.map-row-held(i); } row-picked(i) => { root.map-row-picked(i); } row-slid(i, f) => { root.map-row-slid(i, f); }
                 choice-picked(i) => { root.map-choice-picked(i); } choices-cancel => { root.map-choices-cancel(); }
             }
             if root.on-home && root.home-tiles && root.play-view == 0 : HomeTiles {
@@ -1346,7 +1362,11 @@ slint::slint! {
                 offset:root.home-offset;scroll-to(p)=>{root.home-scroll-to(p);}
                 category:root.home-category;total:root.home-total;count:root.home-count;above:root.home-more-above;below:root.home-more-below;
                 title:root.home-title;description:root.home-description;family:root.home-family;
-                icons:root.home-icons;has-icon:root.home-has-icon;initials:root.home-initials;detail-icon:root.home-icon;detail-has-icon:root.home-icon-ok;detail-initial:root.home-initial;
+                detail-icon:root.home-icon;detail-has-icon:root.home-icon-ok;
+                find-open:root.home-find-open;find-query:root.home-find-query;
+                find-toggle=>{root.home-find-open=!root.home-find-open;}
+                find-key(k)=>{if k=="DONE"{root.home-find-open=false;}else{root.home-find-key(k);}}
+                tour=>{root.home-tour();}
                 category-picked(i)=>{root.home-category-picked(i);} open-app(i)=>{root.home-open(i);}
             }
             // Anemone keeps its dedicated orbital layout; all other apps use
@@ -3768,13 +3788,10 @@ slint::slint! {
             // just the game filling the entire 640x360 screen, edge to
             // edge, with the title/breadcrumb/bottom-bar chrome above
             // also collapsed via `hide-chrome`.
-            if !root.on-home && root.active-kind == 30 && !root.retro-menu-visible : Rectangle {
-                background: black;
-                Image {
-                    source: root.retro-frame;
-                    image-fit: contain;
-                    width: 100%; height: 100%;
-                }
+            if !root.on-home && root.active-kind == 30 && !root.retro-menu-visible : RetroGameView {
+                frame: root.retro-frame; accent: root.accent;
+                touch-visible: root.retro-touch-visible; codes: root.retro-touch-codes; labels: root.retro-touch-labels; rects: root.retro-touch-rects; held: root.retro-touch-down;
+                action(x,y)=>{root.theme-wheel-picked(x,y);}
             }
 
             if !root.on-home && root.active-kind == 49 : DawPanel {
@@ -3940,6 +3957,30 @@ slint::slint! {
             title: root.kb-title; text: root.kb-text; keys: root.kb-keys;
             ink: root.live-ink; accent: root.accent; paper: root.live-bg;
             key-tapped(i) => { root.kb-tapped(i); }
+        }
+        // The first-run tour: a card over the home screen. BACK / NEXT (START on the last page) / SKIP, each 36 px tall at least.
+        if root.tour-page >= 0 && !root.splash-active : Rectangle {
+            y: 0px; width: root.display-width; height: root.body-height; background: #000000f4;
+            TouchArea {}
+            Rectangle {
+                x: 40px; y: 22px; width: parent.width - 80px; height: parent.height - 44px; border-radius: 10px; background: #101014; border-width: 1px; border-color: root.accent;
+                Text {x: 28px; y: 18px; text: "TOUR  " + (root.tour-page + 1) + " / " + root.tour-count; color: root.accent; font-size: 13px; letter-spacing: 1.5px; font-weight: 600;}
+                Text {x: 28px; y: 44px; width: parent.width - 56px; text: root.tour-title; color: #FFFFFF; font-family: "Space Grotesk"; font-size: 32px; font-weight: 700; overflow: elide;}
+                Text {x: 28px; y: 100px; width: parent.width - 56px; height: parent.height - 190px; text: root.tour-body; color: #d0d0d8; font-size: 19px; wrap: word-wrap; overflow: elide;}
+                for d[i] in root.tour-count : Rectangle {x: 28px + i * 18px; y: parent.height - 78px; width: 10px; height: 10px; border-radius: 5px; background: i == root.tour-page ? root.accent : #ffffff33;}
+                Rectangle {x: 28px; y: parent.height - 58px; width: 120px; height: 40px; border-radius: 6px; background: #ffffff14;
+                    Text {text: "SKIP"; color: #FFFFFF; font-size: 14px; font-weight: 700; letter-spacing: 1px; horizontal-alignment: center; vertical-alignment: center;}
+                    TouchArea {clicked => { root.tour-act(0); }}
+                }
+                Rectangle {x: parent.width - 28px - 120px - 10px - 120px; y: parent.height - 58px; width: 120px; height: 40px; border-radius: 6px; background: #ffffff14; visible: root.tour-page > 0;
+                    Text {text: "BACK"; color: #FFFFFF; font-size: 14px; font-weight: 700; letter-spacing: 1px; horizontal-alignment: center; vertical-alignment: center;}
+                    TouchArea {enabled: root.tour-page > 0; clicked => { root.tour-act(1); }}
+                }
+                Rectangle {x: parent.width - 28px - 120px; y: parent.height - 58px; width: 120px; height: 40px; border-radius: 6px; background: root.accent;
+                    Text {text: root.tour-last ? "START" : "NEXT"; color: #000000; font-size: 14px; font-weight: 700; letter-spacing: 1px; horizontal-alignment: center; vertical-alignment: center;}
+                    TouchArea {clicked => { root.tour-act(2); }}
+                }
+            }
         }
         // Cover the complete display, including the title and footer. The
         // launcher is not instantiated during boot, so no rows can bleed out.
@@ -4111,27 +4152,30 @@ mod launcher;
 
 /// The launcher picture of an app (its manifest's `icon`), decoded once and kept: the PNG next to the
 /// SVG when there is one (`AppManifest::icon_file`), else the SVG itself, which Slint parses once.
-/// `small` is the bolder 64 px variant for the 30 px list rows (`launcher::icon_small_file`), the 360 px
-/// one is for the detail panel.
-fn launcher_icon(name: &str, small: bool) -> Option<slint::Image> {
-    thread_local! { static CACHE: RefCell<std::collections::HashMap<(String, bool), Option<slint::Image>>> = RefCell::new(Default::default()); }
-    CACHE.with(|c| c.borrow_mut().entry((name.to_string(), small)).or_insert_with(|| {
-        let file = if small { launcher::icon_small_file(name) } else { launcher::icon_file(name) };
+fn launcher_icon(name: &str) -> Option<slint::Image> {
+    thread_local! { static CACHE: RefCell<std::collections::HashMap<String, Option<slint::Image>>> = RefCell::new(Default::default()); }
+    CACHE.with(|c| c.borrow_mut().entry(name.to_string()).or_insert_with(|| {
+        let file = launcher::icon_file(name);
         file.and_then(|f| slint::Image::load_from_path(&f).ok())
     }).clone())
 }
 
+/// The picture of a Studio cell painted with `Paint.k == 5` (the id of an app's icon, see
+/// `apps::studio::device::picture_id`); an empty image for every other cell.
+fn daw_picture(p: app::Paint) -> slint::Image {
+    if p.k != 5 {
+        return slint::Image::default();
+    }
+    thread_local! { static CACHE: RefCell<std::collections::HashMap<u32, slint::Image>> = RefCell::new(Default::default()); }
+    CACHE.with(|c| c.borrow_mut().entry(p.rgb).or_insert_with(|| apps::studio::device::picture_path(p.rgb).and_then(|f| slint::Image::load_from_path(&f).ok()).unwrap_or_default()).clone())
+}
+
 /// Hands the launcher the pictures of the rows on screen and of the selected app. Call it when the
 /// visible rows or the selection change, not every frame.
-fn set_launcher_icons(ui: &LiveHomeScreen, shown: &[&str], selected: &str) {
-    let icons: Vec<Option<slint::Image>> = shown.iter().map(|n| launcher_icon(n, true)).collect();
-    ui.set_home_has_icon(Rc::new(slint::VecModel::from(icons.iter().map(|i| i.is_some()).collect::<Vec<_>>())).into());
-    ui.set_home_initials(Rc::new(slint::VecModel::from(shown.iter().map(|n| slint::SharedString::from(launcher::initial(n))).collect::<Vec<_>>())).into());
-    ui.set_home_icons(Rc::new(slint::VecModel::from(icons.into_iter().map(|i| i.unwrap_or_default()).collect::<Vec<_>>())).into());
-    let detail = if selected.is_empty() { None } else { launcher_icon(selected, false) };
+fn set_launcher_icons(ui: &LiveHomeScreen, selected: &str) {
+    let detail = if selected.is_empty() { None } else { launcher_icon(selected) };
     ui.set_home_icon_ok(detail.is_some());
     ui.set_home_icon(detail.unwrap_or_default());
-    ui.set_home_initial(launcher::initial(selected).into());
 }
 
 fn apply_scale_visual(ui: &LiveHomeScreen, info: Option<app::music_scales::ScaleInfo>) {
@@ -4266,7 +4310,7 @@ fn value_norm(v: &str) -> Option<f32> {
 }
 
 /// A slider row following the finger: each tick nudges the app's own knob by the number of steps the last nudge taught us are worth one unit of the value, until the value reads where the finger is.
-struct Slide { idx: usize, row: i32, target: f32, gain: f32, last: Option<(f32, i32)>, stall: u32 }
+struct Slide { idx: usize, row: i32, ctl: paramlist::SlideCtl }
 
 /// Models are replaced only when their content changed: rebuilding a list every tick destroys the tile under the finger between press and release, so a tap never lands.
 fn changed(key: &'static str, v: &Vec<String>) -> bool {
@@ -4326,7 +4370,8 @@ enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String),
 struct ParamEdit { label: String, /** the setting's place in `instrument_settings` (what `adjust_setting` takes) */ setting: Option<usize>, /** its row in `slint_rows` (or in `instrument_settings` when `own`) */ row: usize, /** the row is a setting of the instrument itself, not a menu row */ own: bool, dial: Option<usize> }
 
 /// A slider being dragged: the app's own step is nudged until the shape's fraction reads where the finger is.
-struct DSlide { app: String, setting: usize, row: usize, own: bool, target: f32, gain: f32, last: Option<(f32, i32)>, stall: u32 }
+/// `vi` is the page line the finger is on: a drag keeps its setting even when the page shifts under it.
+struct DSlide { app: String, setting: usize, row: usize, own: bool, vi: usize, ctl: paramlist::SlideCtl }
 
 /// The list behind a wire's handle: which box pair's bundle and which row is focused.
 #[derive(Clone)]
@@ -4345,11 +4390,11 @@ fn strand_key(c: &patch_map::CableView) -> u64 {
 }
 
 /// Length of a cable's curve in pixels (eight chords): particles move at pixels per second.
-fn curve_len(e: [f32; 4], z: f32) -> f32 {
+fn curve_len(e: [f32; 4], cy: [f32; 2], z: f32) -> f32 {
     let mut p = (e[0], e[1]);
     let mut s = 0.0;
     for i in 1..=8 {
-        let q = patch_map::point_on_k(e, i as f32 / 8.0, z);
+        let q = patch_map::point_on_cy(e, cy, i as f32 / 8.0, z);
         s += ((q.0 - p.0).powi(2) + (q.1 - p.1).powi(2)).sqrt();
         p = q;
     }
@@ -4386,10 +4431,43 @@ struct LiveLanes {
     scopes: std::collections::HashMap<String, ScopeLane>,
     outs: std::collections::HashMap<String, OutLane>,
     notes: std::collections::HashMap<String, NoteLane>,
+    /// One scope per named audio output (the extra outputs of an app): fed from that source's own buffer.
+    named: std::collections::HashMap<String, patch_map::ScopeTrace>,
 }
 
 impl LiveLanes {
+    /// A named audio output ("Rings: Odd"): the min / max of the block its own source last rendered.
+    /// The audio thread owns the buffer: a held lock reads as "no new block" and never waits.
+    fn audio_named(&mut self, w: &rig::Wiring, name: &str, dt: f32, dim: bool) -> Live {
+        let block = w.audio.index_of(name).and_then(|i| w.audio.peek(i)).and_then(|b| {
+            let g = b.try_lock().ok()?;
+            if g.is_empty() { return None; }
+            Some(g.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &s| (lo.min(s), hi.max(s))))
+        });
+        let t = self.named.entry(name.to_string()).or_default();
+        t.feed(dt, block);
+        if t.sounding() {
+            Live { wave: t.path(patch_map::WAVE_W, patch_map::WAVE_H), style: patch_map::WAVE_SCOPE, dim, unit: format!("AUDIO \u{B1}{}", t.full_scale()), level: t.level() }
+        } else {
+            Live { level: t.level(), ..Live::flat("AUDIO  SILENT", dim) }
+        }
+    }
+    /// A named notes output: the note-ons and held notes of that one source.
+    fn notes_named(&mut self, w: &rig::Wiring, name: &str, dt: f32, dim: bool) -> Live {
+        let lane = self.notes.entry(format!("named:{name}")).or_default();
+        let tap = w.notes.tap(name);
+        if lane.watches.is_empty() { lane.watches.push(Default::default()); }
+        let snap = lane.watches[0].poll(&tap);
+        lane.strip.feed(dt, snap);
+        let unit = match lane.strip.last_note() {
+            Some((n, v)) => format!("NOTES {} v{v}", patch_map::note_name(n)),
+            None => "NOTES  QUIET".to_string(),
+        };
+        let path = lane.strip.path(patch_map::WAVE_W, patch_map::WAVE_H);
+        if path.is_empty() { Live { unit, ..Live::flat("", dim) } } else { Live { wave: path, style: patch_map::WAVE_NOTES, dim, unit, level: 0.0 } }
+    }
     fn clear(&mut self) {
+        self.named.clear();
         self.scopes.clear();
         self.outs.clear();
         self.notes.clear();
@@ -4473,6 +4551,9 @@ fn open_detail(m: &mut MapUi, app: &str) {
     if m.zoom.as_deref() != Some(app) {
         m.frow = 0;
         m.other_open = false;
+        m.outs_open = false;
+        m.load_tried = false;
+        m.dslide = None;
         m.detail.clear();
         m.traces.clear();
         m.lanes.clear();
@@ -4505,6 +4586,7 @@ fn detail_press(m: &mut MapUi, _tab: usize, v: usize, hold: bool) -> Option<MapE
             None => { m.status = "This setting has no modulation input.".into(); None }
         },
         patch_map::PageItem::Other => { if !hold { m.other_open = !m.other_open; } None }
+        patch_map::PageItem::OutMore => { if !hold { m.outs_open = !m.outs_open; } None }
         patch_map::PageItem::Head(_) | patch_map::PageItem::Group(_) => None,
     }
 }
@@ -4593,7 +4675,14 @@ fn connect_plan(book: &std::collections::HashMap<String, patch_map::Ports>, kind
             targets.iter().map(|t| (patch_map::short(t, dst), MapPick::Link(patch_map::mod_link(&source, t)))).collect()),
         patch_map::Plan::Inputs { src, dst, names } => Next::Pick(
             format!("{} \u{25B8} {}: WHICH INPUT?", src.to_uppercase(), dst.to_uppercase()),
-            names.iter().enumerate().map(|(k, n)| (n.to_uppercase(), MapPick::Link(patch::Link::Audio { from: src.clone(), to: dst.clone(), port: k }))).collect()),
+            names.iter().enumerate().map(|(k, n)| (n.to_uppercase(), MapPick::Link(patch::Link::Audio { from: src.clone(), to: dst.clone(), port: k, out: 0 }))).collect()),
+        patch_map::Plan::AudioOuts { src, dst, outs, ins } => Next::Pick(
+            format!("{} \u{25B8} {}: WHICH OUTPUT?", src.to_uppercase(), dst.to_uppercase()),
+            outs.iter().enumerate().flat_map(|(o, name)| {
+                let (src, dst, name) = (src.clone(), dst.clone(), patch_map::short(name, &src).to_uppercase());
+                let ins = if ins.is_empty() { vec![String::new()] } else { ins.clone() };
+                ins.into_iter().enumerate().map(move |(k, i)| (if i.is_empty() { name.clone() } else { format!("{name} \u{25B8} {}", i.to_uppercase()) }, MapPick::Link(patch::Link::Audio { from: src.clone(), to: dst.clone(), port: k, out: o })))
+            }).collect()),
         patch_map::Plan::Outputs { sources } => Next::Pick(
             format!("{} \u{25B8} {}: WHICH OUTPUT?", src.to_uppercase(), dst.to_uppercase()),
             sources.iter().map(|o| (patch_map::short(o, src), MapPick::ModFrom(o.clone(), dst.into()))).collect()),
@@ -4639,6 +4728,10 @@ struct MapUi {
     page_params: Vec<ParamEdit>,
     dslide: Option<DSlide>,
     other_open: bool,
+    /// The "more outputs" fold of the zoomed page (the extra named audio / notes outputs) is open.
+    outs_open: bool,
+    /// A lazy app was already asked to load for the box now zoomed (once per opening; see `map_frame`).
+    load_tried: bool,
     traces: std::collections::HashMap<String, patch_map::Trace>,
     /// The zoomed box's other live signals: audio scopes, CV / gate outputs, note strips.
     lanes: LiveLanes,
@@ -4691,7 +4784,7 @@ struct MapUi {
 impl MapUi {
     fn new() -> Self {
         Self {
-            book: patch::PatchBook { patches: Vec::new() }, tab: 0, ports: Default::default(), cats: Default::default(), zoom: None, detail: Vec::new(), page_params: Vec::new(), dslide: None, other_open: false, traces: Default::default(), lanes: Default::default(), choices: Vec::new(),
+            book: patch::PatchBook { patches: Vec::new() }, tab: 0, ports: Default::default(), cats: Default::default(), zoom: None, detail: Vec::new(), page_params: Vec::new(), dslide: None, other_open: false, outs_open: false, load_tried: false, traces: Default::default(), lanes: Default::default(), choices: Vec::new(),
             choices_title: String::new(), sel: None, pinned: false, palette: None, bus: None, pending: Vec::new(), status: String::new(), ready: false, dirty: None,
             boxes: Rc::new(slint::VecModel::default()), cables_key: String::new(), rows_key: String::new(), preview: None, fbox: 0, frow: 0, fchoice: 0, had_choices: false,
             cable_model: Rc::new(slint::VecModel::default()), flows: Default::default(), mod_last: Default::default(), pulse_at: std::time::Instant::now(), step_dt: None, wire_menu: None, wire_focus: None, kb: None, focus: None,
@@ -5271,7 +5364,14 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
             MapEvent::ZoomTo(i) => {
                 if let Some(app) = m.book.patches[tab].boxes.get(i).map(|b| b.app.clone()) { open_detail(m, &app); }
             }
-            MapEvent::OpenApp => { if let Some(app) = m.zoom.clone() { *open_app = Some(app); } }
+            // OPEN APP (the page's button, MORE > OPEN FULL APP): the app's own screen. The shell opens it, F1 (MAP) comes
+            // back to this box (the map keeps the zoomed box). A box whose app is not installed says so.
+            MapEvent::OpenApp => {
+                if let Some(app) = m.zoom.clone() {
+                    if apps.iter().any(|(n, _)| *n == app) { *open_app = Some(app); m.status.clear(); }
+                    else { m.status = format!("{app} is not installed on this device: nothing to open."); }
+                }
+            }
             MapEvent::Duplicate => {
                 let Some(app) = m.zoom.clone() else { continue };
                 match add_copy_to_map(m, tab, &app, roles, apps) {
@@ -5283,15 +5383,16 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
             MapEvent::DHold(v) => { if let Some(ev) = detail_press(m, tab, v, true) { queue.push_front(ev); } }
             MapEvent::DSelect(v) => { if m.detail.get(v).is_some_and(|sl| sl.focusable()) { m.frow = v; } }
             MapEvent::DSlide(v, f) => {
-                let (Some(app), Some(slot)) = (m.zoom.clone(), m.detail.get(v).copied()) else { continue };
+                let Some(app) = m.zoom.clone() else { continue };
+                // The finger that is already sliding line `v` keeps its setting, even if the page changed under it
+                // (a line appeared above, the models refreshed): only a NEW slide looks the line up.
+                if let Some(c) = m.dslide.as_mut().filter(|c| c.app == app && c.vi == v) { c.ctl.retarget(f); m.frow = v; continue; }
+                let Some(slot) = m.detail.get(v).copied() else { continue };
                 m.frow = v;
                 let patch_map::PageItem::Param(p) = slot.item else { continue };
                 let Some(e) = m.page_params.get(p).cloned() else { continue };
                 let Some(setting) = e.setting else { m.status = "Read-only here: MORE > OPEN FULL APP to change it.".into(); continue };
-                match m.dslide.as_mut() {
-                    Some(c) if c.app == app && c.row == e.row && c.own == e.own => { c.target = f; c.stall = 0; }
-                    _ => m.dslide = Some(DSlide { app, setting, row: e.row, own: e.own, target: f, gain: 0.02, last: None, stall: 0 }),
-                }
+                m.dslide = Some(DSlide { app, setting, row: e.row, own: e.own, vi: v, ctl: paramlist::SlideCtl::new(f) });
             }
             MapEvent::DAdjust(d) => {
                 let Some(app) = m.zoom.clone() else { continue };
@@ -5367,6 +5468,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                 } else if row.kind == patch_map::Kind::Audio {
                     // An audio output: to the Mixer (or cut from it), or into an effect on this map.
                     let (_, rk) = route_of(&app, &ports, &m.book.patches[tab], w);
+                    let this_out = row.port;
                     if rk != 3 { m.choices.push((if rk == 1 { "CUT FROM THE MIXER".into() } else { "SEND TO THE MIXER".into() }, MapPick::Mixer(app.clone(), rk != 1))); }
                     for b in &m.book.patches[tab].boxes {
                         if b.app != app {
@@ -5374,20 +5476,32 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                                 // An app with several audio inputs (Warps) offers each one.
                                 if p.audio_in_ports.len() > 1 {
                                     for (k, name) in p.audio_in_ports.iter().enumerate() {
-                                        m.choices.push((format!("INTO {} {}", b.app.to_uppercase(), name.to_uppercase()), MapPick::Link(patch::Link::Audio { from: app.clone(), to: b.app.clone(), port: k })));
+                                        m.choices.push((format!("INTO {} {}", b.app.to_uppercase(), name.to_uppercase()), MapPick::Link(patch::Link::Audio { from: app.clone(), to: b.app.clone(), port: k, out: this_out })));
                                     }
                                 } else {
-                                    m.choices.push((format!("INTO {}", b.app.to_uppercase()), MapPick::Link(patch::Link::Audio { from: app.clone(), to: b.app.clone(), port: 0 })));
+                                    m.choices.push((format!("INTO {}", b.app.to_uppercase()), MapPick::Link(patch::Link::Audio { from: app.clone(), to: b.app.clone(), port: 0, out: this_out })));
                                 }
                             }
                         }
                     }
-                    m.choices_title = format!("{} \u{B7} AUDIO OUT", app.to_uppercase());
-                } else if row.linked {
-                    m.choices_title = format!("{} \u{B7} {}", app.to_uppercase(), row.label.to_uppercase());
+                    m.choices_title = if this_out > 0 { format!("{} \u{B7} {} OUT", app.to_uppercase(), row.label.to_uppercase()) } else { format!("{} \u{B7} AUDIO OUT", app.to_uppercase()) };
                 } else {
-                    m.choices.clear();
-                    m.status = "Outputs are plugged from the input side: open the app you want to feed.".into();
+                    // A mod or notes output: send it to any other box that can take it (UNPLUG, when it is patched, is above).
+                    let mut others: Vec<String> = m.book.patches[tab].boxes.iter().filter(|b| b.app != app).map(|b| b.app.clone()).collect();
+                    others.dedup();
+                    for b in others {
+                        if row.kind == patch_map::Kind::Mod {
+                            if m.ports.get(&b).is_some_and(|p| !p.mod_in.is_empty()) {
+                                m.choices.push((format!("TO {}", b.to_uppercase()), MapPick::ModFrom(row.full.clone(), b)));
+                            }
+                        } else if patch_map::plan(&m.ports, 1, &app, &b).is_ok() {
+                            m.choices.push((format!("TO {}", b.to_uppercase()), MapPick::Connect(1, app.clone(), b)));
+                        }
+                    }
+                    m.choices_title = format!("{} \u{B7} {}", app.to_uppercase(), row.label.to_uppercase());
+                    if m.choices.is_empty() {
+                        m.status = format!("{}: no other box on this map can take it yet. Add one from the + palette.", row.label.trim());
+                    }
                 }
             }
             MapEvent::RowHold(i) => {
@@ -5544,7 +5658,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
     let zs = view.z.clamp(0.6, 1.5);
     let mut want: Vec<MapCable> = Vec::with_capacity(cables.len());
     for c in &cables {
-        let len = curve_len(c.ends, view.z);
+        let len = curve_len(c.ends, c.cy, view.z);
         let fl = m.flows.entry(strand_key(c)).or_default();
         if c.kind == 1 {
             // Notes: one pulse per note-on that reached the target's inbox.
@@ -5592,7 +5706,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
         let faded = m.sel.as_ref().is_some_and(|s| c.from != *s && c.to != *s);
         let hdx = ((c.ends[2] - c.ends[0]).abs() * 0.5).max(40.0 * view.z);
         want.push(MapCable { path: c.path.as_str().into(), kind: c.kind, label: c.label.as_str().into(), mx: c.mid.0, my: c.mid.1, link: c.link as i32,
-            ax: c.ends[0], ay: c.ends[1], bx: c.ends[2], by: c.ends[3], hdx, len,
+            ax: c.ends[0], ay: c.ends[1], bx: c.ends[2], by: c.ends[3], hdx, len, cy1: c.cy[0], cy2: c.cy[1],
             mode: if !live { 0 } else if c.kind == 1 { 2 } else { 1 }, phase: fl.phase, dir: if fl.dir == 0.0 { 1.0 } else { fl.dir }, dots: fl.dots.max(0),
             e1: pl(0), e2: pl(1), e3: pl(2), glow: if live { fl.glow } else { 0.0 }, dim: c.dim, faded,
             handle: c.handle, n: c.bundle_n as i32, hfocus: c.handle && m.wire_focus.as_ref().is_some_and(|p| p.0 == c.from && p.1 == c.to) });
@@ -5648,23 +5762,22 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                     }
                 }
             }
+            // An app nobody opened is not built: its page would only list the dials it declares, read-only. Opening
+            // its page builds it (once per opening, on the UI thread, as a cable to it would), so its real settings,
+            // ranges and sliders are there. (Built-and-empty apps are asked once too, and stay as they are.)
+            if !m.load_tried {
+                m.load_tried = true;
+                if let Some((_, a)) = apps.iter_mut().find(|(n, _)| n == app) {
+                    if a.instrument_settings().is_empty() { a.on_enter(); a.on_exit(); }
+                }
+            }
             // A slider being dragged: nudge the app's own step until its fraction reads where the finger is.
             if let Some(mut c) = m.dslide.take() {
                 let mut done = true;
                 if let Some((_, a)) = apps.iter_mut().find(|(n, _)| *n == c.app) {
-                    if let Some((k, cur, _)) = (if c.own { a.setting_shapes() } else { a.slint_row_shapes() }).get(c.row).map(|sh| sh.parts()).filter(|p| p.0 != 0) {
-                        let _ = k;
-                        if let Some((before, steps)) = c.last {
-                            let moved = cur - before;
-                            if steps != 0 && moved.abs() > 1e-4 { c.gain = (moved / steps as f32).abs().clamp(1e-4, 0.5); c.stall = 0; } else { c.stall += 1; }
-                        }
-                        let diff = c.target - cur;
-                        if diff.abs() >= 0.006 && c.stall < 4 {
-                            let mut steps = (diff / c.gain).round() as i32;
-                            if steps == 0 { steps = if diff > 0.0 { 1 } else { -1 }; }
-                            let steps = steps.clamp(-60, 60);
+                    if let Some((_, cur, _)) = (if c.own { a.setting_shapes() } else { a.slint_row_shapes() }).get(c.row).map(|sh| sh.parts()).filter(|p| p.0 != 0) {
+                        if let Some(steps) = c.ctl.step(cur) {
                             a.adjust_setting(c.setting, steps);
-                            c.last = Some((cur, steps));
                             done = false;
                         }
                     }
@@ -5704,7 +5817,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                 let n = pl.len();
                 (pl, vec![String::new(); n], vec![app::RowShape::Plain; n], edits)
             });
-            let page = patch_map::page_layout(&rows, &plist, m.other_open);
+            let page = patch_map::page_layout_with(&rows, &plist, m.other_open, m.outs_open);
             let (slots, others) = (page.slots.clone(), page.others);
             m.page_params = pedits.into_iter().enumerate().map(|(i, mut e)| { e.dial = page.param_row.get(i).copied().flatten(); e }).collect();
             m.frow = m.frow.min(slots.len().saturating_sub(1));
@@ -5725,7 +5838,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                 let col: i32 = match sl.item {
                     patch_map::PageItem::Head(_) | patch_map::PageItem::Group(_) => 6,
                     patch_map::PageItem::Param(_) => 5,
-                    patch_map::PageItem::Other => 3,
+                    patch_map::PageItem::Other | patch_map::PageItem::OutMore => 3,
                     patch_map::PageItem::Row(i) => if !rows[i].input { 2 } else if sl.h == patch_map::PAGE_IN_H { 0 } else { 1 },
                 };
                 let mut row = MapRow { kind: 2, input: false, label: "".into(), value: "".into(), linked: false, focus: vi == m.frow, sub: false, col, y: sl.y, h: sl.h, source: "".into(), level: 0.0, wave: "".into(), wstyle: 0, wdim: false, unit: "".into(), shape: 0, frac: 0.0, eff: 0.0, count: 0, text: "".into() };
@@ -5759,7 +5872,14 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                                         }
                                     }),
                                     // Audio in: what the app on the wire renders.
-                                    patch_map::Kind::Audio => Some(m.lanes.audio(w, &peer, dt, false)),
+                                    patch_map::Kind::Audio => {
+                                        // The scope of the very output the cable leaves (`Link::Audio.out`), not the app's main one.
+                                        let named = r.links.first().and_then(|&li| match patch.links.get(li) {
+                                            Some(patch::Link::Audio { from, out, .. }) if *out > 0 => m.ports.get(from).and_then(|p| p.audio_out.get(*out)).cloned(),
+                                            _ => None,
+                                        });
+                                        Some(match named { Some(n) => m.lanes.audio_named(w, &n, dt, false), None => m.lanes.audio(w, &peer, dt, false) })
+                                    }
                                     patch_map::Kind::Notes => Some(m.lanes.notes(w, app, m.ports.get(app).unwrap_or(&Default::default()), true, dt, false)),
                                 }
                             };
@@ -5771,7 +5891,9 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                             row.value = if r.linked { format!("{peer}{more}") } else { r.value.clone() }.into();
                             // The live signal this port sends: real whether or not a cable takes it (dimmer when none does).
                             let g = match r.kind {
+                                patch_map::Kind::Audio if r.port > 0 => m.lanes.audio_named(w, &r.full, dt, false),
                                 patch_map::Kind::Audio => m.lanes.audio(w, app, dt, !r.linked && r.value != "Mixer"),
+                                patch_map::Kind::Notes if r.port > 0 => m.lanes.notes_named(w, &r.full, dt, false),
                                 patch_map::Kind::Mod => { let gate = m.ports.get(app).is_some_and(|p| p.is_gate_port(&r.full)); m.lanes.cv_out(w, r, gate, dt) }
                                 patch_map::Kind::Notes => m.lanes.notes(w, app, m.ports.get(app).unwrap_or(&Default::default()), false, dt, !r.linked),
                             };
@@ -5782,6 +5904,10 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                     patch_map::PageItem::Other => {
                         row.label = format!("+ OTHER INPUTS ({others})").into();
                         row.value = if m.other_open { "CLOSE \u{25B4}" } else { "OPEN \u{25BE}" }.into();
+                    }
+                    patch_map::PageItem::OutMore => {
+                        row.label = format!("+ MORE OUTPUTS ({})", page.extra_outs).into();
+                        row.value = if m.outs_open { "CLOSE \u{25B4}" } else { "OPEN \u{25BE}" }.into();
                     }
                     patch_map::PageItem::Head(k) => { row.label = ["OUTPUTS", "INPUTS", "PARAMETERS"][k as usize % 3].into(); }
                     patch_map::PageItem::Group(g) => { row.label = plist[g].0.to_uppercase().into(); }
@@ -5803,7 +5929,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
                                     row.value = if n > 1 { format!("\u{D7}{n}").into() } else { "".into() };
                                     // The live value is what arrives at the dial now: the fill follows it, the tick stays where it was set.
                                     let v = live.iter().find(|(k, _)| *k == r.full).map_or(0.0, |(_, v)| *v);
-                                    if kind == 1 { row.eff = (row.frac + v).clamp(0.0, 1.0); }
+                                    if kind == 1 { row.eff = m.ports.get(app).map_or((row.frac + v).clamp(0.0, 1.0), |p| p.effective(&r.full, row.frac, v)); }
                                     row.level = v.abs().min(1.0);
                                     if let Some(t) = m.traces.get(&r.full) { row.wave = t.path(patch_map::WAVE_W, patch_map::WAVE_H).into(); row.wstyle = patch_map::WAVE_LINE; }
                                 }
@@ -5875,6 +6001,11 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
     ui.set_map_f1(if m.zoom.is_some() && m.palette.is_none() && m.bus.is_none() { "MAP" } else { "BACK" }.into());
     ui.set_map_f2(f2.as_str().into());
     ui.set_map_f3(f3.as_str().into());
+    // A menu with a title and no rows is a dead end: say why in the status line instead of drawing an empty list.
+    if m.choices.is_empty() && !m.choices_title.is_empty() {
+        if m.status.is_empty() { m.status = format!("{}: nothing to choose here.", m.choices_title.to_lowercase()); }
+        m.choices_title.clear();
+    }
     ui.set_map_choices_title(m.choices_title.as_str().into());
     let labels: Vec<slint::SharedString> = m.choices.iter().map(|(l, _)| l.as_str().into()).collect();
     set_model!(ui, get_map_choices, set_map_choices, labels);
@@ -5919,6 +6050,7 @@ fn wire_map(ui: &LiveHomeScreen, mapui: &Rc<RefCell<MapUi>>) {
     let m = Rc::clone(mapui); ui.on_map_zoom_fit(move || m.borrow_mut().pending.push(MapEvent::Fit));
     let m = Rc::clone(mapui); ui.on_map_resized(move |w, h| m.borrow_mut().canvas = (w, h));
     let m = Rc::clone(mapui); ui.on_map_zoom_back(move || m.borrow_mut().pending.push(MapEvent::Back));
+    let m = Rc::clone(mapui); ui.on_map_open_app(move || m.borrow_mut().pending.push(MapEvent::OpenApp));
     let m = Rc::clone(mapui); ui.on_map_row_tapped(move |i| m.borrow_mut().pending.push(MapEvent::DRow(i.max(0) as usize)));
     let m = Rc::clone(mapui); ui.on_map_row_held(move |i| m.borrow_mut().pending.push(MapEvent::DHold(i.max(0) as usize)));
     let m = Rc::clone(mapui); ui.on_map_row_picked(move |i| m.borrow_mut().pending.push(MapEvent::DSelect(i.max(0) as usize)));
@@ -7567,6 +7699,11 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_retro_running(r.running);
                     ui.set_retro_menu_visible(r.menu_visible);
                     ui.set_retro_status(r.status.into());
+                    ui.set_retro_touch_visible(r.touch_visible);
+                    set_model!(ui, get_retro_touch_codes, set_retro_touch_codes, r.touch_codes);
+                    set_model!(ui, get_retro_touch_labels, set_retro_touch_labels, r.touch_labels.into_iter().map(slint::SharedString::from).collect::<Vec<_>>());
+                    set_model!(ui, get_retro_touch_rects, set_retro_touch_rects, r.touch_rects);
+                    set_model!(ui, get_retro_touch_down, set_retro_touch_down, r.touch_down);
                     if let Some(image) = rgba_frame_to_slint_image(&r.frame_rgba, r.frame_w, r.frame_h) {
                         ui.set_retro_frame(image);
                     }
@@ -7693,7 +7830,7 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                 app::SlintExtra::Daw(d) => {
                     ui.set_active_kind(49);
                     let paint = |p: app::Paint| DawPaint { k: p.k as i32, rgb: slint::Color::from_rgb_u8((p.rgb >> 16) as u8, (p.rgb >> 8) as u8, p.rgb as u8), a: p.a };
-                    let want: Vec<DawCell> = d.cells.into_iter().map(|c| DawCell { x: c.x, y: c.y, w: c.w, h: c.h, fill: paint(c.fill), line: paint(c.line), text: c.text.into(), ink: paint(c.ink), size: c.size, align: c.align as i32, radius: c.radius }).collect();
+                    let want: Vec<DawCell> = d.cells.into_iter().map(|c| DawCell { x: c.x, y: c.y, w: c.w, h: c.h, fill: paint(c.fill), line: paint(c.line), text: c.text.into(), ink: paint(c.ink), size: c.size, align: c.align as i32, radius: c.radius, pic: daw_picture(c.fill) }).collect();
                     set_model!(ui, get_daw_cells, set_daw_cells, want);
                 }
                 app::SlintExtra::Seq(q) => {
@@ -7905,6 +8042,8 @@ fn main() {
     let target_ids: Rc<RefCell<Vec<controller::performance::Target>>> = Rc::new(RefCell::new(Vec::new()));
     let home_list = Rc::new(RefCell::new(ParamList::new()));
     let launcher = Rc::new(RefCell::new(launcher::Launcher::default()));
+    // The first-run tour (shown once over the home screen; the TOUR button replays it) and the taps that drive it.
+    let tour = Rc::new(RefCell::new(launcher::tour::Tour::first_run(launcher::tour::flag_path())));
     // Home's two levels: the tile grid (true) and the launcher list behind it.
     let home_tiles = Rc::new(std::cell::Cell::new(true));
     let play = Rc::new(RefCell::new(Play::new(manifests.clone())));
@@ -8026,8 +8165,8 @@ fn main() {
             let row = row + top_for_slide.get();
             let mut s = slide_for_cb.borrow_mut();
             match s.as_mut() {
-                Some(c) if c.idx == idx && c.row == row => { c.target = f; c.stall = 0; }
-                _ => *s = Some(Slide { idx, row, target: f, gain: 0.01, last: None, stall: 0 }),
+                Some(c) if c.idx == idx && c.row == row => c.ctl.retarget(f),
+                _ => *s = Some(Slide { idx, row, ctl: paramlist::SlideCtl::new(f) }),
             }
         }
     });
@@ -8099,7 +8238,10 @@ fn main() {
     }
     { let t = home_tile.clone(); ui.on_home_tile_focused(move |i| t.set((i.max(0) as usize).min(HOME_TILES - 1))); }
     { let t = home_tile.clone(); let p = tile_pick.clone(); ui.on_home_tile_picked(move |i| { let i = (i.max(0) as usize).min(HOME_TILES - 1); t.set(i); p.set(Some(i)); }); }
-    ui.on_home_category_picked(move |i|{launcher_for_category.borrow_mut().category=(i as usize).min(launcher::RECENT);list_for_category.borrow_mut().selected=0;});
+    ui.on_home_category_picked(move |i|{let mut l=launcher_for_category.borrow_mut();l.category=(i as usize).min(launcher::RECENT);l.query.clear();list_for_category.borrow_mut().selected=0;});
+    { let t = tour.clone(); ui.on_tour_act(move |i| t.borrow_mut().act(match i { 0 => launcher::tour::Act::Skip, 1 => launcher::tour::Act::Back, _ => launcher::tour::Act::Next })); }
+    { let t = tour.clone(); ui.on_home_tour(move || t.borrow_mut().replay()); }
+    { let l = launcher.clone(); let list = home_list.clone(); ui.on_home_find_key(move |k| { if l.borrow_mut().edit_query(k.as_str()) { list.borrow_mut().selected = 0; } }); }
     let list_for_scroll=home_list.clone();let apps_for_scroll=apps.clone();let launcher_for_scroll=launcher.clone();
     ui.on_home_scroll_to(move |fraction| {
         let names:Vec<_>=apps_for_scroll.borrow().iter().map(|(name,_)|name.clone()).collect();
@@ -8223,7 +8365,7 @@ fn main() {
     let gens_for_timer: Rc<RefCell<Vec<GenMod>>> = Rc::new(RefCell::new(Vec::new()));
     let modbus_for_mod = Arc::clone(&modbus);
     let tile_pick_for_timer = Rc::clone(&tile_pick);
-    let launcher_for_timer=launcher.clone();
+    let launcher_for_timer=launcher.clone();let tour_for_timer=tour.clone();
     let deck_for_timer=Rc::clone(&deck);
     let map_for_timer=Rc::clone(&mapui);
     let mut previous_visit=None;
@@ -8368,6 +8510,19 @@ fn main() {
         }
         let press1 = std::mem::take(&mut *knob1_press.borrow_mut()) || controller.take_knob1_press();
         let press2 = std::mem::take(&mut *knob2_press.borrow_mut()) || controller.take_knob2_press();
+        // While the first-run tour is up it takes the controls: right / OK / a knob click go on, left goes back.
+        let (navigation, k1, k2, nav_x, press1, press2) = {
+            let mut t = tour_for_timer.borrow_mut();
+            if t.active() && !ui.get_splash_active() {
+                t.keys(if nav_x != 0 { nav_x.signum() } else { k2.signum() }, press1 || press2);
+                (0, 0, 0, 0, false, false)
+            } else { (navigation, k1, k2, nav_x, press1, press2) }
+        };
+        {
+            let t = tour_for_timer.borrow();
+            ui.set_tour_page(t.page.map_or(-1, |p| p as i32)); ui.set_tour_count(launcher::tour::PAGES.len() as i32);
+            ui.set_tour_title(t.title().into()); ui.set_tour_body(t.text().into()); ui.set_tour_last(t.last());
+        }
         let grid: [bool; 16] = std::array::from_fn(|i| grid_for_timer.borrow()[i] || controller.pad_down(i));
 
         // Boot sequence: any input at all dismisses it outright (not
@@ -8653,10 +8808,10 @@ fn main() {
             set_model!(ui, get_home_names, set_home_names, indices[start..end].iter().map(|i|slint::SharedString::from(names_all[*i].as_str())).collect::<Vec<_>>());
             set_model!(ui, get_home_ids, set_home_ids, indices[start..end].iter().map(|i|*i as i32).collect::<Vec<_>>());
             set_model!(ui, get_home_running, set_home_running, indices[start..end].iter().map(|i|apps_ref[*i].1.running()==Some(true)).collect::<Vec<_>>());
-            ui.set_home_category(browser.category as i32);ui.set_home_total(listed_n as i32);ui.set_home_count(indices.len() as i32);
+            ui.set_home_find_query(browser.query.as_str().into());ui.set_home_category(browser.category as i32);ui.set_home_total(listed_n as i32);ui.set_home_count(indices.len() as i32);
             let name=indices.get(list.selected).map(|i|names_all[*i].as_str()).unwrap_or("");
             {let key=(indices[start..end].to_vec(),indices.get(list.selected).copied());
-            if key!=icon_key{let shown:Vec<&str>=indices[start..end].iter().map(|i|names_all[*i].as_str()).collect();set_launcher_icons(&ui,&shown,name);icon_key=key;}}
+            if key!=icon_key{set_launcher_icons(&ui,name);icon_key=key;}}
             ui.set_home_title(name.into());ui.set_home_description(if name.is_empty(){"Open an app to add it to your recent list.".to_string()}else{launcher::description(name)}.into());ui.set_home_family(if name.is_empty(){"WELCOME"}else{launcher::CATEGORIES[launcher::category(name)]}.into());
             }
         } else {
@@ -8700,18 +8855,12 @@ fn main() {
                         match cur {
                             None => done = true,
                             Some(cur) => {
-                                if let Some((before, steps)) = c.last {
-                                    let moved = cur - before;
-                                    if steps != 0 && moved.abs() > 1e-4 { c.gain = (moved / steps as f32).abs().clamp(1e-4, 0.5); c.stall = 0; } else { c.stall += 1; }
-                                }
-                                let diff = c.target - cur;
-                                if diff.abs() < 0.006 || c.stall >= 4 { done = true; } else {
-                                    if c.row != selected as i32 { input.navigation_steps += c.row - selected as i32; }
-                                    let mut steps = (diff / c.gain).round() as i32;
-                                    if steps == 0 { steps = if diff > 0.0 { 1 } else { -1 }; }
-                                    let steps = steps.clamp(-60, 60);
-                                    input.knob2 += steps;
-                                    c.last = Some((cur, steps));
+                                match c.ctl.step(cur) {
+                                    None => done = true,
+                                    Some(steps) => {
+                                        if c.row != selected as i32 { input.navigation_steps += c.row - selected as i32; }
+                                        input.knob2 += steps;
+                                    }
                                 }
                             }
                         }

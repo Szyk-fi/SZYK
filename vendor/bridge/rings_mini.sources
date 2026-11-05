@@ -1,0 +1,14 @@
+# Rings Mini-Elements (Lyle Mills' alternate Rings firmware, MIT): the rings/dsp sources vendored at
+# vendor/alt/mini_elements/mrings (include prefix "mrings/", namespace renamed with -Drings=mrings so it links beside
+# the stock Rings). Relative to vendor/eurorack, like the others. The list is rings/test/makefile's CC_FILES plus the
+# two files Mini-Elements adds (exciter.cc, tube.cc).
+../alt/mini_elements/mrings/dsp/exciter.cc
+../alt/mini_elements/mrings/dsp/fm_voice.cc
+../alt/mini_elements/mrings/dsp/part.cc
+../alt/mini_elements/mrings/dsp/resonator.cc
+../alt/mini_elements/mrings/dsp/string.cc
+../alt/mini_elements/mrings/dsp/string_synth_part.cc
+../alt/mini_elements/mrings/dsp/tube.cc
+../alt/mini_elements/mrings/resources.cc
+../alt/mini_elements/mrings/mstmlib/utils/random.cc
+stmlib/dsp/units.cc

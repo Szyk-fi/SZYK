@@ -1,0 +1,25 @@
+id = "tuner"
+name = "Tuner"
+category = "utility"
+description = "Chromatic tuner for the audio input or any app: needle and strobe, reference pitch, temperaments, a tone to tune by."
+audio_outputs = ["Tuner"]
+audio_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Tuner Level",
+    "Tuner: Tone",
+    "Tuner: Reference",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Tuner: V/Oct Out",
+    "Tuner: Cents",
+    "Tuner: In Tune",
+    "Tuner: Signal",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Tuner: Tone" = "gate"
+"Tuner: In Tune" = "gate"
+"Tuner: Signal" = "gate"

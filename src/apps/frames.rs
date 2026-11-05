@@ -197,6 +197,19 @@ impl Module for Frames {
         false
     }
 
+    fn extra_shapes(&self) -> Vec<crate::app::RowShape> {
+        // The mode is a pick of three; the rest read from their text.
+        const MODES: [&str; 3] = ["Keyframer", "Sequencer", "Poly LFO"];
+        let rows: Vec<(String, String, bool)> = self.extra_rows().into_iter().map(|(a, b)| (a, b, false)).collect();
+        let mut shapes = crate::app::shapes_from_text(&rows);
+        for (shape, (label, value, _)) in shapes.iter_mut().zip(&rows) {
+            if label == "Mode" {
+                if let Some(i) = MODES.iter().position(|m| *m == value) { *shape = crate::app::RowShape::choice(i, MODES.len()); }
+            }
+        }
+        shapes
+    }
+
     fn extra_rows(&self) -> Vec<(String, String)> {
         let mut rows: Vec<(String, String)> = ACTIONS.iter().map(|a| (a.to_string(), "press".to_string())).collect();
         let (mode, keys, active, seq, poly) = match self.core.lock() {

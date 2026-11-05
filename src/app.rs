@@ -348,6 +348,9 @@ impl RowShape {
 /// the ranges that instrument published (`NoteRoute::labelled_shapes`); the other rows keep their shape. A
 /// setting that reads on/off stays a toggle.
 pub fn place_route_shapes(shapes: &mut [RowShape], rows: &[(String, String, bool)], routed: &[(String, RowShape)]) {
+    // An entry for a row the app does not list (its "Plays" row) must not hold up the ones after it.
+    let routed: Vec<(String, RowShape)> = routed.iter().filter(|(l, _)| rows.iter().any(|r| r.0 == *l)).cloned().collect();
+    let routed = &routed[..];
     let mut next = 0;
     for ((label, value, _), shape) in rows.iter().zip(shapes.iter_mut()) {
         if let Some((l, placed)) = routed.get(next) {
@@ -356,6 +359,15 @@ pub fn place_route_shapes(shapes: &mut [RowShape], rows: &[(String, String, bool
                 if !matches!(RowShape::from_text(value, false), RowShape::Toggle(_)) { *shape = *placed; }
             }
         }
+    }
+}
+
+/// Gives the rows named in `picks` (matched by trimmed label) the segments of their declared items, where the row
+/// would otherwise be `Plain`: the app states the list, nothing is probed.
+pub fn place_picks(shapes: &mut [RowShape], rows: &[(String, String, bool)], picks: &[Range]) {
+    for (shape, (label, value, group)) in shapes.iter_mut().zip(rows) {
+        if *group || !matches!(shape, RowShape::Plain) { continue; }
+        if let Some(r) = picks.iter().find(|r| r.label == label.trim()) { *shape = RowShape::in_range(value, r); }
     }
 }
 
@@ -1078,6 +1090,15 @@ pub struct RetroExtra {
     /// into an `Image` since it's already in a format
     /// `slint::SharedPixelBuffer<Rgba8Pixel>` can consume directly.
     pub frame_rgba: Vec<u8>,
+    /// The on-screen buttons of the full-screen game view: drawn at all, whether the game is paused, and per
+    /// button its code (a pad 0..16 or a Retro touch code), label, rectangle (x, y, w, h interleaved, in 800x480
+    /// panel pixels) and whether it is held.
+    pub touch_visible: bool,
+    pub paused: bool,
+    pub touch_codes: Vec<i32>,
+    pub touch_labels: Vec<String>,
+    pub touch_rects: Vec<i32>,
+    pub touch_down: Vec<bool>,
 }
 
 /// Visualizer's real analysis/scene telemetry -- see

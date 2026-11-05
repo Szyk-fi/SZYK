@@ -1,0 +1,20 @@
+id = "arp"
+name = "ARP"
+category = "sequencer"
+description = "Arpeggiator with 13 orders, per-step velocity, gate, ratchet and probability, polyrhythm lanes, chord memory and scale lock, playing any instrument."
+icon = "arp/arp.svg"
+audio_outputs = ["ARP"]
+notes_in = true
+note_outputs = ["ARP"]
+mod_inputs = [
+    "Mixer: ARP Level",
+]
+mod_outputs = [
+    "ARP: V/Oct Out",
+    "ARP: Gate Out",
+    "ARP: Trig Out",
+]
+
+[port_kinds]
+"ARP: Gate Out" = "gate"
+"ARP: Trig Out" = "trig"

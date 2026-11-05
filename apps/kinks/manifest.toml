@@ -25,4 +25,5 @@ mod_outputs = [
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
+"Mixer: Kinks Level" = "scale"
 "Kinks: Trig" = "trig"

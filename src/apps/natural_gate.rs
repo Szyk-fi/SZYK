@@ -1464,6 +1464,7 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::Ap
 /// The real range of each numeric row of this app's menu (what its edit code clamps to), for the row bars.
 const ROW_RANGES: &[crate::app::Range] = &[
     crate::app::Range::new("Decay", MIN_DECAY_S * 1000.0, MAX_DECAY_S * 1000.0, 0.0),
+    crate::app::Range::pick("Material", &MATERIAL_NAMES),
 ];
 
 #[cfg(test)]

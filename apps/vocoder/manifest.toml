@@ -1,0 +1,20 @@
+id = "vocoder"
+name = "Vocoder"
+category = "effect"
+description = "Channel vocoder: a modulator (input, any app or a built-in talking voice) speaks through a carrier synth you play or any app. Classic and modern modes, formant shift, hold, sibilance."
+audio_outputs = ["Vocoder"]
+audio_in = true
+audio_in_ports = ["Modulator", "Carrier"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Vocoder Level",
+    "Vocoder: Formant",
+    "Vocoder: Mix",
+    "Vocoder: Carrier Pitch",
+    "Vocoder: Hold",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Vocoder: Hold" = "gate"

@@ -46,6 +46,14 @@ category, R1 opens it. F2 cycles categories, F3 opens Recent (last 12 apps
 opened this session, not persisted across restarts), F4 opens Mixer. A green
 dot marks an app with an active transport.
 
+**FIND and TOUR (Apps list).** Under the sections, **FIND** opens a letter pad in the right-hand column (A to Z, 1 to 4,
+SPACE, DEL, CLEAR, DONE; every key is at least 36 px). The list narrows as you spell: apps whose name starts with the
+letters come first, then a word of the name, then the name containing them, then apps whose description or section does;
+several words must all match, and the search covers every section. **DONE** closes the pad and keeps the filter (the list
+header says `FIND: ...`); **CLEAR** or tapping a section removes it. **TOUR** replays the first-run tour: six cards (play,
+patch, controls, find and keep, record) shown once on a fresh install, skippable at any moment (SKIP, or right / OK to go
+on, left to go back); the flag lives in `saves/first_run.json`, delete it to see the tour again at the next start.
+
 ### 1.1 The play view
 
 Every instrument, effect, sequencer and recorder opens on its **play view**:
@@ -764,34 +772,35 @@ manifest and `register` it with the grid when it is built (see
 
 | App | What it does |
 |---|---|
-| **Sample Drum** | Erica Synths Sample Drum clone: dual-channel sample player/slicer (Start/Loop/End, four play modes, linear or zero-crossing slicing with FWD/BKW/RND/NONE/CV stepping, AHD envelope with Short/Mid/Long/Relative ranges and curve shapes, one insert FX per channel, presets). It opens with a sample on each channel, so pad 1/2 (TRIG) play straight away. **It also plays from notes**: a keyboard, sequencer or the note bus plays the sample at pitch (C4 = the sample's own pitch, velocity = level), to Ch 1, Ch 2 or both (Global ▸ Notes Play); looping modes fade out when the key is released. **SLICES pads** (F2 cycles TRIG / SLICES / SLICES 17+): one pad per slice of the selected channel, so a chopped break plays like a drum kit. **Tempo Match** (Sample ▸ Tempo Match, Loop Bars) speeds a loop up or down so its bars fit the project tempo, and Auto Clock then fires on that bar, so cutting a loop in 4, 8 or 16 all tile it; it turns on by itself for samples with a tempo in their name (`..._174_...`), and has two modes: **Stretch** (the default for those samples) changes the pace without changing pitch (a WSOLA time-stretch, best on drums and breaks), **Speed** just plays faster or slower so pitch follows, like a record's pitch control. Tune is in semitones plus a Fine Tune in cents; retriggering fades the old hit out under the new one so it doesn't click. |
-| **Chip Player** | Plays NES, SNES, Game Boy, Mega Drive/Genesis, Master System, PC Engine, MSX, ZX Spectrum and Atari chip music with real emulated chips (Game_Music_Emu). Files go in `chiptunes/`. F3 plays; the pads mute and unmute the chip's voices (see §3.8). |
+| **Sample Drum** *(shelved)* | Erica Synths Sample Drum clone: dual-channel sample player/slicer (Start/Loop/End, four play modes, linear or zero-crossing slicing with FWD/BKW/RND/NONE/CV stepping, AHD envelope with Short/Mid/Long/Relative ranges and curve shapes, one insert FX per channel, presets). It opens with a sample on each channel, so pad 1/2 (TRIG) play straight away. **It also plays from notes**: a keyboard, sequencer or the note bus plays the sample at pitch (C4 = the sample's own pitch, velocity = level), to Ch 1, Ch 2 or both (Global ▸ Notes Play); looping modes fade out when the key is released. **SLICES pads** (F2 cycles TRIG / SLICES / SLICES 17+): one pad per slice of the selected channel, so a chopped break plays like a drum kit. **Tempo Match** (Sample ▸ Tempo Match, Loop Bars) speeds a loop up or down so its bars fit the project tempo, and Auto Clock then fires on that bar, so cutting a loop in 4, 8 or 16 all tile it; it turns on by itself for samples with a tempo in their name (`..._174_...`), and has two modes: **Stretch** (the default for those samples) changes the pace without changing pitch (a WSOLA time-stretch, best on drums and breaks), **Speed** just plays faster or slower so pitch follows, like a record's pitch control. Tune is in semitones plus a Fine Tune in cents; retriggering fades the old hit out under the new one so it doesn't click. |
+| **Chip Player** *(shelved)* | Plays NES, SNES, Game Boy, Mega Drive/Genesis, Master System, PC Engine, MSX, ZX Spectrum and Atari chip music with real emulated chips (Game_Music_Emu). Files go in `chiptunes/`. F3 plays; the pads mute and unmute the chip's voices (see §3.8). |
 | **Reference / Field / Sample Hunter / Studio / Vinyl / Practice / Radio / Memories** | Collection-engine recording & library apps — see §7. |
 
-## 7. The Collection apps (19 apps, one shared engine)
+## 7. The Collection apps (<!--n:collection-->10<!--/n--> installed, one shared engine)
 
-Nineteen apps share one `CollectionApp` engine, each with its own DSP
-behavior selected by a `Kind`. All are real audio-clock-driven engines, not
+<!--n:collection-->10<!--/n--> installed apps share one `CollectionApp` engine, each with its own DSP
+behavior selected by a `Kind`. The table lists every `Kind` the engine has; the ones marked *(shelved)* are not
+installed (their code is in `attic/`). All are real audio-clock-driven engines, not
 skinned duplicates.
 
 | App | Implemented behavior |
 |---|---|
 | Orbit | Audio-clock polyrhythmic sequencer; pads enable trigger points; ratio, pitch, gate, probability, swing. |
-| Fracture | Real rolling-input slices with repeats, reverse, semitone pitch, scatter, dry/wet. |
-| Ghosts | Four delayed generations of the input with geometric decay, drift, filtering, reverse reading. |
+| Fracture *(shelved)* | Real rolling-input slices with repeats, reverse, semitone pitch, scatter, dry/wet. |
+| Ghosts *(shelved)* | Four delayed generations of the input with geometric decay, drift, filtering, reverse reading. |
 | Swarm | Up to 16 oscillators; cohesion/spread/mutation change detuning. |
-| Mutant | Harmonic-parent blending, weighted partials, seeded patch mutation (Breed changes real synthesis coefficients). |
+| Mutant *(shelved)* | Harmonic-parent blending, weighted partials, seeded patch mutation (Breed changes real synthesis coefficients). |
 | Constellation | Chord degrees, inversions, octave spread, glide, tension drive real oscillator pitches. |
-| Tape Machine | Four delay heads, variable timing/speed, bounded feedback, wow/flutter, saturation. |
+| Tape Machine *(shelved)* | Four delay heads, variable timing/speed, bounded feedback, wow/flutter, saturation. |
 | Dream | Audio-clock Calm/Tension/Chaos/Release state sequencing. |
-| Portal | (see §5) |
-| Reference | Stereo audio-file playback, seeking, gain, peak normalization, repeat. |
+| Portal *(shelved)* | (see §5) |
+| Reference *(shelved)* | Stereo audio-file playback, seeking, gain, peak normalization, repeat. |
 | Field | Selected-input recording: pre-roll, gain, limiter, low cut, marker, WAV export. |
 | Sample Hunter | Input capture, threshold gate, trim bounds, normalized export into the shared library. |
 | Studio | Eight independent take buffers, pan, mute/solo, overdub, stereo mix export. |
 | Scope | Real selected-input waveform/FFT — ten display modes (Waveform, Spectral Terrain, Interference Loom, Prismatic Shards, Harmonic Orrery, Phase Portrait, Spectral Crown, Spectrogram, Contour Field, Wave Ribbons). No audible output. |
-| Vinyl | Audio-library browsing, variable-speed playback, repeat, auto-next. No invented metadata/artwork. |
-| Practice | A–B loop with independent speed/pitch (overlapping grains) plus metronome. |
+| Vinyl *(shelved)* | Audio-library browsing, variable-speed playback, repeat, auto-next. No invented metadata/artwork. |
+| Practice *(shelved)* | A–B loop with independent speed/pitch (overlapping grains) plus metronome. |
 | Radio | User-configured HTTP(S) WAV streaming, bounded queue, resample, gain/limiter. MP3/AAC stations aren't supported — WAV only. |
 | Master | A/B bus comparison, RMS-matched loudness, bass/presence, drive, output ceiling. |
 | Memories | Shared recording-library playback plus per-file favorite/tag sidecars. |
@@ -936,8 +945,8 @@ leaves a pad wrong for long.
 
 ### 8.3 Kids
 
-Ten apps in the launcher's **Kids** section, five for ages 6-9 and five
-for ages 10-12. Each draws its whole screen itself, with big pictures and
+The **Kids** apps (five for ages 6-9 and five for ages 10-12) are *shelved*: none is installed now
+(`attic/apps` holds <!--n:shelved-->52<!--/n--> shelved apps in all, these among them). Each draws its whole screen itself, with big pictures and
 a line of help along the bottom; F1 always goes home. They share one small
 sound engine (`src/apps/kids_kit.rs`): a glockenspiel and marimba built
 from their bars' real overtones, a Karplus-Strong harp, organ, flute,
@@ -950,11 +959,11 @@ it.
 
 | App | What it does | Pads | Other controls |
 |---|---|---|---|
-| Rainbow Bells | A rainbow glockenspiel in the major pentatonic, so every note fits | 16 bars, lowest bottom-left | left/right sound (bells, marimba, harp, flute); up/down octave; SELECT records a loop, again to play it, again to add more; hold SELECT erases; F3 plays/stops the loop |
-| Critter Choir | Animals that sing: a farm choir (cow, dog, duck, cat) and a pond choir (frog, owl, bee, bird) | each column is a critter, bottom pad lowest | left/right other choir; F3 the choir sings a song you can join |
-| Copy Cat | A memory game: the cat plays a tune on four coloured mats, you copy it | the four corners are the mats | SELECT starts; three misses end a game |
-| Bug Beats | A first drum machine: put a bug on a beat and it plays | rows are sounds, columns are the four beats | left/right band (Drums, Jungle, Party); up/down speed; SELECT play/stop; hold SELECT clears |
-| Monster Mic | A voice changer: Me, Robot, Chipmunk, Monster, Alien, Cave, Ghost, Underwater | top two rows pick a voice; pad 9 held records five seconds; pads 10-16 play it back at seven pitches | up/down live mic level (bottom = off); left/right input |
+| Rainbow Bells *(shelved)* | A rainbow glockenspiel in the major pentatonic, so every note fits | 16 bars, lowest bottom-left | left/right sound (bells, marimba, harp, flute); up/down octave; SELECT records a loop, again to play it, again to add more; hold SELECT erases; F3 plays/stops the loop |
+| Critter Choir *(shelved)* | Animals that sing: a farm choir (cow, dog, duck, cat) and a pond choir (frog, owl, bee, bird) | each column is a critter, bottom pad lowest | left/right other choir; F3 the choir sings a song you can join |
+| Copy Cat *(shelved)* | A memory game: the cat plays a tune on four coloured mats, you copy it | the four corners are the mats | SELECT starts; three misses end a game |
+| Bug Beats *(shelved)* | A first drum machine: put a bug on a beat and it plays | rows are sounds, columns are the four beats | left/right band (Drums, Jungle, Party); up/down speed; SELECT play/stop; hold SELECT clears |
+| Monster Mic *(shelved)* | A voice changer: Me, Robot, Chipmunk, Monster, Alien, Cave, Ghost, Underwater | top two rows pick a voice; pad 9 held records five seconds; pads 10-16 play it back at seven pitches | up/down live mic level (bottom = off); left/right input |
 
 Monster Mic listens to the hardware input once one is chosen in
 Settings → Input. With the internal speaker the mic can feed back:
@@ -964,15 +973,15 @@ headphones, or the live mic turned down, stop that.
 
 | App | What it teaches | Pads | Other controls |
 |---|---|---|---|
-| Beat Lab | Rhythm and genre: 4 tracks × 16 steps, swing, seven styles (rock, boom bap, house, reggaeton, drum & bass, funk, bossa nova), each with a line on what defines it | the 16 steps of the selected track; tap cycles on, loud, soft, off | up/down menu (tracks, tempo, swing, style); left/right changes; SELECT play; hold SELECT clears the track |
-| Chord Garden | Harmony: a four-chord progression in Roman numerals, coloured by function (home, away, pull home) | row 1 pick a chord slot; rows 2-3 the key's seven chords and a 7th; row 4 melody notes that always fit | up/down Key / Style / Tempo; styles Pads, Guitar, Arpeggio, Piano; hold SELECT loads a well-known progression |
-| Sound Detective | Synthesis: match a mystery sound's wave, octave, filter brightness, attack and length; a level hides one more control each time | 1 hear the mystery, 2 hear yours, 3 check, 4 new case; the rest play your sound | up/down pick a control, left/right turn it; SELECT checks |
-| Ear Quest | Ear training in five quests that unlock in turn: higher or lower, major or minor, same or different, intervals, which solfa note | the answers (halves for two, corners for four) | SELECT hear again; up/down quest; hold SELECT skip |
-| Music Code | Programming: a tune as blocks (PLAY, REST, CHORD, DRUM, UP, DOWN, LEAP, DICE, HOME, REPEAT, IF HIGH) run one step at a time | top three rows insert blocks at the cursor; bottom row cursor left/right, delete, run | left/right cursor; up/down instrument; hold SELECT clears |
+| Beat Lab *(shelved)* | Rhythm and genre: 4 tracks × 16 steps, swing, seven styles (rock, boom bap, house, reggaeton, drum & bass, funk, bossa nova), each with a line on what defines it | the 16 steps of the selected track; tap cycles on, loud, soft, off | up/down menu (tracks, tempo, swing, style); left/right changes; SELECT play; hold SELECT clears the track |
+| Chord Garden *(shelved)* | Harmony: a four-chord progression in Roman numerals, coloured by function (home, away, pull home) | row 1 pick a chord slot; rows 2-3 the key's seven chords and a 7th; row 4 melody notes that always fit | up/down Key / Style / Tempo; styles Pads, Guitar, Arpeggio, Piano; hold SELECT loads a well-known progression |
+| Sound Detective *(shelved)* | Synthesis: match a mystery sound's wave, octave, filter brightness, attack and length; a level hides one more control each time | 1 hear the mystery, 2 hear yours, 3 check, 4 new case; the rest play your sound | up/down pick a control, left/right turn it; SELECT checks |
+| Ear Quest *(shelved)* | Ear training in five quests that unlock in turn: higher or lower, major or minor, same or different, intervals, which solfa note | the answers (halves for two, corners for four) | SELECT hear again; up/down quest; hold SELECT skip |
+| Music Code *(shelved)* | Programming: a tune as blocks (PLAY, REST, CHORD, DRUM, UP, DOWN, LEAP, DICE, HOME, REPEAT, IF HIGH) run one step at a time | top three rows insert blocks at the cursor; bottom row cursor left/right, delete, run | left/right cursor; up/down instrument; hold SELECT clears |
 
 ### 8.4 AI apps (the NPU)
 
-Seven apps in the launcher's **AI** section, each built around a small
+The NPU apps below are each built around a small
 neural network made for the STM32N6's Neural-ART NPU. The networks are
 trained in `tools/npu` (see its README) on data synthesized there,
 quantised to int8, and exported twice: a `.pmxn` file the sim runs, and
@@ -984,12 +993,12 @@ what share of the NPU it would use.
 
 | App | What the network does | How you play it |
 |---|---|---|
-| **Hum** | Pitch tracking: 100 times a second, which of 145 pitches (a third of a semitone apart, C2-C6) it hears, or none. Within 50 cents 99% of the time on its test set; the screen is also a tuner. | Sing, hum or play into the input. **Plays** sends the notes to Hum's own sound or any instrument. Scale and key snap the notes; Glide mode follows your voice continuously instead. |
+| **Hum** *(shelved)* | Pitch tracking: 100 times a second, which of 145 pitches (a third of a semitone apart, C2-C6) it hears, or none. Within 50 cents 99% of the time on its test set; the screen is also a tuner. | Sing, hum or play into the input. **Plays** sends the notes to Hum's own sound or any instrument. Scale and key snap the notes; Glide mode follows your voice continuously instead. |
 | **Mouth Drums** | Sound embedding: the first 80 ms of each sound becomes 64 numbers; your taught sounds are averaged into prototypes and each new sound goes to the closest. 98% right picking among 8 sounds taught 3 times each (test set). | Hold one of pads 1-8 and make a sound 3-5 times to teach it; then beatbox. Pad 9 records into a 2-bar loop, 10 plays, 11 clears, 12 click. You hear each hit about 80 ms after you make it (the network needs that much of the sound). |
-| **Conductor** | Gesture recognition on the two depth sensors: swipe right/left, push, wave left/right, tap left/right, 20 times a second. Holding still to play is not a gesture. | Six outputs (left hand, right hand, swipes, push, waves, taps) patch to any modulation input. Its own pad shows the gestures while your hands are over the sensors. |
-| **Timbre Map** | A neural synthesizer: a decoder turns a point on a 2-D map of 16 instrument families, the note, the velocity and the time into 32 harmonic levels, 4 noise bands and a loudness, every 4 ms per voice, played by an additive synth. | Pads, MIDI or other apps play it. D-pad, joystick or hands move across the map (moving morphs sounding notes); SELECT jumps to the next landmark, hold SELECT drifts. |
-| **Band Mate** | Chord recognition: 10 times a second, which of 24 major and minor chords is playing, or none (94% on its test set, including sevenths and inversions). | Play chords into the input; drums and bass follow (Rock, Ballad, Funk, Reggae, Shuffle). The band comes in on your first chord. Pad 1 taps the tempo. |
-| **Choir** | Hum's pitch tracker, for a vocal tuner and harmoniser. The shifting is TD-PSOLA, which keeps the voice's formants, so harmonies sound like a second singer rather than sped-up tape. Every voice comes out 33 ms late, together. | Sing into the input. The lead is pulled into the key (Tuning amount; Retune speed, down to instant for the hard-tuned sound). Pads pick two harmony intervals (top rows voice 1, bottom rows voice 2), always in the key; Harmony "keys" sings the notes you hold on a keyboard or that a sequencer sends instead. |
+| **Conductor** *(shelved)* | Gesture recognition on the two depth sensors: swipe right/left, push, wave left/right, tap left/right, 20 times a second. Holding still to play is not a gesture. | Six outputs (left hand, right hand, swipes, push, waves, taps) patch to any modulation input. Its own pad shows the gestures while your hands are over the sensors. |
+| **Timbre Map** *(shelved)* | A neural synthesizer: a decoder turns a point on a 2-D map of 16 instrument families, the note, the velocity and the time into 32 harmonic levels, 4 noise bands and a loudness, every 4 ms per voice, played by an additive synth. | Pads, MIDI or other apps play it. D-pad, joystick or hands move across the map (moving morphs sounding notes); SELECT jumps to the next landmark, hold SELECT drifts. |
+| **Band Mate** *(shelved)* | Chord recognition: 10 times a second, which of 24 major and minor chords is playing, or none (94% on its test set, including sevenths and inversions). | Play chords into the input; drums and bass follow (Rock, Ballad, Funk, Reggae, Shuffle). The band comes in on your first chord. Pad 1 taps the tempo. |
+| **Choir** *(shelved)* | Hum's pitch tracker, for a vocal tuner and harmoniser. The shifting is TD-PSOLA, which keeps the voice's formants, so harmonies sound like a second singer rather than sped-up tape. Every voice comes out 33 ms late, together. | Sing into the input. The lead is pulled into the key (Tuning amount; Retune speed, down to instant for the hard-tuned sound). Pads pick two harmony intervals (top rows voice 1, bottom rows voice 2), always in the key; Harmony "keys" sings the notes you hold on a keyboard or that a sequencer sends instead. |
 | **Sorter** | Sound classification and similarity: a sample's first 300 ms becomes 48 numbers ("sounds like") and a name — kick, snare, clap, closed or open hat, cymbal, tom, rim, metal, shaker, hand perc, bass, tonal, texture. 97% on its synthetic test set; on drums from synths it never heard, 13 of 14 exactly right. | It hears every WAV in `media/` once (remembered in `saves/sorter/`). MAP: the library laid out by similarity; the D-pad walks, the pads play the 16 most alike. LIST: kind by kind. KIT: SELECT builds a 16-pad kit around the sound you're on, left/right for other takes, down exports it to `media/Kits/`. The **ROVE sample pack** (about 100 original hip-hop break loops, drum shots, Italian-cinema-style library loops, instrument one-shots and textures, all synthesised so they are royalty-free; regenerate with `tools/make_sample_pack.mjs`) lives in `samples/Samples/ROVE Pack`. |
 
 The listening apps (Hum, Mouth Drums, Band Mate, Choir) start on the device's

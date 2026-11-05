@@ -39,10 +39,30 @@ unsafe extern "C" {
     fn stages_configure(h: *mut c_void, has_trigger: c_int, types: *const c_int, loops: *const c_int, n: c_int);
     fn stages_set_segment(h: *mut c_void, index: c_int, primary: f32, secondary: f32);
     fn stages_process(h: *mut c_void, gate: c_int, value: *mut f32, phase: *mut f32, segment: *mut c_int, n: c_int) -> c_int;
+    // qiemem's alternate firmware (vendor/bridge/qstages_bridge.cc).
+    fn qstages_sample_rate() -> f32;
+    #[cfg(test)]
+    fn qstages_seed(seed: u32);
+    fn qstages_create(advanced: c_int) -> *mut c_void;
+    fn qstages_destroy(h: *mut c_void);
+    fn qstages_set_mode(h: *mut c_void, advanced: c_int);
+    fn qstages_configure(h: *mut c_void, has_trigger: c_int, types: *const c_int, loops: *const c_int, bipolar: *const c_int, range: *const c_int, scale: *const c_int, reset: *const c_int, n: c_int);
+    fn qstages_set_segment(h: *mut c_void, index: c_int, slider: f32, pot: f32, cv: f32);
+    fn qstages_process(h: *mut c_void, gate: c_int, value: *mut f32, phase: *mut f32, segment: *mut c_int, n: c_int) -> c_int;
 }
 
+/// The firmwares this module can run: the stock one and qiemem's multi-mode firmware (MIT).
+pub const FIRMWARES: [&str; 2] = ["Stock", "qiemem"];
+const QMODES: [&str; 2] = ["Segment Gen", "Advanced"];
+const RANGES: [&str; 4] = ["Default", "Slow LFO/Fast Env", "Fast LFO/Slow Env", "Audio"];
+const POLARITY: [&str; 2] = ["Unipolar", "Bipolar"];
+const SCALES: [&str; 4] = ["Off", "Semitones", "Ionian", "Pentatonic"];
+const RESETS: [&str; 2] = ["Clock", "Reset"];
+/// Ticks of the 31.25 kHz engine clock a firmware switch takes to cross-fade (1536 frames at 48 kHz).
+const FADE_TICKS: f32 = 1000.0;
+
 const MAX_SEGMENTS: usize = 6;
-const TYPES: [&str; 4] = ["Ramp", "Step", "Hold", "Alt"];
+const TYPES: [&str; 4] = ["Ramp", "Step", "Hold", "Alt/Rnd"];
 const LOOPS: [&str; 2] = ["Off", "On"];
 const SEGMENT_COUNTS: [&str; 6] = ["1", "2", "3", "4", "5", "6"];
 const TRIGGER: [&str; 2] = ["Off", "On"];
@@ -110,6 +130,13 @@ const C_TRIGGER: usize = 2;
 const fn seg(i: usize) -> usize {
     3 + i * 4
 }
+/// qiemem's own controls (they do nothing on the stock firmware): firmware, mode, then per segment range, polarity,
+/// quantiser scale, reset-on-gate and the segment's CV input.
+const C_FIRMWARE: usize = 27;
+const C_QMODE: usize = 28;
+const fn qseg(i: usize) -> usize {
+    29 + i * 5
+}
 
 macro_rules! segment_specs {
     ($($n:literal),*) => {
@@ -123,6 +150,15 @@ macro_rules! segment_specs {
                 Spec::knob(concat!("S", $n, " Slider"), 0.5),
                 Spec::knob(concat!("S", $n, " Pot"), 0.5),
             )*
+            Spec::switch("Firmware", &FIRMWARES, 0).fixed(),
+            Spec::switch("qiemem Mode", &QMODES, 0).fixed(),
+            $(
+                Spec::switch(concat!("S", $n, " Range"), &RANGES, 0).fixed(),
+                Spec::switch(concat!("S", $n, " Polarity"), &POLARITY, 0).fixed(),
+                Spec::switch(concat!("S", $n, " Scale"), &SCALES, 0).fixed(),
+                Spec::switch(concat!("S", $n, " Reset"), &RESETS, 0).fixed(),
+                Spec::knob(concat!("S", $n, " CV"), 0.5),
+            )*
         ]
     };
 }
@@ -132,7 +168,7 @@ const PRESET_NAMES_STATIC: [&str; 15] = [
     "Sequencer", "Two-step",
 ];
 
-static SPECS: [Spec; 27] = segment_specs!("1", "2", "3", "4", "5", "6");
+static SPECS: [Spec; 59] = segment_specs!("1", "2", "3", "4", "5", "6");
 
 const OUTS: [&str; 2] = ["Value", "Phase"];
 
@@ -280,6 +316,11 @@ impl Module for Stages {
         let block = unsafe { stages_block_size() } as usize;
         Box::new(StagesProcessor {
             handle: unsafe { stages_create() },
+            handle_q: unsafe { qstages_create(0) },
+            active: 0,
+            from: 0,
+            fade: 1.0,
+            q_configured: None,
             controls: Arc::clone(&self.controls),
             modbus: Arc::clone(&self.modbus),
             outs: Arc::clone(&self.outs),
@@ -339,8 +380,29 @@ impl Module for Stages {
     }
 }
 
+/// What the panel asks of qiemem's generator: a change is sent once.
+#[derive(Clone, Copy, PartialEq)]
+struct QConfig {
+    advanced: bool,
+    trig: bool,
+    n: usize,
+    types: [c_int; MAX_SEGMENTS],
+    loops: [c_int; MAX_SEGMENTS],
+    bipolar: [c_int; MAX_SEGMENTS],
+    range: [c_int; MAX_SEGMENTS],
+    scale: [c_int; MAX_SEGMENTS],
+    reset: [c_int; MAX_SEGMENTS],
+}
+
 struct StagesProcessor {
     handle: *mut c_void,
+    /// qiemem's generator, always alive (no allocation on a switch); 0 stock, 1 qiemem is the engine heard (`active`),
+    /// `from` the one fading out while `fade` runs 0 to 1.
+    handle_q: *mut c_void,
+    active: usize,
+    from: usize,
+    fade: f32,
+    q_configured: Option<QConfig>,
     controls: Arc<Controls>,
     modbus: Arc<ModBus>,
     outs: Arc<CvOuts>,
@@ -365,6 +427,7 @@ unsafe impl Send for StagesProcessor {}
 impl Drop for StagesProcessor {
     fn drop(&mut self) {
         unsafe { stages_destroy(self.handle) };
+        unsafe { qstages_destroy(self.handle_q) };
     }
 }
 
@@ -389,6 +452,51 @@ impl StagesProcessor {
     }
 }
 
+impl StagesProcessor {
+    /// Sends the panel's group to qiemem's generator when it changed; returns (audio rate single segment, bipolar).
+    fn configure_q(&mut self) -> (bool, bool) {
+        let c = &self.controls;
+        let advanced = c.choice(C_QMODE) != 0;
+        let n = (c.choice(C_SEGMENTS) + 1).min(MAX_SEGMENTS);
+        let mut q = QConfig {
+            advanced,
+            trig: c.choice(C_TRIGGER) != 0,
+            n,
+            types: [0; MAX_SEGMENTS],
+            loops: [0; MAX_SEGMENTS],
+            bipolar: [0; MAX_SEGMENTS],
+            range: [0; MAX_SEGMENTS],
+            scale: [0; MAX_SEGMENTS],
+            reset: [0; MAX_SEGMENTS],
+        };
+        for i in 0..MAX_SEGMENTS {
+            let ty = c.choice(seg(i)) as c_int;
+            q.types[i] = ty;
+            q.loops[i] = c.choice(seg(i) + 1) as c_int;
+            q.bipolar[i] = c.choice(qseg(i) + 1) as c_int;
+            q.range[i] = c.choice(qseg(i)) as c_int;
+            q.scale[i] = c.choice(qseg(i) + 2) as c_int;
+            q.reset[i] = c.choice(qseg(i) + 3) as c_int;
+            if ty == ALT as c_int && !advanced {
+                // The stock "Alt" segment (the oscillators) is a looping audio-rate ramp in this firmware; its fourth type is the
+                // Random segment of the advanced mode only.
+                q.types[i] = RAMP as c_int;
+                q.loops[i] = 1;
+                q.range[i] = 3;
+            }
+        }
+        if self.q_configured.as_ref() != Some(&q) {
+            if self.q_configured.map(|o| o.advanced) != Some(advanced) {
+                unsafe { qstages_set_mode(self.handle_q, advanced as c_int) };
+            }
+            unsafe { qstages_configure(self.handle_q, q.trig as c_int, q.types.as_ptr(), q.loops.as_ptr(), q.bipolar.as_ptr(), q.range.as_ptr(), q.scale.as_ptr(), q.reset.as_ptr(), n as c_int) };
+            self.q_configured = Some(q);
+        }
+        let audio = n == 1 && q.types[0] == RAMP as c_int && q.loops[0] != 0 && q.range[0] == 3;
+        (audio, q.bipolar[0] != 0)
+    }
+}
+
 impl AudioProcessor for StagesProcessor {
     fn process(&mut self, buffer: &mut [f32], channels: usize, sample_rate: f32) {
         buffer.iter_mut().for_each(|s| *s = 0.0);
@@ -400,32 +508,69 @@ impl AudioProcessor for StagesProcessor {
             }
             return;
         }
-        let audio = self.configure();
+        let firmware = self.controls.choice(C_FIRMWARE).min(FIRMWARES.len() - 1);
+        if firmware != self.active {
+            self.from = self.active;
+            self.active = firmware;
+            self.fade = 0.0;
+        }
+        let audio_stock = self.configure();
+        let (audio_q, bipolar_q) = self.configure_q();
         let n = (self.controls.choice(C_SEGMENTS) + 1).min(MAX_SEGMENTS);
         for i in 0..n {
-            unsafe { stages_set_segment(self.handle, i as c_int, self.controls.get(seg(i) + 2), self.controls.get(seg(i) + 3)) };
+            let (slider, pot) = (self.controls.get(seg(i) + 2), self.controls.get(seg(i) + 3));
+            unsafe { stages_set_segment(self.handle, i as c_int, slider, pot) };
+            let cv = (self.controls.get(qseg(i) + 4) - 0.5) * 2.0;
+            unsafe { qstages_set_segment(self.handle_q, i as c_int, slider, pot, cv) };
         }
         self.stereo.clear();
         self.stereo.resize(frames, [0.0; 2]);
         self.trig.poll();
         let gate = (self.gate.load(Ordering::Relaxed) || self.trig.gate()) as c_int;
-        let handle = self.handle;
+        let handles = [self.handle, self.handle_q];
+        let (active, from) = (self.active, self.from);
+        let mut fade = self.fade;
+        // Audio-rate output: a unipolar oscillator swings around the middle of 0..1; qiemem's bipolar one already does.
+        let convert = |e: usize, v: f32| -> f32 {
+            let audio = if e == 0 { audio_stock } else { audio_q };
+            if !audio { v } else if e == 1 && bipolar_q { v } else { (v - 0.5) * 2.0 }
+        };
+        let audio = if fade < 1.0 { audio_stock || audio_q } else if active == 0 { audio_stock } else { audio_q };
         let (mut last_value, mut last_phase, mut last_segment) = (self.value.get(), self.phase, 0usize);
         self.bridge.process(&[], &mut self.stereo, sample_rate, |_, o| {
-            let mut value = [0.0f32; 8];
-            let mut phase = [0.0f32; 8];
-            let mut segment = [0 as c_int; 8];
             let k = o.len().min(8);
-            unsafe { stages_process(handle, gate, value.as_mut_ptr(), phase.as_mut_ptr(), segment.as_mut_ptr(), k as c_int) };
-            for i in 0..k {
-                // Audio-rate outputs swing around the middle of the 0..1 range.
-                let v = if audio { (value[i] - 0.5) * 2.0 } else { value[i] };
-                o[i] = [v, v];
+            let mut value = [[0.0f32; 8]; 2];
+            let mut phase = [[0.0f32; 8]; 2];
+            let mut segment = [[0 as c_int; 8]; 2];
+            let run = |e: usize, value: &mut [f32; 8], phase: &mut [f32; 8], segment: &mut [c_int; 8]| unsafe {
+                if e == 0 {
+                    stages_process(handles[0], gate, value.as_mut_ptr(), phase.as_mut_ptr(), segment.as_mut_ptr(), k as c_int);
+                } else {
+                    qstages_process(handles[1], gate, value.as_mut_ptr(), phase.as_mut_ptr(), segment.as_mut_ptr(), k as c_int);
+                }
+            };
+            run(active, &mut value[active], &mut phase[active], &mut segment[active]);
+            if fade < 1.0 && from != active {
+                run(from, &mut value[from], &mut phase[from], &mut segment[from]);
             }
-            last_value = value[k - 1];
-            last_phase = phase[k - 1];
-            last_segment = segment[k - 1].max(0) as usize;
+            for i in 0..k {
+                let (v, raw) = if fade < 1.0 && from != active {
+                    fade = (fade + 1.0 / FADE_TICKS).min(1.0);
+                    // Equal power on what is heard, a plain blend on the control value and phase.
+                    let (g_new, g_old) = ((fade * std::f32::consts::FRAC_PI_2).sin(), (fade * std::f32::consts::FRAC_PI_2).cos());
+                    (convert(active, value[active][i]) * g_new + convert(from, value[from][i]) * g_old, value[active][i] * fade + value[from][i] * (1.0 - fade))
+                } else {
+                    fade = 1.0;
+                    (convert(active, value[active][i]), value[active][i])
+                };
+                o[i] = [v, v];
+                value[active][i] = raw;
+            }
+            last_value = value[active][k - 1];
+            last_phase = phase[active][k - 1];
+            last_segment = segment[active][k - 1].max(0) as usize;
         });
+        self.fade = fade;
         self.value.set(last_value);
         self.phase = last_phase;
         self.active_segment.store(last_segment, Ordering::Relaxed);
@@ -612,5 +757,164 @@ mod jack_tests {
         modbus.cv_write("Stages: Trig", 0.0);
         peak(&mut p, 600);
         assert!(a.m.value.get() < 0.05, "and falling releases it ({})", a.m.value.get());
+    }
+}
+
+#[cfg(test)]
+mod qiemem_tests {
+    use super::*;
+    use crate::app::{App, Input};
+
+    fn app() -> (StagesApp, Arc<ModBus>) {
+        let modbus = Arc::new(ModBus::new());
+        (MiApp::new(Stages::new(Arc::clone(&modbus), &AudioBus::new(), &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0))), modbus)
+    }
+
+    fn run(a: &mut StagesApp, blocks: usize, hold: usize) -> Vec<f32> {
+        let mut p = a.audio_processor().unwrap();
+        let mut buf = vec![0.0f32; 256 * 2];
+        let mut out = Vec::new();
+        for b in 0..blocks {
+            a.tick(&Input { grid: std::array::from_fn(|i| i == 12 && b < hold), ..Default::default() });
+            p.process(&mut buf, 2, 48_000.0);
+            out.push(a.m.value.get());
+        }
+        out
+    }
+
+    #[test]
+    fn the_firmware_choice_lists_stock_and_qiemem_and_is_saved() {
+        assert_eq!(FIRMWARES, ["Stock", "qiemem"]);
+        let (mut a, _) = app();
+        let rows = a.slint_rows();
+        assert!(rows.iter().any(|(l, v, g)| !g && l == "Firmware" && v == "Stock"));
+        a.m.controls.set(C_FIRMWARE, 1.0);
+        let params = a.instance_params();
+        let (mut b, _) = app();
+        b.restore_params(&params);
+        assert_eq!(b.m.controls.choice(C_FIRMWARE), 1);
+    }
+
+    #[test]
+    fn a_bipolar_lfo_swings_through_zero_only_on_qiemem() {
+        let (mut a, _) = app();
+        a.m.controls.set(C_PRESET, 4.0); // Free LFO
+        a.tick(&Input::default());
+        a.m.controls.set(seg(0) + 2, 0.8);
+        a.m.controls.set(C_FIRMWARE, 1.0);
+        a.m.controls.set(qseg(0) + 1, 1.0); // Bipolar
+        a.toggle_running();
+        let v = run(&mut a, 600, 0);
+        let lo = v[200..].iter().cloned().fold(f32::MAX, f32::min);
+        let hi = v[200..].iter().cloned().fold(f32::MIN, f32::max);
+        assert!(lo < -0.3 && hi > 0.3, "bipolar swing {lo}..{hi}");
+        let (mut s, _) = app();
+        s.m.controls.set(C_PRESET, 4.0);
+        s.tick(&Input::default());
+        s.m.controls.set(seg(0) + 2, 0.8);
+        s.m.controls.set(qseg(0) + 1, 1.0); // ignored by the stock firmware
+        s.toggle_running();
+        let v = run(&mut s, 600, 0);
+        assert!(v[200..].iter().all(|x| *x >= -0.01), "stock stays unipolar");
+    }
+
+    #[test]
+    fn the_random_segment_exists_only_in_advanced_mode() {
+        let rnd = |mode: f32| {
+            let (mut a, _) = app();
+            a.m.controls.set(C_FIRMWARE, 1.0);
+            a.m.controls.set(C_QMODE, mode);
+            a.m.controls.set(C_SEGMENTS, 0.0);
+            a.m.controls.set(C_TRIGGER, 0.0);
+            a.m.controls.set(seg(0), 3.0);
+            a.m.controls.set(seg(0) + 1, 1.0);
+            a.m.controls.set(seg(0) + 2, 1.0);
+            a.toggle_running();
+            run(&mut a, 1500, 0)
+        };
+        let span = |v: &[f32]| v.iter().cloned().fold(f32::MIN, f32::max) - v.iter().cloned().fold(f32::MAX, f32::min);
+        let adv = rnd(1.0);
+        assert!(span(&adv[100..]) > 0.05, "a random LFO wanders in the advanced mode ({:?})", &adv[100..110]);
+        let basic = rnd(0.0);
+        assert!(basic.iter().all(|v| v.is_finite()) && span(&basic[300..]) > 0.5, "the basic mode's fourth type is the audio-rate oscillator, which swings fast");
+    }
+
+    #[test]
+    fn switching_firmware_crossfades_and_never_jumps() {
+        let (mut a, _) = app();
+        a.m.controls.set(C_PRESET, 6.0); // Oscillator (audio)
+        a.tick(&Input::default());
+        a.m.controls.set(seg(0) + 2, 0.6);
+        a.toggle_running();
+        let mut p = a.audio_processor().unwrap();
+        let mut buf = vec![0.0f32; 256 * 2];
+        for _ in 0..20 { p.process(&mut buf, 2, 48_000.0); }
+        a.m.controls.set(C_FIRMWARE, 1.0);
+        let mut worst = 0.0f32;
+        let mut last = buf[buf.len() - 2];
+        for _ in 0..30 {
+            p.process(&mut buf, 2, 48_000.0);
+            for f in buf.chunks(2) {
+                worst = worst.max((f[0] - last).abs());
+                last = f[0];
+                assert!(f[0].is_finite());
+            }
+        }
+        assert!(worst < 1.0, "no step larger than one full swing: {worst}");
+    }
+
+    /// The golden test: tools/golden/qstages_ref.cc drives qstages::SegmentGenerator the way the firmware does, with no bridge.
+    /// The bridge (and its slider/CV pre-processing, which is the identity in these cases) must agree on every sample.
+    #[test]
+    fn qiemem_matches_the_cpp_reference_sample_for_sample() {
+        let text = include_str!("../../tests/golden/qstages.out");
+        let mut n = 0;
+        for l in text.lines().filter(|l| !l.trim().is_empty()) {
+            let (a, b) = l.split_once('|').unwrap();
+            let a: Vec<i64> = a.split_whitespace().map(|x| x.parse().unwrap()).collect();
+            let mut b = b.split_whitespace();
+            let (mn_w, mx_w) = (b.next().unwrap().parse::<i32>().unwrap(), b.next().unwrap().parse::<i32>().unwrap());
+            let hash_w = u64::from_str_radix(b.next().unwrap(), 16).unwrap();
+            let (advanced, trig, count) = (a[0], a[1], a[2] as usize);
+            let seg_of = |i: usize, k: usize| a[3 + i * 9 + k];
+            let tail = 3 + count * 9;
+            let (period, width, blocks) = (a[tail], a[tail + 1], a[tail + 2]);
+            let (mut types, mut loops, mut bip, mut range, mut scale, mut reset) = ([0 as c_int; 8], [0 as c_int; 8], [0 as c_int; 8], [0 as c_int; 8], [0 as c_int; 8], [0 as c_int; 8]);
+            for i in 0..count {
+                types[i] = seg_of(i, 0) as c_int;
+                loops[i] = seg_of(i, 1) as c_int;
+                bip[i] = seg_of(i, 2) as c_int;
+                range[i] = seg_of(i, 3) as c_int;
+                scale[i] = seg_of(i, 4) as c_int;
+                reset[i] = seg_of(i, 5) as c_int;
+            }
+            unsafe { qstages_seed(1) };
+            let h = unsafe { qstages_create(advanced as c_int) };
+            unsafe { qstages_configure(h, trig as c_int, types.as_ptr(), loops.as_ptr(), bip.as_ptr(), range.as_ptr(), scale.as_ptr(), reset.as_ptr(), count as c_int) };
+            for i in 0..count {
+                unsafe { qstages_set_segment(h, i as c_int, seg_of(i, 6) as f32 / 1000.0, seg_of(i, 7) as f32 / 1000.0, seg_of(i, 8) as f32 / 1000.0) };
+            }
+            let (mut hash, mut mn, mut mx) = (1469598103934665603u64, f32::MAX, f32::MIN);
+            for blk in 0..blocks {
+                let mut value = [0.0f32; 8];
+                let (mut phase, mut segment) = ([0.0f32; 8], [0 as c_int; 8]);
+                // The reference feeds the gate sample by sample from one running counter; the bridge takes one gate level per block.
+                // These cases use a period and width that are multiples of 8, so every block sees a constant gate.
+                let gate = (blk * 8) % period.max(1) < width && period > 0;
+                unsafe { qstages_process(h, gate as c_int, value.as_mut_ptr(), phase.as_mut_ptr(), segment.as_mut_ptr(), 8) };
+                for v in value {
+                    for byte in v.to_bits().to_le_bytes() {
+                        hash ^= byte as u64;
+                        hash = hash.wrapping_mul(1099511628211);
+                    }
+                    mn = mn.min(v);
+                    mx = mx.max(v);
+                }
+            }
+            unsafe { qstages_destroy(h) };
+            assert_eq!(((mn * 10000.0).round() as i32, (mx * 10000.0).round() as i32, hash), (mn_w, mx_w, hash_w), "case {a:?}");
+            n += 1;
+        }
+        assert_eq!(n, 14);
     }
 }

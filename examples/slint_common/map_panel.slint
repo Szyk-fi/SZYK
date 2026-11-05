@@ -43,6 +43,8 @@ export struct MapCable {
     // The curve in canvas pixels (start, end, horizontal handle length, approximate length), so the
     // panel can place particles on it itself: the shell sends only the phase, never positions.
     ax: length, ay: length, bx: length, by: length, hdx: length, len: length,
+    // The y of the two inner control points (a bundled strand is bent through its pair's trunk; a lone one is level).
+    cy1: length, cy2: length,
     // What is really flowing: mode 0 nothing (the cable is still and dim), 1 a stream of `dots`
     // particles whose place is `phase` (0..1, moving along `dir` = +1 output to input, -1 back),
     // 2 note pulses at e1..e3 (0..1, -1 = none). `glow` is the brightness (the signal's level).
@@ -175,7 +177,7 @@ component Comet inherits Rectangle {
         return (1 - u) * (1 - u) * (1 - u) * a + 3 * (1 - u) * (1 - u) * u * (a + h) + 3 * (1 - u) * u * u * (b - h) + u * u * u * b;
     }
     pure function px(u: float) -> length { return bz(c.ax, c.hdx, c.bx, u); }
-    pure function py(u: float) -> length { return c.ay + (c.by - c.ay) * (3 * u * u - 2 * u * u * u); }
+    pure function py(u: float) -> length { return (1 - u) * (1 - u) * (1 - u) * c.ay + 3 * (1 - u) * (1 - u) * u * c.cy1 + 3 * (1 - u) * u * u * c.cy2 + u * u * u * c.by; }
     // Particles fade in and out at the ports.
     pure function ends(u: float) -> float { return clamp(min(u, 1 - u) * 12, 0, 1); }
     // The tail trails behind the direction of travel, about one head-size apart.
@@ -310,6 +312,8 @@ export component MapPanel inherits Rectangle {
     callback zoom-fit();
     callback resized(length, length);
     callback zoom-back();
+    // The zoomed box's OPEN APP button: the app's own full screen (the same as MORE > OPEN FULL APP).
+    callback open-app();
     callback row-tapped(int);
     callback row-held(int);
     callback choice-picked(int);
@@ -575,7 +579,7 @@ export component MapPanel inherits Rectangle {
             Rectangle {
                 x: 0px; y: 0px; width: parent.width; height: 30px; background: root.accent; border-top-left-radius: 8px; border-top-right-radius: 8px;
                 Text { x: 96px; height: 30px; text: root.zoom-title; color: root.paper; font-family: "JetBrains Mono"; font-size: 15px; font-weight: 700; letter-spacing: 2px; vertical-alignment: center; }
-                Text { x: parent.width - self.width - 84px; width: parent.width * 0.45; height: 30px; text: root.zoom-sub; color: root.paper; font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+                Text { x: parent.width - self.width - 84px - 128px; width: parent.width * 0.28; height: 30px; text: root.zoom-sub; color: root.paper; font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
                 // Where this box sits among the others (tap: back to the map).
                 Rectangle {
                     x: parent.width - 76px; y: 2px; width: 64px; height: 26px; border-radius: 4px; background: root.paper.with-alpha(0.25);
@@ -587,14 +591,23 @@ export component MapPanel inherits Rectangle {
                 }
             }
         }
-        Pill { x: 8px; y: 8px; text: "\u{25C0} MAP"; ink: root.paper; accent: root.paper; paper: root.accent; clicked => { root.zoom-back(); } }
+        Pill { x: 8px; y: 4px; text: "\u{25C0} MAP"; ink: root.paper; accent: root.paper; paper: root.accent; clicked => { root.zoom-back(); } }
+        // OPEN APP: always on the page (it does not scroll), 36 px tall, for the zoomed box and for every copy of an app.
+        Pill { x: parent.width - 76px - 8px - 124px - 6px; y: 4px; width: 124px; text: "OPEN APP \u{25B6}"; ink: root.paper; accent: root.paper; paper: root.accent; clicked => { root.open-app(); } }
         zflick := Flickable {
             x: 10px; y: 40px; width: parent.width - 20px; height: parent.box-h - 38px;
             content-height: max(self.height, root.zoom-content-l);
             init => { root.zoom-scroll-l = self.content-y; }
             changed content-y => { root.zoom-scroll-l = self.content-y; }
-            for r[i] in root.zoom-rows : Rectangle {
+            for r[i] in root.zoom-rows : rr := Rectangle {
                 y: r.y; x: 0px; height: r.h; width: zflick.width;
+                // Where the finger has the slider while it is down (and a moment after), -1 when it is not: the bar
+                // shows the finger, not the app's value, which follows in its own steps and many frames late. The
+                // refresh of the model under a drag (live modulation, the app's step) cannot move the bar.
+                property <float> dv: -1;
+                property <float> shown: self.dv >= 0 ? self.dv : r.frac;
+                property <float> shown-eff: self.dv >= 0 ? self.dv : r.eff;
+                rest := Timer { interval: 450ms; running: false; triggered => { self.running = false; rr.dv = -1; } }
                 // The focused line (D-pad) and the tap / hold surface.
                 if r.col != 6 : Rectangle { x: 2px; width: parent.width - 4px; height: parent.height - 3px; border-radius: 6px; background: r.focus ? root.accent.with-alpha(0.18) : transparent; border-width: r.focus ? 1px : 0px; border-color: root.accent; }
                 // A section or group label.
@@ -651,16 +664,17 @@ export component MapPanel inherits Rectangle {
                         x: 12px; y: 40px; width: parent.sw; height: 6px;
                         for seg in max(r.count, 2) : Rectangle {
                             x: seg * (parent.width / max(r.count, 2)); width: parent.width / max(r.count, 2) - 3px; height: 6px; border-radius: 3px;
-                            background: seg == round(clamp(r.frac, 0, 1) * (max(r.count, 2) - 1)) ? (r.focus ? root.accent : root.ink) : root.ink.with-alpha(r.focus ? 0.3 : 0.14);
+                            background: seg == round(clamp(rr.shown, 0, 1) * (max(r.count, 2) - 1)) ? (r.focus || rr.dv >= 0 ? root.accent : root.ink) : root.ink.with-alpha(r.focus ? 0.3 : 0.14);
                         }
                     }
                     // A number: the fill is where it is NOW (live modulation on top), the tick and knob where it was set.
+                    // Under a finger the bar is the finger's value (`dv`), whatever the model says meanwhile.
                     if r.shape == 1 || (r.shape == 3 && r.count > 24) : Rectangle {
                         x: 12px; y: 40px; width: parent.sw; height: 6px; border-radius: 3px; background: root.ink.with-alpha(0.14);
-                        if r.shape != 0 : Rectangle { x: 0px; width: parent.width * clamp(r.eff, 0, 1); height: 6px; border-radius: 3px; background: r.focus ? root.accent : root.ink.with-alpha(0.85); }
+                        if r.shape != 0 : Rectangle { x: 0px; width: parent.width * clamp(rr.shown-eff, 0, 1); height: 6px; border-radius: 3px; background: r.focus || rr.dv >= 0 ? root.accent : root.ink.with-alpha(0.85); }
                         // The ghost: where the user set it, while something moves the live value away from it.
-                        if r.shape != 0 && r.linked && abs(r.eff - r.frac) > 0.004 : Rectangle { x: parent.width * clamp(r.frac, 0, 1) - 1px; y: -5px; width: 2px; height: 16px; background: root.ink.with-alpha(0.9); }
-                        if r.shape != 0 && r.focus : Rectangle { x: parent.width * clamp(r.frac, 0, 1) - 7px; y: -4px; width: 14px; height: 14px; border-radius: 7px; background: root.accent; }
+                        if r.shape != 0 && r.linked && rr.dv < 0 && abs(r.eff - r.frac) > 0.004 : Rectangle { x: parent.width * clamp(r.frac, 0, 1) - 1px; y: -5px; width: 2px; height: 16px; background: root.ink.with-alpha(0.9); }
+                        if r.shape != 0 && (r.focus || rr.dv >= 0) : Rectangle { x: parent.width * clamp(rr.shown, 0, 1) - 7px; y: -4px; width: 14px; height: 14px; border-radius: 7px; background: root.accent; }
                     }
                     // The live trace of what arrives, and the source chip (a quiet "+ source" when nothing drives it).
                     if r.wave != "" : Path {
@@ -692,17 +706,24 @@ export component MapPanel inherits Rectangle {
                 }
                 if r.col == 5 && r.shape != 0 : TouchArea {
                     x: 4px; y: 24px; width: parent.width - 330px + 16px; height: 38px;
-                    property <bool> dragging: false; property <length> down-x: 0px;
-                    pointer-event(e) => { if e.kind == PointerEventKind.down { self.down-x = self.mouse-x; self.dragging = false; } }
+                    // A drag is RELATIVE: the value starts where it was at the press (`v0`) and moves with the finger
+                    // by the pixels it has moved, every pixel from the press counted. Nothing jumps on touch; a plain
+                    // tap on a selected slider is what sets it where touched.
+                    property <bool> dragging: false; property <length> down-x: 0px; property <float> v0: 0;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down { self.down-x = self.mouse-x; self.dragging = false; self.v0 = r.frac; rest.running = false; }
+                        else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && self.dragging { rest.running = true; }
+                    }
                     moved => {
-                        if self.pressed && abs(self.mouse-x - self.down-x) >= 8px {
-                            if !self.dragging { self.dragging = true; root.row-picked(i); }
-                            root.row-slid(i, max(0.0, min(1.0, (self.mouse-x - 8px) / (self.width - 16px))));
+                        if self.pressed && (self.dragging || abs(self.mouse-x - self.down-x) >= 4px) {
+                            if !self.dragging { self.dragging = true; rr.dv = self.v0; root.row-picked(i); }
+                            rr.dv = max(0.0, min(1.0, self.v0 + (self.mouse-x - self.down-x) / (self.width - 16px)));
+                            root.row-slid(i, rr.dv);
                         }
                     }
                     clicked => {
                         if !self.dragging {
-                            if r.focus { root.row-slid(i, max(0.0, min(1.0, (self.mouse-x - 8px) / (self.width - 16px)))); } else { root.row-picked(i); }
+                            if r.focus { rr.dv = max(0.0, min(1.0, (self.mouse-x - 8px) / (self.width - 16px))); rest.running = true; root.row-slid(i, rr.dv); } else { root.row-picked(i); }
                         }
                     }
                 }

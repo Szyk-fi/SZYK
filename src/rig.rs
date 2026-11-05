@@ -53,6 +53,20 @@ pub fn audio_index(audio: &AudioBus, app: &str) -> Option<usize> {
     names.iter().position(|n| n == app).or_else(|| names.iter().position(|n| n.starts_with(app) && n[app.len()..].starts_with([':', ' '])))
 }
 
+/// The bus source output number `out` of `app` is: the name at that place in the app's manifest `audio_outputs`
+/// (0 is the main output, and also what an old cable without an output number means). An output number the
+/// manifest does not have, or a name that is not on the bus, gives `None`; for output 0 it falls back to the
+/// app's first bus source, as before.
+pub fn audio_source(audio: &AudioBus, roles: &Roles, app: &str, out: usize) -> Option<usize> {
+    let names = audio.names();
+    if let Some(name) = roles.by_name(app).and_then(|m| m.audio_outputs.get(out)) {
+        if let Some(i) = names.iter().position(|n| n == name) {
+            return Some(i);
+        }
+    }
+    if out == 0 { audio_index(audio, app) } else { None }
+}
+
 pub fn mixer_index(mixer: &MixerBus, app: &str) -> Option<usize> {
     mixer.names().iter().position(|n| n == app)
 }
