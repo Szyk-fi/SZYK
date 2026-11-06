@@ -1105,7 +1105,7 @@ impl KeyboardApp {
         const H: f32 = 360.0;
         let ink = Paint { k: 1, rgb: 0, a: 1.0 };
         let dim = Paint { k: 1, rgb: 0, a: 0.62 };
-        let accent = Paint { k: 2, rgb: 0, a: 1.0 };
+        let accent = Paint { k: 4, rgb: 0x7a5516, a: 1.0 }; // brass, darkened to read on the ivory case
         let mut cells: Vec<DawCell> = Vec::new();
         let text = |cells: &mut Vec<DawCell>, x: f32, y: f32, w: f32, t: String, size: f32, c: Paint, align: u8| {
             cells.push(DawCell { x, y, w, h: size + 8.0, fill: Paint::default(), line: Paint::default(), text: t, ink: c, size, align, radius: 0.0 });

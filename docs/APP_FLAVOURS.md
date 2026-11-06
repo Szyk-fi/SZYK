@@ -147,7 +147,7 @@ For a new family: add `src/flavour/<family>.rs`, a `Family` variant, a `pub mod`
 Each family has: a **material and colour world**, a **layout rhythm** (where the hero sits and how controls are
 arranged), and a **control language** (dial / meter / button style). Within a family each app still gets its own
 colourway and hero visual; the table gives one line per app: *palette, hero visual, dial style*. Status: DONE = built;
-all others are Phase B work.
+every app in the tables below is built (see the contact sheets in section 7).
 
 ### 1. Hardware synth (11 apps): faceplate, display left, knob cluster right
 
@@ -164,7 +164,7 @@ Brushed aluminium or painted steel, wood or dark cheeks, engraved legends, reces
 | dexed | Dexed | Beige plastic; blue dot-matrix LCD with the six operator levels as bars (OP1..OP6) and the wave, four horizontal sliders with LCD values |
 | hydra | Hydra | Brushed blue; a round machined water window with 36 rim lamps and four ripple rings driven by the level, LED-ring dials staggered around it |
 | analog_drums | Analog Drums | Charcoal case with steel screws; the app cells redrawn as raised keys, the empty steps tinted red, orange, yellow and cream in groups of four, lit steps in the voice colour |
-| keyboard | Keyboard | Walnut, ivory and brass palette and chrome only (the app has only a settings list, no instrument screen to redraw) |
+| keyboard | Keyboard | Ivory case with brass screws; the keybed is the hero (ivory and ebony keys over the span of the 16 pads, scale tones tinted, pad notes labelled, sounding notes lit in brass), four plates for chord, arp, strum and octave, the selected row underneath. R1 swaps to the settings list; the screen is cells (`HwKeysPanel`, variant 10) |
 | vocoder | Vocoder | Silver rack face in a black well; LED band columns lit to each band level, orange markers for the formant-shifted carrier bands, IN and OUT meter strips (the app now sends cells, not a framebuffer) |
 | starlab | Starlab | Indigo enamel with brass screws; a brass-bezel star chart with the LFO ring and trace, constellation line, 2x2 Bakelite dial block |
 
@@ -325,12 +325,18 @@ Navy, yellow, red and green; Press Start 2P; zero corner radius; arcade bezel ar
 
 ## 5. What is built and what is left
 
-Built (Phase A): the whole system above, ten family files and stubs, the registry with tests, Plaits and Mixer, the
-gallery, the pointer test `verify_flavour_touch`. Left (Phase B, one agent per family): the family bodies other than
-hardware synth and the pro-tool mixer, the per-app entries in the tables above, flavoured versions of the bespoke
-panels (Studio, Sequencer, Chop, Norns, Launcher/Home, Settings), and an optional flavoured launcher tile.
-Known limits: `ShowcaseStyle` and the showcase stills still draw Plaits in the legacy look unless they call
-`apply_flavour`; the Settings colour wheel does not recolour a flavoured app (by design).
+Built: the whole system above, the ten family files, the registry with tests, and a finished flavour for every one
+of the 94 apps (the tables in section 4 describe what is on screen). The bespoke panels have flavoured versions
+(Studio grid, Sequencer, Chop, Norns, Settings, Controller, CV Out, the Retro menu, the Hardware-synth cell panels
+for Analog Drums, Keyboard and Vocoder). Names are the original app names everywhere (the interim names are only
+known to the old-save migration in `src/patch.rs`).
+
+Left, and legitimate: Home and the launcher tiles, the Patch node view, the Studio sub-views and the on-screen name
+keyboard keep the shell look (they are the chrome, not an app). Camera overlays can only be checked by the unit
+test and chrome renders (no live camera in the harness). Slint files and components of the hardware-synth and
+modular families still carry their interim working names (`flavour_hardware_synth_butte.slint`, `ButteBody`, ...);
+they are never shown. Known limits: `ShowcaseStyle` and the showcase stills still draw Plaits in the legacy look
+unless they call `apply_flavour`; the Settings colour wheel does not recolour a flavoured app (by design).
 
 ## 6. Checklist before you commit a flavour
 
@@ -339,3 +345,22 @@ Known limits: `ShowcaseStyle` and the showcase stills still draw Plaits in the l
   (the pointer walk, including your app's controls); `row_audit` and `docs_audit` run with the bin tests.
 * Look at `plaits`-style stills at 800x480 and 1600x960 (`flavour_gallery`), and at the real shell.
 * Add a line to AGENTS.md.
+
+## 7. Contact sheets
+
+One sheet per family: every app's play view and menu view side by side at 800x480 (`render-display`, the real shell,
+the soft-render of the Rove screen). Regenerate with `--render-display` and a small PIL script (tile 320x192, two
+tiles per app, two apps per row).
+
+| family | sheet |
+|---|---|
+| Hardware synth | ![hardware synth](images/flavours/hardware_synth-800x480.png) |
+| Modular | ![modular](images/flavours/modular-800x480.png) |
+| Tape and analog studio | ![tape and studio](images/flavours/tape_studio-800x480.png) |
+| Retro computer and CRT | ![retro CRT](images/flavours/retro_crt-800x480.png) |
+| Generative and organic | ![organic](images/flavours/organic-800x480.png) |
+| Sampler and MPC-style | ![sampler](images/flavours/sampler-800x480.png) |
+| Kids and playful | ![kids](images/flavours/kids-800x480.png) |
+| Camera, AI and clinical glass | ![glass](images/flavours/glass-800x480.png) |
+| Utility and pro tool | ![pro tool](images/flavours/pro_tool-800x480.png) |
+| Games and retro console | ![games](images/flavours/games-800x480.png) |
