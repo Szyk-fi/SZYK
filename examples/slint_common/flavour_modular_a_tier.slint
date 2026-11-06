@@ -43,7 +43,7 @@ export component TierBody inherits Rectangle {
         property <float> mn: i < root.s.dial-mod-now.length ? root.s.dial-mod-now[i] : 0;
         property <color> lcol: root.lanes[i];
         property <length> tx: 176px;
-        property <length> tw: 500px;
+        property <length> tw: 480px;
         x: 14px; y: 162px + i * 50px; width: root.width - 28px; height: 46px;
         background: root.f.panel; border-width: self.lit ? 2px : 1px; border-color: self.lit ? root.f.accent : root.f.edge;
         Rectangle { x: 0px; y: 0px; width: 6px; height: parent.height; background: parent.lcol; }
