@@ -856,6 +856,7 @@ impl App for BlackHoleApp {
             capture: vec![0.0; (CAPTURE_SECONDS * 48000.0) as usize],
             tap_buf: Vec::with_capacity(8192),
             mono_buf: Vec::with_capacity(8192),
+            raw_buf: Vec::with_capacity(8192),
             write_pos: 0,
             filter_a: OnePole::default(),
             filter_b: OnePole::default(),
@@ -1081,6 +1082,7 @@ struct BlackHoleProcessor {
     /// Per-block scratch, sized once: the audio thread never allocates.
     tap_buf: Vec<f32>,
     mono_buf: Vec<f32>,
+    raw_buf: Vec<f32>,
     write_pos: usize,
     filter_a: OnePole,
     filter_b: OnePole,
@@ -1483,6 +1485,9 @@ impl AudioProcessor for BlackHoleProcessor {
         let mut mono = std::mem::take(&mut self.mono_buf);
         mono.clear();
         mono.resize(frames, 0.0);
+        let mut raw = std::mem::take(&mut self.raw_buf);
+        raw.clear();
+        raw.resize(frames, 0.0);
         let mut clipped = false;
 
         for n in 0..frames {
@@ -1502,6 +1507,8 @@ impl AudioProcessor for BlackHoleProcessor {
             let mixed = dry_in * (1.0 - dry_wet) + crushed_wet * dry_wet;
             let level = lv0 + (lv1 - lv0) * ((n + 1) as f32 / frames.max(1) as f32);
             mono[n] = (mixed * mix_level * level).clamp(-4.0, 4.0).tanh();
+            // The audio bus carries the same with the Mixer fader at unity.
+            raw[n] = (mixed * level).clamp(-4.0, 4.0).tanh();
         }
 
         self.params.clip.store(clipped, Ordering::Relaxed);
@@ -1522,9 +1529,10 @@ impl AudioProcessor for BlackHoleProcessor {
         }
         if let Ok(mut b) = self.params.bus_out.try_lock() {
             b.clear();
-            b.extend_from_slice(&mono);
+            b.extend_from_slice(&raw);
         }
         self.mono_buf = mono;
+        self.raw_buf = raw;
         self.tap_buf = tap;
     }
 }
@@ -1562,6 +1570,33 @@ mod tests {
             processor.process(&mut buffer, 2, 48000.0);
             assert!(buffer.iter().all(|&s| s == 0.0), "algorithm {algo} should be silent with no source");
         }
+    }
+
+    /// The audio bus carries the raw output: its level does not follow the Mixer fader, the app's own output does.
+    #[test]
+    fn the_audio_bus_block_does_not_follow_the_mixer_fader() {
+        let mut peaks = vec![];
+        for f in [1.0f32, 0.25, 0.0] {
+            let (mut app, _audio_bus) = new_app();
+            app.params.algorithm.store(23, Ordering::Relaxed);
+            app.params.dry_wet.set(1.0);
+            app.params.param1.set(0.4);
+            app.params.param2.set(0.6);
+            app.params.param3.set(0.8);
+            app.params.mix_level.set(f);
+            let mut processor = app.audio_processor().unwrap();
+            let mut buffer = vec![0.0f32; 512 * 2];
+            let (mut tap, mut own) = (0.0f32, 0.0f32);
+            for _ in 0..40 {
+                processor.process(&mut buffer, 2, 48000.0);
+                own = own.max(buffer.iter().fold(0.0f32, |m, &s| m.max(s.abs())));
+                tap = tap.max(app.params.bus_out.lock().unwrap().iter().fold(0.0f32, |m, &s| m.max(s.abs())));
+            }
+            peaks.push((tap, own));
+        }
+        assert!(peaks[0].0 > 0.01 && peaks[0].1 > 0.01, "it sounds: {peaks:?}");
+        assert!((peaks[1].0 - peaks[0].0).abs() < 0.01 * peaks[0].0 && (peaks[2].0 - peaks[0].0).abs() < 0.01 * peaks[0].0, "the bus block at any fader: {peaks:?}");
+        assert!(peaks[1].1 < peaks[0].1 * 0.9 && peaks[2].1 < 1e-6, "the app's own output still follows the fader: {peaks:?}");
     }
 
     /// Drone Bank must produce sound even with nothing tapped -- it's

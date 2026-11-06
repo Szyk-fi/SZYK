@@ -605,7 +605,7 @@ impl App for DexedApp {
         }
         self.taken = true;
         let handle = unsafe { dexed_create(self.p.rate.get() as c_double) };
-        Some(Box::new(Processor { p: Arc::clone(&self.p), notes: Arc::clone(&self.keys.queue), handle, mono: vec![0.0; CHUNK], last_sustain: false, master_prev: 0.0, sent: false, jacks: self.p.jacks.clone(), map: crate::modbus::NoteMap::new(), trig: crate::modbus::TrigNote::new() }))
+        Some(Box::new(Processor { p: Arc::clone(&self.p), notes: Arc::clone(&self.keys.queue), handle, mono: vec![0.0; CHUNK], last_sustain: false, master_prev: 0.0, raw_prev: 0.0, sent: false, jacks: self.p.jacks.clone(), map: crate::modbus::NoteMap::new(), trig: crate::modbus::TrigNote::new() }))
     }
 }
 
@@ -633,6 +633,7 @@ struct Processor {
     /// Last block's master gain, so a level change glides across the block instead of
     /// stepping (a step is a click on a sounding note).
     master_prev: f32,
+    raw_prev: f32,
     /// Whether the app's current voice has reached the engine yet.
     sent: bool,
     jacks: crate::modbus::ModuleJacks,
@@ -707,8 +708,13 @@ impl AudioProcessor for Processor {
         }
         let level = self.p.level.get().clamp(0.0, 1.0);
         // The Level jack is the voice's VCA: unpatched it is 1.0.
-        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * level * level * 2.0 * self.jacks.level();
+        // The audio bus carries the voice at its own level with the Mixer fader at unity (`raw`); only `master` has the fader.
+        let raw = level * level * 2.0 * self.jacks.level();
+        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * raw;
+        let raw_from = self.raw_prev;
         let frames = out.len() / channels;
+        let raw_step = (raw - raw_from) / frames.max(1) as f32;
+        self.raw_prev = raw;
         let mut peak = 0.0f32;
         // The bus buffer keeps its capacity between blocks, so refilling it doesn't allocate.
         let mut bus = self.p.output.try_lock().ok();
@@ -731,7 +737,8 @@ impl AudioProcessor for Processor {
                     *o = s;
                 }
                 if let Some(b) = bus.as_mut() {
-                    b.push(s);
+                    let r = soft_limit(self.mono[k] * (raw_from + raw_step * (done + k) as f32));
+                    b.push(if r.is_finite() { r } else { 0.0 });
                 }
             }
             done += n;

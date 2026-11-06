@@ -583,7 +583,9 @@ impl AudioProcessor for Engine {
         if snap[P::Hold as usize] < 0.5 && self.latched.iter().any(|&l| l) {
             self.release_latched(&snap, rate);
         }
-        let level = (self.sh.mix_level.get() + self.sh.ext_mix_level.get()).clamp(0.0, 2.0) * snap[P::Level as usize];
+        // The audio bus carries the voice at its own Level with the Mixer fader at unity (`raw_level`).
+        let raw_level = snap[P::Level as usize];
+        let level = (self.sh.mix_level.get() + self.sh.ext_mix_level.get()).clamp(0.0, 2.0) * raw_level;
         let frames = out.len() / channels;
         let mut peak = 0.0f32;
         let mut done = 0;
@@ -620,7 +622,8 @@ impl AudioProcessor for Engine {
                 }
                 let mono = 0.5 * (l + r);
                 if let Some(m) = mono_out.as_mut() {
-                    m.push(mono);
+                    let (rl, rr) = (soft_clip(self.left[k] * raw_level * jack_gain * 1.4), soft_clip(self.right[k] * raw_level * jack_gain * 1.4));
+                    m.push(if rl.is_finite() && rr.is_finite() { 0.5 * (rl + rr) } else { 0.0 });
                 }
                 self.scope_buf[self.scope_pos] = mono;
                 self.scope_pos = (self.scope_pos + 1) % SCOPE_LEN;

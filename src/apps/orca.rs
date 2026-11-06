@@ -1033,7 +1033,9 @@ impl AudioProcessor for Processor {
         let release = (-1.0 / (release_s * rate).max(1.0)).exp();
         let attack = 1.0 / (0.003 * rate);
         let level = (self.p.level.get() + self.p.cv[1].get()).clamp(0.0, 1.0);
-        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * level * level * 0.5;
+        // The audio bus carries the voices at the app's own level with the Mixer fader at unity (`raw`).
+        let raw = level * level * 0.5;
+        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * raw;
         let shared = Arc::clone(&self.p);
         let mut bus = shared.output.try_lock().ok();
         if let Some(b) = bus.as_mut() {
@@ -1062,12 +1064,13 @@ impl AudioProcessor for Processor {
                 for v in self.voices.iter_mut() {
                     s += v.next(wave, rate, attack, release);
                 }
+                let dry = s * raw;
                 let s = s * master;
                 for o in out[(done + k) * channels..(done + k + 1) * channels].iter_mut() {
                     *o = s;
                 }
                 if let Some(b) = bus.as_mut() {
-                    b.push(s);
+                    b.push(dry);
                 }
             }
             done += chunk;
@@ -1257,6 +1260,33 @@ mod tests {
         a.toggle_running();
         let after = run(&mut p, &clock, 60);
         assert!(rms(&after[after.len() - 4800..]) < 0.001, "stopping releases the notes");
+    }
+
+    /// The audio bus carries the raw output: its level does not follow the Mixer fader, the app's own output does.
+    #[test]
+    fn the_audio_bus_block_does_not_follow_the_mixer_fader() {
+        let mut peaks = vec![];
+        for f in [1.0f32, 0.25, 0.0] {
+            let dir = dir_with(&[("p.orca", ".8D1\n...:05A.4\n")]);
+            let (mut a, clock) = app(&dir);
+            a.p.wave.store(0, Ordering::Relaxed);
+            a.p.release.set(0.0);
+            a.p.mix_level.set(f);
+            let mut p = a.audio_processor().unwrap();
+            a.toggle_running();
+            let (mut tap, mut own) = (0.0f32, 0.0f32);
+            for _ in 0..80 {
+                let mut buf = vec![0.0f32; 512 * 2];
+                p.process(&mut buf, 2, 48_000.0);
+                clock.end_block(512, 48_000.0);
+                own = own.max(buf.iter().fold(0.0f32, |m, v| m.max(v.abs())));
+                tap = tap.max(a.p.output.lock().unwrap().iter().fold(0.0f32, |m, v| m.max(v.abs())));
+            }
+            peaks.push((tap, own));
+        }
+        assert!(peaks[0].0 > 0.02 && peaks[0].1 > 0.02, "it sounds: {peaks:?}");
+        assert!((peaks[1].0 - peaks[0].0).abs() < 0.01 * peaks[0].0 && (peaks[2].0 - peaks[0].0).abs() < 0.01 * peaks[0].0, "the bus block at any fader: {peaks:?}");
+        assert!(peaks[1].1 < peaks[0].1 * 0.9 && peaks[2].1 < 1e-6, "the app's own output still follows the fader: {peaks:?}");
     }
 
     fn own_app(dir: &Path) -> OrcaApp {

@@ -3406,7 +3406,7 @@ fn verify_app_pointer_walk(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, 
                 let spans = probe_rows(touches);
                 spans.iter().find(|s| s.0 == local as i32).map(|s| (s.1 + s.2) as f32 / 2.0)
             };
-            for r in 0..total.min(24) {
+            'rows: for r in 0..total.min(24) {
                 // Reach the page the row is on through the strip, as a finger does.
                 if r / WINDOW != top / WINDOW {
                     let Some((a, b)) = strip else { break };
@@ -3425,7 +3425,7 @@ fn verify_app_pointer_walk(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, 
                 }
                 if r % WINDOW == 0 && r > 0 { still(r / WINDOW + 1); }
                 let local = r - top;
-                let Some(y) = row_y(local, &touches) else { bad.push(format!("{id}: row {r} (window row {local}) cannot be touched")); continue };
+                let Some(y) = row_y(local, &touches) else { bad.push(format!("{id}: row {r} (window row {local}) cannot be touched (hit spans {:?}, top {top}, total {total}, rows now {})", probe_rows(&touches), app.slint_rows().len())); continue };
                 touches.borrow_mut().clear(); slid.borrow_mut().clear();
                 tap(300.0, y); taps += 1;
                 let (touch, fraction) = (touches.borrow().last().copied(), slid.borrow().last().copied());
@@ -3462,6 +3462,8 @@ fn verify_app_pointer_walk(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, 
                         let (t, total_now, shown) = frame(&mut app, t_in);
                         top = t;
                         if shown == 0 || total_now == 0 { bad.push(format!("{id}: the list is empty after a drag on row {r} (a dead end)")); break; }
+                        // A sideways drag can open a sub-list just as a tap does (Retro's Library row opens on right): the walk of this list ends there.
+                        if total_now != total { list_changed.push(id.clone()); break 'rows; }
                     }
                 }
             }

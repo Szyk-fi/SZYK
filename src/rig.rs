@@ -231,6 +231,79 @@ mod dry_send_tests {
         assert_eq!(state(&rig, &b), (1.0, 0));
     }
 
+    /// Table test: for every app that publishes audio, the block on the audio bus (what a cable into an effect carries)
+    /// is the same whatever the app's own Mixer fader says, while the app's own output still follows the fader.
+    #[test]
+    fn the_cable_level_is_independent_of_the_source_fader_for_every_app() {
+        // The apps that publish an audio source and make sound from held keys / pads alone. The ones that need a running
+        // transport, a recorded loop or a tapped source (Ledger, Orca, Looper, Sinkhole) have the same test in their own module.
+        let ids = [
+            "plaits", "dexed", "june60", "analog_drums", "hydra", "mouth_drums", "bebot", "vistas", "arp", "peaks", "chordsmith", "tinkertone",
+        ];
+        let mut report = vec![];
+        for id in ids {
+            // (cable peak, own output peak) with the fader at each position; a fresh rig each time, so the runs start alike.
+            let mut runs: Vec<(f32, f32, f32)> = vec![];
+            let mut published = true;
+            for f in [1.0f32, 0.25, 0.0] {
+                let mut rig = Rig::new(Some(&[id]));
+                let name = name_of(&rig, id);
+                let Some(si) = audio_index(&rig.w.audio, &name) else {
+                    published = false;
+                    break;
+                };
+                rig.apps.iter_mut().for_each(|(_, a)| a.on_enter());
+                let mut procs: Vec<(String, Box<dyn crate::audio::AudioProcessor>)> = rig.apps.iter_mut().filter_map(|(n, a)| a.audio_processor().map(|p| (n.clone(), p))).collect();
+                rig.w.mixer.level(mixer_index(&rig.w.mixer, &name).unwrap()).unwrap().set(f);
+                let (mut tap, mut own) = (0.0f32, 0.0f32);
+                for b in 0..160usize {
+                    let mut keys = Input::default();
+                    keys.midi_keys.0[60] = 100;
+                    keys.grid[(b / 5) % 16] = true;
+                    for (n, a) in rig.apps.iter_mut() {
+                        a.tick(&if *n == name { keys.clone() } else { Input::default() });
+                        a.background_tick();
+                    }
+                    for (n, p) in procs.iter_mut() {
+                        let mut out = vec![0.0f32; 1024];
+                        p.process(&mut out, 2, 48_000.0);
+                        if *n == name && b >= 40 {
+                            own = own.max(peak(&out));
+                            tap = tap.max(peak(&rig.w.audio.peek(si).unwrap().lock().unwrap()));
+                        }
+                    }
+                }
+                runs.push((f, tap, own));
+            }
+            if !published {
+                report.push(format!("{id}: publishes no audio source"));
+                continue;
+            }
+            let (t1, o1) = (runs[0].1, runs[0].2);
+            let mut why = vec![];
+            if t1 < 1e-3 || o1 < 1e-3 {
+                why.push(format!("silent under test (cable {t1}, own {o1})"));
+            }
+            for (f, t, o) in &runs[1..] {
+                if (t - t1).abs() > 0.03 * t1.max(1e-3) {
+                    why.push(format!("cable follows the fader: {t} at {f} vs {t1} at 1.0"));
+                }
+                if *f == 0.0 && *o > 1e-4 {
+                    why.push(format!("own output ignores the fader: {o} at 0"));
+                }
+                if *f == 0.25 && !(*o < o1 * 0.9) {
+                    why.push(format!("own output ignores the fader: {o} at 0.25 vs {o1}"));
+                }
+            }
+            if !why.is_empty() {
+                report.push(format!("{id}: {}", why.join("; ")));
+            }
+        }
+        let bad: Vec<_> = report.iter().filter(|r| !r.contains("publishes no audio")).collect();
+        assert!(bad.is_empty(), "{bad:#?}");
+        eprintln!("{report:#?}");
+    }
+
     /// A source saved with its dry send cut, and a patch reopened, behave the same: the cut is applied to the gate.
     #[test]
     fn a_saved_cut_closes_the_dry_send_and_leaves_the_strip_alone() {

@@ -983,7 +983,11 @@ impl AudioProcessor for KidProcessor {
         let per_beat = self.song.as_ref().map_or(4, |s| s.steps_per_beat());
         let swing = self.s.swing.get();
 
-        let gain = self.s.volume.get() * (self.s.mix.get() + self.s.ext_mix.get()).clamp(0.0, 2.0);
+        // The app's own level (`raw_gain`) and, on top of it, the Mixer fader: the audio bus carries the signal at the
+        // app's own level with the fader at unity, so a cable into an effect never follows the source's Mixer fader.
+        let raw_gain = self.s.volume.get();
+        let gain = raw_gain * (self.s.mix.get() + self.s.ext_mix.get()).clamp(0.0, 2.0);
+        let tap = self.s.bus.is_some();
         let rv = self.s.reverb.get();
         let fxs = FxSettings { reverb_size: 0.45, reverb_mix: 1.0, ..Default::default() };
         self.mono.clear();
@@ -1047,10 +1051,14 @@ impl AudioProcessor for KidProcessor {
                 r += (wr - 0.7 * send) * rv * 1.5;
             }
             // A soft limiter, so a room full of pads can't clip harshly.
+            let (pl, pr) = (l, r);
             let l = (l * gain * 0.5).tanh();
             let r = (r * gain * 0.5).tanh();
             peak = peak.max(l.abs()).max(r.abs());
-            self.mono.push((l + r) * 0.5);
+            if tap {
+                // The raw block: the same limiter, the Mixer fader at unity.
+                self.mono.push(((pl * raw_gain * 0.5).tanh() + (pr * raw_gain * 0.5).tanh()) * 0.5);
+            }
             match frame.len() {
                 1 => frame[0] += (l + r) * 0.5,
                 _ => {

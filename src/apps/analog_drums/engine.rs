@@ -604,7 +604,8 @@ impl DrumProcessor {
                     buffer[at] += o[0] * master;
                     buffer[at + 1] += o[1] * master;
                 }
-                self.mix_l[i] = (o[0] + o[1]) * 0.5 * master;
+                // What the audio bus carries: the master section's output with the Mixer fader at unity.
+                self.mix_l[i] = (o[0] + o[1]) * 0.5;
             }
             for v in 0..VOICES {
                 let mut pk = 0.0f32;

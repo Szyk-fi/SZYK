@@ -662,6 +662,7 @@ struct Processor {
     notes: Arc<NoteQueue>,
     engine: Engine,
     master_prev: f32,
+    raw_prev: f32,
     jacks: crate::modbus::ModuleJacks,
     trig: crate::modbus::TrigNote,
 }
@@ -691,11 +692,16 @@ impl AudioProcessor for Processor {
             }
         }
         let block = Block::new(&patch, rate);
-        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * patch.level * patch.level * 2.0;
+        // The audio bus carries the voice at its own level with the Mixer fader at unity (`raw`); only `master` has the fader.
+        let raw = patch.level * patch.level * 2.0;
+        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * raw;
         let frames = out.len() / channels;
         let from = self.master_prev;
         let step = (master - from) / frames.max(1) as f32;
         self.master_prev = master;
+        let raw_from = self.raw_prev;
+        let raw_step = (raw - raw_from) / frames.max(1) as f32;
+        self.raw_prev = raw;
         let mut bus = self.p.output.try_lock().ok();
         if let Some(b) = bus.as_mut() {
             b.clear();
@@ -703,9 +709,14 @@ impl AudioProcessor for Processor {
         let mut peak = 0.0f32;
         for (n, frame) in out.chunks_mut(channels).enumerate() {
             let (l, r) = self.engine.render(&patch, &block);
+            let (rl, rr) = (l, r);
             let gain = from + step * n as f32;
             let fix = |s: f32| {
                 let s = soft_limit(s * gain);
+                if s.is_finite() { s } else { 0.0 }
+            };
+            let fix_raw = |s: f32, g: f32| {
+                let s = soft_limit(s * g);
                 if s.is_finite() { s } else { 0.0 }
             };
             let (l, r) = (fix(l), fix(r));
@@ -717,7 +728,8 @@ impl AudioProcessor for Processor {
                 frame[1] = r;
             }
             if let Some(b) = bus.as_mut() {
-                b.push((l + r) * 0.5);
+                let raw_gain = raw_from + raw_step * n as f32;
+                b.push((fix_raw(rl, raw_gain) + fix_raw(rr, raw_gain)) * 0.5);
             }
         }
         self.p.peak.set(peak);
@@ -1182,7 +1194,7 @@ impl App for June60App {
             return None;
         }
         self.taken = true;
-        Some(Box::new(Processor { p: Arc::clone(&self.p), notes: Arc::clone(&self.keys.queue), engine: Engine::new(), master_prev: 0.0, jacks: self.p.jacks.clone(), trig: crate::modbus::TrigNote::new() }))
+        Some(Box::new(Processor { p: Arc::clone(&self.p), notes: Arc::clone(&self.keys.queue), engine: Engine::new(), master_prev: 0.0, raw_prev: 0.0, jacks: self.p.jacks.clone(), trig: crate::modbus::TrigNote::new() }))
     }
 }
 

@@ -1284,6 +1284,7 @@ struct Processor {
     p: Arc<Shared>,
     engine: Engine,
     master_prev: f32,
+    raw_prev: f32,
     l: Vec<f32>,
     r: Vec<f32>,
     jacks: crate::modbus::ModuleJacks,
@@ -1312,10 +1313,15 @@ impl AudioProcessor for Processor {
         self.engine.render(&patch, &mut self.l, &mut self.r);
 
         let master_level = self.p.vals[C_MASTER].get();
-        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * master_level * master_level * 2.0 * self.jacks.level();
+        // The audio bus carries the voices at the app's own level with the Mixer fader at unity (`raw`).
+        let raw = master_level * master_level * 2.0 * self.jacks.level();
+        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * raw;
         let from = self.master_prev;
         let step = (master - from) / frames.max(1) as f32;
         self.master_prev = master;
+        let raw_from = self.raw_prev;
+        let raw_step = (raw - raw_from) / frames.max(1) as f32;
+        self.raw_prev = raw;
         let mut bus = self.p.output.try_lock().ok();
         if let Some(b) = bus.as_mut() {
             b.clear();
@@ -1336,7 +1342,12 @@ impl AudioProcessor for Processor {
                 frame[1] = r;
             }
             if let Some(b) = bus.as_mut() {
-                b.push((l + r) * 0.5);
+                let g = raw_from + raw_step * k as f32;
+                let fix_raw = |s: f32| {
+                    let s = soft_limit(s * g);
+                    if s.is_finite() { s } else { 0.0 }
+                };
+                b.push((fix_raw(self.l[k]) + fix_raw(self.r[k])) * 0.5);
             }
         }
         self.p.peak.set(peak);
@@ -1897,7 +1908,7 @@ impl App for VistasApp {
             return None;
         }
         self.taken = true;
-        Some(Box::new(Processor { p: Arc::clone(&self.p), engine: Engine::new(), master_prev: 0.0, l: Vec::new(), r: Vec::new(), jacks: self.jacks.clone() }))
+        Some(Box::new(Processor { p: Arc::clone(&self.p), engine: Engine::new(), master_prev: 0.0, raw_prev: 0.0, l: Vec::new(), r: Vec::new(), jacks: self.jacks.clone() }))
     }
 }
 

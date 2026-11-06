@@ -79,7 +79,7 @@ use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;
 use std::f32::consts::TAU;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 const APP_NAME: &str = "Hearth";
 
@@ -334,6 +334,8 @@ struct Shared {
     ext_tempo: Arc<AtomicF32>,
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
+    /// The app's output on the audio bus, before the Mixer fader.
+    bus_out: Arc<Mutex<Vec<f32>>>,
     /// V/Oct, Trig and Level jacks (see `modbus::ModuleJacks`).
     jacks: crate::modbus::ModuleJacks,
     // telemetry for the screens
@@ -347,7 +349,7 @@ struct Shared {
 }
 
 impl Shared {
-    fn new(modbus: &ModBus, mixer_bus: &MixerBus) -> Self {
+    fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
         let (mix_level, ext_mix_level) = mixer_bus.register(APP_NAME, modbus);
         let jacks = crate::modbus::ModuleJacks::register(modbus, APP_NAME, crate::modbus::jack::ALL);
         Self {
@@ -378,6 +380,7 @@ impl Shared {
             ext_tempo: modbus.register(format!("{APP_NAME}: Tempo")),
             mix_level,
             ext_mix_level,
+            bus_out: audio_bus.register(APP_NAME),
             jacks,
             step: AtomicUsize::new(0),
             bar: AtomicUsize::new(0),
@@ -895,6 +898,10 @@ impl AudioProcessor for Processor {
 
         let (lv0, lv1) = self.jacks.level_span();
         let frames = (buffer.len() / channels).max(1);
+        let mut bus = s.bus_out.try_lock().ok();
+        if let Some(b) = bus.as_mut() {
+            b.clear();
+        }
         for (frame_i, frame) in buffer.chunks_mut(channels).enumerate() {
             if playing {
                 self.step_pos += step_inc;
@@ -978,8 +985,12 @@ impl AudioProcessor for Processor {
             // than hard-clipping (a small speaker amp of the era would have
             // compressed similarly, not squared off).
             let pre = (mel * 0.12 * vol) + (bass * 0.36 + drums * 0.42) * acc * vol;
-            let out = self.out_hp.tick(self.out_lpf.lp(pre)) * mix * (lv0 + (lv1 - lv0) * (frame_i + 1) as f32 / frames as f32);
-            let out = out.tanh();
+            let filtered = self.out_hp.tick(self.out_lpf.lp(pre)) * (lv0 + (lv1 - lv0) * (frame_i + 1) as f32 / frames as f32);
+            let out = (filtered * mix).tanh();
+            if let Some(b) = bus.as_mut() {
+                // The audio bus carries the voice with the Mixer fader at unity.
+                b.push(filtered.tanh());
+            }
             peak = peak.max(out.abs());
             for c in frame.iter_mut() {
                 *c += out;
@@ -1118,9 +1129,9 @@ fn usize_pick(v: f32, n: usize) -> usize {
 }
 
 impl TinkertoneApp {
-    pub fn new(sensitivity: Arc<AtomicF32>, nav_speed: Arc<AtomicF32>, modbus: Arc<ModBus>, _audio_bus: Arc<AudioBus>, mixer_bus: Arc<MixerBus>) -> Self {
+    pub fn new(sensitivity: Arc<AtomicF32>, nav_speed: Arc<AtomicF32>, modbus: Arc<ModBus>, audio_bus: Arc<AudioBus>, mixer_bus: Arc<MixerBus>) -> Self {
         let mut app = Self {
-            shared: Arc::new(Shared::new(&modbus, &mixer_bus)),
+            shared: Arc::new(Shared::new(&modbus, &audio_bus, &mixer_bus)),
             sensitivity,
             nav_speed,
             list: ParamList::new(),

@@ -162,6 +162,7 @@ pub struct Processor {
     pos: usize,
     lfo: f32,
     gain: f32,
+    raw_gain: f32,
 }
 impl Processor {
     pub fn new(
@@ -192,6 +193,7 @@ impl Processor {
             pos: 0,
             lfo: 0.,
             gain: 0.,
+            raw_gain: 0.,
         }
     }
     fn read(line: &[f32], pos: usize, delay: f32) -> f32 {
@@ -244,7 +246,9 @@ impl AudioProcessor for Processor {
             correction: if p[2] > 0. { snapped - target } else { 0. },
             snapped,
         };
-        let target_gain = (self.level.get() + self.ext.get()).clamp(0., 2.) * self.jacks.level();
+        // The audio bus carries the voice with the Mixer fader at unity (`raw_gain` follows the Level jack alone).
+        let target_raw = self.jacks.level();
+        let target_gain = (self.level.get() + self.ext.get()).clamp(0., 2.) * target_raw;
         let gain_coef = coeff(0.01);
         let mut published = self.output.try_lock().ok();
         if let Some(b) = published.as_mut() {
@@ -255,6 +259,7 @@ impl AudioProcessor for Processor {
         let mut peak = 0f32;
         for (frame_i, frame) in buffer.chunks_mut(channels).enumerate() {
             self.gain += (target_gain - self.gain) * gain_coef;
+            self.raw_gain += (target_raw - self.raw_gain) * gain_coef;
             let mut dry = 0.;
             for i in 0..8 {
                 dry += self.voices[i].sample(&self.state, i, sr, &cf);
@@ -266,6 +271,7 @@ impl AudioProcessor for Processor {
             let ci = self.pos % self.chorus.len();
             self.chorus[ci] = dry;
             let mut stereo = [0.; 2];
+            let mut raw_stereo = [0.; 2];
             for (ch, out) in stereo.iter_mut().enumerate() {
                 let phase = self.lfo + ch as f32 * 0.25;
                 let delay = sr * (0.014 + 0.003 * (phase * TAU).sin());
@@ -276,6 +282,7 @@ impl AudioProcessor for Processor {
                 let idx = self.pos % self.echo[ch].len();
                 self.echo[ch][idx] = (chor + echo * self.state.patch.feedback).tanh();
                 *out = ((chor + echo * p[14]) * self.gain).tanh();
+                raw_stereo[ch] = ((chor + echo * p[14]) * self.raw_gain).tanh();
             }
             peak = peak.max(stereo[0].abs()).max(stereo[1].abs());
             for (ch, out) in frame.iter_mut().enumerate() {
@@ -287,7 +294,7 @@ impl AudioProcessor for Processor {
             }
             if let Some(b) = published.as_mut() {
                 if frame_i < b.len() {
-                    b[frame_i] = (stereo[0] + stereo[1]) * 0.5;
+                    b[frame_i] = (raw_stereo[0] + raw_stereo[1]) * 0.5;
                 }
             }
             self.pos = self.pos.wrapping_add(1);

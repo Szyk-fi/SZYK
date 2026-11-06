@@ -1448,7 +1448,8 @@ impl AudioProcessor for Processor {
         }
         if let Ok(mut b) = self.p.output.try_lock() {
             b.clear();
-            b.extend(self.mix[..frames].iter().map(|m| (m * level).tanh()));
+            // The raw block: the Mixer fader at unity, so a cable into an effect never follows it.
+            b.extend(self.mix[..frames].iter().map(|m| m.tanh()));
         }
     }
 }
@@ -1474,6 +1475,29 @@ mod tests {
 
     fn rms(x: &[f32]) -> f32 {
         (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+    }
+
+    /// The audio bus carries the raw output: its level does not follow the Mixer fader, the app's own output does.
+    #[test]
+    fn the_audio_bus_block_does_not_follow_the_mixer_fader() {
+        let mut peaks = vec![];
+        for f in [1.0f32, 0.25, 0.0] {
+            let mut a = app();
+            let mut p = a.audio_processor().unwrap();
+            a.p.mix_level.set(f);
+            a.toggle_running();
+            let (mut tap, mut own) = (0.0f32, 0.0f32);
+            for _ in 0..300 {
+                let out = render(&mut p, 1);
+                own = own.max(out.iter().fold(0.0f32, |m, v| m.max(v.abs())));
+                tap = tap.max(a.p.output.lock().unwrap().iter().fold(0.0f32, |m, v| m.max(v.abs())));
+            }
+            peaks.push((tap, own));
+        }
+        assert!(peaks[0].0 > 0.05 && peaks[0].1 > 0.05, "it sounds: {peaks:?}");
+        // (The demo pattern has random hits, so two runs differ by a few percent; a fader of 0.25 would be 75% off.)
+        assert!((peaks[1].0 - peaks[0].0).abs() < 0.08 * peaks[0].0 && (peaks[2].0 - peaks[0].0).abs() < 0.08 * peaks[0].0, "the bus block at any fader: {peaks:?}");
+        assert!(peaks[1].1 < peaks[0].1 * 0.9 && peaks[2].1 < 1e-6, "the app's own output still follows the fader: {peaks:?}");
     }
 
     #[test]

@@ -358,7 +358,8 @@ impl AudioProcessor for PeaksProcessor {
         let mix = (self.mix_level.get() + self.ext_mix_level.get()).clamp(0.0, 2.0);
         if let Ok(mut bus) = self.bus_out.try_lock() {
             bus.clear();
-            bus.extend(self.stereo.iter().map(|f| f[0] * mix));
+            // The raw block: the Mixer fader at unity, so a cable into an effect never follows it.
+            bus.extend(self.stereo.iter().map(|f| f[0]));
         }
         for (frame, s) in buffer.chunks_mut(channels).zip(self.stereo.iter()) {
             frame.fill(s[0] * mix);

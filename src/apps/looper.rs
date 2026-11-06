@@ -750,7 +750,9 @@ impl AudioProcessor for Proc {
         let snap = self.clock.snap();
         let grid = self.grid_beats();
         let synced = grid > 0.0 && snap.running;
-        let level = (t.get(P_LEVEL) as f32 / 100.0).clamp(0.0, 1.5) * (self.gain.0.get() + self.gain.1.get()).clamp(0.0, 1.0);
+        // The audio bus carries the loop at the app's own Level with the Mixer fader at unity (`own_level`).
+        let own_level = (t.get(P_LEVEL) as f32 / 100.0).clamp(0.0, 1.5);
+        let level = own_level * (self.gain.0.get() + self.gain.1.get()).clamp(0.0, 1.0);
         // Mix: how much of the loop is heard against what comes straight through (Thru).
         let mix = (t.get(P_MIX) as f32 / 100.0 + self.mix_cv.get()).clamp(0.0, 1.0);
         let feedback = (t.get(P_FEEDBACK) as f32 / 100.0 + self.fb_cv.get()).clamp(0.0, 1.0);
@@ -885,9 +887,9 @@ impl AudioProcessor for Proc {
                 }
                 _ => {}
             }
+            self.pre[n] = ((l * own_level).clamp(-4.0, 4.0) + (r * own_level).clamp(-4.0, 4.0)) * 0.5;
             let (l, r) = ((l * level).clamp(-4.0, 4.0), (r * level).clamp(-4.0, 4.0));
             out_peak = out_peak.max(l.abs()).max(r.abs());
-            self.pre[n] = (l + r) * 0.5;
             let frame = &mut buffer[n * channels..(n + 1) * channels];
             if channels == 1 {
                 frame[0] = (l + r) * 0.5;
@@ -966,6 +968,27 @@ mod tests {
         fn state(&self) -> u8 {
             self.app.state()
         }
+    }
+
+    /// The audio bus carries the raw loop: its level does not follow the Mixer fader, the app's own output does.
+    #[test]
+    fn the_audio_bus_block_does_not_follow_the_mixer_fader() {
+        let mut peaks = vec![];
+        for f in [1.0f32, 0.25, 0.0] {
+            let mut r = recorded();
+            r.app.mixer_gain.0.set(f);
+            r.app.mixer_gain.1.set(0.0);
+            let (mut tap, mut own) = (0.0f32, 0.0f32);
+            for _ in 0..120 {
+                let out = r.run(BLOCK as f32 / SR, &|_| 0.0);
+                own = own.max(out.iter().fold(0.0f32, |m, v| m.max(v.abs())));
+                tap = tap.max(r.app.bus_out.lock().unwrap().iter().fold(0.0f32, |m, v| m.max(v.abs())));
+            }
+            peaks.push((tap, own));
+        }
+        assert!(peaks[0].0 > 0.05 && peaks[0].1 > 0.05, "it plays: {peaks:?}");
+        assert!((peaks[1].0 - peaks[0].0).abs() < 0.01 * peaks[0].0 && (peaks[2].0 - peaks[0].0).abs() < 0.01 * peaks[0].0, "the bus block at any fader: {peaks:?}");
+        assert!(peaks[1].1 < peaks[0].1 * 0.9 && peaks[2].1 < 1e-6, "the app's own output still follows the fader: {peaks:?}");
     }
 
     fn tone(hz: f32, amp: f32) -> impl Fn(f32) -> f32 {
