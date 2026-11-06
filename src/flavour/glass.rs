@@ -60,6 +60,41 @@ pub static ATLAS: FlavourDef = FlavourDef {
     dial: 7, scope: 0, ..BASE
 };
 
+/// Face: cool cyan glass HUD over a navy well, the landmark mesh in ice.
+pub static FACE: FlavourDef = FlavourDef {
+    bg: 0x050B14, ink: 0xE8F6FF, dim: 0x8FB0C6, panel: 0x0C1826, panel_hi: 0x14263A, panel_ink: 0xE8F6FF, panel_dim: 0x8FB0C6,
+    edge: 0x234560, accent: 0x6EDCFF, accent2: 0xFF8FB8, signal: 0x6EDCFF, well: 0x03070D, trace: 0x9AE8FF, material: 0x14263A, chrome: 0x040910,
+    ..BASE
+};
+
+/// Gesture: phosphor green skeleton on black-green glass, glowing trails.
+pub static GESTURE: FlavourDef = FlavourDef {
+    bg: 0x040D09, ink: 0xE6FAEE, dim: 0x8FB8A0, panel: 0x0B1A13, panel_hi: 0x12291E, panel_ink: 0xE6FAEE, panel_dim: 0x8FB8A0,
+    edge: 0x245A40, accent: 0x78FFAA, accent2: 0xFFCD64, signal: 0x78FFAA, well: 0x020604, trace: 0xA8FFCB, material: 0x12291E, chrome: 0x030A06,
+    ..BASE
+};
+
+/// Crowd: amber headcount plate on warm black glass.
+pub static CROWD: FlavourDef = FlavourDef {
+    bg: 0x0E0A05, ink: 0xFFF1DC, dim: 0xBBA27E, panel: 0x1A130A, panel_hi: 0x2A1F10, panel_ink: 0xFFF1DC, panel_dim: 0xBBA27E,
+    edge: 0x5A4220, accent: 0xFFBE3C, accent2: 0x7CC4FF, signal: 0xFFBE3C, well: 0x070503, trace: 0xFFD98A, material: 0x2A1F10, chrome: 0x080603,
+    ..BASE
+};
+
+/// Color/Motion: magenta spectrum chips and a motion heat map on violet glass.
+pub static COLOR_MOTION: FlavourDef = FlavourDef {
+    bg: 0x0B0812, ink: 0xF6EEFA, dim: 0xB0A2C4, panel: 0x171127, panel_hi: 0x241B3A, panel_ink: 0xF6EEFA, panel_dim: 0xB0A2C4,
+    edge: 0x42335E, accent: 0xFF78C8, accent2: 0xFFD25A, signal: 0xFF78C8, well: 0x06040B, trace: 0xFFA6DC, material: 0x241B3A, chrome: 0x070509,
+    ..BASE
+};
+
+/// Tuner: a brass-plated strobe and needle tuner on warm black.
+pub static TUNER: FlavourDef = FlavourDef {
+    bg: 0x0B0805, ink: 0xFBF1DD, dim: 0xBFA77C, panel: 0x1B140B, panel_hi: 0x2B2012, panel_ink: 0xFBF1DD, panel_dim: 0xBFA77C,
+    edge: 0x5A4522, accent: 0xE0B050, accent2: 0x6EE79A, signal: 0x6EE79A, well: 0x060402, trace: 0xF0CC7A, material: 0x2B2012, chrome: 0x070503,
+    ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -68,5 +103,10 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "scope", name: "Scope", def: &SCOPE },
         Entry { id: "vector_filter", name: "Vector Filter", def: &VECTOR_FILTER },
         Entry { id: "atlas", name: "Atlas", def: &ATLAS },
+        Entry { id: "face", name: "Face", def: &FACE },
+        Entry { id: "gesture", name: "Gesture", def: &GESTURE },
+        Entry { id: "crowd", name: "Crowd", def: &CROWD },
+        Entry { id: "color_motion", name: "Color Motion", def: &COLOR_MOTION },
+        Entry { id: "tuner", name: "Tuner", def: &TUNER },
     ],
 };

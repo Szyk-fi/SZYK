@@ -256,14 +256,14 @@ below (the pads are real). Dials: stepped / fader. Scope: graticule.
 
 | id | Name | Concept |
 |---|---|---|
-| chop | Chop | Waveform on LCD with chop markers, sixteen rubber pads lit by slice; stepped |
-| slicer | Slicer | Orange slice strip and pad bank; stepped |
-| sorter | Sorter | File bins on an LCD list; folders as drawers |
-| samples | Samples | Library grid of cards with waveform thumbnails |
-| sample_hunter | Sample Hunter | Yellow radar sweep over the library; stepped |
-| soundfont | Quarry | Layered stone quarry; instrument browser as terraces |
-| pads | Pads | Big pad map and hand sensors drawn as radar; fader |
-| loom | Loom | Warp-and-weft woven step grid; coloured threads |
+| chop | Chop | DONE (flavour_sampler_chop.slint). Cobalt LCD waveform with numbered slice flags and amber playheads, raised Rajdhani button, 4x4 rubber pads with row-coloured LED strips |
+| slicer | Slicer | DONE (flavour_sampler_seq.slint). Cut-lines: orange slice items on a raised rubber pad board |
+| sorter | Sorter | DONE. A map LCD at the picture's aspect over a bank of 16 labelled drawer pads |
+| samples | Samples | DONE (flavour_pro_tool_list.slint). Library as file and folder cards on the flavoured list |
+| sample_hunter | Sample Hunter | DONE. LCD, a 16-pad strip and a 2x2 encoder block (the Rove menu view keeps the generic list with the palette) |
+| soundfont | Quarry | DONE. LCD over a strata card of four inline encoders, stone strata backdrop |
+| pads | Pads | DONE (flavoured list). A 4x4 rubber pad map with the note each pad plays |
+| loom | Loom | DONE (flavour_sampler_seq.slint). Polymetric weave: cells crossed by threads, rounded thread notes |
 
 ### 7. Kids and playful (4 apps): daylight, chunky shapes, round type
 
@@ -284,14 +284,14 @@ full-bleed picture with a HUD of readouts on glass cards. Dials: minimal dot. Sc
 
 | id | Name | Concept |
 |---|---|---|
-| color_motion | Color Motion | Viewfinder with colour-region brackets and a hue ring |
-| crowd | Crowd | Heat-map viewfinder with people boxes and a density meter |
-| face | Face | Face-landmark overlay with mouth and brow gauges |
-| gesture | Gesture | Hand-skeleton overlay with gesture chips |
-| scope | Scope | Lab oscilloscope: graticule, phosphor trace, timebase knobs |
-| tuner | Tuner | Strobe-needle gauge on glass with cent ticks |
-| vector_filter | Vector Filter | 3D axes cube with the cutoff, resonance and drive point |
-| atlas | Atlas | A timbre map with labelled territories; glass cards |
+| color_motion | Color Motion | DONE (src/camera_ai/camlook.rs). Magenta glass; spectrum chips with the live hue lifted and a motion heat map over the real frame |
+| crowd | Crowd | DONE (camlook.rs). Amber headcount plate, bracketed heads, 20-pip gauge and a motion bar |
+| face | Face | DONE (camlook.rs). Cyan glass: a proximity mesh of the 478 landmarks, brackets on the face and a yaw/pitch/roll HUD |
+| gesture | Gesture | DONE (camlook.rs). Glowing hand skeletons, tip trails that fade, gesture plates |
+| scope | Scope | DONE. Phosphor-green 10x8 graticule with ticks and timebase knobs |
+| tuner | Tuner | DONE (src/apps/tuner.rs painter). Brass name plate, flat/sharp lamps, needle with hub, strobe windows in brass bezels |
+| vector_filter | Vector Filter | DONE. XY glass: dotted grid, cutoff/resonance crosshair, drive ring |
+| atlas | Atlas | DONE. Tinted quadrants with a live point, motion/texture rings and a picture strip |
 
 ### 9. Utility and pro tool (14 apps): graphite, channel colour, meters
 
@@ -301,19 +301,19 @@ Dials: faders and arc glow. Meter: segmented.
 | id | Name | Concept |
 |---|---|---|
 | mixer | Mixer | DONE. Graphite console strips, one identity colour per channel, 30-segment meters with peak hold, dB scale, flat-cap faders, M / arm / S buttons |
-| settings | Settings | Grouped preference cards with hairline separators; toggles as sliders |
-| controller | Controller | Controller layout with live pad, stick and encoder positions; lamp pills |
-| adsr | ADSR | Envelope drawn large with draggable breakpoints; fader dials |
-| cv_out | CV Out | Eight colour-coded CV bars with live volts |
-| cv_tools | CV Tools | Lane list with shape thumbnails, each lane its own colour |
-| scale_snap | Scale Snap | Piano-roll scale mask, in-scale keys lit |
-| chance | Chance | Probability splitter: two dice and A/B gate lanes |
-| oc | O&C | Black OLED module: the app's own screen in a matte frame with four buttons |
-| arp | ARP | Pattern lanes with note blocks and a gate-length bar |
-| tempo | Tempo | Huge BPM numerals with a tap pulse ring and clock-source chips |
-| grid | Grid | The shared grid as lit square cells, a live map |
-| arc | Arc | Four LED rings as the hero, each a real arc encoder |
-| arc_knobs | Arc Knobs | Sixteen arc dials in four banks of four |
+| settings | Settings | DONE (flavour_pro_tool_panels.slint). Numbered browser tabs, the list in a rubber card, a detail card with a big readout and the colour wheel |
+| controller | Controller | DONE (flavour_pro_tool_panels.slint). A pad silhouette: D-pad, face lamps, bumpers, trigger gauges, two live sticks, touchpad |
+| adsr | ADSR | DONE (flavoured list). Orange envelope drawn from the four sliders |
+| cv_out | CV Out | DONE (flavour_pro_tool_panels.slint). 32 outputs as an 8x4 bank of rising gold meters, MIDI channel pill |
+| cv_tools | CV Tools | DONE (flavour_pro_tool_rove.slint). Eight lane chips, picture and stacked cells |
+| scale_snap | Scale Snap | DONE (flavoured list). One octave of keys, in-scale keys lit, root marked |
+| chance | Chance | DONE (flavoured list). Two dice with A/B probability bars |
+| oc | O&C | DONE (flavour_pro_tool_rove.slint). Black OLED bezel with screws and 2x2 A/B/C/D tiles |
+| arp | ARP | DONE (flavour_pro_tool_rove.slint). Full-width pattern picture and four cells in hot pink |
+| tempo | Tempo | DONE (src/apps/tempo.rs painter). A 270-degree tempo wheel lit to the BPM, a marker circling once per bar, flash on tap |
+| grid | Grid | DONE (src/apps/grid.rs painter). Anodised plate with screws; soft silicone keys that glow when lit |
+| arc | Arc | DONE (src/apps/arc.rs painter). Cut-ring discs with round LEDs and knob collars |
+| arc_knobs | Arc Knobs | DONE (src/apps/arc_knobs.rs painter). Sixteen round knob faces with value ring and pointer, four banks |
 
 ### 10. Games and retro console (1 app): 8-bit type, saturated primaries, hard edges
 

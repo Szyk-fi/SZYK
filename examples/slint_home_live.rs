@@ -272,6 +272,7 @@ slint::slint! {
     import { DawPanel, DawCell, DawPaint } from "slint_common/studio_daw.slint";
     import { FlavourChopPanel } from "slint_common/flavour_sampler_chop.slint";
     import { FlavourListPanel } from "slint_common/flavour_pro_tool_list.slint";
+    import { FlavourSettingsPanel, FlavourControllerPanel, FlavourCvOutPanel } from "slint_common/flavour_pro_tool_panels.slint";
     import { FlavourSeqPanel } from "slint_common/flavour_sampler_seq.slint";
     import { DawPanel, DawCell, DawPaint } from "slint_common/studio_daw.slint";
     import { HwCellsPanel } from "slint_common/flavour_hardware_synth_cells.slint";
@@ -1512,11 +1513,16 @@ slint::slint! {
                 layer-pressed => { root.f-clicked(1); }
                 menu-pressed => { root.r1-presses += 1; }
             }
-            if !root.on-home && root.active-kind == 39 : ControllerPanel {
+            if !root.on-home && root.active-kind == 39 && !root.flavour.on : ControllerPanel {
                 width: max(306px, (root.display-width - 56px) * 0.52);
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 pad-name: root.ctl-name; connected: root.ctl-connected; map: root.ctl-map; learning: root.ctl-learning;
                 buttons: root.ctl-buttons; axes: root.ctl-axes; status: root.ctl-status;
+            if !root.on-home && root.active-kind == 39 && root.flavour.on : FlavourControllerPanel {
+                width: max(306px, (root.display-width - 56px) * 0.52); f: root.flavour;
+                pad-name: root.ctl-name; connected: root.ctl-connected; map: root.ctl-map; learning: root.ctl-learning;
+                buttons: root.ctl-buttons; axes: root.ctl-axes; status: root.ctl-status;
+            }
             }
             if !root.on-home && root.active-kind == 48 : ControlsPanel {
                 width: parent.width - 36px;
@@ -3295,7 +3301,7 @@ slint::slint! {
             // --- CV Out: real per-channel output levels (manual
             // offset + external modulation), as a compact 8x4 grid --
             // the same value actually sent as a MIDI CC. ---
-            if !root.on-home && root.active-kind == 23 : InstrumentPanel {
+            if !root.on-home && root.active-kind == 23 && !root.flavour.on : InstrumentPanel {
                 width: max(306px, (root.display-width - 56px) * 0.52);
                 caption: "CONTROL / MIDI OUTPUT";
                 ink: root.live-ink; accent: root.accent;
@@ -3343,6 +3349,11 @@ slint::slint! {
 
                 }
             }
+            if !root.on-home && root.active-kind == 23 && root.flavour.on : FlavourCvOutPanel {
+                width: max(306px, (root.display-width - 56px) * 0.52); f: root.flavour;
+                channel: root.cv-out-midi-channel; levels: root.cv-out-levels;
+            }
+
 
             // --- Magnito: the real hysteresis-loop XY trace (input
             // vs. output across the tape-saturation follower) plus
@@ -3465,7 +3476,7 @@ slint::slint! {
             // (hue + saturation picked directly off it; brightness
             // stays a plain browsed row, like every other Settings
             // value) -- see `ThemeExtra`. ---
-            if !root.on-home && root.active-kind == 25 : SettingsPanel {
+            if !root.on-home && root.active-kind == 25 && !root.flavour.on : SettingsPanel {
                 parameter-touched(i,d) => { root.parameter-touched(i,d); }
                 width: parent.width - 36px;paper:root.live-bg;ink:root.live-ink;accent:root.accent;
                 names:root.row-names;values:root.row-values;groups:root.row-is-group;selected:root.selected-row;above:root.more-above;below:root.more-below;
@@ -3475,6 +3486,17 @@ slint::slint! {
                 accent-swatch:root.theme-accent-swatch;bg-swatch:root.theme-bg-swatch;
                 pick(x,y)=>{root.theme-wheel-picked(x,y);}
             }
+            if !root.on-home && root.active-kind == 25 && root.flavour.on : FlavourSettingsPanel {
+                parameter-touched(i,d) => { root.parameter-touched(i,d); }
+                width: parent.width - 36px; f: root.flavour;
+                names:root.row-names;values:root.row-values;groups:root.row-is-group;selected:root.selected-row;above:root.more-above;below:root.more-below;
+                section:root.settings-section;detail:root.settings-detail;value:root.settings-value;help:root.settings-help;
+                output:root.settings-output;input:root.settings-input;count:root.settings-count;
+                marker-x:root.theme-marker-x;marker-y:root.theme-marker-y;editing-bg:root.theme-editing-bg;hex:root.theme-hex;
+                accent-swatch:root.theme-accent-swatch;bg-swatch:root.theme-bg-swatch;
+                pick(x,y)=>{root.theme-wheel-picked(x,y);}
+            }
+
 
             // --- Tonestack: the real post-chain output waveform +
             // level/gate telemetry (see `TonestackExtra`). ---
