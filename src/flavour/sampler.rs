@@ -85,6 +85,20 @@ pub static SAMPLES: FlavourDef = FlavourDef {
     backdrop: 0, dial: 5, ..BASE
 };
 
+/// Slicer: burnt-orange cut lines on a warm near-black bench; slices are columns, notes are slice blocks.
+pub static SLICER: FlavourDef = FlavourDef {
+    bg: 0x120E0A, ink: 0xF6EEE4, dim: 0xB9A894, panel: 0x1D1712, panel_hi: 0x2B2218, panel_ink: 0xF6EEE4, panel_dim: 0xC0AF9A,
+    edge: 0x4A3A28, accent: 0xFF7A1A, accent2: 0xFFC24D, signal: 0xFF7A1A, well: 0x0A0705, trace: 0xFF9A4D, material: 0x2B2218, chrome: 0x0B0805,
+    backdrop: 0, dial: 5, ..BASE
+};
+
+/// Loom: linen-gold and indigo; a woven step grid with coloured threads and a shuttle for the playhead.
+pub static LOOM: FlavourDef = FlavourDef {
+    bg: 0x10131C, ink: 0xF0ECE0, dim: 0xA8ABBF, panel: 0x181C2A, panel_hi: 0x232940, panel_ink: 0xF0ECE0, panel_dim: 0xB0B3C6,
+    edge: 0x3A4260, accent: 0xE8D8A8, accent2: 0x6FA8FF, signal: 0x7FE0B0, well: 0x0A0C14, trace: 0xE8D8A8, material: 0x232940, chrome: 0x0A0C14,
+    backdrop: 0, dial: 5, ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Sampler,
     apps: APPS,
@@ -95,6 +109,8 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "sample_hunter", name: "Sample Hunter", def: &SAMPLE_HUNTER },
         Entry { id: "soundfont", name: "Quarry", def: &QUARRY },
         Entry { id: "pads", name: "Pads", def: &PADS },
+        Entry { id: "slicer", name: "Slicer", def: &SLICER },
+        Entry { id: "loom", name: "Loom", def: &LOOM },
         Entry { id: "samples", name: "Samples", def: &SAMPLES },
     ],
 };

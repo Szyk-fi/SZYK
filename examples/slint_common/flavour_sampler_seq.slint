@@ -1,0 +1,101 @@
+// FLAVOURED SEQ PANEL: Slicer and Loom. Same items, same touch contract as seq_panel.slint (Rust lays every view out in a 784 x 360
+// space and decides what a touch means); what changes is how each item kind is drawn.
+//   Slicer  cut-lines: cells are slice columns with an orange cut line at their left edge, notes are slice blocks with a notch,
+//           the playhead is a bright cut line. Raised rubber buttons with a lamp foot.
+//   Loom    a weave: cells are woven squares (a warp thread and a weft thread cross in each lit one), notes are thread bars in the
+//           track's own colour, the playhead is the shuttle. Same rubber buttons, in linen tones.
+import { Flavour } from "flavour.slint";
+import { SeqItem } from "seq_panel.slint";
+
+export component FlavourSeqPanel inherits Rectangle {
+    in property <Flavour> f;
+    in property <string> app;
+    in property <[SeqItem]> items;
+    in property <float> vw: 784;
+    in property <float> vh: 360;
+    callback touched(float, float);
+    property <bool> loom: root.app == "Loom";
+    property <float> sc: min(self.width / (root.vw * 1px), self.height / (root.vh * 1px));
+    property <length> ox: (self.width - root.vw * 1px * root.sc) / 2;
+    property <length> oy: (self.height - root.vh * 1px * root.sc) / 2;
+    pure function tone-color(t: int) -> color {
+        return t == 0 ? root.f.ink.with-alpha(0.55) : t == 1 ? root.f.ink : t == 2 ? root.f.accent : t == 3 ? root.f.accent2 : root.f.signal;
+    }
+    pure function fill-of(c: SeqItem) -> color {
+        return c.kind == 0 ? (c.tone == 0 ? root.f.panel.with-alpha(0.55) : root.f.panel)
+            : c.kind == 1 ? (c.on ? root.f.accent : c.has-rgb ? c.rgb.with-alpha(0.30) : root.f.ink.with-alpha(c.tone == 0 ? 0.05 : 0.10))
+            : c.kind == 2 ? (c.has-rgb ? c.rgb.with-alpha(0.10 + 0.6 * c.v) : root.f.accent.with-alpha(0.06 + 0.5 * c.v))
+            : c.kind == 3 ? (c.has-rgb ? c.rgb.with-alpha(0.55 + 0.45 * c.v) : root.f.accent.with-alpha(0.55 + 0.45 * c.v))
+            : c.kind == 4 ? (c.on ? root.f.accent.with-alpha(0.55) : root.f.ink.with-alpha(0.08))
+            : c.kind == 6 ? (c.tone == 2 ? root.f.accent.with-alpha(0.2) : root.f.ink.with-alpha(0.10))
+            : c.kind == 7 || c.kind == 8 || c.kind == 10 ? root.f.ink.with-alpha(0.12)
+            : c.kind == 9 ? root.f.ink
+            : c.kind == 11 ? (c.on ? root.f.accent : root.f.ink.with-alpha(0.08))
+            : c.kind == 12 ? (c.has-rgb ? c.rgb.with-alpha(0.9) : root.f.accent.with-alpha(c.tone == 2 ? 1.0 : 0.6))
+            : transparent;
+    }
+    pure function border-of(c: SeqItem) -> color {
+        return c.sel ? root.f.ink : (c.kind == 1 || c.kind == 8 || c.kind == 0 || c.kind == 11) ? root.f.edge : c.kind == 2 ? root.f.edge.with-alpha(0.55) : transparent;
+    }
+    pure function text-color(c: SeqItem) -> color {
+        return ((c.kind == 1 || c.kind == 11) && c.on) || c.kind == 3 ? root.f.well : root.tone-color(c.tone);
+    }
+    background: root.f.bg;
+    clip: true;
+    // Backdrop: slicer has a ruler of cut marks; loom has a faint warp.
+    if !root.loom : Rectangle { for k in 40 : Rectangle { x: k * parent.width / 40; width: 1px; height: 100%; background: root.f.ink.with-alpha(k == 0 ? 0 : 0.03); } }
+    if root.loom : Rectangle { for k in 60 : Rectangle { x: k * parent.width / 60; width: 1px; height: 100%; background: root.f.accent2.with-alpha(0.05); } }
+    for c in root.items : Rectangle {
+        x: root.ox + c.x * 1px * root.sc;
+        y: root.oy + c.y * 1px * root.sc;
+        width: c.w * 1px * root.sc;
+        height: c.h * 1px * root.sc;
+        background: root.fill-of(c);
+        border-width: (c.sel ? 2px : root.border-of(c) == transparent ? 0px : 1px);
+        border-color: root.border-of(c);
+        border-radius: (c.kind == 7 || c.kind == 10 || c.kind == 12 || c.kind == 9) ? 1px : (c.kind == 2 ? (root.loom ? 2px : 0px) : c.kind == 3 ? (root.loom ? c.h * 0.5px * root.sc : 1px) : 4px * root.sc);
+        // button: lit top edge and a dark foot, like a rubber key
+        if c.kind == 1 : Rectangle { x: 3px; y: 1px; width: parent.width - 6px; height: 1px; background: #ffffff30; }
+        if c.kind == 1 : Rectangle { x: 3px; y: parent.height - 3px; width: parent.width - 6px; height: 2px; border-radius: 1px; background: c.on ? root.f.well.with-alpha(0.4) : #00000066; }
+        // slicer cell: a cut line down its left edge when lit; loom cell: warp and weft threads crossing
+        if c.kind == 2 && !root.loom && c.v > 0.02 : Rectangle { x: 0px; width: 2px; height: parent.height; background: root.f.accent; }
+        if c.kind == 2 && root.loom && c.v > 0.02 : Rectangle { y: parent.height / 2 - 1px; height: 2px; width: parent.width; background: root.f.ink.with-alpha(0.55); }
+        if c.kind == 2 && root.loom && c.v > 0.02 : Rectangle { x: parent.width / 2 - 1px; width: 2px; height: parent.height; background: root.f.ink.with-alpha(0.25); }
+        // slicer note: a notch at its start
+        if c.kind == 3 && !root.loom : Rectangle { x: 0px; width: 2px; height: parent.height; background: root.f.ink; }
+        // meters fill from the bottom, sliders from the left
+        if c.kind == 7 : Rectangle { x: 0; width: parent.width; height: parent.height * c.v; y: parent.height - self.height; background: c.has-rgb ? c.rgb : root.f.signal; }
+        if c.kind == 8 : Rectangle { x: 0; y: 0; width: parent.width * c.v; height: parent.height; background: (c.has-rgb ? c.rgb : root.f.accent).with-alpha(0.5); }
+        if c.kind == 10 : Rectangle {
+            property <float> span: c.v2 > 0 ? c.v2 : 0.3;
+            x: c.tone == 9 ? parent.width * c.v : 0;
+            y: c.tone == 9 ? 0 : (parent.height * (1 - self.span)) * c.v;
+            width: c.tone == 9 ? max(parent.width * self.span, 6px) : parent.width;
+            height: c.tone == 9 ? parent.height : max(parent.height * self.span, 6px);
+            background: root.f.accent.with-alpha(0.7); border-radius: 1px;
+        }
+        if c.text != "" : Text {
+            x: c.kind == 5 ? 0px : 3px;
+            width: c.kind == 5 ? parent.width : parent.width - 6px;
+            height: parent.height;
+            text: c.text;
+            color: root.text-color(c);
+            font-family: c.kind == 3 || c.kind == 4 || c.kind == 2 ? root.f.mono-font : root.f.label-font;
+            font-size: max(8px, min(c.h * 0.66 * 1px, (c.kind == 1 || c.kind == 11) ? 12px : 14px) * root.sc);
+            font-weight: 700;
+            letter-spacing: (c.kind == 1 || c.kind == 11) ? 0.5px : 0px;
+            horizontal-alignment: c.kind == 5 ? (c.v < 0.5 ? left : c.v < 1.5 ? center : right) : c.kind == 4 ? right : (c.kind == 2 || c.kind == 3) ? left : center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    TouchArea {
+        property <float> px: (self.mouse-x - root.ox) / (1px * root.sc);
+        property <float> py: (self.mouse-y - root.oy) / (1px * root.sc);
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { root.touched(self.px, self.py); }
+            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.touched(-1, -1); }
+        }
+        moved => { if self.pressed { root.touched(self.px, self.py); } }
+    }
+}

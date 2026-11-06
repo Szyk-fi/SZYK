@@ -271,6 +271,10 @@ slint::slint! {
     import { DawPanel, DawCell, DawPaint } from "slint_common/studio_daw.slint";
     import { FlavourChopPanel } from "slint_common/flavour_sampler_chop.slint";
     import { FlavourListPanel } from "slint_common/flavour_pro_tool_list.slint";
+    import { FlavourSeqPanel } from "slint_common/flavour_sampler_seq.slint";
+    import { DawPanel, DawCell, DawPaint } from "slint_common/studio_daw.slint";
+    import { HwCellsPanel } from "slint_common/flavour_hardware_synth_cells.slint";
+    import { GamesMenuPanel } from "slint_common/flavour_games_menu.slint";
     import { SeqPanel, SeqItem } from "slint_common/seq_panel.slint";
     import { PlayColumn } from "slint_common/play_column.slint";
     import { ControllerPanel } from "slint_common/controller_panel.slint";
@@ -3993,6 +3997,12 @@ slint::slint! {
                 frame: root.screen-frame;
                 frame-width: root.frame-width; frame-height: root.frame-height;
                 finger(x, y) => { root.screen-touched(x, y); }
+            if !root.on-home && root.active-kind == 50 && root.flavour.on : FlavourSeqPanel {
+                vertical-stretch: 1; f: root.flavour; app: root.active-app-name;
+                items: root.seq-items;
+                touched(x, y) => { root.screen-touched(x, y); }
+            }
+
             }
 
             if !root.on-home && root.active-kind == 43 && root.active-app-name != "Wisp" : Rectangle {
