@@ -274,15 +274,30 @@ impl App for ArcKnobsApp {
                 let live = b == self.bank;
                 let ink = if live { INK } else { DIM };
                 let name = MonoTextStyle::new(&SPLEEN_8X16, if k == self.sel { ACCENT } else { ink });
-                Text::new(&knob_name(k), Point::new(x, y + 12), name).draw(f).ok();
-                let w = cw - 16;
-                Rectangle::new(Point::new(x, y + 20), Size::new(w as u32, 10)).into_styled(PrimitiveStyle::with_stroke(DIM, 1)).draw(f).ok();
-                let fill = (self.values[k] * (w - 2) as f32) as u32;
-                if fill > 0 {
-                    Rectangle::new(Point::new(x + 1, y + 21), Size::new(fill, 8)).into_styled(PrimitiveStyle::with_fill(if live { BAR } else { DIM })).draw(f).ok();
+                // A knob face: a 270-degree ring that fills with the value, a pointer, and the name beside it.
+                let (kx, ky, kr) = (x + 22, y + 28, 20);
+                kids_kit::circle(f, kx, ky, kr + 3, if live { Rgb565::new(5, 10, 6) } else { Rgb565::new(3, 6, 4) });
+                let at = |deg: f32, rad: f32| {
+                    let a = deg.to_radians();
+                    ((kx as f32 + a.sin() * rad) as i32, (ky as f32 - a.cos() * rad) as i32)
+                };
+                for i in 0..=26 {
+                    let t = i as f32 / 26.0;
+                    let deg = -135.0 + t * 270.0;
+                    let (x0, y0) = at(deg, kr as f32 - 4.0);
+                    let (x1, y1) = at(deg, kr as f32);
+                    let lit = t <= self.values[k] + 0.001 && self.values[k] > 0.0;
+                    kids_kit::line(f, x0, y0, x1, y1, 2, if lit { if live { BAR } else { DIM } } else { Rgb565::new(7, 14, 8) });
                 }
+                let (px, py) = at(-135.0 + self.values[k] * 270.0, kr as f32 - 7.0);
+                kids_kit::line(f, kx, ky, px, py, 2, if k == self.sel { ACCENT } else { ink });
+                if k == self.sel {
+                    kids_kit::ring(f, kx, ky, kr + 4, 2, ACCENT);
+                }
+                Text::new(&knob_name(k), Point::new(x + 52, y + 18), name).draw(f).ok();
+                Text::new(&format!("{:>3.0}%", self.values[k] * 100.0), Point::new(x + 52, y + 34), MonoTextStyle::new(&SPLEEN_6X12, ink)).draw(f).ok();
                 let to = if self.routes[k] == 0 { "not routed".to_string() } else { Patch::label(&self.mods, self.routes[k]) };
-                Text::new(&to, Point::new(x, y + 44), MonoTextStyle::new(&SPLEEN_6X12, ink)).draw(f).ok();
+                Text::new(&to.chars().take(16).collect::<String>(), Point::new(x + 52, y + 50), MonoTextStyle::new(&SPLEEN_6X12, ink)).draw(f).ok();
             }
         }
         Text::new("turn a ring: its knob   push: next bank   pads + knobs: without an arc   R1: routes", Point::new(8, 354), small).draw(f).ok();
