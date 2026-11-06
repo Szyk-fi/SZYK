@@ -269,11 +269,10 @@ slint::slint! {
     import { CrtList } from "slint_common/flavour_retro_crt_list.slint";
     import { CrtNornsPanel, CrtGridPanel } from "slint_common/flavour_retro_crt_panels.slint";
     import { ChopPanel } from "slint_common/chop_panel.slint";
-    import { DawPanel, DawCell, DawPaint } from "slint_common/studio_daw.slint";
     import { FlavourChopPanel } from "slint_common/flavour_sampler_chop.slint";
     import { FlavourListPanel } from "slint_common/flavour_pro_tool_list.slint";
-    import { FlavourSettingsPanel, FlavourControllerPanel, FlavourCvOutPanel } from "slint_common/flavour_pro_tool_panels.slint";
     import { FlavourSeqPanel } from "slint_common/flavour_sampler_seq.slint";
+    import { FlavourSettingsPanel, FlavourControllerPanel, FlavourCvOutPanel } from "slint_common/flavour_pro_tool_panels.slint";
     import { DawPanel, DawCell, DawPaint } from "slint_common/studio_daw.slint";
     import { HwCellsPanel } from "slint_common/flavour_hardware_synth_cells.slint";
     import { GamesMenuPanel } from "slint_common/flavour_games_menu.slint";
@@ -368,11 +367,11 @@ slint::slint! {
         property <bool> tape-collection: root.tape-family && (root.active-app-name == "Master" || root.active-app-name == "Memories" || root.active-app-name == "Radio");
         property <bool> crt-list: root.live-flavour.on && root.live-flavour.family == 4 && (root.active-app-name == "Files" || root.active-app-name == "MIDI Learn");
         property <bool> crt-narrow: root.live-flavour.on && root.live-flavour.family == 4 && (root.active-kind == 40 || root.active-kind == 41);
+        // Apps whose whole screen is the wide parameter list and which have a flavoured version of it (flavour_pro_tool_list.slint).
+        property <bool> flavour-list: root.live-flavour.on && (root.active-app-name == "ADSR" || root.active-app-name == "Chance" || root.active-app-name == "Scale Snap" || root.active-app-name == "Pads" || root.active-app-name == "Samples");
         flavour: root.live-flavour;
 
         in-out property <bool> on-home: true;
-        // Apps whose whole screen is the wide parameter list and which have a flavoured version of it (flavour_pro_tool_list.slint).
-        property <bool> flavour-list: root.live-flavour.on && (root.active-app-name == "ADSR" || root.active-app-name == "Chance" || root.active-app-name == "Scale Snap" || root.active-app-name == "Pads" || root.active-app-name == "Samples");
         in-out property <string> active-app-name: "";
         in-out property <string> transport-label: "";
         in-out property <string> transport-action: "";
@@ -1428,9 +1427,6 @@ slint::slint! {
                 paper: root.live-bg;
             }
 
-            if !root.on-home && root.pc-active && root.active-kind != 47 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 : PlayColumn {
-                width: max(278px, (root.display-width - 56px) * 0.48);
-                ink: root.live-ink; accent: root.accent; paper: root.live-bg;
             if !root.on-home && root.active-kind == 0 && root.flavour-list && !root.pc-active : FlavourListPanel {
                 horizontal-stretch: 1; f: root.flavour; app: root.active-app-name;
                 row-names: root.row-names; row-values: root.row-values; row-is-group: root.row-is-group; row-levels: root.row-levels;
@@ -1445,6 +1441,9 @@ slint::slint! {
                 page-picked(n) => { root.menu-page-picked(n); }
             }
 
+            if !root.on-home && root.pc-active && root.active-kind != 47 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 : PlayColumn {
+                width: max(278px, (root.display-width - 56px) * 0.48);
+                ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 layer: root.pc-layer;
                 dial-edited(i, delta) => { root.play-dial-edited(i, delta); }
                 pad-pressed(i,down) => { root.pad-toggled(i,down); }
@@ -1518,11 +1517,11 @@ slint::slint! {
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 pad-name: root.ctl-name; connected: root.ctl-connected; map: root.ctl-map; learning: root.ctl-learning;
                 buttons: root.ctl-buttons; axes: root.ctl-axes; status: root.ctl-status;
+            }
             if !root.on-home && root.active-kind == 39 && root.flavour.on : FlavourControllerPanel {
                 width: max(306px, (root.display-width - 56px) * 0.52); f: root.flavour;
                 pad-name: root.ctl-name; connected: root.ctl-connected; map: root.ctl-map; learning: root.ctl-learning;
                 buttons: root.ctl-buttons; axes: root.ctl-axes; status: root.ctl-status;
-            }
             }
             if !root.on-home && root.active-kind == 48 : ControlsPanel {
                 width: parent.width - 36px;
@@ -1610,6 +1609,7 @@ slint::slint! {
                 bass-mode: root.tt-bass-mode; line-rec: root.tt-line-rec; line: root.tt-line; line-pos: root.tt-line-pos; chord: root.tt-chord;
                 step: root.tt-step; steps: root.tt-steps; steps-per-beat: root.tt-steps-per-beat; bar: root.tt-bar;
                 drum-flash: root.tt-drum-flash; volume: root.tt-volume; accomp: root.tt-accomp; peak: root.tt-peak;
+            }
             if !root.on-home && root.active-kind == 37 && root.flavour.on : HearthPanel {
                 f: root.flavour;
                 width: max(306px, (root.display-width - 56px) * 0.52); horizontal-stretch: 0;
@@ -1621,7 +1621,6 @@ slint::slint! {
                 bass-mode: root.tt-bass-mode; line-rec: root.tt-line-rec; line: root.tt-line; line-pos: root.tt-line-pos; chord: root.tt-chord;
                 step: root.tt-step; steps: root.tt-steps; steps-per-beat: root.tt-steps-per-beat; bar: root.tt-bar;
                 drum-flash: root.tt-drum-flash; volume: root.tt-volume; accomp: root.tt-accomp; peak: root.tt-peak;
-            }
             }
             if !root.on-home && root.active-kind == 35 : OraclePanel {
                 width: max(306px, (root.display-width - 56px) * 0.52);
@@ -3349,11 +3348,11 @@ slint::slint! {
 
                 }
             }
+
             if !root.on-home && root.active-kind == 23 && root.flavour.on : FlavourCvOutPanel {
                 width: max(306px, (root.display-width - 56px) * 0.52); f: root.flavour;
                 channel: root.cv-out-midi-channel; levels: root.cv-out-levels;
             }
-
 
             // --- Magnito: the real hysteresis-loop XY trace (input
             // vs. output across the tape-saturation follower) plus
@@ -3486,6 +3485,7 @@ slint::slint! {
                 accent-swatch:root.theme-accent-swatch;bg-swatch:root.theme-bg-swatch;
                 pick(x,y)=>{root.theme-wheel-picked(x,y);}
             }
+
             if !root.on-home && root.active-kind == 25 && root.flavour.on : FlavourSettingsPanel {
                 parameter-touched(i,d) => { root.parameter-touched(i,d); }
                 width: parent.width - 36px; f: root.flavour;
@@ -3496,7 +3496,6 @@ slint::slint! {
                 accent-swatch:root.theme-accent-swatch;bg-swatch:root.theme-bg-swatch;
                 pick(x,y)=>{root.theme-wheel-picked(x,y);}
             }
-
 
             // --- Tonestack: the real post-chain output waveform +
             // level/gate telemetry (see `TonestackExtra`). ---
@@ -3963,7 +3962,17 @@ slint::slint! {
             // resizes -- "totally full screen" means no `InstrumentPanel`
             // chrome (its own caption row/border/padding) at all while
             // playing, not just a bigger box within it.
-            if !root.on-home && root.active-kind == 30 && root.retro-menu-visible : RetroPanel {
+            if !root.on-home && root.active-kind == 30 && root.retro-menu-visible && !(root.flavour.on && root.flavour.family == 10) : RetroPanel {
+                parameter-touched(i,d) => { root.parameter-touched(i,d); }
+                width: parent.width - 36px;paper:root.live-bg;ink:root.live-ink;accent:root.accent;
+                names:root.row-names;values:root.row-values;selected:root.selected-row;
+                console:root.retro-console-name;consoles:root.retro-consoles;rom:root.retro-rom-name;loaded:root.retro-loaded-name;count:root.retro-rom-count;
+                status:root.retro-status;running:root.retro-running;frame:root.retro-frame;has-frame:root.retro-has-frame;
+                action(x,y)=>{root.theme-wheel-picked(x,y);}
+            }
+
+            if !root.on-home && root.active-kind == 30 && root.retro-menu-visible && root.flavour.on && root.flavour.family == 10 : GamesMenuPanel {
+                f: root.flavour;
                 parameter-touched(i,d) => { root.parameter-touched(i,d); }
                 width: parent.width - 36px;paper:root.live-bg;ink:root.live-ink;accent:root.accent;
                 names:root.row-names;values:root.row-values;selected:root.selected-row;
@@ -3982,6 +3991,13 @@ slint::slint! {
                 action(x,y)=>{root.theme-wheel-picked(x,y);}
             }
 
+            if !root.on-home && root.active-kind == 49 && (root.flavour.on && root.flavour.family == 1 && (root.flavour.bevel == 9px || root.flavour.bevel == 11px)) : HwCellsPanel {
+                vertical-stretch: 1;
+                f: root.flavour;
+                cells: root.daw-cells;
+                touched(x, y) => { root.screen-touched(x, y); }
+            }
+
             if !root.on-home && root.active-kind == 49 && root.tape-family : TapeDawPanel {
                 vertical-stretch: 1;
                 f: root.flavour;
@@ -3989,22 +4005,44 @@ slint::slint! {
                 touched(x, y) => { root.screen-touched(x, y); }
             }
 
-            if !root.on-home && root.active-kind == 49  && !root.tape-family : DawPanel {
+            if !root.on-home && root.active-kind == 49 && !(root.flavour.on && root.flavour.family == 1 && (root.flavour.bevel == 9px || root.flavour.bevel == 11px))  && !root.tape-family : DawPanel {
                 vertical-stretch: 1;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 cells: root.daw-cells;
                 touched(x, y) => { root.screen-touched(x, y); }
             }
 
-            if !root.on-home && root.active-kind == 50 : SeqPanel {
+            if !root.on-home && root.active-kind == 50 && !root.flavour.on : SeqPanel {
                 vertical-stretch: 1;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 items: root.seq-items;
                 touched(x, y) => { root.screen-touched(x, y); }
             }
 
+            if !root.on-home && root.active-kind == 50 && root.flavour.on : FlavourSeqPanel {
+                vertical-stretch: 1; f: root.flavour; app: root.active-app-name;
+                items: root.seq-items;
+                touched(x, y) => { root.screen-touched(x, y); }
+            }
+
             if !root.on-home && root.active-kind == 45 && !root.flavour.on : ChopPanel {
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
+                view:root.ch-view;pad:root.ch-pad;bank:root.ch-bank;banks:root.ch-banks;count:root.ch-count;
+                filename:root.ch-filename;status:root.ch-status;names:root.ch-names;loaded:root.ch-loaded;heads:root.ch-heads;
+                zoom-wave:root.ch-zoom-wave;wave-zoom:root.ch-wave-zoom;wave-start:root.ch-wave-start;source-seconds:root.ch-source-seconds;
+                wave:root.ch-wave;markers:root.ch-markers;seconds:root.ch-seconds;
+                previewing:root.ch-previewing;preview-head:root.ch-preview-head;
+                ending:root.ch-ending;queued-pad:root.ch-queued-pad;sync:root.ch-sync;fit-samples:root.ch-fit-samples;grid:root.ch-grid;sample-beats:root.ch-sample-beats;backing-beats:root.ch-backing-beats;beat-position:root.ch-beat-position;
+                library-files:root.ch-library-files;library-ids:root.ch-library-ids;library-selected:root.ch-library-selected;erase:root.ch-erase;loaded-backing:root.ch-loaded-backing;backing-name:root.ch-backing-name;search(q)=>{root.library-search(q);}
+                beat:root.ch-beat;bpm:root.ch-bpm;beat-pattern:root.ch-beat-pattern;
+                armed:root.ch-armed;recording:root.ch-recording;looping:root.ch-looping;loop-head:root.ch-loop-head;
+                rows:root.ch-rows;values:root.ch-values;selected:root.ch-selected;
+                action(x,y)=>{root.screen-touched(x,y);}
+            }
+
+            if !root.on-home && root.active-kind == 45 && root.flavour.on : FlavourChopPanel {
+                f: root.flavour;
+                ink: root.flavour.ink; accent: root.flavour.accent; paper: root.flavour.well;
                 view:root.ch-view;pad:root.ch-pad;bank:root.ch-bank;banks:root.ch-banks;count:root.ch-count;
                 filename:root.ch-filename;status:root.ch-status;names:root.ch-names;loaded:root.ch-loaded;heads:root.ch-heads;
                 zoom-wave:root.ch-zoom-wave;wave-zoom:root.ch-wave-zoom;wave-start:root.ch-wave-start;source-seconds:root.ch-source-seconds;
@@ -4032,12 +4070,6 @@ slint::slint! {
                 frame: root.screen-frame;
                 frame-width: root.frame-width; frame-height: root.frame-height;
                 finger(x, y) => { root.screen-touched(x, y); }
-            if !root.on-home && root.active-kind == 50 && root.flavour.on : FlavourSeqPanel {
-                vertical-stretch: 1; f: root.flavour; app: root.active-app-name;
-                items: root.seq-items;
-                touched(x, y) => { root.screen-touched(x, y); }
-            }
-
             }
 
             if !root.on-home && root.active-kind == 43 && root.active-app-name != "Wisp" : Rectangle {
@@ -4056,22 +4088,6 @@ slint::slint! {
                     property <float> fy: (self.mouse-y - (self.height - root.frame-height * 1px * sc) / 2) / 1px / sc;
                     pointer-event(e) => {
                         if e.kind == PointerEventKind.down {
-            if !root.on-home && root.active-kind == 45 && root.flavour.on : FlavourChopPanel {
-                f: root.flavour;
-                ink: root.flavour.ink; accent: root.flavour.accent; paper: root.flavour.well;
-                view:root.ch-view;pad:root.ch-pad;bank:root.ch-bank;banks:root.ch-banks;count:root.ch-count;
-                filename:root.ch-filename;status:root.ch-status;names:root.ch-names;loaded:root.ch-loaded;heads:root.ch-heads;
-                zoom-wave:root.ch-zoom-wave;wave-zoom:root.ch-wave-zoom;wave-start:root.ch-wave-start;source-seconds:root.ch-source-seconds;
-                wave:root.ch-wave;markers:root.ch-markers;seconds:root.ch-seconds;
-                previewing:root.ch-previewing;preview-head:root.ch-preview-head;
-                ending:root.ch-ending;queued-pad:root.ch-queued-pad;sync:root.ch-sync;fit-samples:root.ch-fit-samples;grid:root.ch-grid;sample-beats:root.ch-sample-beats;backing-beats:root.ch-backing-beats;beat-position:root.ch-beat-position;
-                library-files:root.ch-library-files;library-ids:root.ch-library-ids;library-selected:root.ch-library-selected;erase:root.ch-erase;loaded-backing:root.ch-loaded-backing;backing-name:root.ch-backing-name;search(q)=>{root.library-search(q);}
-                beat:root.ch-beat;bpm:root.ch-bpm;beat-pattern:root.ch-beat-pattern;
-                armed:root.ch-armed;recording:root.ch-recording;looping:root.ch-looping;loop-head:root.ch-loop-head;
-                rows:root.ch-rows;values:root.ch-values;selected:root.ch-selected;
-                action(x,y)=>{root.screen-touched(x,y);}
-            }
-
                             root.screen-touched(fx, fy);
                         } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
                             root.screen-touched(-1, -1);
@@ -6587,6 +6603,13 @@ fn apply_play_column(ui: &LiveHomeScreen, col: Option<app::PlayColumn>) {
 fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
     use std::fmt::Write as _;
     let (kind, trace, grains) = (r.graph, r.trace.as_slice(), r.grains.as_slice());
+    // The modular-B flavours (src/flavour/modular_b_geom.rs) draw their own pictures, kinds 70..=79.
+    if (70..=79).contains(&kind) {
+        let geo = flavour::modular_b_geom::Geo { trace, curve: &r.curve, hi: r.curve_hi, extras: &r.extras, grains };
+        if let Some(p) = flavour::modular_b_geom::paths(kind, &geo) {
+            return (p.stroke, p.fill, p.accent, p.dim);
+        }
+    }
     let mut accent = String::new();
     let mut dim = String::new();
     let n = trace.len();
@@ -6603,13 +6626,6 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
         let _ = write!(s, "M {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} Z ", x, y, x + w, y, x + w, y + h, x, y + h);
     };
     let mut stroke = String::new();
-    // The modular-B flavours (src/flavour/modular_b_geom.rs) draw their own pictures, kinds 70..=79.
-    if (70..=79).contains(&kind) {
-        let geo = flavour::modular_b_geom::Geo { trace, curve: &r.curve, hi: r.curve_hi, extras: &r.extras, grains };
-        if let Some(p) = flavour::modular_b_geom::paths(kind, &geo) {
-            return (p.stroke, p.fill, p.accent, p.dim);
-        }
-    }
     let mut fill = String::new();
     match kind {
         1 => {
