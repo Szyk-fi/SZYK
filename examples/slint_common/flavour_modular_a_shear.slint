@@ -37,7 +37,10 @@ export component ShearBody inherits Rectangle {
         VerticalLayout {
             x: 460px; y: 0px; width: parent.width - 460px - 60px; height: 46px; alignment: center; spacing: 0px;
             Text { height: 28px; text: root.s.title; color: #ffffff; font-family: root.f.display-font; font-weight: 700; font-size: 26px; letter-spacing: 2px; overflow: elide; vertical-alignment: center; }
-            Text { height: 16px; text: root.s.tag-left; color: #c9cad1; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; overflow: elide; vertical-alignment: center; }
+            HorizontalLayout { height: 16px; spacing: 10px;
+                Text { horizontal-stretch: 1; text: root.s.tag-left; color: #c9cad1; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; overflow: elide; vertical-alignment: center; }
+                Rectangle { width: root.s.leds.length * 20px; FlavourLeds { y: 1px; height: 14px; leds: root.s.leds; active: root.s.led-active; dot: 12px; ring: #ffffff; } }
+            }
         }
         FlavourPads { f: root.f; pads: root.s.pads; off: #ffffff.with-alpha(0.16); x: parent.width - 48px; y: 0px; width: 48px; height: 48px; }
     }
@@ -58,8 +61,6 @@ export component ShearBody inherits Rectangle {
             Text { x: 10px; y: 6px; width: 140px; height: 16px; text: "CARRIER"; color: #ffd9dc; font-family: root.f.label-font; font-weight: 700; font-size: 13px; letter-spacing: 3px; vertical-alignment: center; }
             Text { x: parent.width - 150px; y: 6px; width: 140px; height: 16px; text: "MODULATOR"; color: #bfeff5; font-family: root.f.label-font; font-weight: 700; font-size: 13px; letter-spacing: 3px; horizontal-alignment: right; vertical-alignment: center; }
             Text { x: parent.width - 280px; y: parent.height - 22px; width: 270px; height: 16px; text: root.s.tag-right; color: #c9cad1; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
-            Rectangle { x: (parent.width - root.ledw) / 2; y: parent.height - 30px; width: root.ledw; height: 24px; border-radius: 12px; background: #000000b0; border-width: 1px; border-color: #ffffff30;
-                FlavourLeds { x: 11px; y: 5px; height: 14px; leds: root.s.leds; active: root.s.led-active; dot: 12px; } }
             if root.s.surface : TouchArea {
                 pointer-event(e) => {
                     if e.kind == PointerEventKind.down || e.kind == PointerEventKind.move {

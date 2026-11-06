@@ -39,13 +39,12 @@ export component HailBody inherits Rectangle {
             Path { x: 0px; y: 64px; width: parent.width; height: parent.width * 160 / 760; viewbox-width: 760; viewbox-height: 160; commands: root.s.trace-path;
                 stroke: root.f.accent; stroke-width: 2.2px; stroke-line-join: round; fill: transparent; }
             Rectangle { x: 10px; y: 10px; width: 330px; height: 70px; border-radius: 10px; background: #ffffff.with-alpha(0.74); border-width: 1px; border-color: #ffffff;
-                Text { x: 14px; y: 6px; width: 300px; height: 14px; text: root.s.kicker; color: root.f.panel-dim; font-family: root.f.label-font; font-weight: 600; font-size: 12px; letter-spacing: 3px; vertical-alignment: center; overflow: elide; }
+                FlavourLeds { x: parent.width - root.ledw - 14px; y: 6px; height: 14px; leds: root.s.leds; active: root.s.led-active; dot: 12px; ring: #1B2836; }
+                Text { x: 14px; y: 6px; width: parent.width - root.ledw - 14px - 14px - 12px; height: 14px; text: root.s.kicker; color: root.f.panel-dim; font-family: root.f.label-font; font-weight: 600; font-size: 12px; letter-spacing: 3px; vertical-alignment: center; overflow: elide; }
                 Text { x: 14px; y: 20px; width: 300px; height: 44px; text: root.s.title; color: root.f.panel-ink; font-family: root.f.display-font; font-weight: 600; font-size: 36px; letter-spacing: 1px; vertical-alignment: center; overflow: elide; } }
             Rectangle { x: parent.width - 344px; y: 10px; width: 334px; height: 70px; border-radius: 10px; background: #ffffff.with-alpha(0.74); border-width: 1px; border-color: #ffffff;
                 Text { x: 14px; y: 8px; width: 300px; height: 16px; text: root.s.tag-left; color: root.f.panel-ink; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
                 Text { x: 14px; y: 26px; width: 300px; height: 16px; text: root.s.tag-right; color: root.f.panel-dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; } }
-            Rectangle { x: 12px; y: 12px; width: root.ledw + 20px; height: 26px; border-radius: 13px; background: #1B2836;
-                FlavourLeds { x: 10px; y: 6px; height: 14px; leds: root.s.leds; active: root.s.led-active; dot: 12px; } }
             if root.s.surface : TouchArea {
                 pointer-event(e) => {
                     if e.kind == PointerEventKind.down || e.kind == PointerEventKind.move {

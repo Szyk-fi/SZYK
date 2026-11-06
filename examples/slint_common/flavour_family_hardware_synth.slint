@@ -77,10 +77,10 @@ component OasisBody inherits Rectangle {
                 width: 20px;
                 FlavourPads { f: root.f; pads: root.s.pads; off: #00000030; x: -14px; y: -1px; width: 48px; height: 48px; }
             }
-            // Engine lamps in a black bezel.
+            // Engine lamps, straight on the plate (ringed in the panel ink, no box behind them).
             Rectangle {
-                width: root.s.leds.length * 20px + 22px; height: 30px; y: 8px; border-radius: 5px; background: #121417; border-width: 1px; border-color: #00000099;
-                FlavourLeds { x: 11px; y: 8px; height: 14px; leds: root.s.leds; active: root.s.led-active; dot: 12px; }
+                width: root.s.leds.length * 20px + 4px; y: 8px; height: 30px;
+                FlavourLeds { x: 2px; y: 8px; height: 14px; leds: root.s.leds; active: root.s.led-active; dot: 12px; ring: root.f.panel-ink; }
             }
             // VU: a backlit cream window with a needle on the real output level.
             Rectangle {

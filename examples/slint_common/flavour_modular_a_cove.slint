@@ -37,10 +37,7 @@ export component CoveBody inherits Rectangle {
             MaEngrave { height: 16px; text: root.s.layer == "" ? "" : "PAD LAYER  \u{25B8}  " + root.s.layer; ink: root.f.panel-dim; lip: #00000055; size: 12px; spacing: 2px; weight: 500; font: root.f.label-font; }
         }
         Text { x: 320px; y: 0px; width: parent.width - 320px - 48px - 24px - root.ledw; height: 48px; text: root.s.tag-right; color: root.f.panel-dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
-        Rectangle {
-            x: parent.width - 48px - 14px - root.ledw; y: 9px; width: root.ledw; height: 30px; border-radius: 5px; background: #0b1213; border-width: 1px; border-color: #00000099;
-            FlavourLeds { x: 11px; y: 8px; height: 14px; leds: root.s.leds; active: root.s.led-active; dot: 12px; }
-        }
+        FlavourLeds { x: parent.width - 48px - 14px - root.ledw + 11px; y: 17px; height: 14px; leds: root.s.leds; active: root.s.led-active; dot: 12px; ring: root.f.panel-ink; }
         FlavourPads { f: root.f; pads: root.s.pads; off: #00000040; x: parent.width - 48px; y: 0px; width: 48px; height: 48px; }
     }
 

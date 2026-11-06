@@ -149,12 +149,15 @@ export component FlavourLeds inherits Rectangle {
     in property <[color]> leds;
     in property <int> active: -1;
     in property <length> dot: 12px;
+    // The ring is the app surface's own ink: lamps sit straight on the surface (no capsule behind them), and the
+    // ring keeps every lamp, lit or not, readable on a light or a dark ground (>= 3:1 against the local surface).
+    in property <color> ring: #ffffff;
     HorizontalLayout {
         alignment: start; spacing: root.dot * 0.8;
         for c[i] in root.leds : Rectangle {
             width: root.dot; height: root.dot;
-            Rectangle { x: -3px; y: -3px; width: parent.width + 6px; height: parent.height + 6px; border-radius: self.width / 2; background: c.with-alpha(i == root.active ? 0.28 : 0); }
-            Rectangle { border-radius: self.width / 2; background: c.with-alpha(i == root.active ? 1.0 : 0.18); border-width: 1px; border-color: #00000055; }
+            Rectangle { x: -4px; y: -4px; width: parent.width + 8px; height: parent.height + 8px; border-radius: self.width / 2; background: c.with-alpha(i == root.active ? 0.32 : 0); }
+            Rectangle { border-radius: self.width / 2; background: c.with-alpha(i == root.active ? 1.0 : 0.22); border-width: 1.5px; border-color: root.ring.with-alpha(i == root.active ? 1.0 : 0.8); }
         }
     }
 }
@@ -189,7 +192,7 @@ export component FlavourHeader inherits Rectangle {
         FlavourPads { f: root.f; pads: root.s.pads; off: root.ink.with-alpha(0.16); y: 2px; }
         VerticalLayout {
             width: 170px; alignment: center; spacing: 10px;
-            FlavourLeds { height: 14px; leds: root.s.leds; active: root.s.led-active; }
+            FlavourLeds { height: 14px; leds: root.s.leds; active: root.s.led-active; ring: root.ink; }
             HorizontalLayout {
                 height: 14px; spacing: 8px; alignment: start;
                 FlavourLevel { f: root.f; width: 110px; height: root.f.meter == 2 ? 14px : 10px; level: root.s.level; ink: root.ink; off: root.ink.with-alpha(0.18); }
