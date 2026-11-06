@@ -33,9 +33,9 @@ const APP_NAME: &str = "Arc";
 const PAGE: u8 = 0;
 
 // Own palette: anodised aluminium, warm-white LEDs.
-const BG: Rgb565 = Rgb565::new(3, 6, 4);
-const LED_OFF: Rgb565 = Rgb565::new(6, 12, 7);
-const LED_FULL: Rgb565 = Rgb565::new(31, 60, 24);
+const BG: Rgb565 = Rgb565::new(1, 3, 4);
+const LED_OFF: Rgb565 = Rgb565::new(2, 7, 10);
+const LED_FULL: Rgb565 = Rgb565::new(14, 58, 31);
 const INK: Rgb565 = Rgb565::new(22, 44, 20);
 const DIM: Rgb565 = Rgb565::new(11, 22, 10);
 const SELECTED: Rgb565 = Rgb565::new(8, 46, 31);
@@ -209,10 +209,14 @@ impl ArcApp {
         for n in 0..s.encoders {
             let (cx, cy, r) = ring_at(n, s.encoders);
             let dot = if r > 60.0 { 7 } else { 5 };
+            // The anodised disc the ring is cut into, a groove under the LEDs, and the knob's collar.
+            kids_kit::circle(f, cx as i32, cy as i32, r as i32 + 8, Rgb565::new(2, 5, 7));
+            kids_kit::ring(f, cx as i32, cy as i32, r as i32 + 8, 1, Rgb565::new(10, 26, 30));
+            kids_kit::ring(f, cx as i32, cy as i32, r as i32, 6, Rgb565::new(0, 2, 3));
             for i in 0..LEDS {
                 let (x, y) = led_at(cx, cy, r, i);
                 let c = level_color(s.leds[n][i]);
-                Rectangle::new(Point::new(x as i32 - dot / 2, y as i32 - dot / 2), Size::new(dot as u32, dot as u32)).into_styled(PrimitiveStyle::with_fill(c)).draw(f).ok();
+                kids_kit::circle(f, x as i32, y as i32, dot / 2 + 1, c);
             }
             // The knob in the middle: lit while pushed, outlined when a
             // knob turns it.
