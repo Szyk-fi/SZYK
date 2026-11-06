@@ -157,16 +157,16 @@ Brushed aluminium or painted steel, wood or dark cheeks, engraved legends, reces
 | id | Name | Concept |
 |---|---|---|
 | plaits | Oasis | DONE. Silver faceplate and walnut cheeks, amber phosphor engine display with the live scope, engine lamp bank, backlit VU, knurled knobs with lit scale |
-| braids | Ore | Black-oxide steel and copper legends; pixel-crushed LCD wave hero showing the digital shape; stepped shape switch |
-| elements | Reed | Pale ash wood and bronze; exciter and resonator diagram (a mallet over a bar) that really strikes; Bakelite pointers |
-| june60 | Heath | Heath-green and cream panel, orange legends; a row of long fader caps across the width; chorus buttons that light |
-| prophet | Butte | Black panel between thick wooden end cheeks, tiny coloured-cap knobs; five voice LEDs as the hero; knurled mini knobs |
-| dexed | Dexed | Beige-grey plastic, membrane buttons, teal LCD; the six-operator algorithm diagram as the hero; dot dials |
-| hydra | Basin | Deep-blue anodised, water-ripple hero with one ripple per head; LED-ring dials |
-| analog_drums | Analog Drums | Warm grey case, red/orange/yellow/cream step buttons; a 16-step lit row as hero; stepped switches |
-| keyboard | Keyboard | Walnut and ivory; the keybed itself as hero with pressed keys lit; minimal dot dials |
-| vocoder | Vocoder | Silver rack panel; a bank of band faders as hero with live band levels; fader dials |
-| starlab | Vale | Indigo enamel with brass; a star-chart LFO display as hero; Bakelite dials |
+| braids | Ore | Black-oxide brushed steel with copper rules; red LED shape readout over a teal dot-matrix glass (wave and spectrum), a 16-segment OUT strip; four LED-ring dials, SHAPE as a stepped switch |
+| elements | Reed | Ash planks in a bronze frame; a string soundboard with the real resonator picture, bronze bridges and a felt mallet that strikes with the level; Bakelite dials in pairs, VU window |
+| june60 | Heath | Heath-green enamel with orange, cream and brown stripes; cream patch plate, orange phosphor window, four long faders with LCD values and mod reach (no chorus buttons: the app has none) |
+| prophet | Butte | Black panel between walnut cheeks; white-on-black OLED patch block, four coloured-cap knobs (red, blue, yellow, grey), a keybed picture under a 40-segment level rail |
+| dexed | Dexed | Beige plastic; blue dot-matrix LCD with the six operator levels as bars (OP1..OP6) and the wave, four horizontal sliders with LCD values |
+| hydra | Basin | Brushed blue; a round machined water window with 36 rim lamps and four ripple rings driven by the level, LED-ring dials staggered around it |
+| analog_drums | Analog Drums | Charcoal case with steel screws; the app cells redrawn as raised keys, the empty steps tinted red, orange, yellow and cream in groups of four, lit steps in the voice colour |
+| keyboard | Keyboard | Walnut, ivory and brass palette and chrome only (the app has only a settings list, no instrument screen to redraw) |
+| vocoder | Vocoder | Silver rack face in a black well; LED band columns lit to each band level, orange markers for the formant-shifted carrier bands, IN and OUT meter strips (the app now sends cells, not a framebuffer) |
+| starlab | Vale | Indigo enamel with brass screws; a brass-bezel star chart with the LFO ring and trace, constellation line, 2x2 Bakelite dial block |
 
 ### 2. Modular (22 apps): tall anodised panel, jacks, engraved caps
 
@@ -321,7 +321,7 @@ Navy, yellow, red and green; Press Start 2P; zero corner radius; arcade bezel ar
 
 | id | Name | Concept |
 |---|---|---|
-| retro | Retro | Arcade-cabinet bezel and marquee around the game screen; coin-slot buttons |
+| retro | Retro | Night-blue console menu: pixel option list, system chips, a CRT in a thick bezel playing the real frame, a cartridge in its slot, chunky arcade buttons (the full-screen game view is untouched) |
 
 ## 5. What is built and what is left
 
