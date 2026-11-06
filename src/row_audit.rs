@@ -147,13 +147,13 @@ mod row_shape_tests {
             if !named.is_empty() { out.push(format!("{} [{}]: {}", m.id, named.len(), named.join(" | "))); }
             app.on_exit();
         }
-        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/target/picks.txt"), out.join("\n")).unwrap();
+        std::fs::write(std::env::temp_dir().join("portamax_picks.txt"), out.join("\n")).unwrap();
     }
 
     #[test]
     fn print_gaps() {
         let (_, gaps) = audit();
-        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/target/gaps.txt"), gaps.join("\n")).unwrap();
+        std::fs::write(std::env::temp_dir().join("portamax_gaps.txt"), gaps.join("\n")).unwrap();
     }
 }
 
