@@ -1,0 +1,116 @@
+// VALE (starlab): a cosmic reverb in indigo enamel with brass fittings and a star chart for its display.
+//
+// The hero is the star chart: a night-blue glass with a fixed star field and constellation lines, the tank's
+// output crossing it as a bright trace, and on the right the LFO ring: its phase a star that circles it, its
+// value the star's size, the tank's energy the glow filling the ring. A brass bezel carries engraved degree
+// ticks. Four Bakelite dials with brass rings stand in a 2 x 2 block on the left.
+//
+// Body 800 x 392:  dial block 250 | star chart (flex) ; hint row 28
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourDial, FlavourDisc } from "flavour_dials.slint";
+import { FlavourPads, FlavourHintRow, FlavourLevel } from "flavour_kit.slint";
+import { HwEngraved, HwScrew, HwPicture } from "flavour_hardware_synth_kit.slint";
+
+export component ValeBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <color> brass: root.f.accent;
+    // fixed star positions (0..1) and sizes, the same on every render
+    property <[float]> star-x: [0.07, 0.15, 0.22, 0.31, 0.38, 0.47, 0.55, 0.61, 0.69, 0.78, 0.86, 0.93, 0.11, 0.27, 0.43, 0.58, 0.74, 0.90, 0.05, 0.34, 0.66, 0.82, 0.19, 0.51, 0.95];
+    property <[float]> star-y: [0.18, 0.62, 0.30, 0.78, 0.12, 0.55, 0.25, 0.85, 0.40, 0.15, 0.70, 0.33, 0.88, 0.47, 0.72, 0.10, 0.60, 0.82, 0.45, 0.20, 0.92, 0.52, 0.08, 0.37, 0.15];
+
+    // Enamel: indigo with a soft light from the top left.
+    Rectangle { background: @linear-gradient(180deg, root.f.panel-hi 0%, root.f.panel 40%, root.f.panel.darker(0.35) 100%); }
+    for i in 98 : Rectangle { y: i * root.height / 98; height: 1px; width: 100%; background: (mod(i, 2) == 0 ? #ffffff : #000000).with-alpha(0.01 + 0.012 * mod(i * 29, 7) / 7); }
+    HwScrew { x: 9px; y: 9px; metal: #d9b25a; slot: #4a3a1a; }
+    HwScrew { x: root.width - 20px; y: 9px; metal: #d9b25a; slot: #4a3a1a; }
+    HwScrew { x: 9px; y: root.height - 20px; metal: #d9b25a; slot: #4a3a1a; }
+    HwScrew { x: root.width - 20px; y: root.height - 20px; metal: #d9b25a; slot: #4a3a1a; }
+
+    Rectangle {
+        x: 26px; y: 10px; width: root.width - 52px; height: root.height - 20px;
+
+        // ---- the dial block: legend, then a 2 x 2 grid ----
+        VerticalLayout {
+            x: 0px; y: 0px; width: 238px; height: parent.height - 34px; spacing: 2px;
+            VerticalLayout { height: 50px; spacing: 0px; alignment: center;
+                HwEngraved { height: 24px; text: root.s.kicker; ink: root.brass; lip: #00000099; lip-dy: -1px; size: 18px; spacing: 3.5px; font: root.f.label-font; weight: 700; }
+                HwEngraved { height: 16px; text: root.s.layer == "" ? "" : "PAD LAYER  \u{25B8}  " + root.s.layer; ink: root.f.panel-dim; lip: #00000099; lip-dy: -1px; size: 12px; spacing: 2px; weight: 500; font: root.f.label-font; }
+            }
+            for row in 2 : HorizontalLayout {
+                vertical-stretch: 1; spacing: 6px;
+                for col in 2 : cell := Rectangle {
+                    property <int> i: row * 2 + col;
+                    property <bool> lit: i < root.s.dial-focus.length && root.s.dial-focus[i] == 2;
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        alignment: center; spacing: 3px;
+                        Rectangle {
+                            height: 82px;
+                            if cell.lit : Rectangle { x: (parent.width - 90px) / 2; y: -4px; width: 90px; height: 90px; border-radius: 45px; border-width: 2px; border-color: root.brass.with-alpha(0.9); background: root.brass.with-alpha(0.12); }
+                            FlavourDial {
+                                x: (parent.width - 80px) / 2; y: 0px; size: 80px;
+                                style: root.f.dial; surface: root.f.panel;
+                                norm: cell.i < root.s.dial-norms.length ? root.s.dial-norms[cell.i] : 0;
+                                lit: cell.lit;
+                                ink: root.f.panel-ink; dim: root.f.panel-dim; accent: root.brass; accent2: root.f.accent2; mono: root.f.mono-font;
+                                phase: root.phase;
+                                mod-depth: cell.i < root.s.dial-mod.length ? root.s.dial-mod[cell.i] : 0;
+                                mod-now: cell.i < root.s.dial-mod-now.length ? root.s.dial-mod-now[cell.i] : 0;
+                                edited(d) => { root.dial-edited(cell.i, d); }
+                                held => { root.dial-held(cell.i); }
+                            }
+                        }
+                        HwEngraved { height: 16px; text: cell.i < root.s.dial-labels.length ? root.s.dial-labels[cell.i] : ""; ink: root.f.panel-ink; lip: #00000099; lip-dy: -1px; size: 14px; spacing: 2px; halign: center; font: root.f.label-font; weight: 600; }
+                        HorizontalLayout {
+                            alignment: center; height: 20px;
+                            Rectangle { width: 82px; height: 20px; border-radius: 3px; background: root.f.well; border-width: 1px; border-color: cell.lit ? root.brass : #000000bb;
+                                Text { width: 100%; height: 100%; text: cell.i < root.s.dial-values.length ? root.s.dial-values[cell.i] : ""; color: root.brass; font-family: root.f.mono-font; font-size: 12px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; overflow: elide; } }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- the star chart ----
+        Rectangle {
+            x: 252px; y: 0px; width: parent.width - 252px; height: parent.height - 34px;
+            // brass bezel
+            Rectangle { border-radius: 8px; background: #000000; }
+            Rectangle { x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px; border-radius: 7px; background: @linear-gradient(180deg, #f0d48a 0%, #c79a3c 50%, #8a6420 100%); }
+            // degree ticks engraved along the top and foot of the bezel
+            for t in 41 : Rectangle { x: 12px + t * (parent.width - 24px) / 40; y: 4px; width: 1px; height: mod(t, 5) == 0 ? 7px : 4px; background: #3a2a0a; }
+            for t in 41 : Rectangle { x: 12px + t * (parent.width - 24px) / 40; y: parent.height - (mod(t, 5) == 0 ? 11px : 8px); width: 1px; height: mod(t, 5) == 0 ? 7px : 4px; background: #3a2a0a; }
+            Rectangle { x: 10px; y: 14px; width: parent.width - 20px; height: parent.height - 28px; border-radius: 4px; background: root.f.well; border-width: 1px; border-color: #000000; clip: true;
+                Rectangle { y: 0px; height: 1px; width: 100%; background: #ffffff1c; }
+                // night sky: stars, and the lines of two constellations
+                for k in 25 : Rectangle {
+                    x: root.star-x[k] * parent.width; y: root.star-y[k] * parent.height; width: mod(k, 4) == 0 ? 3px : 2px; height: self.width; border-radius: self.width / 2;
+                    background: #ffffff.with-alpha(mod(k, 3) == 0 ? 0.9 : 0.5);
+                }
+                Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+                    commands: "M 7 18 L 15 62 L 22 30 L 31 78 M 55 25 L 61 10 L 69 40 L 78 15 L 86 70";
+                    stroke: #7fb8ff55; stroke-width: 1px; fill: transparent; }
+                // the picture: the tank's output and the LFO ring
+                HwPicture { x: 6px; y: 28px; width: parent.width - 12px; height: parent.height - 28px - 34px; s: root.s;
+                    trace: root.f.trace; fill-tone: root.brass; dim-tone: root.f.accent2; accent-tone: #ffffff; glow: true; trace-width: 2.2; fill-gain: 0.6; dim-gain: 1.6;
+                    surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+                Text { x: 12px; y: 8px; width: 200px; height: 14px; text: root.s.tag-left; color: root.brass; font-family: root.f.label-font; font-size: 13px; font-weight: 600; letter-spacing: 3px; }
+                Text { x: parent.width - 212px; y: 8px; width: 200px; height: 14px; text: root.s.tag-right; color: root.brass; font-family: root.f.label-font; font-size: 13px; font-weight: 600; letter-spacing: 3px; horizontal-alignment: right; }
+                Text { x: 12px; y: parent.height - 52px; width: parent.width - 24px; height: 28px; text: root.s.title; color: root.f.trace; font-family: root.f.display-font; font-size: 24px; overflow: elide; vertical-alignment: center; }
+                Text { x: 12px; y: parent.height - 22px; width: parent.width - 24px; height: 14px; text: root.s.footer; color: root.f.trace.with-alpha(0.75); font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; overflow: elide; }
+                Text { x: 12px; y: parent.height - 22px; width: parent.width - 24px; height: 14px; text: root.s.level-text; color: root.f.trace.with-alpha(0.75); font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; horizontal-alignment: right; }
+            }
+        }
+
+        FlavourHintRow { y: parent.height - 28px; f: root.f; s: root.s; ink: root.f.panel-ink; dim: root.f.panel-dim;
+            menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    }
+}

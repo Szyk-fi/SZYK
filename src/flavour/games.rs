@@ -40,10 +40,22 @@ pub const BASE: FlavourDef = FlavourDef {
 pub const APPS: &[&str] = &["retro"];
 
 
+/// The console: a night-blue case, a yellow cartridge and a pink-red fire button, all hard-edged pixel type.
+pub static RETRO: FlavourDef = FlavourDef {
+    bg: 0x0E0E30,
+    chrome: 0x08081E,
+    well: 0x05051A,
+    material: 0x2E2E78,
+    accent2: 0xFF5C7A,
+    signal: 0x5CFF9A,
+    ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Games,
     apps: APPS,
     base: &BASE,
     entries: &[
+        Entry { id: "retro", name: "Retro", def: &RETRO },
     ],
 };

@@ -1,0 +1,124 @@
+// ORE (braids): a digital oscillator in a black-oxide steel cabinet with copper legends.
+//
+// The hero is the pixel-matrix glass: the oscillator's own cycle drawn as lit dots, with the engine name in a
+// red LED window beside it. Four graphite LED-ring knobs sit in a row below; the SHAPE knob is a stepped
+// switch. Every lit thing is state: the trace is the output block, the lamps are the output level.
+//
+// Body 800 x 392:  header 44 | LED window + glass (172) | knob row (118) | hint row 28
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { FlavourDial } from "flavour_dials.slint";
+import { FlavourPads, FlavourHintRow } from "flavour_kit.slint";
+import { HwEngraved, HwScrew, HwMatrix, HwPicture, HwSegments } from "flavour_hardware_synth_kit.slint";
+
+export component OreBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <color> copper: root.f.accent;
+    property <color> glass: #06100f;
+
+    FlavourBackdrop { f: root.f; width: 100%; height: 100%; }
+    // A copper rule top and bottom, like the edge of an anodised plate.
+    Rectangle { y: 0px; height: 2px; width: 100%; background: root.copper.with-alpha(0.55); }
+    Rectangle { y: root.height - 2px; height: 2px; width: 100%; background: root.copper.with-alpha(0.55); }
+    HwScrew { x: 10px; y: 10px; metal: #5a5048; slot: #0c0a09; }
+    HwScrew { x: root.width - 21px; y: 10px; metal: #5a5048; slot: #0c0a09; }
+    HwScrew { x: 10px; y: root.height - 21px; metal: #5a5048; slot: #0c0a09; }
+    HwScrew { x: root.width - 21px; y: root.height - 21px; metal: #5a5048; slot: #0c0a09; }
+
+    Rectangle {
+        x: 30px; y: 8px; width: root.width - 60px; height: root.height - 16px;
+
+        // ---- header: kicker legend, pad map, output lamps ----
+        HorizontalLayout {
+            y: 0px; height: 44px; spacing: 14px;
+            VerticalLayout {
+                horizontal-stretch: 1; alignment: center; spacing: 0px;
+                HwEngraved { height: 24px; text: root.s.kicker; ink: root.copper; lip: #00000099; lip-dy: -1px; size: 20px; spacing: 4px; font: root.f.label-font; weight: 700; }
+                HwEngraved { height: 16px; text: root.s.layer == "" ? "" : "PAD LAYER  \u{25B8}  " + root.s.layer; ink: root.f.panel-dim; lip: #00000099; lip-dy: -1px; size: 12px; spacing: 2px; weight: 500; font: root.f.label-font; }
+            }
+            Rectangle { width: 48px; FlavourPads { f: root.f; pads: root.s.pads; off: #ffffff20; x: 0px; y: -2px; width: 48px; height: 48px; } }
+            // Output lamps: a segmented strip in a black bezel, the meter of the real output level.
+            Rectangle {
+                width: 188px; height: 34px; y: 5px; border-radius: 4px; background: #0b0908; border-width: 1px; border-color: #000000;
+                HwEngraved { x: 10px; y: 2px; width: 40px; height: 12px; text: "OUT"; ink: root.f.panel-dim; lip: #00000000; size: 11px; spacing: 2px; weight: 500; font: root.f.label-font; }
+                HwSegments { x: 10px; y: 15px; width: parent.width - 20px; height: 13px; level: root.s.level; count: 16; off: #ffffff1c; }
+            }
+        }
+
+        // ---- the LED window and the matrix glass ----
+        HorizontalLayout {
+            y: 52px; height: 160px; spacing: 14px;
+            // Red LED window: the engine name in segment-style digits with a soft halo.
+            Rectangle {
+                width: 252px; border-radius: 6px; background: #0b0908; border-width: 2px; border-color: #000000;
+                Rectangle { x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px; border-radius: 4px; background: root.f.well; clip: true;
+                    Rectangle { y: 0px; height: 1px; width: 100%; background: #ffffff18; }
+                    // ghost of unlit segments behind the live text
+                    Text { x: 0px; y: 22px; width: parent.width; height: 84px; text: "8888"; color: root.f.trace.with-alpha(0.07); font-family: root.f.display-font; font-size: 76px; letter-spacing: 3px; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { x: 0px; y: 22px; width: parent.width; height: 84px; text: root.s.title; color: root.f.trace; font-family: root.f.display-font; font-size: 76px; letter-spacing: 3px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                    Text { x: 12px; y: 8px; width: parent.width - 24px; height: 14px; text: root.s.tag-left; color: root.f.trace.with-alpha(0.78); font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; overflow: elide; }
+                    Text { x: 12px; y: parent.height - 24px; width: parent.width - 24px; height: 14px; text: root.s.footer; color: root.f.trace.with-alpha(0.78); font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; overflow: elide; }
+                    Text { x: 12px; y: parent.height - 24px; width: parent.width - 24px; height: 14px; text: root.s.level-text; color: root.f.trace.with-alpha(0.78); font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; horizontal-alignment: right; }
+                    // a lit strip along the foot that is the level
+                    Rectangle { y: parent.height - 7px; x: 12px; height: 2px; width: (parent.width - 24px) * Math.max(0, Math.min(1, root.s.level)); background: root.f.trace; }
+                    Rectangle { y: parent.height - 7px; x: 12px; height: 1px; width: parent.width - 24px; background: root.f.trace.with-alpha(0.18); }
+                }
+            }
+            // The matrix glass: the cycle as lit dots on a dark teal ground.
+            Rectangle {
+                horizontal-stretch: 1; border-radius: 6px; background: #0b0908; border-width: 2px; border-color: #000000;
+                Rectangle { x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px; border-radius: 4px; background: root.glass; clip: true;
+                    HwPicture {
+                        s: root.s; width: 100%; height: 100%;
+                        trace: root.f.accent2; fill-tone: root.f.accent2; dim-tone: root.f.accent2; accent-tone: root.copper; trace-width: 3.2; glow: true;
+                        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+                    }
+                    HwMatrix { width: 100%; height: 100%; pitch: 4px; gap: root.glass; strength: 0.7; }
+                    Text { x: 10px; y: 6px; width: parent.width - 20px; height: 14px; text: root.s.tag-right; color: root.f.accent2; font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; horizontal-alignment: right; overflow: elide; }
+                    Rectangle { y: 0px; height: 1px; width: 100%; background: #ffffff14; }
+                }
+            }
+        }
+
+        // ---- the knob row ----
+        HorizontalLayout {
+            y: 218px; height: 124px; spacing: 10px;
+            for i in 4 : cell := Rectangle {
+                property <bool> lit: i < root.s.dial-focus.length && root.s.dial-focus[i] == 2;
+                property <string> label: i < root.s.dial-labels.length ? root.s.dial-labels[i] : "";
+                horizontal-stretch: 1;
+                // The cell: a dark inset plate; the focused one gets a copper edge and a lit lamp.
+                Rectangle { y: 6px; height: parent.height - 6px; border-radius: 5px; background: #00000055; border-width: 1px; border-color: cell.lit ? root.copper : #00000099; }
+                Rectangle { x: 10px; y: 14px; width: 6px; height: 6px; border-radius: 3px; background: cell.lit ? root.copper : #ffffff20; }
+                HwEngraved { x: 22px; y: 9px; width: parent.width - 30px; height: 18px; text: cell.label; ink: cell.lit ? root.copper : root.f.panel-ink; lip: #00000099; lip-dy: -1px; size: 15px; spacing: 2px; weight: 700; font: root.f.label-font; }
+                FlavourDial {
+                    x: 10px; y: 30px; size: 80px;
+                    style: cell.label == "SHAPE" ? 5 : root.f.dial; surface: root.f.panel;
+                    norm: i < root.s.dial-norms.length ? root.s.dial-norms[i] : 0;
+                    lit: cell.lit;
+                    ink: root.f.panel-ink; dim: root.f.panel-dim; accent: root.copper; accent2: root.f.accent2; mono: root.f.mono-font;
+                    phase: root.phase;
+                    mod-depth: i < root.s.dial-mod.length ? root.s.dial-mod[i] : 0;
+                    mod-now: i < root.s.dial-mod-now.length ? root.s.dial-mod-now[i] : 0;
+                    edited(d) => { root.dial-edited(i, d); }
+                    held => { root.dial-held(i); }
+                }
+                // The value in a small red LED window beside the knob.
+                Rectangle { x: 96px; y: 36px; width: parent.width - 104px; height: 30px; border-radius: 3px; background: root.f.well; border-width: 1px; border-color: #000000;
+                    Text { width: 100%; height: 100%; text: i < root.s.dial-values.length ? root.s.dial-values[i] : ""; color: root.f.trace; font-family: root.f.mono-font; font-size: 17px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; } }
+                Text { x: 96px; y: 72px; width: parent.width - 104px; height: 28px; text: i < root.s.dial-subs.length ? root.s.dial-subs[i] : ""; color: root.f.panel-dim; font-family: root.f.label-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: center; vertical-alignment: top; overflow: elide; }
+            }
+        }
+
+        FlavourHintRow { y: parent.height - 28px; f: root.f; s: root.s; ink: root.f.panel-ink; dim: root.f.panel-dim;
+            menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    }
+}

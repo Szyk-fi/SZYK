@@ -21,7 +21,7 @@
 //!
 //! Audio thread: arrays of fixed size, scratch taken from the struct and put back, `try_lock` for the buses.
 
-use crate::app::{App, Input, RowShape, SlintExtra};
+use crate::app::{App, DawCell, DawExtra, Input, Paint, RowShape, SlintExtra};
 use crate::apps::kids_kit::{self as kit, Size2};
 use crate::apps::voice_kit::{coef_for, publish, slew, step_source, vowel_formants, Coef, Def, Formants, Hiss, SourceReader, Table, Tpt};
 use crate::audio::AudioProcessor;
@@ -160,6 +160,52 @@ impl VocoderApp {
         }
     }
 
+    /// The same screen as `screen`, as cells of a 784 x 360 panel, so the shell can draw it in the app's own
+    /// flavour. Roles ride in `align` of a rect cell: 10 a band column (its fill opacity is the level), 11 a
+    /// carrier band marker, 12 a meter track, 13 the input meter fill, 14 the output meter fill.
+    fn frame(&self) -> DawExtra {
+        const W: f32 = 784.0;
+        const H: f32 = 360.0;
+        let ink = Paint { k: 1, rgb: 0, a: 1.0 };
+        let dim = Paint { k: 1, rgb: 0, a: 0.62 };
+        let accent = Paint { k: 2, rgb: 0, a: 1.0 };
+        let mut cells: Vec<DawCell> = Vec::new();
+        fn text(cells: &mut Vec<DawCell>, x: f32, y: f32, w: f32, t: String, size: f32, c: Paint, align: u8) {
+            cells.push(DawCell { x, y, w, h: size + 8.0, fill: Paint::default(), line: Paint::default(), text: t, ink: c, size, align, radius: 0.0 });
+        }
+        fn rect(cells: &mut Vec<DawCell>, x: f32, y: f32, w: f32, h: f32, fill: Paint, role: u8) {
+            cells.push(DawCell { x, y, w, h, fill, line: Paint::default(), text: String::new(), ink: Paint::default(), size: 0.0, align: role, radius: 2.0 });
+        }
+        let nb = self.bands();
+        text(&mut cells, 16.0, 8.0, 200.0, "VOCODER".into(), 20.0, ink, 0);
+        text(&mut cells, 300.0, 12.0, 468.0, format!("{}  /  {nb} bands  /  formant {:+}{}", MODES[self.t.get(P_MODE) as usize % 2], self.t.get(P_FORMANT), if self.t.get(P_HOLD) == 1 { "  /  HOLD" } else { "" }), 13.0, dim, 2);
+        text(&mut cells, 16.0, 44.0, 380.0, format!("MODULATOR  {}", self.source_name(false)), 13.0, ink, 0);
+        text(&mut cells, 16.0, 66.0, 380.0, format!("CARRIER  {}", self.source_name(true)), 13.0, accent, 0);
+        let held: Vec<String> = (0..128).filter(|n| self.sh.keys[*n].load(Ordering::Relaxed) > 0).take(6).map(|n| crate::util::note_name(n as i32)).collect();
+        text(&mut cells, 400.0, 54.0, 368.0, if held.is_empty() { "play pads or MIDI keys".to_string() } else { held.join(" ") }, 13.0, ink, 2);
+        let (x0, x1, base, top) = (40.0f32, 744.0f32, 280.0f32, 110.0f32);
+        let w = (x1 - x0) / nb as f32;
+        let mode = self.t.get(P_MODE);
+        let range_oct = if mode == 0 { (5500.0f32 / 140.0).log2() } else { (12000.0f32 / 80.0).log2() };
+        let shift_bands = self.t.get(P_FORMANT) as f32 / 12.0 / (range_oct / nb as f32);
+        for k in 0..nb {
+            let v = (self.sh.bands[k].get() * 3.0).clamp(0.0, 1.0);
+            let x = x0 + k as f32 * w;
+            rect(&mut cells, x + 1.0, top, (w - 3.0).max(2.0), base - top, Paint { k: 2, rgb: 0, a: v.max(0.001) }, 10);
+            let xs = x0 + (k as f32 + shift_bands) * w;
+            if xs >= x0 && xs + w <= x1 + 1.0 {
+                rect(&mut cells, xs + 1.0, top - 12.0, (w - 3.0).max(2.0), 5.0, accent, 11);
+            }
+        }
+        for (k, (label, v)) in [("IN", self.sh.in_level.get()), ("OUT", self.sh.out_level.get())].into_iter().enumerate() {
+            let y = 298.0 + k as f32 * 24.0;
+            text(&mut cells, 16.0, y - 6.0, 60.0, label.into(), 12.0, dim, 0);
+            rect(&mut cells, 80.0, y, 664.0, 10.0, Paint::default(), 12);
+            rect(&mut cells, 80.0, y, (664.0 * v.clamp(0.0, 1.0)).max(6.0), 10.0, Paint { k: 2, rgb: 0, a: 1.0 }, 13 + k as u8);
+        }
+        DawExtra { cells, w: W, h: H }
+    }
+
     fn screen(&self, fb: &mut FrameBuffer) {
         let (bg, panel, dim) = (kit::rgb(12, 8, 18), kit::rgb(36, 26, 52), kit::rgb(138, 122, 160));
         let (ink, hot) = (kit::rgb(120, 255, 190), kit::rgb(255, 170, 70));
@@ -248,9 +294,7 @@ impl App for VocoderApp {
         if self.menu {
             return SlintExtra::None;
         }
-        let mut fb = FrameBuffer::new();
-        self.screen(&mut fb);
-        kit::screen_extra(&fb)
+        SlintExtra::Daw(self.frame())
     }
     fn slint_pointer_pick(&mut self, x: f32, y: f32) {
         if x < 0.0 || y < 0.0 {
@@ -899,7 +943,7 @@ mod tests {
         }
         assert!(matches!(r.app.slint_extra(), SlintExtra::None));
         r.app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
-        assert!(matches!(r.app.slint_extra(), SlintExtra::Screen(_)));
+        assert!(matches!(r.app.slint_extra(), SlintExtra::Daw(_)));
         r.app.slint_pointer_pick(50.0, 50.0);
         r.app.slint_pointer_pick(-1.0, -1.0);
         assert_eq!(r.app.t.get(P_HOLD), 1, "a tap holds");

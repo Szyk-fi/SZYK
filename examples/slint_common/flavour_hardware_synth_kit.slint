@@ -1,0 +1,250 @@
+// Parts used by the hardware-synth family's per-app bodies (flavour_hardware_synth_*.slint). Everything here is
+// drawn from state the screen already has (the picture paths, the level, the dial values); nothing animates on
+// its own. Light falls from the top left everywhere.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourDisc } from "flavour_dials.slint";
+
+// ---------------------------------------------------------------- lettering
+// Legend lettering cut into a plate: `ink` with a 1 px `lip` offset by `lip-dy` (a light lip below on a light
+// plate, a dark shadow above on a dark one).
+export component HwEngraved inherits Rectangle {
+    in property <string> text;
+    in property <color> ink;
+    in property <color> lip: #ffffffa0;
+    in property <length> lip-dy: 1px;
+    in property <string> font: "Barlow Condensed";
+    in property <length> size: 14px;
+    in property <length> spacing: 2px;
+    in property <int> weight: 600;
+    in property <TextHorizontalAlignment> halign: left;
+    Text { y: root.lip-dy; width: 100%; height: 100%; text: root.text; color: root.lip; font-family: root.font; font-size: root.size; font-weight: root.weight; letter-spacing: root.spacing; horizontal-alignment: root.halign; vertical-alignment: center; overflow: elide; }
+    Text { width: 100%; height: 100%; text: root.text; color: root.ink; font-family: root.font; font-size: root.size; font-weight: root.weight; letter-spacing: root.spacing; horizontal-alignment: root.halign; vertical-alignment: center; overflow: elide; }
+}
+
+export component HwScrew inherits Rectangle {
+    in property <color> metal: #aeb4bb;
+    in property <color> slot: #2a2d31;
+    width: 11px; height: 11px; border-radius: 5.5px; border-width: 1px; border-color: #00000088;
+    background: root.metal;
+    Rectangle { x: 1.5px; y: 4.8px; width: 8px; height: 1.4px; background: root.slot; }
+    Rectangle { x: 4.8px; y: 1.5px; width: 1.4px; height: 8px; background: root.slot; }
+}
+
+// ---------------------------------------------------------------- the pixel grid of a dot-matrix glass
+// Lines in the glass colour laid over the picture so it reads as lit dots.
+export component HwMatrix inherits Rectangle {
+    in property <length> pitch: 4px;
+    in property <color> gap: #000000;
+    in property <float> strength: 0.55;
+    for i in Math.round(root.width / root.pitch) : Rectangle { x: i * root.pitch; width: 1px; height: 100%; background: root.gap.with-alpha(root.strength); }
+    for j in Math.round(root.height / root.pitch) : Rectangle { y: j * root.pitch; height: 1px; width: 100%; background: root.gap.with-alpha(root.strength); }
+}
+
+// ---------------------------------------------------------------- the picture, in the app's own colours
+// The same paths FlavourPicture draws (trace, fill, dim, accent in the picture's own coordinates), with the
+// colours chosen by the body. `glow` adds the phosphor halo. Transparent: the body puts its glass behind it.
+export component HwPicture inherits Rectangle {
+    in property <RoveState> s;
+    in property <color> trace: #ffffff;
+    in property <color> fill-tone: #ffffff;
+    in property <color> dim-tone: #ffffff;
+    in property <color> accent-tone: #ffaa00;
+    in property <bool> glow: false;
+    in property <float> trace-width: 2.0;
+    in property <float> fill-gain: 1.0;
+    in property <float> dim-gain: 1.0;
+    callback surface-touched(float, float, bool);
+    clip: true;
+    Rectangle {
+        property <bool> fill: root.s.picture-width == 760;
+        height: self.fill ? parent.height : min(parent.height, parent.width * root.s.picture-height / root.s.picture-width);
+        width: self.fill ? parent.width : self.height * root.s.picture-width / root.s.picture-height;
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        Path { width: 100%; height: 100%; viewbox-width: root.s.picture-width; viewbox-height: root.s.picture-height;
+            commands: root.s.screen-shown ? "" : "M 0 " + (root.s.picture-height / 2) + " L " + root.s.picture-width + " " + (root.s.picture-height / 2);
+            stroke: root.trace.with-alpha(0.16); stroke-width: 1px; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: root.s.picture-width; viewbox-height: root.s.picture-height;
+            commands: root.s.fill-path; fill: root.fill-tone.with-alpha(Math.min(1.0, root.s.fill-alpha * root.fill-gain)); stroke: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: root.s.picture-width; viewbox-height: root.s.picture-height;
+            commands: root.s.dim-path; stroke: root.dim-tone.with-alpha(Math.min(1.0, 0.42 * root.dim-gain)); stroke-width: 1.5px; stroke-line-join: round; fill: transparent; }
+        if root.glow : Path { width: 100%; height: 100%; viewbox-width: root.s.picture-width; viewbox-height: root.s.picture-height;
+            commands: root.s.trace-path; stroke: root.trace.with-alpha(0.10); stroke-width: 11px; stroke-line-join: round; fill: transparent; }
+        if root.glow : Path { width: 100%; height: 100%; viewbox-width: root.s.picture-width; viewbox-height: root.s.picture-height;
+            commands: root.s.trace-path; stroke: root.trace.with-alpha(0.22); stroke-width: 5px; stroke-line-join: round; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: root.s.picture-width; viewbox-height: root.s.picture-height;
+            commands: root.s.trace-path; stroke: root.trace; stroke-width: root.trace-width * 1px; stroke-line-join: round; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: root.s.picture-width; viewbox-height: root.s.picture-height;
+            commands: root.s.accent-path; stroke: root.accent-tone; fill: root.accent-tone; stroke-width: 1px; stroke-line-join: round; }
+        if root.s.screen-shown : Image { width: 100%; height: 100%; source: root.s.screen; image-fit: contain; image-rendering: pixelated; }
+        if root.s.surface : TouchArea {
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down || e.kind == PointerEventKind.move {
+                    if self.pressed || e.kind == PointerEventKind.down { root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, true); }
+                } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                    root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, false);
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the drag that every control here shares
+// Same behaviour as the Rove dial: drag up or right to raise, down or left to lower (one step per `step` px),
+// hold still to open the mod sheet.
+export component HwDrag inherits Rectangle {
+    in property <length> step: 6px;
+    in property <bool> vertical-only: false;
+    in property <bool> horizontal-only: false;
+    callback edited(int);
+    callback held();
+    TouchArea {
+        property <length> last-y; property <length> last-x;
+        property <bool> dragged: false;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; hold.running = true; }
+            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { hold.running = false; }
+        }
+        hold := Timer { interval: 600ms; running: false; triggered => { self.running = false; if !parent.dragged { root.held(); } } }
+        property <length> dy: root.horizontal-only ? 0px : self.last-y - self.mouse-y;
+        property <length> dx: root.vertical-only ? 0px : self.mouse-x - self.last-x;
+        moved => {
+            if self.pressed {
+                if Math.abs(self.dy) >= root.step || Math.abs(self.dx) >= root.step {
+                    self.dragged = true; hold.running = false;
+                    root.edited(round((self.dy + self.dx) / root.step));
+                    self.last-y = self.mouse-y; self.last-x = self.mouse-x;
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- scale geometry shared by the round knobs
+// 135deg is minimum, 405deg maximum, clockwise, in a 100 x 100 box.
+export global HwGeo {
+    pure public function pt(r: float, f: float) -> string {
+        return "" + (50 + r * Math.cos(135deg + 270deg * f)) + " " + (50 + r * Math.sin(135deg + 270deg * f));
+    }
+    pure public function arc(r: float, a: float, b: float) -> string {
+        return (b - a) < 0.004 ? "M 0 0" : "M " + HwGeo.pt(r, a) + " A " + r + " " + r + " 0 " + ((b - a) > 0.667 ? 1 : 0) + " 1 " + HwGeo.pt(r, b);
+    }
+    pure public function line(r1: float, r2: float, f: float) -> string {
+        return "M " + HwGeo.pt(r1, f) + " L " + HwGeo.pt(r2, f);
+    }
+}
+
+// ---------------------------------------------------------------- a small knob with a coloured cap (the Butte)
+// Black skirt, ridged shoulder, a cap in `cap` colour with a white pointer, a lit scale around it.
+export component HwCapKnob inherits Rectangle {
+    in property <length> size: 56px;
+    in property <float> norm;
+    in property <bool> lit;
+    in property <color> cap: #c0392b;
+    in property <color> accent: #ff9a1e;
+    in property <color> scale: #b0aaa0;
+    in property <float> mod-depth: 0;
+    in property <float> mod-now: 0;
+    in property <color> accent2: #3fb6e8;
+    callback edited(int);
+    callback held();
+    width: root.size; height: root.size;
+    property <float> n: Math.max(0, Math.min(1, root.norm));
+    property <length> px: root.size / 100;
+    Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: HwGeo.arc(47, 0, 1); stroke: root.scale.with-alpha(0.55); stroke-width: 1.6 * root.px; fill: transparent; }
+    Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: HwGeo.arc(47, 0, root.n); stroke: root.lit ? root.accent : root.scale; stroke-width: 3 * root.px; stroke-line-cap: round; fill: transparent; }
+    Rectangle { x: 14 * root.px; y: 17 * root.px; width: 72 * root.px; height: 72 * root.px; border-radius: 36 * root.px; background: #00000080; }
+    FlavourDisc { x: 13 * root.px; y: 13 * root.px; width: 74 * root.px; height: 74 * root.px; edge: #050505; centre: #3a3a3e; }
+    Rectangle { x: 22 * root.px; y: 22 * root.px; width: 56 * root.px; height: 56 * root.px; border-radius: 28 * root.px; background: #000000a0; }
+    FlavourDisc { x: 23 * root.px; y: 23 * root.px; width: 54 * root.px; height: 54 * root.px; edge: root.cap.darker(0.55); centre: root.cap.brighter(0.35); }
+    Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: HwGeo.line(6, 40, root.n); stroke: #f7f4ec; stroke-width: 6 * root.px; stroke-line-cap: round; fill: transparent; }
+    if root.mod-depth > 0 : Path {
+        property <float> lo: Math.max(0, root.n - root.mod-depth);
+        property <float> hi: Math.min(1, root.n + root.mod-depth);
+        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+        commands: HwGeo.arc(52, self.lo, self.hi); stroke: root.accent2; stroke-width: 2.4 * root.px; stroke-line-cap: round; fill: transparent;
+    }
+    HwDrag { edited(d) => { root.edited(d); } held => { root.held(); } }
+}
+
+// ---------------------------------------------------------------- a long vertical fader (the Heath)
+// A slot with a lit part, a scale either side and a long flat cap with a lit line.
+export component HwFader inherits Rectangle {
+    in property <float> norm;
+    in property <bool> lit;
+    in property <color> accent: #ff8b2b;
+    in property <color> scale: #f6eccd;
+    in property <color> slot: #000000;
+    in property <color> cap-top: #f3ead0;
+    in property <color> cap-base: #c9bf9e;
+    in property <float> mod-depth: 0;
+    in property <float> mod-now: 0;
+    in property <color> accent2: #f4d35e;
+    callback edited(int);
+    callback held();
+    property <float> n: Math.max(0, Math.min(1, root.norm));
+    property <length> top-pad: 22px;
+    property <length> run: root.height - 2 * root.top-pad;
+    property <length> cy: root.height - root.top-pad - root.run * root.n;
+    // scale ticks, eleven of them, on both sides of the slot
+    for i in 11 : Rectangle {
+        y: root.top-pad + root.run * (1 - i / 10) - 0.5px; height: 1px;
+        x: parent.width / 2 - (i == 0 || i == 5 || i == 10 ? 30px : 22px); width: i == 0 || i == 5 || i == 10 ? 14px : 8px; background: root.scale.with-alpha(0.7);
+    }
+    for i in 11 : Rectangle {
+        y: root.top-pad + root.run * (1 - i / 10) - 0.5px; height: 1px;
+        x: parent.width / 2 + (i == 0 || i == 5 || i == 10 ? 16px : 14px); width: i == 0 || i == 5 || i == 10 ? 14px : 8px; background: root.scale.with-alpha(0.7);
+    }
+    // slot
+    Rectangle { x: parent.width / 2 - 4px; y: root.top-pad - 6px; width: 8px; height: root.run + 12px; border-radius: 4px; background: root.slot; border-width: 1px; border-color: #ffffff22; }
+    Rectangle { x: parent.width / 2 - 1.5px; y: root.cy; width: 3px; height: root.top-pad + root.run - root.cy + 3px; background: root.lit ? root.accent : root.accent.with-alpha(0.7); }
+    if root.mod-depth > 0 : Rectangle { x: parent.width / 2 + 5px; y: root.top-pad + root.run * (1 - Math.min(1, root.n + root.mod-depth)); width: 2px; height: root.run * (Math.min(1, root.n + root.mod-depth) - Math.max(0, root.n - root.mod-depth)); background: root.accent2; }
+    if root.mod-depth > 0 : Rectangle { x: parent.width / 2 + 4px; y: root.top-pad + root.run * (1 - Math.max(0, Math.min(1, root.mod-now))) - 2px; width: 4px; height: 4px; border-radius: 2px; background: root.accent2; }
+    // the cap
+    Rectangle { x: parent.width / 2 - 21px; y: root.cy - 15px; width: 42px; height: 34px; border-radius: 3px; background: #00000070; }
+    Rectangle { x: parent.width / 2 - 21px; y: root.cy - 17px; width: 42px; height: 34px; border-radius: 3px; border-width: 1px; border-color: #000000aa; background: root.cap-base;
+        Rectangle { x: 1px; y: 1px; width: parent.width - 2px; height: 14px; border-radius: 2px; background: root.cap-top; }
+        Rectangle { x: 3px; y: 16px; width: parent.width - 6px; height: 1px; background: #00000055; }
+        Rectangle { x: 3px; y: 17px; width: parent.width - 6px; height: 1px; background: #ffffff66; }
+        Rectangle { x: 3px; y: parent.height / 2 - 1.5px; width: parent.width - 6px; height: 3px; background: root.lit ? root.accent : #2b2b2b; }
+    }
+    HwDrag { step: 4px; vertical-only: true; edited(d) => { root.edited(d); } held => { root.held(); } }
+}
+
+// ---------------------------------------------------------------- a horizontal slider (the Dexed's data entry)
+export component HwSlider inherits Rectangle {
+    in property <float> norm;
+    in property <bool> lit;
+    in property <color> accent: #6cc8ff;
+    in property <color> track: #4c5358;
+    in property <color> ink: #1e2429;
+    callback edited(int);
+    callback held();
+    property <float> n: Math.max(0, Math.min(1, root.norm));
+    property <length> run: root.width - 30px;
+    for i in 11 : Rectangle { x: 15px + root.run * i / 10 - 0.5px; y: root.height / 2 + 9px; width: 1px; height: i == 0 || i == 5 || i == 10 ? 7px : 4px; background: root.ink.with-alpha(0.55); }
+    Rectangle { x: 6px; y: root.height / 2 - 4px; width: root.width - 12px; height: 8px; border-radius: 4px; background: #00000066; border-width: 1px; border-color: #00000088; }
+    Rectangle { x: 8px; y: root.height / 2 - 2px; width: 7px + root.run * root.n; height: 4px; border-radius: 2px; background: root.lit ? root.accent : root.track; }
+    Rectangle { x: 15px + root.run * root.n - 13px; y: root.height / 2 - 10px + 2px; width: 26px; height: 20px; border-radius: 3px; background: #00000066; }
+    Rectangle { x: 15px + root.run * root.n - 13px; y: root.height / 2 - 10px; width: 26px; height: 20px; border-radius: 3px; border-width: 1px; border-color: #000000bb; background: #5a6065;
+        Rectangle { x: 1px; y: 1px; width: parent.width - 2px; height: 8px; border-radius: 2px; background: #8a9096; }
+        Rectangle { x: parent.width / 2 - 1px; y: 3px; width: 2px; height: parent.height - 6px; background: root.lit ? root.accent : #e8ecef; }
+    }
+    HwDrag { step: 5px; horizontal-only: true; edited(d) => { root.edited(d); } held => { root.held(); } }
+}
+
+// ---------------------------------------------------------------- an engraved meter-lamp strip
+export component HwSegments inherits Rectangle {
+    in property <float> level;
+    in property <int> count: 14;
+    in property <color> lo: #7ce38b;
+    in property <color> mid: #ffb020;
+    in property <color> hi: #ff4a3a;
+    in property <color> off: #ffffff22;
+    in property <length> gap: 2px;
+    property <float> l: Math.max(0, Math.min(1, root.level));
+    for i in root.count : Rectangle {
+        x: i * root.width / root.count; width: root.width / root.count - root.gap; height: 100%;
+        border-radius: 1px;
+        background: i < round(root.l * root.count) ? (i < root.count * 9 / 14 ? root.lo : i < root.count * 12 / 14 ? root.mid : root.hi) : root.off;
+    }
+}
