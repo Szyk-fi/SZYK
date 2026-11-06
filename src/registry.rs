@@ -364,24 +364,26 @@ pub(crate) mod manifest_contract_tests {
         p.add_at("Hail", 300.0, 0.0);
         for (_, a) in apps.iter_mut() { a.on_enter(); a.on_exit(); }
         assert_eq!(fader("Oasis"), 1.0, "a new instrument is heard through the Mixer with nothing cabled");
+        let dry = || crate::rig::source_gate(&w.audio, "Oasis").unwrap().dry();
         p.set_in_mixer("Oasis", false, &mut apps, &w);
-        assert_eq!(fader("Oasis"), 0.0);
+        assert_eq!((fader("Oasis"), dry()), (1.0, 0.0), "a cut closes the dry send and leaves the fader");
         assert_eq!(p.mixer_cut, vec!["Oasis".to_string()]);
         // The cut is saved with the patch and applied again when it is opened.
         let json = serde_json::to_string(&p).unwrap();
         let mut q: Patch = serde_json::from_str(&json).unwrap();
-        w.mixer.level(crate::rig::mixer_index(&w.mixer, "Oasis").unwrap()).unwrap().set(1.0);
+        crate::rig::source_gate(&w.audio, "Oasis").unwrap().set_dry(1.0);
         assert!(q.apply(&mut apps, &roles, &w).is_empty());
-        assert_eq!(fader("Oasis"), 0.0, "opening the patch re-cuts it");
+        assert_eq!(dry(), 0.0, "opening the patch re-cuts it");
         // An old patch file (no field) still loads.
         let old: Patch = serde_json::from_str(r#"{"name":"old","boxes":[],"links":[]}"#).unwrap();
         assert!(old.mixer_cut.is_empty());
         q.set_in_mixer("Oasis", true, &mut apps, &w);
-        assert_eq!(fader("Oasis"), 1.0);
+        assert_eq!((fader("Oasis"), dry()), (1.0, 1.0));
         assert!(q.mixer_cut.is_empty());
         // An effect is an insert: the source leaves the Mixer; unplugging gives it back.
         q.link(Link::Audio { from: "Oasis".into(), to: "Hail".into(), port: 0, out: 0 }, &mut apps, &roles, &w).expect("audio into Hail");
-        assert_eq!(fader("Oasis"), 0.0, "an insert takes the source out of the Mixer");
+        assert_eq!(fader("Oasis"), 1.0, "an insert does not touch the fader");
+        assert_eq!(crate::rig::source_gate(&w.audio, "Oasis").unwrap().dry(), 0.0, "it closes the dry send: the source leaves the Mixer");
         q.unlink(0, &mut apps, &w);
         assert_eq!(fader("Oasis"), 1.0, "unplugging hands it back");
     }

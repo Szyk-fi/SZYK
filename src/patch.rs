@@ -8,7 +8,7 @@
 //! Patches are JSON in `saves/patches/`.
 
 use crate::app::{App, CvLaneSpec, Param};
-use crate::rig::{audio_source, mixer_index, Roles, Wiring, CV_TOOLS};
+use crate::rig::{audio_source, source_gate, Roles, Wiring, CV_TOOLS};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -205,9 +205,7 @@ impl Patch {
                 x.1.on_enter();
                 x.1.on_exit();
             }
-            if let Some(level) = mixer_index(&w.mixer, &a).and_then(|mi| w.mixer.level(mi)) {
-                level.set(0.0);
-            }
+            set_dry(w, &a, false);
         }
         problems
     }
@@ -255,9 +253,7 @@ impl Patch {
             a.1.on_enter();
             a.1.on_exit();
         }
-        if let Some(level) = mixer_index(&w.mixer, app).and_then(|mi| w.mixer.level(mi)) {
-            level.set(if on { 1.0 } else { 0.0 });
-        }
+        set_dry(w, app, on);
     }
 
     /// Takes an app off the map and returns the cables that went with it
@@ -348,11 +344,15 @@ impl Patch {
                 if !apps[t].1.set_audio_input(*port, Some(src)) {
                     return Err(format!("{to} cannot take an input"));
                 }
-                // The effect is an insert: the source goes quiet in the mixer.
-                if let Some(mi) = mixer_index(&w.mixer, from) {
-                    if let Some(level) = w.mixer.level(mi) {
-                        level.set(0.0);
+                // The effect is an insert: the source's DRY sound leaves the Mixer (its dry send closes). The cable
+                // carries the source's raw output, before the Mixer, so neither the fader nor the dry send touches it.
+                if let Some(g) = source_gate(&w.audio, from) {
+                    // Counted from the record, so re-making every cable (apply) never double counts.
+                    let others = self.links.iter().filter(|l| matches!(l, Link::Audio { from: f, .. } if f == from)).count() as u32;
+                    if others == 0 {
+                        g.set_dry(0.0);
                     }
+                    g.set_feeds(others + 1);
                 }
             }
             Link::Mod { source, target, depth, lane, invert } => {
@@ -400,11 +400,12 @@ impl Patch {
         for i in clash.into_iter().rev() {
             if let Link::Audio { from, .. } = self.links.remove(i) {
                 let still = self.links.iter().chain(std::iter::once(&link)).any(|l| matches!(l, Link::Audio { from: f, .. } if *f == from));
+                if let Some(g) = source_gate(&w.audio, &from) {
+                    g.set_feeds(g.feeds().saturating_sub(1));
+                }
                 if !still {
                     self.mixer_cut.retain(|a| *a != from);
-                    if let Some(level) = mixer_index(&w.mixer, &from).and_then(|mi| w.mixer.level(mi)) {
-                        level.set(1.0);
-                    }
+                    set_dry(w, &from, true);
                 }
             }
         }
@@ -486,9 +487,7 @@ impl Patch {
                 x.1.on_enter();
                 x.1.on_exit();
             }
-            if let Some(level) = mixer_index(&w.mixer, &a).and_then(|mi| w.mixer.level(mi)) {
-                level.set(0.0);
-            }
+            set_dry(w, &a, false);
         }
         for m in self.missing_apps(apps, w) {
             problems.push(format!("{m} is not installed: its cables wait for it"));
@@ -625,9 +624,7 @@ impl Patch {
             release_link(l, &[], apps, w);
         }
         for a in &self.mixer_cut {
-            if let Some(level) = mixer_index(&w.mixer, a).and_then(|mi| w.mixer.level(mi)) {
-                level.set(1.0);
-            }
+            set_dry(w, a, true);
         }
     }
 
@@ -635,6 +632,14 @@ impl Patch {
         let s: String = self.name.chars().take(48).map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
         let s = s.trim_matches('-').to_string();
         if s.is_empty() { "patch".into() } else { s }
+    }
+}
+
+/// Puts an app's dry sound into the Mixer (`on`) or takes it out. Only the dry send moves: the Mixer fader and the
+/// app's cables are not touched (an effect cabled to the app hears its raw output either way).
+fn set_dry(w: &Wiring, app: &str, on: bool) {
+    if let Some(g) = source_gate(&w.audio, app) {
+        g.set_dry(if on { 1.0 } else { 0.0 });
     }
 }
 
@@ -646,12 +651,12 @@ pub fn release_link(link: &Link, others: &[Link], apps: &mut [(String, Box<dyn A
             if let Some(i) = apps.iter().position(|(n, _)| n == to) {
                 apps[i].1.set_audio_input(*port, None);
             }
-            let still_inserted = others.iter().any(|l| matches!(l, Link::Audio { from: f, .. } if f == from));
-            if !still_inserted {
-                if let Some(mi) = mixer_index(&w.mixer, from) {
-                    if let Some(level) = w.mixer.level(mi) {
-                        level.set(1.0);
-                    }
+            let feeds = others.iter().filter(|l| matches!(l, Link::Audio { from: f, .. } if f == from)).count() as u32;
+            if let Some(g) = source_gate(&w.audio, from) {
+                g.set_feeds(feeds);
+                // The last cable gone: the dry sound is back in the Mixer.
+                if feeds == 0 {
+                    g.set_dry(1.0);
                 }
             }
         }
