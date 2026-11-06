@@ -289,11 +289,11 @@ impl App for Tempo {
     }
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
-        let bg = kit::rgb(18, 22, 30);
-        let panel = kit::rgb(32, 38, 52);
-        let ink = kit::rgb(120, 220, 200);
-        let dim = kit::rgb(120, 130, 150);
-        let hot = kit::rgb(250, 120, 90);
+        let bg = kit::rgb(12, 12, 15);
+        let panel = kit::rgb(30, 29, 36);
+        let ink = kit::rgb(255, 158, 58);
+        let dim = kit::rgb(150, 146, 158);
+        let hot = kit::rgb(255, 84, 70);
         kit::round_rect(fb, 0, 0, 640, 360, 0, bg);
         kit::text(fb, NAME, 12, 8, Size2::Medium, kit::WHITE, -1);
         let st = match (self.clock.running(), self.clock.source()) {
@@ -304,11 +304,36 @@ impl App for Tempo {
         };
         kit::text(fb, st, 628, 12, Size2::Small, dim, 1);
 
-        // The tempo, big, flashing on taps.
-        kit::round_rect(fb, 12, 44, 300, 150, 12, kit::blend(panel, ink, self.flash * 0.35));
+        // The tempo wheel: a 270-degree dial from 40 to 240 BPM, lit up to the current tempo, with a marker that
+        // goes once round per bar. The face flashes on every tap.
+        let (cx, cy, r) = (162, 118, 74);
+        kit::circle(fb, cx, cy, r + 10, kit::blend(panel, bg, 0.3));
+        kit::circle(fb, cx, cy, r - 14, kit::blend(bg, ink, self.flash * 0.35 + 0.04));
         let bpm = self.clock.bpm();
-        kit::text(fb, &format!("{:.1}", bpm), 162, 78, Size2::Huge, kit::WHITE, 0);
-        kit::text(fb, "BPM", 162, 150, Size2::Small, dim, 0);
+        let at = |deg: f32, rad: f32| {
+            let a = deg.to_radians();
+            ((cx as f32 + a.sin() * rad) as i32, (cy as f32 - a.cos() * rad) as i32)
+        };
+        for k in 0..=40 {
+            let tempo = 40.0 + k as f32 * 5.0;
+            let deg = -135.0 + (tempo - 40.0) / 200.0 * 270.0;
+            let big = k % 4 == 0;
+            let (x0, y0) = at(deg, r as f32 - if big { 14.0 } else { 8.0 });
+            let (x1, y1) = at(deg, r as f32);
+            kit::line(fb, x0, y0, x1, y1, if big { 3 } else { 1 }, if bpm >= tempo - 0.01 { ink } else { kit::blend(panel, dim, 0.45) });
+        }
+        let hand = -135.0 + ((bpm - 40.0) / 200.0).clamp(0.0, 1.0) * 270.0;
+        let (hx0, hy0) = at(hand, r as f32 - 30.0);
+        let (hx1, hy1) = at(hand, r as f32 + 2.0);
+        kit::line(fb, hx0, hy0, hx1, hy1, 4, kit::WHITE);
+        if let Some((cur, f)) = self.beat_in_bar() {
+            let progress = (cur as f32 + f as f32) / (self.clock.bar_beats() as f32).max(1.0);
+            let (mx, my) = at(progress * 360.0, r as f32 + 5.0);
+            kit::circle(fb, mx, my, 4, if cur == 0 { hot } else { ink });
+        }
+        kit::text(fb, &format!("{:.1}", bpm), cx, cy - 20, Size2::Large, kit::WHITE, 0);
+        kit::text(fb, "BPM", cx, cy + 16, Size2::Small, dim, 0);
+        kit::text(fb, "TAP ANY PAD", cx, cy + 40, Size2::Small, ink, 0);
 
         // The bar: one light per beat.
         let beats = self.clock.bar_beats() as i32;
