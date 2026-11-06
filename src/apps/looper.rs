@@ -195,6 +195,50 @@ impl LooperApp {
         self.sh.state.load(Ordering::Relaxed)
     }
 
+    /// The loop view as the Rove screen's data (the flavoured Looper draws a reel-to-reel deck from it): the state,
+    /// the take's envelope with the playhead, the layer lamps, the output level and the four knobs, all real.
+    fn rove_extra(&self) -> SlintExtra {
+        let st = self.state();
+        let nl = (self.sh.layers.load(Ordering::Relaxed) as usize).min(MAXL);
+        let secs = self.sh.loop_secs.get();
+        let beats = self.sh.loop_beats.get();
+        let info = if st == S_EMPTY { "READY".to_string() } else if beats > 0.0 { format!("{secs:.2} s   {beats:.0} beats") } else { format!("{secs:.2} s") };
+        let mut tags = vec![format!("sync {}", SYNCS[self.t.get(P_SYNC) as usize % 3])];
+        if self.t.get(P_HALF) == 1 {
+            tags.push("HALF".into());
+        }
+        if self.t.get(P_REVERSE) == 1 {
+            tags.push("REVERSE".into());
+        }
+        let curve: Vec<[f32; 2]> = (0..WCOLS).map(|c| [c as f32 / (WCOLS - 1) as f32, (self.sh.wave[c].get() * 1.6).clamp(0.0, 1.0)]).collect();
+        let head = if st != S_EMPTY && st != S_REC { self.sh.pos.get().clamp(0.0, 1.0) } else { -1.0 };
+        let dial = |row: usize| crate::app::PlayDial {
+            label: DEFS[row].label.to_string(),
+            value: self.show(row),
+            norm: self.t.get(row) as f32 / DEFS[row].max.max(1) as f32,
+            knob: if row == P_LEVEL || row == P_FEEDBACK { 2 } else { 0 },
+        };
+        let out = self.sh.out_level.get().clamp(0.0, 1.0);
+        SlintExtra::Rove(crate::app::RoveExtra {
+            graph: 33,
+            curve,
+            curve_hi: [head, -1.0],
+            kicker: format!("INPUT  {}", self.source_name()),
+            title: STATE_NAMES[st as usize % 8].to_string(),
+            tag_left: info,
+            tag_right: tags.join("  /  "),
+            leds: (0..MAXL).map(|i| if i < nl { 0x7B_D88A } else { 0x2A_2A2A }).collect(),
+            led_active: nl as i32 - 1,
+            dials: [P_LEVEL, P_FEEDBACK, P_THRU, P_MIX].into_iter().map(dial).collect(),
+            footer: "BUTTON: REC / OVERDUB / PLAY  \u{B7}  PADS: STOP UNDO REDO  HALF REV  MULT CLEAR".into(),
+            level: out,
+            level_text: format!("{:.0}%", out * 100.0),
+            picture_height: 70,
+            surface: true,
+            ..Default::default()
+        })
+    }
+
     fn screen(&self, fb: &mut FrameBuffer) {
         let (bg, panel, dim) = (kit::rgb(10, 12, 16), kit::rgb(30, 34, 44), kit::rgb(130, 138, 156));
         let st = self.state();
@@ -301,9 +345,7 @@ impl App for LooperApp {
         if self.menu {
             return SlintExtra::None;
         }
-        let mut fb = FrameBuffer::new();
-        self.screen(&mut fb);
-        kit::screen_extra(&fb)
+        self.rove_extra()
     }
     fn slint_pointer_pick(&mut self, x: f32, y: f32) {
         if x < 0.0 || y < 0.0 {
@@ -1222,7 +1264,7 @@ mod tests {
         }
         assert!(matches!(r.app.slint_extra(), SlintExtra::None));
         r.app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
-        assert!(matches!(r.app.slint_extra(), SlintExtra::Screen(_)));
+        assert!(matches!(r.app.slint_extra(), SlintExtra::Rove(_)));
         // A tap on the screen is the button.
         r.app.slint_pointer_pick(40.0, 40.0);
         r.app.slint_pointer_pick(-1.0, -1.0);

@@ -2315,3 +2315,9 @@ Added src/flavour/ (registry + tests), examples/slint_common/flavour*.slint, fla
 assets/fonts. Shared files touched: examples/slint_common/device_frame.slint (flavour property, chrome palette/fonts),
 examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, app_palette), examples/slint_common/display_preview.rs
 (apply_flavour, verify_flavour_touch), src/main.rs (mod flavour). Apps without a registry entry keep the legacy look.
+
+## Flavour: tape_studio + retro_crt families (looper, field, orca, ledger done; rest partial)
+- Registry: src/flavour/tape_studio.rs (bevel codes 61..68) and retro_crt.rs (71..76) hold all 14 looks, so every app's chrome already recolours (tape: looper, studio, master, memories, radio, now_playing, field, projects; retro: orca "Lichen", norns, files, midi_learn, cards, ledger "Furrow"). Contrast tests pass.
+- Bodies: flavour_family_tape_studio.slint (LooperBody: reels + deck plate + LED meter; FieldBody: canvas, VU, notebook take log), flavour_family_retro_crt.slint (OrcaBody phosphor bezel, LedgerBody ledger paper), kits flavour_tape_studio_kit.slint and flavour_retro_crt_kit.slint. Gallery: examples/flavour_tapecrt_gallery.rs.
+- Looper now publishes SlintExtra::Rove (graph 33) so it can take the family body; now_playing gained slint_row_shapes.
+- Written but NOT wired/compiled: flavour_tape_studio_list.slint (TapeList), flavour_retro_crt_list.slint (CrtList). Studio, Master, Memories, Radio, Now Playing, Projects, Norns, Files, MIDI Learn, Cards still use their legacy panels with the new palette only.

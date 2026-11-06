@@ -201,6 +201,24 @@ impl App for NowPlayingApp {
     fn slint_selected(&self) -> usize {
         self.list.selected
     }
+
+    /// What each row says about itself, for the flavoured list: a source is on while its instrument has notes in
+    /// it, a sounding channel is a live level bar (the loudest sample of its last block), the rest read as text.
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape;
+        self.rows()
+            .into_iter()
+            .map(|r| match r {
+                Row::Header(_) => RowShape::Group,
+                Row::Source(i) => {
+                    let sources = self.notes.sources();
+                    RowShape::Toggle(sources.get(i).map(|(_, _, route)| self.playing(route.load(Ordering::Relaxed))).unwrap_or(false))
+                }
+                Row::Setting { .. } => RowShape::from_text(&self.row_text(r).1, false),
+                Row::Sound(i) => RowShape::Slider(self.peak(i).clamp(0.0, 1.0)),
+            })
+            .collect()
+    }
 }
 
 /// Builds the app from the shared services (see `AppContext` and

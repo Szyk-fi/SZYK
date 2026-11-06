@@ -1,11 +1,154 @@
-// FAMILY 4: RETRO COMPUTER AND CRT. STUB: draws the generic flavoured body until a family agent replaces it.
-//
-// To build this family: redraw `RetroCrtBody` below (see flavour_family_generic.slint for the contract and
-// flavour_family_hardware_synth.slint for a finished example), add apps to src/flavour/retro_crt.rs, and
-// read docs/APP_FLAVOURS.md for this family's concept table. Do not edit any other shared file.
+// FAMILY 4: RETRO COMPUTER AND CRT. Six apps, six machines (see src/flavour/retro_crt.rs):
+//   Lichen (orca)  green phosphor terminal round the glyph grid   (OrcaBody, this file)
+//   Furrow (ledger) a green ledger sheet with the pattern as entries (LedgerBody, this file)
+//   Norns, Files, MIDI Learn, Cards have their own panels (flavour_retro_crt_*.slint).
+// A Rove-based app reaches this body through FlavourScreen; `f.bevel` (71..76) says which machine it is.
 import { Flavour, RoveState } from "flavour.slint";
+import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { FlavourPads, FlavourHintRow } from "flavour_kit.slint";
 import { GenericBody } from "flavour_family_generic.slint";
+import { CrtGlass, CrtBezel, CrtBar, CrtFrame, CrtLamp } from "flavour_retro_crt_kit.slint";
 
+// ------------------------------------------------------------------ Lichen: the glyph terminal
+component OrcaBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <bool> running: root.s.tag-right == "RUNNING";
+    FlavourBackdrop { f: root.f; width: 100%; height: 100%; }
+    // prompt line
+    Text { x: 16px; y: 2px; width: 380px; height: 28px; text: "> " + root.s.title + "_"; color: root.f.accent; font-family: root.f.display-font; font-size: 28px; vertical-alignment: center; overflow: elide; }
+    Text { x: 190px; y: 2px; width: 400px; height: 28px; text: root.s.kicker; color: root.f.dim; font-family: root.f.label-font; font-size: 18px; letter-spacing: 2px; vertical-alignment: center; overflow: elide; }
+    // the glass
+    bezel := CrtBezel { x: 12px; y: 32px; width: 586px; height: root.height - 32px - 34px; plastic: #1a201b; glass: #020905; rim: 8px;
+        Image { x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; source: root.s.screen; image-fit: contain; image-rendering: pixelated; visible: root.s.screen-shown; }
+        CrtGlass { x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; lines: 0.16; vignette: 0.5; }
+    }
+    // the side panel: run state, pads, four gauges
+    CrtFrame { x: 610px; y: 38px; width: root.width - 610px - 12px; height: root.height - 38px - 40px; title: "STATE"; line: root.f.edge; ink: root.f.ink; back: root.f.panel; font: root.f.label-font;
+        Rectangle { x: 14px; y: 14px; width: parent.width - 90px; height: 22px;
+            CrtLamp { x: 0px; y: 5px; on: root.running; tone: root.f.accent; off: root.f.edge; }
+            Text { x: 20px; width: parent.width - 20px; height: 100%; text: root.s.tag-right; color: root.running ? root.f.accent : root.f.dim; font-family: root.f.label-font; font-size: 20px; vertical-alignment: center; }
+        }
+        Text { x: 14px; y: 62px; width: parent.width - 28px; height: 36px; text: root.s.tag-left; color: root.f.ink; font-family: root.f.label-font; font-size: 17px; wrap: word-wrap; overflow: elide; }
+        Rectangle { x: parent.width - 66px; y: 12px; width: 56px; height: 52px; border-radius: 3px; background: #000000; border-width: 1px; border-color: root.f.edge;
+            FlavourPads { x: 4px; y: 2px; f: root.f; pads: root.s.pads; off: root.f.edge.with-alpha(0.7); } }
+        for label[i] in root.s.dial-labels : CrtBar {
+            x: 8px; y: 102px + i * 46px; width: parent.width - 16px;
+            label: label; value: i < root.s.dial-values.length ? root.s.dial-values[i] : ""; norm: i < root.s.dial-norms.length ? root.s.dial-norms[i] : 0;
+            lit: i < root.s.dial-focus.length && root.s.dial-focus[i] == 2; ink: root.f.ink; dim: root.f.edge.with-alpha(0.5); accent: root.f.accent; font: root.f.label-font;
+            edited(d) => { root.dial-edited(i, d); }
+            held => { root.dial-held(i); }
+        }
+    }
+    FlavourHintRow { x: 12px; y: root.height - 28px; width: root.width - 24px; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}
+
+// ------------------------------------------------------------------ Furrow: the ledger sheet
+component LedgerSlide inherits Rectangle {
+    in property <float> norm;
+    in property <string> label;
+    in property <string> value;
+    in property <bool> lit: false;
+    in property <Flavour> f;
+    callback edited(int);
+    callback held();
+    property <float> n: Math.max(0, Math.min(1, root.norm));
+    height: 68px;
+    background: root.lit ? root.f.accent.with-alpha(0.30) : transparent;
+    Text { x: 6px; y: 0px; width: parent.width - 12px; height: 20px; text: root.label; color: root.f.panel-ink; font-family: root.f.label-font; font-size: 16px; font-weight: 600; letter-spacing: 1.5px; vertical-alignment: center; overflow: elide; }
+    Text { x: 6px; y: 19px; width: parent.width - 12px; height: 18px; text: root.value; color: root.f.panel-ink; font-family: root.f.mono-font; font-size: 14px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+    Rectangle { x: 6px; y: 51px; width: parent.width - 12px; height: 3px; background: root.f.panel-ink.with-alpha(0.55); }
+    for t in 11 : Rectangle { x: 6px + t * (parent.width - 12px) / 10 - (t == 10 ? 1px : 0px); y: 46px; width: 1px; height: 12px; background: root.f.panel-ink.with-alpha(0.45); }
+    Rectangle { x: 6px + root.n * (parent.width - 12px) - 7px; y: 43px; width: 14px; height: 18px; border-radius: 2px; background: root.f.panel-ink; border-width: 1px; border-color: #000000aa;
+        Rectangle { x: 6px; y: 3px; width: 2px; height: 12px; background: root.lit ? root.f.accent : root.f.panel; } }
+    TouchArea {
+        property <length> last-y; property <length> last-x; property <bool> dragged: false;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; hold.running = true; }
+            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { hold.running = false; }
+        }
+        hold := Timer { interval: 600ms; running: false; triggered => { self.running = false; if !parent.dragged { root.held(); } } }
+        moved => {
+            if self.pressed && (Math.abs(self.last-y - self.mouse-y) >= 6px || Math.abs(self.mouse-x - self.last-x) >= 6px) {
+                self.dragged = true; hold.running = false;
+                root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 6px));
+                self.last-y = self.mouse-y; self.last-x = self.mouse-x;
+            }
+        }
+    }
+}
+
+component LedgerBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <length> px0: 100px;
+    property <length> pw: 590px;
+    property <length> ph: root.pw * root.s.picture-height / 760;
+    property <length> py: 62px;
+    property <length> lane: root.ph * (root.s.picture-height - 8) / root.s.picture-height / 8;
+    background: root.f.bg;
+    // baize
+    for i in 40 : Rectangle { x: mod(i * 97, 800) * 1px; y: mod(i * 53, 360) * 1px; width: 3px; height: 1px; background: #ffffff10; }
+    // the sheet
+    Rectangle { x: 10px; y: 4px; width: root.width - 20px; height: root.height - 4px - 36px; border-radius: 4px; background: root.f.panel; border-width: 1px; border-color: #00000088; clip: true;
+        for j in 24 : Rectangle { y: 12px + j * 18px; height: 1px; width: 100%; background: #3f8f78.with-alpha(0.2); }
+        Rectangle { x: 84px; width: 1px; height: 100%; background: #b43a2c.with-alpha(0.75); }
+        Rectangle { x: 87px; width: 1px; height: 100%; background: #b43a2c.with-alpha(0.75); }
+        Rectangle { y: 0px; height: 1px; width: 100%; background: #ffffffaa; }
+    }
+    // heading
+    Text { x: 96px; y: 10px; width: 420px; height: 30px; text: root.s.title; color: root.f.panel-ink; font-family: root.f.display-font; font-size: 28px; vertical-alignment: center; overflow: elide; }
+    Text { x: 98px; y: 38px; width: 300px; height: 14px; text: root.s.kicker + "  \u{B7}  " + root.s.tag-left; color: root.f.panel-dim; font-family: root.f.label-font; font-size: 13px; font-weight: 600; letter-spacing: 2px; overflow: elide; }
+    Rectangle { x: root.width - 24px - 168px; y: 12px; width: 168px; height: 30px; border-width: 2px; border-color: #8f2f22; border-radius: 3px;
+        Text { width: 100%; height: 100%; text: root.s.tag-right; color: #8f2f22; font-family: root.f.label-font; font-size: 17px; font-weight: 600; letter-spacing: 2px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; } }
+    // lane labels in the margin, the active track in inverse video
+    for c[i] in root.s.leds : Rectangle {
+        property <bool> act: i == root.s.led-active;
+        property <bool> muted: c == #555555;
+        x: 20px; y: root.py + 4 * root.ph / root.s.picture-height + i * root.lane + 1px; width: 58px; height: root.lane - 2px;
+        background: self.act ? root.f.panel-ink : transparent; border-radius: 2px;
+        Text { width: 100%; height: 100%; text: "T" + (i + 1); color: parent.act ? root.f.panel : root.f.panel-ink.with-alpha(parent.muted ? 0.4 : 1); font-family: root.f.mono-font; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        if self.muted : Rectangle { x: 14px; y: parent.height / 2; width: parent.width - 28px; height: 1px; background: root.f.panel-ink.with-alpha(0.6); }
+    }
+    // the pattern: entries as blocks, the playing row as a highlighted column
+    Rectangle { x: root.px0; y: root.py; width: root.pw; height: root.ph; clip: true;
+        Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.s.picture-height; commands: root.s.accent-path; fill: root.f.accent.with-alpha(0.55); stroke: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.s.picture-height; commands: root.s.dim-path; stroke: root.f.panel-dim.with-alpha(0.75); stroke-width: 1px; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.s.picture-height; commands: root.s.fill-path; fill: root.f.panel-ink; stroke: transparent; }
+        if root.s.surface : TouchArea { pointer-event(e) => { if e.kind == PointerEventKind.down { root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, true); } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.surface-touched(0, 0, false); } } }
+    }
+    // the side: pad map and the status line
+    Rectangle { x: root.width - 24px - 64px; y: root.py + 2px; width: 64px; height: 60px; border-radius: 4px; background: #0c1f15; border-width: 1px; border-color: #00000099;
+        FlavourPads { x: 8px; y: 6px; f: root.f; pads: root.s.pads; off: #ffffff24; } }
+    Text { x: root.px0 + root.pw + 10px; y: root.py + 72px; width: root.width - (root.px0 + root.pw + 10px) - 24px; height: 120px; text: root.s.footer; color: root.f.panel-dim; font-family: root.f.mono-font; font-size: 11px; wrap: word-wrap; overflow: elide; }
+    // the four controls
+    for label[i] in root.s.dial-labels : LedgerSlide {
+        x: root.px0 - 8px + i * ((root.width - 24px - (root.px0 - 8px)) / 4); y: root.py + root.ph + 10px; width: (root.width - 24px - (root.px0 - 8px)) / 4 - 8px;
+        f: root.f; label: label; value: i < root.s.dial-values.length ? root.s.dial-values[i] : ""; norm: i < root.s.dial-norms.length ? root.s.dial-norms[i] : 0;
+        lit: i < root.s.dial-focus.length && root.s.dial-focus[i] == 2;
+        edited(d) => { root.dial-edited(i, d); }
+        held => { root.dial-held(i); }
+    }
+    FlavourHintRow { x: 18px; y: root.height - 28px; width: root.width - 36px; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}
+
+// ------------------------------------------------------------------ the family body
 export component RetroCrtBody inherits Rectangle {
     in property <Flavour> f;
     in property <RoveState> s;
@@ -16,7 +159,17 @@ export component RetroCrtBody inherits Rectangle {
     callback menu-pressed();
     callback full-pressed();
     callback action-pressed();
-    GenericBody {
+    if root.f.bevel == 71px : OrcaBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel == 76px : LedgerBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel != 71px && root.f.bevel != 76px : GenericBody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }
         dial-held(i) => { root.dial-held(i); }

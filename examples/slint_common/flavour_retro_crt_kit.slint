@@ -1,0 +1,88 @@
+// Kit for the retro computer and CRT family (src/flavour/retro_crt.rs): phosphor, glass, character cells.
+// Static textures only (no per-frame work); the software renderer clips no gradient to a rounded corner, so
+// rounded things are solid colours and gradients sit on plain rectangles.
+import { Flavour } from "flavour.slint";
+
+// Scanlines, a vignette and a glass sheen to lay over a screen. Draw it last, over the picture.
+export component CrtGlass inherits Rectangle {
+    in property <float> lines: 0.22;
+    in property <float> vignette: 0.55;
+    for n in 150 : Rectangle { y: n * 3px; height: 1px; width: 100%; visible: n * 3px < parent.height; background: #000000.with-alpha(root.lines); }
+    Rectangle { width: 100%; height: 100%; background: @radial-gradient(circle, #00000000 0%, #00000000 62%, #000000.with-alpha(root.vignette) 100%); }
+    Rectangle { x: 0px; y: 0px; width: 100%; height: 38%; background: @linear-gradient(170deg, #ffffff14 0%, #ffffff00 70%); }
+}
+
+// A plastic monitor bezel round a recessed glass: the inner rectangle is where the picture goes.
+export component CrtBezel inherits Rectangle {
+    in property <color> plastic: #1b1f1c;
+    in property <color> glass: #020905;
+    in property <length> rim: 9px;
+    background: root.plastic; border-radius: 12px; border-width: 1px; border-color: #00000099;
+    Rectangle { y: 0px; x: 6px; height: 1px; width: parent.width - 12px; background: #ffffff30; }
+    Rectangle { x: root.rim; y: root.rim; width: parent.width - 2 * root.rim; height: parent.height - 2 * root.rim; border-radius: 8px; background: #000000; border-width: 2px; border-color: #00000088; }
+    Rectangle { x: root.rim + 3px; y: root.rim + 3px; width: parent.width - 2 * root.rim - 6px; height: parent.height - 2 * root.rim - 6px; border-radius: 5px; background: root.glass; }
+}
+
+// A bar made of ten character cells, as a terminal would draw a gauge, that is also a control: drag to change,
+// hold to open the mod sheet (same behaviour as every flavoured dial).
+export component CrtBar inherits Rectangle {
+    in property <float> norm;
+    in property <string> label;
+    in property <string> value;
+    in property <bool> lit: false;
+    in property <color> ink: #a8f5b0;
+    in property <color> dim: #1f5a2c;
+    in property <color> accent: #38ff7a;
+    in property <string> font: "VT323";
+    in property <int> cells: 12;
+    callback edited(int);
+    callback held();
+    property <float> n: Math.max(0, Math.min(1, root.norm));
+    height: 44px;
+    background: root.lit ? root.accent.with-alpha(0.14) : transparent;
+    Text { x: 6px; y: 0px; width: parent.width - 80px; height: 22px; text: (root.lit ? "> " : "  ") + root.label; color: root.lit ? root.accent : root.ink; font-family: root.font; font-size: 19px; vertical-alignment: center; overflow: elide; }
+    Text { x: parent.width - 78px; y: 0px; width: 72px; height: 22px; text: root.value; color: root.lit ? root.accent : root.ink; font-family: root.font; font-size: 19px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+    for i in root.cells : Rectangle {
+        x: 8px + i * ((parent.width - 16px) / root.cells); y: 25px; width: (parent.width - 16px) / root.cells - 2px; height: 12px;
+        background: i < round(root.n * root.cells) ? (root.lit ? root.accent : root.ink) : root.dim;
+    }
+    TouchArea {
+        property <length> last-y; property <length> last-x; property <bool> dragged: false;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; hold.running = true; }
+            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { hold.running = false; }
+        }
+        hold := Timer { interval: 600ms; running: false; triggered => { self.running = false; if !parent.dragged { root.held(); } } }
+        moved => {
+            if self.pressed && (Math.abs(self.last-y - self.mouse-y) >= 6px || Math.abs(self.mouse-x - self.last-x) >= 6px) {
+                self.dragged = true; hold.running = false;
+                root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 6px));
+                self.last-y = self.mouse-y; self.last-x = self.mouse-x;
+            }
+        }
+    }
+}
+
+// A double-line terminal frame with a title cut into the top edge.
+export component CrtFrame inherits Rectangle {
+    in property <string> title;
+    in property <color> line: #2e6b38;
+    in property <color> ink: #a8f5b0;
+    in property <color> back: #07180e;
+    in property <string> font: "VT323";
+    background: root.back;
+    border-width: 1px; border-color: root.line;
+    Rectangle { x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px; border-width: 1px; border-color: root.line; }
+    Rectangle { x: 14px; y: -1px; width: tt.preferred-width + 14px; height: 14px; background: root.back;
+        tt := Text { x: 7px; width: parent.width - 14px; height: 14px; text: root.title; color: root.ink; font-family: root.font; font-size: 17px; vertical-alignment: center; } }
+}
+
+// A lamp pill: a small lit disc and its word.
+export component CrtLamp inherits Rectangle {
+    in property <bool> on: false;
+    in property <color> tone: #38ff7a;
+    in property <color> off: #1f5a2c;
+    width: 12px; height: 12px;
+    Rectangle { border-radius: self.width / 2; background: root.on ? root.tone : root.off; border-width: 1px; border-color: #00000099; }
+    if root.on : Rectangle { x: -3px; y: -3px; width: parent.width + 6px; height: parent.height + 6px; border-radius: self.width / 2; background: root.tone.with-alpha(0.22); }
+}

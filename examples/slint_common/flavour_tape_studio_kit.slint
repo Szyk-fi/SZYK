@@ -1,0 +1,160 @@
+// Kit for the tape and analog studio family (src/flavour/tape_studio.rs): the parts its eight apps share.
+// Everything is drawn from solid shapes and Paths (the software renderer clips no gradients to rounded
+// corners), light from the top left, and every moving part is bound to real state by its caller.
+import { Flavour } from "flavour.slint";
+import { FlavourDisc } from "flavour_dials.slint";
+
+// A slotted brass screw.
+export component TapeScrew inherits Rectangle {
+    in property <color> metal: #b59a5c;
+    width: 11px; height: 11px; border-radius: 5.5px; border-width: 1px; border-color: #00000088; background: root.metal;
+    Rectangle { x: 1.5px; y: 4.8px; width: 8px; height: 1.4px; background: #2a2218; }
+    Rectangle { x: 4.8px; y: 1.5px; width: 1.4px; height: 8px; background: #2a2218; }
+    Rectangle { x: 1.5px; y: 1.5px; width: 3px; height: 1px; background: #ffffff66; }
+}
+
+// Fine horizontal hairlines, as on brushed metal. Draw over a flat or gradient plate.
+export component TapeBrushed inherits Rectangle {
+    in property <color> light: #ffffff;
+    in property <color> shade: #000000;
+    for i in 70 : Rectangle {
+        y: i * parent.height / 70; width: 100%; height: 1px;
+        background: (mod(i, 2) == 0 ? root.light : root.shade).with-alpha(0.02 + 0.06 * mod(i * 37, 11) / 11);
+    }
+}
+
+// Leather or canvas grain: a fixed scatter of dim specks. Static, so renders are reproducible.
+export component TapeGrain inherits Rectangle {
+    in property <color> speck: #ffffff;
+    in property <float> amount: 0.05;
+    for i in 150 : Rectangle {
+        x: mod(i * 211, 997) / 997 * parent.width; y: mod(i * 337, 983) / 983 * parent.height;
+        width: mod(i, 3) == 0 ? 3px : 2px; height: 2px; background: root.speck.with-alpha(root.amount * (0.4 + 0.6 * mod(i * 13, 7) / 7));
+    }
+}
+
+// Graph paper: a ruled grid, every fifth line heavier.
+export component TapePaper inherits Rectangle {
+    in property <color> paper: #d9cfa6;
+    in property <color> rule: #5a5028;
+    in property <length> cell: 16px;
+    background: root.paper;
+    for i in 60 : Rectangle { x: i * root.cell; width: 1px; height: 100%; visible: i * root.cell < parent.width; background: root.rule.with-alpha(mod(i, 5) == 0 ? 0.30 : 0.13); }
+    for j in 40 : Rectangle { y: j * root.cell; height: 1px; width: 100%; visible: j * root.cell < parent.height; background: root.rule.with-alpha(mod(j, 5) == 0 ? 0.30 : 0.13); }
+}
+
+// A VU meter: a backlit cream face, an engraved scale with a red zone, a needle on the real level.
+export component TapeVu inherits Rectangle {
+    in property <float> level;
+    in property <string> legend: "VU";
+    in property <color> face-top: #f9edc4;
+    in property <color> face-bottom: #e6c97f;
+    in property <color> ink: #3a2e18;
+    in property <color> needle: #c0361f;
+    property <float> l: Math.max(0, Math.min(1, root.level));
+    border-radius: 6px; background: #0c0d0f; border-width: 2px; border-color: #3a3e44;
+    Rectangle {
+        x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px; border-radius: 3px; clip: true;
+        background: @linear-gradient(180deg, root.face-top 0%, root.face-bottom 100%);
+        Rectangle {
+            x: 0px; y: 0px; width: 100%; height: 100%;
+            Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 60;
+                commands: "M 3.33 45.33 A 66 66 0 0 1 96.67 45.33"; stroke: root.ink.with-alpha(0.8); stroke-width: 1.2px; fill: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 60;
+                commands: "M 70.40 29.23 A 66 66 0 0 1 96.67 45.33"; stroke: #c8402c; stroke-width: 3px; fill: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 60;
+                commands: "M 9.69 51.69 L 2.62 44.62 M 16.50 45.89 L 10.62 37.80 M 24.12 41.21 L 19.58 32.30 M 32.39 37.79 L 29.30 28.28 M 41.08 35.70 L 39.52 25.82 M 50.00 35.00 L 50.00 25.00 M 58.92 35.70 L 60.48 25.82 M 67.61 37.79 L 70.70 28.28 M 75.88 41.21 L 80.42 32.30 M 83.50 45.89 L 89.38 37.80 M 90.31 51.69 L 97.38 44.62";
+                stroke: root.ink.with-alpha(0.85); stroke-width: 1.1px; fill: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 60;
+                commands: "M 10.38 45.62 L 6.49 41.05 M 18.13 39.99 L 14.99 34.87 M 26.66 35.64 L 24.36 30.10 M 35.76 32.69 L 34.36 26.85 M 45.21 31.19 L 44.74 25.21 M 54.79 31.19 L 55.26 25.21 M 64.24 32.69 L 65.64 26.85 M 73.34 35.64 L 75.64 30.10 M 81.87 39.99 L 85.01 34.87 M 89.62 45.62 L 93.51 41.05";
+                stroke: root.ink.with-alpha(0.5); stroke-width: 0.8px; fill: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 60;
+                property <angle> a: 225deg + 90deg * root.l;
+                commands: "M 50 92 L " + (50 + 62 * Math.cos(self.a)) + " " + (92 + 62 * Math.sin(self.a));
+                stroke: root.needle; stroke-width: 1.6px; stroke-line-cap: round; fill: transparent; }
+        }
+        Text { x: 8px; y: parent.height - 15px; text: root.legend; color: root.ink; font-family: "Barlow Condensed"; font-weight: 600; font-size: 11px; letter-spacing: 1.5px; }
+        Rectangle { x: parent.width / 2 - 16px; y: parent.height - 10px; width: 32px; height: 10px; background: #1b1b1d; border-radius: 3px; }
+    }
+}
+
+// A tape reel: three-cutout flange turning with `phase`, a tape pack of `pack` (0..1) round the hub.
+export component TapeReel inherits Rectangle {
+    in property <float> phase;
+    in property <float> pack: 0.5;
+    in property <color> flange: #b9b6ae;
+    in property <color> flange-hi: #dcd9d0;
+    in property <color> tape: #4a2f1e;
+    in property <color> lamp: #ff8a3d;
+    in property <bool> lit: false;
+    property <length> px: root.width / 100;
+    property <angle> turn: 360deg * root.phase;
+    width: 160px; height: 160px;
+    // the well it sits in
+    Rectangle { x: 0px; y: 0px; width: 100%; height: 100%; border-radius: self.width / 2; background: #0b0907; }
+    // tape pack: the more tape, the wider the dark disc
+    Rectangle {
+        property <length> d: (38 + 46 * Math.max(0, Math.min(1, root.pack))) * root.px;
+        x: (parent.width - self.d) / 2; y: (parent.height - self.d) / 2; width: self.d; height: self.d; border-radius: self.d / 2;
+        background: root.tape; border-width: 1px; border-color: #00000088;
+    }
+    Rectangle {
+        property <length> d: (38 + 46 * Math.max(0, Math.min(1, root.pack))) * root.px - 10px;
+        x: (parent.width - self.d) / 2; y: (parent.height - self.d) / 2; width: self.d; height: self.d; border-radius: self.d / 2;
+        border-width: 1px; border-color: #ffffff18;
+    }
+    // flange: a rim ring and three spokes that turn (the cut-outs let the pack show through)
+    Rectangle { x: 2 * root.px; y: 2 * root.px; width: 96 * root.px; height: 96 * root.px; border-radius: 48 * root.px; border-width: 5 * root.px; border-color: root.flange; }
+    Rectangle { x: 6 * root.px; y: 6 * root.px; width: 88 * root.px; height: 88 * root.px; border-radius: 44 * root.px; border-width: 1px; border-color: root.flange-hi.with-alpha(0.55); }
+    for k in 3 : Path {
+        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+        property <angle> a: root.turn + 120deg * k + 30deg;
+        commands: "M 50 50 L " + (50 + 46 * Math.cos(self.a)) + " " + (50 + 46 * Math.sin(self.a));
+        stroke: root.flange; stroke-width: 11 * root.px; stroke-line-cap: butt; fill: transparent;
+    }
+    for k in 3 : Path {
+        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+        property <angle> a: root.turn + 120deg * k + 30deg;
+        commands: "M 50 50 L " + (50 + 46 * Math.cos(self.a)) + " " + (50 + 46 * Math.sin(self.a));
+        stroke: root.flange-hi.with-alpha(0.7); stroke-width: 2 * root.px; stroke-line-cap: butt; fill: transparent;
+    }
+    // hub
+    FlavourDisc { x: 36 * root.px; y: 36 * root.px; width: 28 * root.px; height: 28 * root.px; edge: #6d6a62; centre: #e2dfd6; }
+    Rectangle { x: 44 * root.px; y: 44 * root.px; width: 12 * root.px; height: 12 * root.px; border-radius: 6 * root.px; background: root.lit ? root.lamp : #2a2824; border-width: 1px; border-color: #00000099; }
+}
+
+// A masking-tape label strip: tape-coloured paper with a ragged-free edge and ink on it.
+export component TapeStrip inherits Rectangle {
+    in property <string> text;
+    in property <color> paper: #e9ddb4;
+    in property <color> ink: #2b241b;
+    in property <string> font: "Space Mono";
+    in property <length> size: 12px;
+    in property <TextHorizontalAlignment> halign: center;
+    background: root.paper; border-radius: 1px;
+    Rectangle { y: 0px; height: 1px; width: 100%; background: #ffffff66; }
+    Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: #00000033; }
+    Text { x: 6px; width: parent.width - 12px; height: parent.height; text: root.text; color: root.ink; font-family: root.font; font-size: root.size; font-weight: 700; horizontal-alignment: root.halign; vertical-alignment: center; overflow: elide; }
+}
+
+// A mechanical counter window: recessed black with cream digits.
+export component TapeCounter inherits Rectangle {
+    in property <string> text: "000";
+    in property <color> ink: #f2ead0;
+    in property <string> font: "Space Mono";
+    in property <length> size: 20px;
+    background: #0b0a09; border-radius: 3px; border-width: 1px; border-color: #00000099;
+    Rectangle { y: 0px; height: parent.height / 2; width: 100%; background: #ffffff0c; }
+    Rectangle { y: parent.height / 2; height: 1px; width: 100%; background: #00000088; }
+    Text { width: 100%; height: 100%; text: root.text; color: root.ink; font-family: root.font; font-size: root.size; font-weight: 700; letter-spacing: 2px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+}
+
+// A lamp: a dim lens, a lit lens with a halo.
+export component TapeLamp inherits Rectangle {
+    in property <color> tone: #ff8a3d;
+    in property <bool> on: false;
+    width: 12px; height: 12px;
+    if root.on : Rectangle { x: -4px; y: -4px; width: parent.width + 8px; height: parent.height + 8px; border-radius: self.width / 2; background: root.tone.with-alpha(0.25); }
+    Rectangle { border-radius: self.width / 2; background: root.on ? root.tone : root.tone.darker(2.5).with-alpha(0.55); border-width: 1px; border-color: #00000099; }
+    Rectangle { x: 2.5px; y: 2px; width: 3px; height: 2px; border-radius: 1px; background: #ffffff66; }
+}

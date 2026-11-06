@@ -1,0 +1,153 @@
+// TapeList: the full-width paged row list of the tape family, same contract as ParamListColumn (wide), dressed
+// per app: Projects as manila folders on a shelf, Now Playing as record-sleeve cards with a vinyl disc that
+// glows where a source is sounding, every other tape app as typed index cards. Taps, drags, slider scrubbing and
+// the page strip behave exactly as the original list.
+import { Flavour } from "flavour.slint";
+import { FlavourDisc } from "flavour_dials.slint";
+import { TapeStrip, TapeGrain, TapeScrew } from "flavour_tape_studio_kit.slint";
+
+export component TapeList inherits Rectangle {
+    in property <Flavour> f;
+    in property <string> app;
+    in property <[string]> row-names: [];
+    in property <[string]> row-values: [];
+    in property <[bool]> row-is-group: [];
+    in property <[float]> row-levels: [];
+    in property <[int]> row-kinds: [];
+    in property <[int]> row-counts: [];
+    in-out property <bool> touching: false;
+    in property <int> selected-row: 0;
+    in property <int> total: 0;
+    in property <int> top: 0;
+    in property <int> window-rows: 0;
+    callback row-picked(int);
+    callback row-adjusted(int, int);
+    callback row-slid(int, float);
+    callback page-picked(int);
+    property <int> skin: root.app == "Projects" ? 1 : root.app == "Now Playing" ? 2 : 0;
+    property <int> pages: root.window-rows > 0 ? max(1, ceil(root.total / root.window-rows)) : 1;
+    property <int> page: root.window-rows > 0 ? floor(root.top / root.window-rows) : 0;
+    background: root.f.bg;
+    TapeGrain { width: 100%; height: 100%; speck: #ffffff; amount: root.skin == 2 ? 0.03 : 0.06; }
+    // a shelf edge under the Projects rows, a baize stripe for the others
+    if root.skin == 1 : Rectangle { y: parent.height - 6px; height: 6px; width: 100%; background: #00000066; }
+
+    VerticalLayout {
+        padding-left: 18px; padding-right: 18px; padding-top: 6px; spacing: 1px; alignment: start;
+        // the pages as index tabs; a drag along them scrubs
+        Rectangle {
+            height: 34px;
+            HorizontalLayout {
+                spacing: 4px; alignment: start;
+                for n in root.pages : Rectangle {
+                    width: 48px; height: 30px; y: 4px;
+                    background: n == root.page ? (root.skin == 2 ? root.f.accent : root.f.panel) : root.f.panel.with-alpha(0.18);
+                    border-radius: 3px;
+                    Text { width: 100%; height: 100%; text: "" + (n + 1); color: n == root.page ? (root.skin == 2 ? root.f.bg : root.f.panel-ink) : root.f.dim; font-family: root.f.mono-font; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+            Text { x: parent.width - 220px; width: 220px; height: 100%; text: root.pages > 1 ? "PAGE " + (root.page + 1) + " / " + root.pages : ""; color: root.f.dim; font-family: root.f.label-font; font-size: 14px; letter-spacing: 2px; horizontal-alignment: right; vertical-alignment: center; }
+            TouchArea {
+                property <int> last: -1;
+                function page-at() -> int { return max(0, min(root.pages - 1, floor(self.mouse-x / self.width * root.pages))); }
+                pointer-event(e) => { if e.kind == PointerEventKind.down { self.last = -1; } }
+                moved => { if self.pressed && self.page-at() != self.last { self.last = self.page-at(); root.page-picked(self.last); } }
+                clicked => { root.page-picked(self.page-at()); }
+            }
+        }
+        for name[i] in root.row-names : row := Rectangle {
+            property <bool> selected: i == root.selected-row;
+            property <bool> group: i < root.row-is-group.length && root.row-is-group[i];
+            property <string> value: i < root.row-values.length ? root.row-values[i] : "";
+            property <bool> live: self.kind == 2 && self.level >= 0.5;
+            property <float> level: i < root.row-levels.length ? root.row-levels[i] : -1;
+            property <int> kind: i < root.row-kinds.length ? root.row-kinds[i] : (row.level >= 0 ? 1 : 0);
+            property <int> count: i < root.row-counts.length ? max(root.row-counts[i], 2) : 2;
+            property <float> dv: -1;
+            property <float> shown: row.dv >= 0 ? row.dv : row.level;
+            property <int> lit: round(max(0, min(1, row.shown)) * (row.count - 1));
+            rest := Timer { interval: 450ms; running: false; triggered => { self.running = false; row.dv = -1; } }
+            height: row.group ? 36px : 58px;
+
+            // ---- a group heading: a typed strip of masking tape
+            if row.group : Rectangle {
+                TapeStrip { x: 0px; y: 8px; width: min(parent.width - 36px, 80px + name.character-count * 11px); height: 22px; text: name; halign: left; font: root.f.label-font; size: 14px; paper: root.skin == 2 ? root.f.accent2 : #ead9a8; ink: #231b10; }
+            }
+            // ---- Projects: a manila folder with a staggered index tab
+            if !row.group && root.skin == 1 : Rectangle {
+                y: row.selected ? -3px : 0px;
+                Rectangle { x: 24px + mod(i, 4) * 130px; y: 1px; width: 112px; height: 14px; border-radius: 3px; background: row.selected ? root.f.accent : root.f.panel.darker(0.12); }
+                Rectangle { x: 0px; y: 10px; width: parent.width; height: 46px; border-radius: 4px; background: root.f.panel; border-width: row.selected ? 2px : 1px; border-color: row.selected ? root.f.accent : root.f.edge;
+                    Rectangle { y: 0px; x: 4px; height: 1px; width: parent.width - 8px; background: #ffffffaa; }
+                    Rectangle { x: parent.width - 18px; y: 8px; width: 2px; height: 30px; background: root.f.panel-dim.with-alpha(0.25); }
+                    Text { x: 16px; width: parent.width - 220px; height: 100%; text: name; color: root.f.panel-ink; font-family: root.f.display-font; font-size: 23px; vertical-alignment: center; overflow: elide; }
+                    Rectangle { x: parent.width - 180px; y: 11px; width: 150px; height: 24px; border-width: 2px; border-color: #a8321f; border-radius: 3px;
+                        Text { width: 100%; height: 100%; text: row.value; color: #a8321f; font-family: root.f.label-font; font-size: 17px; font-weight: 600; letter-spacing: 3px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; } }
+                }
+            }
+            // ---- Now Playing: a sleeve with a record
+            if !row.group && root.skin == 2 : Rectangle {
+                Rectangle { y: 2px; height: 54px; border-radius: 5px; background: row.selected ? root.f.panel-hi : root.f.panel; border-width: row.selected ? 2px : 1px; border-color: row.selected ? root.f.accent : root.f.edge;
+                    // the record, peeking out of the sleeve; its label glows while the source sounds
+                    FlavourDisc { x: 8px; y: 5px; width: 42px; height: 42px; edge: #050506; centre: #1b1b20; lift: 0.2; }
+                    Rectangle { x: 14px; y: 11px; width: 30px; height: 30px; border-radius: 15px; border-width: 1px; border-color: #ffffff1c; }
+                    Rectangle { x: 18px; y: 15px; width: 22px; height: 22px; border-radius: 11px; border-width: 1px; border-color: #ffffff14; }
+                    Rectangle { x: 22px; y: 19px; width: 14px; height: 14px; border-radius: 7px; background: row.live ? root.f.accent : root.f.accent.with-alpha(0.35); }
+                    Rectangle { x: 28px; y: 25px; width: 2px; height: 2px; background: #000000; }
+                    Text { x: 62px; width: parent.width - 62px - 200px; height: 100%; text: name; color: row.selected ? root.f.accent : root.f.ink; font-family: root.f.display-font; font-size: 21px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                    Text { x: parent.width - 196px; width: 184px; height: 100%; text: row.value; color: row.live ? root.f.accent : root.f.dim; font-family: root.f.mono-font; font-size: 15px; font-weight: row.live ? 700 : 400; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+                }
+            }
+            // ---- the other tape apps: a typed index card with a red margin
+            if !row.group && root.skin == 0 : Rectangle {
+                x: row.selected ? 6px : 0px;
+                Rectangle { y: 2px; height: 54px; border-radius: 3px; background: row.selected ? root.f.panel-hi : root.f.panel; border-width: 1px; border-color: row.selected ? root.f.accent : root.f.edge;
+                    Rectangle { x: 38px; width: 1px; height: 100%; background: #b43a2c.with-alpha(0.6); }
+                    Rectangle { y: 33px; height: 1px; width: parent.width; background: #3f6f8f.with-alpha(0.25); }
+                    Rectangle { x: 12px; y: 19px; width: 12px; height: 12px; border-radius: 6px; background: root.f.bg; border-width: 1px; border-color: root.f.edge; }
+                    if row.selected : Rectangle { x: 0px; y: 0px; width: 5px; height: 100%; background: root.f.accent; }
+                    Text { x: 50px; width: parent.width - 50px - 200px; height: 100%; text: name; color: root.f.panel-ink; font-family: root.f.display-font; font-size: 22px; vertical-alignment: center; overflow: elide; }
+                    Text { x: parent.width - 196px; width: 184px; height: 100%; text: row.value; color: root.f.panel-ink; font-family: root.f.mono-font; font-size: 15px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+                }
+            }
+            // ---- the value's scale: a slider, a switch, a pick, or a dim track
+            if !row.group && row.kind != 0 : Rectangle {
+                x: root.skin == 2 ? 62px : 50px; y: 49px; width: parent.width - (root.skin == 2 ? 82px : 70px); height: 4px;
+                if row.kind == 1 : Rectangle { width: 100%; height: 4px; border-radius: 2px; background: (root.skin == 2 ? root.f.ink : root.f.panel-ink).with-alpha(0.18); }
+                if row.kind == 1 : Rectangle { width: parent.width * max(0, min(1, row.shown)); height: 4px; border-radius: 2px; background: row.selected ? root.f.accent : (root.skin == 2 ? root.f.dim : root.f.panel-dim); }
+                if row.kind == 1 && (row.selected || row.dv >= 0) : Rectangle { x: parent.width * max(0, min(1, row.shown)) - 6px; y: -4px; width: 12px; height: 12px; border-radius: 6px; background: root.f.accent; border-width: 1px; border-color: #00000088; }
+                if row.kind == 2 || (row.kind == 3 && row.count <= 24) : Rectangle {
+                    for seg in row.count : Rectangle { x: seg * (parent.width / row.count); width: parent.width / row.count - 3px; height: 4px; border-radius: 2px;
+                        background: seg == row.lit ? root.f.accent : (root.skin == 2 ? root.f.ink : root.f.panel-ink).with-alpha(0.2); }
+                }
+                if row.kind == 3 && row.count > 24 : Rectangle { x: parent.width * max(0, min(1, row.shown)) - 3px; y: -3px; width: 6px; height: 10px; border-radius: 3px; background: root.f.accent; }
+            }
+
+            TouchArea {
+                property <length> last-y; property <length> last-x; property <bool> dragged: false; property <bool> armed: false;
+                property <length> start-x; property <float> v0: 0;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.touching = false; if self.dragged && row.kind == 1 { rest.running = true; } }
+                    if e.kind == PointerEventKind.down { root.touching = true; self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; self.armed = row.selected; self.start-x = self.mouse-x; self.v0 = row.level; rest.running = false; }
+                }
+                moved => {
+                    if row.kind == 1 && !row.group {
+                        if self.pressed && self.armed && (self.dragged || Math.abs(self.mouse-x - self.start-x) >= 3px) {
+                            self.dragged = true;
+                            row.dv = max(0.0, min(1.0, self.v0 + (self.mouse-x - self.start-x) / (self.width - 52px)));
+                            root.row-slid(i, row.dv);
+                        }
+                    } else if self.pressed && !row.group && Math.abs(self.mouse-x - self.last-x) >= 10px {
+                        self.dragged = true; root.row-adjusted(i, round((self.mouse-x - self.last-x) / 10px)); self.last-x = self.mouse-x;
+                    }
+                }
+                clicked => {
+                    if !self.dragged {
+                        if row.kind == 1 && !row.group && self.armed { row.dv = max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px))); rest.running = true; root.row-slid(i, row.dv); }
+                        else { root.row-picked(i); }
+                    }
+                }
+            }
+        }
+    }
+}

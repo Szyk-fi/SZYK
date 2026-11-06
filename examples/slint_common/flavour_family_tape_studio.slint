@@ -1,11 +1,189 @@
-// FAMILY 3: TAPE AND ANALOG STUDIO. STUB: draws the generic flavoured body until a family agent replaces it.
-//
-// To build this family: redraw `TapeStudioBody` below (see flavour_family_generic.slint for the contract and
-// flavour_family_hardware_synth.slint for a finished example), add apps to src/flavour/tape_studio.rs, and
-// read docs/APP_FLAVOURS.md for this family's concept table. Do not edit any other shared file.
+// FAMILY 3: TAPE AND ANALOG STUDIO. Eight apps, eight machines (see src/flavour/tape_studio.rs):
+//   Looper  a reel-to-reel deck (this file, LooperBody)     Field    a canvas field recorder (FieldBody)
+//   Studio, Master, Memories, Radio, Now Playing, Projects  have their own panels (flavour_tape_studio_*.slint)
+// A Rove-based app reaches this body through FlavourScreen; `f.bevel` (61..68) says which machine it is.
 import { Flavour, RoveState } from "flavour.slint";
+import { FlavourDial } from "flavour_dials.slint";
+import { FlavourLevel, FlavourPads, FlavourHintRow } from "flavour_kit.slint";
 import { GenericBody } from "flavour_family_generic.slint";
+import { TapeScrew, TapeBrushed, TapeGrain, TapePaper, TapeVu, TapeReel, TapeStrip, TapeCounter, TapeLamp } from "flavour_tape_studio_kit.slint";
 
+// ------------------------------------------------------------------ Field: canvas, graph paper, VU
+component FieldBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <bool> rec: root.s.tag-right == "\u{25CF} REC";
+    background: root.f.bg;
+    TapeGrain { width: 100%; height: 100%; speck: #ffffff; amount: 0.07; }
+    // canvas seam: a stitched line under the header
+    for i in 38 : Rectangle { x: 18px + i * 20px; y: 55px; width: 11px; height: 1px; background: root.f.dim.with-alpha(0.45); }
+
+    // header: what it is, what it is doing, the take counter and the record lamp
+    Text { x: 20px; y: 6px; width: 330px; height: 16px; text: root.s.kicker; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; letter-spacing: 3px; font-weight: 700; overflow: elide; }
+    Text { x: 20px; y: 20px; width: 330px; height: 32px; text: root.s.title; color: root.f.ink; font-family: root.f.display-font; font-weight: 600; font-size: 30px; letter-spacing: 1px; overflow: elide; vertical-alignment: center; }
+    TapeCounter { x: root.width - 18px - 112px - 80px - 54px; y: 10px; width: 112px; height: 34px; text: root.s.tag-left; font: root.f.mono-font; size: 17px; }
+    Rectangle { x: root.width - 18px - 80px - 54px + 12px; y: 10px; width: 80px; height: 34px;
+        TapeLamp { x: 0px; y: 11px; tone: root.f.accent; on: root.rec; }
+        Text { x: 20px; width: parent.width - 20px; height: 100%; text: root.rec ? "REC" : root.s.tag-right; color: root.rec ? root.f.accent : root.f.dim; font-family: root.f.label-font; font-size: 15px; font-weight: 700; letter-spacing: 2px; vertical-alignment: center; }
+    }
+    FlavourPads { x: root.width - 18px - 48px; y: 4px; f: root.f; pads: root.s.pads; off: #ffffff1e; }
+
+    // the notebook: graph paper, a spiral binding, the take drawn in ink
+    Rectangle { x: 18px; y: 62px; width: 504px; height: root.height - 62px - 38px; border-radius: 4px; background: #00000066; }
+    notebook := TapePaper {
+        x: 16px; y: 60px; width: 504px; height: root.height - 60px - 38px; paper: root.f.panel; rule: root.f.panel-dim; cell: 16px; clip: true;
+        Rectangle { width: 30px; height: 100%; background: root.f.panel-dim.with-alpha(0.16); }
+        for i in 14 : Rectangle { x: 8px; y: 10px + i * (parent.height - 20px) / 13 - 5px; width: 14px; height: 10px; border-radius: 5px; background: #1a1710; border-width: 1px; border-color: #00000088; }
+        // log sheet: a time ruler, the take, then the settings written out as lines of a field log
+        property <length> iw: self.width - 52px;
+        property <length> ph: self.iw * root.s.picture-height / 760;
+        property <length> top: 44px;
+        Text { x: 40px; y: 10px; width: 200px; height: 18px; text: "TAKE LOG"; color: root.f.panel-ink; font-family: root.f.label-font; font-size: 15px; font-weight: 700; letter-spacing: 3px; }
+        Text { x: parent.width - 212px; y: 10px; width: 200px; height: 18px; text: root.s.tag-left; color: root.f.panel-ink; font-family: root.f.mono-font; font-size: 13px; font-weight: 700; horizontal-alignment: right; }
+        for t in 11 : Rectangle { x: 38px + t * (parent.iw / 10) - (t == 10 ? 1px : 0px); y: parent.top - 10px; width: 1px; height: mod(t, 5) == 0 ? 10px : 6px; background: root.f.panel-ink.with-alpha(0.7); }
+        Rectangle { x: 38px; y: parent.top; width: parent.iw; height: 1px; background: root.f.panel-ink.with-alpha(0.7); }
+        Rectangle { x: 38px; y: parent.top + 2px; width: parent.iw; height: parent.ph; clip: true;
+            Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.s.picture-height; commands: "M 0 " + (root.s.picture-height / 2) + " L 760 " + (root.s.picture-height / 2); stroke: root.f.panel-dim.with-alpha(0.55); stroke-width: 1px; fill: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.s.picture-height; commands: root.s.fill-path; fill: root.f.panel-ink.with-alpha(0.82); stroke: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.s.picture-height; commands: root.s.trace-path; stroke: root.f.panel-ink; stroke-width: 1.6px; fill: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.s.picture-height; commands: root.s.accent-path; stroke: #d2451f; stroke-width: 3px; fill: transparent; }
+        }
+        Rectangle { x: 38px; y: parent.top + 4px + parent.ph; width: parent.iw; height: 1px; background: root.f.panel-ink.with-alpha(0.7); }
+        for label[i] in root.s.dial-labels : Rectangle {
+            x: 38px; y: parent.top + parent.ph + 16px + i * 22px; width: parent.iw; height: 22px;
+            Text { width: parent.width - 90px; height: 100%; text: label; color: root.f.panel-ink; font-family: root.f.label-font; font-size: 13px; font-weight: 700; letter-spacing: 1.5px; vertical-alignment: center; overflow: elide; }
+            Rectangle { x: parent.width - 140px; y: parent.height - 7px; width: 60px; height: 1px; background: root.f.panel-ink.with-alpha(0.35); }
+            Text { x: parent.width - 80px; width: 80px; height: 100%; text: i < root.s.dial-values.length ? root.s.dial-values[i] : ""; color: root.f.panel-ink; font-family: root.f.mono-font; font-size: 13px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+        }
+        if root.s.surface : TouchArea { pointer-event(e) => { if e.kind == PointerEventKind.down { root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, true); } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.surface-touched(0, 0, false); } } }
+    }
+    Text { x: 24px; y: root.height - 38px + 24px - 4px; text: ""; }
+
+    // right: a VU window, the level in dB, four stepped switches on masking tape
+    property <length> cx: 536px;
+    property <length> cw: root.width - 18px - 536px;
+    Rectangle { x: root.cx; y: 62px; width: root.cw; height: 112px; border-radius: 6px; background: #00000066; }
+    TapeVu { x: root.cx - 2px; y: 60px; width: root.cw; height: 112px; level: root.s.level; legend: "dB  INPUT"; }
+    Text { x: root.cx; y: 176px; width: root.cw; height: 18px; text: root.s.level-text; color: root.f.ink; font-family: root.f.mono-font; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    for label[i] in root.s.dial-labels : cell := Rectangle {
+        property <bool> lit: i < root.s.dial-focus.length && root.s.dial-focus[i] == 2;
+        x: root.cx + mod(i, 2) * (root.cw / 2); y: 200px + floor(i / 2) * 88px; width: root.cw / 2 - 4px; height: 84px;
+        TapeStrip { x: 0px; y: 0px; width: parent.width; height: 16px; text: label; paper: cell.lit ? root.f.accent : #e9ddb4; font: root.f.label-font; size: 11px; ink: #2b241b; }
+        FlavourDial {
+            x: 4px; y: 20px; size: 60px; style: root.f.dial; surface: root.f.bg;
+            norm: i < root.s.dial-norms.length ? root.s.dial-norms[i] : 0; lit: cell.lit;
+            ink: root.f.ink; dim: root.f.dim; accent: root.f.accent; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+            edited(d) => { root.dial-edited(i, d); }
+            held => { root.dial-held(i); }
+        }
+        Text { x: 68px; y: 20px; width: parent.width - 68px; height: 60px; text: i < root.s.dial-values.length ? root.s.dial-values[i] : ""; color: cell.lit ? root.f.accent : root.f.ink; font-family: root.f.mono-font; font-weight: 700; font-size: 17px; vertical-alignment: center; overflow: elide; }
+    }
+    Text { x: root.cx; y: 200px + 2 * 88px - 6px; width: root.cw; height: 14px; text: root.s.footer; color: root.f.dim; font-family: root.f.mono-font; font-size: 11px; overflow: elide; horizontal-alignment: left; }
+
+    FlavourHintRow { x: 18px; y: root.height - 28px; width: root.width - 36px; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}
+
+
+// ------------------------------------------------------------------ Looper: a reel-to-reel deck
+// The two reels turn with the audio level; each carries more tape for every layer laid down; the loop's
+// own take is drawn in the black window under the tape path with its playhead.
+component LooperBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <color> st: root.s.title == "RECORDING" || root.s.title == "CLOSING" ? #ff5a44 : (root.s.title == "OVERDUB" || root.s.title == "MULTIPLY") ? #ffb347 : root.s.title == "PLAYING" ? #62e892 : root.s.title == "WAITING" ? #ffe066 : #b6a98f;
+    property <bool> recording: root.s.title == "RECORDING" || root.s.title == "CLOSING" || root.s.title == "OVERDUB" || root.s.title == "MULTIPLY";
+    property <float> pack: 0.28 + 0.12 * (root.s.led-active + 1);
+    background: root.f.bg;
+    TapeGrain { width: 100%; height: 100%; speck: #ffffff; amount: 0.06; }
+    // the deck plate
+    Rectangle { x: 10px; y: 4px; width: root.width - 20px; height: root.height - 4px - 36px; border-radius: 9px; background: root.f.panel; border-width: 2px; border-color: #00000099; clip: true;
+        TapeBrushed { width: 100%; height: 100%; }
+        Rectangle { y: 0px; height: 1px; width: 100%; background: #ffffffaa; }
+        Rectangle { y: parent.height - 3px; height: 3px; width: 100%; background: #00000030; }
+    }
+    TapeScrew { x: 18px; y: 12px; } TapeScrew { x: root.width - 29px; y: 12px; }
+    TapeScrew { x: 18px; y: root.height - 36px - 14px; } TapeScrew { x: root.width - 29px; y: root.height - 36px - 14px; }
+
+    // header: wordmark and source, the tape counter, the state lamp
+    Text { x: 38px; y: 10px; width: 250px; height: 28px; text: "LOOPER"; color: root.f.panel-ink; font-family: root.f.display-font; font-size: 28px; font-weight: 600; letter-spacing: 6px; vertical-alignment: center; }
+    Text { x: 40px; y: 36px; width: 330px; height: 14px; text: root.s.kicker; color: root.f.panel-dim; font-family: root.f.label-font; font-size: 12px; letter-spacing: 1.5px; font-weight: 600; overflow: elide; }
+    TapeCounter { x: root.width / 2 - 100px; y: 12px; width: 200px; height: 34px; text: root.s.tag-left; font: root.f.mono-font; size: 16px; }
+    Rectangle { x: root.width - 38px - 190px; y: 12px; width: 190px; height: 34px; border-radius: 4px; background: #0b0a09; border-width: 1px; border-color: #00000099;
+        TapeLamp { x: 12px; y: 11px; tone: root.st; on: root.s.title != "EMPTY"; }
+        Text { x: 32px; width: parent.width - 40px; height: 100%; text: root.s.title; color: root.st; font-family: root.f.label-font; font-size: 20px; font-weight: 600; letter-spacing: 3px; vertical-alignment: center; overflow: elide; }
+    }
+
+    // the transport: two reels, the tape path, the head block
+    property <length> rs: 150px;
+    property <length> ry: 58px;
+    property <length> lx: 64px;
+    property <length> rx: root.width - 64px - 150px;
+    Path { width: 100%; height: 100%; viewbox-width: root.width / 1px; viewbox-height: root.height / 1px;
+        commands: "M " + (root.lx / 1px + 75) + " " + (root.ry / 1px + 1) + " L 292 100 L 508 100 L " + (root.rx / 1px + 75) + " " + (root.ry / 1px + 1);
+        stroke: #3b2616; stroke-width: 3px; stroke-line-join: round; fill: transparent; }
+    for gx in [292, 508] : Rectangle { x: gx * 1px - 6px; y: 94px; width: 12px; height: 12px; border-radius: 6px; background: #8d8a82; border-width: 1px; border-color: #000000aa; }
+    // head block: erase, record, play heads behind the tape
+    Rectangle { x: root.width / 2 - 78px; y: 104px; width: 156px; height: 34px; border-radius: 3px; background: #2b2723; border-width: 1px; border-color: #000000bb;
+        for h[i] in 3 : Rectangle { x: 14px + i * 48px; y: 5px; width: 36px; height: 24px; border-radius: 2px; background: i == 1 && root.recording ? root.st.with-alpha(0.9) : #5d5a53; border-width: 1px; border-color: #000000aa;
+            Rectangle { y: 0px; height: 1px; width: 100%; background: #ffffff55; } }
+    }
+    TapeReel { x: root.lx; y: root.ry; width: root.rs; height: root.rs; phase: root.phase; pack: root.pack; lit: root.recording; lamp: root.st; }
+    TapeReel { x: root.rx; y: root.ry; width: root.rs; height: root.rs; phase: root.phase; pack: root.pack; lit: root.recording; lamp: root.st; }
+    // layers: eight lamps between the reels, and the output as a row of LEDs
+    for c[i] in root.s.leds : TapeLamp { x: root.width / 2 - 4 * 28px + i * 28px + 7px; y: 146px; width: 14px; height: 14px; tone: c; on: i <= root.s.led-active; }
+    Text { x: root.width / 2 - 100px; y: 162px; width: 200px; height: 14px; text: "LAYERS"; color: root.f.panel-dim; font-family: root.f.label-font; font-size: 12px; font-weight: 600; letter-spacing: 4px; horizontal-alignment: center; }
+    Rectangle { x: root.width / 2 - 110px; y: 184px; width: 220px; height: 16px; border-radius: 3px; background: #0b0a09; border-width: 1px; border-color: #00000099;
+        for i in 20 : Rectangle { x: 5px + i * 10px; y: 4px; width: 8px; height: 8px; background: i < round(root.s.level * 20) ? (i < 13 ? #62e892 : i < 17 ? #ffb347 : #ff5a44) : #ffffff1e; }
+    }
+    Text { x: root.width / 2 - 140px; y: 184px; width: 24px; height: 16px; text: "OUT"; color: root.f.panel-dim; font-family: root.f.label-font; font-size: 11px; font-weight: 600; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; }
+
+    // the loop's own take in a recessed window
+    Rectangle { x: 30px; y: 214px; width: root.width - 60px; height: 70px; border-radius: 5px; background: #0b0a09; border-width: 2px; border-color: #3a3631; clip: true;
+        Rectangle { y: parent.height / 2; height: 1px; width: 100%; background: #ffffff18; }
+        Rectangle { x: 4px; y: 3px; width: parent.width - 8px; height: parent.height - 6px; clip: true;
+            Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.s.picture-height; commands: root.s.fill-path; fill: root.st.with-alpha(0.85); stroke: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: root.s.picture-height; commands: root.s.accent-path; stroke: #ffffff; stroke-width: 3px; fill: transparent; }
+        }
+        Text { x: 8px; y: 3px; width: 300px; height: 12px; text: root.s.footer; color: #e8dcc0; font-family: root.f.mono-font; font-size: 10px; overflow: elide; }
+        Text { x: parent.width - 308px; y: 3px; width: 300px; height: 12px; text: root.s.tag-right; color: #e8dcc0; font-family: root.f.mono-font; font-size: 10px; horizontal-alignment: right; overflow: elide; }
+        if root.s.surface : TouchArea { pointer-event(e) => { if e.kind == PointerEventKind.down { root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, true); } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.surface-touched(0, 0, false); } } }
+    }
+
+    // the four knobs: small reels that turn as they are set
+    for label[i] in root.s.dial-labels : cell := Rectangle {
+        property <bool> lit: i < root.s.dial-focus.length && root.s.dial-focus[i] == 2;
+        x: 30px + i * (root.width - 60px) / 4; y: 292px; width: (root.width - 60px) / 4 - 6px; height: 58px;
+        border-radius: 5px; background: cell.lit ? root.f.accent.with-alpha(0.22) : #00000014;
+        FlavourDial {
+            x: 4px; y: 4px; size: 50px; style: root.f.dial; surface: root.f.panel;
+            norm: i < root.s.dial-norms.length ? root.s.dial-norms[i] : 0; lit: cell.lit;
+            ink: root.f.panel-ink; dim: root.f.panel-dim; accent: root.f.accent; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+            edited(d) => { root.dial-edited(i, d); }
+            held => { root.dial-held(i); }
+        }
+        Text { x: 60px; y: 8px; width: parent.width - 64px; height: 20px; text: label; color: root.f.panel-ink; font-family: root.f.label-font; font-size: 15px; font-weight: 600; letter-spacing: 1.5px; vertical-alignment: center; overflow: elide; }
+        Text { x: 60px; y: 28px; width: parent.width - 64px; height: 22px; text: i < root.s.dial-values.length ? root.s.dial-values[i] : ""; color: root.f.panel-ink; font-family: root.f.mono-font; font-size: 15px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+    }
+    FlavourHintRow { x: 18px; y: root.height - 28px; width: root.width - 36px; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}
+
+// ------------------------------------------------------------------ the family body
 export component TapeStudioBody inherits Rectangle {
     in property <Flavour> f;
     in property <RoveState> s;
@@ -16,7 +194,17 @@ export component TapeStudioBody inherits Rectangle {
     callback menu-pressed();
     callback full-pressed();
     callback action-pressed();
-    GenericBody {
+    if root.f.bevel == 61px : LooperBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel == 67px : FieldBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel != 67px && root.f.bevel != 61px : GenericBody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }
         dial-held(i) => { root.dial-held(i); }
