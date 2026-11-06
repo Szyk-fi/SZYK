@@ -206,14 +206,14 @@ or a big meter pair as hero, transport legends below. Dials: tape reel and Bakel
 
 | id | Name | Concept |
 |---|---|---|
-| looper | Looper | Reel-to-reel loop with the tape path as hero; reel dials; loop length as tape on the reel |
-| studio | Studio | Multitrack deck: eight track strips with record lamps and a tape counter; VU pair |
-| master | Master | Mastering desk in brass: two large VU needles and a loudness readout; Bakelite |
-| memories | Memories | Diary and ledger paper by day: a calendar page hero, serif type; minimal |
-| radio | Radio | Valve-radio tuner glass with a sweeping needle and station lamps; Bakelite |
-| now_playing | Now Playing | Record-sleeve and cassette hero with a spinning reel; reel |
-| field | Field | Khaki canvas notebook: waveform on graph paper; stepped |
-| projects | Projects | Manila folders and index tabs with stamped dates; minimal |
+| looper | Looper | Reel-to-reel deck: brushed plate, two reels whose tape pack grows with the layers, layer lamps, 20-LED output meter, reel dials; Rove screen (graph 33), the take drawn in a recessed window |
+| studio | Studio | Console keycaps: the real clip launcher and every control kept, re-drawn with keycap edges and Barlow engraving on charcoal (TapeDawPanel) |
+| master | Master | Brass mastering console: the real scene in a recessed well, segmented PEAK and LOUD meters with dB readouts (TapeCollectionPanel) |
+| memories | Memories | Polaroid on the table with film perforations: the real archive scene as the photo, serif caption and state pill (TapeCollectionPanel) |
+| radio | Radio | Warm glass dial window with a tick scale, signal needle and level meter (TapeCollectionPanel) |
+| now_playing | Now Playing | Record-sleeve rows with a vinyl disc that glows where a source sounds (TapeList; Rust supplies slint_row_shapes) |
+| field | Field | Khaki canvas notebook: backlit VU, graph-paper take log with the waveform, dials on masking-tape labels |
+| projects | Projects | Manila folders with stamped FOLDER tags (TapeList) |
 
 ### 4. Retro computer and CRT (6 apps): phosphor, scanlines, terminal type
 
@@ -222,12 +222,12 @@ Layout: full-width terminal panes. Dials: minimal dot or bars made of characters
 
 | id | Name | Concept |
 |---|---|---|
-| orca | Lichen | Green monochrome glyph grid, true terminal; no dials, grid hero |
-| norns | Norns | Greyscale OLED pixel screen in a matte bezel with four encoder rings |
-| files | Files | Amber CRT file tree with block-cursor selection |
-| midi_learn | MIDI Learn | Blue DOS screen with a MIDI wire diagram; lamp pills |
-| cards | Cards | Punched-card slot rack: each card a coloured slot with its in/out list |
-| ledger | Furrow | Tracker: hex grid on dark green, current row inverse video |
+| orca | Lichen | Green phosphor terminal: the Orca screen in a scanline bezel, state frame with lamp, block-bar dials |
+| norns | Norns | The pixel-exact 256x128 script screen in a bezel with corner screws, peak cells, key help (CrtNornsPanel; narrow CrtList) |
+| files | Files | Amber terminal file manager: inverse-video block cursor, dotted leaders (CrtList) |
+| midi_learn | MIDI Learn | DOS-blue double-line panel with lamp pills and cell gauges (CrtList) |
+| cards | Cards | Deck of cream cards over slate: the I/O card list as a card face (CrtGridPanel; narrow CrtList) |
+| ledger | Furrow | Ledger paper under baize: serif heading, stamp box, lanes T1-T8, the pattern drawn on the sheet, slide-rule controls |
 
 ### 5. Generative and organic (12 apps): soft light, growth, drift
 
