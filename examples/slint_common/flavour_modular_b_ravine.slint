@@ -1,0 +1,74 @@
+// RAVINE (blades): a dual multimode filter, drawn as two blades on black.
+//
+// Black panel, white legends, one red slash cut through it from top right to bottom left. Filter 1 is the red blade, filter 2 the
+// white one, the shaded area behind them is what the main output really passes (single, parallel or series: the picture is
+// the engine's own response, src/flavour/modular_b_geom.rs). The controls are a 2 x 2 grid of LED rings on the far side of the slash.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourPads, FlavourLevel, FlavourHintRow } from "flavour_kit.slint";
+import { MbUtil, MbFit, MbKnob } from "flavour_modular_b_kit.slint";
+
+export component RavineBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <length> foot-y: root.height - 32px;
+    property <length> cut: root.width * 0.625;
+    background: root.f.bg;
+
+    // The slash: a red parallelogram, a white hairline beside it.
+    Path { x: root.cut - 40px; y: 0px; width: 120px; height: root.foot-y - 2px; viewbox-width: 120; viewbox-height: 392;
+        commands: "M 62 0 L 92 0 L 30 392 L 0 392 Z"; fill: root.f.accent; stroke: transparent; }
+    Path { x: root.cut - 40px; y: 0px; width: 120px; height: root.foot-y - 2px; viewbox-width: 120; viewbox-height: 392;
+        commands: "M 100 0 L 103 0 L 41 392 L 38 392 Z"; fill: root.f.ink.with-alpha(0.85); stroke: transparent; }
+
+    // ---- header ----
+    Text { x: 18px; y: 4px; width: 300px; height: 40px; text: root.s.title.to-uppercase(); color: root.f.ink; font-family: root.f.display-font; font-size: 38px; font-weight: 700; letter-spacing: 6px; vertical-alignment: center; }
+    Text { x: 20px; y: 40px; width: 300px; height: 14px; text: root.s.kicker + "  \u{B7}  " + root.s.footer; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 600; letter-spacing: 2px; overflow: elide; }
+
+    // ---- the two responses ----
+    Rectangle {
+        x: 14px; y: 62px; width: root.cut - 40px - 14px - 20px; height: root.foot-y - 6px - 62px;
+        border-width: 1px; border-color: root.f.edge; background: root.f.well;
+        MbFit {
+            x: 6px; y: 6px; width: parent.width - 12px; height: parent.height - 12px; cw: 560; ch: 300;
+            Path { width: 100%; height: 100%; viewbox-width: 560; viewbox-height: 300; commands: root.s.dim-path; stroke: root.f.ink.with-alpha(0.14); stroke-width: 1px; fill: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 560; viewbox-height: 300; commands: root.s.fill-path; fill: root.f.ink.with-alpha(0.13); stroke: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 560; viewbox-height: 300; commands: root.s.accent-path; stroke: root.f.ink; stroke-width: 2.6px; stroke-line-join: round; fill: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 560; viewbox-height: 300; commands: root.s.trace-path; stroke: root.f.accent.with-alpha(0.3); stroke-width: 9px; stroke-line-join: round; fill: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 560; viewbox-height: 300; commands: root.s.trace-path; stroke: root.f.accent; stroke-width: 3px; stroke-line-join: round; fill: transparent; }
+            for t[i] in ["50", "100", "200", "500", "1k", "2k", "5k", "10k"] : Text {
+                x: parent.width * [0.1326, 0.2330, 0.3333, 0.4660, 0.5663, 0.6667, 0.7993, 0.8997][i] + 3px; y: 4px; text: t; color: root.f.dim; font-family: root.f.mono-font; font-size: 11px;
+            }
+        }
+        // Legend.
+        Rectangle { x: 10px; y: parent.height - 24px; width: 14px; height: 4px; background: root.f.accent; }
+        Text { x: 28px; y: parent.height - 31px; width: 60px; height: 16px; text: "FILTER 1"; color: root.f.ink; font-family: root.f.label-font; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; vertical-alignment: center; }
+        Rectangle { x: 96px; y: parent.height - 24px; width: 14px; height: 4px; background: root.f.ink; }
+        Text { x: 114px; y: parent.height - 31px; width: 60px; height: 16px; text: "FILTER 2"; color: root.f.ink; font-family: root.f.label-font; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; vertical-alignment: center; }
+        Text { x: parent.width - 124px; y: parent.height - 31px; width: 116px; height: 16px; text: root.s.level-text; color: root.f.ink; font-family: root.f.mono-font; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+    }
+
+    // ---- a 2 x 2 grid of LED rings on the far side ----
+    for lab[i] in root.s.dial-labels : Rectangle {
+        property <bool> lit: MbUtil.lit(root.s, i);
+        x: root.cut + 62px + mod(i, 2) * 118px; y: 14px + floor(i / 2) * 170px; width: 112px; height: 160px;
+        MbKnob {
+            f: root.f; s: root.s; i: i; phase: root.phase; style: 3; size: 84px; x: (parent.width - 84px) / 2; y: 14px;
+            surface: root.f.bg; ink: root.f.ink; dim: root.f.dim; accent: root.f.accent;
+            edited(k, d) => { root.dial-edited(k, d); } held(k) => { root.dial-held(k); }
+        }
+        Text { y: 104px; width: 100%; height: 16px; text: lab; color: parent.lit ? root.f.accent : root.f.ink; font-family: root.f.label-font; font-size: 14px; font-weight: 700; letter-spacing: 1.5px; horizontal-alignment: center; overflow: elide; }
+        Text { y: 121px; width: 100%; height: 22px; text: MbUtil.value(root.s, i) + (MbUtil.sub(root.s, i) == "" ? "" : " " + MbUtil.sub(root.s, i)); color: root.f.ink; font-family: root.f.mono-font; font-size: 16px; font-weight: 700; horizontal-alignment: center; overflow: elide; }
+    }
+
+    FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.18); x: root.cut - 30px; y: 4px; width: 48px; height: 48px; }
+
+    FlavourHintRow { x: 18px; y: root.foot-y; width: root.width - 36px; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}

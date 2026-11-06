@@ -1,0 +1,75 @@
+// SHALE (kinks): a utility with seven shaped outputs (rectifiers, folders, sample and hold) read on an amber scope.
+//
+// Graphite slab with a hazard-stripe cap. The scope shows the monitored output exactly as the app computes it: positive
+// lobes in amber, negative lobes in cyan, so a rectifier visibly drops the cyan. Seven strata of meters below it are the
+// seven outputs; the monitored one is lit amber. Two chunky selector dials sit at the right.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourPads, FlavourHintRow } from "flavour_kit.slint";
+import { MbUtil, MbFit, MbKnob } from "flavour_modular_b_kit.slint";
+
+export component ShaleBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <length> foot-y: root.height - 32px;
+    property <length> pad: 16px;
+    property <length> scope-h: root.foot-y - 58px - 68px;
+    background: root.f.bg;
+
+    // Hazard cap.
+    Rectangle { x: 0px; y: 0px; width: 100%; height: 8px; background: root.f.bg; clip: true;
+        for i in 32 : Path { x: i * 24px + 6px; width: 14px; height: 8px; viewbox-width: 14; viewbox-height: 8; commands: "M 4 0 L 14 0 L 10 8 L 0 8 Z"; fill: root.f.accent; stroke: transparent; }
+    }
+    Text { x: root.pad; y: 12px; width: 260px; height: 34px; text: root.s.title.to-uppercase(); color: root.f.ink; font-family: root.f.display-font; font-size: 30px; font-weight: 700; letter-spacing: 4px; vertical-alignment: center; }
+    Text { x: root.pad + 2px; y: 40px; width: 330px; height: 14px; text: root.s.kicker + "  \u{B7}  " + root.s.footer; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 600; letter-spacing: 2px; overflow: elide; }
+    FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.2); x: root.width - root.pad - 48px; y: 6px; width: 48px; height: 48px; }
+    Text { x: root.width - root.pad - 48px - 16px - 140px; y: 14px; width: 140px; height: 18px; text: root.s.level-text; color: root.f.accent; font-family: root.f.mono-font; font-size: 16px; font-weight: 700; horizontal-alignment: right; }
+    Rectangle { x: root.width - root.pad - 48px - 16px - 140px; y: 36px; width: 140px; height: 6px; background: root.f.edge;
+        Rectangle { x: 0px; width: parent.width * Math.max(0, Math.min(1, root.s.level)); background: root.f.accent; } }
+
+    // ---- scope ----
+    Rectangle {
+        x: root.pad; y: 58px; width: root.width - 2 * root.pad; height: root.scope-h;
+        background: #0a0c0e; border-radius: 6px; border-width: 2px; border-color: #000000;
+        Rectangle { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; border-radius: 4px; border-width: 1px; border-color: root.f.edge; clip: true;
+            MbFit { width: 100%; height: 100%; cw: 760; ch: 220;
+                Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 220; commands: root.s.dim-path; stroke: root.f.accent.with-alpha(0.16); stroke-width: 1px; fill: transparent; }
+                Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 220; commands: root.s.fill-path; fill: root.f.accent.with-alpha(0.28); stroke: transparent; }
+                Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 220; commands: root.s.accent-path; fill: root.f.accent2.with-alpha(0.28); stroke: transparent; }
+                Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 220; commands: root.s.trace-path; stroke: root.f.accent.with-alpha(0.3); stroke-width: 7px; stroke-line-join: round; fill: transparent; }
+                Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 220; commands: root.s.trace-path; stroke: root.f.accent; stroke-width: 2.6px; stroke-line-join: round; fill: transparent; }
+            }
+        }
+        Text { x: 12px; y: 6px; width: 200px; height: 14px; text: root.s.tag-left; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 700; letter-spacing: 2px; }
+        Text { x: parent.width - 212px; y: 6px; width: 200px; height: 14px; text: root.s.tag-right; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 700; letter-spacing: 2px; horizontal-alignment: right; }
+    }
+
+    // ---- seven output meters ----
+    for k in 7 : cell := Rectangle {
+        property <bool> on: root.s.led-active == k;
+        x: root.pad + k * 62px; y: 58px + root.scope-h + 8px; width: 56px; height: 52px; border-radius: 4px;
+        background: cell.on ? root.f.accent : root.f.well; border-width: 1px; border-color: cell.on ? root.f.accent : root.f.edge;
+        Rectangle { x: 8px; y: 6px; width: parent.width - 16px; height: 28px; background: cell.on ? root.f.bg.with-alpha(0.3) : #000000;
+            Rectangle { y: parent.height * (1 - MbUtil.r(root.s, k)); height: parent.height * MbUtil.r(root.s, k); background: cell.on ? root.f.bg : root.f.accent2; } }
+        Text { y: 35px; width: 100%; height: 16px; text: "" + (k + 1); color: cell.on ? root.f.bg : root.f.ink; font-family: root.f.mono-font; font-size: 14px; font-weight: 700; horizontal-alignment: center; }
+    }
+
+    // ---- selectors ----
+    for lab[i] in root.s.dial-labels : Rectangle {
+        property <bool> lit: MbUtil.lit(root.s, i);
+        x: root.pad + 7 * 62px + 14px + i * 140px; y: 58px + root.scope-h + 2px; width: 134px; height: 62px;
+        MbKnob { f: root.f; s: root.s; i: i; phase: root.phase; style: 1; size: 56px; x: 0px; y: 3px; surface: root.f.panel; ink: root.f.ink; dim: root.f.dim; accent: root.f.accent;
+            edited(k, d) => { root.dial-edited(k, d); } held(k) => { root.dial-held(k); } }
+        Text { x: 62px; y: 8px; width: 72px; height: 16px; text: lab; color: parent.lit ? root.f.accent : root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; overflow: elide; }
+        Text { x: 62px; y: 26px; width: 72px; height: 22px; text: MbUtil.value(root.s, i); color: root.f.ink; font-family: root.f.mono-font; font-size: 15px; font-weight: 700; overflow: elide; }
+    }
+
+    FlavourHintRow { x: root.pad; y: root.foot-y; width: root.width - 2 * root.pad; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}

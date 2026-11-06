@@ -19,6 +19,8 @@ pub mod glass;
 pub mod hardware_synth;
 pub mod kids;
 pub mod modular;
+pub mod modular_b;
+pub mod modular_b_geom;
 pub mod organic;
 pub mod pro_tool;
 pub mod retro_crt;

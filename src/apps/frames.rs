@@ -320,6 +320,28 @@ impl Module for Frames {
         Some(super::mi_kit::Model { kind: 10, curve: vec![l[0], l[1]], hi: [-1.0, -1.0], left: "CH 1 \u{B7} CH 2".into(), right: "CH 3 \u{B7} CH 4".into(), ..Default::default() })
     }
 
+    fn kicker(&self) -> &'static str {
+        "KEYFRAMER"
+    }
+
+    /// For Trek: the four channel gains, the frame position, then one led per keyframe holding its time and whether it is active.
+    fn selector(&self) -> (Vec<u32>, i32) {
+        use crate::flavour::modular_b_geom::{pack, pack16};
+        let lv = |i: usize| self.levels[i].get().clamp(0.0, 1.0);
+        let mut leds = vec![pack(lv(0), lv(1), lv(2)), pack(lv(3), self.controls.get(C_FRAME), 0.0)];
+        let mut active = -1;
+        if let Ok(c) = self.core.lock() {
+            unsafe {
+                let n = frames_num_keyframes(c.0).clamp(0, 64);
+                active = frames_active_keyframe(c.0);
+                for i in 0..n {
+                    leds.push(pack16(frames_keyframe_timestamp(c.0, i).clamp(0, 65535) as u32, if i == active { 1.0 } else { 0.0 }));
+                }
+            }
+        }
+        (leds, active)
+    }
+
     fn title(&self) -> String {
         match self.core.lock() {
             Ok(c) => unsafe { format!("{} keyframes", frames_num_keyframes(c.0)) },

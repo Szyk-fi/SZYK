@@ -832,7 +832,7 @@ impl App for BlackHoleApp {
         let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
         let col = self.kit.column(self);
         crate::app::SlintExtra::Rove(crate::app::RoveExtra {
-            graph: 0,
+            graph: crate::flavour::modular_b_geom::K_POLAR,
             trace,
             kicker: format!("{} \u{B7} EFFECT", category_name.to_uppercase()),
             title: ALGORITHMS[algo].name.to_string(),

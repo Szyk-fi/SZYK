@@ -848,6 +848,19 @@ impl<const K: usize> Module for Analog<K> {
         KICKERS[K]
     }
 
+    // The pictures and lights of the modular flavours (src/flavour/modular_b.rs): built from the real controls and peaks.
+    fn graph_kind(&self) -> u8 {
+        flavour_b::graph_kind(K)
+    }
+
+    fn model(&self, _view: &super::mi_kit::View) -> Option<super::mi_kit::Model> {
+        flavour_b::model(K, &self.controls)
+    }
+
+    fn selector(&self) -> (Vec<u32>, i32) {
+        flavour_b::selector(K, &self.controls, &self.peaks)
+    }
+
     fn hint(&self) -> &'static str {
         "\u{25C0}\u{25B6} DIAL \u{B7} R1 MENU: PICK THE INPUT SOURCES"
     }
@@ -989,6 +1002,57 @@ pub fn create(ctx: &crate::app::AppContext, id: &str) -> Box<dyn crate::app::App
         6 => make!(6),
         7 => make!(7),
         _ => make!(8),
+    }
+}
+
+/// What the modular-B flavours draw for these modules. Pure reads of the controls and peaks the module already keeps.
+mod flavour_b {
+    use super::super::mi_kit::{Controls, Model};
+    use crate::flavour::modular_b_geom as g;
+    use crate::util::AtomicF32;
+
+    const SR: f32 = 48_000.0;
+
+    pub fn graph_kind(k: usize) -> u8 {
+        match k {
+            3 => g::K_SHAPES,
+            8 => g::K_EAR,
+            _ => 0,
+        }
+    }
+
+    /// Output peaks (and, for Lake and Owl, more) packed into the selector colours; the lit one is the monitored output.
+    pub fn selector(k: usize, c: &Controls, peaks: &[AtomicF32]) -> (Vec<u32>, i32) {
+        let pk = |i: usize| peaks.get(i).map_or(0.0, |p| p.get().clamp(0.0, 1.0));
+        let n = |i: usize| ((c.get(i) + 1.0) * 0.5).clamp(0.0, 1.0);
+        match k {
+            1 => ((0..4).map(|i| g::pack(pk(i), n(i), n(4 + i))).collect(), c.choice(8) as i32),
+            3 => ((0..7).map(|i| g::pack(pk(i), 0.0, 0.0)).collect(), c.choice(0) as i32),
+            4 => ((0..6).map(|i| g::pack(pk(i), 0.0, 0.0)).collect(), c.choice(0) as i32),
+            5 => ((0..4).map(|i| g::pack(pk(i), 0.0, 0.0)).collect(), c.choice(4) as i32),
+            8 => (vec![g::pack(pk(0), pk(1), if pk(2) > 0.5 { 1.0 } else { 0.0 })], c.choice(3) as i32),
+            _ => (Vec::new(), -1),
+        }
+    }
+
+    pub fn model(k: usize, c: &Controls) -> Option<Model> {
+        match k {
+            5 => {
+                let (curve, peak) = g::ripple_model(c.get(0), c.get(1), c.get(3), c.choice(4), SR);
+                Some(Model { kind: g::K_RIPPLE, curve, hi: peak, left: "RESPONSE".into(), right: "OUTPUT".into(), extras: vec![vec![c.get(1)]], trace: None })
+            }
+            6 => {
+                let p = g::EqParams { low_f: c.get(0), low_db: c.get(1), p1_f: c.get(2), p1_db: c.get(3), p1_q: c.get(4), p2_f: c.get(5), p2_db: c.get(6), p2_q: c.get(7), hi_f: c.get(8), hi_db: c.get(9) };
+                let (curve, markers) = g::eq_model(&p, SR);
+                Some(Model { kind: g::K_EQ, curve, hi: [-1.0, -1.0], left: "RESPONSE".into(), right: "OUTPUT".into(), extras: vec![markers], trace: None })
+            }
+            7 => {
+                let p = g::BladesParams { f1: c.get(0), f2: c.get(1), res1: c.get(2), res2: c.get(3), mode1: c.get(6), mode2: c.get(7), routing: c.get(9), coupled: c.choice(10) == 1 };
+                let (c1, c2, main, cut) = g::blades_model(&p, SR);
+                Some(Model { kind: g::K_DUAL, curve: c1, hi: cut, left: "RESPONSE".into(), right: "OUTPUT".into(), extras: vec![c2, main], trace: None })
+            }
+            _ => None,
+        }
     }
 }
 

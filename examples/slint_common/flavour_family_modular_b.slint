@@ -1,0 +1,139 @@
+// Modular, part B: Shale, Fork, Ravine, Lake, Owl, Trek, Ford, Terrace, Strait, Mote and Sinkhole.
+//
+// Each module is its own body (flavour_modular_b_<module>.slint) with its own palette, material, layout and hero; this file
+// only picks one. The module is told apart by `f.bevel`, which carries its variant code (41 to 51, src/flavour/modular_b.rs).
+// A code it does not know falls back to the generic body.
+import { Flavour, RoveState } from "flavour.slint";
+import { GenericBody } from "flavour_family_generic.slint";
+import { TerraceBody } from "flavour_modular_b_terrace.slint";
+import { StraitBody } from "flavour_modular_b_strait.slint";
+import { RavineBody } from "flavour_modular_b_ravine.slint";
+import { ShaleBody } from "flavour_modular_b_shale.slint";
+import { ForkBody } from "flavour_modular_b_fork.slint";
+import { LakeBody } from "flavour_modular_b_lake.slint";
+import { OwlBody } from "flavour_modular_b_owl.slint";
+import { TrekBody } from "flavour_modular_b_trek.slint";
+import { FordBody } from "flavour_modular_b_ford.slint";
+import { MoteBody } from "flavour_modular_b_mote.slint";
+import { SinkholeBody } from "flavour_modular_b_sinkhole.slint";
+
+export component ModularBBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <bool> known: root.f.bevel == 48px || root.f.bevel == 49px || root.f.bevel == 43px || root.f.bevel == 41px || root.f.bevel == 42px || root.f.bevel == 44px || root.f.bevel == 45px || root.f.bevel == 46px || root.f.bevel == 47px || root.f.bevel == 50px || root.f.bevel == 51px;
+    if root.f.bevel == 48px : TerraceBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel == 49px : StraitBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel == 43px : RavineBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel == 41px : ShaleBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel == 42px : ForkBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel == 44px : LakeBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel == 45px : OwlBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel == 46px : TrekBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel == 47px : FordBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel == 50px : MoteBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+    if root.f.bevel == 51px : SinkholeBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+    if !root.known : GenericBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+}

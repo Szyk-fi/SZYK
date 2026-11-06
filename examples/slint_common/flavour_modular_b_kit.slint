@@ -1,0 +1,157 @@
+// Parts shared by the eleven modular part B bodies (flavour_family_modular_b.slint). Own file, prefixed Mb.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourDial, FlavourDisc } from "flavour_dials.slint";
+
+// Reading the screen state without five lines of bounds checks at every use.
+// Numbers that are not shapes (peaks, gains, gates) arrive in `leds`, one colour per value:
+// red, green and blue are three values 0..1 (src/flavour/modular_b_geom.rs `pack`).
+export global MbUtil {
+    pure public function label(s: RoveState, i: int) -> string { return i < s.dial-labels.length ? s.dial-labels[i] : ""; }
+    pure public function value(s: RoveState, i: int) -> string { return i < s.dial-values.length ? s.dial-values[i] : ""; }
+    pure public function sub(s: RoveState, i: int) -> string { return i < s.dial-subs.length ? s.dial-subs[i] : ""; }
+    pure public function norm(s: RoveState, i: int) -> float { return i < s.dial-norms.length ? s.dial-norms[i] : 0; }
+    pure public function lit(s: RoveState, i: int) -> bool { return i < s.dial-focus.length && s.dial-focus[i] == 2; }
+    pure public function mod-depth(s: RoveState, i: int) -> float { return i < s.dial-mod.length ? s.dial-mod[i] : 0; }
+    pure public function mod-now(s: RoveState, i: int) -> float { return i < s.dial-mod-now.length ? s.dial-mod-now[i] : 0; }
+    // The three values packed in led `i` (0 when there is no such led).
+    pure public function r(s: RoveState, i: int) -> float { return i >= 0 && i < s.leds.length ? s.leds[i].red / 255 : 0; }
+    pure public function g(s: RoveState, i: int) -> float { return i >= 0 && i < s.leds.length ? s.leds[i].green / 255 : 0; }
+    pure public function b(s: RoveState, i: int) -> float { return i >= 0 && i < s.leds.length ? s.leds[i].blue / 255 : 0; }
+    // A 16-bit value (see pack16 in modular_b_geom.rs) as 0..1, and the flag byte beside it.
+    pure public function v16(s: RoveState, i: int) -> float { return i >= 0 && i < s.leds.length ? (s.leds[i].red * 256 + s.leds[i].green) / 65535 : 0; }
+    pure public function flag(s: RoveState, i: int) -> float { return i >= 0 && i < s.leds.length ? s.leds[i].blue / 255 : 0; }
+    pure public function clamp01(v: float) -> float { return Math.max(0, Math.min(1, v)); }
+}
+
+// ---------------------------------------------------------------- legends and hardware
+// Lettering with a 1 px lip: engraved into a light plate (lip below, light) or etched into a dark one.
+export component MbEngrave inherits Rectangle {
+    in property <string> text;
+    in property <color> ink;
+    in property <color> lip: #ffffff55;
+    in property <string> font: "Barlow Condensed";
+    in property <length> size: 14px;
+    in property <length> spacing: 2px;
+    in property <int> weight: 600;
+    in property <TextHorizontalAlignment> halign: left;
+    Text { y: 1px; width: 100%; height: 100%; text: root.text; color: root.lip; font-family: root.font; font-size: root.size; font-weight: root.weight; letter-spacing: root.spacing; horizontal-alignment: root.halign; vertical-alignment: center; overflow: elide; }
+    Text { width: 100%; height: 100%; text: root.text; color: root.ink; font-family: root.font; font-size: root.size; font-weight: root.weight; letter-spacing: root.spacing; horizontal-alignment: root.halign; vertical-alignment: center; overflow: elide; }
+}
+
+export component MbScrew inherits Rectangle {
+    in property <color> metal: #aeb4bb;
+    in property <color> slot: #2a2d31;
+    width: 11px; height: 11px; border-radius: 5.5px; border-width: 1px; border-color: #00000088; background: root.metal;
+    Rectangle { x: 1.5px; y: 4.8px; width: 8px; height: 1.4px; background: root.slot; }
+    Rectangle { x: 4.8px; y: 1.5px; width: 1.4px; height: 8px; background: root.slot; }
+}
+
+// A 3.5 mm socket: a nut, a sleeve and a black hole; `glow` rings it (an alpha of an accent colour).
+export component MbJack inherits Rectangle {
+    in property <color> metal: #b9bfc6;
+    in property <color> glow: #00000000;
+    in property <length> size: 28px;
+    width: root.size; height: root.size;
+    Rectangle { x: -3px; y: -3px; width: parent.width + 6px; height: parent.height + 6px; border-radius: self.width / 2; background: root.glow; }
+    Rectangle { border-radius: root.size / 2; background: root.metal.darker(0.45); border-width: 1px; border-color: #00000099; }
+    FlavourDisc { x: root.size * 0.10; y: root.size * 0.10; width: root.size * 0.8; height: root.size * 0.8; edge: root.metal.darker(0.35); centre: root.metal.brighter(0.15); }
+    Rectangle { x: root.size * 0.30; y: root.size * 0.30; width: root.size * 0.4; height: root.size * 0.4; border-radius: root.size * 0.2; background: #050505; border-width: 1px; border-color: #00000099; }
+    Rectangle { x: root.size * 0.38; y: root.size * 0.36; width: root.size * 0.12; height: root.size * 0.12; border-radius: root.size * 0.06; background: #ffffff18; }
+}
+
+// ---------------------------------------------------------------- a picture canvas fitted with a uniform scale
+// Children are laid on a `cw` x `ch` canvas (their size is 100% of it) fitted into this rectangle without
+// distortion, so a circle stays a circle. `k` is the scale.
+export component MbFit inherits Rectangle {
+    in property <float> cw: 760;
+    in property <float> ch: 200;
+    out property <float> k: Math.min(root.width / 1px / root.cw, root.height / 1px / root.ch);
+    clip: true;
+    inner := Rectangle {
+        width: root.cw * root.k * 1px; height: root.ch * root.k * 1px;
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        @children
+    }
+}
+
+// ---------------------------------------------------------------- controls
+// One dial of the screen: the interaction is the same as everywhere (drag raises or lowers, hold opens the mod sheet).
+export component MbKnob inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <int> i;
+    in property <float> phase;
+    in property <int> style: -1;
+    in property <length> size: 60px;
+    in property <color> surface: #202020;
+    in property <color> ink: #e8e8e8;
+    in property <color> dim: #7a7a7a;
+    in property <color> accent: #ff8a1f;
+    in property <bool> show-value: false;
+    callback edited(int, int);
+    callback held(int);
+    width: root.size; height: root.size;
+    FlavourDial {
+        size: root.size;
+        style: root.style >= 0 ? root.style : root.f.dial; surface: root.surface;
+        value: root.show-value ? MbUtil.value(root.s, root.i) : "";
+        norm: MbUtil.norm(root.s, root.i);
+        lit: MbUtil.lit(root.s, root.i);
+        ink: root.ink; dim: root.dim; accent: root.accent; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+        mod-depth: MbUtil.mod-depth(root.s, root.i); mod-now: MbUtil.mod-now(root.s, root.i);
+        edited(d) => { root.edited(root.i, d); }
+        held => { root.held(root.i); }
+    }
+}
+
+// A horizontal slider with a cap, as a dial: drag right or up to raise, left or down to lower, hold to open the mod sheet.
+// `bipolar` fills from the middle and shows a centre notch.
+export component MbSlider inherits Rectangle {
+    in property <float> norm;
+    in property <bool> lit;
+    in property <bool> bipolar: false;
+    in property <color> track: #00000088;
+    in property <color> fill: #ff8a1f;
+    in property <color> cap: #cfd3d8;
+    in property <color> capline: #202428;
+    in property <color> ink: #e8e8e8;
+    callback edited(int);
+    callback held();
+    property <float> n: Math.max(0, Math.min(1, root.norm));
+    property <length> cw: 22px;
+    property <length> span: root.width - root.cw;
+    height: 44px;
+    // groove
+    Rectangle { x: root.cw / 2; y: (root.height - 8px) / 2; width: root.span; height: 8px; border-radius: 4px; background: root.track; border-width: 1px; border-color: #ffffff1c; }
+    // lit part of the groove
+    Rectangle {
+        x: root.cw / 2 + (root.bipolar ? Math.min(root.span * 0.5, root.span * root.n) : 0px);
+        width: root.bipolar ? Math.abs(root.span * (root.n - 0.5)) : root.span * root.n;
+        y: (root.height - 4px) / 2; height: 4px; background: root.lit ? root.fill : root.fill.with-alpha(0.7);
+    }
+    if root.bipolar : Rectangle { x: root.cw / 2 + root.span * 0.5 - 1px; y: (root.height - 22px) / 2; width: 2px; height: 22px; background: root.ink.with-alpha(0.55); }
+    // cap
+    Rectangle { x: root.span * root.n; y: 3px; width: root.cw; height: root.height - 6px; border-radius: 3px; background: root.cap; border-width: 1px; border-color: #000000aa;
+        Rectangle { x: parent.width / 2 - 1px; y: 5px; width: 2px; height: parent.height - 10px; background: root.lit ? root.fill : root.capline; }
+        Rectangle { x: 4px; y: 5px; width: 1px; height: parent.height - 10px; background: root.capline.with-alpha(0.5); }
+        Rectangle { x: parent.width - 5px; y: 5px; width: 1px; height: parent.height - 10px; background: root.capline.with-alpha(0.5); }
+    }
+    TouchArea {
+        property <length> last-y; property <length> last-x;
+        property <bool> dragged: false;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; hold.running = true; }
+            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { hold.running = false; }
+        }
+        hold := Timer { interval: 600ms; running: false; triggered => { self.running = false; if !parent.dragged { root.held(); } } }
+        moved => {
+            if self.pressed {
+                if Math.abs(self.last-y - self.mouse-y) >= 6px || Math.abs(self.mouse-x - self.last-x) >= 6px {
+                    self.dragged = true; hold.running = false;
+                    root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 6px));
+                    self.last-y = self.mouse-y; self.last-x = self.mouse-x;
+                }
+            }
+        }
+    }
+}

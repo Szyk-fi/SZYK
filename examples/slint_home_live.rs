@@ -6581,6 +6581,13 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
         let _ = write!(s, "M {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} Z ", x, y, x + w, y, x + w, y + h, x, y + h);
     };
     let mut stroke = String::new();
+    // The modular-B flavours (src/flavour/modular_b_geom.rs) draw their own pictures, kinds 70..=79.
+    if (70..=79).contains(&kind) {
+        let geo = flavour::modular_b_geom::Geo { trace, curve: &r.curve, hi: r.curve_hi, extras: &r.extras, grains };
+        if let Some(p) = flavour::modular_b_geom::paths(kind, &geo) {
+            return (p.stroke, p.fill, p.accent, p.dim);
+        }
+    }
     let mut fill = String::new();
     match kind {
         1 => {

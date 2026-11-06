@@ -187,17 +187,17 @@ faders. Meters: segmented. Scope: graticule.
 | streams | Sluice | Petrol teal; two vactrol lamp slots (A and B) with brass arc dials beside each |
 | veils | Mist | Frosted lilac glass; violet scope window above four vertical channel faders |
 | shades | Ebb | Powder-coated orange; dark VU scope, big knurled knobs with bipolar bars |
-| kinks | Shale | Shale grey; logic-state ladder of gates; stepped |
-| links | Fork | Yellow and black hazard stripes; multiple/summer patch diagram; dot dials |
-| blades | Ravine | Black with a red slash; dual filter response curves; LED ring |
-| blinds | Lake | Deep lake blue; four polarizer bars with plus/minus; faders |
-| ears | Owl | Dark brown and amber; envelope-follower trace; dot dials |
-| frames | Trek | Film-strip grey; keyframe timeline hero; faders |
-| yarns | Ford | Woven navy textile; four note lanes; knurled |
+| kinks | Shale | Graphite slab under a hazard-stripe cap; amber and cyan rectifier scope, seven output meters; knurled selectors |
+| links | Fork | Matte black, signal-yellow bus feeding six jack taps with live level bars; knurled selectors |
+| blades | Ravine | Black with a red slash; filter 1 red and filter 2 white over the real combined response; LED rings |
+| blinds | Lake | Deep lake blue; four venetian-blind windows that open with gain (cyan plus, coral minus); bipolar sliders |
+| ears | Owl | Walnut and brass, serif wordmark; audio inside its envelope, envelope and gate eyes; knurled dials |
+| frames | Trek | Charcoal and safety orange; film strip of keyframes with a playhead, four gain meters; slate arc dials |
+| yarns | Ford | Midnight cloth with stitched border; four coloured threads, pitch beads that swell on gate; chunky knurled |
 | shelves | Terrace | Terraced sand tones; four-band EQ curve hero; arc glow |
-| ripples | Strait | Sea green; four-pole filter response hero; knurled |
-| beads | Mote | Pale dust; drifting micro-grain motes; LED ring |
-| black_hole | Sinkhole | Black with a violet event-horizon swirl; minimal dot dials |
+| ripples | Strait | Brushed sea green; resonance ripples around the four-pole response, output lamps; knurled |
+| beads | Mote | Pale paper (light ground); grains as beads on a thread, medium-colour beads; arc dials |
+| black_hole | Sinkhole | Black and violet; audio bent into a polar event-horizon ring with photon ring and stars; glowing dot dials |
 
 ### 3. Tape and analog studio (8 apps): paper, brass, reels, needles
 

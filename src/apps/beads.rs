@@ -971,7 +971,7 @@ impl App for BeadsApp {
         let peak = self.params.out_peak.get().clamp(0.0, 1.0);
         let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
         crate::app::SlintExtra::Rove(crate::app::RoveExtra {
-            graph: 7,
+            graph: crate::flavour::modular_b_geom::K_BEADS,
             curve: Vec::new(),
             curve_hi: [-1.0, -1.0],
             extras: Vec::new(),

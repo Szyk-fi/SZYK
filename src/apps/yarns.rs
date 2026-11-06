@@ -380,6 +380,12 @@ impl Module for Yarns {
         "MIDI INTERFACE"
     }
 
+    /// For Ford: one led per voice holding its pitch CV (-2 to +6 V as 0..1) and its gate.
+    fn selector(&self) -> (Vec<u32>, i32) {
+        use crate::flavour::modular_b_geom::pack;
+        ((0..4).map(|i| pack((self.levels[i].get() * 5.0 + 2.0) / 8.0, self.levels[4 + i].get(), 0.0)).collect(), -1)
+    }
+
     fn hint(&self) -> &'static str {
         "PADS PLAY NOTES \u{B7} R1 MENU: THE MODULE'S OWN MENU \u{B7} F3 RUN"
     }
