@@ -1065,7 +1065,7 @@ fn verify_keyboard_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
         draw();
         assert!(ui.get_kb_open(), "NAME opens the keyboard");
     };
-    // Touch: clear "Drift", type "Veils" + a stray key, DEL it, OK.
+    // Touch: clear "Drift", type "Mist" + a stray key, DEL it, OK.
     ui.set_map_tabs(Rc::new(slint::VecModel::from(vec![slint::SharedString::from("Drift"), "Pulse".into()])).into());
     open(0);
     assert_eq!(ui.get_kb_text().as_str(), "Drift", "the keyboard starts from the current name");
@@ -1074,17 +1074,17 @@ fn verify_keyboard_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
     for c in ["m", "i", "s", "t", "z"] { touch_key(c); }
     assert_eq!(ui.get_kb_text().as_str(), "Mistz", "a capital first, then lower case");
     touch_key("DEL");
-    assert_eq!(ui.get_kb_text().as_str(), "Veils");
+    assert_eq!(ui.get_kb_text().as_str(), "Mist");
     draw(); save(window, directory, "name-keyboard", 800, 480);
     assert_eq!(name_of(0), "Drift", "nothing is applied until OK");
     let out = touch_key("OK");
-    assert_eq!(out, Some(keyboard::Outcome::Submit("Veils".into())));
-    assert_eq!(name_of(0), "Veils", "OK names the patch");
+    assert_eq!(out, Some(keyboard::Outcome::Submit("Mist".into())));
+    assert_eq!(name_of(0), "Mist", "OK names the patch");
     assert!(!ui.get_kb_open());
     // The name is in the patch file, not only on screen.
     let dir = std::env::temp_dir().join(format!("portamax-kb-{}", std::process::id()));
     m.borrow_mut().book.save_in(0, &dir).unwrap();
-    assert_eq!(patch::PatchBook::load_from(&dir).patches[0].name, "Veils", "the name persists");
+    assert_eq!(patch::PatchBook::load_from(&dir).patches[0].name, "Mist", "the name persists");
     let _ = std::fs::remove_dir_all(&dir);
     // Touch: CANCEL leaves the name.
     open(1);

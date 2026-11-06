@@ -558,7 +558,7 @@ recording of a classic charge shot: a 1.4 s pitch rise that accelerates from
 155 to 502 Hz and lands exactly at full charge on a held 502 Hz tone that
 ripples at about 19 Hz, then a noise burst with no tone that swells for 0.1 s,
 sweeps from bright to dull and is gone in about 0.55 s. Its held tone uses the
-**Elements** wave, whose harmonics were measured from the same recording (strong
+**Reed** wave, whose harmonics were measured from the same recording (strong
 evens, nearly missing 5th and 7th; no plain square or saw has that). Then a
 synthetic *Buster Charge* in 8-bit, a *Pea Shot*, *Plasma Beam*,
 *Fireball*, *Spin Rev*, *Laser Rifle*, *Ice Shot*, *Thunder Strike*, *Bomb*,

@@ -163,7 +163,7 @@ pub static LEVELS: &[(&str, f32)] = &[
     ("Radio Static", 2.00),
     ("Random Sparkle", 0.53),
     ("Rave Stab", 0.74),
-    ("Elements Organ", 0.51),
+    ("Reed Organ", 0.51),
     ("Reese Bass", 0.22),
     ("Rimshot", 2.00),
     ("Ring Bell", 0.37),

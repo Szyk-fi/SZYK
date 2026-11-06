@@ -47,7 +47,7 @@ pub fn presets() -> Vec<Preset> {
                 A_Type => 1, A_P1 => 0.5, A_P2 => ORGAN, B_Type => 1, B_Level => 0.5, B_Coarse => 19, B_P1 => 0.5, B_P2 => ORGAN, C_Type => 2, C_Level => 0.25, C_P1 => FM_3, C_P2 => 0.3,
                 AmpA => 0.002, AmpD => 0.15, AmpS => 0.9, AmpR => 0.06, Cho_Mix => 0.35, Ph_Mix => 0.2, Drv_Type => 1, Drv_Amt => 0.3)
                 .m(1, SRC_ENV3, T_A_LEVEL + 2, -0.6),
-            pr!("Elements Organ";
+            pr!("Reed Organ";
                 A_P1 => SAW, A_P2 => 0.5, A_P3 => 0.1, B_Level => 0.4, B_P1 => PULSE, B_P2 => 0.3, F1_Type => 0, F1_Cut => 2000.0, AmpA => 0.04, AmpS => 1.0, AmpR => 0.15,
                 Drift => 0.3, Rev_Mix => 0.25),
             pr!("Accordion";
