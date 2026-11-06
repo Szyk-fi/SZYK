@@ -1,0 +1,69 @@
+// TIER (stages): charcoal plate. A strip at the top draws the real segment chain (the playing segment lit
+// white); below it four colour-coded lanes, each a long horizontal fader with a flat cap and its own colour
+// from the tag to the readout. Dense, squared, Share Tech Mono.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourHintRow } from "flavour_kit.slint";
+import { MaDrag } from "flavour_modular_a_kit.slint";
+
+export component TierBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <[color]> lanes: [#4FD1C5, #FFC53D, #FF6FA3, #8FD14F];
+
+    Rectangle { x: 0px; y: 0px; width: 100%; height: 100%; background: root.f.bg; }
+    for i in 34 : Rectangle { x: i * 24px; y: 0px; width: 1px; height: 100%; background: root.f.ink.with-alpha(0.04); }
+    for j in 17 : Rectangle { x: 0px; y: j * 24px; width: 100%; height: 1px; background: root.f.ink.with-alpha(0.04); }
+
+    // ---- the segment strip
+    Rectangle {
+        x: 14px; y: 8px; width: root.width - 28px; height: 148px; background: root.f.well; border-width: 1px; border-color: root.f.edge;
+        for k in 9 : Rectangle { x: k * (parent.width - 2px) / 8 + 1px; y: 0px; width: 1px; height: parent.height; background: root.f.trace.with-alpha(0.10); }
+        for j in 5 : Rectangle { x: 0px; y: 8px + j * (parent.height - 24px) / 4; width: parent.width; height: 1px; background: root.f.trace.with-alpha(0.10); }
+        Path { x: 0px; y: 0px; width: parent.width; height: parent.width * 160 / 760; viewbox-width: 760; viewbox-height: 160; commands: root.s.trace-path; stroke: root.f.trace.with-alpha(0.22); stroke-width: 9px; stroke-line-join: round; fill: transparent; }
+        Path { x: 0px; y: 0px; width: parent.width; height: parent.width * 160 / 760; viewbox-width: 760; viewbox-height: 160; commands: root.s.trace-path; stroke: root.f.trace; stroke-width: 2.6px; stroke-line-join: round; fill: transparent; }
+        Path { x: 0px; y: 0px; width: parent.width; height: parent.width * 160 / 760; viewbox-width: 760; viewbox-height: 160; commands: root.s.accent-path; stroke: #ffffff; stroke-width: 4.5px; stroke-line-join: round; stroke-line-cap: round; fill: transparent; }
+        Text { x: 10px; y: 6px; width: 300px; height: 16px; text: root.s.title; color: root.f.ink; font-family: root.f.display-font; font-size: 14px; letter-spacing: 1px; vertical-alignment: center; overflow: elide; }
+        Text { x: 10px; y: 22px; width: 300px; height: 16px; text: root.s.kicker + (root.s.layer == "" ? "" : "  \u{B7}  " + root.s.layer); color: root.f.dim; font-family: root.f.label-font; font-weight: 600; font-size: 12px; letter-spacing: 2px; vertical-alignment: center; overflow: elide; }
+        Text { x: parent.width - 330px; y: 6px; width: 320px; height: 16px; text: root.s.tag-left; color: root.f.accent; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+        Text { x: parent.width - 330px; y: 22px; width: 320px; height: 16px; text: root.s.tag-right; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+    }
+
+    // ---- four lanes
+    for i in 4 : lane := Rectangle {
+        property <bool> lit: i < root.s.dial-focus.length && root.s.dial-focus[i] == 2;
+        property <float> n: i < root.s.dial-norms.length ? Math.max(0, Math.min(1, root.s.dial-norms[i])) : 0;
+        property <float> md: i < root.s.dial-mod.length ? root.s.dial-mod[i] : 0;
+        property <float> mn: i < root.s.dial-mod-now.length ? root.s.dial-mod-now[i] : 0;
+        property <color> lcol: root.lanes[i];
+        property <length> tx: 176px;
+        property <length> tw: 500px;
+        x: 14px; y: 162px + i * 50px; width: root.width - 28px; height: 46px;
+        background: root.f.panel; border-width: self.lit ? 2px : 1px; border-color: self.lit ? root.f.accent : root.f.edge;
+        Rectangle { x: 0px; y: 0px; width: 6px; height: parent.height; background: parent.lcol; }
+        Rectangle { x: 6px; y: 0px; width: parent.width - 6px; height: parent.height; background: parent.lcol.with-alpha(0.07); }
+        Text { x: 18px; y: 3px; width: 140px; height: 18px; text: "LANE " + (i + 1); color: parent.lcol; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
+        Text { x: 18px; y: 20px; width: 150px; height: 22px; text: i < root.s.dial-labels.length ? root.s.dial-labels[i] : ""; color: root.f.panel-ink; font-family: root.f.label-font; font-weight: 600; font-size: 16px; letter-spacing: 1.5px; vertical-alignment: center; overflow: elide; }
+        // the slot, its ticks, the lit run to the cap, the flat cap
+        for k in 11 : Rectangle { x: parent.tx + k * parent.tw / 10 - (k == 10 ? 1px : 0px); y: 5px; width: 1px; height: k == 0 || k == 5 || k == 10 ? 10px : 6px; background: root.f.panel-dim.with-alpha(0.7); }
+        Rectangle { x: parent.tx; y: 19px; width: parent.tw; height: 8px; border-radius: 2px; background: #00000099; border-width: 1px; border-color: #ffffff1a; }
+        Rectangle { x: parent.tx + 1px; y: 20px; width: parent.tw * parent.n; height: 6px; background: parent.lcol; }
+        if lane.md > 0 : Rectangle { x: lane.tx + lane.tw * Math.max(0, lane.n - lane.md); y: 31px; width: lane.tw * (Math.min(1, lane.n + lane.md) - Math.max(0, lane.n - lane.md)); height: 3px; background: root.f.accent2.with-alpha(0.6); }
+        if lane.md > 0 : Rectangle { x: lane.tx + lane.tw * Math.max(0, Math.min(1, lane.mn)) - 2px; y: 29px; width: 4px; height: 7px; background: root.f.accent2; }
+        Rectangle { x: parent.tx + parent.tw * parent.n - 9px; y: 7px; width: 18px; height: 28px; border-radius: 2px; background: #50555d; border-width: 1px; border-color: #000000bb;
+            Rectangle { x: 2px; y: 13px; width: parent.width - 4px; height: 2px; background: lane.lcol; }
+            Rectangle { x: 2px; y: 1px; width: parent.width - 4px; height: 1px; background: #ffffff66; } }
+        Rectangle { x: parent.width - 108px; y: 7px; width: 96px; height: 32px; border-radius: 3px; background: #000000aa; border-width: 1px; border-color: parent.lcol.with-alpha(0.6);
+            Text { width: 100%; height: 100%; text: i < root.s.dial-values.length ? root.s.dial-values[i] : ""; color: lane.lcol; font-family: root.f.mono-font; font-size: 16px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; overflow: elide; } }
+        MaDrag { x: parent.tx - 14px; y: 0px; width: parent.tw + 28px; height: parent.height; step: 5px; edited(d) => { root.dial-edited(i, d); } held => { root.dial-held(i); } }
+    }
+
+    FlavourHintRow { x: 20px; y: root.height - 28px; width: root.width - 40px; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}

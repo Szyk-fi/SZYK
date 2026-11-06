@@ -1,0 +1,217 @@
+// Modular family, part A: the few parts the eleven module bodies share (panel hardware, a drag control for
+// faders and bars, a dial cell). Everything here draws from the Flavour and the colours it is handed.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourDial, FlavourDisc } from "flavour_dials.slint";
+
+// Legend lettering cut into a plate: a 1 px lip under the ink (light on dark plates, dark on light ones).
+export component MaEngrave inherits Rectangle {
+    in property <string> text;
+    in property <color> ink;
+    in property <color> lip: #ffffff50;
+    in property <string> font: "Barlow Condensed";
+    in property <length> size: 14px;
+    in property <length> spacing: 2px;
+    in property <int> weight: 600;
+    in property <TextHorizontalAlignment> halign: left;
+    Text { y: 1px; width: 100%; height: 100%; text: root.text; color: root.lip; font-family: root.font; font-size: root.size; font-weight: root.weight; letter-spacing: root.spacing; horizontal-alignment: root.halign; vertical-alignment: center; overflow: elide; }
+    Text { width: 100%; height: 100%; text: root.text; color: root.ink; font-family: root.font; font-size: root.size; font-weight: root.weight; letter-spacing: root.spacing; horizontal-alignment: root.halign; vertical-alignment: center; overflow: elide; }
+}
+
+export component MaScrew inherits Rectangle {
+    in property <color> metal: #aeb4bb;
+    width: 11px; height: 11px; border-radius: 5.5px; border-width: 1px; border-color: #00000088;
+    background: root.metal;
+    Rectangle { x: 1.5px; y: 4.8px; width: 8px; height: 1.4px; background: #2a2d31; }
+    Rectangle { x: 4.8px; y: 1.5px; width: 1.4px; height: 8px; background: #2a2d31; }
+}
+
+// A 3.5 mm jack: the nut, the dark socket and its sleeve. An output jack's sleeve lights with the real level.
+export component MaJack inherits Rectangle {
+    in property <color> nut: #b9bec4;
+    in property <bool> output: false;
+    in property <float> glow: 0;
+    in property <color> lamp: #5cf0a0;
+    width: 24px; height: 24px;
+    Rectangle { border-radius: 12px; background: root.nut; border-width: 1px; border-color: #00000088; }
+    Rectangle { x: 2px; y: 2px; width: 20px; height: 20px; border-radius: 10px; border-width: 1px; border-color: #ffffff55; }
+    Rectangle { x: 5px; y: 5px; width: 14px; height: 14px; border-radius: 7px; background: #07080a;
+        border-width: 2px; border-color: root.output && root.glow > 0.02 ? root.lamp.with-alpha(0.35 + 0.65 * Math.min(1, root.glow)) : #3a3f45; }
+    Rectangle { x: 9px; y: 9px; width: 6px; height: 6px; border-radius: 3px; background: #000000; }
+}
+
+// A drag control with the dial's interaction: drag up or right to raise, down or left to lower, hold still
+// for the mod sheet. Put it over whatever you draw (a fader, a bar); `step` is the pixels per detent.
+export component MaDrag inherits Rectangle {
+    in property <length> step: 6px;
+    callback edited(int);
+    callback held();
+    TouchArea {
+        property <length> last-y; property <length> last-x;
+        property <bool> dragged: false;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; hold.running = true; }
+            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { hold.running = false; }
+        }
+        hold := Timer { interval: 600ms; running: false; triggered => { self.running = false; if !parent.dragged { root.held(); } } }
+        moved => {
+            if self.pressed {
+                if Math.abs(self.last-y - self.mouse-y) >= root.step || Math.abs(self.mouse-x - self.last-x) >= root.step {
+                    self.dragged = true; hold.running = false;
+                    root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / root.step));
+                    self.last-y = self.mouse-y; self.last-x = self.mouse-x;
+                }
+            }
+        }
+    }
+}
+
+// A dial, its engraved name and a recessed readout, stacked. Colours are handed in so it sits on any plate.
+export component MaDialCell inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <int> i;
+    in property <float> phase;
+    in property <int> style: 0;
+    in property <length> dsize: 80px;
+    in property <color> surface: #202020;
+    in property <color> ink: #e8e8e8;
+    in property <color> dim: #9a9a9a;
+    in property <color> accent: #ff8a1f;
+    in property <color> accent2: #35e0b0;
+    in property <color> lip: #ffffff50;
+    in property <color> lcd-bg: #0d0e10;
+    in property <color> lcd-ink: #e8e8e8;
+    in property <color> lcd-edge: #00000099;
+    in property <string> label-font: "Barlow Condensed";
+    in property <string> mono: "IBM Plex Mono";
+    in property <length> label-size: 14px;
+    in property <length> lcd-w: 78px;
+    in property <bool> show-lcd: true;
+    in property <bool> show-label: true;
+    in property <bool> label-first: false;
+    callback edited(int, int);
+    callback held(int);
+    property <bool> lit: root.i < root.s.dial-focus.length && root.s.dial-focus[root.i] == 2;
+    VerticalLayout {
+        alignment: center; spacing: 3px;
+        if root.show-label && root.label-first : MaEngrave { height: root.label-size + 4px; text: root.i < root.s.dial-labels.length ? root.s.dial-labels[root.i] : ""; ink: root.ink; lip: root.lip; size: root.label-size; spacing: 1.5px; halign: center; font: root.label-font; }
+        Rectangle {
+            height: root.dsize;
+            if root.lit : Rectangle { x: (parent.width - root.dsize - 8px) / 2; y: -4px; width: root.dsize + 8px; height: root.dsize + 8px; border-radius: (root.dsize + 8px) / 2; border-width: 2px; border-color: root.accent.with-alpha(0.9); background: root.accent.with-alpha(0.12); }
+            FlavourDial {
+                x: (parent.width - root.dsize) / 2; size: root.dsize;
+                style: root.style; surface: root.surface;
+                norm: root.i < root.s.dial-norms.length ? root.s.dial-norms[root.i] : 0;
+                lit: root.lit;
+                value: root.i < root.s.dial-values.length ? root.s.dial-values[root.i] : "";
+                ink: root.ink; dim: root.dim; accent: root.accent; accent2: root.accent2; mono: root.mono;
+                phase: root.phase;
+                mod-depth: root.i < root.s.dial-mod.length ? root.s.dial-mod[root.i] : 0;
+                mod-now: root.i < root.s.dial-mod-now.length ? root.s.dial-mod-now[root.i] : 0;
+                edited(d) => { root.edited(root.i, d); }
+                held => { root.held(root.i); }
+            }
+        }
+        if root.show-label && !root.label-first : MaEngrave { height: root.label-size + 4px; text: root.i < root.s.dial-labels.length ? root.s.dial-labels[root.i] : ""; ink: root.ink; lip: root.lip; size: root.label-size; spacing: 1.5px; halign: center; font: root.label-font; }
+        if root.show-lcd : HorizontalLayout {
+            alignment: center; height: 18px;
+            Rectangle { width: root.lcd-w; height: 18px; border-radius: 3px; background: root.lcd-bg; border-width: 1px; border-color: root.lit ? root.accent : root.lcd-edge;
+                Text { width: 100%; height: 100%; text: root.i < root.s.dial-values.length ? root.s.dial-values[root.i] : ""; color: root.lcd-ink; font-family: root.mono; font-size: 12px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; overflow: elide; } }
+        }
+    }
+}
+
+// A minimal arc dial with no text inside (the value is written beside it): a hairline track, the lit arc, a dot.
+export component MaArcDial inherits Rectangle {
+    in property <float> norm;
+    in property <bool> lit;
+    in property <length> size: 56px;
+    in property <color> ink: #e8e8e8;
+    in property <color> dim: #7a7a7a;
+    in property <color> accent: #ffb224;
+    in property <color> accent2: #ff6b2c;
+    in property <float> mod-depth: 0;
+    in property <float> mod-now: 0;
+    callback edited(int);
+    callback held();
+    width: root.size; height: root.size;
+    property <float> n: Math.max(0, Math.min(1, root.norm));
+    property <length> px: root.size / 100;
+    property <angle> ang: 135deg + 270deg * root.n;
+    pure function pt(r: float, f: float) -> string {
+        return "" + (50 + r * Math.cos(135deg + 270deg * f)) + " " + (50 + r * Math.sin(135deg + 270deg * f));
+    }
+    pure function arc(r: float, a: float, b: float) -> string {
+        return (b - a) < 0.004 ? "M 0 0" : "M " + root.pt(r, a) + " A " + r + " " + r + " 0 " + ((b - a) > 0.667 ? 1 : 0) + " 1 " + root.pt(r, b);
+    }
+    Rectangle { x: 20 * root.px; y: 20 * root.px; width: 60 * root.px; height: 60 * root.px; border-radius: 30 * root.px; background: root.lit ? root.accent.with-alpha(0.16) : #00000030; border-width: 1px; border-color: root.dim.with-alpha(0.5); }
+    Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.arc(42, 0, 1); stroke: root.dim.with-alpha(0.55); stroke-width: 5 * root.px; stroke-line-cap: round; fill: transparent; }
+    Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.arc(42, 0, root.n); stroke: root.lit ? root.accent : root.ink; stroke-width: 6 * root.px; stroke-line-cap: round; fill: transparent; }
+    Rectangle { x: 50 * root.px + 42 * root.px * Math.cos(root.ang) - 6 * root.px; y: 50 * root.px + 42 * root.px * Math.sin(root.ang) - 6 * root.px; width: 12 * root.px; height: 12 * root.px; border-radius: 6 * root.px; background: root.lit ? root.accent : root.ink; }
+    if root.mod-depth > 0 : Path {
+        property <float> lo: Math.max(0, root.n - root.mod-depth);
+        property <float> hi: Math.min(1, root.n + root.mod-depth);
+        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+        commands: root.arc(30, self.lo, self.hi);
+        stroke: root.accent2; stroke-width: 3 * root.px; stroke-line-cap: round; fill: transparent;
+    }
+    if root.mod-depth > 0 : Rectangle {
+        property <angle> a: 135deg + 270deg * Math.max(0, Math.min(1, root.mod-now));
+        width: 8 * root.px; height: 8 * root.px; border-radius: 4 * root.px; background: root.accent2;
+        x: 50 * root.px + 30 * root.px * Math.cos(self.a) - 4 * root.px; y: 50 * root.px + 30 * root.px * Math.sin(self.a) - 4 * root.px;
+    }
+    MaDrag { edited(d) => { root.edited(d); } held => { root.held(); } }
+}
+
+// A glass marble as a knob: a ring of beads that fill with the value, a shaded sphere and a bright pointer bead.
+export component MaMarble inherits Rectangle {
+    in property <float> norm;
+    in property <bool> lit;
+    in property <length> size: 72px;
+    in property <color> edge: #2a2145;
+    in property <color> centre: #b9a6ff;
+    in property <color> bead-on: #ffd25e;
+    in property <color> bead-off: #ffffff30;
+    in property <color> accent2: #8fe3c8;
+    in property <float> mod-depth: 0;
+    in property <float> mod-now: 0;
+    callback edited(int);
+    callback held();
+    width: root.size; height: root.size;
+    property <float> n: Math.max(0, Math.min(1, root.norm));
+    property <length> px: root.size / 100;
+    property <angle> ang: 135deg + 270deg * root.n;
+    for i in 15 : Rectangle {
+        property <bool> on: (i / 14) <= root.n + 0.001;
+        property <angle> a: 135deg + 270deg * (i / 14);
+        x: 50 * root.px + 44 * root.px * Math.cos(self.a) - 3.6 * root.px; y: 50 * root.px + 44 * root.px * Math.sin(self.a) - 3.6 * root.px;
+        width: 7.2 * root.px; height: 7.2 * root.px; border-radius: 3.6 * root.px;
+        background: self.on ? (root.lit ? #ffffff : root.bead-on) : root.bead-off;
+    }
+    if root.mod-depth > 0 : Rectangle {
+        property <angle> a: 135deg + 270deg * Math.max(0, Math.min(1, root.mod-now));
+        width: 7 * root.px; height: 7 * root.px; border-radius: 3.5 * root.px; background: root.accent2;
+        x: 50 * root.px + 52 * root.px * Math.cos(self.a) - 3.5 * root.px; y: 50 * root.px + 52 * root.px * Math.sin(self.a) - 3.5 * root.px;
+    }
+    Rectangle { x: 20 * root.px; y: 24 * root.px; width: 62 * root.px; height: 62 * root.px; border-radius: 31 * root.px; background: #00000066; }
+    FlavourDisc { x: 17 * root.px; y: 17 * root.px; width: 66 * root.px; height: 66 * root.px; edge: root.edge; centre: root.centre; lift: 2.4; }
+    Rectangle { x: 28 * root.px; y: 26 * root.px; width: 16 * root.px; height: 10 * root.px; border-radius: 5 * root.px; background: #ffffff70; }
+    Rectangle { x: 50 * root.px + 22 * root.px * Math.cos(root.ang) - 5.5 * root.px; y: 50 * root.px + 22 * root.px * Math.sin(root.ang) - 5.5 * root.px; width: 11 * root.px; height: 11 * root.px; border-radius: 5.5 * root.px;
+        background: root.lit ? #ffffff : root.bead-on; border-width: 1px; border-color: #00000088; }
+    MaDrag { edited(d) => { root.edited(d); } held => { root.held(); } }
+}
+
+// A band of a picture, in the picture's own 760 x 160 coordinates, drawn in one colour: the same path three
+// times in three colours gives colour-coded lanes out of one real picture.
+export component MaBand inherits Rectangle {
+    in property <string> commands;
+    in property <color> tint;
+    in property <length> full-w;
+    in property <length> full-h;
+    in property <length> top;
+    in property <length> bottom;
+    in property <length> stroke-w: 3px;
+    y: root.top; x: 0px; width: root.full-w; height: root.bottom - root.top; clip: true;
+    Path { x: 0px; y: -root.top; width: root.full-w; height: root.full-h; viewbox-width: 760; viewbox-height: 160;
+        commands: root.commands; fill: root.tint; stroke: root.tint; stroke-width: root.stroke-w; stroke-line-join: round; }
+}

@@ -176,17 +176,17 @@ faders. Meters: segmented. Scope: graticule.
 
 | id | Name | Concept |
 |---|---|---|
-| rings | Cove | Teal anodised; concentric resonator ring hero; knurled |
-| clouds | Hail | Frosted white-grey; grain-cloud scatter field; LED-ring dials |
-| warps | Shear | Red-black split panel; two traces cross-fading; stepped algorithm switch |
-| tides | Spate | Blue gradient panel; four slope curves; arc dials |
-| tides1 | Eddy | Cream and olive; single swirl curve; Bakelite pointer |
-| stages | Tier | Charcoal with six colour-coded fader lanes; fader dials |
-| peaks | Ridge | Slate; twin envelope and trigger meters; dot dials |
-| marbles | Gust | Marbled grey-violet; random-distribution histogram; LED ring |
-| streams | Sluice | Petrol green; dual dynamics-gate meters with threshold marks; arc glow |
-| veils | Mist | Pale lilac; four VCA bars with soft halos; faders |
-| shades | Ebb | Dusk orange; three attenuator bars; knurled |
+| rings | Cove | Brushed teal panel, brass-bezel round window of resonator rings, jack rails, knurled dials, lamp bank |
+| clouds | Hail | Sky-blue gradient window of white pillow grains on frosted label plates, graphite strip of LED-ring dials |
+| warps | Shear | Slanted red and black split, carrier and modulator on a black glass band, stepped switch dials |
+| tides | Spate | Ocean gradient with four layered swells, tide ruler, four drag gauge cards |
+| tides1 | Eddy | Cream and olive faceplate, serif title band, Bakelite dials, chart-recorder paper strip |
+| stages | Tier | Charcoal grid, segment strip, four colour-coded lane bars with lit runs (drag to edit) |
+| peaks | Ridge | Slate and amber; two scan-line LCD strips (A over B), four small arc dials with LCD readouts |
+| marbles | Gust | Marbled violet stone; glass run of rolling marbles, probability jar and die (pips = deja vu), bead-ring glass knobs |
+| streams | Sluice | Petrol teal; two vactrol lamp slots (A and B) with brass arc dials beside each |
+| veils | Mist | Frosted lilac glass; violet scope window above four vertical channel faders |
+| shades | Ebb | Powder-coated orange; dark VU scope, big knurled knobs with bipolar bars |
 | kinks | Shale | Shale grey; logic-state ladder of gates; stepped |
 | links | Fork | Yellow and black hazard stripes; multiple/summer patch diagram; dot dials |
 | blades | Ravine | Black with a red slash; dual filter response curves; LED ring |
