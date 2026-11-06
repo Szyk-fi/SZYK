@@ -1,9 +1,7 @@
 id = "arc"
-name = "Tarn"
+name = "Arc"
 category = "utility"
-description = "An on-screen ring controller: four (or two) rings of 64 LEDs, turned by dragging round them, the knobs or the pads. A compatible serialosc ring controller plugged in (through serialosc or straight over USB) plays and lights along with it."
-# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
-icon = "mi_icons/arc.svg"
+description = "An on-screen monome arc: four (or two) rings of 64 LEDs, turned by dragging round them, the knobs or the pads. A real monome arc plugged in (through serialosc or straight over USB) plays and lights along with it."
 audio_outputs = []
 note_outputs = []
 # Modulation inputs this app registers (checked by registry.rs's tests).

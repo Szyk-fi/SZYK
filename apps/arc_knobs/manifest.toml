@@ -1,9 +1,7 @@
 id = "arc_knobs"
-name = "Tarn Dials"
+name = "Arc Knobs"
 category = "utility"
-description = "The rings of Tarn as sixteen knobs (four banks of four) for any app's mod inputs. The idea follows the community project knobs/quadknobs by MonsieurBon."
-# Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
-icon = "mi_icons/arc_knobs.svg"
+description = "The arc's rings as sixteen knobs (four banks of four) for any app's mod inputs. After knobs/quadknobs by MonsieurBon."
 audio_outputs = []
 note_outputs = []
 # Modulation inputs this app registers (checked by registry.rs's tests).

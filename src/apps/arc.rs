@@ -29,7 +29,7 @@ use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
-const APP_NAME: &str = "Tarn";
+const APP_NAME: &str = "Arc";
 const PAGE: u8 = 0;
 
 // Own palette: anodised aluminium, warm-white LEDs.

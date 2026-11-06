@@ -306,8 +306,8 @@ pub const EXEMPT: &[(&str, &str, &str)] = &[
     ("Keyboard", "Gate Out", "its notes already leave through the Notes cable and through the Pads node's V/Oct, Gate and Trig outputs."),
     ("Vistas", "V/Oct", "chords are composed from the Root dial; there is no played pitch to transpose."),
     ("Analog Drums", "V/Oct", "unpitched drum voices: every voice has its own Tune input (BD Tune ...) instead, and its own Trig, Level and Gate."),
-    ("Burrow", "Gate Out", "a script decides what it sends; the host only forwards its notes and audio."),
-    ("Outcrop", "Gate Out", "outputs A-D are whatever the running applet makes of them (CV or gate); they are not typed in advance."),
+    ("Norns", "Gate Out", "a script decides what it sends; the host only forwards its notes and audio."),
+    ("O&C", "Gate Out", "outputs A-D are whatever the running applet makes of them (CV or gate); they are not typed in advance."),
     ("Weir", "Mix", "a gate: Decay CV and Ctrl CV are its controls and the Mixer strip is its level."),
 ];
 
@@ -543,7 +543,7 @@ fn shared_facts() -> &'static Vec<Facts> {
 }
 
 /// Inputs registered for nothing: the manifest lists them and the app drops the handle.
-const DROPPED_HANDLE: &[(&str, &str)] = &[("Outcrop", "Mixer: Outcrop Level")];
+const DROPPED_HANDLE: &[(&str, &str)] = &[("O&C", "Mixer: O&C Level")];
 
 #[test]
 fn every_manifest_input_has_code_that_reads_it() {

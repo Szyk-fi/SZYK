@@ -42,7 +42,7 @@ use std::sync::{
     Arc, Mutex,
 };
 
-const APP_NAME: &str = "Fjord";
+const APP_NAME: &str = "Dexed";
 
 /// Where banks live, anchored at the crate root like `samples/`.
 const DX7_PRESETS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/dx7_presets");
@@ -547,7 +547,7 @@ impl App for DexedApp {
             }
         } else {
             Text::new("No banks in dx7_presets/:", Point::new(384, 110), dim).draw(f).ok();
-            Text::new("playing the default init voice", Point::new(384, 125), dim).draw(f).ok();
+            Text::new("playing the DX7's INIT VOICE", Point::new(384, 125), dim).draw(f).ok();
         }
         let level = self.p.peak.get().clamp(0.0, 1.0).sqrt();
         Rectangle::new(Point::new(384, 290), Size::new(236, 8)).into_styled(PrimitiveStyle::with_stroke(DIM, 1)).draw(f).ok();
@@ -579,7 +579,7 @@ impl App for DexedApp {
             kicker: "FM SYNTHESIZER".into(),
             title: self.voice_name(),
             layer: col.layer,
-            tag_left: algorithm.map_or_else(|| "POWER-ON VOICE".into(), |a| format!("ALGORITHM {}", a + 1)),
+            tag_left: algorithm.map_or_else(|| "DX7 POWER-ON VOICE".into(), |a| format!("ALGORITHM {}", a + 1)),
             tag_right: format!("{} \u{B7} {}/{} \u{B7} {} VOICES", self.bank_name().to_uppercase(), self.voice + 1, self.voices_in_bank().max(1), self.p.voices.load(Ordering::Relaxed)),
             dials: col.dials,
             footer: self.kit_line(),
@@ -1016,7 +1016,7 @@ mod tests {
         let dir = dir_with(&[]);
         let modbus = Arc::new(ModBus::new());
         let a = DexedApp::with_dir(&dir, Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
-        for name in ["Fjord: Level", "Fjord: Bend", "Fjord: Mod", "Fjord: Pressure", "Mixer: Fjord Level"] {
+        for name in ["Dexed: Level", "Dexed: Bend", "Dexed: Mod", "Dexed: Pressure", "Mixer: Dexed Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
         assert!(a.play_column().is_some());
@@ -1044,7 +1044,7 @@ mod tests {
         // Level is the VCA: 0 closes the sounding note.
         let (mut a, bus) = mk();
         let mut p = a.audio_processor().unwrap();
-        bus.cv_write("Fjord: Level", 0.0);
+        bus.cv_write("Dexed: Level", 0.0);
         a.tick(&key(true));
         render(&mut p, 20);
         let shut = rms(&render(&mut p, 10));
@@ -1052,7 +1052,7 @@ mod tests {
         // V/Oct: +1 V when the note starts is an octave up.
         let (mut a, bus) = mk();
         let mut p = a.audio_processor().unwrap();
-        bus.cv_write("Fjord: V/Oct", 0.2);
+        bus.cv_write("Dexed: V/Oct", 0.2);
         a.tick(&key(true));
         render(&mut p, 20);
         let up = hz(&render(&mut p, 10));
@@ -1061,11 +1061,11 @@ mod tests {
         let (mut a, bus) = mk();
         let mut p = a.audio_processor().unwrap();
         assert!(rms(&render(&mut p, 10)) < 1e-4);
-        bus.cv_write("Fjord: Trig", 1.0);
+        bus.cv_write("Dexed: Trig", 1.0);
         render(&mut p, 20);
         let held = render(&mut p, 10);
         assert!(rms(&held) > 0.01 && (hz(&held) - base_hz).abs() < 6.0, "a gate plays middle C: {} {}", rms(&held), hz(&held));
-        bus.cv_write("Fjord: Trig", 0.0);
+        bus.cv_write("Dexed: Trig", 0.0);
         render(&mut p, 80);
         assert!(rms(&render(&mut p, 10)) < base_rms * 0.05, "and falling ends it");
         std::fs::remove_dir_all(dir).unwrap();

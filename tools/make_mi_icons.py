@@ -88,7 +88,7 @@ def rrect(x, y, w, h, r):
 # id: (category, new name, [shapes])
 ICONS = {
     # ---- instruments: ring ----
-    "plaits":   ("instrument", "Spring", [          # one source, many voices fanning out
+    "plaits":   ("instrument", "Oasis", [          # one source, many voices fanning out
         DOT(24, 35.5, 3.4), S("M24 31 V19.5"), DOT(24, 13.5, 2.2),
         S("M24 31 C24 23 17.5 18.5 12.5 21"), S("M24 31 C24 23 30.5 18.5 35.5 21")]),
     "braids":   ("instrument", "Ore", [            # a faceted nugget with a solid crown
@@ -177,10 +177,6 @@ ICONS2 = {
         DOT(16.5, 19, 2.3), DOT(24, 15, 2.6), DOT(31.5, 19, 2.3), DOT(20, 24.5, 1.9), DOT(28, 24.5, 1.9)]),
     "prophet":  ("instrument", "Butte", [          # a flat-topped hill, two strata
         S("M11.5 37 V26 H16 L17.5 15.5 H30.5 L32 26 H36.5 V37 Z"), S("M11.5 31.5 H36.5")]),
-    "dexed":    ("instrument", "Fjord", [          # a steep-sided inlet with the water modulating inside it
-        S("M10.5 11 V29 Q10.5 37.5 19 37.5 H29 Q37.5 37.5 37.5 29 V11"), wave(25, 3.2, 0.0, 15, 33, 2.0)]),
-    "norns":    ("instrument", "Burrow", [         # a hole in the ground, the tunnel turning off to a chamber
-        S("M8.5 20 H39.5"), ellipse(24, 20, 7, 3, True), S("M24 23 C24 31 14.5 30 14.5 37.5"), DOT(14.5, 37.5, 3.4)]),
     "starlab":  ("instrument", "Vale", [           # a valley, its echo nested inside it
         S("M9.5 14 C15 37 33 37 38.5 14"), S("M16.5 17.5 C20 29.5 28 29.5 31.5 17.5"), DOT(24, 14, 2.4)]),
     "soundfont": ("instrument", "Quarry", [        # a cut block of stone
@@ -215,18 +211,9 @@ ICONS2 = {
         S("M13.5 38 V24"), S("M20.5 38 V14.5"), S("M28 38 V27"), S("M35 38 V19"),
         DOT(13.5, 21.5, 2.4), DOT(20.5, 12, 2.4), DOT(28, 24.5, 2.4), DOT(35, 16.5, 2.4)]),
     # ---- utilities: hexagon ----
-    "arc":      ("utility", "Tarn", [              # a round pool inside its broken rim of rock
-        S(poly(arc_pts(24, 24, 12.5, 200, 340, 18))), S(poly(arc_pts(24, 24, 12.5, 20, 160, 18))), DOT(24, 24, 5.2)]),
-    "arc_knobs": ("utility", "Tarn Dials", [       # a dial: the rim, a pointer, the pivot
-        RING(24, 25, 11.5), S("M24 25 L30.5 17"), DOT(24, 25, 2.4), DOT(24, 11.2, 1.5)]),
-    "grid":     ("utility", "Plot", [              # a patchwork of fields, some sown
-        *[S(f"M{x} {y} h7.4 v7.4 h-7.4 Z") for x, y in ((11, 11), (20.6, 11), (30.2, 11), (11, 20.6), (30.2, 20.6), (20.6, 30.2))],
-        rrect(20.6, 20.6, 7.4, 7.4, 1.2), rrect(11, 30.2, 7.4, 7.4, 1.2), rrect(30.2, 30.2, 7.4, 7.4, 1.2)]),
     "teletype": ("utility", "Rune", [              # a standing stone with a carved mark
         S("M15.5 38 V17 Q15.5 9.5 24 9.5 Q32.5 9.5 32.5 17 V38 Z"), S("M24 17 V31"), S("M24 21 L29 17"), S("M24 27 L29 23")]),
     # ---- cv: diamond ----
-    "oc":       ("cv", "Outcrop", [                # two blocks of bare rock breaking through the ground
-        F("M16.5 31.5 V27.5 L20 24.5 L24 27.5 V31.5 Z"), F("M24 31.5 V21 L27.5 17 L32 20.5 V31.5 Z"), S("M14.5 31.5 H33.5")]),
     # ---- the delay that was called after a module ----
     "rainmaker": ("effect", "Backwater", [         # taps in a row, each quieter, in still water
         DOT(11.5, 21, 3.6), DOT(19, 21, 3.1), DOT(26, 21, 2.6), DOT(32, 21, 2.0), DOT(37, 21, 1.4),

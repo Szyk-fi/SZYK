@@ -26,7 +26,7 @@ patch JSON ──migrate──▶ Patch ──compile (UI thread)──▶ Engin
 - `osc`: sine/tri/saw/square/pulse with PolyBLEP.
 - `supersaw`.
 - `wavetable`: tables analog/vocal/glass/metal/digital, with position, phase-mod and warp.
-- `plaits`: the engines of Spring (open-source eurorack firmware by Emilie Gillet) via FFI.
+- `plaits`: the engines of Oasis (open-source eurorack firmware by Emilie Gillet) via FFI.
 - `sampler`: a WAV from `samples/`, with start/end/reverse/loop.
 - `noise`: white/pink/brown.
 - `modal`: an 8-mode resonator (strings, bars, bells, plates).

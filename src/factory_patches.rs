@@ -66,15 +66,15 @@ fn specs() -> Vec<Spec> {
                 b("Tier", true, 30.0, 230.0, &[("Preset", T("free lfo"))]),
                 b("Spate", true, 260.0, 230.0, &[("Range", T("low"))]),
                 b("Ridge", true, 260.0, 40.0, &[("A Function", T("envelope")), ("B Function", T("envelope"))]),
-                b("Spring", true, 490.0, 40.0, &[("Root", T("D")), ("Scale", T("dorian"))]),
+                b("Oasis", true, 490.0, 40.0, &[("Root", T("D")), ("Scale", T("dorian"))]),
                 b("Cove", true, 490.0, 230.0, &[("Structure", N(0.4)), ("Polyphony", T("4"))]),
                 b("Hail", true, 720.0, 40.0, &[("Dry/Wet", N(0.4))]),
                 // Stand-ins for the book's Branches (Chance) and Quantizer (Scale Snap): D Dorian.
                 b("Chance", false, 30.0, 420.0, &[("Probability 1", N(0.5))]),
                 b("Scale Snap", false, 260.0, 420.0, &[("Scale", T("dorian")), ("Root", T("D"))]),
             ],
-            notes: vec![("Gust", "Spring")],
-            audio: vec![("Spring", "Hail", 0)],
+            notes: vec![("Gust", "Oasis")],
+            audio: vec![("Oasis", "Hail", 0)],
             mods: vec![
                 ("Gust: T1", "Chance: Clock 1", 0.8, false),
                 ("Chance: A 1", "Ridge: Trig A", 0.8, false),
@@ -83,10 +83,10 @@ fn specs() -> Vec<Spec> {
                 ("Gust: X2", "Scale Snap: In", 1.0, false),
                 ("Scale Snap: Out", "Cove: V/Oct", 1.0, false),
                 ("Gust: T2", "Hail: Freeze Gate", 0.8, false),
-                ("Ridge: Out A", "Spring: Level", 1.0, false),
+                ("Ridge: Out A", "Oasis: Level", 1.0, false),
                 ("Ridge: Out B", "Cove: Level", 1.0, false),
-                ("Spate: Out 1", "Spring: Morph", 0.6, false),
-                ("Spate: Out 2", "Spring: Timbre", 0.5, false),
+                ("Spate: Out 1", "Oasis: Morph", 0.6, false),
+                ("Spate: Out 2", "Oasis: Timbre", 0.5, false),
                 ("Tier: Value", "Hail: Position", 0.6, false),
             ],
             cut: vec!["Ridge", "Spate", "Tier"],
@@ -124,7 +124,7 @@ fn specs() -> Vec<Spec> {
                 b("Gust", false, 30.0, 230.0, &[]),
                 b("Spate", true, 260.0, 420.0, &[("Range", T("low"))]),
                 b("Ridge", true, 260.0, 40.0, &[("A Function", T("bass")), ("B Function", T("snare")), ("A Pot 1", N(0.45)), ("B Pot 1", N(0.55))]),
-                b("Spring", true, 260.0, 230.0, &[("Engine", T("hi-hat")), ("Decay", N(0.25))]),
+                b("Oasis", true, 260.0, 230.0, &[("Engine", T("hi-hat")), ("Decay", N(0.25))]),
                 b("Hail", true, 490.0, 40.0, &[("Dry/Wet", N(0.2)), ("Size", N(0.3))]),
                 // The book's Branches on the snare fill lane: 25% chance.
                 b("Chance", false, 490.0, 230.0, &[("Probability 1", N(0.25))]),
@@ -136,9 +136,9 @@ fn specs() -> Vec<Spec> {
                 ("Rill: Ch 2", "Ridge: Trig B", 0.8, false),
                 ("Rill: Ch 4", "Chance: Clock 1", 0.8, false),
                 ("Chance: A 1", "Ridge: Trig B", 0.8, false),
-                ("Rill: Ch 3", "Spring: Trig", 0.8, false),
-                ("Gust: X1", "Spring: Level", 0.3, false),
-                ("Spate: Out 1", "Spring: Decay", 0.3, false),
+                ("Rill: Ch 3", "Oasis: Trig", 0.8, false),
+                ("Gust: X1", "Oasis: Level", 0.3, false),
+                ("Spate: Out 1", "Oasis: Decay", 0.3, false),
             ],
             cut: vec!["Spate"],
         },
@@ -348,7 +348,7 @@ fn dump_params() {
 #[ignore]
 fn dump_options() {
     let mut f = fx(&[]);
-    for (app, label) in [("Spring", "Engine"), ("Ore", "Shape"), ("Shear", "Algorithm"), ("Hail", "Mode"), ("Ridge", "A Function"), ("Tier", "Preset"), ("Sluice", "A Function")] {
+    for (app, label) in [("Oasis", "Engine"), ("Ore", "Shape"), ("Shear", "Algorithm"), ("Hail", "Mode"), ("Ridge", "A Function"), ("Tier", "Preset"), ("Sluice", "A Function")] {
         let i = f.index(app);
         f.apps[i].1.on_enter();
         f.apps[i].1.on_exit();
@@ -603,10 +603,10 @@ fn the_bundled_patches_are_written_once_as_ordinary_files_and_stay_deleted() {
 fn a_patch_of_the_same_name_or_file_is_never_overwritten_by_the_bundled_one() {
     let dir = scratch("keep");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("garden.json"), r#"{"name":"Garden","boxes":[{"app":"Spring","x":1.0,"y":2.0}],"links":[]}"#).unwrap();
+    std::fs::write(dir.join("garden.json"), r#"{"name":"Garden","boxes":[{"app":"Oasis","x":1.0,"y":2.0}],"links":[]}"#).unwrap();
     assert_eq!(seed_factory(&dir), 5);
     let mine = std::fs::read_to_string(dir.join("garden.json")).unwrap();
-    assert!(mine.contains("\"Spring\"") && !mine.contains("Gust"), "the user's file is untouched");
+    assert!(mine.contains("\"Oasis\"") && !mine.contains("Gust"), "the user's file is untouched");
     assert!(dir.join("garden-2.json").exists());
     let _ = std::fs::remove_dir_all(dir);
 }

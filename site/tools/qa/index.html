@@ -58,11 +58,11 @@
           "Chordsmith",
           "Clouds",
           "Constellation",
-          "Fjord",
+          "Dexed",
           "Dream",
           "Nebula",
-          "Burrow",
-          "Outcrop",
+          "Norns",
+          "O&C",
           "Orbit",
           "Plaits",
           "Pulsar",
@@ -292,7 +292,7 @@
         for(const name of ['Plaits','Dream','Constellation']) {
         const app=os.apps.find(a=>a.def.name===name);os.open(app);os.raw.held[12]=true;await wait(140);check(app.inst.ch.rms()>0.00001,'audible browser voice: '+name);os.raw.held[12]=false;await wait(40);os.home();
       }
-      for(const name of ['Orbit','Nebula','Burrow','Outcrop','Rune']) {
+      for(const name of ['Orbit','Nebula','Norns','O&C','Rune']) {
         const app=os.apps.find(a=>a.def.name===name);os.open(app);app.inst.step=name==='Orbit'||name==='Nebula'?15:-1;app.inst.next=0;if(!app.inst.running())app.inst.toggleRunning();await wait(110);check(app.inst.ch.rms()>0.00001,'clock produces real audio: '+name);app.inst.toggleRunning();os.home();
       }
       for(const name of ['Beads','Clouds','Black Hole']) {

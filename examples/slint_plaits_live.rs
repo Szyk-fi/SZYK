@@ -72,7 +72,7 @@ slint::slint! {
     import { DeviceFrame, BarSegment } from "slint_common/device_frame.slint";
 
     export component LivePlaitsScreen inherits DeviceFrame {
-        app-name: "SPRING";
+        app-name: "OASIS";
         breadcrumb: "LIVE -- REAL VOICE";
         bar: [
             { label: "F1  HOME", active: false },
@@ -359,7 +359,7 @@ fn main() {
     plaits_app.on_enter();
 
     let (audio_host, device_state) = AudioHost::open_default(Arc::clone(&engine)).expect("open default audio output");
-    println!("Live Spring prototype -- output device: {}", device_state.current_output());
+    println!("Live Oasis prototype -- output device: {}", device_state.current_output());
     let _audio_host = audio_host;
 
     let ui = LivePlaitsScreen::new().unwrap();

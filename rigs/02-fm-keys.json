@@ -1,6 +1,6 @@
 {
   "name": "FM Keys",
-  "voice": "Fjord",
+  "voice": "Dexed",
   "effects": [
     "Sinkhole"
   ],
@@ -10,7 +10,7 @@
       "lane": 1,
       "shape": "Triangle",
       "clock": "/4",
-      "target": "Fjord: Mod",
+      "target": "Dexed: Mod",
       "depth": 0.25
     }
   ]

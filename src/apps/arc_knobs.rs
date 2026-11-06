@@ -255,7 +255,7 @@ impl App for ArcKnobsApp {
     fn draw(&mut self, f: &mut FrameBuffer) {
         f.clear(BG).ok();
         if self.kit.menu {
-            Text::new("Tarn Dials", Point::new(16, 30), MonoTextStyle::new(&SPLEEN_16X32, INK)).draw(f).ok();
+            Text::new("Arc Knobs", Point::new(16, 30), MonoTextStyle::new(&SPLEEN_16X32, INK)).draw(f).ok();
             let r: Vec<(String, String)> = self.rows().into_iter().map(|(a, b, _)| (a, b)).collect();
             self.list.draw_themed(f, 16, 64, 24, 11, &r, BG, DIM, ACCENT);
             return;

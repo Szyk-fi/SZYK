@@ -146,17 +146,17 @@ Units: V/Oct and CV are -1..1 on the ModBus (V/Oct: 1.0 = 5 V = 60 semitones, 0 
 
 No ports (a screen-only app).
 
-### Outcrop
+### O&C
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
-| in | Outcrop: CV 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Outcrop: TR 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | notes Outcrop | notes | unverified | declared; the generic scenario did not make it play |
-| out | Outcrop: A | CV | unverified | declared; did not move in the generic scenario |
-| out | Outcrop: B | CV | unverified | declared; did not move in the generic scenario |
-| out | Outcrop: C | CV | unverified | declared; did not move in the generic scenario |
-| out | Outcrop: D | CV | unverified | declared; did not move in the generic scenario |
+| in | O&C: CV 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | O&C: TR 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | notes O&C | notes | unverified | declared; the generic scenario did not make it play |
+| out | O&C: A | CV | unverified | declared; did not move in the generic scenario |
+| out | O&C: B | CV | unverified | declared; did not move in the generic scenario |
+| out | O&C: C | CV | unverified | declared; did not move in the generic scenario |
+| out | O&C: D | CV | unverified | declared; did not move in the generic scenario |
 | n/a | Gate Out | - | n/a | outputs A-D are whatever the running applet makes of them (CV or gate); they are not typed in advance. |
 
 ### Pads
@@ -558,14 +558,6 @@ No ports (a screen-only app).
 | in | Basin: Macro 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Basin | audio | works | audible in the audit |
 
-### Burrow
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| out | audio Burrow | audio | wired | declared on the AudioBus |
-| out | notes Burrow | notes | unverified | declared; the generic scenario did not make it play |
-| n/a | Gate Out | - | n/a | a script decides what it sends; the host only forwards its notes and audio. |
-
 ### Butte
 
 | dir | port | kind | status | note |
@@ -650,6 +642,19 @@ No ports (a screen-only app).
 | in | Cove: Level | level | works | measured: driving it changes the sound |
 | out | audio Cove | audio | works | audible in the audit |
 
+### Dexed
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Dexed: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Dexed: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Dexed: Level | level | works | measured: driving it changes the sound |
+| in | Dexed: Bend | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Dexed: Mod | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Dexed: Pressure | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Dexed | audio | works | audible in the audit |
+
 ### Dream
 
 | dir | port | kind | status | note |
@@ -670,19 +675,6 @@ No ports (a screen-only app).
 | out | Dream: V/Oct Out | V/Oct | works | moved in the audit |
 | out | Dream: Gate Out | gate/trig | works | moved in the audit |
 | out | Dream: Trig Out | gate/trig | works | moved in the audit |
-
-### Fjord
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Fjord: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Fjord: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Fjord: Level | level | works | measured: driving it changes the sound |
-| in | Fjord: Bend | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Fjord: Mod | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Fjord: Pressure | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Fjord | audio | works | audible in the audit |
 
 ### Hearth
 
@@ -731,6 +723,31 @@ No ports (a screen-only app).
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | out | audio Mouth Drums | audio | wired | declared on the AudioBus |
+
+### Norns
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| out | audio Norns | audio | wired | declared on the AudioBus |
+| out | notes Norns | notes | unverified | declared; the generic scenario did not make it play |
+| n/a | Gate Out | - | n/a | a script decides what it sends; the host only forwards its notes and audio. |
+
+### Oasis
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Oasis: Harmonics | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: Morph | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: LPG Colour | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: Model | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Oasis: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Oasis: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Oasis: Level | level | works | measured: driving it changes the sound |
+| out | audio Oasis | audio | works | audible in the audit |
 
 ### Orbit
 
@@ -826,23 +843,6 @@ No ports (a screen-only app).
 | out | Slicer: Bank 1–8 Gate (8) | gate/trig | unverified | declared; did not move in the generic scenario |
 | out | Slicer: V/Oct Out | V/Oct | unverified | declared; did not move in the generic scenario |
 | out | Slicer: Env Out | CV | unverified | declared; did not move in the generic scenario |
-
-### Spring
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Spring: Harmonics | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: Morph | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: LPG Colour | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: Model | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: FM | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Spring: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Spring: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Spring: Level | level | works | measured: driving it changes the sound |
-| out | audio Spring | audio | works | audible in the audit |
 
 ### Swarm
 
@@ -1180,6 +1180,14 @@ No ports (a screen-only app).
 
 ## utility
 
+### Arc
+
+No ports (a screen-only app).
+
+### Arc Knobs
+
+No ports (a screen-only app).
+
 ### Ebb
 
 | dir | port | kind | status | note |
@@ -1225,6 +1233,10 @@ No ports (a screen-only app).
 | out | Fork: Multiple 1–3 (3) | CV | unverified | declared; did not move in the generic scenario |
 | out | Fork: Sum 1–2 (2) | CV | unverified | declared; did not move in the generic scenario |
 | out | Fork: Mix | level | unverified | declared; did not move in the generic scenario |
+
+### Grid
+
+No ports (a screen-only app).
 
 ### Lake
 
@@ -1274,10 +1286,6 @@ No ports (a screen-only app).
 | out | Owl: Audio | CV | unverified | declared; did not move in the generic scenario |
 | out | Owl: Envelope | CV | unverified | declared; did not move in the generic scenario |
 | out | Owl: Gate | gate/trig | unverified | declared; did not move in the generic scenario |
-
-### Plot
-
-No ports (a screen-only app).
 
 ### Retro
 
@@ -1352,14 +1360,6 @@ No ports (a screen-only app).
 | out | notes Studio T1–8 (8) | notes | unverified | declared; the generic scenario did not make it play |
 | out | notes Studio Live | notes | unverified | declared; the generic scenario did not make it play |
 | out | Studio: Auto 1–4 (4) | CV | unverified | declared; did not move in the generic scenario |
-
-### Tarn
-
-No ports (a screen-only app).
-
-### Tarn Dials
-
-No ports (a screen-only app).
 
 ### Tempo
 

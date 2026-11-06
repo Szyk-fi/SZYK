@@ -1,11 +1,11 @@
 {
-  "name": "Burrow on the Plot",
-  "voice": "Spring",
+  "name": "Norns Grid",
+  "voice": "Oasis",
   "effects": [],
   "movers": [
     {
       "kind": "notes",
-      "app": "Burrow"
+      "app": "Norns"
     }
   ]
 }

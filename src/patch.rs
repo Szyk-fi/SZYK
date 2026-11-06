@@ -525,7 +525,7 @@ impl Patch {
         match self.boxes.len() {
             0 => true,
             1 => self.boxes[0].app == crate::apps::pads::NAME,
-            3 => self.name == "Drift" && at(0, "Gust", 30.0, 30.0) && at(1, "Spring", 280.0, 20.0) && at(2, "Hail", 520.0, 60.0),
+            3 => self.name == "Drift" && at(0, "Gust", 30.0, 30.0) && at(1, "Oasis", 280.0, 20.0) && at(2, "Hail", 520.0, 60.0),
             _ => false,
         }
     }
@@ -698,14 +698,16 @@ pub fn release_link(link: &Link, others: &[Link], apps: &mut [(String, Box<dyn A
 /// mixer and note routes, Studio projects and copies ("Plaits 2") save an app by its DISPLAY name and its ports
 /// ("Plaits: Harmonics", "Mixer: Plaits Level"), so files written before the rename name apps that no longer exist.
 /// This reads them once and writes the new names; the old file is kept beside it as `<file>.pre-rename`.
-/// "Plaits" was first renamed "Fount" and then "Spring"; both old names map to "Spring". A folder already migrated
-/// to the Fount names (marker `.names_v1`) gets a second pass (marker `.names_v2`) whose backup is `<file>.pre-rename2`.
+/// "Plaits" was renamed "Fount", then "Spring", then "Oasis"; all three old names map to "Oasis". A folder already
+/// migrated to the Fount names (marker `.names_v1`) gets a second pass (marker `.names_v2`, backup `<file>.pre-rename2`),
+/// and a folder at the Spring names (`.names_v2`) a third (marker `.names_v3`, backup `<file>.pre-rename3`); a folder
+/// with no marker goes from any of them to Oasis in one pass.
 pub mod legacy_names {
     use std::path::{Path, PathBuf};
 
     /// Old display name -> new display name. "Tides 1" must be tried before "Tides".
     pub const LEGACY: &[(&str, &str)] = &[
-        ("Tides 1", "Eddy"), ("Plaits", "Spring"), ("Fount", "Spring"), ("Braids", "Ore"), ("Elements", "Reed"), ("Rings", "Cove"), ("Clouds", "Hail"),
+        ("Tides 1", "Eddy"), ("Plaits", "Oasis"), ("Fount", "Oasis"), ("Spring", "Oasis"), ("Braids", "Ore"), ("Elements", "Reed"), ("Rings", "Cove"), ("Clouds", "Hail"),
         ("Beads", "Mote"), ("Warps", "Shear"), ("Marbles", "Gust"), ("Streams", "Sluice"), ("Stages", "Tier"), ("Peaks", "Ridge"),
         ("Tides", "Spate"), ("Frames", "Trek"), ("Yarns", "Ford"), ("Veils", "Mist"), ("Blinds", "Lake"), ("Shades", "Ebb"),
         ("Kinks", "Shale"), ("Links", "Fork"), ("Ripples", "Strait"), ("Shelves", "Terrace"), ("Blades", "Ravine"), ("Ears", "Owl"),
@@ -776,13 +778,13 @@ pub mod legacy_names {
     }
 
     /// Migrates every `*.json` under a saves folder (patches, rigs, routes, Studio projects, copies). Runs once per
-    /// folder (`.names_v2` is the marker; `.names_v1` is the first pass's, and a folder that has it keeps its `.pre-rename` files and gets `.pre-rename2` ones); a file that is not valid JSON is left alone. Returns the files rewritten.
+    /// folder (`.names_v3` is the marker; `.names_v1` and `.names_v2` are the earlier passes'. A folder that has `.names_v2` keeps its older backups and gets `.pre-rename3` ones, one with only `.names_v1` gets `.pre-rename2` ones); a file that is not valid JSON is left alone. Returns the files rewritten.
     pub fn migrate_root(root: &Path) -> usize {
-        let (m1, m2) = (root.join(".names_v1"), root.join(".names_v2"));
-        if m2.exists() || !root.is_dir() { return 0; }
-        // A folder already migrated by the first pass (Plaits -> Fount) keeps that pass's backup; this pass saves
-        // what it found (the Fount-era file) as `.pre-rename2`.
-        let suffix = if m1.exists() { ".pre-rename2" } else { ".pre-rename" };
+        let (m1, m2, m3) = (root.join(".names_v1"), root.join(".names_v2"), root.join(".names_v3"));
+        if m3.exists() || !root.is_dir() { return 0; }
+        // A folder already migrated by an earlier pass keeps that pass's backup; this pass saves what it found
+        // (the Fount-era file as `.pre-rename2`, the Spring-era file as `.pre-rename3`).
+        let suffix = if m2.exists() { ".pre-rename3" } else if m1.exists() { ".pre-rename2" } else { ".pre-rename" };
         let mut files = Vec::new();
         walk(root, 0, &mut files);
         let mut n = 0;
@@ -801,23 +803,28 @@ pub mod legacy_names {
         }
         let _ = std::fs::write(&m1, "1\n");
         let _ = std::fs::write(&m2, "1\n");
+        let _ = std::fs::write(&m3, "1\n");
         n
     }
 
-    /// The second rename (docs/NAMING_AND_LICENCES.md): apps that carried a product name, or something close to one.
+    /// The look-alike rename (docs/NAMING_AND_LICENCES.md), the fourth step of the chain Plaits -> Fount -> Spring -> Oasis -> this: apps that carried a product name, or something close to one.
     /// Longer names first ("Arc Knobs" before "Arc"). The third field is true for a name that is also an ordinary
     /// word in saved text ("Grid", "Arc", "Orca", "Ledger", "Hydra", "SoundFont"): it moves bare only where the file
     /// says "this is an app" (`APP_FIELDS`, or a `mixer_cut` entry); with a port, a copy number or a Level suffix it
     /// always moves. "Black Hole" is the name "Umbra" replaced, so a very old file lands on the new one too.
-    pub const LEGACY_V3: &[(&str, &str, bool)] = &[
-        ("Pam's Workout", "Rill", false), ("Arc Knobs", "Tarn Dials", false), ("Queen of Pentacles", "Squall", false),
-        ("Turing Machine", "Oxbow", false), ("Natural Gate", "Weir", false), ("O&C", "Outcrop", false),
-        ("June-60", "Heath", false), ("Rev2", "Butte", false), ("Dexed", "Fjord", false), ("StarLab", "Vale", false),
+    pub const LEGACY_V4: &[(&str, &str, bool)] = &[
+        ("Pam's Workout", "Rill", false), ("Queen of Pentacles", "Squall", false),
+        ("Turing Machine", "Oxbow", false), ("Natural Gate", "Weir", false),
+        ("June-60", "Heath", false), ("Rev2", "Butte", false), ("StarLab", "Vale", false),
         ("Starlab", "Vale", false), ("Black Hole", "Sinkhole", false), ("Umbra", "Sinkhole", false),
         ("Tinkertone", "Hearth", false), ("Hydra", "Basin", true), ("Singularity", "Quicksand", false),
-        ("Norns", "Burrow", false), ("Orca", "Lichen", true), ("Ledger", "Furrow", true), ("Teletype", "Rune", false),
+        ("Orca", "Lichen", true), ("Ledger", "Furrow", true), ("Teletype", "Rune", false),
         ("Kria", "Sedge", false), ("Rainmaker", "Backwater", false), ("SoundFont", "Quarry", true),
-        ("Arc", "Tarn", true), ("Grid", "Plot", true),
+        // Norns, Grid, Arc, Arc Knobs, Dexed and O&C were renamed on the naming-pass branch and then KEPT by the owner
+        // (docs/NAMING_AND_LICENCES.md). They are not in this table; a folder a build of that branch already moved to
+        // their interim names gets them back:
+        ("Tarn Dials", "Arc Knobs", false), ("Tarn", "Arc", true), ("Plot", "Grid", true), ("Outcrop", "O&C", false),
+        ("Burrow", "Norns", false), ("Fjord", "Dexed", false),
     ];
 
     /// Keys whose string value is an app's display name (a box, the ends of a cable, a copy's origin, a rig voice).
@@ -825,7 +832,7 @@ pub mod legacy_names {
 
     /// `rest_ok`, plus the two other shapes a name has in a save: a note route ("Ledger T3", "Ledger T3: Gate") and a
     /// channel ("Natural Gate Ch2", "Mixer: Natural Gate Ch2 Level").
-    fn rest_ok_v3(rest: &str) -> bool {
+    fn rest_ok_v4(rest: &str) -> bool {
         if rest_ok(rest) {
             return true;
         }
@@ -841,14 +848,14 @@ pub mod legacy_names {
         false
     }
 
-    /// The new spelling of one saved string under the second rename, or None. `app_field` says the string is the
+    /// The new spelling of one saved string under the look-alike rename, or None. `app_field` says the string is the
     /// value of an app field, which is the only place a bare ordinary-word name ("Grid") is read as an app.
-    pub fn migrate_str_v3(s: &str, app_field: bool) -> Option<String> {
+    pub fn migrate_str_v4(s: &str, app_field: bool) -> Option<String> {
         for prefix in ["", "Mixer: "] {
             let Some(body) = s.strip_prefix(prefix) else { continue };
-            for (old, new, ordinary) in LEGACY_V3 {
+            for (old, new, ordinary) in LEGACY_V4 {
                 if let Some(rest) = body.strip_prefix(old) {
-                    if !rest_ok_v3(rest) || (*ordinary && rest.is_empty() && !(app_field && prefix.is_empty())) {
+                    if !rest_ok_v4(rest) || (*ordinary && rest.is_empty() && !(app_field && prefix.is_empty())) {
                         continue;
                     }
                     return Some(format!("{prefix}{new}{rest}"));
@@ -858,23 +865,23 @@ pub mod legacy_names {
         None
     }
 
-    /// `migrate_json` for the second rename. `key` is the object key the value sits under ("mixer_cut" for the entries
+    /// `migrate_json` for the look-alike rename. `key` is the object key the value sits under ("mixer_cut" for the entries
     /// of that array), which is what separates the app "Grid" from a setting whose value is the word "Grid".
-    pub fn migrate_json_v3(v: &mut serde_json::Value, key: Option<&str>) -> bool {
+    pub fn migrate_json_v4(v: &mut serde_json::Value, key: Option<&str>) -> bool {
         match v {
             serde_json::Value::String(s) => {
                 let app_field = key.is_some_and(|k| APP_FIELDS.contains(&k) || k == "mixer_cut");
-                match migrate_str_v3(s, app_field) { Some(n) => { *s = n; true } None => false }
+                match migrate_str_v4(s, app_field) { Some(n) => { *s = n; true } None => false }
             }
-            serde_json::Value::Array(a) => a.iter_mut().fold(false, |c, x| migrate_json_v3(x, key) | c),
+            serde_json::Value::Array(a) => a.iter_mut().fold(false, |c, x| migrate_json_v4(x, key) | c),
             serde_json::Value::Object(m) => {
                 let mut changed = false;
                 let old: Vec<String> = m.keys().cloned().collect();
                 let mut out = serde_json::Map::new();
                 for k in old {
                     let mut val = m.remove(&k).unwrap();
-                    changed |= migrate_json_v3(&mut val, Some(&k));
-                    let nk = match migrate_str_v3(&k, false) { Some(n) => { changed = true; n } None => k };
+                    changed |= migrate_json_v4(&mut val, Some(&k));
+                    let nk = match migrate_str_v4(&k, false) { Some(n) => { changed = true; n } None => k };
                     out.insert(nk, val);
                 }
                 *m = out;
@@ -884,11 +891,11 @@ pub mod legacy_names {
         }
     }
 
-    /// The second pass over a saves folder: once (`.names_v3` is the marker), every `*.json` under it, the original of
-    /// each file it changes kept as `<file>.pre-rename3`. Run it after `migrate_root`, so a folder
+    /// The fourth pass over a saves folder: once (`.names_v4` is the marker), every `*.json` under it, the original of
+    /// each file it changes kept as `<file>.pre-rename4` (when `migrate_root` rewrote the file in the same run, that is the Oasis-era text; the true original is its `.pre-rename*` backup). Run it after `migrate_root`, so a folder
     /// from the Plaits era goes all the way (`migrate_default` does). Returns the files rewritten.
-    pub fn migrate_root_v3(root: &Path) -> usize {
-        let marker = root.join(".names_v3");
+    pub fn migrate_root_v4(root: &Path) -> usize {
+        let marker = root.join(".names_v4");
         if marker.exists() || !root.is_dir() { return 0; }
         let mut files = Vec::new();
         walk(root, 0, &mut files);
@@ -896,9 +903,9 @@ pub mod legacy_names {
         for f in files {
             let Ok(text) = std::fs::read_to_string(&f) else { continue };
             let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
-            if !migrate_json_v3(&mut v, None) { continue; }
+            if !migrate_json_v4(&mut v, None) { continue; }
             let mut backup = f.clone().into_os_string();
-            backup.push(".pre-rename3");
+            backup.push(".pre-rename4");
             let backup = PathBuf::from(backup);
             if !backup.exists() { let _ = std::fs::copy(&f, &backup); }
             if let Ok(out) = serde_json::to_string_pretty(&v) {
@@ -910,9 +917,9 @@ pub mod legacy_names {
         n
     }
 
-    /// Both passes, in order.
+    /// Both passes, in order: `migrate_root` (markers v1..v3, Plaits -> Fount -> Spring -> Oasis) then `migrate_root_v4` (marker v4, the look-alike apps).
     pub fn migrate_all(root: &Path) -> usize {
-        migrate_root(root) + migrate_root_v3(root)
+        migrate_root(root) + migrate_root_v4(root)
     }
 
     /// The player's own saves folder (`PORTAMAX_SAVES_DIR` or the project's `saves/`), migrated once per process.
@@ -933,16 +940,20 @@ pub mod legacy_names {
         #[test]
         fn old_names_and_their_ports_map_and_other_text_does_not() {
             for (from, to) in [
-                ("Plaits", "Spring"), ("Plaits: Harmonics", "Spring: Harmonics"), ("Plaits 2", "Spring 2"), ("Plaits 2: V/Oct", "Spring 2: V/Oct"),
-                ("Mixer: Plaits Level", "Mixer: Spring Level"), ("Mixer: Plaits 2 Level", "Mixer: Spring 2 Level"), ("Plaits (Aux)", "Spring (Aux)"),
+                ("Plaits", "Oasis"), ("Plaits: Harmonics", "Oasis: Harmonics"), ("Plaits 2", "Oasis 2"), ("Plaits 2: V/Oct", "Oasis 2: V/Oct"),
+                ("Mixer: Plaits Level", "Mixer: Oasis Level"), ("Mixer: Plaits 2 Level", "Mixer: Oasis 2 Level"), ("Plaits (Aux)", "Oasis (Aux)"),
                 ("Tides 1", "Eddy"), ("Tides 1: Clock", "Eddy: Clock"), ("Tides", "Spate"), ("Tides: Out 1", "Spate: Out 1"),
                 ("Tides 2", "Spate 2"), ("Mixer: Tides 1 Level", "Mixer: Eddy Level"), ("Warps (Aux)", "Shear (Aux)"), ("Ears", "Owl"),
             ] {
                 assert_eq!(migrate_str(from).as_deref(), Some(to), "{from}");
                 assert_eq!(migrate_str(to), None, "{to}: a second run changes nothing");
             }
-            for (from, to) in [("Fount", "Spring"), ("Fount: Harmonics", "Spring: Harmonics"), ("Fount 2", "Spring 2"), ("Fount 2: V/Oct", "Spring 2: V/Oct"),
-                ("Mixer: Fount Level", "Mixer: Spring Level"), ("Mixer: Fount 2 Level", "Mixer: Spring 2 Level"), ("Fount (Aux)", "Spring (Aux)"), ("Fount: Level", "Spring: Level")] {
+            for (from, to) in [("Spring", "Oasis"), ("Spring: Harmonics", "Oasis: Harmonics"), ("Spring 2", "Oasis 2"), ("Spring 2: V/Oct", "Oasis 2: V/Oct"),
+                ("Mixer: Spring Level", "Mixer: Oasis Level"), ("Mixer: Spring 2 Level", "Mixer: Oasis 2 Level"), ("Spring (Aux)", "Oasis (Aux)"), ("Spring: Level", "Oasis: Level")] {
+                assert_eq!(migrate_str(from).as_deref(), Some(to), "{from}");
+            }
+            for (from, to) in [("Fount", "Oasis"), ("Fount: Harmonics", "Oasis: Harmonics"), ("Fount 2", "Oasis 2"), ("Fount 2: V/Oct", "Oasis 2: V/Oct"),
+                ("Mixer: Fount Level", "Mixer: Oasis Level"), ("Mixer: Fount 2 Level", "Mixer: Oasis 2 Level"), ("Fount (Aux)", "Oasis (Aux)"), ("Fount: Level", "Oasis: Level")] {
                 assert_eq!(migrate_str(from).as_deref(), Some(to), "{from}");
             }
             for keep in ["Fountain", "My Fount riff", "Spring reverb", "Springs", "Plaitsy", "My Plaits riff", "Frames per second", "Links and nodes", "Ear", "plaits", "Rings of Saturn", "Peaks and valleys"] {
@@ -961,7 +972,7 @@ pub mod legacy_names {
             std::fs::write(dir.join("patches/notjson.json"), "not json at all").unwrap();
             assert_eq!(migrate_root(&dir), 1);
             let new = std::fs::read_to_string(dir.join("patches/old.json")).unwrap();
-            assert!(new.contains("\"app\": \"Spring\"") && new.contains("\"Spring: Morph\"") && new.contains("\"Spate: Out 1\"") && new.contains("\"to\": \"Hail\""), "{new}");
+            assert!(new.contains("\"app\": \"Oasis\"") && new.contains("\"Oasis: Morph\"") && new.contains("\"Spate: Out 1\"") && new.contains("\"to\": \"Hail\""), "{new}");
             assert!(new.contains("Plaits and Clouds"), "a patch's own name is the player's text and stays");
             assert_eq!(std::fs::read_to_string(dir.join("patches/old.json.pre-rename")).unwrap(), old, "the original is kept");
             assert_eq!(std::fs::read_to_string(dir.join("patches/notjson.json")).unwrap(), "not json at all");
@@ -970,54 +981,63 @@ pub mod legacy_names {
         }
 
         #[test]
-        fn the_second_rename_moves_product_names_and_leaves_ordinary_words() {
+        fn the_look_alike_rename_moves_product_names_and_leaves_ordinary_words() {
             for (from, to) in [
                 ("Pam's Workout", "Rill"), ("Pam's Workout: Ch 3", "Rill: Ch 3"), ("Mixer: Pam's Workout Level", "Mixer: Rill Level"),
                 ("Turing Machine: Locks CV", "Oxbow: Locks CV"), ("Natural Gate Ch2", "Weir Ch2"), ("Mixer: Natural Gate Ch1 Level", "Mixer: Weir Ch1 Level"),
-                ("Ledger T3", "Furrow T3"), ("Ledger T3: Gate", "Furrow T3: Gate"), ("O&C: CV 1", "Outcrop: CV 1"), ("Rev2: A Cutoff", "Butte: A Cutoff"),
-                ("Starlab", "Vale"), ("StarLab", "Vale"), ("Umbra", "Sinkhole"), ("Black Hole", "Sinkhole"), ("Arc Knobs", "Tarn Dials"),
-                ("Hydra: Cutoff", "Basin: Cutoff"), ("Orca 2", "Lichen 2"), ("Grid: Key", "Plot: Key"), ("SoundFont (Aux)", "Quarry (Aux)"),
+                ("Ledger T3", "Furrow T3"), ("Ledger T3: Gate", "Furrow T3: Gate"), ("Rev2: A Cutoff", "Butte: A Cutoff"),
+                ("Starlab", "Vale"), ("StarLab", "Vale"), ("Umbra", "Sinkhole"), ("Black Hole", "Sinkhole"),
+                ("Hydra: Cutoff", "Basin: Cutoff"), ("Orca 2", "Lichen 2"), ("SoundFont (Aux)", "Quarry (Aux)"),
                 ("Singularity: Feedback", "Quicksand: Feedback"), ("Teletype", "Rune"), ("Kria: Gate", "Sedge: Gate"),
             ] {
-                assert_eq!(migrate_str_v3(from, true).as_deref(), Some(to), "{from}");
-                assert_eq!(migrate_str_v3(to, true), None, "{to}: a second run changes nothing");
+                assert_eq!(migrate_str_v4(from, true).as_deref(), Some(to), "{from}");
+                assert_eq!(migrate_str_v4(to, true), None, "{to}: a second run changes nothing");
             }
             // ordinary words that are not apps stay: as a setting value, in a sentence, as another word
             for keep in ["Grid", "Arc", "Orca", "Ledger", "Hydra", "SoundFont", "Grid view", "Arcade", "Orcas", "Hydrangea", "Ledgers", "Grid Edit", "My Ledger riff", "Plot", "Rill"] {
-                assert_eq!(migrate_str_v3(keep, false), None, "{keep}");
+                assert_eq!(migrate_str_v4(keep, false), None, "{keep}");
             }
-            // the bare word is an app only in an app field
-            assert_eq!(migrate_str_v3("Grid", true).as_deref(), Some("Plot"));
-            assert_eq!(migrate_str_v3("Mixer: Grid", true), None, "a bare mixer entry is not an app field");
+            // Norns, Grid, Arc, Arc Knobs, Dexed and O&C keep their names, in an app field too
+            for kept in ["Norns", "Norns: Out", "Grid", "Grid: Key", "Arc", "Arc Knobs", "Arc 2", "O&C", "O&C: CV 1", "Mixer: O&C 2 Level", "Dexed", "Dexed: Mod", "Mixer: Dexed Level"] {
+                assert_eq!(migrate_str_v4(kept, true), None, "{kept} is kept");
+            }
+            // a folder a build of the naming-pass branch had already moved to the interim names gets them back
+            for (from, to) in [("Plot", "Grid"), ("Plot: Key", "Grid: Key"), ("Tarn", "Arc"), ("Tarn Dials", "Arc Knobs"), ("Outcrop: CV 1", "O&C: CV 1"),
+                ("Mixer: Outcrop 2 Level", "Mixer: O&C 2 Level"), ("Burrow", "Norns"), ("Burrow T1", "Norns T1"), ("Fjord: Mod", "Dexed: Mod")] {
+                assert_eq!(migrate_str_v4(from, true).as_deref(), Some(to), "{from}");
+            }
+            // the bare ordinary words are an app only in an app field
+            assert_eq!(migrate_str_v4("Plot", false), None);
+            assert_eq!(migrate_str_v4("Tarn", false), None);
+            assert_eq!(migrate_str_v4("Mixer: Plot", true), None, "a bare mixer entry is not an app field");
         }
 
         #[test]
-        fn a_folder_from_before_the_second_rename_is_migrated_once_with_its_own_backup() {
-            let dir = std::env::temp_dir().join(format!("portamax-legacy4-{}", std::process::id()));
+        fn a_folder_from_before_the_look_alike_rename_is_migrated_once_with_its_own_backup() {
+            let dir = std::env::temp_dir().join(format!("portamax-lookalike-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(dir.join("rigs")).unwrap();
-            let old = r#"{"name":"Norns Grid","voice":"Spring","view":"Grid","boxes":[{"app":"Norns"},{"app":"Grid"},{"app":"Ledger 2","copy_of":"Ledger"}],
-                "links":[{"kind":"notes","from":"Norns","to":"Ledger"},{"kind":"mod","source":"Pam's Workout: Ch 1","target":"Spring: Morph"}],"mixer_cut":["Hydra","Orca"]}"#;
+            let old = r#"{"name":"Norns Grid","voice":"Oasis","view":"Grid","boxes":[{"app":"Norns"},{"app":"Grid"},{"app":"Ledger 2","copy_of":"Ledger"}],
+                "links":[{"kind":"notes","from":"Norns","to":"Ledger"},{"kind":"mod","source":"Pam's Workout: Ch 1","target":"Oasis: Morph"}],"mixer_cut":["Hydra","Orca"]}"#;
             std::fs::write(dir.join("rigs/a.json"), old).unwrap();
             std::fs::write(dir.join("rigs/untouched.json"), r#"{"view":"Grid","note":"Arc"}"#).unwrap();
-            // a folder the first two passes already handled
-            std::fs::write(dir.join(".names_v1"), "1\n").unwrap();
-            std::fs::write(dir.join(".names_v2"), "1\n").unwrap();
+            // a folder the Plaits -> Fount -> Spring -> Oasis passes already handled
+            for m in [".names_v1", ".names_v2", ".names_v3"] { std::fs::write(dir.join(m), "1\n").unwrap(); }
             assert_eq!(migrate_all(&dir), 1);
             let new = std::fs::read_to_string(dir.join("rigs/a.json")).unwrap();
-            for want in ["\"app\": \"Burrow\"", "\"app\": \"Plot\"", "\"app\": \"Furrow 2\"", "\"copy_of\": \"Furrow\"", "\"from\": \"Burrow\"", "\"to\": \"Furrow\"",
-                "\"Rill: Ch 1\"", "\"Basin\"", "\"Lichen\"", "\"view\": \"Grid\"", "Norns Grid"] {
+            for want in ["\"app\": \"Norns\"", "\"app\": \"Grid\"", "\"app\": \"Furrow 2\"", "\"copy_of\": \"Furrow\"", "\"from\": \"Norns\"", "\"to\": \"Furrow\"",
+                "\"Rill: Ch 1\"", "\"Basin\"", "\"Lichen\"", "\"voice\": \"Oasis\"", "\"view\": \"Grid\"", "Norns Grid"] {
                 assert!(new.contains(want), "{want} in {new}");
             }
-            assert_eq!(std::fs::read_to_string(dir.join("rigs/a.json.pre-rename3")).unwrap(), old, "the original is kept");
-            assert!(!dir.join("rigs/untouched.json.pre-rename3").exists(), "a file with nothing to change is not touched");
-            assert!(dir.join(".names_v3").exists());
+            assert_eq!(std::fs::read_to_string(dir.join("rigs/a.json.pre-rename4")).unwrap(), old, "the original is kept");
+            assert!(!dir.join("rigs/untouched.json.pre-rename4").exists(), "a file with nothing to change is not touched");
+            assert!(dir.join(".names_v4").exists());
             assert_eq!(migrate_all(&dir), 0, "runs once");
             let _ = std::fs::remove_dir_all(&dir);
         }
 
         #[test]
-        fn a_folder_already_moved_to_fount_moves_on_to_spring_with_its_own_backup() {
+        fn a_folder_already_moved_to_fount_moves_on_to_oasis_with_its_own_backup() {
             let dir = std::env::temp_dir().join(format!("portamax-legacy2-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(dir.join("patches")).unwrap();
@@ -1028,7 +1048,7 @@ pub mod legacy_names {
             std::fs::write(dir.join(".names_v1"), "1\n").unwrap();
             assert_eq!(migrate_root(&dir), 1);
             let new = std::fs::read_to_string(dir.join("patches/a.json")).unwrap();
-            assert!(new.contains("\"app\": \"Spring\"") && new.contains("\"app\": \"Spring 2\"") && new.contains("\"Spring: Morph\"") && new.contains("Mixer: Spring Level"), "{new}");
+            assert!(new.contains("\"app\": \"Oasis\"") && new.contains("\"app\": \"Oasis 2\"") && new.contains("\"Oasis: Morph\"") && new.contains("Mixer: Oasis Level"), "{new}");
             assert!(new.contains("Fount pad"), "a patch's own name is the player's text and stays");
             assert_eq!(std::fs::read_to_string(dir.join("patches/a.json.pre-rename")).unwrap(), "plaits-era original", "the first backup is untouched");
             assert_eq!(std::fs::read_to_string(dir.join("patches/a.json.pre-rename2")).unwrap(), fount, "the Fount-era file is kept");
@@ -1038,27 +1058,136 @@ pub mod legacy_names {
         }
 
         #[test]
-        fn a_plaits_era_folder_goes_straight_to_spring() {
+        fn a_plaits_era_folder_goes_straight_to_oasis() {
             let dir = std::env::temp_dir().join(format!("portamax-legacy3-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("x.json"), r#"{"a":"Plaits: Harmonics","b":"Mixer: Plaits Level","c":"Fount (Aux)"}"#).unwrap();
             assert_eq!(migrate_root(&dir), 1);
             let new = std::fs::read_to_string(dir.join("x.json")).unwrap();
-            assert!(new.contains("Spring: Harmonics") && new.contains("Mixer: Spring Level") && new.contains("Spring (Aux)") && !new.contains("Plaits") && !new.contains("Fount"), "{new}");
+            assert!(new.contains("Oasis: Harmonics") && new.contains("Mixer: Oasis Level") && new.contains("Oasis (Aux)") && !new.contains("Plaits") && !new.contains("Fount"), "{new}");
             assert!(dir.join("x.json.pre-rename").exists() && !dir.join("x.json.pre-rename2").exists());
-            assert!(dir.join(".names_v1").exists() && dir.join(".names_v2").exists());
+            assert!(dir.join(".names_v1").exists() && dir.join(".names_v2").exists() && dir.join(".names_v3").exists());
             let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn a_folder_at_the_spring_names_moves_on_to_oasis_with_its_own_backup() {
+            let dir = std::env::temp_dir().join(format!("portamax-legacy4-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("patches")).unwrap();
+            // As the second pass left it: Spring names, markers v1 and v2, the Fount-era and Plaits-era backups beside it.
+            let spring = r#"{"name":"Spring pad","boxes":[{"app":"Spring"},{"app":"Spring 2","copy_of":"Spring"}],"links":[{"Mod":{"src":"Gust: X1","dst":"Spring: Morph"}},{"Mixer":"Mixer: Spring Level"},{"Note":"Spring reverb"}]}"#;
+            std::fs::write(dir.join("patches/a.json"), spring).unwrap();
+            std::fs::write(dir.join("patches/a.json.pre-rename"), "plaits-era original").unwrap();
+            std::fs::write(dir.join("patches/a.json.pre-rename2"), "fount-era original").unwrap();
+            std::fs::write(dir.join(".names_v1"), "1\n").unwrap();
+            std::fs::write(dir.join(".names_v2"), "1\n").unwrap();
+            assert_eq!(migrate_root(&dir), 1);
+            let new = std::fs::read_to_string(dir.join("patches/a.json")).unwrap();
+            assert!(new.contains("\"app\": \"Oasis\"") && new.contains("\"app\": \"Oasis 2\"") && new.contains("\"copy_of\": \"Oasis\"") && new.contains("\"Oasis: Morph\"") && new.contains("Mixer: Oasis Level"), "{new}");
+            assert!(new.contains("Spring pad") && new.contains("Spring reverb"), "a patch's own name and other Spring text stay");
+            assert_eq!(std::fs::read_to_string(dir.join("patches/a.json.pre-rename")).unwrap(), "plaits-era original", "older backups are untouched");
+            assert_eq!(std::fs::read_to_string(dir.join("patches/a.json.pre-rename2")).unwrap(), "fount-era original");
+            assert_eq!(std::fs::read_to_string(dir.join("patches/a.json.pre-rename3")).unwrap(), spring, "the Spring-era file is kept");
+            assert!(dir.join(".names_v3").exists());
+            assert_eq!(migrate_root(&dir), 0, "runs once");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn a_fount_era_folder_reaches_oasis_in_one_go() {
+            let dir = std::env::temp_dir().join(format!("portamax-legacy5-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(".names_v1"), "1\n").unwrap();
+            std::fs::write(dir.join("x.json"), r#"{"a":"Fount: Morph","b":"Mixer: Fount Level","c":"Plaits 2","d":"Spring (Aux)"}"#).unwrap();
+            assert_eq!(migrate_root(&dir), 1);
+            let new = std::fs::read_to_string(dir.join("x.json")).unwrap();
+            assert!(new.contains("Oasis: Morph") && new.contains("Mixer: Oasis Level") && new.contains("Oasis 2") && new.contains("Oasis (Aux)") && !new.contains("Fount") && !new.contains("Plaits") && !new.contains("Spring"), "{new}");
+            assert!(dir.join("x.json.pre-rename2").exists() && !dir.join("x.json.pre-rename3").exists());
+            assert!(dir.join(".names_v2").exists() && dir.join(".names_v3").exists());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        /// One saves folder per stage of the chain Plaits -> Fount -> Spring -> Oasis -> look-alikes: every one ends
+        /// on the current names in a single `migrate_all`, with all four markers, and a second run changes nothing.
+        fn chain_folder(tag: &str, markers: &[&str], file: &str) -> std::path::PathBuf {
+            let dir = std::env::temp_dir().join(format!("portamax-chain-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("rigs")).unwrap();
+            for m in markers { std::fs::write(dir.join(m), "1\n").unwrap(); }
+            std::fs::write(dir.join("rigs/a.json"), file).unwrap();
+            dir
+        }
+
+        fn assert_chain_end(dir: &std::path::Path) {
+            let new = std::fs::read_to_string(dir.join("rigs/a.json")).unwrap();
+            for want in ["\"app\": \"Oasis\"", "\"Oasis: Morph\"", "\"app\": \"Norns\"", "\"app\": \"Grid\"", "\"Rill: Ch 1\"", "Mixer: Oasis Level", "Mixer: Furrow Level", "\"view\": \"Grid\""] {
+                assert!(new.contains(want), "{want} in {new}");
+            }
+            for gone in ["Plaits", "Fount", "\"Spring\"", "Spring:", "Burrow", "Plot", "Pam's"] {
+                assert!(!new.contains(gone), "{gone} still in {new}");
+            }
+            for m in [".names_v1", ".names_v2", ".names_v3", ".names_v4"] { assert!(dir.join(m).exists(), "{m}"); }
+            assert_eq!(migrate_all(dir), 0, "a second run changes nothing");
+            assert_eq!(std::fs::read_to_string(dir.join("rigs/a.json")).unwrap(), new);
+            let _ = std::fs::remove_dir_all(dir);
+        }
+
+        #[test]
+        fn an_unmarked_plaits_era_folder_reaches_the_current_names_in_one_run() {
+            let dir = chain_folder("none", &[], r#"{"view":"Grid","boxes":[{"app":"Plaits"},{"app":"Norns"},{"app":"Grid"}],"links":[{"source":"Pam's Workout: Ch 1","target":"Plaits: Morph"},"Mixer: Plaits Level","Mixer: Ledger Level"]}"#);
+            assert_eq!(migrate_all(&dir), 2, "both passes rewrite the file");
+            assert!(dir.join("rigs/a.json.pre-rename").exists(), "the true original is the first backup");
+            assert_chain_end(&dir);
+        }
+
+        #[test]
+        fn a_fount_era_folder_reaches_the_current_names_in_one_run() {
+            let dir = chain_folder("v1", &[".names_v1"], r#"{"view":"Grid","boxes":[{"app":"Fount"},{"app":"Norns"},{"app":"Grid"}],"links":[{"source":"Pam's Workout: Ch 1","target":"Fount: Morph"},"Mixer: Fount Level","Mixer: Ledger Level"]}"#);
+            assert_eq!(migrate_all(&dir), 2, "both passes rewrite the file");
+            assert!(dir.join("rigs/a.json.pre-rename2").exists() && !dir.join("rigs/a.json.pre-rename3").exists());
+            assert_chain_end(&dir);
+        }
+
+        #[test]
+        fn a_spring_era_folder_reaches_the_current_names_in_one_run() {
+            let dir = chain_folder("v2", &[".names_v1", ".names_v2"], r#"{"view":"Grid","boxes":[{"app":"Spring"},{"app":"Norns"},{"app":"Grid"}],"links":[{"source":"Pam's Workout: Ch 1","target":"Spring: Morph"},"Mixer: Spring Level","Mixer: Ledger Level"]}"#);
+            assert_eq!(migrate_all(&dir), 2, "both passes rewrite the file");
+            assert!(dir.join("rigs/a.json.pre-rename3").exists());
+            assert_chain_end(&dir);
+        }
+
+        #[test]
+        fn a_folder_a_naming_pass_build_already_renamed_gets_the_kept_names_back() {
+            let dir = chain_folder("kept", &[".names_v1", ".names_v2", ".names_v3"], r#"{"view":"Grid","note":"Plot","boxes":[{"app":"Oasis"},{"app":"Burrow"},{"app":"Plot"},{"app":"Tarn"},{"app":"Tarn Dials"},{"app":"Outcrop 2"},{"app":"Fjord"},{"app":"Furrow"}],"links":[{"source":"Rill: Ch 1","target":"Oasis: Morph"},"Mixer: Oasis Level","Mixer: Furrow Level","Outcrop 2: CV 1"]}"#);
+            assert_eq!(migrate_all(&dir), 1);
+            let new = std::fs::read_to_string(dir.join("rigs/a.json")).unwrap();
+            for want in ["\"app\": \"Norns\"", "\"app\": \"Grid\"", "\"app\": \"Arc\"", "\"app\": \"Arc Knobs\"", "\"app\": \"O&C 2\"", "\"app\": \"Dexed\"", "\"O&C 2: CV 1\"", "\"note\": \"Plot\"", "\"app\": \"Furrow\"", "\"app\": \"Oasis\""] {
+                assert!(new.contains(want), "{want} in {new}");
+            }
+            assert!(dir.join("rigs/a.json.pre-rename4").exists());
+            assert_eq!(migrate_all(&dir), 0);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn an_oasis_era_folder_gets_only_the_look_alike_names() {
+            let dir = chain_folder("v3", &[".names_v1", ".names_v2", ".names_v3"], r#"{"view":"Grid","boxes":[{"app":"Oasis"},{"app":"Norns"},{"app":"Grid"}],"links":[{"source":"Pam's Workout: Ch 1","target":"Oasis: Morph"},"Mixer: Oasis Level","Mixer: Ledger Level"]}"#);
+            assert_eq!(migrate_all(&dir), 1);
+            assert!(dir.join("rigs/a.json.pre-rename4").exists() && !dir.join("rigs/a.json.pre-rename3").exists());
+            assert_chain_end(&dir);
         }
 
         #[test]
         fn object_keys_are_migrated_too() {
             let mut v: serde_json::Value = serde_json::from_str(r#"{"Plaits: Harmonics":{"target":"Marbles"}}"#).unwrap();
             assert!(migrate_json(&mut v));
-            assert_eq!(v["Spring: Harmonics"]["target"], "Gust");
+            assert_eq!(v["Oasis: Harmonics"]["target"], "Gust");
             let mut w: serde_json::Value = serde_json::from_str(r#"{"Fount: Harmonics":{"target":"Marbles"}}"#).unwrap();
             assert!(migrate_json(&mut w));
-            assert_eq!(w["Spring: Harmonics"]["target"], "Gust");
+            assert_eq!(w["Oasis: Harmonics"]["target"], "Gust");
         }
     }
 }
@@ -1222,12 +1351,12 @@ mod tests {
     #[test]
     fn adding_twice_keeps_one_box_and_removing_takes_its_cables() {
         let mut p = Patch::new("Drift");
-        p.add("Spring");
-        p.add("Spring");
+        p.add("Oasis");
+        p.add("Oasis");
         p.add("Gust");
         assert_eq!(p.boxes.len(), 2);
-        p.links.push(Link::Mod { source: "Gust: X1".into(), target: "Spring: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
-        p.links.push(Link::Audio { from: "Spring".into(), to: "Hail".into(), port: 0, out: 0 });
+        p.links.push(Link::Mod { source: "Gust: X1".into(), target: "Oasis: Pulse W".into(), depth: 0.5, lane: 0, invert: false });
+        p.links.push(Link::Audio { from: "Oasis".into(), to: "Hail".into(), port: 0, out: 0 });
         let gone = p.remove("Gust");
         assert_eq!(gone.len(), 1);
         assert_eq!(p.links.len(), 1);
@@ -1240,9 +1369,9 @@ mod tests {
         let mut book = PatchBook { patches: vec![Patch::new("Bass Machine")] };
         book.patches[0].add("Ridge");
         book.patches[0].add("Gust");
-        book.patches[0].add("Spring");
+        book.patches[0].add("Oasis");
         book.patches[0].move_box("Ridge", 321.0, 77.0);
-        book.patches[0].links.push(Link::Notes { from: "Gust".into(), to: "Spring".into() });
+        book.patches[0].links.push(Link::Notes { from: "Gust".into(), to: "Oasis".into() });
         book.save_in(0, &dir).unwrap();
         let loaded = PatchBook::load_from(&dir);
         assert_eq!(loaded.patches.len(), 1);
@@ -1257,11 +1386,11 @@ mod tests {
         assert!(empty.is_old_sample(), "an untouched auto-named tab is a sample");
         empty.add(crate::apps::pads::NAME);
         assert!(empty.is_old_sample(), "just the Pads node is still untouched");
-        empty.add("Spring");
+        empty.add("Oasis");
         assert!(!empty.is_old_sample(), "anything else on it makes it yours");
         assert!(!Patch::new("My bass").is_old_sample(), "a name you chose is yours");
         let mut cabled = Patch::new("Haze");
-        cabled.links.push(Link::Notes { from: "Gust".into(), to: "Spring".into() });
+        cabled.links.push(Link::Notes { from: "Gust".into(), to: "Oasis".into() });
         assert!(!cabled.is_old_sample());
         let dir = std::env::temp_dir().join(format!("portamax-sample-test-{}", std::process::id()));
         let mut book = PatchBook { patches: vec![Patch::new("Pulse"), Patch::new("Mine")] };
@@ -1275,21 +1404,21 @@ mod tests {
 
     #[test]
     fn mod_links_stack_and_old_files_without_invert_still_load() {
-        let old = r#"{"name":"Old","boxes":[],"links":[{"kind":"mod","source":"Gust: X1","target":"Spring: Pulse W","depth":0.5,"lane":2}]}"#;
+        let old = r#"{"name":"Old","boxes":[],"links":[{"kind":"mod","source":"Gust: X1","target":"Oasis: Pulse W","depth":0.5,"lane":2}]}"#;
         let p: Patch = serde_json::from_str(old).unwrap();
         assert!(matches!(&p.links[0], Link::Mod { invert: false, lane: 2, .. }));
         let mut q = p.clone();
-        q.links.push(Link::Mod { source: "Gust: Y".into(), target: "Spring: Pulse W".into(), depth: 0.2, lane: 3, invert: true });
-        q.links.push(Link::Mod { source: "Gust: Y".into(), target: "Spring: Timbre".into(), depth: 0.2, lane: 4, invert: false });
-        assert_eq!(q.mods_into("Spring: Pulse W"), vec![0, 1]);
+        q.links.push(Link::Mod { source: "Gust: Y".into(), target: "Oasis: Pulse W".into(), depth: 0.2, lane: 3, invert: true });
+        q.links.push(Link::Mod { source: "Gust: Y".into(), target: "Oasis: Timbre".into(), depth: 0.2, lane: 4, invert: false });
+        assert_eq!(q.mods_into("Oasis: Pulse W"), vec![0, 1]);
         let again: Patch = serde_json::from_str(&serde_json::to_string(&q).unwrap()).unwrap();
         assert_eq!(again.links, q.links);
     }
 
     #[test]
     fn links_name_the_apps_they_join() {
-        let l = Link::Mod { source: "Gust: X1".into(), target: "Spring: Pulse W".into(), depth: 0.3, lane: 0, invert: false };
-        assert_eq!((l.from_app().as_str(), l.to_app().as_str()), ("Gust", "Spring"));
+        let l = Link::Mod { source: "Gust: X1".into(), target: "Oasis: Pulse W".into(), depth: 0.3, lane: 0, invert: false };
+        assert_eq!((l.from_app().as_str(), l.to_app().as_str()), ("Gust", "Oasis"));
     }
 
     #[test]

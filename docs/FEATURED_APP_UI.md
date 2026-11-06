@@ -1,7 +1,7 @@
 # Selected app UI review - October 2026
 
 The showcase selection is Mote, Anemone, Wisp, Sinkhole, Chop, Chordsmith,
-Hail, Constellation, Fjord, Dream, Nebula, Burrow, Outcrop, Orbit, Spring, Pulsar,
+Hail, Constellation, Dexed, Dream, Nebula, Norns, O&C, Orbit, Oasis, Pulsar,
 Radio, Scope, Sorter, Timbre Map, Rune, Oxbow, Vector Filter,
 Vistas and Voltage.
 
@@ -11,13 +11,13 @@ Vistas and Voltage.
 accent selection, left focus stripe, larger labels/values and defined step
 buttons. Shared play controls use rounded dial/pad cards and taller layer/dial
 rows. Each app keeps its own palette, parameter mapping and DSP. Anemone retains
-its orbital layout; Burrow centres its pixel-exact original screen. Collection
+its orbital layout; Norns centres its pixel-exact original screen. Collection
 scenes and Vector Filter use rounded outlined surfaces. Wisp, Sorter, Timbre
-Map and Outcrop receive local palette/contrast adjustments; original canvas and
+Map and O&C receive local palette/contrast adjustments; original canvas and
 firmware pixels are preserved. The ten kids apps retain their separate style.
 
 The expanded native pass is documented app by app in
-[NATIVE_APP_UI_REVIEW.md](NATIVE_APP_UI_REVIEW.md). Fjord, Vistas and
+[NATIVE_APP_UI_REVIEW.md](NATIVE_APP_UI_REVIEW.md). Dexed, Vistas and
 Chordsmith now have dedicated native panels; all 25 received presentation work. Routing, sound engines,
 presets, gestures, native aspect ratios and existing feature availability stay.
 

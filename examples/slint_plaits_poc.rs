@@ -19,7 +19,7 @@ slint::slint! {
     import { DeviceFrame, BarSegment } from "slint_common/device_frame.slint";
 
     export component PlaitsScreen inherits DeviceFrame {
-        app-name: "SPRING";
+        app-name: "OASIS";
         breadcrumb: "PLAYING: C4";
         bar: [
             { label: "F1  HOME", active: false },

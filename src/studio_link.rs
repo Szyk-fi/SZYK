@@ -86,11 +86,11 @@ mod tests {
     fn arming_from_outside_wakes_the_studio_and_keeps_track_order() {
         let link = StudioLink::new();
         assert!(!link.wanted());
-        assert!(link.toggle_arm("Spring"));
+        assert!(link.toggle_arm("Oasis"));
         assert!(link.toggle_arm("Cove"));
         assert!(link.wanted());
-        assert_eq!(link.armed(), vec!["Spring".to_string(), "Cove".to_string()]);
-        assert!(!link.toggle_arm("Spring"), "a second tap disarms");
+        assert_eq!(link.armed(), vec!["Oasis".to_string(), "Cove".to_string()]);
+        assert!(!link.toggle_arm("Oasis"), "a second tap disarms");
         assert_eq!(link.armed(), vec!["Cove".to_string()]);
         for i in 0..MAX_TRACKS {
             link.toggle_arm(&format!("App {i}"));

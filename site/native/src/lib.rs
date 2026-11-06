@@ -98,7 +98,7 @@ const IDS: &[(&str, &str)] = &[
     ("dream", "Dream"),
     ("scope", "Scope"),
     ("radio", "Radio"),
-    ("plaits", "Spring"),
+    ("plaits", "Oasis"),
     ("bloom", "Anemone"),
     ("nebula", "Nebula"),
     ("beads", "Mote"),
@@ -106,13 +106,13 @@ const IDS: &[(&str, &str)] = &[
     ("chordsmith", "Chordsmith"),
     ("vistas", "Vistas"),
     ("black-hole", "Sinkhole"),
-    ("dexed", "Fjord"),
+    ("dexed", "Dexed"),
     ("pulsar", "Pulsar"),
     ("sorter", "Sorter"),
     ("timbre-map", "Timbre Map"),
     ("teletype", "Rune"),
-    ("norns", "Burrow"),
-    ("oc", "Outcrop"),
+    ("norns", "Norns"),
+    ("oc", "O&C"),
 ];
 struct Slot {
     app: Box<dyn App>,
@@ -410,7 +410,7 @@ pub extern "C" fn rove_render(frames: usize) {
                 if let Some(dsp) = s.dsp.as_mut() {
                     dsp.process(&mut s.audio, 2, 48000.);
                     if IDS[n].0 == "norns" {
-                        let out = h.bus.register("Burrow");
+                        let out = h.bus.register("Norns");
                         let mut out = out.lock().unwrap();
                         out.clear();
                         out.extend(s.audio.chunks_exact(2).map(|f| (f[0] + f[1]) * 0.5));
@@ -515,14 +515,14 @@ impl App for NativeNorns {
     fn audio_processor(&mut self) -> Option<Box<dyn audio::AudioProcessor>> {
         let mods = self.ctx.get();
         let mixer: Arc<mixer_bus::MixerBus> = self.ctx.get();
-        let (a, b) = mixer.register("Burrow", &mods);
+        let (a, b) = mixer.register("Norns", &mods);
         let mut p = apps::norns_engine::Processor::new(
             self.queue.clone(),
             a,
             b,
             Arc::new(util::AtomicF32::new(0.)),
         );
-        let (_, notes) = note_bus::NoteRoute::new(self.ctx.try_get(), "Burrow", "norns", true);
+        let (_, notes) = note_bus::NoteRoute::new(self.ctx.try_get(), "Norns", "norns", true);
         p.notes = notes;
         Some(Box::new(p))
     }

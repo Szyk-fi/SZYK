@@ -26,7 +26,7 @@ use super::kids_kit;
 use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, primitives::{PrimitiveStyle, Rectangle}, text::Text};
 use std::sync::Arc;
 
-const APP_NAME: &str = "Plot";
+const APP_NAME: &str = "Grid";
 const PAGE: u8 = 0;
 
 // Own palette: graphite case, warm-white varibright keys.
@@ -540,9 +540,9 @@ mod tests {
     #[test]
     fn select_hands_the_grid_to_the_next_app() {
         let (mut a, g) = app();
-        g.register("Rune");
+        g.register("Teletype");
         a.tick(&Input { knob1_press: true, ..Default::default() });
-        assert_eq!(g.focus().as_deref(), Some("Rune"));
+        assert_eq!(g.focus().as_deref(), Some("Teletype"));
         a.control(C_PLAYS, 1);
         assert_eq!(g.focus().as_deref(), Some("Seq"));
     }

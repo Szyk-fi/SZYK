@@ -15,12 +15,12 @@ mame	MAME src/mame/snk/neogeo.cpp (memory map and register behaviour used as ref
 vendor	airwindows		MIT	Chris Johnson (Airwindows)	vendor/airwindows/LICENSE	
 vendor	alt		MIT	Matthias Puech (Parasites firmwares)	vendor/alt/parasites	Parasite firmwares for Hail / Eddy / Spate; built on open-source firmware by Emilie Gillet (MIT)
 vendor	bridge		MIT	Portamax	vendor/bridge	first-party glue between the C++ engines and Rust
-vendor	dexed		Apache-2.0	Google Inc. (Raph Levien), Pascal Gauthier (Dexed msfa engine)	vendor/dexed/LICENSE-APACHE-2.0	Fjord's FM engine: only the msfa engine; the GPL-3.0 rest of Dexed is not included; Apache NOTICE requirements in vendor/dexed/NOTICE.md
+vendor	dexed		Apache-2.0	Google Inc. (Raph Levien), Pascal Gauthier (Dexed msfa engine)	vendor/dexed/LICENSE-APACHE-2.0	only the msfa engine; the GPL-3.0 rest of Dexed is not included; Apache NOTICE requirements in vendor/dexed/NOTICE.md
 vendor	eurorack		MIT	Emilie Gillet	vendor/eurorack/README.md	STM32 module code and stmlib are MIT. The AVR projects (branches, edges, grids, avrlib, avrlibx) are GPL-3.0 and are NOT built into the product; the hardware designs are CC-BY-SA-3.0 (no code)
 vendor	gme		LGPL-2.1-or-later	Shay Green (Blargg), Game_Music_Emu 0.6.6	vendor/gme/LICENSE-LGPL-2.1	REVIEW: LGPL-2.1. Closed commercial distribution with static linking needs the LGPL relinking offer (object files or a shared library) and the notice; decide before shipping
-vendor	o_c		MIT	mxmxmx, Patrick Dowling, Tim Churches, Emilie Gillet, PJRC	vendor/o_c/NOTICE.md	Outcrop (Original firmware). REVIEW: about 35 upstream files carry no licence header and the project has no top-level licence file (see vendor/o_c/NOTICE.md); ask the maintainers or drop it before a commercial release
-vendor	o_c_hemi		MIT	Hemisphere applets for Ornaments & Crimes (Logarhythm, Jason Justian and others)	vendor/o_c_hemi/NOTICE.md	Outcrop (Twin applets). REVIEW: same upstream licensing gap as o_c, see its NOTICE.md
-vendor	o_c_phaz		MIT	O&C Phazerville firmware contributors	vendor/o_c_phaz/NOTICE.md	Outcrop (Extended applets). REVIEW: same upstream licensing gap as o_c, see its NOTICE.md
+vendor	o_c		MIT	mxmxmx, Patrick Dowling, Tim Churches, Emilie Gillet, PJRC	vendor/o_c/NOTICE.md	REVIEW: about 35 upstream files carry no licence header and the project has no top-level licence file (see vendor/o_c/NOTICE.md); ask the maintainers or drop it before a commercial release
+vendor	o_c_hemi		MIT	Hemisphere applets for Ornaments & Crimes (Logarhythm, Jason Justian and others)	vendor/o_c_hemi/NOTICE.md	REVIEW: same upstream licensing gap as o_c, see its NOTICE.md
+vendor	o_c_phaz		MIT	O&C Phazerville firmware contributors	vendor/o_c_phaz/NOTICE.md	REVIEW: same upstream licensing gap as o_c, see its NOTICE.md
 vendor	orca		MIT	Hundredrabbits	vendor/orca/LICENSE.md	Lichen runs this engine (the livecoding language and C implementation by Hundredrabbits)
 vendor	tinysoundfont		MIT	Bernhard Schelling	vendor/tinysoundfont/LICENSE	Quarry's synth; includes the sfzero / stb_vorbis parts under their own permissive notices
 mi	Cove		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
@@ -31,8 +31,8 @@ mi	Eddy Parasite v1.121		MIT	Matthias Puech	github.com/mqtthiqs/parasites (`tide
 mi	Eddy Sheep		MIT	Emilie Gillet	official: `tides/generator.*` with `WAVETABLE_HACK` in pichenettes/eurorack	alternate firmware (docs/MI_ALT_FIRMWARE.md)
 mi	Ford		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
 mi	Fork		CC-BY-SA-3.0 (hardware design; no firmware code)	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Modelled from the published behaviour of an open-source hardware design by Emilie Gillet; no firmware code (docs/MI_RENAME.md)
-mi	Spring		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
-mi	Spring Palette (Rubato Audio) banks and engines		MIT per file for 119 of the 127 vendored files	Lyle Mills et al.	github.com/lylepmills/eurorack (`plaits/`, commit 83f86ae; rubato.audio/plaits-palette)	alternate firmware (docs/MI_ALT_FIRMWARE.md)
+mi	Oasis		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
+mi	Oasis Palette (Rubato Audio) banks and engines		MIT per file for 119 of the 127 vendored files	Lyle Mills et al.	github.com/lylepmills/eurorack (`plaits/`, commit 83f86ae; rubato.audio/plaits-palette)	alternate firmware (docs/MI_ALT_FIRMWARE.md)
 mi	Gust		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
 mi	Hail		MIT	Emilie Gillet	vendor/eurorack (docs/MI_MODULES.md)	Built on open-source firmware by Emilie Gillet (docs/MI_RENAME.md)
 mi	Hail Beat-Repeat + Spectral Clouds v0.42		MIT. Verified file by file 2026-11-05: every DSP file has the MIT notice	Julius Kammerl	github.com/jkammerl/eurorack (`clouds/`, 2017, commit in `vendor/alt/kammerl/UPSTREAM_COMMIT.txt`)	alternate firmware (docs/MI_ALT_FIRMWARE.md)

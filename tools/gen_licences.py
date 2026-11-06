@@ -37,12 +37,12 @@ VENDOR = [
     ("airwindows", "MIT", "Chris Johnson (Airwindows)", "vendor/airwindows/LICENSE", ""),
     ("alt", "MIT", "Matthias Puech (Parasites firmwares)", "vendor/alt/parasites", "Parasite firmwares for Hail / Eddy / Spate; built on open-source firmware by Emilie Gillet (MIT)"),
     ("bridge", "MIT", "Portamax", "vendor/bridge", "first-party glue between the C++ engines and Rust"),
-    ("dexed", "Apache-2.0", "Google Inc. (Raph Levien), Pascal Gauthier (Dexed msfa engine)", "vendor/dexed/LICENSE-APACHE-2.0", "Fjord's FM engine: only the msfa engine; the GPL-3.0 rest of Dexed is not included; Apache NOTICE requirements in vendor/dexed/NOTICE.md"),
+    ("dexed", "Apache-2.0", "Google Inc. (Raph Levien), Pascal Gauthier (Dexed msfa engine)", "vendor/dexed/LICENSE-APACHE-2.0", "only the msfa engine; the GPL-3.0 rest of Dexed is not included; Apache NOTICE requirements in vendor/dexed/NOTICE.md"),
     ("eurorack", "MIT", "Emilie Gillet", "vendor/eurorack/README.md", "STM32 module code and stmlib are MIT. The AVR projects (branches, edges, grids, avrlib, avrlibx) are GPL-3.0 and are NOT built into the product; the hardware designs are CC-BY-SA-3.0 (no code)"),
     ("gme", "LGPL-2.1-or-later", "Shay Green (Blargg), Game_Music_Emu 0.6.6", "vendor/gme/LICENSE-LGPL-2.1", "REVIEW: LGPL-2.1. Closed commercial distribution with static linking needs the LGPL relinking offer (object files or a shared library) and the notice; decide before shipping"),
-    ("o_c", "MIT", "mxmxmx, Patrick Dowling, Tim Churches, Emilie Gillet, PJRC", "vendor/o_c/NOTICE.md", "Outcrop (Original firmware). REVIEW: about 35 upstream files carry no licence header and the project has no top-level licence file (see vendor/o_c/NOTICE.md); ask the maintainers or drop it before a commercial release"),
-    ("o_c_hemi", "MIT", "Hemisphere applets for Ornaments & Crimes (Logarhythm, Jason Justian and others)", "vendor/o_c_hemi/NOTICE.md", "Outcrop (Twin applets). REVIEW: same upstream licensing gap as o_c, see its NOTICE.md"),
-    ("o_c_phaz", "MIT", "O&C Phazerville firmware contributors", "vendor/o_c_phaz/NOTICE.md", "Outcrop (Extended applets). REVIEW: same upstream licensing gap as o_c, see its NOTICE.md"),
+    ("o_c", "MIT", "mxmxmx, Patrick Dowling, Tim Churches, Emilie Gillet, PJRC", "vendor/o_c/NOTICE.md", "REVIEW: about 35 upstream files carry no licence header and the project has no top-level licence file (see vendor/o_c/NOTICE.md); ask the maintainers or drop it before a commercial release"),
+    ("o_c_hemi", "MIT", "Hemisphere applets for Ornaments & Crimes (Logarhythm, Jason Justian and others)", "vendor/o_c_hemi/NOTICE.md", "REVIEW: same upstream licensing gap as o_c, see its NOTICE.md"),
+    ("o_c_phaz", "MIT", "O&C Phazerville firmware contributors", "vendor/o_c_phaz/NOTICE.md", "REVIEW: same upstream licensing gap as o_c, see its NOTICE.md"),
     ("orca", "MIT", "Hundredrabbits", "vendor/orca/LICENSE.md", "Lichen runs this engine (the livecoding language and C implementation by Hundredrabbits)"),
     ("tinysoundfont", "MIT", "Bernhard Schelling", "vendor/tinysoundfont/LICENSE", "Quarry's synth; includes the sfzero / stb_vorbis parts under their own permissive notices"),
 ]
@@ -158,7 +158,7 @@ def main():
     # The module apps that are built, under the names they ship as (docs/MI_RENAME.md); the product name of the
     # upstream modules is not used, the author is credited by name.
     NEW = {"Beads": "Mote", "Blades": "Ravine", "Blinds": "Lake", "Braids": "Ore", "Clouds": "Hail", "Ears": "Owl", "Elements": "Reed",
-           "Frames": "Trek", "Kinks": "Shale", "Links": "Fork", "Marbles": "Gust", "Peaks": "Ridge", "Plaits": "Spring", "Rings": "Cove",
+           "Frames": "Trek", "Kinks": "Shale", "Links": "Fork", "Marbles": "Gust", "Peaks": "Ridge", "Plaits": "Oasis", "Rings": "Cove",
            "Ripples": "Strait", "Shades": "Ebb", "Shelves": "Terrace", "Stages": "Tier", "Streams": "Sluice", "Veils": "Mist",
            "Warps": "Shear", "Yarns": "Ford", "Tides (2013, `tides`)": "Eddy", "Tides (2018, `tides2`)": "Spate", "Tides (2013)": "Eddy"}
     mi = open(os.path.join(ROOT, "docs", "MI_MODULES.md")).read().splitlines()

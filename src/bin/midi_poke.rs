@@ -21,7 +21,7 @@ fn main() {
         .create_virtual("portamax-poke-out")
         .expect("failed to create virtual MIDI port -- is this platform's MIDI backend available?");
     let mut conn = port;
-    println!("Virtual MIDI port open. Select 'Synth' or 'Spring' in the app, then watch here.");
+    println!("Virtual MIDI port open. Select 'Synth' or 'Oasis' in the app, then watch here.");
 
     let note_on = |conn: &mut midir::MidiOutputConnection, n: u8| {
         conn.send(&[0x90, n, 100]).ok();

@@ -17,7 +17,7 @@ two syllables, reads at 16 px in a list, and none is a sound-alike or a translat
 
 | Group | Landscape | Apps |
 |---|---|---|
-| Voices (instrument) | where sound comes from | Spring, Ore, Reed, Cove |
+| Voices (instrument) | where sound comes from | Oasis, Ore, Reed, Cove |
 | Textures and shapers (effect) | weather and rock | Hail, Mote, Shear, Sluice, Strait, Terrace, Ravine |
 | Moving water (sequencer) | things that flow and come round again | Gust, Spate, Eddy |
 | Ground and trail (utility) | the ground you stand on, and the way across it | Tier, Ridge, Trek, Ford, Mist, Lake, Ebb, Shale, Fork, Owl |
@@ -31,7 +31,7 @@ name turned up in the searches; it is not a trademark clearance.
 
 | id | Old name | New name | Function | Why this name | Conflict check |
 |---|---|---|---|---|---|
-| `plaits` | Plaits (briefly Fount) | **Spring** | macro oscillator, 24 engines | one source, many voices welling up | no synth, oscillator or module of this name found; the word is a spring-reverb term, see section 3a |
+| `plaits` | Plaits (then Fount, then Spring) | **Oasis** | macro oscillator, 24 engines | green ground where water comes up: one source, many voices | no synth, oscillator or eurorack module of this name found; the band Oasis and a few unrelated audio items exist, see section 3b |
 | `braids` | Braids | **Ore** | macro oscillator, 47 models | raw material you shape into a timbre | none found (a short name: "OR", "Ore-Some Volts" are unrelated) |
 | `elements` | Elements | **Reed** | bowed, blown, struck physical model | the thing you blow, bow or strike | none found as a product (moForte sells "Reeds" bundles, plural) |
 | `rings` | Rings | **Cove** | modal / string / FM resonator | a hollow that rings when struck | none found |
@@ -81,9 +81,37 @@ register (USPTO, EUIPO, DPMA, PRH in classes 9, 15 and 41), a check of app store
 in languages other than English. **Do that before a commercial release.** A short list of names the searches could
 not tell apart from noise is in section 6.
 
-## 3a. The name Spring
+## 3b. The name Oasis
 
-The owner renamed the Plaits app from **Fount** to **Spring** on 2026-11-05 (id `plaits` unchanged). Searched the same
+The owner renamed the Plaits app from **Spring** to **Oasis** on 2026-11-05 (id `plaits` unchanged; Plaits, Fount and
+Spring all map to Oasis in old saves, section 6). Searched 2026-11-05 with an open web search for the places an audio
+product of that name would turn up (KVR Audio, ModularGrid, the VCV Rack library, Reason Rack Extensions, general
+synth/plugin/eurorack terms). The search tool returns mostly loosely related pages, so "found nothing" is weak evidence:
+
+* **No synth, oscillator, plugin or eurorack module named just "Oasis" turned up** in any of those places.
+* **Things that carry the word, none of them a competing voice product:**
+  * the band **Oasis** (the Manchester band), by far the best-known use of the word; it matters for search noise and
+    for any marketing that touches music, not as a product in the same class;
+  * **Frequency Oasis**, a developer name on KVR Audio and itch.io (the word is part of a studio name, the products
+    carry other names);
+  * **Oasis 0.14**, an old BeOS audio program (an archive listing, no sign it is maintained or sold);
+  * **Gator Frameworks "Synth Oasis 32"**, a keyboard stand/case product (accessory, a keyboard-support item, not an instrument);
+  * **Parsec 2 "Dream Oasis"**, a Reason ReFill sound set (the word inside a longer name).
+* **Inside this project** nothing else is called Oasis (no app, patch, block or factory patch).
+
+**Risk: low to medium.** The word is common, has a clear meaning (water in dry ground) that fits the theme in section 1
+and suits the icon, and no direct audio-product conflict showed up. The weak points are search noise (the band; people
+searching "Oasis" for music will find the band first) and that a common English word is a weak trademark and may
+well be registered by someone in classes 9, 15 or 41 by a party the web search cannot see. The word was also not run
+through a trademark register or app stores. Accepted for now; do the register search in section 3 before a commercial
+release. If it must change again, `git show` of the Spring to Oasis commit lists every touched file.
+
+**The icon.** `assets/mi_icons/plaits.svg` (ring frame, water welling up from one source and fanning out) still fits
+an oasis: a source of water in open ground. Kept as is, name comment updated.
+
+## 3a. The name Spring (superseded by Oasis, section 3b)
+
+The owner renamed the Plaits app from **Fount** to **Spring** on 2026-11-05 (id `plaits` unchanged); the same day the owner chose **Oasis** instead (section 3b). Kept as the record of why Spring was dropped as a display name: it is the standard word for a spring reverb. Searched the same
 way as section 3 (KVR, ModularGrid, VCV Rack library, an open web search):
 
 * **No synth, oscillator or eurorack module is named just "Spring".** No macro oscillator or voice product turned up.
@@ -144,7 +172,7 @@ hidden keywords. Reason: the guideline asks derivatives not to keep the module n
 module name still used to bring this product up, which is the use the guideline is about. What finds an app is what
 it does (the descriptions carry the functional words: "macro oscillator", "granular", "resonator", "envelope",
 "equalizer", "MIDI-to-CV"); a test pins both (`launcher::tests`: the old names find nothing, "macro oscillator"
-finds Spring and Ore). If the owner decides a descriptive alias is fine ("works like ..."), put it in the description
+finds Oasis and Ore). If the owner decides a descriptive alias is fine ("works like ..."), put it in the description
 text, not in a hidden field.
 
 ## 5. The icons
@@ -175,19 +203,21 @@ history. `ATTRIBUTION.md` is therefore not in `assets/`: nothing shipped needs i
 
 Patches, rigs, note routes, Studio projects and copies ("Plaits 2") save an app by its display name and its ports
 ("Plaits: Harmonics", "Mixer: Plaits Level"). `patch::legacy_names` reads every `*.json` under the saves folder once
-(marker `saves/.names_v1`, now also `.names_v2`), rewrites the old names to the new ones in values and keys, and keeps
-each original as `<file>.pre-rename`. Plaits was renamed twice (Plaits, then Fount, then Spring); the table maps both
-Plaits and Fount, with their ports ("Plaits: ..." and "Fount: ...", "Mixer: Fount Level"), to Spring. A folder that
-the Fount-era build already migrated (`.names_v1` present, `.names_v2` absent) gets a second pass that rewrites
-Fount to Spring, keeping the Fount-era file as `<file>.pre-rename2` and leaving the first `.pre-rename` alone; a folder
-never migrated goes straight from Plaits to Spring in one pass with `.pre-rename`. It touches only strings that are exactly an old app name, a port of it, a copy number or
+(marker `saves/.names_v1`, now also `.names_v2` and `.names_v3`), rewrites the old names to the new ones in values and keys, and keeps
+each original as `<file>.pre-rename`. Plaits was renamed three times (Plaits, then Fount, then Spring, then Oasis); the table maps Plaits, Fount
+and Spring, with their ports ("Plaits: ...", "Fount: ...", "Spring: ...", "Mixer: Spring Level"), to Oasis. A folder that
+the Fount-era build already migrated (`.names_v1` present, `.names_v2` absent) gets a pass that rewrites
+Fount to Oasis, keeping the Fount-era file as `<file>.pre-rename2` and leaving the first `.pre-rename` alone; a folder
+the Spring-era build migrated (`.names_v2` present, `.names_v3` absent) gets a pass that rewrites Spring to Oasis,
+keeping the Spring-era file as `<file>.pre-rename3` and leaving the older backups alone; a folder never migrated goes
+straight from Plaits to Oasis in one pass with `.pre-rename`. Every pass writes all three markers. It touches only strings that are exactly an old app name, a port of it, a copy number or
 "(Aux)"/"Level" form, so a patch the player called "Plaits and Clouds" or a clip named "My Plaits riff" is left alone.
 It runs at start-up in `main` and in the Slint front end, and on first use of the saves folder. Factory patches and
-`rigs/*.json` were rewritten in place (`factory_patches::regenerate`). Tests: `patch::legacy_names::tests` (including the Fount to Spring second pass).
+`rigs/*.json` were rewritten in place (`factory_patches::regenerate`). Tests: `patch::legacy_names::tests` (including the Fount-era, Spring-era and Plaits-era folders).
 
 ## 7. What is not done
 
-* **No legal clearance.** Web search is not a trademark search; see section 3. Names to look at hardest: Spring (a spring-reverb term, section 3a), Spate (rare
+* **No legal clearance.** Web search is not a trademark search; see section 3. Names to look at hardest: Oasis (a common word and a famous band, section 3b), Spate (rare
   word, no hit), Ford (a car mark, other classes), Owl, Mist and Lake (very common words), Shear and Ridge (vendor
   names close by).
 * The developer documents (`docs/MI_MODULES.md`, `docs/MI_ALT_FIRMWARE.md`, `AGENTS.md`, `vendor/`, code comments and

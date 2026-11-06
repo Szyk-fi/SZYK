@@ -23,13 +23,13 @@ firmware displays contain-fit their original proportions; they are not stretched
 | Chordsmith | New native harmony panel, real chord/voicing display, readable settings rail and sixteen held touch pads; physical/MIDI input and routed instruments retained. |
 | Hail | Larger mode heading with readable contrast on the light background; original mode indicators, freeze state and live trace retained. |
 | Constellation | Larger expression cards and 44px harmony controls for Root/Inversion/Spread; original harmonic visualizer and gesture mappings retained. |
-| Fjord | New native FM panel: loaded bank/voice, actual algorithm and operator patch levels, active voice count, real audio waveform and output meter. |
+| Dexed | New native FM panel: loaded bank/voice, actual algorithm and operator patch levels, active voice count, real audio waveform and output meter. |
 | Dream | Larger state labels, clearer parameter cards and status area; direct state controls and generative engine retained. |
 | Nebula | Larger, clearer live particle dots plus larger parameter values; gravity wells and capture states retained. |
-| Burrow | Centred, pixel-exact script screen in a larger padded frame; larger script/state text and readable parameter rail. |
-| Outcrop | Separate input/output/trigger cards below the original firmware display; firmware pixels, keys and encoder behavior retained. |
+| Norns | Centred, pixel-exact script screen in a larger padded frame; larger script/state text and readable parameter rail. |
+| O&C | Separate input/output/trigger cards below the original firmware display; firmware pixels, keys and encoder behavior retained. |
 | Orbit | Larger tempo/probability cards and clearer running/status layout; live orbital lanes and pad gates retained. |
-| Spring | Larger engine heading and model chips, rounded live analyzer, clearer parameters; actual engine bank/voice and signal trace retained. |
+| Oasis | Larger engine heading and model chips, rounded live analyzer, clearer parameters; actual engine bank/voice and signal trace retained. |
 | Pulsar | Larger genre heading and drum grid, wider lane labels and clearer parameter cards; slots, locks, rolls, playhead and performance layers retained. |
 | Radio | Clear station empty state, stronger source/status layout and larger output controls; station files, stream transport and library retained. |
 | Scope | Larger spectral-terrain caption and better status spacing; all existing visual modes, freeze, sources and analysis values retained. |
@@ -43,9 +43,9 @@ firmware displays contain-fit their original proportions; they are not stretched
 
 ## Implementation boundaries
 
-`StudioExtra` is read-only presentation state for Fjord, Vistas and Chordsmith.
+`StudioExtra` is read-only presentation state for Dexed, Vistas and Chordsmith.
 It is populated from existing patch bytes, audio buffers, chord state and meters;
-there is no substitute sound engine or animated fake data. Fjord's bars are
+there is no substitute sound engine or animated fake data. Dexed's bars are
 explicitly patch output levels, not invented per-operator audio meters.
 
 Chordsmith's native pads add a UI-held input mask to its existing input path.

@@ -316,7 +316,7 @@ mod tests {
     #[test]
     fn turns_and_pushes_belong_to_the_app_holding_the_arc() {
         let a = ArcHub::new();
-        a.register("Burrow");
+        a.register("Norns");
         a.register("Other");
         a.turn(0, 1);
         a.turn(0, 2);
@@ -326,11 +326,11 @@ mod tests {
         a.key(1, true);
         a.key(1, true);
         assert!(a.events("Other").is_empty());
-        assert_eq!(a.events("Burrow"), [Event::Delta { n: 0, d: 3 }, Event::Delta { n: 0, d: -1 }, Event::Delta { n: 3, d: 5 }, Event::Key { n: 1, down: true }]);
+        assert_eq!(a.events("Norns"), [Event::Delta { n: 0, d: 3 }, Event::Delta { n: 0, d: -1 }, Event::Delta { n: 3, d: 5 }, Event::Key { n: 1, down: true }]);
         let mut r = [[0u8; LEDS]; MAX_ENCODERS];
         r[2][10] = 20;
         assert!(!a.show("Other", &r));
-        assert!(a.show("Burrow", &r));
+        assert!(a.show("Norns", &r));
         assert_eq!(a.snapshot().leds[2][10], 15);
         a.set_focus("Other");
         let s = a.snapshot();

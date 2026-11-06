@@ -10,11 +10,13 @@ component TileIcon {
 
     // Outlined strokes per tile kind.
     property <[string]> outlines: [
-        // Patch: two boxes joined by a cable.
-        "M3 4 L12 4 L12 12 L3 12 Z M16 16 L25 16 L25 24 L16 24 Z M12 8 C16 8 12 20 16 20",
-        "M7 3 L21 3 Q25 3 25 7 L25 21 Q25 25 21 25 L7 25 Q3 25 3 21 L3 7 Q3 3 7 3 Z M12.43 3 L12.43 25 M6.14 16 L6.14 25 M9.29 16 L9.29 25 M15.57 16 L15.57 25 M18.71 16 L18.71 25 M21.86 16 L21.86 25",
+        // Patch: two boxes, well apart, joined by an S cable.
+        "M3 3 L11 3 L11 11 L3 11 Z M17 17 L25 17 L25 25 L17 25 Z M11 7 C14.5 7 13.5 21 17 21",
+        // Keyboard: one octave, 7 white keys on a 3-unit pitch (dividers one stroke wide), black keys 2+3.
+        "M6 6 L22 6 Q25 6 25 9 L25 19 Q25 22 22 22 L6 22 Q3 22 3 19 L3 9 Q3 6 6 6 Z",
         "M6 3 L6 25 M14 3 L14 25 M22 3 L22 25",
-        "M3 6 L25 6 M3 12 L25 12 M3 18 L25 18 M3 24 L25 24",
+        // Studio: three lanes (0.7-unit rules and the clips are in the solids) with a clip on each.
+        "",
         "M14 3 L2 9 L14 15 L26 9 Z M2 15 L14 21 L26 15",
         "M3 7 L10 7 L12 10 L25 10 L25 23 L3 23 Z",
         // Apps: four tiles.
@@ -25,10 +27,10 @@ component TileIcon {
     // Filled blocks (the "key" or "fader" part of the glyph).
     property <[string]> solids: [
         "",
-        // Black keys: C# D# and F# G# A# of one octave, with real gaps.
-        "M5.19 3 L7.09 3 L7.09 16 L5.19 16 Z M8.34 3 L10.24 3 L10.24 16 L8.34 16 Z M14.62 3 L16.52 3 L16.52 16 L14.62 16 Z M17.76 3 L19.66 3 L19.66 16 L17.76 16 Z M20.91 3 L22.81 3 L22.81 16 L20.91 16 Z",
+        // Keyboard: dividers (E|F full height, the rest under the black keys), then the black keys C# D# | F# G# A#.
+        "M6.033 15 L6.966 15 L6.966 21 L6.033 21 Z M9.033 15 L9.966 15 L9.966 21 L9.033 21 Z M15.033 15 L15.966 15 L15.966 21 L15.033 21 Z M18.033 15 L18.966 15 L18.966 21 L18.033 21 Z M21.033 15 L21.966 15 L21.966 21 L21.033 21 Z M12.033 7 L12.966 7 L12.966 21 L12.033 21 Z M5.5 7 L7.5 7 L7.5 15 L5.5 15 Z M8.5 7 L10.5 7 L10.5 15 L8.5 15 Z M14.5 7 L16.5 7 L16.5 15 L14.5 15 Z M17.5 7 L19.5 7 L19.5 15 L17.5 15 Z M20.5 7 L22.5 7 L22.5 15 L20.5 15 Z",
         "M3 16 L9 16 L9 20 L3 20 Z M11 7 L17 7 L17 11 L11 11 Z M19 12 L25 12 L25 16 L19 16 Z",
-        "M3 4 L12 4 L12 8 L3 8 Z M15 10 L25 10 L25 14 L15 14 Z M6 16 L18 16 L18 20 L6 20 Z M3 22 L9 22 L9 26 L3 26 Z",
+        "M3 6.15 L25 6.15 L25 6.85 L3 6.85 Z M3 13.65 L25 13.65 L25 14.35 L3 14.35 Z M3 21.15 L25 21.15 L25 21.85 L3 21.85 Z M4 4.5 L12 4.5 L12 8.5 L4 8.5 Z M12 12 L22 12 L22 16 L12 16 Z M7 19.5 L15 19.5 L15 23.5 L7 23.5 Z",
         "",
         "",
         "",

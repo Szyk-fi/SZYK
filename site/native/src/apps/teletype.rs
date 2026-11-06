@@ -2879,7 +2879,7 @@ impl TeletypeApp {
     /// on its screens so nobody has to guess.
     fn grid_status(&self) -> String {
         if self.grid.focus().as_deref() != Some(APP_NAME) {
-            "Grid: not on it. Plot app > SELECT".into()
+            "Grid: not on it. Grid app > SELECT".into()
         } else if self.text.scripts.iter().flatten().any(|l| uses_grid(l)) {
             "Grid: the scene draws it (G ops)".into()
         } else {

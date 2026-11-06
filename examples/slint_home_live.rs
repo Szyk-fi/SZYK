@@ -4089,7 +4089,7 @@ fn app_palette(name: &str) -> Option<(slint::Color, slint::Color, slint::Color, 
         "Synth" => (0x151c21, 0xe5eff3, 0x8adbc4, 0x81959e),
         "Forge" => (0x211b18, 0xeee5d9, 0xf0ac70, 0x967d6a),
         "Oracle" => (0x13122a, 0xece8fb, 0xe7c46e, 0x8a84ad),
-        "Fjord" => (0x10211d, 0xe7f2e8, 0x8ed8b3, 0x8ba99b),
+        "Dexed" => (0x10211d, 0xe7f2e8, 0x8ed8b3, 0x8ba99b),
         "Vistas" => (0x171b2c, 0xf0eafa, 0xc5b1f4, 0xa198b8),
         "Chordsmith" => (0x181e2c, 0xf1ecdf, 0xf4c77d, 0xa5aec1),
         "Pulsar" => (0x1c1014, 0xf6e7ea, 0xff5d73, 0x9a6f78),
@@ -7106,7 +7106,7 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
 }
 
 fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
-    ui.global::<ShowcaseStyle>().set_enabled(matches!(ui.get_active_app_name().as_str(),"Mote"|"Anemone"|"Wisp"|"Sinkhole"|"Chop"|"Chordsmith"|"Hail"|"Constellation"|"Fjord"|"Dream"|"Nebula"|"Burrow"|"Outcrop"|"Outcrop 2"|"Outcrop 3"|"Outcrop 4"|"Orbit"|"Spring"|"Pulsar"|"Radio"|"Scope"|"Sorter"|"Timbre Map"|"Rune"|"Oxbow"|"Vector Filter"|"Vistas"|"Voltage"));
+    ui.global::<ShowcaseStyle>().set_enabled(matches!(ui.get_active_app_name().as_str(),"Mote"|"Anemone"|"Wisp"|"Sinkhole"|"Chop"|"Chordsmith"|"Hail"|"Constellation"|"Dexed"|"Dream"|"Nebula"|"Norns"|"O&C"|"O&C 2"|"O&C 3"|"O&C 4"|"Orbit"|"Oasis"|"Pulsar"|"Radio"|"Scope"|"Sorter"|"Timbre Map"|"Rune"|"Oxbow"|"Vector Filter"|"Vistas"|"Voltage"));
             match extra {
                 app::SlintExtra::Studio(s)=>{
                     ui.set_active_kind(46);ui.set_studio_kind(s.kind);ui.set_studio_title(s.title.into());ui.set_studio_subtitle(s.subtitle.into());ui.set_studio_detail(s.detail.into());

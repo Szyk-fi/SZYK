@@ -3495,7 +3495,7 @@ mod tests {
         app.note_routes[1].set(voltage);
         let l = leaves(&app, 1);
         assert_eq!(&l[..3], &[Selection::Running(1), Selection::Pattern(1), Selection::ShapePlays(1)]);
-        assert!(!l.contains(&Selection::Engine(1)) && !l.contains(&Selection::Harmonics(1)), "no Spring rows for an instrument");
+        assert!(!l.contains(&Selection::Engine(1)) && !l.contains(&Selection::Harmonics(1)), "no Oasis rows for an instrument");
         assert!(l.contains(&Selection::Decay(1)), "the note length stays");
         assert_eq!(app.leaf_value(Selection::ShapePlays(1)), "Voltage");
         assert_eq!(app.leaf_value(Selection::ShapePlays(0)), "Own sound", "shape 1 is untouched");

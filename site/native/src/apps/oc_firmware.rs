@@ -8,15 +8,15 @@ pub struct Variant {
 pub const VARIANTS: [Variant; 3] = [
     Variant {
         id: "stock",
-        name: "Original",
+        name: "Ornaments & Crimes",
     },
     Variant {
         id: "hemi",
-        name: "Twin applets",
+        name: "Hemisphere Suite",
     },
     Variant {
         id: "phaz",
-        name: "Extended applets",
+        name: "Phazerville Suite",
     },
 ];
 #[link(wasm_import_module = "rove_oc")]
@@ -48,7 +48,7 @@ impl Firmware {
         let v = VARIANTS
             .iter()
             .position(|v| v.id == id)
-            .ok_or("Unknown Outcrop firmware")?;
+            .ok_or("Unknown O&C firmware")?;
         let handle = unsafe { load(v as i32) };
         if handle < 0 {
             return Err("Firmware unavailable".into());
