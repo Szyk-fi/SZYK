@@ -1,0 +1,113 @@
+// FAMILY 5 SCENES, part B: Orbit, Constellation, Dream, Vistas. See part A for the contract.
+import { Flavour, RoveState } from "flavour.slint";
+import { OrgStage, OrgSpecks } from "flavour_organic_kit.slint";
+
+// ---------------------------------------------------------------- 5 ORBIT: gold planets on indigo lanes
+export component OrbitScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <length> sx; in property <length> sy; in property <length> sw; in property <length> sh;
+    callback surface-touched(float, float, bool);
+    background: @linear-gradient(135deg, #0f1030 0%, #1a1a4a 60%, #231d56 100%);
+    OrgSpecks { width: 100%; height: 100%; count: 60; tint: #f7e6b4; seed: 21; max-size: 2.2; }
+    // Faint lanes: concentric rings about the stage centre, one per planet-year.
+    for i in 5 : Rectangle {
+        property <length> d: root.sh * (0.50 + 0.28 * i);
+        x: root.sx + root.sw / 2 - self.d / 2; y: root.sy + root.sh / 2 - self.d / 2; width: self.d; height: self.d; border-radius: self.d / 2;
+        border-width: 1px; border-color: #f3c47730 ;
+    }
+    Rectangle { x: root.sx + root.sw / 2 - root.sh * 0.5; y: root.sy; width: root.sh; height: root.sh; background: @radial-gradient(circle, #f3c47724 0%, #f3c47700 70%); }
+    OrgStage {
+        x: root.sx; y: root.sy; width: root.sw; height: root.sh; s: root.s;
+        dim-col: #9a8cff; dim-w: 1.2; dim-halo: 0.08;
+        fill-col: #f6c870; fill-halo: 0.18; fill-halo-w: 30; fill-edge: #fff0c8; fill-edge-w: 1.2;
+        trace-col: #f3c477; trace-w: 1.8; trace-halo: 0.12; trace-halo-w: 8; acc-col: #ffffff; acc-halo: 0.3; acc-halo-w: 34; acc-edge-w: 1.4;
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+    }
+}
+
+// ---------------------------------------------------------------- 6 CONSTELLATION: a star chart with joined stars
+export component ChartScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <length> sx; in property <length> sy; in property <length> sw; in property <length> sh;
+    callback surface-touched(float, float, bool);
+    background: #070b1c;
+    // Chart furniture: a ring of altitude, meridians, tick marks around the edge.
+    for i in 4 : Rectangle {
+        property <length> d: root.sh * (0.55 + 0.38 * i);
+        x: root.sx + root.sw / 2 - self.d / 2; y: root.sy + root.sh / 2 - self.d / 2; width: self.d; height: self.d; border-radius: self.d / 2;
+        border-width: 1px; border-color: #7aa2ff1e;
+    }
+    for i in 9 : Rectangle { x: root.sx + i * root.sw / 8; y: root.sy; width: 1px; height: root.sh; background: #7aa2ff12; }
+    for i in 160 : Rectangle { x: i * root.width / 160; y: 0px; width: 1px; height: mod(i, 5) == 0 ? 8px : 4px; background: #9fbaff40; }
+    OrgSpecks { width: 100%; height: 100%; count: 90; tint: #dfe8ff; seed: 34; max-size: 2.8; }
+    OrgStage {
+        x: root.sx; y: root.sy; width: root.sw; height: root.sh; s: root.s; keep-shape: false;
+        dim-col: #7aa2ff; dim-w: 0.9; dim-halo: 0;
+        fill-col: #dfe8ff; fill-halo: 0.12; fill-halo-w: 18;
+        trace-col: #e4ecff; trace-w: 1.5; trace-halo: 0.16; trace-halo-w: 7; acc-col: #ffd98a; acc-halo: 0.3; acc-halo-w: 18; acc-edge-w: 2;
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+    }
+}
+
+// ---------------------------------------------------------------- 7 DREAM: pastel haze, a wave painted in watercolour
+export component DreamScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <length> sx; in property <length> sy; in property <length> sw; in property <length> sh;
+    callback surface-touched(float, float, bool);
+    background: @linear-gradient(160deg, #f7ecf6 0%, #efe4fa 45%, #e3f0f7 100%);
+    Rectangle { x: -80px; y: -60px; width: 420px; height: 340px; background: @radial-gradient(circle, #ffc6dd90 0%, #ffc6dd30 50%, #ffc6dd00 74%); }
+    Rectangle { x: root.width - 360px; y: 20px; width: 440px; height: 360px; background: @radial-gradient(circle, #b8d8ff90 0%, #b8d8ff30 50%, #b8d8ff00 74%); }
+    Rectangle { x: root.width * 0.35; y: root.height - 260px; width: 420px; height: 320px; background: @radial-gradient(circle, #c8f0d890 0%, #c8f0d830 50%, #c8f0d800 74%); }
+    OrgSpecks { width: 100%; height: 100%; count: 24; tint: #ffffff; seed: 2; max-size: 4; }
+    OrgStage {
+        x: root.sx; y: root.sy; width: root.sw; height: root.sh; s: root.s; keep-shape: false;
+        dim-col: #9b7fc9; dim-w: 1.2;
+        fill-col: #ff9cc8; fill-halo: 0.12; fill-halo-w: 40;
+        trace-col: #7c5cc4; trace-w: 3.6; trace-halo: 0.12; trace-halo-w: 44; acc-col: #ff7fb0; acc-halo: 0.2; acc-halo-w: 30;
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+    }
+}
+
+// ---------------------------------------------------------------- 8 VISTAS: layered ridges, a sun that follows the level
+export component VistaScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <length> sx; in property <length> sy; in property <length> sw; in property <length> sh;
+    callback surface-touched(float, float, bool);
+    background: @linear-gradient(180deg, #2b2058 0%, #8a3f6e 38%, #f08a5a 66%, #f9c784 80%);
+    property <color> sun: #fff0c0.with-alpha(0.55 + 0.4 * root.s.level);
+    Rectangle { x: root.width * 0.64 - 130px; y: 62px - 130px; width: 260px; height: 260px; background: @radial-gradient(circle, root.sun 0%, #ffd79a26 45%, #ffd79a00 72%); }
+    Rectangle { x: root.width * 0.64 - 22px; y: 62px - 22px; width: 44px; height: 44px; border-radius: 22px; background: #fff3d2; }
+    OrgSpecks { width: 100%; height: 30%; count: 28; tint: #ffe9f2; seed: 6; max-size: 2; }
+    // Five ridges, far to near: each darker and closer, a lit edge on the crest.
+    Path { width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M 0 190 L 90 150 L 170 182 L 270 126 L 380 176 L 470 140 L 580 184 L 690 132 L 800 170 L 800 392 L 0 392 Z"; fill: #6b3f79; }
+    Path { width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M 0 190 L 90 150 L 170 182 L 270 126 L 380 176 L 470 140 L 580 184 L 690 132 L 800 170"; stroke: #f6a9a0.with-alpha(0.55); stroke-width: 1.2px; fill: transparent; }
+    Path { width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M 0 226 L 120 180 L 210 214 L 330 160 L 430 212 L 560 168 L 660 206 L 800 156 L 800 392 L 0 392 Z"; fill: #4a3070; }
+    Path { width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M 0 226 L 120 180 L 210 214 L 330 160 L 430 212 L 560 168 L 660 206 L 800 156"; stroke: #e98f9a.with-alpha(0.5); stroke-width: 1.2px; fill: transparent; }
+    Path { width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M 0 262 L 100 222 L 200 250 L 300 200 L 420 252 L 540 206 L 640 246 L 800 214 L 800 392 L 0 392 Z"; fill: #31285f; }
+    Path { width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M 0 262 L 100 222 L 200 250 L 300 200 L 420 252 L 540 206 L 640 246 L 800 214"; stroke: #c9788f.with-alpha(0.45); stroke-width: 1.2px; fill: transparent; }
+    Path { width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M 0 300 L 140 262 L 250 292 L 370 244 L 500 296 L 620 256 L 720 290 L 800 266 L 800 392 L 0 392 Z"; fill: #1f1d4a; }
+    // The live strip: four layer meters and the last chords, on a smoked-glass card over the nearest ridge.
+    Rectangle { x: root.sx - 8px; y: root.sy - 6px; width: root.sw + 16px; height: root.sh + 12px; border-radius: 10px; background: #120f2ecc; border-width: 1px; border-color: #f6a9a066; }
+    OrgStage {
+        x: root.sx; y: root.sy; width: root.sw; height: root.sh; s: root.s; keep-shape: false;
+        dim-col: #f6c7a0; dim-w: 1.1; dim-halo: 0;
+        fill-col: #ffb070; fill-halo: 0.1; fill-halo-w: 14; fill-edge: transparent;
+        trace-col: #ffe9c8; trace-w: 2.4; trace-halo: 0; acc-col: #ff8f8f; acc-halo: 0.28; acc-halo-w: 18; acc-edge-w: 1.2;
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+    }
+}

@@ -1,10 +1,54 @@
-// FAMILY 5: GENERATIVE AND ORGANIC. STUB: draws the generic flavoured body until a family agent replaces it.
+// FAMILY 5: GENERATIVE AND ORGANIC. Twelve apps, twelve worlds: each has its own scene (flavour_organic_scenes_*.slint),
+// its own dial language (OrgDial kinds in flavour_organic_kit.slint), palette and type (src/flavour/organic.rs).
 //
-// To build this family: redraw `OrganicBody` below (see flavour_family_generic.slint for the contract and
-// flavour_family_hardware_synth.slint for a finished example), add apps to src/flavour/organic.rs, and
-// read docs/APP_FLAVOURS.md for this family's concept table. Do not edit any other shared file.
+// The body is the skeleton they share: a scene fills the whole body and draws the app's real picture into a stage
+// rectangle; the controls and the header are laid out in one of seven rhythms. The app is told apart by the scene
+// code carried in `Flavour.bevel` (1 Anemone, 2 Nebula, 3 Quicksand, 4 Swarm, 5 Orbit, 6 Constellation, 7 Dream,
+// 8 Vistas, 9 Wisp, 10 Rill, 11 Weir, 12 Oxbow): no other field of the registry is spent on it.
+//
+// Contract (same as every family body): `f`, `s`, `phase` in; the callbacks out; the 28 px hint row at the foot.
 import { Flavour, RoveState } from "flavour.slint";
-import { GenericBody } from "flavour_family_generic.slint";
+import { FlavourPads, FlavourHintRow } from "flavour_kit.slint";
+import { OrgDial, OrgCaption } from "flavour_organic_kit.slint";
+import { BloomScene, NebulaScene, SandScene, SwarmScene } from "flavour_organic_scenes_a.slint";
+import { OrbitScene, ChartScene, DreamScene, VistaScene } from "flavour_organic_scenes_b.slint";
+import { WispScene, RillScene, WeirScene, RegisterScene } from "flavour_organic_scenes_c.slint";
+
+// One control: the dial in the app's own language and its caption, under it or beside it.
+component OrgCell inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <int> i;
+    in property <int> kind;
+    in property <length> dial-size: 56px;
+    in property <bool> side: false;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    property <bool> lit: root.i < root.s.dial-focus.length && root.s.dial-focus[root.i] == 2;
+    property <bool> inside: root.kind != 2 && root.kind != 7 && root.kind != 9 && root.kind != 10 && root.kind != 11;
+    if root.i < root.s.dial-labels.length : Rectangle {
+        if root.lit : Rectangle { x: -4px; y: -3px; width: parent.width + 8px; height: parent.height + 6px; border-radius: 12px; background: root.f.accent.with-alpha(0.13); border-width: 1px; border-color: root.f.accent.with-alpha(0.5); }
+        OrgDial {
+            x: root.side ? 6px : (parent.width - root.dial-size) / 2; y: root.side ? (parent.height - root.dial-size) / 2 : 2px;
+            size: root.dial-size; kind: root.kind;
+            norm: root.i < root.s.dial-norms.length ? root.s.dial-norms[root.i] : 0;
+            value: root.i < root.s.dial-values.length ? root.s.dial-values[root.i] : "";
+            lit: root.lit; ink: root.f.ink; dim: root.f.dim; accent: root.f.accent; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+            mod-depth: root.i < root.s.dial-mod.length ? root.s.dial-mod[root.i] : 0;
+            mod-now: root.i < root.s.dial-mod-now.length ? root.s.dial-mod-now[root.i] : 0;
+            edited(d) => { root.dial-edited(root.i, d); }
+            held => { root.dial-held(root.i); }
+        }
+        OrgCaption {
+            x: root.side ? root.dial-size + 14px : 0px; y: root.side ? 0px : root.dial-size + 3px;
+            width: root.side ? parent.width - root.dial-size - 14px : parent.width; height: root.side ? parent.height : parent.height - root.dial-size - 3px;
+            label: root.i < root.s.dial-labels.length ? root.s.dial-labels[root.i] : ""; value: root.i < root.s.dial-values.length ? root.s.dial-values[root.i] : ""; show-value: true;
+            lit: root.lit; ink: root.f.ink; dim: root.f.dim; accent: root.f.accent; label-font: root.f.label-font; mono-font: root.f.mono-font;
+            halign: root.side ? left : center; label-size: root.side ? 14px : 13px;
+        }
+    }
+}
 
 export component OrganicBody inherits Rectangle {
     in property <Flavour> f;
@@ -16,13 +60,76 @@ export component OrganicBody inherits Rectangle {
     callback menu-pressed();
     callback full-pressed();
     callback action-pressed();
-    GenericBody {
-        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
-        dial-edited(i, d) => { root.dial-edited(i, d); }
-        dial-held(i) => { root.dial-held(i); }
-        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
-        menu-pressed => { root.menu-pressed(); }
-        full-pressed => { root.full-pressed(); }
-        action-pressed => { root.action-pressed(); }
+
+    property <int> v: Math.round(root.f.bevel / 1px);
+    // Layout rhythm per app: 1 dials right, 2 shelf, 3 flank, 4 dials hung from the top, 5 dials left, 6 pills, 7 low stage.
+    property <int> lay: (root.v == 3 || root.v == 9) ? 1 : (root.v == 4 || root.v == 11) ? 2 : (root.v == 1 || root.v == 12) ? 3 : (root.v == 5 || root.v == 7) ? 4 : root.v == 2 ? 5 : (root.v == 6 || root.v == 10) ? 6 : 7;
+    property <int> kind: root.v == 1 ? 0 : root.v == 2 ? 1 : root.v == 3 ? 2 : root.v == 4 ? 3 : root.v == 5 ? 4 : root.v == 6 ? 5 : root.v == 7 ? 6 : root.v == 8 ? 7 : root.v == 9 ? 8 : root.v == 10 ? 9 : root.v == 11 ? 10 : 11;
+    property <length> w: root.width;
+    property <length> h: root.height;
+    property <length> foot: 34px;
+    // The stage rectangle for each rhythm.
+    property <length> stx: root.lay == 1 ? 12px : root.lay == 2 ? 12px : root.lay == 3 ? 196px : root.lay == 4 ? 12px : root.lay == 5 ? 214px : root.lay == 6 ? 12px : 14px;
+    property <length> sty: root.lay == 1 ? 58px : root.lay == 2 ? 56px : root.lay == 3 ? 50px : root.lay == 4 ? 98px : root.lay == 5 ? 58px : root.lay == 6 ? 56px : root.h - root.foot - 140px;
+    property <length> stw: root.lay == 1 ? root.w - 12px - 206px : root.lay == 2 ? root.w - 24px : root.lay == 3 ? root.w - 392px : root.lay == 4 ? root.w - 24px : root.lay == 5 ? root.w - 214px - 12px : root.lay == 6 ? root.w - 24px : root.w - 14px - 214px;
+    property <length> sth: root.lay == 1 ? root.h - 58px - root.foot : root.lay == 2 ? root.h - 56px - root.foot - 96px : root.lay == 3 ? root.h - 50px - root.foot : root.lay == 4 ? root.h - 98px - root.foot : root.lay == 5 ? root.h - 58px - root.foot : root.lay == 6 ? root.h - 56px - root.foot - 78px : 134px;
+
+    if root.v == 1 : BloomScene { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%; sx: root.stx; sy: root.sty; sw: root.stw; sh: root.sth; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+    if root.v == 2 : NebulaScene { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%; sx: root.stx; sy: root.sty; sw: root.stw; sh: root.sth; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+    if root.v == 3 : SandScene { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%; sx: root.stx; sy: root.sty; sw: root.stw; sh: root.sth; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+    if root.v == 4 : SwarmScene { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%; sx: root.stx; sy: root.sty; sw: root.stw; sh: root.sth; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+    if root.v == 5 : OrbitScene { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%; sx: root.stx; sy: root.sty; sw: root.stw; sh: root.sth; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+    if root.v == 6 : ChartScene { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%; sx: root.stx; sy: root.sty; sw: root.stw; sh: root.sth; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+    if root.v == 7 : DreamScene { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%; sx: root.stx; sy: root.sty; sw: root.stw; sh: root.sth; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+    if root.v == 8 : VistaScene { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%; sx: root.stx; sy: root.sty; sw: root.stw; sh: root.sth; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+    if root.v == 9 : WispScene { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%; sx: root.stx; sy: root.sty; sw: root.stw; sh: root.sth; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+    if root.v == 10 : RillScene { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%; sx: root.stx; sy: root.sty; sw: root.stw; sh: root.sth; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+    if root.v == 11 : WeirScene { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%; sx: root.stx; sy: root.sty; sw: root.stw; sh: root.sth; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+    if root.v == 12 : RegisterScene { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%; sx: root.stx; sy: root.sty; sw: root.stw; sh: root.sth; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+
+    // ---- header: the app's name in its own face, what it is doing in small caps ----
+    property <length> hx: root.lay == 5 ? 222px : 22px;
+    VerticalLayout {
+        x: root.hx; y: 6px; width: root.lay == 4 ? 330px : root.w - root.hx - 270px; height: 50px; alignment: center; spacing: 0px;
+        Text { text: root.s.title; color: root.f.ink; font-family: root.f.display-font; font-size: root.v == 8 || root.v == 11 ? 28px : 30px; letter-spacing: root.v == 6 || root.v == 10 ? 1.5px : 0px; overflow: elide; }
+        Text { text: root.s.kicker; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; letter-spacing: 2px; font-weight: 600; overflow: elide; }
     }
+    // ---- what the shell is doing now: pads lit, the output level ----
+    Rectangle {
+        x: root.lay == 4 ? 22px : root.w - 250px; y: root.lay == 4 ? 56px : 8px; width: 236px; height: 40px;
+        HorizontalLayout {
+            alignment: root.lay == 4 ? start : end; spacing: 12px;
+            if root.lay == 4 : FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.2); height: 40px; width: 40px; }
+            Text { text: root.s.level-text; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: center; }
+            if root.lay != 4 : FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.2); height: 40px; width: 40px; }
+        }
+    }
+    // ---- the stage's two tags, in the corners ----
+    Text { x: root.stx + 8px; y: root.sty + root.sth - 20px; width: root.stw / 2 - 12px; text: root.s.tag-left; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; overflow: elide; }
+    Text { x: root.stx + root.stw / 2; y: root.sty + root.sth - 20px; width: root.stw / 2 - 8px; text: root.s.tag-right; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; overflow: elide; }
+
+    // ---- the four controls ----
+    for i in 4 : OrgCell {
+        f: root.f; s: root.s; phase: root.phase; i: i; kind: root.kind;
+        dial-size: root.lay == 4 ? 52px : root.lay == 3 ? 64px : 52px;
+        side: root.lay == 1 || root.lay == 5 || root.lay == 6 || root.lay == 7;
+        x: root.lay == 1 || root.lay == 7 ? root.w - 190px
+            : root.lay == 5 ? 12px
+            : root.lay == 2 ? 12px + i * (root.w - 24px) / 4
+            : root.lay == 3 ? (i < 2 ? 16px : root.w - 182px)
+            : root.lay == 4 ? root.w - 14px - (4 - i) * 100px
+            : 12px + i * (root.w - 24px) / 4;
+        y: root.lay == 1 || root.lay == 5 || root.lay == 7 ? 58px + i * (root.h - 58px - root.foot) / 4
+            : root.lay == 2 ? root.h - root.foot - 92px
+            : root.lay == 3 ? 72px + mod(i, 2) * 140px
+            : root.lay == 4 ? 6px
+            : root.h - root.foot - 70px;
+        width: root.lay == 1 || root.lay == 5 || root.lay == 7 ? 178px : root.lay == 2 ? (root.w - 24px) / 4 - 8px : root.lay == 3 ? 166px : root.lay == 4 ? 92px : (root.w - 24px) / 4 - 10px;
+        height: root.lay == 1 || root.lay == 5 || root.lay == 7 ? (root.h - 58px - root.foot) / 4 - 4px : root.lay == 2 ? 92px : root.lay == 3 ? 128px : root.lay == 4 ? 86px : 66px;
+        dial-edited(d, e) => { root.dial-edited(d, e); }
+        dial-held(d) => { root.dial-held(d); }
+    }
+
+    FlavourHintRow { x: 14px; y: root.h - 28px; width: root.w - 28px; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
 }

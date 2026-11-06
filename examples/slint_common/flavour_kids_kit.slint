@@ -1,0 +1,61 @@
+// FAMILY 7 KIT: parts for the kids apps. Chunky, round, high-contrast and big enough for small fingers (every
+// tappable part is at least 44 px). Nothing moves on its own: lamps and bars are the app's real state.
+//
+//   KidsBrick  a control that looks like a toy brick: a coloured block with studs, its name, its value in big
+//              type and a fat bar that fills as the value rises. Drag to change it; hold to open the mod sheet.
+//   KidsPad    a candy button that lights when the app says the pad is down.
+import { Flavour } from "flavour.slint";
+
+export component KidsBrick inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <float> norm;
+    in property <bool> lit;
+    in property <color> tone: #ffcc33;
+    in property <color> ink: #2b1b4b;
+    in property <string> label-font: "Righteous";
+    in property <string> mono-font: "Barlow";
+    callback edited(int);
+    callback held();
+    property <float> n: Math.max(0, Math.min(1, root.norm));
+    // The brick body with its lip underneath (the toy's thickness) and two studs on top.
+    Rectangle { y: 5px; height: parent.height - 5px; border-radius: 14px; background: root.tone.darker(0.45); }
+    body := Rectangle {
+        y: 0px; height: parent.height - 7px; border-radius: 14px; background: root.tone;
+        border-width: root.lit ? 4px : 0px; border-color: root.ink;
+        Rectangle { x: 14px; y: -5px; width: 22px; height: 8px; border-radius: 4px; background: root.tone.darker(0.12); }
+        Rectangle { x: parent.width - 36px; y: -5px; width: 22px; height: 8px; border-radius: 4px; background: root.tone.darker(0.12); }
+        Text { x: 14px; y: 8px; width: parent.width - 28px; height: 20px; text: root.label; color: root.ink; font-family: root.label-font; font-size: 16px; overflow: elide; }
+        Text { x: 14px; y: 28px; width: parent.width - 28px; height: 28px; text: root.value; color: root.ink; font-family: root.label-font; font-size: 26px; overflow: elide; }
+        // The fat bar: white track, ink fill.
+        Rectangle { x: 14px; y: parent.height - 18px; width: parent.width - 28px; height: 10px; border-radius: 5px; background: #ffffffb0;
+            Rectangle { width: max(10px, parent.width * root.n); height: 100%; border-radius: 5px; background: root.ink; } }
+    }
+    TouchArea {
+        property <length> last-y; property <length> last-x;
+        property <bool> dragged: false;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; hold.running = true; }
+            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { hold.running = false; }
+        }
+        hold := Timer { interval: 600ms; running: false; triggered => { self.running = false; if !parent.dragged { root.held(); } } }
+        moved => {
+            if self.pressed {
+                if Math.abs(self.last-y - self.mouse-y) >= 6px || Math.abs(self.mouse-x - self.last-x) >= 6px {
+                    self.dragged = true; hold.running = false;
+                    root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 6px));
+                    self.last-y = self.mouse-y; self.last-x = self.mouse-x;
+                }
+            }
+        }
+    }
+}
+
+export component KidsPad inherits Rectangle {
+    in property <color> tone: #ff5da2;
+    in property <bool> on: false;
+    in property <color> ink: #2b1b4b;
+    Rectangle { y: 4px; height: parent.height - 4px; border-radius: parent.width / 2.6; background: root.tone.darker(0.5).with-alpha(root.on ? 1 : 0.5); }
+    Rectangle { height: parent.height - 5px; border-radius: parent.width / 2.6; background: root.on ? root.tone : root.tone.with-alpha(0.4); border-width: root.on ? 3px : 0px; border-color: #ffffff;
+        Rectangle { x: parent.width * 0.2; y: parent.height * 0.14; width: parent.width * 0.3; height: 4px; border-radius: 2px; background: #ffffff.with-alpha(root.on ? 0.8 : 0.35); } }
+}

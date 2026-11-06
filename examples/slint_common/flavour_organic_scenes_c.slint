@@ -1,0 +1,107 @@
+// FAMILY 5 SCENES, part C: Wisp, Rill, Weir, Oxbow. See part A for the contract.
+import { Flavour, RoveState } from "flavour.slint";
+import { OrgStage, OrgSpecks } from "flavour_organic_kit.slint";
+
+// ---------------------------------------------------------------- 9 WISP (bebot): a will-o-the-wisp over reeds
+export component WispScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <length> sx; in property <length> sy; in property <length> sw; in property <length> sh;
+    callback surface-touched(float, float, bool);
+    background: @linear-gradient(180deg, #02080c 0%, #04161b 60%, #062a2c 100%);
+    Rectangle { x: root.sx + root.sw / 2 - 260px; y: root.sy + root.sh / 2 - 190px; width: 520px; height: 380px; background: @radial-gradient(circle, #19e0c828 0%, #19e0c800 70%); }
+    OrgSpecks { width: 100%; height: 100%; count: 44; tint: #7ff5e3; seed: 14; max-size: 2.4; }
+    // The field is a pond: a recessed glass with a teal rim.
+    Rectangle { x: root.sx - 3px; y: root.sy - 3px; width: root.sw + 6px; height: root.sh + 6px; border-radius: 12px; border-width: 1.5px; border-color: #36e0c866; background: #02101466; }
+    OrgStage {
+        x: root.sx; y: root.sy; width: root.sw; height: root.sh; s: root.s;
+        dim-col: #2c7f86; dim-w: 1; dim-halo: 0;
+        fill-col: #7ff5e3; fill-halo: 0.1; fill-halo-w: 24;
+        trace-col: #67f0dc; trace-w: 1.6; trace-halo: 0.16; trace-halo-w: 9; acc-col: #d9fff8; acc-halo: 0.3; acc-halo-w: 46; acc-edge-w: 2.2; acc-fill: 0;
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+    }
+}
+
+// ---------------------------------------------------------------- 10 RILL: streams of light across dark water
+export component RillScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <length> sx; in property <length> sy; in property <length> sw; in property <length> sh;
+    callback surface-touched(float, float, bool);
+    background: @linear-gradient(90deg, #04202a 0%, #08333c 50%, #04202a 100%);
+    // Ripple rings that spread from where the pulse meets the water.
+    for i in 6 : Rectangle {
+        property <length> w: 120px + 110px * i; property <length> h: (30px + 26px * i);
+        x: root.sx + root.sw * 0.3 - self.w / 2; y: root.sy + root.sh / 2 - self.h / 2; width: self.w; height: self.h; border-radius: self.h / 2;
+        border-width: 1px; border-color: #55e0e020;
+    }
+    for i in 14 : Rectangle { x: 0px; y: i * root.height / 14; width: 100%; height: 1px; background: #55e0e00c; }
+    OrgStage {
+        x: root.sx; y: root.sy; width: root.sw; height: root.sh; s: root.s; keep-shape: false;
+        dim-col: #3fb7c4; dim-w: 1.6; dim-halo: 0.1;
+        fill-col: #7ef0f0; fill-halo: 0.14; fill-halo-w: 16;
+        trace-col: #c8fffa; trace-w: 2.6; trace-halo: 0.1; trace-halo-w: 12; acc-col: #ffe08a; acc-halo: 0.22; acc-halo-w: 14; acc-edge-w: 2.4; acc-fill: 0;
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+    }
+}
+
+// ---------------------------------------------------------------- 11 WEIR: stone courses and two gated channels
+export component WeirScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <length> sx; in property <length> sy; in property <length> sw; in property <length> sh;
+    callback surface-touched(float, float, bool);
+    background: #1a2a2c;
+    // Dressed-stone courses: offset rows of blocks.
+    for r in 9 : Rectangle {
+        y: r * 44px; height: 44px; width: 100%;
+        Rectangle { y: 0px; height: 2px; background: #00000055; }
+        for c in 9 : Rectangle {
+            property <length> off: mod(r, 2) == 0 ? 0px : 44px;
+            x: c * 100px - self.off; width: 2px; height: parent.height; background: #00000044;
+        }
+        for c in 8 : Rectangle {
+            property <float> t: mod(r * 5 + c * 3, 7) / 7;
+            x: c * 100px + (mod(r, 2) == 0 ? 2px : -42px); y: 3px; width: 96px; height: 38px; background: #7fa9a4.with-alpha(0.05 + 0.09 * self.t);
+        }
+    }
+    Rectangle { y: root.sy - 10px; height: root.sh + 20px; width: 100%; background: #0c2630d8; }
+    Rectangle { y: root.sy - 10px; height: 2px; width: 100%; background: #6fd0c0.with-alpha(0.5); }
+    Rectangle { y: root.sy + root.sh + 8px; height: 2px; width: 100%; background: #6fd0c0.with-alpha(0.5); }
+    OrgStage {
+        x: root.sx; y: root.sy; width: root.sw; height: root.sh; s: root.s; keep-shape: false;
+        dim-col: #6fb4b0; dim-w: 1.2;
+        fill-col: #3fd0c4; fill-halo: 0.12; fill-halo-w: 10; fill-edge: #bdfff2; fill-edge-w: 1;
+        trace-col: #bdfff2; trace-w: 2; trace-halo: 0; acc-col: #ffd278; acc-halo: 0.25; acc-halo-w: 10; acc-edge-w: 1.6;
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+    }
+}
+
+// ---------------------------------------------------------------- 12 OXBOW (turing machine): a vintage register panel
+export component RegisterScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <length> sx; in property <length> sy; in property <length> sw; in property <length> sh;
+    callback surface-touched(float, float, bool);
+    background: @linear-gradient(180deg, #1c2e25 0%, #14231b 100%);
+    // Enamel texture: fine speckle, and a brass bezel round the lamp field.
+    OrgSpecks { width: 100%; height: 100%; count: 120; tint: #cfe0c8; seed: 40; max-size: 0.8; }
+    Rectangle { x: root.sx - 14px; y: root.sy - 14px; width: root.sw + 28px; height: root.sh + 28px; border-radius: 6px; background: #c29a52; }
+    Rectangle { x: root.sx - 10px; y: root.sy - 10px; width: root.sw + 20px; height: root.sh + 20px; border-radius: 4px; background: #5c4520; }
+    Rectangle { x: root.sx - 7px; y: root.sy - 7px; width: root.sw + 14px; height: root.sh + 14px; border-radius: 3px; background: #0b110d; }
+    // Rivets at the bezel corners.
+    for i in 4 : Rectangle {
+        x: root.sx + (mod(i, 2) == 0 ? -12px : root.sw + 6px); y: root.sy + (i < 2 ? -12px : root.sh + 6px); width: 6px; height: 6px; border-radius: 3px; background: #e2c88a;
+    }
+    OrgStage {
+        x: root.sx; y: root.sy; width: root.sw; height: root.sh; s: root.s;
+        dim-col: #6b7a62; dim-w: 1.2; dim-halo: 0;
+        fill-col: #ffb23a; fill-halo: 0.14; fill-halo-w: 18; fill-edge: #fff0c0; fill-edge-w: 1.4;
+        trace-col: #d9b36a; trace-w: 1.6; trace-halo: 0; acc-col: #7ff09a; acc-halo: 0.3; acc-halo-w: 18; acc-edge-w: 1.6;
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+    }
+}

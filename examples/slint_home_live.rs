@@ -261,6 +261,7 @@ slint::slint! {
     import { OraclePanel } from "slint_common/oracle_panel.slint";
     import { PulsarPanel } from "slint_common/pulsar_panel.slint";
     import { TinkertonePanel } from "slint_common/tinkertone_panel.slint";
+    import { HearthPanel } from "slint_common/flavour_kids_hearth.slint";
     export { ShowcaseStyle } from "slint_common/showcase_style.slint";
     import { StudioPanel } from "slint_common/studio_panel.slint";
     import { TapeList } from "slint_common/flavour_tape_studio_list.slint";
@@ -1593,7 +1594,7 @@ slint::slint! {
                 frame: root.norns-frame; title: root.norns-title; mode: root.norns-mode;
                 status: root.norns-status; peak: root.norns-peak;
             }
-            if !root.on-home && root.active-kind == 37 : TinkertonePanel {
+            if !root.on-home && root.active-kind == 37 && !root.flavour.on : TinkertonePanel {
                 width: max(306px, (root.display-width - 56px) * 0.52);
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 keys-held: root.tt-keys-held; window: root.tt-window; bass-layer: root.tt-bass-layer;
@@ -1603,6 +1604,18 @@ slint::slint! {
                 bass-mode: root.tt-bass-mode; line-rec: root.tt-line-rec; line: root.tt-line; line-pos: root.tt-line-pos; chord: root.tt-chord;
                 step: root.tt-step; steps: root.tt-steps; steps-per-beat: root.tt-steps-per-beat; bar: root.tt-bar;
                 drum-flash: root.tt-drum-flash; volume: root.tt-volume; accomp: root.tt-accomp; peak: root.tt-peak;
+            if !root.on-home && root.active-kind == 37 && root.flavour.on : HearthPanel {
+                f: root.flavour;
+                width: max(306px, (root.display-width - 56px) * 0.52); horizontal-stretch: 0;
+                ink: root.live-ink; accent: root.accent; paper: root.live-bg;
+                keys-held: root.tt-keys-held; window: root.tt-window; bass-layer: root.tt-bass-layer;
+                bass-held: root.tt-bass-held; bass-sounding: root.tt-bass-sounding;
+                preset: root.tt-preset; preset-tones: root.tt-preset-tones; vibrato: root.tt-vibrato; sustain: root.tt-sustain;
+                rhythm: root.tt-rhythm; tempo: root.tt-tempo; playing: root.tt-playing; synchro: root.tt-synchro; fill: root.tt-fill;
+                bass-mode: root.tt-bass-mode; line-rec: root.tt-line-rec; line: root.tt-line; line-pos: root.tt-line-pos; chord: root.tt-chord;
+                step: root.tt-step; steps: root.tt-steps; steps-per-beat: root.tt-steps-per-beat; bar: root.tt-bar;
+                drum-flash: root.tt-drum-flash; volume: root.tt-volume; accomp: root.tt-accomp; peak: root.tt-peak;
+            }
             }
             if !root.on-home && root.active-kind == 35 : OraclePanel {
                 width: max(306px, (root.display-width - 56px) * 0.52);

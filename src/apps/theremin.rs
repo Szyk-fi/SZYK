@@ -237,11 +237,21 @@ impl ThereminApp {
         base + music_scales::degree(scale as usize - 1, rank)
     }
 
+    /// The play view: a night sky, and two orbs on rainbow ribbons that grow as the hands come close. The ribbon's
+    /// length, the orb's place and glow, the note on its keyboard of candy colours and the two bars are all the live state.
     fn screen(&self, fb: &mut FrameBuffer) {
         let p = &self.p;
-        let (bg, panel, ink, dim) = (kit::rgb(10, 12, 28), kit::rgb(28, 32, 60), kit::rgb(120, 220, 255), kit::rgb(110, 118, 150));
-        let hot = kit::rgb(255, 196, 96);
-        kit::clear(fb, bg);
+        let (top, bot) = (kit::rgb(18, 10, 56), kit::rgb(66, 24, 104));
+        let (panel, ink, dim) = (kit::rgb(40, 30, 88), kit::rgb(150, 230, 255), kit::rgb(176, 168, 220));
+        let hot = kit::rgb(255, 214, 120);
+        // Sky: a vertical blend in bands, with a few fixed stars.
+        for band in 0..60 {
+            kit::rect(fb, 0, band * 6, WIDTH as i32, 6, kit::blend(top, bot, band as f32 / 59.0));
+        }
+        for i in 0..46 {
+            let (sx, sy) = ((i * 97 + 31) % 631 + 4, (i * 61 + 17) % 250 + 4);
+            kit::rect(fb, sx, sy, 1 + (i % 3 == 0) as i32, 1 + (i % 3 == 0) as i32, kit::blend(top, kit::WHITE, 0.35 + 0.1 * (i % 5) as f32));
+        }
         kit::text(fb, "THEREMIN", 12, 7, Size2::Medium, kit::WHITE, -1);
         let (voice, scale) = (p.show(P_VOICE), p.show(P_SCALE));
         kit::text(fb, &format!("{voice}  /  {scale}  /  {}", p.show(P_CONTROL)), WIDTH as i32 - 12, 10, Size2::Small, dim, 1);
@@ -251,24 +261,30 @@ impl ThereminApp {
             let x = if h == 1 { COL_R } else { COL_L };
             let v = p.hands[h].get();
             let present = v > FLOOR;
-            let colour = if is_pitch { ink } else { hot };
-            kit::round_rect(fb, x - 3, COL_TOP, 6, COL_BOTTOM - COL_TOP, 3, panel);
-            // The sensor: rings that brighten as the hand comes close.
+            let orb = if is_pitch { hot } else { kit::rgb(255, 120, 200) };
+            // The ribbon: seven colour strips from the sensor to the orb, as long as the hand is near.
+            let y = hand_y(v);
+            for strip in 0..7usize {
+                let c = kit::blend(panel, kit::rainbow(strip), if present { 0.95 } else { 0.16 });
+                kit::rect(fb, x - 14 + strip as i32 * 4, COL_TOP, 4, (y - COL_TOP).max(2), c);
+            }
+            // The sensor: a little moon dish with rings that brighten as the hand comes close.
             for k in 1..=3 {
-                let c = kit::blend(panel, colour, if present { v * (1.0 - k as f32 * 0.22) } else { 0.12 });
+                let c = kit::blend(panel, orb, if present { v * (1.0 - k as f32 * 0.22) } else { 0.12 });
                 kit::ring(fb, x, COL_TOP - 4, 8 + k * 7, 2, c);
             }
-            kit::circle(fb, x, COL_TOP - 4, 6, colour);
+            kit::circle(fb, x, COL_TOP - 4, 6, orb);
             if is_pitch {
                 self.ticks(fb, x, dim);
             }
-            let y = hand_y(v);
-            let c = if present { colour } else { kit::blend(panel, colour, 0.35) };
-            kit::circle(fb, x, y, 16, c);
-            for f in 0..4 {
-                kit::round_rect(fb, x - 14 + f * 8, y - 28 + (f % 3 == 0) as i32 * 4, 6, 16, 3, c);
+            // The orb: a halo of fading rings round a bright core and a small highlight.
+            let glow = if present { 0.2 + 0.5 * v } else { 0.06 };
+            for k in (1..=5).rev() {
+                kit::circle(fb, x, y, 14 + k * 6, kit::blend(kit::blend(top, bot, y as f32 / 360.0), orb, glow * (6 - k) as f32 / 6.0));
             }
-            kit::text(fb, if is_pitch { "PITCH" } else { "CONTROL" }, x, COL_BOTTOM + 8, Size2::Small, colour, 0);
+            kit::circle(fb, x, y, 15, if present { orb } else { kit::blend(panel, orb, 0.4) });
+            kit::circle(fb, x - 5, y - 5, 4, kit::blend(orb, kit::WHITE, 0.8));
+            kit::text(fb, if is_pitch { "PITCH" } else { "CONTROL" }, x, COL_BOTTOM + 8, Size2::Small, orb, 0);
             kit::text(fb, &if present { format!("{:.0}%", v * 100.0) } else { "no hand".into() }, x, COL_BOTTOM + 22, Size2::Small, dim, 0);
         }
         let live = p.shown.gate.load(Ordering::Relaxed);
@@ -280,10 +296,10 @@ impl ThereminApp {
             let hz = 440.0 * 2f32.powf((pitch - 69.0) / 12.0);
             kit::text(fb, &format!("{cents:+.0} ct   {hz:.1} Hz"), 320, 108, Size2::Small, ink, 0);
         } else {
-            kit::text(fb, "--", 320, 38, Size2::Huge, kit::blend(bg, dim, 0.6), 0);
+            kit::text(fb, "--", 320, 38, Size2::Huge, kit::blend(top, dim, 0.6), 0);
             kit::text(fb, "bring both hands over the sensors", 320, 108, Size2::Small, dim, 0);
         }
-        // The keyboard of the range: scale notes lit, the sounding note in the accent.
+        // The keyboard of the range: every note a candy colour of its own, the scale's notes bright, the sounding note white.
         let (low, span) = (p.get(P_LOW), p.get(P_RANGE) * 12);
         let (x0, x1, ky) = (130, 510, 142);
         let w = (x1 - x0) as f32 / (span + 1) as f32;
@@ -292,19 +308,20 @@ impl ThereminApp {
             let black = matches!(n.rem_euclid(12), 1 | 3 | 6 | 8 | 10);
             let in_scale = scale_has(p.get(P_SCALE), p.get(P_ROOT), n);
             let now = live && n == note;
-            let base = if black { kit::rgb(44, 48, 84) } else { kit::rgb(70, 76, 120) };
-            let c = if now { hot } else if in_scale { kit::blend(base, ink, if black { 0.45 } else { 0.55 }) } else { base };
+            let hue = kit::rainbow((n.rem_euclid(12) as usize * 7) / 12);
+            let base = if black { kit::rgb(54, 46, 104) } else { kit::rgb(84, 76, 140) };
+            let c = if now { kit::WHITE } else if in_scale { kit::blend(base, hue, if black { 0.7 } else { 0.9 }) } else { base };
             let x = x0 + (s as f32 * w) as i32;
-            kit::rect(fb, x, ky, (w as i32 - 1).max(1), if black { 34 } else { 52 }, c);
+            kit::round_rect(fb, x, ky, (w as i32 - 1).max(1), if black { 34 } else { 52 }, 2, c);
             if n.rem_euclid(12) == 0 {
                 kit::text(fb, &crate::util::note_name(n), x, ky + 56, Size2::Small, dim, -1);
             }
         }
-        for (k, (label, v, c)) in [("VOLUME", p.shown.amp.get(), ink), ("FILTER", p.shown.filter.get(), hot)].into_iter().enumerate() {
+        for (k, (label, v, c)) in [("VOLUME", p.shown.amp.get(), kit::rgb(120, 230, 255)), ("FILTER", p.shown.filter.get(), hot)].into_iter().enumerate() {
             let y = 236 + k as i32 * 30;
             kit::text(fb, label, 130, y + 2, Size2::Small, dim, -1);
-            kit::round_rect(fb, 200, y, 310, 14, 5, panel);
-            kit::round_rect(fb, 200, y, ((310.0 * v.clamp(0.0, 1.0)) as i32).max(10), 14, 5, c);
+            kit::round_rect(fb, 200, y, 310, 16, 8, panel);
+            kit::round_rect(fb, 200, y, ((310.0 * v.clamp(0.0, 1.0)) as i32).max(16), 16, 8, c);
         }
         kit::footer(fb, "O + P KEYS OR DRAG BOTH HANDS  -  PADS PLAY THE SCALE  -  STICK BENDS  -  R1 MENU", panel, dim);
     }

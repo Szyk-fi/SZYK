@@ -1,0 +1,114 @@
+// FAMILY 5 SCENES, part A: Anemone, Nebula, Quicksand, Swarm.
+// A scene is the whole body's atmosphere plus the app's hero, drawn into the rectangle (sx, sy, sw, sh).
+// Every scene draws its backdrop from fixed shapes (so renders are reproducible) and its hero from the app's
+// own four paths, so whatever moves is real.
+import { Flavour, RoveState } from "flavour.slint";
+import { OrgStage, OrgSpecks, OrgRosette } from "flavour_organic_kit.slint";
+
+// ---------------------------------------------------------------- 1 ANEMONE (bloom): petals and moss
+export component BloomScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <length> sx; in property <length> sy; in property <length> sw; in property <length> sh;
+    callback surface-touched(float, float, bool);
+    background: @linear-gradient(180deg, #0e1913 0%, #17301f 62%, #214a2c 100%);
+    // Moonlit pink haze behind the flower.
+    Rectangle { x: root.sx + root.sw / 2 - root.sh * 0.7; y: root.sy - root.sh * 0.15; width: root.sh * 1.4; height: root.sh * 1.3;
+        background: @radial-gradient(circle, #ff8fb138 0%, #ff8fb112 45%, #ff8fb100 72%); }
+    OrgRosette { x: root.sx + root.sw / 2 - root.sh * 0.52; y: root.sy + root.sh / 2 - root.sh * 0.52; width: root.sh * 1.04; height: root.sh * 1.04;
+        petals: 12; open: 0.35 + 0.65 * root.s.level; tint: #ff9cbc; alpha: 0.13; }
+    OrgRosette { x: root.sx + root.sw / 2 - root.sh * 0.36; y: root.sy + root.sh / 2 - root.sh * 0.36; width: root.sh * 0.72; height: root.sh * 0.72;
+        petals: 9; open: 0.2 + 0.8 * root.s.level; tint: #ffd2dc; alpha: 0.12; turn: 20; }
+    // Stems and leaves rising from the lower corners.
+    Path { x: 0px; y: 0px; width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M 0 392 C 40 330 70 300 130 270 C 90 300 80 340 60 392 Z M 120 392 C 150 350 150 320 190 300 C 170 330 170 360 170 392 Z M 800 392 C 760 340 740 300 690 280 C 720 310 730 350 740 392 Z M 680 392 C 660 360 650 340 620 330 C 640 350 640 370 640 392 Z";
+        fill: #3f7a4e.with-alpha(0.55); stroke: #7fc08a.with-alpha(0.35); stroke-width: 1px; }
+    OrgSpecks { width: 100%; height: 100%; count: 30; tint: #ffd6e2; seed: 3; max-size: 2; }
+    OrgStage {
+        x: root.sx; y: root.sy; width: root.sw; height: root.sh; s: root.s;
+        dim-col: #8fd29a; dim-w: 1.3; dim-halo: 0.07;
+        fill-col: #ffa6c2; fill-halo: 0.17; fill-halo-w: 34; fill-edge: #fff0f4; fill-edge-w: 1.2;
+        trace-col: #ffd2dc; acc-col: #ffe9b8; acc-halo: 0.28; acc-halo-w: 30; acc-edge-w: 1.5;
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+    }
+}
+
+// ---------------------------------------------------------------- 2 NEBULA: gas clouds around gravity wells
+export component NebulaScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <length> sx; in property <length> sy; in property <length> sw; in property <length> sh;
+    callback surface-touched(float, float, bool);
+    background: #090618;
+    Rectangle { x: -100px; y: -60px; width: 560px; height: 420px; background: @radial-gradient(circle, #6a2fd155 0%, #6a2fd120 45%, #6a2fd100 72%); }
+    Rectangle { x: root.width - 420px; y: root.height - 330px; width: 520px; height: 420px; background: @radial-gradient(circle, #d4308a40 0%, #d4308a16 45%, #d4308a00 72%); }
+    Rectangle { x: root.sx + root.sw / 2 - 200px; y: root.sy + root.sh / 2 - 170px; width: 400px; height: 340px; background: @radial-gradient(circle, #2f9fd130 0%, #2f9fd100 70%); }
+    OrgSpecks { width: 100%; height: 100%; count: 70; tint: #e8e0ff; seed: 5; max-size: 2.4; }
+    OrgStage {
+        x: root.sx; y: root.sy; width: root.sw; height: root.sh; s: root.s;
+        dim-col: #6fd4ff; dim-w: 1.2; dim-halo: 0.10;
+        fill-col: #c9a6ff; fill-halo: 0.09; fill-halo-w: 46; fill-edge: #f2e8ff; fill-edge-w: 0.8;
+        trace-col: #c9a6ff; acc-col: #ffd27a; acc-halo: 0.26; acc-halo-w: 40; acc-edge-w: 2; acc-fill: 0;
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+    }
+}
+
+// ---------------------------------------------------------------- 3 QUICKSAND (singularity): dunes and a sinking trail
+export component SandScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <length> sx; in property <length> sy; in property <length> sw; in property <length> sh;
+    callback surface-touched(float, float, bool);
+    background: @linear-gradient(180deg, #24110a 0%, #4a2812 55%, #7a4a1e 100%);
+    // A low sun, brighter with the output.
+    property <color> sun: #ffb45a.with-alpha(0.3 + 0.45 * root.s.level);
+    Rectangle { x: root.width * 0.72 - 170px; y: root.height * 0.18 - 140px; width: 340px; height: 300px;
+        background: @radial-gradient(circle, root.sun 0%, #ffb45a14 50%, #ffb45a00 74%); }
+    // Three dune ridges, each lighter and nearer.
+    Path { width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M 0 250 C 120 200 240 270 380 230 C 520 190 640 250 800 210 L 800 392 L 0 392 Z"; fill: #5c3416; }
+    Path { width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M 0 300 C 160 250 280 320 440 280 C 580 245 700 300 800 270 L 800 392 L 0 392 Z"; fill: #7a461c; }
+    Path { width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M 0 300 C 160 250 280 320 440 280 C 580 245 700 300 800 270"; stroke: #e6a85c.with-alpha(0.35); stroke-width: 1.2px; fill: transparent; }
+    Path { width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M 0 350 C 140 310 300 370 470 335 C 620 305 720 345 800 325 L 800 392 L 0 392 Z"; fill: #3a1f0d; }
+    Path { width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M 0 350 C 140 310 300 370 470 335 C 620 305 720 345 800 325"; stroke: #e6a85c.with-alpha(0.4); stroke-width: 1.4px; fill: transparent; }
+    OrgSpecks { width: 100%; height: 55%; count: 36; tint: #ffe2b0; seed: 8; max-size: 1.6; }
+    OrgStage {
+        x: root.sx; y: root.sy; width: root.sw; height: root.sh; s: root.s;
+        dim-col: #f0b866; dim-w: 1.5; dim-halo: 0.07;
+        fill-col: #f0b866; fill-halo: 0.1; fill-halo-w: 22;
+        trace-col: #ffd99a; trace-w: 3; trace-halo: 0.2; trace-halo-w: 14; acc-col: #fff0cc; acc-halo: 0.35; acc-halo-w: 30; acc-edge-w: 2;
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+    }
+}
+
+// ---------------------------------------------------------------- 4 SWARM: fireflies over a dark meadow
+export component SwarmScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <length> sx; in property <length> sy; in property <length> sw; in property <length> sh;
+    callback surface-touched(float, float, bool);
+    background: @linear-gradient(180deg, #020604 0%, #06130a 70%, #0b2210 100%);
+    // Grass blades along the foot.
+    for i in 46 : Path {
+        property <float> bx: i * 18 + mod(i * 37, 13);
+        x: 0px; y: 0px; width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
+        commands: "M " + self.bx + " 392 Q " + (self.bx + 4 + mod(i * 5, 9)) + " " + (352 - mod(i * 11, 5) * 9) + " " + (self.bx + 10 + mod(i * 7, 12) - 6) + " " + (330 - mod(i * 13, 7) * 7);
+        stroke: #1d4d27.with-alpha(0.9); stroke-width: 2px; fill: transparent; stroke-line-cap: round;
+    }
+    OrgSpecks { width: 100%; height: 100%; count: 26; tint: #b6ff7a; seed: 11; max-size: 1.8; }
+    OrgStage {
+        x: root.sx; y: root.sy; width: root.sw; height: root.sh; s: root.s; keep-shape: true;
+        dim-col: #6a9a5a; dim-w: 1.2; dim-halo: 0;
+        fill-col: #d6ff72; fill-halo: 0.16; fill-halo-w: 38; fill-edge: #fbffd8; fill-edge-w: 1;
+        trace-col: #9be864; trace-w: 1.6; trace-halo: 0.12; trace-halo-w: 8; acc-col: #fff6a8;
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+    }
+}

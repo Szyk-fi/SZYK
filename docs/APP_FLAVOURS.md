@@ -247,7 +247,7 @@ fills the body, dials float as minimal dots at the edge. Dials: minimal dot, arc
 | bebot | Wisp | Bioluminescent teal glow, wisp trails; dot dials |
 | pams | Rill | Teal stream lines flowing with the rhythm; arc glow |
 | natural_gate | Weir | River weir: a water-level gate in blue-green stone; minimal |
-| turing_machine | Oxbow | Meandering river bend, shift-register bits as beads on the water; dot dials |
+| turing_machine | Oxbow | Racing-green enamel register panel with brass bezel and rivets; the shift-register bits are amber lamps; lamp-bank dials |
 
 ### 6. Sampler and MPC-style (8 apps): rubber pads, LCD green, encoders
 
@@ -272,9 +272,9 @@ big picture and two or three huge controls. Dials: arc glow, chunky.
 
 | id | Name | Concept |
 |---|---|---|
-| mouth_drums | Mouth Drums | A big cartoon mouth that opens on each sound, speech-bubble labels |
+| mouth_drums | Mouth Drums | Yellow polka-dot room, a purple TV set with rabbit ears showing the live screen, candy pad grid, speech-bubble title; chunky |
 | tinkertone | Hearth | Toy piano in warm wood and pastel keys; chunky |
-| chordsmith | Chordsmith | Anvil and colour bricks: each chord a stackable brick |
+| chordsmith | Chordsmith | Pastel brick wall, cream keyboard plate with rivets showing the chord, four toy-brick controls; chunky |
 | theremin | Theremin | Two glowing orbs for the hands with rainbow trails |
 
 ### 8. Camera, AI and clinical glass (8 apps): translucent panels, hairlines

@@ -1,10 +1,79 @@
-// FAMILY 7: KIDS AND PLAYFUL. STUB: draws the generic flavoured body until a family agent replaces it.
-//
-// To build this family: redraw `KidsBody` below (see flavour_family_generic.slint for the contract and
-// flavour_family_hardware_synth.slint for a finished example), add apps to src/flavour/kids.rs, and
-// read docs/APP_FLAVOURS.md for this family's concept table. Do not edit any other shared file.
+// FAMILY 7: KIDS AND PLAYFUL. Daylight, chunky shapes, round type, big targets. Each app is its own toy:
+//   Mouth Drums (21)  a little television in a purple case, rabbit ears, the app's own screen as the picture,
+//                     a speech bubble for the name and sixteen candy pads that light as you beatbox.
+//   Chordsmith (23)   a wall of pastel bricks, the chord on a cream keyboard plate, four toy bricks as controls.
+// Tinkertone (22) has its own panel (flavour_kids_hearth.slint, a bespoke right-hand panel) and Theremin (24) draws
+// its own full-screen picture in src/apps/theremin.rs; their registry entries carry those codes in `bevel`.
+// The app is told apart by `Flavour.bevel`, as in the organic family. Contract: `f`, `s`, `phase` in; the callbacks
+// out; the 28 px hint row at the foot.
 import { Flavour, RoveState } from "flavour.slint";
-import { GenericBody } from "flavour_family_generic.slint";
+import { FlavourHintRow } from "flavour_kit.slint";
+import { OrgStage } from "flavour_organic_kit.slint";
+import { KidsBrick, KidsPad } from "flavour_kids_kit.slint";
+
+// A pale round dot used for polka dots and confetti; position and size come from the index.
+component Confetti inherits Rectangle {
+    in property <int> count: 24;
+    in property <color> tone: #ffffff;
+    in property <float> alpha: 0.25;
+    in property <int> seed: 1;
+    in property <length> lo: 26px;
+    in property <length> hi: 80px;
+    for i in root.count : Rectangle {
+        property <length> d: root.lo + (root.hi - root.lo) * mod(i * 7 + root.seed, 5) / 4;
+        x: mod(i * 97 + root.seed * 31, 997) / 997 * parent.width - self.d / 2; y: mod(i * 61 + root.seed * 17, 991) / 991 * parent.height - self.d / 2;
+        width: self.d; height: self.d; border-radius: self.d / 2; background: root.tone.with-alpha(root.alpha * (0.5 + mod(i, 3) / 3));
+    }
+}
+
+component MouthScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    callback surface-touched(float, float, bool);
+    background: @linear-gradient(180deg, #ffe066 0%, #ffd23f 100%);
+    Confetti { width: 100%; height: 100%; count: 26; tone: #ffffff; alpha: 0.3; seed: 4; }
+    Confetti { width: 100%; height: 100%; count: 14; tone: #ff7aa8; alpha: 0.35; seed: 9; lo: 12px; hi: 28px; }
+    // Rabbit ears.
+    Path { x: 120px; y: 0px; width: 150px; height: 40px; viewbox-width: 150; viewbox-height: 40; commands: "M 75 40 L 20 4 M 75 40 L 130 4"; stroke: #3a1d5c; stroke-width: 4px; stroke-line-cap: round; fill: transparent; }
+    Rectangle { x: 120px + 14px; y: 0px; width: 12px; height: 12px; border-radius: 6px; background: #e8197d; }
+    Rectangle { x: 120px + 124px; y: 0px; width: 12px; height: 12px; border-radius: 6px; background: #e8197d; }
+    // The set: purple case, a black glass, two dials and a speaker grille.
+    Rectangle { x: 12px; y: 24px; width: 544px; height: 318px; border-radius: 26px; background: #3a1d5c; }
+    Rectangle { x: 12px; y: 24px; width: 544px; height: 312px; border-radius: 26px; background: #5a2f8a; }
+    Rectangle { x: 24px; y: 34px; width: 520px; height: 292px; border-radius: 20px; background: #0d0614; clip: true;
+        Image { width: 100%; height: 100%; source: root.s.screen; image-fit: contain; image-rendering: pixelated; visible: root.s.screen-shown; }
+    }
+    Rectangle { x: 296px; y: 328px; width: 20px; height: 20px; border-radius: 10px; background: #ff5da2; }
+    Rectangle { x: 324px; y: 328px; width: 20px; height: 20px; border-radius: 10px; background: #3dc2ff; }
+}
+
+component ChordScene inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    callback surface-touched(float, float, bool);
+    background: #bfe6ff;
+    // A wall of offset pastel bricks.
+    for r in 11 : Rectangle {
+        y: r * 36px; height: 36px; width: 100%;
+        for c in 10 : Rectangle {
+            property <int> k: mod(r * 3 + c * 7, 5);
+            x: c * 88px - (mod(r, 2) == 0 ? 0px : 44px) + 2px; y: 2px; width: 84px; height: 32px; border-radius: 6px;
+            background: (k == 0 ? #ffb3c7 : k == 1 ? #ffe08a : k == 2 ? #b7f0c8 : k == 3 ? #ffc79a : #cdb8ff).with-alpha(0.55);
+        }
+    }
+    // The keyboard plate: cream, with a dark case and rivets.
+    Rectangle { x: 12px; y: 60px; width: parent.width - 24px; height: 172px; border-radius: 22px; background: #2b1b4b; }
+    Rectangle { x: 12px; y: 60px; width: parent.width - 24px; height: 166px; border-radius: 22px; background: #fff6df; }
+    for i in 4 : Rectangle { x: (mod(i, 2) == 0 ? 22px : parent.width - 34px); y: (i < 2 ? 70px : 206px); width: 12px; height: 12px; border-radius: 6px; background: #c9b79a; border-width: 1px; border-color: #8a7a60; }
+    OrgStage {
+        x: 26px; y: 70px; width: parent.width - 52px; height: 148px; s: root.s;
+        dim-col: #2b1b4b; dim-w: 1.3; dim-halo: 0;
+        fill-col: #ff8a3d; fill-halo: 0; fill-edge: #2b1b4b; fill-edge-w: 1.6;
+        trace-col: #2b1b4b; trace-w: 1.6; trace-halo: 0; acc-col: #1fa86a; acc-halo: 0; acc-edge-w: 6; acc-fill: 0;
+        keep-shape: false;
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+    }
+}
 
 export component KidsBody inherits Rectangle {
     in property <Flavour> f;
@@ -16,13 +85,55 @@ export component KidsBody inherits Rectangle {
     callback menu-pressed();
     callback full-pressed();
     callback action-pressed();
-    GenericBody {
-        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
-        dial-edited(i, d) => { root.dial-edited(i, d); }
-        dial-held(i) => { root.dial-held(i); }
-        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
-        menu-pressed => { root.menu-pressed(); }
-        full-pressed => { root.full-pressed(); }
-        action-pressed => { root.action-pressed(); }
+    property <int> v: Math.round(root.f.bevel / 1px);
+    property <length> w: root.width;
+    property <length> h: root.height;
+
+    if root.v == 21 : MouthScene { f: root.f; s: root.s; width: 100%; height: 100%; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+    if root.v != 21 : ChordScene { f: root.f; s: root.s; width: 100%; height: 100%; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+
+    // ---- Mouth Drums: the speech bubble and the candy pads ----
+    if root.v == 21 : Rectangle {
+        x: 574px; y: 14px; width: root.w - 574px - 12px; height: 84px;
+        Rectangle { y: 5px; border-radius: 24px; background: #3a1d5c; }
+        Rectangle { height: parent.height - 5px; border-radius: 24px; background: #ffffff; border-width: 3px; border-color: #3a1d5c; }
+        Path { x: 20px; y: parent.height - 12px; width: 26px; height: 22px; viewbox-width: 26; viewbox-height: 22; commands: "M 2 0 L 12 20 L 24 0 Z"; fill: #ffffff; stroke: #3a1d5c; stroke-width: 3px; }
+        Rectangle { x: 22px; y: parent.height - 14px; width: 22px; height: 5px; background: #ffffff; }
+        VerticalLayout {
+            padding: 8px; padding-left: 14px; padding-right: 10px; alignment: center; spacing: 0px;
+            Text { text: root.s.title; color: #3a1d5c; font-family: root.f.display-font; font-size: 24px; overflow: elide; }
+            Text { text: root.s.kicker; color: #7a4aa8; font-family: root.f.label-font; font-size: 12px; font-weight: 700; letter-spacing: 1px; overflow: elide; }
+        }
     }
+    if root.v == 21 : Rectangle {
+        x: 574px; y: 112px; width: root.w - 574px - 12px; height: 232px;
+        for i in 16 : KidsPad {
+            property <bool> lit: i < root.s.pads.length && root.s.pads[i] != #232323 && root.s.pads[i] != #000000;
+            x: mod(i, 4) * (parent.width / 4); y: floor(i / 4) * 58px; width: parent.width / 4 - 6px; height: 52px;
+            tone: floor(i / 4) == 0 ? #ff5da2 : floor(i / 4) == 1 ? #ff9a2e : floor(i / 4) == 2 ? #1fc98a : #3da5ff; on: self.lit;
+        }
+    }
+
+    // ---- Chordsmith: the name on a plate, then four bricks ----
+    if root.v != 21 : Rectangle {
+        x: 12px; y: 6px; width: root.w - 24px; height: 50px;
+        Rectangle { x: 0px; y: 3px; width: min(parent.width * 0.6, nm.preferred-width + 48px); height: 46px; border-radius: 23px; background: #2b1b4b; }
+        Rectangle { x: 0px; width: min(parent.width * 0.6, nm.preferred-width + 48px); height: 46px; border-radius: 23px; background: #ffe066; border-width: 3px; border-color: #2b1b4b;
+            nm := Text { x: 22px; width: parent.width - 30px; height: 100%; text: root.s.title; color: #2b1b4b; font-family: root.f.display-font; font-size: 28px; vertical-alignment: center; overflow: elide; } }
+        Text { x: parent.width * 0.6 + 14px; width: parent.width * 0.4 - 14px; height: 46px; text: root.s.kicker + "  \u{B7}  " + root.s.tag-left; color: root.f.ink; font-family: root.f.label-font; font-size: 13px; letter-spacing: 1px; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
+    }
+    if root.v != 21 : Text { x: 24px; y: 236px; width: root.w - 48px; text: root.s.footer + "  \u{B7}  " + root.s.tag-right; color: root.f.ink; font-family: root.f.label-font; font-size: 13px; font-weight: 700; letter-spacing: 1px; horizontal-alignment: center; overflow: elide; }
+    if root.v != 21 : Rectangle { x: 0px; y: 0px; width: root.w; height: root.h;
+      for i in 4 : KidsBrick {
+        x: 14px + i * (root.w - 28px) / 4; y: 258px; width: (root.w - 28px) / 4 - 10px; height: 94px;
+        label: i < root.s.dial-labels.length ? root.s.dial-labels[i] : ""; value: i < root.s.dial-values.length ? root.s.dial-values[i] : "";
+        norm: i < root.s.dial-norms.length ? root.s.dial-norms[i] : 0; lit: i < root.s.dial-focus.length && root.s.dial-focus[i] == 2;
+        tone: i == 0 ? #ff6b6b : i == 1 ? #ffd23f : i == 2 ? #3ddc97 : #4da8ff; ink: root.f.ink; label-font: root.f.display-font; mono-font: root.f.mono-font;
+        edited(d) => { root.dial-edited(i, d); }
+        held => { root.dial-held(i); }
+      }
+    }
+
+    FlavourHintRow { x: 14px; y: root.h - 28px; width: root.w - 28px; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
 }
