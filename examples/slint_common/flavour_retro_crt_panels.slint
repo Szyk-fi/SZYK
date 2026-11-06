@@ -1,0 +1,77 @@
+// Retro family twins of the shared right-hand panels: CrtNornsPanel (Norns: the script's own 256x128 screen in a
+// handsome bezel) and CrtGridPanel (Cards, and any app that shows a grid of text cells: a deck of cream cards).
+// Same properties as NornsPanel / GridPanel, plus the flavour, so the shell swaps them in with a guard.
+import { Flavour } from "flavour.slint";
+import { CrtGlass, CrtLamp } from "flavour_retro_crt_kit.slint";
+
+export component CrtNornsPanel inherits Rectangle {
+    in property <Flavour> f;
+    in property <image> frame;
+    in property <string> title;
+    in property <string> mode;
+    in property <string> status;
+    in property <float> peak;
+    background: root.f.panel; border-radius: 10px; border-width: 1px; border-color: root.f.edge;
+    VerticalLayout {
+        padding: 10px; spacing: 6px;
+        HorizontalLayout { height: 20px; spacing: 8px;
+            Text { text: "NORNS"; color: root.f.panel-dim; font-family: root.f.label-font; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+            Text { text: root.title; color: root.f.panel-ink; font-family: root.f.label-font; font-size: 15px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            CrtLamp { on: root.mode != "SELECT"; tone: root.f.signal; }
+        }
+        // the bezel: dark rim, the OLED at exactly 2x, corner screws
+        Rectangle {
+            height: 164px; background: #08090b; border-radius: 8px; border-width: 2px; border-color: root.f.edge;
+            Rectangle { x: 6px; y: 6px; width: 6px; height: 6px; border-radius: 3px; background: root.f.edge; }
+            Rectangle { x: parent.width - 12px; y: 6px; width: 6px; height: 6px; border-radius: 3px; background: root.f.edge; }
+            Rectangle { x: 6px; y: parent.height - 12px; width: 6px; height: 6px; border-radius: 3px; background: root.f.edge; }
+            Rectangle { x: parent.width - 12px; y: parent.height - 12px; width: 6px; height: 6px; border-radius: 3px; background: root.f.edge; }
+            Rectangle { x: (parent.width - 264px) / 2; y: 15px; width: 264px; height: 136px; background: #000000; border-width: 1px; border-color: root.f.trace.with-alpha(0.35); }
+            Image { x: (parent.width - 256px) / 2; y: 18px; source: root.frame; width: 256px; height: 128px; image-rendering: pixelated; }
+        }
+        HorizontalLayout { height: 18px; spacing: 8px;
+            Text { text: root.mode; color: root.f.accent; font-family: root.f.label-font; font-size: 16px; font-weight: 700; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; height: 100%;
+                for c in 24 : Rectangle { x: c * parent.width / 24; y: 5px; width: parent.width / 24 - 2px; height: 8px; background: c < round(max(0, min(1, root.peak)) * 24) ? (c > 20 ? #DD4A33 : root.f.trace) : root.f.well; } }
+        }
+        Text { text: root.status; color: root.f.panel-ink; font-family: root.f.mono-font; font-size: 14px; overflow: elide; height: 18px; vertical-alignment: center; }
+        Text {
+            text: root.mode == "SELECT" ? "KNOB turn: choose  \u{00B7}  press: run" : "KNOB1/2 = E2/E3 (+PAD16 = E1)  \u{00B7}  PRESS = K2/K3\nPADS 13-15 = K1-K3  \u{00B7}  11 PARAMS  \u{00B7}  12 SELECT  \u{00B7}  1-8 NOTES";
+            color: root.f.panel-dim; font-family: root.f.mono-font; font-size: 12px; wrap: word-wrap; vertical-stretch: 1;
+        }
+    }
+}
+
+export component CrtGridPanel inherits Rectangle {
+    in property <Flavour> f;
+    in property <string> caption;
+    in property <string> title;
+    in property <[string]> cells;
+    in property <int> cols: 1;
+    in property <[float]> col-x;
+    in property <int> rows: 0;
+    in property <int> highlight: -1;
+    in property <string> footer;
+    in property <float> meter: -1;
+    property <length> row-height: 20px;
+    // two cards peeking out from under the top one
+    Rectangle { x: 10px; y: 2px; width: parent.width - 10px; height: parent.height - 4px; background: root.f.panel.with-alpha(0.35); border-radius: 8px; }
+    Rectangle { x: 5px; y: 5px; width: parent.width - 10px; height: parent.height - 8px; background: root.f.panel.with-alpha(0.6); border-radius: 8px; }
+    Rectangle { x: 0px; y: 8px; width: parent.width - 10px; height: parent.height - 8px; background: root.f.panel; border-radius: 8px; clip: true;
+        Rectangle { y: 0px; height: 34px; background: root.f.panel-hi;
+            Text { x: 12px; width: parent.width - 24px; height: 100%; text: root.caption; color: root.f.panel-dim; font-family: root.f.label-font; font-size: 14px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+        }
+        Text { x: 12px; y: 38px; width: parent.width - 24px; height: 28px; text: root.title; color: root.f.panel-ink; font-family: root.f.display-font; font-size: 20px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+        if root.meter >= 0 : Rectangle { x: 12px; y: 68px; width: parent.width - 24px; height: 5px; background: root.f.well.with-alpha(0.25); Rectangle { width: parent.width * min(1, root.meter); background: root.f.accent; } }
+        Rectangle { x: 6px; y: 78px; width: parent.width - 12px; height: parent.height - 78px - 52px; clip: true;
+            for r in root.rows : Rectangle { y: r * root.row-height; height: root.row-height; background: r == root.highlight ? root.f.well : transparent; }
+            for cell[i] in root.cells : Text {
+                x: (mod(i, root.cols) < root.col-x.length ? root.col-x[mod(i, root.cols)] : 0) * 1px + 6px;
+                y: floor(i / root.cols) * root.row-height; height: root.row-height;
+                text: cell; color: floor(i / root.cols) == root.highlight ? root.f.trace : root.f.panel-ink;
+                font-family: root.f.mono-font; font-size: 13px; vertical-alignment: center;
+            }
+        }
+        Text { x: 12px; y: parent.height - 48px; width: parent.width - 24px; height: 44px; text: root.footer; color: root.f.panel-dim; font-family: root.f.mono-font; font-size: 12px; wrap: word-wrap; vertical-alignment: center; }
+    }
+}

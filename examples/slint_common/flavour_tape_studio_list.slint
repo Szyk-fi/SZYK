@@ -71,7 +71,9 @@ export component TapeList inherits Rectangle {
 
             // ---- a group heading: a typed strip of masking tape
             if row.group : Rectangle {
-                TapeStrip { x: 0px; y: 8px; width: min(parent.width - 36px, 80px + name.character-count * 11px); height: 22px; text: name; halign: left; font: root.f.label-font; size: 14px; paper: root.skin == 2 ? root.f.accent2 : #ead9a8; ink: #231b10; }
+                if root.skin != 2 : TapeStrip { x: 0px; y: 8px; width: min(parent.width - 36px, 80px + name.character-count * 11px); height: 22px; text: name; halign: left; font: root.f.label-font; size: 14px; paper: root.skin == 2 ? root.f.accent2 : #ead9a8; ink: #231b10; }
+                if root.skin == 2 : Text { x: 0px; y: 6px; width: parent.width; height: 24px; text: name.to-uppercase(); color: root.f.accent2; font-family: root.f.label-font; font-size: 16px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                if root.skin == 2 : Rectangle { y: parent.height - 3px; height: 1px; width: 100%; background: root.f.dim.with-alpha(0.5); }
             }
             // ---- Projects: a manila folder with a staggered index tab
             if !row.group && root.skin == 1 : Rectangle {

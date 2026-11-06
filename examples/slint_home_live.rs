@@ -263,6 +263,10 @@ slint::slint! {
     import { TinkertonePanel } from "slint_common/tinkertone_panel.slint";
     export { ShowcaseStyle } from "slint_common/showcase_style.slint";
     import { StudioPanel } from "slint_common/studio_panel.slint";
+    import { TapeList } from "slint_common/flavour_tape_studio_list.slint";
+    import { TapeCollectionPanel, TapeDawPanel } from "slint_common/flavour_tape_studio_panels.slint";
+    import { CrtList } from "slint_common/flavour_retro_crt_list.slint";
+    import { CrtNornsPanel, CrtGridPanel } from "slint_common/flavour_retro_crt_panels.slint";
     import { ChopPanel } from "slint_common/chop_panel.slint";
     import { DawPanel, DawCell, DawPaint } from "slint_common/studio_daw.slint";
     import { FlavourChopPanel } from "slint_common/flavour_sampler_chop.slint";
@@ -352,6 +356,12 @@ slint::slint! {
         in-out property <color> live-ink: #FFFFFF;
         // The active app's flavour (src/flavour/), set by `apply_flavour`; `on` false keeps the existing look.
         in-out property <Flavour> live-flavour;
+        // tape_studio / retro_crt families: which of their apps swap which shared panel for their own twin.
+        property <bool> tape-family: root.live-flavour.on && root.live-flavour.family == 3;
+        property <bool> tape-list: root.tape-family && (root.active-app-name == "Now Playing" || root.active-app-name == "Projects");
+        property <bool> tape-collection: root.tape-family && (root.active-app-name == "Master" || root.active-app-name == "Memories" || root.active-app-name == "Radio");
+        property <bool> crt-list: root.live-flavour.on && root.live-flavour.family == 4 && (root.active-app-name == "Files" || root.active-app-name == "MIDI Learn");
+        property <bool> crt-narrow: root.live-flavour.on && root.live-flavour.family == 4 && (root.active-kind == 40 || root.active-kind == 41);
         flavour: root.live-flavour;
 
         in-out property <bool> on-home: true;
@@ -1337,10 +1347,11 @@ slint::slint! {
             // comment for the rest of this same fullscreen path.
             property <bool> retro-fullscreen: !root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45));
             // A flavoured Rove screen or Mixer draws its own full-bleed surface (see docs/APP_FLAVOURS.md).
+            property <bool> flavour-mine: !root.on-home && root.active-kind == 0 && (root.tape-list || root.crt-list);
             property <bool> flavour-body: !root.on-home && root.flavour.on && ((root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown)) || root.active-kind == 22 || (root.active-kind == 0 && root.flavour-list));
-            padding-left: self.retro-fullscreen || self.flavour-body ? 0px : 18px;
-            padding-right: self.retro-fullscreen || self.flavour-body ? 0px : 18px;
-            padding-top: self.retro-fullscreen || self.flavour-body ? 0px : 4px;
+            padding-left: self.retro-fullscreen || self.flavour-body || self.flavour-mine ? 0px : 18px;
+            padding-right: self.retro-fullscreen || self.flavour-body || self.flavour-mine ? 0px : 18px;
+            padding-top: self.retro-fullscreen || self.flavour-body || self.flavour-mine ? 0px : 4px;
             spacing: self.retro-fullscreen ? 0px : 20px;
 
             if root.on-home && root.play-view == 5 : MapPanel {
@@ -1386,7 +1397,7 @@ slint::slint! {
             }
             // Anemone keeps its dedicated orbital layout; all other apps use
             // the shared parameter rail with their own ink, paper, and accent.
-            if !root.on-home && !(root.active-kind == 0 && root.flavour-list) && root.active-kind != 47 && root.active-kind != 22 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && root.active-kind != 48 && root.active-kind != 49 && root.active-kind != 50 && !root.pc-active : ParamListColumn {
+            if !root.on-home && !(root.active-kind == 0 && root.flavour-list) && root.active-kind != 47 && root.active-kind != 22 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && root.active-kind != 48 && root.active-kind != 49 && root.active-kind != 50 && !root.pc-active && !(root.active-kind == 0 && (root.tape-list || root.crt-list)) && !root.crt-narrow : ParamListColumn {
                 width: root.active-kind == 0 ? parent.width - 36px : max(278px, (root.display-width - 56px) * 0.48);
                 wide: root.active-kind == 0;
                 row-names: root.row-names;
@@ -1519,13 +1530,60 @@ slint::slint! {
                 scope-mid-x: root.atlas-scope-mid-x; scope-mid-y: root.atlas-scope-mid-y; scope-length: root.atlas-scope-length; scope-angle: root.atlas-scope-angle;
                 voices: root.atlas-voices; load: root.atlas-load; depth: root.atlas-depth; status: root.atlas-status;
             }
-            if !root.on-home && root.active-kind == 41 : GridPanel {
+                        if !root.on-home && root.active-kind == 0 && root.tape-list && !root.pc-active : TapeList {
+                horizontal-stretch: 1; f: root.flavour; app: root.active-app-name;
+                row-names: root.row-names; row-values: root.row-values; row-is-group: root.row-is-group; row-levels: root.row-levels;
+                row-kinds: root.row-kinds; row-counts: root.row-counts;
+                touching <=> root.menu-touching;
+                selected-row: root.selected-row;
+                row-picked(i) => { root.parameter-touched(i, 0); }
+                row-adjusted(i, delta) => { root.parameter-touched(i, delta); }
+                row-slid(i, f) => { root.menu-slid(i, f); }
+                total: root.menu-total; top: root.menu-top; window-rows: root.menu-visible;
+                page-picked(n) => { root.menu-page-picked(n); }
+            }
+            if !root.on-home && root.active-kind == 0 && root.crt-list && !root.pc-active : CrtList {
+                horizontal-stretch: 1; wide: true; f: root.flavour; app: root.active-app-name;
+                row-names: root.row-names; row-values: root.row-values; row-is-group: root.row-is-group; row-levels: root.row-levels;
+                row-kinds: root.row-kinds; row-counts: root.row-counts;
+                touching <=> root.menu-touching;
+                selected-row: root.selected-row;
+                row-picked(i) => { root.parameter-touched(i, 0); }
+                row-adjusted(i, delta) => { root.parameter-touched(i, delta); }
+                row-slid(i, f) => { root.menu-slid(i, f); }
+                total: root.menu-total; top: root.menu-top; window-rows: root.menu-visible;
+                page-picked(n) => { root.menu-page-picked(n); }
+            }
+            if !root.on-home && root.crt-narrow && !root.pc-active : CrtList {
+                width: max(278px, (root.display-width - 56px) * 0.48); wide: false; f: root.flavour; app: root.active-app-name;
+                more-above: root.more-above; more-below: root.more-below;
+                row-names: root.row-names; row-values: root.row-values; row-is-group: root.row-is-group; row-levels: root.row-levels;
+                row-kinds: root.row-kinds; row-counts: root.row-counts;
+                touching <=> root.menu-touching;
+                selected-row: root.selected-row;
+                row-picked(i) => { root.parameter-touched(i, 0); }
+                row-adjusted(i, delta) => { root.parameter-touched(i, delta); }
+                row-slid(i, f) => { root.menu-slid(i, f); }
+                total: root.menu-total; top: root.menu-top; window-rows: root.menu-visible;
+                page-picked(n) => { root.menu-page-picked(n); }
+            }
+            if !root.on-home && root.active-kind == 41 && root.crt-narrow : CrtGridPanel {
+                width: max(306px, (root.display-width - 56px) * 0.52); f: root.flavour;
+                caption: root.grid-caption; title: root.grid-title; cells: root.grid-cells; cols: root.grid-cols; col-x: root.grid-col-x; rows: root.grid-rows;
+                highlight: root.grid-highlight; footer: root.grid-footer; meter: root.grid-meter;
+            }
+            if !root.on-home && root.active-kind == 40 && root.crt-narrow : CrtNornsPanel {
+                width: max(306px, (root.display-width - 56px) * 0.52); f: root.flavour;
+                frame: root.norns-frame; title: root.norns-title; mode: root.norns-mode;
+                status: root.norns-status; peak: root.norns-peak;
+            }
+            if !root.on-home && root.active-kind == 41 && !root.crt-narrow : GridPanel {
                 width: max(306px, (root.display-width - 56px) * 0.52);
                 ink: root.live-ink; accent: root.accent;
                 caption: root.grid-caption; title: root.grid-title; cells: root.grid-cells; cols: root.grid-cols; col-x: root.grid-col-x; rows: root.grid-rows;
                 highlight: root.grid-highlight; footer: root.grid-footer; meter: root.grid-meter;
             }
-            if !root.on-home && root.active-kind == 40 : NornsPanel {
+            if !root.on-home && root.active-kind == 40 && !root.crt-narrow : NornsPanel {
                 width: max(306px, (root.display-width - 56px) * 0.52);
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 frame: root.norns-frame; title: root.norns-title; mode: root.norns-mode;
@@ -1590,7 +1648,38 @@ slint::slint! {
                 sources:root.portal-sources;targets:root.portal-targets;amounts:root.portal-amounts;levels:root.portal-levels;enabled:root.portal-enabled;cable:root.portal-cable;active:root.portal-active;status:root.portal-status;
                 choose(x,y)=>{root.theme-wheel-picked(x,y);}
             }
-            if !root.on-home && root.active-kind == 31 : CollectionPanel {
+            if !root.on-home && root.active-kind == 31 && root.tape-collection : TapeCollectionPanel {
+                f: root.flavour;
+                parameter-touched(i,d) => { root.parameter-touched(i,d); }
+                play: root.pc-active;
+                width: parent.width - 36px;
+                terrain: root.collection-terrain;
+                visual-lines:root.collection-visual-lines;
+                kind: root.collection-kind; paper: root.live-bg; ink: root.live-ink; accent: root.accent;
+                names: root.row-names; values: root.row-values; selected: root.selected-row;
+                more-above: root.more-above; more-below: root.more-below;
+                status: root.collection-status; source: root.collection-source; hint: root.collection-hint;
+                wave: root.collection-wave; spectrum: root.collection-spectrum; levels: root.collection-levels;
+                pads: root.collection-pads; peak: root.collection-peak; rms: root.collection-rms;
+                phase: root.collection-phase; duration: root.collection-duration; step: root.collection-step;
+                recording: root.collection-recording; playing: root.collection-playing;
+                controls: root.collection-controls;
+                buffer: root.collection-buffer;
+                tracks: root.collection-tracks;
+                voice-phases: root.collection-voice-phases;
+                notes: root.collection-notes;
+                genes: root.collection-genes;
+                library-files:root.collection-library-files;library-ids:root.collection-library-ids;library-selected:root.collection-library-selected;has-library:root.collection-has-library;library-previewing:root.collection-library-previewing;search(q)=>{root.library-search(q);}
+                files: root.collection-files;
+                source-names: root.collection-source-names;
+                reference: root.collection-reference;
+                instrument: root.collection-instrument;
+                frozen: root.collection-frozen;
+                alternate: root.collection-alternate;
+                pad(i,down) => {root.pad-toggled(i,down);} xy(x,y) => {root.theme-wheel-picked(x,y);}
+                title: root.active-app-name;
+            }
+            if !root.on-home && root.active-kind == 31 && !root.tape-collection : CollectionPanel {
                 parameter-touched(i,d) => { root.parameter-touched(i,d); }
                 play: root.pc-active;
                 width: parent.width - 36px;
@@ -3854,7 +3943,14 @@ slint::slint! {
                 action(x,y)=>{root.theme-wheel-picked(x,y);}
             }
 
-            if !root.on-home && root.active-kind == 49 : DawPanel {
+            if !root.on-home && root.active-kind == 49 && root.tape-family : TapeDawPanel {
+                vertical-stretch: 1;
+                f: root.flavour;
+                cells: root.daw-cells;
+                touched(x, y) => { root.screen-touched(x, y); }
+            }
+
+            if !root.on-home && root.active-kind == 49  && !root.tape-family : DawPanel {
                 vertical-stretch: 1;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 cells: root.daw-cells;
