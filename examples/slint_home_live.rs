@@ -96,6 +96,8 @@ mod keyboard;
 mod paramlist;
 #[path = "../src/plaits_ffi.rs"]
 mod plaits_ffi;
+#[path = "../src/flavour/mod.rs"]
+mod flavour;
 #[path = "../src/synthesis/mod.rs"]
 mod synthesis;
 #[path = "../src/registry.rs"]
@@ -274,6 +276,10 @@ slint::slint! {
     import { NameKeyboard, KbCell } from "slint_common/keyboard.slint";
     import { ControlsPanel, CtlCell } from "slint_common/controls_panel.slint";
     import { RoveScreen } from "slint_common/rove_screen.slint";
+    import { FlavourScreen } from "slint_common/flavour_screen.slint";
+    import { NiMixerBoard } from "slint_common/flavour_family_pro_tool.slint";
+    import { Flavour } from "slint_common/flavour.slint";
+    export { Flavour }
     import { MixerBoard } from "slint_common/mixer_board.slint";
     import { RetroPanel, RetroGameView } from "slint_common/retro_panel.slint";
     import { NornsPanel } from "slint_common/norns_panel.slint";
@@ -342,6 +348,9 @@ slint::slint! {
         // same as before; only an app with its own fixed palette
         // (see `app_palette` in Rust) overrides this.
         in-out property <color> live-ink: #FFFFFF;
+        // The active app's flavour (src/flavour/), set by `apply_flavour`; `on` false keeps the existing look.
+        in-out property <Flavour> live-flavour;
+        flavour: root.live-flavour;
 
         in-out property <bool> on-home: true;
         in-out property <string> active-app-name: "";
@@ -1323,9 +1332,11 @@ slint::slint! {
             // edge, not just chrome-free -- see `hide-chrome`'s doc
             // comment for the rest of this same fullscreen path.
             property <bool> retro-fullscreen: !root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45));
-            padding-left: self.retro-fullscreen ? 0px : 18px;
-            padding-right: self.retro-fullscreen ? 0px : 18px;
-            padding-top: self.retro-fullscreen ? 0px : 4px;
+            // A flavoured Rove screen or Mixer draws its own full-bleed surface (see docs/APP_FLAVOURS.md).
+            property <bool> flavour-body: !root.on-home && root.flavour.on && ((root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown)) || root.active-kind == 22);
+            padding-left: self.retro-fullscreen || self.flavour-body ? 0px : 18px;
+            padding-right: self.retro-fullscreen || self.flavour-body ? 0px : 18px;
+            padding-top: self.retro-fullscreen || self.flavour-body ? 0px : 4px;
             spacing: self.retro-fullscreen ? 0px : 20px;
 
             if root.on-home && root.play-view == 5 : MapPanel {
@@ -1422,8 +1433,31 @@ slint::slint! {
                 }
                 TouchArea { clicked => { root.rove-full = false; } }
             }
-            if !root.on-home && root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown) : RoveScreen {
+            if !root.on-home && root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown) && !root.flavour.on : RoveScreen {
                 width: parent.width - 36px;
+                ink: root.live-ink; accent: root.accent; paper: root.live-bg;
+                kicker: root.rove-kicker; title: root.rove-title; layer: root.rove-layer;
+                trace-path: root.rove-trace-path; fill-path: root.rove-fill-path; dim-path: root.rove-dim-path; pads: root.live-pad-colors; fill-alpha: root.rove-fill-alpha; accent-path: root.rove-accent-path; leds: root.rove-leds; led-active: root.rove-led-active; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
+                dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-subs: root.rove-dial-subs; hint: root.hint-text; action: root.rove-action; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
+                footer: root.rove-footer; level: root.rove-level; level-text: root.rove-level-text;
+                picture-height: root.rove-picture-height; tall: root.rove-tall; picture-width: root.rove-picture-width; split: root.rove-split; screen: root.rove-screen; screen-shown: root.rove-screen-shown; surface: root.rove-surface;
+                dial-mod: root.rove-dial-mod; dial-mod-now: root.rove-dial-mod-now; mod-open: root.mod-open; mod-title: root.mod-title; mod-note: root.mod-note; mod-rows: root.mod-rows; mod-values: root.mod-values; mod-sel: root.mod-sel; mod-next-label: root.mod-next-label;
+                dial-held(i) => { root.rove-dial-held(i); }
+                mod-row-picked(i) => { root.mod-row-picked(i); }
+                mod-row-edited(i, d) => { root.mod-row-edited(i, d); }
+                mod-next => { root.mod-next(); }
+                mod-remove => { root.mod-remove(); }
+                mod-close => { root.mod-close(); }
+                surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+                full-pressed => { root.rove-full = true; }
+                action-pressed => { root.rove-action-pressed(); }
+                dial-edited(i, delta) => { root.play-dial-edited(i, delta); }
+                layer-pressed => { root.f-clicked(1); }
+                menu-pressed => { root.r1-presses += 1; }
+            }
+            if !root.on-home && root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown) && root.flavour.on : FlavourScreen {
+                flavour: root.flavour;
+                horizontal-stretch: 1;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 kicker: root.rove-kicker; title: root.rove-title; layer: root.rove-layer;
                 trace-path: root.rove-trace-path; fill-path: root.rove-fill-path; dim-path: root.rove-dim-path; pads: root.live-pad-colors; fill-alpha: root.rove-fill-alpha; accent-path: root.rove-accent-path; leds: root.rove-leds; led-active: root.rove-led-active; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
@@ -3117,9 +3151,17 @@ slint::slint! {
             }
 
             // --- Mixer: the console board, one strip per app. ---
-            if !root.on-home && root.active-kind == 22 : MixerBoard {
+            if !root.on-home && root.active-kind == 22 && !root.flavour.on : MixerBoard {
                 width: parent.width - 36px;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
+                names: root.mixer-names; faders: root.mixer-fader; lives: root.mixer-live; dbs: root.mixer-dbs;
+                muted: root.mixer-muted; solo: root.mixer-solo; armed: root.mixer-armed; studio-recording: root.mixer-studio-recording; selected: root.mixer-selected;
+                master: root.mixer-master / 1.5; master-db: root.mixer-master-db;
+                touched(c, d, a) => { root.mixer-touched(c, d, a); }
+            }
+
+            if !root.on-home && root.active-kind == 22 && root.flavour.on : NiMixerBoard {
+                horizontal-stretch: 1; f: root.flavour;
                 names: root.mixer-names; faders: root.mixer-fader; lives: root.mixer-live; dbs: root.mixer-dbs;
                 muted: root.mixer-muted; solo: root.mixer-solo; armed: root.mixer-armed; studio-recording: root.mixer-studio-recording; selected: root.mixer-selected;
                 master: root.mixer-master / 1.5; master-db: root.mixer-master-db;
@@ -4082,6 +4124,10 @@ fn app_palette(name: &str) -> Option<(slint::Color, slint::Color, slint::Color, 
     }
     // Every app is black and white with the orange accent on what is selected:
     // no per-app palettes, they all follow the Settings colour wheel.
+    // A flavoured app (src/flavour/) carries its own palette: the chrome and every part of its screen follow it.
+    if let Some(d) = flavour::lookup_by_name(name) {
+        return Some((c(d.bg), c(d.ink), c(d.accent), c(d.dim)));
+    }
     return None;
     // (bg, ink/title, accent, dim)
     let (bg, ink, accent, dim): (u32, u32, u32, u32) = match name {
@@ -7105,6 +7151,29 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
     (stroke, fill, accent, dim)
 }
 
+include!("slint_common/flavour_glue.rs");
+
+/// Hands the shell the active app's flavour (or switches flavouring off for an app without one). Cheap to call
+/// every tick: it writes only when the look changes.
+fn apply_flavour(ui: &LiveHomeScreen, name: &str) {
+    let cur = ui.get_live_flavour();
+    match flavour::lookup_by_name(name) {
+        Some(d) => {
+            let want = flavour_to_slint(d);
+            if !cur.on || cur.family != want.family || cur.bg != want.bg || cur.accent != want.accent || cur.panel != want.panel || cur.dial != want.dial {
+                ui.set_live_flavour(want);
+            }
+        }
+        None => {
+            if cur.on {
+                let mut off = cur;
+                off.on = false;
+                ui.set_live_flavour(off);
+            }
+        }
+    }
+}
+
 fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
     ui.global::<ShowcaseStyle>().set_enabled(matches!(ui.get_active_app_name().as_str(),"Mote"|"Anemone"|"Wisp"|"Sinkhole"|"Chop"|"Chordsmith"|"Hail"|"Constellation"|"Dexed"|"Dream"|"Nebula"|"Norns"|"O&C"|"O&C 2"|"O&C 3"|"O&C 4"|"Orbit"|"Oasis"|"Pulsar"|"Radio"|"Scope"|"Sorter"|"Timbre Map"|"Rune"|"Oxbow"|"Vector Filter"|"Vistas"|"Voltage"));
             match extra {
@@ -8741,6 +8810,7 @@ fn main() {
 
             // Home follows the Settings colour wheel (accent + background); only the ink is fixed.
             ui.set_live_ink(slint::Color::from_rgb_u8(237,237,237));
+            apply_flavour(&ui, "");
             let names_all:Vec<_>=apps_ref.iter().map(|(n,_)|n.clone()).collect();
             let listed_n=names_all.iter().filter(|n|launcher::Launcher::listed(n)).count();
             let mut browser=launcher_for_timer.borrow_mut();let mut list=home_list_for_timer.borrow_mut();
@@ -8827,6 +8897,7 @@ fn main() {
                 ui.set_live_bg(pbg);
                 ui.set_live_ink(pink);
             }
+            apply_flavour(&ui, apps_ref[idx].0.as_str());
             // Set every tick (not just on the home-list transition
             // that first entered an app) -- F1/F2/F4's own shortcuts
             // jump straight into an app without going through that

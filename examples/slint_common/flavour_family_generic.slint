@@ -1,0 +1,64 @@
+// The GENERIC flavoured body: the Rove layout (header / picture + four dials / hint row) dressed entirely
+// from the Flavour: palette, backdrop, type, dial style, header style, scope style, buttons. It is what every
+// family shows until its own body exists, and the best starting point for a new one: copy this file to
+// flavour_family_<name>.slint, rename the component, and redraw. Keep the contract at the top of the body
+// (the same properties and callbacks) and the 28 px hint row at the foot.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { FlavourDial } from "flavour_dials.slint";
+import { FlavourPicture, FlavourHeader, FlavourHintRow } from "flavour_kit.slint";
+
+export component GenericBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+
+    FlavourBackdrop { f: root.f; cheek: 0px; width: 100%; height: 100%; }
+    VerticalLayout {
+        padding-left: 18px; padding-right: 18px; padding-top: 4px; padding-bottom: 6px; spacing: 8px;
+        FlavourHeader { f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim; }
+        HorizontalLayout {
+            vertical-stretch: 1; spacing: 14px;
+            Rectangle {
+                vertical-stretch: 1;
+                FlavourPicture { f: root.f; s: root.s; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+                Text { x: 10px; y: 8px; text: root.s.tag-left; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; }
+                Text { x: parent.width - self.width - 10px; y: 8px; text: root.s.tag-right; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; }
+            }
+            VerticalLayout {
+                width: 240px; alignment: space-between;
+                for label[i] in root.s.dial-labels : card := Rectangle {
+                    property <bool> lit: i < root.s.dial-focus.length && root.s.dial-focus[i] == 2;
+                    height: 66px; border-radius: root.f.radius;
+                    background: self.lit ? root.f.accent.with-alpha(0.14) : transparent;
+                    HorizontalLayout {
+                        padding-left: 8px; spacing: 12px; alignment: start;
+                        FlavourDial {
+                            size: 64px; style: root.f.dial; surface: root.f.bg;
+                            value: i < root.s.dial-values.length ? root.s.dial-values[i] : "";
+                            norm: i < root.s.dial-norms.length ? root.s.dial-norms[i] : 0;
+                            lit: card.lit; ink: root.f.ink; dim: root.f.dim; accent: root.f.accent; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+                            mod-depth: i < root.s.dial-mod.length ? root.s.dial-mod[i] : 0;
+                            mod-now: i < root.s.dial-mod-now.length ? root.s.dial-mod-now[i] : 0;
+                            edited(d) => { root.dial-edited(i, d); }
+                            held => { root.dial-held(i); }
+                        }
+                        VerticalLayout {
+                            alignment: center; spacing: 2px;
+                            Text { text: label; color: card.lit ? root.f.accent : root.f.ink; font-family: root.f.label-font; font-size: 16px; letter-spacing: 1px; font-weight: 600; overflow: elide; }
+                            Text { text: i < root.s.dial-subs.length ? root.s.dial-subs[i] : ""; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; overflow: elide; }
+                        }
+                    }
+                }
+            }
+        }
+        FlavourHintRow { f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+            menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    }
+}

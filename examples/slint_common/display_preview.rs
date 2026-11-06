@@ -43,7 +43,7 @@ pub fn render(directory: &str) {
             match name {
                 "launcher_touch" => verify_launcher_touch(&ui, &window), "launcher_icons" => verify_launcher_icons(&ui, &window, directory),
                 "launcher_find" => verify_launcher_find_and_tour(&ui, &window, directory), "play_dial" => verify_play_dial_touch(&ui, &window),
-                "rove_dial" => verify_rove_dial_touch(&ui, &window, directory), "play_touch" => verify_play_touch(&ui, &window, directory),
+                "rove_dial" => verify_rove_dial_touch(&ui, &window, directory), "flavour_touch" => verify_flavour_touch(&ui, &window, directory), "play_touch" => verify_play_touch(&ui, &window, directory),
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory),
@@ -110,6 +110,7 @@ pub fn render(directory: &str) {
             ui.set_transport_action(app.transport_action().unwrap_or("").into());
             let (bg, ink, accent, _) = app_palette(&manifest.name).unwrap_or((slint::Color::from_rgb_u8(20,25,31), slint::Color::from_rgb_u8(231,237,244), slint::Color::from_rgb_u8(165,188,233), slint::Color::from_rgb_u8(137,148,170)));
             ui.set_live_bg(bg); ui.set_live_ink(ink); ui.set_live_accent(accent);
+            apply_flavour(&ui, &manifest.name);
             apply_scale_visual(&ui, app.slint_scale_info());
             apply_play_column(&ui, app.play_column());
             apply_instrument_visual(&ui, app.slint_extra());
@@ -126,6 +127,7 @@ pub fn render(directory: &str) {
         app.on_exit();
         println!("Display audit: {}", manifest.name);
     }
+    apply_flavour(&ui, "");
     // The launcher and both logos exercise shell chrome and full-panel overlays.
     for (name, splash, szyk) in [("launcher",false,false),("startup-szyk",true,true),("startup-rove",true,false)] {
         ui.set_on_home(true); ui.set_pc_active(false); ui.set_active_kind(0);
@@ -145,6 +147,7 @@ pub fn render(directory: &str) {
     verify_launcher_icons(&ui, &window, directory);
     verify_play_dial_touch(&ui, &window);
     verify_rove_dial_touch(&ui, &window, directory);
+    verify_flavour_touch(&ui, &window, directory);
     verify_play_touch(&ui, &window, directory);
     verify_keyboard_touch(&ui, &window, directory);
     verify_map_pointer(&ui, &window, directory);
@@ -770,6 +773,7 @@ fn verify_play_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
 /// The Rove screen's dials: a drag on one emits edit steps.
 fn verify_rove_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
     use slint::{LogicalPosition,platform::{WindowEvent,PointerEventButton}};
+    apply_flavour(ui, "");
     window.set_size(PhysicalSize::new(800,480));
     ui.set_on_home(false);ui.set_active_kind(47);ui.set_pc_active(false);ui.set_rove_split(true);
     let strings=|v:Vec<&str>|->slint::ModelRc<slint::SharedString>{Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into()};
@@ -822,6 +826,110 @@ fn verify_rove_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, d
     assert!(closed.get(),"DONE closes the sheet");
     ui.set_mod_open(false);
     println!("Rove dial touch passed (row, split, hold and the mod sheet)");
+}
+
+/// Flavoured screens keep every control reachable: Oasis (the family-1 Rove body: four dials in a 2 x 2 cluster, hold for
+/// the mod sheet, MENU) and the flavoured Mixer (fader drag, mute, arm, solo and the name door on every strip).
+fn verify_flavour_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::{LogicalPosition,platform::{WindowEvent,PointerEventButton}};
+    window.set_size(PhysicalSize::new(800,480));
+    ui.set_on_home(false);ui.set_pc_active(false);
+    let strings=|v:Vec<&str>|->slint::ModelRc<slint::SharedString>{Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into()};
+    // ---- Oasis ----
+    ui.set_active_app_name("Oasis".into()); apply_flavour(ui, "Oasis");
+    assert!(ui.get_live_flavour().on, "Oasis has a flavour");
+    ui.set_active_kind(47);ui.set_rove_split(false);ui.set_rove_full(false);ui.set_rove_screen_shown(false);
+    ui.set_rove_dial_labels(strings(vec!["A","B","C","D"]));
+    ui.set_rove_dial_values(strings(vec!["0.50","0.50","0.50","0.50"]));
+    ui.set_rove_dial_norms(Rc::new(slint::VecModel::from(vec![0.5f32;4])).into());
+    ui.set_rove_dial_focus(Rc::new(slint::VecModel::from(vec![2,0,0,0])).into());
+    ui.set_rove_dial_mod(Rc::new(slint::VecModel::from(vec![0.0f32;4])).into());
+    ui.set_rove_dial_mod_now(Rc::new(slint::VecModel::from(vec![0.0f32;4])).into());
+    let edits=Rc::new(RefCell::new(Vec::new()));let sink=edits.clone();
+    ui.on_play_dial_edited(move |i,d|sink.borrow_mut().push((i,d)));
+    slint::platform::update_timers_and_animations();
+    let mut at=[(0f32,0f32);4];
+    for dial in 0..4usize {
+        let mut found=None;
+        'scan: for y in (60..400).step_by(6) { for x in (440..790).step_by(6) {
+            edits.borrow_mut().clear();
+            ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(x as f32,y as f32),button:PointerEventButton::Left});
+            ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(x as f32,y as f32-30.)});
+            ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x as f32,y as f32-30.),button:PointerEventButton::Left});
+            if edits.borrow().iter().any(|(i,d)| *i==dial as i32 && *d>0) { found=Some((x as f32,y as f32)); break 'scan; }
+        } }
+        at[dial]=found.unwrap_or_else(||panic!("flavoured Oasis: dial {dial} answers a drag"));
+    }
+    for a in 0..4 { for b in a+1..4 { assert!(at[a]!=at[b], "four different dials"); } }
+    let held=Rc::new(std::cell::Cell::new(-1)); let sink=held.clone();
+    ui.on_rove_dial_held(move |i| sink.set(i));
+    ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(at[2].0,at[2].1),button:PointerEventButton::Left});
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    slint::platform::update_timers_and_animations();
+    ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(at[2].0,at[2].1),button:PointerEventButton::Left});
+    assert_eq!(held.get(),2,"flavoured Oasis: holding the third dial asks to move it");
+    // MENU: the key in the hint row at the foot opens the menu.
+    let before=ui.get_r1_presses();
+    'menu: for y in (396..432).step_by(4) { for x in (30..300).step_by(6) {
+        ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(x as f32,y as f32),button:PointerEventButton::Left});
+        ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x as f32,y as f32),button:PointerEventButton::Left});
+        if ui.get_r1_presses()>before { break 'menu; }
+    } }
+    assert!(ui.get_r1_presses()>before,"flavoured Oasis: MENU is reachable");
+    // The mod sheet over it.
+    ui.set_mod_open(true); ui.set_mod_title("MOVE B OF THE APP".into()); ui.set_mod_note("CV Tools lane 3 moves it.".into());
+    ui.set_mod_rows(strings(vec!["Shape","Speed","Depth"])); ui.set_mod_values(strings(vec!["Sine","/2 the clock","30%"])); ui.set_mod_sel(2);
+    let edited=Rc::new(std::cell::Cell::new((-1,0))); let sink=edited.clone(); ui.on_mod_row_edited(move |i,d| sink.set((i,d)));
+    let closed=Rc::new(std::cell::Cell::new(false)); let sink=closed.clone(); ui.on_mod_close(move || sink.set(true));
+    slint::platform::update_timers_and_animations();
+    save(window,directory,"flavour-oasis-mod-sheet",800,480);
+    let tap=|x:f32,y:f32|{ ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(x,y),button:PointerEventButton::Left}); ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x,y),button:PointerEventButton::Left}); };
+    let mut hit=false;
+    for y in (150..230).step_by(6) { tap(578.,y as f32); if edited.get().0>=0 { hit=true; break; } }
+    assert!(hit,"flavoured Oasis: a mod row's arrow edits it: {:?}",edited.get());
+    tap(558.,322.);
+    assert!(closed.get(),"flavoured Oasis: DONE closes the sheet");
+    ui.set_mod_open(false);
+    // ---- Mixer ----
+    ui.set_active_app_name("Mixer".into()); apply_flavour(ui, "Mixer");
+    assert!(ui.get_live_flavour().on, "Mixer has a flavour");
+    ui.set_active_kind(22);
+    ui.set_mixer_names(strings(vec!["Oasis","Dexed","Pulsar"]));
+    ui.set_mixer_fader(Rc::new(slint::VecModel::from(vec![0.66f32,0.5,0.4])).into());
+    ui.set_mixer_live(Rc::new(slint::VecModel::from(vec![0.3f32,0.1,0.0])).into());
+    ui.set_mixer_dbs(strings(vec!["-3 dB","-6 dB","-9 dB"]));
+    ui.set_mixer_muted(Rc::new(slint::VecModel::from(vec![false;3])).into());
+    ui.set_mixer_solo(Rc::new(slint::VecModel::from(vec![false;3])).into());
+    ui.set_mixer_armed(Rc::new(slint::VecModel::from(vec![false;3])).into());
+    ui.set_mixer_selected(0);
+    let seen=Rc::new(RefCell::new(Vec::<(i32,i32,i32)>::new())); let sink=seen.clone();
+    ui.on_mixer_touched(move |c,d,a| sink.borrow_mut().push((c,d,a)));
+    slint::platform::update_timers_and_animations();
+    save(window,directory,"flavour-mixer",800,480);
+    for channel in 0..2i32 {
+        for (what,want) in [("mute",1),("solo",2),("arm",3),("name",4)] {
+            let mut ok=false;
+            'find: for y in (50..400).step_by(4) { for x in (30..130).step_by(4) {
+                let x=x as f32+channel as f32*92.;
+                seen.borrow_mut().clear();
+                tap(x,y as f32);
+                if seen.borrow().iter().any(|(c,_,a)| *c==channel && *a==want) { ok=true; break 'find; }
+            } }
+            assert!(ok,"flavoured Mixer: {what} on strip {channel} answers a tap");
+        }
+        let mut ok=false;
+        'drag: for y in (120..400).step_by(6) { for x in (60..130).step_by(4) {
+            let x=x as f32+channel as f32*92.;
+            seen.borrow_mut().clear();
+            ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(x,y as f32),button:PointerEventButton::Left});
+            ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(x,y as f32-30.)});
+            ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x,y as f32-30.),button:PointerEventButton::Left});
+            if seen.borrow().iter().any(|(c,d,a)| *c==channel && *d>0 && *a==0) { ok=true; break 'drag; }
+        } }
+        assert!(ok,"flavoured Mixer: the fader of strip {channel} answers a drag");
+    }
+    apply_flavour(ui, "");
+    println!("Flavour touch passed (Oasis dials, hold, MENU, mod sheet; Mixer fader, mute, arm, solo, name)");
 }
 
 /// Play: the Patch map (tabs, boxes, drag, zoom rows, source picks) and the

@@ -1,0 +1,215 @@
+// FAMILY 9: UTILITY AND PRO TOOL. Exemplar: Mixer (NiMixerBoard, a bespoke panel).
+//
+// A dark professional surface in the spirit of the sampler and keyboard-controller software that
+// producers live in: near-black graphite, thin hairlines, one colour per channel carried through
+// the strip (tag, name, fader fill), classic green / amber / red meter zones, squared technical caps,
+// tabular mono numbers. Colour is information here: a strip's colour is its identity and the cyan accent
+// only ever marks the focus. The meter is the app's output block, peak-hold included (a decay of the real
+// peak, in Slint, not a pretend meter); the fader fill is the bus level.
+//
+// `ProToolBody` (below) is the RoveScreen-style body for pro-tool apps: still the generic layout until
+// the family agent draws it. `NiMixerBoard` is the finished bespoke panel and the pattern for others:
+// same properties and callback as MixerBoard plus a `flavour`.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { GenericBody } from "flavour_family_generic.slint";
+
+export component ProToolBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    GenericBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+}
+
+component ProStrip inherits Rectangle {
+    in property <Flavour> f;
+    in property <int> index;
+    in property <string> name;
+    in property <float> fader;
+    in property <float> live;
+    in property <string> db;
+    in property <bool> muted;
+    in property <bool> solo;
+    in property <bool> armed;
+    in property <bool> recording;
+    in property <bool> focused;
+    in property <bool> master: false;
+    callback dragged(int);
+    callback mute-tapped;
+    callback solo-tapped;
+    callback arm-tapped;
+    callback name-tapped;
+    // A channel's colour is its identity: eight hues, cycled by position; the master is white.
+    property <[color]> hues: [#35c8ff, #ff9f3d, #a97bff, #5ce08a, #ff5f8a, #f2d14c, #3de0d0, #ff7a52];
+    property <color> hue: root.master ? #e8ecf2 : root.hues[mod(root.index, 8)];
+    property <color> tone: root.muted ? root.f.dim : root.f.ink;
+    // Peak hold: the real peak, falling slowly.
+    in-out property <float> peak: 0;
+    changed live => { if root.live > root.peak { root.peak = Math.min(1, root.live); } }
+    Timer { interval: 50ms; running: root.peak > root.live; triggered => { root.peak = Math.max(root.live, root.peak - 0.018); } }
+
+    background: root.focused ? root.f.panel-hi : root.f.panel;
+    border-radius: root.f.radius; border-width: 1px; border-color: root.focused ? root.hue : root.f.edge;
+    Rectangle { y: 0px; height: 4px; width: 100%; background: root.hue.with-alpha(root.muted ? 0.35 : 1); border-radius: root.f.radius; }
+    if root.focused : Rectangle { y: 4px; height: 36px; width: 100%; background: @linear-gradient(180deg, root.hue.with-alpha(0.20) 0%, root.hue.with-alpha(0) 100%); }
+    VerticalLayout {
+        padding: 6px; padding-top: 9px; spacing: 5px;
+        // Name: index and a door into the app.
+        Rectangle {
+            height: 30px;
+            VerticalLayout {
+                alignment: center; spacing: 0px;
+                Text { text: root.master ? "BUS" : (root.index < 9 ? "0" : "") + (root.index + 1); color: root.f.dim; font-family: root.f.mono-font; font-size: 10px; horizontal-alignment: center; }
+                Text { text: root.name; color: root.tone; font-family: root.f.label-font; font-weight: 700; font-size: 14px; letter-spacing: 0.8px; horizontal-alignment: center; overflow: elide; }
+            }
+            TouchArea { clicked => { root.name-tapped(); } }
+        }
+        // Meter and fader.
+        track := Rectangle {
+            vertical-stretch: 1;
+            property <length> th: self.height;
+            // Segmented meter: the app's output this block, with a peak-hold segment.
+            if !root.master : Rectangle {
+                x: 2px; width: 13px;
+                for k in 30 : Rectangle {
+                    property <float> frac: k / 29;
+                    property <color> zone: self.frac < 0.62 ? #36d27a : self.frac < 0.84 ? #f2c230 : #f0483a;
+                    x: 0px; width: 100%; height: track.th / 30 - 1.5px; y: track.th - (k + 1) * track.th / 30 + 0.75px;
+                    background: k < round(Math.min(1, root.live) * 30) ? self.zone : (k == round(Math.min(1, root.peak) * 29) && root.peak > 0.02 ? self.zone : root.f.ink.with-alpha(0.07));
+                }
+            }
+            // dB scale.
+            for m[j] in [{ at: 0.667, t: "0" }, { at: 0.333, t: "-6" }, { at: 0.167, t: "-12" }, { at: 0.05, t: "-24" }] : Rectangle {
+                x: root.master ? 4px : 20px; y: (1 - m.at) * (track.th - 18px) + 4px; height: 10px; width: 20px;
+                Text { width: 100%; text: m.t; color: root.f.dim; font-family: root.f.mono-font; font-size: 9px; horizontal-alignment: left; vertical-alignment: center; }
+            }
+            // The fader.
+            Rectangle {
+                x: parent.width - 33px; width: 4px; y: 9px; height: track.th - 18px; border-radius: 2px; background: #00000099; border-width: 1px; border-color: #ffffff14;
+            }
+            Rectangle {
+                x: parent.width - 32px; width: 2px; y: (1 - root.fader) * (track.th - 18px) + 9px; height: track.th - 9px - self.y; background: root.hue.with-alpha(root.muted ? 0.3 : 0.9);
+            }
+            Rectangle {
+                x: parent.width - 46px; width: 30px; height: 18px; y: (1 - root.fader) * (track.th - 18px); border-radius: 2px; border-width: 1px; border-color: #000000bb;
+                background: @linear-gradient(180deg, #5a606a 0%, #2c3037 100%);
+                Rectangle { y: 8px; height: 2px; x: 4px; width: parent.width - 8px; background: root.focused ? root.f.accent : root.hue; }
+                Rectangle { y: 1px; height: 1px; x: 2px; width: parent.width - 4px; background: #ffffff40; }
+            }
+            TouchArea {
+                x: parent.width - 52px; width: 48px;
+                property <length> last-y;
+                pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; } }
+                moved => { if self.pressed { root.dragged(Math.round((self.last-y - self.mouse-y) / 2px)); self.last-y = self.mouse-y; } }
+            }
+        }
+        // Readout.
+        Rectangle {
+            height: 20px; border-radius: 3px; background: #00000070; border-width: 1px; border-color: #ffffff12;
+            Text { width: 100%; height: 100%; text: root.db; color: root.tone; font-family: root.f.mono-font; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+        }
+        // M, record-arm, S.
+        HorizontalLayout {
+            height: 22px; spacing: 4px; alignment: center;
+            if root.master : Rectangle { width: 52px; }
+            if !root.master : Rectangle {
+                width: 24px; border-radius: 3px; background: root.muted ? #ffb020 : #00000070; border-width: 1px; border-color: root.muted ? #ffb020 : root.f.edge;
+                Text { text: "M"; color: root.muted ? #101010 : root.f.dim; font-family: root.f.label-font; font-weight: 700; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.mute-tapped(); } }
+            }
+            if !root.master : Rectangle {
+                width: 24px; border-radius: 3px; background: root.armed ? (root.recording ? #ff3b3b : #7a1f1f) : #00000070; border-width: 1px; border-color: root.armed ? #ff3b3b : root.f.edge;
+                Rectangle { x: 7px; y: 6px; width: 10px; height: 10px; border-radius: 5px; background: root.armed ? #ffffff : root.f.dim; }
+                TouchArea { clicked => { root.arm-tapped(); } }
+            }
+            if !root.master : Rectangle {
+                width: 24px; border-radius: 3px; background: root.solo ? root.f.accent : #00000070; border-width: 1px; border-color: root.solo ? root.f.accent : root.f.edge;
+                Text { text: "S"; color: root.solo ? #06141a : root.f.dim; font-family: root.f.label-font; font-weight: 700; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.solo-tapped(); } }
+            }
+        }
+    }
+}
+
+export component NiMixerBoard inherits Rectangle {
+    in property <Flavour> f;
+    in property <[string]> names;
+    in property <[float]> faders;
+    in property <[float]> lives;
+    in property <[string]> dbs;
+    in property <[bool]> muted;
+    in property <[bool]> solo;
+    in property <[bool]> armed;
+    in property <bool> studio-recording: false;
+    in property <int> selected;
+    in property <float> master;
+    in property <string> master-db;
+    // (channel, delta): channel -1 is the master. (channel, 0, action): 1 mute, 2 solo, 3 arm, 4 open the app.
+    callback touched(int, int, int);
+    property <length> strip-w: 92px;
+    property <length> content-w: (root.names.length + 1) * root.strip-w + 17px;
+    property <length> view-w: root.width - 28px;
+    property <length> max-scroll: max(0px, root.content-w - root.view-w);
+    in-out property <length> scroll: 0px;
+    property <length> want: root.selected < 0 ? root.max-scroll : max(0px, min(root.max-scroll, root.selected * root.strip-w - root.view-w / 2 + root.strip-w / 2));
+    changed selected => { root.scroll = root.want; }
+
+    FlavourBackdrop { f: root.f; width: 100%; height: 100%; }
+    VerticalLayout {
+        padding-top: 10px; padding-bottom: 8px; padding-left: 14px; padding-right: 14px;
+        Rectangle {
+            clip: true;
+            TouchArea {
+                property <length> last-x; property <length> at;
+                pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-x = self.mouse-x; self.at = root.scroll; } }
+                moved => { if self.pressed { root.scroll = max(0px, min(root.max-scroll, self.at + (self.last-x - self.mouse-x))); } }
+                scroll-event(e) => { root.scroll = max(0px, min(root.max-scroll, root.scroll - e.delta-x - e.delta-y)); return accept; }
+            }
+            HorizontalLayout {
+                x: -min(root.scroll, root.max-scroll);
+                width: max(root.content-w, root.view-w);
+                spacing: 4px;
+                for name[i] in root.names : ProStrip {
+                    width: root.strip-w - 4px;
+                    f: root.f; index: i; name: name;
+                    fader: i < root.faders.length ? root.faders[i] : 0;
+                    live: i < root.lives.length ? root.lives[i] : 0;
+                    db: i < root.dbs.length ? root.dbs[i] : "";
+                    muted: i < root.muted.length && root.muted[i];
+                    solo: i < root.solo.length && root.solo[i];
+                    armed: i < root.armed.length && root.armed[i];
+                    recording: root.studio-recording;
+                    focused: i == root.selected;
+                    dragged(d) => { root.touched(i, d, 0); }
+                    mute-tapped => { root.touched(i, 0, 1); }
+                    solo-tapped => { root.touched(i, 0, 2); }
+                    arm-tapped => { root.touched(i, 0, 3); }
+                    name-tapped => { root.touched(i, 0, 4); }
+                }
+                Rectangle { width: 1px; background: root.f.edge; }
+                ProStrip {
+                    width: root.strip-w - 4px;
+                    f: root.f; index: 99; name: "MASTER"; master: true;
+                    fader: root.master; live: 0; db: root.master-db;
+                    muted: false; solo: false; armed: false; recording: false;
+                    focused: root.selected == -1;
+                    dragged(d) => { root.touched(-1, d, 0); }
+                }
+            }
+        }
+    }
+}

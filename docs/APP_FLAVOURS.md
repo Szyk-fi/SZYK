@@ -1,0 +1,341 @@
+# App flavours: every app its own character
+
+Why: the "one Rove layout for every app" pass made the console consistent and every app look the same. The owner
+wants identity back: each app should shine and have its own character, while the chrome (top bar, hint row, F bar)
+stays usable and recognisable. This is the system that does it, the design brief behind it, and the plan for all
+94 apps. Finished exemplars: **Oasis** (hardware synth, family 1) and **Mixer** (pro tool, family 9).
+
+## 1. Design brief (what to take from Arturia and Native Instruments)
+
+Principles only. No artwork, logo, skin, product name or trademarked layout is copied; every look here is drawn
+from scratch.
+
+**Arturia, the hardware-faithful school.** A software instrument that looks like the machine it respects.
+
+* Material first. Brushed and anodised aluminium, walnut cheeks, Bakelite, leather, screws, engraved legends. The
+  surface is a character in the piece, so it is rich, lit from the top left, and slightly worn at the edges.
+* A colour world per instrument, taken from its era: warm cream and orange, teal and cream, black and red. One lit
+  accent colour for things that are on (lamps, the focused knob), never more.
+* Knobs are objects: knurled rims, ridged skirts, a pointer, a lit scale around the base. The control looks like
+  something you could grip.
+* One hero visual, and it is real: a recessed display, a scope, a modulation matrix. It is framed like hardware
+  (bezel, glass, phosphor) and shows live state.
+* Type is engraved: condensed caps with generous tracking, a light lip below as if cut into the plate. Numbers live
+  in small recessed LCD windows.
+* Motion is mechanical and quiet: needles settle, lamps glow, nothing bounces.
+
+**Native Instruments, the dark pro-surface school.** A tool you work in for hours.
+
+* Dark graphite, very little chrome. Hairlines instead of boxes, flat panels, tight grids.
+* Colour is information. Each channel, instrument or group has its identity colour and it is carried through the
+  whole strip (tag, name, fader fill, meter edge). The brand accent only ever marks focus.
+* Meters tell the truth in the classic zones (green, amber, red) with peak hold; scales are small, tabular and exact.
+* A strict type system: squared technical caps for labels, tabular mono for numbers, nothing decorative.
+* Density with clarity: many controls on screen, each aligned to a grid and a consistent hit size.
+* Hardware and software share the same language: the colour that lights a pad is the colour of its strip.
+
+**What we do with it.** Ten families (section 4), each with its own *material*, *colour world*, *type pairing*,
+*control language* and *layout rhythm*. Rules for keeping them apart:
+
+1. A family is not a recolour. Change the hero visual, the layout rhythm and the control shape, not just the accent.
+2. Material over decoration: if a surface has texture, it is a real material (brushed metal, wood, paper, glass).
+3. Motion is state. Anything that moves is driven by real level, focus or parameter values (see anim styles below).
+4. Legible at the panel's real size: body text 4.5:1, labels 12 px and up, hit targets 36 px and up.
+5. The chrome stays recognisable: same geometry, adopts the palette and the type.
+
+## 2. The system
+
+```
+src/flavour/mod.rs            registry: Family, FlavourDef, style constants, lookup(id), lookup_by_name, resolve, contrast tests
+src/flavour/<family>.rs       one file per family: APPS (ids), BASE look, ENTRIES (apps with a finished flavour)
+examples/slint_common/
+  flavour.slint               struct Flavour (palette, styles, fonts) and struct RoveState (what a screen shows)
+  flavour_fonts.slint         the bundled typefaces (assets/fonts, SIL OFL)
+  flavour_backdrops.slint     FlavourBackdrop (8 treatments), FlavourWood
+  flavour_dials.slint         FlavourDial (8 styles), FlavourDisc (shaded disc without gradients)
+  flavour_kit.slint           FlavourPicture, FlavourLevel (3 meters), FlavourButton (4), FlavourHintRow,
+                              FlavourPads, FlavourLeds, FlavourHeader (5), FlavourModSheet
+  flavour_screen.slint        FlavourScreen: the drop-in for RoveScreen; dispatches on flavour.family
+  flavour_family_<name>.slint one file per family: <Name>Body (hardware_synth, generic, modular, tape_studio,
+                              retro_crt, organic, sampler, kids, glass, pro_tool, games) + bespoke panels
+  flavour_glue.rs             flavour_to_slint(): FlavourDef -> Slint Flavour (include!d by each example)
+examples/flavour_gallery.rs   sketchbook: renders every flavoured look on the real chrome in seconds
+```
+
+**How it reaches the screen.** `apply_flavour(ui, app name)` (slint_home_live.rs) sets `live-flavour`; the shell then
+recolours itself (`app_palette()` consults the registry first, so `live-bg`, `live-ink`, `live-accent` follow), the
+chrome (top bar fill and type, F bar fill and type, hint row) adopts the flavour through `DeviceFrame.flavour`, and
+the body picks `FlavourScreen` (a RoveScreen app) or a bespoke flavoured panel (Mixer) instead of the legacy one.
+An app with no registry entry keeps the legacy look, byte for byte. Rust state plumbing is untouched: `FlavourScreen`
+takes the same properties and callbacks as `RoveScreen` (`RoveExtra` -> `rove-*` properties -> screen).
+
+**Flavour fields** (see `flavour.slint`, `FlavourDef`):
+
+| Field | Meaning |
+|---|---|
+| `bg`, `ink`, `dim` | screen background, text, secondary text (chrome text too) |
+| `panel`, `panel_hi`, `panel_ink`, `panel_dim` | a surface (faceplate, card, strip) and the text on it |
+| `edge` | hairlines and bevels |
+| `accent`, `accent2`, `signal` | the one focus colour; a second voice (modulation); the lit-signal colour |
+| `well`, `trace` | display well (scope glass) and what is drawn on it |
+| `material`, `chrome` | wood / leather / tape colour; top bar and F bar fill |
+| `backdrop` | 0 flat, 1 brushed metal, 2 wood cheeks, 3 matte grid, 4 paper, 5 gradient, 6 CRT scanlines, 7 glass |
+| `dial` | 0 knurled hardware, 1 flat arc glow, 2 Bakelite pointer, 3 LED ring, 4 fader strip, 5 stepped switch, 6 tape reel, 7 minimal dot |
+| `header` | 0 engraved caps, 1 tab strip, 2 label plate, 3 terminal, 4 marquee |
+| `meter` | 0 smooth bar, 1 segmented LEDs, 2 VU needle |
+| `scope` | 0 clean line, 1 phosphor glow, 2 graticule, 3 solid fill |
+| `button` | 0 flat chip, 1 raised hardware, 2 outline, 3 lamp pill |
+| `anim` | 0 none, 1 level glow, 2 reel spin, 3 focus breathing |
+| `radius`, `bevel` | corner language |
+| `display_font`, `label_font`, `mono_font` | bundled typefaces only (below) |
+
+**Bundled fonts** (assets/fonts, OFL, embedded by `flavour_fonts.slint`): Barlow Condensed, Barlow, IBM Plex Mono,
+Rajdhani, Space Mono, VT323, Press Start 2P, Share Tech Mono, DM Serif Display, Righteous. A test fails for any other
+name. To add a typeface: put the static `.ttf` and its licence in `assets/fonts`, import it in `flavour_fonts.slint`,
+and add the family name to `BUNDLED_FONTS`.
+
+**Signature animation hooks.** `FlavourScreen.phase` advances only while the output level is above 0.02, in step
+with the level, so a tape reel (dial 6) or anything else driven by `phase` is a picture of real output. The VU needle,
+meter segments, engine lamps, scope trace and knob scales are bound directly to state. The Mixer's peak hold is a
+decay of the real peak. Nothing is faked: do not add time-only loops.
+
+**Slint rules learned the hard way (software renderer).**
+
+* No gradient on a rounded rectangle (the corners are not clipped): use `FlavourDisc` (concentric solid circles) or
+  a solid colour. Gradients are fine on plain rectangles (backdrops, glass).
+* No `rotation-angle` on rectangles: draw angled things with `Path`. Stroke widths on a `Path` are in px, not in
+  viewbox units: scale them (`N * root.px`).
+* Colours like `#2ee66b` break the `slint!` macro in a `.rs` file (Rust reads `2e` as an exponent): use `rgb()` there
+  (a `.slint` file is fine).
+* Components placed inside `DeviceFrame` must size from `root.display-width` / `root.body-height`, not `parent`.
+* A layout's minimum size can push siblings out of the body: place the top-level rows of a body by coordinates.
+* Hint text uses `font-family: ""` (system default): the arrows in it are not in the bundled fonts.
+
+## 3. How to add a flavour for an app (one new .slint file, one registry entry)
+
+For an app in an existing family (the usual case; the ten family files and their stubs already exist):
+
+1. **Registry entry.** In `src/flavour/<family>.rs` add a static (start from `..BASE`, change what makes this app
+   different) and an `Entry { id, name, def }` in `TABLE.entries`. `id` and `name` must match
+   `apps/<id>/manifest.toml`; the app must be in that file's `APPS` list (all 94 already are). Tests check the
+   assignment, names, contrast (body text 4.5:1 on every surface it sits on, accent 3:1) and that every style number
+   and font exists.
+2. **The look.** If the family body (`<Name>Body` in `flavour_family_<family>.slint`) already draws what you need,
+   you are done. A new body is the one `.slint` file: copy `flavour_family_generic.slint` (the contract: `f`, `s`,
+   `phase` in; `dial-edited`, `dial-held`, `surface-touched`, `menu-pressed`, `full-pressed`, `action-pressed` out;
+   keep the 28 px `FlavourHintRow` at the foot) and assemble it from the kit. `flavour_family_hardware_synth.slint` is
+   the finished reference. One family body can serve all the family's apps (they differ by flavour fields) or branch
+   on `f` / `s.kicker` for a different layout per app.
+3. **Look at it.** `cargo run --release --example flavour_gallery -- /tmp/renders <App name>` renders 800x480 and
+   1600x960 on the real chrome in seconds (add the app's sample data in `flavour_gallery.rs` if it needs more than the
+   default). Then the real shell: `PORTAMAX_RENDER_APP=<id> cargo run --release --example slint_home_live --
+   --render-display /tmp/renders`.
+4. **Keep it reachable.** Run the checks in section 6.
+
+For an app with its own bespoke panel (Mixer, Studio, Sequencer, Chop ...): add a `Flavour` property to that panel
+(or write `Flavoured<Panel>` in your family file as `NiMixerBoard` does: same properties and callbacks as the original
+plus `f: Flavour`), and switch it in `slint_home_live.rs` beside the original with `root.flavour.on` (see the Mixer
+block: the legacy panel gets `&& !root.flavour.on`, the flavoured one `&& root.flavour.on`, both `horizontal-stretch: 1`;
+add the kind to `flavour-body` so the container drops its padding). That is the one shared-file edit a bespoke panel
+needs; Rove-based apps need none.
+
+For a new family: add `src/flavour/<family>.rs`, a `Family` variant, a `pub mod`, a line in `tables()`, the `if` in
+`flavour_screen.slint`, and the body file. Ten families cover everything planned; prefer filling them.
+
+## 4. Families and the concept table (all 94 apps)
+
+Each family has: a **material and colour world**, a **layout rhythm** (where the hero sits and how controls are
+arranged), and a **control language** (dial / meter / button style). Within a family each app still gets its own
+colourway and hero visual; the table gives one line per app: *palette, hero visual, dial style*. Status: DONE = built;
+all others are Phase B work.
+
+### 1. Hardware synth (11 apps): faceplate, display left, knob cluster right
+
+Brushed aluminium or painted steel, wood or dark cheeks, engraved legends, recessed LCD readouts. Body:
+`HardwareSynthBody`. Dials: knurled / Bakelite / stepped / faders.
+
+| id | Name | Concept |
+|---|---|---|
+| plaits | Oasis | DONE. Silver faceplate and walnut cheeks, amber phosphor engine display with the live scope, engine lamp bank, backlit VU, knurled knobs with lit scale |
+| braids | Ore | Black-oxide steel and copper legends; pixel-crushed LCD wave hero showing the digital shape; stepped shape switch |
+| elements | Reed | Pale ash wood and bronze; exciter and resonator diagram (a mallet over a bar) that really strikes; Bakelite pointers |
+| june60 | Heath | Heath-green and cream panel, orange legends; a row of long fader caps across the width; chorus buttons that light |
+| prophet | Butte | Black panel between thick wooden end cheeks, tiny coloured-cap knobs; five voice LEDs as the hero; knurled mini knobs |
+| dexed | Dexed | Beige-grey plastic, membrane buttons, teal LCD; the six-operator algorithm diagram as the hero; dot dials |
+| hydra | Basin | Deep-blue anodised, water-ripple hero with one ripple per head; LED-ring dials |
+| analog_drums | Analog Drums | Warm grey case, red/orange/yellow/cream step buttons; a 16-step lit row as hero; stepped switches |
+| keyboard | Keyboard | Walnut and ivory; the keybed itself as hero with pressed keys lit; minimal dot dials |
+| vocoder | Vocoder | Silver rack panel; a bank of band faders as hero with live band levels; fader dials |
+| starlab | Vale | Indigo enamel with brass; a star-chart LFO display as hero; Bakelite dials |
+
+### 2. Modular (22 apps): tall anodised panel, jacks, engraved caps
+
+Matte anodised colourways (one per module), mounting screws, jack sockets, engraved legends, lamps. Layout: panel
+strip left with the jacks and legends, the module's live picture beside it. Dials: small knurled, stepped, LED ring,
+faders. Meters: segmented. Scope: graticule.
+
+| id | Name | Concept |
+|---|---|---|
+| rings | Cove | Teal anodised; concentric resonator ring hero; knurled |
+| clouds | Hail | Frosted white-grey; grain-cloud scatter field; LED-ring dials |
+| warps | Shear | Red-black split panel; two traces cross-fading; stepped algorithm switch |
+| tides | Spate | Blue gradient panel; four slope curves; arc dials |
+| tides1 | Eddy | Cream and olive; single swirl curve; Bakelite pointer |
+| stages | Tier | Charcoal with six colour-coded fader lanes; fader dials |
+| peaks | Ridge | Slate; twin envelope and trigger meters; dot dials |
+| marbles | Gust | Marbled grey-violet; random-distribution histogram; LED ring |
+| streams | Sluice | Petrol green; dual dynamics-gate meters with threshold marks; arc glow |
+| veils | Mist | Pale lilac; four VCA bars with soft halos; faders |
+| shades | Ebb | Dusk orange; three attenuator bars; knurled |
+| kinks | Shale | Shale grey; logic-state ladder of gates; stepped |
+| links | Fork | Yellow and black hazard stripes; multiple/summer patch diagram; dot dials |
+| blades | Ravine | Black with a red slash; dual filter response curves; LED ring |
+| blinds | Lake | Deep lake blue; four polarizer bars with plus/minus; faders |
+| ears | Owl | Dark brown and amber; envelope-follower trace; dot dials |
+| frames | Trek | Film-strip grey; keyframe timeline hero; faders |
+| yarns | Ford | Woven navy textile; four note lanes; knurled |
+| shelves | Terrace | Terraced sand tones; four-band EQ curve hero; arc glow |
+| ripples | Strait | Sea green; four-pole filter response hero; knurled |
+| beads | Mote | Pale dust; drifting micro-grain motes; LED ring |
+| black_hole | Sinkhole | Black with a violet event-horizon swirl; minimal dot dials |
+
+### 3. Tape and analog studio (8 apps): paper, brass, reels, needles
+
+Cream paper and card, brass, felt, tape brown; serif titles; VU needles and reels. Layout: horizontal deck: reels
+or a big meter pair as hero, transport legends below. Dials: tape reel and Bakelite. Meter: VU needle. Anim: reel spin.
+
+| id | Name | Concept |
+|---|---|---|
+| looper | Looper | Reel-to-reel loop with the tape path as hero; reel dials; loop length as tape on the reel |
+| studio | Studio | Multitrack deck: eight track strips with record lamps and a tape counter; VU pair |
+| master | Master | Mastering desk in brass: two large VU needles and a loudness readout; Bakelite |
+| memories | Memories | Diary and ledger paper by day: a calendar page hero, serif type; minimal |
+| radio | Radio | Valve-radio tuner glass with a sweeping needle and station lamps; Bakelite |
+| now_playing | Now Playing | Record-sleeve and cassette hero with a spinning reel; reel |
+| field | Field | Khaki canvas notebook: waveform on graph paper; stepped |
+| projects | Projects | Manila folders and index tabs with stamped dates; minimal |
+
+### 4. Retro computer and CRT (6 apps): phosphor, scanlines, terminal type
+
+Green or amber monochrome, scanlines, VT323 type, character-cell layouts, blinking block cursor (only on real input).
+Layout: full-width terminal panes. Dials: minimal dot or bars made of characters. Scope: phosphor.
+
+| id | Name | Concept |
+|---|---|---|
+| orca | Lichen | Green monochrome glyph grid, true terminal; no dials, grid hero |
+| norns | Norns | Greyscale OLED pixel screen in a matte bezel with four encoder rings |
+| files | Files | Amber CRT file tree with block-cursor selection |
+| midi_learn | MIDI Learn | Blue DOS screen with a MIDI wire diagram; lamp pills |
+| cards | Cards | Punched-card slot rack: each card a coloured slot with its in/out list |
+| ledger | Furrow | Tracker: hex grid on dark green, current row inverse video |
+
+### 5. Generative and organic (12 apps): soft light, growth, drift
+
+Dark natural gradients (moss, ink, dusk), serif display type, soft glows, round shapes. Layout: the living picture
+fills the body, dials float as minimal dots at the edge. Dials: minimal dot, arc glow. Anim: breathing focus.
+
+| id | Name | Concept |
+|---|---|---|
+| bloom | Anemone | Pink and green petals blooming from the played notes; dot dials |
+| nebula | Nebula | Violet cosmic gradient, particle wells as hero; arc glow |
+| singularity | Quicksand | Amber dune light, flowing sand grains; dot dials |
+| swarm | Swarm | Black field of green fireflies with trails; dot dials |
+| orbit | Orbit | Indigo and gold orbital rings, planets as notes; minimal |
+| constellation | Constellation | Star chart with joined stars; thin arcs |
+| dream | Dream | Pastel watercolour haze, soft blobs; dot dials |
+| vistas | Vistas | Layered mountain horizon with parallax bands; arc glow |
+| bebot | Wisp | Bioluminescent teal glow, wisp trails; dot dials |
+| pams | Rill | Teal stream lines flowing with the rhythm; arc glow |
+| natural_gate | Weir | River weir: a water-level gate in blue-green stone; minimal |
+| turing_machine | Oxbow | Meandering river bend, shift-register bits as beads on the water; dot dials |
+
+### 6. Sampler and MPC-style (8 apps): rubber pads, LCD green, encoders
+
+Dark body, an LCD-green display well, big rubber pads, stepped encoders, orange transport. Layout: LCD top, pad grid
+below (the pads are real). Dials: stepped / fader. Scope: graticule.
+
+| id | Name | Concept |
+|---|---|---|
+| chop | Chop | Waveform on LCD with chop markers, sixteen rubber pads lit by slice; stepped |
+| slicer | Slicer | Orange slice strip and pad bank; stepped |
+| sorter | Sorter | File bins on an LCD list; folders as drawers |
+| samples | Samples | Library grid of cards with waveform thumbnails |
+| sample_hunter | Sample Hunter | Yellow radar sweep over the library; stepped |
+| soundfont | Quarry | Layered stone quarry; instrument browser as terraces |
+| pads | Pads | Big pad map and hand sensors drawn as radar; fader |
+| loom | Loom | Warp-and-weft woven step grid; coloured threads |
+
+### 7. Kids and playful (4 apps): daylight, chunky shapes, round type
+
+Light backgrounds, saturated candy colours, Righteous type, big round controls, lamp pill buttons. Layout: one
+big picture and two or three huge controls. Dials: arc glow, chunky.
+
+| id | Name | Concept |
+|---|---|---|
+| mouth_drums | Mouth Drums | A big cartoon mouth that opens on each sound, speech-bubble labels |
+| tinkertone | Hearth | Toy piano in warm wood and pastel keys; chunky |
+| chordsmith | Chordsmith | Anvil and colour bricks: each chord a stackable brick |
+| theremin | Theremin | Two glowing orbs for the hands with rainbow trails |
+
+### 8. Camera, AI and clinical glass (8 apps): translucent panels, hairlines
+
+Cool dark glass, one cyan or violet signal colour, hairline rules, HUD brackets, tabular mono readouts. Layout: a
+full-bleed picture with a HUD of readouts on glass cards. Dials: minimal dot. Scope: graticule.
+
+| id | Name | Concept |
+|---|---|---|
+| color_motion | Color Motion | Viewfinder with colour-region brackets and a hue ring |
+| crowd | Crowd | Heat-map viewfinder with people boxes and a density meter |
+| face | Face | Face-landmark overlay with mouth and brow gauges |
+| gesture | Gesture | Hand-skeleton overlay with gesture chips |
+| scope | Scope | Lab oscilloscope: graticule, phosphor trace, timebase knobs |
+| tuner | Tuner | Strobe-needle gauge on glass with cent ticks |
+| vector_filter | Vector Filter | 3D axes cube with the cutoff, resonance and drive point |
+| atlas | Atlas | A timbre map with labelled territories; glass cards |
+
+### 9. Utility and pro tool (14 apps): graphite, channel colour, meters
+
+Dark graphite, hairlines, colour as identity, Rajdhani caps, tabular mono. Layout: dense grids and strips.
+Dials: faders and arc glow. Meter: segmented.
+
+| id | Name | Concept |
+|---|---|---|
+| mixer | Mixer | DONE. Graphite console strips, one identity colour per channel, 30-segment meters with peak hold, dB scale, flat-cap faders, M / arm / S buttons |
+| settings | Settings | Grouped preference cards with hairline separators; toggles as sliders |
+| controller | Controller | Controller layout with live pad, stick and encoder positions; lamp pills |
+| adsr | ADSR | Envelope drawn large with draggable breakpoints; fader dials |
+| cv_out | CV Out | Eight colour-coded CV bars with live volts |
+| cv_tools | CV Tools | Lane list with shape thumbnails, each lane its own colour |
+| scale_snap | Scale Snap | Piano-roll scale mask, in-scale keys lit |
+| chance | Chance | Probability splitter: two dice and A/B gate lanes |
+| oc | O&C | Black OLED module: the app's own screen in a matte frame with four buttons |
+| arp | ARP | Pattern lanes with note blocks and a gate-length bar |
+| tempo | Tempo | Huge BPM numerals with a tap pulse ring and clock-source chips |
+| grid | Grid | The shared grid as lit square cells, a live map |
+| arc | Arc | Four LED rings as the hero, each a real arc encoder |
+| arc_knobs | Arc Knobs | Sixteen arc dials in four banks of four |
+
+### 10. Games and retro console (1 app): 8-bit type, saturated primaries, hard edges
+
+Navy, yellow, red and green; Press Start 2P; zero corner radius; arcade bezel around the game picture.
+
+| id | Name | Concept |
+|---|---|---|
+| retro | Retro | Arcade-cabinet bezel and marquee around the game screen; coin-slot buttons |
+
+## 5. What is built and what is left
+
+Built (Phase A): the whole system above, ten family files and stubs, the registry with tests, Oasis and Mixer, the
+gallery, the pointer test `verify_flavour_touch`. Left (Phase B, one agent per family): the family bodies other than
+hardware synth and the pro-tool mixer, the per-app entries in the tables above, flavoured versions of the bespoke
+panels (Studio, Sequencer, Chop, Norns, Launcher/Home, Settings), and an optional flavoured launcher tile.
+Known limits: `ShowcaseStyle` and the showcase stills still draw Oasis in the legacy look unless they call
+`apply_flavour`; the Settings colour wheel does not recolour a flavoured app (by design).
+
+## 6. Checklist before you commit a flavour
+
+* `cargo test --release` (bin) and `cargo test --release --example slint_home_live`.
+* `PORTAMAX_VERIFY=flavour_touch,rove_dial,app_pointer cargo run --release --example slint_home_live -- --render-display /tmp/r`
+  (the pointer walk, including your app's controls); `row_audit` and `docs_audit` run with the bin tests.
+* Look at `plaits`-style stills at 800x480 and 1600x960 (`flavour_gallery`), and at the real shell.
+* Add a line to AGENTS.md.

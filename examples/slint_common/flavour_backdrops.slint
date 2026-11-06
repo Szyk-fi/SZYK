@@ -1,0 +1,78 @@
+// Backdrop treatments for a flavoured screen. Fills its parent; draw it first.
+// Everything here is static texture (no per-frame work); numbers are fixed so renders are reproducible.
+import { Flavour } from "flavour.slint";
+
+// Vertical wood grain with end-grain darkening and a soft inner shadow towards the faceplate.
+export component FlavourWood inherits Rectangle {
+    in property <color> base;
+    in property <bool> left-side: true;
+    background: @linear-gradient(90deg, root.base.darker(0.35) 0%, root.base 35%, root.base.brighter(0.12) 55%, root.base.darker(0.2) 100%);
+    for i in 22 : Rectangle {
+        x: (mod(i * 53, 97) / 97) * parent.width;
+        width: i < 5 ? 2px : 1px; height: 100%;
+        background: root.base.darker(0.7).with-alpha(0.16 + 0.26 * mod(i * 29, 7) / 7);
+    }
+    for k in 6 : Rectangle {
+        x: (mod(k * 41 + 13, 89) / 89) * parent.width; y: (mod(k * 67, 83) / 83) * parent.height;
+        width: 3px; height: 26px + mod(k * 17, 5) * 14px; border-radius: 2px;
+        background: root.base.brighter(0.35).with-alpha(0.10);
+    }
+    // The edge that meets the faceplate: a dark seam and a highlight.
+    Rectangle { x: root.left-side ? parent.width - 2px : 0px; width: 2px; height: 100%; background: #00000088; }
+    Rectangle { x: root.left-side ? parent.width - 3px : 2px; width: 1px; height: 100%; background: root.base.brighter(0.5).with-alpha(0.35); }
+}
+
+export component FlavourBackdrop inherits Rectangle {
+    in property <Flavour> f;
+    // Width of the wood cheeks (backdrop 2 only).
+    in property <length> cheek: 0px;
+    background: root.f.bg;
+    // 1 brushed metal: the surface colour, a lit top, and horizontal hairlines.
+    if root.f.backdrop == 1 : Rectangle {
+        background: @linear-gradient(180deg, root.f.panel-hi 0%, root.f.panel 38%, root.f.panel 72%, root.f.panel.darker(0.14) 100%);
+        for i in 96 : Rectangle {
+            y: i * parent.height / 96; width: 100%; height: 1px;
+            background: (mod(i, 2) == 0 ? #ffffff : #000000).with-alpha(0.015 + 0.055 * mod(i * 37, 11) / 11);
+        }
+    }
+    // 2 wood cheeks around a brushed faceplate.
+    if root.f.backdrop == 2 : Rectangle {
+        background: @linear-gradient(180deg, root.f.panel-hi 0%, root.f.panel 40%, root.f.panel.darker(0.12) 100%);
+        for i in 96 : Rectangle {
+            x: root.cheek; width: parent.width - 2 * root.cheek;
+            y: i * parent.height / 96; height: 1px;
+            background: (mod(i, 2) == 0 ? #ffffff : #000000).with-alpha(0.015 + 0.05 * mod(i * 37, 11) / 11);
+        }
+        FlavourWood { x: 0px; width: root.cheek; height: 100%; base: root.f.material; left-side: true; }
+        FlavourWood { x: parent.width - root.cheek; width: root.cheek; height: 100%; base: root.f.material; left-side: false; }
+        // The plate sits slightly proud of the cheeks: a shadow just inside each seam.
+        Rectangle { x: root.cheek; width: 9px; height: 100%; background: @linear-gradient(90deg, #00000066 0%, #00000000 100%); }
+        Rectangle { x: parent.width - root.cheek - 9px; width: 9px; height: 100%; background: @linear-gradient(90deg, #00000000 0%, #00000066 100%); }
+    }
+    // 3 matte black with a faint engineering grid.
+    if root.f.backdrop == 3 : Rectangle {
+        for i in 34 : Rectangle { x: i * 24px; width: 1px; height: 100%; background: root.f.ink.with-alpha(i == 0 ? 0 : 0.045); }
+        for j in 20 : Rectangle { y: j * 24px; height: 1px; width: 100%; background: root.f.ink.with-alpha(0.045); }
+    }
+    // 4 paper: warm sheet with ruled lines.
+    if root.f.backdrop == 4 : Rectangle {
+        background: @linear-gradient(180deg, root.f.bg.brighter(0.04) 0%, root.f.bg 60%, root.f.bg.darker(0.05) 100%);
+        for j in 24 : Rectangle { y: 14px + j * 22px; height: 1px; width: 100%; background: root.f.ink.with-alpha(0.07); }
+    }
+    // 5 gradient with a glow in one corner.
+    if root.f.backdrop == 5 : Rectangle {
+        background: @linear-gradient(180deg, root.f.panel 0%, root.f.bg 100%);
+        Rectangle { width: 100%; height: 100%; background: @radial-gradient(circle, root.f.accent.with-alpha(0.10) 0%, #00000000 70%); }
+    }
+    // 6 CRT: scanlines and a vignette.
+    if root.f.backdrop == 6 : Rectangle {
+        for n in 130 : Rectangle { y: n * 3px; height: 1px; width: 100%; background: #000000.with-alpha(0.28); }
+        Rectangle { width: 100%; height: 100%; background: @radial-gradient(circle, #00000000 0%, #00000000 58%, #000000b0 100%); }
+    }
+    // 7 glass: a cool gradient with a diagonal sheen along the top.
+    if root.f.backdrop == 7 : Rectangle {
+        background: @linear-gradient(135deg, root.f.panel 0%, root.f.bg 70%);
+        Rectangle { height: 46%; width: 100%; background: @linear-gradient(160deg, #ffffff1c 0%, #ffffff00 70%); }
+        Rectangle { height: 1px; width: 100%; background: #ffffff22; }
+    }
+}

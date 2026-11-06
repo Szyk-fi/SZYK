@@ -1,0 +1,205 @@
+// FlavourDial: one control, eight looks (see flavour.slint for the numbering). Same interaction as the
+// Rove dial everywhere: drag up or right to raise, down or left to lower, hold still to open the mod sheet.
+// It draws the knob only; the caller places the label and the value (except where `value-inside`).
+//
+// `surface` is the colour the dial sits on (so the dim marks read on it); `phase` is the screen's
+// level-driven clock, used by the tape reel to turn while audio is actually playing.
+// Prop names `mod-depth` / `mod-now` show the modulation reach and its live position, as on the Rove dial.
+// Geometry is a 100 x 100 box scaled to `size`; angle 135deg is minimum, 405deg maximum, clockwise.
+
+// A shaded disc built from concentric solid circles (the software renderer does not round a gradient's
+// corners, so gradients are never put on a rounded rectangle here). Light falls from the top left.
+export component FlavourDisc inherits Rectangle {
+    in property <color> edge: #888888;
+    in property <color> centre: #dddddd;
+    in property <float> lift: 1.0;
+    for i in 12 : Rectangle {
+        property <float> t: i / 11;
+        width: parent.width * (1 - 0.075 * i); height: self.width;
+        x: (parent.width - self.width) / 2 - parent.width * 0.012 * root.lift * t;
+        y: (parent.height - self.height) / 2 - parent.height * 0.016 * root.lift * t;
+        border-radius: self.width / 2;
+        background: root.edge.mix(root.centre, self.t);
+    }
+}
+
+export component FlavourDial inherits Rectangle {
+    in property <int> style: 0;
+    in property <length> size: 72px;
+    in property <float> norm;
+    in property <bool> lit;
+    in property <string> value;
+    in property <color> ink: #e8e8e8;
+    in property <color> dim: #7a7a7a;
+    in property <color> accent: #ff8a1f;
+    in property <color> accent2: #35e0b0;
+    in property <color> surface: #202020;
+    in property <string> mono: "IBM Plex Mono";
+    in property <float> mod-depth: 0;
+    in property <float> mod-now: 0;
+    in property <float> phase: 0;
+    callback edited(int);
+    callback held();
+    width: root.size; height: root.size;
+    property <float> n: Math.max(0, Math.min(1, root.norm));
+    property <length> px: root.size / 100;
+    property <angle> ang: 135deg + 270deg * root.n;
+    property <bool> value-inside: root.style == 1 || root.style == 3 || root.style == 7;
+
+    pure function pt(r: float, f: float) -> string {
+        return "" + (50 + r * Math.cos(135deg + 270deg * f)) + " " + (50 + r * Math.sin(135deg + 270deg * f));
+    }
+    pure function arc(r: float, a: float, b: float) -> string {
+        return (b - a) < 0.004 ? "M 0 0" : "M " + root.pt(r, a) + " A " + r + " " + r + " 0 " + ((b - a) > 0.667 ? 1 : 0) + " 1 " + root.pt(r, b);
+    }
+    pure function line(r1: float, r2: float, f: float) -> string {
+        return "M " + root.pt(r1, f) + " L " + root.pt(r2, f);
+    }
+    property <[string]> lit-ticks: ["M 17.47 82.53 L 15.00 85.00", "M 17.47 82.53 L 15.00 85.00 M 6.25 64.21 L 2.92 65.30", "M 17.47 82.53 L 15.00 85.00 M 6.25 64.21 L 2.92 65.30 M 4.57 42.80 L 1.11 42.26", "M 17.47 82.53 L 15.00 85.00 M 6.25 64.21 L 2.92 65.30 M 4.57 42.80 L 1.11 42.26 M 12.79 22.96 L 9.95 20.90", "M 17.47 82.53 L 15.00 85.00 M 6.25 64.21 L 2.92 65.30 M 4.57 42.80 L 1.11 42.26 M 12.79 22.96 L 9.95 20.90 M 29.12 9.01 L 27.53 5.90", "M 17.47 82.53 L 15.00 85.00 M 6.25 64.21 L 2.92 65.30 M 4.57 42.80 L 1.11 42.26 M 12.79 22.96 L 9.95 20.90 M 29.12 9.01 L 27.53 5.90 M 50.00 4.00 L 50.00 0.50", "M 17.47 82.53 L 15.00 85.00 M 6.25 64.21 L 2.92 65.30 M 4.57 42.80 L 1.11 42.26 M 12.79 22.96 L 9.95 20.90 M 29.12 9.01 L 27.53 5.90 M 50.00 4.00 L 50.00 0.50 M 70.88 9.01 L 72.47 5.90", "M 17.47 82.53 L 15.00 85.00 M 6.25 64.21 L 2.92 65.30 M 4.57 42.80 L 1.11 42.26 M 12.79 22.96 L 9.95 20.90 M 29.12 9.01 L 27.53 5.90 M 50.00 4.00 L 50.00 0.50 M 70.88 9.01 L 72.47 5.90 M 87.21 22.96 L 90.05 20.90", "M 17.47 82.53 L 15.00 85.00 M 6.25 64.21 L 2.92 65.30 M 4.57 42.80 L 1.11 42.26 M 12.79 22.96 L 9.95 20.90 M 29.12 9.01 L 27.53 5.90 M 50.00 4.00 L 50.00 0.50 M 70.88 9.01 L 72.47 5.90 M 87.21 22.96 L 90.05 20.90 M 95.43 42.80 L 98.89 42.26", "M 17.47 82.53 L 15.00 85.00 M 6.25 64.21 L 2.92 65.30 M 4.57 42.80 L 1.11 42.26 M 12.79 22.96 L 9.95 20.90 M 29.12 9.01 L 27.53 5.90 M 50.00 4.00 L 50.00 0.50 M 70.88 9.01 L 72.47 5.90 M 87.21 22.96 L 90.05 20.90 M 95.43 42.80 L 98.89 42.26 M 93.75 64.21 L 97.08 65.30", "M 17.47 82.53 L 15.00 85.00 M 6.25 64.21 L 2.92 65.30 M 4.57 42.80 L 1.11 42.26 M 12.79 22.96 L 9.95 20.90 M 29.12 9.01 L 27.53 5.90 M 50.00 4.00 L 50.00 0.50 M 70.88 9.01 L 72.47 5.90 M 87.21 22.96 L 90.05 20.90 M 95.43 42.80 L 98.89 42.26 M 93.75 64.21 L 97.08 65.30 M 82.53 82.53 L 85.00 85.00"];
+
+    // ---- 0 knurled hardware knob: machined aluminium, ridged rim, scale ticks outside ----
+    if root.style == 0 : Rectangle {
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: "M 17.47 82.53 L 15.00 85.00 M 6.25 64.21 L 2.92 65.30 M 4.57 42.80 L 1.11 42.26 M 12.79 22.96 L 9.95 20.90 M 29.12 9.01 L 27.53 5.90 M 50.00 4.00 L 50.00 0.50 M 70.88 9.01 L 72.47 5.90 M 87.21 22.96 L 90.05 20.90 M 95.43 42.80 L 98.89 42.26 M 93.75 64.21 L 97.08 65.30 M 82.53 82.53 L 85.00 85.00"; stroke: root.dim; stroke-width: 1.4 * root.px; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.lit-ticks[Math.round(root.n * 10)]; stroke: root.lit ? root.accent : root.ink; stroke-width: 1.8 * root.px; stroke-line-cap: round; fill: transparent; }
+        // Contact shadow, body, ridged rim, cap.
+        Rectangle { x: 10 * root.px; y: 13 * root.px; width: 80 * root.px; height: 80 * root.px; border-radius: 40 * root.px; background: #00000066; }
+        Rectangle { x: 7.5 * root.px; y: 7.5 * root.px; width: 85 * root.px; height: 85 * root.px; border-radius: 42.5 * root.px; background: #0000008c; }
+        FlavourDisc { x: 8 * root.px; y: 8 * root.px; width: 84 * root.px; height: 84 * root.px; edge: #8b929a; centre: #d9dde1; }
+        // Anisotropic sheen of turned aluminium: alternating light and dark sectors over the base.
+        for k in 6 : Path {
+            width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+            property <angle> a0: 60deg * k + 12deg;
+            property <angle> a1: 60deg * k + 52deg;
+            commands: "M 50 50 L " + (50 + 41 * Math.cos(self.a0)) + " " + (50 + 41 * Math.sin(self.a0)) + " A 41 41 0 0 1 " + (50 + 41 * Math.cos(self.a1)) + " " + (50 + 41 * Math.sin(self.a1)) + " Z";
+            fill: mod(k, 2) == 0 ? #ffffff40 : #00000028; stroke: transparent;
+        }
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: "M 86.50 50.00 L 91.20 50.00 M 86.36 53.18 L 91.04 53.59 M 85.95 56.34 L 90.57 57.15 M 85.26 59.45 L 89.80 60.66 M 84.30 62.48 L 88.72 64.09 M 83.08 65.43 L 87.34 67.41 M 81.61 68.25 L 85.68 70.60 M 79.90 70.94 L 83.75 73.63 M 77.96 73.46 L 81.56 76.48 M 75.81 75.81 L 79.13 79.13 M 73.46 77.96 L 76.48 81.56 M 70.94 79.90 L 73.63 83.75 M 68.25 81.61 L 70.60 85.68 M 65.43 83.08 L 67.41 87.34 M 62.48 84.30 L 64.09 88.72 M 59.45 85.26 L 60.66 89.80 M 56.34 85.95 L 57.15 90.57 M 53.18 86.36 L 53.59 91.04 M 50.00 86.50 L 50.00 91.20 M 46.82 86.36 L 46.41 91.04 M 43.66 85.95 L 42.85 90.57 M 40.55 85.26 L 39.34 89.80 M 37.52 84.30 L 35.91 88.72 M 34.57 83.08 L 32.59 87.34 M 31.75 81.61 L 29.40 85.68 M 29.06 79.90 L 26.37 83.75 M 26.54 77.96 L 23.52 81.56 M 24.19 75.81 L 20.87 79.13 M 22.04 73.46 L 18.44 76.48 M 20.10 70.94 L 16.25 73.63 M 18.39 68.25 L 14.32 70.60 M 16.92 65.43 L 12.66 67.41 M 15.70 62.48 L 11.28 64.09 M 14.74 59.45 L 10.20 60.66 M 14.05 56.34 L 9.43 57.15 M 13.64 53.18 L 8.96 53.59 M 13.50 50.00 L 8.80 50.00 M 13.64 46.82 L 8.96 46.41 M 14.05 43.66 L 9.43 42.85 M 14.74 40.55 L 10.20 39.34 M 15.70 37.52 L 11.28 35.91 M 16.92 34.57 L 12.66 32.59 M 18.39 31.75 L 14.32 29.40 M 20.10 29.06 L 16.25 26.37 M 22.04 26.54 L 18.44 23.52 M 24.19 24.19 L 20.87 20.87 M 26.54 22.04 L 23.52 18.44 M 29.06 20.10 L 26.37 16.25 M 31.75 18.39 L 29.40 14.32 M 34.57 16.92 L 32.59 12.66 M 37.52 15.70 L 35.91 11.28 M 40.55 14.74 L 39.34 10.20 M 43.66 14.05 L 42.85 9.43 M 46.82 13.64 L 46.41 8.96 M 50.00 13.50 L 50.00 8.80 M 53.18 13.64 L 53.59 8.96 M 56.34 14.05 L 57.15 9.43 M 59.45 14.74 L 60.66 10.20 M 62.48 15.70 L 64.09 11.28 M 65.43 16.92 L 67.41 12.66 M 68.25 18.39 L 70.60 14.32 M 70.94 20.10 L 73.63 16.25 M 73.46 22.04 L 76.48 18.44 M 75.81 24.19 L 79.13 20.87 M 77.96 26.54 L 81.56 23.52 M 79.90 29.06 L 83.75 26.37 M 81.61 31.75 L 85.68 29.40 M 83.08 34.57 L 87.34 32.59 M 84.30 37.52 L 88.72 35.91 M 85.26 40.55 L 89.80 39.34 M 85.95 43.66 L 90.57 42.85 M 86.36 46.82 L 91.04 46.41"; stroke: #00000050; stroke-width: 0.9 * root.px; fill: transparent; }
+        Rectangle { x: 19.5 * root.px; y: 19.5 * root.px; width: 61 * root.px; height: 61 * root.px; border-radius: 30.5 * root.px; background: #00000050; }
+        FlavourDisc { x: 20 * root.px; y: 20 * root.px; width: 60 * root.px; height: 60 * root.px; edge: #a3aab2; centre: #fafbfc; }
+        Rectangle { x: 31 * root.px; y: 31 * root.px; width: 38 * root.px; height: 38 * root.px; border-radius: 19 * root.px; border-width: 1px; border-color: #00000018; }
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.line(8, 30, root.n); stroke: root.lit ? root.accent : #23272c; stroke-width: 5 * root.px; stroke-line-cap: round; fill: transparent; }
+    }
+
+    // ---- 1 flat arc with glow ----
+    if root.style == 1 : Rectangle {
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.arc(40, 0, 1); stroke: root.ink.with-alpha(0.16); stroke-width: 6 * root.px; stroke-line-cap: round; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.arc(40, 0, root.n); stroke: root.accent.with-alpha(root.lit ? 0.22 : 0.10); stroke-width: 15 * root.px; stroke-line-cap: round; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.arc(40, 0, root.n); stroke: root.lit ? root.accent : root.ink; stroke-width: 6.5 * root.px; stroke-line-cap: round; fill: transparent; }
+        Rectangle { x: 50 * root.px + 40 * root.px * Math.cos(root.ang) - 4.5 * root.px; y: 50 * root.px + 40 * root.px * Math.sin(root.ang) - 4.5 * root.px; width: 9 * root.px; height: 9 * root.px; border-radius: 4.5 * root.px; background: #ffffff; }
+    }
+
+    // ---- 2 vintage Bakelite knob with a brass ring and an ivory pointer ----
+    if root.style == 2 : Rectangle {
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: "M 17.47 82.53 L 15.00 85.00 M 6.25 64.21 L 2.92 65.30 M 4.57 42.80 L 1.11 42.26 M 12.79 22.96 L 9.95 20.90 M 29.12 9.01 L 27.53 5.90 M 50.00 4.00 L 50.00 0.50 M 70.88 9.01 L 72.47 5.90 M 87.21 22.96 L 90.05 20.90 M 95.43 42.80 L 98.89 42.26 M 93.75 64.21 L 97.08 65.30 M 82.53 82.53 L 85.00 85.00"; stroke: root.dim; stroke-width: 1.3 * root.px; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.lit-ticks[Math.round(root.n * 10)]; stroke: root.lit ? root.accent : root.ink; stroke-width: 1.8 * root.px; fill: transparent; }
+        Rectangle { x: 9 * root.px; y: 12 * root.px; width: 82 * root.px; height: 82 * root.px; border-radius: 41 * root.px; background: #00000066; }
+        Rectangle { x: 6.5 * root.px; y: 6.5 * root.px; width: 87 * root.px; height: 87 * root.px; border-radius: 43.5 * root.px; background: #000000; }
+        FlavourDisc { x: 7 * root.px; y: 7 * root.px; width: 86 * root.px; height: 86 * root.px; edge: #120c08; centre: #54402f; }
+        Rectangle { x: 17 * root.px; y: 17 * root.px; width: 66 * root.px; height: 66 * root.px; border-radius: 33 * root.px; background: #c29a52; }
+        FlavourDisc { x: 18.5 * root.px; y: 18.5 * root.px; width: 63 * root.px; height: 63 * root.px; edge: #1e1510; centre: #44332a; }
+        Rectangle { x: 24 * root.px; y: 24 * root.px; width: 52 * root.px; height: 52 * root.px; border-radius: 26 * root.px; border-width: 1px; border-color: #ffffff18; }
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.line(5, 40, root.n); stroke: #f4ead2; stroke-width: 6 * root.px; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.line(36, 40, root.n); stroke: root.lit ? root.accent : #f4ead2; stroke-width: 6 * root.px; fill: transparent; }
+        Rectangle { x: 43 * root.px; y: 43 * root.px; width: 14 * root.px; height: 14 * root.px; border-radius: 7 * root.px; background: #c29a52; }
+    }
+
+    // ---- 3 LED ring around a graphite cap ----
+    if root.style == 3 : Rectangle {
+        for i in 15 : Rectangle {
+            property <bool> on: (i / 14) <= root.n + 0.001;
+            property <angle> a: 135deg + 270deg * (i / 14);
+            x: 50 * root.px + 43 * root.px * Math.cos(self.a) - 3.5 * root.px; y: 50 * root.px + 43 * root.px * Math.sin(self.a) - 3.5 * root.px;
+            width: 7 * root.px; height: 7 * root.px; border-radius: 3.5 * root.px;
+            background: self.on ? (root.lit ? root.accent : root.ink) : root.ink.with-alpha(0.16);
+        }
+        Rectangle { x: 13.5 * root.px; y: 13.5 * root.px; width: 73 * root.px; height: 73 * root.px; border-radius: 36.5 * root.px; background: #ffffff22; }
+        FlavourDisc { x: 14 * root.px; y: 14 * root.px; width: 72 * root.px; height: 72 * root.px; edge: #121417; centre: #31353b; }
+    }
+
+    // ---- 4 fader strip (vertical): slot, lit part, flat cap ----
+    if root.style == 4 : Rectangle {
+        for i in 11 : Rectangle { x: 20 * root.px; y: (8 + 8.4 * i) * root.px; width: 60 * root.px; height: 1px; background: root.dim.with-alpha(i == 0 || i == 5 || i == 10 ? 0.7 : 0.35); }
+        Rectangle { x: 47 * root.px; y: 6 * root.px; width: 6 * root.px; height: 88 * root.px; border-radius: 3 * root.px; background: #00000088; border-width: 1px; border-color: #ffffff18; }
+        Rectangle { x: 48.5 * root.px; width: 3 * root.px; y: (94 - 80 * root.n - 4) * root.px; height: (80 * root.n + 4) * root.px; background: root.lit ? root.accent : root.ink.with-alpha(0.7); }
+        Rectangle { x: 28 * root.px; width: 44 * root.px; height: 17 * root.px; y: (94 - 80 * root.n - 8.5) * root.px; border-radius: 3 * root.px; border-width: 1px; border-color: #000000aa;
+            background: @linear-gradient(180deg, #5b6068 0%, #30343a 100%);
+            Rectangle { y: 7.5 * root.px; height: 2 * root.px; x: 4 * root.px; width: parent.width - 8 * root.px; background: root.lit ? root.accent : #d8dce2; }
+        }
+    }
+
+    // ---- 5 stepped rotary switch: eight detents, the pointer snaps ----
+    if root.style == 5 : Rectangle {
+        property <float> step: Math.round(root.n * 7) / 7;
+        for i in 8 : Rectangle {
+            property <angle> a: 135deg + 270deg * (i / 7);
+            x: 50 * root.px + 43 * root.px * Math.cos(self.a) - 3 * root.px; y: 50 * root.px + 43 * root.px * Math.sin(self.a) - 3 * root.px;
+            width: 6 * root.px; height: 6 * root.px; border-radius: 3 * root.px;
+            background: Math.abs(i / 7 - parent.step) < 0.01 ? (root.lit ? root.accent : root.ink) : root.dim.with-alpha(0.7);
+        }
+        Rectangle { x: 9 * root.px; y: 12 * root.px; width: 78 * root.px; height: 78 * root.px; border-radius: 39 * root.px; background: #00000066; }
+        FlavourDisc { x: 8 * root.px; y: 8 * root.px; width: 78 * root.px; height: 78 * root.px; edge: #0d0e10; centre: #3f434a; }
+        FlavourDisc { x: 18 * root.px; y: 18 * root.px; width: 58 * root.px; height: 58 * root.px; edge: #181a1d; centre: #50545c; }
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.line(-20, 34, parent.step); stroke: #f1f2f4; stroke-width: 9 * root.px; stroke-line-cap: butt; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.line(30, 34, parent.step); stroke: root.lit ? root.accent : #f1f2f4; stroke-width: 9 * root.px; fill: transparent; }
+    }
+
+    // ---- 6 tape reel: spokes turn with the audio, the pack shrinks as the value rises ----
+    if root.style == 6 : Rectangle {
+        property <angle> turn: 270deg * root.n + 360deg * root.phase;
+        Rectangle { x: 5 * root.px; y: 5 * root.px; width: 90 * root.px; height: 90 * root.px; border-radius: 45 * root.px; border-width: 3px; border-color: root.dim; background: #00000030; }
+        Rectangle { x: (50 - (18 + 22 * (1 - root.n))) * root.px; y: (50 - (18 + 22 * (1 - root.n))) * root.px; width: (36 + 44 * (1 - root.n)) * root.px; height: (36 + 44 * (1 - root.n)) * root.px; border-radius: (18 + 22 * (1 - root.n)) * root.px;
+            background: #46362a; border-width: 1px; border-color: #00000066; }
+        Rectangle { x: 34 * root.px; y: 34 * root.px; width: 32 * root.px; height: 32 * root.px; border-radius: 16 * root.px; background: #d8d2c0; border-width: 1px; border-color: #00000088; }
+        for k in 3 : Path {
+            width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+            property <angle> a: parent.turn + 120deg * k;
+            commands: "M 50 50 L " + (50 + 14 * Math.cos(self.a)) + " " + (50 + 14 * Math.sin(self.a));
+            stroke: #3b352a; stroke-width: 9 * root.px; stroke-line-cap: butt; fill: transparent;
+        }
+        Rectangle { x: 45 * root.px; y: 45 * root.px; width: 10 * root.px; height: 10 * root.px; border-radius: 5 * root.px; background: root.lit ? root.accent : #8d8672; }
+    }
+
+    // ---- 7 minimal: a hairline ring and a dot that carries the value ----
+    if root.style == 7 : Rectangle {
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.arc(42, 0, 1); stroke: root.ink.with-alpha(0.22); stroke-width: 1.6 * root.px; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.arc(42, 0, root.n); stroke: root.lit ? root.accent : root.ink; stroke-width: 2.4 * root.px; stroke-line-cap: round; fill: transparent; }
+        Rectangle { x: 50 * root.px + 42 * root.px * Math.cos(root.ang) - 5 * root.px; y: 50 * root.px + 42 * root.px * Math.sin(root.ang) - 5 * root.px; width: 10 * root.px; height: 10 * root.px; border-radius: 5 * root.px; background: root.lit ? root.accent : root.ink; }
+    }
+
+    // The modulation's reach (an outer arc either side of the setting) and its live position.
+    if root.mod-depth > 0 : Path {
+        property <float> lo: Math.max(0, root.n - root.mod-depth);
+        property <float> hi: Math.min(1, root.n + root.mod-depth);
+        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+        commands: root.arc(48.5, self.lo, self.hi);
+        stroke: root.accent2; stroke-width: 2.6 * root.px; stroke-line-cap: round; fill: transparent;
+    }
+    if root.mod-depth > 0 : Rectangle {
+        property <angle> a: 135deg + 270deg * Math.max(0, Math.min(1, root.mod-now));
+        width: 7 * root.px; height: 7 * root.px; border-radius: 3.5 * root.px; background: root.accent2;
+        x: 50 * root.px + 48.5 * root.px * Math.cos(self.a) - 3.5 * root.px; y: 50 * root.px + 48.5 * root.px * Math.sin(self.a) - 3.5 * root.px;
+    }
+    if root.value-inside : Text {
+        text: root.value; color: root.lit ? root.accent : root.ink; font-family: root.mono;
+        font-size: root.value.character-count > 6 ? 10 * root.px * 0.8 : root.value.character-count > 4 ? 12 * root.px * 0.85 : 15 * root.px * 0.9;
+        font-weight: 500; horizontal-alignment: center; vertical-alignment: center; overflow: elide; width: 64 * root.px; x: 18 * root.px; height: 100%;
+    }
+    TouchArea {
+        property <length> last-y; property <length> last-x;
+        property <bool> dragged: false;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; hold.running = true; }
+            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { hold.running = false; }
+        }
+        hold := Timer { interval: 600ms; running: false; triggered => { self.running = false; if !parent.dragged { root.held(); } } }
+        moved => {
+            if self.pressed {
+                if Math.abs(self.last-y - self.mouse-y) >= 6px || Math.abs(self.mouse-x - self.last-x) >= 6px {
+                    self.dragged = true; hold.running = false;
+                    root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 6px));
+                    self.last-y = self.mouse-y; self.last-x = self.mouse-x;
+                }
+            }
+        }
+    }
+}

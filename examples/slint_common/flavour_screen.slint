@@ -1,0 +1,139 @@
+// FlavourScreen: the drop-in for RoveScreen. Same properties, same callbacks (so the Rust state plumbing is
+// untouched); it draws the app's own family body chosen by `flavour.family`, plus the shared mod sheet.
+//
+// The ONLY shared dispatch: one `if` per family below. A family agent never edits this file; the ten
+// family files and their stubs exist already (see docs/APP_FLAVOURS.md).
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourModSheet } from "flavour_kit.slint";
+import { GenericBody } from "flavour_family_generic.slint";
+import { HardwareSynthBody } from "flavour_family_hardware_synth.slint";
+import { ModularBody } from "flavour_family_modular.slint";
+import { TapeStudioBody } from "flavour_family_tape_studio.slint";
+import { RetroCrtBody } from "flavour_family_retro_crt.slint";
+import { OrganicBody } from "flavour_family_organic.slint";
+import { SamplerBody } from "flavour_family_sampler.slint";
+import { KidsBody } from "flavour_family_kids.slint";
+import { GlassBody } from "flavour_family_glass.slint";
+import { ProToolBody } from "flavour_family_pro_tool.slint";
+import { GamesBody } from "flavour_family_games.slint";
+
+export component FlavourScreen inherits Rectangle {
+    in property <Flavour> flavour;
+    // Kept so the call site is identical to RoveScreen's; a flavoured screen reads its colours from `flavour`.
+    in property <color> ink;
+    in property <color> accent;
+    in property <color> paper;
+    in property <string> kicker;
+    in property <string> title;
+    in property <string> layer;
+    in property <string> trace-path;
+    in property <string> fill-path;
+    in property <string> dim-path;
+    in property <float> fill-alpha: 0.85;
+    in property <string> accent-path;
+    in property <[color]> leds;
+    in property <[color]> pads;
+    in property <int> led-active: -1;
+    in property <string> tag-left;
+    in property <string> tag-right;
+    in property <[string]> dial-labels;
+    in property <[string]> dial-values;
+    in property <[string]> dial-subs;
+    in property <string> hint;
+    in property <[float]> dial-norms;
+    in property <[int]> dial-focus;
+    in property <string> footer;
+    in property <float> level;
+    in property <string> level-text;
+    in property <[float]> dial-mod;
+    in property <[float]> dial-mod-now;
+    in property <bool> mod-open: false;
+    in property <string> mod-title: "";
+    in property <string> mod-note: "";
+    in property <[string]> mod-rows;
+    in property <[string]> mod-values;
+    in property <int> mod-sel: 0;
+    in property <string> mod-next-label: "";
+    in property <int> picture-height: 160;
+    in property <bool> tall: false;
+    in property <int> picture-width: 760;
+    in property <bool> split: false;
+    in property <image> screen;
+    in property <bool> screen-shown: false;
+    in property <string> action;
+    in property <bool> surface: false;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback mod-row-picked(int);
+    callback mod-row-edited(int, int);
+    callback mod-remove();
+    callback mod-close();
+    callback mod-next();
+    callback layer-pressed();
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    callback surface-touched(float, float, bool);
+
+    // The screen's clock: it advances only while audio is actually playing, in proportion to the level, so
+    // anything driven by it (a tape reel, a breathing halo) is a picture of real output, never decoration.
+    in-out property <float> phase: 0;
+    Timer {
+        interval: 40ms;
+        running: root.flavour.anim != 0 && root.level > 0.02;
+        triggered => { root.phase = mod(root.phase + root.level * 0.05, 1000); }
+    }
+
+    property <RoveState> st: {
+        kicker: root.kicker, title: root.title, layer: root.layer,
+        trace-path: root.trace-path, fill-path: root.fill-path, dim-path: root.dim-path, accent-path: root.accent-path, fill-alpha: root.fill-alpha,
+        leds: root.leds, pads: root.pads, led-active: root.led-active,
+        tag-left: root.tag-left, tag-right: root.tag-right,
+        dial-labels: root.dial-labels, dial-values: root.dial-values, dial-subs: root.dial-subs, dial-norms: root.dial-norms,
+        dial-focus: root.dial-focus, dial-mod: root.dial-mod, dial-mod-now: root.dial-mod-now,
+        footer: root.footer, level: root.level, level-text: root.level-text,
+        picture-height: root.picture-height, picture-width: root.picture-width, tall: root.tall, split: root.split,
+        screen: root.screen, screen-shown: root.screen-shown, surface: root.surface, hint: root.hint, action: root.action,
+    };
+
+    if root.flavour.family == 1 : HardwareSynthBody { f: root.flavour; s: root.st; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    if root.flavour.family == 2 : ModularBody { f: root.flavour; s: root.st; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    if root.flavour.family == 3 : TapeStudioBody { f: root.flavour; s: root.st; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    if root.flavour.family == 4 : RetroCrtBody { f: root.flavour; s: root.st; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    if root.flavour.family == 5 : OrganicBody { f: root.flavour; s: root.st; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    if root.flavour.family == 6 : SamplerBody { f: root.flavour; s: root.st; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    if root.flavour.family == 7 : KidsBody { f: root.flavour; s: root.st; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    if root.flavour.family == 8 : GlassBody { f: root.flavour; s: root.st; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    if root.flavour.family == 9 : ProToolBody { f: root.flavour; s: root.st; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    if root.flavour.family == 10 : GamesBody { f: root.flavour; s: root.st; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    if root.flavour.family < 1 || root.flavour.family > 10 : GenericBody { f: root.flavour; s: root.st; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+
+    if root.mod-open : FlavourModSheet {
+        width: 100%; height: 100%; f: root.flavour;
+        mod-title: root.mod-title; mod-note: root.mod-note; mod-rows: root.mod-rows; mod-values: root.mod-values; mod-sel: root.mod-sel; mod-next-label: root.mod-next-label;
+        mod-row-picked(i) => { root.mod-row-picked(i); } mod-row-edited(i, d) => { root.mod-row-edited(i, d); }
+        mod-remove => { root.mod-remove(); } mod-close => { root.mod-close(); } mod-next => { root.mod-next(); }
+    }
+}

@@ -1,0 +1,28 @@
+// FAMILY 5: GENERATIVE AND ORGANIC. STUB: draws the generic flavoured body until a family agent replaces it.
+//
+// To build this family: redraw `OrganicBody` below (see flavour_family_generic.slint for the contract and
+// flavour_family_hardware_synth.slint for a finished example), add apps to src/flavour/organic.rs, and
+// read docs/APP_FLAVOURS.md for this family's concept table. Do not edit any other shared file.
+import { Flavour, RoveState } from "flavour.slint";
+import { GenericBody } from "flavour_family_generic.slint";
+
+export component OrganicBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    GenericBody {
+        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        dial-held(i) => { root.dial-held(i); }
+        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        menu-pressed => { root.menu-pressed(); }
+        full-pressed => { root.full-pressed(); }
+        action-pressed => { root.action-pressed(); }
+    }
+}

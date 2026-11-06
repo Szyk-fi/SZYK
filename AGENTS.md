@@ -2309,3 +2309,9 @@ Four new apps, all new files (src/apps/{theremin,tuner,vocoder,looper,voice_kit}
 - Fix: the fader is no longer used as the insert. `audio_bus::SourceGate` (per bus source: `dry` 0/1 and `feeds`) is applied by the app's `LazyApp` wrapper (`DeferredProcessor`, 1-block ramp, atomics only) AFTER the app has published its raw block, to what goes to the Mixer. `Patch` closes it on the first cable out of an app, opens it when the last goes (feeds counted from the record), `set_in_mixer`/`mixer_cut` drive it. Mixer rows show `TO FX` / `+FX`. Rule documented in docs/PATCH_MANUAL.md section 5. Tests in `rig::dry_send_tests`.
 - Not done: the post-fader apps above still scale their cable by their own fader; each must publish before its `mix_level` (one line each, like Oasis); until then lowering such a strip lowers the cable.
 - SHARED files touched (Max decides): `src/audio_bus.rs` (SourceGate), `src/app_runtime.rs` (gate in the wrapper), `src/rig.rs`, `src/patch.rs`, `src/apps/mixer.rs`, `src/registry.rs` and `src/patch_stress.rs` (test expectations).
+
+## Flavour system (per-app identity) - see docs/APP_FLAVOURS.md
+Added src/flavour/ (registry + tests), examples/slint_common/flavour*.slint, flavour_glue.rs, examples/flavour_gallery.rs,
+assets/fonts. Shared files touched: examples/slint_common/device_frame.slint (flavour property, chrome palette/fonts),
+examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, app_palette), examples/slint_common/display_preview.rs
+(apply_flavour, verify_flavour_touch), src/main.rs (mod flavour). Apps without a registry entry keep the legacy look.

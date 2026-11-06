@@ -1,0 +1,94 @@
+// FLAVOUR: the per-app look. See docs/APP_FLAVOURS.md.
+//
+// A `Flavour` is plain data: a palette, a material, a type pairing and a set of style numbers. It is
+// filled by Rust from the registry in src/flavour/ (keyed by app id) and handed to a flavoured screen.
+// Nothing in here draws; the kit (flavour_kit.slint, flavour_dials.slint, flavour_backdrops.slint) does.
+//
+// The style numbers (keep in step with `src/flavour/mod.rs`):
+//   backdrop  0 flat  1 brushed metal  2 wood cheeks  3 matte grid  4 paper  5 gradient  6 CRT scanlines  7 glass
+//   dial      0 knurled hardware  1 flat arc + glow  2 Bakelite pointer  3 LED ring  4 fader strip
+//             5 stepped rotary switch  6 tape reel  7 minimal dot
+//   header    0 engraved caps  1 tab strip  2 label plate  3 terminal  4 centred marquee
+//   meter     0 smooth bar  1 segmented LEDs  2 VU needle
+//   scope     0 clean line  1 phosphor glow  2 graticule  3 solid fill
+//   button    0 flat chip  1 raised hardware  2 outline  3 lamp pill
+//   anim      0 none  1 level glow  2 reel spin  3 focus breathing  (all driven by real level or focus)
+import { FlavourFontsLoaded } from "flavour_fonts.slint";
+
+export struct Flavour {
+    // Off means the app keeps its existing look; every other field is then ignored.
+    on: bool,
+    // Layout family (1 hardware synth ... 10 games, see src/flavour/mod.rs). 0 = the generic flavoured body.
+    family: int,
+    // Screen palette: `bg` behind the chrome and the body, `ink` for text on it.
+    bg: color,
+    ink: color,
+    dim: color,
+    // A surface (faceplate, card, strip) and the text that sits on it.
+    panel: color,
+    panel-hi: color,
+    panel-ink: color,
+    panel-dim: color,
+    // Hairlines and bevels.
+    edge: color,
+    // The one focus colour, a second voice (modulation, selection) and the lit-signal colour.
+    accent: color,
+    accent2: color,
+    signal: color,
+    // A display well (scope glass, OLED) and the trace drawn on it.
+    well: color,
+    trace: color,
+    // Wood cheeks, leather, tape: a material colour used by some backdrops.
+    material: color,
+    // The top bar and F bar fill.
+    chrome: color,
+    backdrop: int,
+    dial: int,
+    header: int,
+    meter: int,
+    scope: int,
+    button: int,
+    anim: int,
+    radius: length,
+    bevel: length,
+    // Display face (titles), label face (small caps legends), mono face (numbers).
+    display-font: string,
+    label-font: string,
+    mono-font: string,
+}
+
+// Everything a RoveScreen-based app hands its screen, as one value, so a family body takes `s` and not forty properties.
+export struct RoveState {
+    kicker: string,
+    title: string,
+    layer: string,
+    trace-path: string,
+    fill-path: string,
+    dim-path: string,
+    accent-path: string,
+    fill-alpha: float,
+    leds: [color],
+    pads: [color],
+    led-active: int,
+    tag-left: string,
+    tag-right: string,
+    dial-labels: [string],
+    dial-values: [string],
+    dial-subs: [string],
+    dial-norms: [float],
+    dial-focus: [int],
+    dial-mod: [float],
+    dial-mod-now: [float],
+    footer: string,
+    level: float,
+    level-text: string,
+    picture-height: int,
+    picture-width: int,
+    tall: bool,
+    split: bool,
+    screen: image,
+    screen-shown: bool,
+    surface: bool,
+    hint: string,
+    action: string,
+}

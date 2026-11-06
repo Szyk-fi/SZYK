@@ -2,6 +2,8 @@
 // Pad indices, F-key callbacks and MIDI encoder compatibility are preserved.
 import { ShowcaseStyle } from "showcase_style.slint";
 
+import { Flavour } from "flavour.slint";
+
 export struct BarSegment {
     label: string,
     active: bool,
@@ -354,6 +356,10 @@ export component DeviceFrame inherits Window {
     property <length> enclosure-y: (root.height - 560px) / 2;
     out property <length> display-width: root.panel-only ? min(root.width, root.height * 5 / 3) : 800px;
     out property <length> display-height: root.display-width * 3 / 5;
+    // A flavoured app dresses the chrome (bar fills and type) from its Flavour; the geometry never changes.
+    in property <Flavour> flavour;
+    property <string> chrome-font: root.flavour.on ? root.flavour.label-font : "JetBrains Mono";
+    property <string> chrome-display-font: root.flavour.on ? root.flavour.display-font : "JetBrains Mono";
     in property <bool> boot-screen: false;
     // Home hides the F-key bar (the keys still work; the tiles are the interface there).
     in property <bool> hide-bar: false;
@@ -519,13 +525,14 @@ export component DeviceFrame inherits Window {
                     Rectangle {
                         height: root.hide-chrome ? 0px : 40px;
                         clip: true;
+                        background: root.flavour.on ? root.flavour.chrome : transparent;
                         HorizontalLayout {
                             padding-left: 18px;
                             padding-right: 18px;
                             spacing: 12px;
                             Text {
                                 text: "ROVE";
-                                font-family: "JetBrains Mono";
+                                font-family: root.chrome-font;
                                 font-weight: 700;
                                 font-size: 14px;
                                 letter-spacing: 3.4px;
@@ -539,7 +546,7 @@ export component DeviceFrame inherits Window {
                             // The app's name as large as the 40 px bar allows.
                             if root.app-name != "ROVE" : Text {
                                 text: root.app-name;
-                                font-family: "JetBrains Mono";
+                                font-family: root.chrome-display-font;
                                 font-weight: 500;
                                 font-size: 28px;
                                 letter-spacing: 0.5px;
@@ -550,7 +557,7 @@ export component DeviceFrame inherits Window {
                             Rectangle { horizontal-stretch: 1; }
                             Text {
                                 text: root.breadcrumb;
-                                font-family: "JetBrains Mono";
+                                font-family: root.chrome-font;
                                 font-size: 12px;
                                 letter-spacing: 0.6px;
                                 color: root.screen-ink.with-alpha(0.6);
@@ -571,13 +578,13 @@ export component DeviceFrame inherits Window {
                                         padding-left: 10px; padding-right: 10px; spacing: 8px;
                                         Text {
                                             text: midi-chip.armed ? "MIDI \u{2192} " + root.key-target-options[root.key-target-index] : (root.key-target-index == 1 ? "MIDI OFF" : "MIDI ARM");
-                                            font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700; letter-spacing: 1px;
+                                            font-family: root.chrome-font; font-size: 11px; font-weight: 700; letter-spacing: 1px;
                                             color: midi-chip.armed ? root.screen-bg : root.screen-ink.with-alpha(midi-chip.available ? 0.9 : 0.4);
                                             vertical-alignment: center;
                                         }
                                         Text {
                                             text: "\u{25BE}";
-                                            font-family: "JetBrains Mono"; font-size: 11px;
+                                            font-family: root.chrome-font; font-size: 11px;
                                             color: midi-chip.armed ? root.screen-bg : root.screen-ink.with-alpha(0.7);
                                             vertical-alignment: center;
                                             TouchArea { clicked => { root.midi-picker-open = !root.midi-picker-open; } }
@@ -617,10 +624,11 @@ export component DeviceFrame inherits Window {
                     Rectangle {
                         height: (root.hide-chrome || root.inline-hint) ? 0px : 24px;
                         clip: true;
+                        background: root.flavour.on ? root.flavour.chrome : transparent;
                         Text {
                             x: 18px; width: parent.width - 36px;
                             text: root.hint-line;
-                            font-family: "JetBrains Mono";
+                            font-family: root.flavour.on ? "" : "JetBrains Mono";
                             font-size: 12px;
                             letter-spacing: 0.5px;
                             color: root.screen-ink.with-alpha(0.6);
@@ -637,6 +645,7 @@ export component DeviceFrame inherits Window {
                     Rectangle {
                         height: (root.boot-screen || root.hide-bar) ? 0px : 48px;
                         clip: true;
+                        background: root.flavour.on ? root.flavour.chrome : transparent;
                         Rectangle {
                             y: 0px; height: 1px;
                             background: root.screen-ink.with-alpha(0.14);
@@ -666,7 +675,7 @@ export component DeviceFrame inherits Window {
                                 Text { width: 100%; height: 100%;
                                 overflow: elide;
                                 text: seg.label;
-                                font-family: "JetBrains Mono";
+                                font-family: root.chrome-font;
                                 font-size: 13px;
                                 letter-spacing: 0.8px;
                                 font-weight: seg.active ? 700 : 500;
