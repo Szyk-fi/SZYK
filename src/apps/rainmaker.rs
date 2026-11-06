@@ -221,7 +221,7 @@ struct Params {
 
 impl Params {
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Backwater", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Rainmaker", modbus);
         Self {
             source: AtomicUsize::new(crate::audio_bus::NO_SOURCE),
             grid: AtomicUsize::new(3), // 4 taps/beat
@@ -244,7 +244,7 @@ impl Params {
                 filter_cutoff: AtomicF32::new(0.7),
                 filter_q: AtomicF32::new(0.15),
             }),
-            bus_out: audio_bus.register("Backwater"),
+            bus_out: audio_bus.register("Rainmaker"),
             mix_level,
             ext_mix_level,
         }
@@ -856,7 +856,7 @@ impl App for RainmakerApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, RAINMAKER_TITLE);
-        Text::new("Backwater", Point::new(16, 26), title).draw(fb).ok();
+        Text::new("Rainmaker", Point::new(16, 26), title).draw(fb).ok();
         let dim = MonoTextStyle::new(&SPLEEN_6X12, RAINMAKER_DIM);
         let rows = self.visible_rows();
         let display_rows: Vec<(String, String)> = rows

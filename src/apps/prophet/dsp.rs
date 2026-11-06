@@ -1863,7 +1863,7 @@ mod behavior {
         let shared = Arc::new(Shared {
             state: Mutex::new(state),
             mods: (0..16).map(|_| Arc::new(AtomicF32::new(0.))).collect(),
-            jacks: crate::modbus::ModuleJacks::register(&crate::modbus::ModBus::new(), "Butte", crate::modbus::jack::ALL),
+            jacks: crate::modbus::ModuleJacks::register(&crate::modbus::ModBus::new(), "Rev2", crate::modbus::jack::ALL),
             output: Arc::new(Mutex::new(Vec::with_capacity(256))),
             level: Arc::new(AtomicF32::new(level)),
             external: Arc::new(AtomicF32::new(0.)),

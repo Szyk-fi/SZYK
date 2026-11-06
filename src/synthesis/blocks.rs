@@ -357,7 +357,7 @@ pub const SPECS: &[BlockSpec] = &[
     },
     BlockSpec {
         name: "plaits",
-        summary: "an Oasis voice (open-source firmware by Emilie Gillet): 24 engines with their own envelope",
+        summary: "a Plaits voice (open-source firmware by Emilie Gillet): 24 engines with their own envelope",
         output: "-1..1",
         inputs: &[
             ig("freq", "pitch", "110", "pitch Hz"),

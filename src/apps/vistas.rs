@@ -178,7 +178,7 @@ const TIMBRE_NAMES: [[&str; 8]; LAYERS] = [
     ["Glass", "Velvet", "Ash", "Halo", "Tide", "Dusk", "Cinder", "Aurora"],
     ["Sub", "Cello Drone", "Rumble", "Tape Drone", "Hollow", "Tectonic", "Organ Floor", "Deep Sea"],
     ["Wind", "Surf", "Breath", "Static Choir", "Rain Veil", "Embers", "Whisper", "Storm"],
-    ["Glass Organ", "Bowed Air", "Cathedral", "Vapor", "Ice", "Starlight", "Reed", "Mist"],
+    ["Glass Organ", "Bowed Air", "Cathedral", "Vapor", "Ice", "Starlight", "Elements", "Veils"],
     ["Bell", "Chime", "Music Box", "Droplet", "Crystal", "Kalimba", "Pluck", "Glint"],
 ];
 

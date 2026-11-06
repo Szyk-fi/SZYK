@@ -43,7 +43,7 @@ mod visuals;
 const VOICE_NAMES: [&str; 8] = [
     "Pure sine",
     "Glass FM",
-    "Reed",
+    "Elements",
     "Plucked string",
     "Drawbar organ",
     "Round bass",
@@ -1529,15 +1529,15 @@ impl CollectionApp {
                 "Bass moons",
                 "Slow strings",
             ],
-            Kind::Swarm => ["Reed colony", "Glass cloud", "Soft strings", "Low swarm"],
+            Kind::Swarm => ["Elements colony", "Glass cloud", "Soft strings", "Low swarm"],
             Kind::Mutant => [
                 "Organ genome",
                 "Metal offspring",
-                "Reed hybrid",
+                "Elements hybrid",
                 "Bass organism",
             ],
             Kind::Constellation => ["Open organ", "Glass seventh", "Wide strings", "Minor reed"],
-            Kind::Dream => ["Glass dawn", "Dark pulse", "String drift", "Reed release"],
+            Kind::Dream => ["Glass dawn", "Dark pulse", "String drift", "Elements release"],
             Kind::Fracture => [
                 "Clean cuts",
                 "Reverse shards",

@@ -1,29 +1,29 @@
 id = "shades"
-name = "Ebb"
+name = "Shades"
 module = "mi_analog"
 category = "utility"
 description = "A triple attenuverter and mixer, outputs summed down the chain. Modelled from the published behaviour of an open-source eurorack design by Emilie Gillet."
 icon = "mi_icons/shades.svg"
-audio_outputs = ["Ebb", "Ebb: Out 1", "Ebb: Out 2", "Ebb: Out 3"]
+audio_outputs = ["Shades", "Shades: Out 1", "Shades: Out 2", "Shades: Out 3"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Ebb Level",
-    "Ebb: Gain 1",
-    "Ebb: Gain 2",
-    "Ebb: Gain 3",
-    "Ebb: Normalled to",
-    "Ebb: Monitor",
-    "Ebb: Level",
+    "Mixer: Shades Level",
+    "Shades: Gain 1",
+    "Shades: Gain 2",
+    "Shades: Gain 3",
+    "Shades: Normalled to",
+    "Shades: Monitor",
+    "Shades: Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Ebb: Out 1",
-    "Ebb: Out 2",
-    "Ebb: Out 3",
+    "Shades: Out 1",
+    "Shades: Out 2",
+    "Shades: Out 3",
 ]
 
 [port_kinds]
-"Mixer: Ebb Level" = "scale"
-"Ebb: Gain 1" = "scale"
-"Ebb: Gain 2" = "scale"
-"Ebb: Gain 3" = "scale"
+"Mixer: Shades Level" = "scale"
+"Shades: Gain 1" = "scale"
+"Shades: Gain 2" = "scale"
+"Shades: Gain 3" = "scale"

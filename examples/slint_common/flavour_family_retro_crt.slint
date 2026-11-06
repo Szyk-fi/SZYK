@@ -1,6 +1,6 @@
 // FAMILY 4: RETRO COMPUTER AND CRT. Six apps, six machines (see src/flavour/retro_crt.rs):
-//   Lichen (orca)  green phosphor terminal round the glyph grid   (OrcaBody, this file)
-//   Furrow (ledger) a green ledger sheet with the pattern as entries (LedgerBody, this file)
+//   Orca (orca)  green phosphor terminal round the glyph grid   (OrcaBody, this file)
+//   Ledger (ledger) a green ledger sheet with the pattern as entries (LedgerBody, this file)
 //   Norns, Files, MIDI Learn, Cards have their own panels (flavour_retro_crt_*.slint).
 // A Rove-based app reaches this body through FlavourScreen; `f.bevel` (71..76) says which machine it is.
 import { Flavour, RoveState } from "flavour.slint";
@@ -9,7 +9,7 @@ import { FlavourPads, FlavourHintRow } from "flavour_kit.slint";
 import { GenericBody } from "flavour_family_generic.slint";
 import { CrtGlass, CrtBezel, CrtBar, CrtFrame, CrtLamp } from "flavour_retro_crt_kit.slint";
 
-// ------------------------------------------------------------------ Lichen: the glyph terminal
+// ------------------------------------------------------------------ Orca: the glyph terminal
 component OrcaBody inherits Rectangle {
     in property <Flavour> f;
     in property <RoveState> s;
@@ -51,7 +51,7 @@ component OrcaBody inherits Rectangle {
         menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
 }
 
-// ------------------------------------------------------------------ Furrow: the ledger sheet
+// ------------------------------------------------------------------ Ledger: the ledger sheet
 component LedgerSlide inherits Rectangle {
     in property <float> norm;
     in property <string> label;

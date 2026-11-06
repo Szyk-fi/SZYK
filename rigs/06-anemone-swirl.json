@@ -1,9 +1,9 @@
 {
   "name": "Anemone Swirl",
-  "voice": "Oasis",
+  "voice": "Plaits",
   "effects": [
     "Vector Filter",
-    "Sinkhole"
+    "Umbra"
   ],
   "movers": [
     {

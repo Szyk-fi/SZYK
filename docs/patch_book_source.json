@@ -4,97 +4,97 @@
   "patches": [
     {
       "id": "garden", "name": "Garden", "style": "Generative",
-      "chain": ["Gust","Quantizer","Oasis","Cove","Mist","Hail","Mixer"],
+      "chain": ["Marbles","Quantizer","Plaits","Rings","Veils","Clouds","Mixer"],
       "modules": [
-        ["Gust","Random clock and note source","t jitter 55%, deja vu 30%"],
+        ["Marbles","Random clock and note source","t jitter 55%, deja vu 30%"],
         ["Branches","Splits the clock into two lanes","Probability 60/40"],
-        ["Tier","Slow looping drift envelope","Loop on, 40 s cycle"],
-        ["Quantizer","Snaps Gust X to a scale","D Dorian"],
-        ["Oasis","Melody voice, chord engine","Morph driven by Spate"],
-        ["Cove","Resonator struck by lane B","Chord 4, structure 40%"],
-        ["Ridge","Pluck envelope for each voice","Decay 350 ms"],
-        ["Spate","Two slow LFOs for timbre","Ramp 17 s, sine 29 s"],
-        ["Mist","VCA per voice","Level from Ridge"],
-        ["Hail","Granular smear plus reverb","Freeze on gate, wet 40%"],
-        ["Mixer","Sums voices, stereo spread","Oasis left, Cove right"]
+        ["Stages","Slow looping drift envelope","Loop on, 40 s cycle"],
+        ["Quantizer","Snaps Marbles X to a scale","D Dorian"],
+        ["Plaits","Melody voice, chord engine","Morph driven by Tides"],
+        ["Rings","Resonator struck by lane B","Chord 4, structure 40%"],
+        ["Peaks","Pluck envelope for each voice","Decay 350 ms"],
+        ["Tides","Two slow LFOs for timbre","Ramp 17 s, sine 29 s"],
+        ["Veils","VCA per voice","Level from Peaks"],
+        ["Clouds","Granular smear plus reverb","Freeze on gate, wet 40%"],
+        ["Mixer","Sums voices, stereo spread","Plaits left, Rings right"]
       ],
-      "how": "Gust makes a jittery clock and random voltages. Branches splits the clock: lane A triggers Oasis, lane B strikes Cove. Quantizer keeps pitches in D Dorian. Deja vu repeats a loop then mutates it; Spate and Tier drift timbre and grain position."
+      "how": "Marbles makes a jittery clock and random voltages. Branches splits the clock: lane A triggers Plaits, lane B strikes Rings. Quantizer keeps pitches in D Dorian. Deja vu repeats a loop then mutates it; Tides and Stages drift timbre and grain position."
     },
     {
       "id": "acid-line", "name": "Acid Line", "style": "Sequenced bass",
-      "chain": ["Pad Sequencer","Quantizer","Ore","Strait","Mist","Shear","Hail"],
+      "chain": ["Pad Sequencer","Quantizer","Braids","Ripples","Veils","Warps","Clouds"],
       "modules": [
         ["Pad Sequencer","16 pads as steps, pitch and gate","Accents on steps 1, 7, 11"],
-        ["Tier","Clock divider and gate length","Gate 60%, swing 52%"],
+        ["Stages","Clock divider and gate length","Gate 60%, swing 52%"],
         ["Quantizer","Locks notes to a scale","A minor pentatonic"],
-        ["Ore","Saw oscillator, one voice","Model CSAW, timbre 45%"],
-        ["Strait","Resonant low-pass filter","Cutoff 30%, resonance 75%"],
-        ["Ridge","Filter envelope","Decay 180 ms, amount 70%"],
-        ["Spate","Amp envelope, attack and decay","Attack 2 ms, decay 220 ms"],
-        ["Mist","VCA","Amp CV from Spate"],
+        ["Braids","Saw oscillator, one voice","Model CSAW, timbre 45%"],
+        ["Ripples","Resonant low-pass filter","Cutoff 30%, resonance 75%"],
+        ["Peaks","Filter envelope","Decay 180 ms, amount 70%"],
+        ["Tides","Amp envelope, attack and decay","Attack 2 ms, decay 220 ms"],
+        ["Veils","VCA","Amp CV from Tides"],
         ["Branches","Randomly drops accents","Probability 70%"],
-        ["Shear","Wavefolder for bite","Fold mode, drive 35%"],
-        ["Hail","Dub delay on a return","Feedback 45%, wet 25%"],
+        ["Warps","Wavefolder for bite","Fold mode, drive 35%"],
+        ["Clouds","Dub delay on a return","Feedback 45%, wet 25%"],
         ["Mixer","Dry signal plus delay return","Return at 30%"]
       ],
-      "how": "Ore saw into Strait; Ridge sweeps the cutoff each note. Accented steps trigger a longer sweep, Branches drops some. Shear folds after the filter, Hail adds dub echo."
+      "how": "Braids saw into Ripples; Peaks sweeps the cutoff each note. Accented steps trigger a longer sweep, Branches drops some. Warps folds after the filter, Clouds adds dub echo."
     },
     {
       "id": "beat-factory", "name": "Beat Factory", "style": "Drum machine",
-      "chain": ["Tier","Grids","Ridge x2 + Oasis","Mist","Mixer","Sluice"],
+      "chain": ["Stages","Grids","Peaks x2 + Plaits","Veils","Mixer","Streams"],
       "modules": [
-        ["Tier","Master clock and swing","128 BPM, swing 54%"],
+        ["Stages","Master clock and swing","128 BPM, swing 54%"],
         ["Grids","Pattern map, three drum lanes","X 40, Y 65, density 55/50/45"],
-        ["Ridge (kick)","Bass drum model","Frequency 45, decay 60%"],
-        ["Ridge (snare)","Snare model","Snap 55%, decay 40%"],
-        ["Oasis","Hi-hat and percussion","Hat engine, decay 25%"],
-        ["Gust","Random velocity, ghost notes","Voltage spread 30%"],
+        ["Peaks (kick)","Bass drum model","Frequency 45, decay 60%"],
+        ["Peaks (snare)","Snare model","Snap 55%, decay 40%"],
+        ["Plaits","Hi-hat and percussion","Hat engine, decay 25%"],
+        ["Marbles","Random velocity, ghost notes","Voltage spread 30%"],
         ["Branches","Fills on the snare lane","25% chance per bar"],
-        ["Spate","Slow LFO on hat decay","8-beat cycle"],
-        ["Mist","Per-lane VCA for velocity","CV from Gust"],
+        ["Tides","Slow LFO on hat decay","8-beat cycle"],
+        ["Veils","Per-lane VCA for velocity","CV from Marbles"],
         ["Mixer","Drum bus, kick centered","Hats panned right"],
-        ["Sluice","Bus compressor keyed by kick","Release 120 ms"],
-        ["Hail","Short room and echo, snare only","Wet 20%, size 30%"]
+        ["Streams","Bus compressor keyed by kick","Release 120 ms"],
+        ["Clouds","Short room and echo, snare only","Wet 20%, size 30%"]
       ],
-      "how": "Grids turns a pattern map into kick, snare and hat triggers. Gust sets velocities, Branches adds snare fills, Spate breathes hat decay. Sluice pumps the bus from the kick."
+      "how": "Grids turns a pattern map into kick, snare and hat triggers. Marbles sets velocities, Branches adds snare fills, Tides breathes hat decay. Streams pumps the bus from the kick."
     },
     {
       "id": "drift-cathedral", "name": "Drift Cathedral", "style": "Ambient drone",
-      "chain": ["Tier","Quantizer","Reed + Ore","Shear","Cove","Hail"],
+      "chain": ["Stages","Quantizer","Elements + Braids","Warps","Rings","Clouds"],
       "modules": [
-        ["Tier","Glacial chord sequence","4 steps, 20 s each"],
+        ["Stages","Glacial chord sequence","4 steps, 20 s each"],
         ["Quantizer","Locks pitches to a mode","D Lydian"],
-        ["Reed","Modal voice, bowed exciter","Bow 40%, contour 60%"],
-        ["Ore","Drone oscillator","Triangle model, slow FM"],
-        ["Shear","Cross-fades the two voices","Cross-fade, amount from Trek"],
-        ["Trek","Four keyframes morph the mix","90 s sweep"],
-        ["Cove","Sympathetic strings","Damping 30%"],
-        ["Spate","LFO for shimmer position","45 s sine"],
-        ["Gust","Rare random swells","One clock tick per 30 s"],
-        ["Mist","Master swell VCA","Level from Gust"],
-        ["Hail","Grain freeze and long reverb","Texture 60%, reverb 85%"],
-        ["Mixer","Final blend","Hail return at 50%"]
+        ["Elements","Modal voice, bowed exciter","Bow 40%, contour 60%"],
+        ["Braids","Drone oscillator","Triangle model, slow FM"],
+        ["Warps","Cross-fades the two voices","Cross-fade, amount from Frames"],
+        ["Frames","Four keyframes morph the mix","90 s sweep"],
+        ["Rings","Sympathetic strings","Damping 30%"],
+        ["Tides","LFO for shimmer position","45 s sine"],
+        ["Marbles","Rare random swells","One clock tick per 30 s"],
+        ["Veils","Master swell VCA","Level from Marbles"],
+        ["Clouds","Grain freeze and long reverb","Texture 60%, reverb 85%"],
+        ["Mixer","Final blend","Clouds return at 50%"]
       ],
-      "how": "Reed and Ore are cross-faded by Shear under Trek control; Cove adds sympathetic strings; Hail freezes and washes. Mismatched slow cycles (20 s, 45 s, 90 s) keep the texture from repeating."
+      "how": "Elements and Braids are cross-faded by Warps under Frames control; Rings adds sympathetic strings; Clouds freezes and washes. Mismatched slow cycles (20 s, 45 s, 90 s) keep the texture from repeating."
     },
     {
       "id": "orchestra-shredder", "name": "Orchestra Shredder", "style": "Stem remix",
-      "chain": ["Stem Player","Grids + Mist","Shear (Ore)","Hail","Cove","Mixer"],
+      "chain": ["Stem Player","Grids + Veils","Warps (Braids)","Clouds","Rings","Mixer"],
       "modules": [
         ["Stem Player","Orchestra stems from the SD card","Strings, brass, percussion"],
-        ["Tier","Clock and stutter gates","1/16 stutter, 4-bar loop"],
+        ["Stages","Clock and stutter gates","1/16 stutter, 4-bar loop"],
         ["Grids","Rhythmic gates to chop stems","Density 70%"],
-        ["Mist","Gate VCA per stem","Gate from Grids"],
-        ["Sluice","Envelope follower: loudness to CV","Follower on the strings stem"],
-        ["Ore","Carrier oscillator","Saw stack, root D"],
-        ["Shear","Vocoder: stems shape Ore","Vocoder mode, amount 70%"],
-        ["Hail","Granulates the strings stem","Density 65%, position from Spate"],
-        ["Spate","Scans the grain position","12 s ramp"],
-        ["Cove","Resonates the brass stem","Modal, brightness 60%"],
+        ["Veils","Gate VCA per stem","Gate from Grids"],
+        ["Streams","Envelope follower: loudness to CV","Follower on the strings stem"],
+        ["Braids","Carrier oscillator","Saw stack, root D"],
+        ["Warps","Vocoder: stems shape Braids","Vocoder mode, amount 70%"],
+        ["Clouds","Granulates the strings stem","Density 65%, position from Tides"],
+        ["Tides","Scans the grain position","12 s ramp"],
+        ["Rings","Resonates the brass stem","Modal, brightness 60%"],
         ["Branches","Mutes a stem at random each bar","Probability 50%"],
         ["Mixer","Stems, vocoder and grains","Vocoder 40%, grains 35%"]
       ],
-      "how": "Stems are chopped by Grids gates, vocoded onto a Ore saw stack by Shear, strings granulated by Hail, brass resonated by Cove. Sluice turns strings loudness into CV for modulation."
+      "how": "Stems are chopped by Grids gates, vocoded onto a Braids saw stack by Warps, strings granulated by Clouds, brass resonated by Rings. Streams turns strings loudness into CV for modulation."
     }
   ]
 }

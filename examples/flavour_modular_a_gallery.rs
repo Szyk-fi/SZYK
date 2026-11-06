@@ -1,4 +1,4 @@
-//! Sketchbook for modular family part A (Cove, Hail, Shear, Spate, Eddy, Tier, Ridge, Gust, Sluice, Mist, Ebb).
+//! Sketchbook for modular family part A (Rings, Clouds, Warps, Tides, Tides 1, Stages, Peaks, Marbles, Streams, Veils, Shades).
 //! Renders each module on the real device chrome with representative live data (the same pictures the shell
 //! builds in `rove_graph`), once playing and once quiet, at 800x480 and 1600x960.
 //!
@@ -376,7 +376,7 @@ fn data(id: &str, quiet: bool) -> Data {
         "veils" | "shades" => {
             let veils = id == "veils";
             d.kicker = if veils { "QUAD VCA" } else { "ATTENUVERTER MIXER" };
-            d.title = if veils { "MIST" } else { "EBB" };
+            d.title = if veils { "VEILS" } else { "SHADES" };
             d.layer = "CONTROLS";
             d.leds = vec![];
             d.led_active = -1;

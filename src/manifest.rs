@@ -197,41 +197,40 @@ pub fn sd_apps_dir() -> std::path::PathBuf {
 mod tests {
     use super::*;
     #[test]
-    fn butte_is_sorted_under_its_visible_name() {
+    fn rev2_is_sorted_under_its_visible_name() {
         let apps = discover(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps")));
         let rev = apps.iter().position(|m| m.id == "prophet").unwrap();
-        assert_eq!(apps[rev].name, "Butte");
-        assert!(apps[..rev].iter().all(|m| m.name.to_lowercase() <= "butte".to_string()));
-        assert!(apps[rev+1..].iter().all(|m| m.name.to_lowercase() >= "butte".to_string()));
+        assert_eq!(apps[rev].name, "Rev2");
+        assert!(apps[..rev].iter().all(|m| m.name.to_lowercase() <= "rev2".to_string()));
+        assert!(apps[rev+1..].iter().all(|m| m.name.to_lowercase() >= "rev2".to_string()));
     }
 
     /// The apps that began as eurorack-module firmware (or a model of a module), with the name they ship under.
     /// docs/MI_RENAME.md has the reasons; ids never change (saves and patches use them).
     const MODULE_APPS: &[(&str, &str)] = &[
-        ("plaits", "Oasis"), ("braids", "Ore"), ("elements", "Reed"), ("rings", "Cove"), ("clouds", "Hail"), ("beads", "Mote"),
-        ("warps", "Shear"), ("marbles", "Gust"), ("streams", "Sluice"), ("stages", "Tier"), ("peaks", "Ridge"), ("tides", "Spate"),
-        ("tides1", "Eddy"), ("frames", "Trek"), ("yarns", "Ford"), ("veils", "Mist"), ("blinds", "Lake"), ("shades", "Ebb"),
-        ("kinks", "Shale"), ("links", "Fork"), ("ripples", "Strait"), ("shelves", "Terrace"), ("blades", "Ravine"), ("ears", "Owl"),
+        ("plaits", "Plaits"), ("braids", "Braids"), ("elements", "Elements"), ("rings", "Rings"), ("clouds", "Clouds"), ("beads", "Beads"),
+        ("warps", "Warps"), ("marbles", "Marbles"), ("streams", "Streams"), ("stages", "Stages"), ("peaks", "Peaks"), ("tides", "Tides"),
+        ("tides1", "Tides 1"), ("frames", "Frames"), ("yarns", "Yarns"), ("veils", "Veils"), ("blinds", "Blinds"), ("shades", "Shades"),
+        ("kinks", "Kinks"), ("links", "Links"), ("ripples", "Ripples"), ("shelves", "Shelves"), ("blades", "Blades"), ("ears", "Ears"),
     ];
 
-    /// The shipped names are the new family, and no name, description or icon of these apps carries the trademarked
-    /// brand or the old module names (the credit is to the author by personal name).
+    /// The shipped names are the original ones again (the owner reverted every name on 2026-11-06, docs/MI_RENAME.md),
+    /// and the description of each of these apps still credits the author of the firmware or hardware design by name.
     #[test]
-    fn module_apps_ship_under_their_own_names_with_the_author_credited() {
+    fn module_apps_ship_under_their_original_names_with_the_author_credited() {
         let apps = discover(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps")));
-        let old = ["Plaits", "Braids", "Elements", "Rings", "Clouds", "Beads", "Warps", "Marbles", "Streams", "Stages", "Peaks", "Tides",
-                   "Frames", "Yarns", "Veils", "Blinds", "Shades", "Kinks", "Links", "Ripples", "Shelves", "Blades", "Ears"];
         let mut names = std::collections::HashSet::new();
         for (id, name) in MODULE_APPS {
             let m = apps.iter().find(|m| m.id == *id).unwrap_or_else(|| panic!("{id}: no manifest"));
             assert_eq!(m.name, *name, "{id}");
             assert!(names.insert(m.name.clone()), "{name} is used twice");
-            assert!(!m.description.contains("Mutable"), "{id}: the brand is not a product name");
             assert!(m.description.contains("Emilie Gillet"), "{id}: the licence asks for the author to be credited");
-            for o in old {
-                assert!(!m.name.split_whitespace().any(|w| w == o), "{id}: old name {o} in the name");
-                assert!(!m.description.split(|c: char| !c.is_alphanumeric()).any(|w| w == o), "{id}: old name {o} in the description");
-            }
+        }
+        // none of the interim names of the renamed era (2026-11-05) is a name any more
+        for interim in ["Oasis", "Fount", "Spring", "Ore", "Reed", "Cove", "Hail", "Mote", "Shear", "Gust", "Sluice", "Tier", "Ridge", "Spate", "Eddy", "Trek", "Ford", "Mist", "Lake",
+                        "Ebb", "Shale", "Fork", "Strait", "Terrace", "Ravine", "Owl", "Sinkhole", "Basin", "Heath", "Furrow", "Weir", "Lichen", "Rill", "Butte", "Quicksand", "Quarry",
+                        "Vale", "Hearth", "Oxbow", "Sedge", "Squall", "Backwater", "Rune"] {
+            assert!(apps.iter().all(|m| m.name != interim), "{interim} is an interim name that was reverted");
         }
         // every app, by name, is unique: the launcher, the patch files and the mixer find an app by it
         let mut all = std::collections::HashSet::new();

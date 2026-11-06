@@ -714,17 +714,17 @@ fn the_module_jacks_transpose_gate_and_scale_the_voices() {
     assert!(base_e > 1e-6 && base_z > 10, "{base_e} {base_z}");
     // Level is the VCA.
     let (mut a, b) = mk();
-    let shut = energy(&go(&mut a, &b, Some(60), &[("Butte: Level", 0.0)]));
+    let shut = energy(&go(&mut a, &b, Some(60), &[("Rev2: Level", 0.0)]));
     assert!(shut < base_e * 0.01, "{shut} vs {base_e}");
     // V/Oct 0.2 is an octave up.
     let (mut a, b) = mk();
-    let up = crossings(&go(&mut a, &b, Some(60), &[("Butte: V/Oct", 0.2)]));
+    let up = crossings(&go(&mut a, &b, Some(60), &[("Rev2: V/Oct", 0.2)]));
     let r = up as f32 / base_z as f32;
     assert!((r - 2.0).abs() < 0.3, "octave: {base_z} -> {up}");
     // Trig with no key plays a note while high and stops when it falls.
     let (mut a, b) = mk();
     assert!(energy(&go(&mut a, &b, None, &[])) < 1e-9);
-    let held = energy(&go(&mut a, &b, None, &[("Butte: Trig", 1.0)]));
+    let held = energy(&go(&mut a, &b, None, &[("Rev2: Trig", 1.0)]));
     assert!(held > base_e * 0.1, "{held} vs {base_e}");
 }
 

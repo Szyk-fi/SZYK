@@ -107,7 +107,7 @@ use std::sync::{
     Arc, Mutex,
 };
 
-const APP_NAME: &str = "Rune";
+const APP_NAME: &str = "Teletype";
 
 /// Bundled scenes in `scenes/`, saved ones in `saved/`.
 const TT_DIR: &str = concat!("/rove", "/teletype");
@@ -2418,7 +2418,7 @@ impl TeletypeApp {
         }
         let n = (1..1000).find(|n| !dir.join(format!("{n:02}.txt")).exists()).unwrap_or(999);
         let path = dir.join(format!("{n:02}.txt"));
-        match std::fs::write(&path, text.write("ROVE Rune scene")) {
+        match std::fs::write(&path, text.write("ROVE Teletype scene")) {
             Ok(()) => {
                 self.status = format!("Saved saved/{n:02}");
                 self.rescan();
@@ -3698,7 +3698,7 @@ mod tests {
         std::fs::write(dir.join("scenes/t.txt"), "#1\nX ADD X 1\nCV 2 V 5\nTR 1 1\n\n#I\nM.ACT 0\n").unwrap();
         let (mut a, mods) = app(&dir);
         assert_eq!(a.scenes[a.scene].0, "t");
-        for name in ["Rune: Trig 1", "Rune: Trig 8", "Rune: IN", "Rune: PARAM", "Mixer: Rune Level"] {
+        for name in ["Teletype: Trig 1", "Teletype: Trig 8", "Teletype: IN", "Teletype: PARAM", "Mixer: Teletype Level"] {
             assert!(mods.index_of(name).is_some(), "{name}");
         }
         let target = mods.register("Other: Cutoff");
@@ -3706,7 +3706,7 @@ mod tests {
         a.p.outs[1].store(idx + 1, Ordering::Relaxed); // CV 2
         let mut p = a.audio_processor().unwrap();
         run(&mut p, 2);
-        let trig = mods.get(mods.index_of("Rune: Trig 1").unwrap()).unwrap();
+        let trig = mods.get(mods.index_of("Teletype: Trig 1").unwrap()).unwrap();
         trig.set(1.0);
         run(&mut p, 2);
         trig.set(0.0);

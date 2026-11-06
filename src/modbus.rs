@@ -879,10 +879,10 @@ mod patch_tests {
 
     fn bus() -> ModBus {
         let b = ModBus::new();
-        b.register("Oasis: Harmonics");
-        b.register("Oasis: Timbre");
+        b.register("Plaits: Harmonics");
+        b.register("Plaits: Timbre");
         b.declare("bloom", "Anemone: Density");
-        b.register("Hail: Size");
+        b.register("Clouds: Size");
         b.declare("bloom", "Anemone: Pitch");
         b
     }
@@ -898,33 +898,33 @@ mod patch_tests {
         r = Patch::step_input(&b, r, 1);
         assert_eq!(Patch::label(&b, r), "Anemone > Density", "input row wraps inside the app");
         r = Patch::step_app(&b, r, 1);
-        assert_eq!(Patch::label(&b, r), "Hail > Size");
+        assert_eq!(Patch::label(&b, r), "Clouds > Size");
         r = Patch::step_app(&b, r, 1);
-        assert_eq!(Patch::label(&b, r), "Oasis > Harmonics");
+        assert_eq!(Patch::label(&b, r), "Plaits > Harmonics");
         r = Patch::step_app(&b, r, 1);
         assert_eq!(r, 0, "past the last app is None");
-        assert_eq!(Patch::step_app(&b, 0, -1), b.index_of("Oasis: Harmonics").unwrap() + 1);
+        assert_eq!(Patch::step_app(&b, 0, -1), b.index_of("Plaits: Harmonics").unwrap() + 1);
         assert_eq!(Patch::step_input(&b, 0, 1), 0);
     }
 
     #[test]
     fn a_declared_input_keeps_its_handle_when_the_app_registers_it() {
         let b = ModBus::new();
-        b.declare("plaits", "Oasis: Harmonics");
+        b.declare("plaits", "Plaits: Harmonics");
         let patched = b.get(0).unwrap();
         patched.set(0.5);
-        let mine = b.register("Oasis: Harmonics");
+        let mine = b.register("Plaits: Harmonics");
         assert_eq!(mine.get(), 0.5);
         assert_eq!(b.len(), 1);
         // a second instance registering the same name gets its own
-        b.register("Oasis: Harmonics");
+        b.register("Plaits: Harmonics");
         assert_eq!(b.len(), 2);
     }
 
     #[test]
     fn writing_a_declared_input_requests_its_app() {
         let b = ModBus::new();
-        b.declare("plaits", "Oasis: Harmonics");
+        b.declare("plaits", "Plaits: Harmonics");
         assert!(!b.requested("plaits"));
         b.names();
         b.apps();
@@ -965,10 +965,10 @@ mod jack_tests {
 
     #[test]
     fn jacks_register_under_the_shared_names() {
-        let (bus, _) = bus_with("Oasis", jack::ALL);
-        assert_eq!(bus.names(), vec!["Oasis: V/Oct", "Oasis: Trig", "Oasis: Level"]);
-        let (bus, _) = bus_with("Gust", jack::LEVEL);
-        assert_eq!(bus.names(), vec!["Gust: Level"]);
+        let (bus, _) = bus_with("Plaits", jack::ALL);
+        assert_eq!(bus.names(), vec!["Plaits: V/Oct", "Plaits: Trig", "Plaits: Level"]);
+        let (bus, _) = bus_with("Marbles", jack::LEVEL);
+        assert_eq!(bus.names(), vec!["Marbles: Level"]);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 //! Sketchbook for the hardware-synth and games families: renders each app's own body on the real device chrome
-//! with that app's own kind of data (an operator-level picture for Dexed, a keybed for Butte ...), no audio.
+//! with that app's own kind of data (an operator-level picture for Dexed, a keybed for Rev2 ...), no audio.
 //!
 //!   cargo run --release --example flavour_hardware_synth_gallery -- /tmp/hw-renders [app id ...]
 //!
@@ -26,7 +26,7 @@ slint::slint! {
     export component Gallery inherits DeviceFrame {
         in property <Flavour> fl;
         in property <RoveState> st;
-        in property <string> name: "Oasis";
+        in property <string> name: "Plaits";
         in property <bool> modsheet: false;
         flavour: root.fl;
         accent: root.fl.accent;

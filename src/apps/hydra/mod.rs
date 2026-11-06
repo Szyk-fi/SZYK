@@ -81,7 +81,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use store::{from_norm, to_norm, Params};
 
-const APP_NAME: &str = "Basin";
+const APP_NAME: &str = "Hydra";
 
 // Own palette: deep ocean with a hot magenta accent.
 const BG: Rgb565 = Rgb565::new(1, 4, 7);

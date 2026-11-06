@@ -1,8 +1,8 @@
 //! Family 4: Retro computer and CRT: phosphor, scanlines, terminal type.
 //!
-//! Six apps, six different machines: Lichen (green phosphor glyph terminal), Norns (matte greyscale OLED
+//! Six apps, six different machines: Orca (green phosphor glyph terminal), Norns (matte greyscale OLED
 //! with encoder rings), Files (amber file-manager terminal), MIDI Learn (blue DOS patchbay), Cards (a
-//! punched-card rack) and Furrow (green-ledger tracker). `bevel` carries the variant code (71 to 76) the
+//! punched-card rack) and Ledger (green-ledger tracker). `bevel` carries the variant code (71 to 76) the
 //! bodies branch on, as the modular family does; nothing draws a bevel from it.
 use super::*;
 
@@ -41,7 +41,7 @@ pub const BASE: FlavourDef = FlavourDef {
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
 pub const APPS: &[&str] = &["orca", "norns", "files", "midi_learn", "cards", "ledger"];
 
-/// Lichen: a green phosphor terminal. The glyph grid is the hero, in a curved-glass bezel.
+/// Orca: a green phosphor terminal. The glyph grid is the hero, in a curved-glass bezel.
 pub static ORCA: FlavourDef = FlavourDef {
     bg: 0x040F08,
     ink: 0x9DFFB8,
@@ -174,7 +174,7 @@ pub static CARDS: FlavourDef = FlavourDef {
     ..BASE
 };
 
-/// Furrow: a ledger-green tracker. Pale ledger paper rules over dark baize, current row in inverse video.
+/// Ledger: a ledger-green tracker. Pale ledger paper rules over dark baize, current row in inverse video.
 pub static LEDGER: FlavourDef = FlavourDef {
     bg: 0x0C2418,
     ink: 0xDCEBCF,
@@ -211,11 +211,11 @@ pub static TABLE: FamilyTable = FamilyTable {
     apps: APPS,
     base: &BASE,
     entries: &[
-        Entry { id: "orca", name: "Lichen", def: &ORCA },
+        Entry { id: "orca", name: "Orca", def: &ORCA },
         Entry { id: "norns", name: "Norns", def: &NORNS },
         Entry { id: "files", name: "Files", def: &FILES },
         Entry { id: "midi_learn", name: "MIDI Learn", def: &MIDI_LEARN },
         Entry { id: "cards", name: "Cards", def: &CARDS },
-        Entry { id: "ledger", name: "Furrow", def: &LEDGER },
+        Entry { id: "ledger", name: "Ledger", def: &LEDGER },
     ],
 };

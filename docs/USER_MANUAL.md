@@ -106,8 +106,8 @@ with them.
 Modulation works the same way. Every app lists the parameters it accepts
 modulation on (its *inputs*), and every installed app's inputs are
 available from the moment ROVE starts — you don't have to open an app
-first. Any modulation source (Oxbow, Rill, Squall,
-Weir's envelope out, Nautilus's sonar, Portal, MIDI Learn) picks a
+first. Any modulation source (Turing Machine, Pam's Workout, Queen of Pentacles,
+Natural Gate's envelope out, Nautilus's sonar, Portal, MIDI Learn) picks a
 destination in two steps:
 
 1. **… App** — turn knob 2 to choose the app (or None). Landing on an app
@@ -125,32 +125,32 @@ way.
 
 | App | What it does |
 |---|---|
-| **Oasis** | Oasis voice (ported DSP, not an approximation) — all 24 engines of the Eurorack module's 1.2 firmware, with a play view built around the whole device (see §3.1). It plays like a normal synth by default: **Poly** voices (a chord is about as loud as one note) and an **Envelope** row set to **Synth**, so a held note sustains under the Attack/Sustain/Release envelope. Set Voice Mode to Mono and Envelope to **Pluck** for the module's own behaviour, where every note is a strike that rings and dies away even with the key down. A new key pressed over a held one is always struck. |
+| **Plaits** | Plaits voice (ported DSP, not an approximation) — all 24 engines of the Eurorack module's 1.2 firmware, with a play view built around the whole device (see §3.1). It plays like a normal synth by default: **Poly** voices (a chord is about as loud as one note) and an **Envelope** row set to **Synth**, so a held note sustains under the Attack/Sustain/Release envelope. Set Voice Mode to Mono and Envelope to **Pluck** for the module's own behaviour, where every note is a strike that rings and dies away even with the key down. A new key pressed over a held one is always struck. |
 | **Voltage** | Classic 2-oscillator subtractive synth (Saw/Square/Triangle/Sine), filter, envelopes, mono/glide, chorus, delay and reverb. 100 preset slots, 20 synthwave factory presets. |
 | **Dexed** | A DX7-compatible 6-operator FM synth running Dexed's own engine — the DX7's envelopes, scaling, LFO and all 32 algorithms. Loads real `.syx` banks from `dx7_presets/`. A factory bank of 32 original voices, **Factory ROVE Voices** (electric pianos, mallets and bells, plucks, basses, organs, pads, brass and leads; regenerate it with `tools/make_dx7_bank.py`), is included and loads first. Add your own banks alongside it. Replaces the earlier Cascade (see §3.8). |
-| **Quarry** | Plays your `.sf2`/`.sf3` sound banks with TinySoundFont: any General MIDI bank or single instrument. U/D browses a bank's presets. Banks go in `soundfonts/` (see §3.8). |
+| **SoundFont** | Plays your `.sf2`/`.sf3` sound banks with TinySoundFont: any General MIDI bank or single instrument. U/D browses a bank's presets. Banks go in `soundfonts/` (see §3.8). |
 | **Synth** | The simplest instrument: 4x4 grid as a 16-note held keyboard, two knobs for cutoff/volume. |
 | **Madness** | Independent per-position phase drift warping a polygon into a generative voice (started life as "Bloom", renamed once the mechanic diverged). |
 | **Nebula** | A small real 2D gravity simulation — particles drift and get captured into orbits, each capture fires a note. |
-| **Squall** | CV/gate generator driven by real 1D chaotic maps (logistic map and two relatives), not a disguised sequencer. |
-| **Vale** | A Karplus-Strong string voice sharing a comb/allpass reverb tank with the effect side. |
-| **Atlas** | The meta-synth: a library of designed sounds (wavetable, granular, modal, Oasis, supersaw, ladder...) all played with the same eight controls — CHARACTER, COLOR, MOTION, SPACE, SHAPE, ENERGY, TEXTURE and MORPH (see §3.3). |
-| **Trio** | Three layered Oasis engines that split what you play: Full, Bass, Top or Arp per layer; pads play the scale or diatonic chords. |
-| **Basin** | The all-in-one hybrid synth (see §3.9): 16 voices, three oscillators each Analog / Wavetable / FM / Pluck / Noise, two filters, a 12-slot mod matrix, effects, an arpeggiator, chords, Hold, and over 250 presets in 16 folders. |
+| **Queen of Pentacles** | CV/gate generator driven by real 1D chaotic maps (logistic map and two relatives), not a disguised sequencer. |
+| **Starlab** | A Karplus-Strong string voice sharing a comb/allpass reverb tank with the effect side. |
+| **Atlas** | The meta-synth: a library of designed sounds (wavetable, granular, modal, Plaits, supersaw, ladder...) all played with the same eight controls — CHARACTER, COLOR, MOTION, SPACE, SHAPE, ENERGY, TEXTURE and MORPH (see §3.3). |
+| **Trio** | Three layered Plaits engines that split what you play: Full, Bass, Top or Arp per layer; pads play the scale or diatonic chords. |
+| **Hydra** | The all-in-one hybrid synth (see §3.9): 16 voices, three oscillators each Analog / Wavetable / FM / Pluck / Noise, two filters, a 12-slot mod matrix, effects, an arpeggiator, chords, Hold, and over 250 presets in 16 folders. |
 | **Blaster** | Hold a key and it charges up; let go and it fires. A charge-and-release sound designer for video-game blasts, with 28 characters (see §3.10). |
-| **Hearth** | An early-80s home keyboard with the MT-40's feature set (37 keys, 22 tones, 15-key bass, 6 rhythms) in an original look. Analog-modelled bass and drums, and you can record your own looping bass line (see §3.2). |
+| **Tinkertone** | An early-80s home keyboard with the MT-40's feature set (37 keys, 22 tones, 15-key bass, 6 rhythms) in an original look. Analog-modelled bass and drums, and you can record your own looping bass line (see §3.2). |
 | **Orbit / Swarm / Mutant / Constellation / Dream** | Five Collection-engine instruments — see §7. |
-| **Cove** | Cove resonator: modal bodies, sympathetic and inharmonic strings, FM voice, and the hidden "Disastrous Peace" string synth (see §3.5). |
-| **Reed** | Reed: a bowed, blown and struck physical-modelling voice with its own reverb (see §3.5). |
-| **Ore** | Ore macro oscillator: 47 models (saws, sync, filtered and vocal shapes, FM, plucked/bowed/blown, drums, wavetables, noises), TIMBRE and COLOR, an AD envelope on timbre/colour/pitch/VCA, bit and rate reduction (see §3.5). |
+| **Rings** | Rings resonator: modal bodies, sympathetic and inharmonic strings, FM voice, and the hidden "Disastrous Peace" string synth (see §3.5). |
+| **Elements** | Elements: a bowed, blown and struck physical-modelling voice with its own reverb (see §3.5). |
+| **Braids** | Braids macro oscillator: 47 models (saws, sync, filtered and vocal shapes, FM, plucked/bowed/blown, drums, wavetables, noises), TIMBRE and COLOR, an AD envelope on timbre/colour/pitch/VCA, bit and rate reduction (see §3.5). |
 | **Chordsmith** | A whole chord under one finger, on any instrument: the bottom two pad rows are the key's chords (I ii iii IV V vi vii° bVII), the top two rows modify them (7th, sus4, add9, flip, 6th, power, bass on the fifth, wide). Each chord is voice-led from the last. Styles: pad, strum, arp up, arp up-down, pulse. **Plays** picks the instrument. |
 | **Skins** | A drum synthesizer: eight synthesized voices (kick, snare, clap, hats, tom, rim, metal) with six controls each, 16-step lanes of independent length (polymeter), accents, ratchets, chance, and per-step sound locks. Four factory kits. Plays only when started in Skins; its **Transport** setting (Own / Follow) can join the device clock instead (see §5.1). Notes from 36 (C2) up play the voices. |
 | **Chop** | A resampling sampler in the spirit of the SP-404 (see §3.6): record or load into 16 pads, chop at hits or into equal slices, two effect slots, and resample its own output. Notes from 36 play the pads. The **ROVE sample pack** (about 100 original hip-hop break loops, drum shots, Italian-cinema-style library loops, instrument one-shots and textures, all synthesised so they are royalty-free; regenerate with `tools/make_sample_pack.mjs`) lives in `samples/Samples/ROVE Pack`. |
 | **Looper** | Four loops locked to the device clock, with overdub, undo and redo (see §3.7). |
 
-### 3.1 Playing Oasis
+### 3.1 Playing Plaits
 
-Oasis opens on its **play view**; **R1** flips to the full parameter menu and
+Plaits opens on its **play view**; **R1** flips to the full parameter menu and
 back. Notes keep sounding in both.
 
 | Surface | What it does |
@@ -168,9 +168,9 @@ back. Notes keep sounding in both.
 Every routing above lives in the menu's **Play Surface** group. Expression is
 always an offset on top of the knobs, never overwriting them. Moments are
 saved to `saves/plaits/moments.json` (the SD card on hardware). The camera is
-not used by Oasis.
+not used by Plaits.
 
-### 3.2 Hearth's bass line
+### 3.2 Tinkertone's bass line
 
 The bass keys (F2 → **BASS**) play in three modes, set by **Bass** in the
 menu or the **Bass Mode** control:
@@ -265,28 +265,28 @@ pitch; letting go of it returns to the pad still held. **Glide** slides
 between notes played legato, up to 1 s. The **Effects** group runs
 chorus → ping-pong delay → reverb, in stereo.
 
-### 3.5 Apps built on open-source eurorack firmware: Cove, Reed, Gust, Ore...
+### 3.5 Apps built on open-source eurorack firmware: Rings, Elements, Marbles, Braids...
 
 These run the original C++ firmware (Emilie Gillet's open-source eurorack
-repository, MIT-licensed; the credit is in Settings > About > Licences), as Oasis and Hail do.
-The apps have their own names and icons (`docs/MI_RENAME.md`).
+repository, MIT-licensed; the credit is in Settings > About > Licences), as Plaits and Clouds do.
+The apps carry the module names; their icons are drawn for this project (`docs/MI_RENAME.md`).
 Each opens on a play view with the module's panel on the dials; R1 shows
 every control, plus the module's routing rows.
 
 | App | Play it | Routing rows |
 |---|---|---|
-| **Cove** | Pads (chromatic from C3) or any keyboard strum it. Each note goes to the next of up to four voices. U/D picks the model. | **Exciter**: another app's audio excites the resonator instead of the internal exciter, like patching into the module's IN. |
-| **Reed** | Pads play it; hold a note to keep bowing or blowing. A hand in the depth sensors bows (left) or blows (right). SPACE above 7/8 freezes the reverb. | **Input**: another app's audio strikes the resonator. |
-| **Gust** | F3 starts it (it opens stopped). X1, X2 and X3 play notes on T1, T2 and T3. | **Plays**: the instrument the notes go to. **T1–T3, X1–X3, Y App / Input**: patch any output to any app's mod input. |
-| **Ore** | Pads play it, one voice, last note wins; each note strikes it. U/D picks the model. | Turn **Env > VCA** off and it drones. |
-| **Ridge** | Pads are its two gate inputs (lower two rows fire A, upper two B; notes from other apps too). Each of its two processors is one of twelve functions: envelope, LFO, tap LFO, bass / snare / FM drums, hi-hat, pulse shaper, pulse randomizer, bouncing ball, mini sequencer, number station. Four pots each. | The drums and the number station are audio; the rest are control voltages: **Out A / B App / Input** patch them to a mod input. |
-| **Tier** | F3 starts it (it opens stopped). Pads are the gate input, high while held. U/D loads a preset group (ADSR, AR, LFOs, oscillators, pulse and gate generators, sample and hold, sequencer...). | The panel is the module's own: 1-6 segments, each with type, loop, slider and pot, so every preset stays editable. **Value / Phase App / Input**: patch its output to a mod input. The oscillator presets are audio. |
-| **Spate** | F3 starts it. Pads are its TRIG and V/OCT: they fire the AD/AR envelopes and transpose from C3, so in the Audio range they play it. | **Out 1–4 App / Input**: patch each output to a mod input. Looping slopes swing both ways around the knob; envelopes push one way. |
+| **Rings** | Pads (chromatic from C3) or any keyboard strum it. Each note goes to the next of up to four voices. U/D picks the model. | **Exciter**: another app's audio excites the resonator instead of the internal exciter, like patching into the module's IN. |
+| **Elements** | Pads play it; hold a note to keep bowing or blowing. A hand in the depth sensors bows (left) or blows (right). SPACE above 7/8 freezes the reverb. | **Input**: another app's audio strikes the resonator. |
+| **Marbles** | F3 starts it (it opens stopped). X1, X2 and X3 play notes on T1, T2 and T3. | **Plays**: the instrument the notes go to. **T1–T3, X1–X3, Y App / Input**: patch any output to any app's mod input. |
+| **Braids** | Pads play it, one voice, last note wins; each note strikes it. U/D picks the model. | Turn **Env > VCA** off and it drones. |
+| **Peaks** | Pads are its two gate inputs (lower two rows fire A, upper two B; notes from other apps too). Each of its two processors is one of twelve functions: envelope, LFO, tap LFO, bass / snare / FM drums, hi-hat, pulse shaper, pulse randomizer, bouncing ball, mini sequencer, number station. Four pots each. | The drums and the number station are audio; the rest are control voltages: **Out A / B App / Input** patch them to a mod input. |
+| **Stages** | F3 starts it (it opens stopped). Pads are the gate input, high while held. U/D loads a preset group (ADSR, AR, LFOs, oscillators, pulse and gate generators, sample and hold, sequencer...). | The panel is the module's own: 1-6 segments, each with type, loop, slider and pot, so every preset stays editable. **Value / Phase App / Input**: patch its output to a mod input. The oscillator presets are audio. |
+| **Tides** | F3 starts it. Pads are its TRIG and V/OCT: they fire the AD/AR envelopes and transpose from C3, so in the Audio range they play it. | **Out 1–4 App / Input**: patch each output to a mod input. Looping slopes swing both ways around the knob; envelopes push one way. |
 
-Ore, Tier and Ridge follow the same pattern (below), and Sluice is an effect (§4). Why these: they fill the gaps the other modules leave. Cove and
-Reed are physical-modelling voices (Oasis has only a simple modal
-engine); Gust is a generative source for every instrument on the note
-bus; Spate is the modulation source the mod bus didn't have. Grids, the
+Braids, Stages and Peaks follow the same pattern (below), and Streams is an effect (§4). Why these: they fill the gaps the other modules leave. Rings and
+Elements are physical-modelling voices (Plaits has only a simple modal
+engine); Marbles is a generative source for every instrument on the note
+bus; Tides is the modulation source the mod bus didn't have. Grids, the
 other obvious candidate, isn't here because its code is GPL-licensed and
 ROVE is MIT.
 
@@ -465,14 +465,14 @@ committed to the repository:
 
 | Folder | For | Formats |
 |---|---|---|
-| `soundfonts/` | Quarry | `.sf2`, `.sf3` |
+| `soundfonts/` | SoundFont | `.sf2`, `.sf3` |
 | `dx7_presets/` | Dexed | DX7 SysEx `.syx` (a folder per bank collection) |
 | `chiptunes/` | Chip Player | `.nsf` `.nsfe` `.spc` `.gbs` `.vgm` `.vgz` `.gym` `.hes` `.kss` `.ay` `.sap` |
-| `orca/` | Lichen | `.orca`; bundled examples are under `orca/examples/`, saved patterns under `orca/saved/` |
+| `orca/` | Orca | `.orca`; bundled examples are under `orca/examples/`, saved patterns under `orca/saved/` |
 
-### 3.9 Basin, the all-in-one synth
+### 3.9 Hydra, the all-in-one synth
 
-Basin is built to make almost any sound and to be played, not just edited.
+Hydra is built to make almost any sound and to be played, not just edited.
 
 **What is in it.** Sixteen voices. Each has three oscillators, and each
 oscillator is Analog (band-limited saw / pulse / triangle / sine, with a
@@ -484,7 +484,7 @@ in parallel. There are three envelopes, two LFOs, a 12-slot mod matrix and
 four macros; then drive, chorus, phaser, ping-pong delay and a reverb. Poly,
 mono and legato modes with glide, and an arpeggiator.
 
-**The play view.** Basin opens on 16 controls, on the pads (F2 → Controls) and
+**The play view.** Hydra opens on 16 controls, on the pads (F2 → Controls) and
 the knobs:
 
 | Slot | Control |
@@ -534,8 +534,8 @@ Every factory sound is levelled so that moving through the library does not
 jump in volume (`HYDRA_WRITE_LEVELS=1 cargo test --bin portamax-sim
 calibrate_levels` rewrites the table if you add presets).
 
-Other apps' sequencers can play Basin and list its controls under their "Plays"
-row. Basin publishes 14 modulation inputs (cutoff, resonance, pitch, mod wheel,
+Other apps' sequencers can play Hydra and list its controls under their "Plays"
+row. Hydra publishes 14 modulation inputs (cutoff, resonance, pitch, mod wheel,
 the four macros and more) for Portal to patch.
 
 ### 3.10 Blaster: charge shots and blasts
@@ -558,7 +558,7 @@ recording of a classic charge shot: a 1.4 s pitch rise that accelerates from
 155 to 502 Hz and lands exactly at full charge on a held 502 Hz tone that
 ripples at about 19 Hz, then a noise burst with no tone that swells for 0.1 s,
 sweeps from bright to dull and is gone in about 0.55 s. Its held tone uses the
-**Reed** wave, whose harmonics were measured from the same recording (strong
+**Elements** wave, whose harmonics were measured from the same recording (strong
 evens, nearly missing 5th and 7th; no plain square or saw has that). Then a
 synthetic *Buster Charge* in 8-bit, a *Pea Shot*, *Plasma Beam*,
 *Fireball*, *Spin Rev*, *Laser Rifle*, *Ice Shot*, *Thunder Strike*, *Bomb*,
@@ -603,9 +603,9 @@ menu has every setting in groups:
 Randomize makes a usable random blast and Mutate nudges the current one.
 Blaster publishes three modulation inputs (Pitch, Charge Time, Blast Length).
 
-### 3.11 Butte: native patches and a two-layer software synth
+### 3.11 Rev2: native patches and a two-layer software synth
 
-**Butte** is a working software instrument with native Prophet Butte `.syx`
+**Rev2** is a working software instrument with native Prophet Rev2 `.syx`
 program/edit-buffer/bank import. Put files in `patches/prophet-rev2/`, then
 use **Programs → Rescan .syx → Program**. Both A/B layers, patch names,
 modulation, effects and sequencer data are retained. **Write SysEx** saves
@@ -616,7 +616,7 @@ encoders select/edit rows, and F3 starts/stops polyphonic sequencing. Direct
 MIDI input is optional under Performance. The app includes 16 original
 starting points; it does not bundle Sequential factory patches.
 
-This is a **draft implementation**, not the completed exact Butte clone.
+This is a **draft implementation**, not the completed exact Rev2 clone.
 Chord-memory decoding and several recording/clock/MIDI workflows remain
 unfinished, and the audio model has not been calibrated against hardware.
 See [the implementation and compatibility guide](PROPHET.md) for controls,
@@ -629,20 +629,20 @@ row) rather than generating their own signal.
 
 | App | What it does |
 |---|---|
-| **Shear** | Shear clone: cross-modulates two live app outputs (carrier/modulator). |
-| **Mote** | Mote (the module's own code, open-sourced Oct 2026): granular textures, "Mote as a delay", four recording media, and its wavetable synth when nothing is patched. In L / In R pick sources (one = mono, twice the buffer); the pads are SEED (tap, or hold 1.5 s to free-run). |
-| **Hail** | Hail granular processor (ported DSP). |
+| **Warps** | Warps clone: cross-modulates two live app outputs (carrier/modulator). |
+| **Beads** | Beads (the module's own code, open-sourced Oct 2026): granular textures, "Beads as a delay", four recording media, and its wavetable synth when nothing is patched. In L / In R pick sources (one = mono, twice the buffer); the pads are SEED (tap, or hold 1.5 s to free-run). |
+| **Clouds** | Clouds granular processor (ported DSP). |
 | **Nautilus** | Qu-Bit Nautilus-inspired 8-line codependent stereo delay network. |
-| **Sinkhole** | A 24-algorithm glitch/texture multi-effect. |
+| **Umbra** | A 24-algorithm glitch/texture multi-effect. |
 | **Magnito** | Magnetic-tape saturation/hysteresis processor. |
 | **Prism** | Multi-effect in the spirit of Hologram Microcosm. |
-| **Quicksand** | Four original, deliberately alien-sounding processes (not modeled on any real pedal). |
-| **Backwater** | Intellijel/Cylonix Backwater-inspired 16-tap pitched rhythmic delay. |
-| **Weir** | Dual-channel zero-bleed low-pass gate. |
+| **Singularity** | Four original, deliberately alien-sounding processes (not modeled on any real pedal). |
+| **Rainmaker** | Intellijel/Cylonix Rainmaker-inspired 16-tap pitched rhythmic delay. |
+| **Natural Gate** | Dual-channel zero-bleed low-pass gate. |
 | **Tonestack** | Guitar amp-sim / effects-chain processor. |
 | **Vector Filter** | 3D "vector" filter interface — drag a projected cube face: X = cutoff (log, 40–16kHz), Y = resonance, Z-strip = drive. Low/band/high-pass share one control surface. |
 | **Mosaic** | Four effects in series (filters, delay, repeat, reverse, crush, drive, gate, ring, pitch, reverb), each switched and shaped by its own 16-step pattern. Pads = the focused slot's steps; hold one and turn knob 2 to lock its Amount. |
-| **Sluice** | Sluice dual dynamics gate: per channel an envelope, vactrol, follower, compressor, filter controller or Lorenz generator turning an excite signal into gain. Pick each channel's **Audio** and **Excite** source in the menu (with no excite source the pads are the gate). | Gain and filter-frequency control voltages of both channels patch to any mod input. The module's analogue VCA is a digital one here. |
+| **Streams** | Streams dual dynamics gate: per channel an envelope, vactrol, follower, compressor, filter controller or Lorenz generator turning an excite signal into gain. Pick each channel's **Audio** and **Excite** source in the menu (with no excite source the pads are the gate). | Gain and filter-frequency control voltages of both channels patch to any mod input. The module's analogue VCA is a digital one here. |
 | **Squeeze** | Compressor with soft knee, makeup and parallel mix; pick another app as Sidechain to duck under it. |
 | **Airwindows** | Chris Johnson's whole effect library — about 520 real plugins running their own code. Pick a **Source**, a Category (Airwindows' own grouping: Reverb, Tape, Consoles, Dynamics, Dithers...) and step through the Effect. Every plugin's parameters, units and value text come from the plugin itself. Pads and the stick/hands play the first parameters. |
 | **Fracture / Ghosts / Tape Machine / Portal** | Collection-engine effects — see §7. |
@@ -653,17 +653,17 @@ row) rather than generating their own signal.
 |---|---|
 | **Session** | The song layer: 8 tracks × 8 scenes of clips, each track playing any instrument app or Session's own sounds (drum tracks on the built-in kit). LAUNCH (pads launch clips and scenes on the next bar), STEP (edit steps: note, velocity, length, chance, lock), PLAY (play and record from pads or MIDI), SONG (chain scenes into an arrangement), SETUP (routing, mute, octave, lock-lane target, tempo, swing, clock, 8 project slots). Each track's lock lane sends a value per step to any app's modulation input. |
 | **Tempo** | The device clock's front panel (see §5.1): tempo, tap tempo, play/stop, MIDI clock in and out, bar length, and a metronome. |
-| **Anemone** | Generative circular sequencer built from two groups of the same element ("dots"). Each of its eight shapes picks its own engine right under Pattern: its own Oasis voice, nothing, or any instrument (whose patch and settings then list there). **Gate audio** (under the engine) takes any app's audio output (a Looper, a sampler, an effect) and opens it only while that shape's notes sound, so a shape also works as a rhythmic gate; **Gate level** sets how loud, and the shape's Decay sets how long it takes to close. A new Anemone opens light and airy: seven dots on five gates, a pentatonic scale over three octaves, a soft resonant voice with long decays, and small moving dots. |
-| **Rill** | Multi-channel clock/gate generator with logic combinators between channels. |
-| **Oxbow** | Clocked 16-bit shift register, "Locks" sets random-vs-repeat. |
-| **Rune** | Eight trigger scripts (S1-S8), a metro (M) and an init script (I) in its own little language, with four patterns. Plays any instrument through its **Plays** row and drives the grid (see §5.3). |
-| **Sedge** | A four-track step sequencer where every parameter has its own loop, clock division and probability. Plays on the grid (see §5.3); Rune can drive it with KR ops. |
+| **Anemone** | Generative circular sequencer built from two groups of the same element ("dots"). Each of its eight shapes picks its own engine right under Pattern: its own Plaits voice, nothing, or any instrument (whose patch and settings then list there). **Gate audio** (under the engine) takes any app's audio output (a Looper, a sampler, an effect) and opens it only while that shape's notes sound, so a shape also works as a rhythmic gate; **Gate level** sets how loud, and the shape's Decay sets how long it takes to close. A new Anemone opens light and airy: seven dots on five gates, a pentatonic scale over three octaves, a soft resonant voice with long decays, and small moving dots. |
+| **Pam's Workout** | Multi-channel clock/gate generator with logic combinators between channels. |
+| **Turing Machine** | Clocked 16-bit shift register, "Locks" sets random-vs-repeat. |
+| **Teletype** | Eight trigger scripts (S1-S8), a metro (M) and an init script (I) in its own little language, with four patterns. Plays any instrument through its **Plays** row and drives the grid (see §5.3). |
+| **Kria** | A four-track step sequencer where every parameter has its own loop, clock division and probability. Plays on the grid (see §5.3); Teletype can drive it with KR ops. |
 | **Grid** | The on-screen monome grid (8 × 16 up to 64 × 128) that apps play on, and the way to hand the grid to an app (see §5.3). |
-| **Lichen** | The Lichen livecoding sequencer: a grid of letters that run as operators and play notes. Edited by pad (D-pad moves the cursor, pads type glyphs, F2 turns the pages, SELECT erases); bundled examples, Save. Plays its own plain voice or any instrument on the note bus (see §5.2). |
-| **Gust** | Gust: random rhythms and melodies with deja vu, played on any instrument (see §3.5). |
-| **Spate** | Spate (2018): four linked envelopes, LFOs or oscillators (see §3.5). |
+| **Orca** | The Orca livecoding sequencer: a grid of letters that run as operators and play notes. Edited by pad (D-pad moves the cursor, pads type glyphs, F2 turns the pages, SELECT erases); bundled examples, Save. Plays its own plain voice or any instrument on the note bus (see §5.2). |
+| **Marbles** | Marbles: random rhythms and melodies with deja vu, played on any instrument (see §3.5). |
+| **Tides** | Tides (2018): four linked envelopes, LFOs or oscillators (see §3.5). |
 | **Sequencer** | Multi-track step sequencer in the spirit of Sugar Bytes DrumComputer. Per step (the step you last touched): pitch, rolls, delay, **velocity, accent, flam and chance**; per track: length, rate, probability, **accent amount**. The Drum instrument has the basic Kick/Snare/Hat/Clap plus **808 and 909 voices** (kicks, snares, claps, closed/open hats, toms, 808 rim and cowbell); a closed hat cuts an open one. The 808/909 voices model how those machines make their sounds; the 909's hats were ROM samples on the real machine, so here they are the same six-oscillator metal, brighter and tighter. |
-| **Furrow** | A tracker: 8 tracks × up to 64 rows × 16 patterns, each track a Oasis voice or (its Plays row) any instrument app. Plays only when started in Furrow; **Transport** (Own / Follow) can join the device clock (§5.1). Play view = performance (pads 1–8 mute, 9–16 loop / reverse / octave / half speed / dark); R1 = the editor (knob 1 rows, press for next field; knob 2 value, press to clear; pads enter notes). Effects: T M H D (sound locks), R retrigger, P chance, N nudge. |
+| **Ledger** | A tracker: 8 tracks × up to 64 rows × 16 patterns, each track a Plaits voice or (its Plays row) any instrument app. Plays only when started in Ledger; **Transport** (Own / Follow) can join the device clock (§5.1). Play view = performance (pads 1–8 mute, 9–16 loop / reverse / octave / half speed / dark); R1 = the editor (knob 1 rows, press for next field; knob 2 value, press to clear; pads enter notes). Effects: T M H D (sound locks), R retrigger, P chance, N nudge. |
 | **CV Out** | 32 independent CV outputs sent as MIDI CC to an external MIDI-to-CV box. |
 | **MIDI Learn** | Browse/add/remove CC → modulation-target mappings. |
 | **Portal** | Eight-cable patch matrix: any registered source (LFOs, clocked random, audio buses) to any registered destination (Portal's own sends, or another app's modulation parameter). Direct monitor is off by default. Patches last for the session only — no patch-file persistence yet. |
@@ -676,8 +676,8 @@ instrument decides whether to take part in it:
 - **Masters.** Studio, Loom and Tempo drive the device clock: their play
   button starts and stops it. They do not make any other app play unless
   that app has chosen to follow.
-- **Pattern players (sequencers, trackers, drum machines).** Furrow,
-  Lichen, Sedge, Skins, Analog Drums and Butte's sequencer and arpeggiator
+- **Pattern players (sequencers, trackers, drum machines).** Ledger,
+  Orca, Kria, Skins, Analog Drums and Rev2's sequencer and arpeggiator
   each have a **Transport** setting, **Own** by default. *Own*: the app
   plays only when you start it in that app, on its own tempo (it starts at
   the device tempo), and starting or stopping it never starts or stops
@@ -706,15 +706,15 @@ Tempo is the device clock's front panel:
   accent).
 - **Metronome**: off, on, or only while something records.
 
-### 5.2 Lichen and O&C
+### 5.2 Orca and O&C
 
-**Lichen** runs Lichen's own simulation. Every letter is an operator, every tick of
-its clock (a sixteenth note) runs the whole grid once. The clock is Lichen's own
+**Orca** runs Orca's own simulation. Every letter is an operator, every tick of
+its clock (a sixteenth note) runs the whole grid once. The clock is Orca's own
 unless its **Transport** setting is Follow (the device clock). The pad pages are
 the glyph keyboard: operators A–P, then Q–Z with `* # : ! ? %`, then the values
 0–F, G–V and W–Z. `:` plays a note (channel, octave, note, velocity, length),
 `%` a monophonic one. Notes go to the app named in **Plays** (menu: R1) or to
-Lichen's plain built-in voice. MIDI CC, pitch bend, OSC and UDP glyphs run but go
+Orca's plain built-in voice. MIDI CC, pitch bend, OSC and UDP glyphs run but go
 nowhere here.
 
 **O&C** is the Ornaments & Crimes eurorack firmware running as the module's own
@@ -731,7 +731,7 @@ The **Firmware** menu row picks what each module runs, as if reflashing it: **Or
 
 Four modules run at once: **O&C**, **O&C 2**, **O&C 3** and **O&C 4**, each its own firmware with its own screen, settings, inputs (`O&C 2: CV 1`...) and outputs. In the Slint shell, the menu's **Window** row opens a module in a window of its own, so all four can be on screen together; the window takes the keyboard: arrows turn the encoders (up/down the left, left/right the right), Return or R is the right button, U, D and L the other three, and 1–4 are the trigger inputs (held while the key is).
 
-### 5.3 The grid: Grid, Rune and Sedge
+### 5.3 The grid: Grid, Teletype and Kria
 
 The grid is one shared monome-style grid of keys that light. One app holds it
 at a time (its **focus**): that app reads the key presses and draws every LED.
@@ -741,11 +741,11 @@ monome grid at the same moment (through serialosc, or straight over USB).
 **Choosing who plays it.** Open **Grid** and press **SELECT** (or turn the
 **Plays** row): the grid goes to the next app. The title line says
 `plays: <app>`. Every app that can play the grid is on the list from the
-start, built or not (Sedge, Rune, Grid Pads, Norns); handing the grid to
+start, built or not (Kria, Teletype, Grid Pads, Norns); handing the grid to
 one builds it, so it draws and reads keys at once. A line under the grid says
 how the app uses it.
 
-**Rune on the grid.** There are two cases:
+**Teletype on the grid.** There are two cases:
 
 - Every **bundled scene now draws its own grid**: `01 pattern melody` has eight
   faders (one per step, press a key to set the note) with a playhead and three
@@ -755,20 +755,20 @@ how the app uses it.
   has six faders that paint the chord; `06 grid steps` is a four-track step
   sequencer. Loading a scene takes the grid, so switching scenes changes what
   the grid shows. The grid is 16 keys wide by 8 high; a scene sees the top-left
-  of Rune's 16 × 16 space.
+  of Teletype's 16 × 16 space.
 - A scene with **no `G.` ops** (the empty scene, or one you write): the top row is the
   module's script buttons. Keys 1-8 run scripts 1-8, key 10 runs M and key 11
   runs I; each lights while it runs. You can play a scene's triggers and CV
-  from the grid without opening Rune.
+  from the grid without opening Teletype.
 - A scene that **uses `G.` ops** (every bundled scene; see above): the
   scene draws and reads the grid itself (`G.LED`, `G.BTN`, `G.FDR`, ...), in a
   16 × 16 space at the grid's top-left, and takes the grid when it loads. Grid
   presses run scripts whether or not the metro (F3) is running.
 
-**Rune's links, at a glance.** Rune is not wired to anything until you
+**Teletype's links, at a glance.** Teletype is not wired to anything until you
 choose it, and its screen says where it stands:
 
-- **Notes.** Rune's four TR outputs play notes at the pitch of the matching
+- **Notes.** Teletype's four TR outputs play notes at the pitch of the matching
   CV (`N 60` = middle C). The **Plays** row (first in its menu) picks the
   instrument they go to over the note bus; the instrument's own settings are
   listed right below it. On *Own sound* (the start) the built-in voice plays;
@@ -776,16 +776,16 @@ choose it, and its screen says where it stands:
   side panel both show `TR plays: ...`.
 - **CV and TR as modulation.** Each output can also drive any app's mod input
   (the `CV 1 App` / `CV 1 Input` rows).
-- **Grid.** The line `Grid: ...` on Rune's screens says whether it holds
+- **Grid.** The line `Grid: ...` on Teletype's screens says whether it holds
   the grid (`not on it. Grid app > SELECT` means open Grid and press SELECT
-  until the title says `plays: Rune`), whether the keys are the script
+  until the title says `plays: Teletype`), whether the keys are the script
   buttons (`keys 1-8 = S1-S8, 10 M, 11 I`) or the scene draws it (`G ops`).
 
-If the grid stays dark: check the title says `plays: Rune`, and read the
-line under the grid. Press F3 in Rune if the scene needs the metro.
+If the grid stays dark: check the title says `plays: Teletype`, and read the
+line under the grid. Press F3 in Teletype if the scene needs the metro.
 
-**Sedge on the grid** uses Ansible's layout (16 × 8): the keys are the steps of
-the current track and parameter. Switch the grid to Sedge in the Grid app.
+**Kria on the grid** uses Ansible's layout (16 × 8): the keys are the steps of
+the current track and parameter. Switch the grid to Kria in the Grid app.
 
 **Adding your own app to the list:** put `grid_client = "Name"` in its
 manifest and `register` it with the grid when it is built (see

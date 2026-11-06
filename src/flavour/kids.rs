@@ -41,7 +41,7 @@ pub const APPS: &[&str] = &["mouth_drums", "tinkertone", "chordsmith", "theremin
 
 
 /// Mouth Drums: a sunny yellow room with a purple television, pink and blue lamps.
-/// `bevel` carries the app's scene code for the kids body (21 Mouth Drums, 22 Hearth, 23 Chordsmith, 24 Theremin).
+/// `bevel` carries the app's scene code for the kids body (21 Mouth Drums, 22 Tinkertone, 23 Chordsmith, 24 Theremin).
 pub static MOUTH_DRUMS: FlavourDef = FlavourDef {
     bg: 0xFFD23F, ink: 0x3A1D5C, dim: 0x5A3A80, panel: 0xFFFFFF, panel_hi: 0xFFF6DD, panel_ink: 0x3A1D5C, panel_dim: 0x5A3A80,
     edge: 0x3A1D5C, accent: 0xB4125E, accent2: 0x1E6FD0, signal: 0x1FA86A, well: 0x3A1D5C, trace: 0xFFE066, material: 0x5A2F8A, chrome: 0xFFC420,
@@ -55,8 +55,8 @@ pub static CHORDSMITH: FlavourDef = FlavourDef {
     bevel: 23, ..BASE
 };
 
-/// Hearth (Tinkertone): a toy piano in warm wood with pastel keys.
-pub static HEARTH: FlavourDef = FlavourDef {
+/// Tinkertone (Tinkertone): a toy piano in warm wood with pastel keys.
+pub static TINKERTONE: FlavourDef = FlavourDef {
     bg: 0xF6E3C4, ink: 0x3B2314, dim: 0x6B4A33, panel: 0xFFF3DC, panel_hi: 0xFFFFFF, panel_ink: 0x3B2314, panel_dim: 0x6B4A33,
     edge: 0x8A4B2A, accent: 0xB3261E, accent2: 0x1F7A8C, signal: 0x2E9E5A, well: 0x3B2314, trace: 0xFFE08A, material: 0x8A4B2A, chrome: 0xEBCFA0,
     bevel: 22, ..BASE
@@ -76,7 +76,7 @@ pub static TABLE: FamilyTable = FamilyTable {
     base: &BASE,
     entries: &[
         Entry { id: "mouth_drums", name: "Mouth Drums", def: &MOUTH_DRUMS },
-        Entry { id: "tinkertone", name: "Hearth", def: &HEARTH },
+        Entry { id: "tinkertone", name: "Tinkertone", def: &TINKERTONE },
         Entry { id: "chordsmith", name: "Chordsmith", def: &CHORDSMITH },
         Entry { id: "theremin", name: "Theremin", def: &THEREMIN },
     ],

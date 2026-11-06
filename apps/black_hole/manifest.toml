@@ -1,14 +1,14 @@
 id = "black_hole"
-name = "Sinkhole"
+name = "Umbra"
 category = "effect"
 description = "A 24-algorithm glitch and texture multi-effect."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/black_hole.svg"
-audio_outputs = ["Sinkhole"]
+audio_outputs = ["Umbra"]
 audio_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Sinkhole Level",
-    "Sinkhole: Dry/Wet",
-    "Sinkhole: Level",
+    "Mixer: Umbra Level",
+    "Umbra: Dry/Wet",
+    "Umbra: Level",
 ]

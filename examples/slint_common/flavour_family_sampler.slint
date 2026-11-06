@@ -1,7 +1,7 @@
-// FAMILY 6: SAMPLER AND MPC-STYLE. Apps here (Rove screens): Sorter, Sample Hunter, Quarry. Chop has its own panel
+// FAMILY 6: SAMPLER AND MPC-STYLE. Apps here (Rove screens): Sorter, Sample Hunter, SoundFont. Chop has its own panel
 // (flavour_sampler_chop.slint). The family language: a dark rubber-and-plastic body, a recessed LCD with a green or
 // amber phosphor picture, stepped encoders under it, and rubber pads that light in the colour the app sends.
-// Each app takes a different layout (see `v` below): Quarry = LCD + strata card of encoders, Sorter = a wide map LCD
+// Each app takes a different layout (see `v` below): SoundFont = LCD + strata card of encoders, Sorter = a wide map LCD
 // over a row of drawer tabs, Sample Hunter = a take LCD over a 16-pad strip with a 2 x 2 encoder block.
 import { Flavour, RoveState } from "flavour.slint";
 import { FlavourBackdrop } from "flavour_backdrops.slint";
@@ -115,14 +115,14 @@ export component SamplerBody inherits Rectangle {
     callback menu-pressed();
     callback full-pressed();
     callback action-pressed();
-    // 1 Sorter, 2 Sample Hunter, otherwise Quarry (and any other sampler Rove screen).
+    // 1 Sorter, 2 Sample Hunter, otherwise SoundFont (and any other sampler Rove screen).
     property <int> v: root.s.kicker == "SAMPLE SORTER" ? 1 : root.s.kicker == "SAMPLE HUNTER" ? 2 : 0;
     property <length> pw: root.width - 32px;
     property <length> top: 46px;
     property <length> bottom: root.height - 8px - 28px - 8px;
 
     FlavourBackdrop { f: root.f; width: 100%; height: 100%; }
-    // Quarry: strata, a few warm stone layers behind everything.
+    // SoundFont: strata, a few warm stone layers behind everything.
     if root.v == 0 : Rectangle {
         for k in 7 : Rectangle { y: root.height - (k + 1) * 26px; height: 26px; width: 100%; background: root.f.material.with-alpha(0.10 + 0.03 * mod(k * 5, 4)); }
     }
@@ -139,7 +139,7 @@ export component SamplerBody inherits Rectangle {
             Text { text: root.s.level-text; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: center; overflow: elide; }
         }
 
-        // ---- Quarry: the LCD with the output scope, and a stone card of four encoders ----
+        // ---- SoundFont: the LCD with the output scope, and a stone card of four encoders ----
         if root.v == 0 : SmLcd {
             x: 0px; y: root.top - 8px; width: 470px; height: root.bottom - root.top + 8px; f: root.f; s: root.s;
             surface-touched(x, y, p) => { root.surface-touched(x, y, p); }

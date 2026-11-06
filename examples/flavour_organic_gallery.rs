@@ -186,7 +186,7 @@ fn sample(id: &str) -> Sample {
             let _ = write!(s.dim, "M {cx:.1} {:.1} L {cx:.1} {:.1} M {:.1} {cy:.1} L {:.1} {cy:.1} ", cy - sc, cy + sc, cx - sc, cx + sc);
         }
         "swarm" => {
-            s.ph = 180; s.kicker = "FLOCKING VOICES"; s.title = "Swarm \u{B7} Reed".into(); s.tl = "SCENE REED COLONY".into(); s.tr = "PLAYING".into();
+            s.ph = 180; s.kicker = "FLOCKING VOICES"; s.title = "Swarm \u{B7} Elements".into(); s.tl = "SCENE ELEMENTS COLONY".into(); s.tr = "PLAYING".into();
             s.labels = ["COHESION", "PITCH SPREAD", "TONE COLOR", "MUTATION"]; s.values = ["0.70", "0.20", "50%", "0.20"]; s.norms = [0.7, 0.2, 0.5, 0.2];
             let h = 180.0;
             let wave: Vec<(f32, f32)> = (0..120).map(|i| { let x = i as f32 * 760.0 / 119.0; (x, h / 2.0 + (i as f32 * 0.35).sin() * h * 0.1) }).collect();
@@ -222,7 +222,7 @@ fn sample(id: &str) -> Sample {
             let _ = write!(s.acc, "M 380 4 L 380 176 ");
         }
         "dream" => {
-            s.ph = 180; s.kicker = "DRIFTING INSTRUMENT"; s.title = "Dream \u{B7} Calm".into(); s.tl = "SCENE MORNING MIST".into(); s.tr = "PLAYING".into();
+            s.ph = 180; s.kicker = "DRIFTING INSTRUMENT"; s.title = "Dream \u{B7} Calm".into(); s.tl = "SCENE MORNING VEILS".into(); s.tr = "PLAYING".into();
             s.labels = ["DRIFT", "SOFTNESS", "TONE COLOR", "MOTION RATE"]; s.values = ["0.30", "0.55", "50%", "0.20"]; s.norms = [0.3, 0.55, 0.5, 0.2];
             let w: Vec<(f32, f32)> = (0..200).map(|i| { let x = i as f32 * 760.0 / 199.0; let t = i as f32 * 0.07; (x, 90.0 - (t.sin() * 0.5 + (t * 2.3).sin() * 0.25) * 70.0) }).collect();
             line(&mut s.trace, &w);

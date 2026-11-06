@@ -1,4 +1,4 @@
-//! The sketchbook for modular part B (Shale, Fork, Ravine, Lake, Owl, Trek, Ford, Terrace, Strait, Mote, Sinkhole):
+//! The sketchbook for modular part B (Kinks, Links, Blades, Blinds, Ears, Frames, Yarns, Shelves, Ripples, Beads, Umbra):
 //! every module on the real device chrome with a representative screen state, no audio, in seconds. The pictures are
 //! built by the same geometry functions the apps and the shell use (src/flavour/modular_b_geom.rs).
 //!
@@ -24,7 +24,7 @@ slint::slint! {
 
     export component Gallery inherits DeviceFrame {
         in property <Flavour> fl;
-        in property <string> name: "Oasis";
+        in property <string> name: "Plaits";
         in property <string> kicker;
         in property <string> ttl;
         in property <string> trace;
@@ -120,31 +120,31 @@ fn scene(id: &str) -> Sc {
     let tau = std::f32::consts::TAU;
     match id {
         "kinks" => Sc {
-            kicker: "UTILITIES", title: "Shale", kind: geom::K_SHAPES, tags: ("OUTPUT", "SCOPE"), foot: "hearing Inverted",
+            kicker: "UTILITIES", title: "Kinks", kind: geom::K_SHAPES, tags: ("OUTPUT", "SCOPE"), foot: "hearing Inverted",
             dials: vec![("MONITOR", "Inverted", "", 0.0), ("MONITOR", "Inverted", "", 0.0)],
             leds: [0.62, 0.31, 0.55, 0.74, 0.40, 0.22, 0.48].iter().map(|v| geom::pack(*v, 0.0, 0.0)).collect(), led_active: 0,
             level: 0.62, level_text: "-5.1 dB",
             trace: wave(240, |t| -((t * tau * 3.0).sin() * 0.7 + (t * tau * 7.0).sin() * 0.2)),
         },
         "links" => Sc {
-            kicker: "BUFFERED MULTIPLE", title: "Fork", kind: 0, tags: ("OUTPUT", "SCOPE"), foot: "hearing Mix",
+            kicker: "BUFFERED MULTIPLE", title: "Links", kind: 0, tags: ("OUTPUT", "SCOPE"), foot: "hearing Mix",
             dials: vec![("MONITOR", "Mix", "", 1.0), ("MONITOR", "Mix", "", 1.0)],
             leds: [0.74, 0.74, 0.74, 0.52, 0.52, 0.46].iter().map(|v| geom::pack(*v, 0.0, 0.0)).collect(), led_active: 5,
             level: 0.55, level_text: "-6.8 dB", trace: wave(240, |t| (t * tau * 4.0).sin() * 0.5),
         },
         "blades" => Sc {
-            kicker: "DUAL FILTER", title: "Ravine", kind: geom::K_DUAL, tags: ("OUTPUT", "SCOPE"), foot: "hearing Out 1",
+            kicker: "DUAL FILTER", title: "Blades", kind: geom::K_DUAL, tags: ("OUTPUT", "SCOPE"), foot: "hearing Out 1",
             dials: vec![("FREQUENCY 1", "379", "Hz", 0.45), ("FREQUENCY 2", "1.84", "kHz", 0.62), ("RESONANCE 1", "55%", "", 0.55), ("RESONANCE 2", "40%", "", 0.4)],
             leds: Vec::new(), led_active: 0, level: 0.6, level_text: "-7.0 dB", trace: wave(240, |t| (t * tau * 5.0).sin() * 0.4),
         },
         "blinds" => Sc {
-            kicker: "QUAD POLARIZER", title: "Lake", kind: 0, tags: ("OUTPUT", "SCOPE"), foot: "hearing Out 4",
+            kicker: "QUAD POLARIZER", title: "Blinds", kind: 0, tags: ("OUTPUT", "SCOPE"), foot: "hearing Out 4",
             dials: vec![("GAIN 1", "+82%", "", 0.91), ("GAIN 2", "+10%", "", 0.55), ("GAIN 3", "-36%", "", 0.32), ("GAIN 4", "-90%", "", 0.05)],
             leds: vec![geom::pack(0.8, 0.91, 0.0), geom::pack(0.15, 0.55, 0.0), geom::pack(0.35, 0.32, 0.0), geom::pack(0.7, 0.05, 0.0)], led_active: 3,
             level: 0.5, level_text: "-9.0 dB", trace: wave(240, |t| (t * tau * 2.0).sin() * 0.3),
         },
         "ears" => Sc {
-            kicker: "CONTACT MIC", title: "Owl", kind: geom::K_EAR, tags: ("OUTPUT", "SCOPE"), foot: "hearing Audio",
+            kicker: "CONTACT MIC", title: "Ears", kind: geom::K_EAR, tags: ("OUTPUT", "SCOPE"), foot: "hearing Audio",
             dials: vec![("GAIN", "+20", "dB", 0.5), ("FOLLOWER", "Medium", "", 0.5), ("GATE SENSITIVITY", "Medium", "", 0.5), ("MONITOR", "Audio", "", 0.0)],
             leds: vec![geom::pack(0.7, 0.55, 1.0)], led_active: 0, level: 0.7, level_text: "-4.0 dB",
             trace: wave(240, |t| (t * tau * 14.0).sin() * (0.25 + 0.7 * (t * tau * 2.0).sin().abs().powf(2.0))),
@@ -167,12 +167,12 @@ fn scene(id: &str) -> Sc {
             level: 0.4, level_text: "-12.0 dB", trace: wave(240, |t| (t * tau * 6.0).sin() * 0.3),
         },
         "shelves" => Sc {
-            kicker: "EQUALIZER", title: "Terrace", kind: geom::K_EQ, tags: ("OUTPUT", "SCOPE"), foot: "hearing Out",
+            kicker: "EQUALIZER", title: "Shelves", kind: geom::K_EQ, tags: ("OUTPUT", "SCOPE"), foot: "hearing Out",
             dials: vec![("LOW FREQ", "112", "Hz", 0.2), ("LOW GAIN", "+7.0", "dB", 0.73), ("P1 FREQ", "448", "Hz", 0.42), ("P1 GAIN", "-9.0", "dB", 0.2)],
             leds: Vec::new(), led_active: 0, level: 0.6, level_text: "-7.5 dB", trace: wave(240, |t| (t * tau * 5.0).sin() * 0.4),
         },
         "ripples" => Sc {
-            kicker: "FOUR-POLE FILTER", title: "Strait", kind: geom::K_RIPPLE, tags: ("OUTPUT", "SCOPE"), foot: "hearing LP4",
+            kicker: "FOUR-POLE FILTER", title: "Ripples", kind: geom::K_RIPPLE, tags: ("OUTPUT", "SCOPE"), foot: "hearing LP4",
             dials: vec![("FREQUENCY", "1.12", "kHz", 0.55), ("RESONANCE", "72%", "", 0.72), ("FM AMOUNT", "+0%", "", 0.5), ("GAIN", "50%", "", 0.5)],
             leds: vec![geom::pack(0.3, 0.0, 0.0), geom::pack(0.2, 0.0, 0.0), geom::pack(0.5, 0.0, 0.0), geom::pack(0.8, 0.0, 0.0)], led_active: 3,
             level: 0.62, level_text: "-6.0 dB", trace: wave(240, |t| (t * tau * 3.0).sin() * 0.6),

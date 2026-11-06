@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
-  <!-- Gust (sequencer). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <!-- Marbles (sequencer). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
   <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M5.6 44.4 V23 A18.4 18.4 0 0 1 42.4 23 V44.4 Z"/>
     <path d="M9.5 23 H29 C35.5 23 35.5 13.5 29 13.5 C26 13.5 24.5 15.5 24.5 17.5"/>

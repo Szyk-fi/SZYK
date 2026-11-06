@@ -27,7 +27,7 @@ slint::slint! {
         in property <Flavour> fl;
         in property <string> trace;
         in property <string> fill;
-        in property <string> name: "Oasis";
+        in property <string> name: "Plaits";
         in property <string> kicker: "MACRO OSCILLATOR \u{B7} BANK 2";
         in property <string> engine: "Virtual Analog";
         in property <int> pick: 0;
@@ -86,7 +86,7 @@ slint::slint! {
         if root.which == 1 : NiMixerBoard {
             width: root.display-width; height: root.body-height;
             f: root.fl;
-            names: ["Oasis", "Dexed", "Pulsar", "Chop", "Voltage", "Hail", "Looper", "Heath"];
+            names: ["Plaits", "Dexed", "Pulsar", "Chop", "Voltage", "Clouds", "Looper", "June-60"];
             faders: [0.667, 0.58, 0.72, 0.45, 0.667, 0.3, 0.5, 0.667];
             lives: [0.72, 0.4, 0.9, 0.15, 0.0, 0.55, 0.3, 0.82];
             dbs: ["-1.2 dB", "-4.0 dB", "0.0 dB", "-8.5 dB", "-inf", "-9.9 dB", "-6.0 dB", "-1.2 dB"];

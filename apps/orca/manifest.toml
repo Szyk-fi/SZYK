@@ -1,25 +1,25 @@
 id = "orca"
-name = "Lichen"
+name = "Orca"
 category = "sequencer"
 description = "A livecoding grid sequencer: letters are operators that read their neighbours and play notes. Edit by pad. Built on the open-source language and engine by Hundredrabbits (MIT)."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/orca.svg"
-audio_outputs = ["Lichen"]
-note_outputs = ["Lichen"]
+audio_outputs = ["Orca"]
+note_outputs = ["Orca"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Lichen Level",
-    "Lichen: Release",
-    "Lichen: Level",
+    "Mixer: Orca Level",
+    "Orca: Release",
+    "Orca: Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Lichen: V/Oct Out",
-    "Lichen: Gate Out",
-    "Lichen: Trig Out",
+    "Orca: V/Oct Out",
+    "Orca: Gate Out",
+    "Orca: Trig Out",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Lichen: Gate Out" = "gate"
-"Lichen: Trig Out" = "trig"
+"Orca: Gate Out" = "gate"
+"Orca: Trig Out" = "trig"

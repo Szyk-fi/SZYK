@@ -18,8 +18,8 @@ export component ModularBody inherits Rectangle {
     callback menu-pressed();
     callback full-pressed();
     callback action-pressed();
-    // Part A (Cove ... Ebb) draws itself and falls back to the generic body for any module it does not know.
-    // Part B (Shale ... Sinkhole) carries its variant code (41 to 51) in `bevel`; every other look has a small bevel.
+    // Part A (Rings ... Shades) draws itself and falls back to the generic body for any module it does not know.
+    // Part B (Kinks ... Umbra) carries its variant code (41 to 51) in `bevel`; every other look has a small bevel.
     if root.f.bevel < 40px : ModularABody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }

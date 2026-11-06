@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
-  <!-- Tier (utility). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <!-- Stages (utility). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
   <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M24 3.6 L41.8 13.8 L41.8 34.2 L24 44.4 L6.2 34.2 L6.2 13.8 Z"/>
     <path d="M20.7 13.5 H27.3 A2.7 2.7 0 0 1 30 16.2 V16.2 A2.7 2.7 0 0 1 27.3 18.9 H20.7 A2.7 2.7 0 0 1 18 16.2 V16.2 A2.7 2.7 0 0 1 20.7 13.5 Z" fill="currentColor" stroke="none"/>

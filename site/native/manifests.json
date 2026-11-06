@@ -13,14 +13,14 @@
  },
  {
   "id": "turing_machine",
-  "name": "Oxbow",
+  "name": "Turing Machine",
   "audio": [],
   "notes": [
-   "Oxbow"
+   "Turing Machine"
   ],
   "notesIn": false,
   "mods": [
-   "Oxbow: Locks CV"
+   "Turing Machine: Locks CV"
   ]
  },
  {
@@ -449,14 +449,14 @@
  },
  {
   "id": "black_hole",
-  "name": "Sinkhole",
+  "name": "Umbra",
   "audio": [
-   "Sinkhole"
+   "Umbra"
   ],
   "notes": [],
   "notesIn": false,
   "mods": [
-   "Mixer: Sinkhole Level"
+   "Mixer: Umbra Level"
   ]
  },
  {
@@ -526,26 +526,26 @@
  },
  {
   "id": "teletype",
-  "name": "Rune",
+  "name": "Teletype",
   "audio": [
-   "Rune"
+   "Teletype"
   ],
   "notes": [
-   "Rune"
+   "Teletype"
   ],
   "notesIn": false,
   "mods": [
-   "Mixer: Rune Level",
-   "Rune: Trig 1",
-   "Rune: Trig 2",
-   "Rune: Trig 3",
-   "Rune: Trig 4",
-   "Rune: Trig 5",
-   "Rune: Trig 6",
-   "Rune: Trig 7",
-   "Rune: Trig 8",
-   "Rune: IN",
-   "Rune: PARAM"
+   "Mixer: Teletype Level",
+   "Teletype: Trig 1",
+   "Teletype: Trig 2",
+   "Teletype: Trig 3",
+   "Teletype: Trig 4",
+   "Teletype: Trig 5",
+   "Teletype: Trig 6",
+   "Teletype: Trig 7",
+   "Teletype: Trig 8",
+   "Teletype: IN",
+   "Teletype: PARAM"
   ]
  },
  {

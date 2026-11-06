@@ -1,8 +1,8 @@
 {
   "name": "Nebula Pad",
-  "voice": "Heath",
+  "voice": "June-60",
   "effects": [
-    "Hail"
+    "Clouds"
   ],
   "movers": [
     {
@@ -14,7 +14,7 @@
       "lane": 4,
       "shape": "Sine",
       "clock": "/8",
-      "target": "Heath: Cutoff",
+      "target": "June-60: Cutoff",
       "depth": 0.3
     }
   ]

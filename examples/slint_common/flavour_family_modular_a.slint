@@ -1,4 +1,4 @@
-// FAMILY 2: MODULAR, PART A. Cove, Hail, Shear, Spate, Eddy, Tier, Ridge, Gust, Sluice, Mist, Ebb.
+// FAMILY 2: MODULAR, PART A. Rings, Clouds, Warps, Tides, Tides 1, Stages, Peaks, Marbles, Streams, Veils, Shades.
 //
 // One eurorack panel world, eleven different modules. Each module's body lives in its own file
 // (flavour_modular_a_<module>.slint: its own layout, material and control language); they share only the
@@ -32,7 +32,7 @@ export component ModularABody inherits Rectangle {
     callback menu-pressed();
     callback full-pressed();
     callback action-pressed();
-    // The kicker line each module already sends picks its body (Eddy sends the shared "MUTABLE INSTRUMENTS").
+    // The kicker line each module already sends picks its body (Tides 1 sends the shared "MUTABLE INSTRUMENTS").
     property <int> which:
         root.s.kicker == "RESONATOR" ? 1 :
         root.s.kicker == "GRANULAR PROCESSOR" ? 2 :

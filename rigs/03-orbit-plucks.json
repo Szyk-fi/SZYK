@@ -1,8 +1,8 @@
 {
   "name": "Orbit Plucks",
-  "voice": "Oasis",
+  "voice": "Plaits",
   "effects": [
-    "Mote"
+    "Beads"
   ],
   "movers": [
     {
@@ -14,7 +14,7 @@
       "lane": 2,
       "shape": "Smooth Random",
       "clock": "x1",
-      "target": "Oasis: Timbre",
+      "target": "Plaits: Timbre",
       "depth": 0.35
     }
   ]

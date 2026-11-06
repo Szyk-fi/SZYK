@@ -1,31 +1,31 @@
 id = "braids"
-name = "Ore"
+name = "Braids"
 category = "instrument"
 description = "A macro oscillator with 47 models, from saws to physical models. Built on open-source firmware by Emilie Gillet."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/braids.svg"
-audio_outputs = ["Ore"]
+audio_outputs = ["Braids"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Ore Level",
-    "Ore: Shape",
-    "Ore: Timbre",
-    "Ore: Color",
-    "Ore: FM",
-    "Ore: Attack",
-    "Ore: Decay",
-    "Ore: Env > Timbre",
-    "Ore: Env > Color",
-    "Ore: Env > Pitch",
-    "Ore: Env > VCA",
-    "Ore: Bits",
-    "Ore: Sample rate",
-    "Ore: V/Oct",
-    "Ore: Trig",
-    "Ore: Level",
+    "Mixer: Braids Level",
+    "Braids: Shape",
+    "Braids: Timbre",
+    "Braids: Color",
+    "Braids: FM",
+    "Braids: Attack",
+    "Braids: Decay",
+    "Braids: Env > Timbre",
+    "Braids: Env > Color",
+    "Braids: Env > Pitch",
+    "Braids: Env > VCA",
+    "Braids: Bits",
+    "Braids: Sample rate",
+    "Braids: V/Oct",
+    "Braids: Trig",
+    "Braids: Level",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Ore: Trig" = "trig"
+"Braids: Trig" = "trig"

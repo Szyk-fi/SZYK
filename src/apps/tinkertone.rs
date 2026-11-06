@@ -81,7 +81,7 @@ use std::f32::consts::TAU;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-const APP_NAME: &str = "Hearth";
+const APP_NAME: &str = "Tinkertone";
 
 // Own palette (house rule: every app picks its own colours).
 const BG: Rgb565 = Rgb565::new(4, 7, 3);
@@ -1426,7 +1426,7 @@ impl TinkertoneApp {
             let _ = std::fs::create_dir_all(dir);
         }
         if let Err(e) = std::fs::write(&path, serde_json::to_string_pretty(&doc).unwrap_or_default()) {
-            eprintln!("Hearth: couldn't save the bass line: {e}");
+            eprintln!("Tinkertone: couldn't save the bass line: {e}");
         }
     }
 
@@ -1434,7 +1434,7 @@ impl TinkertoneApp {
         let Some(path) = &self.line_path else { return };
         let Ok(text) = std::fs::read_to_string(path) else { return };
         let Ok(doc) = serde_json::from_str::<serde_json::Value>(&text) else {
-            eprintln!("Hearth: {} isn't a bass line; ignoring it", path.display());
+            eprintln!("Tinkertone: {} isn't a bass line; ignoring it", path.display());
             return;
         };
         let s = &self.shared;
@@ -2351,7 +2351,7 @@ mod tests {
         // V/Oct 0.2 is an octave up at the start of the note.
         let (mut a, bus) = mk();
         let mut p = a.audio_processor().unwrap();
-        bus.cv_write("Hearth: V/Oct", 0.2);
+        bus.cv_write("Tinkertone: V/Oct", 0.2);
         a.tick(&pads(&[0]));
         render(&mut p, 10);
         let up = crossings(&render(&mut p, 20)) as f32 / base_z as f32;
@@ -2359,7 +2359,7 @@ mod tests {
         // Level 0 closes it.
         let (mut a, bus) = mk();
         let mut p = a.audio_processor().unwrap();
-        bus.cv_write("Hearth: Level", 0.0);
+        bus.cv_write("Tinkertone: Level", 0.0);
         a.tick(&pads(&[0]));
         render(&mut p, 10);
         assert!(rms(&render(&mut p, 20)) < base_rms * 0.02);
@@ -2367,10 +2367,10 @@ mod tests {
         let (mut a, bus) = mk();
         let mut p = a.audio_processor().unwrap();
         assert!(rms(&render(&mut p, 10)) < 1e-4);
-        bus.cv_write("Hearth: Trig", 1.0);
+        bus.cv_write("Tinkertone: Trig", 1.0);
         render(&mut p, 10);
         assert!(rms(&render(&mut p, 20)) > 0.01, "a gate plays a key");
-        bus.cv_write("Hearth: Trig", 0.0);
+        bus.cv_write("Tinkertone: Trig", 0.0);
         render(&mut p, 200);
         assert!(rms(&render(&mut p, 10)) < 1e-3, "and falling ends it");
     }

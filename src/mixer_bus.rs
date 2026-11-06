@@ -110,7 +110,7 @@ mod tests {
     fn fresh_channel_defaults_to_unity() {
         let modbus = ModBus::new();
         let bus = MixerBus::new();
-        let (level, ext_level) = bus.register("Oasis", &modbus);
+        let (level, ext_level) = bus.register("Plaits", &modbus);
         assert_eq!(level.get(), 1.0);
         assert_eq!(ext_level.get(), 0.0); // modulation input starts neutral, additive
     }
@@ -123,10 +123,10 @@ mod tests {
     fn names_and_level_reflect_registration_order_and_share_the_handle() {
         let modbus = ModBus::new();
         let bus = MixerBus::new();
-        let (plaits_level, _) = bus.register("Oasis", &modbus);
+        let (plaits_level, _) = bus.register("Plaits", &modbus);
         let (_seq_level, _) = bus.register("Sequencer", &modbus);
 
-        assert_eq!(bus.names(), vec!["Oasis", "Sequencer"]);
+        assert_eq!(bus.names(), vec!["Plaits", "Sequencer"]);
         assert_eq!(bus.len(), 2);
 
         let fetched = bus.level(0).expect("channel 0 should exist");

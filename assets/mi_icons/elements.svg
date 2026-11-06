@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
-  <!-- Reed (instrument). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <!-- Elements (instrument). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
   <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="24" cy="24" r="20.4"/>
     <path d="M24 11 C33 17 33 27 24 35 C15 27 15 17 24 11 Z"/>

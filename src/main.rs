@@ -170,7 +170,7 @@ pub(crate) fn run_inference(block: &mut [f32]) {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Saves written before the module apps were renamed (docs/MI_RENAME.md) are moved to the new names, once.
+    // Saves written while the apps carried interim names (2026-11-05, docs/MI_RENAME.md) are moved back to the original names, once.
     patch::legacy_names::migrate_default();
     let cutoff = Arc::new(AtomicF32::new(1000.0));
     // Global knob sensitivity -- a Settings menu item now, not a code

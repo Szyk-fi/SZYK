@@ -36,7 +36,7 @@ use std::sync::{
     Arc, Mutex,
 };
 
-const APP_NAME: &str = "Quarry";
+const APP_NAME: &str = "SoundFont";
 
 /// Where banks live, anchored at the crate root like `samples/` and
 /// `dx7_presets/`.
@@ -945,7 +945,7 @@ mod tests {
         let dir = dir_with_fonts(&[("a.sf2", 1)]);
         let modbus = Arc::new(ModBus::new());
         let a = SoundFontApp::with_dir(&dir, Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
-        for name in ["Quarry: V/Oct", "Quarry: Trig", "Quarry: Level", "Quarry: Bend", "Quarry: Pan", "Mixer: Quarry Level"] {
+        for name in ["SoundFont: V/Oct", "SoundFont: Trig", "SoundFont: Level", "SoundFont: Bend", "SoundFont: Pan", "Mixer: SoundFont Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
         assert!(a.play_column().is_some());
@@ -971,14 +971,14 @@ mod tests {
         assert!(base_rms > 0.02 && (base_hz - 440.0).abs() < 8.0, "{base_rms} {base_hz}");
         let (mut a, bus) = mk();
         let mut p = a.audio_processor().unwrap();
-        bus.cv_write("Quarry: Level", 0.0);
+        bus.cv_write("SoundFont: Level", 0.0);
         a.tick(&key(true));
         render(&mut p, 10);
         let shut = rms(&render(&mut p, 20));
         assert!(shut < base_rms * 0.05, "Level 0 closes it: {shut} vs {base_rms}");
         let (mut a, bus) = mk();
         let mut p = a.audio_processor().unwrap();
-        bus.cv_write("Quarry: V/Oct", 0.2);
+        bus.cv_write("SoundFont: V/Oct", 0.2);
         a.tick(&key(true));
         render(&mut p, 4);
         let up = hz(&render(&mut p, 40));
@@ -987,13 +987,13 @@ mod tests {
         let (mut a, bus) = mk();
         let mut p = a.audio_processor().unwrap();
         assert!(rms(&render(&mut p, 5)) < 1e-6);
-        bus.cv_write("Quarry: Trig", 1.0);
+        bus.cv_write("SoundFont: Trig", 1.0);
         render(&mut p, 4);
         let held = render(&mut p, 40);
         assert!(rms(&held) > 0.02, "a gate sounds ({})", rms(&held));
         let want = 440.0 * 2f32.powf((60.0 - 69.0) / 12.0);
         assert!((hz(&held) - want).abs() < 8.0, "the last key, middle C: {} vs {want}", hz(&held));
-        bus.cv_write("Quarry: Trig", 0.0);
+        bus.cv_write("SoundFont: Trig", 0.0);
         render(&mut p, 80);
         assert!(rms(&render(&mut p, 10)) < 0.01, "and falling ends it");
     }

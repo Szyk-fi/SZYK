@@ -43,7 +43,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub const IDS: [&str; 9] = ["veils", "blinds", "shades", "kinks", "links", "ripples", "shelves", "blades", "ears"];
-const NAMES: [&str; 9] = ["Mist", "Lake", "Ebb", "Shale", "Fork", "Strait", "Terrace", "Ravine", "Owl"];
+const NAMES: [&str; 9] = ["Veils", "Blinds", "Shades", "Kinks", "Links", "Ripples", "Shelves", "Blades", "Ears"];
 const KICKERS: [&str; 9] = ["QUAD VCA", "QUAD POLARIZER", "ATTENUVERTER MIXER", "UTILITIES", "BUFFERED MULTIPLE", "FOUR-POLE FILTER", "EQUALIZER", "DUAL FILTER", "CONTACT MIC"];
 
 const MAXC: usize = 20; // controls
@@ -1021,7 +1021,7 @@ mod flavour_b {
         }
     }
 
-    /// Output peaks (and, for Lake and Owl, more) packed into the selector colours; the lit one is the monitored output.
+    /// Output peaks (and, for Blinds and Ears, more) packed into the selector colours; the lit one is the monitored output.
     pub fn selector(k: usize, c: &Controls, peaks: &[AtomicF32]) -> (Vec<u32>, i32) {
         let pk = |i: usize| peaks.get(i).map_or(0.0, |p| p.get().clamp(0.0, 1.0));
         let n = |i: usize| ((c.get(i) + 1.0) * 0.5).clamp(0.0, 1.0);
@@ -1512,7 +1512,7 @@ mod tests {
             // The channel level multiplies for the whole family.
             assert_eq!(m.port_kinds.get(&format!("Mixer: {} Level", NAMES[k])).map(String::as_str), Some("scale"), "{}", NAMES[k]);
         }
-        assert_eq!(seen, 11, "Mist 4 + Lake 4 + Ebb 3 gains");
+        assert_eq!(seen, 11, "Veils 4 + Blinds 4 + Shades 3 gains");
     }
 
     #[test]

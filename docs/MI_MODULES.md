@@ -1,6 +1,6 @@
 # Mutable Instruments modules in the simulator
 
-> **Names.** In the product these apps are called Oasis, Ore, Reed, Cove, Hail, Mote, Shear, Gust, Sluice, Tier, Ridge, Spate, Eddy, Trek, Ford, Mist, Lake, Ebb, Shale, Fork, Strait, Terrace, Ravine and Owl, with their own icons (`docs/MI_RENAME.md` has the table, the checks and the attribution rule). This page names the upstream modules because it says where each port comes from; ids (`plaits`, `clouds`, ...) are unchanged.
+> **Names.** Since 2026-11-06 the apps carry the module names again (Plaits, Braids, Elements, Rings, Clouds, Beads, Warps, Marbles, Streams, Stages, Peaks, Tides, Tides 1, Frames, Yarns, Veils, Blinds, Shades, Kinks, Links, Ripples, Shelves, Blades and Ears: the owner reverted the 2026-11-05 renames, `docs/MI_RENAME.md`). Their icons stay the project's own drawings. The firmware credit to Emilie Gillet is in every app description and in Settings > About > Licences. This page names the upstream modules because it says where each port comes from; ids (`plaits`, `clouds`, ...) never changed.
 
 Every Mutable Instruments Eurorack module that has a directory under `vendor/eurorack` (the repository
 github.com/pichenettes/eurorack) is listed here with what it is, the licence of its source, whether it is

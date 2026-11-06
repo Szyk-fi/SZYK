@@ -241,8 +241,8 @@ struct Params {
 
 impl Params {
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Vale", modbus);
-        let jacks = crate::modbus::ModuleJacks::register(modbus, "Vale", crate::modbus::jack::ALL);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Starlab", modbus);
+        let jacks = crate::modbus::ModuleJacks::register(modbus, "Starlab", crate::modbus::jack::ALL);
         Self {
             source: AtomicUsize::new(crate::audio_bus::NO_SOURCE),
             texture: AtomicU32::new(1), // Dense
@@ -278,7 +278,7 @@ impl Params {
             lfo_phase: AtomicF32::new(0.0),
             lfo_value: AtomicF32::new(0.0),
             tank_energy: AtomicF32::new(0.0),
-            bus_out: audio_bus.register("Vale"),
+            bus_out: audio_bus.register("Starlab"),
             mix_level,
             ext_mix_level,
             jacks,
@@ -969,7 +969,7 @@ impl App for StarlabApp {
             curve_hi: [self.params.lfo_phase.get(), self.params.lfo_value.get()],
             extras: vec![vec![self.params.tank_energy.get().clamp(0.0, 1.0)]],
             kicker: "REVERB \u{B7} TANK".into(),
-            title: format!("Vale \u{B7} {}", TEXTURE_NAMES[texture]),
+            title: format!("Starlab \u{B7} {}", TEXTURE_NAMES[texture]),
             layer: col.layer,
             tag_left: if self.params.karplus_mode.load(Ordering::Relaxed) { "KARPLUS".into() } else { "TANK".into() },
             tag_right: if self.params.infinite.load(Ordering::Relaxed) { "INFINITE".into() } else { format!("ENERGY {:.0}%", self.params.tank_energy.get().clamp(0.0, 1.0) * 100.0) },
@@ -1030,7 +1030,7 @@ impl App for StarlabApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, STARLAB_TITLE);
-        Text::new("Vale", Point::new(16, 26), title).draw(fb).ok();
+        Text::new("Starlab", Point::new(16, 26), title).draw(fb).ok();
         let dim = MonoTextStyle::new(&SPLEEN_6X12, STARLAB_DIM);
         let rows = self.visible_rows();
         let display_rows: Vec<(String, String)> = rows
@@ -1664,7 +1664,7 @@ mod tests {
             let mut out = Vec::new();
             for i in 0..40 {
                 if i == 2 {
-                    bus.cv_write("Vale: Trig", 0.0); // a pulse, so the string rings instead of being bowed with noise
+                    bus.cv_write("Starlab: Trig", 0.0); // a pulse, so the string rings instead of being bowed with noise
                 }
                 p.process(&mut buf, 2, 48000.0);
                 out.extend(buf.iter().step_by(2).copied());
@@ -1680,15 +1680,15 @@ mod tests {
         };
         let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
         let (mut a, bus) = mk();
-        let base = run(&mut a, &bus, &[("Vale: Trig", 1.0)]);
+        let base = run(&mut a, &bus, &[("Starlab: Trig", 1.0)]);
         assert!(rms(&base) > 0.005, "a trig plucks the string: {}", rms(&base));
         let base_p = period(&base);
         let (mut a, bus) = mk();
-        let up = run(&mut a, &bus, &[("Vale: Trig", 1.0), ("Vale: V/Oct", 0.2)]);
+        let up = run(&mut a, &bus, &[("Starlab: Trig", 1.0), ("Starlab: V/Oct", 0.2)]);
         let r = base_p as f32 / period(&up) as f32;
         assert!(r > 1.8 && r < 2.2, "V/Oct 0.2 is an octave up: {base_p} -> {}", period(&up));
         let (mut a, bus) = mk();
-        let shut = run(&mut a, &bus, &[("Vale: Trig", 1.0), ("Vale: Level", 0.0)]);
+        let shut = run(&mut a, &bus, &[("Starlab: Trig", 1.0), ("Starlab: Level", 0.0)]);
         assert!(rms(&shut[2000..]) < rms(&base[2000..]) * 0.02, "Level 0 closes the output");
     }
 

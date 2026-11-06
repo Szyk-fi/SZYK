@@ -183,17 +183,17 @@ impl ProphetApp {
         import: &Path,
         save: &Path,
     ) -> Self {
-        let (level, external) = mixer.register("Butte", &mods);
-        let jacks = crate::modbus::ModuleJacks::register(&mods, "Butte", crate::modbus::jack::ALL);
+        let (level, external) = mixer.register("Rev2", &mods);
+        let jacks = crate::modbus::ModuleJacks::register(&mods, "Rev2", crate::modbus::jack::ALL);
         let mods = (0..2)
             .flat_map(|l| {
                 MOD_NAMES
                     .iter()
-                    .map(move |n| format!("Butte: {} {n}", if l == 0 { "A" } else { "B" }))
+                    .map(move |n| format!("Rev2: {} {n}", if l == 0 { "A" } else { "B" }))
             })
             .map(|n| mods.register(n))
             .collect();
-        let output = bus.register("Butte");
+        let output = bus.register("Rev2");
         output.lock().unwrap().reserve(8192);
         let state = State::default();
         let shared = Arc::new(Shared {

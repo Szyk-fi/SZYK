@@ -39,7 +39,7 @@ pub const BASE: FlavourDef = FlavourDef {
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
 pub const APPS: &[&str] = &["rings", "clouds", "warps", "tides", "tides1", "stages", "peaks", "marbles", "streams", "veils", "shades", "kinks", "links", "blades", "blinds", "ears", "frames", "yarns", "shelves", "ripples", "beads", "black_hole"];
 
-// Part A (Cove, Hail, Shear, Spate, Eddy, Tier, Ridge, Gust, Sluice, Mist, Ebb): modular_a_defs.rs.
+// Part A (Rings, Clouds, Warps, Tides, Tides 1, Stages, Peaks, Marbles, Streams, Veils, Shades): modular_a_defs.rs.
 include!("modular_a_defs.rs");
 
 pub static TABLE: FamilyTable = FamilyTable {
@@ -47,28 +47,28 @@ pub static TABLE: FamilyTable = FamilyTable {
     apps: APPS,
     base: &BASE,
     entries: &[
-        Entry { id: "rings", name: "Cove", def: &COVE },
-        Entry { id: "clouds", name: "Hail", def: &HAIL },
-        Entry { id: "warps", name: "Shear", def: &SHEAR },
-        Entry { id: "tides", name: "Spate", def: &SPATE },
-        Entry { id: "tides1", name: "Eddy", def: &EDDY },
-        Entry { id: "stages", name: "Tier", def: &TIER },
-        Entry { id: "peaks", name: "Ridge", def: &RIDGE },
-        Entry { id: "marbles", name: "Gust", def: &GUST },
-        Entry { id: "streams", name: "Sluice", def: &SLUICE },
-        Entry { id: "veils", name: "Mist", def: &MIST },
-        Entry { id: "shades", name: "Ebb", def: &EBB },
-        // Part B (Shale ... Sinkhole): the looks are in modular_b.rs.
-        Entry { id: "kinks", name: "Shale", def: &super::modular_b::KINKS },
-        Entry { id: "links", name: "Fork", def: &super::modular_b::LINKS },
-        Entry { id: "blades", name: "Ravine", def: &super::modular_b::BLADES },
-        Entry { id: "blinds", name: "Lake", def: &super::modular_b::BLINDS },
-        Entry { id: "ears", name: "Owl", def: &super::modular_b::EARS },
-        Entry { id: "frames", name: "Trek", def: &super::modular_b::FRAMES },
-        Entry { id: "yarns", name: "Ford", def: &super::modular_b::YARNS },
-        Entry { id: "shelves", name: "Terrace", def: &super::modular_b::SHELVES },
-        Entry { id: "ripples", name: "Strait", def: &super::modular_b::RIPPLES },
-        Entry { id: "beads", name: "Mote", def: &super::modular_b::BEADS },
-        Entry { id: "black_hole", name: "Sinkhole", def: &super::modular_b::BLACK_HOLE },
+        Entry { id: "rings", name: "Rings", def: &RINGS },
+        Entry { id: "clouds", name: "Clouds", def: &CLOUDS },
+        Entry { id: "warps", name: "Warps", def: &WARPS },
+        Entry { id: "tides", name: "Tides", def: &TIDES },
+        Entry { id: "tides1", name: "Tides 1", def: &TIDES_1 },
+        Entry { id: "stages", name: "Stages", def: &STAGES },
+        Entry { id: "peaks", name: "Peaks", def: &PEAKS },
+        Entry { id: "marbles", name: "Marbles", def: &MARBLES },
+        Entry { id: "streams", name: "Streams", def: &STREAMS },
+        Entry { id: "veils", name: "Veils", def: &VEILS },
+        Entry { id: "shades", name: "Shades", def: &SHADES },
+        // Part B (Kinks ... Umbra): the looks are in modular_b.rs.
+        Entry { id: "kinks", name: "Kinks", def: &super::modular_b::KINKS },
+        Entry { id: "links", name: "Links", def: &super::modular_b::LINKS },
+        Entry { id: "blades", name: "Blades", def: &super::modular_b::BLADES },
+        Entry { id: "blinds", name: "Blinds", def: &super::modular_b::BLINDS },
+        Entry { id: "ears", name: "Ears", def: &super::modular_b::EARS },
+        Entry { id: "frames", name: "Frames", def: &super::modular_b::FRAMES },
+        Entry { id: "yarns", name: "Yarns", def: &super::modular_b::YARNS },
+        Entry { id: "shelves", name: "Shelves", def: &super::modular_b::SHELVES },
+        Entry { id: "ripples", name: "Ripples", def: &super::modular_b::RIPPLES },
+        Entry { id: "beads", name: "Beads", def: &super::modular_b::BEADS },
+        Entry { id: "black_hole", name: "Umbra", def: &super::modular_b::BLACK_HOLE },
     ],
 };

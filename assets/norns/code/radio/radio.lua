@@ -22,7 +22,7 @@ local STATIONS = {
   { f = 93.1, name = "WAVE", root = 62, scale = "Major Pentatonic", div = 1 / 4 },
   { f = 97.7, name = "NITE", root = 52, scale = "Natural Minor", div = 1 / 2 },
   { f = 101.9, name = "SURF", root = 60, scale = "Mixolydian", div = 1 / 4 },
-  { f = 106.3, name = "OWL", root = 55, scale = "Minor Pentatonic", div = 1 },
+  { f = 106.3, name = "EARS", root = 55, scale = "Minor Pentatonic", div = 1 },
 }
 local dial = 89.0
 local target = 1

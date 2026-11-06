@@ -143,19 +143,19 @@ struct Params {
 
 impl Params {
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Quicksand", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Singularity", modbus);
         Self {
             input_levels: (0..audio_bus.len().saturating_add(1).max(MAX_INPUTS)).map(|_| AtomicF32::new(0.0)).collect(),
-            ext_input_level: (0..audio_bus.len().saturating_add(1).max(MAX_INPUTS)).map(|i| modbus.register(format!("Quicksand: Input {} Level", i + 1))).collect(),
+            ext_input_level: (0..audio_bus.len().saturating_add(1).max(MAX_INPUTS)).map(|i| modbus.register(format!("Singularity: Input {} Level", i + 1))).collect(),
             mode: AtomicU32::new(0),
             amount: AtomicF32::new(0.5),
-            ext_amount: modbus.register("Quicksand: Amount".to_string()),
+            ext_amount: modbus.register("Singularity: Amount".to_string()),
             rate: AtomicF32::new(0.5),
             feedback: AtomicF32::new(DEFAULT_FEEDBACK),
             mix: AtomicF32::new(0.5),
-            ext_mix: modbus.register("Quicksand: Mix".to_string()),
+            ext_mix: modbus.register("Singularity: Mix".to_string()),
             chaos_value: AtomicF32::new(0.3141592),
-            bus_out: audio_bus.register("Quicksand"),
+            bus_out: audio_bus.register("Singularity"),
             mix_level,
             ext_mix_level,
         }
@@ -609,7 +609,7 @@ impl App for SingularityApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, SINGULARITY_TITLE);
-        Text::new("Quicksand", Point::new(16, 30), title).draw(fb).ok();
+        Text::new("Singularity", Point::new(16, 30), title).draw(fb).ok();
 
         let accent = MonoTextStyle::new(&SPLEEN_6X12, SINGULARITY_ACCENT);
         let dim = MonoTextStyle::new(&SPLEEN_6X12, SINGULARITY_DIM);

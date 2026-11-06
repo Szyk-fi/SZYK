@@ -93,18 +93,18 @@ pub struct Tides {
 
 impl Tides {
     fn new(modbus: Arc<ModBus>, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Tides {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Spate", &modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Tides", &modbus);
         let modbus_for_jacks = Arc::clone(&modbus);
         Tides {
-            controls: Arc::new(Controls::new(&SPECS, "Spate", &modbus)),
-            outs: Arc::new(CvOuts::new(&OUTS).publishing("Spate", &modbus)),
+            controls: Arc::new(Controls::new(&SPECS, "Tides", &modbus)),
+            outs: Arc::new(CvOuts::new(&OUTS).publishing("Tides", &modbus)),
             modbus,
             running: Arc::new(AtomicBool::new(false)),
-            bus_out: audio_bus.register("Spate"),
+            bus_out: audio_bus.register("Tides"),
             mix_level,
             ext_mix_level,
             levels: Arc::new(std::array::from_fn(|_| AtomicF32::new(0.0))),
-            jacks: crate::modbus::ModuleJacks::register(&modbus_for_jacks, "Spate", crate::modbus::jack::ALL),
+            jacks: crate::modbus::ModuleJacks::register(&modbus_for_jacks, "Tides", crate::modbus::jack::ALL),
         }
     }
 }
@@ -142,7 +142,7 @@ impl Module for Tides {
     fn selector(&self) -> (Vec<u32>, i32) {
         (vec![0x2ee66b,0xffa21f,0xff4a3a], self.controls.choice(C_RAMP).min(2) as i32)
     }
-    const NAME: &'static str = "Spate";
+    const NAME: &'static str = "Tides";
     // Sea blue and foam.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(1, 6, 9), Rgb565::new(24, 58, 30), Rgb565::new(6, 46, 28), Rgb565::new(8, 26, 18)];
 
@@ -416,7 +416,7 @@ mod jack_tests {
         let pitch_with = |volts: f32| {
             let (mut a, bus) = audio();
             let mut p = a.audio_processor().unwrap();
-            bus.cv_write("Spate: V/Oct", volts);
+            bus.cv_write("Tides: V/Oct", volts);
             render(&mut p, 10);
             fundamental(&render(&mut p, 40))
         };
@@ -425,7 +425,7 @@ mod jack_tests {
         let (mut a, bus) = audio();
         let mut p = a.audio_processor().unwrap();
         let open = rms(&render(&mut p, 20));
-        bus.cv_write("Spate: Level", 0.0);
+        bus.cv_write("Tides: Level", 0.0);
         let shut = rms(&render(&mut p, 20)[6000..]);
         assert!(open > 0.01 && shut < open * 0.02, "Level 0 closes it ({shut} vs {open})");
     }
@@ -449,7 +449,7 @@ mod jack_tests {
                 if b == 10 {
                     match how {
                         1 => a.tick(&Input { grid: std::array::from_fn(|i| i == crate::app::play_kit::rank_pad(0)), ..Default::default() }),
-                        2 => bus.cv_write("Spate: Trig", 1.0),
+                        2 => bus.cv_write("Tides: Trig", 1.0),
                         _ => {}
                     }
                 }

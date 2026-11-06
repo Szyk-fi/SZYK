@@ -88,9 +88,9 @@ unsafe extern "C" {
 }
 
 /// The firmwares this module can run: the stock one and Lyle Mills' Mini-Elements (MIT).
-pub const FIRMWARES: [&str; 2] = ["Stock", "Mini"];
+pub const FIRMWARES: [&str; 2] = ["Stock", "Mini-Elements"];
 /// Mini-Elements' overall modes (the firmware's own menu page 1; its fifth, the easter egg, is the Model row's Dis. Peace).
-const MINI_MODES: [&str; 4] = ["Cove", "Cove + Waveform", "Mini", "Mini + Exciter"];
+const MINI_MODES: [&str; 4] = ["Rings", "Rings + Waveform", "Mini-Elements", "Mini-Elem. + Exciter"];
 /// The waveform (in Rings + Waveform) or the exciter (in the Mini-Elements modes): the firmware's menu page 2.
 const MINI_WAVES: [&str; 3] = ["Square / Bow", "Impulse / Blow", "Saw / Strike"];
 /// The chord table of the quantised and easter-egg models (menu page 4): Bryan's own, Jon Butler's, Joe McMullen's.
@@ -156,16 +156,16 @@ pub struct Rings {
 
 impl Rings {
     fn new(modbus: &ModBus, audio_bus: Arc<AudioBus>, mixer_bus: &MixerBus) -> Rings {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Cove", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Rings", modbus);
         Rings {
-            controls: Arc::new(Controls::new(&SPECS, "Cove", modbus)),
-            bus_out: audio_bus.register("Cove"),
+            controls: Arc::new(Controls::new(&SPECS, "Rings", modbus)),
+            bus_out: audio_bus.register("Rings"),
             audio_bus,
             source: Arc::new(AtomicUsize::new(NO_SOURCE)),
             mix_level,
             ext_mix_level,
             level: Arc::new(AtomicF32::new(0.0)),
-            jacks: crate::modbus::ModuleJacks::register(modbus, "Cove", crate::modbus::jack::ALL),
+            jacks: crate::modbus::ModuleJacks::register(modbus, "Rings", crate::modbus::jack::ALL),
         }
     }
 }
@@ -198,7 +198,7 @@ impl Module for Rings {
     fn selector(&self) -> (Vec<u32>, i32) {
         (vec![0x2ee66b,0xffa21f,0xff4a3a,0x2ee66b,0xffa21f,0xff4a3a], self.controls.choice(C_MODEL).min(5) as i32)
     }
-    const NAME: &'static str = "Cove";
+    const NAME: &'static str = "Rings";
     // Brass and ivory, after the module's faceplate.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(4, 6, 3), Rgb565::new(30, 56, 22), Rgb565::new(28, 44, 6), Rgb565::new(17, 30, 12)];
 
@@ -572,7 +572,7 @@ mod tests {
                 assert!(out.iter().all(|v| v.abs() < 4.0), "{} / {}: bounded", MINI_MODES[mode], MINI_WAVES[wave]);
                 if mode == 2 {
                     let diff = stock.iter().zip(&out).map(|(x, y)| (x - y) * (x - y)).sum::<f32>() / stock.len() as f32;
-                    assert!(diff > 1e-6, "Mini ({}) is not the stock sound", MINI_WAVES[wave]);
+                    assert!(diff > 1e-6, "Mini-Elements ({}) is not the stock sound", MINI_WAVES[wave]);
                 }
             }
         }
@@ -620,14 +620,14 @@ mod tests {
         assert!(rows.iter().any(|(l, v, g)| !g && l == "Firmware" && v == "Stock"));
         let idx = a.instrument_settings().iter().position(|s| s.label == "Firmware").expect("a Firmware setting for the launcher and node view");
         a.adjust_setting(idx, 1);
-        assert_eq!(a.instrument_settings()[idx].value, "Mini");
+        assert_eq!(a.instrument_settings()[idx].value, "Mini-Elements");
         let mi = a.instrument_settings().iter().position(|s| s.label == "Mini Mode").unwrap();
         a.adjust_setting(mi, 1);
         let saved = a.instance_params();
         let mut copy = app();
         copy.restore_params(&saved);
         let value = |app: &RingsApp, label: &str| app.instrument_settings().iter().find(|s| s.label == label).map(|s| s.value.clone());
-        assert_eq!(value(&copy, "Firmware").as_deref(), Some("Mini"));
+        assert_eq!(value(&copy, "Firmware").as_deref(), Some("Mini-Elements"));
         assert_eq!(value(&copy, "Mini Mode"), value(&a, "Mini Mode"));
     }
 
@@ -679,7 +679,7 @@ mod tests {
     fn its_knobs_are_mod_inputs() {
         let modbus = ModBus::new();
         let _r = Rings::new(&modbus, Arc::new(AudioBus::new()), &MixerBus::new());
-        for name in ["Cove: Structure", "Cove: Brightness", "Cove: Damping", "Cove: Position", "Cove: FM", "Cove: Mini Timbre", "Mixer: Cove Level"] {
+        for name in ["Rings: Structure", "Rings: Brightness", "Rings: Damping", "Rings: Position", "Rings: FM", "Rings: Mini Timbre", "Mixer: Rings Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
     }
@@ -702,14 +702,14 @@ mod jack_tests {
         let (mut a, bus) = rig();
         let mut p = a.audio_processor().unwrap();
         assert!(rms(&render(&mut p, 5)) < 1e-4);
-        bus.cv_write("Cove: Trig", 1.0);
+        bus.cv_write("Rings: Trig", 1.0);
         let strummed = rms(&render(&mut p, 30));
         assert!(strummed > 0.003, "a rising Trig strums it ({strummed})");
 
         let (mut a, bus) = rig();
         let mut p = a.audio_processor().unwrap();
-        bus.cv_write("Cove: Level", 0.0);
-        bus.cv_write("Cove: Trig", 1.0);
+        bus.cv_write("Rings: Level", 0.0);
+        bus.cv_write("Rings: Trig", 1.0);
         a.tick(&Input::default());
         let shut = rms(&render(&mut p, 30)[6000..]);
         assert!(shut < strummed * 0.02, "Level 0 closes it ({shut} vs {strummed})");
@@ -718,7 +718,7 @@ mod jack_tests {
             let (mut a, bus) = rig();
             a.m.controls.set(C_POLY, 0.0);
             let mut p = a.audio_processor().unwrap();
-            bus.cv_write("Cove: V/Oct", volts);
+            bus.cv_write("Rings: V/Oct", volts);
             a.tick(&Input { grid: std::array::from_fn(|i| i == 12), ..Default::default() });
             render(&mut p, 6);
             fundamental(&render(&mut p, 40))

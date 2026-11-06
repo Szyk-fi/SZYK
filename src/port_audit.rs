@@ -308,7 +308,7 @@ pub const EXEMPT: &[(&str, &str, &str)] = &[
     ("Analog Drums", "V/Oct", "unpitched drum voices: every voice has its own Tune input (BD Tune ...) instead, and its own Trig, Level and Gate."),
     ("Norns", "Gate Out", "a script decides what it sends; the host only forwards its notes and audio."),
     ("O&C", "Gate Out", "outputs A-D are whatever the running applet makes of them (CV or gate); they are not typed in advance."),
-    ("Weir", "Mix", "a gate: Decay CV and Ctrl CV are its controls and the Mixer strip is its level."),
+    ("Natural Gate", "Mix", "a gate: Decay CV and Ctrl CV are its controls and the Mixer strip is its level."),
 ];
 
 fn exempt(app: &str, port: &str) -> Option<&'static str> {
@@ -583,8 +583,8 @@ fn the_eurorack_rule_holds_for_every_app() {
 
 /// Every jack the audit could drive responded. A jack that did not is either broken or listed here.
 const NO_RESPONSE_OK: &[(&str, &str)] = &[
-    ("Hail: Trig", "an effect: it fires the granulator, which needs audio in; the audit feeds none (covered by clouds' own test)"),
-    ("Heath: Level", "the VCA knob's own CV, added to the knob (kept so saved patches and learned CCs still mean the same); not a 0..1 gain jack"),
+    ("Clouds: Trig", "an effect: it fires the granulator, which needs audio in; the audit feeds none (covered by clouds' own test)"),
+    ("June-60: Level", "the VCA knob's own CV, added to the knob (kept so saved patches and learned CCs still mean the same); not a 0..1 gain jack"),
 
 ];
 
@@ -603,8 +603,8 @@ fn every_jack_the_audit_could_drive_responds() {
 
 /// Apps whose generic scenario cannot make them play (they need a pattern or a script); each has its own test.
 const GATE_NEEDS_CONTENT: &[(&str, &str)] = &[
-    ("Lichen", "follows the shared clock and needs a pattern: orca::tests::its_notes_are_also_v_oct_gate_and_trig_cables"),
-    ("Furrow", "follows the shared clock: ledger::tests::its_notes_are_also_v_oct_gate_and_trig_cables"),
+    ("Orca", "follows the shared clock and needs a pattern: orca::tests::its_notes_are_also_v_oct_gate_and_trig_cables"),
+    ("Ledger", "follows the shared clock: ledger::tests::its_notes_are_also_v_oct_gate_and_trig_cables"),
 ];
 
 /// The note CV outputs really follow the notes the app plays, on its own voices.

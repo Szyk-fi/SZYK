@@ -194,7 +194,7 @@ an error instead of allocating unbounded memory. Radio streaming remains WAV.
 
 Final verification for this update: all 377 binary tests passed, plus the
 launcher's category/index/recent-order test. The live example's software-render
-path completed for all 52 apps and all ten scale views, including Rill's enabled
+path completed for all 52 apps and all ten scale views, including Pam's enabled
 quantizer. D-pad taps, 250 ms hold delay, repeat/release, joystick, shoulder
 buttons, F1–F4 and all sixteen pads passed its input checks. Screenshots are
 in the chat workspace's outputs/system-overhaul gallery.

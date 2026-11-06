@@ -7,7 +7,7 @@
       "y": 40.0
     },
     {
-      "app": "Rill",
+      "app": "Pam's Workout",
       "x": 30.0,
       "y": 230.0,
       "params": [
@@ -143,10 +143,10 @@
       ]
     },
     {
-      "app": "Spate 5",
+      "app": "Tides 5",
       "x": 260.0,
       "y": 420.0,
-      "copy_of": "Spate",
+      "copy_of": "Tides",
       "params": [
         {
           "label": "Frequency",
@@ -191,10 +191,10 @@
       ]
     },
     {
-      "app": "Shear 4",
+      "app": "Warps 4",
       "x": 260.0,
       "y": 40.0,
-      "copy_of": "Shear",
+      "copy_of": "Warps",
       "params": [
         {
           "label": "Timbre",
@@ -233,10 +233,10 @@
       ]
     },
     {
-      "app": "Hail 6",
+      "app": "Clouds 6",
       "x": 260.0,
       "y": 230.0,
-      "copy_of": "Hail",
+      "copy_of": "Clouds",
       "params": [
         {
           "label": "Position",
@@ -364,13 +364,13 @@
     {
       "kind": "audio",
       "from": "Slicer",
-      "to": "Shear 4",
+      "to": "Warps 4",
       "port": 1
     },
     {
       "kind": "audio",
       "from": "Slicer",
-      "to": "Hail 6"
+      "to": "Clouds 6"
     },
     {
       "kind": "audio",
@@ -379,7 +379,7 @@
     },
     {
       "kind": "mod",
-      "source": "Rill: Ch 1",
+      "source": "Pam's Workout: Ch 1",
       "target": "Slicer: Trig",
       "depth": 0.8,
       "lane": 2,
@@ -387,7 +387,7 @@
     },
     {
       "kind": "mod",
-      "source": "Rill: Ch 2",
+      "source": "Pam's Workout: Ch 2",
       "target": "Chance: Clock 1",
       "depth": 0.8,
       "lane": 3,
@@ -403,8 +403,8 @@
     },
     {
       "kind": "mod",
-      "source": "Spate 5: Out 1",
-      "target": "Hail 6: Position",
+      "source": "Tides 5: Out 1",
+      "target": "Clouds 6: Position",
       "depth": 0.7,
       "lane": 7,
       "invert": false
@@ -412,6 +412,6 @@
   ],
   "pads_cut": false,
   "mixer_cut": [
-    "Spate 5"
+    "Tides 5"
   ]
 }

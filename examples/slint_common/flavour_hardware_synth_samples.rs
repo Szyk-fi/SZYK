@@ -46,7 +46,7 @@ fn dexed_picture(h: f32) -> (String, String, String) {
     (stroke, fill, dim)
 }
 
-/// Butte: the output across the top, two octaves of keys below (graph 55). `held` are key numbers 0..24.
+/// Rev2: the output across the top, two octaves of keys below (graph 55). `held` are key numbers 0..24.
 fn keys_picture(h: f32, held: &[usize]) -> (String, String, String, String) {
     let (mut fill, mut dim, mut accent) = (String::new(), String::new(), String::new());
     let (top, mid) = (h - 46.0, (h - 46.0) / 2.0);
@@ -77,7 +77,7 @@ fn keys_picture(h: f32, held: &[usize]) -> (String, String, String, String) {
     (stroke, fill, dim, accent)
 }
 
-/// Vale: the tank output, and the LFO ring with a phase star and an energy fill (graph 51).
+/// Starlab: the tank output, and the LFO ring with a phase star and an energy fill (graph 51).
 fn starlab_picture(h: f32, energy: f32, phase: f32, value: f32) -> (String, String, String, String) {
     let (mut fill, mut dim, mut accent) = (String::new(), String::new(), String::new());
     let w = 760.0;
@@ -116,7 +116,7 @@ fn base_state() -> RoveState {
 
 fn samples() -> Vec<Sample> {
     let mut out = Vec::new();
-    // Ore: one cycle of a saw-ish shape in the matrix glass, with its spectrum.
+    // Braids: one cycle of a saw-ish shape in the matrix glass, with its spectrum.
     {
         let mut st = base_state();
         st.kicker = "MACRO OSCILLATOR".into();
@@ -138,7 +138,7 @@ fn samples() -> Vec<Sample> {
         st.footer = "PITCH C3".into();
         out.push(Sample { id: "braids", st });
     }
-    // Reed: the first three standing-wave modes, and their bold sum.
+    // Elements: the first three standing-wave modes, and their bold sum.
     {
         let mut st = base_state();
         st.kicker = "PHYSICAL MODELING".into();
@@ -161,7 +161,7 @@ fn samples() -> Vec<Sample> {
         st.level_text = "-6.4 dB".into();
         out.push(Sample { id: "elements", st });
     }
-    // Heath: a polysynth patch.
+    // June-60: a polysynth patch.
     {
         let mut st = base_state();
         st.kicker = "POLYSYNTH \u{B7} 1982".into();
@@ -179,12 +179,12 @@ fn samples() -> Vec<Sample> {
         st.tall = true;
         out.push(Sample { id: "june60", st });
     }
-    // Butte: the output over two octaves of keys, with a chord held.
+    // Rev2: the output over two octaves of keys, with a chord held.
     {
         let mut st = base_state();
         let (stroke, fill, dim, accent) = keys_picture(180.0, &[0, 4, 7]);
         st.kicker = "REV2 \u{B7} LAYER A".into();
-        st.title = "Init Butte".into();
+        st.title = "Init Rev2".into();
         st.layer = "OSC".into();
         st.trace_path = stroke.into();
         st.fill_path = fill.into();
@@ -224,7 +224,7 @@ fn samples() -> Vec<Sample> {
         st.tall = true;
         out.push(Sample { id: "dexed", st });
     }
-    // Basin: a lead polysynth.
+    // Hydra: a lead polysynth.
     {
         let mut st = base_state();
         st.kicker = "LEAD \u{B7} POLYSYNTH".into();
@@ -241,12 +241,12 @@ fn samples() -> Vec<Sample> {
         st.tall = true;
         out.push(Sample { id: "hydra", st });
     }
-    // Vale: the tank and its LFO ring.
+    // Starlab: the tank and its LFO ring.
     {
         let mut st = base_state();
         let (stroke, fill, dim, accent) = starlab_picture(180.0, 0.62, 0.3, 0.6);
         st.kicker = "REVERB \u{B7} TANK".into();
-        st.title = "Vale \u{B7} Dense".into();
+        st.title = "Starlab \u{B7} Dense".into();
         st.trace_path = stroke.into();
         st.fill_path = fill.into();
         st.dim_path = dim.into();

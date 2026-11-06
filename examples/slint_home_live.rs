@@ -4314,26 +4314,26 @@ fn app_palette(name: &str) -> Option<(slint::Color, slint::Color, slint::Color, 
         "Vistas" => (0x171b2c, 0xf0eafa, 0xc5b1f4, 0xa198b8),
         "Chordsmith" => (0x181e2c, 0xf1ecdf, 0xf4c77d, 0xa5aec1),
         "Pulsar" => (0x1c1014, 0xf6e7ea, 0xff5d73, 0x9a6f78),
-        "Hearth" => (0xece4d0, 0x2b2620, 0xd2532c, 0x8a7f6c),
+        "Tinkertone" => (0xece4d0, 0x2b2620, 0xd2532c, 0x8a7f6c),
         "Controller" => (0x0f1611, 0xdcefe0, 0x5fe07a, 0x6f8a74),
         "Vector Filter" => (0x101e25, 0xe4f0e8, 0x79e2cf, 0x729d9e),
         "Settings" => (0x14191f, 0xe7edf4, 0xa5bce9, 0x8994aa),
         "Anemone" => (0x0c1918, 0xe7edda, 0xd8f580, 0x203b33),
         "Visualizer" => (0x151b25, 0xebedf3, 0xf3b980, 0x8994aa),
         "Nebula" => (0x100821, 0xe6dbef, 0xa58af7, 0x8c75a5),
-        "Sinkhole" => (0x0b1021, 0xe0e6ff, 0x9e93ff, 0x687399),
+        "Umbra" => (0x0b1021, 0xe0e6ff, 0x9e93ff, 0x687399),
         "Magnito" => (0x211810, 0xfff3e6, 0xef9a71, 0xa48a77),
-        "Backwater" => (0x101821, 0xd6e7ef, 0x73aac5, 0x52697b),
+        "Rainmaker" => (0x101821, 0xd6e7ef, 0x73aac5, 0x52697b),
         "Tonestack" => (0xeee6d3, 0x3a2d21, 0x995020, 0x80715b),
         "Sample Drum" => (0x211c19, 0xefebe6, 0xff6919, 0x7b716b),
-        "Vale" | "Vale" => (0x080c21, 0xd6e7ff, 0x8cbeff, 0x4a4d6b),
-        "Mote" => (0x251d19, 0xf4e4cf, 0xeda76b, 0xa68c74),
+        "Starlab" | "StarLab" => (0x080c21, 0xd6e7ff, 0x8cbeff, 0x4a4d6b),
+        "Beads" => (0x251d19, 0xf4e4cf, 0xeda76b, 0xa68c74),
         "MIDI Learn" => (0x191821, 0xeff3ef, 0xb5d2ff, 0x7b8e9c),
         "CV Out" => (0x191c21, 0xefefef, 0xffaa00, 0x6b7d84),
-        "Weir" => (0x191410, 0xefdbbd, 0xe4b569, 0xa68e6e),
+        "Natural Gate" => (0x191410, 0xefdbbd, 0xe4b569, 0xa68e6e),
         "Nautilus" => (0x001019, 0xdef7ef, 0x29dfc5, 0x3a696b),
-        "Squall" => (0x081810, 0xe6ca7b, 0xd6ae3a, 0x4a6952),
-        "Quicksand" => (0x000400, 0xe6ffce, 0xbdff29, 0x5a793a),
+        "Queen of Pentacles" => (0x081810, 0xe6ca7b, 0xd6ae3a, 0x4a6952),
+        "Singularity" => (0x000400, 0xe6ffce, 0xbdff29, 0x5a793a),
         "Mixer" => (0x101820, 0xe2edf5, 0x76cddd, 0x81949f),
         "Cascade" => (0x081019, 0xe6f3ff, 0x7bdbff, 0x5a697b),
         "Orbit" => (0x15162b, 0xeeedfb, 0xbaa6ff, 0xf3c477),
@@ -4357,10 +4357,10 @@ fn app_palette(name: &str) -> Option<(slint::Color, slint::Color, slint::Color, 
         "Memories" => (0xe8e0cf, 0x3d3932, 0x8a6347, 0x5d8276),
         "Morph" => (0x101e24, 0xeaf3ec, 0x9fe7c3, 0xf8b489),
         "Madness" => (0x080408, 0xffe3f7, 0xff2d94, 0x7b4963),
-        "Rill" => (0x151715, 0xf2e9ce, 0xf6bd46, 0x8e805e),
+        "Pam's Workout" => (0x151715, 0xf2e9ce, 0xf6bd46, 0x8e805e),
         "Prism" => (0x080410, 0xefe3ff, 0xb565ff, 0x6b597b),
         "Sequencer" => (0x080408, 0xffe3de, 0xff393a, 0x7b5152),
-        "Oxbow" => (0xebe8de, 0x232e3a, 0x286c9c, 0x657887),
+        "Turing Machine" => (0xebe8de, 0x232e3a, 0x286c9c, 0x657887),
         "Voltage" => (0x101819, 0xdef3ef, 0x4acea5, 0x4a6963),
         "Tape" => (0x201b19, 0xf5e6d6, 0xfa986d, 0xa18b7e),
         _ => return None,
@@ -6500,7 +6500,7 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
         let n = m.lanes.len();
         let next_label: String = if n == 0 { String::new() } else if m.cur + 1 < n { format!("NEXT SOURCE {}/{}", m.cur + 2, n) } else if m.cur + 1 == n && n < modbus::MAX_STACK { "+ SOURCE".to_string() } else { "FIRST SOURCE".to_string() };
         ui.set_mod_next_label(next_label.as_str().into());
-        ui.set_mod_note(if m.target.is_none() { "This dial's value has no scale to move (a name or a unit value), so nothing outside the app can move it.".into() } else if m.lane.is_none() { "Pick a source app with From (Gust, Spate, Turing...), then which of its outputs. Tap DONE to leave it alone.".into() } else { (if m.spec.from.is_some() { format!("Fed live by {}. Depth sets how far it moves the dial.", modbus.source_label(m.spec.from.unwrap_or(0))) } else { format!("CV Tools lane {} moves it with its own shape; choose From to use another app instead.", m.lane.unwrap_or(0) + 1) }).into() });
+        ui.set_mod_note(if m.target.is_none() { "This dial's value has no scale to move (a name or a unit value), so nothing outside the app can move it.".into() } else if m.lane.is_none() { "Pick a source app with From (Marbles, Tides, Turing...), then which of its outputs. Tap DONE to leave it alone.".into() } else { (if m.spec.from.is_some() { format!("Fed live by {}. Depth sets how far it moves the dial.", modbus.source_label(m.spec.from.unwrap_or(0))) } else { format!("CV Tools lane {} moves it with its own shape; choose From to use another app instead.", m.lane.unwrap_or(0) + 1) }).into() });
         let (rows, values) = m.rows(modbus);
         let strings = |v: Vec<String>| -> slint::ModelRc<slint::SharedString> { Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into() };
         let rows = if m.target.is_some() { rows } else { Vec::new() };
@@ -7357,7 +7357,7 @@ fn apply_flavour(ui: &LiveHomeScreen, name: &str) {
 }
 
 fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
-    ui.global::<ShowcaseStyle>().set_enabled(matches!(ui.get_active_app_name().as_str(),"Mote"|"Anemone"|"Wisp"|"Sinkhole"|"Chop"|"Chordsmith"|"Hail"|"Constellation"|"Dexed"|"Dream"|"Nebula"|"Norns"|"O&C"|"O&C 2"|"O&C 3"|"O&C 4"|"Orbit"|"Oasis"|"Pulsar"|"Radio"|"Scope"|"Sorter"|"Timbre Map"|"Rune"|"Oxbow"|"Vector Filter"|"Vistas"|"Voltage"));
+    ui.global::<ShowcaseStyle>().set_enabled(matches!(ui.get_active_app_name().as_str(),"Beads"|"Anemone"|"Wisp"|"Umbra"|"Chop"|"Chordsmith"|"Clouds"|"Constellation"|"Dexed"|"Dream"|"Nebula"|"Norns"|"O&C"|"O&C 2"|"O&C 3"|"O&C 4"|"Orbit"|"Plaits"|"Pulsar"|"Radio"|"Scope"|"Sorter"|"Timbre Map"|"Teletype"|"Turing Machine"|"Vector Filter"|"Vistas"|"Voltage"));
             match extra {
                 app::SlintExtra::Studio(s)=>{
                     ui.set_active_kind(46);ui.set_studio_kind(s.kind);ui.set_studio_title(s.title.into());ui.set_studio_subtitle(s.subtitle.into());ui.set_studio_detail(s.detail.into());

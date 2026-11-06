@@ -1,5 +1,5 @@
-//! Geometry for the modular part B pictures (Shale, Fork, Ravine, Lake, Owl, Trek, Ford, Terrace, Strait,
-//! Mote, Sinkhole): pure functions, no state, used by three callers that must agree:
+//! Geometry for the modular part B pictures (Kinks, Links, Blades, Blinds, Ears, Frames, Yarns, Shelves, Ripples,
+//! Beads, Umbra): pure functions, no state, used by three callers that must agree:
 //!
 //!   * the apps (`mi_analog` and friends) build a *model* of the picture from their real controls and output
 //!     (an EQ response, two filter responses, a grain list, the output trace) and hand it over as
@@ -142,7 +142,7 @@ pub fn filter_y(db: f64) -> f32 {
     ((db + 48.0) / 72.0).clamp(0.0, 1.0) as f32
 }
 
-/// The knob settings of Terrace (physical values: frequencies are the 0..1 knobs, gains dB, Q 1..10).
+/// The knob settings of Shelves (physical values: frequencies are the 0..1 knobs, gains dB, Q 1..10).
 #[derive(Clone, Copy, Debug)]
 pub struct EqParams {
     pub low_f: f32,
@@ -161,7 +161,7 @@ fn eq_hz(knob: f32) -> f64 {
     20.0 * 1000f64.powf(knob as f64)
 }
 
-/// The exact magnitude response of the Terrace engine (low shelf, two parametric sections, high shelf),
+/// The exact magnitude response of the Shelves engine (low shelf, two parametric sections, high shelf),
 /// 128 points, and the four band markers as [x, y, x, y, ...] on the plot.
 pub fn eq_model(p: &EqParams, sr: f32) -> (Vec<[f32; 2]>, Vec<f32>) {
     let sr = sr as f64;
@@ -192,7 +192,7 @@ fn cutoff_hz(knob: f32) -> f64 {
     8.0 * (knob as f64 * OCT_SPAN).exp2()
 }
 
-/// The response of Strait's four-pole ladder at the selected output (0 LP2, 1 BP2, 2 LP3, 3 LP4), with the
+/// The response of Ripples' four-pole ladder at the selected output (0 LP2, 1 BP2, 2 LP3, 3 LP4), with the
 /// knob settings, and the peak (x, y) on the plot.
 pub fn ripple_model(freq_knob: f32, res: f32, gain_knob: f32, out: usize, sr: f32) -> (Vec<[f32; 2]>, [f32; 2]) {
     let sr = sr as f64;
@@ -226,7 +226,7 @@ pub fn ripple_model(freq_knob: f32, res: f32, gain_knob: f32, out: usize, sr: f3
     (curve, [p[0], p[1]])
 }
 
-/// One Ravine filter (`res` 0..1, `mode` 0 LP .. 0.5 BP .. 1 HP) at frequency `f`.
+/// One Blades filter (`res` 0..1, `mode` 0 LP .. 0.5 BP .. 1 HP) at frequency `f`.
 fn blades_h(f: f64, fc: f64, res: f64, mode: f64, sr: f64) -> Cx {
     let k = 2.0 * (1.0 - res.clamp(0.0, 1.0) * 1.08);
     let s = s_of(f, fc, sr);
@@ -241,7 +241,7 @@ fn blades_h(f: f64, fc: f64, res: f64, mode: f64, sr: f64) -> Cx {
     }
 }
 
-/// The knob settings of Ravine.
+/// The knob settings of Blades.
 #[derive(Clone, Copy, Debug)]
 pub struct BladesParams {
     pub f1: f32,
@@ -254,7 +254,7 @@ pub struct BladesParams {
     pub coupled: bool,
 }
 
-/// Responses of Ravine: filter 1, filter 2 (as the second stage sees it) and the main output, plus the two
+/// Responses of Blades: filter 1, filter 2 (as the second stage sees it) and the main output, plus the two
 /// cutoffs on the axis. Filter 2's input is the dry signal (single), the dry signal (parallel) or filter 1 (series).
 pub fn blades_model(p: &BladesParams, sr: f32) -> (Vec<[f32; 2]>, Vec<f32>, Vec<f32>, [f32; 2]) {
     let sr = sr as f64;

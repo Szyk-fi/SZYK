@@ -1,4 +1,4 @@
-// FAMILY 1: HARDWARE SYNTH. Exemplar: Oasis (plaits).
+// FAMILY 1: HARDWARE SYNTH. Exemplar: Plaits (plaits).
 //
 // A hardware-faithful instrument in the spirit of the best software re-creations of classic synths:
 // a brushed-aluminium faceplate between two walnut cheeks, an engraved wordmark and legends, a recessed
@@ -40,7 +40,7 @@ component Screw inherits Rectangle {
     Rectangle { x: 4.8px; y: 1.5px; width: 1.4px; height: 8px; background: #2a2d31; }
 }
 
-// Oasis (plaits), variant 2: the exemplar. Every other app of the family has its own body (flavour_hardware_synth_*.slint).
+// Plaits (plaits), variant 2: the exemplar. Every other app of the family has its own body (flavour_hardware_synth_*.slint).
 component OasisBody inherits Rectangle {
     in property <Flavour> f;
     in property <RoveState> s;
@@ -171,7 +171,7 @@ component OasisBody inherits Rectangle {
 }
 
 // The family's body: picks the app's own by the variant code the registry gives it (`bevel`, see
-// src/flavour/hardware_synth.rs): 2 Oasis, 3 Ore, 4 Reed, 5 Heath, 6 Butte, 7 Dexed, 8 Basin, 12 Vale. (Analog
+// src/flavour/hardware_synth.rs): 2 Plaits, 3 Braids, 4 Elements, 5 June-60, 6 Rev2, 7 Dexed, 8 Hydra, 12 Starlab. (Analog
 // Drums 9, Keyboard 10 and Vocoder 11 are cell panels, see flavour_hardware_synth_cells.slint.)
 export component HardwareSynthBody inherits Rectangle {
     in property <Flavour> f;

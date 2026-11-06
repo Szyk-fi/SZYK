@@ -18,7 +18,7 @@ knobs/encoders, four top buttons F1-F4). See
 [docs/USER_MANUAL.md](docs/USER_MANUAL.md) for what every existing app does.
 
 **The one rule that matters most: no fakes.** Several apps here are real
-ports of well-known hardware/software DSP — Oasis, Hail, Ore, and Mote
+ports of well-known hardware/software DSP — Plaits, Clouds, Braids, and Beads
 (open-source eurorack firmware by Emilie Gillet) run the original C++ engines via `cxx` FFI, not
 reimplementations or approximations. When you build a new app, its DSP
 should be genuinely correct for what it claims to be (a real filter
@@ -86,7 +86,7 @@ Nothing is hardwired between apps. Two real mechanisms exist:
   (an effect) exposes a **Source** row letting the user pick which
   published output to read, via `audio_bus.get(idx)`. See `WarpsApp`
   (`src/apps/warps.rs`) for a real, working example of both directions —
-  Shear publishes its own output *and* reads two other apps' outputs as
+  Warps publishes its own output *and* reads two other apps' outputs as
   carrier/modulator. Selecting a source never auto-starts anything;
   transports stay explicit.
 - **Modulation** (`src/modbus.rs`): parallel to the audio bus but carries a

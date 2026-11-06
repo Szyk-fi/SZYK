@@ -1,34 +1,34 @@
 id = "tides"
-name = "Spate"
+name = "Tides"
 category = "sequencer"
 description = "Four linked envelopes, LFOs or oscillators. Built on open-source firmware by Emilie Gillet."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/tides.svg"
-audio_outputs = ["Spate"]
+audio_outputs = ["Tides"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Spate Level",
-    "Spate: Frequency",
-    "Spate: Shape",
-    "Spate: Slope",
-    "Spate: Smoothness",
-    "Spate: Shift",
-    "Spate: Ramp",
-    "Spate: Outputs",
-    "Spate: Range",
-    "Spate: V/Oct",
-    "Spate: Trig",
-    "Spate: Level",
+    "Mixer: Tides Level",
+    "Tides: Frequency",
+    "Tides: Shape",
+    "Tides: Slope",
+    "Tides: Smoothness",
+    "Tides: Shift",
+    "Tides: Ramp",
+    "Tides: Outputs",
+    "Tides: Range",
+    "Tides: V/Oct",
+    "Tides: Trig",
+    "Tides: Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Spate: Out 1",
-    "Spate: Out 2",
-    "Spate: Out 3",
-    "Spate: Out 4",
+    "Tides: Out 1",
+    "Tides: Out 2",
+    "Tides: Out 3",
+    "Tides: Out 4",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Spate: Trig" = "trig"
+"Tides: Trig" = "trig"

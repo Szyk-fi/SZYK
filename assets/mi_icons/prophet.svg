@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
-  <!-- Butte (instrument). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <!-- Rev2 (instrument). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
   <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="24" cy="24" r="20.4"/>
     <path d="M11.5 37 V26 H16 L17.5 15.5 H30.5 L32 26 H36.5 V37 Z"/>

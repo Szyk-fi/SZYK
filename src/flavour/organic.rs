@@ -2,8 +2,8 @@
 //!
 //! Each app has its own palette, type pairing and scene (see `flavour_family_organic.slint` and
 //! `flavour_organic_scenes_*.slint`). The scene is chosen by `bevel`, which for this family carries the app's
-//! scene code (1 Anemone, 2 Nebula, 3 Quicksand, 4 Swarm, 5 Orbit, 6 Constellation, 7 Dream, 8 Vistas, 9 Wisp,
-//! 10 Rill, 11 Weir, 12 Oxbow); the other style numbers still say what they say for the shared parts (buttons,
+//! scene code (1 Anemone, 2 Nebula, 3 Singularity, 4 Swarm, 5 Orbit, 6 Constellation, 7 Dream, 8 Vistas, 9 Wisp,
+//! 10 Pam's Workout, 11 Natural Gate, 12 Turing Machine); the other style numbers still say what they say for the shared parts (buttons,
 //! the hint row). Nothing outside this file and the organic .slint files needs to change.
 use super::*;
 
@@ -52,8 +52,8 @@ pub static NEBULA: FlavourDef = FlavourDef {
     button: 2, radius: 10, bevel: 2, display_font: "Rajdhani", label_font: "Rajdhani", mono_font: "Share Tech Mono", ..BASE
 };
 
-/// Quicksand: dune light, umber and honey.
-pub static QUICKSAND: FlavourDef = FlavourDef {
+/// Singularity: dune light, umber and honey.
+pub static SINGULARITY: FlavourDef = FlavourDef {
     bg: 0x24110A, ink: 0xFFE9C8, dim: 0xD9B98C, panel: 0x3A1E0F, panel_hi: 0x4A2812, panel_ink: 0xFFE9C8, panel_dim: 0xD9B98C,
     edge: 0x8A5A2C, accent: 0xF0B866, accent2: 0xFF8A4D, signal: 0xFFD99A, well: 0x1A0C06, trace: 0xFFD99A, material: 0x7A461C, chrome: 0x1B0C06,
     button: 0, radius: 12, bevel: 3, mono_font: "Space Mono", ..BASE
@@ -101,22 +101,22 @@ pub static WISP: FlavourDef = FlavourDef {
     button: 3, radius: 12, bevel: 9, display_font: "Barlow", label_font: "Barlow", mono_font: "IBM Plex Mono", ..BASE
 };
 
-/// Rill: streams of light across dark teal water.
-pub static RILL: FlavourDef = FlavourDef {
+/// Pam's Workout: streams of light across dark teal water.
+pub static PAMS_WORKOUT: FlavourDef = FlavourDef {
     bg: 0x04202A, ink: 0xD8FFFA, dim: 0x8FD0CC, panel: 0x083540, panel_hi: 0x0C4552, panel_ink: 0xD8FFFA, panel_dim: 0x8FD0CC,
     edge: 0x2E8A96, accent: 0xFFE08A, accent2: 0x3FB7C4, signal: 0x7EF0F0, well: 0x021218, trace: 0xC8FFFA, material: 0x0B5A66, chrome: 0x03161E,
     button: 0, radius: 12, bevel: 10, display_font: "Rajdhani", label_font: "Rajdhani", mono_font: "IBM Plex Mono", ..BASE
 };
 
-/// Weir: dressed stone and two gated channels.
-pub static WEIR: FlavourDef = FlavourDef {
+/// Natural Gate: dressed stone and two gated channels.
+pub static NATURAL_GATE: FlavourDef = FlavourDef {
     bg: 0x14272A, ink: 0xE2FBF6, dim: 0x9CC8C2, panel: 0x1F3A3E, panel_hi: 0x2A4B50, panel_ink: 0xE2FBF6, panel_dim: 0x9CC8C2,
     edge: 0x4F8A88, accent: 0xFFD278, accent2: 0x3FD0C4, signal: 0xBDFFF2, well: 0x0C2630, trace: 0xBDFFF2, material: 0x2C4A48, chrome: 0x0F1E21,
     button: 2, radius: 4, bevel: 11, display_font: "Barlow Condensed", label_font: "Barlow Condensed", mono_font: "IBM Plex Mono", ..BASE
 };
 
-/// Oxbow: a vintage shift-register panel, brass on racing green.
-pub static OXBOW: FlavourDef = FlavourDef {
+/// Turing Machine: a vintage shift-register panel, brass on racing green.
+pub static TURING_MACHINE: FlavourDef = FlavourDef {
     bg: 0x16251D, ink: 0xF3E6C4, dim: 0xB7C4A6, panel: 0x1F3328, panel_hi: 0x2A4434, panel_ink: 0xF3E6C4, panel_dim: 0xB7C4A6,
     edge: 0xC29A52, accent: 0xFFB23A, accent2: 0x7FF09A, signal: 0x7FF09A, well: 0x0B110D, trace: 0xFFB23A, material: 0x5C4520, chrome: 0x0F1912,
     button: 1, radius: 4, bevel: 12, display_font: "Share Tech Mono", label_font: "Barlow Condensed", mono_font: "Share Tech Mono", ..BASE
@@ -129,15 +129,15 @@ pub static TABLE: FamilyTable = FamilyTable {
     entries: &[
         Entry { id: "bloom", name: "Anemone", def: &ANEMONE },
         Entry { id: "nebula", name: "Nebula", def: &NEBULA },
-        Entry { id: "singularity", name: "Quicksand", def: &QUICKSAND },
+        Entry { id: "singularity", name: "Singularity", def: &SINGULARITY },
         Entry { id: "swarm", name: "Swarm", def: &SWARM },
         Entry { id: "orbit", name: "Orbit", def: &ORBIT },
         Entry { id: "constellation", name: "Constellation", def: &CONSTELLATION },
         Entry { id: "dream", name: "Dream", def: &DREAM },
         Entry { id: "vistas", name: "Vistas", def: &VISTAS },
         Entry { id: "bebot", name: "Wisp", def: &WISP },
-        Entry { id: "pams", name: "Rill", def: &RILL },
-        Entry { id: "natural_gate", name: "Weir", def: &WEIR },
-        Entry { id: "turing_machine", name: "Oxbow", def: &OXBOW },
+        Entry { id: "pams", name: "Pam's Workout", def: &PAMS_WORKOUT },
+        Entry { id: "natural_gate", name: "Natural Gate", def: &NATURAL_GATE },
+        Entry { id: "turing_machine", name: "Turing Machine", def: &TURING_MACHINE },
     ],
 };

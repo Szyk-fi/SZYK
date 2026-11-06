@@ -1,23 +1,23 @@
 id = "ledger"
-name = "Furrow"
+name = "Ledger"
 category = "sequencer"
-description = "A tracker: 8 tracks, 64 rows, 16 patterns. Plays its own Oasis voices or any instrument."
+description = "A tracker: 8 tracks, 64 rows, 16 patterns. Plays its own Plaits voices or any instrument."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/ledger.svg"
-audio_outputs = ["Furrow"]
-note_outputs = ["Furrow T1", "Furrow T2", "Furrow T3", "Furrow T4", "Furrow T5", "Furrow T6", "Furrow T7", "Furrow T8"]
+audio_outputs = ["Ledger"]
+note_outputs = ["Ledger T1", "Ledger T2", "Ledger T3", "Ledger T4", "Ledger T5", "Ledger T6", "Ledger T7", "Ledger T8"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Furrow Level",
+    "Mixer: Ledger Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Furrow: V/Oct Out",
-    "Furrow: Gate Out",
-    "Furrow: Trig Out",
+    "Ledger: V/Oct Out",
+    "Ledger: Gate Out",
+    "Ledger: Trig Out",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Furrow: Gate Out" = "gate"
-"Furrow: Trig Out" = "trig"
+"Ledger: Gate Out" = "gate"
+"Ledger: Trig Out" = "trig"

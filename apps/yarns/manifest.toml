@@ -1,31 +1,31 @@
 id = "yarns"
-name = "Ford"
+name = "Yarns"
 category = "utility"
 description = "A MIDI-to-CV interface with polyphonic layouts, arpeggiator, sequencer and oscillator mode. Built on open-source firmware by Emilie Gillet."
 icon = "mi_icons/yarns.svg"
-audio_outputs = ["Ford", "Ford: CV 1", "Ford: CV 2", "Ford: CV 3", "Ford: CV 4"]
+audio_outputs = ["Yarns", "Yarns: CV 1", "Yarns: CV 2", "Yarns: CV 3", "Yarns: CV 4"]
 notes_in = true
-note_outputs = ["Ford"]
+note_outputs = ["Yarns"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Ford Level",
-    "Ford: Play Channel",
+    "Mixer: Yarns Level",
+    "Yarns: Play Channel",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Ford: CV 1",
-    "Ford: CV 2",
-    "Ford: CV 3",
-    "Ford: CV 4",
-    "Ford: Gate 1",
-    "Ford: Gate 2",
-    "Ford: Gate 3",
-    "Ford: Gate 4",
+    "Yarns: CV 1",
+    "Yarns: CV 2",
+    "Yarns: CV 3",
+    "Yarns: CV 4",
+    "Yarns: Gate 1",
+    "Yarns: Gate 2",
+    "Yarns: Gate 3",
+    "Yarns: Gate 4",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Ford: Gate 1" = "gate"
-"Ford: Gate 2" = "gate"
-"Ford: Gate 3" = "gate"
-"Ford: Gate 4" = "gate"
+"Yarns: Gate 1" = "gate"
+"Yarns: Gate 2" = "gate"
+"Yarns: Gate 3" = "gate"
+"Yarns: Gate 4" = "gate"

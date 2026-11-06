@@ -88,65 +88,65 @@ def rrect(x, y, w, h, r):
 # id: (category, new name, [shapes])
 ICONS = {
     # ---- instruments: ring ----
-    "plaits":   ("instrument", "Oasis", [          # one source, many voices fanning out
+    "plaits":   ("instrument", "Plaits", [          # one source, many voices fanning out
         DOT(24, 35.5, 3.4), S("M24 31 V19.5"), DOT(24, 13.5, 2.2),
         S("M24 31 C24 23 17.5 18.5 12.5 21"), S("M24 31 C24 23 30.5 18.5 35.5 21")]),
-    "braids":   ("instrument", "Ore", [            # a faceted nugget with a solid crown
+    "braids":   ("instrument", "Braids", [            # a faceted nugget with a solid crown
         S("M16 18 L24 12.5 L32 18 L35 27 L24 36.5 L13 27 Z"),
         F("M18.2 19 L24 15.4 L29.8 19 L27.4 25.6 L20.6 25.6 Z")]),
-    "elements": ("instrument", "Reed", [           # a blade of reed with its vein
+    "elements": ("instrument", "Elements", [           # a blade of reed with its vein
         S("M24 11 C33 17 33 27 24 35 C15 27 15 17 24 11 Z"), S("M24 18.5 V38")]),
-    "rings":    ("instrument", "Cove", [           # a cave mouth, its echo drawn as the nested arch
+    "rings":    ("instrument", "Rings", [           # a cave mouth, its echo drawn as the nested arch
         S("M11 36 V27 A13 13 0 0 1 37 27 V36"), S("M18.5 36 V27.5 A5.5 5.5 0 0 1 29.5 27.5 V36")]),
     # ---- effects: rounded square ----
-    "clouds":   ("effect", "Hail", [               # grains falling, no two alike
+    "clouds":   ("effect", "Clouds", [               # grains falling, no two alike
         DOT(15, 15, 2.6), DOT(25, 13.5, 2.1), DOT(34, 17, 2.9), DOT(19, 25, 3.3), DOT(30, 27, 2.4),
         DOT(14, 34, 2.2), DOT(24, 35, 2.9), DOT(34, 35.5, 2.0)]),
-    "beads":    ("effect", "Mote", [               # a speck with a halo, its echoes trailing off
+    "beads":    ("effect", "Beads", [               # a speck with a halo, its echoes trailing off
         RING(16, 29, 8), DOT(16, 29, 3.2), DOT(28.5, 23, 3.0), DOT(36, 17.5, 2.1)]),
-    "warps":    ("effect", "Shear", [              # two layers sliding against each other
+    "warps":    ("effect", "Warps", [              # two layers sliding against each other
         S("M11 18 H33"), S("M28.5 13 L34 18 L28.5 23"), S("M37 30 H15"), S("M19.5 25 L14 30 L19.5 35")]),
-    "streams":  ("effect", "Sluice", [             # a gate between high water and low water, the flow passing under it
+    "streams":  ("effect", "Streams", [             # a gate between high water and low water, the flow passing under it
         rrect(9, 16.5, 11.5, 21, 1.6), rrect(27.5, 29, 11.5, 8.5, 1.6), rrect(21.6, 9.5, 4.8, 22, 1.6)]),
-    "ripples":  ("effect", "Strait", [             # a pinched channel with the resonance in the gap
+    "ripples":  ("effect", "Ripples", [             # a pinched channel with the resonance in the gap
         S("M12 11 C21 17 21 31 12 37"), S("M36 11 C27 17 27 31 36 37"), DOT(24, 24, 2.9)]),
-    "shelves":  ("effect", "Terrace", [            # a hillside stepped up to a shelf
+    "shelves":  ("effect", "Shelves", [            # a hillside stepped up to a shelf
         F("M9.5 34 H18 C24 34 24 18 30 18 H38.5 V38.5 H9.5 Z")]),
-    "blades":   ("effect", "Ravine", [             # two cliffs and the V cut between them
+    "blades":   ("effect", "Blades", [             # two cliffs and the V cut between them
         F("M9 10 H19.5 L22.8 36 H9 Z"), F("M39 10 H28.5 L25.2 36 H39 Z")]),
     # ---- sequencers: arch ----
-    "marbles":  ("sequencer", "Gust", [            # wind curling round, three gusts
+    "marbles":  ("sequencer", "Marbles", [            # wind curling round, three gusts
         S("M9.5 23 H29 C35.5 23 35.5 13.5 29 13.5 C26 13.5 24.5 15.5 24.5 17.5"),
         S("M9.5 32 H33 C38.5 32 38.5 40 33 40 C31 40 30 38.5 30 37"), S("M9.5 14.5 H17.5")]),
-    "tides":    ("sequencer", "Spate", [           # related waves, each a step behind the last
+    "tides":    ("sequencer", "Tides", [           # related waves, each a step behind the last
         wave(16, 3, 0.0), wave(26, 3, 2.1), wave(36, 3, 4.2)]),
-    "tides1":   ("sequencer", "Eddy", [            # one slope winding round on itself
+    "tides1":   ("sequencer", "Tides 1", [            # one slope winding round on itself
         spiral(24, 27.5, 1.2, 13, 2.2)]),
     # ---- utilities: hexagon ----
-    "stages":   ("utility", "Tier", [              # stacked layers, one per stage
+    "stages":   ("utility", "Stages", [              # stacked layers, one per stage
         rrect(18, 13.5, 12, 5.4, 2.7), rrect(14, 22, 20, 5.4, 2.7), rrect(10, 30.5, 28, 5.4, 2.7)]),
-    "peaks":    ("utility", "Ridge", [             # two summits on one line
+    "peaks":    ("utility", "Peaks", [             # two summits on one line
         S("M9 35 L18.5 15.5 L25 26.5 L31 13.5 L39 35 Z")]),
-    "frames":   ("utility", "Trek", [              # a winding trail through its waypoints
+    "frames":   ("utility", "Frames", [              # a winding trail through its waypoints
         S("M13 34.5 C13 27 22 29 24 23.5 C26 18 35 20.5 35 13"), DOT(13, 34.5, 3.6), DOT(24, 23.5, 3.0), DOT(35, 13, 3.6)]),
-    "yarns":    ("utility", "Ford", [              # stepping stones across running water
+    "yarns":    ("utility", "Yarns", [              # stepping stones across running water
         '<ellipse cx="14.5" cy="20" rx="4.4" ry="2.9" fill="currentColor" stroke="none"/>',
         '<ellipse cx="24" cy="15.5" rx="4.4" ry="2.9" fill="currentColor" stroke="none"/>',
         '<ellipse cx="33.5" cy="20" rx="4.4" ry="2.9" fill="currentColor" stroke="none"/>',
         S("M10.5 31 q3.4 -3.8 6.8 0 t6.8 0 t6.8 0 t6.8 0")]),
-    "veils":    ("utility", "Mist", [              # a grid of droplets thinning out
+    "veils":    ("utility", "Veils", [              # a grid of droplets thinning out
         *[DOT(x, y, r) for y in (17, 24.5, 32) for x, r in ((13, 2.9), (20.5, 2.3), (28, 1.7), (35, 1.1))]]),
-    "blinds":   ("utility", "Lake", [              # a sun over the water and its reflection in ripples
+    "blinds":   ("utility", "Blinds", [              # a sun over the water and its reflection in ripples
         F("M13 24.5 A11 11 0 0 1 35 24.5 Z"), S("M13.5 30 H34.5"), S("M17.5 35.5 H30.5")]),
-    "shades":   ("utility", "Ebb", [               # level falling through zero
+    "shades":   ("utility", "Shades", [               # level falling through zero
         rrect(11.2, 14, 5.4, 10, 1.6), rrect(18.6, 19.5, 5.4, 4.5, 1.2), rrect(24.9, 24, 5.4, 4.5, 1.2),
         rrect(32.3, 24, 5.4, 10, 1.6)]),
-    "kinks":    ("utility", "Shale", [             # a jagged, stepped edge of broken layers
+    "kinks":    ("utility", "Kinks", [             # a jagged, stepped edge of broken layers
         S("M10 31 H15.5 V17 H21.5 V34 H27 V23 H32.5 V29 H38")]),
-    "links":    ("utility", "Fork", [              # one stream splitting three ways
+    "links":    ("utility", "Links", [              # one stream splitting three ways
         DOT(9.5, 24, 3.0), S("M9.5 24 H17"), S("M17 24 C24 24 25 14 31.5 14"), S("M17 24 H31.5"),
         S("M17 24 C24 24 25 34 31.5 34"), DOT(35, 14, 2.8), DOT(35, 24, 2.8), DOT(35, 34, 2.8)]),
-    "ears":     ("utility", "Owl", [               # two wide eyes and ear tufts: it listens
+    "ears":     ("utility", "Ears", [               # two wide eyes and ear tufts: it listens
         RING(15.5, 27, 5.4), RING(32.5, 27, 5.4), DOT(15.5, 27, 1.9), DOT(32.5, 27, 1.9),
         S("M11.5 13 L15.5 19.5"), S("M36.5 13 L32.5 19.5"), F("M24 27.5 L21.8 33 L26.2 33 Z")]),
 }
@@ -172,50 +172,50 @@ def arc_pts(cx, cy, r, a0, a1, steps=24):
 
 ICONS2 = {
     # ---- instruments: ring ----
-    "june60":   ("instrument", "Heath", [          # a low mound of heather in bloom
+    "june60":   ("instrument", "June-60", [          # a low mound of heather in bloom
         S("M10.5 36 C10.5 24 37.5 24 37.5 36"), S("M24 36 V28"),
         DOT(16.5, 19, 2.3), DOT(24, 15, 2.6), DOT(31.5, 19, 2.3), DOT(20, 24.5, 1.9), DOT(28, 24.5, 1.9)]),
-    "prophet":  ("instrument", "Butte", [          # a flat-topped hill, two strata
+    "prophet":  ("instrument", "Rev2", [          # a flat-topped hill, two strata
         S("M11.5 37 V26 H16 L17.5 15.5 H30.5 L32 26 H36.5 V37 Z"), S("M11.5 31.5 H36.5")]),
-    "starlab":  ("instrument", "Vale", [           # a valley, its echo nested inside it
+    "starlab":  ("instrument", "Starlab", [           # a valley, its echo nested inside it
         S("M9.5 14 C15 37 33 37 38.5 14"), S("M16.5 17.5 C20 29.5 28 29.5 31.5 17.5"), DOT(24, 14, 2.4)]),
-    "soundfont": ("instrument", "Quarry", [        # a cut block of stone
+    "soundfont": ("instrument", "SoundFont", [        # a cut block of stone
         S(poly([(24, 11.5), (36, 18.5), (36, 32.5), (24, 39.5), (12, 32.5), (12, 18.5)], True)),
         S("M12 18.5 L24 25.5 L36 18.5"), S("M24 25.5 V39.5")]),
-    "tinkertone": ("instrument", "Hearth", [       # a fire on a hearthstone
+    "tinkertone": ("instrument", "Tinkertone", [       # a fire on a hearthstone
         F("M24 10.5 C26.5 17 33.5 20 32 28.5 C31 34 27.5 35.5 24 35.5 C20.5 35.5 17 34 16 28.5 C14.5 20 21.5 17 24 10.5 Z"),
         S("M12.5 40 H35.5")]),
-    "hydra":    ("instrument", "Basin", [          # three streams run down into one bowl
+    "hydra":    ("instrument", "Hydra", [          # three streams run down into one bowl
         S("M12 12 C13.5 20 20 22 24 26.5"), S("M24 11 V26.5"), S("M36 12 C34.5 20 28 22 24 26.5"),
         F("M11.5 30 H36.5 C36.5 39.5 30.5 41.5 24 41.5 C17.5 41.5 11.5 39.5 11.5 30 Z")]),
     # ---- effects: rounded square ----
-    "natural_gate": ("effect", "Weir", [           # a low wall across the river, the water spilling over it
+    "natural_gate": ("effect", "Natural Gate", [           # a low wall across the river, the water spilling over it
         S("M9 15.5 H22"), F("M10 21 H24 L31 35 H10 Z"), S("M30 22 q2.5 3 5 0 t5 0"), S("M33 30 q2.5 3 5 0")]),
-    "black_hole": ("effect", "Sinkhole", [         # a pit opening in the ground, rubble falling in
+    "black_hole": ("effect", "Umbra", [         # a pit opening in the ground, rubble falling in
         ellipse(24, 29, 14, 8), ellipse(24, 29, 6, 3.2, True), DOT(24, 12.5, 2.2), DOT(17.5, 16.5, 1.7), DOT(30.5, 17.5, 1.7)]),
-    "singularity": ("effect", "Quicksand", [       # a funnel of ever smaller rings, something sinking
+    "singularity": ("effect", "Singularity", [       # a funnel of ever smaller rings, something sinking
         ellipse(24, 14.5, 13, 4.2), ellipse(24, 23, 8.8, 3.2), ellipse(24, 30, 5, 2.2), DOT(24, 37.5, 2.3)]),
     # ---- sequencers: arch ----
-    "pams":     ("sequencer", "Rill", [            # a narrow channel winding downhill, a drop at its mouth
+    "pams":     ("sequencer", "Pam's Workout", [            # a narrow channel winding downhill, a drop at its mouth
         S("M13.5 13 C23 16.5 13.5 24 22 27.5 C29.5 30.5 26 35 33 37"), S("M13.5 13 H10.5"), DOT(35.5, 37, 2.6), DOT(18, 32, 1.8)]),
-    "orca":     ("sequencer", "Lichen", [          # a rosette of growth spreading over rock
+    "orca":     ("sequencer", "Orca", [          # a rosette of growth spreading over rock
         RING(24, 27, 3.6), *[DOT(24 + 10 * math.cos(math.radians(a)), 27 + 10 * math.sin(math.radians(a)), r)
                               for a, r in ((-90, 2.4), (-30, 2.9), (30, 2.0), (90, 2.6), (150, 2.2), (210, 2.8))]]),
-    "turing_machine": ("sequencer", "Oxbow", [     # a river loop, cut off from the stream and circling on itself
+    "turing_machine": ("sequencer", "Turing Machine", [     # a river loop, cut off from the stream and circling on itself
         S(poly(arc_pts(24, 26, 12.5, -48, 228, 40))), S("M31.7 16 H40"), S("M16.3 16 H8"), DOT(24, 26, 3.2)]),
-    "ledger":   ("sequencer", "Furrow", [          # ploughed rows running to the horizon
+    "ledger":   ("sequencer", "Ledger", [          # ploughed rows running to the horizon
         S("M24 12.5 L10.5 38.5"), S("M24 12.5 V38.5"), S("M24 12.5 L37.5 38.5"), S("M17.5 25 H30.5"), S("M14 32 H34")]),
-    "queen_of_pentacles": ("cv", "Squall", [       # a storm's bolt
+    "queen_of_pentacles": ("cv", "Queen of Pentacles", [       # a storm's bolt
         S("M27.5 9.5 L18.5 25 H27 L20 39")]),
-    "kria":     ("sequencer", "Sedge", [           # four stalks, each its own height
+    "kria":     ("sequencer", "Kria", [           # four stalks, each its own height
         S("M13.5 38 V24"), S("M20.5 38 V14.5"), S("M28 38 V27"), S("M35 38 V19"),
         DOT(13.5, 21.5, 2.4), DOT(20.5, 12, 2.4), DOT(28, 24.5, 2.4), DOT(35, 16.5, 2.4)]),
     # ---- utilities: hexagon ----
-    "teletype": ("utility", "Rune", [              # a standing stone with a carved mark
+    "teletype": ("utility", "Teletype", [              # a standing stone with a carved mark
         S("M15.5 38 V17 Q15.5 9.5 24 9.5 Q32.5 9.5 32.5 17 V38 Z"), S("M24 17 V31"), S("M24 21 L29 17"), S("M24 27 L29 23")]),
     # ---- cv: diamond ----
     # ---- the delay that was called after a module ----
-    "rainmaker": ("effect", "Backwater", [         # taps in a row, each quieter, in still water
+    "rainmaker": ("effect", "Rainmaker", [         # taps in a row, each quieter, in still water
         DOT(11.5, 21, 3.6), DOT(19, 21, 3.1), DOT(26, 21, 2.6), DOT(32, 21, 2.0), DOT(37, 21, 1.4),
         S("M10 31 H38"), S("M15 36.5 H33")]),
 }

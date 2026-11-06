@@ -19,7 +19,7 @@ impl Sim {
     pub fn new() -> Sim {
         let notes = Arc::new(NoteBus::new());
         let bus = Arc::new(AudioBus::new());
-        let input = bus.register("Oasis");
+        let input = bus.register("Plaits");
         *input.lock().unwrap() = vec![0.25; FR];
         let link = Link::new();
         let clock = Arc::new(Clock::new());
@@ -57,7 +57,7 @@ impl Sim {
 fn audio_ready(sim: &mut Sim, t: usize) {
     sim.st.set_kind(t, TrackKind::Audio);
     sim.st.step_input(t, 1);
-    assert_eq!(sim.st.p.tracks[t].input.as_deref(), Some("Oasis"));
+    assert_eq!(sim.st.p.tracks[t].input.as_deref(), Some("Plaits"));
     sim.st.set_arm(t, true);
 }
 
@@ -326,9 +326,9 @@ fn the_mixers_arm_button_and_the_studio_stay_in_step() {
     let link = Arc::new(crate::studio_link::StudioLink::new());
     sim.st.link_armed = Some(Arc::clone(&link));
     audio_ready(&mut sim, 4);
-    assert!(link.is_armed("Oasis"), "arming the track arms the app for the Mixer's light");
+    assert!(link.is_armed("Plaits"), "arming the track arms the app for the Mixer's light");
     sim.st.set_arm(4, false);
-    assert!(!link.is_armed("Oasis"));
+    assert!(!link.is_armed("Plaits"));
 }
 
 #[test]
@@ -406,9 +406,9 @@ fn the_overdub_mix_follows_trim_gain_and_reverse() {
 fn bouncing_a_note_clip_records_its_instrument_into_an_audio_clip_that_loops() {
     let mut sim = Sim::new();
     // The instrument is called like the audio source it makes ("Plaits" is on the bus).
-    sim.st.notes.declare_instrument("plaits", "Oasis").unwrap();
+    sim.st.notes.declare_instrument("plaits", "Plaits").unwrap();
     sim.st.step_instrument(0, 1);
-    assert_eq!(sim.st.instrument_label(0), "Oasis");
+    assert_eq!(sim.st.instrument_label(0), "Plaits");
     sim.st.p.rec_bars = 1;
     sim.st.new_clip(0, 2);
     sim.st.edit_clip(0, 2, |c| c.as_midi_mut().map(|m| m.toggle(0.0, 60, 1.0, 100)).is_some());
@@ -417,7 +417,7 @@ fn bouncing_a_note_clip_records_its_instrument_into_an_audio_clip_that_loops() {
     sim.run(2);
     // Same slot on the first audio track that listens to it.
     assert!(matches!(sim.st.state(4, 2), REC_QUEUED | RECORDING), "{}", sim.st.state(4, 2));
-    assert!(sim.st.p.tracks[4].arm && sim.st.p.tracks[4].input.as_deref() == Some("Oasis"));
+    assert!(sim.st.p.tracks[4].arm && sim.st.p.tracks[4].input.as_deref() == Some("Plaits"));
     sim.run_to(12.0);
     let a = sim.st.p.clip(4, 2).expect("the take became an audio clip").as_audio().unwrap();
     assert!((a.len_beats() - 4.0).abs() < 1e-9, "one bar: {}", a.len_beats());

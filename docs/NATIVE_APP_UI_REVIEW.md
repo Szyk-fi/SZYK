@@ -15,13 +15,13 @@ firmware displays contain-fit their original proportions; they are not stretched
 
 | App | Presentation changes |
 | --- | --- |
-| Mote | Larger grain-mode heading, rounded buffer scope, larger parameter values; actual grain positions and envelopes retained. |
+| Beads | Larger grain-mode heading, rounded buffer scope, larger parameter values; actual grain positions and envelopes retained. |
 | Anemone | Larger pattern heading, equal-width parameter cards, full labels on two lines; orbital notes, gates and transport retained. |
 | Wisp | Rounded selected settings, visible save/load/back buttons aligned with the existing hit regions; original XY surface and toolbar retained. |
-| Sinkhole | Larger algorithm title, stronger category/output captions and parameter-card hierarchy; live processed trace and clip state retained. |
+| Umbra | Larger algorithm title, stronger category/output captions and parameter-card hierarchy; live processed trace and clip state retained. |
 | Chop | Larger action text, pad captions and headings; Cobalt palette, detailed waveform zoom, library, Sync and every view retained. |
 | Chordsmith | New native harmony panel, real chord/voicing display, readable settings rail and sixteen held touch pads; physical/MIDI input and routed instruments retained. |
-| Hail | Larger mode heading with readable contrast on the light background; original mode indicators, freeze state and live trace retained. |
+| Clouds | Larger mode heading with readable contrast on the light background; original mode indicators, freeze state and live trace retained. |
 | Constellation | Larger expression cards and 44px harmony controls for Root/Inversion/Spread; original harmonic visualizer and gesture mappings retained. |
 | Dexed | New native FM panel: loaded bank/voice, actual algorithm and operator patch levels, active voice count, real audio waveform and output meter. |
 | Dream | Larger state labels, clearer parameter cards and status area; direct state controls and generative engine retained. |
@@ -29,14 +29,14 @@ firmware displays contain-fit their original proportions; they are not stretched
 | Norns | Centred, pixel-exact script screen in a larger padded frame; larger script/state text and readable parameter rail. |
 | O&C | Separate input/output/trigger cards below the original firmware display; firmware pixels, keys and encoder behavior retained. |
 | Orbit | Larger tempo/probability cards and clearer running/status layout; live orbital lanes and pad gates retained. |
-| Oasis | Larger engine heading and model chips, rounded live analyzer, clearer parameters; actual engine bank/voice and signal trace retained. |
+| Plaits | Larger engine heading and model chips, rounded live analyzer, clearer parameters; actual engine bank/voice and signal trace retained. |
 | Pulsar | Larger genre heading and drum grid, wider lane labels and clearer parameter cards; slots, locks, rolls, playhead and performance layers retained. |
 | Radio | Clear station empty state, stronger source/status layout and larger output controls; station files, stream transport and library retained. |
 | Scope | Larger spectral-terrain caption and better status spacing; all existing visual modes, freeze, sources and analysis values retained. |
 | Sorter | Stronger selected-view/list contrast and clearer separation from the library canvas; map/list/kit behavior and source metadata retained. |
 | Timbre Map | Quarter-grid reference lines, clearer focus ring and a separate guidance card; live neural spectrum, landmarks and movement behavior retained. |
-| Rune | Higher-contrast script text and secondary annotations; editor, scripts, tracker, console, grid and trigger behavior retained. |
-| Oxbow | Larger register cells and bit labels with proper light/dark contrast; write cursor, pulse, CV and probability readouts retained. |
+| Teletype | Higher-contrast script text and secondary annotations; editor, scripts, tracker, console, grid and trigger behavior retained. |
+| Turing Machine | Larger register cells and bit labels with proper light/dark contrast; write cursor, pulse, CV and probability readouts retained. |
 | Vector Filter | Full-height 44px drive strip and larger drive readout; existing XY face, depth gesture, mode and bypass retained. |
 | Vistas | New native composer panel: actual chord history/notes, chord/mood/key/mode, five real layer meters and timbre labels. |
 | Voltage | Larger synth section labels and parameter values; existing oscillator/filter/envelope/LFO plots and preset controls retained. |

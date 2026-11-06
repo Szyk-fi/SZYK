@@ -554,7 +554,7 @@ fn verify_launcher_icons(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     launcher::install_icons(manifests.iter().map(|m| (m.name.clone(), m.icon_file())));
     launcher::install_catalog(manifests.iter().map(|m| (m.name.clone(), m.category.clone(), m.launcher_description())));
-    let names = ["Ore", "Hail", "Oasis", "Ridge", "Keyboard", "Sluice"];
+    let names = ["Braids", "Clouds", "Plaits", "Peaks", "Keyboard", "Streams"];
     let ids = names.iter().map(|n| manifests.iter().position(|m| m.name == *n).expect(n) as i32).collect::<Vec<_>>();
     ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(false); ui.set_pc_active(false); ui.set_active_kind(0);
     ui.set_home_count(names.len() as i32); ui.set_home_total(manifests.len() as i32); ui.set_home_offset(0); ui.set_home_category(0);
@@ -580,11 +580,11 @@ fn verify_launcher_icons(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
     };
     // Which apps have a picture, as the manifests say; the row models and the detail panel follow it.
     show(0, "launcher-icon-braids");
-    assert!(ui.get_home_icon_ok() && ui.get_home_icon().size().height > 0, "detail shows the Ore symbol");
+    assert!(ui.get_home_icon_ok() && ui.get_home_icon().size().height > 0, "detail shows the Braids symbol");
     show(1, "launcher-icon-clouds");
     show(3, "launcher-icon-peaks");
     show(2, "launcher-icon-plaits");
-    assert!(ui.get_home_icon_ok() && ui.get_home_icon().size().height > 0, "detail shows the Oasis symbol");
+    assert!(ui.get_home_icon_ok() && ui.get_home_icon().size().height > 0, "detail shows the Plaits symbol");
     // Same models, not rebuilt: calling again for the same rows keeps pictures valid.
     show(4, "launcher-icon-keyboard");
     assert!(!ui.get_home_icon_ok(), "Keyboard (not a module) has no picture and the detail panel gives the room back");
@@ -625,14 +625,14 @@ fn verify_launcher_find_and_tour(ui: &LiveHomeScreen, window: &MinimalSoftwareWi
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     launcher::install_catalog(manifests.iter().map(|m| (m.name.clone(), m.category.clone(), m.launcher_description())));
     ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(false); ui.set_pc_active(false); ui.set_active_kind(0);
-    let names = ["Ore", "Hail", "Oasis", "Ridge"];
+    let names = ["Braids", "Clouds", "Plaits", "Peaks"];
     ui.set_home_count(names.len() as i32); ui.set_home_total(manifests.len() as i32); ui.set_home_offset(0); ui.set_home_category(0);
     ui.set_home_more_above(false); ui.set_home_more_below(false); ui.set_home_selected(0);
     ui.set_home_names(Rc::new(slint::VecModel::from(names.iter().map(|n| slint::SharedString::from(*n)).collect::<Vec<_>>())).into());
     ui.set_home_ids(Rc::new(slint::VecModel::from(vec![0, 1, 2, 3])).into());
     ui.set_home_running(Rc::new(slint::VecModel::from(vec![false; 4])).into());
-    ui.set_home_title("Ore".into()); ui.set_home_description(launcher::description("Ore").into()); ui.set_home_family("Instruments".into());
-    set_launcher_icons(ui, "Ore");
+    ui.set_home_title("Braids".into()); ui.set_home_description(launcher::description("Braids").into()); ui.set_home_family("Instruments".into());
+    set_launcher_icons(ui, "Braids");
     ui.set_tour_page(-1); ui.set_home_find_open(false); ui.set_home_find_query("".into());
     let keys: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new())); let k2 = keys.clone();
     ui.on_home_find_key(move |k| k2.borrow_mut().push(k.to_string()));
@@ -682,7 +682,7 @@ fn verify_launcher_find_and_tour(ui: &LiveHomeScreen, window: &MinimalSoftwareWi
     assert_eq!(hits.len(), want.len(), "no stray targets: {:?}", hits.keys().collect::<Vec<_>>());
     // Spelling shows in the field and the header; the real list model comes from `Launcher::indices` (unit tests), here it is a model.
     ui.set_home_find_query("bra".into());
-    ui.set_home_count(1); ui.set_home_names(Rc::new(slint::VecModel::from(vec![slint::SharedString::from("Ore")])).into());
+    ui.set_home_count(1); ui.set_home_names(Rc::new(slint::VecModel::from(vec![slint::SharedString::from("Braids")])).into());
     ui.set_home_ids(Rc::new(slint::VecModel::from(vec![0])).into()); ui.set_home_running(Rc::new(slint::VecModel::from(vec![false])).into());
     slint::platform::update_timers_and_animations();
     save(window, directory, "launcher-find-bra", 800, 480);
@@ -760,14 +760,14 @@ fn verify_play_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
     ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(280.,52.),button:PointerEventButton::Left});
     assert_eq!(ui.get_r1_presses(),before_menu+1,"on-screen Menu uses shoulder edge");
     let manifests=manifest::discover(std::path::Path::new(APPS_DIR));
-    let manifest=manifests.into_iter().find(|m|m.name=="Oasis").unwrap();
+    let manifest=manifests.into_iter().find(|m|m.name=="Plaits").unwrap();
     let(registry,_)=instrument_preview::isolated_registry();
     let(_,mut app)=registry.build(&[manifest]).pop().unwrap();
     app.on_enter();
     let before=app.play_column().unwrap().dials[0].norm;
     assert!(edit_play_dial(app.as_mut(),0,1));
     assert_ne!(app.play_column().unwrap().dials[0].norm,before,"knob updates real app parameter");
-    println!("Shared play touch passed: knob, pad press/release, layer, menu, stick and real Oasis edit");
+    println!("Shared play touch passed: knob, pad press/release, layer, menu, stick and real Plaits edit");
 }
 
 /// The Rove screen's dials: a drag on one emits edit steps.
@@ -828,16 +828,16 @@ fn verify_rove_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, d
     println!("Rove dial touch passed (row, split, hold and the mod sheet)");
 }
 
-/// Flavoured screens keep every control reachable: Oasis (the family-1 Rove body: four dials in a 2 x 2 cluster, hold for
+/// Flavoured screens keep every control reachable: Plaits (the family-1 Rove body: four dials in a 2 x 2 cluster, hold for
 /// the mod sheet, MENU) and the flavoured Mixer (fader drag, mute, arm, solo and the name door on every strip).
 fn verify_flavour_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
     use slint::{LogicalPosition,platform::{WindowEvent,PointerEventButton}};
     window.set_size(PhysicalSize::new(800,480));
     ui.set_on_home(false);ui.set_pc_active(false);
     let strings=|v:Vec<&str>|->slint::ModelRc<slint::SharedString>{Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into()};
-    // ---- Oasis ----
-    ui.set_active_app_name("Oasis".into()); apply_flavour(ui, "Oasis");
-    assert!(ui.get_live_flavour().on, "Oasis has a flavour");
+    // ---- Plaits ----
+    ui.set_active_app_name("Plaits".into()); apply_flavour(ui, "Plaits");
+    assert!(ui.get_live_flavour().on, "Plaits has a flavour");
     ui.set_active_kind(47);ui.set_rove_split(false);ui.set_rove_full(false);ui.set_rove_screen_shown(false);
     ui.set_rove_dial_labels(strings(vec!["A","B","C","D"]));
     ui.set_rove_dial_values(strings(vec!["0.50","0.50","0.50","0.50"]));
@@ -858,7 +858,7 @@ fn verify_flavour_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dir
             ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x as f32,y as f32-30.),button:PointerEventButton::Left});
             if edits.borrow().iter().any(|(i,d)| *i==dial as i32 && *d>0) { found=Some((x as f32,y as f32)); break 'scan; }
         } }
-        at[dial]=found.unwrap_or_else(||panic!("flavoured Oasis: dial {dial} answers a drag"));
+        at[dial]=found.unwrap_or_else(||panic!("flavoured Plaits: dial {dial} answers a drag"));
     }
     for a in 0..4 { for b in a+1..4 { assert!(at[a]!=at[b], "four different dials"); } }
     let held=Rc::new(std::cell::Cell::new(-1)); let sink=held.clone();
@@ -867,7 +867,7 @@ fn verify_flavour_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dir
     std::thread::sleep(std::time::Duration::from_millis(700));
     slint::platform::update_timers_and_animations();
     ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(at[2].0,at[2].1),button:PointerEventButton::Left});
-    assert_eq!(held.get(),2,"flavoured Oasis: holding the third dial asks to move it");
+    assert_eq!(held.get(),2,"flavoured Plaits: holding the third dial asks to move it");
     // MENU: the key in the hint row at the foot opens the menu.
     let before=ui.get_r1_presses();
     'menu: for y in (396..432).step_by(4) { for x in (30..300).step_by(6) {
@@ -875,26 +875,26 @@ fn verify_flavour_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dir
         ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x as f32,y as f32),button:PointerEventButton::Left});
         if ui.get_r1_presses()>before { break 'menu; }
     } }
-    assert!(ui.get_r1_presses()>before,"flavoured Oasis: MENU is reachable");
+    assert!(ui.get_r1_presses()>before,"flavoured Plaits: MENU is reachable");
     // The mod sheet over it.
     ui.set_mod_open(true); ui.set_mod_title("MOVE B OF THE APP".into()); ui.set_mod_note("CV Tools lane 3 moves it.".into());
     ui.set_mod_rows(strings(vec!["Shape","Speed","Depth"])); ui.set_mod_values(strings(vec!["Sine","/2 the clock","30%"])); ui.set_mod_sel(2);
     let edited=Rc::new(std::cell::Cell::new((-1,0))); let sink=edited.clone(); ui.on_mod_row_edited(move |i,d| sink.set((i,d)));
     let closed=Rc::new(std::cell::Cell::new(false)); let sink=closed.clone(); ui.on_mod_close(move || sink.set(true));
     slint::platform::update_timers_and_animations();
-    save(window,directory,"flavour-oasis-mod-sheet",800,480);
+    save(window,directory,"flavour-plaits-mod-sheet",800,480);
     let tap=|x:f32,y:f32|{ ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(x,y),button:PointerEventButton::Left}); ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x,y),button:PointerEventButton::Left}); };
     let mut hit=false;
     for y in (150..230).step_by(6) { tap(578.,y as f32); if edited.get().0>=0 { hit=true; break; } }
-    assert!(hit,"flavoured Oasis: a mod row's arrow edits it: {:?}",edited.get());
+    assert!(hit,"flavoured Plaits: a mod row's arrow edits it: {:?}",edited.get());
     tap(558.,322.);
-    assert!(closed.get(),"flavoured Oasis: DONE closes the sheet");
+    assert!(closed.get(),"flavoured Plaits: DONE closes the sheet");
     ui.set_mod_open(false);
     // ---- Mixer ----
     ui.set_active_app_name("Mixer".into()); apply_flavour(ui, "Mixer");
     assert!(ui.get_live_flavour().on, "Mixer has a flavour");
     ui.set_active_kind(22);
-    ui.set_mixer_names(strings(vec!["Oasis","Dexed","Pulsar"]));
+    ui.set_mixer_names(strings(vec!["Plaits","Dexed","Pulsar"]));
     ui.set_mixer_fader(Rc::new(slint::VecModel::from(vec![0.66f32,0.5,0.4])).into());
     ui.set_mixer_live(Rc::new(slint::VecModel::from(vec![0.3f32,0.1,0.0])).into());
     ui.set_mixer_dbs(strings(vec!["-3 dB","-6 dB","-9 dB"]));
@@ -929,7 +929,7 @@ fn verify_flavour_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dir
         assert!(ok,"flavoured Mixer: the fader of strip {channel} answers a drag");
     }
     apply_flavour(ui, "");
-    println!("Flavour touch passed (Oasis dials, hold, MENU, mod sheet; Mixer fader, mute, arm, solo, name)");
+    println!("Flavour touch passed (Plaits dials, hold, MENU, mod sheet; Mixer fader, mute, arm, solo, name)");
 }
 
 /// Play: the Patch map (tabs, boxes, drag, zoom rows, source picks) and the
@@ -950,7 +950,7 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,focus:false,ins:i,outs:o,sub:sub.into(),route:"".into(),route_kind:0,hl_in:0,hl_out:0,dim:false,mods:0};
     // A cable as the shell sends it: the curve ends, and what flows (mode 1 stream / 2 note pulses / 0 idle).
     let mc=|path:&str,kind:i32,label:&str,mid:(f32,f32),link:i32,e:[f32;4],mode:i32,phase:f32,glow:f32,dim:bool| MapCable{path:path.into(),kind,label:label.into(),mx:mid.0,my:mid.1,link,ax:e[0],ay:e[1],bx:e[2],by:e[3],hdx:((e[2]-e[0]).abs()*0.5).max(40.),cy1:e[1],cy2:e[3],len:(e[2]-e[0]).abs()*1.05+(e[3]-e[1]).abs(),mode,phase,dir:1.,dots:4,e1:-1.,e2:-1.,e3:-1.,glow,dim,faded:false,handle:true,n:1,hfocus:false};
-    ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Gust",30.,30.,false,4,7,"SEQUENCER"),mb("Oasis",280.,20.,false,6,1,"INSTRUMENT"),mb("Hail",520.,60.,false,5,1,"EFFECT")])).into());
+    ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Marbles",30.,30.,false,4,7,"SEQUENCER"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());
     ui.set_map_cables(Rc::new(slint::VecModel::from(vec![
         mc("M 180.0 138.0 C 230.0 138.0 230.0 128.0 280.0 128.0",2,"X1",(230.,133.),0,[180.,138.,280.,128.],1,0.3,1.,false),
         mc("M 430.0 60.0 C 475.0 60.0 475.0 100.0 520.0 100.0",0,"",(475.,80.),1,[430.,60.,520.,100.],0,0.,0.,false),
@@ -959,7 +959,7 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     draw(); save(window,directory,"patch-map",800,480);
     // The Pads source node: its default Notes cable to the focused instrument is dimmed until edited.
     let original_boxes=ui.get_map_boxes(); let original_cables=ui.get_map_cables();
-    ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Pads",30.,40.,false,0,23,"CV"),mb("Oasis",280.,20.,false,6,1,"INSTRUMENT"),mb("Hail",520.,60.,false,5,1,"EFFECT")])).into());
+    ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Pads",30.,40.,false,0,23,"CV"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());
     ui.set_map_cables(Rc::new(slint::VecModel::from(vec![
         mc("M 180.0 114.0 C 230.0 114.0 230.0 94.0 280.0 94.0",1,"",(230.,104.),100000,[180.,114.,280.,94.],0,0.,0.,true),
         mc("M 430.0 60.0 C 475.0 60.0 475.0 100.0 520.0 100.0",0,"",(475.,80.),1,[430.,60.,520.,100.],0,0.,0.,false),
@@ -971,12 +971,12 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     'del: for x in (60..760).step_by(8) { tap(x as f32,56.); if dp.get() { break 'del; } }
     assert!(dp.get(),"the DELETE button answers a tap");
     // Zoomed in on Plaits.
-    ui.set_map_zoom_title("OASIS".into());
+    ui.set_map_zoom_title("PLAITS".into());
     ui.set_map_zoom_rows(Rc::new(slint::VecModel::from(vec![
-        MapRow{kind:1,input:true,label:"NOTES".into(),value:"".into(),linked:true,focus:false,sub:false,col:0,y:0.,h:50.,source:"Gust".into(),level:0.7,wave:"".into(),wstyle:0,wdim:false,unit:"".into(),shape:0,frac:0.,eff:0.,count:0,text:"".into()},
-        MapRow{kind:2,input:true,label:"PULSE W".into(),value:"".into(),linked:true,focus:false,sub:false,col:0,y:50.,h:50.,source:"Gust X1".into(),level:0.4,wave:"M 0 20 L 30 8 L 60 22 L 90 6 L 120 18".into(),wstyle:1,wdim:false,unit:"CV -0.20..0.80".into(),shape:0,frac:0.,eff:0.,count:0,text:"".into()},
+        MapRow{kind:1,input:true,label:"NOTES".into(),value:"".into(),linked:true,focus:false,sub:false,col:0,y:0.,h:50.,source:"Marbles".into(),level:0.7,wave:"".into(),wstyle:0,wdim:false,unit:"".into(),shape:0,frac:0.,eff:0.,count:0,text:"".into()},
+        MapRow{kind:2,input:true,label:"PULSE W".into(),value:"".into(),linked:true,focus:false,sub:false,col:0,y:50.,h:50.,source:"Marbles X1".into(),level:0.4,wave:"M 0 20 L 30 8 L 60 22 L 90 6 L 120 18".into(),wstyle:1,wdim:false,unit:"CV -0.20..0.80".into(),shape:0,frac:0.,eff:0.,count:0,text:"".into()},
         MapRow{kind:2,input:true,label:"TIMBRE".into(),value:"".into(),linked:false,focus:false,sub:false,col:0,y:100.,h:50.,source:"".into(),level:0.,wave:"".into(),wstyle:0,wdim:false,unit:"".into(),shape:0,frac:0.,eff:0.,count:0,text:"".into()},
-        MapRow{kind:0,input:false,label:"AUDIO".into(),value:"Hail".into(),linked:true,focus:false,sub:false,col:2,y:0.,h:46.,source:"".into(),level:0.,wave:"".into(),wstyle:0,wdim:false,unit:"".into(),shape:0,frac:0.,eff:0.,count:0,text:"".into()},
+        MapRow{kind:0,input:false,label:"AUDIO".into(),value:"Clouds".into(),linked:true,focus:false,sub:false,col:2,y:0.,h:46.,source:"".into(),level:0.,wave:"".into(),wstyle:0,wdim:false,unit:"".into(),shape:0,frac:0.,eff:0.,count:0,text:"".into()},
         MapRow{kind:2,input:false,label:"REMOVE FROM THIS PATCH".into(),value:"".into(),linked:false,focus:false,sub:false,col:4,y:46.,h:32.,source:"".into(),level:0.,wave:"".into(),wstyle:0,wdim:false,unit:"".into(),shape:0,frac:0.,eff:0.,count:0,text:"".into()},
     ])).into());
     let rt=Rc::new(std::cell::Cell::new(-1)); let sink=rt.clone(); ui.on_map_row_tapped(move |i| sink.set(i));
@@ -984,8 +984,8 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     let mut hit=None; for y in (50..300).step_by(4) { rt.set(-1); tap(300.,y as f32); if rt.get()==2 { hit=Some(y); break; } }
     assert!(hit.is_some(),"a tap on the Timbre row picks its source");
     ui.set_map_zoom_title("".into());
-    ui.set_map_choices_title("OASIS \u{B7} TIMBRE".into());
-    ui.set_map_choices(strings(vec!["Gust \u{25B8} X1","Gust \u{25B8} Y"]));
+    ui.set_map_choices_title("PLAITS \u{B7} TIMBRE".into());
+    ui.set_map_choices(strings(vec!["Marbles \u{25B8} X1","Marbles \u{25B8} Y"]));
     let cp=Rc::new(std::cell::Cell::new(-1)); let sink=cp.clone(); ui.on_map_choice_picked(move |i| sink.set(i));
     draw(); save(window,directory,"patch-pick",800,480);
     let mut hit=None; for y in (50..300).step_by(4) { cp.set(-1); tap(300.,y as f32); if cp.get()==1 { hit=Some(y); break; } }
@@ -996,7 +996,7 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     tap(100.,460.); assert_eq!(f.get(),0,"the first bar button answers a tap");
     tap(250.,460.); assert_eq!(f.get(),1,"the second bar button answers a tap");
     // Menu 2: a touch on a scaled row is the value, left edge 0 and right edge 1.
-    ui.set_play_view(0); ui.set_on_home(false); ui.set_active_kind(0); ui.set_active_app_name("Sinkhole".into());
+    ui.set_play_view(0); ui.set_on_home(false); ui.set_active_kind(0); ui.set_active_app_name("Umbra".into());
     ui.set_row_names(strings(vec!["Feedback","Time left","Time right","Dry/wet","Size"]));
     ui.set_row_values(strings(vec!["50%","0.30","0.30","50%","0.60"]));
     ui.set_row_levels(Rc::new(slint::VecModel::from(vec![0.5f32,0.3,0.3,0.5,0.6])).into());
@@ -1065,7 +1065,7 @@ fn verify_keyboard_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
         draw();
         assert!(ui.get_kb_open(), "NAME opens the keyboard");
     };
-    // Touch: clear "Drift", type "Mist" + a stray key, DEL it, OK.
+    // Touch: clear "Drift", type "Veils" + a stray key, DEL it, OK.
     ui.set_map_tabs(Rc::new(slint::VecModel::from(vec![slint::SharedString::from("Drift"), "Pulse".into()])).into());
     open(0);
     assert_eq!(ui.get_kb_text().as_str(), "Drift", "the keyboard starts from the current name");
@@ -1074,17 +1074,17 @@ fn verify_keyboard_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
     for c in ["m", "i", "s", "t", "z"] { touch_key(c); }
     assert_eq!(ui.get_kb_text().as_str(), "Mistz", "a capital first, then lower case");
     touch_key("DEL");
-    assert_eq!(ui.get_kb_text().as_str(), "Mist");
+    assert_eq!(ui.get_kb_text().as_str(), "Veils");
     draw(); save(window, directory, "name-keyboard", 800, 480);
     assert_eq!(name_of(0), "Drift", "nothing is applied until OK");
     let out = touch_key("OK");
-    assert_eq!(out, Some(keyboard::Outcome::Submit("Mist".into())));
-    assert_eq!(name_of(0), "Mist", "OK names the patch");
+    assert_eq!(out, Some(keyboard::Outcome::Submit("Veils".into())));
+    assert_eq!(name_of(0), "Veils", "OK names the patch");
     assert!(!ui.get_kb_open());
     // The name is in the patch file, not only on screen.
     let dir = std::env::temp_dir().join(format!("portamax-kb-{}", std::process::id()));
     m.borrow_mut().book.save_in(0, &dir).unwrap();
-    assert_eq!(patch::PatchBook::load_from(&dir).patches[0].name, "Mist", "the name persists");
+    assert_eq!(patch::PatchBook::load_from(&dir).patches[0].name, "Veils", "the name persists");
     let _ = std::fs::remove_dir_all(&dir);
     // Touch: CANCEL leaves the name.
     open(1);
@@ -1239,7 +1239,7 @@ fn verify_map_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
         mm.ports = patch_map::port_book(&manifests);
         mm.cats = manifests.iter().map(|x| (x.name.clone(), x.category.to_uppercase())).collect();
         let mut p = patch::Patch::new("Drift");
-        p.add_at("Gust", 30., 30.); p.add_at("Oasis", 280., 20.); p.add_at("Hail", 520., 60.);
+        p.add_at("Marbles", 30., 30.); p.add_at("Plaits", 280., 20.); p.add_at("Clouds", 520., 60.);
         mm.book.patches = vec![p];
         mm.ready = true;
         ui.set_map_boxes(mm.boxes.clone().into());
@@ -1307,9 +1307,9 @@ fn verify_map_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     let (px, py) = win(sx + 75., sy + 10.);
     mv(px, py); down(px, py); std::thread::sleep(std::time::Duration::from_millis(60)); mv(px + 2., py + 1.); frame(); mv(px - 1., py + 2.); up(px - 1., py + 2.);
     assert!(frame().is_none(), "a click on a box does not open the app");
-    assert_eq!(m.borrow().zoom.as_deref(), Some("Oasis"), "ONE click zooms into the box");
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "ONE click zooms into the box");
     assert!(m.borrow().sel.is_none(), "and it does not need a selection step");
-    assert_eq!(ui.get_map_zoom_title().as_str(), "OASIS", "the panel shows the zoomed box");
+    assert_eq!(ui.get_map_zoom_title().as_str(), "PLAITS", "the panel shows the zoomed box");
     m.borrow_mut().pending.push(MapEvent::Back); frame();
     assert!(m.borrow().zoom.is_none() && ui.get_map_zoom_title().is_empty(), "back returns to the map");
     // A drag past the slop moves the box, and letting go does not zoom.
@@ -1321,12 +1321,12 @@ fn verify_map_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     assert!((bx2 - bx1).abs() > 10. && (by2 - by1).abs() > 5., "the drag moved the box ({bx1},{by1}) to ({bx2},{by2})");
     assert!(m.borrow().zoom.is_none(), "a drag is not a click: no zoom");
     // Put it back so the rest of the test finds it where it was.
-    m.borrow_mut().book.patches[0].move_box("Oasis", bx1, by1); frame();
+    m.borrow_mut().book.patches[0].move_box("Plaits", bx1, by1); frame();
     // A long press does the same as a click (and does not also open the app).
     let (px, py) = { let (sx, sy) = view().to_screen(bx1, by1); win(sx + 75., sy + 10.) };
     mv(px, py); down(px, py);
     for _ in 0..24 { std::thread::sleep(std::time::Duration::from_millis(30)); mv(px + 1., py); frame(); }
-    assert_eq!(m.borrow().zoom.as_deref(), Some("Oasis"), "holding a box (with the usual mouse shake) zooms into it too");
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "holding a box (with the usual mouse shake) zooms into it too");
     up(px + 1., py);
     assert!(frame().is_none(), "letting go after a hold does not also open the app");
     m.borrow_mut().zoom = None; frame();
@@ -1470,10 +1470,10 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     let clock = Arc::new(clock::Clock::new());
     let notes = Arc::new(note_bus::NoteBus::new());
     let bus = Arc::new(AudioBus::new());
-    let src = bus.register("Oasis");
+    let src = bus.register("Plaits");
     *src.lock().unwrap() = vec![0.2; 512];
     // An instrument with two dials, so the CLIP view has a device to show (Plaits: it has a launcher picture).
-    let inst_slot = notes.declare_instrument("plaits", "Oasis").expect("an instrument slot");
+    let inst_slot = notes.declare_instrument("plaits", "Plaits").expect("an instrument slot");
     notes.publish_settings(inst_slot, vec![app::Setting { label: "Cutoff".into(), value: "20%".into() }, app::Setting { label: "Resonance".into(), value: "50%".into() }, app::Setting { label: "Engine".into(), value: "Saw".into() }]);
     notes.publish_setting_shapes(inst_slot, vec![app::RowShape::Slider(0.2), app::RowShape::Slider(0.5), app::RowShape::Plain]);
     let notes_h = Arc::clone(&notes);
@@ -1496,14 +1496,14 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
             st.p.put(t, s, Some(Clip::audio(n, AudioClip::from_take(Arc::new(AudioData { samples, rate: 48_000 }), (t * 10 + s) as u32 + 1, 120.0))));
         }
         st.p.tracks[6].kind = TrackKind::Audio;
-        st.p.tracks[6].input = Some("Oasis".into());
+        st.p.tracks[6].input = Some("Plaits".into());
         st.p.tracks[6].arm = true;
         st.p.tracks[1].mute = true;
         st.p.tracks[2].send_a = 0.4;
         st.p.tracks[4].send_b = 0.3;
         st.p.tracks[3].pan = -0.5;
         st.p.quant = Quant::None;
-        st.set_clip_device(0, 0, Some("Oasis".into()));
+        st.set_clip_device(0, 0, Some("Plaits".into()));
         st.sync_all();
         st.launch(0, 0);
         st.launch(4, 0);
@@ -1802,33 +1802,33 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     assert_eq!(ui.get_map_f2().as_str(), "\u{2014}");
     let rows0: Vec<_> = ui.get_map_palette_rows().iter().map(|r| r.text.to_string()).collect();
     assert_eq!(rows0[0], "+ NEW PATCH", "NEW PATCH is the palette's first entry");
-    assert!(rows0.iter().any(|r| r == "Gust") && rows0.iter().any(|r| r == "Oasis"), "and the apps follow");
+    assert!(rows0.iter().any(|r| r == "Marbles") && rows0.iter().any(|r| r == "Plaits"), "and the apps follow");
     hints_ok("palette");
     draw_and_save(window, directory, "patch-palette");
     let cats: Vec<String> = ui.get_map_palette_cats().iter().map(|c| c.to_string()).collect();
     assert_eq!(cats[0], "ALL");
     assert!(cats.len() > 2, "there is more than one category chip: {cats:?}");
     // Tap along the chip row until the Marbles category is lit.
-    let want_cat = m.borrow().cats["Gust"].clone();
-    let want_i = cats.iter().position(|c| *c == want_cat).expect("Gust' category has a chip") as i32;
+    let want_cat = m.borrow().cats["Marbles"].clone();
+    let want_i = cats.iter().position(|c| *c == want_cat).expect("Marbles' category has a chip") as i32;
     let mut lit = false;
     'chips: for x in (10..760).step_by(6) { tap(off.0 + x as f32, panel_y + 40. + 18.); if ui.get_map_palette_cat() == want_i { lit = true; break 'chips; } }
     assert!(lit, "tapping a category chip filters the list");
     let filtered: Vec<_> = ui.get_map_palette_rows().iter().map(|r| r.text.to_string()).collect();
-    assert!(!filtered.iter().any(|r| r == "+ NEW PATCH") && filtered.iter().any(|r| r == "Gust"), "the filter keeps that category's apps only: {filtered:?}");
+    assert!(!filtered.iter().any(|r| r == "+ NEW PATCH") && filtered.iter().any(|r| r == "Marbles"), "the filter keeps that category's apps only: {filtered:?}");
     // Tap Marbles' row.
     let row_y = |top: f32, j: usize| panel_y + top + 38. * j as f32 + 18.;
-    let j = filtered.iter().position(|r| r == "Gust").unwrap();
+    let j = filtered.iter().position(|r| r == "Marbles").unwrap();
     if j < 6 { tap(off.0 + 300., row_y(82., j)); } else {
         // Marbles is below the first page of its category (more apps are installed in it now): focus its row, which scrolls
         // it into view at the bottom of the list, then tap the lowest row that answers.
         m.borrow_mut().palette.as_mut().expect("the palette is open").focus = j; let _ = frame();
         for yy in (82..=360).rev().step_by(3) { tap(off.0 + 300., panel_y + yy as f32); if m.borrow().palette.is_none() { break; } }
     }
-    assert!(m.borrow().palette.is_none() && m.borrow().book.patches[0].has("Gust"), "tapping an app puts it on the map and closes the palette");
-    assert_eq!(m.borrow().sel.as_deref(), Some("Gust"), "and selects it, ready to wire");
+    assert!(m.borrow().palette.is_none() && m.borrow().book.patches[0].has("Marbles"), "tapping an app puts it on the map and closes the palette");
+    assert_eq!(m.borrow().sel.as_deref(), Some("Marbles"), "and selects it, ready to wire");
     // The rest, through the palette's ALL chip (each app is found by name in the list's first rows, else by its own category).
-    for name in ["Oasis", "Hail"] {
+    for name in ["Plaits", "Clouds"] {
         tap(250., 460.);
         let cat = m.borrow().cats[name].clone();
         let ci = ui.get_map_palette_cats().iter().position(|c| *c == cat).unwrap() as i32;
@@ -1847,16 +1847,16 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     m.borrow_mut().pending.push(MapEvent::Fit); frame();
     // --- Selecting a box lights every port that can connect to it; incompatible things dim.
     // (The D-pad's first arrow press selects the focused box; a click now zooms in instead, see below.)
-    { let mut mm = m.borrow_mut(); mm.sel = Some("Gust".into()); mm.pinned = true; } frame();
-    assert_eq!(m.borrow().sel.as_deref(), Some("Gust"));
+    { let mut mm = m.borrow_mut(); mm.sel = Some("Marbles".into()); mm.pinned = true; } frame();
+    assert_eq!(m.borrow().sel.as_deref(), Some("Marbles"));
     assert!(ui.get_map_selecting());
-    let (plaits, clouds, marbles) = (box_row("Oasis"), box_row("Hail"), box_row("Gust"));
-    assert!(plaits.hl_in & 2 != 0, "Oasis takes notes: its notes input glows ({})", plaits.hl_in);
-    assert!(plaits.hl_in & 4 != 0, "Oasis has dials a Gust output can move");
-    assert_eq!(plaits.hl_in & 1, 0, "Gust makes no audio, so no audio input glows");
+    let (plaits, clouds, marbles) = (box_row("Plaits"), box_row("Clouds"), box_row("Marbles"));
+    assert!(plaits.hl_in & 2 != 0, "Plaits takes notes: its notes input glows ({})", plaits.hl_in);
+    assert!(plaits.hl_in & 4 != 0, "Plaits has dials a Marbles output can move");
+    assert_eq!(plaits.hl_in & 1, 0, "Marbles makes no audio, so no audio input glows");
     assert!(marbles.hl_out & 2 != 0 && marbles.hl_out & 4 != 0, "the selected box shows which of its own outputs can connect");
     assert!(marbles.sel && !marbles.dim && !plaits.dim, "the selected box and the boxes it can reach are not dimmed");
-    assert!(clouds.hl_in & 4 != 0 && clouds.hl_in & 2 == 0, "Hail takes a mod cable but no notes");
+    assert!(clouds.hl_in & 4 != 0 && clouds.hl_in & 2 == 0, "Clouds takes a mod cable but no notes");
     hints_ok("selected");
     draw_and_save(window, directory, "patch-select");
     // Colour-coded: the notes input glows in the notes colour (the panel draws kind 1 in its notes green; the bit says which).
@@ -1864,17 +1864,17 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     let (ex, ey) = win(700., 20.);
     tap(ex, ey);
     assert!(m.borrow().sel.is_none() && !ui.get_map_selecting(), "tapping the background clears the selection");
-    assert_eq!(box_row("Oasis").hl_in, 0, "and nothing glows");
+    assert_eq!(box_row("Plaits").hl_in, 0, "and nothing glows");
     // Select again; the glowing notes input of Plaits connects Marbles to it with ONE tap.
-    { let mut mm = m.borrow_mut(); mm.sel = Some("Gust".into()); mm.pinned = true; } frame();
-    let (nx, ny) = port("Oasis", 1, true);
+    { let mut mm = m.borrow_mut(); mm.sel = Some("Marbles".into()); mm.pinned = true; } frame();
+    let (nx, ny) = port("Plaits", 1, true);
     tap(nx, ny);
-    assert!(m.borrow().book.patches[0].links.iter().any(|l| matches!(l, patch::Link::Notes { from, to } if from == "Gust" && to == "Oasis")), "tapping a glowing port connects (status {:?})", m.borrow().status);
-    assert_eq!(m.borrow().sel.as_deref(), Some("Gust"), "the selection stays for the next cable");
+    assert!(m.borrow().book.patches[0].links.iter().any(|l| matches!(l, patch::Link::Notes { from, to } if from == "Marbles" && to == "Plaits")), "tapping a glowing port connects (status {:?})", m.borrow().status);
+    assert_eq!(m.borrow().sel.as_deref(), Some("Marbles"), "the selection stays for the next cable");
     // --- Two modulation sources into ONE dial: stacked, and really summed by CV Tools.
-    let dial = "Oasis: Harmonics";
+    let dial = "Plaits: Harmonics";
     for out in ["X1", "Y"] {
-        let (mx, my) = port("Oasis", 2, true);
+        let (mx, my) = port("Plaits", 2, true);
         tap(mx, my);
         let title = m.borrow().choices_title.clone();
         assert!(title.contains("WHICH OUTPUT"), "a glowing mod input asks which output: {title:?}");
@@ -1890,12 +1890,12 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         assert!(m.borrow().choices.is_empty(), "the pick connected (status {:?})", m.borrow().status);
     }
     assert_eq!(m.borrow().book.patches[0].mods_into(dial).len(), 2, "a second source did not replace the first");
-    assert_eq!(box_row("Oasis").mods, 2, "the box says two cables arrive on its dials");
+    assert_eq!(box_row("Plaits").mods, 2, "the box says two cables arrive on its dials");
     let cv = apps.borrow().iter().position(|(n, _)| n == "CV Tools").unwrap();
     apps.borrow_mut()[cv].1.on_enter();
     let mut cp = apps.borrow_mut()[cv].1.audio_processor().unwrap();
     {
-        let (x1, y) = (modbus.source_index("Gust: X1").unwrap(), modbus.source_index("Gust: Y").unwrap());
+        let (x1, y) = (modbus.source_index("Marbles: X1").unwrap(), modbus.source_index("Marbles: Y").unwrap());
         let t = modbus.index_of(dial).unwrap();
         let mut sum = |a: f32, b: f32| { let mut out = [0.0f32; 1024]; for _ in 0..200 { modbus.set_source(x1, a); modbus.set_source(y, b); cp.process(&mut out, 2, 48_000.0); } modbus.peek(t).unwrap() };
         let both = sum(0.4, 0.2);
@@ -1906,14 +1906,14 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     // --- ONE click on Plaits zooms into it, showing real signals: each dial with its level, the live shape of what
     // drives it and the label of the source on the wire; stacked sources show as "first +n".
     let sel_before = m.borrow().sel.clone();
-    tap(body("Oasis").0, body("Oasis").1);
-    assert_eq!(m.borrow().zoom.as_deref(), Some("Oasis"), "one click on a box zooms into it, even with another box selected");
+    tap(body("Plaits").0, body("Plaits").1);
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "one click on a box zooms into it, even with another box selected");
     assert_eq!(m.borrow().sel, sel_before, "the click did not change the selection");
-    assert!(ui.get_map_zoom_title().as_str() == "OASIS" && !ui.get_map_zoom_rows().iter().next().is_none());
+    assert!(ui.get_map_zoom_title().as_str() == "PLAITS" && !ui.get_map_zoom_rows().iter().next().is_none());
     hints_ok("detail");
     let rows_now = || -> Vec<MapRow> { ui.get_map_zoom_rows().iter().collect() };
-    let harm = || rows_now().into_iter().find(|r| r.label.as_str().eq_ignore_ascii_case("HARMONICS")).unwrap_or_else(|| panic!("the patched dial is a line of the zoomed box: {:?} (zoom {:?})", rows_now().iter().map(|r| (r.label.to_string(), r.col)).collect::<Vec<_>>(), (m.borrow().zoom.clone(), m.borrow().book.patches[0].links.len(), patch_map::zoom_rows("Oasis", &m.borrow().ports["Oasis"], &m.borrow().book.patches[0]).iter().filter(|r| r.linked).map(|r| r.full.clone()).collect::<Vec<_>>())));
-    assert_eq!(harm().source.as_str(), "Gust X1 +1", "the wire's label is its first source and how many more are stacked");
+    let harm = || rows_now().into_iter().find(|r| r.label.as_str().eq_ignore_ascii_case("HARMONICS")).unwrap_or_else(|| panic!("the patched dial is a line of the zoomed box: {:?} (zoom {:?})", rows_now().iter().map(|r| (r.label.to_string(), r.col)).collect::<Vec<_>>(), (m.borrow().zoom.clone(), m.borrow().book.patches[0].links.len(), patch_map::zoom_rows("Plaits", &m.borrow().ports["Plaits"], &m.borrow().book.patches[0]).iter().filter(|r| r.linked).map(|r| r.full.clone()).collect::<Vec<_>>())));
+    assert_eq!(harm().source.as_str(), "Marbles X1 +1", "the wire's label is its first source and how many more are stacked");
     assert_eq!(harm().value.as_str(), "\u{D7}2", "two sources stacked on the dial");
     assert!(rows_now().iter().all(|r| !r.sub), "stack rows are not lines of the zoomed box (the port tap lists every source)");
     assert_eq!((ui.get_map_f1().as_str(), ui.get_map_f2().as_str(), ui.get_map_f3().as_str()), ("MAP", "MORE", "LINK"), "the F bar of the zoomed box");
@@ -1921,7 +1921,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     assert_eq!((minis.row_count(), minis.iter().filter(|b| b.on).count()), (3, 1), "the minimap shows every box, this one marked");
     // The signal is the real one: drive the two sources like LFOs while CV Tools runs, and the line draws that movement.
     {
-        let (x1, y) = (modbus.source_index("Gust: X1").unwrap(), modbus.source_index("Gust: Y").unwrap());
+        let (x1, y) = (modbus.source_index("Marbles: X1").unwrap(), modbus.source_index("Marbles: Y").unwrap());
         let t = modbus.index_of(dial).unwrap();
         m.borrow_mut().step_dt = Some(1.0 / 30.0);
         let mut out = [0.0f32; 1024];
@@ -1966,14 +1966,14 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         let find = |label: &str, input: bool| -> MapRow { rows_now().into_iter().find(|r| r.label.as_str() == label && r.input == input && r.col != 4).unwrap_or_else(|| panic!("{label} (input {input}) in {:?}", rows_now().iter().map(|r| (r.label.to_string(), r.input)).collect::<Vec<_>>())) };
         let span = |wave: &str| -> (f32, f32) { let ys: Vec<f32> = wave.split_whitespace().collect::<Vec<_>>().chunks(3).filter_map(|c| c.get(2).and_then(|v| v.parse().ok())).collect(); (ys.iter().cloned().fold(99.0, f32::min), ys.iter().cloned().fold(-99.0, f32::max)) };
         m.borrow_mut().step_dt = Some(1.0 / 30.0);
-        let tap = audio.scope("Oasis");
+        let tap = audio.scope("Plaits");
         let mut writer = ScopeWriter::new();
         let sine = |amp: f32, k: usize| -> Vec<f32> { (0..1024).flat_map(|i| { let v = amp * (2.0 * std::f32::consts::PI * 220.0 * (k * 1024 + i) as f32 / 48_000.0).sin(); [v, v] }).collect() };
         frame(); frame();
         let a = find("AUDIO", false);
         assert!(a.wstyle == 0 && a.unit.as_str() == "AUDIO  SILENT" && !a.wave.is_empty(), "an app that renders nothing is a flat silent line: {:?}", (a.wstyle, a.unit.to_string()));
         assert!(tap.is_armed(), "the zoomed box arms the tap of its own audio (and only that)");
-        assert!(!audio.scope("Hail").is_armed() && !audio.scope("Gust").is_armed(), "other boxes' taps are not armed: nothing is captured for them");
+        assert!(!audio.scope("Clouds").is_armed() && !audio.scope("Marbles").is_armed(), "other boxes' taps are not armed: nothing is captured for them");
         for k in 0..70 { writer.push(&tap, &sine(0.5, k), 2); frame(); }
         let a = find("AUDIO", false);
         assert_eq!((a.wstyle, a.unit.as_str()), (2, "AUDIO \u{B1}0.5"), "a 0.5 sine is a scope with its scale stated");
@@ -1990,7 +1990,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         // Notes arriving at Plaits (Marbles is patched to it): ticks where a note starts, a bar while it is held.
         let n = find("NOTES", true);
         assert!(n.wstyle == 0 && n.unit.as_str() == "NOTES  QUIET", "no notes yet: {:?}", (n.wstyle, n.unit.to_string()));
-        let inbox = notes.inbox(notes.instrument_index("Oasis").unwrap()).unwrap();
+        let inbox = notes.inbox(notes.instrument_index("Plaits").unwrap()).unwrap();
         for k in 0..45 {
             if k == 5 { inbox.note_on(60, 100); }
             if k == 14 { inbox.note_off(60); }
@@ -2007,10 +2007,10 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         for _ in 0..70 { frame(); }
         assert_eq!((find("NOTES", true).wstyle, find("NOTES", true).unit.as_str().to_string()), (0, "NOTES  QUIET".to_string()), "the notes scroll away");
         // Marbles: CV curves, a trigger shorter than a frame as steps, notes out.
-        open_detail(&mut m.borrow_mut(), "Gust");
+        open_detail(&mut m.borrow_mut(), "Marbles");
         frame();
-        let (x1, t1, y) = (modbus.source_index("Gust: X1").unwrap(), modbus.source_index("Gust: T1").unwrap(), modbus.source_index("Gust: Y").unwrap());
-        let out = notes.tap("Gust");
+        let (x1, t1, y) = (modbus.source_index("Marbles: X1").unwrap(), modbus.source_index("Marbles: T1").unwrap(), modbus.source_index("Marbles: Y").unwrap());
+        let out = notes.tap("Marbles");
         for k in 0..70 {
             modbus.set_source(x1, 0.8 * (k as f32 / 5.0).sin());
             modbus.set_source(y, 0.3);
@@ -2035,7 +2035,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         assert!(no.wstyle == 4 && no.unit.as_str().starts_with("NOTES E4 v90"), "notes sent out: {:?}", (no.wstyle, no.unit.to_string()));
         draw_and_save(window, directory, "patch-live-marbles");
         m.borrow_mut().step_dt = None;
-        open_detail(&mut m.borrow_mut(), "Oasis");
+        open_detail(&mut m.borrow_mut(), "Plaits");
         frame();
     }
     // The screen position of a line (panel px): left column x ~ 330, outputs x ~ 650.
@@ -2057,10 +2057,10 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     let (lx, ly) = line("HARMONICS"); tap(lx, ly);
     let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
     assert!(m.borrow().choices_title.contains("HARMONICS"), "{:?}", m.borrow().choices_title);
-    assert!(labels.iter().any(|l| l.starts_with("Gust X1 \u{25B8} ")) && labels.iter().any(|l| l.starts_with("Gust Y \u{25B8} ")), "each source on the dial has its own entry: {labels:?}");
+    assert!(labels.iter().any(|l| l.starts_with("Marbles X1 \u{25B8} ")) && labels.iter().any(|l| l.starts_with("Marbles Y \u{25B8} ")), "each source on the dial has its own entry: {labels:?}");
     assert!(labels.iter().any(|l| l == "UNPLUG ALL") && labels.iter().any(|l| l.starts_with("+ ")), "unplug all, and add another source: {labels:?}");
     // The per-wire menu: pick the Y wire, then take it off.
-    let k = labels.iter().position(|l| l.starts_with("Gust Y \u{25B8} ")).unwrap();
+    let k = labels.iter().position(|l| l.starts_with("Marbles Y \u{25B8} ")).unwrap();
     assert!(k < 7);
     tap(off.0 + 300., row_y(40., k));
     let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
@@ -2068,7 +2068,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     let k = labels.iter().position(|l| l == "TAKE IT OFF").unwrap();
     tap(off.0 + 300., row_y(40., k));
     assert_eq!(m.borrow().book.patches[0].mods_into(dial).len(), 1, "that one source came off and the other stays");
-    assert_eq!(harm().source.as_str(), "Gust X1", "the label follows");
+    assert_eq!(harm().source.as_str(), "Marbles X1", "the label follows");
     // Re-route: SWAP THE SOURCE puts another source on the dial in its place.
     let (lx, ly) = line("HARMONICS"); tap(lx, ly);
     let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
@@ -2085,7 +2085,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         assert_eq!(now.len(), 1, "swapped, not stacked: {now:?}");
         assert!(now[0].ends_with("Y") && !now[0].ends_with("X1"), "the new source replaced the old: {now:?}");
     }
-    assert_eq!(harm().source.as_str(), "Gust Y");
+    assert_eq!(harm().source.as_str(), "Marbles Y");
     // Hold a line: unlink what feeds it.
     let (lx, ly) = line("HARMONICS");
     mv(lx, ly); down(lx, ly);
@@ -2107,7 +2107,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     // --- NO DEAD ENDS: every line of the box answers a tap (a menu with rows, or a status that says why not), the menu can be
     // cancelled, and the page is where it was after.
     {
-        let rows = { let mm = m.borrow(); patch_map::zoom_rows("Oasis", &mm.ports["Oasis"], &mm.book.patches[0]) };
+        let rows = { let mm = m.borrow(); patch_map::zoom_rows("Plaits", &mm.ports["Plaits"], &mm.book.patches[0]) };
         for (i, r) in rows.iter().enumerate() {
             { let mut mm = m.borrow_mut(); mm.status.clear(); mm.pending.push(MapEvent::Row(i)); }
             frame(); frame();
@@ -2117,7 +2117,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
               assert!(mm.choices_title.is_empty() == mm.choices.is_empty(), "{}: a menu has both a title and rows, or neither ({:?}, {})", r.label, mm.choices_title, mm.choices.len()); }
             { let mut mm = m.borrow_mut(); mm.pending.push(MapEvent::Cancel); }
             frame();
-            assert!(m.borrow().choices.is_empty() && m.borrow().zoom.as_deref() == Some("Oasis"), "{}: cancel closes the menu and stays on the page", r.label);
+            assert!(m.borrow().choices.is_empty() && m.borrow().zoom.as_deref() == Some("Plaits"), "{}: cancel closes the menu and stays on the page", r.label);
             // Hold on a line with nothing plugged says so (a plugged line would be unplugged, which the later tests need).
             if r.links.is_empty() {
                 { let mut mm = m.borrow_mut(); mm.status.clear(); mm.pending.push(MapEvent::RowHold(i)); }
@@ -2136,10 +2136,10 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     assert!(!m.borrow().choices.is_empty() || !m.borrow().choices_title.is_empty() || m.borrow().other_open, "SELECT edits the routing of the line");
     m.borrow_mut().choices.clear(); m.borrow_mut().choices_title.clear(); frame();
     frame_nav(MapNav { r1: true, ..idle });
-    assert_eq!(m.borrow().zoom.as_deref(), Some("Hail"), "R1 goes on to the next box on the map (left to right)");
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Clouds"), "R1 goes on to the next box on the map (left to right)");
     frame_nav(MapNav { l1: true, ..idle });
     frame_nav(idle);
-    assert_eq!(m.borrow().zoom.as_deref(), Some("Oasis"), "L1 goes back");
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "L1 goes back");
     // F2 (MORE) lists OPEN FULL APP / DUPLICATE / REMOVE and the app info; F3 (LINK) is the bus list on this box's dials; F1 (MAP) goes back.
     m.borrow_mut().pending.push(MapEvent::F(0)); frame();
     {
@@ -2151,14 +2151,14 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         assert!(names.iter().any(|n| n.starts_with("i  ")), "and the app's info: {names:?}");
     }
     m.borrow_mut().pending.push(MapEvent::Choice(0));
-    assert_eq!(frame_nav(idle).as_deref(), Some("Oasis"), "OPEN FULL APP in MORE opens the app");
+    assert_eq!(frame_nav(idle).as_deref(), Some("Plaits"), "OPEN FULL APP in MORE opens the app");
     m.borrow_mut().choices.clear(); m.borrow_mut().choices_title.clear();
-    if m.borrow().zoom.is_none() { tap(body("Oasis").0, body("Oasis").1); }
+    if m.borrow().zoom.is_none() { tap(body("Plaits").0, body("Plaits").1); }
     assert!(m.borrow().zoom.is_some(), "back on the page");
     m.borrow_mut().pending.push(MapEvent::F(1)); frame();
     assert!(m.borrow().bus.is_some() && m.borrow().zoom.is_none() && m.borrow().bus.as_ref().unwrap().col == 1, "F3 (LINK) is the bus list, on the dials");
     m.borrow_mut().pending.push(MapEvent::Close); frame();
-    assert_eq!(m.borrow().zoom.as_deref(), Some("Oasis"), "BACK from the bus list opened from the zoom returns to the zoomed box");
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"), "BACK from the bus list opened from the zoom returns to the zoomed box");
     assert!(m.borrow().bus.is_none());
     frame_nav(MapNav { cancel: true, ..idle });
     assert!(m.borrow().zoom.is_none() && ui.get_map_f1().as_str() == "BACK", "BACK returns to the map");
@@ -2166,12 +2166,12 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     {
         let mut mm = m.borrow_mut();
         let mut ap = apps.borrow_mut();
-        let _ = mm.book.patches[0].link(patch::Link::Mod { source: "Gust: X1".into(), target: dial.into(), depth: 0.5, lane: 0, invert: false }, &mut ap, &roles, &wiring);
-        let _ = mm.book.patches[0].link(patch::Link::Mod { source: "Gust: Y".into(), target: dial.into(), depth: 0.5, lane: 0, invert: false }, &mut ap, &roles, &wiring);
+        let _ = mm.book.patches[0].link(patch::Link::Mod { source: "Marbles: X1".into(), target: dial.into(), depth: 0.5, lane: 0, invert: false }, &mut ap, &roles, &wiring);
+        let _ = mm.book.patches[0].link(patch::Link::Mod { source: "Marbles: Y".into(), target: dial.into(), depth: 0.5, lane: 0, invert: false }, &mut ap, &roles, &wiring);
     }
     frame();
     assert_eq!(m.borrow().book.patches[0].mods_into(dial).len(), 2);
-    let pi = m.borrow().book.patches[0].boxes.iter().position(|b| b.app == "Oasis").unwrap();
+    let pi = m.borrow().book.patches[0].boxes.iter().position(|b| b.app == "Plaits").unwrap();
     m.borrow_mut().pending.push(MapEvent::Tap(pi)); frame();
     draw_and_save(window, directory, "patch-stack-zoom");
     m.borrow_mut().pending.push(MapEvent::Back); frame();
@@ -2262,13 +2262,13 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         let cabs = || -> Vec<MapCable> { ui.get_map_cables().iter().collect() };
         let pair_links = |a: &str, b: &str| -> usize { m.borrow().book.patches[0].links.iter().filter(|l| l.from_app() == a && l.to_app() == b).count() };
         // Stack what a bundle is for: several modulation links between the same two boxes, besides the notes.
-        for (src, dst) in [("Gust: X1", "Oasis: Harmonics"), ("Gust: Y", "Oasis: Harmonics"), ("Gust: X1", "Oasis: Timbre")] {
+        for (src, dst) in [("Marbles: X1", "Plaits: Harmonics"), ("Marbles: Y", "Plaits: Harmonics"), ("Marbles: X1", "Plaits: Timbre")] {
             let have = m.borrow().book.patches[0].links.iter().any(|l| matches!(l, patch::Link::Mod { source, target, .. } if source == src && target == dst));
             if !have { let mut mm = m.borrow_mut(); let mut ap = apps.borrow_mut(); plug(&mut mm, 0, patch_map::mod_link(src, dst), &roles, &mut ap[..], &wiring); }
         }
         frame(); frame();
-        let n_mp = pair_links("Gust", "Oasis");
-        assert!(n_mp >= 3, "Gust reaches Oasis by notes and several modulation links: {n_mp}");
+        let n_mp = pair_links("Marbles", "Plaits");
+        assert!(n_mp >= 3, "Marbles reaches Plaits by notes and several modulation links: {n_mp}");
         let distinct = { let mm = m.borrow(); let mut v: Vec<(String, String)> = mm.book.patches[0].links.iter().map(|l| (l.from_app(), l.to_app())).collect(); v.sort(); v.dedup(); v.len() };
         let handles: Vec<MapCable> = cabs().into_iter().filter(|c| c.handle).collect();
         assert_eq!(handles.len(), distinct, "one handle per pair of boxes, not one per link");
@@ -2281,7 +2281,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         };
         let rows_of = |a: &str, b: &str| -> Vec<patch_map::BundleRow> { let p = m.borrow().book.patches[0].clone(); patch_map::bundle_rows(&p, &patch_map::bundle(patch_map::cables(&p)), a, b) };
         // Tap the handle: the list opens, one row per link, each at least 36 px tall.
-        let (hx, hy) = handle_xy("Gust", "Oasis");
+        let (hx, hy) = handle_xy("Marbles", "Plaits");
         tap(hx, hy);
         assert!(m.borrow().wire_menu.is_some() && ui.get_map_wm_open(), "tapping a handle opens its list");
         assert_eq!(ui.get_map_wm_rows().row_count(), n_mp, "one row per link");
@@ -2292,7 +2292,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         let trash = |k: usize| win(mx + mw - 4. - 22., my + 30. + 38. * k as f32 + 18.);
         // A trash can unplugs ITS link only; the others stay and the list stays open.
         let before = m.borrow().book.patches[0].links.clone();
-        let rows = rows_of("Gust", "Oasis");
+        let rows = rows_of("Marbles", "Plaits");
         assert_eq!(rows.iter().map(|r| r.kind).collect::<Vec<_>>(), { let mut k: Vec<i32> = rows.iter().map(|r| r.kind).collect(); k.sort(); k }, "rows are grouped audio, notes, modulation");
         let k = 1usize;
         let gone = rows[k].link;
@@ -2307,11 +2307,11 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         assert!(m.borrow().wire_menu.is_none() && !ui.get_map_wm_open(), "a tap anywhere else closes the list");
         assert_eq!(m.borrow().book.patches[0].links, expect, "and deletes nothing");
         // BACK (also Esc) and L1 close it as well.
-        let (hx, hy) = handle_xy("Gust", "Oasis");
+        let (hx, hy) = handle_xy("Marbles", "Plaits");
         tap(hx, hy); assert!(m.borrow().wire_menu.is_some());
         frame_nav(MapNav { cancel: true, ..idle });
         assert!(m.borrow().wire_menu.is_none(), "BACK closes the list");
-        let (hx, hy) = handle_xy("Gust", "Oasis");
+        let (hx, hy) = handle_xy("Marbles", "Plaits");
         tap(hx, hy); assert!(m.borrow().wire_menu.is_some());
         frame_nav(MapNav { l1: true, ..idle });
         assert!(m.borrow().wire_menu.is_none(), "L1 closes the list");
@@ -2343,24 +2343,24 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         // A wire with ONE link has the same handle and list.
         {
             let mut mm = m.borrow_mut(); let mut ap = apps.borrow_mut();
-            plug(&mut mm, 0, patch::Link::Audio { from: "Oasis".into(), to: "Hail".into(), port: 0, out: 0 }, &roles, &mut ap[..], &wiring);
+            plug(&mut mm, 0, patch::Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 }, &roles, &mut ap[..], &wiring);
         }
         frame(); frame();
-        assert_eq!(pair_links("Oasis", "Hail"), 1, "an audio cable Oasis > Hail (status {:?})", m.borrow().status);
-        let (hx, hy) = handle_xy("Oasis", "Hail");
+        assert_eq!(pair_links("Plaits", "Clouds"), 1, "an audio cable Plaits > Clouds (status {:?})", m.borrow().status);
+        let (hx, hy) = handle_xy("Plaits", "Clouds");
         tap(hx, hy);
         assert!(m.borrow().wire_menu.is_some() && ui.get_map_wm_rows().row_count() == 1, "a single link opens a list of one");
         let (mx, my, mw) = (ui.get_map_wm_x(), ui.get_map_wm_y(), ui.get_map_wm_w());
         let (tx, ty) = win(mx + mw - 26., my + 30. + 18.);
         tap(tx, ty);
-        assert_eq!(pair_links("Oasis", "Hail"), 0, "its trash can unplugs it");
+        assert_eq!(pair_links("Plaits", "Clouds"), 0, "its trash can unplugs it");
         assert!(m.borrow().wire_menu.is_none() && !ui.get_map_wm_open(), "and with no link left the wire and its list are gone");
 
         // --- Animated signals: real activity only. Idle is still and dim; activity flows.
         // Lay the boxes out left to right so the cables have some length to flow along.
-        { let mut mm = m.borrow_mut(); let p = &mut mm.book.patches[0]; p.move_box("Gust", 0.0, 40.0); p.move_box("Oasis", 330.0, 20.0); p.move_box("Hail", 330.0, 220.0); mm.pending.push(MapEvent::Fit); }
+        { let mut mm = m.borrow_mut(); let p = &mut mm.book.patches[0]; p.move_box("Marbles", 0.0, 40.0); p.move_box("Plaits", 330.0, 20.0); p.move_box("Clouds", 330.0, 220.0); mm.pending.push(MapEvent::Fit); }
         frame(); frame();
-        let inbox = notes.instrument_index("Oasis").expect("Oasis has a note inbox");
+        let inbox = notes.instrument_index("Plaits").expect("Plaits has a note inbox");
         let modrow = || cabs().into_iter().find(|c| c.kind == 2).expect("a modulation strand");
         let noterow = || cabs().into_iter().find(|c| c.kind == 1).expect("a notes strand");
         let sources: Vec<usize> = { let mm = m.borrow(); mm.book.patches[0].links.iter().filter_map(|l| match l { patch::Link::Mod { source, .. } => modbus.source_index(source), _ => None }).collect() };
@@ -2523,20 +2523,20 @@ fn verify_map_copies(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
         assert_eq!(ui.get_map_palette_focus() as usize, j);
         frame_nav(MapNav { press: true, ..idle });
     };
-    pick_from_palette("Oasis");
-    assert!(m.borrow().book.patches[0].has("Oasis"));
+    pick_from_palette("Plaits");
+    assert!(m.borrow().book.patches[0].has("Plaits"));
     // The palette also lists a copy row for every app that can be copied -- and none for the ones that cannot.
     tap(250., 460.);
     let rows: Vec<_> = ui.get_map_palette_rows().iter().map(|r| r.text.to_string()).collect();
-    assert!(rows.iter().any(|r| r == "Oasis \u{D7}") && rows.iter().any(|r| r == "Hail \u{D7}"), "copy rows: {rows:?}");
-    assert!(!rows.iter().any(|r| r == "CV Tools \u{D7}" || r == "Gust \u{D7}"), "an app that cannot be copied has no copy row: {rows:?}");
+    assert!(rows.iter().any(|r| r == "Plaits \u{D7}") && rows.iter().any(|r| r == "Clouds \u{D7}"), "copy rows: {rows:?}");
+    assert!(!rows.iter().any(|r| r == "CV Tools \u{D7}" || r == "Marbles \u{D7}"), "an app that cannot be copied has no copy row: {rows:?}");
     draw_and_save(window, directory, "patch-palette-copies");
     m.borrow_mut().pending.push(MapEvent::Back); frame(); frame();
     m.borrow_mut().palette = None; frame();
     m.borrow_mut().pending.push(MapEvent::Fit); frame();
     // ONE click zooms into Plaits; its last line is DUPLICATE (a copy of the app, as it is set now).
-    tap(body("Oasis").0, body("Oasis").1);
-    assert_eq!(m.borrow().zoom.as_deref(), Some("Oasis"));
+    tap(body("Plaits").0, body("Plaits").1);
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits"));
     hints_ok("detail with duplicate");
     // MORE holds DUPLICATE and REMOVE (and OPEN FULL APP first, so the focus never starts on REMOVE).
     let more = |action: &str| {
@@ -2549,53 +2549,53 @@ fn verify_map_copies(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     draw_and_save(window, directory, "patch-detail-more");
     m.borrow_mut().choices.clear(); m.borrow_mut().choices_title.clear(); frame();
     more("DUPLICATE");
-    assert!(m.borrow().book.patches[0].has("Oasis 2"), "tapping DUPLICATE puts Oasis 2 on the map: {:?} {:?}", m.borrow().status, m.borrow().book.patches[0].boxes.iter().map(|b| &b.app).collect::<Vec<_>>());
-    assert_eq!(m.borrow().book.patches[0].instances(), vec![("Oasis 2".to_string(), "Oasis".to_string())]);
-    assert!(m.borrow().status.contains("Oasis 2"), "and says so: {:?}", m.borrow().status);
+    assert!(m.borrow().book.patches[0].has("Plaits 2"), "tapping DUPLICATE puts Plaits 2 on the map: {:?} {:?}", m.borrow().status, m.borrow().book.patches[0].boxes.iter().map(|b| &b.app).collect::<Vec<_>>());
+    assert_eq!(m.borrow().book.patches[0].instances(), vec![("Plaits 2".to_string(), "Plaits".to_string())]);
+    assert!(m.borrow().status.contains("Plaits 2"), "and says so: {:?}", m.borrow().status);
     assert_eq!(live(), 1, "the copy is running");
-    assert!(has_app("Oasis 2") && roles.borrow().manifests.iter().any(|x| x.name == "Oasis 2"));
-    assert!(modbus.names().iter().any(|n| n == "Oasis 2: V/Oct") && modbus.names().iter().any(|n| n == "Oasis 2: Trig"), "its jacks are its own: {:?}", modbus.names().iter().filter(|n| n.contains("Oasis 2")).collect::<Vec<_>>());
-    assert!(audio.index_of("Oasis 2").is_some() && notes.instrument_index("Oasis 2").is_some(), "its audio source and its note inbox are its own");
+    assert!(has_app("Plaits 2") && roles.borrow().manifests.iter().any(|x| x.name == "Plaits 2"));
+    assert!(modbus.names().iter().any(|n| n == "Plaits 2: V/Oct") && modbus.names().iter().any(|n| n == "Plaits 2: Trig"), "its jacks are its own: {:?}", modbus.names().iter().filter(|n| n.contains("Plaits 2")).collect::<Vec<_>>());
+    assert!(audio.index_of("Plaits 2").is_some() && notes.instrument_index("Plaits 2").is_some(), "its audio source and its note inbox are its own");
     assert!(m.borrow().zoom.is_none(), "back on the map");
     // A copy has a box with all of the app's ports, and can be duplicated again.
-    pick_from_palette("Oasis \u{D7}");
-    assert!(m.borrow().book.patches[0].has("Oasis 3"), "the palette's copy row adds Oasis 3");
+    pick_from_palette("Plaits \u{D7}");
+    assert!(m.borrow().book.patches[0].has("Plaits 3"), "the palette's copy row adds Plaits 3");
     assert_eq!(live(), 2);
     m.borrow_mut().pending.push(MapEvent::Fit); frame();
-    tap(body("Oasis 2").0, body("Oasis 2").1);
-    assert_eq!(m.borrow().zoom.as_deref(), Some("Oasis 2"));
-    assert_eq!(ui.get_map_zoom_title().as_str(), "OASIS 2");
+    tap(body("Plaits 2").0, body("Plaits 2").1);
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits 2"));
+    assert_eq!(ui.get_map_zoom_title().as_str(), "PLAITS 2");
     more("DUPLICATE");
-    assert!(m.borrow().book.patches[0].has("Oasis 4"), "a copy of a copy is a copy of the app");
-    assert_eq!(m.borrow().book.patches[0].boxes.iter().find(|b| b.app == "Oasis 4").unwrap().copy_of.as_deref(), Some("Oasis"));
+    assert!(m.borrow().book.patches[0].has("Plaits 4"), "a copy of a copy is a copy of the app");
+    assert_eq!(m.borrow().book.patches[0].boxes.iter().find(|b| b.app == "Plaits 4").unwrap().copy_of.as_deref(), Some("Plaits"));
     // Copies are on the map only: never in the app list or the performance targets.
     {
         let names: Vec<String> = apps.borrow().iter().map(|(n, _)| n.clone()).collect();
         let listed: Vec<&String> = names.iter().filter(|n| launcher::Launcher::listed(n)).collect();
         assert!(listed.iter().all(|n| !n.contains(" 2") && !n.contains(" 3") && !n.contains(" 4")), "no copy in the list: {listed:?}");
         let opts = controller::performance::Routing::option_names(&apps.borrow());
-        assert!(opts.iter().all(|n| !n.starts_with("Oasis ")), "and none among the performance targets: {opts:?}");
+        assert!(opts.iter().all(|n| !n.starts_with("Plaits ")), "and none among the performance targets: {opts:?}");
     }
     // Removing a copy gives everything back.
     let before = (modbus.live_counts(), audio.live_counts(), mixer.live_len(), notes.live_counts(), engine.len());
-    tap(body("Oasis 4").0, body("Oasis 4").1);
-    assert_eq!(m.borrow().zoom.as_deref(), Some("Oasis 4"));
+    tap(body("Plaits 4").0, body("Plaits 4").1);
+    assert_eq!(m.borrow().zoom.as_deref(), Some("Plaits 4"));
     more("REMOVE");
-    assert!(!m.borrow().book.patches[0].has("Oasis 4"));
+    assert!(!m.borrow().book.patches[0].has("Plaits 4"));
     frame();
     assert_eq!(live(), 2, "the copy is gone");
-    assert!(!has_app("Oasis 4") && notes.instrument_index("Oasis 4").is_none() && audio.index_of("Oasis 4").is_none(), "with its buses");
+    assert!(!has_app("Plaits 4") && notes.instrument_index("Plaits 4").is_none() && audio.index_of("Plaits 4").is_none(), "with its buses");
     let after = (modbus.live_counts(), audio.live_counts(), mixer.live_len(), notes.live_counts(), engine.len());
     assert!(after.0 .0 < before.0 .0 && after.3 .0 < before.3 .0 && after.4 + 1 == before.4, "its dials, note slot and processor were handed back: {before:?} -> {after:?}");
     // The cap: twenty copies of one app; the twenty-first says no.
     for _ in 0..20 {
-        let name = match instances::next_name(&m.borrow().book.patches, 0, &host.borrow().installed, "Oasis") { Ok(n) => n, Err(_) => break };
-        m.borrow_mut().book.patches[0].add_copy("Oasis", &name, 5.0, 5.0, Vec::new());
+        let name = match instances::next_name(&m.borrow().book.patches, 0, &host.borrow().installed, "Plaits") { Ok(n) => n, Err(_) => break };
+        m.borrow_mut().book.patches[0].add_copy("Plaits", &name, 5.0, 5.0, Vec::new());
     }
     frame(); frame();
     m.borrow_mut().pending.push(MapEvent::Fit); frame();
     m.borrow_mut().status.clear();
-    tap(body("Oasis").0, body("Oasis").1);
+    tap(body("Plaits").0, body("Plaits").1);
     more("DUPLICATE");
     assert!(m.borrow().status.contains("20"), "the twenty-first copy is refused with a reason: {:?}", m.borrow().status);
     assert_eq!(m.borrow().book.patches[0].instances().len(), 20);
@@ -2607,7 +2607,7 @@ fn verify_map_copies(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     m.borrow_mut().book.patches.push(patch::Patch::new("Other"));
     m.borrow_mut().tab = 1; frame(); frame();
     assert_eq!(live(), 0, "another patch is open: the copies are gone");
-    assert!(!has_app("Oasis 2") && modbus.live_counts().0 < before.0 .0);
+    assert!(!has_app("Plaits 2") && modbus.live_counts().0 < before.0 .0);
     m.borrow_mut().tab = 0; frame(); frame();
     assert_eq!(live(), 20, "and come back with the patch");
     let _ = std::fs::remove_dir_all(patch::saves_dir());
@@ -2777,7 +2777,7 @@ fn verify_gap_app_shapes(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
     ui.set_map_zoom_title("".into());
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     let (registry, _) = instrument_preview::isolated_registry();
-    for (id, name) in [("plaits", "Oasis"), ("rings", "Cove"), ("pams", "Rill"), ("keyboard", "Keyboard")] {
+    for (id, name) in [("plaits", "Plaits"), ("rings", "Rings"), ("pams", "Pam's Workout"), ("keyboard", "Keyboard")] {
         let m = manifests.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("{id} is installed"));
         let mut app = registry.build(std::slice::from_ref(m)).pop().unwrap().1;
         app.on_enter();
@@ -2808,7 +2808,7 @@ fn verify_gap_app_shapes(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
         app.on_exit();
     }
     ui.set_active_kind(0);
-    println!("Gap apps passed: Oasis, Cove, Rill, Keyboard stills (wide and narrow, before/after)");
+    println!("Gap apps passed: Plaits, Rings, Pam's Workout, Keyboard stills (wide and narrow, before/after)");
 }
 
 fn row_audit_numeric(v: &str) -> bool {
@@ -2979,12 +2979,12 @@ fn verify_detail_scroll(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dir
         let mut row = MapRow { kind: 1, input: false, label: "".into(), value: "".into(), linked: false, focus: false, sub: false, col, y: sl.y, h: sl.h, source: "".into(), level: 0.0, wave: "".into(), wstyle: 0, wdim: false, unit: "".into(), shape: 0, frac: 0.0, eff: 0.0, count: 0, text: "".into() };
         match sl.item {
             patch_map::PageItem::Head(k) => row.label = ["OUTPUTS", "INPUTS", "PARAMETERS"][k as usize].into(),
-            patch_map::PageItem::Row(i) => { row.label = rows[i].label.clone().into(); row.input = rows[i].input; row.linked = rows[i].linked; row.source = "Gust X1".into(); row.value = "to Hail".into(); }
+            patch_map::PageItem::Row(i) => { row.label = rows[i].label.clone().into(); row.input = rows[i].input; row.linked = rows[i].linked; row.source = "Marbles X1".into(); row.value = "to Clouds".into(); }
             patch_map::PageItem::Param(p) => {
                 if first_param.is_none() { first_param = Some(vi); }
                 row.label = params[p].0.clone().into(); row.text = format!("{} ms", p * 10).into(); row.shape = 1; row.frac = (p % 10) as f32 / 10.0; row.eff = row.frac;
                 row.linked = page.param_row[p].is_some();
-                if row.linked { row.source = "Gust X2 +1".into(); row.value = "\u{D7}2".into(); row.eff = (row.frac + 0.2).min(1.0); }
+                if row.linked { row.source = "Marbles X2 +1".into(); row.value = "\u{D7}2".into(); row.eff = (row.frac + 0.2).min(1.0); }
             }
             _ => {}
         }
@@ -3154,7 +3154,7 @@ fn verify_page_stills(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     };
     let frame = || frame_nav(idle);
     frame(); frame();
-    for name in ["Gust", "Oasis", "ADSR", "Rill", "CV Tools"] {
+    for name in ["Marbles", "Plaits", "ADSR", "Pam's Workout", "CV Tools"] {
         let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut();
         add_app_to_map(&mut mm, 0, name, &mut a, &wiring);
     }
@@ -3163,7 +3163,7 @@ fn verify_page_stills(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     // The dial that carries a setting's own name where there is one (so its row shows the modulation).
     let dials: Vec<(String, String)> = {
         let mm = m.borrow(); let ap = apps.borrow();
-        ["Oasis", "ADSR", "Rill"].iter().filter_map(|n| {
+        ["Plaits", "ADSR", "Pam's Workout"].iter().filter_map(|n| {
             let ports = mm.ports.get(*n)?;
             let labels: Vec<String> = ap.iter().find(|(a, _)| a == n).map(|(_, a)| a.instrument_settings().into_iter().map(|x| x.label.to_lowercase()).collect()).unwrap_or_default();
             let named = ports.mod_in.iter().find(|d| d.rsplit(": ").next().is_some_and(|l| labels.iter().any(|x| x == &l.to_lowercase())));
@@ -3174,12 +3174,12 @@ fn verify_page_stills(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     assert!(dials.len() >= 2, "the apps declare dials to patch: {dials:?}");
     {
         let mut mm = m.borrow_mut(); let mut ap = apps.borrow_mut(); let roles = rig::Roles::new(manifests.clone());
-        for (_, d) in &dials { let _ = mm.book.patches[0].link(patch::Link::Mod { source: "Gust: X1".into(), target: d.clone(), depth: 0.5, lane: 0, invert: false }, &mut ap, &roles, &wiring); }
+        for (_, d) in &dials { let _ = mm.book.patches[0].link(patch::Link::Mod { source: "Marbles: X1".into(), target: d.clone(), depth: 0.5, lane: 0, invert: false }, &mut ap, &roles, &wiring); }
     }
     let cv = apps.borrow().iter().position(|(n, _)| n == "CV Tools").expect("CV Tools is in the set");
     let mut cp = apps.borrow_mut()[cv].1.audio_processor().expect("CV Tools has a processor");
-    let x1 = modbus.source_index("Gust: X1").expect("Gust' X1 is a source");
-    for name in ["Oasis", "ADSR", "Rill"] {
+    let x1 = modbus.source_index("Marbles: X1").expect("Marbles' X1 is a source");
+    for name in ["Plaits", "ADSR", "Pam's Workout"] {
         open_detail(&mut m.borrow_mut(), name);
         m.borrow_mut().step_dt = Some(1.0 / 30.0);
         let mut out = [0.0f32; 1024];
@@ -3208,7 +3208,7 @@ fn verify_page_stills(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
         m.borrow_mut().zoom = None; frame();
     }
     let _ = std::fs::remove_dir_all(patch::saves_dir());
-    println!("Detail page stills passed: Oasis, ADSR, Rill with live modulation");
+    println!("Detail page stills passed: Plaits, ADSR, Pam's Workout with live modulation");
 }
 
 /// The menu-tree walker. EVERY installed app is put on one patch and its page is walked through the real shell loop:

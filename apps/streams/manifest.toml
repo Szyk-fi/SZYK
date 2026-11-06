@@ -1,27 +1,27 @@
 id = "streams"
-name = "Sluice"
+name = "Streams"
 category = "effect"
 description = "A dual dynamics gate: envelope, vactrol, follower, compressor, filter controller, Lorenz. Built on open-source firmware by Emilie Gillet."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/streams.svg"
-audio_outputs = ["Sluice"]
+audio_outputs = ["Streams"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Sluice Level",
-    "Sluice: A Function",
-    "Sluice: A Shape",
-    "Sluice: A Response",
-    "Sluice: A Alternate",
-    "Sluice: B Function",
-    "Sluice: B Shape",
-    "Sluice: B Response",
-    "Sluice: B Alternate",
+    "Mixer: Streams Level",
+    "Streams: A Function",
+    "Streams: A Shape",
+    "Streams: A Response",
+    "Streams: A Alternate",
+    "Streams: B Function",
+    "Streams: B Shape",
+    "Streams: B Response",
+    "Streams: B Alternate",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Sluice: Gain A",
-    "Sluice: Freq A",
-    "Sluice: Gain B",
-    "Sluice: Freq B",
+    "Streams: Gain A",
+    "Streams: Freq A",
+    "Streams: Gain B",
+    "Streams: Freq B",
 ]

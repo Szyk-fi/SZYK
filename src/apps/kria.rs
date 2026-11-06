@@ -102,7 +102,7 @@ use std::sync::{
     Arc, Mutex, OnceLock,
 };
 
-const APP_NAME: &str = "Sedge";
+const APP_NAME: &str = "Kria";
 const SAVE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/saves/kria");
 
 pub const TRACKS: usize = 4;
@@ -128,7 +128,7 @@ const DIRS: [&str; 5] = ["Forward", "Reverse", "Triangle", "Drunk", "Random"];
 const LOOP_SYNC: [&str; 3] = ["None", "Track", "All"];
 /// The Transport row: Own (Kria's internal clock, started in Kria), Follow (the device transport), or one of
 /// the two external clocks (which, like Own, never touch the device transport).
-const CLOCKS: [&str; 4] = ["Own", "Follow", "Clock input", "Rune"];
+const CLOCKS: [&str; 4] = ["Own", "Follow", "Clock input", "Teletype"];
 const C_INTERNAL: u8 = 0;
 const C_DEVICE: u8 = 1;
 const C_INPUT: u8 = 2;
@@ -1013,13 +1013,13 @@ impl KriaApp {
     /// transport.
     #[cfg(test)]
     pub fn on_device(mut self, clock: Arc<Clock>) -> Self {
-        Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Sedge's state").clock = clock;
+        Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Kria's state").clock = clock;
         self
     }
 
     /// Follows `clock` (Transport = Follow) instead of the device transport (tests).
     pub fn following(mut self, clock: Arc<Clock>) -> Self {
-        let p = Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Sedge's state");
+        let p = Arc::get_mut(&mut self.p).expect("set the clock before anything else holds Kria's state");
         p.clock = clock;
         p.clock_src.store(C_DEVICE, Ordering::Relaxed);
         self
@@ -1873,7 +1873,7 @@ impl KriaApp {
             C_PRESET => self.preset = cycle(self.preset as u8, PRESETS as u8) as usize,
             C_LOADPRE => self.load_preset(self.preset),
             C_SAVEPRE => self.save_to(self.preset_path(self.preset), format!("preset {}", self.preset + 1)),
-            C_SAVE => self.save_to(self.dir.join("current.json"), "Sedge".into()),
+            C_SAVE => self.save_to(self.dir.join("current.json"), "Kria".into()),
             C_RESET => self.send(UiCmd::Reset),
             _ => {
                 let k = (i - C_OUTS) / 2;
@@ -2877,13 +2877,13 @@ mod tests {
         assert_eq!(a.text(C_CLOCK), ("Transport".to_string(), "Own".to_string()));
         let mut p = a.audio_processor().unwrap();
         clock.start(); // Loom / Studio / Tempo
-        assert!(rms(&play(&mut p, &clock, 200)) < 1e-6, "Sedge stays silent");
+        assert!(rms(&play(&mut p, &clock, 200)) < 1e-6, "Kria stays silent");
         assert!(clock.running() && !a.is_running());
         clock.stop();
         clock.end_block(480, 48_000.0);
         a.toggle_running();
         assert!(a.is_running() && !clock.running(), "its own play does not start the device clock");
-        assert!(rms(&play(&mut p, &clock, 200)) > 0.01, "the demo plays on Sedge's own clock");
+        assert!(rms(&play(&mut p, &clock, 200)) > 0.01, "the demo plays on Kria's own clock");
         clock.start();
         clock.end_block(480, 48_000.0);
         clock.stop();

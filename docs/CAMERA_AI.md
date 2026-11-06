@@ -71,7 +71,7 @@ Any output can be wired to any dial of any app in patch mode like any other ModB
   the OS asks as well (the first run needs "camera" granted to the terminal or the app).
 * While the webcam is open each camera app shows a red CAMERA ON indicator. The camera is closed again as soon as
   no app wants it or the switch goes off. File sources never touch the camera.
-* Trek live in memory only (a queue of at most 4 frames, overwritten). Nothing is saved, logged or sent; the only
+* Frames live in memory only (a queue of at most 4 frames, overwritten). Nothing is saved, logged or sent; the only
   thing stored is the mapping JSON (ranges, names), never pixels.
 * There is no global indicator across other apps yet (open item).
 

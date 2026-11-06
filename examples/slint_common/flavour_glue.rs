@@ -1,7 +1,7 @@
 // Shared by every example that draws flavoured screens (`include!`d: it needs the `Flavour` struct that the
 // including file's `slint!` block generated, and `crate::flavour`, the registry from src/flavour/).
 //
-//   let f = flavour_to_slint(flavour::lookup_by_name("Oasis").unwrap());
+//   let f = flavour_to_slint(flavour::lookup_by_name("Plaits").unwrap());
 //   ui.set_flavour(f);
 
 fn flavour_color(hex: u32) -> slint::Color {

@@ -1,6 +1,6 @@
 # Mutable Instruments alternate firmwares: survey, licences and what the sim runs
 
-> **Names.** The apps these firmwares run in are shipped under their own names now (`docs/MI_RENAME.md`: Plaits is Oasis, Clouds is Hail, Tides 2013 is Eddy, Peaks is Ridge, Rings is Cove, Stages is Tier). This page names the upstream modules as provenance. Lyle Mills' "Mini-Elements" is shown in the app as **Mini**.
+> **Names.** The apps these firmwares run in carry the module names again since 2026-11-06 (`docs/MI_RENAME.md`: the owner reverted the 2026-11-05 renames). This page names the upstream modules as provenance. Lyle Mills' firmware is shown in the Rings app as **Mini-Elements**, as he released it.
 
 Surveyed 2026-11-04 from the repositories themselves (cloned and diffed against upstream where it mattered), not from
 lists. Every module's alternates the survey found are in the table; "not found" rows say what was looked for.
@@ -13,7 +13,7 @@ has not decided.** The author's *documentation* licence (for example CC BY-NC-SA
 where only the page states a licence, the row says so.
 
 **Names.** Upstream asks that derivatives do not carry the name "Mutable Instruments" (the README's "Guidelines for
-derivative works"). The app rows say `Parasite`, `Sheep` etc., never "Mutable Instruments Parasite"; the apps themselves carry their own names (`docs/MI_RENAME.md`).
+derivative works"). The app rows say `Parasite`, `Sheep` etc., never "Mutable Instruments Parasite". The apps carry the module names again since 2026-11-06 (`docs/MI_RENAME.md`, which records the trademark consideration).
 
 ## Table
 

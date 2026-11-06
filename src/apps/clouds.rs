@@ -170,10 +170,10 @@ impl Params {
     }
 
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Hail", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Clouds", modbus);
         Self {
             input_levels: (0..audio_bus.len().saturating_add(1).max(MAX_INPUTS)).map(|_| AtomicF32::new(0.0)).collect(),
-            ext_input_level: (0..audio_bus.len().saturating_add(1).max(MAX_INPUTS)).map(|i| modbus.register(format!("Hail: Input {} Level", i + 1))).collect(),
+            ext_input_level: (0..audio_bus.len().saturating_add(1).max(MAX_INPUTS)).map(|i| modbus.register(format!("Clouds: Input {} Level", i + 1))).collect(),
             playback_mode: AtomicU32::new(0),
             firmware: AtomicU32::new(0),
             reverse: AtomicBool::new(false),
@@ -188,19 +188,19 @@ impl Params {
             reverb: AtomicF32::new(0.0),
             freeze: AtomicBool::new(false),
             trigger: AtomicBool::new(false),
-            ext_position: modbus.register("Hail: Position"),
-            ext_size: modbus.register("Hail: Size"),
-            ext_pitch: modbus.register("Hail: Pitch"),
-            ext_density: modbus.register("Hail: Density"),
-            ext_texture: modbus.register("Hail: Texture"),
-            ext_dry_wet: modbus.register("Hail: Dry/Wet"),
-            ext_feedback: modbus.register("Hail: Feedback"),
-            ext_reverb: modbus.register("Hail: Reverb"),
-            ext_freeze: modbus.register("Hail: Freeze Gate"),
-            jacks: crate::modbus::ModuleJacks::register(modbus, "Hail", crate::modbus::jack::TRIG),
+            ext_position: modbus.register("Clouds: Position"),
+            ext_size: modbus.register("Clouds: Size"),
+            ext_pitch: modbus.register("Clouds: Pitch"),
+            ext_density: modbus.register("Clouds: Density"),
+            ext_texture: modbus.register("Clouds: Texture"),
+            ext_dry_wet: modbus.register("Clouds: Dry/Wet"),
+            ext_feedback: modbus.register("Clouds: Feedback"),
+            ext_reverb: modbus.register("Clouds: Reverb"),
+            ext_freeze: modbus.register("Clouds: Freeze Gate"),
+            jacks: crate::modbus::ModuleJacks::register(modbus, "Clouds", crate::modbus::jack::TRIG),
             monitor_history: Mutex::new(VecDeque::with_capacity(MONITOR_LEN)),
             grain_view: Mutex::new((0, [crate::clouds_ffi::GrainView::default(); crate::clouds_ffi::MAX_GRAINS])),
-            bus_out: audio_bus.register("Hail"),
+            bus_out: audio_bus.register("Clouds"),
             mix_level,
             ext_mix_level,
         }
@@ -774,7 +774,7 @@ impl App for CloudsApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, CLOUDS_TITLE);
-        Text::new("Hail", Point::new(16, 30), title).draw(fb).ok();
+        Text::new("Clouds", Point::new(16, 30), title).draw(fb).ok();
 
         let accent = MonoTextStyle::new(&SPLEEN_6X12, CLOUDS_ACCENT);
         let dim = MonoTextStyle::new(&SPLEEN_6X12, CLOUDS_DIM);
@@ -998,7 +998,7 @@ mod tests {
             for i in 0..200 {
                 *src.lock().unwrap() = (0..512).map(|n| ((n + i * 512) as f32 * 0.07).sin() * 0.5).collect();
                 if trig {
-                    modbus.cv_write("Hail: Trig", if i % 20 < 2 { 1.0 } else { 0.0 });
+                    modbus.cv_write("Clouds: Trig", if i % 20 < 2 { 1.0 } else { 0.0 });
                 }
                 p.process(&mut buf, 2, 48_000.0);
                 out.extend(buf.iter().copied());
@@ -1043,7 +1043,7 @@ mod tests {
     fn oliverb_and_resonestor_exist_only_on_the_parasite() {
         let mut app = new_app();
         for _ in 0..4 { app.edit(Selection::PlaybackMode, 1); }
-        assert_eq!(app.params.mode(), 0, "stock Hail has four modes and wraps");
+        assert_eq!(app.params.mode(), 0, "stock Clouds has four modes and wraps");
         app.edit(Selection::Firmware, 1);
         for _ in 0..4 { app.edit(Selection::PlaybackMode, 1); }
         assert_eq!(app.leaf_value(Selection::PlaybackMode), "Oliverb");

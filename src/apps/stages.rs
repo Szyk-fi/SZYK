@@ -192,14 +192,14 @@ pub struct Stages {
 impl Stages {
     fn new(modbus: Arc<ModBus>, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Stages {
         debug_assert!(PRESET_NAMES_STATIC.iter().zip(PRESETS.iter()).all(|(a, p)| *a == p.name));
-        let (mix_level, ext_mix_level) = mixer_bus.register("Tier", &modbus);
-        let trig = crate::modbus::GateJack::register(&modbus, "Tier: Trig");
+        let (mix_level, ext_mix_level) = mixer_bus.register("Stages", &modbus);
+        let trig = crate::modbus::GateJack::register(&modbus, "Stages: Trig");
         let s = Stages {
-            controls: Arc::new(Controls::new(&SPECS, "Tier", &modbus)),
-            outs: Arc::new(CvOuts::new(&OUTS).publishing("Tier", &modbus)),
+            controls: Arc::new(Controls::new(&SPECS, "Stages", &modbus)),
+            outs: Arc::new(CvOuts::new(&OUTS).publishing("Stages", &modbus)),
             modbus,
             running: Arc::new(AtomicBool::new(false)),
-            bus_out: audio_bus.register("Tier"),
+            bus_out: audio_bus.register("Stages"),
             mix_level,
             ext_mix_level,
             value: Arc::new(AtomicF32::new(0.0)),
@@ -279,7 +279,7 @@ impl Module for Stages {
     fn graph_kind(&self) -> u8 {
         5
     }
-    const NAME: &'static str = "Tier";
+    const NAME: &'static str = "Stages";
     // Warm grey faceplate with an amber trace.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(4, 7, 6), Rgb565::new(28, 54, 26), Rgb565::new(31, 40, 6), Rgb565::new(15, 28, 14)];
 
@@ -724,7 +724,7 @@ mod tests {
     #[test]
     fn its_sliders_are_mod_inputs() {
         let (_a, modbus) = app();
-        for name in ["Tier: S1 Slider", "Tier: S6 Pot", "Mixer: Tier Level"] {
+        for name in ["Stages: S1 Slider", "Stages: S6 Pot", "Mixer: Stages Level"] {
             assert!(modbus.index_of(name).is_some(), "{name}");
         }
     }
@@ -751,10 +751,10 @@ mod jack_tests {
             m
         };
         assert!(peak(&mut p, 40) < 0.01, "idle with no gate");
-        modbus.cv_write("Tier: Trig", 1.0);
+        modbus.cv_write("Stages: Trig", 1.0);
         let rose = peak(&mut p, 400);
         assert!(rose > 0.9, "a high Trig attacks the envelope ({rose})");
-        modbus.cv_write("Tier: Trig", 0.0);
+        modbus.cv_write("Stages: Trig", 0.0);
         peak(&mut p, 600);
         assert!(a.m.value.get() < 0.05, "and falling releases it ({})", a.m.value.get());
     }

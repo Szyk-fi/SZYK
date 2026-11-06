@@ -32,7 +32,7 @@ pub enum Critter {
     Cat,
     Duck,
     Frog,
-    Owl,
+    Ears,
     Bee,
     Bird,
 }
@@ -51,7 +51,7 @@ impl Critter {
             Critter::Cat => "Cat",
             Critter::Duck => "Duck",
             Critter::Frog => "Frog",
-            Critter::Owl => "Owl",
+            Critter::Owl => "Ears",
             Critter::Bee => "Bee",
             Critter::Bird => "Bird",
         }

@@ -1736,7 +1736,7 @@ mod app_integration_tests {
             },
             crate::manifest::AppManifest {
                 id: "beads".into(),
-                name: "Mote".into(),
+                name: "Beads".into(),
                 ..Default::default()
             },
         ])
@@ -1773,7 +1773,7 @@ mod app_integration_tests {
         apps[0].1.on_exit();
         apps[1].1.on_enter();
         h.update_targets(&mut routing, Some(1), &apps);
-        h.identify("Mote");
+        h.identify("Beads");
         let controls = apps[1].1.controller_settings().unwrap();
         let mix = controls
             .iter()
@@ -1790,7 +1790,7 @@ mod app_integration_tests {
             for (_, app) in &mut apps {
                 app.background_tick();
             }
-            h.prepare("Mote", apps[1].1.as_mut(), &mut screen);
+            h.prepare("Beads", apps[1].1.as_mut(), &mut screen);
             apps[1].1.tick(&screen);
             let mut audio = [0.; 1024];
             dsp.process(&mut audio, 2, 48000.);
@@ -1798,7 +1798,7 @@ mod app_integration_tests {
         }
         assert!(
             held_energy > 0.01,
-            "Wisp must keep sounding while Mote is edited"
+            "Wisp must keep sounding while Beads is edited"
         );
         assert_ne!(
             apps[1].1.controller_settings().unwrap()[mix].value,
@@ -1843,7 +1843,7 @@ mod app_integration_tests {
         h.update_targets(&mut routing, Some(1), &apps);
         send(&[0xb0, 71, 1]);
         let mut input = Input::default();
-        h.prepare("Mote", apps[1].1.as_mut(), &mut input);
+        h.prepare("Beads", apps[1].1.as_mut(), &mut input);
         assert_eq!(apps[1].1.controller_settings().unwrap(), before);
         h.update_targets(&mut routing, Some(1), &apps);
         send(&[0xb0, 104, 127]);
@@ -1874,7 +1874,7 @@ mod app_integration_tests {
         );
         let manifests = [crate::manifest::AppManifest {
             id: "june60".into(),
-            name: "Heath".into(),
+            name: "June-60".into(),
             ..Default::default()
         }];
         let mut apps = registry.build(&manifests);
@@ -1886,7 +1886,7 @@ mod app_integration_tests {
         let before = app.controller_settings().unwrap()[1].value.clone();
         c.push2.lock().unwrap().encoders[1] = 20;
         let mut input = Input::default();
-        h.prepare("Heath", app, &mut input);
+        h.prepare("June-60", app, &mut input);
         assert_ne!(
             app.controller_settings().unwrap()[1].value,
             before,
@@ -1930,7 +1930,7 @@ mod app_integration_tests {
         let c = Arc::new(ControllerState::new());
         c.push2.lock().unwrap().connected = true;
         let mut h = Host::new(c.clone());
-        h.identify("Rill's");
+        h.identify("Pam's");
         h.bank = index / 8;
         let before = rows[index].value.clone();
         let first = rows
@@ -1939,7 +1939,7 @@ mod app_integration_tests {
             .unwrap();
         let other = rows[first].value.clone();
         c.push2.lock().unwrap().encoders[index % 8] = 30;
-        h.prepare("Rill's", app.as_mut(), &mut Input::default());
+        h.prepare("Pam's", app.as_mut(), &mut Input::default());
         let after = app.controller_settings().unwrap();
         assert_ne!(
             after[index].value, before,
@@ -2142,12 +2142,12 @@ mod preview_tests {
                         &super::app_integration_tests::context(),
                         "prophet",
                     ),
-                    "Butte",
+                    "Rev2",
                 )
             } else {
                 (
                     crate::apps::june60::create(&super::app_integration_tests::context(), "june60"),
-                    "Heath",
+                    "June-60",
                 )
             };
             app.on_enter();
@@ -2175,7 +2175,7 @@ mod preview_tests {
         let registry = crate::registry::Registry::new(super::app_integration_tests::context());
         let mut apps = registry.build(&crate::manifest::discover(std::path::Path::new("apps")));
         let bebot = apps.iter().position(|(n, _)| n == "Wisp").unwrap();
-        let beads = apps.iter().position(|(n, _)| n == "Mote").unwrap();
+        let beads = apps.iter().position(|(n, _)| n == "Beads").unwrap();
         apps[beads].1.on_enter();
         apps[beads].1.tick(&Input::default());
         let mut routing = super::super::performance::Routing::default();
@@ -2183,13 +2183,13 @@ mod preview_tests {
         let c = Arc::new(ControllerState::new());
         let mut h = Host::new(c.clone());
         h.update_targets(&mut routing, Some(beads), &apps);
-        h.present("Mote", Some(apps[beads].1.as_mut()));
+        h.present("Beads", Some(apps[beads].1.as_mut()));
         save_frame(&directory, "push2-midi-arm.png", &c);
         h.choose_keyboard_target();
         h.update_targets(&mut routing, Some(beads), &apps);
         assert!(h.key_names.len() > 20);
         h.frame_due = Instant::now();
-        h.present("Mote", Some(apps[beads].1.as_mut()));
+        h.present("Beads", Some(apps[beads].1.as_mut()));
         save_frame(&directory, "push2-midi-arm-picker.png", &c);
         ACTIVE.store(false, Ordering::Relaxed);
     }

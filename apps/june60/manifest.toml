@@ -1,26 +1,26 @@
 id = "june60"
-name = "Heath"
+name = "June-60"
 category = "instrument"
 description = "A six-voice vintage-style polysynth: DCO with sub, 24 dB ladder filter, ADSR, LFO and stereo chorus."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/june60.svg"
-audio_outputs = ["Heath"]
+audio_outputs = ["June-60"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Heath Level",
-    "Heath: Cutoff",
-    "Heath: Resonance",
-    "Heath: Level",
-    "Heath: LFO Rate",
-    "Heath: Env",
-    "Heath: Mod Wheel",
-    "Heath: Bend",
-    "Heath: PWM",
-    "Heath: V/Oct",
-    "Heath: Trig",
+    "Mixer: June-60 Level",
+    "June-60: Cutoff",
+    "June-60: Resonance",
+    "June-60: Level",
+    "June-60: LFO Rate",
+    "June-60: Env",
+    "June-60: Mod Wheel",
+    "June-60: Bend",
+    "June-60: PWM",
+    "June-60: V/Oct",
+    "June-60: Trig",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Heath: Trig" = "trig"
+"June-60: Trig" = "trig"

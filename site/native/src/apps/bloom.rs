@@ -3334,7 +3334,7 @@ mod tests {
             let full = format!("Anemone 1: {expected}");
             assert!(names.contains(&full), "expected modbus target {full:?}, got {names:?}");
         }
-        assert!(!names.iter().any(|n| n.contains("Anemone 1: Level")), "Level should no longer be a Anemone Rill's target");
+        assert!(!names.iter().any(|n| n.contains("Anemone 1: Level")), "Level should no longer be a Anemone Pam's target");
     }
 
     /// should shift exactly where `crosses` reports a hit.
@@ -3495,7 +3495,7 @@ mod tests {
         app.note_routes[1].set(voltage);
         let l = leaves(&app, 1);
         assert_eq!(&l[..3], &[Selection::Running(1), Selection::Pattern(1), Selection::ShapePlays(1)]);
-        assert!(!l.contains(&Selection::Engine(1)) && !l.contains(&Selection::Harmonics(1)), "no Oasis rows for an instrument");
+        assert!(!l.contains(&Selection::Engine(1)) && !l.contains(&Selection::Harmonics(1)), "no Plaits rows for an instrument");
         assert!(l.contains(&Selection::Decay(1)), "the note length stays");
         assert_eq!(app.leaf_value(Selection::ShapePlays(1)), "Voltage");
         assert_eq!(app.leaf_value(Selection::ShapePlays(0)), "Own sound", "shape 1 is untouched");

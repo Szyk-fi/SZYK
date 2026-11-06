@@ -100,10 +100,10 @@ pub struct Marbles {
 
 impl Marbles {
     fn new(modbus: Arc<ModBus>, bus: Option<Arc<NoteBus>>) -> Marbles {
-        let (route, notes) = NoteRoute::new(bus, "Gust", "marbles", false);
+        let (route, notes) = NoteRoute::new(bus, "Marbles", "marbles", false);
         Marbles {
-            controls: Arc::new(Controls::new(&SPECS, "Gust", &modbus)),
-            outs: Arc::new(CvOuts::new(&OUTS).publishing("Gust", &modbus)),
+            controls: Arc::new(Controls::new(&SPECS, "Marbles", &modbus)),
+            outs: Arc::new(CvOuts::new(&OUTS).publishing("Marbles", &modbus)),
             modbus,
             route,
             notes: Some(notes),
@@ -132,7 +132,7 @@ impl Module for Marbles {
             trace: Some(Vec::new()),
         })
     }
-    const NAME: &'static str = "Gust";
+    const NAME: &'static str = "Marbles";
     // Green felt and white marble.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(2, 8, 4), Rgb565::new(28, 60, 28), Rgb565::new(8, 52, 20), Rgb565::new(10, 28, 14)];
 

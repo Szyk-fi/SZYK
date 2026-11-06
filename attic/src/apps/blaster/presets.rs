@@ -36,7 +36,7 @@ pub fn factory() -> Vec<Preset> {
     vec![
         // Built from measurements of a recording of a classic charge shot: a 1.4 s
         // pitch rise that accelerates (155 to 502 Hz, as u^2.2) and lands exactly
-        // at full charge on a held 502 Hz tone with an unusual spectrum (the Reed
+        // at full charge on a held 502 Hz tone with an unusual spectrum (the Elements
         // wave) that ripples at about 19 Hz; then, on release, no tone at all,
         // just a noise burst that swells for about 0.1 s, sweeps from bright to
         // dull and is gone in about 0.55 s.

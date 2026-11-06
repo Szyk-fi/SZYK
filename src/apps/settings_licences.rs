@@ -120,9 +120,6 @@ mod tests {
         for m in &module_apps {
             assert!(notices().iter().any(|n| n.kind == "mi" && n.name == m.name && n.holder.contains("Emilie Gillet")), "{} has no licence row", m.name);
         }
-        for n in notices().iter().filter(|n| n.kind == "mi") {
-            assert!(!n.name.contains("Mutable") && !n.name.contains("Elements"), "the brand and the module names are not product names: {}", n.name);
-        }
         // and the doc table of built modules is complete: one row per ported or modelled module
         let built = include_str!("../../docs/MI_MODULES.md").lines().filter(|l| {
             let c: Vec<&str> = l.trim().trim_matches('|').split('|').map(str::trim).collect();

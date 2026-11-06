@@ -236,7 +236,7 @@ mod dry_send_tests {
     #[test]
     fn the_cable_level_is_independent_of_the_source_fader_for_every_app() {
         // The apps that publish an audio source and make sound from held keys / pads alone. The ones that need a running
-        // transport, a recorded loop or a tapped source (Ledger, Orca, Looper, Sinkhole) have the same test in their own module.
+        // transport, a recorded loop or a tapped source (Ledger, Orca, Looper, Umbra) have the same test in their own module.
         let ids = [
             "plaits", "dexed", "june60", "analog_drums", "hydra", "mouth_drums", "bebot", "vistas", "arp", "peaks", "chordsmith", "tinkertone",
         ];

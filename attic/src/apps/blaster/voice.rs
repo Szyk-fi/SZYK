@@ -19,7 +19,7 @@ pub enum Phase {
 /// Levels (dB re the fundamental) of the first sixteen harmonics of the held
 /// full-charge tone of a classic charge shot, measured from a recording of it:
 /// strong even harmonics and nearly missing 5th, 7th, 11th and 13th, which no
-/// plain square, saw or pulse has. This is what the "Reed" wave plays.
+/// plain square, saw or pulse has. This is what the "Elements" wave plays.
 pub(super) const REED_DB: [f32; 16] = [0.0, 2.0, -7.4, -6.6, -21.1, -7.6, -20.3, -14.8, -14.9, -6.1, -19.5, -8.4, -21.5, -28.1, -51.7, -34.5];
 const REED_LEN: usize = 2048;
 

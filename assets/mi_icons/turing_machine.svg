@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
-  <!-- Oxbow (sequencer). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <!-- Turing Machine (sequencer). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
   <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M5.6 44.4 V23 A18.4 18.4 0 0 1 42.4 23 V44.4 Z"/>
     <path d="M32.36 16.71 L33.42 17.78 L34.34 18.97 L35.11 20.27 L35.72 21.64 L36.15 23.08 L36.42 24.56 L36.5 26.07 L36.4 27.57 L36.12 29.05 L35.67 30.48 L35.05 31.85 L34.26 33.13 L33.33 34.32 L32.27 35.38 L31.08 36.3 L29.79 37.08 L28.42 37.69 L26.98 38.14 L25.5 38.41 L24 38.5 L22.5 38.41 L21.02 38.14 L19.58 37.69 L18.21 37.08 L16.92 36.3 L15.73 35.38 L14.67 34.32 L13.74 33.13 L12.95 31.85 L12.33 30.48 L11.88 29.05 L11.6 27.57 L11.5 26.07 L11.58 24.56 L11.85 23.08 L12.28 21.64 L12.89 20.27 L13.66 18.97 L14.58 17.78 L15.64 16.71"/>

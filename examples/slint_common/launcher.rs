@@ -17,9 +17,9 @@ pub fn install_icons(entries:impl Iterator<Item=(String,Option<std::path::PathBu
 pub fn icon_file(name:&str)->Option<std::path::PathBuf>{icons().lock().unwrap().get(name).cloned()}
 pub fn category(name:&str)->usize {catalog().lock().unwrap().get(name).map(|e|e.0).unwrap_or_else(||fallback_category(name))}
 fn fallback_category(name:&str)->usize {match name {
-    "Forge"|"Orbit"|"Swarm"|"Mutant"|"Constellation"|"Dream"|"Oasis"|"Synth"|"Cascade"|"Sample Drum"|"Squall"|"Hearth"|"Oracle"=>1,
-    "Fracture"|"Ghosts"|"Tape Machine"|"Mote"|"Sinkhole"|"Hail"|"Magnito"|"Weir"|"Nautilus"|"Prism"|"Backwater"|"Quicksand"|"Vale"|"Tonestack"|"Shear"|"Morph"|"Master"|"Vector Filter"=>2,
-    "Anemone"|"Madness"|"Nebula"|"Sequencer"|"Oxbow"|"Rill"|"Pams Workout"|"Voltage"|"Pulsar"=>3,
+    "Forge"|"Orbit"|"Swarm"|"Mutant"|"Constellation"|"Dream"|"Plaits"|"Synth"|"Cascade"|"Sample Drum"|"Queen of Pentacles"|"Tinkertone"|"Oracle"=>1,
+    "Fracture"|"Ghosts"|"Tape Machine"|"Beads"|"Umbra"|"Clouds"|"Magnito"|"Natural Gate"|"Nautilus"|"Prism"|"Rainmaker"|"Singularity"|"Starlab"|"Tonestack"|"Warps"|"Morph"|"Master"|"Vector Filter"=>2,
+    "Anemone"|"Madness"|"Nebula"|"Sequencer"|"Turing Machine"|"Pam's Workout"|"Pams Workout"|"Voltage"|"Pulsar"=>3,
     "Reference"|"Vinyl"|"Practice"|"Radio"|"Memories"|"Field"|"Sample Hunter"|"Studio"=>4,
     _=>5,
 }}
@@ -126,16 +126,16 @@ pub mod tour{
 #[cfg(test)] mod tests {use super::*;
     #[test]fn filters_keep_real_indices_and_recent_order(){let names=vec!["Orbit".into(),"Portal".into(),"Vinyl".into()];let mut l=Launcher::default();l.category=4;assert_eq!(l.indices(&names),vec![2]);l.visit(2);l.visit(0);l.visit(2);l.category=RECENT;assert_eq!(l.indices(&names),vec![2,0]);l.cycle(1);assert_eq!(l.category,0);}
 
-    fn names()->Vec<String>{["Oasis","Hail","Ore","Cove","Keyboard","Atlas"].iter().map(|s|s.to_string()).collect()}
+    fn names()->Vec<String>{["Plaits","Clouds","Braids","Rings","Keyboard","Atlas"].iter().map(|s|s.to_string()).collect()}
     #[test]fn an_empty_search_changes_nothing_and_a_search_spans_every_section(){
         let mut l=Launcher::default();l.category=2;let n=names();let by_section=l.indices(&n);
-        l.query="ore".into();assert_eq!(l.indices(&n),vec![2],"Ore, found from the Effects section");
+        l.query="bra".into();assert_eq!(l.indices(&n),vec![2],"Braids, found from the Effects section");
         l.query="  ".into();assert_eq!(l.indices(&n),by_section,"blank text is no search");
         l.query.clear();assert_eq!(l.indices(&n),by_section);
     }
     #[test]fn matches_rank_name_start_then_word_then_inside_then_description(){
-        assert_eq!(matches("Oasis","oas"),Some(0));assert_eq!(matches("Wave Folder","fol"),Some(1));assert_eq!(matches("Oasis","asi"),Some(2));
-        assert_eq!(matches("Oasis","zzz"),None);assert_eq!(matches("Anything",""),Some(0));
+        assert_eq!(matches("Plaits","pla"),Some(0));assert_eq!(matches("Wave Folder","fol"),Some(1));assert_eq!(matches("Plaits","ait"),Some(2));
+        assert_eq!(matches("Plaits","zzz"),None);assert_eq!(matches("Anything",""),Some(0));
         assert!(matches("Wave Folder","wav fol").is_some(),"several words all have to match");assert_eq!(matches("Wave Folder","wav zz"),None);
         let mut l=Launcher::default();let n:Vec<String>=["Wave Folder","Brown Wave","Waves"].iter().map(|s|s.to_string()).collect();l.query="wave".into();
         assert_eq!(l.indices(&n),vec![0,2,1],"name starts first (in list order), then a later word, then...");
@@ -155,12 +155,11 @@ pub mod tour{
         install_catalog(manifests.iter().map(|m|(m.name.clone(),m.category.clone(),m.launcher_description())));
         let n:Vec<String>=manifests.iter().map(|m|m.name.clone()).collect();
         let find=|q:&str|{let mut l=Launcher::default();l.query=q.into();l.indices(&n).into_iter().map(|i|n[i].clone()).collect::<Vec<_>>()};
-        assert_eq!(find("oasis").first().map(|s|s.as_str()),Some("Oasis"));
-        // the old module names are not search aliases (docs/MI_RENAME.md): what the app does finds it, not the retired name
-        for old in ["plaits","braids","clouds","tides","mutable"]{assert!(find(old).is_empty(),"{old} finds {:?}",find(old));}
-        assert!(find("macro oscillator").contains(&"Oasis".to_string())&&find("macro oscillator").contains(&"Ore".to_string()),"{:?}",find("macro oscillator"));
+        assert_eq!(find("plaits").first().map(|s|s.as_str()),Some("Plaits"));
+        for name in ["braids","clouds","tides"]{assert!(find(name).iter().any(|s|s.to_lowercase().starts_with(name)),"{name} finds itself: {:?}",find(name));}
+        assert!(find("macro oscillator").contains(&"Plaits".to_string())&&find("macro oscillator").contains(&"Braids".to_string()),"{:?}",find("macro oscillator"));
         assert!(find("reverb").len()>=2,"description words find apps: {:?}",find("reverb"));
-        assert!(find("envelope").contains(&"Spate".to_string())&&find("envelope").contains(&"Eddy".to_string()));
+        assert!(find("envelope").contains(&"Tides".to_string())&&find("envelope").contains(&"Tides 1".to_string()));
         assert!(find("qqqq").is_empty());
         for m in &manifests{if Launcher::listed(&m.name){assert!(find(&m.name.to_lowercase()).contains(&m.name),"{} finds itself",m.name);}}
     }

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
-  <!-- Ebb (utility). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <!-- Shades (utility). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
   <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M24 3.6 L41.8 13.8 L41.8 34.2 L24 44.4 L6.2 34.2 L6.2 13.8 Z"/>
     <path d="M12.8 14 H15 A1.6 1.6 0 0 1 16.6 15.6 V22.4 A1.6 1.6 0 0 1 15 24 H12.8 A1.6 1.6 0 0 1 11.2 22.4 V15.6 A1.6 1.6 0 0 1 12.8 14 Z" fill="currentColor" stroke="none"/>

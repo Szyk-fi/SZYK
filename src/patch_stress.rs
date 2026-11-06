@@ -359,14 +359,14 @@ fn random_edits_on_every_app_keep_every_invariant() {
 
 fn sample_patch() -> Patch {
     let mut p = Patch::new("Sample");
-    for a in ["Gust", "Oasis", "Hail", "CV Tools", "Pads"] {
+    for a in ["Marbles", "Plaits", "Clouds", "CV Tools", "Pads"] {
         p.add(a);
     }
-    p.links.push(Link::Mod { source: "Gust: X1".into(), target: "Oasis: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
-    p.links.push(Link::Mod { source: "Gust: Y".into(), target: "Oasis: Harmonics".into(), depth: 0.25, lane: 1, invert: true });
-    p.links.push(Link::Audio { from: "Oasis".into(), to: "Hail".into(), port: 0, out: 0 });
-    p.links.push(Link::Notes { from: "Pads".into(), to: "Oasis".into() });
-    p.mixer_cut.push("Gust".into());
+    p.links.push(Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false });
+    p.links.push(Link::Mod { source: "Marbles: Y".into(), target: "Plaits: Harmonics".into(), depth: 0.25, lane: 1, invert: true });
+    p.links.push(Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 });
+    p.links.push(Link::Notes { from: "Pads".into(), to: "Plaits".into() });
+    p.mixer_cut.push("Marbles".into());
     p
 }
 
@@ -416,7 +416,7 @@ fn corrupted_truncated_old_and_hostile_patch_files_never_panic() {
         let _ = serde_json::from_str::<Patch>(&text).map(|mut p| p.sanitize());
     }
     // Old format: no mixer_cut, no pads_cut, no invert, no lane.
-    let mut old: Patch = serde_json::from_str(r#"{"name":"Old","boxes":[{"app":"Gust","x":1.0,"y":2.0},{"app":"Oasis","x":3.0,"y":4.0}],"links":[{"kind":"mod","source":"Gust: X1","target":"Oasis: Harmonics","depth":2.5}]}"#).unwrap();
+    let mut old: Patch = serde_json::from_str(r#"{"name":"Old","boxes":[{"app":"Marbles","x":1.0,"y":2.0},{"app":"Plaits","x":3.0,"y":4.0}],"links":[{"kind":"mod","source":"Marbles: X1","target":"Plaits: Harmonics","depth":2.5}]}"#).unwrap();
     old.sanitize();
     assert!(matches!(&old.links[0], Link::Mod { depth, invert: false, lane: 0, .. } if *depth == 1.0), "an old cable loads and its depth is brought into range");
 }
@@ -447,7 +447,7 @@ fn patch_names_that_collide_or_are_odd_never_overwrite_each_other_or_escape_the_
         .iter().map(|s| s.to_string()).collect();
     let mut book = PatchBook { patches: names.iter().map(|n| Patch::new(n)).collect() };
     for i in 0..book.patches.len() {
-        book.patches[i].add("Oasis");
+        book.patches[i].add("Plaits");
         book.save_in(i, &dir).unwrap_or_else(|e| panic!("saving {:?}: {e}", names[i]));
     }
     let paths: HashSet<_> = book.patches.iter().map(|p| p.path.clone().unwrap()).collect();
@@ -484,7 +484,7 @@ fn a_failed_save_reports_an_error_and_leaves_the_old_file_whole() {
     let before = std::fs::read_to_string(&path).unwrap();
     // (a) the temp file cannot be created (a directory sits in its place).
     std::fs::create_dir(path.with_extension("json.tmp")).unwrap();
-    book.patches[0].add("Ore");
+    book.patches[0].add("Braids");
     assert!(book.save_in(0, &dir).is_err(), "no way to write is an error, not a panic");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), before, "the old file is untouched");
     std::fs::remove_dir(path.with_extension("json.tmp")).unwrap();
@@ -533,17 +533,17 @@ fn huge_and_non_json_files_in_the_patch_folder_are_skipped() {
 fn opening_a_patch_with_missing_apps_and_unknown_ports_reports_and_survives() {
     let mut rig = Rig::new(Some(&["plaits", "marbles"]));
     let mut p = Patch::new("Odd");
-    for a in ["Oasis", "Gust", "Ghost App", "CV Tools"] { p.add(a); }
+    for a in ["Plaits", "Marbles", "Ghost App", "CV Tools"] { p.add(a); }
     p.links = vec![
-        Link::Mod { source: "Gust: X1".into(), target: "Oasis: Harmonics".into(), depth: 0.5, lane: 3, invert: false },
-        Link::Mod { source: "Gust: Nope".into(), target: "Oasis: Harmonics".into(), depth: 0.5, lane: 0, invert: false },
-        Link::Mod { source: "Gust: X1".into(), target: "Oasis: Nope".into(), depth: 0.5, lane: 0, invert: false },
-        Link::Mod { source: "Ghost App: Out".into(), target: "Oasis: Harmonics".into(), depth: 0.5, lane: 0, invert: false },
-        Link::Notes { from: "Ghost App".into(), to: "Oasis".into() },
-        Link::Notes { from: "Gust".into(), to: "Ghost App".into() },
-        Link::Audio { from: "Oasis".into(), to: "Ghost App".into(), port: 0, out: 0 },
-        Link::Audio { from: "Gust".into(), to: "Oasis".into(), port: 0, out: 0 },
-        Link::Notes { from: "Oasis".into(), to: "Gust".into() },
+        Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 3, invert: false },
+        Link::Mod { source: "Marbles: Nope".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false },
+        Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Nope".into(), depth: 0.5, lane: 0, invert: false },
+        Link::Mod { source: "Ghost App: Out".into(), target: "Plaits: Harmonics".into(), depth: 0.5, lane: 0, invert: false },
+        Link::Notes { from: "Ghost App".into(), to: "Plaits".into() },
+        Link::Notes { from: "Marbles".into(), to: "Ghost App".into() },
+        Link::Audio { from: "Plaits".into(), to: "Ghost App".into(), port: 0, out: 0 },
+        Link::Audio { from: "Marbles".into(), to: "Plaits".into(), port: 0, out: 0 },
+        Link::Notes { from: "Plaits".into(), to: "Marbles".into() },
     ];
     let problems = p.apply(&mut rig.apps, &rig.roles, &rig.w);
     eprintln!("odd patch problems: {problems:?}");
@@ -657,8 +657,8 @@ fn every_app_wired_to_every_compatible_port_and_every_dial_stacked_to_the_limit(
     assert_eq!(audio_no + notes_no, 0, "everything the map offers can be made: {why:?}");
     check(&rig, &p).expect("after wiring every audio and note port");
     // One dial takes exactly MAX_STACK sources; the next is refused in words.
-    let dial = "Oasis: Harmonics";
-    let sources: Vec<String> = rig.ports.values().flat_map(|q| q.mod_out.iter().cloned()).filter(|s| !s.starts_with("Oasis")).collect();
+    let dial = "Plaits: Harmonics";
+    let sources: Vec<String> = rig.ports.values().flat_map(|q| q.mod_out.iter().cloned()).filter(|s| !s.starts_with("Plaits")).collect();
     let mut made = 0;
     for s in sources.iter() {
         if made == MAX_STACK { break; }
@@ -839,17 +839,17 @@ fn the_audio_thread_never_allocates_or_stalls_while_the_patch_is_edited() {
 fn a_cable_into_a_mixer_strip_or_a_loom_track_belongs_to_the_app_that_declared_it() {
     let mut rig = Rig::new(Some(&["marbles", "plaits", "loom"]));
     let mut p = Patch::new("Owners");
-    for a in ["Gust", "Oasis", "Loom"] { p.add(a); }
+    for a in ["Marbles", "Plaits", "Loom"] { p.add(a); }
     let loom_in = rig.ports["Loom"].mod_in.iter().find(|n| n.starts_with("Loom T1: ")).cloned().expect("Loom declares track dials");
     let loom_out = rig.ports["Loom"].mod_out.iter().find(|n| n.starts_with("Loom T1: ")).cloned().expect("and track outputs");
-    for (s, t) in [("Gust: X1", "Mixer: Oasis Level"), ("Gust: X1", loom_in.as_str()), (loom_out.as_str(), "Oasis: Harmonics")] {
+    for (s, t) in [("Marbles: X1", "Mixer: Plaits Level"), ("Marbles: X1", loom_in.as_str()), (loom_out.as_str(), "Plaits: Harmonics")] {
         plug(&mut p, pm::mod_link(s, t), &mut rig).unwrap_or_else(|e| panic!("{s} -> {t}: {e}"));
     }
     check(&rig, &p).expect("every cable joins two boxes of the map");
     assert_eq!(pm::cables(&p).len(), 3, "all three cables are drawn: none names an app that is not a box");
-    assert_eq!(p.links_of("Oasis").len(), 2, "the Oasis box owns its strip level and its dial");
-    let gone = p.remove("Oasis");
-    assert_eq!(gone.len(), 2, "taking Oasis off the map takes its mixer-level and dial cables");
+    assert_eq!(p.links_of("Plaits").len(), 2, "the Plaits box owns its strip level and its dial");
+    let gone = p.remove("Plaits");
+    assert_eq!(gone.len(), 2, "taking Plaits off the map takes its mixer-level and dial cables");
     let gone = p.remove("Loom");
     assert_eq!(gone.len(), 1, "taking Loom off the map takes the cable into its track");
 }
@@ -883,10 +883,10 @@ fn a_new_note_route_or_effect_feeder_replaces_the_old_cable_in_the_record_too() 
 fn nan_and_infinity_never_reach_a_patch_that_is_saved() {
     let mut rig = Rig::new(Some(&["marbles", "plaits"]));
     let mut p = Patch::new("Nan");
-    p.add_at("Gust", f32::NAN, f32::INFINITY);
-    p.add_at("Oasis", f32::NEG_INFINITY, 5.0);
-    p.move_box("Oasis", f32::NAN, f32::NAN);
-    plug(&mut p, Link::Mod { source: "Gust: X1".into(), target: "Oasis: Harmonics".into(), depth: f32::NAN, lane: 0, invert: false }, &mut rig).unwrap();
+    p.add_at("Marbles", f32::NAN, f32::INFINITY);
+    p.add_at("Plaits", f32::NEG_INFINITY, 5.0);
+    p.move_box("Plaits", f32::NAN, f32::NAN);
+    plug(&mut p, Link::Mod { source: "Marbles: X1".into(), target: "Plaits: Harmonics".into(), depth: f32::NAN, lane: 0, invert: false }, &mut rig).unwrap();
     p.set_mod(0, f32::NAN, false, &mut rig.apps, &rig.w).unwrap();
     p.set_mod(0, f32::INFINITY, true, &mut rig.apps, &rig.w).unwrap();
     check(&rig, &p).expect("everything finite and in range");
@@ -901,15 +901,15 @@ fn nan_and_infinity_never_reach_a_patch_that_is_saved() {
 fn closing_a_patch_gives_back_every_cable_and_every_mixer_cut() {
     let mut rig = Rig::new(Some(&["marbles", "plaits", "clouds"]));
     let mut p = Patch::new("Close");
-    for a in ["Gust", "Oasis", "Hail", "CV Tools"] { p.add(a); }
-    plug(&mut p, Link::Audio { from: "Oasis".into(), to: "Hail".into(), port: 0, out: 0 }, &mut rig).unwrap();
-    plug(&mut p, pm::mod_link("Gust: X1", "Oasis: Harmonics"), &mut rig).unwrap();
-    p.set_in_mixer("Hail", false, &mut rig.apps, &rig.w);
+    for a in ["Marbles", "Plaits", "Clouds", "CV Tools"] { p.add(a); }
+    plug(&mut p, Link::Audio { from: "Plaits".into(), to: "Clouds".into(), port: 0, out: 0 }, &mut rig).unwrap();
+    plug(&mut p, pm::mod_link("Marbles: X1", "Plaits: Harmonics"), &mut rig).unwrap();
+    p.set_in_mixer("Clouds", false, &mut rig.apps, &rig.w);
     let lvl = |app: &str| crate::rig::source_gate(&rig.w.audio, app).map(|g| g.dry());
-    assert_eq!(lvl("Hail"), Some(0.0));
+    assert_eq!(lvl("Clouds"), Some(0.0));
     p.release_all(&mut rig.apps, &rig.w);
-    assert_eq!(lvl("Hail"), Some(1.0), "the cut Mixer channel is open again");
-    assert_eq!(lvl("Oasis"), Some(1.0), "the insert's source is back in the Mixer");
+    assert_eq!(lvl("Clouds"), Some(1.0), "the cut Mixer channel is open again");
+    assert_eq!(lvl("Plaits"), Some(1.0), "the insert's source is back in the Mixer");
     let bound: usize = (0..rig.w.modbus.len()).map(|t| rig.w.modbus.sources_of_target(t).len()).sum();
     assert_eq!(bound, 0);
 }
@@ -938,12 +938,12 @@ fn copies_added_cabled_deleted_and_swapped_between_patches_never_leak_or_break_t
     use crate::patch::PBox;
     let mut f = fx(&["plaits", "clouds", "rings", "braids", "pads", "marbles", "cv_tools", "mixer"]);
     f.patches[0].add("Pads");
-    f.patches[0].add("Gust");
-    f.patches[0].add("Oasis");
-    f.patches[0].add("Hail");
+    f.patches[0].add("Marbles");
+    f.patches[0].add("Plaits");
+    f.patches[0].add("Clouds");
     f.patches.push(Patch::new("second"));
     f.patches[1].add("Pads");
-    for p in ["Pads", "Gust", "Oasis", "Hail"] {
+    for p in ["Pads", "Marbles", "Plaits", "Clouds"] {
         let i = f.apps.iter().position(|(n, _)| n == p).unwrap();
         f.apps[i].1.on_enter();
     }
@@ -954,7 +954,7 @@ fn copies_added_cabled_deleted_and_swapped_between_patches_never_leak_or_break_t
     for step in 0..400 {
         match rng.below(8) {
             0 | 1 => {
-                let base = ["Oasis", "Hail", "Cove", "Ore"][rng.below(4)];
+                let base = ["Plaits", "Clouds", "Rings", "Braids"][rng.below(4)];
                 match next_name(&f.patches, active, &f.host.installed, base) {
                     Ok(name) => {
                         f.patches[active].add_copy(base, &name, rng.f() * 800.0, rng.f() * 500.0, Vec::new());
@@ -984,7 +984,7 @@ fn copies_added_cabled_deleted_and_swapped_between_patches_never_leak_or_break_t
                     let link = match rng.below(3) {
                         0 => Link::Notes { from: a, to: b },
                         1 => Link::Audio { from: a, to: b, port: 0, out: 0 },
-                        _ => Link::Mod { source: "Gust: X1".into(), target: format!("{b}: Timbre"), depth: 0.4, lane: 0, invert: false },
+                        _ => Link::Mod { source: "Marbles: X1".into(), target: format!("{b}: Timbre"), depth: 0.4, lane: 0, invert: false },
                     };
                     if f.patches[active].link(link, &mut f.apps, &f.roles, &f.w).is_ok() {
                         cabled += 1;
@@ -1033,16 +1033,16 @@ pub struct StackBed {
 }
 
 impl StackBed {
-    pub const DIAL: &'static str = "Oasis: Harmonics";
+    pub const DIAL: &'static str = "Plaits: Harmonics";
     pub fn new() -> StackBed {
         let mut rig = Rig::new(Some(&["marbles", "plaits"]));
         let mut patch = Patch::new("Stack");
-        for a in ["Gust", "Oasis", "CV Tools"] { patch.add(a); }
-        patch.link(Link::Mod { source: "Gust: X1".into(), target: Self::DIAL.into(), depth: 1.0, lane: 0, invert: false }, &mut rig.apps, &rig.roles, &rig.w).expect("the CV Tools lane");
+        for a in ["Marbles", "Plaits", "CV Tools"] { patch.add(a); }
+        patch.link(Link::Mod { source: "Marbles: X1".into(), target: Self::DIAL.into(), depth: 1.0, lane: 0, invert: false }, &mut rig.apps, &rig.roles, &rig.w).expect("the CV Tools lane");
         let cv_at = rig.apps.iter().position(|(n, _)| n == "CV Tools").unwrap();
         rig.apps[cv_at].1.on_enter();
         let cv = rig.apps[cv_at].1.audio_processor().unwrap();
-        let x1 = rig.w.modbus.source_index("Gust: X1").unwrap();
+        let x1 = rig.w.modbus.source_index("Marbles: X1").unwrap();
         let dial = rig.w.modbus.index_of(Self::DIAL).unwrap();
         StackBed { rig, patch, dial, x1, cv }
     }

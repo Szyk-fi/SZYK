@@ -10,7 +10,7 @@
     scales = R.data.scales;
   const patterns = ["Up", "Down", "Bounce", "Random", "Random walk", "Chords"],
     rhythms = ["Straight", "Offbeat", "Euclidean 5/8", "Sparse", "Bursts"],
-    voices = ["Sine", "FM", "Reed", "Strings", "Organ", "Glass"];
+    voices = ["Sine", "FM", "Elements", "Strings", "Organ", "Glass"];
   const mod = (x, n) => ((x % n) + n) % n,
     degree = (scale, n) => {
       const s = scales[scale].notes;
@@ -223,7 +223,7 @@
               return p < 4 ? ["DRIFT", "ANEMONE", "HAZE", "GLOW"][p] : "";
             if (d.id === "constellation" && inst.kit.layerIdx === 1)
               return p < 4
-                ? ["OPEN ORGAN", "GLASS 7TH", "WIDE STRINGS", "MINOR REED"][p]
+                ? ["OPEN ORGAN", "GLASS 7TH", "WIDE STRINGS", "MINOR ELEMENTS"][p]
                 : "";
             return R.noteName(note(inst, p));
           },

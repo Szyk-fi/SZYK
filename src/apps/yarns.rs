@@ -171,15 +171,15 @@ pub struct Yarns {
 
 impl Yarns {
     fn new(modbus: Arc<ModBus>, audio_bus: &AudioBus, mixer_bus: &MixerBus, notes: Option<Arc<NoteBus>>) -> Yarns {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Ford", &modbus);
-        let mut bus_outs = vec![audio_bus.register("Ford")];
+        let (mix_level, ext_mix_level) = mixer_bus.register("Yarns", &modbus);
+        let mut bus_outs = vec![audio_bus.register("Yarns")];
         for i in 1..=4 {
-            bus_outs.push(audio_bus.register(format!("Ford: CV {i}")));
+            bus_outs.push(audio_bus.register(format!("Yarns: CV {i}")));
         }
-        let (route, out) = NoteRoute::new(notes, "Ford", "yarns", false);
+        let (route, out) = NoteRoute::new(notes, "Yarns", "yarns", false);
         Yarns {
-            controls: Arc::new(Controls::new(&SPECS, "Ford", &modbus)),
-            outs: Arc::new(CvOuts::new(&OUTS).publishing("Ford", &modbus)),
+            controls: Arc::new(Controls::new(&SPECS, "Yarns", &modbus)),
+            outs: Arc::new(CvOuts::new(&OUTS).publishing("Yarns", &modbus)),
             modbus,
             core: core(),
             midi_out: Some(out),
@@ -210,7 +210,7 @@ impl Yarns {
 }
 
 impl Module for Yarns {
-    const NAME: &'static str = "Ford";
+    const NAME: &'static str = "Yarns";
     // The faceplate's black, white legends, a green 14-segment display.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(2, 3, 3), Rgb565::new(29, 58, 28), Rgb565::new(6, 56, 10), Rgb565::new(14, 28, 14)];
 
@@ -380,7 +380,7 @@ impl Module for Yarns {
         "MIDI INTERFACE"
     }
 
-    /// For Ford: one led per voice holding its pitch CV (-2 to +6 V as 0..1) and its gate.
+    /// For Yarns: one led per voice holding its pitch CV (-2 to +6 V as 0..1) and its gate.
     fn selector(&self) -> (Vec<u32>, i32) {
         use crate::flavour::modular_b_geom::pack;
         ((0..4).map(|i| pack((self.levels[i].get() * 5.0 + 2.0) / 8.0, self.levels[4 + i].get(), 0.0)).collect(), -1)

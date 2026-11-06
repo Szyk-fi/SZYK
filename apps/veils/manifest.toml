@@ -1,39 +1,39 @@
 id = "veils"
-name = "Mist"
+name = "Veils"
 module = "mi_analog"
 category = "utility"
 description = "A quad VCA: four voltage-controlled amplifiers with linear to exponential response, outputs summed down the chain. Modelled from the published behaviour of an open-source eurorack design by Emilie Gillet."
 icon = "mi_icons/veils.svg"
-audio_outputs = ["Mist", "Mist: Out 1", "Mist: Out 2", "Mist: Out 3", "Mist: Out 4"]
+audio_outputs = ["Veils", "Veils: Out 1", "Veils: Out 2", "Veils: Out 3", "Veils: Out 4"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Mist Level",
-    "Mist: Gain 1",
-    "Mist: Gain 2",
-    "Mist: Gain 3",
-    "Mist: Gain 4",
-    "Mist: Response 1",
-    "Mist: Response 2",
-    "Mist: Response 3",
-    "Mist: Response 4",
-    "Mist: Monitor",
-    "Mist: CV 1",
-    "Mist: CV 2",
-    "Mist: CV 3",
-    "Mist: CV 4",
-    "Mist: Level",
+    "Mixer: Veils Level",
+    "Veils: Gain 1",
+    "Veils: Gain 2",
+    "Veils: Gain 3",
+    "Veils: Gain 4",
+    "Veils: Response 1",
+    "Veils: Response 2",
+    "Veils: Response 3",
+    "Veils: Response 4",
+    "Veils: Monitor",
+    "Veils: CV 1",
+    "Veils: CV 2",
+    "Veils: CV 3",
+    "Veils: CV 4",
+    "Veils: Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Mist: Out 1",
-    "Mist: Out 2",
-    "Mist: Out 3",
-    "Mist: Out 4",
+    "Veils: Out 1",
+    "Veils: Out 2",
+    "Veils: Out 3",
+    "Veils: Out 4",
 ]
 
 [port_kinds]
-"Mixer: Mist Level" = "scale"
-"Mist: Gain 1" = "scale"
-"Mist: Gain 2" = "scale"
-"Mist: Gain 3" = "scale"
-"Mist: Gain 4" = "scale"
+"Mixer: Veils Level" = "scale"
+"Veils: Gain 1" = "scale"
+"Veils: Gain 2" = "scale"
+"Veils: Gain 3" = "scale"
+"Veils: Gain 4" = "scale"

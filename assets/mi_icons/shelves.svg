@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
-  <!-- Terrace (effect). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <!-- Shelves (effect). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
   <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
     <rect x="3.6" y="3.6" width="40.8" height="40.8" rx="10"/>
     <path d="M9.5 34 H18 C24 34 24 18 30 18 H38.5 V38.5 H9.5 Z" fill="currentColor" stroke="none"/>

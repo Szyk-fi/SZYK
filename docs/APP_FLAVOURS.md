@@ -3,7 +3,7 @@
 Why: the "one Rove layout for every app" pass made the console consistent and every app look the same. The owner
 wants identity back: each app should shine and have its own character, while the chrome (top bar, hint row, F bar)
 stays usable and recognisable. This is the system that does it, the design brief behind it, and the plan for all
-94 apps. Finished exemplars: **Oasis** (hardware synth, family 1) and **Mixer** (pro tool, family 9).
+94 apps. Finished exemplars: **Plaits** (hardware synth, family 1) and **Mixer** (pro tool, family 9).
 
 ## 1. Design brief (what to take from Arturia and Native Instruments)
 
@@ -156,17 +156,17 @@ Brushed aluminium or painted steel, wood or dark cheeks, engraved legends, reces
 
 | id | Name | Concept |
 |---|---|---|
-| plaits | Oasis | DONE. Silver faceplate and walnut cheeks, amber phosphor engine display with the live scope, engine lamp bank, backlit VU, knurled knobs with lit scale |
-| braids | Ore | Black-oxide steel and copper legends; pixel-crushed LCD wave hero showing the digital shape; stepped shape switch |
-| elements | Reed | Pale ash wood and bronze; exciter and resonator diagram (a mallet over a bar) that really strikes; Bakelite pointers |
-| june60 | Heath | Heath-green and cream panel, orange legends; a row of long fader caps across the width; chorus buttons that light |
-| prophet | Butte | Black panel between thick wooden end cheeks, tiny coloured-cap knobs; five voice LEDs as the hero; knurled mini knobs |
+| plaits | Plaits | DONE. Silver faceplate and walnut cheeks, amber phosphor engine display with the live scope, engine lamp bank, backlit VU, knurled knobs with lit scale |
+| braids | Braids | Black-oxide steel and copper legends; pixel-crushed LCD wave hero showing the digital shape; stepped shape switch |
+| elements | Elements | Pale ash wood and bronze; exciter and resonator diagram (a mallet over a bar) that really strikes; Bakelite pointers |
+| june60 | June-60 | sage-green and cream panel, orange legends; a row of long fader caps across the width; chorus buttons that light |
+| prophet | Rev2 | Black panel between thick wooden end cheeks, tiny coloured-cap knobs; five voice LEDs as the hero; knurled mini knobs |
 | dexed | Dexed | Beige-grey plastic, membrane buttons, teal LCD; the six-operator algorithm diagram as the hero; dot dials |
-| hydra | Basin | Deep-blue anodised, water-ripple hero with one ripple per head; LED-ring dials |
+| hydra | Hydra | Deep-blue anodised, water-ripple hero with one ripple per head; LED-ring dials |
 | analog_drums | Analog Drums | Warm grey case, red/orange/yellow/cream step buttons; a 16-step lit row as hero; stepped switches |
 | keyboard | Keyboard | Walnut and ivory; the keybed itself as hero with pressed keys lit; minimal dot dials |
 | vocoder | Vocoder | Silver rack panel; a bank of band faders as hero with live band levels; fader dials |
-| starlab | Vale | Indigo enamel with brass; a star-chart LFO display as hero; Bakelite dials |
+| starlab | Starlab | Indigo enamel with brass; a star-chart LFO display as hero; Bakelite dials |
 
 ### 2. Modular (22 apps): tall anodised panel, jacks, engraved caps
 
@@ -176,28 +176,28 @@ faders. Meters: segmented. Scope: graticule.
 
 | id | Name | Concept |
 |---|---|---|
-| rings | Cove | Brushed teal panel, brass-bezel round window of resonator rings, jack rails, knurled dials, lamp bank |
-| clouds | Hail | Sky-blue gradient window of white pillow grains on frosted label plates, graphite strip of LED-ring dials |
-| warps | Shear | Slanted red and black split, carrier and modulator on a black glass band, stepped switch dials |
-| tides | Spate | Ocean gradient with four layered swells, tide ruler, four drag gauge cards |
-| tides1 | Eddy | Cream and olive faceplate, serif title band, Bakelite dials, chart-recorder paper strip |
-| stages | Tier | Charcoal grid, segment strip, four colour-coded lane bars with lit runs (drag to edit) |
-| peaks | Ridge | Slate and amber; two scan-line LCD strips (A over B), four small arc dials with LCD readouts |
-| marbles | Gust | Marbled violet stone; glass run of rolling marbles, probability jar and die (pips = deja vu), bead-ring glass knobs |
-| streams | Sluice | Petrol teal; two vactrol lamp slots (A and B) with brass arc dials beside each |
-| veils | Mist | Frosted lilac glass; violet scope window above four vertical channel faders |
-| shades | Ebb | Powder-coated orange; dark VU scope, big knurled knobs with bipolar bars |
-| kinks | Shale | Graphite slab under a hazard-stripe cap; amber and cyan rectifier scope, seven output meters; knurled selectors |
-| links | Fork | Matte black, signal-yellow bus feeding six jack taps with live level bars; knurled selectors |
-| blades | Ravine | Black with a red slash; filter 1 red and filter 2 white over the real combined response; LED rings |
-| blinds | Lake | Deep lake blue; four venetian-blind windows that open with gain (cyan plus, coral minus); bipolar sliders |
-| ears | Owl | Walnut and brass, serif wordmark; audio inside its envelope, envelope and gate eyes; knurled dials |
-| frames | Trek | Charcoal and safety orange; film strip of keyframes with a playhead, four gain meters; slate arc dials |
-| yarns | Ford | Midnight cloth with stitched border; four coloured threads, pitch beads that swell on gate; chunky knurled |
-| shelves | Terrace | Terraced sand tones; four-band EQ curve hero; arc glow |
-| ripples | Strait | Brushed sea green; resonance ripples around the four-pole response, output lamps; knurled |
-| beads | Mote | Pale paper (light ground); grains as beads on a thread, medium-colour beads; arc dials |
-| black_hole | Sinkhole | Black and violet; audio bent into a polar event-horizon ring with photon ring and stars; glowing dot dials |
+| rings | Rings | Brushed teal panel, brass-bezel round window of resonator rings, jack rails, knurled dials, lamp bank |
+| clouds | Clouds | Sky-blue gradient window of white pillow grains on frosted label plates, graphite strip of LED-ring dials |
+| warps | Warps | Slanted red and black split, carrier and modulator on a black glass band, stepped switch dials |
+| tides | Tides | Ocean gradient with four layered swells, tide ruler, four drag gauge cards |
+| tides1 | Tides 1 | Cream and olive faceplate, serif title band, Bakelite dials, chart-recorder paper strip |
+| stages | Stages | Charcoal grid, segment strip, four colour-coded lane bars with lit runs (drag to edit) |
+| peaks | Peaks | Slate and amber; two scan-line LCD strips (A over B), four small arc dials with LCD readouts |
+| marbles | Marbles | Marbled violet stone; glass run of rolling marbles, probability jar and die (pips = deja vu), bead-ring glass knobs |
+| streams | Streams | Petrol teal; two vactrol lamp slots (A and B) with brass arc dials beside each |
+| veils | Veils | Frosted lilac glass; violet scope window above four vertical channel faders |
+| shades | Shades | Powder-coated orange; dark VU scope, big knurled knobs with bipolar bars |
+| kinks | Kinks | Graphite slab under a hazard-stripe cap; amber and cyan rectifier scope, seven output meters; knurled selectors |
+| links | Links | Matte black, signal-yellow bus feeding six jack taps with live level bars; knurled selectors |
+| blades | Blades | Black with a red slash; filter 1 red and filter 2 white over the real combined response; LED rings |
+| blinds | Blinds | Deep lake blue; four venetian-blind windows that open with gain (cyan plus, coral minus); bipolar sliders |
+| ears | Ears | Walnut and brass, serif wordmark; audio inside its envelope, envelope and gate eyes; knurled dials |
+| frames | Frames | Charcoal and safety orange; film strip of keyframes with a playhead, four gain meters; slate arc dials |
+| yarns | Yarns | Midnight cloth with stitched border; four coloured threads, pitch beads that swell on gate; chunky knurled |
+| shelves | Shelves | Terraced sand tones; four-band EQ curve hero; arc glow |
+| ripples | Ripples | Brushed sea green; resonance ripples around the four-pole response, output lamps; knurled |
+| beads | Beads | Pale paper (light ground); grains as beads on a thread, medium-colour beads; arc dials |
+| black_hole | Umbra | Black and violet; audio bent into a polar event-horizon ring with photon ring and stars; glowing dot dials |
 
 ### 3. Tape and analog studio (8 apps): paper, brass, reels, needles
 
@@ -222,12 +222,12 @@ Layout: full-width terminal panes. Dials: minimal dot or bars made of characters
 
 | id | Name | Concept |
 |---|---|---|
-| orca | Lichen | Green phosphor terminal: the Orca screen in a scanline bezel, state frame with lamp, block-bar dials |
+| orca | Orca | Green phosphor terminal: the Orca screen in a scanline bezel, state frame with lamp, block-bar dials |
 | norns | Norns | The pixel-exact 256x128 script screen in a bezel with corner screws, peak cells, key help (CrtNornsPanel; narrow CrtList) |
 | files | Files | Amber terminal file manager: inverse-video block cursor, dotted leaders (CrtList) |
 | midi_learn | MIDI Learn | DOS-blue double-line panel with lamp pills and cell gauges (CrtList) |
 | cards | Cards | Deck of cream cards over slate: the I/O card list as a card face (CrtGridPanel; narrow CrtList) |
-| ledger | Furrow | Ledger paper under baize: serif heading, stamp box, lanes T1-T8, the pattern drawn on the sheet, slide-rule controls |
+| ledger | Ledger | Ledger paper under baize: serif heading, stamp box, lanes T1-T8, the pattern drawn on the sheet, slide-rule controls |
 
 ### 5. Generative and organic (12 apps): soft light, growth, drift
 
@@ -238,16 +238,16 @@ fills the body, dials float as minimal dots at the edge. Dials: minimal dot, arc
 |---|---|---|
 | bloom | Anemone | Pink and green petals blooming from the played notes; dot dials |
 | nebula | Nebula | Violet cosmic gradient, particle wells as hero; arc glow |
-| singularity | Quicksand | Amber dune light, flowing sand grains; dot dials |
+| singularity | Singularity | Amber dune light, flowing sand grains; dot dials |
 | swarm | Swarm | Black field of green fireflies with trails; dot dials |
 | orbit | Orbit | Indigo and gold orbital rings, planets as notes; minimal |
 | constellation | Constellation | Star chart with joined stars; thin arcs |
 | dream | Dream | Pastel watercolour haze, soft blobs; dot dials |
 | vistas | Vistas | Layered mountain horizon with parallax bands; arc glow |
 | bebot | Wisp | Bioluminescent teal glow, wisp trails; dot dials |
-| pams | Rill | Teal stream lines flowing with the rhythm; arc glow |
-| natural_gate | Weir | River weir: a water-level gate in blue-green stone; minimal |
-| turing_machine | Oxbow | Racing-green enamel register panel with brass bezel and rivets; the shift-register bits are amber lamps; lamp-bank dials |
+| pams | Pam's Workout | Teal stream lines flowing with the rhythm; arc glow |
+| natural_gate | Natural Gate | River weir: a water-level gate in blue-green stone; minimal |
+| turing_machine | Turing Machine | Racing-green enamel register panel with brass bezel and rivets; the shift-register bits are amber lamps; lamp-bank dials |
 
 ### 6. Sampler and MPC-style (8 apps): rubber pads, LCD green, encoders
 
@@ -261,7 +261,7 @@ below (the pads are real). Dials: stepped / fader. Scope: graticule.
 | sorter | Sorter | DONE. A map LCD at the picture's aspect over a bank of 16 labelled drawer pads |
 | samples | Samples | DONE (flavour_pro_tool_list.slint). Library as file and folder cards on the flavoured list |
 | sample_hunter | Sample Hunter | DONE. LCD, a 16-pad strip and a 2x2 encoder block (the Rove menu view keeps the generic list with the palette) |
-| soundfont | Quarry | DONE. LCD over a strata card of four inline encoders, stone strata backdrop |
+| soundfont | SoundFont | DONE. LCD over a strata card of four inline encoders, stone strata backdrop |
 | pads | Pads | DONE (flavoured list). A 4x4 rubber pad map with the note each pad plays |
 | loom | Loom | DONE (flavour_sampler_seq.slint). Polymetric weave: cells crossed by threads, rounded thread notes |
 
@@ -273,7 +273,7 @@ big picture and two or three huge controls. Dials: arc glow, chunky.
 | id | Name | Concept |
 |---|---|---|
 | mouth_drums | Mouth Drums | Yellow polka-dot room, a purple TV set with rabbit ears showing the live screen, candy pad grid, speech-bubble title; chunky |
-| tinkertone | Hearth | Toy piano in warm wood and pastel keys; chunky |
+| tinkertone | Tinkertone | Toy piano in warm wood and pastel keys; chunky |
 | chordsmith | Chordsmith | Pastel brick wall, cream keyboard plate with rivets showing the chord, four toy-brick controls; chunky |
 | theremin | Theremin | Two glowing orbs for the hands with rainbow trails |
 
@@ -325,11 +325,11 @@ Navy, yellow, red and green; Press Start 2P; zero corner radius; arcade bezel ar
 
 ## 5. What is built and what is left
 
-Built (Phase A): the whole system above, ten family files and stubs, the registry with tests, Oasis and Mixer, the
+Built (Phase A): the whole system above, ten family files and stubs, the registry with tests, Plaits and Mixer, the
 gallery, the pointer test `verify_flavour_touch`. Left (Phase B, one agent per family): the family bodies other than
 hardware synth and the pro-tool mixer, the per-app entries in the tables above, flavoured versions of the bespoke
 panels (Studio, Sequencer, Chop, Norns, Launcher/Home, Settings), and an optional flavoured launcher tile.
-Known limits: `ShowcaseStyle` and the showcase stills still draw Oasis in the legacy look unless they call
+Known limits: `ShowcaseStyle` and the showcase stills still draw Plaits in the legacy look unless they call
 `apply_flavour`; the Settings colour wheel does not recolour a flavoured app (by design).
 
 ## 6. Checklist before you commit a flavour

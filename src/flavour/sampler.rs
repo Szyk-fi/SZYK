@@ -63,8 +63,8 @@ pub static SAMPLE_HUNTER: FlavourDef = FlavourDef {
     ..BASE
 };
 
-/// Quarry: warm stone strata, ochre accent, verdigris LCD, knurled knobs.
-pub static QUARRY: FlavourDef = FlavourDef {
+/// SoundFont: warm stone strata, ochre accent, verdigris LCD, knurled knobs.
+pub static SOUNDFONT: FlavourDef = FlavourDef {
     bg: 0x1A1612, ink: 0xF2E8D8, dim: 0xB6A58C, panel: 0x2B251D, panel_hi: 0x3A3227, panel_ink: 0xF2E8D8, panel_dim: 0xBBAA90,
     edge: 0x6B5D48, accent: 0xE8A850, accent2: 0x7FC8A9, signal: 0x8FE0C0, well: 0x0B100F, trace: 0x8FE0C0, material: 0x5A4A36, chrome: 0x120F0B,
     backdrop: 0, dial: 0, header: 2, meter: 1, scope: 2, button: 1, anim: 1, radius: 5, bevel: 2,
@@ -107,7 +107,7 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "chop", name: "Chop", def: &CHOP },
         Entry { id: "sorter", name: "Sorter", def: &SORTER },
         Entry { id: "sample_hunter", name: "Sample Hunter", def: &SAMPLE_HUNTER },
-        Entry { id: "soundfont", name: "Quarry", def: &QUARRY },
+        Entry { id: "soundfont", name: "SoundFont", def: &SOUNDFONT },
         Entry { id: "pads", name: "Pads", def: &PADS },
         Entry { id: "slicer", name: "Slicer", def: &SLICER },
         Entry { id: "loom", name: "Loom", def: &LOOM },

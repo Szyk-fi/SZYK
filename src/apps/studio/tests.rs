@@ -172,25 +172,25 @@ fn the_play_layer_and_a_midi_keyboard_play_the_instrument_of_the_selected_note_t
 #[test]
 fn the_mixer_arms_a_track_by_name_and_wakes_the_studio() {
     let (mut a, bus, link, _) = app();
-    bus.register("Cove");
-    link.toggle_arm("Cove");
+    bus.register("Rings");
+    link.toggle_arm("Rings");
     assert!(a.needs_background_audio(), "an armed app keeps the Studio running");
     a.tick(&Input::default());
     let tr = &a.studio().p.tracks[4];
-    assert_eq!(tr.input.as_deref(), Some("Cove"), "it gets the first free audio track");
+    assert_eq!(tr.input.as_deref(), Some("Rings"), "it gets the first free audio track");
     assert!(tr.arm);
-    link.toggle_arm("Cove");
+    link.toggle_arm("Rings");
     a.tick(&Input::default());
     assert!(!a.studio().p.tracks[4].arm, "disarmed from outside");
-    assert_eq!(a.studio().p.tracks[4].input.as_deref(), Some("Cove"), "the track keeps its source");
+    assert_eq!(a.studio().p.tracks[4].input.as_deref(), Some("Rings"), "the track keeps its source");
     a.studio_mut().set_arm(4, true);
-    assert!(link.is_armed("Cove"), "arming in the Studio lights the Mixer's button");
+    assert!(link.is_armed("Rings"), "arming in the Studio lights the Mixer's button");
 }
 
 #[test]
 fn recording_a_source_from_the_pads_makes_a_clip_through_the_real_processor() {
     let (mut a, bus, _link, _) = app();
-    let src = bus.register("Cove");
+    let src = bus.register("Rings");
     *src.lock().unwrap() = vec![0.3; 512];
     a.studio_mut().step_input(4, 1);
     a.studio_mut().set_arm(4, true);
@@ -265,7 +265,7 @@ fn the_processor_publishes_the_master_on_the_bus_and_stays_in_the_buffer_it_is_g
 #[test]
 fn the_mixer_sees_the_studio_play_and_record() {
     let (mut a, bus, link, _) = app();
-    let src = bus.register("Cove");
+    let src = bus.register("Rings");
     *src.lock().unwrap() = vec![0.3; 512];
     let mut p = a.audio_processor().unwrap();
     run(&mut a, &mut p, 2);
@@ -356,7 +356,7 @@ fn the_audio_path_never_allocates_or_frees_while_playing_recording_launching_and
     let (_, n) = alloc_guard::count(|| std::hint::black_box(Vec::<u8>::with_capacity(64)));
     assert!(n >= 1, "the counting allocator is live");
     let (mut a, bus, _link, notes) = app();
-    let src = bus.register("Cove");
+    let src = bus.register("Rings");
     *src.lock().unwrap() = vec![0.3; 512];
     let mut keys = notes.register_source("Keys");
     let _inst = notes.declare_instrument("inst", "Inst").unwrap();

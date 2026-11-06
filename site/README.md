@@ -14,8 +14,8 @@ See [native/README.md](native/README.md) for provenance, builds and limitations.
 Use **MENU** for the complete native app menus, **DIALS** for quick parameter
 edits, and **CONNECT** for note routes and access to native audio/modulation
 settings. Pads support held multi-touch; dials support finger/mouse drags. R1
-opens the menu. **FILE** imports local audio, DX7 SysEx, Rune text scenes or
-Lua. Factory DX7 voices/Rune scenes and an original drum loop rendered by
+opens the menu. **FILE** imports local audio, DX7 SysEx, Teletype text scenes or
+Lua. Factory DX7 voices/Teletype scenes and an original drum loop rendered by
 native Pulsar are mounted into the shared filesystem. Imports and native saved
 files persist locally in IndexedDB; CONNECT can download a backup archive.
 

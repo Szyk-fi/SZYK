@@ -52,7 +52,7 @@ impl Default for Patch {
             for i in [101, 103, 105, 107, 109] {
                 p.data[b + i] = 127;
             }
-            p.set_name(layer, "Init Butte");
+            p.set_name(layer, "Init Rev2");
         }
         p
     }

@@ -1,23 +1,23 @@
 id = "teletype"
-name = "Rune"
+name = "Teletype"
 category = "sequencer"
 description = "Eight trigger scripts, a metro and four patterns in its own little language. Edit by pad."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/teletype.svg"
-audio_outputs = ["Rune"]
-grid_client = "Rune"
-note_outputs = ["Rune"]
+audio_outputs = ["Teletype"]
+grid_client = "Teletype"
+note_outputs = ["Teletype"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Rune Level",
-    "Rune: Trig 1",
-    "Rune: Trig 2",
-    "Rune: Trig 3",
-    "Rune: Trig 4",
-    "Rune: Trig 5",
-    "Rune: Trig 6",
-    "Rune: Trig 7",
-    "Rune: Trig 8",
-    "Rune: IN",
-    "Rune: PARAM",
+    "Mixer: Teletype Level",
+    "Teletype: Trig 1",
+    "Teletype: Trig 2",
+    "Teletype: Trig 3",
+    "Teletype: Trig 4",
+    "Teletype: Trig 5",
+    "Teletype: Trig 6",
+    "Teletype: Trig 7",
+    "Teletype: Trig 8",
+    "Teletype: IN",
+    "Teletype: PARAM",
 ]

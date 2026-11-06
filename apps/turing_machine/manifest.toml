@@ -1,24 +1,24 @@
 id = "turing_machine"
-name = "Oxbow"
+name = "Turing Machine"
 category = "sequencer"
 description = "A shift-register sequencer: a loop that locks or mutates, as CV, gates and notes."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/turing_machine.svg"
 audio_outputs = []
-note_outputs = ["Oxbow"]
+note_outputs = ["Turing Machine"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Oxbow: Locks CV",
+    "Turing Machine: Locks CV",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Oxbow: Pulse",
-    "Oxbow: CV",
-    "Oxbow: Exp Gate",
-    "Oxbow: Exp CV",
+    "Turing Machine: Pulse",
+    "Turing Machine: CV",
+    "Turing Machine: Exp Gate",
+    "Turing Machine: Exp CV",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Oxbow: Pulse" = "gate"
-"Oxbow: Exp Gate" = "gate"
+"Turing Machine: Pulse" = "gate"
+"Turing Machine: Exp Gate" = "gate"

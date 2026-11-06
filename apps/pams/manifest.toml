@@ -1,5 +1,5 @@
 id = "pams"
-name = "Rill"
+name = "Pam's Workout"
 category = "sequencer"
 description = "A multi-channel clock and gate generator: divisions, swing, Euclidean patterns, shapes and logic between channels."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
@@ -7,14 +7,14 @@ icon = "mi_icons/pams.svg"
 audio_outputs = []
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Rill: Ch 1",
-    "Rill: Ch 2",
-    "Rill: Ch 3",
-    "Rill: Ch 4",
-    "Rill: Ch 5",
-    "Rill: Ch 6",
-    "Rill: Ch 7",
-    "Rill: Ch 8",
-    "Rill: Ch 9",
-    "Rill: Ch 10",
+    "Pam's Workout: Ch 1",
+    "Pam's Workout: Ch 2",
+    "Pam's Workout: Ch 3",
+    "Pam's Workout: Ch 4",
+    "Pam's Workout: Ch 5",
+    "Pam's Workout: Ch 6",
+    "Pam's Workout: Ch 7",
+    "Pam's Workout: Ch 8",
+    "Pam's Workout: Ch 9",
+    "Pam's Workout: Ch 10",
 ]

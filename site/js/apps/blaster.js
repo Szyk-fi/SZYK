@@ -5,7 +5,7 @@
   const R = window.ROVE, A = R.audio, { ctl, fmt } = R, S = R.slint;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const PAL = S.pal('#14191F', '#E7EDF4', '#A5BCE9', '#8994AA');
-  const WAVES = ['Reed', 'Saw', 'Square', 'Sine'], OSC = ['sawtooth', 'sawtooth', 'square', 'sine'];
+  const WAVES = ['Elements', 'Saw', 'Square', 'Sine'], OSC = ['sawtooth', 'sawtooth', 'square', 'sine'];
   // charge time s, blast ms, charge pitch octave offset, climb oct, sub charge, chirp depth, blast start x, blast end x, sweep ms, noise, body, sub blast, echo
   const CHARS = [
     ['X Charge Shot', 1.4, 100, 0, 1.0, 0.3, 0.5, 4, 0.6, 180, 0.72, 0, 0.2, 0.3],

@@ -1,5 +1,59 @@
 # Naming and licences: every app against the product it resembles
 
+> **2026-11-06: the owner reverted every name to the original.** The renames described below (module apps on 2026-11-05, the Plaits chain Fount, Spring, Oasis, and the look-alike apps the same day) are history; the shipped names are the original ones again, with the same ids. Decision and instruction: "Let's revert all the names to the original ones". Nothing below was deleted; read it as the record of what was tried and why.
+>
+> What changed on 2026-11-06: display names, audio and mod port names ("Plaits: Harmonics", "Mixer: Plaits Level"), factory patches, rigs, docs, manuals, tests, launcher search, the flavour registry, the licence rows and the site sources went back to the original names (only text; the icon family in `assets/mi_icons` and the flavoured screens are unchanged, and icon files keep the file names they have). Saves written in the renamed era are moved back once by `patch::legacy_names` (marker `saves/.names_v5`, backups `*.pre-rename5`); a folder that never saw a rename is left untouched. Not reverted, because they are not app names: in-app vocabulary the look-alike pass reworded (for example the Umbra algorithm names, the O&C firmware names "Original / Twin applets / Extended applets", Rev2 SysEx wording in the Rev2 app), and the descriptions' credit line "Built on open-source firmware by Emilie Gillet".
+>
+> **Trademark and licence, stated plainly.** "Mutable Instruments" is a registered trademark, and its owner's published guideline for derivative works (`vendor/eurorack/README.md`, "Guidelines for derivative works") asks that derivatives do not use the name "Mutable Instruments" and recommends not keeping the original module name. The names Plaits, Clouds, Rings, Braids and the others are the module names. Using them as app names is therefore against that guideline, and it carries a real risk in any public or commercial release (a takedown request, a store rejection, or worse). The open-source firmware code itself is licensed MIT (STM32 modules) and the hardware designs CC BY-SA 3.0, as documented in `docs/MI_MODULES.md` and shown in Settings > About > Licences; those licences are not affected by the app names and their notices stay. The same applies to the look-alike apps: names such as Rev2, Pam's Workout, Teletype, Ledger, Orca, Singularity, Starlab, Natural Gate and Turing Machine are names of other people's products or projects (the per-app findings are in `docs/NAMING_AND_LICENCES.md`). The owner has decided to use the original names anyway; this is a decision of the owner, not a legal clearance. Before any commercial release: ask for permission or rename again (this page and git history list every string: `git show 28e6fa3`, `6cf439e` and `8658796` are the rename commits, and `patch::legacy_names` already knows both name sets, so a later rename costs one table and one marker). Third-party attribution (Emilie Gillet, Lyle Mills, Matthias Puech and the rest in `assets/third_party/licences.tsv`) stays, and the credits / licence screen is unchanged.
+>
+> ### Names reverted on 2026-11-06
+>
+> | id | Name 2026-11-05 | Name since 2026-11-06 |
+> |---|---|---|
+> | `plaits` | Oasis (Fount, Spring) | **Plaits** |
+> | `braids` | Ore | **Braids** |
+> | `elements` | Reed | **Elements** |
+> | `rings` | Cove | **Rings** |
+> | `clouds` | Hail | **Clouds** |
+> | `beads` | Mote | **Beads** |
+> | `warps` | Shear | **Warps** |
+> | `marbles` | Gust | **Marbles** |
+> | `streams` | Sluice | **Streams** |
+> | `stages` | Tier | **Stages** |
+> | `peaks` | Ridge | **Peaks** |
+> | `tides` | Spate | **Tides** |
+> | `tides1` | Eddy | **Tides 1** |
+> | `frames` | Trek | **Frames** |
+> | `yarns` | Ford | **Yarns** |
+> | `veils` | Mist | **Veils** |
+> | `blinds` | Lake | **Blinds** |
+> | `shades` | Ebb | **Shades** |
+> | `kinks` | Shale | **Kinks** |
+> | `links` | Fork | **Links** |
+> | `ripples` | Strait | **Ripples** |
+> | `shelves` | Terrace | **Shelves** |
+> | `blades` | Ravine | **Blades** |
+> | `ears` | Owl | **Ears** |
+> | `black_hole` | Sinkhole | **Umbra** |
+> | `hydra` | Basin | **Hydra** |
+> | `june60` | Heath | **June-60** |
+> | `ledger` | Furrow | **Ledger** |
+> | `natural_gate` | Weir | **Natural Gate** |
+> | `orca` | Lichen | **Orca** |
+> | `pams` | Rill | **Pam's Workout** |
+> | `prophet` | Butte | **Rev2** |
+> | `singularity` | Quicksand | **Singularity** |
+> | `soundfont` | Quarry | **SoundFont** |
+> | `starlab` | Vale | **Starlab** |
+> | `tinkertone` | Hearth | **Tinkertone** |
+> | `turing_machine` | Oxbow | **Turing Machine** |
+> | `kria (attic)` | Sedge | **Kria** |
+> | `queen_of_pentacles (attic)` | Squall | **Queen of Pentacles** |
+> | `rainmaker (attic)` | Backwater | **Rainmaker** |
+> | `teletype (attic)` | Rune | **Teletype** |
+>
+> Unchanged all along: Norns, Grid, Arc, Arc Knobs, Dexed, O&C (kept at the time), and Mini-Elements is shown as **Mini-Elements** again (it was **Mini**).
+
 Second naming pass (2026-11-05), after [MI_RENAME.md](MI_RENAME.md). The owner wants the product to ship without
 look-alike names or trade dress of the things the apps were modelled on. Every manifest (94) and every other app in
 `src/apps` was read for evidence and judged; this page is the record: the rule, the table, the names checked, the licence

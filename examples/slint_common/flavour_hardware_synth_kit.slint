@@ -133,7 +133,7 @@ export global HwGeo {
     }
 }
 
-// ---------------------------------------------------------------- a small knob with a coloured cap (the Butte)
+// ---------------------------------------------------------------- a small knob with a coloured cap (the Rev2)
 // Black skirt, ridged shoulder, a cap in `cap` colour with a white pointer, a lit scale around it.
 export component HwCapKnob inherits Rectangle {
     in property <length> size: 56px;
@@ -166,7 +166,7 @@ export component HwCapKnob inherits Rectangle {
     HwDrag { edited(d) => { root.edited(d); } held => { root.held(); } }
 }
 
-// ---------------------------------------------------------------- a long vertical fader (the Heath)
+// ---------------------------------------------------------------- a long vertical fader (the June-60)
 // A slot with a lit part, a scale either side and a long flat cap with a lit line.
 export component HwFader inherits Rectangle {
     in property <float> norm;

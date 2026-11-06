@@ -17,7 +17,7 @@ slint::slint! {
     import { DeviceFrame, BarSegment } from "slint_common/device_frame.slint";
 
     export component CloudsScreen inherits DeviceFrame {
-        app-name: "HAIL";
+        app-name: "CLOUDS";
         bar: [
             { label: "F1  HOME", active: false },
             { label: "F2", active: false },

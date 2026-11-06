@@ -1,11 +1,11 @@
-//! Family 1: Hardware synth: faceplates, knurled knobs, wood and aluminium. Exemplar: Oasis.
+//! Family 1: Hardware synth: faceplates, knurled knobs, wood and aluminium. Exemplar: Plaits.
 //!
 //! Own this file to flavour the apps listed in `APPS`: give each a `pub static` (start from `..BASE`) and an
 //! `Entry` below. Nothing outside this file (and `flavour_family_hardware_synth.slint`) needs to change.
 //!
 //! One body per app. `HardwareSynthBody` (flavour_family_hardware_synth.slint) picks the app's own body by
-//! `bevel`, which in this family is the *variant code* and not a corner width (no body draws a bevel): 2 Oasis,
-//! 3 Ore, 4 Reed, 5 Heath, 6 Butte, 7 Dexed, 8 Basin, 9 Analog Drums, 10 Keyboard, 11 Vocoder, 12 Vale. A test
+//! `bevel`, which in this family is the *variant code* and not a corner width (no body draws a bevel): 2 Plaits,
+//! 3 Braids, 4 Elements, 5 June-60, 6 Rev2, 7 Dexed, 8 Hydra, 9 Analog Drums, 10 Keyboard, 11 Vocoder, 12 Starlab. A test
 //! keeps the codes unique.
 use super::*;
 
@@ -44,10 +44,10 @@ pub const BASE: FlavourDef = FlavourDef {
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
 pub const APPS: &[&str] = &["plaits", "braids", "elements", "june60", "prophet", "dexed", "hydra", "analog_drums", "keyboard", "vocoder", "starlab"];
 
-pub static OASIS: FlavourDef = FlavourDef { ..BASE };
+pub static PLAITS: FlavourDef = FlavourDef { ..BASE };
 
-/// Ore (braids): black-oxide steel, copper legends, a red LED display and a pixel-matrix glass. Variant 3.
-pub static ORE: FlavourDef = FlavourDef {
+/// Braids (braids): black-oxide steel, copper legends, a red LED display and a pixel-matrix glass. Variant 3.
+pub static BRAIDS: FlavourDef = FlavourDef {
     bg: 0x120F0D,
     ink: 0xF2E6D8,
     dim: 0xBBA797,
@@ -76,8 +76,8 @@ pub static ORE: FlavourDef = FlavourDef {
     ..BASE
 };
 
-/// Reed (elements): pale ash, bronze, a struck bar; Bakelite pointers. Variant 4.
-pub static REED: FlavourDef = FlavourDef {
+/// Elements (elements): pale ash, bronze, a struck bar; Bakelite pointers. Variant 4.
+pub static ELEMENTS: FlavourDef = FlavourDef {
     bg: 0x1E1610,
     ink: 0xF3E6CC,
     dim: 0xC2AE8C,
@@ -106,8 +106,8 @@ pub static REED: FlavourDef = FlavourDef {
     ..BASE
 };
 
-/// Heath (june60): Heath-green panel, cream legends, orange lit window, long faders. Variant 5.
-pub static HEATH: FlavourDef = FlavourDef {
+/// June-60 (june60): sage-green panel, cream legends, orange lit window, long faders. Variant 5.
+pub static JUNE_60: FlavourDef = FlavourDef {
     bg: 0x13201A,
     ink: 0xF4EACB,
     dim: 0xB5C4A8,
@@ -136,8 +136,8 @@ pub static HEATH: FlavourDef = FlavourDef {
     ..BASE
 };
 
-/// Butte (prophet): black panel between thick walnut cheeks, coloured-cap mini knobs, the keybed. Variant 6.
-pub static BUTTE: FlavourDef = FlavourDef {
+/// Rev2 (prophet): black panel between thick walnut cheeks, coloured-cap mini knobs, the keybed. Variant 6.
+pub static REV2: FlavourDef = FlavourDef {
     bg: 0x120D09,
     ink: 0xF1E8D8,
     dim: 0xB7A894,
@@ -196,8 +196,8 @@ pub static DEXED: FlavourDef = FlavourDef {
     ..BASE
 };
 
-/// Basin (hydra): deep-blue anodised aluminium, a round water window, LED-ring dials. Variant 8.
-pub static BASIN: FlavourDef = FlavourDef {
+/// Hydra (hydra): deep-blue anodised aluminium, a round water window, LED-ring dials. Variant 8.
+pub static HYDRA: FlavourDef = FlavourDef {
     bg: 0x061628,
     ink: 0xE2F0FF,
     dim: 0x9DBBE0,
@@ -316,8 +316,8 @@ pub static VOCODER: FlavourDef = FlavourDef {
     ..BASE
 };
 
-/// Vale (starlab): indigo enamel with brass, a star chart for the tank's LFO, Bakelite dials. Variant 12.
-pub static VALE: FlavourDef = FlavourDef {
+/// Starlab (starlab): indigo enamel with brass, a star chart for the tank's LFO, Bakelite dials. Variant 12.
+pub static STARLAB: FlavourDef = FlavourDef {
     bg: 0x14123A,
     ink: 0xF1E8CE,
     dim: 0xB7B0D6,
@@ -351,17 +351,17 @@ pub static TABLE: FamilyTable = FamilyTable {
     apps: APPS,
     base: &BASE,
     entries: &[
-        Entry { id: "plaits", name: "Oasis", def: &OASIS },
-        Entry { id: "braids", name: "Ore", def: &ORE },
-        Entry { id: "elements", name: "Reed", def: &REED },
-        Entry { id: "june60", name: "Heath", def: &HEATH },
-        Entry { id: "prophet", name: "Butte", def: &BUTTE },
+        Entry { id: "plaits", name: "Plaits", def: &PLAITS },
+        Entry { id: "braids", name: "Braids", def: &BRAIDS },
+        Entry { id: "elements", name: "Elements", def: &ELEMENTS },
+        Entry { id: "june60", name: "June-60", def: &JUNE_60 },
+        Entry { id: "prophet", name: "Rev2", def: &REV2 },
         Entry { id: "dexed", name: "Dexed", def: &DEXED },
-        Entry { id: "hydra", name: "Basin", def: &BASIN },
+        Entry { id: "hydra", name: "Hydra", def: &HYDRA },
         Entry { id: "analog_drums", name: "Analog Drums", def: &ANALOG_DRUMS },
         Entry { id: "keyboard", name: "Keyboard", def: &KEYBOARD },
         Entry { id: "vocoder", name: "Vocoder", def: &VOCODER },
-        Entry { id: "starlab", name: "Vale", def: &VALE },
+        Entry { id: "starlab", name: "Starlab", def: &STARLAB },
     ],
 };
 

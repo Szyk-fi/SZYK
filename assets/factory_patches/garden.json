@@ -2,7 +2,7 @@
   "name": "Garden",
   "boxes": [
     {
-      "app": "Gust",
+      "app": "Marbles",
       "x": 30.0,
       "y": 40.0,
       "params": [
@@ -19,10 +19,10 @@
       ]
     },
     {
-      "app": "Tier 2",
+      "app": "Stages 2",
       "x": 30.0,
       "y": 230.0,
-      "copy_of": "Tier",
+      "copy_of": "Stages",
       "params": [
         {
           "label": "Preset",
@@ -322,10 +322,10 @@
       ]
     },
     {
-      "app": "Spate 2",
+      "app": "Tides 2",
       "x": 260.0,
       "y": 230.0,
-      "copy_of": "Spate",
+      "copy_of": "Tides",
       "params": [
         {
           "label": "Frequency",
@@ -370,10 +370,10 @@
       ]
     },
     {
-      "app": "Ridge 2",
+      "app": "Peaks 2",
       "x": 260.0,
       "y": 40.0,
-      "copy_of": "Ridge",
+      "copy_of": "Peaks",
       "params": [
         {
           "label": "A Function",
@@ -443,10 +443,10 @@
       ]
     },
     {
-      "app": "Oasis 2",
+      "app": "Plaits 2",
       "x": 490.0,
       "y": 40.0,
-      "copy_of": "Oasis",
+      "copy_of": "Plaits",
       "params": [
         {
           "label": "Detune",
@@ -536,10 +536,10 @@
       ]
     },
     {
-      "app": "Cove 2",
+      "app": "Rings 2",
       "x": 490.0,
       "y": 230.0,
-      "copy_of": "Cove",
+      "copy_of": "Rings",
       "params": [
         {
           "label": "Structure",
@@ -593,7 +593,7 @@
         },
         {
           "label": "Mini Mode",
-          "value": "Mini",
+          "value": "Mini-Elements",
           "norm": 0.6666667
         },
         {
@@ -619,10 +619,10 @@
       ]
     },
     {
-      "app": "Hail 2",
+      "app": "Clouds 2",
       "x": 720.0,
       "y": 40.0,
-      "copy_of": "Hail",
+      "copy_of": "Clouds",
       "params": [
         {
           "label": "Position",
@@ -728,17 +728,17 @@
   "links": [
     {
       "kind": "notes",
-      "from": "Gust",
-      "to": "Oasis 2"
+      "from": "Marbles",
+      "to": "Plaits 2"
     },
     {
       "kind": "audio",
-      "from": "Oasis 2",
-      "to": "Hail 2"
+      "from": "Plaits 2",
+      "to": "Clouds 2"
     },
     {
       "kind": "mod",
-      "source": "Gust: T1",
+      "source": "Marbles: T1",
       "target": "Chance: Clock 1",
       "depth": 0.8,
       "lane": 0,
@@ -747,7 +747,7 @@
     {
       "kind": "mod",
       "source": "Chance: A 1",
-      "target": "Ridge 2: Trig A",
+      "target": "Peaks 2: Trig A",
       "depth": 0.8,
       "lane": 1,
       "invert": false
@@ -755,7 +755,7 @@
     {
       "kind": "mod",
       "source": "Chance: B 1",
-      "target": "Ridge 2: Trig B",
+      "target": "Peaks 2: Trig B",
       "depth": 0.8,
       "lane": 2,
       "invert": false
@@ -763,14 +763,14 @@
     {
       "kind": "mod",
       "source": "Chance: B 1",
-      "target": "Cove 2: Trig",
+      "target": "Rings 2: Trig",
       "depth": 0.8,
       "lane": 3,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Gust: X2",
+      "source": "Marbles: X2",
       "target": "Scale Snap: In",
       "depth": 1.0,
       "lane": 4,
@@ -779,55 +779,55 @@
     {
       "kind": "mod",
       "source": "Scale Snap: Out",
-      "target": "Cove 2: V/Oct",
+      "target": "Rings 2: V/Oct",
       "depth": 1.0,
       "lane": 5,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Gust: T2",
-      "target": "Hail 2: Freeze Gate",
+      "source": "Marbles: T2",
+      "target": "Clouds 2: Freeze Gate",
       "depth": 0.8,
       "lane": 6,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Ridge 2: Out A",
-      "target": "Oasis 2: Level",
+      "source": "Peaks 2: Out A",
+      "target": "Plaits 2: Level",
       "depth": 1.0,
       "lane": 7,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Ridge 2: Out B",
-      "target": "Cove 2: Level",
+      "source": "Peaks 2: Out B",
+      "target": "Rings 2: Level",
       "depth": 1.0,
       "lane": 8,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Spate 2: Out 1",
-      "target": "Oasis 2: Morph",
+      "source": "Tides 2: Out 1",
+      "target": "Plaits 2: Morph",
       "depth": 0.6,
       "lane": 9,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Spate 2: Out 2",
-      "target": "Oasis 2: Timbre",
+      "source": "Tides 2: Out 2",
+      "target": "Plaits 2: Timbre",
       "depth": 0.5,
       "lane": 10,
       "invert": false
     },
     {
       "kind": "mod",
-      "source": "Tier 2: Value",
-      "target": "Hail 2: Position",
+      "source": "Stages 2: Value",
+      "target": "Clouds 2: Position",
       "depth": 0.6,
       "lane": 11,
       "invert": false
@@ -835,8 +835,8 @@
   ],
   "pads_cut": false,
   "mixer_cut": [
-    "Ridge 2",
-    "Spate 2",
-    "Tier 2"
+    "Peaks 2",
+    "Tides 2",
+    "Stages 2"
   ]
 }

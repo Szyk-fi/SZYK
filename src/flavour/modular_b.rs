@@ -1,5 +1,5 @@
-//! Family 2, part B: the eleven modules Shale, Fork, Ravine, Lake, Owl, Trek, Ford, Terrace, Strait, Mote and
-//! Sinkhole. Each has its own colour world, material and layout (examples/slint_common/flavour_family_modular_b.slint);
+//! Family 2, part B: the eleven modules Kinks, Links, Blades, Blinds, Ears, Frames, Yarns, Shelves, Ripples, Beads and
+//! Umbra. Each has its own colour world, material and layout (examples/slint_common/flavour_family_modular_b.slint);
 //! this file holds their looks as data. The registry entries live in `modular.rs` (`ENTRIES`), which points at the
 //! statics here; the geometry their pictures are built from is in `modular_b_geom.rs`.
 //!
@@ -66,7 +66,7 @@ const B: FlavourDef = FlavourDef {
     mono_font: "Share Tech Mono",
 };
 
-/// Shale: slate-grey utility panel drawn like an engineering diagram. Amber for the positive lobes, ice blue for the negative.
+/// Kinks: slate-grey utility panel drawn like an engineering diagram. Amber for the positive lobes, ice blue for the negative.
 pub static KINKS: FlavourDef = FlavourDef {
     bg: 0x14171B, ink: 0xE9EDF1, dim: 0xA3ABB4, panel: 0x232A31, panel_hi: 0x2D363E, panel_ink: 0xE9EDF1, panel_dim: 0xA9B1BA,
     edge: 0x4A5560, accent: 0xFFC233, accent2: 0x5CC8FF, signal: 0x7BE495, well: 0x0B0E11, trace: 0xF4F7FA, material: 0x2F3840, chrome: 0x0E1114,
@@ -75,7 +75,7 @@ pub static KINKS: FlavourDef = FlavourDef {
     ..B
 };
 
-/// Fork: hazard yellow and black, a patch bay of jacks and cables.
+/// Links: hazard yellow and black, a patch bay of jacks and cables.
 pub static LINKS: FlavourDef = FlavourDef {
     bg: 0x121212, ink: 0xF1EFE4, dim: 0xAFAD9E, panel: 0x1F1F1D, panel_hi: 0x2A2A27, panel_ink: 0xF1EFE4, panel_dim: 0xB4B2A3,
     edge: 0x55524A, accent: 0xFFD100, accent2: 0xFF8A1F, signal: 0xFFD100, well: 0x0A0A0A, trace: 0xFFE566, material: 0x2B2A26, chrome: 0x0B0B0B,
@@ -84,7 +84,7 @@ pub static LINKS: FlavourDef = FlavourDef {
     ..B
 };
 
-/// Ravine: black with one red slash, two filter responses cut across it.
+/// Blades: black with one red slash, two filter responses cut across it.
 pub static BLADES: FlavourDef = FlavourDef {
     bg: 0x09090A, ink: 0xF4F4F5, dim: 0xA6A6AB, panel: 0x16161A, panel_hi: 0x202026, panel_ink: 0xF4F4F5, panel_dim: 0xA9A9AF,
     edge: 0x3C3C44, accent: 0xFF2D3D, accent2: 0xF4F4F5, signal: 0xFF2D3D, well: 0x050506, trace: 0xF4F4F5, material: 0x26262C, chrome: 0x050506,
@@ -93,7 +93,7 @@ pub static BLADES: FlavourDef = FlavourDef {
     ..B
 };
 
-/// Lake: deep lake blue, four louvred polarizer panels.
+/// Blinds: deep lake blue, four louvred polarizer panels.
 pub static BLINDS: FlavourDef = FlavourDef {
     bg: 0x061A2E, ink: 0xE4F3FF, dim: 0x93B4CE, panel: 0x0C2A47, panel_hi: 0x133A5E, panel_ink: 0xE4F3FF, panel_dim: 0x9DBDD6,
     edge: 0x2C5C86, accent: 0x7FDBFF, accent2: 0xFF8F6B, signal: 0x7FDBFF, well: 0x041423, trace: 0xBDEBFF, material: 0x0E3558, chrome: 0x041424,
@@ -102,7 +102,7 @@ pub static BLINDS: FlavourDef = FlavourDef {
     ..B
 };
 
-/// Owl: dark brown and amber, a listening waveform and three round gauges.
+/// Ears: dark brown and amber, a listening waveform and three round gauges.
 pub static EARS: FlavourDef = FlavourDef {
     bg: 0x1A110B, ink: 0xF6E8CF, dim: 0xC2A57C, panel: 0x2B1C11, panel_hi: 0x3A2717, panel_ink: 0xF6E8CF, panel_dim: 0xC8AB82,
     edge: 0x6A4A2B, accent: 0xFFB000, accent2: 0xE8D2A0, signal: 0xFFB000, well: 0x120B06, trace: 0xFFC845, material: 0x4A3220, chrome: 0x120B07,
@@ -111,7 +111,7 @@ pub static EARS: FlavourDef = FlavourDef {
     ..B
 };
 
-/// Trek: film-strip grey with sprocket holes; a keyframe timeline, leader-orange for the playhead.
+/// Frames: film-strip grey with sprocket holes; a keyframe timeline, leader-orange for the playhead.
 pub static FRAMES: FlavourDef = FlavourDef {
     bg: 0x1B1C1E, ink: 0xEDEDEA, dim: 0xA8A9A6, panel: 0x2C2D30, panel_hi: 0x38393D, panel_ink: 0xEDEDEA, panel_dim: 0xB0B1AE,
     edge: 0x57585C, accent: 0xFF6B35, accent2: 0x7FD6E8, signal: 0xFF6B35, well: 0x0E0F10, trace: 0xF2F2EE, material: 0x3A3B3F, chrome: 0x111213,
@@ -120,7 +120,7 @@ pub static FRAMES: FlavourDef = FlavourDef {
     ..B
 };
 
-/// Ford: woven navy cloth, four coloured threads for four voices.
+/// Yarns: woven navy cloth, four coloured threads for four voices.
 pub static YARNS: FlavourDef = FlavourDef {
     bg: 0x0D1A33, ink: 0xEAF0FB, dim: 0x9DB0D2, panel: 0x15294B, panel_hi: 0x1D3562, panel_ink: 0xEAF0FB, panel_dim: 0xA6B8D8,
     edge: 0x35508A, accent: 0xFFC23C, accent2: 0xFF7A6B, signal: 0x5EE0A0, well: 0x08122A, trace: 0xFFE29A, material: 0x1C3566, chrome: 0x091226,
@@ -129,7 +129,7 @@ pub static YARNS: FlavourDef = FlavourDef {
     ..B
 };
 
-/// Terrace: umber ground and stacked sand-coloured terraces, a four-band EQ curve.
+/// Shelves: umber ground and stacked sand-coloured terraces, a four-band EQ curve.
 pub static SHELVES: FlavourDef = FlavourDef {
     bg: 0x231A13, ink: 0xF1E4CC, dim: 0xBBA583, panel: 0xD9C4A1, panel_hi: 0xE6D5B8, panel_ink: 0x2A1D12, panel_dim: 0x5A4630,
     edge: 0x7A6244, accent: 0xE5733C, accent2: 0x6FA58A, signal: 0xE5733C, well: 0x14100B, trace: 0xF1E4CC, material: 0xB89B6C, chrome: 0x170F0A,
@@ -138,7 +138,7 @@ pub static SHELVES: FlavourDef = FlavourDef {
     ..B
 };
 
-/// Strait: sea-green anodised panel, a filter response on water with ripples spreading from its peak.
+/// Ripples: sea-green anodised panel, a filter response on water with ripples spreading from its peak.
 pub static RIPPLES: FlavourDef = FlavourDef {
     bg: 0x04201F, ink: 0xDFFAF3, dim: 0x8FC4B8, panel: 0x0B3B38, panel_hi: 0x115049, panel_ink: 0xDFFAF3, panel_dim: 0x9ACFC2,
     edge: 0x2C7A70, accent: 0x3DF2C0, accent2: 0xFFC857, signal: 0x3DF2C0, well: 0x03171A, trace: 0x9CFBE3, material: 0x0E4B45, chrome: 0x031817,
@@ -147,7 +147,7 @@ pub static RIPPLES: FlavourDef = FlavourDef {
     ..B
 };
 
-/// Mote: pale dust, an airy light panel; grains as beads on a thread.
+/// Beads: pale dust, an airy light panel; grains as beads on a thread.
 pub static BEADS: FlavourDef = FlavourDef {
     bg: 0xE8E4DC, ink: 0x25221E, dim: 0x5E5850, panel: 0xF4F1EB, panel_hi: 0xFFFFFF, panel_ink: 0x25221E, panel_dim: 0x5E5850,
     edge: 0xB5AEA2, accent: 0x4B3FCF, accent2: 0xD0572B, signal: 0x4B3FCF, well: 0xDAD5CB, trace: 0x25221E, material: 0xCFC9BD, chrome: 0xDCD7CD,
@@ -156,7 +156,7 @@ pub static BEADS: FlavourDef = FlavourDef {
     ..B
 };
 
-/// Sinkhole: black with a violet event horizon; the output bent into a ring around a dark well.
+/// Umbra: black with a violet event horizon; the output bent into a ring around a dark well.
 pub static BLACK_HOLE: FlavourDef = FlavourDef {
     bg: 0x050309, ink: 0xEDE8F7, dim: 0xA79BC0, panel: 0x120C1E, panel_hi: 0x1B1230, panel_ink: 0xEDE8F7, panel_dim: 0xA99DC4,
     edge: 0x3C2A5E, accent: 0xB36BFF, accent2: 0xFF7AD9, signal: 0xB36BFF, well: 0x020104, trace: 0xD9B8FF, material: 0x1B1230,

@@ -8,7 +8,7 @@ pub use crate::apps::hydra::params::{ch, exp, int, lin, tog, Def, Kind, Unit};
 
 pub const GROUPS: [&str; 9] = ["Main", "Charge", "Climb", "Full charge", "Blast", "Sub", "Size", "Noise", "Crush & Echo"];
 
-pub const WAVES: [&str; 8] = ["Square", "Saw", "Triangle", "Sine", "Pulse", "Noise", "Metal", "Reed"];
+pub const WAVES: [&str; 8] = ["Square", "Saw", "Triangle", "Sine", "Pulse", "Noise", "Metal", "Elements"];
 pub const SUB_WAVES: [&str; 3] = ["Sine", "Triangle", "Square"];
 pub const SUB_OCTAVES: [&str; 2] = ["-1 oct", "-2 oct"];
 pub const FULL_MODES: [&str; 3] = ["Keep chirping", "Flutter", "Ripple"];

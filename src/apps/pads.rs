@@ -537,7 +537,7 @@ mod tests {
     #[test]
     fn the_notes_cable_follows_the_screen_until_it_is_rewired_and_resets() {
         let (mut app, _p, _m, _bus, notes) = rig();
-        notes.declare_instrument("plaits", "Oasis");
+        notes.declare_instrument("plaits", "Plaits");
         assert_eq!(app.route.route(), INTERNAL, "out of the box: follow the screen");
         assert_eq!(app.value(Row::Plays), "Follows screen");
         app.edit(Row::Plays, 1);

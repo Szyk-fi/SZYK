@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
-  <!-- Spate (sequencer). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
+  <!-- Tides (sequencer). Original artwork, drawn for this project by tools/make_mi_icons.py. -->
   <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M5.6 44.4 V23 A18.4 18.4 0 0 1 42.4 23 V44.4 Z"/>
     <path d="M11 16 L11.54 16.51 L12.08 17 L12.62 17.47 L13.17 17.89 L13.71 18.26 L14.25 18.56 L14.79 18.79 L15.33 18.93 L15.88 19 L16.42 18.97 L16.96 18.87 L17.5 18.67 L18.04 18.4 L18.58 18.07 L19.12 17.67 L19.67 17.22 L20.21 16.74 L20.75 16.24 L21.29 15.73 L21.83 15.22 L22.38 14.74 L22.92 14.3 L23.46 13.91 L24 13.57 L24.54 13.31 L25.08 13.12 L25.62 13.02 L26.17 13 L26.71 13.07 L27.25 13.23 L27.79 13.46 L28.33 13.77 L28.88 14.14 L29.42 14.57 L29.96 15.04 L30.5 15.53 L31.04 16.04 L31.58 16.55 L32.12 17.04 L32.67 17.5 L33.21 17.92 L33.75 18.28 L34.29 18.58 L34.83 18.8 L35.38 18.94 L35.92 19 L36.46 18.97 L37 18.85"/>

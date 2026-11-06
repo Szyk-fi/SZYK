@@ -254,7 +254,7 @@ fn sample(ui: &Gallery, id: &str) {
             ui.set_screen(slint::Image::from_rgba8(buf));
             ui.set_screen_shown(true);
             ui.set_kicker("LIVECODING SEQUENCER".into());
-            ui.set_ttl("Lichen".into());
+            ui.set_ttl("Orca".into());
             ui.set_tag_left("TICK 8".into());
             ui.set_tag_right("RUNNING".into());
             ui.set_dial_labels(strs(&["BPM", "RELEASE", "VOICE", "OCTAVE"]));

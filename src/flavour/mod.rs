@@ -364,7 +364,7 @@ mod tests {
 
     #[test]
     fn the_registry_answers_by_id_and_by_name() {
-        assert!(lookup("plaits").is_some() && lookup_by_name("Oasis").is_some());
+        assert!(lookup("plaits").is_some() && lookup_by_name("Plaits").is_some());
         assert!(lookup("mixer").is_some() && lookup_by_name("Mixer").is_some());
         assert!(lookup("no_such_app").is_none());
         assert_eq!(family_of("plaits"), Some(Family::HardwareSynth));

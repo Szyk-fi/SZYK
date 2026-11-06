@@ -463,7 +463,7 @@ struct Params {
 
 impl Params {
     fn new(default_roll_height: i32, modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Oasis", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Plaits", modbus);
         Self {
             engine: AtomicU32::new(8), // start on "Virtual Analog"
             harmonics: AtomicF32::new(0.5),
@@ -502,11 +502,11 @@ impl Params {
             peak_db: AtomicF32::new(MIN_DB),
             rms_db: AtomicF32::new(MIN_DB),
             detected_note: AtomicI32::new(NO_PITCH),
-            ext_harmonics: modbus.register("Oasis: Harmonics"),
-            ext_timbre: modbus.register("Oasis: Timbre"),
-            ext_morph: modbus.register("Oasis: Morph"),
-            ext_decay: modbus.register("Oasis: Decay"),
-            bus_out: audio_bus.register("Oasis"),
+            ext_harmonics: modbus.register("Plaits: Harmonics"),
+            ext_timbre: modbus.register("Plaits: Timbre"),
+            ext_morph: modbus.register("Plaits: Morph"),
+            ext_decay: modbus.register("Plaits: Decay"),
+            bus_out: audio_bus.register("Plaits"),
             mix_level,
             ext_mix_level,
             arp: Arpeggiator::new(),
@@ -1876,7 +1876,7 @@ impl App for PlaitsApp {
             .ok();
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, PLAITS_TITLE);
-        Text::new("Oasis", Point::new(16, 30), title).draw(fb).ok();
+        Text::new("Plaits", Point::new(16, 30), title).draw(fb).ok();
 
         let accent = MonoTextStyle::new(&SPLEEN_8X16, PLAITS_ACCENT);
         let small_dim = MonoTextStyle::new(&SPLEEN_6X12, PLAITS_DIM);
@@ -2666,7 +2666,7 @@ mod tests {
         let mut keys = crate::app::MidiKeys::default();
         keys.0[67] = 40;
         a.tick(&Input { midi_keys: keys, ..Default::default() });
-        assert_eq!(a.params.note.get(), 67.0, "MIDI note numbers map 1:1 onto Oasis' note units");
+        assert_eq!(a.params.note.get(), 67.0, "MIDI note numbers map 1:1 onto Plaits' note units");
         let soft = a.params.level.get();
         assert!((soft - (0.35 + 0.65 * 40.0 / 127.0)).abs() < 1e-4);
         let soft_peak = render(&mut proc, 30);

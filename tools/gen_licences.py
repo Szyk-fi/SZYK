@@ -6,7 +6,7 @@ Sources, all read from the repository (run it from the repository root, on a mac
 registry cache; crates that are not in the local cache are looked up on crates.io):
   * `cargo metadata`  -> every Rust crate in Cargo.lock (licence, authors, repository)
   * vendor/*          -> the vendored C/C++ trees (table VENDOR below, checked by a test against the folders)
-  * docs/MI_MODULES.md and docs/MI_ALT_FIRMWARE.md -> the eurorack-module apps and firmwares that are built (shown under their own names, see docs/MI_RENAME.md)
+  * docs/MI_MODULES.md and docs/MI_ALT_FIRMWARE.md -> the eurorack-module apps and firmwares that are built (shown under the app names, see docs/MI_RENAME.md)
   * docs/RETRO.md     -> the emulator cores (their crates are in Cargo.lock; git crates whose Cargo.toml has no
                          licence field are in OVERRIDES with the evidence)
   * MAME              -> the Neo Geo files that were transcribed from MAME (table MAME below)
@@ -35,7 +35,7 @@ OVERRIDES = {
 # (name, licence, holder, source, note)
 VENDOR = [
     ("airwindows", "MIT", "Chris Johnson (Airwindows)", "vendor/airwindows/LICENSE", ""),
-    ("alt", "MIT", "Matthias Puech (Parasites firmwares)", "vendor/alt/parasites", "Parasite firmwares for Hail / Eddy / Spate; built on open-source firmware by Emilie Gillet (MIT)"),
+    ("alt", "MIT", "Matthias Puech (Parasites firmwares)", "vendor/alt/parasites", "Parasite firmwares for Clouds / Tides 1 / Tides; built on open-source firmware by Emilie Gillet (MIT)"),
     ("bridge", "MIT", "Portamax", "vendor/bridge", "first-party glue between the C++ engines and Rust"),
     ("dexed", "Apache-2.0", "Google Inc. (Raph Levien), Pascal Gauthier (Dexed msfa engine)", "vendor/dexed/LICENSE-APACHE-2.0", "only the msfa engine; the GPL-3.0 rest of Dexed is not included; Apache NOTICE requirements in vendor/dexed/NOTICE.md"),
     ("eurorack", "MIT", "Emilie Gillet", "vendor/eurorack/README.md", "STM32 module code and stmlib are MIT. The AVR projects (branches, edges, grids, avrlib, avrlibx) are GPL-3.0 and are NOT built into the product; the hardware designs are CC-BY-SA-3.0 (no code)"),
@@ -43,8 +43,8 @@ VENDOR = [
     ("o_c", "MIT", "mxmxmx, Patrick Dowling, Tim Churches, Emilie Gillet, PJRC", "vendor/o_c/NOTICE.md", "REVIEW: about 35 upstream files carry no licence header and the project has no top-level licence file (see vendor/o_c/NOTICE.md); ask the maintainers or drop it before a commercial release"),
     ("o_c_hemi", "MIT", "Hemisphere applets for Ornaments & Crimes (Logarhythm, Jason Justian and others)", "vendor/o_c_hemi/NOTICE.md", "REVIEW: same upstream licensing gap as o_c, see its NOTICE.md"),
     ("o_c_phaz", "MIT", "O&C Phazerville firmware contributors", "vendor/o_c_phaz/NOTICE.md", "REVIEW: same upstream licensing gap as o_c, see its NOTICE.md"),
-    ("orca", "MIT", "Hundredrabbits", "vendor/orca/LICENSE.md", "Lichen runs this engine (the livecoding language and C implementation by Hundredrabbits)"),
-    ("tinysoundfont", "MIT", "Bernhard Schelling", "vendor/tinysoundfont/LICENSE", "Quarry's synth; includes the sfzero / stb_vorbis parts under their own permissive notices"),
+    ("orca", "MIT", "Hundredrabbits", "vendor/orca/LICENSE.md", "Orca runs this engine (the livecoding language and C implementation by Hundredrabbits)"),
+    ("tinysoundfont", "MIT", "Bernhard Schelling", "vendor/tinysoundfont/LICENSE", "SoundFont's synth; includes the sfzero / stb_vorbis parts under their own permissive notices"),
 ]
 
 MAME = [
@@ -155,12 +155,12 @@ def main():
         rows.append(("vendor", name, "", lic, holder, source, note))
     for name, lic, holder, source, note in MAME:
         rows.append(("mame", name, "", lic, holder, source, note))
-    # The module apps that are built, under the names they ship as (docs/MI_RENAME.md); the product name of the
-    # upstream modules is not used, the author is credited by name.
-    NEW = {"Beads": "Mote", "Blades": "Ravine", "Blinds": "Lake", "Braids": "Ore", "Clouds": "Hail", "Ears": "Owl", "Elements": "Reed",
-           "Frames": "Trek", "Kinks": "Shale", "Links": "Fork", "Marbles": "Gust", "Peaks": "Ridge", "Plaits": "Oasis", "Rings": "Cove",
-           "Ripples": "Strait", "Shades": "Ebb", "Shelves": "Terrace", "Stages": "Tier", "Streams": "Sluice", "Veils": "Mist",
-           "Warps": "Shear", "Yarns": "Ford", "Tides (2013, `tides`)": "Eddy", "Tides (2018, `tides2`)": "Spate", "Tides (2013)": "Eddy"}
+    # The module apps that are built, under the names they ship as (the original names again since 2026-11-06,
+    # docs/MI_RENAME.md); the author is credited by name.
+    NEW = {"Beads": "Beads", "Blades": "Blades", "Blinds": "Blinds", "Braids": "Braids", "Clouds": "Clouds", "Ears": "Ears", "Elements": "Elements",
+           "Frames": "Frames", "Kinks": "Kinks", "Links": "Links", "Marbles": "Marbles", "Peaks": "Peaks", "Plaits": "Plaits", "Rings": "Rings",
+           "Ripples": "Ripples", "Shades": "Shades", "Shelves": "Shelves", "Stages": "Stages", "Streams": "Streams", "Veils": "Veils",
+           "Warps": "Warps", "Yarns": "Yarns", "Tides (2013, `tides`)": "Tides 1", "Tides (2018, `tides2`)": "Tides", "Tides (2013)": "Tides 1"}
     mi = open(os.path.join(ROOT, "docs", "MI_MODULES.md")).read().splitlines()
     for line in mi:
         c = [x.strip() for x in line.strip().strip("|").split("|")]
@@ -175,7 +175,7 @@ def main():
     for line in alt:
         c = [x.strip() for x in line.strip().strip("|").split("|")]
         if len(c) >= 8 and "**BUILT**" in c[7]:
-            rows.append(("mi", f"{NEW.get(c[0], c[0])} {re.sub(r'[*]', '', c[1]).replace('Mini-Elements', 'Mini')}", "", c[4].split(" (")[0], c[2].replace(" (Mutable Instruments)", ""), c[3], "alternate firmware (docs/MI_ALT_FIRMWARE.md)"))
+            rows.append(("mi", f"{NEW.get(c[0], c[0])} {re.sub(r'[*]', '', c[1])}", "", c[4].split(" (")[0], c[2].replace(" (Mutable Instruments)", ""), c[3], "alternate firmware (docs/MI_ALT_FIRMWARE.md)"))
     order = {"core": 0, "mame": 1, "vendor": 2, "mi": 3, "crate": 4}
     rows.sort(key=lambda r: (order[r[0]], r[1].lower(), r[2]))
     with open(os.path.join(OUT, "licences.tsv"), "w") as f:

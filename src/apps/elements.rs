@@ -111,16 +111,16 @@ pub struct Elements {
 
 impl Elements {
     fn new(modbus: &ModBus, audio_bus: Arc<AudioBus>, mixer_bus: &MixerBus) -> Elements {
-        let (mix_level, ext_mix_level) = mixer_bus.register("Reed", modbus);
+        let (mix_level, ext_mix_level) = mixer_bus.register("Elements", modbus);
         Elements {
-            controls: Arc::new(Controls::new(&SPECS, "Reed", modbus)),
-            bus_out: audio_bus.register("Reed"),
+            controls: Arc::new(Controls::new(&SPECS, "Elements", modbus)),
+            bus_out: audio_bus.register("Elements"),
             audio_bus,
             source: Arc::new(AtomicUsize::new(NO_SOURCE)),
             mix_level,
             ext_mix_level,
             level: Arc::new(AtomicF32::new(0.0)),
-            jacks: crate::modbus::ModuleJacks::register(modbus, "Reed", crate::modbus::jack::ALL),
+            jacks: crate::modbus::ModuleJacks::register(modbus, "Elements", crate::modbus::jack::ALL),
         }
     }
 }
@@ -150,7 +150,7 @@ impl Module for Elements {
             trace: None,
         })
     }
-    const NAME: &'static str = "Reed";
+    const NAME: &'static str = "Elements";
     // Deep blue and pale gold.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(2, 4, 8), Rgb565::new(28, 56, 26), Rgb565::new(30, 46, 8), Rgb565::new(12, 24, 18)];
 
@@ -421,11 +421,11 @@ mod tests {
     fn its_knobs_are_mod_inputs() {
         let modbus = ModBus::new();
         let _e = Elements::new(&modbus, Arc::new(AudioBus::new()), &MixerBus::new());
-        let c = Controls::new(&SPECS, "Reed", &ModBus::new());
-        for name in c.mod_input_names("Reed") {
+        let c = Controls::new(&SPECS, "Elements", &ModBus::new());
+        for name in c.mod_input_names("Elements") {
             assert!(modbus.index_of(&name).is_some(), "{name}");
         }
-        assert!(modbus.index_of("Mixer: Reed Level").is_some());
+        assert!(modbus.index_of("Mixer: Elements Level").is_some());
     }
 }
 
@@ -446,14 +446,14 @@ mod jack_tests {
         let (mut a, bus) = rig();
         let mut p = a.audio_processor().unwrap();
         assert!(rms(&render(&mut p, 5)) < 1e-4, "quiet with no gate");
-        bus.cv_write("Reed: Trig", 1.0);
+        bus.cv_write("Elements: Trig", 1.0);
         let struck = rms(&render(&mut p, 30));
         assert!(struck > 0.003, "a rising Trig strikes it ({struck})");
 
         let (mut a, bus) = rig();
         let mut p = a.audio_processor().unwrap();
-        bus.cv_write("Reed: Level", 0.0);
-        bus.cv_write("Reed: Trig", 1.0);
+        bus.cv_write("Elements: Level", 0.0);
+        bus.cv_write("Elements: Trig", 1.0);
         a.tick(&Input::default());
         let shut = rms(&render(&mut p, 30)[6000..]);
         assert!(shut < struck * 0.02, "Level 0 closes it ({shut} vs {struck})");
@@ -461,7 +461,7 @@ mod jack_tests {
         let pitch_with = |volts: f32| {
             let (mut a, bus) = rig();
             let mut p = a.audio_processor().unwrap();
-            bus.cv_write("Reed: V/Oct", volts);
+            bus.cv_write("Elements: V/Oct", volts);
             a.tick(&Input { grid: std::array::from_fn(|i| i == 12), ..Default::default() });
             render(&mut p, 6);
             fundamental(&render(&mut p, 40))

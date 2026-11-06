@@ -1,25 +1,25 @@
 id = "links"
-name = "Fork"
+name = "Links"
 module = "mi_analog"
 category = "utility"
 description = "A buffered multiple, summer and mixer. Modelled from the published behaviour of an open-source eurorack design by Emilie Gillet."
 icon = "mi_icons/links.svg"
-audio_outputs = ["Fork", "Fork: Multiple 1", "Fork: Multiple 2", "Fork: Multiple 3", "Fork: Sum 1", "Fork: Sum 2", "Fork: Mix"]
+audio_outputs = ["Links", "Links: Multiple 1", "Links: Multiple 2", "Links: Multiple 3", "Links: Sum 1", "Links: Sum 2", "Links: Mix"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Fork Level",
-    "Fork: Monitor",
-    "Fork: Level",
+    "Mixer: Links Level",
+    "Links: Monitor",
+    "Links: Level",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
-    "Fork: Multiple 1",
-    "Fork: Multiple 2",
-    "Fork: Multiple 3",
-    "Fork: Sum 1",
-    "Fork: Sum 2",
-    "Fork: Mix",
+    "Links: Multiple 1",
+    "Links: Multiple 2",
+    "Links: Multiple 3",
+    "Links: Sum 1",
+    "Links: Sum 2",
+    "Links: Mix",
 ]
 
 [port_kinds]
-"Mixer: Fork Level" = "scale"
+"Mixer: Links Level" = "scale"
