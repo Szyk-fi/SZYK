@@ -820,7 +820,7 @@ skinned duplicates.
 | Reference *(shelved)* | Stereo audio-file playback, seeking, gain, peak normalization, repeat. |
 | Field | Selected-input recording: pre-roll, gain, limiter, low cut, marker, WAV export. |
 | Sample Hunter | Input capture, threshold gate, trim bounds, normalized export into the shared library. |
-| Studio | Eight independent take buffers, pan, mute/solo, overdub, stereo mix export. |
+| Studio | Clip launcher (8 tracks x 16 scenes), note and audio clips, mixer with two returns, swing, arrangement, automation, projects with templates, WAV/MIDI export. See `docs/STUDIO_MANUAL.md`. |
 | Scope | Real selected-input waveform/FFT — ten display modes (Waveform, Spectral Terrain, Interference Loom, Prismatic Shards, Harmonic Orrery, Phase Portrait, Spectral Crown, Spectrogram, Contour Field, Wave Ribbons). No audible output. |
 | Vinyl *(shelved)* | Audio-library browsing, variable-speed playback, repeat, auto-next. No invented metadata/artwork. |
 | Practice *(shelved)* | A–B loop with independent speed/pitch (overlapping grains) plus metronome. |
@@ -1061,8 +1061,7 @@ Create = F3, D-pad = the device D-pad.
 - Radio streams uncompressed PCM/float WAV only — no MP3/AAC stations.
 - Practice's time-stretch is a lightweight granular technique, not a
   transparent commercial stretch engine.
-- Studio exports a stereo mix only; there's no persistent multitrack session
-  format yet.
+- Studio saves projects on the SD card and exports a stereo mixdown, stems and clips (note tracks are bounced to audio first); see `docs/STUDIO_MANUAL.md`.
 - Patches made in Portal last for the session — no save/load for routing yet.
 - This is a desktop simulator. It cannot prove real STM32N6/H7 CPU, RAM, or
   audio-driver budgets — only that the software behavior itself is correct.

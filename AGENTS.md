@@ -2379,3 +2379,9 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Contact sheets (play + menu, 800x480, one per family) are in `docs/images/flavours/` and referenced from `docs/APP_FLAVOURS.md` section 7.
 - Gotcha: never `git commit -a` in a worktree whose `vendor/eurorack` is a symlink to the main tree's submodule: it commits the submodule as a symlink and a later fast-forward replaces the real checkout (needed `git submodule update --init --recursive` to recover; the local `tides2/ramp/ramp_extractor.cc` patch is the same in every worktree copy).
 - Left: Slint files/components of the hardware-synth and modular families still carry interim working names (butte, basin, hail ...), never shown; Keyboard keys are display-only (touch does not play them).
+
+## 2026-11-07: Claude: Studio audit, first run, swing, templates (src/apps/studio, docs/STUDIO_AUDIT.md)
+- Ask (Max, via the lead): full audit of Studio and make it exciting and easy; every parameter reachable. Research read first (Push 3 tips, Maschine+ manual); findings, status and the parameter inventory are in `docs/STUDIO_AUDIT.md`.
+- Built: welcome card on an empty SESSION (GOT IT), project swing 50..75 (`Project.swing`, `Globals.swing`, engine `emit_notes` delays off-beat 16ths of note clips; no allocation), FILE: NAME PROJECT and templates SKETCH / BEAT / HOUSE (`Studio::new_from_template`), knob bank 8 -> 18 rows (returns, metronome, count-in, record length, loop, swing), larger position readout.
+- Left OPEN on purpose: no punch in/out, no clip previews or meters in the arrangement lanes, dial-lane lag (note bus clicks), clip parameters and time signature have no knob row, audio clips are not swung. No feature was faked: nothing unbuilt is on screen.
+- Tests: engine swing, swing steps/save/old file/knob, templates, welcome card, project name. Shared files touched: docs only (USER_MANUAL Studio lines, APP_FLAVOURS row). `slint_home_live.rs` not touched.
