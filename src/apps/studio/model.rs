@@ -820,6 +820,13 @@ pub struct Project {
     pub tracks: Vec<Track>,
     #[serde(default)]
     pub next_audio_id: u32,
+    /// Swing in percent (50 = straight, 75 = hard): how late the off-beat 16th of a note clip lands.
+    #[serde(default = "fifty")]
+    pub swing: u8,
+}
+
+fn fifty() -> u8 {
+    50
 }
 
 impl Default for Project {
@@ -846,11 +853,16 @@ impl Default for Project {
             scenes: (0..SCENES).map(|i| Scene { name: format!("{}", i + 1) }).collect(),
             tracks: (0..TRACKS).map(|i| Track::new(i, if i < 4 { TrackKind::Midi } else { TrackKind::Audio })).collect(),
             next_audio_id: 1,
+            swing: 50,
         }
     }
 }
 
 impl Project {
+    /// The swing as beats of delay on an off-beat 16th (0 straight, 0.125 at 75 percent).
+    pub fn swing_beats(&self) -> f64 {
+        (self.swing.clamp(50, 75) as f64 - 50.0) * 0.005
+    }
     pub fn bar(&self) -> f64 {
         self.beats_per_bar.max(1) as f64 * 4.0 / self.beat_unit.max(1) as f64
     }

@@ -101,6 +101,13 @@ pub enum A {
     CountIn,
     Sig(i8),
     SigUnit,
+    /// Swing in percent, 5 at a time.
+    Swing(i8),
+    /// New project from template 0 (sketch pad), 1 (beat), 2 (house).
+    Template(u8),
+    RenameProject,
+    /// Hide the first-run card.
+    Hello,
     Undo,
     Redo,
     StopAll,
@@ -271,6 +278,8 @@ pub struct Ui {
     pub kb: Option<(crate::keyboard::Keyboard, usize)>,
     /// NEW / LOAD asked while there are unsaved clips: the second tap in a row confirms.
     pending_discard: Option<A>,
+    /// The first-run card on an empty SESSION was dismissed.
+    pub hello_off: bool,
     /// The automation editor's state (selected point, snap, zoom of each lane).
     pub lane_ed: lanes::LaneEd,
     /// DEVICE page: the first dial shown and the selected dial.
@@ -338,6 +347,7 @@ impl Ui {
             stems: Vec::new(),
             kb: None,
             pending_discard: None,
+            hello_off: false,
             lane_ed: lanes::LaneEd::default(),
             dev_top: 0,
             dev_sel: 0,
@@ -737,7 +747,7 @@ impl Ui {
     pub fn act(&mut self, st: &mut Studio, a: A) {
         let (t, s) = st.sel;
         let asked = self.pending_discard.take();
-        if matches!(a, A::FileNew | A::FileLoad) && st.dirty && st.p.tracks.iter().any(|t| t.has_clips()) && asked != Some(a) {
+        if matches!(a, A::FileNew | A::FileLoad | A::Template(_)) && st.dirty && st.p.tracks.iter().any(|t| t.has_clips()) && asked != Some(a) {
             self.pending_discard = Some(a);
             st.status = "Unsaved changes. Tap again to discard them, or SAVE first".into();
             return;
@@ -758,6 +768,18 @@ impl Ui {
             A::CountIn => st.toggle_count_in(),
             A::Sig(d) => st.set_beats_per_bar((st.p.beats_per_bar as i32 + d as i32).clamp(2, 12) as u8),
             A::SigUnit => st.toggle_beat_unit(),
+            A::Swing(d) => st.set_swing(st.p.swing as i32 + d as i32 * 5),
+            A::Template(k) => {
+                st.new_from_template(k);
+                self.view = View::Session;
+                self.win = (0, 0);
+                self.follow_selection(st);
+            }
+            A::RenameProject => {
+                let name = st.p.name.clone();
+                self.kb = Some((crate::keyboard::Keyboard::new("NAME PROJECT", &name, 16), usize::MAX));
+            }
+            A::Hello => self.hello_off = true,
             A::Undo => {
                 st.undo();
             }
@@ -1020,7 +1042,11 @@ impl Ui {
                         crate::keyboard::Outcome::Typing => {}
                         crate::keyboard::Outcome::Submit(n) => {
                             self.kb = None;
-                            st.rename_track(tr, &n);
+                            if tr == usize::MAX {
+                                st.rename_project(&n);
+                            } else {
+                                st.rename_track(tr, &n);
+                            }
                         }
                         crate::keyboard::Outcome::Cancel => self.kb = None,
                     }

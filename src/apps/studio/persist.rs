@@ -196,7 +196,7 @@ pub fn render(p: &Project, what: Render, sr: u32) -> Result<Vec<[f32; 2]>, Strin
             (c.len_beats(), 0.0)
         }
     };
-    let mut g = Globals { bar: p.bar(), metronome: false, count_in: false, master: p.master, rev_size: p.reverb_size, rev_level: p.reverb_level, del_beats: p.delay_beats, del_fb: p.delay_fb, del_level: p.delay_level, loop_on: false, loop_a: 0.0, loop_b: 0.0 };
+    let mut g = Globals { bar: p.bar(), metronome: false, count_in: false, master: p.master, rev_size: p.reverb_size, rev_level: p.reverb_level, del_beats: p.delay_beats, del_fb: p.delay_fb, del_level: p.delay_level, loop_on: false, loop_a: 0.0, loop_b: 0.0, swing: p.swing_beats() };
     if let Render::Clip(..) = what {
         g.master = 1.0;
     }

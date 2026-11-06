@@ -35,6 +35,10 @@ Code: `src/apps/studio/` (`model`, `engine`, `ctl`, `persist`, `ui`, `views`,
   and peak meters.
 - **Arrangement**: a timeline of clips per track. REC writes what you launch
   and stop into it; PLAY ARR plays it, with a loop region.
+- **Swing**: 50 to 75 percent (project, MIXER STRIPS stepper or the knob bank). The engine delays every off-beat
+  16th of a note clip by `(swing - 50) * 0.005` beats; notes off the 16th grid and audio clips are not moved.
+- **Templates and names**: FILE has NAME PROJECT and three starters (SKETCH, BEAT, HOUSE). An empty SESSION shows a
+  welcome card (GOT IT hides it). Audit and parameter inventory: `docs/STUDIO_AUDIT.md`.
 - **Tempo**: the device's shared clock. The Studio sets it and follows the
   Tempo app. Clips stay on the grid through tempo changes.
 

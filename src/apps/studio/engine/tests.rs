@@ -569,3 +569,37 @@ fn eight_playing_tracks_with_both_returns_stay_far_inside_the_block_budget() {
     eprintln!("studio engine: 8 audio tracks + reverb + delay used {:.2}% of real time", used / budget * 100.0);
     assert!(used / budget < 0.15, "uses {:.1}% of the callback budget", used / budget * 100.0);
 }
+
+#[test]
+fn swing_delays_only_the_off_beat_sixteenths_and_straight_stays_straight() {
+    for (swing, want) in [(0.0, 4.5), (0.125, 4.625)] {
+        let mut r = Rig::new();
+        let slot = instrument_for(&r, 0);
+        r.send(Cmd::Track(0, TrackRt { midi: true, ..TrackRt::default() }));
+        r.send(Cmd::Globals(Globals { swing, ..Globals::default() }));
+        // A note on the beat (never moved) and one on the off-beat 16th, half a beat later... at 0.25 and 0.5.
+        r.send(Cmd::Slot(0, 0, Some(midi_clip(4.0, &[(0.0, 0.1, 60), (0.5, 0.1, 62), (0.25, 0.1, 64)]))));
+        r.start();
+        r.run(2);
+        r.send(Cmd::Launch { t: 0, s: 0, q: 4.0, at: None });
+        let mut view = NoteView::default();
+        let mut last = [0u8; 128];
+        let mut struck: Vec<(u8, f64)> = Vec::new();
+        while r.beat() < 6.0 {
+            let b = r.beat();
+            r.run(1);
+            r.bus.inbox(slot).unwrap().poll(&mut view);
+            for k in 0..128 {
+                if view.strikes[k] != last[k] {
+                    struck.push((k as u8, b));
+                    last[k] = view.strikes[k];
+                }
+            }
+        }
+        let at = |k: u8| struck.iter().find(|(kk, _)| *kk == k).map(|(_, b)| *b).unwrap();
+        assert!((at(60) - 4.0).abs() < 0.03, "the downbeat never moves: {struck:?}");
+        assert!((at(62) - 4.5).abs() < 0.03, "an 8th stays put: {struck:?}");
+        let late = 4.25 + swing;
+        assert!((at(64) - late).abs() < 0.03, "the off-beat 16th lands at {late} (want {want} for the 8th pair): {struck:?}");
+    }
+}

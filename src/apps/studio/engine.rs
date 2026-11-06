@@ -153,11 +153,13 @@ pub struct Globals {
     pub loop_on: bool,
     pub loop_a: f64,
     pub loop_b: f64,
+    /// Swing: how many beats the off-beat 16ths are late (0 = straight, 0.125 = 75 percent).
+    pub swing: f64,
 }
 
 impl Default for Globals {
     fn default() -> Self {
-        Globals { bar: 4.0, metronome: false, count_in: false, master: 0.9, rev_size: 0.6, rev_level: 1.0, del_beats: 0.75, del_fb: 0.4, del_level: 1.0, loop_on: false, loop_a: 0.0, loop_b: 16.0 }
+        Globals { bar: 4.0, metronome: false, count_in: false, master: 0.9, rev_size: 0.6, rev_level: 1.0, del_beats: 0.75, del_fb: 0.4, del_level: 1.0, loop_on: false, loop_a: 0.0, loop_b: 16.0, swing: 0.0 }
     }
 }
 
@@ -1100,6 +1102,7 @@ impl Engine {
         }
         let beat_a = beat0 + a as f64 * bps;
         let beat_b = beat0 + b as f64 * bps;
+        let swing = self.g.swing;
         // -- recording --
         {
             let ts = &mut self.ts[t];
@@ -1178,14 +1181,14 @@ impl Engine {
             Body::Midi { .. } => {
                 ts.sig[a..b].fill(0.0);
                 let from = ts.voice.emitted_to;
-                Self::emit_notes(ts, &clip, from, beat_b);
+                Self::emit_notes(ts, &clip, from, beat_b, swing);
                 ts.voice.emitted_to = beat_b.max(ts.voice.emitted_to);
             }
         }
     }
 
     /// Plays every note of `clip` that starts in beats [a, b), and releases the due ones.
-    fn emit_notes(ts: &mut Ts, clip: &ClipRt, a: f64, b: f64) {
+    fn emit_notes(ts: &mut Ts, clip: &ClipRt, a: f64, b: f64, swing: f64) {
         let Body::Midi { notes, loop_start } = &clip.body else { return };
         let len = clip.len;
         let route = clip.route.load(Ordering::Relaxed);
@@ -1207,6 +1210,7 @@ impl Engine {
                 let tb = (pb - base).min(len);
                 for n in notes.iter() {
                     let rel = n.start - loop_start;
+                    let rel = if swing > 0.0 && rel >= 0.0 && ((rel % 0.5) - 0.25).abs() < 0.02 { (rel + swing).min(len - 1e-6).max(rel) } else { rel };
                     if rel < 0.0 || rel >= len || rel < ta || rel >= tb {
                         continue;
                     }

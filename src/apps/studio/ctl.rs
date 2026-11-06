@@ -144,7 +144,7 @@ impl Studio {
 
     pub fn globals(&self) -> Globals {
         let p = &self.p;
-        Globals { bar: p.bar(), metronome: p.metronome, count_in: p.count_in, master: p.master, rev_size: p.reverb_size, rev_level: p.reverb_level, del_beats: p.delay_beats, del_fb: p.delay_fb, del_level: p.delay_level, loop_on: p.loop_on, loop_a: p.loop_a, loop_b: p.loop_b }
+        Globals { bar: p.bar(), metronome: p.metronome, count_in: p.count_in, master: p.master, rev_size: p.reverb_size, rev_level: p.reverb_level, del_beats: p.delay_beats, del_fb: p.delay_fb, del_level: p.delay_level, loop_on: p.loop_on, loop_a: p.loop_a, loop_b: p.loop_b, swing: p.swing_beats() }
     }
 
     pub fn sync_globals(&self) {
@@ -475,6 +475,29 @@ impl Studio {
         self.push(Cmd::Launch { t: t as u8, s: s as u8, q: bar, at: None });
         self.status = format!("Bouncing {inst} to track {} slot {} ({bars} bars)", a + 1, s + 1);
         true
+    }
+
+    /// Swing 50 (straight) to 75 percent, applied to note clips by the engine.
+    pub fn set_swing(&mut self, v: i32) {
+        self.p.swing = v.clamp(50, 75) as u8;
+        self.sync_globals();
+        self.status = if self.p.swing == 50 { "Swing off (straight 16ths)".into() } else { format!("Swing {}%", self.p.swing) };
+        self.dirty = true;
+    }
+
+    /// The returns from a knob: 0 reverb return, 1 reverb size, 2 delay return, 3 delay time (a slider fraction),
+    /// 4 delay feedback (a fraction of its range). The same values the MIXER sliders set.
+    pub fn set_fx(&mut self, which: u8, f: f32) {
+        let f = f.clamp(0.0, 1.0);
+        match which {
+            0 => self.p.reverb_level = f,
+            1 => self.p.reverb_size = f,
+            2 => self.p.delay_level = f,
+            3 => self.p.delay_beats = super::ui::delay_beats_from(f),
+            _ => self.p.delay_fb = f * 0.95,
+        }
+        self.dirty = true;
+        self.sync_globals();
     }
 
     pub fn step_quant(&mut self, dir: i32) {
@@ -1442,6 +1465,94 @@ impl Studio {
         self.sync_all();
         self.dirty = false;
         self.status = "New project".into();
+    }
+
+    /// Names the project (the SAVE after it writes a project of that name; the old folder stays as it was).
+    pub fn rename_project(&mut self, name: &str) {
+        let n: String = name.trim().chars().take(16).collect();
+        if n.is_empty() {
+            self.status = "A project needs a name".into();
+            return;
+        }
+        self.p.name = n;
+        self.dir = None;
+        self.dirty = true;
+        self.status = format!("Project is now \"{}\". SAVE writes it to the card", self.p.name);
+    }
+
+    /// A new project with something in it: 0 SKETCH PAD (empty, click and count-in on), 1 BEAT (90 BPM, swung),
+    /// 2 HOUSE (124 BPM). The note clips play into an instrument only if a likely one is running; the status
+    /// says when none is, so nothing is silent without a word.
+    pub fn new_from_template(&mut self, k: u8) {
+        self.new_project();
+        let n = |start: f64, len: f64, key: u8, vel: u8| Note { start, len, key, vel };
+        let set = |p: &mut Project, t: usize, s: usize, name: &str, notes: Vec<Note>| {
+            if p.new_midi_clip(t, s, 1) {
+                if let Some(c) = p.clip_mut(t, s) {
+                    c.name = name.to_string();
+                    if let Some(m) = c.as_midi_mut() {
+                        m.notes = notes;
+                    }
+                }
+            }
+        };
+        let mut p = self.p.clone();
+        let label = match k {
+            0 => {
+                p.name = "Sketch".into();
+                p.bpm = 100.0;
+                p.metronome = true;
+                p.count_in = true;
+                "Sketch pad: click and count-in are on. Arm a track on MIXER, then tap a slot to record"
+            }
+            1 => {
+                p.name = "Beat".into();
+                p.bpm = 90.0;
+                p.swing = 60;
+                let mut d = vec![n(0.0, 0.2, 36, 110), n(1.5, 0.2, 36, 100), n(2.5, 0.2, 36, 105), n(1.0, 0.2, 38, 105), n(3.0, 0.2, 38, 105)];
+                let mut h: Vec<Note> = (0..8).map(|i| n(i as f64 * 0.5, 0.1, 42, if i % 2 == 0 { 90 } else { 65 })).collect();
+                d.append(&mut h);
+                set(&mut p, 0, 0, "Beat A", d.clone());
+                let mut e = d;
+                e.extend((0..8).map(|i| n(i as f64 * 0.5 + 0.25, 0.1, 42, 50)));
+                set(&mut p, 0, 1, "Beat B", e);
+                set(&mut p, 1, 0, "Bass", vec![n(0.0, 0.75, 36, 100), n(1.5, 0.5, 36, 90), n(2.5, 0.5, 39, 95), n(3.25, 0.5, 41, 90)]);
+                set(&mut p, 1, 1, "Bass B", vec![n(0.0, 0.75, 34, 100), n(1.5, 0.5, 34, 90), n(2.5, 0.5, 37, 95), n(3.25, 0.5, 39, 90)]);
+                "Beat template: drums and a bass in scenes 1 and 2, swing 60 percent. Launch a scene (the > buttons)"
+            }
+            _ => {
+                p.name = "House".into();
+                p.bpm = 124.0;
+                p.swing = 54;
+                let mut d: Vec<Note> = (0..4).map(|i| n(i as f64, 0.2, 36, 112)).collect();
+                d.extend([n(1.0, 0.2, 39, 100), n(3.0, 0.2, 39, 100)]);
+                d.extend((0..4).map(|i| n(i as f64 + 0.5, 0.1, 42, 85)));
+                set(&mut p, 0, 0, "Four floor", d);
+                set(&mut p, 1, 0, "Offbeat bass", (0..4).map(|i| n(i as f64 + 0.5, 0.35, 38, 100)).collect());
+                set(&mut p, 2, 0, "Stabs", vec![n(0.5, 0.25, 62, 90), n(0.5, 0.25, 65, 90), n(0.5, 0.25, 69, 90), n(2.5, 0.25, 60, 90), n(2.5, 0.25, 64, 90), n(2.5, 0.25, 67, 90)]);
+                "House template: kick, bass and stabs in scene 1. Launch the scene"
+            }
+        };
+        // Names that suit the notes; instruments only when one is there.
+        if k > 0 {
+            let want: [&[&str]; 3] = [&["Analog Drums", "Drums", "Pads"], &["Braids", "Plaits", "June60"], &["Rings", "Plaits", "June60"]];
+            for (t, names) in want.iter().enumerate() {
+                if let Some(nm) = names.iter().find(|nm| self.notes.instrument_index(nm).is_some()) {
+                    p.tracks[t].instrument = Some((*nm).to_string());
+                }
+            }
+            for (t, nm) in ["DRUMS", "BASS", "KEYS"].iter().enumerate() {
+                if p.tracks[t].has_clips() {
+                    p.tracks[t].name = (*nm).to_string();
+                }
+            }
+        }
+        let silent = k > 0 && p.tracks.iter().take(3).any(|t| t.has_clips() && t.instrument.is_none());
+        self.clock.set_bpm(p.bpm as f32);
+        self.p = p;
+        self.sync_all();
+        self.dirty = false;
+        self.status = if silent { format!("{label}. No instrument is running yet: pick PLAYS INTO on MIXER") } else { label.to_string() };
     }
 
     /// Mixdown, a stem, or one clip, rendered offline through the real engine on a worker thread.

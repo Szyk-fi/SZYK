@@ -609,6 +609,16 @@ impl App for StudioApp {
             row("Tempo", format!("{:.1}", self.st.p.bpm)),
             row("Master", format!("{:.0}%", self.st.p.master / 1.25 * 100.0)),
             row("Quantize", self.st.p.quant.label().to_string()),
+            row("Swing", if self.st.p.swing <= 50 { "off".to_string() } else { format!("{}%", self.st.p.swing) }),
+            row("Reverb return", format!("{:.0}%", self.st.p.reverb_level * 100.0)),
+            row("Reverb size", format!("{:.0}%", self.st.p.reverb_size * 100.0)),
+            row("Delay return", format!("{:.0}%", self.st.p.delay_level * 100.0)),
+            row("Delay time", format!("{} beat", self.st.p.delay_beats)),
+            row("Delay feedback", format!("{:.0}%", self.st.p.delay_fb * 100.0)),
+            row("Metronome", if self.st.p.metronome { "on" } else { "off" }.to_string()),
+            row("Count-in", if self.st.p.count_in { "on" } else { "off" }.to_string()),
+            row("Record length", if self.st.p.rec_bars == 0 { "free".to_string() } else { format!("{} bars", self.st.p.rec_bars) }),
+            row("Arrangement loop", if self.st.p.loop_on { "on" } else { "off" }.to_string()),
         ])
     }
 
@@ -627,7 +637,17 @@ impl App for StudioApp {
             4 => self.st.set_send(t, 1, tr.send_b + d),
             5 => self.st.set_bpm(self.st.p.bpm + delta as f64 * 0.5),
             6 => self.st.set_master(self.st.p.master + d * 1.25),
-            _ => self.st.step_quant(delta.signum()),
+            7 => self.st.step_quant(delta.signum()),
+            8 => self.st.set_swing(self.st.p.swing as i32 + delta.signum()),
+            9 => self.st.set_fx(0, self.st.p.reverb_level + d),
+            10 => self.st.set_fx(1, self.st.p.reverb_size + d),
+            11 => self.st.set_fx(2, self.st.p.delay_level + d),
+            12 => self.st.set_fx(3, ui::delay_fraction(self.st.p.delay_beats + delta.signum() as f64 * 0.25) ),
+            13 => self.st.set_fx(4, self.st.p.delay_fb / 0.95 + d),
+            14 => self.st.toggle_metronome(),
+            15 => self.st.toggle_count_in(),
+            16 => self.st.step_rec_bars(delta.signum()),
+            _ => self.st.toggle_loop(),
         }
     }
 

@@ -112,8 +112,8 @@ fn status_line(b: &mut B, st: &Studio, ui: &Ui) {
     let ci = if st.link.counting_in.load(Ordering::Relaxed) { "  COUNT-IN" } else { "" };
     let lost = if st.link.lost.load(Ordering::Relaxed) > 0 { "  (commands dropped)" } else { "" };
     let right = format!("{pos}  {}  rec {}{ci}{lost}", st.p.sig_label(), if st.p.rec_bars == 0 { "free".to_string() } else { format!("{}b", st.p.rec_bars) });
-    b.text((4.0, 340.0, 600.0, 18.0), &st.status, 11.0, ink(0.75), 0);
-    b.text((560.0, 340.0, 220.0, 18.0), &right, 11.0, acc(1.0), 2);
+    b.text((4.0, 340.0, 516.0, 18.0), &st.status, 11.0, ink(0.75), 0);
+    b.text((520.0, 338.0, 262.0, 20.0), &right, 13.0, acc(1.0), 2);
     let _ = ui;
 }
 
@@ -210,6 +210,16 @@ fn session(b: &mut B, st: &Studio, ui: &Ui) {
         None => format!("T{} S{}\nempty\n{}", ct + 1, cs + 1, if tr.arm { "armed: tap to record" } else { "arm in MIXER" }),
     };
     b.text((x, 304.0, 112.0, 36.0), &info, 9.0, ink(0.8), 0);
+    // First run: an empty project says what to do (GOT IT hides it; any clip hides it for good).
+    if !ui.hello_off && !st.p.tracks.iter().any(|t| t.has_clips()) {
+        let c = (84.0, 118.0, 440.0, 176.0);
+        b.boxed(c, paper(1.0), acc(1.0), "", 10.0, ink(1.0), 1, 8.0);
+        b.text((c.0 + 14.0, c.1 + 8.0, 410.0, 22.0), "WELCOME TO STUDIO", 15.0, acc(1.0), 0);
+        b.text((c.0 + 14.0, c.1 + 34.0, 412.0, 82.0), "1  Tap a slot, then NEW CLIP: notes you draw or play.\n2  Or arm an audio track on MIXER and tap a slot to record any app.\n3  Press PLAY, tap tempo on the number, MET for a click.\n4  Launch scenes, then RECORD them into ARRANGE. FILE saves and exports.", 11.0, ink(0.9), 0);
+        b.button((c.0 + 14.0, c.1 + 124.0, 124.0, 40.0), "NEW CLIP", false, A::NewClip);
+        b.button((c.0 + 146.0, c.1 + 124.0, 150.0, 40.0), "TEMPLATES", false, A::Tab(View::File));
+        b.button((c.0 + 304.0, c.1 + 124.0, 122.0, 40.0), "GOT IT", false, A::Hello);
+    }
 }
 
 // ------------------------------------------------------------------- clip
@@ -756,6 +766,9 @@ fn mixer(b: &mut B, st: &Studio, ui: &Ui) {
         b.stepper((x, 188.0, w, 36.0), &format!("COLOUR {}", tr.color + 1), A::Color(-1), A::Color(1));
         b.stepper((x, 226.0, w, 36.0), &if st.p.rec_bars == 0 { format!("REC FREE ({FREE_BARS} max)") } else { format!("REC {} bars", st.p.rec_bars) }, A::RecBars(-1), A::RecBars(1));
     }
+    if !sends {
+        b.stepper((x, 264.0, w, 36.0), &if st.p.swing <= 50 { "SWING off".to_string() } else { format!("SWING {}%", st.p.swing) }, A::Swing(-1), A::Swing(1));
+    }
     b.button((x, 300.0, w, 36.0), if sends { "PAGE: SENDS  > STRIPS" } else { "PAGE: STRIPS  > SENDS" }, sends, A::MixPage);
     let _ = ui;
 }
@@ -894,7 +907,7 @@ fn file(b: &mut B, st: &Studio, ui: &Ui) {
     let x = 404.0;
     let w = 184.0;
     let mut y = 38.0;
-    let mut two = |b: &mut B, l: (&str, A), r: (&str, A), y: &mut f32| {
+    let two = |b: &mut B, l: (&str, A), r: (&str, A), y: &mut f32| {
         b.button((x, *y, w, 36.0), l.0, false, l.1);
         b.button((x + w + 8.0, *y, w, 36.0), r.0, false, r.1);
         *y += 40.0;
@@ -903,13 +916,15 @@ fn file(b: &mut B, st: &Studio, ui: &Ui) {
     two(b, ("LOAD SELECTED", A::FileLoad), ("NEW PROJECT", A::FileNew), &mut y);
     two(b, ("EXPORT MIXDOWN", A::ExpMix), ("EXPORT STEMS", A::ExpStems), &mut y);
     two(b, ("CLIP AS WAV", A::ExpClip), ("CLIP AS .MID", A::ExpMidi), &mut y);
+    two(b, ("NAME PROJECT", A::RenameProject), ("TEMPLATE: SKETCH", A::Template(0)), &mut y);
+    two(b, ("TEMPLATE: BEAT", A::Template(1)), ("TEMPLATE: HOUSE", A::Template(2)), &mut y);
     let running = st.export.is_some() || !ui.stems.is_empty();
     let info = format!(
-        "PROJECT  {}{}\nFOLDER   {}\nAUTOSAVE every 30 s while edited\nRESTORE  load the (autosave) row after a crash\nEXPORTS  24-bit stereo WAV, 48 kHz, in the project's exports folder\nMIXDOWN renders the arrangement (record or place clips first)\nNOTE tracks: BOUNCE them to audio (CLIP view) or export .mid{}",
+        "PROJECT {}{}   FOLDER {}\nAutosave every 30 s; load the (autosave) row after a crash.\nExports: 24-bit stereo 48 kHz WAV in the project's exports folder.\nMixdown needs clips on ARRANGE. Note tracks: BOUNCE to audio or .mid.{}",
         st.p.name,
         if st.dirty { " (unsaved)" } else { "" },
         st.dir.as_ref().and_then(|d| d.file_name()).map(|d| d.to_string_lossy().into_owned()).unwrap_or_else(|| "not saved yet".into()),
         if running { "\nEXPORTING ..." } else { "" }
     );
-    b.text((x, y + 4.0, w * 2.0 + 8.0, 150.0), &info, 10.0, ink(0.75), 0);
+    b.text((x, y + 2.0, w * 2.0 + 8.0, 340.0 - y - 2.0), &info, 9.0, ink(0.75), 0);
 }

@@ -1006,3 +1006,87 @@ fn the_device_and_auto_pages_are_reachable_by_pads_and_the_dpad_too() {
     a.tick(&Input::default());
     assert!(lane_pts(&a, AutoParam::Vol).is_empty());
 }
+
+#[test]
+fn swing_steps_by_five_is_saved_old_projects_open_straight_and_a_knob_reaches_it() {
+    let (mut a, _, _, _) = app();
+    assert_eq!(a.studio().p.swing, 50);
+    view(&mut a, View::Mixer);
+    tap(&mut a, A::Swing(1));
+    tap(&mut a, A::Swing(1));
+    assert_eq!(a.studio().p.swing, 60);
+    assert!((a.studio().p.swing_beats() - 0.05).abs() < 1e-9);
+    for _ in 0..10 {
+        tap(&mut a, A::Swing(1));
+    }
+    assert_eq!(a.studio().p.swing, 75, "swing stops at 75");
+    let back = Project::from_json(&a.studio().p.to_json()).unwrap();
+    assert_eq!(back.swing, 75);
+    let mut v: serde_json::Value = serde_json::from_str(&a.studio().p.to_json()).unwrap();
+    v.as_object_mut().unwrap().remove("swing");
+    assert_eq!(Project::from_json(&v.to_string()).unwrap().swing, 50);
+    // The hardware knob bank has it too, and every row of it answers a turn without panicking.
+    let rows = a.controller_settings().unwrap();
+    let i = rows.iter().position(|r| r.label == "Swing").expect("a Swing row");
+    a.controller_adjust(i, -1);
+    assert_eq!(a.studio().p.swing, 74);
+    for k in 0..rows.len() {
+        a.controller_adjust(k, 1);
+        a.controller_adjust(k, -1);
+    }
+}
+
+#[test]
+fn templates_build_a_project_with_clips_and_say_when_no_instrument_is_there() {
+    let (mut a, _, _, _) = app();
+    view(&mut a, View::File);
+    tap(&mut a, A::Template(1));
+    let st = a.studio();
+    assert_eq!(st.p.name, "Beat");
+    assert_eq!(st.p.bpm, 90.0);
+    assert_eq!(st.p.swing, 60);
+    assert!(st.p.clip(0, 0).is_some() && st.p.clip(0, 1).is_some() && st.p.clip(1, 0).is_some());
+    assert!(st.status.contains("PLAYS INTO"), "{}", st.status);
+    assert!(!st.dirty);
+    view(&mut a, View::File);
+    tap(&mut a, A::Template(0));
+    assert!(a.studio().p.metronome && a.studio().p.count_in);
+    assert!(!a.studio().p.tracks.iter().any(|t| t.has_clips()));
+    // Unsaved clips ask for a second tap before a template replaces them.
+    view(&mut a, View::File);
+    tap(&mut a, A::Template(2));
+    assert_eq!(a.studio().p.name, "House");
+    a.studio_mut().commit(|p| p.name = "Mine".into());
+    view(&mut a, View::File);
+    tap(&mut a, A::Template(1));
+    assert_eq!(a.studio().p.name, "Mine", "the first tap only asks");
+    view(&mut a, View::File);
+    tap(&mut a, A::Template(1));
+    assert_eq!(a.studio().p.name, "Beat");
+}
+
+#[test]
+fn an_empty_project_shows_the_welcome_card_once_and_a_clip_or_got_it_removes_it() {
+    let (mut a, _, _, _) = app();
+    a.frame();
+    let SlintExtra::Daw(d) = a.slint_extra() else { panic!() };
+    assert!(d.cells.iter().any(|c| c.text == "WELCOME TO STUDIO"));
+    tap(&mut a, A::Hello);
+    a.frame();
+    let SlintExtra::Daw(d) = a.slint_extra() else { panic!() };
+    assert!(!d.cells.iter().any(|c| c.text == "WELCOME TO STUDIO"));
+    // The grid underneath stays reachable once it is gone.
+    tap(&mut a, A::Slot(7, 5));
+}
+
+#[test]
+fn the_project_can_be_named_from_the_file_view() {
+    let (mut a, _, _, _) = app();
+    view(&mut a, View::File);
+    tap(&mut a, A::RenameProject);
+    assert!(a.ui_state().kb.is_some());
+    a.studio_mut().rename_project("  My Song  ");
+    assert_eq!(a.studio().p.name, "My Song");
+    a.studio_mut().rename_project("   ");
+    assert_eq!(a.studio().p.name, "My Song", "an empty name is refused");
+}

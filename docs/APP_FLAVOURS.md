@@ -207,7 +207,7 @@ or a big meter pair as hero, transport legends below. Dials: tape reel and Bakel
 | id | Name | Concept |
 |---|---|---|
 | looper | Looper | Reel-to-reel deck: brushed plate, two reels whose tape pack grows with the layers, layer lamps, 20-LED output meter, reel dials; Rove screen (graph 33), the take drawn in a recessed window |
-| studio | Studio | Console keycaps: the real clip launcher and every control kept, re-drawn with keycap edges and Barlow engraving on charcoal (TapeDawPanel) |
+| studio | Studio | Console keycaps: the real clip launcher and every control kept, re-drawn with keycap edges and Barlow engraving on charcoal (TapeDawPanel); 2026-11-07: welcome card, swing, templates and name-project added inside the same panel |
 | master | Master | Brass mastering console: the real scene in a recessed well, segmented PEAK and LOUD meters with dB readouts (TapeCollectionPanel) |
 | memories | Memories | Polaroid on the table with film perforations: the real archive scene as the photo, serif caption and state pill (TapeCollectionPanel) |
 | radio | Radio | Warm glass dial window with a tick scale, signal needle and level meter (TapeCollectionPanel) |

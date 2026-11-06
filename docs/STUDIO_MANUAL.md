@@ -51,6 +51,14 @@ or SAVE first"). Right: the play position as `bar.beat`, the time signature, `re
 bars) or `rec free`, `COUNT-IN` while counting in, and `(commands dropped)` if the engine ever missed a command
 (it should not appear).
 
+### First minute
+
+An empty SESSION shows a welcome card with four steps. **TEMPLATES** (FILE view) starts from SKETCH (click and
+count-in on), BEAT (90 BPM, swing 60) or HOUSE (124 BPM); note clips need an instrument, so pick PLAYS INTO on MIXER if
+the status line says none is running. **SWING** (MIXER, strips page; also a knob row) delays the off-beat 16ths of note
+clips. **NAME PROJECT** (FILE) names what SAVE writes. The knob bank (Controls page) also has the returns, metronome,
+count-in, record length and arrangement loop.
+
 ## 3. Ideas you need
 
 - **Track.** Eight of them. Tracks 1 to 4 start as **NOTES** tracks, 5 to 8 as **AUDIO** tracks. A track's kind can
