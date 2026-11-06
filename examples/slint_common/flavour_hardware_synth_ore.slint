@@ -45,11 +45,12 @@ export component OreBody inherits Rectangle {
                 HwEngraved { height: 16px; text: root.s.layer == "" ? "" : "PAD LAYER  \u{25B8}  " + root.s.layer; ink: root.f.panel-dim; lip: #00000099; lip-dy: -1px; size: 12px; spacing: 2px; weight: 500; font: root.f.label-font; }
             }
             Rectangle { width: 48px; FlavourPads { f: root.f; pads: root.s.pads; off: #ffffff20; x: 0px; y: -2px; width: 48px; height: 48px; } }
-            // Output lamps: a segmented strip in a black bezel, the meter of the real output level.
+            // Output lamps: a segmented strip drawn on the plate, the meter of the real output level.
             Rectangle {
-                width: 188px; height: 34px; y: 5px; border-radius: 4px; background: #0b0908; border-width: 1px; border-color: #000000;
-                HwEngraved { x: 10px; y: 2px; width: 40px; height: 12px; text: "OUT"; ink: root.f.panel-dim; lip: #00000000; size: 11px; spacing: 2px; weight: 500; font: root.f.label-font; }
-                HwSegments { x: 10px; y: 15px; width: parent.width - 20px; height: 13px; level: root.s.level; count: 16; off: #ffffff1c; }
+                width: 188px; height: 34px; y: 5px;
+                HwEngraved { x: 0px; y: 2px; width: 40px; height: 12px; text: "OUT"; ink: root.f.panel-dim; lip: #00000000; size: 11px; spacing: 2px; weight: 500; font: root.f.label-font; }
+                HwSegments { x: 0px; y: 15px; width: parent.width; height: 13px; level: root.s.level; count: 16; off: #ffffff40; }
+                Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: root.copper.with-alpha(0.55); }
             }
         }
 
