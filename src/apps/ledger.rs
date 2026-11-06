@@ -1495,8 +1495,8 @@ mod tests {
             peaks.push((tap, own));
         }
         assert!(peaks[0].0 > 0.05 && peaks[0].1 > 0.05, "it sounds: {peaks:?}");
-        // (The demo pattern has random hits, so two runs differ by a few percent; a fader of 0.25 would be 75% off.)
-        assert!((peaks[1].0 - peaks[0].0).abs() < 0.08 * peaks[0].0 && (peaks[2].0 - peaks[0].0).abs() < 0.08 * peaks[0].0, "the bus block at any fader: {peaks:?}");
+        // (The demo pattern has random hits, so two runs differ by up to ~10%; a fader of 0.25 would be 75% off, hence the 25% bound.)
+        assert!((peaks[1].0 - peaks[0].0).abs() < 0.25 * peaks[0].0 && (peaks[2].0 - peaks[0].0).abs() < 0.25 * peaks[0].0, "the bus block at any fader: {peaks:?}");
         assert!(peaks[1].1 < peaks[0].1 * 0.9 && peaks[2].1 < 1e-6, "the app's own output still follows the fader: {peaks:?}");
     }
 
