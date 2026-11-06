@@ -3991,7 +3991,7 @@ slint::slint! {
                 action(x,y)=>{root.theme-wheel-picked(x,y);}
             }
 
-            if !root.on-home && root.active-kind == 49 && (root.flavour.on && root.flavour.family == 1 && (root.flavour.bevel == 9px || root.flavour.bevel == 11px)) : HwCellsPanel {
+            if !root.on-home && root.active-kind == 49 && (root.flavour.on && root.flavour.family == 1 && (root.flavour.bevel == 9px || root.flavour.bevel == 10px || root.flavour.bevel == 11px)) : HwCellsPanel {
                 vertical-stretch: 1;
                 f: root.flavour;
                 cells: root.daw-cells;
@@ -4005,7 +4005,7 @@ slint::slint! {
                 touched(x, y) => { root.screen-touched(x, y); }
             }
 
-            if !root.on-home && root.active-kind == 49 && !(root.flavour.on && root.flavour.family == 1 && (root.flavour.bevel == 9px || root.flavour.bevel == 11px))  && !root.tape-family : DawPanel {
+            if !root.on-home && root.active-kind == 49 && !(root.flavour.on && root.flavour.family == 1 && (root.flavour.bevel == 9px || root.flavour.bevel == 10px || root.flavour.bevel == 11px))  && !root.tape-family : DawPanel {
                 vertical-stretch: 1;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 cells: root.daw-cells;
@@ -4150,7 +4150,8 @@ slint::slint! {
 
         }
 
-        if root.scale-visible && !root.on-home && !root.splash-active : ScalePanel {
+        // Hydra's flavoured screen draws its own scale keys inside the water window's layout: no second panel on top of it.
+        if root.scale-visible && !root.on-home && !root.splash-active && !(root.flavour.on && root.active-app-name == "Hydra") : ScalePanel {
             x: root.active-kind == 29 ? 278px : (root.active-kind == 31 || root.active-kind == 33 || root.active-kind == 34) ? 338px : max(278px, (root.display-width - 56px) * 0.48) + 38px; y: 4px;
             width: root.display-width - self.x - 18px; height: root.body-height - 8px;
             paper: root.live-bg; ink: root.live-ink; accent: root.accent;

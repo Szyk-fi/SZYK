@@ -1,4 +1,4 @@
-// The hardware-synth family's cell panels: Analog Drums (variant 9) and Vocoder (variant 11).
+// The hardware-synth family's cell panels: Analog Drums (variant 9), Keyboard (variant 10) and Vocoder (variant 11).
 //
 // Both apps describe their screen as a list of rectangles in a 784 x 360 space (`DawCell`, drawn by DawPanel for
 // the Studio) and take the pointer in the same units. The panels here draw the same cells in their own material:
@@ -169,11 +169,90 @@ component HwVocoderPanel inherits Rectangle {
     }
 }
 
+// ---------------------------------------------------------------- the keyboard's keybed
+// A walnut case with a brass-edged keybed: ivory and ebony keys (the cells with roles 20 and 21), tinted by state
+// (a scale tone, a note a pad plays, a sounding note lit in the brass accent), four setting plates and a legend.
+component HwKeysPanel inherits Rectangle {
+    in property <Flavour> f;
+    in property <[DawCell]> cells;
+    in property <float> vw: 784;
+    in property <float> vh: 360;
+    callback touched(float, float);
+    property <length> pad: 6px;
+    property <float> sc: min((self.width - 2 * root.pad) / (root.vw * 1px), (self.height - 2 * root.pad) / (root.vh * 1px));
+    property <length> ox: (self.width - root.vw * 1px * root.sc) / 2;
+    property <length> oy: (self.height - root.vh * 1px * root.sc) / 2;
+    pure function paint(p: DawPaint) -> color {
+        return p.k == 0 || p.k == 5 ? transparent : p.k == 1 ? root.f.panel-ink.with-alpha(p.a) : p.k == 2 ? root.f.accent.with-alpha(p.a) : p.k == 3 ? root.f.well.with-alpha(p.a) : p.rgb.with-alpha(p.a);
+    }
+    pure function key-colour(white: bool, a: float) -> color {
+        // Slint's mix weights `self` by the factor: the key colour is self, the accent what it takes on.
+        return a >= 0.95 ? root.f.accent : (white ? #efe6d0 : #1c1712).mix(root.f.accent, a >= 0.65 ? 0.62 : a >= 0.35 ? 0.9 : 1.0);
+    }
+    Rectangle { background: root.f.chrome; }
+    Rectangle { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; border-radius: 4px; background: @linear-gradient(180deg, root.f.panel-hi 0%, root.f.panel 22%, root.f.panel 80%, root.f.panel.darker(0.3) 100%); }
+    for i in 50 : Rectangle { x: 4px; y: 4px + i * (parent.height - 8px) / 50; width: parent.width - 8px; height: 1px; background: (mod(i, 3) == 0 ? #000000 : #ffffff).with-alpha(0.015 + 0.03 * mod(i * 29, 7) / 7); }
+    HwScrew { x: 7px; y: 7px; metal: #b08d4a; slot: #2a1d0c; }
+    HwScrew { x: root.width - 18px; y: 7px; metal: #b08d4a; slot: #2a1d0c; }
+    HwScrew { x: 7px; y: root.height - 18px; metal: #b08d4a; slot: #2a1d0c; }
+    HwScrew { x: root.width - 18px; y: root.height - 18px; metal: #b08d4a; slot: #2a1d0c; }
+    // the felt strip the keys sit on, with the brass rail above it
+    Rectangle { x: root.ox + 14 * 1px * root.sc; y: root.oy + 68 * 1px * root.sc; width: 756 * 1px * root.sc; height: 184 * 1px * root.sc; border-radius: 3px; background: #14100c; border-width: 1px; border-color: root.f.edge; }
+    Rectangle { x: root.ox + 14 * 1px * root.sc; y: root.oy + 66 * 1px * root.sc; width: 756 * 1px * root.sc; height: 3px; background: root.f.accent.with-alpha(0.8); }
+    for c in root.cells : Rectangle {
+        x: root.ox + c.x * 1px * root.sc;
+        y: root.oy + c.y * 1px * root.sc;
+        width: c.w * 1px * root.sc;
+        height: c.h * 1px * root.sc;
+        if c.align == 20 && c.text == "" : Rectangle {
+            border-radius: c.radius * 1px * root.sc;
+            background: root.key-colour(true, c.fill.a);
+            border-width: 1px; border-color: #00000055;
+            Rectangle { y: parent.height - 5px; height: 5px; border-radius: 2px; background: #00000026; }
+        }
+        if c.align == 21 && c.text == "" : Rectangle {
+            border-radius: c.radius * 1px * root.sc;
+            background: root.key-colour(false, c.fill.a);
+            border-width: 1px; border-color: #000000aa;
+            Rectangle { x: 2px; y: 1px; width: parent.width - 4px; height: parent.height * 0.62; background: #ffffff1c; border-radius: 1px; }
+        }
+        if c.align == 22 && c.text == "" : Rectangle {
+            border-radius: c.radius * 1px * root.sc;
+            background: root.f.well;
+            border-width: 1px; border-color: root.f.edge;
+        }
+        if c.text != "" : Text {
+            width: parent.width; height: parent.height;
+            text: c.text;
+            color: root.paint(c.ink);
+            font-family: c.size >= 14 && c.size < 20 ? root.f.display-font : root.f.label-font;
+            font-size: max(9px, c.size * 1.18px * root.sc);
+            font-weight: 700;
+            letter-spacing: c.size < 12 ? 1px : 0.4px;
+            horizontal-alignment: c.align == 1 ? center : c.align == 2 ? right : left;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    TouchArea {
+        property <float> px: (self.mouse-x - root.ox) / (1px * root.sc);
+        property <float> py: (self.mouse-y - root.oy) / (1px * root.sc);
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.touched(self.px, self.py);
+            } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                root.touched(-1, -1);
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- the dispatcher the shell and the gallery use
 export component HwCellsPanel inherits Rectangle {
     in property <Flavour> f;
     in property <[DawCell]> cells;
     callback touched(float, float);
     if root.f.bevel == 11px : HwVocoderPanel { width: root.width; height: root.height; f: root.f; cells: root.cells; touched(x, y) => { root.touched(x, y); } }
-    if root.f.bevel != 11px : HwDrumPanel { width: root.width; height: root.height; f: root.f; cells: root.cells; touched(x, y) => { root.touched(x, y); } }
+    if root.f.bevel == 10px : HwKeysPanel { width: root.width; height: root.height; f: root.f; cells: root.cells; touched(x, y) => { root.touched(x, y); } }
+    if root.f.bevel != 11px && root.f.bevel != 10px : HwDrumPanel { width: root.width; height: root.height; f: root.f; cells: root.cells; touched(x, y) => { root.touched(x, y); } }
 }

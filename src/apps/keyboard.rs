@@ -1039,6 +1039,8 @@ pub struct KeyboardApp {
     clock: Arc<Clock>,
     list: ParamList,
     nav_speed: Arc<crate::util::AtomicF32>,
+    /// R1 toggles between the keybed screen (play view) and the settings list (menu).
+    menu: bool,
 }
 
 fn pad_velocity(mode: i32, pressure: f32) -> u8 {
@@ -1053,7 +1055,7 @@ fn pad_velocity(mode: i32, pressure: f32) -> u8 {
 impl KeyboardApp {
     pub fn new(bus: Option<Arc<NoteBus>>, clock: Arc<Clock>, nav_speed: Arc<crate::util::AtomicF32>) -> Self {
         let (route, notes) = NoteRoute::new(bus, "Keyboard", "keyboard", true);
-        KeyboardApp { shared: Arc::new(Shared::new()), route, notes: Some(notes), clock, list: ParamList::new(), nav_speed }
+        KeyboardApp { shared: Arc::new(Shared::new()), route, notes: Some(notes), clock, list: ParamList::new(), nav_speed, menu: false }
     }
 
     fn rows(&self) -> Vec<Row> {
@@ -1094,6 +1096,90 @@ impl KeyboardApp {
         }
     }
 
+    /// The play view as cells of a 784 x 360 panel, so the shell can draw it in the app's own flavour (the hardware-synth
+    /// family's keybed, `HwKeysPanel`). Roles ride in `align` of a rect cell: 20 a white key, 21 a black key; its fill
+    /// opacity is the key's state (0.1 idle, 0.4 a scale tone, 0.7 a note a pad plays, 1.0 sounding).
+    fn frame(&self) -> crate::app::DawExtra {
+        use crate::app::{DawCell, Paint};
+        const W: f32 = 784.0;
+        const H: f32 = 360.0;
+        let ink = Paint { k: 1, rgb: 0, a: 1.0 };
+        let dim = Paint { k: 1, rgb: 0, a: 0.62 };
+        let accent = Paint { k: 2, rgb: 0, a: 1.0 };
+        let mut cells: Vec<DawCell> = Vec::new();
+        let text = |cells: &mut Vec<DawCell>, x: f32, y: f32, w: f32, t: String, size: f32, c: Paint, align: u8| {
+            cells.push(DawCell { x, y, w, h: size + 8.0, fill: Paint::default(), line: Paint::default(), text: t, ink: c, size, align, radius: 0.0 });
+        };
+        let p = self.shared.params();
+        text(&mut cells, 16.0, 6.0, 240.0, "KEYBOARD".into(), 22.0, ink, 0);
+        let head = format!("{} {}   plays {}", music_scales::ROOT_NAMES[p.get(P::Key) as usize % 12], P::Scale.format(p.get(P::Scale)), self.route.label());
+        text(&mut cells, 260.0, 12.0, 508.0, head, 14.0, dim, 2);
+        let mut flags = String::new();
+        if p.get(P::Chord) != 0 { flags += &format!("chord {}   ", P::Chord.format(p.get(P::Chord))); }
+        if p.get(P::Arp) == 1 { flags += &format!("arp {} {}   ", P::Pattern.format(p.get(P::Pattern)), P::Rate.format(p.get(P::Rate))); }
+        if p.get(P::Hold) == 1 { flags += "hold   "; }
+        if flags.is_empty() { flags = "single notes".into(); }
+        text(&mut cells, 16.0, 38.0, 752.0, flags.trim_end().to_string(), 13.0, accent, 0);
+        // The keybed: from the C under the lowest pad note over as many octaves as the pads span (1 to 4).
+        let notes: Vec<i32> = (0..16).map(|pad| self.pad_note(pad)).collect();
+        let lo = notes.iter().copied().min().unwrap_or(48).div_euclid(12) * 12;
+        let top = notes.iter().copied().max().unwrap_or(60);
+        let octs = (((top - lo) / 12) + 1).clamp(1, 4);
+        let whites = (octs * 7) as usize;
+        let (x0, y0, kh, kb) = (20.0f32, 74.0f32, 172.0f32, 108.0f32);
+        let kw = 744.0 / whites as f32;
+        let iv = music_scales::intervals(p.get(P::Scale) as usize);
+        let state = |n: i32| -> f32 {
+            if self.shared.is_sounding(n) || (0..16).any(|pad| self.shared.pads[pad].load(Ordering::Relaxed) > 0 && self.pad_note(pad) == n) { 1.0 }
+            else if notes.contains(&n) { 0.7 }
+            else if iv.contains(&(n - p.get(P::Key)).rem_euclid(12)) { 0.4 }
+            else { 0.1 }
+        };
+        const WHITE: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
+        let dark = Paint { k: 4, rgb: 0x2a1f14, a: 1.0 };
+        let light = Paint { k: 4, rgb: 0xe8dcc0, a: 1.0 };
+        let mut labels: Vec<DawCell> = Vec::new();
+        for i in 0..whites {
+            let n = lo + (i / 7) as i32 * 12 + WHITE[i % 7];
+            let x = x0 + i as f32 * kw;
+            cells.push(DawCell { x, y: y0, w: kw - 1.5, h: kh, fill: Paint { k: 2, rgb: 0, a: state(n) }, line: Paint::default(), text: String::new(), ink: Paint::default(), size: 0.0, align: 20, radius: 3.0 });
+            if notes.contains(&n) {
+                labels.push(DawCell { x, y: y0 + kh - 26.0, w: kw - 1.5, h: 20.0, fill: Paint::default(), line: Paint::default(), text: note_name(n), ink: dark, size: 11.0, align: 1, radius: 0.0 });
+            }
+        }
+        for i in 0..whites {
+            let Some(semi) = [Some(1), Some(3), None, Some(6), Some(8), Some(10), None][i % 7] else { continue };
+            if i + 1 >= whites && i % 7 == 6 { continue; }
+            let n = lo + (i / 7) as i32 * 12 + semi;
+            let bw = kw * 0.58;
+            let x = x0 + (i as f32 + 1.0) * kw - bw / 2.0 - 0.75;
+            cells.push(DawCell { x, y: y0, w: bw, h: kb, fill: Paint { k: 2, rgb: 0, a: state(n) }, line: Paint::default(), text: String::new(), ink: Paint::default(), size: 0.0, align: 21, radius: 2.0 });
+            if notes.contains(&n) {
+                labels.push(DawCell { x: x - 4.0, y: y0 + kb - 20.0, w: bw + 8.0, h: 16.0, fill: Paint::default(), line: Paint::default(), text: note_name(n), ink: light, size: 9.0, align: 1, radius: 0.0 });
+            }
+        }
+        cells.extend(labels);
+        // The settings that matter while playing, as four plates; the selected row below them.
+        let plates = [
+            ("CHORD", P::Chord.format(p.get(P::Chord))),
+            ("ARP", if p.get(P::Arp) == 1 { format!("{} {}", P::Pattern.format(p.get(P::Pattern)), P::Rate.format(p.get(P::Rate))) } else { "off".into() }),
+            ("STRUM", P::Strum.format(p.get(P::Strum))),
+            ("OCTAVE", P::Octave.format(p.get(P::Octave))),
+        ];
+        for (k, (label, value)) in plates.into_iter().enumerate() {
+            let x = 20.0 + k as f32 * 189.0;
+            cells.push(DawCell { x, y: 258.0, w: 177.0, h: 54.0, fill: Paint { k: 3, rgb: 0, a: 0.55 }, line: Paint { k: 1, rgb: 0, a: 0.25 }, text: String::new(), ink: Paint::default(), size: 0.0, align: 22, radius: 4.0 });
+            text(&mut cells, x + 10.0, 262.0, 157.0, label.into(), 10.0, Paint { k: 4, rgb: 0xb9a98a, a: 1.0 }, 0);
+            text(&mut cells, x + 10.0, 278.0, 157.0, value, 18.0, Paint { k: 4, rgb: 0xf4ead2, a: 1.0 }, 0);
+        }
+        let rows = self.slint_rows();
+        if let Some((name, value, _)) = rows.get(self.list.selected) {
+            text(&mut cells, 20.0, 324.0, 400.0, format!("{}   {}", name.trim(), value), 14.0, accent, 0);
+        }
+        text(&mut cells, 380.0, 326.0, 388.0, "PADS PLAY  /  \u{2191}\u{2193} ROW  /  \u{25C0}\u{25B6} VALUE  /  R1 MENU".into(), 11.0, dim, 2);
+        crate::app::DawExtra { cells, w: W, h: H }
+    }
+
     /// The MIDI note a pad plays right now (for lights and the screen).
     fn pad_note(&self, pad: usize) -> i32 {
         pad_root(&self.shared.params(), pad)
@@ -1125,7 +1211,20 @@ impl App for KeyboardApp {
     }
 
     fn hint(&self) -> String {
-        "PADS PLAY \u{B7} \u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE".into()
+        if self.menu { "PADS PLAY \u{B7} \u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} R1 PLAY VIEW".into() }
+        else { "PADS PLAY \u{B7} \u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} R1 MENU".into() }
+    }
+
+    fn play_surface(&self) -> bool {
+        true
+    }
+
+    fn wants_fullscreen(&self) -> bool {
+        !self.menu
+    }
+
+    fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.menu { crate::app::SlintExtra::None } else { crate::app::SlintExtra::Daw(self.frame()) }
     }
 
     fn on_exit(&mut self) {
@@ -1136,6 +1235,9 @@ impl App for KeyboardApp {
     }
 
     fn tick(&mut self, input: &Input) {
+        if input.shoulder_press[1] {
+            self.menu = !self.menu;
+        }
         let mode = self.shared.get(P::Velocity);
         for i in 0..16 {
             let v = if input.grid[i] { pad_velocity(mode, input.pad_pressure[i]) } else { 0 };
