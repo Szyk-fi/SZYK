@@ -181,6 +181,16 @@ impl MixerApp {
         .clamp(MIN_LEVEL, MAX_LEVEL)
     }
 
+    /// " TO FX" when the channel's app is cabled into an effect and its dry send is closed (the fader is NOT the dry
+    /// send and does not touch the cable); " +FX" when the dry sound is also in the Mixer.
+    fn fx_tag(&self, i: usize) -> &'static str {
+        let Some(name) = self.mixer_bus.names().get(i).cloned() else { return "" };
+        match self.audio_bus.names().iter().position(|n| *n == name).and_then(|ai| self.audio_bus.gate(ai)) {
+            Some(g) if g.feeds() > 0 => if g.dry() < 0.5 { " TO FX" } else { " +FX" },
+            _ => "",
+        }
+    }
+
     fn db_text(level: f32) -> String {
         if level <= 0.0005 { "-inf".into() } else { format!("{:+.1}", 20.0 * level.log10()) }
     }
@@ -267,7 +277,7 @@ impl MixerApp {
         match sel {
             Selection::MasterVolume => format!("{:.0}%", self.master_volume.get().clamp(MIN_LEVEL, MAX_LEVEL) * 100.0),
             Selection::ChannelLevel(i) => {
-                let tag = if self.muted.get(i).copied().unwrap_or(false) { " MUTE" } else if self.solo == Some(i) { " SOLO" } else { "" };
+                let tag = if self.muted.get(i).copied().unwrap_or(false) { " MUTE" } else if self.solo == Some(i) { " SOLO" } else { self.fx_tag(i) };
                 format!("{:.0}%{tag}", self.shown_level(i) * 100.0)
             }
         }

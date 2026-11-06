@@ -46,7 +46,8 @@ Zooming into a box shows one scrolling page with the sections **OUTPUTS**, **INP
 
 ## 5. Cables
 
-- **Audio** cables connect an output to an input. Audio outputs can be sent to or cut from the Mixer; an audio cable into an effect mutes the source in the Mixer (insert behaviour).
+- **Audio** cables connect an output to an input. Audio outputs can be sent to or cut from the Mixer.
+- **The cable rule.** A cable carries the source's RAW output at unity, taken before the Mixer. Neither the source's Mixer fader, a mute or solo, a Mixer-level modulation, nor the dry send changes what the effect hears. An audio cable into an effect is an insert: it closes the source's **dry send**, so you hear only the effect; the fader is not moved. The source's Mixer strip then reads **TO FX**. **SEND TO THE MIXER** on the output opens the dry send again (the strip reads **+FX**: dry sound at the fader's level beside the effect). The dry send is separate from the fader and from the cable; with several cables from one source it stays closed until the last cable is removed, and removing the last cable opens it. The effect's own strip is a normal strip. An app that publishes its audio after its own Mixer level (a few older instruments, see AGENTS.md) still scales its cable by that fader.
 - **Notes** cables carry note events between apps.
 - **Mod** cables have depth, invert and a lane; up to 8 sources can stack on one dial.
 
@@ -88,5 +89,5 @@ D-pad moves focus. SELECT pins a box and zooms or connects. BACK walks the wires
 
 - **A box is dim and says MISSING APP**: install that app; its cables are intact.
 - **No DUPLICATE**: the app cannot be copied, or a copy limit has been reached.
-- **Instrument silent after a cable**: audio into an effect mutes the source in the Mixer; use the Mixer send/cut on the output.
+- **Instrument silent after a cable**: audio into an effect closes the source's dry send (strip shows TO FX); the effect still hears it. Use SEND TO THE MIXER on the output to hear the dry sound as well.
 - **Patch missing after restart**: files over 4 MB are ignored.

@@ -32,10 +32,12 @@ pub struct LazyApp {
     studio: Option<Arc<crate::studio_link::StudioLink>>,
     /// The live-scope tap of this app's audio output (the Patch map's zoomed box), see `audio_bus::ScopeTap`.
     scope: Option<Arc<crate::audio_bus::ScopeTap>>,
+    /// The dry send of this app's audio (see `audio_bus::SourceGate`), applied after the app has published its raw output.
+    gate: Arc<crate::audio_bus::SourceGate>,
 }
 impl LazyApp {
     pub fn new(id: String, make: Rc<dyn Fn() -> Box<dyn App>>, bus: Arc<AudioBus>) -> Self {
-        Self { id, make, instance: None, processor: Arc::new(crate::util::primed_mutex(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, bus, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None }
+        Self { id, make, instance: None, processor: Arc::new(crate::util::primed_mutex(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, bus, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None, gate: Arc::new(crate::audio_bus::SourceGate::new()) }
     }
     /// Names this app's audio output for the Patch map's live scope (the manifest name). The audio
     /// thread then folds each rendered block into the tap, but only while the map is watching it.
@@ -78,6 +80,7 @@ impl LazyApp {
             let mut app = (self.make)();
             self.outputs=self.bus.owned_indices(&self.id);
             for i in first..self.bus.len(){if !self.outputs.contains(&i){self.outputs.push(i);}}
+            for &i in &self.outputs { self.bus.attach_gate(i, &self.gate); }
             let publications=self.outputs.iter().filter(|i|!self.bus.is_claimed(**i)).map(|i|self.bus.register(self.bus.source_name(*i))).collect::<Vec<_>>();
             *self.processor.lock().unwrap() = app.audio_processor().map(|inner| if publications.is_empty(){inner}else{Box::new(PublishingProcessor{inner,publications}) as Box<dyn AudioProcessor>});
             self.instance = Some(app);
@@ -119,7 +122,7 @@ struct PublishingProcessor {inner:Box<dyn AudioProcessor>,publications:Vec<Arc<M
 impl AudioProcessor for PublishingProcessor {
     fn process(&mut self,out:&mut[f32],channels:usize,rate:f32){self.inner.process(out,channels,rate);if channels==0{return;}for buffer in &self.publications {if let Ok(mut b)=buffer.try_lock(){b.clear();b.extend(out.chunks(channels).map(|frame|frame.iter().sum::<f32>()/frame.len() as f32));}}}
 }
-struct DeferredProcessor { processor: Arc<Mutex<Option<Box<dyn AudioProcessor>>>>, enabled: Arc<AtomicBool>, scope: Option<(Arc<crate::audio_bus::ScopeTap>, crate::audio_bus::ScopeWriter)> }
+struct DeferredProcessor { processor: Arc<Mutex<Option<Box<dyn AudioProcessor>>>>, enabled: Arc<AtomicBool>, scope: Option<(Arc<crate::audio_bus::ScopeTap>, crate::audio_bus::ScopeWriter)>, gate: Arc<crate::audio_bus::SourceGate>, gain: f32 }
 impl AudioProcessor for DeferredProcessor {
     fn is_active(&self) -> bool { self.enabled.load(Ordering::Acquire) }
     fn process(&mut self, out: &mut [f32], channels: usize, rate: f32) {
@@ -127,6 +130,19 @@ impl AudioProcessor for DeferredProcessor {
         match self.processor.try_lock() { Ok(mut g) => { if let Some(processor) = g.as_mut() { processor.process(out, channels, rate); } else { out.fill(0.0); } } Err(_) => out.fill(0.0) } // never wait for the UI thread building the app
         // The Patch map's live scope: atomics only, and nothing at all unless the map is watching.
         if let Some((tap, writer)) = self.scope.as_mut() { writer.push(tap, out, channels); }
+        // The dry send: what the Mixer hears of this app. Applied here, after the app has published its raw output to the
+        // audio bus, so closing it never changes what a cable carries. Ramped across the block so it does not click.
+        let target = self.gate.dry();
+        if target != 1.0 || self.gain != 1.0 {
+            let frames = (out.len() / channels.max(1)).max(1);
+            let step = (target - self.gain) / frames as f32;
+            let mut g = self.gain;
+            for frame in out.chunks_mut(channels.max(1)) {
+                g += step;
+                for s in frame.iter_mut() { *s *= g; }
+            }
+            self.gain = target;
+        }
     }
 }
 impl App for LazyApp {
@@ -173,7 +189,7 @@ impl App for LazyApp {
     fn on_exit(&mut self) { if let Some(app) = self.instance.as_mut() { if self.performance_active { app.on_performance_blur(); } else { app.on_exit(); } } self.screen_open = false; self.update_activity(); }
     fn tick(&mut self, input: &Input) { let input = self.with_bus_notes(input); self.delivering = false; self.ensure().tick(&input); self.wake(); }
     fn draw(&mut self, fb: &mut FrameBuffer) { self.ensure().draw(fb); }
-    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(DeferredProcessor { processor: Arc::clone(&self.processor), enabled: Arc::clone(&self.enabled), scope: self.scope.as_ref().map(|t| (Arc::clone(t), crate::audio_bus::ScopeWriter::new())) })) }
+    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(DeferredProcessor { processor: Arc::clone(&self.processor), enabled: Arc::clone(&self.enabled), scope: self.scope.as_ref().map(|t| (Arc::clone(t), crate::audio_bus::ScopeWriter::new())), gate: Arc::clone(&self.gate), gain: 1.0 })) }
     fn toggle_running(&mut self) { self.ensure().toggle_running(); self.wake(); }
     fn toggle_grid_mode(&mut self) { self.ensure().toggle_grid_mode(); self.wake(); }
     fn background_tick(&mut self) {

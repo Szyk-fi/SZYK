@@ -16,7 +16,44 @@ use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration,Instant};
 
+/// What an app's dry sound does in the Mixer while its audio also goes down cables to effects.
+///
+/// The cable (a bus source's published block) is the app's raw output, before the Mixer. The gate is applied after it,
+/// by the app's runtime wrapper, to the part of the app's output that goes to the Mixer: so closing the dry send never
+/// scales what an effect hears, and the Mixer fader stays where the player left it.
+pub struct SourceGate {
+    dry: AtomicU32,
+    feeds: AtomicU32,
+}
+
+impl SourceGate {
+    pub fn new() -> Self {
+        Self { dry: AtomicU32::new(1.0f32.to_bits()), feeds: AtomicU32::new(0) }
+    }
+    /// 0 = the dry sound is out of the Mixer, 1 = in.
+    pub fn dry(&self) -> f32 {
+        f32::from_bits(self.dry.load(Ordering::Relaxed))
+    }
+    pub fn set_dry(&self, v: f32) {
+        self.dry.store(if v.is_finite() { v.clamp(0.0, 1.0) } else { 1.0 }.to_bits(), Ordering::Relaxed);
+    }
+    /// How many cables take this app's audio to an effect.
+    pub fn feeds(&self) -> u32 {
+        self.feeds.load(Ordering::Relaxed)
+    }
+    pub fn set_feeds(&self, n: u32) {
+        self.feeds.store(n, Ordering::Relaxed);
+    }
+}
+
+impl Default for SourceGate {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 struct AudioSource {
+    gate: Arc<SourceGate>,
     name: String,
     owner: Option<String>,
     claimed: bool,
@@ -68,7 +105,7 @@ impl AudioBus {
         let name:String=name.into();let name=crate::util::instance::rename_reg(&name);let mut sources=self.sources.lock().unwrap();
         if let Some(source)=sources.iter_mut().find(|s|s.name==name) {source.claimed=true;return source.buffer.clone();}
         let buffer=primed(Vec::with_capacity(BUS_FRAMES));
-        let s=AudioSource{name,owner:crate::util::instance::owner(),claimed:true,last_read:None,buffer:buffer.clone(),dead:false};
+        let s=AudioSource{gate:Arc::new(SourceGate::new()),name,owner:crate::util::instance::owner(),claimed:true,last_read:None,buffer:buffer.clone(),dead:false};
         sources.push(s);
         buffer
     }
@@ -78,7 +115,7 @@ impl AudioBus {
         let name=crate::util::instance::rename_reg(name);let owner=crate::util::instance::owner_or(owner);
         let mut sources=self.sources.lock().unwrap();
         if let Some(s)=sources.iter_mut().find(|s|s.name==name) {s.owner=Some(owner);return;}
-        let s=AudioSource{name,owner:Some(owner),claimed:false,last_read:None,buffer:primed(Vec::with_capacity(BUS_FRAMES)),dead:false};
+        let s=AudioSource{gate:Arc::new(SourceGate::new()),name,owner:Some(owner),claimed:false,last_read:None,buffer:primed(Vec::with_capacity(BUS_FRAMES)),dead:false};
         sources.push(s)
     }
     /// Hands back every source `owner` made (a copy of an app going away) and its scope taps (`name` is
@@ -88,7 +125,7 @@ impl AudioBus {
     pub fn release_owner(&self,owner:&str,name:&str)->usize{
         let mut n=0;
         {let mut sources=self.sources.lock().unwrap();
-        for s in sources.iter_mut(){if s.owner.as_deref()==Some(owner)&&!s.dead{*s=AudioSource{name:String::new(),owner:None,claimed:false,last_read:None,buffer:Arc::new(Mutex::new(Vec::new())),dead:true};n+=1;}}
+        for s in sources.iter_mut(){if s.owner.as_deref()==Some(owner)&&!s.dead{*s=AudioSource{gate:Arc::new(SourceGate::new()),name:String::new(),owner:None,claimed:false,last_read:None,buffer:Arc::new(Mutex::new(Vec::new())),dead:true};n+=1;}}
         }
         self.scopes.lock().unwrap().retain(|(k,_)|k!=name);
         n
@@ -104,6 +141,22 @@ impl AudioBus {
 
     pub fn names(&self) -> Vec<String> {
         self.sources.lock().unwrap().iter().map(|s| s.name.clone()).collect()
+    }
+
+    /// The dry-send gate of source `idx` (UI/patch thread: it takes the source-table lock).
+    pub fn gate(&self, idx: usize) -> Option<Arc<SourceGate>> {
+        self.sources.lock().unwrap().get(idx).map(|s| Arc::clone(&s.gate))
+    }
+
+    /// Makes `gate` (the one an app's runtime wrapper applies) the gate of source `idx`, carrying over its state.
+    pub fn attach_gate(&self, idx: usize, gate: &Arc<SourceGate>) {
+        if let Some(s) = self.sources.lock().unwrap().get_mut(idx) {
+            if !Arc::ptr_eq(&s.gate, gate) {
+                gate.set_dry(s.gate.dry());
+                gate.set_feeds(s.gate.feeds());
+                s.gate = Arc::clone(gate);
+            }
+        }
     }
 
     pub fn len(&self) -> usize {

@@ -873,7 +873,7 @@ fn a_new_note_route_or_effect_feeder_replaces_the_old_cable_in_the_record_too() 
     p.link(a(&srcs[1]), &mut rig.apps, &rig.roles, &rig.w).unwrap();
     let audio = p.links.iter().filter(|l| matches!(l, Link::Audio { .. })).count();
     assert_eq!(audio, 1, "an effect has one input, so one cable");
-    let lvl = |app: &str| crate::rig::mixer_index(&rig.w.mixer, app).and_then(|i| rig.w.mixer.level(i)).map(|l| l.get());
+    let lvl = |app: &str| crate::rig::source_gate(&rig.w.audio, app).map(|g| g.dry());
     if let Some(v) = lvl(&srcs[0]) { assert!(v > 0.5, "the source that lost the effect is back in the Mixer ({v})"); }
     if let Some(v) = lvl(&srcs[1]) { assert!(v < 0.5, "the one that took it is an insert ({v})"); }
     check(&rig, &p).unwrap();
@@ -905,7 +905,7 @@ fn closing_a_patch_gives_back_every_cable_and_every_mixer_cut() {
     plug(&mut p, Link::Audio { from: "Oasis".into(), to: "Hail".into(), port: 0, out: 0 }, &mut rig).unwrap();
     plug(&mut p, pm::mod_link("Gust: X1", "Oasis: Harmonics"), &mut rig).unwrap();
     p.set_in_mixer("Hail", false, &mut rig.apps, &rig.w);
-    let lvl = |app: &str| crate::rig::mixer_index(&rig.w.mixer, app).and_then(|i| rig.w.mixer.level(i)).map(|l| l.get());
+    let lvl = |app: &str| crate::rig::source_gate(&rig.w.audio, app).map(|g| g.dry());
     assert_eq!(lvl("Hail"), Some(0.0));
     p.release_all(&mut rig.apps, &rig.w);
     assert_eq!(lvl("Hail"), Some(1.0), "the cut Mixer channel is open again");
