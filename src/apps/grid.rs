@@ -249,12 +249,30 @@ impl GridApp {
         // A gap between keys while they're big enough to have one.
         let gap = if cell >= 16 { cell / 8 } else if cell >= 4 { 1 } else { 0 };
         let key = (cell - gap).max(1) as u32;
+        // The anodised plate the keys sit in, with four screws.
+        let (pw, ph) = (cell * s.cols as i32, cell * s.rows as i32);
+        if cell >= 8 {
+            let plate = Rgb565::new(4, 8, 4);
+            kids_kit::round_rect(f, x0 - 10, y0 - 8, pw + 20, ph + 16, 10, plate);
+            kids_kit::outline(f, x0 - 10, y0 - 8, pw + 20, ph + 16, 10, 1, DIM);
+            for (sx, sy) in [(x0 - 5, y0 - 4), (x0 + pw + 4, y0 - 4), (x0 - 5, y0 + ph + 3), (x0 + pw + 4, y0 + ph + 3)] {
+                kids_kit::circle(f, sx, sy, 2, DIM);
+            }
+        }
         for y in 0..s.rows {
             for x in 0..s.cols {
                 let i = y * s.cols + x;
                 let c = if s.held[i] && s.leds[i] == 0 { HELD } else { level_color(s.leds[i]) };
                 let r = Rectangle::new(Point::new(x0 + x as i32 * cell, y0 + y as i32 * cell), Size::new(key, key));
-                f.fill_solid(&r, c).ok();
+                if cell >= 10 {
+                    // Silicone keys: soft squares, a lit one glows into its neighbours.
+                    if s.leds[i] >= 8 {
+                        kids_kit::round_rect(f, x0 + x as i32 * cell - 1, y0 + y as i32 * cell - 1, key as i32 + 2, key as i32 + 2, (cell / 5) as u32 + 1, kids_kit::blend(KEY_OFF, KEY_FULL, 0.22));
+                    }
+                    kids_kit::round_rect(f, x0 + x as i32 * cell, y0 + y as i32 * cell, key as i32, key as i32, (cell / 6) as u32 + 1, c);
+                } else {
+                    f.fill_solid(&r, c).ok();
+                }
                 // A held key that's also lit gets a ring, so the press shows.
                 if s.held[i] && s.leds[i] != 0 && cell >= 6 {
                     r.into_styled(PrimitiveStyle::with_stroke(HELD, 1)).draw(f).ok();
