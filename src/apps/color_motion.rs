@@ -49,7 +49,7 @@ impl CamKind for ColorMotionKind {
         &S
     }
     fn accent(&self) -> (u8, u8, u8) {
-        (255, 210, 90)
+        (255, 120, 200)
     }
 
     fn extractor(&self) -> Box<dyn FnMut(&Analysis, &mut [f32]) + Send> {
@@ -82,20 +82,7 @@ impl CamKind for ColorMotionKind {
     }
 
     fn overlay(&self, a: &Analysis, p: &mut Painter) {
-        if let Some(m) = &a.motion {
-            for (i, v) in m.grid.iter().enumerate() {
-                let (cx, cy) = (((i % 8) as f32 + 0.5) / 8.0, ((i / 8) as f32 + 0.5) / 6.0);
-                if v[0].abs() + v[1].abs() > 0.02 {
-                    p.line((cx, cy), (cx + (v[0] * 0.25).clamp(-0.1, 0.1), cy + (v[1] * 0.25).clamp(-0.1, 0.1)), crate::apps::kids_kit::rgb(255, 220, 90));
-                    p.dot(cx, cy, 1, crate::apps::kids_kit::WHITE);
-                }
-            }
-        }
-        if let Some(c) = &a.color {
-            let col = crate::apps::kids_kit::rgb((c.dominant[0] * 255.0) as u8, (c.dominant[1] * 255.0) as u8, (c.dominant[2] * 255.0) as u8);
-            crate::apps::kids_kit::rect(p.fb, p.x + p.w - 34, p.y + 6, 28, 28, crate::apps::kids_kit::WHITE);
-            crate::apps::kids_kit::rect(p.fb, p.x + p.w - 32, p.y + 8, 24, 24, col);
-        }
+        crate::camera_ai::camlook::color_motion(a, p);
     }
 
     fn readout(&self, a: &Analysis) -> String {

@@ -56,7 +56,7 @@ impl CamKind for CrowdKind {
         &S
     }
     fn accent(&self) -> (u8, u8, u8) {
-        (120, 180, 255)
+        (255, 190, 60)
     }
 
     fn extractor(&self) -> Box<dyn FnMut(&Analysis, &mut [f32]) + Send> {
@@ -98,23 +98,7 @@ impl CamKind for CrowdKind {
     }
 
     fn overlay(&self, a: &Analysis, p: &mut Painter) {
-        let c = p.color;
-        if let Some(m) = &a.motion {
-            for (i, v) in m.grid.iter().enumerate() {
-                let (cx, cy) = (((i % 8) as f32 + 0.5) / 8.0, ((i / 8) as f32 + 0.5) / 6.0);
-                if v[0].abs() + v[1].abs() > 0.02 {
-                    p.line((cx, cy), (cx + (v[0] * 0.25).clamp(-0.1, 0.1), cy + (v[1] * 0.25).clamp(-0.1, 0.1)), crate::apps::kids_kit::rgb(255, 220, 90));
-                }
-            }
-        }
-        if let Some(cr) = &a.crowd {
-            for b in &cr.heads {
-                p.rect(*b, c);
-            }
-            for b in &cr.face_boxes {
-                p.rect(*b, crate::apps::kids_kit::rgb(255, 120, 200));
-            }
-        }
+        crate::camera_ai::camlook::crowd(a, p);
     }
 
     fn readout(&self, a: &Analysis) -> String {

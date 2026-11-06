@@ -50,7 +50,7 @@ impl CamKind for FaceKind {
         &S
     }
     fn accent(&self) -> (u8, u8, u8) {
-        (255, 160, 120)
+        (110, 220, 255)
     }
 
     fn extractor(&self) -> Box<dyn FnMut(&Analysis, &mut [f32]) + Send> {
@@ -75,15 +75,7 @@ impl CamKind for FaceKind {
     }
 
     fn overlay(&self, a: &Analysis, p: &mut Painter) {
-        let c = p.color;
-        for b in &a.faces_seen {
-            p.rect(*b, c);
-        }
-        if let Some(f) = &a.face {
-            for pt in &f.mesh {
-                p.dot(pt[0], pt[1], 0, c);
-            }
-        }
+        crate::camera_ai::camlook::face(a, p);
     }
 
     fn readout(&self, a: &Analysis) -> String {

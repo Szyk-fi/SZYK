@@ -117,7 +117,7 @@ impl CamKind for GestureKind {
         specs()
     }
     fn accent(&self) -> (u8, u8, u8) {
-        (120, 220, 150)
+        (120, 255, 170)
     }
 
     fn extractor(&self) -> Box<dyn FnMut(&Analysis, &mut [f32]) + Send> {
@@ -156,20 +156,7 @@ impl CamKind for GestureKind {
     }
 
     fn overlay(&self, a: &Analysis, p: &mut Painter) {
-        let accent = p.color;
-        for h in &a.hands {
-            let col = if h.slot == 0 { crate::apps::kids_kit::rgb(120, 220, 150) } else { crate::apps::kids_kit::rgb(255, 190, 90) };
-            for (i, j) in SKELETON {
-                p.line((h.pts[i][0], h.pts[i][1]), (h.pts[j][0], h.pts[j][1]), col);
-            }
-            for (i, pt) in h.pts.iter().enumerate() {
-                p.dot(pt[0], pt[1], if [4, 8, 12, 16, 20].contains(&i) { 3 } else { 2 }, if i == 4 || i == 8 { crate::apps::kids_kit::WHITE } else { col });
-            }
-            p.label(&format!("{} {}", if h.slot == 0 { "L" } else { "R" }, h.feat.gesture.name()), h.center[0] - 0.08, h.center[1] + 0.12, accent);
-        }
-        for (slot, s) in &a.swipes {
-            p.label(&format!("{} swipe {s:?}", if *slot == 0 { "L" } else { "R" }), 0.3, 0.02, accent);
-        }
+        crate::camera_ai::camlook::gesture(a, p, &SKELETON);
     }
 
     fn readout(&self, a: &Analysis) -> String {

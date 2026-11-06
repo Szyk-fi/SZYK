@@ -4,6 +4,7 @@
 pub mod analysis;
 pub mod bank;
 pub mod camapp;
+pub mod camlook;
 pub mod faces;
 pub mod frame;
 pub mod gestures;

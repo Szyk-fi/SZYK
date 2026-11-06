@@ -710,13 +710,13 @@ impl App for CamApp {
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
         let accent = col(self.kind.accent());
-        let bg = kit::rgb(12, 13, 16);
-        let panel = kit::rgb(30, 32, 40);
-        let dim = kit::rgb(140, 146, 160);
+        let look = super::camlook::look(self.kind.id());
+        let (bg, panel, dim) = (look.bg, look.panel, look.dim);
         let a = self.hub.latest();
         kit::clear(fb, bg);
         // Header: name, source and rates, the camera indicator.
-        kit::text(fb, &self.kind.name().to_uppercase(), 10, 8, Size2::Medium, kit::WHITE, -1);
+        kit::text(fb, &self.kind.name().to_uppercase(), 10, 8, Size2::Medium, look.title, -1);
+        kit::rect(fb, 10, 27, 120, 2, accent);
         let permitted = self.hub.settings.permitted.load(Ordering::SeqCst);
         let on = self.hub.camera_on();
         let file_running = a.active && !on;
@@ -735,6 +735,7 @@ impl App for CamApp {
         // Preview.
         let (px, py, pw, ph) = PREVIEW;
         kit::rect(fb, px, py, pw, ph, kit::rgb(4, 5, 7));
+        super::camlook::frame(fb, &look, px, py, pw, ph, accent);
         match (&a.preview, a.active) {
             (Some(f), true) => {
                 let (dx, dy, dw, dh) = blit(fb, f, px, py, pw, ph);
@@ -755,12 +756,12 @@ impl App for CamApp {
             let y = ROWS_Y + i as i32 * ROW_H;
             let Some(c) = self.bank.chans.get(n) else { continue };
             let selected = n == sel;
-            kit::round_rect(fb, ROWS_X, y + 1, 296, ROW_H - 2, 5, if selected { kit::blend(panel, accent, 0.28) } else { panel });
+            kit::round_rect(fb, ROWS_X, y + 1, 296, ROW_H - 2, look.radius, if selected { kit::blend(panel, accent, 0.28) } else { panel });
             kit::text(fb, c.spec.label, ROWS_X + 8, y + 5, Size2::Small, if selected { kit::WHITE } else { dim }, -1);
             let (bx, by, bw) = (ROWS_X + 8, y + 21, 190);
             kit::rect(fb, bx, by, bw, 8, kit::rgb(8, 9, 12));
             match c.spec.kind {
-                Kind::Cv => kit::rect(fb, bx, by, (c.val.get().clamp(0.0, 1.0) * bw as f32) as i32, 8, accent),
+                Kind::Cv => super::camlook::cv_bar(fb, &look, bx, by, bw, c.val.get(), accent),
                 Kind::Bipolar => {
                     let v = c.val.get().clamp(-1.0, 1.0);
                     let (x0, w) = if v >= 0.0 { (bx + bw / 2, (v * bw as f32 / 2.0) as i32) } else { (bx + bw / 2 + (v * bw as f32 / 2.0) as i32, (-v * bw as f32 / 2.0) as i32) };
@@ -799,7 +800,7 @@ impl App for CamApp {
         // Readout / notice line.
         let line = if self.note_frames > 0 { self.note.clone() } else { let e = self.hub.status(); if a.error.is_some() { a.error.clone().unwrap_or_default() } else if !e.is_empty() && e != "running" && e != "off" { e } else { self.kind.readout(&a) } };
         let c = &self.bank.chans[sel];
-        kit::text(fb, &line.chars().take(52).collect::<String>(), 8, 276 - 14, Size2::Small, if self.note_frames > 0 { accent } else { dim }, -1);
+        kit::text(fb, &line.chars().take(52).collect::<String>(), 16, 276 - 14, Size2::Small, if self.note_frames > 0 { accent } else { dim }, -1);
         let cal = format!("{}  raw {:+.2}  {:.2}..{:.2}  page {}/{}", c.spec.label, c.raw.get(), c.lo.get(), c.hi.get(), self.page + 1, self.pages());
         kit::text(fb, &cal, ROWS_X, ROWS_Y + PAGE_ROWS as i32 * ROW_H + 2, Size2::Small, dim, -1);
         // Buttons.
@@ -820,7 +821,7 @@ impl App for CamApp {
                 Act::PageNext => ("PAGE >".into(), false),
                 Act::Channel(_) => unreachable!(),
             };
-            kit::round_rect(fb, b.x, b.y, b.w, b.h, 6, if lit { accent } else { panel });
+            kit::round_rect(fb, b.x, b.y, b.w, b.h, look.radius + 1, if lit { accent } else { panel });
             kit::text(fb, &label, b.x + b.w / 2, b.y + 13, Size2::Small, if lit { bg } else { kit::WHITE }, 0);
         }
         let _ = (WIDTH, HEIGHT);
