@@ -374,15 +374,28 @@ impl TunerApp {
     }
 
     fn screen(&self, fb: &mut FrameBuffer) {
-        let (bg, panel, dim) = (kit::rgb(8, 10, 14), kit::rgb(26, 30, 38), kit::rgb(120, 128, 142));
-        let (green, amber, red) = (kit::rgb(90, 255, 150), kit::rgb(255, 196, 96), kit::rgb(255, 104, 92));
+        let (bg, panel, dim) = (kit::rgb(11, 8, 5), kit::rgb(38, 30, 20), kit::rgb(168, 148, 118));
+        let (green, amber, red) = (kit::rgb(110, 255, 160), kit::rgb(255, 196, 96), kit::rgb(255, 98, 82));
+        let brass = kit::rgb(214, 168, 84);
         kit::clear(fb, bg);
-        kit::text(fb, "TUNER", 12, 7, Size2::Medium, kit::WHITE, -1);
+        // A brass name plate, like the badge on a stage tuner.
+        kit::round_rect(fb, 8, 4, 104, 24, 5, brass);
+        kit::outline(fb, 8, 4, 104, 24, 5, 1, kit::rgb(255, 226, 150));
+        kit::text(fb, "TUNER", 60, 8, Size2::Medium, kit::rgb(30, 20, 8), 0);
         let src = self.bus.source_name(self.source.load(Ordering::Relaxed));
         kit::text(fb, &format!("{src}   A4 {:.1}   {}", self.a4(), TEMPERAMENTS[self.t.get(P_TEMP) as usize % 7].0), WIDTH as i32 - 12, 10, Size2::Small, dim, 1);
         let live = self.signal();
         let cents = if live { self.shown_cents } else { 0.0 };
         let colour = if !live { dim } else if cents.abs() <= IN_TUNE_CENTS { green } else if cents.abs() <= 20.0 { amber } else { red };
+        // Flat and sharp lamps either side of the note, like a pedal tuner.
+        for (lx, lit, tag) in [(176, live && cents < -IN_TUNE_CENTS, "FLAT"), (464, live && cents > IN_TUNE_CENTS, "SHARP")] {
+            kit::circle(fb, lx, 66, 11, kit::blend(bg, panel, 0.9));
+            kit::circle(fb, lx, 66, 8, if lit { colour } else { kit::blend(panel, bg, 0.3) });
+            kit::text(fb, tag, lx, 84, Size2::Small, if lit { colour } else { dim }, 0);
+        }
+        if live && cents.abs() <= IN_TUNE_CENTS {
+            kit::rect(fb, 260, 121, 120, 3, green);
+        }
         if live {
             let name = crate::util::note_name(self.shown_note + self.t.get(P_TRANSPOSE));
             kit::text(fb, &name, 320, 34, Size2::Huge, colour, 0);
@@ -406,6 +419,7 @@ impl TunerApp {
                 let y = y0 + band * (h + 4);
                 let period = 28.0;
                 let phase = self.strobe * (1 << band) as f32;
+                kit::outline(fb, 37, y - 3, 566, h + 6, 3, 2, kit::blend(panel, brass, 0.55));
                 kit::rect(fb, 40, y, 560, h, panel);
                 let shift = (phase.rem_euclid(1.0)) * period;
                 let mut x = 40.0 - period + shift;
@@ -444,8 +458,10 @@ impl TunerApp {
             kit::text(fb, &format!("{k:+}").replace("+0", "0"), x as i32, y as i32 - 6, Size2::Small, dim, 0);
         }
         let (nx, ny) = at(self.needle, r as f32 - 22.0);
-        kit::line(fb, cx, cy, nx as i32, ny as i32, 4, colour);
-        kit::circle(fb, cx, cy, 8, colour);
+        kit::line(fb, cx, cy, nx as i32, ny as i32, 5, kit::blend(kit::rgb(11, 8, 5), colour, 0.28));
+        kit::line(fb, cx, cy, nx as i32, ny as i32, 3, colour);
+        kit::circle(fb, cx, cy, 10, kit::rgb(214, 168, 84));
+        kit::circle(fb, cx, cy, 4, kit::rgb(30, 20, 8));
     }
 }
 
