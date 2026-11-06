@@ -39,11 +39,34 @@ pub const BASE: FlavourDef = FlavourDef {
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
 pub const APPS: &[&str] = &["color_motion", "crowd", "face", "gesture", "scope", "tuner", "vector_filter", "atlas"];
 
+/// Scope: a lab oscilloscope. Near-black green glass, phosphor trace, amber trigger accent, stepped timebase knobs.
+pub static SCOPE: FlavourDef = FlavourDef {
+    bg: 0x060A08, ink: 0xE6F5EE, dim: 0x8FB0A3, panel: 0x0E1713, panel_hi: 0x16241E, panel_ink: 0xE6F5EE, panel_dim: 0x93B4A7,
+    edge: 0x2A4A3E, accent: 0xFFC857, accent2: 0x5CFF9A, signal: 0x5CFF9A, well: 0x020604, trace: 0x5CFF9A, material: 0x16241E, chrome: 0x040806,
+    dial: 5, scope: 1, ..BASE
+};
+
+/// Vector Filter: an XY glass surface in cyan and magenta over the live response curve.
+pub static VECTOR_FILTER: FlavourDef = FlavourDef {
+    bg: 0x070A14, ink: 0xE8F1FF, dim: 0x8EA3C4, panel: 0x0E1426, panel_hi: 0x16203A, panel_ink: 0xE8F1FF, panel_dim: 0x94A9CB,
+    edge: 0x2B3C63, accent: 0x4DD8FF, accent2: 0xFF5BDC, signal: 0x4DD8FF, well: 0x04070F, trace: 0x9FE8FF, material: 0x16203A, chrome: 0x04060E,
+    dial: 1, scope: 0, ..BASE
+};
+
+/// Atlas: a violet timbre map; the point is the character and colour dials, its rings are motion and texture.
+pub static ATLAS: FlavourDef = FlavourDef {
+    bg: 0x0A0714, ink: 0xF0EAFF, dim: 0xA79BC9, panel: 0x151026, panel_hi: 0x211A3A, panel_ink: 0xF0EAFF, panel_dim: 0xB0A5D0,
+    edge: 0x3B2F63, accent: 0xB58CFF, accent2: 0x4DE3C8, signal: 0x4DE3C8, well: 0x060410, trace: 0xD9C6FF, material: 0x211A3A, chrome: 0x070510,
+    dial: 7, scope: 0, ..BASE
+};
 
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
     base: &BASE,
     entries: &[
+        Entry { id: "scope", name: "Scope", def: &SCOPE },
+        Entry { id: "vector_filter", name: "Vector Filter", def: &VECTOR_FILTER },
+        Entry { id: "atlas", name: "Atlas", def: &ATLAS },
     ],
 };

@@ -1,10 +1,51 @@
-// FAMILY 8: CAMERA, AI AND CLINICAL GLASS. STUB: draws the generic flavoured body until a family agent replaces it.
-//
-// To build this family: redraw `GlassBody` below (see flavour_family_generic.slint for the contract and
-// flavour_family_hardware_synth.slint for a finished example), add apps to src/flavour/glass.rs, and
-// read docs/APP_FLAVOURS.md for this family's concept table. Do not edit any other shared file.
+// FAMILY 8: CAMERA, AI AND CLINICAL GLASS. Rove screens here: Scope, Vector Filter, Atlas (the camera apps have their own
+// panel, flavour_glass_camera.slint). Cool dark glass, one signal colour per app, hairlines, corner brackets, tabular mono.
+// A full-bleed picture on the left; on the right a column of glass cards, each a small dial with its live readout and a hairline
+// bar. Every overlay is drawn from real state: the scope graticule frames the output block, the Vector Filter point IS the
+// cutoff / resonance / drive dials, the Atlas point IS the character / colour dials with motion and texture as its rings.
 import { Flavour, RoveState } from "flavour.slint";
-import { GenericBody } from "flavour_family_generic.slint";
+import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { FlavourDial } from "flavour_dials.slint";
+import { FlavourPicture, FlavourLevel, FlavourHintRow } from "flavour_kit.slint";
+
+// Four L-shaped brackets at the corners of a rectangle (a viewfinder frame).
+component GlBrackets inherits Rectangle {
+    in property <color> c: #ffffff;
+    in property <length> arm: 16px;
+    for k in 4 : Rectangle {
+        x: mod(k, 2) == 0 ? 0px : parent.width - root.arm; y: k < 2 ? 0px : parent.height - root.arm; width: root.arm; height: root.arm;
+        Rectangle { y: k < 2 ? 0px : parent.height - 2px; height: 2px; width: 100%; background: root.c; }
+        Rectangle { x: mod(k, 2) == 0 ? 0px : parent.width - 2px; width: 2px; height: 100%; background: root.c; }
+    }
+}
+
+// One glass card: dial, legend, live value and a hairline bar of the dial's position.
+component GlCard inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <int> i;
+    callback edited(int);
+    callback held();
+    property <bool> lit: root.i < root.s.dial-focus.length && root.s.dial-focus[root.i] == 2;
+    property <float> norm: root.i < root.s.dial-norms.length ? root.s.dial-norms[root.i] : 0;
+    background: root.lit ? root.f.accent.with-alpha(0.12) : root.f.panel.with-alpha(0.55);
+    border-radius: 6px; border-width: 1px; border-color: root.lit ? root.f.accent : root.f.edge;
+    Rectangle { x: 8px; y: 0px; width: 28px; height: 2px; background: root.lit ? root.f.accent : root.f.edge; }
+    FlavourDial {
+        x: 8px; y: (parent.height - 46px) / 2; size: 46px; style: root.f.dial; surface: root.f.panel;
+        norm: root.norm; lit: root.lit; ink: root.f.ink; dim: root.f.dim; accent: root.f.accent; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+        mod-depth: root.i < root.s.dial-mod.length ? root.s.dial-mod[root.i] : 0; mod-now: root.i < root.s.dial-mod-now.length ? root.s.dial-mod-now[root.i] : 0;
+        edited(d) => { root.edited(d); } held => { root.held(); }
+    }
+    VerticalLayout {
+        x: 62px; width: parent.width - 70px; alignment: center; spacing: 2px;
+        Text { height: 14px; text: root.i < root.s.dial-labels.length ? root.s.dial-labels[root.i] : ""; color: root.f.dim; font-family: root.f.label-font; font-size: 13px; font-weight: 600; letter-spacing: 1.5px; overflow: elide; }
+        Text { height: 22px; text: root.i < root.s.dial-values.length ? root.s.dial-values[root.i] : ""; color: root.lit ? root.f.accent : root.f.ink; font-family: root.f.mono-font; font-size: 18px; font-weight: 500; overflow: elide; vertical-alignment: center; }
+        Rectangle { height: 3px; background: root.f.ink.with-alpha(0.14);
+            Rectangle { width: parent.width * max(0, min(1, root.norm)); background: root.lit ? root.f.accent : root.f.signal; } }
+    }
+}
 
 export component GlassBody inherits Rectangle {
     in property <Flavour> f;
@@ -16,13 +57,73 @@ export component GlassBody inherits Rectangle {
     callback menu-pressed();
     callback full-pressed();
     callback action-pressed();
-    GenericBody {
-        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
-        dial-edited(i, d) => { root.dial-edited(i, d); }
-        dial-held(i) => { root.dial-held(i); }
-        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
-        menu-pressed => { root.menu-pressed(); }
-        full-pressed => { root.full-pressed(); }
-        action-pressed => { root.action-pressed(); }
+    // 1 scope, 2 vector filter, 3 atlas (and any other glass Rove screen).
+    property <int> v: root.s.kicker == "SIGNAL SCOPE" ? 1 : root.s.kicker == "VECTOR FILTER" ? 2 : 3;
+    property <float> n0: root.s.dial-norms.length > 0 ? root.s.dial-norms[0] : 0.5;
+    property <float> n1: root.s.dial-norms.length > 1 ? root.s.dial-norms[1] : 0.5;
+    property <float> n2: root.s.dial-norms.length > 2 ? root.s.dial-norms[2] : 0;
+    property <float> n3: root.s.dial-norms.length > 3 ? root.s.dial-norms[3] : 0;
+    property <length> mh: root.height - 12px - 42px - 14px - 28px - 12px;
+
+    FlavourBackdrop { f: root.f; width: 100%; height: 100%; }
+    Rectangle {
+        x: 16px; y: 6px; width: root.width - 32px; height: root.height - 12px;
+
+        // ---- HUD bar: bracketed legend, the picture's title, the level ----
+        Text { x: 0px; y: 0px; width: 230px; height: 34px; text: "[ " + root.s.kicker + " ]"; color: root.f.accent; font-family: root.f.label-font; font-size: 15px; font-weight: 600; letter-spacing: 2px; vertical-alignment: center; overflow: elide; }
+        Text { x: 236px; y: 0px; width: parent.width - 236px - 214px; height: 34px; text: root.s.title; color: root.f.ink; font-family: root.f.display-font; font-size: 24px; font-weight: 600; letter-spacing: 1px; vertical-alignment: center; overflow: elide; }
+        HorizontalLayout {
+            x: parent.width - 204px; y: 9px; width: 204px; height: 16px; spacing: 8px;
+            FlavourLevel { f: root.f; width: 130px; height: 14px; level: root.s.level; ink: root.f.ink; off: root.f.ink.with-alpha(0.14); }
+            Text { text: root.s.level-text; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        }
+        Rectangle { y: 34px; height: 1px; width: 100%; background: root.f.edge; }
+
+        // ---- the picture: glass frame, hairline grid, then the app's overlay, then the app's own trace ----
+        Rectangle {
+            x: 0px; y: 42px; width: parent.width - 252px; height: root.mh; border-radius: 4px; background: root.f.well; border-width: 1px; border-color: root.f.edge; clip: true;
+            // scope: a 10 x 8 graticule with ticks on the axes
+            if root.v == 1 : Rectangle {
+                for g in 11 : Rectangle { x: g * (parent.width - 1px) / 10; width: 1px; height: 100%; background: root.f.trace.with-alpha(g == 5 ? 0.30 : 0.10); }
+                for g in 9 : Rectangle { y: g * (parent.height - 1px) / 8; height: 1px; width: 100%; background: root.f.trace.with-alpha(g == 4 ? 0.30 : 0.10); }
+                for t in 50 : Rectangle { x: t * parent.width / 50; y: parent.height / 2 - (mod(t, 5) == 0 ? 4px : 2px); width: 1px; height: mod(t, 5) == 0 ? 8px : 4px; background: root.f.trace.with-alpha(0.35); }
+            }
+            // vector filter: dotted XY grid and the cutoff / resonance crosshair with a drive ring
+            if root.v == 2 : Rectangle {
+                for g in 9 : Rectangle { x: g * (parent.width - 1px) / 8; width: 1px; height: 100%; background: root.f.ink.with-alpha(0.07); }
+                for g in 5 : Rectangle { y: g * (parent.height - 1px) / 4; height: 1px; width: 100%; background: root.f.ink.with-alpha(0.07); }
+                Rectangle { x: parent.width * root.n0; width: 1px; height: 100%; background: root.f.accent.with-alpha(0.55); }
+                Rectangle { y: parent.height * (1 - root.n1); height: 1px; width: 100%; background: root.f.accent.with-alpha(0.55); }
+                Rectangle { x: parent.width * root.n0 - (9px + 12px * root.n2); y: parent.height * (1 - root.n1) - (9px + 12px * root.n2); width: 2 * (9px + 12px * root.n2); height: self.width; border-radius: self.width / 2; border-width: 2px; border-color: root.f.accent2; background: root.f.accent2.with-alpha(0.14); }
+                Text { x: parent.width - 230px; y: parent.height - 20px; width: 222px; text: "CUTOFF \u{2192}  RESONANCE \u{2191}"; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; }
+            }
+            // atlas: four territories tinted by corner, the current timbre as a point, motion and texture as its rings
+            if root.v == 3 : Rectangle {
+                Rectangle { x: 0px; y: 0px; width: parent.width / 2; height: parent.height / 2; background: root.f.accent.with-alpha(0.07); }
+                Rectangle { x: parent.width / 2; y: 0px; width: parent.width / 2; height: parent.height / 2; background: root.f.accent2.with-alpha(0.07); }
+                Rectangle { x: 0px; y: parent.height / 2; width: parent.width / 2; height: parent.height / 2; background: root.f.signal.with-alpha(0.06); }
+                Rectangle { x: parent.width / 2; y: parent.height / 2; width: parent.width / 2; height: parent.height / 2; background: root.f.ink.with-alpha(0.05); }
+                for g in 9 : Rectangle { x: g * (parent.width - 1px) / 8; width: 1px; height: 100%; background: root.f.ink.with-alpha(g == 4 ? 0.2 : 0.06); }
+                for g in 5 : Rectangle { y: g * (parent.height - 1px) / 4; height: 1px; width: 100%; background: root.f.ink.with-alpha(g == 2 ? 0.2 : 0.06); }
+                Rectangle { x: parent.width * root.n0 - (12px + 40px * root.n2); y: parent.height * (1 - root.n1) - (12px + 40px * root.n2); width: 2 * (12px + 40px * root.n2); height: self.width; border-radius: self.width / 2; border-width: 1px; border-color: root.f.accent2.with-alpha(0.7); }
+                Rectangle { x: parent.width * root.n0 - (6px + 14px * root.n3); y: parent.height * (1 - root.n1) - (6px + 14px * root.n3); width: 2 * (6px + 14px * root.n3); height: self.width; border-radius: self.width / 2; background: root.f.accent; }
+                Text { x: 8px; y: parent.height - 20px; text: "COLOUR \u{2191}   CHARACTER \u{2192}"; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; letter-spacing: 1px; }
+            }
+            FlavourPicture { x: 0px; y: root.v == 3 ? parent.height - 70px : 0px; width: 100%; height: root.v == 3 ? 70px : parent.height; f: root.f; s: root.s; background: #00000000; border-width: 0px; border-radius: 0px;
+                surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+            Text { x: 10px; y: 6px; text: root.s.tag-left; color: root.f.trace.with-alpha(0.9); font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; }
+            Text { x: parent.width - self.width - 10px; y: 6px; text: root.s.tag-right; color: root.f.trace.with-alpha(0.9); font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; }
+            GlBrackets { width: 100%; height: 100%; c: root.f.accent.with-alpha(0.8); }
+        }
+
+        // ---- the glass cards ----
+        for ci in 4 : GlCard {
+            x: parent.width - 244px; y: 42px + ci * (root.mh + 6px) / 4; width: 244px; height: (root.mh + 6px) / 4 - 6px; f: root.f; s: root.s; phase: root.phase; i: ci;
+            edited(d) => { root.dial-edited(ci, d); } held => { root.dial-held(ci); }
+        }
+        Text { x: 0px; y: 42px + root.mh + 4px; width: parent.width - 252px; height: 14px; text: root.s.footer; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; overflow: elide; }
+
+        FlavourHintRow { y: parent.height - 28px; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+            menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
     }
 }

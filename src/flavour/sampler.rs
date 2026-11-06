@@ -39,11 +39,62 @@ pub const BASE: FlavourDef = FlavourDef {
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
 pub const APPS: &[&str] = &["chop", "slicer", "sorter", "samples", "sample_hunter", "soundfont", "pads", "loom"];
 
+/// Chop: a cobalt waveform editor over rubber pads. Navy matte body, lavender waveform on a deep-blue LCD, amber playheads.
+pub static CHOP: FlavourDef = FlavourDef {
+    bg: 0x0B1022, ink: 0xE8EEFF, dim: 0x9AA6CC, panel: 0x161D38, panel_hi: 0x222B4E, panel_ink: 0xE8EEFF, panel_dim: 0xA6B2D8,
+    edge: 0x3A4670, accent: 0xFFB02E, accent2: 0x5B8CFF, signal: 0x34E0B4, well: 0x070D22, trace: 0xA9B8FF, material: 0x1D2542, chrome: 0x070B18,
+    backdrop: 3, dial: 5, header: 2, meter: 1, scope: 2, button: 1, anim: 1, radius: 5, bevel: 2,
+    ..BASE
+};
+
+/// Sorter: slate cabinet, green LCD map, orange drawer tabs.
+pub static SORTER: FlavourDef = FlavourDef {
+    bg: 0x101514, ink: 0xEAF3EE, dim: 0x9DB3AA, panel: 0x1B2321, panel_hi: 0x26312E, panel_ink: 0xEAF3EE, panel_dim: 0xA3B8AF,
+    edge: 0x3F4F4A, accent: 0xFF8A3D, accent2: 0x7CFF9E, signal: 0x7CFF9E, well: 0x08140E, trace: 0x7CFF9E, material: 0x26312E, chrome: 0x0A0F0E,
+    backdrop: 3, dial: 5, header: 2, meter: 1, scope: 2, button: 1, anim: 0, radius: 5, bevel: 2,
+    ..BASE
+};
+
+/// Sample Hunter: amber phosphor LCD, LED-ring encoders, a yellow take.
+pub static SAMPLE_HUNTER: FlavourDef = FlavourDef {
+    bg: 0x15120A, ink: 0xFFF3D0, dim: 0xC2B48A, panel: 0x211C10, panel_hi: 0x2E2716, panel_ink: 0xFFF3D0, panel_dim: 0xC9BB92,
+    edge: 0x5A4D2A, accent: 0xFFD23A, accent2: 0x6CE0FF, signal: 0xFFD23A, well: 0x120E04, trace: 0xFFD23A, material: 0x3A2F12, chrome: 0x0D0B05,
+    backdrop: 3, dial: 3, header: 2, meter: 1, scope: 1, button: 1, anim: 1, radius: 5, bevel: 2,
+    ..BASE
+};
+
+/// Quarry: warm stone strata, ochre accent, verdigris LCD, knurled knobs.
+pub static QUARRY: FlavourDef = FlavourDef {
+    bg: 0x1A1612, ink: 0xF2E8D8, dim: 0xB6A58C, panel: 0x2B251D, panel_hi: 0x3A3227, panel_ink: 0xF2E8D8, panel_dim: 0xBBAA90,
+    edge: 0x6B5D48, accent: 0xE8A850, accent2: 0x7FC8A9, signal: 0x8FE0C0, well: 0x0B100F, trace: 0x8FE0C0, material: 0x5A4A36, chrome: 0x120F0B,
+    backdrop: 0, dial: 0, header: 2, meter: 1, scope: 2, button: 1, anim: 1, radius: 5, bevel: 2,
+    ..BASE
+};
+
+/// Pads: red rubber pad sheet on near-black; the note each pad plays in its own colour.
+pub static PADS: FlavourDef = FlavourDef {
+    bg: 0x120C0C, ink: 0xF6ECE8, dim: 0xB4A19A, panel: 0x1E1514, panel_hi: 0x2E211F, panel_ink: 0xF6ECE8, panel_dim: 0xBCA8A1,
+    edge: 0x4A3430, accent: 0xFF5A45, accent2: 0xFFC24D, signal: 0xFF5A45, well: 0x0A0505, trace: 0xFF9A85, material: 0x2E211F, chrome: 0x0B0707,
+    backdrop: 0, dial: 5, ..BASE
+};
+
+/// Samples: a cool library cabinet, cyan file cards and amber folder tabs.
+pub static SAMPLES: FlavourDef = FlavourDef {
+    bg: 0x0A1216, ink: 0xE8F4F8, dim: 0x98B2BC, panel: 0x111C22, panel_hi: 0x1A2A33, panel_ink: 0xE8F4F8, panel_dim: 0xA0B9C2,
+    edge: 0x2B424D, accent: 0x37D6FF, accent2: 0xFFB84D, signal: 0x37D6FF, well: 0x060C10, trace: 0x7CE7FF, material: 0x1A2A33, chrome: 0x070C0F,
+    backdrop: 0, dial: 5, ..BASE
+};
 
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Sampler,
     apps: APPS,
     base: &BASE,
     entries: &[
+        Entry { id: "chop", name: "Chop", def: &CHOP },
+        Entry { id: "sorter", name: "Sorter", def: &SORTER },
+        Entry { id: "sample_hunter", name: "Sample Hunter", def: &SAMPLE_HUNTER },
+        Entry { id: "soundfont", name: "Quarry", def: &QUARRY },
+        Entry { id: "pads", name: "Pads", def: &PADS },
+        Entry { id: "samples", name: "Samples", def: &SAMPLES },
     ],
 };

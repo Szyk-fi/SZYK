@@ -1,10 +1,109 @@
-// FAMILY 6: SAMPLER AND MPC-STYLE. STUB: draws the generic flavoured body until a family agent replaces it.
-//
-// To build this family: redraw `SamplerBody` below (see flavour_family_generic.slint for the contract and
-// flavour_family_hardware_synth.slint for a finished example), add apps to src/flavour/sampler.rs, and
-// read docs/APP_FLAVOURS.md for this family's concept table. Do not edit any other shared file.
+// FAMILY 6: SAMPLER AND MPC-STYLE. Apps here (Rove screens): Sorter, Sample Hunter, Quarry. Chop has its own panel
+// (flavour_sampler_chop.slint). The family language: a dark rubber-and-plastic body, a recessed LCD with a green or
+// amber phosphor picture, stepped encoders under it, and rubber pads that light in the colour the app sends.
+// Each app takes a different layout (see `v` below): Quarry = LCD + strata card of encoders, Sorter = a wide map LCD
+// over a row of drawer tabs, Sample Hunter = a take LCD over a 16-pad strip with a 2 x 2 encoder block.
 import { Flavour, RoveState } from "flavour.slint";
-import { GenericBody } from "flavour_family_generic.slint";
+import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { FlavourDial } from "flavour_dials.slint";
+import { FlavourPicture, FlavourLevel, FlavourHintRow } from "flavour_kit.slint";
+
+// The recessed LCD: black bezel, glass with faint scanlines, header and footer lines in the trace colour.
+component SmLcd inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <bool> show-title: true;
+    callback surface-touched(float, float, bool);
+    background: #050607; border-radius: 8px; border-width: 2px; border-color: root.f.edge.darker(0.45);
+    Rectangle {
+        x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px; border-radius: 6px; background: root.f.well; clip: true;
+        for i in 70 : Rectangle { y: i * 4px; height: 1px; width: 100%; background: #00000030; }
+        Rectangle { y: 0px; height: 1px; width: 100%; background: #ffffff18; }
+        VerticalLayout {
+            padding: 9px; padding-top: 7px; spacing: 3px;
+            HorizontalLayout {
+                height: 15px;
+                Text { text: root.s.tag-left; color: root.f.trace.with-alpha(0.85); font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-stretch: 1; overflow: elide; }
+                Text { text: root.s.tag-right; color: root.f.trace.with-alpha(0.85); font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; }
+            }
+            if root.show-title : Text { height: 34px; text: root.s.title; color: root.f.trace; font-family: root.f.display-font; font-weight: 700; font-size: 30px; letter-spacing: 1px; overflow: elide; vertical-alignment: center; }
+            FlavourPicture { vertical-stretch: 1; f: root.f; s: root.s; background: #00000000; border-width: 0px; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+            HorizontalLayout {
+                height: 15px;
+                Text { text: root.s.footer; color: root.f.trace.with-alpha(0.85); font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; overflow: elide; horizontal-stretch: 1; }
+                Text { text: root.s.level-text; color: root.f.trace.with-alpha(0.85); font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; }
+            }
+        }
+    }
+}
+
+// A rubber pad: dark sheet with a sheen; lit pads take the colour the app sends.
+component SmPad inherits Rectangle {
+    in property <color> c;
+    in property <Flavour> f;
+    in property <int> n;
+    property <bool> on: root.c != #232323 && root.c != #000000 && root.c != transparent;
+    Rectangle { y: 2px; border-radius: 6px; background: #00000070; }
+    Rectangle {
+        height: parent.height - 2px; border-radius: 6px; border-width: 1px;
+        background: root.on ? root.c : root.f.panel;
+        border-color: root.on ? root.c.brighter(0.4) : root.f.edge.with-alpha(0.6);
+        Rectangle { x: 5px; y: 1px; width: parent.width - 10px; height: 1px; background: #ffffff30; }
+        Text { x: 6px; y: 3px; text: root.n; color: root.on ? root.f.well : root.f.dim; font-family: root.f.label-font; font-weight: 700; font-size: 13px; }
+    }
+}
+
+// A stepped encoder with its engraved legend and an LCD readout.
+component SmEncoder inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <int> i;
+    in property <length> size: 56px;
+    in property <bool> inline: false;
+    callback edited(int);
+    callback held();
+    property <bool> lit: root.i < root.s.dial-focus.length && root.s.dial-focus[root.i] == 2;
+    Rectangle {
+        visible: root.lit; x: 0px; y: 0px; width: parent.width; height: parent.height; border-radius: 8px;
+        background: root.f.accent.with-alpha(0.10); border-width: 1px; border-color: root.f.accent.with-alpha(0.7);
+    }
+    if !root.inline : VerticalLayout {
+        alignment: center; spacing: 2px;
+        Rectangle { height: root.size + 4px;
+            FlavourDial {
+                x: (parent.width - root.size) / 2; size: root.size; style: root.f.dial; surface: root.f.panel;
+                norm: root.i < root.s.dial-norms.length ? root.s.dial-norms[root.i] : 0; lit: root.lit;
+                ink: root.f.ink; dim: root.f.dim; accent: root.f.accent; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+                mod-depth: root.i < root.s.dial-mod.length ? root.s.dial-mod[root.i] : 0; mod-now: root.i < root.s.dial-mod-now.length ? root.s.dial-mod-now[root.i] : 0;
+                edited(d) => { root.edited(d); } held => { root.held(); }
+            }
+        }
+        Text { height: 17px; text: root.i < root.s.dial-labels.length ? root.s.dial-labels[root.i] : ""; color: root.f.ink; font-family: root.f.label-font; font-size: 14px; font-weight: 700; letter-spacing: 1.2px; horizontal-alignment: center; overflow: elide; }
+        HorizontalLayout { alignment: center; height: 19px;
+            Rectangle { min-width: 86px; max-width: 150px; height: 19px; border-radius: 3px; background: #07090a; border-width: 1px; border-color: root.lit ? root.f.accent : #000000aa;
+                Text { width: 100%; height: 100%; text: root.i < root.s.dial-values.length ? root.s.dial-values[root.i] : ""; color: root.f.trace; font-family: root.f.mono-font; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; } }
+        }
+    }
+    if root.inline : HorizontalLayout {
+        padding: 6px; spacing: 10px;
+        Rectangle { width: root.size + 4px;
+            FlavourDial {
+                y: (parent.height - root.size) / 2; size: root.size; style: root.f.dial; surface: root.f.panel;
+                norm: root.i < root.s.dial-norms.length ? root.s.dial-norms[root.i] : 0; lit: root.lit;
+                ink: root.f.ink; dim: root.f.dim; accent: root.f.accent; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+                mod-depth: root.i < root.s.dial-mod.length ? root.s.dial-mod[root.i] : 0; mod-now: root.i < root.s.dial-mod-now.length ? root.s.dial-mod-now[root.i] : 0;
+                edited(d) => { root.edited(d); } held => { root.held(); }
+            }
+        }
+        VerticalLayout { alignment: center; spacing: 3px;
+            Text { height: 18px; text: root.i < root.s.dial-labels.length ? root.s.dial-labels[root.i] : ""; color: root.f.ink; font-family: root.f.label-font; font-size: 15px; font-weight: 700; letter-spacing: 1.2px; overflow: elide; }
+            Rectangle { height: 20px; border-radius: 3px; background: #07090a; border-width: 1px; border-color: root.lit ? root.f.accent : #000000aa;
+                Text { x: 6px; width: parent.width - 12px; height: 100%; text: root.i < root.s.dial-values.length ? root.s.dial-values[root.i] : ""; color: root.f.trace; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: center; overflow: elide; } }
+            Text { height: 14px; text: root.i < root.s.dial-subs.length ? root.s.dial-subs[root.i] : ""; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; overflow: elide; }
+        }
+    }
+}
 
 export component SamplerBody inherits Rectangle {
     in property <Flavour> f;
@@ -16,13 +115,78 @@ export component SamplerBody inherits Rectangle {
     callback menu-pressed();
     callback full-pressed();
     callback action-pressed();
-    GenericBody {
-        f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
-        dial-edited(i, d) => { root.dial-edited(i, d); }
-        dial-held(i) => { root.dial-held(i); }
-        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
-        menu-pressed => { root.menu-pressed(); }
-        full-pressed => { root.full-pressed(); }
-        action-pressed => { root.action-pressed(); }
+    // 1 Sorter, 2 Sample Hunter, otherwise Quarry (and any other sampler Rove screen).
+    property <int> v: root.s.kicker == "SAMPLE SORTER" ? 1 : root.s.kicker == "SAMPLE HUNTER" ? 2 : 0;
+    property <length> pw: root.width - 32px;
+    property <length> top: 46px;
+    property <length> bottom: root.height - 8px - 28px - 8px;
+
+    FlavourBackdrop { f: root.f; width: 100%; height: 100%; }
+    // Quarry: strata, a few warm stone layers behind everything.
+    if root.v == 0 : Rectangle {
+        for k in 7 : Rectangle { y: root.height - (k + 1) * 26px; height: 26px; width: 100%; background: root.f.material.with-alpha(0.10 + 0.03 * mod(k * 5, 4)); }
+    }
+
+    Rectangle {
+        x: 16px; y: 6px; width: root.pw; height: root.height - 12px;
+
+        // ---- header plate: engraved name, a tab in the app's colour, the level LEDs ----
+        Rectangle { x: 0px; y: 2px; width: 6px; height: 30px; border-radius: 2px; background: root.f.accent; }
+        Text { x: 16px; y: 0px; width: 360px; height: 34px; text: root.s.kicker; color: root.f.ink; font-family: root.f.display-font; font-size: 24px; font-weight: 700; letter-spacing: 3px; vertical-alignment: center; overflow: elide; }
+        HorizontalLayout {
+            x: parent.width - 262px; y: 8px; width: 262px; height: 18px; spacing: 8px;
+            FlavourLevel { f: root.f; width: 190px; height: 16px; level: root.s.level; ink: root.f.ink; off: root.f.ink.with-alpha(0.14); }
+            Text { text: root.s.level-text; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        }
+
+        // ---- Quarry: the LCD with the output scope, and a stone card of four encoders ----
+        if root.v == 0 : SmLcd {
+            x: 0px; y: root.top - 8px; width: 470px; height: root.bottom - root.top + 8px; f: root.f; s: root.s;
+            surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        }
+        if root.v == 0 : Rectangle {
+            x: 486px; y: root.top - 8px; width: parent.width - 486px; height: root.bottom - root.top + 8px; border-radius: 8px;
+            background: root.f.panel; border-width: 1px; border-color: root.f.edge;
+            Rectangle { y: 1px; x: 6px; width: parent.width - 12px; height: 1px; background: #ffffff22; }
+            for ei in 4 : Rectangle {
+                x: 6px; y: 6px + ei * (parent.height - 12px) / 4; width: parent.width - 12px; height: (parent.height - 12px) / 4;
+                SmEncoder { f: root.f; s: root.s; phase: root.phase; i: ei; size: 54px; inline: true; width: 100%; height: 100%;
+                    edited(d) => { root.dial-edited(ei, d); } held => { root.dial-held(ei); } }
+                if ei < 3 : Rectangle { y: parent.height - 1px; x: 12px; width: parent.width - 24px; height: 1px; background: root.f.edge.with-alpha(0.7); }
+            }
+        }
+
+        // ---- Sorter: the map LCD at its own aspect, and the sixteen drawers (the app's bins) as a rubber pad bank ----
+        if root.v == 1 : SmLcd {
+            x: 0px; y: root.top - 8px; width: min(parent.width - 300px, (root.bottom - root.top + 8px - 6px - 52px) * root.s.picture-width / root.s.picture-height + 6px + 18px); height: root.bottom - root.top + 8px; f: root.f; s: root.s; show-title: false;
+            surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        }
+        for c[i] in root.s.pads : SmPad {
+            visible: root.v == 1; f: root.f; c: c; n: i + 1;
+            x: parent.width - 282px + mod(i, 4) * 72px; y: root.top - 8px + 20px + floor(i / 4) * 66px; width: 66px; height: 60px;
+        }
+        Text { visible: root.v == 1; x: parent.width - 282px; y: root.top - 8px; width: 282px; height: 18px; text: "DRAWERS"; color: root.f.dim; font-family: root.f.label-font; font-size: 13px; font-weight: 700; letter-spacing: 3px; }
+
+        // ---- Sample Hunter: the take LCD, a 16 pad strip, and a 2 x 2 encoder block ----
+        if root.v == 2 : SmLcd {
+            x: 0px; y: root.top - 8px; width: 470px; height: root.bottom - root.top - 44px; f: root.f; s: root.s; show-title: false;
+            surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+        }
+        if root.v == 2 : HorizontalLayout {
+            x: 0px; y: root.bottom - 42px; width: 470px; height: 42px; spacing: 4px;
+            for c[i] in root.s.pads : SmPad { f: root.f; c: c; n: i + 1; height: 40px; horizontal-stretch: 1; }
+        }
+        if root.v == 2 : Rectangle {
+            x: 486px; y: root.top - 8px; width: parent.width - 486px; height: root.bottom - root.top + 8px; border-radius: 8px;
+            background: root.f.panel; border-width: 1px; border-color: root.f.edge;
+            for ei in 4 : Rectangle {
+                x: 4px + mod(ei, 2) * (parent.width - 8px) / 2; y: 4px + floor(ei / 2) * (parent.height - 8px) / 2; width: (parent.width - 8px) / 2; height: (parent.height - 8px) / 2;
+                SmEncoder { f: root.f; s: root.s; phase: root.phase; i: ei; size: 62px; width: 100%; height: 100%;
+                    edited(d) => { root.dial-edited(ei, d); } held => { root.dial-held(ei); } }
+            }
+        }
+
+        FlavourHintRow { y: parent.height - 28px; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+            menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
     }
 }

@@ -1,0 +1,135 @@
+// PRO TOOL, Rove screens: Arp, CV Tools, O&C. Dark graphite, hairlines, colour as identity (each app owns one signature hue
+// that runs through its tag, its dial arcs, its bars), squared Rajdhani caps and tabular mono numbers.
+//   Arp       pattern lanes: the pattern screen across the full width, a row of four parameter cells under it.
+//   CV Tools  a row of eight lane chips (each lane its own colour, the live one lit), the lane picture, stacked cells.
+//   O&C       a black OLED module: matte bezel with screws round the app's own screen, four CV tiles (A B C D).
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { FlavourDial } from "flavour_dials.slint";
+import { FlavourPicture, FlavourLevel, FlavourHintRow } from "flavour_kit.slint";
+
+component PtCell inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    in property <int> i;
+    in property <color> hue;
+    in property <bool> tile: false;
+    callback edited(int);
+    callback held();
+    property <bool> lit: root.i < root.s.dial-focus.length && root.s.dial-focus[root.i] == 2;
+    property <float> norm: root.i < root.s.dial-norms.length ? root.s.dial-norms[root.i] : 0;
+    background: root.lit ? root.hue.with-alpha(0.14) : root.f.panel;
+    border-radius: root.f.radius; border-width: 1px; border-color: root.lit ? root.hue : root.f.edge;
+    Rectangle { x: 0px; y: 0px; width: 3px; height: parent.height; background: root.hue; border-radius: 1px; }
+    if !root.tile : HorizontalLayout {
+        padding-left: 12px; padding-right: 10px; spacing: 10px;
+        Rectangle { width: 48px;
+            FlavourDial { y: (parent.height - 46px) / 2; size: 46px; style: root.f.dial; surface: root.f.panel; norm: root.norm; lit: root.lit;
+                ink: root.f.ink; dim: root.f.dim; accent: root.hue; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+                mod-depth: root.i < root.s.dial-mod.length ? root.s.dial-mod[root.i] : 0; mod-now: root.i < root.s.dial-mod-now.length ? root.s.dial-mod-now[root.i] : 0;
+                edited(d) => { root.edited(d); } held => { root.held(); } }
+        }
+        VerticalLayout { alignment: center; spacing: 2px;
+            Text { height: 15px; text: root.i < root.s.dial-labels.length ? root.s.dial-labels[root.i] : ""; color: root.f.dim; font-family: root.f.label-font; font-size: 14px; font-weight: 700; letter-spacing: 1.6px; overflow: elide; }
+            Text { height: 22px; text: root.i < root.s.dial-values.length ? root.s.dial-values[root.i] : ""; color: root.lit ? root.hue : root.f.ink; font-family: root.f.mono-font; font-size: 18px; font-weight: 500; overflow: elide; vertical-alignment: center; }
+            Rectangle { height: 3px; background: root.f.ink.with-alpha(0.12); Rectangle { width: parent.width * max(0, min(1, root.norm)); background: root.hue; } }
+        }
+    }
+    if root.tile : VerticalLayout {
+        padding: 8px; padding-left: 14px; spacing: 2px; alignment: center;
+        HorizontalLayout { height: 20px; spacing: 6px;
+            Rectangle { width: 20px; height: 20px; border-radius: 3px; background: root.hue; Text { text: ["A", "B", "C", "D"][min(3, root.i)]; color: root.f.bg; font-family: root.f.label-font; font-weight: 700; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; } }
+            Text { text: root.i < root.s.dial-labels.length ? root.s.dial-labels[root.i] : ""; color: root.f.dim; font-family: root.f.label-font; font-size: 14px; font-weight: 700; letter-spacing: 1.4px; vertical-alignment: center; overflow: elide; }
+        }
+        Text { height: 30px; text: root.i < root.s.dial-values.length ? root.s.dial-values[root.i] : ""; color: root.lit ? root.hue : root.f.ink; font-family: root.f.mono-font; font-size: 24px; vertical-alignment: center; overflow: elide; }
+        Rectangle { height: 46px;
+            FlavourDial { x: 0px; size: 44px; style: root.f.dial; surface: root.f.panel; norm: root.norm; lit: root.lit;
+                ink: root.f.ink; dim: root.f.dim; accent: root.hue; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+                mod-depth: root.i < root.s.dial-mod.length ? root.s.dial-mod[root.i] : 0; mod-now: root.i < root.s.dial-mod-now.length ? root.s.dial-mod-now[root.i] : 0;
+                edited(d) => { root.edited(d); } held => { root.held(); } }
+            Rectangle { x: 56px; y: 20px; width: parent.width - 56px - 6px; height: 4px; background: root.f.ink.with-alpha(0.12); Rectangle { width: parent.width * max(0, min(1, root.norm)); background: root.hue; } }
+        }
+    }
+}
+
+export component ProRoveBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    // 1 Arp, 2 CV Tools, 3 O&C
+    property <int> v: root.s.kicker == "ARPEGGIATOR" ? 1 : root.s.kicker == "CV SOURCE" ? 2 : 3;
+    property <length> mh: root.height - 12px - 40px - 28px - 10px;
+
+    FlavourBackdrop { f: root.f; width: 100%; height: 100%; }
+    Rectangle {
+        x: 16px; y: 6px; width: root.width - 32px; height: root.height - 12px;
+
+        // ---- header: signature tag, caps legend, title, level ----
+        Rectangle { x: 0px; y: 5px; width: 4px; height: 24px; background: root.f.accent; }
+        Text { x: 14px; y: 0px; width: 250px; height: 34px; text: root.s.kicker; color: root.f.accent; font-family: root.f.display-font; font-size: 17px; font-weight: 700; letter-spacing: 2.4px; vertical-alignment: center; overflow: elide; }
+        Text { x: 270px; y: 0px; width: parent.width - 270px - 214px; height: 34px; text: root.s.title; color: root.f.ink; font-family: root.f.display-font; font-size: 24px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+        HorizontalLayout {
+            x: parent.width - 204px; y: 9px; width: 204px; height: 16px; spacing: 8px;
+            FlavourLevel { f: root.f; width: 130px; height: 14px; level: root.s.level; ink: root.f.ink; off: root.f.ink.with-alpha(0.14); }
+            Text { text: root.s.level-text; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        }
+        Rectangle { y: 34px; height: 1px; width: 100%; background: root.f.edge; }
+
+        // ---- Arp: pattern lanes, full width, then four cells ----
+        if root.v == 1 : Rectangle {
+            x: 0px; y: 42px; width: parent.width; height: root.mh - 84px; border-radius: 4px; background: root.f.well; border-width: 1px; border-color: root.f.edge; clip: true;
+            FlavourPicture { width: 100%; height: 100%; f: root.f; s: root.s; background: #00000000; border-width: 0px; border-radius: 0px; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+        }
+        if root.v == 1 : HorizontalLayout {
+            x: 0px; y: 42px + root.mh - 76px; width: parent.width; height: 76px; spacing: 8px;
+            for ci in 4 : PtCell { f: root.f; s: root.s; phase: root.phase; i: ci; hue: root.f.accent; edited(d) => { root.dial-edited(ci, d); } held => { root.dial-held(ci); } }
+        }
+
+        // ---- CV Tools: lane chips, the lane picture, stacked cells ----
+        if root.v == 2 : HorizontalLayout {
+            x: 0px; y: 42px; width: parent.width; height: 28px; spacing: 6px;
+            for c[li] in root.s.leds : Rectangle { horizontal-stretch: 1; border-radius: 4px; background: li == root.s.led-active ? c : c.with-alpha(0.16); border-width: 1px; border-color: c;
+                Text { text: "L" + (li + 1); color: li == root.s.led-active ? root.f.bg : root.f.ink; font-family: root.f.label-font; font-weight: 700; font-size: 14px; letter-spacing: 1px; horizontal-alignment: center; vertical-alignment: center; } }
+        }
+        if root.v == 2 : Rectangle {
+            x: 0px; y: 78px; width: 470px; height: root.mh - 36px; border-radius: 4px; background: root.f.well; border-width: 1px; border-color: root.f.edge; clip: true;
+            for g in 9 : Rectangle { x: g * (parent.width - 1px) / 8; width: 1px; height: 100%; background: root.f.ink.with-alpha(0.06); }
+            for g in 5 : Rectangle { y: g * (parent.height - 1px) / 4; height: 1px; width: 100%; background: root.f.ink.with-alpha(0.06); }
+            FlavourPicture { width: 100%; height: 100%; f: root.f; s: root.s; background: #00000000; border-width: 0px; border-radius: 0px; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+            Text { x: 10px; y: 6px; text: root.s.tag-left; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; }
+            Text { x: parent.width - self.width - 10px; y: 6px; text: root.s.tag-right; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; }
+        }
+        for ci in 4 : PtCell {
+            visible: root.v == 2;
+            x: 486px; y: 78px + ci * (root.mh - 36px + 6px) / 4; width: parent.width - 486px; height: (root.mh - 36px + 6px) / 4 - 6px;
+            f: root.f; s: root.s; phase: root.phase; i: ci; hue: root.f.accent; edited(d) => { root.dial-edited(ci, d); } held => { root.dial-held(ci); }
+        }
+
+        // ---- O&C: the OLED module ----
+        if root.v == 3 : Rectangle {
+            x: 0px; y: 42px; width: 470px; height: root.mh; border-radius: 10px; background: #0a0a0c; border-width: 2px; border-color: #26262c;
+            Rectangle { x: 6px; y: 6px; width: 9px; height: 9px; border-radius: 4.5px; background: #3a3a42; }
+            Rectangle { x: parent.width - 15px; y: 6px; width: 9px; height: 9px; border-radius: 4.5px; background: #3a3a42; }
+            Rectangle { x: 6px; y: parent.height - 15px; width: 9px; height: 9px; border-radius: 4.5px; background: #3a3a42; }
+            Rectangle { x: parent.width - 15px; y: parent.height - 15px; width: 9px; height: 9px; border-radius: 4.5px; background: #3a3a42; }
+            Rectangle { x: 20px; y: 14px; width: parent.width - 40px; height: parent.height - 28px; border-radius: 3px; background: root.f.well; border-width: 1px; border-color: #000000; clip: true;
+                FlavourPicture { width: 100%; height: 100%; f: root.f; s: root.s; background: #00000000; border-width: 0px; border-radius: 0px; surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+            }
+        }
+        for ci in 4 : PtCell {
+            visible: root.v == 3; tile: true;
+            x: 486px + mod(ci, 2) * ((parent.width - 486px) / 2 + 3px); y: 42px + floor(ci / 2) * (root.mh / 2 + 3px); width: (parent.width - 486px) / 2 - 3px; height: root.mh / 2 - 3px;
+            f: root.f; s: root.s; phase: root.phase; i: ci; hue: root.f.accent; edited(d) => { root.dial-edited(ci, d); } held => { root.dial-held(ci); }
+        }
+
+        FlavourHintRow { y: parent.height - 28px; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+            menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    }
+}
