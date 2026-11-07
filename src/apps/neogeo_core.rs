@@ -1219,6 +1219,8 @@ pub struct NeoGeoMachine {
     /// turned into Z80 ones (3 to 1).
     ym_clocks: i32,
     z80_thirds: i32,
+    /// Z80 clocks owed by the 68000 time that has passed and not yet run (negative = the Z80 is ahead by that much).
+    z80_owed: i32,
     /// Frames run (the boot is over once the BIOS hands over to the cartridge).
     pub frames: u64,
     booted: bool,
@@ -1300,7 +1302,7 @@ impl NeoGeoMachine {
         let sound_cpu = Z80::new();
         let sound_bus = SoundBus::new(m1_rom, v_rom, sound_latch);
 
-        Self { cpu, bus, sound_cpu, sound_bus, audio: Vec::new(), ym_clocks: 0, z80_thirds: 0, frames: 0, booted: false }
+        Self { cpu, bus, sound_cpu, sound_bus, audio: Vec::new(), ym_clocks: 0, z80_thirds: 0, z80_owed: 0, frames: 0, booted: false }
     }
 
     /// Steps the main CPU once. Returns `false` on a halt/fault
@@ -1391,6 +1393,7 @@ impl NeoGeoMachine {
         self.bus.pal_bank = (st.video[0] & 1) as usize;
         self.bus.fix_cart = st.video[1] != 0;
         self.audio.clear();
+        self.z80_owed = 0;
         self.sound_bus.sound_latch.command.set(st.latch[0]);
         self.sound_bus.sound_latch.reply.set(st.latch[1]);
         self.sound_bus.sound_latch.nmi_pending.set(st.latch[2] != 0);
@@ -1420,9 +1423,12 @@ impl NeoGeoMachine {
                 self.booted = true;
             }
             self.z80_thirds += used;
-            let mut z80_owed = self.z80_thirds / 3;
+            // The Z80's debt is carried from one 68000 instruction to the next: a 68000 instruction owes it only a
+            // cycle or three, a Z80 instruction takes 4 to 23, and throwing the remainder away (as this once did) ran
+            // the sound CPU, and with it the YM2610, about 3.6 times too fast.
+            self.z80_owed += self.z80_thirds / 3;
             self.z80_thirds %= 3;
-            while z80_owed > 0 {
+            while self.z80_owed > 0 {
                 if self.sound_bus.sound_latch.nmi_pending.replace(false) {
                     self.sound_cpu.pulse_nmi();
                 }
@@ -1432,7 +1438,7 @@ impl NeoGeoMachine {
                     self.sound_cpu.clr_irq();
                 }
                 let z = (self.sound_cpu.step(&mut self.sound_bus) as i32).max(1);
-                z80_owed -= z;
+                self.z80_owed -= z;
                 self.ym_clocks += z;
                 while self.ym_clocks >= 72 {
                     self.ym_clocks -= 72;
@@ -1640,7 +1646,12 @@ impl Ym2610 {
             })),
             ..Default::default()
         };
-        let chip = ymfm_sys::ffi::create_chip_with_callbacks(ymfm_sys::ffi::ChipType::Ym2610, Self::CLOCK_HZ, Box::new(ymfm_sys::InterfaceCallbacks::new(handler)));
+        let mut chip = ymfm_sys::ffi::create_chip_with_callbacks(ymfm_sys::ffi::ChipType::Ym2610, Self::CLOCK_HZ, Box::new(ymfm_sys::InterfaceCallbacks::new(handler)));
+        // ymfm's default fidelity renders at clock / 16 = 500 kHz, and every `generate` call then advances the chip (and
+        // its timers) by only 16 clocks. This glue makes one sample per 72 Z80 clocks = 144 chip clocks, which is the
+        // YM2610's own FM rate (clock / 144 = 55.56 kHz): only that fidelity keeps the chip's time equal to the Z80's, so
+        // the sound driver's timers (tempo) and the FM phases run at the real speed, and `sample_rate()` tells the truth.
+        chip.pin_mut().set_fidelity(ymfm_sys::ffi::Fidelity::Min);
         Self { chip: std::cell::RefCell::new(chip), timers }
     }
 
@@ -2430,7 +2441,52 @@ mod tests {
             m.take_audio();
         }
         eprintln!("STATE round trip ok ({} bytes)", state.len());
+        // PORTAMAX_NEOGEO_WAV=<file>: the sound of a further 20 s of the game as a 16-bit stereo WAV (local, never committed).
+        if let Some(path) = std::env::var_os("PORTAMAX_NEOGEO_WAV") {
+            let rate = m.audio_sample_rate() as u32;
+            let mut pcm: Vec<i16> = Vec::new();
+            for f in 0..(59 * 20) {
+                m.bus.set_p1_input([false; 8], f / 5 % 40 == 0 && f < 900, f % 400 == 0 && f < 800);
+                assert!(m.run_frame());
+                pcm.extend(m.take_audio().iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16));
+            }
+            let mut wav = Vec::with_capacity(44 + pcm.len() * 2);
+            let data = (pcm.len() * 2) as u32;
+            wav.extend_from_slice(b"RIFF");
+            wav.extend_from_slice(&(36 + data).to_le_bytes());
+            wav.extend_from_slice(b"WAVEfmt ");
+            for v in [16u32, 0x0002_0001, rate, rate * 4, 0x0010_0004] { wav.extend_from_slice(&v.to_le_bytes()); }
+            wav.extend_from_slice(b"data");
+            wav.extend_from_slice(&data.to_le_bytes());
+            for v in &pcm { wav.extend_from_slice(&v.to_le_bytes()); }
+            std::fs::write(&path, wav).expect("write the wav");
+            let wpeak = pcm.iter().map(|v| v.unsigned_abs()).max().unwrap_or(0);
+            let rms = (pcm.iter().map(|v| (*v as f64).powi(2)).sum::<f64>() / pcm.len().max(1) as f64).sqrt();
+            eprintln!("WAV {} samples at {rate} Hz, peak {wpeak}/32767, rms {rms:.1}, written to {path:?}", pcm.len() / 2);
+        }
         eprintln!("SUMMARY frames {frames} distinct-hashes {} audio-peak {peak:.4} nonzero-samples {nonzero} emu {:.2} ms/frame (budget 16.9) wall {:.1}s", hashes.len(), emu.as_secs_f64() * 1000.0 / frames as f64, t0.elapsed().as_secs_f64());
+    }
+
+    /// The clock arithmetic: a frame is the 12 MHz 68000 for 202 753 cycles = 59.1856 Hz, and the chip makes one
+    /// sample per 72 Z80 clocks (4 MHz / 72 = 55.56 kHz), so a frame carries 55 555.6 / 59.1856 = 938.7 samples.
+    #[test]
+    fn a_frame_is_59_1856_hz_of_cycles_and_carries_the_matching_amount_of_sound() {
+        assert!((12_000_000.0 / FRAME_68K_CYCLES as f64 - 59.1856).abs() < 0.001);
+        let mut m = counting_machine();
+        let frames = 300;
+        let mut samples = 0usize;
+        let mut worst = 0usize;
+        for _ in 0..frames {
+            assert!(m.run_frame());
+            let n = m.take_audio().len() / 2;
+            worst = worst.max(n);
+            samples += n;
+        }
+        let per_frame = samples as f64 / frames as f64;
+        let want = m.audio_sample_rate() as f64 / (12_000_000.0 / FRAME_68K_CYCLES as f64);
+        assert!((per_frame - want).abs() < 1.5, "{per_frame} sound samples a frame, the clocks say {want}");
+        assert!(worst <= 940, "a frame made {worst} samples at once");
+        assert!((m.audio_sample_rate() - 55_555.0).abs() < 2.0);
     }
 
     /// A counting loop written for this test (not a game): D0 += 1, stored at $100000, forever.
