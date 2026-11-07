@@ -181,7 +181,7 @@ pub fn render(directory: &str) {
         println!("{name}: short D-pad taps move one row; MIDI encoder sensitivity preserved");
         }
         // A full-screen app (the Kids apps) has no menu column to tap.
-        if name != "Synth" && app.slint_rows().len() > 1 && !matches!(app.slint_extra(), app::SlintExtra::Screen(_) | app::SlintExtra::Rev2(_) | app::SlintExtra::Chop(_)) {
+        if name != "Synth" && app.slint_rows().len() > 1 && !matches!(app.slint_extra(), app::SlintExtra::Screen(_) | app::SlintExtra::Rev2(_) | app::SlintExtra::Chop(_) | app::SlintExtra::Sorter(_)) {
             let before = app.slint_selected();
             for (y, delta) in [(249.0, 1), (167.0, -1)] {
                 let position = slint::LogicalPosition::new(113.0, y);

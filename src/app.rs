@@ -842,6 +842,8 @@ pub enum SlintExtra {
     Screen(ScreenExtra),
     Rev2(Rev2Extra),
     Rove(RoveExtra),
+    /// Sorter's own panel (flavour_sampler_sorter.slint).
+    Sorter(crate::apps::sorter::SorterExtra),
 }
 
 /// `raw` squeezed or stretched to `n` points for the Rove graph.

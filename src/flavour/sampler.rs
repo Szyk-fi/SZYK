@@ -47,11 +47,12 @@ pub static CHOP: FlavourDef = FlavourDef {
     ..BASE
 };
 
-/// Sorter: slate cabinet, green LCD map, orange drawer tabs.
+/// Sorter: sampler family, glass finish. A blue-black well, cyan accent, amber for locks, hairline edges.
 pub static SORTER: FlavourDef = FlavourDef {
-    bg: 0x101514, ink: 0xEAF3EE, dim: 0x9DB3AA, panel: 0x1B2321, panel_hi: 0x26312E, panel_ink: 0xEAF3EE, panel_dim: 0xA3B8AF,
-    edge: 0x3F4F4A, accent: 0xFF8A3D, accent2: 0x7CFF9E, signal: 0x7CFF9E, well: 0x08140E, trace: 0x7CFF9E, material: 0x26312E, chrome: 0x0A0F0E,
-    backdrop: 3, dial: 5, header: 2, meter: 1, scope: 2, button: 1, anim: 0, radius: 5, bevel: 2,
+    bg: 0x070B12, ink: 0xEAF2FA, dim: 0x9DB0C4, panel: 0x101826, panel_hi: 0x1A2638, panel_ink: 0xEAF2FA, panel_dim: 0xA6B8CC,
+    edge: 0x2C3C52, accent: 0x5CE1E6, accent2: 0xFFB84D, signal: 0x5CE1E6, well: 0x04070D, trace: 0x7CE7FF, material: 0x1A2638, chrome: 0x060910,
+    backdrop: 7, dial: 5, header: 1, meter: 1, scope: 2, button: 1, anim: 0, radius: 10, bevel: 2,
+    display_font: "Barlow Condensed", label_font: "Barlow Condensed", mono_font: "IBM Plex Mono",
     ..BASE
 };
 

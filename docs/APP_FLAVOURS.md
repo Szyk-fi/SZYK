@@ -259,7 +259,7 @@ below (the pads are real). Dials: stepped / fader. Scope: graticule.
 |---|---|---|
 | chop | Chop | DONE (flavour_sampler_chop.slint). Cobalt LCD waveform with numbered slice flags and amber playheads, raised Rajdhani button, 4x4 rubber pads with row-coloured LED strips |
 | slicer | Slicer | DONE (flavour_sampler_seq.slint). Cut-lines: orange slice items on a raised rubber pad board |
-| sorter | Sorter | DONE. A map LCD at the picture's aspect over a bank of 16 labelled drawer pads |
+| sorter | Sorter | DONE (redone 2026-11-07). Sampler family, glass finish (blue-black well, cyan accent, amber locks, backdrop 7 not drawn by the panel). Own panel `FlavourSorterPanel` (`flavour_sampler_sorter.slint`, kind 51, full-bleed 800x432, data `SorterExtra` from `src/apps/sorter/view.rs`): MAP (island halos, labelled clusters, dots sized by level, minimap, cursor with neighbour lines), LIST (waveform thumbnails, 5 sorts), KIT (16 pad grid, lock/swap/take/export), preview card, kind chips, hint row, menu sheet, empty and listening states |
 | samples | Samples | DONE (flavour_pro_tool_list.slint). Library as file and folder cards on the flavoured list |
 | sample_hunter | Sample Hunter | DONE. LCD, a 16-pad strip and a 2x2 encoder block (the Rove menu view keeps the generic list with the palette) |
 | soundfont | SoundFont | DONE. LCD over a strata card of four inline encoders, stone strata backdrop |

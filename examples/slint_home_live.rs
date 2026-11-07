@@ -270,6 +270,8 @@ slint::slint! {
     import { CrtNornsPanel, CrtGridPanel } from "slint_common/flavour_retro_crt_panels.slint";
     import { ChopPanel } from "slint_common/chop_panel.slint";
     import { FlavourChopPanel } from "slint_common/flavour_sampler_chop.slint";
+    import { FlavourSorterPanel, SorterState, SorterChip, SorterMark, SorterCard, SorterPad, SorterRow, SorterCell } from "slint_common/flavour_sampler_sorter.slint";
+    export { SorterState, SorterChip, SorterMark, SorterCard, SorterPad, SorterRow, SorterCell }
     import { FlavourListPanel } from "slint_common/flavour_pro_tool_list.slint";
     import { FlavourSeqPanel } from "slint_common/flavour_sampler_seq.slint";
     import { FlavourSettingsPanel, FlavourControllerPanel, FlavourCvOutPanel } from "slint_common/flavour_pro_tool_panels.slint";
@@ -350,7 +352,7 @@ slint::slint! {
         // Retro's full-screen game view -- see `DeviceFrame.hide-chrome`'s
         // own doc comment.
         boot-screen: root.splash-active;
-        hide-chrome: root.splash-active || (!root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45)));
+        hide-chrome: root.splash-active || (!root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45 || root.active-kind == 51)));
         in-out property <color> live-accent: #FFA21F;
         in-out property <color> live-bg: #000000;
         // The active app's own text-ink color (white by default,
@@ -965,6 +967,7 @@ slint::slint! {
         in property <bool> ch-beat;in property <float> ch-bpm;in property <string> ch-beat-pattern;
         in property <bool> ch-armed;in property <bool> ch-recording;in property <bool> ch-looping;in property <float> ch-loop-head;
         in property <[string]> ch-rows;in property <[string]> ch-values;in property <int> ch-selected;
+        in-out property <SorterState> srt;
         callback library-search(string);
         callback screen-touched(float, float);
         callback parameter-touched(int, int);
@@ -1352,7 +1355,7 @@ slint::slint! {
             // Retro's full-screen game view needs the video edge to
             // edge, not just chrome-free -- see `hide-chrome`'s doc
             // comment for the rest of this same fullscreen path.
-            property <bool> retro-fullscreen: !root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45));
+            property <bool> retro-fullscreen: !root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45 || root.active-kind == 51));
             // A flavoured Rove screen or Mixer draws its own full-bleed surface (see docs/APP_FLAVOURS.md).
             property <bool> flavour-mine: !root.on-home && root.active-kind == 0 && (root.tape-list || root.crt-list);
             property <bool> flavour-body: !root.on-home && root.flavour.on && ((root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown)) || root.active-kind == 22 || (root.active-kind == 0 && root.flavour-list));
@@ -1405,7 +1408,7 @@ slint::slint! {
             }
             // Anemone keeps its dedicated orbital layout; all other apps use
             // the shared parameter rail with their own ink, paper, and accent.
-            if !root.on-home && !(root.active-kind == 0 && root.flavour-list) && root.active-kind != 47 && root.active-kind != 22 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && root.active-kind != 48 && root.active-kind != 49 && root.active-kind != 50 && !root.pc-active && !(root.active-kind == 0 && (root.tape-list || root.crt-list)) && !root.crt-narrow : ParamListColumn {
+            if !root.on-home && !(root.active-kind == 0 && root.flavour-list) && root.active-kind != 47 && root.active-kind != 22 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && root.active-kind != 51 && root.active-kind != 48 && root.active-kind != 49 && root.active-kind != 50 && !root.pc-active && !(root.active-kind == 0 && (root.tape-list || root.crt-list)) && !root.crt-narrow : ParamListColumn {
                 width: root.active-kind == 0 ? parent.width - 36px : max(278px, (root.display-width - 56px) * 0.48);
                 wide: root.active-kind == 0;
                 row-names: root.row-names;
@@ -1444,7 +1447,7 @@ slint::slint! {
                 page-picked(n) => { root.menu-page-picked(n); }
             }
 
-            if !root.on-home && root.pc-active && root.active-kind != 47 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 : PlayColumn {
+            if !root.on-home && root.pc-active && root.active-kind != 47 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 51 : PlayColumn {
                 width: max(278px, (root.display-width - 56px) * 0.48);
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 layer: root.pc-layer;
@@ -4056,6 +4059,12 @@ slint::slint! {
                 beat:root.ch-beat;bpm:root.ch-bpm;beat-pattern:root.ch-beat-pattern;
                 armed:root.ch-armed;recording:root.ch-recording;looping:root.ch-looping;loop-head:root.ch-loop-head;
                 rows:root.ch-rows;values:root.ch-values;selected:root.ch-selected;
+                action(x,y)=>{root.screen-touched(x,y);}
+            }
+
+            if !root.on-home && root.active-kind == 51 && root.flavour.on : FlavourSorterPanel {
+                f: root.flavour;
+                s: root.srt;
                 action(x,y)=>{root.screen-touched(x,y);}
             }
 
@@ -8199,6 +8208,10 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     if !model_matches(&ui.get_ch_rows(),&rows){set_model!(ui, get_ch_rows, set_ch_rows, rows);}
                     ui.set_ch_values(strings(ch.values));ui.set_ch_selected(ch.selected as i32);
                 }
+                app::SlintExtra::Sorter(sx) => {
+                    ui.set_active_kind(51);
+                    ui.set_srt(sorter_state(&ui, sx));
+                }
                 app::SlintExtra::None => ui.set_active_kind(0),
                 app::SlintExtra::Rove(r) => {
                     ui.set_active_kind(47);
@@ -8265,6 +8278,55 @@ mod display_preview;
 mod key_target_preview;
 #[path = "slint_common/bebot_preview.rs"]
 mod bebot_preview;
+/// Sorter's panel data as Slint structs. The map picture is only rebuilt when Rust painted a new one.
+fn sorter_state(ui: &LiveHomeScreen, x: crate::apps::sorter::SorterExtra) -> SorterState {
+    use slint::{ModelRc, SharedString, VecModel};
+    static MAP_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
+    let col = |c: u32| slint::Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8);
+    let strs = |v: Vec<String>| -> ModelRc<SharedString> { Rc::new(VecModel::from(v.into_iter().map(SharedString::from).collect::<Vec<_>>())).into() };
+    let mark = |m: &crate::apps::sorter::Mark| SorterMark { x: m.x, y: m.y, color: col(m.rgb), text: m.text.clone().into(), n: m.n, shown: m.shown };
+    let map = match &x.map {
+        Some(px) if x.map_size.0 > 0 && px.len() >= (x.map_size.0 * x.map_size.1 * 4) as usize
+            && MAP_GEN.swap(x.map_gen, std::sync::atomic::Ordering::Relaxed) != x.map_gen => {
+            let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(x.map_size.0, x.map_size.1);
+            buf.make_mut_bytes().copy_from_slice(&px[..(x.map_size.0 * x.map_size.1 * 4) as usize]);
+            slint::Image::from_rgba8(buf)
+        }
+        _ => ui.get_srt().map,
+    };
+    let c = &x.card;
+    SorterState {
+        view: x.view, menu: x.menu, state: x.state, busy: x.busy, progress: x.progress, count: x.count,
+        status: x.status.into(), status2: x.status2.into(), folder: x.folder.into(), engine: x.engine.into(), message: x.message.into(),
+        hint_keys: strs(x.hint_keys), hint_texts: strs(x.hint_texts),
+        map, zoom_text: x.zoom_text.into(), zoomed: x.zoomed, cursor: mark(&x.cursor),
+        marks: Rc::new(VecModel::from(x.marks.iter().map(mark).collect::<Vec<_>>())).into(),
+        names: Rc::new(VecModel::from(x.names.iter().map(mark).collect::<Vec<_>>())).into(),
+        lines: x.lines.into(),
+        chip_focus: x.chip_focus,
+        chips: Rc::new(VecModel::from(x.chips.iter().map(|k| SorterChip { id: k.id, name: k.name.clone().into(), count: k.count, color: col(k.rgb), on: k.on, all: k.all }).collect::<Vec<_>>())).into(),
+        card: SorterCard {
+            has: c.has, name: c.name.clone().into(), folder: c.folder.clone().into(), kind: c.kind.clone().into(), color: col(c.rgb),
+            unsure: c.unsure, is_loop: c.is_loop, wave: c.wave.clone().into(), head: c.head, playing: c.playing,
+            labels: strs(c.labels.clone()), values: strs(c.values.clone()), level: c.level,
+        },
+        pads: Rc::new(VecModel::from(x.pads.iter().map(|p| SorterPad { n: p.n, color: col(p.rgb), on: p.on, label: p.label.clone().into(), playing: p.playing }).collect::<Vec<_>>())).into(),
+        sort: x.sort, sorts: strs(x.sorts),
+        rows: Rc::new(VecModel::from(x.rows.iter().map(|r| SorterRow {
+            index: r.index, name: r.name.clone().into(), folder: r.folder.clone().into(), kind: r.kind.clone().into(), color: col(r.rgb),
+            secs: r.secs.clone().into(), info: r.info.clone().into(), thumb: r.thumb.clone().into(), level: r.level,
+            selected: r.selected, is_loop: r.is_loop, unsure: r.unsure,
+        }).collect::<Vec<_>>())).into(),
+        row_first: x.row_first, row_total: x.row_total,
+        cells: Rc::new(VecModel::from(x.cells.iter().map(|k| SorterCell {
+            n: k.n, kind: k.kind.clone().into(), color: col(k.rgb), name: k.name.clone().into(), secs: k.secs.clone().into(),
+            info: k.info.clone().into(), thumb: k.thumb.clone().into(), filled: k.filled, locked: k.locked, selected: k.selected, playing: k.playing,
+        }).collect::<Vec<_>>())).into(),
+        kit_sel: x.kit_sel, kit_seed: x.kit_seed.into(), kit_take: x.kit_take, kit_filled: x.kit_filled, kit_locked: x.kit_locked,
+        menu_rows: strs(x.menu_rows), menu_values: strs(x.menu_values), menu_sel: x.menu_sel,
+    }
+}
+
 #[path = "slint_common/chop_preview.rs"]
 mod chop_preview;
 #[path = "slint_common/map_stress.rs"]
