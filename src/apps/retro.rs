@@ -430,6 +430,9 @@ fn scan_dir(dir: &Path, extensions: &[&str], out: &mut Vec<RomEntry>) {
     }
 }
 
+#[path = "retro_zip.rs"]
+mod retro_zip;
+
 /// Finds every registered `phosphor_machines` driver that has a
 /// matching ROM directory under `dir` -- a MAME-format romset (e.g.
 /// `pacman.zip`) extracted into a folder of the same name (see
@@ -468,6 +471,14 @@ fn scan_neogeo_roms(dir: &Path) -> Vec<RomEntry> {
     let mut out = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
+        // A cartridge can also be one `.zip` holding the same files (unpacked on load, see `retro_zip`).
+        if path.is_file() && path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
+            if retro_zip::has_suffix(&path, "p1.rom") {
+                let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("?").to_string();
+                out.push(RomEntry::new(name, path, None));
+            }
+            continue;
+        }
         if !path.is_dir() {
             continue;
         }
@@ -492,6 +503,7 @@ fn scan_neogeo_roms(dir: &Path) -> Vec<RomEntry> {
 /// `NeoGeoMachine::new` and `neogeo_core`'s decode functions already
 /// treat an empty ROM as "no data for this yet" rather than panicking.
 pub(crate) fn load_neogeo_cartridge(dir: &Path) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<Vec<u8>>, Vec<u8>) {
+    let dir = &retro_zip::cartridge_dir(dir);
     let find = |suffix: &str| -> Vec<u8> {
         std::fs::read_dir(dir)
             .into_iter()
