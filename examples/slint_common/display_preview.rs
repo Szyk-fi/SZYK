@@ -70,6 +70,8 @@ pub fn render(directory: &str) {
         }
         let (registry, _) = instrument_preview::isolated_registry();
         let (_, mut app) = registry.build(std::slice::from_ref(manifest)).pop().unwrap();
+        // PORTAMAX_RENDER_ROM=<file> (local renders only, never committed): Retro opens that ROM before it is drawn.
+        if manifest.id == "retro" { if let Ok(rom) = std::env::var("PORTAMAX_RENDER_ROM") { apps::retro::request_rom(std::path::Path::new(&rom)); } }
         // Device enumeration is outside this offline layout audit.
         if manifest.id != "settings" && manifest.id != "controller" { app.on_enter(); }
         let mut processor = app.audio_processor();
@@ -80,6 +82,9 @@ pub fn render(directory: &str) {
             assert!(samples.iter().all(|x| x.is_finite()), "{}: non-finite startup audio", manifest.id);
         }
         app.tick(&Input::default());
+        if manifest.id == "retro" && std::env::var("PORTAMAX_RENDER_ROM").is_ok() {
+            for _ in 0..240 { app.tick(&Input::default()); std::thread::sleep(std::time::Duration::from_millis(16)); }
+        }
         // PORTAMAX_RENDER_FIRMWARE=1 walks the menu to the `Firmware` row and steps it once, so the stills show the second firmware.
         if std::env::var("PORTAMAX_RENDER_FIRMWARE").as_deref() == Ok("1") {
             app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
@@ -1710,7 +1715,7 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     tap(40.0, 318.0);
     assert_eq!(app.borrow().studio().p.tracks[0].arr.len(), 1, "PLACE CLIP puts the session clip on the arrangement");
     run(2, &mut proc); refresh(ui);
-    let lane_x = |beat: f32| 60.0 + beat * 14.0;
+    let lane_x = |beat: f32| 104.0 + beat * 14.0;
     let (a, b) = px(lane_x(2.0), 94.0); mv(a, b); down(a, b);
     for k in 1..=10 {
         let (a, b) = px(lane_x(2.0 + k as f32 * 0.8), 94.0);
