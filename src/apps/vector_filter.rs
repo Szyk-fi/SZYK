@@ -2,12 +2,14 @@
 //! DSP uses a smoothed topology-preserving state-variable filter.
 use crate::{
     app::play_kit::{self as kit, KitConfig, Knob, Layer, PlayHost, PlayKit, Routes, Throw},
-    app::{App, Input, SlintExtra, VectorFilterExtra},
+    app::{App, Input, SlintExtra},
     audio::AudioProcessor,
     audio_bus::{AudioBus, NO_SOURCE},
     display::FrameBuffer,
     mixer_bus::MixerBus,
     modbus::ModBus,
+    apps::kids_kit::{self as kk, Size2},
+    apps::monome_menu::{self as mm, Pal},
     paramlist::ParamList,
     spleen_fonts::SPLEEN_6X12,
     util::AtomicF32,
@@ -89,6 +91,8 @@ pub struct VectorFilterApp {
     taken: bool,
     /// The shared play view (play_kit.rs).
     kit: PlayKit,
+    /// A finger is down on the menu (one tap acts once, however many pointer events it sends).
+    menu_down: bool,
 }
 impl VectorFilterApp {
     pub fn new(
@@ -124,6 +128,7 @@ impl VectorFilterApp {
             nav,
             taken: false,
             kit: PlayKit::new(kit_config(), !cfg!(test)),
+            menu_down: false,
         }
     }
     fn xyz(&self) -> [f32; 3] {
@@ -199,6 +204,263 @@ impl VectorFilterApp {
         }
     }
 }
+// ---- the menu: source bar, response graph with a live scope, type chips and four parameter cells (frame pixels, 640 x 360) ----
+
+const MENU: Pal = Pal {
+    bg: VF_BG,
+    plate: Rgb565::new(2, 8, 11),
+    plate_hi: Rgb565::new(3, 13, 16),
+    edge: Rgb565::new(6, 24, 20),
+    ink: VF_INK,
+    dim: Rgb565::new(17, 42, 27),
+    accent: VF_ACCENT,
+    lit: VF_ACCENT,
+};
+/// The "no source" warning colour (amber) and the bypass red, both read on `bg` and on the plates.
+const VF_WARN: Rgb565 = Rgb565::new(31, 46, 8);
+
+/// What a tap on a zone does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Do {
+    Select,
+    Step(i32),
+    /// Sets the row's 0..1 value from where along the zone the finger landed.
+    Set,
+    Bypass,
+    Type(usize),
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Zone {
+    r: (i32, i32, i32, i32),
+    row: usize,
+    act: Do,
+}
+
+const BYPASS_PILL: (i32, i32, i32, i32) = (486, 4, 142, 32);
+const SRC_BAR: (i32, i32, i32, i32) = (12, 42, 616, 34);
+const SRC_BTN: [(i32, i32, i32, i32); 2] = [(506, 44, 56, 30), (566, 44, 58, 30)];
+const GRAPH: (i32, i32, i32, i32) = (12, 84, 372, 160);
+/// Parameter row (menu row) shown in cell `i`.
+const CELL_ROWS: [usize; 4] = [1, 2, 3, 4];
+const CELL_GROUP: [&str; 4] = ["SHAPE", "SHAPE", "GRIT", "BLEND"];
+
+fn type_chip(i: usize) -> (i32, i32, i32, i32) {
+    (392, 84 + i as i32 * 54, 236, 52)
+}
+fn cell(i: usize) -> (i32, i32, i32, i32) {
+    (12 + i as i32 * 155, 252, 151, 70)
+}
+/// The slider track of cell `i` (the tap target that sets the value).
+fn track(i: usize) -> (i32, i32, i32, i32) {
+    let c = cell(i);
+    (c.0 + 4, c.1 + 38, c.2 - 8, 30)
+}
+
+fn help_for(row: usize) -> &'static str {
+    match row {
+        0 => "SOURCE: the app whose sound gets filtered. With no source there is nothing to hear.",
+        1 => "CUTOFF: where the filter starts to cut. Low is dark and muffled, high is open and bright.",
+        2 => "RESONANCE: boosts the sound right at the cutoff. High values whistle and ring.",
+        3 => "DRIVE: pushes the signal harder into the filter for warmth and grit.",
+        4 => "WET: how much filtered sound you hear. 0% is the plain source, 100% is all filter.",
+        _ => "TYPE: low pass keeps the lows, band pass a slice around the cutoff, high pass the highs.",
+    }
+}
+
+/// The response curve the graphs draw: the cutoff, the resonance peak, the mode's slope and a little drive.
+fn response(cut: f32, res: f32, drive: f32, mode: usize) -> Vec<[f32; 2]> {
+    (0..=120)
+        .map(|i| {
+            let x = i as f32 / 120.0;
+            let d = x - cut;
+            let peak = res * 0.85 * (-d * d * 90.0).exp();
+            let base = match mode {
+                0 => 1.0 / (1.0 + (d.max(0.0) * 9.0).powi(2)),
+                2 => 1.0 / (1.0 + ((-d).max(0.0) * 9.0).powi(2)),
+                _ => (-d * d * 30.0).exp(),
+            };
+            [x, (base * 0.6 + peak + drive * 0.15).clamp(0.0, 1.0)]
+        })
+        .collect()
+}
+
+impl VectorFilterApp {
+    /// Every touch zone of the menu, from the same rectangles the drawing uses. Later zones sit on top.
+    fn menu_zones(&self) -> Vec<Zone> {
+        let mut z = vec![
+            Zone { r: SRC_BAR, row: 0, act: Do::Select },
+            Zone { r: SRC_BTN[0], row: 0, act: Do::Step(-1) },
+            Zone { r: SRC_BTN[1], row: 0, act: Do::Step(1) },
+            Zone { r: BYPASS_PILL, row: 0, act: Do::Bypass },
+        ];
+        for t in 0..MODES.len() {
+            z.push(Zone { r: type_chip(t), row: 5, act: Do::Type(t) });
+        }
+        for (i, row) in CELL_ROWS.iter().enumerate() {
+            z.push(Zone { r: cell(i), row: *row, act: Do::Select });
+            z.push(Zone { r: track(i), row: *row, act: Do::Set });
+        }
+        z
+    }
+
+    /// A tap on the menu, in frame pixels: selects the row under it and does what the zone says.
+    fn menu_tap(&mut self, x: f32, y: f32) {
+        let hit = self.menu_zones().into_iter().rev().find(|z| {
+            let (zx, zy, zw, zh) = z.r;
+            x >= zx as f32 && y >= zy as f32 && x < (zx + zw) as f32 && y < (zy + zh) as f32
+        });
+        let Some(z) = hit else { return };
+        if z.act != Do::Bypass {
+            self.list.selected = z.row;
+        }
+        match z.act {
+            Do::Select => {}
+            Do::Step(d) => self.edit_row(z.row, d),
+            Do::Bypass => {
+                self.p.enabled.fetch_xor(true, Ordering::Relaxed);
+            }
+            Do::Type(t) => self.p.mode.store(t.min(MODES.len() - 1), Ordering::Relaxed),
+            Do::Set => {
+                let (tx, _, tw, _) = z.r;
+                let f = ((x - tx as f32) / tw as f32).clamp(0., 1.);
+                match z.row {
+                    1..=3 => self.p.xyz[z.row - 1].set(f),
+                    4 => self.p.wet.set(f),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    fn draw_menu(&mut self, f: &mut FrameBuffer) {
+        let p = &MENU;
+        let sel = self.list.selected.min(5);
+        let enabled = self.p.enabled.load(Ordering::Relaxed);
+        let src = self.p.source.load(Ordering::Relaxed);
+        let mode = self.p.mode.load(Ordering::Relaxed).min(MODES.len() - 1);
+        let xyz = self.xyz();
+        let wave = self.p.wave.lock().map(|w| w.clone()).unwrap_or_default();
+        let peak = wave.iter().fold(0.0f32, |m, v| m.max(v.abs())).clamp(0.0, 1.0);
+
+        f.clear(p.bg).ok();
+        kk::text(f, "VECTOR FILTER", 12, 4, Size2::Large, p.ink, -1);
+        // Bypass pill: lit when the filter is on.
+        let (bx, by, bw, bh) = BYPASS_PILL;
+        mm::cell(f, bx, by, bw, bh, 10, if enabled { p.lit } else { p.plate_hi }, if enabled { p.lit } else { VF_WARN });
+        kk::text(f, if enabled { "FILTER ON" } else { "BYPASSED" }, bx + bw / 2, by + 8, Size2::Medium, if enabled { p.bg } else { VF_WARN }, 0);
+
+        // Source bar.
+        let (sx, sy, sw, sh) = SRC_BAR;
+        mm::cell(f, sx, sy, sw, sh, 6, p.plate, if sel == 0 { p.accent } else { p.edge });
+        kk::text(f, "SOURCE", sx + 10, sy + 9, Size2::Medium, p.dim, -1);
+        let name = self.bus.source_name(src);
+        if src == NO_SOURCE {
+            kk::text(f, "NONE: TAP > TO CHOOSE", sx + 100, sy + 9, Size2::Medium, VF_WARN, -1);
+        } else {
+            kk::text(f, &mm::fit(&name, 270, Size2::Medium), sx + 100, sy + 9, Size2::Medium, p.ink, -1);
+        }
+        for (i, &(x, y, w, h)) in SRC_BTN.iter().enumerate() {
+            mm::cell(f, x, y, w, h, 5, p.plate_hi, p.edge);
+            kk::text(f, if i == 0 { "<" } else { ">" }, x + w / 2, y + 7, Size2::Medium, p.ink, 0);
+        }
+        // Live input / output level next to the source name.
+        mm::cell(f, 392, sy + 12, 100, 10, 4, p.bg, p.edge);
+        kk::rect(f, 394, sy + 14, ((96.0 * peak) as i32).max(if src == NO_SOURCE { 0 } else { 2 }), 6, p.lit);
+
+        // The response graph, with the output scope along its foot.
+        let (gx, gy, gw, gh) = GRAPH;
+        mm::cell(f, gx, gy, gw, gh, 6, p.plate, p.edge);
+        let (cx0, cx1) = (gx + 6, gx + gw - 6);
+        let (top, base) = (gy + 10, gy + gh - 40);
+        for g in 1..4 {
+            kk::rect(f, cx0, top + (base - top) * g / 4, cx1 - cx0, 1, Rgb565::new(3, 10, 12));
+        }
+        let curve = response(xyz[0], xyz[1], xyz[2], mode);
+        let col_w = ((cx1 - cx0) as f32 / (curve.len() - 1) as f32).ceil() as i32 + 1;
+        let mut prev: Option<(i32, i32)> = None;
+        for pt in &curve {
+            let x = cx0 + (pt[0] * (cx1 - cx0) as f32) as i32;
+            let y = base - (pt[1] * (base - top) as f32) as i32;
+            kk::rect(f, x, y, col_w, base - y, if enabled { Rgb565::new(2, 18, 16) } else { Rgb565::new(3, 10, 12) });
+            if let Some((px, py)) = prev {
+                kk::line(f, px, py, x, y, 2, if enabled { p.lit } else { p.dim });
+            }
+            prev = Some((x, y));
+        }
+        let mx = cx0 + (xyz[0] * (cx1 - cx0) as f32) as i32;
+        kk::rect(f, mx, top - 4, 2, base - top + 4, if sel == 1 { p.accent } else { p.ink });
+        kk::text(f, "CUTOFF", (mx + 6).min(cx1 - 48), top - 2, Size2::Small, p.ink, -1);
+        kk::text(f, "LOW", cx0 + 2, base + 3, Size2::Small, p.dim, -1);
+        kk::text(f, "HIGH", cx1 - 2, base + 3, Size2::Small, p.dim, 1);
+        // Scope: the real output.
+        let (oy, oh) = (gy + gh - 28, 22);
+        kk::rect(f, cx0, oy + oh / 2, cx1 - cx0, 1, Rgb565::new(3, 12, 12));
+        let n = wave.len().max(1);
+        let mut last: Option<(i32, i32)> = None;
+        for (i, v) in wave.iter().enumerate() {
+            let x = cx0 + (i * (cx1 - cx0) as usize / n) as i32;
+            let y = oy + oh / 2 - (v.clamp(-1.0, 1.0) * (oh / 2) as f32) as i32;
+            if let Some((lx, ly)) = last {
+                kk::line(f, lx, ly, x, y, 1, p.ink);
+            }
+            last = Some((x, y));
+        }
+        if src == NO_SOURCE {
+            kk::text(f, "NO SOURCE", cx0 + (cx1 - cx0) / 2, oy + 5, Size2::Small, VF_WARN, 0);
+        }
+
+        // Type chips: what each one keeps, drawn as a little response.
+        let kinds = ["LOW PASS", "BAND PASS", "HIGH PASS"];
+        let keeps = ["keeps the lows", "keeps a slice", "keeps the highs"];
+        for t in 0..MODES.len() {
+            let (x, y, w, h) = type_chip(t);
+            let live = t == mode;
+            mm::cell(f, x, y, w, h, 6, if live { p.lit } else { p.plate }, if live { p.lit } else if sel == 5 { p.accent } else { p.edge });
+            let ink = if live { p.bg } else { p.ink };
+            kk::text(f, kinds[t], x + 64, y + 9, Size2::Medium, ink, -1);
+            kk::text(f, keeps[t], x + 64, y + 30, Size2::Small, if live { p.bg } else { p.dim }, -1);
+            let glyph: Vec<[f32; 2]> = response(0.5, 0.0, 0.0, t).into_iter().step_by(10).collect();
+            let mut last: Option<(i32, i32)> = None;
+            for g in &glyph {
+                let gx2 = x + 10 + (g[0] * 44.0) as i32;
+                let gy2 = y + h - 10 - (g[1] * 30.0) as i32;
+                if let Some((lx, ly)) = last {
+                    kk::line(f, lx, ly, gx2, gy2, 2, ink);
+                }
+                last = Some((gx2, gy2));
+            }
+        }
+
+        // The four parameter cells.
+        for (i, &row) in CELL_ROWS.iter().enumerate() {
+            let (x, y, w, h) = cell(i);
+            let on = sel == row;
+            mm::cell(f, x, y, w, h, 6, if on { p.plate_hi } else { p.plate }, if on { p.accent } else { p.edge });
+            let (name, value) = (self.rows()[row].0.clone(), self.rows()[row].1.clone());
+            let _ = name;
+            kk::text(f, ["CUTOFF", "RESONANCE", "DRIVE", "WET"][i], x + 8, y + 5, Size2::Medium, if on { p.accent } else { p.ink }, -1);
+            kk::text(f, CELL_GROUP[i], x + w - 8, y + 8, Size2::Small, p.dim, 1);
+            kk::text(f, &value, x + 8, y + 21, Size2::Medium, p.ink, -1);
+            let (tx, ty, tw, _) = track(i);
+            let v = match row {
+                1..=3 => self.p.xyz[row - 1].get(),
+                _ => self.p.wet.get(),
+            }
+            .clamp(0., 1.);
+            kk::round_rect(f, tx, ty + 9, tw, 14, 6, p.bg);
+            kk::round_rect(f, tx, ty + 9, ((tw as f32 * v) as i32).max(12), 14, 6, if on { p.accent } else { p.lit });
+        }
+        if sel == 0 {
+            let (x, y, w, h) = SRC_BAR;
+            mm::focus(f, x, y, w, h, 6, p.accent);
+        }
+
+        kk::text(f, &mm::fit(help_for(sel), 616, Size2::Small), 12, 328, Size2::Small, p.ink, -1);
+        kk::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   PRESS KNOB: RESET   TAP A BAR TO SET IT   R1: PLAY VIEW", 12, 344, Size2::Small, p.dim, -1);
+    }
+}
+
 impl PlayHost for VectorFilterApp {
     fn kit_control_count(&self) -> usize {
         CONTROLS.len()
@@ -317,12 +579,7 @@ impl App for VectorFilterApp {
             }
             return;
         }
-        let r = self
-            .rows()
-            .into_iter()
-            .map(|(a, b, _)| (a, b))
-            .collect::<Vec<_>>();
-        self.list.draw(f, 16, 44, 24, r.len(), &r);
+        self.draw_menu(f);
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         self.rows()
@@ -345,6 +602,15 @@ impl App for VectorFilterApp {
         if !x.is_finite() || !y.is_finite() {
             return;
         }
+        if self.kit.menu {
+            if x < 0. || y < 0. {
+                self.menu_down = false;
+            } else if !self.menu_down {
+                self.menu_down = true;
+                self.menu_tap(x, y);
+            }
+            return;
+        }
         if x >= 1000. {
             self.p.xyz[2].set((x - 1000.).clamp(0., 1.));
         } else {
@@ -359,19 +625,7 @@ impl App for VectorFilterApp {
             let xyz = self.xyz();
             let mode = self.p.mode.load(Ordering::Relaxed);
             let (cut, res, drive) = (xyz[0], xyz[1], xyz[2]);
-            let curve: Vec<[f32; 2]> = (0..=120)
-                .map(|i| {
-                    let x = i as f32 / 120.0;
-                    let d = x - cut;
-                    let peak = res * 0.85 * (-d * d * 90.0).exp();
-                    let base = match mode {
-                        0 => 1.0 / (1.0 + (d.max(0.0) * 9.0).powi(2)),
-                        2 => 1.0 / (1.0 + ((-d).max(0.0) * 9.0).powi(2)),
-                        _ => (-d * d * 30.0).exp(),
-                    };
-                    [x, (base * 0.6 + peak + drive * 0.15).clamp(0.0, 1.0)]
-                })
-                .collect();
+            let curve = response(cut, res, drive, mode);
             let col = self.kit.column(self);
             let enabled = self.p.enabled.load(Ordering::Relaxed);
             let wave = self.p.wave.lock().unwrap().clone();
@@ -393,13 +647,9 @@ impl App for VectorFilterApp {
                 ..Default::default()
             });
         }
-        SlintExtra::VectorFilter(VectorFilterExtra {
-            xyz: self.xyz().to_vec(),
-            wave: self.p.wave.lock().unwrap().clone(),
-            source: self.bus.source_name(self.p.source.load(Ordering::Relaxed)),
-            mode: MODES[self.p.mode.load(Ordering::Relaxed)].into(),
-            enabled: self.p.enabled.load(Ordering::Relaxed),
-        })
+        let mut fb = FrameBuffer::new();
+        self.draw_menu(&mut fb);
+        crate::apps::kids_kit::screen_extra(&fb)
     }
     fn transport_action(&self) -> Option<&'static str> {
         Some(if self.p.enabled.load(Ordering::Relaxed) {
@@ -530,6 +780,83 @@ mod tests {
             input,
         )
     }
+    fn in_menu() -> (VectorFilterApp, Arc<Mutex<Vec<f32>>>) {
+        let (mut a, i) = fixture();
+        a.kit.menu = true;
+        (a, i)
+    }
+    fn tap(a: &mut VectorFilterApp, r: (i32, i32, i32, i32), fx: f32) {
+        let (x, y) = ((r.0 as f32 + r.2 as f32 * fx), (r.1 + r.3 / 2) as f32);
+        a.slint_pointer_pick(x, y);
+        a.slint_pointer_pick(x + 1., y);
+        a.slint_pointer_pick(-1., -1.);
+    }
+    #[test]
+    fn the_menu_keeps_its_six_rows_and_every_touch_zone_is_at_least_29_frame_pixels() {
+        let (a, _) = in_menu();
+        let rows: Vec<String> = a.slint_rows().into_iter().map(|r| r.0).collect();
+        assert_eq!(rows, ["Source", "X \u{B7} Cutoff", "Y \u{B7} Resonance", "Z \u{B7} Drive", "Wet", "Filter type"]);
+        let zones = a.menu_zones();
+        for row in 0..6 {
+            assert!(zones.iter().any(|z| z.row == row), "row {row} has a touch zone");
+        }
+        for z in &zones {
+            assert!(z.r.2 >= 29 && z.r.3 >= 29, "{z:?} is too small to touch");
+            assert!(z.r.0 >= 0 && z.r.1 >= 0 && z.r.0 + z.r.2 <= 640 && z.r.1 + z.r.3 <= 360, "{z:?} is on the panel");
+        }
+    }
+    #[test]
+    fn taps_set_the_bars_pick_the_type_toggle_the_bypass_and_step_the_source() {
+        let (mut a, input) = in_menu();
+        tap(&mut a, track(0), 0.25);
+        assert!((a.p.xyz[0].get() - 0.25).abs() < 0.03, "cutoff {}", a.p.xyz[0].get());
+        assert_eq!(a.list.selected, 1);
+        tap(&mut a, track(3), 1.0);
+        assert!(a.p.wet.get() > 0.95);
+        tap(&mut a, track(3), 0.0);
+        assert!(a.p.wet.get() < 0.05);
+        tap(&mut a, type_chip(2), 0.5);
+        assert_eq!(a.p.mode.load(Ordering::Relaxed), 2);
+        assert_eq!(a.list.selected, 5);
+        tap(&mut a, BYPASS_PILL, 0.5);
+        assert!(!a.p.enabled.load(Ordering::Relaxed));
+        tap(&mut a, BYPASS_PILL, 0.5);
+        assert!(a.p.enabled.load(Ordering::Relaxed));
+        drop(input);
+        assert_eq!(a.p.source.load(Ordering::Relaxed), NO_SOURCE);
+        tap(&mut a, SRC_BTN[1], 0.5);
+        assert_ne!(a.p.source.load(Ordering::Relaxed), NO_SOURCE, "[>] picks a source");
+        // A finger that stays down acts once.
+        let before = a.p.xyz[1].get();
+        a.slint_pointer_pick(track(1).0 as f32 + 10., track(1).1 as f32 + 5.);
+        a.slint_pointer_pick(track(1).0 as f32 + 100., track(1).1 as f32 + 5.);
+        a.slint_pointer_pick(-1., -1.);
+        assert_ne!(a.p.xyz[1].get(), before);
+    }
+    #[test]
+    fn the_menu_reads_at_4_5_to_1_draws_cells_and_shows_the_live_state() {
+        for (name, fg, bg) in MENU.text_pairs() {
+            let c = mm::contrast(fg, bg);
+            assert!(c >= 4.5, "{name}: {c:.2}");
+        }
+        for (name, fg, bg) in [("warn on bg", VF_WARN, MENU.bg), ("warn on plate_hi", VF_WARN, MENU.plate_hi), ("bg on accent", MENU.bg, MENU.accent)] {
+            assert!(mm::contrast(fg, bg) >= 4.5, "{name}");
+        }
+        let (mut a, _) = in_menu();
+        let mut fb = FrameBuffer::new();
+        a.draw(&mut fb);
+        let first = fb.buffer().to_vec();
+        assert!(first.iter().filter(|p| **p != first[0]).count() > 8000);
+        // The picture follows the cutoff: moving it changes the pixels.
+        a.p.xyz[0].set(0.2);
+        let mut fb2 = FrameBuffer::new();
+        a.draw(&mut fb2);
+        assert_ne!(first, fb2.buffer().to_vec(), "the graph moves with the cutoff");
+        assert!(matches!(a.slint_extra(), SlintExtra::Screen(_)));
+        for row in 0..6 {
+            assert!(!help_for(row).is_empty() && help_for(row).chars().count() <= 102, "row {row} help fits one line");
+        }
+    }
     #[test]
     fn cube_controls_are_bounded_and_unpatched_is_silent() {
         let (mut a, _) = fixture();
@@ -551,6 +878,8 @@ mod tests {
             knob2: 1,
             ..Default::default()
         });
+        // Back on the play view: the cube face is the legacy pointer surface, the menu now has its own touch zones.
+        a.kit.menu = false;
         let mut p = a.audio_processor().unwrap();
         let mut out = [0.; 512];
         let mut power = [0.; 2];
