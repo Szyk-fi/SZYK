@@ -112,8 +112,8 @@ component HwVocoderPanel inherits Rectangle {
     HwScrew { x: root.width - 18px; y: root.height - 18px; metal: #7d848b; slot: #2a2d31; }
     // the band well
     Rectangle {
-        x: root.ox + 28 * 1px * root.sc; y: root.oy + 86 * 1px * root.sc;
-        width: 728 * 1px * root.sc; height: 206 * 1px * root.sc;
+        x: root.ox + 28 * 1px * root.sc; y: root.oy + 104 * 1px * root.sc;
+        width: 728 * 1px * root.sc; height: 188 * 1px * root.sc;
         border-radius: 4px; background: root.f.well; border-width: 2px; border-color: root.f.edge;
         // graticule
         for g in 5 : Rectangle { x: 6px; y: 24px + g * (parent.height - 34px) / 5; width: parent.width - 12px; height: 1px; background: #ffffff10; }
@@ -137,6 +137,13 @@ component HwVocoderPanel inherits Rectangle {
         }
         // the carrier's shifted band marker
         if c.align == 11 && c.text == "" : Rectangle { border-radius: 2px; background: root.f.accent; }
+        // buttons: a silver plate (15), or a lit one in the signal colour (16); the label is a text cell on top
+        if (c.align == 15 || c.align == 16) && c.text == "" : Rectangle {
+            border-radius: 6px;
+            background: c.align == 16 ? root.f.trace : root.f.panel-hi;
+            border-width: 1px; border-color: root.f.edge;
+            Rectangle { y: 1px; x: 3px; width: parent.width - 6px; height: 2px; background: #ffffff66; }
+        }
         // meter strips
         if c.align == 12 && c.text == "" : Rectangle { border-radius: 4px; background: root.f.well; border-width: 1px; border-color: root.f.edge; }
         if (c.align == 13 || c.align == 14) && c.text == "" : Rectangle {

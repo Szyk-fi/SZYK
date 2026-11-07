@@ -23,6 +23,8 @@
 
 use crate::app::{App, DawCell, DawExtra, Input, Paint, RowShape, SlintExtra};
 use crate::apps::kids_kit::{self as kit, Size2};
+use crate::apps::monome_menu::{self as mm, Pal};
+use embedded_graphics::{pixelcolor::Rgb565, prelude::DrawTarget};
 use crate::apps::voice_kit::{coef_for, publish, slew, step_source, vowel_formants, Coef, Def, Formants, Hiss, SourceReader, Table, Tpt};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::{AudioBus, BUS_FRAMES, NO_SOURCE};
@@ -50,7 +52,8 @@ const P_BREATH: usize = 7;
 const P_OCTAVE: usize = 8;
 const P_WIDTH: usize = 9;
 const P_MIX: usize = 10;
-const NP: usize = 11;
+const P_GAIN: usize = 11;
+const NP: usize = 12;
 
 static DEFS: [Def; NP] = [
     Def { label: "Mode", min: 0, max: 1, default: 1, step: 1, wrap: true },
@@ -59,15 +62,17 @@ static DEFS: [Def; NP] = [
     Def { label: "Release", min: 1, max: 40, default: 8, step: 1, wrap: false },
     Def { label: "Sibilance", min: 0, max: 100, default: 50, step: 5, wrap: false },
     Def { label: "Hold", min: 0, max: 1, default: 0, step: 1, wrap: true },
-    Def { label: "Carrier wave", min: 0, max: 2, default: 2, step: 1, wrap: true },
+    Def { label: "Carrier wave", min: 0, max: 3, default: 2, step: 1, wrap: true },
     Def { label: "Breath", min: 0, max: 100, default: 10, step: 5, wrap: false },
     Def { label: "Octave", min: -2, max: 2, default: 0, step: 1, wrap: false },
     Def { label: "Width", min: 0, max: 100, default: 40, step: 5, wrap: false },
     Def { label: "Mix", min: 0, max: 100, default: 100, step: 5, wrap: false },
+    // Applied to an external modulator only (a mic or line signal is far quieter than the built-in voice).
+    Def { label: "Mod gain", min: 0, max: 36, default: 12, step: 3, wrap: false },
 ];
 
 const MODES: [&str; 2] = ["Classic", "Modern"];
-const WAVES: [&str; 3] = ["Saw", "Pulse", "Super saw"];
+const WAVES: [&str; 4] = ["Saw", "Pulse", "Super saw", "Noise"];
 
 struct Shared {
     keys: [AtomicU8; 128],
@@ -132,7 +137,13 @@ impl VocoderApp {
 
     fn source_name(&self, carrier: bool) -> String {
         let s = if carrier { &self.sh.carrier } else { &self.sh.modulator }.load(Ordering::Relaxed);
-        if s == NO_SOURCE { (if carrier { "Built-in synth" } else { "Built-in voice" }).into() } else { self.bus.source_name(s) }
+        if s == NO_SOURCE {
+            (if carrier { "Built-in synth" } else { "Built-in voice" }).into()
+        } else if s == crate::apps::voice_kit::hardware_input(&self.bus) {
+            "Mic / line in".into()
+        } else {
+            self.bus.source_name(s)
+        }
     }
 
     fn show(&self, i: usize) -> String {
@@ -144,30 +155,74 @@ impl VocoderApp {
             P_RELEASE => format!("{} ms", v * 5),
             P_SIB | P_BREATH | P_WIDTH | P_MIX => format!("{v}%"),
             P_HOLD => (if v == 1 { "On" } else { "Off" }).into(),
-            P_WAVE => WAVES[v as usize % 3].into(),
+            P_WAVE => WAVES[v as usize % 4].into(),
+            P_GAIN => format!("+{v} dB"),
             _ => format!("{v:+} oct"),
         }
     }
 
     fn edit(&mut self, row: usize, d: i32) {
         match row {
-            0 | 1 => {
-                let a = if row == 1 { &self.sh.carrier } else { &self.sh.modulator };
-                a.store(step_source(&self.bus, a.load(Ordering::Relaxed), d, &[self.own]), Ordering::Relaxed);
-            }
+            0 | 1 => self.step_src(row == 1, d),
             r if r <= NP + 1 => self.t.nudge(r - 2, d),
             _ => {}
         }
     }
 
-    /// The same screen as `screen`, as cells of a 784 x 360 panel, so the shell can draw it in the app's own
-    /// flavour. Roles ride in `align` of a rect cell: 10 a band column (its fill opacity is the level), 11 a
-    /// carrier band marker, 12 a meter track, 13 the input meter fill, 14 the output meter fill.
+    /// Every source the Modulator or the Carrier row steps through: the built-in one first, then (for the modulator)
+    /// the device's mic / line input, then every other app's output.
+    fn options(&self, carrier: bool) -> Vec<usize> {
+        let mut v = vec![NO_SOURCE];
+        let hw = crate::apps::voice_kit::hardware_input(&self.bus);
+        if !carrier && hw != NO_SOURCE && hw != self.own {
+            v.push(hw);
+        }
+        let mut s = step_source(&self.bus, NO_SOURCE, 1, &[self.own]);
+        while s != NO_SOURCE && v.len() <= self.bus.len() + 2 {
+            if !v.contains(&s) {
+                v.push(s);
+            }
+            s = step_source(&self.bus, s, 1, &[self.own]);
+        }
+        v
+    }
+
+    fn step_src(&self, carrier: bool, d: i32) {
+        let a = if carrier { &self.sh.carrier } else { &self.sh.modulator };
+        let opts = self.options(carrier);
+        let i = opts.iter().position(|x| *x == a.load(Ordering::Relaxed)).unwrap_or(0) as i32;
+        a.store(opts[(i + d.signum()).rem_euclid(opts.len() as i32) as usize], Ordering::Relaxed);
+    }
+
+    /// The panel's touch zones, in its own 784 x 360 units.
+    fn zones(&self) -> Vec<(f32, f32, f32, f32, Tap)> {
+        vec![(16.0, 34.0, 372.0, 38.0, Tap::Source(false)), (396.0, 34.0, 372.0, 38.0, Tap::Source(true)), (480.0, 298.0, 120.0, 38.0, Tap::Hold), (608.0, 298.0, 160.0, 38.0, Tap::Mode)]
+    }
+
+    /// The one-line hint under the source buttons: what to do next, from the live state.
+    fn hint_line(&self) -> String {
+        let ext_mod = self.sh.modulator.load(Ordering::Relaxed) != NO_SOURCE;
+        let ext_car = self.sh.carrier.load(Ordering::Relaxed) != NO_SOURCE;
+        let held = self.sh.keys.iter().any(|k| k.load(Ordering::Relaxed) > 0);
+        if ext_mod && self.sh.in_level.get() < 0.01 {
+            format!("NO SIGNAL ON {}: SPEAK OR PLAY INTO IT, OR TAP MODULATOR FOR THE DEMO VOICE", self.source_name(false).to_uppercase())
+        } else if !ext_car && !held {
+            "HOLD A PAD OR KEY: THE SYNTH CARRIER SPEAKS WITH THE MODULATOR'S VOICE".into()
+        } else if !ext_mod {
+            "THE DEMO VOICE IS TALKING THROUGH YOUR NOTES. TAP MODULATOR FOR MIC / LINE IN".into()
+        } else {
+            "THE MODULATOR'S WORDS ARE SHAPING THE CARRIER. LEFT/RIGHT MOVES THE FORMANT".into()
+        }
+    }
+
+    /// The play view as cells of a 784 x 360 panel, so the shell can draw it in the app's own flavour. Roles ride in
+    /// `align` of a rect cell: 10 a band column (its fill opacity is the level), 11 a carrier band marker, 12 a meter
+    /// track, 13 the input meter fill, 14 the output meter fill, 15 a button plate, 16 a lit button plate.
     fn frame(&self) -> DawExtra {
         const W: f32 = 784.0;
         const H: f32 = 360.0;
         let ink = Paint { k: 1, rgb: 0, a: 1.0 };
-        let dim = Paint { k: 1, rgb: 0, a: 0.62 };
+        let dim = Paint { k: 1, rgb: 0, a: 0.8 };
         let accent = Paint { k: 2, rgb: 0, a: 1.0 };
         let mut cells: Vec<DawCell> = Vec::new();
         fn text(cells: &mut Vec<DawCell>, x: f32, y: f32, w: f32, t: String, size: f32, c: Paint, align: u8) {
@@ -177,13 +232,19 @@ impl VocoderApp {
             cells.push(DawCell { x, y, w, h, fill, line: Paint::default(), text: String::new(), ink: Paint::default(), size: 0.0, align: role, radius: 2.0 });
         }
         let nb = self.bands();
-        text(&mut cells, 16.0, 8.0, 200.0, "VOCODER".into(), 20.0, ink, 0);
-        text(&mut cells, 300.0, 12.0, 468.0, format!("{}  /  {nb} bands  /  formant {:+}{}", MODES[self.t.get(P_MODE) as usize % 2], self.t.get(P_FORMANT), if self.t.get(P_HOLD) == 1 { "  /  HOLD" } else { "" }), 13.0, dim, 2);
-        text(&mut cells, 16.0, 44.0, 380.0, format!("MODULATOR  {}", self.source_name(false)), 13.0, ink, 0);
-        text(&mut cells, 16.0, 66.0, 380.0, format!("CARRIER  {}", self.source_name(true)), 13.0, accent, 0);
-        let held: Vec<String> = (0..128).filter(|n| self.sh.keys[*n].load(Ordering::Relaxed) > 0).take(6).map(|n| crate::util::note_name(n as i32)).collect();
-        text(&mut cells, 400.0, 54.0, 368.0, if held.is_empty() { "play pads or MIDI keys".to_string() } else { held.join(" ") }, 13.0, ink, 2);
-        let (x0, x1, base, top) = (40.0f32, 744.0f32, 280.0f32, 110.0f32);
+        text(&mut cells, 16.0, 4.0, 200.0, "VOCODER".into(), 20.0, ink, 0);
+        let (lo, hi) = if self.t.get(P_MODE) == 0 { ("140 Hz", "5.5 kHz") } else { ("80 Hz", "12 kHz") };
+        text(&mut cells, 220.0, 8.0, 548.0, format!("{}  /  {nb} bands {lo}-{hi}  /  formant {:+}", MODES[self.t.get(P_MODE) as usize % 2], self.t.get(P_FORMANT)), 13.0, dim, 2);
+        // The two sources, as buttons: tap to step through demo / mic / other apps.
+        for (carrier, x) in [(false, 16.0f32), (true, 396.0)] {
+            let external = (if carrier { &self.sh.carrier } else { &self.sh.modulator }).load(Ordering::Relaxed) != NO_SOURCE;
+            rect(&mut cells, x, 34.0, 372.0, 38.0, Paint::default(), if external { 16 } else { 15 });
+            text(&mut cells, x + 10.0, 36.0, 200.0, (if carrier { "CARRIER  (the sound)" } else { "MODULATOR  (the voice)" }).into(), 11.0, dim, 0);
+            text(&mut cells, x + 10.0, 49.0, 300.0, self.source_name(carrier), 15.0, ink, 0);
+            text(&mut cells, x + 320.0, 42.0, 44.0, "TAP >".into(), 12.0, dim, 2);
+        }
+        text(&mut cells, 16.0, 76.0, 752.0, self.hint_line(), 13.0, accent, 0);
+        let (x0, x1, base, top) = (40.0f32, 744.0f32, 284.0f32, 122.0f32);
         let w = (x1 - x0) / nb as f32;
         let mode = self.t.get(P_MODE);
         let range_oct = if mode == 0 { (5500.0f32 / 140.0).log2() } else { (12000.0f32 / 80.0).log2() };
@@ -198,11 +259,16 @@ impl VocoderApp {
             }
         }
         for (k, (label, v)) in [("IN", self.sh.in_level.get()), ("OUT", self.sh.out_level.get())].into_iter().enumerate() {
-            let y = 298.0 + k as f32 * 24.0;
-            text(&mut cells, 16.0, y - 6.0, 60.0, label.into(), 12.0, dim, 0);
-            rect(&mut cells, 80.0, y, 664.0, 10.0, Paint::default(), 12);
-            rect(&mut cells, 80.0, y, (664.0 * v.clamp(0.0, 1.0)).max(6.0), 10.0, Paint { k: 2, rgb: 0, a: 1.0 }, 13 + k as u8);
+            let y = 304.0 + k as f32 * 24.0;
+            text(&mut cells, 16.0, y - 6.0, 44.0, label.into(), 12.0, dim, 0);
+            rect(&mut cells, 64.0, y, 400.0, 10.0, Paint::default(), 12);
+            rect(&mut cells, 64.0, y, (400.0 * v.clamp(0.0, 1.0)).max(6.0), 10.0, Paint { k: 2, rgb: 0, a: 1.0 }, 13 + k as u8);
         }
+        let held = self.t.get(P_HOLD) == 1;
+        rect(&mut cells, 480.0, 298.0, 120.0, 38.0, Paint::default(), if held { 16 } else { 15 });
+        text(&mut cells, 480.0, 306.0, 120.0, if held { "HOLD ON" } else { "HOLD" }.into(), 14.0, ink, 1);
+        rect(&mut cells, 608.0, 298.0, 160.0, 38.0, Paint::default(), 15);
+        text(&mut cells, 608.0, 306.0, 160.0, MODES[mode as usize % 2].to_uppercase(), 14.0, ink, 1);
         DawExtra { cells, w: W, h: H }
     }
 
@@ -240,7 +306,7 @@ impl VocoderApp {
             kit::round_rect(fb, 80, y + 1, 500, 9, 3, panel);
             kit::round_rect(fb, 80, y + 1, ((500.0 * v.clamp(0.0, 1.0)) as i32).max(6), 9, 3, c);
         }
-        kit::footer(fb, "TAP: HOLD  -  PADS AND MIDI PLAY THE CARRIER  -  LEFT/RIGHT FORMANT  -  R1 MENU", panel, dim);
+        kit::footer(fb, "PADS AND MIDI PLAY THE CARRIER  -  LEFT/RIGHT FORMANT  -  R1 MENU", panel, dim);
     }
 }
 
@@ -266,7 +332,7 @@ impl App for VocoderApp {
         if self.menu {
             "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} R1 VOCODER VIEW".into()
         } else {
-            "PADS PLAY \u{B7} \u{25C0}\u{25B6} FORMANT \u{B7} \u{2191}\u{2193} BANDS \u{B7} TAP HOLD \u{B7} R1 MENU".into()
+            "HOLD PADS \u{B7} \u{25C0}\u{25B6} FORMANT \u{B7} \u{2191}\u{2193} BANDS \u{B7} TAP A SOURCE \u{B7} R1 MENU".into()
         }
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
@@ -276,8 +342,12 @@ impl App for VocoderApp {
     }
     fn slint_row_shapes(&self) -> Vec<RowShape> {
         let t = &self.t;
-        let kit = crate::apps::voice_kit::source_shape;
-        let mut shapes = vec![kit(&self.bus, self.sh.modulator.load(Ordering::Relaxed), &[self.own]), kit(&self.bus, self.sh.carrier.load(Ordering::Relaxed), &[self.own])];
+        let pick = |carrier: bool| {
+            let o = self.options(carrier);
+            let cur = (if carrier { &self.sh.carrier } else { &self.sh.modulator }).load(Ordering::Relaxed);
+            RowShape::choice(o.iter().position(|x| *x == cur).unwrap_or(0), o.len())
+        };
+        let mut shapes = vec![pick(false), pick(true)];
         shapes.extend((0..NP).map(|i| match i {
             P_MODE | P_BANDS | P_HOLD | P_WAVE => t.choice(i),
             _ => t.slider(i),
@@ -292,7 +362,9 @@ impl App for VocoderApp {
     }
     fn slint_extra(&mut self) -> SlintExtra {
         if self.menu {
-            return SlintExtra::None;
+            let mut fb = FrameBuffer::new();
+            self.draw_menu(&mut fb);
+            return kit::screen_extra(&fb);
         }
         SlintExtra::Daw(self.frame())
     }
@@ -301,10 +373,22 @@ impl App for VocoderApp {
             self.down = false;
             return;
         }
-        if !self.down && !self.menu {
-            self.t.nudge(P_HOLD, 1);
+        if self.down {
+            return;
         }
         self.down = true;
+        if self.menu {
+            self.menu_tap(x, y);
+            return;
+        }
+        // The play view's buttons: a stray tap on the bands does nothing (it used to freeze the vowel).
+        let hit = self.zones().into_iter().rev().find(|z| x >= z.0 && y >= z.1 && x < z.0 + z.2 && y < z.1 + z.3);
+        match hit.map(|z| z.4) {
+            Some(Tap::Source(carrier)) => self.step_src(carrier, 1),
+            Some(Tap::Hold) => self.t.nudge(P_HOLD, 1),
+            Some(Tap::Mode) => self.t.nudge(P_MODE, 1),
+            None => {}
+        }
     }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         self.t.params(&[], |i| self.show(i))
@@ -347,7 +431,11 @@ impl App for VocoderApp {
         }
     }
     fn draw(&mut self, fb: &mut FrameBuffer) {
-        self.screen(fb);
+        if self.menu {
+            self.draw_menu(fb);
+        } else {
+            self.screen(fb);
+        }
     }
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
         if self.taken {
@@ -477,8 +565,10 @@ impl Synth {
             slew(&mut self.env[n], target, coef);
             let e = self.env[n];
             any = any.max(e);
+            let nz = self.hiss.next();
             let p = &mut self.phase[n];
             let w = match wave {
+                3 => nz * 1.2,
                 1 => {
                     p[0] = (p[0] + dt).fract();
                     kit::square(p[0], dt)
@@ -550,6 +640,8 @@ impl AudioProcessor for Proc {
         car_buf.clear();
         car_buf.extend_from_slice(self.car_reader.read(c_src));
         let (ext_mod, ext_car) = (m_src != NO_SOURCE, c_src != NO_SOURCE);
+        // A mic or line signal is far quieter than the built-in voice: the Mod gain row lifts it into the bands.
+        let mg = if ext_mod { 10f32.powf(self.t.get(P_GAIN) as f32 / 20.0) } else { 1.0 };
 
         let t = Arc::clone(&self.t);
         let modern = t.get(P_MODE) == 1;
@@ -594,7 +686,7 @@ impl AudioProcessor for Proc {
         }
         let (mut in_peak, mut out_peak) = (0.0f32, 0.0f32);
         for n in 0..frames {
-            let m = if ext_mod { mod_buf.get(n).copied().unwrap_or(0.0) } else { self.talker.next(sr) };
+            let m = if ext_mod { (mod_buf.get(n).copied().unwrap_or(0.0) * mg).clamp(-4.0, 4.0) } else { self.talker.next(sr) };
             let c = if ext_car { car_buf.get(n).copied().unwrap_or(0.0) } else { self.synth.next(wave, breath, rise, fall) };
             in_peak = in_peak.max(m.abs());
             let pm = if modern { m - 0.6 * self.prev } else { m };
@@ -641,7 +733,7 @@ impl AudioProcessor for Proc {
             }
             let present = (self.car_env * 20.0).min(1.0);
             let noise = self.hp_noise.run(self.hiss.next(), &hpn).2 * self.sib_env * sib * 2.0 * present;
-            let dry = m.clamp(-1.0, 1.0);
+            let dry = (m / mg).clamp(-1.0, 1.0);
             let l = ((dry * (1.0 - mix) + (wl * wet_gain + noise) * mix)).tanh();
             let r = ((dry * (1.0 - mix) + (wr * wet_gain + noise) * mix)).tanh();
             out_peak = out_peak.max(l.abs()).max(r.abs());
@@ -662,6 +754,94 @@ impl AudioProcessor for Proc {
         self.sh.out_level.set(out_peak.min(1.0));
         self.mod_buf = mod_buf;
         self.car_buf = car_buf;
+    }
+}
+
+// ---- the menu: every row a cell with [-] [+], and a plain-words line about the selected one (frame pixels, 640 x 360) ----
+
+/// What a tap on a play-view button does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Tap {
+    Source(bool),
+    Hold,
+    Mode,
+}
+
+const MENU: Pal = Pal {
+    bg: Rgb565::new(2, 3, 4),
+    plate: Rgb565::new(5, 10, 8),
+    plate_hi: Rgb565::new(8, 17, 13),
+    edge: Rgb565::new(14, 30, 22),
+    ink: Rgb565::new(28, 58, 30),
+    dim: Rgb565::new(20, 44, 28),
+    accent: Rgb565::new(31, 38, 8),
+    lit: Rgb565::new(15, 56, 30),
+};
+
+/// The cell of menu row `r`: seven rows down, two columns across.
+fn row_rect(r: usize) -> (i32, i32, i32, i32) {
+    (12 + (r / 7) as i32 * 314, 40 + (r % 7) as i32 * 38, 302, 34)
+}
+/// The [-] and [+] buttons of a row.
+fn row_buttons(r: usize) -> [(i32, i32, i32, i32); 2] {
+    let (x, y, w, _) = row_rect(r);
+    [(x + w - 82, y + 2, 38, 30), (x + w - 42, y + 2, 38, 30)]
+}
+
+fn help_for(row: usize) -> &'static str {
+    match row {
+        0 => "MODULATOR: the voice that does the talking. The demo voice, your mic / line in, or another app.",
+        1 => "CARRIER: the sound that gets to speak. The built-in synth (play pads or keys) or another app.",
+        2 => "MODE: Classic is the buzzy 1970s sound. Modern is wider and clearer for speech.",
+        3 => "BANDS: how many slices the voice is cut into. More is clearer, fewer is more robotic.",
+        4 => "FORMANT: moves the vowels up or down (chipmunk or giant) without changing the pitch.",
+        5 => "RELEASE: how fast a band lets go. Short is crisp and clipped, long is smooth and washy.",
+        6 => "SIBILANCE: adds hiss for s and t sounds, which a synth carrier cannot make by itself.",
+        7 => "HOLD: freezes the vowel so it keeps droning after the voice stops.",
+        8 => "CARRIER WAVE: the built-in synth. Saw is buzzy, pulse is hollow, super saw thick, noise a whisper.",
+        9 => "BREATH: noise mixed into the built-in synth, for airy, whispery speech.",
+        10 => "OCTAVE: moves the built-in synth up or down by octaves.",
+        11 => "WIDTH: spreads the bands between the left and right speakers.",
+        12 => "MIX: 100% is all vocoder, 0% is only the modulator itself.",
+        _ => "MOD GAIN: boosts a quiet mic or line signal so the bands can hear it. Watch the IN meter.",
+    }
+}
+
+impl VocoderApp {
+    fn menu_tap(&mut self, x: f32, y: f32) {
+        let inside = |r: (i32, i32, i32, i32)| x >= r.0 as f32 && y >= r.1 as f32 && x < (r.0 + r.2) as f32 && y < (r.1 + r.3) as f32;
+        for r in 0..NP + 2 {
+            if let Some(d) = row_buttons(r).iter().position(|b| inside(*b)) {
+                self.row = r;
+                self.edit(r, if d == 0 { -1 } else { 1 });
+                return;
+            }
+            if inside(row_rect(r)) {
+                self.row = r;
+                return;
+            }
+        }
+    }
+
+    fn draw_menu(&self, f: &mut FrameBuffer) {
+        let p = &MENU;
+        f.clear(p.bg).ok();
+        kit::text(f, "VOCODER", 12, 4, Size2::Large, p.ink, -1);
+        kit::text(f, "THE MODULATOR'S VOICE SHAPES THE CARRIER", 628, 14, Size2::Small, p.dim, 1);
+        for r in 0..NP + 2 {
+            let (x, y, w, h) = row_rect(r);
+            let on = r == self.row;
+            mm::cell(f, x, y, w, h, 6, if on { p.plate_hi } else { p.plate }, if on { p.accent } else { p.edge });
+            let (name, value) = (self.slint_rows()[r].0.to_uppercase(), self.slint_rows()[r].1.clone());
+            kit::text(f, &name, x + 8, y + 9, Size2::Medium, if on { p.accent } else { p.ink }, -1);
+            kit::text(f, &mm::fit(&value, 86, Size2::Small), x + w - 88, y + 11, Size2::Small, p.ink, 1);
+            for (i, (bx, by, bw, bh)) in row_buttons(r).into_iter().enumerate() {
+                mm::cell(f, bx, by, bw, bh, 4, p.plate_hi, p.edge);
+                kit::text(f, if i == 0 { "-" } else { "+" }, bx + bw / 2, by + 7, Size2::Medium, p.ink, 0);
+            }
+        }
+        kit::text(f, &mm::fit(help_for(self.row.min(NP + 1)), 616, Size2::Small), 12, 314, Size2::Small, p.ink, -1);
+        kit::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   PRESS KNOB: RESET   TAP - OR + TO CHANGE   R1: VOCODER", 12, 332, Size2::Small, p.dim, -1);
     }
 }
 
@@ -923,7 +1103,7 @@ mod tests {
             r.modbus.get(i).unwrap().set(12.0 / 60.0);
         });
         assert!(cv < base * 0.1, "+12 semitones on the pitch jack: {cv} vs {base}");
-        for wave in 0..3 {
+        for wave in 0..4 {
             let mut r = rig();
             r.app.t.set(P_WAVE, wave);
             r.key(48, true);
@@ -941,12 +1121,15 @@ mod tests {
             assert!(crate::contract::hint_problems(&r.app.hint()).is_empty(), "{}", r.app.hint());
             assert_eq!(r.app.slint_rows().len(), r.app.slint_row_shapes().len());
         }
-        assert!(matches!(r.app.slint_extra(), SlintExtra::None));
+        assert!(matches!(r.app.slint_extra(), SlintExtra::Screen(_)), "the menu is a picture with its own touch zones");
         r.app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
         assert!(matches!(r.app.slint_extra(), SlintExtra::Daw(_)));
-        r.app.slint_pointer_pick(50.0, 50.0);
+        r.app.slint_pointer_pick(300.0, 200.0);
         r.app.slint_pointer_pick(-1.0, -1.0);
-        assert_eq!(r.app.t.get(P_HOLD), 1, "a tap holds");
+        assert_eq!(r.app.t.get(P_HOLD), 0, "a stray tap on the bands no longer freezes the vowel");
+        r.app.slint_pointer_pick(540.0, 317.0);
+        r.app.slint_pointer_pick(-1.0, -1.0);
+        assert_eq!(r.app.t.get(P_HOLD), 1, "the HOLD button holds");
         r.app.t.set(P_BANDS, 5);
         r.app.t.set(P_FORMANT, -7);
         r.app.t.set(P_MODE, 0);
@@ -970,6 +1153,181 @@ mod tests {
             }
         }
         assert_eq!(r.app.source_name(true).is_empty(), false);
+    }
+
+    /// Mean square of `x` in windows of `win` samples.
+    fn windows(x: &[f32], win: usize) -> Vec<f32> {
+        x.chunks_exact(win).map(|c| (c.iter().map(|v| v * v).sum::<f32>() / win as f32).sqrt()).collect()
+    }
+
+    fn correlation(a: &[f32], b: &[f32]) -> f32 {
+        let n = a.len().min(b.len()) as f32;
+        let (ma, mb) = (a.iter().sum::<f32>() / n, b.iter().sum::<f32>() / n);
+        let (mut num, mut da, mut db) = (0.0, 0.0, 0.0);
+        for (x, y) in a.iter().zip(b) {
+            num += (x - ma) * (y - mb);
+            da += (x - ma).powi(2);
+            db += (y - mb).powi(2);
+        }
+        num / (da * db).sqrt().max(1e-12)
+    }
+
+    /// The point of a vocoder: the modulator's loudness over time is imposed on the carrier, band by band. A 1 kHz tone
+    /// that swells and fades twice a second must make the carrier swell and fade with it, in both modes, with the
+    /// built-in synth (a held key) and with another app's output as the carrier.
+    #[test]
+    fn the_modulator_imposes_its_envelope_on_the_carrier_and_the_output_tracks_it() {
+        let env = |i: f32| 0.5 * (1.0 + (TAU * 2.0 * i / SR - 1.5708).sin());
+        let tone = move |i: f32| 0.5 * env(i) * (TAU * 1000.0 * i / SR).sin();
+        for mode in [0, 1] {
+            for external_carrier in [false, true] {
+                let mut r = rig();
+                r.app.t.set(P_MODE, mode);
+                r.app.t.set(P_WAVE, 0);
+                r.app.t.set(P_BREATH, 0);
+                r.app.t.set(P_SIB, 0);
+                r.app.t.set(P_RELEASE, 3);
+                r.use_sources(true, external_carrier);
+                if !external_carrier {
+                    r.key(48, true);
+                }
+                // Four seconds; the first one lets the filters and followers settle.
+                let out = r.run(375, &tone, &|i| 0.4 * (TAU * 220.0 * i / SR).sin() + 0.3 * (TAU * 1100.0 * i / SR).sin());
+                let (m_all, o_all): (Vec<f32>, Vec<f32>) = ((0..out.len()).map(|i| tone(i as f32)).collect(), out.clone());
+                let skip = 48_000;
+                let win = 960; // 20 ms
+                let m_env = windows(&m_all[skip..], win);
+                let o_env = windows(&o_all[skip..], win);
+                let level = rms(&out[skip..]);
+                assert!(level > 0.02, "mode {mode} external carrier {external_carrier}: the output is not silent ({level})");
+                let c = correlation(&m_env, &o_env);
+                assert!(c > 0.9, "mode {mode} external carrier {external_carrier}: output envelope follows the modulator, correlation {c}");
+                let (lo, hi) = (o_env.iter().cloned().fold(f32::MAX, f32::min), o_env.iter().cloned().fold(0.0, f32::max));
+                assert!(hi > lo * 5.0, "mode {mode} external carrier {external_carrier}: it swells and fades ({lo} .. {hi})");
+            }
+        }
+    }
+
+    #[test]
+    fn mod_gain_lifts_a_quiet_mic_into_the_bands_but_leaves_the_built_in_voice_alone() {
+        let quiet = |i: f32| 0.01 * (TAU * 1000.0 * i / SR).sin();
+        let level = |gain: i32| {
+            let mut r = rig();
+            r.app.t.set(P_GAIN, gain);
+            r.app.t.set(P_WAVE, 0);
+            r.use_sources(true, false);
+            r.key(48, true);
+            let out = r.run(80, &quiet, &|_| 0.0);
+            rms(&out[out.len() / 2..])
+        };
+        let (flat, lifted) = (level(0), level(36));
+        assert!(lifted > flat * 8.0, "+36 dB lifts a -40 dB mic: {flat} -> {lifted}");
+        assert!(lifted > 0.02, "a quiet mic is audible once lifted: {lifted}");
+        // The built-in voice is not touched by the gain.
+        let voice = |gain: i32| {
+            let mut r = rig();
+            r.app.t.set(P_GAIN, gain);
+            r.key(48, true);
+            let o = r.talk(100);
+            rms(&o[o.len() / 2..])
+        };
+        assert!((voice(0) - voice(36)).abs() < 1e-4);
+        // The IN meter shows the lifted level.
+        let mut r = rig();
+        r.use_sources(true, false);
+        r.run(20, &quiet, &|_| 0.0);
+        assert!((r.app.sh.in_level.get() - 0.0398).abs() < 0.004, "the default +12 dB turns 0.01 into 0.04: {}", r.app.sh.in_level.get());
+    }
+
+    #[test]
+    fn the_modulator_row_offers_the_demo_voice_then_mic_line_in_then_other_apps() {
+        let mut r = rig();
+        let hw = r.bus.register("Hardware input");
+        drop(hw);
+        let hw = r.bus.index_of("Hardware input").unwrap();
+        let o = r.app.options(false);
+        assert_eq!(o[0], NO_SOURCE);
+        assert_eq!(o[1], hw, "the mic / line input comes right after the demo voice");
+        assert!(o.len() >= 4 && !o.contains(&r.app.own));
+        r.app.edit(0, 1);
+        assert_eq!(r.app.source_name(false), "Mic / line in");
+        r.app.edit(0, -1);
+        assert_eq!(r.app.source_name(false), "Built-in voice");
+        assert_eq!(r.app.source_name(true), "Built-in synth");
+        assert_eq!(r.app.slint_row_shapes().len(), r.app.slint_rows().len());
+        assert_eq!(r.app.slint_rows().len(), NP + 2);
+    }
+
+    #[test]
+    fn the_play_view_says_what_to_do_and_has_buttons_and_band_meters() {
+        let mut r = rig();
+        assert!(r.app.hint_line().starts_with("HOLD A PAD OR KEY"), "{}", r.app.hint_line());
+        r.key(48, true);
+        r.talk(10);
+        assert!(r.app.hint_line().contains("DEMO VOICE"), "{}", r.app.hint_line());
+        r.use_sources(true, false);
+        r.run(10, &|_| 0.0, &|_| 0.0);
+        assert!(r.app.hint_line().starts_with("NO SIGNAL ON"), "{}", r.app.hint_line());
+        r.run(20, &|i| 0.3 * (TAU * 500.0 * i / SR).sin(), &|_| 0.0);
+        assert!(r.app.hint_line().contains("SHAPING"), "{}", r.app.hint_line());
+        let f = r.app.frame();
+        let nb = r.app.bands();
+        assert_eq!(f.cells.iter().filter(|c| c.text.is_empty() && c.align == 10).count(), nb, "one meter column per band");
+        for role in [12u8, 13, 14] {
+            assert!(f.cells.iter().any(|c| c.text.is_empty() && c.align == role), "role {role}");
+        }
+        assert!(f.cells.iter().any(|c| c.text.contains("MODULATOR")) && f.cells.iter().any(|c| c.text.contains("CARRIER")));
+        for z in r.app.zones() {
+            assert!(z.2 >= 36.0 && z.3 >= 36.0, "{z:?} is a touch target");
+        }
+        // Tapping the source buttons steps them; the mode button flips Classic / Modern.
+        let m0 = r.app.sh.modulator.load(Ordering::Relaxed);
+        r.app.slint_pointer_pick(0.0 + 100.0, 50.0);
+        r.app.slint_pointer_pick(-1.0, -1.0);
+        assert_ne!(r.app.sh.modulator.load(Ordering::Relaxed), m0);
+        r.app.slint_pointer_pick(680.0, 317.0);
+        r.app.slint_pointer_pick(-1.0, -1.0);
+        assert_eq!(r.app.t.get(P_MODE), 0);
+    }
+
+    #[test]
+    fn the_menu_explains_every_row_reads_at_4_5_to_1_and_its_buttons_work() {
+        for (name, fg, bg) in MENU.text_pairs() {
+            assert!(mm::contrast(fg, bg) >= 4.5, "{name}");
+        }
+        for row in 0..NP + 2 {
+            let h = help_for(row);
+            assert!(!h.is_empty() && h.chars().count() <= 102, "row {row}: {h}");
+            let (x, y, w, hh) = row_rect(row);
+            assert!(x >= 0 && y >= 0 && x + w <= 640 && y + hh <= 360);
+            for b in row_buttons(row) {
+                assert!(b.2 >= 29 && b.3 >= 29, "row {row} button {b:?}");
+            }
+        }
+        let mut r = rig();
+        r.app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
+        let mut fb = FrameBuffer::new();
+        r.app.draw(&mut fb);
+        let first = fb.buffer().to_vec();
+        assert!(first.iter().filter(|p| **p != first[0]).count() > 8000);
+        let tap = |r: &mut Rig, b: (i32, i32, i32, i32)| {
+            r.app.slint_pointer_pick((b.0 + b.2 / 2) as f32, (b.1 + b.3 / 2) as f32);
+            r.app.slint_pointer_pick(-1.0, -1.0);
+        };
+        let before = r.app.t.get(P_FORMANT);
+        tap(&mut r, row_buttons(4)[1]);
+        assert_eq!((r.app.row, r.app.t.get(P_FORMANT)), (4, before + 1));
+        tap(&mut r, row_buttons(4)[0]);
+        tap(&mut r, row_buttons(4)[0]);
+        assert_eq!(r.app.t.get(P_FORMANT), before - 1);
+        let g = r.app.t.get(P_GAIN);
+        tap(&mut r, row_buttons(NP + 1)[1]);
+        assert_eq!(r.app.t.get(P_GAIN), g + 3);
+        tap(&mut r, row_rect(7));
+        assert_eq!(r.app.row, 7);
+        let mut fb2 = FrameBuffer::new();
+        r.app.draw(&mut fb2);
+        assert_ne!(first, fb2.buffer().to_vec(), "the selection and values are drawn");
     }
 
     #[test]
