@@ -609,6 +609,7 @@ fn verify_launcher_icons(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
     window.set_size(PhysicalSize::new(800,480));
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     launcher::install_icons(manifests.iter().map(|m| (m.name.clone(), m.icon_file())));
+    launcher::install_previews(manifests.iter().map(|m| (m.name.clone(), m.preview_file())));
     launcher::install_catalog(manifests.iter().map(|m| (m.name.clone(), m.category.clone(), m.launcher_description())));
     let names = ["Braids", "Clouds", "Plaits", "Peaks", "Keyboard", "Streams"];
     let ids = names.iter().map(|n| manifests.iter().position(|m| m.name == *n).expect(n) as i32).collect::<Vec<_>>();
@@ -633,6 +634,11 @@ fn verify_launcher_icons(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
         set_launcher_icons(ui, name);
         slint::platform::update_timers_and_animations();
         save(window, directory, slug, 800, 480);
+        // The preview (the app's own screen, in a frame the colour of its flavour) shows for every app that has one.
+        assert!(ui.get_home_preview_ok() && ui.get_home_preview().size().width == 400, "{name}: launcher preview loaded");
+        window.set_size(PhysicalSize::new(1600,900)); slint::platform::update_timers_and_animations();
+        save(window, directory, &format!("{slug}-1600x900"), 1600, 900);
+        window.set_size(PhysicalSize::new(800,480)); slint::platform::update_timers_and_animations();
     };
     // Which apps have a picture, as the manifests say; the row models and the detail panel follow it.
     show(0, "launcher-icon-braids");
@@ -659,7 +665,6 @@ fn verify_launcher_icons(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
     // Rows: a tap on the 4th row (Peaks) and on the 5th (Keyboard, no symbol) opens that app; a swipe scrolls and opens nothing.
     for (row, want) in [(3usize, ids[3]), (4, ids[4]), (0, ids[0])] {
         opened.set(-1); let y = 43. + 56. + 49. * row as f32;
-    launcher::install_previews(manifests.iter().map(|m| (m.name.clone(), m.preview_file())));
         send(0, 250., y); send(2, 250., y);
         assert_eq!(opened.get(), want, "tap row {row}");
     }
@@ -684,11 +689,6 @@ fn verify_launcher_find_and_tour(ui: &LiveHomeScreen, window: &MinimalSoftwareWi
     ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(false); ui.set_pc_active(false); ui.set_active_kind(0);
     let names = ["Braids", "Clouds", "Plaits", "Peaks"];
     ui.set_home_count(names.len() as i32); ui.set_home_total(manifests.len() as i32); ui.set_home_offset(0); ui.set_home_category(0);
-        // The preview (the app's own screen, in a frame the colour of its flavour) shows for every app that has one.
-        assert!(ui.get_home_preview_ok() && ui.get_home_preview().size().width == 400, "{name}: launcher preview loaded");
-        window.set_size(PhysicalSize::new(1600,900)); slint::platform::update_timers_and_animations();
-        save(window, directory, &format!("{slug}-1600x900"), 1600, 900);
-        window.set_size(PhysicalSize::new(800,480)); slint::platform::update_timers_and_animations();
     ui.set_home_more_above(false); ui.set_home_more_below(false); ui.set_home_selected(0);
     ui.set_home_names(Rc::new(slint::VecModel::from(names.iter().map(|n| slint::SharedString::from(*n)).collect::<Vec<_>>())).into());
     ui.set_home_ids(Rc::new(slint::VecModel::from(vec![0, 1, 2, 3])).into());

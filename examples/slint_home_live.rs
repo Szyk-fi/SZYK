@@ -406,10 +406,10 @@ slint::slint! {
         in property <string> home-title; in property <string> home-description; in property <string> home-family;
         // Launcher pictures (set by `set_launcher_icons`, only when the visible rows or the selection change).
         in-out property <image> home-icon; in-out property <bool> home-icon-ok: false;
-        // FIND (the letters in the launcher) and the first-run tour card.
-        in-out property <bool> home-find-open: false; in property <string> home-find-query;
         // The selected app's screenshot (assets/app_previews) and the accent of its flavour, for the frame around it.
         in-out property <image> home-preview; in-out property <bool> home-preview-ok: false; in-out property <color> home-preview-accent: #FFDA8A;
+        // FIND (the letters in the launcher) and the first-run tour card.
+        in-out property <bool> home-find-open: false; in property <string> home-find-query;
         callback home-find-key(string); callback home-tour();
         in property <int> tour-page: -1; in property <int> tour-count: 1; in property <string> tour-title; in property <string> tour-body; in property <bool> tour-last;
         callback tour-act(int);
@@ -1399,10 +1399,10 @@ slint::slint! {
                 category:root.home-category;total:root.home-total;count:root.home-count;above:root.home-more-above;below:root.home-more-below;
                 title:root.home-title;description:root.home-description;family:root.home-family;
                 detail-icon:root.home-icon;detail-has-icon:root.home-icon-ok;
+                preview:root.home-preview;has-preview:root.home-preview-ok;preview-accent:root.home-preview-accent;
                 find-open:root.home-find-open;find-query:root.home-find-query;
                 find-toggle=>{root.home-find-open=!root.home-find-open;}
                 find-key(k)=>{if k=="DONE"{root.home-find-open=false;}else{root.home-find-key(k);}}
-                preview:root.home-preview;has-preview:root.home-preview-ok;preview-accent:root.home-preview-accent;
                 tour=>{root.home-tour();}
                 category-picked(i)=>{root.home-category-picked(i);} open-app(i)=>{root.home-open(i);}
             }
@@ -4410,15 +4410,6 @@ fn launcher_icon(name: &str) -> Option<slint::Image> {
     }).clone())
 }
 
-/// The picture of a Studio cell painted with `Paint.k == 5` (the id of an app's icon, see
-/// `apps::studio::device::picture_id`); an empty image for every other cell.
-fn daw_picture(p: app::Paint) -> slint::Image {
-    if p.k != 5 {
-        return slint::Image::default();
-    }
-    thread_local! { static CACHE: RefCell<std::collections::HashMap<u32, slint::Image>> = RefCell::new(Default::default()); }
-    CACHE.with(|c| c.borrow_mut().entry(p.rgb).or_insert_with(|| apps::studio::device::picture_path(p.rgb).and_then(|f| slint::Image::load_from_path(&f).ok()).unwrap_or_default()).clone())
-}
 /// The preview screenshot of an app (400x240, see `AppManifest::preview_file`), decoded on first selection and kept,
 /// so scrolling the list only ever swaps a cached image.
 fn launcher_preview(name: &str) -> Option<slint::Image> {
@@ -4428,10 +4419,23 @@ fn launcher_preview(name: &str) -> Option<slint::Image> {
     }).clone())
 }
 
+/// The picture of a Studio cell painted with `Paint.k == 5` (the id of an app's icon, see
+/// `apps::studio::device::picture_id`); an empty image for every other cell.
+fn daw_picture(p: app::Paint) -> slint::Image {
+    if p.k != 5 {
+        return slint::Image::default();
+    }
+    thread_local! { static CACHE: RefCell<std::collections::HashMap<u32, slint::Image>> = RefCell::new(Default::default()); }
+    CACHE.with(|c| c.borrow_mut().entry(p.rgb).or_insert_with(|| apps::studio::device::picture_path(p.rgb).and_then(|f| slint::Image::load_from_path(&f).ok()).unwrap_or_default()).clone())
+}
 
 /// Hands the launcher the pictures of the rows on screen and of the selected app. Call it when the
 /// visible rows or the selection change, not every frame.
 fn set_launcher_icons(ui: &LiveHomeScreen, selected: &str) {
+    let shot = if selected.is_empty() { None } else { launcher_preview(selected) };
+    ui.set_home_preview_ok(shot.is_some());
+    ui.set_home_preview(shot.unwrap_or_default());
+    ui.set_home_preview_accent(app_palette(selected).map_or(slint::Color::from_rgb_u8(0xFF,0xDA,0x8A), |p| p.2));
     let detail = if selected.is_empty() { None } else { launcher_icon(selected) };
     ui.set_home_icon_ok(detail.is_some());
     ui.set_home_icon(detail.unwrap_or_default());
@@ -4441,10 +4445,6 @@ fn apply_scale_visual(ui: &LiveHomeScreen, info: Option<app::music_scales::Scale
     ui.set_scale_visible(info.is_some());
     if let Some(info)=info {
         ui.set_scale_name(info.name.into()); ui.set_scale_root(info.root.into());ui.set_scale_notes(info.notes.into());
-    let shot = if selected.is_empty() { None } else { launcher_preview(selected) };
-    ui.set_home_preview_ok(shot.is_some());
-    ui.set_home_preview(shot.unwrap_or_default());
-    ui.set_home_preview_accent(app_palette(selected).map_or(slint::Color::from_rgb_u8(0xFF,0xDA,0x8A), |p| p.2));
         set_model!(ui, get_scale_keys, set_scale_keys, info.keys);
     }
 }
@@ -8426,6 +8426,7 @@ fn main() {
     let registry = Rc::new(Registry::new(context));
     launcher::install_catalog(manifests.iter().filter(|m| registry.implements(m)).map(|m| (m.name.clone(), m.category.clone(), m.launcher_description())));
     launcher::install_icons(manifests.iter().map(|m| (m.name.clone(), m.icon_file())));
+    launcher::install_previews(manifests.iter().map(|m| (m.name.clone(), m.preview_file())));
     let mut apps = registry.build(&manifests);
 
     // Every app's processor goes into the one shared engine exactly
@@ -8546,7 +8547,6 @@ fn main() {
         });
     }
     ui.on_mixer_touched(move |c, d, a| {
-    launcher::install_previews(manifests.iter().map(|m| (m.name.clone(), m.preview_file())));
         if let Some(idx) = *active_for_board.borrow() {
             *board_for_callback.borrow_mut() = Some((idx, (c, d, a)));
         }
@@ -8662,8 +8662,23 @@ fn main() {
     // saves/deck.json), eight most recent.
     let deck = Rc::new(RefCell::new(Deck::load()));
     let deck_for_down = Rc::clone(&deck);
+    // Hold MIXER (the fourth key) in any app: 0.5 s = STOP this app, 1.5 s = PANIC (every app, every transport).
+    // The Mixer, Settings and Home have no sound of their own, so there it is PANIC at once. One gesture, everywhere.
+    #[derive(Default)]
+    struct StopHold { down_at: Option<std::time::Instant>, last_hold: Option<std::time::Duration>, skip_up: bool }
+    let stop_hold = Rc::new(RefCell::new(StopHold::default()));
+    let sound = audio_bus.sound();
+    let sound_for_f = sound.clone();
+    let stop_hold_for_down = Rc::clone(&stop_hold);
     ui.on_f_down(move |i, down| {
         if std::env::var("PLAY_TRACE").is_ok() { eprintln!("cb f_down {i} {down}"); }
+        if i == 3 {
+            let mut h = stop_hold_for_down.borrow_mut();
+            if down { h.down_at = Some(std::time::Instant::now()); h.last_hold = None; h.skip_up = false; }
+            else if h.skip_up { h.skip_up = false; }
+            else if let Some(t) = h.down_at.take() { h.last_hold = Some(t.elapsed()); }
+            return;
+        }
         if i != 0 { return; }
         let mut d = deck_for_down.borrow_mut();
         // The Deck stays up after HOME is let go; it closes when an app is picked
@@ -8799,23 +8814,8 @@ fn main() {
     let player_for_timer = Arc::clone(&player_bus);
     let wiring_notes_for_timer = Arc::clone(&note_bus);
     let last_instrument: Rc<std::cell::Cell<Option<usize>>> = Rc::new(std::cell::Cell::new(None));
-    // Hold MIXER (the fourth key) in any app: 0.5 s = STOP this app, 1.5 s = PANIC (every app, every transport).
-    // The Mixer, Settings and Home have no sound of their own, so there it is PANIC at once. One gesture, everywhere.
-    #[derive(Default)]
-    struct StopHold { down_at: Option<std::time::Instant>, last_hold: Option<std::time::Duration>, skip_up: bool }
-    let stop_hold = Rc::new(RefCell::new(StopHold::default()));
-    let sound = audio_bus.sound();
-    let sound_for_f = sound.clone();
-    let stop_hold_for_down = Rc::clone(&stop_hold);
     let last_instrument_for_timer = Rc::clone(&last_instrument);
     let target_ids_for_timer = target_ids.clone();
-        if i == 3 {
-            let mut h = stop_hold_for_down.borrow_mut();
-            if down { h.down_at = Some(std::time::Instant::now()); h.last_hold = None; h.skip_up = false; }
-            else if h.skip_up { h.skip_up = false; }
-            else if let Some(t) = h.down_at.take() { h.last_hold = Some(t.elapsed()); }
-            return;
-        }
     let engine_for_timer = Arc::clone(&engine);
     let show_cpu_for_timer = Arc::clone(&show_cpu);
     let accent_for_timer = Arc::clone(&accent);
@@ -8825,6 +8825,7 @@ fn main() {
     let mut last_stick_step = std::time::Instant::now() - stick_repeat;
     let mut nav_run: (i32, std::time::Instant, u32) = (0, std::time::Instant::now(), 0);
     let mut push2_ui = controller::push2::Host::new(controller.clone());
+    let sound_for_timer = sound.clone();
     timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(33), move || {
         audio_host.poll(&device_state);
         let Some(ui) = ui_weak.upgrade() else { return };
@@ -8945,7 +8946,6 @@ fn main() {
             ui.set_live_knob1_angle(ui.get_live_knob1_angle() + midi_k1 as f32 * DEG_PER_TICK);
         }
         if midi_k2 != 0 {
-    let sound_for_timer = sound.clone();
             ui.set_live_knob2_angle(ui.get_live_knob2_angle() + midi_k2 as f32 * DEG_PER_TICK);
         }
         let press1 = std::mem::take(&mut *knob1_press.borrow_mut()) || controller.take_knob1_press();
