@@ -702,6 +702,10 @@ them. In the menu the three route rows come first, then **Stop Sound** (press or
 other control. Only the order the menu lists them in changed: control numbers, saved patches, and the stick and hand routes did not move.
 Every control has a modulation input ("Trellis: Cutoff" and so on). Two more: `Trellis: Trig` plays the chord of the Key (with the Triad and Extension Hold) while it is high, and `Trellis: V/Oct` transposes what is played (60 semitones per unit), so a sequencer and a CV can play chords.
 
+### 3.14 Theremin, Vector Filter, Vistas and Vocoder (fix pass, 2026-11-07)
+
+**Theremin: MIDI ARM / DISARM.** The Theremin now takes part in the shared arm switch (F2, or the MIDI ARM selector under the console). A green **ARMED** pill and a red **DISARMED** pill sit at the top of the play view so the state is never a guess. Disarmed, nothing reaches the instrument: not the depth sensors (O/P keys, L2/R2, the lenses on the frame), not the two hands dragged on the screen, not the pads. A hand left over a sensor stops sounding at once (the voice releases normally) and the dragged hands are put away. Arm again (F2) and it plays on the next frame. Armed from another app, the sensors play the Theremin in the background while you edit that app; leaving the Theremin lets go of any held hand so no note hangs.
+
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**

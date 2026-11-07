@@ -154,6 +154,7 @@ impl Routing {
         }
         let mut screen = input;
         copy_performance(&mut screen, &Input::default());
+        screen.performance_off = target.is_none();
         if let Some(i) = target {
             if Some(i) == active {
                 copy_performance(&mut screen, &performance);
@@ -178,6 +179,7 @@ fn copy_performance(to: &mut Input, from: &Input) {
     to.pitch_bend = from.pitch_bend;
     to.mod_wheel = from.mod_wheel;
     to.aftertouch = from.aftertouch;
+    to.hands = from.hands;
 }
 
 #[cfg(test)]
@@ -254,6 +256,25 @@ mod tests {
         );
         routing.route(Some(1), &mut apps, Input::default());
         assert_eq!(frames[0].borrow().last().unwrap().midi_keys.0[60], 0);
+    }
+    #[test]
+    fn disarm_also_blanks_the_depth_sensors_and_tells_the_screen_app_it_is_disarmed() {
+        let (mut apps, _frames) = apps();
+        let mut routing = Routing::default();
+        let hands = Input { hands: [0.4, 0.9], ..Default::default() };
+        let screen = routing.route(Some(0), &mut apps, hands);
+        assert_eq!(screen.hands, [0.4, 0.9], "following the screen: the hands reach the visible app");
+        assert!(!screen.performance_off);
+        routing.toggle(Some(0), &apps);
+        routing.toggle(Some(0), &apps);
+        assert_eq!(routing.selection(), Target::Off);
+        let screen = routing.route(Some(0), &mut apps, hands);
+        assert_eq!(screen.hands, [0.0, 0.0], "disarmed: no hand reaches any app");
+        assert!(screen.performance_off);
+        routing.toggle(Some(0), &apps);
+        let screen = routing.route(Some(1), &mut apps, hands);
+        assert_eq!(screen.hands, [0.0, 0.0], "armed elsewhere: the visible app does not get the hands");
+        assert!(!screen.performance_off);
     }
     #[test]
     fn reassignment_releases_old_notes_and_waits_for_physical_release_before_new_owner() {

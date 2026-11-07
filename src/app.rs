@@ -71,6 +71,10 @@ pub struct Input {
     /// comes closer. On hardware these are the two time-of-flight
     /// sensors; in the sim, the frame's sensor strips or L2/R2.
     pub hands: [f32; 2],
+    /// Set by the performance router on the screen's input when nothing owns the performance (MIDI disarmed):
+    /// an app that reads the depth sensors itself (Theremin) must then ignore every hand source, including its own
+    /// on-screen hands. Defaults to false (armed).
+    pub performance_off: bool,
     /// L1 / R1 held state.
     pub shoulders: [bool; 2],
     /// R1 press edge (L1's is reserved for the shell outside play apps).

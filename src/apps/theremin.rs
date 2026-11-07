@@ -174,6 +174,8 @@ pub struct ThereminApp {
     /// The hand the mouse holds, if any.
     grab: Option<usize>,
     taken: bool,
+    /// Whether the hands (sensors, pads, on-screen hands) are being listened to: false while MIDI is disarmed.
+    armed: bool,
 }
 
 impl ThereminApp {
@@ -194,7 +196,7 @@ impl ThereminApp {
             bend: AtomicF32::new(0.0),
             shown: Shown { pitch: AtomicF32::new(60.0), amp: AtomicF32::new(0.0), filter: AtomicF32::new(1.0), gate: AtomicBool::new(false) },
         };
-        ThereminApp { p: Arc::new(p), modbus, mixer_gain, vib_cv, jacks, bus_out, src, route, out: Some(out), menu: false, row: 0, grab: None, taken: false }
+        ThereminApp { p: Arc::new(p), modbus, mixer_gain, vib_cv, jacks, bus_out, src, route, out: Some(out), menu: false, row: 0, grab: None, taken: false, armed: true }
     }
 
     fn rows(&self) -> Vec<Row> {
@@ -226,6 +228,16 @@ impl ThereminApp {
         }
     }
 
+    /// Lets go of every hand source so nothing keeps sounding after the app stops being listened to.
+    fn release_hands(&mut self) {
+        self.grab = None;
+        for h in 0..2 {
+            self.p.vhand[h].set(0.0);
+            self.p.hands[h].set(0.0);
+        }
+        self.p.pad.store(-1, Ordering::Relaxed);
+    }
+
     /// The pitch (MIDI note) of pad `pad` on the current scale: the lowest pad is the Low note's first scale note.
     fn pad_note(&self, pad: usize) -> i32 {
         let rank = (3 - pad / 4) * 4 + pad % 4;
@@ -253,6 +265,11 @@ impl ThereminApp {
             kit::rect(fb, sx, sy, 1 + (i % 3 == 0) as i32, 1 + (i % 3 == 0) as i32, kit::blend(top, kit::WHITE, 0.35 + 0.1 * (i % 5) as f32));
         }
         kit::text(fb, "THEREMIN", 12, 7, Size2::Medium, kit::WHITE, -1);
+        // Armed / disarmed, always visible: a lit green pill while the hands play, a red one while MIDI is disarmed.
+        let (badge, fill) = if self.armed { ("ARMED", kit::rgb(70, 230, 120)) } else { ("DISARMED", kit::rgb(255, 96, 96)) };
+        let bw = kit::text_width(badge, Size2::Small) + 20;
+        kit::round_rect(fb, 150, 5, bw, 22, 11, fill);
+        kit::text(fb, badge, 150 + bw / 2, 10, Size2::Small, kit::BLACK, 0);
         let (voice, scale) = (p.show(P_VOICE), p.show(P_SCALE));
         kit::text(fb, &format!("{voice}  /  {scale}  /  {}", p.show(P_CONTROL)), WIDTH as i32 - 12, 10, Size2::Small, dim, 1);
         let pitch_idx = if p.get(P_PITCH_HAND) == 0 { 1 } else { 0 };
@@ -297,7 +314,8 @@ impl ThereminApp {
             kit::text(fb, &format!("{cents:+.0} ct   {hz:.1} Hz"), 320, 108, Size2::Small, ink, 0);
         } else {
             kit::text(fb, "--", 320, 38, Size2::Huge, kit::blend(top, dim, 0.6), 0);
-            kit::text(fb, "bring both hands over the sensors", 320, 108, Size2::Small, dim, 0);
+            let hint = if self.armed { "bring both hands over the sensors" } else { "DISARMED: hands are ignored. Press F2 (MIDI ARM) to play" };
+            kit::text(fb, hint, 320, 108, Size2::Small, if self.armed { dim } else { kit::rgb(255, 150, 150) }, 0);
         }
         // The keyboard of the range: every note a candy colour of its own, the scale's notes bright, the sounding note white.
         let (low, span) = (p.get(P_LOW), p.get(P_RANGE) * 12);
@@ -377,6 +395,16 @@ impl App for ThereminApp {
     fn play_surface(&self) -> bool {
         true
     }
+    /// The Theremin takes part in MIDI ARM / DISARM (F2): disarmed, no hand source reaches it.
+    fn supports_pad_lock(&self) -> bool {
+        true
+    }
+    fn on_exit(&mut self) {
+        self.release_hands();
+    }
+    fn on_performance_blur(&mut self) {
+        self.release_hands();
+    }
     fn wants_fullscreen(&self) -> bool {
         !self.menu
     }
@@ -417,7 +445,7 @@ impl App for ThereminApp {
         kit::screen_extra(&fb)
     }
     fn slint_pointer_pick(&mut self, x: f32, y: f32) {
-        if x < 0.0 || y < 0.0 || self.menu {
+        if x < 0.0 || y < 0.0 || self.menu || !self.armed {
             self.grab = None;
             return;
         }
@@ -448,13 +476,20 @@ impl App for ThereminApp {
         if input.shoulder_press[1] {
             self.menu = !self.menu;
         }
+        self.armed = !input.performance_off;
+        if !self.armed {
+            self.grab = None;
+            p.vhand[0].set(0.0);
+            p.vhand[1].set(0.0);
+        }
         for h in 0..2 {
-            p.hands[h].set(input.hands[h].max(p.vhand[h].get()).clamp(0.0, 1.0));
+            let v = if self.armed { input.hands[h].max(p.vhand[h].get()) } else { 0.0 };
+            p.hands[h].set(v.clamp(0.0, 1.0));
         }
         p.stick[0].set(input.stick[0]);
         p.stick[1].set(input.stick[1].max(input.mod_wheel));
         p.bend.set(input.pitch_bend);
-        let pad = (0..16).filter(|i| input.grid[*i]).min_by_key(|i| (3 - i / 4) * 4 + i % 4);
+        let pad = (0..16).filter(|i| self.armed && input.grid[*i]).min_by_key(|i| (3 - i / 4) * 4 + i % 4);
         p.pad.store(pad.map_or(-1, |i| self.pad_note(i)), Ordering::Relaxed);
         if self.menu {
             let rows = self.rows();
@@ -793,6 +828,43 @@ mod tests {
         let x = &x[x.len() / 2..];
         let c = x.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count() as f32;
         c / (x.len() as f32 / SR)
+    }
+
+    /// The level after the release has died away.
+    fn settled(r: &mut Rig) -> f32 {
+        r.play(60);
+        rms(&r.play(10))
+    }
+
+    #[test]
+    fn disarming_silences_the_hands_the_on_screen_hands_and_the_pads() {
+        let mut r = rig();
+        r.hands(0.8, 0.6);
+        assert!(rms(&r.play(20)) > 0.05, "armed: both hands play");
+        let off = |hands: [f32; 2]| Input { hands, performance_off: true, ..Default::default() };
+        r.app.tick(&off([0.8, 0.6]));
+        assert!(settled(&mut r) < 1e-3, "disarmed: the sensors no longer sound");
+        assert!(!r.app.armed);
+        r.app.slint_pointer_pick(COL_L as f32, 100.0);
+        r.app.slint_pointer_pick(COL_R as f32, 100.0);
+        r.app.tick(&off([0.0, 0.0]));
+        assert!(settled(&mut r) < 1e-3, "disarmed: dragging the on-screen hands does nothing");
+        let mut pads = off([0.0, 0.0]);
+        pads.grid[5] = true;
+        r.app.tick(&pads);
+        assert!(settled(&mut r) < 1e-3, "disarmed: pads are silent too");
+        r.hands(0.8, 0.6);
+        assert!(r.app.armed);
+        assert!(rms(&r.play(30)) > 0.05, "armed again: it plays at once");
+    }
+
+    #[test]
+    fn leaving_the_app_lets_go_of_a_held_hand() {
+        let mut r = rig();
+        r.hands(0.8, 0.6);
+        assert!(rms(&r.play(20)) > 0.05);
+        r.app.on_exit();
+        assert!(settled(&mut r) < 1e-3, "no stuck note after leaving");
     }
 
     #[test]
