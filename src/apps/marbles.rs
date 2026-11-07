@@ -195,7 +195,8 @@ impl Module for Marbles {
     }
 
     fn processor(&mut self, _notes: Arc<NoteQueue>) -> Box<dyn AudioProcessor> {
-        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() | 1).unwrap_or(1);
+        // Tests use one fixed seed so the random rhythms are the same every run.
+        let seed = if cfg!(test) { 0x5eed_1235 } else { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() | 1).unwrap_or(1) };
         let (rate, block) = unsafe { (marbles_sample_rate(), marbles_block_size() as usize) };
         Box::new(MarblesProcessor {
             handle: unsafe { marbles_create(seed) },
