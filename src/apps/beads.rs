@@ -695,11 +695,11 @@ impl BeadsApp {
         match sel {
             Selection::SourceL => {
                 let cur = p.source_l.load(Ordering::Relaxed);
-                p.source_l.store(self.audio_bus.cycle(cur, step), Ordering::Relaxed);
+                p.source_l.store(self.audio_bus.cycle_excluding(cur, step, &p.bus_out), Ordering::Relaxed);
             }
             Selection::SourceR => {
                 let cur = p.source_r.load(Ordering::Relaxed);
-                p.source_r.store(self.audio_bus.cycle(cur, step), Ordering::Relaxed);
+                p.source_r.store(self.audio_bus.cycle_excluding(cur, step, &p.bus_out), Ordering::Relaxed);
             }
             Selection::Quality => {
                 let cur = p.media.load(Ordering::Relaxed) as i32;
@@ -1005,6 +1005,7 @@ impl App for BeadsApp {
             out_l: Vec::new(),
             out_r: Vec::new(),
             synth_gate: 0.0,
+            guard: 1.0,
         }))
     }
 
@@ -1424,19 +1425,62 @@ struct BeadsProcessor {
     out_r: Vec<f32>,
     /// 0..1 gate for the no-input synth voice: silent until a pad is held.
     synth_gate: f32,
+    /// Feedback runaway guard, 1 = feedback as set, lower = feedback pulled toward `SAFE_FEEDBACK` (see `runaway_guard`).
+    guard: f32,
 }
 
 /// How long the seed input counts as patched after its last high.
 const SEED_PATCHED_SECONDS: f32 = 4.0;
 
+/// The feedback at which the firmware's loop (limiter, soft clip, DC blocker, grain overlap) still dies away in
+/// every medium once the input stops. Above it the loop sustains by itself at the limiter's ceiling: a howl.
+const SAFE_FEEDBACK: f32 = 0.55;
+/// Seconds for the guard to pull a regenerating loop down to `SAFE_FEEDBACK`, and to give the feedback back once
+/// there is input again.
+const GUARD_FALL_SECONDS: f32 = 1.0;
+const GUARD_RISE_SECONDS: f32 = 0.25;
+/// Input below this peak (about -50 dB) counts as no input.
+const GUARD_INPUT_FLOOR: f32 = 0.003;
+
+/// Next guard value for one block. The loop is "regenerating" when the output is clearly louder than what is being
+/// fed in (silence in, sound out, or output several times the input): then the guard falls, taking the feedback above
+/// `SAFE_FEEDBACK` away over about a second. With input that the output merely follows, it recovers. Arithmetic only.
+fn runaway_guard(guard: f32, in_peak: f32, out_peak: f32, seconds: f32) -> f32 {
+    let regenerating = out_peak > 0.02 && out_peak > 3.0 * in_peak.max(GUARD_INPUT_FLOOR);
+    let g = if regenerating {
+        guard - seconds / GUARD_FALL_SECONDS
+    } else if in_peak > GUARD_INPUT_FLOOR {
+        guard + seconds / GUARD_RISE_SECONDS
+    } else {
+        guard
+    };
+    if g.is_finite() { g.clamp(0.0, 1.0) } else { 1.0 }
+}
+
+/// Keeps the final mix inside the rails without touching anything below 0.9: a smooth knee above it.
+fn soft_ceiling(x: f32) -> f32 {
+    let a = x.abs();
+    if a <= 0.9 {
+        x
+    } else {
+        let over = ((a - 0.9) * 10.0).min(20.0);
+        let t = 1.0 - 2.0 / ((2.0 * over).exp() + 1.0); // tanh(over)
+        (0.9 + 0.1 * t).copysign(x)
+    }
+}
+
 /// Copies one picked source into `dest` (silence if none); true if one is
-/// picked, i.e. a cable is in that jack.
-fn read_source(audio_bus: &AudioBus, idx: usize, dest: &mut [f32]) -> bool {
+/// picked, i.e. a cable is in that jack. Beads' own output is never read back (`own`): picking it would be a
+/// unity-gain loop through the bus, not a feedback control.
+fn read_source(audio_bus: &AudioBus, idx: usize, own: &Arc<Mutex<Vec<f32>>>, dest: &mut [f32]) -> bool {
     dest.fill(0.0);
     if idx == crate::audio_bus::NO_SOURCE {
         return false;
     }
     if let Some(buf) = audio_bus.get(idx) {
+        if Arc::ptr_eq(&buf, own) {
+            return true;
+        }
         if let Ok(b) = buf.lock() {
             if !b.is_empty() {
                 for (n, d) in dest.iter_mut().enumerate() {
@@ -1458,8 +1502,8 @@ impl AudioProcessor for BeadsProcessor {
             }
         }
         let p = &self.params;
-        let has_left = read_source(&self.audio_bus, p.source_l.load(Ordering::Relaxed), &mut self.in_l[..frames]);
-        let has_right = read_source(&self.audio_bus, p.source_r.load(Ordering::Relaxed), &mut self.in_r[..frames]);
+        let has_left = read_source(&self.audio_bus, p.source_l.load(Ordering::Relaxed), &p.bus_out, &mut self.in_l[..frames]);
+        let has_right = read_source(&self.audio_bus, p.source_r.load(Ordering::Relaxed), &p.bus_out, &mut self.in_r[..frames]);
 
         let seed_high = p.ext_seed.get() > 0.5;
         let quiet = if seed_high { 0 } else { p.seed_quiet_frames.load(Ordering::Relaxed).saturating_add(frames as u64) };
@@ -1473,7 +1517,11 @@ impl AudioProcessor for BeadsProcessor {
             shape_offset: p.ext_shape.get(),
             pitch_offset: p.ext_pitch.get(),
             density_cv: p.ext_density.get(),
-            mix_offset: [p.ext_feedback.get(), p.ext_dry_wet.get(), p.ext_reverb.get()],
+            // The runaway guard takes the feedback above SAFE_FEEDBACK away while the loop regenerates by itself.
+            mix_offset: {
+                let fb = (p.pot(POT_FEEDBACK) * 1.005 + p.ext_feedback.get()).clamp(0.0, 1.0);
+                [p.ext_feedback.get() - (fb - SAFE_FEEDBACK).max(0.0) * (1.0 - self.guard), p.ext_dry_wet.get(), p.ext_reverb.get()]
+            },
             media: p.media() as i32,
             gain: p.gain.load(Ordering::Relaxed).min(255) as i32,
             has_left: has_left as i32,
@@ -1499,6 +1547,12 @@ impl AudioProcessor for BeadsProcessor {
             );
         }
 
+        let peak_of = |a: &[f32], b: &[f32]| a.iter().chain(b.iter()).fold(0.0f32, |m, s| m.max(if s.is_finite() { s.abs() } else { 4.0 }));
+        let in_peak = peak_of(&self.in_l[..frames], &self.in_r[..frames]);
+        let out_peak = peak_of(&self.out_l[..frames], &self.out_r[..frames]);
+        // Only with a jack patched: with none, the feedback knob picks the synth's wavetable bank.
+        self.guard = if has_left || has_right { runaway_guard(self.guard, in_peak, out_peak, frames as f32 / sample_rate.max(1.0)) } else { 1.0 };
+
         let level = (p.mix_level.get() + p.ext_mix_level.get()).clamp(0.0, 2.0);
         // With nothing patched Beads is its own wavetable synth. It must not
         // free-run on its own: it sounds only while a pad (SEED) is held or a
@@ -1511,8 +1565,8 @@ impl AudioProcessor for BeadsProcessor {
         for (n, out) in buffer.chunks_mut(channels).enumerate() {
             self.synth_gate += (target - self.synth_gate).clamp(-slew, slew);
             let g = self.synth_gate;
-            let l = self.out_l[n] * g;
-            let r = self.out_r[n] * g;
+            let l = soft_ceiling(self.out_l[n] * g);
+            let r = soft_ceiling(self.out_r[n] * g);
             peak = peak.max(l.abs()).max(r.abs());
             if channels >= 2 {
                 out[0] = l * level;
@@ -1688,6 +1742,80 @@ mod tests {
         let (buffer, peak) = run(&mut p, 4.0);
         assert!(buffer.iter().all(|s| s.is_finite()));
         assert!(peak <= 1.0, "the firmware's limiter holds it: {peak}");
+    }
+
+    /// Max feedback, every medium, a sine that then stops: the loop must stay bounded and the tail must die away
+    /// (it used to sustain forever as a howl).
+    #[test]
+    fn max_feedback_dies_away_when_the_input_stops_in_every_medium() {
+        for media in 0..4u32 {
+            let (mut app, bus) = new_app();
+            let source = with_sine(&app, &bus);
+            app.params.media.store(media, Ordering::Relaxed);
+            for pot in [POT_FEEDBACK, POT_REVERB, POT_DRY_WET, POT_DENSITY] {
+                app.params.pots[pot].set(1.0);
+            }
+            let mut p = app.audio_processor().unwrap();
+            let (buffer, peak) = run(&mut p, 3.0);
+            assert!(buffer.iter().all(|s| s.is_finite()) && peak <= 1.0, "medium {media}: bounded while fed, got {peak}");
+            source.lock().unwrap().iter_mut().for_each(|s| *s = 0.0);
+            // The recording buffer still holds the sine for as long as the medium is long (up to ~30 s on tape), so
+            // the grains replay it: that is not feedback. Once it has been overwritten with silence, only a loop
+            // that regenerates by itself can still be sounding.
+            let (_, early) = run(&mut p, 2.0);
+            run(&mut p, 58.0);
+            let (_, late) = run(&mut p, 1.0);
+            eprintln!("FBTAIL medium {media}: fed {peak:.3} early {early:.4} 60 s after the input stopped {late:.5}");
+            assert!(late < 0.005, "medium {media}: the loop still sounds {late} a minute after the input stopped");
+        }
+    }
+
+    /// Picking Beads' own output as a source would loop it back at unity gain through the bus: it is never read
+    /// back, and the Source rows never offer it.
+    #[test]
+    fn beads_never_listens_to_its_own_output() {
+        let (mut app, bus) = new_app();
+        bus.register("Other");
+        bus.register("Another");
+        let own = bus.index_of("Beads").expect("Beads publishes on the bus");
+        app.params.source_l.store(own, Ordering::Relaxed);
+        for pot in [POT_FEEDBACK, POT_REVERB, POT_DRY_WET, POT_DENSITY] {
+            app.params.pots[pot].set(1.0);
+        }
+        *app.params.bus_out.lock().unwrap() = vec![0.5; 480]; // what a loop would hear
+        let mut p = app.audio_processor().unwrap();
+        let (_, peak) = run(&mut p, 2.0);
+        assert!(peak < 1e-4, "Beads fed itself through the bus: {peak}");
+        // The row steps over it in both directions, from every start.
+        for start in [crate::audio_bus::NO_SOURCE, 0, 1, 2] {
+            for step in [1, -1] {
+                let mut cur = start;
+                for _ in 0..8 {
+                    cur = bus.cycle_excluding(cur, step, &app.params.bus_out);
+                    assert_ne!(cur, own, "the Source row landed on Beads' own output");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_runaway_guard_pulls_a_regenerating_loop_down_and_gives_it_back_with_input() {
+        let mut g = 1.0;
+        for _ in 0..500 {
+            g = runaway_guard(g, 0.0, 0.8, 0.01); // 5 s of sound with no input
+        }
+        assert!(g < 0.01, "silence in, sound out: the guard must close, got {g}");
+        for _ in 0..100 {
+            g = runaway_guard(g, 0.3, 0.5, 0.01); // 1 s of input the output merely follows
+        }
+        assert!(g > 0.99, "with input present the feedback comes back, got {g}");
+        let mut g = 1.0;
+        for _ in 0..500 {
+            g = runaway_guard(g, 0.0, 0.0, 0.01);
+        }
+        assert_eq!(g, 1.0, "nothing regenerating: untouched");
+        assert_eq!(runaway_guard(f32::NAN, 0.0, 0.5, 0.01), 1.0, "NaN never sticks");
+        assert!(soft_ceiling(5.0) <= 1.0 && soft_ceiling(-5.0) >= -1.0 && soft_ceiling(0.5) == 0.5);
     }
 
     #[test]

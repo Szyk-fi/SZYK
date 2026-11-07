@@ -256,6 +256,13 @@ impl AudioBus {
         let live: Vec<bool> = self.sources.lock().unwrap().iter().map(|s| !s.dead).collect();
         cycle_live(cur, step, &live)
     }
+
+    /// `cycle`, but never lands on the source whose buffer is `own`: an app's own output is not something it can
+    /// listen to (it would be a unity-gain loop through the bus).
+    pub fn cycle_excluding(&self, cur: usize, step: i32, own: &Arc<Mutex<Vec<f32>>>) -> usize {
+        let live: Vec<bool> = self.sources.lock().unwrap().iter().map(|s| !s.dead && !Arc::ptr_eq(&s.buffer, own)).collect();
+        cycle_live(cur, step, &live)
+    }
 }
 
 /// Sentinel meaning "nothing patched into this input" -- every app
@@ -597,5 +604,26 @@ mod scope_tests {
         let (mut idle, quiet) = (ScopeWriter::new(), ScopeTap::new());
         let ((), n) = alloc_guard::count(|| { for _ in 0..200 { idle.push(&quiet, &block, 2); } });
         assert_eq!(n, 0, "an unwatched tap allocates nothing either");
+    }
+
+    #[test]
+    fn cycle_excluding_never_lands_on_the_excluded_source() {
+        let bus = AudioBus::new();
+        let a = bus.register("A");
+        let b = bus.register("B");
+        let _c = bus.register("C");
+        for step in [1, -1] {
+            let mut cur = NO_SOURCE;
+            let mut seen = Vec::new();
+            for _ in 0..6 {
+                cur = bus.cycle_excluding(cur, step, &b);
+                seen.push(cur);
+            }
+            assert!(!seen.contains(&1), "landed on B: {seen:?}");
+            assert!(seen.contains(&0) && seen.contains(&2) && seen.contains(&NO_SOURCE), "{seen:?}");
+        }
+        let _ = a;
+        // A pick that sits on the excluded one steps off it.
+        assert_ne!(bus.cycle_excluding(1, 1, &b), 1);
     }
 }
