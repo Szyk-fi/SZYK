@@ -50,6 +50,36 @@ const VIEW_NAMES: [&str; 6] = ["Scope", "Chord", "Keys", "Chord+Scope", "Tones",
 const ENGINE_NAMES: [&str; 3] = ["Analog", "FM", "Reed"];
 const EXT_BITS: [&str; 4] = ["6", "m7", "M7", "9"];
 
+/// The menu row that is not a control: it stops the sound (`app::request_stop`, the same path as holding MIXER).
+const ROW_STOP: usize = N;
+/// How many rows the menu lists: every control and the STOP row.
+const MENU_LEN: usize = N + 1;
+
+/// The menu's display order, as control ids (`ROW_STOP` for the STOP row). The routes (Chords To, Play To, Bass To)
+/// and STOP come first, then every other control in id order. This is only the order the menu is drawn and walked
+/// in: control ids (what saved patches, the stick and hand routes, the Controls pads and the modulation inputs
+/// are keyed by) never move.
+const MENU_ORDER: [usize; MENU_LEN] = menu_order();
+
+const fn menu_order() -> [usize; MENU_LEN] {
+    let top = [C_ROUTE_CHORD, C_ROUTE_PERF, C_ROUTE_BASS, ROW_STOP];
+    let mut out = [0usize; MENU_LEN];
+    let mut n = 0;
+    while n < top.len() {
+        out[n] = top[n];
+        n += 1;
+    }
+    let mut id = 0;
+    while id < N {
+        if id != C_ROUTE_CHORD && id != C_ROUTE_PERF && id != C_ROUTE_BASS {
+            out[n] = id;
+            n += 1;
+        }
+        id += 1;
+    }
+    out
+}
+
 /// Gestures on their way from the UI thread to the audio thread. The audio side only ever `try_lock`s.
 struct CmdQueue(Mutex<VecDeque<Cmd>>);
 
@@ -483,8 +513,46 @@ impl Trellis {
         }
     }
 
+    /// The four dials of the play screen. On the chord and note pages the kit offers the D-pad's pair (Key and
+    /// Scale), so the screen shows those and the two that complete a chord player's set: the play Style and the
+    /// Sound. The Controls and Moments pages keep the kit's own four.
+    fn play_dials(&self, col: &crate::app::PlayColumn) -> Vec<crate::app::PlayDial> {
+        if col.dials.len() != 2 {
+            return col.dials.clone();
+        }
+        let dial = |c: usize, knob: u8| {
+            let (label, mut value) = self.text(c);
+            // Short forms for the narrow cell: the sound without its number, the scale's first name.
+            match c {
+                C_SOUND => value = SOUNDS[self.sound].0.to_string(),
+                C_SCALE => value = value.split(" / ").next().unwrap_or("").to_string(),
+                _ => {}
+            }
+            let norm = if c == C_SOUND { step_norm(self.sound, NUM_SOUNDS) } else { self.val(c) };
+            crate::app::PlayDial { label, value, norm: norm.clamp(0.0, 1.0), knob }
+        };
+        vec![dial(C_STYLE, 0), dial(C_KEY, col.dials[0].knob), dial(C_SCALE, col.dials[1].knob), dial(C_SOUND, 0)]
+    }
+
+    /// The geek-out status on the picture's two tag lines: left the chord's notes and how many voices sound (tails
+    /// count), right the key, tempo and the loop (its state and layers, FULL when it ran out of room).
+    fn status_tags(&self, lock: &str) -> (String, String) {
+        let voices = self.p.voices.load(Ordering::Relaxed);
+        let layers = self.p.loop_layers.load(Ordering::Relaxed);
+        let loop_text = match self.loop_state() {
+            s if layers > 1 => format!("LOOP {} x{layers}", s.label()),
+            s => format!("LOOP {}", s.label()),
+        };
+        let full = if self.p.loop_dropped.load(Ordering::Relaxed) > 0 { " FULL" } else { "" };
+        let left = format!("{} \u{B7} {voices} VOICE{}", chords::note_list(&self.display_chord().notes).to_uppercase(), if voices == 1 { "" } else { "S" });
+        (left, format!("{} \u{B7} {} \u{B7} {loop_text}{full}", lock.to_uppercase(), self.text(C_BPM).1.to_uppercase()))
+    }
+
     fn rows(&self) -> Vec<(String, String, bool)> {
-        (0..N).map(|i| {
+        MENU_ORDER.iter().map(|&i| {
+            if i == ROW_STOP {
+                return ("Stop Sound".to_string(), "Press".to_string(), false);
+            }
             let (n, v) = self.text(i);
             (n, v, false)
         }).collect()
@@ -807,7 +875,7 @@ impl PlayHost for Trellis {
         }
     }
     fn kit_layer_dials(&self, layer: u8) -> Option<[usize; 2]> {
-        (layer <= 1).then_some([C_KEY, C_VOICING])
+        (layer <= 1).then_some([C_KEY, C_SCALE])
     }
 }
 
@@ -844,8 +912,8 @@ impl Trellis {
         rect(f, 14, 58, 612, 1, FAINT);
         if self.kit.menu {
             let rows = self.rows();
-            let sel = self.list.selected.min(N - 1);
-            let first = sel.saturating_sub(10).min(N.saturating_sub(11));
+            let sel = self.list.selected.min(MENU_LEN - 1);
+            let first = sel.saturating_sub(10).min(MENU_LEN.saturating_sub(11));
             for (n, (name, value, _)) in rows.iter().enumerate().skip(first).take(11) {
                 let y = 66 + (n - first) as i32 * 24;
                 if n == sel {
@@ -965,11 +1033,19 @@ impl App for Trellis {
         }
         if step.menu {
             let input = &step.input;
-            self.list.navigate_input(input, N, self.nav.get() as i32);
-            let sel = self.list.selected.min(N - 1);
-            self.kit_edit(sel, input.knob2);
-            if input.knob2_press {
-                self.kit_reset(sel);
+            self.list.navigate_input(input, MENU_LEN, self.nav.get() as i32);
+            // The row on screen is `selected`; the control it stands for is its id.
+            let id = MENU_ORDER[self.list.selected.min(MENU_LEN - 1)];
+            if id == ROW_STOP {
+                if input.knob2_press || input.knob2 != 0 {
+                    self.release_all();
+                    crate::app::request_stop();
+                }
+            } else {
+                self.kit_edit(id, input.knob2);
+                if input.knob2_press {
+                    self.kit_reset(id);
+                }
             }
         }
     }
@@ -986,6 +1062,7 @@ impl App for Trellis {
         let peak = self.p.peak.get().clamp(0.0, 1.0);
         let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
         let col = self.kit.column(self);
+        let dials = self.play_dials(&col);
         let chord = self.display_chord();
         let held = !self.down.is_empty();
         let mode = self.p.step(C_PERF_MODE);
@@ -995,6 +1072,7 @@ impl App for Trellis {
         let lstate = self.p.loop_state.load(Ordering::Relaxed) as f32;
         let prog = self.p.loop_prog.get();
         let lock = if self.p.on(C_KEYLOCK) { format!("{} {}", self.text(C_KEY).1, self.text(C_SCALE).1) } else { "FREE KEYS".into() };
+        let tags = self.status_tags(&lock);
         crate::app::SlintExtra::Rove(crate::app::RoveExtra {
             graph: 56,
             trace,
@@ -1006,9 +1084,9 @@ impl App for Trellis {
             kicker: "CHORD SYNTH".into(),
             title: chord.name.clone(),
             layer: col.layer,
-            tag_left: chords::note_list(&chord.notes).to_uppercase(),
-            tag_right: format!("{} \u{B7} {} \u{B7} LOOP {}{}", lock.to_uppercase(), self.text(C_BPM).1.to_uppercase(), self.loop_state().label(), if self.p.loop_dropped.load(Ordering::Relaxed) > 0 { " FULL" } else { "" }),
-            dials: col.dials,
+            tag_left: tags.0,
+            tag_right: tags.1,
+            dials,
             footer: self.kit_line(),
             level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
             level_text: format!("{db:.1} dB"),

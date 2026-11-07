@@ -185,3 +185,67 @@ fn the_trig_input_plays_the_chord_of_the_key_and_v_oct_transposes_it() {
     let d = a.shown.clone().unwrap().notes;
     assert!(d.contains(&62) && d.contains(&66), "two semitones up: {d:?}");
 }
+
+/// The routes come first in the menu, then STOP, and no control id moved: the display order is its own layer.
+#[test]
+fn the_menu_lists_the_routes_first_and_no_control_id_moves() {
+    let a = app();
+    let rows = a.rows();
+    assert_eq!(rows.len(), MENU_LEN);
+    let names: Vec<&str> = rows.iter().take(5).map(|r| r.0.as_str()).collect();
+    assert_eq!(names, ["Chords To", "Play To", "Bass To", "Stop Sound", "Sound"]);
+    let mut seen = [false; MENU_LEN];
+    for &i in MENU_ORDER.iter() {
+        assert!(!seen[i], "{i} listed twice");
+        seen[i] = true;
+    }
+    assert!(seen.iter().all(|s| *s), "every control and the STOP row appear once");
+    // The ids the saved patches and the stick / hand routes are keyed by.
+    assert_eq!((C_ROUTE_CHORD, C_ROUTE_PERF, C_ROUTE_BASS, C_CUTOFF, C_FX_AMT, C_PERF_AMT, C_RES), (60, 61, 62, 1, 7, 6, 2));
+    let settings = a.instrument_settings();
+    assert_eq!(settings.len(), N, "the settings list is still one row per control id");
+    assert_eq!(settings[C_ROUTE_CHORD].label, "Chords To");
+    assert_eq!(settings[C_CUTOFF].label, "Cutoff");
+    // The rest keep their id order.
+    let rest: Vec<usize> = MENU_ORDER.iter().copied().skip(4).collect();
+    assert!(rest.windows(2).all(|w| w[0] < w[1]));
+}
+
+/// The row under the cursor is edited by its control id, and the STOP row asks the runtime to stop the sound.
+#[test]
+fn the_menu_edits_by_id_and_the_stop_row_requests_a_stop() {
+    let mut a = app();
+    a.kit.menu = true;
+    crate::app::take_stop_request();
+    // Row 1 (display) is Play To: turning it must not touch control 1 (Cutoff), which is row 5.
+    let cutoff = a.val(C_CUTOFF);
+    let mut input = Input::default();
+    input.knob2 = 1;
+    a.list.selected = 1;
+    a.tick(&input);
+    assert_eq!(a.val(C_CUTOFF), cutoff, "Cutoff untouched by the route row");
+    a.list.selected = 5;
+    a.tick(&input);
+    assert!(a.val(C_CUTOFF) > cutoff, "display row 5 edits control id 1");
+    assert!(!crate::app::take_stop_request());
+    // Turning the STOP row, or pressing it, stops; the other rows never do.
+    a.list.selected = 3;
+    let mut press = Input::default();
+    press.knob2_press = true;
+    a.tick(&press);
+    assert!(crate::app::take_stop_request(), "pressing the STOP row asks for a stop");
+    a.list.selected = 5;
+    a.tick(&press);
+    assert!(!crate::app::take_stop_request());
+}
+
+/// The play screen shows four dials on the chord pages: style, key, scale and sound.
+#[test]
+fn the_play_screen_shows_four_dials() {
+    let mut a = app();
+    a.tick(&Input::default());
+    let crate::app::SlintExtra::Rove(r) = a.slint_extra() else { panic!("a Rove extra") };
+    let labels: Vec<&str> = r.dials.iter().map(|d| d.label.as_str()).collect();
+    assert_eq!(labels, ["Chord Style", "Key", "Scale", "Sound"]);
+    assert!(r.tag_left.contains("VOICE") && r.tag_right.contains("LOOP"), "{} / {}", r.tag_left, r.tag_right);
+}

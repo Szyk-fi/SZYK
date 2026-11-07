@@ -15,6 +15,8 @@ component PtCell inherits Rectangle {
     in property <int> i;
     in property <color> hue;
     in property <bool> tile: false;
+    // Four cells in a row of the narrow picture (Trellis): a smaller value so a name like Velvet Pad shows whole.
+    in property <bool> compact: false;
     callback edited(int);
     callback held();
     property <bool> lit: root.i < root.s.dial-focus.length && root.s.dial-focus[root.i] == 2;
@@ -32,7 +34,7 @@ component PtCell inherits Rectangle {
         }
         VerticalLayout { alignment: center; spacing: 2px;
             Text { height: 15px; text: root.i < root.s.dial-labels.length ? root.s.dial-labels[root.i] : ""; color: root.f.dim; font-family: root.f.label-font; font-size: 14px; font-weight: 700; letter-spacing: 1.6px; overflow: elide; }
-            Text { height: 22px; text: root.i < root.s.dial-values.length ? root.s.dial-values[root.i] : ""; color: root.lit ? root.hue : root.f.ink; font-family: root.f.mono-font; font-size: 18px; font-weight: 500; overflow: elide; vertical-alignment: center; }
+            Text { height: 22px; text: root.i < root.s.dial-values.length ? root.s.dial-values[root.i] : ""; color: root.lit ? root.hue : root.f.ink; font-family: root.f.mono-font; font-size: root.compact ? 15px : 18px; font-weight: 500; overflow: elide; vertical-alignment: center; }
             Rectangle { height: 3px; background: root.f.ink.with-alpha(0.12); Rectangle { width: parent.width * max(0, min(1, root.norm)); background: root.hue; } }
         }
     }
@@ -63,7 +65,7 @@ export component ProRoveBody inherits Rectangle {
     callback menu-pressed();
     callback full-pressed();
     callback action-pressed();
-    // 1 Arp, 2 CV Tools, 3 O&C, 4 Trellis (laid out like Arp: the chord picture, two cells)
+    // 1 Arp, 2 CV Tools, 3 O&C, 4 Trellis (laid out like Arp: the chord picture, four cells: style, key, scale, sound)
     property <int> v: root.s.kicker == "ARPEGGIATOR" ? 1 : root.s.kicker == "CV SOURCE" ? 2 : root.s.kicker == "CHORD SYNTH" ? 4 : 3;
     property <length> mh: root.height - 12px - 40px - 28px - 10px;
 
@@ -91,7 +93,7 @@ export component ProRoveBody inherits Rectangle {
         }
         if root.v == 1 || root.v == 4 : HorizontalLayout {
             x: 0px; y: 42px + root.mh - 76px; width: parent.width; height: 76px; spacing: 8px;
-            for ci in (root.v == 4 ? 2 : 4) : PtCell { f: root.f; s: root.s; phase: root.phase; i: ci; hue: root.v == 4 ? root.f.accent2 : root.f.accent; edited(d) => { root.dial-edited(ci, d); } held => { root.dial-held(ci); } }
+            for ci in 4 : PtCell { f: root.f; s: root.s; phase: root.phase; i: ci; compact: root.v == 4; hue: root.v == 4 ? root.f.accent2 : root.f.accent; edited(d) => { root.dial-edited(ci, d); } held => { root.dial-held(ci); } }
         }
 
         // ---- CV Tools: lane chips, the lane picture, stacked cells ----

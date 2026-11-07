@@ -1990,6 +1990,19 @@ pub type AppFactory = fn(&AppContext, &str) -> Box<dyn App>;
 
 thread_local! {
     static MENU_SCROLL: std::cell::Cell<(usize, usize, usize)> = const { std::cell::Cell::new((0, 0, 0)) };
+    static STOP_REQUEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A STOP row in an app's own menu calls this from its `tick`. The runtime wrapper (`app_runtime::LazyApp`) that
+/// ticked the app takes the request right after the tick and runs the same path as holding MIXER
+/// (`App::stop_sound`), so an app needs no handle on the runtime. Thread-local: only the UI thread ticks apps.
+pub fn request_stop() {
+    STOP_REQUEST.with(|s| s.set(true));
+}
+
+/// Takes (and clears) a pending `request_stop`. Runtime wrapper only.
+pub fn take_stop_request() -> bool {
+    STOP_REQUEST.with(|s| s.replace(false))
 }
 
 /// Where the menu window last drawn sits in its list: (first row shown, rows in

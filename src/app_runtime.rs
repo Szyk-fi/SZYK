@@ -299,7 +299,10 @@ impl App for LazyApp {
         if self.sound.stop_on_leave() { self.leave_at = Some(Instant::now()); }
         self.update_activity();
     }
-    fn tick(&mut self, input: &Input) { if self.latched && user_touch(input) { self.unlatch(); } let input = self.with_bus_notes(input); self.delivering = false; self.ensure().tick(&input); self.wake(); }
+    fn tick(&mut self, input: &Input) { if self.latched && user_touch(input) { self.unlatch(); } let input = self.with_bus_notes(input); self.delivering = false; self.ensure().tick(&input);
+        // A STOP row in the app's own menu (`app::request_stop`): the same path as holding MIXER.
+        if crate::app::take_stop_request() { self.silence_app(true); crate::app::take_stop_request(); self.sound.flash(format!("STOPPED: {}", self.id.to_uppercase())); return; }
+        self.wake(); }
     fn draw(&mut self, fb: &mut FrameBuffer) { self.ensure().draw(fb); }
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(DeferredProcessor { processor: Arc::clone(&self.processor), enabled: Arc::clone(&self.enabled), scope: self.scope.as_ref().map(|t| (Arc::clone(t), crate::audio_bus::ScopeWriter::new())), gate: Arc::clone(&self.gate), gain: 1.0, muted: Arc::clone(&self.muted), faded: Arc::clone(&self.faded), mute_gain: 1.0 })) }
     fn toggle_running(&mut self) { self.unlatch(); self.ensure().toggle_running(); self.wake(); }
@@ -510,6 +513,29 @@ mod stop_fade_tests {
     struct DcDsp;
     impl AudioProcessor for DcDsp { fn process(&mut self, out: &mut [f32], _: usize, _: f32) { out.fill(0.5); } }
     impl App for Dc { fn tick(&mut self, _: &Input) {} fn draw(&mut self, _: &mut FrameBuffer) {} fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(DcDsp)) } }
+
+    struct Asker;
+    impl App for Asker { fn tick(&mut self, _: &Input) { crate::app::request_stop(); } fn draw(&mut self, _: &mut FrameBuffer) {} fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(DcDsp)) } }
+
+    /// A STOP row in an app's own menu (`app::request_stop` from its tick) takes the same path as holding MIXER: the output
+    /// fades to zero, the app is stopped, the toast names it, and the request does not linger for the next tick.
+    #[test]
+    fn a_stop_row_request_stops_the_app_like_the_mixer_hold() {
+        let bus = Arc::new(AudioBus::new());
+        let sound = bus.sound();
+        let mut app = LazyApp::new("asker".into(), Rc::new(|| Box::new(Asker) as Box<dyn App>), bus);
+        let mut p = app.audio_processor().unwrap();
+        app.on_enter();
+        let mut out = vec![0.0f32; 1024];
+        p.process(&mut out, 2, 48_000.0);
+        assert!(out.iter().all(|s| *s == 0.5));
+        app.tick(&Input::default());
+        assert!(app.is_stopped(), "the request stopped the app");
+        assert_eq!(sound.toast().as_deref(), Some("STOPPED: ASKER"));
+        assert!(!crate::app::take_stop_request(), "the request was used up");
+        for _ in 0..4 { p.process(&mut out, 2, 48_000.0); }
+        assert!(out.iter().all(|s| *s == 0.0), "silent after the fade");
+    }
 
     /// STOP ramps the output to exact zero in ~20 ms with no step bigger than one ramp increment (no click), the app then
     /// sleeps, and touching it ramps the sound back up the same way.

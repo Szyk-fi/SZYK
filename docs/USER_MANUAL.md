@@ -692,9 +692,15 @@ Release, Filter Env, Timbre, Detune, Sub, Texture, LFO Rate, Vibrato, LFO Filter
 picks which one the knob shows). Keep Play Mode and Keep Effects hold those across sound changes. The bass has its own level, octave,
 mode and sound. Moments save and recall all of it. View picks the screen: Scope, Chord, Keys, Chord+Scope, Tones, Scope+Keys.
 
+**The play screen.** Four dials: Chord Style, Key, Scale and Sound. The D-pad's left and right turn Key and Scale (SELECT swaps which),
+so the key and scale change without leaving play; Voicing and the rest are on the Controls pads and in the menu. The top line of the picture is the status: the chord's notes
+and how many voices sound, and the key, tempo and loop state with its layer count.
+
 **Notes in and out.** Any MIDI keyboard or app that sends notes plays the chords. Chords To, Play To and Bass To choose where the
 chord notes, the performance notes (strum, arp, pattern, harp) and the bass go, each separately. V/Oct, Gate and Trig outputs follow
-them. Every control has a modulation input ("Trellis: Cutoff" and so on). Two more: `Trellis: Trig` plays the chord of the Key (with the Triad and Extension Hold) while it is high, and `Trellis: V/Oct` transposes what is played (60 semitones per unit), so a sequencer and a CV can play chords.
+them. In the menu the three route rows come first, then **Stop Sound** (press or turn it: the same as holding MIXER), then every
+other control. Only the order the menu lists them in changed: control numbers, saved patches, and the stick and hand routes did not move.
+Every control has a modulation input ("Trellis: Cutoff" and so on). Two more: `Trellis: Trig` plays the chord of the Key (with the Triad and Extension Hold) while it is high, and `Trellis: V/Oct` transposes what is played (60 semitones per unit), so a sequencer and a CV can play chords.
 
 ## 4. Effects
 

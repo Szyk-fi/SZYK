@@ -315,7 +315,7 @@ Dials: faders and arc glow. Meter: segmented.
 | grid | Grid | DONE (src/apps/grid.rs painter). Anodised plate with screws; soft silicone keys that glow when lit |
 | arc | Arc | DONE (src/apps/arc.rs painter). Cut-ring discs with round LEDs and knob collars |
 | arc_knobs | Arc Knobs | DONE (src/apps/arc_knobs.rs painter). Sixteen round knob faces with value ring and pointer, four banks |
-| trellis | Trellis | DONE (flavour_pro_tool_rove.slint, graph 56). Spruce graphite and amber: the chord's notes lit on a key strip over a scope, two cells |
+| trellis | Trellis | DONE (flavour_pro_tool_rove.slint, graph 56). Spruce graphite and amber: the chord's notes lit on a key strip over a scope; four dials on the chord pages (Chord Style, Key, Scale, Sound), a status line with the voices and loop |
 
 ### 10. Games and retro console (1 app): 8-bit type, saturated primaries, hard edges
 
