@@ -17,7 +17,7 @@
 //!   keep their own folder and remember the pattern they use by name.
 //! * Sync: SHARED follows the shared transport and tempo (running: locked to the beat; stopped: free at the
 //!   same tempo), FREE runs on ARP's own tempo.
-mod engine;
+pub(crate) mod engine;
 mod pattern;
 mod ui;
 #[cfg(test)]

@@ -6826,6 +6826,65 @@ fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String) {
                 if held(k) { rect(&mut accent, x, top + 2.0, kw * 0.6, 24.0); } else { rect(&mut fill, x, top + 2.0, kw * 0.6, 24.0); }
             }
         }
+        56 => {
+            // Trellis: the chord's notes lit on a keyboard, the output scope, a pitch strip, and the loop's progress along the foot.
+            // extras[0] = [view, loop state, play mode, loop progress]; curve = [note, 1] for each sounding chord note.
+            let h = if r.picture_height == 0 { 160.0 } else { r.picture_height as f32 };
+            let w = if r.picture_width == 0 { 760.0 } else { r.picture_width as f32 };
+            let ex = r.extras.first().cloned().unwrap_or_default();
+            let view = ex.first().copied().unwrap_or(3.0) as i32;
+            let (lstate, prog) = (ex.get(1).copied().unwrap_or(0.0), ex.get(3).copied().unwrap_or(0.0));
+            let lit = |k: i32| r.curve.iter().any(|p| p[0] as i32 == k && p[1] > 0.5);
+            let scope = |stroke: &mut String, dim: &mut String, y0: f32, y1: f32| {
+                let mid = (y0 + y1) / 2.0;
+                for (i, v) in trace.iter().enumerate() {
+                    let x = i as f32 * w / (n - 1) as f32;
+                    let y = mid - (v * gain).clamp(-1.0, 1.0) * ((y1 - y0) / 2.0 - 4.0);
+                    let _ = write!(stroke, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+                }
+                let _ = write!(dim, "M 0 {mid:.1} L {w:.1} {mid:.1} ");
+            };
+            let keys = |fill: &mut String, accent: &mut String, dim: &mut String, lo: i32, hi: i32, y0: f32, kh: f32| {
+                let is_white = |k: i32| matches!(k.rem_euclid(12), 0 | 2 | 4 | 5 | 7 | 9 | 11);
+                let whites = (lo..=hi).filter(|&k| is_white(k)).count().max(1) as f32;
+                let kw = w / whites;
+                let mut wi = 0.0f32;
+                for k in lo..=hi {
+                    if is_white(k) {
+                        let x = wi * kw;
+                        if lit(k) { rect(accent, x + 1.0, y0, kw - 2.0, kh); } else {
+                            let _ = write!(dim, "M {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} Z ", x + 1.0, y0, x + kw - 1.0, y0, x + kw - 1.0, y0 + kh, x + 1.0, y0 + kh);
+                        }
+                        wi += 1.0;
+                    }
+                }
+                wi = 0.0;
+                for k in lo..=hi {
+                    if is_white(k) { wi += 1.0; continue; }
+                    let x = wi * kw - kw * 0.3;
+                    if lit(k) { rect(accent, x, y0, kw * 0.6, kh * 0.6); } else { rect(dim, x, y0, kw * 0.6, kh * 0.6); }
+                }
+            };
+            match view {
+                0 => scope(&mut stroke, &mut dim, 4.0, h - 10.0),
+                1 => keys(&mut fill, &mut accent, &mut dim, 48, 83, 6.0, h - 18.0),
+                2 => keys(&mut fill, &mut accent, &mut dim, 36, 95, 6.0, h - 18.0),
+                3 => { scope(&mut stroke, &mut dim, 2.0, 48.0); keys(&mut fill, &mut accent, &mut dim, 48, 83, 54.0, h - 70.0); }
+                4 => {
+                    // Tones: a pitch strip, one bar for every sounding note (C marks every octave).
+                    for k in 36..=96i32 {
+                        let x = (k - 36) as f32 * w / 61.0;
+                        if k % 12 == 0 { rect(&mut dim, x, 4.0, 2.0, h - 16.0); }
+                        if lit(k) { rect(&mut accent, x - 2.0, 10.0, w / 61.0 + 4.0, h - 28.0); }
+                    }
+                }
+                _ => { scope(&mut stroke, &mut dim, 2.0, h / 2.0 - 4.0); keys(&mut fill, &mut accent, &mut dim, 48, 83, h / 2.0, h / 2.0 - 14.0); }
+            }
+            if lstate > 0.5 {
+                rect(&mut dim, 0.0, h - 5.0, w, 2.0);
+                rect(&mut accent, 0.0, h - 7.0, (w * prog.clamp(0.0, 1.0)).max(3.0), 6.0);
+            }
+        }
         51 => {
             // Starlab: the tank's output across the picture, the LFO as a ring
             // on the right (its phase a dot, its value the dot's size), the

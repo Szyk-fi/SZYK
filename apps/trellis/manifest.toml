@@ -1,0 +1,78 @@
+id = "trellis"
+name = "Trellis"
+category = "instrument"
+description = "A chord instrument: one pad plays a whole chord, with strum, arp, pattern and harp playing styles, a layered loop, three sound engines, eight effects and its own bass."
+audio_outputs = ["Trellis"]
+notes_in = true
+note_outputs = ["Trellis Chords", "Trellis Play", "Trellis Bass"]
+mod_inputs = [
+    "Mixer: Trellis Level",
+    "Trellis: Cutoff",
+    "Trellis: Resonance",
+    "Trellis: Attack",
+    "Trellis: Release",
+    "Trellis: Play Mode",
+    "Trellis: Play Amount",
+    "Trellis: Key",
+    "Trellis: Key Lock",
+    "Trellis: Voicing",
+    "Trellis: Bass Level",
+    "Trellis: Tempo",
+    "Trellis: Volume",
+    "Trellis: Loop Length",
+    "Trellis: Engine",
+    "Trellis: Decay",
+    "Trellis: Sustain",
+    "Trellis: Filter Env",
+    "Trellis: Timbre",
+    "Trellis: Detune",
+    "Trellis: Sub",
+    "Trellis: Texture",
+    "Trellis: LFO Rate",
+    "Trellis: Vibrato",
+    "Trellis: LFO Filter",
+    "Trellis: Effect",
+    "Trellis: Reverb",
+    "Trellis: Delay",
+    "Trellis: Chorus",
+    "Trellis: Phaser",
+    "Trellis: Flanger",
+    "Trellis: Drive",
+    "Trellis: Tremolo",
+    "Trellis: Ensemble",
+    "Trellis: Transpose",
+    "Trellis: Bass Octave",
+    "Trellis: Bass",
+    "Trellis: Bass Mode",
+    "Trellis: Bass Sound",
+    "Trellis: Chord Style",
+    "Trellis: Extra Notes",
+    "Trellis: Single Notes",
+    "Trellis: Triad Hold",
+    "Trellis: Extension Hold",
+    "Trellis: Scale",
+    "Trellis: Strum Direction",
+    "Trellis: Arp Rate",
+    "Trellis: Arp Gate",
+    "Trellis: Swing",
+    "Trellis: Metronome",
+    "Trellis: Click Level",
+    "Trellis: Quantise",
+    "Trellis: Velocity",
+    "Trellis: View",
+    "Trellis: Keep Play Mode",
+    "Trellis: Keep Effects",
+    "Trellis: Sync",
+    "Trellis: V/Oct",
+    "Trellis: Trig",
+]
+mod_outputs = [
+    "Trellis: V/Oct Out",
+    "Trellis: Gate Out",
+    "Trellis: Trig Out",
+]
+
+[port_kinds]
+"Trellis: Trig" = "trig"
+"Trellis: Gate Out" = "gate"
+"Trellis: Trig Out" = "trig"

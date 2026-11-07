@@ -659,6 +659,41 @@ dials), **PANEL** (every knob of the kit's classic machine at once: Boom 8 shows
 - Details, the control inventory per original machine and what is not built: `docs/DRUMS_AUDIT.md`.
 
 
+### 3.13 Trellis: a chord instrument
+
+Trellis plays a whole chord from one key. Functionally it follows the chord-keyboard synthesizers (see
+`docs/ORCHID_STYLE_PARITY.md` for the line-by-line comparison and what differs). It is an instrument: it has its own sound, and its
+notes also go out on three routes.
+
+**The pads.** Two layers, switched with the grid-mode key. CHORDS: the top row is the chord family (Maj, Min, Sus, Dim), the second
+row the extensions (6, m7, M7, 9), the bottom two rows eight keys. Hold a family and extensions, then press a key: extensions stack,
+and moving one while the key is down re-voices the chord (Extra Notes: "New notes only" or "Whole chord"). NOTES: the top row is
+the family again, the other twelve pads are the twelve notes (use Extension Hold for the extensions). Triad Hold and Extension Hold
+keep a family or extensions on without holding a pad.
+
+**Key lock.** With Key Lock on, the eight keys are the chords of the chosen Key and Scale (sixteen scales), and any note outside the
+scale snaps to the nearest scale note (ties go down). A family pad overrides it. Transpose moves everything by up to 12 semitones;
+Voicing inverts the chord; Chord Style is Simple (one extension), Advanced (stacks) or Free (extensions alone, unions of families).
+Single Notes plays plain notes (all pads, or the upper half only).
+
+**Playing styles (Play Mode).** Pad (the chord at once), Strum, Strum 2 oct, Slop (random timing), Arp, Arp 2 oct, Pattern (eight
+rhythms), Harp (three octaves). Play Amount sets the speed, or the arp order or pattern. The arp modes use the ARP app's engine.
+Sync: Follow locks them to the device transport, Own uses Trellis's Tempo.
+
+**Loop.** Loop Length is Free (starts on your first note) or 1 to 16 bars with a one-bar count-in. The Loop row: turn up to record,
+again to overdub, down to pause; Undo removes the last layer (the last one left is the clear); resetting the Loop row clears. Quantise
+snaps hits to a grid. The loop stores gestures in beats, so it follows the tempo. **Loops are not saved**, and the loop holds 4096
+gestures in all.
+
+**Sound.** Sound (24 factory sounds) on three engines: Analog, FM, Reed. Edit with Cutoff, Resonance, Attack, Decay, Sustain,
+Release, Filter Env, Timbre, Detune, Sub, Texture, LFO Rate, Vibrato, LFO Filter. Eight effects, each with its own amount (Effect
+picks which one the knob shows). Keep Play Mode and Keep Effects hold those across sound changes. The bass has its own level, octave,
+mode and sound. Moments save and recall all of it. View picks the screen: Scope, Chord, Keys, Chord+Scope, Tones, Scope+Keys.
+
+**Notes in and out.** Any MIDI keyboard or app that sends notes plays the chords. Chords To, Play To and Bass To choose where the
+chord notes, the performance notes (strum, arp, pattern, harp) and the bass go, each separately. V/Oct, Gate and Trig outputs follow
+them. Every control has a modulation input ("Trellis: Cutoff" and so on). Two more: `Trellis: Trig` plays the chord of the Key (with the Triad and Extension Hold) while it is high, and `Trellis: V/Oct` transposes what is played (60 semitones per unit), so a sequencer and a CV can play chords.
+
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**

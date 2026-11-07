@@ -293,7 +293,7 @@ full-bleed picture with a HUD of readouts on glass cards. Dials: minimal dot. Sc
 | vector_filter | Vector Filter | DONE. XY glass: dotted grid, cutoff/resonance crosshair, drive ring |
 | atlas | Atlas | DONE. Tinted quadrants with a live point, motion/texture rings and a picture strip |
 
-### 9. Utility and pro tool (14 apps): graphite, channel colour, meters
+### 9. Utility and pro tool (15 apps): graphite, channel colour, meters
 
 Dark graphite, hairlines, colour as identity, Rajdhani caps, tabular mono. Layout: dense grids and strips.
 Dials: faders and arc glow. Meter: segmented.
@@ -314,6 +314,7 @@ Dials: faders and arc glow. Meter: segmented.
 | grid | Grid | DONE (src/apps/grid.rs painter). Anodised plate with screws; soft silicone keys that glow when lit |
 | arc | Arc | DONE (src/apps/arc.rs painter). Cut-ring discs with round LEDs and knob collars |
 | arc_knobs | Arc Knobs | DONE (src/apps/arc_knobs.rs painter). Sixteen round knob faces with value ring and pointer, four banks |
+| trellis | Trellis | DONE (flavour_pro_tool_rove.slint, graph 56). Spruce graphite and amber: the chord's notes lit on a key strip over a scope, two cells |
 
 ### 10. Games and retro console (1 app): 8-bit type, saturated primaries, hard edges
 

@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["mixer", "settings", "controller", "adsr", "cv_out", "cv_tools", "scale_snap", "chance", "oc", "arp", "tempo", "grid", "arc", "arc_knobs"];
+pub const APPS: &[&str] = &["mixer", "settings", "controller", "adsr", "cv_out", "cv_tools", "scale_snap", "chance", "oc", "arp", "tempo", "grid", "arc", "arc_knobs", "trellis"];
 
 pub static MIXER: FlavourDef = FlavourDef { ..BASE };
 
@@ -132,6 +132,13 @@ pub static ARC_KNOBS: FlavourDef = FlavourDef {
     ..BASE
 };
 
+/// Trellis: deep spruce graphite with an amber chord readout and a lit key strip.
+pub static TRELLIS: FlavourDef = FlavourDef {
+    bg: 0x07100F, ink: 0xF2F4EA, dim: 0x9DB3AA, panel: 0x0F1C1A, panel_hi: 0x182A27, panel_ink: 0xF2F4EA, panel_dim: 0xA6BCB3,
+    edge: 0x2C4741, accent: 0xFFB347, accent2: 0x4FE0A0, signal: 0x4FE0A0, well: 0x050B0A, trace: 0xFFC978, material: 0x182A27, chrome: 0x040908,
+    dial: 3, ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::ProTool,
     apps: APPS,
@@ -151,5 +158,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "grid", name: "Grid", def: &GRID },
         Entry { id: "arc", name: "Arc", def: &ARC },
         Entry { id: "arc_knobs", name: "Arc Knobs", def: &ARC_KNOBS },
+        Entry { id: "trellis", name: "Trellis", def: &TRELLIS },
     ],
 };
