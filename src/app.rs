@@ -862,6 +862,8 @@ pub enum SlintExtra {
     Sorter(crate::apps::sorter::SorterExtra),
     /// Projects' own panel (flavour_tape_projects.slint).
     Projects(ProjectsExtra),
+    /// Vector Filter's menu, in the glass flavour's own look (flavour_glass_vf_menu.slint).
+    VfMenu(VfMenuExtra),
 }
 
 /// `raw` squeezed or stretched to `n` points for the Rove graph.
@@ -1988,6 +1990,35 @@ pub struct PortalExtra {pub sources:Vec<String>,pub targets:Vec<String>,pub amou
 
 #[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
 pub struct VectorFilterExtra {pub xyz:Vec<f32>,pub wave:Vec<f32>,pub source:String,pub mode:String,pub enabled:bool}
+
+/// One row of Vector Filter's menu. `kind`: 0 source (value, < >), 1 bar (value, slim bar, - +), 2 filter-type chips,
+/// 3 on / bypass chips. `norm` fills the dial and bar, `default_norm` marks the bar's default, `warn` is the amber state
+/// (no source, bypassed), `choice` is the lit chip.
+#[derive(Default, Clone)]
+#[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
+pub struct VfMenuRow {
+    pub label: String,
+    pub value: String,
+    pub kind: i32,
+    pub norm: f32,
+    pub default_norm: f32,
+    pub warn: bool,
+    pub choice: i32,
+}
+
+/// Everything Vector Filter's menu panel shows -- see `VectorFilterApp::menu_extra`.
+#[derive(Default, Clone)]
+#[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
+pub struct VfMenuExtra {
+    pub kicker: String,
+    pub title: String,
+    pub level: f32,
+    pub level_text: String,
+    pub selected: i32,
+    pub rows: Vec<VfMenuRow>,
+    pub help: String,
+    pub hint: String,
+}
 
 #[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
 pub struct ForgeExtra{pub wave:Vec<f32>,pub starts:Vec<f32>,pub ends:Vec<f32>,pub labels:Vec<String>,pub levels:Vec<f32>,pub name:String,pub status:String,pub mode:String,pub source:String,pub selected:i32,pub busy:bool,pub recording:bool,pub duration:f32}

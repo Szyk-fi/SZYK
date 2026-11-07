@@ -291,7 +291,7 @@ full-bleed picture with a HUD of readouts on glass cards. Dials: minimal dot. Sc
 | gesture | Gesture | DONE (camlook.rs). Glowing hand skeletons, tip trails that fade, gesture plates |
 | scope | Scope | DONE. Phosphor-green 10x8 graticule with ticks and timebase knobs |
 | tuner | Tuner | DONE (src/apps/tuner.rs painter). Brass name plate, flat/sharp lamps, needle with hub, strobe windows in brass bezels |
-| vector_filter | Vector Filter | DONE. XY glass: dotted grid, cutoff/resonance crosshair, drive ring. The R1 menu list wears the same glass look (navy ground, glass cards, cyan accent, dial rings, slim bars) |
+| vector_filter | Vector Filter | DONE. XY glass: dotted grid, cutoff/resonance crosshair, drive ring. The R1 menu is its own Slint panel (`flavour_glass_vf_menu.slint`, `SlintExtra::VfMenu`, kind 53) built from the play screen's own pieces: the same backdrop, HUD bar (bracketed legend, filter type in the display face, level meter), glass cards, FlavourDial / FlavourLevel / FlavourButton, Barlow labels and IBM Plex Mono values; the HUD, top bar and F bar are pixel-identical to the play view in the renders. The hardware framebuffer menu (`draw_menu`) is unchanged |
 | atlas | Atlas | DONE. Tinted quadrants with a live point, motion/texture rings and a picture strip |
 
 ### 9. Utility and pro tool (15 apps): graphite, channel colour, meters

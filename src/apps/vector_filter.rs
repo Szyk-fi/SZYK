@@ -93,6 +93,8 @@ pub struct VectorFilterApp {
     kit: PlayKit,
     /// A finger is down on the menu (one tap acts once, however many pointer events it sends).
     menu_down: bool,
+    /// The finger on the menu is in the Slint panel's space (`PANEL`), not the 640 x 360 frame's.
+    panel: bool,
     /// The bar row a finger is dragging, where the finger went down, whether it has moved, the row a tap
     /// may reset, and the double-tap detector.
     drag: Option<usize>,
@@ -136,6 +138,7 @@ impl VectorFilterApp {
             taken: false,
             kit: PlayKit::new(kit_config(), !cfg!(test)),
             menu_down: false,
+            panel: false,
             drag: None,
             down_x: 0.,
             moved: false,
@@ -261,6 +264,47 @@ const LABELS: [&str; ROWS] = ["SOURCE", "X  CUTOFF", "Y  RESONANCE", "Z  DRIVE",
 /// Where each bar's default sits (the notch drawn on it), by row 1..=4.
 const BAR_DEFAULTS: [f32; 4] = [DEFAULT_XYZ[0], DEFAULT_XYZ[1], DEFAULT_XYZ[2], 1.0];
 
+type R4 = (i32, i32, i32, i32);
+
+/// Where the menu's touch zones are. Two spaces share one set of handlers: the 640 x 360 frame the hardware draws
+/// (`FRAME`), and the simulator's Slint panel (`PANEL`, flavour_glass_vf_menu.slint) whose touches arrive in pixels from
+/// the top-left of its first row, offset by `PANEL_X0` so the two are never confused.
+#[derive(Clone, Copy)]
+struct Geo {
+    row: fn(usize) -> R4,
+    bar: fn(usize) -> R4,
+    step: fn(usize, bool) -> R4,
+    ty: fn(usize, usize) -> R4,
+    power: fn(usize, bool) -> R4,
+    bar_x: i32,
+    bar_w: i32,
+}
+const FRAME: Geo = Geo { row: row_rect, bar: bar_zone, step: step_zone, ty: type_zone, power: power_zone, bar_x: BAR_X, bar_w: BAR_W };
+
+/// The panel's touches are `PANEL_X0 + x` (release stays -1, -1).
+pub const PANEL_X0: f32 = 2000.0;
+const P_ROW_W: i32 = 768;
+const P_PITCH: i32 = 41;
+const P_ROW_H: i32 = 37;
+const P_BAR_X: i32 = 356;
+const P_BAR_W: i32 = 300;
+fn p_row(i: usize) -> R4 {
+    (0, i as i32 * P_PITCH, P_ROW_W, P_ROW_H)
+}
+fn p_bar(i: usize) -> R4 {
+    (P_BAR_X, p_row(i).1, P_BAR_W, P_ROW_H)
+}
+fn p_step(i: usize, plus: bool) -> R4 {
+    (if plus { 720 } else { 668 }, p_row(i).1, 46, P_ROW_H)
+}
+fn p_type(i: usize, t: usize) -> R4 {
+    (P_BAR_X + t as i32 * 104, p_row(i).1, 100, P_ROW_H)
+}
+fn p_power(i: usize, on: bool) -> R4 {
+    (if on { P_BAR_X } else { P_BAR_X + 152 }, p_row(i).1, 148, P_ROW_H)
+}
+const PANEL: Geo = Geo { row: p_row, bar: p_bar, step: p_step, ty: p_type, power: p_power, bar_x: P_BAR_X, bar_w: P_BAR_W };
+
 /// What a tap on a zone does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Do {
@@ -327,32 +371,37 @@ fn response(cut: f32, res: f32, drive: f32, mode: usize) -> Vec<[f32; 2]> {
 
 impl VectorFilterApp {
     /// Every touch zone of the menu, from the same rectangles the drawing uses. Later zones sit on top.
+    fn geo(&self) -> Geo {
+        if self.panel { PANEL } else { FRAME }
+    }
+
     fn menu_zones(&self) -> Vec<Zone> {
+        let g = self.geo();
         let mut z = Vec::new();
         for row in 0..ROWS {
-            z.push(Zone { r: row_rect(row), row, act: Do::Select });
+            z.push(Zone { r: (g.row)(row), row, act: Do::Select });
             match row {
                 1..=4 => {
-                    z.push(Zone { r: bar_zone(row), row, act: Do::Set });
-                    z.push(Zone { r: step_zone(row, false), row, act: Do::Step(-1) });
-                    z.push(Zone { r: step_zone(row, true), row, act: Do::Step(1) });
+                    z.push(Zone { r: (g.bar)(row), row, act: Do::Set });
+                    z.push(Zone { r: (g.step)(row, false), row, act: Do::Step(-1) });
+                    z.push(Zone { r: (g.step)(row, true), row, act: Do::Step(1) });
                 }
                 R_TYPE => {
                     for t in 0..MODES.len() {
-                        z.push(Zone { r: type_zone(row, t), row, act: Do::Type(t) });
+                        z.push(Zone { r: (g.ty)(row, t), row, act: Do::Type(t) });
                     }
-                    z.push(Zone { r: step_zone(row, false), row, act: Do::Step(-1) });
-                    z.push(Zone { r: step_zone(row, true), row, act: Do::Step(1) });
+                    z.push(Zone { r: (g.step)(row, false), row, act: Do::Step(-1) });
+                    z.push(Zone { r: (g.step)(row, true), row, act: Do::Step(1) });
                 }
                 R_POWER => {
-                    z.push(Zone { r: power_zone(row, true), row, act: Do::Power(true) });
-                    z.push(Zone { r: power_zone(row, false), row, act: Do::Power(false) });
-                    z.push(Zone { r: step_zone(row, false), row, act: Do::Step(-1) });
-                    z.push(Zone { r: step_zone(row, true), row, act: Do::Step(1) });
+                    z.push(Zone { r: (g.power)(row, true), row, act: Do::Power(true) });
+                    z.push(Zone { r: (g.power)(row, false), row, act: Do::Power(false) });
+                    z.push(Zone { r: (g.step)(row, false), row, act: Do::Step(-1) });
+                    z.push(Zone { r: (g.step)(row, true), row, act: Do::Step(1) });
                 }
                 _ => {
-                    z.push(Zone { r: step_zone(row, false), row, act: Do::Step(-1) });
-                    z.push(Zone { r: step_zone(row, true), row, act: Do::Step(1) });
+                    z.push(Zone { r: (g.step)(row, false), row, act: Do::Step(-1) });
+                    z.push(Zone { r: (g.step)(row, true), row, act: Do::Step(1) });
                 }
             }
         }
@@ -369,7 +418,8 @@ impl VectorFilterApp {
     }
 
     fn set_from_x(&mut self, row: usize, x: f32) {
-        let f = ((x - BAR_X as f32) / BAR_W as f32).clamp(0., 1.);
+        let g = self.geo();
+        let f = ((x - g.bar_x as f32) / g.bar_w as f32).clamp(0., 1.);
         match row {
             1..=3 => self.p.xyz[row - 1].set(f),
             4 => self.p.wet.set(f),
@@ -412,6 +462,8 @@ impl VectorFilterApp {
     /// The menu's pointer: down acts once, moves over a bar drag its value, up ends it; two quick taps that did not
     /// move reset the row they are on.
     fn menu_pointer(&mut self, x: f32, y: f32) {
+        let panel = x >= PANEL_X0;
+        let x = if panel { x - PANEL_X0 } else { x };
         if x < 0. || y < 0. {
             if self.menu_down {
                 self.menu_down = false;
@@ -428,6 +480,7 @@ impl VectorFilterApp {
         }
         if !self.menu_down {
             self.menu_down = true;
+            self.panel = panel;
             self.moved = false;
             self.down_x = x;
             self.tap_row = None;
@@ -572,6 +625,48 @@ impl VectorFilterApp {
         kk::text(f, &mm::fit(help_for(sel), 616, Size2::Small), 12, 309, Size2::Small, p.ink, -1);
         kk::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   PRESS KNOB: DEFAULT   R1: PLAY VIEW", 12, 325, Size2::Small, p.dim, -1);
         kk::text(f, "TOUCH: TAP A ROW TO SELECT   TAP OR DRAG A BAR TO SET   TWO TAPS: DEFAULT", 12, 341, Size2::Small, p.dim, -1);
+    }
+}
+
+impl VectorFilterApp {
+    /// What the simulator's menu panel shows (flavour_glass_vf_menu.slint): the play screen's HUD (kicker, filter type,
+    /// output level) and the seven rows as the app really has them. The hardware's framebuffer menu (`draw_menu`) shows
+    /// the same rows.
+    fn menu_extra(&self) -> crate::app::VfMenuExtra {
+        use crate::app::{VfMenuExtra, VfMenuRow};
+        const NAMES: [&str; ROWS] = ["SOURCE", "X \u{B7} CUTOFF", "Y \u{B7} RESONANCE", "Z \u{B7} DRIVE", "WET", "FILTER TYPE", "FILTER"];
+        let enabled = self.p.enabled.load(Ordering::Relaxed);
+        let src = self.p.source.load(Ordering::Relaxed);
+        let mode = self.p.mode.load(Ordering::Relaxed).min(MODES.len() - 1);
+        let sel = self.list.selected.min(ROWS - 1);
+        let wave = self.p.wave.lock().map(|w| w.clone()).unwrap_or_default();
+        let peak = wave.iter().fold(0.0f32, |m, v| m.max(v.abs())).clamp(0.0, 1.0);
+        let rows = self
+            .rows()
+            .into_iter()
+            .take(ROWS)
+            .enumerate()
+            .map(|(i, (_, value, _))| {
+                let (kind, norm, default_norm, warn, choice, value) = match i {
+                    R_SOURCE if src == NO_SOURCE => (0, 0.0, 0.0, true, 0, "NONE".to_string()),
+                    R_SOURCE => (0, 1.0, 0.0, false, 0, value),
+                    1..=4 => (1, self.bar_value(i), BAR_DEFAULTS[i - 1], false, 0, value),
+                    R_TYPE => (2, (mode + 1) as f32 / MODES.len() as f32, 0.0, false, mode as i32, value),
+                    _ => (3, if enabled { 1.0 } else { 0.0 }, 0.0, !enabled, if enabled { 0 } else { 1 }, (if enabled { "ON" } else { "BYPASSED" }).to_string()),
+                };
+                VfMenuRow { label: NAMES[i].into(), value, kind, norm, default_norm, warn, choice }
+            })
+            .collect();
+        VfMenuExtra {
+            kicker: "VECTOR FILTER".into(),
+            title: format!("{}{}", MODES[mode], if enabled { "" } else { " \u{B7} bypassed" }),
+            level: peak,
+            level_text: if enabled { "ON".into() } else { "BYPASS".into() },
+            selected: sel as i32,
+            rows,
+            help: help_for(sel).into(),
+            hint: "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT RESETS \u{B7} TAP A ROW \u{B7} TWO TAPS RESET \u{B7} R1 PLAY VIEW".into(),
+        }
     }
 }
 
@@ -770,9 +865,7 @@ impl App for VectorFilterApp {
                 ..Default::default()
             });
         }
-        let mut fb = FrameBuffer::new();
-        self.draw_menu(&mut fb);
-        crate::apps::kids_kit::screen_extra(&fb)
+        SlintExtra::VfMenu(self.menu_extra())
     }
     fn transport_action(&self) -> Option<&'static str> {
         Some(if self.p.enabled.load(Ordering::Relaxed) {
@@ -925,6 +1018,102 @@ mod tests {
     }
     fn overlap(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
         a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3
+    }
+    /// A tap in the Slint panel's space: x from the panel's first row, y down the middle of the zone.
+    fn ptap(a: &mut VectorFilterApp, r: (i32, i32, i32, i32), fx: f32) {
+        let (x, y) = (PANEL_X0 + r.0 as f32 + r.2 as f32 * fx, (r.1 + r.3 / 2) as f32);
+        a.slint_pointer_pick(x, y);
+        a.slint_pointer_pick(x + 1., y);
+        a.slint_pointer_pick(-1., -1.);
+    }
+    #[test]
+    fn the_menu_is_a_glass_panel_fed_with_the_real_rows_and_the_play_screens_hud() {
+        let (mut a, _) = in_menu();
+        let SlintExtra::VfMenu(m) = a.slint_extra() else { panic!("the menu is the glass panel, not a picture") };
+        assert_eq!(m.kicker, "VECTOR FILTER");
+        assert_eq!(m.title, "Low pass", "the filter type is the title, as on the play screen");
+        assert_eq!(m.level_text, "ON");
+        let kinds: Vec<i32> = m.rows.iter().map(|r| r.kind).collect();
+        assert_eq!(kinds, [0, 1, 1, 1, 1, 2, 3]);
+        let real = a.slint_rows();
+        for i in 1..=5 {
+            assert_eq!(m.rows[i].value, real[i].1, "row {i} shows the value the app reads out");
+        }
+        assert_eq!((m.rows[0].value.as_str(), m.rows[0].warn), ("NONE", true), "no source is the amber state");
+        assert!((m.rows[1].norm - a.bar_value(1)).abs() < 1e-6 && (m.rows[1].default_norm - DEFAULT_XYZ[0]).abs() < 1e-6);
+        assert_eq!((m.rows[5].choice, m.rows[6].choice, m.rows[6].value.as_str()), (0, 0, "ON"));
+        assert_eq!(m.help, help_for(0));
+        a.tick(&step_input(2));
+        a.p.mode.store(2, Ordering::Relaxed);
+        a.p.enabled.store(false, Ordering::Relaxed);
+        let SlintExtra::VfMenu(m) = a.slint_extra() else { panic!() };
+        assert_eq!((m.selected, m.rows[5].choice, m.rows[6].choice, m.rows[6].warn), (2, 2, 1, true));
+        assert_eq!((m.title.as_str(), m.level_text.as_str(), m.help.as_str()), ("High pass \u{B7} bypassed", "BYPASS", help_for(2)));
+        a.kit.menu = false;
+        assert!(matches!(a.slint_extra(), SlintExtra::Rove(_)), "the play view is still the Rove glass screen");
+    }
+    #[test]
+    fn the_panels_zones_are_the_cards_it_draws_and_big_enough_to_touch() {
+        let (mut a, _) = in_menu();
+        a.panel = true;
+        let zones = a.menu_zones();
+        for row in 0..ROWS {
+            assert!(zones.iter().any(|z| z.row == row), "row {row} has a touch zone");
+            // The Slint file draws row i at y = 42 + 41 i with height 37, bar x 356 w 300, [-] 668 and [+] 720 (46 wide).
+            assert_eq!(p_row(row), (0, 41 * row as i32, 768, 37));
+        }
+        assert_eq!((p_bar(1), p_step(1, false), p_step(1, true)), ((356, 41, 300, 37), (668, 41, 46, 37), (720, 41, 46, 37)));
+        assert_eq!((p_type(R_TYPE, 2).0, p_type(R_TYPE, 2).2, p_power(R_POWER, false).0, p_power(R_POWER, false).2), (564, 100, 508, 148));
+        for z in &zones {
+            assert!(z.r.2 >= 36 && z.r.3 >= 36, "{z:?} is under 36 px, too small to touch");
+            let r = p_row(z.row);
+            assert!(z.r.0 >= r.0 && z.r.1 >= r.1 && z.r.0 + z.r.2 <= r.0 + r.2 && z.r.1 + z.r.3 <= r.1 + r.3, "{z:?} stays inside its row");
+        }
+        for i in 0..ROWS {
+            for j in i + 1..ROWS {
+                assert!(!overlap(p_row(i), p_row(j)), "rows {i} and {j} overlap");
+            }
+        }
+        assert!(p_row(ROWS - 1).1 + P_ROW_H <= 7 * P_PITCH, "the rows end where the panel's touch surface does");
+        for z in zones.iter().filter(|z| z.act != Do::Select) {
+            for w in zones.iter().filter(|w| w.act != Do::Select && w.row == z.row && w.r != z.r) {
+                assert!(!overlap(z.r, w.r), "{z:?} overlaps {w:?}");
+            }
+        }
+    }
+    #[test]
+    fn touches_in_the_panel_do_what_touches_in_the_frame_do() {
+        let (mut a, _) = in_menu();
+        ptap(&mut a, p_bar(1), 0.25);
+        assert!((a.p.xyz[0].get() - 0.25).abs() < 0.01, "cutoff {}", a.p.xyz[0].get());
+        assert_eq!(a.list.selected, 1);
+        ptap(&mut a, p_bar(4), 0.5);
+        assert!((a.p.wet.get() - 0.5).abs() < 0.01, "wet {}", a.p.wet.get());
+        // A drag follows the finger along the bar.
+        let b = p_bar(2);
+        a.slint_pointer_pick(PANEL_X0 + b.0 as f32 + 20., b.1 as f32 + 10.);
+        a.slint_pointer_pick(PANEL_X0 + b.0 as f32 + 90., b.1 as f32 + 40.);
+        a.slint_pointer_pick(PANEL_X0 + b.0 as f32 + 150., b.1 as f32 + 10.);
+        assert!((a.p.xyz[1].get() - 0.5).abs() < 0.01, "follows to {}", a.p.xyz[1].get());
+        a.slint_pointer_pick(-1., -1.);
+        ptap(&mut a, p_type(R_TYPE, 2), 0.5);
+        assert_eq!((a.p.mode.load(Ordering::Relaxed), a.list.selected), (2, R_TYPE));
+        ptap(&mut a, p_power(R_POWER, false), 0.5);
+        assert!(!a.p.enabled.load(Ordering::Relaxed));
+        ptap(&mut a, p_power(R_POWER, true), 0.5);
+        assert!(a.p.enabled.load(Ordering::Relaxed));
+        a.p.xyz[2].set(0.5);
+        ptap(&mut a, p_step(3, true), 0.5);
+        assert!((a.p.xyz[2].get() - 0.52).abs() < 1e-5);
+        ptap(&mut a, p_step(R_SOURCE, true), 0.5);
+        assert_ne!(a.p.source.load(Ordering::Relaxed), NO_SOURCE, "[>] picks a source");
+        // Two quick taps put a row back to its default.
+        ptap(&mut a, p_bar(1), 0.9);
+        ptap(&mut a, p_bar(1), 0.9);
+        assert!((a.p.xyz[0].get() - DEFAULT_XYZ[0]).abs() < 1e-6, "double tap resets cutoff to {}", a.p.xyz[0].get());
+        // The frame's space still works in the same app (the hardware menu and the older tests use it).
+        tap(&mut a, bar_zone(1), 0.25);
+        assert!((a.p.xyz[0].get() - 0.25).abs() < 0.03);
     }
     #[test]
     fn the_menu_is_one_list_of_seven_rows_in_the_old_order_and_the_saved_params_keep_theirs() {
@@ -1139,7 +1328,7 @@ mod tests {
         let mut fb3 = FrameBuffer::new();
         a.draw(&mut fb3);
         assert_ne!(fb2.buffer().to_vec(), fb3.buffer().to_vec());
-        assert!(matches!(a.slint_extra(), SlintExtra::Screen(_)));
+        assert!(matches!(a.slint_extra(), SlintExtra::VfMenu(_)), "the simulator shows the glass panel; `draw` is the hardware framebuffer");
         for row in 0..ROWS {
             assert!(!help_for(row).is_empty() && help_for(row).chars().count() <= 102, "row {row} help fits one line");
         }

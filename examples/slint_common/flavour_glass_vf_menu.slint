@@ -1,0 +1,124 @@
+// VECTOR FILTER MENU (glass family): the R1 list, drawn with the play screen's own tokens so the two views are one UI.
+// Same backdrop, same HUD bar (bracketed legend, title in the display face, level meter), same glass cards as the play
+// screen's dial cards (flavour_family_glass.slint: GlCard), the same FlavourDial, FlavourLevel and FlavourButton, the same
+// label / mono faces and the same foot row. Nothing here is a picture: every row is the app's real state (`VfmState`,
+// fed by `VectorFilterApp::slint_extra` in src/apps/vector_filter.rs).
+//
+// Touch: one TouchArea over the seven rows reports `action(2000 + x, y)` in pixels from the top-left of the first row
+// (2000 marks the panel's space, see `PANEL_X0` in vector_filter.rs) and `action(-1, -1)` on release. The app owns every
+// zone, so the drawing below only has to agree with `PANEL` in vector_filter.rs: row pitch 41 (height 37), bar x 356 w 300,
+// [-] x 668 and [+] x 720 (46 wide), type chips from x 356 (100 wide, pitch 104), power chips x 356 and 508 (148 wide).
+import { Flavour } from "flavour.slint";
+import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { FlavourDial } from "flavour_dials.slint";
+import { FlavourLevel, FlavourButton } from "flavour_kit.slint";
+
+// kind: 0 source (value and < >), 1 bar (value, slim bar, - +), 2 type chips (+ < >), 3 on / bypass chips (+ < >).
+export struct VfmRow { label: string, value: string, kind: int, norm: float, default-norm: float, warn: bool, choice: int }
+export struct VfmState {
+    kicker: string, title: string, level: float, level-text: string,
+    selected: int, rows: [VfmRow], help: string, hint: string,
+}
+
+// One card: the play screen's glass card laid out as a row.
+component VfmCard inherits Rectangle {
+    in property <Flavour> f;
+    in property <VfmRow> r;
+    in property <bool> lit;
+    in property <float> phase;
+    property <color> amber: #ffb020;
+    property <float> n: Math.max(0, Math.min(1, root.r.norm));
+    background: root.lit ? root.f.accent.with-alpha(0.12) : root.f.panel.with-alpha(0.55);
+    border-radius: 6px; border-width: 1px; border-color: root.lit ? root.f.accent : root.f.edge;
+    Rectangle { x: 8px; y: 0px; width: 28px; height: 2px; background: root.lit ? root.f.accent : root.f.edge; }
+    FlavourDial {
+        x: 8px; y: (parent.height - 30px) / 2; size: 30px; style: root.f.dial; surface: root.f.panel;
+        norm: root.n; lit: root.lit; ink: root.f.ink; dim: root.f.dim; accent: root.f.accent; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+    }
+    Text { x: 50px; width: 150px; height: parent.height; text: root.r.label; color: root.f.dim; font-family: root.f.label-font; font-size: 13px; font-weight: 600; letter-spacing: 1.5px; vertical-alignment: center; overflow: elide; }
+    Text {
+        x: 204px; width: root.r.kind == 0 ? (root.r.warn ? 80px : 440px) : 146px; height: parent.height; text: root.r.value;
+        color: root.r.warn ? root.amber : root.lit ? root.f.accent : root.f.ink; font-family: root.f.mono-font; font-size: 18px; font-weight: 500; vertical-alignment: center; overflow: elide;
+    }
+    if root.r.kind == 0 && root.r.warn : Text {
+        x: 290px; width: 330px; height: parent.height; text: "CHOOSE ONE WITH  <  >"; color: root.amber;
+        font-family: root.f.label-font; font-size: 12px; font-weight: 600; letter-spacing: 1.5px; vertical-alignment: center; overflow: elide;
+    }
+    // the slim bar of the play screen's card, with the default marked and, on the focused card, the value's handle
+    if root.r.kind == 1 : Rectangle {
+        x: 356px; y: (parent.height - 3px) / 2; width: 300px; height: 3px; background: root.f.ink.with-alpha(0.14);
+        Rectangle { x: 0px; y: 0px; width: parent.width * root.n; height: parent.height; background: root.lit ? root.f.accent : root.f.signal; }
+        Rectangle { x: (parent.width - 2px) * root.r.default-norm; y: -5px; width: 2px; height: 13px; background: root.f.dim; }
+        if root.lit : Rectangle { x: parent.width * root.n - 5px; y: -3px; width: 9px; height: 9px; border-radius: 5px; background: root.f.ink; }
+    }
+    if root.r.kind == 2 : Rectangle {
+        for name[t] in ["LOW", "BAND", "HIGH"] : FlavourButton {
+            x: 356px + t * 104px; y: (parent.height - 28px) / 2; width: 100px; f: root.f; label: name; ink: root.f.ink; primary: t == root.r.choice;
+        }
+    }
+    if root.r.kind == 3 : Rectangle {
+        for name[t] in ["ON", "BYPASS"] : cell := Rectangle {
+            x: 356px + t * 152px; y: (parent.height - 28px) / 2; width: 148px; height: 28px;
+            property <bool> live: t == root.r.choice;
+            border-radius: root.f.radius;
+            background: self.live && t == 1 ? root.amber.with-alpha(0.16) : transparent;
+            FlavourButton { width: 100%; f: root.f; label: name; ink: cell.live && t == 1 ? root.amber : root.f.ink; primary: cell.live && t == 0; }
+        }
+    }
+    FlavourButton { x: 668px; y: (parent.height - 28px) / 2; width: 46px; f: root.f; label: root.r.kind == 1 ? "-" : "<"; ink: root.f.ink; }
+    FlavourButton { x: 720px; y: (parent.height - 28px) / 2; width: 46px; f: root.f; label: root.r.kind == 1 ? "+" : ">"; ink: root.f.ink; }
+}
+
+export component FlavourVfMenuPanel inherits Rectangle {
+    in property <Flavour> f;
+    in property <VfmState> s;
+    callback action(float, float);
+    callback menu-pressed();
+    // The screen's clock, as the play screen runs it: it advances only while the filter's output is audible.
+    in-out property <float> phase: 0;
+    Timer {
+        interval: 40ms;
+        running: root.f.anim != 0 && root.s.level > 0.02;
+        triggered => { root.phase = mod(root.phase + root.s.level * 0.05, 1000); }
+    }
+    background: root.f.bg;
+    FlavourBackdrop { f: root.f; width: 100%; height: 100%; }
+    Rectangle {
+        x: 16px; y: 6px; width: root.width - 32px; height: root.height - 12px;
+
+        // ---- HUD bar: exactly the play screen's ----
+        Text { x: 0px; y: 0px; width: 230px; height: 34px; text: "[ " + root.s.kicker + " ]"; color: root.f.accent; font-family: root.f.label-font; font-size: 15px; font-weight: 600; letter-spacing: 2px; vertical-alignment: center; overflow: elide; }
+        Text { x: 236px; y: 0px; width: parent.width - 236px - 214px; height: 34px; text: root.s.title; color: root.f.ink; font-family: root.f.display-font; font-size: 24px; font-weight: 600; letter-spacing: 1px; vertical-alignment: center; overflow: elide; }
+        HorizontalLayout {
+            x: parent.width - 204px; y: 9px; width: 204px; height: 16px; spacing: 8px;
+            FlavourLevel { f: root.f; width: 130px; height: 14px; level: root.s.level; ink: root.f.ink; off: root.f.ink.with-alpha(0.14); }
+            Text { text: root.s.level-text; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        }
+        Rectangle { y: 34px; height: 1px; width: 100%; background: root.f.edge; }
+
+        // ---- the seven rows, one glass card each ----
+        for row[i] in root.s.rows : VfmCard {
+            x: 0px; y: 42px + i * 41px; width: parent.width; height: 37px;
+            f: root.f; r: row; lit: i == root.s.selected; phase: root.phase;
+        }
+        // what the focused row does, in the play screen's footer style
+        Text { x: 0px; y: 42px + 7 * 41px + 6px; width: parent.width; height: 14px; text: root.s.help; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; overflow: elide; }
+
+        // ---- the foot row: the way back to the play view, then what the controls do now ----
+        HorizontalLayout {
+            y: parent.height - 28px; height: 28px; spacing: 10px; alignment: start;
+            FlavourButton { f: root.f; label: "PLAY"; ink: root.f.ink; min-width: 70px; clicked => { root.menu-pressed(); } }
+            Text { text: root.s.hint; color: root.f.dim; font-family: ""; font-size: 12px; letter-spacing: 0.5px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        }
+
+        // every row, bar and button answers to this one surface
+        TouchArea {
+            x: 0px; y: 42px; width: parent.width; height: 7 * 41px;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down { root.action(2000 + self.mouse-x / 1px, self.mouse-y / 1px); }
+                else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.action(-1, -1); }
+            }
+            moved => { if self.pressed { root.action(2000 + self.mouse-x / 1px, self.mouse-y / 1px); } }
+        }
+    }
+}
