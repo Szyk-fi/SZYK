@@ -1,5 +1,6 @@
 // Modular family, part A: the few parts the eleven module bodies share (panel hardware, a drag control for
 // faders and bars, a dial cell). Everything here draws from the Flavour and the colours it is handed.
+import { TapPair } from "tap_pair.slint";
 import { Flavour, RoveState } from "flavour.slint";
 import { FlavourDial, FlavourDisc } from "flavour_dials.slint";
 
@@ -49,9 +50,10 @@ export component MaDrag inherits Rectangle {
         property <length> last-y; property <length> last-x;
         property <bool> dragged: false;
         pointer-event(e) => {
-            if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; hold.running = true; }
-            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { hold.running = false; }
+            if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; hold.running = true; tp.down(self.mouse-x, self.mouse-y); }
+            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { hold.running = false; if e.kind == PointerEventKind.up { tp.up(self.dragged); } else { tp.cancel(); } }
         }
+        tp := TapPair { double => { root.edited(99999); } }
         hold := Timer { interval: 600ms; running: false; triggered => { self.running = false; if !parent.dragged { root.held(); } } }
         moved => {
             if self.pressed {

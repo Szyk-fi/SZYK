@@ -53,6 +53,7 @@ pub fn render(directory: &str) {
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
                 "detail_scroll" => verify_detail_scroll(&ui, &window, directory), "page_stills" => verify_page_stills(&ui, &window, directory),
                 "menu_walk" => verify_menu_walk(&ui, &window, directory), "app_pointer" => verify_app_pointer_walk(&ui, &window, directory),
+                "double_tap" => verify_double_tap(&ui, &window, directory), "trigger_button" => verify_trigger_button(&ui, &window, directory),
                 other => panic!("PORTAMAX_VERIFY: unknown check {other:?}"),
             }
         }
@@ -134,6 +135,11 @@ pub fn render(directory: &str) {
             ui.set_on_home(false);
             ui.set_hint_text(app.hint().into());
             ui.set_transport_action(app.transport_action().unwrap_or("").into());
+            {   // The TRIGGER / GATE button on a free F key, as the shell sets it (PORTAMAX_RENDER_TRIG_HELD=1 draws it held).
+                let spec = crate::trigger_buttons::spec_for(&manifest.name);
+                let slot = spec.and_then(|_| crate::trigger_buttons::slot(app.transport_action().is_some(), app.grid_mode_label().is_some() || app.supports_pad_lock()));
+                ui.set_trig_slot(slot.map_or(0, |k| k as i32 + 1)); ui.set_trig_label(spec.map_or("", |t| t.label).into()); ui.set_trig_held(slot.is_some() && std::env::var_os("PORTAMAX_RENDER_TRIG_HELD").is_some());
+            }
             let (bg, ink, accent, _) = app_palette(&manifest.name).unwrap_or((slint::Color::from_rgb_u8(20,25,31), slint::Color::from_rgb_u8(231,237,244), slint::Color::from_rgb_u8(165,188,233), slint::Color::from_rgb_u8(137,148,170)));
             ui.set_live_bg(bg); ui.set_live_ink(ink); ui.set_live_accent(accent);
             apply_flavour(&ui, &manifest.name);
@@ -176,6 +182,8 @@ pub fn render(directory: &str) {
     verify_play_dial_touch(&ui, &window);
     verify_rove_dial_touch(&ui, &window, directory);
     verify_flavour_touch(&ui, &window, directory);
+    verify_double_tap(&ui, &window, directory);
+    verify_trigger_button(&ui, &window, directory);
     verify_play_touch(&ui, &window, directory);
     verify_keyboard_touch(&ui, &window, directory);
     verify_map_pointer(&ui, &window, directory);
@@ -948,6 +956,119 @@ fn verify_rove_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, d
     assert!(closed.get(),"DONE closes the sheet");
     ui.set_mod_open(false);
     println!("Rove dial touch passed (row, split, hold and the mod sheet)");
+}
+
+/// `PORTAMAX_VERIFY=double_tap`: a double tap on a dial reports `DIAL_RESET`; nothing else does. Real pointer events and real
+/// time (the pair is two TAPS inside 350 ms and 24 px): a single tap, two slow taps, a drag between the taps, two flicks at the
+/// same spot, a tap pair that is too far apart. Then the same on a menu row (the shell reads `parameter_touched(row, DIAL_RESET)`).
+fn verify_double_tap(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::{LogicalPosition,platform::{WindowEvent,PointerEventButton}};
+    use crate::defaults::DIAL_RESET;
+    apply_flavour(ui, "");
+    window.set_size(PhysicalSize::new(800,480));
+    ui.set_on_home(false);ui.set_active_kind(47);ui.set_pc_active(false);ui.set_rove_split(true);
+    let strings=|v:Vec<&str>|->slint::ModelRc<slint::SharedString>{Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into()};
+    ui.set_rove_dial_labels(strings(vec!["A","B","C","D"]));
+    ui.set_rove_dial_values(strings(vec!["0.50","0.50","0.50","0.50"]));
+    ui.set_rove_dial_norms(Rc::new(slint::VecModel::from(vec![0.5f32;4])).into());
+    ui.set_rove_dial_focus(Rc::new(slint::VecModel::from(vec![2,0,0,0])).into());
+    let edits=Rc::new(RefCell::new(Vec::<(i32,i32)>::new()));let sink=edits.clone();
+    ui.on_play_dial_edited(move |i,d|sink.borrow_mut().push((i,d)));
+    slint::platform::update_timers_and_animations();
+    let down=|x:f32,y:f32|ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(x,y),button:PointerEventButton::Left});
+    let up=|x:f32,y:f32|ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x,y),button:PointerEventButton::Left});
+    let mv=|x:f32,y:f32|ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(x,y)});
+    let tap=|x:f32,y:f32|{down(x,y);up(x,y);};
+    let pause=|ms:u64|{std::thread::sleep(std::time::Duration::from_millis(ms));slint::platform::update_timers_and_animations();};
+    // Find the first dial by a drag, as the rove_dial check does.
+    let mut y0=None;
+    for y in (60..440).step_by(4) {
+        edits.borrow_mut().clear();
+        down(590.,y as f32); mv(590.,y as f32-30.); up(590.,y as f32-30.);
+        if edits.borrow().iter().any(|(i,d)| *i==0 && *d>0 && *d!=DIAL_RESET) { y0=Some(y as f32); break; }
+    }
+    let y0=y0.expect("the first dial answers a drag"); let x0=590.;
+    pause(450);
+    let resets=|| edits.borrow().iter().filter(|(_,d)| *d==DIAL_RESET).count();
+    let fresh=||{ edits.borrow_mut().clear(); };
+    // One tap: nothing. Two slow taps: nothing.
+    fresh(); tap(x0,y0); pause(450); assert!(edits.borrow().is_empty(),"a single tap changes nothing: {:?}",edits.borrow());
+    tap(x0,y0); pause(450); tap(x0,y0); pause(450); assert_eq!(resets(),0,"two taps 450 ms apart are two single taps");
+    // A double tap: one reset for dial 0 and no drag step with it.
+    fresh(); tap(x0,y0); pause(80); tap(x0,y0); assert_eq!(*edits.borrow(),vec![(0,DIAL_RESET)],"a double tap resets dial 0 once");
+    pause(450);
+    // Tap, drag, tap: a drag is never half of a pair; a flick then a flick at the same spot is not a double tap either.
+    fresh(); tap(x0,y0); pause(60); down(x0,y0); mv(x0,y0-30.); up(x0,y0-30.); pause(60); tap(x0,y0); assert_eq!(resets(),0,"a drag between taps breaks the pair: {:?}",edits.borrow());
+    pause(450);
+    fresh(); down(x0,y0); mv(x0,y0-30.); up(x0,y0-30.); pause(60); down(x0,y0); mv(x0,y0-30.); up(x0,y0-30.); assert_eq!(resets(),0,"two quick flicks are not a double tap");
+    pause(450);
+    // Two taps too far apart are two taps.
+    fresh(); tap(x0,y0-14.); pause(60); tap(x0,y0+14.); assert_eq!(resets(),0,"taps 28 px apart do not pair");
+    pause(450);
+    // Three quick taps: one reset, and the third starts a new pair.
+    fresh(); tap(x0,y0); pause(60); tap(x0,y0); pause(60); tap(x0,y0); assert_eq!(resets(),1,"the pair is used up by the reset");
+    pause(450);
+    // The same on a menu row.
+    ui.set_active_kind(0); ui.set_pc_active(false);
+    ui.set_row_names(strings(vec!["Frequency","Level"])); ui.set_row_values(strings(vec!["440 Hz","50%"]));
+    ui.set_row_is_group(Rc::new(slint::VecModel::from(vec![false,false])).into());
+    ui.set_more_above(false); ui.set_more_below(false);
+    let rows=Rc::new(RefCell::new(Vec::<(i32,i32)>::new()));let sink=rows.clone();
+    ui.on_parameter_touched(move |r,d|sink.borrow_mut().push((r,d)));
+    slint::platform::update_timers_and_animations();
+    let n=|d:i32|rows.borrow().iter().filter(|(_,x)| *x==d).count();
+    rows.borrow_mut().clear(); tap(80.,96.); pause(450); assert_eq!(n(DIAL_RESET),0,"one tap on a row resets nothing");
+    rows.borrow_mut().clear(); tap(80.,96.); pause(80); tap(84.,98.); assert_eq!((n(0),n(DIAL_RESET)),(2,1),"two taps on a row: both select it, the pair resets it: {:?}",rows.borrow());
+    pause(450);
+    rows.borrow_mut().clear(); tap(80.,96.); pause(450); tap(80.,96.); assert_eq!(n(DIAL_RESET),0,"two slow taps on a row");
+    pause(450);
+    rows.borrow_mut().clear(); tap(80.,96.); pause(60); tap(500.,96.); assert_eq!(n(DIAL_RESET),0,"two taps far apart on a row");
+    save(window,directory,"double-tap-menu",800,480);
+    println!("Double tap passed: dial and row reset on a pair of taps, not on a single tap, slow taps, drags or distant taps");
+}
+
+/// `PORTAMAX_VERIFY=trigger_button`: the free F key carries the TRIGGER / GATE button: at least 36 px each way, a touch down and up
+/// reach the shell as `f_down(true)` / `f_down(false)` (hold = gate), a key with no free slot does not, and the still shows it lit.
+fn verify_trigger_button(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use slint::{LogicalPosition,platform::{WindowEvent,PointerEventButton}};
+    apply_flavour(ui, "");
+    window.set_size(PhysicalSize::new(800,480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false); ui.set_active_kind(0); ui.set_active_app_name("ADSR".into());
+    ui.set_has_mixer(true); ui.set_transport_action("".into()); ui.set_grid_mode_label("".into()); ui.set_pad_lock_available(false);
+    ui.set_trig_slot(3); ui.set_trig_label("GATE".into()); ui.set_trig_held(false);
+    let log=Rc::new(RefCell::new(Vec::<(i32,bool)>::new()));let sink=log.clone();
+    ui.on_f_down(move |i,d|sink.borrow_mut().push((i,d)));
+    let clicks=Rc::new(RefCell::new(Vec::<i32>::new()));let sink=clicks.clone();
+    ui.on_f_clicked(move |i|sink.borrow_mut().push(i));
+    slint::platform::update_timers_and_animations();
+    let down=|x:f32,y:f32|ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(x,y),button:PointerEventButton::Left});
+    let up=|x:f32,y:f32|ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x,y),button:PointerEventButton::Left});
+    save(window,directory,"trigger-adsr-idle",800,480);
+    // Measure the F3 key: the cells of the bar that answer a press with f_down(2).
+    let hit=|x:f32,y:f32|->bool{ log.borrow_mut().clear(); down(x,y); let got=log.borrow().iter().any(|e| *e==(2,true)); up(x,y); got };
+    let (mut xs,mut ys)=(Vec::new(),Vec::new());
+    for x in (0..800).step_by(2) { if hit(x as f32,458.) { xs.push(x); } }
+    for y in (380..480).step_by(2) { if hit(500.,y as f32) { ys.push(y); } }
+    let (w,h)=(xs.last().unwrap_or(&0)-xs.first().unwrap_or(&0),ys.last().unwrap_or(&0)-ys.first().unwrap_or(&0));
+    assert!(w>=36&&h>=36,"the F3 TRIGGER key is {w} x {h} px, wanted at least 36 x 36");
+    // A hold is a down, then an up (a gate), then the click that ends the touch.
+    log.borrow_mut().clear(); clicks.borrow_mut().clear();
+    down(500.,458.); ui.set_trig_held(true); slint::platform::update_timers_and_animations();
+    save(window,directory,"trigger-adsr-held",800,480);
+    up(500.,458.); ui.set_trig_held(false);
+    assert_eq!(*log.borrow(),vec![(2,true),(2,false)],"hold = down then up");
+    assert_eq!(*clicks.borrow(),vec![2],"and the click ends the touch");
+    // No free slot: F3 shows a dash and does not answer.
+    ui.set_trig_slot(0); ui.set_trig_label("".into()); slint::platform::update_timers_and_animations();
+    log.borrow_mut().clear(); down(500.,458.); up(500.,458.);
+    assert!(log.borrow().is_empty(),"F3 with nothing on it answers nothing");
+    // F2 as the slot (an app with a transport on F3).
+    ui.set_transport_action("PLAY".into()); ui.set_trig_slot(2); ui.set_trig_label("TRIG".into()); slint::platform::update_timers_and_animations();
+    save(window,directory,"trigger-f2",800,480);
+    log.borrow_mut().clear(); down(300.,458.); up(300.,458.);
+    assert_eq!(*log.borrow(),vec![(1,true),(1,false)],"F2 carries the button when F3 has a transport");
+    ui.set_trig_slot(0); ui.set_transport_action("".into());
+    println!("Trigger button passed: F3/F2 key {w} x {h} px, hold and tap events, nothing on a dash");
 }
 
 /// Flavoured screens keep every control reachable: Plaits (the family-1 Rove body: four dials in a 2 x 2 cluster, hold for

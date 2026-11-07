@@ -1,0 +1,52 @@
+// Double tap on a dial (the same rule as src/defaults.rs `DoubleTap`: two TAPS inside 350 ms and 24 px; a drag or a hold is
+// never half of a pair, so a flick followed by another flick does not reset anything).
+//
+// Put one inside a dial's TouchArea and call it from the pointer-event:
+//     down:   tp.down(self.mouse-x, self.mouse-y)
+//     up:     tp.up(self.dragged)       cancel: tp.cancel()
+// `double` then fires once on the release of the second tap; the dial reports it as `edited(99999)`
+// (`defaults::DIAL_RESET`), which the shell turns into "put this setting back to its default".
+export component TapPair inherits Rectangle {
+    callback double();
+    width: 0px;
+    height: 0px;
+    property <bool> armed: false;
+    property <bool> second: false;
+    // Where the finger is now / where the first tap of a pair was: a second tap further than 24 px away starts a new pair.
+    property <length> px: 0px;
+    property <length> py: 0px;
+    property <length> ax: 0px;
+    property <length> ay: 0px;
+    window := Timer {
+        interval: 350ms;
+        running: false;
+        triggered => { self.running = false; root.armed = false; }
+    }
+    public function down(x: length, y: length) {
+        root.px = x;
+        root.py = y;
+        root.second = root.armed && Math.abs(x - root.ax) <= 24px && Math.abs(y - root.ay) <= 24px;
+    }
+    public function up(dragged: bool) {
+        if (dragged) {
+            root.armed = false;
+            root.second = false;
+            window.running = false;
+        } else if (root.second) {
+            root.armed = false;
+            root.second = false;
+            window.running = false;
+            root.double();
+        } else {
+            root.armed = true;
+            root.ax = root.px;
+            root.ay = root.py;
+            window.running = true;
+        }
+    }
+    public function cancel() {
+        root.armed = false;
+        root.second = false;
+        window.running = false;
+    }
+}

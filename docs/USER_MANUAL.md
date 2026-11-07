@@ -92,6 +92,24 @@ Every app has the same three ways to stop, and nothing to learn per app.
 
 An app keeps playing when you leave it if: a cable leaves it (an audio cable to an effect, a note route to another instrument, a modulation route), it is an effect with its input set, you pad-locked it (MIDI ARM), or you pinned it: **Keep Playing In Background** in Settings picks an app (left / right) and pins or unpins it (press). The patch is intentional, so leaving never touches it; PANIC and STOP still do. The hint line of every app that has room says `HOLD MIXER STOPS`. Apps whose menu has room also list a **Stop Sound** row that does the same as the hold (Trellis; the rest are in the audit's "Menu STOP rows" section). The list of what each app does when left is in `docs/STOP_SOUND_AUDIT.md`.
 
+### 1.3 Double tap sets a knob to its default
+
+Double-tap (or double-click) any dial or any menu row in any app and it goes back to the value the app starts with. Two quick taps, within about a third of a second and a fingertip of each other, make a pair. A single tap, a drag, a tap then a drag, or two slow taps are not a pair, and the + / - stepper buttons never reset (double-tapping them steps twice). On the hardware, press the encoder (KNOB 1) twice quickly on the selected menu row. Play-view dials reset in the play view; menu rows reset in the menu.
+
+How it works: there is no central table of defaults. The first time an app is built its settings are read, and a reset steps the setting (the same click the knob makes) until it shows that first value again. That is why it works in every app without a per-app change, and why a few settings cannot return exactly. Not covered (and why):
+
+- Amp Neural: choosing an amp model rewrites the other amp rows; Gate, Boost and EQ steps depend on the model.
+- Plaits modulation targets (LFO, S&H, Follower, Ramp, Drift, Sequencer): a target is a menu pick, not a stepped value.
+- Analog Drums Voice, CV Tools Logic, Grid Pads row, Tinkertone Synchro Start, Vocoder Bands: selectors, one-way modes or one-shots with no default of their own.
+- Black Hole delay times: the shipped value sits between two knob steps (749 / 750 ms).
+- Bespoke panels that draw and hit-test their own touch (Studio, Drums, Pedalboard, Sorter, Hunter, Arc, the Mixer board and grid pages of Trellis): their controls are not dials or menu rows. Oscillators & Co (O&C) apps are skipped.
+
+The unit test `defaults::tests::a_double_tap_puts_every_installed_apps_settings_back_to_their_defaults` runs every installed app; `PORTAMAX_VERIFY=double_tap` drives real pointer events (dial, flavoured dial, menu row, stepper buttons, slow taps, drags).
+
+### 1.4 The TRIGGER / GATE button
+
+Envelope, trigger and gate-driven apps (ADSR, Peaks, Stages, Tides, Kinks, Chance, Analog Drums, Theremin and the voice modules: Plaits, Braids, Rings, Elements, Hydra, Rev2 and so on) show a big button on a free F key: F3 when the app has no transport action, otherwise F2. It is labelled GATE (hold it: gate high) or TRIG, KICK, CLOCK, SAMPLE as fits the app. Hold it and the gate stays high; tap it and you get a trigger at least 60 ms long. It writes the app's real gate or trigger jack, the same cable a patch cord writes, so the engine, the Mixer and anything patched from it react. The F key is 200 x 48 px. The full list, with the jack each app uses and the apps left without one, is in `docs/TRIGGER_BUTTONS.md`.
+
 ## 2. How routing works
 
 Nothing is hardwired. Every app that produces audio publishes it on a shared

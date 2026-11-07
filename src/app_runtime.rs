@@ -50,6 +50,9 @@ pub struct LazyApp {
     audio_in: bool,
     /// A cable (the Patch map, a Rig) set one of its audio inputs.
     audio_patched: u32,
+    /// What the settings read when the app was first built (`defaults.rs`): the target of a double tap.
+    defaults: Option<crate::defaults::Defaults>,
+    defaults_ticks: u8,
 }
 /// A frame of input that is the player doing something to the app (not a stick resting, not a depth sensor's noise).
 fn user_touch(i: &Input) -> bool {
@@ -58,7 +61,7 @@ fn user_touch(i: &Input) -> bool {
 }
 impl LazyApp {
     pub fn new(id: String, make: Rc<dyn Fn() -> Box<dyn App>>, bus: Arc<AudioBus>) -> Self {
-        Self { id, make, instance: None, processor: Arc::new(crate::util::primed_mutex(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None, gate: Arc::new(crate::audio_bus::SourceGate::new()), seen_epoch: bus.sound().epoch(), sound: bus.sound(), muted: Arc::new(AtomicBool::new(false)), faded: Arc::new(AtomicBool::new(false)), latched: false, hard_stopped: false, leave_at: None, audio_in: false, audio_patched: 0, bus }
+        Self { id, make, instance: None, processor: Arc::new(crate::util::primed_mutex(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None, gate: Arc::new(crate::audio_bus::SourceGate::new()), seen_epoch: bus.sound().epoch(), sound: bus.sound(), muted: Arc::new(AtomicBool::new(false)), faded: Arc::new(AtomicBool::new(false)), latched: false, hard_stopped: false, leave_at: None, audio_in: false, audio_patched: 0, defaults: None, defaults_ticks: 0, bus }
     }
     /// The manifest says this app is an effect (takes an audio input).
     pub fn with_audio_in(mut self, audio_in: bool) -> Self { self.audio_in = audio_in; self }
@@ -101,6 +104,7 @@ impl LazyApp {
         if self.instance.is_none() {
             let first = self.bus.len();
             let mut app = (self.make)();
+            self.defaults = Some(crate::defaults::Defaults::capture(app.as_ref()));
             self.outputs=self.bus.owned_indices(&self.id);
             for i in first..self.bus.len(){if !self.outputs.contains(&i){self.outputs.push(i);}}
             for &i in &self.outputs { self.bus.attach_gate(i, &self.gate); }
@@ -266,6 +270,8 @@ impl App for LazyApp {
     fn instance_params(&self) -> Vec<crate::app::Param> { self.instance.as_ref().map_or_else(Vec::new, |a| a.instance_params()) }
     fn restore_params(&mut self, saved: &[crate::app::Param]) { self.ensure().restore_params(saved); self.wake(); }
     fn adjust_setting(&mut self, index: usize, delta: i32) { self.ensure().adjust_setting(index, delta); self.wake(); }
+    fn reset_setting(&mut self, label: &str) -> bool { self.unlatch(); self.ensure(); let d = self.defaults.clone().unwrap_or_default(); let ok = crate::defaults::reset_setting(self.instance.as_mut().unwrap().as_mut(), &d, label); self.wake(); ok }
+    fn reset_row(&mut self, row: usize) -> bool { self.unlatch(); self.ensure(); let d = self.defaults.clone().unwrap_or_default(); let ok = crate::defaults::reset_row(self.instance.as_mut().unwrap().as_mut(), &d, row); self.wake(); ok }
     fn play_surface(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.play_surface()) }
     fn owns_shoulders(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.owns_shoulders()) }
     fn play_column(&self) -> Option<crate::app::PlayColumn> { self.instance.as_ref().and_then(|a| a.play_column()) }
@@ -307,6 +313,8 @@ impl App for LazyApp {
         self.update_activity();
     }
     fn tick(&mut self, input: &Input) { if self.latched && user_touch(input) { self.unlatch(); } let input = self.with_bus_notes(input); self.delivering = false; self.ensure().tick(&input);
+        // Rows that only exist once the app has polled or scanned: their first value is their starting value too.
+        if self.defaults_ticks < 2 { self.defaults_ticks += 1; if let (Some(d), Some(a)) = (self.defaults.as_mut(), self.instance.as_ref()) { d.merge(a.as_ref()); } }
         // A STOP row in the app's own menu (`app::request_stop`): the same path as holding MIXER.
         if crate::app::take_stop_request() { self.silence_app(true); crate::app::take_stop_request(); self.sound.flash(format!("STOPPED: {}", self.id.to_uppercase())); return; }
         self.wake(); }

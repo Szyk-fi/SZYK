@@ -643,6 +643,12 @@ pub trait App {
     /// Nothing happens for an app whose settings are read-only.
     fn adjust_setting(&mut self, _index: usize, _delta: i32) {}
 
+    /// Double-tap on a dial: puts the setting called `label` back to the value the app started with
+    /// (`defaults.rs`). `LazyApp` answers for every installed app; false = nothing to reset.
+    fn reset_setting(&mut self, _label: &str) -> bool { false }
+    /// Double-tap on menu row `row` (an index into `slint_rows`): same, for a row of the full menu.
+    fn reset_row(&mut self, _row: usize) -> bool { false }
+
     /// Explicit capability: controller banks may edit these without ticking
     /// the app's transport a second time. Other apps use
     /// their normal menu input, once per frame.

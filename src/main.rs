@@ -28,6 +28,8 @@ mod clouds_ffi;
 mod controller;
 mod contract;
 mod controller_map;
+mod defaults;
+mod trigger_buttons;
 mod display;
 #[cfg(target_os = "macos")]
 mod gamepad;
