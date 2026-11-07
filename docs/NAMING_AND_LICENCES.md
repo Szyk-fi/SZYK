@@ -305,3 +305,6 @@ None of these is a legal clearance; each is a flag for the owner before any publ
 | Retro: Neo Geo | In-house core on MIT / BSD-3 parts (68000 `m68k`, Z80, YM2610 via `ymfm-sys`, MAME `neogeo.cpp` as reference only, no code copied). FBNeo (non-commercial), gngeo and MAME as a whole (GPL) are not used; Geolith (BSD-3) is the fallback. No BIOS or game ROM is bundled or committed; the owner supplies dumps. "Neo Geo" and "SNK" are trademarks and the BIOS and games are copyrighted. | medium | keep shipping without ROMs/BIOS; avoid SNK/Neo Geo logos; explain that users bring their own dumps | `RETRO.md`, `PERMISSIVE_SOURCES.md` |
 | Drum machine / acid bass (Analog Drums) | Models of the TR-808 / TR-909 / TB-303 circuits; "Roland", "TR-808", "TR-909", "TB-303" are Roland trademarks. Knob names follow the originals' functional labels; the UI uses our own look. | medium | keep Roland names in docs as descriptions only; no Roland logos or panel copies | `DRUMS_AUDIT.md` |
 | Studio | Clip-launch grid and arrangement are feature sets, not trade dress; the description no longer names the product it resembles. | low | none | `STUDIO_AUDIT.md` |
+
+## Neo Geo zip cartridges
+The zip reader in src/apps/retro_zip.rs is our own (about 150 lines) on `flate2` (MIT or Apache-2.0, already a dependency for .vgz). No zip crate was added, so nothing new to clear.
