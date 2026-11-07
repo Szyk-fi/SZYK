@@ -1299,3 +1299,8 @@ Create = F3, D-pad = the device D-pad.
   suite is large (400+ tests) and covers real behavior, including
   hardware-derived timing and byte-for-byte ROM decode checks, not just
   "doesn't panic."
+
+## Polish notes (2026-11-07)
+- Studio arrangement: each lane has M (mute) and S (solo). The knob bank also edits track name, kind, input, instrument, reverse, warp and clip quantise.
+- Drums: the 909 flam has Level and Gap; the 303 panel has a TAP button; there are twelve bass presets; the bass route is saved with the patterns.
+- Retro, Neo Geo: player 2 plays from MIDI notes 60 62 64 65 67 69 71 72 (up, down, left, right, A, B, C, D) and 74 (Start). Save data is kept in saves/neogeo/<game>.backup.

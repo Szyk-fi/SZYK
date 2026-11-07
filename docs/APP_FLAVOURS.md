@@ -375,3 +375,6 @@ tiles per app, two apps per row).
 | Camera, AI and clinical glass | ![glass](images/flavours/glass-800x480.png) |
 | Utility and pro tool | ![pro tool](images/flavours/pro_tool-800x480.png) |
 | Games and retro console | ![games](images/flavours/games-800x480.png) |
+
+## Polish notes (2026-11-07)
+Studio: lane M/S on the arrangement. Drums: flam level and gap, TAP, twelve presets. Retro: Neo Geo player 2 and backup save. Sorter: badge spreading and pad colour families. Menu lists for Sample Hunter, Grid, Arc and Arc Knobs are still the generic Rove list.
