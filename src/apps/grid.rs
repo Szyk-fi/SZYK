@@ -18,11 +18,12 @@ use crate::{
     display::{FrameBuffer, HEIGHT, WIDTH},
     led_output::PadColor,
     paramlist::ParamList,
-    spleen_fonts::{SPLEEN_16X32, SPLEEN_6X12, SPLEEN_8X16},
+    spleen_fonts::{SPLEEN_6X12, SPLEEN_8X16},
     util::AtomicF32,
 };
 use super::grid_kit::{self, Grid, Snapshot};
-use super::kids_kit;
+use super::kids_kit::{self, Size2};
+use super::monome_menu::{self as mm, Act, Hit, Pal};
 use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, primitives::{PrimitiveStyle, Rectangle}, text::Text};
 use std::sync::Arc;
 
@@ -96,6 +97,8 @@ pub struct GridApp {
     pads_down: [bool; 16],
     /// The key under the pointer while it's pressed.
     pointer: Option<(usize, usize)>,
+    /// A finger is down on the menu (one tap acts once, however many pointer events it sends).
+    menu_down: bool,
 }
 
 fn kit_config() -> KitConfig {
@@ -117,7 +120,7 @@ fn onoff(b: bool) -> String {
 
 impl GridApp {
     pub fn new(g: Arc<Grid>, nav: Arc<AtomicF32>) -> Self {
-        Self { g, kit: PlayKit::new(kit_config(), !cfg!(test)), list: ParamList::new(), nav, win: (0, 0), pads_down: [false; 16], pointer: None }
+        Self { g, kit: PlayKit::new(kit_config(), !cfg!(test)), list: ParamList::new(), nav, win: (0, 0), pads_down: [false; 16], pointer: None, menu_down: false }
     }
 
     /// Keeps the pads' window on the grid.
@@ -246,12 +249,17 @@ impl GridApp {
 
     fn draw_grid(&self, f: &mut FrameBuffer, s: &Snapshot) {
         let (x0, y0, cell) = layout(s.rows, s.cols);
+        self.draw_grid_at(f, s, x0, y0, cell, true);
+    }
+
+    /// The keys with their top-left corner at (x0, y0) and `cell` pixels to a key; the plate under them when asked.
+    fn draw_grid_at(&self, f: &mut FrameBuffer, s: &Snapshot, x0: i32, y0: i32, cell: i32, with_plate: bool) {
         // A gap between keys while they're big enough to have one.
         let gap = if cell >= 16 { cell / 8 } else if cell >= 4 { 1 } else { 0 };
         let key = (cell - gap).max(1) as u32;
         // The anodised plate the keys sit in, with four screws.
         let (pw, ph) = (cell * s.cols as i32, cell * s.rows as i32);
-        if cell >= 8 {
+        if with_plate && cell >= 8 {
             let plate = Rgb565::new(4, 8, 4);
             kids_kit::round_rect(f, x0 - 10, y0 - 8, pw + 20, ph + 16, 10, plate);
             kids_kit::outline(f, x0 - 10, y0 - 8, pw + 20, ph + 16, 10, 1, DIM);
@@ -286,6 +294,165 @@ impl GridApp {
         }
         let (w, h) = (4.min(s.cols), 4.min(s.rows));
         outline(f, x0 + self.win.0 as i32 * cell, y0 + self.win.1 as i32 * cell, w as i32 * cell, h as i32 * cell, PADS);
+    }
+}
+
+// ---- the menu: a live plate of keys, size tiles, steppers (frame pixels, 640 x 360) ----
+
+const MENU: Pal = Pal {
+    bg: BG,
+    plate: Rgb565::new(4, 8, 4),
+    plate_hi: Rgb565::new(7, 14, 7),
+    edge: Rgb565::new(11, 22, 10),
+    ink: INK,
+    dim: Rgb565::new(17, 34, 16),
+    accent: PADS,
+    lit: KEY_FULL,
+};
+
+/// The size tile for preset `k`: two rows of four.
+fn tile_rect(k: usize) -> (i32, i32, i32, i32) {
+    (324 + (k % 4) as i32 * 77, 60 + (k / 4) as i32 * 44, 71, 38)
+}
+
+/// Where a menu row's cell sits. Size is the whole block of tiles.
+fn cell_rect(row: usize) -> (i32, i32, i32, i32) {
+    match row {
+        C_SIZE => (320, 41, 312, 103),
+        C_ROWS => (324, 148, 149, 36),
+        C_COLS => (479, 148, 149, 36),
+        C_FOLLOW => (324, 190, 149, 38),
+        C_PLAYS => (479, 190, 149, 38),
+        C_HARDWARE => (12, 238, 616, 34),
+        C_HW_X => (12, 280, 149, 36),
+        C_HW_Y => (167, 280, 149, 36),
+        C_PADS_X => (322, 280, 149, 36),
+        _ => (477, 280, 149, 36),
+    }
+}
+
+const STEPPERS: [usize; 6] = [C_ROWS, C_COLS, C_HW_X, C_HW_Y, C_PADS_X, C_PADS_Y];
+
+impl GridApp {
+    /// Every touch zone of the menu, from the same rectangles the drawing uses.
+    fn menu_hits(&self) -> Vec<Hit> {
+        let mut h = Vec::new();
+        for k in 0..SIZES.len() {
+            let (x, y, w, t) = tile_rect(k);
+            h.push(Hit::new(x, y, w, t, C_SIZE, Act::Preset(k)));
+        }
+        for row in STEPPERS {
+            let (x, y, w, t) = cell_rect(row);
+            h.push(Hit::new(x, y, w, t, row, Act::Select));
+            h.push(Hit::new(x, y, 30, t, row, Act::Step(-1)));
+            h.push(Hit::new(x + w - 30, y, 30, t, row, Act::Step(1)));
+        }
+        let (x, y, w, t) = cell_rect(C_FOLLOW);
+        h.push(Hit::new(x, y, w, t, C_FOLLOW, Act::Step(if self.g.follows_device() { -1 } else { 1 })));
+        let (x, y, w, t) = cell_rect(C_PLAYS);
+        h.push(Hit::new(x, y, w, t, C_PLAYS, Act::Select));
+        h.push(Hit::new(x, y, 30, t, C_PLAYS, Act::Step(-1)));
+        h.push(Hit::new(x + w - 30, y, 30, t, C_PLAYS, Act::Step(1)));
+        let (x, y, w, t) = cell_rect(C_HARDWARE);
+        h.push(Hit::new(x, y, w, t, C_HARDWARE, Act::Select));
+        h
+    }
+
+    /// A tap on the menu, in frame pixels: selects the row under it and does what the zone says.
+    fn menu_tap(&mut self, x: f32, y: f32) {
+        let Some(h) = mm::hit_at(&self.menu_hits(), x, y) else { return };
+        self.list.selected = h.row;
+        match h.act {
+            Act::Select => {}
+            Act::Reset => self.kit_reset(h.row),
+            Act::Step(d) => self.control(h.row, d),
+            Act::Preset(k) => {
+                let (r, c) = SIZES[k];
+                self.set_size(r, c);
+            }
+        }
+    }
+
+    fn draw_stepper(&self, f: &mut FrameBuffer, row: usize) {
+        let p = &MENU;
+        let (x, y, w, h) = cell_rect(row);
+        let (label, value) = self.text(row);
+        mm::cell(f, x, y, w, h, 5, p.plate, p.edge);
+        mm::step_button(f, x + 3, y + 3, 25, h - 6, false, p);
+        mm::step_button(f, x + w - 28, y + 3, 25, h - 6, true, p);
+        kids_kit::text(f, &label.to_uppercase().replace("HARDWARE", "HW"), x + w / 2, y + 3, Size2::Small, p.dim, 0);
+        kids_kit::text(f, &mm::fit(&value, w - 64, Size2::Medium), x + w / 2, y + 17, Size2::Medium, p.ink, 0);
+    }
+
+    fn draw_menu(&mut self, f: &mut FrameBuffer) {
+        let p = &MENU;
+        let s = self.g.snapshot();
+        let (rows, cols) = (s.rows, s.cols);
+        kids_kit::text(f, "GRID", 12, 4, Size2::Large, p.ink, -1);
+        kids_kit::text(f, "SIZE, HARDWARE AND PADS", 92, 10, Size2::Medium, p.dim, -1);
+        kids_kit::text(f, "R1: THE KEYS", 628, 10, Size2::Medium, p.dim, 1);
+
+        // The live plate: the real keys at their real LED levels, the blue pads window, the hardware's window.
+        mm::cell(f, 12, 44, 300, 184, 8, p.plate, p.edge);
+        for (sx, sy) in [(18, 50), (306, 50), (18, 222), (306, 222)] {
+            mm::screw(f, sx, sy, p.edge);
+        }
+        kids_kit::text(f, &format!("LIVE KEYS  {rows} x {cols}  ({} KEYS)", rows * cols), 28, 49, Size2::Small, p.dim, -1);
+        let (aw, ah) = (276, 150);
+        let cell = (aw / cols as i32).min(ah / rows as i32).max(1);
+        let (x0, y0) = (24 + (aw - cell * cols as i32) / 2, 66 + (ah - cell * rows as i32) / 2);
+        self.draw_grid_at(f, &s, x0, y0, cell, false);
+
+        // Size: the presets as tiles, each with the shape of its grid, the current one lit.
+        let cur = SIZES.iter().position(|&z| z == (rows, cols));
+        let custom = if cur.is_none() { "  CUSTOM" } else { "" };
+        kids_kit::text(f, &format!("SIZE  {rows} x {cols}{custom}"), 324, 45, Size2::Small, p.dim, -1);
+        for (k, &(r, c)) in SIZES.iter().enumerate() {
+            let (x, y, w, h) = tile_rect(k);
+            let on = cur == Some(k);
+            mm::cell(f, x, y, w, h, 5, if on { p.lit } else { p.plate_hi }, if on { kids_kit::blend(p.lit, p.bg, 0.35) } else { p.edge });
+            let sc = (34.0 / c as f32).min(14.0 / r as f32);
+            let (gw, gh) = (((c as f32 * sc).round() as i32).max(2), ((r as f32 * sc).round() as i32).max(2));
+            let (gx, gy) = (x + (w - gw) / 2, y + 3 + (14 - gh) / 2);
+            kids_kit::round_rect(f, gx, gy, gw, gh, 1, if on { p.bg } else { kids_kit::blend(p.plate, p.lit, 0.4) });
+            kids_kit::text(f, &format!("{r}x{c}"), x + w / 2, y + 22, Size2::Small, if on { p.bg } else { p.ink }, 0);
+        }
+
+        for row in STEPPERS {
+            self.draw_stepper(f, row);
+        }
+
+        // Follow hardware: a key, lit when on.
+        let (x, y, w, h) = cell_rect(C_FOLLOW);
+        let on = self.g.follows_device();
+        mm::cell(f, x, y, w, h, 6, if on { p.lit } else { p.plate_hi }, if on { kids_kit::blend(p.lit, p.bg, 0.35) } else { p.edge });
+        kids_kit::text(f, "FOLLOW HARDWARE", x + w / 2, y + 4, Size2::Small, if on { p.bg } else { p.ink }, 0);
+        kids_kit::text(f, if on { "ON" } else { "OFF" }, x + w / 2, y + 19, Size2::Medium, if on { p.bg } else { p.ink }, 0);
+
+        // Plays: which app holds the grid, with arrows to hand it on.
+        let (x, y, w, h) = cell_rect(C_PLAYS);
+        mm::cell(f, x, y, w, h, 6, p.plate, p.edge);
+        for (bx, glyph) in [(x + 3, "<"), (x + w - 28, ">")] {
+            mm::cell(f, bx, y + 3, 25, h - 6, 4, p.plate_hi, p.edge);
+            kids_kit::text(f, glyph, bx + 12, y + 11, Size2::Medium, p.ink, 0);
+        }
+        kids_kit::text(f, "PLAYS", x + w / 2, y + 4, Size2::Small, p.dim, 0);
+        kids_kit::text(f, &mm::fit(&self.text(C_PLAYS).1, w - 56, Size2::Medium), x + w / 2, y + 19, Size2::Medium, p.ink, 0);
+
+        // Hardware: a lamp and what is plugged in.
+        let (x, y, w, h) = cell_rect(C_HARDWARE);
+        mm::cell(f, x, y, w, h, 6, p.plate, p.edge);
+        kids_kit::circle(f, x + 18, y + h / 2, 6, if s.device.is_some() { HARDWARE } else { p.edge });
+        kids_kit::text(f, "HARDWARE", x + 34, y + 3, Size2::Small, p.dim, -1);
+        kids_kit::text(f, &mm::fit(&self.text(C_HARDWARE).1, w - 50, Size2::Medium), x + 34, y + 16, Size2::Medium, p.ink, -1);
+
+        // The selected row, then the keys.
+        let sel = self.list.selected.min(N_CONTROLS - 1);
+        let (rx, ry, rw, rh) = cell_rect(sel);
+        mm::focus(f, rx, ry, rw, rh, 6, p.accent);
+        let (name, value) = self.text(sel);
+        kids_kit::text(f, &mm::fit(&format!("{name}: {value}"), 616, Size2::Medium), 12, 324, Size2::Medium, p.ink, -1);
+        kids_kit::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   PRESS KNOB: RESET   R1: BACK TO THE KEYS", 12, 343, Size2::Small, p.dim, -1);
     }
 }
 
@@ -415,7 +582,18 @@ impl App for GridApp {
                 a.g.press(kx, ky, false);
             }
         };
-        if x < 0.0 || y < 0.0 || self.kit.menu {
+        if self.kit.menu {
+            up(self);
+            if x < 0.0 || y < 0.0 {
+                self.menu_down = false;
+            } else if !self.menu_down {
+                self.menu_down = true;
+                self.menu_tap(x, y);
+            }
+            return;
+        }
+        self.menu_down = false;
+        if x < 0.0 || y < 0.0 {
             up(self);
             return;
         }
@@ -436,9 +614,7 @@ impl App for GridApp {
     fn draw(&mut self, f: &mut FrameBuffer) {
         f.clear(BG).ok();
         if self.kit.menu {
-            Text::new(APP_NAME, Point::new(16, 30), MonoTextStyle::new(&SPLEEN_16X32, INK)).draw(f).ok();
-            let r: Vec<(String, String)> = self.rows().into_iter().map(|(a, b, _)| (a, b)).collect();
-            self.list.draw_themed(f, 16, 64, 24, 11, &r, BG, DIM, PADS);
+            self.draw_menu(f);
             return;
         }
         let s = self.g.snapshot();
@@ -553,6 +729,76 @@ mod tests {
         assert_eq!(g.size(), (64, 64), "the next preset down by size");
         a.kit_reset(C_SIZE);
         assert_eq!(g.size(), (8, 16));
+    }
+
+    #[test]
+    fn menu_taps_pick_a_size_tile_and_step_a_row_once_per_touch() {
+        let (mut a, g) = app();
+        a.kit.menu = true;
+        let (x, y, w, h) = tile_rect(2);
+        let tap = |a: &mut GridApp, x: i32, y: i32| {
+            a.slint_pointer_pick(x as f32, y as f32);
+            a.slint_pointer_pick(x as f32 + 1.0, y as f32); // the same touch moving: no second action
+            a.slint_pointer_pick(-1.0, -1.0);
+        };
+        tap(&mut a, x + w / 2, y + h / 2);
+        assert_eq!(g.size(), SIZES[2]);
+        assert_eq!(a.list.selected, C_SIZE);
+        let (x, y, w, h) = cell_rect(C_COLS);
+        tap(&mut a, x + w - 10, y + h / 2);
+        assert_eq!(g.size(), (16, 17), "+ on Columns");
+        assert_eq!(a.list.selected, C_COLS);
+        tap(&mut a, x + 10, y + h / 2);
+        assert_eq!(g.size(), (16, 16), "- on Columns");
+        let (x, y, w, h) = cell_rect(C_FOLLOW);
+        assert!(g.follows_device());
+        tap(&mut a, x + w / 2, y + h / 2);
+        assert!(!g.follows_device(), "the key toggles Follow hardware");
+        tap(&mut a, 1, 1); // outside every cell: nothing changes
+        assert_eq!(a.list.selected, C_FOLLOW);
+    }
+
+    #[test]
+    fn every_menu_row_has_a_cell_and_a_zone_of_at_least_29_pixels() {
+        let (a, _) = app();
+        let hits = a.menu_hits();
+        for row in 0..N_CONTROLS {
+            let (x, y, w, h) = cell_rect(row);
+            assert!(w >= 29 && h >= 29, "row {row}: {w} x {h}");
+            assert!(hits.iter().any(|z| z.row == row), "row {row} has a touch zone");
+            assert!(x >= 0 && y >= 0 && x + w <= WIDTH as i32 && y + h <= HEIGHT as i32, "row {row} is on the frame");
+        }
+        for z in &hits {
+            assert!(z.w >= 29 && z.h >= 29, "zone {z:?} is a finger wide");
+        }
+    }
+
+    #[test]
+    fn the_menu_text_reads_at_4_5_to_1() {
+        for (name, fg, bg) in MENU.text_pairs() {
+            let c = mm::contrast(fg, bg);
+            assert!(c >= 4.5, "{name}: {c:.2}");
+        }
+        // The lit size tile and the lit Follow key carry dark text.
+        assert!(mm::contrast(BG, KEY_FULL) >= 4.5);
+    }
+
+    #[test]
+    fn the_menu_draws_a_lit_tile_for_the_current_size_and_the_live_keys() {
+        let (mut a, g) = app();
+        a.kit.menu = true;
+        let mut l = Leds::new(8, 16);
+        l.set(0, 0, 15);
+        g.show("Seq", &l);
+        let mut fb = FrameBuffer::new();
+        a.draw(&mut fb);
+        let px = |x: i32, y: i32| fb.buffer()[(y as usize) * WIDTH + x as usize];
+        let wide = |c: Rgb565| (((c.r() as u32) << 3) << 16) | (((c.g() as u32) << 2) << 8) | ((c.b() as u32) << 3);
+        let (tx, ty, _, _) = tile_rect(1); // 8 x 16 is the current size
+        assert_eq!(px(tx + 3, ty + 20), wide(KEY_FULL), "the current size's tile is lit");
+        let (ox, oy, _, _) = tile_rect(0);
+        assert_ne!(px(ox + 3, oy + 20), wide(KEY_FULL));
+        assert!(matches!(a.slint_extra(), SlintExtra::Screen(_)));
     }
 
     #[test]
