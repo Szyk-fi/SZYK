@@ -37,9 +37,13 @@
 //! F3 (or the PLAY pad) starts and stops; stopping lets the layers fade and the
 //! reverb ring out.
 //!
-//! Pads: the MOOD layer picks a mood (ten pads), starts/stops, writes a new
-//! progression, skips to the next chord, and picks the mode; the ROOT layer
-//! picks the key. A MIDI key sets the key too.
+//! **Playing it.** Opening the app starts the scape at once (the first time; after that it remembers
+//! whether you stopped it). The pads open on NOTES: sixteen pads play shimmer pings on the notes of the
+//! current mood and key, so every pad is in tune with the chords and nothing can sound wrong; MIDI keys
+//! from C2 up do the same (a key is quantised to the nearest note of the mode, velocity sets the
+//! loudness), MIDI keys below C2 set the key. F2 steps through the other pad layers: MOOD picks a mood
+//! (ten pads), starts/stops, writes a new progression, skips to the next chord and picks the mode; KEY
+//! picks the key; SCAPE loads one of the twelve presets (and starts/stops, writes new, skips).
 
 use crate::{
     app::play_kit::{self as kit, pad_rank, KitConfig, Layer, PlayHost, PlayKit, Routes},
@@ -257,9 +261,20 @@ struct Shared {
     chord_gen: AtomicUsize,
     chord_step: AtomicUsize,
     progress: AtomicF32,
+    /// Notes the player asked for, waiting for the audio thread: (note << 8) | velocity, 0 = free slot.
+    plays: [std::sync::atomic::AtomicU32; 8],
 }
 
 impl Shared {
+    /// Queues a played note for the shimmer layer; drops it when all eight slots are waiting.
+    fn queue_play(&self, note: u8, vel: u8) {
+        let v = ((note as u32) << 8) | vel.max(1) as u32;
+        for slot in &self.plays {
+            if slot.compare_exchange(0, v, Ordering::AcqRel, Ordering::Relaxed).is_ok() {
+                return;
+            }
+        }
+    }
     fn eff(&self, i: usize) -> f32 {
         let mut v = self.vals[i].get();
         if let Some(s) = cv_slot(i) {
@@ -959,6 +974,9 @@ struct ShimLayer {
     pitches: [u8; 24],
     n_pitches: usize,
     gate: bool,
+    /// Played notes waiting to start (note, velocity); filled by the processor, emptied by `render`.
+    queue: [(u8, u8); 8],
+    nq: usize,
     lfo: Lfos,
     f: [Svf; 2],
 }
@@ -967,6 +985,13 @@ impl ShimLayer {
     fn render(&mut self, cx: &Ctx, density: f32, l: &mut [f32; CH], r: &mut [f32; CH]) {
         let t = SHIM_T[cx.p.timbre];
         let sr = cx.sr;
+        for q in 0..self.nq {
+            let (note, vel) = self.queue[q];
+            let v = vel as f32 / 127.0;
+            let slot = self.pings.iter().position(|p| !p.on).unwrap_or(0);
+            self.pings[slot] = Ping { on: true, f: hz(note as f32), pc: 0.0, pm: 0.0, env: (0.55 + 0.9 * v).min(1.4), dec: (-1.0 / (t[2] * sr)).exp(), idx: t[1], ratio: t[0], drop: t[3], pan: ((note as f32 - 66.0) / 30.0).clamp(-0.8, 0.8) };
+        }
+        self.nq = 0;
         let (la, lb) = self.lfo.step(0.06, 0.1, cx.n, sr);
         self.f[0].set((9000.0 * ((cx.p.tone - 0.5) * 3.0 + cx.p.motion * la).exp2()).clamp(500.0, 16_000.0), 0.7, sr);
         self.f[1] = Svf { s1: self.f[1].s1, s2: self.f[1].s2, ..self.f[0] };
@@ -1141,7 +1166,7 @@ impl Engine {
             bass: BassLayer { pool: Pool::new(), lfo: lfo(0.2, 0.6), f: Svf::default() },
             noise: NoiseLayer { rng: Rng(0xC0FFEE11), bands: [Svf::default(); 4], band_f: [800.0; 4], band_t: [800.0; 4], wind_lp: [Svf::default(); 2], wind_hp: [Svf::default(); 2], gate: false, amp: 0.0, lfo: lfo(0.5, 0.1) },
             amb: AmbLayer { pool: Pool::new(), lfo: lfo(0.7, 0.2), f: [Svf::default(); 2] },
-            shim: ShimLayer { rng: Rng(0xBADC0DE5), pings: [Ping::default(); 10], pitches: [0; 24], n_pitches: 0, gate: false, lfo: lfo(0.4, 0.9), f: [Svf::default(); 2] },
+            shim: ShimLayer { rng: Rng(0xBADC0DE5), pings: [Ping::default(); 10], pitches: [0; 24], n_pitches: 0, gate: false, queue: [(0, 0); 8], nq: 0, lfo: lfo(0.4, 0.9), f: [Svf::default(); 2] },
             gains: [0.0; LAYERS],
             meter: [0.0; LAYERS],
             reverb: Reverb::new(),
@@ -1298,6 +1323,13 @@ impl AudioProcessor for Processor {
         }
         self.engine.sr = rate;
         let patch = Patch::read(&self.p);
+        for slot in &self.p.plays {
+            let v = slot.swap(0, Ordering::AcqRel);
+            if v != 0 && self.engine.shim.nq < 8 {
+                self.engine.shim.queue[self.engine.shim.nq] = ((v >> 8) as u8, (v & 0xff) as u8);
+                self.engine.shim.nq += 1;
+            }
+        }
         self.engine.set_running(self.p.running.load(Ordering::Relaxed));
         if self.p.regen.swap(false, Ordering::Relaxed) {
             self.engine.comp.invalidate();
@@ -1384,7 +1416,7 @@ const ACCENT: Rgb565 = Rgb565::new(31, 56, 14);
 fn kit_config() -> KitConfig {
     KitConfig {
         app_id: "vistas",
-        layers: vec![Layer::Native(0, "MOOD"), Layer::Native(1, "KEY"), Layer::Controls, Layer::Moments],
+        layers: vec![Layer::Native(3, "NOTES"), Layer::Native(0, "MOOD"), Layer::Native(1, "KEY"), Layer::Native(2, "SCAPE"), Layer::Controls, Layer::Moments],
         hero: vec![
             [C_MOOD, C_ROOT],
             [C_VARIATION, C_COMPLEXITY],
@@ -1417,6 +1449,12 @@ pub struct VistasApp {
     /// Trig (next chord) and Level jacks; no V/Oct, since chords come from the Root, not a played pitch.
     jacks: crate::modbus::ModuleJacks,
     seen_gen: usize,
+    /// The scape started itself the first time the app was opened.
+    autostarted: bool,
+    /// UI ticks so far, and the tick until which the last played note is shown.
+    ticks: u32,
+    played_until: u32,
+    played: String,
     hist: VecDeque<([u8; 6], usize, u8, u8)>,
     frame: u32,
 }
@@ -1447,6 +1485,7 @@ impl VistasApp {
                 chord_gen: AtomicUsize::new(0),
                 chord_step: AtomicUsize::new(0),
                 progress: AtomicF32::new(0.0),
+                plays: std::array::from_fn(|_| std::sync::atomic::AtomicU32::new(0)),
             }),
             list: ParamList::new(),
             nav,
@@ -1457,6 +1496,10 @@ impl VistasApp {
             prev_grid: [false; 16],
             prev_midi: vec![0; 128],
             seen_gen: 0,
+            autostarted: false,
+            ticks: 0,
+            played_until: 0,
+            played: String::new(),
             hist: VecDeque::new(),
             frame: 0,
         };
@@ -1546,8 +1589,43 @@ impl VistasApp {
         self.p.running.store(on, Ordering::Relaxed);
     }
 
+    /// The pitch pad `rank` plays: the notes of the current mood in the current key, climbing from the middle octave.
+    fn pad_pitch(&self, rank: usize) -> u8 {
+        let scale = MOODS[self.step_of(C_MOOD)].1;
+        let key = self.step_of(C_ROOT) as i32;
+        let oct = (rank / scale.len()) as i32;
+        (60 + key + scale[rank % scale.len()] as i32 + 12 * oct).clamp(36, 108) as u8
+    }
+
+    /// `note` moved onto the nearest note of the current mood and key.
+    fn quantise(&self, note: u8) -> u8 {
+        let scale = MOODS[self.step_of(C_MOOD)].1;
+        let key = self.step_of(C_ROOT) as i32;
+        let n = note as i32;
+        (n - 12..=n + 12)
+            .filter(|c| scale.contains(&((c - key).rem_euclid(12) as u8)))
+            .min_by_key(|c| ((c - n).abs(), *c > n))
+            .unwrap_or(n)
+            .clamp(0, 127) as u8
+    }
+
+    /// Plays `note` (already in the scale) as a shimmer ping, and shows its name for a moment.
+    fn play_note(&mut self, note: u8, vel: u8) {
+        self.p.queue_play(note, vel);
+        self.played = crate::util::note_name(note as i32);
+        self.played_until = self.ticks + 90;
+    }
+
     fn pad_press(&mut self, layer: u8, rank: usize) {
         match (layer, rank) {
+            (3, 0..=15) => {
+                let note = self.pad_pitch(rank);
+                self.play_note(note, 100);
+            }
+            (2, 0..=11) => self.load_scape(rank),
+            (2, 12) => self.toggle(),
+            (2, 13) => self.p.regen.store(true, Ordering::Relaxed),
+            (2, 14) => self.p.skip.store(true, Ordering::Relaxed),
             (0, 0..=9) => {
                 self.p.vals[C_MOOD].set(step_norm(rank, 10));
                 self.p.regen.store(true, Ordering::Relaxed);
@@ -1616,6 +1694,11 @@ impl PlayHost for VistasApp {
     fn kit_pad_label(&self, layer: u8, pad: usize) -> String {
         let rank = pad_rank(pad);
         match (layer, rank) {
+            (3, 0..=15) => crate::util::note_name(self.pad_pitch(rank) as i32),
+            (2, 0..=11) => SCAPES[rank].0.split(' ').next().unwrap_or("").chars().take(4).collect::<String>().to_uppercase(),
+            (2, 12) => if self.playing() { "STOP" } else { "PLAY" }.into(),
+            (2, 13) => "NEW".into(),
+            (2, 14) => "NEXT".into(),
             (0, 0..=9) => MOOD_ABBR[rank].into(),
             (1, 0..=11) => NOTE_NAMES[rank].into(),
             (0, 10) | (1, 12) => if self.playing() { "STOP" } else { "PLAY" }.into(),
@@ -1630,6 +1713,9 @@ impl PlayHost for VistasApp {
         use crate::led_output::PadColor;
         let rank = pad_rank(pad);
         let on = match (layer, rank) {
+            (3, 0..=15) => rank % MOODS[self.step_of(C_MOOD)].1.len() == 0,
+            (2, 0..=11) => self.scape == rank,
+            (2, 12) => self.playing(),
             (0, 0..=9) => self.step_of(C_MOOD) == rank,
             (1, 0..=11) => self.step_of(C_ROOT) == rank,
             (0, 10) | (1, 12) => self.playing(),
@@ -1794,6 +1880,13 @@ impl App for VistasApp {
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         kit::adjust_in(self, index, delta)
     }
+    fn on_enter(&mut self) {
+        // Opening Vistas starts the scape the first time, so the first thing you hear is music, not a Play button.
+        if !self.autostarted {
+            self.autostarted = true;
+            self.p.running.store(true, Ordering::Relaxed);
+        }
+    }
     fn running(&self) -> Option<bool> {
         Some(self.playing())
     }
@@ -1833,11 +1926,18 @@ impl App for VistasApp {
         for pad in 0..16 {
             self.prev_grid[pad] = step.native.is_some() && step.input.grid[pad];
         }
-        // A MIDI key (from a keyboard or another app) sets the key.
+        self.ticks = self.ticks.wrapping_add(1);
+        // A MIDI key (from a keyboard or another app): from C2 up it plays the nearest note of the scale as a
+        // ping, velocity setting the loudness; below C2 it sets the key.
         for k in 21..128 {
             let v = input.midi_keys.0[k];
             if v > 0 && self.prev_midi[k] == 0 {
-                self.p.vals[C_ROOT].set(step_norm(k % 12, 12));
+                if k < 36 {
+                    self.p.vals[C_ROOT].set(step_norm(k % 12, 12));
+                } else {
+                    let note = self.quantise(k as u8);
+                    self.play_note(note, v);
+                }
             }
             self.prev_midi[k] = v;
         }
@@ -1880,7 +1980,7 @@ impl App for VistasApp {
             title: chord,
             layer: col.layer,
             tag_left: format!("{} / {} / {}", MOODS[self.step_of(C_MOOD)].0, NOTE_NAMES[self.step_of(C_ROOT)], MODE_NAMES[self.step_of(C_MODE)]).to_uppercase(),
-            tag_right: format!("{} \u{B7} CHORD {}/8", if self.playing() {"PLAYING"} else {"STOPPED"}, self.p.chord_step.load(Ordering::Relaxed)+1),
+            tag_right: format!("{} \u{B7} CHORD {}/8{}", if self.playing() {"PLAYING"} else {"STOPPED"}, self.p.chord_step.load(Ordering::Relaxed)+1, if self.ticks < self.played_until { format!(" \u{B7} NOTE {}", self.played) } else { String::new() }),
             dials: col.dials,
             footer: (0..LAYERS).map(|i| format!("{} {}", LAYER_NAMES[i], TIMBRE_NAMES[i][self.step_of(timbre_ctl(i))])).collect::<Vec<_>>().join(" \u{B7} "),
             level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
@@ -2174,9 +2274,105 @@ mod tests {
         a.pad_press(0, 10);
         assert!(a.playing());
         let mut input = Input::default();
-        input.midi_keys.0[63] = 90;
+        input.midi_keys.0[30] = 90;
         a.tick(&input);
-        assert_eq!(a.kit_value(C_ROOT), "D#", "a MIDI key sets the key");
+        assert_eq!(a.kit_value(C_ROOT), "F#", "a MIDI key below C2 sets the key");
+    }
+
+    #[test]
+    fn it_opens_on_the_notes_pads_and_starts_itself_once() {
+        let mut a = app();
+        assert_eq!(a.kit.layer_label(), "NOTES", "the pads open on something that makes sound");
+        assert_eq!(a.running(), Some(false));
+        a.on_enter();
+        assert_eq!(a.running(), Some(true), "opening the app starts the scape");
+        a.toggle_running();
+        a.on_enter();
+        assert_eq!(a.running(), Some(false), "a scape you stopped stays stopped on the next visit");
+    }
+
+    #[test]
+    fn every_notes_pad_plays_a_note_of_the_mood_in_the_key_and_a_pad_makes_sound_at_once() {
+        let mut a = app();
+        for mood in 0..10 {
+            for key in [0usize, 3, 7, 11] {
+                a.p.vals[C_MOOD].set(step_norm(mood, 10));
+                a.p.vals[C_ROOT].set(step_norm(key, 12));
+                let mut last = 0;
+                for rank in 0..16 {
+                    let n = a.pad_pitch(rank);
+                    assert!(MOODS[mood].1.contains(&(((n as i32 - key as i32).rem_euclid(12)) as u8)), "mood {mood} key {key} pad {rank} plays {n}");
+                    assert!(n >= last, "the pads climb");
+                    last = n;
+                }
+            }
+        }
+        // Stopped, a pad still rings: it is a ping on the shimmer layer.
+        let mut a = app();
+        let mut p = a.audio_processor().unwrap();
+        assert!(rms(&render(&mut p, 1.0).0) < 1e-6);
+        a.pad_press(3, 4);
+        let (l, _) = render(&mut p, 1.0);
+        assert!(rms(&l) > 0.002, "a pad press is audible ({})", rms(&l));
+        assert!(a.played.len() > 0);
+        // Pressing it harder rings louder.
+        let mut quiet = app();
+        let mut pq = quiet.audio_processor().unwrap();
+        quiet.play_note(72, 20);
+        let q = rms(&render(&mut pq, 1.0).0);
+        let mut loud = app();
+        let mut pl = loud.audio_processor().unwrap();
+        loud.play_note(72, 127);
+        let lo = rms(&render(&mut pl, 1.0).0);
+        assert!(lo > q * 1.5, "velocity sets the loudness ({q} vs {lo})");
+    }
+
+    #[test]
+    fn midi_keys_are_quantised_to_the_scale_and_play_the_shimmer() {
+        let mut a = app();
+        let mut p = a.audio_processor().unwrap();
+        a.kit.menu = false;
+        a.p.vals[C_MOOD].set(step_norm(2, 10)); // Peaceful: major pentatonic
+        a.p.vals[C_ROOT].set(step_norm(0, 12));
+        // C#4 is not in C major pentatonic: it moves to C4 (the lower of the two equally near notes).
+        assert_eq!(a.quantise(61), 60);
+        assert_eq!(a.quantise(65), 64, "F moves to E");
+        assert_eq!(a.quantise(67), 67, "G stays");
+        let mut input = Input::default();
+        input.midi_keys.0[61] = 110;
+        a.tick(&input);
+        let (l, _) = render(&mut p, 1.0);
+        assert!(rms(&l) > 0.002, "a MIDI key sounds ({})", rms(&l));
+        assert_eq!(a.kit_value(C_ROOT), "C", "and does not move the key");
+    }
+
+    #[test]
+    fn the_scape_pads_load_presets_and_run_the_transport() {
+        let mut a = app();
+        a.pad_press(2, 3);
+        assert_eq!(a.scape, 3);
+        assert!(a.kit_value(C_SCAPE).ends_with(SCAPES[3].0), "{}", a.kit_value(C_SCAPE));
+        a.pad_press(2, 12);
+        assert!(a.playing());
+        a.pad_press(2, 12);
+        assert!(!a.playing());
+        for rank in 0..12 {
+            assert!(!a.kit_pad_label(2, 12 + 0).is_empty() && !a.kit_pad_label(2, 0).is_empty());
+            let _ = rank;
+        }
+    }
+
+    #[test]
+    fn a_played_note_shows_on_the_screen_for_a_moment() {
+        let mut a = app();
+        a.pad_press(3, 2);
+        let crate::app::SlintExtra::Rove(view) = a.slint_extra() else { panic!("the Rove screen") };
+        assert!(view.tag_right.contains("NOTE"), "{}", view.tag_right);
+        for _ in 0..100 {
+            a.tick(&Input::default());
+        }
+        let crate::app::SlintExtra::Rove(view) = a.slint_extra() else { panic!("the Rove screen") };
+        assert!(!view.tag_right.contains("NOTE"), "{}", view.tag_right);
     }
 
     #[test]
