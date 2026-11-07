@@ -40,6 +40,16 @@ pub const ID: &str = "vocoder";
 const MAXB: usize = 32;
 const BAND_COUNTS: [usize; 7] = [6, 8, 12, 16, 20, 24, 32];
 const VOICES: usize = 8;
+/// Modulator leveller: the level it aims for, the quietest signal it acts on (post Mod gain) and its largest boost.
+const AGC_TARGET: f32 = 0.35;
+const AGC_GATE: f32 = 0.01;
+const AGC_MAX: f32 = 24.0;
+/// Classic-mode carrier leveller.
+const CAR_TARGET: f32 = 0.5;
+const CAR_GATE: f32 = 0.003;
+const CAR_MAX: f32 = 8.0;
+/// Output makeup for an external (levelled) modulator.
+const MAKEUP: f32 = 3.5;
 
 const P_MODE: usize = 0;
 const P_BANDS: usize = 1;
@@ -53,7 +63,8 @@ const P_OCTAVE: usize = 8;
 const P_WIDTH: usize = 9;
 const P_MIX: usize = 10;
 const P_GAIN: usize = 11;
-const NP: usize = 12;
+const P_LEVEL: usize = 12;
+const NP: usize = 13;
 
 static DEFS: [Def; NP] = [
     Def { label: "Mode", min: 0, max: 1, default: 1, step: 1, wrap: true },
@@ -68,7 +79,9 @@ static DEFS: [Def; NP] = [
     Def { label: "Width", min: 0, max: 100, default: 40, step: 5, wrap: false },
     Def { label: "Mix", min: 0, max: 100, default: 100, step: 5, wrap: false },
     // Applied to an external modulator only (a mic or line signal is far quieter than the built-in voice).
-    Def { label: "Mod gain", min: 0, max: 36, default: 12, step: 3, wrap: false },
+    Def { label: "Mod gain", min: 0, max: 48, default: 12, step: 3, wrap: false },
+    // Output makeup after the vocoder, before the output fader.
+    Def { label: "Level", min: -12, max: 12, default: 0, step: 1, wrap: false },
 ];
 
 const MODES: [&str; 2] = ["Classic", "Modern"];
@@ -157,6 +170,7 @@ impl VocoderApp {
             P_HOLD => (if v == 1 { "On" } else { "Off" }).into(),
             P_WAVE => WAVES[v as usize % 4].into(),
             P_GAIN => format!("+{v} dB"),
+            P_LEVEL => format!("{v:+} dB"),
             _ => format!("{v:+} oct"),
         }
     }
@@ -469,6 +483,10 @@ impl App for VocoderApp {
             hp_noise: Tpt::default(),
             sib_env: 0.0,
             car_env: 0.0,
+            agc_env: 0.0,
+            agc_gain: 1.0,
+            car_agc_env: 0.0,
+            car_agc_gain: 1.0,
             prev: 0.0,
             talker: Talker::new(),
             synth: Synth::new(),
@@ -618,6 +636,12 @@ struct Proc {
     hp_noise: Tpt,
     sib_env: f32,
     car_env: f32,
+    /// Modulator leveller: peak follower and the gain it asks for (external modulator only).
+    agc_env: f32,
+    agc_gain: f32,
+    /// Carrier leveller for Classic mode (Modern whitens the carrier per band instead).
+    car_agc_env: f32,
+    car_agc_gain: f32,
     prev: f32,
     talker: Talker,
     synth: Synth,
@@ -678,7 +702,10 @@ impl AudioProcessor for Proc {
         let sib_att = coef_for(0.001, sr);
         let sib_rel = coef_for(0.015, sr);
         let car_fall = coef_for(0.05, sr);
-        let wet_gain = if modern { 0.9 } else { 2.6 };
+        // An external modulator is levelled to AGC_TARGET, so the makeup is predictable: speech through a normal carrier lands near -12..-6 dBFS.
+        let wet_gain = (if modern { 0.9 } else { 2.6 }) * if ext_mod { MAKEUP } else { 1.0 } * 10f32.powf(t.get(P_LEVEL) as f32 / 20.0);
+        let (agc_att, agc_rel, agc_up, agc_down, agc_idle) = (coef_for(0.002, sr), coef_for(0.25, sr), coef_for(0.4, sr), coef_for(0.01, sr), coef_for(1.5, sr));
+        let (cag_att, cag_rel, cag_up, cag_down) = (coef_for(0.002, sr), coef_for(0.3, sr), coef_for(0.3, sr), coef_for(0.02, sr));
         let (rise, fall) = (coef_for(0.01, sr), coef_for(0.06, sr));
         if !ext_car {
             let semis_cv = self.pitch_cv.get().clamp(-1.0, 1.0) * crate::modbus::VOCT_SEMITONES_PER_UNIT;
@@ -689,8 +716,32 @@ impl AudioProcessor for Proc {
             let m = if ext_mod { (mod_buf.get(n).copied().unwrap_or(0.0) * mg).clamp(-4.0, 4.0) } else { self.talker.next(sr) };
             let c = if ext_car { car_buf.get(n).copied().unwrap_or(0.0) } else { self.synth.next(wave, breath, rise, fall) };
             in_peak = in_peak.max(m.abs());
-            let pm = if modern { m - 0.6 * self.prev } else { m };
-            self.prev = m;
+            // Modulator leveller: slow, bounded gain so a quiet mic still drives full bands; below the gate the gain
+            // eases back to 1, so silence and mic hiss are not amplified.
+            let ma = if ext_mod {
+                let a = m.abs();
+                self.agc_env += (a - self.agc_env) * if a > self.agc_env { agc_att } else { agc_rel };
+                let open = self.agc_env > AGC_GATE;
+                let want = if open { (AGC_TARGET / self.agc_env).clamp(1.0, AGC_MAX) } else { 1.0 };
+                let coef = if want < self.agc_gain { if open { agc_down } else { agc_idle } } else { agc_up };
+                self.agc_gain += (want - self.agc_gain) * coef;
+                m * self.agc_gain
+            } else {
+                m
+            };
+            // Classic has no per-band whitening, so a quiet carrier is levelled to a fixed peak instead.
+            let cf = if ext_car && !modern {
+                let a = c.abs();
+                self.car_agc_env += (a - self.car_agc_env) * if a > self.car_agc_env { cag_att } else { cag_rel };
+                let want = if self.car_agc_env > CAR_GATE { (CAR_TARGET / self.car_agc_env).clamp(0.25, CAR_MAX) } else { 1.0 };
+                let coef = if want < self.car_agc_gain { cag_down } else { cag_up };
+                self.car_agc_gain += (want - self.car_agc_gain) * coef;
+                c * self.car_agc_gain
+            } else {
+                c
+            };
+            let pm = if modern { ma - 0.6 * self.prev } else { ma };
+            self.prev = ma;
             let (mut wl, mut wr) = (0.0f32, 0.0f32);
             for k in 0..nb {
                 let b = self.a2[k].run(self.a1[k].run(pm, &self.ac[k]).1, &self.ac[k]).1;
@@ -699,7 +750,7 @@ impl AudioProcessor for Proc {
                     let coef = if r > self.env[k] { attack } else { self.rel[k] };
                     self.env[k] += (r - self.env[k]) * coef;
                 }
-                let mut cb = self.c2[k].run(self.c1[k].run(c, &self.sc[k]).1, &self.sc[k]).1;
+                let mut cb = self.c2[k].run(self.c1[k].run(cf, &self.sc[k]).1, &self.sc[k]).1;
                 if modern {
                     // Carrier whitening: peak follower with an instant attack, so a note's first cycle is not amplified.
                     let a = cb.abs() * 1.5708;
@@ -736,7 +787,7 @@ impl AudioProcessor for Proc {
             let dry = (m / mg).clamp(-1.0, 1.0);
             let l = ((dry * (1.0 - mix) + (wl * wet_gain + noise) * mix)).tanh();
             let r = ((dry * (1.0 - mix) + (wr * wet_gain + noise) * mix)).tanh();
-            out_peak = out_peak.max(l.abs()).max(r.abs());
+            out_peak = out_peak.max(l.abs() * out_gain).max(r.abs() * out_gain);
             self.pre[n] = (l + r) * 0.5;
             let frame = &mut buffer[n * channels..(n + 1) * channels];
             if channels == 1 {
@@ -750,8 +801,9 @@ impl AudioProcessor for Proc {
         for k in 0..nb {
             self.sh.bands[k].set(self.env[k]);
         }
-        self.sh.in_level.set(in_peak.min(1.0));
-        self.sh.out_level.set(out_peak.min(1.0));
+        // Peak meters with a quick fall, so a syllable is seen and not only the last block.
+        self.sh.in_level.set(in_peak.min(1.0).max(self.sh.in_level.get() * 0.6));
+        self.sh.out_level.set(out_peak.min(1.0).max(self.sh.out_level.get() * 0.6));
         self.mod_buf = mod_buf;
         self.car_buf = car_buf;
     }
@@ -778,14 +830,14 @@ const MENU: Pal = Pal {
     lit: Rgb565::new(15, 56, 30),
 };
 
-/// The cell of menu row `r`: seven rows down, two columns across.
+/// The cell of menu row `r`: eight rows down, two columns across.
 fn row_rect(r: usize) -> (i32, i32, i32, i32) {
-    (12 + (r / 7) as i32 * 314, 40 + (r % 7) as i32 * 38, 302, 34)
+    (12 + (r / 8) as i32 * 314, 38 + (r % 8) as i32 * 34, 302, 32)
 }
 /// The [-] and [+] buttons of a row.
 fn row_buttons(r: usize) -> [(i32, i32, i32, i32); 2] {
     let (x, y, w, _) = row_rect(r);
-    [(x + w - 82, y + 2, 38, 30), (x + w - 42, y + 2, 38, 30)]
+    [(x + w - 82, y + 1, 38, 30), (x + w - 42, y + 1, 38, 30)]
 }
 
 fn help_for(row: usize) -> &'static str {
@@ -803,7 +855,8 @@ fn help_for(row: usize) -> &'static str {
         10 => "OCTAVE: moves the built-in synth up or down by octaves.",
         11 => "WIDTH: spreads the bands between the left and right speakers.",
         12 => "MIX: 100% is all vocoder, 0% is only the modulator itself.",
-        _ => "MOD GAIN: boosts a quiet mic or line signal so the bands can hear it. Watch the IN meter.",
+        13 => "MOD GAIN: boosts a quiet mic. An auto-leveller evens out soft and loud speech.",
+        _ => "LEVEL: output makeup after the vocoder. Raise it if OUT sits low, lower it if it clips.",
     }
 }
 
@@ -1321,13 +1374,95 @@ mod tests {
         tap(&mut r, row_buttons(4)[0]);
         assert_eq!(r.app.t.get(P_FORMANT), before - 1);
         let g = r.app.t.get(P_GAIN);
-        tap(&mut r, row_buttons(NP + 1)[1]);
+        tap(&mut r, row_buttons(P_GAIN + 2)[1]);
         assert_eq!(r.app.t.get(P_GAIN), g + 3);
         tap(&mut r, row_rect(7));
         assert_eq!(r.app.row, 7);
         let mut fb2 = FrameBuffer::new();
         r.app.draw(&mut fb2);
         assert_ne!(first, fb2.buffer().to_vec(), "the selection and values are drawn");
+    }
+
+    /// Speech-like mic signal: a 120 Hz buzz through three vowel formants, syllables at 4 Hz, peaking at `peak`.
+    fn speech(peak: f32) -> impl Fn(f32) -> f32 {
+        move |i: f32| {
+            let t = i / SR;
+            let syl = (0.5 - 0.5 * (TAU * 4.0 * t).cos()).powf(1.5);
+            let phrase = if (t % 1.2) < 0.9 { 1.0 } else { 0.0 };
+            let v: f32 = (1..=24).map(|h| {
+                let f = 120.0 * h as f32;
+                let g = (-((f - 600.0) / 250.0).powi(2)).exp() + 0.6 * (-((f - 1500.0) / 400.0).powi(2)).exp() + 0.3 * (-((f - 2600.0) / 500.0).powi(2)).exp();
+                g * (TAU * f * t).sin()
+            }).sum();
+            peak * 0.2 * v * syl * phrase
+        }
+    }
+
+    /// A Plaits-like carrier: harmonic-rich saw at about 110 Hz, peaking at `peak` (Plaits' real output sits around 0.1 to 0.3).
+    fn plaits_like(peak: f32) -> impl Fn(f32) -> f32 {
+        move |i: f32| peak * (2.0 * ((i * 110.0 / SR) % 1.0) - 1.0)
+    }
+
+    fn peak_of(x: &[f32]) -> f32 {
+        x.iter().fold(0.0f32, |a, v| a.max(v.abs()))
+    }
+
+    #[test]
+    fn quiet_speech_through_a_plaits_level_carrier_comes_out_loud_in_both_modes() {
+        for mode in [0, 1] {
+            let mut r = rig();
+            r.app.t.set(P_MODE, mode);
+            r.use_sources(true, true);
+            let (mut out, mut meter) = (Vec::new(), 0.0f32);
+            for _ in 0..240 {
+                out.extend(r.run(1, &speech(0.05), &plaits_like(0.15)));
+                meter = meter.max(r.app.sh.out_level.get());
+            }
+            let tail = &out[out.len() / 2..];
+            eprintln!("vocoder mode {mode}: OUT peak {} (meter {meter})", peak_of(tail));
+            assert!(peak_of(tail) >= 0.25, "mode {mode}: OUT peak {}", peak_of(tail));
+            assert!(peak_of(tail) < 1.0001, "mode {mode}: the limiter holds");
+            assert!(meter >= 0.2, "mode {mode}: the OUT meter follows the output while speaking: {meter}");
+            // No modulator: silent. No carrier: silent.
+            let quiet = r.run(200, &|_| 0.0, &plaits_like(0.15));
+            assert!(rms(&quiet[quiet.len() - 4096..]) < 0.002, "mode {mode}: silent without a modulator");
+            let mut r = rig();
+            r.app.t.set(P_MODE, mode);
+            r.use_sources(true, true);
+            let out = r.run(240, &speech(0.05), &|_| 0.0);
+            assert!(peak_of(&out) < 0.002, "mode {mode}: silent without a carrier: {}", peak_of(&out));
+        }
+    }
+
+    #[test]
+    fn mic_hiss_is_not_levelled_up_into_the_bands() {
+        for mode in [0, 1] {
+            let mut r = rig();
+            r.app.t.set(P_MODE, mode);
+            r.app.t.set(P_SIB, 0);
+            r.use_sources(true, true);
+            let seed = std::cell::Cell::new(12345u32);
+            let hiss = move |_: f32| {
+                seed.set(seed.get().wrapping_mul(1664525).wrapping_add(1013904223));
+                ((seed.get() >> 8) as f32 / 8_388_608.0 - 1.0) * 0.0008
+            };
+            let out = r.run(200, &hiss, &plaits_like(0.15));
+            assert!(peak_of(&out[out.len() / 2..]) < 0.05, "mode {mode}: {}", peak_of(&out[out.len() / 2..]));
+        }
+    }
+
+    #[test]
+    fn the_level_row_is_output_makeup_and_mod_gain_reaches_48_db() {
+        let at = |lvl: i32| {
+            let mut r = rig();
+            r.app.t.set(P_LEVEL, lvl);
+            r.use_sources(true, true);
+            let out = r.run(240, &speech(0.05), &plaits_like(0.15));
+            rms(&out[out.len() / 2..])
+        };
+        assert!(at(6) > at(-6) * 1.5, "{} {}", at(-6), at(6));
+        assert_eq!(DEFS[P_GAIN].max, 48);
+        assert_eq!(DEFS[P_LEVEL].default, 0);
     }
 
     #[test]
