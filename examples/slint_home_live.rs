@@ -8567,7 +8567,24 @@ fn main() {
     let deck_for_f = Rc::clone(&deck);
     let play_for_f = Rc::clone(&play);
     { let apps = Rc::clone(&apps); let active = Rc::clone(&active); ui.on_rove_action_pressed(move || { if let Some(i) = *active.borrow() { apps.borrow_mut()[i].1.rove_action(); } }); }
-    ui.on_f_clicked(move |i| { if std::env::var("PLAY_TRACE").is_ok() { eprintln!("cb f_clicked {i}"); } match i {
+    ui.on_f_clicked(move |i| { if std::env::var("PLAY_TRACE").is_ok() { eprintln!("cb f_clicked {i}"); }
+        if i == 3 {
+            let hold = { let mut h = stop_hold.borrow_mut(); match h.down_at.take() { Some(t) => { h.skip_up = true; h.last_hold = None; Some(t.elapsed()) } None => h.last_hold.take() } };
+            if let Some(held) = hold.filter(|d| *d >= std::time::Duration::from_millis(500)) {
+                let idx = *active_for_f.borrow();
+                let system = idx.map_or(true, |k| apps_for_f.borrow()[k].1.system_role().is_some());
+                if held >= std::time::Duration::from_millis(1500) || system {
+                    sound_for_f.panic();
+                    clock::Clock::shared().stop();
+                } else if let Some(k) = idx {
+                    let mut a = apps_for_f.borrow_mut();
+                    a[k].1.stop_sound();
+                    sound_for_f.flash(format!("STOPPED: {}  (HOLD MIXER LONGER: PANIC)", a[k].0.to_uppercase()));
+                }
+                return;
+            }
+        }
+        match i {
         // On the Patch map F2 is ADD (the palette) and F3 is BUS (the bus list); the bar says so.
         1 if active_for_f.borrow().is_none() && play_for_f.borrow().view == PlayView::Map => {
             map_for_f.borrow_mut().pending.push(MapEvent::F(0));
@@ -8661,8 +8678,23 @@ fn main() {
     let player_for_timer = Arc::clone(&player_bus);
     let wiring_notes_for_timer = Arc::clone(&note_bus);
     let last_instrument: Rc<std::cell::Cell<Option<usize>>> = Rc::new(std::cell::Cell::new(None));
+    // Hold MIXER (the fourth key) in any app: 0.5 s = STOP this app, 1.5 s = PANIC (every app, every transport).
+    // The Mixer, Settings and Home have no sound of their own, so there it is PANIC at once. One gesture, everywhere.
+    #[derive(Default)]
+    struct StopHold { down_at: Option<std::time::Instant>, last_hold: Option<std::time::Duration>, skip_up: bool }
+    let stop_hold = Rc::new(RefCell::new(StopHold::default()));
+    let sound = audio_bus.sound();
+    let sound_for_f = sound.clone();
+    let stop_hold_for_down = Rc::clone(&stop_hold);
     let last_instrument_for_timer = Rc::clone(&last_instrument);
     let target_ids_for_timer = target_ids.clone();
+        if i == 3 {
+            let mut h = stop_hold_for_down.borrow_mut();
+            if down { h.down_at = Some(std::time::Instant::now()); h.last_hold = None; h.skip_up = false; }
+            else if h.skip_up { h.skip_up = false; }
+            else if let Some(t) = h.down_at.take() { h.last_hold = Some(t.elapsed()); }
+            return;
+        }
     let engine_for_timer = Arc::clone(&engine);
     let show_cpu_for_timer = Arc::clone(&show_cpu);
     let accent_for_timer = Arc::clone(&accent);
@@ -8675,7 +8707,7 @@ fn main() {
     timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(33), move || {
         audio_host.poll(&device_state);
         let Some(ui) = ui_weak.upgrade() else { return };
-        ui.set_notice("".into());
+        ui.set_notice(sound_for_timer.toast().unwrap_or_default().into());
         ui.set_audio_connected(audio_host.is_connected());
 
         // Apps with a window of their own (O&C's modules): open, update or close it.
@@ -8792,6 +8824,7 @@ fn main() {
             ui.set_live_knob1_angle(ui.get_live_knob1_angle() + midi_k1 as f32 * DEG_PER_TICK);
         }
         if midi_k2 != 0 {
+    let sound_for_timer = sound.clone();
             ui.set_live_knob2_angle(ui.get_live_knob2_angle() + midi_k2 as f32 * DEG_PER_TICK);
         }
         let press1 = std::mem::take(&mut *knob1_press.borrow_mut()) || controller.take_knob1_press();
@@ -9226,7 +9259,7 @@ fn main() {
             ui.set_grid_mode_label(app.grid_mode_label().unwrap_or("").into());
             ui.set_transport_action(app.transport_action().unwrap_or("").into());
             let hint = app.hint();
-            ui.set_notice(contract::notice(&app_name, &contract::hint_problems(&hint)).into());
+            ui.set_notice(sound_for_timer.toast().unwrap_or_else(|| contract::notice(&app_name, &contract::hint_problems(&hint))).into());
             ui.set_hint_text(hint.into());
             ui.set_pad_lock_available(app.supports_pad_lock());
 

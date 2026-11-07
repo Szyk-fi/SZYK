@@ -34,11 +34,34 @@ pub struct LazyApp {
     scope: Option<Arc<crate::audio_bus::ScopeTap>>,
     /// The dry send of this app's audio (see `audio_bus::SourceGate`), applied after the app has published its raw output.
     gate: Arc<crate::audio_bus::SourceGate>,
+    /// STOP / PANIC / stop-on-leave, shared by every app (see `audio_bus::SoundCtl`).
+    sound: Arc<crate::audio_bus::SoundCtl>,
+    /// The audio thread's view of a stop: output fades to zero while set, `faded` says it got there.
+    muted: Arc<AtomicBool>,
+    faded: Arc<AtomicBool>,
+    /// Stopped by STOP / PANIC / leaving: the DSP sleeps (even when patched) until the player touches the app again.
+    latched: bool,
+    /// The latch came from STOP / PANIC (not from leaving): opening the app does not undo it, only touching it does.
+    hard_stopped: bool,
+    /// When the app was left; the stop-on-leave decision is taken a moment later, once we know where the player went.
+    leave_at: Option<Instant>,
+    seen_epoch: u32,
+    /// The manifest says it takes an audio input (an effect).
+    audio_in: bool,
+    /// A cable (the Patch map, a Rig) set one of its audio inputs.
+    audio_patched: u32,
+}
+/// A frame of input that is the player doing something to the app (not a stick resting, not a depth sensor's noise).
+fn user_touch(i: &Input) -> bool {
+    i.grid.iter().any(|g| *g) || i.midi_keys.0.iter().any(|v| *v > 0) || i.knob1 != 0 || i.knob2 != 0 || i.nav_x != 0 || i.navigation_steps != 0
+        || i.knob1_press || i.knob2_press || i.stick_click || i.shoulder_press.iter().any(|b| *b) || i.board_touch.is_some() || i.nav_select
 }
 impl LazyApp {
     pub fn new(id: String, make: Rc<dyn Fn() -> Box<dyn App>>, bus: Arc<AudioBus>) -> Self {
-        Self { id, make, instance: None, processor: Arc::new(crate::util::primed_mutex(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, bus, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None, gate: Arc::new(crate::audio_bus::SourceGate::new()) }
+        Self { id, make, instance: None, processor: Arc::new(crate::util::primed_mutex(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None, gate: Arc::new(crate::audio_bus::SourceGate::new()), seen_epoch: bus.sound().epoch(), sound: bus.sound(), muted: Arc::new(AtomicBool::new(false)), faded: Arc::new(AtomicBool::new(false)), latched: false, hard_stopped: false, leave_at: None, audio_in: false, audio_patched: 0, bus }
     }
+    /// The manifest says this app is an effect (takes an audio input).
+    pub fn with_audio_in(mut self, audio_in: bool) -> Self { self.audio_in = audio_in; self }
     /// Names this app's audio output for the Patch map's live scope (the manifest name). The audio
     /// thread then folds each rendered block into the tap, but only while the map is watching it.
     pub fn with_scope(mut self, name: &str) -> Self {
@@ -87,6 +110,63 @@ impl LazyApp {
         }
         self.instance.as_mut().unwrap().as_mut()
     }
+    /// The player touched the app again (or opened it): it may sound again, with a short fade-in.
+    fn unlatch(&mut self) {
+        self.leave_at = None;
+        if self.latched || self.muted.load(Ordering::Acquire) {
+            self.latched = false;
+            self.hard_stopped = false;
+            self.muted.store(false, Ordering::Release);
+            self.faded.store(false, Ordering::Release);
+        }
+    }
+    /// Stops this app's sound, the same for every app. `hard` (STOP / PANIC) also stops its transport and calls its
+    /// own `silence()`; the soft form (you left it) only releases what is held, fades the output out over ~20 ms
+    /// and puts the DSP to sleep, so coming back resumes where it was. Either way the output is muted on the audio
+    /// side with a click-free ramp (`DeferredProcessor`) and the app sleeps (even a patched one) until it is touched.
+    pub fn silence_app(&mut self, hard: bool) {
+        if let Some(app) = self.instance.as_mut() {
+            if hard {
+                if app.running() == Some(true) { app.toggle_running(); }
+                app.silence();
+            }
+            app.tick(&Input::default()); // every held key, pad and gate goes up
+        }
+        self.view = Default::default();
+        self.delivering = false;
+        self.latched = true;
+        self.hard_stopped = hard;
+        self.leave_at = None;
+        self.muted.store(true, Ordering::Release);
+        self.faded.store(false, Ordering::Release);
+        self.update_activity();
+    }
+    /// Whether leaving the app should stop it: not when it is pinned, pad-locked, or part of a patch (a cable in or
+    /// out, a note route, a modulation route, an effect with its input set, the grid or the Studio's arming).
+    fn leave_stops_it(&self) -> bool { self.leave_blockers().is_empty() }
+    /// Why leaving this app does not stop it (empty = it stops). Used by the audit tests to name the reason.
+    pub fn leave_blockers(&self) -> Vec<&'static str> {
+        let mut v = Vec::new();
+        if self.screen_open { v.push("on screen"); }
+        if self.performance_active { v.push("pad-locked"); }
+        if self.instance.is_none() { v.push("not built"); }
+        if self.instance.as_ref().is_some_and(|a| a.system_role().is_some()) || self.id == "mixer" || self.id == "settings" { v.push("system app"); }
+        if self.sound.pinned(&self.id) { v.push("pinned"); }
+        if self.gate.feeds() > 0 { v.push("audio cable out"); }
+        if self.audio_patched != 0 { v.push("audio input cabled"); }
+        if self.bus.requested(&self.id) { v.push("its audio is being read"); }
+        if self.audio_in && self.instance.as_ref().is_some_and(|a| a.needs_background_audio()) { v.push("effect with an input set"); }
+        if self.modbus.as_ref().is_some_and(|m| m.requested(&self.id) || m.source_requested(&self.id)) { v.push("modulation route"); }
+        if let Some(n) = self.notes.as_ref() {
+            let id = self.id.as_str();
+            if n.requested(id) { v.push("notes arrive from another app"); }
+            if n.settings_wanted(id) { v.push("settings read by a source"); }
+            if n.sources().iter().any(|(_, owner, route)| owner == id && { let r = route.load(Ordering::Relaxed); r != crate::note_bus::INTERNAL && r != crate::note_bus::NONE }) { v.push("note route out"); }
+        }
+        if self.grid_client && crate::apps::grid_kit::grid().focus_owner().as_deref() == Some(self.id.as_str()) { v.push("plays the grid"); }
+        if self.id == "studio" && self.studio.as_ref().is_some_and(|l| l.wanted()) { v.push("armed in the Studio"); }
+        v
+    }
     /// Publishes this instrument's settings for the sources that list them,
     /// and applies the edits they queued.
     fn serve_settings(&mut self) {
@@ -111,8 +191,8 @@ impl LazyApp {
         let studio_wanted = self.id == "studio" && self.studio.as_ref().is_some_and(|l| l.wanted());
         let requested=settings_wanted || grid_wanted || studio_wanted || self.bus.requested(&self.id) || self.modbus.as_ref().is_some_and(|m| m.requested(&self.id) || m.source_requested(&self.id)) || self.notes.as_ref().is_some_and(|n| n.requested(&self.id));
         if requested {self.ensure();}
-        let needed = self.instance.as_ref().is_some_and(|app| requested || self.screen_open || self.performance_active || app.running() == Some(true) || app.needs_background_audio()
-            || self.last_input.is_some_and(|t| t.elapsed() < Duration::from_secs(5)));
+        let needed = if self.latched { self.instance.is_some() && !self.faded.load(Ordering::Acquire) } else { self.instance.as_ref().is_some_and(|app| requested || self.screen_open || self.performance_active || app.running() == Some(true) || app.needs_background_audio()
+            || self.last_input.is_some_and(|t| t.elapsed() < Duration::from_secs(5))) };
         if self.enabled.swap(needed, Ordering::AcqRel) && !needed {
             for index in self.outputs.clone() { if let Some(buffer) = self.bus.peek(index) { buffer.lock().unwrap().fill(0.0); } }
         }
@@ -122,7 +202,7 @@ struct PublishingProcessor {inner:Box<dyn AudioProcessor>,publications:Vec<Arc<M
 impl AudioProcessor for PublishingProcessor {
     fn process(&mut self,out:&mut[f32],channels:usize,rate:f32){self.inner.process(out,channels,rate);if channels==0{return;}for buffer in &self.publications {if let Ok(mut b)=buffer.try_lock(){b.clear();b.extend(out.chunks(channels).map(|frame|frame.iter().sum::<f32>()/frame.len() as f32));}}}
 }
-struct DeferredProcessor { processor: Arc<Mutex<Option<Box<dyn AudioProcessor>>>>, enabled: Arc<AtomicBool>, scope: Option<(Arc<crate::audio_bus::ScopeTap>, crate::audio_bus::ScopeWriter)>, gate: Arc<crate::audio_bus::SourceGate>, gain: f32 }
+struct DeferredProcessor { processor: Arc<Mutex<Option<Box<dyn AudioProcessor>>>>, enabled: Arc<AtomicBool>, scope: Option<(Arc<crate::audio_bus::ScopeTap>, crate::audio_bus::ScopeWriter)>, gate: Arc<crate::audio_bus::SourceGate>, gain: f32, muted: Arc<AtomicBool>, faded: Arc<AtomicBool>, mute_gain: f32 }
 impl AudioProcessor for DeferredProcessor {
     fn is_active(&self) -> bool { self.enabled.load(Ordering::Acquire) }
     fn process(&mut self, out: &mut [f32], channels: usize, rate: f32) {
@@ -143,6 +223,17 @@ impl AudioProcessor for DeferredProcessor {
             }
             self.gain = target;
         }
+        // STOP / PANIC / left: a ~20 ms linear ramp to zero (and back up), so a stop never clicks. At zero the block is
+        // written as exact silence (0 x NaN would not be). Atomics only; `faded` tells the UI thread it may sleep the app.
+        let want = if self.muted.load(Ordering::Acquire) { 0.0f32 } else { 1.0 };
+        if self.mute_gain != 1.0 || want != 1.0 {
+            let step = 1.0 / (0.02 * rate).max(1.0);
+            for frame in out.chunks_mut(channels.max(1)) {
+                self.mute_gain = if want > self.mute_gain { (self.mute_gain + step).min(want) } else if want < self.mute_gain { (self.mute_gain - step).max(want) } else { want };
+                if self.mute_gain == 0.0 { frame.fill(0.0); } else { for s in frame.iter_mut() { *s *= self.mute_gain; } }
+            }
+        }
+        self.faded.store(want == 0.0 && self.mute_gain == 0.0, Ordering::Release);
     }
 }
 impl App for LazyApp {
@@ -152,13 +243,14 @@ impl App for LazyApp {
         if self.performance_active == active { return; }
         self.performance_active = active;
         if active { self.ensure(); self.wake(); }
-        else if !self.screen_open { if let Some(app) = self.instance.as_mut() { app.on_exit(); } }
+        else if !self.screen_open { if let Some(app) = self.instance.as_mut() { app.on_exit(); } if self.sound.stop_on_leave() { self.leave_at = Some(Instant::now()); } }
         self.update_activity();
     }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         self.instance.as_ref().and_then(|a| a.controller_settings())
     }
     fn controller_adjust(&mut self, index: usize, delta: i32) {
+        self.unlatch();
         self.ensure().controller_adjust(index, delta);
         self.wake();
     }
@@ -173,26 +265,52 @@ impl App for LazyApp {
     fn owns_shoulders(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.owns_shoulders()) }
     fn play_column(&self) -> Option<crate::app::PlayColumn> { self.instance.as_ref().and_then(|a| a.play_column()) }
     // The wrapped app's own hint line (without this every override of `App::hint` was dead in the shell).
-    fn hint(&self) -> String { self.instance.as_ref().map_or_else(|| crate::app::hints::LIST.to_string(), |a| a.hint()) }
+    fn hint(&self) -> String {
+        let h = self.instance.as_ref().map_or_else(|| crate::app::hints::LIST.to_string(), |a| a.hint());
+        // Where the line has room, say how to stop the sound: the same gesture in every app.
+        const STOP_HINT: &str = " \u{B7} HOLD MIXER STOPS";
+        if h.chars().count() + STOP_HINT.chars().count() <= crate::contract::HINT_MAX && !h.contains("STOP") { h + STOP_HINT } else { h }
+    }
     fn transport_action(&self) -> Option<&'static str> { self.instance.as_ref().and_then(|a| a.transport_action()) }
     fn running(&self) -> Option<bool> { self.instance.as_ref().and_then(|a| a.running()) }
     fn wants_fullscreen(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.wants_fullscreen()) }
     fn grid_mode_label(&self) -> Option<&'static str> { self.instance.as_ref().and_then(|a| a.grid_mode_label()) }
-    fn on_enter(&mut self) { self.screen_open = true; if !self.performance_active { self.ensure().on_enter(); } self.wake(); }
+    fn is_stopped(&self) -> bool { self.latched }
+    fn leave_blockers(&self) -> Vec<&'static str> { LazyApp::leave_blockers(self) }
+    fn silence(&mut self) { self.silence_app(true); }
+    fn stop_sound(&mut self) { self.silence_app(true); }
+    fn on_enter(&mut self) { if self.hard_stopped { self.leave_at = None; } else { self.unlatch(); } self.sound.set_system_foreground(self.system_role().is_some()); self.screen_open = true; if !self.performance_active { self.ensure().on_enter(); } self.wake(); }
     fn take_jump(&mut self) -> Option<String> { self.instance.as_mut().and_then(|a| a.take_jump()) }
-    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool { self.ensure(); self.instance.as_mut().is_some_and(|a| a.set_audio_input(port, source)) }
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        self.ensure();
+        let ok = self.instance.as_mut().is_some_and(|a| a.set_audio_input(port, source));
+        if ok && port < 32 { if source.is_some() { self.audio_patched |= 1 << port; } else { self.audio_patched &= !(1 << port); } }
+        ok
+    }
     fn set_cv_lane(&mut self, lane: usize, spec: &crate::app::CvLaneSpec) -> bool { self.ensure(); self.instance.as_mut().is_some_and(|a| a.set_cv_lane(lane, spec)) }
     fn cv_lane_for(&self, target: usize) -> Option<(usize, crate::app::CvLaneSpec)> { self.instance.as_ref().and_then(|a| a.cv_lane_for(target)) }
     fn clear_cv_lane(&mut self, lane: usize) -> bool { self.instance.as_mut().is_some_and(|a| a.clear_cv_lane(lane)) }
     fn cv_lanes_for(&self, target: usize) -> Vec<(usize, crate::app::CvLaneSpec)> { self.instance.as_ref().map(|a| a.cv_lanes_for(target)).unwrap_or_default() }
     fn free_cv_lane(&self) -> Option<usize> { self.instance.as_ref().and_then(|a| a.free_cv_lane()) }
-    fn on_exit(&mut self) { if let Some(app) = self.instance.as_mut() { if self.performance_active { app.on_performance_blur(); } else { app.on_exit(); } } self.screen_open = false; self.update_activity(); }
-    fn tick(&mut self, input: &Input) { let input = self.with_bus_notes(input); self.delivering = false; self.ensure().tick(&input); self.wake(); }
+    fn on_exit(&mut self) {
+        if let Some(app) = self.instance.as_mut() { if self.performance_active { app.on_performance_blur(); } else { app.on_exit(); } }
+        self.screen_open = false;
+        if self.system_role().is_some() { self.sound.set_system_foreground(false); }
+        if self.sound.stop_on_leave() { self.leave_at = Some(Instant::now()); }
+        self.update_activity();
+    }
+    fn tick(&mut self, input: &Input) { if self.latched && user_touch(input) { self.unlatch(); } let input = self.with_bus_notes(input); self.delivering = false; self.ensure().tick(&input); self.wake(); }
     fn draw(&mut self, fb: &mut FrameBuffer) { self.ensure().draw(fb); }
-    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(DeferredProcessor { processor: Arc::clone(&self.processor), enabled: Arc::clone(&self.enabled), scope: self.scope.as_ref().map(|t| (Arc::clone(t), crate::audio_bus::ScopeWriter::new())), gate: Arc::clone(&self.gate), gain: 1.0 })) }
-    fn toggle_running(&mut self) { self.ensure().toggle_running(); self.wake(); }
-    fn toggle_grid_mode(&mut self) { self.ensure().toggle_grid_mode(); self.wake(); }
+    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(DeferredProcessor { processor: Arc::clone(&self.processor), enabled: Arc::clone(&self.enabled), scope: self.scope.as_ref().map(|t| (Arc::clone(t), crate::audio_bus::ScopeWriter::new())), gate: Arc::clone(&self.gate), gain: 1.0, muted: Arc::clone(&self.muted), faded: Arc::clone(&self.faded), mute_gain: 1.0 })) }
+    fn toggle_running(&mut self) { self.unlatch(); self.ensure().toggle_running(); self.wake(); }
+    fn toggle_grid_mode(&mut self) { self.unlatch(); self.ensure().toggle_grid_mode(); self.wake(); }
     fn background_tick(&mut self) {
+        let epoch = self.sound.epoch();
+        if epoch != self.seen_epoch { self.seen_epoch = epoch; self.silence_app(true); } // PANIC
+        if self.leave_at.is_some_and(|t| t.elapsed() >= Duration::from_millis(60)) && !self.sound.system_foreground() {
+            self.leave_at = None;
+            if self.leave_stops_it() { self.silence_app(false); }
+        }
         self.update_activity();
         self.serve_settings();
         // An instrument off screen still plays what other apps send it:
@@ -207,7 +325,7 @@ impl App for LazyApp {
         }
         if self.enabled.load(Ordering::Acquire) { if let Some(app) = self.instance.as_mut() { app.background_tick(); } }
     }
-    fn slint_pointer_pick(&mut self, x:f32, y:f32) { self.ensure().slint_pointer_pick(x,y); self.wake(); }
+    fn slint_pointer_pick(&mut self, x:f32, y:f32) { self.unlatch(); self.ensure().slint_pointer_pick(x,y); self.wake(); }
     fn grid_led_overlay(&self) -> [PadColor;16] { self.instance.as_ref().map_or([PadColor::Off;16], |a| a.grid_led_overlay()) }
     fn slint_rows(&self) -> Vec<(String,String,bool)> { self.instance.as_ref().map_or_else(Vec::new, |a| a.slint_rows()) }
     fn slint_selected(&self) -> usize { self.instance.as_ref().map_or(0, |a| a.slint_selected()) }
@@ -382,5 +500,56 @@ mod live_scope_tests {
         let ((), n) = alloc_guard::count(|| { for _ in 0..100 { tap.arm(); p.process(&mut out, 2, 48_000.0); } });
         assert_eq!(n, 0, "DeferredProcessor with a watched tap made {n} allocator calls");
         assert!(tap.head() > 0, "and it did capture");
+    }
+}
+
+#[cfg(test)]
+mod stop_fade_tests {
+    use super::*;
+    struct Dc;
+    struct DcDsp;
+    impl AudioProcessor for DcDsp { fn process(&mut self, out: &mut [f32], _: usize, _: f32) { out.fill(0.5); } }
+    impl App for Dc { fn tick(&mut self, _: &Input) {} fn draw(&mut self, _: &mut FrameBuffer) {} fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(DcDsp)) } }
+
+    /// STOP ramps the output to exact zero in ~20 ms with no step bigger than one ramp increment (no click), the app then
+    /// sleeps, and touching it ramps the sound back up the same way.
+    #[test]
+    fn stop_and_restart_are_click_free_ramps_and_the_app_sleeps_in_between() {
+        let bus = Arc::new(AudioBus::new());
+        let mut app = LazyApp::new("dc".into(), Rc::new(|| Box::new(Dc) as Box<dyn App>), bus);
+        let mut p = app.audio_processor().unwrap();
+        app.on_enter();
+        let mut out = vec![0.0f32; 1024];
+        p.process(&mut out, 2, 48_000.0);
+        assert!(out.iter().all(|s| *s == 0.5));
+        let max_step = 0.5 / (0.02 * 48_000.0) * 1.01;
+        app.stop_sound();
+        let mut last = 0.5f32;
+        let mut zero_at = None;
+        for b in 0..4 {
+            p.process(&mut out, 2, 48_000.0);
+            for (i, f) in out.chunks(2).enumerate() {
+                assert!((f[0] - last).abs() <= max_step, "a click of {} at block {b} frame {i}", (f[0] - last).abs());
+                last = f[0];
+                if f[0] == 0.0 && zero_at.is_none() { zero_at = Some(b * 512 + i); }
+            }
+        }
+        assert!(zero_at.is_some_and(|z| (900..=1100).contains(&z)), "silent after {zero_at:?} frames, wanted about 960");
+        app.background_tick();
+        assert!(!app.enabled.load(Ordering::Acquire), "a stopped, faded app must sleep");
+        assert!(app.is_stopped());
+        let mut input = Input::default();
+        input.midi_keys.0[60] = 100;
+        app.tick(&input);
+        app.background_tick();
+        assert!(!app.is_stopped() && app.enabled.load(Ordering::Acquire));
+        let mut last = 0.0f32;
+        let mut trace = Vec::new();
+        for _ in 0..6 {
+            p.process(&mut out, 2, 48_000.0);
+            for f in out.chunks(2) { assert!((f[0] - last).abs() <= max_step, "a click on the way back up"); last = f[0]; }
+            trace.push((out[0], last));
+        }
+        assert!((last - 0.5).abs() < 1e-6, "the ramp back up ended at {last}, blocks (first, last): {trace:?}");
     }
 }

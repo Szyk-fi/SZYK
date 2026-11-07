@@ -78,12 +78,76 @@ pub struct AudioBus {
     sources: Mutex<Vec<AudioSource>>,
     /// One live-scope tap per app name (see `ScopeTap`); looked up on the UI thread only.
     scopes: Mutex<Vec<(String, Arc<ScopeTap>)>>,
+    /// The stop-sound control every app's runtime wrapper shares (STOP, PANIC, stop on leave, pins).
+    sound: Arc<SoundCtl>,
 }
+
+/// How long the STOP / PANIC message stays in the top line.
+const TOAST_MS: u64 = 2200;
+
+/// The shared "stop the sound" state of the shell (docs/STOP_SOUND_AUDIT.md). Every app's runtime wrapper
+/// (`app_runtime::LazyApp`) reads it, so a new app gets STOP, PANIC and stop-on-leave without any code of its own.
+/// Plain atomics and short UI-thread mutexes only: the audio thread never touches it (it sees a per-app mute flag).
+pub struct SoundCtl {
+    stop_on_leave: std::sync::atomic::AtomicBool,
+    /// Bumped by `panic()`; each app silences itself when it sees a new value.
+    epoch: AtomicU32,
+    /// A system app (Mixer, Settings) is on screen: leaving an app for it does not stop the app.
+    system_foreground: std::sync::atomic::AtomicBool,
+    /// App ids that keep playing when left ("keep playing in background" pin).
+    pins: Mutex<Vec<String>>,
+    toast: Mutex<Option<(String, Instant)>>,
+    path: Mutex<Option<std::path::PathBuf>>,
+}
+
+impl SoundCtl {
+    pub fn new() -> Self {
+        Self { stop_on_leave: std::sync::atomic::AtomicBool::new(true), epoch: AtomicU32::new(0), system_foreground: std::sync::atomic::AtomicBool::new(false), pins: Mutex::new(Vec::new()), toast: Mutex::new(None), path: Mutex::new(None) }
+    }
+    /// Keeps the two user settings (stop on leave, pins) in `path` (JSON); reads them now if the file is there.
+    pub fn persist_to(&self, path: std::path::PathBuf) {
+        if let Some(v) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
+            if let Some(b) = v.get("stop_on_leave").and_then(|b| b.as_bool()) { self.stop_on_leave.store(b, Ordering::Relaxed); }
+            if let Some(a) = v.get("pins").and_then(|a| a.as_array()) { *self.pins.lock().unwrap() = a.iter().filter_map(|s| s.as_str().map(String::from)).collect(); }
+        }
+        *self.path.lock().unwrap() = Some(path);
+    }
+    fn save(&self) {
+        let Some(path) = self.path.lock().unwrap().clone() else { return };
+        let v = serde_json::json!({ "stop_on_leave": self.stop_on_leave(), "pins": self.pins() });
+        if let Some(dir) = path.parent() { let _ = std::fs::create_dir_all(dir); }
+        let _ = std::fs::write(path, serde_json::to_string_pretty(&v).unwrap_or_default());
+    }
+    /// Whether an app that is not patched, not pinned and not routed stops (with a short fade) when you leave it. Default on.
+    pub fn stop_on_leave(&self) -> bool { self.stop_on_leave.load(Ordering::Relaxed) }
+    pub fn set_stop_on_leave(&self, on: bool) { self.stop_on_leave.store(on, Ordering::Relaxed); self.save(); }
+    pub fn pinned(&self, id: &str) -> bool { self.pins.lock().unwrap().iter().any(|p| p == id) }
+    pub fn pins(&self) -> Vec<String> { self.pins.lock().unwrap().clone() }
+    pub fn set_pinned(&self, id: &str, on: bool) {
+        { let mut p = self.pins.lock().unwrap(); p.retain(|x| x != id); if on { p.push(id.to_string()); } }
+        self.save();
+    }
+    /// PANIC: every app stops, wherever it is and however it is patched. Apps take it up on their next background tick.
+    pub fn panic(&self) { self.epoch.fetch_add(1, Ordering::AcqRel); self.flash("PANIC: ALL SOUND STOPPED"); }
+    pub fn epoch(&self) -> u32 { self.epoch.load(Ordering::Acquire) }
+    pub fn system_foreground(&self) -> bool { self.system_foreground.load(Ordering::Acquire) }
+    pub fn set_system_foreground(&self, on: bool) { self.system_foreground.store(on, Ordering::Release); }
+    /// A short message for the shell's top line (the STOP / PANIC indicator).
+    pub fn flash(&self, msg: impl Into<String>) { *self.toast.lock().unwrap() = Some((msg.into(), Instant::now())); }
+    pub fn toast(&self) -> Option<String> {
+        let t = self.toast.lock().unwrap();
+        t.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_millis(TOAST_MS)).map(|(m, _)| m.clone())
+    }
+}
+
+impl Default for SoundCtl { fn default() -> Self { Self::new() } }
 
 impl AudioBus {
     pub fn new() -> Self {
-        Self { sources: Mutex::new(Vec::new()), scopes: Mutex::new(Vec::new()) }
+        Self { sources: Mutex::new(Vec::new()), scopes: Mutex::new(Vec::new()), sound: Arc::new(SoundCtl::new()) }
     }
+    /// The shared stop-sound control (see `SoundCtl`).
+    pub fn sound(&self) -> Arc<SoundCtl> { Arc::clone(&self.sound) }
 
     /// The live-scope tap of app `name` (made on first use, shared with the app's audio processor).
     /// UI/construction thread only: it takes a lock the audio thread never does.

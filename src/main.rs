@@ -57,6 +57,8 @@ mod row_audit;
 #[cfg(test)]
 mod rt_audit;
 #[cfg(test)]
+mod stop_audit;
+#[cfg(test)]
 mod transport_audit;
 #[cfg(test)]
 mod app_walk_audit;

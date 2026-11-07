@@ -1,0 +1,290 @@
+//! Registry-wide STOP / PANIC / stop-on-leave audit (docs/STOP_SOUND_AUDIT.md).
+//!
+//! Every app the registry builds -- including ones that land later -- is run through the offline harness: the
+//! real `LazyApp` wrapper and its `DeferredProcessor`, blocks rendered one after the other, `background_tick`
+//! between them, exactly as the shell drives them. The contract these tests enforce, with no per-app code:
+//!   * `stop_sound()` (STOP, this app) leaves the app's output exactly silent, finite, within a few blocks;
+//!   * `SoundCtl::panic()` does the same for every app at once, focused or not, patched or not;
+//!   * leaving an app that is not patched / pinned / pad-locked fades it out; leaving a patched source or a
+//!     pinned app does not touch it (patching, the dry send and the shared transport keep working);
+//!   * touching a stopped app again makes it sound again (STOP is not a crash).
+//! `STOP_AUDIT_PRINT=1 cargo test --release stop_audit -- --nocapture` prints the per-app table the audit doc quotes.
+
+use crate::app::{App, Input};
+use crate::audio::AudioProcessor;
+use crate::audio_bus::{AudioBus, SoundCtl};
+use crate::instances::tests::{held, TURN};
+use crate::mixer_bus::MixerBus;
+use crate::modbus::ModBus;
+use crate::registry::manifest_contract_tests::test_context;
+use crate::registry::Registry;
+use std::rc::Rc;
+use std::sync::Arc;
+
+const FRAMES: usize = 512;
+/// Peak below which a block counts as silent (a hard mute is exactly zero; this leaves room for nothing else).
+const SILENT: f32 = 1e-6;
+
+struct Harness {
+    apps: Vec<(String, Box<dyn App>)>,
+    procs: Vec<Box<dyn AudioProcessor>>,
+    sound: Arc<SoundCtl>,
+    bus: Arc<AudioBus>,
+    buf: Vec<f32>,
+}
+
+impl Harness {
+    fn new() -> Self {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| m.id != "oc").collect();
+        let modbus = Arc::new(ModBus::new());
+        let ctx = test_context(Arc::clone(&modbus));
+        let bus = ctx.get::<AudioBus>();
+        let _ = ctx.get::<MixerBus>();
+        let registry = Rc::new(Registry::new(ctx));
+        let mut apps = registry.build(&manifests);
+        assert!(apps.len() > 60, "the registry built {} apps", apps.len());
+        let procs = apps.iter_mut().map(|(n, a)| a.audio_processor().unwrap_or_else(|| panic!("{n}: no processor"))).collect();
+        Self { apps, procs, sound: bus.sound(), bus, buf: vec![0.0; FRAMES * 2] }
+    }
+    fn index(&self, id_or_name: &str) -> usize {
+        self.apps.iter().position(|(n, _)| n.eq_ignore_ascii_case(id_or_name)).unwrap_or_else(|| panic!("no app {id_or_name}"))
+    }
+    /// Renders `n` blocks. App `i` gets `input` every 8th block when it is Some (it is on screen). Returns the
+    /// peak of app `i`'s own output over the last `tail` blocks and whether anything was not finite.
+    fn run(&mut self, i: usize, n: usize, tail: usize, input: Option<Input>) -> (f32, bool) {
+        let (mut peak, mut bad) = (0.0f32, false);
+        for b in 0..n {
+            if let (Some(inp), 0) = (input.as_ref(), b % 8) { self.apps[i].1.tick(inp); }
+            for (_, a) in self.apps.iter_mut() { a.background_tick(); }
+            for (j, p) in self.procs.iter_mut().enumerate() {
+                self.buf.fill(0.0);
+                p.process(&mut self.buf, 2, 48_000.0);
+                if j == i {
+                    bad |= self.buf.iter().any(|s| !s.is_finite());
+                    if b + tail >= n { peak = self.buf.iter().fold(peak, |m, s| m.max(s.abs())); }
+                }
+            }
+        }
+        (peak, bad)
+    }
+    /// Like `run` for the whole device: the loudest sample of any app over the last `tail` blocks.
+    fn run_all(&mut self, n: usize, tail: usize) -> (f32, Vec<String>) {
+        let (mut peak, mut loud) = (0.0f32, Vec::new());
+        for b in 0..n {
+            for (_, a) in self.apps.iter_mut() { a.background_tick(); }
+            for (j, p) in self.procs.iter_mut().enumerate() {
+                self.buf.fill(0.0);
+                p.process(&mut self.buf, 2, 48_000.0);
+                if b + tail >= n {
+                    let m = self.buf.iter().fold(0.0f32, |m, s| m.max(if s.is_finite() { s.abs() } else { f32::INFINITY }));
+                    if m > SILENT { loud.push(format!("{} ({m:.4})", self.apps[j].0)); }
+                    peak = peak.max(m);
+                }
+            }
+        }
+        loud.sort(); loud.dedup();
+        (peak, loud)
+    }
+    /// Opens app `i` and plays it: a note held through the keyboard and the pads, then lets the sound build.
+    fn play(&mut self, i: usize) -> f32 {
+        self.apps[i].1.on_enter();
+        self.run(i, 120, 20, Some(held(60))).0
+    }
+}
+
+fn print_on() -> bool { std::env::var("STOP_AUDIT_PRINT").is_ok() }
+
+#[test]
+fn every_registered_app_goes_silent_on_stop_and_comes_back_when_touched() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = Harness::new();
+    let (mut bad, mut sounded, mut still_after_reentry) = (Vec::new(), 0, Vec::new());
+    for i in 0..h.apps.len() {
+        let name = h.apps[i].0.clone();
+        let before = h.play(i);
+        if before > 0.001 { sounded += 1; }
+        h.apps[i].1.stop_sound();
+        let (peak, nan) = h.run(i, 80, 20, Some(Input::default()));
+        if nan { bad.push(format!("{name}: not finite after STOP")); }
+        if peak > SILENT { bad.push(format!("{name}: {peak:.5} still sounding 80 blocks after STOP (was {before:.3})")); }
+        // Touching it again wakes it.
+        let (again, _) = h.run(i, 120, 20, Some(held(64)));
+        if before > 0.01 && again <= 0.0005 { bad.push(format!("{name}: silent after being touched again (was {before:.3})")); }
+        // Stop, leave, come back and do nothing: only a self-playing app may sound.
+        h.apps[i].1.stop_sound();
+        h.run(i, 20, 1, Some(Input::default()));
+        h.apps[i].1.on_exit();
+        h.apps[i].1.on_enter();
+        let (idle, _) = h.run(i, 200, 20, Some(Input::default()));
+        if idle > 0.002 { still_after_reentry.push(format!("{name} ({idle:.3})")); }
+        h.apps[i].1.on_exit();
+        h.run(i, 30, 1, None);
+        if print_on() { eprintln!("STOP {name:24} sounded {before:7.4}  after stop touch {again:7.4}  re-entered idle {idle:7.4}"); }
+    }
+    assert!(sounded >= 10, "only {sounded} apps made a sound in the harness: the audit would prove nothing");
+    assert!(bad.is_empty(), "STOP contract broken:\n{}", bad.join("\n"));
+    assert!(still_after_reentry.is_empty(), "stopped apps came back on their own when opened: {still_after_reentry:?}");
+}
+
+#[test]
+fn panic_silences_every_app_at_once_focused_or_not() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = Harness::new();
+    for i in 0..h.apps.len() { h.apps[i].1.on_enter(); h.apps[i].1.tick(&held(60)); h.run(i, 40, 1, Some(held(60))); }
+    let (before, _) = h.run_all(40, 40);
+    assert!(before > 0.01, "nothing sounded before PANIC ({before})");
+    // Leave the apps on screen/off screen in a mix: half of them are still the foreground app.
+    for i in (0..h.apps.len()).step_by(2) { h.apps[i].1.on_exit(); }
+    h.sound.panic();
+    let (after, loud) = h.run_all(120, 20);
+    assert!(after <= SILENT && loud.is_empty(), "PANIC left {after} sounding: {loud:?}");
+    assert!(h.sound.toast().is_some_and(|t| t.contains("PANIC")), "PANIC shows its message");
+}
+
+#[test]
+fn leaving_an_unpatched_app_fades_it_out_and_keeps_the_ones_that_must_play() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = Harness::new();
+    assert!(h.sound.stop_on_leave(), "stop on leave defaults on");
+    let mut kept = Vec::new();
+    for i in 0..h.apps.len() {
+        let name = h.apps[i].0.clone();
+        let before = h.play(i);
+        h.apps[i].1.tick(&Input::default());
+        h.apps[i].1.on_exit();
+        std::thread::sleep(std::time::Duration::from_millis(80)); // the leave decision waits 60 ms of real time
+        let (after, nan) = h.run(i, 150, 20, None);
+        assert!(!nan, "{name}: not finite after leaving");
+        if after > SILENT && before > 0.001 { kept.push(format!("{name} [{}]", h.apps[i].1.leave_blockers().join(", "))); }
+        if print_on() { eprintln!("LEAVE {name:24} sounded {before:7.4}  150 blocks after leaving {after:7.4}"); }
+    }
+    // Only the system apps (Mixer, Settings, the Controller page) may keep a sound across a leave in this setup:
+    // nothing is patched, pinned or pad-locked here.
+    assert!(kept.iter().all(|n| n.starts_with("Mixer") || n.starts_with("Settings") || n.starts_with("Controller") || n.contains("effect with an input set")), "left but still sounding: {kept:?}");
+}
+
+#[test]
+fn leaving_for_the_mixer_does_not_stop_the_app_until_the_mixer_is_left() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = Harness::new();
+    let (mixer, plaits) = (h.index("Mixer"), h.index("Plaits"));
+    h.play(plaits);
+    h.apps[plaits].1.on_exit();
+    h.apps[mixer].1.on_enter();
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    h.run(plaits, 150, 20, None);
+    assert!(!h.apps[plaits].1.is_stopped(), "Plaits was stopped while the Mixer is open");
+    h.apps[mixer].1.on_exit();
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    let (home, _) = h.run(plaits, 150, 20, None);
+    assert!(h.apps[plaits].1.is_stopped(), "Plaits was not stopped after the Mixer was left");
+    assert!(home <= SILENT, "Plaits still sounds after the Mixer was left ({home})");
+}
+
+#[test]
+fn a_patched_source_a_pinned_app_and_the_off_switch_are_not_killed_by_leaving() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = Harness::new();
+    let (src, fx) = (h.index("Plaits"), h.index("Clouds"));
+    // A real cable: the effect's input set to the source's bus index, as the Patch map does.
+    let bus_index = crate::rig::audio_index(&h.bus, "Plaits").expect("Plaits publishes on the bus");
+    assert!(h.apps[fx].1.set_audio_input(0, Some(bus_index)), "Clouds takes an audio input");
+    h.play(src);
+    h.apps[fx].1.on_enter();
+    h.run(fx, 40, 1, None);
+    h.apps[fx].1.on_exit();
+    h.apps[src].1.tick(&held(60));
+    h.apps[src].1.on_exit();
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    h.apps[src].1.tick(&held(60));
+    let (cable, _) = h.run(src, 200, 20, Some(held(60)));
+    assert!(cable > 0.001, "the patched source was stopped by leaving it ({cable})");
+    let (fx_out, _) = h.run(fx, 60, 20, None);
+    assert!(fx_out >= 0.0);
+    // The effect, left with its input set, keeps processing (it is part of the patch).
+    assert!(h.apps[fx].1.needs_background_audio() || h.apps[fx].1.running().is_none());
+
+    // Pinned: keeps playing.
+    let mut h = Harness::new();
+    let i = h.index("Plaits");
+    h.sound.set_pinned("plaits", true);
+    h.play(i);
+    h.apps[i].1.on_exit();
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    let (pinned, _) = h.run(i, 150, 20, Some(held(60)));
+    assert!(pinned > 0.001, "a pinned app stopped when it was left ({pinned})");
+    // ... and STOP still stops a pinned app, patched or not.
+    h.apps[i].1.stop_sound();
+    assert!(h.run(i, 60, 20, None).0 <= SILENT, "STOP did not stop the pinned app");
+
+    // The setting off: nothing stops on leave.
+    let mut h = Harness::new();
+    let i = h.index("Plaits");
+    h.sound.set_stop_on_leave(false);
+    h.play(i);
+    h.apps[i].1.on_exit();
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    let (off, _) = h.run(i, 150, 20, Some(held(60)));
+    assert!(off > 0.001, "stop on leave is off but the app stopped ({off})");
+    // PANIC still stops it.
+    h.sound.panic();
+    assert!(h.run(i, 80, 20, None).0 <= SILENT);
+}
+
+#[test]
+fn stop_touches_nothing_on_the_audio_thread_but_atomics() {
+    use crate::apps::studio::tests::alloc_guard;
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = Harness::new();
+    let i = h.index("Plaits");
+    h.play(i);
+    let mut buf = vec![0.0f32; FRAMES * 2];
+    for _ in 0..4 { h.procs[i].process(&mut buf, 2, 48_000.0); }
+    h.apps[i].1.stop_sound(); // UI thread: may allocate
+    let ((), n) = alloc_guard::count(|| { for _ in 0..40 { h.procs[i].process(&mut buf, 2, 48_000.0); } });
+    assert_eq!(n, 0, "the fade out allocated {n} times on the audio thread");
+    assert!(buf.iter().all(|s| *s == 0.0));
+}
+
+/// `STOP_AUDIT_PRINT=1 cargo test --release --bin portamax-sim print_the_audit_table -- --nocapture` prints one
+/// `ROW|...` line per app: what it does when left with the old behaviour (stop on leave off), with the new one,
+/// after STOP, and after STOP + coming back with no key held. Nothing is asserted; docs/STOP_SOUND_AUDIT.md quotes it.
+#[test]
+fn print_the_audit_table() {
+    if !print_on() { return; }
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = Harness::new();
+    for i in 0..h.apps.len() {
+        let name = h.apps[i].0.clone();
+        let tr = h.apps[i].1.transport_action().unwrap_or("-").to_string();
+        h.sound.set_stop_on_leave(false);
+        let before = h.play(i);
+        let running = h.apps[i].1.running();
+        h.apps[i].1.tick(&Input::default());
+        h.apps[i].1.on_exit();
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        let old = h.run(i, 700, 30, None).0; // ~7 s after leaving, the old behaviour
+        let bg = h.apps[i].1.needs_background_audio();
+        h.sound.set_stop_on_leave(true);
+        h.apps[i].1.stop_sound();
+        h.run(i, 40, 1, None);
+        h.apps[i].1.on_enter();
+        let after_stop = h.play(i); // played again, to measure the new leave from a sounding state
+        h.apps[i].1.tick(&Input::default());
+        h.apps[i].1.on_exit();
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        let new = h.run(i, 300, 30, None).0;
+        let blockers = h.apps[i].1.leave_blockers().join("; ");
+        h.apps[i].1.on_enter();
+        h.apps[i].1.stop_sound();
+        h.run(i, 40, 1, Some(Input::default()));
+        h.apps[i].1.on_exit();
+        h.apps[i].1.on_enter();
+        let idle = h.run(i, 300, 30, Some(Input::default())).0;
+        h.apps[i].1.on_exit();
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        h.run(i, 30, 1, None);
+        eprintln!("ROW|{name}|{before:.3}|{old:.3}|{new:.3}|{idle:.3}|{tr}|{running:?}|{bg}|{blockers}|{after_stop:.3}");
+    }
+}

@@ -82,6 +82,16 @@ On a play-view app a MIDI keyboard plays the app's pads by pitch where the
 pads are pitched. Utilities (Settings, Mixer, Now Playing, MIDI Learn, CV Out, Portal,
 Scope, Analyzer, Visualizer, Retro, Controller) keep their menus.
 
+### 1.2 Stopping the sound
+
+Every app has the same three ways to stop, and nothing to learn per app.
+
+- **STOP (this app).** Hold the fourth key (MIXER) for half a second in any app. The app's sound fades out in 20 ms (no click), its transport stops, every held key and pad is let go, and the top line says `STOPPED: <APP>`. Touch the app again (a pad, a key, a knob, the screen, PLAY) and it sounds again.
+- **PANIC (everything).** Hold MIXER for two seconds in any app, hold it at once on Home, in the Mixer or in Settings, or press **PANIC** in Settings (Controls). Every app stops, patched or not, and the shared clock stops. The top line says `PANIC: ALL SOUND STOPPED`.
+- **Leaving an app.** An app that is not patched, pinned or pad-locked fades out and sleeps about a tenth of a second after you leave it (you can open the Mixer from it first: it stays on until the Mixer is left). Coming back resumes it. Turn this off with **Stop Sound On Leave** in Settings (Controls); then only STOP and PANIC stop things.
+
+An app keeps playing when you leave it if: a cable leaves it (an audio cable to an effect, a note route to another instrument, a modulation route), it is an effect with its input set, you pad-locked it (MIDI ARM), or you pinned it: **Keep Playing In Background** in Settings picks an app (left / right) and pins or unpins it (press). The patch is intentional, so leaving never touches it; PANIC and STOP still do. The hint line of every app that has room says `HOLD MIXER STOPS`. The list of what each app does when left is in `docs/STOP_SOUND_AUDIT.md`.
+
 ## 2. How routing works
 
 Nothing is hardwired. Every app that produces audio publishes it on a shared

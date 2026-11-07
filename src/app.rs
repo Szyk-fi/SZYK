@@ -527,6 +527,21 @@ pub trait App {
     /// Toggles whatever `running()` reports, if anything. Default: no-op,
     /// matching the default `running() -> None`.
     fn toggle_running(&mut self) {}
+    /// STOP (this app) and PANIC call this on an app that has something of its own to stop: a loop that is
+    /// playing, a recorded take, a drone, a self-running generator, a held voice the runtime cannot see.
+    /// The runtime wrapper (`app_runtime::LazyApp`) has already, for EVERY app, stopped its transport
+    /// (`running()` -> `toggle_running()`), released all held keys and pads (one empty `tick`), muted the
+    /// output with a short fade and put the DSP to sleep; override this only for state those cannot reach
+    /// (a looper that would resume its loop, delay/reverb memory you want cleared, a sampler voice).
+    /// Never called from the audio thread; keep it cheap and allocation-free-by-design (flip atomics).
+    fn silence(&mut self) {}
+    /// The one entry the shell calls for STOP (this app): stops its sound, whatever the app is. Implemented by
+    /// the runtime wrapper for every registered app; an app does not override it.
+    fn stop_sound(&mut self) { self.silence(); }
+    /// True while STOP / PANIC / leaving has put the app to sleep (until it is touched again). The runtime wrapper answers.
+    fn is_stopped(&self) -> bool { false }
+    /// Why leaving the app would not stop it (patched, pinned, ...); empty = it stops. Runtime wrapper only; for tests and docs.
+    fn leave_blockers(&self) -> Vec<&'static str> { Vec::new() }
     /// What the Rove screen's extra button does (see `RoveExtra::action`).
     fn rove_action(&mut self) {}
 

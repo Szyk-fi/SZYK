@@ -85,6 +85,12 @@ Five are created once in `saves/patches`: Garden, Acid Line, Beat Factory, Drift
 
 D-pad moves focus. SELECT pins a box and zooms or connects. BACK walks the wires. L1 / R1 zoom (previous/next box when zoomed). Stick click fits the view. Moving past the edge goes to the next patch.
 
+### Stopping and leaving
+
+A patch is intentional, so the app switch never touches it: a source with a cable out (audio, notes, modulation), an effect with its input set and a pinned app keep playing when you leave them, and the dry send and the shared clock are not changed by it. The apps that are not in the patch fade out when you leave them (Settings, Controls: Stop Sound On Leave, default on).
+
+**STOP** (hold MIXER half a second) silences the app on screen even if it is patched: the cable then carries silence until you touch the app again. **PANIC** (hold MIXER two seconds, or Settings) silences every box and stops the clock. Neither changes a cable, a dry send or a saved patch.
+
 ## 12. Troubleshooting
 
 - **A box is dim and says MISSING APP**: install that app; its cables are intact.

@@ -54,6 +54,12 @@ enum Selection {
     Sensitivity,
     NavSpeed,
     ShowCpu,
+    /// Sound: stop an app's sound (with a short fade) when you leave it, unless it is patched or pinned.
+    StopOnLeave,
+    /// Sound: choose an app (left / right) and pin it to keep playing in the background (press).
+    KeepPlaying,
+    /// Sound: PANIC, silence every app now.
+    Panic,
     ColorTarget,
     Hue,
     Saturation,
@@ -95,6 +101,11 @@ pub struct SettingsApp {
     jump: Option<String>,
     /// The list of third-party licences is open (About > Licences) instead of the groups.
     licences_open: bool,
+    /// STOP / PANIC / stop-on-leave state shared with every app (None in the bare test fixture).
+    sound: Option<Arc<crate::audio_bus::SoundCtl>>,
+    /// The apps a pin can be set on: (manifest id, name), and the one the Keep playing row is on.
+    pin_apps: Vec<(String, String)>,
+    pin_cursor: usize,
 }
 
 impl SettingsApp {
@@ -120,7 +131,16 @@ impl SettingsApp {
             expanded: [true; NUM_GROUPS],
             jump: None,
             licences_open: false,
+            sound: None,
+            pin_apps: Vec::new(),
+            pin_cursor: 0,
         }
+    }
+    /// Gives the app the shared stop-sound control and the list of apps a pin can be set on.
+    pub fn with_sound(mut self, sound: Arc<crate::audio_bus::SoundCtl>, apps: Vec<(String, String)>) -> Self {
+        self.sound = Some(sound);
+        self.pin_apps = apps;
+        self
     }
 
     fn target(&self) -> &ThemeColor {
@@ -131,7 +151,7 @@ impl SettingsApp {
         match g {
             0 => (0..self.outputs.len()).map(Selection::OutputDevice).collect(),
             1 => (0..self.inputs.len()).map(Selection::InputDevice).collect(),
-            2 => vec![Selection::Sensitivity, Selection::NavSpeed, Selection::ShowCpu],
+            2 => { let mut v = vec![Selection::Sensitivity, Selection::NavSpeed, Selection::ShowCpu]; if self.sound.is_some() { v.extend([Selection::StopOnLeave, Selection::KeepPlaying, Selection::Panic]); } v }
             4 => vec![Selection::AboutVersion, Selection::Licences],
             _ => vec![Selection::ColorTarget, Selection::Hue, Selection::Saturation, Selection::Brightness],
         }
@@ -164,7 +184,7 @@ impl SettingsApp {
                     group = g;
                     None
                 }
-                Row::Leaf(Selection::OpenControls | Selection::AboutVersion | Selection::Licences | Selection::LicenceBack | Selection::Licence(_)) => None, // actions and read-outs, not settings
+                Row::Leaf(Selection::OpenControls | Selection::AboutVersion | Selection::Licences | Selection::LicenceBack | Selection::Licence(_) | Selection::StopOnLeave | Selection::KeepPlaying | Selection::Panic) => None, // actions and read-outs, not settings
                 Row::Leaf(sel) => Some((group, sel)),
             })
             .collect()
@@ -206,6 +226,9 @@ impl SettingsApp {
             Selection::Sensitivity => "Knob Sensitivity".into(),
             Selection::NavSpeed => "List Nav Speed".into(),
             Selection::ShowCpu => "Show CPU Usage".into(),
+            Selection::StopOnLeave => "Stop Sound On Leave".into(),
+            Selection::KeepPlaying => "Keep Playing In Background".into(),
+            Selection::Panic => "PANIC".into(),
             Selection::ColorTarget => "Editing".into(),
             Selection::Hue => "Hue".into(),
             Selection::Saturation => "Saturation".into(),
@@ -231,6 +254,12 @@ impl SettingsApp {
             Selection::Sensitivity => format!("{:.2}", self.sensitivity.get()),
             Selection::NavSpeed => format!("{:.0}", self.nav_speed.get()),
             Selection::ShowCpu => if self.show_cpu.load(Ordering::Relaxed) { "on".into() } else { "off".into() },
+            Selection::StopOnLeave => if self.sound.as_ref().is_some_and(|s| s.stop_on_leave()) { "on".into() } else { "off".into() },
+            Selection::KeepPlaying => match (self.sound.as_ref(), self.pin_apps.get(self.pin_cursor)) {
+                (Some(s), Some((id, name))) => format!("{name}: {} ({} pinned)", if s.pinned(id) { "pinned" } else { "off" }, s.pins().len()),
+                _ => "no apps".into(),
+            },
+            Selection::Panic => "press to silence everything".into(),
             Selection::ColorTarget => if self.editing_background { "Background".into() } else { "Accent".into() },
             Selection::Hue => format!("{}\u{b0} ({})", self.target().hsv().0, self.target().hex()),
             Selection::Saturation => format!("{}%", self.target().hsv().1),
@@ -261,6 +290,9 @@ impl SettingsApp {
                 self.nav_speed.set(next);
             }
             Selection::ShowCpu => self.show_cpu.store(delta > 0, Ordering::Relaxed),
+            Selection::StopOnLeave => if let Some(s) = self.sound.as_ref() { s.set_stop_on_leave(delta > 0); },
+            Selection::KeepPlaying => if !self.pin_apps.is_empty() { self.pin_cursor = (self.pin_cursor as i32 + delta.signum()).rem_euclid(self.pin_apps.len() as i32) as usize; },
+            Selection::Panic => {}
             Selection::ColorTarget => self.editing_background = delta > 0,
             Selection::Hue => {
                 let cur = self.target().hsv().0 as i32;
@@ -302,6 +334,9 @@ impl SettingsApp {
             Selection::Sensitivity => self.sensitivity.set(DEFAULT_SENSITIVITY),
             Selection::NavSpeed => self.nav_speed.set(DEFAULT_NAV_SPEED),
             Selection::ShowCpu => self.show_cpu.store(false, Ordering::Relaxed),
+            Selection::StopOnLeave => if let Some(s) = self.sound.as_ref() { s.set_stop_on_leave(true); },
+            Selection::KeepPlaying => if let (Some(s), Some((id, _))) = (self.sound.as_ref(), self.pin_apps.get(self.pin_cursor)) { s.set_pinned(id, !s.pinned(id)); },
+            Selection::Panic => if let Some(s) = self.sound.as_ref() { s.panic(); },
             Selection::ColorTarget => self.editing_background = false,
             Selection::Hue | Selection::Saturation | Selection::Brightness => {
                 let (h, s, v) = if self.editing_background {
@@ -361,13 +396,16 @@ impl SettingsApp {
         let (h, s, v) = self.target().hsv();
         let (mx, my) = self.target().wheel_marker(WHEEL_RADIUS_PX);
         let row=self.visible_rows().get(self.list.selected).copied();
-        let section=match row {Some(Row::Group(g))=>g,Some(Row::Leaf(Selection::OutputDevice(_)))=>0,Some(Row::Leaf(Selection::InputDevice(_)))=>1,Some(Row::Leaf(Selection::OpenControls|Selection::Sensitivity|Selection::NavSpeed|Selection::ShowCpu))=>2,Some(Row::Leaf(Selection::AboutVersion|Selection::Licences|Selection::LicenceBack|Selection::Licence(_)))=>4,_=>3};
+        let section=match row {Some(Row::Group(g))=>g,Some(Row::Leaf(Selection::OutputDevice(_)))=>0,Some(Row::Leaf(Selection::InputDevice(_)))=>1,Some(Row::Leaf(Selection::OpenControls|Selection::Sensitivity|Selection::NavSpeed|Selection::ShowCpu|Selection::StopOnLeave|Selection::KeepPlaying|Selection::Panic))=>2,Some(Row::Leaf(Selection::AboutVersion|Selection::Licences|Selection::LicenceBack|Selection::Licence(_)))=>4,_=>3};
         let (detail,value)=match row {Some(Row::Leaf(sel))=>(self.leaf_name(sel),self.leaf_value(sel)),_ => (self.group_name(section).into(), self.group_summary(section))};
         let help=match row {
             Some(Row::Leaf(Selection::OpenControls))=>"Opens the Controls page: a picture of the device, what every button does, and how to rebind it. Press to open.",
             Some(Row::Leaf(Selection::Sensitivity))=>"Adjust how quickly MIDI knobs change a parameter. Left / right to adjust.",
             Some(Row::Leaf(Selection::NavSpeed))=>"Encoder ticks per menu step. D-pad taps always move one row. Left / right to adjust.",
             Some(Row::Leaf(Selection::ShowCpu))=>"Show the live audio-engine load in the system header. Left / right to change.",
+            Some(Row::Leaf(Selection::StopOnLeave))=>"On: an app that is not patched, pinned or pad-locked fades out and stops when you leave it. Left / right to change.",
+            Some(Row::Leaf(Selection::KeepPlaying))=>"Left / right picks an app, press pins it to keep playing in the background. Hold MIXER in any app: STOP; hold longer: PANIC.",
+            Some(Row::Leaf(Selection::Panic))=>"Silences every app now, patched or not, and stops their transports. Press. Also: hold MIXER for two seconds anywhere.",
             _=>match section {0=>"Expand Output Device, choose an output, then press R1 to connect.",1=>"Choose an input and press R1. Route Hardware input inside an app to use its signal.",2=>"Expand Controls to adjust controls and the CPU display.",_=>"Choose Accent or Background. Touch the wheel, or adjust Hue, Saturation and Brightness."},
         };
         let help: String = match row {
@@ -532,7 +570,12 @@ mod redesign_tests {
 /// registry.rs) -- the one entry point the app registry needs, so this
 /// file can be dropped in or removed without editing anything else.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
-    Box::new(SettingsApp::new(ctx.get(), ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.named("show_cpu"), ctx.named("accent"), ctx.named("background")))
+    let app = SettingsApp::new(ctx.get(), ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.named("show_cpu"), ctx.named("accent"), ctx.named("background"));
+    let Some(bus) = ctx.try_get::<crate::audio_bus::AudioBus>() else { return Box::new(app) };
+    let sound = bus.sound();
+    let mut apps: Vec<(String, String)> = crate::manifest::discover(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"))).into_iter().filter(|m| m.id != "settings").map(|m| (m.id, m.name)).collect();
+    apps.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+    Box::new(app.with_sound(sound, apps))
 }
 
 
