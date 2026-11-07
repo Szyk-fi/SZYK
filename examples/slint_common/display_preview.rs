@@ -3157,6 +3157,8 @@ fn verify_settings_list_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWin
     assert_eq!(*log.borrow(), vec![(2, 0)], "it selects once: {:?}", log.borrow());
     // HOLD: pressed for a second and let go is still ONE pick.
     ui.set_selected_row(0); draw();
+    // Let the double-tap window of the earlier tap on this row lapse first (350 ms), or the release would be a second tap.
+    std::thread::sleep(std::time::Duration::from_millis(400)); draw();
     clear(); mv(300., c1); down(300., c1); std::thread::sleep(std::time::Duration::from_millis(700)); draw(); up(300., c1);
     assert_eq!(*log.borrow(), vec![(1, 0)], "a hold is one pick, not zero and not two: {:?}", log.borrow());
     // A cancelled press (the pointer leaves the window) lets the list go.

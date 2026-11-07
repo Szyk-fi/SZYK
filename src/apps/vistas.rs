@@ -1969,7 +1969,7 @@ impl App for VistasApp {
             title: chord,
             layer: col.layer,
             tag_left: format!("{} / {} / {}", MOODS[self.step_of(C_MOOD)].0, NOTE_NAMES[self.step_of(C_ROOT)], MODE_NAMES[self.step_of(C_MODE)]).to_uppercase(),
-            tag_right: format!("{} \u{B7} CHORD {}/8{}", if self.playing() {"PLAYING"} else {"PADS PLAY NOTES \u{B7} F3 STARTS THE SCAPE"}, self.p.chord_step.load(Ordering::Relaxed)+1, if self.ticks < self.played_until { format!(" \u{B7} NOTE {}", self.played) } else { String::new() }),
+            tag_right: format!("{} \u{B7} CHORD {}/8{}", if self.playing() {"PLAYING"} else {"PADS PLAY \u{B7} F3 STARTS"}, self.p.chord_step.load(Ordering::Relaxed)+1, if self.ticks < self.played_until { format!(" \u{B7} NOTE {}", self.played) } else { String::new() }),
             dials: col.dials,
             footer: (0..LAYERS).map(|i| format!("{} {}", LAYER_NAMES[i], TIMBRE_NAMES[i][self.step_of(timbre_ctl(i))])).collect::<Vec<_>>().join(" \u{B7} "),
             level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
@@ -2276,7 +2276,7 @@ mod tests {
         a.on_enter();
         assert_eq!(a.running(), Some(false));
         let crate::app::SlintExtra::Rove(view) = a.slint_extra() else { panic!("the Rove screen") };
-        assert!(view.tag_right.contains("PADS PLAY NOTES"), "the stopped screen says what to do: {}", view.tag_right);
+        assert!(view.tag_right.contains("PADS PLAY"), "the stopped screen says what to do: {}", view.tag_right);
     }
 
     #[test]

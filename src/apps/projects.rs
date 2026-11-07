@@ -561,7 +561,7 @@ impl ProjectsApp {
         };
         if let Some(e) = self.selected() {
             let mut labels = vec!["MODIFIED".to_string()];
-            let mut values = vec![e.modified.map(date_time_text).unwrap_or_else(|| "unknown".into())];
+            let mut values = vec![e.modified.map(|t| date_time_text(t).trim_end_matches(" UTC").to_string()).unwrap_or_else(|| "unknown".into())];
             for (l, v) in &e.facts {
                 labels.push(l.clone());
                 values.push(v.clone());
