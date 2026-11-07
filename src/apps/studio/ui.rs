@@ -1273,6 +1273,7 @@ pub fn clip_name_short(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         s.to_string()
     } else {
-        s.chars().take(max.saturating_sub(1)).collect::<String>() + "."
+        // No space before the dot ("Offbeat bass" is "Offbeat.", not "Offbeat .").
+        s.chars().take(max.saturating_sub(1)).collect::<String>().trim_end().to_string() + "."
     }
 }

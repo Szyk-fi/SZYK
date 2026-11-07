@@ -46,7 +46,7 @@ pub fn render(directory: &str) {
                 "rove_dial" => verify_rove_dial_touch(&ui, &window, directory), "flavour_touch" => verify_flavour_touch(&ui, &window, directory), "play_touch" => verify_play_touch(&ui, &window, directory),
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
-                "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory),
+                "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
                 "drums" => verify_drums(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
@@ -1582,6 +1582,46 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
         st.p.tracks[6].kind = TrackKind::Audio;
         st.p.tracks[6].input = Some("Plaits".into());
         st.p.tracks[6].arm = true;
+/// `PORTAMAX_VERIFY=studio_template` with `PORTAMAX_RENDER_STUDIO_TEMPLATE=sketch|beat|house` (default house): builds the Studio's
+/// own template project (`StudioCtl::new_from_template`, the File view's TEMPLATE buttons) with the instruments it looks for
+/// declared, launches scene 1, runs the engine for a few seconds and writes `studio-template-<name>-800x480.png` and
+/// `-1600x900.png`: a populated session playing, in the pad-deck look.
+fn render_studio_template(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Studio".into());
+    let which = std::env::var("PORTAMAX_RENDER_STUDIO_TEMPLATE").unwrap_or_else(|_| "house".into()).to_lowercase();
+    let k = match which.as_str() { "sketch" => 0u8, "beat" => 1, "house" => 2, other => panic!("PORTAMAX_RENDER_STUDIO_TEMPLATE: sketch, beat or house, not {other:?}") };
+    let clock = Arc::new(clock::Clock::new());
+    let notes = Arc::new(note_bus::NoteBus::new());
+    let bus = Arc::new(AudioBus::new());
+    // The instruments the templates look for by name, so the clips have somewhere to play.
+    for (id, name) in [("analog_drums", "Analog Drums"), ("braids", "Braids"), ("plaits", "Plaits")] { let _ = notes.declare_instrument(id, name); }
+    let app = apps::studio::StudioApp::new(Arc::clone(&clock), notes, Arc::new(ModBus::new()), Arc::clone(&bus), Arc::new(MixerBus::new()), Arc::new(studio_link::StudioLink::new()));
+    let app = Rc::new(RefCell::new(app));
+    let mut proc = app.borrow_mut().audio_processor().unwrap();
+    { let mut a = app.borrow_mut(); let st = a.studio_mut(); st.new_from_template(k); if k > 0 { st.launch_scene(0); st.sel = (0, 0); } }
+    let mut buf = vec![0.0f32; 512 * 2];
+    // About three seconds of the engine, so the launched clips are playing and the meters have moved.
+    for _ in 0..280 {
+        buf.iter_mut().for_each(|x| *x = 0.0);
+        proc.process(&mut buf, 2, 48_000.);
+        clock.end_block(512, 48_000.);
+        app.borrow_mut().tick(&Input::default());
+    }
+    let mut a = app.borrow_mut();
+    ui.set_hint_text(a.hint().into());
+    ui.set_transport_action(a.transport_action().unwrap_or("").into());
+    let extra = a.slint_extra();
+    drop(a);
+    apply_instrument_visual(ui, extra);
+    for (w, h) in [(800, 480), (1600, 900)] {
+        window.set_size(PhysicalSize::new(w, h));
+        slint::platform::update_timers_and_animations();
+        save(window, directory, &format!("studio-template-{which}-{w}x{h}"), w, h);
+    }
+}
+
         st.p.tracks[1].mute = true;
         st.p.tracks[2].send_a = 0.4;
         st.p.tracks[4].send_b = 0.3;
