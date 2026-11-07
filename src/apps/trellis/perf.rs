@@ -403,17 +403,22 @@ impl Core {
 
     fn start(&mut self, h: Held, only_new: Option<&[u8]>) {
         let mode = self.cfg.mode;
-        let notes: Vec<u8> = match only_new {
-            Some(n) => n.to_vec(),
-            None => h.notes[..h.n as usize].to_vec(),
+        // Fixed arrays, not Vecs: this runs on the audio thread (rt_audit).
+        let mut note_buf = [0u8; 16];
+        let src: &[u8] = match only_new {
+            Some(n) => n,
+            None => &h.notes[..h.n as usize],
         };
+        let nn = src.len().min(16);
+        note_buf[..nn].copy_from_slice(&src[..nn]);
+        let notes = &note_buf[..nn];
         if self.cfg.bass_on && only_new.is_none() {
             for k in 0..h.nb as usize {
                 self.on(2, h.bass[k], h.vel);
             }
         }
         if h.single || mode == MODE_PAD {
-            for &n in &notes {
+            for &n in notes {
                 self.on(0, n, h.vel);
             }
             if only_new.is_none() && Self::arp_mode(mode) {
@@ -423,13 +428,26 @@ impl Core {
         }
         match mode {
             MODE_STRUM | MODE_STRUM2 | MODE_SLOP => {
-                let mut list = notes.clone();
+                let mut list_buf = [0u8; 32];
+                let mut len = nn;
+                list_buf[..nn].copy_from_slice(notes);
                 if mode == MODE_STRUM2 {
-                    let up: Vec<u8> = notes.iter().map(|&n| n.saturating_add(12).min(127)).collect();
-                    list.extend(up);
-                    list.sort_unstable();
-                    list.dedup();
+                    for k in 0..nn {
+                        list_buf[nn + k] = notes[k].saturating_add(12).min(127);
+                    }
+                    len = nn * 2;
+                    list_buf[..len].sort_unstable();
+                    // dedup in place
+                    let mut w = 0;
+                    for r in 0..len {
+                        if w == 0 || list_buf[w - 1] != list_buf[r] {
+                            list_buf[w] = list_buf[r];
+                            w += 1;
+                        }
+                    }
+                    len = w;
                 }
+                let list = &mut list_buf[..len];
                 let down = match self.cfg.dir {
                     1 => true,
                     2 => {
@@ -443,12 +461,11 @@ impl Core {
                 }
                 let gap = strum_ms(self.cfg.amt) * 0.001 * self.sr;
                 let spread = (0.01 + 0.19 * self.cfg.amt) * self.sr;
-                let len = list.len();
                 for (k, &n) in list.iter().enumerate() {
                     let delay = if mode == MODE_SLOP { self.rnd() * spread } else { gap * k as f32 };
                     // A strum fades a little as it goes, as a hand does; slop jitters the velocity.
                     let vel = if mode == MODE_SLOP { (h.vel as f32 * (0.85 + 0.3 * self.rnd())) as u8 } else { h.vel.saturating_sub((k as u8).saturating_mul(3).min(25)) };
-                    if self.n_pending < PENDING && k < len {
+                    if self.n_pending < PENDING {
                         self.pending[self.n_pending] = Pending { due: self.now + delay as u64, id: h.id, stream: 1, note: n, vel: vel.clamp(1, 127) };
                         self.n_pending += 1;
                     }
