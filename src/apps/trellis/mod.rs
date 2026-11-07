@@ -1003,6 +1003,10 @@ impl App for Trellis {
     fn needs_background_audio(&self) -> bool {
         self.p.busy.load(Ordering::Relaxed)
     }
+    /// The performance loop playing or overdubbing keeps going when you leave (a note still sounding does not count).
+    fn self_running(&self) -> bool {
+        matches!(self.loop_state(), LState::Play | LState::Dub)
+    }
     fn on_enter(&mut self) {
         self.release_all();
     }

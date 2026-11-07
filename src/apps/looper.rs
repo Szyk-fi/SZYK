@@ -308,6 +308,10 @@ impl App for LooperApp {
     fn needs_background_audio(&self) -> bool {
         self.state() != S_EMPTY
     }
+    /// A loop that is playing (or being overdubbed / multiplied) keeps playing when you leave the app.
+    fn self_running(&self) -> bool {
+        matches!(self.state(), S_PLAY | S_OVERDUB | S_MULT)
+    }
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
         if port != 0 {
             return false;

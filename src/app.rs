@@ -528,6 +528,12 @@ pub trait App {
         None
     }
 
+    /// True while the app is playing by itself: a sequencer, scape, generator, loop or player that was started and
+    /// keeps going with nobody holding a key. Such an app keeps playing when you leave it (it is not "a held
+    /// note"; only held keys, pads and gates are released on a leave, see `app_runtime::LazyApp::leave_blockers`).
+    /// Default: the transport reports running. Override when `running()` reports only part of the app
+    /// (Anemone: one of eight shapes, the focused one).
+    fn self_running(&self) -> bool { self.running() == Some(true) }
     /// Toggles whatever `running()` reports, if anything. Default: no-op,
     /// matching the default `running() -> None`.
     fn toggle_running(&mut self) {}

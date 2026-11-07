@@ -2366,6 +2366,12 @@ impl App for BloomApp {
         Some(self.params.shapes[shape].running.load(Ordering::Relaxed))
     }
 
+    /// Any shape running: Anemone's shapes are eight independent generators, so it keeps playing after you leave
+    /// while one of them runs, not only when the focused one does (`running`).
+    fn self_running(&self) -> bool {
+        self.params.shapes.iter().any(|s| s.running.load(Ordering::Relaxed))
+    }
+
     /// The SHAPE button: on to the next of the eight shapes.
     fn rove_action(&mut self) {
         let next = (self.focus_shape() + 1) % NUM_SHAPES;

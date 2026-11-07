@@ -432,3 +432,157 @@ fn constellation_follows_the_stop_sound_settings() {
         assert!(hold > 0.001, "{mode}: notes from another app are silent ({hold})");
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Self-running apps keep playing when left (docs/STOP_SOUND_AUDIT.md, "Self-running apps").
+// ---------------------------------------------------------------------------------------------------------------
+
+/// Starts what the app can start by itself (its own PLAY / START transport, never RECORD / CONNECT / NEW).
+/// Returns whether the app now reports itself running.
+fn start_self_running(h: &mut Harness, i: usize) -> bool {
+    let verb = h.apps[i].1.transport_action().unwrap_or("");
+    let startable = !(verb.is_empty() || verb.contains("REC") || verb.contains("CONNECT") || verb.contains("NEW") || verb.contains("STOP"));
+    if startable && h.apps[i].1.running() == Some(false) { h.apps[i].1.toggle_running(); }
+    h.apps[i].1.self_running()
+}
+
+/// Peak of app `i` in each of `windows` windows of `blocks` blocks (nothing on screen).
+fn windows(h: &mut Harness, i: usize, windows: usize, blocks: usize) -> Vec<f32> {
+    (0..windows).map(|_| h.run(i, blocks, blocks, None).0).collect()
+}
+
+/// `STOP_AUDIT_PRINT=1 cargo test --release --bin portamax-sim print_the_background_table -- --nocapture`
+#[test]
+fn print_the_background_table() {
+    if !print_on() { return; }
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = Harness::new();
+    for i in 0..h.apps.len() {
+        let name = h.apps[i].0.clone();
+        h.apps[i].1.on_enter();
+        let started = start_self_running(&mut h, i);
+        let fg = h.run(i, 150, 60, Some(Input::default())).0;
+        let fg_held = h.run(i, 100, 40, Some(held(60))).0;
+        h.apps[i].1.tick(&Input::default());
+        h.apps[i].1.on_exit();
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        let w = windows(&mut h, i, 6, 94);
+        let blockers = h.apps[i].1.leave_blockers().join("; ");
+        eprintln!("BG|{name}|started={started}|running={:?}|fg={fg:.3}|held={fg_held:.3}|after={:?}|{blockers}", h.apps[i].1.running(), w.iter().map(|p| format!("{p:.3}")).collect::<Vec<_>>());
+        h.apps[i].1.stop_sound();
+        h.run(i, 30, 1, None);
+    }
+}
+
+/// Per-block peaks of app `i` over `blocks` blocks with nothing on screen (the "position" of a generative engine:
+/// a frozen or asleep one repeats or stays at zero, a running one keeps producing new onsets and levels).
+fn block_peaks(h: &mut Harness, i: usize, blocks: usize) -> Vec<f32> {
+    let mut v = Vec::with_capacity(blocks);
+    for _ in 0..blocks {
+        for (_, a) in h.apps.iter_mut() { a.background_tick(); }
+        for (j, p) in h.procs.iter_mut().enumerate() {
+            h.buf.fill(0.0);
+            p.process(&mut h.buf, 2, 48_000.0);
+            if j == i { v.push(h.buf.iter().fold(0.0f32, |m, s| m.max(s.abs()))); }
+        }
+    }
+    v
+}
+
+/// How many times the level jumps up between consecutive blocks (a note or a hit starting).
+fn onsets(peaks: &[f32]) -> usize {
+    peaks.windows(2).filter(|w| w[1] > 0.01 && w[1] > w[0] * 1.5).count()
+}
+
+/// Starts the app's own playing state, plays it for a while on screen, then leaves it the way the shell does.
+fn start_and_leave(h: &mut Harness, i: usize) -> f32 {
+    h.apps[i].1.on_enter();
+    assert!(start_self_running(h, i), "{}: its own PLAY did not start it", h.apps[i].0);
+    let fg = h.run(i, 200, 80, Some(Input::default())).0;
+    h.apps[i].1.tick(&Input::default());
+    h.apps[i].1.on_exit();
+    std::thread::sleep(std::time::Duration::from_millis(80)); // the leave decision waits 60 ms of real time
+    fg
+}
+
+/// Registry-wide: every app that can start itself and sounds in the harness keeps sounding, window after window,
+/// after it is left (nothing on screen, the shell's `background_tick` only). Apps that start but make no sound
+/// here (they need content, a patch or an input) must still be awake (not stopped) after the leave.
+#[test]
+fn every_app_that_plays_by_itself_keeps_playing_after_it_is_left() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = Harness::new();
+    assert!(h.sound.stop_on_leave(), "stop on leave defaults on");
+    let (mut kept, mut silent_here, mut broken) = (Vec::new(), Vec::new(), Vec::new());
+    for i in 0..h.apps.len() {
+        let name = h.apps[i].0.clone();
+        h.apps[i].1.on_enter();
+        if !start_self_running(&mut h, i) { h.apps[i].1.on_exit(); h.run(i, 5, 1, None); continue; }
+        let fg = h.run(i, 200, 80, Some(Input::default())).0;
+        h.apps[i].1.tick(&Input::default());
+        h.apps[i].1.on_exit();
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        let w = windows(&mut h, i, 6, 94);
+        if h.apps[i].1.is_stopped() { broken.push(format!("{name}: stopped by leaving although it plays by itself")); }
+        if !h.apps[i].1.leave_blockers().contains(&"playing by itself") { broken.push(format!("{name}: leave_blockers does not name it")); }
+        if fg > 0.001 {
+            // Sparse players (a script that plays a note every few seconds) may rest for a second; they must still be
+            // sounding in the last three seconds and in most of the seconds before.
+            let awake = w.iter().filter(|p| **p > 1e-4).count();
+            if w[3..].iter().all(|p| *p <= 1e-4) || awake < 4 { broken.push(format!("{name}: stopped sounding after the leave ({w:?}), was {fg:.3} on screen")); }
+            kept.push(name.clone());
+        } else { silent_here.push(name.clone()); }
+        if print_on() { eprintln!("KEEP|{name}|fg={fg:.3}|{w:?}"); }
+        h.apps[i].1.stop_sound();
+        h.run(i, 30, 1, None);
+        // STOP ended it for good: its transport is off and it stays silent.
+        assert!(h.run(i, 100, 20, None).0 <= SILENT, "{name}: sounds after STOP");
+        h.apps[i].1.on_exit();
+    }
+    assert!(broken.is_empty(), "self-running apps stopped by a leave:\n{}", broken.join("\n"));
+    assert!(kept.len() >= 8, "only {} self-running apps sound in the harness ({kept:?}): the audit would prove little", kept.len());
+    for must in ["Anemone", "Constellation"] { assert!(kept.iter().any(|n| n == must), "{must} is not in the kept list {kept:?}"); }
+    if print_on() { eprintln!("KEPT {kept:?}\nSILENT HERE {silent_here:?}"); }
+}
+
+/// The two apps the player reported (Constellation, Anemone), through the real wrappers: started, played on screen,
+/// left. The engine keeps its clock (new onsets and levels every second), a held key does not get stuck, and STOP,
+/// the MIXER-hold stop and PANIC still silence them.
+#[test]
+fn constellation_and_anemone_keep_their_clock_after_leaving_and_stop_and_panic_still_silence_them() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    for name in ["Constellation", "Anemone"] {
+        for end in ["stop", "panic"] {
+            let mut h = Harness::new();
+            let i = h.index(name);
+            h.apps[i].1.on_enter();
+            assert!(start_self_running(&mut h, i), "{name}: PLAY did not start it");
+            // The player also holds a key while it runs, then goes Home with the key still down.
+            h.run(i, 100, 20, Some(Input::default()));
+            h.apps[i].1.tick(&held(60));
+            h.apps[i].1.on_exit();
+            std::thread::sleep(std::time::Duration::from_millis(80));
+            assert!(!h.apps[i].1.is_stopped(), "{name}: stopped by leaving ({:?})", h.apps[i].1.leave_blockers());
+            h.run(i, 20, 1, None);
+            // Seconds 1..4 after the leave: sounding, and always moving on (the sequence is not a frozen buffer).
+            let secs: Vec<Vec<f32>> = (0..4).map(|_| block_peaks(&mut h, i, 94)).collect();
+            for (k, s) in secs.iter().enumerate() {
+                let peak = s.iter().cloned().fold(0.0f32, f32::max);
+                assert!(peak > 0.003, "{name}: second {k} after the leave is silent ({peak})");
+                let distinct = { let mut q: Vec<i32> = s.iter().map(|p| (p * 1e4) as i32).collect(); q.sort_unstable(); q.dedup(); q.len() };
+                assert!(distinct >= 3, "{name}: second {k} after the leave is a frozen level ({distinct} distinct block peaks)");
+            }
+            assert!(secs.windows(2).all(|w| w[0] != w[1]), "{name}: the output repeats exactly second to second: the clock stopped");
+            if name == "Anemone" {
+                let total: usize = secs.iter().map(|s| onsets(s)).sum();
+                assert!(total >= 2, "{name}: no new note started in 4 s after the leave ({total} onsets)");
+            }
+            // STOP (the MIXER hold) / PANIC silence it, running or not.
+            if end == "stop" { h.apps[i].1.stop_sound(); } else { h.sound.panic(); }
+            h.run(i, 60, 1, None);
+            let (after, nan) = h.run(i, 200, 100, None);
+            assert!(!nan && after <= SILENT, "{name}: still sounds {after} after {end}");
+            assert!(h.apps[i].1.running() != Some(true) || end == "panic", "{name}: STOP left its transport running");
+        }
+    }
+}

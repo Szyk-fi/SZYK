@@ -25,6 +25,34 @@ Method: every app the registry builds (95, the `oc` module is excluded as in `rt
 | Keep playing pin | Settings, Controls, Keep Playing In Background: left / right picks an app, press pins it. Saved in `saves/sound.json` with the stop-on-leave choice. |
 | Hint row | Every app's hint line gets ` . HOLD MIXER STOPS` where it fits in 80 characters. |
 
+## Self-running apps keep playing when left (added 2026-11-07, fix9)
+
+Report: "Constellation and Anemone still stop when I exit the app." The earlier un-latch fix (`LazyApp::update_activity`) only covered sound other apps ask for (notes, cables, effects). The player's own case is different: an app that is playing by itself (Anemone's shapes started with F3, Constellation after PLAY, a sequencer, a loop) and the player goes Home.
+
+**Defaults.** Stop Sound On Leave is on by default and stays on (docs above, `saves/sound.json`); Keep Playing In Background pins nothing by default. What the player expects, and what is implemented: an app that is running by itself keeps playing, in time, until the player stops it (STOP in the app, MIXER hold, PANIC); only what the fingers were holding (keys, pads, gates, a held drag) is let go on leave. An app that is only ever played by hand fades out on leave, as before.
+
+**Root cause.** `LazyApp::leave_blockers` named patches, pins and pad-locks but not "this app is running". 60 ms after the leave `silence_app(false)` muted every other app: the 20 ms mute ramp, `latched` and `enabled = false`, which puts the DSP to sleep. In an audio-thread engine (Anemone's eight shapes, Constellation's chord sequence) that freezes the sequence position, so it is not only quiet but stopped, and it resumes from the same spot on return. Anemone had a second gap: `running()` reports only the focused shape, so unfocused running shapes were not seen at all (after 5 s the DSP slept even without a leave). The 20 ms ramp, `on_exit` and `on_performance_blur` were not at fault: they release held keys only. No app's tick was needed off screen: the engines run on the audio thread; the UI-thread `background_tick` was enough in every registry app that makes sound by itself.
+
+**Fix (one mechanism, no per-app code for most apps).**
+
+* `App::self_running()` (default: `running() == Some(true)`); the wrapper adds the blocker `"playing by itself"` to `leave_blockers`, keeps the DSP awake for it (`update_activity`) and, when that is the only blocker, lets go of what was held with one empty tick (no tick reaches an app off screen, so a held key would stick).
+* Overrides where `running()` is not the whole truth: **Anemone** (any of the eight shapes running), **Looper** (playing, overdubbing, multiplying), **Trellis** (performance loop playing or overdubbing).
+* STOP (this app), the MIXER hold and PANIC are unchanged: they call `silence_app(true)`, which toggles the transport off, so the app stays silent and does not restart.
+
+**Tests.** `stop_audit::every_app_that_plays_by_itself_keeps_playing_after_it_is_left` (registry-wide, real `LazyApp` and `DeferredProcessor`: start the app's own PLAY, play on screen, leave, render six one-second windows with nothing but `background_tick`; every app that sounded on screen sounds in every window, every self-running app is not stopped and names the blocker, STOP ends each), `stop_audit::constellation_and_anemone_keep_their_clock_after_leaving_and_stop_and_panic_still_silence_them` (a held key down at the leave, four seconds sounding with changing block levels and, for Anemone, new note onsets; then STOP and PANIC silence them for good), `app_runtime::self_running_leave_tests` (a generator keeps sounding and its held key goes up; the same app not started fades out; STOP ends a started one). `STOP_AUDIT_PRINT=1 cargo test --release --bin portamax-sim print_the_background_table -- --nocapture` prints the table below.
+
+### Registry audit: what keeps playing when left, what stops by design
+
+Measured with the offline harness: open, press the app's own PLAY (if it has a transport that is not RECORD / CONNECT / NEW), play 3 s on screen, leave, 6 s later. "Sounds" = the peak is nonzero in every second after the leave; before this fix all of these were silent after the first second.
+
+| Keeps playing when left (started, makes sound in the harness) | Analog Drums, Anemone, Constellation, Dream, Ledger, Mouth Drums, Nebula, Orbit, Orca, Swarm, Tides 1, Tinkertone, Vistas |
+|---|---|
+| Keeps running when left, silent in the harness (needs a loaded clip, a camera / audio input, a patch or CV output; the clock and transport stay awake) | Chop, Color Motion, Crowd, CV Tools, Face, Gesture, Loom, Marbles, Pam's Workout, Rev2, Stages, Studio, Tempo, Tides, Yarns |
+| Has a transport but only sounds while a key is held (a held note is let go on leave, the clock goes on) | ARP, Keyboard, Norns, Plaits |
+| Loops: keep playing when a loop plays (Looper, Trellis); fade out when the loop is empty or stopped | Looper, Trellis |
+| Stops on leave by design: played by hand, nothing in it runs by itself. Held notes, tails and drones fade out in 20 ms; the patch exceptions above still apply | Atlas, Dexed, Hydra, June-60, Rings, SoundFont, Wisp, Vocoder, Theremin, Pads, Braids, Elements, Clouds, Beads, Plaits voice, Neural Amp (effect with an input set keeps going), Pedalboard, Turing Machine and the CV modules without a transport (their routes keep them awake) and every other app not listed above |
+| System apps | Mixer, Settings, Controller, Files, Projects, Samples, Now Playing, Radio: not stopped by a leave |
+
 ## Menu STOP rows (added 2026-11-07)
 
 The design above says why there is no STOP row in every app's menu. Where the menu is a list with room at the end, one is now added without
