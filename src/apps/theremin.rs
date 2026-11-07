@@ -867,6 +867,26 @@ mod tests {
         assert!(settled(&mut r) < 1e-3, "no stuck note after leaving");
     }
 
+    /// Renders the armed and disarmed play views to PNGs in the folder named by PORTAMAX_THEREMIN_SHOT.
+    #[test]
+    #[ignore = "writes screenshots to the folder in PORTAMAX_THEREMIN_SHOT"]
+    fn screenshot() {
+        let Ok(dir) = std::env::var("PORTAMAX_THEREMIN_SHOT") else { return };
+        let mut r = rig();
+        for (name, off) in [("theremin-armed.png", false), ("theremin-disarmed.png", true)] {
+            r.app.tick(&Input { hands: [0.6, 0.5], performance_off: off, ..Default::default() });
+            r.play(20);
+            let mut fb = FrameBuffer::new();
+            r.app.draw(&mut fb);
+            let file = std::fs::File::create(std::path::Path::new(&dir).join(name)).unwrap();
+            let mut enc = png::Encoder::new(std::io::BufWriter::new(file), crate::display::WIDTH as u32, crate::display::HEIGHT as u32);
+            enc.set_color(png::ColorType::Rgb);
+            enc.set_depth(png::BitDepth::Eight);
+            let data: Vec<u8> = fb.buffer().iter().flat_map(|px| [(px >> 16) as u8, (px >> 8) as u8, *px as u8]).collect();
+            enc.write_header().unwrap().write_image_data(&data).unwrap();
+        }
+    }
+
     #[test]
     fn no_hands_no_sound_and_each_hand_alone_is_silent_in_volume_mode() {
         let mut r = rig();

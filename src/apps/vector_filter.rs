@@ -395,7 +395,9 @@ impl VectorFilterApp {
         kk::text(f, "HIGH", cx1 - 2, base + 3, Size2::Small, p.dim, 1);
         // Scope: the real output.
         let (oy, oh) = (gy + gh - 28, 22);
-        kk::rect(f, cx0, oy + oh / 2, cx1 - cx0, 1, Rgb565::new(3, 12, 12));
+        if src != NO_SOURCE {
+            kk::rect(f, cx0, oy + oh / 2, cx1 - cx0, 1, Rgb565::new(3, 12, 12));
+        }
         let n = wave.len().max(1);
         let mut last: Option<(i32, i32)> = None;
         for (i, v) in wave.iter().enumerate() {
