@@ -284,6 +284,10 @@ mod tests {
         use crate::registry::{manifest_contract_tests::test_context, Registry};
         use std::sync::Arc;
         let _t = crate::instances::tests::TURN.lock().unwrap_or_else(|e| e.into_inner());
+        // The Yarns firmware is one global that other tests drive (Latch, Run, layout, active part) and leave as they like:
+        // take its turn and start it from reset like its own tests do (`fresh`), or the Latch row of this walk
+        // depends on what the last test left (after the app_walk_audit storms its reset failed every time).
+        let _y = crate::apps::yarns::tests::fresh();
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
         let manifests = crate::manifest::discover(dir);
         let registry = Registry::new(test_context(Arc::new(ModBus::new())));

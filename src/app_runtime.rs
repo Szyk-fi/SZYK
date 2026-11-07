@@ -539,68 +539,6 @@ mod live_scope_tests {
     }
 }
 
-/// Leaving an app that plays by itself (a started sequencer, scape, generator or loop) does not stop it; leaving one
-/// that does not still fades out; what was held is let go either way.
-#[cfg(test)]
-mod self_running_leave_tests {
-    use super::*;
-    use std::sync::atomic::AtomicUsize;
-    struct Gen { on: Arc<AtomicBool>, keys_down: Arc<AtomicUsize> }
-    struct GenDsp(Arc<AtomicBool>);
-    impl AudioProcessor for GenDsp { fn process(&mut self, out: &mut [f32], _: usize, _: f32) { out.fill(if self.0.load(Ordering::Relaxed) { 0.25 } else { 0.0 }); } }
-    impl App for Gen {
-        fn tick(&mut self, i: &Input) { self.keys_down.store(i.midi_keys.0.iter().filter(|v| **v > 0).count(), Ordering::Relaxed); }
-        fn draw(&mut self, _: &mut FrameBuffer) {}
-        fn running(&self) -> Option<bool> { Some(self.on.load(Ordering::Relaxed)) }
-        fn toggle_running(&mut self) { self.on.fetch_xor(true, Ordering::Relaxed); }
-        fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(GenDsp(self.on.clone()))) }
-    }
-    fn build(playing: bool) -> (LazyApp, Box<dyn AudioProcessor>, Arc<AtomicUsize>) {
-        let on = Arc::new(AtomicBool::new(playing)); let keys = Arc::new(AtomicUsize::new(0));
-        let make = { let (on, keys) = (on.clone(), keys.clone()); Rc::new(move || Box::new(Gen { on: on.clone(), keys_down: keys.clone() }) as Box<dyn App>) };
-        let mut app = LazyApp::new("gen".into(), make, Arc::new(AudioBus::new()));
-        let p = app.audio_processor().unwrap();
-        (app, p, keys)
-    }
-    fn blocks(p: &mut Box<dyn AudioProcessor>, n: usize) -> f32 {
-        let mut out = vec![0.0f32; 1024]; let mut peak = 0.0f32;
-        for _ in 0..n { out.fill(0.0); p.process(&mut out, 2, 48_000.0); peak = out.iter().fold(0.0, |m, s| m.max(s.abs())); }
-        peak
-    }
-    fn leave(app: &mut LazyApp) {
-        let mut held = Input::default(); held.midi_keys.0[60] = 100;
-        app.tick(&held);
-        app.on_exit();
-        std::thread::sleep(Duration::from_millis(80));
-        app.background_tick();
-    }
-    #[test]
-    fn a_started_generator_keeps_sounding_after_it_is_left_and_the_held_key_is_let_go() {
-        let (mut app, mut p, keys) = build(true);
-        app.on_enter(); blocks(&mut p, 4);
-        leave(&mut app);
-        assert_eq!(app.leave_blockers(), vec!["playing by itself"]);
-        for _ in 0..40 { app.background_tick(); }
-        assert!(blocks(&mut p, 200) > 0.2, "a running generator went quiet when it was left");
-        assert!(!app.is_stopped());
-        assert_eq!(keys.load(Ordering::Relaxed), 0, "the key held when the player left is still down");
-    }
-    #[test]
-    fn the_same_app_not_started_fades_out_when_left_and_stop_still_silences_a_started_one() {
-        let (mut app, mut p, _) = build(false);
-        app.on_enter(); app.tick(&Input::default());
-        leave(&mut app);
-        blocks(&mut p, 100);
-        assert!(app.is_stopped() && blocks(&mut p, 10) == 0.0, "an app that does not play by itself must still stop on leave");
-        let (mut app, mut p, _) = build(true);
-        app.on_enter(); leave(&mut app);
-        assert!(blocks(&mut p, 100) > 0.2);
-        app.stop_sound(); // MIXER hold
-        blocks(&mut p, 100);
-        assert!(blocks(&mut p, 10) == 0.0 && app.running() == Some(false), "STOP must end a self-running app and its transport");
-    }
-}
-
 #[cfg(test)]
 mod stop_fade_tests {
     use super::*;
@@ -672,5 +610,67 @@ mod stop_fade_tests {
             trace.push((out[0], last));
         }
         assert!((last - 0.5).abs() < 1e-6, "the ramp back up ended at {last}, blocks (first, last): {trace:?}");
+    }
+}
+
+/// Leaving an app that plays by itself (a started sequencer, scape, generator or loop) does not stop it; leaving one
+/// that does not still fades out; what was held is let go either way.
+#[cfg(test)]
+mod self_running_leave_tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+    struct Gen { on: Arc<AtomicBool>, keys_down: Arc<AtomicUsize> }
+    struct GenDsp(Arc<AtomicBool>);
+    impl AudioProcessor for GenDsp { fn process(&mut self, out: &mut [f32], _: usize, _: f32) { out.fill(if self.0.load(Ordering::Relaxed) { 0.25 } else { 0.0 }); } }
+    impl App for Gen {
+        fn tick(&mut self, i: &Input) { self.keys_down.store(i.midi_keys.0.iter().filter(|v| **v > 0).count(), Ordering::Relaxed); }
+        fn draw(&mut self, _: &mut FrameBuffer) {}
+        fn running(&self) -> Option<bool> { Some(self.on.load(Ordering::Relaxed)) }
+        fn toggle_running(&mut self) { self.on.fetch_xor(true, Ordering::Relaxed); }
+        fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(GenDsp(self.on.clone()))) }
+    }
+    fn build(playing: bool) -> (LazyApp, Box<dyn AudioProcessor>, Arc<AtomicUsize>) {
+        let on = Arc::new(AtomicBool::new(playing)); let keys = Arc::new(AtomicUsize::new(0));
+        let make = { let (on, keys) = (on.clone(), keys.clone()); Rc::new(move || Box::new(Gen { on: on.clone(), keys_down: keys.clone() }) as Box<dyn App>) };
+        let mut app = LazyApp::new("gen".into(), make, Arc::new(AudioBus::new()));
+        let p = app.audio_processor().unwrap();
+        (app, p, keys)
+    }
+    fn blocks(p: &mut Box<dyn AudioProcessor>, n: usize) -> f32 {
+        let mut out = vec![0.0f32; 1024]; let mut peak = 0.0f32;
+        for _ in 0..n { out.fill(0.0); p.process(&mut out, 2, 48_000.0); peak = out.iter().fold(0.0, |m, s| m.max(s.abs())); }
+        peak
+    }
+    fn leave(app: &mut LazyApp) {
+        let mut held = Input::default(); held.midi_keys.0[60] = 100;
+        app.tick(&held);
+        app.on_exit();
+        std::thread::sleep(Duration::from_millis(80));
+        app.background_tick();
+    }
+    #[test]
+    fn a_started_generator_keeps_sounding_after_it_is_left_and_the_held_key_is_let_go() {
+        let (mut app, mut p, keys) = build(true);
+        app.on_enter(); blocks(&mut p, 4);
+        leave(&mut app);
+        assert_eq!(app.leave_blockers(), vec!["playing by itself"]);
+        for _ in 0..40 { app.background_tick(); }
+        assert!(blocks(&mut p, 200) > 0.2, "a running generator went quiet when it was left");
+        assert!(!app.is_stopped());
+        assert_eq!(keys.load(Ordering::Relaxed), 0, "the key held when the player left is still down");
+    }
+    #[test]
+    fn the_same_app_not_started_fades_out_when_left_and_stop_still_silences_a_started_one() {
+        let (mut app, mut p, _) = build(false);
+        app.on_enter(); app.tick(&Input::default());
+        leave(&mut app);
+        blocks(&mut p, 100);
+        assert!(app.is_stopped() && blocks(&mut p, 10) == 0.0, "an app that does not play by itself must still stop on leave");
+        let (mut app, mut p, _) = build(true);
+        app.on_enter(); leave(&mut app);
+        assert!(blocks(&mut p, 100) > 0.2);
+        app.stop_sound(); // MIXER hold
+        blocks(&mut p, 100);
+        assert!(blocks(&mut p, 10) == 0.0 && app.running() == Some(false), "STOP must end a self-running app and its transport");
     }
 }

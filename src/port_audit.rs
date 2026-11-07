@@ -65,9 +65,12 @@ struct Rig {
     blocks: usize,
     peak: f32,
     audio: Vec<f32>,
+    /// The Yarns firmware is one global: while its app is driven, no other test may change its Latch / Run / parts.
+    _yarns: Option<(std::sync::MutexGuard<'static, ()>, std::sync::MutexGuard<'static, ()>)>,
 }
 
 fn rig(m: &AppManifest) -> Option<Rig> {
+    let _yarns = (m.id == "yarns").then(|| (crate::instances::tests::TURN.lock().unwrap_or_else(|e| e.into_inner()), crate::apps::yarns::tests::TURN.lock().unwrap_or_else(|e| e.into_inner())));
     let modbus = Arc::new(ModBus::new());
     let ctx = test_context(Arc::clone(&modbus));
     let notes = ctx.get::<NoteBus>();
@@ -85,7 +88,7 @@ fn rig(m: &AppManifest) -> Option<Rig> {
     let srcs: Vec<(String, usize)> = m.mod_outputs.iter().filter_map(|n| modbus.source_index(n).map(|i| (n.clone(), i))).collect();
     let n = srcs.len();
     app.on_enter();
-    Some(Rig { app, proc, modbus, notes, key, slot, taps, srcs, seen_src: vec![0.0; n], view: Default::default(), pads: false, blocks: 0, peak: 0.0, audio: Vec::new() })
+    Some(Rig { app, proc, modbus, notes, key, slot, taps, srcs, seen_src: vec![0.0; n], view: Default::default(), pads: false, blocks: 0, peak: 0.0, audio: Vec::new(), _yarns })
 }
 
 impl Rig {

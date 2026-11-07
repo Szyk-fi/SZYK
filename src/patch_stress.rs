@@ -50,12 +50,16 @@ pub struct Rig {
     pub player: Arc<crate::player_bus::PlayerBus>,
     /// Declared last so it is dropped last: while any O&C firmware may be loaded, no other test runs one.
     _oc: Option<std::sync::MutexGuard<'static, ()>>,
+    /// A rig of every app drives their global state too (the Yarns firmware's Latch / Run): it takes the same turn as the
+    /// other all-app walks (`instances::tests::TURN`), so none of them sees a setting changed under it.
+    _all: Option<std::sync::MutexGuard<'static, ()>>,
 }
 
 impl Rig {
     /// A rig of the named app ids (plus CV Tools), or of every installed app except O&C (which
     /// runs real firmware, one per process: it has its own test below).
     pub fn new(only: Option<&[&str]>) -> Rig {
+        let all = only.is_none().then(|| crate::instances::tests::TURN.lock().unwrap_or_else(|e| e.into_inner()));
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
         let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| only.map_or(m.id != "oc", |o| o.contains(&m.id.as_str()) || m.id == "cv_tools")).collect();
         let oc = manifests.iter().any(|m| m.id == "oc").then(|| crate::apps::oc::tests::LOCK.lock().unwrap_or_else(|e| e.into_inner()));
@@ -66,7 +70,7 @@ impl Rig {
         let registry = Registry::new(ctx);
         let apps = registry.build(&manifests);
         let ports = pm::port_book(&manifests);
-        Rig { apps, roles: Roles::new(manifests), w, ports, player, _oc: oc }
+        Rig { apps, roles: Roles::new(manifests), w, ports, player, _oc: oc, _all: all }
     }
     pub fn names(&self) -> Vec<String> {
         self.apps.iter().map(|(n, _)| n.clone()).collect()
@@ -936,6 +940,8 @@ fn patching_o_and_c_over_and_over_is_safe_and_leaves_the_firmware_usable() {
 fn copies_added_cabled_deleted_and_swapped_between_patches_never_leak_or_break_the_audio() {
     use crate::instances::{next_name, tests::fx};
     use crate::patch::PBox;
+    // Copies are a process-wide set (`util::instance::live`): take the turn the instance tests take, or their before / after counts see these.
+    let _t = crate::instances::tests::TURN.lock().unwrap_or_else(|e| e.into_inner());
     let mut f = fx(&["plaits", "clouds", "rings", "braids", "pads", "marbles", "cv_tools", "mixer"]);
     f.patches[0].add("Pads");
     f.patches[0].add("Marbles");

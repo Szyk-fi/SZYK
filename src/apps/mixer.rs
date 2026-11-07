@@ -465,6 +465,8 @@ impl MixerApp {
             // Absolute: the cap was touched or dragged to `delta` / 1000 of its travel (src/touch_range.rs).
             5 => self.set_fader(want, delta),
             4 if channel >= 0 => self.jump = self.mixer_bus.names().get(channel as usize).cloned(),
+            ACTION_MONITOR if channel >= 0 => self.toggle_direct(channel as usize),
+            ACTION_HEAR if channel >= 0 => self.cycle_hear(channel as usize),
             _ => self.edit(want, delta),
         }
     }
@@ -483,8 +485,6 @@ impl App for MixerApp {
                         value: self.leaf_value(sel),
                     }
                 })
-            ACTION_MONITOR if channel >= 0 => self.toggle_direct(channel as usize),
-            ACTION_HEAR if channel >= 0 => self.cycle_hear(channel as usize),
                 .collect(),
         )
     }
@@ -506,6 +506,7 @@ impl App for MixerApp {
     }
 
     fn system_role(&self) -> Option<crate::app::SystemRole> { Some(crate::app::SystemRole::Mixer) }
+    fn hint(&self) -> String { "\u{2191}\u{2193} STRIP \u{B7} \u{25C0}\u{25B6} LEVEL \u{B7} L1 SOLO \u{B7} R1 FX ONLY / DIRECT / HEAR".into() }
     fn take_jump(&mut self) -> Option<String> { self.jump.take() }
 
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
@@ -524,7 +525,6 @@ impl App for MixerApp {
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
         self.grow();
         let master = self.master_volume.get().clamp(MIN_LEVEL, MAX_LEVEL);
-    fn hint(&self) -> String { "\u{2191}\u{2193} STRIP \u{B7} \u{25C0}\u{25B6} LEVEL \u{B7} L1 SOLO \u{B7} R1 FX ONLY / DIRECT / HEAR".into() }
         let channels = self.output_visual();
         let slots = self.live_slots();
         let selected = match self.visible_rows().get(self.list.selected) {
@@ -543,6 +543,8 @@ impl App for MixerApp {
             channels,
             muted: slots.iter().map(|&i| self.muted.get(i).copied().unwrap_or(false)).collect(),
             solo: slots.iter().map(|&i| self.solo == Some(i)).collect(),
+            monitor: slots.iter().map(|&i| match self.consumed(i) { Some(false) => "FX ONLY", Some(true) => "DIRECT", None => "" }.to_string()).collect(),
+            hear: slots.iter().map(|&i| match self.source_of(i) { Some((_, g)) if g.reading_source() => g.hear().label().to_string(), _ => String::new() }).collect(),
             selected,
         })
     }
@@ -561,9 +563,12 @@ impl App for MixerApp {
             match current {
                 Some(Row::Group(g)) => self.expanded[g] = true, // menus scroll, they don't collapse
                 Some(Row::Leaf(Selection::ChannelLevel(i))) => self.toggle_mute(i),
-            monitor: slots.iter().map(|&i| match self.consumed(i) { Some(false) => "FX ONLY", Some(true) => "DIRECT", None => "" }.to_string()).collect(),
-            hear: slots.iter().map(|&i| match self.source_of(i) { Some((_, g)) if g.reading_source() => g.hear().label().to_string(), _ => String::new() }).collect(),
                 _ => {}
+            }
+        }
+        if input.shoulder_press[1] {
+            if let Some(Row::Leaf(Selection::ChannelLevel(i))) = current {
+                self.monitor_shortcut(i);
             }
         }
         if input.shoulder_press[0] {
@@ -584,11 +589,6 @@ impl App for MixerApp {
             .into_styled(PrimitiveStyle::with_fill(MIXER_BG))
             .draw(fb)
             .ok();
-        if input.shoulder_press[1] {
-            if let Some(Row::Leaf(Selection::ChannelLevel(i))) = current {
-                self.monitor_shortcut(i);
-            }
-        }
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, MIXER_TITLE);
         Text::new("Mixer", Point::new(16, 30), title).draw(fb).ok();
@@ -697,6 +697,7 @@ impl App for MixerApp {
 
         let hint = match rows.get(self.list.selected) {
             Some(Row::Group(_)) => "up/down: browse   SELECT: expand/collapse".to_string(),
+            Some(Row::Leaf(Selection::ChannelLevel(_))) => "knob2: level   knob1 press: mute   L1: solo   R1: DIRECT / FX ONLY (processors: HEAR)".to_string(),
             Some(Row::Leaf(sel)) => format!("knob2: change {}   press knob2: reset to 100%", self.leaf_name(*sel)),
             None => String::new(),
         };
@@ -715,7 +716,6 @@ mod tests {
     /// the fader panel's width -- the same class of bug the input
     /// mixers (Clouds/Singularity/Prism) had.
     #[test]
-            Some(Row::Leaf(Selection::ChannelLevel(_))) => "knob2: level   knob1 press: mute   L1: solo   R1: DIRECT / FX ONLY (processors: HEAR)".to_string(),
     fn every_registered_channel_is_reachable_past_the_old_visible_cap() {
         let master_volume = Arc::new(AtomicF32::new(1.0));
         let nav_speed = Arc::new(AtomicF32::new(6.0));
@@ -794,6 +794,7 @@ mod mute_solo_tests {
         app.toggle_solo(1);
         assert!(bus.level(0).unwrap().get() > 0.0 && bus.level(2).unwrap().get() > 0.0);
     }
+
     #[test]
     fn a_board_touch_sets_a_fader_where_the_finger_is_over_its_whole_travel() {
         let (mut app, bus) = app();
@@ -806,7 +807,6 @@ mod mute_solo_tests {
         app.tick(&Input { board_touch: Some((-1, 1000, 5)), ..Default::default() });
         assert_eq!(app.master_volume.get(), MAX_LEVEL, "the master too");
     }
-
 
     #[test]
     fn a_board_touch_drags_a_fader_and_taps_mute() {

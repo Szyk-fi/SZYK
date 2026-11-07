@@ -925,10 +925,10 @@ slint::slint! {
         in-out property <[bool]> mixer-muted: [];
         in-out property <[bool]> mixer-solo: [];
         in-out property <[bool]> mixer-armed: [];
-        in-out property <bool> mixer-studio-recording: false;
-        in-out property <int> mixer-selected: -1;
         in-out property <[string]> mixer-monitor: [];
         in-out property <[string]> mixer-hear: [];
+        in-out property <bool> mixer-studio-recording: false;
+        in-out property <int> mixer-selected: -1;
         in-out property <string> mixer-master-db: "";
         callback mixer-touched(int, int, int);
 
@@ -7946,6 +7946,8 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     set_model!(ui, get_mixer_muted, set_mixer_muted, m.muted);
                     set_model!(ui, get_mixer_solo, set_mixer_solo, m.solo);
                     set_model!(ui, get_mixer_armed, set_mixer_armed, m.armed);
+                    set_model!(ui, get_mixer_monitor, set_mixer_monitor, m.monitor.iter().map(|t| slint::SharedString::from(t.as_str())).collect::<Vec<_>>());
+                    set_model!(ui, get_mixer_hear, set_mixer_hear, m.hear.iter().map(|t| slint::SharedString::from(t.as_str())).collect::<Vec<_>>());
                     ui.set_mixer_studio_recording(m.studio_recording);
                     ui.set_mixer_selected(m.selected);
                 }
@@ -7980,8 +7982,6 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_theme_editing_bg(t.editing_background);
                     ui.set_theme_hex(if t.editing_background {
                         format!("#{:02X}{:02X}{:02X}", t.background_rgb.0, t.background_rgb.1, t.background_rgb.2)
-                    set_model!(ui, get_mixer_monitor, set_mixer_monitor, m.monitor.iter().map(|t| slint::SharedString::from(t.as_str())).collect::<Vec<_>>());
-                    set_model!(ui, get_mixer_hear, set_mixer_hear, m.hear.iter().map(|t| slint::SharedString::from(t.as_str())).collect::<Vec<_>>());
                     } else {
                         format!("#{:02X}{:02X}{:02X}", t.accent_rgb.0, t.accent_rgb.1, t.accent_rgb.2)
                     }.into());
@@ -9471,6 +9471,14 @@ fn main() {
                     }
                 }
             }
+            if !matches!(parameter_touch, Some((t, _)) if t == idx) && pick_rest.0 == idx && pick_rest.2 != 0 {
+                if pick_rest.3 == 0 { pick_rest = (usize::MAX, 0, 0, 0); } else {
+                    pick_rest.3 -= 1;
+                    input.navigation_steps += pick_rest.1 - app.slint_selected() as i32;
+                    input.knob2 += pick_rest.2.signum();
+                    pick_rest.2 -= pick_rest.2.signum();
+                }
+            }
             // The hardware encoder click twice in the menu = the same double tap as on the screen: the selected row
             // goes back to its default (the play view already has knob 2 press = reset the pair).
             let encoder_reset = if input.knob1_press && !ui.get_pc_active() && encoder_tap.borrow_mut().tap(0x454E_0000 | idx as u64, 0.0, 0.0, std::time::Instant::now()) { Some(app.slint_selected()) } else { None };
@@ -9481,14 +9489,6 @@ fn main() {
             if let Some(row) = encoder_reset { app.reset_row(row); }
             if play_idx == Some(idx) { push2_ui.performance_overlay(Some(app.grid_led_overlay())); }
             push2_ui.present(&app_name, Some(app.as_mut()));
-            if !matches!(parameter_touch, Some((t, _)) if t == idx) && pick_rest.0 == idx && pick_rest.2 != 0 {
-                if pick_rest.3 == 0 { pick_rest = (usize::MAX, 0, 0, 0); } else {
-                    pick_rest.3 -= 1;
-                    input.navigation_steps += pick_rest.1 - app.slint_selected() as i32;
-                    input.knob2 += pick_rest.2.signum();
-                    pick_rest.2 -= pick_rest.2.signum();
-                }
-            }
 
             apply_scale_visual(&ui, app.slint_scale_info());
             let (rows, selected_in_window, more_above, more_below, m_top, m_total) = menu_window(app.as_mut(), wide_menu, visible_rows);

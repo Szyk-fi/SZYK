@@ -167,3 +167,12 @@ Known limits: an instrument's *own* musical level (a velocity, an ADSR, a Level 
 the tap by design; only the Mixer strip, mute, solo, dry send and STOP are outside it. After a processor lets go of
 its source the direct sound returns after `CONSUMED_HOLD_S`. STOP on a processor makes it stop reading, so its
 source's direct sound returns after the same quarter second; use PANIC (or STOP on both) to silence everything.
+
+## 7. Do the new defaults change a saved patch? (checked 2026-11-07)
+
+Question: the Source-row default (a processor's source leaves the Mixer, FX ONLY) is new; before it only a Patch cable did that. Does any patch lose sound?
+
+* **The five bundled patches** (`assets/factory_patches`: Garden, Acid Line, Beat Factory, Drift Cathedral, Orch Shredder) and every patch under `saves/patches` (15 files) were read. None stores a Source, Carrier or Modulator row, a MONITOR / HEAR choice or an open dry send: a patch is boxes, cables and the copies' parameters. So no processor in a patch reads its input through a Source row, and the new default has nothing to act on.
+* **Cabled sources behave exactly as before.** A cable closes the source's dry send (`SourceGate::feeds() > 0`, docs/PATCH_MANUAL.md section 5) and the processor plays the source; commit 5a8bca2 only added the same closing for rows and made `feeds() > 0` open the same gate it always did. Every cabled source in the five bundled patches is FX ONLY by that old rule (for example Garden: Plaits 2 into Clouds 2; Acid Line: Warps into Clouds; Drift Cathedral: Braids into Warps; Orch Shredder: Slicer into Warps), and its sound reaches the master through the effect. Nothing needed DIRECT or HEAR Both, so no patch data or generator change was made.
+* **Test:** `factory_patches::the_source_muting_default_leaves_every_bundled_patch_sounding_as_designed` opens all five patches, renders 120 blocks, and asserts for every audio cable that the source is counted as a feed, is FX ONLY as before (dry send closed, no HEAR = Dry), and that the effect it ends in is not itself silenced; it also asserts that no bundled patch stores a Source / Carrier / Modulator row. The older `a_few_seconds_of_every_bundled_patch_is_finite_and_the_report_says_what_sounds` asserts the master has energy for each patch (Orch Shredder is silent by design until a clip is loaded in Slicer; unchanged).
+* **A patch you make yourself** that sets a Source row on an app which is also in the patch is a user choice, saved by name in `saves/sound.json` (DIRECT / HEAR), not in the patch.

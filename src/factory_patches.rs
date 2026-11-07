@@ -520,6 +520,56 @@ fn a_few_seconds_of_every_bundled_patch_is_finite_and_the_report_says_what_sound
     }
 }
 
+/// docs/AUDIO_PATHS.md section 7: the source-muting default (a processor's Source row closes the source's direct Mixer
+/// output) does not touch a bundled patch. Patches carry only cables; a cabled source is governed by the patch's own dry
+/// send (`mixer_cut`) exactly as before, so it is audible when the patch lets it be and silent when the patch cut it, and
+/// no bundled patch stores a Source / Carrier / Modulator row that could close a path unseen.
+#[test]
+fn the_source_muting_default_leaves_every_bundled_patch_sounding_as_designed() {
+    let _t = lock();
+    let mut f = fx(&[]);
+    let ps = bundled();
+    for p in &ps {
+        for b in &p.boxes {
+            for prm in &b.params {
+                let l = prm.label.to_lowercase();
+                assert!(!(l.contains("source") || l.contains("carrier") || l.contains("modulator")) || prm.value.eq_ignore_ascii_case("none") || prm.value.eq_ignore_ascii_case("off"),
+                    "{}: {} stores the processor input row {:?} = {:?}; it would now close that source's direct output", p.name, b.app, prm.label, prm.value);
+            }
+        }
+    }
+    open_all(&mut f, ps);
+    for i in 0..f.patches.len() {
+        let rep = f.sync(i);
+        assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+        let boxes: Vec<String> = f.patches[i].boxes.iter().map(|b| b.app.clone()).collect();
+        for n in &boxes {
+            let ai = f.index(n);
+            f.apps[ai].1.on_enter();
+            f.apps[ai].1.on_exit();
+        }
+        for _ in 0..120 {
+            for n in &boxes {
+                let ai = f.index(n);
+                f.apps[ai].1.tick(&Input::default());
+            }
+            f.render(1);
+        }
+        let p = &f.patches[i];
+        for l in &p.links {
+            let Link::Audio { from, to, .. } = l else { continue };
+            let g = crate::rig::source_gate(&f.w.audio, from).unwrap_or_else(|| panic!("{}: {from} has no bus source", p.name));
+            // The cable closes the source's dry send (docs/PATCH_MANUAL.md section 5), long before the Source-row rule: the
+            // source is heard through the effect only, and no bundled patch opens the send. So its sound is the effect's.
+            assert!(g.feeds() > 0, "{}: the cable {from} > {to} is not counted as a feed", p.name);
+            assert!(!g.direct_audible() && g.dry() == 0.0, "{}: {from} (cabled into {to}) is in the Mixer beside the effect, which the patch never asked for", p.name);
+            assert!(!g.output_silenced(), "{}: {from} is silenced by a HEAR = Dry it never chose", p.name);
+            let sink = crate::rig::source_gate(&f.w.audio, to);
+            assert!(sink.is_none_or(|s| !s.output_silenced()), "{}: {to}, the effect the cable ends in, is itself out of the Mixer", p.name);
+        }
+    }
+}
+
 /// "Warps 2" is the copy of "Warps": the app it was made from.
 fn base_name(n: &str) -> String {
     match n.rsplit_once(' ') {

@@ -7,6 +7,29 @@ use slint::{PhysicalSize, Rgb8Pixel, SharedPixelBuffer};
 #[path = "knob_range.rs"]
 mod knob_range;
 
+/// A render run never writes to the repository's `sd/` card (the Projects app's NEW, Studio's autosave and the like create
+/// "Untitled N" projects): unless `PORTAMAX_SD_DIR` is set, the run gets a scratch card in the system temp folder, a copy of
+/// the real `projects/` and `amp/` (so the lists look the same) with `samples` linked.
+fn render_sd_card() {
+    if std::env::var_os("PORTAMAX_SD_DIR").is_some() { return; }
+    fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
+        let _ = std::fs::create_dir_all(to);
+        let Ok(rd) = std::fs::read_dir(from) else { return };
+        for e in rd.flatten() {
+            let (src, dst) = (e.path(), to.join(e.file_name()));
+            if src.is_dir() { copy_tree(&src, &dst); } else { let _ = std::fs::copy(&src, &dst); }
+        }
+    }
+    let real = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sd");
+    let scratch = std::env::temp_dir().join("portamax-render-sd");
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).unwrap();
+    for d in ["projects", "amp"] { copy_tree(&real.join(d), &scratch.join(d)); }
+    #[cfg(unix)]
+    let _ = std::os::unix::fs::symlink(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("samples"), scratch.join("samples"));
+    std::env::set_var("PORTAMAX_SD_DIR", &scratch);
+}
+
 pub fn render(directory: &str) {
     // The audit drives the real map, which saves patches: keep them out of the real saves.
     let scratch = std::env::temp_dir().join(format!("portamax-render-saves-{}", std::process::id()));
@@ -23,6 +46,7 @@ pub fn render(directory: &str) {
     ui.set_preview_render(true);
     ui.show().unwrap();
     std::fs::create_dir_all(directory).unwrap();
+    render_sd_card();
     if std::env::var("PORTAMAX_ONLY_LAUNCHER_ICONS").is_ok() { verify_launcher_icons(&ui, &window, directory); verify_launcher_find_and_tour(&ui, &window, directory); return; }
     if std::env::var("PORTAMAX_ONLY_COPIES").is_ok() { verify_map_copies(&ui, &window, directory); return; }
     if std::env::var("PORTAMAX_ONLY_ROW_SHAPES").is_ok() { verify_row_shapes(&ui, &window, directory); verify_gap_app_shapes(&ui, &window, directory); return; }
@@ -97,9 +121,6 @@ pub fn render(directory: &str) {
         let mut samples = [0.0; 1024];
         let startup_blocks = if scene_fx { 120 } else if manifest.id == "oc" { 200 } else { 8 };
         for _ in 0..startup_blocks {
-            if let Some(p) = processor.as_mut() { p.process(&mut samples, 2, 48000.); }
-            assert!(samples.iter().all(|x| x.is_finite()), "{}: non-finite startup audio", manifest.id);
-        }
             // The scene's other apps: Plaits holds a note, every app's audio runs, so the gates see the real reads.
             for (a, p) in scene_apps.iter_mut() {
                 let mut keys = Input::default();
@@ -107,6 +128,9 @@ pub fn render(directory: &str) {
                 a.tick(&keys); a.background_tick();
                 if let Some(p) = p.as_mut() { let mut scratch = [0.0; 1024]; p.process(&mut scratch, 2, 48000.); }
             }
+            if let Some(p) = processor.as_mut() { p.process(&mut samples, 2, 48000.); }
+            assert!(samples.iter().all(|x| x.is_finite()), "{}: non-finite startup audio", manifest.id);
+        }
         app.tick(&Input::default());
         if manifest.id == "retro" && std::env::var("PORTAMAX_RENDER_ROM").is_ok() {
             // PORTAMAX_RENDER_CARD=<n>: a Neo Geo memory card n (1 to 4) is put in before the game runs (the menu's Memory Card row).
