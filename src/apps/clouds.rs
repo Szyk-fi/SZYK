@@ -51,6 +51,10 @@ use std::sync::{Arc, Mutex};
 /// exactly today's count, so the next few apps someone adds don't
 /// quietly hit the same ceiling again.
 const MAX_INPUTS: usize = 128;
+/// Where Density starts and resets to. The firmware (granular_processor.cc) has a dead zone from 0.47 to 0.53 where
+/// the grain overlap is zero: no grain is ever seeded, so a fresh Clouds fed audio made no sound at all. 0.35 sits
+/// below it, on the steady (deterministic) side, with a quarter overlap.
+const DEFAULT_DENSITY: f32 = 0.35;
 /// Stock Clouds' four playback modes.
 const PLAYBACK_MODE_NAMES: [&str; 4] = ["Granular", "Stretch", "Looping Delay", "Spectral"];
 /// Clouds Parasite (Matthias Puech) keeps those four and adds Oliverb and Resonestor.
@@ -182,7 +186,7 @@ impl Params {
             position: AtomicF32::new(0.5),
             size: AtomicF32::new(0.5),
             pitch: AtomicF32::new(0.0),
-            density: AtomicF32::new(0.5),
+            density: AtomicF32::new(DEFAULT_DENSITY),
             texture: AtomicF32::new(0.5),
             dry_wet: AtomicF32::new(1.0),
             stereo_spread: AtomicF32::new(0.0),
@@ -474,7 +478,7 @@ impl CloudsApp {
             Selection::Position => self.params.position.set(0.5),
             Selection::Size => self.params.size.set(0.5),
             Selection::Pitch => self.params.pitch.set(0.0),
-            Selection::Density => self.params.density.set(0.5),
+            Selection::Density => self.params.density.set(DEFAULT_DENSITY),
             Selection::Texture => self.params.texture.set(0.5),
             Selection::DryWet => self.params.dry_wet.set(1.0),
             Selection::Spread => self.params.stereo_spread.set(0.0),
@@ -1199,6 +1203,30 @@ mod tests {
         app.tick(&Input { grid: std::array::from_fn(|i| i == trigger), ..Default::default() });
         app.tick(&Input { knob2_press: true, ..Default::default() });
         assert!(app.params.trigger.load(Ordering::Relaxed), "knob 2's press on the grabbed Trigger pad fires it, as in the menu");
+    }
+
+    /// A fresh Clouds, fed audio and left at its defaults, must make sound: the default Density used to sit in the
+    /// firmware's zero-overlap dead zone.
+    #[test]
+    fn a_fresh_clouds_fed_audio_makes_sound_at_its_defaults() {
+        assert!(!(0.47..=0.53).contains(&DEFAULT_DENSITY), "the default Density is in the dead zone");
+        let bus = Arc::new(AudioBus::new());
+        let src = bus.register("Src");
+        let mut app = CloudsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(6.0)), Arc::new(ModBus::new()), Arc::clone(&bus), Arc::new(MixerBus::new()));
+        assert_eq!(app.params.density.get(), DEFAULT_DENSITY);
+        app.select_input(Some(0));
+        app.params.dry_wet.set(1.0); // wet only: nothing of the dry input can leak into the result
+        let mut p = app.audio_processor().unwrap();
+        let mut buf = vec![0.0f32; 1024];
+        let mut peak = 0.0f32;
+        for b in 0..400 {
+            *src.lock().unwrap() = (0..512).map(|n| ((n + b * 512) as f32 * 0.09).sin() * 0.4).collect();
+            p.process(&mut buf, 2, 48_000.0);
+            if b > 200 { peak = buf.iter().fold(peak, |m, s| m.max(s.abs())); }
+        }
+        assert!(peak > 0.01, "Clouds is silent at its defaults ({peak})");
+        app.reset(Selection::Density);
+        assert_eq!(app.params.density.get(), DEFAULT_DENSITY);
     }
 }
 

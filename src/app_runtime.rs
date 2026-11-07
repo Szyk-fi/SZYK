@@ -195,6 +195,11 @@ impl LazyApp {
             || self.last_input.is_some_and(|t| t.elapsed() < Duration::from_secs(5))) };
         if self.enabled.swap(needed, Ordering::AcqRel) && !needed {
             for index in self.outputs.clone() { if let Some(buffer) = self.bus.peek(index) { buffer.lock().unwrap().fill(0.0); } }
+        // Left and put to sleep by stop-on-leave, but now something patched in wants it: an effect started reading its
+        // audio, another app sends it notes, a modulation route reads or writes it. Only the player's own STOP / PANIC
+        // keeps it down (`hard_stopped`); a leave must never leave a patch silent.
+        let patch_wants = self.bus.requested(&self.id) || self.modbus.as_ref().is_some_and(|m| m.requested(&self.id) || m.source_requested(&self.id)) || self.notes.as_ref().is_some_and(|n| n.requested(&self.id));
+        if patch_wants && self.latched && !self.hard_stopped { self.unlatch(); }
         }
     }
 }
@@ -291,6 +296,8 @@ impl App for LazyApp {
     fn cv_lane_for(&self, target: usize) -> Option<(usize, crate::app::CvLaneSpec)> { self.instance.as_ref().and_then(|a| a.cv_lane_for(target)) }
     fn clear_cv_lane(&mut self, lane: usize) -> bool { self.instance.as_mut().is_some_and(|a| a.clear_cv_lane(lane)) }
     fn cv_lanes_for(&self, target: usize) -> Vec<(usize, crate::app::CvLaneSpec)> { self.instance.as_ref().map(|a| a.cv_lanes_for(target)).unwrap_or_default() }
+        // A new cable into a stopped effect is the player patching it: it sounds (a leave or STOP before must not outlive it).
+        if ok && source.is_some() { self.unlatch(); self.wake(); }
     fn free_cv_lane(&self) -> Option<usize> { self.instance.as_ref().and_then(|a| a.free_cv_lane()) }
     fn on_exit(&mut self) {
         if let Some(app) = self.instance.as_mut() { if self.performance_active { app.on_performance_blur(); } else { app.on_exit(); } }

@@ -357,8 +357,8 @@
         },
         {
           "label": "Density",
-          "value": "0.50",
-          "norm": 0.5
+          "value": "0.35",
+          "norm": 0.35
         },
         {
           "label": "Texture",

@@ -30,6 +30,7 @@ struct Harness {
     procs: Vec<Box<dyn AudioProcessor>>,
     sound: Arc<SoundCtl>,
     bus: Arc<AudioBus>,
+    notes: Arc<crate::note_bus::NoteBus>,
     buf: Vec<f32>,
 }
 
@@ -41,11 +42,12 @@ impl Harness {
         let ctx = test_context(Arc::clone(&modbus));
         let bus = ctx.get::<AudioBus>();
         let _ = ctx.get::<MixerBus>();
+        let notes = ctx.get::<crate::note_bus::NoteBus>();
         let registry = Rc::new(Registry::new(ctx));
         let mut apps = registry.build(&manifests);
         assert!(apps.len() > 60, "the registry built {} apps", apps.len());
         let procs = apps.iter_mut().map(|(n, a)| a.audio_processor().unwrap_or_else(|| panic!("{n}: no processor"))).collect();
-        Self { apps, procs, sound: bus.sound(), bus, buf: vec![0.0; FRAMES * 2] }
+        Self { apps, procs, sound: bus.sound(), bus, notes, buf: vec![0.0; FRAMES * 2] }
     }
     fn index(&self, id_or_name: &str) -> usize {
         self.apps.iter().position(|(n, _)| n.eq_ignore_ascii_case(id_or_name)).unwrap_or_else(|| panic!("no app {id_or_name}"))
@@ -85,6 +87,31 @@ impl Harness {
         }
         loud.sort(); loud.dedup();
         (peak, loud)
+    }
+    /// Renders `n` blocks of the whole device. `feed` is an app that gets `input` every 8th block (it is on screen).
+    /// Returns the peak of each app in `watch` over the last `tail` blocks.
+    fn run_watch(&mut self, n: usize, tail: usize, feed: Option<(usize, Input)>, watch: &[usize]) -> Vec<f32> {
+        let mut peaks = vec![0.0f32; watch.len()];
+        for b in 0..n {
+            if let (Some((i, inp)), 0) = (feed.as_ref(), b % 8) { self.apps[*i].1.tick(inp); }
+            for (_, a) in self.apps.iter_mut() { a.background_tick(); }
+            for (j, p) in self.procs.iter_mut().enumerate() {
+                self.buf.fill(0.0);
+                p.process(&mut self.buf, 2, 48_000.0);
+                if b + tail >= n {
+                    if let Some(w) = watch.iter().position(|x| *x == j) {
+                        peaks[w] = self.buf.iter().fold(peaks[w], |m, s| m.max(s.abs()));
+                    }
+                }
+            }
+        }
+        peaks
+    }
+    /// A note another app plays on instrument `name` (the note bus, as a sequencer or the Arp does).
+    fn bus_note(&self, name: &str, note: u8, on: bool) {
+        let idx = self.notes.instrument_index(name).unwrap_or_else(|| panic!("{name} takes no notes from the bus"));
+        let inbox = self.notes.inbox(idx).expect("inbox");
+        if on { inbox.note_on(note, 100) } else { inbox.note_off(note) }
     }
     /// Opens app `i` and plays it: a note held through the keyboard and the pads, then lets the sound build.
     fn play(&mut self, i: usize) -> f32 {
@@ -286,5 +313,122 @@ fn print_the_audit_table() {
         std::thread::sleep(std::time::Duration::from_millis(80));
         h.run(i, 30, 1, None);
         eprintln!("ROW|{name}|{before:.3}|{old:.3}|{new:.3}|{idle:.3}|{tr}|{running:?}|{bg}|{blockers}|{after_stop:.3}");
+    }
+}
+
+/// Clouds and Beads must hear another app's output, end to end through the real runtime wrappers and the bus:
+/// the source on screen and played, the effect off screen with a cable (the Patch map's `set_audio_input`).
+#[test]
+fn clouds_and_beads_make_sound_from_another_apps_output() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    for fx_name in ["Clouds", "Beads"] {
+        let mut h = Harness::new();
+        let (src, fx) = (h.index("Plaits"), h.index(fx_name));
+        let bus_index = crate::rig::audio_index(&h.bus, "Plaits").expect("Plaits publishes on the bus");
+        assert!(h.apps[fx].1.set_audio_input(0, Some(bus_index)), "{fx_name} takes an audio input");
+        h.apps[src].1.on_enter();
+        let peaks = h.run_watch(400, 100, Some((src, held(60))), &[src, fx]);
+        assert!(peaks[0] > 0.001, "the source itself is silent ({})", peaks[0]);
+        assert!(peaks[1] > 0.0005, "{fx_name} makes no sound from Plaits' output ({})", peaks[1]);
+    }
+}
+
+/// The source was left (stopped by stop-on-leave) before any cable existed. Patching an effect to it, or the effect
+/// reading it, must wake it: a leave must never leave a patch silent. STOP / PANIC remain the player's hard stops.
+#[test]
+fn a_source_that_was_stopped_by_leaving_wakes_when_an_effect_is_patched_to_it() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    for fx_name in ["Clouds", "Beads"] {
+        let mut h = Harness::new();
+        let (src, fx) = (h.index("Plaits"), h.index(fx_name));
+        h.play(src);
+        h.apps[src].1.tick(&Input::default());
+        h.apps[src].1.on_exit();
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        h.run(src, 60, 1, None);
+        assert!(h.apps[src].1.is_stopped(), "Plaits was not stopped by leaving it");
+        let bus_index = crate::rig::audio_index(&h.bus, "Plaits").unwrap();
+        assert!(h.apps[fx].1.set_audio_input(0, Some(bus_index)));
+        h.run(src, 40, 1, None);
+        assert!(!h.apps[src].1.is_stopped(), "Plaits stayed stopped although {fx_name} reads it");
+        h.bus_note("Plaits", 60, true); // a sequencer plays it
+        let peaks = h.run_watch(400, 100, None, &[src, fx]);
+        assert!(peaks[0] > 0.001, "Plaits does not sound for the note ({})", peaks[0]);
+        assert!(peaks[1] > 0.0005, "{fx_name} hears nothing from the woken Plaits ({})", peaks[1]);
+    }
+}
+
+/// An effect that was left (and stopped) and is then patched in the Patch map sounds without being opened.
+#[test]
+fn an_effect_stopped_by_leaving_sounds_again_when_a_cable_is_patched_in() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    for fx_name in ["Clouds", "Beads"] {
+        let mut h = Harness::new();
+        let (src, fx) = (h.index("Plaits"), h.index(fx_name));
+        h.apps[fx].1.on_enter();
+        h.apps[fx].1.tick(&Input::default());
+        h.apps[fx].1.on_exit();
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        h.run(fx, 60, 1, None);
+        assert!(h.apps[fx].1.is_stopped(), "{fx_name} was not stopped by leaving it");
+        let bus_index = crate::rig::audio_index(&h.bus, "Plaits").unwrap();
+        assert!(h.apps[fx].1.set_audio_input(0, Some(bus_index)));
+        h.apps[src].1.on_enter();
+        let peaks = h.run_watch(400, 100, Some((src, held(60))), &[fx]);
+        assert!(!h.apps[fx].1.is_stopped(), "{fx_name} stayed stopped after a cable was patched in");
+        assert!(peaks[0] > 0.0005, "{fx_name} is silent after the cable ({})", peaks[0]);
+    }
+}
+
+/// Constellation is played by notes from another app (a sequencer, the Arp). Being left must not make it deaf to them,
+/// and re-entering it must un-mute it.
+#[test]
+fn constellation_keeps_playing_notes_from_another_app_after_it_is_left() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = Harness::new();
+    let c = h.index("Constellation");
+    let before = h.play(c);
+    assert!(before > 0.001, "Constellation does not sound in the harness ({before})");
+    h.apps[c].1.tick(&Input::default());
+    h.apps[c].1.on_exit();
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    h.run(c, 100, 1, None);
+    assert!(h.apps[c].1.is_stopped(), "Constellation was not stopped by leaving it ({:?})", h.apps[c].1.leave_blockers());
+    // A sequencer now plays it.
+    h.bus_note("Constellation", 60, true);
+    let peak = h.run_watch(300, 100, None, &[c])[0];
+    assert!(peak > 0.001, "notes from another app are silent after the app was left ({peak})");
+    assert!(!h.apps[c].1.is_stopped(), "the app stayed in its stopped state while notes arrive");
+    h.bus_note("Constellation", 60, false);
+    // Coming back un-mutes it, whatever state it was left in.
+    h.run(c, 100, 1, None);
+    h.apps[c].1.on_exit();
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    h.run(c, 100, 1, None);
+    h.apps[c].1.on_enter();
+    let (back, _) = h.run(c, 200, 40, Some(held(64)));
+    assert!(back > 0.001, "Constellation is still muted after coming back ({back})");
+    assert!(!h.apps[c].1.is_stopped());
+}
+
+/// The two settings behave as labelled for Constellation: Keep Playing In Background keeps it sounding after a
+/// leave, Stop Sound On Leave off keeps everything sounding, and the default stops it.
+#[test]
+fn constellation_follows_the_stop_sound_settings() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    for mode in ["default", "pinned", "off"] {
+        let mut h = Harness::new();
+        let c = h.index("Constellation");
+        match mode { "pinned" => h.sound.set_pinned("constellation", true), "off" => h.sound.set_stop_on_leave(false), _ => {} }
+        h.apps[c].1.on_enter();
+        h.apps[c].1.tick(&held(60));
+        h.apps[c].1.on_exit(); // key still down in the app when the player leaves
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        h.bus_note("Constellation", 60, true); // keeps it sounding off screen, as a sequencer or the keyboard would
+        let hold = h.run_watch(200, 40, None, &[c])[0];
+        h.bus_note("Constellation", 60, false);
+        h.run(c, 120, 1, None);
+        if mode != "default" { assert!(!h.apps[c].1.is_stopped(), "{mode}: the app was stopped by leaving it"); }
+        assert!(hold > 0.001, "{mode}: notes from another app are silent ({hold})");
     }
 }
