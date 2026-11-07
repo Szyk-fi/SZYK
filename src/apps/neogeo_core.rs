@@ -439,6 +439,8 @@ pub struct NeoGeoBus {
     /// 0xFF. Set by `set_p1_input`, called from `retro.rs`'s
     /// `apply_pad_input`.
     p1_input: u8,
+    /// REG_P2CNT ($340000), the same layout as `p1_input`, set by `set_p2_input`.
+    p2_input: u8,
     /// REG_STATUS_B ($380000) live value: bit0=Start P1, bit1=Select
     /// (coin) P1, bit2=Start P2, bit3=Select P2, all active-low, per
     /// <https://wiki.neogeodev.org/index.php?title=Memory_mapped_registers>.
@@ -464,6 +466,8 @@ pub struct NeoGeoBus {
     /// games their high scores in. Writes only land while it is unlocked (`REG_SRAMUNLOCK`); the BIOS's own
     /// start-up test fails without it. Not written to disk yet.
     backup_ram: Vec<u8>,
+    /// The backup RAM has been written since it was last saved to a file (`NeoGeoMachine::take_backup_if_dirty`).
+    backup_dirty: bool,
     backup_unlocked: bool,
     /// 68000 cycles run so far this frame (the raster position `REG_LSPCMODE` reports).
     frame_cycles: u32,
@@ -518,8 +522,10 @@ impl NeoGeoBus {
             p1_input: 0xFF,
             status_b: 0xFF,
             coin: false,
+            p2_input: 0xFF,
             vectors_bios: !bios_rom.is_empty(),
             backup_ram: vec![0; 0x10000],
+            backup_dirty: false,
             backup_unlocked: false,
             bios_rom,
             frame_cycles: 0,
@@ -555,6 +561,23 @@ impl NeoGeoBus {
         }
         self.status_b = status_b;
         self.coin = select;
+    }
+
+    /// Player two: the eight buttons (Up/Down/Left/Right/A/B/C/D) of REG_P2CNT ($340000) and Start P2 (bit 2 of
+    /// REG_STATUS_B). Active-low like player one.
+    pub fn set_p2_input(&mut self, buttons: [bool; 8], start: bool) {
+        let mut p2 = 0xFFu8;
+        for (bit, pressed) in buttons.into_iter().enumerate() {
+            if pressed {
+                p2 &= !(1 << bit);
+            }
+        }
+        self.p2_input = p2;
+        if start {
+            self.status_b &= !0b0000_0100;
+        } else {
+            self.status_b |= 0b0000_0100;
+        }
     }
 
     /// The 4096 colours of the current palette bank as RGB (index = palette * 16 + colour).
@@ -663,8 +686,9 @@ impl NeoGeoBus {
     ///
     /// A sticky sprite takes its Y and height from the sprite before it and its X from the end of that one, so a
     /// chain of 16-pixel columns is one big object. Sprites are drawn in order, the highest number on top.
-    /// Approximated: the horizontal shrink drops columns evenly (the hardware has a fixed table), and without
-    /// `000-lo.lo` the vertical shrink is linear; the 96-sprites-per-line limit is not modelled.
+    /// Approximated: the horizontal shrink drops columns evenly (the hardware has a fixed table that is not
+    /// reproduced here), and without `000-lo.lo` the vertical shrink is linear. At most 96 sprites are drawn on a
+    /// line (`SPRITES_PER_LINE`).
     pub fn render_sprites_onto(&self, rgba: &mut [u8], width: usize, height: usize) {
         self.draw_sprites(rgba, width, height, &self.palette_table());
     }
@@ -672,6 +696,9 @@ impl NeoGeoBus {
     fn draw_sprites(&self, rgba: &mut [u8], width: usize, height: usize, pal: &[[u8; 3]]) {
         let (mut x, mut top, mut tiles, mut prev_w) = (0i32, 0usize, 0usize, 16i32);
         let anim = self.lspc.anim_counter as u32;
+        // The line buffer holds 96 sprites a line: past that the later sprites (higher numbers) are dropped on that
+        // line, which is the flicker real games show when they overload a line. Off-screen sprites count too.
+        let mut on_line = vec![0u8; height];
         for n in 0..381u16 {
             let scb2 = self.lspc.peek(0x8000 + n);
             let scb3 = self.lspc.peek(0x8200 + n);
@@ -695,6 +722,10 @@ impl NeoGeoBus {
                 if src >= tiles * 16 {
                     continue;
                 }
+                if on_line[sy] >= SPRITES_PER_LINE {
+                    continue;
+                }
+                on_line[sy] += 1;
                 let base = n.wrapping_mul(64).wrapping_add(((src >> 4) * 2) as u16);
                 let even = self.lspc.peek(base);
                 let odd = self.lspc.peek(base.wrapping_add(1));
@@ -853,7 +884,7 @@ impl AddressBus for NeoGeoBus {
             // take.
             // REG_STATUS_A: coins and service idle (1), bit 6 the calendar's time pulse, bit 7 its data (idle 1).
             0x320001 => (0x3F & !self.dbg_clear[0] & !(self.coin as u8)) | ((self.rtc.tp(self.total_cycles) as u8) << 6) | ((self.rtc.data_out() as u8) << 7),
-            0x340000 => 0xFF,
+            0x340000 => self.p2_input,
             _ => 0,
         }
     }
@@ -917,6 +948,7 @@ impl AddressBus for NeoGeoBus {
             0xD00000..=0xDFFFFF => {
                 if self.backup_unlocked {
                     self.backup_ram[(address & 0xFFFF) as usize] = value;
+                    self.backup_dirty = true;
                 }
             }
             0x100000..=0x1FFFFF => self.write_work_ram(address, value),
@@ -1005,8 +1037,11 @@ const HEADER_ENTRY_TRAMPOLINE: u32 = 0x0122;
 /// 68000 cycles in one video frame (12 MHz / 59.1856 Hz).
 const FRAME_68K_CYCLES: i32 = 202_753;
 
+/// The most sprites the LSPC draws on one raster line.
+const SPRITES_PER_LINE: u8 = 96;
+
 /// The visible picture: 320 x 224 (raster lines 16 to 239).
-pub const SCREEN_W: usize = 320;
+const SCREEN_W: usize = 320;
 pub const SCREEN_H: usize = 224;
 
 /// The calendar chip (uPD4990A), as far as the BIOS's start-up test and a game's clock reads use it. `REG_RTCCTRL`
@@ -1165,6 +1200,26 @@ pub struct NeoGeoMachine {
 }
 
 impl NeoGeoMachine {
+    /// The backup RAM (64 KB, what the BIOS keeps high scores, settings and credits in) if it changed since the last
+    /// call, for the app to keep in a file beside the game's save states.
+    pub fn take_backup_if_dirty(&mut self) -> Option<Vec<u8>> {
+        if !self.bus.backup_dirty {
+            return None;
+        }
+        self.bus.backup_dirty = false;
+        Some(self.bus.backup_ram.clone())
+    }
+
+    /// Puts back a backup RAM file written by `take_backup_if_dirty`; anything not exactly 64 KB is ignored.
+    pub fn restore_backup(&mut self, bytes: &[u8]) -> bool {
+        if bytes.len() != self.bus.backup_ram.len() {
+            return false;
+        }
+        self.bus.backup_ram.copy_from_slice(bytes);
+        self.bus.backup_dirty = false;
+        true
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn new(p1_rom: Vec<u8>, p2_rom: Vec<u8>, m1_rom: Vec<u8>, s1_rom: Vec<u8>, c_roms: Vec<Vec<u8>>, v_rom: Vec<u8>, protection: Protection, bios_rom: Vec<u8>) -> Self {
         let sound_latch = SoundLatch::new();
@@ -3201,6 +3256,33 @@ mod tests {
         // the full BC pair lands in `addr`'s high/low bytes respectively.
         bus.port_in((3u16 << 8) | 0x0B);
         assert_eq!(bus.read_byte(0x8000), 0xBB, "reading port 0x0B with bank 3 in the high byte must switch the $8000 window to M1 ROM bank 3");
+    }
+
+    /// The backup RAM is written only while unlocked, flags itself for saving, and a file of the right size puts it back.
+    #[test]
+    fn backup_ram_is_flagged_when_written_and_restored_from_a_file() {
+        let mut bus = NeoGeoBus::new(Vec::new(), Vec::new(), Vec::new(), &[], SoundLatch::new(), Protection::None, Vec::new());
+        bus.write_byte(0xD00010, 0x5A);
+        assert_eq!(bus.read_byte(0xD00010), 0, "locked: the write is ignored");
+        assert!(!bus.backup_dirty);
+        bus.write_byte(0x3A001D, 0);
+        bus.write_byte(0xD00010, 0x5A);
+        assert_eq!(bus.read_byte(0xD00010), 0x5A);
+        assert!(bus.backup_dirty);
+    }
+
+    /// Player two is a live, active-low REG_P2CNT ($340000) plus Start P2 (bit 2 of STATUS_B), and leaves player one alone.
+    #[test]
+    fn set_p2_input_produces_active_low_register_values() {
+        let mut bus = NeoGeoBus::new(Vec::new(), Vec::new(), Vec::new(), &[], SoundLatch::new(), Protection::None, Vec::new());
+        assert_eq!(bus.read_byte(0x340000), 0xFF, "idle P2CNT reads all-1s");
+        bus.set_p2_input([false, true, false, false, true, false, false, false], false);
+        assert_eq!(bus.read_byte(0x340000), 0b1110_1101, "Down and A clear only their own bits");
+        assert_eq!(bus.read_byte(0x300000), 0xFF, "player one is untouched");
+        bus.set_p2_input([false; 8], true);
+        assert_eq!(bus.read_byte(0x380000) & 0b111, 0b011, "Start P2 clears only bit 2");
+        bus.set_p1_input([false; 8], true, false);
+        assert_eq!(bus.read_byte(0x380000) & 0b111, 0b010, "player one's Start keeps Start P2 as it was");
     }
 
     /// `set_p1_input` must produce real, active-low REG_P1CNT/

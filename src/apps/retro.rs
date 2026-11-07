@@ -1385,6 +1385,7 @@ impl RetroApp {
                 self.loaded_rom_name = Some(rom_name.clone());
                 self.loaded_console = Some(console);
                 self.deck = Some(deck);
+                self.restore_backup();
                 self.running = true;
                 self.auto_paused = false;
                 self.last_frame = None;
@@ -1411,8 +1412,33 @@ impl RetroApp {
         }
     }
 
+    /// Where the loaded Neo Geo game keeps its backup RAM (`saves/neogeo/<game>.backup`): the high scores, settings
+    /// and credits the BIOS stores, which then survive between sessions without a save state.
+    fn backup_path(&self) -> Option<PathBuf> {
+        Some(self.saves_dir(Console::NeoGeo).join(format!("{}.backup", safe_name(self.loaded_rom_name.as_ref()?))))
+    }
+
+    fn restore_backup(&mut self) {
+        let Some(path) = self.backup_path() else { return };
+        if let Some(Deck::NeoGeo(m)) = self.deck.as_mut() {
+            if let Ok(bytes) = std::fs::read(&path) {
+                m.restore_backup(&bytes);
+            }
+        }
+    }
+
+    fn flush_backup(&mut self) {
+        let Some(path) = self.backup_path() else { return };
+        if let Some(Deck::NeoGeo(m)) = self.deck.as_mut() {
+            if let Some(bytes) = m.take_backup_if_dirty() {
+                let _ = write_atomic(&path, &bytes);
+            }
+        }
+    }
+
     /// Stops the running game and goes back to the menu.
     fn unload(&mut self) {
+        self.flush_backup();
         self.flush_settings();
         self.deck = None;
         self.loaded_rom_name = None;
@@ -1652,6 +1678,11 @@ impl RetroApp {
             // [Up, Down, Left, Right, A, B, C, D], then Start and Select (the Neo Geo's Coin key).
             Deck::NeoGeo(machine) => {
                 machine.bus.set_p1_input([g[pads::UP], g[pads::DOWN], g[pads::LEFT], g[pads::RIGHT], g[pads::A], g[pads::B], g[pads::X], g[pads::Y]], g[pads::START], g[pads::SELECT]);
+                // Player two comes from a MIDI keyboard or pad controller: C4 D4 E4 F4 are Up Down Left Right, G4 A4 B4 C5
+                // are A B C D, D5 is Start.
+                let k = &self.held.midi_keys.0;
+                let on = |n: usize| k[n] > 0;
+                machine.bus.set_p2_input([on(60), on(62), on(64), on(65), on(67), on(69), on(71), on(72)], on(74));
             }
         }
     }
@@ -1789,6 +1820,9 @@ impl RetroApp {
             self.frame_gen += 1;
         }
         self.frames_total += 1;
+        if self.frames_total % 120 == 0 {
+            self.flush_backup();
+        }
         self.queue_audio(audio_out.into_iter());
         Ok(())
     }
@@ -2156,6 +2190,7 @@ impl App for RetroApp {
 
     fn on_exit(&mut self) {
         self.active = false;
+        self.flush_backup();
         self.flush_settings();
         self.save_global();
         // Nothing stays pressed in a game that is left (or runs on in the background).
