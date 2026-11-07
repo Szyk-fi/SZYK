@@ -686,6 +686,12 @@ const NUM_CARD_SLOTS: usize = 4;
 const TURBO_RATES: [f32; 5] = [5.0, 7.5, 10.0, 15.0, 30.0];
 const TURBO_NAMES: [&str; 5] = ["5 Hz", "7.5 Hz", "10 Hz", "15 Hz", "30 Hz"];
 const SPEEDS: [f32; 4] = [0.5, 1.0, 1.5, 2.0];
+
+/// Frames the clock may run in one UI tick to catch up: the frames a tick holds at this speed plus slack for jitter
+/// (4 at 100%, a 66 ms stall), never a burst of eight.
+fn catch_up_frames(speed: f32) -> usize {
+    (speed * 3.0).ceil() as usize + 1
+}
 const SPEED_NAMES: [&str; 4] = ["50%", "100%", "150%", "200%"];
 const LEAVE_NAMES: [&str; 2] = ["Pause", "Keep playing"];
 /// The hardware pads Retro reads, in one place. The device's 4x4 pads, a gamepad's D-pad / shoulders /
@@ -1894,8 +1900,12 @@ impl RetroApp {
 
     /// Runs the frames the wall clock says are due (never more than a handful, so a stall catches up gradually).
     fn pump(&mut self) {
-        let now = Instant::now();
-        let dt = (now - self.last_tick).as_secs_f32();
+        self.pump_at(Instant::now());
+    }
+
+    /// `pump` at a given instant (the tests drive a virtual clock through it).
+    fn pump_at(&mut self, now: Instant) {
+        let dt = now.saturating_duration_since(self.last_tick).as_secs_f32();
         self.last_tick = now;
         if !self.running || self.deck.is_none() {
             return;
@@ -1903,7 +1913,9 @@ impl RetroApp {
         let frame_seconds = self.frame_seconds();
         // The Neo Geo's BIOS start-up (about 4.5 s) is run ahead of the clock.
         let booting = matches!(self.deck.as_ref(), Some(Deck::NeoGeo(m)) if !m.booted());
-        let cap = if booting { 24 } else { 8 };
+        // A stall (a slow frame, the window being dragged) is not made up by a burst of games running several times
+        // too fast: at most `catch_up_frames` behind the clock are caught up, the rest of the stall is dropped.
+        let cap = if booting { 24 } else { catch_up_frames(SPEEDS[self.settings.speed]) };
         self.frame_accum = if booting { cap as f32 * frame_seconds } else { (self.frame_accum + dt.min(0.25)).min(cap as f32 * frame_seconds) };
         let mut ran = 0;
         while self.frame_accum >= frame_seconds && ran < cap {
@@ -2991,6 +3003,56 @@ mod tests {
         assert_eq!(app.frames_total, frames, "a paused game does not advance");
         app.toggle_running();
         assert_eq!(app.running(), Some(true));
+    }
+
+    /// Drives `app.pump_at` with a virtual 60 Hz UI that jitters by +-4 ms, for `seconds` of game time.
+    /// Returns (frames run, virtual seconds, most frames run in one tick).
+    fn drive_clock(app: &mut RetroApp, seconds: f32) -> (u64, f32, u64) {
+        let mut t = Instant::now();
+        app.last_tick = t;
+        app.frame_accum = 0.0;
+        let (start, mut elapsed, mut worst, mut seed) = (app.frames_total, 0.0f32, 0u64, 12345u32);
+        while elapsed < seconds {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let dt = std::time::Duration::from_micros(16_667 + ((seed >> 16) % 9) as u64 * 1000 - 4000);
+            t += dt;
+            elapsed += dt.as_secs_f32();
+            let before = app.frames_total;
+            app.pump_at(t);
+            worst = worst.max(app.frames_total - before);
+        }
+        (app.frames_total - start, elapsed, worst)
+    }
+
+    #[test]
+    fn every_system_runs_at_its_real_frame_rate_not_faster_and_never_in_bursts() {
+        let s = Scratch::new();
+        s.put("nes", "synthetic.nes", &nes_rom());
+        s.put("gb", "synthetic.gb", &gb_rom());
+        let mut app = s.app();
+        app.on_enter();
+        for (console, hz) in [(Console::Nes, 60.0988f32), (Console::Gb, 59.7275)] {
+            app.set_console(console);
+            app.load_selected_rom();
+            assert!(app.deck.is_some(), "{} loads: {}", console.name(), app.status);
+            app.menu_visible = false;
+            let (frames, secs, worst) = drive_clock(&mut app, 20.0);
+            let rate = frames as f32 / secs;
+            assert!((rate - hz).abs() < 0.25, "{}: ran {rate:.3} frames a second, the system runs {hz}", console.name());
+            assert!(worst <= 2, "{}: a tick ran {worst} frames in a burst", console.name());
+            assert!((app.frame_seconds() - 1.0 / hz).abs() < 1e-6, "{}: wrong frame period", console.name());
+            // A stall is not made up by a burst of fast game time.
+            let before = app.frames_total;
+            let later = app.last_tick + std::time::Duration::from_millis(600);
+            app.pump_at(later);
+            let burst = app.frames_total - before;
+            assert!(burst as usize <= catch_up_frames(1.0), "{}: a 600 ms stall ran {burst} frames at once", console.name());
+            // and the clock goes on normally afterwards
+            let (_, _, worst) = drive_clock(&mut app, 2.0);
+            assert!(worst <= 2, "{}: bursts after the stall ({worst})", console.name());
+        }
+        assert!((NEOGEO_FRAME_SECONDS - 1.0 / 59.1856).abs() < 1e-6 && (FRAME_SECONDS - 1.0 / 60.0988).abs() < 1e-6);
+        assert!(catch_up_frames(0.5) >= 2 && catch_up_frames(1.0) <= 4 && catch_up_frames(2.0) >= 6);
     }
 
     #[test]
