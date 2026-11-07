@@ -45,11 +45,13 @@ pub struct Snd {
     pub bass_level: f32,
     pub bass_sound: usize,
     pub metro_level: f32,
+    /// 0 the beep, 1 the wood block.
+    pub click_sound: usize,
 }
 
 impl Default for Snd {
     fn default() -> Self {
-        Snd { engine: 0, cutoff: 0.7, res: 0.1, env_amt: 0.3, attack: 0.1, decay: 0.4, sustain: 0.7, release: 0.35, timbre: 0.3, detune: 0.3, sub: 0.2, texture: 0.1, lfo_rate: 0.3, vibrato: 0.0, lfo_filter: 0.0, level: 0.8, bass_level: 0.6, bass_sound: 0, metro_level: 0.5 }
+        Snd { engine: 0, cutoff: 0.7, res: 0.1, env_amt: 0.3, attack: 0.1, decay: 0.4, sustain: 0.7, release: 0.35, timbre: 0.3, detune: 0.3, sub: 0.2, texture: 0.1, lfo_rate: 0.3, vibrato: 0.0, lfo_filter: 0.0, level: 0.8, bass_level: 0.6, bass_sound: 0, metro_level: 0.5, click_sound: 0 }
     }
 }
 
@@ -441,9 +443,11 @@ impl Synth {
         r += bass;
         if self.click.env > 1e-3 {
             let c = &mut self.click;
-            c.ph = (c.ph + c.freq / b.sr).fract();
-            let x = (TAU * c.ph).sin() * c.env * s.metro_level * 0.5;
-            c.env *= 1.0 - 90.0 / b.sr;
+            let wood = s.click_sound == 1;
+            // The wood block: a lower, knocking pair of partials that dies faster than the beep.
+            c.ph = (c.ph + if wood { c.freq * 0.5 } else { c.freq } / b.sr).fract();
+            let x = if wood { ((TAU * c.ph).sin() + 0.5 * (TAU * 2.4 * c.ph).sin()) * 0.7 } else { (TAU * c.ph).sin() } * c.env * s.metro_level * 0.5;
+            c.env *= 1.0 - if wood { 260.0 } else { 90.0 } / b.sr;
             l += x;
             r += x;
         }

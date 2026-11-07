@@ -127,6 +127,7 @@ fn read_snd(p: &Shared) -> Snd {
         bass_level: e(C_BASS_LEVEL),
         bass_sound: p.step(C_BASS_SOUND),
         metro_level: e(C_METRO_VOL),
+        click_sound: p.step(C_CLICK_SND).min(1),
     }
 }
 
@@ -436,6 +437,7 @@ impl Trellis {
             C_STRUM_DIR => perf::DIR_NAMES[s.min(2)].into(),
             C_ARP_RATE => perf::RATE_NAMES[s.min(7)].into(),
             C_METRO | C_VEL_SENSE | C_LOCK_PERF | C_LOCK_FX => onoff(),
+            C_CLICK_SND => ["Beep", "Wood"][s.min(1)].into(),
             C_QUANT => perf::QUANT_NAMES[s.min(6)].into(),
             C_VIEW => VIEW_NAMES[s.min(5)].into(),
             C_TRANSPORT => ["Own", "Follow"][s.min(1)].into(),

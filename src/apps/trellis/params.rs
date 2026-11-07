@@ -60,7 +60,8 @@ pub const C_UNDO: usize = 59;
 pub const C_ROUTE_CHORD: usize = 60;
 pub const C_ROUTE_PERF: usize = 61;
 pub const C_ROUTE_BASS: usize = 62;
-pub const N: usize = 63;
+pub const C_CLICK_SND: usize = 63;
+pub const N: usize = 64;
 
 pub struct Ctl {
     pub name: &'static str,
@@ -145,6 +146,7 @@ pub const CTLS: [Ctl; N] = [
     act("Chords To", 0),
     act("Play To", 0),
     act("Bass To", 0),
+    act("Click Sound", 2),
 ];
 
 pub fn step_norm(idx: usize, steps: usize) -> f32 {
@@ -175,7 +177,7 @@ pub fn norm_of_bpm(bpm: f32) -> f32 {
 /// effects are the player's too while they are kept (the Keep switches).
 pub fn sound_keeps(i: usize, keep_perf: bool, keep_fx: bool) -> bool {
     match i {
-        C_SOUND | C_LEVEL | C_KEY | C_KEYLOCK | C_SCALE | C_VOICING | C_BPM | C_TRANSPOSE | C_BASS_VOICING | C_BASS_ON | C_BASS_MODE | C_STYLE | C_EXT_ADD | C_SINGLE | C_TYPE_LATCH | C_EXT_LATCH | C_STRUM_DIR | C_ARP_RATE | C_ARP_GATE | C_SWING | C_METRO | C_METRO_VOL | C_QUANT | C_VEL_SENSE | C_VIEW | C_LOCK_PERF | C_LOCK_FX | C_TRANSPORT | C_LOOP_SYNC | C_LOOP | C_UNDO | C_FX_AMT | C_ROUTE_CHORD | C_ROUTE_PERF | C_ROUTE_BASS | C_FX_SEL => true,
+        C_SOUND | C_LEVEL | C_KEY | C_KEYLOCK | C_SCALE | C_VOICING | C_BPM | C_TRANSPOSE | C_BASS_VOICING | C_BASS_ON | C_BASS_MODE | C_STYLE | C_EXT_ADD | C_SINGLE | C_TYPE_LATCH | C_EXT_LATCH | C_STRUM_DIR | C_ARP_RATE | C_ARP_GATE | C_SWING | C_METRO | C_METRO_VOL | C_CLICK_SND | C_QUANT | C_VEL_SENSE | C_VIEW | C_LOCK_PERF | C_LOCK_FX | C_TRANSPORT | C_LOOP_SYNC | C_LOOP | C_UNDO | C_FX_AMT | C_ROUTE_CHORD | C_ROUTE_PERF | C_ROUTE_BASS | C_FX_SEL => true,
         C_PERF_MODE | C_PERF_AMT => keep_perf,
         x if (C_FX0..C_FX0 + 8).contains(&x) => keep_fx,
         _ => false,
