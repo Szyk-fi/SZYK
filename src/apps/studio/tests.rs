@@ -1169,6 +1169,10 @@ fn the_arrangement_draws_what_its_clips_hold_and_a_live_meter_per_lane() {
     a.studio_mut().edit_clip(0, 0, |c| c.as_midi_mut().map(|m| { for i in 0..8 { m.notes.push(crate::apps::studio::model::Note { start: i as f64 * 0.5, len: 0.25, key: 60 + (i % 4) as u8, vel: 100 }); } }).is_some());
     a.studio_mut().sel = (0, 0);
     view(&mut a, View::Arrange);
+    for _ in 0..2 {
+        let (u, st) = a.ui_and_studio();
+        u.act(st, A::ArrZoom(1));
+    }
     let before = match a.slint_extra() { SlintExtra::Daw(d) => d.cells.len(), _ => panic!() };
     {
         let (u, st) = a.ui_and_studio();
@@ -1176,6 +1180,6 @@ fn the_arrangement_draws_what_its_clips_hold_and_a_live_meter_per_lane() {
     }
     a.frame();
     let SlintExtra::Daw(d) = a.slint_extra() else { panic!() };
-    assert!(d.cells.len() > before + 8, "the note preview adds cells: {} -> {}", before, d.cells.len());
+    assert!(d.cells.len() > before + 4, "the note preview adds cells: {} -> {}", before, d.cells.len());
     assert!(d.cells.len() < 700);
 }

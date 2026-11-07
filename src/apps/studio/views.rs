@@ -851,7 +851,8 @@ fn arrange(b: &mut B, st: &Studio, ui: &Ui) {
             }
             let selc = ui.arr_sel == Some((t, i));
             b.boxed((x0, y + 1.0, x1 - x0 - 1.0, LANE_H - 3.0), rgb(c, 0.85), if selc { ink(1.0) } else { NONE }, if x1 - x0 > 52.0 { &ac.clip.name } else { "" }, 9.0, paper(1.0), 0, 3.0);
-            arr_preview(b, ac, (x0, y + 1.0, x1 - x0 - 1.0, LANE_H - 3.0), sc, ppb, &mut previews);
+            let label_w = if x1 - x0 > 52.0 { ac.clip.name.chars().count() as f32 * 5.8 + 8.0 } else { 0.0 };
+            arr_preview(b, ac, (x0, y + 1.0, x1 - x0 - 1.0, LANE_H - 3.0), sc, ppb, label_w, &mut previews);
         }
         b.hot((ARR_X, y, ARR_W, LANE_H - 1.0), A::Lane(t as u8));
     }
@@ -960,7 +961,7 @@ fn file(b: &mut B, st: &Studio, ui: &Ui) {
 
 /// What a clip on the arrangement holds, drawn inside it: its notes (pitch against height) or its waveform.
 /// `budget` caps the cells drawn per frame so a long song stays cheap.
-fn arr_preview(b: &mut B, ac: &ArrClip, r: R, scroll: f64, ppb: f32, budget: &mut usize) {
+fn arr_preview(b: &mut B, ac: &ArrClip, r: R, scroll: f64, ppb: f32, label_w: f32, budget: &mut usize) {
     const MAX: usize = 260;
     let dark = paper(0.8);
     let (inner_y, inner_h) = (r.1 + 11.0, r.3 - 14.0);
@@ -984,7 +985,7 @@ fn arr_preview(b: &mut B, ac: &ArrClip, r: R, scroll: f64, ppb: f32, budget: &mu
                     continue;
                 }
                 let x = ARR_X + ((beat - scroll) as f32) * ppb;
-                if x < r.0 || x > r.0 + r.2 - 1.0 {
+                if x < r.0 + label_w || x > r.0 + r.2 - 1.0 {
                     continue;
                 }
                 let w = ((n.len as f32 * ppb).max(1.5)).min(r.0 + r.2 - x - 1.0);
@@ -1004,6 +1005,9 @@ fn arr_preview(b: &mut B, ac: &ArrClip, r: R, scroll: f64, ppb: f32, budget: &mu
         for c in 0..cols {
             if *budget >= MAX {
                 break;
+            }
+            if (r.2 * c as f32 / cols as f32) < label_w {
+                continue;
             }
             let (f0, f1) = (start_f + region * c as f64 / cols as f64, start_f + region * (c + 1) as f64 / cols as f64);
             let (i0, i1) = (f0 as usize, (f1 as usize).max(f0 as usize + 1).min(d.samples.len()));
