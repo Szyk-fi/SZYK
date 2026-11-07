@@ -237,7 +237,7 @@ fills the body, dials float as minimal dots at the edge. Dials: minimal dot, arc
 
 | id | Name | Concept |
 |---|---|---|
-| bloom | Anemone | Pink and green petals blooming from the played notes; dot dials |
+| bloom | Anemone | Soft pink rings and glowing chord dots over night moss (no petals); ring dials |
 | nebula | Nebula | Violet cosmic gradient, particle wells as hero; arc glow |
 | singularity | Singularity | Amber dune light, flowing sand grains; dot dials |
 | swarm | Swarm | Black field of green fireflies with trails; dot dials |

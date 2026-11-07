@@ -3,9 +3,9 @@
 // Every scene draws its backdrop from fixed shapes (so renders are reproducible) and its hero from the app's
 // own four paths, so whatever moves is real.
 import { Flavour, RoveState } from "flavour.slint";
-import { OrgStage, OrgSpecks, OrgRosette } from "flavour_organic_kit.slint";
+import { OrgStage, OrgSpecks } from "flavour_organic_kit.slint";
 
-// ---------------------------------------------------------------- 1 ANEMONE (bloom): petals and moss
+// ---------------------------------------------------------------- 1 ANEMONE (bloom): soft rings and glowing nodes over night moss
 export component BloomScene inherits Rectangle {
     in property <Flavour> f;
     in property <RoveState> s;
@@ -13,17 +13,24 @@ export component BloomScene inherits Rectangle {
     in property <length> sx; in property <length> sy; in property <length> sw; in property <length> sh;
     callback surface-touched(float, float, bool);
     background: @linear-gradient(180deg, #0e1913 0%, #17301f 62%, #214a2c 100%);
-    // Moonlit pink haze behind the flower.
+    // Moonlit pink haze behind the rings.
     Rectangle { x: root.sx + root.sw / 2 - root.sh * 0.7; y: root.sy - root.sh * 0.15; width: root.sh * 1.4; height: root.sh * 1.3;
         background: @radial-gradient(circle, #ff8fb138 0%, #ff8fb112 45%, #ff8fb100 72%); }
-    OrgRosette { x: root.sx + root.sw / 2 - root.sh * 0.52; y: root.sy + root.sh / 2 - root.sh * 0.52; width: root.sh * 1.04; height: root.sh * 1.04;
-        petals: 12; open: 0.35 + 0.65 * root.s.level; tint: #ff9cbc; alpha: 0.13; }
-    OrgRosette { x: root.sx + root.sw / 2 - root.sh * 0.36; y: root.sy + root.sh / 2 - root.sh * 0.36; width: root.sh * 0.72; height: root.sh * 0.72;
-        petals: 9; open: 0.2 + 0.8 * root.s.level; tint: #ffd2dc; alpha: 0.12; turn: 20; }
-    // Stems and leaves rising from the lower corners.
-    Path { x: 0px; y: 0px; width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392;
-        commands: "M 0 392 C 40 330 70 300 130 270 C 90 300 80 340 60 392 Z M 120 392 C 150 350 150 320 190 300 C 170 330 170 360 170 392 Z M 800 392 C 760 340 740 300 690 280 C 720 310 730 350 740 392 Z M 680 392 C 660 360 650 340 620 330 C 640 350 640 370 640 392 Z";
-        fill: #3f7a4e.with-alpha(0.55); stroke: #7fc08a.with-alpha(0.35); stroke-width: 1px; }
+    // Soft concentric rings that widen with the output level.
+    for k in 4 : Rectangle {
+        property <length> d: root.sh * (0.46 + 0.2 * k + 0.1 * root.s.level);
+        x: root.sx + root.sw / 2 - self.d / 2; y: root.sy + root.sh / 2 - self.d / 2; width: self.d; height: self.d; border-radius: self.d / 2;
+        background: transparent; border-width: 1px; border-color: #ffb3c9.with-alpha(0.2 - 0.04 * k);
+    }
+    // Gently glowing chord dots resting on the rings (fixed places; their glow follows the level).
+    for i in 9 : Rectangle {
+        property <length> rr: root.sh * (0.28 + 0.1 * mod(i, 4)) + root.sh * 0.05 * root.s.level;
+        property <angle> a: (i * 40deg) + 17deg * mod(i, 3);
+        property <length> dd: 9px + 8px * root.s.level + 2px * mod(i, 3);
+        x: root.sx + root.sw / 2 + self.rr * Math.cos(self.a) - self.dd / 2; y: root.sy + root.sh / 2 + self.rr * Math.sin(self.a) - self.dd / 2;
+        width: self.dd; height: self.dd; border-radius: self.dd / 2;
+        background: @radial-gradient(circle, #ffe3ec 0%, #ffa6c2aa 40%, #ffa6c200 100%);
+    }
     OrgSpecks { width: 100%; height: 100%; count: 30; tint: #ffd6e2; seed: 3; max-size: 2; }
     OrgStage {
         x: root.sx; y: root.sy; width: root.sw; height: root.sh; s: root.s;
