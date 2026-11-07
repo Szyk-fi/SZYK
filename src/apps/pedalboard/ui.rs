@@ -64,6 +64,13 @@ pub enum Act {
     Parallel(bool),
     Bal,
     Wet,
+    /// Output mode: 0 mono, 1 stereo, 2 ping / spread.
+    OutMode(u8),
+    /// Stereo width and output balance sliders.
+    Width,
+    PanOut,
+    /// Parallel lanes: false = both feed both channels, true = lane A left, lane B right.
+    Split(bool),
     InGain,
     OutGain,
     Source(bool),
@@ -107,6 +114,19 @@ impl Zone {
 }
 
 pub const MIN_TOUCH: i32 = 36;
+
+/// The stereo / mono indicator: what the output is doing right now, or the chosen mode when it is silent.
+pub fn stereo_tag(sh: &Shared) -> (&'static str, u32) {
+    let mode = sh.out_mode.load(Ordering::Relaxed).min(2) as usize;
+    let (rms, corr) = (sh.out_rms.get(), sh.corr.get());
+    if mode == 0 {
+        ("MONO", DIM)
+    } else if rms > 1e-3 {
+        if corr < -0.3 { ("PHASE!", RED) } else if corr > 0.999 { ("MONO", DIM) } else { ("STEREO", TEAL) }
+    } else {
+        (["MONO", "STEREO", "SPREAD"][mode], DIM)
+    }
+}
 
 /// What the screens need from the app beyond the shared board.
 pub struct Frame<'a> {
@@ -271,7 +291,10 @@ impl Ui {
         c.text("IN", 382, 6, Fnt::S, 1, DIM, -1);
         self.meter(c, 382, 20, 92, 14, f.sh.in_peak.get());
         c.text("OUT", 486, 6, Fnt::S, 1, DIM, -1);
-        self.meter(c, 486, 20, 92, 14, f.sh.out_peak.get());
+        self.meter(c, 486, 20, 92, 6, f.sh.out_peak_l.get());
+        self.meter(c, 486, 28, 92, 6, f.sh.out_peak_r.get());
+        let (tag, tcol) = stereo_tag(f.sh);
+        c.text(tag, 576, 6, Fnt::S, 1, tcol, 1);
         let bpm = format!("TAP {:.0}", f.sh.bpm.get());
         self.button(c, 588, 4, 94, 36, &bpm, f.tap_flash, Act::Tap);
         let cpu = format!("CPU {:.0}%", (f.sh.cpu.get() * 100.0).clamp(0.0, 99.0));
@@ -434,6 +457,8 @@ impl Ui {
             c.text("A", 446, y + 14, Fnt::M, 1, DIM, -1);
             self.slider(c, 462, y + 4, 140, 36, f.sh.bal.get(), TEAL, Act::Bal);
             c.text("B", 618, y + 14, Fnt::M, 1, DIM, -1);
+            let sp = f.sh.split.load(Ordering::Relaxed);
+            self.button(c, 640, y + 4, 76, 36, if sp { "A>L B>R" } else { "A+B" }, sp, Act::Split(!sp));
         } else {
             if !demo && f.sh.source.load(Ordering::Relaxed) == usize::MAX {
                 c.text("NO INPUT: press DEMO PLUCK to audition", 446, y + 14, Fnt::S, 1, AMBER, -1);
@@ -847,43 +872,63 @@ impl Ui {
 
     // ------------------------------------------------------------------------------------------------ setup
 
+    /// A labelled slider in one of the Setup view's two columns.
+    #[allow(clippy::too_many_arguments)]
+    fn setup_slider(&mut self, c: &mut Canvas, x: i32, y: i32, label: &str, val: &str, n: f32, col: u32, act: Act) {
+        c.text(label, x + 10, y + 12, Fnt::M, 1, INK, -1);
+        self.slider(c, x + 124, y, 150, 40, n, col, act);
+        c.text(val, x + 386, y + 12, Fnt::M, 1, AMBER, 1);
+    }
+
     fn setup(&mut self, c: &mut Canvas, f: &Frame) {
         let sh = f.sh;
-        let row = |c: &mut Canvas, y: i32, label: &str, val: &str| {
-            c.text(label, 24, y + 10, Fnt::M, 1, INK, -1);
-            c.text(val, 776, y + 10, Fnt::M, 1, AMBER, 1);
-        };
-        row(c, 52, "INPUT GAIN", &format!("{:+.1} dB", sh.in_gain_db()));
-        self.slider(c, 200, 52, 410, 40, sh.in_norm.get(), AMBER, Act::InGain);
-        row(c, 94, "OUTPUT LEVEL", &format!("{:+.1} dB", sh.out_gain_db()));
-        self.slider(c, 200, 94, 410, 40, sh.out_norm.get(), AMBER, Act::OutGain);
-        row(c, 136, "TEMPO", &format!("{:.0} BPM", sh.bpm.get()));
-        self.slider(c, 200, 136, 410, 40, (sh.bpm.get() - 30.0) / 270.0, TEAL, Act::BpmSlide);
-        row(c, 178, "PARALLEL BALANCE", &format!("A {:.0}  B {:.0}", (1.0 - sh.bal.get()) * 100.0, sh.bal.get() * 100.0));
-        self.slider(c, 200, 178, 410, 40, sh.bal.get(), TEAL, Act::Bal);
-        row(c, 220, "WET MIX", &format!("{:.0}%", (sh.wet.get() + sh.mix_cv.get()).clamp(0.0, 1.0) * 100.0));
-        self.slider(c, 200, 220, 410, 40, sh.wet.get(), AMBER, Act::Wet);
+        let (l, r) = (14, 408);
+        self.setup_slider(c, l, 52, "INPUT GAIN", &format!("{:+.1} dB", sh.in_gain_db()), sh.in_norm.get(), AMBER, Act::InGain);
+        self.setup_slider(c, l, 96, "OUTPUT", &format!("{:+.1} dB", sh.out_gain_db()), sh.out_norm.get(), AMBER, Act::OutGain);
+        self.setup_slider(c, l, 140, "TEMPO", &format!("{:.0} BPM", sh.bpm.get()), (sh.bpm.get() - 30.0) / 270.0, TEAL, Act::BpmSlide);
+        self.setup_slider(c, l, 184, "WET MIX", &format!("{:.0}%", (sh.wet.get() + sh.mix_cv.get()).clamp(0.0, 1.0) * 100.0), sh.wet.get(), AMBER, Act::Wet);
+        self.setup_slider(c, r, 52, "LANE BAL", &format!("A {:.0}  B {:.0}", (1.0 - sh.bal.get()) * 100.0, sh.bal.get() * 100.0), sh.bal.get(), TEAL, Act::Bal);
+        self.setup_slider(c, r, 96, "WIDTH", &format!("{:.0}%", sh.width.get() * 200.0), sh.width.get(), TEAL, Act::Width);
+        let p = sh.pan.get();
+        let pan_txt = if (p - 0.5).abs() < 0.01 { "CENTRE".to_string() } else if p < 0.5 { format!("L {:.0}", (0.5 - p) * 200.0) } else { format!("R {:.0}", (p - 0.5) * 200.0) };
+        self.setup_slider(c, r, 140, "BALANCE", &pan_txt, p, TEAL, Act::PanOut);
+        // the output as it is now: left and right meters and the correlation
+        c.text("L", r + 10, 188, Fnt::S, 1, DIM, -1);
+        self.meter(c, r + 26, 186, 140, 8, sh.out_peak_l.get());
+        c.text("R", r + 10, 204, Fnt::S, 1, DIM, -1);
+        self.meter(c, r + 26, 202, 140, 8, sh.out_peak_r.get());
+        let (tag, tcol) = stereo_tag(sh);
+        c.text(tag, r + 386, 186, Fnt::M, 1, tcol, 1);
+        c.text(&format!("CORR {:+.2}", sh.corr.get()), r + 386, 206, Fnt::S, 1, DIM, 1);
         let demo = sh.demo.load(Ordering::Relaxed);
         let par = sh.parallel.load(Ordering::Relaxed);
-        c.text("INPUT", 24, 276, Fnt::M, 1, INK, -1);
-        self.button(c, 200, 268, 150, 40, "DEMO PLUCK", demo, Act::Source(true));
-        self.button(c, 356, 268, 150, 40, "LIVE INPUT", !demo, Act::Source(false));
-        self.button(c, 512, 268, 130, 40, "PLUCK AGAIN", false, Act::Replay);
-        c.text("ROUTING", 24, 322, Fnt::M, 1, INK, -1);
-        self.button(c, 200, 314, 150, 40, "SERIES", !par, Act::Parallel(false));
-        self.button(c, 356, 314, 150, 40, "PARALLEL", par, Act::Parallel(true));
-        self.button(c, 512, 314, 130, 40, "MUTE", sh.mute.load(Ordering::Relaxed), Act::Mute);
-        c.rrect(14, 368, 772, 100, 10.0, PANEL);
+        let split = sh.split.load(Ordering::Relaxed);
+        let mode = sh.out_mode.load(Ordering::Relaxed);
+        c.text("INPUT", 24, 252, Fnt::M, 1, INK, -1);
+        self.button(c, 120, 244, 150, 40, "DEMO PLUCK", demo, Act::Source(true));
+        self.button(c, 276, 244, 150, 40, "LIVE INPUT", !demo, Act::Source(false));
+        self.button(c, 432, 244, 130, 40, "PLUCK AGAIN", false, Act::Replay);
+        c.text("ROUTING", 24, 298, Fnt::M, 1, INK, -1);
+        self.button(c, 120, 290, 104, 40, "SERIES", !par, Act::Parallel(false));
+        self.button(c, 230, 290, 112, 40, "PARALLEL", par, Act::Parallel(true));
+        self.button(c, 348, 290, 112, 40, "MIX LANES", !split, Act::Split(false));
+        self.button(c, 466, 290, 132, 40, "A>L  B>R", split, Act::Split(true));
+        self.button(c, 604, 290, 100, 40, "MUTE", sh.mute.load(Ordering::Relaxed), Act::Mute);
+        c.text("OUTPUT", 24, 344, Fnt::M, 1, INK, -1);
+        self.button(c, 120, 336, 104, 40, "MONO", mode == 0, Act::OutMode(0));
+        self.button(c, 230, 336, 112, 40, "STEREO", mode == 1, Act::OutMode(1));
+        self.button(c, 348, 336, 150, 40, "PING/SPREAD", mode == 2, Act::OutMode(2));
+        c.text(["one channel", "true stereo", "ping-pong + wide"][mode.min(2) as usize], 510, 350, Fnt::S, 1, DIM, -1);
+        c.rrect(14, 384, 772, 88, 10.0, PANEL);
         let lines = [
-            "Expression: EXP 1 and EXP 2 follow the left and right depth sensors; EXP 1-4 are also mod inputs",
-            "(Pedalboard: Exp 1 ... Exp 4), so any LFO, envelope or knob elsewhere in the rig can sweep a pedal.",
-            "Scenes: the Pedalboard: Scene mod input picks scene 1-8. Pads 11-16: tap, tuner, scene -/+, mute, routing.",
-            "MIDI program change does not reach apps in this build, so use the scene input or the pads.",
+            "EXP 1 and 2 follow the depth sensors; Pedalboard: Exp 1-4 are mod inputs, so any LFO or knob can sweep.",
+            "Stereo: Pedalboard: Left and Right are cable outputs; the main output is their mono sum.",
+            "Width and Balance are mod inputs too. Scene input picks 1-8. Pads 11-16: tap, tuner, scene -/+, mute, routing.",
         ];
         for (i, l) in lines.iter().enumerate() {
-            c.text(l, 24, 376 + i as i32 * 16, Fnt::S, 1, if i == 3 { DIM } else { INK }, -1);
+            c.text(l, 24, 391 + i as i32 * 16, Fnt::S, 1, INK, -1);
         }
-        c.text(&format!("CPU {:.1}% of the audio thread", sh.cpu.get() * 100.0), 24, 448, Fnt::S, 1, DIM, -1);
+        c.text(&format!("CPU {:.1}% of the audio thread", sh.cpu.get() * 100.0), 24, 452, Fnt::S, 1, DIM, -1);
     }
 
     // ------------------------------------------------------------------------------------------------ tuner

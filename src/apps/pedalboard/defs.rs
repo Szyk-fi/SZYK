@@ -98,6 +98,8 @@ pub struct Ctx {
     pub beat: f32,
     /// Block length in samples (the engine hands blocks of at most 32).
     pub n: usize,
+    /// Board output mode: 0 mono (one channel, no right instances), 1 stereo, 2 ping / spread (stereo, delays ping-pong).
+    pub mode: u8,
 }
 
 pub trait Pedal: Send {
@@ -105,6 +107,11 @@ pub trait Pedal: Send {
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx);
     /// A reset to silence (type change, big jumps).
     fn reset(&mut self) {}
+    /// Called once, on the UI thread, on the instance that serves the right channel: offset LFO phases, reseed noise,
+    /// allocate what a delay needs. The left instance is the pedal exactly as it was in mono.
+    fn set_right(&mut self, _sr: f32) {}
+    /// True when the right instance sounds different from the left one (so the board must run both in stereo).
+    fn wide(&self) -> bool { false }
 }
 
 pub struct PedalDef {

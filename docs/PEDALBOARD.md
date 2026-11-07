@@ -71,7 +71,7 @@ the published behaviour of the control set and the well-documented circuit topol
 
 ## How the audio works
 
-* **Mono, block-based, allocation-free.** The board runs 32-sample blocks. Pedals are built on the UI thread
+* **Block-based, allocation-free.** The board runs 32-sample blocks. Pedals are built on the UI thread
   (they allocate) and handed to the audio thread through a `try_lock` mailbox; the retired pedal goes back the same
   way so it is freed on the UI thread. The audio thread never allocates, locks or waits.
 * **Oversampling.** Every clipping stage runs 4x through two cascaded polyphase half-band stages (Kaiser, 20 taps
@@ -82,8 +82,67 @@ the published behaviour of the control set and the well-documented circuit topol
 * **Bypass** is a 6 ms crossfade. Delay and reverb pedals keep their tails when bypassed ("trails") and the
   board stops running them only when their output has decayed below -94 dB.
 * **Series or parallel.** Parallel splits the chain in two lanes (A and B per pedal) summed with an equal-power
-  balance. The output has a soft ceiling so a stack of boosts cannot leave the converter's range.
+  balance (in stereo the two lanes can also go to the left and right channels, see Stereo). The output has a soft
+  ceiling so a stack of boosts cannot leave the converter's range.
 * **Denormals** are flushed in every feedback path; the tests run each tail to silence and check.
+
+## Stereo
+
+The board is stereo end to end. A mono input feeds both channels; what happens next depends on the pedals.
+
+* **Two instances per pedal.** Every slot holds two copies of its pedal (`Duo` in `engine.rs`), built together on the
+  UI thread and handed over through the same `try_lock` mailbox. The left copy is the pedal exactly as it was in
+  mono. The right copy is told it is the right channel (`Pedal::set_right`) and offsets its LFO phases, reseeds its
+  noise, takes its own delay time or its own reverb tank. Both read the same controls, so there is one set of knobs.
+* **A lane stays one channel until something is stereo.** While the signal is the same on both sides only the left
+  copy runs, so a board of drive, compressor and wah costs what it did in mono. The first engaged pedal that
+  sounds different on the right (`Pedal::wide`) turns the lane into two channels; from there every pedal after it
+  runs both copies (a drive pedal after a chorus is processed once per side, with shared parameters). A copy that has
+  been idle is reset when it joins in, so no stale echo comes out of it.
+* **What the right side does**, by pedal:
+  * Chorale, Warble Vinyl, Jet Flanger, Swirl Vibe, Phase Four: the right LFO is a quarter to half a cycle away;
+    Phase Four and Swirl (chorus) also mix their phase-shifted signal in upside down on the right, so a notch on
+    one side is a peak on the other.
+  * Pulse Trem: dip AUTO-PAN runs the right wave upside down, so the sound swings between the speakers.
+  * Whirl Rotary: the two microphones sit 90 degrees apart (horn and drum), a real rotary's stereo.
+  * Bucket, Interval, Tape, Clean, Reverse Echo, Echo Collector and Dual Space: hidden knob R TIME sets the right
+    delay time as a ratio of the left (0.25x to 1.5x, default 0.75, a dotted rhythm). Dip PING-PONG instead keeps the
+    times equal and feeds the right line half a delay late, so the repeats alternate left, right, left, right. Taps
+    still follow the tempo. Echo Collector's SPREAD tap sits further back on the right.
+  * Spring Tank (springs of different length), Plate Hall, Slow Wash, Dual Space (the reverb) and Shimmer Cloud:
+    the two tanks have different delay lengths, diffusers and modulation phases, so a mono input comes out
+    decorrelated. Shimmer's right pitch shifter is 12 cents sharp.
+  * Interval Harmony: hidden knob STEREO (default 100%) pans voice 1 hard left and voice 2 hard right with the dry in
+    the centre. At 0% both voices are central.
+  * Grain Cloud: the two copies draw different grains.
+  * All the others (drive, fuzz, compressors, wah, envelope filter, octaver, bender, ring, lo-fi) are the same on both
+    sides, and so are left and right.
+* **Output mode** (Setup): MONO sums to one channel before the output stage and runs no right copies, so it costs the
+  same as the old mono board and the two channels are bit-identical. STEREO is the above. PING/SPREAD is STEREO with
+  PING-PONG forced on in every delay, plus a decorrelator (two Schroeder allpasses) that adds a phase-shifted copy
+  of the mid signal to the side channel, which widens a board that is still mono. The decorrelator is added to the
+  side only, so it cannot change the mono sum.
+* **Width and balance.** WIDTH scales the side signal (0 = mono, 100% = as played, 200% = twice the side); BALANCE
+  lowers the far channel (centre = both full). Both are smoothed, and both have a mod input
+  (`Pedalboard: Width`, `Pedalboard: Balance`, added to the knob).
+* **Parallel lanes.** MIX LANES sends both lanes to both channels (each lane keeps its own stereo image); A>L B>R
+  sends lane A to the left and lane B to the right. The lane balance slider still trades the two.
+* **Bypass** crossfades both channels with the same 6 ms ramp and the same trails; a stereo tail is kept until both
+  sides have decayed below -94 dB.
+* **Meters and indicator.** The top bar has an input meter and a left / right output meter pair, and a STEREO / MONO
+  tag that follows the signal (left and right correlation over the last few blocks: MONO when they are the same,
+  STEREO when they differ, PHASE! when they are out of phase), or the chosen mode when the board is silent.
+* **Ports.** The mixer gets the board as an interleaved stereo block, so the Mixer and its dry send carry left and
+  right. The audio bus (patch cables) carries one channel per source, so the board publishes three: `Pedalboard`
+  (the mono sum, (L + R) / 2, which is what an old cable or a single-input effect takes), `Pedalboard: Left` and
+  `Pedalboard: Right`. Patch the last two to the two inputs of a stereo effect to keep the image.
+* **Scenes** save the output mode, width, balance and lane split. Scenes saved before stereo existed have none of
+  these and load as STEREO, width 100%, centre, mix lanes.
+* **Mono compatibility.** The mid signal never loses more than 6 dB against the average channel for any stereo
+  pedal at its defaults (the test prints each pedal's side and mono levels), and width, spread and balance only
+  move the side signal. Phase Four, Swirl Vibe and Whirl Rotary lose about 3 dB in the mono sum, by design: that is
+  the stereo effect cancelling.
+* **Cost** (ten of the heaviest pedals in series, at 48 kHz, one core of this machine): mono 4.7%, STEREO 8.6%, PING/SPREAD 9.7% of a core in the quietest of several runs (7 / 11 / 12% and 15 / 24 / 20% while other builds were running); a stereo board of the heaviest pedals is about 1.8 times the mono cost, and the worst single pedal is 0.7%. A lane that stays mono costs what it did before.
 
 ### Expression and the hidden layer
 
@@ -108,7 +167,7 @@ and a 4x-free path (captures include their own aliasing behaviour).
 
 * **MIDI program change** does not reach apps in this build. Scenes are recalled with the `Pedalboard: Scene`
   mod input (0..1 in eight steps), the scene screen, or pads 13 and 14.
-* The signal path is **mono** (stereo reverbs and delays are summed to mono at the pedal output).
+* **Cables carry one channel per source**: the stereo image survives only through the mixer and through the pair `Pedalboard: Left` / `Pedalboard: Right`. The mono input is not split into an image of its own except by the pedals and PING/SPREAD.
 * Interval Harmony is a **fixed-interval** harmonizer (no key tracking). Diode and transistor curves are static
   fits, not circuit solutions; BBD companding is a model, not a netlist.
 * The UI is drawn with the device's bundled bitmap fonts; legends are small at 800x480 but never below 6x12.
@@ -122,4 +181,9 @@ and a 4x-free path (captures include their own aliasing behaviour).
 * `tests.rs`: touch targets >= 36 px on every view, every control of every pedal reachable by touch and Edit,
   knob drag, switch, reorder by drag, browser, hardware pads and dials, expression / ramp maths, the scene input,
   persistence, audio from all eight factory scenes, bypass transparency, mute.
+* `tests_stereo.rs`: the two copies of every pedal (finite; mono pedals identical per side; stereo pedals decorrelated with
+  the mono sum within 6 dB), ping-pong repeats between the left ones, mono mode bit-identical, stereo mode correlation
+  and meter, width, balance and their mod inputs, the spread decorrelator keeping the mono sum, lane split, bypass
+  transparency and a click-free crossfade in both channels, scenes with and without the new fields, the bus sources, and the
+  cost of a full stereo board.
 * `PEDAL_SHOTS=dir cargo test --release --bin portamax-sim render_pictures` writes a picture of every face and view.

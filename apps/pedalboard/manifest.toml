@@ -2,7 +2,7 @@ id = "pedalboard"
 name = "Pedalboard"
 category = "effect"
 description = "Ten-slot guitar pedalboard with 36 pedals: drive, fuzz, modulation, tape and bucket-brigade echo, reverbs, pitch, wah and lo-fi, each with hidden dips, expression and ramp mapping. Scenes, tap tempo, tuner."
-audio_outputs = ["Pedalboard"]
+audio_outputs = ["Pedalboard", "Pedalboard: Left", "Pedalboard: Right"]
 audio_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
@@ -13,4 +13,6 @@ mod_inputs = [
     "Pedalboard: Exp 4",
     "Pedalboard: Scene",
     "Pedalboard: Mix",
+    "Pedalboard: Width",
+    "Pedalboard: Balance",
 ]

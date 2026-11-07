@@ -22,7 +22,7 @@ pub fn run_pedal(idx: usize, pos: &[f32; MAXP], input: &[f32], aux: bool) -> Vec
     let mut p = (def.make)(SR);
     let real = def.real_all(pos);
     let mut out = input.to_vec();
-    let ctx = Ctx { sr: SR, bpm: 110.0, tapped: false, aux, beat: 0.0, n: 32 };
+    let ctx = Ctx { sr: SR, bpm: 110.0, tapped: false, aux, beat: 0.0, n: 32, mode: 0 };
     for ch in out.chunks_mut(32) { let mut c = ctx; c.n = ch.len(); p.process(ch, &real, &c); }
     out
 }

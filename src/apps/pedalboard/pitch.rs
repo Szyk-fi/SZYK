@@ -69,26 +69,31 @@ impl Pedal for Bender {
 mk!(make_bender, Bender);
 
 // ---------------------------------------------------------------- Harmonizer (two fixed-interval voices)
-static HARM_CTLS: [Ctl; 8] = [
+static HARM_CTLS: [Ctl; 9] = [
     knob("VOICE 1", 0.6667, Unit::lin(-12.0, 12.0, " st", 0)), knob("VOICE 2", 0.7917, Unit::lin(-12.0, 12.0, " st", 0)), knob("LEVEL 1", 0.6, Unit::pct()), knob("LEVEL 2", 0.4, Unit::pct()),
-    knob("DETUNE", 0.2, Unit::lin(0.0, 50.0, " ct", 0)), knob("DRY", 0.8, Unit::pct()), sw("QUALITY", &["SMOOTH", "FAST"], 0), hknob("SPREAD", 0.0, Unit::pct()),
+    knob("DETUNE", 0.2, Unit::lin(0.0, 50.0, " ct", 0)), knob("DRY", 0.8, Unit::pct()), sw("QUALITY", &["SMOOTH", "FAST"], 0), hknob("SPREAD", 0.0, Unit::pct()), hknob("STEREO", 1.0, Unit::pct()),
 ];
-pub struct Harm { a: Shifter, b: Shifter, ph: Phase }
-impl Harm { pub fn new(sr: f32) -> Self { Harm { a: Shifter::new((sr * 0.06) as usize), b: Shifter::new((sr * 0.06) as usize), ph: Phase(0.0) } } }
+pub struct Harm { right: bool, a: Shifter, b: Shifter, ph: Phase }
+impl Harm { pub fn new(sr: f32) -> Self { Harm { right: false, a: Shifter::new((sr * 0.06) as usize), b: Shifter::new((sr * 0.06) as usize), ph: Phase(0.0) } } }
 impl Pedal for Harm {
+    fn set_right(&mut self, sr: f32) { self.right = true; }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let w = if v[6] > 0.5 { 0.025 } else { 0.05 } * c.sr;
         self.a.set_win(w); self.b.set_win(w);
         let r1 = 2f32.powf(v[0].round() / 12.0);
         let r2 = 2f32.powf(v[1].round() / 12.0);
         let det = 2f32.powf(v[4] / 1200.0);
-        let Harm { a, b, ph } = self;
+        // STEREO pans the voices apart: voice 1 stays in the left channel, voice 2 in the right (the dry stays centred)
+        let st = if c.mode > 0 { v[8] } else { 0.0 };
+        let (g1, g2) = if self.right { (1.0 - st, 1.0) } else { (1.0, 1.0 - st) };
+        let Harm { a, b, ph, .. } = self;
         for s in io.iter_mut() {
             let x = *s;
             let m = 1.0 + 0.0008 * v[7] * sine(ph.step(0.3, c.sr));
-            let y1 = if v[2] > 0.001 { a.run(x, r1 * det * m) } else { 0.0 };
-            let y2 = if v[3] > 0.001 { b.run(x, r2 / det * m) } else { 0.0 };
-            *s = x * v[5] + y1 * v[2] + y2 * v[3];
+            let y1 = if v[2] * g1 > 0.001 { a.run(x, r1 * det * m) } else { 0.0 };
+            let y2 = if v[3] * g2 > 0.001 { b.run(x, r2 / det * m) } else { 0.0 };
+            *s = x * v[5] + y1 * v[2] * g1 + y2 * v[3] * g2;
         }
     }
 }
@@ -105,6 +110,8 @@ static GRAIN_CTLS: [Ctl; 8] = [
 pub struct Cloud { mem: Delay, g: [Grain; GRAINS], timer: f32, n: Noise, fb: f32, dc: DcBlock, sr: f32 }
 impl Cloud { pub fn new(sr: f32) -> Self { Cloud { mem: Delay::new((sr * 2.5) as usize), g: [Grain::default(); GRAINS], timer: 0.0, n: Noise::new(404), fb: 0.0, dc: DcBlock::default(), sr } } }
 impl Pedal for Cloud {
+    fn set_right(&mut self, sr: f32) { self.n = Noise::new(909); }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let len = v[0] * 1e-3 * c.sr;
         let interval = c.sr / v[1];

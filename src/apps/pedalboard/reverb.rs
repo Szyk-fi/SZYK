@@ -19,6 +19,14 @@ impl Fdn {
             pd: Delay::new((sr * 0.35) as usize), ap, ph: std::array::from_fn(|i| Phase(i as f32 / N as f32)), sr, size: Sm::new(1.0, 0.1, sr), size_t: 1.0, moddepth: 0.0, predelay: 0.0, freeze: false, gate: Sm::new(1.0, 0.03, sr), k: sc,
         }
     }
+    /// Make this the right-hand tank: other delay lengths, other diffusers, other modulation phases, so the two
+    /// tanks fed by the same mono input come out decorrelated.
+    pub fn make_right(&mut self) {
+        let sc = self.k;
+        self.k = sc * 1.0734;
+        self.ap = [Ap::new((163.0 * sc) as usize, 0.7), Ap::new((127.0 * sc) as usize, 0.7), Ap::new((421.0 * sc) as usize, 0.7), Ap::new((311.0 * sc) as usize, 0.7)];
+        for i in 0..N { self.ph[i] = Phase((i as f32 + 0.5) / N as f32); }
+    }
     pub fn set(&mut self, p: &FdnP) {
         self.size_t = p.size; self.moddepth = p.moddepth; self.predelay = p.predelay; self.freeze = p.freeze;
         for i in 0..N {
@@ -60,18 +68,20 @@ static SPRING_CTLS: [Ctl; 7] = [
     knob("DWELL", 0.5, Unit::pct()), knob("TONE", 0.5, Unit::pct()), knob("MIX", 0.35, Unit::pct()), knob("DECAY", 0.5, Unit::pct()),
     sw("TANK", &["SHORT", "MEDIUM", "LONG"], 1), hknob("DRIP", 0.5, Unit::pct()), dip("BOING", true),
 ];
-pub struct Spring { d: [Delay; 2], disp: [[Ap1; 20]; 2], lp: [OnePole; 2], fb: [f32; 2], tone: OnePole, hp: OnePole, env: Env, dc: DcBlock }
+pub struct Spring { lk: f32, d: [Delay; 2], disp: [[Ap1; 20]; 2], lp: [OnePole; 2], fb: [f32; 2], tone: OnePole, hp: OnePole, env: Env, dc: DcBlock }
 impl Spring {
-    pub fn new(sr: f32) -> Self { Spring { d: [Delay::new((sr * 0.09) as usize), Delay::new((sr * 0.09) as usize)], disp: [[Ap1::default(); 20]; 2], lp: [OnePole::lp(3800.0, sr); 2], fb: [0.0; 2], tone: OnePole::lp(4000.0, sr), hp: OnePole::lp(120.0, sr), env: Env::new(0.003, 0.08, sr), dc: DcBlock::default() } }
+    pub fn new(sr: f32) -> Self { Spring { lk: 1.0, d: [Delay::new((sr * 0.09) as usize), Delay::new((sr * 0.09) as usize)], disp: [[Ap1::default(); 20]; 2], lp: [OnePole::lp(3800.0, sr); 2], fb: [0.0; 2], tone: OnePole::lp(4000.0, sr), hp: OnePole::lp(120.0, sr), env: Env::new(0.003, 0.08, sr), dc: DcBlock::default() } }
 }
 impl Pedal for Spring {
+    fn set_right(&mut self, sr: f32) { self.lk = 1.19; }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let len = [[0.026f32, 0.033], [0.034, 0.043], [0.044, 0.057]][(v[4] as usize).min(2)];
         let fbk = lerp(0.35, 0.9, v[3]);
         self.tone.set(lerp(1500.0, 8000.0, v[1]), c.sr);
         // dispersion: high frequencies arrive before lows; the allpass coefficient sets how steep the chirp is
         let a = lerp(0.5, 0.72, v[5]);
-        let Spring { d, disp, lp, fb, tone, hp, env, dc } = self;
+        let Spring { d, disp, lp, fb, tone, hp, env, dc, lk } = self;
         for s in io.iter_mut() {
             let x = *s;
             let drive = 0.6 + 3.0 * v[0];
@@ -83,7 +93,7 @@ impl Pedal for Spring {
                 let aa = if v[6] > 0.5 { a + 0.15 * (e * 3.0).min(1.0) } else { a };
                 for st in disp[k].iter_mut() { y = st.run(y, aa); }
                 d[k].push(flush(y));
-                let w = d[k].cubic(len[k] * c.sr);
+                let w = d[k].cubic(len[k] * *lk * c.sr);
                 fb[k] = flush(lp[k].lowpass(w) * fbk);
                 out += w;
             }
@@ -102,6 +112,8 @@ static PLATE_CTLS: [Ctl; 7] = [
 pub struct Plate { f: Fdn, lo: OnePole }
 impl Plate { pub fn new(sr: f32) -> Self { Plate { f: Fdn::new(sr), lo: OnePole::lp(80.0, sr) } } }
 impl Pedal for Plate {
+    fn set_right(&mut self, sr: f32) { self.f.make_right(); }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let (sc, diff, sz) = match v[5] as usize { 0 => (0.55, 0.78, 0.0), 1 => (0.8, 0.6, 0.0), _ => (1.5, 0.7, 0.0) };
         let _ = sz;
@@ -122,11 +134,14 @@ static SHIMMER_CTLS: [Ctl; 8] = [
     knob("DECAY", 0.55, Unit::log(0.5, 20.0, " s")), knob("SHIMMER", 0.45, Unit::pct()), knob("TONE", 0.55, Unit::log(1500.0, 14000.0, " Hz")), knob("MIX", 0.4, Unit::pct()),
     sw("INTERVAL", &["OCTAVE", "FIFTH", "OCT DOWN", "OCT+FIFTH"], 0), knob("SIZE", 0.6, Unit::pct()), hknob("PRE-DELAY", 0.1, Unit::lin(0.0, 150.0, " ms", 0)), hknob("MOD", 0.5, Unit::pct()),
 ];
-pub struct Shimmer { f: Fdn, sh: Shifter, sh2: Shifter, fb: f32, dc: DcBlock, hp: OnePole }
-impl Shimmer { pub fn new(sr: f32) -> Self { Shimmer { f: Fdn::new(sr), sh: Shifter::new((sr * 0.05) as usize), sh2: Shifter::new((sr * 0.05) as usize), fb: 0.0, dc: DcBlock::default(), hp: OnePole::lp(200.0, sr) } } }
+pub struct Shimmer { det: f32, f: Fdn, sh: Shifter, sh2: Shifter, fb: f32, dc: DcBlock, hp: OnePole }
+impl Shimmer { pub fn new(sr: f32) -> Self { Shimmer { det: 1.0, f: Fdn::new(sr), sh: Shifter::new((sr * 0.05) as usize), sh2: Shifter::new((sr * 0.05) as usize), fb: 0.0, dc: DcBlock::default(), hp: OnePole::lp(200.0, sr) } } }
 impl Pedal for Shimmer {
+    fn set_right(&mut self, sr: f32) { self.f.make_right(); self.det = 1.0069; }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let (r1, r2) = match v[4] as usize { 0 => (2.0, 0.0), 1 => (1.4983, 0.0), 2 => (0.5, 0.0), _ => (2.0, 1.4983 * 2.0) };
+        let (r1, r2) = (r1 * self.det, r2 * self.det);
         self.f.set(&FdnP { size: lerp(0.8, 2.2, v[5]), rt60: v[0], damp: v[2], moddepth: 14.0 * v[7], predelay: v[6] * 1e-3, freeze: c.aux, diffusion: 0.72 });
         let amt = v[1] * 0.75;
         for s in io.iter_mut() {
@@ -151,6 +166,8 @@ static WASH_CTLS: [Ctl; 8] = [
 pub struct Wash { f: Fdn, env: Env, swell: f32, quiet: f32, tone: Biquad, hs: Biquad, duck: Env, dc: DcBlock }
 impl Wash { pub fn new(sr: f32) -> Self { Wash { f: Fdn::new(sr), env: Env::new(0.004, 0.25, sr), swell: 1.0, quiet: 1.0, tone: Biquad::lowpass(6000.0, 0.7, sr), hs: Biquad::highshelf(4000.0, 0.0, sr), duck: Env::new(0.01, 0.4, sr), dc: DcBlock::default() } } }
 impl Pedal for Wash {
+    fn set_right(&mut self, sr: f32) { self.f.make_right(); }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let mode = v[4] as usize;
         self.f.set(&FdnP { size: lerp(0.9, 2.3, v[3]), rt60: v[0], damp: lerp(2500.0, 12000.0, v[2]), moddepth: 6.0 + 30.0 * v[6] * if mode == 0 { 1.0 } else { 0.5 }, predelay: 0.01, freeze: c.aux, diffusion: 0.5 + 0.28 * v[6] });
@@ -177,15 +194,19 @@ impl Pedal for Wash {
 mk!(make_wash, Wash);
 
 // ---------------------------------------------------------------- Dual Space (delay and reverb in series, parallel or reversed)
-static DUAL_CTLS: [Ctl; 8] = [
+static DUAL_CTLS: [Ctl; 10] = [
     knob("MIX", 0.4, Unit::pct()), knob("TIME", 0.35, Unit::lin(20.0, 1500.0, " ms", 0)), knob("REVERB", 0.4, Unit::pct()), knob("REPEATS", 0.4, Unit::pct()),
-    sw("ORDER", &["DLY>REV", "REV>DLY", "PARALLEL"], 0), hknob("DAMP", 0.5, Unit::log(1500.0, 12000.0, " Hz")), dip("REVERB ONLY", false), hsw("SYNC", &["FREE", "1/4", "DOT 1/8", "1/8"], 0),
+    sw("ORDER", &["DLY>REV", "REV>DLY", "PARALLEL"], 0), hknob("DAMP", 0.5, Unit::log(1500.0, 12000.0, " Hz")), dip("REVERB ONLY", false), hsw("SYNC", &["FREE", "1/4", "DOT 1/8", "1/8"], 0), hknob("R TIME", 0.4, Unit::lin(0.25, 1.5, "x", 2)), dip("PING-PONG", false),
 ];
-pub struct Dual { f: Fdn, d: Delay, ds: Sm, lp: OnePole, fb: f32, dc: DcBlock }
-impl Dual { pub fn new(sr: f32) -> Self { Dual { f: Fdn::new(sr), d: Delay::new((sr * 1.6) as usize), ds: Sm::new(0.3, 0.08, sr), lp: OnePole::lp(5000.0, sr), fb: 0.0, dc: DcBlock::default() } } }
+pub struct Dual { sd: super::delay::Side, f: Fdn, d: Delay, ds: Sm, lp: OnePole, fb: f32, dc: DcBlock }
+impl Dual { pub fn new(sr: f32) -> Self { Dual { sd: super::delay::Side::new(), f: Fdn::new(sr), d: Delay::new((sr * 1.6) as usize), ds: Sm::new(0.3, 0.08, sr), lp: OnePole::lp(5000.0, sr), fb: 0.0, dc: DcBlock::default() } } }
 impl Pedal for Dual {
+    fn set_right(&mut self, sr: f32) { self.f.make_right(); self.sd.make_right(sr); }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let t = if c.tapped && v[7] > 0.0 { 60.0 / c.bpm.max(20.0) * [1.0f32, 0.75, 0.5][(v[7] as usize - 1).min(2)] } else { v[1] * 1e-3 };
+        let t = t * self.sd.k(c, v[8], v[9]);
+        let tc = t.clamp(0.02, 1.5);
         let rev_only = v[6] > 0.5;
         let rt = if rev_only { lerp(0.5, 12.0, v[3]) } else { lerp(0.8, 5.0, v[2]) };
         self.f.set(&FdnP { size: 1.2, rt60: rt, damp: v[5], moddepth: 5.0, predelay: 0.008, freeze: false, diffusion: 0.7 });
@@ -194,11 +215,11 @@ impl Pedal for Dual {
         let fbk = if v[3] > 0.97 { 1.0 } else { v[3] * 0.95 };
         let order = v[4] as usize;
         let rv = lerp(0.0, 1.0, v[2]);
-        let Dual { f, d, ds, lp, fb, dc } = self;
+        let Dual { f, d, ds, lp, fb, dc, sd } = self;
         for s in io.iter_mut() {
             let x = *s;
             let dt = ds.next(t.clamp(0.02, 1.5)) * c.sr;
-            let (dly_in, _) = (x, 0.0);
+            let (dly_in, _) = (sd.feed(x, tc, c, v[9]), 0.0);
             let echo = |d: &mut Delay, fb: &mut f32, lp: &mut OnePole, dc: &mut DcBlock, inp: f32| -> f32 {
                 let w = d.cubic(dt);
                 d.push(flush(inp + *fb));

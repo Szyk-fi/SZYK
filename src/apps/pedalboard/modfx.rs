@@ -61,6 +61,8 @@ static CHORALE_CTLS: [Ctl; 7] = [
 pub struct Chorale { a: Bbd, b: Bbd, ph: Phase, tone: OnePole, ds: Sm }
 impl Chorale { pub fn new(sr: f32) -> Self { Chorale { a: Bbd::new(sr, 0.03, 1024.0), b: Bbd::new(sr, 0.03, 1024.0), ph: Phase(0.0), tone: OnePole::lp(9000.0, sr), ds: Sm::new(0.006, 0.05, sr) } } }
 impl Pedal for Chorale {
+    fn set_right(&mut self, sr: f32) { self.ph.0 = 0.5; }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let centre = v[3] * 1e-3;
         let dep = centre * 0.55 * v[1];
@@ -92,6 +94,8 @@ static WARBLE_CTLS: [Ctl; 12] = [
 pub struct Warble { bbd: Bbd, ph: Phase, lp: OnePole, vol: Sm, n: Noise, ds: Sm }
 impl Warble { pub fn new(sr: f32) -> Self { Warble { bbd: Bbd::new(sr, 0.04, 2048.0), ph: Phase(0.0), lp: OnePole::lp(6000.0, sr), vol: Sm::new(1.0, 0.02, sr), n: Noise::new(5), ds: Sm::new(0.006, 0.05, sr) } } }
 impl Pedal for Warble {
+    fn set_right(&mut self, sr: f32) { self.ph.0 = 0.5; }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let lofi = v[8] > 0.5;
         let centre = v[10] * 1e-3;
@@ -124,6 +128,8 @@ static JET_CTLS: [Ctl; 8] = [
 pub struct Jet { bbd: Bbd, ph: Phase, fb: f32, dc: DcBlock, ds: Sm }
 impl Jet { pub fn new(sr: f32) -> Self { Jet { bbd: Bbd::new(sr, 0.02, 1024.0), ph: Phase(0.0), fb: 0.0, dc: DcBlock::default(), ds: Sm::new(0.003, 0.03, sr) } } }
 impl Pedal for Jet {
+    fn set_right(&mut self, sr: f32) { self.ph.0 = 0.25; }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let base = lerp(0.0006, 0.0065, v[2]);
         self.bbd.tune(base, v[6]);
@@ -147,13 +153,17 @@ static PHASE_CTLS: [Ctl; 6] = [
     knob("SPEED", 0.4, Unit::log(0.1, 8.0, " Hz")), sw("INTENSITY", &["SCRIPT", "BLOCK"], 0),
     hknob("DEPTH", 0.8, Unit::pct()), hknob("CENTRE", 0.5, Unit::log(200.0, 2000.0, " Hz")), hsw("STAGES", &["2", "4", "6", "8"], 1), hknob("FEEDBACK", 0.0, Unit::pct()),
 ];
-pub struct Phase4 { ph: Phase, ap: [Ap1; 8], fb: f32, ds: Sm }
-impl Phase4 { pub fn new(sr: f32) -> Self { Phase4 { ph: Phase(0.0), ap: [Ap1::default(); 8], fb: 0.0, ds: Sm::new(0.5, 0.03, sr) } } }
+pub struct Phase4 { right: bool, ph: Phase, ap: [Ap1; 8], fb: f32, ds: Sm }
+impl Phase4 { pub fn new(sr: f32) -> Self { Phase4 { right: false, ph: Phase(0.0), ap: [Ap1::default(); 8], fb: 0.0, ds: Sm::new(0.5, 0.03, sr) } } }
 impl Pedal for Phase4 {
+    // the right channel sweeps half a cycle later and mixes its phase-shifted signal in upside down, so a notch on one side is a peak on the other
+    fn set_right(&mut self, _sr: f32) { self.ph.0 = 0.5; self.right = true; }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let stages = (v[4] as usize + 1) * 2;
         let fb = (if v[1] > 0.5 { 0.45f32 } else { 0.0 }).max(v[5] * 0.85);
-        let Phase4 { ph, ap, fb: z, ds } = self;
+        let rsign = if self.right { -1.0f32 } else { 1.0 };
+        let Phase4 { ph, ap, fb: z, ds, .. } = self;
         let spread = [1.0f32, 1.4, 1.95, 2.7, 3.7, 5.0, 6.8, 9.0];
         for s in io.iter_mut() {
             let p = ph.step(v[0], c.sr);
@@ -166,21 +176,23 @@ impl Pedal for Phase4 {
                 y = ap[k].run(y, (1.0 - t) / (1.0 + t));
             }
             *z = flush(knee(y, 2.0));
-            *s = 0.5 * (*s + y);
+            *s = 0.5 * (*s + rsign * y);
         }
     }
 }
 mk!(make_phase, Phase4);
 
 // ---------------------------------------------------------------- Pulse Trem (opto, bias and harmonic tremolo)
-static TREM_CTLS: [Ctl; 8] = [
+static TREM_CTLS: [Ctl; 9] = [
     knob("RATE", 0.4, Unit::log(0.3, 16.0, " Hz")), knob("DEPTH", 0.6, Unit::pct()), knob("VOLUME", 0.5, Unit::db(-12.0, 12.0)),
     sw("TYPE", &["OPTO", "BIAS", "HARMONIC"], 0), sw("WAVE", &["SINE", "TRI", "SQUARE"], 0),
-    hsw("TAP DIV", &["1/4", "1/8", "1/8T", "1/16"], 1), hknob("SYMMETRY", 0.5, Unit::pct()), hknob("LAG", 0.5, Unit::pct()),
+    hsw("TAP DIV", &["1/4", "1/8", "1/8T", "1/16"], 1), hknob("SYMMETRY", 0.5, Unit::pct()), hknob("LAG", 0.5, Unit::pct()), dip("AUTO-PAN", false),
 ];
-pub struct Trem { ph: Phase, lag: f32, lo: Svf, ldr: f32 }
-impl Trem { pub fn new(sr: f32) -> Self { Trem { ph: Phase(0.0), lag: 1.0, lo: Svf::new(700.0, 0.7, sr), ldr: 1.0 } } }
+pub struct Trem { right: bool, ph: Phase, lag: f32, lo: Svf, ldr: f32 }
+impl Trem { pub fn new(sr: f32) -> Self { Trem { right: false, ph: Phase(0.0), lag: 1.0, lo: Svf::new(700.0, 0.7, sr), ldr: 1.0 } } }
 impl Pedal for Trem {
+    fn set_right(&mut self, sr: f32) { self.right = true; }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let mult = [1.0f32, 2.0, 3.0, 4.0][(v[5] as usize).min(3)];
         let rate = if c.tapped { c.bpm / 60.0 * mult } else { v[0] };
@@ -189,7 +201,8 @@ impl Pedal for Trem {
         let g = db(v[2]);
         let a_up = time_coef(0.004 + 0.02 * v[7], c.sr);
         let a_dn = time_coef(0.03 + 0.12 * v[7], c.sr);
-        let Trem { ph, lag, lo, ldr } = self;
+        let pan = v[8] > 0.5 && c.mode > 0 && self.right;
+        let Trem { ph, lag, lo, ldr, .. } = self;
         for s in io.iter_mut() {
             // symmetry moves the point where the wave turns around
             let p0 = ph.step(rate, c.sr);
@@ -197,6 +210,8 @@ impl Pedal for Trem {
             let p = if p0 < sym { 0.5 * p0 / sym } else { 0.5 + 0.5 * (p0 - sym) / (1.0 - sym) };
             let l = match wave { 0 => sine(p), 1 => tri(p + 0.25), _ => soft_square(p) };
             let u = 0.5 + 0.5 * l; // 0..1
+            // auto-pan: the right instance runs the same wave upside down, so the sound swings between the speakers
+            let u = if pan { 1.0 - u } else { u };
             let x = *s;
             *s = match ty {
                 0 => {
@@ -228,14 +243,18 @@ static SWIRL_CTLS: [Ctl; 6] = [
     knob("SPEED", 0.4, Unit::log(0.4, 9.0, " Hz")), knob("INTENSITY", 0.6, Unit::pct()), sw("MODE", &["CHORUS", "VIBRATO"], 0),
     knob("VOLUME", 0.5, Unit::db(-12.0, 12.0)), hknob("BULB LAG", 0.5, Unit::pct()), hknob("DRIVE", 0.0, Unit::pct()),
 ];
-pub struct Swirl { ph: Phase, bulb: f32, ap: [Ap1; 4], os: Os2x }
-impl Swirl { pub fn new(_sr: f32) -> Self { Swirl { ph: Phase(0.0), bulb: 0.0, ap: [Ap1::default(); 4], os: Os2x::new() } } }
+pub struct Swirl { right: bool, ph: Phase, bulb: f32, ap: [Ap1; 4], os: Os2x }
+impl Swirl { pub fn new(_sr: f32) -> Self { Swirl { right: false, ph: Phase(0.0), bulb: 0.0, ap: [Ap1::default(); 4], os: Os2x::new() } } }
 impl Pedal for Swirl {
+    // right: the lamp is half a cycle behind and, in chorus, the phase-shifted signal is mixed in upside down
+    fn set_right(&mut self, _sr: f32) { self.ph.0 = 0.5; self.right = true; }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let lagc = time_coef(lerp(0.004, 0.06, v[4]), c.sr);
         let base = [180.0f32, 420.0, 900.0, 1900.0];
         let g = db(v[3]);
-        let Swirl { ph, bulb, ap, os } = self;
+        let rsign = if self.right { -1.0f32 } else { 1.0 };
+        let Swirl { ph, bulb, ap, os, .. } = self;
         for s in io.iter_mut() {
             let p = ph.step(v[0], c.sr);
             *bulb += (sine(p) - *bulb) * lagc; // the lamp's thermal lag rounds and delays the sweep
@@ -248,7 +267,7 @@ impl Pedal for Swirl {
                 let t = (PI * f.min(c.sr * 0.45) / c.sr).tan();
                 y = ap[k].run(y, (1.0 - t) / (1.0 + t));
             }
-            *s = (if v[2] > 0.5 { y } else { 0.5 * (x + y) * 1.2 }) * g;
+            *s = (if v[2] > 0.5 { y } else { 0.5 * (x + rsign * y) * 1.2 }) * g;
         }
     }
 }
@@ -263,6 +282,8 @@ static WHIRL_CTLS: [Ctl; 8] = [
 pub struct Whirl { os: Os2x, split: Svf, dh: Delay, dd: Delay, ph: [f32; 2], sp: [f32; 2], room: OnePole, dc: DcBlock }
 impl Whirl { pub fn new(sr: f32) -> Self { Whirl { os: Os2x::new(), split: Svf::new(800.0, 0.7, sr), dh: Delay::new(512), dd: Delay::new(512), ph: [0.0, 0.3], sp: [0.0, 0.0], room: OnePole::lp(6000.0, sr), dc: DcBlock::default() } } }
 impl Pedal for Whirl {
+    fn set_right(&mut self, sr: f32) { self.ph = [0.25, 0.55]; }
+    fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let (th, td) = match v[0] as usize { 0 => (0.0, 0.0), 1 => (0.8, 0.6), _ => (6.7, 5.8) };
         // the heavy drum accelerates about four times slower than the horn

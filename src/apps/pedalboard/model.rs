@@ -33,6 +33,12 @@ pub struct Scene {
     pub bpm: f32,
     pub order: [usize; SLOTS],
     pub slots: Vec<Option<SlotSnap>>,
+    /// Stereo: output mode (0 mono, 1 stereo, 2 ping / spread), width, balance, lane split. Scenes saved before stereo
+    /// existed have none of these and load as plain stereo.
+    pub out_mode: u8,
+    pub width: f32,
+    pub pan: f32,
+    pub split: bool,
 }
 
 impl Scene {
@@ -68,6 +74,10 @@ impl Scene {
             bpm: sh.bpm.get(),
             order: std::array::from_fn(|i| sh.order[i].load(Ordering::Relaxed)),
             slots,
+            out_mode: sh.out_mode.load(Ordering::Relaxed),
+            width: sh.width.get(),
+            pan: sh.pan.get(),
+            split: sh.split.load(Ordering::Relaxed),
         }
     }
 
@@ -117,11 +127,16 @@ impl Scene {
         sh.in_norm.set(self.input.clamp(0.0, 1.0));
         sh.out_norm.set(self.output.clamp(0.0, 1.0));
         sh.bpm.set(self.bpm.clamp(30.0, 300.0));
+        sh.out_mode.store(self.out_mode.min(2), Ordering::Relaxed);
+        sh.width.set(self.width.clamp(0.0, 1.0));
+        sh.pan.set(self.pan.clamp(0.0, 1.0));
+        sh.split.store(self.split, Ordering::Relaxed);
     }
 
     pub fn to_json(&self) -> Value {
         json!({
             "name": self.name, "parallel": self.parallel, "bal": self.bal, "in": self.input, "out": self.output, "bpm": self.bpm,
+            "mode": self.out_mode, "width": self.width, "pan": self.pan, "split": self.split,
             "order": self.order.to_vec(),
             "slots": self.slots.iter().map(|s| match s {
                 None => Value::Null,
@@ -161,7 +176,9 @@ impl Scene {
                 })
             }));
         }
-        Some(Scene { name, parallel: v.get("parallel").and_then(|x| x.as_bool()).unwrap_or(false), bal: f("bal", 0.5), input: f("in", 0.5), output: f("out", 0.7), bpm: f("bpm", 100.0), order, slots })
+        Some(Scene { name, parallel: v.get("parallel").and_then(|x| x.as_bool()).unwrap_or(false), bal: f("bal", 0.5), input: f("in", 0.5), output: f("out", 0.7), bpm: f("bpm", 100.0), order, slots,
+            out_mode: v.get("mode").and_then(|x| x.as_u64()).map_or(1, |x| (x as u8).min(2)), width: f("width", 0.5).clamp(0.0, 1.0), pan: f("pan", 0.5).clamp(0.0, 1.0),
+            split: v.get("split").and_then(|x| x.as_bool()).unwrap_or(false) })
     }
 }
 
@@ -189,7 +206,7 @@ fn chain(name: &str, links: &[Link], bpm: f32) -> Scene {
             v, src: [0; MAXP], fall: [false; MAXP], toe: [-1.0; MAXP],
         });
     }
-    Scene { name: name.to_string(), parallel: false, bal: 0.5, input: 0.5, output: 0.7, bpm, order: std::array::from_fn(|i| i), slots }
+    Scene { name: name.to_string(), parallel: false, bal: 0.5, input: 0.5, output: 0.7, bpm, order: std::array::from_fn(|i| i), slots, out_mode: 1, width: 0.5, pan: 0.5, split: false }
 }
 
 pub fn factory_scenes() -> Vec<Scene> {

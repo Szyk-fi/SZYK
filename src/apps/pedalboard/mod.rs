@@ -33,6 +33,8 @@ pub mod reverb;
 pub mod ui;
 #[cfg(test)]
 mod tests_dsp;
+#[cfg(test)]
+mod tests_stereo;
 
 use crate::app::{App, Input, RowShape, ScreenExtra, SlintExtra};
 use crate::audio::AudioProcessor;
@@ -86,6 +88,8 @@ pub struct PedalboardApp {
     built_rate: f32,
     bus: Arc<AudioBus>,
     out_bus: Arc<Mutex<Vec<f32>>>,
+    out_l: Arc<Mutex<Vec<f32>>>,
+    out_r: Arc<Mutex<Vec<f32>>>,
     gain: (Arc<AtomicF32>, Arc<AtomicF32>),
     taken: bool,
     dirty: bool,
@@ -97,14 +101,16 @@ impl PedalboardApp {
         let gain = mixer.register(NAME, &modbus);
         let exp: [Arc<AtomicF32>; NEXP] = std::array::from_fn(|k| modbus.register(format!("{NAME}: Exp {}", k + 1)));
         let scene_cv = modbus.register(format!("{NAME}: Scene"));
-        let sh = Arc::new(Shared::with_mix(exp, modbus.register(format!("{NAME}: Mix"))));
+        let out_l = bus.register(&format!("{NAME}: Left"));
+        let out_r = bus.register(&format!("{NAME}: Right"));
+        let sh = Arc::new(Shared::with_cv(exp, modbus.register(format!("{NAME}: Mix")), modbus.register(format!("{NAME}: Width")), modbus.register(format!("{NAME}: Balance"))));
         let scenes = load_scenes(&dir);
         let first = load_board(&dir).unwrap_or_else(|| scenes[0].clone());
         first.apply(&sh);
         let mut app = PedalboardApp {
             sh, ui: Ui::new(), canvas: Canvas::new(PW, PH), scenes, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0,
             toast: (String::new(), 0), pitch: None, pitch_hold: 0, cents: 0.0, a4: 440.0, tuner_tick: 0, scene_cv, last_scene_cv: -1, exp_now: [0.0; NEXP],
-            touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, gain, taken: false, dirty: false,
+            touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false,
         };
         app.ui.slot = app.sh.order[0].load(Ordering::Relaxed);
         app
@@ -250,6 +256,8 @@ impl PedalboardApp {
             }
             Act::Bal => self.sh.bal.set(n),
             Act::Wet => self.sh.wet.set(n),
+            Act::Width => self.sh.width.set(n),
+            Act::PanOut => self.sh.pan.set(n),
             Act::InGain => self.sh.in_norm.set(n),
             Act::OutGain => self.sh.out_norm.set(n),
             Act::BpmSlide => {
@@ -354,6 +362,14 @@ impl PedalboardApp {
                     self.say("Pick an input in the rig's Source row");
                 }
             }
+            Act::OutMode(m) => {
+                self.sh.out_mode.store(m.min(2), Ordering::Relaxed);
+                self.dirty = true;
+            }
+            Act::Split(s) => {
+                self.sh.split.store(s, Ordering::Relaxed);
+                self.dirty = true;
+            }
             Act::Mute => self.sh.mute.store(!self.sh.mute.load(Ordering::Relaxed), Ordering::Relaxed),
             Act::Replay => self.sh.restart_demo.store(true, Ordering::Relaxed),
             Act::Back => {
@@ -378,7 +394,7 @@ impl PedalboardApp {
                 self.dirty = true;
             }
             Act::Edit => self.ui.view = View::Edit,
-            Act::Tile(_) | Act::Wet | Act::Bal | Act::InGain | Act::OutGain | Act::BpmSlide | Act::Toe(_) | Act::Nothing => {}
+            Act::Tile(_) | Act::Wet | Act::Width | Act::PanOut | Act::Bal | Act::InGain | Act::OutGain | Act::BpmSlide | Act::Toe(_) | Act::Nothing => {}
         }
     }
 
@@ -588,18 +604,25 @@ impl PedalboardApp {
                 }
             }
             View::Setup => {
-                let row = self.ui.pick % 5;
+                let row = self.ui.pick % 8;
                 if steps != 0 {
-                    self.ui.pick = (row as i32 - steps).rem_euclid(5) as usize;
+                    self.ui.pick = (row as i32 - steps).rem_euclid(8) as usize;
                 }
                 let d = k2 as f32 * 0.01 + k1 as f32 * 0.05;
                 if d != 0.0 {
-                    match self.ui.pick % 5 {
+                    match self.ui.pick % 8 {
                         0 => self.sh.in_norm.set((self.sh.in_norm.get() + d).clamp(0.0, 1.0)),
                         1 => self.sh.out_norm.set((self.sh.out_norm.get() + d).clamp(0.0, 1.0)),
                         2 => self.sh.bpm.set((self.sh.bpm.get() + d * 100.0).clamp(30.0, 300.0)),
                         3 => self.sh.bal.set((self.sh.bal.get() + d).clamp(0.0, 1.0)),
-                        _ => self.sh.wet.set((self.sh.wet.get() + d).clamp(0.0, 1.0)),
+                        4 => self.sh.wet.set((self.sh.wet.get() + d).clamp(0.0, 1.0)),
+                        5 => self.sh.width.set((self.sh.width.get() + d).clamp(0.0, 1.0)),
+                        6 => self.sh.pan.set((self.sh.pan.get() + d).clamp(0.0, 1.0)),
+                        _ => {
+                            // the output mode steps with the knob
+                            let m = (self.sh.out_mode.load(Ordering::Relaxed) as i32 + if d > 0.0 { 1 } else { -1 }).clamp(0, 2);
+                            self.act(Act::OutMode(m as u8));
+                        }
                     }
                 }
                 if input.knob2_press {
@@ -735,7 +758,7 @@ impl App for PedalboardApp {
             View::Edit => "DPAD ROW - K2 VALUE - K1 SOURCE - PRESS K2 RISE/FALL - R1 BACK",
             View::Browse => "K1 CATEGORY - K2 PEDAL - PRESS K2 ADD - R1 CANCEL",
             View::Scenes => "K2 PICK - PRESS K2 LOAD OR SAVE - K1 RECALL/SAVE",
-            View::Setup => "DPAD ROW - K2 FINE - K1 COARSE - PRESS K2 INPUT",
+            View::Setup => "DPAD ROW - K2 FINE - K1 COARSE - LAST ROW OUTPUT MODE - PRESS K2 INPUT",
             View::Tuner => "PLAY A STRING - K2 REFERENCE PITCH - PRESS K2 MUTE",
         }
         .into()
@@ -752,6 +775,9 @@ impl App for PedalboardApp {
             s("Tempo", format!("{:.0} BPM", self.sh.bpm.get())),
             s("Input gain", format!("{:+.1} dB", self.sh.in_gain_db())),
             s("Output level", format!("{:+.1} dB", self.sh.out_gain_db())),
+            s("Output", OUT_MODES[self.sh.out_mode.load(Ordering::Relaxed).min(2) as usize].to_lowercase()),
+            s("Width", format!("{:.0} %", self.sh.width.get() * 200.0)),
+            s("Balance", format!("{:+.0}", (self.sh.pan.get() - 0.5) * 200.0)),
         ]
     }
     fn slint_row_shapes(&self) -> Vec<RowShape> {
@@ -762,6 +788,8 @@ impl App for PedalboardApp {
                 "Tempo" => RowShape::slider(sh.bpm.get(), 30.0, 300.0),
                 "Input gain" => RowShape::slider(sh.in_gain_db(), -18.0, 24.0),
                 "Output level" => RowShape::slider(sh.out_gain_db(), -30.0, 9.0),
+                "Width" => RowShape::slider(sh.width.get() * 200.0, 0.0, 200.0),
+                "Balance" => RowShape::slider((sh.pan.get() - 0.5) * 200.0, -100.0, 100.0),
                 _ => RowShape::from_text(v, false),
             })
             .collect()
@@ -824,7 +852,7 @@ impl App for PedalboardApp {
             return None;
         }
         self.taken = true;
-        Some(Box::new(Board::new(Arc::clone(&self.sh), Arc::clone(&self.bus), Arc::clone(&self.out_bus), Arc::clone(&self.gain.0), Arc::clone(&self.gain.1))))
+        Some(Box::new(Board::new(Arc::clone(&self.sh), Arc::clone(&self.bus), Arc::clone(&self.out_bus), Arc::clone(&self.gain.0), Arc::clone(&self.gain.1)).with_stereo_bus(Arc::clone(&self.out_l), Arc::clone(&self.out_r))))
     }
     fn background_tick(&mut self) {
         if self.dirty {
