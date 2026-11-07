@@ -80,6 +80,8 @@ struct Shared {
     loop_state: AtomicU8,
     loop_prog: AtomicF32,
     loop_layers: AtomicU8,
+    /// Notes the loop had no room for (it holds 4096 events): shown as a warning until the loop is cleared.
+    loop_dropped: std::sync::atomic::AtomicU32,
     busy: AtomicBool,
     queue: CmdQueue,
 }
@@ -212,6 +214,7 @@ impl AudioProcessor for Processor {
         self.p.loop_state.store(s.loop_state, Ordering::Relaxed);
         self.p.loop_prog.set(s.loop_progress);
         self.p.loop_layers.store(s.loop_layers, Ordering::Relaxed);
+        self.p.loop_dropped.store(s.dropped, Ordering::Relaxed);
         self.p.busy.store(self.core.busy(), Ordering::Relaxed);
     }
 }
@@ -289,6 +292,7 @@ impl Trellis {
                 loop_state: AtomicU8::new(0),
                 loop_prog: AtomicF32::new(0.0),
                 loop_layers: AtomicU8::new(0),
+                loop_dropped: std::sync::atomic::AtomicU32::new(0),
                 busy: AtomicBool::new(false),
                 queue: CmdQueue::new(),
             }),
@@ -880,7 +884,12 @@ impl Trellis {
         let (_, mode) = self.text(C_PERF_MODE);
         let (_, amt) = self.text(C_PERF_AMT);
         label(f, &format!("PLAY {mode} {amt}   SOUND {:02} {}", self.sound + 1, SOUNDS[self.sound].0), 26, 262, INK);
-        label(f, &self.status, 26, 280, DIM);
+        let dropped = self.p.loop_dropped.load(Ordering::Relaxed);
+        if dropped > 0 {
+            label(f, &format!("LOOP FULL - {dropped} NOTES NOT RECORDED"), 26, 280, ACCENT);
+        } else {
+            label(f, &self.status, 26, 280, DIM);
+        }
         let level = self.p.peak.get().clamp(0.0, 1.0).sqrt();
         rect(f, 480, 330, 146, 8, FAINT);
         rect(f, 481, 331, (level * 144.0) as u32, 6, LEAF);
@@ -996,7 +1005,7 @@ impl App for Trellis {
             title: chord.name.clone(),
             layer: col.layer,
             tag_left: chords::note_list(&chord.notes).to_uppercase(),
-            tag_right: format!("{} \u{B7} {} \u{B7} LOOP {}", lock.to_uppercase(), self.text(C_BPM).1.to_uppercase(), self.loop_state().label()),
+            tag_right: format!("{} \u{B7} {} \u{B7} LOOP {}{}", lock.to_uppercase(), self.text(C_BPM).1.to_uppercase(), self.loop_state().label(), if self.p.loop_dropped.load(Ordering::Relaxed) > 0 { " FULL" } else { "" }),
             dials: col.dials,
             footer: self.kit_line(),
             level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),

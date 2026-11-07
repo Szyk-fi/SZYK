@@ -692,7 +692,7 @@ impl DrumProcessor {
                         self.filt[c][1] += (self.filt[c][0] - self.filt[c][1]) * fa;
                         x = self.filt[c][1];
                     }
-                    o[c] = x * 0.8 + if c == 0 { self.bass_l[i] } else { self.bass_r[i] };
+                    o[c] = super::bass::limit(x * 0.8 + if c == 0 { self.bass_l[i] } else { self.bass_r[i] });
                 }
                 self.bass_peak = self.bass_peak.max(self.bass_l[i].abs().max(self.bass_r[i].abs()));
                 let at = (done + i) * ch;

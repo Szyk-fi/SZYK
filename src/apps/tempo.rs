@@ -302,7 +302,7 @@ impl App for Tempo {
             (false, Source::MidiIn) => "waiting for MIDI start",
             (false, _) => "stopped",
         };
-        kit::text(fb, st, 628, 12, Size2::Small, dim, 1);
+        kit::text(fb, st, 628, 10, Size2::Medium, dim, 1);
 
         // The tempo wheel: a 270-degree dial from 40 to 240 BPM, lit up to the current tempo, with a marker that
         // goes once round per bar. The face flashes on every tap.
@@ -332,8 +332,8 @@ impl App for Tempo {
             kit::circle(fb, mx, my, 4, if cur == 0 { hot } else { ink });
         }
         kit::text(fb, &format!("{:.1}", bpm), cx, cy - 20, Size2::Large, kit::WHITE, 0);
-        kit::text(fb, "BPM", cx, cy + 16, Size2::Small, dim, 0);
-        kit::text(fb, "TAP ANY PAD", cx, cy + 40, Size2::Small, ink, 0);
+        kit::text(fb, "BPM", cx, cy + 14, Size2::Medium, dim, 0);
+        kit::text(fb, "TAP PAD", cx, cy + 34, Size2::Medium, ink, 0);
 
         // The bar: one light per beat.
         let beats = self.clock.bar_beats() as i32;
@@ -347,17 +347,17 @@ impl App for Tempo {
         if let Some(_) = lit {
             let pos = self.clock.beat_now();
             let bar = (pos / self.clock.bar_beats()).floor() as i64 + 1;
-            kit::text(fb, &format!("bar {bar}"), 162, 244, Size2::Small, dim, 0);
+            kit::text(fb, &format!("bar {bar}"), 162, 242, Size2::Medium, dim, 0);
         }
 
         for (i, r) in ROWS.iter().enumerate() {
             let y = 44 + i as i32 * 34;
             let sel = i == self.row;
             kit::round_rect(fb, 326, y, 302, 28, 6, if sel { kit::blend(panel, kit::WHITE, 0.15) } else { panel });
-            kit::text(fb, Tempo::label(*r), 336, y + 8, Size2::Small, if sel { kit::WHITE } else { dim }, -1);
-            kit::text(fb, &self.value(*r), 618, y + 8, Size2::Small, ink, 1);
+            kit::text(fb, Tempo::label(*r), 336, y + 6, Size2::Medium, if sel { kit::WHITE } else { dim }, -1);
+            kit::text(fb, &self.value(*r), 618, y + 6, Size2::Medium, ink, 1);
         }
-        kit::paragraph(fb, "Tap any pad in time to set the tempo. Session, Skins and the Looper all follow this clock.", 326, 254, 300, Size2::Small, dim);
+        kit::paragraph(fb, "Tap any pad in time to set the tempo. Session, Skins and the Looper all follow this clock.", 326, 254, 300, Size2::Medium, dim);
         kit::footer(fb, "pads: tap   SELECT/F3: play/stop   up/down + left/right: settings", panel, dim);
     }
 

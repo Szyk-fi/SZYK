@@ -24,7 +24,28 @@ pub fn panel_table(kit: Kit) -> Vec<(u8, u8)> {
     match kit {
         Kit::Boom8 => PANEL_808.to_vec(),
         Kit::Punch9 => PANEL_909.to_vec(),
-        _ => (0..VOICES as u8).flat_map(|v| [(v, 4u8), (v, 0u8)]).collect(),
+        Kit::Compact6 => {
+            // seven voices, every knob each: level, tune, decay, tone, and the voice's fourth dial
+            [0u8, 1, 2, 4, 7, 8, 9].iter().flat_map(|&v| [4u8, 0, 1, 2, 3].map(|d| (v, d))).collect()
+        }
+        Kit::Digital7 => {
+            let mut t: Vec<(u8, u8)> = Vec::new();
+            for v in [0u8, 1] { t.extend([4u8, 0, 1, 2, 3].map(|d| (v, d))); }
+            for v in [2u8, 3, 4] { t.extend([4u8, 0, 1].map(|d| (v, d))); }
+            t.extend([(5, 4), (6, 4)]);
+            for v in [7u8, 8, 9, 10] { t.extend([(v, 4), (v, 1)]); }
+            for v in [11u8, 15] { t.extend([(v, 4), (v, 0)]); }
+            t
+        }
+        Kit::Rhythm78 | Kit::Rhythm8k => {
+            let mut t: Vec<(u8, u8)> = Vec::new();
+            for v in [0u8, 1] { t.extend([4u8, 0, 1, 2, 3].map(|d| (v, d))); }
+            for v in [2u8, 3, 4] { t.extend([4u8, 0, 1].map(|d| (v, d))); }
+            t.push((5, 4));
+            for v in [7u8, 8, 9, 10] { t.extend([(v, 4), (v, 1)]); }
+            for v in [11u8, 12, 13, 15] { t.extend([(v, 4), (v, 0)]); }
+            t
+        }
     }
 }
 

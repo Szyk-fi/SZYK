@@ -287,6 +287,18 @@ pub fn soft(x: f32) -> f32 {
     tanh_fast(x)
 }
 
+/// The master limiter: the signal passes untouched up to 0.8, then bends smoothly towards 1 and never exceeds it,
+/// so a loud preset (drums plus acid line) cannot clip the output. Stateless, so it costs nothing on the audio thread.
+#[inline]
+pub fn limit(x: f32) -> f32 {
+    let a = x.abs();
+    if a <= 0.8 {
+        x
+    } else {
+        (0.8 + 0.2 * tanh_fast((a - 0.8) * 5.0)).copysign(x)
+    }
+}
+
 #[inline]
 fn tanh_fast(x: f32) -> f32 {
     if x > 3.0 {
@@ -1079,5 +1091,20 @@ mod tests {
             m = m.max(l.abs()).max(r.abs());
         }
         assert!(m < 1.5, "{m}");
+    }
+}
+
+#[cfg(test)]
+mod limit_tests {
+    #[test]
+    fn the_master_limiter_is_transparent_below_the_knee_and_never_exceeds_one() {
+        for x in [-0.8f32, -0.3, 0.0, 0.5, 0.8] { assert_eq!(super::limit(x), x); }
+        let mut last = 0.8;
+        for k in 0..200 {
+            let y = super::limit(0.8 + k as f32 * 0.1);
+            assert!(y >= last && y <= 1.0, "monotonic and bounded: {y}");
+            last = y;
+        }
+        assert!(super::limit(-9.0) >= -1.0 && super::limit(-9.0) < -0.99);
     }
 }

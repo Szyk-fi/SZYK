@@ -1041,6 +1041,8 @@ pub struct KeyboardApp {
     nav_speed: Arc<crate::util::AtomicF32>,
     /// R1 toggles between the keybed screen (play view) and the settings list (menu).
     menu: bool,
+    /// The key under a finger on the screen's keybed (a MIDI note), if any.
+    touch: Option<u8>,
 }
 
 fn pad_velocity(mode: i32, pressure: f32) -> u8 {
@@ -1055,7 +1057,7 @@ fn pad_velocity(mode: i32, pressure: f32) -> u8 {
 impl KeyboardApp {
     pub fn new(bus: Option<Arc<NoteBus>>, clock: Arc<Clock>, nav_speed: Arc<crate::util::AtomicF32>) -> Self {
         let (route, notes) = NoteRoute::new(bus, "Keyboard", "keyboard", true);
-        KeyboardApp { shared: Arc::new(Shared::new()), route, notes: Some(notes), clock, list: ParamList::new(), nav_speed, menu: false }
+        KeyboardApp { shared: Arc::new(Shared::new()), route, notes: Some(notes), clock, list: ParamList::new(), nav_speed, menu: false, touch: None }
     }
 
     fn rows(&self) -> Vec<Row> {
@@ -1180,6 +1182,31 @@ impl KeyboardApp {
         crate::app::DawExtra { cells, w: W, h: H }
     }
 
+    /// The key of the on-screen keybed under a point of the 784 x 360 panel (the same geometry `frame` draws), black keys first.
+    fn key_at(&self, x: f32, y: f32) -> Option<u8> {
+        let notes: Vec<i32> = (0..16).map(|pad| self.pad_note(pad)).collect();
+        let lo = notes.iter().copied().min().unwrap_or(48).div_euclid(12) * 12;
+        let top = notes.iter().copied().max().unwrap_or(60);
+        let whites = ((((top - lo) / 12) + 1).clamp(1, 4) * 7) as usize;
+        let (x0, y0, kh, kb) = (20.0f32, 74.0f32, 172.0f32, 108.0f32);
+        let kw = 744.0 / whites as f32;
+        if x < x0 || y < y0 || y > y0 + kh || x > x0 + 744.0 { return None; }
+        if y <= y0 + kb {
+            let bw = kw * 0.58;
+            for i in 0..whites {
+                let Some(semi) = [Some(1), Some(3), None, Some(6), Some(8), Some(10), None][i % 7] else { continue };
+                if i + 1 >= whites && i % 7 == 6 { continue; }
+                let bx = x0 + (i as f32 + 1.0) * kw - bw / 2.0 - 0.75;
+                if x >= bx && x <= bx + bw {
+                    return u8::try_from(lo + (i / 7) as i32 * 12 + semi).ok().filter(|n| *n < 128);
+                }
+            }
+        }
+        const WHITE: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
+        let i = (((x - x0) / kw) as usize).min(whites - 1);
+        u8::try_from(lo + (i / 7) as i32 * 12 + WHITE[i % 7]).ok().filter(|n| *n < 128)
+    }
+
     /// The MIDI note a pad plays right now (for lights and the screen).
     fn pad_note(&self, pad: usize) -> i32 {
         pad_root(&self.shared.params(), pad)
@@ -1219,6 +1246,12 @@ impl App for KeyboardApp {
         true
     }
 
+    /// A finger on the screen's keybed plays that key (through the same engine as a MIDI key); (-1, -1) lets go.
+    /// The point is in the 784 x 360 panel units `frame` draws in.
+    fn slint_pointer_pick(&mut self, x: f32, y: f32) {
+        self.touch = if self.menu { None } else { self.key_at(x, y) };
+    }
+
     fn wants_fullscreen(&self) -> bool {
         !self.menu
     }
@@ -1246,6 +1279,7 @@ impl App for KeyboardApp {
         for n in 0..128 {
             let v = input.midi_keys.0[n];
             let v = if v > 0 && mode != 0 { pad_velocity(mode, 0.0) } else { v };
+            let v = if self.touch == Some(n as u8) { v.max(pad_velocity(mode, 0.6)) } else { v };
             self.shared.midi[n].store(v, Ordering::Relaxed);
         }
 
@@ -1821,6 +1855,23 @@ mod tests {
 
     fn app(bus: Option<Arc<NoteBus>>) -> KeyboardApp {
         KeyboardApp::new(bus, Arc::new(Clock::new()), Arc::new(crate::util::AtomicF32::new(1.0)))
+    }
+
+    #[test]
+    fn touching_a_key_on_the_screen_plays_it_and_letting_go_stops_it() {
+        let mut a = app(None);
+        // a point low on a white key, and one high on a black key, both inside the keybed (784 x 360 units)
+        let white = a.key_at(30.0, 230.0).expect("a white key");
+        let black = (20..764).filter_map(|x| a.key_at(x as f32, 100.0)).find(|n| matches!(n % 12, 1 | 3 | 6 | 8 | 10)).expect("a black key near the top of the keybed");
+        assert!(matches!(white % 12, 0 | 2 | 4 | 5 | 7 | 9 | 11), "white {white}");
+        assert!(matches!(black % 12, 1 | 3 | 6 | 8 | 10), "black {black}");
+        assert!(a.key_at(30.0, 20.0).is_none() && a.key_at(5.0, 230.0).is_none(), "outside the keybed is no key");
+        a.slint_pointer_pick(30.0, 230.0);
+        a.tick(&Input::default());
+        assert!(a.shared.midi[white as usize].load(Ordering::Relaxed) > 0, "the touched key sounds");
+        a.slint_pointer_pick(-1.0, -1.0);
+        a.tick(&Input::default());
+        assert_eq!(a.shared.midi[white as usize].load(Ordering::Relaxed), 0, "letting go releases it");
     }
 
     fn pad_input(pad: usize) -> Input {

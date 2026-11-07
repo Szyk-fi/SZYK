@@ -578,7 +578,63 @@ pub fn project(entries: &[Entry]) -> Vec<(f32, f32)> {
         .collect();
     let (x0, x1) = pts.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p.0), hi.max(p.0)));
     let (y0, y1) = pts.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)));
-    pts.iter().map(|p| (((p.0 - x0) / (x1 - x0).max(1e-9)) as f32, ((p.1 - y0) / (y1 - y0).max(1e-9)) as f32)).collect()
+    let mut out: Vec<(f32, f32)> = pts.iter().map(|p| (((p.0 - x0) / (x1 - x0).max(1e-9)) as f32, ((p.1 - y0) / (y1 - y0).max(1e-9)) as f32)).collect();
+    relieve(&mut out);
+    out
+}
+
+/// Dot-collision relief: sounds that land on (nearly) the same spot, as a drawer of 40 near-identical kicks does,
+/// are nudged apart so every dot can be seen and picked. A few passes of pairwise pushing over a spatial hash:
+/// deterministic, linear in the number of dots, and the map keeps its shape (a dot moves by at most a few
+/// separations). The separation shrinks with the library so a 10,000-sound map is not blown apart.
+pub fn relieve(pts: &mut [(f32, f32)]) {
+    let n = pts.len();
+    if n < 2 {
+        return;
+    }
+    let d = (0.35 / (n as f32).sqrt()).clamp(0.004, 0.02);
+    let cells = (1.0 / d).ceil() as i32 + 1;
+    for _ in 0..6 {
+        let mut grid: std::collections::HashMap<(i32, i32), Vec<usize>> = std::collections::HashMap::new();
+        for (i, p) in pts.iter().enumerate() {
+            grid.entry(((p.0 / d) as i32, (p.1 / d) as i32)).or_default().push(i);
+        }
+        let mut push = vec![(0.0f32, 0.0f32); n];
+        for i in 0..n {
+            let (cx, cy) = ((pts[i].0 / d) as i32, (pts[i].1 / d) as i32);
+            for gx in (cx - 1).max(0)..=(cx + 1).min(cells) {
+                for gy in (cy - 1).max(0)..=(cy + 1).min(cells) {
+                    let Some(list) = grid.get(&(gx, gy)) else { continue };
+                    for &j in list {
+                        if j <= i {
+                            continue;
+                        }
+                        let (dx, dy) = (pts[j].0 - pts[i].0, pts[j].1 - pts[i].1);
+                        let dist = (dx * dx + dy * dy).sqrt();
+                        if dist >= d {
+                            continue;
+                        }
+                        // exactly on top of each other: split along an angle taken from the indices
+                        let (ux, uy) = if dist < 1e-7 {
+                            let a = (i as f32 * 2.399_963 + j as f32 * 0.618).rem_euclid(std::f32::consts::TAU);
+                            (a.cos(), a.sin())
+                        } else {
+                            (dx / dist, dy / dist)
+                        };
+                        let m = (d - dist) * 0.5;
+                        push[i].0 -= ux * m;
+                        push[i].1 -= uy * m;
+                        push[j].0 += ux * m;
+                        push[j].1 += uy * m;
+                    }
+                }
+            }
+        }
+        for (p, q) in pts.iter_mut().zip(&push) {
+            p.0 = (p.0 + q.0).clamp(0.0, 1.0);
+            p.1 = (p.1 + q.1).clamp(0.0, 1.0);
+        }
+    }
 }
 
 /// For each kit slot, the entry of that kind most like `seed`, each used
@@ -1802,6 +1858,31 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn relief_pulls_a_pile_of_identical_dots_apart_and_leaves_the_rest_alone() {
+        // forty kicks on one spot, and three far-away sounds
+        let mut pts: Vec<(f32, f32)> = vec![(0.5, 0.5); 40];
+        pts.extend([(0.05, 0.9), (0.9, 0.1), (0.2, 0.2)]);
+        let far = pts[40..].to_vec();
+        super::relieve(&mut pts);
+        assert_eq!(&pts[40..], &far[..], "dots with room do not move");
+        let d = (0.35f32 / (43f32).sqrt()).clamp(0.004, 0.02);
+        let mut closest = f32::MAX;
+        for i in 0..40 {
+            assert!((0.0..=1.0).contains(&pts[i].0) && (0.0..=1.0).contains(&pts[i].1));
+            for j in i + 1..40 {
+                closest = closest.min(((pts[i].0 - pts[j].0).powi(2) + (pts[i].1 - pts[j].1).powi(2)).sqrt());
+            }
+        }
+        assert!(closest > d * 0.4, "the pile is spread: closest pair {closest}, wanted about {d}");
+        let spread = pts[..40].iter().fold(0.0f32, |a, p| a.max(((p.0 - 0.5).powi(2) + (p.1 - 0.5).powi(2)).sqrt()));
+        assert!(spread < 8.0 * d, "and it stays a cluster: {spread}");
+        let mut again = vec![(0.5, 0.5); 40];
+        again.extend(far);
+        super::relieve(&mut again);
+        assert_eq!(again, pts, "deterministic");
+    }
+
     use super::*;
     use crate::apps::kids_kit::tests::render;
     use crate::apps::kids_kit::{Drum, Note, Tone};

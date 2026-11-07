@@ -93,6 +93,24 @@ pub struct AppManifest {
     pub clone_of: Option<String>,
 }
 
+/// One switch for the factual "after <original module>" line the launcher's detail panel puts above an app's
+/// description (module apps only). Set to false to drop the line everywhere; nothing else depends on it.
+pub const SHOW_ORIGINAL_NOTE: bool = true;
+
+/// The module an app is modelled on, as the launcher words it ("after Mutable Instruments Plaits"). Ids never change,
+/// so this keys on the id; `None` for apps that are not a module.
+pub fn original_note(id: &str) -> Option<String> {
+    let module = match id {
+        "plaits" => "Plaits", "braids" => "Braids", "elements" => "Elements", "rings" => "Rings", "clouds" => "Clouds",
+        "beads" => "Beads", "warps" => "Warps", "marbles" => "Marbles", "streams" => "Streams", "stages" => "Stages",
+        "peaks" => "Peaks", "tides" => "Tides 2", "tides1" => "Tides (2013)", "frames" => "Frames", "yarns" => "Yarns",
+        "veils" => "Veils", "blinds" => "Blinds", "shades" => "Shades", "kinks" => "Kinks", "links" => "Links",
+        "ripples" => "Ripples", "shelves" => "Shelves", "blades" => "Blades", "ears" => "Ears",
+        _ => return None,
+    };
+    Some(format!("after Mutable Instruments {module}"))
+}
+
 impl AppManifest {
     /// The launcher picture as a file to load: `icon` under `assets/`, or the
     /// pre-rasterized `png/<stem>.png` beside it when that exists (one decode
@@ -122,8 +140,12 @@ impl AppManifest {
     /// when the app has alternates ("FIRMWARE  Stock / Parasite / Sheep").
     #[allow(dead_code)] // the launcher examples
     pub fn launcher_description(&self) -> String {
-        if self.firmware.len() < 2 { return self.description.clone(); }
-        format!("{}\n\nFIRMWARE  {}", self.description, self.firmware.join(" / "))
+        let body = match original_note(&self.id) {
+            Some(note) if SHOW_ORIGINAL_NOTE => format!("{note}\n{}", self.description),
+            _ => self.description.clone(),
+        };
+        if self.firmware.len() < 2 { return body; }
+        format!("{}\n\nFIRMWARE  {}", body, self.firmware.join(" / "))
     }
 
     pub fn module(&self) -> &str {
@@ -243,6 +265,26 @@ mod tests {
         // every app, by name, is unique: the launcher, the patch files and the mixer find an app by it
         let mut all = std::collections::HashSet::new();
         for m in &apps { assert!(all.insert(m.name.to_lowercase()), "two apps are called {}", m.name); }
+    }
+
+    /// The launcher's detail text opens with a factual "after <original module>" line for every module app (and only
+    /// for those), behind the one `SHOW_ORIGINAL_NOTE` switch; the firmware list still comes last.
+    #[test]
+    fn module_apps_say_what_they_are_after_in_the_launcher() {
+        let apps = discover(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps")));
+        assert!(SHOW_ORIGINAL_NOTE, "the line is on by default");
+        for (id, _) in MODULE_APPS {
+            let m = apps.iter().find(|m| m.id == *id).unwrap();
+            let d = m.launcher_description();
+            let first = d.lines().next().unwrap();
+            assert!(first.starts_with("after Mutable Instruments "), "{id}: {first}");
+            assert!(d.contains(&m.description), "{id}: the description follows the line");
+        }
+        let plaits = apps.iter().find(|m| m.id == "plaits").unwrap().launcher_description();
+        assert!(plaits.starts_with("after Mutable Instruments Plaits\n") && plaits.trim_end().ends_with("Stock / Palette"));
+        for m in apps.iter().filter(|m| !MODULE_APPS.iter().any(|(id, _)| *id == m.id)) {
+            assert!(original_note(&m.id).is_none(), "{}: not a module", m.id);
+        }
     }
 
     /// Every app has the screenshot the launcher shows for it (assets/app_previews/<id>.png, 400x240, made by

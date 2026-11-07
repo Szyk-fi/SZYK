@@ -657,6 +657,7 @@ impl Core {
             LoopCmd::Record => match self.lp.state {
                 LState::Empty => {
                     self.lp.evs.clear();
+                    self.status.dropped = 0;
                     self.lp.layers = 1;
                     self.lp.pos = 0.0;
                     self.lp.idx = 0;
@@ -742,6 +743,7 @@ impl Core {
             LoopCmd::Clear => {
                 self.release_loop_held();
                 self.lp.evs.clear();
+                self.status.dropped = 0;
                 self.lp.state = LState::Empty;
                 self.lp.layers = 0;
                 self.lp.len = 0.0;
@@ -1157,6 +1159,18 @@ mod tests {
         run(&mut c, cfg, 100);
         assert_eq!(c.loop_state(), LState::Empty);
         assert!(c.snd[0].iter().all(|&x| x == 0));
+    }
+
+    #[test]
+    fn a_full_loop_counts_the_notes_it_cannot_take_and_clearing_forgets_them() {
+        let mut c = core();
+        for i in 0..LOOP_CAP + 5 {
+            c.insert_ev(i as u32, Cmd::Off { id: 1 });
+        }
+        assert_eq!(c.lp.evs.len(), LOOP_CAP);
+        assert_eq!(c.status.dropped, 5, "five did not fit");
+        c.loop_cmd(LoopCmd::Clear);
+        assert_eq!(c.status.dropped, 0, "an empty loop has nothing dropped");
     }
 
     #[test]

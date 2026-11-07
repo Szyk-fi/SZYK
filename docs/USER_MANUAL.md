@@ -640,7 +640,8 @@ validation and the complete list of current limits.
 ### 3.12 Analog Drums and its acid bass
 
 Seven views, R1 steps through them (L1 + R1 steps back): **SEQ** (eight voice rows and the accent lane), **SOUND** (one voice, five
-dials), **PANEL** (every knob of the kit's classic machine at once: Boom 8 shows the 808-style panel, Punch 9 the 909-style one),
+dials), **PANEL** (every knob of the kit's classic machine at once: Boom 8 shows the 808-style panel, Punch 9 the 909-style one; the other four kits show
+their own machine's knobs too, tune / decay / tone / snap on the main voices and level on the rest),
 **ACID** (the bass-line synth), **PATT** (16 patterns A1-D4, copy / paste / clear, song chain, FILL), **KIT** and **LOCKS**.
 
 - **Knobs.** Drag a knob up or down with a finger (it follows how far you drag, it does not jump); with the D-pad move to it and press
@@ -656,6 +657,7 @@ dials), **PANEL** (every knob of the kit's classic machine at once: Boom 8 shows
 - **Connections.** The bass is its own audio output (`Analog Drums: Bass`) and is also in the mix; ModBus inputs Bass Cutoff, Reso, Env
   Mod, Decay, Tune, Level and Overdrive, output Bass Gate; the note-bus instrument "Analog Drums Bass" plays it from a keyboard
   (overlapping keys slide), and the source "Analog Drums Bass" sends the sequenced notes out (route it in Portal).
+- **Level.** The drum bus and the acid line meet in a master limiter (clean up to 0.8, then bending towards 1, never above), so loud presets do not clip.
 - Details, the control inventory per original machine and what is not built: `docs/DRUMS_AUDIT.md`.
 
 
@@ -683,7 +685,7 @@ Sync: Follow locks them to the device transport, Own uses Trellis's Tempo.
 **Loop.** Loop Length is Free (starts on your first note) or 1 to 16 bars with a one-bar count-in. The Loop row: turn up to record,
 again to overdub, down to pause; Undo removes the last layer (the last one left is the clear); resetting the Loop row clears. Quantise
 snaps hits to a grid. The loop stores gestures in beats, so it follows the tempo. **Loops are not saved**, and the loop holds 4096
-gestures in all.
+gestures in all. When it is full the play screen says **LOOP FULL** and counts the notes it could not take, until the loop is cleared.
 
 **Sound.** Sound (24 factory sounds) on three engines: Analog, FM, Reed. Edit with Cutoff, Resonance, Attack, Decay, Sustain,
 Release, Filter Env, Timbre, Detune, Sub, Texture, LFO Rate, Vibrato, LFO Filter. Eight effects, each with its own amount (Effect

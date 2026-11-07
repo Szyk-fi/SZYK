@@ -1,8 +1,8 @@
-// FAMILY 6: SAMPLER AND MPC-STYLE. Apps here (Rove screens): Sorter, Sample Hunter, SoundFont. Chop has its own panel
+// FAMILY 6: SAMPLER AND MPC-STYLE. Apps here (Rove screens): Sample Hunter, SoundFont. Chop has its own panel
 // (flavour_sampler_chop.slint). The family language: a dark rubber-and-plastic body, a recessed LCD with a green or
 // amber phosphor picture, stepped encoders under it, and rubber pads that light in the colour the app sends.
-// Each app takes a different layout (see `v` below): SoundFont = LCD + strata card of encoders, Sorter = a wide map LCD
-// over a row of drawer tabs, Sample Hunter = a take LCD over a 16-pad strip with a 2 x 2 encoder block.
+// Each app takes a different layout (see `v` below): SoundFont = LCD + strata card of encoders, Sample Hunter = a take LCD
+// over a 16-pad strip with a 2 x 2 encoder block. Sorter has its own panel (flavour_sampler_sorter.slint).
 import { Flavour, RoveState } from "flavour.slint";
 import { FlavourBackdrop } from "flavour_backdrops.slint";
 import { FlavourDial } from "flavour_dials.slint";
@@ -115,8 +115,8 @@ export component SamplerBody inherits Rectangle {
     callback menu-pressed();
     callback full-pressed();
     callback action-pressed();
-    // 1 Sorter, 2 Sample Hunter, otherwise SoundFont (and any other sampler Rove screen).
-    property <int> v: root.s.kicker == "SAMPLE SORTER" ? 1 : root.s.kicker == "SAMPLE HUNTER" ? 2 : 0;
+    // 2 Sample Hunter, otherwise SoundFont (and any other sampler Rove screen). 1 was Sorter, now its own panel.
+    property <int> v: root.s.kicker == "SAMPLE HUNTER" ? 2 : 0;
     property <length> pw: root.width - 32px;
     property <length> top: 46px;
     property <length> bottom: root.height - 8px - 28px - 8px;
@@ -155,17 +155,6 @@ export component SamplerBody inherits Rectangle {
                 if ei < 3 : Rectangle { y: parent.height - 1px; x: 12px; width: parent.width - 24px; height: 1px; background: root.f.edge.with-alpha(0.7); }
             }
         }
-
-        // ---- Sorter: the map LCD at its own aspect, and the sixteen drawers (the app's bins) as a rubber pad bank ----
-        if root.v == 1 : SmLcd {
-            x: 0px; y: root.top - 8px; width: min(parent.width - 300px, (root.bottom - root.top + 8px - 6px - 52px) * root.s.picture-width / root.s.picture-height + 6px + 18px); height: root.bottom - root.top + 8px; f: root.f; s: root.s; show-title: false;
-            surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
-        }
-        for c[i] in root.s.pads : SmPad {
-            visible: root.v == 1; f: root.f; c: c; n: i + 1;
-            x: parent.width - 282px + mod(i, 4) * 72px; y: root.top - 8px + 20px + floor(i / 4) * 66px; width: 66px; height: 60px;
-        }
-        Text { visible: root.v == 1; x: parent.width - 282px; y: root.top - 8px; width: 282px; height: 18px; text: "DRAWERS"; color: root.f.dim; font-family: root.f.label-font; font-size: 13px; font-weight: 700; letter-spacing: 3px; }
 
         // ---- Sample Hunter: the take LCD, a 16 pad strip, and a 2 x 2 encoder block ----
         if root.v == 2 : SmLcd {
