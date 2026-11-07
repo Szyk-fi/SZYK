@@ -680,6 +680,8 @@ fn apply_arcade_pad_input(machine: &mut dyn phosphor_core::core::machine::Fronte
 // ===========================================================================================
 
 const NUM_SAVE_SLOTS: usize = 4;
+/// Memory cards the Neo Geo menu offers (slot 0 is no card).
+const NUM_CARD_SLOTS: usize = 4;
 /// Turbo rates in presses per second.
 const TURBO_RATES: [f32; 5] = [5.0, 7.5, 10.0, 15.0, 30.0];
 const TURBO_NAMES: [&str; 5] = ["5 Hz", "7.5 Hz", "10 Hz", "15 Hz", "30 Hz"];
@@ -869,6 +871,9 @@ struct Global {
     keep_playing: bool,
     /// On-screen buttons in the game view: 0 Auto (shown until a key or the stick is used), 1 On, 2 Off.
     touch: usize,
+    /// The Neo Geo memory card in the slot: 0 none, 1 to `NUM_CARD_SLOTS` the card kept in `saves/neogeo/memcard-N.bin`.
+    /// One card works in every game, as a real one does.
+    card: usize,
 }
 
 /// The controls as the games see them: what is held, whatever device it came from.
@@ -933,6 +938,7 @@ enum Row {
     SaveState,
     LoadState,
     Reset,
+    MemoryCard,
     Scale,
     Filter,
     Volume,
@@ -941,7 +947,7 @@ enum Row {
     TouchControls,
     Leaving,
 }
-const MENU: [Row; 14] = [
+const MENU: [Row; 15] = [
     Row::Console,
     Row::Library,
     Row::Play,
@@ -949,6 +955,7 @@ const MENU: [Row; 14] = [
     Row::SaveState,
     Row::LoadState,
     Row::Reset,
+    Row::MemoryCard,
     Row::Scale,
     Row::Filter,
     Row::Volume,
@@ -968,6 +975,7 @@ impl Row {
             Row::SaveState => "Save",
             Row::LoadState => "Load",
             Row::Reset => "Reset",
+            Row::MemoryCard => "Memory Card",
             Row::Scale => "Scale",
             Row::Filter => "Filter",
             Row::Volume => "Volume",
@@ -1069,11 +1077,17 @@ static REQUESTED_ROM: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// the file's extension is one of Retro's systems.
 pub fn request_rom(path: &Path) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    let known = CONSOLES.iter().any(|c| c.extensions().contains(&ext.as_str()));
+    // A Neo Geo game is a folder of ROM files (the same folders the Library lists), or a .zip of them.
+    let known = is_neogeo_folder(path) || CONSOLES.iter().any(|c| c.extensions().contains(&ext.as_str()));
     if known {
         *REQUESTED_ROM.lock().unwrap_or_else(|e| e.into_inner()) = Some(path.to_path_buf());
     }
     known
+}
+
+/// Whether `path` is a Neo Geo cartridge folder: a directory holding a file that ends in `p1.rom`.
+fn is_neogeo_folder(path: &Path) -> bool {
+    path.is_dir() && std::fs::read_dir(path).is_ok_and(|d| d.flatten().any(|f| f.file_name().to_str().is_some_and(|n| n.to_ascii_lowercase().ends_with("p1.rom"))))
 }
 
 fn console_of_ext(ext: &str) -> Option<Console> {
@@ -1136,6 +1150,8 @@ pub struct RetroApp {
     in_library: bool,
     resampler: LinearResampler,
     gb_prev_grid: [bool; 16],
+    /// The memory card slot (0 none) that is in the running Neo Geo, so its file is the one written back.
+    card_in: usize,
     /// The pads held on the last tick, so frames run for the app in the background keep their input.
     held: Input,
     /// Pads held by the on-screen buttons (touch), merged into `held` every tick.
@@ -1207,6 +1223,7 @@ impl RetroApp {
             in_library: false,
             resampler: LinearResampler::default(),
             gb_prev_grid: [false; 16],
+            card_in: 0,
             held: Input::default(),
             touch: [false; 16],
             touch_hw: false,
@@ -1398,6 +1415,8 @@ impl RetroApp {
                 self.loaded_console = Some(console);
                 self.deck = Some(deck);
                 self.restore_backup();
+                self.card_in = 0;
+                self.insert_card();
                 self.running = true;
                 self.auto_paused = false;
                 self.last_frame = None;
@@ -1430,6 +1449,39 @@ impl RetroApp {
         Some(self.saves_dir(Console::NeoGeo).join(format!("{}.backup", safe_name(self.loaded_rom_name.as_ref()?))))
     }
 
+    /// Where memory card `slot` (1 to `NUM_CARD_SLOTS`) is kept: 2 KB in `saves/neogeo/memcard-<slot>.bin`.
+    fn card_path(&self, slot: usize) -> PathBuf {
+        self.saves_dir(Console::NeoGeo).join(format!("memcard-{slot}.bin"))
+    }
+
+    /// Writes the inserted card back to its file if the game changed it.
+    fn flush_card(&mut self) {
+        let path = self.card_path(self.card_in);
+        if self.card_in == 0 {
+            return;
+        }
+        if let Some(Deck::NeoGeo(m)) = self.deck.as_mut() {
+            if let Some(bytes) = m.take_memory_card_if_dirty() {
+                let _ = write_atomic(&path, &bytes);
+            }
+        }
+    }
+
+    /// Puts the card the menu picked into the running Neo Geo (taking the old one out first, written back), or
+    /// takes the card out. A card file that does not exist yet starts blank.
+    fn insert_card(&mut self) {
+        self.flush_card();
+        let slot = self.global.card.min(NUM_CARD_SLOTS);
+        let path = self.card_path(slot);
+        let bytes = if slot == 0 { None } else { Some(std::fs::read(&path).unwrap_or_default()) };
+        if let Some(Deck::NeoGeo(m)) = self.deck.as_mut() {
+            m.insert_memory_card(bytes.as_deref());
+            self.card_in = slot;
+        } else {
+            self.card_in = 0;
+        }
+    }
+
     fn restore_backup(&mut self) {
         let Some(path) = self.backup_path() else { return };
         if let Some(Deck::NeoGeo(m)) = self.deck.as_mut() {
@@ -1440,6 +1492,7 @@ impl RetroApp {
     }
 
     fn flush_backup(&mut self) {
+        self.flush_card();
         let Some(path) = self.backup_path() else { return };
         if let Some(Deck::NeoGeo(m)) = self.deck.as_mut() {
             if let Some(bytes) = m.take_backup_if_dirty() {
@@ -1946,6 +1999,15 @@ impl RetroApp {
                 }
             }
             Row::Reset => "restart".into(),
+            Row::MemoryCard => {
+                if self.console != Console::NeoGeo {
+                    "Neo Geo only".into()
+                } else if self.global.card == 0 {
+                    "none".into()
+                } else {
+                    format!("card {}", self.global.card)
+                }
+            }
             Row::Scale => video::SCALE_NAMES[self.settings.scale].into(),
             Row::Filter => video::FILTER_NAMES[self.settings.filter].into(),
             Row::Volume => format!("{:.0}%", self.settings.volume * 100.0),
@@ -2020,6 +2082,12 @@ impl RetroApp {
             Row::SaveSlot => {
                 self.save_slot = Self::step_pick(self.save_slot, NUM_SAVE_SLOTS, d);
             }
+            Row::MemoryCard => {
+                self.global.card = Self::step_pick(self.global.card.min(NUM_CARD_SLOTS), NUM_CARD_SLOTS + 1, d);
+                self.insert_card();
+                self.status = if self.global.card == 0 { "memory card: none".into() } else { format!("memory card {} (saves/neogeo/memcard-{}.bin)", self.global.card, self.global.card) };
+                self.save_global();
+            }
             Row::Scale => {
                 self.settings.scale = Self::step_pick(self.settings.scale, video::SCALE_NAMES.len(), d);
                 self.touch_settings();
@@ -2063,7 +2131,7 @@ impl RetroApp {
             Row::SaveState => self.save_state(),
             Row::LoadState => self.load_state(),
             Row::Reset => self.reset(),
-            Row::Console | Row::SaveSlot | Row::Scale | Row::Filter | Row::Volume | Row::Speed | Row::Turbo | Row::TouchControls | Row::Leaving => self.edit_row(row, 1),
+            Row::Console | Row::SaveSlot | Row::MemoryCard | Row::Scale | Row::Filter | Row::Volume | Row::Speed | Row::Turbo | Row::TouchControls | Row::Leaving => self.edit_row(row, 1),
         }
     }
 
@@ -2158,14 +2226,16 @@ impl RetroApp {
     fn take_requested_rom(&mut self) {
         let Some(path) = REQUESTED_ROM.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_string();
-        let Some(console) = console_of_ext(&ext) else {
+        let folder = is_neogeo_folder(&path);
+        let console_found = if folder { Some(Console::NeoGeo) } else { console_of_ext(&ext) };
+        let Some(console) = console_found else {
             self.status = format!("{} is not a game Retro knows", path.display());
             return;
         };
         if console != self.console {
             self.set_console(console);
         }
-        let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("?").to_string();
+        let name = if folder { path.file_name() } else { path.file_stem() }.and_then(|s| s.to_str()).unwrap_or("?").to_string();
         // A file from outside the library folders still plays: it is added to the list for this session.
         if !self.roms.iter().any(|r| r.path == path) {
             let entry = RomEntry::new(name.clone(), path.clone(), None);
@@ -2331,6 +2401,7 @@ impl App for RetroApp {
             .map(|&r| match r {
                 Row::Console => RowShape::choice(CONSOLES.iter().position(|&c| c == self.console).unwrap_or(0), CONSOLES.len()),
                 Row::SaveSlot => RowShape::choice(self.save_slot, NUM_SAVE_SLOTS),
+                Row::MemoryCard => RowShape::choice(self.global.card.min(NUM_CARD_SLOTS), NUM_CARD_SLOTS + 1),
                 Row::Scale => RowShape::choice(self.settings.scale, video::SCALE_NAMES.len()),
                 Row::Filter => RowShape::choice(self.settings.filter, video::FILTER_NAMES.len()),
                 Row::Volume => RowShape::Slider(self.settings.volume),

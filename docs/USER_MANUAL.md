@@ -1135,7 +1135,12 @@ Save states, per console/game/slot, land in the matching `saves/` folder.
   also pulls COIN1 low for an MVS BIOS). Touch buttons and a gamepad work the same way.
 * Picture 320x224 in the usual Scale / Filter choices. Sound is the real YM2610 (FM, SSG, ADPCM) at 55.5 kHz
   resampled to the output, into the Retro audio out.
-* Save states (4 slots) work. Not modelled: player 2, memory card, the raster interrupt, games that need a protection chip
+* Memory card: the **Memory Card** menu row picks none or card 1 to 4 (2 KB each, kept in `saves/neogeo/memcard-N.bin`, shared by every game,
+  as a real card is). The card is at $800000 on the low byte of the bus and shows in the card-detect and write-protect lines of the status
+  register; a game or the BIOS that saves to the card writes the file (about every 2 s of play, and on leaving). Changing the card while a
+  game runs takes the old one out (written back) and puts the new one in, as a real card is swapped. The default is no card.
+* The Files app and the render harness open a game folder (`roms/neogeo/<name>/`) as well as a ROM file.
+* Save states (4 slots) work. Not modelled: player 2, the card's lock registers, the raster interrupt, games that need a protection chip
   other than Metal Slug 3's, the hardware's exact horizontal shrink pattern.
 
 ### 8.1 Norns — run norns scripts

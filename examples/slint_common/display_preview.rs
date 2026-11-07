@@ -83,7 +83,16 @@ pub fn render(directory: &str) {
         }
         app.tick(&Input::default());
         if manifest.id == "retro" && std::env::var("PORTAMAX_RENDER_ROM").is_ok() {
-            for _ in 0..240 { app.tick(&Input::default()); std::thread::sleep(std::time::Duration::from_millis(16)); }
+            // PORTAMAX_RENDER_CARD=<n>: a Neo Geo memory card n (1 to 4) is put in before the game runs (the menu's Memory Card row).
+            if let Some(n) = std::env::var("PORTAMAX_RENDER_CARD").ok().and_then(|n| n.parse::<usize>().ok()) {
+                app.tick(&Input { knob1_press: true, ..Default::default() });
+                for _ in 0..30 { let (rows, sel, _, _) = app.slint_windowed_rows(VISIBLE_ROWS); if rows.get(sel).map(|r| r.0.as_str()) == Some("Memory Card") { break; } app.tick(&Input { navigation_steps: 1, ..Default::default() }); }
+                // Step the row until it reads "card n" (whatever card an earlier run left in saves/retro.json).
+                for _ in 0..6 { let (rows, sel, _, _) = app.slint_windowed_rows(VISIBLE_ROWS); if rows.get(sel).map(|r| r.1.as_str()) == Some(format!("card {n}").as_str()) { break; } app.tick(&Input { knob2: 1, ..Default::default() }); }
+                app.tick(&Input { knob1_press: true, ..Default::default() });
+            }
+            let ticks: usize = std::env::var("PORTAMAX_RENDER_ROM_TICKS").ok().and_then(|t| t.parse().ok()).unwrap_or(240);
+            for _ in 0..ticks { app.tick(&Input::default()); std::thread::sleep(std::time::Duration::from_millis(16)); }
         }
         // PORTAMAX_RENDER_FIRMWARE=1 walks the menu to the `Firmware` row and steps it once, so the stills show the second firmware.
         if std::env::var("PORTAMAX_RENDER_FIRMWARE").as_deref() == Ok("1") {
@@ -107,7 +116,15 @@ pub fn render(directory: &str) {
         }
         for menu in [false, true] {
             if previews_only && menu { continue; }
-            if menu { app.tick(&Input { shoulder_press: [false, true], ..Default::default() }); }
+            if menu {
+                if manifest.id == "retro" && std::env::var("PORTAMAX_RENDER_ROM").is_ok() {
+                    // A running game is full screen: KNOB 1 opens the menu, parked on the Memory Card row.
+                    app.tick(&Input { knob1_press: true, ..Default::default() });
+                    for _ in 0..30 { let (rows, sel, _, _) = app.slint_windowed_rows(VISIBLE_ROWS); if rows.get(sel).map(|r| r.0.as_str()) == Some("Memory Card") { break; } app.tick(&Input { navigation_steps: 1, ..Default::default() }); }
+                } else {
+                    app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
+                }
+            }
             let (rows, selected, above, below) = app.slint_windowed_rows(VISIBLE_ROWS);
             ui.set_row_names(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.0.clone().into()).collect::<Vec<slint::SharedString>>())).into());
             ui.set_row_values(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.1.clone().into()).collect::<Vec<slint::SharedString>>())).into());

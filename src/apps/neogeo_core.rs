@@ -469,6 +469,12 @@ pub struct NeoGeoBus {
     /// The backup RAM has been written since it was last saved to a file (`NeoGeoMachine::take_backup_if_dirty`).
     backup_dirty: bool,
     backup_unlocked: bool,
+    /// The memory card (2 KB, `MEMCARD_SIZE`) in the slot, if one is inserted. It sits at $800000-$BFFFFF on the low
+    /// byte of the bus (odd addresses; address bits 1 to 11 pick the byte, so it mirrors every 4 KB), and shows in
+    /// REG_STATUS_B: bits 4 and 5 (card detect) low and bit 6 (write protect) low while it is in.
+    memcard: Vec<u8>,
+    memcard_present: bool,
+    memcard_dirty: bool,
     /// 68000 cycles run so far this frame (the raster position `REG_LSPCMODE` reports).
     frame_cycles: u32,
     rtc: Rtc,
@@ -527,6 +533,9 @@ impl NeoGeoBus {
             backup_ram: vec![0; 0x10000],
             backup_dirty: false,
             backup_unlocked: false,
+            memcard: vec![0; MEMCARD_SIZE],
+            memcard_present: false,
+            memcard_dirty: false,
             bios_rom,
             frame_cycles: 0,
             rtc: Rtc::new(),
@@ -862,6 +871,10 @@ impl AddressBus for NeoGeoBus {
             0x100000..=0x1FFFFF => self.read_work_ram(address),
             0x200000..=0x2FFFFF => self.read_p2_banked(address - 0x200000),
             0xD00000..=0xDFFFFF => self.backup_ram[(address & 0xFFFF) as usize],
+            // The memory card: data on the low byte (odd addresses), the high byte reads as 1s.
+            0x800000..=0xBFFFFF if self.memcard_present => {
+                if address & 1 == 1 { self.memcard[((address >> 1) as usize) & (MEMCARD_SIZE - 1)] } else { 0xFF }
+            }
             // The real BIOS's fixed window -- see `read_bios`'s own
             // doc comment.
             0xC00000..=0xC1FFFF => self.read_bios(address - 0xC00000),
@@ -952,6 +965,15 @@ impl AddressBus for NeoGeoBus {
                 }
             }
             0x100000..=0x1FFFFF => self.write_work_ram(address, value),
+            0x800000..=0xBFFFFF if self.memcard_present => {
+                if address & 1 == 1 {
+                    let at = ((address >> 1) as usize) & (MEMCARD_SIZE - 1);
+                    if self.memcard[at] != value {
+                        self.memcard[at] = value;
+                        self.memcard_dirty = true;
+                    }
+                }
+            }
             // The generic P2 bankswitch scheme most cartridges use --
             // any write anywhere in this window latches the value's
             // low bits as the new 1MB bank number, per
@@ -1043,6 +1065,9 @@ const SPRITES_PER_LINE: u8 = 96;
 /// The visible picture: 320 x 224 (raster lines 16 to 239).
 const SCREEN_W: usize = 320;
 pub const SCREEN_H: usize = 224;
+
+/// The memory card's size: 2 KB (the common AES / MVS card; larger ones mirror this in this core).
+pub const MEMCARD_SIZE: usize = 2048;
 
 /// The calendar chip (uPD4990A), as far as the BIOS's start-up test and a game's clock reads use it. `REG_RTCCTRL`
 /// ($380051) bit 0 is data in, bit 1 the clock, bit 2 the strobe; the chip answers on `REG_STATUS_A` ($320001):
@@ -1208,6 +1233,33 @@ impl NeoGeoMachine {
         }
         self.bus.backup_dirty = false;
         Some(self.bus.backup_ram.clone())
+    }
+
+    /// Puts a memory card in the slot (`None` takes it out). `data` is the card's 2 KB; anything of another size is
+    /// ignored and the card starts blank. The card's detect and write-protect lines follow in REG_STATUS_B.
+    pub fn insert_memory_card(&mut self, data: Option<&[u8]>) {
+        let b = &mut self.bus;
+        b.memcard_present = data.is_some();
+        b.memcard = match data {
+            Some(d) if d.len() == MEMCARD_SIZE => d.to_vec(),
+            _ => vec![0; MEMCARD_SIZE],
+        };
+        b.memcard_dirty = false;
+        b.status_b = if b.memcard_present { b.status_b & !0b0111_0000 } else { b.status_b | 0b0111_0000 };
+    }
+
+    /// Whether a card is in the slot.
+    pub fn memory_card_present(&self) -> bool {
+        self.bus.memcard_present
+    }
+
+    /// The card's 2 KB if the game wrote to it since the last call, for the app to keep in a file.
+    pub fn take_memory_card_if_dirty(&mut self) -> Option<Vec<u8>> {
+        if !self.bus.memcard_present || !self.bus.memcard_dirty {
+            return None;
+        }
+        self.bus.memcard_dirty = false;
+        Some(self.bus.memcard.clone())
     }
 
     /// Puts back a backup RAM file written by `take_backup_if_dirty`; anything not exactly 64 KB is ignored.
@@ -3269,6 +3321,23 @@ mod tests {
         bus.write_byte(0xD00010, 0x5A);
         assert_eq!(bus.read_byte(0xD00010), 0x5A);
         assert!(bus.backup_dirty);
+    }
+
+    /// The memory card sits at $800000 on odd addresses, shows in REG_STATUS_B while inserted, and keeps what is written.
+    #[test]
+    fn memory_card_maps_at_800000_and_reports_itself_in_status_b() {
+        let mut bus = NeoGeoBus::new(Vec::new(), Vec::new(), Vec::new(), &[], SoundLatch::new(), Protection::None, Vec::new());
+        bus.memcard_present = false;
+        assert_eq!(bus.read_byte(0x800001), 0, "no card: the old open window");
+        bus.memcard_present = true;
+        bus.write_byte(0x800001, 0x5A);
+        bus.write_byte(0x800002, 0x77); // even address: the high byte lane is not connected
+        bus.write_word(0x800004, 0xAB12);
+        assert_eq!(bus.read_byte(0x800001), 0x5A);
+        assert_eq!(bus.read_byte(0x800002), 0xFF);
+        assert_eq!(bus.read_word(0x800004), 0xFF12, "the word reads $FF over the data byte");
+        assert_eq!(bus.read_byte(0x800001 + 0x1000), 0x5A, "mirrored every 4 KB");
+        assert!(bus.memcard_dirty);
     }
 
     /// Player two is a live, active-low REG_P2CNT ($340000) plus Start P2 (bit 2 of STATUS_B), and leaves player one alone.
