@@ -150,6 +150,23 @@ impl StudioApp {
         &self.ui
     }
 
+    #[cfg(test)]
+    pub fn cycle_layer_for_test(&mut self) {
+        let n = self.layers().len() as u8;
+        self.ui.layer = (self.ui.layer + 1) % n;
+    }
+
+    #[cfg(test)]
+    pub fn layer_name_for_test(&self) -> &'static str {
+        let l = self.layers();
+        l[self.ui.layer as usize % l.len()]
+    }
+
+    #[cfg(test)]
+    pub fn press_pad_for_test(&mut self, i: usize) {
+        self.pad_press(i);
+    }
+
     pub fn ui_and_studio(&mut self) -> (&mut Ui, &mut Studio) {
         (&mut self.ui, &mut self.st)
     }
@@ -177,8 +194,8 @@ impl StudioApp {
 
     fn layers(&self) -> &'static [&'static str] {
         match self.ui.view {
-            View::Session => &["CLIPS", "SCENES", "PLAY"],
-            View::Clip if self.selected_midi() => &["STEPS", "PLAY", "DEVICE", "AUTO"],
+            View::Session => &["CLIPS", "SCENES", "PLAY", "SETUP"],
+            View::Clip if self.selected_midi() => &["STEPS", "PLAY", "DEVICE", "AUTO", "PARAMS"],
             View::Clip => &["EDIT", "AUTO"],
             View::Mixer => &["ARM", "MUTE", "SOLO", "MON"],
             View::Arrange => &["EDIT"],
@@ -216,7 +233,12 @@ impl StudioApp {
                     };
                     self.ui.act(&mut self.st, a);
                 }
-                _ => self.play_pad(i, 48),
+                2 => self.play_pad(i, 48),
+                _ => {
+                    // SETUP: the project's settings on the pads.
+                    let a = [A::Sig(-1), A::Sig(1), A::SigUnit, A::CountIn, A::Swing(-1), A::Swing(1), A::Metro, A::Quant, A::Color(-1), A::Color(1), A::RecBars(-1), A::RecBars(1), A::Punch, A::PunchIn(1), A::PunchOut(1), A::Undo][i];
+                    self.ui.act(&mut self.st, a);
+                }
             },
             View::Clip => match self.ui.clip_page(self.selected_midi()) {
                 ClipPage::Device => {
@@ -230,7 +252,10 @@ impl StudioApp {
                 }
                 ClipPage::Edit => {
                     if self.selected_midi() {
-                        if layer == 1 {
+                        if layer == 4 {
+                            let a = [A::ClipLen(-1), A::ClipLen(1), A::NoteLen(-1), A::NoteLen(1), A::Vel(-1), A::Vel(1), A::Transpose(-12), A::Transpose(-1), A::Transpose(1), A::Transpose(12), A::Quantize, A::Double, A::Halve, A::Looping, A::Punch, A::ClipGo][i];
+                            self.ui.act(&mut self.st, a);
+                        } else if layer == 1 {
                             self.play_pad(i, self.ui.cur_pitch.saturating_sub(6).max(12));
                         } else {
                             let (t, s) = self.st.sel;
@@ -543,6 +568,7 @@ impl StudioApp {
                 out[9] = PadColor::Red;
                 out[10] = if self.st.arr_rec { PadColor::Red } else { PadColor::Off };
             }
+            (View::Session, 3) => out = [PadColor::Blue; 16],
             (View::Clip, 0) if self.selected_midi() => {
                 if let Some(m) = self.st.p.clip(self.st.sel.0, self.st.sel.1).and_then(|c| c.as_midi()) {
                     for i in 0..16 {
@@ -599,6 +625,7 @@ impl App for StudioApp {
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         let t = self.st.sel.0;
         let tr = &self.st.p.tracks[t];
+        let clip = self.st.p.clip(self.st.sel.0, self.st.sel.1);
         let row = |l: &str, v: String| crate::app::Setting { label: l.into(), value: v };
         Some(vec![
             row("Track", format!("{} {}", t + 1, tr.name)),
@@ -619,6 +646,19 @@ impl App for StudioApp {
             row("Count-in", if self.st.p.count_in { "on" } else { "off" }.to_string()),
             row("Record length", if self.st.p.rec_bars == 0 { "free".to_string() } else { format!("{} bars", self.st.p.rec_bars) }),
             row("Arrangement loop", if self.st.p.loop_on { "on" } else { "off" }.to_string()),
+            row("Beats per bar", self.st.p.sig_label()),
+            row("Beat unit", format!("x/{}", self.st.p.beat_unit)),
+            row("Track colour", format!("{}", tr.color + 1)),
+            row("Clip length", clip.map(|c| format!("{:.0} bars", c.len_beats() / self.st.p.bar())).unwrap_or_else(|| "no clip".into())),
+            row("Note length", ["1/16", "1/8", "1/4", "1/2", "1 bar"][NOTE_LENS.iter().position(|v| *v == self.ui.note_len).unwrap_or(0)].to_string()),
+            row("Velocity", format!("{}", self.ui.vel)),
+            row("Clip gain", clip.and_then(|c| c.as_audio()).map(|a| format!("{:+.0} dB", 20.0 * a.gain.max(1e-4).log10())).unwrap_or_else(|| "audio clip".into())),
+            row("Trim start", clip.and_then(|c| c.as_audio()).map(|a| format!("{:.2} beats", a.start_b)).unwrap_or_else(|| "audio clip".into())),
+            row("Trim end", clip.and_then(|c| c.as_audio()).map(|a| format!("{:.2} beats", a.end_b)).unwrap_or_else(|| "audio clip".into())),
+            row("Transpose clip", if clip.is_some_and(|c| c.is_midi()) { "turn: semitones".to_string() } else { "note clip".to_string() }),
+            row("Punch", if self.st.p.punch_on { "on" } else { "off" }.to_string()),
+            row("Punch in", format!("beat {:.0}", self.st.p.punch_in)),
+            row("Punch out", format!("beat {:.0}", self.st.p.punch_out)),
         ])
     }
 
@@ -647,7 +687,26 @@ impl App for StudioApp {
             14 => self.st.toggle_metronome(),
             15 => self.st.toggle_count_in(),
             16 => self.st.step_rec_bars(delta.signum()),
-            _ => self.st.toggle_loop(),
+            17 => self.st.toggle_loop(),
+            n => {
+                let s = delta.signum() as i8;
+                let a = match n {
+                    18 => A::Sig(s),
+                    19 => A::SigUnit,
+                    20 => A::Color(s),
+                    21 => A::ClipLen(s),
+                    22 => A::NoteLen(s),
+                    23 => A::Vel(s),
+                    24 => A::Gain(s),
+                    25 => A::Trim(if s > 0 { 1 } else { 0 }),
+                    26 => A::Trim(if s > 0 { 3 } else { 2 }),
+                    27 => A::Transpose(s),
+                    28 => A::Punch,
+                    29 => A::PunchIn(s),
+                    _ => A::PunchOut(s),
+                };
+                self.ui.act(&mut self.st, a);
+            }
         }
     }
 

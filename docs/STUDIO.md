@@ -39,6 +39,10 @@ Code: `src/apps/studio/` (`model`, `engine`, `ctl`, `persist`, `ui`, `views`,
   16th of a note clip by `(swing - 50) * 0.005` beats; notes off the 16th grid and audio clips are not moved.
 - **Templates and names**: FILE has NAME PROJECT and three starters (SKETCH, BEAT, HOUSE). An empty SESSION shows a
   welcome card (GOT IT hides it). Audit and parameter inventory: `docs/STUDIO_AUDIT.md`.
+- **Punch**: `Project.punch_on/in/out` (beats from the clip start). An overdub keeps only that window: audio through
+  `overdub_mix_window` (4 ms ramps), notes by start time. First takes and arrangement recording are not punched.
+- **Bounce scene**: ARRANGE has BOUNCE SCENE, which runs BOUNCE for every note clip of the selected scene on separate audio
+  tracks, started together on the next bar line.
 - **Tempo**: the device's shared clock. The Studio sets it and follows the
   Tempo app. Clips stay on the grid through tempo changes.
 

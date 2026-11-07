@@ -59,6 +59,11 @@ the status line says none is running. **SWING** (MIXER, strips page; also a knob
 clips. **NAME PROJECT** (FILE) names what SAVE writes. The knob bank (Controls page) also has the returns, metronome,
 count-in, record length and arrangement loop.
 
+**Pad layers added:** SESSION has SETUP (signature, 4/8, count-in, swing, click, quantise, colour, record length, punch,
+undo); a note CLIP has PARAMS (clip length, note length, velocity, transpose, quantise, double, halve, loop, punch).
+**Punch** keeps only IN..OUT of an overdub. **BOUNCE SCENE** (ARRANGE) renders the scene's note clips to audio so they reach the
+mixdown. The arrangement draws what each clip holds and a level meter per lane.
+
 ## 3. Ideas you need
 
 - **Track.** Eight of them. Tracks 1 to 4 start as **NOTES** tracks, 5 to 8 as **AUDIO** tracks. A track's kind can

@@ -823,6 +823,17 @@ pub struct Project {
     /// Swing in percent (50 = straight, 75 = hard): how late the off-beat 16th of a note clip lands.
     #[serde(default = "fifty")]
     pub swing: u8,
+    /// Punch: an overdub only keeps what lands between `punch_in` and `punch_out` (beats from the clip start).
+    #[serde(default)]
+    pub punch_on: bool,
+    #[serde(default)]
+    pub punch_in: f64,
+    #[serde(default = "four_beats")]
+    pub punch_out: f64,
+}
+
+fn four_beats() -> f64 {
+    4.0
 }
 
 fn fifty() -> u8 {
@@ -854,12 +865,19 @@ impl Default for Project {
             tracks: (0..TRACKS).map(|i| Track::new(i, if i < 4 { TrackKind::Midi } else { TrackKind::Audio })).collect(),
             next_audio_id: 1,
             swing: 50,
+            punch_on: false,
+            punch_in: 0.0,
+            punch_out: 4.0,
         }
     }
 }
 
 impl Project {
     /// The swing as beats of delay on an off-beat 16th (0 straight, 0.125 at 75 percent).
+    /// The punch window while punch is on.
+    pub fn punch_window(&self) -> Option<(f64, f64)> {
+        (self.punch_on && self.punch_out > self.punch_in).then_some((self.punch_in, self.punch_out))
+    }
     pub fn swing_beats(&self) -> f64 {
         (self.swing.clamp(50, 75) as f64 - 50.0) * 0.005
     }

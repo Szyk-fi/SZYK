@@ -429,3 +429,52 @@ fn bouncing_a_note_clip_records_its_instrument_into_an_audio_clip_that_loops() {
     sim.st.p.count_in = true;
     assert!(!sim.st.bounce_note_clip(0, 2) && sim.st.status.contains("CNT-IN"), "{}", sim.st.status);
 }
+
+#[test]
+fn a_punch_window_keeps_only_its_part_of_an_overdub_and_ramps_the_edges() {
+    // 4 beats at 120 BPM = 2 s of silence; the take is a constant 1.0; the window is beat 1 to beat 2.
+    let a = AudioClip::from_take(Arc::new(AudioData { samples: vec![0.0; 96_000], rate: 48_000 }), 4, 120.0);
+    let take = vec![1.0f32; 96_000];
+    let out = overdub_mix_window(&a, &take, 48_000, Some((1.0, 2.0))).unwrap();
+    let at = |beat: f64| out.samples[(beat * 24_000.0) as usize];
+    assert_eq!(at(0.5), 0.0, "before the window");
+    assert_eq!(at(2.5), 0.0, "after the window");
+    assert!((at(1.5) - 1.0).abs() < 1e-4, "inside it");
+    assert!(at(1.0) < 0.1 && at(1.0) >= 0.0, "the edge ramps up instead of clicking: {}", at(1.0));
+    let all = overdub_mix_window(&a, &take, 48_000, None).unwrap();
+    assert!((all.samples[1000] - 1.0).abs() < 1e-4, "no window keeps everything");
+}
+
+#[test]
+fn punch_filters_a_note_overdub_and_steps_stay_inside_sane_bounds() {
+    let mut sim = Sim::new();
+    sim.st.new_clip(0, 0);
+    sim.st.toggle_punch();
+    assert!(sim.st.p.punch_on);
+    sim.st.step_punch(0, 1);
+    sim.st.step_punch(1, 1);
+    assert_eq!((sim.st.p.punch_in, sim.st.p.punch_out), (1.0, 5.0));
+    for _ in 0..30 {
+        sim.st.step_punch(0, 1);
+    }
+    assert!(sim.st.p.punch_in < sim.st.p.punch_out, "in never passes out");
+    for _ in 0..60 {
+        sim.st.step_punch(1, -1);
+    }
+    assert!(sim.st.p.punch_out > sim.st.p.punch_in);
+    sim.st.p.punch_in = 1.0;
+    sim.st.p.punch_out = 2.0;
+    let notes = vec![Note { start: 0.5, len: 0.25, key: 60, vel: 100 }, Note { start: 1.5, len: 0.25, key: 62, vel: 100 }, Note { start: 2.5, len: 0.25, key: 64, vel: 100 }];
+    sim.st.midi_take(0, 0, notes, 0.0, 4.0, true);
+    let m = sim.st.p.clip(0, 0).unwrap().as_midi().unwrap();
+    assert_eq!(m.notes.len(), 1);
+    assert_eq!(m.notes[0].key, 62);
+    // Saved with the project, and an old file has punch off.
+    let mut v: serde_json::Value = serde_json::from_str(&sim.st.p.to_json()).unwrap();
+    assert_eq!(v["punch_on"], true);
+    for k in ["punch_on", "punch_in", "punch_out"] {
+        v.as_object_mut().unwrap().remove(k);
+    }
+    let old = Project::from_json(&v.to_string()).unwrap();
+    assert!(!old.punch_on && old.punch_window().is_none());
+}

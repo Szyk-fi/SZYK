@@ -108,6 +108,12 @@ pub enum A {
     RenameProject,
     /// Hide the first-run card.
     Hello,
+    /// Punch on/off and its in and out (one beat at a time).
+    Punch,
+    PunchIn(i8),
+    PunchOut(i8),
+    /// Bounce every note clip of the selected scene to audio.
+    BounceScene,
     Undo,
     Redo,
     StopAll,
@@ -426,7 +432,7 @@ impl Ui {
     /// The page of the CLIP view the pad layer shows. A note clip has four layers (STEPS, PLAY, DEVICE, AUTO), an
     /// audio clip two (EDIT, AUTO).
     pub fn clip_page(&self, midi: bool) -> ClipPage {
-        let n = if midi { 4 } else { 2 };
+        let n = if midi { 5 } else { 2 };
         match (midi, self.layer as usize % n) {
             (true, 2) => ClipPage::Device,
             (true, 3) | (false, 1) => ClipPage::Auto,
@@ -780,6 +786,12 @@ impl Ui {
                 self.kb = Some((crate::keyboard::Keyboard::new("NAME PROJECT", &name, 16), usize::MAX));
             }
             A::Hello => self.hello_off = true,
+            A::Punch => st.toggle_punch(),
+            A::PunchIn(d) => st.step_punch(0, d as i32),
+            A::PunchOut(d) => st.step_punch(1, d as i32),
+            A::BounceScene => {
+                st.bounce_scene(s);
+            }
             A::Undo => {
                 st.undo();
             }

@@ -1090,3 +1090,92 @@ fn the_project_can_be_named_from_the_file_view() {
     a.studio_mut().rename_project("   ");
     assert_eq!(a.studio().p.name, "My Song", "an empty name is refused");
 }
+
+#[test]
+fn setup_and_params_pads_reach_signature_swing_colour_punch_and_the_clip_values() {
+    let (mut a, _, _, _) = app();
+    // SESSION, layer 3 (SETUP): pad 1 signature +, pad 5 swing +, pad 10 colour +, pad 13 punch.
+    a.studio_mut().p.beats_per_bar = 4;
+    for _ in 0..3 {
+        a.cycle_layer_for_test();
+    }
+    assert_eq!(a.layer_name_for_test(), "SETUP");
+    let (u, st) = a.ui_and_studio();
+    u.act(st, A::Sig(1));
+    assert_eq!(a.studio().p.beats_per_bar, 5);
+    a.press_pad_for_test(0);
+    a.press_pad_for_test(1);
+    assert_eq!(a.studio().p.beats_per_bar, 5, "pad 1 steps down, pad 2 up");
+    a.press_pad_for_test(5);
+    assert_eq!(a.studio().p.swing, 55);
+    let c0 = a.studio().p.tracks[0].color;
+    a.press_pad_for_test(9);
+    assert_ne!(a.studio().p.tracks[0].color, c0);
+    a.press_pad_for_test(12);
+    assert!(a.studio().p.punch_on);
+    // CLIP, note clip, PARAMS layer: pad 0/1 clip length, pad 4/5 velocity, pad 8 transpose +1.
+    a.studio_mut().new_clip(0, 0);
+    a.studio_mut().sel = (0, 0);
+    view(&mut a, View::Clip);
+    for _ in 0..4 {
+        a.cycle_layer_for_test();
+    }
+    assert_eq!(a.layer_name_for_test(), "PARAMS");
+    a.studio_mut().edit_clip(0, 0, |c| c.as_midi_mut().map(|m| m.notes.push(crate::apps::studio::model::Note { start: 0.0, len: 0.25, key: 60, vel: 90 })).is_some());
+    a.press_pad_for_test(8);
+    assert_eq!(a.studio().p.clip(0, 0).unwrap().as_midi().unwrap().notes[0].key, 61);
+    let v0 = a.ui_state().vel;
+    a.press_pad_for_test(5);
+    assert!(a.ui_state().vel > v0);
+    let bars0 = a.studio().p.clip(0, 0).unwrap().len_beats();
+    a.press_pad_for_test(1);
+    assert!(a.studio().p.clip(0, 0).unwrap().len_beats() > bars0);
+}
+
+#[test]
+fn the_knob_bank_reaches_signature_colour_clip_values_and_punch() {
+    let (mut a, _, _, _) = app();
+    a.studio_mut().new_clip(0, 0);
+    a.studio_mut().sel = (0, 0);
+    let rows = a.controller_settings().unwrap();
+    let idx = |l: &str| rows.iter().position(|r| r.label == l).unwrap_or_else(|| panic!("no row {l}"));
+    let b0 = a.studio().p.beats_per_bar;
+    a.controller_adjust(idx("Beats per bar"), 1);
+    assert_eq!(a.studio().p.beats_per_bar, b0 + 1);
+    a.controller_adjust(idx("Beat unit"), 1);
+    assert_eq!(a.studio().p.beat_unit, 8);
+    let c0 = a.studio().p.tracks[0].color;
+    a.controller_adjust(idx("Track colour"), 1);
+    assert_ne!(a.studio().p.tracks[0].color, c0);
+    let l0 = a.studio().p.clip(0, 0).unwrap().len_beats();
+    a.controller_adjust(idx("Clip length"), 1);
+    assert!(a.studio().p.clip(0, 0).unwrap().len_beats() > l0);
+    let v0 = a.ui_state().vel;
+    a.controller_adjust(idx("Velocity"), -1);
+    assert!(a.ui_state().vel < v0);
+    a.controller_adjust(idx("Note length"), 1);
+    a.controller_adjust(idx("Punch"), 1);
+    assert!(a.studio().p.punch_on);
+    a.controller_adjust(idx("Punch out"), 1);
+    assert_eq!(a.studio().p.punch_out, 5.0);
+    a.controller_adjust(idx("Punch in"), 1);
+    assert_eq!(a.studio().p.punch_in, 1.0);
+}
+
+#[test]
+fn the_arrangement_draws_what_its_clips_hold_and_a_live_meter_per_lane() {
+    let (mut a, _, _, _) = app();
+    a.studio_mut().new_clip(0, 0);
+    a.studio_mut().edit_clip(0, 0, |c| c.as_midi_mut().map(|m| { for i in 0..8 { m.notes.push(crate::apps::studio::model::Note { start: i as f64 * 0.5, len: 0.25, key: 60 + (i % 4) as u8, vel: 100 }); } }).is_some());
+    a.studio_mut().sel = (0, 0);
+    view(&mut a, View::Arrange);
+    let before = match a.slint_extra() { SlintExtra::Daw(d) => d.cells.len(), _ => panic!() };
+    {
+        let (u, st) = a.ui_and_studio();
+        u.act(st, A::ArrIns);
+    }
+    a.frame();
+    let SlintExtra::Daw(d) = a.slint_extra() else { panic!() };
+    assert!(d.cells.len() > before + 8, "the note preview adds cells: {} -> {}", before, d.cells.len());
+    assert!(d.cells.len() < 700);
+}

@@ -422,9 +422,36 @@ impl Studio {
     /// (from its audio output) on a free audio track while the clip plays one pass from a
     /// bar line. The note track is unchanged; the audio lands in a new slot and loops.
     pub fn bounce_note_clip(&mut self, t: usize, s: usize) -> bool {
+        self.bounce_inner(t, s, &[]).is_some()
+    }
+
+    /// BOUNCE for every note clip of scene `s`: each goes to its own free audio track and they all start on the
+    /// same bar line, so the scene lands as audio and can be placed on the arrangement (and so is in the mixdown).
+    pub fn bounce_scene(&mut self, s: usize) -> usize {
+        let mut used: Vec<usize> = Vec::new();
+        let mut said = String::new();
+        for t in 0..TRACKS {
+            if self.p.clip(t, s).is_some_and(|c| c.is_midi()) {
+                if let Some(a) = self.bounce_inner(t, s, &used) {
+                    used.push(a);
+                } else {
+                    said = self.status.clone();
+                }
+            }
+        }
+        match (used.len(), said.is_empty()) {
+            (0, true) => self.status = "Scene has no note clips to bounce".into(),
+            (0, false) => self.status = said,
+            (n, true) => self.status = format!("Bouncing {n} note clips of scene {} to audio tracks", s + 1),
+            (n, false) => self.status = format!("Bounced {n}; one was skipped: {said}"),
+        }
+        used.len()
+    }
+
+    fn bounce_inner(&mut self, t: usize, s: usize, avoid: &[usize]) -> Option<usize> {
         let Some(clip) = self.p.clip(t, s).filter(|c| c.is_midi()) else {
             self.status = "Select a note clip to bounce".into();
-            return false;
+            return None;
         };
         let len = clip.len_beats();
         // The clip's own instrument, else the track's.
@@ -434,26 +461,26 @@ impl Studio {
         };
         if inst == "no instrument" {
             self.status = "Pick this track's instrument (PLAYS INTO on MIXER) to bounce it".into();
-            return false;
+            return None;
         }
         let sources = self.audio_sources();
         let Some(src) = sources.iter().find(|n| n.eq_ignore_ascii_case(&inst)).cloned() else {
             self.status = format!("{inst} has no audio on the bus to record");
-            return false;
+            return None;
         };
         if self.p.count_in {
             self.status = "Turn CNT-IN off to bounce (the note clip and the take must start together)".into();
-            return false;
+            return None;
         }
         // An audio track with this slot free, preferring one already listening to the instrument.
-        let pick = |same: bool| (0..TRACKS).find(|&a| self.p.tracks[a].kind == TrackKind::Audio && self.p.clip(a, s).is_none() && (!same || self.p.tracks[a].input.as_deref() == Some(src.as_str())));
+        let pick = |same: bool| (0..TRACKS).find(|&a| !avoid.contains(&a) && self.p.tracks[a].kind == TrackKind::Audio && self.p.clip(a, s).is_none() && (!same || self.p.tracks[a].input.as_deref() == Some(src.as_str())));
         let Some(a) = pick(true).or_else(|| pick(false)) else {
             self.status = format!("No audio track has slot {} free", s + 1);
-            return false;
+            return None;
         };
         if self.state(a, s) != EMPTY {
             self.status = "That audio slot is busy".into();
-            return false;
+            return None;
         }
         if self.p.tracks[a].input.as_deref() != Some(src.as_str()) {
             self.p.tracks[a].input = Some(src.clone());
@@ -474,7 +501,25 @@ impl Studio {
         self.push(Cmd::RecAudio { t: a as u8, s: s as u8, buf, bars, q: bar });
         self.push(Cmd::Launch { t: t as u8, s: s as u8, q: bar, at: None });
         self.status = format!("Bouncing {inst} to track {} slot {} ({bars} bars)", a + 1, s + 1);
-        true
+        Some(a)
+    }
+
+    /// Punch on/off, and its window: `which` 0 = in, 1 = out, one beat at a time.
+    pub fn toggle_punch(&mut self) {
+        self.p.punch_on = !self.p.punch_on;
+        self.dirty = true;
+        self.status = if self.p.punch_on { format!("Punch on: an overdub keeps beats {:.0} to {:.0} of the clip", self.p.punch_in, self.p.punch_out) } else { "Punch off: an overdub keeps the whole pass".into() };
+    }
+
+    pub fn step_punch(&mut self, which: u8, d: i32) {
+        let max = MAX_CLIP_BARS as f64 * self.p.bar();
+        if which == 0 {
+            self.p.punch_in = (self.p.punch_in + d as f64).clamp(0.0, (self.p.punch_out - 1.0).max(0.0));
+        } else {
+            self.p.punch_out = (self.p.punch_out + d as f64).clamp(self.p.punch_in + 1.0, max);
+        }
+        self.dirty = true;
+        self.status = format!("Punch window: beat {:.0} to {:.0}{}", self.p.punch_in, self.p.punch_out, if self.p.punch_on { "" } else { " (punch is off)" });
     }
 
     /// Swing 50 (straight) to 75 percent, applied to note clips by the engine.
@@ -1302,7 +1347,8 @@ impl Studio {
     /// clip in slot (t, s). The sum is a new sound (fresh id), so undo returns the old one.
     fn audio_overdub_take(&mut self, t: usize, s: usize, take: &[f32], sr: u32) {
         let id = self.p.next_audio_id;
-        let merged = self.p.clip(t, s).and_then(|c| c.as_audio()).and_then(|a| overdub_mix(a, take, sr));
+        let win = self.p.punch_window();
+        let merged = self.p.clip(t, s).and_then(|c| c.as_audio()).and_then(|a| overdub_mix_window(a, take, sr, win));
         let Some(data) = merged else {
             self.status = "Overdub caught nothing".into();
             return;
@@ -1320,6 +1366,10 @@ impl Studio {
 
     fn midi_take(&mut self, t: usize, s: usize, notes: Vec<Note>, start: f64, beats: f64, overdub: bool) {
         if overdub {
+            let notes: Vec<Note> = match self.p.punch_window() {
+                Some((a, b)) => notes.into_iter().filter(|n| n.start >= a - 1e-9 && n.start < b).collect(),
+                None => notes,
+            };
             let n = notes.len();
             let changed = self.edit_clip(t, s, |c| match c.as_midi_mut() {
                 Some(m) => {
@@ -1612,6 +1662,12 @@ impl Studio {
 /// The clip's sound with `take` added on top: `take` is one pass over the clip's region
 /// at `sr`, mixed in at the level it was heard (the clip's gain is divided out).
 pub fn overdub_mix(a: &AudioClip, take: &[f32], sr: u32) -> Option<AudioData> {
+    overdub_mix_window(a, take, sr, None)
+}
+
+/// As `overdub_mix`, but only the part of the clip between two beats (from its start) takes the new sound, with a
+/// 4 ms ramp at each edge so a punch does not click.
+pub fn overdub_mix_window(a: &AudioClip, take: &[f32], sr: u32, window: Option<(f64, f64)>) -> Option<AudioData> {
     let d = a.data.as_ref()?;
     if take.is_empty() {
         return None;
@@ -1640,7 +1696,15 @@ pub fn overdub_mix(a: &AudioClip, take: &[f32], sr: u32) -> Option<AudioData> {
         let fr = (ti - ti.floor()) as f32;
         let v0 = take[i0];
         let v1 = take.get(i0 + 1).copied().unwrap_or(v0);
-        out[j] += (v0 + (v1 - v0) * fr) * g as f32;
+        let w = match window {
+            Some((wa, wb)) => {
+                let beat = x / per_beat;
+                let ramp = 0.004 * d.rate as f64 / per_beat;
+                (((beat - wa) / ramp).min((wb - beat) / ramp)).clamp(0.0, 1.0) as f32
+            }
+            None => 1.0,
+        };
+        out[j] += (v0 + (v1 - v0) * fr) * g as f32 * w;
     }
     Some(AudioData { samples: out, rate: d.rate })
 }

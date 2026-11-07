@@ -124,3 +124,36 @@ fn choosing_a_clips_device_is_undoable_stepped_and_only_for_note_clips() {
     assert!(!sim.st.set_clip_device(4, 0, Some("Fake".into())));
     assert!(sim.st.dev_rows(4, 0).is_empty());
 }
+
+#[test]
+fn a_fast_sweep_does_not_lag_far_behind_because_it_does_not_wait_for_every_answer() {
+    let mut sim = Sim::new();
+    let mut f = Fake::new(&sim);
+    clip_with_device(&mut sim);
+    let len = sim.st.p.clip(0, 0).unwrap().len_beats();
+    sim.st.edit_clip(0, 0, |c| {
+        let l = c.lane_id_mut(&LaneId::device("Cutoff"));
+        l.insert(0.0, 0.1, len);
+        l.insert(1.0, 0.9, len);
+        l.insert(2.0, 0.1, len);
+        true
+    });
+    sim.st.launch(0, 0);
+    let mut worst = 0.0f32;
+    let mut seen = 0;
+    for _ in 0..4000 {
+        sim.run(1);
+        f.serve(&sim);
+        let b = sim.beat();
+        if b > 3.0 {
+            break;
+        }
+        // Once the click size is known (after the first beat), the dial keeps up with a half-second sweep.
+        if b > 1.2 {
+            seen += 1;
+            worst = worst.max((f.val - sim.st.link.dev_val[0][0].get()).abs());
+        }
+    }
+    assert!(seen > 10);
+    assert!(worst < 0.12, "worst lag {worst}");
+}

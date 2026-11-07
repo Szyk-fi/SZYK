@@ -298,6 +298,11 @@ impl Studio {
         let Some(now) = shape_frac(&shape) else { return };
         let key = (slot, index);
         let frame = self.frame_no;
+        // `base` is where the dial is believed to be: what it published, or (once a click's size is known and the
+        // answer to the last batch has not come yet) where that batch will put it. Not waiting for the answer is what
+        // keeps a fast lane from lagging a frame or two behind.
+        let mut base = now;
+        let mut carry: Option<Sent> = None;
         if let Some(s) = self.dev.sent.get(&key).copied() {
             if (now - s.before).abs() > 1e-6 {
                 // The instrument answered: learn how far one click goes (not at the ends of the range, where it stops short).
@@ -311,6 +316,13 @@ impl Studio {
                 self.dev.sent.remove(&key);
                 self.dev.hold.insert(key, frame + 40);
                 return;
+            } else if let (RowShape::Slider(_), Some(step)) = (shape, self.dev.step.get(&key).copied()) {
+                let est = s.before + s.clicks as f32 * step;
+                if est <= 0.001 || est >= 0.999 {
+                    return;
+                }
+                base = est;
+                carry = Some(s);
             } else {
                 return;
             }
@@ -321,12 +333,12 @@ impl Studio {
         let clicks = match shape {
             RowShape::Slider(_) => {
                 let step = self.dev.step.get(&key).copied().unwrap_or(0.02);
-                let err = want - now;
+                let err = want - base;
                 if err.abs() < (step * 0.5).max(0.003) {
                     return;
                 }
                 let n = (err / step).round() as i32;
-                (if n == 0 { err.signum() as i32 } else { n }).clamp(-16, 16)
+                (if n == 0 { err.signum() as i32 } else { n }).clamp(-48, 48)
             }
             RowShape::Choice(i, n) => (want * (n as f32 - 1.0).max(1.0)).round() as i32 - i as i32,
             RowShape::Toggle(on) => {
@@ -341,7 +353,14 @@ impl Studio {
             return;
         }
         self.notes.adjust_instrument_setting(slot, index, clicks);
-        self.dev.sent.insert(key, Sent { frame, before: now, clicks });
+        match carry {
+            Some(s) => {
+                self.dev.sent.insert(key, Sent { frame: s.frame, before: s.before, clicks: s.clicks + clicks });
+            }
+            None => {
+                self.dev.sent.insert(key, Sent { frame, before: now, clicks });
+            }
+        }
         self.dev.clicks_sent += 1;
     }
 }

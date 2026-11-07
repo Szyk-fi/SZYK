@@ -248,7 +248,7 @@ fn clip(b: &mut B, st: &Studio, ui: &Ui, wave: &mut WaveCache) {
             if let Some(m) = c.as_midi() {
                 roll(b, st, ui, m, t, s);
                 vel_lane(b, st, ui, m, t);
-                roll_buttons(b, c);
+                roll_buttons(b, st, c);
             } else if let Some(a) = c.as_audio() {
                 wave_view(b, st, a, t, s, wave);
             }
@@ -395,6 +395,13 @@ fn roll(b: &mut B, st: &Studio, ui: &Ui, m: &MidiClip, t: usize, s: usize) {
             b.rect((ROLL_X + ((ph - b0) * ppb) as f32, ROLL_Y, 2.0, h), acc(1.0), NONE, 0.0);
         }
     }
+    // Punch: the part of the clip an overdub keeps, a red band on the ruler (bright while punch is on).
+    {
+        let (pa, pb) = (st.p.punch_in.max(b0), st.p.punch_out.min(b0 + ROLL_SPAN));
+        if pb > pa {
+            b.rect((ROLL_X + ((pa - b0) * ppb) as f32, ROLL_Y - 3.0, ((pb - pa) * ppb) as f32, 3.0), rgb(RED, if st.p.punch_on { 1.0 } else { 0.3 }), NONE, 0.0);
+        }
+    }
     // The 16 steps the pads write at the cursor pitch.
     for i in 0..16 {
         let beat = b0 + i as f64 * 0.25;
@@ -427,7 +434,7 @@ fn vel_lane(b: &mut B, st: &Studio, ui: &Ui, m: &MidiClip, t: usize) {
     b.hot(r, A::VelLane);
 }
 
-fn roll_buttons(b: &mut B, c: &Clip) {
+fn roll_buttons(b: &mut B, st: &Studio, c: &Clip) {
     let by = 302.0;
     b.button((4.0, by, 46.0, 36.0), "UP", false, A::RollPitch(1));
     b.button((52.0, by, 46.0, 36.0), "DOWN", false, A::RollPitch(-1));
@@ -436,6 +443,8 @@ fn roll_buttons(b: &mut B, c: &Clip) {
     b.button((198.0, by, 84.0, 36.0), "BOUNCE", false, A::Bounce);
     b.button((286.0, by, 76.0, 36.0), "DELETE", false, A::ClipDel);
     b.button((366.0, by, 104.0, 36.0), "EXPORT .MID", false, A::ExpMidi);
+    b.button_rgb((474.0, by, 62.0, 36.0), "PUNCH", RED, st.p.punch_on, A::Punch);
+    b.text((538.0, by, 70.0, 36.0), &format!("in {:.0}\nout {:.0}", st.p.punch_in, st.p.punch_out), 9.0, ink(0.6), 0);
     let _ = c;
 }
 
@@ -469,9 +478,24 @@ fn wave_view(b: &mut B, st: &Studio, a: &AudioClip, t: usize, s: usize, wave: &m
         let x = WAVE_X + ((a.start_b + st.link.phase[t].get() as f64 * a.len_beats()) / total) as f32 * WAVE_W;
         b.rect((x, WAVE_Y, 2.0, WAVE_H), ink(1.0), NONE, 0.0);
     }
+    // Punch window on the waveform (beats from the clip's start, so from the trim start).
+    if let Some((pa, pb)) = st.p.punch_window().or(Some((st.p.punch_in, st.p.punch_out))).filter(|w| w.1 > w.0) {
+        let (x0, x1) = (WAVE_X + ((a.start_b + pa) / total) as f32 * WAVE_W, WAVE_X + ((a.start_b + pb).min(a.end_b) / total) as f32 * WAVE_W);
+        if x1 > x0 {
+            b.rect((x0, WAVE_Y, x1 - x0, WAVE_H), rgb(RED, if st.p.punch_on { 0.22 } else { 0.07 }), NONE, 0.0);
+            b.rect((x0, WAVE_Y, 2.0, WAVE_H), rgb(RED, if st.p.punch_on { 0.95 } else { 0.35 }), NONE, 0.0);
+            b.rect((x1 - 2.0, WAVE_Y, 2.0, WAVE_H), rgb(RED, if st.p.punch_on { 0.95 } else { 0.35 }), NONE, 0.0);
+        }
+    }
     b.hot((WAVE_X, WAVE_Y, WAVE_W, WAVE_H), A::Wave);
-    let info = format!("trim {:.2} to {:.2} of {:.2} beats  -  drag the handles", a.start_b, a.end_b, total);
-    b.text((4.0, WAVE_Y + WAVE_H + 4.0, 600.0, 16.0), &info, 11.0, ink(0.7), 0);
+    let info = format!("trim {:.2} to {:.2} of {:.2} beats - drag the handles", a.start_b, a.end_b, total);
+    b.text((4.0, WAVE_Y + WAVE_H + 2.0, 600.0, 14.0), &info, 10.0, ink(0.7), 0);
+    // The punch strip: an overdub keeps only IN..OUT (beats from the clip start).
+    let y = WAVE_Y + WAVE_H + 16.0;
+    b.button_rgb((4.0, y, 70.0, 36.0), "PUNCH", RED, st.p.punch_on, A::Punch);
+    b.stepper((78.0, y, 130.0, 36.0), &format!("IN {:.0}", st.p.punch_in), A::PunchIn(-1), A::PunchIn(1));
+    b.stepper((212.0, y, 130.0, 36.0), &format!("OUT {:.0}", st.p.punch_out), A::PunchOut(-1), A::PunchOut(1));
+    b.text((348.0, y, 256.0, 36.0), if st.p.punch_on { "OVR keeps only IN to OUT" } else { "punch off: OVR keeps the whole pass" }, 9.0, ink(0.6), 0);
 }
 
 // ----------------------------------------------------------------- device
@@ -806,12 +830,15 @@ fn arrange(b: &mut B, st: &Studio, ui: &Ui) {
             b.rect((x0, 38.0, x1 - x0, 36.0), acc(if st.p.loop_on { 0.45 } else { 0.15 }), NONE, 3.0);
         }
     }
+    let mut previews = 0usize;
     // Five lanes of 36 px at a time; TRK ^ / TRK v step through the eight tracks.
     for t in ui.arr_top..(ui.arr_top + ARR_LANES).min(TRACKS) {
         let y = ARR_Y + (t - ui.arr_top) as f32 * LANE_H;
         let c = track_rgb(st, t);
         let sel = t == st.sel.0;
-        b.boxed((4.0, y, 54.0, LANE_H - 1.0), rgb(c, if sel { 0.6 } else { 0.28 }), if sel { acc(1.0) } else { NONE }, &format!("T{}", t + 1), 10.0, ink(1.0), 1, 3.0);
+        b.boxed((4.0, y, 44.0, LANE_H - 1.0), rgb(c, if sel { 0.6 } else { 0.28 }), if sel { acc(1.0) } else { NONE }, &format!("T{}", t + 1), 10.0, ink(1.0), 1, 3.0);
+        // Per-track level, live (the same peak the mixer shows).
+        meter(b, (50.0, y, 7.0, LANE_H - 1.0), st.link.peak[t].get());
         b.rect((ARR_X, y, ARR_W, LANE_H - 1.0), ink(0.05), NONE, 2.0);
         for (i, ac) in st.p.tracks[t].arr.iter().enumerate() {
             if ac.start + ac.len < sc || ac.start > sc + span {
@@ -823,7 +850,8 @@ fn arrange(b: &mut B, st: &Studio, ui: &Ui) {
                 continue;
             }
             let selc = ui.arr_sel == Some((t, i));
-            b.boxed((x0, y + 1.0, x1 - x0 - 1.0, LANE_H - 3.0), rgb(c, 0.85), if selc { ink(1.0) } else { NONE }, if x1 - x0 > 36.0 { &ac.clip.name } else { "" }, 9.0, paper(1.0), 0, 3.0);
+            b.boxed((x0, y + 1.0, x1 - x0 - 1.0, LANE_H - 3.0), rgb(c, 0.85), if selc { ink(1.0) } else { NONE }, if x1 - x0 > 52.0 { &ac.clip.name } else { "" }, 9.0, paper(1.0), 0, 3.0);
+            arr_preview(b, ac, (x0, y + 1.0, x1 - x0 - 1.0, LANE_H - 3.0), sc, ppb, &mut previews);
         }
         b.hot((ARR_X, y, ARR_W, LANE_H - 1.0), A::Lane(t as u8));
     }
@@ -860,6 +888,7 @@ fn arrange(b: &mut B, st: &Studio, ui: &Ui) {
     btn(b, 36.0, "<", false, A::ArrScroll(-1), false);
     btn(b, 36.0, ">", false, A::ArrScroll(1), false);
     btn(b, 46.0, "START", false, A::ArrHome, false);
+    btn(b, 100.0, "BOUNCE SCENE", false, A::BounceScene, false);
     let y2 = y1 + 38.0;
     let mut x2 = 4.0;
     let mut btn2 = |b: &mut B, w: f32, label: &str, a: A| {
@@ -927,4 +956,67 @@ fn file(b: &mut B, st: &Studio, ui: &Ui) {
         if running { "\nEXPORTING ..." } else { "" }
     );
     b.text((x, y + 2.0, w * 2.0 + 8.0, 340.0 - y - 2.0), &info, 9.0, ink(0.75), 0);
+}
+
+/// What a clip on the arrangement holds, drawn inside it: its notes (pitch against height) or its waveform.
+/// `budget` caps the cells drawn per frame so a long song stays cheap.
+fn arr_preview(b: &mut B, ac: &ArrClip, r: R, scroll: f64, ppb: f32, budget: &mut usize) {
+    const MAX: usize = 260;
+    let dark = paper(0.8);
+    let (inner_y, inner_h) = (r.1 + 11.0, r.3 - 14.0);
+    if inner_h < 6.0 {
+        return;
+    }
+    if let Some(m) = ac.clip.as_midi() {
+        if m.notes.is_empty() || m.len <= 0.0 {
+            return;
+        }
+        let (lo, hi) = m.notes.iter().fold((127u8, 0u8), |(l, h), n| (l.min(n.key), h.max(n.key)));
+        let span = (hi - lo).max(4) as f32;
+        let reps = ((ac.len + ac.offset) / m.len).ceil() as i64;
+        'o: for k in 0..reps.min(64) {
+            for n in &m.notes {
+                if *budget >= MAX {
+                    break 'o;
+                }
+                let beat = ac.start + k as f64 * m.len + n.start - ac.offset;
+                if beat < ac.start - 1e-9 || beat >= ac.start + ac.len {
+                    continue;
+                }
+                let x = ARR_X + ((beat - scroll) as f32) * ppb;
+                if x < r.0 || x > r.0 + r.2 - 1.0 {
+                    continue;
+                }
+                let w = ((n.len as f32 * ppb).max(1.5)).min(r.0 + r.2 - x - 1.0);
+                let y = inner_y + (1.0 - (n.key - lo) as f32 / span) * (inner_h - 2.0);
+                b.rect((x, y, w, 2.0), dark, NONE, 0.0);
+                *budget += 1;
+            }
+        }
+    } else if let Some(a) = ac.clip.as_audio() {
+        let Some(d) = a.data.as_ref() else { return };
+        let cols = ((r.2 / 3.0) as usize).clamp(1, 80);
+        let per_beat = 60.0 / a.src_bpm.max(1.0) * d.rate as f64;
+        let end_f = (a.end_b * per_beat).min(d.samples.len() as f64);
+        let start_f = (a.start_b * per_beat).clamp(0.0, end_f);
+        let region = (end_f - start_f).max(1.0);
+        let mid = inner_y + inner_h / 2.0;
+        for c in 0..cols {
+            if *budget >= MAX {
+                break;
+            }
+            let (f0, f1) = (start_f + region * c as f64 / cols as f64, start_f + region * (c + 1) as f64 / cols as f64);
+            let (i0, i1) = (f0 as usize, (f1 as usize).max(f0 as usize + 1).min(d.samples.len()));
+            let step = ((i1.saturating_sub(i0)) / 24).max(1);
+            let mut pk = 0.0f32;
+            let mut i = i0;
+            while i < i1 {
+                pk = pk.max(d.samples[i].abs());
+                i += step;
+            }
+            let h = (pk.min(1.0) * inner_h * a.gain.min(2.0).max(0.2)).clamp(1.0, inner_h);
+            b.rect((r.0 + r.2 * c as f32 / cols as f32, mid - h / 2.0, (r.2 / cols as f32 - 0.5).max(1.0), h), dark, NONE, 0.0);
+            *budget += 1;
+        }
+    }
 }
