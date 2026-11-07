@@ -323,6 +323,15 @@ Navy, yellow, red and green; Press Start 2P; zero corner radius; arcade bezel ar
 |---|---|---|
 | retro | Retro | Night-blue console menu: pixel option list, system chips, a CRT in a thick bezel playing the real frame, a cartridge in its slot, chunky arcade buttons (the full-screen game view is untouched; Neo Geo shows its pad map as the hint and asks for the BIOS folder when none is found) |
 
+### 11. Pedalboard (1 app): graphite floor, amber lamps, a picture the app paints itself
+
+Family 11 (`src/flavour/pedalboard.rs`; numbers above 10 use the generic body, the app draws its own full screen). Chrome in
+graphite with an amber focus colour; every pedal brings its own enclosure and colourway, drawn by the app.
+
+| id | Name | Concept |
+|---|---|---|
+| pedalboard | Pedalboard | Ten tiles on a dark floor, each a miniature pedal in its own colours with a lamp, four mini knobs, a level strip and a footswitch; a face view per pedal in one of seven enclosures (wide, compact, slab, tall, rack, boutique, round) with knobs, levers, a footswitch LED and a second switch; EDIT lists every hidden dip and knob with its expression mapping |
+
 ## 5. What is built and what is left
 
 Built: the whole system above, the ten family files, the registry with tests, and a finished flavour for every one

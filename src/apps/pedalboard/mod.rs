@@ -1,0 +1,849 @@
+//! Pedalboard: ten pedal slots in a chain (or two parallel lanes), 36 pedal models across drive, dynamics,
+//! modulation, delay, reverb, pitch, filter and lo-fi, each with every knob and switch its face shows plus the
+//! hidden layer (dip switches, deep knobs) and a per-control expression/ramp mapping.
+//!
+//! * `dsp.rs`, `drive.rs` ... `lofi.rs`: the models. Every pedal is mono, preallocated, allocation-free and lock-free
+//!   on the audio thread; nonlinearities run 4x oversampled through a polyphase half-band pair.
+//! * `engine.rs`: the board (audio thread). `defs.rs`: what a pedal is. `model.rs`: scenes, tap tempo, the tuner.
+//! * `canvas.rs`, `ui.rs`: the self-drawn 800x480 picture and its touch zones. This file is the `App` glue.
+//!
+//! Neural capture (NAM/AIDA-X) slots are deliberately absent: see docs/PEDALBOARD.md.
+
+macro_rules! mk {
+    ($f:ident, $t:ty) => {
+        fn $f(sr: f32) -> Box<dyn Pedal> {
+            Box::new(<$t>::new(sr))
+        }
+    };
+}
+pub mod canvas;
+pub mod defs;
+pub mod delay;
+pub mod drive;
+pub mod dsp;
+pub mod dynamics;
+pub mod engine;
+pub mod filter;
+pub mod lofi;
+pub mod model;
+pub mod modfx;
+pub mod pitch;
+pub mod pluck;
+pub mod reverb;
+pub mod ui;
+#[cfg(test)]
+mod tests_dsp;
+
+use crate::app::{App, Input, RowShape, ScreenExtra, SlintExtra};
+use crate::audio::AudioProcessor;
+use crate::audio_bus::{AudioBus, NO_SOURCE};
+use crate::display::{FrameBuffer, HEIGHT, WIDTH};
+use crate::mixer_bus::MixerBus;
+use crate::modbus::ModBus;
+use crate::util::AtomicF32;
+use canvas::{Canvas, H as PH, W as PW};
+use defs::*;
+use engine::*;
+use model::*;
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+use ui::*;
+
+const NAME: &str = "Pedalboard";
+
+struct Touch {
+    z: Option<Zone>,
+    sx: f32,
+    sy: f32,
+    v0: f32,
+    moved: bool,
+}
+
+pub struct PedalboardApp {
+    sh: Arc<Shared>,
+    ui: Ui,
+    canvas: Canvas,
+    scenes: Vec<Scene>,
+    cur_scene: Option<usize>,
+    dir: PathBuf,
+    tap: TapTempo,
+    t0: Instant,
+    tap_flash: u32,
+    toast: (String, u32),
+    pitch: Option<Pitch>,
+    pitch_hold: u32,
+    cents: f32,
+    a4: f32,
+    tuner_tick: u32,
+    scene_cv: Arc<AtomicF32>,
+    last_scene_cv: i32,
+    exp_now: [f32; NEXP],
+    touch: Option<Touch>,
+    prev_pads: [bool; 16],
+    prev_stick: f32,
+    built_rate: f32,
+    bus: Arc<AudioBus>,
+    out_bus: Arc<Mutex<Vec<f32>>>,
+    gain: (Arc<AtomicF32>, Arc<AtomicF32>),
+    taken: bool,
+    dirty: bool,
+}
+
+impl PedalboardApp {
+    pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, dir: PathBuf) -> Self {
+        let out_bus = bus.register(NAME);
+        let gain = mixer.register(NAME, &modbus);
+        let exp: [Arc<AtomicF32>; NEXP] = std::array::from_fn(|k| modbus.register(format!("{NAME}: Exp {}", k + 1)));
+        let scene_cv = modbus.register(format!("{NAME}: Scene"));
+        let sh = Arc::new(Shared::with_mix(exp, modbus.register(format!("{NAME}: Mix"))));
+        let scenes = load_scenes(&dir);
+        let first = load_board(&dir).unwrap_or_else(|| scenes[0].clone());
+        first.apply(&sh);
+        let mut app = PedalboardApp {
+            sh, ui: Ui::new(), canvas: Canvas::new(PW, PH), scenes, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0,
+            toast: (String::new(), 0), pitch: None, pitch_hold: 0, cents: 0.0, a4: 440.0, tuner_tick: 0, scene_cv, last_scene_cv: -1, exp_now: [0.0; NEXP],
+            touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, gain, taken: false, dirty: false,
+        };
+        app.ui.slot = app.sh.order[0].load(Ordering::Relaxed);
+        app
+    }
+
+    fn say(&mut self, s: impl Into<String>) {
+        self.toast = (s.into(), 75);
+    }
+    fn kind(&self, slot: usize) -> usize {
+        self.sh.slots[slot.min(SLOTS - 1)].kind.load(Ordering::Acquire)
+    }
+    fn def(&self, slot: usize) -> Option<&'static PedalDef> {
+        let k = self.kind(slot);
+        (k != EMPTY).then(|| all()[k])
+    }
+    fn slot_at(&self, pos: usize) -> usize {
+        self.sh.order[pos.min(SLOTS - 1)].load(Ordering::Relaxed).min(SLOTS - 1)
+    }
+    fn order(&self) -> Vec<usize> {
+        (0..SLOTS).map(|p| self.slot_at(p)).collect()
+    }
+    fn set_order(&mut self, o: &[usize]) {
+        for (p, s) in o.iter().enumerate() {
+            self.sh.order[p].store(*s, Ordering::Relaxed);
+        }
+    }
+    fn pos_of(&self, slot: usize) -> usize {
+        self.order().iter().position(|s| *s == slot).unwrap_or(0)
+    }
+
+    /// Move the pedal at chain position `from` so it ends up at `to`, the others shifting along.
+    pub fn reorder(&mut self, from: usize, to: usize) {
+        if from == to || from >= SLOTS || to >= SLOTS {
+            return;
+        }
+        let mut o = self.order();
+        let s = o.remove(from);
+        o.insert(to, s);
+        self.set_order(&o);
+        self.ui.cursor = to;
+        self.dirty = true;
+    }
+
+    fn toggle_bypass(&mut self, slot: usize) {
+        if self.kind(slot) == EMPTY {
+            self.say("That slot is empty");
+            return;
+        }
+        let b = &self.sh.slots[slot].bypass;
+        let now = !b.load(Ordering::Relaxed);
+        b.store(now, Ordering::Relaxed);
+        self.dirty = true;
+    }
+
+    fn set_norm(&mut self, slot: usize, i: usize, n: f32) {
+        let ss = &self.sh.slots[slot];
+        let n = match (self.def(slot), i) {
+            (Some(d), i) if i != RAMP && i < d.ctls.len() => d.ctls[i].snap(n),
+            _ => n.clamp(0.0, 1.0),
+        };
+        ss.set_pos(i, n);
+        self.dirty = true;
+    }
+
+    fn step_ctl(&mut self, slot: usize, i: usize, dir: i32, coarse: bool) {
+        let Some(def) = self.def(slot) else { return };
+        let now = self.sh.slots[slot].pos(i);
+        if let Some(steps) = Ui::ctl_switch(def, i) {
+            let cur = (now * (steps - 1) as f32).round() as i32;
+            let nx = (cur + dir).clamp(0, steps as i32 - 1);
+            self.set_norm(slot, i, nx as f32 / (steps - 1) as f32);
+        } else {
+            self.set_norm(slot, i, now + dir as f32 * if coarse { 0.08 } else { 0.02 });
+        }
+    }
+
+    fn open_slot(&mut self, slot: usize) {
+        self.ui.slot = slot;
+        self.ui.cursor = self.pos_of(slot);
+        if let Some(d) = self.def(slot) {
+            self.ui.ctl = Ui::items(d)[0];
+            self.ui.view = View::Face;
+        } else {
+            self.ui.view = View::Browse;
+            self.ui.pick = 0;
+        }
+    }
+
+    fn neighbour(&mut self, dir: i32) {
+        let mut pos = self.pos_of(self.ui.slot) as i32;
+        for _ in 0..SLOTS {
+            pos = (pos + dir).rem_euclid(SLOTS as i32);
+            let s = self.slot_at(pos as usize);
+            if self.kind(s) != EMPTY {
+                self.open_slot(s);
+                if self.ui.view == View::Edit {
+                    self.ui.view = View::Edit;
+                }
+                return;
+            }
+        }
+    }
+
+    pub fn recall(&mut self, i: usize) {
+        if let Some(s) = self.scenes.get(i).cloned() {
+            s.apply(&self.sh);
+            self.cur_scene = Some(i);
+            self.say(format!("Scene {}: {}", i + 1, s.name));
+            if self.kind(self.ui.slot) == EMPTY && self.ui.view != View::Board {
+                self.ui.view = View::Board;
+            }
+        }
+    }
+
+    fn save_scene(&mut self, i: usize) {
+        let s = Scene::capture(&self.sh, &format!("My Scene {}", i + 1));
+        if i < self.scenes.len() {
+            self.scenes[i] = s;
+        }
+        match save_scenes(&self.dir, &self.scenes) {
+            Ok(()) => self.say(format!("Saved scene {}", i + 1)),
+            Err(e) => self.say(format!("Could not save: {e}")),
+        }
+        self.cur_scene = Some(i);
+    }
+
+    fn tap_tempo(&mut self) {
+        if let Some(b) = self.tap.tap(self.t0.elapsed().as_secs_f64()) {
+            self.sh.bpm.set(b);
+            self.sh.tapped.store(true, Ordering::Relaxed);
+        }
+        self.tap_flash = 6;
+    }
+
+    fn slide(&mut self, a: Act, n: f32) {
+        let n = n.clamp(0.0, 1.0);
+        let slot = self.ui.slot;
+        match a {
+            Act::Slide(i) => self.set_norm(slot, i, n),
+            Act::Toe(i) => {
+                self.sh.slots[slot].toe[i].set(n);
+                self.dirty = true;
+            }
+            Act::Bal => self.sh.bal.set(n),
+            Act::Wet => self.sh.wet.set(n),
+            Act::InGain => self.sh.in_norm.set(n),
+            Act::OutGain => self.sh.out_norm.set(n),
+            Act::BpmSlide => {
+                self.sh.bpm.set(30.0 + n * 270.0);
+                self.sh.tapped.store(true, Ordering::Relaxed);
+            }
+            _ => {}
+        }
+    }
+
+    fn act(&mut self, a: Act) {
+        let slot = self.ui.slot;
+        match a {
+            Act::View(v) => {
+                self.ui.view = v;
+                if v == View::Board {
+                    self.ui.cursor = self.pos_of(slot);
+                }
+            }
+            Act::Foot(s) => self.toggle_bypass(s),
+            Act::Aux(s) => {
+                if self.def(s).is_some() {
+                    let b = &self.sh.slots[s].aux;
+                    b.store(!b.load(Ordering::Relaxed), Ordering::Relaxed);
+                    self.dirty = true;
+                }
+            }
+            Act::Lane(s) => {
+                let l = &self.sh.slots[s].lane;
+                l.store(1 - l.load(Ordering::Relaxed).min(1), Ordering::Relaxed);
+                self.dirty = true;
+            }
+            Act::Knob(i) | Act::Slide(i) => self.ui.ctl = i,
+            Act::Toggle(i) => {
+                self.ui.ctl = i;
+                if let Some(d) = self.def(slot) {
+                    if let Some(steps) = Ui::ctl_switch(d, i) {
+                        let cur = (self.sh.slots[slot].pos(i) * (steps - 1) as f32).round() as usize;
+                        self.set_norm(slot, i, ((cur + 1) % steps) as f32 / (steps - 1) as f32);
+                    }
+                }
+            }
+            Act::Seg(i, s) => {
+                self.ui.ctl = i;
+                if let Some(steps) = self.def(slot).and_then(|d| Ui::ctl_switch(d, i)) {
+                    self.set_norm(slot, i, s as f32 / (steps - 1) as f32);
+                }
+            }
+            Act::Src(i) => {
+                self.ui.ctl = i;
+                let s = &self.sh.slots[slot].src[i];
+                s.store((s.load(Ordering::Relaxed) + 1) % SRC_NAMES.len() as u8, Ordering::Relaxed);
+                self.dirty = true;
+            }
+            Act::Dir(i) => {
+                let f = &self.sh.slots[slot].fall[i];
+                f.store(!f.load(Ordering::Relaxed), Ordering::Relaxed);
+                self.dirty = true;
+            }
+            Act::Opt(o) => {
+                let ss = &self.sh.slots[slot];
+                match o {
+                    0 => ss.bounce.store(!ss.bounce.load(Ordering::Relaxed), Ordering::Relaxed),
+                    1 => ss.sweep_top.store(!ss.sweep_top.load(Ordering::Relaxed), Ordering::Relaxed),
+                    2 => ss.tap_ramp.store(!ss.tap_ramp.load(Ordering::Relaxed), Ordering::Relaxed),
+                    3 => ss.lane.store(1 - ss.lane.load(Ordering::Relaxed).min(1), Ordering::Relaxed),
+                    _ => ss.aux.store(!ss.aux.load(Ordering::Relaxed), Ordering::Relaxed),
+                }
+                self.dirty = true;
+            }
+            Act::Cat(i) => {
+                self.ui.cat = i;
+                self.ui.pick = 0;
+            }
+            Act::Pick(k) => {
+                self.ui.pick = k;
+                if let Some(&di) = Ui::defs_in(self.ui.cat).get(k) {
+                    self.sh.load(slot, di, true);
+                    self.sh.slots[slot].bypass.store(false, Ordering::Relaxed);
+                    self.ui.ctl = Ui::items(all()[di])[0];
+                    self.ui.view = View::Face;
+                    self.dirty = true;
+                    self.say(format!("{} in slot {}", all()[di].name, self.pos_of(slot) + 1));
+                }
+            }
+            Act::Scene(i) => {
+                if self.ui.scene_save {
+                    self.save_scene(i)
+                } else {
+                    self.recall(i)
+                }
+            }
+            Act::SceneMode(save) => self.ui.scene_save = save,
+            Act::Tap => self.tap_tempo(),
+            Act::Parallel(p) => {
+                self.sh.parallel.store(p, Ordering::Relaxed);
+                self.dirty = true;
+            }
+            Act::Source(demo) => {
+                self.sh.demo.store(demo, Ordering::Relaxed);
+                if !demo && self.sh.source.load(Ordering::Relaxed) == NO_SOURCE {
+                    self.say("Pick an input in the rig's Source row");
+                }
+            }
+            Act::Mute => self.sh.mute.store(!self.sh.mute.load(Ordering::Relaxed), Ordering::Relaxed),
+            Act::Replay => self.sh.restart_demo.store(true, Ordering::Relaxed),
+            Act::Back => {
+                self.ui.view = match self.ui.view {
+                    View::Edit => View::Face,
+                    View::Browse if self.def(slot).is_some() => View::Face,
+                    _ => View::Board,
+                };
+            }
+            Act::Prev => self.neighbour(-1),
+            Act::Next => self.neighbour(1),
+            Act::Swap => {
+                if let Some(d) = self.def(slot) {
+                    self.ui.cat = Cat::ALL.iter().position(|c| *c == d.cat).unwrap_or(0);
+                    self.ui.pick = Ui::defs_in(self.ui.cat).iter().position(|k| all()[*k].id == d.id).unwrap_or(0);
+                }
+                self.ui.view = View::Browse;
+            }
+            Act::Clear => {
+                self.sh.load(slot, EMPTY, false);
+                self.ui.view = View::Board;
+                self.dirty = true;
+            }
+            Act::Edit => self.ui.view = View::Edit,
+            Act::Tile(_) | Act::Wet | Act::Bal | Act::InGain | Act::OutGain | Act::BpmSlide | Act::Toe(_) | Act::Nothing => {}
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------- touch
+
+    fn touch_down(&mut self, x: f32, y: f32) {
+        let z = self.ui.hit(x, y);
+        let mut t = Touch { z, sx: x, sy: y, v0: 0.0, moved: false };
+        if let Some(z) = z {
+            match (z.k, z.act) {
+                (ZK::Knob, Act::Knob(i)) => {
+                    self.ui.ctl = i;
+                    t.v0 = self.sh.slots[self.ui.slot].pos(i);
+                }
+                (ZK::Slide, a) => {
+                    if let Act::Slide(i) | Act::Toe(i) = a {
+                        self.ui.ctl = i;
+                    }
+                    self.slide(a, (x - z.tx as f32) / z.tw.max(1) as f32);
+                }
+                (ZK::Tile, Act::Tile(p)) => {
+                    self.ui.cursor = p;
+                }
+                _ => self.act(z.act),
+            }
+        }
+        self.touch = Some(t);
+    }
+
+    fn touch_move(&mut self, x: f32, y: f32) {
+        let Some(t) = self.touch.as_mut() else { return };
+        let Some(z) = t.z else { return };
+        if (x - t.sx).abs() + (y - t.sy).abs() > 10.0 {
+            t.moved = true;
+        }
+        let (sx, sy, v0, moved) = (t.sx, t.sy, t.v0, t.moved);
+        match (z.k, z.act) {
+            (ZK::Knob, Act::Knob(i)) => {
+                let slot = self.ui.slot;
+                self.set_norm(slot, i, v0 + (sy - y) / 150.0);
+            }
+            (ZK::Slide, a) => self.slide(a, (x - z.tx as f32) / z.tw.max(1) as f32),
+            (ZK::Tile, Act::Tile(p)) if moved => {
+                let slot = self.slot_at(p);
+                if self.kind(slot) != EMPTY {
+                    self.ui.drag_from = Some(p);
+                    self.ui.drag_xy = (x, y);
+                    self.ui.drag_to = Ui::tile_at(x, y);
+                }
+            }
+            _ => {
+                let _ = sx;
+            }
+        }
+    }
+
+    fn touch_up(&mut self) {
+        let Some(t) = self.touch.take() else { return };
+        if let Some(z) = t.z {
+            if let (ZK::Tile, Act::Tile(p)) = (z.k, z.act) {
+                if let (Some(from), Some(to)) = (self.ui.drag_from, self.ui.drag_to) {
+                    self.reorder(from, to);
+                } else if !t.moved {
+                    let slot = self.slot_at(p);
+                    self.open_slot(slot);
+                }
+            }
+        }
+        self.ui.drag_from = None;
+        self.ui.drag_to = None;
+    }
+
+    // ---------------------------------------------------------------------------------------------- hardware
+
+    fn cycle_view(&mut self) {
+        self.ui.view = match self.ui.view {
+            View::Board => View::Tuner,
+            View::Tuner => View::Scenes,
+            View::Scenes => View::Setup,
+            _ => View::Board,
+        };
+    }
+
+    fn hardware(&mut self, input: &Input) {
+        let steps = input.navigation_steps.signum();
+        let k2 = input.knob2.signum();
+        let k1 = input.knob1.signum();
+        let slot = self.ui.slot;
+        if input.shoulder_press[1] {
+            match self.ui.view {
+                View::Face => self.ui.view = View::Edit,
+                View::Edit => self.ui.view = View::Face,
+                View::Browse => self.act(Act::Back),
+                _ => self.cycle_view(),
+            }
+            return;
+        }
+        match self.ui.view {
+            View::Board => {
+                if steps != 0 {
+                    self.ui.cursor = (self.ui.cursor as i32 + steps * 5).rem_euclid(SLOTS as i32 * 5) as usize % SLOTS;
+                }
+                if k2 != 0 {
+                    self.ui.cursor = (self.ui.cursor as i32 + k2).rem_euclid(SLOTS as i32) as usize;
+                }
+                if k1 != 0 {
+                    let to = (self.ui.cursor as i32 + k1).clamp(0, SLOTS as i32 - 1) as usize;
+                    self.reorder(self.ui.cursor, to);
+                }
+                if input.knob2_press {
+                    let s = self.slot_at(self.ui.cursor);
+                    self.open_slot(s);
+                }
+                if input.knob1_press {
+                    let s = self.slot_at(self.ui.cursor);
+                    self.toggle_bypass(s);
+                }
+            }
+            View::Face => {
+                let Some(def) = self.def(slot) else { return self.act(Act::Back) };
+                let items = Ui::items(def);
+                let at = items.iter().position(|i| *i == self.ui.ctl).unwrap_or(0) as i32;
+                if steps != 0 {
+                    self.ui.ctl = items[(at - steps).rem_euclid(items.len() as i32) as usize];
+                }
+                if input.shoulders[0] && k2 != 0 {
+                    return self.neighbour(k2);
+                }
+                if k2 != 0 {
+                    self.step_ctl(slot, self.ui.ctl, k2, false);
+                }
+                if k1 != 0 {
+                    self.step_ctl(slot, self.ui.ctl, k1, true);
+                }
+                if input.knob2_press {
+                    self.toggle_bypass(slot);
+                }
+                if input.knob1_press {
+                    if def.aux.is_some() {
+                        self.act(Act::Aux(slot));
+                    } else if self.ui.ctl != RAMP {
+                        let d = def.ctls[self.ui.ctl].def;
+                        self.set_norm(slot, self.ui.ctl, d);
+                    }
+                }
+            }
+            View::Edit => {
+                let Some(def) = self.def(slot) else { return self.act(Act::Back) };
+                let rows = Ui::edit_rows(def);
+                let at = rows.iter().position(|i| *i == self.ui.ctl).unwrap_or(0) as i32;
+                if steps != 0 {
+                    self.ui.ctl = rows[(at - steps).clamp(0, rows.len() as i32 - 1) as usize];
+                }
+                if k2 != 0 {
+                    self.step_ctl(slot, self.ui.ctl, k2, false);
+                }
+                if k1 != 0 && self.ui.ctl != RAMP {
+                    let s = &self.sh.slots[slot].src[self.ui.ctl];
+                    s.store((s.load(Ordering::Relaxed) as i32 + k1).rem_euclid(SRC_NAMES.len() as i32) as u8, Ordering::Relaxed);
+                    self.dirty = true;
+                }
+                if input.knob2_press && self.ui.ctl != RAMP {
+                    self.act(Act::Dir(self.ui.ctl));
+                }
+                if input.knob1_press {
+                    self.act(Act::Back);
+                }
+            }
+            View::Browse => {
+                let list = Ui::defs_in(self.ui.cat);
+                if k1 != 0 {
+                    self.ui.cat = (self.ui.cat as i32 + k1).rem_euclid(Cat::ALL.len() as i32) as usize;
+                    self.ui.pick = 0;
+                }
+                if steps != 0 {
+                    self.ui.pick = (self.ui.pick as i32 - steps * 2).clamp(0, list.len() as i32 - 1) as usize;
+                }
+                if k2 != 0 {
+                    let np = self.ui.pick as i32 + k2;
+                    if np < 0 || np >= list.len() as i32 {
+                        self.ui.cat = (self.ui.cat as i32 + k2).rem_euclid(Cat::ALL.len() as i32) as usize;
+                        self.ui.pick = if np < 0 { Ui::defs_in(self.ui.cat).len() - 1 } else { 0 };
+                    } else {
+                        self.ui.pick = np as usize;
+                    }
+                }
+                if input.knob2_press {
+                    self.act(Act::Pick(self.ui.pick));
+                }
+                if input.knob1_press {
+                    self.act(Act::Back);
+                }
+            }
+            View::Scenes => {
+                let n = SCENES as i32;
+                if k2 != 0 {
+                    self.ui.pick = (self.ui.pick as i32 + k2).rem_euclid(n) as usize;
+                }
+                if steps != 0 {
+                    self.ui.pick = (self.ui.pick as i32 - steps * 4).rem_euclid(n) as usize;
+                }
+                if input.knob2_press {
+                    self.act(Act::Scene(self.ui.pick));
+                }
+                if input.knob1_press || k1 != 0 {
+                    self.ui.scene_save = !self.ui.scene_save;
+                }
+            }
+            View::Setup => {
+                let row = self.ui.pick % 5;
+                if steps != 0 {
+                    self.ui.pick = (row as i32 - steps).rem_euclid(5) as usize;
+                }
+                let d = k2 as f32 * 0.01 + k1 as f32 * 0.05;
+                if d != 0.0 {
+                    match self.ui.pick % 5 {
+                        0 => self.sh.in_norm.set((self.sh.in_norm.get() + d).clamp(0.0, 1.0)),
+                        1 => self.sh.out_norm.set((self.sh.out_norm.get() + d).clamp(0.0, 1.0)),
+                        2 => self.sh.bpm.set((self.sh.bpm.get() + d * 100.0).clamp(30.0, 300.0)),
+                        3 => self.sh.bal.set((self.sh.bal.get() + d).clamp(0.0, 1.0)),
+                        _ => self.sh.wet.set((self.sh.wet.get() + d).clamp(0.0, 1.0)),
+                    }
+                }
+                if input.knob2_press {
+                    self.act(Act::Source(!self.sh.demo.load(Ordering::Relaxed)));
+                }
+            }
+            View::Tuner => {
+                if k2 != 0 || k1 != 0 {
+                    self.a4 = (self.a4 + k2 as f32 + k1 as f32 * 5.0).clamp(415.0, 466.0);
+                }
+                if input.knob2_press {
+                    self.act(Act::Mute);
+                }
+            }
+        }
+        // the sixteen pads: ten footswitches, then tap, tuner, scene -/+, mute, routing
+        for p in 0..16 {
+            let down = input.grid[p];
+            if down && !self.prev_pads[p] {
+                match p {
+                    0..=9 => {
+                        let s = self.slot_at(p);
+                        self.toggle_bypass(s);
+                    }
+                    10 => self.tap_tempo(),
+                    11 => self.ui.view = if self.ui.view == View::Tuner { View::Board } else { View::Tuner },
+                    12 => self.recall(self.cur_scene.map_or(SCENES - 1, |c| (c + SCENES - 1) % SCENES)),
+                    13 => self.recall(self.cur_scene.map_or(0, |c| (c + 1) % SCENES)),
+                    14 => self.act(Act::Mute),
+                    _ => self.act(Act::Parallel(!self.sh.parallel.load(Ordering::Relaxed))),
+                }
+            }
+            self.prev_pads[p] = down;
+        }
+        // the stick steps through pedals
+        let sx = input.stick[0];
+        if sx.abs() > 0.7 && self.prev_stick.abs() <= 0.7 {
+            if self.ui.view == View::Board {
+                self.ui.cursor = (self.ui.cursor as i32 + sx.signum() as i32).rem_euclid(SLOTS as i32) as usize;
+            } else if matches!(self.ui.view, View::Face | View::Edit) {
+                self.neighbour(sx.signum() as i32);
+            }
+        }
+        self.prev_stick = sx;
+    }
+
+    fn update_tuner(&mut self) {
+        self.tuner_tick += 1;
+        if self.tuner_tick % 3 != 0 {
+            return;
+        }
+        let rate = self.sh.rate.get();
+        let mut win = vec![0.0f32; 4096];
+        if let Ok(ring) = self.sh.ring.try_lock() {
+            let w = self.sh.ring_w.load(Ordering::Acquire) as usize;
+            for (i, o) in win.iter_mut().enumerate() {
+                *o = ring[(w.wrapping_sub(4096) + i) & (RING - 1)];
+            }
+        } else {
+            return;
+        }
+        match detect(&win, rate, self.a4) {
+            Some(p) => {
+                self.cents += (p.cents - self.cents) * if self.pitch.is_some() { 0.4 } else { 1.0 };
+                self.pitch = Some(p);
+                self.pitch_hold = 10;
+            }
+            None => {
+                if self.pitch_hold > 0 {
+                    self.pitch_hold -= 1;
+                } else {
+                    self.pitch = None;
+                }
+            }
+        }
+    }
+
+    fn view_name(&self) -> &'static str {
+        match self.ui.view {
+            View::Board => "Board",
+            View::Face => "Pedal",
+            View::Edit => "Edit",
+            View::Browse => "Add pedal",
+            View::Tuner => "Tuner",
+            View::Scenes => "Scenes",
+            View::Setup => "Setup",
+        }
+    }
+
+    fn paint(&mut self) {
+        let f = Frame {
+            sh: &self.sh,
+            scenes: &self.scenes,
+            cur_scene: self.cur_scene,
+            pitch: self.pitch,
+            cents: self.cents,
+            toast: if self.toast.1 > 0 { &self.toast.0 } else { "" },
+            tap_flash: self.tap_flash > 0,
+            exp: self.exp_now,
+            a4: self.a4,
+        };
+        self.ui.draw(&mut self.canvas, &f);
+    }
+
+    pub fn picture(&mut self) -> &Canvas {
+        self.paint();
+        &self.canvas
+    }
+}
+
+impl App for PedalboardApp {
+    fn play_surface(&self) -> bool {
+        true
+    }
+    fn wants_fullscreen(&self) -> bool {
+        true
+    }
+    fn needs_background_audio(&self) -> bool {
+        !self.sh.demo.load(Ordering::Relaxed) && self.sh.source.load(Ordering::Relaxed) != NO_SOURCE
+    }
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        if port != 0 {
+            return false;
+        }
+        self.sh.source.store(source.unwrap_or(NO_SOURCE), Ordering::Relaxed);
+        self.sh.demo.store(false, Ordering::Relaxed);
+        true
+    }
+    fn hint(&self) -> String {
+        match self.ui.view {
+            View::Board => "DPAD CURSOR - K2 OPEN - K1 MOVE - PADS 1-10 FOOTSWITCH - R1 NEXT VIEW",
+            View::Face => "DPAD CONTROL - K2 FINE - K1 COARSE - PRESS K2 BYPASS - R1 EDIT",
+            View::Edit => "DPAD ROW - K2 VALUE - K1 SOURCE - PRESS K2 RISE/FALL - R1 BACK",
+            View::Browse => "K1 CATEGORY - K2 PEDAL - PRESS K2 ADD - R1 CANCEL",
+            View::Scenes => "K2 PICK - PRESS K2 LOAD OR SAVE - K1 RECALL/SAVE",
+            View::Setup => "DPAD ROW - K2 FINE - K1 COARSE - PRESS K2 INPUT",
+            View::Tuner => "PLAY A STRING - K2 REFERENCE PITCH - PRESS K2 MUTE",
+        }
+        .into()
+    }
+    fn slint_rows(&self) -> Vec<(String, String, bool)> {
+        let slot = self.ui.slot;
+        let s = |a: &str, b: String| (a.to_string(), b, false);
+        vec![
+            s("View", self.view_name().into()),
+            s("Pedal", self.def(slot).map_or("empty".into(), |d| format!("{}: {}", self.pos_of(slot) + 1, d.name))),
+            s("Scene", self.cur_scene.map_or("-".into(), |i| format!("{}", i + 1))),
+            s("Routing", if self.sh.parallel.load(Ordering::Relaxed) { "Parallel" } else { "Series" }.into()),
+            s("Input", if self.sh.demo.load(Ordering::Relaxed) { "Demo pluck" } else { "Live" }.into()),
+            s("Tempo", format!("{:.0} BPM", self.sh.bpm.get())),
+            s("Input gain", format!("{:+.1} dB", self.sh.in_gain_db())),
+            s("Output level", format!("{:+.1} dB", self.sh.out_gain_db())),
+        ]
+    }
+    fn slint_row_shapes(&self) -> Vec<RowShape> {
+        let sh = &self.sh;
+        self.slint_rows()
+            .iter()
+            .map(|(l, v, _)| match l.as_str() {
+                "Tempo" => RowShape::slider(sh.bpm.get(), 30.0, 300.0),
+                "Input gain" => RowShape::slider(sh.in_gain_db(), -18.0, 24.0),
+                "Output level" => RowShape::slider(sh.out_gain_db(), -30.0, 9.0),
+                _ => RowShape::from_text(v, false),
+            })
+            .collect()
+    }
+    fn slint_selected(&self) -> usize {
+        0
+    }
+    fn slint_extra(&mut self) -> SlintExtra {
+        self.paint();
+        SlintExtra::Screen(ScreenExtra { frame_rgba: self.canvas.px.clone(), width: PW as u32, height: PH as u32 })
+    }
+    fn slint_pointer_pick(&mut self, x: f32, y: f32) {
+        if x < 0.0 || y < 0.0 {
+            self.touch_up();
+        } else if self.touch.is_none() {
+            self.touch_down(x, y);
+        } else {
+            self.touch_move(x, y);
+        }
+    }
+    fn tick(&mut self, input: &Input) {
+        self.sh.reap();
+        let rate = self.sh.rate.get();
+        if (rate - self.built_rate).abs() > 1.0 {
+            self.built_rate = rate;
+            self.sh.rebuild_all();
+        }
+        for k in 0..2 {
+            self.sh.hand[k].set(input.hands[k].clamp(0.0, 1.0));
+        }
+        self.exp_now = std::array::from_fn(|k| self.sh.exp[k].get().max(if k < 2 { input.hands[k] } else { 0.0 }).clamp(0.0, 1.0));
+        let idx = (self.scene_cv.get().clamp(0.0, 1.0) * (SCENES - 1) as f32).round() as i32;
+        if self.last_scene_cv >= 0 && idx != self.last_scene_cv {
+            self.recall(idx as usize);
+        }
+        self.last_scene_cv = idx;
+        self.toast.1 = self.toast.1.saturating_sub(1);
+        self.tap_flash = self.tap_flash.saturating_sub(1);
+        self.hardware(input);
+        if self.ui.view == View::Tuner {
+            self.update_tuner();
+        }
+    }
+    fn draw(&mut self, fb: &mut FrameBuffer) {
+        use embedded_graphics::pixelcolor::Rgb565;
+        use embedded_graphics::prelude::*;
+        self.paint();
+        let c = &self.canvas;
+        let px = (0..HEIGHT as i32).flat_map(|y| {
+            (0..WIDTH as i32).map(move |x| (x, y))
+        }).map(|(x, y)| {
+            let (sx, sy) = (x * PW as i32 / WIDTH as i32, y * PH as i32 / HEIGHT as i32);
+            let i = ((sy * c.w + sx) * 4) as usize;
+            Pixel(Point::new(x, y), Rgb565::new(c.px[i] >> 3, c.px[i + 1] >> 2, c.px[i + 2] >> 3))
+        });
+        let _ = fb.draw_iter(px);
+    }
+    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
+        if self.taken {
+            return None;
+        }
+        self.taken = true;
+        Some(Box::new(Board::new(Arc::clone(&self.sh), Arc::clone(&self.bus), Arc::clone(&self.out_bus), Arc::clone(&self.gain.0), Arc::clone(&self.gain.1))))
+    }
+    fn background_tick(&mut self) {
+        if self.dirty {
+            self.dirty = false;
+            let _ = save_board(&self.dir, &Scene::capture(&self.sh, "Board"));
+        }
+    }
+    fn silence(&mut self) {
+        // new pedals have empty delay lines and reverb tanks
+        self.sh.rebuild_all();
+    }
+    fn on_exit(&mut self) {
+        let _ = save_board(&self.dir, &Scene::capture(&self.sh, "Board"));
+    }
+}
+
+pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
+    Box::new(PedalboardApp::new(ctx.get(), ctx.get(), ctx.get(), saves_dir(&crate::util::instance::save_key("pedalboard"))))
+}
+
+#[cfg(test)]
+mod tests;

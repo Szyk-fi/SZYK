@@ -22,6 +22,7 @@ pub mod modular;
 pub mod modular_b;
 pub mod modular_b_geom;
 pub mod organic;
+pub mod pedalboard;
 pub mod pro_tool;
 pub mod retro_crt;
 pub mod sampler;
@@ -41,10 +42,11 @@ pub enum Family {
     Glass = 8,
     ProTool = 9,
     Games = 10,
+    Pedalboard = 11,
 }
 
 impl Family {
-    pub const ALL: [Family; 10] = [
+    pub const ALL: [Family; 11] = [
         Family::HardwareSynth,
         Family::Modular,
         Family::TapeStudio,
@@ -55,6 +57,7 @@ impl Family {
         Family::Glass,
         Family::ProTool,
         Family::Games,
+        Family::Pedalboard,
     ];
 }
 
@@ -215,7 +218,7 @@ pub const DEFAULT: FlavourDef = FlavourDef {
 
 static DEFAULT_REF: FlavourDef = DEFAULT;
 
-pub fn tables() -> [&'static FamilyTable; 10] {
+pub fn tables() -> [&'static FamilyTable; 11] {
     [
         &hardware_synth::TABLE,
         &modular::TABLE,
@@ -227,6 +230,7 @@ pub fn tables() -> [&'static FamilyTable; 10] {
         &glass::TABLE,
         &pro_tool::TABLE,
         &games::TABLE,
+        &pedalboard::TABLE,
     ]
 }
 
