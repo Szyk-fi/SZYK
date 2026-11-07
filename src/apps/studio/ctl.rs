@@ -508,7 +508,7 @@ impl Studio {
     pub fn toggle_punch(&mut self) {
         self.p.punch_on = !self.p.punch_on;
         self.dirty = true;
-        self.status = if self.p.punch_on { format!("Punch on: an overdub keeps beats {:.0} to {:.0} of the clip", self.p.punch_in, self.p.punch_out) } else { "Punch off: an overdub keeps the whole pass".into() };
+        self.status = if self.p.punch_on { format!("Punch on: a take keeps beats {:.0} to {:.0} of the clip, and arrangement recording keeps those beats of the song", self.p.punch_in, self.p.punch_out) } else { "Punch off: a take keeps the whole pass".into() };
     }
 
     pub fn step_punch(&mut self, which: u8, d: i32) {
@@ -1174,6 +1174,14 @@ impl Studio {
 
     fn close_arr_clip(&mut self, t: usize, end: f64) {
         let Some((s, start, offset)) = self.arr_open[t].take() else { return };
+        // With punch on, only what happens between the punch beats (counted on the arrangement) is kept.
+        let (start, end, offset) = match self.p.punch_window() {
+            Some((a, b)) => {
+                let (ns, ne) = (start.max(a), end.min(b));
+                (ns, ne, offset + (ns - start).max(0.0))
+            }
+            None => (start, end, offset),
+        };
         let len = end - start;
         if len < 0.05 {
             return;
@@ -1324,7 +1332,11 @@ impl Studio {
             self.audio_overdub_take(t, s, &buf[..frames.min(buf.len())], sr);
             return;
         }
-        let samples = buf[..frames.min(buf.len())].to_vec();
+        let mut samples = buf[..frames.min(buf.len())].to_vec();
+        // Punch on: a first take keeps only the punch window too (the rest of the clip is silence).
+        if let Some(win) = self.p.punch_window() {
+            punch_mask(&mut samples, frames as f64 / beats, sr, win);
+        }
         // The take lasted `beats` beats on the grid, whatever tempo it ran at.
         let src_bpm = beats * 60.0 * sr as f64 / frames as f64;
         let id = self.p.next_audio_id;
@@ -1385,6 +1397,11 @@ impl Studio {
         }
         let len = beats.max(self.p.bar());
         let mut m = MidiClip::empty(len);
+        // Punch on: a first take keeps only the notes that start inside the punch window, as an overdub does.
+        let notes: Vec<Note> = match self.p.punch_window() {
+            Some((a, b)) => notes.into_iter().filter(|n| n.start >= a - 1e-9 && n.start < b).collect(),
+            None => notes,
+        };
         m.notes = notes;
         m.sort();
         let count = m.notes.len();
@@ -1656,6 +1673,16 @@ impl Studio {
         let running = self.clock.running();
         let sounding = (0..TRACKS).any(|t| self.link.playing[t].load(Ordering::Relaxed) != -1 || (0..SCENES).any(|s| matches!(self.link.state_of(t, s), QUEUED | REC_QUEUED | RECORDING)));
         (running && (sounding || self.arr_on.iter().any(|a| *a))) || self.export.is_some() || self.link_armed.as_ref().is_some_and(|l| l.wanted())
+    }
+}
+
+/// Silences everything of a first take outside the punch window (beats from the take's start, `per_beat` samples
+/// long), with a 4 ms ramp at each edge so the punch does not click.
+pub fn punch_mask(samples: &mut [f32], per_beat: f64, rate: u32, window: (f64, f64)) {
+    let ramp = (0.004 * rate as f64 / per_beat.max(1.0)).max(1e-9);
+    for (j, v) in samples.iter_mut().enumerate() {
+        let beat = j as f64 / per_beat.max(1.0);
+        *v *= (((beat - window.0) / ramp).min((window.1 - beat) / ramp)).clamp(0.0, 1.0) as f32;
     }
 }
 

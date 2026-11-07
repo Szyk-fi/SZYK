@@ -314,8 +314,8 @@ pub const ROLL_W: f32 = 560.0;
 pub const ROLL_ROWS: usize = 8;
 pub const ROLL_ROW_H: f32 = 20.0;
 pub const ROLL_SPAN: f64 = 8.0;
-pub const ARR_X: f32 = 60.0;
-pub const ARR_W: f32 = 720.0;
+pub const ARR_X: f32 = 104.0;
+pub const ARR_W: f32 = 676.0;
 pub const ARR_Y: f32 = 76.0;
 /// 36 px lanes (the touch minimum), five at a time: `A::ArrTrack` steps through the eight tracks.
 pub const LANE_H: f32 = 37.0;

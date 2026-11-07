@@ -659,6 +659,14 @@ impl App for StudioApp {
             row("Punch", if self.st.p.punch_on { "on" } else { "off" }.to_string()),
             row("Punch in", format!("beat {:.0}", self.st.p.punch_in)),
             row("Punch out", format!("beat {:.0}", self.st.p.punch_out)),
+            row("Track name", format!("{}  (turn to rename)", tr.name)),
+            row("Track kind", if tr.kind == crate::apps::studio::model::TrackKind::Midi { "notes" } else { "audio" }.to_string()),
+            row(if tr.kind == crate::apps::studio::model::TrackKind::Audio { "Records from" } else { "Records notes from" },
+                if tr.kind == crate::apps::studio::model::TrackKind::Audio { tr.input.clone() } else { tr.rec_from.clone() }.unwrap_or_else(|| "pick source".into())),
+            row("Plays into", if tr.kind == crate::apps::studio::model::TrackKind::Midi { self.st.instrument_label(t) } else { "audio track".into() }),
+            row("Reverse clip", clip.and_then(|c| c.as_audio()).map(|a| if a.reverse { "on" } else { "off" }.to_string()).unwrap_or_else(|| "audio clip".into())),
+            row("Warp clip", clip.and_then(|c| c.as_audio()).map(|a| if a.warp { "on" } else { "off" }.to_string()).unwrap_or_else(|| "audio clip".into())),
+            row("Clip quantise", clip.map(|c| c.quant.map(|q| q.label().to_string()).unwrap_or_else(|| "follow project".into())).unwrap_or_else(|| "no clip".into())),
         ])
     }
 
@@ -703,7 +711,14 @@ impl App for StudioApp {
                     27 => A::Transpose(s),
                     28 => A::Punch,
                     29 => A::PunchIn(s),
-                    _ => A::PunchOut(s),
+                    30 => A::PunchOut(s),
+                    31 => A::Rename,
+                    32 => A::KindToggle,
+                    33 => A::InputStep(s),
+                    34 => A::InstStep(s),
+                    35 => A::Reverse,
+                    36 => A::Warp,
+                    _ => A::ClipQ(s),
                 };
                 self.ui.act(&mut self.st, a);
             }

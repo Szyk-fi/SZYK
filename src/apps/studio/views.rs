@@ -816,8 +816,9 @@ fn arrange(b: &mut B, st: &Studio, ui: &Ui) {
         if x >= ARR_X - 0.5 {
             b.rect((x, 38.0, 1.0, 38.0 + ARR_LANES as f32 * LANE_H), ink(0.14), NONE, 0.0);
             let skip = if ppb < 6.0 { 4 } else if ppb < 10.0 { 2 } else { 1 };
-            if k % skip == 0 {
-                b.text((x + 2.0, 46.0, 40.0, 14.0), &format!("{}", k + 1), 10.0, ink(0.75), 0);
+            let room = (ARR_X + ARR_W - x - 2.0).min(40.0);
+            if k % skip == 0 && room >= 16.0 {
+                b.text((x + 2.0, 46.0, room, 14.0), &format!("{}", k + 1), 10.0, ink(0.75), 0);
             }
         }
         k += 1;
@@ -836,9 +837,12 @@ fn arrange(b: &mut B, st: &Studio, ui: &Ui) {
         let y = ARR_Y + (t - ui.arr_top) as f32 * LANE_H;
         let c = track_rgb(st, t);
         let sel = t == st.sel.0;
-        b.boxed((4.0, y, 44.0, LANE_H - 1.0), rgb(c, if sel { 0.6 } else { 0.28 }), if sel { acc(1.0) } else { NONE }, &format!("T{}", t + 1), 10.0, ink(1.0), 1, 3.0);
+        b.boxed((4.0, y, 22.0, LANE_H - 1.0), rgb(c, if sel { 0.6 } else { 0.28 }), if sel { acc(1.0) } else { NONE }, &format!("{}", t + 1), 10.0, ink(1.0), 1, 3.0);
+        // Mute and solo for this lane (the same switches as the mixer's), each a full-height touch target.
+        b.button_rgb((28.0, y, 33.0, LANE_H - 1.0), "M", 0xFFA21F, st.p.tracks[t].mute, A::Mute(t as u8));
+        b.button_rgb((63.0, y, 33.0, LANE_H - 1.0), "S", 0x5AA9FF, st.p.tracks[t].solo, A::Solo(t as u8));
         // Per-track level, live (the same peak the mixer shows).
-        meter(b, (50.0, y, 7.0, LANE_H - 1.0), st.link.peak[t].get());
+        meter(b, (97.0, y, 6.0, LANE_H - 1.0), st.link.peak[t].get());
         b.rect((ARR_X, y, ARR_W, LANE_H - 1.0), ink(0.05), NONE, 2.0);
         for (i, ac) in st.p.tracks[t].arr.iter().enumerate() {
             if ac.start + ac.len < sc || ac.start > sc + span {

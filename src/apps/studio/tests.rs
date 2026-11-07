@@ -1037,6 +1037,43 @@ fn swing_steps_by_five_is_saved_old_projects_open_straight_and_a_knob_reaches_it
 }
 
 #[test]
+fn the_knob_bank_has_the_track_and_clip_switches_and_the_arrangement_lanes_mute_and_solo() {
+    let (mut a, _, _, _) = app();
+    let rows = a.controller_settings().unwrap();
+    let idx = |l: &str| rows.iter().position(|r| r.label.starts_with(l)).unwrap_or_else(|| panic!("a {l} row"));
+    for l in ["Track name", "Track kind", "Records", "Plays into", "Reverse clip", "Warp clip", "Clip quantise"] { idx(l); }
+    let t = a.studio().sel.0;
+    let before = a.studio().p.tracks[t].kind;
+    a.controller_adjust(idx("Track kind"), 1);
+    assert_ne!(a.studio().p.tracks[t].kind, before, "the Track kind row switches notes and audio");
+    // the arrangement draws a mute and a solo for every lane it shows, each a full-size touch target
+    view(&mut a, View::Arrange);
+    a.frame();
+    let hot = a.ui_state().hot.clone();
+    for lane in 0..5u8 {
+        for (act, name) in [(A::Mute(lane), "mute"), (A::Solo(lane), "solo")] {
+            let h = hot.iter().find(|h| h.a == act).unwrap_or_else(|| panic!("lane {lane} has a {name} button"));
+            assert!(h.r.3 >= 36.0 && h.r.2 >= 30.0, "lane {lane} {name} is {}x{}", h.r.2, h.r.3);
+        }
+    }
+    tap(&mut a, A::Mute(0));
+    assert!(a.studio().p.tracks[0].mute);
+    tap(&mut a, A::Solo(1));
+    assert!(a.studio().p.tracks[1].solo && !a.studio().p.audible(0));
+}
+
+#[test]
+fn a_punched_first_take_keeps_only_the_window() {
+    // 8 beats of a constant signal at 24000 samples a beat; keep beats 2 to 4
+    let mut x = vec![1.0f32; 192_000];
+    super::ctl::punch_mask(&mut x, 24_000.0, 48_000, (2.0, 4.0));
+    assert_eq!(x[1000], 0.0, "before the window is silent");
+    assert_eq!(x[72_000], 1.0, "inside is untouched");
+    assert_eq!(x[168_000], 0.0, "after the window is silent");
+    assert!(x.iter().all(|v| (0.0..=1.0).contains(v)), "ramps only");
+}
+
+#[test]
 fn templates_build_a_project_with_clips_and_say_when_no_instrument_is_there() {
     let (mut a, _, _, _) = app();
     view(&mut a, View::File);
