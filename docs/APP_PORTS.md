@@ -287,6 +287,58 @@ No ports (a screen-only app).
 | out | audio Natural Gate: Ch2 | audio | wired | declared on the AudioBus |
 | n/a | Mix | - | n/a | a gate: Decay CV and Ctrl CV are its controls and the Mixer strip is its level. |
 
+### Neural Amp
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
+| in | Neural Amp: Input Trim | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Gate Threshold | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Boost Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Boost Tight | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Gain | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Bass | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Mid | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Treble | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Presence | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Master | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Sag | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Amp Input | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Amp Output | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Mic Blend | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Low Cut | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: High Cut | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Cab Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Delay Time | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Delay Feedback | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Delay Tone | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Delay Mix | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Reverb Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Reverb Damping | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Reverb Pre-delay | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Reverb Mix | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Output Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Boost | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Delay | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Reverb | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Cabinet | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Tuner | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Bypass | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Scene A | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Scene B | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Neural Amp: Scene C | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Neural Amp | audio | wired | declared on the AudioBus |
+
+### Pedalboard
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
+| in | Pedalboard: Exp 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Pedalboard: Scene | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Pedalboard: Mix | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Pedalboard | audio | wired | declared on the AudioBus |
+
 ### Ripples
 
 | dir | port | kind | status | note |
@@ -365,77 +417,6 @@ No ports (a screen-only app).
 | out | Streams: Freq A | CV | works | moved in the audit |
 | out | Streams: Gain B | CV | works | moved in the audit |
 | out | Streams: Freq B | CV | works | moved in the audit |
-
-### Trellis
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Trellis: Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Resonance | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Attack | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Release | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Play Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Play Amount | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Key | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Key Lock | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Voicing | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Bass Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Tempo | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Volume | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Loop Length | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Engine | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Sustain | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Filter Env | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Detune | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Sub | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Texture | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: LFO Rate | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Vibrato | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: LFO Filter | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Effect | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Reverb | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Delay | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Chorus | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Phaser | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Flanger | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Drive | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Tremolo | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Ensemble | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Transpose | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Bass Octave | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Bass | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Bass Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Bass Sound | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Chord Style | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Extra Notes | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Single Notes | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Triad Hold | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Extension Hold | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Scale | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Strum Direction | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Arp Rate | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Arp Gate | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Swing | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Metronome | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Click Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Quantise | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Velocity | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: View | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Keep Play Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Keep Effects | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: Sync | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Trellis: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Trellis: Trig | gate/trig | works | measured: driving it changes the sound |
-| out | audio Trellis | audio | works | audible in the audit |
-| out | notes Trellis Chords | notes | works | notes seen in the audit |
-| out | notes Trellis Play | notes | unverified | declared; the generic scenario did not make it play |
-| out | notes Trellis Bass | notes | works | notes seen in the audit |
-| out | Trellis: V/Oct Out | V/Oct | works | moved in the audit |
-| out | Trellis: Gate Out | gate/trig | works | moved in the audit |
-| out | Trellis: Trig Out | gate/trig | works | moved in the audit |
 
 ### Umbra
 
@@ -554,6 +535,13 @@ No ports (a screen-only app).
 | in | Analog Drums: Accent | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Analog Drums: Accent Gate | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
 | in | Analog Drums: Run | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Analog Drums: Bass Tune | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Analog Drums: Bass Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Analog Drums: Bass Reso | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Analog Drums: Bass Env Mod | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Analog Drums: Bass Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Analog Drums: Bass Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Analog Drums: Bass Overdrive | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Analog Drums | audio | works | audible in the audit |
 | out | audio Analog Drums: BD | audio | works | audible in the audit |
 | out | audio Analog Drums: SD | audio | works | audible in the audit |
@@ -571,6 +559,8 @@ No ports (a screen-only app).
 | out | audio Analog Drums: MA | audio | works | audible in the audit |
 | out | audio Analog Drums: CG | audio | works | audible in the audit |
 | out | audio Analog Drums: TB | audio | works | audible in the audit |
+| out | audio Analog Drums: Bass | audio | works | audible in the audit |
+| out | notes Analog Drums Bass | notes | unverified | declared; the generic scenario did not make it play |
 | out | Analog Drums: BD Gate | gate/trig | works | moved in the audit |
 | out | Analog Drums: SD Gate | gate/trig | works | moved in the audit |
 | out | Analog Drums: LT Gate | gate/trig | unverified | declared; did not move in the generic scenario |
@@ -589,6 +579,7 @@ No ports (a screen-only app).
 | out | Analog Drums: TB Gate | gate/trig | unverified | declared; did not move in the generic scenario |
 | out | Analog Drums: Step Clock | gate/trig | works | moved in the audit |
 | out | Analog Drums: Accent Step | CV | works | moved in the audit |
+| out | Analog Drums: Bass Gate | gate/trig | unverified | declared; did not move in the generic scenario |
 | n/a | V/Oct | - | n/a | unpitched drum voices: every voice has its own Tune input (BD Tune ...) instead, and its own Trig, Level and Gate. |
 
 ### Atlas
@@ -606,13 +597,6 @@ No ports (a screen-only app).
 | in | Atlas: Morph | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Atlas: V/Oct | V/Oct | works | measured: driving it changes the sound |
 | in | Atlas: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Analog Drums: Bass Tune | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Analog Drums: Bass Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Analog Drums: Bass Reso | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Analog Drums: Bass Env Mod | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Analog Drums: Bass Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Analog Drums: Bass Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| in | Analog Drums: Bass Overdrive | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Atlas: Level | level | works | measured: driving it changes the sound |
 | out | audio Atlas | audio | works | audible in the audit |
 
@@ -630,8 +614,6 @@ No ports (a screen-only app).
 | in | Braids: Env > Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Braids: Env > Color | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Braids: Env > Pitch | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Analog Drums: Bass | audio | works | audible in the audit |
-| out | notes Analog Drums Bass | notes | unverified | declared; the generic scenario did not make it play |
 | in | Braids: Env > VCA | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Braids: Bits | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Braids: Sample rate | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -650,7 +632,6 @@ No ports (a screen-only app).
 | in | Chop: Level | level | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Chop | audio | wired | declared on the AudioBus |
 
-| out | Analog Drums: Bass Gate | gate/trig | unverified | declared; did not move in the generic scenario |
 ### Chordsmith
 
 | dir | port | kind | status | note |
@@ -972,6 +953,77 @@ No ports (a screen-only app).
 | in | Tinkertone: Accomp Volume | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Tinkertone: Tempo | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Tinkertone | audio | works | audible in the audit |
+
+### Trellis
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Trellis: Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Resonance | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Attack | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Release | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Play Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Play Amount | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Key | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Key Lock | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Voicing | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Bass Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Tempo | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Volume | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Loop Length | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Engine | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Sustain | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Filter Env | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Detune | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Sub | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Texture | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: LFO Rate | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Vibrato | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: LFO Filter | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Effect | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Reverb | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Delay | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Chorus | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Phaser | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Flanger | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Drive | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Tremolo | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Ensemble | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Transpose | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Bass Octave | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Bass | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Bass Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Bass Sound | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Chord Style | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Extra Notes | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Single Notes | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Triad Hold | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Extension Hold | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Scale | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Strum Direction | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Arp Rate | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Arp Gate | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Swing | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Metronome | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Click Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Quantise | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Velocity | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: View | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Keep Play Mode | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Keep Effects | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: Sync | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Trellis: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Trellis: Trig | gate/trig | works | measured: driving it changes the sound |
+| out | audio Trellis | audio | works | audible in the audit |
+| out | notes Trellis Chords | notes | works | notes seen in the audit |
+| out | notes Trellis Play | notes | unverified | declared; the generic scenario did not make it play |
+| out | notes Trellis Bass | notes | works | notes seen in the audit |
+| out | Trellis: V/Oct Out | V/Oct | works | moved in the audit |
+| out | Trellis: Gate Out | gate/trig | works | moved in the audit |
+| out | Trellis: Trig Out | gate/trig | works | moved in the audit |
 
 ### Vistas
 
@@ -1498,4 +1550,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-94 apps. Port rows: 196 works, 553 wired, 167 unverified, 0 declared only, 0 missing, 9 n/a.
+97 apps. Port rows: 206 works, 658 wired, 170 unverified, 0 declared only, 0 missing, 9 n/a.
