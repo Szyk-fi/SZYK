@@ -1,0 +1,20 @@
+// One rule for every touch-adjustable control (src/touch_range.rs has the same numbers and the tests).
+//
+//  * Knob / dial / vertical fader: dragging KNOB-TRAVEL moves the value across its whole range. The dial reports the
+//    drag in whole pixels (1 unit = 1 px, up or right positive); the shell turns pixels into a position.
+//  * Bar / slider / menu row: touching sets the value at the touch point (left edge 0, right edge 1), dragging follows 1:1.
+//  * A short pick: the track is split into one segment per item.
+export global TouchRange {
+    // A full-range knob drag. (min(120 px, half the panel) in src/touch_range.rs; every panel here is 480 px high.)
+    out property <length> knob-travel: 120px;
+    // A finger has to move this far before it counts as a drag.
+    out property <length> move-slop: 2px;
+    // A bar starting at `left` and `w` long, touched at `x`.
+    pure public function bar-frac(x: length, left: length, w: length) -> float {
+        return max(0.0, min(1.0, (x - left) / max(1px, w)));
+    }
+    // The item (from 0) of `count` equal segments at fraction `frac`.
+    pure public function choice-at(frac: float, count: int) -> int {
+        return max(0, min(count - 1, floor(frac * count)));
+    }
+}

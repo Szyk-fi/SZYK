@@ -14,6 +14,8 @@ component Dial inherits Rectangle {
     in property <float> norm;
     in property <bool> selected;
     callback edit(int);
+    // A knob drag: the finger's travel in pixels since the last report (up positive); 120 px = the whole range.
+    callback drag(int);
     background: transparent;
     Text { y: 0px; height: 18px; width: 100%; text: root.value; color: #e7aa5e; font-family: "JetBrains Mono"; font-size: 11px; horizontal-alignment: center; overflow: elide; }
     Rectangle {
@@ -30,7 +32,7 @@ component Dial inherits Rectangle {
         TouchArea {
             property <length> last-y;
             pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; root.edit(0); } }
-            moved => { if self.pressed { if self.last-y - self.mouse-y >= 3px { root.edit(1); self.last-y = self.mouse-y; } else if self.mouse-y - self.last-y >= 3px { root.edit(-1); self.last-y = self.mouse-y; } } }
+            moved => { if self.pressed && Math.abs(self.last-y - self.mouse-y) >= 2px { root.drag(round((self.last-y - self.mouse-y) / 1px)); self.last-y = self.mouse-y; } }
         }
     }
     Text { y: 92px; height: 18px; width: 100%; text: root.label; color: #e8dcc3; font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; overflow: elide; }
@@ -93,6 +95,7 @@ export component Rev2Panel inherits Rectangle {
         x: 26px+i*(root.width - 52px)/4; y: 202px; width: (root.width - 52px)/4; height: 112px;
         label: label; value: root.values[i]; norm: root.norms[i]; selected: root.selected == i;
         edit(delta) => { root.action(1100+i,delta); }
+        drag(px) => { root.action(1500+i,px); }
     }
     Rectangle { x: 26px; y: 316px; width: parent.width - 52px; height: 1px; background: #7a6a51; }
     Text { x: 26px; y: 320px; width: parent.width - (root.section >= 10 && root.section <= 13 ? 375px : 175px); text: root.labels[root.selected] + " / " + root.values[root.selected]; color: #edc78e; font-size: 10px; font-family: "JetBrains Mono"; overflow: elide; }

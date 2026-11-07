@@ -8,6 +8,7 @@
 //   Samples     the library as a grid of file cards (folders as tabbed cards)
 import { Flavour } from "flavour.slint";
 import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { TouchRange } from "touch_range.slint";
 
 component FlRow inherits Rectangle {
     in property <Flavour> f;
@@ -73,16 +74,30 @@ component FlRow inherits Rectangle {
     }
     TouchArea {
         property <length> last-x; property <bool> dragged: false; property <bool> armed: false; property <length> start-x; property <float> v0: 0;
+        // The one touch rule (src/touch_range.rs): a slider's bar is absolute and follows 1:1, a pick is cut into one segment per item.
+        property <bool> set: false; property <bool> bar: false; property <int> cur: 0;
+        property <int> want: root.kind == 3 && root.count > 24
+            ? round(TouchRange.bar-frac(self.mouse-x, 26px, self.width - 52px) * (root.count - 1))
+            : TouchRange.choice-at(TouchRange.bar-frac(self.mouse-x, 26px, self.width - 52px), root.count);
         pointer-event(e) => {
-            if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.touch(false); if self.dragged && root.kind == 1 { rest.running = true; } }
-            if e.kind == PointerEventKind.down { root.touch(true); self.last-x = self.mouse-x; self.dragged = false; self.armed = root.selected; self.start-x = self.mouse-x; self.v0 = root.level; rest.running = false; }
+            if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.touch(false); if (self.dragged || self.set) && root.kind == 1 { rest.running = true; } }
+            if e.kind == PointerEventKind.down {
+                root.touch(true); self.last-x = self.mouse-x; self.dragged = false; self.armed = root.selected; self.start-x = self.mouse-x; self.v0 = root.level; rest.running = false;
+                self.set = false; self.bar = self.mouse-y >= 22px; self.cur = round(max(0, min(1, root.level)) * (root.count - 1));
+                if root.kind == 1 && !root.group && self.bar { self.set = true; root.dv = TouchRange.bar-frac(self.mouse-x, 26px, self.width - 52px); root.slid(root.dv); }
+            }
         }
         moved => {
             if root.kind == 1 && !root.group {
-                if self.pressed && self.armed && (self.dragged || Math.abs(self.mouse-x - self.start-x) >= 3px) {
+                if self.pressed {
+                    if Math.abs(self.mouse-x - self.start-x) >= 3px { self.dragged = true; }
+                    if self.bar { root.dv = TouchRange.bar-frac(self.mouse-x, 26px, self.width - 52px); root.slid(root.dv); }
+                    else if self.dragged { root.dv = max(0.0, min(1.0, self.v0 + (self.mouse-x - self.start-x) / (self.width - 52px))); root.slid(root.dv); }
+                }
+            } else if (root.kind == 2 || root.kind == 3) && !root.group {
+                if self.pressed && (self.dragged || Math.abs(self.mouse-x - self.start-x) >= 3px) {
                     self.dragged = true;
-                    root.dv = max(0.0, min(1.0, self.v0 + (self.mouse-x - self.start-x) / (self.width - 52px)));
-                    root.slid(root.dv);
+                    if self.want != self.cur { root.adjusted(self.want - self.cur); self.cur = self.want; }
                 }
             } else {
                 if self.pressed && !root.group && Math.abs(self.mouse-x - self.last-x) >= 10px {
@@ -90,12 +105,7 @@ component FlRow inherits Rectangle {
                 }
             }
         }
-        clicked => {
-            if !self.dragged {
-                if root.kind == 1 && !root.group && self.armed { root.dv = max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px))); rest.running = true; root.slid(root.dv); }
-                else { root.picked(); }
-            }
-        }
+        clicked => { if !self.dragged && !self.set { root.picked(); } }
     }
 }
 

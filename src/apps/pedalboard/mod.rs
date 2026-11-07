@@ -434,7 +434,7 @@ impl PedalboardApp {
         match (z.k, z.act) {
             (ZK::Knob, Act::Knob(i)) => {
                 let slot = self.ui.slot;
-                self.set_norm(slot, i, v0 + (sy - y) / 150.0);
+                self.set_norm(slot, i, crate::touch_range::knob(v0, sy - y));
             }
             (ZK::Slide, a) => self.slide(a, (x - z.tx as f32) / z.tw.max(1) as f32),
             (ZK::Tile, Act::Tile(p)) if moved => {

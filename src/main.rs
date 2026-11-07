@@ -30,6 +30,7 @@ mod contract;
 mod controller_map;
 mod defaults;
 mod trigger_buttons;
+mod touch_range;
 mod display;
 #[cfg(target_os = "macos")]
 mod gamepad;

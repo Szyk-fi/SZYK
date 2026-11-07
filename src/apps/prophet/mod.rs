@@ -139,6 +139,8 @@ pub struct ProphetApp {
     program: usize,
     section: usize,
     selected: usize,
+    /// A knob drag in progress: the value (0..1 of its range) when the finger went down and the pixels moved since.
+    drag: Option<(usize, f32, f32)>,
     /// The full list of the section's rows (R1 / MENU); off, the Rove
     /// screen with the page's four rows as dials.
     menu: bool,
@@ -215,6 +217,7 @@ impl ProphetApp {
             program: 0,
             section: 0,
             selected: 0,
+            drag: None,
             menu: false,
             layer: 0,
             seq_page: 0,
@@ -1022,10 +1025,29 @@ impl App for ProphetApp {
                 self.section = x as usize - 1000;
                 self.selected = 0;
             }
+            // A drag on a knob: `y` is the finger's travel in pixels (up positive); 120 px sweep the whole range
+            // (src/touch_range.rs), however many steps the parameter has.
+            1500..=1503 => {
+                let row = self.selected / 4 * 4 + x as usize - 1500;
+                let offset = self.rows().get(row).and_then(|r| r.offset).filter(|i| *i < patch::RAW_LEN);
+                if let Some(i) = offset {
+                    self.selected = row;
+                    let (lo, hi) = (spec::minimum(i) as f32, spec::maximum(i) as f32);
+                    let (v0, px) = match self.drag {
+                        Some((r, v0, px)) if r == row => (v0, px + y),
+                        _ => ((self.state.patch.data[i] as f32 - lo) / (hi - lo).max(1.0), y),
+                    };
+                    self.drag = Some((row, v0, px));
+                    let v = lo + (crate::touch_range::knob(v0, px) * (hi - lo)).round();
+                    self.restore_compare();
+                    let _ = self.state.patch.set(i, v as u8);
+                }
+            }
             1100..=1103 => {
                 let row = self.selected / 4 * 4 + x as usize - 1100;
                 if row < self.rows().len() {
                     self.selected = row;
+                    if y == 0. { self.drag = None; }
                     self.edit(y.round() as i32, y == 0.);
                 }
             }

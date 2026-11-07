@@ -4,6 +4,9 @@ use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferTyp
 use slint::platform::{Platform, PlatformError, WindowAdapter};
 use slint::{PhysicalSize, Rgb8Pixel, SharedPixelBuffer};
 
+#[path = "knob_range.rs"]
+mod knob_range;
+
 pub fn render(directory: &str) {
     // The audit drives the real map, which saves patches: keep them out of the real saves.
     let scratch = std::env::temp_dir().join(format!("portamax-render-saves-{}", std::process::id()));
@@ -53,7 +56,7 @@ pub fn render(directory: &str) {
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
                 "detail_scroll" => verify_detail_scroll(&ui, &window, directory), "page_stills" => verify_page_stills(&ui, &window, directory),
                 "menu_walk" => verify_menu_walk(&ui, &window, directory), "app_pointer" => verify_app_pointer_walk(&ui, &window, directory),
-                "double_tap" => verify_double_tap(&ui, &window, directory), "trigger_button" => verify_trigger_button(&ui, &window, directory),
+                "double_tap" => verify_double_tap(&ui, &window, directory), "knob_range" => knob_range::verify(&ui, &window, directory), "trigger_button" => verify_trigger_button(&ui, &window, directory),
                 other => panic!("PORTAMAX_VERIFY: unknown check {other:?}"),
             }
         }
@@ -889,7 +892,7 @@ fn verify_play_dial_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
     ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(40.,85.),button:PointerEventButton::Left});
     ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(40.,65.)});
     ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(40.,65.),button:PointerEventButton::Left});
-    assert_eq!(*edits.borrow(),vec![(0,5)],"play knob drag emits edit steps");
+    assert_eq!(*edits.borrow(),vec![(0,20)],"play knob drag reports the drag in pixels (1 unit = 1 px, 120 px = the whole range)");
     ui.set_pc_pad_labels(Rc::new(slint::VecModel::from(vec![slint::SharedString::from("Pad");16])).into());
     let pads=Rc::new(RefCell::new(Vec::new()));let sink=pads.clone();
     ui.on_pad_toggled(move |i,down|sink.borrow_mut().push((i,down)));
@@ -1189,7 +1192,7 @@ fn verify_flavour_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dir
             ui.window().dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(x,y as f32),button:PointerEventButton::Left});
             ui.window().dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(x,y as f32-30.)});
             ui.window().dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(x,y as f32-30.),button:PointerEventButton::Left});
-            if seen.borrow().iter().any(|(c,d,a)| *c==channel && *d>0 && *a==0) { ok=true; break 'drag; }
+            if seen.borrow().iter().any(|(c,d,a)| *c==channel && *a==5 && *d>0) { ok=true; break 'drag; } // a fader is absolute: its report is a position in 1/1000 of the travel (action 5)
         } }
         assert!(ok,"flavoured Mixer: the fader of strip {channel} answers a drag");
     }
@@ -1269,12 +1272,12 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     ui.set_selected_row(0); ui.set_menu_total(5); ui.set_menu_top(0); ui.set_menu_visible(5);
     let slid=Rc::new(std::cell::Cell::new((-1,-1.0f32))); let sink=slid.clone(); ui.on_menu_slid(move |r,f| sink.set((r,f)));
     draw(); save(window,directory,"menu2",800,480);
-    // A slider only slides once it is the selected row.
+    // A slider row's text part slides once it is the selected row; its bar (lower part) always does (touch_range.rs).
     ui.set_selected_row(1); draw();
     let mut row_y=None; for y in (60..400).step_by(6) { slid.set((-1,-1.0)); tap(60.,y as f32); if slid.get().0==1 { row_y=Some(y); break; } }
     let y=row_y.expect("a touch finds the second slider row") as f32;
     ui.set_selected_row(0); draw(); slid.set((-1,-1.0)); tap(400.,y);
-    assert_eq!(slid.get().0,-1,"the first touch on an unselected slider only selects it");
+    assert_eq!(slid.get().0,-1,"the first touch on the upper part of an unselected slider row only selects it (its bar, lower part, sets at once: touch_range.rs)");
     ui.set_selected_row(1); draw();
     tap(20.,y); let (_,left)=slid.get(); tap(780.,y); let (_,right)=slid.get(); tap(400.,y); let (_,mid)=slid.get();
     assert!(left<0.02,"the left edge of a slider reads 0, got {left}");

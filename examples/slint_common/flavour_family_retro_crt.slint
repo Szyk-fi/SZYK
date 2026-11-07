@@ -9,6 +9,7 @@ import { FlavourBackdrop } from "flavour_backdrops.slint";
 import { FlavourPads, FlavourHintRow } from "flavour_kit.slint";
 import { GenericBody } from "flavour_family_generic.slint";
 import { CrtGlass, CrtBezel, CrtBar, CrtFrame, CrtLamp } from "flavour_retro_crt_kit.slint";
+import { TouchRange } from "touch_range.slint";
 
 // ------------------------------------------------------------------ Orca: the glyph terminal
 component OrcaBody inherits Rectangle {
@@ -79,9 +80,9 @@ component LedgerSlide inherits Rectangle {
         tp := TapPair { double => { root.edited(99999); } }
         hold := Timer { interval: 600ms; running: false; triggered => { self.running = false; if !parent.dragged { root.held(); } } }
         moved => {
-            if self.pressed && (Math.abs(self.last-y - self.mouse-y) >= 6px || Math.abs(self.mouse-x - self.last-x) >= 6px) {
+            if self.pressed && (Math.abs(self.last-y - self.mouse-y) >= TouchRange.move-slop || Math.abs(self.mouse-x - self.last-x) >= TouchRange.move-slop) {
                 self.dragged = true; hold.running = false;
-                root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 6px));
+                root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 1px));
                 self.last-y = self.mouse-y; self.last-x = self.mouse-x;
             }
         }

@@ -440,7 +440,7 @@ fn touch_drags_knobs_taps_switches_scenes_and_tabs() {
     r.app.slint_pointer_pick(cx, cy);
     r.app.slint_pointer_pick(cx, cy - 51.0);
     r.app.slint_pointer_pick(-1.0, -1.0);
-    assert!((r.sh.t.get(P_GAIN) - 50).abs() <= 1, "dragging up 51 units moves the knob by 0.3: {}", r.sh.t.get(P_GAIN));
+    assert!((r.sh.t.get(P_GAIN) - 63).abs() <= 1, "dragging up 51 px moves the knob by 51/120 of its range (touch_range.rs): {}", r.sh.t.get(P_GAIN));
     let h = find(&r, Ctl::P(P_BOOST_ON), |k| matches!(k, ui::HitKind::Toggle));
     r.app.slint_pointer_pick(h.x + 5.0, h.y + 5.0);
     r.app.slint_pointer_pick(-1.0, -1.0);

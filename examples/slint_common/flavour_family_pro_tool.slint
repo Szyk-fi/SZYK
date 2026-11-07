@@ -14,6 +14,7 @@ import { Flavour, RoveState } from "flavour.slint";
 import { FlavourBackdrop } from "flavour_backdrops.slint";
 import { GenericBody } from "flavour_family_generic.slint";
 import { ProRoveBody } from "flavour_pro_tool_rove.slint";
+import { TouchRange } from "touch_range.slint";
 
 export component ProToolBody inherits Rectangle {
     in property <Flavour> f;
@@ -49,11 +50,12 @@ component ProStrip inherits Rectangle {
     in property <bool> recording;
     in property <bool> focused;
     in property <bool> master: false;
-    callback dragged(int);
     in property <string> monitor: "";
     in property <string> hear: "";
     callback monitor-tapped;
     callback hear-tapped;
+    // Absolute (src/touch_range.rs): the cap goes to the finger and follows it 1:1; 0 = bottom of the travel, 1 = top.
+    callback set-to(float);
     callback mute-tapped;
     callback solo-tapped;
     callback arm-tapped;
@@ -117,9 +119,8 @@ component ProStrip inherits Rectangle {
             }
             TouchArea {
                 x: parent.width - 52px; width: 48px;
-                property <length> last-y;
-                pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; } }
-                moved => { if self.pressed { root.dragged(Math.round((self.last-y - self.mouse-y) / 2px)); self.last-y = self.mouse-y; } }
+                pointer-event(e) => { if e.kind == PointerEventKind.down { root.set-to(max(0.0, min(1.0, 1.0 - (self.mouse-y - 9px) / (track.th - 18px)))); } }
+                moved => { if self.pressed { root.set-to(max(0.0, min(1.0, 1.0 - (self.mouse-y - 9px) / (track.th - 18px)))); } }
             }
         }
         // Readout.
@@ -143,20 +144,24 @@ component ProStrip inherits Rectangle {
             }
             if !root.master : Rectangle {
                 width: 24px; border-radius: 3px; background: root.solo ? root.f.accent : #00000070; border-width: 1px; border-color: root.solo ? root.f.accent : root.f.edge;
-            if !root.master && root.monitor != "" : Rectangle {
-                width: 40px; border-radius: 3px; background: root.monitor == "DIRECT" ? root.f.accent : #00000070; border-width: 1px; border-color: root.monitor == "DIRECT" ? root.f.accent : root.f.edge;
-                Text { text: root.monitor; color: root.monitor == "DIRECT" ? #06141a : root.f.dim; font-family: root.f.label-font; font-weight: 700; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
-                TouchArea { clicked => { root.monitor-tapped(); } }
-            if !root.master && root.hear != "" : Rectangle {
-                width: 40px; border-radius: 3px; background: root.hear == "PROCESSED" ? #00000070 : #ffb020; border-width: 1px; border-color: root.hear == "PROCESSED" ? root.f.edge : #ffb020;
-                Text { text: root.hear == "PROCESSED" ? "FX HEAR" : root.hear; color: root.hear == "PROCESSED" ? root.f.dim : #101010; font-family: root.f.label-font; font-weight: 700; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
-                TouchArea { clicked => { root.hear-tapped(); } }
                 Text { text: "S"; color: root.solo ? #06141a : root.f.dim; font-family: root.f.label-font; font-weight: 700; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                 TouchArea { clicked => { root.solo-tapped(); } }
             }
         }
-    in property <[string]> monitor;
-    in property <[string]> hear;
+        // MONITOR (DIRECT / FX ONLY) and HEAR (PROC / DRY / BOTH): only while an effect reads the app / the app reads a source.
+        HorizontalLayout {
+            height: 16px; spacing: 3px; alignment: center;
+            if !root.master && root.monitor != "" : Rectangle {
+                width: 40px; border-radius: 3px; background: root.monitor == "DIRECT" ? root.f.accent : #00000070; border-width: 1px; border-color: root.monitor == "DIRECT" ? root.f.accent : root.f.edge;
+                Text { text: root.monitor; color: root.monitor == "DIRECT" ? #06141a : root.f.dim; font-family: root.f.label-font; font-weight: 700; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.monitor-tapped(); } }
+            }
+            if !root.master && root.hear != "" : Rectangle {
+                width: 40px; border-radius: 3px; background: root.hear == "PROCESSED" ? #00000070 : #ffb020; border-width: 1px; border-color: root.hear == "PROCESSED" ? root.f.edge : #ffb020;
+                Text { text: root.hear == "PROCESSED" ? "FX HEAR" : root.hear; color: root.hear == "PROCESSED" ? root.f.dim : #101010; font-family: root.f.label-font; font-weight: 700; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.hear-tapped(); } }
+            }
+        }
     }
 }
 
@@ -169,11 +174,13 @@ export component NiMixerBoard inherits Rectangle {
     in property <[bool]> muted;
     in property <[bool]> solo;
     in property <[bool]> armed;
+    in property <[string]> monitor;
+    in property <[string]> hear;
     in property <bool> studio-recording: false;
     in property <int> selected;
     in property <float> master;
     in property <string> master-db;
-    // (channel, delta): channel -1 is the master. (channel, 0, action): 1 mute, 2 solo, 3 arm, 4 open the app.
+    // (channel, delta): channel -1 is the master. (channel, 0, action): 1 mute, 2 solo, 3 arm, 4 open the app, 20 MONITOR, 21 HEAR.
     callback touched(int, int, int);
     property <length> strip-w: 92px;
     property <length> content-w: (root.names.length + 1) * root.strip-w + 17px;
@@ -193,11 +200,7 @@ export component NiMixerBoard inherits Rectangle {
                 pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-x = self.mouse-x; self.at = root.scroll; } }
                 moved => { if self.pressed { root.scroll = max(0px, min(root.max-scroll, self.at + (self.last-x - self.mouse-x))); } }
                 scroll-event(e) => { root.scroll = max(0px, min(root.max-scroll, root.scroll - e.delta-x - e.delta-y)); return accept; }
-                    monitor: i < root.monitor.length ? root.monitor[i] : "";
-                    hear: i < root.hear.length ? root.hear[i] : "";
             }
-                    monitor-tapped => { root.touched(i, 0, 20); }
-                    hear-tapped => { root.touched(i, 0, 21); }
             HorizontalLayout {
                 x: -min(root.scroll, root.max-scroll);
                 width: max(root.content-w, root.view-w);
@@ -211,9 +214,13 @@ export component NiMixerBoard inherits Rectangle {
                     muted: i < root.muted.length && root.muted[i];
                     solo: i < root.solo.length && root.solo[i];
                     armed: i < root.armed.length && root.armed[i];
+                    monitor: i < root.monitor.length ? root.monitor[i] : "";
+                    hear: i < root.hear.length ? root.hear[i] : "";
                     recording: root.studio-recording;
                     focused: i == root.selected;
-                    dragged(d) => { root.touched(i, d, 0); }
+                    monitor-tapped => { root.touched(i, 0, 20); }
+                    hear-tapped => { root.touched(i, 0, 21); }
+                    set-to(f) => { root.touched(i, round(f * 1000), 5); }
                     mute-tapped => { root.touched(i, 0, 1); }
                     solo-tapped => { root.touched(i, 0, 2); }
                     arm-tapped => { root.touched(i, 0, 3); }
@@ -226,7 +233,7 @@ export component NiMixerBoard inherits Rectangle {
                     fader: root.master; live: 0; db: root.master-db;
                     muted: false; solo: false; armed: false; recording: false;
                     focused: root.selected == -1;
-                    dragged(d) => { root.touched(-1, d, 0); }
+                    set-to(f) => { root.touched(-1, round(f * 1000), 5); }
                 }
             }
         }

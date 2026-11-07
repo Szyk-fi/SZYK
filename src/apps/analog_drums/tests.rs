@@ -1278,13 +1278,13 @@ fn acid_editing_by_touch_keys_and_d_pad() {
     r.app.pointer(b.r.0 + 4.0, b.r.1 + 4.0);
     r.app.pointer(-1.0, -1.0);
     assert_eq!(r.app.acid_cur, 3);
-    // a drag on a knob moves it relative to where it started
+    // a drag on a knob moves it relative to where it started: 120 px is the whole range (touch_range.rs)
     let k = *r.app.widgets.iter().find(|w| w.id == Id::AKnob(bass::P_CUTOFF as u8)).unwrap();
     let before = r.sh().bass.param(bass::P_CUTOFF);
     r.app.pointer(k.r.0 + 10.0, k.r.1 + 30.0);
     r.app.pointer(k.r.0 + 10.0, k.r.1 + 30.0 - 45.0);
     r.app.pointer(-1.0, -1.0);
-    assert!((r.sh().bass.param(bass::P_CUTOFF) - before - 0.5).abs() < 0.05, "{} -> {}", before, r.sh().bass.param(bass::P_CUTOFF));
+    assert!((r.sh().bass.param(bass::P_CUTOFF) - before - 0.375).abs() < 0.05, "{} -> {}", before, r.sh().bass.param(bass::P_CUTOFF));
     // the arrows adjust a focused knob, a selector cycles
     r.app.focus = Some(Id::AKnob(bass::P_RESO as u8));
     let before = r.sh().bass.param(bass::P_RESO);

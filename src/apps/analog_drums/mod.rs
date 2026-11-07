@@ -885,7 +885,7 @@ impl DrumApp {
         let first = !self.down;
         self.down = true;
         if let Some(d) = self.drag {
-            let v = if d.knob { d.n0 + (d.y0 - y) / 90.0 } else { 1.0 - (y - (d.r.1 + 40.0)) / (d.r.3 - 50.0) };
+            let v = if d.knob { crate::touch_range::knob(d.n0, d.y0 - y) } else { 1.0 - (y - (d.r.1 + 40.0)) / (d.r.3 - 50.0) };
             self.set_norm(d.id, v);
             return;
         }

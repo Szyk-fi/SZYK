@@ -52,6 +52,8 @@ mod controller;
 mod controller_map;
 #[path = "../src/defaults.rs"]
 mod defaults;
+#[path = "../src/touch_range.rs"]
+mod touch_range;
 #[path = "../src/trigger_buttons.rs"]
 mod trigger_buttons;
 #[path = "../src/gamepad_gilrs.rs"]
@@ -6622,6 +6624,38 @@ fn reset_play_dial(app: &mut dyn app::App, dial: i32) -> bool {
     app.reset_setting(&label)
 }
 
+/// Where dial `dial` sits now (0..1), as the app shows it: its play column, or the Rove screen's dials for an app that builds
+/// that screen by hand.
+fn dial_norm(app: &mut dyn app::App, dial: i32) -> Option<f32> {
+    match app.play_column() {
+        Some(column) => column.dials.get(dial as usize).map(|d| d.norm),
+        None => match app.slint_extra() {
+            app::SlintExtra::Rove(r) => r.dials.get(dial as usize).map(|d| d.norm),
+            _ => None,
+        },
+    }
+}
+
+thread_local! { static DIAL_DRAG: RefCell<touch_range::DialDrag> = RefCell::new(touch_range::DialDrag::default()); }
+
+/// A finger dragged dial `dial` by `px` pixels (up or right positive): ONE rule for every dial (src/touch_range.rs): 120 px
+/// sweep the dial's whole range, linearly, however many steps the setting has; the app's own control is nudged until the
+/// dial reads where the finger put it. A dial whose position the app cannot report steps by 1 per 4 px as before.
+fn drag_play_dial(app: &mut dyn app::App, dial: i32, px: i32) -> bool {
+    let key = ((&*app) as *const _ as *const () as usize, dial);
+    let Some(label) = play_dial_label(app, dial) else { return false; };
+    let Some(index) = app.instrument_settings().iter().position(|setting| setting.label == label) else { return false; };
+    if dial_norm(app, dial).is_none() {
+        app.adjust_setting(index, if px.abs() < 4 { px.signum() } else { px / 4 });
+        return true;
+    }
+    let cell = RefCell::new(app);
+    let mut read = || dial_norm(&mut **cell.borrow_mut(), dial);
+    let mut step = |n: i32| cell.borrow_mut().adjust_setting(index, n);
+    DIAL_DRAG.with(|d| d.borrow_mut().drag(key, px, std::time::Instant::now(), touch_range::KNOB_TRAVEL_PX, &mut read, &mut step));
+    true
+}
+
 fn edit_play_dial(app: &mut dyn app::App, dial: i32, delta: i32) -> bool {
     let Some(label) = play_dial_label(app, dial) else { return false; };
     let Some(index)=app.instrument_settings().iter().position(|setting|setting.label==label) else { return false; };
@@ -8674,8 +8708,8 @@ fn main() {
     let apps_for_dial=apps.clone();let active_for_dial=active.clone();
     ui.on_play_dial_edited(move |dial,delta| {
         if let Some(idx)=*active_for_dial.borrow() {
-            if delta==defaults::DIAL_RESET { reset_play_dial(apps_for_dial.borrow_mut()[idx].1.as_mut(),dial); }
-            else { edit_play_dial(apps_for_dial.borrow_mut()[idx].1.as_mut(),dial,delta); }
+            if delta==defaults::DIAL_RESET { DIAL_DRAG.with(|d| d.borrow_mut().clear()); reset_play_dial(apps_for_dial.borrow_mut()[idx].1.as_mut(),dial); }
+            else { drag_play_dial(apps_for_dial.borrow_mut()[idx].1.as_mut(),dial,delta); }
         }
     });
     let apps_for_library=Rc::clone(&apps);let active_for_library=Rc::clone(&active);
@@ -8912,6 +8946,8 @@ fn main() {
     let deck_for_timer=Rc::clone(&deck);
     let map_for_timer=Rc::clone(&mapui);
     let mut previous_visit=None;
+    // (app, list row, clicks still to give, frames to live): the rest of a drag across a short pick.
+    let mut pick_rest: (usize, i32, i32, u32) = (usize::MAX, 0, 0, 0);
     // What the launcher pictures were last built for (visible app indices, selected app index).
     let mut icon_key:(Vec<usize>,Option<usize>)=(Vec::new(),None);
     let routing_for_timer = Rc::clone(&routing);
@@ -9420,7 +9456,17 @@ fn main() {
                     // The touch names a row of the whole list; walk from where the app's selection is now.
                     input.navigation_steps += touch.steps_from(app.slint_selected());
                     if touch.delta != paramlist::TOUCH_SELECT {
-                        input.knob2 += touch.delta;
+                        // A drag across a short pick (touch_range.rs) asks for several items at once, and many apps take one
+                        // click per frame (they use the sign of the encoder): the first goes now, the rest one per frame.
+                        let pick = touch.delta.abs() > 1 && matches!(app.slint_row_shapes().get(touch.row.max(0) as usize), Some(app::RowShape::Choice(..)));
+                        if pick {
+                            let first = touch.delta.signum();
+                            input.knob2 += first;
+                            let more = touch.delta - first;
+                            pick_rest = if pick_rest.0 == idx && pick_rest.1 == touch.row { (idx, touch.row, pick_rest.2 + more, 45) } else { (idx, touch.row, more, 45) };
+                        } else {
+                            input.knob2 += touch.delta;
+                        }
                         input.knob1_press |= touch.activate; // one tap selects and activates
                     }
                 }
@@ -9435,6 +9481,14 @@ fn main() {
             if let Some(row) = encoder_reset { app.reset_row(row); }
             if play_idx == Some(idx) { push2_ui.performance_overlay(Some(app.grid_led_overlay())); }
             push2_ui.present(&app_name, Some(app.as_mut()));
+            if !matches!(parameter_touch, Some((t, _)) if t == idx) && pick_rest.0 == idx && pick_rest.2 != 0 {
+                if pick_rest.3 == 0 { pick_rest = (usize::MAX, 0, 0, 0); } else {
+                    pick_rest.3 -= 1;
+                    input.navigation_steps += pick_rest.1 - app.slint_selected() as i32;
+                    input.knob2 += pick_rest.2.signum();
+                    pick_rest.2 -= pick_rest.2.signum();
+                }
+            }
 
             apply_scale_visual(&ui, app.slint_scale_info());
             let (rows, selected_in_window, more_above, more_below, m_top, m_total) = menu_window(app.as_mut(), wide_menu, visible_rows);

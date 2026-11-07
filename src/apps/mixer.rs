@@ -356,6 +356,22 @@ impl MixerApp {
         }
     }
 
+    /// Puts a fader at `permille` / 1000 of its travel (0 = bottom, 1000 = top, the top being `MAX_LEVEL`).
+    fn set_fader(&mut self, sel: Selection, permille: i32) {
+        let v = (permille as f32 / 1000.0).clamp(0.0, 1.0) * MAX_LEVEL;
+        match sel {
+            Selection::MasterVolume => self.master_volume.set(v),
+            Selection::ChannelLevel(i) => {
+                if self.silenced(i) {
+                    self.grow();
+                    self.saved_level[i] = v;
+                } else if let Some(level) = self.mixer_bus.level(i) {
+                    level.set(v);
+                }
+            }
+        }
+    }
+
     fn reset(&mut self, sel: Selection) {
         match sel {
             Selection::MasterVolume => self.master_volume.set(DEFAULT_LEVEL),
@@ -446,6 +462,8 @@ impl MixerApp {
             1 if channel >= 0 => self.toggle_mute(channel as usize),
             2 if channel >= 0 => self.toggle_solo(channel as usize),
             3 if channel >= 0 => self.toggle_arm(channel as usize),
+            // Absolute: the cap was touched or dragged to `delta` / 1000 of its travel (src/touch_range.rs).
+            5 => self.set_fader(want, delta),
             4 if channel >= 0 => self.jump = self.mixer_bus.names().get(channel as usize).cloned(),
             _ => self.edit(want, delta),
         }
@@ -776,6 +794,19 @@ mod mute_solo_tests {
         app.toggle_solo(1);
         assert!(bus.level(0).unwrap().get() > 0.0 && bus.level(2).unwrap().get() > 0.0);
     }
+    #[test]
+    fn a_board_touch_sets_a_fader_where_the_finger_is_over_its_whole_travel() {
+        let (mut app, bus) = app();
+        app.tick(&Input { board_touch: Some((2, 0, 5)), ..Default::default() });
+        assert_eq!(bus.level(2).unwrap().get(), 0.0, "the bottom of the travel is silence");
+        app.tick(&Input { board_touch: Some((2, 1000, 5)), ..Default::default() });
+        assert_eq!(bus.level(2).unwrap().get(), MAX_LEVEL, "the top of the travel is the fader's maximum, in one touch");
+        app.tick(&Input { board_touch: Some((2, 500, 5)), ..Default::default() });
+        assert!((bus.level(2).unwrap().get() - MAX_LEVEL / 2.0).abs() < 1e-4);
+        app.tick(&Input { board_touch: Some((-1, 1000, 5)), ..Default::default() });
+        assert_eq!(app.master_volume.get(), MAX_LEVEL, "the master too");
+    }
+
 
     #[test]
     fn a_board_touch_drags_a_fader_and_taps_mute() {

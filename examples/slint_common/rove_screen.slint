@@ -9,6 +9,7 @@
 // graph is a trace of the audio the app is producing right now.
 
 import { TapPair } from "tap_pair.slint";
+import { TouchRange } from "touch_range.slint";
 
 component RoveDial {
     in property <string> label;
@@ -84,9 +85,9 @@ component RoveDial {
                     // Drag up or right to raise, down or left to lower.
                     moved => {
                         if self.pressed {
-                            if Math.abs(self.last-y - self.mouse-y) >= 6px || Math.abs(self.mouse-x - self.last-x) >= 6px {
+                            if Math.abs(self.last-y - self.mouse-y) >= TouchRange.move-slop || Math.abs(self.mouse-x - self.last-x) >= TouchRange.move-slop {
                                 self.dragged = true; hold.running = false;
-                                root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 6px));
+                                root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 1px));
                                 self.last-y = self.mouse-y; self.last-x = self.mouse-x;
                             }
                         }

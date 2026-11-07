@@ -1,3 +1,4 @@
+import { TouchRange } from "touch_range.slint";
 // The Rove mixer: one strip per app that makes sound, the way a console
 // looks. Each strip is a live meter beside its fader, the level in dB, and
 // mute / solo. The chosen strip takes the accent. Everything is real state:
@@ -17,14 +18,16 @@ component Strip {
     in property <bool> recording;
     in property <bool> focused;
     in property <bool> master: false;
-    in property <color> ink;
     in property <string> monitor: "";
     in property <string> hear: "";
     callback monitor-tapped;
     callback hear-tapped;
+    in property <color> ink;
     in property <color> accent;
     in property <color> paper: #000000;
-    callback dragged(int);
+    // The fader is absolute (src/touch_range.rs): touch it and the cap goes to the finger, drag and it follows 1:1.
+    // `set-to` is the cap's place on its travel, 0 (bottom) .. 1 (top).
+    callback set-to(float);
     callback mute-tapped;
     callback solo-tapped;
     callback arm-tapped;
@@ -66,14 +69,8 @@ component Strip {
                     background: root.focused ? root.accent : root.ink;
                 }
                 TouchArea {
-                    property <length> last-y;
-                    pointer-event(e) => { if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; } }
-                    moved => {
-                        if self.pressed {
-                            root.dragged(Math.round((self.last-y - self.mouse-y) / 2px));
-                            self.last-y = self.mouse-y;
-                        }
-                    }
+                    pointer-event(e) => { if e.kind == PointerEventKind.down { root.set-to(max(0.0, min(1.0, 1.0 - (self.mouse-y - 5px) / (self.height - 10px)))); } }
+                    moved => { if self.pressed { root.set-to(max(0.0, min(1.0, 1.0 - (self.mouse-y - 5px) / (self.height - 10px)))); } }
                 }
             }
         }
@@ -101,6 +98,9 @@ component Strip {
                 background: root.solo ? root.accent : #000000;
                 border-width: 1px; border-color: root.solo ? root.accent : #2A2A30;
                 Text { text: "S"; color: root.solo ? #000000 : root.dim; font-family: "JetBrains Mono"; font-size: 10px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.solo-tapped(); } }
+            }
+        }
         HorizontalLayout {
             alignment: center; spacing: 3px; height: 16px;
             if !root.master && root.monitor != "" : Rectangle {
@@ -114,9 +114,6 @@ component Strip {
                 TouchArea { clicked => { root.hear-tapped(); } }
             }
         }
-                TouchArea { clicked => { root.solo-tapped(); } }
-            }
-        }
     }
 }
 
@@ -125,11 +122,11 @@ export component MixerBoard inherits Rectangle {
     in property <[float]> faders;
     in property <[float]> lives;
     in property <[string]> dbs;
-    in property <[string]> monitor;
-    in property <[string]> hear;
     in property <[bool]> muted;
     in property <[bool]> solo;
     in property <[bool]> armed;
+    in property <[string]> monitor;
+    in property <[string]> hear;
     in property <bool> studio-recording: false;
     in property <int> selected;
     in property <float> master;      // 0..1
@@ -170,17 +167,17 @@ export component MixerBoard inherits Rectangle {
                 fader: i < root.faders.length ? root.faders[i] : 0;
                 live: i < root.lives.length ? root.lives[i] : 0;
                 db: i < root.dbs.length ? root.dbs[i] : "";
-                monitor: i < root.monitor.length ? root.monitor[i] : "";
-                hear: i < root.hear.length ? root.hear[i] : "";
                 muted: i < root.muted.length && root.muted[i];
                 solo: i < root.solo.length && root.solo[i];
-                monitor-tapped => { root.touched(i, 0, 20); }
-                hear-tapped => { root.touched(i, 0, 21); }
                 armed: i < root.armed.length && root.armed[i];
+                monitor: i < root.monitor.length ? root.monitor[i] : "";
+                hear: i < root.hear.length ? root.hear[i] : "";
                 recording: root.studio-recording;
                 focused: i == root.selected;
+                monitor-tapped => { root.touched(i, 0, 20); }
+                hear-tapped => { root.touched(i, 0, 21); }
                 ink: root.ink; accent: root.accent; paper: root.paper;
-                dragged(d) => { root.touched(i, d, 0); }
+                set-to(f) => { root.touched(i, round(f * 1000), 5); }
                 mute-tapped => { root.touched(i, 0, 1); }
                 solo-tapped => { root.touched(i, 0, 2); }
                 arm-tapped => { root.touched(i, 0, 3); }
@@ -194,7 +191,7 @@ export component MixerBoard inherits Rectangle {
                 muted: false; solo: false;
                 focused: root.selected == -1;
                 ink: root.ink; accent: root.accent;
-                dragged(d) => { root.touched(-1, d, 0); }
+                set-to(f) => { root.touched(-1, round(f * 1000), 5); }
             }
             }
         }

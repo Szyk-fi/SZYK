@@ -139,7 +139,7 @@ fn dragging_a_knob_turns_it_and_a_tap_on_the_footswitch_bypasses() {
     app.slint_pointer_pick(x, y - 60.0);
     app.slint_pointer_pick(-1.0, -1.0);
     let after = app.sh.slots[0].pos(0);
-    assert!((after - (before + 0.4)).abs() < 0.02, "{before} -> {after}");
+    assert!((after - (before + 0.5)).abs() < 0.02, "{before} -> {after}");
     app.slint_pointer_pick(x, y);
     app.slint_pointer_pick(x, y + 600.0);
     app.slint_pointer_pick(-1.0, -1.0);

@@ -112,6 +112,8 @@ pub struct VocoderApp {
     row: usize,
     taken: bool,
     down: bool,
+    /// The menu row whose bar a finger is on (src/touch_range.rs: touch sets, drag follows).
+    bar_row: Option<usize>,
 }
 
 impl VocoderApp {
@@ -141,6 +143,7 @@ impl VocoderApp {
             row: 0,
             taken: false,
             down: false,
+            bar_row: None,
         }
     }
 
@@ -385,9 +388,13 @@ impl App for VocoderApp {
     fn slint_pointer_pick(&mut self, x: f32, y: f32) {
         if x < 0.0 || y < 0.0 {
             self.down = false;
+            self.bar_row = None;
             return;
         }
         if self.down {
+            if let Some(r) = self.bar_row {
+                self.set_bar(r, x);
+            }
             return;
         }
         self.down = true;
@@ -861,6 +868,12 @@ fn help_for(row: usize) -> &'static str {
 }
 
 impl VocoderApp {
+    /// Row `r`'s bar runs from the row's left edge (+8) to just before its value and buttons.
+    fn set_bar(&mut self, r: usize, x: f32) {
+        let (rx, _, rw, _) = row_rect(r);
+        self.t.set_norm(r - 2, crate::touch_range::bar_value(x, (rx + 8) as f32, (rw - 98) as f32));
+    }
+
     fn menu_tap(&mut self, x: f32, y: f32) {
         let inside = |r: (i32, i32, i32, i32)| x >= r.0 as f32 && y >= r.1 as f32 && x < (r.0 + r.2) as f32 && y < (r.1 + r.3) as f32;
         for r in 0..NP + 2 {
@@ -871,6 +884,11 @@ impl VocoderApp {
             }
             if inside(row_rect(r)) {
                 self.row = r;
+                // A parameter row is a bar: the lower part of it sets the value where the finger is and a drag follows.
+                if r >= 2 && y >= (row_rect(r).1 + 10) as f32 {
+                    self.bar_row = Some(r);
+                    self.set_bar(r, x);
+                }
                 return;
             }
         }
@@ -888,6 +906,13 @@ impl VocoderApp {
             let (name, value) = (self.slint_rows()[r].0.to_uppercase(), self.slint_rows()[r].1.clone());
             kit::text(f, &name, x + 8, y + 9, Size2::Medium, if on { p.accent } else { p.ink }, -1);
             kit::text(f, &mm::fit(&value, 86, Size2::Small), x + w - 88, y + 11, Size2::Small, p.ink, 1);
+            if r >= 2 {
+                // The row's bar: a track and the fill up to the value.
+                let (tw, ty) = (w - 98, y + h - 6);
+                kit::round_rect(f, x + 8, ty, tw, 3, 1, p.edge);
+                let fill = (tw as f32 * self.t.norm(r - 2).clamp(0.0, 1.0)) as i32;
+                if fill > 0 { kit::round_rect(f, x + 8, ty, fill, 3, 1, p.accent); }
+            }
             for (i, (bx, by, bw, bh)) in row_buttons(r).into_iter().enumerate() {
                 mm::cell(f, bx, by, bw, bh, 4, p.plate_hi, p.edge);
                 kit::text(f, if i == 0 { "-" } else { "+" }, bx + bw / 2, by + 7, Size2::Medium, p.ink, 0);

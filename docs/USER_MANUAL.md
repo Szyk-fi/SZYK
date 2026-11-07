@@ -106,6 +106,18 @@ How it works: there is no central table of defaults. The first time an app is bu
 
 The unit test `defaults::tests::a_double_tap_puts_every_installed_apps_settings_back_to_their_defaults` runs every installed app; `PORTAMAX_VERIFY=double_tap` drives real pointer events (dial, flavoured dial, menu row, stepper buttons, slow taps, drags).
 
+### 1.3a Touch controls: one drag covers the whole range
+
+Every knob, slider, bar and fader answers the same way, in every app, so a full sweep is one move of a finger, not many swipes.
+
+- **Knobs and dials** (the dials down the side of an app, the mini dials in the play column, the knobs inside Neural Amp, Pedalboard, Analog Drums, Rev2 and the like): drag **up or right to raise, down or left to lower**. **120 px of drag (about a quarter of the screen height) is the whole range**, from minimum to maximum, mapped in a straight line, however many steps the setting has: a setting with three positions still crosses all three over the 120 px. A short drag moves it by the same fraction (12 px is a tenth of the range). The knob starts from where it was; nothing jumps when you touch it. If you pause for about half a second, the next drag starts from the new value.
+- **Bars and sliders** (the bar under each row of a full-width menu, the narrow list's bar, the Mixer's faders): **touch the bar and the value goes to your finger** (left edge = minimum, right edge = maximum, for a fader the bottom and the top of its travel), and **dragging follows the finger one to one**. The whole width of the bar is the whole range. Touching a row's name only selects it; a long sideways drag that starts there moves the bar relatively.
+- **Picks and switches** (on/off, a short list of choices): the row is cut into one segment per choice; touch a segment or drag across them and the value follows the finger. A tap on the row (no drag) still presses it, as before.
+- **A row with no scale** (a name, a file, a button) has no range: a sideways drag steps it, 10 px per step.
+- **Unchanged:** double tap still puts a dial or a row back to its default (1.3), a long press on a dial still opens its modulation sheet, the hardware encoders still step by one click, the + and - buttons still step by one, and every control is at least 36 px tall.
+
+The rule is one piece of code, `src/touch_range.rs` (Rust) with `examples/slint_common/touch_range.slint` (Slint), and `PORTAMAX_VERIFY=knob_range` checks it on every app. The few controls that cannot follow it, and why, are listed in `docs/TOUCH_CONTROLS.md`.
+
 ### 1.4 The TRIGGER / GATE button
 
 Envelope, trigger and gate-driven apps (ADSR, Peaks, Stages, Tides, Kinks, Chance, Analog Drums, Theremin and the voice modules: Plaits, Braids, Rings, Elements, Hydra, Rev2 and so on) show a big button on a free F key: F3 when the app has no transport action, otherwise F2. It is labelled GATE (hold it: gate high) or TRIG, KICK, CLOCK, SAMPLE as fits the app. Hold it and the gate stays high; tap it and you get a trigger at least 60 ms long. It writes the app's real gate or trigger jack, the same cable a patch cord writes, so the engine, the Mixer and anything patched from it react. The F key is 200 x 48 px. The full list, with the jack each app uses and the apps left without one, is in `docs/TRIGGER_BUTTONS.md`.

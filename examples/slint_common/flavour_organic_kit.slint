@@ -2,13 +2,14 @@
 //
 //   OrgStage  the hero: draws the app's own four paths (dim, fill, trace, accent), each in a per-app style with
 //             soft halos made of stacked wide strokes. Round things stay round (uniform scale, centred).
-//   OrgDial   twelve control languages (blossom, halo arc, sand tube, fireflies, orbit ring, star arc, blob,
+//   OrgDial   twelve control languages (soft rings, halo arc, sand tube, fireflies, orbit ring, star arc, blob,
 //             horizon, comet, ripple gauge, sluice, lamp bank). Same interaction as every dial: drag to turn,
 //             hold to open the mod sheet.
 //
-// Nothing here moves on its own: every halo, lamp and petal is a function of the app's real state.
+// Nothing here moves on its own: every halo, lamp and ring is a function of the app's real state.
 import { TapPair } from "tap_pair.slint";
 import { Flavour, RoveState } from "flavour.slint";
+import { TouchRange } from "touch_range.slint";
 
 // ---------------------------------------------------------------- the hero
 export component OrgStage inherits Rectangle {
@@ -112,26 +113,22 @@ export component OrgDial inherits Rectangle {
     pure function arc(r: float, a: float, b: float) -> string {
         return (b - a) < 0.004 ? "M 0 0" : "M " + root.pt(r, a) + " A " + r + " " + r + " 0 " + ((b - a) > 0.667 ? 1 : 0) + " 1 " + root.pt(r, b);
     }
-    // One petal of a blossom, pointing at angle a: a pointed oval from the hub.
-    pure function petal(a: angle, r0: float, r1: float, w: float) -> string {
-        return "M " + (50 + r0 * Math.cos(a)) + " " + (50 + r0 * Math.sin(a))
-            + " Q " + (50 + (r0 + r1) / 2 * Math.cos(a) + w * Math.cos(a + 90deg)) + " " + (50 + (r0 + r1) / 2 * Math.sin(a) + w * Math.sin(a + 90deg))
-            + " " + (50 + r1 * Math.cos(a)) + " " + (50 + r1 * Math.sin(a))
-            + " Q " + (50 + (r0 + r1) / 2 * Math.cos(a) - w * Math.cos(a + 90deg)) + " " + (50 + (r0 + r1) / 2 * Math.sin(a) - w * Math.sin(a + 90deg))
-            + " " + (50 + r0 * Math.cos(a)) + " " + (50 + r0 * Math.sin(a)) + " Z";
-    }
     property <bool> value-inside: false;
 
-    // ---- 0 blossom: twelve petals open as the value rises ----
+    // ---- 0 soft rings: three concentric rings light up as the value rises, a glowing node rides the outer one ----
     if root.kind == 0 : Rectangle {
-        for i in 12 : Path {
-            property <bool> open: (i + 0.5) / 12 <= root.n + 0.04;
-            width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
-            commands: root.petal(i * 30deg - 90deg, open ? 20 : 22, open ? 49 : 34, open ? 9 : 6);
-            fill: open ? (mod(i, 2) == 0 ? root.on : root.on.mix(#ffffff, 0.35)).with-alpha(0.95) : root.dim.with-alpha(0.22);
-            stroke: open ? #00000030 : root.dim.with-alpha(0.5); stroke-width: 1px;
+        for ring[i] in [{ r: 44, w: 2.6 }, { r: 35, w: 2.0 }, { r: 26, w: 1.5 }] : Rectangle {
+            Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.arc(ring.r, 0, 1);
+                stroke: root.dim.with-alpha(0.22); stroke-width: ring.w * root.px; stroke-line-cap: round; }
+            Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: root.arc(ring.r, 0, root.n);
+                stroke: (i == 1 ? root.on.mix(#ffffff, 0.35) : root.on).with-alpha(0.95 - 0.22 * i); stroke-width: ring.w * root.px; stroke-line-cap: round; }
         }
-        Rectangle { x: 28 * root.px; y: 28 * root.px; width: 44 * root.px; height: 44 * root.px; border-radius: 22 * root.px; background: #00000066; }
+        Rectangle { x: (50 + 44 * Math.cos(135deg + 270deg * root.n) - 9) * root.px; y: (50 + 44 * Math.sin(135deg + 270deg * root.n) - 9) * root.px;
+            width: 18 * root.px; height: 18 * root.px; border-radius: 9 * root.px;
+            background: @radial-gradient(circle, root.on.with-alpha(0.55) 0%, root.on.with-alpha(0.18) 55%, root.on.with-alpha(0) 100%); }
+        Rectangle { x: (50 + 44 * Math.cos(135deg + 270deg * root.n) - 3.4) * root.px; y: (50 + 44 * Math.sin(135deg + 270deg * root.n) - 3.4) * root.px;
+            width: 6.8 * root.px; height: 6.8 * root.px; border-radius: 3.4 * root.px; background: root.on.mix(#ffffff, 0.5); }
+        Rectangle { x: 31 * root.px; y: 31 * root.px; width: 38 * root.px; height: 38 * root.px; border-radius: 19 * root.px; background: #00000066; }
     }
     // ---- 1 halo arc: a nebula ring with a soft bloom and a bright head ----
     if root.kind == 1 : Rectangle {
@@ -265,9 +262,9 @@ export component OrgDial inherits Rectangle {
         hold := Timer { interval: 600ms; running: false; triggered => { self.running = false; if !parent.dragged { root.held(); } } }
         moved => {
             if self.pressed {
-                if Math.abs(self.last-y - self.mouse-y) >= 6px || Math.abs(self.mouse-x - self.last-x) >= 6px {
+                if Math.abs(self.last-y - self.mouse-y) >= TouchRange.move-slop || Math.abs(self.mouse-x - self.last-x) >= TouchRange.move-slop {
                     self.dragged = true; hold.running = false;
-                    root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 6px));
+                    root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 1px));
                     self.last-y = self.mouse-y; self.last-x = self.mouse-x;
                 }
             }
@@ -287,27 +284,6 @@ export component OrgSpecks inherits Rectangle {
         x: mod(i * 97 + root.seed * 31, 997) / 997 * parent.width; y: mod(i * 61 + root.seed * 17, 991) / 991 * parent.height;
         width: (1 + root.max-size * big) * 1px; height: self.width; border-radius: self.width / 2;
         background: root.tint.with-alpha(0.25 + 0.5 * big);
-    }
-}
-
-// A rosette of petals around a centre; `open` (0..1) is how far they are open. Driven by a real value.
-export component OrgRosette inherits Rectangle {
-    in property <int> petals: 8;
-    in property <float> open: 0.5;
-    in property <color> tint: #ff8fb1;
-    in property <float> alpha: 0.2;
-    in property <float> turn: 0;
-    pure function petal(a: angle, r0: float, r1: float, w: float) -> string {
-        return "M " + (50 + r0 * Math.cos(a)) + " " + (50 + r0 * Math.sin(a))
-            + " Q " + (50 + (r0 + r1) / 2 * Math.cos(a) + w * Math.cos(a + 90deg)) + " " + (50 + (r0 + r1) / 2 * Math.sin(a) + w * Math.sin(a + 90deg))
-            + " " + (50 + r1 * Math.cos(a)) + " " + (50 + r1 * Math.sin(a))
-            + " Q " + (50 + (r0 + r1) / 2 * Math.cos(a) - w * Math.cos(a + 90deg)) + " " + (50 + (r0 + r1) / 2 * Math.sin(a) - w * Math.sin(a + 90deg))
-            + " " + (50 + r0 * Math.cos(a)) + " " + (50 + r0 * Math.sin(a)) + " Z";
-    }
-    for i in root.petals : Path {
-        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
-        commands: root.petal((360deg / root.petals) * i + root.turn * 1deg, 6, 26 + 22 * root.open, 7 + 8 * root.open);
-        fill: root.tint.with-alpha(root.alpha * (mod(i, 2) == 0 ? 1 : 0.7)); stroke: root.tint.with-alpha(root.alpha * 1.6); stroke-width: 1px;
     }
 }
 

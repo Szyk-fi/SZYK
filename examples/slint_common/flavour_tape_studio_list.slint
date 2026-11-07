@@ -5,6 +5,7 @@
 import { Flavour } from "flavour.slint";
 import { FlavourDisc } from "flavour_dials.slint";
 import { TapeStrip, TapeGrain, TapeScrew } from "flavour_tape_studio_kit.slint";
+import { TouchRange } from "touch_range.slint";
 
 export component TapeList inherits Rectangle {
     in property <Flavour> f;
@@ -128,27 +129,36 @@ export component TapeList inherits Rectangle {
             TouchArea {
                 property <length> last-y; property <length> last-x; property <bool> dragged: false; property <bool> armed: false;
                 property <length> start-x; property <float> v0: 0;
+                // The one touch rule (src/touch_range.rs): a slider's bar is absolute and follows 1:1, a pick is cut into one segment per item.
+                property <bool> set: false; property <bool> bar: false; property <int> cur: 0;
+                property <int> want: row.kind == 3 && row.count > 24
+                    ? round(TouchRange.bar-frac(self.mouse-x, 26px, self.width - 52px) * (row.count - 1))
+                    : TouchRange.choice-at(TouchRange.bar-frac(self.mouse-x, 26px, self.width - 52px), row.count);
                 pointer-event(e) => {
-                    if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.touching = false; if self.dragged && row.kind == 1 { rest.running = true; } }
-                    if e.kind == PointerEventKind.down { root.touching = true; self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; self.armed = row.selected; self.start-x = self.mouse-x; self.v0 = row.level; rest.running = false; }
+                    if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.touching = false; if (self.dragged || self.set) && row.kind == 1 { rest.running = true; } }
+                    if e.kind == PointerEventKind.down {
+                        root.touching = true; self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; self.armed = row.selected; self.start-x = self.mouse-x; self.v0 = row.level; rest.running = false;
+                        self.set = false; self.bar = self.mouse-y >= 22px; self.cur = round(max(0, min(1, row.level)) * (row.count - 1));
+                        if row.kind == 1 && !row.group && self.bar { self.set = true; row.dv = TouchRange.bar-frac(self.mouse-x, 26px, self.width - 52px); root.row-slid(i, row.dv); }
+                    }
                 }
                 moved => {
                     if row.kind == 1 && !row.group {
-                        if self.pressed && self.armed && (self.dragged || Math.abs(self.mouse-x - self.start-x) >= 3px) {
+                        if self.pressed {
+                            if Math.abs(self.mouse-x - self.start-x) >= 3px { self.dragged = true; }
+                            if self.bar { row.dv = TouchRange.bar-frac(self.mouse-x, 26px, self.width - 52px); root.row-slid(i, row.dv); }
+                            else if self.dragged { row.dv = max(0.0, min(1.0, self.v0 + (self.mouse-x - self.start-x) / (self.width - 52px))); root.row-slid(i, row.dv); }
+                        }
+                    } else if (row.kind == 2 || row.kind == 3) && !row.group {
+                        if self.pressed && (self.dragged || Math.abs(self.mouse-x - self.start-x) >= 3px) {
                             self.dragged = true;
-                            row.dv = max(0.0, min(1.0, self.v0 + (self.mouse-x - self.start-x) / (self.width - 52px)));
-                            root.row-slid(i, row.dv);
+                            if self.want != self.cur { root.row-adjusted(i, self.want - self.cur); self.cur = self.want; }
                         }
                     } else if self.pressed && !row.group && Math.abs(self.mouse-x - self.last-x) >= 10px {
                         self.dragged = true; root.row-adjusted(i, round((self.mouse-x - self.last-x) / 10px)); self.last-x = self.mouse-x;
                     }
                 }
-                clicked => {
-                    if !self.dragged {
-                        if row.kind == 1 && !row.group && self.armed { row.dv = max(0.0, min(1.0, (self.mouse-x - 26px) / (self.width - 52px))); rest.running = true; root.row-slid(i, row.dv); }
-                        else { root.row-picked(i); }
-                    }
-                }
+                clicked => { if !self.dragged && !self.set { root.row-picked(i); } }
             }
         }
     }

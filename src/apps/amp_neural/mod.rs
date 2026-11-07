@@ -798,7 +798,7 @@ impl AmpApp {
         }
         if self.down {
             if let Some((Ctl::P(i), y0, n0)) = self.drag {
-                self.sh.t.set_norm(i, n0 + (y0 - y) / 170.0);
+                self.sh.t.set_norm(i, crate::touch_range::knob(n0, y0 - y));
             }
             return;
         }

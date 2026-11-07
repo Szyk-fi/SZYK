@@ -4,6 +4,7 @@
 import { TapPair } from "tap_pair.slint";
 import { Flavour, RoveState } from "flavour.slint";
 import { FlavourDisc } from "flavour_dials.slint";
+import { TouchRange } from "touch_range.slint";
 
 // ---------------------------------------------------------------- lettering
 // Legend lettering cut into a plate: `ink` with a 1 px `lip` offset by `lip-dy` (a light lip below on a light
@@ -111,9 +112,9 @@ export component HwDrag inherits Rectangle {
         property <length> dx: root.vertical-only ? 0px : self.mouse-x - self.last-x;
         moved => {
             if self.pressed {
-                if Math.abs(self.dy) >= root.step || Math.abs(self.dx) >= root.step {
+                if Math.abs(self.dy) >= TouchRange.move-slop || Math.abs(self.dx) >= TouchRange.move-slop {
                     self.dragged = true; hold.running = false;
-                    root.edited(round((self.dy + self.dx) / root.step));
+                    root.edited(round((self.dy + self.dx) / 1px));
                     self.last-y = self.mouse-y; self.last-x = self.mouse-x;
                 }
             }
