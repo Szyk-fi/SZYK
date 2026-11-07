@@ -987,7 +987,13 @@ impl PlayKit {
         if let Some(pair) = self.layer_dials {
             dial_controls.extend_from_slice(&pair);
         } else {
-            for p in first..(first + 2).min(pages) {
+            // Always a whole bank: with an odd number of pages the last one takes the first page as its neighbour,
+            // so the screen keeps four dials in four fixed places on every page (a bank of two re-flows the others,
+            // docs/LAYOUT_STABILITY.md). One page alone (an app with a single pair) stays a pair.
+            let mut shown: Vec<usize> = Vec::new();
+            if pages > 0 { shown.push(first); }
+            if pages > 1 { shown.push(if pages > 2 { (first + 1) % pages } else { 1 }); }
+            for p in shown {
                 dial_controls.extend_from_slice(&self.cfg.hero[p]);
             }
         }
@@ -1273,6 +1279,46 @@ mod tests {
         keys.0[60] = 90;
         let s = k.tick(&mut f, &Input { midi_keys: keys, ..Default::default() });
         assert!(s.input.grid[60 % 16], "a held key holds its pad");
+    }
+
+    /// The bank on screen has the same number of dials on every page, however many pages the app has: an odd last page
+    /// takes the first page as its neighbour instead of showing a bank of two (docs/LAYOUT_STABILITY.md).
+    #[test]
+    fn the_bank_keeps_four_dials_on_every_page() {
+        for pages in 2..=5usize {
+            let mut f = Fake { v: vec![0.5; pages * 2 + 1], mode: 0 };
+            let mut k = PlayKit::new(
+                KitConfig {
+                    app_id: "test",
+                    layers: vec![Layer::Native(0, "PLAY"), Layer::Controls, Layer::Moments, Layer::Throws],
+                    hero: (0..pages).map(|p| [p * 2, p * 2 + 1]).collect(),
+                    browse: None,
+                    routes: Routes { stick_x: None, stick_y: None, hand_l: None, hand_r: None },
+                    throws: vec![],
+                    midi_to_pads: true,
+                    own_expression: false,
+                },
+                false,
+            );
+            for press in 0..pages * 2 + 3 {
+                let c = k.column(&f);
+                assert_eq!(c.dials.len(), 4, "{pages} pages, after {press} presses: {} dials", c.dials.len());
+                let focused: Vec<usize> = c.dials.iter().enumerate().filter(|(_, d)| d.knob == 2).map(|(i, _)| i).collect();
+                assert_eq!(focused.len(), 1, "one dial is the focused one ({pages} pages, press {press})");
+                // The focused dial is always in the first pair of the bank, or in the second: its place does not depend on the number of pages.
+                k.tick(&mut f, &Input { knob1_press: true, ..Default::default() });
+            }
+        }
+        // One pair alone stays a pair (the app has nothing else to show).
+        let f = Fake { v: vec![0.5; 2], mode: 0 };
+        let k = PlayKit::new(
+            KitConfig {
+                app_id: "test", layers: vec![Layer::Native(0, "PLAY"), Layer::Controls, Layer::Moments, Layer::Throws], hero: vec![[0, 1]], browse: None,
+                routes: Routes { stick_x: None, stick_y: None, hand_l: None, hand_r: None }, throws: vec![], midi_to_pads: true, own_expression: false,
+            },
+            false,
+        );
+        assert_eq!(k.column(&f).dials.len(), 2);
     }
 
     #[test]

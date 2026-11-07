@@ -686,24 +686,14 @@ pub trait App {
     /// `PlaitsApp::windowed_rows`). Returns `(window,
     /// selected_index_in_window, has_more_above, has_more_below)`.
     fn slint_windowed_rows(&mut self, visible: usize) -> (Vec<(String, String, bool)>, usize, bool, bool) {
-        // Every app's menu is windowed around its selection, so a long
-        // list scrolls instead of running off the bottom of the screen
-        // (into the F-button bar). Same windowing as `ParamList`.
+        // Every app's menu is windowed, so a long list does not run off the bottom of the screen (into the F-button
+        // bar). It moves one PAGE at a time, like the full-width menu: row n always sits in the same slot of its page,
+        // and a step down the list changes the highlight, not the place of every row (docs/LAYOUT_STABILITY.md).
         let rows = self.slint_rows();
         let selected = self.slint_selected().min(rows.len().saturating_sub(1));
-        // The window only scrolls when the selection leaves it, so choosing a
-        // row never makes the list jump to re-centre.
-        thread_local! { static TOP: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
         let visible = visible.max(1);
-        let (a, b) = if rows.len() <= visible {
-            (0, rows.len())
-        } else {
-            let mut top = TOP.with(|t| t.get()).min(rows.len() - visible);
-            if selected < top { top = selected; }
-            if selected >= top + visible { top = selected + 1 - visible; }
-            TOP.with(|t| t.set(top));
-            (top, top + visible)
-        };
+        let a = selected / visible * visible;
+        let b = (a + visible).min(rows.len());
         let more_below = b < rows.len();
         MENU_SCROLL.with(|m| m.set((a, rows.len(), b - a)));
         (rows[a..b].to_vec(), selected - a, a > 0, more_below)
