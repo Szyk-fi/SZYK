@@ -11,9 +11,10 @@ use crate::{
     apps::kids_kit::{self as kk, Size2},
     apps::monome_menu::{self as mm, Pal},
     paramlist::ParamList,
+    spleen_fonts::SPLEEN_6X12,
     util::AtomicF32,
 };
-use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
+use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, text::Text};
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
     Arc, Mutex,
@@ -99,9 +100,6 @@ pub struct VectorFilterApp {
     moved: bool,
     tap_row: Option<usize>,
     dtap: crate::defaults::DoubleTap,
-    /// A finger is down on the play view, and what it is dragging (the face or the Z strip).
-    play_down: bool,
-    play_drag: Option<Drag>,
 }
 impl VectorFilterApp {
     pub fn new(
@@ -143,8 +141,6 @@ impl VectorFilterApp {
             moved: false,
             tap_row: None,
             dtap: Default::default(),
-            play_down: false,
-            play_drag: None,
         }
     }
     fn xyz(&self) -> [f32; 3] {
@@ -235,15 +231,17 @@ impl VectorFilterApp {
 // bar, accelerated by holding), pressing the knob puts the row back to its default. A tap selects a row, a tap or
 // drag on a bar sets it, [-] [+] step it, two quick taps reset it. Nothing is hidden: no modes, no pages.
 
+/// The menu wears the play screen's look (the Rove glass screen): near-black navy ground, glass cards with a thin rim,
+/// one cyan accent, pale blue-white ink and a dimmer steel blue for labels. Contrast of every pair is tested (>= 4.5).
 const MENU: Pal = Pal {
-    bg: VF_BG,
-    plate: Rgb565::new(2, 8, 11),
-    plate_hi: Rgb565::new(3, 13, 16),
-    edge: Rgb565::new(6, 24, 20),
-    ink: VF_INK,
-    dim: Rgb565::new(17, 42, 27),
-    accent: VF_ACCENT,
-    lit: VF_ACCENT,
+    bg: Rgb565::new(0, 1, 1),         // #04070f
+    plate: Rgb565::new(1, 4, 3),      // #0b101e
+    plate_hi: Rgb565::new(2, 9, 6),   // #102433, the focused card
+    edge: Rgb565::new(4, 13, 10),     // #243650
+    ink: Rgb565::new(26, 58, 31),     // #d6e8fa
+    dim: Rgb565::new(16, 38, 23),     // #8799b9
+    accent: Rgb565::new(9, 54, 31),   // #4dd8ff
+    lit: Rgb565::new(9, 54, 31),
 };
 /// The "no source" / bypassed warning colour (amber), read on `bg` and on the plates.
 const VF_WARN: Rgb565 = Rgb565::new(31, 46, 8);
@@ -445,58 +443,69 @@ impl VectorFilterApp {
         }
     }
 
-    /// The title bar both views share: the name, a small picture of the response (not touchable) and the live output level.
-    fn draw_title(&self, f: &mut FrameBuffer) {
-        let p = &MENU;
-        let enabled = self.p.enabled.load(Ordering::Relaxed);
-        let src = self.p.source.load(Ordering::Relaxed);
-        let mode = self.p.mode.load(Ordering::Relaxed).min(MODES.len() - 1);
-        let xyz = self.xyz();
-        let wave = self.p.wave.lock().map(|w| w.clone()).unwrap_or_default();
-        let peak = wave.iter().fold(0.0f32, |m, v| m.max(v.abs())).clamp(0.0, 1.0);
-        f.clear(p.bg).ok();
-        kk::text(f, "VECTOR FILTER", 12, 1, Size2::Large, p.ink, -1);
-        // A small picture of what is set (not touchable) and the live output level.
-        let (gx, gy, gw, gh) = (236, 3, 280, 28);
-        mm::cell(f, gx, gy, gw, gh, 5, p.plate, p.edge);
-        let curve = response(xyz[0], xyz[1], xyz[2], mode);
-        let (x0, x1, top, base) = (gx + 6, gx + gw - 6, gy + 4, gy + gh - 4);
-        let mut prev: Option<(i32, i32)> = None;
-        for pt in &curve {
-            let x = x0 + (pt[0] * (x1 - x0) as f32) as i32;
-            let y = base - (pt[1] * (base - top) as f32) as i32;
-            if let Some((px, py)) = prev {
-                kk::line(f, px, py, x, y, 2, if enabled { p.lit } else { p.dim });
-            }
-            prev = Some((x, y));
-        }
-        kk::rect(f, x0 + (xyz[0] * (x1 - x0) as f32) as i32, top - 1, 1, base - top + 1, p.ink);
-        if src == NO_SOURCE {
-            kk::text(f, "NO SOURCE", 580, 11, Size2::Small, VF_WARN, 0);
-        } else {
-            mm::cell(f, 526, 11, 102, 10, 4, p.bg, p.edge);
-            kk::rect(f, 528, 13, ((98.0 * peak) as i32).max(2), 6, p.lit);
-        }
-    }
-
     fn draw_menu(&mut self, f: &mut FrameBuffer) {
         let p = &MENU;
         let sel = self.list.selected.min(ROWS - 1);
         let enabled = self.p.enabled.load(Ordering::Relaxed);
         let src = self.p.source.load(Ordering::Relaxed);
         let mode = self.p.mode.load(Ordering::Relaxed).min(MODES.len() - 1);
+        let xyz = self.xyz();
         let rows = self.rows();
+        let wave = self.p.wave.lock().map(|w| w.clone()).unwrap_or_default();
+        let peak = wave.iter().fold(0.0f32, |m, v| m.max(v.abs())).clamp(0.0, 1.0);
+        let fill = kk::blend(p.plate, p.accent, 0.5);
 
-        self.draw_title(f);
+        f.clear(p.bg).ok();
+        // The play screen's header: "[ VECTOR FILTER ]" kicker in the accent, the filter type as the title.
+        kk::text(f, "[ VECTOR FILTER ]", 12, 9, Size2::Medium, p.accent, -1);
+        kk::text(f, MODES[mode], 168, 1, Size2::Large, if enabled { p.ink } else { p.dim }, -1);
+        // A small picture of what is set (not touchable): the filled response with the cutoff marked, on a faint grid.
+        let (gx, gy, gw, gh) = (330, 3, 190, 28);
+        mm::cell(f, gx, gy, gw, gh, 5, p.plate, p.edge);
+        let (x0, x1, top, base) = (gx + 6, gx + gw - 6, gy + 4, gy + gh - 4);
+        for k in 1..6 {
+            kk::rect(f, x0 + (x1 - x0) * k / 6, top, 1, base - top + 1, p.edge);
+        }
+        let curve = response(xyz[0], xyz[1], xyz[2], mode);
+        let ys: Vec<i32> = (0..=(x1 - x0))
+            .map(|cx| {
+                let pt = &curve[(cx as usize * (curve.len() - 1)) / (x1 - x0) as usize];
+                base - (pt[1] * (base - top) as f32) as i32
+            })
+            .collect();
+        for (cx, y) in ys.iter().enumerate() {
+            if enabled {
+                kk::rect(f, x0 + cx as i32, *y, 1, base - *y + 1, fill);
+            }
+        }
+        for (cx, w) in ys.windows(2).enumerate() {
+            kk::line(f, x0 + cx as i32, w[0], x0 + cx as i32 + 1, w[1], 2, if enabled { p.lit } else { p.dim });
+        }
+        kk::rect(f, x0 + (xyz[0] * (x1 - x0) as f32) as i32, top - 1, 1, base - top + 2, p.ink);
+        if src == NO_SOURCE {
+            kk::text(f, "NO SOURCE", 630, 11, Size2::Small, VF_WARN, 1);
+        } else {
+            mm::cell(f, 526, 11, 102, 10, 4, p.bg, p.edge);
+            kk::rect(f, 528, 13, ((98.0 * peak) as i32).max(2), 6, p.lit);
+        }
 
         for (i, row) in rows.iter().enumerate().take(ROWS) {
             let (x, y, w, h) = row_rect(i);
             let on = sel == i;
+            // A glass card; the focused one gets the accent rim and tick.
             mm::cell(f, x, y, w, h, 6, if on { p.plate_hi } else { p.plate }, if on { p.accent } else { p.edge });
             if on {
-                kk::rect(f, x + 3, y + 6, 4, h - 12, p.accent);
+                kk::rect(f, x + 3, y + 6, 3, h - 12, p.accent);
             }
-            kk::text(f, LABELS[i], x + 14, y + (h - 16) / 2, Size2::Medium, if on { p.accent } else { p.ink }, -1);
+            // The glass dial: a ring of dots filled to the value (the bars' value, source set, the type's place, on or off).
+            let frac = match i {
+                R_SOURCE => if src == NO_SOURCE { 0.0 } else { 1.0 },
+                1..=4 => self.bar_value(i),
+                R_TYPE => (mode + 1) as f32 / MODES.len() as f32,
+                _ => if enabled { 1.0 } else { 0.0 },
+            };
+            mm::led_ring(f, x + 20, y + h / 2, 9.0, frac, 14, 2, if on { p.accent } else { p.ink }, p.edge);
+            kk::text(f, LABELS[i], x + 38, y + (h - 16) / 2, Size2::Medium, if on { p.accent } else { p.dim }, -1);
             let value = row.1.replace('\u{D7}', "x");
             let vy = y + (h - 32) / 2;
             let (mut ink, mut shown) = (p.ink, value.clone());
@@ -518,12 +527,17 @@ impl VectorFilterApp {
             kk::text(f, &shown, 150, vy, Size2::Large, ink, -1);
             match i {
                 1..=4 => {
+                    // The play screen's slim bar: a thin track, the value filled in the accent, a notch at the default.
                     let v = self.bar_value(i);
-                    let ty = y + (h - 14) / 2;
-                    kk::round_rect(f, BAR_X, ty, BAR_W, 14, 6, p.bg);
-                    kk::round_rect(f, BAR_X, ty, ((BAR_W as f32 * v) as i32).max(12), 14, 6, if on { p.accent } else { p.lit });
+                    let ty = y + (h - 6) / 2;
+                    let fw = ((BAR_W as f32 * v) as i32).max(6);
+                    kk::round_rect(f, BAR_X, ty, BAR_W, 6, 3, p.edge);
+                    kk::round_rect(f, BAR_X, ty, fw, 6, 3, if on { p.accent } else { kk::blend(p.accent, p.plate, 0.35) });
+                    if on {
+                        kk::circle(f, BAR_X + fw - 3, ty + 3, 5, p.ink);
+                    }
                     let d = BAR_X + ((BAR_W - 2) as f32 * BAR_DEFAULTS[i - 1]) as i32;
-                    kk::rect(f, d, ty - 3, 2, 20, p.dim);
+                    kk::rect(f, d, ty - 4, 2, 14, p.dim);
                 }
                 R_TYPE => {
                     for (t, name) in ["LOW", "BAND", "HIGH"].iter().enumerate() {
@@ -558,225 +572,6 @@ impl VectorFilterApp {
         kk::text(f, &mm::fit(help_for(sel), 616, Size2::Small), 12, 309, Size2::Small, p.ink, -1);
         kk::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   PRESS KNOB: DEFAULT   R1: PLAY VIEW", 12, 325, Size2::Small, p.dim, -1);
         kk::text(f, "TOUCH: TAP A ROW TO SELECT   TAP OR DRAG A BAR TO SET   TWO TAPS: DEFAULT", 12, 341, Size2::Small, p.dim, -1);
-    }
-}
-
-// --- The play view: the same pixel-frame look as the menu (same palette, fonts, plates, bars, title bar and help
-// lines). Left, the projected face you drag (cutoff across, resonance up) with the Z strip under it (drive); right,
-// the source, the filter type, on / bypass, the wet mix and the live output. All in 640x360 frame pixels. ---
-const FACE: (i32, i32, i32, i32) = (8, 34, 392, 232);
-/// The draggable part of the face (inside the plate's border).
-const FACE_IN: (i32, i32, i32, i32) = (14, 40, 380, 220);
-const STRIP: (i32, i32, i32, i32) = (8, 270, 392, 37);
-const STRIP_BAR_X: i32 = 204;
-const STRIP_BAR_W: i32 = 176;
-const SIDE_X: i32 = 408;
-const SIDE_W: i32 = 224;
-const VF_FILL: Rgb565 = Rgb565::new(2, 17, 16);
-const SIDE_Y: [i32; 4] = [34, 73, 112, 151];
-const OUT_BOX: (i32, i32, i32, i32) = (408, 190, 224, 76);
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Drag {
-    Face,
-    Strip,
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Play {
-    Face,
-    Strip,
-    /// Steps a menu row (source, wet) by one.
-    Step(usize, i32),
-    Type(usize),
-    Power(bool),
-}
-#[derive(Clone, Copy, Debug)]
-struct PZone {
-    r: (i32, i32, i32, i32),
-    act: Play,
-}
-fn side_step(i: usize, plus: bool) -> (i32, i32, i32, i32) {
-    if plus { (596, SIDE_Y[i], 34, ROW_H) } else { (562, SIDE_Y[i], 32, ROW_H) }
-}
-fn side_type(t: usize) -> (i32, i32, i32, i32) {
-    (SIDE_X + 4 + t as i32 * 73, SIDE_Y[1], 70, ROW_H)
-}
-fn side_power(on: bool) -> (i32, i32, i32, i32) {
-    (SIDE_X + 4 + if on { 0 } else { 110 }, SIDE_Y[2], 106, ROW_H)
-}
-
-impl VectorFilterApp {
-    /// Every touch zone of the play view, from the same rectangles the drawing uses. Later zones sit on top.
-    fn play_zones(&self) -> Vec<PZone> {
-        let mut z = vec![PZone { r: FACE, act: Play::Face }, PZone { r: STRIP, act: Play::Strip }];
-        z.push(PZone { r: side_step(0, false), act: Play::Step(R_SOURCE, -1) });
-        z.push(PZone { r: side_step(0, true), act: Play::Step(R_SOURCE, 1) });
-        for t in 0..MODES.len() {
-            z.push(PZone { r: side_type(t), act: Play::Type(t) });
-        }
-        z.push(PZone { r: side_power(true), act: Play::Power(true) });
-        z.push(PZone { r: side_power(false), act: Play::Power(false) });
-        z.push(PZone { r: side_step(3, false), act: Play::Step(4, -1) });
-        z.push(PZone { r: side_step(3, true), act: Play::Step(4, 1) });
-        z
-    }
-
-    fn set_face(&mut self, x: f32, y: f32) {
-        let (fx, fy, fw, fh) = FACE_IN;
-        self.p.xyz[0].set(((x - fx as f32) / fw as f32).clamp(0., 1.));
-        self.p.xyz[1].set((1. - (y - fy as f32) / fh as f32).clamp(0., 1.));
-    }
-    fn set_strip(&mut self, x: f32) {
-        self.p.xyz[2].set(((x - STRIP_BAR_X as f32) / STRIP_BAR_W as f32).clamp(0., 1.));
-    }
-
-    /// The play view's pointer, in frame pixels: down on the face or the strip sets the value and the drag keeps
-    /// following the finger (it may leave the face; the value clamps); (-1, -1) is the finger lifting.
-    fn play_pointer(&mut self, x: f32, y: f32) {
-        if x < 0. || y < 0. {
-            self.play_down = false;
-            self.play_drag = None;
-            return;
-        }
-        if !self.play_down {
-            self.play_down = true;
-            let hit = self.play_zones().into_iter().rev().find(|z| {
-                let (zx, zy, zw, zh) = z.r;
-                x >= zx as f32 && y >= zy as f32 && x < (zx + zw) as f32 && y < (zy + zh) as f32
-            });
-            match hit.map(|z| z.act) {
-                Some(Play::Face) => {
-                    self.play_drag = Some(Drag::Face);
-                    self.set_face(x, y);
-                }
-                Some(Play::Strip) => {
-                    self.play_drag = Some(Drag::Strip);
-                    self.set_strip(x);
-                }
-                Some(Play::Step(row, d)) => self.edit_row(row, d),
-                Some(Play::Type(t)) => self.p.mode.store(t.min(MODES.len() - 1), Ordering::Relaxed),
-                Some(Play::Power(on)) => self.p.enabled.store(on, Ordering::Relaxed),
-                None => {}
-            }
-        } else {
-            match self.play_drag {
-                Some(Drag::Face) => self.set_face(x, y),
-                Some(Drag::Strip) => self.set_strip(x),
-                None => {}
-            }
-        }
-    }
-
-    fn draw_play(&mut self, f: &mut FrameBuffer) {
-        let p = &MENU;
-        let enabled = self.p.enabled.load(Ordering::Relaxed);
-        let src = self.p.source.load(Ordering::Relaxed);
-        let mode = self.p.mode.load(Ordering::Relaxed).min(MODES.len() - 1);
-        let xyz = self.xyz();
-        let rows = self.rows();
-        let wave = self.p.wave.lock().map(|w| w.clone()).unwrap_or_default();
-        self.draw_title(f);
-
-        // The face: the plate, a well, a grid, the response, and the point you drag (ring = drive).
-        let dragging = self.play_drag == Some(Drag::Face);
-        let (x, y, w, h) = FACE;
-        mm::cell(f, x, y, w, h, 6, p.plate, if dragging { p.accent } else { p.edge });
-        let (fx, fy, fw, fh) = FACE_IN;
-        kk::rect(f, fx, fy, fw, fh, p.bg);
-        for i in 1..8 {
-            kk::rect(f, fx + fw * i / 8, fy, 1, fh, VF_FAINT);
-        }
-        for i in 1..6 {
-            kk::rect(f, fx, fy + fh * i / 6, fw, 1, VF_FAINT);
-        }
-        let (top, base) = (fy + 22, fy + fh - 22);
-        let curve = response(xyz[0], xyz[1], xyz[2], mode);
-        let mut prev: Option<(i32, i32)> = None;
-        for pt in &curve {
-            let px = fx + (pt[0] * (fw - 1) as f32) as i32;
-            let py = base - (pt[1] * (base - top) as f32) as i32;
-            if enabled {
-                kk::rect(f, px, py, 1, base - py + 1, VF_FILL);
-            }
-            if let Some((qx, qy)) = prev {
-                kk::line(f, qx, qy, px, py, 2, if enabled { p.lit } else { p.dim });
-            }
-            prev = Some((px, py));
-        }
-        let (cx, cy) = (fx + (xyz[0] * (fw - 1) as f32) as i32, fy + ((1. - xyz[1]) * (fh - 1) as f32) as i32);
-        kk::rect(f, cx, fy, 1, fh, p.dim);
-        kk::rect(f, fx, cy, fw, 1, p.dim);
-        kk::ring(f, cx, cy, 8 + (xyz[2] * 12.) as i32, 2, p.ink);
-        kk::circle(f, cx, cy, 5, p.accent);
-        kk::text(f, &format!("CUT {:.0}%  RES {:.0}%", xyz[0] * 100., xyz[1] * 100.), fx + fw - 4, fy + 3, Size2::Small, p.ink, 1);
-        kk::text(f, "CUTOFF >", fx + fw - 4, fy + fh - 15, Size2::Small, p.dim, 1);
-        kk::text(f, "^ RESONANCE", fx + 4, fy + 3, Size2::Small, p.dim, -1);
-
-        // The Z strip: a menu row's look, a bar with its default notch.
-        let (sx, sy, sw, sh) = STRIP;
-        let sdrag = self.play_drag == Some(Drag::Strip);
-        mm::cell(f, sx, sy, sw, sh, 6, p.plate, if sdrag { p.accent } else { p.edge });
-        kk::text(f, "Z  DRIVE", sx + 14, sy + (sh - 16) / 2, Size2::Medium, p.ink, -1);
-        kk::text(f, &rows[3].1.replace('\u{D7}', "x"), sx + 112, sy + (sh - 32) / 2, Size2::Large, p.ink, -1);
-        let ty = sy + (sh - 14) / 2;
-        kk::round_rect(f, STRIP_BAR_X, ty, STRIP_BAR_W, 14, 6, p.bg);
-        kk::round_rect(f, STRIP_BAR_X, ty, ((STRIP_BAR_W as f32 * xyz[2]) as i32).max(12), 14, 6, if sdrag { p.accent } else { p.lit });
-        kk::rect(f, STRIP_BAR_X + ((STRIP_BAR_W - 2) as f32 * BAR_DEFAULTS[2]) as i32, ty - 3, 2, 20, p.dim);
-
-        // The side column: source, type, on / bypass, wet and the live output.
-        let plate = |f: &mut FrameBuffer, i: usize| mm::cell(f, SIDE_X, SIDE_Y[i], SIDE_W, ROW_H, 6, p.plate, p.edge);
-        plate(f, 0);
-        kk::text(f, "SOURCE", SIDE_X + 10, SIDE_Y[0] + 3, Size2::Small, p.dim, -1);
-        let (shown, ink) = if src == NO_SOURCE { ("NONE".to_string(), VF_WARN) } else { (mm::fit(&rows[0].1, 140, Size2::Medium), p.ink) };
-        kk::text(f, &shown, SIDE_X + 10, SIDE_Y[0] + 17, Size2::Medium, ink, -1);
-        plate(f, 1);
-        for (t, name) in ["LOW", "BAND", "HIGH"].iter().enumerate() {
-            let (sx, sy, sw, sh) = side_type(t);
-            let live = t == mode;
-            mm::cell(f, sx, sy + 4, sw, sh - 8, 5, if live { p.lit } else { p.plate_hi }, if live { p.lit } else { p.edge });
-            kk::text(f, name, sx + sw / 2, sy + (sh - 16) / 2, Size2::Medium, if live { p.bg } else { p.ink }, 0);
-        }
-        plate(f, 2);
-        for (is_on, name) in [(true, "ON"), (false, "BYPASS")] {
-            let (sx, sy, sw, sh) = side_power(is_on);
-            let live = is_on == enabled;
-            let col = if is_on { p.lit } else { VF_WARN };
-            mm::cell(f, sx, sy + 4, sw, sh - 8, 5, if live { col } else { p.plate_hi }, if live { col } else { p.edge });
-            kk::text(f, name, sx + sw / 2, sy + (sh - 16) / 2, Size2::Medium, if live { p.bg } else { p.ink }, 0);
-        }
-        plate(f, 3);
-        kk::text(f, "WET", SIDE_X + 10, SIDE_Y[3] + 3, Size2::Small, p.dim, -1);
-        kk::text(f, &rows[4].1, SIDE_X + 10, SIDE_Y[3] + 17, Size2::Medium, p.ink, -1);
-        for plus in [false, true] {
-            let (bx, by, bw, bh) = side_step(3, plus);
-            mm::step_button(f, bx, by + 4, bw, bh - 8, plus, p);
-        }
-        for plus in [false, true] {
-            let (bx, by, bw, bh) = side_step(0, plus);
-            mm::cell(f, bx, by + 4, bw, bh - 8, 4, p.plate_hi, p.edge);
-            kk::text(f, if plus { ">" } else { "<" }, bx + bw / 2, by + (bh - 16) / 2, Size2::Medium, p.ink, 0);
-        }
-        // The live output (what the filter is sending out), under the controls.
-        let (ox, oy, ow, oh) = OUT_BOX;
-        mm::cell(f, ox, oy, ow, oh, 6, p.plate, p.edge);
-        kk::text(f, "OUTPUT", ox + 10, oy + 4, Size2::Small, p.dim, -1);
-        let mid = oy + oh / 2 + 6;
-        kk::rect(f, ox + 8, mid, ow - 16, 1, VF_FAINT);
-        let n = wave.len().max(2);
-        let mut prev: Option<(i32, i32)> = None;
-        for (i, v) in wave.iter().enumerate() {
-            let px = ox + 8 + (i * (ow - 17) as usize / (n - 1)) as i32;
-            let py = mid - (v.clamp(-1., 1.) * 26.) as i32;
-            if let Some((qx, qy)) = prev {
-                kk::line(f, qx, qy, px, py, 1, p.lit);
-            }
-            prev = Some((px, py));
-        }
-
-        let help = if src == NO_SOURCE { "NO SOURCE: CHOOSE ONE WITH < > AT THE TOP RIGHT. NOTHING IS FILTERED UNTIL YOU DO." } else { "DRAG THE FACE: ACROSS IS CUTOFF, UP IS RESONANCE. DRAG THE BAR UNDER IT FOR DRIVE." };
-        kk::text(f, &mm::fit(help, 616, Size2::Small), 12, 309, Size2::Small, p.ink, -1);
-        kk::text(f, "LEFT/RIGHT: CUTOFF / RESO   UP/DOWN: TYPE   R1: MENU", 12, 325, Size2::Small, p.dim, -1);
-        kk::text(f, "TOUCH: DRAG THE FACE OR THE DRIVE BAR   TAP A BUTTON TO CHANGE IT", 12, 341, Size2::Small, p.dim, -1);
     }
 }
 
@@ -897,7 +692,12 @@ impl App for VectorFilterApp {
     }
     fn draw(&mut self, f: &mut FrameBuffer) {
         if !self.kit.menu {
-            self.draw_play(f);
+            if let Some(col) = self.play_column() {
+                let pal = kit::draw::Palette { bg: VF_BG, ink: VF_INK, accent: VF_ACCENT, dim: VF_DIM, faint: VF_FAINT };
+                kit::draw::column(f, &col, 16, 40, 350, 285, pal);
+                let dim = MonoTextStyle::new(&SPLEEN_6X12, VF_DIM);
+                Text::new("L/R: cutoff / reso   U/D: type   R1: menu", Point::new(16, 340), dim).draw(f).ok();
+            }
             return;
         }
         self.draw_menu(f);
@@ -934,15 +734,44 @@ impl App for VectorFilterApp {
             self.menu_pointer(x, y);
             return;
         }
-        self.play_pointer(x, y);
+        if x >= 1000. {
+            self.p.xyz[2].set((x - 1000.).clamp(0., 1.));
+        } else {
+            self.p.xyz[0].set(x.clamp(0., 1.));
+            self.p.xyz[1].set(y.clamp(0., 1.));
+        }
     }
     fn slint_extra(&mut self) -> SlintExtra {
-        let mut fb = FrameBuffer::new();
-        if self.kit.menu {
-            self.draw_menu(&mut fb);
-        } else {
-            self.draw_play(&mut fb);
+        if !self.kit.menu {
+            // The Rove screen: the filter's response as set (cutoff, resonance,
+            // the mode's shape), the cutoff in the accent, the output behind it.
+            let xyz = self.xyz();
+            let mode = self.p.mode.load(Ordering::Relaxed);
+            let (cut, res, drive) = (xyz[0], xyz[1], xyz[2]);
+            let curve = response(cut, res, drive, mode);
+            let col = self.kit.column(self);
+            let enabled = self.p.enabled.load(Ordering::Relaxed);
+            let wave = self.p.wave.lock().unwrap().clone();
+            let peak = wave.iter().fold(0.0f32, |m, v| m.max(v.abs())).clamp(0.0, 1.0);
+            return SlintExtra::Rove(crate::app::RoveExtra {
+                graph: 37,
+                curve,
+                curve_hi: [cut, -1.0],
+                trace: wave,
+                kicker: "VECTOR FILTER".into(),
+                title: format!("{}{}", MODES[mode], if enabled { "" } else { " \u{B7} bypassed" }),
+                layer: col.layer,
+                tag_left: self.bus.source_name(self.p.source.load(Ordering::Relaxed)).to_uppercase(),
+                tag_right: format!("CUT {:.0}% \u{B7} RES {:.0}% \u{B7} DRIVE {:.0}%", cut * 100.0, res * 100.0, drive * 100.0),
+                dials: col.dials,
+                footer: self.kit_line(),
+                level: peak,
+                level_text: if enabled { "ON".into() } else { "BYPASS".into() },
+                ..Default::default()
+            });
         }
+        let mut fb = FrameBuffer::new();
+        self.draw_menu(&mut fb);
         crate::apps::kids_kit::screen_extra(&fb)
     }
     fn transport_action(&self) -> Option<&'static str> {
@@ -1315,140 +1144,50 @@ mod tests {
             assert!(!help_for(row).is_empty() && help_for(row).chars().count() <= 102, "row {row} help fits one line");
         }
     }
-    /// A finger down at (x, y) frame pixels on the play view, moved to each of `then`, and lifted.
-    fn drag(a: &mut VectorFilterApp, down: (f32, f32), then: &[(f32, f32)]) {
-        a.slint_pointer_pick(down.0, down.1);
-        for (x, y) in then {
-            a.slint_pointer_pick(*x, *y);
+    #[test]
+    fn the_menu_wears_the_play_screens_look_and_the_play_view_is_still_the_rove_glass_screen() {
+        // The play view is the Rove screen with its glass dials (not a picture), pointed at in 0..1 and 1000 + z.
+        let (mut a, _) = fixture();
+        match a.slint_extra() {
+            SlintExtra::Rove(r) => {
+                assert_eq!(r.kicker, "VECTOR FILTER");
+                assert_eq!(r.dials.len(), 4, "cutoff, resonance, drive, wet");
+                assert!(!r.curve.is_empty());
+            }
+            _ => panic!("the play view is the Rove screen"),
         }
-        a.slint_pointer_pick(-1., -1.);
-    }
-    /// Frame pixel of a point on the face: `fx` across (0 = cutoff low), `fy` up (0 = resonance low).
-    fn face_pt(fx: f32, fy: f32) -> (f32, f32) {
-        let (x, y, w, h) = FACE_IN;
-        (x as f32 + w as f32 * fx, y as f32 + h as f32 * (1. - fy))
+        a.slint_pointer_pick(0.25, 0.75);
+        a.slint_pointer_pick(1000.5, 0.);
+        assert_eq!((a.p.xyz[0].get(), a.p.xyz[1].get(), a.p.xyz[2].get()), (0.25, 0.75, 0.5));
+        // The menu is drawn on the same ground: near-black navy, cyan accent, the kicker in the accent, glass cards.
+        assert_eq!((MENU.bg.r(), MENU.bg.g(), MENU.bg.b()), (0, 1, 1));
+        assert_eq!((MENU.accent.r(), MENU.accent.g(), MENU.accent.b()), (9, 54, 31));
+        a.kit.menu = true;
+        let mut fb = FrameBuffer::new();
+        a.draw(&mut fb);
+        let px = fb.buffer();
+        let wide = |c: Rgb565| ((c.r() as u32) << 3) << 16 | ((c.g() as u32) << 2) << 8 | (c.b() as u32) << 3;
+        let at = |x: usize, y: usize| px[y * 640 + x];
+        assert_eq!(at(2, 2), wide(MENU.bg), "the ground is the play screen's");
+        assert!(px.iter().any(|c| *c == wide(MENU.plate)), "glass cards");
+        assert!(px.iter().any(|c| *c == wide(MENU.plate_hi)), "the focused card");
+        assert!(px.iter().filter(|c| **c == wide(MENU.accent)).count() > 200, "the accent: kicker, rim, dials, bars");
+        // The kicker sits where the play screen has its own.
+        assert!((12..150).any(|x| (9..25).any(|y| at(x, y) == wide(MENU.accent))), "[ VECTOR FILTER ] in the accent");
+        // No leftover of the old menu's colours.
+        assert!(!px.iter().any(|c| *c == wide(VF_BG) || *c == wide(Rgb565::new(2, 8, 11))));
     }
     #[test]
     fn cube_controls_are_bounded_and_unpatched_is_silent() {
         let (mut a, _) = fixture();
-        // Dragging the face: down sets, the finger keeps steering it, past the edge it clamps, lifting ends it.
-        drag(&mut a, face_pt(0.25, 0.75), &[face_pt(0.5, 0.5)]);
-        assert!((a.xyz()[0] - 0.5).abs() < 0.01 && (a.xyz()[1] - 0.5).abs() < 0.01, "{:?}", a.xyz());
-        drag(&mut a, face_pt(0.5, 0.5), &[(900., -0.5 + 1.), (FACE_IN.0 as f32 + 2000., FACE_IN.1 as f32 - 50.)]);
-        assert_eq!(a.xyz()[..2], [1., 1.], "past the top right corner clamps");
-        drag(&mut a, face_pt(0.5, 0.5), &[(0.5, 1000.)]);
-        assert_eq!(a.xyz()[..2], [0., 0.], "past the bottom left corner clamps");
-        let drive = a.xyz()[2];
-        a.slint_pointer_pick(face_pt(0.9, 0.9).0, face_pt(0.9, 0.9).1);
-        a.slint_pointer_pick(-1., -1.);
-        assert_eq!(a.xyz()[2], drive, "the face never touches drive");
-        // The Z strip: the bar is the scale, the whole strip is the touch zone, the drag keeps following.
-        let sy = (STRIP.1 + STRIP.3 / 2) as f32;
-        drag(&mut a, (STRIP_BAR_X as f32 + STRIP_BAR_W as f32 * 0.7, sy), &[]);
-        assert!((a.xyz()[2] - 0.7).abs() < 0.01);
-        drag(&mut a, (STRIP.0 as f32 + 3., sy), &[]);
-        assert_eq!(a.xyz()[2], 0., "left of the bar is zero");
-        let before = a.xyz();
-        drag(&mut a, (STRIP_BAR_X as f32 + 40., sy), &[(STRIP_BAR_X as f32 + 90., 5.), (2000., face_pt(0.5, 0.5).1)]);
-        assert_eq!(a.xyz()[2], 1.0, "a drag that leaves the strip keeps steering drive");
-        assert_eq!(a.xyz()[..2], before[..2], "and never the face");
+        a.slint_pointer_pick(2., -1.);
+        assert_eq!(a.xyz()[..2], [1., 0.]);
+        a.slint_pointer_pick(1000.7, 0.);
+        assert!((a.xyz()[2] - 0.7).abs() < 0.001);
         let mut p = a.audio_processor().unwrap();
         let mut out = [1.; 512];
         p.process(&mut out, 2, 48000.);
         assert!(out.iter().all(|x| *x == 0.));
-    }
-    #[test]
-    fn the_play_view_buttons_pick_the_source_type_on_off_and_wet() {
-        let (mut a, _) = fixture();
-        let centre = |r: (i32, i32, i32, i32)| ((r.0 + r.2 / 2) as f32, (r.1 + r.3 / 2) as f32);
-        for t in [2usize, 1, 0] {
-            let (x, y) = centre(side_type(t));
-            drag(&mut a, (x, y), &[]);
-            assert_eq!(a.p.mode.load(Ordering::Relaxed), t);
-        }
-        let (x, y) = centre(side_power(false));
-        drag(&mut a, (x, y), &[]);
-        assert!(!a.p.enabled.load(Ordering::Relaxed));
-        let (x, y) = centre(side_power(true));
-        drag(&mut a, (x, y), &[]);
-        assert!(a.p.enabled.load(Ordering::Relaxed));
-        let wet = a.p.wet.get();
-        let (x, y) = centre(side_step(3, false));
-        drag(&mut a, (x, y), &[]);
-        assert!(a.p.wet.get() < wet, "WET - lowers the mix");
-        let (x, y) = centre(side_step(3, true));
-        drag(&mut a, (x, y), &[]);
-        drag(&mut a, (x, y), &[]);
-        assert!(a.p.wet.get() > 0.9);
-        let none = a.p.source.load(Ordering::Relaxed);
-        let (x, y) = centre(side_step(0, true));
-        drag(&mut a, (x, y), &[]);
-        assert_ne!(a.p.source.load(Ordering::Relaxed), none, "SOURCE > moves off none");
-        assert_eq!(a.xyz(), DEFAULT_XYZ, "no button touches the face values");
-    }
-    #[test]
-    fn every_play_zone_is_at_least_36_px_at_800x480_inside_the_frame_and_the_big_ones_do_not_overlap() {
-        let zones = {
-            let (a, _) = fixture();
-            a.play_zones()
-        };
-        // 640x360 frame pixels are drawn at 1.25x on the 800x480 screen (and 2.5x at 1600x900).
-        for z in &zones {
-            let (x, y, w, h) = z.r;
-            assert!(w as f32 * 1.25 >= 36. && h as f32 * 1.25 >= 36., "{:?} is {}x{} px on the screen", z.act, w as f32 * 1.25, h as f32 * 1.25);
-            assert!(x >= 0 && y >= 0 && x + w <= 640 && y + h <= 345, "{:?} leaves the frame or hides under the F bar: {:?}", z.act, z.r);
-        }
-        for (i, a) in zones.iter().enumerate() {
-            for b in zones.iter().skip(i + 1) {
-                assert!(!overlap(a.r, b.r), "{:?} and {:?} overlap", a.act, b.act);
-            }
-        }
-        // The face is the draggable part inside its plate.
-        assert!(FACE_IN.0 > FACE.0 && FACE_IN.1 > FACE.1 && FACE_IN.0 + FACE_IN.2 < FACE.0 + FACE.2 && FACE_IN.1 + FACE_IN.3 < FACE.1 + FACE.3);
-    }
-    #[test]
-    fn the_play_view_is_drawn_in_the_menus_style_same_title_bar_palette_and_help_lines() {
-        let (mut a, _) = fixture();
-        a.p.xyz[0].set(0.4);
-        let mut play = FrameBuffer::new();
-        a.draw(&mut play);
-        assert!(matches!(a.slint_extra(), SlintExtra::Screen(_)), "the play view is the same kind of picture as the menu");
-        a.kit.menu = true;
-        let mut menu = FrameBuffer::new();
-        a.draw(&mut menu);
-        let (pb, mb) = (play.buffer().to_vec(), menu.buffer().to_vec());
-        let w = pb.len() / 360;
-        assert_eq!(pb[..w * 32], mb[..w * 32], "the title bar (name, response graph, level) is the menu's, pixel for pixel");
-        assert_eq!(pb[0], mb[0], "same background");
-        assert!(pb.iter().filter(|p| **p != pb[0]).count() > 8000, "the play view draws something");
-        // The same palette: every colour on the play view is one the menu (or the shared constants) uses.
-        let px = |c: Rgb565| ((c.r() as u32) << 3) << 16 | ((c.g() as u32) << 2) << 8 | ((c.b() as u32) << 3);
-        let known: Vec<u32> = [MENU.bg, MENU.plate, MENU.plate_hi, MENU.edge, MENU.ink, MENU.dim, MENU.accent, MENU.lit, VF_WARN, VF_FAINT, VF_FILL].into_iter().map(px).collect();
-        let unknown = pb.iter().filter(|p| !known.contains(p)).count();
-        assert!(unknown * 20 < pb.len(), "{unknown} pixels are outside the menu palette (anti-aliasing only)");
-        // The picture is live: cutoff, drive, type, bypass and the source all change it.
-        a.kit.menu = false;
-        let draw = |a: &mut VectorFilterApp| { let mut f = FrameBuffer::new(); a.draw(&mut f); f.buffer().to_vec() };
-        let base = draw(&mut a);
-        a.p.xyz[0].set(0.8);
-        let moved = draw(&mut a);
-        assert_ne!(base, moved, "the face follows the cutoff");
-        a.p.xyz[2].set(0.9);
-        assert_ne!(moved, draw(&mut a), "the strip follows the drive");
-        a.p.mode.store(2, Ordering::Relaxed);
-        let t = draw(&mut a);
-        a.p.enabled.store(false, Ordering::Relaxed);
-        assert_ne!(t, draw(&mut a), "bypass is drawn");
-        // Contrast of every text ground the play view uses (the plates, the well and the face).
-        for (name, fg, bg) in MENU.text_pairs() {
-            assert!(mm::contrast(fg, bg) >= 4.5, "{name}");
-        }
-        for (name, fg, bg) in [("dim on bg", MENU.dim, MENU.bg), ("ink on bg", MENU.ink, MENU.bg), ("warn on plate", VF_WARN, MENU.plate), ("dim on plate", MENU.dim, MENU.plate), ("bg on warn", MENU.bg, VF_WARN)] {
-            assert!(mm::contrast(fg, bg) >= 4.5, "{name}");
-        }
-        // No text is drawn over the response fill: the readouts sit above and below the band the curve lives in.
-        let (_, fy, _, fh) = FACE_IN;
-        assert!(fy + 3 + 12 <= fy + 22 && fy + fh - 15 >= fy + fh - 22, "the face's text clears the curve band");
     }
     #[test]
     fn cutoff_changes_audio_and_extreme_controls_stay_finite() {
@@ -1459,14 +1198,13 @@ mod tests {
             knob2: 1,
             ..Default::default()
         });
-        // Back on the play view: its face and strip take frame-pixel touches like the menu.
+        // Back on the play view: the cube face is the legacy pointer surface, the menu now has its own touch zones.
         a.kit.menu = false;
         let mut p = a.audio_processor().unwrap();
         let mut out = [0.; 512];
         let mut power = [0.; 2];
         for pass in 0..2 {
-            let (px, py) = face_pt(pass as f32, 0.);
-            drag(&mut a, (px, py), &[]);
+            a.slint_pointer_pick(pass as f32, 0.);
             for block in 0..100 {
                 *input.lock().unwrap() = (0..256)
                     .map(|n| {
@@ -1480,9 +1218,8 @@ mod tests {
             power[pass] = out.iter().map(|v| v * v).sum::<f32>();
         }
         assert!(power[1] > power[0] * 10.);
-        let (px, py) = face_pt(1., 1.);
-        drag(&mut a, (px, py), &[]);
-        drag(&mut a, (STRIP_BAR_X as f32 + STRIP_BAR_W as f32, (STRIP.1 + 5) as f32), &[]);
+        a.slint_pointer_pick(1., 1.);
+        a.slint_pointer_pick(1001., 0.);
         for _ in 0..100 {
             p.process(&mut out, 2, 48000.);
             assert!(out.iter().all(|v| v.is_finite() && v.abs() <= 1.));
