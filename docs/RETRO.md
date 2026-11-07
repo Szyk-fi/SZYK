@@ -266,18 +266,50 @@ build.
 
 * **NES, SNES, Game Boy, arcade**: run end to end on cartridges written for the tests, and on real dumps
   the owner has tried before.
-* **Neo Geo**: with a user-supplied BIOS the machine now boots the way the hardware does (details below);
-  save states work. What is **not** verified: a real commercial cartridge reaching its first picture. None
-  may be used here, so the check is a homebrew header cartridge: the BIOS gets through its whole start-up and
-  calls that cartridge's USER routine (opt-in test `a_real_bios_boots_the_homebrew_cartridge_as_far_as_its_user_routine`,
-  `PORTAMAX_USER_ROMS=1`, with a dump in `roms/neogeo/bios/`; both `sp-s2.sp1` and `uni-bios_4_0.rom` get there).
-  Sprite timing, the raster IRQ, the 4-slot / memory-card paths, the system-ROM menus and sound drivers other
-  than the stand-in are untested.
+* **Neo Geo** (2026-11-07): runs a real commercial cartridge end to end with a user-supplied BIOS: title, attract
+  mode and demo play of the owner's Metal Slug 3 dump render correctly at 320x224 with the YM2610 sound, save
+  states and input (see "Neo Geo" below). Verified only on that one cartridge; other games, the raster IRQ,
+  player 2 and the memory card are untested or missing.
 * SNES and the heavier arcade boards are the real-time risk on the target microcontroller; unverified.
 * The launcher has no Games section. Retro is filed under Utilities (`category = "utility"`); the old
   `category = "game"` was not a known category and fell into Utilities by accident.
 * Not done: per-game controller maps, cover art, favourites, player 2, a long-press overlay, rewind, cheats,
   zipped ROMs.
+
+### Neo Geo: what runs (2026-11-07)
+
+Core choice and licence: the in-house core (`neogeo_core.rs`) over `m68k` (MIT), `z80` (MIT), `ymfm-sys` (BSD-3-Clause)
+and two MAME files (BSD-3-Clause). Alternatives looked at: **Geolith** (BSD-3-Clause for its own code per the
+packager metadata, with MIT / MIT-0 parts; C, would be a second core to carry), **FBNeo** (non-commercial licence:
+not usable in a product that is sold), **gngeo** (GPL), **MAME** (GPL-2.0+ as a whole, individual files BSD-3).
+Nothing GPL or non-commercial is linked. No core is loaded as a plug-in.
+
+What was fixed to get a real game to its picture (earlier the video stage drew wrong layouts and the sound chip was
+never given its clock):
+
+* Video: sprite attributes decoded per the hardware (SCB1 odd word: palette 15-8, tile bits 19-16 in 7-4,
+  auto-animation 3 and 2, vertical flip 1, horizontal flip 0, **per tile**), sticky chains, Y and height, X
+  wrap, shrink; the fix layer read by column ($7000 + column * 32 + row, palette 15-12), rows 2-29 visible;
+  two palette banks (`$3A000F` / `$3A001F`); the backdrop colour; fix ROM selection (`$3A000B` / `$3A001B`);
+  320x224 output. The sprite tile layout in a C ROM pair was settled against real data: the four 16-byte blocks of
+  a tile are top-right, bottom-right, top-left, bottom-left and pixels are least significant bit first (every
+  pair of the owner's C ROMs joins smoothly across both seams of a tile only with that order).
+* Sound: the YM2610's timers and interrupt line (`set_timer`, `advance_clock`, `update_irq` of `ymfm`) are driven,
+  the chip is stepped in lock-step with the Z80 (one sample per 72 Z80 clocks) so register writes land at the right
+  time, and the Z80's INT is asserted from it. Before, the driver waited for a timer that never ran: silence.
+* Input: Select is also COIN1 in `REG_STATUS_A`.
+* The BIOS start-up is run ahead of the clock (up to 24 frames per tick) and silent.
+* Cost: 1.0 ms per frame (68000 + Z80 + YM2610 + 320x224 render) on the M2 Mac mini in a release build against a
+  16.9 ms frame; the audio thread only reads the ring (no allocation, no lock).
+
+Approximations still in: vertical shrink is linear without `000-lo.lo`; horizontal shrink drops columns evenly;
+no 96-sprites-per-line limit; the frame is drawn once at the end of the frame (no per-line effects); no raster IRQ.
+
+Test it on your own machine (nothing is stored): `PORTAMAX_USER_ROMS=1 PORTAMAX_NEOGEO_RUN=1
+PORTAMAX_NEOGEO_FRAMES=900 PORTAMAX_NEOGEO_STILLS=<dir> cargo test --release --bin portamax-sim -- headless_real
+--nocapture` (frames hashed, audio peak, ms per frame, PNG stills, a save-state round trip), and
+`PORTAMAX_USER_ROMS=1 PORTAMAX_NEOGEO_STILLS=<dir> cargo test --release --bin portamax-sim -- a_users_neogeo`
+(through the whole app: 800x480 panel, a 1600x900 composed picture, sound in the ring, a state round trip).
 
 ### Neo Geo: why real cartridges stalled, and what was done
 

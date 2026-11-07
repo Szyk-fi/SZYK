@@ -2388,3 +2388,10 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 
 ## 2026-11-07: Claude: Studio phase 2 (src/apps/studio)
 - Built: punch in/out (overdubs only), arrangement previews and lane meters, BOUNCE SCENE, SETUP (SESSION) and PARAMS (CLIP) pad layers, 31 knob rows (signature, colour, clip values, punch), dial-lane dead-reckoning (`device.rs`, note bus unchanged), TapeDawPanel redrawn as a pad deck (Slint only, same cells). Note tracks still cannot render offline: bounce first. See `docs/STUDIO_AUDIT.md`.
+
+## 2026-11-07: Claude: Neo Geo running in Retro (src/apps/neogeo_core.rs, retro.rs, docs/RETRO.md)
+- Ask (Max, via the lead): get the Neo Geo emulator running in Retro. Found an in-house core (68000 `m68k`, Z80, YM2610 via `ymfm-sys`) that booted the BIOS but drew wrong pictures and was silent on a real cartridge. Licence pick: keep that core (MIT / BSD-3 only); Geolith BSD-3 is the fallback, FBNeo non-commercial and gngeo / MAME GPL are not used (`docs/RETRO.md`, `NAMING_AND_LICENCES.md`, `PERMISSIVE_SOURCES.md`).
+- Fixed: sprite/fix-layer/palette-bank video per the hardware, 320x224 output, C ROM tile layout settled against real data, YM2610 timers and Z80 IRQ with lock-step sound, Select = coin, boot fast-forward, BIOS finder (`sfix.sfix`, `000-lo.lo` optional), state format v2. The owner's Metal Slug 3 dump now shows its title, attract mode and gameplay with sound at 1.0 ms per frame.
+- How to add games: BIOS in `roms/neogeo/bios/` (or the SD card's `roms/neogeo/bios/`), each game in `roms/neogeo/<name>/` with `p1.rom s1.rom m1.rom c1..c8.rom v1..v4.rom`.
+- Tests: 12 new synthetic video/sound/input tests in `neogeo_core`; opt-in real-cartridge runs (`PORTAMAX_USER_ROMS=1`, see RETRO.md). No ROM or BIOS is committed or bundled.
+- Left: raster IRQ, player 2, memory card, exact shrink tables, other protection chips, games not tried.

@@ -34,7 +34,8 @@ From `apps/*/manifest.toml` (94 apps), `docs/MI_*.md`, `docs/RETRO.md` and `vend
   `ymfm-sys`, `vendor/gme`), Radio, Controller.
 - **Already vendored but not offered as an app:** `vendor/airwindows` holds **524 Airwindows effects** (MIT) compiled
   by `build.rs`; the app that exposed them now lives in `attic/apps/airwindows` and `attic/src/apps/airwindows.rs`.
-  `ymfm-sys` (BSD-3-Clause) is already a dependency for the Neo Geo core.
+  `ymfm-sys` (BSD-3-Clause) is already a dependency for the Neo Geo core. Neo Geo licence check (2026-11-07): Geolith is BSD-3-Clause
+  (own code; MIT / MIT-0 parts), the safest outside core if the in-house one is ever replaced; FBNeo is non-commercial, gngeo is GPL and MAME is GPL as a whole: none of them is used.
 
 Licence facts about the existing tree that came up while checking (so they are not lost):
 

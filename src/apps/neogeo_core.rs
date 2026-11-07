@@ -412,6 +412,17 @@ pub struct NeoGeoBus {
     /// double-buffering (selected by a register not implemented yet);
     /// only one bank's worth is stored here.
     palette_ram: Vec<u16>,
+    /// Which of the two palette banks (`REG_PALBANK0` / `REG_PALBANK1`) the 68000 and the picture use.
+    pal_bank: usize,
+    /// `REG_CRTFIX` (the cartridge's S ROM draws the fix layer) or `REG_BRDFIX` (the system's own fix ROM).
+    fix_cart: bool,
+    /// The system's fix ROM (`sfix.sfix`) and sprite shrink table (`000-lo.lo`): the user's own files, optional.
+    sfix_rom: Vec<u8>,
+    lo_rom: Vec<u8>,
+    /// Where each 16-byte block of a tile's 64 bytes goes (bit 0 = right half, bit 1 = bottom): top-right,
+    /// bottom-right, top-left, bottom-left. Settled against real data: every pair of C ROMs of a real cartridge joins
+    /// smoothly across both seams of a tile only with this order and least-significant-bit-first pixels.
+    quad: [u8; 4],
     /// S1 -- the cartridge's fix/text-layer graphics ROM. Not part of
     /// the 68k memory map at all (real hardware reads it only through
     /// the LSPC while rendering); stored here purely so the renderer
@@ -437,6 +448,8 @@ pub struct NeoGeoBus {
     /// stay idle (1) along with the button bits rather than asserting
     /// an arbitrary specific configuration.
     status_b: u8,
+    /// Select (coin) held: pulls COIN1 low in `REG_STATUS_A`, where an MVS reads its coin slot.
+    coin: bool,
     /// The real SNK BIOS, word-swapped like the other program ROMs,
     /// mapped read-only at its real fixed $C00000-$C1FFFF window --
     /// empty unless the user supplied one (see this struct's own
@@ -493,12 +506,18 @@ impl NeoGeoBus {
             protection,
             sound_latch,
             lspc: Lspc::new(),
-            palette_ram: vec![0; 256 * 16],
+            palette_ram: vec![0; 2 * 256 * 16],
+            pal_bank: 0,
+            fix_cart: bios_rom.is_empty(),
+            sfix_rom: Vec::new(),
+            lo_rom: Vec::new(),
+            quad: [1, 3, 0, 2],
             s1_rom,
             odd_c_rom,
             even_c_rom,
             p1_input: 0xFF,
             status_b: 0xFF,
+            coin: false,
             vectors_bios: !bios_rom.is_empty(),
             backup_ram: vec![0; 0x10000],
             backup_unlocked: false,
@@ -535,51 +554,51 @@ impl NeoGeoBus {
             status_b &= !0b0000_0010;
         }
         self.status_b = status_b;
+        self.coin = select;
     }
 
-    /// Renders the fix/text layer's full 40x32-tile tilemap (320x256
-    /// pixels) into an RGBA8 framebuffer, per
-    /// <https://wiki.neogeodev.org/index.php?title=Fix_layer>: each of
-    /// VRAM's 1280 tilemap words at $7000-$74FF is one tile, laid out
-    /// left-to-right then top-to-bottom, with bits 15-8 selecting the
-    /// palette and bits 7-0 the tile number (into `s1_rom`, via
-    /// `decode_fix_tile`). Palette index 0 renders fully transparent,
-    /// matching real hardware's "index 0 is always transparent"
-    /// convention. NTSC only actually displays the middle 28 of these
-    /// 32 rows -- cropping that isn't done here, since it's a display-
-    /// timing detail or the frontend's to apply, not this function's.
+    /// The 4096 colours of the current palette bank as RGB (index = palette * 16 + colour).
+    fn palette_table(&self) -> Vec<[u8; 3]> {
+        let base = self.pal_bank * 0x1000;
+        (0..0x1000).map(|i| {
+            let (r, g, b) = decode_palette_color(self.palette_ram[base + i]);
+            [r, g, b]
+        }).collect()
+    }
+
+    /// The fix/text layer alone (transparent where nothing is drawn), as a 320x224 RGBA frame: see `draw_fix`.
     pub fn render_fix_layer(&self) -> (usize, usize, Vec<u8>) {
-        let (width, height, mut rgba) = self.render_fix_layer_blank();
-        self.render_fix_layer_onto(&mut rgba, width, height);
-        (width, height, rgba)
+        let mut rgba = vec![0u8; SCREEN_W * SCREEN_H * 4];
+        self.draw_fix(&mut rgba, SCREEN_W, SCREEN_H, &self.palette_table());
+        (SCREEN_W, SCREEN_H, rgba)
     }
 
-    fn render_fix_layer_blank(&self) -> (usize, usize, Vec<u8>) {
-        const COLS: usize = 40;
-        const ROWS: usize = 32;
-        (COLS * 8, ROWS * 8, vec![0u8; COLS * 8 * ROWS * 8 * 4])
-    }
-
-    fn render_fix_layer_onto(&self, rgba: &mut [u8], width: usize, height: usize) {
-        const COLS: usize = 40;
-        let rows = height / 8;
-
-        for row in 0..rows {
-            for col in 0..COLS.min(width / 8) {
-                let entry = self.lspc.peek((row * COLS + col) as u16 + 0x7000);
-                let palette_number = (entry >> 8) as u32;
-                let tile_number = (entry & 0xFF) as u32;
-                let tile = decode_fix_tile(&self.s1_rom, tile_number);
-                for (y, tile_row) in tile.iter().enumerate() {
-                    for (x, &color_index) in tile_row.iter().enumerate() {
-                        let px = col * 8 + x;
-                        let py = row * 8 + y;
-                        let out = (py * width + px) * 4;
-                        if color_index == 0 {
-                            continue; // transparent -- leave the framebuffer untouched
+    /// The fix layer, per <https://wiki.neogeodev.org/index.php?title=Fix_layer>: a 40x32 map at VRAM $7000, stored
+    /// column by column (word = $7000 + column * 32 + row); bits 15-12 are the palette, bits 11-0 the tile. Rows 2 to
+    /// 29 are the 224 visible lines. The tiles come from the cartridge's S ROM, or from the system's own fix ROM
+    /// (`sfix.sfix`) while the BIOS has selected it (`REG_BRDFIX`); with no fix ROM supplied that layer is left out.
+    fn draw_fix(&self, rgba: &mut [u8], width: usize, height: usize, pal: &[[u8; 3]]) {
+        let rom: &[u8] = if self.fix_cart { &self.s1_rom } else { &self.sfix_rom };
+        if rom.is_empty() {
+            return;
+        }
+        for col in 0..(SCREEN_W / 8).min(width / 8) {
+            for row in 2..30usize {
+                let entry = self.lspc.peek(0x7000 + (col * 32 + row) as u16);
+                let palette = (entry >> 12) as usize;
+                let tile = (entry & 0xFFF) as u32;
+                let pixels = decode_fix_tile(rom, tile);
+                for (y, tile_row) in pixels.iter().enumerate() {
+                    let py = (row - 2) * 8 + y;
+                    if py >= height {
+                        continue;
+                    }
+                    for (x, &c) in tile_row.iter().enumerate() {
+                        if c == 0 {
+                            continue;
                         }
-                        let palette_word_index = (palette_number * 16 + color_index as u32) as usize % self.palette_ram.len();
-                        let (r, g, b) = decode_palette_color(self.palette_ram[palette_word_index]);
+                        let out = (py * width + col * 8 + x) * 4;
+                        let [r, g, b] = pal[palette * 16 + c as usize];
                         rgba[out] = r;
                         rgba[out + 1] = g;
                         rgba[out + 2] = b;
@@ -590,129 +609,119 @@ impl NeoGeoBus {
         }
     }
 
-    /// Composites every active sprite onto an existing RGBA8
-    /// framebuffer, per
-    /// <https://wiki.neogeodev.org/index.php?title=Sprites>: each
-    /// sprite is a 1-tile-wide (16px), up-to-32-tile-tall vertical
-    /// strip, its tiles listed in SCB1 ($0000+, 64 words/sprite: even
-    /// word = tile number's low 16 bits, odd word = palette in bits
-    /// 15-12, tile number's high 4 bits in bits 11-8), positioned by
-    /// SCB3 (Y + height, $8200+) and SCB4 (X, $8400+), shrunk by SCB2
-    /// ($8000+). Auto-animation is not implemented yet.
-    ///
-    /// Horizontal flip (bit 4 of SCB1's odd word) mirrors each tile's
-    /// own pixels left-right; vertical flip (bit 5) mirrors each
-    /// tile's pixels top-bottom *and* reverses the tile order down the
-    /// sprite's column, so the whole sprite flips as one unit rather
-    /// than each tile flipping in place. Implemented by assembling the
-    /// sprite's full, already-palette-resolved pixel grid first (tiles
-    /// stacked top to bottom, flip applied), then shrink-sampling that
-    /// grid -- keeps per-tile palette selection, flip, and shrink from
-    /// tangling together, since each tile in a sprite's column can use
-    /// a different palette.
-    ///
-    /// Per
-    /// <https://wiki.neogeodev.org/index.php?title=Sprite_shrinking>:
-    /// horizontal shrink (SCB2 bits 11-8) is a real, exact formula --
-    /// final width in pixels is the stored nibble plus 1 (1-16, $F =
-    /// full size), done as plain pixel-drop subsampling with no
-    /// lookup table on real hardware, which nearest-neighbor sampling
-    /// here matches exactly. Vertical shrink (SCB2 bits 7-0) is only
-    /// approximated: real hardware picks which lines to keep via a
-    /// dedicated internal chip ROM (the "L0 ROM"), which is part of
-    /// the console itself, not any cartridge dump -- nothing a user
-    /// could supply -- so a plain linear scale stands in for its exact
-    /// (undocumented in the sources checked) drop pattern.
-    ///
-    /// **Unverified**: the Y-coordinate formula (`496 - raw`, wrapped
-    /// into a 512-line virtual space -- real hardware apparently
-    /// stores Y as a distance-from-bottom-ish offset, not a plain
-    /// top-down coordinate), the exact active-sprite count (documented
-    /// numbers for this ranged from 256 to 381 depending on source;
-    /// 380 is used here as a reasonable, safely-in-bounds choice for
-    /// SCB2-4's own 512-word capacity), and the palette field's width
-    /// (4 bits here, which only reaches 16 of the real 256 palettes --
-    /// plausibly incomplete) are this function's best reading of
-    /// available documentation, not confirmed against a real rendered
-    /// image.
-    pub fn render_sprites_onto(&self, rgba: &mut [u8], width: usize, height: usize) {
-        const MAX_SPRITES: u16 = 380;
-        for sprite in 0..MAX_SPRITES {
-            let scb2 = self.lspc.peek(0x8000 + sprite);
-            let scb3 = self.lspc.peek(0x8200 + sprite);
-            let scb4 = self.lspc.peek(0x8400 + sprite);
-            let y_raw = (scb3 >> 8) as i32;
-            let tile_count = ((scb3 & 0x7F) as usize).min(32);
-            if tile_count == 0 {
+    /// One 16-pixel line of a sprite tile (palette indices), before any horizontal flip.
+    fn sprite_tile_line(&self, tile: u32, line: usize) -> [u8; 16] {
+        let mut out = [0u8; 16];
+        if self.odd_c_rom.is_empty() || self.even_c_rom.is_empty() {
+            return out;
+        }
+        let base = tile as usize * 64;
+        // The four 16-byte blocks of a tile's 64 bytes in each C ROM: top-right, bottom-right, top-left, bottom-left
+        // (`quad` maps a block to its place: bit 0 = right, bit 1 = bottom).
+        for qi in 0..4usize {
+            let q = self.quad[qi] as usize;
+            let (xb, yb) = ((q & 1) * 8, (q >> 1) * 8);
+            if line < yb || line >= yb + 8 {
                 continue;
             }
-            let x = scb4 as i16 as i32; // real hardware treats X as signed, sprites can sit partly off-screen
-            let y_top = (496 - y_raw).rem_euclid(512);
-
-            // Assemble the sprite's full, un-shrunk 16-wide pixel grid
-            // (RGBA, already palette-resolved; alpha 0 = transparent),
-            // tiles stacked top to bottom with flip applied.
-            let source_height = tile_count * 16;
-            let mut full = vec![[0u8; 4]; 16 * source_height];
-            for tile_row in 0..tile_count as u16 {
-                let scb1_base = sprite.wrapping_mul(64).wrapping_add(tile_row * 2);
-                let even = self.lspc.peek(scb1_base);
-                let odd = self.lspc.peek(scb1_base.wrapping_add(1));
-                let mut tile_number = (((odd >> 8) & 0xF) as u32) << 16 | even as u32;
-                let palette = ((odd >> 12) & 0xF) as u32;
-                let h_flip = (odd >> 4) & 1 != 0;
-                let v_flip = (odd >> 5) & 1 != 0;
-                // Auto-animation, per
-                // <https://wiki.neogeodev.org/index.php?title=Auto_animation>:
-                // bit 7 (8-frame) replaces the tile number's low 3 bits
-                // with the real animation counter; bit 6 (4-frame, only
-                // when bit 7 is clear -- 8-frame has priority) replaces
-                // just the low 2 bits. Real hardware *replaces* these
-                // bits, not adds to them.
-                let anim = self.lspc.anim_counter as u32;
-                if (odd >> 7) & 1 != 0 {
-                    tile_number = (tile_number & !0x7) | (anim & 0x7);
-                } else if (odd >> 6) & 1 != 0 {
-                    tile_number = (tile_number & !0x3) | (anim & 0x3);
-                }
-                let pixels = decode_sprite_tile(&self.odd_c_rom, &self.even_c_rom, tile_number);
-                let column_position = if v_flip { tile_count as u16 - 1 - tile_row } else { tile_row } as usize;
-                for (ty, row) in pixels.iter().enumerate() {
-                    let out_ty = if v_flip { 15 - ty } else { ty };
-                    let dest_row = column_position * 16 + out_ty;
-                    for (tx, &color_index) in row.iter().enumerate() {
-                        if color_index == 0 {
-                            continue;
-                        }
-                        let out_tx = if h_flip { 15 - tx } else { tx };
-                        let palette_word_index = (palette * 16 + color_index as u32) as usize % self.palette_ram.len();
-                        let (r, g, b) = decode_palette_color(self.palette_ram[palette_word_index]);
-                        full[dest_row * 16 + out_tx] = [r, g, b, 255];
-                    }
-                }
+            let at = base + qi * 16 + (line - yb) * 2;
+            let p0 = self.odd_c_rom[at % self.odd_c_rom.len()];
+            let p1 = self.odd_c_rom[(at + 1) % self.odd_c_rom.len()];
+            let p2 = self.even_c_rom[at % self.even_c_rom.len()];
+            let p3 = self.even_c_rom[(at + 1) % self.even_c_rom.len()];
+            for x in 0..8 {
+                let bit = x;
+                out[xb + x] = (((p3 >> bit) & 1) << 3) | (((p2 >> bit) & 1) << 2) | (((p1 >> bit) & 1) << 1) | ((p0 >> bit) & 1);
             }
+        }
+        out
+    }
 
-            // Shrink-sample the assembled grid down to its real
-            // on-screen size.
-            let h_shrink = ((scb2 >> 8) & 0xF) as usize;
-            let final_width = h_shrink + 1; // 1..16, $F -> 16 (full size)
-            let v_shrink = (scb2 & 0xFF) as usize;
-            let final_height = ((source_height * (v_shrink + 1)) / 256).max(1);
+    /// The source line of a sprite shown `dl` lines below its top, at vertical shrink `zy` ($FF = full size).
+    /// With the system's `000-lo.lo` the real table is used (first 256 lines); without it the lines are spread
+    /// evenly, which is the same at full size and close at the others.
+    fn sprite_source_line(&self, zy: usize, dl: usize) -> usize {
+        if zy == 0xFF {
+            return dl;
+        }
+        if self.lo_rom.len() >= 0x10000 && dl < 256 {
+            return self.lo_rom[(zy << 8) | dl] as usize;
+        }
+        dl * 256 / (zy + 1)
+    }
 
-            for out_y in 0..final_height {
-                let src_y = (out_y * source_height / final_height).min(source_height - 1);
-                for out_x in 0..final_width {
-                    let src_x = (out_x * 16 / final_width).min(15);
-                    let [r, g, b, a] = full[src_y * 16 + src_x];
-                    if a == 0 {
+    /// Composites every sprite onto a `width` x `height` RGBA frame whose row 0 is raster line 16 (the first
+    /// visible line), per <https://wiki.neogeodev.org/index.php?title=Sprites>:
+    ///
+    /// * SCB1 ($0000-$6FFF, 64 words per sprite, two per tile): the even word is the tile number's low 16 bits;
+    ///   the odd word holds the palette (bits 15-8), tile bits 19-16 (bits 7-4), the 3-bit (bit 3) and 2-bit
+    ///   (bit 2) auto-animation, vertical (bit 1) and horizontal (bit 0) flip, per tile.
+    /// * SCB2 ($8000): horizontal shrink (bits 11-8, width = value + 1) and vertical shrink (bits 7-0, $FF full).
+    /// * SCB3 ($8200): Y (bits 15-7, the sprite's top is raster line 512 - Y), sticky (bit 6) and height in tiles
+    ///   (bits 5-0, at most 32; 0 = not shown).
+    /// * SCB4 ($8400): X (bits 15-7, 9 bits, wraps).
+    ///
+    /// A sticky sprite takes its Y and height from the sprite before it and its X from the end of that one, so a
+    /// chain of 16-pixel columns is one big object. Sprites are drawn in order, the highest number on top.
+    /// Approximated: the horizontal shrink drops columns evenly (the hardware has a fixed table), and without
+    /// `000-lo.lo` the vertical shrink is linear; the 96-sprites-per-line limit is not modelled.
+    pub fn render_sprites_onto(&self, rgba: &mut [u8], width: usize, height: usize) {
+        self.draw_sprites(rgba, width, height, &self.palette_table());
+    }
+
+    fn draw_sprites(&self, rgba: &mut [u8], width: usize, height: usize, pal: &[[u8; 3]]) {
+        let (mut x, mut top, mut tiles, mut prev_w) = (0i32, 0usize, 0usize, 16i32);
+        let anim = self.lspc.anim_counter as u32;
+        for n in 0..381u16 {
+            let scb2 = self.lspc.peek(0x8000 + n);
+            let scb3 = self.lspc.peek(0x8200 + n);
+            let scb4 = self.lspc.peek(0x8400 + n);
+            if scb3 & 0x40 != 0 {
+                x = (x + prev_w) & 0x1FF;
+            } else {
+                top = (0x200 - (scb3 as usize >> 7)) & 0x1FF;
+                tiles = ((scb3 & 0x3F) as usize).min(32);
+                x = (scb4 >> 7) as i32;
+            }
+            let w = ((scb2 >> 8) & 0xF) as i32 + 1;
+            prev_w = w;
+            if tiles == 0 {
+                continue;
+            }
+            let zy = (scb2 & 0xFF) as usize;
+            for sy in 0..height {
+                let dl = (sy + 16 + 512 - top) & 0x1FF;
+                let src = self.sprite_source_line(zy, dl);
+                if src >= tiles * 16 {
+                    continue;
+                }
+                let base = n.wrapping_mul(64).wrapping_add(((src >> 4) * 2) as u16);
+                let even = self.lspc.peek(base);
+                let odd = self.lspc.peek(base.wrapping_add(1));
+                let mut tile = ((odd as u32 >> 4) & 0xF) << 16 | even as u32;
+                if odd & 0x8 != 0 {
+                    tile = (tile & !0x7) | (anim & 0x7);
+                } else if odd & 0x4 != 0 {
+                    tile = (tile & !0x3) | (anim & 0x3);
+                }
+                let line = if odd & 0x2 != 0 { 15 - (src & 15) } else { src & 15 };
+                let row = self.sprite_tile_line(tile, line);
+                let palette = (odd >> 8) as usize;
+                for ox in 0..w {
+                    let col = ((x + ox) & 0x1FF) as usize;
+                    if col >= width {
                         continue;
                     }
-                    let px = x + out_x as i32;
-                    let py = y_top + out_y as i32;
-                    if px < 0 || py < 0 || px as usize >= width || py as usize >= height {
+                    let mut sx = (ox * 16 / w) as usize;
+                    if odd & 0x1 != 0 {
+                        sx = 15 - sx;
+                    }
+                    let c = row[sx];
+                    if c == 0 {
                         continue;
                     }
-                    let out = (py as usize * width + px as usize) * 4;
+                    let out = (sy * width + col) * 4;
+                    let [r, g, b] = pal[palette * 16 + c as usize];
                     rgba[out] = r;
                     rgba[out + 1] = g;
                     rgba[out + 2] = b;
@@ -722,14 +731,18 @@ impl NeoGeoBus {
         }
     }
 
-    /// A full frame: sprites first, the fix/text layer composited on
-    /// top (matching real hardware's own priority -- HUD/text sits
-    /// above gameplay sprites), sharing one framebuffer.
+    /// A full 320x224 frame: the backdrop colour (the last colour of the palette), the sprites, then the fix layer
+    /// on top. Every pixel is opaque.
     pub fn render_frame(&self) -> (usize, usize, Vec<u8>) {
-        let (width, height, mut rgba) = self.render_fix_layer_blank();
-        self.render_sprites_onto(&mut rgba, width, height);
-        self.render_fix_layer_onto(&mut rgba, width, height);
-        (width, height, rgba)
+        let pal = self.palette_table();
+        let [br, bg, bb] = pal[0xFFF];
+        let mut rgba = vec![0u8; SCREEN_W * SCREEN_H * 4];
+        for px in rgba.chunks_exact_mut(4) {
+            px.copy_from_slice(&[br, bg, bb, 255]);
+        }
+        self.draw_sprites(&mut rgba, SCREEN_W, SCREEN_H, &pal);
+        self.draw_fix(&mut rgba, SCREEN_W, SCREEN_H, &pal);
+        (SCREEN_W, SCREEN_H, rgba)
     }
 
     /// Debug-only: (nonzero VRAM words, nonzero palette words), for
@@ -805,7 +818,7 @@ impl NeoGeoBus {
     /// (256 palettes x 16 colors), unlike VRAM's indirect
     /// address/data-register protocol.
     fn palette_index(&self, address: u32) -> usize {
-        ((address & 0x1FFF) / 2) as usize % self.palette_ram.len()
+        self.pal_bank * 0x1000 + ((address & 0x1FFF) / 2) as usize
     }
 }
 
@@ -839,7 +852,7 @@ impl AddressBus for NeoGeoBus {
             // cartridge code down input-handling paths it shouldn't
             // take.
             // REG_STATUS_A: coins and service idle (1), bit 6 the calendar's time pulse, bit 7 its data (idle 1).
-            0x320001 => (0x3F & !self.dbg_clear[0]) | ((self.rtc.tp(self.total_cycles) as u8) << 6) | ((self.rtc.data_out() as u8) << 7),
+            0x320001 => (0x3F & !self.dbg_clear[0] & !(self.coin as u8)) | ((self.rtc.tp(self.total_cycles) as u8) << 6) | ((self.rtc.data_out() as u8) << 7),
             0x340000 => 0xFF,
             _ => 0,
         }
@@ -893,6 +906,11 @@ impl AddressBus for NeoGeoBus {
             // REG_SWPBIOS / REG_SWPROM: which vector table the 68000 sees (the BIOS's at power-on).
             0x3A0003 => self.vectors_bios = true,
             0x3A0013 => self.vectors_bios = false,
+            // REG_BRDFIX / REG_CRTFIX: which fix ROM draws the text layer; REG_PALBANK1 / REG_PALBANK0.
+            0x3A000B => self.fix_cart = false,
+            0x3A001B => self.fix_cart = true,
+            0x3A000F => self.pal_bank = 1,
+            0x3A001F => self.pal_bank = 0,
             // REG_SRAMLOCK / REG_SRAMUNLOCK
             0x3A000D => self.backup_unlocked = false,
             0x3A001D => self.backup_unlocked = true,
@@ -987,6 +1005,10 @@ const HEADER_ENTRY_TRAMPOLINE: u32 = 0x0122;
 /// 68000 cycles in one video frame (12 MHz / 59.1856 Hz).
 const FRAME_68K_CYCLES: i32 = 202_753;
 
+/// The visible picture: 320 x 224 (raster lines 16 to 239).
+pub const SCREEN_W: usize = 320;
+pub const SCREEN_H: usize = 224;
+
 /// The calendar chip (uPD4990A), as far as the BIOS's start-up test and a game's clock reads use it. `REG_RTCCTRL`
 /// ($380051) bit 0 is data in, bit 1 the clock, bit 2 the strobe; the chip answers on `REG_STATUS_A` ($320001):
 /// bit 6 the time pulse, bit 7 data out. A 4-bit command is clocked in (strobe low) and executed on the strobe's
@@ -1070,7 +1092,7 @@ impl Rtc {
     }
 }
 
-const NG_STATE_MAGIC: &str = "portamax-neogeo-state-1";
+const NG_STATE_MAGIC: &str = "portamax-neogeo-state-2";
 
 #[derive(serde::Serialize)]
 struct NgState<'a> {
@@ -1087,6 +1109,7 @@ struct NgState<'a> {
     z80: Vec<u8>,
     ym: Vec<u8>,
     backup: Vec<u8>,
+    video: [u8; 2],
 }
 
 #[derive(serde::Deserialize)]
@@ -1104,6 +1127,7 @@ struct NgStateOwned {
     z80: Vec<u8>,
     ym: Vec<u8>,
     backup: Vec<u8>,
+    video: [u8; 2],
 }
 
 /// The Z80 core keeps its registers in private plain-integer fields, with no accessors: its state is copied as
@@ -1129,6 +1153,15 @@ pub struct NeoGeoMachine {
     pub bus: NeoGeoBus,
     pub sound_cpu: Z80,
     pub sound_bus: SoundBus,
+    /// The YM2610's output since the last `take_audio`, interleaved stereo at its native rate.
+    audio: Vec<f32>,
+    /// Z80 clocks since the last YM2610 sample (one sample per 72 at 4 MHz / 55.5 kHz) and 68000 clocks not yet
+    /// turned into Z80 ones (3 to 1).
+    ym_clocks: i32,
+    z80_thirds: i32,
+    /// Frames run (the boot is over once the BIOS hands over to the cartridge).
+    pub frames: u64,
+    booted: bool,
 }
 
 impl NeoGeoMachine {
@@ -1160,7 +1193,7 @@ impl NeoGeoMachine {
         let sound_cpu = Z80::new();
         let sound_bus = SoundBus::new(m1_rom, v_rom, sound_latch);
 
-        Self { cpu, bus, sound_cpu, sound_bus }
+        Self { cpu, bus, sound_cpu, sound_bus, audio: Vec::new(), ym_clocks: 0, z80_thirds: 0, frames: 0, booted: false }
     }
 
     /// Steps the main CPU once. Returns `false` on a halt/fault
@@ -1215,6 +1248,7 @@ impl NeoGeoMachine {
             z80,
             ym: self.sound_bus.ym2610.chip.borrow_mut().pin_mut().save_state(),
             backup: self.bus.backup_ram.clone(),
+            video: [self.bus.pal_bank as u8, self.bus.fix_cart as u8],
         };
         let mut out = Vec::new();
         ciborium::into_writer(&st, &mut out).expect("a state is always serialisable");
@@ -1247,6 +1281,9 @@ impl NeoGeoMachine {
         self.bus.lspc.anim_counter = st.lspc[4] as u8;
         self.bus.bank = st.bank as usize;
         self.bus.backup_ram = st.backup;
+        self.bus.pal_bank = (st.video[0] & 1) as usize;
+        self.bus.fix_cart = st.video[1] != 0;
+        self.audio.clear();
         self.sound_bus.sound_latch.command.set(st.latch[0]);
         self.sound_bus.sound_latch.reply.set(st.latch[1]);
         self.sound_bus.sound_latch.nmi_pending.set(st.latch[2] != 0);
@@ -1264,7 +1301,6 @@ impl NeoGeoMachine {
     pub fn run_frame(&mut self) -> bool {
         self.vblank();
         let mut cycles = 0i32;
-        let mut z80_owed = 0i32;
         while cycles < FRAME_68K_CYCLES {
             let used = match self.cpu.step(&mut self.bus) {
                 StepResult::Ok { cycles: c } => c.max(1),
@@ -1273,15 +1309,51 @@ impl NeoGeoMachine {
             cycles += used;
             self.bus.frame_cycles = cycles as u32;
             self.bus.total_cycles += used as u64;
-            z80_owed += used / 3;
+            if !self.booted && (0x200..0x100000).contains(&self.cpu.pc) {
+                self.booted = true;
+            }
+            self.z80_thirds += used;
+            let mut z80_owed = self.z80_thirds / 3;
+            self.z80_thirds %= 3;
             while z80_owed > 0 {
                 if self.sound_bus.sound_latch.nmi_pending.replace(false) {
                     self.sound_cpu.pulse_nmi();
                 }
-                z80_owed -= (self.sound_cpu.step(&mut self.sound_bus) as i32).max(1);
+                if self.sound_bus.ym2610.irq() {
+                    self.sound_cpu.assert_irq(0xFF);
+                } else {
+                    self.sound_cpu.clr_irq();
+                }
+                let z = (self.sound_cpu.step(&mut self.sound_bus) as i32).max(1);
+                z80_owed -= z;
+                self.ym_clocks += z;
+                while self.ym_clocks >= 72 {
+                    self.ym_clocks -= 72;
+                    let (l, r) = self.sound_bus.ym2610.generate_one();
+                    self.audio.push(l);
+                    self.audio.push(r);
+                }
             }
         }
+        self.frames += 1;
         true
+    }
+
+    /// True once the BIOS has handed over to the cartridge's own code (the start-up takes about 4.5 seconds).
+    pub fn booted(&self) -> bool {
+        self.booted
+    }
+
+    /// The sound made since the last call: interleaved stereo at `audio_sample_rate()`.
+    pub fn take_audio(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.audio)
+    }
+
+    /// The system's own fix ROM (`sfix.sfix`) and sprite shrink table (`000-lo.lo`), when the user has them; both
+    /// optional (see `render_sprites_onto` and `draw_fix` for what is left out without them).
+    pub fn set_system_roms(&mut self, sfix: Vec<u8>, lo: Vec<u8>) {
+        self.bus.sfix_rom = sfix;
+        self.bus.lo_rom = lo;
     }
 
     /// Steps the sound CPU once. Timing synchronization between the
@@ -1402,6 +1474,16 @@ impl SoundBus {
 /// the related YM2608 chip the same way).
 struct Ym2610 {
     chip: std::cell::RefCell<ymfm_sys::ChipPtr>,
+    timers: Rc<std::cell::RefCell<YmTimers>>,
+}
+
+/// The two YM2610 timers (A and B) and its interrupt line, kept on the host side the way `ymfm` expects: it asks for
+/// a timer to fire after so many chip clocks (`set_timer`), is told the time passing with every sample
+/// (`advance_clock`) and reports the line to the Z80 (`update_irq`). The sound driver's tempo runs on these.
+struct YmTimers {
+    /// Chip clocks left on each timer; negative = stopped.
+    left: [i64; 2],
+    irq: bool,
 }
 
 impl Ym2610 {
@@ -1411,6 +1493,7 @@ impl Ym2610 {
 
     fn new(v_rom: Vec<u8>) -> Self {
         let v_rom = std::rc::Rc::new(v_rom);
+        let timers = Rc::new(std::cell::RefCell::new(YmTimers { left: [-1, -1], irq: false }));
         let handler = ymfm_sys::InterfaceHandler {
             read_data: Some(Box::new(move |access, base, length| {
                 use ymfm_sys::ffi::AccessClass;
@@ -1419,10 +1502,39 @@ impl Ym2610 {
                 }
                 (0..length).map(|i| v_rom.get((base + i) as usize).copied().unwrap_or(0)).collect()
             })),
+            ymfm_set_timer: Some(Box::new({
+                let t = Rc::clone(&timers);
+                move |tnum, clocks| {
+                    if let Some(slot) = t.borrow_mut().left.get_mut(tnum as usize) {
+                        *slot = if clocks < 0 { -1 } else { clocks as i64 };
+                    }
+                }
+            })),
+            advance_clock: Some(Box::new({
+                let t = Rc::clone(&timers);
+                move |clocks| {
+                    let mut t = t.borrow_mut();
+                    let mut expired = 0u8;
+                    for (i, slot) in t.left.iter_mut().enumerate() {
+                        if *slot >= 0 {
+                            *slot -= clocks;
+                            if *slot <= 0 {
+                                *slot = -1;
+                                expired |= 1 << i;
+                            }
+                        }
+                    }
+                    expired
+                }
+            })),
+            ymfm_update_irq: Some(Box::new({
+                let t = Rc::clone(&timers);
+                move |asserted| t.borrow_mut().irq = asserted
+            })),
             ..Default::default()
         };
         let chip = ymfm_sys::ffi::create_chip_with_callbacks(ymfm_sys::ffi::ChipType::Ym2610, Self::CLOCK_HZ, Box::new(ymfm_sys::InterfaceCallbacks::new(handler)));
-        Self { chip: std::cell::RefCell::new(chip) }
+        Self { chip: std::cell::RefCell::new(chip), timers }
     }
 
     fn register_offset(z80_port: u16) -> u32 {
@@ -1449,6 +1561,21 @@ impl Ym2610 {
     /// Real samples are scaled from ymfm's i32 range by the same
     /// `/32768.0` convention this module's other cores already use for
     /// their own 16-bit-range audio.
+    /// One native sample (the chip also advances its timers by it), as a clamped stereo pair.
+    fn generate_one(&self) -> (f32, f32) {
+        let mut chip = self.chip.borrow_mut();
+        let mut native = [0i32; 3];
+        let channels = chip.channels().clamp(1, 3) as usize;
+        chip.pin_mut().generate(&mut native[..channels]);
+        let l = native[0] + native[2 % channels];
+        let r = native[1 % channels] + native[2 % channels];
+        ((l as f32 / 32768.0).clamp(-1.0, 1.0), (r as f32 / 32768.0).clamp(-1.0, 1.0))
+    }
+
+    fn irq(&self) -> bool {
+        self.timers.borrow().irq
+    }
+
     fn generate_seconds(&self, seconds: f32) -> (Vec<f32>, Vec<f32>) {
         let mut chip = self.chip.borrow_mut();
         let native_rate = chip.sample_rate().max(1) as f32;
@@ -1640,7 +1767,7 @@ fn decode_sprite_tile(odd_rom: &[u8], even_rom: &[u8], tile_number: u32) -> [[u8
             let plane2 = even_rom[(quadrant_base + row * 2) % even_rom.len()];
             let plane3 = even_rom[(quadrant_base + row * 2 + 1) % even_rom.len()];
             for x in 0..8usize {
-                let bit = 7 - x;
+                let bit = x; // least significant bit first: the leftmost pixel of a row is bit 0
                 let color_index = (((plane3 >> bit) & 1) << 3) | (((plane2 >> bit) & 1) << 2) | (((plane1 >> bit) & 1) << 1) | ((plane0 >> bit) & 1);
                 pixels[y_base + row][x_base + x] = color_index;
             }
@@ -2118,6 +2245,87 @@ mod tests {
         }
     }
 
+    /// Headless run of the owner's own cartridge + BIOS (opt-in, `PORTAMAX_USER_ROMS=1`; nothing is stored):
+    /// N frames, a hash of every 30th framebuffer, the YM2610 peak, the time per frame, optional PNG stills
+    /// (`PORTAMAX_NEOGEO_STILLS=<dir>`). `PORTAMAX_NEOGEO_FRAMES` (default 900), `PORTAMAX_NEOGEO_COINS=a,b`
+    /// presses Coin for 5 frames at frame a and b, `PORTAMAX_NEOGEO_STARTS` the same for Start.
+    #[test]
+    fn headless_real_cartridge_run() {
+        if !user_roms_enabled() || std::env::var_os("PORTAMAX_NEOGEO_RUN").is_none() {
+            return;
+        }
+        let bios = load_real_bios();
+        let (p1, p2, m1, s1, c_roms, v_rom) = crate::apps::retro::load_neogeo_cartridge(Path::new(ROM_DIR));
+        if bios.is_empty() || p1.is_empty() {
+            eprintln!("skipping: no BIOS or cartridge");
+            return;
+        }
+        let prot = crate::apps::retro::detect_neogeo_protection("metalslug3", p2.len());
+        let mut m = NeoGeoMachine::new(p1, p2, m1, s1, c_roms, v_rom, prot, bios);
+        let frames: usize = std::env::var("PORTAMAX_NEOGEO_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(900);
+        let list = |n: &str| -> Vec<usize> { std::env::var(n).unwrap_or_default().split(',').filter_map(|v| v.trim().parse().ok()).collect() };
+        let coins = list("PORTAMAX_NEOGEO_COINS");
+        let starts = list("PORTAMAX_NEOGEO_STARTS");
+        let stills = std::env::var_os("PORTAMAX_NEOGEO_STILLS").map(std::path::PathBuf::from);
+        let every: usize = std::env::var("PORTAMAX_NEOGEO_EVERY").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
+        let mut peak = 0f32;
+        let mut nonzero = 0usize;
+        let mut hashes = std::collections::BTreeSet::new();
+        let t0 = std::time::Instant::now();
+        let mut emu = std::time::Duration::ZERO;
+        for f in 0..frames {
+            let press = |v: &Vec<usize>| v.iter().any(|&a| (a..a + 5).contains(&f));
+            m.bus.set_p1_input([false; 8], press(&starts), press(&coins));
+            let t = std::time::Instant::now();
+            assert!(m.run_frame(), "68000 faulted in frame {f} at pc {:06X}", m.cpu.pc);
+            let samples = m.take_audio();
+            emu += t.elapsed();
+            for s in samples.iter() {
+                peak = peak.max(s.abs());
+                if s.abs() > 1e-5 {
+                    nonzero += 1;
+                }
+            }
+            if f % every == 0 || f + 1 == frames {
+                let (w, h, rgba) = m.bus.render_frame();
+                let mut hsh = 0xcbf29ce484222325u64;
+                for b in &rgba {
+                    hsh = (hsh ^ *b as u64).wrapping_mul(0x100000001b3);
+                }
+                hashes.insert(hsh);
+                let (nv, np) = m.bus.debug_nonzero_counts();
+                eprintln!("frame {f}: pc {:06X} hash {hsh:016X} vram {nv} pal {np} peak {peak:.3}", m.cpu.pc);
+                if let Some(dir) = &stills {
+                    let _ = std::fs::create_dir_all(dir);
+                    if let Ok(file) = std::fs::File::create(dir.join(format!("f{f:05}.png"))) {
+                        let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w as u32, h as u32);
+                        enc.set_color(png::ColorType::Rgba);
+                        enc.set_depth(png::BitDepth::Eight);
+                        if let Ok(mut wr) = enc.write_header() {
+                            let _ = wr.write_image_data(&rgba);
+                        }
+                    }
+                }
+            }
+        }
+        // A save state of the running game: run on, load it back, run on again: the same pictures.
+        let state = m.save_state();
+        let mut after = Vec::new();
+        for _ in 0..40 {
+            assert!(m.run_frame());
+            after.push(m.bus.render_frame().2);
+            m.take_audio();
+        }
+        m.load_state(&state).expect("the state loads");
+        for (i, want) in after.iter().enumerate() {
+            assert!(m.run_frame());
+            assert!(&m.bus.render_frame().2 == want, "frame {i} after loading the state differs");
+            m.take_audio();
+        }
+        eprintln!("STATE round trip ok ({} bytes)", state.len());
+        eprintln!("SUMMARY frames {frames} distinct-hashes {} audio-peak {peak:.4} nonzero-samples {nonzero} emu {:.2} ms/frame (budget 16.9) wall {:.1}s", hashes.len(), emu.as_secs_f64() * 1000.0 / frames as f64, t0.elapsed().as_secs_f64());
+    }
+
     /// A counting loop written for this test (not a game): D0 += 1, stored at $100000, forever.
     fn counting_machine() -> NeoGeoMachine {
         let mut rom = vec![0u8; 0x400];
@@ -2344,145 +2552,6 @@ mod tests {
         assert_eq!(machine.bus.read_byte(0x200000), 0xBB, "writing 1 must switch to bank 1");
     }
 
-    /// A sprite whose SCB1 tile/palette entry, SCB3 Y/height, and SCB4
-    /// X are all set explicitly must composite onto the framebuffer at
-    /// exactly the position and color those registers specify --
-    /// proving the full pipeline (VRAM sprite tables -> tile decode ->
-    /// palette lookup -> positioned blit) connects correctly end to
-    /// end, the sprite equivalent of the fix-layer test above.
-    #[test]
-    fn a_synthetic_sprite_composites_at_the_right_position_and_color() {
-        // A solid-fill tile (odd ROM all-0xFF, even all-0x00) decodes
-        // to color index 3 everywhere -- see
-        // `a_solid_fill_sprite_tile_decodes_to_a_uniform_block`.
-        let odd_c_rom = vec![0xFFu8; 64];
-        let even_c_rom = vec![0x00u8; 64];
-        let mut machine = NeoGeoMachine::new(vec![0u8; 0x200], Vec::new(), Vec::new(), Vec::new(), vec![odd_c_rom, even_c_rom], Vec::new(), Protection::None, Vec::new());
-
-        // SCB1 sprite 0: tile 0, palette 5.
-        machine.bus.write_word(0x3C0000, 0x0000); // REG_VRAMADDR: SCB1 even word (tile LSBs)
-        machine.bus.write_word(0x3C0002, 0x0000); // tile number 0
-        machine.bus.write_word(0x3C0000, 0x0001); // SCB1 odd word (attributes)
-        machine.bus.write_word(0x3C0002, 5u16 << 12); // palette 5, tile MSBs 0
-
-        // SCB2 sprite 0: full size, no shrink (see `render_sprites_onto`'s
-        // own doc comment -- the default $0000 means the smallest
-        // possible size, not full size, so tests must set this explicitly).
-        machine.bus.write_word(0x3C0000, 0x8000);
-        machine.bus.write_word(0x3C0002, 0x0FFF);
-
-        // SCB3 sprite 0: Y raw = 0 (-> y_top = 496, per the documented
-        // formula), height = 1 tile.
-        machine.bus.write_word(0x3C0000, 0x8200);
-        machine.bus.write_word(0x3C0002, 1);
-
-        // SCB4 sprite 0: X = 50.
-        machine.bus.write_word(0x3C0000, 0x8400);
-        machine.bus.write_word(0x3C0002, 50);
-
-        // Palette 5, color index 3 = pure blue.
-        machine.bus.write_word(0x400000 + (5 * 16 + 3) * 2, 0b1_0_0_1_0000_0000_1111);
-
-        const CANVAS: usize = 512;
-        let mut rgba = vec![0u8; CANVAS * CANVAS * 4];
-        machine.bus.render_sprites_onto(&mut rgba, CANVAS, CANVAS);
-
-        let px = 50 + 4; // inside the 16px-wide tile at x=50
-        let py = 496 + 4; // inside the tile at y_top=496
-        let offset = (py * CANVAS + px) * 4;
-        // The dark bit is shared across all 3 channels (see
-        // `decode_palette_color`'s own doc comment/tests), so setting
-        // it for a fully-saturated blue also nudges red/green up from
-        // 0 slightly -- real hardware behavior, not a bug, hence the
-        // small tolerance on red/green rather than requiring exactly 0.
-        assert!(rgba[offset] < 10 && rgba[offset + 1] < 10, "red/green should be near zero, got ({}, {})", rgba[offset], rgba[offset + 1]);
-        assert_eq!((rgba[offset + 2], rgba[offset + 3]), (255, 255), "the sprite's pixel should be fully-saturated blue and opaque at its real computed position");
-
-        // A position well outside the sprite's 16x16 footprint must
-        // stay untouched.
-        let untouched_offset = (10 * CANVAS + 10) * 4;
-        assert_eq!(rgba[untouched_offset + 3], 0, "a position outside every sprite's footprint must remain transparent");
-    }
-
-    /// A tile colored only in its physical top-left 8x8 quadrant, with
-    /// both horizontal and vertical flip set, must show that color in
-    /// the *bottom-right* quadrant instead -- proving both flip bits
-    /// actually mirror pixel position, not just get read and ignored.
-    #[test]
-    fn sprite_flip_bits_mirror_the_colored_quadrant() {
-        // Color only the physical top-left 8x8 quadrant (ROM quadrant
-        // index 2 in `decode_sprite_tile`'s own ordering -- see its
-        // doc comment): bytes 32..48 of the odd ROM.
-        let mut odd_c_rom = vec![0u8; 64];
-        odd_c_rom[32..48].fill(0xFF);
-        let even_c_rom = vec![0u8; 64];
-        let mut machine = NeoGeoMachine::new(vec![0u8; 0x200], Vec::new(), Vec::new(), Vec::new(), vec![odd_c_rom, even_c_rom], Vec::new(), Protection::None, Vec::new());
-
-        machine.bus.write_word(0x3C0000, 0x0000);
-        machine.bus.write_word(0x3C0002, 0x0000); // tile 0
-        machine.bus.write_word(0x3C0000, 0x0001);
-        machine.bus.write_word(0x3C0002, (5u16 << 12) | (1 << 5) | (1 << 4)); // palette 5, v_flip + h_flip
-
-        machine.bus.write_word(0x3C0000, 0x8000); // SCB2: full size, no shrink
-        machine.bus.write_word(0x3C0002, 0x0FFF);
-
-        machine.bus.write_word(0x3C0000, 0x8200);
-        machine.bus.write_word(0x3C0002, 1); // height 1 tile, y_raw 0 -> y_top 496
-        machine.bus.write_word(0x3C0000, 0x8400);
-        machine.bus.write_word(0x3C0002, 50); // x = 50
-
-        machine.bus.write_word(0x400000 + (5 * 16 + 3) * 2, 0b1_0_0_1_0000_0000_1111); // palette 5/color 3 = blue
-
-        const CANVAS: usize = 512;
-        let mut rgba = vec![0u8; CANVAS * CANVAS * 4];
-        machine.bus.render_sprites_onto(&mut rgba, CANVAS, CANVAS);
-
-        let top_left = ((496 + 2) * CANVAS + (50 + 2)) * 4;
-        let bottom_right = ((496 + 12) * CANVAS + (50 + 12)) * 4;
-        assert_eq!(rgba[top_left + 3], 0, "with both flips set, the top-left quadrant (where the color lives unflipped) must now be transparent");
-        assert_eq!(rgba[bottom_right + 3], 255, "with both flips set, the color must have moved to the bottom-right quadrant");
-    }
-
-    /// SCB2's horizontal shrink field must actually shrink the
-    /// sprite's on-screen width to exactly the documented formula
-    /// (stored nibble + 1 pixels), per
-    /// <https://wiki.neogeodev.org/index.php?title=Sprite_shrinking>
-    /// -- a solid-fill tile shrunk to nibble value 3 (width 4) must
-    /// paint columns 0-3 of its footprint and leave column 4 onward
-    /// untouched, not still span the full 16 columns.
-    #[test]
-    fn scb2_horizontal_shrink_narrows_the_sprite_to_the_documented_width() {
-        let odd_c_rom = vec![0xFFu8; 64];
-        let even_c_rom = vec![0x00u8; 64];
-        let mut machine = NeoGeoMachine::new(vec![0u8; 0x200], Vec::new(), Vec::new(), Vec::new(), vec![odd_c_rom, even_c_rom], Vec::new(), Protection::None, Vec::new());
-
-        machine.bus.write_word(0x3C0000, 0x0000);
-        machine.bus.write_word(0x3C0002, 0x0000); // tile 0
-        machine.bus.write_word(0x3C0000, 0x0001);
-        machine.bus.write_word(0x3C0002, 5u16 << 12); // palette 5
-
-        // SCB2: horizontal shrink nibble = 3 (width 4px), vertical
-        // shrink = $FF (full height).
-        machine.bus.write_word(0x3C0000, 0x8000);
-        machine.bus.write_word(0x3C0002, (3u16 << 8) | 0xFF);
-
-        machine.bus.write_word(0x3C0000, 0x8200);
-        machine.bus.write_word(0x3C0002, 1); // height 1 tile
-        machine.bus.write_word(0x3C0000, 0x8400);
-        machine.bus.write_word(0x3C0002, 100); // x = 100
-
-        machine.bus.write_word(0x400000 + (5 * 16 + 3) * 2, 0b1_0_0_1_0000_0000_1111); // blue
-
-        const CANVAS: usize = 512;
-        let mut rgba = vec![0u8; CANVAS * CANVAS * 4];
-        machine.bus.render_sprites_onto(&mut rgba, CANVAS, CANVAS);
-
-        let inside = ((496 + 2) * CANVAS + (100 + 2)) * 4;
-        let just_past_shrunk_width = ((496 + 2) * CANVAS + (100 + 5)) * 4;
-        assert_eq!(rgba[inside + 3], 255, "within the shrunk 4px width, the sprite should still paint");
-        assert_eq!(rgba[just_past_shrunk_width + 3], 0, "past the documented shrunk width (nibble 3 -> 4px), nothing should be painted");
-    }
-
     /// The auto-animation timer must tick every `n+1` frames (per
     /// <https://wiki.neogeodev.org/index.php?title=Auto_animation>'s
     /// own documented formula) and advance a real 3-bit counter that
@@ -2510,62 +2579,218 @@ mod tests {
         assert_eq!(lspc.anim_counter, 0, "the 3-bit counter must wrap back to 0 after 8 real ticks (1 + 7 more)");
     }
 
-    /// A sprite with the 8-frame auto-anim bit (SCB1 odd bit 7) set
-    /// must actually render whichever tile the real animation counter
-    /// currently selects (base tile number with its low 3 bits
-    /// *replaced*, not added to), not always the sprite's own base
-    /// tile -- proving the counter genuinely reaches sprite rendering,
-    /// not just existing as inert state.
+    /// A machine whose cartridge has two sprite tiles in its C ROMs: tile 0 is colour 3 everywhere, tile 1 is
+    /// colour 12 everywhere (odd ROM = bitplanes 0-1, even ROM = bitplanes 2-3), and a fix ROM whose tile 0 is
+    /// clear and tile 1 colour 1 everywhere. No BIOS, so the cartridge's fix ROM draws the fix layer.
+    fn video_machine() -> NeoGeoMachine {
+        let mut odd = vec![0u8; 64 * 8];
+        let mut even = vec![0u8; 64 * 8];
+        odd[0..64].fill(0xFF);
+        even[64..128].fill(0xFF);
+        let mut s1 = vec![0u8; 32];
+        s1.extend([0x11u8; 32]);
+        NeoGeoMachine::new(vec![0u8; 0x200], Vec::new(), Vec::new(), s1, vec![odd, even], Vec::new(), Protection::None, Vec::new())
+    }
+
+    fn vram_set(m: &mut NeoGeoMachine, addr: u16, value: u16) {
+        m.bus.write_word(0x3C0004, 1);
+        m.bus.write_word(0x3C0000, addr);
+        m.bus.write_word(0x3C0002, value);
+    }
+
+    /// Palette `pal`, colour `c`: pure red / green / blue (the dark bit makes the others a little above 0).
+    fn colour(m: &mut NeoGeoMachine, pal: usize, c: usize, word: u16) {
+        m.bus.write_word(0x400000 + ((pal * 16 + c) * 2) as u32, word);
+    }
+
+    const RED: u16 = 0b1_1_0_0_1111_0000_0000;
+    const GREEN: u16 = 0b1_0_1_0_0000_1111_0000;
+    const BLUE: u16 = 0b1_0_0_1_0000_0000_1111;
+
+    /// One full-size one-tile sprite 0 whose top is on screen row `row` (raster line 16 + row, so Y = 512 - 16 - row).
+    fn place_sprite(m: &mut NeoGeoMachine, tile: u16, attr: u16, x: u16, row: u16) {
+        vram_set(m, 0x0000, tile);
+        vram_set(m, 0x0001, attr);
+        vram_set(m, 0x8000, 0x0FFF);
+        vram_set(m, 0x8200, ((496 - row) << 7) | 1);
+        vram_set(m, 0x8400, x << 7);
+    }
+
+    fn pixel(frame: &(usize, usize, Vec<u8>), x: usize, y: usize) -> [u8; 3] {
+        let i = (y * frame.0 + x) * 4;
+        [frame.2[i], frame.2[i + 1], frame.2[i + 2]]
+    }
+
+    /// The picture is 320x224, opaque, and a sprite lands at its X and at screen row (512 - Y - 16) with its own
+    /// palette (the high byte of the odd SCB1 word, all 8 bits).
     #[test]
-    fn auto_animation_bit_replaces_the_tiles_low_bits_with_the_real_counter() {
-        // Distinct solid colors per tile: tile 0 = color 3 (odd=FF,
-        // even=00 in tile 0's own 64-byte block), tile 5 = color 12
-        // (odd=00, even=FF in tile 5's block) -- chosen so the two are
-        // unmistakably different, not just "any nonzero".
-        let mut odd_c_rom = vec![0u8; 64 * 8];
-        let mut even_c_rom = vec![0u8; 64 * 8];
-        odd_c_rom[0..64].fill(0xFF); // tile 0: bitplanes 0+1 set -> color 3
-        even_c_rom[5 * 64..6 * 64].fill(0xFF); // tile 5: bitplanes 2+3 set -> color 12
+    fn a_sprite_lands_at_its_position_with_its_palette() {
+        let mut m = video_machine();
+        place_sprite(&mut m, 0, 200 << 8, 50, 10);
+        colour(&mut m, 200, 3, BLUE);
+        let f = m.bus.render_frame();
+        assert_eq!((f.0, f.1), (320, 224));
+        let blue = pixel(&f, 54, 14);
+        assert!(blue[2] == 255 && blue[0] < 10, "inside the sprite: {blue:?}");
+        assert_eq!(pixel(&f, 49, 14), [0, 0, 0], "left of the sprite is the backdrop");
+        assert_eq!(pixel(&f, 66, 14), [0, 0, 0], "right of the 16-pixel sprite");
+        assert_eq!(pixel(&f, 54, 9), [0, 0, 0], "above the sprite");
+        assert_eq!(pixel(&f, 54, 26), [0, 0, 0], "below the 16-line sprite");
+        assert_ne!(pixel(&f, 54, 25), [0, 0, 0], "its last line");
+    }
 
-        let mut machine = NeoGeoMachine::new(vec![0u8; 0x200], Vec::new(), Vec::new(), Vec::new(), vec![odd_c_rom, even_c_rom], Vec::new(), Protection::None, Vec::new());
+    /// The backdrop is the last colour of the palette, and palette 0 colour 0 (index 0 of any palette) is transparent.
+    #[test]
+    fn the_backdrop_is_the_last_palette_colour_and_index_zero_is_clear() {
+        let mut m = video_machine();
+        colour(&mut m, 255, 15, GREEN);
+        let f = m.bus.render_frame();
+        let g = pixel(&f, 0, 0);
+        assert!(g[1] == 255 && g[0] < 10, "backdrop {g:?}");
+        assert_eq!(f.2[3], 255);
+    }
 
-        // SCB1 sprite 0: base tile 0, palette 5, 8-frame auto-anim bit set.
-        machine.bus.write_word(0x3C0000, 0x0000);
-        machine.bus.write_word(0x3C0002, 0x0000); // tile number LSBs = 0
-        machine.bus.write_word(0x3C0000, 0x0001);
-        machine.bus.write_word(0x3C0002, (5u16 << 12) | (1 << 7)); // palette 5, bit7 = 8-frame auto-anim
+    /// Both flips of SCB1 are per tile and sit in bits 1 (vertical) and 0 (horizontal) of the odd word.
+    #[test]
+    fn the_flip_bits_mirror_a_tile() {
+        // colour only the top-left quadrant of tile 0: the left half of the C ROM data is bytes 32.., its top quadrant first
+        let mut m = video_machine();
+        m.bus.odd_c_rom[0..64].fill(0);
+        m.bus.even_c_rom[0..64].fill(0);
+        m.bus.odd_c_rom[32..48].fill(0xFF);
+        place_sprite(&mut m, 0, (5 << 8) | 0b11, 50, 10);
+        colour(&mut m, 5, 3, BLUE);
+        let f = m.bus.render_frame();
+        assert_eq!(pixel(&f, 52, 12), [0, 0, 0], "the top-left is clear once flipped both ways");
+        assert_ne!(pixel(&f, 62, 22), [0, 0, 0], "and the colour is in the bottom-right");
+        let mut m = video_machine();
+        m.bus.odd_c_rom[0..64].fill(0);
+        m.bus.even_c_rom[0..64].fill(0);
+        m.bus.odd_c_rom[32..48].fill(0xFF);
+        place_sprite(&mut m, 0, 5 << 8, 50, 10);
+        colour(&mut m, 5, 3, BLUE);
+        let f = m.bus.render_frame();
+        assert_ne!(pixel(&f, 52, 12), [0, 0, 0], "unflipped, the colour is in the top-left");
+        assert_eq!(pixel(&f, 62, 22), [0, 0, 0]);
+    }
 
-        machine.bus.write_word(0x3C0000, 0x8000); // SCB2: full size
-        machine.bus.write_word(0x3C0002, 0x0FFF);
-        machine.bus.write_word(0x3C0000, 0x8200);
-        machine.bus.write_word(0x3C0002, 1); // height 1 tile
-        machine.bus.write_word(0x3C0000, 0x8400);
-        machine.bus.write_word(0x3C0002, 50); // x = 50
+    /// SCB2 bits 11-8 give the width (value + 1 pixels).
+    #[test]
+    fn horizontal_shrink_sets_the_width() {
+        let mut m = video_machine();
+        place_sprite(&mut m, 0, 5 << 8, 100, 10);
+        vram_set(&mut m, 0x8000, (3 << 8) | 0xFF);
+        colour(&mut m, 5, 3, BLUE);
+        let f = m.bus.render_frame();
+        assert_ne!(pixel(&f, 103, 14), [0, 0, 0]);
+        assert_eq!(pixel(&f, 104, 14), [0, 0, 0], "4 pixels wide");
+    }
 
-        // Palette 5: color 3 = red, color 12 = green -- distinguishable
-        // by which channel is lit.
-        machine.bus.write_word(0x400000 + (5 * 16 + 3) * 2, 0b1_1_0_0_1111_0000_0000);
-        machine.bus.write_word(0x400000 + (5 * 16 + 12) * 2, 0b1_0_1_0_0000_1111_0000);
+    /// SCB2 bits 7-0 shrink the height: half the value, half the lines.
+    #[test]
+    fn vertical_shrink_halves_the_height() {
+        let mut m = video_machine();
+        place_sprite(&mut m, 0, 5 << 8, 100, 10);
+        vram_set(&mut m, 0x8000, 0x0F7F);
+        colour(&mut m, 5, 3, BLUE);
+        let f = m.bus.render_frame();
+        assert_ne!(pixel(&f, 104, 17), [0, 0, 0], "line 7 of a half-height sprite");
+        assert_eq!(pixel(&f, 104, 18), [0, 0, 0], "gone after 8 lines");
+    }
 
-        const CANVAS: usize = 512;
-        let px = 50 + 4;
-        let py = 496 + 4;
-        let offset = (py * CANVAS + px) * 4;
+    /// A sticky sprite (SCB3 bit 6) takes its Y and height from the sprite before it and its X from the end of it.
+    #[test]
+    fn a_sticky_sprite_continues_the_one_before() {
+        let mut m = video_machine();
+        place_sprite(&mut m, 0, 5 << 8, 40, 10);
+        // sprite 1: tile 1, palette 6, sticky; its own SCB3 Y/height and SCB4 X are ignored
+        vram_set(&mut m, 64, 1);
+        vram_set(&mut m, 65, 6 << 8);
+        vram_set(&mut m, 0x8001, 0x0FFF);
+        vram_set(&mut m, 0x8201, 0x40);
+        vram_set(&mut m, 0x8401, 300 << 7);
+        colour(&mut m, 5, 3, BLUE);
+        colour(&mut m, 6, 12, GREEN);
+        let f = m.bus.render_frame();
+        assert!(pixel(&f, 45, 14)[2] == 255, "the first sprite");
+        let g = pixel(&f, 60, 14);
+        assert!(g[1] == 255 && g[0] < 10, "the second continues at x 56: {g:?}");
+        assert_eq!(pixel(&f, 76, 14), [0, 0, 0]);
+        assert_eq!(pixel(&f, 60, 27), [0, 0, 0], "same height as the first");
+    }
 
-        // Counter starts at 0 -> tile number stays 0 (low 3 bits
-        // replaced with 0, a no-op here) -> renders tile 0 -> red.
-        let mut rgba = vec![0u8; CANVAS * CANVAS * 4];
-        machine.bus.render_sprites_onto(&mut rgba, CANVAS, CANVAS);
-        assert!(rgba[offset] > 200 && rgba[offset + 1] < 10, "counter 0 should render the base tile (0, red), got rgba=({},{},{})", rgba[offset], rgba[offset + 1], rgba[offset + 2]);
+    /// The auto-animation bit (SCB1 odd bit 3) replaces the tile's low 3 bits with the real counter; bit 2 the low 2.
+    #[test]
+    fn auto_animation_replaces_the_low_tile_bits() {
+        let mut m = video_machine();
+        place_sprite(&mut m, 0, (5 << 8) | 0b1000, 50, 10);
+        colour(&mut m, 5, 3, BLUE);
+        colour(&mut m, 5, 12, GREEN);
+        let f = m.bus.render_frame();
+        assert!(pixel(&f, 54, 14)[2] == 255, "counter 0 shows tile 0");
+        m.bus.lspc.anim_counter = 1;
+        let f = m.bus.render_frame();
+        let g = pixel(&f, 54, 14);
+        assert!(g[1] == 255 && g[0] < 10, "counter 1 shows tile 1: {g:?}");
+    }
 
-        // Advance the counter to 5 (anim_speed defaults to 0, so every
-        // vblank ticks it by 1).
-        for _ in 0..5 {
-            machine.vblank();
+    /// The fix map is stored by column ($7000 + column * 32 + row), palette in bits 15-12, tile in bits 11-0, and
+    /// row 2 is the top of the picture.
+    #[test]
+    fn the_fix_layer_is_column_major_and_starts_at_row_two() {
+        let mut m = video_machine();
+        vram_set(&mut m, 0x7000 + 3 * 32 + 5, (7 << 12) | 1);
+        colour(&mut m, 7, 1, RED);
+        let f = m.bus.render_frame();
+        let r = pixel(&f, 3 * 8 + 2, (5 - 2) * 8 + 2);
+        assert!(r[0] == 255 && r[1] < 10, "{r:?}");
+        assert_eq!(pixel(&f, 5 * 8 + 2, 3 * 8 + 2), [0, 0, 0], "a row-major reading would put it here");
+    }
+
+    /// Palette bank 1 is a second set of colours (`REG_PALBANK1` $3A000F, `REG_PALBANK0` $3A001F) and the picture
+    /// follows the selected one.
+    #[test]
+    fn the_two_palette_banks_are_separate() {
+        let mut m = video_machine();
+        place_sprite(&mut m, 0, 5 << 8, 50, 10);
+        colour(&mut m, 5, 3, BLUE);
+        m.bus.write_byte(0x3A000F, 0);
+        colour(&mut m, 5, 3, GREEN);
+        let g = pixel(&m.bus.render_frame(), 54, 14);
+        assert!(g[1] == 255 && g[0] < 10, "bank 1: {g:?}");
+        m.bus.write_byte(0x3A001F, 0);
+        assert!(pixel(&m.bus.render_frame(), 54, 14)[2] == 255, "bank 0 kept its own colour");
+    }
+
+    /// Select (the coin key) pulls COIN1 low in REG_STATUS_A and the P1 select bit low in REG_STATUS_B.
+    #[test]
+    fn select_is_the_coin() {
+        let mut m = video_machine();
+        assert_eq!(m.bus.read_byte(0x320001) & 1, 1);
+        m.bus.set_p1_input([false; 8], false, true);
+        assert_eq!(m.bus.read_byte(0x320001) & 1, 0);
+        assert_eq!(m.bus.read_byte(0x380001) & 2, 0);
+    }
+
+    /// The YM2610's timers run from the chip's own clock and raise the Z80's interrupt line, which the sound
+    /// drivers' tempo depends on: timer A set to its shortest period must assert the line within a few samples,
+    /// and reading the status clears it again after the flag is reset.
+    #[test]
+    fn a_ym2610_timer_raises_the_z80_interrupt_line() {
+        let mut m = video_machine();
+        let b = &mut m.sound_bus;
+        for (r, v) in [(0x24u8, 0xFFu8), (0x25, 0x03), (0x27, 0x15)] {
+            b.port_out(4, r);
+            b.port_out(5, v);
         }
-        let mut rgba = vec![0u8; CANVAS * CANVAS * 4];
-        machine.bus.render_sprites_onto(&mut rgba, CANVAS, CANVAS);
-        assert!(rgba[offset + 1] > 200 && rgba[offset] < 10, "counter 5 should replace the tile's low 3 bits (0 -> 5) and render tile 5 (green), got rgba=({},{},{})", rgba[offset], rgba[offset + 1], rgba[offset + 2]);
+        assert!(!b.ym2610.irq());
+        for _ in 0..40 {
+            b.ym2610.generate_one();
+        }
+        assert!(b.ym2610.irq(), "timer A must have expired");
+        b.port_out(4, 0x27);
+        b.port_out(5, 0x15 | 0x10);
+        assert!(!b.ym2610.irq(), "resetting the flag drops the line");
     }
 
     /// A tile made of one repeated byte must decode to a perfectly
@@ -2919,77 +3144,6 @@ mod tests {
                 eprintln!("wrote fix-layer snapshot to {}", out_path.display());
             }
         }
-    }
-
-    /// A tilemap entry pointing at S1 ROM tile 0 (the real cartridge's
-    /// genuinely solid palette-index-1 swatch -- see the tile-decoder
-    /// tests above) with a palette entry set to pure red must render
-    /// as a solid 8x8 red block at exactly that tile's screen position
-    /// -- proving the full pipeline (VRAM tilemap -> tile decode ->
-    /// palette lookup -> framebuffer) connects correctly end to end,
-    /// using real S1 ROM data. Skips (doesn't fail) when no ROM is
-    /// present.
-    #[test]
-    fn real_s1_rom_tile_renders_as_the_right_color_at_the_right_position_if_present() {
-        let Some(s1) = load_real_rom("256-s1.rom") else {
-            eprintln!("skipping: no ROM in {ROM_DIR} (this is expected in a fresh checkout)");
-            return;
-        };
-        let mut machine = NeoGeoMachine::new(Vec::new(), Vec::new(), Vec::new(), s1, Vec::new(), Vec::new(), Protection::None, Vec::new());
-
-        // Tilemap entry at row 2, col 3: palette 5, tile 0 (the real,
-        // genuinely-solid palette-index-1 swatch).
-        let tilemap_word_addr = (2 * 40 + 3) as u16 + 0x7000;
-        machine.bus.write_word(0x3C0000, tilemap_word_addr);
-        machine.bus.write_word(0x3C0002, (5u16 << 8) | 0);
-
-        // Palette 5, color 1 (palette index 1, matching tile 0's solid
-        // fill) = pure red: R4..R0 all set, G/B/dark all clear.
-        machine.bus.write_word(0x400000 + (5 * 16 + 1) * 2, 0b0_1_0_0_1111_0000_0000);
-
-        let (width, _height, rgba) = machine.bus.render_fix_layer();
-        let px = 3 * 8 + 4; // middle of tile column 3
-        let py = 2 * 8 + 4; // middle of tile row 2
-        let offset = (py * width + px) * 4;
-        assert!(rgba[offset] > 200, "the tile's pixel should render with a strong red channel, got {}", rgba[offset]);
-        assert_eq!((rgba[offset + 1], rgba[offset + 2]), (0, 0), "the tile's pixel should have no green or blue");
-        assert_eq!(rgba[offset + 3], 255, "a non-transparent pixel must be fully opaque");
-
-        // A tile position we never wrote to defaults to tilemap entry
-        // 0 (palette 0, tile 0) -- since the real S1 ROM's tile 0 is a
-        // genuinely solid, non-transparent swatch (palette index 1,
-        // not the transparent index 0), and palette 0/color 1 is still
-        // zeroed, this must render solid black, not transparent. An
-        // earlier version of this test wrongly assumed untouched
-        // positions stay transparent; they don't, once a real,
-        // non-blank tile 0 is involved -- only color index 0 itself is
-        // ever transparent, which this position doesn't use.
-        let untouched_offset = (10 * width + 10) * 4;
-        assert_eq!(
-            (rgba[untouched_offset], rgba[untouched_offset + 1], rgba[untouched_offset + 2], rgba[untouched_offset + 3]),
-            (0, 0, 0, 255),
-            "an untouched position (palette 0, tile 0, still zeroed) must render solid black, since tile 0 isn't the transparent color"
-        );
-
-        // Genuine transparency: a tile explicitly pointed at a pixel
-        // whose color index really is 0 must leave the framebuffer's
-        // alpha untouched (0), regardless of what palette is selected.
-        let s1_again = load_real_rom("256-s1.rom").expect("already confirmed present above");
-        let tile_123 = decode_fix_tile(&s1_again, 123);
-        machine.bus.write_word(0x3C0000, (15 * 40 + 15) as u16 + 0x7000);
-        machine.bus.write_word(0x3C0002, (5u16 << 8) | 123);
-        let (_, _, rgba) = machine.bus.render_fix_layer();
-        let mut checked_a_transparent_pixel = false;
-        for (y, row) in tile_123.iter().enumerate() {
-            for (x, &color_index) in row.iter().enumerate() {
-                if color_index == 0 {
-                    let off = ((15 * 8 + y) * width + (15 * 8 + x)) * 4;
-                    assert_eq!(rgba[off + 3], 0, "a pixel whose real color index is 0 must render fully transparent");
-                    checked_a_transparent_pixel = true;
-                }
-            }
-        }
-        assert!(checked_a_transparent_pixel, "tile 123 should contain at least one color-index-0 pixel to actually exercise transparency -- pick a different tile number if this ever fails");
     }
 
     /// The Z80 sound CPU has no vector table to validate against (see

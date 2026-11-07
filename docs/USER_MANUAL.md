@@ -870,23 +870,21 @@ roms/neogeo/     (one subfolder per cartridge, containing its P1/P2/M1/S1/C1-C8 
 
 Save states, per console/game/slot, land in the matching `saves/` folder.
 
-**Neo Geo is a special case, worth reading before you judge it harshly**: no
-complete Neo Geo emulator exists anywhere in the Rust ecosystem to vendor
-(checked; the only near-miss depends on the same dynamic-core-loading model
-this project can't use on real hardware). Its 68000 and Z80 CPU cores are
-real vendored crates, but the memory map, video (fix/text layer *and*
-sprites — tile decode, position, flip, shrink), and the 68k↔Z80 sound
-handshake are hand-written against public hardware documentation instead of
-borrowed, and are still missing: all sound (the YM2610 chip), and most real
-cartridges' protection-chip decryption (Metal Slug 3's "PVC" chip among
-them) — so a protected cartridge will run real code for well under a second
-before hitting code this core can't decrypt yet, and cleanly report
-"emulation error, reload the ROM" the same way any other core's real crash
-does. This is documented in detail, including exactly what's verified
-against real cartridge bytes vs. still unverified, in `src/apps/neogeo_core.rs`'s
-own module doc comment.
+**Neo Geo** has its own core in this project (`src/apps/neogeo_core.rs`: a vendored 68000 and Z80, the YM2610 from
+`ymfm`, and hand-written video and system hardware). It needs **your own BIOS dump**; nothing is shipped.
 
-Save states aren't supported for Neo Geo yet.
+* BIOS: a 128 KB dump (`sp-s2.sp1`, `uni-bios_4_0.rom` ...) in `roms/neogeo/bios/` (project folder) or
+  `<SD card>/roms/neogeo/bios/`. Optional in the same folder: `sfix.sfix` (the system's own text font, so the
+  BIOS's own screens show) and `000-lo.lo` (the sprite shrink table; without it shrunk sprites are approximated).
+* Games: one folder per cartridge in `roms/neogeo/<name>/` holding `p1.rom`, `p2.rom`, `s1.rom`, `m1.rom`,
+  `c1.rom` ... `c8.rom`, `v1.rom` ... `v4.rom` (a prefix such as `256-p1.rom` is fine). Zipped sets are not read.
+* The BIOS start-up (about 4.5 s) runs ahead of the clock and silent, then the game's own screens appear.
+* Controls: pads 1-4 direction, pad 6 A, pad 5 B, pad 8 C, pad 7 D, pad 12 Start, pad 11 Select (the coin; it
+  also pulls COIN1 low for an MVS BIOS). Touch buttons and a gamepad work the same way.
+* Picture 320x224 in the usual Scale / Filter choices. Sound is the real YM2610 (FM, SSG, ADPCM) at 55.5 kHz
+  resampled to the output, into the Retro audio out.
+* Save states (4 slots) work. Not modelled: player 2, memory card, the raster interrupt, games that need a protection chip
+  other than Metal Slug 3's, the hardware's exact horizontal shrink pattern.
 
 ## 8.1 Norns — run norns scripts
 

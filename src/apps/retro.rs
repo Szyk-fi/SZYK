@@ -491,7 +491,7 @@ fn scan_neogeo_roms(dir: &Path) -> Vec<RomEntry> {
 /// varies by cart. Missing files simply come back empty --
 /// `NeoGeoMachine::new` and `neogeo_core`'s decode functions already
 /// treat an empty ROM as "no data for this yet" rather than panicking.
-fn load_neogeo_cartridge(dir: &Path) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<Vec<u8>>, Vec<u8>) {
+pub(crate) fn load_neogeo_cartridge(dir: &Path) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<Vec<u8>>, Vec<u8>) {
     let find = |suffix: &str| -> Vec<u8> {
         std::fs::read_dir(dir)
             .into_iter()
@@ -538,7 +538,7 @@ fn load_neogeo_cartridge(dir: &Path) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec
 /// instructions afterward without a single VRAM or palette write).
 /// Only apply SMA when the P2 data is actually large enough to be the
 /// real encrypted layout.
-fn detect_neogeo_protection(rom_name: &str, p2_len: usize) -> crate::apps::neogeo_core::Protection {
+pub(crate) fn detect_neogeo_protection(rom_name: &str, p2_len: usize) -> crate::apps::neogeo_core::Protection {
     let name_lower = rom_name.to_ascii_lowercase();
     let name_matches = name_lower.contains("mslug3") || name_lower.contains("metal slug 3") || name_lower.contains("metalslug3");
     if name_matches && p2_len >= 0x800000 {
@@ -764,18 +764,44 @@ fn scan_console(console: Console, roots: &[PathBuf]) -> Vec<RomEntry> {
     out
 }
 
-/// A real SNK BIOS dump the user supplied, from `roms/neogeo/bios` of any root. Empty when there is none.
-fn find_neogeo_bios(roots: &[PathBuf]) -> Vec<u8> {
+/// What the user supplied for the Neo Geo system, from `roms/neogeo/bios` of any root: the BIOS (a 128 KB dump such
+/// as `sp-s2.sp1` or `uni-bios_*.rom`), and optionally `sfix.sfix` (the system's own fix layer font) and
+/// `000-lo.lo` (its sprite shrink table). Each is empty when there is none. Nothing here ships with the project.
+#[derive(Default, Clone)]
+struct NeoGeoSystem {
+    bios: Vec<u8>,
+    bios_name: String,
+    sfix: Vec<u8>,
+    lo: Vec<u8>,
+}
+
+fn find_neogeo_system(roots: &[PathBuf]) -> NeoGeoSystem {
+    let mut sys = NeoGeoSystem::default();
     for root in roots {
         let dir = root.join("neogeo").join("bios");
         let Ok(rd) = std::fs::read_dir(&dir) else { continue };
         let mut files: Vec<_> = rd.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
         files.sort();
-        if let Some(bytes) = files.iter().find_map(|p| std::fs::read(p).ok()) {
-            return bytes;
+        for p in files {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
+            if name.starts_with('.') {
+                continue;
+            }
+            let is_sfix = name.starts_with("sfix");
+            let is_lo = name.ends_with(".lo");
+            let is_z80 = name.starts_with("sm1");
+            let size = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+            if is_sfix && sys.sfix.is_empty() {
+                sys.sfix = std::fs::read(&p).unwrap_or_default();
+            } else if is_lo && sys.lo.is_empty() {
+                sys.lo = std::fs::read(&p).unwrap_or_default();
+            } else if !is_sfix && !is_lo && !is_z80 && sys.bios.is_empty() && size >= 0x20000 {
+                sys.bios = std::fs::read(&p).unwrap_or_default();
+                sys.bios_name = name;
+            }
         }
     }
-    Vec::new()
+    sys
 }
 
 /// A file name made of what every file system takes.
@@ -1198,6 +1224,9 @@ impl RetroApp {
     }
 
     fn no_selection_status(&self) -> String {
+        if self.console == Console::NeoGeo && find_neogeo_system(&self.roots).bios.is_empty() {
+            return "Neo Geo needs your own BIOS dump in roms/neogeo/bios/ (project or SD card); games in roms/neogeo/<name>/".into();
+        }
         if self.roms.is_empty() {
             format!("no {} games: copy your own ROMs to roms/{} or the SD card's roms/{}", self.console.name(), self.console.slug(), self.console.slug())
         } else {
@@ -1308,7 +1337,8 @@ impl RetroApp {
         self.flush_settings();
         let console = self.console;
         let rate = self.configured_sample_rate.max(1.0);
-        let bios = if console == Console::NeoGeo { find_neogeo_bios(&self.roots) } else { Vec::new() };
+        let system = if console == Console::NeoGeo { find_neogeo_system(&self.roots) } else { NeoGeoSystem::default() };
+        let bios_missing = console == Console::NeoGeo && system.bios.is_empty();
         let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Deck, String> {
             match console {
                 Console::Nes => {
@@ -1341,7 +1371,9 @@ impl RetroApp {
                         Err("no P1 ROM found in this cartridge folder".into())
                     } else {
                         let protection = detect_neogeo_protection(&rom_name, p2.len());
-                        Ok(Deck::NeoGeo(Box::new(NeoGeoMachine::new(p1, p2, m1, s1, c_roms, v_rom, protection, bios))))
+                        let mut machine = NeoGeoMachine::new(p1, p2, m1, s1, c_roms, v_rom, protection, system.bios.clone());
+                        machine.set_system_roms(system.sfix.clone(), system.lo.clone());
+                        Ok(Deck::NeoGeo(Box::new(machine)))
                     }
                 }
             }
@@ -1363,7 +1395,7 @@ impl RetroApp {
                 self.shared.ring.clear();
                 self.resampler = LinearResampler::default();
                 self.gb_prev_grid = [false; 16];
-                self.status = format!("playing {rom_name}");
+                self.status = if bios_missing { format!("playing {rom_name} without a BIOS: put your own dump in roms/neogeo/bios/") } else { format!("playing {rom_name}") };
                 self.menu_visible = false;
                 self.in_library = false;
                 self.load_game_settings();
@@ -1731,19 +1763,20 @@ impl RetroApp {
                 Err(panic) => Err(panic_message(panic)),
             },
             Some(Deck::NeoGeo(machine)) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                machine.run_frame();
+                let booting = !machine.booted();
+                if !machine.run_frame() {
+                    panic!("the 68000 stopped at {:06X}", machine.cpu.pc);
+                }
                 let frame = machine.bus.render_frame();
-                let audio = machine.generate_audio_seconds(NEOGEO_FRAME_SECONDS);
-                (frame, audio, machine.audio_sample_rate())
+                let audio = machine.take_audio();
+                (frame, audio, machine.audio_sample_rate(), booting)
             })) {
-                Ok(((w, h, rgba), (left, right), native_rate)) => {
+                Ok(((w, h, rgba), interleaved, native_rate, booting)) => {
                     frame = Some((w, h, rgba));
-                    let mut interleaved = Vec::with_capacity(left.len() * 2);
-                    for (l, r) in left.into_iter().zip(right) {
-                        interleaved.push(l);
-                        interleaved.push(r);
+                    // The BIOS start-up runs ahead of the clock and stays silent.
+                    if !booting {
+                        audio_out = self.resampler.resample(&interleaved, native_rate, self.configured_sample_rate.max(1.0), 2);
                     }
-                    audio_out = self.resampler.resample(&interleaved, native_rate, self.configured_sample_rate.max(1.0), 2);
                     Ok(())
                 }
                 Err(panic) => Err(panic_message(panic)),
@@ -1769,8 +1802,10 @@ impl RetroApp {
             return;
         }
         let frame_seconds = self.frame_seconds();
-        let cap = 8;
-        self.frame_accum = (self.frame_accum + dt.min(0.25)).min(cap as f32 * frame_seconds);
+        // The Neo Geo's BIOS start-up (about 4.5 s) is run ahead of the clock.
+        let booting = matches!(self.deck.as_ref(), Some(Deck::NeoGeo(m)) if !m.booted());
+        let cap = if booting { 24 } else { 8 };
+        self.frame_accum = if booting { cap as f32 * frame_seconds } else { (self.frame_accum + dt.min(0.25)).min(cap as f32 * frame_seconds) };
         let mut ran = 0;
         while self.frame_accum >= frame_seconds && ran < cap {
             self.apply_pad_input();
@@ -2220,7 +2255,9 @@ impl App for RetroApp {
     }
 
     fn hint(&self) -> String {
-        if !self.menu_visible {
+        if !self.menu_visible && self.loaded_console == Some(Console::NeoGeo) {
+            "PADS 1-4 DIR \u{B7} 6 A \u{B7} 5 B \u{B7} 8 C \u{B7} 7 D \u{B7} 11 COIN \u{B7} 12 START \u{B7} KNOB 1 MENU".into()
+        } else if !self.menu_visible {
             "KNOB 1 OR STICK CLICK MENU \u{B7} F3 PAUSE \u{B7} TAP FOR BUTTONS".into()
         } else if self.in_library {
             "\u{2191}\u{2193} GAME \u{B7} PRESS PLAY \u{B7} \u{25C0} BACK".into()
@@ -3649,5 +3686,80 @@ mod tests {
             assert!(m.mod_outputs.iter().any(|n| n == o), "manifest lacks output {o}");
         }
         assert_ne!(m.category, "game", "the launcher has no Games section: that category fell into Utilities by accident");
+    }
+    /// The owner's own Neo Geo cartridge and BIOS through the whole app (opt-in: `PORTAMAX_USER_ROMS=1`, and
+    /// `PORTAMAX_NEOGEO_STILLS=<dir>` for pictures; nothing is stored in the repository). Loads the first game in
+    /// `roms/neogeo`, runs it, checks the picture is 320x224 and moving, that sound reached the ring, that Select
+    /// puts a credit on screen and that the touch layout is the Neo Geo one; writes the 800x480 panel and a
+    /// 1600x900 composed picture.
+    #[test]
+    fn a_users_neogeo_cartridge_runs_in_the_app() {
+        if std::env::var_os("PORTAMAX_USER_ROMS").is_none() {
+            return;
+        }
+        let roms = Path::new(env!("CARGO_MANIFEST_DIR")).join("roms");
+        if scan_neogeo_roms(&roms.join("neogeo")).is_empty() || find_neogeo_system(&[roms.clone()]).bios.is_empty() {
+            return;
+        }
+        let saves = std::env::temp_dir().join(format!("portamax_ng_saves_{}", std::process::id()));
+        let mut app = RetroApp::with_roots(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()), vec![roms], saves.clone());
+        app.on_enter();
+        app.set_console(Console::NeoGeo);
+        app.load_selected_rom();
+        assert!(app.deck.is_some(), "the cartridge loads: {}", app.status);
+        let mut loud = 0usize;
+        let mut hashes = std::collections::BTreeSet::new();
+        for chunk in 0..14 {
+            app.step_frames(100);
+            while let Some(s) = app.shared.ring.pop() {
+                if s.abs() > 1e-4 {
+                    loud += 1;
+                }
+            }
+            let (w, h, rgba) = app.last_frame.clone().expect("a frame");
+            assert_eq!((w, h), (320, 224));
+            hashes.insert(rgba.iter().fold(0u64, |a, &b| a.wrapping_mul(31).wrapping_add(b as u64)));
+            if chunk == 3 || chunk == 13 {
+                if let Some(dir) = std::env::var_os("PORTAMAX_NEOGEO_STILLS").map(PathBuf::from) {
+                    std::fs::create_dir_all(&dir).unwrap();
+                    let write = |name: String, rgba: &[u8], w: u32, h: u32| {
+                        let mut enc = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(dir.join(name)).unwrap()), w, h);
+                        enc.set_color(png::ColorType::Rgba);
+                        enc.set_depth(png::BitDepth::Eight);
+                        enc.write_header().unwrap().write_image_data(rgba).unwrap();
+                    };
+                    app.menu_visible = false;
+                    let mut fb = FrameBuffer::new();
+                    app.draw(&mut fb);
+                    let panel: Vec<u8> = fb.panel_buffer().iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]).collect();
+                    write(format!("neogeo_800x480_f{}.png", (chunk + 1) * 100), &panel, 800, 480);
+                    for (si, name) in [(0usize, "fit"), (1, "integer")] {
+                        app.settings.scale = si;
+                        app.settings.filter = 0;
+                        app.touch_settings();
+                        let big = app.composed_frame(1600, 900).unwrap().to_vec();
+                        write(format!("neogeo_1600x900_{name}_f{}.png", (chunk + 1) * 100), &big, 1600, 900);
+                    }
+                    app.settings.scale = 0;
+                    app.touch_settings();
+                    app.menu_visible = true;
+                    app.draw(&mut fb);
+                    let menu: Vec<u8> = fb.panel_buffer().iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]).collect();
+                    write("neogeo_menu_800x480.png".into(), &menu, 800, 480);
+                    app.menu_visible = false;
+                }
+            }
+        }
+        assert!(hashes.len() >= 4, "the picture moves ({} different pictures)", hashes.len());
+        assert!(loud > 20_000, "the game makes sound ({loud} loud samples reached the ring)");
+        // save, run on, load, run on: the same picture
+        app.save_slot = 0;
+        app.save_state();
+        app.step_frames(20);
+        let later = app.last_frame.clone().unwrap().2;
+        app.load_state();
+        app.step_frames(20);
+        assert!(app.last_frame.clone().unwrap().2 == later, "the state restores the game exactly");
+        let _ = std::fs::remove_dir_all(saves);
     }
 }

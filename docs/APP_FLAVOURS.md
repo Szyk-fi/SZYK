@@ -321,7 +321,7 @@ Navy, yellow, red and green; Press Start 2P; zero corner radius; arcade bezel ar
 
 | id | Name | Concept |
 |---|---|---|
-| retro | Retro | Night-blue console menu: pixel option list, system chips, a CRT in a thick bezel playing the real frame, a cartridge in its slot, chunky arcade buttons (the full-screen game view is untouched) |
+| retro | Retro | Night-blue console menu: pixel option list, system chips, a CRT in a thick bezel playing the real frame, a cartridge in its slot, chunky arcade buttons (the full-screen game view is untouched; Neo Geo shows its pad map as the hint and asks for the BIOS folder when none is found) |
 
 ## 5. What is built and what is left
 
