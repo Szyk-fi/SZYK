@@ -1,0 +1,244 @@
+// SAMPLE HUNTER, MENU VIEW (sampler family). The menu of Sample Hunter drawn as a sample browser:
+//   * a scrolling list of the sources the app can listen to; the one it is listening to is the open row, with the take
+//     it holds drawn big (real overview of the take) and the trim handles A and B on it (drag either),
+//   * the 16 audition pads under the list (two rows of eight, every one a finger wide),
+//   * the trim, pitch and gate rows as dial cells, Normalize and Monitor as lamp pills, Save WAV, Clear take and
+//     Recall scene as buttons.
+// Same data as CollectionPanel (this replaces it for Sample Hunter when its flavour is on): the menu rows come in
+// as `names` / `values` in the app's own order (Source, Trim start %, Trim end %, Normalize, Pitch semitones, Gate
+// threshold, Monitor, Save WAV, Clear take, Recall scene), and every touch goes back the way CollectionPanel's did.
+// Only the open row has a waveform: the app records one take, so no other source has anything to draw.
+import { Flavour } from "flavour.slint";
+import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { FlavourDial } from "flavour_dials.slint";
+import { FlavourLevel, FlavourButton } from "flavour_kit.slint";
+
+// The take: one bar per overview sample, the part outside A..B dimmed, the handles, the playhead.
+component HcWave inherits Rectangle {
+    in property <Flavour> f;
+    in property <[float]> buffer;
+    in property <float> a;
+    in property <float> b;
+    in property <float> head: -1;
+    callback trim-to(int, float);
+    property <int> n: max(1, root.buffer.length);
+    background: root.f.well; border-radius: 6px; border-width: 1px; border-color: root.f.edge; clip: true;
+    for g in 4 : Rectangle { y: (g + 1) * parent.height / 5; height: 1px; width: 100%; background: root.f.trace.with-alpha(0.10); }
+    Rectangle { y: parent.height / 2; height: 1px; width: 100%; background: root.f.trace.with-alpha(0.35); }
+    for v[i] in root.buffer : Rectangle {
+        x: i * parent.width / root.n; width: max(1px, parent.width / root.n - 1px);
+        height: max(2px, min(1, max(0, v)) * (parent.height - 10px)); y: (parent.height - self.height) / 2;
+        background: ((i + 0.5) / root.n >= root.a && (i + 0.5) / root.n <= root.b) ? root.f.trace : root.f.trace.with-alpha(0.25);
+    }
+    Rectangle { x: 0px; width: parent.width * root.a; height: 100%; background: root.f.well.with-alpha(0.55); }
+    Rectangle { x: parent.width * root.b; width: parent.width * (1 - root.b); height: 100%; background: root.f.well.with-alpha(0.55); }
+    if root.head >= 0 : Rectangle { x: parent.width * min(1, root.head) - 1px; width: 2px; height: 100%; background: root.f.ink; }
+    for hx[k] in [root.a, root.b] : Rectangle {
+        x: parent.width * hx - 1px; width: 3px; height: 100%; background: root.f.accent;
+        Rectangle { x: k == 0 ? 3px : -19px; y: 2px; width: 17px; height: 17px; border-radius: 3px; background: root.f.accent;
+            Text { width: 100%; height: 100%; text: k == 0 ? "A" : "B"; color: root.f.well; font-family: root.f.label-font; font-weight: 700; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; } }
+    }
+    TouchArea {
+        property <int> grab: 0;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                self.grab = Math.abs(self.mouse-x / self.width - root.a) <= Math.abs(self.mouse-x / self.width - root.b) ? 0 : 1;
+                root.trim-to(self.grab, max(0, min(1, self.mouse-x / self.width)));
+            }
+        }
+        moved => { if self.pressed { root.trim-to(self.grab, max(0, min(1, self.mouse-x / self.width))); } }
+    }
+}
+
+// The open row: the source, what the app is doing, the take with its handles, the trim readout and the level.
+component HcTake inherits Rectangle {
+    in property <Flavour> f;
+    in property <string> name;
+    in property <string> state;
+    in property <[float]> buffer;
+    in property <float> a;
+    in property <float> b;
+    in property <float> head: -1;
+    in property <float> duration;
+    in property <float> peak;
+    in property <string> a-text;
+    in property <string> b-text;
+    callback trim-to(int, float);
+    background: root.f.panel; border-radius: 8px; border-width: 2px; border-color: root.f.accent;
+    Rectangle { x: 12px; y: 11px; width: 14px; height: 14px; border-radius: 7px; background: root.f.accent; }
+    Text { x: 34px; y: 4px; width: parent.width - 190px; height: 28px; text: root.name; color: root.f.panel-ink; font-family: root.f.label-font; font-size: 21px; font-weight: 700; letter-spacing: 0.8px; vertical-alignment: center; overflow: elide; }
+    Text { x: parent.width - 156px; y: 4px; width: 144px; height: 28px; text: root.state; color: root.f.panel-ink; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; }
+    HcWave { x: 10px; y: 36px; width: parent.width - 20px; height: parent.height - 36px - 34px; f: root.f; buffer: root.buffer; a: root.a; b: root.b; head: root.head; trim-to(h, v) => { root.trim-to(h, v); } }
+    Text { x: 12px; y: parent.height - 30px; width: 150px; height: 24px; text: "A " + root.a-text + "   B " + root.b-text; color: root.f.panel-dim; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: center; }
+    Text { x: 170px; y: parent.height - 30px; width: 90px; height: 24px; text: root.duration > 0 ? round(root.duration * 10) / 10 + " S" : "NO TAKE"; color: root.f.panel-dim; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: center; }
+    FlavourLevel { x: parent.width - 150px; y: parent.height - 24px; width: 138px; height: 14px; f: root.f; level: root.peak; ink: root.f.panel-ink; off: root.f.panel-ink.with-alpha(0.18); }
+}
+
+// A source that is not the open one: a row to tap.
+component HcSource inherits Rectangle {
+    in property <Flavour> f;
+    in property <string> name;
+    in property <int> n;
+    callback picked();
+    background: root.f.panel; border-radius: 6px; border-width: 1px; border-color: root.f.edge;
+    Rectangle { x: 12px; y: 11px; width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: root.f.panel-dim; }
+    Text { x: 34px; width: parent.width - 120px; height: 100%; text: root.name; color: root.f.panel-ink; font-family: root.f.label-font; font-size: 18px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+    Text { x: parent.width - 76px; width: 64px; height: 100%; text: "SRC " + (root.n + 1); color: root.f.panel-dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; }
+    TouchArea { clicked => { root.picked(); } }
+}
+
+// A dial cell: the encoder, its readout and its engraved name.
+component HcDial inherits Rectangle {
+    in property <Flavour> f;
+    in property <string> label;
+    in property <string> value;
+    in property <float> norm;
+    in property <bool> selected;
+    in property <float> phase;
+    callback edited(int);
+    callback picked();
+    background: root.selected ? root.f.accent.with-alpha(0.12) : root.f.panel; border-radius: 8px; border-width: root.selected ? 2px : 1px; border-color: root.selected ? root.f.accent : root.f.edge;
+    TouchArea { clicked => { root.picked(); } }
+    FlavourDial {
+        x: 14px; y: 8px; size: 58px; style: root.f.dial; surface: root.f.panel; norm: root.norm; lit: root.selected; value: root.value;
+        ink: root.f.panel-ink; dim: root.f.panel-dim; accent: root.f.accent; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+        edited(d) => { root.edited(d); } held => { root.picked(); }
+    }
+    Rectangle { x: 84px; y: 22px; width: parent.width - 96px; height: 28px; border-radius: 3px; background: #07090a; border-width: 1px; border-color: root.selected ? root.f.accent : #000000aa;
+        Text { x: 4px; width: parent.width - 8px; height: 100%; text: root.value; color: root.f.trace; font-family: root.f.mono-font; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; } }
+    Text { x: 6px; y: parent.height - 26px; width: parent.width - 12px; height: 22px; text: root.label.to-uppercase(); color: root.f.panel-ink; font-family: root.f.label-font; font-size: 14px; font-weight: 700; letter-spacing: 1.2px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+}
+
+// A lamp pill for an on / off row.
+component HcToggle inherits Rectangle {
+    in property <Flavour> f;
+    in property <string> label;
+    in property <bool> on;
+    in property <bool> selected;
+    callback toggled();
+    background: root.selected ? root.f.accent.with-alpha(0.12) : root.f.panel; border-radius: 18px; border-width: root.selected ? 2px : 1px; border-color: root.selected ? root.f.accent : root.f.edge;
+    Rectangle { x: 14px; y: (parent.height - 14px) / 2; width: 14px; height: 14px; border-radius: 7px; background: root.on ? root.f.accent : transparent; border-width: 2px; border-color: root.on ? root.f.accent : root.f.panel-dim; }
+    Text { x: 34px; width: parent.width - 76px; height: 100%; text: root.label.to-uppercase(); color: root.f.panel-ink; font-family: root.f.label-font; font-size: 12px; font-weight: 700; letter-spacing: 0px; vertical-alignment: center; overflow: elide; }
+    Text { x: parent.width - 44px; width: 32px; height: 100%; text: root.on ? "ON" : "OFF"; color: root.f.panel-ink; font-family: root.f.mono-font; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
+    TouchArea { clicked => { root.toggled(); } }
+}
+
+// A raised button for a row that does something when pressed.
+component HcAction inherits Rectangle {
+    in property <Flavour> f;
+    in property <string> label;
+    in property <string> sub;
+    in property <bool> selected;
+    callback pressed();
+    background: root.f.panel-hi; border-radius: 6px; border-width: root.selected ? 2px : 1px; border-color: root.selected ? root.f.accent : root.f.edge;
+    Rectangle { x: 5px; y: 1px; width: parent.width - 10px; height: 1px; background: #ffffff30; }
+    Text { y: 3px; width: 100%; height: 20px; text: root.label.to-uppercase(); color: root.f.panel-ink; font-family: root.f.label-font; font-size: 12px; font-weight: 700; letter-spacing: 0px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+    Text { y: 21px; width: 100%; height: 14px; text: root.sub; color: root.f.panel-dim; font-family: root.f.mono-font; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+    TouchArea { clicked => { root.pressed(); } }
+}
+
+export component FlavourHunterPanel inherits Rectangle {
+    in property <Flavour> f;
+    in property <[string]> names: [];
+    in property <[string]> values: [];
+    in property <int> selected: 0;
+    in property <[float]> controls: [];
+    in property <[float]> buffer: [];
+    in property <[bool]> pads: [];
+    in property <string> source: "";
+    in property <[string]> source-names: [];
+    in property <float> peak: 0;
+    in property <float> phase: 0;
+    in property <float> duration: 0;
+    in property <bool> recording: false;
+    in property <bool> playing: false;
+    in property <string> status: "";
+    in property <string> hint: "";
+    // The window row and the clicks to give it (0 is a tap: select and press; i32::MIN selects only).
+    callback parameter-touched(int, int);
+    // The app's pointer codes: -20 / -21 trim start / end (0..1), -50 - i audition pad i, -100 - i listen to source i.
+    callback xy(float, float);
+    callback menu-pressed();
+
+    property <bool> rows-ok: root.names.length >= 10 && root.names[0] == "Source";
+    function v(i: int) -> string { return i < root.values.length ? root.values[i] : ""; }
+    function c(i: int) -> float { return i < root.controls.length ? max(0, min(1, root.controls[i])) : 0; }
+    function at(k: int) -> bool { return k < root.source-names.length && root.source-names[k] == root.source; }
+    property <int> hit: (root.at(0) ? 1 : 0) + (root.at(1) ? 1 : 0) + (root.at(2) ? 1 : 0) + (root.at(3) ? 1 : 0) + (root.at(4) ? 1 : 0) + (root.at(5) ? 1 : 0) + (root.at(6) ? 1 : 0) + (root.at(7) ? 1 : 0);
+    property <int> cur: (root.at(0) ? 0 : 0) + (root.at(1) ? 1 : 0) + (root.at(2) ? 2 : 0) + (root.at(3) ? 3 : 0) + (root.at(4) ? 4 : 0) + (root.at(5) ? 5 : 0) + (root.at(6) ? 6 : 0) + (root.at(7) ? 7 : 0);
+    property <string> state: root.recording ? "\u{25CF} CAPTURING" : root.playing ? "\u{25CF} AUDITIONING" : "\u{25CB} READY";
+    property <float> head: (root.playing && root.duration > 0) ? max(0, min(1, root.phase / root.duration)) : -1;
+    property <length> rcol: root.width - 332px - 16px;
+    property <length> list-h: 212px;
+
+    FlavourBackdrop { f: root.f; width: 100%; height: 100%; }
+
+    // ---- header plate ----
+    Rectangle { x: 16px; y: 8px; width: 6px; height: 30px; border-radius: 2px; background: root.f.accent; }
+    Text { x: 32px; y: 6px; width: 360px; height: 34px; text: "SAMPLE HUNTER"; color: root.f.ink; font-family: root.f.display-font; font-size: 24px; font-weight: 700; letter-spacing: 3px; vertical-alignment: center; }
+    Text { x: root.width - 380px; y: 6px; width: 190px; height: 34px; text: root.state; color: root.f.ink; font-family: root.f.mono-font; font-size: 13px; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; }
+    FlavourLevel { x: root.width - 180px; y: 15px; width: 164px; height: 16px; f: root.f; level: root.peak; ink: root.f.ink; off: root.f.ink.with-alpha(0.14); }
+
+    // ---- sources: a scrolling list, the open row is the take ----
+    Text { x: 20px; y: 44px; width: 300px; height: 18px; text: "SOURCES"; color: root.f.dim; font-family: root.f.label-font; font-size: 14px; font-weight: 700; letter-spacing: 3px; vertical-alignment: center; }
+    Text { x: 320px; y: 44px; width: 116px; height: 18px; text: root.source-names.length + (root.source-names.length == 1 ? " SOURCE" : " SOURCES"); color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; }
+    fl := Flickable {
+        x: 16px; y: 64px; width: 420px; height: root.list-h;
+        viewport-height: lay.preferred-height;
+        viewport-y: min(0px, max(root.list-h - lay.preferred-height, -root.cur * 40px));
+        lay := VerticalLayout {
+            spacing: 4px; alignment: start;
+            if root.hit == 0 : HcTake {
+                height: 168px; f: root.f; name: root.source == "" ? "No source" : root.source; state: root.state; buffer: root.buffer; a: root.c(0); b: root.c(1); head: root.head;
+                duration: root.duration; peak: root.peak; a-text: root.v(1) + "%"; b-text: root.v(2) + "%";
+                trim-to(h, x) => { root.xy(-20 - h, x); }
+            }
+            for sn[k] in root.source-names : Rectangle {
+                height: sn == root.source ? 168px : 36px;
+                if sn == root.source : HcTake {
+                    width: parent.width; height: parent.height; f: root.f; name: sn; state: root.state; buffer: root.buffer; a: root.c(0); b: root.c(1); head: root.head;
+                    duration: root.duration; peak: root.peak; a-text: root.v(1) + "%"; b-text: root.v(2) + "%";
+                    trim-to(h, x) => { root.xy(-20 - h, x); }
+                }
+                if sn != root.source : HcSource { width: parent.width; height: parent.height; f: root.f; name: sn; n: k; picked => { root.xy(-100 - k, 0); } }
+            }
+        }
+    }
+
+    // ---- the 16 audition pads: two rows of eight ----
+    for i in 16 : Rectangle {
+        x: 16px + mod(i, 8) * 52.5px; y: 284px + floor(i / 8) * 38px; width: 49px; height: 34px; border-radius: 6px;
+        property <bool> on: i < root.pads.length && root.pads[i];
+        background: self.on ? root.f.accent : root.f.panel; border-width: 1px; border-color: self.on ? root.f.accent : root.f.edge;
+        Rectangle { x: 5px; y: 1px; width: parent.width - 10px; height: 1px; background: #ffffff30; }
+        Text { width: 100%; height: 100%; text: i + 1; color: parent.on ? root.f.well : root.f.panel-ink; font-family: root.f.label-font; font-weight: 700; font-size: 16px; horizontal-alignment: center; vertical-alignment: center; }
+        TouchArea { clicked => { root.xy(-50 - i, 0); } }
+    }
+
+    // ---- the dials: trim start, trim end, pitch, gate ----
+    for r[i] in [1, 2, 4, 5] : HcDial {
+        x: root.rcol + mod(i, 2) * 172px; y: 44px + floor(i / 2) * 104px; width: 160px; height: 96px;
+        f: root.f; phase: root.phase; label: root.rows-ok ? root.names[r] : ""; value: root.v(r); norm: root.c(r - 1); selected: root.selected == r;
+        edited(d) => { root.parameter-touched(r, d); } picked => { root.parameter-touched(r, -2147483648); }
+    }
+    HcToggle {
+        x: root.rcol; y: 244px; width: 160px; height: 34px; f: root.f; label: root.rows-ok ? root.names[3] : ""; on: root.c(2) > 0.5; selected: root.selected == 3;
+        toggled => { root.parameter-touched(3, root.c(2) > 0.5 ? -1 : 1); }
+    }
+    HcToggle {
+        x: root.rcol + 172px; y: 244px; width: 160px; height: 34px; f: root.f; label: root.rows-ok ? root.names[6] : ""; on: root.c(5) > 0.5; selected: root.selected == 6;
+        toggled => { root.parameter-touched(6, root.c(5) > 0.5 ? -1 : 1); }
+    }
+    for r[i] in [7, 8, 9] : HcAction {
+        x: root.rcol + i * 113px; y: 284px; width: 106px; height: 36px; f: root.f; label: root.rows-ok ? root.names[r] : ""; sub: root.v(r); selected: root.selected == r;
+        pressed => { root.parameter-touched(r, 0); }
+    }
+    // What the app says: its status, real.
+    Rectangle { x: root.rcol; y: 324px; width: 332px; height: 34px; border-radius: 6px; background: root.f.well; border-width: 1px; border-color: root.f.edge;
+        Text { x: 10px; width: parent.width - 20px; height: 100%; text: root.status; color: root.f.trace; font-family: root.f.mono-font; font-size: 12px; wrap: word-wrap; vertical-alignment: center; overflow: elide; } }
+
+    // ---- back to the play view (the shell draws the control hints below) ----
+    Rectangle { x: 262px; y: 7px; width: 72px; height: 32px; border-radius: 6px; background: root.f.panel-hi; border-width: 1px; border-color: root.f.edge;
+        Text { width: 100%; height: 100%; text: "PLAY"; color: root.f.panel-ink; font-family: root.f.label-font; font-size: 14px; font-weight: 700; letter-spacing: 2px; horizontal-alignment: center; vertical-alignment: center; }
+        TouchArea { clicked => { root.menu-pressed(); } } }
+}

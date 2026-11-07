@@ -261,7 +261,7 @@ below (the pads are real). Dials: stepped / fader. Scope: graticule.
 | slicer | Slicer | DONE (flavour_sampler_seq.slint). Cut-lines: orange slice items on a raised rubber pad board |
 | sorter | Sorter | DONE (redone 2026-11-07). Sampler family, glass finish (blue-black well, cyan accent, amber locks, backdrop 7 not drawn by the panel). Own panel `FlavourSorterPanel` (`flavour_sampler_sorter.slint`, kind 51, full-bleed 800x432, data `SorterExtra` from `src/apps/sorter/view.rs`): MAP (island halos, labelled clusters, dots sized by level, minimap, cursor with neighbour lines), LIST (waveform thumbnails, 5 sorts), KIT (16 pad grid, lock/swap/take/export), preview card, kind chips, hint row, menu sheet, empty and listening states |
 | samples | Samples | DONE (flavour_pro_tool_list.slint). Library as file and folder cards on the flavoured list |
-| sample_hunter | Sample Hunter | DONE. LCD, a 16-pad strip and a 2x2 encoder block (the Rove menu view keeps the generic list with the palette) |
+| sample_hunter | Sample Hunter | DONE. LCD, a 16-pad strip and a 2x2 encoder block. Menu: FlavourHunterPanel (flavour_sampler_hunter.slint), a scrolling source list whose open row is the take card (big waveform, A/B trim handles drag to set the trim), 2x2 dial cells for trim and pitch/gate, toggle pills, action keys, 16 audition pads and the app's real status line. Tapping a source listens to it (pointer code -100-i). Sources show no thumbnail because only one take exists |
 | soundfont | SoundFont | DONE. LCD over a strata card of four inline encoders, stone strata backdrop |
 | pads | Pads | DONE (flavoured list). A 4x4 rubber pad map with the note each pad plays |
 | loom | Loom | DONE (flavour_sampler_seq.slint). Polymetric weave: cells crossed by threads, rounded thread notes |
@@ -312,9 +312,9 @@ Dials: faders and arc glow. Meter: segmented.
 | oc | O&C | DONE (flavour_pro_tool_rove.slint). Black OLED bezel with screws and 2x2 A/B/C/D tiles |
 | arp | ARP | DONE (flavour_pro_tool_rove.slint). Full-width pattern picture and four cells in hot pink |
 | tempo | Tempo | DONE (src/apps/tempo.rs painter). A 270-degree tempo wheel lit to the BPM, a marker circling once per bar, flash on tap |
-| grid | Grid | DONE (src/apps/grid.rs painter). Anodised plate with screws; soft silicone keys that glow when lit |
-| arc | Arc | DONE (src/apps/arc.rs painter). Cut-ring discs with round LEDs and knob collars |
-| arc_knobs | Arc Knobs | DONE (src/apps/arc_knobs.rs painter). Sixteen round knob faces with value ring and pointer, four banks |
+| grid | Grid | DONE (src/apps/grid.rs painter). Anodised plate with screws; soft silicone keys that glow when lit. Menu (framebuffer, monome_menu.rs helpers): the live key plate with the real LEDs, eight size tiles, row/column steppers, follow and plays selectors, hardware and pads offsets |
+| arc | Arc | DONE (src/apps/arc.rs painter). Cut-ring discs with round LEDs and knob collars. Menu: five LED-ring gauge tiles (encoders, follow, plays, hardware, steps per click) over a strip of the live 64-LED rings |
+| arc_knobs | Arc Knobs | DONE (src/apps/arc_knobs.rs painter). Sixteen round knob faces with value ring and pointer, four banks. Menu: bank chips A to D, a 4x4 grid of knob cells (value, route), a detail bar to step the route or clear it |
 | trellis | Trellis | DONE (flavour_pro_tool_rove.slint, graph 56). Spruce graphite and amber: the chord's notes lit on a key strip over a scope; four dials on the chord pages (Chord Style, Key, Scale, Sound), a status line with the voices and loop |
 
 ### 10. Games and retro console (1 app): 8-bit type, saturated primaries, hard edges
@@ -376,4 +376,4 @@ tiles per app, two apps per row).
 | Games and retro console | ![games](images/flavours/games-800x480.png) |
 
 ## Polish notes (2026-11-07)
-Studio: lane M/S on the arrangement. Drums: flam level and gap, TAP, twelve presets. Retro: Neo Geo player 2 and backup save. Sorter: badge spreading and pad colour families. Menu lists for Sample Hunter, Grid, Arc and Arc Knobs are still the generic Rove list.
+Studio: lane M/S on the arrangement. Drums: flam level and gap, TAP, twelve presets. Retro: Neo Geo player 2 and backup save. Sorter: badge spreading and pad colour families. Menus for Sample Hunter, Grid, Arc and Arc Knobs are now flavoured (see their rows).

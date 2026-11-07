@@ -273,6 +273,7 @@ slint::slint! {
     import { FlavourSorterPanel, SorterState, SorterChip, SorterMark, SorterCard, SorterPad, SorterRow, SorterCell } from "slint_common/flavour_sampler_sorter.slint";
     export { SorterState, SorterChip, SorterMark, SorterCard, SorterPad, SorterRow, SorterCell }
     import { FlavourListPanel } from "slint_common/flavour_pro_tool_list.slint";
+    import { FlavourHunterPanel } from "slint_common/flavour_sampler_hunter.slint";
     import { FlavourSeqPanel } from "slint_common/flavour_sampler_seq.slint";
     import { FlavourSettingsPanel, FlavourControllerPanel, FlavourCvOutPanel } from "slint_common/flavour_pro_tool_panels.slint";
     import { DawPanel, DawCell, DawPaint } from "slint_common/studio_daw.slint";
@@ -367,6 +368,8 @@ slint::slint! {
         property <bool> tape-family: root.live-flavour.on && root.live-flavour.family == 3;
         property <bool> tape-list: root.tape-family && (root.active-app-name == "Now Playing" || root.active-app-name == "Projects");
         property <bool> tape-collection: root.tape-family && (root.active-app-name == "Master" || root.active-app-name == "Memories" || root.active-app-name == "Radio");
+        // Sample Hunter's menu (the collection panel) is a sample browser of its own (flavour_sampler_hunter.slint).
+        property <bool> hunter-menu: root.live-flavour.on && root.active-app-name == "Sample Hunter";
         property <bool> crt-list: root.live-flavour.on && root.live-flavour.family == 4 && (root.active-app-name == "Files" || root.active-app-name == "MIDI Learn");
         property <bool> crt-narrow: root.live-flavour.on && root.live-flavour.family == 4 && (root.active-kind == 40 || root.active-kind == 41);
         // Apps whose whole screen is the wide parameter list and which have a flavoured version of it (flavour_pro_tool_list.slint).
@@ -1358,7 +1361,7 @@ slint::slint! {
             property <bool> retro-fullscreen: !root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45 || root.active-kind == 51));
             // A flavoured Rove screen or Mixer draws its own full-bleed surface (see docs/APP_FLAVOURS.md).
             property <bool> flavour-mine: !root.on-home && root.active-kind == 0 && (root.tape-list || root.crt-list);
-            property <bool> flavour-body: !root.on-home && root.flavour.on && ((root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown)) || root.active-kind == 22 || (root.active-kind == 0 && root.flavour-list));
+            property <bool> flavour-body: !root.on-home && root.flavour.on && ((root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown)) || root.active-kind == 22 || (root.active-kind == 0 && root.flavour-list) || (root.active-kind == 31 && root.hunter-menu));
             padding-left: self.retro-fullscreen || self.flavour-body || self.flavour-mine ? 0px : 18px;
             padding-right: self.retro-fullscreen || self.flavour-body || self.flavour-mine ? 0px : 18px;
             padding-top: self.retro-fullscreen || self.flavour-body || self.flavour-mine ? 0px : 4px;
@@ -1707,7 +1710,19 @@ slint::slint! {
                 pad(i,down) => {root.pad-toggled(i,down);} xy(x,y) => {root.theme-wheel-picked(x,y);}
                 title: root.active-app-name;
             }
-            if !root.on-home && root.active-kind == 31 && !root.tape-collection : CollectionPanel {
+            if !root.on-home && root.active-kind == 31 && root.hunter-menu : FlavourHunterPanel {
+                horizontal-stretch: 1; f: root.flavour;
+                names: root.row-names; values: root.row-values; selected: root.selected-row;
+                controls: root.collection-controls; buffer: root.collection-buffer; pads: root.collection-pads;
+                source: root.collection-source; source-names: root.collection-source-names;
+                peak: root.collection-peak; phase: root.collection-phase; duration: root.collection-duration;
+                recording: root.collection-recording; playing: root.collection-playing;
+                status: root.collection-status; hint: root.collection-hint;
+                parameter-touched(i, d) => { root.parameter-touched(i, d); }
+                xy(x, y) => { root.theme-wheel-picked(x, y); }
+                menu-pressed => { root.r1-presses += 1; }
+            }
+            if !root.on-home && root.active-kind == 31 && !root.tape-collection && !root.hunter-menu : CollectionPanel {
                 parameter-touched(i,d) => { root.parameter-touched(i,d); }
                 play: root.pc-active;
                 width: parent.width - 36px;

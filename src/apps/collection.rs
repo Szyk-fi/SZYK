@@ -2434,6 +2434,13 @@ impl App for CollectionApp {
         } else if x == -1. && self.kind == Kind::Mutant {
             self.send(Command::Breed);
             self.status = "Bred a new harmonic genome".into();
+        } else if x <= -100. && x > -108. && self.kind == Kind::SampleHunter {
+            // A tap on a source in the menu's list: listen to the i-th source (the order `source_names` lists them in).
+            let i = (-100. - x) as usize;
+            if let Some(source) = (0..self.bus.len()).filter(|s| *s != self.own).nth(i) {
+                self.p.source.store(source, Ordering::Relaxed);
+                self.status = format!("Listening to {}", self.bus.source_name(source));
+            }
         } else if x <= -50. && x > -66. && self.kind == Kind::SampleHunter {
             self.send(Command::Audition((-50. - x) as i32));
         } else if x <= -70. && x > -74. && self.kind == Kind::Dream {
@@ -2476,6 +2483,8 @@ impl App for CollectionApp {
         visible: usize,
     ) -> (Vec<(String, String, bool)>, usize, bool, bool) {
         let rows = self.rows();
+        // Sample Hunter's menu is a browser that shows every row at once (flavour_sampler_hunter.slint).
+        let visible = if self.kind == Kind::SampleHunter { visible.max(rows.len()) } else { visible };
         let (start, end) = self.list.centered_scroll_window(visible.max(1), rows.len());
         (
             rows[start..end].to_vec(),
@@ -4393,6 +4402,29 @@ mod tests {
         let dsp = app.audio_processor().unwrap();
         (app, dsp, input)
     }
+    #[test]
+    fn a_tap_on_a_source_in_the_hunter_menu_listens_to_it_and_the_menu_lists_every_row() {
+        let bus = Arc::new(AudioBus::new());
+        let _alpha = bus.register("Alpha");
+        let _beta = bus.register("Beta");
+        let mut app = CollectionApp::new(Kind::SampleHunter, bus, Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AtomicF32::new(3.)));
+        let _dsp = app.audio_processor();
+        let names: Vec<String> = (0..app.bus.len()).filter(|s| *s != app.own).map(|s| app.bus.source_name(s)).collect();
+        assert!(names.len() >= 2, "{names:?}");
+        app.slint_pointer_pick(-101., 0.);
+        assert_eq!(app.bus.source_name(app.p.source.load(Ordering::Relaxed)), names[1]);
+        app.slint_pointer_pick(-100., 0.);
+        assert_eq!(app.bus.source_name(app.p.source.load(Ordering::Relaxed)), names[0]);
+        // A code past the list is ignored.
+        app.slint_pointer_pick(-107., 0.);
+        assert_eq!(app.bus.source_name(app.p.source.load(Ordering::Relaxed)), names[0]);
+        // The browser needs every row at once, not five.
+        let (rows, ..) = app.slint_windowed_rows(5);
+        assert_eq!(rows.len(), app.rows().len());
+        assert_eq!(rows[0].0, "Source");
+        assert_eq!(rows[1].0, "Trim start %");
+        assert!(rows.len() >= 10);
+    }
     fn signal(input: &Arc<Mutex<Vec<f32>>>) {
         *input.lock().unwrap() = (0..512)
             .map(|i| (TAU * i as f32 / 32.).sin() * 0.25)
@@ -4440,11 +4472,13 @@ mod tests {
             for i in 0..all.len() {
                 app.list.selected = i;
                 let (rows, selected, above, below) = app.slint_windowed_rows(10);
-                assert!(rows.len() <= 10);
+                // Sample Hunter's browser menu shows every row at once.
+                let bound = if kind == Kind::SampleHunter { all.len() } else { 10 };
+                assert!(rows.len() <= bound);
                 assert_eq!(rows[selected], all[i]);
                 if i == all.len() - 1 {
                     assert!(!below);
-                    assert_eq!(above, all.len() > 10);
+                    assert_eq!(above, all.len() > bound);
                 }
             }
         }

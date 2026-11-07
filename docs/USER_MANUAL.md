@@ -910,7 +910,7 @@ Design notes, the "inspired by" list, the trademark and trade-dress note and the
 | **Turing Machine** | Clocked 16-bit shift register, "Locks" sets random-vs-repeat. |
 | **Teletype** | Eight trigger scripts (S1-S8), a metro (M) and an init script (I) in its own little language, with four patterns. Plays any instrument through its **Plays** row and drives the grid (see §5.3). |
 | **Kria** | A four-track step sequencer where every parameter has its own loop, clock division and probability. Plays on the grid (see §5.3); Teletype can drive it with KR ops. |
-| **Grid** | The on-screen monome grid (8 × 16 up to 64 × 128) that apps play on, and the way to hand the grid to an app (see §5.3). |
+| **Grid** | The on-screen monome grid (8 × 16 up to 64 × 128) that apps play on, and the way to hand the grid to an app (see §5.3). Its menu shows the live keys and size tiles; Arc (five ring gauges) and Arc Knobs (bank chips and 16 knob cells) have matching touch menus. |
 | **Orca** | The Orca livecoding sequencer: a grid of letters that run as operators and play notes. Edited by pad (D-pad moves the cursor, pads type glyphs, F2 turns the pages, SELECT erases); bundled examples, Save. Plays its own plain voice or any instrument on the note bus (see §5.2). |
 | **Marbles** | Marbles: random rhythms and melodies with deja vu, played on any instrument (see §3.5). |
 | **Tides** | Tides (2018): four linked envelopes, LFOs or oscillators (see §3.5). |
@@ -1071,7 +1071,7 @@ skinned duplicates.
 | Portal *(shelved)* | (see §5) |
 | Reference *(shelved)* | Stereo audio-file playback, seeking, gain, peak normalization, repeat. |
 | Field | Selected-input recording: pre-roll, gain, limiter, low cut, marker, WAV export. |
-| Sample Hunter | Input capture, threshold gate, trim bounds, normalized export into the shared library. |
+| Sample Hunter | Input capture, threshold gate, trim bounds, normalized export into the shared library. Its menu lists the sources (tap one to listen, the open one shows the take with draggable A/B trim handles), the trim, pitch and gate dials, and 16 audition pads. |
 | Studio | Clip launcher (8 tracks x 16 scenes), note and audio clips, mixer with two returns, swing, arrangement, automation, projects with templates, WAV/MIDI export. See `docs/STUDIO_MANUAL.md`. |
 | Scope | Real selected-input waveform/FFT — ten display modes (Waveform, Spectral Terrain, Interference Loom, Prismatic Shards, Harmonic Orrery, Phase Portrait, Spectral Crown, Spectrogram, Contour Field, Wave Ribbons). No audible output. |
 | Vinyl *(shelved)* | Audio-library browsing, variable-speed playback, repeat, auto-next. No invented metadata/artwork. |
