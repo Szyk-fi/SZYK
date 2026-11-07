@@ -56,6 +56,8 @@ mod plaits_play;
 // real `apps/` directory on disk.
 mod apps {
     pub use super::plaits;
+    // app.rs names Sorter's panel data; a stand-in keeps `SlintExtra` compiling here.
+    pub mod sorter { #[derive(Clone, Default)] pub struct SorterExtra; }
 }
 #[path = "../src/apps/nebula.rs"]
 mod nebula;

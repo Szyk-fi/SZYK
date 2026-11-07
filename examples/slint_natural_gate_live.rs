@@ -17,6 +17,8 @@
 
 #[path = "../src/app.rs"]
 mod app;
+// app.rs names Sorter's panel data; this example has no apps, so a stand-in keeps `SlintExtra` compiling.
+mod apps { pub mod sorter { #[derive(Clone, Default)] pub struct SorterExtra; } }
 #[path = "../src/audio.rs"]
 mod audio;
 #[path = "../src/clock.rs"]

@@ -54,6 +54,8 @@ mod plaits_play;
 // the same flat `plaits` module declared above, without needing a
 // real `apps/` directory on disk.
 mod apps {
+    // app.rs names Sorter's panel data; a stand-in keeps `SlintExtra` compiling here.
+    pub mod sorter { #[derive(Clone, Default)] pub struct SorterExtra; }
     pub use super::plaits;
 }
 #[path = "../src/apps/pams.rs"]
