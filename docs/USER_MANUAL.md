@@ -651,7 +651,7 @@ their own machine's knobs too, tune / decay / tone / snap on the main voices and
   Below them the sixteen steps of the bass line: tap a step to select it (tap again to switch it between note and rest), press a piano key
   to write its note and move on, then OCT- / OCT+, ACC, SLIDE (a bar under the step: glides into the next note without retriggering), TIE
   (holds the previous note through the step) and ON. The 16 pads are the same steps. RAND makes a new line in a scale, SHIFT rotates it,
-  LINE- / LINE+ transpose the written line, TRNS- / TRNS+ transpose playback live, LEN sets 1 to 16 steps, PRESET loads the next of six
+  LINE- / LINE+ transpose the written line, TRNS- / TRNS+ transpose playback live, LEN sets 1 to 16 steps, PRESET loads the next of twelve
   ready acid patterns with a kick / hat / clap pattern, the kit and the tempo. One bass line belongs to each pattern slot and is saved
   with it.
 - **Connections.** The bass is its own audio output (`Analog Drums: Bass`) and is also in the mix; ModBus inputs Bass Cutoff, Reso, Env
@@ -721,114 +721,6 @@ row) rather than generating their own signal.
 | **Airwindows** | Chris Johnson's whole effect library — about 520 real plugins running their own code. Pick a **Source**, a Category (Airwindows' own grouping: Reverb, Tape, Consoles, Dynamics, Dithers...) and step through the Effect. Every plugin's parameters, units and value text come from the plugin itself. Pads and the stick/hands play the first parameters. |
 | **Fracture / Ghosts / Tape Machine / Portal** | Collection-engine effects — see §7. |
 
-### 4.2 Pedalboard: guitar pedals, ten slots
-
-Open **Pedalboard** from the Effects row. It is a board of ten slots with 36 pedals to put in them: drive and fuzz,
-compressors, chorus / flanger / phaser / tremolo / vibe / rotary / ring mod, bucket-brigade, tape, digital, reverse and
-micro-looper echoes, spring / plate / shimmer / wash reverbs, octaver / whammy / harmonizer / granular, wah and
-envelope filter, and two lo-fi degraders. It plays the built-in demo pluck until you pick a live input (Setup, or the
-rig's Source row). Output goes to the mixer as "Pedalboard".
-
-**Board.** Each tile is a pedal in its own colours. Tap the footswitch strip at the bottom of a tile to bypass it, tap the
-tile to open it, drag it onto another tile to reorder the chain. An empty tile opens the pedal browser. SERIES runs the
-chain in order; PARALLEL splits it into lanes A and B (tap the A / B chip on a tile) with a balance slider.
-**Pedal.** Knobs turn by dragging up and down; switches tap through their positions. The big switch bypasses; pedals with
-a second switch (TAP, HOLD, FREEZE, INFINITE, BRAKE, PERFORM, RUNAWAY) have it on the left. **EDIT** shows every control,
-including the hidden knobs and dip switches that are not on the face, and for each one a mapping: SOURCE (OFF, EXP 1-4,
-RAMP), DIRECTION (rise or fall) and the OTHER END position it travels to. RAMP is a per-pedal sweep that starts when you
-engage the pedal and lasts 0.3 s to 120 s (or eight beats of the tapped tempo), once or bouncing. EXP 1 and EXP 2 are the
-left and right depth sensors; EXP 1-4 are also mod inputs ("Pedalboard: Exp 1" ... "Exp 4").
-**Scenes.** Eight scenes hold the whole board. RECALL loads one, SAVE stores the board into one (saved in
-`saves/pedalboard/scenes.json`; the board you leave is restored next time). The mod input "Pedalboard: Scene" (0..1 in eight
-steps) switches scenes. MIDI program change does not reach apps in this build.
-**Tuner and tap.** The tuner reads the board input before any pedal. TAP sets the tempo that synced delays, tremolos and
-RAMP follow. **Hardware:** D-pad and knobs do everything (Board: D-pad cursor, knob 2 opens, knob 1 moves the pedal; Pedal:
-D-pad picks a control, knob 2 fine, knob 1 coarse, knob 2 press bypasses; R1 is Edit / next view). Pads 1-10 are the ten
-footswitches, 11 tap, 12 tuner, 13 and 14 scene down / up, 15 mute, 16 series / parallel.
-
-Every pedal has a "ramp time" control as well as the controls listed (the last column counts it). Hidden controls are
-marked in the Edit screen. Controls shown in the face column are on the pedal; switches list their positions.
-
-
-#### DRIVE
-
-| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
-|---|---|---|---|---|
-| Amber Drive | DRIVE (0% to 100%); TONE (0% to 100%); LEVEL (0% to 100%); VOICING (CLASSIC / ASYM / LED) | MID HUMP (500 Hz to 1.0 kHz); BASS CUT (OFF / ON); BRIGHT (OFF / ON) | - | 8 |
-| Gilded Boost | GAIN (0% to 100%); TREBLE (0% to 100%); OUTPUT (0% to 100%) | 18V RAIL (OFF / ON); SI DIODES (OFF / ON); BASS (0% to 100%) | - | 7 |
-| Rodent Dist | DISTORTION (0% to 100%); FILTER (0% to 100%); VOLUME (0% to 100%); CLIPPING (SILICON / LED / NONE) | OP-AMP (LM308 / OP07 / TL072); BASS BOOST (OFF / ON); SLEW (0% to 100%) | - | 8 |
-| Orange Dist | DIST (0% to 100%); TONE (0% to 100%); LEVEL (0% to 100%) | CLIPPING (1N4148 / LED / ASYM); BOOST STAGE (OFF / ON) | - | 6 |
-| Mud Fuzz | SUSTAIN (0% to 100%); TONE (0% to 100%); VOLUME (0% to 100%); VOICING (VINTAGE / RAMS / MODERN) | SCOOP (0% to 100%); GATE (OFF / ON) | - | 7 |
-| Wall Fuzz | SUSTAIN (0% to 100%); TONE (0% to 100%); VOLUME (0% to 100%) | MIDS (0% to 100%); GATE (-72.0 dB to -36.0 dB); GATE ON (OFF / ON) | - | 7 |
-| Round Fuzz | FUZZ (0% to 100%); LEVEL (0% to 100%); TRANSISTORS (GERMANIUM / SILICON) | BIAS (0% to 100%); GUITAR VOL (0% to 100%); TEMP (0% to 100%) | - | 7 |
-| Void Fuzz | VOLUME (0% to 100%); FUZZ (0% to 100%); TONE (0% to 100%); CHARACTER (FUZZ / OCTAVE / GATED) | GATE (-66.0 dB to -30.0 dB); STARVE (OFF / ON); SPUTTER (0% to 100%) | - | 8 |
-
-#### DYNAMICS
-
-| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
-|---|---|---|---|---|
-| Squeeze Comp | OUTPUT (0% to 100%); SENSITIVITY (0% to 100%); ATTACK (FAST / SLOW) | BLEND (0% to 100%); TREBLE LIFT (OFF / ON); RATIO (2.0:1 to 12.0:1) | - | 7 |
-| Opto Leveler | PEAK REDUCTION (0% to 100%); GAIN (0% to 100%); MODE (COMPRESS / LIMIT) | TUBE COLOUR (OFF / ON); HF EMPHASIS (0% to 100%) | - | 6 |
-
-#### MODULATION
-
-| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
-|---|---|---|---|---|
-| Chorale | RATE (0 Hz to 8 Hz); DEPTH (0% to 100%); OUTPUT (CHORUS / VIBRATO) | DELAY (3.0 ms to 12.0 ms); DUAL TAP (OFF / ON); AGE (0% to 100%); TONE (0% to 100%) | - | 8 |
-| Warble Vinyl | VOLUME (-12.0 dB to 12.0 dB); MIX (0% to 100%); RPM (0 Hz to 14 Hz); DEPTH (0% to 100%); WARP (0% to 100%); TAP DIV (x1 / x2 / x4); WAVE L (SINE / TRI / SQUARE); WAVE R (SQUARE / TRI / SINE); RAMP (0.3 s to 120 s) | LO-FI (OFF / ON); DIV 3-6-8 (OFF / ON); CENTRE (2.0 ms to 14.0 ms); AGE (0% to 100%) | TAP | 13 |
-| Jet Flanger | RATE (0 Hz to 8 Hz); WIDTH (0% to 100%); MANUAL (0% to 100%); REGEN (0% to 100%); REGEN POLARITY (POSITIVE / NEGATIVE) | FILTER MATRIX (OFF / ON); AGE (0% to 100%); MIX (0% to 100%) | - | 9 |
-| Phase Four | SPEED (0 Hz to 8 Hz); INTENSITY (SCRIPT / BLOCK) | DEPTH (0% to 100%); CENTRE (200 Hz to 2.0 kHz); STAGES (2 / 4 / 6 / 8); FEEDBACK (0% to 100%) | - | 7 |
-| Pulse Trem | RATE (0 Hz to 16 Hz); DEPTH (0% to 100%); VOLUME (-12.0 dB to 12.0 dB); TYPE (OPTO / BIAS / HARMONIC); WAVE (SINE / TRI / SQUARE) | TAP DIV (1/4 / 1/8 / 1/8T / 1/16); SYMMETRY (0% to 100%); LAG (0% to 100%) | TAP | 9 |
-| Swirl Vibe | SPEED (0 Hz to 9 Hz); INTENSITY (0% to 100%); MODE (CHORUS / VIBRATO); VOLUME (-12.0 dB to 12.0 dB) | BULB LAG (0% to 100%); DRIVE (0% to 100%) | - | 7 |
-| Whirl Rotary | SPEED (STOP / SLOW / FAST); ACCEL (0.3 s to 6.0 s); DRIVE (0% to 100%); BALANCE (0% to 100%); DISTANCE (0% to 100%); MIX (0% to 100%) | CROSSOVER (400 Hz to 1.6 kHz); HORN RADIUS (0% to 100%) | BRAKE | 9 |
-| Ring Core | FREQ (20 Hz to 4.0 kHz); MIX (0% to 100%); DRIVE (0% to 100%); LFO RATE (0 Hz to 20 Hz); LFO AMT (0% to 100%); WAVE (SINE / TRI / SQUARE); RANGE (LOW / MID / HIGH) | ENV TO FREQ (0% to 100%); FOLLOW MIX (OFF / ON) | - | 10 |
-
-#### DELAY
-
-| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
-|---|---|---|---|---|
-| Bucket Echo | BLEND (0% to 100%); FEEDBACK (0% to 100%); DELAY (40 ms to 550 ms); RATE (0 Hz to 8 Hz); DEPTH (0% to 100%); LEVEL (-12.0 dB to 12.0 dB); MODE (ECHO / CHORUS / VIBRATO) | SYNC (FREE / 1/4 / DOT 1/8 / 1/8); AGE (0% to 100%) | TAP | 10 |
-| Interval Echo | INT 1 (-12 st to 12 st); INT 2 (-12 st to 12 st); MIX (0% to 100%); LPF (900 Hz to 12.0 kHz); REGEN (0% to 100%); GLIDE (0 s to 2 s); TIME (60 ms to 600 ms); WAVE (TRI / SINE / SQUARE); SMOOTH (CLEAN / RANDOM / GLITCH); RAMP (0.3 s to 120 s) | MODULATION (OFF / ON); STEP (OFF / ON); AGE (0% to 100%); SYNC (FREE / 1/4 / DOT 1/8 / 1/8) | RUNAWAY | 14 |
-| Tape Echo | TIME (70 ms to 380 ms); REPEATS (0% to 100%); ECHO (0% to 100%); BASS (0% to 100%); TREBLE (0% to 100%); WOW (0% to 100%); FLUTTER (0% to 100%); SATURATE (0% to 100%); HEADS (H1 / H2 / H3 / H1+2 / H2+3 / H1+3 / ALL) | AGE (0% to 100%); DROPOUT (0% to 100%); SYNC (FREE / 1/4 / DOT 1/8 / 1/8) | TAP | 13 |
-| Clean Delay | E.LEVEL (0% to 100%); F.BACK (0% to 100%); TIME (0% to 100%); RANGE (12-50 ms / 50-200 ms / 200-800 ms) | TONE (0% to 100%); MOD (0% to 100%); SYNC (FREE / 1/4 / DOT 1/8 / 1/8); HOLD LATCH (OFF / ON) | HOLD | 9 |
-| Reverse Echo | TIME (120 ms to 1500 ms); FEEDBACK (0% to 100%); MIX (0% to 100%); TONE (0% to 100%); MODE (REVERSE / FORWARD / BOTH) | SMEAR (0% to 100%); SYNC (FREE / 1/4 / DOT 1/8 / 1/8) | TAP | 8 |
-| Echo Collector | TIME (60 ms to 1200 ms); REPEATS (0% to 100%); MIX (0% to 100%); SCAN (0.0 s to 10.0 s); SPREAD (0% to 100%); DROPOUT (0% to 100%); FILTER (0% to 100%); SMEAR (0% to 100%); MEMORY (ECHO / SCAN / OVERDUB); RAMP (0.3 s to 120 s) | MANUAL SCAN (OFF / ON); COLLECT (OFF / ON); WORN (0% to 100%); SYNC (FREE / 1/4 / DOT 1/8 / 1/8) | FREEZE | 14 |
-
-#### REVERB
-
-| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
-|---|---|---|---|---|
-| Spring Tank | DWELL (0% to 100%); TONE (0% to 100%); MIX (0% to 100%); DECAY (0% to 100%); TANK (SHORT / MEDIUM / LONG) | DRIP (0% to 100%); BOING (OFF / ON) | - | 8 |
-| Plate Hall | DECAY (0 s to 14 s); SIZE (0% to 100%); DAMP (1.5 kHz to 14.0 kHz); PRE-DELAY (0 ms to 200 ms); MIX (0% to 100%); ROOM (PLATE / ROOM / HALL) | MOD (0% to 100%) | - | 8 |
-| Shimmer Cloud | DECAY (0 s to 20 s); SHIMMER (0% to 100%); TONE (1.5 kHz to 14.0 kHz); MIX (0% to 100%); INTERVAL (OCTAVE / FIFTH / OCT DOWN / OCT+FIFTH); SIZE (0% to 100%) | PRE-DELAY (0 ms to 150 ms); MOD (0% to 100%) | FREEZE | 9 |
-| Slow Wash | DECAY (1 s to 30 s); MIX (0% to 100%); TONE (0% to 100%); SIZE (0% to 100%); MODE (DREAM / RISE / SWELL); BLOOM (0.2 s to 4.0 s) | SMEAR (0% to 100%); DUCK (OFF / ON) | INFINITE | 9 |
-| Dual Space | MIX (0% to 100%); TIME (20 ms to 1500 ms); REVERB (0% to 100%); REPEATS (0% to 100%); ORDER (DLY>REV / REV>DLY / PARALLEL) | DAMP (1.5 kHz to 12.0 kHz); REVERB ONLY (OFF / ON); SYNC (FREE / 1/4 / DOT 1/8 / 1/8) | - | 9 |
-
-#### PITCH
-
-| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
-|---|---|---|---|---|
-| Sub Octaver | DRY (0% to 100%); OCT -1 (0% to 100%); OCT -2 (0% to 100%); OCT +1 (0% to 100%); TONE (0% to 100%) | SENS (0% to 100%); SMOOTH SUB (OFF / ON) | - | 8 |
-| Pitch Bender | POSITION (0% to 100%); MIX (0% to 100%); GLIDE (0 s to 0 s); SHIFT (OCT UP / 2 OCT UP / 5TH UP / OCT DOWN / 2 OCT DOWN / DIVE BOMB); DRY (MUTED / KEPT) | WINDOW (20 ms to 80 ms) | - | 7 |
-| Interval Harmony | VOICE 1 (-12 st to 12 st); VOICE 2 (-12 st to 12 st); LEVEL 1 (0% to 100%); LEVEL 2 (0% to 100%); DETUNE (0 ct to 50 ct); DRY (0% to 100%); QUALITY (SMOOTH / FAST) | SPREAD (0% to 100%) | - | 9 |
-| Grain Cloud | SIZE (15 ms to 500 ms); DENSITY (1 /s to 80 /s); PITCH (-12 st to 12 st); SPRAY (0% to 100%); MIX (0% to 100%); SHAPE (HANN / TRI / RAMP) | FEEDBACK (0% to 100%); PITCH SCATTER (0% to 100%) | FREEZE | 9 |
-
-#### FILTER
-
-| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
-|---|---|---|---|---|
-| Cry Wah | POSITION (0% to 100%); RESONANCE (0% to 100%); VOLUME (-12.0 dB to 12.0 dB); MIX (0% to 100%); VOICE (VINTAGE / MODERN / BASS); SOURCE (PEDAL / LFO / ENVELOPE) | LFO RATE (0 Hz to 8 Hz); SENS (0% to 100%); TREADLE LAG (OFF / ON) | - | 10 |
-| Quack Filter | SENSITIVITY (0% to 100%); PEAK (0% to 100%); FREQ (120 Hz to 1.5 kHz); DECAY (0 s to 1 s); MIX (0% to 100%); FILTER (LOW-PASS / BAND-PASS / HIGH-PASS); SWEEP (UP / DOWN) | RANGE (0% to 100%) | - | 9 |
-
-#### LO-FI
-
-| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
-|---|---|---|---|---|
-| Tape Loss | WOW (0% to 100%); VOLUME (-12.0 dB to 9.0 dB); SATURATE (0% to 100%); FAILURE (0% to 100%); FLUTTER (0% to 100%); MODEL (FERRIC / CHROME / METAL / WORN); PERFORM (STOP / FILTER / FAIL); NOISE (NONE / MILD / HEAVY); DRY (NONE / SMALL / UNITY); RAMP (0.3 s to 120 s) | DRY TYPE (OFF / ON); DROP BYPASS (OFF / ON); SNAG BYPASS (OFF / ON); HUM BYPASS (OFF / ON) | PERFORM | 14 |
-| Crush Lo-Fi | RATE (1.5 kHz to 48.0 kHz); BITS (3 bit to 16 bit); SURFACE (0% to 100%); WOW (0% to 100%); TONE (1.2 kHz to 14.0 kHz); MIX (0% to 100%); NOISE (DUST / HISS / CRACKLE) | RAW ALIAS (OFF / ON); RUMBLE (0% to 100%) | - | 10 |
-
-Design notes, the "inspired by" list, the trademark and trade-dress note and the test inventory are in docs/PEDALBOARD.md.
-
 ### 4.1 Neural Amp: guitar amps, neural captures, cabinets
 
 A guitar rig for the audio-in: **input trim, noise gate, boost, amp, cabinet, delay, reverb, tuner**, three scenes (A, B, C)
@@ -863,6 +755,143 @@ plucked-string riff, so every knob can be heard without a guitar.
   mixer fader.
 - **Performance.** The meter in the footer is the share of the audio budget the whole rig uses; the Chain view also
   shows the neural model alone. Inference never allocates or locks on the audio thread. Weights are float32.
+
+### 4.2 Pedalboard: guitar pedals, ten slots
+
+Open **Pedalboard** from the Effects row. It is a board of ten slots with 36 pedals to put in them: drive and fuzz,
+compressors, chorus / flanger / phaser / tremolo / vibe / rotary / ring mod, bucket-brigade, tape, digital, reverse and
+micro-looper echoes, spring / plate / shimmer / wash reverbs, octaver / whammy / harmonizer / granular, wah and
+envelope filter, and two lo-fi degraders. It plays the built-in demo pluck until you pick a live input (Setup, or the
+rig's Source row). The board is stereo: a mono input feeds both channels and the pedals that have a stereo character spread it. It goes to the mixer as a stereo pair (the Mixer and its dry send carry left and right) and to cables as "Pedalboard" (the mono sum), "Pedalboard: Left" and "Pedalboard: Right".
+
+**Board.** Each tile is a pedal in its own colours. Tap the footswitch strip at the bottom of a tile to bypass it, tap the
+tile to open it, drag it onto another tile to reorder the chain. An empty tile opens the pedal browser. SERIES runs the
+chain in order; PARALLEL splits it into lanes A and B (tap the A / B chip on a tile) with a balance slider.
+**Pedal.** Knobs turn by dragging up and down; switches tap through their positions. The big switch bypasses; pedals with
+a second switch (TAP, HOLD, FREEZE, INFINITE, BRAKE, PERFORM, RUNAWAY) have it on the left. **EDIT** shows every control,
+including the hidden knobs and dip switches that are not on the face, and for each one a mapping: SOURCE (OFF, EXP 1-4,
+RAMP), DIRECTION (rise or fall) and the OTHER END position it travels to. RAMP is a per-pedal sweep that starts when you
+engage the pedal and lasts 0.3 s to 120 s (or eight beats of the tapped tempo), once or bouncing. EXP 1 and EXP 2 are the
+left and right depth sensors; EXP 1-4 are also mod inputs ("Pedalboard: Exp 1" ... "Exp 4").
+**Scenes.** Eight scenes hold the whole board. RECALL loads one, SAVE stores the board into one (saved in
+`saves/pedalboard/scenes.json`; the board you leave is restored next time). The mod input "Pedalboard: Scene" (0..1 in eight
+steps) switches scenes. MIDI program change does not reach apps in this build.
+**Tuner and tap.** The tuner reads the board input before any pedal. TAP sets the tempo that synced delays, tremolos and
+RAMP follow. **Hardware:** D-pad and knobs do everything (Board: D-pad cursor, knob 2 opens, knob 1 moves the pedal; Pedal:
+D-pad picks a control, knob 2 fine, knob 1 coarse, knob 2 press bypasses; R1 is Edit / next view). Pads 1-10 are the ten
+footswitches, 11 tap, 12 tuner, 13 and 14 scene down / up, 15 mute, 16 series / parallel.
+
+**Stereo (Setup).** OUTPUT picks MONO (one channel, the old behaviour), STEREO, or PING/SPREAD (every delay ping-pongs and a
+decorrelator widens whatever is still mono). WIDTH goes from mono (0) through as played (100%) to double side (200%); BALANCE
+trims the far channel. With PARALLEL, MIX LANES sends both lanes to both channels and A>L B>R sends lane A left and lane B
+right. The top bar shows left and right output meters and a STEREO / MONO / PHASE! tag. Mod inputs: "Pedalboard: Width" and
+"Pedalboard: Balance" (added to the knobs). Scenes save all of this; older scenes load as STEREO at 100% width.
+
+| Control | Range | What it does |
+|---|---|---|
+| OUTPUT | MONO / STEREO / PING/SPREAD | MONO sums to one channel and runs one copy of each pedal; STEREO runs a left and a right copy of every pedal downstream of a stereo pedal; PING/SPREAD adds ping-pong in all delays and a mid-to-side decorrelator |
+| WIDTH | 0% to 200% | side signal gain; 0 is mono, 100% as played |
+| BALANCE | L 100 to R 100 | lowers the far channel; centre leaves both at full level |
+| LANE BAL | A 100 to B 100 | the parallel lanes' equal-power balance |
+| MIX LANES / A>L B>R | - | both lanes to both channels, or lane A left and lane B right |
+
+What the right channel does, per pedal (hidden controls are on the Edit screen):
+
+| Pedal | Left / right difference |
+|---|---|
+| Chorale, Warble Vinyl, Jet Flanger | LFO a half or quarter cycle apart |
+| Phase Four, Swirl Vibe | LFO half a cycle apart and the phase-shifted signal mixed in upside down on the right (chorus) |
+| Pulse Trem | dip AUTO-PAN: the right wave runs upside down, an auto-panner |
+| Whirl Rotary | two microphones 90 degrees apart |
+| Bucket / Interval / Tape / Clean / Reverse Echo, Echo Collector | hidden R TIME (0.25x to 1.5x of the left time, default 0.75x) or dip PING-PONG (equal times, the right line half a delay late) |
+| Spring Tank, Plate Hall, Slow Wash, Shimmer Cloud | decorrelated tanks (other lengths, diffusers, modulation); Shimmer's right shifter is 12 cents sharp |
+| Dual Space | decorrelated reverb tanks plus R TIME / PING-PONG on the delay |
+| Interval Harmony | hidden STEREO (default 100%): voice 1 hard left, voice 2 hard right, dry centred |
+| Grain Cloud | different grains each side |
+| All other pedals | identical on both sides (processed once per side with the same controls once the signal is stereo) |
+
+Every pedal has a "ramp time" control as well as the controls listed (the last column counts it). Hidden controls are
+marked in the Edit screen. Controls shown in the face column are on the pedal; switches list their positions.
+
+
+#### DRIVE
+
+| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
+|---|---|---|---|---|
+| Amber Drive | DRIVE (0% to 100%); TONE (0% to 100%); LEVEL (0% to 100%); VOICING (CLASSIC / ASYM / LED) | MID HUMP (500 Hz to 1.0 kHz); BASS CUT (OFF / ON); BRIGHT (OFF / ON) | - | 8 |
+| Gilded Boost | GAIN (0% to 100%); TREBLE (0% to 100%); OUTPUT (0% to 100%) | 18V RAIL (OFF / ON); SI DIODES (OFF / ON); BASS (0% to 100%) | - | 7 |
+| Rodent Dist | DISTORTION (0% to 100%); FILTER (0% to 100%); VOLUME (0% to 100%); CLIPPING (SILICON / LED / NONE) | OP-AMP (LM308 / OP07 / TL072); BASS BOOST (OFF / ON); SLEW (0% to 100%) | - | 8 |
+| Orange Dist | DIST (0% to 100%); TONE (0% to 100%); LEVEL (0% to 100%) | CLIPPING (1N4148 / LED / ASYM); BOOST STAGE (OFF / ON) | - | 6 |
+| Mud Fuzz | SUSTAIN (0% to 100%); TONE (0% to 100%); VOLUME (0% to 100%); VOICING (VINTAGE / RAMS / MODERN) | SCOOP (0% to 100%); GATE (OFF / ON) | - | 7 |
+| Wall Fuzz | SUSTAIN (0% to 100%); TONE (0% to 100%); VOLUME (0% to 100%) | MIDS (0% to 100%); GATE (-72.0 dB to -36.0 dB); GATE ON (OFF / ON) | - | 7 |
+| Round Fuzz | FUZZ (0% to 100%); LEVEL (0% to 100%); TRANSISTORS (GERMANIUM / SILICON) | BIAS (0% to 100%); GUITAR VOL (0% to 100%); TEMP (0% to 100%) | - | 7 |
+| Void Fuzz | VOLUME (0% to 100%); FUZZ (0% to 100%); TONE (0% to 100%); CHARACTER (FUZZ / OCTAVE / GATED) | GATE (-66.0 dB to -30.0 dB); STARVE (OFF / ON); SPUTTER (0% to 100%) | - | 8 |
+
+#### DYNAMICS
+
+| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
+|---|---|---|---|---|
+| Squeeze Comp | OUTPUT (0% to 100%); SENSITIVITY (0% to 100%); ATTACK (FAST / SLOW) | BLEND (0% to 100%); TREBLE LIFT (OFF / ON); RATIO (2.0:1 to 12.0:1) | - | 7 |
+| Opto Leveler | PEAK REDUCTION (0% to 100%); GAIN (0% to 100%); MODE (COMPRESS / LIMIT) | TUBE COLOUR (OFF / ON); HF EMPHASIS (0% to 100%) | - | 6 |
+
+#### MODULATION
+
+| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
+|---|---|---|---|---|
+| Chorale | RATE (0 Hz to 8 Hz); DEPTH (0% to 100%); OUTPUT (CHORUS / VIBRATO) | DELAY (3.0 ms to 12.0 ms); DUAL TAP (OFF / ON); AGE (0% to 100%); TONE (0% to 100%) | - | 8 |
+| Warble Vinyl | VOLUME (-12.0 dB to 12.0 dB); MIX (0% to 100%); RPM (0 Hz to 14 Hz); DEPTH (0% to 100%); WARP (0% to 100%); TAP DIV (x1 / x2 / x4); WAVE L (SINE / TRI / SQUARE); WAVE R (SQUARE / TRI / SINE); RAMP (0.3 s to 120 s) | LO-FI (OFF / ON); DIV 3-6-8 (OFF / ON); CENTRE (2.0 ms to 14.0 ms); AGE (0% to 100%) | TAP | 13 |
+| Jet Flanger | RATE (0 Hz to 8 Hz); WIDTH (0% to 100%); MANUAL (0% to 100%); REGEN (0% to 100%); REGEN POLARITY (POSITIVE / NEGATIVE) | FILTER MATRIX (OFF / ON); AGE (0% to 100%); MIX (0% to 100%) | - | 9 |
+| Phase Four | SPEED (0 Hz to 8 Hz); INTENSITY (SCRIPT / BLOCK) | DEPTH (0% to 100%); CENTRE (200 Hz to 2.0 kHz); STAGES (2 / 4 / 6 / 8); FEEDBACK (0% to 100%) | - | 7 |
+| Pulse Trem | RATE (0 Hz to 16 Hz); DEPTH (0% to 100%); VOLUME (-12.0 dB to 12.0 dB); TYPE (OPTO / BIAS / HARMONIC); WAVE (SINE / TRI / SQUARE) | TAP DIV (1/4 / 1/8 / 1/8T / 1/16); SYMMETRY (0% to 100%); LAG (0% to 100%); AUTO-PAN (OFF / ON) | TAP | 10 |
+| Swirl Vibe | SPEED (0 Hz to 9 Hz); INTENSITY (0% to 100%); MODE (CHORUS / VIBRATO); VOLUME (-12.0 dB to 12.0 dB) | BULB LAG (0% to 100%); DRIVE (0% to 100%) | - | 7 |
+| Whirl Rotary | SPEED (STOP / SLOW / FAST); ACCEL (0.3 s to 6.0 s); DRIVE (0% to 100%); BALANCE (0% to 100%); DISTANCE (0% to 100%); MIX (0% to 100%) | CROSSOVER (400 Hz to 1.6 kHz); HORN RADIUS (0% to 100%) | BRAKE | 9 |
+| Ring Core | FREQ (20 Hz to 4.0 kHz); MIX (0% to 100%); DRIVE (0% to 100%); LFO RATE (0 Hz to 20 Hz); LFO AMT (0% to 100%); WAVE (SINE / TRI / SQUARE); RANGE (LOW / MID / HIGH) | ENV TO FREQ (0% to 100%); FOLLOW MIX (OFF / ON) | - | 10 |
+
+#### DELAY
+
+| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
+|---|---|---|---|---|
+| Bucket Echo | BLEND (0% to 100%); FEEDBACK (0% to 100%); DELAY (40 ms to 550 ms); RATE (0 Hz to 8 Hz); DEPTH (0% to 100%); LEVEL (-12.0 dB to 12.0 dB); MODE (ECHO / CHORUS / VIBRATO) | SYNC (FREE / 1/4 / DOT 1/8 / 1/8); AGE (0% to 100%); R TIME (0.25x to 1.50x); PING-PONG (OFF / ON) | TAP | 12 |
+| Interval Echo | INT 1 (-12 st to 12 st); INT 2 (-12 st to 12 st); MIX (0% to 100%); LPF (900 Hz to 12.0 kHz); REGEN (0% to 100%); GLIDE (0 s to 2 s); TIME (60 ms to 600 ms); WAVE (TRI / SINE / SQUARE); SMOOTH (CLEAN / RANDOM / GLITCH); RAMP (0.3 s to 120 s) | MODULATION (OFF / ON); STEP (OFF / ON); AGE (0% to 100%); SYNC (FREE / 1/4 / DOT 1/8 / 1/8); R TIME (0.25x to 1.50x); PING-PONG (OFF / ON) | RUNAWAY | 16 |
+| Tape Echo | TIME (70 ms to 380 ms); REPEATS (0% to 100%); ECHO (0% to 100%); BASS (0% to 100%); TREBLE (0% to 100%); WOW (0% to 100%); FLUTTER (0% to 100%); SATURATE (0% to 100%); HEADS (H1 / H2 / H3 / H1+2 / H2+3 / H1+3 / ALL) | AGE (0% to 100%); DROPOUT (0% to 100%); SYNC (FREE / 1/4 / DOT 1/8 / 1/8); R TIME (0.25x to 1.50x); PING-PONG (OFF / ON) | TAP | 15 |
+| Clean Delay | E.LEVEL (0% to 100%); F.BACK (0% to 100%); TIME (0% to 100%); RANGE (12-50 ms / 50-200 ms / 200-800 ms) | TONE (0% to 100%); MOD (0% to 100%); SYNC (FREE / 1/4 / DOT 1/8 / 1/8); HOLD LATCH (OFF / ON); R TIME (0.25x to 1.50x); PING-PONG (OFF / ON) | HOLD | 11 |
+| Reverse Echo | TIME (120 ms to 1500 ms); FEEDBACK (0% to 100%); MIX (0% to 100%); TONE (0% to 100%); MODE (REVERSE / FORWARD / BOTH) | SMEAR (0% to 100%); SYNC (FREE / 1/4 / DOT 1/8 / 1/8); R TIME (0.25x to 1.50x); PING-PONG (OFF / ON) | TAP | 10 |
+| Echo Collector | TIME (60 ms to 1200 ms); REPEATS (0% to 100%); MIX (0% to 100%); SCAN (0.0 s to 10.0 s); SPREAD (0% to 100%); DROPOUT (0% to 100%); FILTER (0% to 100%); SMEAR (0% to 100%); MEMORY (ECHO / SCAN / OVERDUB); RAMP (0.3 s to 120 s) | MANUAL SCAN (OFF / ON); COLLECT (OFF / ON); WORN (0% to 100%); SYNC (FREE / 1/4 / DOT 1/8 / 1/8); R TIME (0.25x to 1.50x); PING-PONG (OFF / ON) | FREEZE | 16 |
+
+#### REVERB
+
+| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
+|---|---|---|---|---|
+| Spring Tank | DWELL (0% to 100%); TONE (0% to 100%); MIX (0% to 100%); DECAY (0% to 100%); TANK (SHORT / MEDIUM / LONG) | DRIP (0% to 100%); BOING (OFF / ON) | - | 8 |
+| Plate Hall | DECAY (0 s to 14 s); SIZE (0% to 100%); DAMP (1.5 kHz to 14.0 kHz); PRE-DELAY (0 ms to 200 ms); MIX (0% to 100%); ROOM (PLATE / ROOM / HALL) | MOD (0% to 100%) | - | 8 |
+| Shimmer Cloud | DECAY (0 s to 20 s); SHIMMER (0% to 100%); TONE (1.5 kHz to 14.0 kHz); MIX (0% to 100%); INTERVAL (OCTAVE / FIFTH / OCT DOWN / OCT+FIFTH); SIZE (0% to 100%) | PRE-DELAY (0 ms to 150 ms); MOD (0% to 100%) | FREEZE | 9 |
+| Slow Wash | DECAY (1 s to 30 s); MIX (0% to 100%); TONE (0% to 100%); SIZE (0% to 100%); MODE (DREAM / RISE / SWELL); BLOOM (0.2 s to 4.0 s) | SMEAR (0% to 100%); DUCK (OFF / ON) | INFINITE | 9 |
+| Dual Space | MIX (0% to 100%); TIME (20 ms to 1500 ms); REVERB (0% to 100%); REPEATS (0% to 100%); ORDER (DLY>REV / REV>DLY / PARALLEL) | DAMP (1.5 kHz to 12.0 kHz); REVERB ONLY (OFF / ON); SYNC (FREE / 1/4 / DOT 1/8 / 1/8); R TIME (0.25x to 1.50x); PING-PONG (OFF / ON) | - | 11 |
+
+#### PITCH
+
+| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
+|---|---|---|---|---|
+| Sub Octaver | DRY (0% to 100%); OCT -1 (0% to 100%); OCT -2 (0% to 100%); OCT +1 (0% to 100%); TONE (0% to 100%) | SENS (0% to 100%); SMOOTH SUB (OFF / ON) | - | 8 |
+| Pitch Bender | POSITION (0% to 100%); MIX (0% to 100%); GLIDE (0 s to 0 s); SHIFT (OCT UP / 2 OCT UP / 5TH UP / OCT DOWN / 2 OCT DOWN / DIVE BOMB); DRY (MUTED / KEPT) | WINDOW (20 ms to 80 ms) | - | 7 |
+| Interval Harmony | VOICE 1 (-12 st to 12 st); VOICE 2 (-12 st to 12 st); LEVEL 1 (0% to 100%); LEVEL 2 (0% to 100%); DETUNE (0 ct to 50 ct); DRY (0% to 100%); QUALITY (SMOOTH / FAST) | SPREAD (0% to 100%); STEREO (0% to 100%) | - | 10 |
+| Grain Cloud | SIZE (15 ms to 500 ms); DENSITY (1 /s to 80 /s); PITCH (-12 st to 12 st); SPRAY (0% to 100%); MIX (0% to 100%); SHAPE (HANN / TRI / RAMP) | FEEDBACK (0% to 100%); PITCH SCATTER (0% to 100%) | FREEZE | 9 |
+
+#### FILTER
+
+| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
+|---|---|---|---|---|
+| Cry Wah | POSITION (0% to 100%); RESONANCE (0% to 100%); VOLUME (-12.0 dB to 12.0 dB); MIX (0% to 100%); VOICE (VINTAGE / MODERN / BASS); SOURCE (PEDAL / LFO / ENVELOPE) | LFO RATE (0 Hz to 8 Hz); SENS (0% to 100%); TREADLE LAG (OFF / ON) | - | 10 |
+| Quack Filter | SENSITIVITY (0% to 100%); PEAK (0% to 100%); FREQ (120 Hz to 1.5 kHz); DECAY (0 s to 1 s); MIX (0% to 100%); FILTER (LOW-PASS / BAND-PASS / HIGH-PASS); SWEEP (UP / DOWN) | RANGE (0% to 100%) | - | 9 |
+
+#### LO-FI
+
+| Pedal | Face controls | Hidden (Edit) | Second switch | Controls |
+|---|---|---|---|---|
+| Tape Loss | WOW (0% to 100%); VOLUME (-12.0 dB to 9.0 dB); SATURATE (0% to 100%); FAILURE (0% to 100%); FLUTTER (0% to 100%); MODEL (FERRIC / CHROME / METAL / WORN); PERFORM (STOP / FILTER / FAIL); NOISE (NONE / MILD / HEAVY); DRY (NONE / SMALL / UNITY); RAMP (0.3 s to 120 s) | DRY TYPE (OFF / ON); DROP BYPASS (OFF / ON); SNAG BYPASS (OFF / ON); HUM BYPASS (OFF / ON) | PERFORM | 14 |
+| Crush Lo-Fi | RATE (1.5 kHz to 48.0 kHz); BITS (3 bit to 16 bit); SURFACE (0% to 100%); WOW (0% to 100%); TONE (1.2 kHz to 14.0 kHz); MIX (0% to 100%); NOISE (DUST / HISS / CRACKLE) | RAW ALIAS (OFF / ON); RUMBLE (0% to 100%) | - | 10 |
+
+Design notes, the "inspired by" list, the trademark and trade-dress note and the test inventory are in docs/PEDALBOARD.md.
 
 ## 5. Sequencing & modulation
 
@@ -1103,7 +1132,7 @@ Save states, per console/game/slot, land in the matching `saves/` folder.
 * Save states (4 slots) work. Not modelled: player 2, memory card, the raster interrupt, games that need a protection chip
   other than Metal Slug 3's, the hardware's exact horizontal shrink pattern.
 
-## 8.1 Norns — run norns scripts
+### 8.1 Norns — run norns scripts
 
 **Norns** runs scripts written for monome's norns, the Lua sound computer.
 Copy a script folder to the SD card as `saves/norns/dust/code/<name>/`
