@@ -20,11 +20,12 @@ use crate::{
     display::{FrameBuffer, HEIGHT, WIDTH},
     led_output::PadColor,
     paramlist::ParamList,
-    spleen_fonts::{SPLEEN_16X32, SPLEEN_6X12, SPLEEN_8X16},
+    spleen_fonts::{SPLEEN_6X12, SPLEEN_8X16},
     util::AtomicF32,
 };
 use super::arc_kit::{self, ArcHub, Snapshot, LEDS};
-use super::kids_kit;
+use super::kids_kit::{self, Size2};
+use super::monome_menu::{self as mm, Act, Hit, Pal};
 use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, primitives::{Circle, PrimitiveStyle, Rectangle}, text::Text};
 use std::f32::consts::TAU;
 use std::sync::Arc;
@@ -102,6 +103,8 @@ pub struct ArcApp {
     step: i32,
     pads_down: [bool; 16],
     pointer: Option<Pointer>,
+    /// A finger is down on the menu (one tap acts once, however many pointer events it sends).
+    menu_down: bool,
 }
 
 fn kit_config() -> KitConfig {
@@ -120,7 +123,7 @@ fn kit_config() -> KitConfig {
 #[allow(dead_code)] // not used by the main binary
 impl ArcApp {
     pub fn new(a: Arc<ArcHub>, nav: Arc<AtomicF32>) -> Self {
-        Self { a, kit: PlayKit::new(kit_config(), !cfg!(test)), list: ParamList::new(), nav, sel: 0, step: 8, pads_down: [false; 16], pointer: None }
+        Self { a, kit: PlayKit::new(kit_config(), !cfg!(test)), list: ParamList::new(), nav, sel: 0, step: 8, pads_down: [false; 16], pointer: None, menu_down: false }
     }
 
     /// The next app (or previous) that can play the arc.
@@ -229,6 +232,139 @@ impl ArcApp {
             let label = MonoTextStyle::new(&SPLEEN_8X16, if pair { SELECTED } else { DIM });
             Text::new(&(n + 1).to_string(), Point::new(cx as i32 - 4, cy as i32 + 5), label).draw(f).ok();
         }
+    }
+}
+
+// ---- the menu: one gauge ring per row over the live rings (frame pixels, 640 x 360) ----
+
+const MENU: Pal = Pal {
+    bg: BG,
+    plate: Rgb565::new(2, 6, 9),
+    plate_hi: Rgb565::new(3, 10, 14),
+    edge: Rgb565::new(6, 18, 24),
+    ink: INK,
+    dim: Rgb565::new(17, 36, 24),
+    accent: SELECTED,
+    lit: LED_FULL,
+};
+
+/// The gauge tile of menu row `row`: five across.
+fn tile_rect(row: usize) -> (i32, i32, i32, i32) {
+    (12 + row as i32 * 124, 44, 120, 182)
+}
+
+/// The two step buttons at the foot of a tile.
+fn buttons(row: usize) -> [(i32, i32, i32, i32); 2] {
+    let (x, y, w, h) = tile_rect(row);
+    [(x + 6, y + h - 36, 52, 32), (x + w - 58, y + h - 36, 52, 32)]
+}
+
+impl ArcApp {
+    /// Every touch zone of the menu, from the same rectangles the drawing uses.
+    fn menu_hits(&self) -> Vec<Hit> {
+        let mut h = Vec::new();
+        for row in 0..N_CONTROLS {
+            let (x, y, w, t) = tile_rect(row);
+            h.push(Hit::new(x, y, w, t, row, Act::Select));
+            if row != C_HARDWARE {
+                let [(ax, ay, aw, ah), (bx, by, bw, bh)] = buttons(row);
+                h.push(Hit::new(ax, ay, aw, ah, row, Act::Step(-1)));
+                h.push(Hit::new(bx, by, bw, bh, row, Act::Step(1)));
+            }
+        }
+        h
+    }
+
+    /// A tap on the menu, in frame pixels: selects the row under it and does what the zone says.
+    fn menu_tap(&mut self, x: f32, y: f32) {
+        let Some(h) = mm::hit_at(&self.menu_hits(), x, y) else { return };
+        self.list.selected = h.row;
+        match h.act {
+            Act::Step(d) => self.control(h.row, d),
+            Act::Reset => self.kit_reset(h.row),
+            Act::Select | Act::Preset(_) => {}
+        }
+    }
+
+    fn draw_menu(&mut self, f: &mut FrameBuffer) {
+        let p = &MENU;
+        let s = self.a.snapshot();
+        kids_kit::text(f, "ARC", 12, 4, Size2::Large, p.ink, -1);
+        kids_kit::text(f, "ENCODERS, HARDWARE AND STEPS", 76, 10, Size2::Medium, p.dim, -1);
+        kids_kit::text(f, "R1: THE RINGS", 628, 10, Size2::Medium, p.dim, 1);
+        let clients = self.a.clients();
+        let at = s.focus.as_ref().and_then(|c| clients.iter().position(|k| k == c));
+
+        // One gauge per row: a ring of LEDs lit to where the value sits on its own scale.
+        for row in 0..N_CONTROLS {
+            let (x, y, w, h) = tile_rect(row);
+            let (name, value) = self.text(row);
+            let (frac, center, caption) = match row {
+                C_ENCODERS => (s.encoders as f32 / arc_kit::MAX_ENCODERS as f32, s.encoders.to_string(), "RINGS ON THE ARC"),
+                C_FOLLOW => {
+                    let on = self.a.follows_device();
+                    (if on { 1.0 } else { 0.0 }, if on { "ON" } else { "OFF" }.to_string(), if on { "SIZE FROM THE ARC" } else { "SET BY HAND" })
+                }
+                C_PLAYS => (at.map_or(0.0, |k| (k + 1) as f32 / clients.len() as f32), clients.len().to_string(), if clients.len() == 1 { "1 APP CAN PLAY" } else { "APPS CAN PLAY" }),
+                C_HARDWARE => (if s.device.is_some() { 1.0 } else { 0.0 }, if s.device.is_some() { "OK" } else { "--" }.to_string(), ""),
+                _ => (self.step as f32 / 64.0, self.step.to_string(), "PER CLICK OR PAD"),
+            };
+            mm::cell(f, x, y, w, h, 8, p.plate, p.edge);
+            kids_kit::text(f, &name.to_uppercase(), x + w / 2, y + 6, Size2::Small, p.dim, 0);
+            let (cx, cy) = (x + w / 2, y + 62);
+            mm::led_ring(f, cx, cy, 34.0, frac, 48, 2, p.lit, p.edge);
+            kids_kit::circle(f, cx, cy, 24, p.plate_hi);
+            kids_kit::ring(f, cx, cy, 24, 1, p.edge);
+            if center.chars().count() <= 2 {
+                kids_kit::text(f, &center, cx, cy - 16, Size2::Large, p.ink, 0);
+            } else {
+                kids_kit::text(f, &center, cx, cy - 8, Size2::Medium, p.ink, 0);
+            }
+            if row == C_HARDWARE {
+                // A long name wraps onto two small lines.
+                kids_kit::paragraph(f, &mm::fit(&value, 216, Size2::Small), x + 6, y + 104, w - 12, Size2::Small, p.ink);
+            } else if value.eq_ignore_ascii_case(&center) {
+                // The ring already says the value: the caption takes the room.
+                kids_kit::text(f, caption, cx, y + 112, Size2::Small, p.ink, 0);
+            } else {
+                kids_kit::text(f, caption, cx, y + 98, Size2::Small, p.dim, 0);
+                kids_kit::text(f, &mm::fit(&value, w - 8, Size2::Medium), cx, y + 116, Size2::Medium, p.ink, 0);
+            }
+            if row != C_HARDWARE {
+                for (b, &(bx, by, bw, bh)) in buttons(row).iter().enumerate() {
+                    if row == C_PLAYS {
+                        mm::cell(f, bx, by, bw, bh, 5, p.plate_hi, p.edge);
+                        kids_kit::text(f, if b == 0 { "<" } else { ">" }, bx + bw / 2, by + 8, Size2::Medium, p.ink, 0);
+                    } else {
+                        mm::step_button(f, bx, by, bw, bh, b == 1, p);
+                    }
+                }
+            }
+        }
+
+        // The live arc: the rings as the arc shows them now.
+        mm::cell(f, 12, 234, 616, 86, 8, p.plate, p.edge);
+        kids_kit::text(f, "LIVE", 20, 262, Size2::Small, p.dim, -1);
+        kids_kit::text(f, "ARC", 20, 276, Size2::Small, p.dim, -1);
+        for n in 0..s.encoders {
+            let cx = 12 + 616 * (2 * n as i32 + 1) / (2 * s.encoders as i32);
+            let cy = 277;
+            for i in 0..LEDS {
+                let (x, y) = led_at(cx as f32, cy as f32, 32.0, i);
+                kids_kit::circle(f, x.round() as i32, y.round() as i32, if s.leds[n][i] > 0 { 2 } else { 1 }, if s.leds[n][i] > 0 { level_color(s.leds[n][i]) } else { p.edge });
+            }
+            kids_kit::circle(f, cx, cy, 15, if s.held[n] { HELD } else { p.plate_hi });
+            kids_kit::ring(f, cx, cy, 15, 1, p.edge);
+            kids_kit::text(f, &(n + 1).to_string(), cx, cy - 8, Size2::Medium, p.ink, 0);
+        }
+
+        // The selected row, then the keys.
+        let sel = self.list.selected.min(N_CONTROLS - 1);
+        let (rx, ry, rw, rh) = tile_rect(sel);
+        mm::focus(f, rx, ry, rw, rh, 8, p.accent);
+        let (name, value) = self.text(sel);
+        kids_kit::text(f, &mm::fit(&format!("{name}: {value}"), 616, Size2::Medium), 12, 324, Size2::Medium, p.ink, -1);
+        kids_kit::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   PRESS KNOB: RESET   R1: BACK TO THE RINGS", 12, 343, Size2::Small, p.dim, -1);
     }
 }
 
@@ -356,7 +492,21 @@ impl App for ArcApp {
     /// A click or touch, in screen pixels; negative when it lets go.
     /// Dragging round a ring turns it; inside the LEDs pushes it.
     fn slint_pointer_pick(&mut self, x: f32, y: f32) {
-        if x < 0.0 || y < 0.0 || self.kit.menu {
+        if self.kit.menu {
+            if let Some(Pointer::Push(n)) = self.pointer.take() {
+                self.a.key(n, false);
+            }
+            self.pointer = None;
+            if x < 0.0 || y < 0.0 {
+                self.menu_down = false;
+            } else if !self.menu_down {
+                self.menu_down = true;
+                self.menu_tap(x, y);
+            }
+            return;
+        }
+        self.menu_down = false;
+        if x < 0.0 || y < 0.0 {
             if let Some(Pointer::Push(n)) = self.pointer.take() {
                 self.a.key(n, false);
             }
@@ -393,9 +543,7 @@ impl App for ArcApp {
     fn draw(&mut self, f: &mut FrameBuffer) {
         f.clear(BG).ok();
         if self.kit.menu {
-            Text::new(APP_NAME, Point::new(16, 30), MonoTextStyle::new(&SPLEEN_16X32, INK)).draw(f).ok();
-            let r: Vec<(String, String)> = self.rows().into_iter().map(|(a, b, _)| (a, b)).collect();
-            self.list.draw_themed(f, 16, 64, 24, 11, &r, BG, DIM, SELECTED);
+            self.draw_menu(f);
             return;
         }
         let s = self.a.snapshot();
@@ -442,6 +590,66 @@ mod tests {
         let a = Arc::new(ArcHub::new());
         a.register("Script");
         (ArcApp::new(Arc::clone(&a), Arc::new(AtomicF32::new(3.0))), a)
+    }
+
+    #[test]
+    fn menu_taps_step_the_gauges_and_select_a_row_once_per_touch() {
+        let (mut app, a) = app();
+        app.kit.menu = true;
+        let tap = |app: &mut ArcApp, x: i32, y: i32| {
+            app.slint_pointer_pick(x as f32, y as f32);
+            app.slint_pointer_pick(x as f32 + 1.0, y as f32);
+            app.slint_pointer_pick(-1.0, -1.0);
+        };
+        let [minus, plus] = buttons(C_ENCODERS);
+        tap(&mut app, minus.0 + minus.2 / 2, minus.1 + minus.3 / 2);
+        assert_eq!(a.encoders(), 2);
+        assert_eq!(app.list.selected, C_ENCODERS);
+        tap(&mut app, plus.0 + plus.2 / 2, plus.1 + plus.3 / 2);
+        assert_eq!(a.encoders(), 4);
+        let [_, plus] = buttons(C_STEP);
+        tap(&mut app, plus.0 + plus.2 / 2, plus.1 + plus.3 / 2);
+        assert_eq!(app.step, 9, "one step, not two");
+        // A tap on the Hardware tile only selects it.
+        let (x, y, w, h) = tile_rect(C_HARDWARE);
+        tap(&mut app, x + w / 2, y + h / 2);
+        assert_eq!(app.list.selected, C_HARDWARE);
+        // Follow: the [-] button turns it off.
+        let [minus, _] = buttons(C_FOLLOW);
+        tap(&mut app, minus.0 + minus.2 / 2, minus.1 + minus.3 / 2);
+        assert!(!a.follows_device());
+    }
+
+    #[test]
+    fn every_menu_row_has_a_tile_and_every_zone_is_a_finger_wide() {
+        let (app, _) = app();
+        let hits = app.menu_hits();
+        for row in 0..N_CONTROLS {
+            let (x, y, w, h) = tile_rect(row);
+            assert!(hits.iter().any(|z| z.row == row), "row {row}");
+            assert!(x >= 0 && y >= 0 && x + w <= WIDTH as i32 && y + h <= HEIGHT as i32);
+        }
+        for z in &hits {
+            assert!(z.w >= 29 && z.h >= 29, "{z:?}");
+        }
+    }
+
+    #[test]
+    fn the_menu_text_reads_at_4_5_to_1_and_draws_the_live_rings() {
+        for (name, fg, bg) in MENU.text_pairs() {
+            let c = mm::contrast(fg, bg);
+            assert!(c >= 4.5, "{name}: {c:.2}");
+        }
+        let (mut app, a) = app();
+        app.kit.menu = true;
+        let mut r: arc_kit::Rings = [[0; LEDS]; arc_kit::MAX_ENCODERS];
+        r[0][0] = 15;
+        a.show("Script", &r);
+        let mut fb = FrameBuffer::new();
+        app.draw(&mut fb);
+        let lit = fb.buffer().iter().filter(|p| **p != fb.buffer()[0]).count();
+        assert!(lit > 2000, "the menu is more than a list ({lit} pixels differ from the ground)");
+        assert!(matches!(app.slint_extra(), SlintExtra::Screen(_)));
     }
 
     #[test]
