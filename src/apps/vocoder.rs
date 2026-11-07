@@ -35,6 +35,12 @@ use crate::util::AtomicF32;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+#[path = "vocoder_presets.rs"]
+pub mod presets;
+#[cfg(test)]
+#[path = "vocoder_preset_tests.rs"]
+mod preset_tests;
+
 pub const NAME: &str = "Vocoder";
 pub const ID: &str = "vocoder";
 const MAXB: usize = 32;
@@ -44,29 +50,39 @@ const VOICES: usize = 8;
 const AGC_TARGET: f32 = 0.35;
 const AGC_GATE: f32 = 0.01;
 const AGC_MAX: f32 = 24.0;
+/// A hot mic is turned down as well (to a fifth at most), so that the level of the output does not depend on the mic.
+const AGC_MIN: f32 = 0.2;
 /// Classic-mode carrier leveller.
 const CAR_TARGET: f32 = 0.5;
 const CAR_GATE: f32 = 0.003;
 const CAR_MAX: f32 = 8.0;
 /// Output makeup for an external (levelled) modulator.
 const MAKEUP: f32 = 3.5;
+/// Output limiter on the wet signal: the vocoded sum of a saw-like carrier is a train of sharp pulses (peak 10 to 25
+/// times the average), so it is held under LIMIT by a gain that drops at once and recovers in LIMIT_RELEASE seconds.
+const LIMIT: f32 = 1.2;
+const LIMIT_RELEASE: f32 = 0.015;
 
-const P_MODE: usize = 0;
-const P_BANDS: usize = 1;
-const P_FORMANT: usize = 2;
-const P_RELEASE: usize = 3;
-const P_SIB: usize = 4;
-const P_HOLD: usize = 5;
-const P_WAVE: usize = 6;
-const P_BREATH: usize = 7;
-const P_OCTAVE: usize = 8;
-const P_WIDTH: usize = 9;
-const P_MIX: usize = 10;
-const P_GAIN: usize = 11;
-const P_LEVEL: usize = 12;
-const NP: usize = 13;
+/// The Preset row comes first; Mode ... Level (the 13 values a preset sets) follow in one run.
+const P_PRESET: usize = 0;
+const P_MODE: usize = 1;
+const P_BANDS: usize = 2;
+const P_FORMANT: usize = 3;
+const P_RELEASE: usize = 4;
+const P_SIB: usize = 5;
+const P_HOLD: usize = 6;
+const P_WAVE: usize = 7;
+const P_BREATH: usize = 8;
+const P_OCTAVE: usize = 9;
+const P_WIDTH: usize = 10;
+const P_MIX: usize = 11;
+const P_GAIN: usize = 12;
+const P_LEVEL: usize = 13;
+const NP: usize = 14;
 
 static DEFS: [Def; NP] = [
+    // 0 Default, 1..=12 the factory presets, 13..=16 the user slots. Stepping skips empty slots.
+    Def { label: "Preset", min: 0, max: (presets::COUNT - 1) as i32, default: 0, step: 1, wrap: true },
     Def { label: "Mode", min: 0, max: 1, default: 1, step: 1, wrap: true },
     Def { label: "Bands", min: 0, max: 6, default: 3, step: 1, wrap: false },
     Def { label: "Formant", min: -12, max: 12, default: 0, step: 1, wrap: false },
@@ -114,6 +130,14 @@ pub struct VocoderApp {
     down: bool,
     /// The menu row whose bar a finger is on (src/touch_range.rs: touch sets, drag follows).
     bar_row: Option<usize>,
+    /// The four user preset slots (saves/vocoder/user.json).
+    user: [Option<[i32; presets::NV]>; presets::USER_SLOTS],
+    save_dir: std::path::PathBuf,
+    /// Next slot to overwrite when all four are full.
+    save_next: usize,
+    /// A short message on the hint line (saved, ...), counted down in ticks.
+    notice: String,
+    notice_ticks: u32,
 }
 
 impl VocoderApp {
@@ -121,7 +145,7 @@ impl VocoderApp {
         let bus_out = bus.register(NAME);
         let own = bus.index_of(NAME).unwrap_or(NO_SOURCE);
         let mixer_gain = mixer.register(NAME, &modbus);
-        VocoderApp {
+        let mut app = VocoderApp {
             t: Arc::new(Table::new(&DEFS)),
             sh: Arc::new(Shared {
                 keys: std::array::from_fn(|_| AtomicU8::new(0)),
@@ -144,6 +168,126 @@ impl VocoderApp {
             taken: false,
             down: false,
             bar_row: None,
+            user: [None; presets::USER_SLOTS],
+            save_dir: std::env::var_os("PORTAMAX_SAVES_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| "saves".into()).join(crate::util::instance::save_key("vocoder")),
+            save_next: 0,
+            notice: String::new(),
+            notice_ticks: 0,
+        };
+        app.load_user();
+        app
+    }
+
+    // ---- presets ----
+
+    /// The 13 values of Preset-row entry `idx`: Default, a factory preset or a saved user slot.
+    fn preset_values(&self, idx: usize) -> Option<[i32; presets::NV]> {
+        match presets::factory(idx) {
+            Some(p) => Some(p.v),
+            None => self.user.get(idx.checked_sub(presets::FIRST_USER)?).copied().flatten(),
+        }
+    }
+
+    fn current_values(&self) -> [i32; presets::NV] {
+        std::array::from_fn(|i| self.t.get(P_MODE + i))
+    }
+
+    fn preset_index(&self) -> usize {
+        (self.t.get(P_PRESET).max(0) as usize).min(presets::COUNT - 1)
+    }
+
+    /// True when a row was moved after the preset was applied.
+    fn preset_edited(&self) -> bool {
+        self.preset_values(self.preset_index()).map_or(true, |v| v != self.current_values())
+    }
+
+    fn preset_name(&self, idx: usize) -> String {
+        match presets::factory(idx) {
+            Some(p) => p.name.to_string(),
+            None if self.preset_values(idx).is_some() => format!("User {}", idx - presets::FIRST_USER + 1),
+            None => "Custom".to_string(),
+        }
+    }
+
+    /// What the Preset row and the play view show: the name, with a star when a row was changed since.
+    fn preset_label(&self) -> String {
+        format!("{}{}", self.preset_name(self.preset_index()), if self.preset_edited() { "*" } else { "" })
+    }
+
+    fn preset_note(&self) -> String {
+        match presets::factory(self.preset_index()) {
+            Some(p) => p.note.to_string(),
+            None if self.preset_values(self.preset_index()).is_some() => "Your own settings, saved with SAVE.".to_string(),
+            None => "Your settings (not a stored preset). SAVE keeps them in a user slot.".to_string(),
+        }
+    }
+
+    /// The entries the Preset row steps through: Default, the factory presets and the user slots that hold something.
+    fn preset_list(&self) -> Vec<usize> {
+        (0..presets::COUNT).filter(|i| self.preset_values(*i).is_some()).collect()
+    }
+
+    fn step_preset(&mut self, d: i32) {
+        let list = self.preset_list();
+        let pos = list.iter().position(|i| *i == self.preset_index()).unwrap_or(0) as i32;
+        let next = list[(pos + d.signum()).rem_euclid(list.len() as i32) as usize];
+        self.apply_preset(next);
+    }
+
+    /// Sets all 13 shaping rows from the preset, and the sources only if the preset says so.
+    fn apply_preset(&mut self, idx: usize) {
+        let Some(v) = self.preset_values(idx) else { return };
+        for (i, x) in v.iter().enumerate() {
+            self.t.set(P_MODE + i, *x);
+        }
+        self.t.set(P_PRESET, idx as i32);
+        if let Some(p) = presets::factory(idx) {
+            if p.modulator == presets::Src::Builtin {
+                self.sh.modulator.store(NO_SOURCE, Ordering::Relaxed);
+            }
+            if p.carrier == presets::Src::Builtin {
+                self.sh.carrier.store(NO_SOURCE, Ordering::Relaxed);
+            }
+        }
+    }
+
+    fn say(&mut self, text: String) {
+        self.notice = text;
+        self.notice_ticks = 150;
+    }
+
+    /// SAVE: the current rows into the user slot being edited, else the first empty one, else the oldest.
+    fn save_user(&mut self) {
+        let cur = self.preset_index();
+        let slot = if cur >= presets::FIRST_USER && self.user[cur - presets::FIRST_USER].is_some() {
+            cur - presets::FIRST_USER
+        } else if let Some(i) = self.user.iter().position(|u| u.is_none()) {
+            i
+        } else {
+            let i = self.save_next % presets::USER_SLOTS;
+            self.save_next = i + 1;
+            i
+        };
+        self.user[slot] = Some(self.current_values());
+        self.t.set(P_PRESET, (presets::FIRST_USER + slot) as i32);
+        let ok = self.write_user();
+        self.say(if ok { format!("SAVED AS USER {}", slot + 1) } else { format!("USER {} KEPT FOR THIS SESSION; THE SAVE FILE COULD NOT BE WRITTEN", slot + 1) });
+    }
+
+    fn write_user(&self) -> bool {
+        let slots: Vec<Option<Vec<i32>>> = self.user.iter().map(|u| u.map(|v| v.to_vec())).collect();
+        (|| -> Result<(), Box<dyn std::error::Error>> {
+            std::fs::create_dir_all(&self.save_dir)?;
+            std::fs::write(self.save_dir.join("user.json"), serde_json::to_vec_pretty(&slots)?)?;
+            Ok(())
+        })()
+        .is_ok()
+    }
+
+    fn load_user(&mut self) {
+        let Some(slots) = std::fs::read(self.save_dir.join("user.json")).ok().and_then(|b| serde_json::from_slice::<Vec<Option<Vec<i32>>>>(&b).ok()) else { return };
+        for (i, s) in slots.into_iter().take(presets::USER_SLOTS).enumerate() {
+            self.user[i] = s.filter(|v| v.len() == presets::NV).map(|v| std::array::from_fn(|k| v[k].clamp(DEFS[P_MODE + k].min, DEFS[P_MODE + k].max)));
         }
     }
 
@@ -165,6 +309,8 @@ impl VocoderApp {
     fn show(&self, i: usize) -> String {
         let v = self.t.get(i);
         match i {
+            // The name only: the star (changed since) is drawn by the play view and the menu, so that another row moving does not change this one's text.
+            P_PRESET => self.preset_name(self.preset_index()),
             P_MODE => MODES[v as usize % 2].into(),
             P_BANDS => BAND_COUNTS[v as usize % 7].to_string(),
             P_FORMANT => format!("{v:+} st"),
@@ -181,6 +327,7 @@ impl VocoderApp {
     fn edit(&mut self, row: usize, d: i32) {
         match row {
             0 | 1 => self.step_src(row == 1, d),
+            2 => self.step_preset(d),
             r if r <= NP + 1 => self.t.nudge(r - 2, d),
             _ => {}
         }
@@ -213,11 +360,23 @@ impl VocoderApp {
 
     /// The panel's touch zones, in its own 784 x 360 units.
     fn zones(&self) -> Vec<(f32, f32, f32, f32, Tap)> {
-        vec![(16.0, 34.0, 372.0, 38.0, Tap::Source(false)), (396.0, 34.0, 372.0, 38.0, Tap::Source(true)), (480.0, 298.0, 120.0, 38.0, Tap::Hold), (608.0, 298.0, 160.0, 38.0, Tap::Mode)]
+        vec![
+            (16.0, 34.0, 372.0, 38.0, Tap::Source(false)),
+            (396.0, 34.0, 372.0, 38.0, Tap::Source(true)),
+            (16.0, 76.0, 72.0, 38.0, Tap::PresetPrev),
+            (96.0, 76.0, 592.0, 38.0, Tap::PresetNext),
+            (696.0, 76.0, 72.0, 38.0, Tap::PresetNext),
+            (356.0, 298.0, 112.0, 38.0, Tap::Save),
+            (480.0, 298.0, 120.0, 38.0, Tap::Hold),
+            (608.0, 298.0, 160.0, 38.0, Tap::Mode),
+        ]
     }
 
     /// The one-line hint under the source buttons: what to do next, from the live state.
     fn hint_line(&self) -> String {
+        if self.notice_ticks > 0 {
+            return self.notice.clone();
+        }
         let ext_mod = self.sh.modulator.load(Ordering::Relaxed) != NO_SOURCE;
         let ext_car = self.sh.carrier.load(Ordering::Relaxed) != NO_SOURCE;
         let held = self.sh.keys.iter().any(|k| k.load(Ordering::Relaxed) > 0);
@@ -260,8 +419,19 @@ impl VocoderApp {
             text(&mut cells, x + 10.0, 49.0, 300.0, self.source_name(carrier), 15.0, ink, 0);
             text(&mut cells, x + 320.0, 42.0, 44.0, "TAP >".into(), 12.0, dim, 2);
         }
-        text(&mut cells, 16.0, 76.0, 752.0, self.hint_line(), 13.0, accent, 0);
-        let (x0, x1, base, top) = (40.0f32, 744.0f32, 284.0f32, 122.0f32);
+        // The preset strip: PREV, the name (tap to step on), NEXT. A star after the name means a row was changed since.
+        rect(&mut cells, 16.0, 76.0, 72.0, 38.0, Paint::default(), 15);
+        text(&mut cells, 16.0, 82.0, 72.0, "<".into(), 22.0, ink, 1);
+        let edited = self.preset_edited();
+        rect(&mut cells, 96.0, 76.0, 592.0, 38.0, Paint::default(), if edited { 16 } else { 15 });
+        let list = self.preset_list();
+        let pos = list.iter().position(|i| *i == self.preset_index()).map_or(0, |p| p + 1);
+        text(&mut cells, 106.0, 76.0, 200.0, format!("PRESET {pos}/{}  (TAP: NEXT)", list.len()), 11.0, dim, 0);
+        text(&mut cells, 96.0, 80.0, 592.0, self.preset_label(), 24.0, ink, 1);
+        rect(&mut cells, 696.0, 76.0, 72.0, 38.0, Paint::default(), 15);
+        text(&mut cells, 696.0, 82.0, 72.0, ">".into(), 22.0, ink, 1);
+        text(&mut cells, 16.0, 118.0, 752.0, self.hint_line(), 13.0, ink, 0);
+        let (x0, x1, base, top) = (40.0f32, 744.0f32, 288.0f32, 166.0f32);
         let w = (x1 - x0) / nb as f32;
         let mode = self.t.get(P_MODE);
         let range_oct = if mode == 0 { (5500.0f32 / 140.0).log2() } else { (12000.0f32 / 80.0).log2() };
@@ -278,9 +448,11 @@ impl VocoderApp {
         for (k, (label, v)) in [("IN", self.sh.in_level.get()), ("OUT", self.sh.out_level.get())].into_iter().enumerate() {
             let y = 304.0 + k as f32 * 24.0;
             text(&mut cells, 16.0, y - 6.0, 44.0, label.into(), 12.0, dim, 0);
-            rect(&mut cells, 64.0, y, 400.0, 10.0, Paint::default(), 12);
-            rect(&mut cells, 64.0, y, (400.0 * v.clamp(0.0, 1.0)).max(6.0), 10.0, Paint { k: 2, rgb: 0, a: 1.0 }, 13 + k as u8);
+            rect(&mut cells, 64.0, y, 280.0, 10.0, Paint::default(), 12);
+            rect(&mut cells, 64.0, y, (280.0 * v.clamp(0.0, 1.0)).max(6.0), 10.0, Paint { k: 2, rgb: 0, a: 1.0 }, 13 + k as u8);
         }
+        rect(&mut cells, 356.0, 298.0, 112.0, 38.0, Paint::default(), if self.notice_ticks > 0 && self.notice.starts_with("SAVED") { 16 } else { 15 });
+        text(&mut cells, 356.0, 306.0, 112.0, "SAVE".into(), 14.0, ink, 1);
         let held = self.t.get(P_HOLD) == 1;
         rect(&mut cells, 480.0, 298.0, 120.0, 38.0, Paint::default(), if held { 16 } else { 15 });
         text(&mut cells, 480.0, 306.0, 120.0, if held { "HOLD ON" } else { "HOLD" }.into(), 14.0, ink, 1);
@@ -365,7 +537,9 @@ impl App for VocoderApp {
             RowShape::choice(o.iter().position(|x| *x == cur).unwrap_or(0), o.len())
         };
         let mut shapes = vec![pick(false), pick(true)];
+        let list = self.preset_list();
         shapes.extend((0..NP).map(|i| match i {
+            P_PRESET => RowShape::choice(list.iter().position(|x| *x == self.preset_index()).unwrap_or(0), list.len()),
             P_MODE | P_BANDS | P_HOLD | P_WAVE => t.choice(i),
             _ => t.slider(i),
         }));
@@ -408,6 +582,9 @@ impl App for VocoderApp {
             Some(Tap::Source(carrier)) => self.step_src(carrier, 1),
             Some(Tap::Hold) => self.t.nudge(P_HOLD, 1),
             Some(Tap::Mode) => self.t.nudge(P_MODE, 1),
+            Some(Tap::PresetPrev) => self.step_preset(-1),
+            Some(Tap::PresetNext) => self.step_preset(1),
+            Some(Tap::Save) => self.save_user(),
             None => {}
         }
     }
@@ -421,6 +598,7 @@ impl App for VocoderApp {
         if input.shoulder_press[1] {
             self.menu = !self.menu;
         }
+        self.notice_ticks = self.notice_ticks.saturating_sub(1);
         // The carrier synth's keys: MIDI and note-bus keys, and the pads from C3 up.
         for n in 0..128 {
             let pad = (0..16).any(|p| input.grid[p] && 48 + ((3 - p / 4) * 4 + p % 4) == n);
@@ -436,7 +614,9 @@ impl App for VocoderApp {
             if input.knob2 != 0 {
                 self.edit(self.row, input.knob2.signum());
             }
-            if input.knob2_press && self.row >= 2 {
+            if input.knob2_press && self.row == 2 {
+                self.apply_preset(0);
+            } else if input.knob2_press && self.row > 2 {
                 self.t.reset(self.row - 2);
             }
         } else {
@@ -448,6 +628,12 @@ impl App for VocoderApp {
             }
             if input.knob1 != 0 {
                 self.t.nudge(P_SIB, input.knob1.signum());
+            }
+            // Pressing a knob steps the preset: knob 1 forward, knob 2 back.
+            if input.knob1_press {
+                self.step_preset(1);
+            } else if input.knob2_press {
+                self.step_preset(-1);
             }
         }
     }
@@ -494,6 +680,7 @@ impl App for VocoderApp {
             agc_gain: 1.0,
             car_agc_env: 0.0,
             car_agc_gain: 1.0,
+            lim: 1.0,
             prev: 0.0,
             talker: Talker::new(),
             synth: Synth::new(),
@@ -649,6 +836,8 @@ struct Proc {
     /// Carrier leveller for Classic mode (Modern whitens the carrier per band instead).
     car_agc_env: f32,
     car_agc_gain: f32,
+    /// Output limiter gain.
+    lim: f32,
     prev: f32,
     talker: Talker,
     synth: Synth,
@@ -714,6 +903,10 @@ impl AudioProcessor for Proc {
         let (agc_att, agc_rel, agc_up, agc_down, agc_idle) = (coef_for(0.002, sr), coef_for(0.25, sr), coef_for(0.4, sr), coef_for(0.01, sr), coef_for(1.5, sr));
         let (cag_att, cag_rel, cag_up, cag_down) = (coef_for(0.002, sr), coef_for(0.3, sr), coef_for(0.3, sr), coef_for(0.02, sr));
         let (rise, fall) = (coef_for(0.01, sr), coef_for(0.06, sr));
+        let lim_rel = coef_for(LIMIT_RELEASE, sr);
+        // On another app's carrier Breath starts above 25% (so the default 10% changes nothing there: Modern whitening would
+        // blow a faint noise floor in an empty band up to full level) and then grows with its square.
+        let ext_breath = ((breath - 0.25) / 0.75).max(0.0).powi(2) * 0.5;
         if !ext_car {
             let semis_cv = self.pitch_cv.get().clamp(-1.0, 1.0) * crate::modbus::VOCT_SEMITONES_PER_UNIT;
             self.synth.prepare(&self.sh.keys, t.get(P_OCTAVE), semis_cv, sr);
@@ -722,6 +915,10 @@ impl AudioProcessor for Proc {
         for n in 0..frames {
             let m = if ext_mod { (mod_buf.get(n).copied().unwrap_or(0.0) * mg).clamp(-4.0, 4.0) } else { self.talker.next(sr) };
             let c = if ext_car { car_buf.get(n).copied().unwrap_or(0.0) } else { self.synth.next(wave, breath, rise, fall) };
+            // Breath also roughens another app's carrier (a whisper needs noise a pad or a saw does not have), but only
+            // while that carrier sounds, judged on the carrier itself so that the noise cannot hold itself open.
+            let c_raw = c;
+            let c = if ext_car && ext_breath > 0.0 { c + self.hiss.next() * ext_breath * (self.car_env * 20.0).min(1.0) } else { c };
             in_peak = in_peak.max(m.abs());
             // Modulator leveller: slow, bounded gain so a quiet mic still drives full bands; below the gate the gain
             // eases back to 1, so silence and mic hiss are not amplified.
@@ -729,7 +926,7 @@ impl AudioProcessor for Proc {
                 let a = m.abs();
                 self.agc_env += (a - self.agc_env) * if a > self.agc_env { agc_att } else { agc_rel };
                 let open = self.agc_env > AGC_GATE;
-                let want = if open { (AGC_TARGET / self.agc_env).clamp(1.0, AGC_MAX) } else { 1.0 };
+                let want = if open { (AGC_TARGET / self.agc_env).clamp(AGC_MIN, AGC_MAX) } else { 1.0 };
                 let coef = if want < self.agc_gain { if open { agc_down } else { agc_idle } } else { agc_up };
                 self.agc_gain += (want - self.agc_gain) * coef;
                 m * self.agc_gain
@@ -783,7 +980,7 @@ impl AudioProcessor for Proc {
                 self.sib_env += (hf - self.sib_env) * coef;
             }
             // The hiss only sounds while there is a carrier: with nothing held the vocoder is silent.
-            let ca = c.abs();
+            let ca = c_raw.abs();
             if ca > self.car_env {
                 self.car_env = ca;
             } else {
@@ -792,8 +989,11 @@ impl AudioProcessor for Proc {
             let present = (self.car_env * 20.0).min(1.0);
             let noise = self.hp_noise.run(self.hiss.next(), &hpn).2 * self.sib_env * sib * 2.0 * present;
             let dry = (m / mg).clamp(-1.0, 1.0);
-            let l = ((dry * (1.0 - mix) + (wl * wet_gain + noise) * mix)).tanh();
-            let r = ((dry * (1.0 - mix) + (wr * wet_gain + noise) * mix)).tanh();
+            let (wet_l, wet_r) = (wl * wet_gain + noise, wr * wet_gain + noise);
+            let want = (LIMIT / wet_l.abs().max(wet_r.abs()).max(1e-6)).min(1.0);
+            self.lim = if want < self.lim { want } else { self.lim + (1.0 - self.lim) * lim_rel };
+            let l = (dry * (1.0 - mix) + wet_l * self.lim * mix).tanh();
+            let r = (dry * (1.0 - mix) + wet_r * self.lim * mix).tanh();
             out_peak = out_peak.max(l.abs() * out_gain).max(r.abs() * out_gain);
             self.pre[n] = (l + r) * 0.5;
             let frame = &mut buffer[n * channels..(n + 1) * channels];
@@ -824,6 +1024,9 @@ enum Tap {
     Source(bool),
     Hold,
     Mode,
+    PresetPrev,
+    PresetNext,
+    Save,
 }
 
 const MENU: Pal = Pal {
@@ -841,6 +1044,8 @@ const MENU: Pal = Pal {
 fn row_rect(r: usize) -> (i32, i32, i32, i32) {
     (12 + (r / 8) as i32 * 314, 38 + (r % 8) as i32 * 34, 302, 32)
 }
+/// The SAVE button in the menu's title bar.
+const SAVE_BTN: (i32, i32, i32, i32) = (528, 3, 100, 32);
 /// The [-] and [+] buttons of a row.
 fn row_buttons(r: usize) -> [(i32, i32, i32, i32); 2] {
     let (x, y, w, _) = row_rect(r);
@@ -851,18 +1056,19 @@ fn help_for(row: usize) -> &'static str {
     match row {
         0 => "MODULATOR: the voice that does the talking. The demo voice, your mic / line in, or another app.",
         1 => "CARRIER: the sound that gets to speak. The built-in synth (play pads or keys) or another app.",
-        2 => "MODE: Classic is the buzzy 1970s sound. Modern is wider and clearer for speech.",
-        3 => "BANDS: how many slices the voice is cut into. More is clearer, fewer is more robotic.",
-        4 => "FORMANT: moves the vowels up or down (chipmunk or giant) without changing the pitch.",
-        5 => "RELEASE: how fast a band lets go. Short is crisp and clipped, long is smooth and washy.",
-        6 => "SIBILANCE: adds hiss for s and t sounds, which a synth carrier cannot make by itself.",
-        7 => "HOLD: freezes the vowel so it keeps droning after the voice stops.",
-        8 => "CARRIER WAVE: the built-in synth. Saw is buzzy, pulse is hollow, super saw thick, noise a whisper.",
-        9 => "BREATH: noise mixed into the built-in synth, for airy, whispery speech.",
-        10 => "OCTAVE: moves the built-in synth up or down by octaves.",
-        11 => "WIDTH: spreads the bands between the left and right speakers.",
-        12 => "MIX: 100% is all vocoder, 0% is only the modulator itself.",
-        13 => "MOD GAIN: boosts a quiet mic. An auto-leveller evens out soft and loud speech.",
+        2 => "PRESET",
+        3 => "MODE: Classic is the buzzy 1970s sound. Modern is wider and clearer for speech.",
+        4 => "BANDS: how many slices the voice is cut into. More is clearer, fewer is more robotic.",
+        5 => "FORMANT: moves the vowels up or down (chipmunk or giant) without changing the pitch.",
+        6 => "RELEASE: how fast a band lets go. Short is crisp and clipped, long is smooth and washy.",
+        7 => "SIBILANCE: adds hiss for s and t sounds, which a synth carrier cannot make by itself.",
+        8 => "HOLD: freezes the vowel so it keeps droning after the voice stops.",
+        9 => "CARRIER WAVE: the built-in synth. Saw is buzzy, pulse is hollow, super saw thick, noise a whisper.",
+        10 => "BREATH: noise mixed into the carrier (built-in synth or another app), for airy, whispery speech.",
+        11 => "OCTAVE: moves the built-in synth up or down by octaves.",
+        12 => "WIDTH: spreads the bands between the left and right speakers.",
+        13 => "MIX: 100% is all vocoder, 0% is only the modulator itself.",
+        14 => "MOD GAIN: boosts a quiet mic. An auto-leveller evens out soft and loud speech.",
         _ => "LEVEL: output makeup after the vocoder. Raise it if OUT sits low, lower it if it clips.",
     }
 }
@@ -871,11 +1077,25 @@ impl VocoderApp {
     /// Row `r`'s bar runs from the row's left edge (+8) to just before its value and buttons.
     fn set_bar(&mut self, r: usize, x: f32) {
         let (rx, _, rw, _) = row_rect(r);
-        self.t.set_norm(r - 2, crate::touch_range::bar_value(x, (rx + 8) as f32, (rw - 98) as f32));
+        let n = crate::touch_range::bar_value(x, (rx + 8) as f32, (rw - 98) as f32);
+        if r == 2 {
+            // The Preset bar picks from the list of presets that exist.
+            let list = self.preset_list();
+            let pick = list[((n.clamp(0.0, 1.0) * (list.len() - 1) as f32).round() as usize).min(list.len() - 1)];
+            if pick != self.preset_index() || self.preset_edited() {
+                self.apply_preset(pick);
+            }
+            return;
+        }
+        self.t.set_norm(r - 2, n);
     }
 
     fn menu_tap(&mut self, x: f32, y: f32) {
         let inside = |r: (i32, i32, i32, i32)| x >= r.0 as f32 && y >= r.1 as f32 && x < (r.0 + r.2) as f32 && y < (r.1 + r.3) as f32;
+        if inside(SAVE_BTN) {
+            self.save_user();
+            return;
+        }
         for r in 0..NP + 2 {
             if let Some(d) = row_buttons(r).iter().position(|b| inside(*b)) {
                 self.row = r;
@@ -898,14 +1118,17 @@ impl VocoderApp {
         let p = &MENU;
         f.clear(p.bg).ok();
         kit::text(f, "VOCODER", 12, 4, Size2::Large, p.ink, -1);
-        kit::text(f, "THE MODULATOR'S VOICE SHAPES THE CARRIER", 628, 14, Size2::Small, p.dim, 1);
+        kit::text(f, "THE MODULATOR'S VOICE SHAPES THE CARRIER", 512, 14, Size2::Small, p.dim, 1);
+        let b = SAVE_BTN;
+        mm::cell(f, b.0, b.1, b.2, b.3, 4, p.plate_hi, if self.notice_ticks > 0 { p.accent } else { p.edge });
+        kit::text(f, "SAVE", b.0 + b.2 / 2, b.1 + 9, Size2::Medium, p.ink, 0);
         for r in 0..NP + 2 {
             let (x, y, w, h) = row_rect(r);
             let on = r == self.row;
             mm::cell(f, x, y, w, h, 6, if on { p.plate_hi } else { p.plate }, if on { p.accent } else { p.edge });
-            let (name, value) = (self.slint_rows()[r].0.to_uppercase(), self.slint_rows()[r].1.clone());
+            let (name, value) = (self.slint_rows()[r].0.to_uppercase(), if r == 2 { self.preset_label() } else { self.slint_rows()[r].1.clone() });
             kit::text(f, &name, x + 8, y + 9, Size2::Medium, if on { p.accent } else { p.ink }, -1);
-            kit::text(f, &mm::fit(&value, 86, Size2::Small), x + w - 88, y + 11, Size2::Small, p.ink, 1);
+            kit::text(f, &mm::fit(&value, if r == 2 { 150 } else { 86 }, Size2::Small), x + w - 88, y + 11, Size2::Small, p.ink, 1);
             if r >= 2 {
                 // The row's bar: a track and the fill up to the value.
                 let (tw, ty) = (w - 98, y + h - 6);
@@ -918,7 +1141,8 @@ impl VocoderApp {
                 kit::text(f, if i == 0 { "-" } else { "+" }, bx + bw / 2, by + 7, Size2::Medium, p.ink, 0);
             }
         }
-        kit::text(f, &mm::fit(help_for(self.row.min(NP + 1)), 616, Size2::Small), 12, 314, Size2::Small, p.ink, -1);
+        let help = if self.notice_ticks > 0 { self.notice.clone() } else if self.row == 2 { format!("PRESET: {} Tap SAVE to keep the current rows as a user preset.", self.preset_note()) } else { help_for(self.row.min(NP + 1)).to_string() };
+        kit::text(f, &mm::fit(&help, 616, Size2::Small), 12, 314, Size2::Small, p.ink, -1);
         kit::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   PRESS KNOB: RESET   TAP - OR + TO CHANGE   R1: VOCODER", 12, 332, Size2::Small, p.dim, -1);
     }
 }
@@ -1393,10 +1617,10 @@ mod tests {
             r.app.slint_pointer_pick(-1.0, -1.0);
         };
         let before = r.app.t.get(P_FORMANT);
-        tap(&mut r, row_buttons(4)[1]);
-        assert_eq!((r.app.row, r.app.t.get(P_FORMANT)), (4, before + 1));
-        tap(&mut r, row_buttons(4)[0]);
-        tap(&mut r, row_buttons(4)[0]);
+        tap(&mut r, row_buttons(P_FORMANT + 2)[1]);
+        assert_eq!((r.app.row, r.app.t.get(P_FORMANT)), (P_FORMANT + 2, before + 1));
+        tap(&mut r, row_buttons(P_FORMANT + 2)[0]);
+        tap(&mut r, row_buttons(P_FORMANT + 2)[0]);
         assert_eq!(r.app.t.get(P_FORMANT), before - 1);
         let g = r.app.t.get(P_GAIN);
         tap(&mut r, row_buttons(P_GAIN + 2)[1]);
