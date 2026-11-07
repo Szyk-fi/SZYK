@@ -15,6 +15,7 @@
 //! that follows the clock swings the same way. Ratchets and flams are counted
 //! in samples from the step.
 
+use super::bass::{AcidP, AcidRun, BassShared};
 use super::dsp::{Compressor, Rng, Voice};
 use super::kits::{chokes, note_voice, recipe, Kit, VOICES};
 use crate::clock::{Snap, StepFollower, Transport};
@@ -92,6 +93,10 @@ pub struct Shared {
     pub meters: Vec<AtomicF32>,
     pub rec: AtomicBool,
     pub rec_writes: AtomicU32,
+    /// The acid bass line (its knobs and one 16-step line per pattern slot).
+    pub bass: BassShared,
+    /// FILL: the last four steps of the loop roll on the snare, toms and clap.
+    pub fill: AtomicBool,
 }
 
 impl Shared {
@@ -131,6 +136,8 @@ impl Shared {
             meters: (0..VOICES).map(|_| AtomicF32::new(0.0)).collect(),
             rec: AtomicBool::new(false),
             rec_writes: AtomicU32::new(0),
+            bass: BassShared::new(PATTERNS),
+            fill: AtomicBool::new(false),
         }
     }
 
@@ -204,8 +211,10 @@ impl Shared {
                 self.clear_step_locks(pat, v, s);
             }
         }
+        self.bass.clear(pat);
     }
     pub fn copy_pattern(&self, from: usize, to: usize) {
+        self.bass.copy_pattern(from, to);
         for lane in 0..LANES {
             for s in 0..MAXSTEPS {
                 self.set_step(to, lane, s, self.step(from, lane, s));
@@ -222,7 +231,7 @@ impl Shared {
         self.set_plen(to, self.plen(from));
     }
     pub fn pattern_used(&self, pat: usize) -> bool {
-        (0..LANES).any(|l| (0..MAXSTEPS).any(|s| self.step(pat, l, s) & ST_ON != 0))
+        (0..LANES).any(|l| (0..MAXSTEPS).any(|s| self.step(pat, l, s) & ST_ON != 0)) || self.bass.used(pat)
     }
     pub fn song(&self, i: usize) -> u8 {
         self.song[i.min(SONG_MAX - 1)].load(Relaxed)
@@ -278,6 +287,12 @@ pub struct Wiring {
     pub ext_mix_level: Arc<AtomicF32>,
     pub bus_mix: Arc<Mutex<Vec<f32>>>,
     pub bus_voice: Vec<Arc<Mutex<Vec<f32>>>>,
+    /// The bass line: CVs in the order of `CV_PARAMS`, the gate output, its audio bus, its note in and out.
+    pub bass_cv: Vec<Arc<AtomicF32>>,
+    pub bass_gate: usize,
+    pub bus_bass: Arc<Mutex<Vec<f32>>>,
+    pub bass_inbox: Option<Arc<NoteInboxRef>>,
+    pub bass_out: crate::note_bus::NoteOut,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -323,6 +338,14 @@ pub struct DrumProcessor {
     pub fire_log: [(u8, u64); LOG],
     pub fire_n: usize,
     peak: [f32; VOICES],
+    acid: AcidRun,
+    bass_view: NoteView,
+    bass_seen: [u8; 128],
+    bass_play_seen: u16,
+    bass_l: Vec<f32>,
+    bass_r: Vec<f32>,
+    bass_peak: f32,
+    bass_gate_hold: u8,
 }
 
 impl DrumProcessor {
@@ -355,12 +378,29 @@ impl DrumProcessor {
             fire_log: [(0, 0); LOG],
             fire_n: 0,
             peak: [0.0; VOICES],
+            acid: AcidRun::new(),
+            bass_view: NoteView::default(),
+            bass_seen: [0; 128],
+            bass_play_seen: 0,
+            bass_l: vec![0.0; MAXB],
+            bass_r: vec![0.0; MAXB],
+            bass_peak: 0.0,
+            bass_gate_hold: 0,
             w,
         }
     }
 
     fn fire(&mut self, v: usize, vel: f32, acc: bool, sr: f32) {
         self.fire_l(v, vel, acc, sr, [0; LOCKS]);
+    }
+
+    /// The bass knobs (plus the CVs patched into them) as physical values.
+    fn acid_params(&self) -> AcidP {
+        let mut cv = [0.0f32; 7];
+        for (k, c) in self.w.bass_cv.iter().take(7).enumerate() {
+            cv[k] = c.get();
+        }
+        AcidP::read(&self.w.sh.bass, &cv)
     }
 
     /// `lk` are the step's parameter locks (0 = none): tune and decay replace the dials, level scales the hit.
@@ -441,8 +481,30 @@ impl DrumProcessor {
             self.gate_hold[VOICES + 1] = HOLD_BLOCKS;
             self.gate_samples[VOICES + 1] = (TRIG_SECONDS * sr) as u32;
         }
+        // FILL: in the last four steps of the loop the snare, toms and clap roll (and the snare answers on the last two).
+        let fill = sh.fill.load(Relaxed) && self.local as usize + 4 >= sh.plen(pat);
+        {
+            let b = &sh.bass;
+            let (len, i) = (b.plen(pat), self.local as usize);
+            let (st, nx) = (b.step(pat, i % len), b.step(pat, (i + 1) % len));
+            let ap = self.acid_params();
+            let out = self.acid.on_step(st, nx, b.transpose(), self.step_len, &ap, b.mute.load(Relaxed));
+            if let Some(n) = out.on {
+                self.w.bass_out.note_on(n.0, n.1);
+            }
+            if let Some(n) = out.off {
+                self.w.bass_out.note_off(n);
+            }
+            if st & super::bass::S_ON != 0 {
+                self.bass_gate_hold = HOLD_BLOCKS;
+            }
+            b.step_now.store((i % len) as u8, Relaxed);
+        }
         for v in 0..VOICES {
-            let b = sh.step(pat, v, s);
+            let mut b = sh.step(pat, v, s);
+            if fill && v == 1 && b & ST_ON == 0 && self.local as usize + 2 >= sh.plen(pat) {
+                b = ST_ON;
+            }
             if b & ST_ON == 0 {
                 continue;
             }
@@ -452,7 +514,10 @@ impl DrumProcessor {
             }
             let lk = [sh.lock_raw(pat, v, s, 0), sh.lock_raw(pat, v, s, 1), sh.lock_raw(pat, v, s, 2)];
             let acc = acc_all || b & ST_ACC != 0;
-            let hits = 1 + ratchet_of(b) as u32;
+            let mut hits = 1 + ratchet_of(b) as u32;
+            if fill && matches!(v, 1 | 2 | 3 | 4 | 6) {
+                hits = hits.max(if self.local as usize + 2 >= sh.plen(pat) { 3 } else { 2 });
+            }
             if b & ST_FLAM != 0 {
                 // A flam: a soft grace hit, then the real one 24 ms later.
                 self.fire_l(v, 0.5, acc, sr, lk);
@@ -485,6 +550,28 @@ impl DrumProcessor {
         if !snap0.running {
             self.started = false;
             self.w.sh.playhead.store(NONE, Relaxed);
+            if let Some(n) = self.acid.stop() {
+                self.w.bass_out.note_off(n);
+            }
+        }
+        let ap = self.acid_params();
+        // The bass: a note played from the screen, then the note bus (monophonic, overlapping notes slide).
+        if let Some((m, acc, slide)) = self.w.sh.bass.take_play(&mut self.bass_play_seen) {
+            self.acid.audition(m, acc, slide, 0.25 * sr, &ap);
+        }
+        if let Some(inbox) = self.w.bass_inbox.clone() {
+            inbox.poll(&mut self.bass_view);
+            for n in 0..128 {
+                if self.bass_view.strikes[n] != self.bass_seen[n] {
+                    self.bass_seen[n] = self.bass_view.strikes[n];
+                    let others = (0..128).any(|k| k != n && self.bass_view.keys[k] > 0);
+                    let vel = self.bass_view.keys[n].max(1);
+                    self.acid.live_on(n as i32, vel >= 112, others, &ap);
+                }
+            }
+            if !self.bass_view.any() {
+                self.acid.live_off();
+            }
         }
         // Block-rate inputs: gates, the mailbox, the note bus.
         let acc_gate = {
@@ -576,6 +663,16 @@ impl DrumProcessor {
                     l += s * pan_l[v];
                     r += s * pan_r[v];
                 }
+                // the bass line
+                if let Some(nt) = self.acid.countdown() {
+                    self.w.bass_out.note_off(nt);
+                }
+                let bd = super::bass::soft(self.acid.voice.tick(&ap, sr) * 0.7);
+                let (wl, wr) = if ap.send > 0.001 || ap.dly_fb > 0.001 { self.acid.delay.run(bd * ap.send, &ap, snap0.bpm, sr) } else { (0.0, 0.0) };
+                let pa = (ap.pan + 1.0) * 0.25 * std::f32::consts::PI;
+                let bg = ap.level * 0.9 * if sh.bass.mute.load(Relaxed) { 0.0 } else { 1.0 };
+                self.bass_l[i] = (bd * pa.cos() * 1.414 + wl) * bg;
+                self.bass_r[i] = (bd * pa.sin() * 1.414 + wr) * bg;
                 self.age = self.age.saturating_add(1);
                 self.sample_pos += 1;
                 self.mix_l[i] = l;
@@ -595,8 +692,9 @@ impl DrumProcessor {
                         self.filt[c][1] += (self.filt[c][0] - self.filt[c][1]) * fa;
                         x = self.filt[c][1];
                     }
-                    o[c] = x * 0.8;
+                    o[c] = x * 0.8 + if c == 0 { self.bass_l[i] } else { self.bass_r[i] };
                 }
+                self.bass_peak = self.bass_peak.max(self.bass_l[i].abs().max(self.bass_r[i].abs()));
                 let at = (done + i) * ch;
                 if ch == 1 {
                     buffer[at] += (o[0] + o[1]) * 0.5 * master;
@@ -620,6 +718,14 @@ impl DrumProcessor {
                     b.extend_from_slice(&self.voice_buf[v * MAXB..v * MAXB + n]);
                 }
             }
+            if let Ok(mut b) = self.w.bus_bass.try_lock() {
+                if done == 0 {
+                    b.clear();
+                }
+                for i in 0..n {
+                    b.push(0.5 * (self.bass_l[i] + self.bass_r[i]));
+                }
+            }
             if let Ok(mut b) = self.w.bus_mix.try_lock() {
                 if done == 0 {
                     b.clear();
@@ -634,6 +740,15 @@ impl DrumProcessor {
             let old = sh.meters[v].get();
             sh.meters[v].set(if self.peak[v] > old { self.peak[v] } else { old * 0.85 });
             self.peak[v] = 0.0;
+        }
+        {
+            let old = sh.bass.meter.get();
+            sh.bass.meter.set(if self.bass_peak > old { self.bass_peak } else { old * 0.85 });
+            self.bass_peak = 0.0;
+            let g = self.acid.voice.gate_open();
+            sh.bass.gate.store(g, Relaxed);
+            self.w.modbus.set_source(self.w.bass_gate, if g || self.bass_gate_hold > 0 { 1.0 } else { 0.0 });
+            self.bass_gate_hold = self.bass_gate_hold.saturating_sub(1);
         }
         for k in 0..VOICES + 2 {
             let high = self.gate_hold[k] > 0 || self.gate_samples[k] > 0;

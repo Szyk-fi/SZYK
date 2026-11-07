@@ -213,8 +213,9 @@ fn verify_drums(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: 
     let (a2, s2) = (Rc::clone(&app), Rc::clone(&seen));
     ui.on_screen_touched(move |x, y| { s2.borrow_mut().push((x, y)); a2.borrow_mut().pointer(x, y); });
     app.borrow().clock.start(); // Analog Drums is Own by default: its PLAY is its own transport
+    app.borrow_mut().apply_preset(); // the first ready-made acid pattern, so the bass and panel stills show a real line
     run(40, &mut proc);
-    for (name, v) in [("seq", View::Seq), ("sound", View::Sound), ("pattern", View::Pattern), ("kit", View::Kit), ("locks", View::Locks)] {
+    for (name, v) in [("seq", View::Seq), ("sound", View::Sound), ("panel", View::Machine), ("acid", View::Acid), ("pattern", View::Pattern), ("kit", View::Kit), ("locks", View::Locks)] {
         app.borrow_mut().view = v;
         run(4, &mut proc);
         refresh(ui);
@@ -284,6 +285,55 @@ fn verify_drums(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: 
     assert_eq!(sh.kit.load(std::sync::atomic::Ordering::Relaxed), 4);
     run(4, &mut proc); refresh(ui);
     save(window, directory, "drums-kit-chosen", 800, 480);
+    // Acid bass: a step and a key by touch, a knob dragged up, the PANEL knobs of the chosen kit.
+    tap_id(Id::Tab(View::Acid));
+    tap_id(Id::AStep(2));
+    tap_id(Id::AKey(7));
+    let pat = app.borrow().edit_pat;
+    assert!(sh.bass.step(pat, 2) & 64 != 0 && sh.bass.step(pat, 2) & 15 == 7, "a key by touch writes a G on the selected step");
+    let before = sh.bass.param(2);
+    let (kx, ky) = centre(Id::AKnob(2));
+    let (a, b) = px(kx, ky + 10.0); mv(a, b); down(a, b);
+    for k in 1..=6 { let (a, b) = px(kx, ky + 10.0 - k as f32 * 6.0); mv(a, b); }
+    let (a, b) = px(kx, ky - 26.0); up(a, b);
+    assert!(sh.bass.param(2) > before + 0.1, "dragging a knob up raises it ({} -> {})", before, sh.bass.param(2));
+    run(4, &mut proc); refresh(ui);
+    save(window, directory, "drums-acid-edited", 800, 480);
+    tap_id(Id::Tab(View::Machine));
+    let before = sh.dial(0, 1);
+    let (kx, ky) = centre(Id::MKnob(3));
+    let (a, b) = px(kx, ky + 10.0); mv(a, b); down(a, b);
+    for k in 1..=6 { let (a, b) = px(kx, ky + 10.0 - k as f32 * 6.0); mv(a, b); }
+    let (a, b) = px(kx, ky - 26.0); up(a, b);
+    assert!(sh.dial(0, 1) > before + 0.1, "the PANEL's BD DECAY knob follows a drag ({} -> {})", before, sh.dial(0, 1));
+    run(4, &mut proc); refresh(ui);
+    save(window, directory, "drums-panel-edited", 800, 480);
+    // The hardware-synth flavour (the drum-machine case) at 800x480 and the stills again at 1600x900.
+    app.borrow_mut().apply_preset();
+    apply_flavour(ui, "Analog Drums");
+    for (name, v) in [("seq", View::Seq), ("panel", View::Machine), ("acid", View::Acid)] {
+        app.borrow_mut().view = v;
+        run(4, &mut proc); refresh(ui);
+        save(window, directory, &format!("drums-flavour-{name}"), 800, 480);
+    }
+    window.set_size(PhysicalSize::new(1600, 900));
+    for (name, v) in [("seq", View::Seq), ("sound", View::Sound), ("panel", View::Machine), ("acid", View::Acid), ("pattern", View::Pattern), ("kit", View::Kit), ("locks", View::Locks)] {
+        app.borrow_mut().view = v;
+        run(4, &mut proc);
+        { // as `refresh`, into a 1600x900 buffer
+            let mut a = app.borrow_mut();
+            ui.set_hint_text(a.hint().into());
+            let extra = a.slint_extra();
+            drop(a);
+            apply_instrument_visual(ui, extra);
+            slint::platform::update_timers_and_animations();
+            window.request_redraw();
+            window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(1600, 900); r.render(px.make_mut_slice(), 1600); });
+        }
+        save(window, directory, &format!("drums-flavour-{name}-1600"), 1600, 900);
+    }
+    window.set_size(PhysicalSize::new(800, 480));
+    apply_flavour(ui, "");
 }
 /// Slicer on the real panel with a cut demo clip: a still of every view, and a pad pressed by touch.
 fn verify_slicer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {

@@ -535,6 +535,13 @@ No ports (a screen-only app).
 | in | Atlas: Morph | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Atlas: V/Oct | V/Oct | works | measured: driving it changes the sound |
 | in | Atlas: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Analog Drums: Bass Tune | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Analog Drums: Bass Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Analog Drums: Bass Reso | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Analog Drums: Bass Env Mod | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Analog Drums: Bass Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Analog Drums: Bass Level | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Analog Drums: Bass Overdrive | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Atlas: Level | level | works | measured: driving it changes the sound |
 | out | audio Atlas | audio | works | audible in the audit |
 
@@ -552,6 +559,8 @@ No ports (a screen-only app).
 | in | Braids: Env > Timbre | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Braids: Env > Color | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Braids: Env > Pitch | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Analog Drums: Bass | audio | works | audible in the audit |
+| out | notes Analog Drums Bass | notes | unverified | declared; the generic scenario did not make it play |
 | in | Braids: Env > VCA | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Braids: Bits | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Braids: Sample rate | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -570,6 +579,7 @@ No ports (a screen-only app).
 | in | Chop: Level | level | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Chop | audio | wired | declared on the AudioBus |
 
+| out | Analog Drums: Bass Gate | gate/trig | unverified | declared; did not move in the generic scenario |
 ### Chordsmith
 
 | dir | port | kind | status | note |

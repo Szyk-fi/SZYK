@@ -942,7 +942,7 @@ fn the_locks_view_edits_a_step_by_touch_and_d_pad() {
     r.app.pointer(-1.0, -1.0);
     assert_eq!(r.sh().rate.load(Relaxed), 1);
     // five tabs fit left of the tempo
-    assert!(VIEWS.len() as f32 * 78.0 <= 392.0);
+    assert!(VIEWS.len() as f32 * 55.0 <= 392.0);
 }
 
 #[test]
@@ -1030,4 +1030,318 @@ fn switching_the_transport_while_it_plays_is_clean() {
     r.app.clock.set_mode(TransportMode::Follow);
     r.render(30_000, 256);
     assert!(r.fires(3).len() > n && r.fires(3).len() < n + 40, "rejoined without a burst: {}", r.fires(3).len() - n);
+}
+
+// ---------------------------------------------------------------------------
+// The acid bass line and the original-machine panel
+
+fn bass_bus(r: &Rig) -> Vec<f32> {
+    let i = r.audio.index_of(&format!("{NAME}: Bass")).unwrap();
+    r.audio.get(i).unwrap().lock().unwrap().clone()
+}
+
+fn put_bass(r: &Rig, pat: usize, line: &str) {
+    bass::write_line(&r.sh().bass, pat, &bass::parse_line(line));
+}
+
+#[test]
+fn a_preset_plays_acid_house_through_the_processor() {
+    let mut r = Rig::new();
+    r.app.apply_preset();
+    assert_eq!(r.sh().kit(), Kit::Punch9, "the first preset is played against the 909-style kit");
+    r.start();
+    let x = r.render(48_000 * 4, 480);
+    assert!(x.iter().all(|s| s.is_finite()));
+    let pk = x.iter().fold(0.0f32, |a, s| a.max(s.abs()));
+    assert!(pk > 0.2 && pk < 1.6, "output peaks at {pk}");
+    let b = bass_bus(&r);
+    assert!(!b.is_empty());
+    assert!(r.fires(0).len() >= 6, "the kick plays four on the floor: {}", r.fires(0).len());
+    assert!(r.sh().bass.meter.get() > 0.0 || rms(&r.render(4800, 480)) > 0.0);
+}
+
+#[test]
+fn the_bass_follows_the_pattern_and_the_mute_silences_it() {
+    let mut r = Rig::new();
+    put_bass(&r, 0, "A1 - A1 - A2! - A1 - A1 - A1 - A2! - A1 -");
+    r.clock.set_bpm(120.0);
+    r.start();
+    r.render(24_000, 480);
+    let on = rms(&r.render(48_000, 480));
+    assert!(on > 0.01, "bass heard: {on}");
+    r.sh().bass.mute.store(true, Relaxed);
+    r.render(9600, 480);
+    let off = rms(&r.render(48_000, 480));
+    assert!(off < on * 0.05, "muted: {off} vs {on}");
+    // stopping the clock lets go of the note
+    r.sh().bass.mute.store(false, Relaxed);
+    r.clock.stop();
+    r.render(48_000, 480);
+    assert!(rms(&r.render(4800, 480)) < 1e-3);
+}
+
+#[test]
+fn bass_lines_survive_copy_paste_clear_and_the_saved_bank() {
+    let mut r = Rig::new();
+    put_bass(&r, 2, "C2 D2! E2~ F2 = G2 - A2 B2 C3 - - D#2 E2 - F#2");
+    r.sh().bass.set_param(bass::P_CUTOFF, 0.77);
+    r.sh().bass.set_transpose(-5);
+    r.sh().bass.set_plen(2, 12);
+    r.app.edit_pat = 2;
+    r.app.press(Id::Copy);
+    r.app.edit_pat = 5;
+    r.app.press(Id::Paste);
+    for s in 0..16 {
+        assert_eq!(r.sh().bass.step(5, s), r.sh().bass.step(2, s), "step {s}");
+    }
+    assert_eq!(r.sh().bass.plen(5), 12);
+    let saved = persist::capture(&r.sh(), 123.0);
+    let json = serde_json::to_string(&saved).unwrap();
+    let back: persist::Saved = serde_json::from_str(&json).unwrap();
+    let fresh = Rig::new();
+    persist::apply(&fresh.sh(), &back);
+    for s in 0..16 {
+        assert_eq!(fresh.sh().bass.step(2, s), r.sh().bass.step(2, s));
+    }
+    assert!((fresh.sh().bass.param(bass::P_CUTOFF) - 0.77).abs() < 1e-6);
+    assert_eq!(fresh.sh().bass.transpose(), -5);
+    assert_eq!(fresh.sh().bass.plen(5), 12);
+    // a bank written before the bass line existed still loads, with a default bass
+    let mut v: serde_json::Value = serde_json::to_value(&saved).unwrap();
+    v.as_object_mut().unwrap().remove("bass");
+    let old: persist::Saved = serde_json::from_value(v).unwrap();
+    persist::apply(&fresh.sh(), &old);
+    assert!(!fresh.sh().bass.used(2));
+    assert!((fresh.sh().bass.param(bass::P_CUTOFF) - bass::DEFAULTS[bass::P_CUTOFF]).abs() < 1e-6);
+    // clearing a pattern clears its bass line
+    r.sh().clear_pattern(2);
+    assert!(!r.sh().bass.used(2));
+}
+
+#[test]
+fn the_bass_is_played_from_the_note_bus_and_overlapping_keys_slide() {
+    let mut r = Rig::new();
+    let idx = r.notes.instrument_index("Analog Drums Bass").expect("the bass is an instrument on the note bus");
+    let notes = Arc::clone(&r.notes);
+    let inbox = notes.inbox(idx).unwrap();
+    inbox.note_on(36, 100);
+    let a = rms(&r.render(9600, 480));
+    assert!(a > 0.01, "a held key sounds: {a}");
+    inbox.note_on(48, 100); // overlapping: a slide, no retrigger
+    r.render(2400, 480);
+    inbox.note_off(36);
+    inbox.note_off(48);
+    r.render(48_000, 480);
+    assert!(rms(&r.render(4800, 480)) < 1e-3, "released");
+}
+
+#[test]
+fn fill_rolls_the_last_four_steps() {
+    let mut r = Rig::new();
+    put(&r, 0, 1, &[4, 12], ST_ON);
+    r.clock.set_bpm(120.0);
+    r.start();
+    r.render(48_000 * 4, 480);
+    let plain = r.fires(1).len();
+    r.sh().fill.store(true, Relaxed);
+    let n0 = r.proc.fire_n;
+    r.render(48_000 * 4, 480);
+    let filled = (n0..r.proc.fire_n).filter(|i| r.proc.fire_log[i % LOG].0 == 1).count();
+    assert!(filled > plain + 4, "fill adds snare hits: {filled} vs {plain}");
+}
+
+#[test]
+fn the_bass_cv_inputs_move_the_filter() {
+    let mut r = Rig::new();
+    put_bass(&r, 0, "A1 A1 A1 A1 A1 A1 A1 A1 A1 A1 A1 A1 A1 A1 A1 A1");
+    r.sh().bass.set_param(bass::P_ENVMOD, 0.0);
+    r.sh().bass.set_param(bass::P_CUTOFF, 0.1);
+    r.sh().bass.set_param(bass::P_RESO, 0.1);
+    r.clock.set_bpm(120.0);
+    r.start();
+    r.render(24_000, 480);
+    let hf = |x: &[f32]| {
+        let d: Vec<f32> = x.windows(2).map(|w| w[1] - w[0]).collect();
+        rms(&d) / rms(x).max(1e-9)
+    };
+    let dull = hf(&r.render(48_000, 480));
+    r.modbus.cv_write(&format!("{NAME}: Bass Cutoff"), 0.7);
+    let bright = hf(&r.render(48_000, 480));
+    assert!(bright > 1.5 * dull, "{bright} vs {dull}");
+}
+
+#[test]
+fn the_audio_thread_does_not_allocate_while_the_acid_line_plays() {
+    let mut r = Rig::new();
+    r.app.apply_preset();
+    r.sh().fill.store(true, Relaxed);
+    r.sh().bass.set_param(bass::P_DLYSEND, 0.5);
+    r.sh().bass.set_param(bass::P_DIST, 0.5);
+    r.start();
+    let mut buf = vec![0.0f32; 1024];
+    let mut total = 0;
+    for n in 0..300 {
+        if n == 100 {
+            r.sh().bass.play(40, true, false);
+        }
+        if n == 150 {
+            r.sh().bass.set_param(bass::P_RESO, 1.0);
+        }
+        let ((), calls) = alloc_guard::count(|| r.proc.process_block(&mut buf, 2, SR));
+        r.clock.end_block(512, SR);
+        total += calls;
+    }
+    assert_eq!(total, 0, "the audio thread touched the allocator");
+}
+
+/// Every control of the new panels is a widget that D-pad navigation can reach.
+fn reachable(r: &mut Rig, view: View) -> Vec<Id> {
+    r.app.set_view(view);
+    r.app.frame();
+    let w = r.app.widgets.clone();
+    let mut seen = vec![w[0].id];
+    let mut todo = vec![w[0].id];
+    while let Some(id) = todo.pop() {
+        for dir in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            if let Some(n) = nav(&w, id, dir) {
+                if !seen.contains(&n) {
+                    seen.push(n);
+                    todo.push(n);
+                }
+            }
+        }
+    }
+    assert_eq!(seen.len(), w.len(), "{view:?}: every widget is reachable with the arrows");
+    w.iter().map(|x| x.id).collect()
+}
+
+#[test]
+fn every_acid_parameter_is_on_the_panel_and_reachable() {
+    let mut r = Rig::new();
+    let ids = reachable(&mut r, View::Acid);
+    for p in 0..bass::NP {
+        assert!(ids.contains(&Id::AKnob(p as u8)) || ids.contains(&Id::ASel(p as u8)), "parameter {} ({}) has no widget", p, bass::NAMES[p]);
+    }
+    for k in 0..12 {
+        assert!(ids.contains(&Id::AKey(k)) && ids.contains(&Id::AOp(k)), "key / op {k}");
+    }
+    for s in 0..16 {
+        assert!(ids.contains(&Id::AStep(s)));
+    }
+    for id in [Id::AOct(0), Id::AOct(1), Id::AAcc, Id::ASlide, Id::ATie, Id::AGate, Id::AMute] {
+        assert!(ids.contains(&id), "{id:?}");
+    }
+}
+
+#[test]
+fn every_original_knob_of_the_808_and_909_panels_is_reachable() {
+    let mut r = Rig::new();
+    for (kit, want) in [(Kit::Boom8, vec![(0u8, 4u8), (0, 2), (0, 1), (1, 4), (1, 2), (1, 3), (2, 0), (3, 0), (4, 0), (9, 4), (9, 2), (8, 1), (7, 4), (11, 4)]), (Kit::Punch9, vec![(0, 4), (0, 0), (0, 3), (0, 1), (1, 4), (1, 0), (1, 2), (1, 3), (2, 1), (7, 1), (8, 1), (9, 0), (10, 0)])] {
+        r.sh().kit.store(kit.index() as u8, Relaxed);
+        let ids = reachable(&mut r, View::Machine);
+        let t = panels::panel_table(kit);
+        for w in want {
+            let i = t.iter().position(|x| *x == w).unwrap_or_else(|| panic!("{kit:?} lacks {w:?}"));
+            assert!(ids.contains(&Id::MKnob(i as u8)));
+        }
+        for g in 0..4 {
+            assert!(ids.contains(&Id::MKnob((t.len() + g) as u8)), "global {g}");
+        }
+    }
+}
+
+#[test]
+fn acid_editing_by_touch_keys_and_d_pad() {
+    let mut r = Rig::new();
+    r.app.set_view(View::Acid);
+    r.app.frame();
+    // a key writes a note on the cursor step and moves on
+    r.app.press(Id::AStep(0));
+    r.app.press(Id::AKey(9));
+    let w = r.sh().bass.step(0, 0);
+    assert!(w & bass::S_ON != 0 && bass::step_note(w) == 9 && bass::step_oct(w) == 1);
+    assert_eq!(r.app.acid_cur, 1);
+    r.app.press(Id::AKey(0));
+    assert_eq!(r.app.acid_cur, 2, "keys step on");
+    r.app.acid_cur = 1;
+    r.app.press(Id::AOct(1));
+    r.app.press(Id::AAcc);
+    r.app.press(Id::ASlide);
+    let w = r.sh().bass.step(0, 1);
+    assert!(bass::step_oct(w) == 2 && w & bass::S_ACC != 0 && w & bass::S_SLIDE != 0, "{w:#b}");
+    r.app.press(Id::ATie);
+    assert!(r.sh().bass.step(0, 1) & bass::S_TIE != 0 && r.sh().bass.step(0, 1) & bass::S_ON == 0);
+    // a tap on the step selects, a second tap toggles it
+    r.app.frame();
+    let b = *r.app.widgets.iter().find(|w| w.id == Id::AStep(3)).unwrap();
+    r.app.pointer(b.r.0 + 4.0, b.r.1 + 4.0);
+    r.app.pointer(-1.0, -1.0);
+    assert_eq!(r.app.acid_cur, 3);
+    // a drag on a knob moves it relative to where it started
+    let k = *r.app.widgets.iter().find(|w| w.id == Id::AKnob(bass::P_CUTOFF as u8)).unwrap();
+    let before = r.sh().bass.param(bass::P_CUTOFF);
+    r.app.pointer(k.r.0 + 10.0, k.r.1 + 30.0);
+    r.app.pointer(k.r.0 + 10.0, k.r.1 + 30.0 - 45.0);
+    r.app.pointer(-1.0, -1.0);
+    assert!((r.sh().bass.param(bass::P_CUTOFF) - before - 0.5).abs() < 0.05, "{} -> {}", before, r.sh().bass.param(bass::P_CUTOFF));
+    // the arrows adjust a focused knob, a selector cycles
+    r.app.focus = Some(Id::AKnob(bass::P_RESO as u8));
+    let before = r.sh().bass.param(bass::P_RESO);
+    r.app.adjust(Id::AKnob(bass::P_RESO as u8), 5);
+    assert!(r.sh().bass.param(bass::P_RESO) > before);
+    r.app.press(Id::ASel(bass::P_WAVE as u8));
+    assert!(r.sh().bass.param(bass::P_WAVE) >= 0.5);
+    r.app.press(Id::ASel(bass::P_WAVE as u8));
+    assert!(r.sh().bass.param(bass::P_WAVE) < 0.5);
+    // the generator, presets and transpose
+    r.app.press(Id::AOp(0));
+    assert!(r.sh().bass.used(0));
+    let (bpm0, kit0) = (r.app.bpm(), r.sh().kit());
+    r.app.press(Id::AOp(8));
+    assert!(r.sh().bass.used(0) && r.sh().pattern_used(0));
+    let _ = (bpm0, kit0);
+    r.app.press(Id::AOp(11));
+    assert_eq!(r.sh().bass.transpose(), 1);
+}
+
+/// Writes `PORTAMAX_DRUMS_WAV` (a path) with eight bars of the SQUELCH preset, when set.
+#[test]
+fn render_the_acid_preset_to_a_wav_when_asked() {
+    let Ok(path) = std::env::var("PORTAMAX_DRUMS_WAV") else { return };
+    let which: usize = std::env::var("PORTAMAX_DRUMS_PRESET").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let mut r = Rig::new();
+    r.app.preset = which;
+    r.app.apply_preset();
+    r.start();
+    let bars = 8;
+    let bpm = r.app.bpm();
+    let frames = (48_000.0 * 60.0 / bpm * 4.0 * bars as f32) as usize;
+    let mut out: Vec<f32> = Vec::with_capacity(frames * 2);
+    let mut left = frames;
+    while left > 0 {
+        let n = left.min(480);
+        let mut buf = vec![0.0f32; n * 2];
+        r.proc.process_block(&mut buf, 2, SR);
+        r.clock.end_block(n, SR);
+        out.extend(buf);
+        left -= n;
+    }
+    let mut bytes = Vec::new();
+    let data = (out.len() * 2) as u32;
+    bytes.extend_from_slice(b"RIFF");
+    bytes.extend_from_slice(&(36 + data).to_le_bytes());
+    bytes.extend_from_slice(b"WAVEfmt ");
+    bytes.extend_from_slice(&16u32.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&2u16.to_le_bytes());
+    bytes.extend_from_slice(&48_000u32.to_le_bytes());
+    bytes.extend_from_slice(&(48_000u32 * 4).to_le_bytes());
+    bytes.extend_from_slice(&4u16.to_le_bytes());
+    bytes.extend_from_slice(&16u16.to_le_bytes());
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&data.to_le_bytes());
+    for s in &out {
+        bytes.extend_from_slice(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+    }
+    std::fs::write(path, bytes).unwrap();
 }

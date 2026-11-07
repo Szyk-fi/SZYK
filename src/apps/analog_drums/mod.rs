@@ -23,9 +23,11 @@
 // simulator binary does not, so some of it looks unused to this build.
 #![allow(dead_code)]
 
+pub mod bass;
 pub mod dsp;
 pub mod engine;
 pub mod kits;
+pub mod panels;
 pub mod persist;
 pub mod ui;
 
@@ -64,10 +66,12 @@ const DIM: Rgb565 = Rgb565::new(12, 24, 16);
 pub const TYPES: [(&str, u8); 6] = [("STEP", ST_ON), ("ACCENT", ST_ON | ST_ACC), ("RATCHET 2", ST_ON | (1 << 2)), ("RATCHET 3", ST_ON | (2 << 2)), ("RATCHET 4", ST_ON | (3 << 2)), ("FLAM", ST_ON | ST_FLAM)];
 const GLOBALS: [&str; 6] = ["ACCENT", "SWING", "DRIFT", "DRIVE", "OUT FILTER", "COMP"];
 const GLOBAL_DEFAULT: [f32; 6] = [0.7, 0.0, 0.25, 0.0, 1.0, 0.0];
+/// The bass knobs that also appear in the app's settings rows.
+const BASS_ROWS: [usize; 8] = [bass::P_CUTOFF, bass::P_RESO, bass::P_ENVMOD, bass::P_DECAY, bass::P_ACCENT, bass::P_OVERDRIVE, bass::P_DLYSEND, bass::P_LEVEL];
 const LAYERS: [&str; 3] = ["STEPS", "PLAY", "PATTERN"];
 
 pub fn pattern_name(i: usize) -> String {
-    format!("{}{}", if i < 8 { 'A' } else { 'B' }, i % 8 + 1)
+    format!("{}{}", ['A', 'B', 'C', 'D'][(i / 4).min(3)], i % 4 + 1)
 }
 
 /// The fixed port names (the same for every kit).
@@ -77,6 +81,7 @@ pub fn short(v: usize) -> &'static str {
 pub fn audio_names() -> Vec<String> {
     let mut v = vec![NAME.to_string()];
     v.extend((0..VOICES).map(|i| format!("{NAME}: {}", short(i))));
+    v.push(format!("{NAME}: Bass"));
     v
 }
 
@@ -84,6 +89,21 @@ pub fn audio_names() -> Vec<String> {
 struct Drag {
     id: Id,
     r: R,
+    /// A knob drag: where the finger went down and the value then (the knob follows the finger's travel).
+    y0: f32,
+    n0: f32,
+    knob: bool,
+}
+
+/// A pattern on the clipboard: the drum steps, locks and chance, the bass line and the lengths.
+#[derive(Clone)]
+pub struct Clip {
+    steps: Vec<u8>,
+    locks: Vec<u8>,
+    chance: Vec<u8>,
+    bass: Vec<u16>,
+    blen: usize,
+    len: usize,
 }
 
 pub struct DrumApp {
@@ -100,7 +120,7 @@ pub struct DrumApp {
     pub cur_lane: usize,
     pub step_type: usize,
     pub edit_pat: usize,
-    clip: Option<(Vec<u8>, usize)>,
+    clip: Option<Clip>,
     clear_armed: u32,
     pub step_write: bool,
     pub slot: usize,
@@ -117,6 +137,11 @@ pub struct DrumApp {
     prev_pads: [bool; 16],
     pub voice_win: usize,
     frames: u32,
+    /// The bass line's cursor step, the seed of the next random line, the next preset.
+    pub acid_cur: usize,
+    acid_seed: u32,
+    preset: usize,
+    bass_route: crate::note_bus::NoteRoute,
 }
 
 impl DrumApp {
@@ -139,9 +164,15 @@ impl DrumApp {
         let out_gate = (0..VOICES).map(|v| modbus.declare_source(ID, &format!("{NAME}: {} Gate", short(v))).expect("room on the mod bus")).collect();
         let out_step = modbus.declare_source(ID, &format!("{NAME}: Step Clock")).expect("room on the mod bus");
         let out_accent = modbus.declare_source(ID, &format!("{NAME}: Accent Step")).expect("room on the mod bus");
-        let inbox = notes.and_then(|b| b.register_instrument(ID, NAME));
+        let bass_cv: Vec<_> = bass::CV_PARAMS.iter().map(|(_, n)| modbus.register(format!("{NAME}: Bass {n}"))).collect();
+        let bass_gate = modbus.declare_source(ID, &format!("{NAME}: Bass Gate")).expect("room on the mod bus");
+        let bus_bass = reserve(audio_bus.register(format!("{NAME}: Bass")));
+        let bass_name = format!("{NAME} Bass");
+        let inbox = notes.as_ref().and_then(|b| b.register_instrument(ID, NAME));
+        let bass_inbox = notes.as_ref().and_then(|b| b.register_instrument(ID, &bass_name));
+        let (bass_route, bass_out) = crate::note_bus::NoteRoute::new(notes.clone(), &bass_name, ID, false);
         let clock = Arc::new(Transport::new(clock));
-        let wiring = Wiring { sh: Arc::clone(&sh), clock: Arc::clone(&clock), modbus: Arc::clone(&modbus), inbox, trig, acc_gate, lvl_cv, tune_cv, decay_cv, accent_cv, out_gate, out_step, out_accent, mix_level, ext_mix_level, bus_mix, bus_voice };
+        let wiring = Wiring { sh: Arc::clone(&sh), clock: Arc::clone(&clock), modbus: Arc::clone(&modbus), inbox, trig, acc_gate, lvl_cv, tune_cv, decay_cv, accent_cv, out_gate, out_step, out_accent, mix_level, ext_mix_level, bus_mix, bus_voice, bass_cv, bass_gate, bus_bass, bass_inbox, bass_out };
         let mut app = DrumApp {
             sh,
             clock,
@@ -171,6 +202,10 @@ impl DrumApp {
             prev_pads: [false; 16],
             voice_win: 0,
             frames: 0,
+            acid_cur: 0,
+            acid_seed: 0x5EED_0303,
+            preset: 0,
+            bass_route,
         };
         app.demo_pattern();
         app
@@ -219,6 +254,8 @@ impl DrumApp {
             View::Pattern => Some(Id::Pat(self.edit_pat as u8)),
             View::Kit => Some(Id::KitSel(self.sh.kit.load(Relaxed))),
             View::Locks => Some(Id::LStep((self.cur_step % 16) as u8)),
+            View::Machine => Some(Id::MKnob(0)),
+            View::Acid => Some(Id::AStep(self.acid_cur.min(15) as u8)),
         };
     }
 
@@ -290,6 +327,9 @@ impl DrumApp {
 
     /// The 0..1 position of a draggable widget's value.
     fn norm_of(&self, id: Id) -> f32 {
+        if let Some(x) = self.extra_norm(id) {
+            return x;
+        }
         match id {
             Id::Dial(i) => self.sh.dial(self.voice, i as usize),
             Id::Pan => (self.sh.pan[self.voice].get() + 1.0) * 0.5,
@@ -300,6 +340,9 @@ impl DrumApp {
     }
     fn set_norm(&mut self, id: Id, x: f32) {
         let x = x.clamp(0.0, 1.0);
+        if self.extra_set(id, x) {
+            return;
+        }
         match id {
             Id::Dial(i) => self.sh.set_dial(self.voice, i as usize, x),
             Id::Pan => self.sh.pan[self.voice].set(x * 2.0 - 1.0),
@@ -313,13 +356,25 @@ impl DrumApp {
             Id::Global(1) => 0.02,
             _ => 0.02,
         };
+        if let Id::ASel(p) = id {
+            let n = [(bass::P_WAVE, 2), (bass::P_SWEEP, 3)].iter().find(|(q, _)| *q == p as usize).map_or(5, |t| t.1);
+            for _ in 0..if clicks > 0 { 1 } else { n - 1 } {
+                self.press_extra(id);
+            }
+            return;
+        }
         let x = self.norm_of(id) + clicks as f32 * step;
         self.set_norm(id, x);
         if matches!(id, Id::Dial(_)) {
             self.audition();
+        } else {
+            self.extra_audition(id);
         }
     }
     fn reset_value(&mut self, id: Id) {
+        if self.extra_reset(id) {
+            return;
+        }
         match id {
             Id::Dial(i) => {
                 let d = kits::defaults(self.sh.kit(), self.voice)[i as usize];
@@ -411,6 +466,9 @@ impl DrumApp {
     }
 
     pub fn press(&mut self, id: Id) {
+        if self.press_extra(id) {
+            return;
+        }
         match id {
             Id::Tab(v) => self.set_view(v),
             Id::Play => self.clock.toggle(),
@@ -482,17 +540,32 @@ impl DrumApp {
             Id::Pat(p) => self.choose_pattern(p as usize),
             Id::Copy => {
                 let p = self.edit_pat;
-                let data: Vec<u8> = (0..LANES).flat_map(|l| (0..MAXSTEPS).map(move |s| (l, s))).map(|(l, s)| self.sh.step(p, l, s)).collect();
-                self.clip = Some((data, self.sh.plen(p)));
+                let sh = &self.sh;
+                let steps: Vec<u8> = (0..LANES).flat_map(|l| (0..MAXSTEPS).map(move |s| (l, s))).map(|(l, s)| sh.step(p, l, s)).collect();
+                let locks = (0..VOICES).flat_map(|v| (0..MAXSTEPS).flat_map(move |s| (0..LOCKS).map(move |k| (v, s, k)))).map(|(v, s, k)| sh.lock_raw(p, v, s, k)).collect();
+                let chance = (0..VOICES).flat_map(|v| (0..MAXSTEPS).map(move |s| (v, s))).map(|(v, s)| sh.chance(p, v, s)).collect();
+                let bass = (0..bass::BASS_STEPS).map(|s| sh.bass.step(p, s)).collect();
+                self.clip = Some(Clip { steps, locks, chance, bass, blen: sh.bass.plen(p), len: sh.plen(p) });
                 self.say(format!("COPIED {}", pattern_name(p)));
             }
             Id::Paste => {
-                if let Some((data, len)) = self.clip.clone() {
+                if let Some(c) = self.clip.clone() {
                     let p = self.edit_pat;
-                    for (k, b) in data.iter().enumerate() {
+                    for (k, b) in c.steps.iter().enumerate() {
                         self.sh.set_step(p, k / MAXSTEPS, k % MAXSTEPS, *b);
                     }
-                    self.sh.set_plen(p, len);
+                    for (i, b) in c.locks.iter().enumerate() {
+                        let (v, rest) = (i / (MAXSTEPS * LOCKS), i % (MAXSTEPS * LOCKS));
+                        self.sh.set_lock_raw(p, v, rest / LOCKS, rest % LOCKS, *b);
+                    }
+                    for (i, b) in c.chance.iter().enumerate() {
+                        self.sh.set_chance(p, i / MAXSTEPS, i % MAXSTEPS, *b);
+                    }
+                    for (s, w) in c.bass.iter().enumerate() {
+                        self.sh.bass.set_step(p, s, *w);
+                    }
+                    self.sh.bass.set_plen(p, c.blen);
+                    self.sh.set_plen(p, c.len);
                     self.say(format!("PASTED INTO {}", pattern_name(p)));
                 } else {
                     self.say("COPY A PATTERN FIRST");
@@ -569,6 +642,7 @@ impl DrumApp {
                 }
                 Err(e) => self.say(format!("LOAD FAILED: {e}")),
             },
+            _ => {}
         }
     }
 
@@ -636,6 +710,12 @@ impl DrumApp {
                 let lane = self.voice;
                 self.paint = None;
                 self.write_step(lane, s, None);
+            }
+            (_, View::Acid) => self.acid_pad(i),
+            (_, View::Machine) => {
+                let v = Self::pad_voice(i);
+                self.select_voice(v);
+                self.sh.hit(v, 0.9, false, false);
             }
             (_, View::Locks) => {
                 self.cur_step = (self.page() * 16 + i).min(self.len() - 1);
@@ -746,6 +826,7 @@ impl DrumApp {
         match f {
             Id::LStep(s) => self.cur_step = (self.page() * 16 + s as usize).min(self.len() - 1),
             Id::Voice(v) => self.select_voice(v as usize),
+            Id::AStep(s) => self.acid_cur = s as usize,
             Id::Pat(p) if f != cur => {
                 // Looking at a pattern is not choosing it: SELECT chooses.
                 self.edit_pat = p as usize;
@@ -783,6 +864,8 @@ impl DrumApp {
             if let Some(d) = self.drag.take() {
                 if matches!(d.id, Id::Dial(_)) {
                     self.audition();
+                } else {
+                    self.extra_audition(d.id);
                 }
             }
             self.down = false;
@@ -793,7 +876,7 @@ impl DrumApp {
         let first = !self.down;
         self.down = true;
         if let Some(d) = self.drag {
-            let v = 1.0 - (y - (d.r.1 + 40.0)) / (d.r.3 - 50.0);
+            let v = if d.knob { d.n0 + (d.y0 - y) / 90.0 } else { 1.0 - (y - (d.r.1 + 40.0)) / (d.r.3 - 50.0) };
             self.set_norm(d.id, v);
             return;
         }
@@ -804,9 +887,12 @@ impl DrumApp {
         if first {
             if w.id.draggable() {
                 self.focus = Some(w.id);
-                self.drag = Some(Drag { id: w.id, r: w.r });
-                let v = 1.0 - (y - (w.r.1 + 40.0)) / (w.r.3 - 50.0);
-                self.set_norm(w.id, v);
+                let knob = matches!(self.view, View::Machine | View::Acid);
+                self.drag = Some(Drag { id: w.id, r: w.r, y0: y, n0: self.norm_of(w.id), knob });
+                if !knob {
+                    let v = 1.0 - (y - (w.r.1 + 40.0)) / (w.r.3 - 50.0);
+                    self.set_norm(w.id, v);
+                }
             } else {
                 if !matches!(w.id, Id::Step(..)) {
                     self.focus = if self.view == View::Seq && !Self::header(w.id) { None } else { Some(w.id) };
@@ -879,7 +965,25 @@ impl DrumApp {
                     };
                 }
             }
-            (_, View::Sound) => {
+            (_, View::Acid) => {
+                let b = &sh.bass;
+                let head = b.step_now.load(Relaxed) as usize;
+                for i in 0..16 {
+                    let w = if i < b.plen(self.edit_pat) { b.step(self.edit_pat, i) } else { 0 };
+                    out[i] = if here && head == i {
+                        PadColor::Yellow
+                    } else if w & bass::S_ACC != 0 {
+                        PadColor::Red
+                    } else if w & bass::S_ON != 0 {
+                        PadColor::Green
+                    } else if w & bass::S_TIE != 0 {
+                        PadColor::Blue
+                    } else {
+                        PadColor::Off
+                    };
+                }
+            }
+            (_, View::Sound) | (_, View::Machine) => {
                 for i in 0..16 {
                     let v = Self::pad_voice(i);
                     out[i] = if v == self.voice { PadColor::Yellow } else if sh.mute[v].load(Relaxed) { PadColor::Red } else { PadColor::Blue };
@@ -902,7 +1006,7 @@ impl DrumApp {
 
     fn header_cells(&self, f: &mut Frame) {
         for (i, v) in VIEWS.iter().enumerate() {
-            f.button(Id::Tab(*v), (i as f32 * 78.0, 2.0, 74.0, 28.0), v.name(), *v == self.view, self.focused(Id::Tab(*v)));
+            f.button(Id::Tab(*v), (i as f32 * 55.0, 2.0, 52.0, 28.0), v.name(), *v == self.view, self.focused(Id::Tab(*v)));
         }
         f.button(Id::TempoDown, (392.0, 2.0, 30.0, 28.0), "-", false, self.focused(Id::TempoDown));
         f.text((424.0, 2.0, 70.0, 28.0), &format!("{:.1}", self.bpm()), 14.0, accent(1.0), 1);
@@ -1100,6 +1204,9 @@ impl DrumApp {
         f.button(Id::LenDown, (320.0, 128.0, 40.0, 28.0), "-", false, self.focused(Id::LenDown));
         f.text((362.0, 128.0, 90.0, 28.0), &format!("LEN {}", self.len()), 12.0, accent(1.0), 1);
         f.button(Id::LenUp, (454.0, 128.0, 40.0, 28.0), "+", false, self.focused(Id::LenUp));
+        let fill = sh.fill.load(Relaxed);
+        f.button_c(Id::Fill, (510.0, 128.0, 96.0, 28.0), if fill { "FILL ON" } else { "FILL" }, fill, self.focused(Id::Fill), Some(0xE8574A));
+        f.text((614.0, 128.0, 170.0, 28.0), "COPY KEEPS BASS + LOCKS", 9.0, ink(0.7), 0);
         let on = sh.song_on.load(Relaxed);
         let n = sh.song_len.load(Relaxed) as usize;
         f.text((0.0, 166.0, 70.0, 26.0), "SONG", 12.0, ink(0.9), 0);
@@ -1152,6 +1259,8 @@ impl DrumApp {
             View::Pattern => self.build_pattern(&mut f),
             View::Kit => self.build_kit(&mut f),
             View::Locks => self.build_locks(&mut f),
+            View::Machine => self.build_machine(&mut f),
+            View::Acid => self.build_acid(&mut f),
         }
         self.widgets = f.widgets;
         DawExtra { cells: f.cells, w: W, h: H }
@@ -1164,6 +1273,8 @@ impl DrumApp {
             View::Sound => "\u{25B2}\u{25BC} MOVE \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} SELECT HIT \u{B7} L1+SELECT RESET \u{B7} R1 VIEW".into(),
             View::Pattern => "ARROWS MOVE \u{B7} SELECT CHOOSE \u{B7} L1+SELECT CLEAR \u{B7} R1 VIEW".into(),
             View::Locks => "\u{25C0}\u{25B6} STEP OR VALUE \u{B7} \u{25B2}\u{25BC} MOVE \u{B7} L1+SELECT UNLOCK \u{B7} R1 VIEW".into(),
+            View::Machine => "ARROWS MOVE \u{B7} \u{25C0}\u{25B6} KNOB \u{B7} SELECT HIT \u{B7} L1+SELECT RESET \u{B7} R1 VIEW".into(),
+            View::Acid => "ARROWS MOVE \u{B7} KEYS WRITE NOTES \u{B7} SELECT TOGGLE STEP \u{B7} \u{25C0}\u{25B6} KNOB \u{B7} R1 VIEW".into(),
             View::Kit => "ARROWS MOVE \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} SELECT PRESS \u{B7} L1+\u{25C0}\u{25B6} TEMPO \u{B7} R1 VIEW".into(),
         }
     }
@@ -1184,6 +1295,11 @@ impl App for DrumApp {
         }
         for (i, g) in GLOBALS.iter().enumerate() {
             out.push(p(g.to_string(), self.global_text(i), self.global_get(i)));
+        }
+        for i in 0..bass::NP {
+            if (sh.bass.param(i) - bass::DEFAULTS[i]).abs() > 0.004 && out.len() < 64 {
+                out.push(p(format!("Bass {}", bass::NAMES[i]), bass::param_text(i, sh.bass.param(i)), sh.bass.param(i)));
+            }
         }
         for v in 0..VOICES {
             let d = kits::defaults(kit, v);
@@ -1231,9 +1347,12 @@ impl App for DrumApp {
             sh.mute[v].store(false, Relaxed);
             sh.solo[v].store(false, Relaxed);
         }
+        sh.bass.reset_params();
         for s in saved {
             let Some(n) = s.norm.filter(|n| n.is_finite()).map(|n| n.clamp(0.0, 1.0)) else { continue };
-            if s.label == "Step rate" {
+            if let Some(i) = s.label.strip_prefix("Bass ").and_then(|r| bass::NAMES.iter().position(|nm| *nm == r)) {
+                sh.bass.set_param(i, n);
+            } else if s.label == "Step rate" {
                 sh.rate.store((n * (RATES.len() - 1) as f32).round() as u8, Relaxed);
             } else if let Some(i) = GLOBALS.iter().position(|g| *g == s.label) {
                 self.global_set(i, n);
@@ -1261,7 +1380,7 @@ impl App for DrumApp {
         self.view_hint()
     }
     fn needs_background_audio(&self) -> bool {
-        self.sh.meters.iter().any(|m| m.get() > 0.002)
+        self.sh.meters.iter().any(|m| m.get() > 0.002) || self.sh.bass.meter.get() > 0.002
     }
     fn on_exit(&mut self) {
         self.drag = None;
@@ -1319,29 +1438,39 @@ impl App for DrumApp {
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
         use crate::app::RowShape as S;
         // Same order as `slint_rows`: every dial is a 0..1 knob, so the bar is the knob itself.
-        let mut shapes = vec![
+        let mut shapes = vec![S::Plain];
+        let listed = self.bass_route.settings().len();
+        let mut inst = self.bass_route.shapes();
+        inst.resize(listed, S::Plain);
+        shapes.extend(inst);
+        shapes.extend([
             S::choice(self.sh.kit.load(Relaxed) as usize, KITS.len()),
             S::choice(self.edit_pat, PATTERNS),
             S::slider(self.bpm(), 30.0, 300.0),
             S::Slider(self.global_get(1).clamp(0.0, 1.0)),
             S::Slider(self.global_get(0).clamp(0.0, 1.0)),
             S::choice(self.voice, VOICES),
-        ];
+        ]);
         shapes.extend((0..5).map(|i| S::Slider(self.sh.dial(self.voice, i).clamp(0.0, 1.0))));
         shapes.push(S::choice(self.sh.rate.load(Relaxed) as usize, RATES.len()));
         shapes.push(S::choice(self.clock.mode().index(), 2));
+        // the bass line's main knobs
+        shapes.extend(BASS_ROWS.iter().map(|p| S::Slider(self.sh.bass.param(*p).clamp(0.0, 1.0))));
         shapes
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         let kit = self.sh.kit();
-        let mut rows = vec![
+        // the bass line's note route leads the menu, with the settings of the instrument it plays right under it
+        let mut rows = vec![("Bass Plays".to_string(), self.bass_route.label(), false)];
+        rows.extend(self.bass_route.settings().into_iter().map(|x| (format!("  {}", x.label), x.value, false)));
+        rows.extend([
             ("Kit".to_string(), kit.name().to_string(), false),
             ("Pattern".to_string(), format!("{} ({} steps)", pattern_name(self.edit_pat), self.len()), false),
             ("Tempo".to_string(), format!("{:.1} BPM", self.bpm()), false),
             ("Swing".to_string(), self.global_text(1), false),
             ("Accent".to_string(), self.global_text(0), false),
             ("Voice".to_string(), kits::long(kit, self.voice).to_string(), false),
-        ];
+        ]);
         let names = kits::labels(kit, self.voice);
         for i in 0..4 {
             rows.push((names[i].to_string(), self.dial_text(i), false));
@@ -1349,9 +1478,18 @@ impl App for DrumApp {
         rows.push(("LEVEL".to_string(), self.dial_text(4), false));
         rows.push(("Step rate".to_string(), format!("{} of the clock", RATES[(self.sh.rate.load(Relaxed) as usize).min(RATES.len() - 1)].0), false));
         rows.push((crate::clock::TRANSPORT_LABEL.to_string(), self.clock.mode().label().to_string(), false));
+        for p in BASS_ROWS {
+            rows.push((format!("Bass {}", bass::NAMES[p]), bass::param_text(p, self.sh.bass.param(p)), false));
+        }
         rows
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
+        let pre = 1 + self.bass_route.settings().len();
+        if index < pre {
+            if index == 0 { self.bass_route.step(delta) } else { self.bass_route.adjust(index - 1, delta) }
+            return;
+        }
+        let index = index - pre;
         let n = KITS.len() as i32;
         match index {
             0 => {
@@ -1373,6 +1511,10 @@ impl App for DrumApp {
                 self.sh.rate.store(n as u8, Relaxed);
             }
             12 => self.clock.set_mode(self.clock.mode().stepped(delta)),
+            13..=20 => {
+                let p = BASS_ROWS[index - 13];
+                self.sh.bass.set_param(p, self.sh.bass.param(p) + delta as f32 * 0.02);
+            }
             _ => {}
         }
     }

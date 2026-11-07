@@ -15,19 +15,25 @@ pub type R = (f32, f32, f32, f32);
 pub enum View {
     Seq,
     Sound,
+    /// The original machine's panel: every knob of the kit's classic machine on one screen.
+    Machine,
+    /// The acid bass line: knobs, sixteen steps, keys.
+    Acid,
     Pattern,
     Kit,
     Locks,
 }
 
-pub const VIEWS: [View; 5] = [View::Seq, View::Sound, View::Pattern, View::Kit, View::Locks];
+pub const VIEWS: [View; 7] = [View::Seq, View::Sound, View::Machine, View::Acid, View::Pattern, View::Kit, View::Locks];
 
 impl View {
     pub fn name(self) -> &'static str {
         match self {
             View::Seq => "SEQ",
             View::Sound => "SOUND",
-            View::Pattern => "PATTERN",
+            View::Machine => "PANEL",
+            View::Acid => "ACID",
+            View::Pattern => "PATT",
             View::Kit => "KIT",
             View::Locks => "LOCKS",
         }
@@ -84,16 +90,36 @@ pub enum Id {
     Slot(u8),
     Save,
     Load,
+    // the original-machine panel: a knob of the kit's table; FILL
+    MKnob(u8),
+    Fill,
+    // the acid bass: a knob (param index), a selector (wave, sweep, delay time), a step, a piano key,
+    // octave down / up, accent, slide, tie, gate on/off, an operation, mute
+    AKnob(u8),
+    ASel(u8),
+    AStep(u8),
+    AKey(u8),
+    AOct(u8),
+    AAcc,
+    ASlide,
+    ATie,
+    AGate,
+    AOp(u8),
+    AMute,
 }
 
 impl Id {
     /// The arrows adjust these left/right instead of moving the focus.
     pub fn adjustable(self) -> bool {
-        matches!(self, Id::Dial(_) | Id::Pan | Id::Global(_) | Id::Lock(_))
+        matches!(self, Id::Dial(_) | Id::Pan | Id::Global(_) | Id::Lock(_) | Id::MKnob(_) | Id::AKnob(_) | Id::ASel(_))
     }
     /// A drag on these changes a value.
     pub fn draggable(self) -> bool {
-        self.adjustable()
+        self.adjustable() && !matches!(self, Id::ASel(_))
+    }
+    /// Knobs are dragged up and down from where they were (the sliders follow the finger's position).
+    pub fn is_knob(self) -> bool {
+        matches!(self, Id::MKnob(_) | Id::AKnob(_)) || false
     }
 }
 
@@ -154,6 +180,42 @@ impl Frame {
         self.cells.push(DawCell { x: r.0, y: r.1, w: r.2, h: r.3, fill, line, text: label.to_string(), ink, size: 12.0, align: 1, radius: 3.0 });
         if focus {
             self.rect((r.0 - 2.0, r.1 - 2.0, r.2 + 4.0, r.3 + 4.0), NOPAINT, accent(1.0), 5.0);
+        }
+        self.widgets.push(Wid { r, id });
+    }
+    /// A rotary knob drawn from rectangles: a dotted 270 degree scale that lights up to the value, a
+    /// round cap with a pointer line, the name and the value beside it. The whole cell `r` is the widget.
+    pub fn knob(&mut self, id: Id, r: R, top: &str, label: &str, value: &str, norm: f32, focus: bool, color: u32) {
+        let d = 30.0;
+        let n = norm.clamp(0.0, 1.0);
+        let (cx, cy) = (r.0 + 8.0 + d * 0.5, r.1 + r.3 * 0.5);
+        self.rect(r, ink(0.045), ink(0.16), 4.0);
+        for k in 0..9 {
+            let t = k as f32 / 8.0;
+            let a = (-135.0 + 270.0 * t).to_radians();
+            let (px, py) = (cx + a.sin() * (d * 0.5 + 4.5), cy - a.cos() * (d * 0.5 + 4.5));
+            let lit = t <= n + 0.001;
+            self.rect((px - 1.6, py - 1.6, 3.2, 3.2), if lit { rgb(color, 1.0) } else { ink(0.28) }, NOPAINT, 1.6);
+        }
+        self.rect((cx - d * 0.5, cy - d * 0.5, d, d), rgb(0x0F0C0A, 1.0), ink(0.55), d * 0.5);
+        self.rect((cx - d * 0.5 + 3.0, cy - d * 0.5 + 3.0, d - 6.0, d - 6.0), rgb(0x3A342D, 1.0), NOPAINT, d * 0.5);
+        let a = (-135.0 + 270.0 * n).to_radians();
+        for (i, rad) in [3.5f32, 7.0, 10.5].iter().enumerate() {
+            let s = 4.2 - i as f32 * 0.7;
+            self.rect((cx + a.sin() * rad - s * 0.5, cy - a.cos() * rad - s * 0.5, s, s), rgb(if i == 2 { color } else { 0xF1EADF }, 1.0), NOPAINT, s * 0.5);
+        }
+        let tx = r.0 + 46.0;
+        let w = r.0 + r.2 - tx;
+        if top.is_empty() {
+            self.text((tx, r.1 + 8.0, w, 16.0), label, 9.0, ink(0.95), 0);
+            self.text((tx, r.1 + 25.0, w, 16.0), value, 10.0, rgb(color, 1.0), 0);
+        } else {
+            self.text((tx, r.1 + 3.0, w, 14.0), top, 9.0, rgb(color, 1.0), 0);
+            self.text((tx, r.1 + 16.0, w, 14.0), label, 9.0, ink(0.95), 0);
+            self.text((tx, r.1 + 30.0, w, 16.0), value, 10.0, ink(0.85), 0);
+        }
+        if focus {
+            self.rect((r.0 - 1.5, r.1 - 1.5, r.2 + 3.0, r.3 + 3.0), NOPAINT, accent(1.0), 5.0);
         }
         self.widgets.push(Wid { r, id });
     }

@@ -637,6 +637,28 @@ unfinished, and the audio model has not been calibrated against hardware.
 See [the implementation and compatibility guide](PROPHET.md) for controls,
 validation and the complete list of current limits.
 
+### 3.12 Analog Drums and its acid bass
+
+Seven views, R1 steps through them (L1 + R1 steps back): **SEQ** (eight voice rows and the accent lane), **SOUND** (one voice, five
+dials), **PANEL** (every knob of the kit's classic machine at once: Boom 8 shows the 808-style panel, Punch 9 the 909-style one),
+**ACID** (the bass-line synth), **PATT** (16 patterns A1-D4, copy / paste / clear, song chain, FILL), **KIT** and **LOCKS**.
+
+- **Knobs.** Drag a knob up or down with a finger (it follows how far you drag, it does not jump); with the D-pad move to it and press
+  left / right; L1 + SELECT puts it back to its default. A short sound plays when you let go so you hear the change.
+- **ACID.** Twenty-one knobs and selectors (tuning, cut off, resonance, env mod, decay, accent, wave, accent decay, soft attack, VCA
+  decay, slide time, sweep speed, muffler, filter FM, tracking, overdrive, distortion, sub, delay send / time / feedback, level, pan).
+  Below them the sixteen steps of the bass line: tap a step to select it (tap again to switch it between note and rest), press a piano key
+  to write its note and move on, then OCT- / OCT+, ACC, SLIDE (a bar under the step: glides into the next note without retriggering), TIE
+  (holds the previous note through the step) and ON. The 16 pads are the same steps. RAND makes a new line in a scale, SHIFT rotates it,
+  LINE- / LINE+ transpose the written line, TRNS- / TRNS+ transpose playback live, LEN sets 1 to 16 steps, PRESET loads the next of six
+  ready acid patterns with a kick / hat / clap pattern, the kit and the tempo. One bass line belongs to each pattern slot and is saved
+  with it.
+- **Connections.** The bass is its own audio output (`Analog Drums: Bass`) and is also in the mix; ModBus inputs Bass Cutoff, Reso, Env
+  Mod, Decay, Tune, Level and Overdrive, output Bass Gate; the note-bus instrument "Analog Drums Bass" plays it from a keyboard
+  (overlapping keys slide), and the source "Analog Drums Bass" sends the sequenced notes out (route it in Portal).
+- Details, the control inventory per original machine and what is not built: `docs/DRUMS_AUDIT.md`.
+
+
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**

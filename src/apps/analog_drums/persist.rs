@@ -25,8 +25,21 @@ pub struct SavedPattern {
     pub chance: Vec<u8>,
 }
 
+/// The acid bass line: its knobs, the transpose, and a 16-step line per pattern slot (older files have none).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct SavedBass {
+    pub params: Vec<f32>,
+    pub transpose: i32,
+    pub mute: bool,
+    /// (pattern index, length, the sixteen step words)
+    pub lines: Vec<(u8, u8, Vec<u16>)>,
+    pub fill: bool,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Saved {
+    #[serde(default)]
+    pub bass: SavedBass,
     pub version: u32,
     pub kit: u8,
     pub dials: Vec<f32>,
@@ -58,7 +71,16 @@ pub fn capture(sh: &Shared, bpm: f32) -> Saved {
             patterns.push(SavedPattern { index: p as u8, len: sh.plen(p) as u8, lanes, locks, chance });
         }
     }
+    let b = &sh.bass;
+    let bass = SavedBass {
+        params: (0..super::bass::NP).map(|i| b.param(i)).collect(),
+        transpose: b.transpose(),
+        mute: b.mute.load(Relaxed),
+        lines: (0..PATTERNS).filter(|p| b.used(*p) || b.plen(*p) != 16).map(|p| (p as u8, b.plen(p) as u8, (0..super::bass::BASS_STEPS).map(|s| b.step(p, s)).collect())).collect(),
+        fill: sh.fill.load(Relaxed),
+    };
     Saved {
+        bass,
         version: VERSION,
         kit: sh.kit.load(Relaxed),
         dials: (0..VOICES).flat_map(|v| (0..5).map(move |i| (v, i))).map(|(v, i)| sh.dial(v, i)).collect(),
@@ -122,6 +144,28 @@ pub fn apply(sh: &Shared, s: &Saved) -> f32 {
         }
         for (i, c) in sp.chance.iter().take(VOICES * MAXSTEPS).enumerate() {
             sh.set_chance(p, i / MAXSTEPS, i % MAXSTEPS, if *c > 100 { NO_CHANCE } else { *c });
+        }
+    }
+    // the bass line (a bank saved before it existed leaves the defaults and an empty line)
+    let b = &sh.bass;
+    b.reset_params();
+    for (i, x) in s.bass.params.iter().take(super::bass::NP).enumerate() {
+        b.set_param(i, *x);
+    }
+    b.set_transpose(s.bass.transpose);
+    b.mute.store(s.bass.mute, Relaxed);
+    sh.fill.store(s.bass.fill, Relaxed);
+    for p in 0..PATTERNS {
+        b.clear(p);
+    }
+    for (p, len, steps) in &s.bass.lines {
+        let p = *p as usize;
+        if p >= PATTERNS {
+            continue;
+        }
+        b.set_plen(p, *len as usize);
+        for (i, w) in steps.iter().take(super::bass::BASS_STEPS).enumerate() {
+            b.set_step(p, i, *w & 0x3FF);
         }
     }
     let n = s.song.len().min(SONG_MAX);

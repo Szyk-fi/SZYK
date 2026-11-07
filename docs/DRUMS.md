@@ -60,3 +60,11 @@ Mod outputs: per voice Gate, Step Clock, Accent Step.
 Covered: all of the above, with tests for band energy, kit differences, every dial on every voice, accent, choke, sample-accurate and block-size independent timing, swing, ratchet and flam, song chain, queued pattern, record quantise, trig/level/tune/decay/accent inputs, gate outputs, non-finite audio, no allocation on the audio thread, save/load, hints, and a display render with real pointer sequences.
 
 Not covered: no samples (the 707-style kit is an emulation of its digital character, not of its ROM sounds); no per-voice swing, no per-step locks for pan or the other dials (tune, decay and level only); the sequencer can only lay out one pattern at a time (no pattern-level mute scenes); the song chain is a flat list; no MIDI clock output of its own (use the Tempo app); there is no tempo of its own (a second BPM would need a second clock: the Tempo app and the transport stay the one source, the RATE button multiplies it); the panel is drawn on the generic cell surface that Studio also uses (`DawPanel`, kind 49): it already is a data-driven panel with the app's own layout, and a new `.slint` would need a new active kind in `slint_home_live.rs`, which the patch/UI agents were editing, with nothing visible gained. A copy of Analog Drums keeps its kit, master section, rate and the dials that differ from the kit (not its patterns) and its banks in `saves/analog_drums-N`.
+
+## Update 2026-11-07: PANEL, ACID, fill (see docs/DRUMS_AUDIT.md)
+
+Views are now SEQ, SOUND, PANEL, ACID, PATT, KIT, LOCKS. Patterns are named A1-D4. PANEL shows the kit's classic machine (808-style for Boom 8,
+909-style for Punch 9, level + tune for the other four) as one knob grid. ACID is a bass-line synth (`bass.rs`) with a 16-step line per
+pattern slot, the audio output `Analog Drums: Bass`, ModBus inputs Bass Cutoff / Reso / Env Mod / Decay / Tune / Level / Overdrive, the
+gate output Bass Gate and a note-bus instrument + source "Analog Drums Bass". FILL (PATT and PANEL) rolls the last four steps of each loop.
+Copy / paste carries locks, chance and the bass line. The bass is added after the drum master section.

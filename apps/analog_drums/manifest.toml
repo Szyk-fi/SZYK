@@ -3,8 +3,9 @@ name = "Analog Drums"
 category = "instrument"
 description = "Six classic drum machines in one: real synthesis for sixteen voices per kit, a sample-accurate step sequencer with accent, ratchet, flam, swing and song chain, and a voice-by-voice patch."
 notes_in = true
-note_outputs = []
-audio_outputs = ["Analog Drums", "Analog Drums: BD", "Analog Drums: SD", "Analog Drums: LT", "Analog Drums: MT", "Analog Drums: HT", "Analog Drums: RS", "Analog Drums: CP", "Analog Drums: CH", "Analog Drums: OH", "Analog Drums: CY", "Analog Drums: RD", "Analog Drums: CB", "Analog Drums: CL", "Analog Drums: MA", "Analog Drums: CG", "Analog Drums: TB"]
+note_outputs = ["Analog Drums Bass"]
+audio_outputs = ["Analog Drums", "Analog Drums: BD", "Analog Drums: SD", "Analog Drums: LT", "Analog Drums: MT", "Analog Drums: HT", "Analog Drums: RS", "Analog Drums: CP", "Analog Drums: CH", "Analog Drums: OH", "Analog Drums: CY", "Analog Drums: RD", "Analog Drums: CB", "Analog Drums: CL", "Analog Drums: MA", "Analog Drums: CG", "Analog Drums: TB", "Analog Drums: Bass"]
+
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Analog Drums Level",
@@ -75,6 +76,13 @@ mod_inputs = [
     "Analog Drums: Accent",
     "Analog Drums: Accent Gate",
     "Analog Drums: Run",
+    "Analog Drums: Bass Tune",
+    "Analog Drums: Bass Cutoff",
+    "Analog Drums: Bass Reso",
+    "Analog Drums: Bass Env Mod",
+    "Analog Drums: Bass Decay",
+    "Analog Drums: Bass Level",
+    "Analog Drums: Bass Overdrive",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
@@ -96,6 +104,7 @@ mod_outputs = [
     "Analog Drums: TB Gate",
     "Analog Drums: Step Clock",
     "Analog Drums: Accent Step",
+    "Analog Drums: Bass Gate",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
@@ -117,3 +126,4 @@ mod_outputs = [
 "Analog Drums: CG Gate" = "gate"
 "Analog Drums: TB Gate" = "gate"
 "Analog Drums: Step Clock" = "gate"
+"Analog Drums: Bass Gate" = "gate"
