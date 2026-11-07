@@ -1,0 +1,111 @@
+// HYDRA (hydra): a multi-headed polysynth in deep-blue anodised aluminium.
+//
+// The hero is a round water window set in a machined ring. Ripples spread from its centre only while sound is
+// playing (their clock is the screen's level-driven phase, their strength the real output level), the output
+// trace crosses it, and a ring of lamps around the rim is the level. Four LED-ring knobs stand on either side,
+// staggered along an arc.
+//
+// Body 800 x 392:  knobs left | water window 300 | knobs right ; hint row 28
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { FlavourDial, FlavourDisc } from "flavour_dials.slint";
+import { FlavourPads, FlavourHintRow } from "flavour_kit.slint";
+import { HwEngraved, HwScrew, HwPicture } from "flavour_hardware_synth_kit.slint";
+
+component BasinCell inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <int> i;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    property <bool> lit: root.i < root.s.dial-focus.length && root.s.dial-focus[root.i] == 2;
+    width: 150px; height: 140px;
+    HwEngraved { x: 0px; y: 0px; width: parent.width; height: 18px; text: root.i < root.s.dial-labels.length ? root.s.dial-labels[root.i] : ""; ink: root.lit ? root.f.accent : root.f.panel-ink; lip: #00000099; lip-dy: -1px; size: 15px; spacing: 2.5px; halign: center; font: root.f.label-font; weight: 700; }
+    if root.lit : Rectangle { x: (parent.width - 100px) / 2; y: 20px; width: 100px; height: 100px; border-radius: 50px; border-width: 2px; border-color: root.f.accent.with-alpha(0.85); background: root.f.accent.with-alpha(0.10); }
+    FlavourDial {
+        x: (parent.width - 88px) / 2; y: 26px; size: 88px;
+        style: root.f.dial; surface: root.f.panel;
+        norm: root.i < root.s.dial-norms.length ? root.s.dial-norms[root.i] : 0;
+        lit: root.lit;
+        ink: root.f.panel-ink; dim: root.f.panel-dim; accent: root.f.accent; accent2: root.f.accent2; mono: root.f.mono-font;
+        phase: root.phase;
+        mod-depth: root.i < root.s.dial-mod.length ? root.s.dial-mod[root.i] : 0;
+        mod-now: root.i < root.s.dial-mod-now.length ? root.s.dial-mod-now[root.i] : 0;
+        edited(d) => { root.dial-edited(root.i, d); }
+        held => { root.dial-held(root.i); }
+    }
+    Rectangle { x: (parent.width - 92px) / 2; y: 118px; width: 92px; height: 20px; border-radius: 10px; background: root.f.well; border-width: 1px; border-color: root.lit ? root.f.accent : #00000099;
+        Text { width: 100%; height: 100%; text: root.i < root.s.dial-values.length ? root.s.dial-values[root.i] : ""; color: root.f.trace; font-family: root.f.mono-font; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; } }
+}
+
+export component HydraBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <float> lvl: Math.max(0, Math.min(1, root.s.level));
+    property <length> d: 296px;
+
+    FlavourBackdrop { f: root.f; width: 100%; height: 100%; }
+    // A pale lip along the top edge and a dark one along the bottom, like the cut edge of anodised plate.
+    Rectangle { y: 0px; height: 1px; width: 100%; background: #ffffff44; }
+    Rectangle { y: root.height - 1px; height: 1px; width: 100%; background: #00000088; }
+    HwScrew { x: 9px; y: 9px; metal: #7d9cc4; slot: #0a1e38; }
+    HwScrew { x: root.width - 20px; y: 9px; metal: #7d9cc4; slot: #0a1e38; }
+    HwScrew { x: 9px; y: root.height - 20px; metal: #7d9cc4; slot: #0a1e38; }
+    HwScrew { x: root.width - 20px; y: root.height - 20px; metal: #7d9cc4; slot: #0a1e38; }
+
+    Rectangle {
+        x: 24px; y: 8px; width: root.width - 48px; height: root.height - 16px;
+
+        // ---- left knobs, staggered ----
+        BasinCell { x: 4px; y: 12px; f: root.f; s: root.s; i: 0; phase: root.phase; dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } }
+        BasinCell { x: 40px; y: 178px; f: root.f; s: root.s; i: 1; phase: root.phase; dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } }
+        // ---- right knobs, staggered the other way ----
+        BasinCell { x: parent.width - 154px; y: 12px; f: root.f; s: root.s; i: 2; phase: root.phase; dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } }
+        BasinCell { x: parent.width - 190px; y: 178px; f: root.f; s: root.s; i: 3; phase: root.phase; dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } }
+
+        // ---- the water window ----
+        Rectangle {
+            x: (parent.width - 316px) / 2; y: 0px; width: 316px; height: 316px;
+            // the lamps around the rim: lit clockwise from the lower left as the level rises
+            for k in 36 : Rectangle {
+                property <angle> a: 135deg + 270deg * (k / 35);
+                x: 158px + 153px * Math.cos(self.a) - 3px; y: 158px + 153px * Math.sin(self.a) - 3px; width: 6px; height: 6px; border-radius: 3px;
+                background: (k / 35) <= root.lvl + 0.001 && root.lvl > 0.01 ? (k < 26 ? root.f.signal : k < 31 ? #ffb020 : #ff4a3a) : #ffffff1c;
+            }
+            // the machined ring
+            Rectangle { x: 10px; y: 14px; width: 296px; height: 296px; border-radius: 148px; background: #00000066; }
+            FlavourDisc { x: 8px; y: 8px; width: 300px; height: 300px; edge: #07182e; centre: #3f74b4; lift: 1.4; }
+            Rectangle { x: 20px; y: 20px; width: 276px; height: 276px; border-radius: 138px; background: #020812; }
+            Rectangle { x: 22px; y: 22px; width: 272px; height: 272px; border-radius: 136px; background: root.f.well; clip: true;
+                // static range rings, faint
+                for r in [44px, 84px, 124px] : Rectangle { x: 136px - r; y: 136px - r; width: 2 * r; height: 2 * r; border-radius: r; border-width: 1px; border-color: root.f.trace.with-alpha(0.10); }
+                // ripples: four rings out of phase; their reach and strength follow the level
+                for k in 4 : Rectangle {
+                    property <float> t: mod(root.phase * 3 + k * 0.25, 1);
+                    property <length> r: 10px + 126px * self.t;
+                    x: 136px - self.r; y: 136px - self.r; width: 2 * self.r; height: 2 * self.r; border-radius: self.r;
+                    border-width: 2px; border-color: root.f.accent.with-alpha((1 - self.t) * Math.min(0.9, root.lvl * 2.4));
+                }
+                Text { x: 0px; y: 36px; width: parent.width; height: 14px; text: root.s.kicker; color: root.f.trace.with-alpha(0.8); font-family: root.f.label-font; font-size: 12px; letter-spacing: 3px; horizontal-alignment: center; overflow: elide; }
+                Text { x: 30px; y: 50px; width: parent.width - 60px; height: 34px; text: root.s.title; color: root.f.trace; font-family: root.f.display-font; font-size: 28px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                HwPicture { x: 26px; y: 100px; width: parent.width - 52px; height: 80px; s: root.s;
+                    trace: root.f.trace; fill-tone: root.f.trace; dim-tone: root.f.trace; accent-tone: root.f.accent; glow: true; trace-width: 2.2;
+                    surface-touched(x, y, p) => { root.surface-touched(x, y, p); } }
+                Text { x: 0px; y: 196px; width: parent.width; height: 14px; text: root.s.tag-right; color: root.f.accent; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 2px; horizontal-alignment: center; overflow: elide; }
+                Text { x: 0px; y: 214px; width: parent.width; height: 14px; text: root.s.footer; color: root.f.trace.with-alpha(0.8); font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; horizontal-alignment: center; overflow: elide; }
+                Text { x: 0px; y: 230px; width: parent.width; height: 14px; text: root.s.level-text; color: root.f.trace.with-alpha(0.8); font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; horizontal-alignment: center; }
+            }
+        }
+
+        FlavourHintRow { y: parent.height - 28px; f: root.f; s: root.s; ink: root.f.panel-ink; dim: root.f.panel-dim;
+            menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    }
+}

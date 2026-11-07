@@ -1,0 +1,88 @@
+// WARPS (warps): a red half and a black half split on a slant, a black glass band across the seam where the
+// carrier and the modulator (thin cyan) cross into the output (white), and four stepped switches, two on each
+// colour. Vivid, hard-edged, Rajdhani caps.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourLeds, FlavourHintRow, FlavourPads } from "flavour_kit.slint";
+import { MaEngrave, MaScrew, MaDialCell } from "flavour_modular_a_kit.slint";
+
+export component WarpsBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <length> ledw: root.s.leds.length * 20px + 22px;
+
+    Rectangle { x: 0px; y: 0px; width: 100%; height: 100%; background: #0b0b0e; }
+    for i in 34 : Rectangle { x: i * 24px; y: 0px; width: 1px; height: 100%; background: #ffffff.with-alpha(0.04); }
+    // The red half, cut on a slant; a lit edge along the cut.
+    Path { x: 0px; y: 0px; width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392; commands: "M 0 0 L 440 0 L 372 392 L 0 392 Z"; fill: root.f.panel; stroke: transparent; }
+    Path { x: 0px; y: 0px; width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392; commands: "M 0 0 L 440 0 L 428 70 L 0 70 Z"; fill: #ffffff.with-alpha(0.07); stroke: transparent; }
+    Path { x: 0px; y: 0px; width: 100%; height: 100%; viewbox-width: 800; viewbox-height: 392; commands: "M 440 0 L 372 392"; fill: transparent; stroke: #ffffff.with-alpha(0.55); stroke-width: 2px; }
+    MaScrew { x: 10px; y: 8px; metal: #f1d6d8; }
+    MaScrew { x: root.width - 21px; y: 8px; metal: #7a7d85; }
+
+    // ---- header: kicker on the red, the algorithm name and pads on the black
+    Rectangle {
+        x: 26px; y: 4px; width: root.width - 52px; height: 46px;
+        VerticalLayout {
+            x: 0px; y: 0px; width: 340px; height: 46px; alignment: center; spacing: 0px;
+            MaEngrave { height: 26px; text: root.s.kicker; ink: root.f.panel-ink; lip: #00000066; size: 22px; spacing: 4px; weight: 700; font: root.f.display-font; }
+            MaEngrave { height: 16px; text: root.s.layer == "" ? "" : "PAD LAYER  \u{25B8}  " + root.s.layer; ink: root.f.panel-dim; lip: #00000066; size: 12px; spacing: 2px; weight: 500; font: root.f.label-font; }
+        }
+        VerticalLayout {
+            x: 460px; y: 0px; width: parent.width - 460px - 60px; height: 46px; alignment: center; spacing: 0px;
+            Text { height: 28px; text: root.s.title; color: #ffffff; font-family: root.f.display-font; font-weight: 700; font-size: 26px; letter-spacing: 2px; overflow: elide; vertical-alignment: center; }
+            HorizontalLayout { height: 16px; spacing: 10px;
+                Text { horizontal-stretch: 1; text: root.s.tag-left; color: #c9cad1; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; overflow: elide; vertical-alignment: center; }
+                Rectangle { width: root.s.leds.length * 20px; FlavourLeds { y: 1px; height: 14px; leds: root.s.leds; active: root.s.led-active; dot: 12px; ring: #ffffff; } }
+            }
+        }
+        FlavourPads { f: root.f; pads: root.s.pads; off: #ffffff.with-alpha(0.16); x: parent.width - 48px; y: 0px; width: 48px; height: 48px; }
+    }
+
+    // ---- the band: carrier tint on the left, modulator on the right, the three traces over both
+    Rectangle {
+        x: 16px; y: 54px; width: root.width - 32px; height: 142px; border-radius: 3px; background: #000000; border-width: 2px; border-color: #000000;
+        Rectangle { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; clip: true; background: #07070a;
+            Path { x: 0px; y: 0px; width: 100%; height: 100%; viewbox-width: 764; viewbox-height: 138; commands: "M 0 0 L 414 0 L 389 138 L 0 138 Z"; fill: root.f.panel.with-alpha(0.26); stroke: transparent; }
+            for j in 5 : Rectangle { x: 0px; y: j * parent.height / 4 - (j == 4 ? 1px : 0px); width: parent.width; height: 1px; background: #ffffff.with-alpha(0.07); }
+            Rectangle { x: 0px; y: parent.height / 2; width: parent.width; height: 1px; background: #ffffff.with-alpha(0.22); }
+            Path { x: 0px; y: 0px; width: 100%; height: 100%; viewbox-y: 10; viewbox-width: 760; viewbox-height: 140; commands: root.s.dim-path;
+                stroke: root.f.accent2.with-alpha(0.9); stroke-width: 1.3px; stroke-line-join: round; fill: transparent; }
+            Path { x: 0px; y: 0px; width: 100%; height: 100%; viewbox-y: 10; viewbox-width: 760; viewbox-height: 140; commands: root.s.trace-path;
+                stroke: #ffffff.with-alpha(0.22); stroke-width: 8px; stroke-line-join: round; fill: transparent; }
+            Path { x: 0px; y: 0px; width: 100%; height: 100%; viewbox-y: 10; viewbox-width: 760; viewbox-height: 140; commands: root.s.trace-path;
+                stroke: #ffffff; stroke-width: 2.4px; stroke-line-join: round; fill: transparent; }
+            Text { x: 10px; y: 6px; width: 140px; height: 16px; text: "CARRIER"; color: #ffd9dc; font-family: root.f.label-font; font-weight: 700; font-size: 13px; letter-spacing: 3px; vertical-alignment: center; }
+            Text { x: parent.width - 150px; y: 6px; width: 140px; height: 16px; text: "MODULATOR"; color: #bfeff5; font-family: root.f.label-font; font-weight: 700; font-size: 13px; letter-spacing: 3px; horizontal-alignment: right; vertical-alignment: center; }
+            Text { x: parent.width - 280px; y: parent.height - 22px; width: 270px; height: 16px; text: root.s.tag-right; color: #c9cad1; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+            if root.s.surface : TouchArea {
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down || e.kind == PointerEventKind.move {
+                        if self.pressed || e.kind == PointerEventKind.down { root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, true); }
+                    } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                        root.surface-touched(self.mouse-x / self.width, self.mouse-y / self.height, false);
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- four stepped switches: two on the red, two on the black
+    for i in 4 : MaDialCell {
+        x: (i == 0 ? 86px : i == 1 ? 248px : i == 2 ? 548px : 710px) - 70px; y: 204px; width: 140px; height: 154px;
+        f: root.f; s: root.s; i: i; phase: root.phase; style: 5; dsize: 88px;
+        surface: i < 2 ? root.f.panel : #0b0b0e; ink: #ffffff; dim: i < 2 ? #ffd9dc : #b8b8c0; accent: i < 2 ? #ffffff : root.f.accent; accent2: root.f.accent2;
+        lip: i < 2 ? #00000066 : #00000000;
+        lcd-bg: #000000; lcd-ink: #ffffff; lcd-edge: #ffffff40; mono: root.f.mono-font; label-font: root.f.label-font; label-size: 15px; label-first: true; lcd-w: 100px;
+        edited(j, d) => { root.dial-edited(j, d); } held(j) => { root.dial-held(j); }
+    }
+
+    FlavourHintRow { x: 24px; y: root.height - 28px; width: root.width - 48px; f: root.f; s: root.s; ink: #ffffff; dim: #ffd9dc;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}

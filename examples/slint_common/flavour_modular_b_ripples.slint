@@ -1,0 +1,110 @@
+// RIPPLES (ripples): a four-pole resonant filter on sea-green anodised metal.
+//
+// The response curve is a waterline in a dark glass well; ripples spread from its resonant peak, more of them the harder the
+// filter rings (the rings and the curve are one picture: the filter's exact magnitude from its knobs, src/flavour/modular_b_geom.rs).
+// Two knurled aluminium knobs stand on each side of the well, engraved legends under them and a recessed readout. The four
+// outputs are lamps along the top; the lit one is what the speaker hears, each lamp's bar is that output's live peak.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { FlavourPads, FlavourHintRow } from "flavour_kit.slint";
+import { MbUtil, MbEngrave, MbFit, MbKnob, MbScrew } from "flavour_modular_b_kit.slint";
+
+component StraitCell inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <int> i;
+    in property <float> phase;
+    callback edited(int, int);
+    callback held(int);
+    property <bool> lit: MbUtil.lit(root.s, root.i);
+    VerticalLayout {
+        alignment: center; spacing: 3px;
+        Rectangle {
+            height: 78px;
+            if root.lit : Rectangle { x: (parent.width - 88px) / 2; y: -5px; width: 88px; height: 88px; border-radius: 44px; border-width: 2px; border-color: root.f.accent.with-alpha(0.9); background: root.f.accent.with-alpha(0.12); }
+            MbKnob { f: root.f; s: root.s; i: root.i; phase: root.phase; size: 78px; x: (parent.width - 78px) / 2; surface: root.f.panel; ink: root.f.panel-ink; dim: root.f.panel-dim; accent: root.f.accent;
+                edited(k, d) => { root.edited(k, d); } held(k) => { root.held(k); } }
+        }
+        MbEngrave { height: 18px; text: MbUtil.label(root.s, root.i); ink: root.f.panel-ink; lip: #00000066; size: 14px; spacing: 1.6px; halign: center; font: root.f.label-font; }
+        HorizontalLayout {
+            alignment: center; height: 22px;
+            Rectangle { width: 96px; height: 22px; border-radius: 3px; background: #02100f; border-width: 1px; border-color: root.lit ? root.f.accent : #000000aa;
+                Text { width: 100%; height: 100%; text: MbUtil.value(root.s, root.i) + " " + MbUtil.sub(root.s, root.i); color: root.f.trace; font-family: root.f.mono-font; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+            }
+        }
+    }
+}
+
+export component RipplesBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <length> side: 158px;
+    property <length> foot-y: root.height - 32px;
+    property <length> well-x: root.side + 6px;
+    property <length> well-w: root.width - 2 * root.side - 12px;
+    property <length> well-y: 54px;
+    property <length> well-h: root.foot-y - 6px - root.well-y;
+
+    FlavourBackdrop { f: root.f; width: 100%; height: 100%; }
+    MbScrew { x: 8px; y: 8px; metal: #8fb3ac; slot: #0b2a27; }
+    MbScrew { x: root.width - 19px; y: 8px; metal: #8fb3ac; slot: #0b2a27; }
+
+    // ---- header: wordmark and the four output lamps ----
+    Text { x: 24px; y: 2px; width: 320px; height: 36px; text: root.s.title.to-uppercase(); color: root.f.ink; font-family: root.f.display-font; font-size: 32px; font-weight: 700; letter-spacing: 5px; vertical-alignment: center; overflow: elide; }
+    Text { x: 26px; y: 36px; width: 330px; height: 14px; text: root.s.kicker + "  \u{B7}  " + root.s.footer; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 600; letter-spacing: 2px; overflow: elide; }
+    for name[k] in ["LP2", "BP2", "LP3", "LP4"] : lamp := Rectangle {
+        property <bool> on: root.s.led-active == k;
+        x: root.width - 24px - 4 * 62px + k * 62px; y: 10px; width: 56px; height: 36px; border-radius: 4px;
+        background: self.on ? root.f.accent : #02100f; border-width: 1px; border-color: self.on ? root.f.accent : root.f.edge;
+        Text { y: 3px; width: 100%; height: 16px; text: name; color: lamp.on ? root.f.bg : root.f.dim; font-family: root.f.label-font; font-size: 14px; font-weight: 700; letter-spacing: 1.5px; horizontal-alignment: center; }
+        Rectangle { x: 6px; y: 25px; width: parent.width - 12px; height: 5px; background: lamp.on ? root.f.bg.with-alpha(0.3) : root.f.edge.with-alpha(0.5); }
+        Rectangle { x: 6px; y: 25px; width: (parent.width - 12px) * MbUtil.r(root.s, k); height: 5px; background: lamp.on ? root.f.bg : root.f.accent; }
+    }
+
+    // ---- the pond ----
+    Rectangle {
+        x: root.well-x; y: root.well-y; width: root.well-w; height: root.well-h; border-radius: 8px; background: #021412; border-width: 2px; border-color: #000000;
+        Rectangle { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; border-radius: 6px; background: root.f.well; border-width: 1px; border-color: root.f.edge.with-alpha(0.7); clip: true;
+            // Still water: faint horizontal strata.
+            for i in 14 : Rectangle { y: i * parent.height / 14; height: 1px; width: 100%; background: root.f.accent.with-alpha(0.05); }
+            MbFit {
+                x: 6px; y: 6px; width: parent.width - 12px; height: parent.height - 24px; cw: 560; ch: 300; clip: false;
+                // Ripples, from the peak outwards.
+                Path { width: 100%; height: 100%; viewbox-width: 560; viewbox-height: 300; commands: root.s.dim-path; stroke: root.f.accent.with-alpha(0.34); stroke-width: 1.6px; fill: transparent; }
+                // The water under the waterline.
+                Path { width: 100%; height: 100%; viewbox-width: 560; viewbox-height: 300; commands: root.s.fill-path; fill: root.f.accent.with-alpha(0.14); stroke: transparent; }
+                Path { width: 100%; height: 100%; viewbox-width: 560; viewbox-height: 300; commands: root.s.trace-path; stroke: root.f.trace.with-alpha(0.10); stroke-width: 12px; stroke-line-join: round; fill: transparent; }
+                Path { width: 100%; height: 100%; viewbox-width: 560; viewbox-height: 300; commands: root.s.trace-path; stroke: root.f.trace.with-alpha(0.24); stroke-width: 6px; stroke-line-join: round; fill: transparent; }
+                Path { width: 100%; height: 100%; viewbox-width: 560; viewbox-height: 300; commands: root.s.trace-path; stroke: root.f.trace; stroke-width: 2.2px; stroke-line-join: round; fill: transparent; }
+                Path { width: 100%; height: 100%; viewbox-width: 560; viewbox-height: 300; commands: root.s.accent-path; fill: root.f.accent; stroke: root.f.trace; stroke-width: 2px; }
+            }
+            // Cutoff axis along the foot.
+            for t[i] in ["50", "100", "200", "500", "1k", "2k", "5k", "10k"] : Text {
+                x: 8px + (parent.width - 16px) * [0.1326, 0.2330, 0.3333, 0.4660, 0.5663, 0.6667, 0.7993, 0.8997][i]; y: parent.height - 18px; text: t; color: root.f.dim; font-family: root.f.mono-font; font-size: 11px;
+            }
+            Text { x: 10px; y: 6px; text: root.s.tag-left; color: root.f.dim; font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; }
+            Text { x: parent.width - 120px; y: 6px; width: 110px; text: root.s.level-text; color: root.f.trace; font-family: root.f.mono-font; font-size: 12px; font-weight: 700; horizontal-alignment: right; }
+        }
+    }
+
+    // ---- two knobs each side ----
+    for side[c] in 2 : Rectangle {
+        x: c == 0 ? 14px : root.width - root.side + 8px; y: root.well-y; width: root.side - 22px; height: root.well-h;
+        background: root.f.panel.with-alpha(0.55); border-radius: 6px; border-width: 1px; border-color: root.f.edge.with-alpha(0.8);
+        for row[r] in 2 : StraitCell {
+            y: r * parent.height / 2; height: parent.height / 2; width: 100%;
+            f: root.f; s: root.s; i: c * 2 + r; phase: root.phase;
+            edited(k, d) => { root.dial-edited(k, d); } held(k) => { root.dial-held(k); }
+        }
+    }
+
+    FlavourHintRow { x: 18px; y: root.foot-y; width: root.width - 36px; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}

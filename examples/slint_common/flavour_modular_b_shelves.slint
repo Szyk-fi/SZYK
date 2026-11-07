@@ -1,0 +1,94 @@
+// SHELVES (shelves): a four-band equaliser on stacked sand terraces.
+//
+// Umber ground; the response plate is sand, laid in strata, with the curve in terracotta; the area the EQ lifts or
+// cuts is filled and cut into terrace steps; the four bands are discs on the curve with stems to the 0 dB line. The
+// four controls stand on a staircase of sand cards, each one step higher than the last. Everything on the plate is
+// the engine's own response: the curve is its exact magnitude from every knob (src/flavour/modular_b_geom.rs).
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourPads, FlavourLevel, FlavourHintRow } from "flavour_kit.slint";
+import { MbUtil, MbEngrave, MbFit, MbKnob } from "flavour_modular_b_kit.slint";
+
+export component ShelvesBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <length> pad: 14px;
+    property <length> gap: 8px;
+    property <length> foot-y: root.height - 32px;
+    property <length> card-w: (root.width - 2 * root.pad - 3 * root.gap) / 4;
+    property <length> hero-y: 54px;
+    property <length> hero-h: root.foot-y - 4px - 76px - 8px - root.hero-y;
+    background: root.f.bg;
+
+    // Ground strata behind everything: three low terraces of umber.
+    for i in 4 : Rectangle { y: root.height - (i + 1) * 30px - 36px; height: 1px; width: 100%; background: root.f.edge.with-alpha(0.35 - i * 0.06); }
+
+    // ---- header: wordmark, kicker, output and level ----
+    VerticalLayout {
+        x: root.pad; y: 6px; width: 330px; height: 44px; alignment: center; spacing: 0px;
+        Text { text: root.s.title.to-uppercase(); color: root.f.ink; font-family: root.f.display-font; font-size: 28px; font-weight: 700; letter-spacing: 6px; overflow: elide; }
+        Text { text: root.s.kicker + "  \u{B7}  " + root.s.footer; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 600; letter-spacing: 2px; overflow: elide; }
+    }
+    FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.2); x: root.width - root.pad - 48px; y: 3px; width: 48px; height: 48px; }
+    Rectangle {
+        x: root.width - root.pad - 48px - 16px - 170px; y: 12px; width: 170px; height: 32px;
+        FlavourLevel { f: root.f; x: 0px; y: 0px; width: 170px; height: 10px; level: root.s.level; ink: root.f.ink; off: root.f.ink.with-alpha(0.2); }
+        Text { y: 14px; width: 100%; text: root.s.level-text; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; horizontal-alignment: right; }
+    }
+
+    // ---- the response plate ----
+    plate := Rectangle {
+        x: root.pad; y: root.hero-y; width: root.width - 2 * root.pad; height: root.hero-h;
+        background: root.f.panel; border-radius: root.f.radius; border-width: 1px; border-color: root.f.edge;
+        // Sand strata: alternating lighter bands.
+        for i in 8 : Rectangle { y: i * root.hero-h / 8; height: root.hero-h / 8; width: 100%; background: mod(i, 2) == 0 ? root.f.panel-hi.with-alpha(0.45) : transparent; }
+        Rectangle { y: parent.height - 3px; height: 3px; width: 100%; background: root.f.material.with-alpha(0.55); }
+        MbFit {
+            x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 18px; cw: 760; ch: 200;
+            Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 200; commands: root.s.dim-path; stroke: root.f.panel-dim.with-alpha(0.4); stroke-width: 1px; fill: transparent; }
+            Rectangle { y: parent.height * 0.5 - 1px; height: 2px; width: 100%; background: root.f.panel-ink.with-alpha(0.6); }
+            Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 200; commands: root.s.fill-path; fill: root.f.accent.with-alpha(0.5); stroke: transparent; }
+            // The terraces: thin sand lines across the fill cut it into steps.
+            for i in 24 : Rectangle { y: i * parent.height / 24; height: 2px; width: 100%; background: root.f.panel.with-alpha(0.7); }
+            Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 200; commands: root.s.trace-path; stroke: root.f.panel-ink; stroke-width: 5px; stroke-line-join: round; fill: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 200; commands: root.s.trace-path; stroke: root.f.accent; stroke-width: 2.6px; stroke-line-join: round; fill: transparent; }
+            Path { width: 100%; height: 100%; viewbox-width: 760; viewbox-height: 200; commands: root.s.accent-path; stroke: root.f.panel-ink; stroke-width: 2px; fill: root.f.accent; }
+            // Scale: decibels down the left, hertz along the foot.
+            for t[i] in ["+12", "+6", "0", "-6", "-12"] : Rectangle {
+                x: 2px; y: parent.height * (0.1933 + i * 0.1533) - 8px; width: 30px; height: 16px; border-radius: 2px; background: root.f.panel.with-alpha(0.9);
+                Text { text: t; color: root.f.panel-ink; font-family: root.f.mono-font; font-size: 11px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            for t[i] in ["50", "100", "200", "500", "1k", "2k", "5k", "10k"] : Text {
+                x: parent.width * [0.1326, 0.2330, 0.3333, 0.4660, 0.5663, 0.6667, 0.7993, 0.8997][i] + 3px; y: parent.height - 15px; text: t; color: root.f.panel-ink; font-family: root.f.mono-font; font-size: 11px; font-weight: 600;
+            }
+        }
+    }
+
+    // ---- the staircase of controls ----
+    for label[i] in root.s.dial-labels : card := Rectangle {
+        property <bool> lit: MbUtil.lit(root.s, i);
+        x: root.pad + i * (root.card-w + root.gap); width: root.card-w; height: 64px + i * 4px; y: root.foot-y - 4px - self.height;
+        background: self.lit ? root.f.panel-hi : root.f.panel; border-radius: root.f.radius; border-width: self.lit ? 2px : 1px; border-color: self.lit ? root.f.accent : root.f.edge;
+        Rectangle { y: 0px; height: 3px; width: 100%; background: card.lit ? root.f.accent : root.f.material; }
+        MbKnob {
+            f: root.f; s: root.s; i: i; phase: root.phase; style: 1; size: 56px; x: 8px; y: (parent.height - self.height) / 2 + 2px;
+            surface: root.f.panel; ink: root.f.panel-ink; dim: root.f.panel-dim; accent: root.f.accent;
+            edited(k, d) => { root.dial-edited(k, d); } held(k) => { root.dial-held(k); }
+        }
+        VerticalLayout {
+            x: 70px; y: 5px; width: parent.width - 76px; height: parent.height - 6px; alignment: center; spacing: 1px;
+            Text { text: label; color: root.f.panel-ink; font-family: root.f.label-font; font-size: 13px; font-weight: 700; letter-spacing: 1.5px; overflow: elide; }
+            Text { text: MbUtil.value(root.s, i); color: root.f.panel-ink; font-family: root.f.mono-font; font-size: 20px; font-weight: 700; overflow: elide; }
+            Text { text: MbUtil.sub(root.s, i); color: root.f.panel-dim; font-family: root.f.mono-font; font-size: 12px; overflow: elide; }
+        }
+    }
+
+    FlavourHintRow { x: root.pad; y: root.foot-y; width: root.width - 2 * root.pad; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}

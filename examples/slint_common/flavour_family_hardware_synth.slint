@@ -12,13 +12,13 @@ import { Flavour, RoveState } from "flavour.slint";
 import { FlavourBackdrop } from "flavour_backdrops.slint";
 import { FlavourDial } from "flavour_dials.slint";
 import { FlavourPicture, FlavourLevel, FlavourLeds, FlavourHintRow, FlavourPads } from "flavour_kit.slint";
-import { OreBody } from "flavour_hardware_synth_ore.slint";
-import { ReedBody } from "flavour_hardware_synth_reed.slint";
-import { HeathBody } from "flavour_hardware_synth_heath.slint";
-import { ButteBody } from "flavour_hardware_synth_butte.slint";
+import { BraidsBody } from "flavour_hardware_synth_braids.slint";
+import { ElementsBody } from "flavour_hardware_synth_elements.slint";
+import { June60Body } from "flavour_hardware_synth_june60.slint";
+import { Rev2Body } from "flavour_hardware_synth_rev2.slint";
 import { DexedBody } from "flavour_hardware_synth_dexed.slint";
-import { BasinBody } from "flavour_hardware_synth_basin.slint";
-import { ValeBody } from "flavour_hardware_synth_vale.slint";
+import { HydraBody } from "flavour_hardware_synth_hydra.slint";
+import { StarlabBody } from "flavour_hardware_synth_starlab.slint";
 
 // Legend lettering: dark ink with a light 1 px lip under it, as if cut into the plate.
 component Engraved inherits Rectangle {
@@ -186,25 +186,25 @@ export component HardwareSynthBody inherits Rectangle {
     if root.f.bevel < 3px || root.f.bevel > 12px || (root.f.bevel > 8px && root.f.bevel < 12px) : OasisBody { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
         menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
-    if root.f.bevel == 3px : OreBody { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+    if root.f.bevel == 3px : BraidsBody { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
         menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
-    if root.f.bevel == 4px : ReedBody { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+    if root.f.bevel == 4px : ElementsBody { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
         menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
-    if root.f.bevel == 5px : HeathBody { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+    if root.f.bevel == 5px : June60Body { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
         menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
-    if root.f.bevel == 6px : ButteBody { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+    if root.f.bevel == 6px : Rev2Body { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
         menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
     if root.f.bevel == 7px : DexedBody { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
         menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
-    if root.f.bevel == 8px : BasinBody { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+    if root.f.bevel == 8px : HydraBody { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
         menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
-    if root.f.bevel == 12px : ValeBody { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
+    if root.f.bevel == 12px : StarlabBody { f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
         menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
 }

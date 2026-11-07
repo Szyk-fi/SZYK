@@ -261,7 +261,7 @@ slint::slint! {
     import { OraclePanel } from "slint_common/oracle_panel.slint";
     import { PulsarPanel } from "slint_common/pulsar_panel.slint";
     import { TinkertonePanel } from "slint_common/tinkertone_panel.slint";
-    import { HearthPanel } from "slint_common/flavour_kids_hearth.slint";
+    import { TinkertonePanel } from "slint_common/flavour_kids_tinkertone.slint";
     export { ShowcaseStyle } from "slint_common/showcase_style.slint";
     import { StudioPanel } from "slint_common/studio_panel.slint";
     import { TapeList } from "slint_common/flavour_tape_studio_list.slint";
@@ -1616,7 +1616,7 @@ slint::slint! {
                 step: root.tt-step; steps: root.tt-steps; steps-per-beat: root.tt-steps-per-beat; bar: root.tt-bar;
                 drum-flash: root.tt-drum-flash; volume: root.tt-volume; accomp: root.tt-accomp; peak: root.tt-peak;
             }
-            if !root.on-home && root.active-kind == 37 && root.flavour.on : HearthPanel {
+            if !root.on-home && root.active-kind == 37 && root.flavour.on : TinkertonePanel {
                 f: root.flavour;
                 width: max(306px, (root.display-width - 56px) * 0.52); horizontal-stretch: 0;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;

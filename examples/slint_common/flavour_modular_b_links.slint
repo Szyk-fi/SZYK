@@ -1,0 +1,66 @@
+// LINKS (links): a buffered multiple, drawn as a patch bay.
+//
+// Matte black panel, signal-yellow bus and big white numerals. One input feeds a yellow bus bar; six taps drop from it to six
+// sockets, each with a tall level bar that reads the real output peak. The tap for the output being monitored is lit.
+// Two selector dials at the bottom pick what the monitor hears.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourPads, FlavourHintRow } from "flavour_kit.slint";
+import { MbUtil, MbJack, MbScrew, MbKnob } from "flavour_modular_b_kit.slint";
+
+export component LinksBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <length> foot-y: root.height - 32px;
+    property <length> pad: 18px;
+    property <length> col-w: (root.width - 2 * root.pad - 74px) / 6;
+    background: root.f.bg;
+
+    MbScrew { x: 8px; y: 8px; metal: #3a3a3a; slot: #000000; }
+    MbScrew { x: root.width - 19px; y: 8px; metal: #3a3a3a; slot: #000000; }
+    Text { x: root.pad + 10px; y: 4px; width: 280px; height: 40px; text: root.s.title.to-uppercase(); color: root.f.ink; font-family: root.f.display-font; font-size: 36px; font-weight: 700; letter-spacing: 6px; vertical-alignment: center; }
+    Text { x: root.pad + 12px; y: 42px; width: 330px; height: 14px; text: root.s.kicker + "  \u{B7}  " + root.s.footer; color: root.f.accent; font-family: root.f.label-font; font-size: 12px; font-weight: 700; letter-spacing: 2px; overflow: elide; }
+    FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.2); x: root.width - root.pad - 58px; y: 4px; width: 48px; height: 48px; }
+
+    // ---- input and bus ----
+    Rectangle { x: root.pad; y: 70px; width: 62px; height: 62px; border-radius: 4px; background: root.f.accent;
+        Text { y: 3px; width: 100%; height: 14px; text: "IN"; color: #000000; font-family: root.f.label-font; font-size: 13px; font-weight: 700; letter-spacing: 2px; horizontal-alignment: center; }
+        MbJack { x: 15px; y: 22px; size: 32px; metal: #e8e8e8; }
+    }
+    Rectangle { x: root.pad + 62px; y: 98px; width: root.width - 2 * root.pad - 62px; height: 8px; background: root.f.accent; }
+
+    // ---- six taps ----
+    for k in 6 : tap := Rectangle {
+        property <bool> on: root.s.led-active == k || root.s.led-active == 5;
+        property <float> lv: MbUtil.r(root.s, k);
+        x: root.pad + 74px + k * root.col-w; y: 98px; width: root.col-w - 6px; height: root.foot-y - 98px - 82px;
+        Rectangle { x: (parent.width - 8px) / 2; y: 0px; width: 8px; height: 42px; background: root.f.accent; }
+        Rectangle { x: (parent.width - 44px) / 2; y: 40px; width: 44px; height: parent.height - 40px; border-radius: 4px; background: root.f.well; border-width: 2px; border-color: tap.on ? root.f.accent : root.f.edge;
+            MbJack { x: (parent.width - 30px) / 2; y: 8px; size: 30px; glow: tap.on ? root.f.accent.with-alpha(0.55) : transparent; }
+            Rectangle { x: (parent.width - 14px) / 2; y: 50px; width: 14px; height: parent.height - 50px - 34px; background: #000000;
+                Rectangle { y: parent.height * (1 - tap.lv); height: parent.height * tap.lv; background: tap.lv > 0.85 ? root.f.accent2 : root.f.accent; } }
+            Text { y: parent.height - 32px; width: 100%; height: 28px; text: "" + (k + 1); color: root.f.ink; font-family: root.f.display-font; font-size: 24px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        }
+    }
+
+    // ---- monitor selectors ----
+    Rectangle { x: root.pad; y: root.foot-y - 76px; width: root.width - 2 * root.pad; height: 72px; border-radius: 4px; background: root.f.panel; border-width: 1px; border-color: root.f.edge; }
+    for lab[i] in root.s.dial-labels : Rectangle {
+        property <bool> lit: MbUtil.lit(root.s, i);
+        x: root.pad + 14px + i * 200px; y: root.foot-y - 76px; width: 190px; height: 72px;
+        MbKnob { f: root.f; s: root.s; i: i; phase: root.phase; style: 1; size: 56px; x: 0px; y: 8px; surface: root.f.well; ink: root.f.ink; dim: root.f.dim; accent: root.f.accent;
+            edited(k, d) => { root.dial-edited(k, d); } held(k) => { root.dial-held(k); } }
+        Text { x: 66px; y: 12px; width: 124px; height: 16px; text: lab; color: parent.lit ? root.f.accent : root.f.dim; font-family: root.f.label-font; font-size: 13px; font-weight: 700; letter-spacing: 1.5px; overflow: elide; }
+        Text { x: 66px; y: 30px; width: 124px; height: 26px; text: MbUtil.value(root.s, i); color: root.f.ink; font-family: root.f.mono-font; font-size: 20px; font-weight: 700; overflow: elide; }
+    }
+    Text { x: root.width - root.pad - 190px; y: root.foot-y - 62px; width: 176px; height: 20px; text: root.s.level-text; color: root.f.accent; font-family: root.f.mono-font; font-size: 18px; font-weight: 700; horizontal-alignment: right; }
+
+    FlavourHintRow { x: root.pad; y: root.foot-y; width: root.width - 2 * root.pad; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}

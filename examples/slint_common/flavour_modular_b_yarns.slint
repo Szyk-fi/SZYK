@@ -1,0 +1,68 @@
+// YARNS (yarns): a four-voice MIDI-to-CV interface, as four threads on a loom.
+//
+// Midnight-blue cloth with a stitched border, rounded chunky lettering. Each voice is a coloured thread across the loom:
+// the bead on it sits at that voice's real pitch CV (minus two to plus six volts, a tick per volt) and swells and gets
+// a halo while the voice's gate is high. Two stitched buttons at the right choose the play channel.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourPads, FlavourHintRow } from "flavour_kit.slint";
+import { MbUtil, MbKnob } from "flavour_modular_b_kit.slint";
+
+export component YarnsBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <length> foot-y: root.height - 32px;
+    property <length> pad: 16px;
+    property <length> loom-w: root.width - 2 * root.pad - 206px;
+    property <length> lane-h: (root.foot-y - 14px - 62px) / 4;
+    property <[color]> yarn: [#ffc23c, #ff6b8a, #5ce0b8, #8aa8ff];
+    background: root.f.bg;
+
+    // Stitched border.
+    for i in 50 : Rectangle { x: 6px + i * 16px; y: 5px; width: 8px; height: 2px; background: root.f.accent.with-alpha(0.5); }
+    Text { x: root.pad + 4px; y: 8px; width: 300px; height: 40px; text: root.s.title; color: root.f.ink; font-family: root.f.display-font; font-size: 36px; vertical-alignment: center; }
+    Text { x: root.pad + 6px; y: 46px; width: 330px; height: 14px; text: root.s.kicker + "  \u{B7}  " + root.s.footer; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 600; letter-spacing: 2px; overflow: elide; }
+    FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.2); x: root.width - root.pad - 48px; y: 8px; width: 48px; height: 48px; }
+
+    // ---- loom ----
+    Rectangle { x: root.pad; y: 62px; width: root.loom-w; height: root.lane-h * 4; border-radius: 12px; background: #0a1429; border-width: 2px; border-color: root.f.edge; clip: true;
+        for t in 9 : Rectangle { x: 52px + t * (root.loom-w - 70px) / 8; y: 6px; width: 1px; height: parent.height - 12px; background: root.f.ink.with-alpha(t == 2 ? 0.28 : 0.1); }
+        for k in 4 : lane := Rectangle {
+            property <float> v: MbUtil.r(root.s, k);
+            property <bool> gate: MbUtil.g(root.s, k) > 0.5;
+            property <color> c: root.yarn[k];
+            y: k * root.lane-h; height: root.lane-h; width: 100%;
+            // spool
+            Rectangle { x: 10px; y: (root.lane-h - 30px) / 2; width: 30px; height: 30px; border-radius: 15px; background: lane.c; border-width: 3px; border-color: lane.c.darker(0.5);
+                Rectangle { x: 9px; y: 9px; width: 6px; height: 6px; border-radius: 3px; background: #0a1429; } }
+            // thread, with a slight sag drawn as three stacked strands
+            Rectangle { x: 46px; y: root.lane-h / 2 - 3px; width: parent.width - 58px; height: 6px; border-radius: 3px; background: lane.c.with-alpha(0.35); }
+            Rectangle { x: 46px; y: root.lane-h / 2 - 3px; width: (parent.width - 70px) * lane.v + 12px; height: 6px; border-radius: 3px; background: lane.c; }
+            // bead
+            Rectangle { x: 52px + (parent.width - 70px) * lane.v - (lane.gate ? 17px : 12px); y: root.lane-h / 2 - (lane.gate ? 17px : 12px); width: lane.gate ? 34px : 24px; height: self.width; border-radius: self.width / 2;
+                background: lane.gate ? lane.c : #0a1429; border-width: 3px; border-color: lane.c; }
+            Rectangle { x: 52px + (parent.width - 70px) * lane.v - (lane.gate ? 27px : 0px); y: root.lane-h / 2 - (lane.gate ? 27px : 0px); width: lane.gate ? 54px : 0px; height: self.width; border-radius: self.width / 2; background: lane.c.with-alpha(0.18); }
+            Text { x: 50px; y: 3px; width: 70px; height: 14px; text: "VOICE " + (k + 1); color: lane.c; font-family: root.f.label-font; font-size: 12px; font-weight: 700; letter-spacing: 2px; }
+        }
+    }
+
+    // ---- play-channel buttons ----
+    for lab[i] in root.s.dial-labels : Rectangle {
+        property <bool> lit: MbUtil.lit(root.s, i);
+        x: root.pad + root.loom-w + 14px; y: 62px + i * 90px; width: 192px; height: 82px;
+        Rectangle { border-radius: 12px; background: #0a1429; border-width: parent.lit ? 3px : 2px; border-color: parent.lit ? root.f.accent : root.f.edge; }
+        MbKnob { f: root.f; s: root.s; i: i; phase: root.phase; style: 1; size: 56px; x: 10px; y: 13px; surface: root.f.panel; ink: root.f.ink; dim: root.f.dim; accent: root.f.accent;
+            edited(k, d) => { root.dial-edited(k, d); } held(k) => { root.dial-held(k); } }
+        Text { x: 72px; y: 12px; width: 118px; height: 16px; text: lab; color: parent.lit ? root.f.accent : root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 700; letter-spacing: 1px; overflow: elide; }
+        Text { x: 72px; y: 30px; width: 118px; height: 36px; text: MbUtil.value(root.s, i); color: root.f.ink; font-family: root.f.display-font; font-size: 28px; overflow: elide; }
+    }
+
+    FlavourHintRow { x: root.pad; y: root.foot-y; width: root.width - 2 * root.pad; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}

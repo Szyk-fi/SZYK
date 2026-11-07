@@ -1,0 +1,59 @@
+// UMBRA (black_hole): a gravitational well of delay and reverb, drawn as one.
+//
+// Near-black with violet light and a scatter of stars. The audio the effect is swallowing is bent into a ring around the
+// event horizon (the polar trace the app computes from its real output), the orbit rings are its decay and the bright
+// photon ring tightens as the output gets louder. Two dials on each side, glowing violet, set the physics.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourPads, FlavourHintRow } from "flavour_kit.slint";
+import { MbUtil, MbFit, MbKnob } from "flavour_modular_b_kit.slint";
+
+export component UmbraBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <length> foot-y: root.height - 32px;
+    property <length> pad: 16px;
+    property <length> hero: root.foot-y - 8px - 6px;
+    background: root.f.bg;
+
+    // Stars: fixed positions derived from the index.
+    for i in 70 : Rectangle { x: mod(i * 137, 790) * 1px + 4px; y: mod(i * 71, 340) * 1px + 6px; width: mod(i, 5) == 0 ? 2px : 1px; height: self.width; background: root.f.ink.with-alpha(mod(i, 3) == 0 ? 0.55 : 0.25); }
+
+    // Glow around the well.
+    for g in 6 : Rectangle { x: (root.width - (root.hero + 40px - g * 22px)) / 2; y: 6px + (root.hero - (root.hero + 40px - g * 22px)) / 2 + 0px; width: root.hero + 40px - g * 22px; height: self.width; border-radius: self.width / 2; background: root.f.accent.with-alpha(0.018 + g * 0.012); }
+    Rectangle { x: (root.width - root.hero) / 2; y: 6px; width: root.hero; height: root.hero; border-radius: root.hero / 2; background: #000000; border-width: 1px; border-color: root.f.accent.with-alpha(0.35); }
+    MbFit { x: (root.width - root.hero) / 2; y: 6px; width: root.hero; height: root.hero; cw: 400; ch: 400;
+        Path { width: 100%; height: 100%; viewbox-width: 400; viewbox-height: 400; commands: root.s.dim-path; stroke: root.f.accent.with-alpha(0.35); stroke-width: 1px; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: 400; viewbox-height: 400; commands: root.s.fill-path; fill: root.f.accent.with-alpha(0.20); stroke: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: 400; viewbox-height: 400; commands: root.s.trace-path; stroke: root.f.accent.with-alpha(0.35); stroke-width: 7px; stroke-line-join: round; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: 400; viewbox-height: 400; commands: root.s.trace-path; stroke: root.f.ink; stroke-width: 1.8px; stroke-line-join: round; fill: transparent; }
+        Path { width: 100%; height: 100%; viewbox-width: 400; viewbox-height: 400; commands: root.s.accent-path; stroke: root.f.accent; stroke-width: 3px; fill: transparent; }
+        Rectangle { x: (parent.width - 44px * root.hero / 400px) / 2; y: (parent.height - 44px * root.hero / 400px) / 2; width: 44px * root.hero / 400px; height: self.width; border-radius: self.width / 2; background: #000000; }
+    }
+
+    // ---- header ----
+    Text { x: root.pad; y: 6px; width: 200px; height: 34px; text: root.s.title.to-uppercase(); color: root.f.ink; font-family: root.f.display-font; font-size: 24px; font-weight: 700; letter-spacing: 3px; wrap: word-wrap; }
+    Text { x: root.pad + 2px; y: 62px; width: 190px; height: 28px; text: root.s.kicker + "  \u{B7}  " + root.s.footer; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 600; letter-spacing: 1.5px; wrap: word-wrap; }
+    FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.2); x: root.width - root.pad - 48px; y: 3px; width: 48px; height: 48px; }
+    Text { x: root.width - root.pad - 150px; y: 56px; width: 150px; height: 16px; text: root.s.level-text; color: root.f.accent; font-family: root.f.mono-font; font-size: 14px; font-weight: 700; horizontal-alignment: right; }
+
+    // ---- two dials each side ----
+    for lab[i] in root.s.dial-labels : Rectangle {
+        property <bool> lit: MbUtil.lit(root.s, i);
+        property <bool> left: i < 2;
+        x: left ? root.pad : root.width - root.pad - 150px; y: 100px + mod(i, 2) * 128px; width: 150px; height: 122px;
+        MbKnob { f: root.f; s: root.s; i: i; phase: root.phase; style: 3; size: 76px; x: (parent.width - 76px) / 2; y: 0px; surface: #0c0614; ink: root.f.ink; dim: root.f.dim; accent: root.f.accent;
+            edited(k, d) => { root.dial-edited(k, d); } held(k) => { root.dial-held(k); } }
+        Text { y: 80px; width: 100%; height: 16px; text: lab; color: parent.lit ? root.f.accent : root.f.dim; font-family: root.f.label-font; font-size: 13px; font-weight: 700; letter-spacing: 1.5px; horizontal-alignment: center; overflow: elide; }
+        Text { y: 97px; width: 100%; height: 22px; text: MbUtil.value(root.s, i) + (MbUtil.sub(root.s, i) == "" ? "" : " " + MbUtil.sub(root.s, i)); color: root.f.ink; font-family: root.f.mono-font; font-size: 16px; font-weight: 700; horizontal-alignment: center; overflow: elide; }
+    }
+
+    FlavourHintRow { x: root.pad; y: root.foot-y; width: root.width - 2 * root.pad; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}

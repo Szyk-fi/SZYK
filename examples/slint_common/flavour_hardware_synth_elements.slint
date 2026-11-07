@@ -1,0 +1,151 @@
+// ELEMENTS (elements): a physical-modelling voice on a board of pale ash, with bronze fittings.
+//
+// The hero is the instrument itself: a string over its soundboard. The picture is the three standing-wave modes
+// the model is making right now; the felt mallet above it comes down as the real output level rises, so it
+// strikes when the voice is struck. Two Bakelite pointer knobs stand either side of the frame.
+//
+// Body 800 x 392:  knob column 188 | bronze frame (flex) | knob column 188 ; hint row 28
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourDial, FlavourDisc } from "flavour_dials.slint";
+import { FlavourPads, FlavourHintRow, FlavourLevel } from "flavour_kit.slint";
+import { HwEngraved, HwScrew, HwPicture } from "flavour_hardware_synth_kit.slint";
+
+// One Bakelite knob with its engraved name and a recessed amber readout under it.
+component ReedCell inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <int> i;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    property <bool> lit: root.i < root.s.dial-focus.length && root.s.dial-focus[root.i] == 2;
+    VerticalLayout {
+        alignment: center; spacing: 3px;
+        Rectangle {
+            height: 92px;
+            if root.lit : Rectangle { x: (parent.width - 100px) / 2; y: -4px; width: 100px; height: 100px; border-radius: 50px; border-width: 2px; border-color: root.f.accent.with-alpha(0.9); background: root.f.accent.with-alpha(0.10); }
+            FlavourDial {
+                x: (parent.width - 88px) / 2; y: 2px; size: 88px;
+                style: root.f.dial; surface: root.f.panel;
+                norm: root.i < root.s.dial-norms.length ? root.s.dial-norms[root.i] : 0;
+                lit: root.lit;
+                ink: #2a1d10; dim: root.f.panel-dim; accent: root.f.accent; accent2: root.f.accent2; mono: root.f.mono-font;
+                phase: root.phase;
+                mod-depth: root.i < root.s.dial-mod.length ? root.s.dial-mod[root.i] : 0;
+                mod-now: root.i < root.s.dial-mod-now.length ? root.s.dial-mod-now[root.i] : 0;
+                edited(d) => { root.dial-edited(root.i, d); }
+                held => { root.dial-held(root.i); }
+            }
+        }
+        HwEngraved { height: 18px; text: root.i < root.s.dial-labels.length ? root.s.dial-labels[root.i] : ""; ink: root.f.panel-ink; size: 16px; spacing: 2px; halign: center; font: root.f.label-font; weight: 600; }
+        HorizontalLayout {
+            alignment: center; height: 22px;
+            Rectangle { width: 92px; height: 22px; border-radius: 3px; background: #2a1d10; border-width: 1px; border-color: root.lit ? root.f.accent : #00000088;
+                Text { width: 100%; height: 100%; text: root.i < root.s.dial-values.length ? root.s.dial-values[root.i] : ""; color: root.f.trace; font-family: root.f.mono-font; font-size: 13px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; overflow: elide; } }
+        }
+    }
+}
+
+export component ElementsBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <color> bronze: #b07a3a;
+    property <float> strike: Math.max(0, Math.min(1, root.s.level));
+
+    // ---- the board: ash planks with grain, a darker end at each side ----
+    Rectangle { background: @linear-gradient(180deg, root.f.panel-hi 0%, root.f.panel 45%, root.f.panel.darker(0.10) 100%); }
+    for i in 130 : Rectangle {
+        y: i * root.height / 130; height: 1px; width: 100%;
+        background: (mod(i, 3) == 0 ? #5a3d1c : #ffffff).with-alpha(0.035 + 0.06 * mod(i * 37, 11) / 11);
+    }
+    for k in 9 : Rectangle {
+        x: (mod(k * 83 + 41, 97) / 97) * root.width; y: (mod(k * 59, 61) / 61) * root.height;
+        width: 60px + mod(k * 31, 5) * 30px; height: 2px; border-radius: 1px; background: #7a5a36.with-alpha(0.16);
+    }
+    // plank seams
+    for y0 in [130px, 262px] : Rectangle { y: y0; height: 2px; width: 100%; background: #5a3d1c.with-alpha(0.45);
+        Rectangle { y: 2px; height: 1px; width: 100%; background: #ffffff55; } }
+    Rectangle { x: 0px; width: 22px; height: 100%; background: @linear-gradient(90deg, #3a2410aa 0%, #3a241000 100%); }
+    Rectangle { x: root.width - 22px; width: 22px; height: 100%; background: @linear-gradient(90deg, #3a241000 0%, #3a2410aa 100%); }
+    HwScrew { x: 9px; y: 9px; metal: #c79a5a; slot: #3a2410; }
+    HwScrew { x: root.width - 20px; y: 9px; metal: #c79a5a; slot: #3a2410; }
+    HwScrew { x: 9px; y: root.height - 20px; metal: #c79a5a; slot: #3a2410; }
+    HwScrew { x: root.width - 20px; y: root.height - 20px; metal: #c79a5a; slot: #3a2410; }
+
+    Rectangle {
+        x: 24px; y: 10px; width: root.width - 48px; height: root.height - 20px;
+
+        // ---- left knob column ----
+        VerticalLayout {
+            x: 0px; y: 0px; width: 186px; height: parent.height - 34px; spacing: 0px;
+            Rectangle { height: 52px;
+                HwEngraved { y: 4px; height: 22px; text: root.s.kicker; ink: root.f.panel-ink; size: 15px; spacing: 3px; font: root.f.label-font; weight: 700; }
+                HwEngraved { y: 24px; height: 16px; text: root.s.layer == "" ? "" : "PAD LAYER  \u{25B8}  " + root.s.layer; ink: root.f.panel-dim; size: 12px; spacing: 2px; weight: 500; font: root.f.label-font; }
+            }
+            ReedCell { f: root.f; s: root.s; i: 0; phase: root.phase; vertical-stretch: 1; dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } }
+            ReedCell { f: root.f; s: root.s; i: 1; phase: root.phase; vertical-stretch: 1; dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } }
+        }
+        // ---- right knob column ----
+        VerticalLayout {
+            x: parent.width - 186px; y: 0px; width: 186px; height: parent.height - 34px; spacing: 0px;
+            Rectangle { height: 52px;
+                Rectangle { x: parent.width - 48px; y: 0px; width: 48px; height: 48px; FlavourPads { f: root.f; pads: root.s.pads; off: #5a3d1c30; x: 0px; y: 0px; width: 48px; height: 48px; } }
+                Rectangle { x: parent.width - 48px - 90px; y: 0px; width: 82px; height: 44px; border-radius: 4px; background: #14110d; border-width: 2px; border-color: #7a5a36;
+                    Rectangle { x: 3px; y: 3px; width: parent.width - 8px; height: parent.height - 8px; border-radius: 2px; clip: true; background: @linear-gradient(180deg, #f9edc4 0%, #e6c97f 100%);
+                        FlavourLevel { f: root.f; x: 4px; y: 3px; width: parent.width - 8px; height: parent.height - 6px; level: root.s.level; ink: #3a2e18; } } }
+            }
+            ReedCell { f: root.f; s: root.s; i: 2; phase: root.phase; vertical-stretch: 1; dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } }
+            ReedCell { f: root.f; s: root.s; i: 3; phase: root.phase; vertical-stretch: 1; dial-edited(i, d) => { root.dial-edited(i, d); } dial-held(i) => { root.dial-held(i); } }
+        }
+
+        // ---- the bronze frame ----
+        Rectangle {
+            x: 198px; y: 2px; width: parent.width - 396px; height: parent.height - 38px;
+            border-radius: 6px; background: #5a3a16; border-width: 2px; border-color: #3a2410;
+            Rectangle { x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px; border-radius: 4px; background: @linear-gradient(180deg, #e2b26a 0%, #b07a3a 45%, #8a5a26 100%); }
+            Rectangle { x: 9px; y: 9px; width: parent.width - 18px; height: parent.height - 18px; border-radius: 3px; background: #0c0a08; border-width: 1px; border-color: #00000099; clip: true;
+                Rectangle { y: 0px; height: 1px; width: 100%; background: #ffffff1c; }
+                // The title, in serif, over the soundboard.
+                Text { x: 14px; y: 8px; width: parent.width - 28px; height: 14px; text: root.s.tag-left; color: root.f.trace.with-alpha(0.78); font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; overflow: elide; }
+                Text { x: 14px; y: 8px; width: parent.width - 28px; height: 14px; text: root.s.tag-right; color: root.f.trace.with-alpha(0.78); font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; horizontal-alignment: right; overflow: elide; }
+                Text { x: 14px; y: 26px; width: parent.width - 28px; height: 46px; text: root.s.title; color: root.f.trace; font-family: root.f.display-font; font-size: 38px; overflow: elide; vertical-alignment: center; }
+                // The soundboard: a string between two bronze bridges, the standing waves on it.
+                Rectangle { x: 0px; y: 100px; width: parent.width; height: parent.height - 100px - 40px;
+                    Rectangle { y: 0px; height: 1px; width: 100%; background: root.f.trace.with-alpha(0.14); }
+                    HwPicture {
+                        x: 22px; width: parent.width - 44px; height: parent.height; s: root.s;
+                        trace: root.f.trace; fill-tone: root.f.trace; dim-tone: root.f.trace; accent-tone: root.f.accent; trace-width: 2.6;
+                        surface-touched(x, y, p) => { root.surface-touched(x, y, p); }
+                    }
+                    for bx in [0px, parent.width - 18px] : Rectangle { x: bx; y: parent.height / 2 - 26px; width: 18px; height: 52px; border-radius: 3px; background: #7a4f20; border-width: 1px; border-color: #000000aa;
+                        Rectangle { x: 2px; y: 2px; width: parent.width - 4px; height: 8px; border-radius: 2px; background: #e2b26a; } }
+                }
+                // The mallet: it comes down as the output level rises. Head at (hx, hy); the shaft leans away to the right.
+                Rectangle {
+                    property <length> hx: 78px;
+                    property <length> hy: 100px + (parent.height - 140px) / 2 - 70px + root.strike * 52px;
+                    Path { x: 0px; y: 0px; width: parent.width; height: parent.height; viewbox-width: parent.width / 1px; viewbox-height: parent.height / 1px;
+                        commands: "M " + (parent.hx / 1px) + " " + (parent.hy / 1px) + " L " + (parent.hx / 1px + 70) + " " + (parent.hy / 1px - 40);
+                        stroke: #c8a06a; stroke-width: 6px; stroke-line-cap: round; fill: transparent; }
+                    Rectangle { x: parent.hx - 15px; y: parent.hy - 15px + 3px; width: 30px; height: 30px; border-radius: 15px; background: #00000066; }
+                    FlavourDisc { x: parent.hx - 15px; y: parent.hy - 15px; width: 30px; height: 30px; edge: #b89f7a; centre: #f1e6cf; }
+                }
+                // The foot: the level as a plain line, the footer text, the level reading.
+                Text { x: 14px; y: parent.height - 30px; width: parent.width - 28px; height: 14px; text: root.s.footer; color: root.f.trace.with-alpha(0.78); font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; overflow: elide; }
+                Text { x: 14px; y: parent.height - 30px; width: parent.width - 28px; height: 14px; text: root.s.level-text; color: root.f.trace.with-alpha(0.78); font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; horizontal-alignment: right; }
+                Rectangle { x: 14px; y: parent.height - 12px; height: 2px; width: (parent.width - 28px) * root.strike; background: root.f.trace; }
+                Rectangle { x: 14px; y: parent.height - 12px; height: 1px; width: parent.width - 28px; background: root.f.trace.with-alpha(0.2); }
+            }
+        }
+
+        FlavourHintRow { y: parent.height - 28px; f: root.f; s: root.s; ink: root.f.panel-ink; dim: root.f.panel-dim;
+            menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+    }
+}

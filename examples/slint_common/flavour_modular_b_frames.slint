@@ -1,0 +1,75 @@
+// FRAMES (frames): a keyframer, drawn as a strip of film.
+//
+// Charcoal slate, safety-orange. A film strip with sprocket holes carries one frame per keyframe, placed along the strip
+// at its real position in time; the active keyframe is the lit one, and the playhead is the orange line at the current frame
+// value. The four channel gains stand beside it as light-meter bars. Controls sit below as four slate dials.
+import { Flavour, RoveState } from "flavour.slint";
+import { FlavourPads, FlavourHintRow } from "flavour_kit.slint";
+import { MbUtil, MbKnob } from "flavour_modular_b_kit.slint";
+
+export component FramesBody inherits Rectangle {
+    in property <Flavour> f;
+    in property <RoveState> s;
+    in property <float> phase;
+    callback dial-edited(int, int);
+    callback dial-held(int);
+    callback surface-touched(float, float, bool);
+    callback menu-pressed();
+    callback full-pressed();
+    callback action-pressed();
+    property <length> foot-y: root.height - 32px;
+    property <length> pad: 16px;
+    property <length> strip-w: root.width - 2 * root.pad - 156px;
+    property <length> strip-h: 128px;
+    property <int> frames: Math.max(0, root.s.leds.length - 2);
+    property <float> pos: MbUtil.g(root.s, 1);
+    background: root.f.bg;
+
+    Text { x: root.pad; y: 4px; width: 330px; height: 36px; text: root.s.title.to-uppercase(); color: root.f.ink; font-family: root.f.display-font; font-size: 30px; font-weight: 700; letter-spacing: 4px; vertical-alignment: center; }
+    Text { x: root.pad + 2px; y: 38px; width: 330px; height: 14px; text: root.s.kicker + "  \u{B7}  " + root.s.footer; color: root.f.accent; font-family: root.f.label-font; font-size: 12px; font-weight: 700; letter-spacing: 2px; overflow: elide; }
+    FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.2); x: root.width - root.pad - 48px; y: 3px; width: 48px; height: 48px; }
+    Text { x: root.width - root.pad - 48px - 14px - 200px; y: 8px; width: 200px; height: 16px; text: root.s.tag-left; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; horizontal-alignment: right; }
+    Text { x: root.width - root.pad - 48px - 14px - 200px; y: 28px; width: 200px; height: 16px; text: root.s.tag-right; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; horizontal-alignment: right; }
+
+    // ---- film strip ----
+    Rectangle { x: root.pad; y: 58px; width: root.strip-w; height: root.strip-h; background: #000000; border-radius: 3px; clip: true;
+        for i in 40 : Rectangle { x: 6px + i * 22px; y: 5px; width: 12px; height: 9px; border-radius: 2px; background: root.f.bg; }
+        for i in 40 : Rectangle { x: 6px + i * 22px; y: root.strip-h - 14px; width: 12px; height: 9px; border-radius: 2px; background: root.f.bg; }
+        Rectangle { x: 0px; y: 19px; width: 100%; height: root.strip-h - 38px; background: #0d0e10; }
+        if root.frames == 0 : Text { x: 0px; y: 44px; width: 100%; height: 40px; text: "EMPTY STRIP  \u{B7}  R1 MENU: ADD KEYFRAME"; color: root.f.dim; font-family: root.f.label-font; font-size: 14px; font-weight: 700; letter-spacing: 2px; horizontal-alignment: center; vertical-alignment: center; }
+        for k in root.frames : fr := Rectangle {
+            property <bool> on: root.s.led-active == k;
+            x: 12px + MbUtil.v16(root.s, k + 2) * (root.strip-w - 24px - 46px); y: 24px; width: 46px; height: root.strip-h - 48px; border-radius: 3px;
+            background: fr.on ? root.f.accent : #3a2519; border-width: fr.on ? 2px : 1px; border-color: fr.on ? #ffffff : #6b4a36;
+            Text { y: 6px; width: 100%; height: 22px; text: "" + (k + 1); color: fr.on ? #000000 : root.f.accent; font-family: root.f.display-font; font-size: 20px; font-weight: 700; horizontal-alignment: center; }
+            Rectangle { x: 8px; y: parent.height - 36px; width: parent.width - 16px; height: 28px; background: fr.on ? #00000033 : #00000066;
+                Rectangle { x: 0px; y: parent.height - 3px; width: parent.width; height: 3px; background: fr.on ? #000000 : root.f.accent.with-alpha(0.5); } }
+        }
+        // playhead
+        Rectangle { x: 12px + root.pos * (root.strip-w - 24px) - 1px; y: 0px; width: 2px; height: 100%; background: #ffffff; }
+        Path { x: 12px + root.pos * (root.strip-w - 24px) - 6px; y: 0px; width: 12px; height: 8px; viewbox-width: 12; viewbox-height: 8; commands: "M 0 0 L 12 0 L 6 8 Z"; fill: #ffffff; stroke: transparent; }
+    }
+
+    // ---- channel meters ----
+    for c in 4 : ch := Rectangle {
+        property <float> v: c == 0 ? MbUtil.r(root.s, 0) : c == 1 ? MbUtil.g(root.s, 0) : c == 2 ? MbUtil.b(root.s, 0) : MbUtil.r(root.s, 1);
+        x: root.pad + root.strip-w + 12px + c * 36px; y: 58px; width: 30px; height: root.strip-h;
+        Rectangle { y: 0px; width: 100%; height: parent.height - 20px; background: #000000; border-radius: 2px;
+            Rectangle { y: parent.height * (1 - ch.v); height: parent.height * ch.v; background: root.f.accent; border-radius: 2px; } }
+        Text { y: parent.height - 18px; width: 100%; height: 16px; text: "" + (c + 1); color: root.f.dim; font-family: root.f.mono-font; font-size: 13px; font-weight: 700; horizontal-alignment: center; }
+    }
+
+    // ---- four slate dials ----
+    for lab[i] in root.s.dial-labels : Rectangle {
+        property <bool> lit: MbUtil.lit(root.s, i);
+        x: root.pad + mod(i, 4) * ((root.width - 2 * root.pad) / 4); y: 202px + floor(i / 4) * 80px; width: (root.width - 2 * root.pad) / 4 - 8px; height: 150px;
+        Rectangle { y: 0px; height: 148px; border-radius: 4px; background: root.f.panel; border-width: parent.lit ? 2px : 1px; border-color: parent.lit ? root.f.accent : root.f.edge; }
+        MbKnob { f: root.f; s: root.s; i: i; phase: root.phase; style: 2; size: 76px; x: (parent.width - 76px) / 2; y: 10px; surface: root.f.well; ink: root.f.ink; dim: root.f.dim; accent: root.f.accent;
+            edited(k, d) => { root.dial-edited(k, d); } held(k) => { root.dial-held(k); } }
+        Text { y: 92px; width: 100%; height: 16px; text: lab; color: parent.lit ? root.f.accent : root.f.dim; font-family: root.f.label-font; font-size: 13px; font-weight: 700; letter-spacing: 2px; horizontal-alignment: center; overflow: elide; }
+        Text { y: 110px; width: 100%; height: 24px; text: MbUtil.value(root.s, i); color: root.f.ink; font-family: root.f.mono-font; font-size: 18px; font-weight: 700; horizontal-alignment: center; overflow: elide; }
+    }
+
+    FlavourHintRow { x: root.pad; y: root.foot-y; width: root.width - 2 * root.pad; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
+        menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
+}

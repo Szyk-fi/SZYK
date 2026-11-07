@@ -344,9 +344,8 @@ known to the old-save migration in `src/patch.rs`).
 
 Left, and legitimate: Home and the launcher tiles, the Patch node view, the Studio sub-views and the on-screen name
 keyboard keep the shell look (they are the chrome, not an app). Camera overlays can only be checked by the unit
-test and chrome renders (no live camera in the harness). Slint files and components of the hardware-synth and
-modular families still carry their interim working names (`flavour_hardware_synth_butte.slint`, `ButteBody`, ...);
-they are never shown. Known limits: `ShowcaseStyle` and the showcase stills still draw Plaits in the legacy look
+test and chrome renders (no live camera in the harness). Slint files and components of the hardware-synth, modular and kids families
+use the original app names again (`flavour_hardware_synth_rev2.slint`, `Rev2Body`, `flavour_modular_a_clouds.slint`, `CloudsBody` ...; renamed 2026-11-07). Known limits: `ShowcaseStyle` and the showcase stills still draw Plaits in the legacy look
 unless they call `apply_flavour`; the Settings colour wheel does not recolour a flavoured app (by design).
 
 ## 6. Checklist before you commit a flavour

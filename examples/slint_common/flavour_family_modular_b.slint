@@ -5,17 +5,17 @@
 // A code it does not know falls back to the generic body.
 import { Flavour, RoveState } from "flavour.slint";
 import { GenericBody } from "flavour_family_generic.slint";
-import { TerraceBody } from "flavour_modular_b_terrace.slint";
-import { StraitBody } from "flavour_modular_b_strait.slint";
-import { RavineBody } from "flavour_modular_b_ravine.slint";
-import { ShaleBody } from "flavour_modular_b_shale.slint";
-import { ForkBody } from "flavour_modular_b_fork.slint";
-import { LakeBody } from "flavour_modular_b_lake.slint";
-import { OwlBody } from "flavour_modular_b_owl.slint";
-import { TrekBody } from "flavour_modular_b_trek.slint";
-import { FordBody } from "flavour_modular_b_ford.slint";
-import { MoteBody } from "flavour_modular_b_mote.slint";
-import { SinkholeBody } from "flavour_modular_b_sinkhole.slint";
+import { ShelvesBody } from "flavour_modular_b_shelves.slint";
+import { RipplesBody } from "flavour_modular_b_ripples.slint";
+import { BladesBody } from "flavour_modular_b_blades.slint";
+import { KinksBody } from "flavour_modular_b_kinks.slint";
+import { LinksBody } from "flavour_modular_b_links.slint";
+import { BlindsBody } from "flavour_modular_b_blinds.slint";
+import { EarsBody } from "flavour_modular_b_ears.slint";
+import { FramesBody } from "flavour_modular_b_frames.slint";
+import { YarnsBody } from "flavour_modular_b_yarns.slint";
+import { BeadsBody } from "flavour_modular_b_beads.slint";
+import { UmbraBody } from "flavour_modular_b_umbra.slint";
 
 export component ModularBBody inherits Rectangle {
     in property <Flavour> f;
@@ -28,7 +28,7 @@ export component ModularBBody inherits Rectangle {
     callback full-pressed();
     callback action-pressed();
     property <bool> known: root.f.bevel == 48px || root.f.bevel == 49px || root.f.bevel == 43px || root.f.bevel == 41px || root.f.bevel == 42px || root.f.bevel == 44px || root.f.bevel == 45px || root.f.bevel == 46px || root.f.bevel == 47px || root.f.bevel == 50px || root.f.bevel == 51px;
-    if root.f.bevel == 48px : TerraceBody {
+    if root.f.bevel == 48px : ShelvesBody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }
         dial-held(i) => { root.dial-held(i); }
@@ -37,7 +37,7 @@ export component ModularBBody inherits Rectangle {
         full-pressed => { root.full-pressed(); }
         action-pressed => { root.action-pressed(); }
     }
-    if root.f.bevel == 49px : StraitBody {
+    if root.f.bevel == 49px : RipplesBody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }
         dial-held(i) => { root.dial-held(i); }
@@ -46,7 +46,7 @@ export component ModularBBody inherits Rectangle {
         full-pressed => { root.full-pressed(); }
         action-pressed => { root.action-pressed(); }
     }
-    if root.f.bevel == 43px : RavineBody {
+    if root.f.bevel == 43px : BladesBody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }
         dial-held(i) => { root.dial-held(i); }
@@ -55,7 +55,7 @@ export component ModularBBody inherits Rectangle {
         full-pressed => { root.full-pressed(); }
         action-pressed => { root.action-pressed(); }
     }
-    if root.f.bevel == 41px : ShaleBody {
+    if root.f.bevel == 41px : KinksBody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }
         dial-held(i) => { root.dial-held(i); }
@@ -64,7 +64,7 @@ export component ModularBBody inherits Rectangle {
         full-pressed => { root.full-pressed(); }
         action-pressed => { root.action-pressed(); }
     }
-    if root.f.bevel == 42px : ForkBody {
+    if root.f.bevel == 42px : LinksBody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }
         dial-held(i) => { root.dial-held(i); }
@@ -73,7 +73,7 @@ export component ModularBBody inherits Rectangle {
         full-pressed => { root.full-pressed(); }
         action-pressed => { root.action-pressed(); }
     }
-    if root.f.bevel == 44px : LakeBody {
+    if root.f.bevel == 44px : BlindsBody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }
         dial-held(i) => { root.dial-held(i); }
@@ -82,7 +82,7 @@ export component ModularBBody inherits Rectangle {
         full-pressed => { root.full-pressed(); }
         action-pressed => { root.action-pressed(); }
     }
-    if root.f.bevel == 45px : OwlBody {
+    if root.f.bevel == 45px : EarsBody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }
         dial-held(i) => { root.dial-held(i); }
@@ -91,7 +91,7 @@ export component ModularBBody inherits Rectangle {
         full-pressed => { root.full-pressed(); }
         action-pressed => { root.action-pressed(); }
     }
-    if root.f.bevel == 46px : TrekBody {
+    if root.f.bevel == 46px : FramesBody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }
         dial-held(i) => { root.dial-held(i); }
@@ -100,7 +100,7 @@ export component ModularBBody inherits Rectangle {
         full-pressed => { root.full-pressed(); }
         action-pressed => { root.action-pressed(); }
     }
-    if root.f.bevel == 47px : FordBody {
+    if root.f.bevel == 47px : YarnsBody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }
         dial-held(i) => { root.dial-held(i); }
@@ -109,7 +109,7 @@ export component ModularBBody inherits Rectangle {
         full-pressed => { root.full-pressed(); }
         action-pressed => { root.action-pressed(); }
     }
-    if root.f.bevel == 50px : MoteBody {
+    if root.f.bevel == 50px : BeadsBody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }
         dial-held(i) => { root.dial-held(i); }
@@ -118,7 +118,7 @@ export component ModularBBody inherits Rectangle {
         full-pressed => { root.full-pressed(); }
         action-pressed => { root.action-pressed(); }
     }
-    if root.f.bevel == 51px : SinkholeBody {
+    if root.f.bevel == 51px : UmbraBody {
         f: root.f; s: root.s; phase: root.phase; width: 100%; height: 100%;
         dial-edited(i, d) => { root.dial-edited(i, d); }
         dial-held(i) => { root.dial-held(i); }

@@ -1,0 +1,154 @@
+// TINKERTONE (Tinkertone) flavoured panel: a toy piano in warm wood with pastel keys. Same properties as
+// `TinkertonePanel` (tinkertone_panel.slint) plus `f: Flavour`, so the shell can swap one for the other.
+// Everything lit is the app's real state: held keys, the bass key sounding, the window, the beat lamps, the drum
+// flashes, the three level bars.
+import { Flavour } from "flavour.slint";
+
+component HLamp inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    in property <color> lit;
+    in property <color> ink;
+    in property <string> font: "Righteous";
+    width: 22px + lab.preferred-width; height: 22px;
+    Rectangle { x: 0px; y: 2px; width: 18px; height: 18px; border-radius: 9px; background: root.on ? root.lit : root.ink.with-alpha(0.14); border-width: 2px; border-color: root.ink;
+        if root.on : Rectangle { x: 4px; y: 3px; width: 5px; height: 5px; border-radius: 2.5px; background: #ffffffc0; } }
+    lab := Text { x: 22px; y: 0px; height: 22px; text: root.label; color: root.ink; font-family: root.font; font-size: 13px; vertical-alignment: center; }
+}
+
+export component TinkertonePanel inherits Rectangle {
+    in property <Flavour> f;
+    in property <color> ink;
+    in property <color> accent;
+    in property <color> paper;
+    in property <[bool]> keys-held;
+    in property <int> window;
+    in property <bool> bass-layer;
+    in property <int> bass-held: -1;
+    in property <int> bass-sounding: -1;
+    in property <int> preset;
+    in property <[string]> preset-tones;
+    in property <bool> vibrato;
+    in property <bool> sustain;
+    in property <string> rhythm;
+    in property <float> tempo: 120;
+    in property <bool> playing;
+    in property <bool> synchro;
+    in property <bool> fill;
+    in property <string> bass-mode: "Manual";
+    in property <bool> line-rec;
+    in property <[int]> line;
+    in property <int> line-pos: -1;
+    in property <string> chord;
+    in property <int> step;
+    in property <int> steps: 16;
+    in property <int> steps-per-beat: 4;
+    in property <int> bar;
+    in property <[float]> drum-flash;
+    in property <float> volume;
+    in property <float> accomp;
+    in property <float> peak;
+
+    property <[bool]> black: [false, true, false, true, false, false, true, false, true, false, true, false];
+    property <[int]> white-index: [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+    property <[color]> candy: [#ff9ec4, #ffd76a, #9fe3b4, #9ccbff, #cdb4ff, #ffb48a, #8fe0e0];
+    // The wooden case, a lit top edge, and a cream plate that holds the instrument.
+    background: root.f.material;
+    border-radius: 18px; clip: true;
+    Rectangle { height: 3px; background: #ffffff40; }
+    Rectangle { x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px; border-radius: 14px; background: root.f.panel; border-width: 3px; border-color: root.f.ink; }
+
+    property <length> px: 18px;
+    property <length> pw: root.width - 2 * root.px;
+    // ---- tone line ----
+    Text { x: root.px; y: 10px; width: root.pw * 0.4; height: 26px; text: root.preset < root.preset-tones.length ? root.preset-tones[root.preset] : ""; color: root.f.accent; font-family: root.f.display-font; font-size: 20px; overflow: elide; vertical-alignment: center; }
+    HLamp { x: root.width - root.px - 176px; y: 12px; label: "VIBRATO"; on: root.vibrato; lit: root.f.accent; ink: root.f.ink; width: 88px; }
+    HLamp { x: root.width - root.px - 84px; y: 12px; label: "SUSTAIN"; on: root.sustain; lit: root.f.accent; ink: root.f.ink; width: 84px; }
+    // ---- the keyboard: 22 chunky pastel keys, black keys on top ----
+    Rectangle {
+        x: root.px; y: 40px; width: root.pw; height: 92px;
+        property <length> ww: self.width / 22;
+        for held[k] in root.keys-held : Rectangle {
+            property <int> pc: mod(k, 12);
+            property <bool> is-black: root.black[self.pc];
+            property <int> slot: floor(k / 12) * 7 + root.white-index[self.pc];
+            visible: !self.is-black;
+            x: self.slot * parent.ww; y: held ? 4px : 0px; width: parent.ww - 2px; height: held ? 80px : 84px; border-radius: 6px;
+            background: held ? root.f.accent : root.candy[mod(self.slot, 7)];
+            border-width: 2px; border-color: root.f.ink;
+            Rectangle { y: parent.height - 10px; x: 3px; width: parent.width - 6px; height: 4px; border-radius: 2px; background: #00000022; }
+        }
+        for held[k] in root.keys-held : Rectangle {
+            property <int> pc: mod(k, 12);
+            property <bool> is-black: root.black[self.pc];
+            property <int> slot: floor(k / 12) * 7 + root.white-index[self.pc];
+            visible: self.is-black;
+            x: (self.slot + 1) * parent.ww - parent.ww * 0.34; y: 0px; width: parent.ww * 0.66; height: 50px; border-radius: 4px;
+            background: held ? root.f.accent : root.f.ink; border-width: 2px; border-color: root.f.ink;
+            if held : Rectangle { x: 2px; y: 2px; width: parent.width - 4px; height: 5px; border-radius: 2px; background: #ffffff80; }
+        }
+    }
+    // The 16-pad window: a fat bar under the keys.
+    Rectangle {
+        y: 136px; height: 6px; border-radius: 4px; background: root.f.accent; visible: !root.bass-layer;
+        property <int> lo-pc: mod(root.window, 12);
+        property <int> hi: root.window + 15;
+        property <int> hi-pc: mod(self.hi, 12);
+        x: root.px + (floor(root.window / 12) * 7 + root.white-index[self.lo-pc]) * (root.pw / 22);
+        width: root.px + (floor(self.hi / 12) * 7 + root.white-index[self.hi-pc] + 1) * (root.pw / 22) - self.x;
+    }
+    // ---- bass keys: fifteen chunky pads ----
+    Text { x: root.px; y: 148px; width: 40px; height: 24px; text: "BASS"; color: root.bass-layer ? root.f.accent : root.f.ink; font-family: root.f.display-font; font-size: 14px; vertical-alignment: center; }
+    for k in 15 : Rectangle {
+        x: root.px + 44px + k * ((root.pw - 44px) / 15); y: 148px; width: (root.pw - 44px) / 15 - 4px; height: 24px; border-radius: 8px;
+        background: k == root.bass-held ? root.f.accent : k == root.bass-sounding ? root.f.accent.with-alpha(0.5) : root.f.accent2.with-alpha(0.22);
+        border-width: 2px; border-color: root.f.ink.with-alpha(0.7);
+    }
+    // ---- four tone buttons ----
+    for name[i] in root.preset-tones : Rectangle {
+        x: root.px + i * (root.pw / 4); y: 178px; width: root.pw / 4 - 8px; height: 40px; border-radius: 20px;
+        background: i == root.preset ? root.f.accent : root.f.panel-hi; border-width: 3px; border-color: root.f.ink;
+        VerticalLayout {
+            alignment: center; spacing: 0px;
+            Text { text: "TONE " + (i + 1); color: i == root.preset ? root.f.bg : root.f.panel-dim; font-family: root.f.display-font; font-size: 12px; horizontal-alignment: center; }
+            Text { text: name; color: i == root.preset ? root.f.bg : root.f.ink; font-family: root.f.display-font; font-size: 14px; horizontal-alignment: center; overflow: elide; }
+        }
+    }
+    // ---- the rhythm section: tempo, lamps, beat lamps, drum pads ----
+    Text { x: root.px; y: 224px; width: 84px; height: 36px; text: "" + round(root.tempo); color: root.f.ink; font-family: root.f.display-font; font-size: 38px; vertical-alignment: center; }
+    Text { x: root.px + 86px; y: 224px; width: 84px; height: 36px; text: "BPM\n" + root.rhythm; color: root.f.panel-dim; font-family: root.f.display-font; font-size: 14px; vertical-alignment: center; overflow: elide; }
+    HLamp { x: root.width - root.px - 190px; y: 232px; label: "RUN"; on: root.playing; lit: #1fa86a; ink: root.f.ink; width: 52px; }
+    HLamp { x: root.width - root.px - 132px; y: 232px; label: "SYNC"; on: root.synchro; lit: #e08a00; ink: root.f.ink; width: 62px; }
+    HLamp { x: root.width - root.px - 64px; y: 232px; label: "FILL"; on: root.fill; lit: root.f.accent; ink: root.f.ink; width: 62px; }
+    for b in root.steps / root.steps-per-beat : Rectangle {
+        x: root.px + b * 34px; y: 266px; width: 30px; height: 12px; border-radius: 6px;
+        background: root.playing && b == floor(root.step / root.steps-per-beat) ? root.f.accent : root.f.ink.with-alpha(0.14); border-width: 1.5px; border-color: root.f.ink.with-alpha(0.5);
+    }
+    for b in 4 : Rectangle {
+        x: root.width - root.px - (4 - b) * 20px; y: 266px; width: 16px; height: 12px; border-radius: 6px;
+        background: root.playing && b == root.bar ? root.f.ink : root.f.ink.with-alpha(0.14); border-width: 1.5px; border-color: root.f.ink.with-alpha(0.5);
+    }
+    for d[i] in ["BD", "SD", "CH", "OH", "CY"] : Rectangle {
+        x: root.px + i * 48px; y: 284px; width: 44px; height: 28px; border-radius: 14px;
+        background: root.f.accent.with-alpha(0.12 + 0.88 * (i < root.drum-flash.length ? root.drum-flash[i] : 0)); border-width: 2px; border-color: root.f.ink;
+        Text { text: d; color: root.f.ink; font-family: root.f.display-font; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    Text { x: root.px + 244px; y: 284px; width: root.pw - 244px; height: 28px; vertical-alignment: center; horizontal-alignment: right; overflow: elide; font-family: root.f.display-font; font-size: 13px;
+        text: root.bass-mode == "Auto" ? "AUTO BASS \u{B7} " + root.chord : root.bass-mode == "My Line" ? (root.line-rec ? "REC MY LINE \u{B7} " : "MY LINE \u{B7} ") + root.chord : "MANUAL BASS";
+        color: root.line-rec && root.bass-mode == "My Line" ? #c0281e : root.f.ink; }
+    if root.bass-mode == "My Line" : Rectangle {
+        x: root.px; y: 316px; width: root.pw; height: 12px;
+        for v[i] in root.line : Rectangle {
+            x: parent.width * i / max(1, root.line.length); width: max(1px, parent.width / max(1, root.line.length) - 1px);
+            y: v >= 0 ? parent.height - 3px - (parent.height - 3px) * min(14, v) / 14 : parent.height - 2px; height: v >= 0 ? 3px : (v == -2 ? 1px : 2px);
+            background: i == root.line-pos ? root.f.ink : v >= 0 ? (root.line-rec ? #c0281e : root.f.accent) : root.f.ink.with-alpha(0.2);
+        }
+    }
+    // ---- three fat level bars ----
+    for v[i] in [root.volume, root.accomp, root.peak] : Rectangle {
+        x: root.px + i * (root.pw / 3); y: root.height - 32px; width: root.pw / 3 - 8px; height: 14px;
+        Text { x: 0px; width: 34px; height: 14px; text: ["VOL", "ACC", "OUT"][i]; color: root.f.ink; font-family: root.f.display-font; font-size: 12px; vertical-alignment: center; }
+        Rectangle { x: 36px; width: parent.width - 36px; height: 14px; border-radius: 7px; background: root.f.ink.with-alpha(0.14); border-width: 2px; border-color: root.f.ink.with-alpha(0.6);
+            Rectangle { width: max(0px, parent.width * max(0, min(1, v))); height: 100%; border-radius: 7px; background: i == 2 && v > 0.95 ? #d9302b : root.f.accent; } }
+    }
+}
