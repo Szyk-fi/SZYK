@@ -854,14 +854,14 @@ pub enum SlintExtra {
     Rove(RoveExtra),
     /// Sorter's own panel (flavour_sampler_sorter.slint).
     Sorter(crate::apps::sorter::SorterExtra),
+    /// Projects' own panel (flavour_tape_projects.slint).
+    Projects(ProjectsExtra),
 }
 
 /// `raw` squeezed or stretched to `n` points for the Rove graph.
 #[allow(dead_code)]
 pub fn resample_trace(raw: &[f32], n: usize) -> Vec<f32> {
     if raw.len() < 2 || n < 2 {
-    /// Projects' own panel (flavour_tape_projects.slint).
-    Projects(ProjectsExtra),
         return Vec::new();
     }
     (0..n).map(|i| raw[(i * (raw.len() - 1) / (n - 1)).min(raw.len() - 1)].clamp(-1.0, 1.0)).collect()
@@ -887,14 +887,14 @@ pub struct RoveExtra {
     /// The module's coloured selector LEDs (0xRRGGBB) and the lit one (-1 none).
     pub leds: Vec<u32>,
     pub led_active: i32,
+    /// The text of each selector chip, when the app wants its own ("L7" for lane 7); empty = the screen numbers them.
+    pub led_labels: Vec<String>,
     /// Grains for graph 7: [position 0..1, height 0..1 (pan or pitch), size 0..1, envelope 0..1].
     pub grains: Vec<[f32; 4]>,
     /// For graphs 8-11: points (x, y in 0..1), the highlighted x range
     /// (-1 for none), and secondary traces drawn dimmer behind the main one.
     pub curve: Vec<[f32; 2]>,
     pub curve_hi: [f32; 2],
-    /// The text of each selector chip, when the app wants its own ("L7" for lane 7); empty = the screen numbers them.
-    pub led_labels: Vec<String>,
     pub extras: Vec<Vec<f32>>,
     /// What the app is, in small capitals ("RESONATOR").
     pub kicker: String,

@@ -275,12 +275,12 @@ slint::slint! {
     import { ChopPanel } from "slint_common/chop_panel.slint";
     import { FlavourChopPanel } from "slint_common/flavour_sampler_chop.slint";
     import { FlavourSorterPanel, SorterState, SorterChip, SorterMark, SorterCard, SorterPad, SorterRow, SorterCell } from "slint_common/flavour_sampler_sorter.slint";
+    import { FlavourProjectsPanel, PrjState, PrjRow } from "slint_common/flavour_tape_projects.slint";
+    export { PrjState, PrjRow }
     export { SorterState, SorterChip, SorterMark, SorterCard, SorterPad, SorterRow, SorterCell }
     import { FlavourListPanel } from "slint_common/flavour_pro_tool_list.slint";
     import { FlavourHunterPanel } from "slint_common/flavour_sampler_hunter.slint";
     import { FlavourSeqPanel } from "slint_common/flavour_sampler_seq.slint";
-    import { FlavourProjectsPanel, PrjState, PrjRow } from "slint_common/flavour_tape_projects.slint";
-    export { PrjState, PrjRow }
     import { FlavourSettingsPanel, FlavourControllerPanel, FlavourCvOutPanel } from "slint_common/flavour_pro_tool_panels.slint";
     import { DawPanel, DawCell, DawPaint } from "slint_common/studio_daw.slint";
     import { HwCellsPanel } from "slint_common/flavour_hardware_synth_cells.slint";
@@ -933,6 +933,7 @@ slint::slint! {
         // the same value actually sent as a MIDI CC). ---
         in-out property <int> cv-out-midi-channel: 1;
         in-out property <[float]> cv-out-levels: [];
+        in-out property <[int]> cv-out-numbers: [];
 
         // --- Magnito-specific state (active-kind == 24): the real
         // hysteresis-loop XY trace + tape-character state. ---
@@ -941,7 +942,6 @@ slint::slint! {
         in-out property <[float]> magnito-loop-length: [];
         in-out property <[float]> magnito-loop-angle: [];
         in-out property <float> magnito-bias: 0;
-        in-out property <[int]> cv-out-numbers: [];
         in-out property <bool> magnito-unlimited: false;
         in-out property <[float]> magnito-wobble-mid-x: [];
         in-out property <[float]> magnito-wobble-mid-y: [];
@@ -982,6 +982,7 @@ slint::slint! {
         in property <bool> ch-armed;in property <bool> ch-recording;in property <bool> ch-looping;in property <float> ch-loop-head;
         in property <[string]> ch-rows;in property <[string]> ch-values;in property <int> ch-selected;
         in-out property <SorterState> srt;
+        in-out property <PrjState> prj;
         callback library-search(string);
         callback screen-touched(float, float);
         callback parameter-touched(int, int);
@@ -990,7 +991,6 @@ slint::slint! {
         callback menu-slid(int, float);
         in-out property <int> menu-total: 0;
         in-out property <int> menu-top: 0;
-        in-out property <PrjState> prj;
         in-out property <int> menu-visible: 0;
 
         // --- Tonestack-specific state (active-kind == 26): the real
@@ -1242,6 +1242,7 @@ slint::slint! {
         in property <string> rove-accent-path;
         in property <[color]> rove-leds;
         in property <int> rove-led-active;
+        in property <[string]> rove-led-labels;
         in property <string> rove-tag-left;
         in property <string> rove-tag-right;
         in property <[string]> rove-dial-labels;
@@ -1250,7 +1251,6 @@ slint::slint! {
         in property <[float]> rove-dial-norms;
         in property <[int]> rove-dial-focus;
         in property <string> rove-footer;
-        in property <[string]> rove-led-labels;
         in property <float> rove-level;
         in property <string> rove-level-text;
         in property <string> grid-caption;
@@ -3359,6 +3359,7 @@ slint::slint! {
                     vertical-stretch: 1;
                     for i in root.cv-out-levels.length : Rectangle {
                         property <float> lvl: root.cv-out-levels[i];
+                        property <int> num: i < root.cv-out-numbers.length ? root.cv-out-numbers[i] : i + 1;
                         x: mod(i, 8) * (parent.width / 8);
                         y: floor(i / 8) * (parent.height / 4);
                         width: parent.width / 8 - 4px;
@@ -3367,7 +3368,6 @@ slint::slint! {
                         border-width: 1px;
                         border-color: root.live-ink.with-alpha(0.1);
                         background: root.accent.with-alpha(0.12 + self.lvl * 0.75);
-                        property <int> num: i < root.cv-out-numbers.length ? root.cv-out-numbers[i] : i + 1;
                         animate background { duration: 60ms; }
                         Text {
                             text: parent.num;
@@ -4097,6 +4097,13 @@ slint::slint! {
                 action(x,y)=>{root.screen-touched(x,y);}
             }
 
+            if !root.on-home && root.active-kind == 52 && root.flavour.on : FlavourProjectsPanel {
+                f: root.flavour;
+                s: root.prj;
+                horizontal-stretch: 1;
+                action(x,y)=>{root.screen-touched(x,y);}
+            }
+
             if !root.on-home && root.active-kind == 44 : Rev2Panel {
                 program: root.r2-program; source: root.r2-source; status: root.r2-status;
                 sections: root.r2-sections; section: root.r2-section; layer: root.r2-layer;
@@ -4105,13 +4112,6 @@ slint::slint! {
                 keys: root.r2-keys; dirty: root.r2-dirty; comparing: root.r2-comparing; peak: root.r2-peak;
                 action(x,y) => { root.screen-touched(x,y); }
             }
-            if !root.on-home && root.active-kind == 52 && root.flavour.on : FlavourProjectsPanel {
-                f: root.flavour;
-                s: root.prj;
-                horizontal-stretch: 1;
-                action(x,y)=>{root.screen-touched(x,y);}
-            }
-
 
             // A Kids app: its own picture, the whole screen.
             if !root.on-home && root.active-kind == 43 && root.active-app-name == "Wisp" : BebotPanel {
@@ -7917,6 +7917,7 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_active_kind(23);
                     ui.set_cv_out_midi_channel(c.midi_channel as i32);
                     set_model!(ui, get_cv_out_levels, set_cv_out_levels, c.levels.to_vec());
+                    set_model!(ui, get_cv_out_numbers, set_cv_out_numbers, c.numbers.iter().map(|n| *n as i32).collect::<Vec<_>>());
                 }
                 app::SlintExtra::Magnito(m) => {
                     ui.set_active_kind(24);
@@ -7934,7 +7935,6 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_magnito_hiss_level(m.hiss_level);
                     ui.set_magnito_wear(m.wear);
                     ui.set_magnito_dropout(m.dropout_active);
-                    set_model!(ui, get_cv_out_numbers, set_cv_out_numbers, c.numbers.iter().map(|n| *n as i32).collect::<Vec<_>>());
                     ui.set_magnito_output_peak(m.output_peak);
                 }
                 app::SlintExtra::Theme(t) => {
@@ -8258,6 +8258,10 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_active_kind(51);
                     ui.set_srt(sorter_state(&ui, sx));
                 }
+                app::SlintExtra::Projects(px) => {
+                    ui.set_active_kind(52);
+                    ui.set_prj(projects_state(px));
+                }
                 app::SlintExtra::None => ui.set_active_kind(0),
                 app::SlintExtra::Rove(r) => {
                     ui.set_active_kind(47);
@@ -8275,10 +8279,6 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_rove_picture_width(if r.picture_width == 0 { 760 } else { r.picture_width as i32 });
                     ui.set_rove_split(r.split);
                     ui.set_rove_action(r.action.into());
-                app::SlintExtra::Projects(px) => {
-                    ui.set_active_kind(52);
-                    ui.set_prj(projects_state(px));
-                }
                     ui.set_rove_surface(r.surface);
                     match &r.screen {
                         Some((rgba, w, h)) if *w > 0 && *h > 0 && rgba.len() >= (*w * *h * 4) as usize => {
@@ -8292,6 +8292,7 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_rove_fill_path(fill.into());
                     set_model!(ui, get_rove_leds, set_rove_leds, r.leds.iter().map(|c| slint::Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, *c as u8)).collect::<Vec<_>>());
                     ui.set_rove_led_active(r.led_active);
+                    set_model!(ui, get_rove_led_labels, set_rove_led_labels, r.led_labels.iter().map(|t| slint::SharedString::from(t.as_str())).collect::<Vec<_>>());
                     ui.set_rove_tag_left(r.tag_left.into());
                     ui.set_rove_tag_right(r.tag_right.into());
                     // Same model while the labels are the same: a drag on a dial survives the frame.
@@ -8309,7 +8310,6 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_rove_level_text(r.level_text.into());
                 }
                 app::SlintExtra::Screen(sc) => {
-                    set_model!(ui, get_rove_led_labels, set_rove_led_labels, r.led_labels.iter().map(|t| slint::SharedString::from(t.as_str())).collect::<Vec<_>>());
                     ui.set_active_kind(43);
                     ui.set_frame_width(sc.width as f32); ui.set_frame_height(sc.height as f32);
                     if let Some(image) = rgba_frame_to_slint_image(&sc.frame_rgba, sc.width, sc.height) {
@@ -8329,6 +8329,19 @@ mod display_preview;
 mod key_target_preview;
 #[path = "slint_common/bebot_preview.rs"]
 mod bebot_preview;
+/// Projects' panel data as Slint structs.
+fn projects_state(x: app::ProjectsExtra) -> PrjState {
+    let strs = |v: Vec<String>| -> slint::ModelRc<slint::SharedString> { Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into() };
+    PrjState {
+        path: x.path.into(), count: x.count, first: x.first, selected: x.selected, visible: x.visible,
+        rows: Rc::new(slint::VecModel::from(x.rows.into_iter().map(|r| PrjRow { name: r.name.into(), kind: r.kind.into(), kind_id: r.kind_id, date: r.date.into(), info: r.info.into(), selected: r.selected }).collect::<Vec<_>>())).into(),
+        d_title: x.d_title.into(), d_kind: x.d_kind.into(), d_kind_id: x.d_kind_id, d_labels: strs(x.d_labels), d_values: strs(x.d_values),
+        has_sel: x.has_sel, can_open: x.can_open, mode: x.mode, focus: x.focus, note: x.note.into(), session: x.session.into(), can_session: x.can_session,
+        kb_title: x.kb_title.into(), kb_text: x.kb_text.into(),
+        kb_keys: Rc::new(slint::VecModel::from(x.kb_keys.into_iter().map(|c| KbCell { label: c.label.into(), x: c.x, y: c.y, w: c.w, h: c.h, focus: c.focus, kind: c.kind, on: c.on }).collect::<Vec<_>>())).into(),
+    }
+}
+
 /// Sorter's panel data as Slint structs. The map picture is only rebuilt when Rust painted a new one.
 fn sorter_state(ui: &LiveHomeScreen, x: crate::apps::sorter::SorterExtra) -> SorterState {
     use slint::{ModelRc, SharedString, VecModel};
@@ -8346,19 +8359,6 @@ fn sorter_state(ui: &LiveHomeScreen, x: crate::apps::sorter::SorterExtra) -> Sor
         _ => ui.get_srt().map,
     };
     let c = &x.card;
-/// Projects' panel data as Slint structs.
-fn projects_state(x: app::ProjectsExtra) -> PrjState {
-    let strs = |v: Vec<String>| -> slint::ModelRc<slint::SharedString> { Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into() };
-    PrjState {
-        path: x.path.into(), count: x.count, first: x.first, selected: x.selected, visible: x.visible,
-        rows: Rc::new(slint::VecModel::from(x.rows.into_iter().map(|r| PrjRow { name: r.name.into(), kind: r.kind.into(), kind_id: r.kind_id, date: r.date.into(), info: r.info.into(), selected: r.selected }).collect::<Vec<_>>())).into(),
-        d_title: x.d_title.into(), d_kind: x.d_kind.into(), d_kind_id: x.d_kind_id, d_labels: strs(x.d_labels), d_values: strs(x.d_values),
-        has_sel: x.has_sel, can_open: x.can_open, mode: x.mode, focus: x.focus, note: x.note.into(), session: x.session.into(), can_session: x.can_session,
-        kb_title: x.kb_title.into(), kb_text: x.kb_text.into(),
-        kb_keys: Rc::new(slint::VecModel::from(x.kb_keys.into_iter().map(|c| KbCell { label: c.label.into(), x: c.x, y: c.y, w: c.w, h: c.h, focus: c.focus, kind: c.kind, on: c.on }).collect::<Vec<_>>())).into(),
-    }
-}
-
     SorterState {
         view: x.view, menu: x.menu, state: x.state, busy: x.busy, progress: x.progress, count: x.count,
         status: x.status.into(), status2: x.status2.into(), folder: x.folder.into(), engine: x.engine.into(), message: x.message.into(),
