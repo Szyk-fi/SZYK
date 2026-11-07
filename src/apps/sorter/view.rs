@@ -491,9 +491,17 @@ impl Sorter {
             let c = self.to_map(p);
             x.cursor = Mark { x: c.0, y: c.1, rgb: class_hex(cat_of(e)), text: short(&e.name(), 28), n: 0, shown: inside(c, 2.0) };
             let mut lines = String::new();
+            // the numbered badges are drawn about 24 px wide: where the sounds sit closer than that on the map the
+            // badges are pushed apart (and off the cursor) so every number can be read
+            let mut at: Vec<(usize, usize, (f32, f32))> = Vec::new();
             for (n, &i) in self.neighbours.iter().enumerate() {
-                let (Some(e), Some(&q)) = (es.get(i), self.points.get(i)) else { continue };
-                let m = self.to_map(q);
+                if let (Some(_), Some(&q)) = (es.get(i), self.points.get(i)) { at.push((n, i, self.to_map(q))); }
+            }
+            let mut pos: Vec<(f32, f32)> = at.iter().map(|a| a.2).collect();
+            spread_badges(&mut pos, c, 25.0);
+            for (k, &(n, i, _)) in at.iter().enumerate() {
+                let Some(e) = es.get(i) else { continue };
+                let m = pos[k];
                 if self.opts.lines {
                     if let Some((a, b)) = clip_line(c, m, w, h) {
                         lines += &format!("M {:.1} {:.1} L {:.1} {:.1} ", a.0, a.1, b.0, b.1);
@@ -704,5 +712,53 @@ impl Sorter {
         self.map.key = Some(key);
         self.map.gen += 1;
         self.map.in_view = in_view;
+    }
+}
+
+/// Pushes badge centres apart until none is closer than `gap` to another or to the cursor `keep` (30 passes of
+/// pairwise relaxation; a badge exactly on another splits along a fixed angle, so the result never varies).
+pub fn spread_badges(pos: &mut [(f32, f32)], keep: (f32, f32), gap: f32) {
+    for _ in 0..30 {
+        let mut moved = false;
+        for i in 0..pos.len() {
+            let (dx, dy) = (pos[i].0 - keep.0, pos[i].1 - keep.1);
+            let d = (dx * dx + dy * dy).sqrt();
+            if d < gap {
+                let (ux, uy) = if d < 1e-4 { ((i as f32 * 2.4).cos(), (i as f32 * 2.4).sin()) } else { (dx / d, dy / d) };
+                pos[i].0 += ux * (gap - d);
+                pos[i].1 += uy * (gap - d);
+                moved = true;
+            }
+            for j in i + 1..pos.len() {
+                let (dx, dy) = (pos[j].0 - pos[i].0, pos[j].1 - pos[i].1);
+                let d = (dx * dx + dy * dy).sqrt();
+                if d >= gap { continue; }
+                let (ux, uy) = if d < 1e-4 { ((j as f32 * 2.4).cos(), (j as f32 * 2.4).sin()) } else { (dx / d, dy / d) };
+                let m = (gap - d) * 0.5;
+                pos[i].0 -= ux * m; pos[i].1 -= uy * m;
+                pos[j].0 += ux * m; pos[j].1 += uy * m;
+                moved = true;
+            }
+        }
+        if !moved { break; }
+    }
+}
+
+#[cfg(test)]
+mod badge_tests {
+    #[test]
+    fn badges_on_one_spot_are_pushed_apart_and_off_the_cursor() {
+        let mut pos = vec![(100.0f32, 100.0f32); 16];
+        super::spread_badges(&mut pos, (100.0, 100.0), 25.0);
+        for i in 0..16 {
+            assert!(((pos[i].0 - 100.0).powi(2) + (pos[i].1 - 100.0).powi(2)).sqrt() >= 24.0, "badge {i} is on the cursor");
+            for j in i + 1..16 {
+                let d = ((pos[i].0 - pos[j].0).powi(2) + (pos[i].1 - pos[j].1).powi(2)).sqrt();
+                assert!(d >= 22.0, "badges {i} and {j} are {d} apart");
+            }
+        }
+        let mut far = vec![(10.0f32, 10.0f32), (200.0, 150.0)];
+        super::spread_badges(&mut far, (100.0, 100.0), 25.0);
+        assert_eq!(far, vec![(10.0, 10.0), (200.0, 150.0)], "badges with room stay put");
     }
 }
