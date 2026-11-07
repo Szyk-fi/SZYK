@@ -93,6 +93,13 @@ pub struct VectorFilterApp {
     kit: PlayKit,
     /// A finger is down on the menu (one tap acts once, however many pointer events it sends).
     menu_down: bool,
+    /// The bar row a finger is dragging, where the finger went down, whether it has moved, the row a tap
+    /// may reset, and the double-tap detector.
+    drag: Option<usize>,
+    down_x: f32,
+    moved: bool,
+    tap_row: Option<usize>,
+    dtap: crate::defaults::DoubleTap,
 }
 impl VectorFilterApp {
     pub fn new(
@@ -129,6 +136,11 @@ impl VectorFilterApp {
             taken: false,
             kit: PlayKit::new(kit_config(), !cfg!(test)),
             menu_down: false,
+            drag: None,
+            down_x: 0.,
+            moved: false,
+            tap_row: None,
+            dtap: Default::default(),
         }
     }
     fn xyz(&self) -> [f32; 3] {
@@ -163,6 +175,11 @@ impl VectorFilterApp {
                 MODES[self.p.mode.load(Ordering::Relaxed)].into(),
                 false,
             ),
+            (
+                "Filter".into(),
+                if self.p.enabled.load(Ordering::Relaxed) { "on" } else { "bypassed" }.into(),
+                false,
+            ),
         ]
     }
     /// One menu row's knob-2 edit; the play view reuses it so both
@@ -187,10 +204,12 @@ impl VectorFilterApp {
                 .p
                 .wet
                 .set((self.p.wet.get() + d as f32 * 0.02).clamp(0., 1.)),
-            _ => self.p.mode.store(
+            5 => self.p.mode.store(
                 (self.p.mode.load(Ordering::Relaxed) as i32 + d).rem_euclid(3) as usize,
                 Ordering::Relaxed,
             ),
+            // Right is on, left is bypassed: no toggling by accident.
+            _ => self.p.enabled.store(d > 0, Ordering::Relaxed),
         }
     }
     fn knob(&self, i: usize) -> Knob<'_> {
@@ -204,7 +223,13 @@ impl VectorFilterApp {
         }
     }
 }
-// ---- the menu: source bar, response graph with a live scope, type chips and four parameter cells (frame pixels, 640 x 360) ----
+// ---- the menu: one plain list, one row per parameter, all seven rows on one page (frame pixels, 640 x 360) ----
+//
+// Rows, in order: Source, X Cutoff, Y Resonance, Z Drive, Wet, Filter type, Filter (on / bypassed). That is the
+// old list plus the bypass switch, and it is the same order as `CONTROLS` after Source, so row `i + 1` is control
+// `i`. Up/down moves the selection (wraps), left/right or the knob changes the selected value (2 % a click on a
+// bar, accelerated by holding), pressing the knob puts the row back to its default. A tap selects a row, a tap or
+// drag on a bar sets it, [-] [+] step it, two quick taps reset it. Nothing is hidden: no modes, no pages.
 
 const MENU: Pal = Pal {
     bg: VF_BG,
@@ -216,18 +241,33 @@ const MENU: Pal = Pal {
     accent: VF_ACCENT,
     lit: VF_ACCENT,
 };
-/// The "no source" warning colour (amber) and the bypass red, both read on `bg` and on the plates.
+/// The "no source" / bypassed warning colour (amber), read on `bg` and on the plates.
 const VF_WARN: Rgb565 = Rgb565::new(31, 46, 8);
+
+const ROWS: usize = 7;
+const R_SOURCE: usize = 0;
+const R_TYPE: usize = 5;
+const R_POWER: usize = 6;
+const ROW_X: i32 = 8;
+const ROW_W: i32 = 624;
+const ROW_Y0: i32 = 34;
+const ROW_PITCH: i32 = 39;
+const ROW_H: i32 = 37;
+const BAR_X: i32 = 340;
+const BAR_W: i32 = 216;
+const LABELS: [&str; ROWS] = ["SOURCE", "X  CUTOFF", "Y  RESONANCE", "Z  DRIVE", "WET", "FILTER TYPE", "FILTER"];
+/// Where each bar's default sits (the notch drawn on it), by row 1..=4.
+const BAR_DEFAULTS: [f32; 4] = [DEFAULT_XYZ[0], DEFAULT_XYZ[1], DEFAULT_XYZ[2], 1.0];
 
 /// What a tap on a zone does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Do {
     Select,
     Step(i32),
-    /// Sets the row's 0..1 value from where along the zone the finger landed.
+    /// Sets the row's 0..1 value from where along the bar the finger is (and keeps following a drag).
     Set,
-    Bypass,
     Type(usize),
+    Power(bool),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -237,24 +277,21 @@ struct Zone {
     act: Do,
 }
 
-const BYPASS_PILL: (i32, i32, i32, i32) = (486, 4, 142, 32);
-const SRC_BAR: (i32, i32, i32, i32) = (12, 42, 616, 34);
-const SRC_BTN: [(i32, i32, i32, i32); 2] = [(506, 44, 56, 30), (566, 44, 58, 30)];
-const GRAPH: (i32, i32, i32, i32) = (12, 84, 372, 160);
-/// Parameter row (menu row) shown in cell `i`.
-const CELL_ROWS: [usize; 4] = [1, 2, 3, 4];
-const CELL_GROUP: [&str; 4] = ["SHAPE", "SHAPE", "GRIT", "BLEND"];
-
-fn type_chip(i: usize) -> (i32, i32, i32, i32) {
-    (392, 84 + i as i32 * 54, 236, 52)
+fn row_rect(i: usize) -> (i32, i32, i32, i32) {
+    (ROW_X, ROW_Y0 + i as i32 * ROW_PITCH, ROW_W, ROW_H)
 }
-fn cell(i: usize) -> (i32, i32, i32, i32) {
-    (12 + i as i32 * 155, 252, 151, 70)
+fn bar_zone(i: usize) -> (i32, i32, i32, i32) {
+    (BAR_X, row_rect(i).1, BAR_W, ROW_H)
 }
-/// The slider track of cell `i` (the tap target that sets the value).
-fn track(i: usize) -> (i32, i32, i32, i32) {
-    let c = cell(i);
-    (c.0 + 4, c.1 + 38, c.2 - 8, 30)
+fn step_zone(i: usize, plus: bool) -> (i32, i32, i32, i32) {
+    let y = row_rect(i).1;
+    if plus { (596, y, 34, ROW_H) } else { (562, y, 32, ROW_H) }
+}
+fn type_zone(i: usize, t: usize) -> (i32, i32, i32, i32) {
+    (BAR_X + t as i32 * 73, row_rect(i).1, 70, ROW_H)
+}
+fn power_zone(i: usize, on: bool) -> (i32, i32, i32, i32) {
+    (if on { BAR_X } else { BAR_X + 110 }, row_rect(i).1, 106, ROW_H)
 }
 
 fn help_for(row: usize) -> &'static str {
@@ -264,7 +301,8 @@ fn help_for(row: usize) -> &'static str {
         2 => "RESONANCE: boosts the sound right at the cutoff. High values whistle and ring.",
         3 => "DRIVE: pushes the signal harder into the filter for warmth and grit.",
         4 => "WET: how much filtered sound you hear. 0% is the plain source, 100% is all filter.",
-        _ => "TYPE: low pass keeps the lows, band pass a slice around the cutoff, high pass the highs.",
+        5 => "TYPE: low pass keeps the lows, band pass a slice around the cutoff, high pass the highs.",
+        _ => "FILTER: ON runs the sound through the filter, BYPASSED lets it pass untouched.",
     }
 }
 
@@ -288,178 +326,225 @@ fn response(cut: f32, res: f32, drive: f32, mode: usize) -> Vec<[f32; 2]> {
 impl VectorFilterApp {
     /// Every touch zone of the menu, from the same rectangles the drawing uses. Later zones sit on top.
     fn menu_zones(&self) -> Vec<Zone> {
-        let mut z = vec![
-            Zone { r: SRC_BAR, row: 0, act: Do::Select },
-            Zone { r: SRC_BTN[0], row: 0, act: Do::Step(-1) },
-            Zone { r: SRC_BTN[1], row: 0, act: Do::Step(1) },
-            Zone { r: BYPASS_PILL, row: 0, act: Do::Bypass },
-        ];
-        for t in 0..MODES.len() {
-            z.push(Zone { r: type_chip(t), row: 5, act: Do::Type(t) });
-        }
-        for (i, row) in CELL_ROWS.iter().enumerate() {
-            z.push(Zone { r: cell(i), row: *row, act: Do::Select });
-            z.push(Zone { r: track(i), row: *row, act: Do::Set });
+        let mut z = Vec::new();
+        for row in 0..ROWS {
+            z.push(Zone { r: row_rect(row), row, act: Do::Select });
+            match row {
+                1..=4 => {
+                    z.push(Zone { r: bar_zone(row), row, act: Do::Set });
+                    z.push(Zone { r: step_zone(row, false), row, act: Do::Step(-1) });
+                    z.push(Zone { r: step_zone(row, true), row, act: Do::Step(1) });
+                }
+                R_TYPE => {
+                    for t in 0..MODES.len() {
+                        z.push(Zone { r: type_zone(row, t), row, act: Do::Type(t) });
+                    }
+                    z.push(Zone { r: step_zone(row, false), row, act: Do::Step(-1) });
+                    z.push(Zone { r: step_zone(row, true), row, act: Do::Step(1) });
+                }
+                R_POWER => {
+                    z.push(Zone { r: power_zone(row, true), row, act: Do::Power(true) });
+                    z.push(Zone { r: power_zone(row, false), row, act: Do::Power(false) });
+                    z.push(Zone { r: step_zone(row, false), row, act: Do::Step(-1) });
+                    z.push(Zone { r: step_zone(row, true), row, act: Do::Step(1) });
+                }
+                _ => {
+                    z.push(Zone { r: step_zone(row, false), row, act: Do::Step(-1) });
+                    z.push(Zone { r: step_zone(row, true), row, act: Do::Step(1) });
+                }
+            }
         }
         z
     }
 
-    /// A tap on the menu, in frame pixels: selects the row under it and does what the zone says.
+    /// A row's 0..1 bar position (rows 1..=4).
+    fn bar_value(&self, row: usize) -> f32 {
+        match row {
+            1..=3 => self.p.xyz[row - 1].get(),
+            _ => self.p.wet.get(),
+        }
+        .clamp(0., 1.)
+    }
+
+    fn set_from_x(&mut self, row: usize, x: f32) {
+        let f = ((x - BAR_X as f32) / BAR_W as f32).clamp(0., 1.);
+        match row {
+            1..=3 => self.p.xyz[row - 1].set(f),
+            4 => self.p.wet.set(f),
+            _ => {}
+        }
+    }
+
+    /// Puts menu row `row` back to where the app starts (the knob press and the double tap).
+    fn reset_row_default(&mut self, row: usize) {
+        match row {
+            R_SOURCE => self.p.source.store(NO_SOURCE, Ordering::Relaxed),
+            1..=3 => self.p.xyz[row - 1].set(DEFAULT_XYZ[row - 1]),
+            4 => self.p.wet.set(1.),
+            R_TYPE => self.p.mode.store(0, Ordering::Relaxed),
+            _ => self.p.enabled.store(true, Ordering::Relaxed),
+        }
+    }
+
+    /// A finger goes down on the menu, in frame pixels: selects the row under it and does what the zone says.
     fn menu_tap(&mut self, x: f32, y: f32) {
         let hit = self.menu_zones().into_iter().rev().find(|z| {
             let (zx, zy, zw, zh) = z.r;
             x >= zx as f32 && y >= zy as f32 && x < (zx + zw) as f32 && y < (zy + zh) as f32
         });
         let Some(z) = hit else { return };
-        if z.act != Do::Bypass {
-            self.list.selected = z.row;
-        }
+        self.list.selected = z.row;
+        self.tap_row = if matches!(z.act, Do::Step(_)) { None } else { Some(z.row) };
         match z.act {
             Do::Select => {}
             Do::Step(d) => self.edit_row(z.row, d),
-            Do::Bypass => {
-                self.p.enabled.fetch_xor(true, Ordering::Relaxed);
-            }
             Do::Type(t) => self.p.mode.store(t.min(MODES.len() - 1), Ordering::Relaxed),
+            Do::Power(on) => self.p.enabled.store(on, Ordering::Relaxed),
             Do::Set => {
-                let (tx, _, tw, _) = z.r;
-                let f = ((x - tx as f32) / tw as f32).clamp(0., 1.);
-                match z.row {
-                    1..=3 => self.p.xyz[z.row - 1].set(f),
-                    4 => self.p.wet.set(f),
-                    _ => {}
+                self.drag = Some(z.row);
+                self.set_from_x(z.row, x);
+            }
+        }
+    }
+
+    /// The menu's pointer: down acts once, moves over a bar drag its value, up ends it; two quick taps that did not
+    /// move reset the row they are on.
+    fn menu_pointer(&mut self, x: f32, y: f32) {
+        if x < 0. || y < 0. {
+            if self.menu_down {
+                self.menu_down = false;
+                self.drag = None;
+                if self.moved {
+                    self.dtap.clear();
+                } else if let Some(row) = self.tap_row.take() {
+                    if self.dtap.tap(row as u64, self.down_x, 0., std::time::Instant::now()) {
+                        self.reset_row_default(row);
+                    }
                 }
+            }
+            return;
+        }
+        if !self.menu_down {
+            self.menu_down = true;
+            self.moved = false;
+            self.down_x = x;
+            self.tap_row = None;
+            self.drag = None;
+            self.menu_tap(x, y);
+        } else {
+            if (x - self.down_x).abs() > 10. {
+                self.moved = true;
+            }
+            if let Some(row) = self.drag {
+                self.set_from_x(row, x);
             }
         }
     }
 
     fn draw_menu(&mut self, f: &mut FrameBuffer) {
         let p = &MENU;
-        let sel = self.list.selected.min(5);
+        let sel = self.list.selected.min(ROWS - 1);
         let enabled = self.p.enabled.load(Ordering::Relaxed);
         let src = self.p.source.load(Ordering::Relaxed);
         let mode = self.p.mode.load(Ordering::Relaxed).min(MODES.len() - 1);
         let xyz = self.xyz();
+        let rows = self.rows();
         let wave = self.p.wave.lock().map(|w| w.clone()).unwrap_or_default();
         let peak = wave.iter().fold(0.0f32, |m, v| m.max(v.abs())).clamp(0.0, 1.0);
 
         f.clear(p.bg).ok();
-        kk::text(f, "VECTOR FILTER", 12, 4, Size2::Large, p.ink, -1);
-        // Bypass pill: lit when the filter is on.
-        let (bx, by, bw, bh) = BYPASS_PILL;
-        mm::cell(f, bx, by, bw, bh, 10, if enabled { p.lit } else { p.plate_hi }, if enabled { p.lit } else { VF_WARN });
-        kk::text(f, if enabled { "FILTER ON" } else { "BYPASSED" }, bx + bw / 2, by + 8, Size2::Medium, if enabled { p.bg } else { VF_WARN }, 0);
-
-        // Source bar.
-        let (sx, sy, sw, sh) = SRC_BAR;
-        mm::cell(f, sx, sy, sw, sh, 6, p.plate, if sel == 0 { p.accent } else { p.edge });
-        kk::text(f, "SOURCE", sx + 10, sy + 9, Size2::Medium, p.dim, -1);
-        let name = self.bus.source_name(src);
-        if src == NO_SOURCE {
-            kk::text(f, "NONE: TAP > TO CHOOSE", sx + 100, sy + 9, Size2::Medium, VF_WARN, -1);
-        } else {
-            kk::text(f, &mm::fit(&name, 270, Size2::Medium), sx + 100, sy + 9, Size2::Medium, p.ink, -1);
-        }
-        for (i, &(x, y, w, h)) in SRC_BTN.iter().enumerate() {
-            mm::cell(f, x, y, w, h, 5, p.plate_hi, p.edge);
-            kk::text(f, if i == 0 { "<" } else { ">" }, x + w / 2, y + 7, Size2::Medium, p.ink, 0);
-        }
-        // Live input / output level next to the source name.
-        mm::cell(f, 392, sy + 12, 100, 10, 4, p.bg, p.edge);
-        kk::rect(f, 394, sy + 14, ((96.0 * peak) as i32).max(if src == NO_SOURCE { 0 } else { 2 }), 6, p.lit);
-
-        // The response graph, with the output scope along its foot.
-        let (gx, gy, gw, gh) = GRAPH;
-        mm::cell(f, gx, gy, gw, gh, 6, p.plate, p.edge);
-        let (cx0, cx1) = (gx + 6, gx + gw - 6);
-        let (top, base) = (gy + 10, gy + gh - 40);
-        for g in 1..4 {
-            kk::rect(f, cx0, top + (base - top) * g / 4, cx1 - cx0, 1, Rgb565::new(3, 10, 12));
-        }
+        kk::text(f, "VECTOR FILTER", 12, 1, Size2::Large, p.ink, -1);
+        // A small picture of what is set (not touchable) and the live output level.
+        let (gx, gy, gw, gh) = (236, 3, 280, 28);
+        mm::cell(f, gx, gy, gw, gh, 5, p.plate, p.edge);
         let curve = response(xyz[0], xyz[1], xyz[2], mode);
-        let col_w = ((cx1 - cx0) as f32 / (curve.len() - 1) as f32).ceil() as i32 + 1;
+        let (x0, x1, top, base) = (gx + 6, gx + gw - 6, gy + 4, gy + gh - 4);
         let mut prev: Option<(i32, i32)> = None;
         for pt in &curve {
-            let x = cx0 + (pt[0] * (cx1 - cx0) as f32) as i32;
+            let x = x0 + (pt[0] * (x1 - x0) as f32) as i32;
             let y = base - (pt[1] * (base - top) as f32) as i32;
-            kk::rect(f, x, y, col_w, base - y, if enabled { Rgb565::new(2, 18, 16) } else { Rgb565::new(3, 10, 12) });
             if let Some((px, py)) = prev {
                 kk::line(f, px, py, x, y, 2, if enabled { p.lit } else { p.dim });
             }
             prev = Some((x, y));
         }
-        let mx = cx0 + (xyz[0] * (cx1 - cx0) as f32) as i32;
-        kk::rect(f, mx, top - 4, 2, base - top + 4, if sel == 1 { p.accent } else { p.ink });
-        kk::text(f, "CUTOFF", (mx + 6).min(cx1 - 48), top - 2, Size2::Small, p.ink, -1);
-        kk::text(f, "LOW", cx0 + 2, base + 3, Size2::Small, p.dim, -1);
-        kk::text(f, "HIGH", cx1 - 2, base + 3, Size2::Small, p.dim, 1);
-        // Scope: the real output.
-        let (oy, oh) = (gy + gh - 28, 22);
-        if src != NO_SOURCE {
-            kk::rect(f, cx0, oy + oh / 2, cx1 - cx0, 1, Rgb565::new(3, 12, 12));
-        }
-        let n = wave.len().max(1);
-        let mut last: Option<(i32, i32)> = None;
-        for (i, v) in wave.iter().enumerate() {
-            let x = cx0 + (i * (cx1 - cx0) as usize / n) as i32;
-            let y = oy + oh / 2 - (v.clamp(-1.0, 1.0) * (oh / 2) as f32) as i32;
-            if let Some((lx, ly)) = last {
-                kk::line(f, lx, ly, x, y, 1, p.ink);
-            }
-            last = Some((x, y));
-        }
+        kk::rect(f, x0 + (xyz[0] * (x1 - x0) as f32) as i32, top - 1, 1, base - top + 1, p.ink);
         if src == NO_SOURCE {
-            kk::text(f, "NO SOURCE", cx0 + (cx1 - cx0) / 2, oy + 5, Size2::Small, VF_WARN, 0);
+            kk::text(f, "NO SOURCE", 580, 11, Size2::Small, VF_WARN, 0);
+        } else {
+            mm::cell(f, 526, 11, 102, 10, 4, p.bg, p.edge);
+            kk::rect(f, 528, 13, ((98.0 * peak) as i32).max(2), 6, p.lit);
         }
 
-        // Type chips: what each one keeps, drawn as a little response.
-        let kinds = ["LOW PASS", "BAND PASS", "HIGH PASS"];
-        let keeps = ["keeps the lows", "keeps a slice", "keeps the highs"];
-        for t in 0..MODES.len() {
-            let (x, y, w, h) = type_chip(t);
-            let live = t == mode;
-            mm::cell(f, x, y, w, h, 6, if live { p.lit } else { p.plate }, if live { p.lit } else if sel == 5 { p.accent } else { p.edge });
-            let ink = if live { p.bg } else { p.ink };
-            kk::text(f, kinds[t], x + 64, y + 9, Size2::Medium, ink, -1);
-            kk::text(f, keeps[t], x + 64, y + 30, Size2::Small, if live { p.bg } else { p.dim }, -1);
-            let glyph: Vec<[f32; 2]> = response(0.5, 0.0, 0.0, t).into_iter().step_by(10).collect();
-            let mut last: Option<(i32, i32)> = None;
-            for g in &glyph {
-                let gx2 = x + 10 + (g[0] * 44.0) as i32;
-                let gy2 = y + h - 10 - (g[1] * 30.0) as i32;
-                if let Some((lx, ly)) = last {
-                    kk::line(f, lx, ly, gx2, gy2, 2, ink);
-                }
-                last = Some((gx2, gy2));
-            }
-        }
-
-        // The four parameter cells.
-        for (i, &row) in CELL_ROWS.iter().enumerate() {
-            let (x, y, w, h) = cell(i);
-            let on = sel == row;
+        for (i, row) in rows.iter().enumerate().take(ROWS) {
+            let (x, y, w, h) = row_rect(i);
+            let on = sel == i;
             mm::cell(f, x, y, w, h, 6, if on { p.plate_hi } else { p.plate }, if on { p.accent } else { p.edge });
-            let (name, value) = (self.rows()[row].0.clone(), self.rows()[row].1.clone());
-            let _ = name;
-            kk::text(f, ["CUTOFF", "RESONANCE", "DRIVE", "WET"][i], x + 8, y + 5, Size2::Medium, if on { p.accent } else { p.ink }, -1);
-            kk::text(f, CELL_GROUP[i], x + w - 8, y + 8, Size2::Small, p.dim, 1);
-            kk::text(f, &value, x + 8, y + 21, Size2::Medium, p.ink, -1);
-            let (tx, ty, tw, _) = track(i);
-            let v = match row {
-                1..=3 => self.p.xyz[row - 1].get(),
-                _ => self.p.wet.get(),
+            if on {
+                kk::rect(f, x + 3, y + 6, 4, h - 12, p.accent);
             }
-            .clamp(0., 1.);
-            kk::round_rect(f, tx, ty + 9, tw, 14, 6, p.bg);
-            kk::round_rect(f, tx, ty + 9, ((tw as f32 * v) as i32).max(12), 14, 6, if on { p.accent } else { p.lit });
+            kk::text(f, LABELS[i], x + 14, y + (h - 16) / 2, Size2::Medium, if on { p.accent } else { p.ink }, -1);
+            let value = row.1.replace('\u{D7}', "x");
+            let vy = y + (h - 32) / 2;
+            let (mut ink, mut shown) = (p.ink, value.clone());
+            match i {
+                R_SOURCE if src == NO_SOURCE => {
+                    ink = VF_WARN;
+                    shown = "NONE".into();
+                    kk::text(f, "CHOOSE ONE WITH < >", 230, y + (h - 12) / 2, Size2::Small, VF_WARN, -1);
+                }
+                R_SOURCE => shown = mm::fit(&value, 400, Size2::Large),
+                R_POWER => {
+                    shown = (if enabled { "ON" } else { "BYPASSED" }).into();
+                    if !enabled {
+                        ink = VF_WARN;
+                    }
+                }
+                _ => {}
+            }
+            kk::text(f, &shown, 150, vy, Size2::Large, ink, -1);
+            match i {
+                1..=4 => {
+                    let v = self.bar_value(i);
+                    let ty = y + (h - 14) / 2;
+                    kk::round_rect(f, BAR_X, ty, BAR_W, 14, 6, p.bg);
+                    kk::round_rect(f, BAR_X, ty, ((BAR_W as f32 * v) as i32).max(12), 14, 6, if on { p.accent } else { p.lit });
+                    let d = BAR_X + ((BAR_W - 2) as f32 * BAR_DEFAULTS[i - 1]) as i32;
+                    kk::rect(f, d, ty - 3, 2, 20, p.dim);
+                }
+                R_TYPE => {
+                    for (t, name) in ["LOW", "BAND", "HIGH"].iter().enumerate() {
+                        let (sx, sy, sw, sh) = type_zone(i, t);
+                        let live = t == mode;
+                        mm::cell(f, sx, sy + 4, sw, sh - 8, 5, if live { p.lit } else { p.plate_hi }, if live { p.lit } else { p.edge });
+                        kk::text(f, name, sx + sw / 2, sy + (sh - 16) / 2, Size2::Medium, if live { p.bg } else { p.ink }, 0);
+                    }
+                }
+                R_POWER => {
+                    for (is_on, name) in [(true, "ON"), (false, "BYPASS")] {
+                        let (sx, sy, sw, sh) = power_zone(i, is_on);
+                        let live = is_on == enabled;
+                        let col = if is_on { p.lit } else { VF_WARN };
+                        mm::cell(f, sx, sy + 4, sw, sh - 8, 5, if live { col } else { p.plate_hi }, if live { col } else { p.edge });
+                        kk::text(f, name, sx + sw / 2, sy + (sh - 16) / 2, Size2::Medium, if live { p.bg } else { p.ink }, 0);
+                    }
+                }
+                _ => {}
+            }
+            // [-] [+] on the value rows, [<] [>] on the rest.
+            for plus in [false, true] {
+                let (bx, by, bw, bh) = step_zone(i, plus);
+                if matches!(i, 1..=4) {
+                    mm::step_button(f, bx, by + 4, bw, bh - 8, plus, p);
+                } else {
+                    mm::cell(f, bx, by + 4, bw, bh - 8, 4, p.plate_hi, p.edge);
+                    kk::text(f, if plus { ">" } else { "<" }, bx + bw / 2, by + (bh - 16) / 2, Size2::Medium, p.ink, 0);
+                }
+            }
         }
-        if sel == 0 {
-            let (x, y, w, h) = SRC_BAR;
-            mm::focus(f, x, y, w, h, 6, p.accent);
-        }
-
-        kk::text(f, &mm::fit(help_for(sel), 616, Size2::Small), 12, 328, Size2::Small, p.ink, -1);
-        kk::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   PRESS KNOB: RESET   TAP A BAR TO SET IT   R1: PLAY VIEW", 12, 344, Size2::Small, p.dim, -1);
+        kk::text(f, &mm::fit(help_for(sel), 616, Size2::Small), 12, 309, Size2::Small, p.ink, -1);
+        kk::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   PRESS KNOB: DEFAULT   R1: PLAY VIEW", 12, 325, Size2::Small, p.dim, -1);
+        kk::text(f, "TOUCH: TAP A ROW TO SELECT   TAP OR DRAG A BAR TO SET   TWO TAPS: DEFAULT", 12, 341, Size2::Small, p.dim, -1);
     }
 }
 
@@ -568,8 +653,15 @@ impl App for VectorFilterApp {
         let step = play.tick(self, i);
         self.kit = play;
         let i = &step.input;
-        self.list.navigate_input(i, 6, self.nav.get() as i32);
+        if !step.menu {
+            return;
+        }
+        self.list.navigate_input(i, ROWS, self.nav.get() as i32);
         self.edit_row(self.list.selected, i.knob2);
+        // Pressing the knob puts the selected row back to its default.
+        if i.knob1_press {
+            self.reset_row_default(self.list.selected);
+        }
     }
     fn draw(&mut self, f: &mut FrameBuffer) {
         if !self.kit.menu {
@@ -595,7 +687,14 @@ impl App for VectorFilterApp {
             RowShape::Slider(p[0]), RowShape::Slider(p[1]), RowShape::Slider(p[2]),
             RowShape::Slider(self.p.wet.get().clamp(0.0, 1.0)),
             RowShape::choice(self.p.mode.load(Ordering::Relaxed), MODES.len()),
+            RowShape::Toggle(self.p.enabled.load(Ordering::Relaxed)),
         ]
+    }
+    fn hint(&self) -> String {
+        match self.play_column() {
+            Some(col) => crate::app::hints::play(&col.layer).into(),
+            None => "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT RESETS \u{B7} R1 PLAY VIEW".into(),
+        }
     }
     fn slint_selected(&self) -> usize {
         self.list.selected
@@ -605,12 +704,7 @@ impl App for VectorFilterApp {
             return;
         }
         if self.kit.menu {
-            if x < 0. || y < 0. {
-                self.menu_down = false;
-            } else if !self.menu_down {
-                self.menu_down = true;
-                self.menu_tap(x, y);
-            }
+            self.menu_pointer(x, y);
             return;
         }
         if x >= 1000. {
@@ -793,55 +887,215 @@ mod tests {
         a.slint_pointer_pick(x + 1., y);
         a.slint_pointer_pick(-1., -1.);
     }
+    fn step_input(rows: i32) -> Input {
+        Input { navigation_steps: rows, ..Default::default() }
+    }
+    fn turn(n: i32) -> Input {
+        Input { knob2: n, nav_x: n, ..Default::default() }
+    }
+    fn value(a: &VectorFilterApp, row: usize) -> String {
+        a.slint_rows()[row].1.clone()
+    }
+    fn overlap(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
+        a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3
+    }
     #[test]
-    fn the_menu_keeps_its_six_rows_and_every_touch_zone_is_at_least_29_frame_pixels() {
+    fn the_menu_is_one_list_of_seven_rows_in_the_old_order_and_the_saved_params_keep_theirs() {
         let (a, _) = in_menu();
         let rows: Vec<String> = a.slint_rows().into_iter().map(|r| r.0).collect();
-        assert_eq!(rows, ["Source", "X \u{B7} Cutoff", "Y \u{B7} Resonance", "Z \u{B7} Drive", "Wet", "Filter type"]);
+        assert_eq!(rows, ["Source", "X \u{B7} Cutoff", "Y \u{B7} Resonance", "Z \u{B7} Drive", "Wet", "Filter type", "Filter"]);
+        let shapes = a.slint_row_shapes();
+        assert_eq!(shapes.len(), 7);
+        assert!(matches!(shapes[6], crate::app::RowShape::Toggle(true)));
+        let saved: Vec<String> = a.instance_params().into_iter().map(|p| p.label).collect();
+        assert_eq!(saved, CONTROLS, "saved settings and modulation routes keep their ids and order");
         let zones = a.menu_zones();
-        for row in 0..6 {
+        for row in 0..ROWS {
             assert!(zones.iter().any(|z| z.row == row), "row {row} has a touch zone");
         }
         for z in &zones {
-            assert!(z.r.2 >= 29 && z.r.3 >= 29, "{z:?} is too small to touch");
+            assert!(z.r.2 >= 31 && z.r.3 >= 31, "{z:?} is too small to touch (31 frame px is 37 px on the 800 x 480 panel)");
             assert!(z.r.0 >= 0 && z.r.1 >= 0 && z.r.0 + z.r.2 <= 640 && z.r.1 + z.r.3 <= 360, "{z:?} is on the panel");
+            let r = row_rect(z.row);
+            assert!(z.r.0 >= r.0 && z.r.1 >= r.1 && z.r.0 + z.r.2 <= r.0 + r.2 && z.r.1 + z.r.3 <= r.1 + r.3, "{z:?} stays inside its row");
+        }
+        for i in 0..ROWS {
+            for j in i + 1..ROWS {
+                assert!(!overlap(row_rect(i), row_rect(j)), "rows {i} and {j} overlap");
+            }
+        }
+        // Zones of one row do not cover each other except a zone on the row itself.
+        for z in zones.iter().filter(|z| z.act != Do::Select) {
+            for w in zones.iter().filter(|w| w.act != Do::Select && w.row == z.row && w.r != z.r) {
+                assert!(!overlap(z.r, w.r), "{z:?} overlaps {w:?}");
+            }
         }
     }
     #[test]
-    fn taps_set_the_bars_pick_the_type_toggle_the_bypass_and_step_the_source() {
-        let (mut a, input) = in_menu();
-        tap(&mut a, track(0), 0.25);
-        assert!((a.p.xyz[0].get() - 0.25).abs() < 0.03, "cutoff {}", a.p.xyz[0].get());
-        assert_eq!(a.list.selected, 1);
-        tap(&mut a, track(3), 1.0);
-        assert!(a.p.wet.get() > 0.95);
-        tap(&mut a, track(3), 0.0);
-        assert!(a.p.wet.get() < 0.05);
-        tap(&mut a, type_chip(2), 0.5);
-        assert_eq!(a.p.mode.load(Ordering::Relaxed), 2);
-        assert_eq!(a.list.selected, 5);
-        tap(&mut a, BYPASS_PILL, 0.5);
-        assert!(!a.p.enabled.load(Ordering::Relaxed));
-        tap(&mut a, BYPASS_PILL, 0.5);
-        assert!(a.p.enabled.load(Ordering::Relaxed));
-        drop(input);
-        assert_eq!(a.p.source.load(Ordering::Relaxed), NO_SOURCE);
-        tap(&mut a, SRC_BTN[1], 0.5);
-        assert_ne!(a.p.source.load(Ordering::Relaxed), NO_SOURCE, "[>] picks a source");
-        // A finger that stays down acts once.
-        let before = a.p.xyz[1].get();
-        a.slint_pointer_pick(track(1).0 as f32 + 10., track(1).1 as f32 + 5.);
-        a.slint_pointer_pick(track(1).0 as f32 + 100., track(1).1 as f32 + 5.);
-        a.slint_pointer_pick(-1., -1.);
-        assert_ne!(a.p.xyz[1].get(), before);
+    fn up_and_down_visit_every_row_in_order_and_wrap_round() {
+        let (mut a, _) = in_menu();
+        for k in 0..ROWS {
+            assert_eq!(a.slint_selected(), k, "down reaches row {k} in order");
+            a.tick(&step_input(1));
+        }
+        assert_eq!(a.slint_selected(), 0, "past the last row it wraps to the first");
+        a.tick(&step_input(-1));
+        assert_eq!(a.slint_selected(), ROWS - 1, "and up from the first goes to the last");
+        for k in (0..ROWS - 1).rev() {
+            a.tick(&step_input(-1));
+            assert_eq!(a.slint_selected(), k);
+        }
     }
     #[test]
-    fn the_menu_reads_at_4_5_to_1_draws_cells_and_shows_the_live_state() {
+    fn left_and_right_change_every_row_and_the_bars_stop_at_their_ends() {
+        let (mut a, _) = in_menu();
+        for row in 1..=4 {
+            a.list.selected = row;
+            a.p.wet.set(0.5);
+            let before = value(&a, row);
+            a.tick(&turn(1));
+            assert_ne!(value(&a, row), before, "right changes row {row}");
+            a.tick(&turn(-2));
+            assert_ne!(value(&a, row), before, "left goes below where it was");
+            a.tick(&turn(200));
+            assert_eq!(a.bar_value(row), 1.0, "row {row} stops at the top");
+            a.tick(&turn(-200));
+            assert_eq!(a.bar_value(row), 0.0, "and at the bottom, no wrap");
+        }
+        // The filter type steps LP, BP, HP and comes round.
+        a.list.selected = R_TYPE;
+        assert_eq!(value(&a, R_TYPE), "Low pass");
+        a.tick(&turn(1));
+        assert_eq!(value(&a, R_TYPE), "Band pass");
+        a.tick(&turn(1));
+        assert_eq!(value(&a, R_TYPE), "High pass");
+        a.tick(&turn(1));
+        assert_eq!(value(&a, R_TYPE), "Low pass");
+        a.tick(&turn(-1));
+        assert_eq!(value(&a, R_TYPE), "High pass");
+        // Right is on, left is bypassed, and neither flips it back.
+        a.list.selected = R_POWER;
+        a.tick(&turn(-1));
+        assert_eq!(value(&a, R_POWER), "bypassed");
+        a.tick(&turn(-1));
+        assert_eq!(value(&a, R_POWER), "bypassed");
+        a.tick(&turn(1));
+        assert_eq!(value(&a, R_POWER), "on");
+        // The source steps through what is on the bus, starting from none.
+        a.list.selected = R_SOURCE;
+        assert_eq!(value(&a, R_SOURCE), "none");
+        a.tick(&turn(1));
+        assert_ne!(a.p.source.load(Ordering::Relaxed), NO_SOURCE);
+        a.tick(&turn(-1));
+        assert_eq!(a.p.source.load(Ordering::Relaxed), NO_SOURCE);
+    }
+    #[test]
+    fn pressing_the_knob_puts_the_selected_row_back_to_its_default_and_leaves_the_rest() {
+        let (mut a, _) = in_menu();
+        a.tick(&turn(1));
+        for row in 1..=6 {
+            a.list.selected = row;
+            a.tick(&turn(if row == R_POWER { -1 } else { 7 }));
+        }
+        let moved: Vec<String> = (0..ROWS).map(|r| value(&a, r)).collect();
+        a.list.selected = 2;
+        a.tick(&Input { knob1_press: true, ..Default::default() });
+        assert!((a.p.xyz[1].get() - DEFAULT_XYZ[1]).abs() < 1e-6, "resonance is back");
+        for r in (0..ROWS).filter(|r| *r != 2) {
+            assert_eq!(value(&a, r), moved[r], "row {r} was not touched");
+        }
+        for row in 0..ROWS {
+            a.list.selected = row;
+            a.tick(&Input { knob1_press: true, ..Default::default() });
+        }
+        assert_eq!(a.p.xyz.iter().map(|x| x.get()).collect::<Vec<_>>(), DEFAULT_XYZ);
+        assert_eq!(a.p.wet.get(), 1.);
+        assert_eq!(a.p.mode.load(Ordering::Relaxed), 0);
+        assert!(a.p.enabled.load(Ordering::Relaxed));
+        assert_eq!(a.p.source.load(Ordering::Relaxed), NO_SOURCE);
+    }
+    #[test]
+    fn r1_opens_and_closes_the_menu_and_the_menu_keys_do_nothing_on_the_play_view() {
+        let (mut a, _) = fixture();
+        assert!(a.play_column().is_some());
+        a.tick(&Input { shoulder_press: [false, true], ..Default::default() });
+        assert!(a.play_column().is_none(), "R1 opens the list");
+        a.tick(&step_input(3));
+        assert_eq!(a.slint_selected(), 3);
+        a.tick(&Input { shoulder_press: [false, true], ..Default::default() });
+        assert!(a.play_column().is_some(), "R1 again is back on the play view");
+        a.tick(&step_input(2));
+        assert_eq!(a.slint_selected(), 3, "the play view does not move the list");
+        assert!(crate::contract::hint_problems(&a.hint()).is_empty());
+        a.kit.menu = true;
+        assert!(a.hint().contains("SELECT RESETS") && crate::contract::hint_problems(&a.hint()).is_empty());
+    }
+    #[test]
+    fn touch_selects_rows_sets_and_drags_bars_picks_types_and_resets_on_two_taps() {
+        let (mut a, input) = in_menu();
+        // A tap on a bar sets it and selects its row.
+        tap(&mut a, bar_zone(1), 0.25);
+        assert!((a.p.xyz[0].get() - 0.25).abs() < 0.03, "cutoff {}", a.p.xyz[0].get());
+        assert_eq!(a.list.selected, 1);
+        tap(&mut a, bar_zone(4), 1.0);
+        assert!(a.p.wet.get() > 0.95);
+        tap(&mut a, bar_zone(4), 0.0);
+        assert!(a.p.wet.get() < 0.05);
+        // A drag follows the finger and acts on the row it started on.
+        let b = bar_zone(2);
+        a.slint_pointer_pick(b.0 as f32 + 20., b.1 as f32 + 10.);
+        a.slint_pointer_pick(b.0 as f32 + 100., b.1 as f32 + 60.);
+        a.slint_pointer_pick(b.0 as f32 + 150., b.1 as f32 + 10.);
+        assert!((a.p.xyz[1].get() - 150. / BAR_W as f32).abs() < 0.01, "follows to {}", a.p.xyz[1].get());
+        a.slint_pointer_pick(-1., -1.);
+        // A tap on a bar leaves everything else alone; the type row picks its segment, the filter row its side.
+        tap(&mut a, type_zone(R_TYPE, 2), 0.5);
+        assert_eq!(a.p.mode.load(Ordering::Relaxed), 2);
+        assert_eq!(a.list.selected, R_TYPE);
+        tap(&mut a, power_zone(R_POWER, false), 0.5);
+        assert!(!a.p.enabled.load(Ordering::Relaxed));
+        tap(&mut a, power_zone(R_POWER, true), 0.5);
+        assert!(a.p.enabled.load(Ordering::Relaxed));
+        // [-] [+] step by the knob's step; the source gets [<] [>].
+        a.p.xyz[2].set(0.5);
+        tap(&mut a, step_zone(3, true), 0.5);
+        assert!((a.p.xyz[2].get() - 0.52).abs() < 1e-5);
+        tap(&mut a, step_zone(3, false), 0.5);
+        tap(&mut a, step_zone(3, false), 0.5);
+        assert!((a.p.xyz[2].get() - 0.48).abs() < 1e-5, "quick taps on [-] step twice, they do not reset");
+        drop(input);
+        assert_eq!(a.p.source.load(Ordering::Relaxed), NO_SOURCE);
+        tap(&mut a, step_zone(R_SOURCE, true), 0.5);
+        assert_ne!(a.p.source.load(Ordering::Relaxed), NO_SOURCE, "[>] picks a source");
+        // A tap on the plate only selects.
+        let before = a.p.xyz[0].get();
+        tap(&mut a, (row_rect(1).0 + 4, row_rect(1).1, 60, ROW_H), 0.5);
+        assert_eq!((a.list.selected, a.p.xyz[0].get()), (1, before));
+        // Two quick taps on a row put it back; a tap, a drag and a tap do not.
+        tap(&mut a, bar_zone(1), 0.9);
+        tap(&mut a, bar_zone(1), 0.9);
+        assert!((a.p.xyz[0].get() - DEFAULT_XYZ[0]).abs() < 1e-6, "double tap resets cutoff to {}", a.p.xyz[0].get());
+        tap(&mut a, bar_zone(1), 0.3);
+        a.slint_pointer_pick(bar_zone(1).0 as f32 + 60., bar_zone(1).1 as f32 + 5.);
+        a.slint_pointer_pick(bar_zone(1).0 as f32 + 160., bar_zone(1).1 as f32 + 5.);
+        a.slint_pointer_pick(-1., -1.);
+        tap(&mut a, bar_zone(1), 0.5);
+        assert!((a.p.xyz[0].get() - 0.5).abs() < 0.03, "a drag between two taps breaks the pair");
+        // A finger that stays down acts once.
+        let before = a.p.mode.load(Ordering::Relaxed);
+        let z = type_zone(R_TYPE, (before + 1) % 3);
+        a.slint_pointer_pick(z.0 as f32 + 5., z.1 as f32 + 5.);
+        a.slint_pointer_pick(z.0 as f32 + 6., z.1 as f32 + 5.);
+        a.slint_pointer_pick(-1., -1.);
+        assert_eq!(a.p.mode.load(Ordering::Relaxed), (before + 1) % 3);
+    }
+    #[test]
+    fn the_menu_reads_at_4_5_to_1_draws_the_list_and_shows_the_live_state() {
         for (name, fg, bg) in MENU.text_pairs() {
             let c = mm::contrast(fg, bg);
             assert!(c >= 4.5, "{name}: {c:.2}");
         }
-        for (name, fg, bg) in [("warn on bg", VF_WARN, MENU.bg), ("warn on plate_hi", VF_WARN, MENU.plate_hi), ("bg on accent", MENU.bg, MENU.accent)] {
+        for (name, fg, bg) in [("warn on bg", VF_WARN, MENU.bg), ("warn on plate", VF_WARN, MENU.plate), ("warn on plate_hi", VF_WARN, MENU.plate_hi), ("bg on warn", MENU.bg, VF_WARN), ("bg on accent", MENU.bg, MENU.accent)] {
             assert!(mm::contrast(fg, bg) >= 4.5, "{name}");
         }
         let (mut a, _) = in_menu();
@@ -849,13 +1103,17 @@ mod tests {
         a.draw(&mut fb);
         let first = fb.buffer().to_vec();
         assert!(first.iter().filter(|p| **p != first[0]).count() > 8000);
-        // The picture follows the cutoff: moving it changes the pixels.
         a.p.xyz[0].set(0.2);
         let mut fb2 = FrameBuffer::new();
         a.draw(&mut fb2);
-        assert_ne!(first, fb2.buffer().to_vec(), "the graph moves with the cutoff");
+        assert_ne!(first, fb2.buffer().to_vec(), "the bar and the little graph move with the cutoff");
+        // Another selected row draws differently from this one (the highlight moves).
+        a.list.selected = 5;
+        let mut fb3 = FrameBuffer::new();
+        a.draw(&mut fb3);
+        assert_ne!(fb2.buffer().to_vec(), fb3.buffer().to_vec());
         assert!(matches!(a.slint_extra(), SlintExtra::Screen(_)));
-        for row in 0..6 {
+        for row in 0..ROWS {
             assert!(!help_for(row).is_empty() && help_for(row).chars().count() <= 102, "row {row} help fits one line");
         }
     }
