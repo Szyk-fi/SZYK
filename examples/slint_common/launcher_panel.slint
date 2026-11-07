@@ -8,6 +8,9 @@ export component LauncherPanel inherits Rectangle {
     in property <color> accent: #FFDA8A;
     // The selected app's picture (a manifest's `icon`), large, in the detail panel. List rows carry only the name.
     in property <image> detail-icon; in property <bool> detail-has-icon;
+    // The selected app's screenshot (assets/app_previews/<id>.png, its own play screen) in a small device frame; the
+    // frame takes the accent of the app's flavour. Without a file the icon above is shown as before.
+    in property <image> preview; in property <bool> has-preview; in property <color> preview-accent: #FFDA8A;
     // FIND: the letters of a search live in the detail column while `find-open`; the list shows what matches `find-query`.
     in property <bool> find-open; in property <string> find-query;
     callback scroll-to(float);
@@ -105,14 +108,25 @@ export component LauncherPanel inherits Rectangle {
                 }
             }
         }
-        if !root.find-open : VerticalLayout {spacing:10px;
-            Text {text:root.family;color:#b0b0b8;font-size:14px;letter-spacing:1px;height:22px;}
+        if !root.find-open : VerticalLayout {spacing:root.has-preview?7px:10px;
+            Text {visible:!root.has-preview;height:root.has-preview?0px:22px;text:root.family;color:#b0b0b8;font-size:14px;letter-spacing:1px;}
             // The selected app's picture, large and centred; it gives way (down to 84px) when a long title or description needs the room.
-            Rectangle {min-height:root.detail-has-icon?84px:0px;preferred-height:root.detail-has-icon?124px:0px;max-height:root.detail-has-icon?150px:0px;vertical-stretch:0;
-                if root.detail-has-icon : Image {width:parent.width;height:parent.height;source:root.detail-icon;image-fit:contain;colorize:root.accent;}
+            Rectangle {min-height:root.has-preview?124px:(root.detail-has-icon?84px:0px);preferred-height:root.has-preview?162px:(root.detail-has-icon?124px:0px);max-height:root.has-preview?170px:(root.detail-has-icon?150px:0px);vertical-stretch:0;
+                // A tiny device screen: dark bezel, accent rim, the app's own play screen inside. Tap it to open the app.
+                if root.has-preview : Rectangle {background:#111114;border-radius:9px;border-width:2px;border-color:root.preview-accent;
+                    Rectangle {x:4px;y:4px;width:parent.width - 8px;height:parent.height - 8px;border-radius:5px;clip:true;background:#000000;
+                        Image {width:parent.width;height:parent.height;source:root.preview;image-fit:contain;}
+                    }
+                    // The section, as a small tag on the frame (the line above the picture is given to the picture).
+                    Rectangle {x:10px;y:parent.height - 28px;height:18px;width:tag.preferred-width + 14px;border-radius:9px;background:#000000d8;
+                        tag := Text {x:7px;text:root.family.to-uppercase();color:#FFFFFF;font-size:10px;font-weight:700;letter-spacing:0.8px;vertical-alignment:center;}
+                    }
+                    TouchArea {enabled:root.ids.length > 0;clicked => { root.open-app(root.ids[root.selected]); }}
+                }
+                if !root.has-preview && root.detail-has-icon : Image {width:parent.width;height:parent.height;source:root.detail-icon;image-fit:contain;colorize:root.accent;}
             }
-            Text {text:root.title==""?"Your next session":root.title;color:#FFFFFF;font-family:"Space Grotesk";font-size:29px;font-weight:600;wrap:word-wrap;}
-            Text {text:root.description;color:#c4c4cc;font-size:17px;wrap:word-wrap;vertical-stretch:1;}
+            Text {text:root.title==""?"Your next session":root.title;color:#FFFFFF;font-family:"Space Grotesk";font-size:root.has-preview?26px:29px;font-weight:600;wrap:word-wrap;}
+            Text {text:root.description;color:#c4c4cc;font-size:root.has-preview?15px:17px;wrap:word-wrap;vertical-stretch:1;}
             Rectangle {height:27px;border-radius:4px;background:#ffffff0b;Text {text:root.names.length>0?"OPEN APPLICATION":"← →  BROWSE CATEGORIES";color:root.accent;font-size:12px;horizontal-alignment:center;vertical-alignment:center;} TouchArea { enabled: root.ids.length > 0; clicked => { root.open-app(root.ids[root.selected]); } }}
         }
         if root.find-open : Rectangle {

@@ -406,6 +406,8 @@ slint::slint! {
         in-out property <image> home-icon; in-out property <bool> home-icon-ok: false;
         // FIND (the letters in the launcher) and the first-run tour card.
         in-out property <bool> home-find-open: false; in property <string> home-find-query;
+        // The selected app's screenshot (assets/app_previews) and the accent of its flavour, for the frame around it.
+        in-out property <image> home-preview; in-out property <bool> home-preview-ok: false; in-out property <color> home-preview-accent: #FFDA8A;
         callback home-find-key(string); callback home-tour();
         in property <int> tour-page: -1; in property <int> tour-count: 1; in property <string> tour-title; in property <string> tour-body; in property <bool> tour-last;
         callback tour-act(int);
@@ -1397,6 +1399,7 @@ slint::slint! {
                 find-open:root.home-find-open;find-query:root.home-find-query;
                 find-toggle=>{root.home-find-open=!root.home-find-open;}
                 find-key(k)=>{if k=="DONE"{root.home-find-open=false;}else{root.home-find-key(k);}}
+                preview:root.home-preview;has-preview:root.home-preview-ok;preview-accent:root.home-preview-accent;
                 tour=>{root.home-tour();}
                 category-picked(i)=>{root.home-category-picked(i);} open-app(i)=>{root.home-open(i);}
             }
@@ -4407,6 +4410,15 @@ fn daw_picture(p: app::Paint) -> slint::Image {
     thread_local! { static CACHE: RefCell<std::collections::HashMap<u32, slint::Image>> = RefCell::new(Default::default()); }
     CACHE.with(|c| c.borrow_mut().entry(p.rgb).or_insert_with(|| apps::studio::device::picture_path(p.rgb).and_then(|f| slint::Image::load_from_path(&f).ok()).unwrap_or_default()).clone())
 }
+/// The preview screenshot of an app (400x240, see `AppManifest::preview_file`), decoded on first selection and kept,
+/// so scrolling the list only ever swaps a cached image.
+fn launcher_preview(name: &str) -> Option<slint::Image> {
+    thread_local! { static CACHE: RefCell<std::collections::HashMap<String, Option<slint::Image>>> = RefCell::new(Default::default()); }
+    CACHE.with(|c| c.borrow_mut().entry(name.to_string()).or_insert_with(|| {
+        launcher::preview_file(name).and_then(|f| slint::Image::load_from_path(&f).ok())
+    }).clone())
+}
+
 
 /// Hands the launcher the pictures of the rows on screen and of the selected app. Call it when the
 /// visible rows or the selection change, not every frame.
@@ -4420,6 +4432,10 @@ fn apply_scale_visual(ui: &LiveHomeScreen, info: Option<app::music_scales::Scale
     ui.set_scale_visible(info.is_some());
     if let Some(info)=info {
         ui.set_scale_name(info.name.into()); ui.set_scale_root(info.root.into());ui.set_scale_notes(info.notes.into());
+    let shot = if selected.is_empty() { None } else { launcher_preview(selected) };
+    ui.set_home_preview_ok(shot.is_some());
+    ui.set_home_preview(shot.unwrap_or_default());
+    ui.set_home_preview_accent(app_palette(selected).map_or(slint::Color::from_rgb_u8(0xFF,0xDA,0x8A), |p| p.2));
         set_model!(ui, get_scale_keys, set_scale_keys, info.keys);
     }
 }
@@ -8409,6 +8425,7 @@ fn main() {
         });
     }
     ui.on_mixer_touched(move |c, d, a| {
+    launcher::install_previews(manifests.iter().map(|m| (m.name.clone(), m.preview_file())));
         if let Some(idx) = *active_for_board.borrow() {
             *board_for_callback.borrow_mut() = Some((idx, (c, d, a)));
         }

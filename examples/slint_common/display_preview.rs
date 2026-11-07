@@ -58,7 +58,10 @@ pub fn render(directory: &str) {
         }
         return;
     }
-    verify_parameter_hit_targets(&ui, &window);
+    // PORTAMAX_PREVIEWS_ONLY=1: only the play screen of each app at 800x480 (the source of assets/app_previews, see
+    // tools/gen_app_previews.sh); no menu view, no other sizes, no launcher or touch checks.
+    let previews_only = std::env::var("PORTAMAX_PREVIEWS_ONLY").is_ok();
+    if !previews_only { verify_parameter_hit_targets(&ui, &window); }
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     let mut report = String::from("app,view,width,height\n");
     for manifest in &manifests {
@@ -98,6 +101,7 @@ pub fn render(directory: &str) {
             for _ in 0..8 { if let Some(p) = processor.as_mut() { p.process(&mut samples, 2, 48000.); } }
         }
         for menu in [false, true] {
+            if previews_only && menu { continue; }
             if menu { app.tick(&Input { shoulder_press: [false, true], ..Default::default() }); }
             let (rows, selected, above, below) = app.slint_windowed_rows(VISIBLE_ROWS);
             ui.set_row_names(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.0.clone().into()).collect::<Vec<slint::SharedString>>())).into());
@@ -115,6 +119,7 @@ pub fn render(directory: &str) {
             apply_play_column(&ui, app.play_column());
             apply_instrument_visual(&ui, app.slint_extra());
             for (w, h) in [(800,480), (1000,600), (1460,656), (1600,900)] {
+                if previews_only && w != 800 { continue; }
                 window.set_size(PhysicalSize::new(w,h));
                 slint::platform::update_timers_and_animations();
                 assert_eq!(ui.get_live_display_width(), if w < 1460 {w as f32} else {800.});
@@ -127,6 +132,7 @@ pub fn render(directory: &str) {
         app.on_exit();
         println!("Display audit: {}", manifest.name);
     }
+    if previews_only { return; }
     apply_flavour(&ui, "");
     // The launcher and both logos exercise shell chrome and full-panel overlays.
     for (name, splash, szyk) in [("launcher",false,false),("startup-szyk",true,true),("startup-rove",true,false)] {
@@ -603,6 +609,7 @@ fn verify_launcher_icons(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
     // Rows: a tap on the 4th row (Peaks) and on the 5th (Keyboard, no symbol) opens that app; a swipe scrolls and opens nothing.
     for (row, want) in [(3usize, ids[3]), (4, ids[4]), (0, ids[0])] {
         opened.set(-1); let y = 43. + 56. + 49. * row as f32;
+    launcher::install_previews(manifests.iter().map(|m| (m.name.clone(), m.preview_file())));
         send(0, 250., y); send(2, 250., y);
         assert_eq!(opened.get(), want, "tap row {row}");
     }
@@ -627,6 +634,11 @@ fn verify_launcher_find_and_tour(ui: &LiveHomeScreen, window: &MinimalSoftwareWi
     ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(false); ui.set_pc_active(false); ui.set_active_kind(0);
     let names = ["Braids", "Clouds", "Plaits", "Peaks"];
     ui.set_home_count(names.len() as i32); ui.set_home_total(manifests.len() as i32); ui.set_home_offset(0); ui.set_home_category(0);
+        // The preview (the app's own screen, in a frame the colour of its flavour) shows for every app that has one.
+        assert!(ui.get_home_preview_ok() && ui.get_home_preview().size().width == 400, "{name}: launcher preview loaded");
+        window.set_size(PhysicalSize::new(1600,900)); slint::platform::update_timers_and_animations();
+        save(window, directory, &format!("{slug}-1600x900"), 1600, 900);
+        window.set_size(PhysicalSize::new(800,480)); slint::platform::update_timers_and_animations();
     ui.set_home_more_above(false); ui.set_home_more_below(false); ui.set_home_selected(0);
     ui.set_home_names(Rc::new(slint::VecModel::from(names.iter().map(|n| slint::SharedString::from(*n)).collect::<Vec<_>>())).into());
     ui.set_home_ids(Rc::new(slint::VecModel::from(vec![0, 1, 2, 3])).into());

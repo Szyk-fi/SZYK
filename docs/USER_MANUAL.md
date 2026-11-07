@@ -46,6 +46,11 @@ category, R1 opens it. F2 cycles categories, F3 opens Recent (last 12 apps
 opened this session, not persisted across restarts), F4 opens Mixer. A green
 dot marks an app with an active transport.
 
+**The preview.** The right-hand column of the Apps list shows a picture of the highlighted app: a screenshot of the app's
+own play screen in a small device frame, the frame's rim in the app's colour, with its name, section and description
+beneath. Move the highlight and the picture follows; tap the picture (or OPEN APPLICATION) to open the app. An app
+without a picture shows its icon instead. The pictures are regenerated with `tools/gen_app_previews.sh`.
+
 **FIND and TOUR (Apps list).** Under the sections, **FIND** opens a letter pad in the right-hand column (A to Z, 1 to 4,
 SPACE, DEL, CLEAR, DONE; every key is at least 36 px). The list narrows as you spell: apps whose name starts with the
 letters come first, then a word of the name, then the name containing them, then apps whose description or section does;

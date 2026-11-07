@@ -13,6 +13,10 @@ pub fn install_catalog(entries:impl Iterator<Item=(String,String,String)>){let m
 /// Launcher pictures: app name -> the file its manifest's `icon` names (see `AppManifest::icon_file`).
 fn icons()->&'static std::sync::Mutex<std::collections::HashMap<String,std::path::PathBuf>>{static C:std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,std::path::PathBuf>>>=std::sync::OnceLock::new();C.get_or_init(Default::default)}
 pub fn install_icons(entries:impl Iterator<Item=(String,Option<std::path::PathBuf>)>){let mut c=icons().lock().unwrap();for (name,file) in entries{match file{Some(f)=>{c.insert(name,f);}None=>{c.remove(&name);}}}}
+/// Launcher previews: app name -> its screenshot (see `AppManifest::preview_file`).
+fn previews()->&'static std::sync::Mutex<std::collections::HashMap<String,std::path::PathBuf>>{static C:std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,std::path::PathBuf>>>=std::sync::OnceLock::new();C.get_or_init(Default::default)}
+pub fn install_previews(entries:impl Iterator<Item=(String,Option<std::path::PathBuf>)>){let mut c=previews().lock().unwrap();for (name,file) in entries{match file{Some(f)=>{c.insert(name,f);}None=>{c.remove(&name);}}}}
+pub fn preview_file(name:&str)->Option<std::path::PathBuf>{previews().lock().unwrap().get(name).cloned()}
 /// The picture file of an app, if its manifest names one that exists.
 pub fn icon_file(name:&str)->Option<std::path::PathBuf>{icons().lock().unwrap().get(name).cloned()}
 pub fn category(name:&str)->usize {catalog().lock().unwrap().get(name).map(|e|e.0).unwrap_or_else(||fallback_category(name))}

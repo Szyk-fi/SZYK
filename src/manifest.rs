@@ -110,6 +110,14 @@ impl AppManifest {
         svg.is_file().then_some(svg)
     }
 
+    /// The launcher's preview of the app: a screenshot of its own play screen, `assets/app_previews/<id>.png`
+    /// (tools/gen_app_previews.sh makes them). None when the file is missing; the launcher then shows the icon.
+    #[allow(dead_code)] // the launcher example
+    pub fn preview_file(&self) -> Option<std::path::PathBuf> {
+        let f = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/app_previews")).join(format!("{}.png", self.id));
+        f.is_file().then_some(f)
+    }
+
     /// The description as the launcher's detail panel shows it: the manifest's text, then the firmwares to choose from
     /// when the app has alternates ("FIRMWARE  Stock / Parasite / Sheep").
     #[allow(dead_code)] // the launcher examples
@@ -235,6 +243,40 @@ mod tests {
         // every app, by name, is unique: the launcher, the patch files and the mixer find an app by it
         let mut all = std::collections::HashSet::new();
         for m in &apps { assert!(all.insert(m.name.to_lowercase()), "two apps are called {}", m.name); }
+    }
+
+    /// Every app has the screenshot the launcher shows for it (assets/app_previews/<id>.png, 400x240, made by
+    /// tools/gen_app_previews.sh), or is named in ALLOWED_MISSING; no file is left over for an app that is gone;
+    /// and the files are tracked by git (an untracked preview works here and is missing on every other checkout).
+    #[test]
+    fn every_app_has_a_tracked_launcher_preview() {
+        const ALLOWED_MISSING: &[&str] = &[];
+        let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/app_previews"));
+        let apps = discover(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps")));
+        for m in &apps {
+            if ALLOWED_MISSING.contains(&m.id.as_str()) { continue; }
+            let f = m.preview_file().unwrap_or_else(|| panic!("{}: no assets/app_previews/{}.png (run tools/gen_app_previews.sh {})", m.id, m.id, m.id));
+            let head = std::fs::read(&f).unwrap();
+            assert!(head.starts_with(b"\x89PNG") && head.len() > 24, "{}: not a PNG", m.id);
+            let (w, h) = (u32::from_be_bytes(head[16..20].try_into().unwrap()), u32::from_be_bytes(head[20..24].try_into().unwrap()));
+            assert_eq!((w, h), (400, 240), "{}: preview must be 400x240", m.id);
+            assert!(head.len() < 60_000, "{}: preview is {} bytes; keep them palette-quantised", m.id, head.len());
+        }
+        for e in std::fs::read_dir(root).expect("assets/app_previews") {
+            let name = e.unwrap().file_name().to_string_lossy().into_owned();
+            let id = name.strip_suffix(".png").unwrap_or_else(|| panic!("{name}: only <id>.png files belong in assets/app_previews"));
+            assert!(apps.iter().any(|m| m.id == id), "{name}: no app has this id any more");
+        }
+        // Tracked? Only checkable inside a git checkout with git installed; otherwise skipped.
+        if let Ok(out) = std::process::Command::new("git").args(["ls-files", "--", "assets/app_previews"]).current_dir(env!("CARGO_MANIFEST_DIR")).output() {
+            if out.status.success() && !out.stdout.is_empty() {
+                let tracked = String::from_utf8_lossy(&out.stdout).into_owned();
+                for m in &apps {
+                    if ALLOWED_MISSING.contains(&m.id.as_str()) { continue; }
+                    assert!(tracked.lines().any(|l| l == format!("assets/app_previews/{}.png", m.id)), "{}: preview exists but is not tracked: git add assets/app_previews/{}.png", m.id, m.id);
+                }
+            }
+        }
     }
 
     /// Every `icon` a manifest names is a real file under assets/ (with a

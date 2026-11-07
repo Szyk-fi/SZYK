@@ -61,6 +61,14 @@ Rendering does not prove every state fits; inspect captures, particularly
 expanded menus, long labels, media browsers and loaded games. No synthesized
 placeholder screen is substituted for app output.
 
+Launcher previews: the right-hand pane of the Apps list shows `assets/app_previews/<app id>.png` (400x240, palette
+PNG, about 10 KB each, 1 MB for all apps), the live app's own 800x480 play screen shrunk by
+`tools/gen_app_previews.sh` (`PORTAMAX_PREVIEWS_ONLY=1 ... --render-display`, then `tools/make_app_previews.py`). Run it
+after changing an app's screen or flavour (`tools/gen_app_previews.sh sorter,keyboard` for a few), and commit the PNGs.
+The images are decoded when an app is first highlighted and cached (`launcher_preview` in slint_home_live.rs), so
+scrolling swaps cached images. `manifest::tests::every_app_has_a_tracked_launcher_preview` requires a 400x240 file per
+app id (or an entry in its ALLOWED_MISSING list) that git tracks, and no file for an app that is gone.
+
 Console refinement: enclosure 1420×560 (60 wider, 40 shorter), with 87px pads
 (previously 78px), a centered pad deck, and recessed SZYK speaker perforations.
 The display remains 800×480; these are preview coordinates, not enclosure millimetres.
