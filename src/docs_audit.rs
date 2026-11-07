@@ -65,6 +65,8 @@ mod tests {
             // The card may carry extra lines (a FIRMWARE choice line); the sentence is the first paragraph.
             let full = m.launcher_description();
             let d = full.split("\n\n").next().unwrap_or("").trim();
+            // The whole card (the "after" line, the sentence and the firmware line) must fit the launcher's detail pane at the smaller type.
+            if full.chars().count() > 320 { bad.push(format!("{}: the card text is {} characters, the detail pane takes about 320", m.id, full.chars().count())); }
             if d.chars().count() < 24 { bad.push(format!("{}: description too short ({d:?})", m.id)); }
             if d.chars().count() > 260 { bad.push(format!("{}: description of {} characters does not fit the launcher card", m.id, d.chars().count())); }
             if !(d.ends_with('.') || d.ends_with(')') || d.ends_with('!') || d.ends_with('?')) { bad.push(format!("{}: description does not end like a sentence ({d:?})", m.id)); }

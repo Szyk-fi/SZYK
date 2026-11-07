@@ -41,7 +41,7 @@ pub fn render(directory: &str) {
         window.set_size(PhysicalSize::new(800,480)); ui.set_splash_active(false);
         for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
             match name {
-                "launcher_touch" => verify_launcher_touch(&ui, &window), "launcher_icons" => verify_launcher_icons(&ui, &window, directory),
+                "launcher_touch" => verify_launcher_touch(&ui, &window), "launcher_long" => render_launcher_long(&ui, &window, directory), "launcher_icons" => verify_launcher_icons(&ui, &window, directory),
                 "launcher_find" => verify_launcher_find_and_tour(&ui, &window, directory), "play_dial" => verify_play_dial_touch(&ui, &window),
                 "rove_dial" => verify_rove_dial_touch(&ui, &window, directory), "flavour_touch" => verify_flavour_touch(&ui, &window, directory), "play_touch" => verify_play_touch(&ui, &window, directory),
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
@@ -625,6 +625,44 @@ fn verify_launcher_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
 
 /// The launcher shows each app's manifest picture: rows, detail panel, the neutral ring for an app
 /// without one, and browsing (categories, tap, swipe) still works with the pictures in place.
+/// `PORTAMAX_VERIFY=launcher_long`: the launcher's detail pane for the apps whose card text (description plus any extra lines,
+/// `Manifest::launcher_description`) is longest, one still each at 800x480 and 1600x900 (`launcher-long-<id>*.png`). The six longest
+/// are picked, or `PORTAMAX_RENDER_LAUNCHER_APPS=Stages,Braids` names them. Prints each one's length.
+fn render_launcher_long(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    window.set_size(PhysicalSize::new(800,480));
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    launcher::install_icons(manifests.iter().map(|m| (m.name.clone(), m.icon_file())));
+    launcher::install_previews(manifests.iter().map(|m| (m.name.clone(), m.preview_file())));
+    launcher::install_catalog(manifests.iter().map(|m| (m.name.clone(), m.category.clone(), m.launcher_description())));
+    let mut order: Vec<usize> = (0..manifests.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(manifests[i].launcher_description().chars().count()));
+    let picked: Vec<usize> = match std::env::var("PORTAMAX_RENDER_LAUNCHER_APPS") {
+        Ok(list) => list.split(',').map(str::trim).filter(|n| !n.is_empty()).map(|n| manifests.iter().position(|m| m.name == n || m.id == n).unwrap_or_else(|| panic!("no app {n}"))).collect(),
+        Err(_) => order.into_iter().take(6).collect(),
+    };
+    let names: Vec<String> = picked.iter().map(|&i| manifests[i].name.clone()).collect();
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(false); ui.set_pc_active(false); ui.set_active_kind(0);
+    ui.set_home_count(names.len() as i32); ui.set_home_total(manifests.len() as i32); ui.set_home_offset(0); ui.set_home_category(0);
+    ui.set_home_more_above(false); ui.set_home_more_below(false);
+    ui.set_home_names(Rc::new(slint::VecModel::from(names.iter().map(|n| slint::SharedString::from(n.as_str())).collect::<Vec<_>>())).into());
+    ui.set_home_ids(Rc::new(slint::VecModel::from(picked.iter().map(|&i| i as i32).collect::<Vec<_>>())).into());
+    ui.set_home_running(Rc::new(slint::VecModel::from(vec![false; names.len()])).into());
+    for (sel, &i) in picked.iter().enumerate() {
+        let name = names[sel].as_str();
+        println!("launcher_long: {name}: {} characters on the card", manifests[i].launcher_description().chars().count());
+        ui.set_home_selected(sel as i32);
+        ui.set_home_title(name.into());
+        ui.set_home_description(launcher::description(name).into());
+        ui.set_home_family(launcher::CATEGORIES[launcher::category(name)].into());
+        set_launcher_icons(ui, name);
+        for (w, h) in [(800, 480), (1600, 900)] {
+            window.set_size(PhysicalSize::new(w, h));
+            slint::platform::update_timers_and_animations();
+            save(window, directory, &format!("launcher-long-{}-{w}x{h}", manifests[i].id), w, h);
+        }
+    }
+}
+
 fn verify_launcher_icons(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
     use slint::platform::{WindowEvent, PointerEventButton};
     use slint::{LogicalPosition, Model};

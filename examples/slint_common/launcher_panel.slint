@@ -126,7 +126,8 @@ export component LauncherPanel inherits Rectangle {
                 if !root.has-preview && root.detail-has-icon : Image {width:parent.width;height:parent.height;source:root.detail-icon;image-fit:contain;colorize:root.accent;}
             }
             Text {text:root.title==""?"Your next session":root.title;color:#FFFFFF;font-family:"Space Grotesk";font-size:root.has-preview?26px:29px;font-weight:600;wrap:word-wrap;}
-            Text {text:root.description;color:#c4c4cc;font-size:root.has-preview?15px:17px;wrap:word-wrap;vertical-stretch:1;}
+            // A long card (the longest, Stages, is about 285 characters with its "after" line) steps the size down so the picture, the text and the button always fit.
+            Text {text:root.description;color:#c4c4cc;font-size:root.has-preview?(root.description.character-count > 240 ? 13px : 15px):(root.description.character-count > 240 ? 15px : 17px);wrap:word-wrap;vertical-stretch:1;}
             Rectangle {height:27px;border-radius:4px;background:#ffffff0b;Text {text:root.names.length>0?"OPEN APPLICATION":"← →  BROWSE CATEGORIES";color:root.accent;font-size:12px;horizontal-alignment:center;vertical-alignment:center;} TouchArea { enabled: root.ids.length > 0; clicked => { root.open-app(root.ids[root.selected]); } }}
         }
         if root.find-open : Rectangle {
