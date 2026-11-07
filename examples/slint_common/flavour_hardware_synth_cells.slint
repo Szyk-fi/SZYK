@@ -8,6 +8,7 @@
 import { Flavour } from "flavour.slint";
 import { DawCell, DawPaint } from "studio_daw.slint";
 import { HwScrew } from "flavour_hardware_synth_kit.slint";
+import { HwAmpPanel } from "flavour_hardware_synth_amp.slint";
 
 // ---------------------------------------------------------------- the drum machine's case
 component HwDrumPanel inherits Rectangle {
@@ -254,5 +255,6 @@ export component HwCellsPanel inherits Rectangle {
     callback touched(float, float);
     if root.f.bevel == 11px : HwVocoderPanel { width: root.width; height: root.height; f: root.f; cells: root.cells; touched(x, y) => { root.touched(x, y); } }
     if root.f.bevel == 10px : HwKeysPanel { width: root.width; height: root.height; f: root.f; cells: root.cells; touched(x, y) => { root.touched(x, y); } }
-    if root.f.bevel != 11px && root.f.bevel != 10px : HwDrumPanel { width: root.width; height: root.height; f: root.f; cells: root.cells; touched(x, y) => { root.touched(x, y); } }
+    if root.f.bevel == 13px : HwAmpPanel { width: root.width; height: root.height; f: root.f; cells: root.cells; touched(x, y) => { root.touched(x, y); } }
+    if root.f.bevel != 11px && root.f.bevel != 10px && root.f.bevel != 13px : HwDrumPanel { width: root.width; height: root.height; f: root.f; cells: root.cells; touched(x, y) => { root.touched(x, y); } }
 }

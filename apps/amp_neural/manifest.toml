@@ -1,0 +1,56 @@
+id = "amp_neural"
+name = "Neural Amp"
+category = "effect"
+description = "Guitar amp, cabinet and effects rig: built-in physical amp models plus neural capture models (.nam, AIDA-X) loaded from the card, impulse-response cabinets, gate, boost, delay, reverb, tuner and three scenes."
+audio_outputs = ["Neural Amp"]
+audio_in = true
+audio_in_ports = ["Guitar In"]
+mod_inputs = [
+    "Mixer: Neural Amp Level",
+    "Neural Amp: Input Trim",
+    "Neural Amp: Gate Threshold",
+    "Neural Amp: Boost Level",
+    "Neural Amp: Boost Tight",
+    "Neural Amp: Gain",
+    "Neural Amp: Bass",
+    "Neural Amp: Mid",
+    "Neural Amp: Treble",
+    "Neural Amp: Presence",
+    "Neural Amp: Master",
+    "Neural Amp: Sag",
+    "Neural Amp: Amp Input",
+    "Neural Amp: Amp Output",
+    "Neural Amp: Mic Blend",
+    "Neural Amp: Low Cut",
+    "Neural Amp: High Cut",
+    "Neural Amp: Cab Level",
+    "Neural Amp: Delay Time",
+    "Neural Amp: Delay Feedback",
+    "Neural Amp: Delay Tone",
+    "Neural Amp: Delay Mix",
+    "Neural Amp: Reverb Decay",
+    "Neural Amp: Reverb Damping",
+    "Neural Amp: Reverb Pre-delay",
+    "Neural Amp: Reverb Mix",
+    "Neural Amp: Output Level",
+    "Neural Amp: Boost",
+    "Neural Amp: Delay",
+    "Neural Amp: Reverb",
+    "Neural Amp: Cabinet",
+    "Neural Amp: Tuner",
+    "Neural Amp: Bypass",
+    "Neural Amp: Scene A",
+    "Neural Amp: Scene B",
+    "Neural Amp: Scene C",
+]
+
+[port_kinds]
+"Neural Amp: Boost" = "gate"
+"Neural Amp: Delay" = "gate"
+"Neural Amp: Reverb" = "gate"
+"Neural Amp: Cabinet" = "gate"
+"Neural Amp: Tuner" = "gate"
+"Neural Amp: Bypass" = "gate"
+"Neural Amp: Scene A" = "gate"
+"Neural Amp: Scene B" = "gate"
+"Neural Amp: Scene C" = "gate"

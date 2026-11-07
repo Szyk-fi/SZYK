@@ -167,6 +167,7 @@ Brushed aluminium or painted steel, wood or dark cheeks, engraved legends, reces
 | keyboard | Keyboard | Ivory case with brass screws; the keybed is the hero (ivory and ebony keys over the span of the 16 pads, scale tones tinted, pad notes labelled, sounding notes lit in brass), four plates for chord, arp, strum and octave, the selected row underneath. R1 swaps to the settings list; the screen is cells (`HwKeysPanel`, variant 10) |
 | vocoder | Vocoder | Silver rack face in a black well; LED band columns lit to each band level, orange markers for the formant-shifted carrier bands, IN and OUT meter strips (the app now sends cells, not a framebuffer) |
 | starlab | Starlab | Indigo enamel with brass screws; a brass-bezel star chart with the LFO ring and trace, constellation line, 2x2 Bakelite dial block |
+| amp_neural | Neural Amp | Black amp-head faceplate with cream legends: large rotary knobs ringed by 21 amber LEDs, recessed screens, step pickers, scene footswitches, a cab/mic diagram with the IR response bars, a signal-chain strip and an LED tuner (cells drawn by `HwAmpPanel`, variant 13) |
 
 ### 2. Modular (22 apps): tall anodised panel, jacks, engraved caps
 

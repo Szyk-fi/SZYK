@@ -3994,7 +3994,7 @@ slint::slint! {
                 action(x,y)=>{root.theme-wheel-picked(x,y);}
             }
 
-            if !root.on-home && root.active-kind == 49 && (root.flavour.on && root.flavour.family == 1 && (root.flavour.bevel == 9px || root.flavour.bevel == 10px || root.flavour.bevel == 11px)) : HwCellsPanel {
+            if !root.on-home && root.active-kind == 49 && (root.flavour.on && root.flavour.family == 1 && (root.flavour.bevel == 9px || root.flavour.bevel == 10px || root.flavour.bevel == 11px || root.flavour.bevel == 13px)) : HwCellsPanel {
                 vertical-stretch: 1;
                 f: root.flavour;
                 cells: root.daw-cells;
@@ -4008,7 +4008,7 @@ slint::slint! {
                 touched(x, y) => { root.screen-touched(x, y); }
             }
 
-            if !root.on-home && root.active-kind == 49 && !(root.flavour.on && root.flavour.family == 1 && (root.flavour.bevel == 9px || root.flavour.bevel == 10px || root.flavour.bevel == 11px))  && !root.tape-family : DawPanel {
+            if !root.on-home && root.active-kind == 49 && !(root.flavour.on && root.flavour.family == 1 && (root.flavour.bevel == 9px || root.flavour.bevel == 10px || root.flavour.bevel == 11px || root.flavour.bevel == 13px))  && !root.tape-family : DawPanel {
                 vertical-stretch: 1;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 cells: root.daw-cells;

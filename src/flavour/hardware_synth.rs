@@ -42,7 +42,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["plaits", "braids", "elements", "june60", "prophet", "dexed", "hydra", "analog_drums", "keyboard", "vocoder", "starlab"];
+pub const APPS: &[&str] = &["plaits", "braids", "elements", "june60", "prophet", "dexed", "hydra", "analog_drums", "keyboard", "vocoder", "starlab", "amp_neural"];
 
 pub static PLAITS: FlavourDef = FlavourDef { ..BASE };
 
@@ -346,6 +346,36 @@ pub static STARLAB: FlavourDef = FlavourDef {
     ..BASE
 };
 
+/// Neural Amp (amp_neural): a black amp-head faceplate with cream legends, amber LED rings, a recessed screen. Variant 13.
+pub static AMP_NEURAL: FlavourDef = FlavourDef {
+    bg: 0x0B0B0D,
+    ink: 0xEDE6D6,
+    dim: 0xA8A292,
+    panel: 0x1A1A1E,
+    panel_hi: 0x2A2A30,
+    panel_ink: 0xF1EBDD,
+    panel_dim: 0xB5AFA0,
+    edge: 0x3A3A40,
+    accent: 0xFF8A1F,
+    accent2: 0x3FD0FF,
+    signal: 0x6CF08A,
+    well: 0x050506,
+    trace: 0x6CF08A,
+    material: 0x2A2A2E,
+    chrome: 0x101012,
+    backdrop: 1,
+    dial: 2,
+    meter: 1,
+    scope: 1,
+    button: 1,
+    radius: 4,
+    bevel: 13,
+    display_font: "Rajdhani",
+    label_font: "Barlow Condensed",
+    mono_font: "IBM Plex Mono",
+    ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::HardwareSynth,
     apps: APPS,
@@ -362,6 +392,7 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "keyboard", name: "Keyboard", def: &KEYBOARD },
         Entry { id: "vocoder", name: "Vocoder", def: &VOCODER },
         Entry { id: "starlab", name: "Starlab", def: &STARLAB },
+        Entry { id: "amp_neural", name: "Neural Amp", def: &AMP_NEURAL },
     ],
 };
 
@@ -376,7 +407,7 @@ mod tests {
         let mut looks = BTreeSet::new();
         for e in TABLE.entries {
             assert!(codes.insert(e.def.bevel), "{}: variant code {} is used twice", e.id, e.def.bevel);
-            assert!((2..=12).contains(&e.def.bevel), "{}: variant code {} is outside 2..=12", e.id, e.def.bevel);
+            assert!((2..=13).contains(&e.def.bevel), "{}: variant code {} is outside 2..=13", e.id, e.def.bevel);
             assert!(looks.insert((e.def.panel, e.def.bg)), "{}: same panel and background as another app", e.id);
         }
         assert_eq!(codes.len(), APPS.len(), "every app in the family has a variant code");

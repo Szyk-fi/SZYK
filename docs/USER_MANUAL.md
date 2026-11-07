@@ -827,6 +827,41 @@ marked in the Edit screen. Controls shown in the face column are on the pedal; s
 
 Design notes, the "inspired by" list, the trademark and trade-dress note and the test inventory are in docs/PEDALBOARD.md.
 
+### 4.1 Neural Amp: guitar amps, neural captures, cabinets
+
+A guitar rig for the audio-in: **input trim, noise gate, boost, amp, cabinet, delay, reverb, tuner**, three scenes (A, B, C)
+and saved rigs. With nothing on the audio-in (Input = Auto) it stays silent; set Input to *Test guitar* to hear a built-in
+plucked-string riff, so every knob can be heard without a guitar.
+
+- **Amp.** Four built-in physical models (no brand names; they are tube-stage waveshapers with a voiced tone stack and a
+  power amp with sag): *Clean Twin*, *British Crunch*, *Modern High-Gain*, *Bass Drive*. Gain, Bass, Mid, Treble,
+  Presence, Master and Sag really act on the model. Oversampling 1x/2x/4x removes the aliasing a distorted amp makes.
+  The fifth choice, *Neural Model*, runs a capture from the card: Neural Amp Modeler `.nam` files (WaveNet and LSTM) and
+  AIDA-X / RTNeural `.json` models (dense, LSTM, GRU layers). Put them in `amp/models/` (or `nam/`) on the card;
+  two small ones ship with the app. For a capture, **Gain** drives the model (-12..+12 dB), **Master** is the output
+  trim. **Tone Stack** places Bass, Mid, Treble and Presence: *In amp* (inside a built-in amp; after the model for a
+  capture), *Before amp* or *After amp*. **Match** brings captures that state their loudness to a common level. Models trained at another sample
+  rate are resampled automatically. Unsupported model types (slimmable, ConvNet, FiLM, multi-input) are refused with
+  a message, never faked.
+- **Cabinet.** Partitioned FFT convolution of two impulse responses, microphone A and B, crossfaded by **Mic A-B**, then
+  Low Cut and High Cut. Five built-in cabinets are synthesised filter models (not measurements); *User IR* uses `.wav`
+  files from `amp/irs/` (any rate, first channel, up to 1 second at 48 kHz). IR B "Same as A" makes it a single IR.
+- **Effects.** Ping-pong delay (20 ms to 1 s, feedback, tone, mix) and a feedback-delay-network reverb (decay, damping,
+  pre-delay, mix). Both ring out when switched off.
+- **Scenes and rigs.** Pads 1-3 switch scenes; a scene holds every setting up to Output Level, and crossfades without
+  clicks. **RIG** lists the factory and saved rigs; *Save Rig* (or press knob 2 on the Rig control) writes
+  `amp/rigs/<name>.json` with the three scenes and the model and IR file names.
+- **Controls.** Pads: 1-3 scenes, 4 bypass, 5-8 views (Amp, Cab, FX, Chain), 9 boost, 10 gate, 11 delay, 12 reverb,
+  13/14 previous/next rig, 15 tuner, 16 cabinet. Knob 1 (or up/down) moves between controls, knob 2 (or left/right)
+  turns the focused one, pressing knob 2 resets it, pressing knob 1 changes view, R1 opens the full settings list. On
+  the touch screen drag a knob up or down, tap a switch, tap the left or right of a picker.
+- **Tuner view.** Mutes the output (switchable) and shows note, cents and Hz (reference 430 to 450 Hz).
+- **MIDI / patching.** Every continuous knob has a ModBus input named "Neural Amp: <knob>" (MIDI Learn maps any CC),
+  every switch a gate input, and Scene A/B/C gates select scenes. The rig's output is a bus source ("Neural Amp") with a
+  mixer fader.
+- **Performance.** The meter in the footer is the share of the audio budget the whole rig uses; the Chain view also
+  shows the neural model alone. Inference never allocates or locks on the audio thread. Weights are float32.
+
 ## 5. Sequencing & modulation
 
 | App | What it does |
