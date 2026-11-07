@@ -1582,44 +1582,6 @@ fn draw_and_save(window: &MinimalSoftwareWindow, directory: &str, name: &str) {
 
 /// The Studio on the real panel: a scene with clips playing, a still of every view, and
 /// real pointer sequences (taps, a fader drag, a note drag, an arrangement clip drag).
-fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
-    use apps::studio::model::*;
-    use apps::studio::ui::View;
-    use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
-    window.set_size(PhysicalSize::new(800, 480));
-    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
-    ui.set_active_app_name("Studio".into());
-    let clock = Arc::new(clock::Clock::new());
-    let notes = Arc::new(note_bus::NoteBus::new());
-    let bus = Arc::new(AudioBus::new());
-    let src = bus.register("Plaits");
-    *src.lock().unwrap() = vec![0.2; 512];
-    // An instrument with two dials, so the CLIP view has a device to show (Plaits: it has a launcher picture).
-    let inst_slot = notes.declare_instrument("plaits", "Plaits").expect("an instrument slot");
-    notes.publish_settings(inst_slot, vec![app::Setting { label: "Cutoff".into(), value: "20%".into() }, app::Setting { label: "Resonance".into(), value: "50%".into() }, app::Setting { label: "Engine".into(), value: "Saw".into() }]);
-    notes.publish_setting_shapes(inst_slot, vec![app::RowShape::Slider(0.2), app::RowShape::Slider(0.5), app::RowShape::Plain]);
-    let notes_h = Arc::clone(&notes);
-    let app = apps::studio::StudioApp::new(Arc::clone(&clock), notes, Arc::new(ModBus::new()), Arc::clone(&bus), Arc::new(MixerBus::new()), Arc::new(studio_link::StudioLink::new()));
-    let app = Rc::new(RefCell::new(app));
-    let mut proc = app.borrow_mut().audio_processor().unwrap();
-    {
-        let mut a = app.borrow_mut();
-        let st = a.studio_mut();
-        let names = ["Bass", "Keys", "Lead", "Arp", "Drums", "Vox", "Pad", "Fx"];
-        for t in 0..8 { st.p.tracks[t].name = names[t].into(); }
-        for (t, s, n) in [(0usize, 0usize, "Bass A"), (0, 1, "Bass B"), (1, 0, "Keys"), (2, 2, "Lead"), (3, 1, "Arp")] {
-            let mut m = MidiClip::empty(8.0);
-            for i in 0..8 { m.add(Note { start: i as f64, len: 0.5, key: 48 + (i * 5 % 12) as u8, vel: 70 + (i * 9) as u8 }); }
-            m.add(Note { start: 2.5, len: 1.5, key: 60, vel: 110 });
-            st.p.put(t, s, Some(Clip::midi(n, m)));
-        }
-        for (t, s, n) in [(4usize, 0usize, "Beat"), (4, 1, "Fill"), (5, 0, "Vox")] {
-            let samples: Vec<f32> = (0..192_000).map(|i| { let beat = (i % 24_000) as f32 / 24_000.0; ((i as f32 * 0.03).sin() * 0.5 + (i as f32 * 0.0007).sin() * 0.3) * (1.0 - beat).powi(2) }).collect();
-            st.p.put(t, s, Some(Clip::audio(n, AudioClip::from_take(Arc::new(AudioData { samples, rate: 48_000 }), (t * 10 + s) as u32 + 1, 120.0))));
-        }
-        st.p.tracks[6].kind = TrackKind::Audio;
-        st.p.tracks[6].input = Some("Plaits".into());
-        st.p.tracks[6].arm = true;
 /// `PORTAMAX_VERIFY=studio_template` with `PORTAMAX_RENDER_STUDIO_TEMPLATE=sketch|beat|house` (default house): builds the Studio's
 /// own template project (`StudioCtl::new_from_template`, the File view's TEMPLATE buttons) with the instruments it looks for
 /// declared, launches scene 1, runs the engine for a few seconds and writes `studio-template-<name>-800x480.png` and
@@ -1660,6 +1622,44 @@ fn render_studio_template(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, d
     }
 }
 
+fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::studio::model::*;
+    use apps::studio::ui::View;
+    use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Studio".into());
+    let clock = Arc::new(clock::Clock::new());
+    let notes = Arc::new(note_bus::NoteBus::new());
+    let bus = Arc::new(AudioBus::new());
+    let src = bus.register("Plaits");
+    *src.lock().unwrap() = vec![0.2; 512];
+    // An instrument with two dials, so the CLIP view has a device to show (Plaits: it has a launcher picture).
+    let inst_slot = notes.declare_instrument("plaits", "Plaits").expect("an instrument slot");
+    notes.publish_settings(inst_slot, vec![app::Setting { label: "Cutoff".into(), value: "20%".into() }, app::Setting { label: "Resonance".into(), value: "50%".into() }, app::Setting { label: "Engine".into(), value: "Saw".into() }]);
+    notes.publish_setting_shapes(inst_slot, vec![app::RowShape::Slider(0.2), app::RowShape::Slider(0.5), app::RowShape::Plain]);
+    let notes_h = Arc::clone(&notes);
+    let app = apps::studio::StudioApp::new(Arc::clone(&clock), notes, Arc::new(ModBus::new()), Arc::clone(&bus), Arc::new(MixerBus::new()), Arc::new(studio_link::StudioLink::new()));
+    let app = Rc::new(RefCell::new(app));
+    let mut proc = app.borrow_mut().audio_processor().unwrap();
+    {
+        let mut a = app.borrow_mut();
+        let st = a.studio_mut();
+        let names = ["Bass", "Keys", "Lead", "Arp", "Drums", "Vox", "Pad", "Fx"];
+        for t in 0..8 { st.p.tracks[t].name = names[t].into(); }
+        for (t, s, n) in [(0usize, 0usize, "Bass A"), (0, 1, "Bass B"), (1, 0, "Keys"), (2, 2, "Lead"), (3, 1, "Arp")] {
+            let mut m = MidiClip::empty(8.0);
+            for i in 0..8 { m.add(Note { start: i as f64, len: 0.5, key: 48 + (i * 5 % 12) as u8, vel: 70 + (i * 9) as u8 }); }
+            m.add(Note { start: 2.5, len: 1.5, key: 60, vel: 110 });
+            st.p.put(t, s, Some(Clip::midi(n, m)));
+        }
+        for (t, s, n) in [(4usize, 0usize, "Beat"), (4, 1, "Fill"), (5, 0, "Vox")] {
+            let samples: Vec<f32> = (0..192_000).map(|i| { let beat = (i % 24_000) as f32 / 24_000.0; ((i as f32 * 0.03).sin() * 0.5 + (i as f32 * 0.0007).sin() * 0.3) * (1.0 - beat).powi(2) }).collect();
+            st.p.put(t, s, Some(Clip::audio(n, AudioClip::from_take(Arc::new(AudioData { samples, rate: 48_000 }), (t * 10 + s) as u32 + 1, 120.0))));
+        }
+        st.p.tracks[6].kind = TrackKind::Audio;
+        st.p.tracks[6].input = Some("Plaits".into());
+        st.p.tracks[6].arm = true;
         st.p.tracks[1].mute = true;
         st.p.tracks[2].send_a = 0.4;
         st.p.tracks[4].send_b = 0.3;
