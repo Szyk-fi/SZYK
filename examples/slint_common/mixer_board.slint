@@ -18,6 +18,10 @@ component Strip {
     in property <bool> focused;
     in property <bool> master: false;
     in property <color> ink;
+    in property <string> monitor: "";
+    in property <string> hear: "";
+    callback monitor-tapped;
+    callback hear-tapped;
     in property <color> accent;
     in property <color> paper: #000000;
     callback dragged(int);
@@ -97,6 +101,19 @@ component Strip {
                 background: root.solo ? root.accent : #000000;
                 border-width: 1px; border-color: root.solo ? root.accent : #2A2A30;
                 Text { text: "S"; color: root.solo ? #000000 : root.dim; font-family: "JetBrains Mono"; font-size: 10px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+        HorizontalLayout {
+            alignment: center; spacing: 3px; height: 16px;
+            if !root.master && root.monitor != "" : Rectangle {
+                width: 40px; border-radius: 3px; background: root.monitor == "DIRECT" ? root.accent : #000000; border-width: 1px; border-color: root.monitor == "DIRECT" ? root.accent : #2A2A30;
+                Text { text: root.monitor; color: root.monitor == "DIRECT" ? #000000 : root.dim; font-family: "JetBrains Mono"; font-size: 8px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.monitor-tapped(); } }
+            }
+            if !root.master && root.hear != "" : Rectangle {
+                width: 40px; border-radius: 3px; background: root.hear == "PROCESSED" ? #000000 : #ffb020; border-width: 1px; border-color: root.hear == "PROCESSED" ? #2A2A30 : #ffb020;
+                Text { text: root.hear == "PROCESSED" ? "FX HEAR" : root.hear; color: root.hear == "PROCESSED" ? root.dim : #101010; font-family: "JetBrains Mono"; font-size: 8px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.hear-tapped(); } }
+            }
+        }
                 TouchArea { clicked => { root.solo-tapped(); } }
             }
         }
@@ -108,6 +125,8 @@ export component MixerBoard inherits Rectangle {
     in property <[float]> faders;
     in property <[float]> lives;
     in property <[string]> dbs;
+    in property <[string]> monitor;
+    in property <[string]> hear;
     in property <[bool]> muted;
     in property <[bool]> solo;
     in property <[bool]> armed;
@@ -151,8 +170,12 @@ export component MixerBoard inherits Rectangle {
                 fader: i < root.faders.length ? root.faders[i] : 0;
                 live: i < root.lives.length ? root.lives[i] : 0;
                 db: i < root.dbs.length ? root.dbs[i] : "";
+                monitor: i < root.monitor.length ? root.monitor[i] : "";
+                hear: i < root.hear.length ? root.hear[i] : "";
                 muted: i < root.muted.length && root.muted[i];
                 solo: i < root.solo.length && root.solo[i];
+                monitor-tapped => { root.touched(i, 0, 20); }
+                hear-tapped => { root.touched(i, 0, 21); }
                 armed: i < root.armed.length && root.armed[i];
                 recording: root.studio-recording;
                 focused: i == root.selected;

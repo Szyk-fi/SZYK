@@ -117,8 +117,26 @@ bus under its own name; every app that accepts input (an effect, a recorder,
 a mixer channel) has a **Source** row where you pick which published output
 to listen to. Selecting a source does not start anything — transports and
 hardware input both stay explicit. A source is tapped *before* its own Mixer
-fader, so if you only want to hear an effect's processed output, turn the
-dry app's Mixer channel down.
+fader, mute and solo, so nothing you do to the source's Mixer strip changes
+what an effect hears of it.
+
+**Hearing the effect, the original, or both.** When an effect (Vocoder,
+Clouds, Beads, Warps, Vector Filter, Streams, Natural Gate, Singularity,
+Umbra, Neural Amp, Pedalboard, Looper, Elements, Rings) reads an app, that
+app's *direct* sound leaves the Mixer on its own: you hear the effect, not the
+dry app on top of it. The app keeps running. Open the Mixer (F4) to change it:
+
+- On the source's strip, the small button **FX ONLY** means "heard only through the effect"; tap it to make it
+  **DIRECT** (the dry app plays in the Mixer beside the effect, at its strip level).
+- On the effect's strip, the small **FX HEAR** button steps **PROCESSED** (only the effect, the default) ->
+  **DRY** (only the original signal; the effect keeps running, so flipping back is instant) -> **BOTH**.
+- Hardware: select the strip and press **R1**. On an effect that is reading a source it steps HEAR; on a source an
+  effect reads it flips DIRECT / FX ONLY. In the list the strip reads `TO FX` / `+FX`, and `DRY` / `BOTH` for an effect.
+- The choices are saved (`saves/sound.json`). If you pick "none" as the effect's source, the dry app is back in the
+  Mixer a quarter of a second later. STOP and PANIC work as before.
+
+The full map of every path, the tap points and the delays (the mic path is about 10 to 20 ms) is in
+`docs/AUDIO_PATHS.md`.
 
 For an external microphone or interface: pick it in **Settings → Input**
 first, then select **Hardware input** as the receiving app's Source. Nothing

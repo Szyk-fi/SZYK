@@ -55,6 +55,10 @@ enum Row {
 
 const NUM_GROUPS: usize = 2;
 
+/// `Input::board_touch` actions for the MONITOR (DIRECT / FX ONLY) and HEAR (PROCESSED / DRY / BOTH) buttons of a strip.
+pub const ACTION_MONITOR: i32 = 20;
+pub const ACTION_HEAR: i32 = 21;
+
 #[allow(dead_code)] // not used by the main binary
 pub struct MixerApp {
     master_volume: Arc<AtomicF32>,
@@ -181,13 +185,51 @@ impl MixerApp {
         .clamp(MIN_LEVEL, MAX_LEVEL)
     }
 
-    /// " TO FX" when the channel's app is cabled into an effect and its dry send is closed (the fader is NOT the dry
-    /// send and does not touch the cable); " +FX" when the dry sound is also in the Mixer.
-    fn fx_tag(&self, i: usize) -> &'static str {
-        let Some(name) = self.mixer_bus.names().get(i).cloned() else { return "" };
-        match self.audio_bus.names().iter().position(|n| *n == name).and_then(|ai| self.audio_bus.gate(ai)) {
-            Some(g) if g.feeds() > 0 => if g.dry() < 0.5 { " TO FX" } else { " +FX" },
-            _ => "",
+    /// The audio-bus source of channel `i` (matched by name) and its gate.
+    fn source_of(&self, i: usize) -> Option<(usize, Arc<crate::audio_bus::SourceGate>)> {
+        let name = self.mixer_bus.names().get(i).cloned()?;
+        let ai = self.audio_bus.names().iter().position(|n| *n == name)?;
+        self.audio_bus.gate(ai).map(|g| (ai, g))
+    }
+
+    /// Whether channel `i`'s source is being heard through a processor (a cable into an effect, or an effect that
+    /// picked it in its Source row) and whether its direct sound is also in the Mixer.
+    fn consumed(&self, i: usize) -> Option<bool> {
+        let (_, g) = self.source_of(i)?;
+        (g.feeds() > 0 || g.consumed()).then(|| g.direct_audible())
+    }
+
+    /// " TO FX" when the channel's app is read by an effect (cable or Source row) and its direct sound is out of the
+    /// Mixer (the fader is NOT the monitor and does not touch what the effect hears); " +FX" when the direct sound is
+    /// also in the Mixer. For a processor, " DRY" / " BOTH" say what HEAR is set to (default PROCESSED has no tag).
+    fn fx_tag(&self, i: usize) -> String {
+        let mut t = match self.consumed(i) { Some(false) => " TO FX", Some(true) => " +FX", None => "" }.to_string();
+        if let Some((_, g)) = self.source_of(i) {
+            if g.reading_source() { match g.hear() { crate::audio_bus::Hear::Dry => t += " DRY", crate::audio_bus::Hear::Both => t += " BOTH", _ => {} } }
+        }
+        t
+    }
+
+    /// MONITOR: the source of channel `i` stays audible beside the effect that reads it (DIRECT) or is heard only
+    /// through it (FX ONLY). With a cable the Patch's dry send is the control (SEND TO THE MIXER); with a Source row it
+    /// is the source's DIRECT switch, kept in the saved sound settings.
+    pub(crate) fn toggle_direct(&mut self, i: usize) {
+        let Some((ai, g)) = self.source_of(i) else { return };
+        if g.feeds() > 0 { g.set_dry(if g.dry() < 0.5 { 1.0 } else { 0.0 }); } else { self.audio_bus.set_keep_direct(ai, !g.keep_direct()); }
+    }
+
+    /// HEAR of the processor on channel `i`: processed -> dry source -> both.
+    pub(crate) fn cycle_hear(&mut self, i: usize) {
+        let Some((ai, g)) = self.source_of(i) else { return };
+        self.audio_bus.set_hear(ai, g.hear().next());
+    }
+
+    /// The hardware shortcut (R1, the second shoulder key): on a processor that is reading a source it steps HEAR; on a source that an effect
+    /// reads it flips DIRECT / FX ONLY.
+    fn monitor_shortcut(&mut self, i: usize) {
+        match self.source_of(i) {
+            Some((_, g)) if g.reading_source() => self.cycle_hear(i),
+            _ => self.toggle_direct(i),
         }
     }
 
@@ -277,7 +319,7 @@ impl MixerApp {
         match sel {
             Selection::MasterVolume => format!("{:.0}%", self.master_volume.get().clamp(MIN_LEVEL, MAX_LEVEL) * 100.0),
             Selection::ChannelLevel(i) => {
-                let tag = if self.muted.get(i).copied().unwrap_or(false) { " MUTE" } else if self.solo == Some(i) { " SOLO" } else { self.fx_tag(i) };
+                let tag = if self.muted.get(i).copied().unwrap_or(false) { " MUTE".to_string() } else if self.solo == Some(i) { " SOLO".to_string() } else { self.fx_tag(i) };
                 format!("{:.0}%{tag}", self.shown_level(i) * 100.0)
             }
         }
@@ -423,6 +465,8 @@ impl App for MixerApp {
                         value: self.leaf_value(sel),
                     }
                 })
+            ACTION_MONITOR if channel >= 0 => self.toggle_direct(channel as usize),
+            ACTION_HEAR if channel >= 0 => self.cycle_hear(channel as usize),
                 .collect(),
         )
     }
@@ -462,6 +506,7 @@ impl App for MixerApp {
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
         self.grow();
         let master = self.master_volume.get().clamp(MIN_LEVEL, MAX_LEVEL);
+    fn hint(&self) -> String { "\u{2191}\u{2193} STRIP \u{B7} \u{25C0}\u{25B6} LEVEL \u{B7} L1 SOLO \u{B7} R1 FX ONLY / DIRECT / HEAR".into() }
         let channels = self.output_visual();
         let slots = self.live_slots();
         let selected = match self.visible_rows().get(self.list.selected) {
@@ -498,6 +543,8 @@ impl App for MixerApp {
             match current {
                 Some(Row::Group(g)) => self.expanded[g] = true, // menus scroll, they don't collapse
                 Some(Row::Leaf(Selection::ChannelLevel(i))) => self.toggle_mute(i),
+            monitor: slots.iter().map(|&i| match self.consumed(i) { Some(false) => "FX ONLY", Some(true) => "DIRECT", None => "" }.to_string()).collect(),
+            hear: slots.iter().map(|&i| match self.source_of(i) { Some((_, g)) if g.reading_source() => g.hear().label().to_string(), _ => String::new() }).collect(),
                 _ => {}
             }
         }
@@ -519,6 +566,11 @@ impl App for MixerApp {
             .into_styled(PrimitiveStyle::with_fill(MIXER_BG))
             .draw(fb)
             .ok();
+        if input.shoulder_press[1] {
+            if let Some(Row::Leaf(Selection::ChannelLevel(i))) = current {
+                self.monitor_shortcut(i);
+            }
+        }
 
         let title = MonoTextStyle::new(&SPLEEN_16X32, MIXER_TITLE);
         Text::new("Mixer", Point::new(16, 30), title).draw(fb).ok();
@@ -645,6 +697,7 @@ mod tests {
     /// the fader panel's width -- the same class of bug the input
     /// mixers (Clouds/Singularity/Prism) had.
     #[test]
+            Some(Row::Leaf(Selection::ChannelLevel(_))) => "knob2: level   knob1 press: mute   L1: solo   R1: DIRECT / FX ONLY (processors: HEAR)".to_string(),
     fn every_registered_channel_is_reachable_past_the_old_visible_cap() {
         let master_volume = Arc::new(AtomicF32::new(1.0));
         let nav_speed = Arc::new(AtomicF32::new(6.0));

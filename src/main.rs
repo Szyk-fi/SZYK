@@ -76,6 +76,8 @@ mod patch_map;
 mod patch_stress;
 #[cfg(test)]
 mod patch_fixes;
+mod audio_paths_audit;
+#[cfg(test)]
 mod spleen_fonts;
 mod startup_logo;
 mod studio_link;

@@ -24,12 +24,109 @@ use std::time::{Duration,Instant};
 pub struct SourceGate {
     dry: AtomicU32,
     feeds: AtomicU32,
+    /// MONITOR (docs/AUDIO_PATHS.md): the player keeps this source audible in the Mixer while a processor reads it.
+    keep_direct: std::sync::atomic::AtomicBool,
+    /// HEAR (for a processor's own output): 0 processed, 1 dry source, 2 both. See `Hear`.
+    hear: std::sync::atomic::AtomicU8,
+    /// Reads of this source by processors since the source's wrapper last looked (audio thread, `note_read`).
+    reads: AtomicU32,
+    /// The same, by processors whose HEAR is Dry or Both (they ask for the source to stay audible).
+    wants_direct: AtomicU32,
+    /// Reads this app, as a processor, made of other sources since its wrapper last looked.
+    reading: AtomicU32,
+    /// What the wrapper decided last block (for the Mixer's labels): bit 0 consumed, bit 1 reading, bit 2 direct audible, bit 3 own output silenced.
+    status: AtomicU32,
+}
+
+/// What a processor lets you hear (per processor; docs/AUDIO_PATHS.md). Dry and Both keep its source audible in the Mixer.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Hear {
+    /// Only the processor's output; its source's direct sound is out of the Mixer (the default).
+    Processed,
+    /// Only the original signal: the processor keeps running but its output is out of the Mixer.
+    Dry,
+    /// The processor and its source's direct sound together.
+    Both,
+}
+
+impl Hear {
+    pub fn from_u8(v: u8) -> Hear { match v { 1 => Hear::Dry, 2 => Hear::Both, _ => Hear::Processed } }
+    pub fn next(self) -> Hear { match self { Hear::Processed => Hear::Dry, Hear::Dry => Hear::Both, Hear::Both => Hear::Processed } }
+    pub fn label(self) -> &'static str { match self { Hear::Processed => "PROCESSED", Hear::Dry => "DRY", Hear::Both => "BOTH" } }
+}
+
+/// How long (seconds) a source stays "consumed" after a processor last read it. A processor reads every block, so
+/// this only bridges blocks the processor skipped; it is also how long the direct sound takes to come back after
+/// the processor lets go of its source.
+pub const CONSUMED_HOLD_S: f32 = 0.25;
+
+thread_local! {
+    /// Set by a processor's runtime wrapper (`app_runtime::DeferredProcessor`) for the length of its `process()`:
+    /// the gate of the processor that is reading the bus right now. Audio thread only; const-initialised, so it
+    /// never allocates.
+    static READER: std::cell::Cell<*const SourceGate> = const { std::cell::Cell::new(std::ptr::null()) };
+}
+
+/// While alive, bus reads on this thread are made by the processor owning `gate`.
+pub struct ReaderScope { prev: *const SourceGate }
+impl ReaderScope {
+    pub fn enter(gate: &SourceGate) -> Self {
+        let prev = READER.with(|r| r.replace(gate as *const SourceGate));
+        ReaderScope { prev }
+    }
+}
+impl Drop for ReaderScope {
+    fn drop(&mut self) { READER.with(|r| r.set(self.prev)); }
+}
+
+/// The audio-thread bookkeeping of one source's wrapper: how long the source has been read, and the factors that
+/// follow from it. Plain integers; no allocation.
+#[derive(Default)]
+pub struct MonitorTrack { consumed: i64, direct: i64, reading: i64 }
+
+impl MonitorTrack {
+    /// Looks at the gate once per block. Returns `(source factor, own factor)`: what the source's direct sound is
+    /// multiplied by in the Mixer, and what this app's own output is multiplied by (Dry hides a processor's output).
+    pub fn update(&mut self, g: &SourceGate, frames: usize, rate: f32) -> (f32, f32) {
+        let hold = (CONSUMED_HOLD_S * rate.max(1.0)) as i64;
+        let f = frames as i64;
+        self.consumed = if g.reads.swap(0, Ordering::AcqRel) > 0 { hold } else { (self.consumed - f).max(0) };
+        self.direct = if g.wants_direct.swap(0, Ordering::AcqRel) > 0 { hold } else { (self.direct - f).max(0) };
+        self.reading = if g.reading.swap(0, Ordering::AcqRel) > 0 { hold } else { (self.reading - f).max(0) };
+        let consumed = self.consumed > 0;
+        let reading = self.reading > 0;
+        // Cables are governed by the Patch's own dry send (`dry`); only rows that pick a source are governed here.
+        let direct_open = g.feeds() > 0 || !consumed || g.keep_direct() || self.direct > 0;
+        let silenced = reading && g.hear() == Hear::Dry;
+        g.status.store(consumed as u32 | (reading as u32) << 1 | (direct_open as u32) << 2 | (silenced as u32) << 3, Ordering::Relaxed);
+        (if direct_open { 1.0 } else { 0.0 }, if silenced { 0.0 } else { 1.0 })
+    }
 }
 
 impl SourceGate {
     pub fn new() -> Self {
-        Self { dry: AtomicU32::new(1.0f32.to_bits()), feeds: AtomicU32::new(0) }
+        Self { dry: AtomicU32::new(1.0f32.to_bits()), feeds: AtomicU32::new(0), keep_direct: Default::default(), hear: Default::default(), reads: AtomicU32::new(0), wants_direct: AtomicU32::new(0), reading: AtomicU32::new(0), status: AtomicU32::new(4) }
     }
+    /// A processor (`reader`) read this source on the audio thread.
+    fn note_read(&self, reader: &SourceGate) {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        if reader.hear() != Hear::Processed { self.wants_direct.fetch_add(1, Ordering::Relaxed); }
+        reader.reading.fetch_add(1, Ordering::Relaxed);
+    }
+    /// DIRECT: this source stays audible in the Mixer even while a processor reads it (default off: it is heard only through the processor).
+    pub fn keep_direct(&self) -> bool { self.keep_direct.load(Ordering::Relaxed) }
+    pub fn set_keep_direct(&self, on: bool) { self.keep_direct.store(on, Ordering::Relaxed); }
+    /// HEAR of this app as a processor.
+    pub fn hear(&self) -> Hear { Hear::from_u8(self.hear.load(Ordering::Relaxed)) }
+    pub fn set_hear(&self, h: Hear) { self.hear.store(h as u8, Ordering::Relaxed); }
+    /// A processor read this source recently (the wrapper's last look).
+    pub fn consumed(&self) -> bool { self.status.load(Ordering::Relaxed) & 1 != 0 }
+    /// This app, as a processor, is reading a source.
+    pub fn reading_source(&self) -> bool { self.status.load(Ordering::Relaxed) & 2 != 0 }
+    /// Whether the source's direct sound is in the Mixer (cables: the Patch's dry send; rows: the monitor).
+    pub fn direct_audible(&self) -> bool { self.status.load(Ordering::Relaxed) & 4 != 0 && self.dry() >= 0.5 }
+    /// This app's own output is out of the Mixer because HEAR is Dry.
+    pub fn output_silenced(&self) -> bool { self.status.load(Ordering::Relaxed) & 8 != 0 }
     /// 0 = the dry sound is out of the Mixer, 1 = in.
     pub fn dry(&self) -> f32 {
         f32::from_bits(self.dry.load(Ordering::Relaxed))
@@ -98,25 +195,40 @@ pub struct SoundCtl {
     pins: Mutex<Vec<String>>,
     toast: Mutex<Option<(String, Instant)>>,
     path: Mutex<Option<std::path::PathBuf>>,
+    /// The player's MONITOR / HEAR choices by source name (saved with the other sound settings): `(direct, hear)`.
+    monitor: Mutex<std::collections::BTreeMap<String, (bool, u8)>>,
 }
 
 impl SoundCtl {
     pub fn new() -> Self {
-        Self { stop_on_leave: std::sync::atomic::AtomicBool::new(true), epoch: AtomicU32::new(0), system_foreground: std::sync::atomic::AtomicBool::new(false), pins: Mutex::new(Vec::new()), toast: Mutex::new(None), path: Mutex::new(None) }
+        Self { stop_on_leave: std::sync::atomic::AtomicBool::new(true), epoch: AtomicU32::new(0), system_foreground: std::sync::atomic::AtomicBool::new(false), pins: Mutex::new(Vec::new()), toast: Mutex::new(None), path: Mutex::new(None), monitor: Mutex::new(Default::default()) }
     }
     /// Keeps the two user settings (stop on leave, pins) in `path` (JSON); reads them now if the file is there.
     pub fn persist_to(&self, path: std::path::PathBuf) {
         if let Some(v) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
             if let Some(b) = v.get("stop_on_leave").and_then(|b| b.as_bool()) { self.stop_on_leave.store(b, Ordering::Relaxed); }
+            if let Some(m) = v.get("monitor").and_then(|m| m.as_object()) {
+                *self.monitor.lock().unwrap() = m.iter().map(|(k, e)| (k.clone(), (e.get("direct").and_then(|b| b.as_bool()).unwrap_or(false), match e.get("hear").and_then(|h| h.as_str()) { Some("dry") => 1, Some("both") => 2, _ => 0 }))).collect();
+            }
             if let Some(a) = v.get("pins").and_then(|a| a.as_array()) { *self.pins.lock().unwrap() = a.iter().filter_map(|s| s.as_str().map(String::from)).collect(); }
         }
         *self.path.lock().unwrap() = Some(path);
     }
     fn save(&self) {
         let Some(path) = self.path.lock().unwrap().clone() else { return };
-        let v = serde_json::json!({ "stop_on_leave": self.stop_on_leave(), "pins": self.pins() });
+        let monitor: serde_json::Map<String, serde_json::Value> = self.monitor.lock().unwrap().iter().filter(|(_, (d, h))| *d || *h != 0).map(|(k, (d, h))| (k.clone(), serde_json::json!({ "direct": d, "hear": match h { 1 => "dry", 2 => "both", _ => "processed" } }))).collect();
+        let v = serde_json::json!({ "stop_on_leave": self.stop_on_leave(), "pins": self.pins(), "monitor": monitor });
         if let Some(dir) = path.parent() { let _ = std::fs::create_dir_all(dir); }
         let _ = std::fs::write(path, serde_json::to_string_pretty(&v).unwrap_or_default());
+    }
+    /// Remembers a MONITOR (direct) and/or HEAR choice for source `name` and saves.
+    pub fn remember_monitor(&self, name: &str, direct: Option<bool>, hear: Option<Hear>) {
+        { let mut m = self.monitor.lock().unwrap(); let e = m.entry(name.to_string()).or_insert((false, 0)); if let Some(d) = direct { e.0 = d; } if let Some(h) = hear { e.1 = h as u8; } }
+        self.save();
+    }
+    /// Gives a new source's gate the choices saved under its name.
+    pub fn apply_monitor(&self, name: &str, gate: &SourceGate) {
+        if let Some((d, h)) = self.monitor.lock().unwrap().get(name) { gate.set_keep_direct(*d); gate.set_hear(Hear::from_u8(*h)); }
     }
     /// Whether an app that is not patched, not pinned and not routed stops (with a short fade) when you leave it. Default on.
     pub fn stop_on_leave(&self) -> bool { self.stop_on_leave.load(Ordering::Relaxed) }
@@ -169,7 +281,8 @@ impl AudioBus {
         let name:String=name.into();let name=crate::util::instance::rename_reg(&name);let mut sources=self.sources.lock().unwrap();
         if let Some(source)=sources.iter_mut().find(|s|s.name==name) {source.claimed=true;return source.buffer.clone();}
         let buffer=primed(Vec::with_capacity(BUS_FRAMES));
-        let s=AudioSource{gate:Arc::new(SourceGate::new()),name,owner:crate::util::instance::owner(),claimed:true,last_read:None,buffer:buffer.clone(),dead:false};
+        let gate=Arc::new(SourceGate::new());self.sound.apply_monitor(&name,&gate);
+        let s=AudioSource{gate,name,owner:crate::util::instance::owner(),claimed:true,last_read:None,buffer:buffer.clone(),dead:false};
         sources.push(s);
         buffer
     }
@@ -179,7 +292,8 @@ impl AudioBus {
         let name=crate::util::instance::rename_reg(name);let owner=crate::util::instance::owner_or(owner);
         let mut sources=self.sources.lock().unwrap();
         if let Some(s)=sources.iter_mut().find(|s|s.name==name) {s.owner=Some(owner);return;}
-        let s=AudioSource{gate:Arc::new(SourceGate::new()),name,owner:Some(owner),claimed:false,last_read:None,buffer:primed(Vec::with_capacity(BUS_FRAMES)),dead:false};
+        let gate=Arc::new(SourceGate::new());self.sound.apply_monitor(&name,&gate);
+        let s=AudioSource{gate,name,owner:Some(owner),claimed:false,last_read:None,buffer:primed(Vec::with_capacity(BUS_FRAMES)),dead:false};
         sources.push(s)
     }
     /// Hands back every source `owner` made (a copy of an app going away) and its scope taps (`name` is
@@ -212,12 +326,25 @@ impl AudioBus {
         self.sources.lock().unwrap().get(idx).map(|s| Arc::clone(&s.gate))
     }
 
+    /// DIRECT for source `idx` (Mixer toggle): kept in the saved monitor choices by name.
+    pub fn set_keep_direct(&self, idx: usize, on: bool) {
+        let g = { let s = self.sources.lock().unwrap(); s.get(idx).map(|s| (s.name.clone(), Arc::clone(&s.gate))) };
+        if let Some((name, g)) = g { g.set_keep_direct(on); self.sound.remember_monitor(&name, Some(on), None); }
+    }
+    /// HEAR for the processor whose output is source `idx` (Mixer toggle): kept in the saved monitor choices by name.
+    pub fn set_hear(&self, idx: usize, h: Hear) {
+        let g = { let s = self.sources.lock().unwrap(); s.get(idx).map(|s| (s.name.clone(), Arc::clone(&s.gate))) };
+        if let Some((name, g)) = g { g.set_hear(h); self.sound.remember_monitor(&name, None, Some(h)); }
+    }
+
     /// Makes `gate` (the one an app's runtime wrapper applies) the gate of source `idx`, carrying over its state.
     pub fn attach_gate(&self, idx: usize, gate: &Arc<SourceGate>) {
         if let Some(s) = self.sources.lock().unwrap().get_mut(idx) {
             if !Arc::ptr_eq(&s.gate, gate) {
                 gate.set_dry(s.gate.dry());
                 gate.set_feeds(s.gate.feeds());
+                gate.set_keep_direct(s.gate.keep_direct());
+                gate.set_hear(s.gate.hear());
                 s.gate = Arc::clone(gate);
             }
         }
@@ -228,7 +355,12 @@ impl AudioBus {
     }
 
     pub fn get(&self, idx: usize) -> Option<Arc<Mutex<Vec<f32>>>> {
-        self.sources.lock().unwrap().get_mut(idx).map(|s| {s.last_read=Some(Instant::now());Arc::clone(&s.buffer)})
+        self.sources.lock().unwrap().get_mut(idx).map(|s| {
+            s.last_read=Some(Instant::now());
+            // A processor reading on the audio thread marks the source as consumed (see `ReaderScope`).
+            READER.with(|r| { let p = r.get(); if !p.is_null() && !std::ptr::eq(p, Arc::as_ptr(&s.gate)) { s.gate.note_read(unsafe { &*p }); } });
+            Arc::clone(&s.buffer)
+        })
     }
 
     /// This index's display name, or `"none"` for `NO_SOURCE`/an

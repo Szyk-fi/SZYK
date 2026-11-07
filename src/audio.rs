@@ -74,6 +74,12 @@ impl MixBus {
         self.processors.lock().unwrap().push(ProcessorSlot { tag: None, processor, consecutive_panics: 0, disabled: false });
     }
 
+    /// `add`, but first in the mix: a source that must have rendered before any app reads it in the same callback
+    /// (the mic / line input), so the bus adds no block of delay to it.
+    pub fn add_front(&self, processor: Box<dyn AudioProcessor>) {
+        self.processors.lock().unwrap().insert(0, ProcessorSlot { tag: None, processor, consecutive_panics: 0, disabled: false });
+    }
+
     /// `add`, for a processor that will be taken out again (a copy of an app, see `instances.rs`).
     pub fn add_tagged(&self, tag: &str, processor: Box<dyn AudioProcessor>) {
         self.processors.lock().unwrap().push(ProcessorSlot { tag: Some(tag.to_string()), processor, consecutive_panics: 0, disabled: false });

@@ -594,6 +594,8 @@ fn verify_console_controls(ui: &LiveHomeScreen, clock: &std::cell::Cell<std::tim
 }
 
 pub(super) fn isolated_registry() -> (Registry, Arc<ModBus>) {registry_with_audio(Arc::new(AudioBus::new()))}
+/// `isolated_registry` over a bus the caller keeps (a render scene with several real apps on one bus).
+pub(super) fn scene_registry(audio_bus:Arc<AudioBus>) -> (Registry, Arc<ModBus>) {registry_with_audio(audio_bus)}
 fn registry_with_audio(audio_bus:Arc<AudioBus>) -> (Registry, Arc<ModBus>) {
     let sensitivity = Arc::new(AtomicF32::new(0.1));
     let nav = Arc::new(AtomicF32::new(3.0));

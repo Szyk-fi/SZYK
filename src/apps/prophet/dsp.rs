@@ -1325,6 +1325,8 @@ pub struct Processor {
     clock: Arc<crate::clock::Clock>,
     tail: f32,
     level: f32,
+    /// The Level jack only (no Mixer fader), smoothed: what the audio bus carries, so a processor reading Rev2 hears it whatever its strip is at.
+    raw_level: f32,
     jacks: crate::modbus::ModuleJacks,
     trig: crate::modbus::TrigNote,
     trig_key: Option<u8>,
@@ -1343,6 +1345,7 @@ impl Processor {
             clock: crate::clock::Clock::shared(),
             tail: 0.,
             level: 0.,
+            raw_level: 0.,
         }
     }
 }
@@ -1464,6 +1467,8 @@ impl AudioProcessor for Processor {
                 }
             }
             self.level += (target - self.level) * slew;
+            self.raw_level += (self.jacks.level().clamp(0., 2.) - self.raw_level) * slew;
+            let raw = sum.map(|v| if v.is_finite() { soft_ceiling(v * 4. * self.raw_level) } else { 0. });
             sum = sum.map(|v| {
                 if v.is_finite() {
                     // Restore useful instrument output after the conservative
@@ -1489,7 +1494,8 @@ impl AudioProcessor for Processor {
             }
             if let Some(b) = bus.as_mut() {
                 if frame_i < b.len() {
-                    b[frame_i] = (sum[0] + sum[1]) * 0.5;
+                    // Pre-fader (docs/AUDIO_PATHS.md): the Mixer strip scales `sum`, not this.
+                    b[frame_i] = (raw[0] + raw[1]) * 0.5;
                 }
             }
         }

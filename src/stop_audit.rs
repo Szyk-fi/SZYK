@@ -217,6 +217,7 @@ fn a_patched_source_a_pinned_app_and_the_off_switch_are_not_killed_by_leaving() 
     // A real cable: the effect's input set to the source's bus index, as the Patch map does.
     let bus_index = crate::rig::audio_index(&h.bus, "Plaits").expect("Plaits publishes on the bus");
     assert!(h.apps[fx].1.set_audio_input(0, Some(bus_index)), "Clouds takes an audio input");
+    h.bus.set_keep_direct(bus_index, true); // measure the source's own Mixer output
     h.play(src);
     h.apps[fx].1.on_enter();
     h.run(fx, 40, 1, None);
@@ -326,6 +327,7 @@ fn clouds_and_beads_make_sound_from_another_apps_output() {
         let (src, fx) = (h.index("Plaits"), h.index(fx_name));
         let bus_index = crate::rig::audio_index(&h.bus, "Plaits").expect("Plaits publishes on the bus");
         assert!(h.apps[fx].1.set_audio_input(0, Some(bus_index)), "{fx_name} takes an audio input");
+        h.bus.set_keep_direct(bus_index, true);
         h.apps[src].1.on_enter();
         let peaks = h.run_watch(400, 100, Some((src, held(60))), &[src, fx]);
         assert!(peaks[0] > 0.001, "the source itself is silent ({})", peaks[0]);
@@ -349,6 +351,7 @@ fn a_source_that_was_stopped_by_leaving_wakes_when_an_effect_is_patched_to_it() 
         assert!(h.apps[src].1.is_stopped(), "Plaits was not stopped by leaving it");
         let bus_index = crate::rig::audio_index(&h.bus, "Plaits").unwrap();
         assert!(h.apps[fx].1.set_audio_input(0, Some(bus_index)));
+        h.bus.set_keep_direct(bus_index, true);
         h.run(src, 40, 1, None);
         assert!(!h.apps[src].1.is_stopped(), "Plaits stayed stopped although {fx_name} reads it");
         h.bus_note("Plaits", 60, true); // a sequencer plays it

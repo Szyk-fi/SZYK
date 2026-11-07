@@ -69,19 +69,41 @@ pub fn render(directory: &str) {
         if let Ok(filter) = std::env::var("PORTAMAX_RENDER_APP") {
             if !filter.split(',').any(|name| name == manifest.name || name == manifest.id) { continue; }
         }
-        let (registry, _) = instrument_preview::isolated_registry();
-        let (_, mut app) = registry.build(std::slice::from_ref(manifest)).pop().unwrap();
+        // PORTAMAX_RENDER_SCENE=fx (docs/AUDIO_PATHS.md): the Mixer and the Vocoder are drawn with Plaits playing a held note into
+        // the Vocoder's Carrier, real apps on one real bus, so the strips show the MONITOR / HEAR state the audio path produced.
+        let scene_fx = std::env::var("PORTAMAX_RENDER_SCENE").as_deref() == Ok("fx") && matches!(manifest.id.as_str(), "mixer" | "vocoder");
+        let scene_bus = Arc::new(audio_bus::AudioBus::new());
+        let (registry, _) = if scene_fx { instrument_preview::scene_registry(Arc::clone(&scene_bus)) } else { instrument_preview::isolated_registry() };
+        let mut scene_apps: Vec<(Box<dyn App>, Option<Box<dyn audio::AudioProcessor>>)> = Vec::new();
+        let (_, mut app) = if scene_fx {
+            let ms: Vec<manifest::AppManifest> = manifests.iter().filter(|m| matches!(m.id.as_str(), "plaits" | "vocoder" | "mixer")).cloned().collect();
+            let mut built = registry.build(&ms);
+            let at = built.iter().position(|(n, _)| *n == manifest.name).unwrap();
+            let mine = built.remove(at);
+            for (_, mut a) in built { a.on_enter(); let p = a.audio_processor(); scene_apps.push((a, p)); }
+            let plaits = scene_bus.index_of("Plaits").unwrap();
+            let mut mine = mine;
+            if manifest.id == "vocoder" { mine.1.set_audio_input(1, Some(plaits)); } else { for (a, _) in scene_apps.iter_mut() { a.set_audio_input(1, Some(plaits)); } }
+            mine
+        } else { registry.build(std::slice::from_ref(manifest)).pop().unwrap() };
         // PORTAMAX_RENDER_ROM=<file> (local renders only, never committed): Retro opens that ROM before it is drawn.
         if manifest.id == "retro" { if let Ok(rom) = std::env::var("PORTAMAX_RENDER_ROM") { apps::retro::request_rom(std::path::Path::new(&rom)); } }
         // Device enumeration is outside this offline layout audit.
         if manifest.id != "settings" && manifest.id != "controller" { app.on_enter(); }
         let mut processor = app.audio_processor();
         let mut samples = [0.0; 1024];
-        let startup_blocks = if manifest.id == "oc" { 200 } else { 8 };
+        let startup_blocks = if scene_fx { 120 } else if manifest.id == "oc" { 200 } else { 8 };
         for _ in 0..startup_blocks {
             if let Some(p) = processor.as_mut() { p.process(&mut samples, 2, 48000.); }
             assert!(samples.iter().all(|x| x.is_finite()), "{}: non-finite startup audio", manifest.id);
         }
+            // The scene's other apps: Plaits holds a note, every app's audio runs, so the gates see the real reads.
+            for (a, p) in scene_apps.iter_mut() {
+                let mut keys = Input::default();
+                keys.midi_keys.0[60] = 100;
+                a.tick(&keys); a.background_tick();
+                if let Some(p) = p.as_mut() { let mut scratch = [0.0; 1024]; p.process(&mut scratch, 2, 48000.); }
+            }
         app.tick(&Input::default());
         if manifest.id == "retro" && std::env::var("PORTAMAX_RENDER_ROM").is_ok() {
             // PORTAMAX_RENDER_CARD=<n>: a Neo Geo memory card n (1 to 4) is put in before the game runs (the menu's Memory Card row).

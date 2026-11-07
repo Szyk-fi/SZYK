@@ -1447,6 +1447,9 @@ pub struct MixerExtra {
     pub dbs: Vec<String>,
     pub muted: Vec<bool>,
     pub solo: Vec<bool>,
+    /// Per channel: MONITOR label ("FX ONLY" / "DIRECT" while an effect reads the app, else empty) and HEAR label ("PROCESSED" / "DRY" / "BOTH" while the app reads a source, else empty). See docs/AUDIO_PATHS.md.
+    pub monitor: Vec<String>,
+    pub hear: Vec<String>,
     /// The chosen strip, or -1 for the master.
     pub selected: i32,
     /// Per channel: armed to record into the Studio; whether the Studio is recording.

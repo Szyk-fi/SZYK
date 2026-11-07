@@ -32,6 +32,13 @@ pub struct Registry {
     notes: Arc<NoteBus>,
 }
 
+/// Apps whose bus reads make their source "consumed" (docs/AUDIO_PATHS.md): every `effect`, plus the two instruments that
+/// take an audio exciter / resonator input (Elements, Rings). Anything else that reads the bus (Tuner, Analyzer, Studio,
+/// CV followers) only listens.
+fn is_processor(m: &AppManifest) -> bool {
+    m.category == "effect" || matches!(m.id.as_str(), "elements" | "rings")
+}
+
 impl Registry {
     /// `ctx` carries every shared service apps are built from. It must
     /// provide the three buses (AudioBus, ModBus, NoteBus); anything else
@@ -111,7 +118,7 @@ impl Registry {
             }
             app
         });
-        let mut app = runtime::LazyApp::new(derived.id.clone(), make, Arc::clone(&self.audio_bus)).with_modbus(Arc::clone(&self.modbus)).with_notes(Arc::clone(&self.notes), inbox).with_scope(&derived.name).with_audio_in(derived.audio_in);
+        let mut app = runtime::LazyApp::new(derived.id.clone(), make, Arc::clone(&self.audio_bus)).with_modbus(Arc::clone(&self.modbus)).with_notes(Arc::clone(&self.notes), inbox).with_scope(&derived.name).with_audio_in(derived.audio_in).with_processor(is_processor(&derived));
         if let Some(link) = self.ctx.try_get::<crate::studio_link::StudioLink>() {
             app = app.with_studio(link);
         }
@@ -142,7 +149,7 @@ impl Registry {
             .filter_map(|m| match self.constructor(m) {
                 Some(make) => {
                     let inbox = if m.notes_in { self.notes.instrument_index(&m.name).map(|i| self.notes.inbox_ref(i)) } else { None };
-                    let mut app = runtime::LazyApp::new(m.id.clone(), make, Arc::clone(&self.audio_bus)).with_modbus(Arc::clone(&self.modbus)).with_notes(Arc::clone(&self.notes), inbox).with_scope(&m.name).with_audio_in(m.audio_in);
+                    let mut app = runtime::LazyApp::new(m.id.clone(), make, Arc::clone(&self.audio_bus)).with_modbus(Arc::clone(&self.modbus)).with_notes(Arc::clone(&self.notes), inbox).with_scope(&m.name).with_audio_in(m.audio_in).with_processor(is_processor(m));
                     if m.grid_client.is_some() {
                         app = app.with_grid();
                     }

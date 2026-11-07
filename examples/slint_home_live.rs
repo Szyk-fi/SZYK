@@ -925,6 +925,8 @@ slint::slint! {
         in-out property <[bool]> mixer-armed: [];
         in-out property <bool> mixer-studio-recording: false;
         in-out property <int> mixer-selected: -1;
+        in-out property <[string]> mixer-monitor: [];
+        in-out property <[string]> mixer-hear: [];
         in-out property <string> mixer-master-db: "";
         callback mixer-touched(int, int, int);
 
@@ -3318,7 +3320,7 @@ slint::slint! {
                 width: parent.width - 36px;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 names: root.mixer-names; faders: root.mixer-fader; lives: root.mixer-live; dbs: root.mixer-dbs;
-                muted: root.mixer-muted; solo: root.mixer-solo; armed: root.mixer-armed; studio-recording: root.mixer-studio-recording; selected: root.mixer-selected;
+                muted: root.mixer-muted; solo: root.mixer-solo; armed: root.mixer-armed; monitor: root.mixer-monitor; hear: root.mixer-hear; studio-recording: root.mixer-studio-recording; selected: root.mixer-selected;
                 master: root.mixer-master / 1.5; master-db: root.mixer-master-db;
                 touched(c, d, a) => { root.mixer-touched(c, d, a); }
             }
@@ -3326,7 +3328,7 @@ slint::slint! {
             if !root.on-home && root.active-kind == 22 && root.flavour.on : NiMixerBoard {
                 horizontal-stretch: 1; f: root.flavour;
                 names: root.mixer-names; faders: root.mixer-fader; lives: root.mixer-live; dbs: root.mixer-dbs;
-                muted: root.mixer-muted; solo: root.mixer-solo; armed: root.mixer-armed; studio-recording: root.mixer-studio-recording; selected: root.mixer-selected;
+                muted: root.mixer-muted; solo: root.mixer-solo; armed: root.mixer-armed; monitor: root.mixer-monitor; hear: root.mixer-hear; studio-recording: root.mixer-studio-recording; selected: root.mixer-selected;
                 master: root.mixer-master / 1.5; master-db: root.mixer-master-db;
                 touched(c, d, a) => { root.mixer-touched(c, d, a); }
             }
@@ -7944,6 +7946,8 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_theme_editing_bg(t.editing_background);
                     ui.set_theme_hex(if t.editing_background {
                         format!("#{:02X}{:02X}{:02X}", t.background_rgb.0, t.background_rgb.1, t.background_rgb.2)
+                    set_model!(ui, get_mixer_monitor, set_mixer_monitor, m.monitor.iter().map(|t| slint::SharedString::from(t.as_str())).collect::<Vec<_>>());
+                    set_model!(ui, get_mixer_hear, set_mixer_hear, m.hear.iter().map(|t| slint::SharedString::from(t.as_str())).collect::<Vec<_>>());
                     } else {
                         format!("#{:02X}{:02X}{:02X}", t.accent_rgb.0, t.accent_rgb.1, t.accent_rgb.2)
                     }.into());
