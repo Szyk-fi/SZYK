@@ -1,0 +1,159 @@
+// FLAVOURED PROJECTS (tape family): the project manager. A list of the projects on the SD card, each with its name, the
+// app it belongs to, when it was last written and what is in it; beside it the chosen project's card with big OPEN,
+// DUPLICATE, RENAME and DELETE buttons (delete asks again), and NEW / SAVE SESSION above the list.
+//
+// Everything is fed by `ProjectsExtra` (src/apps/projects.rs): real folders and real project files, nothing invented.
+// Touch, as `action(code, argument)` (the codes are `touch::*` in src/apps/projects.rs):
+//   5001 row (index in the window)   5002 scroll page +-1   5010 open   5011 new   5012 duplicate   5013 rename
+//   5014 delete   5015 confirm delete   5016 cancel   5017 save session   5030 keyboard key
+import { Flavour } from "flavour.slint";
+import { NameKeyboard, KbCell } from "keyboard.slint";
+
+export struct PrjRow { name: string, kind: string, kind-id: int, date: string, info: string, selected: bool }
+
+export struct PrjState {
+    path: string, count: int, first: int, selected: int, visible: int,
+    rows: [PrjRow],
+    d-title: string, d-kind: string, d-kind-id: int, d-labels: [string], d-values: [string],
+    has-sel: bool, can-open: bool,
+    mode: int, focus: int, note: string, session: string, can-session: bool,
+    kb-title: string, kb-text: string, kb-keys: [KbCell],
+}
+
+// A button: at least 44 px high where it is used. `primary` is the accent, `danger` the red outline.
+component PrjButton inherits Rectangle {
+    in property <Flavour> f;
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> disabled: false;
+    in property <bool> focused: false;
+    callback clicked();
+    border-radius: 8px; border-width: root.focused ? 2px : 1px;
+    background: root.primary ? root.f.accent : ta.pressed ? root.f.ink.with-alpha(0.18) : root.f.ink.with-alpha(0.07);
+    border-color: root.focused ? root.f.ink : root.danger ? #ff8a78 : root.primary ? root.f.accent.brighter(0.3) : root.f.edge.brighter(0.4);
+    opacity: root.disabled ? 0.45 : 1.0;
+    Text {
+        text: root.label; font-family: root.f.label-font; font-size: 16px; font-weight: 700; letter-spacing: 1px; overflow: elide;
+        color: root.primary ? root.f.well : root.danger ? #ff8a78 : root.f.ink; horizontal-alignment: center; vertical-alignment: center;
+    }
+    ta := TouchArea { enabled: !root.disabled; clicked => { root.clicked(); } }
+}
+
+// The app a project belongs to, as a small outlined tag.
+component PrjBadge inherits Rectangle {
+    in property <Flavour> f;
+    in property <string> text;
+    in property <int> kind;
+    property <color> tone: root.kind == 0 ? root.f.accent : root.kind == 1 ? #7fd0c4 : #d8c9a6;
+    width: bt.preferred-width + 14px; height: 20px; border-radius: 4px; border-width: 1px; border-color: root.tone; background: root.tone.with-alpha(0.12);
+    bt := Text { text: root.text; color: root.tone; font-family: root.f.label-font; font-size: 13px; font-weight: 700; letter-spacing: 1.2px; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+export component FlavourProjectsPanel inherits Rectangle {
+    in property <Flavour> f;
+    in property <PrjState> s;
+    callback action(float, float);
+    background: root.f.bg;
+    property <length> pad: 14px;
+    property <length> detail-w: 262px;
+    property <length> bar-h: 46px;
+    property <length> list-x: root.pad;
+    property <length> list-y: root.pad + root.bar-h + 10px;
+    property <length> list-h: root.height - root.list-y - root.pad;
+    property <length> list-w: root.width - root.detail-w - root.pad * 3;
+    property <length> row-h: root.list-h / max(root.s.visible, 1);
+    property <bool> more-above: root.s.first > 0;
+    property <bool> more-below: root.s.first + root.s.rows.length < root.s.count;
+
+    // ---- the bar: what this is, how many, where, and the two ways to make a project ----
+    Rectangle {
+        x: root.pad; y: root.pad; width: root.width - root.pad * 2; height: root.bar-h;
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                horizontal-stretch: 1;
+                Text { x: 0px; y: 0px; width: parent.width; height: 26px; text: root.s.count == 1 ? "1 PROJECT" : root.s.count + " PROJECTS"; color: root.f.ink; font-family: root.f.label-font; font-size: 22px; font-weight: 700; letter-spacing: 2.5px; vertical-alignment: center; }
+                Text { x: 0px; y: 27px; width: parent.width; height: 18px; text: root.s.path + "  \u{B7}  newest first"; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: center; overflow: elide; }
+            }
+            PrjButton { f: root.f; width: 176px; label: "SAVE SESSION"; disabled: !root.s.can-session || root.s.mode != 0; clicked => { root.action(5017, 0); } }
+            PrjButton { f: root.f; width: 120px; label: "+ NEW"; primary: true; disabled: root.s.mode != 0; clicked => { root.action(5011, 0); } }
+        }
+    }
+
+    // ---- the list ----
+    Rectangle {
+        x: root.list-x; y: root.list-y; width: root.list-w; height: root.list-h;
+        if root.s.count == 0 : Rectangle {
+            border-radius: 10px; border-width: 1px; border-color: root.f.edge; background: root.f.well;
+            Text { x: 20px; y: parent.height / 2 - 54px; width: parent.width - 40px; height: 34px; text: "No projects yet"; color: root.f.ink; font-family: root.f.display-font; font-size: 28px; horizontal-alignment: center; vertical-alignment: center; }
+            Text { x: 30px; y: parent.height / 2 - 14px; width: parent.width - 60px; height: 60px; text: "+ NEW starts an empty Studio project. SAVE SESSION keeps the Studio's autosave here as a project."; color: root.f.dim; font-family: root.f.label-font; font-size: 16px; wrap: word-wrap; horizontal-alignment: center; vertical-alignment: top; }
+        }
+        for r[i] in root.s.rows : Rectangle {
+            x: 0px; y: i * root.row-h; width: parent.width - 46px; height: root.row-h - 5px;
+            border-radius: 8px; border-width: r.selected ? 2px : 1px;
+            border-color: r.selected ? root.f.accent : root.f.edge.with-alpha(0.7);
+            background: r.selected ? root.f.accent.with-alpha(0.14) : root.f.ink.with-alpha(0.05);
+            Rectangle { x: 0px; y: 8px; width: 4px; height: parent.height - 16px; border-radius: 2px; background: r.kind-id == 0 ? root.f.accent : r.kind-id == 1 ? #7fd0c4 : #d8c9a6; }
+            Text { x: 18px; y: 5px; width: parent.width - 150px; height: parent.height * 0.5; text: r.name; color: root.f.ink; font-family: root.f.display-font; font-size: 21px; overflow: elide; vertical-alignment: center; }
+            Text { x: 18px; y: parent.height * 0.5; width: parent.width - 36px; height: parent.height * 0.4; text: r.info; color: root.f.dim; font-family: root.f.label-font; font-size: 14px; letter-spacing: 0.5px; overflow: elide; vertical-alignment: center; }
+            PrjBadge { f: root.f; x: parent.width - self.width - 12px; y: 8px; text: r.kind; kind: r.kind-id; }
+            Text { x: parent.width - 150px; y: parent.height * 0.5; width: 138px; height: parent.height * 0.4; text: r.date; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+            TouchArea { clicked => { root.action(5001, i); } }
+        }
+        // the scroll rail: page up, where we are, page down
+        Rectangle {
+            x: parent.width - 40px; y: 0px; width: 40px; height: parent.height - 5px;
+            Rectangle { y: 0px; height: 44px; border-radius: 8px; border-width: 1px; border-color: root.f.edge.brighter(0.4); background: ua.pressed ? root.f.ink.with-alpha(0.18) : root.f.ink.with-alpha(0.07); opacity: root.more-above ? 1.0 : 0.4;
+                Path { x: 12px; y: 15px; width: 16px; height: 14px; viewbox-width: 16; viewbox-height: 14; commands: "M 1 12 L 8 2 L 15 12 Z"; fill: root.f.ink; }
+                ua := TouchArea { enabled: root.more-above; clicked => { root.action(5002, -1); } } }
+            Text { y: 48px; height: parent.height - 96px; width: 100%; text: root.s.count > 0 ? (root.s.selected + 1) + "\n/\n" + root.s.count : ""; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            Rectangle { y: parent.height - 44px; height: 44px; border-radius: 8px; border-width: 1px; border-color: root.f.edge.brighter(0.4); background: da.pressed ? root.f.ink.with-alpha(0.18) : root.f.ink.with-alpha(0.07); opacity: root.more-below ? 1.0 : 0.4;
+                Path { x: 12px; y: 15px; width: 16px; height: 14px; viewbox-width: 16; viewbox-height: 14; commands: "M 1 2 L 8 12 L 15 2 Z"; fill: root.f.ink; }
+                da := TouchArea { enabled: root.more-below; clicked => { root.action(5002, 1); } } }
+        }
+    }
+
+    // ---- the chosen project ----
+    Rectangle {
+        x: root.width - root.detail-w - root.pad; y: root.list-y; width: root.detail-w; height: root.list-h;
+        border-radius: 10px; border-width: 1px; border-color: root.f.edge; background: root.f.well;
+        if !root.s.has-sel : Text { x: 16px; width: parent.width - 32px; height: parent.height; text: "Nothing chosen"; color: root.f.dim; font-family: root.f.label-font; font-size: 16px; horizontal-alignment: center; vertical-alignment: center; }
+        if root.s.has-sel : Rectangle {
+            Text { x: 14px; y: 6px; width: parent.width - 28px; height: 28px; text: root.s.d-title; color: root.f.ink; font-family: root.f.display-font; font-size: 22px; overflow: elide; vertical-alignment: center; }
+            PrjBadge { f: root.f; x: 14px; y: 35px; text: root.s.d-kind; kind: root.s.d-kind-id; }
+            for lab[i] in root.s.d-labels : Rectangle {
+                x: 14px; y: 61px + i * 22px; width: parent.width - 28px; height: 22px;
+                Text { x: 0px; width: 82px; height: parent.height; text: lab; color: root.f.dim; font-family: root.f.label-font; font-size: 13px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
+                Text { x: 84px; width: parent.width - 84px; height: parent.height; text: root.s.d-values[i]; color: root.f.ink; font-family: root.f.mono-font; font-size: 13px; overflow: elide; vertical-alignment: center; }
+            }
+            // normal: four actions
+            if root.s.mode == 0 : Rectangle {
+                y: parent.height - 2 * 48px - 14px - 8px; height: 2 * 48px + 8px; x: 12px; width: parent.width - 24px;
+                PrjButton { f: root.f; x: 0px; y: 0px; width: (parent.width - 10px) / 2; height: 48px; label: "OPEN"; primary: true; disabled: !root.s.can-open; focused: root.s.focus == 0; clicked => { root.action(5010, 0); } }
+                PrjButton { f: root.f; x: (parent.width + 10px) / 2; y: 0px; width: (parent.width - 10px) / 2; height: 48px; label: "DUPLICATE"; focused: root.s.focus == 1; clicked => { root.action(5012, 0); } }
+                PrjButton { f: root.f; x: 0px; y: 56px; width: (parent.width - 10px) / 2; height: 48px; label: "RENAME"; focused: root.s.focus == 2; clicked => { root.action(5013, 0); } }
+                PrjButton { f: root.f; x: (parent.width + 10px) / 2; y: 56px; width: (parent.width - 10px) / 2; height: 48px; label: "DELETE"; danger: true; focused: root.s.focus == 3; clicked => { root.action(5014, 0); } }
+            }
+            // asking again before a delete
+            if root.s.mode == 1 : Rectangle {
+                y: parent.height - 2 * 48px - 14px - 8px; height: 2 * 48px + 8px; x: 12px; width: parent.width - 24px;
+                Text { x: 0px; y: 0px; width: parent.width; height: 48px; text: "Delete this project from the card? This cannot be undone."; color: #ff8a78; font-family: root.f.label-font; font-size: 15px; font-weight: 700; wrap: word-wrap; vertical-alignment: center; }
+                PrjButton { f: root.f; x: 0px; y: 56px; width: (parent.width - 10px) / 2; height: 48px; label: "CANCEL"; focused: root.s.focus == 0; clicked => { root.action(5016, 0); } }
+                PrjButton { f: root.f; x: (parent.width + 10px) / 2; y: 56px; width: (parent.width - 10px) / 2; height: 48px; label: "DELETE"; danger: true; focused: root.s.focus == 1; clicked => { root.action(5015, 0); } }
+            }
+        }
+    }
+    // what just happened, over the foot of the list
+    if root.s.note != "" : Rectangle {
+        x: root.list-x + 8px; y: root.height - root.pad - 36px; width: root.list-w - 62px; height: 32px; border-radius: 6px; background: root.f.chrome; border-width: 1px; border-color: root.f.accent.with-alpha(0.7);
+        Text { x: 10px; width: parent.width - 20px; height: parent.height; text: root.s.note; color: root.f.ink; font-family: root.f.label-font; font-size: 14px; overflow: elide; vertical-alignment: center; }
+    }
+
+    // ---- naming a project: the on-screen keyboard covers the panel ----
+    if root.s.mode == 2 : NameKeyboard {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        title: root.s.kb-title; text: root.s.kb-text; keys: root.s.kb-keys; ink: root.f.ink; accent: root.f.accent; paper: root.f.bg;
+        key-tapped(i) => { root.action(5030, i); }
+    }
+}

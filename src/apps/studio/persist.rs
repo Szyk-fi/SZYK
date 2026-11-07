@@ -61,6 +61,51 @@ pub fn list_projects() -> Vec<String> {
     v.into_iter().map(|(_, n)| n).collect()
 }
 
+/// What a project list shows about a project folder, read from its `project.json` without loading any sound.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Summary {
+    pub name: String,
+    pub bpm: f64,
+    /// Tracks that hold at least one clip.
+    pub tracks: usize,
+    pub clips: usize,
+}
+
+pub fn summary(dir: &Path) -> Option<Summary> {
+    let text = std::fs::read_to_string(dir.join("project.json")).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let name = v.get("name")?.as_str()?.to_string();
+    let bpm = v.get("bpm").and_then(|b| b.as_f64()).unwrap_or(120.0);
+    let (mut tracks, mut clips) = (0, 0);
+    for t in v.get("tracks").and_then(|t| t.as_array()).into_iter().flatten() {
+        let n = t.get("slots").and_then(|s| s.as_array()).map_or(0, |s| s.iter().filter(|c| !c.is_null()).count());
+        clips += n;
+        tracks += usize::from(n > 0);
+    }
+    Some(Summary { name, bpm, tracks, clips })
+}
+
+/// Writes `name` into the project file of `dir`, so the project is called what its folder is called.
+pub fn set_name(dir: &Path, name: &str) -> Result<(), String> {
+    let file = dir.join("project.json");
+    let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let mut v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    v.as_object_mut().ok_or("project.json is not an object")?.insert("name".into(), serde_json::Value::String(name.to_string()));
+    let tmp = dir.join("project.json.tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &file).map_err(|e| e.to_string())
+}
+
+/// Writes an empty project called `name` (or the first free "name 2", ...) into `root`; returns the name it got.
+pub fn create_empty(root: &Path, name: &str) -> Result<String, String> {
+    let name = unused_name(root, name);
+    let mut p = Project::default();
+    p.name = name.clone();
+    std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
+    save(&p, &root.join(format!("{}.studio", clean_name(&name))))?;
+    Ok(name)
+}
+
 pub fn write_wav_mono(path: &Path, samples: &[f32], rate: u32) -> Result<(), String> {
     let spec = hound::WavSpec { channels: 1, sample_rate: rate, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
     let mut w = hound::WavWriter::create(path, spec).map_err(|e| e.to_string())?;

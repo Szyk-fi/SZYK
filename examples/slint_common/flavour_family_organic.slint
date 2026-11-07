@@ -90,20 +90,21 @@ export component OrganicBody inherits Rectangle {
     // ---- header: the app's name in its own face, what it is doing in small caps ----
     property <length> hx: root.lay == 5 ? 222px : 22px;
     VerticalLayout {
-        x: root.hx; y: 6px; width: root.lay == 4 ? 330px : root.w - root.hx - 270px; height: 50px; alignment: center; spacing: 0px;
+        x: root.hx; y: 6px; width: root.lay == 4 ? 262px : root.w - root.hx - 270px; height: 50px; alignment: center; spacing: 0px;
         Text { text: root.s.title; color: root.f.ink; font-family: root.f.display-font; font-size: root.v == 8 || root.v == 11 ? 28px : 30px; letter-spacing: root.v == 6 || root.v == 10 ? 1.5px : 0px; overflow: elide; }
         Text { text: root.s.kicker; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; letter-spacing: 2px; font-weight: 600; overflow: elide; }
     }
     // ---- what the shell is doing now: pads lit, the output level ----
     Rectangle {
-        x: root.lay == 4 ? 22px : root.w - 250px; y: root.lay == 4 ? 56px : 8px; width: 236px; height: 40px;
+        x: root.lay == 4 ? 22px : root.w - 250px; y: root.lay == 4 ? 60px : 8px; width: 236px; height: root.lay == 4 ? 24px : 40px;
         HorizontalLayout {
             alignment: root.lay == 4 ? start : end; spacing: 12px;
-            if root.lay == 4 : FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.2); height: 40px; width: 40px; }
             Text { text: root.s.level-text; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: center; }
             if root.lay != 4 : FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.2); height: 40px; width: 40px; }
         }
     }
+    // Dials hung from the top (lay 4): the pad matrix sits at the end of the header, clear of the title, the level text and the stage.
+    if root.lay == 4 : FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.2); x: 296px; y: 8px; width: 48px; height: 48px; }
     // ---- the stage's two tags, in the corners ----
     Text { x: root.stx + 8px; y: root.sty + root.sth - 20px; width: root.stw / 2 - 12px; text: root.s.tag-left; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; overflow: elide; }
     Text { x: root.stx + root.stw / 2; y: root.sty + root.sth - 20px; width: root.stw / 2 - 8px; text: root.s.tag-right; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 1px; horizontal-alignment: right; overflow: elide; }

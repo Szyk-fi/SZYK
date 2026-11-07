@@ -34,6 +34,7 @@ export component FlavourScreen inherits Rectangle {
     in property <[color]> leds;
     in property <[color]> pads;
     in property <int> led-active: -1;
+    in property <[string]> led-labels;
     in property <string> tag-left;
     in property <string> tag-right;
     in property <[string]> dial-labels;
@@ -87,7 +88,7 @@ export component FlavourScreen inherits Rectangle {
     property <RoveState> st: {
         kicker: root.kicker, title: root.title, layer: root.layer,
         trace-path: root.trace-path, fill-path: root.fill-path, dim-path: root.dim-path, accent-path: root.accent-path, fill-alpha: root.fill-alpha,
-        leds: root.leds, pads: root.pads, led-active: root.led-active,
+        leds: root.leds, pads: root.pads, led-active: root.led-active, led-labels: root.led-labels,
         tag-left: root.tag-left, tag-right: root.tag-right,
         dial-labels: root.dial-labels, dial-values: root.dial-values, dial-subs: root.dial-subs, dial-norms: root.dial-norms,
         dial-focus: root.dial-focus, dial-mod: root.dial-mod, dial-mod-now: root.dial-mod-now,

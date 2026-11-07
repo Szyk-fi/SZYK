@@ -275,6 +275,8 @@ slint::slint! {
     import { FlavourListPanel } from "slint_common/flavour_pro_tool_list.slint";
     import { FlavourHunterPanel } from "slint_common/flavour_sampler_hunter.slint";
     import { FlavourSeqPanel } from "slint_common/flavour_sampler_seq.slint";
+    import { FlavourProjectsPanel, PrjState, PrjRow } from "slint_common/flavour_tape_projects.slint";
+    export { PrjState, PrjRow }
     import { FlavourSettingsPanel, FlavourControllerPanel, FlavourCvOutPanel } from "slint_common/flavour_pro_tool_panels.slint";
     import { DawPanel, DawCell, DawPaint } from "slint_common/studio_daw.slint";
     import { HwCellsPanel } from "slint_common/flavour_hardware_synth_cells.slint";
@@ -931,6 +933,7 @@ slint::slint! {
         in-out property <[float]> magnito-loop-length: [];
         in-out property <[float]> magnito-loop-angle: [];
         in-out property <float> magnito-bias: 0;
+        in-out property <[int]> cv-out-numbers: [];
         in-out property <bool> magnito-unlimited: false;
         in-out property <[float]> magnito-wobble-mid-x: [];
         in-out property <[float]> magnito-wobble-mid-y: [];
@@ -979,6 +982,7 @@ slint::slint! {
         callback menu-slid(int, float);
         in-out property <int> menu-total: 0;
         in-out property <int> menu-top: 0;
+        in-out property <PrjState> prj;
         in-out property <int> menu-visible: 0;
 
         // --- Tonestack-specific state (active-kind == 26): the real
@@ -1238,6 +1242,7 @@ slint::slint! {
         in property <[float]> rove-dial-norms;
         in property <[int]> rove-dial-focus;
         in property <string> rove-footer;
+        in property <[string]> rove-led-labels;
         in property <float> rove-level;
         in property <string> rove-level-text;
         in property <string> grid-caption;
@@ -1361,7 +1366,7 @@ slint::slint! {
             property <bool> retro-fullscreen: !root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45 || root.active-kind == 51));
             // A flavoured Rove screen or Mixer draws its own full-bleed surface (see docs/APP_FLAVOURS.md).
             property <bool> flavour-mine: !root.on-home && root.active-kind == 0 && (root.tape-list || root.crt-list);
-            property <bool> flavour-body: !root.on-home && root.flavour.on && ((root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown)) || root.active-kind == 22 || (root.active-kind == 0 && root.flavour-list) || (root.active-kind == 31 && root.hunter-menu));
+            property <bool> flavour-body: !root.on-home && root.flavour.on && ((root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown)) || root.active-kind == 22 || (root.active-kind == 52 && root.flavour.on) || (root.active-kind == 0 && root.flavour-list) || (root.active-kind == 31 && root.hunter-menu));
             padding-left: self.retro-fullscreen || self.flavour-body || self.flavour-mine ? 0px : 18px;
             padding-right: self.retro-fullscreen || self.flavour-body || self.flavour-mine ? 0px : 18px;
             padding-top: self.retro-fullscreen || self.flavour-body || self.flavour-mine ? 0px : 4px;
@@ -1411,7 +1416,7 @@ slint::slint! {
             }
             // Anemone keeps its dedicated orbital layout; all other apps use
             // the shared parameter rail with their own ink, paper, and accent.
-            if !root.on-home && !(root.active-kind == 0 && root.flavour-list) && root.active-kind != 47 && root.active-kind != 22 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && root.active-kind != 51 && root.active-kind != 48 && root.active-kind != 49 && root.active-kind != 50 && !root.pc-active && !(root.active-kind == 0 && (root.tape-list || root.crt-list)) && !root.crt-narrow : ParamListColumn {
+            if !root.on-home && !(root.active-kind == 0 && root.flavour-list) && root.active-kind != 47 && root.active-kind != 22 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && root.active-kind != 51 && root.active-kind != 52 && root.active-kind != 48 && root.active-kind != 49 && root.active-kind != 50 && !root.pc-active && !(root.active-kind == 0 && (root.tape-list || root.crt-list)) && !root.crt-narrow : ParamListColumn {
                 width: root.active-kind == 0 ? parent.width - 36px : max(278px, (root.display-width - 56px) * 0.48);
                 wide: root.active-kind == 0;
                 row-names: root.row-names;
@@ -1450,7 +1455,7 @@ slint::slint! {
                 page-picked(n) => { root.menu-page-picked(n); }
             }
 
-            if !root.on-home && root.pc-active && root.active-kind != 47 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 51 : PlayColumn {
+            if !root.on-home && root.pc-active && root.active-kind != 47 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 51 && root.active-kind != 52 : PlayColumn {
                 width: max(278px, (root.display-width - 56px) * 0.48);
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 layer: root.pc-layer;
@@ -1503,7 +1508,7 @@ slint::slint! {
                 horizontal-stretch: 1;
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 kicker: root.rove-kicker; title: root.rove-title; layer: root.rove-layer;
-                trace-path: root.rove-trace-path; fill-path: root.rove-fill-path; dim-path: root.rove-dim-path; pads: root.live-pad-colors; fill-alpha: root.rove-fill-alpha; accent-path: root.rove-accent-path; leds: root.rove-leds; led-active: root.rove-led-active; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
+                trace-path: root.rove-trace-path; fill-path: root.rove-fill-path; dim-path: root.rove-dim-path; pads: root.live-pad-colors; fill-alpha: root.rove-fill-alpha; accent-path: root.rove-accent-path; leds: root.rove-leds; led-active: root.rove-led-active; led-labels: root.rove-led-labels; tag-left: root.rove-tag-left; tag-right: root.rove-tag-right;
                 dial-labels: root.rove-dial-labels; dial-values: root.rove-dial-values; dial-subs: root.rove-dial-subs; hint: root.hint-text; action: root.rove-action; dial-norms: root.rove-dial-norms; dial-focus: root.rove-dial-focus;
                 footer: root.rove-footer; level: root.rove-level; level-text: root.rove-level-text;
                 picture-height: root.rove-picture-height; tall: root.rove-tall; picture-width: root.rove-picture-width; split: root.rove-split; screen: root.rove-screen; screen-shown: root.rove-screen-shown; surface: root.rove-surface;
@@ -3354,9 +3359,10 @@ slint::slint! {
                         border-width: 1px;
                         border-color: root.live-ink.with-alpha(0.1);
                         background: root.accent.with-alpha(0.12 + self.lvl * 0.75);
+                        property <int> num: i < root.cv-out-numbers.length ? root.cv-out-numbers[i] : i + 1;
                         animate background { duration: 60ms; }
                         Text {
-                            text: i + 1;
+                            text: parent.num;
                             color: parent.lvl > 0.5 ? #0a0a0a : root.live-ink.with-alpha(0.72);
                             font-family: "JetBrains Mono";
                             font-size: 12px;
@@ -3372,7 +3378,7 @@ slint::slint! {
 
             if !root.on-home && root.active-kind == 23 && root.flavour.on : FlavourCvOutPanel {
                 width: max(306px, (root.display-width - 56px) * 0.52); f: root.flavour;
-                channel: root.cv-out-midi-channel; levels: root.cv-out-levels;
+                channel: root.cv-out-midi-channel; levels: root.cv-out-levels; numbers: root.cv-out-numbers;
             }
 
             // --- Magnito: the real hysteresis-loop XY trace (input
@@ -4091,6 +4097,13 @@ slint::slint! {
                 keys: root.r2-keys; dirty: root.r2-dirty; comparing: root.r2-comparing; peak: root.r2-peak;
                 action(x,y) => { root.screen-touched(x,y); }
             }
+            if !root.on-home && root.active-kind == 52 && root.flavour.on : FlavourProjectsPanel {
+                f: root.flavour;
+                s: root.prj;
+                horizontal-stretch: 1;
+                action(x,y)=>{root.screen-touched(x,y);}
+            }
+
 
             // A Kids app: its own picture, the whole screen.
             if !root.on-home && root.active-kind == 43 && root.active-app-name == "Wisp" : BebotPanel {
@@ -7904,6 +7917,7 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_magnito_hiss_level(m.hiss_level);
                     ui.set_magnito_wear(m.wear);
                     ui.set_magnito_dropout(m.dropout_active);
+                    set_model!(ui, get_cv_out_numbers, set_cv_out_numbers, c.numbers.iter().map(|n| *n as i32).collect::<Vec<_>>());
                     ui.set_magnito_output_peak(m.output_peak);
                 }
                 app::SlintExtra::Theme(t) => {
@@ -8244,6 +8258,10 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_rove_picture_width(if r.picture_width == 0 { 760 } else { r.picture_width as i32 });
                     ui.set_rove_split(r.split);
                     ui.set_rove_action(r.action.into());
+                app::SlintExtra::Projects(px) => {
+                    ui.set_active_kind(52);
+                    ui.set_prj(projects_state(px));
+                }
                     ui.set_rove_surface(r.surface);
                     match &r.screen {
                         Some((rgba, w, h)) if *w > 0 && *h > 0 && rgba.len() >= (*w * *h * 4) as usize => {
@@ -8274,6 +8292,7 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_rove_level_text(r.level_text.into());
                 }
                 app::SlintExtra::Screen(sc) => {
+                    set_model!(ui, get_rove_led_labels, set_rove_led_labels, r.led_labels.iter().map(|t| slint::SharedString::from(t.as_str())).collect::<Vec<_>>());
                     ui.set_active_kind(43);
                     ui.set_frame_width(sc.width as f32); ui.set_frame_height(sc.height as f32);
                     if let Some(image) = rgba_frame_to_slint_image(&sc.frame_rgba, sc.width, sc.height) {
@@ -8310,6 +8329,19 @@ fn sorter_state(ui: &LiveHomeScreen, x: crate::apps::sorter::SorterExtra) -> Sor
         _ => ui.get_srt().map,
     };
     let c = &x.card;
+/// Projects' panel data as Slint structs.
+fn projects_state(x: app::ProjectsExtra) -> PrjState {
+    let strs = |v: Vec<String>| -> slint::ModelRc<slint::SharedString> { Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into() };
+    PrjState {
+        path: x.path.into(), count: x.count, first: x.first, selected: x.selected, visible: x.visible,
+        rows: Rc::new(slint::VecModel::from(x.rows.into_iter().map(|r| PrjRow { name: r.name.into(), kind: r.kind.into(), kind_id: r.kind_id, date: r.date.into(), info: r.info.into(), selected: r.selected }).collect::<Vec<_>>())).into(),
+        d_title: x.d_title.into(), d_kind: x.d_kind.into(), d_kind_id: x.d_kind_id, d_labels: strs(x.d_labels), d_values: strs(x.d_values),
+        has_sel: x.has_sel, can_open: x.can_open, mode: x.mode, focus: x.focus, note: x.note.into(), session: x.session.into(), can_session: x.can_session,
+        kb_title: x.kb_title.into(), kb_text: x.kb_text.into(),
+        kb_keys: Rc::new(slint::VecModel::from(x.kb_keys.into_iter().map(|c| KbCell { label: c.label.into(), x: c.x, y: c.y, w: c.w, h: c.h, focus: c.focus, kind: c.kind, on: c.on }).collect::<Vec<_>>())).into(),
+    }
+}
+
     SorterState {
         view: x.view, menu: x.menu, state: x.state, busy: x.busy, progress: x.progress, count: x.count,
         status: x.status.into(), status2: x.status2.into(), folder: x.folder.into(), engine: x.engine.into(), message: x.message.into(),

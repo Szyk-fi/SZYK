@@ -249,7 +249,9 @@ export component FlavourControllerPanel inherits Rectangle {
 export component FlavourCvOutPanel inherits Rectangle {
     in property <Flavour> f;
     in property <int> channel;
+    // Only the outputs in use: each one's level and its own number (1..32).
     in property <[float]> levels;
+    in property <[int]> numbers;
     background: root.f.panel;
     border-radius: 8px;
     border-width: 1px;
@@ -260,7 +262,7 @@ export component FlavourCvOutPanel inherits Rectangle {
         HorizontalLayout {
             height: 22px;
             spacing: 8px;
-            Text { text: "32 CV OUTPUTS"; color: root.f.ink; font-family: root.f.label-font; font-size: 14px; font-weight: 700; letter-spacing: 2px; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: root.levels.length == 0 ? "NO ACTIVE CV OUTPUT" : root.levels.length == 1 ? "1 ACTIVE CV OUTPUT" : root.levels.length + " ACTIVE CV OUTPUTS"; color: root.f.ink; font-family: root.f.label-font; font-size: 14px; font-weight: 700; letter-spacing: 2px; vertical-alignment: center; horizontal-stretch: 1; }
             Rectangle {
                 width: 96px; border-radius: 11px; background: root.f.well; border-width: 1px; border-color: root.f.accent.with-alpha(0.7);
                 Text { text: "MIDI CH " + root.channel; color: root.f.accent; font-family: root.f.mono-font; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
@@ -268,12 +270,21 @@ export component FlavourCvOutPanel inherits Rectangle {
         }
         Rectangle {
             vertical-stretch: 1;
+            property <int> n: root.levels.length;
+            property <int> cols: self.n <= 4 ? max(self.n, 1) : self.n <= 8 ? 4 : 8;
+            property <int> rows: max(1, ceil(self.n / self.cols));
+            property <length> cell-h: min(self.height / self.rows, 200px);
+            if self.n == 0 : Text {
+                text: "Nothing is driving an output yet. Open the menu and choose Add output, or route a CV Tools lane here.";
+                color: root.f.panel-dim; font-family: root.f.label-font; font-size: 15px; wrap: word-wrap;
+                width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center;
+            }
             for i in root.levels.length : Rectangle {
                 property <float> lvl: max(0, min(1, root.levels[i]));
-                x: mod(i, 8) * (parent.width / 8);
-                y: floor(i / 8) * (parent.height / 4);
-                width: parent.width / 8 - 4px;
-                height: parent.height / 4 - 4px;
+                x: mod(i, parent.cols) * (parent.width / parent.cols);
+                y: floor(i / parent.cols) * parent.cell-h;
+                width: parent.width / parent.cols - 4px;
+                height: parent.cell-h - 4px;
                 border-radius: 4px;
                 background: root.f.well;
                 border-width: 1px;
@@ -288,7 +299,8 @@ export component FlavourCvOutPanel inherits Rectangle {
                     animate y { duration: 60ms; }
                     animate height { duration: 60ms; }
                 }
-                Text { text: i + 1; color: parent.lvl > 0.6 ? root.f.well : root.f.dim; font-family: root.f.mono-font; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
+                Text { text: i < root.numbers.length ? root.numbers[i] : i + 1; color: parent.lvl > 0.6 ? root.f.well : root.f.ink; font-family: root.f.mono-font; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
+                Text { y: parent.height - 20px; height: 16px; width: 100%; text: Math.round(parent.lvl * 100) + "%"; color: parent.lvl > 0.25 ? root.f.well : root.f.dim; font-family: root.f.mono-font; font-size: 12px; horizontal-alignment: center; visible: parent.height > 52px; }
             }
         }
     }

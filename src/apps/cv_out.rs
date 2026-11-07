@@ -42,7 +42,7 @@ use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
 pub const NUM_CHANNELS: usize = 32;
@@ -71,6 +71,8 @@ fn bump(value: &AtomicF32, delta: i32, sensitivity: f32) {
 enum Selection {
     MidiChannel,
     Channel(usize),
+    /// Brings the next unused output onto the list (an output nobody drives is not listed).
+    AddOutput,
 }
 
 #[derive(Clone, Copy)]
@@ -104,6 +106,11 @@ pub struct CvOutApp {
     last_sent: [Option<u8>; NUM_CHANNELS],
     list: ParamList,
     expanded: [bool; NUM_GROUPS],
+    /// Outputs the user brought onto the list by hand (AddOutput).
+    opened: [AtomicBool; NUM_CHANNELS],
+    /// Outputs that have carried a signal (a manual level or a routed lane): once seen they stay listed, so an LFO
+    /// crossing zero does not make its output blink in and out of the screen.
+    seen: [AtomicBool; NUM_CHANNELS],
 }
 
 // --- CV Out's own palette: flat solid colors, not a device-wide
@@ -136,7 +143,33 @@ impl CvOutApp {
             last_sent: [None; NUM_CHANNELS],
             list: ParamList::new(),
             expanded: [true; NUM_GROUPS],
+            opened: std::array::from_fn(|_| AtomicBool::new(false)),
+            seen: std::array::from_fn(|_| AtomicBool::new(false)),
         }
+    }
+
+    /// Whether output `i` is in use: opened by hand, or it has a manual level or something routed into it.
+    fn is_active(&self, i: usize) -> bool {
+        if self.opened[i].load(Ordering::Relaxed) || self.seen[i].load(Ordering::Relaxed) {
+            return true;
+        }
+        if self.channels[i].get() > 0.0 || self.ext_mod[i].get().abs() > 0.0005 {
+            self.seen[i].store(true, Ordering::Relaxed);
+            return true;
+        }
+        false
+    }
+
+    /// The numbers (0-based) of the outputs in use, in order.
+    fn active_channels(&self) -> Vec<usize> {
+        (0..NUM_CHANNELS).filter(|&i| self.is_active(i)).collect()
+    }
+
+    /// Opens the lowest unused output; `None` when all 32 are in use.
+    fn open_next(&self) -> Option<usize> {
+        let i = (0..NUM_CHANNELS).find(|&i| !self.is_active(i))?;
+        self.opened[i].store(true, Ordering::Relaxed);
+        Some(i)
     }
 
     /// This channel's actual output value right now: manual offset
@@ -152,22 +185,30 @@ impl CvOutApp {
     }
 
     fn visible_rows(&self) -> Vec<Row> {
-        self.rows_with_groups(&self.expanded)
+        self.rows_with_groups(&self.expanded, true)
     }
-    fn rows_with_groups(&self, expanded: &[bool]) -> Vec<Row> {
+    /// `only_active`: list just the outputs in use (the screen); the controller map keeps all 32 at fixed places.
+    fn rows_with_groups(&self, expanded: &[bool], only_active: bool) -> Vec<Row> {
         let mut rows = vec![Row::Group(0)];
         if expanded[0] {
             rows.push(Row::Leaf(Selection::MidiChannel));
         }
         rows.push(Row::Group(1));
         if expanded[1] {
-            rows.extend((0..NUM_CHANNELS).map(|i| Row::Leaf(Selection::Channel(i))));
+            if only_active {
+                rows.extend(self.active_channels().into_iter().map(|i| Row::Leaf(Selection::Channel(i))));
+                if (0..NUM_CHANNELS).any(|i| !self.is_active(i)) {
+                    rows.push(Row::Leaf(Selection::AddOutput));
+                }
+            } else {
+                rows.extend((0..NUM_CHANNELS).map(|i| Row::Leaf(Selection::Channel(i))));
+            }
         }
         rows
     }
     fn controller_entries(&self) -> Vec<(usize, Selection)> {
         let mut group = 0;
-        self.rows_with_groups(&vec![true; self.expanded.len()])
+        self.rows_with_groups(&vec![true; self.expanded.len()], false)
             .into_iter()
             .filter_map(|r| match r {
                 Row::Group(g) => {
@@ -187,7 +228,8 @@ impl CvOutApp {
         if g == 0 {
             format!("Ch {}", self.midi_channel.load(Ordering::Relaxed) + 1)
         } else {
-            format!("{NUM_CHANNELS} channels")
+            let n = self.active_channels().len();
+            if n == 1 { "1 active".to_string() } else { format!("{n} active") }
         }
     }
 
@@ -195,6 +237,7 @@ impl CvOutApp {
         match sel {
             Selection::MidiChannel => "MIDI Channel".into(),
             Selection::Channel(i) => format!("CV {}", i + 1),
+            Selection::AddOutput => "Add output".into(),
         }
     }
 
@@ -202,6 +245,10 @@ impl CvOutApp {
         match sel {
             Selection::MidiChannel => format!("{}", self.midi_channel.load(Ordering::Relaxed) + 1),
             Selection::Channel(i) => format!("{:.0}% (CC{}={})", self.combined(i) * 100.0, CC_BASE + i as u8, self.midi_value(i)),
+            Selection::AddOutput => match (0..NUM_CHANNELS).find(|&i| !self.is_active(i)) {
+                Some(i) => format!("CV {}", i + 1),
+                None => "all in use".into(),
+            },
         }
     }
 
@@ -216,12 +263,21 @@ impl CvOutApp {
                 self.midi_channel.store(next as u32, Ordering::Relaxed);
             }
             Selection::Channel(i) => bump(&self.channels[i], delta, self.sensitivity.get()),
+            Selection::AddOutput => {
+                if delta > 0 {
+                    self.open_next();
+                }
+            }
         }
     }
 
     fn reset(&mut self, sel: Selection) {
-        if let Selection::Channel(i) = sel {
-            self.channels[i].set(DEFAULT_LEVEL);
+        match sel {
+            Selection::Channel(i) => self.channels[i].set(DEFAULT_LEVEL),
+            Selection::AddOutput => {
+                self.open_next();
+            }
+            Selection::MidiChannel => {}
         }
     }
 
@@ -328,9 +384,12 @@ impl App for CvOutApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        // Only the outputs in use are shown, each under its own number.
+        let active = self.active_channels();
         crate::app::SlintExtra::CvOut(crate::app::CvOutExtra {
             midi_channel: self.midi_channel.load(Ordering::Relaxed) + 1,
-            levels: std::array::from_fn(|i| self.combined(i)),
+            levels: active.iter().map(|&i| self.combined(i)).collect(),
+            numbers: active.iter().map(|&i| i as u32 + 1).collect(),
         })
     }
 
@@ -425,24 +484,26 @@ impl App for CvOutApp {
             Some(Row::Leaf(Selection::Channel(i))) => Some(*i),
             _ => None,
         };
+        // Only the outputs in use get a bar.
+        let act = self.active_channels();
         let available_w = (crate::display::WIDTH as i32 - base_x - right_margin).max(0);
         let visible_bars = (available_w / stride).max(1) as usize;
-        let scroll = if NUM_CHANNELS <= visible_bars {
-            0
-        } else {
-            let sel = selected_channel.unwrap_or(0);
-            sel.saturating_sub(visible_bars.saturating_sub(1)).min(NUM_CHANNELS - visible_bars)
-        };
-        let end = (scroll + visible_bars).min(NUM_CHANNELS);
+        let pos = selected_channel.and_then(|c| act.iter().position(|&a| a == c)).unwrap_or(0);
+        let scroll = if act.len() <= visible_bars { 0 } else { pos.saturating_sub(visible_bars.saturating_sub(1)).min(act.len() - visible_bars) };
+        let end = (scroll + visible_bars).min(act.len());
 
-        for (slot, i) in (scroll..end).enumerate() {
+        for (slot, k) in (scroll..end).enumerate() {
+            let i = act[k];
             let x = base_x + slot as i32 * stride;
             draw_bar(x, self.combined(i), &format!("CV{}", i + 1), selected_channel == Some(i));
+        }
+        if act.is_empty() {
+            Text::new("No output in use. Add output.", Point::new(base_x, track_top + track_h / 2), dim).draw(fb).ok();
         }
         if scroll > 0 {
             Text::new("<", Point::new(base_x - stride + 4, track_top + track_h / 2), accent).draw(fb).ok();
         }
-        if end < NUM_CHANNELS {
+        if end < act.len() {
             Text::new(">", Point::new(base_x + visible_bars as i32 * stride + 2, track_top + track_h / 2), accent).draw(fb).ok();
         }
 
@@ -538,9 +599,44 @@ mod tests {
     /// bank, scrolled to the last one) must not panic, and must
     /// actually paint the list, bars, and labels.
     #[test]
+    fn only_the_outputs_in_use_are_listed_and_more_can_be_added() {
+        let mut app = new_app();
+        let channels = |a: &CvOutApp| -> Vec<usize> {
+            a.visible_rows().iter().filter_map(|r| if let Row::Leaf(Selection::Channel(i)) = r { Some(*i) } else { None }).collect()
+        };
+        assert!(channels(&app).is_empty(), "a fresh patch has no output in use");
+        assert!(app.slint_rows().iter().any(|r| r.0 == "Add output"));
+        app.channels[4].set(0.5);
+        assert_eq!(channels(&app), vec![4]);
+        app.ext_mod[9].set(0.3);
+        assert_eq!(channels(&app), vec![4, 9]);
+        // Back to zero: a channel that has carried a signal stays on the list.
+        app.ext_mod[9].set(0.0);
+        assert_eq!(channels(&app), vec![4, 9]);
+        app.edit(Selection::AddOutput, 1);
+        assert_eq!(channels(&app), vec![0, 4, 9], "the lowest unused output joins");
+        match app.slint_extra() {
+            crate::app::SlintExtra::CvOut(c) => {
+                assert_eq!(c.numbers, vec![1, 5, 10]);
+                assert_eq!(c.levels.len(), 3);
+            }
+            _ => panic!("CV Out shows its own panel"),
+        }
+        // The controller map keeps every channel at its fixed place.
+        assert_eq!(app.controller_entries().len(), 1 + NUM_CHANNELS);
+        for i in 0..NUM_CHANNELS {
+            app.opened[i].store(true, Ordering::Relaxed);
+        }
+        assert!(!app.slint_rows().iter().any(|r| r.0 == "Add output"), "nothing left to add");
+    }
+
+    #[test]
     fn draws_all_channels_without_panicking_and_scrolls_to_the_last_one() {
         let mut app = new_app();
         app.expanded = [true, true];
+        for i in 0..NUM_CHANNELS {
+            app.opened[i].store(true, Ordering::Relaxed);
+        }
         let rows = app.visible_rows();
         let last = rows.iter().position(|r| matches!(r, Row::Leaf(Selection::Channel(31)))).expect("channel 32 should be a row");
         app.list.selected = last;

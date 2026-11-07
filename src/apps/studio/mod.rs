@@ -747,6 +747,10 @@ impl App for StudioApp {
     fn on_enter(&mut self) {
         self.entered = true;
         self.st.follow_live_route();
+        // The Projects app asked for a project: open it.
+        if let Some(name) = take_requested_project() {
+            self.st.load_project(&name);
+        }
         self.ui.projects = self.st.project_list();
     }
 
@@ -889,6 +893,19 @@ impl AudioProcessor for StudioProcessor {
             out.extend_from_slice(&self.mono[..frames.min(self.mono.len())]);
         }
     }
+}
+
+/// The Projects app asks Studio to open a project: the name waits here until Studio is entered.
+static REQUESTED_PROJECT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Asks Studio to load the project `name` (a folder `name.studio` on the card) the next time it is entered.
+pub fn request_project(name: &str) {
+    *REQUESTED_PROJECT.lock().unwrap_or_else(|e| e.into_inner()) = Some(name.to_string());
+}
+
+/// Takes the pending project request, if any (Studio does this when it is entered).
+pub fn take_requested_project() -> Option<String> {
+    REQUESTED_PROJECT.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {

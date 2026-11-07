@@ -100,7 +100,7 @@ export component ProRoveBody inherits Rectangle {
         if root.v == 2 : HorizontalLayout {
             x: 0px; y: 42px; width: parent.width; height: 28px; spacing: 6px;
             for c[li] in root.s.leds : Rectangle { horizontal-stretch: 1; border-radius: 4px; background: li == root.s.led-active ? c : c.with-alpha(0.16); border-width: 1px; border-color: c;
-                Text { text: "L" + (li + 1); color: li == root.s.led-active ? root.f.bg : root.f.ink; font-family: root.f.label-font; font-weight: 700; font-size: 14px; letter-spacing: 1px; horizontal-alignment: center; vertical-alignment: center; } }
+                Text { text: li < root.s.led-labels.length ? root.s.led-labels[li] : "L" + (li + 1); color: li == root.s.led-active ? root.f.bg : root.f.ink; font-family: root.f.label-font; font-weight: 700; font-size: 14px; letter-spacing: 1px; horizontal-alignment: center; vertical-alignment: center; } }
         }
         if root.v == 2 : Rectangle {
             x: 0px; y: 78px; width: 470px; height: root.mh - 36px; border-radius: 4px; background: root.f.well; border-width: 1px; border-color: root.f.edge; clip: true;

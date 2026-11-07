@@ -419,13 +419,31 @@ impl CvToolsApp {
         leaves
     }
 
-    fn visible_rows(&self) -> Vec<Row> {
-        self.rows_with_groups(&self.expanded)
+    /// A lane is active when it is awake and sends somewhere (a target or a second target).
+    fn lane_active(&self, c: usize) -> bool {
+        let ln = self.lane(c);
+        ln.awake.load(Ordering::Relaxed) && (ln.target.load(Ordering::Relaxed) > 0 || ln.target2.load(Ordering::Relaxed) > 0)
     }
 
-    fn rows_with_groups(&self, expanded: &[bool]) -> Vec<Row> {
+    /// The lanes the screens show: the active ones, plus the chosen lane (so one that is not routed yet can be set up).
+    /// The lane picker still steps through all of them.
+    fn shown_lanes(&self) -> Vec<usize> {
+        (0..self.num_lanes()).filter(|&c| c == self.last_lane || self.lane_active(c)).collect()
+    }
+
+    fn visible_rows(&self) -> Vec<Row> {
+        self.rows_with_groups(&self.expanded, true)
+    }
+
+    /// `only_shown`: leave out the lanes that are neither active nor chosen (the screen); the controller map lists
+    /// every lane at a fixed place.
+    fn rows_with_groups(&self, expanded: &[bool], only_shown: bool) -> Vec<Row> {
         let mut rows = Vec::new();
+        let shown = self.shown_lanes();
         for g in 0..=self.num_lanes() {
+            if only_shown && g > 0 && !shown.contains(&(g - 1)) {
+                continue;
+            }
             rows.push(Row::Group(g));
             if expanded[g] {
                 rows.extend(self.group_leaves(g).into_iter().map(Row::Leaf));
@@ -436,7 +454,7 @@ impl CvToolsApp {
 
     fn controller_entries(&self) -> Vec<(usize, Selection)> {
         let mut group = 0;
-        self.rows_with_groups(&vec![true; MAX_LANES + 1])
+        self.rows_with_groups(&vec![true; MAX_LANES + 1], false)
             .into_iter()
             .filter_map(|r| match r {
                 Row::Group(g) => {
@@ -1065,20 +1083,26 @@ impl App for CvToolsApp {
             (Vec::new(), [-1.0, -1.0])
         };
         let value = ln.monitor.get();
+        // Only the active lanes (and the chosen one) get a chip and a trace; sixteen chips at most, around the chosen one.
+        let shown = self.shown_lanes();
+        let at = shown.iter().position(|&i| i == c).unwrap_or(0);
+        let first = if shown.len() > 16 { at.saturating_sub(15).min(shown.len() - 16) } else { 0 };
+        let chips: Vec<usize> = shown.iter().copied().skip(first).take(16).collect();
         crate::app::SlintExtra::Rove(crate::app::RoveExtra {
             graph: 11,
             curve,
             curve_hi,
-            extras: (0..self.num_lanes()).filter(|&i| i != c && self.lane(i).awake.load(Ordering::Relaxed)).map(|i| self.history(i)).collect(),
-            leds: vec![0xDADADA; self.num_lanes().min(16)],
-            led_active: if c < 16 { c as i32 } else { -1 },
+            extras: shown.iter().copied().filter(|&i| i != c && self.lane(i).awake.load(Ordering::Relaxed)).map(|i| self.history(i)).collect(),
+            leds: vec![0xDADADA; chips.len()],
+            led_active: chips.iter().position(|&i| i == c).map_or(-1, |p| p as i32),
+            led_labels: chips.iter().map(|i| format!("L{}", i + 1)).collect(),
             grains: Vec::new(),
             kicker: "CV SOURCE".into(),
             title: format!("Lane {} · {}", c + 1, SOURCE_NAMES[source as usize]),
             layer: col.layer,
             trace: self.history(c),
             tag_left: format!("LANE {}", c + 1),
-            tag_right: if self.params.running.load(Ordering::Relaxed) { "ALL LANES, TRUE LEVEL".into() } else { "STOPPED".into() },
+            tag_right: if self.params.running.load(Ordering::Relaxed) { "ACTIVE LANES, TRUE LEVEL".into() } else { "STOPPED".into() },
             dials: col.dials,
             footer: self.route_text(c),
             level: value.abs().clamp(0.0, 1.0),
@@ -1678,7 +1702,8 @@ mod tests {
         app.lane(15).level.set(0.25);
         app.edit(Selection::Lanes, 1);
         assert_eq!(app.num_lanes(), 17);
-        assert_eq!(app.visible_rows().iter().filter(|r| matches!(r, Row::Group(_))).count(), 18, "Global plus one group per lane");
+        assert_eq!(app.rows_with_groups(&app.expanded, false).iter().filter(|r| matches!(r, Row::Group(_))).count(), 18, "Global plus one group per lane");
+        assert_eq!(app.visible_rows().iter().filter(|r| matches!(r, Row::Group(_))).count(), 2, "the screen lists Global and the chosen lane only");
         for _ in 0..MAX_LANES + 36 {
             app.edit(Selection::Lanes, 1);
         }
@@ -1741,18 +1766,47 @@ mod tests {
     }
 
     #[test]
-    fn the_rove_screen_shows_every_lane_on_a_fixed_scale() {
+    fn the_rove_screen_shows_only_the_active_lanes_on_a_fixed_scale() {
         let mut app = app_with(Arc::new(ModBus::new()), Arc::new(AudioBus::new()));
         run(&mut app, 3);
+        // Nothing is routed: just the chosen lane.
         match app.slint_extra() {
             crate::app::SlintExtra::Rove(r) => {
                 assert_eq!(r.graph, 11);
-                assert_eq!(r.extras.len(), DEFAULT_LANES - 1);
-                assert_eq!(r.leds.len(), 16);
+                assert_eq!(r.extras.len(), 0);
+                assert_eq!(r.leds.len(), 1);
+                assert_eq!(r.led_labels, vec!["L1".to_string()]);
+                assert_eq!(r.led_active, 0);
                 assert_eq!(r.dials.len(), 4);
             }
             _ => panic!("the play view is the Rove screen"),
         }
+        // Lanes 3 and 5 send somewhere: they join, under their own numbers.
+        app.lane(2).target.store(1, Ordering::Relaxed);
+        app.lane(4).target2.store(1, Ordering::Relaxed);
+        run(&mut app, 3);
+        match app.slint_extra() {
+            crate::app::SlintExtra::Rove(r) => {
+                assert_eq!(r.led_labels, vec!["L1".to_string(), "L3".to_string(), "L5".to_string()]);
+                assert_eq!(r.extras.len(), 2);
+                assert_eq!(r.led_active, 0);
+            }
+            _ => panic!("the play view is the Rove screen"),
+        }
+        // A sleeping lane is not active; the picker still reaches every lane and the chosen one is always shown.
+        app.lane(2).awake.store(false, Ordering::Relaxed);
+        app.last_lane = 6;
+        match app.slint_extra() {
+            crate::app::SlintExtra::Rove(r) => {
+                assert_eq!(r.led_labels, vec!["L5".to_string(), "L7".to_string()]);
+                assert_eq!(r.led_active, 1);
+            }
+            _ => panic!("the play view is the Rove screen"),
+        }
+        // The menu lists the same lanes; the controller map keeps all of them.
+        let groups = |a: &CvToolsApp| a.visible_rows().iter().filter(|r| matches!(r, Row::Group(g) if *g > 0)).count();
+        assert_eq!(groups(&app), 2);
+        assert_eq!(app.controller_entries().iter().map(|e| e.0).max(), Some(DEFAULT_LANES));
     }
 
     #[test]

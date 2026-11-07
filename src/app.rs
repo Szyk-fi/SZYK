@@ -854,6 +854,8 @@ pub enum SlintExtra {
 #[allow(dead_code)]
 pub fn resample_trace(raw: &[f32], n: usize) -> Vec<f32> {
     if raw.len() < 2 || n < 2 {
+    /// Projects' own panel (flavour_tape_projects.slint).
+    Projects(ProjectsExtra),
         return Vec::new();
     }
     (0..n).map(|i| raw[(i * (raw.len() - 1) / (n - 1)).min(raw.len() - 1)].clamp(-1.0, 1.0)).collect()
@@ -885,6 +887,8 @@ pub struct RoveExtra {
     /// (-1 for none), and secondary traces drawn dimmer behind the main one.
     pub curve: Vec<[f32; 2]>,
     pub curve_hi: [f32; 2],
+    /// The text of each selector chip, when the app wants its own ("L7" for lane 7); empty = the screen numbers them.
+    pub led_labels: Vec<String>,
     pub extras: Vec<Vec<f32>>,
     /// What the app is, in small capitals ("RESONATOR").
     pub kicker: String,
@@ -1359,8 +1363,67 @@ pub struct MagnitoExtra {
 pub struct CvOutExtra {
     pub midi_channel: u32,
     /// Each channel's real combined output (manual offset + external
-    /// modulation), 0..1 -- the same value actually sent as a MIDI CC.
-    pub levels: [f32; 32],
+    /// modulation), 0..1 -- the same value actually sent as a MIDI CC. Only the outputs in use are listed.
+    pub levels: Vec<f32>,
+    /// The output number (1..=32) of each entry in `levels`.
+    pub numbers: Vec<u32>,
+}
+
+/// One project in the Projects app's list.
+#[derive(Default, Clone)]
+#[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
+pub struct ProjectRowExtra {
+    pub name: String,
+    /// "STUDIO", "FOLDER" or "FILE"; `kind_id` is 0, 1, 2.
+    pub kind: String,
+    pub kind_id: i32,
+    pub date: String,
+    pub info: String,
+    pub selected: bool,
+}
+
+/// One key of the on-screen keyboard as the Projects panel draws it (geometry is a fraction of the key area).
+#[derive(Default, Clone)]
+#[allow(dead_code)]
+pub struct ProjectKeyExtra {
+    pub label: String,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub focus: bool,
+    pub kind: i32,
+    pub on: bool,
+}
+
+/// Everything Projects' panel shows -- see `ProjectsApp::slint_extra` (src/apps/projects.rs).
+#[derive(Default, Clone)]
+#[allow(dead_code)]
+pub struct ProjectsExtra {
+    pub path: String,
+    pub count: i32,
+    /// Index of the first listed row and of the chosen one, in the whole list; `visible` rows fit the panel.
+    pub first: i32,
+    pub selected: i32,
+    pub visible: i32,
+    pub rows: Vec<ProjectRowExtra>,
+    pub d_title: String,
+    pub d_kind: String,
+    pub d_kind_id: i32,
+    pub d_labels: Vec<String>,
+    pub d_values: Vec<String>,
+    pub has_sel: bool,
+    pub can_open: bool,
+    /// 0 browsing, 1 asking before a delete, 2 naming (the keyboard).
+    pub mode: i32,
+    /// The action the hardware cursor is on (-1 none).
+    pub focus: i32,
+    pub note: String,
+    pub session: String,
+    pub can_session: bool,
+    pub kb_title: String,
+    pub kb_text: String,
+    pub kb_keys: Vec<ProjectKeyExtra>,
 }
 
 /// The real mixer-strip state -- see `MixerApp::output_visual`.

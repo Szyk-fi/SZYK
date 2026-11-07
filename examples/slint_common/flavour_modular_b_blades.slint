@@ -67,7 +67,7 @@ export component BladesBody inherits Rectangle {
         Text { y: 121px; width: 100%; height: 22px; text: MbUtil.value(root.s, i) + (MbUtil.sub(root.s, i) == "" ? "" : " " + MbUtil.sub(root.s, i)); color: root.f.ink; font-family: root.f.mono-font; font-size: 16px; font-weight: 700; horizontal-alignment: center; overflow: elide; }
     }
 
-    FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.18); x: root.cut - 30px; y: 4px; width: 48px; height: 48px; }
+    FlavourPads { f: root.f; pads: root.s.pads; off: root.f.ink.with-alpha(0.18); x: root.cut - 48px; y: 4px; width: 48px; height: 48px; }
 
     FlavourHintRow { x: 18px; y: root.foot-y; width: root.width - 36px; f: root.f; s: root.s; ink: root.f.ink; dim: root.f.dim;
         menu-pressed => { root.menu-pressed(); } full-pressed => { root.full-pressed(); } action-pressed => { root.action-pressed(); } }
