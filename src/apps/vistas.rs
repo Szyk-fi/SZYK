@@ -37,8 +37,7 @@
 //! F3 (or the PLAY pad) starts and stops; stopping lets the layers fade and the
 //! reverb ring out.
 //!
-//! **Playing it.** Opening the app starts the scape at once (the first time; after that it remembers
-//! whether you stopped it). The pads open on NOTES: sixteen pads play shimmer pings on the notes of the
+//! **Playing it.** The app does not play by itself when opened (a rule for every app), but the pads open on NOTES: sixteen pads play shimmer pings on the notes of the
 //! current mood and key, so every pad is in tune with the chords and nothing can sound wrong; MIDI keys
 //! from C2 up do the same (a key is quantised to the nearest note of the mode, velocity sets the
 //! loudness), MIDI keys below C2 set the key. F2 steps through the other pad layers: MOOD picks a mood
@@ -1449,8 +1448,6 @@ pub struct VistasApp {
     /// Trig (next chord) and Level jacks; no V/Oct, since chords come from the Root, not a played pitch.
     jacks: crate::modbus::ModuleJacks,
     seen_gen: usize,
-    /// The scape started itself the first time the app was opened.
-    autostarted: bool,
     /// UI ticks so far, and the tick until which the last played note is shown.
     ticks: u32,
     played_until: u32,
@@ -1496,7 +1493,6 @@ impl VistasApp {
             prev_grid: [false; 16],
             prev_midi: vec![0; 128],
             seen_gen: 0,
-            autostarted: false,
             ticks: 0,
             played_until: 0,
             played: String::new(),
@@ -1880,13 +1876,6 @@ impl App for VistasApp {
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         kit::adjust_in(self, index, delta)
     }
-    fn on_enter(&mut self) {
-        // Opening Vistas starts the scape the first time, so the first thing you hear is music, not a Play button.
-        if !self.autostarted {
-            self.autostarted = true;
-            self.p.running.store(true, Ordering::Relaxed);
-        }
-    }
     fn running(&self) -> Option<bool> {
         Some(self.playing())
     }
@@ -1980,7 +1969,7 @@ impl App for VistasApp {
             title: chord,
             layer: col.layer,
             tag_left: format!("{} / {} / {}", MOODS[self.step_of(C_MOOD)].0, NOTE_NAMES[self.step_of(C_ROOT)], MODE_NAMES[self.step_of(C_MODE)]).to_uppercase(),
-            tag_right: format!("{} \u{B7} CHORD {}/8{}", if self.playing() {"PLAYING"} else {"STOPPED"}, self.p.chord_step.load(Ordering::Relaxed)+1, if self.ticks < self.played_until { format!(" \u{B7} NOTE {}", self.played) } else { String::new() }),
+            tag_right: format!("{} \u{B7} CHORD {}/8{}", if self.playing() {"PLAYING"} else {"PADS PLAY NOTES \u{B7} F3 STARTS THE SCAPE"}, self.p.chord_step.load(Ordering::Relaxed)+1, if self.ticks < self.played_until { format!(" \u{B7} NOTE {}", self.played) } else { String::new() }),
             dials: col.dials,
             footer: (0..LAYERS).map(|i| format!("{} {}", LAYER_NAMES[i], TIMBRE_NAMES[i][self.step_of(timbre_ctl(i))])).collect::<Vec<_>>().join(" \u{B7} "),
             level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
@@ -2280,15 +2269,14 @@ mod tests {
     }
 
     #[test]
-    fn it_opens_on_the_notes_pads_and_starts_itself_once() {
+    fn it_opens_on_the_notes_pads_and_stays_quiet_until_you_play_or_start_it() {
         let mut a = app();
         assert_eq!(a.kit.layer_label(), "NOTES", "the pads open on something that makes sound");
+        assert_eq!(a.running(), Some(false), "no app plays by itself when opened");
+        a.on_enter();
         assert_eq!(a.running(), Some(false));
-        a.on_enter();
-        assert_eq!(a.running(), Some(true), "opening the app starts the scape");
-        a.toggle_running();
-        a.on_enter();
-        assert_eq!(a.running(), Some(false), "a scape you stopped stays stopped on the next visit");
+        let crate::app::SlintExtra::Rove(view) = a.slint_extra() else { panic!("the Rove screen") };
+        assert!(view.tag_right.contains("PADS PLAY NOTES"), "the stopped screen says what to do: {}", view.tag_right);
     }
 
     #[test]
@@ -2367,12 +2355,12 @@ mod tests {
         let mut a = app();
         a.pad_press(3, 2);
         let crate::app::SlintExtra::Rove(view) = a.slint_extra() else { panic!("the Rove screen") };
-        assert!(view.tag_right.contains("NOTE"), "{}", view.tag_right);
+        assert!(view.tag_right.contains("\u{B7} NOTE "), "{}", view.tag_right);
         for _ in 0..100 {
             a.tick(&Input::default());
         }
         let crate::app::SlintExtra::Rove(view) = a.slint_extra() else { panic!("the Rove screen") };
-        assert!(!view.tag_right.contains("NOTE"), "{}", view.tag_right);
+        assert!(!view.tag_right.contains("\u{B7} NOTE "), "{}", view.tag_right);
     }
 
     #[test]
