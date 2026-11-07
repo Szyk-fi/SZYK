@@ -25,6 +25,35 @@ Method: every app the registry builds (95, the `oc` module is excluded as in `rt
 | Keep playing pin | Settings, Controls, Keep Playing In Background: left / right picks an app, press pins it. Saved in `saves/sound.json` with the stop-on-leave choice. |
 | Hint row | Every app's hint line gets ` . HOLD MIXER STOPS` where it fits in 80 characters. |
 
+## Menu STOP rows (added 2026-11-07)
+
+The design above says why there is no STOP row in every app's menu. Where the menu is a list with room at the end, one is now added without
+touching any control id: the app lists a **Stop Sound** row (value `Press`); pressing or turning it calls `app::request_stop()` from its `tick`,
+and the runtime wrapper (`app_runtime::LazyApp::tick`) takes the request right after the tick and runs the same path as the MIXER hold
+(`silence_app(true)`, toast `STOPPED: <APP>`). The app needs no handle on the runtime; the request is a thread-local flag only the UI thread sets and reads.
+Test: `app_runtime::stop_fade_tests::a_stop_row_request_stops_the_app_like_the_mixer_hold`.
+
+* **Trellis** has 64 controls whose ids are fixed by saved patches, the stick and hand routes and the modulation inputs. It got a separate menu-order layer
+  (`MENU_ORDER`, display position to control id): Chords To, Play To, Bass To and Stop Sound first, then every other control in id order. The menu walks and
+  edits by id through that table; `instrument_settings`, `adjust_setting`, the Controls pads and the saved parameters still use the ids.
+* **Group and leaf menus** (rows are a `Row::Group(g)` / `Row::Leaf(selection)` tree rebuilt each frame): a `Row::Stop` is the last row, after the last
+  group, so no leaf and no group moves. It is left out of the controller map (`controller_entries`). Done for: Clouds, Warps, Nebula, Prism, Singularity,
+  Umbra, Anemone, Natural Gate, Pam's Workout, Starlab, Turing Machine, and the shelved Rainmaker and Voltage.
+
+### Skipped, with the reason
+
+The groups are by the kind of menu each app has (read from its source and its manifest), not from opening all 95 one by one; an app listed in a group may turn out to have room for a row and can be moved out of it.
+
+| Apps | Reason |
+|---|---|
+| Studio, Analog Drums, Loom, Chop, Slicer, Sorter, Looper, Orca, Norns, Atlas, Retro, O&C, Rev2, Hydra, Dexed, Braids, Elements, June-60, Pedalboard, Neural Amp, Wisp, Mouth Drums, Tinkertone, Theremin, Keyboard, Chordsmith, Constellation, Scope, Tuner, Vocoder, Face, Gesture, Color Motion, Dream, Crowd, Frames | Custom boards or own screens (pads, grids, lanes, sliders, pointer maps, camera): the menu is not a flat list the app walks by row index, or the list is also the touch surface. A row needs per-app UI work, not a one-line row. They keep MIXER hold and, where they have it, their own PLAY / STOP. Studio has STOP ALL on its board. |
+| Sample Hunter, Grid, Arc, Arc Knobs | Another agent is rebuilding these menus (Slint panels in progress); not touched. |
+| Beads | Group/leaf, but its row table has no `display_rows` of the shape the others share (rows are built inline), so the mechanical change did not apply. Not done by hand in this pass. |
+| Plaits | Group/leaf with a third row kind (`ModSlot`, the modulators' own sub-groups) and a firmware row set; the row needs its own handling of the expand state. |
+| Marbles, Rings, Tides, Tides 1, Stages, Peaks, Streams, Yarns, Veils, Shades, Shelves, Blades, Blinds, Ears, Cards, Chance, Kinks, Links, Ripples, Swarm, Ledger, Master | Module-derived apps whose menu rows are the module's own parameter list; the row index is what controller maps and patch settings address, so a row would need the same display-order layer Trellis got. Each is a one-off; none done yet. |
+| CV Out, CV Tools, ADSR, Scale Snap, Tempo | They output control voltage or clock; a STOP row would zero what other apps read. The MIXER hold does the same on purpose. |
+| Mixer, Settings, Controller, Files, Projects, Samples, Now Playing, Radio, Memories, MIDI Learn, ARP, Pads | System, library or browser screens (no sound of their own, or a transport of their own); PANIC is on them directly. |
+
 Why the gesture is not F3: F3 is already each app's own verb (ARP, BYPASS, RECORD, PLAY/STOP). Why there is no STOP row inside each app's menu: the apps have 94 different menu systems (play-kit columns, ParamLists, custom boards) that handle their own D-pad rows by index; the runtime wrapper cannot add a row without shifting every index, and an app-by-app row would be 94 one-offs, which this design avoids. The control is on the hardware key every app shares, in the hint row, and in Settings.
 
 ## Tests (`src/stop_audit.rs`, `app_runtime::stop_fade_tests`)

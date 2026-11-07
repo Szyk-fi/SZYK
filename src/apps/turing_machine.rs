@@ -123,6 +123,8 @@ enum Selection {
 
 #[derive(Clone, Copy)]
 enum Row {
+    /// STOP SOUND: a row after the last group that asks the runtime to stop this app (`app::request_stop`). It has no control id.
+    Stop,
     Group(usize),
     Leaf(Selection),
 }
@@ -391,6 +393,7 @@ impl TuringMachineApp {
                 }
             }
         }
+        rows.push(Row::Stop);
         rows
     }
     fn controller_entries(&self) -> Vec<(usize, Selection)> {
@@ -403,6 +406,7 @@ impl TuringMachineApp {
                     None
                 }
                 Row::Leaf(sel) => Some((group, sel)),
+                Row::Stop => None,
             })
             .collect()
     }
@@ -589,6 +593,7 @@ impl TuringMachineApp {
                     (format!("{arrow} {}", self.group_name(*g)), self.group_summary(*g), true)
                 }
                 Row::Leaf(sel) => (self.leaf_name(*sel), self.leaf_value(*sel), false),
+                Row::Stop => ("Stop Sound".to_string(), "Press".to_string(), false),
             })
             .collect()
     }
@@ -850,6 +855,9 @@ impl App for TuringMachineApp {
                 self.expanded[g] = true; // menus scroll, they don't collapse
             }
         }
+        if matches!(current, Some(Row::Stop)) && (input.knob2_press || input.knob2 != 0) {
+            crate::app::request_stop();
+        }
         if let Some(Row::Leaf(sel)) = current {
             self.edit(sel, input.knob2);
             if input.knob2_press {
@@ -931,6 +939,7 @@ impl App for TuringMachineApp {
                     (format!("{arrow} {}", self.group_name(*g)), self.group_summary(*g))
                 }
                 Row::Leaf(sel) => (format!("    {}", self.leaf_name(*sel)), self.leaf_value(*sel)),
+                Row::Stop => ("    Stop Sound".to_string(), "Press".to_string()),
             })
             .collect();
         if self.kit.menu {
