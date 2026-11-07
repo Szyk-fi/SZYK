@@ -61,7 +61,7 @@ const ACID_SLOTS: [Slot; 24] = [
     Slot::K(P_DIST), Slot::K(P_SUB), Slot::K(P_DLYSEND), Slot::S(P_DLYTIME), Slot::K(P_DLYFB), Slot::K(P_LEVEL), Slot::K(P_PAN), Slot::Mute,
 ];
 const SHORT: [&str; NP] = ["TUNING", "CUTOFF", "RESO", "ENV MOD", "DECAY", "ACCENT", "WAVE", "ACC DCY", "SOFT", "VCA DCY", "SLIDE", "SWEEP", "MUFFLER", "FLT FM", "TRACK", "OVERDRV", "DISTORT", "SUB OSC", "DLY SND", "DLY TIME", "DLY FB", "LEVEL", "PAN"];
-const OPS: [&str; 12] = ["RAND", "SHIFT<", "SHIFT>", "LINE-", "LINE+", "CLEAR", "LEN-", "LEN+", "PRESET", "HIT", "TRNS-", "TRNS+"];
+const OPS: [&str; 13] = ["RAND", "SHIFT<", "SHIFT>", "LINE-", "LINE+", "CLEAR", "LEN-", "LEN+", "PRESET", "HIT", "TRNS-", "TRNS+", "TAP"];
 
 impl DrumApp {
     // ---- values of the new widgets -----------------------------------------------------------
@@ -238,6 +238,26 @@ impl DrumApp {
         true
     }
 
+    /// Tap tempo: the last five taps (a pause of over two seconds starts again) set the tempo, to a tenth of a BPM.
+    pub fn tap_tempo(&mut self, now: std::time::Instant) {
+        if self.taps.last().is_some_and(|l| now.duration_since(*l).as_secs_f32() > 2.0) {
+            self.taps.clear();
+        }
+        self.taps.push(now);
+        if self.taps.len() > 5 {
+            self.taps.remove(0);
+        }
+        if self.taps.len() >= 2 {
+            let span = self.taps.last().unwrap().duration_since(self.taps[0]).as_secs_f32();
+            let bpm = 60.0 * (self.taps.len() - 1) as f32 / span.max(1e-3);
+            let bpm = ((bpm * 10.0).round() / 10.0).clamp(crate::clock::MIN_BPM, crate::clock::MAX_BPM);
+            self.clock.set_bpm(bpm);
+            self.say(format!("TAP TEMPO {bpm:.1} BPM"));
+        } else {
+            self.say("TAP AGAIN IN TIME");
+        }
+    }
+
     fn acid_op(&mut self, k: usize) {
         let (b, pat) = (&self.sh.bass, self.edit_pat);
         match k {
@@ -262,7 +282,8 @@ impl DrumApp {
             8 => self.apply_preset(),
             9 => self.acid_hit(),
             10 => b.set_transpose(b.transpose() - 1),
-            _ => b.set_transpose(b.transpose() + 1),
+            11 => b.set_transpose(b.transpose() + 1),
+            _ => self.tap_tempo(std::time::Instant::now()),
         }
         self.acid_cur = self.acid_cur.min(self.acid_len() - 1);
     }
@@ -418,7 +439,7 @@ impl DrumApp {
                 _ => (*name).into(),
             };
             let label = if k == 10 || k == 11 { if k == 10 { "TRNS-".to_string() } else { "TRNS+".to_string() } } else { label };
-            f.button(Id::AOp(k as u8), (4.0 + k as f32 * 65.0, 274.0, 62.0, 26.0), &label, false, self.focused(Id::AOp(k as u8)));
+            f.button(Id::AOp(k as u8), (4.0 + k as f32 * 60.0, 274.0, 57.0, 26.0), &label, false, self.focused(Id::AOp(k as u8)));
         }
         let on = self.sh.fill.load(Relaxed);
         let _ = on;

@@ -49,6 +49,15 @@ pub struct Saved {
     pub accent: f32,
     pub swing: f32,
     pub drift: f32,
+    /// Where the bass line plays ("Own sound", or the instrument it is sent to), saved with the patterns; empty in
+    /// older saves, which leave the route alone.
+    #[serde(default)]
+    pub bass_route: String,
+    /// Flam grace level and gap (0..1); older saves have neither and keep the defaults.
+    #[serde(default = "flam_level_default")]
+    pub flam_level: f32,
+    #[serde(default = "flam_gap_default")]
+    pub flam_gap: f32,
     pub drive: f32,
     pub filter: f32,
     pub comp: f32,
@@ -90,6 +99,9 @@ pub fn capture(sh: &Shared, bpm: f32) -> Saved {
         accent: sh.accent.get(),
         swing: sh.swing.get(),
         drift: sh.drift.get(),
+        bass_route: String::new(),
+        flam_level: sh.flam_level.get(),
+        flam_gap: sh.flam_gap.get(),
         drive: sh.drive.get(),
         filter: sh.filter.get(),
         comp: sh.comp.get(),
@@ -119,6 +131,8 @@ pub fn apply(sh: &Shared, s: &Saved) -> f32 {
     sh.accent.set(s.accent.clamp(0.0, 1.0));
     sh.swing.set(s.swing.clamp(0.0, 0.4));
     sh.drift.set(s.drift.clamp(0.0, 1.0));
+    sh.flam_level.set(s.flam_level.clamp(0.0, 1.0));
+    sh.flam_gap.set(s.flam_gap.clamp(0.0, 1.0));
     sh.drive.set(s.drive.clamp(0.0, 1.0));
     sh.filter.set(s.filter.clamp(0.0, 1.0));
     sh.comp.set(s.comp.clamp(0.0, 1.0));
@@ -216,3 +230,6 @@ pub fn load_from(dir: &std::path::Path, slot: usize) -> Result<Saved, String> {
     }
     Ok(s)
 }
+
+fn flam_level_default() -> f32 { 0.5 }
+fn flam_gap_default() -> f32 { 0.2 }

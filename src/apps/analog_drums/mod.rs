@@ -64,8 +64,8 @@ const DIM: Rgb565 = Rgb565::new(12, 24, 16);
 
 /// What a tap or a SELECT writes into a step.
 pub const TYPES: [(&str, u8); 6] = [("STEP", ST_ON), ("ACCENT", ST_ON | ST_ACC), ("RATCHET 2", ST_ON | (1 << 2)), ("RATCHET 3", ST_ON | (2 << 2)), ("RATCHET 4", ST_ON | (3 << 2)), ("FLAM", ST_ON | ST_FLAM)];
-const GLOBALS: [&str; 6] = ["ACCENT", "SWING", "DRIFT", "DRIVE", "OUT FILTER", "COMP"];
-const GLOBAL_DEFAULT: [f32; 6] = [0.7, 0.0, 0.25, 0.0, 1.0, 0.0];
+const GLOBALS: [&str; 8] = ["ACCENT", "SWING", "DRIFT", "DRIVE", "OUT FILTER", "COMP", "FLAM LEVEL", "FLAM GAP"];
+const GLOBAL_DEFAULT: [f32; 8] = [0.7, 0.0, 0.25, 0.0, 1.0, 0.0, 0.5, 0.2];
 /// The bass knobs that also appear in the app's settings rows.
 const BASS_ROWS: [usize; 8] = [bass::P_CUTOFF, bass::P_RESO, bass::P_ENVMOD, bass::P_DECAY, bass::P_ACCENT, bass::P_OVERDRIVE, bass::P_DLYSEND, bass::P_LEVEL];
 const LAYERS: [&str; 3] = ["STEPS", "PLAY", "PATTERN"];
@@ -121,6 +121,7 @@ pub struct DrumApp {
     pub step_type: usize,
     pub edit_pat: usize,
     clip: Option<Clip>,
+    taps: Vec<std::time::Instant>,
     clear_armed: u32,
     pub step_write: bool,
     pub slot: usize,
@@ -187,6 +188,7 @@ impl DrumApp {
             step_type: 0,
             edit_pat: 0,
             clip: None,
+            taps: Vec::new(),
             clear_armed: 0,
             step_write: false,
             slot: 1,
@@ -275,7 +277,9 @@ impl DrumApp {
             2 => s.drift.get(),
             3 => s.drive.get(),
             4 => s.filter.get(),
-            _ => s.comp.get(),
+            5 => s.comp.get(),
+            6 => s.flam_level.get(),
+            _ => s.flam_gap.get(),
         }
     }
     pub fn global_set(&self, i: usize, x: f32) {
@@ -287,7 +291,9 @@ impl DrumApp {
             2 => s.drift.set(x),
             3 => s.drive.set(x),
             4 => s.filter.set(x),
-            _ => s.comp.set(x),
+            5 => s.comp.set(x),
+            6 => s.flam_level.set(x),
+            _ => s.flam_gap.set(x),
         }
     }
     fn global_text(&self, i: usize) -> String {
@@ -302,6 +308,7 @@ impl DrumApp {
                     format!("{hz:.0}")
                 }
             }
+            7 => format!("{:.0} ms", 8.0 + x * 80.0),
             _ => format!("{:.0}%", x * 100.0),
         }
     }
@@ -624,7 +631,8 @@ impl DrumApp {
             }
             Id::Slot(n) => self.slot = n as usize,
             Id::Save => {
-                let s = persist::capture(&self.sh, self.bpm());
+                let mut s = persist::capture(&self.sh, self.bpm());
+                s.bass_route = self.bass_route.label();
                 match persist::save_to(&self.bank_dir, self.slot, &s) {
                     Ok(()) => self.say(format!("SAVED TO SLOT {}", self.slot)),
                     Err(e) => self.say(format!("SAVE FAILED: {e}")),
@@ -638,7 +646,8 @@ impl DrumApp {
                     }
                     self.edit_pat = 0;
                     self.sh.play_pat.store(0, Relaxed);
-                    self.say(format!("LOADED SLOT {}", self.slot));
+                    let routed = s.bass_route.is_empty() || self.bass_route.set_by_label(&s.bass_route);
+                    self.say(if routed { format!("LOADED SLOT {}", self.slot) } else { format!("LOADED SLOT {} (BASS ROUTE {} NOT FOUND)", self.slot, s.bass_route.to_uppercase()) });
                 }
                 Err(e) => self.say(format!("LOAD FAILED: {e}")),
             },
@@ -1234,8 +1243,8 @@ impl DrumApp {
             f.button(Id::KitSel(i as u8), rr, k.name(), i == cur, self.focused(Id::KitSel(i as u8)));
             f.text((rr.0, rr.1 + 28.0, rr.2, 14.0), k.blurb(), 8.0, if i == cur { paper(1.0) } else { ink(0.7) }, 1);
         }
-        for i in 0..6 {
-            f.tile(Id::Global(i as u8), (i as f32 * 131.0, 90.0, 124.0, 150.0), GLOBALS[i], &self.global_text(i), self.global_get(i), self.focused(Id::Global(i as u8)), None);
+        for i in 0..GLOBALS.len() {
+            f.tile(Id::Global(i as u8), (i as f32 * 98.0, 90.0, 94.0, 150.0), GLOBALS[i], &self.global_text(i), self.global_get(i), self.focused(Id::Global(i as u8)), None);
         }
         f.button(Id::WriteMode, (0.0, 248.0, 160.0, 28.0), if self.step_write { "STEP WRITE" } else { "TAP WRITE" }, self.step_write, self.focused(Id::WriteMode));
         f.button(Id::Rate, (168.0, 248.0, 150.0, 28.0), &format!("RATE {}", RATES[(self.sh.rate.load(Relaxed) as usize).min(RATES.len() - 1)].0), self.sh.rate.load(Relaxed) != 0, self.focused(Id::Rate));

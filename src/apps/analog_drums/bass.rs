@@ -724,7 +724,7 @@ const FOUR: &str = "x...x...x...x...";
 const OFFB: &str = "..x...x...x...x.";
 const SIX: &str = "xxxxxxxxxxxxxxxx";
 
-pub const PRESETS: [Preset; 6] = [
+pub const PRESETS: [Preset; 12] = [
     Preset {
         name: "SQUELCH",
         bpm: 126.0,
@@ -772,6 +772,56 @@ pub const PRESETS: [Preset; 6] = [
         line: "C2 - - C2! - C2 - D#2~ G1 - G1 - G1! - A#1 -",
         params: &[(P_CUTOFF, 0.45), (P_RESO, 0.4), (P_ENVMOD, 0.45), (P_DECAY, 0.3), (P_ACCENT, 0.5), (P_WAVE, 1.0), (P_DIST, 0.2)],
         drums: &[(0, "x.....x..x...x.."), (1, "....x.......x..."), (6, "....x.......x..."), (7, "x.x.x.x.x.x.x.x."), (13, "..x...x...x...x.")],
+    },
+    // The second half of the library: grooves of the two machines' own families, written for this app (nothing here
+    // is taken from a recording or a published pattern book).
+    Preset {
+        name: "BOOM BAP",
+        bpm: 92.0,
+        kit: 3,
+        line: "C2! - - C2 - D#2~ - G1 C2! - - C2 A#1~ - G1 -",
+        params: &[(P_CUTOFF, 0.35), (P_RESO, 0.3), (P_ENVMOD, 0.4), (P_DECAY, 0.4), (P_ACCENT, 0.6), (P_WAVE, 1.0), (P_SUB, 0.4)],
+        drums: &[(0, "x..x.....x.x...."), (1, "....x.......x..."), (7, "x.x.x.x.x.x.x.x.")],
+    },
+    Preset {
+        name: "FLOOR FILLER",
+        bpm: 124.0,
+        kit: 4,
+        line: "G1 G1! - G1 - G2~ G1 - G1! - G1 A#1~ - G1 C2 -",
+        params: &[(P_CUTOFF, 0.3), (P_RESO, 0.6), (P_ENVMOD, 0.6), (P_DECAY, 0.3), (P_ACCENT, 0.7), (P_WAVE, 0.0)],
+        drums: &[(0, FOUR), (7, "x.x.x.x.x.x.x.x."), (6, "....x.......x..."), (8, OFFB)],
+    },
+    Preset {
+        name: "FUNKTRON",
+        bpm: 108.0,
+        kit: 3,
+        line: "E2 - E2! - - G2~ E2 A2! - E2 - D2~ - E2 B1 -",
+        params: &[(P_CUTOFF, 0.42), (P_RESO, 0.5), (P_ENVMOD, 0.5), (P_DECAY, 0.3), (P_ACCENT, 0.65), (P_WAVE, 1.0), (P_DIST, 0.1)],
+        drums: &[(0, "x..x..x...x.x..."), (1, "....x.......x..x"), (7, SIX), (13, "x.x.x.x.x.x.x.x.")],
+    },
+    Preset {
+        name: "DRIVER",
+        bpm: 140.0,
+        kit: 4,
+        line: "D2! D2 D2 - D2! D2~ F2 - D2! D2 - D2 A2~ - C3! -",
+        params: &[(P_CUTOFF, 0.45), (P_RESO, 0.65), (P_ENVMOD, 0.5), (P_DECAY, 0.2), (P_ACCENT, 0.8), (P_WAVE, 0.0), (P_OVERDRIVE, 0.2)],
+        drums: &[(0, FOUR), (7, SIX), (6, "....x.......x..."), (9, "...............x")],
+    },
+    Preset {
+        name: "BROKEN BEAT",
+        bpm: 98.0,
+        kit: 3,
+        line: "A1! - - A1 - - C2~ D2 - A1 - - A1! E2~ - A1",
+        params: &[(P_CUTOFF, 0.38), (P_RESO, 0.45), (P_ENVMOD, 0.45), (P_DECAY, 0.35), (P_ACCENT, 0.6), (P_WAVE, 0.0), (P_SLIDE, 0.4)],
+        drums: &[(0, "x.....x...x....."), (1, "....x..x.x..x..."), (7, "x.x.x.x.x.x.x.x.")],
+    },
+    Preset {
+        name: "SLOW BURN",
+        bpm: 100.0,
+        kit: 4,
+        line: "F1! - - F1 - F2~ - F1 - - C2! - F1~ G1 - F1",
+        params: &[(P_CUTOFF, 0.25), (P_RESO, 0.55), (P_ENVMOD, 0.55), (P_DECAY, 0.55), (P_ACCENT, 0.6), (P_WAVE, 0.0), (P_DLYSEND, 0.25), (P_DLYFB, 0.4)],
+        drums: &[(0, "x.....x.x......."), (1, "....x.......x..."), (7, "..x...x...x...x."), (8, "..............x.")],
     },
 ];
 

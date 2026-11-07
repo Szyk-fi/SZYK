@@ -1225,6 +1225,7 @@ fn every_acid_parameter_is_on_the_panel_and_reachable() {
     for k in 0..12 {
         assert!(ids.contains(&Id::AKey(k)) && ids.contains(&Id::AOp(k)), "key / op {k}");
     }
+    assert!(ids.contains(&Id::AOp(12)), "the TAP button");
     for s in 0..16 {
         assert!(ids.contains(&Id::AStep(s)));
     }
@@ -1344,4 +1345,72 @@ fn render_the_acid_preset_to_a_wav_when_asked() {
         bytes.extend_from_slice(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
     }
     std::fs::write(path, bytes).unwrap();
+}
+
+#[test]
+fn the_flam_has_its_own_level_and_gap_and_defaults_to_the_old_flam() {
+    let r = Rig::new();
+    assert_eq!(r.app.global_text(7), "24 ms", "the default gap is the old 24 ms");
+    assert!((r.sh().flam_level.get() - 0.5).abs() < 1e-6, "the default grace hit is the old half-level");
+    r.app.global_set(7, 1.0);
+    r.app.global_set(6, 0.9);
+    assert_eq!(r.app.global_text(7), "88 ms");
+    let saved = persist::capture(&r.sh(), 120.0);
+    assert!((saved.flam_gap - 1.0).abs() < 1e-6 && (saved.flam_level - 0.9).abs() < 1e-6, "both are saved");
+    let old: persist::Saved = serde_json::from_str(&serde_json::to_string(&saved).unwrap().replace("\"flam_level\"", "\"x1\"").replace("\"flam_gap\"", "\"x2\"")).unwrap();
+    assert!((old.flam_level - 0.5).abs() < 1e-6 && (old.flam_gap - 0.2).abs() < 1e-6, "an older save keeps the defaults");
+}
+
+/// The acid WAV check, made a test: every ready pattern, drums and acid line together at its own tempo, stays inside
+/// full scale (the master limiter) and still sounds.
+#[test]
+fn every_ready_pattern_plays_inside_full_scale() {
+    for which in 0..bass::PRESETS.len() {
+        let mut r = Rig::new();
+        r.app.preset = which;
+        r.app.apply_preset();
+        r.start();
+        let frames = (48_000.0 * 60.0 / r.app.bpm() * 4.0 * 4.0) as usize; // four bars
+        let mut peak = 0.0f32;
+        let mut left = frames;
+        while left > 0 {
+            let n = left.min(480);
+            let mut buf = vec![0.0f32; n * 2];
+            r.proc.process_block(&mut buf, 2, SR);
+            r.clock.end_block(n, SR);
+            assert!(buf.iter().all(|s| s.is_finite()), "{}", bass::PRESETS[which].name);
+            peak = buf.iter().fold(peak, |a, s| a.max(s.abs()));
+            left -= n;
+        }
+        assert!(peak > 0.2, "{} is nearly silent ({peak})", bass::PRESETS[which].name);
+        assert!(peak <= 1.0001, "{} peaks at {peak}", bass::PRESETS[which].name);
+    }
+}
+
+#[test]
+fn tap_tempo_on_the_acid_view_sets_the_tempo_from_even_taps() {
+    let mut r = Rig::new();
+    let t0 = std::time::Instant::now();
+    for k in 0..5u32 {
+        r.app.tap_tempo(t0 + std::time::Duration::from_millis(500 * k as u64));
+    }
+    assert!((r.app.bpm() - 120.0).abs() < 0.2, "taps half a second apart are 120 BPM: {}", r.app.bpm());
+    // a long pause starts a new count: one tap alone changes nothing
+    r.app.tap_tempo(t0 + std::time::Duration::from_secs(30));
+    assert!((r.app.bpm() - 120.0).abs() < 0.2);
+}
+
+#[test]
+fn the_bass_route_is_found_again_by_its_name_and_old_saves_leave_it_alone() {
+    let r = Rig::new();
+    let first = r.app.bass_route.label();
+    r.app.bass_route.step(1);
+    let moved = r.app.bass_route.label();
+    assert!(r.app.bass_route.set_by_label(&first), "the first route is found by name");
+    assert_eq!(r.app.bass_route.label(), first);
+    assert!(!r.app.bass_route.set_by_label("No such instrument"), "an unknown name is refused");
+    assert_eq!(r.app.bass_route.label(), first, "and the route stays where it was");
+    let _ = moved;
+    let saved = persist::capture(&r.sh(), 120.0);
+    assert!(saved.bass_route.is_empty(), "capture leaves the route for the app to fill in");
 }

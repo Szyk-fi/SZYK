@@ -640,6 +640,21 @@ impl NoteRoute {
         self.route.store(if self.has_internal { INTERNAL } else { NONE }, Ordering::Relaxed);
     }
 
+    /// Points the route at the instrument (or "Own sound" / "None") called `label`, as `label()` reads it, by stepping
+    /// through the routes once round. False, with the route left where it was, when nothing has that name (say, the
+    /// instrument is not installed here).
+    pub fn set_by_label(&self, label: &str) -> bool {
+        let start = self.route();
+        for _ in 0..=MAX_INSTRUMENTS + 2 {
+            if self.label() == label {
+                return true;
+            }
+            self.step(1);
+        }
+        self.route.store(start, Ordering::Relaxed);
+        false
+    }
+
     /// Points the route at `route` as it was read from another source's `route()`
     /// (for "set every shape the same").
     pub fn set(&self, route: usize) {

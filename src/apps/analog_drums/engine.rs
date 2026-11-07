@@ -72,6 +72,9 @@ pub struct Shared {
     pub accent: AtomicF32,
     pub swing: AtomicF32,
     pub drift: AtomicF32,
+    /// A flam's grace hit: its level (0..1 of a full hit) and the gap before the real one (8 to 88 ms).
+    pub flam_level: AtomicF32,
+    pub flam_gap: AtomicF32,
     pub drive: AtomicF32,
     pub filter: AtomicF32,
     pub comp: AtomicF32,
@@ -116,6 +119,8 @@ impl Shared {
             accent: AtomicF32::new(0.7),
             swing: AtomicF32::new(0.0),
             drift: AtomicF32::new(0.25),
+            flam_level: AtomicF32::new(0.5),
+            flam_gap: AtomicF32::new(0.2),
             drive: AtomicF32::new(0.0),
             filter: AtomicF32::new(1.0),
             comp: AtomicF32::new(0.0),
@@ -519,9 +524,10 @@ impl DrumProcessor {
                 hits = hits.max(if self.local as usize + 2 >= sh.plen(pat) { 3 } else { 2 });
             }
             if b & ST_FLAM != 0 {
-                // A flam: a soft grace hit, then the real one 24 ms later.
-                self.fire_l(v, 0.5, acc, sr, lk);
-                self.bursts[v] = Burst { left: 1, cd: (0.024 * sr) as u32, every: (0.024 * sr) as u32, vel: 1.0, acc, lk };
+                // A flam: a soft grace hit (FLAM LEVEL), then the real one FLAM GAP later (24 ms by default).
+                let gap = ((0.008 + 0.08 * sh.flam_gap.get().clamp(0.0, 1.0)) * sr) as u32;
+                self.fire_l(v, sh.flam_level.get().clamp(0.0, 1.0).max(0.05), acc, sr, lk);
+                self.bursts[v] = Burst { left: 1, cd: gap, every: gap, vel: 1.0, acc, lk };
             } else {
                 self.fire_l(v, 1.0, acc, sr, lk);
                 if hits > 1 {
