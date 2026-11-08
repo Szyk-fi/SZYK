@@ -1,0 +1,2181 @@
+{
+ "app": "plaits",
+ "categories": [
+  "Bass",
+  "Lead",
+  "Pad & Strings",
+  "Keys & Plucks",
+  "Bells & Mallets",
+  "Voice & Speech",
+  "Chords",
+  "Drums",
+  "Noise & Texture",
+  "Arp & Rhythm",
+  "FM Patches"
+ ],
+ "init": {
+  "Firmware": 0.0,
+  "Engine": 0.34782608695652173,
+  "Detune": 0.5,
+  "Pulse W/Sync": 0.5,
+  "Tri->Saw": 0.5,
+  "Attack": 0.0,
+  "Decay": 0.5,
+  "Sustain": 1.0,
+  "Release": 0.3,
+  "Colour": 0.5,
+  "Octave": 0.5,
+  "Arp": 0.0
+ },
+ "first": [
+  "Firmware",
+  "Engine"
+ ],
+ "presets": [
+  {
+   "name": "Sub Saw Low",
+   "category": "Bass",
+   "character": "round",
+   "purpose": "A saw through a closed low-pass two octaves down: a soft root for slow tunes.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.0,
+    "Detune": 0.5,
+    "Cutoff": 0.25,
+    "Resonance": 0.2,
+    "Attack": 0.0,
+    "Decay": 0.3,
+    "Sustain": 0.9,
+    "Release": 0.15,
+    "Colour": 0.5,
+    "Octave": 0.25
+   }
+  },
+  {
+   "name": "Resonant Bass Hit",
+   "category": "Bass",
+   "character": "squelchy",
+   "purpose": "A resonant low-pass bass with a short decay: bouncy eighth notes.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.0,
+    "Detune": 0.4,
+    "Cutoff": 0.4,
+    "Resonance": 0.65,
+    "Attack": 0.0,
+    "Decay": 0.12,
+    "Sustain": 0.2,
+    "Release": 0.1,
+    "Colour": 0.5,
+    "Octave": 0.25
+   }
+  },
+  {
+   "name": "Pulse Bass",
+   "category": "Bass",
+   "character": "hollow",
+   "purpose": "A narrow pulse down low: a hollow, woody bass line.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.347826,
+    "Detune": 0.3,
+    "Pulse W/Sync": 0.2,
+    "Tri->Saw": 0.2,
+    "Attack": 0.0,
+    "Decay": 0.2,
+    "Sustain": 0.5,
+    "Release": 0.12,
+    "Colour": 0.5,
+    "Octave": 0.25
+   }
+  },
+  {
+   "name": "Fat Detuned Bass",
+   "category": "Bass",
+   "character": "fat",
+   "purpose": "Two detuned saws two octaves down: a wide, thick bass for sustained notes.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.347826,
+    "Detune": 0.65,
+    "Pulse W/Sync": 0.8,
+    "Tri->Saw": 0.9,
+    "Attack": 0.0,
+    "Decay": 0.4,
+    "Sustain": 0.9,
+    "Release": 0.2,
+    "Colour": 0.5,
+    "Octave": 0.25
+   }
+  },
+  {
+   "name": "Folded Bass",
+   "category": "Bass",
+   "character": "growling",
+   "purpose": "The waveshaper with the fold pushed: a growling, harmonically rich bass.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.391304,
+    "Waveform": 0.2,
+    "Fold Amount": 0.7,
+    "Asymmetry": 0.4,
+    "Attack": 0.0,
+    "Decay": 0.25,
+    "Sustain": 0.6,
+    "Release": 0.15,
+    "Colour": 0.5,
+    "Octave": 0.25
+   }
+  },
+  {
+   "name": "FM Sub Bass",
+   "category": "Bass",
+   "character": "clean",
+   "purpose": "Simple two-operator FM at a low ratio: a clean, deep sub.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.434783,
+    "Ratio": 0.25,
+    "Index": 0.25,
+    "Feedback": 0.1,
+    "Attack": 0.0,
+    "Decay": 0.3,
+    "Sustain": 0.9,
+    "Release": 0.15,
+    "Colour": 0.5,
+    "Octave": 0.25
+   }
+  },
+  {
+   "name": "Phase Distortion Bass",
+   "category": "Bass",
+   "character": "vintage",
+   "purpose": "Phase distortion with a moderate amount: a vintage, nasal bass.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.043478,
+    "Mod Shape": 0.4,
+    "PD Amount": 0.55,
+    "Asymmetry": 0.4,
+    "Attack": 0.0,
+    "Decay": 0.2,
+    "Sustain": 0.5,
+    "Release": 0.12,
+    "Colour": 0.5,
+    "Octave": 0.25
+   }
+  },
+  {
+   "name": "Wavetable Sub",
+   "category": "Bass",
+   "character": "smooth",
+   "purpose": "A low wavetable row with the first column: a smooth, sine-like sub.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.565217,
+    "Bank": 0.05,
+    "Row": 0.05,
+    "Column": 0.05,
+    "Attack": 0.0,
+    "Decay": 0.3,
+    "Sustain": 1.0,
+    "Release": 0.15,
+    "Colour": 0.5,
+    "Octave": 0.25
+   }
+  },
+  {
+   "name": "String Bass Pluck",
+   "category": "Bass",
+   "character": "acoustic",
+   "purpose": "The string model an octave down: a plucked upright-style bass note.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.826087,
+    "Inharmonicity": 0.3,
+    "Brightness": 0.7,
+    "Position": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.375
+   }
+  },
+  {
+   "name": "Swarm Sub",
+   "category": "Bass",
+   "character": "heavy",
+   "purpose": "A tight swarm of saws two octaves down: a heavy, buzzing bass.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.695652,
+    "Swarm Size": 0.2,
+    "Detune": 0.3,
+    "Sync": 0.2,
+    "Attack": 0.0,
+    "Decay": 0.3,
+    "Sustain": 0.9,
+    "Release": 0.15,
+    "Colour": 0.5,
+    "Octave": 0.25
+   }
+  },
+  {
+   "name": "Bright Saw Lead",
+   "category": "Lead",
+   "character": "bold",
+   "purpose": "A filtered saw with a little resonance: the default solo voice.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.0,
+    "Detune": 0.5,
+    "Cutoff": 0.75,
+    "Resonance": 0.35,
+    "Attack": 0.0,
+    "Decay": 0.4,
+    "Sustain": 0.9,
+    "Release": 0.25,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Sync Lead",
+   "category": "Lead",
+   "character": "cutting",
+   "purpose": "A virtual-analogue sync sweep: a cutting, vocal lead.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.347826,
+    "Detune": 0.5,
+    "Pulse W/Sync": 0.8,
+    "Tri->Saw": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.4,
+    "Sustain": 0.9,
+    "Release": 0.2,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Detuned Super Lead",
+   "category": "Lead",
+   "character": "wide",
+   "purpose": "Detuned saws with the colour opened: a wide, trance-style lead.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.347826,
+    "Detune": 0.8,
+    "Pulse W/Sync": 0.5,
+    "Tri->Saw": 0.9,
+    "Attack": 0.0,
+    "Decay": 0.4,
+    "Sustain": 0.9,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Square Wave Lead",
+   "category": "Lead",
+   "character": "round",
+   "purpose": "A pulse near 50%: a rounded, flute-like lead.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.347826,
+    "Detune": 0.2,
+    "Pulse W/Sync": 0.5,
+    "Tri->Saw": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.4,
+    "Sustain": 0.9,
+    "Release": 0.25,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Phase Lead",
+   "category": "Lead",
+   "character": "nasal",
+   "purpose": "Phase distortion with the asymmetry raised: a nasal, vintage lead.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.043478,
+    "Mod Shape": 0.5,
+    "PD Amount": 0.7,
+    "Asymmetry": 0.7,
+    "Attack": 0.0,
+    "Decay": 0.4,
+    "Sustain": 0.9,
+    "Release": 0.25,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM Lead",
+   "category": "Lead",
+   "character": "glassy",
+   "purpose": "FM at a harmonic ratio with some feedback: a glassy, singing lead.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.434783,
+    "Ratio": 0.5,
+    "Index": 0.55,
+    "Feedback": 0.45,
+    "Attack": 0.0,
+    "Decay": 0.4,
+    "Sustain": 0.9,
+    "Release": 0.25,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Wavefold Lead",
+   "category": "Lead",
+   "character": "buzzing",
+   "purpose": "The waveshaper at its middle fold: a buzzing, reedy lead.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.391304,
+    "Waveform": 0.6,
+    "Fold Amount": 0.55,
+    "Asymmetry": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.4,
+    "Sustain": 0.9,
+    "Release": 0.25,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Wavetable Lead",
+   "category": "Lead",
+   "character": "digital",
+   "purpose": "A wavetable row with a bright column: a clear, digital lead.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.565217,
+    "Bank": 0.5,
+    "Row": 0.7,
+    "Column": 0.8,
+    "Attack": 0.0,
+    "Decay": 0.4,
+    "Sustain": 0.9,
+    "Release": 0.25,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Chip Lead",
+   "category": "Lead",
+   "character": "retro",
+   "purpose": "The chiptune engine, plain: an 8-bit melody voice.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.304348,
+    "Waveform": 0.5,
+    "Arp Pattern": 0.2,
+    "Envelope": 0.7,
+    "Attack": 0.0,
+    "Decay": 0.4,
+    "Sustain": 0.9,
+    "Release": 0.15,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Swarm Lead",
+   "category": "Lead",
+   "character": "thick",
+   "purpose": "A swarm of saws with moderate detune: a thick unison lead.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.695652,
+    "Swarm Size": 0.5,
+    "Detune": 0.35,
+    "Sync": 0.3,
+    "Attack": 0.0,
+    "Decay": 0.4,
+    "Sustain": 0.9,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "String Machine Pad",
+   "category": "Pad & Strings",
+   "character": "lush",
+   "purpose": "The string-machine engine with full ensemble: a lush, chorused pad.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.26087,
+    "Chord": 0.3,
+    "Ensemble": 0.8,
+    "Filter": 0.6,
+    "Attack": 0.35,
+    "Decay": 0.5,
+    "Sustain": 0.9,
+    "Release": 0.6,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Solina Swell",
+   "category": "Pad & Strings",
+   "character": "vintage",
+   "purpose": "String machine with a slow attack: a vintage swell for chord beds.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.26087,
+    "Chord": 0.45,
+    "Ensemble": 0.9,
+    "Filter": 0.4,
+    "Attack": 0.6,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.8,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Swarm Pad",
+   "category": "Pad & Strings",
+   "character": "wide",
+   "purpose": "A big, slowly rising swarm: a wide wash of saws.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.695652,
+    "Swarm Size": 0.8,
+    "Detune": 0.45,
+    "Sync": 0.2,
+    "Attack": 0.5,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.8,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Soft Saw Pad",
+   "category": "Pad & Strings",
+   "character": "warm",
+   "purpose": "Two slightly detuned saws through a low-pass: a warm, slow pad.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.0,
+    "Detune": 0.6,
+    "Cutoff": 0.45,
+    "Resonance": 0.2,
+    "Attack": 0.4,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.7,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Additive Organ Pad",
+   "category": "Pad & Strings",
+   "character": "organic",
+   "purpose": "Additive partials with an organ tilt and a slow rise: a breathing pad.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.521739,
+    "Partial Count": 0.5,
+    "Tilt": 0.4,
+    "Organ/Formant": 0.7,
+    "Attack": 0.4,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.7,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Additive Choir Pad",
+   "category": "Pad & Strings",
+   "character": "vocal",
+   "purpose": "Additive partials with a formant tilt and a slow rise: a choir-like pad.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.521739,
+    "Partial Count": 0.7,
+    "Tilt": 0.6,
+    "Organ/Formant": 0.9,
+    "Attack": 0.5,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.7,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Grain Cloud Pad",
+   "category": "Pad & Strings",
+   "character": "shimmering",
+   "purpose": "Grain formants with a long rise: a shimmering, vocal-tinged pad.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.478261,
+    "Formant": 0.3,
+    "Density": 0.5,
+    "Shape": 0.6,
+    "Attack": 0.5,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.8,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Chord Wash",
+   "category": "Pad & Strings",
+   "character": "harmonic",
+   "purpose": "The chord engine with a slow attack: a full chord from a single key, swelling in.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.608696,
+    "Chord Type": 0.25,
+    "Voicing": 0.4,
+    "Wave/Timbre": 0.6,
+    "Attack": 0.5,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.8,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Dark Drone Pad",
+   "category": "Pad & Strings",
+   "character": "dark",
+   "purpose": "A low-pass saw an octave down with a long release: a dark bed.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.0,
+    "Detune": 0.45,
+    "Cutoff": 0.4,
+    "Resonance": 0.3,
+    "Attack": 0.6,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.9,
+    "Colour": 0.5,
+    "Octave": 0.375
+   }
+  },
+  {
+   "name": "Glass Pad",
+   "category": "Pad & Strings",
+   "character": "glassy",
+   "purpose": "FM with a high ratio and a slow rise: a cold, glassy pad.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.434783,
+    "Ratio": 0.7,
+    "Index": 0.35,
+    "Feedback": 0.2,
+    "Attack": 0.5,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.8,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Pluck Saw",
+   "category": "Keys & Plucks",
+   "character": "snappy",
+   "purpose": "A saw with a fast decay and no sustain: a classic synth pluck.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.0,
+    "Detune": 0.5,
+    "Cutoff": 0.65,
+    "Resonance": 0.3,
+    "Attack": 0.0,
+    "Decay": 0.1,
+    "Sustain": 0.0,
+    "Release": 0.1,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Resonant Pluck",
+   "category": "Keys & Plucks",
+   "character": "bubbly",
+   "purpose": "A resonant filter with a fast decay: a bubbly, rubbery pluck.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.0,
+    "Detune": 0.5,
+    "Cutoff": 0.5,
+    "Resonance": 0.75,
+    "Attack": 0.0,
+    "Decay": 0.08,
+    "Sustain": 0.0,
+    "Release": 0.08,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "String Pluck",
+   "category": "Keys & Plucks",
+   "character": "natural",
+   "purpose": "The string model struck: a plucked guitar-like string.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.826087,
+    "Inharmonicity": 0.15,
+    "Brightness": 0.55,
+    "Position": 0.4,
+    "Attack": 0.0,
+    "Decay": 0.35,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Harp Pluck",
+   "category": "Keys & Plucks",
+   "character": "bright",
+   "purpose": "The string model with higher brightness: a harp-like pluck.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.826087,
+    "Inharmonicity": 0.1,
+    "Brightness": 0.8,
+    "Position": 0.6,
+    "Attack": 0.0,
+    "Decay": 0.4,
+    "Sustain": 0.0,
+    "Release": 0.4,
+    "Colour": 0.5,
+    "Octave": 0.625
+   }
+  },
+  {
+   "name": "FM Electric Piano",
+   "category": "Keys & Plucks",
+   "character": "warm",
+   "purpose": "Two-operator FM with a quick fall: an electric-piano-like key.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.434783,
+    "Ratio": 0.5,
+    "Index": 0.35,
+    "Feedback": 0.1,
+    "Attack": 0.0,
+    "Decay": 0.3,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Clav Pulse",
+   "category": "Keys & Plucks",
+   "character": "funky",
+   "purpose": "A narrow pulse with a short decay: a funky clavinet-style key.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.347826,
+    "Detune": 0.35,
+    "Pulse W/Sync": 0.25,
+    "Tri->Saw": 0.3,
+    "Attack": 0.0,
+    "Decay": 0.08,
+    "Sustain": 0.0,
+    "Release": 0.08,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Wavetable Keys",
+   "category": "Keys & Plucks",
+   "character": "soft",
+   "purpose": "A wavetable with a soft decay: a gentle, rounded keyboard.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.565217,
+    "Bank": 0.4,
+    "Row": 0.4,
+    "Column": 0.3,
+    "Attack": 0.0,
+    "Decay": 0.25,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Pluck Fold",
+   "category": "Keys & Plucks",
+   "character": "metallic",
+   "purpose": "The waveshaper with a fast decay: a metallic, folded pluck.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.391304,
+    "Waveform": 0.3,
+    "Fold Amount": 0.6,
+    "Asymmetry": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.1,
+    "Sustain": 0.0,
+    "Release": 0.1,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Phase Pluck",
+   "category": "Keys & Plucks",
+   "character": "tight",
+   "purpose": "Phase distortion with a very short decay: a tight, nasal pluck.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.043478,
+    "Mod Shape": 0.45,
+    "PD Amount": 0.45,
+    "Asymmetry": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.07,
+    "Sustain": 0.0,
+    "Release": 0.08,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Additive Keys",
+   "category": "Keys & Plucks",
+   "character": "organ-like",
+   "purpose": "Few partials with a quick fall: a soft, organ-like key tone.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.521739,
+    "Partial Count": 0.4,
+    "Tilt": 0.5,
+    "Organ/Formant": 0.8,
+    "Attack": 0.0,
+    "Decay": 0.2,
+    "Sustain": 0.0,
+    "Release": 0.2,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Modal Bell",
+   "category": "Bells & Mallets",
+   "character": "ringing",
+   "purpose": "The modal engine with inharmonicity raised: a struck bell.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.869565,
+    "Inharmonicity": 0.7,
+    "Brightness": 0.65,
+    "Position": 0.4,
+    "Attack": 0.0,
+    "Decay": 0.6,
+    "Sustain": 0.0,
+    "Release": 0.8,
+    "Colour": 0.5,
+    "Octave": 0.625
+   }
+  },
+  {
+   "name": "Marimba Bar",
+   "category": "Bells & Mallets",
+   "character": "woody",
+   "purpose": "The modal engine with low inharmonicity and a short decay: a marimba bar.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.869565,
+    "Inharmonicity": 0.15,
+    "Brightness": 0.4,
+    "Position": 0.3,
+    "Attack": 0.0,
+    "Decay": 0.2,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Vibraphone Bar",
+   "category": "Bells & Mallets",
+   "character": "mellow",
+   "purpose": "The modal engine, mellow and longer: a vibraphone-like bar.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.869565,
+    "Inharmonicity": 0.2,
+    "Brightness": 0.55,
+    "Position": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.7,
+    "Colour": 0.5,
+    "Octave": 0.625
+   }
+  },
+  {
+   "name": "Glockenspiel",
+   "category": "Bells & Mallets",
+   "character": "sparkling",
+   "purpose": "The modal engine two octaves up with high brightness: a glockenspiel.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.869565,
+    "Inharmonicity": 0.4,
+    "Brightness": 0.9,
+    "Position": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.4,
+    "Sustain": 0.0,
+    "Release": 0.5,
+    "Colour": 0.5,
+    "Octave": 0.75
+   }
+  },
+  {
+   "name": "FM Glass Bell",
+   "category": "Bells & Mallets",
+   "character": "glassy",
+   "purpose": "FM at a high ratio and moderate index: a thin glass bell.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.434783,
+    "Ratio": 0.85,
+    "Index": 0.5,
+    "Feedback": 0.15,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.7,
+    "Colour": 0.5,
+    "Octave": 0.625
+   }
+  },
+  {
+   "name": "Tubular Chime",
+   "category": "Bells & Mallets",
+   "character": "deep",
+   "purpose": "The modal engine with strong inharmonicity, low and long: a tubular bell.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.869565,
+    "Inharmonicity": 0.8,
+    "Brightness": 0.6,
+    "Position": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.8,
+    "Sustain": 0.0,
+    "Release": 1.0,
+    "Colour": 0.5,
+    "Octave": 0.375
+   }
+  },
+  {
+   "name": "Kalimba Tine",
+   "category": "Bells & Mallets",
+   "character": "plucky",
+   "purpose": "The modal engine with a short decay and mid brightness: a thumb-piano tine.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.869565,
+    "Inharmonicity": 0.3,
+    "Brightness": 0.7,
+    "Position": 0.35,
+    "Attack": 0.0,
+    "Decay": 0.25,
+    "Sustain": 0.0,
+    "Release": 0.4,
+    "Colour": 0.5,
+    "Octave": 0.625
+   }
+  },
+  {
+   "name": "Steel Pan",
+   "category": "Bells & Mallets",
+   "character": "tropical",
+   "purpose": "Modal with moderate inharmonicity and a quick fall: a steel-pan note.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.869565,
+    "Inharmonicity": 0.5,
+    "Brightness": 0.7,
+    "Position": 0.45,
+    "Attack": 0.0,
+    "Decay": 0.3,
+    "Sustain": 0.0,
+    "Release": 0.4,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Wave Terrain Bell",
+   "category": "Bells & Mallets",
+   "character": "inharmonic",
+   "purpose": "A wave-terrain path with high eccentricity: a metallic, inharmonic bell.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.217391,
+    "Path Shape": 0.7,
+    "Eccentricity": 0.8,
+    "Center": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.7,
+    "Colour": 0.5,
+    "Octave": 0.625
+   }
+  },
+  {
+   "name": "Speech Low Phoneme",
+   "category": "Voice & Speech",
+   "character": "open",
+   "purpose": "The speech engine with its phoneme knob near the bottom: a held open sound.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.652174,
+    "Phoneme/Word": 0.05,
+    "Species": 0.5,
+    "Prosody/Speed": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.25,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Speech Mid Phoneme",
+   "category": "Voice & Speech",
+   "character": "mid",
+   "purpose": "The speech engine with its phoneme knob at the middle: a held mid sound.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.652174,
+    "Phoneme/Word": 0.3,
+    "Species": 0.5,
+    "Prosody/Speed": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.25,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Speech High Phoneme",
+   "category": "Voice & Speech",
+   "character": "closed",
+   "purpose": "The speech engine with its phoneme knob high: a held, closed sound.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.652174,
+    "Phoneme/Word": 0.55,
+    "Species": 0.5,
+    "Prosody/Speed": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.25,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Speech Words",
+   "category": "Voice & Speech",
+   "character": "talking",
+   "purpose": "The speech engine in its word range: short robot words per key.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.652174,
+    "Phoneme/Word": 0.85,
+    "Species": 0.5,
+    "Prosody/Speed": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.25,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Speech Deep Voice",
+   "category": "Voice & Speech",
+   "character": "deep",
+   "purpose": "The speech engine with a low-species timbre an octave down: a deep, vocal drone.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.652174,
+    "Phoneme/Word": 0.3,
+    "Species": 0.2,
+    "Prosody/Speed": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.375
+   }
+  },
+  {
+   "name": "Speech High Voice",
+   "category": "Voice & Speech",
+   "character": "bright",
+   "purpose": "The speech engine with a high-species timbre: a thin, forward voice.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.652174,
+    "Phoneme/Word": 0.3,
+    "Species": 0.85,
+    "Prosody/Speed": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.25,
+    "Colour": 0.5,
+    "Octave": 0.625
+   }
+  },
+  {
+   "name": "Grain Formant Choir",
+   "category": "Voice & Speech",
+   "character": "choral",
+   "purpose": "Grain formants at a vowel-like ratio: a choir of grains.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.478261,
+    "Formant": 0.4,
+    "Density": 0.6,
+    "Shape": 0.5,
+    "Attack": 0.15,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.4,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Formant Lead Voice",
+   "category": "Voice & Speech",
+   "character": "vocal",
+   "purpose": "Grain formants with high density: a smooth, sung lead.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.478261,
+    "Formant": 0.6,
+    "Density": 0.85,
+    "Shape": 0.4,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Organ Formant",
+   "category": "Voice & Speech",
+   "character": "reedy",
+   "purpose": "Additive partials shaped as a formant: a reedy, vocal-organ tone.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.521739,
+    "Partial Count": 0.55,
+    "Tilt": 0.5,
+    "Organ/Formant": 0.95,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.25,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Octave Stack",
+   "category": "Chords",
+   "character": "hollow",
+   "purpose": "The chord engine's first chord: sustained stacked octaves, a hollow organ-like tone.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.608696,
+    "Chord Type": 0.0,
+    "Voicing": 0.2,
+    "Wave/Timbre": 0.2,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Power Fifth",
+   "category": "Chords",
+   "character": "strong",
+   "purpose": "A fifth chord an octave down, bright and sustained: a power chord from one key.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.608696,
+    "Chord Type": 0.1,
+    "Voicing": 0.5,
+    "Wave/Timbre": 0.9,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.375
+   }
+  },
+  {
+   "name": "Suspended Open",
+   "category": "Chords",
+   "character": "open",
+   "purpose": "A suspended chord rising slowly: an unresolved, open swell from one key.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.608696,
+    "Chord Type": 0.2,
+    "Voicing": 0.5,
+    "Wave/Timbre": 0.4,
+    "Attack": 0.5,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.8,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Minor Triad",
+   "category": "Chords",
+   "character": "sad",
+   "purpose": "A minor chord as a short stab: a staccato minor hit from one key.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.608696,
+    "Chord Type": 0.3,
+    "Voicing": 0.5,
+    "Wave/Timbre": 0.4,
+    "Attack": 0.0,
+    "Decay": 0.1,
+    "Sustain": 0.0,
+    "Release": 0.1,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Minor Seventh",
+   "category": "Chords",
+   "character": "mellow",
+   "purpose": "A minor seventh an octave up with a soft fall: a jazzy, plucked chord.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.608696,
+    "Chord Type": 0.4,
+    "Voicing": 0.5,
+    "Wave/Timbre": 0.8,
+    "Attack": 0.0,
+    "Decay": 0.3,
+    "Sustain": 0.0,
+    "Release": 0.4,
+    "Colour": 0.5,
+    "Octave": 0.625
+   }
+  },
+  {
+   "name": "Major Seventh",
+   "category": "Chords",
+   "character": "dreamy",
+   "purpose": "A major seventh, low and long: a dreamy, warm major chord.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.608696,
+    "Chord Type": 0.7,
+    "Voicing": 0.5,
+    "Wave/Timbre": 0.1,
+    "Attack": 0.2,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.6,
+    "Colour": 0.5,
+    "Octave": 0.375
+   }
+  },
+  {
+   "name": "Major Triad",
+   "category": "Chords",
+   "character": "happy",
+   "purpose": "A major chord, very short: a bright, staccato major hit.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.608696,
+    "Chord Type": 0.95,
+    "Voicing": 0.5,
+    "Wave/Timbre": 0.9,
+    "Attack": 0.0,
+    "Decay": 0.06,
+    "Sustain": 0.0,
+    "Release": 0.05,
+    "Colour": 0.5,
+    "Octave": 0.625
+   }
+  },
+  {
+   "name": "Dorian Stab",
+   "category": "Chords",
+   "character": "stabby",
+   "purpose": "A minor-ninth-flavoured chord with a fast decay: a classic synth stab.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.608696,
+    "Chord Type": 0.5,
+    "Voicing": 0.5,
+    "Wave/Timbre": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.15,
+    "Sustain": 0.0,
+    "Release": 0.1,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "String Machine Chord",
+   "category": "Chords",
+   "character": "vintage",
+   "purpose": "The string-machine engine on a major seventh: an ensemble chord.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.26087,
+    "Chord": 0.55,
+    "Ensemble": 0.7,
+    "Filter": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.9,
+    "Release": 0.4,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Kick Deep",
+   "category": "Drums",
+   "character": "deep",
+   "purpose": "A long, low bass drum: an 808-style kick.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.913043,
+    "Tone/Overdrive": 0.3,
+    "Attack/Punch": 0.4,
+    "Decay": 0.3,
+    "Attack": 0.0,
+    "Sustain": 0.0,
+    "Release": 0.2,
+    "Colour": 0.5,
+    "Octave": 0.375
+   }
+  },
+  {
+   "name": "Kick Punch",
+   "category": "Drums",
+   "character": "punchy",
+   "purpose": "A bass drum with strong attack: a tight, punchy kick.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.913043,
+    "Tone/Overdrive": 0.6,
+    "Attack/Punch": 0.9,
+    "Decay": 0.2,
+    "Attack": 0.0,
+    "Sustain": 0.0,
+    "Release": 0.1,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Kick Drive",
+   "category": "Drums",
+   "character": "hard",
+   "purpose": "A bass drum with overdrive: a hard, distorted kick.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.913043,
+    "Tone/Overdrive": 0.9,
+    "Attack/Punch": 0.7,
+    "Decay": 0.25,
+    "Attack": 0.0,
+    "Sustain": 0.0,
+    "Release": 0.15,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Snare Crisp",
+   "category": "Drums",
+   "character": "crisp",
+   "purpose": "A snare with a balanced tone and snappy noise: an all-round snare.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.956522,
+    "Tone Balance": 0.5,
+    "Snappy/Noise": 0.7,
+    "Decay": 0.2,
+    "Attack": 0.0,
+    "Sustain": 0.0,
+    "Release": 0.15,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Snare Fat",
+   "category": "Drums",
+   "character": "fat",
+   "purpose": "A snare with a stronger body and a longer tail: a fat backbeat.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.956522,
+    "Tone Balance": 0.75,
+    "Snappy/Noise": 0.5,
+    "Decay": 0.3,
+    "Attack": 0.0,
+    "Sustain": 0.0,
+    "Release": 0.2,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Rim Shot",
+   "category": "Drums",
+   "character": "dry",
+   "purpose": "A snare with all tone and a very short decay: a dry rim shot.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.956522,
+    "Tone Balance": 0.95,
+    "Snappy/Noise": 0.2,
+    "Decay": 0.1,
+    "Attack": 0.0,
+    "Sustain": 0.0,
+    "Release": 0.05,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Hat Closed",
+   "category": "Drums",
+   "character": "tight",
+   "purpose": "A hi-hat with a very short decay: a closed hat.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 1.0,
+    "Noise Type": 0.5,
+    "Tone/Metallic": 0.7,
+    "Decay": 0.05,
+    "Attack": 0.0,
+    "Sustain": 0.0,
+    "Release": 0.05,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Hat Open",
+   "category": "Drums",
+   "character": "sizzling",
+   "purpose": "A hi-hat with a long decay: an open hat.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 1.0,
+    "Noise Type": 0.5,
+    "Tone/Metallic": 0.7,
+    "Decay": 0.3,
+    "Attack": 0.0,
+    "Sustain": 0.0,
+    "Release": 0.2,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Hat Metallic",
+   "category": "Drums",
+   "character": "metallic",
+   "purpose": "A hi-hat with a metallic tone and medium decay: a ride-like tick.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 1.0,
+    "Noise Type": 0.2,
+    "Tone/Metallic": 0.95,
+    "Decay": 0.2,
+    "Attack": 0.0,
+    "Sustain": 0.0,
+    "Release": 0.15,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Tom Low",
+   "category": "Drums",
+   "character": "round",
+   "purpose": "The modal engine tuned low with a quick fall: a floor tom.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.869565,
+    "Inharmonicity": 0.1,
+    "Brightness": 0.35,
+    "Position": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.2,
+    "Sustain": 0.0,
+    "Release": 0.2,
+    "Colour": 0.5,
+    "Octave": 0.25
+   }
+  },
+  {
+   "name": "Tom Mid",
+   "category": "Drums",
+   "character": "tonal",
+   "purpose": "The modal engine an octave higher: a rack tom.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.869565,
+    "Inharmonicity": 0.1,
+    "Brightness": 0.4,
+    "Position": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.2,
+    "Sustain": 0.0,
+    "Release": 0.2,
+    "Colour": 0.5,
+    "Octave": 0.375
+   }
+  },
+  {
+   "name": "Clap Noise",
+   "category": "Drums",
+   "character": "snappy",
+   "purpose": "Filtered noise with a very short decay: a clap-like burst.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.73913,
+    "Filter Type": 0.4,
+    "Cutoff": 0.55,
+    "Resonance": 0.3,
+    "Attack": 0.0,
+    "Decay": 0.07,
+    "Sustain": 0.0,
+    "Release": 0.06,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "White Noise Burst",
+   "category": "Noise & Texture",
+   "character": "harsh",
+   "purpose": "A broad noise with the filter open and a short decay: a one-shot hiss.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.73913,
+    "Filter Type": 0.5,
+    "Cutoff": 0.9,
+    "Resonance": 0.2,
+    "Attack": 0.0,
+    "Decay": 0.15,
+    "Sustain": 0.0,
+    "Release": 0.15,
+    "Colour": 0.5,
+    "Octave": 0.875
+   }
+  },
+  {
+   "name": "Wind Bed",
+   "category": "Noise & Texture",
+   "character": "airy",
+   "purpose": "A band of noise with a slow attack: a wind bed.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.73913,
+    "Filter Type": 0.7,
+    "Cutoff": 0.35,
+    "Resonance": 0.7,
+    "Attack": 0.5,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.8,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Pink Rumble",
+   "category": "Noise & Texture",
+   "character": "low",
+   "purpose": "A low band of noise an octave down: a rumble.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.73913,
+    "Filter Type": 0.2,
+    "Cutoff": 0.2,
+    "Resonance": 0.3,
+    "Attack": 0.1,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.4,
+    "Colour": 0.5,
+    "Octave": 0.375
+   }
+  },
+  {
+   "name": "Particle Rain",
+   "category": "Noise & Texture",
+   "character": "pattering",
+   "purpose": "Sparse particles with a wide spread: a patter of raindrops.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.782609,
+    "Density": 0.2,
+    "Filter Freq": 0.7,
+    "Spread": 0.8,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.75
+   }
+  },
+  {
+   "name": "Particle Swarm",
+   "category": "Noise & Texture",
+   "character": "busy",
+   "purpose": "Dense particles with a narrow filter: a swarm of clicks.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.782609,
+    "Density": 0.8,
+    "Filter Freq": 0.5,
+    "Spread": 0.2,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.75
+   }
+  },
+  {
+   "name": "Dust Cloud",
+   "category": "Noise & Texture",
+   "character": "dusty",
+   "purpose": "Sparse particles through a dark filter: scattered dust.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.782609,
+    "Density": 0.1,
+    "Filter Freq": 0.25,
+    "Spread": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.4,
+    "Colour": 0.5,
+    "Octave": 0.625
+   }
+  },
+  {
+   "name": "Wave Terrain Texture",
+   "category": "Noise & Texture",
+   "character": "evolving",
+   "purpose": "A wave-terrain path with a wide centre: a shifting, metallic texture.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.217391,
+    "Path Shape": 0.8,
+    "Eccentricity": 0.5,
+    "Center": 0.8,
+    "Attack": 0.2,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.5,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Grain Scatter",
+   "category": "Noise & Texture",
+   "character": "granular",
+   "purpose": "Grains at low density: a scatter of formant blips.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.478261,
+    "Formant": 0.8,
+    "Density": 0.15,
+    "Shape": 0.3,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "Swarm Hiss",
+   "category": "Noise & Texture",
+   "character": "hissing",
+   "purpose": "A very large, widely detuned swarm: a hissing cloud of saws.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.695652,
+    "Swarm Size": 1.0,
+    "Detune": 1.0,
+    "Sync": 0.1,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.625
+   }
+  },
+  {
+   "name": "Metal Drone",
+   "category": "Noise & Texture",
+   "character": "metallic",
+   "purpose": "Strong inharmonicity held at sustain: a metallic drone.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.869565,
+    "Inharmonicity": 0.95,
+    "Brightness": 0.4,
+    "Position": 0.8,
+    "Attack": 0.1,
+    "Decay": 0.5,
+    "Sustain": 1.0,
+    "Release": 0.8,
+    "Colour": 0.5,
+    "Octave": 0.375
+   }
+  },
+  {
+   "name": "Chip Arp Up",
+   "category": "Arp & Rhythm",
+   "character": "retro",
+   "purpose": "The chiptune engine arpeggiating upward: an 8-bit run from held keys.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.304348,
+    "Waveform": 0.5,
+    "Arp Pattern": 0.0,
+    "Envelope": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.03,
+    "Sustain": 0.0,
+    "Release": 0.03,
+    "Colour": 0.5,
+    "Octave": 0.5,
+    "Arp": 1.0,
+    "Arp Rate": 0.254237
+   }
+  },
+  {
+   "name": "Pluck Arp",
+   "category": "Arp & Rhythm",
+   "character": "bouncy",
+   "purpose": "A saw pluck arpeggiated up and down: bouncy eighths from held keys.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.0,
+    "Detune": 0.5,
+    "Cutoff": 0.55,
+    "Resonance": 0.4,
+    "Attack": 0.0,
+    "Decay": 0.03,
+    "Sustain": 0.0,
+    "Release": 0.03,
+    "Colour": 0.5,
+    "Octave": 0.5,
+    "Arp": 1.0,
+    "Arp Rate": 0.220339,
+    "Arp Pattern": 0.666667
+   }
+  },
+  {
+   "name": "Acid Arp",
+   "category": "Arp & Rhythm",
+   "character": "squelchy",
+   "purpose": "A resonant low-pass arpeggiated in 16ths: an acid pattern from held keys.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.0,
+    "Detune": 0.4,
+    "Cutoff": 0.45,
+    "Resonance": 0.7,
+    "Attack": 0.0,
+    "Decay": 0.025,
+    "Sustain": 0.0,
+    "Release": 0.025,
+    "Colour": 0.5,
+    "Octave": 0.375,
+    "Arp": 1.0,
+    "Arp Rate": 0.322034,
+    "Arp Pattern": 0.0
+   }
+  },
+  {
+   "name": "Bell Arp",
+   "category": "Arp & Rhythm",
+   "character": "sparkling",
+   "purpose": "Modal bells arpeggiated downward: a falling shimmer.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.869565,
+    "Inharmonicity": 0.5,
+    "Brightness": 0.6,
+    "Position": 0.4,
+    "Attack": 0.0,
+    "Decay": 0.04,
+    "Sustain": 0.0,
+    "Release": 0.04,
+    "Colour": 0.5,
+    "Octave": 0.625,
+    "Arp": 1.0,
+    "Arp Rate": 0.186441,
+    "Arp Pattern": 0.333333
+   }
+  },
+  {
+   "name": "FM Arp Random",
+   "category": "Arp & Rhythm",
+   "character": "unpredictable",
+   "purpose": "FM keys arpeggiated at random: a generative, unpredictable line.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.434783,
+    "Ratio": 0.5,
+    "Index": 0.45,
+    "Feedback": 0.2,
+    "Attack": 0.0,
+    "Decay": 0.05,
+    "Sustain": 0.0,
+    "Release": 0.05,
+    "Colour": 0.5,
+    "Octave": 0.5,
+    "Arp": 1.0,
+    "Arp Rate": 0.152542,
+    "Arp Pattern": 1.0
+   }
+  },
+  {
+   "name": "Slow Pad Arp",
+   "category": "Arp & Rhythm",
+   "character": "gentle",
+   "purpose": "A soft saw arpeggiated slowly up and down: a gentle, rolling pattern.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.0,
+    "Detune": 0.55,
+    "Cutoff": 0.4,
+    "Resonance": 0.3,
+    "Attack": 0.0,
+    "Decay": 0.15,
+    "Sustain": 0.0,
+    "Release": 0.15,
+    "Colour": 0.5,
+    "Octave": 0.5,
+    "Arp": 1.0,
+    "Arp Rate": 0.050847,
+    "Arp Pattern": 0.666667
+   }
+  },
+  {
+   "name": "Fast Trance Arp",
+   "category": "Arp & Rhythm",
+   "character": "driving",
+   "purpose": "A bright saw arpeggiated rapidly up: a driving trance run.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.347826,
+    "Detune": 0.7,
+    "Pulse W/Sync": 0.6,
+    "Tri->Saw": 0.6,
+    "Attack": 0.0,
+    "Decay": 0.02,
+    "Sustain": 0.0,
+    "Release": 0.02,
+    "Colour": 0.5,
+    "Octave": 0.5,
+    "Arp": 1.0,
+    "Arp Rate": 0.457627,
+    "Arp Pattern": 0.0
+   }
+  },
+  {
+   "name": "Marimba Arp",
+   "category": "Arp & Rhythm",
+   "character": "woody",
+   "purpose": "Marimba bars arpeggiated up and down: a wooden, minimal pattern.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.869565,
+    "Inharmonicity": 0.15,
+    "Brightness": 0.25,
+    "Position": 0.3,
+    "Attack": 0.0,
+    "Decay": 0.15,
+    "Sustain": 0.0,
+    "Release": 0.2,
+    "Colour": 0.5,
+    "Octave": 0.5,
+    "Arp": 1.0,
+    "Arp Rate": 0.254237,
+    "Arp Pattern": 0.666667
+   }
+  },
+  {
+   "name": "Bass Arp",
+   "category": "Arp & Rhythm",
+   "character": "pulsing",
+   "purpose": "A low pulse arpeggiated downward: a pulsing bass motif.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.347826,
+    "Detune": 0.3,
+    "Pulse W/Sync": 0.2,
+    "Tri->Saw": 0.2,
+    "Attack": 0.0,
+    "Decay": 0.03,
+    "Sustain": 0.0,
+    "Release": 0.03,
+    "Colour": 0.5,
+    "Octave": 0.25,
+    "Arp": 1.0,
+    "Arp Rate": 0.254237,
+    "Arp Pattern": 0.333333
+   }
+  },
+  {
+   "name": "FM A Tick",
+   "category": "FM Patches",
+   "character": "percussive",
+   "purpose": "Bank A patch 2: a very short, percussive FM note that falls in about 40 ms.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.086957,
+    "Patch": 0.032258,
+    "Index": 0.5,
+    "Mod": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM A Pure Ring",
+   "category": "FM Patches",
+   "character": "pure",
+   "purpose": "Bank A patch 5: a clean, nearly pure FM tone that rings for about 0.6 s.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.086957,
+    "Patch": 0.129032,
+    "Index": 0.5,
+    "Mod": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM A Hollow Bright",
+   "category": "FM Patches",
+   "character": "hollow",
+   "purpose": "Bank A patch 14: a bright FM tone with little low end, for thin top-line parts.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.086957,
+    "Patch": 0.419355,
+    "Index": 0.5,
+    "Mod": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM A Slow Bloom",
+   "category": "FM Patches",
+   "character": "blooming",
+   "purpose": "Bank A patch 17: an FM tone that opens over about 170 ms, for soft entries.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.086957,
+    "Patch": 0.516129,
+    "Index": 0.5,
+    "Mod": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM B Noisy Bright",
+   "category": "FM Patches",
+   "character": "noisy",
+   "purpose": "Bank B patch 8: a bright, noisy FM tone with a lot of high energy.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.130435,
+    "Patch": 0.225806,
+    "Index": 0.5,
+    "Mod": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM B Thin Air",
+   "category": "FM Patches",
+   "character": "airy",
+   "purpose": "Bank B patch 13: a thin, quiet FM tone with almost no low end.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.130435,
+    "Patch": 0.387097,
+    "Index": 0.5,
+    "Mod": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM B Short Pluck",
+   "category": "FM Patches",
+   "character": "plucky",
+   "purpose": "Bank B patch 27: a quick FM pluck that is gone in about 150 ms.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.130435,
+    "Patch": 0.83871,
+    "Index": 0.5,
+    "Mod": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM B Hiss Burst",
+   "category": "FM Patches",
+   "character": "hissing",
+   "purpose": "Bank B patch 29: an FM patch that is mostly noise: a bright hiss burst.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.130435,
+    "Patch": 0.903226,
+    "Index": 0.8,
+    "Mod": 0.3,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM C Slow Swell",
+   "category": "FM Patches",
+   "character": "swelling",
+   "purpose": "Bank C patch 14: a quiet FM tone that swells in over about 0.6 s.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.173913,
+    "Patch": 0.419355,
+    "Index": 0.5,
+    "Mod": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM C Late Bloom",
+   "category": "FM Patches",
+   "character": "blooming",
+   "purpose": "Bank C patch 22: an FM tone that arrives late, after about 0.5 s.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.173913,
+    "Patch": 0.677419,
+    "Index": 0.5,
+    "Mod": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM C Glassy Bright",
+   "category": "FM Patches",
+   "character": "glassy",
+   "purpose": "Bank C patch 21: a very bright, glassy FM tone.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.173913,
+    "Patch": 0.645161,
+    "Index": 0.75,
+    "Mod": 0.7,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM C Snap",
+   "category": "FM Patches",
+   "character": "snappy",
+   "purpose": "Bank C patch 1: an extremely short, loud FM snap.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.173913,
+    "Patch": 0.0,
+    "Index": 0.5,
+    "Mod": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM C Thin Bell",
+   "category": "FM Patches",
+   "character": "bell-like",
+   "purpose": "Bank C patch 5: an FM tone with little low end and a long ring.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.173913,
+    "Patch": 0.129032,
+    "Index": 0.5,
+    "Mod": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  },
+  {
+   "name": "FM C Hard Hit",
+   "category": "FM Patches",
+   "character": "hard",
+   "purpose": "Bank C patch 29: a loud, hard FM hit that falls in about 175 ms.",
+   "values": {
+    "Firmware": 0.0,
+    "Engine": 0.173913,
+    "Patch": 0.903226,
+    "Index": 0.5,
+    "Mod": 0.5,
+    "Attack": 0.0,
+    "Decay": 0.5,
+    "Sustain": 0.0,
+    "Release": 0.3,
+    "Colour": 0.5,
+    "Octave": 0.5
+   }
+  }
+ ]
+}

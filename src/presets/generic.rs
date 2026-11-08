@@ -18,8 +18,12 @@ fn protected(label: &str) -> bool {
     l.contains("volume") || l.contains("level") || l.contains("master") || l == crate::clock::TRANSPORT_LABEL.to_lowercase()
 }
 
-fn params_of(values: &[(String, f32)]) -> Vec<Param> {
-    values.iter().map(|(l, n)| Param { label: l.clone(), value: String::new(), norm: Some(*n) }).collect()
+/// `first` labels lead, in that order: restoring is sequential, so a control that renames others (Plaits' engine) goes first.
+fn params_of(values: &[(String, f32)], first: &[String]) -> Vec<Param> {
+    let mk = |(l, n): &(String, f32)| Param { label: l.clone(), value: String::new(), norm: Some(*n) };
+    let mut out: Vec<Param> = first.iter().filter_map(|f| values.iter().find(|(l, _)| l == f)).map(mk).collect();
+    out.extend(values.iter().filter(|(l, _)| !first.contains(l)).map(mk));
+    out
 }
 
 impl Generic {
@@ -59,9 +63,9 @@ impl Generic {
         let Some(p) = self.get(idx).cloned() else { return false };
         // A preset sets only what it names; start from the bank's init so a preset never inherits the last one.
         if !self.bank.init.is_empty() {
-            app.restore_params(&params_of(&self.bank.init));
+            app.restore_params(&params_of(&self.bank.init, &self.bank.first));
         }
-        app.restore_params(&params_of(&p.values));
+        app.restore_params(&params_of(&p.values, &self.bank.first));
         self.current = Some(idx);
         true
     }
@@ -69,7 +73,7 @@ impl Generic {
         if self.bank.init.is_empty() {
             app.restore_params(&self.start);
         } else {
-            app.restore_params(&params_of(&self.bank.init));
+            app.restore_params(&params_of(&self.bank.init, &self.bank.first));
         }
         self.current = None;
     }

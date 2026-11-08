@@ -142,3 +142,71 @@ fn braids_every_preset_sounds_releases_and_differs() {
     let v = features::violations(&s, &p, SR, &Limits { peak_lo: 0.1, peak_hi: 1.05, ..Limits::SYNTH }, &braids_rules);
     assert!(v.is_empty(), "{} violations:\n{}", v.len(), v.join("\n"));
 }
+
+fn plaits_rules(category: &str, f: &Features, t: &Features) -> Option<String> {
+    match category {
+        "Bass" if f.low_ratio < 0.3 => Some(format!("a bass with only {:.0}% of its energy below 250 Hz", f.low_ratio * 100.0)),
+        "Drums" if f.decay_ms > 2000.0 => Some(format!("a drum that rings for {:.0} ms", f.decay_ms)),
+        "Keys & Plucks" if f.activity > 0.8 => Some(format!("a pluck that sounds {:.0}% of the time", f.activity * 100.0)),
+        "Bells & Mallets" if f.activity > 0.9 => Some(format!("a struck sound that never dies ({:.0}% active)", f.activity * 100.0)),
+        "Pad & Strings" if f.attack_ms < 100.0 => Some(format!("a pad that arrives in {:.0} ms", f.attack_ms)),
+        "Arp & Rhythm" if f.onsets < 2.0 => Some(format!("an arp with {:.1} onsets a second", f.onsets)),
+        _ => {
+            let _ = t;
+            None
+        }
+    }
+}
+
+#[test]
+fn plaits_bank_is_purposeful_and_every_label_exists() {
+    let b = bank_of("plaits");
+    assert!(b.presets.len() >= 100, "{} presets", b.presets.len());
+    assert_eq!(b.first, ["Firmware", "Engine"]);
+    // Every named control is one the engine actually shows once the engine is set (a typo would be ignored silently).
+    for i in 0..b.presets.len() {
+        let mut app = plaits();
+        let dir = std::env::temp_dir().join(format!("portamax-w1a-labels-{}", std::process::id()));
+        let store = Store::new(dir.clone());
+        let mut g = Generic::new(b.clone(), &store, app.as_mut());
+        assert!(g.load(app.as_mut(), i));
+        let labels: Vec<String> = app.instance_params().into_iter().map(|p| p.label).collect();
+        for (l, v) in &b.presets[i].values {
+            assert!(labels.contains(l), "{}: no control '{l}' after loading (has {labels:?})", b.presets[i].name);
+            let got = app.instance_params().into_iter().find(|p| &p.label == l).and_then(|p| p.norm).unwrap();
+            assert!((got - v).abs() < 0.07, "{}: {l} asked {v}, got {got}", b.presets[i].name);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn plaits_every_preset_sounds_releases_and_differs() {
+    let arp = |c: &str| if c == "Arp & Rhythm" { vec![12, 13, 14] } else { vec![12] };
+    let (_b, s, p) = run_bank(plaits, "plaits", &arp, 2.0, 5.0);
+    table(&s);
+    let p: Vec<_> = p.into_iter().map(|v| categorical(v, "Engine", 24)).collect();
+    let v = features::violations(&s, &p, SR, &Limits { peak_lo: 0.1, peak_hi: 1.05, ..Limits::SYNTH }, &plaits_rules);
+    assert!(v.is_empty(), "{} violations:\n{}", v.len(), v.join("\n"));
+}
+
+/// `cargo test explore_plaits_fm -- --ignored --nocapture` with PORTAMAX_PRESET_TABLE=1: the three 6-operator banks, 32 patch positions each.
+#[test]
+#[ignore]
+fn explore_plaits_fm() {
+    let mut presets = Vec::new();
+    for (e, eng) in [("6-OP FM A", 2usize), ("6-OP FM B", 3), ("6-OP FM C", 4)] {
+        for k in 0..32 {
+            presets.push(serde_json::json!({"name": format!("{e} {k:02}"), "category": "FM Patches", "character": "x", "purpose": "exploration only, not shipped",
+                "values": {"Firmware": 0.0, "Engine": eng as f32 / 23.0, "Patch": k as f32 / 31.0, "Index": 0.5, "Mod": 0.5, "Decay": 0.5, "Sustain": 0.0, "Release": 0.3}}));
+        }
+    }
+    let doc = serde_json::json!({"app": "plaits", "categories": ["FM Patches"], "first": ["Firmware", "Engine"], "presets": presets});
+    let bank = Bank::parse(&doc.to_string()).unwrap();
+    let mut samples = Vec::new();
+    for i in 0..bank.presets.len() {
+        samples.push(play(plaits, &bank, i, &[12], 1.5, 3.0).0);
+    }
+    std::env::set_var("PORTAMAX_PRESET_TABLE", "1");
+    table(&samples);
+}

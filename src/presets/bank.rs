@@ -24,6 +24,8 @@ pub struct Bank {
     pub app: String,
     pub categories: Vec<String>,
     pub init: Vec<(String, f32)>,
+    /// Labels applied before the rest, in this order (a control whose choice renames other controls, like Plaits' engine).
+    pub first: Vec<String>,
     pub presets: Vec<GPreset>,
 }
 
@@ -44,6 +46,8 @@ struct RawBank {
     categories: Vec<String>,
     #[serde(default)]
     init: BTreeMap<String, f32>,
+    #[serde(default)]
+    first: Vec<String>,
     presets: Vec<RawPreset>,
 }
 
@@ -81,7 +85,7 @@ impl Bank {
             }
             presets.push(GPreset { name, category: p.category, character: p.character.trim().to_string(), purpose: p.purpose.trim().to_string(), values: p.values.into_iter().collect(), user: false });
         }
-        Ok(Bank { app: raw.app, categories: raw.categories, init: raw.init.into_iter().collect(), presets })
+        Ok(Bank { app: raw.app, categories: raw.categories, init: raw.init.into_iter().collect(), first: raw.first, presets })
     }
 
     /// The bank filed for an app id, parsed (a damaged bank is reported on stderr and skipped).
