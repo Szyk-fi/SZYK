@@ -127,6 +127,8 @@ fn kit_config() -> KitConfig {
 #[derive(Clone, Debug)]
 pub enum Source {
     Factory(usize),
+    /// One of the preset-sheet bank's patches (`assets/atlas/bank.json`).
+    Bank(usize),
     File(PathBuf),
 }
 
@@ -134,7 +136,26 @@ pub enum Source {
 pub struct Entry {
     pub name: String,
     pub category: String,
+    /// One word for the sound (the patch's first tag) and the one line saying what it is for (its description).
+    pub character: String,
+    pub purpose: String,
     pub source: Source,
+}
+
+/// The sheet bank: the patches in `assets/atlas/bank.json`, each as its own JSON text.
+pub fn bank() -> &'static [String] {
+    static B: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    B.get_or_init(|| {
+        serde_json::from_str::<Vec<serde_json::Value>>(include_str!("../../assets/atlas/bank.json"))
+            .expect("assets/atlas/bank.json is a list of patches")
+            .iter()
+            .map(|v| v.to_string())
+            .collect()
+    })
+}
+
+fn entry_of(p: Patch, source: Source) -> Entry {
+    Entry { character: p.tags.first().cloned().unwrap_or_default(), purpose: p.description.clone(), name: p.name, category: p.category, source }
 }
 
 pub fn user_dir() -> PathBuf {
@@ -157,10 +178,10 @@ pub fn scan_in(user: &std::path::Path) -> Vec<Entry> {
         .iter()
         .enumerate()
         .filter_map(|(i, (_, json))| {
-            let p = Patch::from_json(json).ok()?;
-            Some(Entry { name: p.name, category: p.category, source: Source::Factory(i) })
+            Some(entry_of(Patch::from_json(json).ok()?, Source::Factory(i)))
         })
         .collect();
+    out.extend(bank().iter().enumerate().filter_map(|(i, json)| Some(entry_of(Patch::from_json(json).ok()?, Source::Bank(i)))));
     let mut files: Vec<Entry> = std::fs::read_dir(user)
         .into_iter()
         .flatten()
@@ -168,7 +189,7 @@ pub fn scan_in(user: &std::path::Path) -> Vec<Entry> {
         .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("json"))
         .filter_map(|e| {
             let p = Patch::from_json(&std::fs::read_to_string(e.path()).ok()?).ok()?;
-            Some(Entry { name: p.name, category: p.category, source: Source::File(e.path()) })
+            Some(entry_of(p, Source::File(e.path())))
         })
         .collect();
     files.sort_by_key(|e| e.name.to_lowercase());
@@ -179,6 +200,7 @@ pub fn scan_in(user: &std::path::Path) -> Vec<Entry> {
 pub fn load_entry(e: &Entry) -> Result<Patch, String> {
     let text = match &e.source {
         Source::Factory(i) => FACTORY.get(*i).map(|f| f.1.to_string()).ok_or("missing preset")?,
+        Source::Bank(i) => bank().get(*i).cloned().ok_or("missing preset")?,
         Source::File(p) => std::fs::read_to_string(p).map_err(|err| format!("{}: {err}", p.display()))?,
     };
     Patch::from_json(&text)
@@ -551,6 +573,8 @@ pub struct AtlasApp {
     /// Where this instance saves presets (`saves/atlas/presets`, `saves/atlas-2/presets` for copy 2).
     user_dir: PathBuf,
     preset: usize,
+    /// The first state's parameters and the macros as the loaded preset set them (what tells the sheet it is still loaded).
+    loaded: Vec<f32>,
     patch: Patch,
     maps: Vec<ParamMap>,
     graph: Vec<GraphNode>,
@@ -577,7 +601,7 @@ impl AtlasApp {
     /// `create`.
     #[allow(clippy::too_many_arguments)]
     pub fn cartridge(name: &str, id: &str, patch: std::path::PathBuf, sensitivity: Arc<AtomicF32>, nav: Arc<AtomicF32>, modbus: Arc<ModBus>, audio_bus: Arc<AudioBus>, mixer_bus: Arc<MixerBus>) -> Self {
-        let entry = Entry { name: name.into(), category: String::new(), source: Source::File(patch) };
+        let entry = Entry { name: name.into(), category: String::new(), character: String::new(), purpose: String::new(), source: Source::File(patch) };
         Self::build(name, id, vec![entry], sensitivity, nav, modbus, audio_bus, mixer_bus)
     }
 
@@ -595,6 +619,7 @@ impl AtlasApp {
             library,
             user_dir: user_dir_for(&crate::util::instance::save_key("atlas")),
             preset: 0,
+            loaded: Vec::new(),
             patch: Patch::from_json(FACTORY[0].1).expect("factory preset parses"),
             maps: Vec::new(),
             graph: Vec::new(),
@@ -676,6 +701,12 @@ impl AtlasApp {
         }
         self.status = if dropped.is_empty() { String::new() } else { format!("no knob for macro {}", dropped.join(", ")) };
         self.patch = patch;
+        self.loaded = self.panel_values();
+    }
+
+    /// Every parameter of the first state, then the macros: the sound as the panel holds it.
+    fn panel_values(&self) -> Vec<f32> {
+        (0..self.n_params()).map(|p| self.s.states[0][p].get()).chain((0..N_MACROS).map(|m| self.s.macros[m].get())).collect()
     }
 
     fn n_params(&self) -> usize {
@@ -1272,6 +1303,13 @@ impl App for AtlasApp {
     fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
         crate::app::play_kit::setting_shapes_of(self)
     }
+    fn presets(&mut self) -> Option<&mut dyn crate::app::PresetSource> {
+        if self.kit.cfg.app_id == "atlas" {
+            Some(self)
+        } else {
+            None
+        }
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
     }
@@ -1773,3 +1811,10 @@ mod jack_tests {
         assert!(ratio > 1.4, "V/Oct +0.2 (one octave) raises the pitch: zero crossings x{ratio:.2}");
     }
 }
+
+#[cfg(test)]
+#[path = "atlas_preset_tests.rs"]
+mod preset_tests;
+
+#[path = "atlas_sheet.rs"]
+mod sheet;

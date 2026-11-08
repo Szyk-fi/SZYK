@@ -45,7 +45,10 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
     let (registry, _) = instrument_preview::isolated_registry();
     let mut bad: Vec<String> = Vec::new();
 
-    for id in IDS {
+    // PORTAMAX_PRESET_APPS=a,b,c checks other apps than the default six; PORTAMAX_PRESET_PREFIX names the pictures (default fix16).
+    let wanted: Vec<String> = std::env::var("PORTAMAX_PRESET_APPS").map(|v| v.split(',').map(|x| x.trim().to_string()).collect()).unwrap_or_else(|_| IDS.iter().map(|x| x.to_string()).collect());
+    let prefix = std::env::var("PORTAMAX_PRESET_PREFIX").unwrap_or_else(|_| "fix16".into());
+    for id in wanted.iter().map(|x| x.as_str()) {
         let Some(m) = manifests.iter().find(|m| m.id == *id) else { bad.push(format!("{id}: no such app")); continue };
         let mut apps = registry.build(std::slice::from_ref(m));
         if apps.is_empty() { bad.push(format!("{id}: not built")); continue }
@@ -102,7 +105,7 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
             frame(&pu, &mut apps);
             pu.borrow_mut().pending.push(PresetEv::Row(1));
             frame(&pu, &mut apps);
-            let file = std::path::Path::new(&out).join(format!("fix16-presets-{slug}-{w}x{h}.png"));
+            let file = std::path::Path::new(&out).join(format!("{prefix}-presets-{slug}-{w}x{h}.png"));
             let px = grab(window, w, h);
             let mut e = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&file).unwrap()), w, h);
             e.set_color(png::ColorType::Rgb); e.set_depth(png::BitDepth::Eight);
