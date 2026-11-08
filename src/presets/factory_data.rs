@@ -6,9 +6,11 @@ pub fn json(id: &str) -> Option<&'static str> {
         "vocoder" => include_str!("../../assets/presets/vocoder.json"),
         "june_60" => include_str!("../../assets/presets/june_60.json"),
         "wisp" => include_str!("../../assets/presets/wisp.json"),
+        "elements" => include_str!("../../assets/presets/elements.json"),
+        "rings" => include_str!("../../assets/presets/rings.json"),
         _ => return None,
     })
 }
 
 /// Every id that has a bank.
-pub const IDS: &[&str] = &["vocoder", "june_60", "wisp"];
+pub const IDS: &[&str] = &["vocoder", "june_60", "wisp", "elements", "rings"];
