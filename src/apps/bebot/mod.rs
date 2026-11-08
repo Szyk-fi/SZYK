@@ -620,3 +620,5 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+#[cfg(test)]
+mod sheet_tests;

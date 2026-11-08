@@ -1739,3 +1739,6 @@ mod tests {
         assert_eq!(n, 0, "the audio path made {n} allocator calls (external sources)");
     }
 }
+#[cfg(test)]
+#[path = "vocoder/sheet_tests.rs"]
+mod sheet_tests;

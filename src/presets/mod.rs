@@ -204,4 +204,6 @@ impl Session {
 }
 
 #[cfg(test)]
+pub mod export;
+#[cfg(test)]
 mod tests;

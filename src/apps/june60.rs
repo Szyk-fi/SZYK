@@ -1439,3 +1439,6 @@ mod jack_tests {
         assert!(after < held * 0.1, "the gate falling releases it: {held} -> {after}");
     }
 }
+#[cfg(test)]
+#[path = "june60/sheet_tests.rs"]
+mod sheet_tests;
