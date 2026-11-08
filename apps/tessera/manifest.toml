@@ -6,8 +6,6 @@ icon = "mi_icons/tessera.svg"
 audio_outputs = ["Tessera"]
 notes_in = true
 
-[port_kinds]
-"Tessera: Trig" = "trig"
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Tessera Level",
@@ -20,3 +18,6 @@ mod_inputs = [
     "Tessera: V/Oct",
     "Tessera: Trig",
 ]
+
+[port_kinds]
+"Tessera: Trig" = "trig"
