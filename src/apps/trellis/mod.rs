@@ -1131,3 +1131,5 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod preset_tests;
