@@ -1,0 +1,3773 @@
+{
+ "app": "pedalboard",
+ "categories": [
+  "Clean Tone",
+  "Crunch",
+  "Lead & Fuzz",
+  "Motion",
+  "Delay",
+  "Space",
+  "Ambient",
+  "Lo-Fi",
+  "Pitch",
+  "Filter",
+  "Experimental",
+  "Utility"
+ ],
+ "presets": [
+  {
+   "name": "Glass Leveler",
+   "category": "Clean Tone",
+   "character": "bright",
+   "purpose": "An even, glossy clean for chord work: gentle opto levelling and a touch of chorus.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "opto_level",
+     "on": true,
+     "set": {
+      "PEAK REDUCTION": 0.4,
+      "GAIN": 0.55
+     }
+    },
+    {
+     "pedal": "chorale",
+     "on": true,
+     "set": {
+      "RATE": 0.25,
+      "DEPTH": 0.3,
+      "OUTPUT": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Bell Spring",
+   "category": "Clean Tone",
+   "character": "bright",
+   "purpose": "Squashed, ringing clean with a short spring: the classic surf-adjacent rhythm sound.",
+   "bpm": 120,
+   "chain": [
+    {
+     "pedal": "squeeze_comp",
+     "on": true,
+     "set": {
+      "OUTPUT": 0.3,
+      "SENSITIVITY": 0.45,
+      "ATTACK": 0
+     }
+    },
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "DWELL": 0.6,
+      "MIX": 0.4,
+      "DECAY": 0.45,
+      "TANK": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Studio Sparkle",
+   "category": "Clean Tone",
+   "character": "bright",
+   "purpose": "Lifts a DI guitar with treble-lifted compression and a small room.",
+   "bpm": 96,
+   "chain": [
+    {
+     "pedal": "squeeze_comp",
+     "on": true,
+     "set": {
+      "OUTPUT": 0.4,
+      "SENSITIVITY": 0.3,
+      "TREBLE LIFT": 1,
+      "ATTACK": 0
+     }
+    },
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.25,
+      "MIX": 0.15,
+      "ROOM": 1
+     }
+    }
+   ],
+   "output": 0.6
+  },
+  {
+   "name": "Warm Opto Ballad",
+   "category": "Clean Tone",
+   "character": "warm",
+   "purpose": "A soft, tube-coloured opto clean with slow vibrato for ballads.",
+   "bpm": 72,
+   "chain": [
+    {
+     "pedal": "opto_level",
+     "on": true,
+     "set": {
+      "PEAK REDUCTION": 0.55,
+      "GAIN": 0.5,
+      "MODE": 0,
+      "TUBE COLOUR": 1
+     }
+    },
+    {
+     "pedal": "swirl_vibe",
+     "on": true,
+     "set": {
+      "SPEED": 0.3,
+      "INTENSITY": 0.4,
+      "MODE": 1
+     }
+    },
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.4,
+      "MIX": 0.2,
+      "ROOM": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Dry Pocket",
+   "category": "Clean Tone",
+   "character": "tight",
+   "purpose": "Tight, dry compression for funk and fingerstyle where the notes should not bloom.",
+   "bpm": 108,
+   "chain": [
+    {
+     "pedal": "squeeze_comp",
+     "on": true,
+     "set": {
+      "OUTPUT": 0.25,
+      "SENSITIVITY": 0.7,
+      "ATTACK": 0,
+      "BLEND": 0.8
+     }
+    },
+    {
+     "pedal": "gilded_boost",
+     "on": true,
+     "set": {
+      "GAIN": 0.2,
+      "TREBLE": 0.55
+     }
+    }
+   ]
+  },
+  {
+   "name": "Chorus Shimmer",
+   "category": "Clean Tone",
+   "character": "wide",
+   "purpose": "Two-tap chorus on a clean tone for open, wide arpeggios.",
+   "bpm": 90,
+   "chain": [
+    {
+     "pedal": "chorale",
+     "on": true,
+     "set": {
+      "RATE": 0.35,
+      "DEPTH": 0.5,
+      "DUAL TAP": 1,
+      "TONE": 0.6
+     }
+    },
+    {
+     "pedal": "clean_delay",
+     "on": true,
+     "set": {
+      "E.LEVEL": 0.2,
+      "F.BACK": 0.25,
+      "TIME": 0.35,
+      "RANGE": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Slap Room",
+   "category": "Clean Tone",
+   "character": "roomy",
+   "purpose": "A single slapback and a small room: a clean tone that still sounds like it is in a space.",
+   "bpm": 110,
+   "chain": [
+    {
+     "pedal": "clean_delay",
+     "on": true,
+     "set": {
+      "E.LEVEL": 0.45,
+      "F.BACK": 0.1,
+      "TIME": 0.22,
+      "RANGE": 1,
+      "TONE": 0.6
+     }
+    },
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.2,
+      "SIZE": 0.3,
+      "MIX": 0.18,
+      "ROOM": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Ice Pick Boost",
+   "category": "Clean Tone",
+   "character": "bright",
+   "purpose": "A high-gain clean boost that sharpens single-note lines without distorting.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "gilded_boost",
+     "on": true,
+     "set": {
+      "GAIN": 0.5,
+      "TREBLE": 0.75,
+      "BASS": 0.3
+     }
+    },
+    {
+     "pedal": "opto_level",
+     "on": true,
+     "set": {
+      "PEAK REDUCTION": 0.25,
+      "GAIN": 0.5,
+      "MODE": 1
+     }
+    }
+   ],
+   "output": 0.66
+  },
+  {
+   "name": "Fat Neck Pickup",
+   "category": "Clean Tone",
+   "character": "dark",
+   "purpose": "Rolls the top off and compresses: a jazzy neck-pickup tone from any guitar.",
+   "bpm": 84,
+   "chain": [
+    {
+     "pedal": "gilded_boost",
+     "on": true,
+     "set": {
+      "GAIN": 0.3,
+      "TREBLE": 0.15,
+      "BASS": 0.7
+     }
+    },
+    {
+     "pedal": "opto_level",
+     "on": true,
+     "set": {
+      "PEAK REDUCTION": 0.5,
+      "GAIN": 0.55,
+      "HF EMPHASIS": 0
+     }
+    },
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "MIX": 0.18,
+      "TONE": 0.3,
+      "DECAY": 0.3,
+      "TANK": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Vibe Clean",
+   "category": "Clean Tone",
+   "character": "moving",
+   "purpose": "A clean tone with a pulsing chorus-vibe for slow rhythm parts.",
+   "bpm": 80,
+   "chain": [
+    {
+     "pedal": "swirl_vibe",
+     "on": true,
+     "set": {
+      "SPEED": 0.35,
+      "INTENSITY": 0.6,
+      "MODE": 0,
+      "BULB LAG": 0.7
+     }
+    },
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "DWELL": 0.4,
+      "MIX": 0.25,
+      "DECAY": 0.4
+     }
+    }
+   ]
+  },
+  {
+   "name": "Amp-In-A-Box Clean",
+   "category": "Clean Tone",
+   "character": "round",
+   "purpose": "Gentle edge-of-breakup drive and spring: a plugged-straight-in amp feel.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "amber_drive",
+     "on": true,
+     "set": {
+      "DRIVE": 0.2,
+      "TONE": 0.5,
+      "LEVEL": 0.55,
+      "VOICING": 0
+     }
+    },
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "MIX": 0.3,
+      "DECAY": 0.4
+     }
+    }
+   ]
+  },
+  {
+   "name": "Rotary Clean",
+   "category": "Clean Tone",
+   "character": "swirling",
+   "purpose": "Slow rotary speaker on a clean tone for organ-ish chord pads.",
+   "bpm": 66,
+   "chain": [
+    {
+     "pedal": "opto_level",
+     "on": true,
+     "set": {
+      "PEAK REDUCTION": 0.35,
+      "GAIN": 0.5
+     }
+    },
+    {
+     "pedal": "whirl_rotary",
+     "on": true,
+     "set": {
+      "SPEED": 1,
+      "ACCEL": 0.5,
+      "DRIVE": 0.2,
+      "BALANCE": 0.5,
+      "DISTANCE": 0.5,
+      "MIX": 0.9
+     }
+    }
+   ]
+  },
+  {
+   "name": "Blues Break-Up",
+   "category": "Crunch",
+   "character": "warm",
+   "purpose": "Boost into a mild drive plus tape slap: the staple blues-rock crunch.",
+   "bpm": 96,
+   "chain": [
+    {
+     "pedal": "gilded_boost",
+     "on": true,
+     "set": {
+      "GAIN": 0.3
+     }
+    },
+    {
+     "pedal": "amber_drive",
+     "on": true,
+     "set": {
+      "DRIVE": 0.45,
+      "TONE": 0.55
+     }
+    },
+    {
+     "pedal": "tape_echo",
+     "on": true,
+     "set": {
+      "TIME": 0.3,
+      "REPEATS": 0.2,
+      "ECHO": 0.25
+     }
+    }
+   ]
+  },
+  {
+   "name": "Brit Stack",
+   "category": "Crunch",
+   "character": "mid-forward",
+   "purpose": "Mid-hump asymmetric drive for classic-rock riffs.",
+   "bpm": 112,
+   "chain": [
+    {
+     "pedal": "amber_drive",
+     "on": true,
+     "set": {
+      "DRIVE": 0.62,
+      "TONE": 0.55,
+      "LEVEL": 0.5,
+      "VOICING": 1,
+      "MID HUMP": 0.6
+     }
+    },
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.25,
+      "MIX": 0.12,
+      "ROOM": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Tight Screamer",
+   "category": "Crunch",
+   "character": "mid-forward",
+   "purpose": "Low-gain drive with bass cut, to tighten a loud amp.",
+   "bpm": 120,
+   "chain": [
+    {
+     "pedal": "amber_drive",
+     "on": true,
+     "set": {
+      "DRIVE": 0.3,
+      "TONE": 0.6,
+      "LEVEL": 0.65,
+      "VOICING": 0,
+      "BASS CUT": 1,
+      "MID HUMP": 0.5
+     }
+    }
+   ],
+   "output": 0.67
+  },
+  {
+   "name": "Rodent Rhythm",
+   "category": "Crunch",
+   "character": "tight",
+   "purpose": "A filtered op-amp distortion for palm-muted rhythm guitar.",
+   "bpm": 128,
+   "chain": [
+    {
+     "pedal": "rodent_dist",
+     "on": true,
+     "set": {
+      "DISTORTION": 0.55,
+      "FILTER": 0.4,
+      "VOLUME": 0.5,
+      "CLIPPING": 0
+     }
+    },
+    {
+     "pedal": "squeeze_comp",
+     "on": true,
+     "set": {
+      "SENSITIVITY": 0.4,
+      "ATTACK": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "LED Roar",
+   "category": "Crunch",
+   "character": "open",
+   "purpose": "LED clipping for a more open, dynamic distortion that cleans up with the volume knob.",
+   "bpm": 104,
+   "chain": [
+    {
+     "pedal": "rodent_dist",
+     "on": true,
+     "set": {
+      "DISTORTION": 0.6,
+      "FILTER": 0.3,
+      "VOLUME": 0.5,
+      "CLIPPING": 1,
+      "OP-AMP": 1
+     }
+    },
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "MIX": 0.2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Orange Boost Stage",
+   "category": "Crunch",
+   "character": "thick",
+   "purpose": "Two gain stages with diode clipping: a thick rock lead-rhythm in one box.",
+   "bpm": 116,
+   "chain": [
+    {
+     "pedal": "orange_dist",
+     "on": true,
+     "set": {
+      "DIST": 0.55,
+      "TONE": 0.5,
+      "LEVEL": 0.5,
+      "CLIPPING": 1,
+      "BOOST STAGE": 1
+     }
+    },
+    {
+     "pedal": "clean_delay",
+     "on": true,
+     "set": {
+      "E.LEVEL": 0.2,
+      "F.BACK": 0.2,
+      "TIME": 0.4
+     }
+    }
+   ],
+   "output": 0.65
+  },
+  {
+   "name": "Slim Dirt Plate",
+   "category": "Crunch",
+   "character": "dry",
+   "purpose": "A mild 1N4148 dirt pedal with no effects: the bare, dry crunch for a recording.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "orange_dist",
+     "on": true,
+     "set": {
+      "DIST": 0.35,
+      "TONE": 0.45,
+      "LEVEL": 0.55,
+      "CLIPPING": 0,
+      "BOOST STAGE": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Chime And Grit",
+   "category": "Crunch",
+   "character": "bright",
+   "purpose": "Slight overdrive under a chorus: edge-of-breakup shimmer with some bite.",
+   "bpm": 124,
+   "chain": [
+    {
+     "pedal": "amber_drive",
+     "on": true,
+     "set": {
+      "DRIVE": 0.3,
+      "TONE": 0.7,
+      "LEVEL": 0.5,
+      "BRIGHT": 1
+     }
+    },
+    {
+     "pedal": "clean_delay",
+     "on": true,
+     "set": {
+      "E.LEVEL": 0.4,
+      "F.BACK": 0.35,
+      "TIME": 0.5,
+      "RANGE": 1,
+      "TONE": 0.55
+     }
+    },
+    {
+     "pedal": "chorale",
+     "on": true,
+     "set": {
+      "RATE": 0.3,
+      "DEPTH": 0.25
+     }
+    }
+   ]
+  },
+  {
+   "name": "Garage Wobble",
+   "category": "Crunch",
+   "character": "gritty",
+   "purpose": "Dirt with a rough tremolo for garage-rock rhythm.",
+   "bpm": 132,
+   "chain": [
+    {
+     "pedal": "rodent_dist",
+     "on": true,
+     "set": {
+      "DISTORTION": 0.5,
+      "FILTER": 0.5,
+      "VOLUME": 0.5
+     }
+    },
+    {
+     "pedal": "pulse_trem",
+     "on": true,
+     "set": {
+      "RATE": 0.55,
+      "DEPTH": 0.55,
+      "TYPE": 1,
+      "WAVE": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Slow Burn Country",
+   "category": "Crunch",
+   "character": "twangy",
+   "purpose": "Compressed, slightly dirty tone with spring for twangy country picking.",
+   "bpm": 108,
+   "chain": [
+    {
+     "pedal": "squeeze_comp",
+     "on": true,
+     "set": {
+      "SENSITIVITY": 0.65,
+      "OUTPUT": 0.25,
+      "ATTACK": 1
+     }
+    },
+    {
+     "pedal": "amber_drive",
+     "on": true,
+     "set": {
+      "DRIVE": 0.28,
+      "TONE": 0.65,
+      "LEVEL": 0.5,
+      "VOICING": 2
+     }
+    },
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "MIX": 0.3,
+      "DECAY": 0.35
+     }
+    }
+   ]
+  },
+  {
+   "name": "Wah Crunch",
+   "category": "Crunch",
+   "character": "vocal",
+   "purpose": "Crunch into a heel-toe wah: a ready-to-solo funk-rock tone.",
+   "bpm": 118,
+   "chain": [
+    {
+     "pedal": "amber_drive",
+     "on": true,
+     "set": {
+      "DRIVE": 0.4,
+      "TONE": 0.5
+     }
+    },
+    {
+     "pedal": "cry_wah",
+     "on": true,
+     "set": {
+      "POSITION": 0.55,
+      "RESONANCE": 0.6,
+      "VOLUME": 0.5,
+      "VOICE": 0,
+      "SOURCE": 0
+     }
+    }
+   ],
+   "output": 0.58
+  },
+  {
+   "name": "Stacked Boosts",
+   "category": "Crunch",
+   "character": "saturated",
+   "purpose": "A boost slamming a distortion: far more gain than either pedal alone.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "gilded_boost",
+     "on": true,
+     "set": {
+      "GAIN": 0.7,
+      "TREBLE": 0.5,
+      "SI DIODES": 1
+     }
+    },
+    {
+     "pedal": "rodent_dist",
+     "on": true,
+     "set": {
+      "DISTORTION": 0.45,
+      "FILTER": 0.4,
+      "VOLUME": 0.45,
+      "CLIPPING": 0
+     }
+    },
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.3,
+      "MIX": 0.15
+     }
+    }
+   ]
+  },
+  {
+   "name": "Singing Sustain",
+   "category": "Lead & Fuzz",
+   "character": "smooth",
+   "purpose": "Fuzz with long sustain, a plate and a delay for a violin-like lead.",
+   "bpm": 76,
+   "chain": [
+    {
+     "pedal": "round_fuzz",
+     "on": true,
+     "set": {
+      "FUZZ": 0.65,
+      "LEVEL": 0.45,
+      "TRANSISTORS": 1
+     }
+    },
+    {
+     "pedal": "tape_echo",
+     "on": true,
+     "set": {
+      "TIME": 0.4,
+      "REPEATS": 0.35,
+      "ECHO": 0.35
+     }
+    },
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.45,
+      "MIX": 0.25,
+      "ROOM": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Germanium Purr",
+   "category": "Lead & Fuzz",
+   "character": "warm",
+   "purpose": "A germanium fuzz that cleans up as you roll the guitar volume down.",
+   "bpm": 90,
+   "chain": [
+    {
+     "pedal": "round_fuzz",
+     "on": true,
+     "set": {
+      "FUZZ": 0.55,
+      "LEVEL": 0.5,
+      "TRANSISTORS": 0,
+      "BIAS": 0.4,
+      "TEMP": 0.5
+     }
+    }
+   ],
+   "output": 0.66
+  },
+  {
+   "name": "Big Wall Sludge",
+   "category": "Lead & Fuzz",
+   "character": "massive",
+   "purpose": "Huge, scooped sustain: a wall of fuzz for sludge and shoegaze riffs.",
+   "bpm": 80,
+   "chain": [
+    {
+     "pedal": "mud_fuzz",
+     "on": true,
+     "set": {
+      "SUSTAIN": 0.75,
+      "TONE": 0.5,
+      "VOLUME": 0.45,
+      "VOICING": 0,
+      "SCOOP": 0.7
+     }
+    }
+   ]
+  },
+  {
+   "name": "RAMS Sustain",
+   "category": "Lead & Fuzz",
+   "character": "creamy",
+   "purpose": "A creamy, rounder fuzz voicing for single-note leads.",
+   "bpm": 84,
+   "chain": [
+    {
+     "pedal": "mud_fuzz",
+     "on": true,
+     "set": {
+      "SUSTAIN": 0.65,
+      "TONE": 0.6,
+      "VOLUME": 0.45,
+      "VOICING": 1,
+      "SCOOP": 0.35
+     }
+    },
+    {
+     "pedal": "clean_delay",
+     "on": true,
+     "set": {
+      "E.LEVEL": 0.25,
+      "F.BACK": 0.3,
+      "TIME": 0.5,
+      "RANGE": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Modern Fuzz Gate",
+   "category": "Lead & Fuzz",
+   "character": "tight",
+   "purpose": "A modern fuzz with the gate on so chugging riffs stop dead between notes.",
+   "bpm": 140,
+   "chain": [
+    {
+     "pedal": "mud_fuzz",
+     "on": true,
+     "set": {
+      "SUSTAIN": 0.7,
+      "TONE": 0.45,
+      "VOLUME": 0.45,
+      "VOICING": 2,
+      "GATE": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Wall Of Mids",
+   "category": "Lead & Fuzz",
+   "character": "thick",
+   "purpose": "Fuzz with mid push: it sits on top of a dense band mix.",
+   "bpm": 96,
+   "chain": [
+    {
+     "pedal": "wall_fuzz",
+     "on": true,
+     "set": {
+      "SUSTAIN": 0.7,
+      "TONE": 0.45,
+      "VOLUME": 0.45,
+      "MIDS": 0.75,
+      "GATE ON": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Gated Spit",
+   "category": "Lead & Fuzz",
+   "character": "choppy",
+   "purpose": "A hard-gated fuzz that sputters out each note: stoner and punk stabs.",
+   "bpm": 150,
+   "chain": [
+    {
+     "pedal": "wall_fuzz",
+     "on": true,
+     "set": {
+      "SUSTAIN": 0.8,
+      "TONE": 0.4,
+      "VOLUME": 0.45,
+      "MIDS": 0.4,
+      "GATE": 0.5,
+      "GATE ON": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Starved Fuzz",
+   "category": "Lead & Fuzz",
+   "character": "glitchy",
+   "purpose": "A fuzz on a dying battery: it sputters and gates for glitchy lead lines.",
+   "bpm": 110,
+   "chain": [
+    {
+     "pedal": "void_fuzz",
+     "on": true,
+     "set": {
+      "VOLUME": 0.7,
+      "FUZZ": 0.8,
+      "TONE": 0.55,
+      "CHARACTER": 0,
+      "STARVE": 1,
+      "SPUTTER": 0.6
+     }
+    }
+   ]
+  },
+  {
+   "name": "Void Gate",
+   "category": "Lead & Fuzz",
+   "character": "dark",
+   "purpose": "Gated fuzz with a hard cut: crisp, dark staccato leads.",
+   "bpm": 128,
+   "chain": [
+    {
+     "pedal": "void_fuzz",
+     "on": true,
+     "set": {
+      "VOLUME": 0.45,
+      "FUZZ": 0.7,
+      "TONE": 0.35,
+      "CHARACTER": 2,
+      "GATE": 0.6
+     }
+    }
+   ]
+  },
+  {
+   "name": "Sub Fuzz Bass",
+   "category": "Lead & Fuzz",
+   "character": "heavy",
+   "purpose": "Octave-down under a fuzz: bass-guitar weight from a guitar.",
+   "bpm": 90,
+   "chain": [
+    {
+     "pedal": "sub_octaver",
+     "on": true,
+     "set": {
+      "DRY": 0.4,
+      "OCT -1": 0.8,
+      "OCT -2": 0.3,
+      "TONE": 0.35
+     }
+    },
+    {
+     "pedal": "mud_fuzz",
+     "on": true,
+     "set": {
+      "SUSTAIN": 0.5,
+      "TONE": 0.4,
+      "VOLUME": 0.45,
+      "VOICING": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Lead Delay Drive",
+   "category": "Lead & Fuzz",
+   "character": "classic",
+   "purpose": "Overdrive into a multi-head tape delay: the standard rock solo chain.",
+   "bpm": 120,
+   "chain": [
+    {
+     "pedal": "orange_dist",
+     "on": true,
+     "set": {
+      "DIST": 0.6,
+      "TONE": 0.55,
+      "LEVEL": 0.5,
+      "CLIPPING": 2
+     }
+    },
+    {
+     "pedal": "tape_echo",
+     "on": true,
+     "set": {
+      "TIME": 0.42,
+      "REPEATS": 0.38,
+      "ECHO": 0.35,
+      "HEADS": 5
+     }
+    },
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "MIX": 0.18
+     }
+    }
+   ]
+  },
+  {
+   "name": "Octave Lead",
+   "category": "Lead & Fuzz",
+   "character": "synthetic",
+   "purpose": "A fuzz run through an octave-up bender for a screaming, synth-like lead.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "round_fuzz",
+     "on": true,
+     "set": {
+      "FUZZ": 0.6,
+      "LEVEL": 0.45
+     }
+    },
+    {
+     "pedal": "pitch_bender",
+     "on": true,
+     "set": {
+      "POSITION": 0,
+      "MIX": 0.5,
+      "SHIFT": 0,
+      "DRY": 1
+     }
+    },
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.35,
+      "MIX": 0.2
+     }
+    }
+   ],
+   "output": 0.67
+  },
+  {
+   "name": "Slow Tremolo",
+   "category": "Motion",
+   "character": "pulsing",
+   "purpose": "A smooth optical tremolo for slow chordal surf and soul.",
+   "bpm": 70,
+   "chain": [
+    {
+     "pedal": "pulse_trem",
+     "on": true,
+     "set": {
+      "RATE": 0.3,
+      "DEPTH": 0.6,
+      "TYPE": 0,
+      "WAVE": 0
+     }
+    },
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "MIX": 0.28,
+      "DECAY": 0.4
+     }
+    }
+   ]
+  },
+  {
+   "name": "Harmonic Trem",
+   "category": "Motion",
+   "character": "vintage",
+   "purpose": "A harmonic tremolo that swells the highs and lows against each other.",
+   "bpm": 76,
+   "chain": [
+    {
+     "pedal": "pulse_trem",
+     "on": true,
+     "set": {
+      "RATE": 0.4,
+      "DEPTH": 0.7,
+      "TYPE": 2,
+      "WAVE": 1
+     }
+    },
+    {
+     "pedal": "clean_delay",
+     "on": true,
+     "set": {
+      "E.LEVEL": 0.2,
+      "F.BACK": 0.2,
+      "TIME": 0.4,
+      "RANGE": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Chop Gate",
+   "category": "Motion",
+   "character": "choppy",
+   "purpose": "Square-wave tremolo locked to the tempo for a hard on/off stutter.",
+   "bpm": 120,
+   "chain": [
+    {
+     "pedal": "pulse_trem",
+     "on": true,
+     "set": {
+      "RATE": 0.7,
+      "DEPTH": 0.95,
+      "TYPE": 1,
+      "WAVE": 2,
+      "TAP DIV": 1,
+      "LAG": 0.2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Script Phaser",
+   "category": "Motion",
+   "character": "swirling",
+   "purpose": "A warm four-stage phaser: slow, vintage swirl behind a clean tone.",
+   "bpm": 80,
+   "chain": [
+    {
+     "pedal": "phase_four",
+     "on": true,
+     "set": {
+      "SPEED": 0.3,
+      "INTENSITY": 0,
+      "DEPTH": 1,
+      "CENTRE": 0.65,
+      "FEEDBACK": 0.3
+     }
+    }
+   ]
+  },
+  {
+   "name": "Block Phaser Hard",
+   "category": "Motion",
+   "character": "intense",
+   "purpose": "An eight-stage phaser with feedback for jet-like, resonant sweeps.",
+   "bpm": 96,
+   "chain": [
+    {
+     "pedal": "phase_four",
+     "on": true,
+     "set": {
+      "SPEED": 0.45,
+      "INTENSITY": 1,
+      "STAGES": 3,
+      "FEEDBACK": 0.6,
+      "CENTRE": 0.6
+     }
+    }
+   ]
+  },
+  {
+   "name": "Jet Sweep",
+   "category": "Motion",
+   "character": "jet",
+   "purpose": "A deep flanger with high regeneration: the aeroplane sound on a held chord.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "jet_flanger",
+     "on": true,
+     "set": {
+      "RATE": 0.2,
+      "WIDTH": 0.7,
+      "MANUAL": 0.5,
+      "REGEN": 0.7
+     }
+    }
+   ]
+  },
+  {
+   "name": "Negative Flange",
+   "category": "Motion",
+   "character": "hollow",
+   "purpose": "Negative-polarity flanging: a hollow, metallic comb with some bite.",
+   "bpm": 108,
+   "chain": [
+    {
+     "pedal": "jet_flanger",
+     "on": true,
+     "set": {
+      "RATE": 0.35,
+      "WIDTH": 0.55,
+      "MANUAL": 0.4,
+      "REGEN": 0.6,
+      "REGEN POLARITY": 1,
+      "FILTER MATRIX": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Slow Rotary",
+   "category": "Motion",
+   "character": "organ",
+   "purpose": "A rotary speaker at its slow setting with a touch of drive.",
+   "bpm": 66,
+   "chain": [
+    {
+     "pedal": "whirl_rotary",
+     "on": true,
+     "set": {
+      "SPEED": 1,
+      "ACCEL": 0.4,
+      "DRIVE": 0.35,
+      "BALANCE": 0.5,
+      "DISTANCE": 0.6,
+      "MIX": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Fast Rotary",
+   "category": "Motion",
+   "character": "organ",
+   "purpose": "The rotary spun up to fast: shimmering leslie for a fuller, busier chord.",
+   "bpm": 120,
+   "chain": [
+    {
+     "pedal": "whirl_rotary",
+     "on": true,
+     "set": {
+      "SPEED": 2,
+      "ACCEL": 0.3,
+      "DRIVE": 0.2,
+      "BALANCE": 0.45,
+      "DISTANCE": 0.4,
+      "CROSSOVER": 0.6
+     }
+    }
+   ]
+  },
+  {
+   "name": "Vibrato Wobble",
+   "category": "Motion",
+   "character": "seasick",
+   "purpose": "Pure vibrato with deep depth: a woozy, pitch-bent sound.",
+   "bpm": 72,
+   "chain": [
+    {
+     "pedal": "chorale",
+     "on": true,
+     "set": {
+      "RATE": 0.45,
+      "DEPTH": 0.7,
+      "OUTPUT": 1,
+      "DELAY": 0.6,
+      "AGE": 0.3
+     }
+    }
+   ]
+  },
+  {
+   "name": "Chorus Ensemble",
+   "category": "Motion",
+   "character": "lush",
+   "purpose": "A wide, slow ensemble chorus with a dual tap for pads and clean chords.",
+   "bpm": 84,
+   "chain": [
+    {
+     "pedal": "chorale",
+     "on": true,
+     "set": {
+      "RATE": 0.2,
+      "DEPTH": 0.6,
+      "DUAL TAP": 1,
+      "AGE": 0.1,
+      "TONE": 0.55
+     }
+    },
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.35,
+      "MIX": 0.2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Ring Bells",
+   "category": "Motion",
+   "character": "clangy",
+   "purpose": "A ring modulator at a high setting: metallic, bell-like clangs.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "ring_core",
+     "on": true,
+     "set": {
+      "FREQ": 0.7,
+      "MIX": 0.5,
+      "DRIVE": 0.2,
+      "LFO RATE": 0.3,
+      "LFO AMT": 0,
+      "WAVE": 0,
+      "RANGE": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Ring Warp",
+   "category": "Motion",
+   "character": "alien",
+   "purpose": "A low ring mod with LFO wobble: robotic, unstable pitch.",
+   "bpm": 90,
+   "chain": [
+    {
+     "pedal": "ring_core",
+     "on": true,
+     "set": {
+      "FREQ": 0.35,
+      "MIX": 0.6,
+      "DRIVE": 0.3,
+      "LFO RATE": 0.4,
+      "LFO AMT": 0.5,
+      "WAVE": 1,
+      "RANGE": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Pitchy Chorus",
+   "category": "Motion",
+   "character": "dreamy",
+   "purpose": "A vibe in vibrato mode with drive: wobbly, bent-tape chorus.",
+   "bpm": 76,
+   "chain": [
+    {
+     "pedal": "swirl_vibe",
+     "on": true,
+     "set": {
+      "SPEED": 0.5,
+      "INTENSITY": 0.7,
+      "MODE": 1,
+      "VOLUME": 0.5,
+      "DRIVE": 0.35
+     }
+    }
+   ]
+  },
+  {
+   "name": "Tape Slap",
+   "category": "Delay",
+   "character": "vintage",
+   "purpose": "A single short tape repeat: the 50s rockabilly slapback.",
+   "bpm": 120,
+   "chain": [
+    {
+     "pedal": "tape_echo",
+     "on": true,
+     "set": {
+      "TIME": 0.1,
+      "REPEATS": 0.08,
+      "ECHO": 0.45,
+      "HEADS": 1,
+      "WOW": 0.15,
+      "FLUTTER": 0.15
+     }
+    }
+   ]
+  },
+  {
+   "name": "Dotted Eighth",
+   "category": "Delay",
+   "character": "rhythmic",
+   "purpose": "A tempo-synced dotted-eighth echo that fills the gaps in a riff.",
+   "bpm": 112,
+   "chain": [
+    {
+     "pedal": "clean_delay",
+     "on": true,
+     "set": {
+      "E.LEVEL": 0.4,
+      "F.BACK": 0.4,
+      "TIME": 0.5,
+      "SYNC": 2,
+      "RANGE": 2,
+      "TONE": 0.6
+     }
+    }
+   ]
+  },
+  {
+   "name": "Pingpong Cascade",
+   "category": "Delay",
+   "character": "wide",
+   "purpose": "A bouncing stereo delay for wide, ambient picking.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "clean_delay",
+     "on": true,
+     "set": {
+      "E.LEVEL": 0.45,
+      "F.BACK": 0.5,
+      "TIME": 0.45,
+      "PING-PONG": 1,
+      "RANGE": 2,
+      "TONE": 0.55
+     }
+    }
+   ]
+  },
+  {
+   "name": "Multi-Head Echo",
+   "category": "Delay",
+   "character": "complex",
+   "purpose": "All three tape heads: a rhythmic cluster of repeats.",
+   "bpm": 96,
+   "chain": [
+    {
+     "pedal": "tape_echo",
+     "on": true,
+     "set": {
+      "TIME": 0.5,
+      "REPEATS": 0.45,
+      "ECHO": 0.5,
+      "HEADS": 6,
+      "SATURATE": 0.4
+     }
+    }
+   ]
+  },
+  {
+   "name": "Worn Tape Dub",
+   "category": "Delay",
+   "character": "dark",
+   "purpose": "Dark, saturated tape delay with heavy wow, for dub chords.",
+   "bpm": 70,
+   "chain": [
+    {
+     "pedal": "tape_echo",
+     "on": true,
+     "set": {
+      "TIME": 0.6,
+      "REPEATS": 0.6,
+      "ECHO": 0.55,
+      "BASS": 0.4,
+      "TREBLE": 0.2,
+      "WOW": 0.5,
+      "FLUTTER": 0.4,
+      "SATURATE": 0.6,
+      "DROPOUT": 0.4
+     }
+    }
+   ]
+  },
+  {
+   "name": "Bucket Brigade",
+   "category": "Delay",
+   "character": "analog",
+   "purpose": "A dark, gritty analog delay with a bit of modulation on the repeats.",
+   "bpm": 90,
+   "chain": [
+    {
+     "pedal": "bucket_echo",
+     "on": true,
+     "set": {
+      "BLEND": 0.45,
+      "FEEDBACK": 0.5,
+      "DELAY": 0.5,
+      "RATE": 0.3,
+      "DEPTH": 0.35,
+      "AGE": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "name": "Bucket Chorus",
+   "category": "Delay",
+   "character": "swishy",
+   "purpose": "The bucket delay in chorus mode: a swishy, short doubling.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "bucket_echo",
+     "on": true,
+     "set": {
+      "BLEND": 0.5,
+      "FEEDBACK": 0.2,
+      "DELAY": 0.1,
+      "RATE": 0.3,
+      "DEPTH": 0.5,
+      "MODE": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Reverse Swell",
+   "category": "Delay",
+   "character": "backwards",
+   "purpose": "Backwards echoes that swell into each note: reversed-solo effects.",
+   "bpm": 80,
+   "chain": [
+    {
+     "pedal": "reverse_echo",
+     "on": true,
+     "set": {
+      "TIME": 0.55,
+      "FEEDBACK": 0.35,
+      "MIX": 0.55,
+      "TONE": 0.6,
+      "MODE": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Reverse And Forward",
+   "category": "Delay",
+   "character": "ghostly",
+   "purpose": "Both reversed and forward repeats at once: ghostly, doubled echoes.",
+   "bpm": 84,
+   "chain": [
+    {
+     "pedal": "reverse_echo",
+     "on": true,
+     "set": {
+      "TIME": 0.5,
+      "FEEDBACK": 0.45,
+      "MIX": 0.5,
+      "TONE": 0.5,
+      "MODE": 2,
+      "SMEAR": 0.4
+     }
+    }
+   ]
+  },
+  {
+   "name": "Harmonised Echo",
+   "category": "Delay",
+   "character": "bright",
+   "purpose": "Repeats that climb by an interval: a stepped-up, shimmering delay.",
+   "bpm": 90,
+   "chain": [
+    {
+     "pedal": "interval_echo",
+     "on": true,
+     "set": {
+      "INT 1": 0.75,
+      "INT 2": 0.5,
+      "MIX": 0.7,
+      "LPF": 0.6,
+      "REGEN": 0.6,
+      "TIME": 0.3,
+      "GLIDE": 0.1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Random Echoes",
+   "category": "Delay",
+   "character": "glitchy",
+   "purpose": "Random-pitched, glitched repeats: unstable machine echoes.",
+   "bpm": 110,
+   "chain": [
+    {
+     "pedal": "interval_echo",
+     "on": true,
+     "set": {
+      "INT 1": 0.6,
+      "INT 2": 0.4,
+      "MIX": 0.55,
+      "REGEN": 0.6,
+      "TIME": 0.35,
+      "SMOOTH": 2,
+      "STEP": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Scan Collector",
+   "category": "Delay",
+   "character": "tape-loop",
+   "purpose": "A memory echo that scans over its own loop: textural, evolving repeats.",
+   "bpm": 76,
+   "chain": [
+    {
+     "pedal": "echo_collector",
+     "on": true,
+     "set": {
+      "TIME": 0.5,
+      "REPEATS": 0.55,
+      "MIX": 0.75,
+      "SCAN": 0.5,
+      "SPREAD": 0.5,
+      "FILTER": 0.4,
+      "MEMORY": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Overdub Memory",
+   "category": "Delay",
+   "character": "layered",
+   "purpose": "Overdub memory: repeats build up as a layered loop.",
+   "bpm": 80,
+   "chain": [
+    {
+     "pedal": "echo_collector",
+     "on": true,
+     "set": {
+      "TIME": 0.55,
+      "REPEATS": 0.65,
+      "MIX": 0.5,
+      "FILTER": 0.5,
+      "MEMORY": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Long Slap Echo",
+   "category": "Delay",
+   "character": "long",
+   "purpose": "A single long, clean repeat for sparse, ambient single notes.",
+   "bpm": 60,
+   "chain": [
+    {
+     "pedal": "clean_delay",
+     "on": true,
+     "set": {
+      "E.LEVEL": 0.6,
+      "F.BACK": 0,
+      "TIME": 0.95,
+      "RANGE": 2,
+      "TONE": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "name": "Spring Drip",
+   "category": "Space",
+   "character": "surf",
+   "purpose": "A big, splashy spring with boing: the surf reverb sound.",
+   "bpm": 130,
+   "chain": [
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "DWELL": 0.8,
+      "TONE": 0.6,
+      "MIX": 0.5,
+      "DECAY": 0.6,
+      "TANK": 2,
+      "DRIP": 0.8,
+      "BOING": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Short Tank",
+   "category": "Clean Tone",
+   "character": "tight",
+   "purpose": "A short, subtle spring: thickens a tone without noticeable reverb.",
+   "bpm": 110,
+   "chain": [
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "DWELL": 0.35,
+      "TONE": 0.45,
+      "MIX": 0.2,
+      "DECAY": 0.2,
+      "TANK": 0,
+      "DRIP": 0.3
+     }
+    }
+   ]
+  },
+  {
+   "name": "Plate Vocal",
+   "category": "Space",
+   "character": "smooth",
+   "purpose": "A bright plate with predelay: the studio vocal-style plate.",
+   "bpm": 96,
+   "chain": [
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.35,
+      "SIZE": 0.6,
+      "DAMP": 0.7,
+      "PRE-DELAY": 0.35,
+      "MIX": 0.5,
+      "ROOM": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Concert Hall",
+   "category": "Space",
+   "character": "big",
+   "purpose": "A long hall with a big size and gentle modulation.",
+   "bpm": 70,
+   "chain": [
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.65,
+      "SIZE": 0.85,
+      "DAMP": 0.45,
+      "PRE-DELAY": 0.3,
+      "MIX": 0.35,
+      "ROOM": 2,
+      "MOD": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "name": "Octave Shimmer",
+   "category": "Space",
+   "character": "angelic",
+   "purpose": "Reverb with octave-up shimmer: the glowing, ethereal tail.",
+   "bpm": 72,
+   "chain": [
+    {
+     "pedal": "shimmer_cloud",
+     "on": true,
+     "set": {
+      "DECAY": 0.6,
+      "SHIMMER": 0.55,
+      "TONE": 0.6,
+      "MIX": 0.45,
+      "INTERVAL": 0,
+      "SIZE": 0.7
+     }
+    }
+   ]
+  },
+  {
+   "name": "Fifth Shimmer",
+   "category": "Space",
+   "character": "open",
+   "purpose": "Shimmer a fifth up: a more consonant, major-ish glow.",
+   "bpm": 68,
+   "chain": [
+    {
+     "pedal": "shimmer_cloud",
+     "on": true,
+     "set": {
+      "DECAY": 0.65,
+      "SHIMMER": 0.5,
+      "TONE": 0.5,
+      "MIX": 0.45,
+      "INTERVAL": 1,
+      "SIZE": 0.7
+     }
+    }
+   ]
+  },
+  {
+   "name": "Down Shimmer",
+   "category": "Space",
+   "character": "dark",
+   "purpose": "Octave-down shimmer: a dark, sinking reverb.",
+   "bpm": 60,
+   "chain": [
+    {
+     "pedal": "shimmer_cloud",
+     "on": true,
+     "set": {
+      "DECAY": 0.8,
+      "SHIMMER": 0.7,
+      "TONE": 0.3,
+      "MIX": 0.7,
+      "INTERVAL": 2,
+      "SIZE": 0.85
+     }
+    }
+   ]
+  },
+  {
+   "name": "Dream Wash",
+   "category": "Space",
+   "character": "dreamy",
+   "purpose": "A slow, huge wash: sustained washes behind sparse notes.",
+   "bpm": 56,
+   "chain": [
+    {
+     "pedal": "slow_wash",
+     "on": true,
+     "set": {
+      "DECAY": 0.75,
+      "MIX": 0.55,
+      "TONE": 0.5,
+      "SIZE": 0.8,
+      "MODE": 0,
+      "BLOOM": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "name": "Rise Wash",
+   "category": "Space",
+   "character": "swelling",
+   "purpose": "Reverb that blooms up after each note: a reverse-like rise.",
+   "bpm": 62,
+   "chain": [
+    {
+     "pedal": "slow_wash",
+     "on": true,
+     "set": {
+      "DECAY": 0.65,
+      "MIX": 0.7,
+      "TONE": 0.55,
+      "SIZE": 0.7,
+      "MODE": 1,
+      "BLOOM": 0.9
+     }
+    }
+   ]
+  },
+  {
+   "name": "Ducked Wash",
+   "category": "Space",
+   "character": "clear",
+   "purpose": "A huge wash that ducks under playing and swells back in the gaps.",
+   "bpm": 66,
+   "chain": [
+    {
+     "pedal": "slow_wash",
+     "on": true,
+     "set": {
+      "DECAY": 0.8,
+      "MIX": 0.7,
+      "TONE": 0.45,
+      "SIZE": 0.8,
+      "MODE": 2,
+      "BLOOM": 0.4,
+      "DUCK": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Delay Into Reverb",
+   "category": "Space",
+   "character": "classic",
+   "purpose": "Delay feeding a reverb: repeats that dissolve into the space.",
+   "bpm": 90,
+   "chain": [
+    {
+     "pedal": "dual_space",
+     "on": true,
+     "set": {
+      "MIX": 0.45,
+      "TIME": 0.35,
+      "REVERB": 0.5,
+      "REPEATS": 0.45,
+      "ORDER": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Parallel Space",
+   "category": "Space",
+   "character": "wide",
+   "purpose": "Delay and reverb side by side: separate, clear echoes in a hall.",
+   "bpm": 94,
+   "chain": [
+    {
+     "pedal": "dual_space",
+     "on": true,
+     "set": {
+      "MIX": 0.7,
+      "TIME": 0.45,
+      "REVERB": 0.75,
+      "REPEATS": 0.55,
+      "ORDER": 2,
+      "PING-PONG": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Bloom Pad",
+   "category": "Ambient",
+   "character": "evolving",
+   "purpose": "Boosted swells into a shimmer and echo: a ready-made sustained pad.",
+   "bpm": 64,
+   "chain": [
+    {
+     "pedal": "gilded_boost",
+     "on": true,
+     "set": {
+      "GAIN": 0.25
+     }
+    },
+    {
+     "pedal": "interval_echo",
+     "on": true,
+     "set": {
+      "INT 1": 0.75,
+      "MIX": 0.4,
+      "REGEN": 0.5
+     }
+    },
+    {
+     "pedal": "shimmer_cloud",
+     "on": true,
+     "set": {
+      "MIX": 0.5,
+      "DECAY": 0.8
+     }
+    }
+   ]
+  },
+  {
+   "name": "Drifting Tape",
+   "category": "Ambient",
+   "character": "worn",
+   "purpose": "A wobbling tape loss into a wash: a faded, nostalgic ambient bed.",
+   "bpm": 58,
+   "chain": [
+    {
+     "pedal": "tape_loss",
+     "on": true,
+     "set": {
+      "WOW": 0.5,
+      "FLUTTER": 0.4,
+      "SATURATE": 0.4,
+      "FAILURE": 0.35
+     }
+    },
+    {
+     "pedal": "slow_wash",
+     "on": true,
+     "set": {
+      "MIX": 0.5,
+      "DECAY": 0.7
+     }
+    }
+   ]
+  },
+  {
+   "name": "Granular Haze",
+   "category": "Ambient",
+   "character": "hazy",
+   "purpose": "A grain cloud with long grains and a hall: a smeared texture.",
+   "bpm": 60,
+   "chain": [
+    {
+     "pedal": "grain_cloud",
+     "on": true,
+     "set": {
+      "SIZE": 0.7,
+      "DENSITY": 0.5,
+      "PITCH": 0.5,
+      "SPRAY": 0.5,
+      "MIX": 0.6,
+      "FEEDBACK": 0.3
+     }
+    },
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.6,
+      "MIX": 0.35,
+      "ROOM": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Cloud Climb",
+   "category": "Ambient",
+   "character": "rising",
+   "purpose": "A grain cloud shifted an octave up with feedback: climbing, glittering texture.",
+   "bpm": 66,
+   "chain": [
+    {
+     "pedal": "grain_cloud",
+     "on": true,
+     "set": {
+      "SIZE": 0.45,
+      "DENSITY": 0.6,
+      "PITCH": 0.98,
+      "SPRAY": 0.5,
+      "MIX": 0.55,
+      "FEEDBACK": 0.5,
+      "PITCH SCATTER": 0.3
+     }
+    },
+    {
+     "pedal": "slow_wash",
+     "on": true,
+     "set": {
+      "MIX": 0.4,
+      "DECAY": 0.7
+     }
+    }
+   ]
+  },
+  {
+   "name": "Frozen Particles",
+   "category": "Ambient",
+   "character": "static",
+   "purpose": "Very dense tiny grains with feedback: a near-frozen buzzing sustain.",
+   "bpm": 70,
+   "chain": [
+    {
+     "pedal": "grain_cloud",
+     "on": true,
+     "set": {
+      "SIZE": 0.15,
+      "DENSITY": 0.9,
+      "PITCH": 0.5,
+      "SPRAY": 0.3,
+      "MIX": 0.7,
+      "FEEDBACK": 0.6,
+      "SHAPE": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Slow Choir",
+   "category": "Ambient",
+   "character": "vocal",
+   "purpose": "Interval harmonies into a wash: a choir-like cluster from single notes.",
+   "bpm": 62,
+   "chain": [
+    {
+     "pedal": "interval_harmony",
+     "on": true,
+     "set": {
+      "VOICE 1": 0.79,
+      "VOICE 2": 0.9,
+      "LEVEL 1": 0.6,
+      "LEVEL 2": 0.5,
+      "DETUNE": 0.3,
+      "DRY": 0.6,
+      "QUALITY": 0
+     }
+    },
+    {
+     "pedal": "slow_wash",
+     "on": true,
+     "set": {
+      "MIX": 0.55,
+      "DECAY": 0.65,
+      "MODE": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Swell Cathedral",
+   "category": "Ambient",
+   "character": "huge",
+   "purpose": "Swelling reverb behind a pitch-shifted halo for post-rock builds.",
+   "bpm": 68,
+   "chain": [
+    {
+     "pedal": "slow_wash",
+     "on": true,
+     "set": {
+      "DECAY": 0.85,
+      "MIX": 0.6,
+      "MODE": 2,
+      "BLOOM": 0.8
+     }
+    },
+    {
+     "pedal": "shimmer_cloud",
+     "on": true,
+     "set": {
+      "DECAY": 0.8,
+      "MIX": 0.4,
+      "INTERVAL": 3
+     }
+    }
+   ]
+  },
+  {
+   "name": "Warble Air",
+   "category": "Ambient",
+   "character": "airy",
+   "purpose": "Warbled vinyl pitch drift into a quiet shimmer: breathy ambient air.",
+   "bpm": 60,
+   "chain": [
+    {
+     "pedal": "warble_vinyl",
+     "on": true,
+     "set": {
+      "MIX": 0.8,
+      "RPM": 0.3,
+      "DEPTH": 0.4,
+      "WARP": 0.5
+     }
+    },
+    {
+     "pedal": "shimmer_cloud",
+     "on": true,
+     "set": {
+      "DECAY": 0.7,
+      "MIX": 0.4,
+      "SHIMMER": 0.35,
+      "TONE": 0.7
+     }
+    }
+   ]
+  },
+  {
+   "name": "Ocean Floor",
+   "category": "Ambient",
+   "character": "deep",
+   "purpose": "Sub-octave under a big wash: a deep underwater drone-like bed.",
+   "bpm": 50,
+   "chain": [
+    {
+     "pedal": "sub_octaver",
+     "on": true,
+     "set": {
+      "DRY": 0.35,
+      "OCT -1": 0.7,
+      "OCT -2": 0.5,
+      "TONE": 0.3
+     }
+    },
+    {
+     "pedal": "slow_wash",
+     "on": true,
+     "set": {
+      "DECAY": 0.9,
+      "MIX": 0.55,
+      "TONE": 0.35,
+      "MODE": 0
+     }
+    }
+   ],
+   "output": 0.45
+  },
+  {
+   "name": "Looped Memory",
+   "category": "Ambient",
+   "character": "recurring",
+   "purpose": "A scanning echo memory into a hall: fragments that keep returning.",
+   "bpm": 72,
+   "chain": [
+    {
+     "pedal": "echo_collector",
+     "on": true,
+     "set": {
+      "TIME": 0.5,
+      "REPEATS": 0.3,
+      "MIX": 0.55,
+      "SCAN": 0.5,
+      "SPREAD": 0.6,
+      "MEMORY": 1,
+      "WORN": 0.5
+     }
+    },
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.7,
+      "MIX": 0.35,
+      "ROOM": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Glass Rain",
+   "category": "Ambient",
+   "character": "sparkling",
+   "purpose": "A bright grain cloud at a high pitch with sparse density: raindrop-like glitter.",
+   "bpm": 78,
+   "chain": [
+    {
+     "pedal": "grain_cloud",
+     "on": true,
+     "set": {
+      "SIZE": 0.12,
+      "DENSITY": 0.25,
+      "PITCH": 0.85,
+      "SPRAY": 0.9,
+      "MIX": 0.8,
+      "SHAPE": 0
+     }
+    },
+    {
+     "pedal": "shimmer_cloud",
+     "on": true,
+     "set": {
+      "DECAY": 0.6,
+      "MIX": 0.35,
+      "TONE": 0.8
+     }
+    }
+   ]
+  },
+  {
+   "name": "Pulse Haze",
+   "category": "Ambient",
+   "character": "pulsing",
+   "purpose": "A slow tremolo into a wash: a pulsing, breathing ambient bed.",
+   "bpm": 54,
+   "chain": [
+    {
+     "pedal": "pulse_trem",
+     "on": true,
+     "set": {
+      "RATE": 0.25,
+      "DEPTH": 0.7,
+      "TYPE": 0,
+      "WAVE": 0,
+      "AUTO-PAN": 1
+     }
+    },
+    {
+     "pedal": "slow_wash",
+     "on": true,
+     "set": {
+      "DECAY": 0.75,
+      "MIX": 0.5,
+      "MODE": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Dusty Cassette",
+   "category": "Lo-Fi",
+   "character": "nostalgic",
+   "purpose": "A ferric cassette with mild hiss and wow: the classic lo-fi bedroom tape.",
+   "bpm": 82,
+   "chain": [
+    {
+     "pedal": "tape_loss",
+     "on": true,
+     "set": {
+      "WOW": 0.35,
+      "SATURATE": 0.4,
+      "FAILURE": 0.15,
+      "FLUTTER": 0.3,
+      "MODEL": 0,
+      "NOISE": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Chrome Tape",
+   "category": "Lo-Fi",
+   "character": "clear",
+   "purpose": "Chrome tape with little noise: cleaner, brighter tape colour.",
+   "bpm": 96,
+   "chain": [
+    {
+     "pedal": "tape_loss",
+     "on": true,
+     "set": {
+      "WOW": 0.15,
+      "SATURATE": 0.3,
+      "FAILURE": 0,
+      "FLUTTER": 0.15,
+      "MODEL": 1,
+      "NOISE": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Metal Tape Edge",
+   "category": "Lo-Fi",
+   "character": "hard",
+   "purpose": "Metal-tape saturation for a tight, compressed, hot sound.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "tape_loss",
+     "on": true,
+     "set": {
+      "WOW": 0.1,
+      "SATURATE": 0.7,
+      "FAILURE": 0,
+      "FLUTTER": 0.1,
+      "MODEL": 2,
+      "NOISE": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Worn Out Reel",
+   "category": "Lo-Fi",
+   "character": "damaged",
+   "purpose": "Worn tape with dropouts and heavy noise: a sound at the end of its life.",
+   "bpm": 66,
+   "chain": [
+    {
+     "pedal": "tape_loss",
+     "on": true,
+     "set": {
+      "WOW": 0.55,
+      "SATURATE": 0.5,
+      "FAILURE": 0.7,
+      "FLUTTER": 0.6,
+      "MODEL": 3,
+      "NOISE": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Tape Stop Fail",
+   "category": "Lo-Fi",
+   "character": "unstable",
+   "purpose": "The tape fails to stop-and-start pitch: dive-bombs with a mind of their own.",
+   "bpm": 90,
+   "chain": [
+    {
+     "pedal": "tape_loss",
+     "on": true,
+     "set": {
+      "WOW": 0.45,
+      "SATURATE": 0.4,
+      "FAILURE": 0.5,
+      "FLUTTER": 0.3,
+      "MODEL": 0,
+      "PERFORM": 0,
+      "NOISE": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Bit Dust",
+   "category": "Lo-Fi",
+   "character": "crunchy",
+   "purpose": "12-bit sampling with crackle: gritty sampler tone.",
+   "bpm": 90,
+   "chain": [
+    {
+     "pedal": "crush_lofi",
+     "on": true,
+     "set": {
+      "RATE": 0.7,
+      "BITS": 0.45,
+      "SURFACE": 0.5,
+      "WOW": 0.2,
+      "TONE": 0.55,
+      "MIX": 1,
+      "NOISE": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Crush Eight",
+   "category": "Lo-Fi",
+   "character": "digital",
+   "purpose": "Aggressive decimation: 8-bit, low-rate aliasing with hiss.",
+   "bpm": 110,
+   "chain": [
+    {
+     "pedal": "crush_lofi",
+     "on": true,
+     "set": {
+      "RATE": 0.5,
+      "BITS": 0.2,
+      "SURFACE": 0.3,
+      "TONE": 0.7,
+      "MIX": 0.8,
+      "NOISE": 1,
+      "RAW ALIAS": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Vinyl Memory",
+   "category": "Lo-Fi",
+   "character": "warm",
+   "purpose": "Warble, dust and a filtered top: a worn record sound under the guitar.",
+   "bpm": 78,
+   "chain": [
+    {
+     "pedal": "warble_vinyl",
+     "on": true,
+     "set": {
+      "MIX": 1,
+      "RPM": 0.4,
+      "DEPTH": 0.35,
+      "WARP": 0.6,
+      "LO-FI": 1,
+      "AGE": 0.4
+     }
+    },
+    {
+     "pedal": "crush_lofi",
+     "on": true,
+     "set": {
+      "RATE": 0.85,
+      "BITS": 0.85,
+      "SURFACE": 0.6,
+      "MIX": 0.5,
+      "NOISE": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Wobbly 45",
+   "category": "Lo-Fi",
+   "character": "seasick",
+   "purpose": "Deep warp and wow: a record on the wrong speed.",
+   "bpm": 70,
+   "chain": [
+    {
+     "pedal": "warble_vinyl",
+     "on": true,
+     "set": {
+      "MIX": 1,
+      "RPM": 0.25,
+      "DEPTH": 0.8,
+      "WARP": 0.8,
+      "TAP DIV": 1,
+      "WAVE L": 1,
+      "WAVE R": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Lo-Fi Chorus Radio",
+   "category": "Lo-Fi",
+   "character": "narrow",
+   "purpose": "A narrow-band, chorused radio tone with crackle and a bit of delay.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "crush_lofi",
+     "on": true,
+     "set": {
+      "RATE": 0.3,
+      "BITS": 0.6,
+      "SURFACE": 0.4,
+      "TONE": 0.25,
+      "MIX": 1,
+      "NOISE": 1
+     }
+    },
+    {
+     "pedal": "chorale",
+     "on": true,
+     "set": {
+      "RATE": 0.3,
+      "DEPTH": 0.4,
+      "OUTPUT": 0,
+      "AGE": 0.6
+     }
+    },
+    {
+     "pedal": "clean_delay",
+     "on": true,
+     "set": {
+      "E.LEVEL": 0.2,
+      "F.BACK": 0.2,
+      "TIME": 0.5,
+      "RANGE": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Beat Tape Guitar",
+   "category": "Lo-Fi",
+   "character": "chilled",
+   "purpose": "Warble, tape and a short spring: a chill beat-tape guitar chain.",
+   "bpm": 84,
+   "chain": [
+    {
+     "pedal": "warble_vinyl",
+     "on": true,
+     "set": {
+      "MIX": 0.85,
+      "RPM": 0.35,
+      "DEPTH": 0.3,
+      "WARP": 0.4
+     }
+    },
+    {
+     "pedal": "tape_loss",
+     "on": true,
+     "set": {
+      "WOW": 0.3,
+      "SATURATE": 0.4,
+      "FAILURE": 0.1,
+      "MODEL": 0,
+      "NOISE": 1
+     }
+    },
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "MIX": 0.18,
+      "DECAY": 0.3
+     }
+    }
+   ]
+  },
+  {
+   "name": "Dub Machine",
+   "category": "Lo-Fi",
+   "character": "heavy",
+   "purpose": "Tape saturation into a long worn echo: bass-heavy dub.",
+   "bpm": 72,
+   "chain": [
+    {
+     "pedal": "tape_loss",
+     "on": true,
+     "set": {
+      "WOW": 0.3,
+      "SATURATE": 0.6,
+      "FAILURE": 0.1,
+      "MODEL": 3
+     }
+    },
+    {
+     "pedal": "tape_echo",
+     "on": true,
+     "set": {
+      "TIME": 0.55,
+      "REPEATS": 0.6,
+      "ECHO": 0.5,
+      "WOW": 0.4,
+      "SATURATE": 0.5
+     }
+    },
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "MIX": 0.25,
+      "DECAY": 0.5,
+      "TANK": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Octave Down Bass",
+   "category": "Pitch",
+   "character": "heavy",
+   "purpose": "A clean octave below with the dry tone mostly out: instant bass from a guitar.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "sub_octaver",
+     "on": true,
+     "set": {
+      "DRY": 0.1,
+      "OCT -1": 0.9,
+      "OCT -2": 0,
+      "OCT +1": 0,
+      "TONE": 0.3,
+      "SENS": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "name": "Two Octaves Down",
+   "category": "Pitch",
+   "character": "huge",
+   "purpose": "Both sub-octaves: synthy, enormous low end.",
+   "bpm": 90,
+   "chain": [
+    {
+     "pedal": "sub_octaver",
+     "on": true,
+     "set": {
+      "DRY": 0.2,
+      "OCT -1": 0.6,
+      "OCT -2": 0.7,
+      "TONE": 0.25
+     }
+    }
+   ],
+   "output": 0.6
+  },
+  {
+   "name": "Octave Up Shiver",
+   "category": "Pitch",
+   "character": "bright",
+   "purpose": "A blend of dry and octave-up: 12-string style brilliance.",
+   "bpm": 110,
+   "chain": [
+    {
+     "pedal": "sub_octaver",
+     "on": true,
+     "set": {
+      "DRY": 0.6,
+      "OCT -1": 0,
+      "OCT -2": 0,
+      "OCT +1": 0.7,
+      "TONE": 0.6
+     }
+    }
+   ],
+   "output": 0.65
+  },
+  {
+   "name": "Octave Stack",
+   "category": "Pitch",
+   "character": "full",
+   "purpose": "Octave up, dry and octave down in one: a three-octave organ-like thickness.",
+   "bpm": 96,
+   "chain": [
+    {
+     "pedal": "sub_octaver",
+     "on": true,
+     "set": {
+      "DRY": 0.6,
+      "OCT -1": 0.5,
+      "OCT +1": 0.5,
+      "TONE": 0.5
+     }
+    },
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.25,
+      "MIX": 0.15
+     }
+    }
+   ]
+  },
+  {
+   "name": "Dive Bomb",
+   "category": "Pitch",
+   "character": "dramatic",
+   "purpose": "Whammy-style dive bomb on the position knob: a dramatic drop.",
+   "bpm": 130,
+   "chain": [
+    {
+     "pedal": "pitch_bender",
+     "on": true,
+     "set": {
+      "POSITION": 0.9,
+      "MIX": 0.9,
+      "GLIDE": 0.4,
+      "SHIFT": 5,
+      "DRY": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Whammy Octave",
+   "category": "Pitch",
+   "character": "squealing",
+   "purpose": "An octave-up whammy with the dry tone: for sweeping squeals.",
+   "bpm": 120,
+   "chain": [
+    {
+     "pedal": "pitch_bender",
+     "on": true,
+     "set": {
+      "POSITION": 0.5,
+      "MIX": 0.7,
+      "GLIDE": 0.3,
+      "SHIFT": 0,
+      "DRY": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Fifth Up Lead",
+   "category": "Pitch",
+   "character": "harmonic",
+   "purpose": "A fifth above the dry tone: instant power-chord leads from single notes.",
+   "bpm": 108,
+   "chain": [
+    {
+     "pedal": "pitch_bender",
+     "on": true,
+     "set": {
+      "POSITION": 1,
+      "MIX": 0.5,
+      "GLIDE": 0.1,
+      "SHIFT": 2,
+      "DRY": 1
+     }
+    },
+    {
+     "pedal": "orange_dist",
+     "on": true,
+     "set": {
+      "DIST": 0.5,
+      "TONE": 0.55,
+      "LEVEL": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "name": "Harmony Thirds",
+   "category": "Pitch",
+   "character": "bright",
+   "purpose": "Two voices a third above and a fifth above: instant triad harmonies.",
+   "bpm": 108,
+   "chain": [
+    {
+     "pedal": "interval_harmony",
+     "on": true,
+     "set": {
+      "VOICE 1": 0.67,
+      "VOICE 2": 0.79,
+      "LEVEL 1": 0.6,
+      "LEVEL 2": 0.5,
+      "DETUNE": 0.15,
+      "DRY": 0.8,
+      "QUALITY": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Detune Doubler",
+   "category": "Pitch",
+   "character": "thick",
+   "purpose": "Two voices a few cents apart: instant stereo doubling without the chorus sweep.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "interval_harmony",
+     "on": true,
+     "set": {
+      "VOICE 1": 0.52,
+      "VOICE 2": 0.48,
+      "LEVEL 1": 0.6,
+      "LEVEL 2": 0.6,
+      "DETUNE": 0.5,
+      "DRY": 0.5,
+      "SPREAD": 0.8,
+      "STEREO": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Pitch Scatter Cloud",
+   "category": "Pitch",
+   "character": "sprayed",
+   "purpose": "A pitch-scattered grain cloud: a blur of detuned fragments around each note.",
+   "bpm": 80,
+   "chain": [
+    {
+     "pedal": "grain_cloud",
+     "on": true,
+     "set": {
+      "SIZE": 0.35,
+      "DENSITY": 0.7,
+      "PITCH": 0.5,
+      "SPRAY": 0.6,
+      "MIX": 0.5,
+      "PITCH SCATTER": 0.75
+     }
+    }
+   ]
+  },
+  {
+   "name": "Down Grains",
+   "category": "Pitch",
+   "character": "slowed",
+   "purpose": "Grains an octave down: slowed, growling fragments.",
+   "bpm": 72,
+   "chain": [
+    {
+     "pedal": "grain_cloud",
+     "on": true,
+     "set": {
+      "SIZE": 0.5,
+      "DENSITY": 0.55,
+      "PITCH": 0,
+      "SPRAY": 0.3,
+      "MIX": 0.7,
+      "FEEDBACK": 0.3,
+      "SHAPE": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Octave Echo Up",
+   "category": "Pitch",
+   "character": "ethereal",
+   "purpose": "Echoes shifting up an octave on every repeat: a rising echo staircase.",
+   "bpm": 84,
+   "chain": [
+    {
+     "pedal": "interval_echo",
+     "on": true,
+     "set": {
+      "INT 1": 1,
+      "INT 2": 0.5,
+      "MIX": 0.5,
+      "LPF": 0.7,
+      "REGEN": 0.6,
+      "TIME": 0.45,
+      "GLIDE": 0.2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Heel-Toe Wah",
+   "category": "Filter",
+   "character": "vocal",
+   "purpose": "A vintage wah set up for manual sweeps: funk and rock rhythm.",
+   "bpm": 110,
+   "chain": [
+    {
+     "pedal": "cry_wah",
+     "on": true,
+     "set": {
+      "POSITION": 0.5,
+      "RESONANCE": 0.55,
+      "VOLUME": 0.5,
+      "VOICE": 0,
+      "SOURCE": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Modern Wah Bite",
+   "category": "Filter",
+   "character": "sharp",
+   "purpose": "Modern voicing: a narrower, harder wah for lead lines.",
+   "bpm": 120,
+   "chain": [
+    {
+     "pedal": "cry_wah",
+     "on": true,
+     "set": {
+      "POSITION": 0.6,
+      "RESONANCE": 0.75,
+      "VOLUME": 0.5,
+      "VOICE": 1,
+      "SOURCE": 0
+     }
+    },
+    {
+     "pedal": "orange_dist",
+     "on": true,
+     "set": {
+      "DIST": 0.45,
+      "TONE": 0.5,
+      "LEVEL": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "name": "Bass Wah",
+   "category": "Filter",
+   "character": "low",
+   "purpose": "A bass-voiced wah that keeps the low end intact.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "cry_wah",
+     "on": true,
+     "set": {
+      "POSITION": 0.4,
+      "RESONANCE": 0.5,
+      "VOLUME": 0.5,
+      "VOICE": 2,
+      "SOURCE": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Auto Wah LFO",
+   "category": "Filter",
+   "character": "rhythmic",
+   "purpose": "A wah swept by a tempo LFO: hands-free, rhythmic filter sweeps.",
+   "bpm": 116,
+   "chain": [
+    {
+     "pedal": "cry_wah",
+     "on": true,
+     "set": {
+      "POSITION": 0.5,
+      "RESONANCE": 0.65,
+      "VOLUME": 0.5,
+      "SOURCE": 1,
+      "LFO RATE": 0.5
+     }
+    }
+   ],
+   "output": 0.66
+  },
+  {
+   "name": "Envelope Wah",
+   "category": "Filter",
+   "character": "funky",
+   "purpose": "A wah that follows how hard you play: the classic funk quack.",
+   "bpm": 108,
+   "chain": [
+    {
+     "pedal": "cry_wah",
+     "on": true,
+     "set": {
+      "POSITION": 0.5,
+      "RESONANCE": 0.7,
+      "VOLUME": 0.5,
+      "SOURCE": 2,
+      "SENS": 0.6
+     }
+    },
+    {
+     "pedal": "squeeze_comp",
+     "on": true,
+     "set": {
+      "SENSITIVITY": 0.55
+     }
+    }
+   ],
+   "output": 0.66
+  },
+  {
+   "name": "Duck Quack",
+   "category": "Filter",
+   "character": "funky",
+   "purpose": "A low-pass envelope filter with sweep up: a classic funky quack.",
+   "bpm": 104,
+   "chain": [
+    {
+     "pedal": "quack_filter",
+     "on": true,
+     "set": {
+      "SENSITIVITY": 0.6,
+      "PEAK": 0.6,
+      "FREQ": 0.35,
+      "DECAY": 0.4,
+      "MIX": 1,
+      "FILTER": 0,
+      "SWEEP": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Down Sweep Band",
+   "category": "Filter",
+   "character": "vowel",
+   "purpose": "A band-pass sweeping down on each note: an 'oww' vowel shape.",
+   "bpm": 98,
+   "chain": [
+    {
+     "pedal": "quack_filter",
+     "on": true,
+     "set": {
+      "SENSITIVITY": 0.65,
+      "PEAK": 0.7,
+      "FREQ": 0.5,
+      "DECAY": 0.35,
+      "MIX": 1,
+      "FILTER": 1,
+      "SWEEP": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "High-Pass Snap",
+   "category": "Filter",
+   "character": "thin",
+   "purpose": "A high-pass envelope filter: thin, snappy, hi-hat-like picking.",
+   "bpm": 120,
+   "chain": [
+    {
+     "pedal": "quack_filter",
+     "on": true,
+     "set": {
+      "SENSITIVITY": 0.55,
+      "PEAK": 0.5,
+      "FREQ": 0.45,
+      "DECAY": 0.4,
+      "MIX": 0.5,
+      "FILTER": 2,
+      "SWEEP": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Slow Envelope Bloom",
+   "category": "Filter",
+   "character": "vocal",
+   "purpose": "A long-decay quack filter: slow, vowel-like bloom after each note.",
+   "bpm": 80,
+   "chain": [
+    {
+     "pedal": "quack_filter",
+     "on": true,
+     "set": {
+      "SENSITIVITY": 0.6,
+      "PEAK": 0.5,
+      "FREQ": 0.25,
+      "DECAY": 0.85,
+      "MIX": 1,
+      "FILTER": 0,
+      "SWEEP": 0,
+      "RANGE": 0.8
+     }
+    },
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.35,
+      "MIX": 0.2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Funk Machine",
+   "category": "Filter",
+   "character": "tight",
+   "purpose": "Compressor, quack filter and a phaser: a self-contained funk rhythm rig.",
+   "bpm": 104,
+   "chain": [
+    {
+     "pedal": "squeeze_comp",
+     "on": true,
+     "set": {
+      "SENSITIVITY": 0.3,
+      "OUTPUT": 0.45,
+      "ATTACK": 0
+     }
+    },
+    {
+     "pedal": "quack_filter",
+     "on": true,
+     "set": {
+      "SENSITIVITY": 0.5,
+      "PEAK": 0.5,
+      "FREQ": 0.4,
+      "DECAY": 0.5,
+      "MIX": 0.55
+     }
+    },
+    {
+     "pedal": "phase_four",
+     "on": true,
+     "set": {
+      "SPEED": 0.35,
+      "INTENSITY": 0,
+      "DEPTH": 0.6
+     }
+    }
+   ]
+  },
+  {
+   "name": "Wah Echo Space",
+   "category": "Filter",
+   "character": "psychedelic",
+   "purpose": "A pedal wah into echo and spring: wah-drenched psychedelia.",
+   "bpm": 94,
+   "chain": [
+    {
+     "pedal": "cry_wah",
+     "on": true,
+     "set": {
+      "POSITION": 0.55,
+      "RESONANCE": 0.6,
+      "VOLUME": 0.5,
+      "MIX": 0.9
+     }
+    },
+    {
+     "pedal": "tape_echo",
+     "on": true,
+     "set": {
+      "TIME": 0.45,
+      "REPEATS": 0.4,
+      "ECHO": 0.4
+     }
+    },
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "MIX": 0.3
+     }
+    }
+   ]
+  },
+  {
+   "name": "Ring And Quack",
+   "category": "Filter",
+   "character": "robotic",
+   "purpose": "A ring modulator followed by an envelope filter: robotic, vocal mutations.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "ring_core",
+     "on": true,
+     "set": {
+      "FREQ": 0.45,
+      "MIX": 0.5,
+      "DRIVE": 0.2,
+      "LFO RATE": 0.3,
+      "LFO AMT": 0.2
+     }
+    },
+    {
+     "pedal": "quack_filter",
+     "on": true,
+     "set": {
+      "SENSITIVITY": 0.6,
+      "PEAK": 0.6,
+      "DECAY": 0.5,
+      "MIX": 0.5
+     }
+    }
+   ],
+   "output": 0.8
+  },
+  {
+   "name": "Broken Radio",
+   "category": "Experimental",
+   "character": "glitchy",
+   "purpose": "Crush, sputtering fuzz and a random-glitch echo: a failing transmission.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "void_fuzz",
+     "on": true,
+     "set": {
+      "VOLUME": 0.45,
+      "FUZZ": 0.5,
+      "TONE": 0.5,
+      "CHARACTER": 2,
+      "STARVE": 1,
+      "SPUTTER": 0.8
+     }
+    },
+    {
+     "pedal": "crush_lofi",
+     "on": true,
+     "set": {
+      "RATE": 0.35,
+      "BITS": 0.4,
+      "MIX": 0.7,
+      "NOISE": 1
+     }
+    },
+    {
+     "pedal": "interval_echo",
+     "on": true,
+     "set": {
+      "INT 1": 0.6,
+      "INT 2": 0.45,
+      "SMOOTH": 2,
+      "MIX": 0.4,
+      "REGEN": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "name": "Machine Choir",
+   "category": "Experimental",
+   "character": "robotic",
+   "purpose": "Ring mod, harmony and a wash: an artificial choir.",
+   "bpm": 76,
+   "chain": [
+    {
+     "pedal": "ring_core",
+     "on": true,
+     "set": {
+      "FREQ": 0.3,
+      "MIX": 0.4,
+      "DRIVE": 0.2,
+      "LFO RATE": 0.2,
+      "LFO AMT": 0.3
+     }
+    },
+    {
+     "pedal": "interval_harmony",
+     "on": true,
+     "set": {
+      "VOICE 1": 0.67,
+      "VOICE 2": 0.83,
+      "LEVEL 1": 0.5,
+      "LEVEL 2": 0.5,
+      "DRY": 0.5
+     }
+    },
+    {
+     "pedal": "slow_wash",
+     "on": true,
+     "set": {
+      "MIX": 0.5,
+      "DECAY": 0.7
+     }
+    }
+   ]
+  },
+  {
+   "name": "Pitch Spiral",
+   "category": "Experimental",
+   "character": "dizzy",
+   "purpose": "Repeats that glide in pitch while a phaser sweeps: a dizzying spiral.",
+   "bpm": 88,
+   "chain": [
+    {
+     "pedal": "interval_echo",
+     "on": true,
+     "set": {
+      "INT 1": 0.8,
+      "INT 2": 0.25,
+      "MIX": 0.55,
+      "REGEN": 0.7,
+      "TIME": 0.4,
+      "GLIDE": 0.7,
+      "MODULATION": 1
+     }
+    },
+    {
+     "pedal": "phase_four",
+     "on": true,
+     "set": {
+      "SPEED": 0.5,
+      "INTENSITY": 1,
+      "STAGES": 3,
+      "FEEDBACK": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "name": "Tape Collapse",
+   "category": "Experimental",
+   "character": "decaying",
+   "purpose": "A failing tape and an endless scan: audio that appears to dissolve.",
+   "bpm": 60,
+   "chain": [
+    {
+     "pedal": "tape_loss",
+     "on": true,
+     "set": {
+      "WOW": 0.7,
+      "FLUTTER": 0.7,
+      "FAILURE": 0.8,
+      "SATURATE": 0.5,
+      "MODEL": 3,
+      "PERFORM": 2,
+      "NOISE": 2
+     }
+    },
+    {
+     "pedal": "echo_collector",
+     "on": true,
+     "set": {
+      "TIME": 0.5,
+      "REPEATS": 0.3,
+      "SCAN": 0.5,
+      "MEMORY": 1,
+      "WORN": 0.8
+     }
+    }
+   ]
+  },
+  {
+   "name": "Metal Bell Cloud",
+   "category": "Experimental",
+   "character": "metallic",
+   "purpose": "A ring modulator into a grain cloud: metallic sparkle.",
+   "bpm": 92,
+   "chain": [
+    {
+     "pedal": "ring_core",
+     "on": true,
+     "set": {
+      "FREQ": 0.8,
+      "MIX": 0.55,
+      "DRIVE": 0.1,
+      "WAVE": 2,
+      "RANGE": 2
+     }
+    },
+    {
+     "pedal": "grain_cloud",
+     "on": true,
+     "set": {
+      "SIZE": 0.3,
+      "DENSITY": 0.6,
+      "PITCH": 0.6,
+      "SPRAY": 0.5,
+      "MIX": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "name": "Stutter Gate",
+   "category": "Experimental",
+   "character": "stuttering",
+   "purpose": "A square-wave tremolo in front of a reverse echo: stuttering, backwards chops.",
+   "bpm": 128,
+   "chain": [
+    {
+     "pedal": "pulse_trem",
+     "on": true,
+     "set": {
+      "RATE": 0.8,
+      "DEPTH": 1,
+      "WAVE": 2,
+      "TYPE": 1,
+      "TAP DIV": 3,
+      "LAG": 0.1
+     }
+    },
+    {
+     "pedal": "reverse_echo",
+     "on": true,
+     "set": {
+      "TIME": 0.3,
+      "FEEDBACK": 0.4,
+      "MIX": 0.5,
+      "MODE": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Fuzz Rotary Wall",
+   "category": "Experimental",
+   "character": "swirling",
+   "purpose": "Fuzz through a fast rotary: a sustaining, spinning wall of sound.",
+   "bpm": 96,
+   "chain": [
+    {
+     "pedal": "wall_fuzz",
+     "on": true,
+     "set": {
+      "SUSTAIN": 0.7,
+      "TONE": 0.45,
+      "VOLUME": 0.45,
+      "MIDS": 0.5
+     }
+    },
+    {
+     "pedal": "whirl_rotary",
+     "on": true,
+     "set": {
+      "SPEED": 2,
+      "DRIVE": 0.4,
+      "MIX": 0.9
+     }
+    }
+   ]
+  },
+  {
+   "name": "Frozen Fragments",
+   "category": "Experimental",
+   "character": "static",
+   "purpose": "A memory echo that overdubs into a dense grain cloud: frozen, accumulating fragments.",
+   "bpm": 66,
+   "chain": [
+    {
+     "pedal": "echo_collector",
+     "on": true,
+     "set": {
+      "TIME": 0.45,
+      "REPEATS": 0.75,
+      "MIX": 0.5,
+      "MEMORY": 2,
+      "FILTER": 0.35
+     }
+    },
+    {
+     "pedal": "grain_cloud",
+     "on": true,
+     "set": {
+      "SIZE": 0.4,
+      "DENSITY": 0.8,
+      "PITCH": 0.5,
+      "SPRAY": 0.6,
+      "MIX": 0.55,
+      "FEEDBACK": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "name": "Lunar Surface",
+   "category": "Experimental",
+   "character": "barren",
+   "purpose": "Octave-down, bitcrush and a long spring: a barren, echoing landscape.",
+   "bpm": 56,
+   "chain": [
+    {
+     "pedal": "sub_octaver",
+     "on": true,
+     "set": {
+      "DRY": 0.3,
+      "OCT -1": 0.6,
+      "OCT -2": 0.3,
+      "TONE": 0.3
+     }
+    },
+    {
+     "pedal": "crush_lofi",
+     "on": true,
+     "set": {
+      "RATE": 0.45,
+      "BITS": 0.5,
+      "MIX": 0.6,
+      "NOISE": 1
+     }
+    },
+    {
+     "pedal": "spring_tank",
+     "on": true,
+     "set": {
+      "DWELL": 0.9,
+      "MIX": 0.5,
+      "DECAY": 0.8,
+      "TANK": 2
+     }
+    }
+   ],
+   "output": 0.67
+  },
+  {
+   "name": "Backwards Choir",
+   "category": "Experimental",
+   "character": "ghostly",
+   "purpose": "Reverse echo through a harmoniser and a hall: a ghostly backward choir.",
+   "bpm": 70,
+   "chain": [
+    {
+     "pedal": "reverse_echo",
+     "on": true,
+     "set": {
+      "TIME": 0.6,
+      "FEEDBACK": 0.5,
+      "MIX": 0.6,
+      "MODE": 0
+     }
+    },
+    {
+     "pedal": "interval_harmony",
+     "on": true,
+     "set": {
+      "VOICE 1": 0.71,
+      "VOICE 2": 0.88,
+      "LEVEL 1": 0.5,
+      "LEVEL 2": 0.4,
+      "DRY": 0.4
+     }
+    },
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.6,
+      "MIX": 0.4,
+      "ROOM": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "Wobble Dub Siren",
+   "category": "Experimental",
+   "character": "alarm",
+   "purpose": "A ring modulator with a strong LFO through a dub echo: siren-like sweeps.",
+   "bpm": 74,
+   "chain": [
+    {
+     "pedal": "ring_core",
+     "on": true,
+     "set": {
+      "FREQ": 0.55,
+      "MIX": 0.7,
+      "LFO RATE": 0.2,
+      "LFO AMT": 0.9,
+      "WAVE": 0
+     }
+    },
+    {
+     "pedal": "tape_echo",
+     "on": true,
+     "set": {
+      "TIME": 0.5,
+      "REPEATS": 0.4,
+      "ECHO": 0.6,
+      "WOW": 0.3
+     }
+    }
+   ]
+  },
+  {
+   "name": "Sputter Drone",
+   "category": "Experimental",
+   "character": "buzzing",
+   "purpose": "A starved fuzz into a long shimmer: a droning, sputtering bed.",
+   "bpm": 62,
+   "chain": [
+    {
+     "pedal": "void_fuzz",
+     "on": true,
+     "set": {
+      "VOLUME": 0.7,
+      "FUZZ": 0.85,
+      "TONE": 0.4,
+      "CHARACTER": 0,
+      "STARVE": 1,
+      "SPUTTER": 0.4
+     }
+    },
+    {
+     "pedal": "shimmer_cloud",
+     "on": true,
+     "set": {
+      "DECAY": 0.8,
+      "MIX": 0.5,
+      "INTERVAL": 2
+     }
+    }
+   ],
+   "output": 0.55
+  },
+  {
+   "name": "Level Rider",
+   "category": "Utility",
+   "character": "transparent",
+   "purpose": "A limiter-style opto that evens out peaks without changing the tone.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "opto_level",
+     "on": true,
+     "set": {
+      "PEAK REDUCTION": 0.45,
+      "GAIN": 0.5,
+      "MODE": 1,
+      "TUBE COLOUR": 0
+     }
+    }
+   ],
+   "output": 0.64
+  },
+  {
+   "name": "Parallel Squeeze",
+   "category": "Utility",
+   "character": "natural",
+   "purpose": "A compressor blended with the dry signal: sustain with the attack kept.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "squeeze_comp",
+     "on": true,
+     "set": {
+      "OUTPUT": 0.4,
+      "SENSITIVITY": 0.35,
+      "ATTACK": 0,
+      "BLEND": 0.5,
+      "RATIO": 0.4
+     }
+    }
+   ]
+  },
+  {
+   "name": "Clean Boost Plus",
+   "category": "Utility",
+   "character": "clean",
+   "purpose": "A clean boost with no tone change: a level lift for solos.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "gilded_boost",
+     "on": true,
+     "set": {
+      "GAIN": 0.45,
+      "TREBLE": 0.5,
+      "BASS": 0.5,
+      "OUTPUT": 0.55
+     }
+    }
+   ]
+  },
+  {
+   "name": "Treble Tilt",
+   "category": "Utility",
+   "character": "airy",
+   "purpose": "A treble-heavy boost and gentle limiter: more sparkle at the top, no added drive.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "gilded_boost",
+     "on": true,
+     "set": {
+      "GAIN": 0.3,
+      "TREBLE": 0.8,
+      "BASS": 0.4
+     }
+    },
+    {
+     "pedal": "opto_level",
+     "on": true,
+     "set": {
+      "PEAK REDUCTION": 0.3,
+      "GAIN": 0.5,
+      "MODE": 1,
+      "HF EMPHASIS": 0.5
+     }
+    }
+   ],
+   "output": 0.65
+  },
+  {
+   "name": "Bass Sweetener",
+   "category": "Utility",
+   "character": "full",
+   "purpose": "Bass-friendly compression and a touch of drive: bass-guitar polish.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "opto_level",
+     "on": true,
+     "set": {
+      "PEAK REDUCTION": 0.55,
+      "GAIN": 0.5,
+      "MODE": 0
+     }
+    },
+    {
+     "pedal": "amber_drive",
+     "on": true,
+     "set": {
+      "DRIVE": 0.2,
+      "TONE": 0.4,
+      "LEVEL": 0.5,
+      "BASS CUT": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Tame The Fuzz",
+   "category": "Utility",
+   "character": "controlled",
+   "purpose": "A fuzz with a limiter after it so spikes stay tamed for recording.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "round_fuzz",
+     "on": true,
+     "set": {
+      "FUZZ": 0.6,
+      "LEVEL": 0.45
+     }
+    },
+    {
+     "pedal": "opto_level",
+     "on": true,
+     "set": {
+      "PEAK REDUCTION": 0.6,
+      "GAIN": 0.45,
+      "MODE": 1
+     }
+    }
+   ],
+   "output": 0.66
+  },
+  {
+   "name": "Micro Chorus Width",
+   "category": "Utility",
+   "character": "wide",
+   "purpose": "A very light chorus for a touch of stereo width on any source.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "chorale",
+     "on": true,
+     "set": {
+      "RATE": 0.2,
+      "DEPTH": 0.15,
+      "OUTPUT": 0,
+      "DELAY": 0.3,
+      "DUAL TAP": 1,
+      "AGE": 0
+     }
+    }
+   ],
+   "width": 0.9
+  },
+  {
+   "name": "Room Glue",
+   "category": "Utility",
+   "character": "cohesive",
+   "purpose": "A tiny room reverb at a low mix to blend a dry DI into a mix.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "plate_hall",
+     "on": true,
+     "set": {
+      "DECAY": 0.08,
+      "SIZE": 0.15,
+      "DAMP": 0.4,
+      "PRE-DELAY": 0,
+      "MIX": 0.15,
+      "ROOM": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Mono Squeeze",
+   "category": "Utility",
+   "character": "mono",
+   "purpose": "Compression with the board set to mono, to check a source or feed a mono amp.",
+   "bpm": 100,
+   "chain": [
+    {
+     "pedal": "squeeze_comp",
+     "on": true,
+     "set": {
+      "SENSITIVITY": 0.3,
+      "OUTPUT": 0.4,
+      "ATTACK": 0
+     }
+    }
+   ],
+   "out_mode": 0,
+   "output": 0.6
+  }
+ ]
+}

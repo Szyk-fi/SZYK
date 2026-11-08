@@ -1,0 +1,346 @@
+amber_drive [Amber Drive] (DRIVE)
+   DRIVE = 0.45 knob 0..1%
+   TONE = 0.50 knob 0..1%
+   LEVEL = 0.55 knob 0..1%
+   VOICING = 0.00 sw CLASSIC/ASYM/LED
+   MID HUMP* = 0.44 knob 500..1000 log Hz
+   BASS CUT* = 0.00 sw OFF/ON
+   BRIGHT* = 0.00 sw OFF/ON
+gilded_boost [Gilded Boost] (DRIVE)
+   GAIN = 0.40 knob 0..1%
+   TREBLE = 0.50 knob 0..1%
+   OUTPUT = 0.50 knob 0..1%
+   18V RAIL* = 0.00 sw OFF/ON
+   SI DIODES* = 0.00 sw OFF/ON
+   BASS* = 0.50 knob 0..1%
+rodent_dist [Rodent Dist] (DRIVE)
+   DISTORTION = 0.50 knob 0..1%
+   FILTER = 0.35 knob 0..1%
+   VOLUME = 0.50 knob 0..1%
+   CLIPPING = 0.00 sw SILICON/LED/NONE
+   OP-AMP* = 0.00 sw LM308/OP07/TL072
+   BASS BOOST* = 0.00 sw OFF/ON
+   SLEW* = 1.00 knob 0..1%
+orange_dist [Orange Dist] (DRIVE)
+   DIST = 0.50 knob 0..1%
+   TONE = 0.50 knob 0..1%
+   LEVEL = 0.50 knob 0..1%
+   CLIPPING* = 0.00 sw 1N4148/LED/ASYM
+   BOOST STAGE* = 1.00 sw OFF/ON
+mud_fuzz [Mud Fuzz] (DRIVE)
+   SUSTAIN = 0.60 knob 0..1%
+   TONE = 0.50 knob 0..1%
+   VOLUME = 0.50 knob 0..1%
+   VOICING = 0.00 sw VINTAGE/RAMS/MODERN
+   SCOOP* = 0.50 knob 0..1%
+   GATE* = 0.00 sw OFF/ON
+wall_fuzz [Wall Fuzz] (DRIVE)
+   SUSTAIN = 0.70 knob 0..1%
+   TONE = 0.40 knob 0..1%
+   VOLUME = 0.50 knob 0..1%
+   MIDS* = 0.50 knob 0..1%
+   GATE* = 0.00 knob -72..-36 dB
+   GATE ON* = 0.00 sw OFF/ON
+round_fuzz [Round Fuzz] (DRIVE)
+   FUZZ = 0.70 knob 0..1%
+   LEVEL = 0.50 knob 0..1%
+   TRANSISTORS = 0.00 sw GERMANIUM/SILICON
+   BIAS* = 0.50 knob 0..1%
+   GUITAR VOL* = 1.00 knob 0..1%
+   TEMP* = 0.35 knob 0..1%
+void_fuzz [Void Fuzz] (DRIVE)
+   VOLUME = 0.50 knob 0..1%
+   FUZZ = 0.60 knob 0..1%
+   TONE = 0.50 knob 0..1%
+   CHARACTER = 0.00 sw FUZZ/OCTAVE/GATED
+   GATE* = 0.35 knob -66..-30 dB
+   STARVE* = 0.00 sw OFF/ON
+   SPUTTER* = 0.50 knob 0..1%
+squeeze_comp [Squeeze Comp] (DYNAMICS)
+   OUTPUT = 0.50 knob 0..1%
+   SENSITIVITY = 0.50 knob 0..1%
+   ATTACK = 0.00 sw FAST/SLOW
+   BLEND* = 1.00 knob 0..1%
+   TREBLE LIFT* = 0.00 sw OFF/ON
+   RATIO* = 0.50 knob 2..12:1
+opto_level [Opto Leveler] (DYNAMICS)
+   PEAK REDUCTION = 0.50 knob 0..1%
+   GAIN = 0.50 knob 0..1%
+   MODE = 0.00 sw COMPRESS/LIMIT
+   TUBE COLOUR* = 1.00 sw OFF/ON
+   HF EMPHASIS* = 0.00 knob 0..1%
+chorale [Chorale] (MODULATION)
+   RATE = 0.40 knob 0.2..8 log Hz
+   DEPTH = 0.50 knob 0..1%
+   OUTPUT = 0.00 sw CHORUS/VIBRATO
+   DELAY* = 0.40 knob 3..12 ms
+   DUAL TAP* = 0.00 sw OFF/ON
+   AGE* = 0.15 knob 0..1%
+   TONE* = 0.50 knob 0..1%
+warble_vinyl [Warble Vinyl] (MODULATION)
+   VOLUME = 0.50 knob -12..12 dB
+   MIX = 1.00 knob 0..1%
+   RPM = 0.40 knob 0.1..14 log Hz
+   DEPTH = 0.50 knob 0..1%
+   WARP = 0.50 knob 0..1%
+   TAP DIV = 0.00 sw x1/x2/x4
+   WAVE L = 0.00 sw SINE/TRI/SQUARE
+   WAVE R = 1.00 sw SQUARE/TRI/SINE
+   LO-FI* = 0.00 sw OFF/ON
+   DIV 3-6-8* = 0.00 sw OFF/ON
+   CENTRE* = 0.40 knob 2..14 ms
+   AGE* = 0.10 knob 0..1%
+jet_flanger [Jet Flanger] (MODULATION)
+   RATE = 0.30 knob 0.05..8 log Hz
+   WIDTH = 0.60 knob 0..1%
+   MANUAL = 0.45 knob 0..1%
+   REGEN = 0.50 knob 0..1%
+   REGEN POLARITY = 0.00 sw POSITIVE/NEGATIVE
+   FILTER MATRIX* = 0.00 sw OFF/ON
+   AGE* = 0.10 knob 0..1%
+   MIX* = 0.50 knob 0..1%
+phase_four [Phase Four] (MODULATION)
+   SPEED = 0.40 knob 0.1..8 log Hz
+   INTENSITY = 0.00 sw SCRIPT/BLOCK
+   DEPTH* = 0.80 knob 0..1%
+   CENTRE* = 0.50 knob 200..2000 log Hz
+   STAGES* = 0.33 sw 2/4/6/8
+   FEEDBACK* = 0.00 knob 0..1%
+pulse_trem [Pulse Trem] (MODULATION)
+   RATE = 0.40 knob 0.3..16 log Hz
+   DEPTH = 0.60 knob 0..1%
+   VOLUME = 0.50 knob -12..12 dB
+   TYPE = 0.00 sw OPTO/BIAS/HARMONIC
+   WAVE = 0.00 sw SINE/TRI/SQUARE
+   TAP DIV* = 0.33 sw 1/4/1/8/1/8T/1/16
+   SYMMETRY* = 0.50 knob 0..1%
+   LAG* = 0.50 knob 0..1%
+   AUTO-PAN* = 0.00 sw OFF/ON
+swirl_vibe [Swirl Vibe] (MODULATION)
+   SPEED = 0.40 knob 0.4..9 log Hz
+   INTENSITY = 0.60 knob 0..1%
+   MODE = 0.00 sw CHORUS/VIBRATO
+   VOLUME = 0.50 knob -12..12 dB
+   BULB LAG* = 0.50 knob 0..1%
+   DRIVE* = 0.00 knob 0..1%
+whirl_rotary [Whirl Rotary] (MODULATION)
+   SPEED = 0.50 sw STOP/SLOW/FAST
+   ACCEL = 0.50 knob 0.3..6 s
+   DRIVE = 0.25 knob 0..1%
+   BALANCE = 0.50 knob 0..1%
+   DISTANCE = 0.50 knob 0..1%
+   MIX = 1.00 knob 0..1%
+   CROSSOVER* = 0.50 knob 400..1600 log Hz
+   HORN RADIUS* = 0.50 knob 0..1%
+ring_core [Ring Core] (MODULATION)
+   FREQ = 0.50 knob 20..4000 log Hz
+   MIX = 0.50 knob 0..1%
+   DRIVE = 0.20 knob 0..1%
+   LFO RATE = 0.30 knob 0.1..20 log Hz
+   LFO AMT = 0.00 knob 0..1%
+   WAVE = 0.00 sw SINE/TRI/SQUARE
+   RANGE = 0.50 sw LOW/MID/HIGH
+   ENV TO FREQ* = 0.00 knob 0..1%
+   FOLLOW MIX* = 0.00 sw OFF/ON
+bucket_echo [Bucket Echo] (DELAY) trails
+   BLEND = 0.50 knob 0..1%
+   FEEDBACK = 0.45 knob 0..1%
+   DELAY = 0.45 knob 40..550 log ms
+   RATE = 0.30 knob 0.2..8 log Hz
+   DEPTH = 0.30 knob 0..1%
+   LEVEL = 0.50 knob -12..12 dB
+   MODE = 0.00 sw ECHO/CHORUS/VIBRATO
+   SYNC* = 0.00 sw FREE/1/4/DOT 1/8/1/8
+   AGE* = 0.30 knob 0..1%
+   R TIME* = 0.40 knob 0.25..1.5x
+   PING-PONG* = 0.00 sw OFF/ON
+interval_echo [Interval Echo] (DELAY) trails
+   INT 1 = 0.71 knob -12..12 st
+   INT 2 = 0.50 knob -12..12 st
+   MIX = 0.50 knob 0..1%
+   LPF = 0.60 knob 900..12000 log Hz
+   REGEN = 0.45 knob 0..1%
+   GLIDE = 0.35 knob 0.01..1.5 log s
+   TIME = 0.40 knob 60..600 log ms
+   WAVE = 0.50 sw TRI/SINE/SQUARE
+   SMOOTH = 0.00 sw CLEAN/RANDOM/GLITCH
+   MODULATION* = 0.00 sw OFF/ON
+   STEP* = 0.00 sw OFF/ON
+   AGE* = 0.25 knob 0..1%
+   SYNC* = 0.00 sw FREE/1/4/DOT 1/8/1/8
+   R TIME* = 0.40 knob 0.25..1.5x
+   PING-PONG* = 0.00 sw OFF/ON
+tape_echo [Tape Echo] (DELAY) trails
+   TIME = 0.45 knob 70..380 log ms
+   REPEATS = 0.40 knob 0..1%
+   ECHO = 0.50 knob 0..1%
+   BASS = 0.50 knob 0..1%
+   TREBLE = 0.45 knob 0..1%
+   WOW = 0.30 knob 0..1%
+   FLUTTER = 0.30 knob 0..1%
+   SATURATE = 0.40 knob 0..1%
+   HEADS = 0.50 sw H1/H2/H3/H1+2/H2+3/H1+3/ALL
+   AGE* = 0.30 knob 0..1%
+   DROPOUT* = 0.15 knob 0..1%
+   SYNC* = 0.00 sw FREE/1/4/DOT 1/8/1/8
+   R TIME* = 0.40 knob 0.25..1.5x
+   PING-PONG* = 0.00 sw OFF/ON
+clean_delay [Clean Delay] (DELAY) trails
+   E.LEVEL = 0.50 knob 0..1%
+   F.BACK = 0.40 knob 0..1%
+   TIME = 0.45 knob 0..1%
+   RANGE = 1.00 sw 12-50 ms/50-200 ms/200-800 ms
+   TONE* = 0.70 knob 0..1%
+   MOD* = 0.00 knob 0..1%
+   SYNC* = 0.00 sw FREE/1/4/DOT 1/8/1/8
+   HOLD LATCH* = 0.00 sw OFF/ON
+   R TIME* = 0.40 knob 0.25..1.5x
+   PING-PONG* = 0.00 sw OFF/ON
+reverse_echo [Reverse Echo] (DELAY) trails
+   TIME = 0.50 knob 120..1500 log ms
+   FEEDBACK = 0.35 knob 0..1%
+   MIX = 0.50 knob 0..1%
+   TONE = 0.60 knob 0..1%
+   MODE = 0.00 sw REVERSE/FORWARD/BOTH
+   SMEAR* = 0.00 knob 0..1%
+   SYNC* = 0.00 sw FREE/1/4/DOT 1/8/1/8
+   R TIME* = 0.40 knob 0.25..1.5x
+   PING-PONG* = 0.00 sw OFF/ON
+echo_collector [Echo Collector] (DELAY) trails
+   TIME = 0.40 knob 60..1200 log ms
+   REPEATS = 0.40 knob 0..1%
+   MIX = 0.50 knob 0..1%
+   SCAN = 0.00 knob 0..10 s
+   SPREAD = 0.00 knob 0..1%
+   DROPOUT = 0.25 knob 0..1%
+   FILTER = 0.50 knob 0..1%
+   SMEAR = 0.00 knob 0..1%
+   MEMORY = 0.00 sw ECHO/SCAN/OVERDUB
+   MANUAL SCAN* = 1.00 sw OFF/ON
+   COLLECT* = 0.00 sw OFF/ON
+   WORN* = 0.30 knob 0..1%
+   SYNC* = 0.00 sw FREE/1/4/DOT 1/8/1/8
+   R TIME* = 0.40 knob 0.25..1.5x
+   PING-PONG* = 0.00 sw OFF/ON
+spring_tank [Spring Tank] (REVERB) trails
+   DWELL = 0.50 knob 0..1%
+   TONE = 0.50 knob 0..1%
+   MIX = 0.35 knob 0..1%
+   DECAY = 0.50 knob 0..1%
+   TANK = 0.50 sw SHORT/MEDIUM/LONG
+   DRIP* = 0.50 knob 0..1%
+   BOING* = 1.00 sw OFF/ON
+plate_hall [Plate Hall] (REVERB) trails
+   DECAY = 0.45 knob 0.3..14 log s
+   SIZE = 0.50 knob 0..1%
+   DAMP = 0.50 knob 1500..14000 log Hz
+   PRE-DELAY = 0.10 knob 0..200 ms
+   MIX = 0.30 knob 0..1%
+   ROOM = 0.00 sw PLATE/ROOM/HALL
+   MOD* = 0.30 knob 0..1%
+shimmer_cloud [Shimmer Cloud] (REVERB) trails
+   DECAY = 0.55 knob 0.5..20 log s
+   SHIMMER = 0.45 knob 0..1%
+   TONE = 0.55 knob 1500..14000 log Hz
+   MIX = 0.40 knob 0..1%
+   INTERVAL = 0.00 sw OCTAVE/FIFTH/OCT DOWN/OCT+FIFTH
+   SIZE = 0.60 knob 0..1%
+   PRE-DELAY* = 0.10 knob 0..150 ms
+   MOD* = 0.50 knob 0..1%
+slow_wash [Slow Wash] (REVERB) trails
+   DECAY = 0.60 knob 1..30 log s
+   MIX = 0.45 knob 0..1%
+   TONE = 0.50 knob 0..1%
+   SIZE = 0.60 knob 0..1%
+   MODE = 0.00 sw DREAM/RISE/SWELL
+   BLOOM = 0.50 knob 0.2..4 s
+   SMEAR* = 0.60 knob 0..1%
+   DUCK* = 0.00 sw OFF/ON
+dual_space [Dual Space] (REVERB) trails
+   MIX = 0.40 knob 0..1%
+   TIME = 0.35 knob 20..1500 ms
+   REVERB = 0.40 knob 0..1%
+   REPEATS = 0.40 knob 0..1%
+   ORDER = 0.00 sw DLY>REV/REV>DLY/PARALLEL
+   DAMP* = 0.50 knob 1500..12000 log Hz
+   REVERB ONLY* = 0.00 sw OFF/ON
+   SYNC* = 0.00 sw FREE/1/4/DOT 1/8/1/8
+   R TIME* = 0.40 knob 0.25..1.5x
+   PING-PONG* = 0.00 sw OFF/ON
+sub_octaver [Sub Octaver] (PITCH)
+   DRY = 0.60 knob 0..1%
+   OCT -1 = 0.60 knob 0..1%
+   OCT -2 = 0.00 knob 0..1%
+   OCT +1 = 0.00 knob 0..1%
+   TONE = 0.50 knob 0..1%
+   SENS* = 0.35 knob 0..1%
+   SMOOTH SUB* = 1.00 sw OFF/ON
+pitch_bender [Pitch Bender] (PITCH)
+   POSITION = 0.00 knob 0..1%
+   MIX = 0.70 knob 0..1%
+   GLIDE = 0.20 knob 0.005..0.5 log s
+   SHIFT = 0.00 sw OCT UP/2 OCT UP/5TH UP/OCT DOWN/2 OCT DOWN/DIVE BOMB
+   DRY = 1.00 sw MUTED/KEPT
+   WINDOW* = 0.50 knob 20..80 ms
+interval_harmony [Interval Harmony] (PITCH)
+   VOICE 1 = 0.67 knob -12..12 st
+   VOICE 2 = 0.79 knob -12..12 st
+   LEVEL 1 = 0.60 knob 0..1%
+   LEVEL 2 = 0.40 knob 0..1%
+   DETUNE = 0.20 knob 0..50 ct
+   DRY = 0.80 knob 0..1%
+   QUALITY = 0.00 sw SMOOTH/FAST
+   SPREAD* = 0.00 knob 0..1%
+   STEREO* = 1.00 knob 0..1%
+grain_cloud [Grain Cloud] (PITCH) trails
+   SIZE = 0.40 knob 15..500 log ms
+   DENSITY = 0.50 knob 1..80 log /s
+   PITCH = 0.50 knob -12..12 st
+   SPRAY = 0.40 knob 0..1%
+   MIX = 0.50 knob 0..1%
+   SHAPE = 0.00 sw HANN/TRI/RAMP
+   FEEDBACK* = 0.20 knob 0..1%
+   PITCH SCATTER* = 0.15 knob 0..1%
+cry_wah [Cry Wah] (FILTER)
+   POSITION = 0.50 knob 0..1%
+   RESONANCE = 0.50 knob 0..1%
+   VOLUME = 0.50 knob -12..12 dB
+   MIX = 1.00 knob 0..1%
+   VOICE = 0.00 sw VINTAGE/MODERN/BASS
+   SOURCE = 0.00 sw PEDAL/LFO/ENVELOPE
+   LFO RATE* = 0.40 knob 0.2..8 log Hz
+   SENS* = 0.50 knob 0..1%
+   TREADLE LAG* = 1.00 sw OFF/ON
+quack_filter [Quack Filter] (FILTER)
+   SENSITIVITY = 0.50 knob 0..1%
+   PEAK = 0.50 knob 0..1%
+   FREQ = 0.30 knob 120..1500 log Hz
+   DECAY = 0.40 knob 0.03..0.8 log s
+   MIX = 1.00 knob 0..1%
+   FILTER = 0.50 sw LOW-PASS/BAND-PASS/HIGH-PASS
+   SWEEP = 0.00 sw UP/DOWN
+   RANGE* = 0.60 knob 0..1%
+tape_loss [Tape Loss] (LO-FI)
+   WOW = 0.30 knob 0..1%
+   VOLUME = 0.50 knob -12..9 dB
+   SATURATE = 0.35 knob 0..1%
+   FAILURE = 0.20 knob 0..1%
+   FLUTTER = 0.30 knob 0..1%
+   MODEL = 0.00 sw FERRIC/CHROME/METAL/WORN
+   PERFORM = 0.00 sw STOP/FILTER/FAIL
+   NOISE = 0.50 sw NONE/MILD/HEAVY
+   DRY = 0.00 sw NONE/SMALL/UNITY
+   DRY TYPE* = 0.00 sw OFF/ON
+   DROP BYPASS* = 0.00 sw OFF/ON
+   SNAG BYPASS* = 0.00 sw OFF/ON
+   HUM BYPASS* = 0.00 sw OFF/ON
+crush_lofi [Crush Lo-Fi] (LO-FI)
+   RATE = 0.70 knob 1500..48000 log Hz
+   BITS = 0.75 knob 3..16 bit
+   SURFACE = 0.40 knob 0..1%
+   WOW = 0.30 knob 0..1%
+   TONE = 0.60 knob 1200..14000 log Hz
+   MIX = 1.00 knob 0..1%
+   NOISE = 1.00 sw DUST/HISS/CRACKLE
+   RAW ALIAS* = 0.00 sw OFF/ON
+   RUMBLE* = 0.30 knob 0..1%

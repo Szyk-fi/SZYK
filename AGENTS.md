@@ -2635,3 +2635,8 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Atlas is native: `src/apps/atlas_sheet.rs` implements `PresetSource` over `library` (factory, bank, user files); `Entry` gained `character`/`purpose` (first tag, description); `Source::Bank`. Patch ids must not be built-in names (`noise`, `fold`, `m1..m8`...), `compile` says so.
 - Honest counts: breath/bow exciters in Elements, Mini-Elements bow/blow modes and very quiet resonators in Rings were dropped (unrepeatable level or never release). Nothing was heard by ear.
 - `preset_sheet` check: `PORTAMAX_PRESET_APPS`, `PORTAMAX_PRESET_PREFIX`; pictures `progress-shots/fix18b-presets-*.png`.
+
+## Presets, Wave 1 group C (branch `preset-w1c`, 2026-11-08)
+- Trellis 121, Analog Drums 116 (whole kits), Pedalboard 145 (whole boards, native `PedPresets`). Loom not done (project/pattern semantics need a decision; see docs/PRESETS.md). Nothing was heard by ear: levels, ring-out, category rules and distinctness are measurements.
+- Generators: `tools/gen_trellis.py`, `tools/gen_analog_drums.py`, `tools/gen_pedalboard.py` (pedal names and controls checked against `tools/pedal_catalogue.txt`, a dump of the app's pedal table via `CAT_DUMP=f cargo test pedal_catalogue -- --ignored`). Tests: `apps/{trellis,analog_drums,pedalboard}/preset_tests.rs`.
+- Shared files touched additively: `src/presets/factory_data.rs` (two lines, trellis and analog_drums), `examples/slint_common/preset_sheet_check.rs` (`PORTAMAX_PRESET_APPS`, `PORTAMAX_PRESET_PREFIX`). Pictures `progress-shots/fix18c-presets-*.png`.
