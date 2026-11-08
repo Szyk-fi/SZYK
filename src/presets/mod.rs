@@ -207,3 +207,5 @@ impl Session {
 pub mod export;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wave1a_tests;
