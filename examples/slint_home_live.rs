@@ -4304,7 +4304,7 @@ slint::slint! {
         // launcher is not instantiated during boot, so no rows can bleed out.
         // The preset sheet over everything but the bars.
         if root.preset-open && !root.splash-active : PresetSheet {
-            width: root.display-width; height: root.display-height - 40px - 48px;
+            y: 24px; width: root.display-width; height: root.display-height - 40px - 48px;
             ink: root.screen-ink; paper: root.screen-bg; accent: root.accent;
             title: root.preset-title; chips: root.preset-chips; chip-sel: root.preset-chip-sel;
             names: root.preset-names; cats: root.preset-cats; current: root.preset-current; fav: root.preset-fav; user: root.preset-user;

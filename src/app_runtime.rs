@@ -279,6 +279,7 @@ impl App for LazyApp {
     }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> { self.instance.as_ref().map_or_else(Vec::new, |a| a.instrument_settings()) }
     fn instance_params(&self) -> Vec<crate::app::Param> { self.instance.as_ref().map_or_else(Vec::new, |a| a.instance_params()) }
+    fn presets(&mut self) -> Option<&mut dyn crate::app::PresetSource> { self.ensure().presets() }
     fn restore_params(&mut self, saved: &[crate::app::Param]) { self.ensure().restore_params(saved); self.wake(); }
     fn adjust_setting(&mut self, index: usize, delta: i32) { self.ensure().adjust_setting(index, delta); self.wake(); }
     fn reset_setting(&mut self, label: &str) -> bool { self.unlatch(); self.ensure(); let d = self.defaults.clone().unwrap_or_default(); let ok = crate::defaults::reset_setting(self.instance.as_mut().unwrap().as_mut(), &d, label); self.wake(); ok }

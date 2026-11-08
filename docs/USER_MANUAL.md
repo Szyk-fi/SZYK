@@ -122,6 +122,14 @@ The rule is one piece of code, `src/touch_range.rs` (Rust) with `examples/slint_
 
 Envelope, trigger and gate-driven apps (ADSR, Peaks, Stages, Tides, Kinks, Chance, Analog Drums, Theremin and the voice modules: Plaits, Braids, Rings, Elements, Hydra, Rev2 and so on) show a big button on a free F key: F3 when the app has no transport action, otherwise F2. It is labelled GATE (hold it: gate high) or TRIG, KICK, CLOCK, SAMPLE as fits the app. Hold it and the gate stays high; tap it and you get a trigger at least 60 ms long. It writes the app's real gate or trigger jack, the same cable a patch cord writes, so the engine, the Mixer and anything patched from it react. The F key is 200 x 48 px. The full list, with the jack each app uses and the apps left without one, is in `docs/TRIGGER_BUTTONS.md`.
 
+### Presets (hold F2)
+
+Hold **F2** for half a second in an app with presets (Rev2, Hydra, Tessera, Vocoder, June-60, Wisp) to open the preset sheet:
+category chips across the top, seven presets a page, a letter filter, and **FAV / SAVE / INIT / RANDOM / MUTATE** along the bottom.
+D-pad up/down moves, left/right pages, knob 1 changes category, knob 2 the letter, a knob 2 press (or a tap on a row) loads it,
+R1 or **CLOSE** leaves. A tap on F2 closes it. SAVE keeps the sound on the panel under the category you are browsing. Details in
+`docs/PRESETS.md`.
+
 ## 2. How routing works
 
 Nothing is hardwired. Every app that produces audio publishes it on a shared
