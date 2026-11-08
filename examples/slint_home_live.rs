@@ -100,6 +100,8 @@ mod instances;
 mod keyboard;
 #[path = "../src/paramlist.rs"]
 mod paramlist;
+#[path = "../src/presets/mod.rs"]
+mod presets;
 #[path = "../src/plaits_ffi.rs"]
 mod plaits_ffi;
 #[path = "../src/flavour/mod.rs"]
@@ -295,6 +297,7 @@ slint::slint! {
     import { SettingsPanel } from "slint_common/settings_panel.slint";
     import { LauncherPanel } from "slint_common/launcher_panel.slint";
     import { HomeTiles } from "slint_common/home_tiles.slint";
+    import { PresetSheet } from "slint_common/preset_sheet.slint";
     import { MapPanel, MapBox, MapCable, MapRow, MapMini, PickRow } from "slint_common/map_panel.slint";
     import { NameKeyboard, KbCell } from "slint_common/keyboard.slint";
     import { ControlsPanel, CtlCell } from "slint_common/controls_panel.slint";
@@ -1340,6 +1343,25 @@ slint::slint! {
         f-held(i, down) => { root.f-down(i, down); }
         // The Deck: hold HOME and the 16 pads are app slots (8 pinned, 8 recent). It stays open until an app is picked or HOME is pressed again.
         in-out property <bool> deck-open: false;
+        // The preset sheet (src/presets, docs/PRESETS.md): one browser over every app that has presets.
+        in-out property <bool> preset-open: false;
+        in-out property <string> preset-title: "";
+        in-out property <[string]> preset-chips: [];
+        in-out property <int> preset-chip-sel: 0;
+        in-out property <[string]> preset-names: [];
+        in-out property <[string]> preset-cats: [];
+        in-out property <[bool]> preset-current: [];
+        in-out property <[bool]> preset-fav: [];
+        in-out property <[bool]> preset-user: [];
+        in-out property <int> preset-selected: -1;
+        in-out property <string> preset-letter: "ANY";
+        in-out property <string> preset-page: "";
+        in-out property <string> preset-note: "";
+        in-out property <bool> preset-selected-fav: false;
+        callback preset-row(int);
+        callback preset-star(int);
+        callback preset-chip(int);
+        callback preset-btn(int);
         // Hold a Rove dial: the mod sheet.
         in-out property <[float]> rove-dial-mod: [];
         in-out property <[float]> rove-dial-mod-now: [];
@@ -4280,6 +4302,18 @@ slint::slint! {
         }
         // Cover the complete display, including the title and footer. The
         // launcher is not instantiated during boot, so no rows can bleed out.
+        // The preset sheet over everything but the bars.
+        if root.preset-open && !root.splash-active : PresetSheet {
+            width: root.display-width; height: root.display-height - 40px - 48px;
+            ink: root.screen-ink; paper: root.screen-bg; accent: root.accent;
+            title: root.preset-title; chips: root.preset-chips; chip-sel: root.preset-chip-sel;
+            names: root.preset-names; cats: root.preset-cats; current: root.preset-current; fav: root.preset-fav; user: root.preset-user;
+            selected: root.preset-selected; letter: root.preset-letter; page: root.preset-page; note: root.preset-note; selected-fav: root.preset-selected-fav;
+            pick(i) => { root.preset-row(i); }
+            star(i) => { root.preset-star(i); }
+            chip(i) => { root.preset-chip(i); }
+            btn(i) => { root.preset-btn(i); }
+        }
         if root.splash-active : Rectangle {
             y: root.hide-chrome ? 0px : -40px; width: root.display-width; height: root.display-height;
             background: root.screen-bg;
@@ -6616,6 +6650,131 @@ fn mod_sheet_frame(ui: &LiveHomeScreen, m: &mut ModSheet, app_name: &str, app_id
     set_model!(ui, get_rove_dial_mod_now, set_rove_dial_mod_now, now);
 }
 
+// ----------------------------------------------------------------------------- the preset sheet (src/presets)
+
+/// The preset sheet over the app on screen: the session and list model while it is open, and what was tapped since the last frame.
+struct PresetUi {
+    open: bool,
+    app: usize,
+    name: String,
+    session: Option<presets::Session>,
+    browser: Option<presets::browser::Browser>,
+    pending: Vec<PresetEv>,
+    note: String,
+    seed: u64,
+    /// When the F2 key went down, and how long it was held once it came up (a long press opens the sheet).
+    f2_down: Option<std::time::Instant>,
+    f2_held: Option<std::time::Duration>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum PresetEv { Open(usize), Row(usize), Star(usize), Chip(usize), Btn(i32), Step(i32), Load }
+
+/// How long F2 is held to open the sheet.
+const PRESET_HOLD: std::time::Duration = std::time::Duration::from_millis(500);
+
+impl PresetUi {
+    fn new() -> Self {
+        Self { open: false, app: 0, name: String::new(), session: None, browser: None, pending: Vec::new(), note: String::new(), seed: 1, f2_down: None, f2_held: None }
+    }
+}
+
+/// Entries, categories, favourites and the loaded one, as the list model wants them.
+fn preset_refresh(s: &mut presets::Session, a: &mut dyn app::App, b: &mut presets::browser::Browser) {
+    let entries = s.entries(a);
+    let cats = s.categories(a);
+    let favs: Vec<bool> = entries.iter().enumerate().map(|(i, e)| s.is_favourite(a, i, e)).collect();
+    let cur = s.current(a);
+    b.replace(entries, cats, favs, cur);
+}
+
+fn preset_frame(ui: &LiveHomeScreen, p: &mut PresetUi, apps: &mut [(String, Box<dyn app::App>)], active: Option<usize>) {
+    if p.open && active != Some(p.app) { p.open = false; p.session = None; p.browser = None; }
+    for e in std::mem::take(&mut p.pending) {
+        if let PresetEv::Open(i) = e {
+            if p.open { continue; }
+            let Some((name, a)) = apps.get_mut(i) else { continue };
+            if let Some(mut s) = presets::Session::open(name, a.as_mut()) {
+                let mut b = presets::browser::Browser::new(Vec::new(), Vec::new(), Vec::new(), None, s.recents());
+                preset_refresh(&mut s, a.as_mut(), &mut b);
+                p.open = true; p.app = i; p.name = name.clone(); p.note.clear();
+                p.session = Some(s); p.browser = Some(b);
+            }
+            continue;
+        }
+        if !p.open { continue; }
+        let Some((_, a)) = apps.get_mut(p.app) else { continue };
+        let a = a.as_mut();
+        let mut close = false;
+        {
+            let (Some(s), Some(b)) = (p.session.as_mut(), p.browser.as_mut()) else { continue };
+            match e {
+                PresetEv::Open(_) => {}
+                PresetEv::Row(r) => { if let Some(idx) = b.select_row(r) { if s.load(a, idx) { b.set_current(s.current(a)); p.note.clear(); } } }
+                PresetEv::Load => { if let Some(idx) = b.selected_entry() { if s.load(a, idx) { b.set_current(s.current(a)); p.note.clear(); } } }
+                PresetEv::Star(r) => { if let Some(idx) = b.rows().get(r).map(|x| x.idx) { let now = s.toggle_favourite(a, idx); b.set_fav(idx, now); } }
+                PresetEv::Chip(i) => { let first = b.chip_window().1; b.set_chip(first + i); p.note.clear(); }
+                PresetEv::Step(d) => { b.step(d); p.note.clear(); }
+                PresetEv::Btn(n) => match n {
+                    0 => close = true,
+                    1 => {
+                        // SAVE: the sound on the panel becomes a user preset in the category being browsed.
+                        let chips = b.chips().to_vec();
+                        let cur_cat = b.current().and_then(|c| b.entries().get(c)).map(|e| e.category.clone());
+                        let cat = if b.chip >= presets::browser::RECENT + 1 { chips[b.chip].clone() } else { cur_cat.or_else(|| s.categories(a).first().cloned()).unwrap_or_else(|| "User".into()) };
+                        let n = s.entries(a).iter().filter(|e| e.user && e.category == cat).count() + 1;
+                        let name = format!("User {n}");
+                        match s.save_user(a, &name, &cat) {
+                            Ok(_) => { preset_refresh(s, a, b); p.note = format!("SAVED {cat} > {name}"); }
+                            Err(e) => p.note = format!("COULD NOT SAVE: {e}"),
+                        }
+                    }
+                    2 => { s.init(a); b.set_current(s.current(a)); p.note = "INIT: the app's starting sound".into(); }
+                    3 | 4 => {
+                        p.seed = p.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                        if n == 3 { s.randomize(a, p.seed); p.note = "RANDOM: a new sound. SAVE keeps it".into(); } else { s.mutate(a, p.seed); p.note = "MUTATE: a small change. SAVE keeps it".into(); }
+                        b.set_current(s.current(a));
+                    }
+                    5 => { if let Some(idx) = b.selected_entry() { let now = s.toggle_favourite(a, idx); b.set_fav(idx, now); } }
+                    6 => b.step_page(-1),
+                    7 => b.step_page(1),
+                    8 => b.step_letter(-1),
+                    9 => b.step_letter(1),
+                    10 => b.step_chip(-1),
+                    11 => b.step_chip(1),
+                    _ => {}
+                },
+            }
+        }
+        if close { p.open = false; p.session = None; p.browser = None; }
+    }
+    ui.set_preset_open(p.open);
+    if !p.open { return; }
+    let Some(b) = p.browser.as_ref() else { return };
+    let rows = b.rows();
+    ui.set_preset_title(format!("PRESETS \u{B7} {} \u{B7} {} OF {}", p.name.to_uppercase(), b.len(), b.entries().len()).into());
+    let (chips, _first, at) = b.chip_window();
+    set_model!(ui, get_preset_chips, set_preset_chips, chips.iter().map(|c| slint::SharedString::from(c.as_str())).collect::<Vec<_>>());
+    ui.set_preset_chip_sel(at as i32);
+    set_model!(ui, get_preset_names, set_preset_names, rows.iter().map(|r| slint::SharedString::from(r.name.as_str())).collect::<Vec<_>>());
+    set_model!(ui, get_preset_cats, set_preset_cats, rows.iter().map(|r| slint::SharedString::from(r.category.as_str())).collect::<Vec<_>>());
+    set_model!(ui, get_preset_current, set_preset_current, rows.iter().map(|r| r.current).collect::<Vec<_>>());
+    set_model!(ui, get_preset_fav, set_preset_fav, rows.iter().map(|r| r.fav).collect::<Vec<_>>());
+    set_model!(ui, get_preset_user, set_preset_user, rows.iter().map(|r| r.user).collect::<Vec<_>>());
+    ui.set_preset_selected(rows.iter().position(|r| r.selected).map_or(-1, |x| x as i32));
+    ui.set_preset_letter(b.letter_text().into());
+    ui.set_preset_page(b.page_text().into());
+    ui.set_preset_selected_fav(rows.iter().find(|r| r.selected).map_or(false, |r| r.fav));
+    let note = if !p.note.is_empty() {
+        p.note.clone()
+    } else if let Some(e) = b.selected_entry().and_then(|i| b.entries().get(i)) {
+        if e.purpose.is_empty() { format!("{} \u{B7} {}", e.category, e.character) } else { format!("{} \u{B7} {}", e.character, e.purpose) }
+    } else {
+        "Nothing here. Pick another category, or SAVE the sound on the panel.".into()
+    };
+    ui.set_preset_note(note.into());
+}
+
 fn play_dial_label(app: &mut dyn app::App, dial: i32) -> Option<String> {
     // The dial's label names the setting; an app without a play column
     // (one that builds its Rove screen by hand) is asked for its dials.
@@ -8586,6 +8745,11 @@ fn main() {
 
     println!("App registry ready; creating Slint window");
     let ui = LiveHomeScreen::new().unwrap();
+    let preset_ui = Rc::new(RefCell::new(PresetUi::new()));
+    { let p = Rc::clone(&preset_ui); ui.on_preset_row(move |i| p.borrow_mut().pending.push(PresetEv::Row(i.max(0) as usize))); }
+    { let p = Rc::clone(&preset_ui); ui.on_preset_star(move |i| p.borrow_mut().pending.push(PresetEv::Star(i.max(0) as usize))); }
+    { let p = Rc::clone(&preset_ui); ui.on_preset_chip(move |i| p.borrow_mut().pending.push(PresetEv::Chip(i.max(0) as usize))); }
+    { let p = Rc::clone(&preset_ui); ui.on_preset_btn(move |i| p.borrow_mut().pending.push(PresetEv::Btn(i))); }
     {
         let names: Vec<slint::SharedString> = apps.borrow().iter().map(|(n, _)| n.as_str().into()).collect();
         set_model!(ui, get_home_names, set_home_names, names);
@@ -8815,8 +8979,14 @@ fn main() {
     let sound_for_f = sound.clone();
     let stop_hold_for_down = Rc::clone(&stop_hold);
     let (trigger_for_down, slot_for_down, seen_for_down) = (Rc::clone(&trigger), Rc::clone(&trig_slot), Rc::clone(&trig_down_seen));
+    let preset_for_down = Rc::clone(&preset_ui);
     ui.on_f_down(move |i, down| {
         if std::env::var("PLAY_TRACE").is_ok() { eprintln!("cb f_down {i} {down}"); }
+        if i == 1 {
+            let mut pu = preset_for_down.borrow_mut();
+            if down { pu.f2_down = Some(std::time::Instant::now()); pu.f2_held = None; }
+            else if let Some(t) = pu.f2_down.take() { pu.f2_held = Some(t.elapsed()); }
+        }
         if slot_for_down.get() == Some(i as usize) {
             if down { seen_for_down.set(true); }
             trigger_for_down.borrow_mut().set_held(down, std::time::Instant::now());
@@ -8854,12 +9024,26 @@ fn main() {
     let play_for_f = Rc::clone(&play);
     { let apps = Rc::clone(&apps); let active = Rc::clone(&active); ui.on_rove_action_pressed(move || { if let Some(i) = *active.borrow() { apps.borrow_mut()[i].1.rove_action(); } }); }
     let (trigger_for_click, slot_for_click, seen_for_click) = (Rc::clone(&trigger), Rc::clone(&trig_slot), Rc::clone(&trig_down_seen));
+    let preset_for_click = Rc::clone(&preset_ui);
     ui.on_f_clicked(move |i| { if std::env::var("PLAY_TRACE").is_ok() { eprintln!("cb f_clicked {i}"); }
         // The free F key is the TRIGGER / GATE button: a click that ends a touch (`f_down` was seen) is just the release;
         // a key press with no down event is a trigger.
         if slot_for_click.get() == Some(i as usize) {
             if !seen_for_click.replace(false) { trigger_for_click.borrow_mut().tap(std::time::Instant::now()); }
             return;
+        }
+        if i == 1 {
+            // F2 held opens the preset sheet of an app that has presets; a tap while it is open closes it.
+            let mut pu = preset_for_click.borrow_mut();
+            if pu.open { pu.pending.push(PresetEv::Btn(0)); pu.f2_down = None; pu.f2_held = None; return; }
+            let held = pu.f2_held.take().or_else(|| pu.f2_down.take().map(|t| t.elapsed()));
+            if held.is_some_and(|d| d >= PRESET_HOLD) {
+                if let Some(idx) = *active_for_f.borrow() {
+                    let mut a = apps_for_f.borrow_mut();
+                    let (n, app) = &mut a[idx];
+                    if presets::Session::has_presets(n, app.as_mut()) { pu.pending.push(PresetEv::Open(idx)); return; }
+                }
+            }
         }
         if i == 3 {
             let hold = { let mut h = stop_hold.borrow_mut(); match h.down_at.take() { Some(t) => { h.skip_up = true; h.last_hold = None; Some(t.elapsed()) } None => h.last_hold.take() } };
@@ -8956,6 +9140,7 @@ fn main() {
     let play_for_timer = Rc::clone(&play);
     let host_for_timer = Rc::clone(&instance_host);
     let mod_for_timer = Rc::clone(&mod_sheet);
+    let preset_for_timer = Rc::clone(&preset_ui);
     let slide_for_timer = Rc::clone(&slide);
     let (trigger_for_timer, slot_for_timer) = (Rc::clone(&trigger), Rc::clone(&trig_slot));
     let pending_reset_timer = Rc::clone(&pending_reset);
@@ -9228,6 +9413,22 @@ fn main() {
                 if input.knob1_press { m.pending.push(ModEvent::Close); }
                 input.navigation_steps = 0; input.nav_x = 0; input.knob1 = 0; input.knob2 = 0; input.knob1_press = false; input.knob2_press = false;
             }
+        }
+        // The preset sheet takes the keys while it is open: up/down moves, knob 1 the category, knob 2 the letter,
+        // left/right the page, a knob 2 press loads the selected preset, a knob 1 press or R1 closes.
+        {
+            let mut pu = preset_for_timer.borrow_mut();
+            if pu.open {
+                if input.navigation_steps != 0 { pu.pending.push(PresetEv::Step(input.navigation_steps.signum())); }
+                if input.nav_x != 0 { pu.pending.push(PresetEv::Btn(if input.nav_x > 0 { 7 } else { 6 })); }
+                if input.knob1 != 0 { pu.pending.push(PresetEv::Btn(if input.knob1 > 0 { 11 } else { 10 })); }
+                if input.knob2 != 0 { pu.pending.push(PresetEv::Btn(if input.knob2 > 0 { 9 } else { 8 })); }
+                if input.knob2_press { pu.pending.push(PresetEv::Load); }
+                if input.knob1_press || input.shoulder_press[1] { pu.pending.push(PresetEv::Btn(0)); }
+                input.navigation_steps = 0; input.nav_x = 0; input.knob1 = 0; input.knob2 = 0; input.knob1_press = false; input.knob2_press = false;
+                input.shoulder_press = [false, false]; input.shoulders = [false, false];
+            }
+            preset_frame(&ui, &mut pu, &mut apps_ref, *active_for_timer.borrow());
         }
         // The Deck takes the pads while it is open; a jump leaves the current app.
         {

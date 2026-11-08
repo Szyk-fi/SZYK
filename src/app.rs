@@ -417,12 +417,46 @@ pub struct Param {
     pub norm: Option<f32>,
 }
 
+/// One line of the shell's preset list (the preset system, `presets`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PresetEntry {
+    pub name: String,
+    pub category: String,
+    /// dark / bright / sparse / dense / static / moving ... (free text, one word).
+    pub character: String,
+    /// One plain line: what the sound is for. Empty only for a legacy store that never had one.
+    pub purpose: String,
+    pub user: bool,
+}
+
+/// What an app that keeps its own preset store offers the shell's preset sheet (`App::presets`).
+pub trait PresetSource {
+    fn entries(&self) -> Vec<PresetEntry>;
+    /// The app's categories, in the order the chips show them.
+    fn categories(&self) -> Vec<String>;
+    /// The entry loaded now, when it is still the one on the panel.
+    fn current(&self) -> Option<usize>;
+    fn load(&mut self, idx: usize) -> bool;
+    /// Back to the app's initial sound.
+    fn init(&mut self);
+    /// Saves the sound as a user preset and returns its index in `entries`.
+    fn save_user(&mut self, name: &str, category: &str) -> Result<usize, String>;
+    fn randomize(&mut self, seed: u64);
+    fn mutate(&mut self, seed: u64);
+    /// An app with its own favourites answers here; `None` leaves them to the shell's store.
+    fn favourite(&self, _idx: usize) -> Option<bool> { None }
+    fn set_favourite(&mut self, _idx: usize, _on: bool) -> bool { false }
+}
+
 pub trait App {
     /// The app's parameters as the patch file keeps them for a copy of the app (empty = this app does not
     /// save any). Apps built on the shared play kit answer from their controls.
     fn instance_params(&self) -> Vec<Param> { Vec::new() }
     /// Puts saved parameters back (a copy is rebuilt from the patch file, or made from another one).
     fn restore_params(&mut self, _saved: &[Param]) {}
+    /// An app that keeps its own preset store answers here with a wrapper the shell's preset sheet can browse (see
+    /// `presets`); the others get the generic path when `assets/presets/<app>.json` exists.
+    fn presets(&mut self) -> Option<&mut dyn PresetSource> { None }
     /// Configured live routes, frozen buffers, or external control outputs that
     /// must continue after leaving this screen. Transport is handled separately.
     fn needs_background_audio(&self) -> bool { false }
