@@ -11,7 +11,7 @@ use std::{cell::RefCell, rc::Rc};
 use super::super::{preset_frame, PresetEv, PresetUi};
 
 const IDS: &[&str] = &["prophet", "june60", "bebot", "vocoder", "hydra", "tessera"];
-const ROW_Y: f32 = 70.0;
+const ROW_Y: f32 = 68.0;
 const ROW_H: f32 = 36.0;
 
 fn grab(window: &MinimalSoftwareWindow, w: u32, h: u32) -> Vec<u8> {
