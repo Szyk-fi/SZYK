@@ -210,3 +210,75 @@ fn explore_plaits_fm() {
     std::env::set_var("PORTAMAX_PRESET_TABLE", "1");
     table(&samples);
 }
+
+// ---- Dexed: the native preset sheet (96 factory voices over three DX7 banks, the rest under "Imported") ----
+fn dexed_sheet() -> Vec<crate::app::PresetEntry> {
+    let mut a = dexed();
+    a.presets().expect("dexed has a sheet").entries()
+}
+fn dexed_play(idx: usize, held: f32, tail: f32) -> (Sample, Vec<(String, f32)>) {
+    let mut app = dexed();
+    let e = app.presets().unwrap().entries()[idx].clone();
+    assert!(app.presets().unwrap().load(idx), "{}: loads", e.name);
+    assert_eq!(app.presets().unwrap().current(), Some(idx), "{}: current after load", e.name);
+    let mut proc = app.audio_processor().expect("audio");
+    app.tick(&held_pads(&[12]));
+    let mut all = render(proc.as_mut(), held);
+    let h = all.len() / 2;
+    app.tick(&held_pads(&[]));
+    all.extend(render(proc.as_mut(), tail));
+    let mono: Vec<f32> = all.chunks(2).map(|c| 0.5 * (c[0] + c[1])).collect();
+    // A voice is a choice, not a quantity: each one is its own label, so any two differ fully.
+    let params = vec![(format!("Voice={}", e.name), 1.0)];
+    (Sample { name: e.name, category: e.category, mono, held: h }, params)
+}
+fn dexed_rules(category: &str, f: &Features, _t: &Features) -> Option<String> {
+    match category {
+        "Bass" if f.low_ratio < 0.3 => Some(format!("a bass with only {:.0}% of its energy below 250 Hz", f.low_ratio * 100.0)),
+        "Percussion" if f.decay_ms > 2500.0 => Some(format!("a percussion voice that rings for {:.0} ms", f.decay_ms)),
+        "Strings & Pads" if f.attack_ms < 4.0 => Some(format!("a string or pad with no attack ({:.0} ms)", f.attack_ms)),
+        _ => None,
+    }
+}
+
+#[test]
+fn dexed_sheet_lists_96_factory_voices_by_category_and_the_rest_as_imported() {
+    let e = dexed_sheet();
+    let factory: Vec<_> = e.iter().filter(|x| x.category != "Imported").collect();
+    assert_eq!(factory.len(), 96, "factory voices");
+    let mut cats = std::collections::BTreeMap::new();
+    for x in &factory {
+        *cats.entry(x.category.clone()).or_insert(0) += 1;
+        assert!(x.purpose.ends_with('.') && x.purpose.chars().count() >= 24, "{}", x.name);
+    }
+    println!("{cats:?}");
+    for (c, n) in &cats {
+        assert!(*n >= 6, "{c}: {n}");
+    }
+    assert!(e.iter().any(|x| x.category == "Imported"), "Giorgio Robino's bank shows up");
+    let mut a = dexed();
+    let p = a.presets().unwrap();
+    assert!(!p.load(100_000));
+    assert!(p.save_user("x", "Keys").is_err());
+    p.randomize(7);
+    p.mutate(3);
+    p.init();
+    assert_eq!(p.current(), Some(0));
+}
+
+#[test]
+fn dexed_every_factory_voice_sounds_releases_and_differs() {
+    let n = dexed_sheet().iter().filter(|x| x.category != "Imported").count();
+    let (mut s, mut p) = (Vec::new(), Vec::new());
+    for i in 0..n {
+        let (a, b) = dexed_play(i, 1.5, 4.0);
+        s.push(a);
+        p.push(b);
+    }
+    table(&s);
+    // FM voices on one held note differ in ways the seven-feature vector only partly sees (a marimba and a kalimba measure 0.014
+    // apart), so the audio floor is 0.01; that each voice really is its own is checked on the operator data in make_dx7_extra.py.
+    let lim = Limits { peak_lo: 0.02, peak_hi: 1.0, min_audio: 0.01, ..Limits::SYNTH };
+    let v = features::violations(&s, &p, SR, &lim, &dexed_rules);
+    assert!(v.is_empty(), "{} violations:\n{}", v.len(), v.join("\n"));
+}

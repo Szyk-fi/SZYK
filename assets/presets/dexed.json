@@ -1,0 +1,784 @@
+{
+ "app": "dexed",
+ "categories": [
+  "Keys",
+  "Mallets & Bells",
+  "Plucked",
+  "Bass",
+  "Organ",
+  "Strings & Pads",
+  "Brass & Winds",
+  "Leads",
+  "Percussion"
+ ],
+ "presets": [
+  {
+   "name": "ROVE EP 1",
+   "bank": "Factory ROVE Voices",
+   "voice": 0,
+   "category": "Keys",
+   "character": "classic",
+   "purpose": "The house electric piano: warm body with a soft tine."
+  },
+  {
+   "name": "Tine Bell",
+   "bank": "Factory ROVE Voices",
+   "voice": 1,
+   "category": "Keys",
+   "character": "glassy",
+   "purpose": "A bell-like tine piano for sparse, ringing chords."
+  },
+  {
+   "name": "Dream EP",
+   "bank": "Factory ROVE Voices",
+   "voice": 2,
+   "category": "Keys",
+   "character": "dreamy",
+   "purpose": "A slow, chorused electric piano for ballads."
+  },
+  {
+   "name": "Wurly",
+   "bank": "Factory ROVE Voices",
+   "voice": 3,
+   "category": "Keys",
+   "character": "reedy",
+   "purpose": "A reedy Wurlitzer-style piano for pop and soul."
+  },
+  {
+   "name": "Marimba",
+   "bank": "Factory ROVE Voices",
+   "voice": 4,
+   "category": "Mallets & Bells",
+   "character": "woody",
+   "purpose": "A warm marimba for melodic patterns."
+  },
+  {
+   "name": "Vibes",
+   "bank": "Factory ROVE Voices",
+   "voice": 5,
+   "category": "Mallets & Bells",
+   "character": "shimmering",
+   "purpose": "A vibraphone with a slow tremolo for jazz chords."
+  },
+  {
+   "name": "Tubular",
+   "bank": "Factory ROVE Voices",
+   "voice": 6,
+   "category": "Mallets & Bells",
+   "character": "ringing",
+   "purpose": "Long tubular bells for big, dramatic moments."
+  },
+  {
+   "name": "Glass Bell",
+   "bank": "Factory ROVE Voices",
+   "voice": 7,
+   "category": "Mallets & Bells",
+   "character": "icy",
+   "purpose": "A clear glass bell for high, sparkling lines."
+  },
+  {
+   "name": "Kalimba",
+   "bank": "Factory ROVE Voices",
+   "voice": 8,
+   "category": "Mallets & Bells",
+   "character": "plinky",
+   "purpose": "A kalimba thumb piano for simple, bright figures."
+  },
+  {
+   "name": "Music Box",
+   "bank": "Factory ROVE Voices",
+   "voice": 9,
+   "category": "Mallets & Bells",
+   "character": "delicate",
+   "purpose": "A tiny music box for lullaby tunes."
+  },
+  {
+   "name": "Steel Drum",
+   "bank": "Factory ROVE Voices",
+   "voice": 10,
+   "category": "Mallets & Bells",
+   "character": "tropical",
+   "purpose": "A steel pan for island-style melodies."
+  },
+  {
+   "name": "Gong",
+   "bank": "Factory ROVE Voices",
+   "voice": 11,
+   "category": "Mallets & Bells",
+   "character": "huge",
+   "purpose": "A deep gong for swells and endings."
+  },
+  {
+   "name": "Harp",
+   "bank": "Factory ROVE Voices",
+   "voice": 12,
+   "category": "Plucked",
+   "character": "flowing",
+   "purpose": "A harp for glissandi and broken chords."
+  },
+  {
+   "name": "Koto",
+   "bank": "Factory ROVE Voices",
+   "voice": 13,
+   "category": "Plucked",
+   "character": "sharp",
+   "purpose": "A koto-style pluck for sparse melodic lines."
+  },
+  {
+   "name": "Clav",
+   "bank": "Factory ROVE Voices",
+   "voice": 14,
+   "category": "Keys",
+   "character": "funky",
+   "purpose": "A snappy clavinet for funk riffs."
+  },
+  {
+   "name": "Nylon Gtr",
+   "bank": "Factory ROVE Voices",
+   "voice": 15,
+   "category": "Plucked",
+   "character": "soft",
+   "purpose": "A nylon-string guitar for gentle picking."
+  },
+  {
+   "name": "Pluck Bass",
+   "bank": "Factory ROVE Voices",
+   "voice": 16,
+   "category": "Bass",
+   "character": "tight",
+   "purpose": "A tight plucked FM bass for pop and electronic lines."
+  },
+  {
+   "name": "Sub Bass",
+   "bank": "Factory ROVE Voices",
+   "voice": 17,
+   "category": "Bass",
+   "character": "deep",
+   "purpose": "A smooth sub bass to sit under a mix."
+  },
+  {
+   "name": "FM Bass",
+   "bank": "Factory ROVE Voices",
+   "voice": 18,
+   "category": "Bass",
+   "character": "growling",
+   "purpose": "A gritty FM bass with bite."
+  },
+  {
+   "name": "Slap Bass",
+   "bank": "Factory ROVE Voices",
+   "voice": 19,
+   "category": "Bass",
+   "character": "slappy",
+   "purpose": "A snappy slap bass for funk."
+  },
+  {
+   "name": "Organ 842",
+   "bank": "Factory ROVE Voices",
+   "voice": 20,
+   "category": "Organ",
+   "character": "full",
+   "purpose": "A simple drawbar organ with vibrato."
+  },
+  {
+   "name": "Perc Organ",
+   "bank": "Factory ROVE Voices",
+   "voice": 21,
+   "category": "Organ",
+   "character": "percussive",
+   "purpose": "A percussive organ for fast comping."
+  },
+  {
+   "name": "Strings",
+   "bank": "Factory ROVE Voices",
+   "voice": 22,
+   "category": "Strings & Pads",
+   "character": "lush",
+   "purpose": "A soft string section for chords."
+  },
+  {
+   "name": "Warm Pad",
+   "bank": "Factory ROVE Voices",
+   "voice": 23,
+   "category": "Strings & Pads",
+   "character": "warm",
+   "purpose": "A warm pad for background harmony."
+  },
+  {
+   "name": "Glass Pad",
+   "bank": "Factory ROVE Voices",
+   "voice": 24,
+   "category": "Strings & Pads",
+   "character": "glassy",
+   "purpose": "A cool, glassy pad for atmosphere."
+  },
+  {
+   "name": "Choir",
+   "bank": "Factory ROVE Voices",
+   "voice": 25,
+   "category": "Strings & Pads",
+   "character": "vocal",
+   "purpose": "A choir-style pad for slow chords."
+  },
+  {
+   "name": "Brass",
+   "bank": "Factory ROVE Voices",
+   "voice": 26,
+   "category": "Brass & Winds",
+   "character": "bold",
+   "purpose": "A full brass section for stabs and fanfares."
+  },
+  {
+   "name": "Flute",
+   "bank": "Factory ROVE Voices",
+   "voice": 27,
+   "category": "Brass & Winds",
+   "character": "breathy",
+   "purpose": "A breathy flute for light melodies."
+  },
+  {
+   "name": "Saw Lead",
+   "bank": "Factory ROVE Voices",
+   "voice": 28,
+   "category": "Leads",
+   "character": "buzzy",
+   "purpose": "A buzzy saw-style lead for solos."
+  },
+  {
+   "name": "Sync Lead",
+   "bank": "Factory ROVE Voices",
+   "voice": 29,
+   "category": "Leads",
+   "character": "tearing",
+   "purpose": "A sync-style lead for cutting lines."
+  },
+  {
+   "name": "Moon Sweep",
+   "bank": "Factory ROVE Voices",
+   "voice": 30,
+   "category": "Strings & Pads",
+   "character": "sweeping",
+   "purpose": "A slow sweep for transitions."
+  },
+  {
+   "name": "Soft Piano",
+   "bank": "Factory ROVE Voices",
+   "voice": 31,
+   "category": "Keys",
+   "character": "soft",
+   "purpose": "A soft FM piano for quiet, intimate playing."
+  },
+  {
+   "name": "Tine EP 2",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 0,
+   "category": "Keys",
+   "character": "glassy",
+   "purpose": "A bright tine electric piano for chords and comping."
+  },
+  {
+   "name": "Rhodes Lo",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 1,
+   "category": "Keys",
+   "character": "warm",
+   "purpose": "A round, bell-less Rhodes for slow ballad chords."
+  },
+  {
+   "name": "Bright EP",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 2,
+   "category": "Keys",
+   "character": "bright",
+   "purpose": "A hard, bright electric piano that cuts through a band."
+  },
+  {
+   "name": "Hard EP",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 3,
+   "category": "Keys",
+   "character": "hard",
+   "purpose": "A percussive, hammered electric piano for stabs and riffs."
+  },
+  {
+   "name": "Soft Tine",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 4,
+   "category": "Keys",
+   "character": "soft",
+   "purpose": "A gentle, barely-struck tine for quiet intros."
+  },
+  {
+   "name": "DX Piano",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 5,
+   "category": "Keys",
+   "character": "classic",
+   "purpose": "The classic FM piano: a hammer click over a long body."
+  },
+  {
+   "name": "Honky Keys",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 6,
+   "category": "Keys",
+   "character": "detuned",
+   "purpose": "A slightly out-of-tune upright feel for old-time tunes."
+  },
+  {
+   "name": "Pianet",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 7,
+   "category": "Keys",
+   "character": "reedy",
+   "purpose": "A reedy, plucked electric piano with a short bark."
+  },
+  {
+   "name": "Xylo",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 8,
+   "category": "Mallets & Bells",
+   "character": "woody",
+   "purpose": "A dry xylophone for bright, short melodic lines."
+  },
+  {
+   "name": "Celesta",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 9,
+   "category": "Mallets & Bells",
+   "character": "sparkling",
+   "purpose": "A soft celesta for lullaby and music-box lines."
+  },
+  {
+   "name": "Glock",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 10,
+   "category": "Mallets & Bells",
+   "character": "icy",
+   "purpose": "A high glockenspiel for sparkle on top of a mix."
+  },
+  {
+   "name": "Bell Tree",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 11,
+   "category": "Mallets & Bells",
+   "character": "shimmering",
+   "purpose": "A long chime cluster for transitions and endings."
+  },
+  {
+   "name": "Hand Bell",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 12,
+   "category": "Mallets & Bells",
+   "character": "round",
+   "purpose": "A mid-range handbell for hymn-like parts."
+  },
+  {
+   "name": "Temple Blk",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 13,
+   "category": "Mallets & Bells",
+   "character": "hollow",
+   "purpose": "A hollow wood block for ticks and rhythm accents."
+  },
+  {
+   "name": "Crotales",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 14,
+   "category": "Mallets & Bells",
+   "character": "piercing",
+   "purpose": "Tiny, ringing cymbals for the top of a bell part."
+  },
+  {
+   "name": "Wind Chime",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 15,
+   "category": "Mallets & Bells",
+   "character": "airy",
+   "purpose": "A shower of high chimes for atmosphere."
+  },
+  {
+   "name": "Banjo",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 16,
+   "category": "Plucked",
+   "character": "twangy",
+   "purpose": "A bright banjo twang for folk rolls."
+  },
+  {
+   "name": "Sitar-ish",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 17,
+   "category": "Plucked",
+   "character": "buzzy",
+   "purpose": "A buzzing plucked string with a long, sour tail."
+  },
+  {
+   "name": "Mandolin",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 18,
+   "category": "Plucked",
+   "character": "shimmering",
+   "purpose": "A double-stringed mandolin for tremolo-style picking."
+  },
+  {
+   "name": "Pizzicato",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 19,
+   "category": "Plucked",
+   "character": "short",
+   "purpose": "A dry pizzicato string for staccato parts."
+  },
+  {
+   "name": "Steel Gtr",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 20,
+   "category": "Plucked",
+   "character": "ringing",
+   "purpose": "A steel-string guitar for strummed chords."
+  },
+  {
+   "name": "Lute",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 21,
+   "category": "Plucked",
+   "character": "gentle",
+   "purpose": "A gentle lute for old-fashioned arpeggios."
+  },
+  {
+   "name": "Pluck Pad",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 22,
+   "category": "Plucked",
+   "character": "soft",
+   "purpose": "A soft plucked chord voice that rings out."
+  },
+  {
+   "name": "Zither",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 23,
+   "category": "Plucked",
+   "character": "metallic",
+   "purpose": "A metallic zither for sparse, ringing figures."
+  },
+  {
+   "name": "Fretless",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 24,
+   "category": "Bass",
+   "character": "smooth",
+   "purpose": "A smooth, singing fretless bass line."
+  },
+  {
+   "name": "Rubbr Bass",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 25,
+   "category": "Bass",
+   "character": "bouncy",
+   "purpose": "A bouncy, rubbery synth bass for funk."
+  },
+  {
+   "name": "Pick Bass",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 26,
+   "category": "Bass",
+   "character": "picked",
+   "purpose": "A picked electric bass with a clear attack."
+  },
+  {
+   "name": "Growl Bass",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 27,
+   "category": "Bass",
+   "character": "snarling",
+   "purpose": "A growling modulated bass for dark riffs."
+  },
+  {
+   "name": "Deep Sub",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 28,
+   "category": "Bass",
+   "character": "deep",
+   "purpose": "A clean, deep sine-like sub for weight."
+  },
+  {
+   "name": "Wood Bass",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 29,
+   "category": "Bass",
+   "character": "woody",
+   "purpose": "An upright-style wooden bass for walking lines."
+  },
+  {
+   "name": "Synth Bass",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 30,
+   "category": "Bass",
+   "character": "buzzy",
+   "purpose": "A fat, sustained synth bass for basslines."
+  },
+  {
+   "name": "Click Bass",
+   "bank": "Factory ROVE Voices 2",
+   "voice": 31,
+   "category": "Bass",
+   "character": "clicky",
+   "purpose": "A short bass with a hard click for fast patterns."
+  },
+  {
+   "name": "Church Org",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 0,
+   "category": "Organ",
+   "character": "full",
+   "purpose": "A full pipe organ for hymns and chorales."
+  },
+  {
+   "name": "Jazz Organ",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 1,
+   "category": "Organ",
+   "character": "swirling",
+   "purpose": "A drawbar-style organ with percussion for jazz comping."
+  },
+  {
+   "name": "Reed Organ",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 2,
+   "category": "Organ",
+   "character": "nasal",
+   "purpose": "A nasal harmonium for folk and drone parts."
+  },
+  {
+   "name": "Pipe Flute",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 3,
+   "category": "Organ",
+   "character": "pure",
+   "purpose": "A soft flute stop for quiet, hollow melodies."
+  },
+  {
+   "name": "Rock Organ",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 4,
+   "category": "Organ",
+   "character": "gritty",
+   "purpose": "A driven rock organ for sustained chords."
+  },
+  {
+   "name": "Cinema Org",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 5,
+   "category": "Organ",
+   "character": "wobbly",
+   "purpose": "A wobbling cinema organ for silent-film tunes."
+  },
+  {
+   "name": "Slow Strng",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 6,
+   "category": "Strings & Pads",
+   "character": "slow",
+   "purpose": "A slow-bowed string section for long chords."
+  },
+  {
+   "name": "Warm Wash",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 7,
+   "category": "Strings & Pads",
+   "character": "warm",
+   "purpose": "A soft warm pad that sits behind a mix."
+  },
+  {
+   "name": "Bright Pad",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 8,
+   "category": "Strings & Pads",
+   "character": "bright",
+   "purpose": "A bright, airy pad for lifting a chorus."
+  },
+  {
+   "name": "Vox Pad",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 9,
+   "category": "Strings & Pads",
+   "character": "breathy",
+   "purpose": "A choir-like vowel pad for slow harmony."
+  },
+  {
+   "name": "Glass Str",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 10,
+   "category": "Strings & Pads",
+   "character": "glassy",
+   "purpose": "Cold, glassy strings for film-style pads."
+  },
+  {
+   "name": "Cello",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 11,
+   "category": "Strings & Pads",
+   "character": "dark",
+   "purpose": "A dark bowed cello for slow low lines."
+  },
+  {
+   "name": "Pizz Pad",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 12,
+   "category": "Strings & Pads",
+   "character": "mixed",
+   "purpose": "A plucked attack that opens into a soft pad."
+  },
+  {
+   "name": "Evolve",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 13,
+   "category": "Strings & Pads",
+   "character": "moving",
+   "purpose": "A slowly moving pad that keeps shifting colour."
+  },
+  {
+   "name": "Horn",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 14,
+   "category": "Brass & Winds",
+   "character": "mellow",
+   "purpose": "A round french-horn-like voice for harmony."
+  },
+  {
+   "name": "Trumpet",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 15,
+   "category": "Brass & Winds",
+   "character": "bright",
+   "purpose": "A bright, edgy trumpet for solos and stabs."
+  },
+  {
+   "name": "Sax",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 16,
+   "category": "Brass & Winds",
+   "character": "breathy",
+   "purpose": "A reedy saxophone for smoky lead lines."
+  },
+  {
+   "name": "Clarinet",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 17,
+   "category": "Brass & Winds",
+   "character": "woody",
+   "purpose": "A hollow, woody clarinet for the low register."
+  },
+  {
+   "name": "Oboe",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 18,
+   "category": "Brass & Winds",
+   "character": "nasal",
+   "purpose": "A nasal oboe for plaintive melodies."
+  },
+  {
+   "name": "Pan Flute",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 19,
+   "category": "Brass & Winds",
+   "character": "breathy",
+   "purpose": "A breathy pan flute with a soft chiff."
+  },
+  {
+   "name": "PWM Lead",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 20,
+   "category": "Leads",
+   "character": "wide",
+   "purpose": "A fat, wide lead for solos."
+  },
+  {
+   "name": "Sqr Lead",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 21,
+   "category": "Leads",
+   "character": "hollow",
+   "purpose": "A hollow, square-ish lead for chip-style lines."
+  },
+  {
+   "name": "Pluck Lead",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 22,
+   "category": "Leads",
+   "character": "plucky",
+   "purpose": "A plucked lead for fast arpeggio lines."
+  },
+  {
+   "name": "Whistle",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 23,
+   "category": "Leads",
+   "character": "pure",
+   "purpose": "A pure whistling lead for simple tunes."
+  },
+  {
+   "name": "Hollow Ld",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 24,
+   "category": "Leads",
+   "character": "airy",
+   "purpose": "A breathy lead with an open, hollow centre."
+  },
+  {
+   "name": "Screamer",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 25,
+   "category": "Leads",
+   "character": "aggressive",
+   "purpose": "A harsh, screaming lead for loud solos."
+  },
+  {
+   "name": "Tom",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 26,
+   "category": "Percussion",
+   "character": "boomy",
+   "purpose": "A pitched tom for fills."
+  },
+  {
+   "name": "Conga",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 27,
+   "category": "Percussion",
+   "character": "dry",
+   "purpose": "A tight conga for hand-drum patterns."
+  },
+  {
+   "name": "Wood Drum",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 28,
+   "category": "Percussion",
+   "character": "woody",
+   "purpose": "A wooden drum for rhythmic fills."
+  },
+  {
+   "name": "FM Kick",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 29,
+   "category": "Percussion",
+   "character": "punchy",
+   "purpose": "A low FM kick for beats."
+  },
+  {
+   "name": "Metal Hit",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 30,
+   "category": "Percussion",
+   "character": "metallic",
+   "purpose": "A noisy metallic hit for hats and clangs."
+  },
+  {
+   "name": "Rim Click",
+   "bank": "Factory ROVE Voices 3",
+   "voice": 31,
+   "category": "Percussion",
+   "character": "clicky",
+   "purpose": "A sharp rim click for accents."
+  }
+ ]
+}

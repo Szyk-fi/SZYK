@@ -481,6 +481,9 @@ impl App for DexedApp {
     fn restore_params(&mut self, saved: &[crate::app::Param]) {
         crate::app::play_kit::restore_in(self, saved)
     }
+    fn presets(&mut self) -> Option<&mut dyn crate::app::PresetSource> {
+        Some(self)
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> { Some(self.instrument_settings()) }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
@@ -745,6 +748,109 @@ impl AudioProcessor for Processor {
         }
         self.p.peak.set(peak);
         self.p.voices.store(unsafe { dexed_active_voices(h) }.max(0) as usize, Ordering::Relaxed);
+    }
+}
+
+// ---- the shell's preset sheet: the 96 factory voices by category, every other bank's voices under "Imported" ----
+const IMPORTED: &str = "Imported";
+
+#[derive(serde::Deserialize)]
+struct Listed {
+    name: String,
+    bank: String,
+    voice: usize,
+    category: String,
+    #[serde(default)]
+    character: String,
+    #[serde(default)]
+    purpose: String,
+}
+#[derive(serde::Deserialize)]
+struct Listing {
+    categories: Vec<String>,
+    presets: Vec<Listed>,
+}
+fn listing() -> &'static Listing {
+    static L: std::sync::OnceLock<Listing> = std::sync::OnceLock::new();
+    L.get_or_init(|| serde_json::from_str(include_str!("../../assets/presets/dexed.json")).expect("assets/presets/dexed.json"))
+}
+
+impl DexedApp {
+    /// One row per sheet entry: where the voice lives now (`None` when its bank is not on disk) and how the sheet shows it.
+    fn sheet_rows(&self) -> Vec<(Option<(usize, usize)>, crate::app::PresetEntry)> {
+        let mut rows = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for l in &listing().presets {
+            let at = self
+                .banks
+                .iter()
+                .position(|b| b.name == l.bank)
+                .filter(|&b| self.banks[b].voices.get(l.voice).is_some_and(|v| v.name.trim() == l.name.trim()))
+                .map(|b| (b, l.voice));
+            if let Some(a) = at {
+                seen.insert(a);
+            }
+            rows.push((at, crate::app::PresetEntry { name: l.name.clone(), category: l.category.clone(), character: l.character.clone(), purpose: l.purpose.clone(), user: false }));
+        }
+        for (bi, b) in self.banks.iter().enumerate() {
+            for (vi, v) in b.voices.iter().enumerate() {
+                if !seen.contains(&(bi, vi)) {
+                    rows.push((Some((bi, vi)), crate::app::PresetEntry { name: v.name.clone(), category: IMPORTED.into(), character: b.name.clone(), purpose: format!("Voice {} from the bank {}.", vi + 1, b.name), user: false }));
+                }
+            }
+        }
+        rows
+    }
+}
+
+impl crate::app::PresetSource for DexedApp {
+    fn entries(&self) -> Vec<crate::app::PresetEntry> {
+        self.sheet_rows().into_iter().map(|(_, e)| e).collect()
+    }
+    fn categories(&self) -> Vec<String> {
+        let mut c = listing().categories.clone();
+        if self.sheet_rows().iter().any(|(_, e)| e.category == IMPORTED) {
+            c.push(IMPORTED.into());
+        }
+        c
+    }
+    fn current(&self) -> Option<usize> {
+        self.sheet_rows().iter().position(|(at, _)| *at == Some((self.bank, self.voice)))
+    }
+    fn load(&mut self, idx: usize) -> bool {
+        match self.sheet_rows().get(idx) {
+            Some((Some((b, v)), _)) => {
+                self.bank = *b;
+                self.voice = *v;
+                self.send_voice();
+                true
+            }
+            _ => false,
+        }
+    }
+    fn init(&mut self) {
+        self.bank = 0;
+        self.voice = 0;
+        self.send_voice();
+    }
+    fn save_user(&mut self, _name: &str, _category: &str) -> Result<usize, String> {
+        Err("Dexed plays DX7 banks: put a .syx bank in dx7_presets/ and it shows up under Imported".into())
+    }
+    fn randomize(&mut self, seed: u64) {
+        let n = self.sheet_rows().len();
+        if n > 0 {
+            let mut h = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            h ^= h >> 29;
+            self.load((h % n as u64) as usize);
+        }
+    }
+    fn mutate(&mut self, seed: u64) {
+        let n = self.voices_in_bank();
+        if n > 1 {
+            let step = if seed % 2 == 0 { 1 } else { n - 1 };
+            self.voice = (self.voice + step) % n;
+            self.send_voice();
+        }
     }
 }
 
