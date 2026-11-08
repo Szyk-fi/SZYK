@@ -261,7 +261,8 @@ impl Surface {
                     } else {
                         0
                     };
-                    self.pressure[i] = if on { v as f32 / 127. } else { 0. };
+                    // Strike velocity is not pressure: a soft hit must not read as a lean.
+                    self.pressure[i] = 0.;
                     if self.layout == Layout::Grid {
                         grid_press(i % 8 + self.grid_bank * 8, 7 - i / 8, on);
                     }
@@ -1430,6 +1431,16 @@ mod tests {
         assert_eq!(i.midi_keys.0[36], 70);
         assert!((i.aftertouch - 110. / 127.).abs() < 1e-6);
         assert!(i.pitch_bend > 0.99);
+    }
+    #[test]
+    fn a_pad_strike_alone_carries_no_aftertouch() {
+        let (c, h) = make();
+        c.push2.lock().unwrap().layout = Layout::Chromatic;
+        send(&c, &[0x90, 36, 30]);
+        let mut i = Input::default();
+        h.performance(&mut i);
+        assert_eq!(i.midi_keys.0[36], 30);
+        assert_eq!(i.aftertouch, 0.0);
     }
     #[test]
     fn layout_octave_target_changes_release_notes_and_preserve_external_keyboard() {
