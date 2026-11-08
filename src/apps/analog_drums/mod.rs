@@ -33,6 +33,8 @@ pub mod ui;
 
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod preset_tests;
 
 use crate::app::{App, DawExtra, Input, SlintExtra};
 use crate::audio::AudioProcessor;
