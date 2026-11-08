@@ -60,7 +60,7 @@ export component PresetSheet inherits Rectangle {
     PsButton { x: parent.width - 46px; y: 30px; width: 36px; label: "\u{25B6}"; ink: root.ink; accent: root.accent; tapped => { root.btn(11); } }
     // The list: seven rows of 36 px. Tap a row to load it; the star keeps it as a favourite.
     for n[i] in root.names : Rectangle {
-        x: 10px; y: 70px + i * 36px; width: parent.width - 20px; height: 34px; border-radius: 4px;
+        x: 10px; y: 70px + i * 36px; width: parent.width - 20px; height: 36px; border-radius: 4px;
         background: i == root.selected ? root.accent.with-alpha(0.22) : transparent;
         border-width: 1px; border-color: i == root.selected ? root.accent : root.ink.with-alpha(0.14);
         Rectangle { x: 0px; y: 0px; width: 5px; height: parent.height; background: root.current[i] ? root.accent : transparent; }
