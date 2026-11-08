@@ -19,10 +19,43 @@ An original wavetable / granular / resonator / kernel polysynth for Rove, "Iridi
 | `bank.rs`, `bank_gains.rs` | the generator for the other 272 programs, its measurement harness and the baked per-program loudness trims |
 | `mod.rs` | the Rove app: play screen, navigation, persistence, MIDI, audio processor |
 
-## Playing and editing
-The play screen shows 12 dials at a time. Page, Layer, Unit and Bank choose which 12; the dial bank never changes shape
-while you cycle (see `LAYOUT_STABILITY.md`). The browsing controls are on the first rows: Preset, Category, Search, Jump, Recent, Letter, then Page, Layer, Unit, Bank, the global dials, Favourite, User slot, Store and Init. Double-tap puts a dial back to its default; 120 px of drag is the full range.
-Pages: Osc, Kernels, Mix, Filter, Env, LFO, Komplex, Matrix, FX, Voice, Arp, Steps, Global.
+## The panel
+Two levels, never more: a **strip of eight sections** that is always on screen, and **one row of chips** for the section you are on.
+That is two taps from anywhere to any unit of any page; a chip with more than twelve controls, or several units (a kernel,
+three matrix slots, a step), adds a **pager** at the right end of the chip row that steps through its views and wraps.
+
+| Section | Chips | Pager |
+|---|---|---|
+| OSC | OSC 1, OSC 2, OSC 3, MIX | OSC pages have 16 controls: PAGE 1/2, 2/2 |
+| KERNEL | OSC 1, OSC 2, OSC 3 | K1..K6, two views each |
+| FILTER | FILTER 1, FILTER 2, FORMER | |
+| ENV | ENV 1..6 | |
+| MOD | LFO 1..6, KOMPLEX, MATRIX | KOMPLEX 1/2, 2/2; MATRIX M1-3 .. M40 |
+| FX | FX 1..5 | |
+| ARP | ARP, STEPS | STEP 1..32 |
+| MASTER | MACROS, VOICE | |
+
+Beside the strip, **LAYER A / B** flips the layer the layered pages edit (it is always one tap away). Under the chips are **twelve
+dials in four fixed columns and three fixed rows**: the same twelve places on every view, empty slots only at the end
+(`LAYOUT_STABILITY.md`). A drag of 120 px is the full range of a dial (up or right raises it, a stepped dial sweeps all its
+choices), a double tap puts it back to the program's value. Each tab remembers the chip it was last on.
+The foot has `PADS: <layer>` (what the pads do, the same toggle as F2... on the controller) and `MENU` (the knob menu below).
+
+The **patch bar** is always at the top: previous, the program's name with its category, character and place in the list (a dot after
+the name means it was edited), next, and a star. A tap on the name opens the preset sheet (also F2 held), which is the program
+browser: see "Finding a program".
+The strip is a different way to set the same state as the Page / Unit / Bank / Layer dials of the knob menu (`MENU`, or R1), not a second
+state: every control index, the saves and the controller settings are unchanged. `nav.rs` owns the zones; the drawing is
+`examples/slint_common/flavour_glass_tessera.slint`. The hardware framebuffer menu is the old list.
+
+## Finding a program
+Tap the patch name (or hold F2): the sheet opens over the 330 programs and the user slots. Category chips are ALL, FAV, RECENT and the
+23 categories, eight on screen at a time; the arrows page eight at a time and wrap, so any category is at most three taps from the open
+sheet (checked by `PORTAMAX_VERIFY=tessera_menu`: the worst case over all 26 chips). The letter filter, the page arrows and the star are on
+the sheet. Each factory program has a **character** (snappy / soft / slow, bright / warm / dark, moving, spacious, layered, arp ...) and a
+**purpose line** (what its category is for, what it is built from, what macros 1 and 2 do), both derived from the program's own values
+(`describe.rs`), so a change to a program changes its description. The previous / next arrows on the patch bar step through the same list the
+knob-menu Category dial filters.
 
 ## The factory bank (330 programs, 23 categories)
 Counts: Bass 20, Lead 18, Pad 21, Keys 18, Pluck 18, Bells 17, Texture 14, Rhythm 6, FX 17, Organic 13, Strings 14, Brass 12,
@@ -39,7 +72,7 @@ it) and `bank::tests::tune_gains` (ignored, about 4 minutes) iterates a per-prog
 every saved index keeps its meaning; an old save without it loads at 0 dB). Re-run `cargo test --release bank::tests::tune_gains -- --ignored`
 after changing any generator and commit the new `bank_gains.rs`.
 
-## Browsing hundreds of programs
+## The knob menu (R1 / MENU)
 Rows (the dial list): **Preset** (turn = next/previous in the current list), **Category** (All, 23 categories, Favourites, User,
 Recent), **Search** (a word that names at least three programs, such as Glass or Choir; turn or drag to pick, double-tap clears),
 **Jump** (turn = 10 programs forward or back, wraps), **Recent** (turn steps through the last 16 programs loaded without

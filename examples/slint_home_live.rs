@@ -281,6 +281,7 @@ slint::slint! {
     import { FlavourSorterPanel, SorterState, SorterChip, SorterMark, SorterCard, SorterPad, SorterRow, SorterCell } from "slint_common/flavour_sampler_sorter.slint";
     import { FlavourProjectsPanel, PrjState, PrjRow } from "slint_common/flavour_tape_projects.slint";
     import { FlavourVfMenuPanel, VfmState, VfmRow } from "slint_common/flavour_glass_vf_menu.slint";
+    import { FlavourTesseraPanel, TsState, TsDial } from "slint_common/flavour_glass_tessera.slint";
     export { PrjState, PrjRow }
     export { SorterState, SorterChip, SorterMark, SorterCard, SorterPad, SorterRow, SorterCell }
     import { FlavourListPanel } from "slint_common/flavour_pro_tool_list.slint";
@@ -401,7 +402,7 @@ slint::slint! {
         in-out property <bool> has-mixer: true;
         in-out property <string> hint-text: "";
         hint-line: root.splash-active ? "" : root.hint-text;
-        inline-hint: !root.on-home && ((root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown)) || (root.active-kind == 53 && root.flavour.on)) && !root.splash-active;
+        inline-hint: !root.on-home && ((root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown)) || (root.active-kind == 53 && root.flavour.on) || (root.active-kind == 54 && root.flavour.on)) && !root.splash-active;
         hide-bar: root.on-home && root.home-tiles && root.play-view == 0;
         function-enabled: [!root.splash-active && (!root.on-home || !root.home-tiles || root.has-settings), !root.splash-active && (root.on-home || root.grid-mode-label != "" || root.pad-lock-available || root.midi-target-label != "" || root.trig-slot == 2), !root.splash-active && (root.on-home || root.transport-action != "" || root.trig-slot == 3), !root.splash-active && root.has-mixer];
         // Which app pads/notes currently go to -- "" when nothing's
@@ -992,6 +993,8 @@ slint::slint! {
         in-out property <SorterState> srt;
         in-out property <PrjState> prj;
         in-out property <VfmState> vfm;
+        in-out property <TsState> tsp;
+        callback open-presets();
         callback library-search(string);
         callback screen-touched(float, float);
         callback parameter-touched(int, int);
@@ -1402,7 +1405,7 @@ slint::slint! {
             property <bool> retro-fullscreen: !root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45 || root.active-kind == 51));
             // A flavoured Rove screen or Mixer draws its own full-bleed surface (see docs/APP_FLAVOURS.md).
             property <bool> flavour-mine: !root.on-home && root.active-kind == 0 && (root.tape-list || root.crt-list);
-            property <bool> flavour-body: !root.on-home && root.flavour.on && ((root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown)) || root.active-kind == 22 || (root.active-kind == 52 && root.flavour.on) || (root.active-kind == 53 && root.flavour.on) || (root.active-kind == 0 && root.flavour-list) || (root.active-kind == 31 && root.hunter-menu));
+            property <bool> flavour-body: !root.on-home && root.flavour.on && ((root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown)) || root.active-kind == 22 || (root.active-kind == 52 && root.flavour.on) || (root.active-kind == 53 && root.flavour.on) || (root.active-kind == 54 && root.flavour.on) || (root.active-kind == 0 && root.flavour-list) || (root.active-kind == 31 && root.hunter-menu));
             padding-left: self.retro-fullscreen || self.flavour-body || self.flavour-mine ? 0px : 18px;
             padding-right: self.retro-fullscreen || self.flavour-body || self.flavour-mine ? 0px : 18px;
             padding-top: self.retro-fullscreen || self.flavour-body || self.flavour-mine ? 0px : 4px;
@@ -1452,7 +1455,7 @@ slint::slint! {
             }
             // Anemone keeps its dedicated orbital layout; all other apps use
             // the shared parameter rail with their own ink, paper, and accent.
-            if !root.on-home && !(root.active-kind == 0 && root.flavour-list) && root.active-kind != 47 && root.active-kind != 22 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && root.active-kind != 51 && root.active-kind != 52 && root.active-kind != 53 && root.active-kind != 48 && root.active-kind != 49 && root.active-kind != 50 && !root.pc-active && !(root.active-kind == 0 && (root.tape-list || root.crt-list)) && !root.crt-narrow : ParamListColumn {
+            if !root.on-home && !(root.active-kind == 0 && root.flavour-list) && root.active-kind != 47 && root.active-kind != 22 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 45 && root.active-kind != 51 && root.active-kind != 52 && root.active-kind != 53 && root.active-kind != 54 && root.active-kind != 48 && root.active-kind != 49 && root.active-kind != 50 && !root.pc-active && !(root.active-kind == 0 && (root.tape-list || root.crt-list)) && !root.crt-narrow : ParamListColumn {
                 width: root.active-kind == 0 ? parent.width - 36px : max(278px, (root.display-width - 56px) * 0.48);
                 wide: root.active-kind == 0;
                 row-names: root.row-names;
@@ -1491,7 +1494,7 @@ slint::slint! {
                 page-picked(n) => { root.menu-page-picked(n); }
             }
 
-            if !root.on-home && root.pc-active && root.active-kind != 47 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 51 && root.active-kind != 52 && root.active-kind != 53 : PlayColumn {
+            if !root.on-home && root.pc-active && root.active-kind != 47 && root.active-kind != 29 && root.active-kind != 31 && root.active-kind != 32 && root.active-kind != 30 && root.active-kind != 25 && root.active-kind != 33 && root.active-kind != 34 && root.active-kind != 43 && root.active-kind != 44 && root.active-kind != 51 && root.active-kind != 52 && root.active-kind != 53 && root.active-kind != 54 : PlayColumn {
                 width: max(278px, (root.display-width - 56px) * 0.48);
                 ink: root.live-ink; accent: root.accent; paper: root.live-bg;
                 layer: root.pc-layer;
@@ -4140,6 +4143,15 @@ slint::slint! {
                 menu-pressed => { root.r1-presses += 1; }
             }
 
+            if !root.on-home && root.active-kind == 54 && root.flavour.on : FlavourTesseraPanel {
+                f: root.flavour;
+                s: root.tsp;
+                horizontal-stretch: 1;
+                action(x,y)=>{root.screen-touched(x,y);}
+                menu-pressed => { root.r1-presses += 1; }
+                open-presets => { root.open-presets(); }
+            }
+
             if !root.on-home && root.active-kind == 44 : Rev2Panel {
                 program: root.r2-program; source: root.r2-source; status: root.r2-status;
                 sections: root.r2-sections; section: root.r2-section; layer: root.r2-layer;
@@ -6740,8 +6752,8 @@ fn preset_frame(ui: &LiveHomeScreen, p: &mut PresetUi, apps: &mut [(String, Box<
                     7 => b.step_page(1),
                     8 => b.step_letter(-1),
                     9 => b.step_letter(1),
-                    10 => b.step_chip(-1),
-                    11 => b.step_chip(1),
+                    10 => b.page_chip(-1),
+                    11 => b.page_chip(1),
                     _ => {}
                 },
             }
@@ -8469,6 +8481,10 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     ui.set_active_kind(53);
                     ui.set_vfm(vfm_state(vx));
                 }
+                app::SlintExtra::Tessera(tx) => {
+                    ui.set_active_kind(54);
+                    ui.set_tsp(tessera_state(tx));
+                }
                 app::SlintExtra::Projects(px) => {
                     ui.set_active_kind(52);
                     ui.set_prj(projects_state(px));
@@ -8546,6 +8562,16 @@ fn vfm_state(x: app::VfMenuExtra) -> VfmState {
         kicker: x.kicker.into(), title: x.title.into(), level: x.level, level_text: x.level_text.into(), selected: x.selected,
         rows: Rc::new(slint::VecModel::from(x.rows.into_iter().map(|r| VfmRow { label: r.label.into(), value: r.value.into(), kind: r.kind, norm: r.norm, default_norm: r.default_norm, warn: r.warn, choice: r.choice }).collect::<Vec<_>>())).into(),
         help: x.help.into(), hint: x.hint.into(),
+    }
+}
+/// Tessera's panel data as Slint structs.
+fn tessera_state(x: app::TesseraExtra) -> TsState {
+    let strs = |v: Vec<String>| -> slint::ModelRc<slint::SharedString> { Rc::new(slint::VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into() };
+    TsState {
+        patch: x.patch.into(), patch_sub: x.patch_sub.into(), edited: x.edited, fav: x.fav, can_fav: x.can_fav, level: x.level, level_text: x.level_text.into(),
+        tabs: strs(x.tabs), tab: x.tab, layer: x.layer, layer_text: x.layer_text.into(), chips: strs(x.chips), chip: x.chip, pager: x.pager.into(),
+        dials: Rc::new(slint::VecModel::from(x.dials.into_iter().map(|d| TsDial { label: d.label.into(), value: d.value.into(), norm: d.norm, default_norm: d.default_norm, on: d.on, stepped: d.stepped }).collect::<Vec<_>>())).into(),
+        pads: x.pads.into(), hint: x.hint.into(), voices: x.voices.into(),
     }
 }
 /// Projects' panel data as Slint structs.
@@ -9024,6 +9050,16 @@ fn main() {
     let play_for_f = Rc::clone(&play);
     { let apps = Rc::clone(&apps); let active = Rc::clone(&active); ui.on_rove_action_pressed(move || { if let Some(i) = *active.borrow() { apps.borrow_mut()[i].1.rove_action(); } }); }
     let (trigger_for_click, slot_for_click, seen_for_click) = (Rc::clone(&trigger), Rc::clone(&trig_slot), Rc::clone(&trig_down_seen));
+    // A tap on an app's own patch bar (Tessera's) opens the preset sheet, the same sheet an F2 hold opens.
+    { let (pu, active, apps) = (Rc::clone(&preset_ui), Rc::clone(&active), Rc::clone(&apps));
+      ui.on_open_presets(move || {
+        if let Some(idx) = *active.borrow() {
+            let mut a = apps.borrow_mut();
+            let (n, app) = &mut a[idx];
+            let mut p = pu.borrow_mut();
+            if !p.open && presets::Session::has_presets(n, app.as_mut()) { p.pending.push(PresetEv::Open(idx)); }
+        }
+      }); }
     let preset_for_click = Rc::clone(&preset_ui);
     ui.on_f_clicked(move |i| { if std::env::var("PLAY_TRACE").is_ok() { eprintln!("cb f_clicked {i}"); }
         // The free F key is the TRIGGER / GATE button: a click that ends a touch (`f_down` was seen) is just the release;

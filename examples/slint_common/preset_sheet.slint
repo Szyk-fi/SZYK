@@ -50,11 +50,11 @@ export component PresetSheet inherits Rectangle {
     // Category chips: a window of five around the chosen one, with an arrow each side.
     PsButton { x: 10px; y: 30px; width: 36px; label: "\u{25C0}"; ink: root.ink; accent: root.accent; tapped => { root.btn(10); } }
     for c[i] in root.chips : Rectangle {
-        x: 50px + i * ((parent.width - 100px) / 5);
-        y: 30px; height: 36px; width: (parent.width - 100px) / 5 - 4px; border-radius: 4px;
+        x: 50px + i * ((parent.width - 100px) / 8);
+        y: 30px; height: 36px; width: (parent.width - 100px) / 8 - 4px; border-radius: 4px;
         border-width: 1px; border-color: i == root.chip-sel ? root.accent : root.ink.with-alpha(0.3);
         background: i == root.chip-sel ? root.accent : transparent;
-        Text { text: c; color: i == root.chip-sel ? #000000 : root.ink; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; overflow: elide; width: parent.width - 8px; x: 4px; }
+        Text { text: c; color: i == root.chip-sel ? #000000 : root.ink; font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; overflow: elide; width: parent.width - 4px; x: 2px; }
         TouchArea { clicked => { root.chip(i); } }
     }
     PsButton { x: parent.width - 46px; y: 30px; width: 36px; label: "\u{25B6}"; ink: root.ink; accent: root.accent; tapped => { root.btn(11); } }

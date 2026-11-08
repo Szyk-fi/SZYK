@@ -3,7 +3,9 @@ use super::{store, Entry};
 
 pub const PER_PAGE: usize = 7;
 /// Category chips visible at once between the two arrows.
-pub const CHIPS: usize = 5;
+/// Chips on screen at once: with the three fixed ones (ALL, FAV, RECENT) a 23-category app shows its first five categories
+/// without touching the arrows, and the arrows page by `CHIPS - 1`.
+pub const CHIPS: usize = 8;
 pub const ALL: usize = 0;
 pub const FAVS: usize = 1;
 pub const RECENT: usize = 2;
@@ -105,6 +107,18 @@ impl Browser {
             self.filtered.clear();
             self.rebuild();
         }
+    }
+    /// The arrow buttons: the next (or previous) `CHIPS` chips, so any of 26 categories is a couple of taps away. The
+    /// chosen chip lands on the first of the new window, and a window never runs past either end.
+    pub fn page_chip(&mut self, d: i32) {
+        let n = self.chips.len() as i32;
+        if n <= CHIPS as i32 {
+            return self.step_chip(d);
+        }
+        let jump = CHIPS as i32;
+        let next = self.chip as i32 + d.signum() * jump;
+        let target = if next >= n { if self.chip as i32 == n - 1 { 0 } else { n - 1 } } else if next < 0 { if self.chip == 0 { n - 1 } else { 0 } } else { next };
+        self.set_chip(target as usize);
     }
     pub fn step_chip(&mut self, d: i32) {
         let n = self.chips.len() as i32;
@@ -286,6 +300,26 @@ mod tests {
             assert_eq!(w[at], b.chips()[c]);
             assert_eq!(first + at, c);
         }
+    }
+    #[test]
+    fn the_chip_arrows_page_a_window_at_a_time_and_wrap() {
+        let entries: Vec<Entry> = (0..30).map(|i| e(&format!("P{i}"), &format!("C{i}"))).collect();
+        let cats: Vec<String> = (0..30).map(|i| format!("C{i}")).collect();
+        let mut b = Browser::new(entries, cats, vec![false; 30], None, vec![]);
+        let n = b.chips().len();
+        let mut seen = vec![false; n];
+        let mut taps = 0;
+        while !seen.iter().all(|&x| x) && taps < 20 {
+            let (w, first, _) = b.chip_window();
+            for k in 0..w.len() { seen[first + k] = true; }
+            b.page_chip(1);
+            taps += 1;
+        }
+        assert!(seen.iter().all(|&x| x), "every chip comes into view");
+        assert!(taps <= n / (CHIPS - 1) + 2, "{taps} arrow taps to see {n} chips");
+        b.set_chip(0);
+        b.page_chip(-1);
+        assert_eq!(b.chip, n - 1, "back from the first chip wraps to the last");
     }
     #[test]
     fn tapping_a_row_selects_it() {

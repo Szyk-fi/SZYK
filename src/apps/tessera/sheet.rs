@@ -39,7 +39,7 @@ impl TesseraApp {
             self.filled_slots().get(idx - n).map(|&s| Item::User(s))
         }
     }
-    fn edited(&self) -> bool {
+    pub(super) fn edited(&self) -> bool {
         self.base.iter().enumerate().any(|(i, b)| (self.p.get(i) - b).abs() > 1e-6)
     }
     /// Moves the controls a program already uses by up to `amount` of their range.
@@ -62,7 +62,11 @@ impl PresetSource for TesseraApp {
     fn entries(&self) -> Vec<PresetEntry> {
         let mut v: Vec<PresetEntry> = presets()
             .iter()
-            .map(|p| PresetEntry { name: p.name.to_string(), category: CATEGORIES[p.cat].to_string(), character: String::new(), purpose: String::new(), user: false })
+            .enumerate()
+            .map(|(i, p)| {
+                let (character, purpose) = describe::of(i);
+                PresetEntry { name: p.name.to_string(), category: CATEGORIES[p.cat].to_string(), character, purpose, user: false }
+            })
             .collect();
         for s in self.filled_slots() {
             v.push(PresetEntry { name: format!("User {:02}", s + 1), category: USER.into(), character: "yours".into(), purpose: "Stored from the panel.".into(), user: true });

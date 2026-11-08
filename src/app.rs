@@ -888,6 +888,8 @@ pub enum SlintExtra {
     Projects(ProjectsExtra),
     /// Vector Filter's menu, in the glass flavour's own look (flavour_glass_vf_menu.slint).
     VfMenu(VfMenuExtra),
+    /// Tessera's play screen: patch bar, section strip, unit chips and twelve dials (flavour_glass_tessera.slint).
+    Tessera(TesseraExtra),
 }
 
 /// `raw` squeezed or stretched to `n` points for the Rove graph.
@@ -2042,6 +2044,42 @@ pub struct VfMenuExtra {
     pub rows: Vec<VfMenuRow>,
     pub help: String,
     pub hint: String,
+}
+
+/// One dial of Tessera's panel; `on` is false for an empty slot of the twelve.
+#[derive(Default, Clone)]
+#[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
+pub struct TesseraDial {
+    pub label: String,
+    pub value: String,
+    pub norm: f32,
+    pub default_norm: f32,
+    pub on: bool,
+    pub stepped: bool,
+}
+
+/// Tessera's panel (`apps/tessera/nav.rs`): every field is the app's real state.
+#[derive(Default, Clone)]
+#[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
+pub struct TesseraExtra {
+    pub patch: String,
+    pub patch_sub: String,
+    pub edited: bool,
+    pub fav: bool,
+    pub can_fav: bool,
+    pub level: f32,
+    pub level_text: String,
+    pub tabs: Vec<String>,
+    pub tab: i32,
+    pub layer: i32,
+    pub layer_text: String,
+    pub chips: Vec<String>,
+    pub chip: i32,
+    pub pager: String,
+    pub dials: Vec<TesseraDial>,
+    pub pads: String,
+    pub hint: String,
+    pub voices: String,
 }
 
 #[allow(dead_code)] // read by the Slint front end (examples/), not by this binary

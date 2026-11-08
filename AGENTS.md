@@ -2618,3 +2618,9 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Vocoder and June-60 keep their in-app user slots separate from the sheet's user presets. Tessera user programs are named by slot.
 - Verify check `preset_sheet` (`examples/slint_common/preset_sheet_check.rs`); pictures `progress-shots/fix16-presets-*.png`.
 - Not verified by ear: everything. Levels, categories and distinctness are measured only.
+
+## Tessera menu redo (branch `preset-framework`, 2026-11-08)
+- Why: the Page/Layer/Unit/Bank knob menu was deep and patch finding was slow. Now: always-on strip of 8 sections + one chip row (+ pager for multi-view chips) + 12 fixed dials = two taps to any control; patch bar (name, prev/next, star) opens the preset sheet; sheet chips page 8 at a time (`Browser::page_chip`, worst case 3 taps to any of 26 categories); purpose lines from `describe.rs`.
+- Code: `src/apps/tessera/nav.rs` (zones, 10 tests), `describe.rs` (2 tests), panel `examples/slint_common/flavour_glass_tessera.slint` (kind 54, native 768x392 canvas; Slint's software renderer ignores `transform-scale`, so it is not scaled), shell wiring in `slint_home_live.rs` (kind 54 must be excluded in the two rail conditionals next to kind 53). Control indices, saves and R1 menu unchanged (MENU button opens it).
+- Verify: `PORTAMAX_VERIFY=tessera_menu` (every tab and chip at 800x480 and 1600x900, pager wrap, dial drag, sheet taps); pictures `progress-shots/fix17-tessera-menu-*.png`. The hardware framebuffer menu is still the old list. Not tried on hardware or by ear.
+
