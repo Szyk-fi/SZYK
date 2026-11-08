@@ -35,6 +35,11 @@ pub mod ui;
 mod tests_dsp;
 #[cfg(test)]
 mod tests_stereo;
+#[cfg(test)]
+mod catalogue_dump;
+mod presets;
+#[cfg(test)]
+mod preset_tests;
 
 use crate::app::{App, Input, RowShape, ScreenExtra, SlintExtra};
 use crate::audio::AudioProcessor;
@@ -68,6 +73,7 @@ pub struct PedalboardApp {
     ui: Ui,
     canvas: Canvas,
     scenes: Vec<Scene>,
+    pre: presets::PedPresets,
     cur_scene: Option<usize>,
     dir: PathBuf,
     tap: TapTempo,
@@ -105,10 +111,11 @@ impl PedalboardApp {
         let out_r = bus.register(&format!("{NAME}: Right"));
         let sh = Arc::new(Shared::with_cv(exp, modbus.register(format!("{NAME}: Mix")), modbus.register(format!("{NAME}: Width")), modbus.register(format!("{NAME}: Balance"))));
         let scenes = load_scenes(&dir);
+        let pre = presets::PedPresets::new(sh.clone(), dir.clone());
         let first = load_board(&dir).unwrap_or_else(|| scenes[0].clone());
         first.apply(&sh);
         let mut app = PedalboardApp {
-            sh, ui: Ui::new(), canvas: Canvas::new(PW, PH), scenes, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0,
+            sh, ui: Ui::new(), canvas: Canvas::new(PW, PH), scenes, pre, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0,
             toast: (String::new(), 0), pitch: None, pitch_hold: 0, cents: 0.0, a4: 440.0, tuner_tick: 0, scene_cv, last_scene_cv: -1, exp_now: [0.0; NEXP],
             touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false,
         };
@@ -734,6 +741,9 @@ impl PedalboardApp {
 }
 
 impl App for PedalboardApp {
+    fn presets(&mut self) -> Option<&mut dyn crate::app::PresetSource> {
+        Some(&mut self.pre)
+    }
     fn play_surface(&self) -> bool {
         true
     }
