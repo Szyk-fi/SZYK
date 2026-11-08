@@ -52,6 +52,7 @@ mod instances;
 mod keyboard;
 mod os;
 mod paramlist;
+mod presets;
 mod plaits_ffi;
 mod registry;
 mod rig;

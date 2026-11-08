@@ -1,0 +1,14 @@
+//! The factory banks compiled in. A new app's bank adds one line to the match and one to `IDS`.
+//! The id is `base_id` of the shell name: "Wisp" -> wisp, "June-60" -> june_60, "Vocoder" -> vocoder.
+//! (The Prophet, Hydra and Tessera keep their own stores and answer through `App::presets`.)
+pub fn json(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "vocoder" => include_str!("../../assets/presets/vocoder.json"),
+        "june_60" => include_str!("../../assets/presets/june_60.json"),
+        "wisp" => include_str!("../../assets/presets/wisp.json"),
+        _ => return None,
+    })
+}
+
+/// Every id that has a bank.
+pub const IDS: &[&str] = &["vocoder", "june_60", "wisp"];

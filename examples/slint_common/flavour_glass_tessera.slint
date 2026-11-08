@@ -1,0 +1,126 @@
+// TESSERA PLAY SCREEN (glass family): the patch bar, a strip of eight sections, one row of chips for the section and one
+// page of twelve dials. Drawn with the glass family's own tokens (same backdrop, cards, dial, level meter, faces) so it
+// reads as the same UI as the other glass screens. Nothing here is a picture: every label, value and position is the
+// app's real state (`TsState`, fed by `TesseraApp::slint_extra` in src/apps/tessera/nav.rs).
+//
+// Touch: the whole drawing is a canvas of 768 x 392 units, centred, and one TouchArea over it reports
+// `action(x, y)` in those units (and `action(-1, -1)` on release). The app owns every zone (`nav.rs`: PREV, NAME, NEXT,
+// the strip at y 48, the chips at y 88, dials in four columns of 192 and three rows of 96 from y 130, the foot at y 418),
+// so the drawing below only has to agree with those constants. Two things are the shell's, not the app's, so they sit
+// on top of the surface: a tap on the patch name opens the preset sheet, and MENU opens the knob menu.
+import { Flavour } from "flavour.slint";
+import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { FlavourDial } from "flavour_dials.slint";
+import { FlavourLevel } from "flavour_kit.slint";
+
+export struct TsDial { label: string, value: string, norm: float, default-norm: float, on: bool, stepped: bool }
+export struct TsState {
+    patch: string, patch-sub: string, edited: bool, fav: bool, can-fav: bool, level: float, level-text: string,
+    tabs: [string], tab: int, layer: int, layer-text: string, chips: [string], chip: int, pager: string,
+    dials: [TsDial], pads: string, hint: string, voices: string,
+}
+
+component TsButton inherits Rectangle {
+    in property <Flavour> f;
+    in property <string> label;
+    in property <bool> lit: false;
+    in property <bool> dim: false;
+    in property <length> size: 13px;
+    border-radius: root.f.radius; border-width: 1px;
+    border-color: root.lit ? root.f.accent : root.f.edge;
+    background: root.lit ? root.f.accent.with-alpha(0.18) : root.f.panel.with-alpha(0.55);
+    Text { text: root.label; width: 100%; height: 100%; color: root.lit ? root.f.accent : root.dim ? root.f.dim.with-alpha(0.5) : root.f.ink; font-family: root.f.label-font; font-size: root.size; font-weight: 700; letter-spacing: 1.5px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+}
+
+component TsCard inherits Rectangle {
+    in property <Flavour> f;
+    in property <TsDial> d;
+    in property <float> phase;
+    property <float> n: Math.max(0, Math.min(1, root.d.norm));
+    border-radius: 6px; border-width: 1px;
+    border-color: root.d.on ? root.f.edge : root.f.edge.with-alpha(0.35);
+    background: root.d.on ? root.f.panel.with-alpha(0.55) : transparent;
+    if root.d.on : Rectangle {
+        Rectangle { x: 8px; y: 0px; width: 28px; height: 2px; background: root.f.edge; }
+        FlavourDial {
+            x: 8px; y: (parent.height - 44px) / 2; size: 44px; style: root.f.dial; surface: root.f.panel;
+            norm: root.n; lit: false; ink: root.f.ink; dim: root.f.dim; accent: root.f.accent; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+        }
+        Text { x: 62px; y: 8px; width: parent.width - 68px; height: 16px; text: root.d.label; color: root.f.dim; font-family: root.f.label-font; font-size: 13px; font-weight: 600; letter-spacing: 1px; overflow: elide; }
+        Text { x: 62px; y: 25px; width: parent.width - 68px; height: 24px; text: root.d.value; color: root.f.ink; font-family: root.f.mono-font; font-size: 17px; font-weight: 500; vertical-alignment: center; overflow: elide; }
+        Rectangle {
+            x: 62px; y: 56px; width: parent.width - 72px; height: 3px; background: root.f.ink.with-alpha(0.14);
+            Rectangle { width: parent.width * root.n; height: parent.height; background: root.f.signal; }
+            Rectangle { x: (parent.width - 2px) * Math.max(0, Math.min(1, root.d.default-norm)); y: -4px; width: 2px; height: 11px; background: root.f.dim; }
+        }
+    }
+}
+
+export component FlavourTesseraPanel inherits Rectangle {
+    in property <Flavour> f;
+    in property <TsState> s;
+    callback action(float, float);
+    callback menu-pressed();
+    callback open-presets();
+    in-out property <float> phase: 0;
+    property <float> k: 1;
+    property <bool> pager-on: root.s.pager != "";
+    property <length> chip-pitch: Math.min(120px, (root.pager-on ? 612px : 768px) / Math.max(1, root.s.chips.length));
+    Timer {
+        interval: 40ms;
+        running: root.f.anim != 0 && root.s.level > 0.02;
+        triggered => { root.phase = mod(root.phase + root.s.level * 0.05, 1000); }
+    }
+    background: root.f.bg;
+    FlavourBackdrop { f: root.f; width: 100%; height: 100%; }
+
+    canvas := Rectangle {
+        x: Math.max(0px, (root.width - 768px) / 2); y: Math.max(0px, (root.height - 392px) / 2); width: 768px; height: 392px;
+
+        // ---- the patch bar ----
+        TsButton { f: root.f; x: 0px; y: 0px; width: 44px; height: 40px; label: "\u{25C0}"; size: 18px; }
+        Rectangle {
+            x: 48px; y: 0px; width: 436px; height: 40px; border-radius: 6px; border-width: 1px; border-color: root.f.accent.with-alpha(0.6); background: root.f.panel.with-alpha(0.7);
+            Text { x: 12px; y: 3px; width: parent.width - 120px; height: 26px; text: root.s.patch + (root.s.edited ? "  \u{2022}" : ""); color: root.f.ink; font-family: root.f.display-font; font-size: 21px; font-weight: 600; letter-spacing: 1px; vertical-alignment: center; overflow: elide; }
+            Text { x: 12px; y: 24px; width: parent.width - 24px; height: 14px; text: root.s.patch-sub; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; overflow: elide; }
+            Text { x: parent.width - 108px; y: 3px; width: 98px; height: 26px; text: "PATCHES \u{25BE}"; color: root.f.accent; font-family: root.f.label-font; font-size: 13px; font-weight: 700; letter-spacing: 1.5px; horizontal-alignment: right; vertical-alignment: center; }
+        }
+        TsButton { f: root.f; x: 488px; y: 0px; width: 44px; height: 40px; label: "\u{25B6}"; size: 18px; }
+        TsButton { f: root.f; x: 536px; y: 0px; width: 44px; height: 40px; label: root.s.fav ? "\u{2605}" : "\u{2606}"; size: 20px; lit: root.s.fav; dim: !root.s.can-fav; }
+        FlavourLevel { f: root.f; x: 592px; y: 6px; width: 176px; height: 14px; level: root.s.level; ink: root.f.ink; off: root.f.ink.with-alpha(0.14); }
+        Text { x: 592px; y: 24px; width: 176px; height: 16px; text: root.s.level-text + "   " + root.s.voices; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; overflow: elide; }
+
+        // ---- the strip: eight sections, then which layer the layered pages edit ----
+        for t[i] in root.s.tabs : TsButton { f: root.f; x: i * 84px; y: 42px; width: 80px; height: 36px; label: t; lit: i == root.s.tab; }
+        TsButton { f: root.f; x: 676px; y: 42px; width: 92px; height: 36px; label: root.s.layer-text; lit: root.s.layer == 1; size: 12px; }
+
+        // ---- the chips of the section, and the pager when a chip has more than twelve controls or several units ----
+        for c[i] in root.s.chips : TsButton { f: root.f; x: i * root.chip-pitch; y: 80px; width: root.chip-pitch - 4px; height: 36px; label: c; lit: i == root.s.chip; size: 12px; }
+        if root.pager-on : Rectangle {
+            TsButton { f: root.f; x: 616px; y: 80px; width: 36px; height: 36px; label: "\u{25C0}"; }
+            Text { x: 652px; y: 80px; width: 80px; height: 36px; text: root.s.pager; color: root.f.accent; font-family: root.f.mono-font; font-size: 13px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+            TsButton { f: root.f; x: 732px; y: 80px; width: 36px; height: 36px; label: "\u{25B6}"; }
+        }
+
+        // ---- twelve dials in four fixed columns and three fixed rows ----
+        for d[i] in root.s.dials : TsCard { f: root.f; d: d; phase: root.phase; x: mod(i, 4) * 192px; y: 120px + floor(i / 4) * 76px; width: 186px; height: 72px; }
+
+        // ---- the foot ----
+        TsButton { f: root.f; x: 0px; y: 350px; width: 150px; height: 38px; label: root.s.pads; size: 12px; }
+        TsButton { f: root.f; x: 156px; y: 350px; width: 90px; height: 38px; label: "MENU"; size: 12px; }
+        Text { x: 256px; y: 350px; width: 512px; height: 38px; text: root.s.hint; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: center; overflow: elide; }
+
+        // every zone above answers to this one surface
+        TouchArea {
+            x: 0px; y: 0px; width: 768px; height: 392px;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down { root.action(self.mouse-x / 1px, self.mouse-y / 1px); }
+                else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.action(-1, -1); }
+            }
+            moved => { if self.pressed { root.action(self.mouse-x / 1px, self.mouse-y / 1px); } }
+        }
+        // the shell's own: the patch name opens the preset sheet, MENU opens the knob menu
+        TouchArea { x: 48px; y: 0px; width: 436px; height: 40px; clicked => { root.open-presets(); } }
+        TouchArea { x: 156px; y: 350px; width: 90px; height: 38px; clicked => { root.menu-pressed(); } }
+    }
+}

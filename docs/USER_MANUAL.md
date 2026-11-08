@@ -122,6 +122,14 @@ The rule is one piece of code, `src/touch_range.rs` (Rust) with `examples/slint_
 
 Envelope, trigger and gate-driven apps (ADSR, Peaks, Stages, Tides, Kinks, Chance, Analog Drums, Theremin and the voice modules: Plaits, Braids, Rings, Elements, Hydra, Rev2 and so on) show a big button on a free F key: F3 when the app has no transport action, otherwise F2. It is labelled GATE (hold it: gate high) or TRIG, KICK, CLOCK, SAMPLE as fits the app. Hold it and the gate stays high; tap it and you get a trigger at least 60 ms long. It writes the app's real gate or trigger jack, the same cable a patch cord writes, so the engine, the Mixer and anything patched from it react. The F key is 200 x 48 px. The full list, with the jack each app uses and the apps left without one, is in `docs/TRIGGER_BUTTONS.md`.
 
+### Presets (hold F2)
+
+Hold **F2** for half a second in an app with presets (Rev2, Hydra, Tessera, Vocoder, June-60, Wisp) to open the preset sheet:
+category chips across the top (eight at a time, arrows page through them), seven presets a page, a letter filter, and **FAV / SAVE / INIT / RANDOM / MUTATE** along the bottom.
+D-pad up/down moves, left/right pages, knob 1 changes category, knob 2 the letter, a knob 2 press (or a tap on a row) loads it,
+R1 or **CLOSE** leaves. A tap on F2 closes it. SAVE keeps the sound on the panel under the category you are browsing. Details in
+`docs/PRESETS.md`.
+
 ## 2. How routing works
 
 Nothing is hardwired. Every app that produces audio publishes it on a shared
@@ -766,7 +774,7 @@ Every control has a modulation input ("Trellis: Cutoff" and so on). Two more: `T
 
 ### 3.15 Tessera, a wavetable polysynth (2026-11-08)
 Tessera is an original 16-voice, two-layer polysynth with three oscillators per voice. Each oscillator is a wavetable, a waveform (band-limited saws, pulses and stacks with sync), a particle (sampler or granular), a resonator (a struck or bowed modal bank) or six FM/AM/ring/phase-modulating kernels. Two filters, a "former", six envelopes, six LFOs, the Komplex modulator, a 40-slot modulation matrix with a "via" amount, five effects per layer, an arpeggiator with rhythm patterns and a 32-step sequencer complete it. 330 factory programs in 23 categories (Bass, Lead, Pad, Keys, Pluck, Bells, Texture, Rhythm, FX, Organic, Strings, Brass, Organ, Choir, Drone, Ambient, Chiptune, Cinematic, Experimental, Soundscape, Percussion, Arp, Template), 16 user slots.
-* **Play screen**: twelve dials at a time. Page, Layer, Unit and Bank pick which twelve; the dial bank never changes shape while you cycle. The browsing rows come first: **Preset**, **Category** (23 categories, Favourites, User, Recent), **Search** (pick a word such as Glass or Choir), **Jump** (ten programs per click), **Recent** (the last 16 programs), **Letter** (A-Z); Favourite, User slot, Store and Init follow the editing rows. The filters combine, and the app reopens on the program you used last. **Trim** (Global page, -24..+24 dB) sets a program's loudness; the factory programs are pre-trimmed to a common peak level. Double-tap a dial for its default.
+* **Play screen**: a strip of eight sections is always on screen (OSC, KERNEL, FILTER, ENV, MOD, FX, ARP, MASTER), with a row of chips under it for the section's units (OSC 1/2/3, LFO 1-6, MATRIX, STEPS...) and, when a chip has more than twelve controls or several units, a pager at the right end. Every control is two taps away and the twelve dials never change shape. LAYER A/B flips the layer. **Finding a program**: the bar at the top always shows the name, category, character and place in the list, with previous / next and a star; tap the name (or hold F2) for the preset sheet: all 330 programs, 26 category chips (eight at a time, arrows to page; any category within three taps), favourites, recent, a letter filter, and a purpose line for each program. MENU keeps the old knob list (Page, Layer, Unit, Bank, Category, Search, Jump, Recent...) for the R1 knob.
 * **Keys**: the pads, MIDI keys, the V/Oct and Trig mod inputs. Bend and Mod wheel dials are on the screen. Macros 1-4, Cutoff and Resonance are mod-bus inputs.
 * **Saves**: each copy of the app keeps its own user slots and favourites.
 * Details, CPU figures and gaps: `docs/TESSERA.md`; feature checklist with sources: `docs/IRIDIUM_CLASS_SPEC.md`.

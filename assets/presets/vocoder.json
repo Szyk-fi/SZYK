@@ -1,0 +1,300 @@
+{
+  "app": "vocoder",
+  "categories": [
+    "Starting Point",
+    "Speech",
+    "Character",
+    "Pads & Texture",
+    "Rhythm"
+  ],
+  "init": {
+    "Bands": 0.5,
+    "Breath": 0.1,
+    "Carrier wave": 0.666667,
+    "Formant": 0.5,
+    "Hold": 0.0,
+    "Level": 0.5,
+    "Mix": 1.0,
+    "Mod gain": 0.25,
+    "Mode": 1.0,
+    "Octave": 0.5,
+    "Release": 0.179487,
+    "Sibilance": 0.5,
+    "Width": 0.4
+  },
+  "presets": [
+    {
+      "category": "Starting Point",
+      "character": "neutral",
+      "name": "Default",
+      "purpose": "The values the Vocoder starts with.",
+      "values": {
+        "Bands": 0.5,
+        "Breath": 0.1,
+        "Carrier wave": 0.666667,
+        "Formant": 0.5,
+        "Hold": 0.0,
+        "Level": 0.5,
+        "Mix": 1.0,
+        "Mod gain": 0.25,
+        "Mode": 1.0,
+        "Octave": 0.5,
+        "Release": 0.179487,
+        "Sibilance": 0.5,
+        "Width": 0.4
+      }
+    },
+    {
+      "category": "Character",
+      "character": "retro",
+      "name": "Classic Robot",
+      "purpose": "The 1970s sound: 16 narrow bands, buzzy saw, quick release.",
+      "values": {
+        "Bands": 0.5,
+        "Breath": 0.1,
+        "Carrier wave": 0.0,
+        "Formant": 0.5,
+        "Hold": 0.0,
+        "Level": 0.875,
+        "Mix": 1.0,
+        "Mod gain": 0.25,
+        "Mode": 0.0,
+        "Octave": 0.5,
+        "Release": 0.076923,
+        "Sibilance": 0.35,
+        "Width": 0.4
+      }
+    },
+    {
+      "category": "Speech",
+      "character": "clear",
+      "name": "Clear Speech",
+      "purpose": "Words you can follow: 20 bands, strong s and t, short release.",
+      "values": {
+        "Bands": 0.666667,
+        "Breath": 0.05,
+        "Carrier wave": 0.0,
+        "Formant": 0.5,
+        "Hold": 0.0,
+        "Level": 0.5,
+        "Mix": 1.0,
+        "Mod gain": 0.25,
+        "Mode": 1.0,
+        "Octave": 0.5,
+        "Release": 0.051282,
+        "Sibilance": 0.8,
+        "Width": 0.2
+      }
+    },
+    {
+      "category": "Pads & Texture",
+      "character": "wide",
+      "name": "Choir",
+      "purpose": "Wide, thick and breathy: a choir singing your words.",
+      "values": {
+        "Bands": 0.5,
+        "Breath": 0.25,
+        "Carrier wave": 0.666667,
+        "Formant": 0.5,
+        "Hold": 0.0,
+        "Level": 0.5,
+        "Mix": 1.0,
+        "Mod gain": 0.25,
+        "Mode": 1.0,
+        "Octave": 0.5,
+        "Release": 0.333333,
+        "Sibilance": 0.4,
+        "Width": 0.9
+      }
+    },
+    {
+      "category": "Speech",
+      "character": "breathy",
+      "name": "Whisper",
+      "purpose": "Noise carrier and lots of breath: a whisper that follows your lips.",
+      "values": {
+        "Bands": 0.666667,
+        "Breath": 0.8,
+        "Carrier wave": 1.0,
+        "Formant": 0.5,
+        "Hold": 0.0,
+        "Level": 0.5,
+        "Mix": 1.0,
+        "Mod gain": 0.25,
+        "Mode": 1.0,
+        "Octave": 0.5,
+        "Release": 0.102564,
+        "Sibilance": 0.7,
+        "Width": 0.5
+      }
+    },
+    {
+      "category": "Character",
+      "character": "dark",
+      "name": "Deep Giant",
+      "purpose": "Vowels pulled down, an octave lower: a big slow voice.",
+      "values": {
+        "Bands": 0.5,
+        "Breath": 0.1,
+        "Carrier wave": 0.0,
+        "Formant": 0.208333,
+        "Hold": 0.0,
+        "Level": 0.5,
+        "Mix": 1.0,
+        "Mod gain": 0.25,
+        "Mode": 1.0,
+        "Octave": 0.25,
+        "Release": 0.230769,
+        "Sibilance": 0.3,
+        "Width": 0.4
+      }
+    },
+    {
+      "category": "Character",
+      "character": "bright",
+      "name": "Chipmunk",
+      "purpose": "Vowels pushed up, an octave higher: a tiny fast voice.",
+      "values": {
+        "Bands": 0.5,
+        "Breath": 0.1,
+        "Carrier wave": 0.0,
+        "Formant": 0.791667,
+        "Hold": 0.0,
+        "Level": 0.5,
+        "Mix": 1.0,
+        "Mod gain": 0.25,
+        "Mode": 1.0,
+        "Octave": 0.75,
+        "Release": 0.076923,
+        "Sibilance": 0.6,
+        "Width": 0.4
+      }
+    },
+    {
+      "category": "Character",
+      "character": "hollow",
+      "name": "Talk Box",
+      "purpose": "Few bands and a hollow pulse: the guitar talk-box vowel.",
+      "values": {
+        "Bands": 0.166667,
+        "Breath": 0.0,
+        "Carrier wave": 0.333333,
+        "Formant": 0.5,
+        "Hold": 0.0,
+        "Level": 0.625,
+        "Mix": 1.0,
+        "Mod gain": 0.25,
+        "Mode": 0.0,
+        "Octave": 0.5,
+        "Release": 0.128205,
+        "Sibilance": 0.2,
+        "Width": 0.2
+      }
+    },
+    {
+      "category": "Pads & Texture",
+      "character": "smooth",
+      "name": "Pad Talker",
+      "purpose": "Long release, wide: a pad (Plaits, a string sound) that mumbles your words.",
+      "values": {
+        "Bands": 0.666667,
+        "Breath": 0.1,
+        "Carrier wave": 0.666667,
+        "Formant": 0.5,
+        "Hold": 0.0,
+        "Level": 0.5,
+        "Mix": 1.0,
+        "Mod gain": 0.25,
+        "Mode": 1.0,
+        "Octave": 0.5,
+        "Release": 0.384615,
+        "Sibilance": 0.5,
+        "Width": 0.8
+      }
+    },
+    {
+      "category": "Speech",
+      "character": "crisp",
+      "name": "Plaits Voice",
+      "purpose": "For Plaits or another harmonic app as the carrier: crisp consonants, mic-friendly gain.",
+      "values": {
+        "Bands": 0.833333,
+        "Breath": 0.05,
+        "Carrier wave": 0.0,
+        "Formant": 0.5,
+        "Hold": 0.0,
+        "Level": 0.5,
+        "Mix": 1.0,
+        "Mod gain": 0.375,
+        "Mode": 1.0,
+        "Octave": 0.5,
+        "Release": 0.076923,
+        "Sibilance": 0.85,
+        "Width": 0.3
+      }
+    },
+    {
+      "category": "Rhythm",
+      "character": "tight",
+      "name": "Gated Rhythm",
+      "purpose": "Tight release: the carrier chops with every syllable.",
+      "values": {
+        "Bands": 0.333333,
+        "Breath": 0.1,
+        "Carrier wave": 0.0,
+        "Formant": 0.5,
+        "Hold": 0.0,
+        "Level": 0.5,
+        "Mix": 1.0,
+        "Mod gain": 0.25,
+        "Mode": 1.0,
+        "Octave": 0.5,
+        "Release": 0.0,
+        "Sibilance": 0.6,
+        "Width": 0.2
+      }
+    },
+    {
+      "category": "Pads & Texture",
+      "character": "airy",
+      "name": "Ghost",
+      "purpose": "Few bands, long release, blended with the dry voice.",
+      "values": {
+        "Bands": 0.333333,
+        "Breath": 0.4,
+        "Carrier wave": 0.666667,
+        "Formant": 0.416667,
+        "Hold": 0.0,
+        "Level": 0.708333,
+        "Mix": 0.7,
+        "Mod gain": 0.25,
+        "Mode": 1.0,
+        "Octave": 0.5,
+        "Release": 0.25641,
+        "Sibilance": 0.2,
+        "Width": 1.0
+      }
+    },
+    {
+      "category": "Speech",
+      "character": "subtle",
+      "name": "Subtle Double",
+      "purpose": "A vocoded layer behind your own voice (Mix 40%).",
+      "values": {
+        "Bands": 0.666667,
+        "Breath": 0.1,
+        "Carrier wave": 0.0,
+        "Formant": 0.5,
+        "Hold": 0.0,
+        "Level": 1.0,
+        "Mix": 0.4,
+        "Mod gain": 0.25,
+        "Mode": 1.0,
+        "Octave": 0.5,
+        "Release": 0.102564,
+        "Sibilance": 0.5,
+        "Width": 0.5
+      }
+    }
+  ]
+}

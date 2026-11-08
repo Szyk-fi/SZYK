@@ -15,11 +15,13 @@ pub mod arp;
 pub mod bank;
 pub mod bank_gains;
 pub mod common;
+mod describe;
 pub mod engine;
 pub mod fft;
 pub mod filter;
 pub mod fx;
 pub mod modsrc;
+mod nav;
 pub mod osc;
 pub mod osc_kern;
 pub mod osc_particle;
@@ -29,6 +31,7 @@ pub mod osc_wt;
 pub mod params;
 pub mod patch;
 pub mod presets;
+mod sheet;
 pub mod samples;
 pub mod tables;
 #[cfg(test)]
@@ -368,6 +371,8 @@ pub struct TesseraApp {
     status: String,
     /// The values of the loaded program: what a double-tap puts a dial back to.
     base: Vec<f32>,
+    /// The panel's finger state (nav.rs).
+    touch: nav::Touch,
 }
 
 fn units_of(page: usize) -> usize {
@@ -424,6 +429,7 @@ impl TesseraApp {
             disk_path,
             status: String::new(),
             base: lay.defaults(),
+            touch: nav::Touch::default(),
         };
         let start = match app.disk.last {
             Some((true, s)) if app.disk.user.get(s).is_some_and(|u| u.is_some()) => Item::User(s.min(USER_SLOTS - 1)),
@@ -587,14 +593,17 @@ impl TesseraApp {
 
     /// The parameters of the current page/layer/unit, with their on-screen names.
     fn plist(&self) -> Vec<(usize, String)> {
+        self.plist_at(self.page, self.unit, self.layer)
+    }
+
+    /// The parameters of any page/unit/layer (the panel's chips and pager need the length of views it is not on).
+    fn plist_at(&self, page: usize, u: usize, l: usize) -> Vec<(usize, String)> {
         let lay = layout();
-        let l = self.layer;
         let li = &lay.l;
         let id = |local: usize| lay.id(l, local);
-        let u = self.unit;
         let mut v: Vec<(usize, String)> = Vec::new();
         let mut add = |i: usize, n: &str| v.push((i, n.to_string()));
-        match self.page {
+        match page {
             PG_OSC => {
                 let o = &li.osc[u.min(NOSC - 1)];
                 let model = self.osc_model(l, u.min(NOSC - 1));
@@ -1177,6 +1186,9 @@ impl App for TesseraApp {
     }
     /// Every stored value that differs from its default, keyed by name (the window controls are not
     /// a stable list, so the kit's label-based save would lose most of the patch).
+    fn presets(&mut self) -> Option<&mut dyn crate::app::PresetSource> {
+        Some(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         let lay = layout();
         let mut v: Vec<crate::app::Param> = (0..lay.len())
@@ -1257,28 +1269,11 @@ impl App for TesseraApp {
         if self.kit.menu {
             return crate::app::SlintExtra::None;
         }
-        let raw = self.p.output.lock().map(|d| d.clone()).unwrap_or_default();
-        let stride = (raw.len() / 240).max(1);
-        let trace: Vec<f32> = raw.iter().step_by(stride).take(240).map(|v| v.clamp(-1.0, 1.0)).collect();
-        let peak = self.p.peak.get().clamp(0.0, 1.0);
-        let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
-        let col = self.kit.column(self);
-        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
-            graph: 0,
-            trace,
-            kicker: format!("WAVETABLE POLYSYNTH \u{b7} {}", names(Names::Pages)[self.page].to_uppercase()),
-            title: self.kit_line(),
-            layer: col.layer,
-            tag_left: format!("LAYER {}", ["A", "B"][self.layer]),
-            tag_right: format!("{} VOICES", self.p.voices.load(Ordering::Relaxed)),
-            dials: col.dials,
-            footer: format!("{} \u{b7} unit {} \u{b7} bank {}/{}", names(Names::Pages)[self.page], self.unit + 1, self.bank + 1, self.banks()),
-            level: ((db + 48.0) / 48.0).clamp(0.0, 1.0),
-            level_text: format!("{db:.1} dB"),
-            picture_height: 180,
-            tall: true,
-            ..Default::default()
-        })
+        crate::app::SlintExtra::Tessera(self.panel())
+    }
+    /// The panel's finger, in its canvas units (`nav.rs`); (-1, -1) is let go.
+    fn slint_pointer_pick(&mut self, x: f32, y: f32) {
+        self.pointer(x, y);
     }
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
         crate::app::play_kit::shapes_of(self, &self.slint_rows())

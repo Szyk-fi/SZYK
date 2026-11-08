@@ -1,0 +1,95 @@
+// The preset sheet: one shell-level browser for every app that has presets (src/presets, docs/PRESETS.md).
+// It is drawn over the app area (between the top bar and the F bar) whatever the app's look, so the 12 panel styles
+// need no change. Layout is fixed: a title line, a row of category chips, seven list rows, a purpose line and a row
+// of buttons. Every target is at least 36 px high.
+component PsButton inherits Rectangle {
+    in property <string> label;
+    in property <color> ink;
+    in property <color> accent;
+    in property <bool> primary: false;
+    in property <bool> lit: false;
+    callback tapped();
+    height: 36px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: root.primary || root.lit ? root.accent : root.ink.with-alpha(0.4);
+    background: root.primary ? root.accent : transparent;
+    Text {
+        text: root.label;
+        color: root.primary ? #000000 : root.lit ? root.accent : root.ink;
+        font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    TouchArea { clicked => { root.tapped(); } }
+}
+
+export component PresetSheet inherits Rectangle {
+    in property <color> ink: #ffffff;
+    in property <color> paper: #000000;
+    in property <color> accent: #ffb000;
+    in property <string> title;
+    in property <[string]> chips;
+    in property <int> chip-sel: 0;
+    in property <[string]> names;
+    in property <[string]> cats;
+    in property <[bool]> current;
+    in property <[bool]> fav;
+    in property <[bool]> user;
+    in property <int> selected: -1;
+    in property <string> letter: "ANY";
+    in property <string> page: "";
+    in property <string> note;
+    in property <bool> selected-fav: false;
+    callback pick(int);
+    callback star(int);
+    callback chip(int);
+    callback btn(int);
+    background: root.paper.with-alpha(0.97);
+    TouchArea { }
+    Text { x: 12px; y: 8px; width: parent.width - 24px; height: 20px; text: root.title; color: root.ink; font-family: "JetBrains Mono"; font-size: 13px; font-weight: 700; letter-spacing: 2px; vertical-alignment: center; overflow: elide; }
+    // Category chips: a window of five around the chosen one, with an arrow each side.
+    PsButton { x: 10px; y: 30px; width: 36px; label: "\u{25C0}"; ink: root.ink; accent: root.accent; tapped => { root.btn(10); } }
+    for c[i] in root.chips : Rectangle {
+        x: 50px + i * ((parent.width - 100px) / 8);
+        y: 30px; height: 36px; width: (parent.width - 100px) / 8 - 4px; border-radius: 4px;
+        border-width: 1px; border-color: i == root.chip-sel ? root.accent : root.ink.with-alpha(0.3);
+        background: i == root.chip-sel ? root.accent : transparent;
+        Text { text: c; color: i == root.chip-sel ? #000000 : root.ink; font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; overflow: elide; width: parent.width - 4px; x: 2px; }
+        TouchArea { clicked => { root.chip(i); } }
+    }
+    PsButton { x: parent.width - 46px; y: 30px; width: 36px; label: "\u{25B6}"; ink: root.ink; accent: root.accent; tapped => { root.btn(11); } }
+    // The list: seven rows of 36 px. Tap a row to load it; the star keeps it as a favourite.
+    for n[i] in root.names : Rectangle {
+        x: 10px; y: 68px + i * 36px; width: parent.width - 20px; height: 36px; border-radius: 4px;
+        background: i == root.selected ? root.accent.with-alpha(0.22) : transparent;
+        border-width: 1px; border-color: i == root.selected ? root.accent : root.ink.with-alpha(0.14);
+        Rectangle { x: 0px; y: 0px; width: 5px; height: parent.height; background: root.current[i] ? root.accent : transparent; }
+        Text { x: 16px; width: parent.width - 330px; height: parent.height; text: n; color: root.current[i] ? root.accent : root.ink; font-family: "JetBrains Mono"; font-size: 15px; font-weight: root.current[i] ? 700 : 400; vertical-alignment: center; overflow: elide; }
+        Text { x: parent.width - 310px; width: 200px; height: parent.height; text: root.cats[i]; color: root.ink.with-alpha(0.55); font-family: "JetBrains Mono"; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        Text { x: parent.width - 100px; width: 30px; height: parent.height; text: root.user[i] ? "USER" : ""; color: root.accent; font-family: "JetBrains Mono"; font-size: 9px; font-weight: 700; vertical-alignment: center; }
+        TouchArea { width: parent.width - 56px; clicked => { root.pick(i); } }
+        Rectangle {
+            x: parent.width - 50px; width: 50px;
+            Text { text: root.fav[i] ? "*" : "+"; color: root.fav[i] ? root.accent : root.ink.with-alpha(0.4); font-family: "JetBrains Mono"; font-size: 20px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            TouchArea { clicked => { root.star(i); } }
+        }
+    }
+    Text { x: 12px; y: 320px; width: parent.width - 24px; height: 16px; text: root.note; color: root.ink.with-alpha(0.7); font-family: "JetBrains Mono"; font-size: 11px; vertical-alignment: center; overflow: elide; }
+    // The buttons.
+    HorizontalLayout {
+        x: 10px; y: 338px; width: parent.width - 20px; height: 36px; spacing: 5px;
+        PsButton { width: 54px; label: root.selected-fav ? "UNFAV" : "FAV"; ink: root.ink; accent: root.accent; lit: root.selected-fav; tapped => { root.btn(5); } }
+        PsButton { width: 60px; label: "SAVE"; ink: root.ink; accent: root.accent; tapped => { root.btn(1); } }
+        PsButton { width: 54px; label: "INIT"; ink: root.ink; accent: root.accent; tapped => { root.btn(2); } }
+        PsButton { width: 76px; label: "RANDOM"; ink: root.ink; accent: root.accent; tapped => { root.btn(3); } }
+        PsButton { width: 72px; label: "MUTATE"; ink: root.ink; accent: root.accent; tapped => { root.btn(4); } }
+        PsButton { width: 36px; label: "\u{25C0}"; ink: root.ink; accent: root.accent; tapped => { root.btn(8); } }
+        Text { width: 50px; text: root.letter; color: root.ink; font-family: "JetBrains Mono"; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        PsButton { width: 36px; label: "\u{25B6}"; ink: root.ink; accent: root.accent; tapped => { root.btn(9); } }
+        Rectangle { horizontal-stretch: 1; }
+        PsButton { width: 36px; label: "\u{25C0}"; ink: root.ink; accent: root.accent; tapped => { root.btn(6); } }
+        Text { width: 52px; text: root.page; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+        PsButton { width: 36px; label: "\u{25B6}"; ink: root.ink; accent: root.accent; tapped => { root.btn(7); } }
+        PsButton { width: 64px; label: "CLOSE"; ink: root.ink; accent: root.accent; primary: true; tapped => { root.btn(0); } }
+    }
+}
