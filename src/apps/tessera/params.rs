@@ -301,6 +301,8 @@ pub struct GIds {
     pub master: usize,
     pub comp: usize,
     pub bass: usize,
+    /// Output trim in dB; the last parameter of the layout so no older saved index moves.
+    pub trim: usize,
     pub arp_mode: usize,
     pub pattern: usize,
     pub octaves: usize,
@@ -606,6 +608,7 @@ fn build_layout() -> Layout {
         });
         b.prefix = old;
     }
+    g.trim = b.lin("g.trim", "Trim", -24.0, 24.0, " dB", 1, 0.0);
     Layout { specs: b.v, g, l: lids.unwrap(), gbase, lbase, abase }
 }
 
@@ -643,7 +646,6 @@ pub fn osc_steps(model: usize, k: usize) -> usize {
         (0, 10) => 4,
         (0, 11) => 5,
         (0, 12) => 16,
-        (1, 0) => 4,
         (1, 4) => 2,
         (1, 5) => 8,
         (2, 0) => samples::SAMPLE_COUNT,
@@ -709,6 +711,7 @@ pub fn decode(vals: &[f32], lay: &Layout, out: &mut Patch, arp: &mut ArpP) {
     out.master = n(g.master);
     out.comp = n(g.comp);
     out.bass = n(g.bass);
+    out.trim = v(g.trim);
     for l in 0..NLAYER {
         let base = lay.lbase[l];
         let li = &lay.l;
@@ -886,6 +889,7 @@ pub fn encode(prog: &super::presets::Program, lay: &Layout, vals: &mut [f32]) {
     set(g.master, p.master);
     set(g.comp, p.comp);
     set(g.bass, p.bass);
+    set(g.trim, p.trim);
     for l in 0..NLAYER {
         let b = lay.lbase[l];
         let li = &lay.l;
@@ -1058,7 +1062,7 @@ pub fn encode(prog: &super::presets::Program, lay: &Layout, vals: &mut [f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::super::presets::{build, PRESETS};
+    use super::super::presets::{build, presets};
 
     #[test]
     fn keys_are_unique_and_defaults_round_trip_through_decode() {
@@ -1093,13 +1097,13 @@ mod tests {
             let mut a = ArpP::default();
             decode(&vals, lay, &mut p, &mut a);
             let (x, y) = (&prog.patch.layers[0], &p.layers[0]);
-            assert_eq!(x.osc[0].model, y.osc[0].model, "{}", PRESETS[i].name);
+            assert_eq!(x.osc[0].model, y.osc[0].model, "{}", presets()[i].name);
             assert!((x.osc[0].level - y.osc[0].level).abs() < 0.01);
             assert!((x.filt[0].cutoff - y.filt[0].cutoff).abs() < 0.01);
-            assert!((x.env[0].attack - y.env[0].attack).abs() < x.env[0].attack * 0.1 + 0.002, "{} {} {}", PRESETS[i].name, x.env[0].attack, y.env[0].attack);
+            assert!((x.env[0].attack - y.env[0].attack).abs() < x.env[0].attack * 0.1 + 0.002, "{} {} {}", presets()[i].name, x.env[0].attack, y.env[0].attack);
             assert!((x.env[0].release - y.env[0].release).abs() < x.env[0].release * 0.1 + 0.002);
             for s in 0..NSLOT {
-                assert_eq!((x.slots[s].src, x.slots[s].dst, x.slots[s].via), (y.slots[s].src, y.slots[s].dst, y.slots[s].via), "{} slot {s}", PRESETS[i].name);
+                assert_eq!((x.slots[s].src, x.slots[s].dst, x.slots[s].via), (y.slots[s].src, y.slots[s].dst, y.slots[s].via), "{} slot {s}", presets()[i].name);
                 assert!((x.slots[s].amt - y.slots[s].amt).abs() < 0.01);
             }
             assert_eq!(x.fx[0].kind, y.fx[0].kind);
@@ -1128,7 +1132,7 @@ mod tests {
                 e.render(&p, 120.0, 0.0, &mut l, &mut r);
                 peak = l.iter().chain(r.iter()).fold(peak, |m, v| m.max(v.abs()));
             }
-            assert!(peak > 0.01, "{} silent after a round trip", PRESETS[i].name);
+            assert!(peak > 0.01, "{} silent after a round trip", presets()[i].name);
         }
     }
 

@@ -218,6 +218,8 @@ pub struct Patch {
     pub split: u8,
     pub macros: [f32; NMACRO],
     pub master: f32,
+    /// Output trim in dB (-24..+24).
+    pub trim: f32,
     pub comp: f32,
     pub bass: f32,
 }
@@ -318,7 +320,7 @@ impl Default for Patch {
     fn default() -> Self {
         let mut b = LayerPatch::default();
         b.active = false;
-        Patch { layers: [LayerPatch::default(), b], layer_mode: 0, split: 60, macros: [0.0; NMACRO], master: 0.8, comp: 0.0, bass: 0.0 }
+        Patch { layers: [LayerPatch::default(), b], layer_mode: 0, split: 60, macros: [0.0; NMACRO], master: 0.8, trim: 0.0, comp: 0.0, bass: 0.0 }
     }
 }
 

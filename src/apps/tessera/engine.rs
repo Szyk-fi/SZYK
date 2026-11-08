@@ -720,6 +720,7 @@ impl Engine {
         if comp_on {
             self.comp.set(8, [0.3 + p.comp * 0.5, 0.2 + p.comp * 0.4, 0.15, 0.4, p.comp * 0.35, 1.0]);
         }
+        let master = p.master * 10f32.powf(p.trim.clamp(-24.0, 24.0) / 20.0);
         for n in 0..CTRL {
             let (mut a, mut b) = (out[n][0], out[n][1]);
             if bass_on {
@@ -732,8 +733,8 @@ impl Engine {
                 a = x;
                 b = y;
             }
-            a *= p.master;
-            b *= p.master;
+            a *= master;
+            b *= master;
             self.out[n] = [soft_limit(a), soft_limit(b)];
         }
     }

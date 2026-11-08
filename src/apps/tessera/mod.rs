@@ -12,6 +12,8 @@
 //! shape while you cycle.
 
 pub mod arp;
+pub mod bank;
+pub mod bank_gains;
 pub mod common;
 pub mod engine;
 pub mod fft;
@@ -49,7 +51,7 @@ use arp::{Arp, ArpP};
 use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, primitives::{PrimitiveStyle, Rectangle}, text::Text};
 use params::*;
 use patch::*;
-use presets::{Program, CATEGORIES, PRESETS};
+use presets::{presets, Program, CATEGORIES};
 use std::path::PathBuf;
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
@@ -62,29 +64,32 @@ const USER_SLOTS: usize = 16;
 // ---------------------------------------------------------------- the controls
 const C_PRESET: usize = 0;
 const C_CAT: usize = 1;
-const C_LETTER: usize = 2;
-const C_PAGE: usize = 3;
-const C_LAYER: usize = 4;
-const C_UNIT: usize = 5;
-const C_BANK: usize = 6;
-const C_MASTER: usize = 7;
-const C_MODE: usize = 8;
-const C_SPLIT: usize = 9;
-const C_MACRO: usize = 10; // 10..=13
-const C_COMP: usize = 14;
-const C_BASS: usize = 15;
-const C_FAV: usize = 16;
-const C_USER: usize = 17;
-const C_STORE: usize = 18;
-const C_INIT: usize = 19;
-const C_BEND: usize = 20;
-const C_WHEEL: usize = 21;
-const C_W: usize = 22; // 22..=33
+const C_SEARCH: usize = 2;
+const C_JUMP: usize = 3;
+const C_RECENT: usize = 4;
+const C_LETTER: usize = 5;
+const C_PAGE: usize = 6;
+const C_LAYER: usize = 7;
+const C_UNIT: usize = 8;
+const C_BANK: usize = 9;
+const C_MASTER: usize = 10;
+const C_MODE: usize = 11;
+const C_SPLIT: usize = 12;
+const C_MACRO: usize = 13; // 13..=16
+const C_COMP: usize = 17;
+const C_BASS: usize = 18;
+const C_FAV: usize = 19;
+const C_USER: usize = 20;
+const C_STORE: usize = 21;
+const C_INIT: usize = 22;
+const C_BEND: usize = 23;
+const C_WHEEL: usize = 24;
+const C_W: usize = 25; // 25..=36
 const WINDOW: usize = 12;
 const N: usize = C_W + WINDOW;
 
 const FIXED_NAMES: [&str; C_W] = [
-    "Preset", "Category", "Letter", "Page", "Layer", "Unit", "Bank", "Master", "Layer mode", "Split key", "Macro 1", "Macro 2", "Macro 3", "Macro 4", "Compressor", "Bass boost", "Favourite", "User slot", "Store", "Init", "Bend", "Mod wheel",
+    "Preset", "Category", "Search", "Jump", "Recent", "Letter", "Page", "Layer", "Unit", "Bank", "Master", "Layer mode", "Split key", "Macro 1", "Macro 2", "Macro 3", "Macro 4", "Compressor", "Bass boost", "Favourite", "User slot", "Store", "Init", "Bend", "Mod wheel",
 ];
 
 const CV_NAMES: [&str; 6] = ["Macro 1", "Macro 2", "Macro 3", "Macro 4", "Cutoff", "Resonance"];
@@ -94,8 +99,32 @@ fn cats() -> Vec<String> {
     v.extend(CATEGORIES.iter().map(|s| s.to_string()));
     v.push("Favourites".into());
     v.push("User".into());
+    v.push("Recent".into());
     v
 }
+
+/// The words (adjectives and nouns of the factory names) that name at least three programs, sorted: the vocabulary of the
+/// Search dial, so a few turns reach "Glass" or "Choir" among hundreds of programs.
+fn search_words() -> &'static [String] {
+    static W: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    W.get_or_init(|| {
+        let mut count: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+        for e in presets() {
+            let mut seen: Vec<String> = Vec::new();
+            for w in e.name.split_whitespace() {
+                let w = w.to_ascii_lowercase();
+                if w.len() > 2 && !seen.contains(&w) {
+                    seen.push(w.clone());
+                    *count.entry(w).or_default() += 1;
+                }
+            }
+        }
+        count.into_iter().filter(|&(_, n)| n >= 3).map(|(w, _)| w).collect()
+    })
+}
+
+const RECENT_MAX: usize = 16;
+const JUMP: i32 = 10;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Item {
@@ -301,9 +330,14 @@ fn kit_config() -> KitConfig {
 }
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 struct Disk {
     fav: Vec<usize>,
     user: Vec<Option<Vec<(usize, f32)>>>,
+    /// Factory programs last loaded, newest first (older saves have none).
+    recent: Vec<usize>,
+    /// The program that was loaded last: `(is_user, index)`.
+    last: Option<(bool, usize)>,
 }
 
 pub struct TesseraApp {
@@ -317,6 +351,13 @@ pub struct TesseraApp {
     cur: Item,
     cat: usize,
     letter: usize,
+    /// 0 = any, else an index into `search_words()` plus one.
+    search: usize,
+    /// Where the Recent dial has stepped to.
+    recent_pos: usize,
+    /// Set when the browsing state changed; saved a moment after the last change, not on every step.
+    dirty: bool,
+    idle: u32,
     page: usize,
     layer: usize,
     unit: usize,
@@ -370,6 +411,10 @@ impl TesseraApp {
             cur: Item::Factory(0),
             cat: 0,
             letter: 0,
+            search: 0,
+            recent_pos: 0,
+            dirty: false,
+            idle: 0,
             page: 0,
             layer: 0,
             unit: 0,
@@ -380,7 +425,13 @@ impl TesseraApp {
             status: String::new(),
             base: lay.defaults(),
         };
-        app.load_item(Item::Factory(0));
+        let start = match app.disk.last {
+            Some((true, s)) if app.disk.user.get(s).is_some_and(|u| u.is_some()) => Item::User(s.min(USER_SLOTS - 1)),
+            Some((false, i)) => Item::Factory(i.min(presets().len() - 1)),
+            _ => Item::Factory(0),
+        };
+        app.load_item(start);
+        app.dirty = false;
         app
     }
 
@@ -393,10 +444,17 @@ impl TesseraApp {
                 return false;
             }
         }
+        if self.search > 0 {
+            let Some(w) = search_words().get(self.search - 1) else { return false };
+            if !name.split_whitespace().any(|x| x.eq_ignore_ascii_case(w)) {
+                return false;
+            }
+        }
         match (self.cat, it) {
             (0, _) => true,
-            (c, Item::Factory(i)) if c <= CATEGORIES.len() => PRESETS[i].cat == c - 1,
+            (c, Item::Factory(i)) if c <= CATEGORIES.len() => presets()[i].cat == c - 1,
             (c, Item::Factory(i)) if c == CATEGORIES.len() + 1 => self.disk.fav.contains(&i),
+            (c, Item::Factory(i)) if c == CATEGORIES.len() + 3 => self.disk.recent.contains(&i),
             (c, Item::User(s)) if c == CATEGORIES.len() + 2 => self.disk.user.get(s).is_some_and(|u| u.is_some()),
             _ => false,
         }
@@ -404,13 +462,13 @@ impl TesseraApp {
 
     fn item_name(&self, it: Item) -> String {
         match it {
-            Item::Factory(i) => PRESETS[i.min(PRESETS.len() - 1)].name.to_string(),
+            Item::Factory(i) => presets()[i.min(presets().len() - 1)].name.to_string(),
             Item::User(s) => format!("User {:02}", s + 1),
         }
     }
 
     fn visible(&self) -> Vec<Item> {
-        let mut v: Vec<Item> = (0..PRESETS.len()).map(Item::Factory).collect();
+        let mut v: Vec<Item> = (0..presets().len()).map(Item::Factory).collect();
         v.extend((0..USER_SLOTS).filter(|&s| self.disk.user.get(s).is_some_and(|u| u.is_some())).map(Item::User));
         v.retain(|&i| self.matches(i));
         v
@@ -422,10 +480,27 @@ impl TesseraApp {
     }
 
     fn load_item(&mut self, it: Item) {
+        self.load_quiet(it);
+        match it {
+            Item::Factory(i) => {
+                self.disk.recent.retain(|&x| x != i);
+                self.disk.recent.insert(0, i);
+                self.disk.recent.truncate(RECENT_MAX);
+                self.disk.last = Some((false, i));
+            }
+            Item::User(s) => self.disk.last = Some((true, s)),
+        }
+        self.recent_pos = 0;
+        self.dirty = true;
+        self.idle = 0;
+    }
+
+    /// Loads a program without touching the Recent list (stepping through it must not reorder it).
+    fn load_quiet(&mut self, it: Item) {
         let lay = layout();
         let mut vals = lay.defaults();
         match it {
-            Item::Factory(i) => presets::build(i).apply(lay, &mut vals),
+            Item::Factory(i) => presets::build(i.min(presets().len() - 1)).apply(lay, &mut vals),
             Item::User(s) => {
                 if let Some(Some(sparse)) = self.disk.user.get(s) {
                     for &(i, v) in sparse {
@@ -450,7 +525,7 @@ impl TesseraApp {
             return;
         }
         let at = v.iter().position(|&i| i == self.cur).map(|p| p as i32).unwrap_or(-d.signum().max(0));
-        let next = (at + d.signum()).rem_euclid(v.len() as i32) as usize;
+        let next = (at + d).rem_euclid(v.len() as i32) as usize;
         self.load_item(v[next]);
     }
 
@@ -625,7 +700,7 @@ impl TesseraApp {
             }
             _ => {
                 let g = &lay.g;
-                for (i, n) in [(g.macros[0], "Macro 1 set"), (g.macros[1], "Macro 2 set"), (g.macros[2], "Macro 3 set"), (g.macros[3], "Macro 4 set"), (g.master, "Master vol"), (g.comp, "Comp amt"), (g.bass, "Bass amt"), (g.layer_mode, "Mode sel"), (g.split, "Split sel")] {
+                for (i, n) in [(g.macros[0], "Macro 1 set"), (g.macros[1], "Macro 2 set"), (g.macros[2], "Macro 3 set"), (g.macros[3], "Macro 4 set"), (g.master, "Master vol"), (g.trim, "Trim"), (g.comp, "Comp amt"), (g.bass, "Bass amt"), (g.layer_mode, "Mode sel"), (g.split, "Split sel")] {
                     add(i, n);
                 }
             }
@@ -744,6 +819,18 @@ impl TesseraApp {
             C_USER => format!("{:02}", self.user_slot + 1),
             C_STORE => if self.status.is_empty() { "turn to store".into() } else { self.status.clone() },
             C_INIT => "turn to init".into(),
+            C_JUMP => {
+                let (p, n) = self.pos();
+                format!("{}/{} \u{b1}{JUMP}", p + 1, n)
+            }
+            C_RECENT => match self.disk.recent.get(self.recent_pos) {
+                Some(&i) => format!("{}/{} {}", self.recent_pos + 1, self.disk.recent.len(), self.item_name(Item::Factory(i))),
+                None => "empty".into(),
+            },
+            C_SEARCH => match self.search {
+                0 => "Any".into(),
+                n => search_words().get(n - 1).map(|w| w.to_string()).unwrap_or_default(),
+            },
             C_BEND => format!("{:+.1} st", (self.p.bend.get() * 2.0 - 1.0) * 2.0),
             C_WHEEL => format!("{:.0}%", self.p.wheel.get() * 100.0),
             x if x >= C_W => match self.window(x - C_W) {
@@ -772,7 +859,8 @@ impl TesseraApp {
             C_BANK => Some(pos(self.bank, self.banks())),
             C_FAV => Some(self.is_fav() as u8 as f32),
             C_USER => Some(pos(self.user_slot, USER_SLOTS)),
-            C_STORE | C_INIT => None,
+            C_STORE | C_INIT | C_JUMP | C_RECENT => None,
+            C_SEARCH => Some(pos(self.search, search_words().len() + 1)),
             C_BEND => Some(self.p.bend.get()),
             C_WHEEL => Some(self.p.wheel.get()),
             x if x >= C_W => self.window(x - C_W).map(|(id, _)| self.p.get(id)),
@@ -784,6 +872,7 @@ impl TesseraApp {
         match i {
             C_CAT => cats().len(),
             C_LETTER => 27,
+            C_SEARCH => search_words().len() + 1,
             C_PAGE => PAGES,
             C_LAYER => 2,
             C_UNIT => units_of(self.page),
@@ -792,7 +881,7 @@ impl TesseraApp {
             C_USER => USER_SLOTS,
             C_PRESET => self.pos().1,
             x if x >= C_W => self.window(x - C_W).map_or(0, |(id, _)| self.steps_of(id)),
-            C_BEND | C_WHEEL | C_STORE | C_INIT => 0,
+            C_BEND | C_WHEEL | C_STORE | C_INIT | C_JUMP | C_RECENT => 0,
             _ => self.fixed_id(i).map_or(0, |id| self.steps_of(id)),
         }
     }
@@ -811,6 +900,18 @@ impl TesseraApp {
             }
             C_LETTER => {
                 self.letter = wrap(self.letter, 27);
+                self.keep_visible();
+            }
+            C_JUMP => self.step_preset(s * JUMP),
+            C_RECENT => {
+                let n = self.disk.recent.len();
+                if n > 0 {
+                    self.recent_pos = (self.recent_pos as i32 + s).rem_euclid(n as i32) as usize;
+                    self.load_quiet(Item::Factory(self.disk.recent[self.recent_pos]));
+                }
+            }
+            C_SEARCH => {
+                self.search = wrap(self.search, search_words().len() + 1);
                 self.keep_visible();
             }
             C_PAGE => {
@@ -915,6 +1016,11 @@ impl PlayHost for TesseraApp {
                 self.letter = 0;
                 self.keep_visible();
             }
+            C_SEARCH => {
+                self.search = 0;
+                self.keep_visible();
+            }
+            C_JUMP | C_RECENT => {}
             C_PAGE | C_UNIT | C_BANK => {
                 if i == C_PAGE {
                     self.page = 0;
@@ -960,6 +1066,11 @@ impl PlayHost for TesseraApp {
                 self.letter = pick(v, 27).min(26);
                 self.keep_visible();
             }
+            C_SEARCH => {
+                self.search = pick(v, search_words().len() + 1).min(search_words().len());
+                self.keep_visible();
+            }
+            C_JUMP | C_RECENT => {}
             C_PAGE => {
                 self.page = pick(v, PAGES).min(PAGES - 1);
                 self.unit = 0;
@@ -1010,7 +1121,7 @@ impl PlayHost for TesseraApp {
             }
         }
         if let (Some(k), Some(n)) = (v["item"][0].as_str(), v["item"][1].as_u64()) {
-            self.cur = if k == "u" { Item::User((n as usize).min(USER_SLOTS - 1)) } else { Item::Factory((n as usize).min(PRESETS.len() - 1)) };
+            self.cur = if k == "u" { Item::User((n as usize).min(USER_SLOTS - 1)) } else { Item::Factory((n as usize).min(presets().len() - 1)) };
         }
         self.p.version.fetch_add(1, Ordering::Release);
     }
@@ -1084,7 +1195,7 @@ impl App for TesseraApp {
         for p in saved {
             let Some(n) = p.norm.filter(|v| v.is_finite()) else { continue };
             if p.label == "item" {
-                self.cur = if n >= 1000.0 { Item::User(((n - 1000.0) as usize).min(USER_SLOTS - 1)) } else { Item::Factory((n as usize).min(PRESETS.len() - 1)) };
+                self.cur = if n >= 1000.0 { Item::User(((n - 1000.0) as usize).min(USER_SLOTS - 1)) } else { Item::Factory((n as usize).min(presets().len() - 1)) };
             } else if let Some(&i) = index.get(p.label.as_str()) {
                 self.p.vals[i].set(n.clamp(0.0, 1.0));
             }
@@ -1116,6 +1227,13 @@ impl App for TesseraApp {
         self.kit.led_overlay(self)
     }
     fn tick(&mut self, input: &Input) {
+        if self.dirty {
+            self.idle += 1;
+            if self.idle > 90 {
+                self.dirty = false;
+                self.save_disk();
+            }
+        }
         let mut play = std::mem::take(&mut self.kit);
         let step = play.tick(self, input);
         self.kit = play;

@@ -7,7 +7,20 @@ use super::fx::FX_COUNT;
 use super::osc::*;
 use super::patch::*;
 
-pub const CATEGORIES: [&str; 10] = ["Bass", "Lead", "Pad", "Keys", "Pluck", "Bell", "Texture", "Rhythm", "FX", "Organic"];
+pub const CATEGORIES: [&str; 23] = ["Bass", "Lead", "Pad", "Keys", "Pluck", "Bells", "Texture", "Rhythm", "FX", "Organic", "Strings", "Brass", "Organ", "Choir", "Drone", "Ambient", "Chiptune", "Cinematic", "Experimental", "Soundscape", "Percussion", "Arp", "Template"];
+pub const STRINGS: usize = 10;
+pub const BRASS: usize = 11;
+pub const ORGAN: usize = 12;
+pub const CHOIR: usize = 13;
+pub const DRONE: usize = 14;
+pub const AMBIENT: usize = 15;
+pub const CHIP: usize = 16;
+pub const CINEMA: usize = 17;
+pub const EXPER: usize = 18;
+pub const SCAPE: usize = 19;
+pub const PERC: usize = 20;
+pub const ARP: usize = 21;
+pub const TEMPLATE: usize = 22;
 pub const BASS: usize = 0;
 pub const LEAD: usize = 1;
 pub const PAD: usize = 2;
@@ -38,7 +51,7 @@ pub struct Preset {
 }
 
 // ----------------------------------------------------------------- builder helpers
-fn wt(l: &mut LayerPatch, o: usize, table: usize, pos: f32, level: f32) {
+pub(super) fn wt(l: &mut LayerPatch, o: usize, table: usize, pos: f32, level: f32) {
     let op = &mut l.osc[o];
     op.model = MODEL_WAVETABLE;
     op.p = default_p(MODEL_WAVETABLE);
@@ -46,7 +59,7 @@ fn wt(l: &mut LayerPatch, o: usize, table: usize, pos: f32, level: f32) {
     op.p[1] = pos;
     op.level = level;
 }
-fn va(l: &mut LayerPatch, o: usize, shape: f32, level: f32, kernels: usize, detune: f32) {
+pub(super) fn va(l: &mut LayerPatch, o: usize, shape: f32, level: f32, kernels: usize, detune: f32) {
     let op = &mut l.osc[o];
     op.model = MODEL_WAVEFORM;
     op.p = default_p(MODEL_WAVEFORM);
@@ -55,7 +68,7 @@ fn va(l: &mut LayerPatch, o: usize, shape: f32, level: f32, kernels: usize, detu
     op.p[6] = detune;
     op.level = level;
 }
-fn res(l: &mut LayerPatch, o: usize, structure: usize, exciter: usize, decay: f32, bright: f32, level: f32) {
+pub(super) fn res(l: &mut LayerPatch, o: usize, structure: usize, exciter: usize, decay: f32, bright: f32, level: f32) {
     let op = &mut l.osc[o];
     op.model = MODEL_RESONATOR;
     op.p = default_p(MODEL_RESONATOR);
@@ -65,7 +78,7 @@ fn res(l: &mut LayerPatch, o: usize, structure: usize, exciter: usize, decay: f3
     op.p[5] = bright;
     op.level = level;
 }
-fn part(l: &mut LayerPatch, o: usize, sample: usize, mode: usize, level: f32) {
+pub(super) fn part(l: &mut LayerPatch, o: usize, sample: usize, mode: usize, level: f32) {
     let op = &mut l.osc[o];
     op.model = MODEL_PARTICLE;
     op.p = default_p(MODEL_PARTICLE);
@@ -73,7 +86,7 @@ fn part(l: &mut LayerPatch, o: usize, sample: usize, mode: usize, level: f32) {
     op.p[1] = mode as f32 / 2.0;
     op.level = level;
 }
-fn kern(l: &mut LayerPatch, o: usize, algo: usize, count: usize, level: f32) {
+pub(super) fn kern(l: &mut LayerPatch, o: usize, algo: usize, count: usize, level: f32) {
     let op = &mut l.osc[o];
     op.model = MODEL_KERNELS;
     op.p = default_p(MODEL_KERNELS);
@@ -84,7 +97,7 @@ fn kern(l: &mut LayerPatch, o: usize, algo: usize, count: usize, level: f32) {
         *k = KernelP { level: 0.8, ..KernelP::default() };
     }
 }
-fn flt(l: &mut LayerPatch, f: usize, model: usize, mode: usize, cut: f32, res: f32, env: f32) {
+pub(super) fn flt(l: &mut LayerPatch, f: usize, model: usize, mode: usize, cut: f32, res: f32, env: f32) {
     let fp = &mut l.filt[f];
     fp.model = model;
     fp.mode = mode;
@@ -92,33 +105,33 @@ fn flt(l: &mut LayerPatch, f: usize, model: usize, mode: usize, cut: f32, res: f
     fp.res = res;
     fp.env_amt = env;
 }
-fn env(l: &mut LayerPatch, i: usize, a: f32, d: f32, s: f32, r: f32) {
+pub(super) fn env(l: &mut LayerPatch, i: usize, a: f32, d: f32, s: f32, r: f32) {
     let e = &mut l.env[i];
     e.attack = a;
     e.decay = d;
     e.sustain = s;
     e.release = r;
 }
-fn lfo(l: &mut LayerPatch, i: usize, shape: usize, hz: f32) {
+pub(super) fn lfo(l: &mut LayerPatch, i: usize, shape: usize, hz: f32) {
     l.lfo[i].shape = shape;
     l.lfo[i].hz = hz;
 }
-fn m(l: &mut LayerPatch, slot: usize, src: usize, dst: usize, amt: f32, via: usize) {
+pub(super) fn m(l: &mut LayerPatch, slot: usize, src: usize, dst: usize, amt: f32, via: usize) {
     l.slots[slot] = Slot { src, dst, amt, via };
 }
-fn fx(l: &mut LayerPatch, slot: usize, kind: usize, p: [f32; 6]) {
+pub(super) fn fx(l: &mut LayerPatch, slot: usize, kind: usize, p: [f32; 6]) {
     l.fx[slot] = FxPatch { kind: kind.min(FX_COUNT - 1), p };
 }
-fn dosc(o: usize, k: usize) -> usize {
+pub(super) fn dosc(o: usize, k: usize) -> usize {
     D_OSC0 + o * D_OSC_STRIDE + k
 }
-fn dparam(o: usize, k: usize) -> usize {
+pub(super) fn dparam(o: usize, k: usize) -> usize {
     D_OSC0 + o * D_OSC_STRIDE + 3 + k
 }
-fn dcut(f: usize) -> usize {
+pub(super) fn dcut(f: usize) -> usize {
     D_FILT0 + f * 4
 }
-fn a(p: &mut Program) -> &mut LayerPatch {
+pub(super) fn a(p: &mut Program) -> &mut LayerPatch {
     &mut p.patch.layers[0]
 }
 
@@ -743,7 +756,7 @@ fn vox_lumina(p: &mut Program) {
     fx(l, 1, 5, [0.6, 0.7, 0.5, 0.1, 1.0, 0.25]);
 }
 
-pub const PRESETS: &[Preset] = &[
+pub(super) const LEGACY: &[Preset] = &[
     Preset { name: "Sub Tide", cat: BASS, build: sub_tide },
     Preset { name: "Rubber Floor", cat: BASS, build: rubber_floor },
     Preset { name: "Concrete Pulse", cat: BASS, build: concrete_pulse },
@@ -803,11 +816,52 @@ pub const PRESETS: &[Preset] = &[
     Preset { name: "Vox Lumina", cat: ORGANIC, build: vox_lumina },
 ];
 
+pub struct Entry {
+    pub name: &'static str,
+    pub cat: usize,
+    pub program: Program,
+}
+
+static BANK: std::sync::OnceLock<Vec<Entry>> = std::sync::OnceLock::new();
+
+/// Every factory program: the original 58 first (their numbers are saved in users' patches, so they never move),
+/// then the generated bank (`bank.rs`).
+/// The factory list before loudness trims.
+pub fn presets_raw() -> Vec<Entry> {
+    let mut v: Vec<Entry> = LEGACY
+        .iter()
+        .map(|p| {
+            let mut prog = Program::default();
+            (p.build)(&mut prog);
+            Entry { name: p.name, cat: p.cat, program: prog }
+        })
+        .collect();
+    v.extend(super::bank::generate());
+    v
+}
+
+pub fn presets() -> &'static [Entry] {
+    BANK.get_or_init(|| {
+        let mut v: Vec<Entry> = LEGACY
+            .iter()
+            .map(|p| {
+                let mut prog = Program::default();
+                (p.build)(&mut prog);
+                Entry { name: p.name, cat: p.cat, program: prog }
+            })
+            .collect();
+        v.extend(super::bank::generate());
+        // loudness trims, measured by `bank::tests::tune_gains` (index = position in this list)
+        for (e, g) in v.iter_mut().zip(super::bank_gains::GAINS.iter()) {
+            super::bank::apply_gain(&mut e.program.patch, *g);
+        }
+        v
+    })
+}
+
 pub fn build(i: usize) -> Program {
-    let mut p = Program::default();
-    // Every program starts from the same neutral base, then sets what makes it itself.
-    (PRESETS[i.min(PRESETS.len() - 1)].build)(&mut p);
-    p
+    let b = presets();
+    b[i.min(b.len() - 1)].program
 }
 
 #[cfg(test)]
@@ -817,16 +871,16 @@ mod tests {
 
     #[test]
     fn names_are_unique_and_categories_valid_and_none_borrow_a_brand() {
-        let mut names: Vec<_> = PRESETS.iter().map(|p| p.name.to_lowercase()).collect();
+        let mut names: Vec<_> = presets().iter().map(|p| p.name.to_lowercase()).collect();
         names.sort();
         let n = names.len();
         names.dedup();
         assert_eq!(names.len(), n, "duplicate names");
-        assert!(PRESETS.iter().all(|p| p.cat < CATEGORIES.len()));
+        assert!(presets().iter().all(|p| p.cat < CATEGORIES.len()));
         for c in 0..CATEGORIES.len() {
-            assert!(PRESETS.iter().any(|p| p.cat == c), "category {} is empty", CATEGORIES[c]);
+            assert!(presets().iter().any(|p| p.cat == c), "category {} is empty", CATEGORIES[c]);
         }
-        for p in PRESETS {
+        for p in presets() {
             let l = p.name.to_lowercase();
             assert!(!l.contains("waldorf") && !l.contains("iridium") && !l.contains("prism"), "{}", p.name);
         }
@@ -834,7 +888,7 @@ mod tests {
 
     #[test]
     fn every_preset_sounds_stays_finite_and_in_range_at_low_and_high_notes() {
-        for (i, pr) in PRESETS.iter().enumerate() {
+        for (i, pr) in presets().iter().enumerate() {
             let prog = build(i);
             for &note in &[36u8, 60, 84] {
                 let mut e = Engine::new(48000.0);
@@ -862,6 +916,6 @@ mod tests {
 
     #[test]
     fn at_least_fifty_original_presets_across_all_categories() {
-        assert!(PRESETS.len() >= 50, "{}", PRESETS.len());
+        assert!(presets().len() >= 50, "{}", presets().len());
     }
 }

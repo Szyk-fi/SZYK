@@ -46,17 +46,78 @@ fn key(note: usize, vel: u8) -> Input {
 
 #[test]
 fn silent_until_played_and_every_preset_sounds_through_the_app() {
-    for i in 0..PRESETS.len() {
+    for i in 0..presets().len() {
         let mut a = app();
         a.load_item(Item::Factory(i));
         let mut p = a.audio_processor().unwrap();
         let before = rms(&render(&mut p, 3));
-        assert!(before < 1e-3, "{}: quiet before a note ({before})", PRESETS[i].name);
+        assert!(before < 1e-3, "{}: quiet before a note ({before})", presets()[i].name);
         a.tick(&key(60, 100));
         let out = render(&mut p, 200);
-        assert!(rms(&out) > 0.002, "{}: sounds ({})", PRESETS[i].name, rms(&out));
-        assert!(out.iter().all(|v| v.abs() <= 1.2), "{}: bounded", PRESETS[i].name);
+        assert!(rms(&out) > 0.002, "{}: sounds ({})", presets()[i].name, rms(&out));
+        assert!(out.iter().all(|v| v.abs() <= 1.2), "{}: bounded", presets()[i].name);
     }
+}
+
+/// Every factory program through the real audio path: a held note sits in a sane level band, is finite,
+/// dies after the key is released, and costs a bounded share of the audio thread. Worst and mean are printed.
+#[test]
+fn every_factory_program_is_loud_enough_finite_ends_on_release_and_cheap() {
+    let n = presets().len();
+    let (mut worst, mut sum) = ((0.0f64, 0usize), 0.0f64);
+    let mut bad: Vec<String> = Vec::new();
+    for i in 0..n {
+        let e = &presets()[i];
+        let note = if e.cat == presets::BASS { 36 } else { 60 };
+        let mut a = app();
+        a.load_item(Item::Factory(i));
+        let mut p = a.audio_processor().unwrap();
+        render(&mut p, 2);
+        a.tick(&key(note, 100));
+        let t0 = std::time::Instant::now();
+        let mut peak = 0.0f32;
+        let mut stereo = vec![0.0f32; 512 * 2];
+        for _ in 0..375 {
+            p.process(&mut stereo, 2, 48_000.0); // 4 s of 512-frame blocks
+            peak = stereo.iter().fold(peak, |m, v| m.max(v.abs()));
+        }
+        a.tick(&Input::default());
+        let tail = render(&mut p, 660); // 7 s of release
+        let cost = t0.elapsed().as_secs_f64() / 11.0;
+        sum += cost;
+        if cost > worst.0 {
+            worst = (cost, i);
+        }
+        if !(peak > 0.25 && peak < 0.9) {
+            bad.push(format!("{} peak {peak:.2}", e.name));
+        }
+        let end = rms(&tail[tail.len() - 4800..]);
+        if end > 0.002 {
+            bad.push(format!("{} still sounding after release ({end:.4})", e.name));
+        }
+        if cost > 0.25 {
+            bad.push(format!("{} costs {:.0}% of real time", e.name, cost * 100.0));
+        }
+    }
+    println!("tessera: {n} programs, single-note CPU worst {:.1}% ({}), mean {:.1}%", worst.0 * 100.0, presets()[worst.1].name, sum / n as f64 * 100.0);
+    assert!(bad.is_empty(), "{} programs out of range:\n{}", bad.len(), bad.join("\n"));
+}
+
+#[test]
+fn the_factory_bank_has_hundreds_of_programs_in_populated_categories() {
+    assert!(presets().len() >= 300, "{} programs", presets().len());
+    let mut counts = vec![0usize; CATEGORIES.len()];
+    for e in presets() {
+        counts[e.cat] += 1;
+    }
+    for (c, n) in counts.iter().enumerate() {
+        println!("tessera category {:<18} {n}", CATEGORIES[c]);
+        assert!(*n >= 6, "{} has only {n}", CATEGORIES[c]);
+    }
+    let mut names: Vec<String> = presets().iter().map(|e| e.name.to_ascii_lowercase()).collect();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), presets().len(), "names are unique");
 }
 
 #[test]
@@ -180,7 +241,7 @@ fn every_control_survives_edits_resets_and_normalised_sets() {
 fn favourites_categories_and_search_filter_the_list() {
     let mut a = app();
     let all = a.visible().len();
-    assert_eq!(all, PRESETS.len());
+    assert_eq!(all, presets().len());
     a.cat = 1;
     a.keep_visible();
     let some = a.visible().len();
@@ -202,4 +263,68 @@ fn it_registers_its_mod_inputs_and_output() {
     let bus = Arc::new(AudioBus::new());
     let _a = TesseraApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)), Arc::clone(&m), bus, Arc::new(MixerBus::new()));
     assert!(m.names().iter().any(|n| n.contains("Tessera: Macro 1")));
+}
+
+#[test]
+fn the_browser_pages_searches_remembers_and_survives_old_saves() {
+    let mut a = app();
+    let all = a.visible().len();
+    // Jump moves ten programs at a time and wraps
+    a.load_item(Item::Factory(0));
+    a.do_edit(C_JUMP, 1);
+    assert_eq!(a.cur, Item::Factory(10));
+    a.do_edit(C_JUMP, -1);
+    assert_eq!(a.cur, Item::Factory(0));
+    a.do_edit(C_JUMP, -1);
+    assert_eq!(a.cur, Item::Factory(all - 10));
+    // every category chip lists only its own programs, and together they cover the bank
+    let mut seen = 0;
+    for c in 1..=CATEGORIES.len() {
+        a.cat = c;
+        let v = a.visible();
+        assert!(v.iter().all(|&i| matches!(i, Item::Factory(f) if presets()[f].cat == c - 1)));
+        seen += v.len();
+    }
+    assert_eq!(seen, all);
+    // search narrows to names containing the word, and resets
+    a.cat = 0;
+    a.search = 1;
+    let w = search_words()[0].clone();
+    assert!(a.visible().iter().all(|&i| a.item_name(i).to_ascii_lowercase().split_whitespace().any(|x| x == w)));
+    assert!(a.visible().len() >= 3);
+    a.kit_reset(C_SEARCH);
+    assert_eq!(a.visible().len(), all);
+    // recent: loads are remembered newest first and the Recent chip lists them
+    a.load_item(Item::Factory(40));
+    a.load_item(Item::Factory(41));
+    assert_eq!(a.disk.recent[..2], [41, 40]);
+    a.cat = CATEGORIES.len() + 3;
+    assert!(a.visible().contains(&Item::Factory(40)));
+    a.do_edit(C_RECENT, 1);
+    assert_eq!(a.cur, Item::Factory(40));
+    assert_eq!(a.disk.recent[0], 41, "stepping through Recent does not reorder it");
+    // an older save without the new fields still loads, and old program numbers still point at the same programs
+    let old: Disk = serde_json::from_str("{\"fav\":[3],\"user\":[null]}").unwrap();
+    assert_eq!(old.fav, vec![3]);
+    assert!(old.recent.is_empty() && old.last.is_none());
+    assert_eq!(presets()[0].name, presets::LEGACY[0].name);
+}
+
+#[test]
+fn programs_saved_before_the_trim_control_existed_still_load_at_zero_trim() {
+    // an old user slot is a sparse (index, value) list that never mentions the last parameter
+    let lay = layout();
+    let mut a = app();
+    a.disk.user = vec![Some(vec![(lay.g.master, 0.5)])];
+    a.load_item(Item::User(0));
+    let mut patch = Patch::default();
+    let mut ap = ArpP::default();
+    let vals: Vec<f32> = a.p.vals.iter().map(|v| v.get()).collect();
+    decode(&vals, lay, &mut patch, &mut ap);
+    assert!(patch.trim.abs() < 1e-3, "trim {}", patch.trim);
+    assert!((patch.master - 0.5).abs() < 1e-3);
+    // and an old favourites / recent-less save file parses
+    let old: Disk = serde_json::from_str(r#"{"fav":[1,2],"user":[null,[[3,0.25]]]}"#).unwrap();
+    assert_eq!(old.fav, vec![1, 2]);
+    assert!(old.recent.is_empty());
 }
