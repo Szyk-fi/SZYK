@@ -643,6 +643,7 @@ pub fn osc_steps(model: usize, k: usize) -> usize {
         (0, 10) => 4,
         (0, 11) => 5,
         (0, 12) => 16,
+        (1, 0) => 4,
         (1, 4) => 2,
         (1, 5) => 8,
         (2, 0) => samples::SAMPLE_COUNT,

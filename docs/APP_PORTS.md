@@ -337,7 +337,11 @@ No ports (a screen-only app).
 | in | Pedalboard: Exp 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Pedalboard: Scene | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Pedalboard: Mix | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Pedalboard: Width | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Pedalboard: Balance | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Pedalboard | audio | wired | declared on the AudioBus |
+| out | audio Pedalboard: Left | audio | wired | declared on the AudioBus |
+| out | audio Pedalboard: Right | audio | wired | declared on the AudioBus |
 
 ### Ripples
 
@@ -923,6 +927,18 @@ No ports (a screen-only app).
 | out | Swarm: V/Oct Out | V/Oct | works | moved in the audit |
 | out | Swarm: Gate Out | gate/trig | works | moved in the audit |
 | out | Swarm: Trig Out | gate/trig | works | moved in the audit |
+
+### Tessera
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Tessera: Macro 1–4 (4) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Tessera: Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Tessera: Resonance | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Tessera: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Tessera: Trig | gate/trig | works | measured: driving it changes the sound |
+| out | audio Tessera | audio | works | audible in the audit |
 
 ### Theremin
 
@@ -1550,4 +1566,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-97 apps. Port rows: 206 works, 658 wired, 170 unverified, 0 declared only, 0 missing, 9 n/a.
+98 apps. Port rows: 210 works, 665 wired, 170 unverified, 0 declared only, 0 missing, 9 n/a.

@@ -325,6 +325,8 @@ pub struct TesseraApp {
     disk: Disk,
     disk_path: Option<PathBuf>,
     status: String,
+    /// The values of the loaded program: what a double-tap puts a dial back to.
+    base: Vec<f32>,
 }
 
 fn units_of(page: usize) -> usize {
@@ -376,6 +378,7 @@ impl TesseraApp {
             disk,
             disk_path,
             status: String::new(),
+            base: lay.defaults(),
         };
         app.load_item(Item::Factory(0));
         app
@@ -436,6 +439,7 @@ impl TesseraApp {
         for (i, v) in vals.iter().enumerate() {
             self.p.vals[i].set(*v);
         }
+        self.base = vals;
         self.p.version.fetch_add(1, Ordering::Release);
         self.cur = it;
     }
@@ -923,12 +927,12 @@ impl PlayHost for TesseraApp {
             C_FAV | C_STORE | C_INIT => {}
             x if x >= C_W => {
                 if let Some((id, _)) = self.window(x - C_W) {
-                    self.set_id_norm(id, lay.specs[id].def);
+                    self.set_id_norm(id, self.base.get(id).copied().unwrap_or(lay.specs[id].def));
                 }
             }
             _ => {
                 if let Some(id) = self.fixed_id(i) {
-                    self.set_id_norm(id, lay.specs[id].def);
+                    self.set_id_norm(id, self.base.get(id).copied().unwrap_or(lay.specs[id].def));
                 }
             }
         }
