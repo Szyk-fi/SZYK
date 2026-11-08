@@ -132,3 +132,22 @@ The effect banks are measured on one input (the plucked guitar), so the audio-di
 Preset sheet pictures for the three: `PORTAMAX_VERIFY=preset_sheet PORTAMAX_PRESET_APPS=trellis,analog_drums,pedalboard PORTAMAX_PRESET_PREFIX=fix18c cargo run --release --example slint_home_live -- --render-display DIR` (without the two variables it renders the original six, `fix16-`).
 
 Loom was not done. Its saved unit is a whole 16-track project (`persist.rs`) and its audio is the instruments it plays over cables; a "preset" that replaces the project would wipe the player's work, and a pattern-level preset needs the sheet to say which track and pattern it loads into and to go through Loom's undo (`ctl.rs`). That is a design decision (pattern library into the selected pattern, with undo, per kit/track kind) before it is authoring work; the harness has no sequencer feature yet (event density per bar is in the plan but not in `features.rs`).
+
+## Style banks: Rev2 and June-60 (100 each)
+
+Both apps got 100 new presets in six style chips. Each new preset starts from one of the app's own original presets and moves it toward a genre or era; the purpose line says "in the spirit of" an artist or period. None of them is, or claims to be, anyone's actual patch, and none uses an artist's name as a preset name.
+
+| Chip | Rev2 | June-60 | Spirit of |
+|---|---|---|---|
+| Berlin School | 17 | 17 | 70s sequencer music, long analog soundscapes |
+| Synth-pop & New Wave | 17 | 17 | early and mid 80s synth-pop |
+| Film & Cinematic | 17 | 17 | epic and dark synth film scores |
+| House, Techno & Trance | 17 | 17 | classic club music, 90s trance |
+| IDM & Ambient | 16 | 16 | 90s IDM, hazy electronica, ambient |
+| Industrial & Dark | 16 | 16 | industrial, dark-wave, dark sci-fi |
+
+- Rev2: `tools/gen_prophet.py` records every preset's settings; `D(base, ...)` copies a base preset and overrides some of them. The bank is now 212 presets (112 + 100). Program Volume of the new presets is set by `calibrate_prophet` as before.
+- June-60: `tools/gen_june60.py` keeps the 12 original presets exactly (a test compares them with the old patch table) and appends 100 derived ones, each with the full set of controls. `Level` of the new presets is set by `calibrate_june60` (held peak 0.5). The June-60 has no effects, arpeggiator or second oscillator, so its sequence-style presets are tones meant to be played or sequenced, not self-playing patterns.
+- Tests: `apps::prophet::preset_tests` (existing, now over 212) and `presets::wave1a_tests::june60_*` (new): every preset sounds, stays in the level band, falls silent after release, and differs from the others by parameters and, inside one chip, by audio features.
+- The six style chips have no per-type rule (a "Bass" check, say), because one chip holds basses, pads, leads and drums together. The per-type rules still apply to the original categories.
+- Nothing here has been heard by ear. Levels, release and distinctness are measurements.

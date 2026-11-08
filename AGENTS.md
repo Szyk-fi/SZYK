@@ -2643,3 +2643,8 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 
 ## 2026-11-08 - Home keyboard glyph redrawn (Claude Sonnet 5.5)
 - `examples/slint_common/home_tiles.slint`: the Keyboard tile had 7 white keys and 5 black keys in a 22x16 box with hairline dividers; now 5 white keys, 3 black keys, 22x20, dividers in the same stroke as the other glyphs. New check `PORTAMAX_VERIFY=home_tiles` renders the Home once per focused tile (`home-tile-<n>.png`); pictures `progress-shots/fix19-home-*`. Simulator only; not seen on hardware.
+
+## 2026-11-08 - Style banks for Rev2 and June-60 (Claude Sonnet 5.5, branch `preset-artists`)
+- 100 new presets each, in six style chips: Berlin School, Synth-pop & New Wave, Film & Cinematic, House Techno & Trance, IDM & Ambient, Industrial & Dark. Derived from each app's own original presets; purpose lines say "in the spirit of" (no artist names in preset names, no claim of being anyone's patch). Details in `docs/PRESETS.md` "Style banks".
+- Code: `tools/gen_prophet.py` (`D()` derivations, bank 112 -> 212), new `tools/gen_june60.py` (keeps the 12 originals, adds 100; run `calibrate_june60` after changing it), tests `apps::prophet::preset_tests` and `presets::wave1a_tests::june60_*`.
+- Not heard by ear. The Mac disk was full while building (3 GB free), so the unused `target/debug/incremental` cache in the main tree was deleted (it rebuilds itself) and four merged preset worktrees were removed.

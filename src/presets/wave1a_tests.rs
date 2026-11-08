@@ -282,3 +282,99 @@ fn dexed_every_factory_voice_sounds_releases_and_differs() {
     let v = features::violations(&s, &p, SR, &lim, &dexed_rules);
     assert!(v.is_empty(), "{} violations:\n{}", v.len(), v.join("\n"));
 }
+
+// ---- June-60: the style banks (100 presets derived from the 12 originals) ----
+fn june60() -> Box<dyn App> {
+    crate::apps::june60::create(&ctx(), "june60")
+}
+fn june_keys(notes: &[u8]) -> Input {
+    let mut k = [0u8; 128];
+    for n in notes {
+        k[*n as usize] = 100;
+    }
+    Input { midi_keys: crate::app::MidiKeys(k), ..Input::default() }
+}
+/// The preset loaded the way the sheet loads it, a held chord for 2 s, then released and rendered for 4 s more.
+fn june_play(bank: &Bank, idx: usize) -> (Sample, Vec<(String, f32)>) {
+    let mut app = june60();
+    let dir = std::env::temp_dir().join(format!("portamax-june-{}-{}", idx, std::process::id()));
+    let store = Store::new(dir.clone());
+    let mut g = Generic::new(bank.clone(), &store, app.as_mut());
+    assert!(g.load(app.as_mut(), idx), "june_60: preset {idx} loads");
+    let params: Vec<(String, f32)> = app.instance_params().into_iter().filter(|p| p.label != crate::clock::TRANSPORT_LABEL && p.label != "Patch").filter_map(|p| p.norm.map(|n| (p.label, n))).collect();
+    let mut proc = app.audio_processor().expect("audio");
+    app.tick(&june_keys(&[48, 55]));
+    let mut all = render(proc.as_mut(), 2.0);
+    let h = all.len() / 2;
+    app.tick(&june_keys(&[]));
+    all.extend(render(proc.as_mut(), 4.0));
+    let mono: Vec<f32> = all.chunks(2).map(|c| 0.5 * (c[0] + c[1])).collect();
+    let p = &bank.presets[idx];
+    let _ = std::fs::remove_dir_all(dir);
+    (Sample { name: p.name.clone(), category: p.category.clone(), mono, held: h }, params)
+}
+
+fn june_rules(_category: &str, _f: &Features, _t: &Features) -> Option<String> {
+    None
+}
+
+#[test]
+fn june60_bank_is_over_a_hundred_purposeful_presets_and_keeps_the_originals() {
+    let b = bank_of("june_60");
+    assert!(b.presets.len() >= 112, "{} presets", b.presets.len());
+    let originals = ["Init Saw", "Brass", "Strings", "Warm Pad", "Sub Bass", "Pluck", "Fat Lead", "Wobble", "Organ", "Sweep", "Wind", "E-Piano"];
+    for (i, n) in originals.iter().enumerate() {
+        assert_eq!(&b.presets[i].name, n);
+    }
+    for c in b.categories.iter().skip(8) {
+        assert!(b.presets.iter().filter(|p| &p.category == c).count() >= 15, "{c}");
+    }
+    for p in &b.presets {
+        assert!(p.purpose.ends_with('.') && p.purpose.chars().count() >= 24, "{}", p.name);
+    }
+}
+
+#[test]
+fn june60_every_preset_sounds_releases_and_differs() {
+    let b = bank_of("june_60");
+    let (mut s, mut p) = (Vec::new(), Vec::new());
+    for i in 0..b.presets.len() {
+        let (a, v) = june_play(&b, i);
+        s.push(a);
+        p.push(v);
+    }
+    table(&s);
+    let v = features::violations(&s, &p, SR, &Limits { peak_lo: 0.1, peak_hi: 1.05, ..Limits::SYNTH }, &june_rules);
+    assert!(v.is_empty(), "{} violations:\n{}", v.len(), v.join("\n"));
+}
+
+/// `cargo test calibrate_june60 -- --ignored`: sets each new preset's Level so that its held peak is 0.5 (the 12 originals are left as they are), and writes the bank back.
+/// Run it after changing `tools/gen_june60.py`; the acceptance test checks the result.
+#[test]
+#[ignore]
+fn calibrate_june60() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/presets/june_60.json");
+    let mut doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let n = doc["presets"].as_array().unwrap().len();
+    for i in 12..n {
+        let mut level = doc["presets"][i]["values"].get("Level").and_then(|v| v.as_f64()).unwrap_or(0.8);
+        let mut peak = 0.0f32;
+        for _ in 0..6 {
+            doc["presets"][i]["values"]["Level"] = serde_json::json!(level);
+            let b = Bank::parse(&doc.to_string()).unwrap();
+            let (s, _) = june_play(&b, i);
+            peak = s.mono[..s.held].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            if peak < 1e-6 {
+                break;
+            }
+            let next = (level * (0.5 / peak as f64)).clamp(0.05, 1.0);
+            if (next - level).abs() < 0.01 {
+                break;
+            }
+            level = next;
+        }
+        eprintln!("{:<24} level {level:.3} peak {peak:.3}", doc["presets"][i]["name"].as_str().unwrap());
+        doc["presets"][i]["values"]["Level"] = serde_json::json!((level * 1000.0).round() / 1000.0);
+    }
+    std::fs::write(path, serde_json::to_string_pretty(&doc).unwrap()).unwrap();
+}

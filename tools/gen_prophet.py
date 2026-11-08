@@ -47,6 +47,7 @@ SIGNED = {'fa', 'e3a', 'mwa', 'pra', 'vea'}  # 127 = zero
 PLAY = {}
 
 presets, order = [], []
+BASE_KW = {}
 
 
 def P(cat, name, char, purpose, play=None, **kw):
@@ -101,6 +102,7 @@ def P(cat, name, char, purpose, play=None, **kw):
         e.setdefault('FX on/off', 1)
     if 'uni' in kw and kw['uni']:
         pass
+    BASE_KW[name] = (play, {k: v for k, v in kw.items()})
     presets.append(dict(name=name, category=cat, character=char, purpose=purpose, edits=e, play=play or []))
 
 
@@ -403,6 +405,166 @@ P(B, 'Reed Organ', 'nasal, wheezy', 'A reedy harmonium-like organ with a nasal t
   f1=24, s1='pulse', w1=20, f2=24, s2='saw', t2=52, mix=40, cut=40, res=12, key=64, aat=20, arl=24, asu=127)
 P(B, 'Rotary Wash', 'swirling, big', 'An organ with a fast phaser for a swirling rotary effect.', KY,
   f1=24, s1='pulse', w1=50, f2=36, s2='pulse', w2=50, mix=50, sub=50, cut=70, res=0, key=64, aat=0, arl=20, asu=127, fx='phaser_master', fxmix=70, fx1=130)
+
+
+# ------------------------------------------------------------------------------------------------ Style banks
+# Each of these starts from one of the presets above (D copies its settings and overrides some) and moves it toward a
+# genre or era. The purpose line says "in the spirit of"; nothing here is, or claims to be, anyone's actual patch.
+BASE = {p['name']: p for p in presets}
+# Extra overrides found necessary by the acceptance test (a derived preset must be at least 0.02 away in parameters
+# from every other preset, and loud enough to measure): applied on top of each D() call by name.
+EXTRA = {
+    'Dancefloor Bass': dict(fx='chorus', fxmix=40, spread=60, drift=40, f2=19, mix=40),
+    'Disco Bass Walk': dict(fx='bbd', fxmix=30, fx1=100, fx2=60, spread=50, drift=30, f2=19, s2='saw', mix=40, sub=30),
+    'Round Pop Bass': dict(fx='chorus', fxmix=50, drift=50, spread=40, l1r=40, l1a=30, l1d='Filter Cutoff'),
+    'Sync Siren': dict(fx='reverb', fxmix=40, fx1=120, fx2=70, l1r=90, l1a=30, l1d='Osc 2 Freq', spread=60, drift=40),
+    'Rain Glass Pad': dict(drift=60, l2r=30, l2a=40, l2d='Osc 2 Shape', spread=127),
+    'Square Choir': dict(spread=60, drift=40, fx='phaser_master', fxmix=30, fx1=80),
+    'Violet Strings': dict(l1r=60, l1a=20, l1d='Filter Cutoff', drift=50, mix=40, t2=50),
+    'Deep Chord House': dict(f2=36, s2='pulse', w2=40, mix=24, fx='phaser_master', fxmix=30, fx1=70, fa=30, key=40, l1r=50, l1a=20, l1d='Osc All Shape'),
+    'Hopeful Keys': dict(l1r=50, l1a=25, l1d='Osc All Shape', f2=36, s2='pulse', mix=24, fa=34, drift=40, spread=70),
+    'Sequenced Staccato': dict(aat=6, drift=30, f2=24, s2='saw', t2=50, mix=50, spread=40),
+    'Metro Marimba': dict(f2=24, s2='tri', mix=30, l1r=40, l1a=18, l1d='Osc All Freq', drift=40, spread=30),
+    'Press Start': dict(w1=40, f2=36, s2='pulse', w2=30, mix=40, fx='stereo', fxmix=30, fx1=100, fx2=60, g1=20, gon=1, gm=3),
+    'Sunken Bells': dict(l1r=30, l1a=25, l1d='Osc 2 Freq', spread=60, drift=50, f2=36, s2='sawtri', t2=60),
+    'Low Octave Engine': dict(l1r=34, l1a=40, l1d='Filter Cutoff', drift=40, spread=40, fx='bbd', fxmix=30, fx1=100, fx2=60, sub=40),
+    'Fifth Dimension Hall': dict(f2=26, noi=8, spread=60, aat=60, drift=70),
+    'Cathode Hum': dict(f2=36, mix=60, s2='saw', noi=10, spread=40, drift=60, poles=1, res=45),
+    'Techno Rumble': dict(f2=12, s2='pulse', w2=40, mix=64, sub=70, drift=40, spread=50, cut=125, noi=127, res=40, adc=95),
+    'Four Floor Kick': dict(f2=12, s2='tri', mix=30, noi=8, cut=110, res=15, fx='dist', fxmix=20, fx1=100, fx2=50, sub=30, drift=20, key=40, e3dc=30, e3a=90),
+    'Shuffled Click': dict(f1=36, f2=60, mix=50, w1=20, s2='saw', adc=24, arl=12, l1r=95, l1s='rnd', l1a=20, l1d='Filter Cutoff', spread=100, noi=70, cut=150),
+    'Robot Funk Bass': dict(l1r=70, l1a=40, l1d='Filter Cutoff', g1=45, f2=19, mix=50, sub=40, spread=50),
+    'Long Wave Hum': dict(cut=46, res=14, noi=20, key=56),
+    'Ominous Hall': dict(cut=26, res=30, mix=70),
+}
+
+
+
+
+def D(base, cat, name, char, purpose, play=None, **over):
+    b = BASE_KW[base]
+    kw = dict(b[1])
+    kw.update(over)
+    kw.update(EXTRA.get(name, {}))
+    P(cat, name, char, purpose, play if play is not None else b[0], **kw)
+
+
+def era(cat):
+    return cat
+
+
+B = 'Berlin School'
+D('Rising Sixteenths', B, 'Midnight Relay', 'pulsing, hypnotic', 'A steady rising arpeggio whose filter slowly lifts, in the spirit of 70s Berlin-school sequencer music.', bpm=112, div=4, f2=24, s2='saw', t2=55, mix=40, cut=18, res=40, l1r=28, l1a=50, l1d='Filter Cutoff', fx='stereo', fxmix=35, fx1=110, fx2=70)
+D('Up Down Glass', B, 'Glass Corridor', 'cold, drifting', 'A slow up-and-down glass arpeggio with long echoes, in the spirit of early electronic-music sequences.', bpm=96, div=6, arpr=2, cut=46, fx='reverb', fxmix=45, fx1=140, fx2=90)
+D('Sunrise Run', B, 'Dawn Over Wires', 'warm, rolling', 'A slow soft arpeggio over three octaves, like a sunrise sequence in the spirit of 70s Berlin-school music.', bpm=88, arpr=2, f2=24, s2='tri', mix=26, cut=34, l1r=24, l1a=30, l1d='Filter Cutoff', fx='reverb', fxmix=50, fx1=150, fx2=100)
+D('Falling Pulse', B, 'Cold Cassette', 'hollow, descending', 'A descending pulse sequence with a dull analog edge, in the spirit of 70s tape-era electronics.', bpm=108, div=6, cut=16, res=30, w1=30, drift=60, fx='bbd', fxmix=40, fx1=100, fx2=60)
+D('Slow Bloom', B, 'Cathedral Of Wires', 'huge, slow', 'A very slow pad that blooms for seconds under a held chord, in the spirit of long Berlin-school soundscapes.', aat=80, arl=85, fat=80, cut=26, fx='reverb', fxmix=55, fx1=155, fx2=110, drift=70, spread=127)
+D('Dark Matter', B, 'Rotor Sunrise', 'dark, turning', 'A dark pad whose filter turns slowly like a rotor, in the spirit of 70s analog drones.', l1r=30, l1a=80, l1d='Filter Cutoff', l2r=20, l2a=40, l2d='Pan Spread', cut=20, res=30)
+D('Sweeping Cloud', B, 'Analog Tides', 'swelling, bright', 'A bright pad that swells and recedes like a tide, in the spirit of 70s analog-synth albums.', l1r=26, l1a=95, cut=34, res=44, fx='phaser_master', fxmix=50, fx1=70)
+D('Deep Space Drone', B, 'Long Wave Hum', 'vast, low', 'A low drone with two slow, unrelated LFOs that never repeat, in the spirit of 70s ambient electronics.', l1r=14, l2r=11, l1a=60, l2a=80, drift=90, fx1=160, fxmix=60)
+D('Shimmer Fifths', B, 'Fifth Dimension Hall', 'bright, still', 'A bright drone of roots and fifths with a faint shimmer, in the spirit of cosmic Berlin-school pads.', play=[48, 55, 62], t2=57, l1r=40, l1a=55, fx1=165, fx2=110)
+D('Solo Saw', B, 'Glide Pilgrim', 'singing, slow', 'A mono lead with a long glide and soft vibrato, in the spirit of 70s analog solos.', g1=60, l1r=58, l1a=22, cut=40, fx='reverb', fxmix=45, fx1=140, fx2=80)
+D('Hollow Whistle', B, 'Pale Flute Line', 'airy, wistful', 'A pale flute-like melody tone with a breath of noise, in the spirit of 70s tape-keyboard flutes.', noi=8, cut=54, aat=20, fx='stereo', fxmix=30, fx1=120, fx2=60)
+D('Tape Strings', B, 'Tape Choir Section', 'worn, vocal', 'A warm slow ensemble with a wobbly, tape-like drift, in the spirit of 70s string machines.', aat=40, drift=80, l1r=70, l1a=14, l1d='Osc All Freq', fx1=60, fxmix=70)
+D('Acid Arp', B, 'Resonant Sequencer', 'squelchy, steady', 'A resonant arpeggio that bubbles under the filter, in the spirit of late-70s sequencer lines.', bpm=118, cut=14, res=70, fa=42, poles=1, arpr=2)
+D('Octave Bass Arp', B, 'Low Octave Engine', 'rolling, deep', 'A low octave-jumping bass sequence that drives a track, in the spirit of 70s electronic grooves.', bpm=116, div=4, cut=18, fa=36, res=30)
+D('Vowel Morph', B, 'Ghost Vowels', 'vocal, shifting', 'A resonant pad drifting through vowel-like peaks, in the spirit of 70s electronic choirs.', l1r=34, l1a=95, res=82, cut=34, aat=44, fx='reverb', fxmix=40)
+D('Frozen Lake', B, 'Ice Moor', 'cold, vast', 'A glassy, almost frozen pad for the long quiet part of a piece, in the spirit of 70s ambient music.', aat=76, arl=90, cut=28, fx1=165, fx2=110, spread=127)
+D('Machine Hum', B, 'Reactor Pulse', 'mechanical, throbbing', 'A low hum that throbs slowly, like machinery heard through a wall, in the spirit of 70s electronic drones.', l1r=44, l1a=80, l1d='Amp Env Amount', t2=52, cut=18)
+
+B = 'Synth-pop & New Wave'
+D('Short Pluck', B, 'Polaroid Pulse', 'bright, bouncy', 'A bright pulse pluck for sequenced hooks, in the spirit of early-80s synth-pop.', play=[72, 76], w1=30, f2=24, s2='pulse', w2=60, t2=54, mix=40, cut=40, fx='chorus', fxmix=50)
+D('Gated Saw Pluck', B, 'Sequenced Staccato', 'tight, mechanical', 'A tight chord staccato for sequenced pop riffs, in the spirit of 80s synth-pop.', adc=40, fdc=40, fa=40, fx='stereo', fxmix=30, fx1=90, fx2=60)
+D('Dirty Mono Lead Bass', B, 'Cold Factory Bass', 'raw, metallic', 'A hard mono bass with a metallic edge, in the spirit of early-80s electronic pop.', cut=26, res=44, fx='ring', fxmix=20, fx1=130, fx2=60, g1=10)
+D('Saw Pressure', B, 'Dancefloor Bass', 'punchy, driving', 'A punchy saw bass for four-to-the-bar pop, in the spirit of 80s dance-pop.', cut=26, fa=50, res=26, sub=36, fdc=52)
+D('Synth Horns', B, 'Neon Brass', 'wide, glossy', 'A glossy stacked brass hit, in the spirit of 80s synth-pop hooks.', cut=56, fa=24, fdc=50, fx='chorus', fxmix=45, spread=110)
+D('Digital Edge', B, 'Glass Hook Lead', 'glassy, hooky', 'A bright, glassy lead for the hook, in the spirit of 80s synth-pop melodies.', cut=64, fxmix=22, fx1=150, f2=34, l1r=66, l1a=12, l1d='Osc All Freq')
+D('Synth Ensemble', B, 'Violet Strings', 'lush, glossy', 'A wide, glossy ensemble with a soft phase, in the spirit of 80s ballad synths.', fx='phaser_master', fxmix=45, fx1=80, aat=40, cut=46)
+D('Glass Choir', B, 'Robot Voice Pad', 'vocal, mechanical', 'A choir-like pad with a hint of ring modulation, in the spirit of early electronic-pop vocoder textures.', fx='ring', fxmix=18, fx1=140, fx2=70, noi=14, aat=20, l1r=60, l1a=12)
+D('Marimba Pluck', B, 'Metro Marimba', 'woody, sequenced', 'A wooden sequenced pluck for rhythmic riffs, in the spirit of 80s new-wave synths.', play=[67], cut=50, adc=50, fa=44, f2=36, mix=26)
+D('Clav Funk', B, 'Chrome Clav', 'tight, metallic', 'A tight, metallic keyboard stab, in the spirit of 80s new-wave funk.', cut=50, res=18, fa=40, fdc=44, w1=20, fx='phaser_master', fxmix=26)
+D('Glockenspiel', B, 'Wire Bell', 'tiny, cold', 'A cold little bell for toy-like counter-melodies, in the spirit of early synth-pop.', play=[88], cut=70, adc=60, f2=52, mix=24, fx='stereo', fxmix=25)
+D('Wide Chorus Lead', B, 'Detune Hook', 'wide, sweet', 'A wide detuned lead with chorus, in the spirit of 80s synth-pop singles.', t2=62, spread=127, g1=26, gon=1, gm=2, cut=56, fxmix=70)
+D('Moog Style Thump', B, 'Round Pop Bass', 'round, bouncy', 'A round, bouncy bass for pop grooves, in the spirit of late-70s and early-80s synth-pop.', cut=20, res=28, sub=40, fdc=50, fa=52, arl=24)
+D('Rising Sixteenths', B, 'Night Drive Arp', 'steady, neon', 'A steady upward sixteenth arpeggio for night-drive pop, in the spirit of 80s electro-pop.', bpm=120, cut=30, res=22, f2=24, s2='saw', t2=57, mix=40, fx='chorus', fxmix=40, spread=90)
+D('Analog Warmth', B, 'Sad Machine Pad', 'wistful, soft', 'A soft, slightly sad pad for chorus lines, in the spirit of 80s synth-pop ballads.', cut=34, aat=42, fx='chorus', fxmix=65, l1r=48, l1a=18, l1d='Osc All Freq')
+D('Resonant Bleep', B, 'Press Start', 'playful, bleepy', 'A quick resonant bleep for sequencer riffs, in the spirit of early video-game-flavoured pop.', cut=24, res=60, adc=40, fa=70, play=[76, 79])
+D('Pulse Width Pad', B, 'Square Choir', 'hollow, vocal', 'A hollow pulse-width pad with chorus, in the spirit of early-80s synth ensembles.', w1=40, w2=60, l1r=52, l1a=70, cut=46, aat=26)
+
+B = 'Film & Cinematic'
+D('Poly Brass', B, 'Brass Dawn', 'noble, rising', 'A broad brass swell that opens slowly, in the spirit of epic synth film themes.', aat=40, fat=40, fa=50, spread=110, fx='reverb', fxmix=40, fx1=140, fx2=80)
+D('Brass Stab', B, 'Epic Fanfare', 'bold, heroic', 'A huge, short brass hit for trailers and fanfares, in the spirit of cinematic synth scores.', play=[48, 55, 60, 64], cut=58, fa=40, fx='reverb', fxmix=32, fx1=145, fx2=85, spread=110, t2=62)
+D('Glass Choir', B, 'Rain Glass Pad', 'airy, wet', 'A glassy pad with a long tail for slow rainy scenes, in the spirit of cinematic synth scores.', aat=50, arl=76, fxmix=60, fx1=160, fx2=110, cut=40)
+D('Octave Bass Arp', B, 'Deep Pulse Cue', 'low, throbbing', 'A low octave pulse for tense scenes, in the spirit of modern cinematic scores.', bpm=90, div=4, cut=14, fa=36, res=34, f2=12, s2='pulse', mix=30)
+D('Soft Horn', B, 'Mournful Horn', 'distant, sad', 'A rounded horn with slow vibrato for lonely melodies, in the spirit of cinematic synth music.', aat=24, arl=48, l1r=64, l1a=14, l1d='Osc All Freq', fx='reverb', fxmix=42, fx1=140, fx2=80)
+D('Solo Cello', B, 'Lament Strings', 'rich, aching', 'A low solo string with slow vibrato for an aching melody, in the spirit of cinematic scores.', play=[43], aat=22, fx='reverb', fxmix=36, fx1=135, fx2=80, cut=34)
+D('Wide Orchestra Bed', B, 'Orchestra Swell', 'huge, rising', 'A very wide string bed that rises slowly under a scene, in the spirit of cinematic synth music.', aat=60, arl=80, cut=44, fx1=150, fx2=95, spread=127)
+D('Deep Space Drone', B, 'Ominous Hall', 'vast, threatening', 'A low drone that fills a hall for tension cues, in the spirit of dark film scores.', play=[33], cut=14, res=36, l1a=70, fxmix=70, fx1=165, fx2=115)
+D('Choir Of Fifths', B, 'Distant Choir', 'open, sacred', 'Open roots and fifths like a far-off choir, in the spirit of cinematic synth music.', aat=54, arl=75, fxmix=55, fx1=150, fx2=100, noi=6)
+D('Music Box', B, 'Clock Tower', 'delicate, eerie', 'A small music-box tone that rings in a large space, in the spirit of quiet suspense scores.', play=[79], adc=70, arl=60, fxmix=45, fx1=150, fx2=100, l1r=40, l1a=14, l1d='Osc All Freq')
+D('Tom Drop', B, 'Heartbeat Low', 'slow, heavy', 'A single low pitch-dropped thud for tense scenes, in the spirit of cinematic percussion.', play=[36], adc=58, arl=34, e3a=70, e3dc=40, fx='reverb', fxmix=30, fx1=140, fx2=90)
+D('Riser', B, 'Rising Tension', 'tense, building', 'A long noise riser that builds into a hit, in the spirit of modern cinematic trailers.', fat=100, aat=70, fx1=150, fxmix=40)
+D('Dream Keys', B, 'Hopeful Keys', 'bright, open', 'A soft, open keyboard for a hopeful theme, in the spirit of cinematic synth scores.', cut=46, adc=70, fxmix=40, fx1=145, fx2=90)
+D('Wind Gust', B, 'Desert Wind', 'dry, rushing', 'A dry wind for open landscapes, in the spirit of cinematic sound design.', cut=100, res=55, fat=75, aat=62, fdc=85, spread=127)
+D('Dark Chime', B, 'Sunken Bells', 'deep, drowned', 'A deep bell tone that rings long, in the spirit of dark cinematic scores.', play=[43], adc=100, arl=90, cut=26, fxmix=60, fx1=158, fx2=110)
+D('Stacked Halo', B, 'Slow Brass Pad', 'warm, grand', 'A brass-flavoured layered pad that rises slowly, in the spirit of cinematic synth scores.', play=[48, 55, 60, 64], B_cut=48, B_f1=24, B_s1='saw', aat=50, cut=36)
+D('Frozen Lake', B, 'Snow Light', 'still, pale', 'A still, pale pad for a quiet ending, in the spirit of cinematic ambient scores.', play=[60, 67, 72], aat=70, arl=88, cut=40, fx1=160, fxmix=62)
+
+B = 'House, Techno & Trance'
+D('Gated Saw Pluck', B, 'Warehouse Stab', 'hard, club', 'A hard chord stab for warehouse house and techno, in the spirit of classic club music.', adc=44, fdc=44, cut=26, res=26, fx='reverb', fxmix=26, fx1=110, fx2=70)
+D('Unison Rave', B, 'Peak Hour Lead', 'huge, euphoric', 'A huge unison lead for the peak of a set, in the spirit of 90s trance.', und=12, cut=64, res=14, fa=18, fxmix=40, spread=127)
+D('Rhodes Chorus', B, 'Deep Chord House', 'soft, jazzy', 'A soft chord keyboard with chorus for deep house, in the spirit of late-80s Chicago and Detroit house.', cut=40, adc=66, fxmix=55)
+D('Sub Anchor', B, 'Rolling Sub', 'round, steady', 'A pure rolling sub for house and techno low ends, in the spirit of classic club music.', sub=70, cut=18, fdc=44, asu=100)
+D('Acid Line', B, 'Acid Rain', 'squelchy, wet', 'A squelchy resonant bass with delay, in the spirit of late-80s acid house.', res=110, cut=8, fa=70, fx='stereo', fxmix=35, fx1=100, fx2=70, g1=40)
+D('Trance Gate', B, 'Trance Pluck Gate', 'fast, pumping', 'A fast gated pluck that pumps under a build, in the spirit of 90s trance.', div=2, bpm=138, cut=40, fdc=40, spread=127, fx='stereo', fxmix=30)
+D('Rubber Pluck Bass', B, 'Disco Bass Walk', 'bouncy, warm', 'A bouncy octave-style bass for disco-house lines, in the spirit of late-70s Italo and disco.', play=[40, 47], cut=16, res=24, fa=60, fdc=48)
+D('Analog Kick', B, 'Four Floor Kick', 'deep, round', 'A deep round kick for a four-to-the-floor pattern, in the spirit of classic house.', play=[36], adc=50, e3a=75, e3dc=34, cut=105)
+D('Open Hat', B, 'Offbeat Hat', 'long, bright', 'A long open hat for the offbeat, in the spirit of classic house and techno.', adc=70, arl=46, f2=33)
+D('Clap Burst', B, 'Clap Stack', 'wide, snappy', 'A snappy wide clap for the backbeat, in the spirit of classic club music.', adc=52, fx='reverb', fxmix=26, fx1=120, fx2=70, l1r=96)
+D('Sweeping Cloud', B, 'Pumping Pad', 'pumping, wide', 'A wide pad that pumps with an LFO on the amp, as if sidechained, in the spirit of French-house filter-disco.', l1r=78, l1s='sq', l1a=60, l1d='Amp Env Amount', cut=38, res=14)
+D('Dirty Mono Lead Bass', B, 'Robot Funk Bass', 'funky, mechanical', 'A mono bass with a ring edge and glide, in the spirit of French-house and electro-funk.', cut=30, res=36, fx='ring', fxmix=14, fx1=120, g1=30, fa=44)
+D('Trance Gate', B, 'Strobe Arp', 'driving, bright', 'A fast bright arpeggio for peak-time tracks, in the spirit of 90s trance and techno.', bpm=140, div=2, arpm=2, arpr=2, cut=46, res=20, t2=60)
+D('Sync Scream', B, 'Sync Siren', 'urgent, piercing', 'A piercing sync lead for sirens and breakdowns, in the spirit of rave and hardcore.', mwa=80, g1=10, cut=76, res=26)
+D('Percussive Organ', B, 'Piano House Stab', 'short, bright', 'A short percussive organ chord for the classic house piano-style stab, in the spirit of 90s house.', adc=34, fdc=34, cut=66, fx='reverb', fxmix=20)
+D('Riser', B, 'Euphoria Riser', 'rising, bright', 'A bright noise riser into the drop, in the spirit of festival trance.', play=[72], fat=90, aat=40, cut=90, fxmix=40, fx1=150)
+D('Thunder Roll', B, 'Techno Rumble', 'low, rolling', 'A dark, rolling rumble under a techno kick, in the spirit of warehouse techno.', adc=88, arl=60, cut=78, fa=0, fx='reverb', fxmix=40, fx1=140, fx2=90)
+
+B = 'IDM & Ambient'
+D('Dust Cloud', B, 'Dust Tape Pad', 'grainy, warm', 'A grainy bed of filtered noise like worn tape, in the spirit of hazy Scottish electronica.', noi=40, drift=90, l1r=58, l1a=40, aat=40, arl=60, fxmix=45, fx1=140)
+D('Glass Piano', B, 'Crushed Glass', 'brittle, small', 'A brittle small keyboard tone with wide echoes, in the spirit of 90s IDM.', cut=56, adc=60, fx='stereo', fxmix=45, fx1=110, fx2=90, f2=52)
+D('Music Box', B, 'Warped Music Box', 'wobbly, nostalgic', 'A music-box tone with a slow pitch wobble, in the spirit of nostalgic IDM.', l1r=36, l1a=40, l1d='Osc All Freq', adc=66, play=[76])
+D('Dark Matter', B, 'Sub Weather', 'deep, heavy', 'A deep pad with a slow filter and wide echo, in the spirit of rainy night-bus electronica.', cut=12, l1r=26, l1a=50, fxmix=50, fx1=150, fx2=100)
+D('Dust Cloud', B, 'Rain On Tin', 'crackling, bright', 'Random-modulated noise like rain on a roof, in the spirit of ambient and IDM textures.', noi=70, cut=60, res=36, l1r=80, l1s='rnd', l1a=80, fxmix=30, aat=14)
+D('Marimba Pluck', B, 'Folded Marimba', 'woody, odd', 'A wooden pluck whose pitch is bent by random modulation, in the spirit of off-kilter IDM melodies.', l1r=70, l1s='rnd', l1a=14, l1d='Osc All Freq', cut=46, adc=60)
+D('Random Sparks', B, 'Lopsided Arp', 'skewed, quick', 'A fast random-order arpeggio that never repeats, in the spirit of 90s IDM.', bpm=150, div=3, cut=36, res=24, arpr=2, f2=36, s2='pulse', mix=22)
+D('Soft Electric Piano', B, 'Tape Wobble Keys', 'warm, drunk', 'A soft electric piano on a wobbling tape, in the spirit of lo-fi ambient electronica.', l1r=60, l1a=20, l1d='Osc All Freq', drift=80, fxmix=55, fx='chorus', cut=40)
+D('Soft Horn', B, 'Fog Horn Pad', 'far, soft', 'A soft horn that fades into fog, in the spirit of ambient electronica.', aat=40, arl=74, fxmix=60, fx1=158, fx2=105, cut=30)
+D('Noise Pad', B, 'Vinyl Haze', 'hissy, soft', 'A soft noise bed like the hiss of vinyl, in the spirit of lo-fi electronica.', noi=60, cut=38, fx1=130, fxmix=30, aat=36)
+D('Analog Warmth', B, 'Sleep Chord', 'soft, drowsy', 'A soft, drowsy chord pad that never rushes, in the spirit of ambient music for sleep.', aat=60, arl=80, cut=26, fx='reverb', fxmix=45, fx1=150, fx2=100)
+D('Gamelan Plate', B, 'Drift Bell', 'metallic, slow', 'A slow metallic bell that bends gently, in the spirit of ambient and IDM.', adc=90, l1r=38, l1a=20, l1d='Osc 2 Freq', fxmix=40)
+D('Sub Anchor', B, 'Rainy Sub Bass', 'dark, wet', 'A dark sub bass with long echoes, in the spirit of late-night UK bass music.', play=[34], sub=75, cut=14, adc=48, arl=30, fx='reverb', fxmix=34, fx1=150, fx2=100)
+D('Choir Of Fifths', B, 'Detuned Memory', 'blurred, old', 'A detuned pad like a half-remembered tune, in the spirit of hazy electronica.', t2=61, drift=100, aat=50, fx='chorus', fxmix=60, cut=36)
+D('Kalimba', B, 'Kalimba Haze', 'soft, plucky', 'A soft thumb-piano pluck with a hazy tail, in the spirit of gentle electronica.', adc=64, arl=56, fx='reverb', fxmix=40, fx1=145, fx2=95, cut=60)
+D('Rim Click', B, 'Shuffled Click', 'dry, tiny', 'A tiny dry click for shuffled IDM rhythms, in the spirit of glitchy electronica.', adc=22, cut=140, f2=52, mix=30, noi=40)
+
+B = 'Industrial & Dark'
+D('Growl Bass', B, 'Gutter Bass', 'filthy, heavy', 'A filthy distorted bass for heavy tracks, in the spirit of 90s industrial rock.', fx1=170, fxmix=90, cut=24, res=60, l1r=70, l1a=80)
+D('Machine Hum', B, 'Concrete Drone', 'cold, huge', 'A cold concrete drone that sits under a mix, in the spirit of industrial and dark-ambient textures.', cut=12, res=50, fx='dist', fxmix=30, fx1=110, fx2=50, l1r=30)
+D('Sync Scream', B, 'Rust Saw Lead', 'rasping, hard', 'A rasping hard lead with distortion, in the spirit of industrial-rock synth lines.', fx='dist', fxmix=50, fx1=140, fx2=60, cut=60, res=34)
+D('Analog Kick', B, 'Distorted Kick', 'hard, crushed', 'A distorted kick with a hard edge, in the spirit of industrial dance music.', play=[36], fx='dist', fxmix=70, fx1=150, fx2=70, adc=50, e3a=80)
+D('Snare Snap', B, 'Metal Snare', 'cracking, hard', 'A cracking snare with a metallic tone, in the spirit of industrial drum machines.', fx='dist', fxmix=40, fx1=120, f2=44, mix=30, adc=48)
+D('Dark Matter', B, 'Cold War Pad', 'icy, tense', 'A cold, tense pad with a thin edge, in the spirit of early-80s dark synth music.', cut=22, res=40, fx='ring', fxmix=14, fx1=130, fx2=60, aat=56)
+D('Telephone Buzz', B, 'Alarm Drone', 'harsh, repeating', 'A harsh alarm that droops slowly, in the spirit of dystopian electronic scores.', cut=60, l1r=84, l1s='sq', l1a=40, l1d='Osc All Freq', arl=30, asu=127, aat=10)
+D('Thunder Roll', B, 'Pressure Wave', 'huge, low', 'A low pressure wave of dark noise, in the spirit of industrial sound design.', adc=105, arl=76, cut=84, res=34, fx='dist', fxmix=26)
+D('Metal Cowbell', B, 'Scrap Percussion', 'clanging, hard', 'A hard clanging metal hit, in the spirit of industrial percussion.', f2=38, t2=58, mix=60, adc=44, fx='ring', fxmix=26, fx1=140, fx2=60)
+D('Dirty Mono Lead Bass', B, 'Mono Menace', 'raw, threatening', 'A raw mono bass that growls under the filter, in the spirit of dark synth-pop and industrial.', fx1=150, fxmix=70, cut=22, res=48, fa=50, t2=62)
+D('Breathing Metal', B, 'Cathode Hum', 'buzzing, slow', 'A buzzing metallic tone that breathes slowly, in the spirit of dark ambient and industrial.', play=[36], l1r=34, l1a=70, cut=30, res=30, fx1=150, fxmix=40)
+D('Alien Chatter', B, 'Siren Chatter', 'nervous, random', 'A random chatter of pitch and filter, in the spirit of dark sci-fi scores.', l1r=110, l2r=100, l1a=60, l2a=80, res=60, cut=44)
+D('Acid Arp', B, 'Night Shift Arp', 'dark, driving', 'A dark resonant arpeggio with a hard edge, in the spirit of 80s dark-wave and EBM sequences.', bpm=126, cut=10, res=60, fx='dist', fxmix=25, fx1=110, fx2=50)
+D('Dark Chime', B, 'Black Glass', 'cold, sharp', 'A cold, sharp bell for a dark hook, in the spirit of 80s dark-wave.', play=[60], adc=84, cut=52, fx='ring', fxmix=20, fx1=140)
+D('Engine Idle', B, 'Piston Pulse', 'rattling, low', 'A low rattling pulse like pistons, in the spirit of industrial rhythm.', l1r=100, l1a=80, cut=40, res=36, fx='dist', fxmix=24, fx1=120)
+D('Falling Laser', B, 'Coil Whine', 'thin, falling', 'A thin falling whine with a long tail, in the spirit of dark sci-fi sound design.', play=[84], e3dc=60, adc=62, fx='reverb', fxmix=35, fx1=140, fx2=80, res=40)
+
 
 # Keep the Program Volume the calibration test measured, when the file already has one.
 import os
