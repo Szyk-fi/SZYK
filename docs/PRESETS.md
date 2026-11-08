@@ -132,3 +132,16 @@ The effect banks are measured on one input (the plucked guitar), so the audio-di
 Preset sheet pictures for the three: `PORTAMAX_VERIFY=preset_sheet PORTAMAX_PRESET_APPS=trellis,analog_drums,pedalboard PORTAMAX_PRESET_PREFIX=fix18c cargo run --release --example slint_home_live -- --render-display DIR` (without the two variables it renders the original six, `fix16-`).
 
 Loom was not done. Its saved unit is a whole 16-track project (`persist.rs`) and its audio is the instruments it plays over cables; a "preset" that replaces the project would wipe the player's work, and a pattern-level preset needs the sheet to say which track and pattern it loads into and to go through Loom's undo (`ctl.rs`). That is a design decision (pattern library into the selected pattern, with undo, per kit/track kind) before it is authoring work; the harness has no sequencer feature yet (event density per bar is in the plan but not in `features.rs`).
+
+## Clouds and Beads (granular effects)
+
+| App | Bank | Generator | Test |
+|---|---|---|---|
+| Clouds | 81 presets in 11 categories (`assets/presets/clouds.json`) | `tools/gen_clouds.py`, pruned with `tools/prune_bank.py` | `apps/clouds_preset_tests.rs` |
+| Beads | 64 presets in 8 categories (`assets/presets/beads.json`) | `tools/gen_beads.py`, pruned with `tools/prune_bank.py` | `apps/beads_preset_tests.rs` |
+
+Both are generic-path banks. The harness is `presets/granular_harness.rs`: every preset is played through the real processor with three inputs (a plucked riff, two noise bursts, a held chord), 4 s with the input and 6 s of silence, and must keep its peak in band, not lose the burst, release after the input stops, differ from its category neighbours (parameters and mean audio distance over the three inputs), and satisfy a per-category rule (reverbs leave a tail after the chord, loopers repeat the bursts, pitch shifters move the chord's centroid, rhythmic ones repeat the bursts, grain clouds stay busy on a held chord). Beads' Wavetable Synth presets are played by holding SEED with nothing patched. `PRESET_BANK_FILE=x.json cargo test clouds::preset_tests` tests a candidate bank.
+
+Fewer than 100 each, on purpose: 128 (Clouds) and 117 (Beads) candidates were generated and every one that failed was dropped, not relaxed. Categories left with one preset (Beads Rhythmic, Beads Utility) were removed.
+Engine facts the generators respect: stock Clouds has a dead zone at Density 0.47..0.53 (no grains, Stretch silent); stock Spectral is silent at low density; Kammerl's Spectral Cloud is silent and its Beat Repeat ignores the knobs (needs a trigger), so neither is used; Freeze and Trigger are performance controls and are not in presets. Presets never set input gain or routing.
+Sheet pictures: `PORTAMAX_VERIFY=preset_sheet PORTAMAX_PRESET_APPS=beads,clouds PORTAMAX_PRESET_PREFIX=fix22 cargo run --release --example slint_home_live -- --render-display DIR`.

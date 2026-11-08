@@ -1,0 +1,962 @@
+{
+ "app": "beads",
+ "categories": [
+  "Grain Cloud",
+  "Reverse Cloud",
+  "Delay Taps",
+  "Pitch Shift",
+  "Reverb Wash",
+  "Tape & Digital",
+  "Drift & Random",
+  "Wavetable Synth"
+ ],
+ "init": {
+  "Time": 0.12,
+  "Size": 0.62,
+  "Density": 0.8,
+  "Pitch": 0.5,
+  "Shape": 0.5,
+  "Feedback": 0.0,
+  "Dry/Wet": 0.65,
+  "Reverb": 0.3,
+  "Time rnd": 0.5,
+  "Size rnd": 0.5,
+  "Shape rnd": 0.5,
+  "Pitch rnd": 0.5,
+  "Freeze": 0.0,
+  "Quality": 1.0
+ },
+ "presets": [
+  {
+   "name": "Pollen Drift",
+   "category": "Grain Cloud",
+   "character": "floating",
+   "purpose": "Turns whatever you feed it into a cloud of grains. 33 ms grains, random scatter, digital, 65 % wet.",
+   "values": {
+    "Size": 0.5,
+    "Density": 0.9,
+    "Shape": 0.5,
+    "Reverb": 0.25,
+    "Time": 0.3
+   }
+  },
+  {
+   "name": "Gravel Road",
+   "category": "Grain Cloud",
+   "character": "gritty",
+   "purpose": "Turns whatever you feed it into a cloud of grains. 13 ms grains, random scatter, digital, 65 % wet.",
+   "values": {
+    "Size": 0.4,
+    "Density": 0.7,
+    "Shape": 0.8,
+    "Reverb": 0.25,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Wide Swarm",
+   "category": "Grain Cloud",
+   "character": "wide",
+   "purpose": "Turns whatever you feed it into a cloud of grains. 86 ms grains, random scatter, digital, 65 % wet.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.95,
+    "Shape": 0.5,
+    "Reverb": 0.25,
+    "Time": 0.5
+   }
+  },
+  {
+   "name": "Old Film Grain",
+   "category": "Grain Cloud",
+   "character": "vintage",
+   "purpose": "Turns whatever you feed it into a cloud of grains. 15 ms grains, random scatter, dirty tape, 65 % wet.",
+   "values": {
+    "Size": 0.42,
+    "Density": 0.72,
+    "Shape": 0.65,
+    "Reverb": 0.25,
+    "Time": 0.7,
+    "Quality": 0.0
+   }
+  },
+  {
+   "name": "Tape Flip",
+   "category": "Reverse Cloud",
+   "character": "tape-like",
+   "purpose": "Plays grains backwards, so sounds swell into themselves. 46 ms reversed grains, random scatter, dirty tape, 65 % wet.",
+   "values": {
+    "Size": 0.15,
+    "Density": 0.7,
+    "Shape": 0.3,
+    "Reverb": 0.3,
+    "Time": 0.12,
+    "Quality": 0.0
+   }
+  },
+  {
+   "name": "Inside Out",
+   "category": "Reverse Cloud",
+   "character": "uneasy",
+   "purpose": "Plays grains backwards, so sounds swell into themselves. 678 ms reversed grains, random scatter, deep reverb, digital, 65 % wet.",
+   "values": {
+    "Size": 0.05,
+    "Density": 0.75,
+    "Shape": 0.5,
+    "Reverb": 0.5,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Ghost Reversal",
+   "category": "Reverse Cloud",
+   "character": "ghostly",
+   "purpose": "Plays grains backwards, so sounds swell into themselves. 92 ms reversed grains, random scatter, deep reverb, digital, 80 % wet.",
+   "values": {
+    "Size": 0.12,
+    "Density": 0.9,
+    "Shape": 0.2,
+    "Reverb": 0.6,
+    "Time": 0.12,
+    "Dry/Wet": 0.8
+   }
+  },
+  {
+   "name": "Slow Undertow",
+   "category": "Reverse Cloud",
+   "character": "slow",
+   "purpose": "Plays grains backwards, so sounds swell into themselves. 1.9 s reversed grains, random scatter, digital, 65 % wet.",
+   "values": {
+    "Size": 0.02,
+    "Density": 0.8,
+    "Shape": 0.4,
+    "Reverb": 0.3,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Splintered Echo",
+   "category": "Reverse Cloud",
+   "character": "fractured",
+   "purpose": "Plays grains backwards, so sounds swell into themselves. 8 ms reversed grains, random scatter, digital, 65 % wet.",
+   "values": {
+    "Size": 0.3,
+    "Density": 0.68,
+    "Shape": 0.7,
+    "Reverb": 0.3,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Backward Haze",
+   "category": "Reverse Cloud",
+   "character": "hazy",
+   "purpose": "Plays grains backwards, so sounds swell into themselves. 26 ms reversed grains, random scatter, deep reverb, digital, 65 % wet.",
+   "values": {
+    "Size": 0.18,
+    "Density": 0.88,
+    "Shape": 0.1,
+    "Reverb": 0.7,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Short Slap",
+   "category": "Delay Taps",
+   "character": "tight",
+   "purpose": "Repeats the sound at a steady rate, like a grain delay. 13 ms grains, 8.2 Hz regular, regenerating, digital, 60 % wet.",
+   "values": {
+    "Size": 0.4,
+    "Density": 0.25,
+    "Shape": 0.5,
+    "Feedback": 0.3,
+    "Reverb": 0.15,
+    "Time": 0.1,
+    "Dry/Wet": 0.6
+   }
+  },
+  {
+   "name": "Eighth Echo",
+   "category": "Delay Taps",
+   "character": "steady",
+   "purpose": "Repeats the sound at a steady rate, like a grain delay. 33 ms grains, 4.7 Hz regular, regenerating, digital, 60 % wet.",
+   "values": {
+    "Size": 0.5,
+    "Density": 0.3,
+    "Shape": 0.5,
+    "Feedback": 0.5,
+    "Reverb": 0.15,
+    "Time": 0.4,
+    "Dry/Wet": 0.6
+   }
+  },
+  {
+   "name": "Long Repeat",
+   "category": "Delay Taps",
+   "character": "spacious",
+   "purpose": "Repeats the sound at a steady rate, like a grain delay. 225 ms grains, 0.89 Hz regular, regenerating, digital, 60 % wet.",
+   "values": {
+    "Size": 0.7,
+    "Density": 0.45,
+    "Shape": 0.5,
+    "Feedback": 0.55,
+    "Reverb": 0.3,
+    "Time": 0.6,
+    "Dry/Wet": 0.6
+   }
+  },
+  {
+   "name": "Tape Taps",
+   "category": "Delay Taps",
+   "character": "tape-like",
+   "purpose": "Repeats the sound at a steady rate, like a grain delay. 86 ms grains, 1.9 Hz regular, regenerating, dirty tape, 60 % wet.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.38,
+    "Shape": 0.2,
+    "Feedback": 0.65,
+    "Reverb": 0.15,
+    "Time": 0.4,
+    "Dry/Wet": 0.6,
+    "Quality": 0.0
+   }
+  },
+  {
+   "name": "Rising Taps",
+   "category": "Delay Taps",
+   "character": "rising",
+   "purpose": "Repeats the sound at a steady rate, like a grain delay. 33 ms grains, 3.8 Hz regular, +7 st, regenerating, digital, 60 % wet.",
+   "values": {
+    "Size": 0.5,
+    "Density": 0.32,
+    "Shape": 0.5,
+    "Feedback": 0.6,
+    "Reverb": 0.15,
+    "Time": 0.4,
+    "Dry/Wet": 0.6,
+    "Pitch": 0.846
+   }
+  },
+  {
+   "name": "Falling Taps",
+   "category": "Delay Taps",
+   "character": "falling",
+   "purpose": "Repeats the sound at a steady rate, like a grain delay. 33 ms grains, 3.8 Hz regular, -7 st, regenerating, digital, 60 % wet.",
+   "values": {
+    "Size": 0.5,
+    "Density": 0.32,
+    "Shape": 0.5,
+    "Feedback": 0.6,
+    "Reverb": 0.15,
+    "Time": 0.4,
+    "Dry/Wet": 0.6,
+    "Pitch": 0.154
+   }
+  },
+  {
+   "name": "Bright Repeater",
+   "category": "Delay Taps",
+   "character": "bright",
+   "purpose": "Repeats the sound at a steady rate, like a grain delay. 15 ms grains, 3.0 Hz regular, regenerating, digital, 60 % wet.",
+   "values": {
+    "Size": 0.42,
+    "Density": 0.34,
+    "Shape": 0.9,
+    "Feedback": 0.5,
+    "Reverb": 0.15,
+    "Time": 0.4,
+    "Dry/Wet": 0.6,
+    "Quality": 1.0
+   }
+  },
+  {
+   "name": "Endless Hall",
+   "category": "Delay Taps",
+   "character": "washy",
+   "purpose": "Repeats the sound at a steady rate, like a grain delay. 587 ms grains, 0.99 Hz regular, regenerating, deep reverb, digital, 60 % wet.",
+   "values": {
+    "Size": 0.8,
+    "Density": 0.44,
+    "Shape": 0.3,
+    "Feedback": 0.7,
+    "Reverb": 0.6,
+    "Time": 0.4,
+    "Dry/Wet": 0.6
+   }
+  },
+  {
+   "name": "Stutter Taps",
+   "category": "Delay Taps",
+   "character": "stuttering",
+   "purpose": "Repeats the sound at a steady rate, like a grain delay. 9 ms grains, 14.2 Hz regular, regenerating, digital, 60 % wet.",
+   "values": {
+    "Size": 0.36,
+    "Density": 0.2,
+    "Shape": 0.5,
+    "Feedback": 0.4,
+    "Reverb": 0.15,
+    "Time": 0.4,
+    "Dry/Wet": 0.6
+   }
+  },
+  {
+   "name": "Octave Echo",
+   "category": "Delay Taps",
+   "character": "shimmering",
+   "purpose": "Repeats the sound at a steady rate, like a grain delay. 33 ms grains, 4.7 Hz regular, +12 st, regenerating, digital, 60 % wet.",
+   "values": {
+    "Size": 0.5,
+    "Density": 0.3,
+    "Shape": 0.8,
+    "Feedback": 0.6,
+    "Reverb": 0.15,
+    "Time": 0.4,
+    "Dry/Wet": 0.6,
+    "Pitch": 0.929
+   }
+  },
+  {
+   "name": "Slow Decay",
+   "category": "Delay Taps",
+   "character": "fading",
+   "purpose": "Repeats the sound at a steady rate, like a grain delay. 139 ms grains, 1.2 Hz regular, regenerating, digital, 60 % wet.",
+   "values": {
+    "Size": 0.65,
+    "Density": 0.42,
+    "Shape": 0.5,
+    "Feedback": 0.35,
+    "Reverb": 0.25,
+    "Time": 0.4,
+    "Dry/Wet": 0.6
+   }
+  },
+  {
+   "name": "Octave Down",
+   "category": "Pitch Shift",
+   "character": "deep",
+   "purpose": "Moves the pitch of the input while the grains smear it. 225 ms grains, random scatter, -12 st, digital, 90 % wet.",
+   "values": {
+    "Size": 0.7,
+    "Density": 0.85,
+    "Shape": 0.5,
+    "Reverb": 0.1,
+    "Dry/Wet": 0.9,
+    "Time": 0.12,
+    "Pitch": 0.071
+   }
+  },
+  {
+   "name": "Two Octaves Down",
+   "category": "Pitch Shift",
+   "character": "sub",
+   "purpose": "Moves the pitch of the input while the grains smear it. 949 ms grains, random scatter, -24 st, digital, 90 % wet.",
+   "values": {
+    "Size": 0.85,
+    "Density": 0.85,
+    "Shape": 0.2,
+    "Reverb": 0.1,
+    "Dry/Wet": 0.9,
+    "Time": 0.12,
+    "Pitch": 0.0
+   }
+  },
+  {
+   "name": "Minor Third Up",
+   "category": "Pitch Shift",
+   "character": "moody",
+   "purpose": "Moves the pitch of the input while the grains smear it. 53 ms grains, random scatter, +3 st, digital, 90 % wet.",
+   "values": {
+    "Size": 0.55,
+    "Density": 0.85,
+    "Shape": 0.5,
+    "Reverb": 0.1,
+    "Dry/Wet": 0.9,
+    "Time": 0.12,
+    "Pitch": 0.679
+   }
+  },
+  {
+   "name": "Harp Octave",
+   "category": "Pitch Shift",
+   "character": "plucked",
+   "purpose": "Moves the pitch of the input while the grains smear it. 10 ms grains, random scatter, +12 st, digital, 90 % wet.",
+   "values": {
+    "Size": 0.38,
+    "Density": 0.7,
+    "Shape": 0.6,
+    "Reverb": 0.1,
+    "Dry/Wet": 0.9,
+    "Time": 0.12,
+    "Pitch": 0.929
+   }
+  },
+  {
+   "name": "Shifted Cloud",
+   "category": "Pitch Shift",
+   "character": "cloudy",
+   "purpose": "Moves the pitch of the input while the grains smear it. 364 ms grains, random scatter, +7 st, deep reverb, digital, 90 % wet.",
+   "values": {
+    "Size": 0.75,
+    "Density": 0.92,
+    "Shape": 0.5,
+    "Reverb": 0.5,
+    "Dry/Wet": 0.9,
+    "Time": 0.12,
+    "Pitch": 0.846
+   }
+  },
+  {
+   "name": "Cathedral Mist",
+   "category": "Reverb Wash",
+   "character": "huge",
+   "purpose": "Drowns the input in grains and reverb for a wash that outlives it. 1.5 s grains, random scatter, deep reverb, digital, 85 % wet.",
+   "values": {
+    "Size": 0.9,
+    "Density": 0.9,
+    "Shape": 0.3,
+    "Reverb": 1.0,
+    "Dry/Wet": 0.85,
+    "Time": 0.2
+   }
+  },
+  {
+   "name": "Soft Focus",
+   "category": "Reverb Wash",
+   "character": "soft",
+   "purpose": "Drowns the input in grains and reverb for a wash that outlives it. 86 ms grains, random scatter, deep reverb, digital, 85 % wet.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.9,
+    "Shape": 0.15,
+    "Reverb": 0.7,
+    "Dry/Wet": 0.85,
+    "Time": 0.2
+   }
+  },
+  {
+   "name": "Underwater Hall",
+   "category": "Reverb Wash",
+   "character": "submerged",
+   "purpose": "Drowns the input in grains and reverb for a wash that outlives it. 587 ms grains, random scatter, -7 st, deep reverb, digital, 85 % wet.",
+   "values": {
+    "Size": 0.8,
+    "Density": 0.9,
+    "Shape": 0.1,
+    "Reverb": 0.9,
+    "Dry/Wet": 0.85,
+    "Time": 0.2,
+    "Pitch": 0.154
+   }
+  },
+  {
+   "name": "Bright Bloom",
+   "category": "Reverb Wash",
+   "character": "bright",
+   "purpose": "Drowns the input in grains and reverb for a wash that outlives it. 53 ms grains, random scatter, deep reverb, digital, 85 % wet.",
+   "values": {
+    "Size": 0.55,
+    "Density": 0.9,
+    "Shape": 0.8,
+    "Reverb": 0.85,
+    "Dry/Wet": 0.85,
+    "Time": 0.2
+   }
+  },
+  {
+   "name": "Endless Room",
+   "category": "Reverb Wash",
+   "character": "endless",
+   "purpose": "Drowns the input in grains and reverb for a wash that outlives it. 2.5 s grains, random scatter, deep reverb, digital, 95 % wet.",
+   "values": {
+    "Size": 0.95,
+    "Density": 0.8,
+    "Shape": 0.3,
+    "Reverb": 1.0,
+    "Dry/Wet": 0.95,
+    "Time": 0.2
+   }
+  },
+  {
+   "name": "Velvet Cloud",
+   "category": "Reverb Wash",
+   "character": "velvet",
+   "purpose": "Drowns the input in grains and reverb for a wash that outlives it. 225 ms grains, random scatter, deep reverb, digital, 85 % wet.",
+   "values": {
+    "Size": 0.7,
+    "Density": 0.9,
+    "Shape": 0.2,
+    "Reverb": 0.9,
+    "Dry/Wet": 0.85,
+    "Time": 0.2
+   }
+  },
+  {
+   "name": "Dusk Wash",
+   "category": "Reverb Wash",
+   "character": "dusky",
+   "purpose": "Drowns the input in grains and reverb for a wash that outlives it. 139 ms grains, random scatter, deep reverb, digital, 70 % wet.",
+   "values": {
+    "Size": 0.65,
+    "Density": 0.9,
+    "Shape": 0.35,
+    "Reverb": 0.75,
+    "Dry/Wet": 0.7,
+    "Time": 0.2
+   }
+  },
+  {
+   "name": "Shimmer Hall",
+   "category": "Reverb Wash",
+   "character": "shimmering",
+   "purpose": "Drowns the input in grains and reverb for a wash that outlives it. 53 ms grains, random scatter, +12 st, deep reverb, digital, 85 % wet.",
+   "values": {
+    "Size": 0.55,
+    "Density": 0.9,
+    "Shape": 0.7,
+    "Reverb": 0.9,
+    "Dry/Wet": 0.85,
+    "Time": 0.2,
+    "Pitch": 0.929
+   }
+  },
+  {
+   "name": "Slow Swell",
+   "category": "Reverb Wash",
+   "character": "swelling",
+   "purpose": "Drowns the input in grains and reverb for a wash that outlives it. 4.0 s grains, random scatter, deep reverb, digital, 85 % wet.",
+   "values": {
+    "Size": 1.0,
+    "Density": 0.7,
+    "Shape": 0.25,
+    "Reverb": 0.95,
+    "Dry/Wet": 0.85,
+    "Time": 0.2
+   }
+  },
+  {
+   "name": "Frozen Lake",
+   "category": "Reverb Wash",
+   "character": "still",
+   "purpose": "Drowns the input in grains and reverb for a wash that outlives it. 587 ms grains, random scatter, +7 st, deep reverb, digital, 85 % wet.",
+   "values": {
+    "Size": 0.8,
+    "Density": 0.9,
+    "Shape": 0.6,
+    "Reverb": 0.95,
+    "Dry/Wet": 0.85,
+    "Time": 0.2,
+    "Pitch": 0.846
+   }
+  },
+  {
+   "name": "Grainy Space",
+   "category": "Reverb Wash",
+   "character": "gritty",
+   "purpose": "Drowns the input in grains and reverb for a wash that outlives it. 13 ms grains, random scatter, deep reverb, digital, 85 % wet.",
+   "values": {
+    "Size": 0.4,
+    "Density": 0.85,
+    "Shape": 0.7,
+    "Reverb": 0.75,
+    "Dry/Wet": 0.85,
+    "Time": 0.2
+   }
+  },
+  {
+   "name": "Dark Tunnel",
+   "category": "Reverb Wash",
+   "character": "dark",
+   "purpose": "Drowns the input in grains and reverb for a wash that outlives it. 949 ms grains, random scatter, -12 st, deep reverb, digital, 85 % wet.",
+   "values": {
+    "Size": 0.85,
+    "Density": 0.9,
+    "Shape": 0.0,
+    "Reverb": 0.85,
+    "Dry/Wet": 0.85,
+    "Time": 0.2,
+    "Pitch": 0.071
+   }
+  },
+  {
+   "name": "Worn Cassette",
+   "category": "Tape & Digital",
+   "character": "worn",
+   "purpose": "Changes the recording medium to colour the sound. 53 ms grains, random scatter, dirty tape, 70 % wet.",
+   "values": {
+    "Size": 0.55,
+    "Density": 0.82,
+    "Shape": 0.3,
+    "Reverb": 0.2,
+    "Dry/Wet": 0.7,
+    "Time": 0.15,
+    "Quality": 0.0
+   }
+  },
+  {
+   "name": "Hot Reel",
+   "category": "Tape & Digital",
+   "character": "saturated",
+   "purpose": "Changes the recording medium to colour the sound. 86 ms grains, random scatter, clean tape, 80 % wet.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.82,
+    "Shape": 0.5,
+    "Reverb": 0.2,
+    "Dry/Wet": 0.8,
+    "Time": 0.15,
+    "Quality": 0.3333333333333333
+   }
+  },
+  {
+   "name": "Sixteen Bit Haze",
+   "category": "Tape & Digital",
+   "character": "hazy",
+   "purpose": "Changes the recording medium to colour the sound. 139 ms grains, random scatter, vintage digital, 70 % wet.",
+   "values": {
+    "Size": 0.65,
+    "Density": 0.82,
+    "Shape": 0.4,
+    "Reverb": 0.2,
+    "Dry/Wet": 0.7,
+    "Time": 0.15,
+    "Quality": 0.6666666666666666
+   }
+  },
+  {
+   "name": "Crushed Cloud",
+   "category": "Tape & Digital",
+   "character": "crushed",
+   "purpose": "Changes the recording medium to colour the sound. 13 ms grains, random scatter, vintage digital, 70 % wet.",
+   "values": {
+    "Size": 0.4,
+    "Density": 0.95,
+    "Shape": 0.8,
+    "Reverb": 0.2,
+    "Dry/Wet": 0.7,
+    "Time": 0.15,
+    "Quality": 0.6666666666666666
+   }
+  },
+  {
+   "name": "Clean Wide Cloud",
+   "category": "Tape & Digital",
+   "character": "clean",
+   "purpose": "Changes the recording medium to colour the sound. 139 ms grains, random scatter, digital, 70 % wet.",
+   "values": {
+    "Size": 0.65,
+    "Density": 0.88,
+    "Shape": 0.5,
+    "Reverb": 0.2,
+    "Dry/Wet": 0.7,
+    "Time": 0.15,
+    "Quality": 1.0
+   }
+  },
+  {
+   "name": "Vintage Shimmer",
+   "category": "Tape & Digital",
+   "character": "shimmering",
+   "purpose": "Changes the recording medium to colour the sound. 53 ms grains, random scatter, +12 st, vintage digital, 70 % wet.",
+   "values": {
+    "Size": 0.55,
+    "Density": 0.82,
+    "Shape": 0.8,
+    "Reverb": 0.45,
+    "Dry/Wet": 0.7,
+    "Time": 0.15,
+    "Quality": 0.6666666666666666,
+    "Pitch": 0.929
+   }
+  },
+  {
+   "name": "Lo-Fi Fog",
+   "category": "Tape & Digital",
+   "character": "foggy",
+   "purpose": "Changes the recording medium to colour the sound. 949 ms grains, random scatter, dirty tape, 70 % wet.",
+   "values": {
+    "Size": 0.85,
+    "Density": 0.82,
+    "Shape": 0.2,
+    "Reverb": 0.45,
+    "Dry/Wet": 0.7,
+    "Time": 0.15,
+    "Quality": 0.0
+   }
+  },
+  {
+   "name": "Old Sampler",
+   "category": "Tape & Digital",
+   "character": "grainy",
+   "purpose": "Changes the recording medium to colour the sound. 10 ms grains, random scatter, vintage digital, 70 % wet.",
+   "values": {
+    "Size": 0.38,
+    "Density": 0.75,
+    "Shape": 0.6,
+    "Reverb": 0.2,
+    "Dry/Wet": 0.7,
+    "Time": 0.15,
+    "Quality": 0.6666666666666666
+   }
+  },
+  {
+   "name": "Shaky Hands",
+   "category": "Drift & Random",
+   "character": "shaky",
+   "purpose": "Lets the knobs wander at random, so no two moments repeat. 86 ms grains, random scatter, randomised time/size, digital, 80 % wet.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.85,
+    "Shape": 0.5,
+    "Reverb": 0.25,
+    "Dry/Wet": 0.8,
+    "Time": 0.3,
+    "Time rnd": 0.8,
+    "Size rnd": 0.8
+   }
+  },
+  {
+   "name": "Shape Shifter",
+   "category": "Drift & Random",
+   "character": "morphing",
+   "purpose": "Lets the knobs wander at random, so no two moments repeat. 53 ms grains, random scatter, randomised shape, digital, 80 % wet.",
+   "values": {
+    "Size": 0.55,
+    "Density": 0.85,
+    "Shape": 0.5,
+    "Reverb": 0.25,
+    "Dry/Wet": 0.8,
+    "Time": 0.3,
+    "Shape rnd": 0.95
+   }
+  },
+  {
+   "name": "Size Breath",
+   "category": "Drift & Random",
+   "character": "breathing",
+   "purpose": "Lets the knobs wander at random, so no two moments repeat. 86 ms grains, random scatter, randomised size, digital, 80 % wet.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.9,
+    "Shape": 0.5,
+    "Reverb": 0.25,
+    "Dry/Wet": 0.8,
+    "Time": 0.3,
+    "Size rnd": 0.95
+   }
+  },
+  {
+   "name": "Loose Cloud",
+   "category": "Drift & Random",
+   "character": "loose",
+   "purpose": "Lets the knobs wander at random, so no two moments repeat. 86 ms grains, random scatter, randomised time/size, digital, 80 % wet.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.75,
+    "Shape": 0.5,
+    "Reverb": 0.4,
+    "Dry/Wet": 0.8,
+    "Time": 0.3,
+    "Time rnd": 0.7,
+    "Size rnd": 0.7
+   }
+  },
+  {
+   "name": "Random Octaves",
+   "category": "Drift & Random",
+   "character": "wild",
+   "purpose": "Lets the knobs wander at random, so no two moments repeat. 20 ms grains, random scatter, randomised pitch, digital, 80 % wet.",
+   "values": {
+    "Size": 0.45,
+    "Density": 0.8,
+    "Shape": 0.5,
+    "Reverb": 0.25,
+    "Dry/Wet": 0.8,
+    "Time": 0.3,
+    "Pitch rnd": 0.1
+   }
+  },
+  {
+   "name": "Bank One",
+   "category": "Wavetable Synth",
+   "character": "bright",
+   "purpose": "With nothing patched Beads is a synth: hold SEED to hear it. 86 ms grains, random scatter.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.8,
+    "Shape": 0.7,
+    "Feedback": 0.1,
+    "Reverb": 0.2,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Bank Two",
+   "category": "Wavetable Synth",
+   "character": "hollow",
+   "purpose": "With nothing patched Beads is a synth: hold SEED to hear it. 86 ms grains, random scatter.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.8,
+    "Shape": 0.3,
+    "Feedback": 0.2,
+    "Reverb": 0.2,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Bank Three",
+   "category": "Wavetable Synth",
+   "character": "reedy",
+   "purpose": "With nothing patched Beads is a synth: hold SEED to hear it. 33 ms grains, random scatter.",
+   "values": {
+    "Size": 0.5,
+    "Density": 0.8,
+    "Shape": 0.5,
+    "Feedback": 0.3,
+    "Reverb": 0.2,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Bank Four",
+   "category": "Wavetable Synth",
+   "character": "vocal",
+   "purpose": "With nothing patched Beads is a synth: hold SEED to hear it. 86 ms grains, random scatter.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.8,
+    "Shape": 0.6,
+    "Feedback": 0.4,
+    "Reverb": 0.2,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Bank Five",
+   "category": "Wavetable Synth",
+   "character": "metallic",
+   "purpose": "With nothing patched Beads is a synth: hold SEED to hear it. 225 ms grains, random scatter.",
+   "values": {
+    "Size": 0.7,
+    "Density": 0.8,
+    "Shape": 0.8,
+    "Feedback": 0.5,
+    "Reverb": 0.2,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Bank Six",
+   "category": "Wavetable Synth",
+   "character": "glassy",
+   "purpose": "With nothing patched Beads is a synth: hold SEED to hear it. 86 ms grains, random scatter.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.8,
+    "Shape": 0.9,
+    "Feedback": 0.6,
+    "Reverb": 0.2,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Bank Seven",
+   "category": "Wavetable Synth",
+   "character": "harsh",
+   "purpose": "With nothing patched Beads is a synth: hold SEED to hear it. 13 ms grains, random scatter.",
+   "values": {
+    "Size": 0.4,
+    "Density": 0.8,
+    "Shape": 0.5,
+    "Feedback": 0.7,
+    "Reverb": 0.2,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Bank Eight",
+   "category": "Wavetable Synth",
+   "character": "dense",
+   "purpose": "With nothing patched Beads is a synth: hold SEED to hear it. 86 ms grains, random scatter.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.95,
+    "Shape": 0.5,
+    "Feedback": 0.8,
+    "Reverb": 0.2,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Bank Nine",
+   "category": "Wavetable Synth",
+   "character": "noisy",
+   "purpose": "With nothing patched Beads is a synth: hold SEED to hear it. 86 ms grains, random scatter.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.8,
+    "Shape": 0.2,
+    "Feedback": 0.9,
+    "Reverb": 0.2,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Bank Ten",
+   "category": "Wavetable Synth",
+   "character": "digital",
+   "purpose": "With nothing patched Beads is a synth: hold SEED to hear it. 587 ms grains, random scatter.",
+   "values": {
+    "Size": 0.8,
+    "Density": 0.8,
+    "Shape": 0.5,
+    "Feedback": 1.0,
+    "Reverb": 0.2,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Slow Wavetable",
+   "category": "Wavetable Synth",
+   "character": "slow",
+   "purpose": "With nothing patched Beads is a synth: hold SEED to hear it. 1.5 s grains, random scatter.",
+   "values": {
+    "Size": 0.9,
+    "Density": 0.8,
+    "Shape": 0.5,
+    "Feedback": 0.35,
+    "Reverb": 0.2,
+    "Time": 0.5
+   }
+  },
+  {
+   "name": "Fast Wavetable",
+   "category": "Wavetable Synth",
+   "character": "quick",
+   "purpose": "With nothing patched Beads is a synth: hold SEED to hear it. 8 ms grains, random scatter.",
+   "values": {
+    "Size": 0.35,
+    "Density": 0.9,
+    "Shape": 0.5,
+    "Feedback": 0.55,
+    "Reverb": 0.2,
+    "Time": 0.12
+   }
+  },
+  {
+   "name": "Wide Wavetable",
+   "category": "Wavetable Synth",
+   "character": "wide",
+   "purpose": "With nothing patched Beads is a synth: hold SEED to hear it. 86 ms grains, random scatter, randomised shape.",
+   "values": {
+    "Size": 0.6,
+    "Density": 0.8,
+    "Shape": 0.5,
+    "Feedback": 0.45,
+    "Reverb": 0.4,
+    "Time": 0.12,
+    "Shape rnd": 0.8
+   }
+  }
+ ]
+}

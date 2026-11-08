@@ -209,3 +209,5 @@ pub mod export;
 mod tests;
 #[cfg(test)]
 mod wave1a_tests;
+#[cfg(test)]
+pub mod granular_harness;

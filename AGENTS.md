@@ -2650,3 +2650,9 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Use: 10 tiles 128x158; scene chips 1-8 on the board strip (one tap recalls); board chip shows the current board name and "HOLD F2 / N BOARDS" (the 145-board sheet itself is still opened by F2 hold, no shell change); drag a pedal onto the red bin zone (appears while dragging) to remove it; double-tap a knob resets to default (120 px drag = full range unchanged); series/parallel/mute/source always visible; all targets >= 36 px (existing test).
 - Tests: `pedalboard_ui_*` (add via empty tile, drag to bin, scene chips, double-tap reset, board chip). Render check: `PEDAL_SHOTS=dir PEDAL_PREFIX=fix21-pedalboard cargo test --bin portamax-sim render_pedalboard_pictures -- --ignored` writes 800x480 and 1600x960 PNGs of every view; `assets/app_previews/pedalboard.png` rebuilt from the full-board render.
 - Not done / caveats: not tried on hardware or by ear; hardware framebuffer path downsamples the same canvas; no Slint-shell PORTAMAX_VERIFY check (the cargo tests and render test are the check). `cpu_cost_per_pedal` is timing-sensitive and failed once under load, passes alone.
+
+## 2026-11-08 - Clouds and Beads factory presets (Claude Sonnet 5.5)
+- Clouds 81 (11 categories), Beads 64 (8 categories); fewer than 100 because failing candidates were dropped, not relaxed. Nothing was heard by ear.
+- New: `src/presets/granular_harness.rs` (test only), `apps/clouds_preset_tests.rs`, `apps/beads_preset_tests.rs`, `tools/gen_clouds.py`, `tools/gen_beads.py`, `tools/prune_bank.py`.
+- Shared files touched additively: `src/presets/factory_data.rs` (clouds, beads), `src/presets/mod.rs` (test module), `examples/slint_common/preset_sheet_check.rs` (ids).
+- Not preset-able: Freeze, Trigger, Kammerl Beat Repeat and Spectral Cloud (see docs/PRESETS.md).
