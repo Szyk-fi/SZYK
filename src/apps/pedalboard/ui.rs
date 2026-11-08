@@ -9,6 +9,7 @@ use super::defs::*;
 use super::dsp::expmap;
 use super::engine::*;
 use super::model::*;
+use super::art::{self, chrome, cable, dashed, glow, dull, glyph, jewel, plug, shade, sphere, texture, cat_colour, side_jack};
 use std::sync::atomic::Ordering;
 
 /// The chrome's own colours (the pedals bring theirs).
@@ -83,6 +84,10 @@ pub enum Act {
     Clear,
     Edit,
     BpmSlide,
+    /// Recall a scene straight from the board strip.
+    SceneQuick(usize),
+    /// The board-name chip (the sheet itself opens on F2).
+    Boards,
     Nothing,
 }
 
@@ -139,6 +144,8 @@ pub struct Frame<'a> {
     pub tap_flash: bool,
     pub exp: [f32; NEXP],
     pub a4: f32,
+    pub board: &'a str,
+    pub board_count: usize,
 }
 
 pub struct Ui {
@@ -157,11 +164,13 @@ pub struct Ui {
     pub drag_from: Option<usize>,
     pub drag_to: Option<usize>,
     pub drag_xy: (f32, f32),
+    pub drag_trash: bool,
+    pub taps: crate::defaults::DoubleTap,
 }
 
 impl Ui {
     pub fn new() -> Ui {
-        Ui { view: View::Board, slot: 0, cursor: 0, ctl: 0, cat: 0, pick: 0, edit_scroll: 0, scene_save: false, zones: Vec::new(), drag_from: None, drag_to: None, drag_xy: (0.0, 0.0) }
+        Ui { view: View::Board, slot: 0, cursor: 0, ctl: 0, cat: 0, pick: 0, edit_scroll: 0, scene_save: false, zones: Vec::new(), drag_from: None, drag_to: None, drag_xy: (0.0, 0.0), drag_trash: false, taps: Default::default() }
     }
 
     pub fn zone(&mut self, x: i32, y: i32, w: i32, h: i32, act: Act, k: ZK) {
@@ -193,10 +202,26 @@ impl Ui {
 
     // ------------------------------------------------------------------------------------------------ widgets
 
+    /// A raised plate behind a group of controls.
+    pub fn plate(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, r: f32) {
+        c.rrect(x, y + 2, w, h, r, 0x07080A);
+        c.rrect(x, y, w, h, r, 0x3B4150);
+        c.gradient(x + 1, y + 1, w - 2, h - 2, r - 1.0, 0x2A2E39, 0x1B1E26);
+    }
+
     fn button(&mut self, c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, label: &str, on: bool, act: Act) {
-        let (bg, fg) = if on { (AMBER, DARK) } else { (PANEL_HI, INK) };
-        c.rrect(x, y, w, h, 8.0, EDGE);
-        c.rrect(x + 1, y + 1, w - 2, h - 2, 7.0, bg);
+        self.button_c(c, x, y, w, h, label, on, act, AMBER);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn button_c(&mut self, c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, label: &str, on: bool, act: Act, accent: u32) {
+        let r = (h as f32 / 2.0).min(10.0);
+        let (top, bot, edge) = if on { (shade(accent, 0.18), shade(accent, -0.2), shade(accent, 0.5)) } else { (0x363B48, 0x252932, 0x4C5365) };
+        let fg = if on { DARK } else { INK };
+        c.rrect(x, y + 1, w, h, r, 0x050607);
+        c.rrect(x, y, w, h, r, edge);
+        c.gradient(x + 1, y + 1, w - 2, h - 2, r - 1.0, top, bot);
+        c.rect_a(x + r as i32, y + 2, w - 2 * r as i32, 1, 0xFFFFFF, if on { 0.45 } else { 0.16 });
         let f = if text_w(label, Fnt::M, 1) + 12 <= w { Fnt::M } else { Fnt::S };
         c.text(label, x + w / 2, y + (h - f.ch()) / 2, f, 1, fg, 0);
         self.zone(x, y, w, h, act, ZK::Tap);
@@ -204,55 +229,33 @@ impl Ui {
 
     #[allow(clippy::too_many_arguments)]
     fn knob(&mut self, c: &mut Canvas, cx: f32, cy: f32, r: f32, n: f32, look: &Look, sel: bool, toe: Option<f32>, live: Option<f32>) {
-        use std::f32::consts::PI;
-        let (a0, a1) = (-0.75 * PI, 0.75 * PI);
-        if sel {
-            c.ring(cx, cy, r + 9.0, 2.5, AMBER);
-        }
-        // value track and fill around the knob
-        c.arc(cx, cy, r + 5.0, 3.0, a0, a1, mix(look.body, 0x000000, 0.45));
-        if n > 0.003 {
-            c.arc(cx, cy, r + 5.0, 3.0, a0, a0 + (a1 - a0) * n, look.led);
-        }
-        if let Some(t) = toe {
-            let a = a0 + (a1 - a0) * t.clamp(0.0, 1.0);
-            c.circle(cx + a.sin() * (r + 5.0), cy - a.cos() * (r + 5.0), 3.0, TEAL);
-        }
-        // the cap
-        c.circle(cx, cy + 1.5, r + 1.0, mix(look.body, 0x000000, 0.55));
-        c.circle(cx, cy, r, mix(look.knob, 0x000000, 0.25));
-        c.circle(cx, cy - 1.0, r - 2.0, look.knob);
-        c.circle_a(cx - r * 0.25, cy - r * 0.3, r * 0.55, 0xFFFFFF, 0.10);
-        let a = a0 + (a1 - a0) * n;
-        c.line(cx + a.sin() * r * 0.25, cy - a.cos() * r * 0.25, cx + a.sin() * (r - 3.0), cy - a.cos() * (r - 3.0), 3.0, look.mark);
-        if let Some(l) = live {
-            let a = a0 + (a1 - a0) * l.clamp(0.0, 1.0);
-            c.circle(cx + a.sin() * (r + 5.0), cy - a.cos() * (r + 5.0), 3.6, 0xFFFFFF);
-        }
+        art::knob(c, cx, cy, r, n, look, sel, toe, live, false, false);
     }
 
     /// A toggle lever for a switch with 2 or 3 positions, or a stepped selector beyond that.
     fn lever(&mut self, c: &mut Canvas, cx: f32, cy: f32, steps: usize, pos: usize, look: &Look, sel: bool) {
         if sel {
-            c.rrect_line(cx as i32 - 24, cy as i32 - 30, 48, 60, 10.0, 2.5, AMBER);
+            art::glow(c, cx, cy, 46.0, AMBER, 0.25);
+            c.rrect_line(cx as i32 - 26, cy as i32 - 32, 52, 64, 12.0, 2.5, AMBER);
         }
         if steps <= 3 {
-            c.rrect(cx as i32 - 9, cy as i32 - 25, 18, 50, 9.0, mix(look.body, 0x000000, 0.55));
+            c.rrect(cx as i32 - 10, cy as i32 - 26, 20, 52, 10.0, 0x0A0B0D);
+            c.rrect(cx as i32 - 9, cy as i32 - 25, 18, 50, 9.0, mix(look.body, 0x000000, 0.62));
             let t = if steps > 1 { pos as f32 / (steps - 1) as f32 } else { 0.0 };
             let ky = cy - 17.0 + 34.0 * t;
-            c.circle(cx, ky + 1.5, 11.0, mix(look.body, 0x000000, 0.5));
-            c.circle(cx, ky, 11.0, look.knob);
-            c.circle(cx, ky, 4.0, look.mark);
+            c.circle_a(cx, ky + 3.0, 11.0, 0x000000, 0.5);
+            art::sphere(c, cx, ky, 11.0, mix(look.knob, 0x000000, 0.35), mix(look.knob, 0xFFFFFF, 0.35));
+            c.circle(cx, ky, 3.5, look.mark);
             for i in 0..steps {
                 let ty = cy - 17.0 + 34.0 * i as f32 / (steps - 1).max(1) as f32;
-                c.circle(cx + 17.0, ty, 2.0, if i == pos { look.led } else { mix(look.ink, look.body, 0.6) });
+                c.circle(cx + 19.0, ty, 2.2, if i == pos { look.led } else { mix(look.ink, look.body, 0.6) });
             }
         } else {
             let t = pos as f32 / (steps - 1) as f32;
             self.knob(c, cx, cy, 20.0, t, look, false, None, None);
             for i in 0..steps {
                 let a = -2.356 + 4.712 * i as f32 / (steps - 1) as f32;
-                c.circle(cx + a.sin() * 29.0, cy - a.cos() * 29.0, 2.0, if i == pos { look.led } else { mix(look.ink, look.body, 0.55) });
+                c.circle(cx + a.sin() * 31.0, cy - a.cos() * 31.0, 2.2, if i == pos { look.led } else { mix(look.ink, look.body, 0.55) });
             }
         }
     }
@@ -269,19 +272,24 @@ impl Ui {
     }
 
     fn slider(&mut self, c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, n: f32, col: u32, act: Act) {
-        c.rrect(x, y + h / 2 - 5, w, 10, 5.0, DARK);
-        let fw = ((w - 10) as f32 * n.clamp(0.0, 1.0)) as i32 + 10;
-        c.rrect(x, y + h / 2 - 5, fw, 10, 5.0, col);
-        c.circle(x as f32 + 5.0 + (w - 10) as f32 * n.clamp(0.0, 1.0), (y + h / 2) as f32, 11.0, INK);
-        c.circle(x as f32 + 5.0 + (w - 10) as f32 * n.clamp(0.0, 1.0), (y + h / 2) as f32, 4.0, col);
+        let ty = y + h / 2 - 5;
+        c.rrect(x, ty, w, 10, 5.0, 0x07080A);
+        c.rrect(x + 1, ty + 1, w - 2, 8, 4.0, 0x15171C);
+        let n = n.clamp(0.0, 1.0);
+        let fw = ((w - 10) as f32 * n) as i32 + 10;
+        c.gradient(x + 1, ty + 1, fw - 2, 8, 4.0, shade(col, 0.2), shade(col, -0.25));
+        let (tx, tcy) = (x as f32 + 5.0 + (w - 10) as f32 * n, (y + h / 2) as f32);
+        art::sphere(c, tx, tcy + 0.0, 11.0, 0x9AA0AC, 0xFAFBFD);
+        c.circle(tx, tcy, 3.5, col);
         self.zone_t(x - 6, y, w + 12, h.max(MIN_TOUCH), act, ZK::Slide, x + 5, w - 10);
     }
+
 
     // ------------------------------------------------------------------------------------------------ chrome
 
     fn top_bar(&mut self, c: &mut Canvas, f: &Frame) {
-        c.rect(0, 0, W as i32, 44, 0x101216);
-        c.rect(0, 43, W as i32, 1, EDGE);
+        c.gradient(0, 0, W as i32, 44, 0.0, 0x1E212A, 0x0F1115);
+        c.rect(0, 43, W as i32, 1, 0x3A4050);
         let tabs = [("BOARD", View::Board), ("TUNER", View::Tuner), ("SCENES", View::Scenes), ("SETUP", View::Setup)];
         let in_board = matches!(self.view, View::Board | View::Face | View::Edit | View::Browse);
         for (i, (name, v)) in tabs.iter().enumerate() {
@@ -307,10 +315,12 @@ impl Ui {
         if f.toast.is_empty() {
             return;
         }
-        let w = text_w(f.toast, Fnt::M, 1) + 28;
-        c.rrect(400 - w / 2, 436, w, 30, 15.0, DARK);
-        c.rrect_line(400 - w / 2, 436, w, 30, 15.0, 1.5, AMBER);
-        c.text(f.toast, 400, 443, Fnt::M, 1, INK, 0);
+        let w = text_w(f.toast, Fnt::M, 1) + 32;
+        let y = if self.view == View::Board { 366 } else { 436 };
+        c.rrect_a(400 - w / 2 + 2, y + 4, w, 32, 16.0, 0x000000, 0.6);
+        c.rrect(400 - w / 2, y, w, 32, 16.0, 0x0C0D10);
+        c.rrect_line(400 - w / 2, y, w, 32, 16.0, 1.8, AMBER);
+        c.text(f.toast, 400, y + 8, Fnt::M, 1, INK, 0);
     }
 
     pub fn draw(&mut self, c: &mut Canvas, f: &Frame) {
@@ -329,12 +339,22 @@ impl Ui {
         self.toast(c, f);
     }
 
+
     // ------------------------------------------------------------------------------------------------ board
 
-    pub const TILE_W: i32 = 148;
-    pub const TILE_H: i32 = 168;
+    pub const TILE_W: i32 = 128;
+    pub const TILE_H: i32 = 158;
+    pub const GAP_X: i32 = 28;
+    pub const GAP_Y: i32 = 28;
+    pub const BX: i32 = 24;
+    pub const BY: i32 = 50;
+    /// Where the jacks sit on a tile, from its top.
+    pub const JACK_Y: i32 = 96;
+    /// The strip under the board: routing, scenes, the board's name.
+    pub const STRIP_Y: i32 = 406;
+
     pub fn tile_xy(pos: usize) -> (i32, i32) {
-        (18 + (pos % 5) as i32 * (Ui::TILE_W + 6), 52 + (pos / 5) as i32 * (Ui::TILE_H + 6))
+        (Ui::BX + (pos % 5) as i32 * (Ui::TILE_W + Ui::GAP_X), Ui::BY + (pos / 5) as i32 * (Ui::TILE_H + Ui::GAP_Y))
     }
     /// The chain position whose tile contains a point (for drops).
     pub fn tile_at(px: f32, py: f32) -> Option<usize> {
@@ -342,6 +362,84 @@ impl Ui {
             let (x, y) = Ui::tile_xy(*p);
             px >= x as f32 && px < (x + Ui::TILE_W) as f32 && py >= y as f32 && py < (y + Ui::TILE_H) as f32
         })
+    }
+
+    /// Dark felt with two aluminium rails the pedals sit on.
+    fn board_bg(c: &mut Canvas) {
+        c.gradient(0, 44, W as i32, 362, 0.0, 0x1B1E25, 0x111317);
+        for y in 44..406 {
+            for x in 0..W as i32 {
+                let n = art::hash(x, y, 3);
+                if n % 11 == 0 {
+                    c.put(x, y, 0xFFFFFF, 0.035);
+                } else if n % 13 == 0 {
+                    c.put(x, y, 0x000000, 0.10);
+                }
+            }
+        }
+        for row in 0..2 {
+            let ry = Ui::BY + row * (Ui::TILE_H + Ui::GAP_Y) + Ui::TILE_H + (Ui::GAP_Y - 8) / 2;
+            c.rect_a(0, ry + 8, W as i32, 3, 0x000000, 0.35);
+            c.gradient(0, ry, W as i32, 8, 0.0, 0x555B68, 0x2B2E36);
+            c.rect_a(0, ry, W as i32, 1, 0xFFFFFF, 0.35);
+            let mut sx = 10;
+            while sx < W as i32 {
+                c.rect_a(sx, ry + 2, 16, 4, 0x000000, 0.5);
+                sx += 30;
+            }
+        }
+    }
+
+    /// The patch cables IN -> pedals -> OUT, glowing with the signal that passes through them.
+    fn cables(&self, c: &mut Canvas, f: &Frame) {
+        let lvl = |v: f32| (20.0 * v.max(1e-4).log10() / 48.0 + 1.0).clamp(0.0, 1.0);
+        let jy = |row: i32| (Ui::BY + row * (Ui::TILE_H + Ui::GAP_Y) + Ui::JACK_Y) as f32;
+        let mut flow = [0.0f32; SLOTS + 1];
+        flow[0] = lvl(f.sh.in_peak.get());
+        let mut empty = [false; SLOTS];
+        for pos in 0..SLOTS {
+            let slot = f.sh.order[pos].load(Ordering::Relaxed).min(SLOTS - 1);
+            let ss = &f.sh.slots[slot];
+            let k = ss.kind.load(Ordering::Acquire);
+            empty[pos] = k == EMPTY;
+            flow[pos + 1] = if k == EMPTY || ss.bypass.load(Ordering::Relaxed) { flow[pos] } else { lvl(ss.level.get()) };
+        }
+        let yg = (Ui::BY + Ui::TILE_H + Ui::GAP_Y / 2) as f32;
+        let (w, bx) = (Ui::TILE_W as f32, Ui::BX as f32);
+        // IN
+        cable(c, &[(2.0, jy(0)), (bx + 2.0, jy(0))], flow[0]);
+        for pos in 0..SLOTS {
+            let (x, y) = Ui::tile_xy(pos);
+            let (x, row) = (x as f32, (y - Ui::BY) / (Ui::TILE_H + Ui::GAP_Y));
+            let j = jy(row);
+            if empty[pos] {
+                cable(c, &[(x - 2.0, j), (x + w + 2.0, j)], flow[pos + 1]);
+            }
+            let nx = if pos + 1 < SLOTS { Some(Ui::tile_xy(pos + 1)) } else { None };
+            let col = flow[pos + 1];
+            match nx {
+                Some((nxx, nyy)) if nyy == y => cable(c, &[(x + w - 2.0, j), (nxx as f32 + 2.0, j)], col),
+                Some((nxx, nyy)) => {
+                    let j2 = jy((nyy - Ui::BY) / (Ui::TILE_H + Ui::GAP_Y));
+                    cable(c, &[(x + w - 2.0, j), (x + w + 14.0, j), (x + w + 14.0, yg), (12.0, yg), (12.0, j2), (nxx as f32 + 2.0, j2)], col);
+                }
+                None => cable(c, &[(x + w - 2.0, j), (W as f32 - 2.0, j)], col),
+            }
+        }
+    }
+
+    /// Plugs go on top of the pedals' edges, so they are drawn after the tiles.
+    fn plugs(&self, c: &mut Canvas, f: &Frame) {
+        for pos in 0..SLOTS {
+            let slot = f.sh.order[pos].load(Ordering::Relaxed).min(SLOTS - 1);
+            if f.sh.slots[slot].kind.load(Ordering::Acquire) == EMPTY {
+                continue;
+            }
+            let (x, y) = Ui::tile_xy(pos);
+            let j = (y + Ui::JACK_Y) as f32;
+            plug(c, x as f32 + 1.0, j, 1.0);
+            plug(c, (x + Ui::TILE_W) as f32 - 1.0, j, -1.0);
+        }
     }
 
     fn tile(&mut self, c: &mut Canvas, f: &Frame, pos: usize, ghost: bool) {
@@ -356,11 +454,14 @@ impl Ui {
         let (w, h) = (Ui::TILE_W, Ui::TILE_H);
         let cur = self.cursor == pos && !ghost;
         if kind == EMPTY {
-            c.rrect(x, y, w, h, 12.0, mix(PANEL, BG, 0.4));
-            c.rrect_line(x, y, w, h, 12.0, 1.5, if cur { AMBER } else { EDGE });
-            c.text(&format!("{}", pos + 1), x + 10, y + 8, Fnt::M, 1, DIM, -1);
-            c.text("+", x + w / 2, y + h / 2 - 30, Fnt::XL, 2, if cur { AMBER } else { DIM }, 0);
-            c.text("ADD PEDAL", x + w / 2, y + h / 2 + 24, Fnt::S, 1, DIM, 0);
+            c.rrect_a(x, y, w, h, 12.0, 0x000000, 0.20);
+            dashed(c, x, y, w, h, 12.0, if cur { AMBER } else { 0x4A5062 });
+            c.text(&format!("{}", pos + 1), x + 10, y + 9, Fnt::M, 1, DIM, -1);
+            let (cx, cy) = ((x + w / 2) as f32, (y + 50) as f32);
+            c.ring(cx, cy, 19.0, 2.2, if cur { AMBER } else { 0x6C7488 });
+            c.rect(cx as i32 - 9, cy as i32 - 1, 18, 3, if cur { AMBER } else { 0x8A92A6 });
+            c.rect(cx as i32 - 1, cy as i32 - 9, 3, 18, if cur { AMBER } else { 0x8A92A6 });
+            c.text("ADD PEDAL", x + w / 2, y + 78, Fnt::S, 1, DIM, 0);
             if !ghost {
                 self.zone(x, y, w, h, Act::Tile(pos), ZK::Tile);
             }
@@ -369,107 +470,147 @@ impl Ui {
         let def = all()[kind];
         let lk = &def.look;
         let on = !ss.bypass.load(Ordering::Relaxed);
-        c.rrect(x + 2, y + 4, w, h, 14.0, 0x07080A);
-        c.gradient(x, y, w, h, 14.0, mix(lk.body, 0xFFFFFF, 0.10), mix(lk.body, 0x000000, 0.12));
-        c.rrect_line(x, y, w, h, 14.0, 3.0, if cur { AMBER } else { lk.trim });
-        // chain position, lane and category
-        c.text(&format!("{}", pos + 1), x + 10, y + 8, Fnt::M, 1, lk.ink, -1);
+        let body = if on { lk.body } else { dull(lk.body, 0.65) };
+        let trim = if on { lk.trim } else { dull(lk.trim, 0.6) };
+        let ink = if on { lk.ink } else { mix(dull(lk.ink, 0.7), body, 0.25) };
+        c.rrect_a(x + 3, y + 7, w, h, 14.0, 0x000000, 0.62);
+        if cur {
+            c.rrect_a(x - 7, y - 7, w + 14, h + 14, 20.0, AMBER, 0.20);
+        }
+        c.gradient(x, y, w, h, 14.0, mix(body, 0xFFFFFF, 0.12), mix(body, 0x000000, 0.18));
+        texture(c, x, y, w, h, 14.0, kind as i32, if on { 1.0 } else { 0.6 });
+        c.rrect_line(x, y, w, h, 14.0, 3.0, if cur { AMBER } else { trim });
+        c.rrect_line(x + 4, y + 4, w - 8, h - 8, 11.0, 1.0, mix(trim, body, 0.6));
+        // number, lane and lamp
+        c.text(&format!("{}", pos + 1), x + 11, y + 9, Fnt::M, 1, ink, -1);
         if f.sh.parallel.load(Ordering::Relaxed) {
             let lane = ss.lane.load(Ordering::Relaxed);
             let bx = x + 30;
-            c.rrect(bx, y + 6, 26, 22, 6.0, mix(lk.body, 0x000000, 0.35));
-            c.text(if lane == 0 { "A" } else { "B" }, bx + 13, y + 9, Fnt::M, 1, 0xFFFFFF, 0);
+            c.rrect(bx, y + 7, 26, 22, 6.0, mix(body, 0x000000, 0.4));
+            c.text(if lane == 0 { "A" } else { "B" }, bx + 13, y + 10, Fnt::M, 1, 0xFFFFFF, 0);
             if !ghost {
-                self.zone(bx, y + 6, 26, 22, Act::Lane(slot), ZK::Tap);
+                self.zone(bx, y + 7, 26, 22, Act::Lane(slot), ZK::Tap);
             }
         }
-        c.ring((x + w - 16) as f32, (y + 17) as f32, 7.0, 2.0, 0x0A0A0C);
-        c.circle((x + w - 16) as f32, (y + 17) as f32, 6.0, if on { lk.led } else { mix(lk.body, 0x000000, 0.6) });
-        if on {
-            c.circle_a((x + w - 16) as f32, (y + 17) as f32, 11.0, lk.led, 0.22);
-        }
-        // the name, on one or two lines
+        jewel(c, (x + w - 18) as f32, (y + 18) as f32, 5.0, lk.led, on);
+        // the nameplate
+        let (px, py, pw, ph) = (x + 8, y + 31, w - 16, 38);
+        c.rrect(px, py, pw, ph, 7.0, mix(body, 0x000000, 0.72));
+        c.rrect_line(px, py, pw, ph, 7.0, 1.0, mix(trim, body, 0.5));
         let words: Vec<&str> = def.name.split(' ').collect();
-        let (l1, l2) = if def.name.chars().count() > 12 && words.len() > 1 { (words[..words.len() - 1].join(" "), words[words.len() - 1].to_string()) } else { (def.name.to_string(), String::new()) };
-        c.text(&l1, x + w / 2, y + 34, Fnt::M, 1, lk.ink, 0);
-        if !l2.is_empty() {
-            c.text(&l2, x + w / 2, y + 52, Fnt::M, 1, lk.ink, 0);
+        let (l1, l2) = if def.name.chars().count() > 13 && words.len() > 1 { (words[..words.len() - 1].join(" "), words[words.len() - 1].to_string()) } else { (def.name.to_string(), String::new()) };
+        let nf = if l1.chars().count() > 14 { Fnt::S } else { Fnt::M };
+        let nink = if on { 0xF4F6FA } else { 0xA9AEBA };
+        if l2.is_empty() {
+            c.text(&l1, x + w / 2, py + (ph - nf.ch()) / 2, nf, 1, nink, 0);
+        } else {
+            c.text(&l1, x + w / 2, py + 4, nf, 1, nink, 0);
+            c.text(&l2, x + w / 2, py + 4 + nf.ch() + 1, nf, 1, nink, 0);
         }
-        c.text(def.cat.name(), x + w / 2, y + 72, Fnt::S, 1, mix(lk.ink, lk.body, 0.25), 0);
-        // four little knobs showing the first controls
+        // the family
+        let dim_ink = mix(ink, body, 0.2);
+        glyph(c, def.cat, (x + 20) as f32, (y + 80) as f32, 7.0, 1.8, dim_ink);
+        c.text(def.cat.name(), x + 34, y + 74, Fnt::S, 1, dim_ink, -1);
+        // the first four knobs
         let mut k = 0;
-        for (i, ct) in def.face().filter(|(_, ct)| !ct.is_switch()).take(4) {
-            let _ = ct;
-            let cx = (x + 24 + k * 33) as f32;
-            self.knob(c, cx, (y + 100) as f32, 10.0, ss.pos(i), lk, false, None, None);
+        for (i, _) in def.face().filter(|(_, ct)| !ct.is_switch()).take(4) {
+            art::knob(c, (x + 25 + k * 26) as f32, (y + 104) as f32, 11.0, ss.pos(i), lk, false, None, None, true, !on);
             k += 1;
         }
-        // level
+        // the level of what leaves the pedal
         let lv = ss.level.get();
         let lw = ((w - 28) as f32 * (20.0 * lv.max(1e-4).log10() / 48.0 + 1.0).clamp(0.0, 1.0)) as i32;
-        c.rrect(x + 14, y + 118, w - 28, 4, 2.0, mix(lk.body, 0x000000, 0.4));
+        c.rrect(x + 14, y + 121, w - 28, 3, 1.5, mix(body, 0x000000, 0.5));
         if on && lw > 0 {
-            c.rrect(x + 14, y + 118, lw, 4, 2.0, lk.led);
+            c.rrect(x + 14, y + 121, lw, 3, 1.5, lk.led);
         }
         // the footswitch
-        let (fx, fy) = ((x + w / 2) as f32, (y + h - 26) as f32);
-        c.circle(fx, fy + 2.0, 20.0, mix(lk.body, 0x000000, 0.6));
-        c.circle(fx, fy, 19.0, 0xBFC3CC);
-        c.circle(fx, fy - 1.0, 14.0, 0xE9ECF2);
-        c.circle(fx, fy - 1.0, 5.0, 0xA7ACB8);
+        let (fx, fy) = ((x + w / 2) as f32, (y + h - 18) as f32);
+        chrome(c, fx, fy - 2.0, 12.5);
         if def.aux.is_some() && ss.aux.load(Ordering::Relaxed) {
-            c.circle(x as f32 + 22.0, fy, 5.0, lk.led);
+            jewel(c, x as f32 + 20.0, fy - 2.0, 3.5, lk.led, true);
         }
         if !ghost {
             self.zone(x, y, w, h, Act::Tile(pos), ZK::Tile);
-            self.zone(x, y + h - 46, w, 46, Act::Foot(slot), ZK::Tap);
+            self.zone(x, y + h - 42, w, 42, Act::Foot(slot), ZK::Tap);
         }
     }
 
     fn board(&mut self, c: &mut Canvas, f: &Frame) {
+        Ui::board_bg(c);
+        self.cables(c, f);
+        let dragging = self.drag_from.is_some();
         for pos in 0..SLOTS {
-            if self.drag_to.is_some() && self.drag_from == Some(pos) {
-                // the tile being dragged leaves a hole
+            if dragging && self.drag_from == Some(pos) {
                 let (x, y) = Ui::tile_xy(pos);
-                c.rrect(x, y, Ui::TILE_W, Ui::TILE_H, 12.0, mix(PANEL, BG, 0.5));
+                c.rrect_a(x, y, Ui::TILE_W, Ui::TILE_H, 12.0, 0x000000, 0.35);
+                dashed(c, x, y, Ui::TILE_W, Ui::TILE_H, 12.0, 0x4A5062);
                 continue;
             }
             self.tile(c, f, pos, false);
         }
+        self.plugs(c, f);
         if let (Some(_), Some(to)) = (self.drag_from, self.drag_to) {
             let (x, y) = Ui::tile_xy(to);
-            c.rrect_line(x - 3, y - 3, Ui::TILE_W + 6, Ui::TILE_H + 6, 16.0, 3.0, TEAL);
+            c.rrect_line(x - 4, y - 4, Ui::TILE_W + 8, Ui::TILE_H + 8, 17.0, 3.0, TEAL);
         }
-        if let Some(from) = self.drag_from.filter(|_| self.drag_to.is_some()) {
+        if let Some(from) = self.drag_from.filter(|_| dragging) {
             self.tile(c, f, from, true);
         }
-        // lower strip
-        let y = 404;
-        c.rect(0, y - 4, W as i32, 80, 0x101216);
-        let par = f.sh.parallel.load(Ordering::Relaxed);
-        self.button(c, 18, y + 4, 92, 36, "SERIES", !par, Act::Parallel(false));
-        self.button(c, 114, y + 4, 112, 36, "PARALLEL", par, Act::Parallel(true));
-        let muted = f.sh.mute.load(Ordering::Relaxed);
-        self.button(c, 232, y + 4, 76, 36, "MUTE", muted, Act::Mute);
-        let demo = f.sh.demo.load(Ordering::Relaxed);
-        self.button(c, 314, y + 4, 112, 36, if demo { "DEMO PLUCK" } else { "LIVE INPUT" }, false, Act::Source(!demo));
-        if par {
-            c.text("A", 446, y + 14, Fnt::M, 1, DIM, -1);
-            self.slider(c, 462, y + 4, 140, 36, f.sh.bal.get(), TEAL, Act::Bal);
-            c.text("B", 618, y + 14, Fnt::M, 1, DIM, -1);
-            let sp = f.sh.split.load(Ordering::Relaxed);
-            self.button(c, 640, y + 4, 76, 36, if sp { "A>L B>R" } else { "A+B" }, sp, Act::Split(!sp));
-        } else {
-            if !demo && f.sh.source.load(Ordering::Relaxed) == usize::MAX {
-                c.text("NO INPUT: press DEMO PLUCK to audition", 446, y + 14, Fnt::S, 1, AMBER, -1);
-            } else {
-                c.text("Drag a pedal to reorder", 446, y + 14, Fnt::S, 1, DIM, -1);
-            }
-        }
-        let name = f.cur_scene.map_or(String::from("Scene -"), |i| format!("Scene {}", i + 1));
-        c.text(&name, 790, y + 14, Fnt::M, 1, DIM, 1);
-        c.text("Pads 1-10 are the footswitches", 18, y + 52, Fnt::S, 1, DIM, -1);
+        c.text_halo("IN", 14, Ui::BY + Ui::JACK_Y + 10, Fnt::S, 1, INK, 0x0B0C0F, 0);
+        c.text_halo("OUT", 790, Ui::BY + Ui::TILE_H + Ui::GAP_Y + Ui::JACK_Y + 10, Fnt::S, 1, INK, 0x0B0C0F, 1);
+        self.strip(c, f);
     }
+
+    /// The strip under the board: routing, mute, input, the board's name, and the eight scenes one tap away.
+    fn strip(&mut self, c: &mut Canvas, f: &Frame) {
+        let y0 = Ui::STRIP_Y;
+        c.gradient(0, y0, W as i32, 480 - y0, 0.0, 0x1B1E25, 0x0D0F12);
+        c.rect(0, y0, W as i32, 1, 0x3A4050);
+        if self.drag_from.is_some() {
+            let hot = self.drag_trash;
+            c.rrect(14, y0 + 8, 772, 58, 14.0, if hot { 0x7A1F1A } else { 0x2A1A1C });
+            c.rrect_line(14, y0 + 8, 772, 58, 14.0, 2.5, if hot { RED } else { 0x7A3A38 });
+            c.text("DROP HERE TO REMOVE THIS PEDAL", 400, y0 + 30, Fnt::L, 1, if hot { 0xFFFFFF } else { 0xD9A4A0 }, 0);
+            return;
+        }
+        let par = f.sh.parallel.load(Ordering::Relaxed);
+        let y = y0 + 3;
+        self.button(c, 14, y, 84, 34, "SERIES", !par, Act::Parallel(false));
+        self.button(c, 102, y, 104, 34, "PARALLEL", par, Act::Parallel(true));
+        let muted = f.sh.mute.load(Ordering::Relaxed);
+        self.button_c(c, 212, y, 66, 34, "MUTE", muted, Act::Mute, RED);
+        let demo = f.sh.demo.load(Ordering::Relaxed);
+        self.button(c, 284, y, 106, 34, if demo { "DEMO PLUCK" } else { "LIVE INPUT" }, false, Act::Source(!demo));
+        // the board's name: how to reach the 145 boards
+        let (bx, bw) = (398, 388);
+        Ui::plate(c, bx, y, bw, 34, 9.0);
+        c.text("BOARD", bx + 10, y + 4, Fnt::S, 1, DIM, -1);
+        let name: String = f.board.chars().take(26).collect();
+        c.text(&name, bx + 10, y + 17, Fnt::M, 1, INK, -1);
+        c.text("HOLD F2", bx + bw - 10, y + 4, Fnt::S, 1, AMBER, 1);
+        c.text(&format!("{} BOARDS", f.board_count), bx + bw - 10, y + 19, Fnt::S, 1, DIM, 1);
+        self.zone(bx, y, bw, 34, Act::Boards, ZK::Tap);
+        // the scenes
+        let y2 = y0 + 38;
+        c.text("SCENE", 14, y2 + 11, Fnt::S, 1, DIM, -1);
+        for i in 0..SCENES {
+            self.button(c, 62 + i as i32 * 46, y2, 42, 34, &format!("{}", i + 1), f.cur_scene == Some(i), Act::SceneQuick(i));
+        }
+        if par {
+            c.text("A", 444, y2 + 10, Fnt::M, 1, DIM, -1);
+            self.slider(c, 460, y2, 128, 34, f.sh.bal.get(), TEAL, Act::Bal);
+            c.text("B", 600, y2 + 10, Fnt::M, 1, DIM, -1);
+            let sp = f.sh.split.load(Ordering::Relaxed);
+            self.button(c, 622, y2, 164, 34, if sp { "LANES: A>L  B>R" } else { "LANES: A+B MIXED" }, sp, Act::Split(!sp));
+        } else if !demo && f.sh.source.load(Ordering::Relaxed) == usize::MAX {
+            c.text("NO INPUT: press DEMO PLUCK to audition", 444, y2 + 11, Fnt::S, 1, AMBER, -1);
+        } else {
+            c.text("Drag a pedal to reorder it, or onto the bin", 444, y2 + 4, Fnt::S, 1, DIM, -1);
+            c.text("Pads 1-10 are the footswitches", 444, y2 + 20, Fnt::S, 1, DIM, -1);
+        }
+    }
+
 
     // ------------------------------------------------------------------------------------------------ face
 
@@ -507,14 +648,17 @@ impl Ui {
     fn enclosure(&self, c: &mut Canvas, def: &PedalDef) -> (i32, i32, i32, i32) {
         let lk = &def.look;
         let (x, y, w, h, r) = Ui::shell(lk.case);
-        c.rrect(x + 3, y + 6, w, h, r, 0x050607);
-        c.gradient(x, y, w, h, r, mix(lk.body, 0xFFFFFF, 0.12), mix(lk.body, 0x000000, 0.14));
+        c.rrect_a(x + 4, y + 9, w, h, r, 0x000000, 0.66);
+        c.gradient(x, y, w, h, r, mix(lk.body, 0xFFFFFF, 0.14), mix(lk.body, 0x000000, 0.2));
+        texture(c, x, y, w, h, r, def.name.len() as i32, 1.0);
         c.rrect_line(x, y, w, h, r, 3.0, lk.trim);
+        c.rrect_line(x + 2, y + 2, w - 4, h - 4, (r - 2.0).max(2.0), 1.0, mix(lk.trim, 0xFFFFFF, 0.35));
         c.rrect_line(x + 7, y + 7, w - 14, h - 14, (r - 6.0).max(2.0), 1.0, mix(lk.trim, lk.body, 0.55));
+        side_jack(c, x, y + h * 30 / 100, true);
+        side_jack(c, x + w, y + h * 30 / 100, false);
         let screw = |c: &mut Canvas, sx: f32, sy: f32| {
-            c.circle(sx, sy, 6.0, 0x8A8F9C);
-            c.circle(sx - 0.5, sy - 0.5, 4.5, 0xC9CDD6);
-            c.line(sx - 3.0, sy + 2.0, sx + 3.0, sy - 2.0, 1.5, 0x5A5F6C);
+            sphere(c, sx, sy, 6.0, 0x6A6F7C, 0xD7DAE2);
+            c.line(sx - 3.2, sy + 2.0, sx + 3.2, sy - 2.0, 1.5, 0x4A4F5C);
         };
         match lk.case {
             Case::Wide | Case::Slab => {
@@ -543,7 +687,6 @@ impl Ui {
                 for k in 0..14 {
                     let off = k as f32 * 36.0 - 120.0;
                     let (x0, y0, x1, y1) = (x as f32 + 30.0 + off, (y + h) as f32 - 24.0, x as f32 + 150.0 + off, y as f32 + 60.0);
-                    // keep each stripe inside the enclosure: clip its parameter range to lo..hi in x
                     let (mut t0, mut t1) = (0.0f32, 1.0f32);
                     for (t_at, inside) in [((lo - x0) / (x1 - x0), true), ((hi - x0) / (x1 - x0), false)] {
                         if inside { t0 = t0.max(t_at) } else { t1 = t1.min(t_at) }
@@ -561,13 +704,20 @@ impl Ui {
             }
             Case::Compact => {}
         }
-        // the legend
+        // the legend, stamped into the case, with the family badge at its right
         let ty = match lk.case {
             Case::Slab => y + 14,
             Case::Round => y + 30,
             _ => y + 18,
         };
+        c.text(def.name, x + w / 2 + 1, ty + 1, Fnt::L, 1, mix(lk.body, 0x000000, 0.35), 0);
         c.text(def.name, x + w / 2, ty, Fnt::L, 1, lk.ink, 0);
+        if lk.case != Case::Round && lk.case != Case::Tall {
+            let fam = def.cat.name();
+            let fx = x + w - 24 - text_w(fam, Fnt::S, 1);
+            glyph(c, def.cat, (fx - 16) as f32, (ty + 12) as f32, 8.0, 2.0, mix(lk.ink, lk.body, 0.15));
+            c.text(fam, fx, ty + 6, Fnt::S, 1, mix(lk.ink, lk.body, 0.15), -1);
+        }
         (x, y, w, h)
     }
 
@@ -591,10 +741,19 @@ impl Ui {
         let rows = n.div_ceil(cols);
         let (gx, gy) = (ex + 18, ey + if lk.case == Case::Round { 76 } else { 58 });
         let gw = ew - 36;
-        let gh = eh - (gy - ey) - 124;
+        let tight = n > 8;
+        let gh = eh - (gy - ey) - if tight { 94 } else { 124 };
         let cw = gw / cols as i32;
-        let ch = (gh / rows as i32).min(104);
-        let kr = ((ch - 40) as f32 / 2.0).clamp(17.0, 27.0);
+        let ch = (gh / rows as i32).min(if rows == 1 { 128 } else { 104 });
+        let kr = ((ch - 52) as f32 / 2.0).clamp(15.0, if rows == 1 { 34.0 } else { 27.0 });
+        let fcx = ex + ew / 2;
+        let fy = ey + eh - 54;
+        // the family's mark, engraved big in the free space between the knobs and the footswitch
+        let (free_top, free_bot) = (gy + rows as i32 * ch + 10, fy - 86);
+        if free_bot - free_top >= 56 {
+            let s = ((free_bot - free_top) as f32 / 2.0).min(78.0);
+            glyph(c, def.cat, fcx as f32, (free_top + free_bot) as f32 / 2.0, s, 6.0, mix(lk.body, lk.trim, 0.30));
+        }
         let exp = f.exp;
         let ramp_now = ss.ramp_now.get();
         for (k, &i) in items.iter().enumerate() {
@@ -617,10 +776,13 @@ impl Ui {
                 self.knob(c, cx, cy, kr, n01, &lk, sel, toe, live);
                 self.zone(rx, cy as i32 - kr as i32 - 8, cw, ch, Act::Knob(i), ZK::Knob);
             }
-            let ly = cy as i32 + kr as i32 + 10;
+            let ly = cy as i32 + kr as i32 + 12;
             c.text(Ui::ctl_name(def, i), cx as i32, ly, Fnt::S, 1, lk.ink, 0);
             let shown = if let Some(l) = live { l } else { n01 };
-            c.text(&Ui::ctl_text(def, i, shown), cx as i32, ly + 13, Fnt::S, 1, mix(lk.ink, lk.body, 0.15), 0);
+            let vt = Ui::ctl_text(def, i, shown);
+            let pw = text_w(&vt, Fnt::S, 1) + 14;
+            c.rrect(cx as i32 - pw / 2, ly + 14, pw, 15, 5.0, mix(lk.body, 0x000000, 0.65));
+            c.text(&vt, cx as i32, ly + 15, Fnt::S, 1, mix(lk.led, 0xFFFFFF, 0.55), 0);
             if mapped {
                 let s = ss.src[i].load(Ordering::Relaxed) as usize;
                 c.rrect(rx + cw - 34, cy as i32 - kr as i32 - 6, 28, 14, 4.0, TEAL);
@@ -628,59 +790,56 @@ impl Ui {
             }
         }
         // footswitches
-        let fcx = ex + ew / 2;
-        let fy = ey + eh - 54;
         let on = !ss.bypass.load(Ordering::Relaxed);
-        c.ring(fcx as f32, (fy - 56) as f32, 8.0, 2.0, 0x0A0A0C);
-        c.circle(fcx as f32, (fy - 56) as f32, 7.0, if on { lk.led } else { mix(lk.body, 0x000000, 0.65) });
-        if on {
-            c.circle_a(fcx as f32, (fy - 56) as f32, 15.0, lk.led, 0.25);
+        if tight {
+            jewel(c, (fcx + 52) as f32, fy as f32, 7.5, lk.led, on);
+        } else {
+            jewel(c, fcx as f32, (fy - 58) as f32, 7.5, lk.led, on);
         }
-        c.circle(fcx as f32, fy as f32 + 3.0, 31.0, mix(lk.body, 0x000000, 0.6));
-        c.circle(fcx as f32, fy as f32, 30.0, 0xB4B9C4);
-        c.circle(fcx as f32, fy as f32 - 1.0, 23.0, 0xE9ECF2);
-        c.circle(fcx as f32, fy as f32 - 1.0, 8.0, 0xA2A8B4);
-        c.text(if on { "ON" } else { "BYPASS" }, fcx, fy + 36, Fnt::S, 1, lk.ink, 0);
+        chrome(c, fcx as f32, fy as f32, 30.0);
+        c.rrect(fcx - 30, fy + 33, 60, 15, 6.0, mix(lk.body, 0x000000, 0.6));
+        c.text(if on { "ON" } else { "BYPASS" }, fcx, fy + 34, Fnt::S, 1, if on { mix(lk.led, 0xFFFFFF, 0.5) } else { mix(lk.ink, lk.body, 0.3) }, 0);
         self.zone(fcx - 46, fy - 40, 92, 80, Act::Foot(self.slot), ZK::Tap);
         if let Some(aux) = def.aux {
             let ax = ex + 70;
             let a_on = ss.aux.load(Ordering::Relaxed);
-            c.circle(ax as f32, (fy - 30) as f32, 5.0, if a_on { lk.led } else { mix(lk.body, 0x000000, 0.65) });
-            c.circle(ax as f32, fy as f32 + 2.0, 23.0, mix(lk.body, 0x000000, 0.6));
-            c.circle(ax as f32, fy as f32, 22.0, 0xB4B9C4);
-            c.circle(ax as f32, fy as f32 - 1.0, 16.0, 0xE9ECF2);
+            jewel(c, ax as f32, (fy - 32) as f32, 5.0, lk.led, a_on);
+            chrome(c, ax as f32, fy as f32, 21.0);
             c.text(aux, ax, fy + 28, Fnt::S, 1, lk.ink, 0);
             self.zone(ax - 30, fy - 30, 60, 60, Act::Aux(self.slot), ZK::Tap);
         }
         // the side panel
         let (px, pw) = (562, 232);
-        c.rrect(px, 54, pw, 418, 12.0, PANEL);
+        Ui::plate(c, px, 54, pw, 418, 12.0);
         c.text(def.name, px + 12, 64, Fnt::M, 1, INK, -1);
-        c.text(def.cat.name(), px + 12, 84, Fnt::S, 1, DIM, -1);
+        glyph(c, def.cat, (px + pw - 26) as f32, 72.0, 9.0, 2.2, cat_colour(def.cat));
+        c.text(def.cat.name(), px + 12, 84, Fnt::S, 1, cat_colour(def.cat), -1);
         let mut y = 102;
         for line in wrap(def.blurb, 37).iter().take(5) {
             c.text(line, px + 12, y, Fnt::S, 1, INK, -1);
             y += 14;
         }
-        // the selected control
+        // the selected control, on a small display
         let sy = 184;
-        c.rrect(px + 8, sy, pw - 16, 82, 8.0, DARK);
+        c.rrect(px + 8, sy, pw - 16, 82, 8.0, 0x050806);
+        c.rrect_line(px + 8, sy, pw - 16, 82, 8.0, 1.5, 0x2B4636);
         let sel = self.ctl;
-        c.text(Ui::ctl_name(def, sel), px + 18, sy + 8, Fnt::M, 1, DIM, -1);
+        c.text(Ui::ctl_name(def, sel), px + 18, sy + 8, Fnt::M, 1, 0x9FB8A8, -1);
         c.text(&Ui::ctl_text(def, sel, ss.pos(sel)), px + 18, sy + 28, Fnt::L, 1, AMBER, -1);
         let src = ss.src[sel].load(Ordering::Relaxed) as usize;
         let info = if src == 0 { String::from("not mapped - open EDIT to map") } else { format!("{} {}", SRC_NAMES[src.min(5)], if ss.fall[sel].load(Ordering::Relaxed) { "falling" } else { "rising" }) };
-        c.text(&info, px + 18, sy + 60, Fnt::S, 1, if src == 0 { DIM } else { TEAL }, -1);
+        c.text(&info, px + 18, sy + 60, Fnt::S, 1, if src == 0 { 0x8FA89A } else { TEAL }, -1);
         self.button(c, px + 8, 278, 108, 40, "EDIT", false, Act::Edit);
         self.button(c, px + 124, 278, 100, 40, "SWAP", false, Act::Swap);
         self.button(c, px + 8, 324, 70, 40, "<", false, Act::Prev);
         self.button(c, px + 82, 324, 70, 40, ">", false, Act::Next);
-        self.button(c, px + 156, 324, 68, 40, "CLEAR", false, Act::Clear);
+        self.button_c(c, px + 156, 324, 68, 40, "CLEAR", false, Act::Clear, RED);
         self.button(c, px + 8, 370, pw - 16, 40, "BACK TO BOARD", false, Act::Back);
         let tip = if def.aux.is_some() { format!("Second switch: {}", def.aux.unwrap_or("")) } else { String::from("Drag a knob up or down") };
         c.text(&tip, px + 12, 424, Fnt::S, 1, DIM, -1);
-        c.text("Dpad: control, knob: value", px + 12, 440, Fnt::S, 1, DIM, -1);
+        c.text("Double-tap a knob: back to default", px + 12, 440, Fnt::S, 1, DIM, -1);
     }
+
 
     // ------------------------------------------------------------------------------------------------ edit
 
@@ -803,25 +962,31 @@ impl Ui {
     fn browse(&mut self, c: &mut Canvas, f: &Frame) {
         let _ = f;
         for (i, cat) in Cat::ALL.iter().enumerate() {
-            self.button(c, 6 + i as i32 * 98, 48, 94, 36, cat.name(), self.cat == i, Act::Cat(i));
+            self.button_c(c, 6 + i as i32 * 98, 48, 94, 36, cat.name(), self.cat == i, Act::Cat(i), cat_colour(*cat));
         }
         let list = Ui::defs_in(self.cat);
         self.pick = self.pick.min(list.len().saturating_sub(1));
         for (k, &di) in list.iter().enumerate() {
             let d = all()[di];
+            let lk = d.look;
             let (x, y) = (10 + (k % 2) as i32 * 392, 92 + (k / 2) as i32 * 80);
             let sel = k == self.pick;
-            c.rrect(x, y, 386, 74, 10.0, PANEL);
-            if sel {
-                c.rrect_line(x, y, 386, 74, 10.0, 2.5, AMBER);
+            c.rrect_a(x + 1, y + 3, 386, 74, 10.0, 0x000000, 0.5);
+            c.gradient(x, y, 386, 74, 10.0, 0x2C303B, 0x1D2028);
+            c.rrect_line(x, y, 386, 74, 10.0, if sel { 2.5 } else { 1.0 }, if sel { AMBER } else { 0x3F4657 });
+            c.rect(x + 1, y + 14, 3, 46, cat_colour(d.cat));
+            // the pedal in miniature
+            c.gradient(x + 8, y + 8, 56, 58, 8.0, mix(lk.body, 0xFFFFFF, 0.12), mix(lk.body, 0x000000, 0.18));
+            texture(c, x + 8, y + 8, 56, 58, 8.0, di as i32, 0.9);
+            c.rrect_line(x + 8, y + 8, 56, 58, 8.0, 2.0, lk.trim);
+            glyph(c, d.cat, (x + 36) as f32, (y + 25) as f32, 9.0, 1.8, mix(lk.ink, lk.body, 0.1));
+            for (j, (_, _)) in d.face().filter(|(_, ct)| !ct.is_switch()).take(4).enumerate() {
+                let (kx, ky) = ((x + 17 + j as i32 * 13) as f32, (y + 50) as f32);
+                c.circle(kx, ky, 4.6, mix(lk.knob, 0x000000, 0.3));
+                c.circle(kx, ky - 0.4, 3.8, lk.knob);
+                c.circle(kx, ky - 1.2, 1.2, lk.mark);
             }
-            c.rrect(x + 8, y + 8, 56, 58, 8.0, d.look.body);
-            c.rrect_line(x + 8, y + 8, 56, 58, 8.0, 2.0, d.look.trim);
-            for (j, (_, ct)) in d.face().filter(|(_, ct)| !ct.is_switch()).take(4).enumerate() {
-                let _ = ct;
-                c.circle((x + 20 + (j % 2) as i32 * 24) as f32, (y + 24 + (j / 2) as i32 * 24) as f32, 7.0, d.look.knob);
-                c.circle((x + 20 + (j % 2) as i32 * 24) as f32, (y + 24 + (j / 2) as i32 * 24) as f32, 2.0, d.look.mark);
-            }
+            jewel(c, (x + 56) as f32, (y + 16) as f32, 2.2, lk.led, true);
             c.text(d.name, x + 74, y + 8, Fnt::M, 1, INK, -1);
             let meta = format!("{} controls{}", d.ctls.len() + 1, if d.aux.is_some() { ", 2 switches" } else { "" });
             c.text(&meta, x + 378, y + 10, Fnt::S, 1, DIM, 1);
@@ -834,33 +999,40 @@ impl Ui {
         self.button(c, 640, 432, 150, 40, "CANCEL", false, Act::Back);
     }
 
+
     // ------------------------------------------------------------------------------------------------ scenes
 
     fn scenes(&mut self, c: &mut Canvas, f: &Frame) {
         self.button(c, 14, 54, 120, 40, "RECALL", !self.scene_save, Act::SceneMode(false));
-        self.button(c, 140, 54, 120, 40, "SAVE", self.scene_save, Act::SceneMode(true));
+        self.button_c(c, 140, 54, 120, 40, "SAVE", self.scene_save, Act::SceneMode(true), TEAL);
         c.text(if self.scene_save { "Tap a scene to store the board in it." } else { "Tap a scene to load it." }, 276, 66, Fnt::M, 1, DIM, -1);
         for (i, sc) in f.scenes.iter().enumerate().take(SCENES) {
             let (x, y) = (14 + (i % 4) as i32 * 194, 108 + (i / 4) as i32 * 172);
             let cur = f.cur_scene == Some(i);
-            c.rrect(x, y, 186, 164, 12.0, PANEL);
-            c.rrect_line(x, y, 186, 164, 12.0, if cur { 3.0 } else { 1.5 }, if cur { AMBER } else if self.scene_save { TEAL } else { EDGE });
+            c.rrect_a(x + 1, y + 4, 186, 164, 12.0, 0x000000, 0.5);
+            c.gradient(x, y, 186, 164, 12.0, 0x2C303B, 0x1B1E26);
+            c.rrect_line(x, y, 186, 164, 12.0, if cur { 3.0 } else { 1.5 }, if cur { AMBER } else if self.scene_save { TEAL } else { 0x3F4657 });
             c.text(&format!("{}", i + 1), x + 12, y + 10, Fnt::L, 1, AMBER, -1);
             c.text(&sc.name, x + 44, y + 14, Fnt::M, 1, INK, -1);
             let n = sc.slots.iter().flatten().count();
             c.text(&format!("{n} pedals{}", if sc.parallel { ", parallel" } else { "" }), x + 12, y + 44, Fnt::S, 1, DIM, -1);
-            // the chain, as a strip of small pedal bodies
+            // the chain, as two rails of small pedals with the cable running through
+            for row in 0..2 {
+                let ry = y + 70 + row * 40 + 17;
+                c.line((x + 6) as f32, ry as f32, (x + 180) as f32, ry as f32, 3.0, 0x343843);
+            }
             for p in 0..SLOTS {
                 let s = sc.order[p].min(SLOTS - 1);
                 let (cx, cy) = (x + 12 + (p % 5) as i32 * 34, y + 70 + (p / 5) as i32 * 40);
                 match sc.slots.get(s).and_then(|v| v.as_ref()).and_then(|v| by_id(&v.id).map(|k| (k, v.bypass))) {
                     Some((k, byp)) => {
                         let lk = all()[k].look;
-                        c.rrect(cx, cy, 30, 34, 5.0, if byp { mix(lk.body, PANEL, 0.7) } else { lk.body });
-                        c.rrect_line(cx, cy, 30, 34, 5.0, 1.5, lk.trim);
-                        c.circle((cx + 15) as f32, (cy + 10) as f32, 4.0, if byp { PANEL_HI } else { lk.led });
+                        c.rrect(cx, cy, 30, 34, 5.0, if byp { dull(lk.body, 0.7) } else { lk.body });
+                        c.rrect_line(cx, cy, 30, 34, 5.0, 1.5, if byp { dull(lk.trim, 0.7) } else { lk.trim });
+                        jewel(c, (cx + 15) as f32, (cy + 10) as f32, 2.6, lk.led, !byp);
+                        c.circle((cx + 15) as f32, (cy + 25) as f32, 4.0, if byp { 0x7C818C } else { 0xD9DCE4 });
                     }
-                    None => c.rrect_line(cx, cy, 30, 34, 5.0, 1.0, EDGE),
+                    None => c.rrect_line(cx, cy, 30, 34, 5.0, 1.0, 0x4A5062),
                 }
             }
             if cur {
@@ -869,6 +1041,7 @@ impl Ui {
             self.zone(x, y, 186, 164, Act::Scene(i), ZK::Tap);
         }
     }
+
 
     // ------------------------------------------------------------------------------------------------ setup
 
@@ -934,41 +1107,49 @@ impl Ui {
     // ------------------------------------------------------------------------------------------------ tuner
 
     fn tuner(&mut self, c: &mut Canvas, f: &Frame) {
-        c.text("TUNER", 24, 60, Fnt::M, 1, DIM, -1);
         let muted = f.sh.mute.load(Ordering::Relaxed);
-        self.button(c, 640, 54, 150, 40, "MUTE OUTPUT", muted, Act::Mute);
-        let cx = 400;
+        self.button_c(c, 640, 428, 150, 40, "MUTE OUTPUT", muted, Act::Mute, RED);
+        c.text("TUNER", 24, 56, Fnt::M, 1, DIM, -1);
+        // the gauge: an arc of 100 cents with the in-tune band lit in the middle
+        let (gx, gy, gr) = (400.0f32, 470.0f32, 318.0f32);
+        let span = 0.95f32;
+        c.arc(gx, gy, gr, 12.0, -span, span, 0x20242D);
+        c.arc(gx, gy, gr, 12.0, -span * 0.4, span * 0.4, 0x4A3C16);
+        c.arc(gx, gy, gr, 12.0, -span * 0.1, span * 0.1, 0x1F5A36);
+        for t in -5i32..=5 {
+            let a = span * t as f32 / 5.0;
+            let (r0, r1) = (gr + 10.0, gr + if t == 0 { 30.0 } else if t.abs() == 5 { 24.0 } else { 18.0 });
+            c.line(gx + a.sin() * r0, gy - a.cos() * r0, gx + a.sin() * r1, gy - a.cos() * r1, if t == 0 { 4.0 } else { 2.5 }, if t == 0 { GREEN } else { 0x5A6176 });
+        }
+        for (t, s) in [(-5i32, "-50"), (0, "0"), (5, "+50")] {
+            let a = span * t as f32 / 5.0;
+            c.text(s, (gx + a.sin() * (gr + 44.0)) as i32, (gy - a.cos() * (gr + 44.0)) as i32 - 6, Fnt::S, 1, DIM, 0);
+        }
         match f.pitch {
             Some(p) => {
                 let near = p.cents.abs() < 5.0;
                 let col = if near { GREEN } else if p.cents.abs() < 20.0 { AMBER } else { RED };
-                let name = NOTE_NAMES[p.note];
-                c.text(name, cx, 104, Fnt::XL, 5, col, 0);
-                c.text(&format!("{:.1} Hz   {:+.0} cents", p.hz, p.cents), cx, 270, Fnt::L, 1, INK, 0);
-                // the strip
-                let (sx, sw, sy) = (60, 680, 330);
-                c.rrect(sx, sy, sw, 44, 10.0, PANEL);
-                for t in -5..=5 {
-                    let x = sx + sw / 2 + t * (sw - 40) / 10;
-                    c.rect(x, sy + if t == 0 { 4 } else { 12 }, if t == 0 { 3 } else { 1 }, if t == 0 { 36 } else { 20 }, if t == 0 { GREEN } else { EDGE });
-                }
-                let nx = sx + sw / 2 + ((f.cents.clamp(-50.0, 50.0) / 50.0) * (sw as f32 / 2.0 - 20.0)) as i32;
-                c.rrect(nx - 5, sy + 2, 10, 40, 4.0, col);
-                c.text("FLAT", sx + 12, sy + 60, Fnt::M, 1, DIM, -1);
-                c.text("SHARP", sx + sw - 12, sy + 60, Fnt::M, 1, DIM, 1);
-                c.text(if near { "IN TUNE" } else if p.cents < 0.0 { "TUNE UP" } else { "TUNE DOWN" }, cx, 404, Fnt::L, 1, col, 0);
+                c.text(NOTE_NAMES[p.note], 24, 78, Fnt::XL, 3, col, -1);
+                c.text(&format!("{:.1} Hz", p.hz), 776, 62, Fnt::L, 1, INK, 1);
+                c.text(&format!("{:+.0} cents", p.cents), 776, 92, Fnt::M, 1, DIM, 1);
+                c.text(if near { "IN TUNE" } else if p.cents < 0.0 { "TUNE UP" } else { "TUNE DOWN" }, 776, 118, Fnt::L, 1, col, 1);
+                let a = span * (f.cents.clamp(-50.0, 50.0) / 50.0);
+                glow(c, gx + a.sin() * (gr - 10.0), gy - a.cos() * (gr - 10.0), 34.0, col, 0.45);
+                c.line(gx, gy, gx + a.sin() * (gr - 6.0), gy - a.cos() * (gr - 6.0), 5.0, col);
             }
             None => {
-                c.text("-", cx, 104, Fnt::XL, 5, EDGE, 0);
-                c.text("Play a single string", cx, 270, Fnt::L, 1, DIM, 0);
-                c.text("Reads the board input, so a hot drive pedal does not matter.", cx, 310, Fnt::M, 1, DIM, 0);
+                c.text("-", 24, 78, Fnt::XL, 3, 0x3A4050, -1);
+                c.text("Play a single string", 400, 214, Fnt::L, 1, DIM, 0);
+                c.text("Reads the board input, so a hot drive pedal does not matter.", 400, 250, Fnt::M, 1, DIM, 0);
+                c.line(gx, gy, gx, gy - (gr - 6.0), 5.0, 0x3A4050);
             }
         }
-        c.text(&format!("A4 = {:.0} Hz", f.a4), 24, 444, Fnt::S, 1, DIM, -1);
+        sphere(c, gx, gy, 16.0, 0x6C717D, 0xE9ECF2);
+        c.text(&format!("A4 = {:.0} Hz", f.a4), 24, 452, Fnt::S, 1, DIM, -1);
     }
+
 }
 
-/// Greedy word wrap to at most `n` characters a line.
 pub fn wrap(s: &str, n: usize) -> Vec<String> {
     let mut out = Vec::new();
     let mut line = String::new();

@@ -16,6 +16,7 @@ macro_rules! mk {
         }
     };
 }
+pub mod art;
 pub mod canvas;
 pub mod defs;
 pub mod delay;
@@ -41,7 +42,7 @@ mod presets;
 #[cfg(test)]
 mod preset_tests;
 
-use crate::app::{App, Input, RowShape, ScreenExtra, SlintExtra};
+use crate::app::{PresetSource, App, Input, RowShape, ScreenExtra, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::{AudioBus, NO_SOURCE};
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
@@ -80,6 +81,9 @@ pub struct PedalboardApp {
     t0: Instant,
     tap_flash: u32,
     toast: (String, u32),
+    board_name: String,
+    board_count: usize,
+    board_tick: u32,
     pitch: Option<Pitch>,
     pitch_hold: u32,
     cents: f32,
@@ -116,7 +120,7 @@ impl PedalboardApp {
         first.apply(&sh);
         let mut app = PedalboardApp {
             sh, ui: Ui::new(), canvas: Canvas::new(PW, PH), scenes, pre, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0,
-            toast: (String::new(), 0), pitch: None, pitch_hold: 0, cents: 0.0, a4: 440.0, tuner_tick: 0, scene_cv, last_scene_cv: -1, exp_now: [0.0; NEXP],
+            toast: (String::new(), 0), board_name: String::new(), board_count: 0, board_tick: 0, pitch: None, pitch_hold: 0, cents: 0.0, a4: 440.0, tuner_tick: 0, scene_cv, last_scene_cv: -1, exp_now: [0.0; NEXP],
             touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false,
         };
         app.ui.slot = app.sh.order[0].load(Ordering::Relaxed);
@@ -358,6 +362,8 @@ impl PedalboardApp {
                 }
             }
             Act::SceneMode(save) => self.ui.scene_save = save,
+            Act::SceneQuick(i) => self.recall(i),
+            Act::Boards => self.say("Hold F2 for the board browser"),
             Act::Tap => self.tap_tempo(),
             Act::Parallel(p) => {
                 self.sh.parallel.store(p, Ordering::Relaxed);
@@ -415,6 +421,15 @@ impl PedalboardApp {
                 (ZK::Knob, Act::Knob(i)) => {
                     self.ui.ctl = i;
                     t.v0 = self.sh.slots[self.ui.slot].pos(i);
+                    if self.ui.taps.tap(i as u64 + 1, x, y, Instant::now()) {
+                        let slot = self.ui.slot;
+                        if let Some(d) = self.def(slot).filter(|_| i != RAMP && i < all()[self.kind(slot).min(all().len() - 1)].ctls.len()) {
+                            let dv = d.ctls[i].def;
+                            self.set_norm(slot, i, dv);
+                            t.v0 = dv;
+                            t.moved = true;
+                        }
+                    }
                 }
                 (ZK::Slide, a) => {
                     if let Act::Slide(i) | Act::Toe(i) = a {
@@ -449,7 +464,8 @@ impl PedalboardApp {
                 if self.kind(slot) != EMPTY {
                     self.ui.drag_from = Some(p);
                     self.ui.drag_xy = (x, y);
-                    self.ui.drag_to = Ui::tile_at(x, y);
+                    self.ui.drag_trash = y >= Ui::STRIP_Y as f32;
+                    self.ui.drag_to = if self.ui.drag_trash { None } else { Ui::tile_at(x, y) };
                 }
             }
             _ => {
@@ -462,7 +478,12 @@ impl PedalboardApp {
         let Some(t) = self.touch.take() else { return };
         if let Some(z) = t.z {
             if let (ZK::Tile, Act::Tile(p)) = (z.k, z.act) {
-                if let (Some(from), Some(to)) = (self.ui.drag_from, self.ui.drag_to) {
+                if let (Some(from), true) = (self.ui.drag_from, self.ui.drag_trash) {
+                    let slot = self.slot_at(from);
+                    self.sh.load(slot, EMPTY, false);
+                    self.dirty = true;
+                    self.say("Pedal removed");
+                } else if let (Some(from), Some(to)) = (self.ui.drag_from, self.ui.drag_to) {
                     self.reorder(from, to);
                 } else if !t.moved {
                     let slot = self.slot_at(p);
@@ -472,6 +493,7 @@ impl PedalboardApp {
         }
         self.ui.drag_from = None;
         self.ui.drag_to = None;
+        self.ui.drag_trash = false;
     }
 
     // ---------------------------------------------------------------------------------------------- hardware
@@ -720,6 +742,9 @@ impl PedalboardApp {
     }
 
     fn paint(&mut self) {
+        if self.board_count == 0 {
+            self.refresh_board();
+        }
         let f = Frame {
             sh: &self.sh,
             scenes: &self.scenes,
@@ -730,11 +755,25 @@ impl PedalboardApp {
             tap_flash: self.tap_flash > 0,
             exp: self.exp_now,
             a4: self.a4,
+            board: &self.board_name,
+            board_count: self.board_count,
         };
         self.ui.draw(&mut self.canvas, &f);
     }
 
+    fn refresh_board(&mut self) {
+        let e = self.pre.entries();
+        self.board_count = e.len();
+        self.board_name = match self.pre.current().and_then(|i| e.get(i)) {
+            Some(x) => x.name.clone(),
+            None => String::from("Your own board"),
+        };
+    }
+
     pub fn picture(&mut self) -> &Canvas {
+        if self.board_count == 0 {
+            self.refresh_board();
+        }
         self.paint();
         &self.canvas
     }
@@ -822,6 +861,10 @@ impl App for PedalboardApp {
     }
     fn tick(&mut self, input: &Input) {
         self.sh.reap();
+        self.board_tick += 1;
+        if self.board_tick % 8 == 1 {
+            self.refresh_board();
+        }
         let rate = self.sh.rate.get();
         if (rate - self.built_rate).abs() > 1.0 {
             self.built_rate = rate;

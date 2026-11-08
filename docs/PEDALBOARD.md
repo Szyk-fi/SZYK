@@ -187,3 +187,6 @@ and a 4x-free path (captures include their own aliasing behaviour).
   transparency and a click-free crossfade in both channels, scenes with and without the new fields, the bus sources, and the
   cost of a full stereo board.
 * `PEDAL_SHOTS=dir cargo test --release --bin portamax-sim render_pictures` writes a picture of every face and view.
+
+## The screen, 2026-11-08 redo
+The board is drawn as a real pedalboard: ten pedals on two rails, patch cables from IN to OUT that glow with the signal, bypassed pedals greyed with a dark LED. The strip under the board has series / parallel, mute, demo / live input, the current board name (hold F2 for the 145 boards) and eight scene chips. Drag a pedal onto the bin that appears at the bottom to remove it, onto another tile to reorder. In a pedal's face, drag a knob up or down (120 px is the full range) and double-tap it to restore the default. Every pedal, face, browser, scenes and tuner picture is rendered by `render_pedalboard_pictures` (see AGENTS.md).

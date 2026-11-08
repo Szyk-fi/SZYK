@@ -2,6 +2,7 @@
 
 use super::*;
 use std::sync::atomic::AtomicUsize;
+use crate::app::PresetSource;
 
 static N: AtomicUsize = AtomicUsize::new(0);
 
@@ -477,4 +478,144 @@ fn the_board_is_silent_until_it_has_an_input_and_the_mix_blends_to_dry() {
     app.sh.mix_cv.set(1.0);
     let wet = render(&mut p, 30);
     assert!(peak(&dry) > 0.01 && peak(&wet) > 0.01 && wet.iter().all(|v| v.is_finite()));
+}
+
+// ------------------------------------------------------------------------------------------------ pictures
+
+fn save_png(c: &Canvas, dir: &std::path::Path, name: &str) {
+    let _ = std::fs::create_dir_all(dir);
+    let img = image::RgbaImage::from_raw(c.w as u32, c.h as u32, c.px.clone()).expect("canvas size");
+    img.save(dir.join(format!("{name}-800x480.png"))).expect("png");
+    let big = image::imageops::resize(&img, c.w as u32 * 2, c.h as u32 * 2, image::imageops::FilterType::Triangle);
+    big.save(dir.join(format!("{name}-1600x960.png"))).expect("png");
+}
+
+/// `PEDAL_SHOTS=/some/dir cargo test render_pedalboard_pictures -- --ignored`: every view of the app, with the demo
+/// pluck playing so the meters, levels and LEDs are alive. Pictures `<prefix>-<view>-800x480.png` and `-1600x960.png`.
+#[test]
+#[ignore]
+fn render_pedalboard_pictures() {
+    let dir = std::path::PathBuf::from(std::env::var("PEDAL_SHOTS").unwrap_or_else(|_| "/tmp/pedal-shots".into()));
+    let prefix = std::env::var("PEDAL_PREFIX").unwrap_or_else(|_| "fix21-pedalboard".into());
+    let (mut app, mut p) = rig();
+    let names: Vec<String> = app.pre.entries().iter().map(|e| e.name.clone()).collect();
+    let mut shot = |app: &mut PedalboardApp, name: &str| {
+        let pic = app.picture(); let c = Canvas { px: pic.px.clone(), w: pic.w, h: pic.h };
+        save_png(&c, &dir, &format!("{prefix}-{name}"));
+    };
+    // a lively board: the first preset with at least five pedals
+    let pick = |app: &mut PedalboardApp, want: &str| -> bool {
+        match names.iter().position(|n| n.contains(want)) {
+            Some(i) => { app.pre.load(i); true }
+            None => false,
+        }
+    };
+    for (tag, want) in [("a", "Bell Spring"), ("b", "Glass Leveler"), ("c", "Studio Sparkle")] {
+        let _ = pick(&mut app, want);
+        app.sh.demo.store(true, Ordering::Relaxed);
+        app.sh.restart_demo.store(true, Ordering::Relaxed);
+        let _ = render(&mut p, 30);
+        app.ui.view = View::Board;
+        app.ui.cursor = 0;
+        shot(&mut app, &format!("board-{tag}"));
+    }
+    // a full board: nine pedals from across the families, two of them bypassed
+    for k in 0..SLOTS { app.sh.load(k, EMPTY, false); }
+    let mut put = 0;
+    for cat in 0..8usize {
+        for (k, d) in all().iter().enumerate().filter(|(_, d)| d.cat as usize == cat).take(if cat < 1 { 2 } else { 1 }) {
+            if put < SLOTS { app.sh.load(put, k, true); put += 1; let _ = d; }
+        }
+    }
+    for k in 0..SLOTS { app.sh.slots[k].bypass.store(false, Ordering::Relaxed); }
+    app.sh.slots[2].bypass.store(true, Ordering::Relaxed);
+    app.sh.slots[5].bypass.store(true, Ordering::Relaxed);
+    app.sh.demo.store(true, Ordering::Relaxed);
+    app.sh.restart_demo.store(true, Ordering::Relaxed);
+    let _ = render(&mut p, 40);
+    app.ui.view = View::Board;
+    app.ui.cursor = 1;
+    shot(&mut app, "board-full");
+    // one face per category
+    let mut seen = std::collections::HashSet::new();
+    for (k, d) in all().iter().enumerate() {
+        if !seen.insert(d.cat as usize) { continue; }
+        app.sh.load(0, k, true);
+        let _ = render(&mut p, 8);
+        app.ui.slot = 0;
+        app.ui.view = View::Face;
+        shot(&mut app, &format!("face-{}", d.id));
+    }
+    let k = by_id("plate").or_else(|| by_id("spring")).unwrap_or(0);
+    app.sh.load(0, k, true);
+    app.ui.slot = 0;
+    for (v, n) in [(View::Edit, "edit"), (View::Browse, "browse"), (View::Scenes, "scenes"), (View::Setup, "setup"), (View::Tuner, "tuner")] {
+        app.ui.view = v;
+        shot(&mut app, n);
+    }
+}
+
+#[test]
+fn pedalboard_ui_tapping_an_empty_tile_opens_the_browser_and_picking_adds_a_pedal() {
+    let (mut app, _p) = rig();
+    app.ui.view = View::Board;
+    let z = zone_for(&mut app, |a| *a == Act::Tile(7));
+    click(&mut app, &z);
+    assert_eq!(app.ui.view, View::Browse);
+    let z = zone_for(&mut app, |a| *a == Act::Pick(0));
+    click(&mut app, &z);
+    assert!(app.sh.slots.iter().any(|s| s.kind.load(Ordering::Relaxed) != EMPTY));
+}
+
+#[test]
+fn pedalboard_ui_dragging_a_pedal_onto_the_bin_removes_it() {
+    let (mut app, _p) = rig();
+    app.recall(1);
+    app.ui.view = View::Board;
+    let z0 = zone_for(&mut app, |a| *a == Act::Tile(0));
+    let slot = app.slot_at(0);
+    assert_ne!(app.kind(slot), EMPTY);
+    let (x, y) = centre(&z0);
+    app.slint_pointer_pick(x, y - 30.0);
+    app.slint_pointer_pick(x + 30.0, y - 30.0);
+    app.slint_pointer_pick(400.0, 440.0);
+    app.paint();
+    app.slint_pointer_pick(-1.0, -1.0);
+    assert_eq!(app.kind(slot), EMPTY);
+}
+
+#[test]
+fn pedalboard_ui_scene_chips_on_the_board_recall_a_scene() {
+    let (mut app, _p) = rig();
+    app.ui.view = View::Board;
+    let z = zone_for(&mut app, |a| *a == Act::SceneQuick(1));
+    click(&mut app, &z);
+    assert_eq!(app.cur_scene, Some(1));
+}
+
+#[test]
+fn pedalboard_ui_double_tapping_a_knob_restores_its_default() {
+    let (mut app, _p) = rig();
+    app.sh.load(0, by_id("amber_drive").unwrap(), true);
+    app.ui.slot = 0;
+    app.ui.view = View::Face;
+    let z = zone_for(&mut app, |a| *a == Act::Knob(0));
+    let def = all()[by_id("amber_drive").unwrap()].ctls[0].def;
+    let (x, y) = centre(&z);
+    app.slint_pointer_pick(x, y);
+    app.slint_pointer_pick(x, y - 50.0);
+    app.slint_pointer_pick(-1.0, -1.0);
+    assert!((app.sh.slots[0].pos(0) - def).abs() > 0.05);
+    click(&mut app, &z);
+    click(&mut app, &z);
+    assert!((app.sh.slots[0].pos(0) - def).abs() < 0.01);
+}
+
+#[test]
+fn pedalboard_ui_the_board_shows_its_preset_browser_hint() {
+    let (mut app, _p) = rig();
+    app.ui.view = View::Board;
+    app.paint();
+    assert!(app.board_count > 0, "the board chip should know how many boards exist");
+    assert!(app.ui.zones.iter().any(|z| z.act == Act::Boards));
 }
