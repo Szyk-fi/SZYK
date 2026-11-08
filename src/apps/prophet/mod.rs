@@ -1,11 +1,15 @@
 //! Rev2-compatible software instrument. Native two-layer SysEx patches are
 //! retained losslessly; the audio model is original, not hardware firmware.
+mod bank;
 mod dsp;
 mod midi;
 mod panel;
 mod patch;
 mod presets;
+mod sheet;
 mod spec;
+#[cfg(test)]
+mod preset_tests;
 #[cfg(test)]
 mod tests;
 mod tuning;
@@ -167,6 +171,8 @@ pub struct ProphetApp {
     midi_bend: f32,
     midi_wheel: f32,
     midi_pressure: f32,
+    /// The sheet's preset on the panel: its entry index and the program it loaded.
+    preset_loaded: Option<(usize, Patch)>,
 }
 impl ProphetApp {
     pub fn new(mods: Arc<ModBus>, bus: Arc<AudioBus>, mixer: Arc<MixerBus>) -> Self {
@@ -242,6 +248,7 @@ impl ProphetApp {
             midi_bend: 0.,
             midi_wheel: 0.,
             midi_pressure: 0.,
+            preset_loaded: None,
         };
         a.scan();
         a.load(0);
@@ -1108,6 +1115,9 @@ impl App for ProphetApp {
             }
             _ => panel::pointer(self, x, y),
         }
+    }
+    fn presets(&mut self) -> Option<&mut dyn crate::app::PresetSource> {
+        Some(self)
     }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         let mode = if self.state.follow_clock { crate::clock::TransportMode::Follow } else { crate::clock::TransportMode::Own };

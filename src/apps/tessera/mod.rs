@@ -29,6 +29,7 @@ pub mod osc_wt;
 pub mod params;
 pub mod patch;
 pub mod presets;
+mod sheet;
 pub mod samples;
 pub mod tables;
 #[cfg(test)]
@@ -1177,6 +1178,9 @@ impl App for TesseraApp {
     }
     /// Every stored value that differs from its default, keyed by name (the window controls are not
     /// a stable list, so the kit's label-based save would lose most of the patch).
+    fn presets(&mut self) -> Option<&mut dyn crate::app::PresetSource> {
+        Some(self)
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         let lay = layout();
         let mut v: Vec<crate::app::Param> = (0..lay.len())

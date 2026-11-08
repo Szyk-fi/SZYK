@@ -49,6 +49,7 @@ pub mod engine;
 pub mod fx;
 pub mod params;
 pub mod presets;
+mod sheet;
 pub mod store;
 pub mod tables;
 pub mod voice;
@@ -775,6 +776,9 @@ impl App for HydraApp {
     }
     fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
         crate::app::play_kit::setting_shapes_of(self)
+    }
+    fn presets(&mut self) -> Option<&mut dyn crate::app::PresetSource> {
+        Some(self)
     }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         crate::app::play_kit::params_of(self)
