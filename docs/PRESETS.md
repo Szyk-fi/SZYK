@@ -83,3 +83,20 @@ closes it, and renders 800x480 and 1600x900 pictures (`PORTAMAX_PRESET_DIR`, fil
 ## Not verified by ear
 
 Levels, categories and distinctness are measurements. Nobody has listened to the Prophet bank yet.
+
+## Wave 1, group C (branch `preset-w1c`)
+
+| App | Presets | Path | Generator / source | Test |
+|---|---|---|---|---|
+| Trellis | 121 in 14 categories | generic (`assets/presets/trellis.json`) | `tools/gen_trellis.py` | `apps/trellis/preset_tests.rs`: key 60 held 2 s then released, peak band, per-category rules (pad and strings attack >= 40 ms, plucks and bells decay, organ and texture activity, arp and rhythm onsets, bass-band low energy), labels exist |
+| Analog Drums | 116 whole-kit presets in 14 categories | generic (`assets/presets/analog_drums.json`) | `tools/gen_analog_drums.py` | `apps/analog_drums/preset_tests.rs`: a one-bar beat on all 16 voices, peak and RMS band (Utility exempt from the RMS floor), labels valid per kit |
+| Pedalboard | 145 chains in 12 categories | native (`apps/pedalboard/presets.rs`, `PedPresets`) | `tools/gen_pedalboard.py`, checked against `tools/pedal_catalogue.txt` | `apps/pedalboard/preset_tests.rs`: the board's demo plucks for 6 s, then 6 s of silence; peak 0.04..0.95, rms >= 0.02, peak/rms <= 20, ring-out, differs from dry, Space / Delay / Ambient leave a tail, parameter and audio distance |
+| Loom | none | - | - | a Loom preset is a whole project or a pattern, not a sound; see below |
+
+Trellis: labels are the `CTLS` names; the Play Mode and Play Amount pair is set together (strum spread, arp order, pattern, harp rate). Player-owned controls (volume, key, tempo) are not in any preset.
+Analog Drums: a preset is a kit choice plus voice dials (TUNE, DECAY, TONE, snap, LEVEL), globals, pan and mutes; loading resets every dial to the kit default first, so presets do not inherit the last one's changes.
+Pedalboard: a preset is a whole board (up to 10 pedals in signal order, each with its controls, bypass state and the board's output level, width and mono switch). `PedPresets` loads one with `Scene::apply`, the same call as the eight scene slots, so the audio thread is untouched. User presets are saved to `<saves>/<save key>/presets_user.json` (per copy of the app, through `save_key`); `init` clears the board, `randomize` builds a 2..4 pedal board from different families, `mutate` nudges the knobs of the current board. Favourites are the shell's.
+The effect banks are measured on one input (the plucked guitar), so the audio-distance test cannot hear differences in tail or modulation; two near-duplicates (Delay Into Reverb vs Reverb Into Delay, Fifths Delay vs Harmonised Echo, Harmony Sixths vs Thirds) were dropped rather than relaxed.
+Preset sheet pictures for the three: `PORTAMAX_VERIFY=preset_sheet PORTAMAX_PRESET_APPS=trellis,analog_drums,pedalboard PORTAMAX_PRESET_PREFIX=fix18c cargo run --release --example slint_home_live -- --render-display DIR` (without the two variables it renders the original six, `fix16-`).
+
+Loom was not done. Its saved unit is a whole 16-track project (`persist.rs`) and its audio is the instruments it plays over cables; a "preset" that replaces the project would wipe the player's work, and a pattern-level preset needs the sheet to say which track and pattern it loads into and to go through Loom's undo (`ctl.rs`). That is a design decision (pattern library into the selected pattern, with undo, per kit/track kind) before it is authoring work; the harness has no sequencer feature yet (event density per bar is in the plan but not in `features.rs`).

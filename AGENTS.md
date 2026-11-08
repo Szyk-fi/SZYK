@@ -2624,3 +2624,8 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Code: `src/apps/tessera/nav.rs` (zones, 10 tests), `describe.rs` (2 tests), panel `examples/slint_common/flavour_glass_tessera.slint` (kind 54, native 768x392 canvas; Slint's software renderer ignores `transform-scale`, so it is not scaled), shell wiring in `slint_home_live.rs` (kind 54 must be excluded in the two rail conditionals next to kind 53). Control indices, saves and R1 menu unchanged (MENU button opens it).
 - Verify: `PORTAMAX_VERIFY=tessera_menu` (every tab and chip at 800x480 and 1600x900, pager wrap, dial drag, sheet taps); pictures `progress-shots/fix17-tessera-menu-*.png`. The hardware framebuffer menu is still the old list. Not tried on hardware or by ear.
 
+
+## Presets, Wave 1 group C (branch `preset-w1c`, 2026-11-08)
+- Trellis 121, Analog Drums 116 (whole kits), Pedalboard 145 (whole boards, native `PedPresets`). Loom not done (project/pattern semantics need a decision; see docs/PRESETS.md). Nothing was heard by ear: levels, ring-out, category rules and distinctness are measurements.
+- Generators: `tools/gen_trellis.py`, `tools/gen_analog_drums.py`, `tools/gen_pedalboard.py` (pedal names and controls checked against `tools/pedal_catalogue.txt`, a dump of the app's pedal table via `CAT_DUMP=f cargo test pedal_catalogue -- --ignored`). Tests: `apps/{trellis,analog_drums,pedalboard}/preset_tests.rs`.
+- Shared files touched additively: `src/presets/factory_data.rs` (two lines, trellis and analog_drums), `examples/slint_common/preset_sheet_check.rs` (`PORTAMAX_PRESET_APPS`, `PORTAMAX_PRESET_PREFIX`). Pictures `progress-shots/fix18c-presets-*.png`.
