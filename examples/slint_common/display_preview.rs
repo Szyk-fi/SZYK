@@ -86,7 +86,7 @@ pub fn render(directory: &str) {
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
                 "detail_scroll" => verify_detail_scroll(&ui, &window, directory), "page_stills" => verify_page_stills(&ui, &window, directory),
                 "menu_walk" => verify_menu_walk(&ui, &window, directory), "app_pointer" => verify_app_pointer_walk(&ui, &window, directory),
-                "double_tap" => verify_double_tap(&ui, &window, directory), "knob_range" => knob_range::verify(&ui, &window, directory), "trigger_button" => verify_trigger_button(&ui, &window, directory), "layout_stability" => layout_stability::verify(&ui, &window, directory), "preset_sheet" => preset_sheet_check::verify(&ui, &window, directory), "tessera_menu" => tessera_menu_check::verify(&ui, &window, directory),
+                "double_tap" => verify_double_tap(&ui, &window, directory), "knob_range" => knob_range::verify(&ui, &window, directory), "trigger_button" => verify_trigger_button(&ui, &window, directory), "layout_stability" => layout_stability::verify(&ui, &window, directory), "preset_sheet" => preset_sheet_check::verify(&ui, &window, directory), "tessera_menu" => tessera_menu_check::verify(&ui, &window, directory), "home_tiles" => render_home_tiles(&ui, &window, directory),
                 other => panic!("PORTAMAX_VERIFY: unknown check {other:?}"),
             }
         }
@@ -3955,4 +3955,16 @@ fn verify_app_pointer_walk(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, 
     own_screen.sort(); own_screen.dedup(); list_changed.sort(); list_changed.dedup();
     println!("App pointer walk: the page strip does not move the selection (own-screen apps, walked on rows only): {own_screen:?}; a tap changed the list (folders and sub-lists): {list_changed:?}");
     println!("App pointer walk passed: {apps_walked} apps, {taps} taps and drags on the list, page strip and F bar; every target >= {MIN_TARGET} px");
+}
+
+/// `PORTAMAX_VERIFY=home_tiles`: the Rove Home, once per focused tile, 800x480 (`home-tile-<n>.png`).
+fn render_home_tiles(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    window.set_size(PhysicalSize::new(800,480));
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(true); ui.set_play_view(0);
+    for n in 0..8 {
+        ui.set_home_tile(n);
+        slint::platform::update_timers_and_animations(); window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800,480); r.render(px.make_mut_slice(),800); });
+        save(window, directory, &format!("home-tile-{n}"), 800, 480);
+    }
 }
