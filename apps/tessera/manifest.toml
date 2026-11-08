@@ -1,0 +1,22 @@
+id = "tessera"
+name = "Tessera"
+category = "instrument"
+description = "A wavetable, granular, resonator and kernel polysynth: 3 oscillators, 2 filters plus a former, 6 envelopes, 6 LFOs, a 40-slot mod matrix, 2 layers, 5 effects each, arpeggiator and step sequencer."
+icon = "mi_icons/tessera.svg"
+audio_outputs = ["Tessera"]
+notes_in = true
+
+[port_kinds]
+"Tessera: Trig" = "trig"
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Tessera Level",
+    "Tessera: Macro 1",
+    "Tessera: Macro 2",
+    "Tessera: Macro 3",
+    "Tessera: Macro 4",
+    "Tessera: Cutoff",
+    "Tessera: Resonance",
+    "Tessera: V/Oct",
+    "Tessera: Trig",
+]
