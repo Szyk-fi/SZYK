@@ -15,7 +15,7 @@ An original wavetable / granular / resonator / kernel polysynth for Rove, "Iridi
 | `patch.rs`, `engine.rs` | typed patch, mod matrix (40 slots, 29 sources, 83 destinations, via scaler), voices, allocation, unison, layers |
 | `arp.rs` | arpeggiator, rhythms, 32-step sequencer |
 | `params.rs` | the flat 0..1 parameter store (about 1,700 values), encode / decode |
-| `presets.rs` | 59 factory programs |
+| `presets.rs` | 58 factory programs |
 | `mod.rs` | the Rove app: play screen, navigation, persistence, MIDI, audio processor |
 
 ## Playing and editing

@@ -77,7 +77,7 @@ Status: **done**, **partial**, **not done** (with the reason).
 ### Patches and interface
 | Feature | Status | Tessera |
 |---|---|---|
-| 1,000+ factory sounds, 7,000 slots | partial | 59 original factory presets, 16 user slots (per-copy saves) |
+| 1,000+ factory sounds, 7,000 slots | partial | 58 original factory presets, 16 user slots (per-copy saves) |
 | Categories, favourites, search | done | category filter, letter filter, favourites |
 | Touch screen | done | Rove play screen, 12-dial window picked by Page / Layer / Unit / Bank |
 | Spectrum analyser / scope | partial | output scope on the play screen; no per-stage analysers |
