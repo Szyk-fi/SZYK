@@ -83,3 +83,20 @@ closes it, and renders 800x480 and 1600x900 pictures (`PORTAMAX_PRESET_DIR`, fil
 ## Not verified by ear
 
 Levels, categories and distinctness are measurements. Nobody has listened to the Prophet bank yet.
+
+## Wave 1A: Braids, Plaits, Dexed
+
+| App | Presets | Categories |
+|---|---|---|
+| Braids | 103 | Bass 11, Lead 12, Pad & Swell 10, Pluck & Keys 10, Bell & Mallet 10, Voice 9, Drums & Percussion 12, Noise & FX 10, Lo-fi & Digital 10, Wavetable 9 |
+| Plaits | 112 | Bass 10, Lead 10, Pad & Strings 10, Keys & Plucks 10, Bells & Mallets 9, Voice & Speech 9, Chords 9, Drums 12, Noise & Texture 10, Arp & Rhythm 9, FM Patches 14 |
+| Dexed | 96 factory (+ every other bank's voices as "Imported") | Keys, Mallets & Bells, Plucked, Bass, Organ, Strings & Pads, Brass & Winds, Leads, Percussion |
+
+- Generators: `tools/gen_braids.py`, `tools/gen_plaits.py` (+ `tools/plaits_fm_picks.json`), `tools/make_dx7_extra.py` (also writes `assets/presets/dexed.json`).
+- Bank field `first`: labels applied before the rest, in order. Plaits needs `["Firmware", "Engine"]` because the engine renames Harmonics/Timbre/Morph; without it the restore (alphabetical) would set the knobs under the wrong labels.
+- Braids has no level control, so its peak band is 0.1 to 1.05 instead of 0.1 to 0.9. Braids ignores note-off, so every preset is a percussive envelope and passes the clean-release check; sustained drones are not offered.
+- Plaits covers the stock firmware (24 engines, 14 of the 96 6-OP FM patches picked by measured difference). Arp presets keep a decay shorter than the step so each step retriggers.
+- Dexed is a native `PresetSource` (`DexedApp`): Bank and Voice norms depend on the banks on disk, so a generic bank would break. The sheet lists the 96 factory voices by bank name and voice index (and checks the name), and the rest under Imported. Two new original banks (`dx7_presets/Factory ROVE Voices 2|3`, 32 voices each) were added next to the 32 of bank 1; the voices are FM recipes, not copies. A third-party bank in `dx7_presets/` appears under Imported.
+- Dexed acceptance: audio-distance floor 0.01 (FM voices on one note differ in ways the seven features barely see); each voice is its own bank-and-voice label, and `make_dx7_extra.py` asserts that no two new voices share all their operator bytes.
+- Tests: `src/presets/wave1a_tests.rs`. Verify: `preset_sheet` now also covers braids, plaits and dexed (`PORTAMAX_PRESET_IDS`, `PORTAMAX_PRESET_PREFIX`); pictures `progress-shots/fix18a-presets-*`.
+- Not verified by ear: everything. Levels, categories and distinctness are measured only.

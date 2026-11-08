@@ -2624,3 +2624,8 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Code: `src/apps/tessera/nav.rs` (zones, 10 tests), `describe.rs` (2 tests), panel `examples/slint_common/flavour_glass_tessera.slint` (kind 54, native 768x392 canvas; Slint's software renderer ignores `transform-scale`, so it is not scaled), shell wiring in `slint_home_live.rs` (kind 54 must be excluded in the two rail conditionals next to kind 53). Control indices, saves and R1 menu unchanged (MENU button opens it).
 - Verify: `PORTAMAX_VERIFY=tessera_menu` (every tab and chip at 800x480 and 1600x900, pager wrap, dial drag, sheet taps); pictures `progress-shots/fix17-tessera-menu-*.png`. The hardware framebuffer menu is still the old list. Not tried on hardware or by ear.
 
+
+## Preset rollout Wave 1A (branch `preset-w1a`, 2026-11-08)
+- Braids 103, Plaits 112, Dexed 96 factory voices on the shared sheet; see `docs/PRESETS.md` "Wave 1A". New bank field `first` (ordered labels applied first; Plaits needs Firmware, Engine). Dexed is a native `PresetSource` with two new generated DX7 banks.
+- Tests `presets::wave1a_tests`; verify `preset_sheet` (ids braids, plaits, dexed); pictures `progress-shots/fix18a-presets-*`.
+- Not verified by ear: all of it; measured only. Braids peak band 1.05; Plaits stock firmware only.

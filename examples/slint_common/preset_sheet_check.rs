@@ -10,7 +10,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use super::super::{preset_frame, PresetEv, PresetUi};
 
-const IDS: &[&str] = &["prophet", "june60", "bebot", "vocoder", "hydra", "tessera"];
+const IDS: &[&str] = &["prophet", "june60", "bebot", "vocoder", "hydra", "tessera", "braids", "plaits", "dexed"];
 const ROW_Y: f32 = 68.0;
 const ROW_H: f32 = 36.0;
 
@@ -45,7 +45,10 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
     let (registry, _) = instrument_preview::isolated_registry();
     let mut bad: Vec<String> = Vec::new();
 
-    for id in IDS {
+    // PORTAMAX_PRESET_IDS=a,b limits the run; PORTAMAX_PRESET_PREFIX renames the pictures (default fix16).
+    let only: Option<Vec<String>> = std::env::var("PORTAMAX_PRESET_IDS").ok().map(|v| v.split(',').map(str::to_string).collect());
+    let prefix = std::env::var("PORTAMAX_PRESET_PREFIX").unwrap_or_else(|_| "fix16".into());
+    for id in IDS.iter().filter(|i| only.as_ref().map_or(true, |o| o.iter().any(|x| x == **i))) {
         let Some(m) = manifests.iter().find(|m| m.id == *id) else { bad.push(format!("{id}: no such app")); continue };
         let mut apps = registry.build(std::slice::from_ref(m));
         if apps.is_empty() { bad.push(format!("{id}: not built")); continue }
@@ -102,7 +105,7 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
             frame(&pu, &mut apps);
             pu.borrow_mut().pending.push(PresetEv::Row(1));
             frame(&pu, &mut apps);
-            let file = std::path::Path::new(&out).join(format!("fix16-presets-{slug}-{w}x{h}.png"));
+            let file = std::path::Path::new(&out).join(format!("{prefix}-presets-{slug}-{w}x{h}.png"));
             let px = grab(window, w, h);
             let mut e = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&file).unwrap()), w, h);
             e.set_color(png::ColorType::Rgb); e.set_depth(png::BitDepth::Eight);
@@ -116,5 +119,5 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
         apps[0].1.on_exit();
     }
     assert!(bad.is_empty(), "preset_sheet: {} problems:\n{}", bad.len(), bad.join("\n"));
-    println!("preset_sheet: {} apps ok", IDS.len());
+    println!("preset_sheet: apps ok");
 }
