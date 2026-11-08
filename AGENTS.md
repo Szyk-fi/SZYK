@@ -2643,3 +2643,9 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 
 ## 2026-11-08 - Home keyboard glyph redrawn (Claude Sonnet 5.5)
 - `examples/slint_common/home_tiles.slint`: the Keyboard tile had 7 white keys and 5 black keys in a 22x16 box with hairline dividers; now 5 white keys, 3 black keys, 22x20, dividers in the same stroke as the other glyphs. New check `PORTAMAX_VERIFY=home_tiles` renders the Home once per focused tile (`home-tile-<n>.png`); pictures `progress-shots/fix19-home-*`. Simulator only; not seen on hardware.
+
+## 2026-11-08 - Clouds and Beads factory presets (Claude Sonnet 5.5)
+- Clouds 81 (11 categories), Beads 64 (8 categories); fewer than 100 because failing candidates were dropped, not relaxed. Nothing was heard by ear.
+- New: `src/presets/granular_harness.rs` (test only), `apps/clouds_preset_tests.rs`, `apps/beads_preset_tests.rs`, `tools/gen_clouds.py`, `tools/gen_beads.py`, `tools/prune_bank.py`.
+- Shared files touched additively: `src/presets/factory_data.rs` (clouds, beads), `src/presets/mod.rs` (test module), `examples/slint_common/preset_sheet_check.rs` (ids).
+- Not preset-able: Freeze, Trigger, Kammerl Beat Repeat and Spectral Cloud (see docs/PRESETS.md).

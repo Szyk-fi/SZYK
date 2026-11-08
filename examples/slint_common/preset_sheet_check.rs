@@ -10,7 +10,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use super::super::{preset_frame, PresetEv, PresetUi};
 
-const IDS: &[&str] = &["prophet", "june60", "bebot", "vocoder", "hydra", "tessera", "braids", "plaits", "dexed", "elements", "rings", "atlas", "trellis", "analog_drums", "pedalboard"];
+const IDS: &[&str] = &["prophet", "june60", "bebot", "vocoder", "hydra", "tessera", "braids", "plaits", "dexed", "elements", "rings", "atlas", "trellis", "analog_drums", "pedalboard", "clouds", "beads"];
 const ROW_Y: f32 = 68.0;
 const ROW_H: f32 = 36.0;
 

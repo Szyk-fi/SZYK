@@ -1236,3 +1236,7 @@ mod tests {
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     Box::new(CloudsApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()))
 }
+
+#[cfg(test)]
+#[path = "clouds_preset_tests.rs"]
+mod preset_tests;
