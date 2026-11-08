@@ -522,9 +522,11 @@ fn handle_midi_message(
             let is_on = status == 0x90 && data2 > 0;
             if let Some(i) = controller::GRID_NOTES.iter().position(|&n| n == data1) {
                 controller.grid[i].store(is_on, std::sync::atomic::Ordering::Relaxed);
-                // Strike velocity is the pad's first pressure reading;
-                // polyphonic aftertouch (0xA0 below) then follows it.
-                controller.pad_pressure[i].set(if is_on { data2 as f32 / 127.0 } else { 0.0 });
+                // Strike velocity is not pressure (a soft hit would read as a
+                // lean and drive the pressure route). Start at a tiny non-zero
+                // value so Input::poll does not substitute the simulator
+                // default; polyphonic aftertouch (0xA0 below) then raises it.
+                controller.pad_pressure[i].set(if is_on { 1.0e-4 } else { 0.0 });
             } else if let Some(i) = controller::TOP_NOTES.iter().position(|&n| n == data1) {
                 if is_on {
                     controller.set_top(i);
