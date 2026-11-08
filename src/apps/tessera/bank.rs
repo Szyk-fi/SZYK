@@ -1323,7 +1323,7 @@ mod tests {
             println!("round {round} worst error {worst:.2}");
         }
         let body: Vec<String> = gains.iter().map(|g| format!("{:.3}", g)).collect();
-        std::fs::write("src/bank_gains.rs", format!("pub const GAINS: &[f32] = &[{}];\n", body.join(", "))).unwrap();
+        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/src/apps/tessera/bank_gains.rs"), format!("pub const GAINS: &[f32] = &[{}];\n", body.join(", "))).unwrap();
     }
 }
 

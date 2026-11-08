@@ -2603,3 +2603,11 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Pure-std DSP modules develop and test without the app; `mod.rs` is the PlayKit glue. The 12-dial window is chosen by Page / Layer / Unit / Bank so the bank keeps its shape while cycling.
 - `tools/sync_manifests.sh` appended `mod_inputs` after `[port_kinds]` in the new manifest, which made the manifest invalid TOML (and the app skipped by the loader, silently): `mod_inputs` was moved above `[port_kinds]` by hand. Check this for any new manifest that has `[port_kinds]`.
 - `apps::norns::tests::every_bundled_script_runs_and_plays` fails on script "bouncers" (no sound); not touched by this work.
+
+## 2026-11-08 - Tessera factory bank: 330 programs (Claude Sonnet 5.5, subagent)
+- `src/apps/tessera/bank.rs` generates programs 59..330 (23 categories) from per-category archetypes x colours; `presets()` (OnceLock) = the 58 legacy programs first (never reorder them: saved favourites, user-slot "item" numbers and kit snapshots index this list) followed by the generated ones. New programs go at the END of a category's PLAN only if you also accept renumbering later categories; prefer a new category appended to `CATEGORIES`.
+- Loudness is a per-program gain baked in `bank_gains.rs` (index = absolute position incl. the 58 legacy programs) and applied as the new global **Trim** (dB) parameter. After ANY change to a generator or to a legacy program, run `cargo test --release --bin portamax-sim apps::tessera::bank::tests::tune_gains -- --ignored` (~4 min), it rewrites `src/apps/tessera/bank_gains.rs` in place; commit it, and run `apps::tessera` tests: `measured_rules` and the app level test fail when a program leaves the 0.25-0.9 peak band.
+- New parameters in Tessera's layout must be appended at the END (`g.trim` is last): user slots and snapshots store sparse numeric indices.
+- Browser controls (Search, Jump, Recent) live at the front of the dial list; their state is saved debounced (about 1.5 s after the last change) from `tick`, never from the audio thread.
+- Not verified by ear: musicality, naming fit and relative loudness of the 330 programs. Measured only.
+

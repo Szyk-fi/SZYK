@@ -15,14 +15,37 @@ An original wavetable / granular / resonator / kernel polysynth for Rove, "Iridi
 | `patch.rs`, `engine.rs` | typed patch, mod matrix (40 slots, 29 sources, 83 destinations, via scaler), voices, allocation, unison, layers |
 | `arp.rs` | arpeggiator, rhythms, 32-step sequencer |
 | `params.rs` | the flat 0..1 parameter store (about 1,700 values), encode / decode |
-| `presets.rs` | 58 factory programs |
+| `presets.rs` | the 58 original factory programs (kept first, so old saved program numbers still point at the same sounds), the `Entry` list and the category table |
+| `bank.rs`, `bank_gains.rs` | the generator for the other 272 programs, its measurement harness and the baked per-program loudness trims |
 | `mod.rs` | the Rove app: play screen, navigation, persistence, MIDI, audio processor |
 
 ## Playing and editing
 The play screen shows 12 dials at a time. Page, Layer, Unit and Bank choose which 12; the dial bank never changes shape
-while you cycle (see `LAYOUT_STABILITY.md`). Preset, Category, Letter, Favourite, User slot, Store and Init are on the
-first rows. Double-tap puts a dial back to its default; 120 px of drag is the full range.
+while you cycle (see `LAYOUT_STABILITY.md`). The browsing controls are on the first rows: Preset, Category, Search, Jump, Recent, Letter, then Page, Layer, Unit, Bank, the global dials, Favourite, User slot, Store and Init. Double-tap puts a dial back to its default; 120 px of drag is the full range.
 Pages: Osc, Kernels, Mix, Filter, Env, LFO, Komplex, Matrix, FX, Voice, Arp, Steps, Global.
+
+## The factory bank (330 programs, 23 categories)
+Counts: Bass 20, Lead 18, Pad 21, Keys 18, Pluck 18, Bells 17, Texture 14, Rhythm 6, FX 17, Organic 13, Strings 14, Brass 12,
+Organ 12, Choir 12, Drone 12, Ambient 14, Chiptune 14, Cinematic 14, Experimental 14, Soundscape 10, Percussion 16, Arp 16,
+Template 8. The first 58 are the hand-written programs of the first release (Bass .. Organic, order unchanged). The other 272 come from
+`bank.rs`: every category has a generator of hand-designed *archetypes* (a Bass archetype is a sub sine, a reese, an FM pluck-bass ...)
+and each archetype is expanded into *colours* by per-category design rules (which tables, ratios, envelopes, filters, effects and
+registers suit that category). A final voicing step gives later colours their own room (reverb, chorus, delay, phaser, flanger on the
+spare effect slot), release and register, so the colours of one archetype are different instruments, not parameter jitter. Names are
+an adjective plus a category noun (no brand names; checked against a banned-word list).
+Loudness: the generator renders every program through the engine (arpeggiator and sequencer included, exactly as the app drives
+it) and `bank::tests::tune_gains` (ignored, about 4 minutes) iterates a per-program gain to a 0.55 peak. The result is baked into
+`bank_gains.rs` and applied through a new global parameter, **Trim** (-24..+24 dB, appended at the end of the parameter layout so
+every saved index keeps its meaning; an old save without it loads at 0 dB). Re-run `cargo test --release bank::tests::tune_gains -- --ignored`
+after changing any generator and commit the new `bank_gains.rs`.
+
+## Browsing hundreds of programs
+Rows (the dial list): **Preset** (turn = next/previous in the current list), **Category** (All, 23 categories, Favourites, User,
+Recent), **Search** (a word that names at least three programs, such as Glass or Choir; turn or drag to pick, double-tap clears),
+**Jump** (turn = 10 programs forward or back, wraps), **Recent** (turn steps through the last 16 programs loaded without
+reordering them), **Letter** (A-Z on the first letter), **Favourite**. Filters combine. The program that was loaded last (factory or
+user) is restored when the app opens. The browsing state is written to the per-copy save a moment after the last change, not on every step.
+Touch targets and fixed layout come from the shared dial list, which never changes shape; the render check (`layout_stability`) covers it.
 
 ## Real-time rules
 The audio thread allocates nothing and takes no locks (the note queue and bus are `try_lock`; tables and samples are built
@@ -43,12 +66,20 @@ Effects add 0.06% (EQ) to 0.28% (phaser) each. Run: `cargo test --release --bin 
 ## Tests
 85 DSP and engine tests next to the code (pitch across the keyboard, alias energy, band-limited mips, every model and
 filter mode finite and bounded, voice stealing, matrix routing, arpeggiator and sequencer timing, every preset sounds
-and stays in range) and 9 app tests in `tests.rs` (every preset sounds through the real audio path, pitch, MIDI velocity
+and stays in range), the bank tests in `bank.rs` and 13 app tests in `tests.rs` (every preset sounds through the real audio path, pitch, MIDI velocity
 and release, a matrix route, save / restore and user slots, navigation shape, every control under edits, filters, mod inputs).
 
+### Measured over all 330 programs
+* `bank::sanity::counts_names_and_fingerprints`: at least 300 programs, every category populated, unique names, no banned brand words, and no two programs closer than 1.0 in summed normalised parameter distance (the closest pair is 1.11; the 8 Templates are exempt because they are meant to be near-initial).
+* `bank::sanity::measured_rules` (about 45 s): each program is played (note 60, bass note 36) for 4 s and released for 7 s through the engine with its arpeggiator. Peak between 0.25 and 0.9, silent after release (tail RMS < 0.002), and per category: Bass low-frequency energy and centroid, Lead centroid and sustain, Pad slow attack and sustain, Pluck / Bells / Percussion decay, Drone / Organ / Strings / Brass / Choir sustain, Ambient / Soundscape swell, Chiptune and Organ fast speech. Result on this commit: 0 violations.
+* `tests::every_factory_program_is_loud_enough_finite_ends_on_release_and_cheap`: the same level, finiteness, release and CPU checks through the app's audio processor; prints worst and mean CPU.
+* CPU of one held note plus its release, in the app, on Apple silicon: worst 1.7% of one core (Marble Dread), mean 0.6%. Polyphonic worst cases are in the table above.
+
 ## Not verified by ear
-Everything is verified by measurement (spectra, pitch, levels), not listening. Preset balance, the musical feel of the
-envelopes and the character of the filters and effects need a human ear.
+Everything is verified by measurement (spectra, pitch, levels, envelopes), not listening. Whether each of the 330 programs is
+musical, whether the names fit the sounds, whether the categories feel right and how the programs balance against each other
+when switching, as well as the character of the filters and effects, need a human ear. The loudness trim equalises peak level,
+not perceived loudness.
 
 ## Known gaps
 MPE and polyphonic aftertouch, Scala tuning, sample / wavetable import, speech synthesis, step recording, effect
