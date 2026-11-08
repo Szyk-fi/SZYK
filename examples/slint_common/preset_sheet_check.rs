@@ -10,7 +10,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use super::super::{preset_frame, PresetEv, PresetUi};
 
-const IDS: &[&str] = &["prophet", "june60", "bebot", "vocoder", "hydra", "tessera", "braids", "plaits", "dexed"];
+const IDS: &[&str] = &["prophet", "june60", "bebot", "vocoder", "hydra", "tessera", "braids", "plaits", "dexed", "elements", "rings", "atlas", "trellis", "analog_drums", "pedalboard"];
 const ROW_Y: f32 = 68.0;
 const ROW_H: f32 = 36.0;
 
@@ -45,10 +45,11 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
     let (registry, _) = instrument_preview::isolated_registry();
     let mut bad: Vec<String> = Vec::new();
 
-    // PORTAMAX_PRESET_IDS=a,b limits the run; PORTAMAX_PRESET_PREFIX renames the pictures (default fix16).
-    let only: Option<Vec<String>> = std::env::var("PORTAMAX_PRESET_IDS").ok().map(|v| v.split(',').map(str::to_string).collect());
+    // PORTAMAX_PRESET_IDS or PORTAMAX_PRESET_APPS=a,b limits the run (or names other apps); PORTAMAX_PRESET_PREFIX renames the pictures (default fix16).
+    let only: Option<Vec<String>> = std::env::var("PORTAMAX_PRESET_IDS").or_else(|_| std::env::var("PORTAMAX_PRESET_APPS")).ok().map(|v| v.split(',').map(|x| x.trim().to_string()).collect());
     let prefix = std::env::var("PORTAMAX_PRESET_PREFIX").unwrap_or_else(|_| "fix16".into());
-    for id in IDS.iter().filter(|i| only.as_ref().map_or(true, |o| o.iter().any(|x| x == **i))) {
+    let wanted: Vec<String> = only.unwrap_or_else(|| IDS.iter().map(|x| x.to_string()).collect());
+    for id in wanted.iter().map(|x| x.as_str()) {
         let Some(m) = manifests.iter().find(|m| m.id == *id) else { bad.push(format!("{id}: no such app")); continue };
         let mut apps = registry.build(std::slice::from_ref(m));
         if apps.is_empty() { bad.push(format!("{id}: not built")); continue }

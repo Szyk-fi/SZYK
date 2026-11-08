@@ -470,3 +470,7 @@ mod jack_tests {
         assert!((up / base - 2.0).abs() < 0.2, "+1 V is an octave: {base} -> {up}");
     }
 }
+
+#[cfg(test)]
+#[path = "elements_preset_tests.rs"]
+mod preset_tests;

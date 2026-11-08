@@ -80,6 +80,21 @@ function and call `features::violations`.
 checks that it lists presets, that a tap on a row loads that preset, that the category arrow changes the category and that CLOSE
 closes it, and renders 800x480 and 1600x900 pictures (`PORTAMAX_PRESET_DIR`, files `fix16-presets-<app>-<w>x<h>.png`).
 
+## Wave 1B: Elements, Rings, Atlas (branch `preset-w1b`)
+
+* **Elements** (`assets/presets/elements.json`, 100 presets, 12 categories) and **Rings** (`rings.json`, 68, 9 categories) use the generic
+  path. Both are written by `tools/gen_<app>.py`. Elements' exciter levels are trimmed by `cargo test calibrate_elements -- --ignored`
+  (re-run it after regenerating). Their tests are `elements::preset_tests` and `rings::preset_tests`, with per-category rules measured
+  from the audio (ring-off ratios, bass centroid, and so on).
+* Dropped on purpose, not padded: Elements' breath exciter (level changed 0.2 to 0.97 between identical renders), its Ominous model
+  (never releases), and bowed or very quiet presets that missed the band; Rings' Mini-Elements bow, blow and waveform modes (they sustain
+  after release), and resonators too quiet for a control-less level (Rings has no level knob, so its band is 0.08 to 0.95).
+* **Atlas** (`assets/atlas/bank.json`, 103 patches built by `tools/gen_atlas.py` from a few architectures, plus the 7 original factory
+  patches = 110) is native: `atlas_sheet.rs` is its `PresetSource`. The sheet lists factory, bank and the user's saved patch files
+  (`saves/<key>/presets`, per copy). RANDOM and MUTATE skip level, gain, pan, tune and transpose. The level of each patch is its own
+  `level` setting; `cargo test calibrate_atlas -- --ignored` trims it (run it, rebuild, then test). Test: `atlas::preset_tests`.
+* `PORTAMAX_PRESET_APPS=a,b` and `PORTAMAX_PRESET_PREFIX` let the `preset_sheet` check cover other apps and name the pictures.
+
 ## Not verified by ear
 
 Levels, categories and distinctness are measurements. Nobody has listened to the Prophet bank yet.

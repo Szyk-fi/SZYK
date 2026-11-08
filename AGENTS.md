@@ -2629,3 +2629,9 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Braids 103, Plaits 112, Dexed 96 factory voices on the shared sheet; see `docs/PRESETS.md` "Wave 1A". New bank field `first` (ordered labels applied first; Plaits needs Firmware, Engine). Dexed is a native `PresetSource` with two new generated DX7 banks.
 - Tests `presets::wave1a_tests`; verify `preset_sheet` (ids braids, plaits, dexed); pictures `progress-shots/fix18a-presets-*`.
 - Not verified by ear: all of it; measured only. Braids peak band 1.05; Plaits stock firmware only.
+
+## 2026-11-08 - Preset rollout Wave 1B: Elements, Rings, Atlas (Claude Sonnet 5.5, branch `preset-w1b`)
+- Banks: `assets/presets/elements.json` (100), `rings.json` (68), `assets/atlas/bank.json` (103, plus Atlas's 7 original patches). Generators `tools/gen_elements.py`, `gen_rings.py`, `gen_atlas.py`; Elements levels trimmed by `calibrate_elements`, Atlas levels by `calibrate_atlas` (both `--ignored`, rebuild after, because banks are `include_str!`).
+- Atlas is native: `src/apps/atlas_sheet.rs` implements `PresetSource` over `library` (factory, bank, user files); `Entry` gained `character`/`purpose` (first tag, description); `Source::Bank`. Patch ids must not be built-in names (`noise`, `fold`, `m1..m8`...), `compile` says so.
+- Honest counts: breath/bow exciters in Elements, Mini-Elements bow/blow modes and very quiet resonators in Rings were dropped (unrepeatable level or never release). Nothing was heard by ear.
+- `preset_sheet` check: `PORTAMAX_PRESET_APPS`, `PORTAMAX_PRESET_PREFIX`; pictures `progress-shots/fix18b-presets-*.png`.
