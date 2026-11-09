@@ -6,16 +6,6 @@ description = "Rap-flow generator: sixteen styles of syllable rhythm locked to t
 audio_outputs = ["Emcee"]
 note_outputs = ["Emcee"]
 
-[port_kinds]
-"Emcee: Reseed" = "gate"
-"Emcee: Trig" = "gate"
-"Emcee: Accent" = "gate"
-"Emcee: Gate" = "gate"
-"Emcee: Breath" = "gate"
-"Emcee: Phrase" = "gate"
-"Emcee: Phrase End" = "gate"
-"Emcee: Bar" = "gate"
-"Emcee: Ad-lib" = "gate"
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Emcee: Density",
@@ -35,3 +25,14 @@ mod_outputs = [
     "Emcee: Pitch",
     "Emcee: Ad-lib",
 ]
+
+[port_kinds]
+"Emcee: Reseed" = "gate"
+"Emcee: Trig" = "gate"
+"Emcee: Accent" = "gate"
+"Emcee: Gate" = "gate"
+"Emcee: Breath" = "gate"
+"Emcee: Phrase" = "gate"
+"Emcee: Phrase End" = "gate"
+"Emcee: Bar" = "gate"
+"Emcee: Ad-lib" = "gate"
