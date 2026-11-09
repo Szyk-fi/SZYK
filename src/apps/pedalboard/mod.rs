@@ -35,6 +35,7 @@ pub mod model;
 pub mod modfx;
 pub mod picker;
 pub mod pitch;
+pub mod bass;
 pub mod pluck;
 pub mod reverb;
 pub mod time_fx;
@@ -99,6 +100,8 @@ pub struct PedalboardApp {
     toast: (String, u32),
     board_name: String,
     board_count: usize,
+    /// The BOARDS button was pressed: the shell takes this once and opens its preset sheet.
+    preset_req: bool,
     board_tick: u32,
     pitch: Option<Pitch>,
     pitch_hold: u32,
@@ -141,7 +144,7 @@ impl PedalboardApp {
         ui.recent = recent;
         let mut app = PedalboardApp {
             sh, ui, canvas: Canvas::new(PW, PH), scenes, pre, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0,
-            toast: (String::new(), 0), board_name: String::new(), board_count: 0, board_tick: 0, pitch: None, pitch_hold: 0, cents: 0.0, a4: 440.0, tuner_tick: 0, scene_cv, last_scene_cv: -1, exp_now: [0.0; NEXP],
+            toast: (String::new(), 0), board_name: String::new(), board_count: 0, preset_req: false, board_tick: 0, pitch: None, pitch_hold: 0, cents: 0.0, a4: 440.0, tuner_tick: 0, scene_cv, last_scene_cv: -1, exp_now: [0.0; NEXP],
             touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false,
         };
         app.ui.slot = app.sh.order[0].load(Ordering::Relaxed);
@@ -410,14 +413,25 @@ impl PedalboardApp {
             }
             Act::SceneMode(save) => self.ui.scene_save = save,
             Act::SceneQuick(i) => self.recall(i),
-            Act::Boards => self.say("Hold F2 for the board browser"),
+            Act::Boards => self.preset_req = true,
             Act::Tap => self.tap_tempo(),
             Act::Parallel(p) => {
                 self.sh.parallel.store(p, Ordering::Relaxed);
                 self.dirty = true;
             }
+            Act::Bass => {
+                self.sh.demo.store(true, Ordering::Relaxed);
+                self.sh.bass.store(true, Ordering::Relaxed);
+                self.sh.restart_demo.store(true, Ordering::Relaxed);
+            }
+            Act::CycleInput => {
+                let next = match self.input_mode() { 0 => Act::Source(true), 1 => Act::Bass, _ => Act::Source(false) };
+                self.act(next);
+            }
             Act::Source(demo) => {
                 self.sh.demo.store(demo, Ordering::Relaxed);
+                self.sh.bass.store(false, Ordering::Relaxed);
+                if demo { self.sh.restart_demo.store(true, Ordering::Relaxed); }
                 if !demo && self.sh.source.load(Ordering::Relaxed) == NO_SOURCE {
                     self.say("Pick an input in the rig's Source row");
                 }
@@ -706,7 +720,7 @@ impl PedalboardApp {
                     }
                 }
                 if input.knob2_press {
-                    self.act(Act::Source(!self.sh.demo.load(Ordering::Relaxed)));
+                    self.act(Act::CycleInput);
                 }
             }
             View::Tuner => {
@@ -830,7 +844,17 @@ impl PedalboardApp {
     }
 }
 
+impl PedalboardApp {
+    /// 0 live input, 1 demo guitar, 2 demo bass.
+    pub fn input_mode(&self) -> u8 {
+        if !self.sh.demo.load(Ordering::Relaxed) { 0 } else if self.sh.bass.load(Ordering::Relaxed) { 2 } else { 1 }
+    }
+}
+
 impl App for PedalboardApp {
+    fn take_preset_request(&mut self) -> bool {
+        std::mem::take(&mut self.preset_req)
+    }
     fn presets(&mut self) -> Option<&mut dyn crate::app::PresetSource> {
         Some(&mut self.pre)
     }
@@ -849,6 +873,7 @@ impl App for PedalboardApp {
         }
         self.sh.source.store(source.unwrap_or(NO_SOURCE), Ordering::Relaxed);
         self.sh.demo.store(false, Ordering::Relaxed);
+        self.sh.bass.store(false, Ordering::Relaxed);
         true
     }
     fn hint(&self) -> String {
@@ -871,7 +896,7 @@ impl App for PedalboardApp {
             s("Pedal", self.def(slot).map_or("empty".into(), |d| format!("{}: {}", self.pos_of(slot) + 1, d.name))),
             s("Scene", self.cur_scene.map_or("-".into(), |i| format!("{}", i + 1))),
             s("Routing", if self.sh.parallel.load(Ordering::Relaxed) { "Parallel" } else { "Series" }.into()),
-            s("Input", if self.sh.demo.load(Ordering::Relaxed) { "Demo pluck" } else { "Live" }.into()),
+            s("Input", ["Live", "Demo guitar", "Demo bass"][self.input_mode() as usize].into()),
             s("Tempo", format!("{:.0} BPM", self.sh.bpm.get())),
             s("Input gain", format!("{:+.1} dB", self.sh.in_gain_db())),
             s("Output level", format!("{:+.1} dB", self.sh.out_gain_db())),

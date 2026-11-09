@@ -2,7 +2,7 @@
 
 A ten-slot guitar pedalboard for the ROVE: 36 pedal models in eight families, each with every control its
 face shows plus a hidden layer (dip switches, deep knobs), expression and ramp mapping on every control, scenes,
-tap tempo and a tuner. Feed it the demo pluck, a live input, or any app on the audio bus.
+tap tempo and a tuner. Feed it the demo guitar, the demo bass, a live input, or any app on the audio bus.
 
 Code: `src/apps/pedalboard/` (`dsp.rs` primitives, `drive.rs` `dynamics.rs` `modfx.rs` `delay.rs` `reverb.rs`
 `pitch.rs` `filter.rs` `lofi.rs` the pedals, `engine.rs` the board, `model.rs` scenes / tap tempo / tuner,
@@ -189,7 +189,7 @@ and a 4x-free path (captures include their own aliasing behaviour).
 * `PEDAL_SHOTS=dir cargo test --release --bin portamax-sim render_pictures` writes a picture of every face and view.
 
 ## The screen, 2026-11-08 redo
-The board is drawn as a real pedalboard: ten pedals on two rails, patch cables from IN to OUT that glow with the signal, bypassed pedals greyed with a dark LED. The strip under the board has series / parallel, mute, demo / live input, the current board name (hold F2 for the 145 boards) and eight scene chips. Drag a pedal onto the bin that appears at the bottom to remove it, onto another tile to reorder. In a pedal's face, drag a knob up or down (120 px is the full range) and double-tap it to restore the default. Every pedal, face, browser, scenes and tuner picture is rendered by `render_pedalboard_pictures` (see AGENTS.md).
+The board is drawn as a real pedalboard: ten pedals on two rails, patch cables from IN to OUT that glow with the signal, bypassed pedals greyed with a dark LED. The strip under the board has series / parallel, mute, an input button (it cycles LIVE INPUT, DEMO GUITAR, DEMO BASS; the knob-2 press does the same and the Setup page has all three plus PLAY AGAIN), the current board name with a BOARDS button beside it, and eight scene chips. BOARDS (or a tap on the name chip, or an F2 hold) opens the shell's preset sheet: the 200 factory boards by category, the user's own, favourites, and SAVE, which stores the chain on the panel as a user board. The app asks the shell through `App::take_preset_request`; `examples/slint_home_live.rs` polls it each frame. Drag a pedal onto the bin that appears at the bottom to remove it, onto another tile to reorder. In a pedal's face, drag a knob up or down (120 px is the full range) and double-tap it to restore the default. Every pedal, face, browser, scenes and tuner picture is rendered by `render_pedalboard_pictures` (see AGENTS.md).
 
 ## 2026-11-09: 41 more pedals, two new families, a picker for ~100 (branch `pedals-time`)
 New files (all additive): `looper.rs`, `time_fx.rs`, `time_fx_verbs.rs`, `tone_fx.rs`, `tone_fx2.rs`, `picker.rs`, tests `tests_fx.rs`, `tests_picker.rs`. Original names, original designs; no brand names. Everything is allocated in `new` (the long loop buffers, delay lines, Hilbert filter) and nothing allocates, locks or branches on the heap on the audio thread; every state that decays is flushed.
@@ -226,3 +226,8 @@ New files: `amps.rs` (family AMP & CAB: 8 amp heads / preamps and 6 cabinets), `
 * The browser has a ninth tab, AMP & CAB (second in the row), and pages eight pedals at a time (PREV / NEXT; the encoder still walks the whole list).
 * Tests: `tests_gear.rs` (level band -20..+14 dB, differs from dry and from every sibling, every face knob and every switch position moves the sound, gates and expanders judged on a riff with volume gaps), plus all the catalogue-wide tests. Levels and make-up gains were set by measurement against a plucked riff, not by ear; nothing here has been auditioned.
 * Pictures: `render_gear_pictures` (ignored; `PEDAL_SHOTS`, `PEDAL_PREFIX`).
+
+
+## Demo bass (`bass.rs`)
+
+The Input row cycles Live / Demo guitar / Demo bass. Demo bass is a plucked-finger bass: Karplus-Strong on a variable-length delay line (so notes can slide), a soft finger excitation (two one-pole filters, no DC), a one-pole output filter near 1.1 kHz for the round tone, and a decay time of about 4 s whatever the pitch. Four voices, one string: a new note damps the old one. The groove is four bars of E minor funk/rock at 96 bpm, E1 (41.2 Hz) up to G3, with ghost notes (muted thumps), a slide up (D2 to E2) and a long slide down to the low E at the end of the loop. The delay line is 8192 samples: E1 needs 1165 at 48 kHz, 2330 at 96 kHz and 4660 at 192 kHz, so every rate the engine accepts is exact. Nothing is allocated in `render`. The choice is runtime state like the demo/live switch (`Shared::bass` beside `Shared::demo`; nothing about it is saved in boards or scenes, so older files load unchanged, and choosing a live source puts it back to Live). PLAY AGAIN restarts the guitar and the bass from the top of their loops. Tests in `bass.rs` (non-silent, bounded, deterministic restart, fundamental within 1.5 % at 44.1 to 192 kHz, slide, duller than the guitar, finite through every amp and drive) and `tests.rs` (cycling, setup buttons, the BOARDS button, replay through the processor). Not heard by ear.

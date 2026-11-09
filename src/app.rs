@@ -457,6 +457,9 @@ pub trait App {
     /// An app that keeps its own preset store answers here with a wrapper the shell's preset sheet can browse (see
     /// `presets`); the others get the generic path when `assets/presets/<app>.json` exists.
     fn presets(&mut self) -> Option<&mut dyn PresetSource> { None }
+    /// An app with its own on-screen button for its presets answers `true` once per press; the shell then opens the
+    /// same preset sheet an F2 hold opens.
+    fn take_preset_request(&mut self) -> bool { false }
     /// Configured live routes, frozen buffers, or external control outputs that
     /// must continue after leaving this screen. Transport is handled separately.
     fn needs_background_audio(&self) -> bool { false }

@@ -90,8 +90,12 @@ pub enum Act {
     BpmSlide,
     /// Recall a scene straight from the board strip.
     SceneQuick(usize),
-    /// The board-name chip (the sheet itself opens on F2).
+    /// The BOARDS button and the board-name chip: open the shell's preset sheet (the 200 boards and the user's own, with SAVE).
     Boards,
+    /// The Input choice: Live, Demo guitar, Demo bass, round again.
+    CycleInput,
+    /// Demo bass.
+    Bass,
     Nothing,
 }
 
@@ -619,14 +623,15 @@ impl Ui {
         let muted = f.sh.mute.load(Ordering::Relaxed);
         self.button_c(c, 212, y, 66, 34, "MUTE", muted, Act::Mute, RED);
         let demo = f.sh.demo.load(Ordering::Relaxed);
-        self.button(c, 284, y, 106, 34, if demo { "DEMO PLUCK" } else { "LIVE INPUT" }, false, Act::Source(!demo));
-        // the board's name: how to reach the 145 boards
-        let (bx, bw) = (398, 388);
+        let label = if !demo { "LIVE INPUT" } else if f.sh.bass.load(Ordering::Relaxed) { "DEMO BASS" } else { "DEMO GUITAR" };
+        self.button(c, 284, y, 106, 34, label, false, Act::CycleInput);
+        // the BOARDS button opens the sheet of the factory boards and the user's own (SAVE is on it); the chip shows the name
+        let (bx, bw) = (398, 290);
+        self.button_c(c, 692, y, 94, 34, "BOARDS", true, Act::Boards, AMBER);
         Ui::plate(c, bx, y, bw, 34, 9.0);
         c.text("BOARD", bx + 10, y + 4, Fnt::S, 1, DIM, -1);
-        let name: String = f.board.chars().take(26).collect();
+        let name: String = f.board.chars().take(20).collect();
         c.text(&name, bx + 10, y + 17, Fnt::M, 1, INK, -1);
-        c.text("HOLD F2", bx + bw - 10, y + 4, Fnt::S, 1, AMBER, 1);
         c.text(&format!("{} BOARDS", f.board_count), bx + bw - 10, y + 19, Fnt::S, 1, DIM, 1);
         self.zone(bx, y, bw, 34, Act::Boards, ZK::Tap);
         // the scenes
@@ -642,7 +647,7 @@ impl Ui {
             let sp = f.sh.split.load(Ordering::Relaxed);
             self.button(c, 622, y2, 164, 34, if sp { "LANES: A>L  B>R" } else { "LANES: A+B MIXED" }, sp, Act::Split(!sp));
         } else if !demo && f.sh.source.load(Ordering::Relaxed) == usize::MAX {
-            c.text("NO INPUT: press DEMO PLUCK to audition", 444, y2 + 11, Fnt::S, 1, AMBER, -1);
+            c.text("NO INPUT: press the input button to audition", 444, y2 + 11, Fnt::S, 1, AMBER, -1);
         } else {
             c.text("Drag a pedal to reorder it, or onto the bin", 444, y2 + 4, Fnt::S, 1, DIM, -1);
             c.text("Pads 1-10 are the footswitches", 444, y2 + 20, Fnt::S, 1, DIM, -1);
@@ -1187,9 +1192,11 @@ impl Ui {
         let split = sh.split.load(Ordering::Relaxed);
         let mode = sh.out_mode.load(Ordering::Relaxed);
         c.text("INPUT", 24, 252, Fnt::M, 1, INK, -1);
-        self.button(c, 120, 244, 150, 40, "DEMO PLUCK", demo, Act::Source(true));
-        self.button(c, 276, 244, 150, 40, "LIVE INPUT", !demo, Act::Source(false));
-        self.button(c, 432, 244, 130, 40, "PLUCK AGAIN", false, Act::Replay);
+        let bass = sh.bass.load(Ordering::Relaxed);
+        self.button(c, 120, 244, 130, 40, "DEMO GUITAR", demo && !bass, Act::Source(true));
+        self.button(c, 256, 244, 120, 40, "DEMO BASS", demo && bass, Act::Bass);
+        self.button(c, 382, 244, 120, 40, "LIVE INPUT", !demo, Act::Source(false));
+        self.button(c, 508, 244, 130, 40, "PLAY AGAIN", false, Act::Replay);
         c.text("ROUTING", 24, 298, Fnt::M, 1, INK, -1);
         self.button(c, 120, 290, 104, 40, "SERIES", !par, Act::Parallel(false));
         self.button(c, 230, 290, 112, 40, "PARALLEL", par, Act::Parallel(true));

@@ -1,5 +1,5 @@
 //! A synthesised guitar for auditioning pedals without a guitar: Karplus-Strong plucked strings with a pick
-//! click, played as a looping riff of single notes and chords. It is the board's "Demo plucks" input and the
+//! click, played as a looping riff of single notes and chords. It is the board's "Demo guitar" input (the bass is `bass.rs`) and the
 //! source for the offline test renders. All buffers are fixed; `render` allocates nothing.
 
 use super::dsp::*;

@@ -9580,6 +9580,10 @@ fn main() {
                 input.navigation_steps = 0; input.nav_x = 0; input.knob1 = 0; input.knob2 = 0; input.knob1_press = false; input.knob2_press = false;
                 input.shoulder_press = [false, false]; input.shoulders = [false, false];
             }
+            // An app's own on-screen presets button (the Pedalboard's BOARDS) asks for the same sheet an F2 hold opens.
+            if let Some(i) = *active_for_timer.borrow() {
+                if !pu.open && apps_ref[i].1.take_preset_request() { pu.pending.push(PresetEv::Open(i)); }
+            }
             preset_frame(&ui, &mut pu, &mut apps_ref, *active_for_timer.borrow());
         }
         // The Deck takes the pads while it is open; a jump leaves the current app.

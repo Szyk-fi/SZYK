@@ -14,6 +14,7 @@
 
 use super::defs::*;
 use super::dsp::*;
+use super::bass::Bass;
 use super::pluck::Pluck;
 use crate::audio::AudioProcessor;
 use crate::audio_bus::{AudioBus, NO_SOURCE};
@@ -79,6 +80,8 @@ pub struct Shared {
     pub in_peak: AtomicF32,
     pub out_peak: AtomicF32,
     pub demo: AtomicBool,
+    /// With `demo` on: the bass groove instead of the guitar riff.
+    pub bass: AtomicBool,
     pub source: AtomicUsize,
     pub exp: [Arc<AtomicF32>; NEXP],
     /// The two depth sensors, folded into EXP 1 and EXP 2 (the larger of sensor and mod input wins).
@@ -118,7 +121,7 @@ impl Shared {
         Shared {
             slots: std::array::from_fn(|_| SlotShared::new()), order: std::array::from_fn(AtomicUsize::new), parallel: AtomicBool::new(false), bal: AtomicF32::new(0.5),
             in_norm: AtomicF32::new(0.5), out_norm: AtomicF32::new(0.7), bpm: AtomicF32::new(100.0), tapped: AtomicBool::new(false), mute: AtomicBool::new(false),
-            in_peak: AtomicF32::new(0.0), out_peak: AtomicF32::new(0.0), demo: AtomicBool::new(false), source: AtomicUsize::new(NO_SOURCE), exp, hand: [AtomicF32::new(0.0), AtomicF32::new(0.0)], wet: AtomicF32::new(1.0), mix_cv, rate: AtomicF32::new(48000.0), cpu: AtomicF32::new(0.0),
+            in_peak: AtomicF32::new(0.0), out_peak: AtomicF32::new(0.0), demo: AtomicBool::new(false), bass: AtomicBool::new(false), source: AtomicUsize::new(NO_SOURCE), exp, hand: [AtomicF32::new(0.0), AtomicF32::new(0.0)], wet: AtomicF32::new(1.0), mix_cv, rate: AtomicF32::new(48000.0), cpu: AtomicF32::new(0.0),
             out_mode: AtomicU8::new(1), width: AtomicF32::new(0.5), pan: AtomicF32::new(0.5), split: AtomicBool::new(false), width_cv, pan_cv,
             out_peak_l: AtomicF32::new(0.0), out_peak_r: AtomicF32::new(0.0), corr: AtomicF32::new(1.0), out_rms: AtomicF32::new(0.0),
             restart_demo: AtomicBool::new(false),
@@ -221,6 +224,7 @@ pub struct Board {
     s_rr: f32,
     s_lr: f32,
     pluck: Pluck,
+    bass: Bass,
     beat: f32,
     gain: Sm,
     lim: f32,
@@ -231,7 +235,7 @@ impl Board {
         Board {
             reader: crate::apps::voice_kit::SourceReader::new(bus.clone()), sh, bus, out_bus, out_l: None, out_r: None, mix, ext,
             run: (0..SLOTS).map(|_| SlotRun { p: None, kind: EMPTY, pending_old: None, r_on: false, fade: 0.0, sm: [0.0; MAXP], ramp: 0.0, ramp_up: true, was_bypassed: true, quiet: 0, peak: 0.0 }).collect(),
-            work: vec![0.0; 8192], tmp: [0.0; BLOCK], tmp2: [0.0; BLOCK], pre: vec![0.0; 8192], pre_l: vec![0.0; 8192], pre_r: vec![0.0; 8192], decor: Decor::new(), wsm: Sm::new(1.0, 0.02, 48000.0), psm: Sm::new(0.5, 0.02, 48000.0), dc_r: DcBlock::default(), s_ll: 0.0, s_rr: 0.0, s_lr: 0.0, pluck: Pluck::new(48000.0), beat: 0.0, gain: Sm::new(1.0, 0.02, 48000.0), lim: 1.0, dc: DcBlock::default(),
+            work: vec![0.0; 8192], tmp: [0.0; BLOCK], tmp2: [0.0; BLOCK], pre: vec![0.0; 8192], pre_l: vec![0.0; 8192], pre_r: vec![0.0; 8192], decor: Decor::new(), wsm: Sm::new(1.0, 0.02, 48000.0), psm: Sm::new(0.5, 0.02, 48000.0), dc_r: DcBlock::default(), s_ll: 0.0, s_rr: 0.0, s_lr: 0.0, pluck: Pluck::new(48000.0), bass: Bass::new(48000.0), beat: 0.0, gain: Sm::new(1.0, 0.02, 48000.0), lim: 1.0, dc: DcBlock::default(),
         }
     }
     /// Also publish the left and right channels as their own bus sources (`Pedalboard: Left` / `Pedalboard: Right`).
@@ -360,12 +364,13 @@ impl AudioProcessor for Board {
         let frames = (out.len() / channels).min(self.work.len());
         if (self.sh.rate.get() - rate).abs() > 1.0 { self.sh.rate.set(rate); }
         self.pluck.set_rate(rate);
+        self.bass.set_rate(rate);
         self.adopt();
-        if self.sh.restart_demo.swap(false, Ordering::Relaxed) { self.pluck.restart(); }
+        if self.sh.restart_demo.swap(false, Ordering::Relaxed) { self.pluck.restart(); self.bass.restart(); }
         // input
         let demo = self.sh.demo.load(Ordering::Relaxed);
         if demo {
-            self.pluck.render(&mut self.work[..frames]);
+            if self.sh.bass.load(Ordering::Relaxed) { self.bass.render(&mut self.work[..frames]); } else { self.pluck.render(&mut self.work[..frames]); }
         } else {
             let src = self.sh.source.load(Ordering::Relaxed);
             let blk = self.reader.read(src);

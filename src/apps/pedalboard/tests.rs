@@ -737,3 +737,83 @@ fn render_gear_pictures() {
         shot(&mut app, &format!("browse-c{cat}-p{page}"));
     }
 }
+
+// ---- the BOARDS button and the Live / Demo guitar / Demo bass input
+
+#[test]
+fn the_boards_button_is_on_the_strip_and_asks_the_shell_for_the_preset_sheet() {
+    let (mut app, _p) = rig();
+    app.ui.view = View::Board;
+    let z = zone_for(&mut app, |a| *a == Act::Boards);
+    // the button, not just the chip: the right-hand zone sits at the end of the strip, 94 px wide
+    let zs: Vec<Zone> = app.ui.zones.iter().filter(|z| z.act == Act::Boards).copied().collect();
+    let b = zs.iter().find(|z| z.x >= 650).expect("a BOARDS button at the right end of the strip");
+    assert!(b.w >= 80 && b.h >= 30 && b.x + b.w <= PW as i32 && b.y >= Ui::STRIP_Y);
+    let _ = z;
+    // nothing else on the strip overlaps it
+    for o in app.ui.zones.iter().filter(|o| o.y >= Ui::STRIP_Y && !(o.x == b.x && o.y == b.y)) {
+        let hit = o.x < b.x + b.w && b.x < o.x + o.w && o.y < b.y + b.h && b.y < o.y + o.h;
+        assert!(!hit || o.act == Act::Boards, "{:?} overlaps the BOARDS button", o.act);
+    }
+    assert!(!app.take_preset_request(), "nothing asked yet");
+    click(&mut app, b);
+    assert!(app.take_preset_request(), "a tap on BOARDS asks for the sheet");
+    assert!(!app.take_preset_request(), "and only once");
+    // the factory boards and the user's own are behind it, and SAVE adds one
+    let n0 = app.pre.entries().len();
+    assert!(n0 >= 200);
+    let i = app.pre.save_user("Touch Save", "User").unwrap();
+    assert!(app.pre.entries()[i].user && app.pre.entries().len() == n0 + 1);
+}
+
+#[test]
+fn the_input_cycles_live_demo_guitar_demo_bass() {
+    let (mut app, _p) = rig();
+    app.sh.demo.store(false, Ordering::Relaxed);
+    assert_eq!(app.input_mode(), 0);
+    let row = |app: &PedalboardApp| app.slint_rows().iter().find(|r| r.0 == "Input").unwrap().1.clone();
+    assert_eq!(row(&app), "Live");
+    app.ui.view = View::Board;
+    let z = zone_for(&mut app, |a| *a == Act::CycleInput);
+    click(&mut app, &z);
+    assert_eq!((app.input_mode(), row(&app).as_str()), (1, "Demo guitar"));
+    let z = zone_for(&mut app, |a| *a == Act::CycleInput);
+    click(&mut app, &z);
+    assert_eq!((app.input_mode(), row(&app).as_str()), (2, "Demo bass"));
+    assert!(app.sh.demo.load(Ordering::Relaxed) && app.sh.bass.load(Ordering::Relaxed));
+    let z = zone_for(&mut app, |a| *a == Act::CycleInput);
+    click(&mut app, &z);
+    assert_eq!((app.input_mode(), row(&app).as_str()), (0, "Live"));
+    assert!(!app.sh.bass.load(Ordering::Relaxed));
+    // an input picked in the rig leaves the bass behind
+    app.act(Act::Bass);
+    assert!(app.set_audio_input(0, Some(0)));
+    assert_eq!(app.input_mode(), 0);
+    // the setup page has all three, reachable by touch
+    app.ui.view = View::Setup;
+    app.paint();
+    for a in [Act::Source(true), Act::Bass, Act::Source(false), Act::Replay] {
+        assert!(app.ui.zones.iter().any(|z| z.act == a), "setup lacks {a:?}");
+    }
+}
+
+#[test]
+fn the_demo_bass_plays_through_the_board_and_replays_the_same() {
+    let (mut app, mut p) = rig();
+    for s in 0..SLOTS { app.sh.load(s, EMPTY, false); }
+    app.act(Act::Source(true));
+    let guitar = render(&mut p, 30);
+    app.act(Act::Bass);
+    let _ = render(&mut p, 4);
+    app.act(Act::Replay);
+    let a = render(&mut p, 60);
+    let _ = render(&mut p, 40);
+    app.act(Act::Replay);
+    let b = render(&mut p, 60);
+    assert!(peak(&a) > 0.05 && a.iter().all(|v| v.is_finite()));
+    let d = a.iter().zip(&b).map(|(x, y)| (x - y).abs()).fold(0.0, f32::max);
+    assert!(d < 0.02 * peak(&a), "the replayed bass differs by {d} (peak {})", peak(&a));
+    let n = a.len().min(guitar.len());
+    let diff = a[..n].iter().zip(&guitar[..n]).map(|(x, y)| (x - y).abs()).fold(0.0, f32::max);
+    assert!(diff > 0.05, "the bass sounds like the guitar");
+}
