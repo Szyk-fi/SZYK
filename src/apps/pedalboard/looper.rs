@@ -230,7 +230,7 @@ mk!(make_hold, Hold);
 pub static DEFS: [PedalDef; 4] = [
     PedalDef { id: "loop_station", name: "Loop Station", cat: Cat::Looper, ctls: &LOOP_CTLS, trails: true, aux: Some("UNDO"), ramp_face: false,
         look: look(0x1F2933, 0xFF6B6B, 0x0A0F14, 0xF0F4F8, 0xF2F6FA, 0xFF3B30, Case::Wide), make: make_loop,
-        blurb: "Record up to ten seconds, play it back, overdub with a decay, undo the last layer, and run it at half or double speed or backwards." },
+        blurb: "Record up to ten seconds, overdub, undo the last layer, and play it at half speed, double speed or backwards." },
     PedalDef { id: "stutter_box", name: "Stutter Box", cat: Cat::Looper, ctls: &STUTTER_CTLS, trails: false, aux: Some("STUTTER"), ramp_face: false,
         look: look(0xE8742C, 0x2B1304, 0x2B1304, 0xFFE9D6, 0x1C0D02, 0x2EE0A0, Case::Compact), make: make_stutter,
         blurb: "Hold the footswitch and the last slice of your playing repeats; set its length, pitch, chop and tempo division." },

@@ -195,3 +195,12 @@ fn the_gated_reverb_closes_after_its_hold_time() {
     let (short, long) = (tail(0.0), tail(1.0));
     assert!(long > short * 3.0 + 1e-6, "a longer hold keeps the tail open ({short:e} vs {long:e})");
 }
+
+#[test]
+fn the_new_pedals_blurbs_fit_the_picker_card() {
+    for (id, _) in MINE {
+        let d = all()[by_id(id).unwrap()];
+        let n = super::ui::wrap(d.blurb, 44).len();
+        assert!(n <= 3, "{id}: blurb needs {n} lines");
+    }
+}

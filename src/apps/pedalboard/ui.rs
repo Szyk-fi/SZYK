@@ -1081,7 +1081,13 @@ impl Ui {
             jewel(c, (x + 52) as f32, (y + 14) as f32, 2.2, lk.led, true);
             c.text(d.name, x + 68, y + 6, Fnt::M, 1, INK, -1);
             c.text(d.cat.name(), x + 338, y + 9, Fnt::S, 1, DIM, 1);
-            for (n, line) in wrap(d.blurb, 44).iter().take(3).enumerate() {
+            let mut lines = wrap(d.blurb, 44);
+            if lines.len() > 3 {
+                lines.truncate(3);
+                let last = lines[2].chars().take(40).collect::<String>();
+                lines[2] = format!("{}...", last.trim_end());
+            }
+            for (n, line) in lines.iter().enumerate() {
                 c.text(line, x + 68, y + 24 + n as i32 * 13, Fnt::S, 1, INK, -1);
             }
             // the star (its own touch target, beside the card's)
