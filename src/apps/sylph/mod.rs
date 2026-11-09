@@ -10,6 +10,8 @@ mod engine;
 mod phonemes;
 mod songs;
 #[cfg(test)]
+mod preset_tests;
+#[cfg(test)]
 mod tests;
 
 use crate::app::play_kit::{KitConfig, Layer, PlayHost, PlayKit, Routes, Throw};
@@ -24,10 +26,10 @@ use crate::util::AtomicF32;
 use embedded_graphics::mono_font::{MonoFont, MonoTextStyle};
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
-use embedded_graphics::primitives::{Circle, Line, PrimitiveStyle, Rectangle};
+use embedded_graphics::primitives::{Circle, PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;
 use engine::{Engine, Params, TYPES};
-use phonemes::{parse, syllable_names, Lang, Syl};
+use phonemes::{parse, syllable_names, Syl};
 use songs::Phrase;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -441,6 +443,17 @@ impl App for SylphApp {
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
         self.frame = self.frame.wrapping_add(1);
+        let (f1, f2) = (self.shared.f1.get().clamp(200.0, 1000.0), self.shared.f2.get().clamp(700.0, 3000.0));
+        let dx = 12.0 + 190.0 - 8.0 - ((f2 - 700.0) / 2300.0) * 174.0;
+        let dy = 246.0 + 8.0 + ((f1 - 200.0) / 800.0) * 88.0;
+        if self.shared.level.get() > 0.05 {
+            self.trail.push((dx, dy));
+            if self.trail.len() > 24 {
+                self.trail.remove(0);
+            }
+        } else if !self.trail.is_empty() {
+            self.trail.remove(0);
+        }
         draw_screen(self, fb);
     }
 }
@@ -768,17 +781,6 @@ fn draw_screen(app: &SylphApp, fb: &mut FrameBuffer) {
         fill(fb, 12, 44, w - 24, 82, rgb(PANEL.0, PANEL.1, PANEL.2));
         text(fb, "play syllable", 24, 52, &SPLEEN_6X12, rgb(DIM.0, DIM.1, DIM.2));
         text(fb, syl, 24, 72, &SPLEEN_16X32, rgb(WARM.0, WARM.1, WARM.2));
-        let cols = 8;
-        for k in 0..16usize {
-            let idx = (app.syl_index() / 16) * 16 + k;
-            if let Some((name, _)) = app.syls.get(idx) {
-                let x = 12 + 8 + (k % cols) as i32 * 76;
-                let y = 108 + (k / cols) as i32 * 0;
-                let _ = y;
-                let _ = name;
-                let _ = x;
-            }
-        }
         // The syllable page as a grid.
         for k in 0..16usize {
             let idx = (app.syl_index() / 16) * 16 + k;
@@ -817,8 +819,6 @@ fn draw_screen(app: &SylphApp, fb: &mut FrameBuffer) {
     text(fb, &read, 214, 308, &SPLEEN_6X12, rgb(DIM.0, DIM.1, DIM.2));
     let read2 = format!("vibrato {} @ {}  glide {}", app.value_text(4), app.value_text(5), app.value_text(7));
     text(fb, &read2, 214, 322, &SPLEEN_6X12, rgb(DIM.0, DIM.1, DIM.2));
-    let _ = Line::new(Point::zero(), Point::zero());
-    let _ = h;
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {

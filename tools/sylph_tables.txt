@@ -1,0 +1,158 @@
+SYL 0 a
+SYL 1 i
+SYL 2 u
+SYL 3 e
+SYL 4 o
+SYL 5 ka
+SYL 6 ki
+SYL 7 ku
+SYL 8 ke
+SYL 9 ko
+SYL 10 sa
+SYL 11 shi
+SYL 12 su
+SYL 13 se
+SYL 14 so
+SYL 15 ta
+SYL 16 chi
+SYL 17 tsu
+SYL 18 te
+SYL 19 to
+SYL 20 na
+SYL 21 ni
+SYL 22 nu
+SYL 23 ne
+SYL 24 no
+SYL 25 ha
+SYL 26 hi
+SYL 27 fu
+SYL 28 he
+SYL 29 ho
+SYL 30 ma
+SYL 31 mi
+SYL 32 mu
+SYL 33 me
+SYL 34 mo
+SYL 35 ya
+SYL 36 yu
+SYL 37 yo
+SYL 38 ra
+SYL 39 ri
+SYL 40 ru
+SYL 41 re
+SYL 42 ro
+SYL 43 wa
+SYL 44 wo
+SYL 45 ga
+SYL 46 gi
+SYL 47 gu
+SYL 48 ge
+SYL 49 go
+SYL 50 za
+SYL 51 ji
+SYL 52 zu
+SYL 53 ze
+SYL 54 zo
+SYL 55 da
+SYL 56 di
+SYL 57 du
+SYL 58 de
+SYL 59 do
+SYL 60 ba
+SYL 61 bi
+SYL 62 bu
+SYL 63 be
+SYL 64 bo
+SYL 65 pa
+SYL 66 pi
+SYL 67 pu
+SYL 68 pe
+SYL 69 po
+SYL 70 ja
+SYL 71 ju
+SYL 72 je
+SYL 73 jo
+SYL 74 n
+SYL 75 la
+SYL 76 lo
+SYL 77 li
+SYL 78 le
+SYL 79 lu
+SYL 80 doo
+SYL 81 dum
+SYL 82 ray
+SYL 83 may
+SYL 84 say
+SYL 85 day
+SYL 86 hey
+SYL 87 oh
+SYL 88 ah
+SYL 89 ooh
+SYL 90 eh
+SYL 91 ay
+SYL 92 ow
+SYL 93 you
+SYL 94 we
+SYL 95 love
+SYL 96 stay
+SYL 97 mind
+SYL 98 one
+SYL 99 come
+SYL 100 home
+SYL 101 star
+SYL 102 night
+SYL 103 light
+SYL 104 high
+SYL 105 sky
+SYL 106 fly
+SYL 107 free
+SYL 108 dream
+SYL 109 heart
+SYL 110 sing
+SYL 111 bring
+SYL 112 sun
+SYL 113 run
+SYL 114 slow
+SYL 115 glow
+SYL 116 show
+SYL 117 thing
+SYL 118 ring
+SYL 119 yeah
+SYL 120 tra
+SYL 121 pra
+SYL 122 stra
+SYL 123 tik
+SYL 124 tok
+SYL 125 pop
+SYL 126 beep
+SYL 127 zap
+SYL 128 zoom
+SYL 129 vox
+SYL 130 shine
+SYL 131 cheer
+SYL 132 jam
+PHRASE 1 Little Star
+PHRASE 2 Ode Ahh
+PHRASE 3 Row Along
+PHRASE 4 Brother Round
+PHRASE 5 Grace Line
+PHRASE 6 Old Friends
+PHRASE 7 Sakura Sky
+PHRASE 8 Kawaii Run
+PHRASE 9 Moon Gate
+PHRASE 10 Neon Rise
+PHRASE 11 Glass Heart
+PHRASE 12 Skyline
+PHRASE 13 Dream Loop
+PHRASE 14 Ooh Pad
+PHRASE 15 Choir Rise
+PHRASE 16 Amen Fall
+PHRASE 17 Night Vocalise
+PHRASE 18 Scoop Waltz
+PHRASE 19 Scat Run
+PHRASE 20 Low Chant
+PHRASE 21 March Words
+PHRASE 22 Robot Hello
+PHRASE 23 Beep Code
+PHRASE 24 Cheer Jam
+PHRASE 25 Slow Home

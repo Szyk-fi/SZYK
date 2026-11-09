@@ -300,12 +300,12 @@ pub fn syllable_names() -> Vec<(String, Lang)> {
     }
     v.push(("n".to_string(), Lang::Japanese));
     for e in [
-        "la", "lo", "li", "le", "lu", "ya", "yo", "doo", "dum", "da", "ba", "ma", "mo", "no", "ray", "may", "say", "day", "hey", "oh", "ah", "ooh", "eh", "ay", "ow", "you", "I", "we", "me", "love", "stay",
+        "la", "lo", "li", "le", "lu", "doo", "dum", "ray", "may", "say", "day", "hey", "oh", "ah", "ooh", "eh", "ay", "ow", "you", "we", "love", "stay",
         "mind", "one", "come", "home", "star", "night", "light", "high", "sky", "fly", "free", "dream", "heart", "sing", "bring", "sun", "run", "go", "so", "slow", "glow", "show", "thing", "ring", "yeah", "ha",
         "tra", "pra", "stra", "tik", "tok", "pop", "beep", "zap", "zoom", "vox", "shine", "cheer", "jam",
     ] {
         let lang = Lang::English;
-        if !v.iter().any(|(n, l)| n == e && *l == lang) {
+        if !v.iter().any(|(n, _)| n == e) {
             v.push((e.to_string(), lang));
         }
     }

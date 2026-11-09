@@ -529,6 +529,8 @@ impl Engine {
                 }
                 let tilt = (vt.tilt_hz * (0.55 + 0.9 * p.bright) * (0.55 + 0.6 * v.vel)).clamp(800.0, sr * 0.45);
                 let tilt_a = 1.0 - (-TAU * tilt / sr).exp();
+                // A darker source is quieter; bring it back up so voices sit at one loudness, and stacked voices down.
+                let comp = (4000.0 / tilt).sqrt().clamp(0.75, 2.2) * (oq_gain(vt.oq, p.tension)) * (500.0 / v.cur.f[0].max(150.0)).powf(0.8).clamp(0.6, 2.0) / (1.0 + 1.4 * choir).sqrt();
                 let oq = (vt.oq * (1.18 - 0.5 * p.tension)).clamp(0.25, 0.9);
                 let tp = 0.6 * oq;
                 let tn = 0.4 * oq;
@@ -562,7 +564,7 @@ impl Engine {
                         src += d * wgt[k];
                     }
                     let shimmer = 1.0 + (if vt.robot { 0.0 } else { 0.04 }) * v.shim;
-                    v.tilt_y += tilt_a * (src * 0.12 * shimmer - v.tilt_y);
+                    v.tilt_y += tilt_a * (src * 0.12 * comp * shimmer - v.tilt_y);
                     let white = noise(&mut v.rng);
                     let mut x = v.tilt_y * amp + white * asp_level * 0.14;
                     for k in 0..5 {
@@ -609,8 +611,13 @@ impl Engine {
 }
 
 /// Output scale of the formant cascade (set so a sung vowel peaks near -8 dBFS).
-pub const OUT_GAIN: f32 = 0.09;
+pub const OUT_GAIN: f32 = 0.11;
 pub const NOISE_GAIN: f32 = 0.08;
+
+/// A more open glottis gives a weaker pulse, so open quotient is paid back in gain.
+fn oq_gain(base: f32, tension: f32) -> f32 {
+    ((base * (1.18 - 0.5 * tension)).clamp(0.25, 0.9) / 0.5).clamp(0.7, 1.8)
+}
 
 fn ms_to_samples(ms: f32, sr: f32) -> i64 {
     if ms <= 0.0 { i64::MAX } else { (ms * 0.001 * sr).max(1.0) as i64 }

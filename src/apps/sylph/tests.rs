@@ -506,3 +506,16 @@ fn preset_values_round_trip_through_the_controls() {
     assert_eq!(a.norm(0), 0.0);
     assert_eq!(a.norm(13), 0.0);
 }
+
+/// `cargo test sylph_tables -- --ignored --nocapture` lists the syllables and phrases in order, for tools/gen_sylph.py.
+#[test]
+#[ignore]
+fn sylph_tables() {
+    let a = app();
+    for (i, (n, _)) in a.syls.iter().enumerate() {
+        println!("SYL {i} {n}");
+    }
+    for (i, p) in a.phrases.iter().enumerate() {
+        println!("PHRASE {} {}", i + 1, p.name);
+    }
+}
