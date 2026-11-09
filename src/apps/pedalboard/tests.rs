@@ -510,7 +510,7 @@ fn render_pedalboard_pictures() {
             None => false,
         }
     };
-    for (tag, want) in [("a", "Bell Spring"), ("b", "Glass Leveler"), ("c", "Studio Sparkle")] {
+    for (tag, want) in [("a", "Brit Stack Roar"), ("b", "Wall of Bloom"), ("c", "Nashville Sheen"), ("d", "Sunday Morning Wash"), ("e", "Chug Machine"), ("f", "Loop Station Drone Bed")] {
         let _ = pick(&mut app, want);
         app.sh.demo.store(true, Ordering::Relaxed);
         app.sh.restart_demo.store(true, Ordering::Relaxed);

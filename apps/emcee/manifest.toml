@@ -1,0 +1,39 @@
+id = "emcee"
+name = "Emcee"
+icon = "mi_icons/emcee.svg"
+category = "instrument"
+description = "Rap-flow generator: sixteen styles of syllable rhythm locked to the project clock, a formant voice that babbles the sound of the words, and ten signal outputs plus notes for the rest of the rig."
+audio_outputs = ["Emcee"]
+note_outputs = ["Emcee"]
+
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Emcee: Density",
+    "Emcee: Grit",
+    "Emcee: Transpose",
+    "Emcee: Reseed",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Emcee: Trig",
+    "Emcee: Accent",
+    "Emcee: Gate",
+    "Emcee: Breath",
+    "Emcee: Phrase",
+    "Emcee: Phrase End",
+    "Emcee: Bar",
+    "Emcee: Env",
+    "Emcee: Pitch",
+    "Emcee: Ad-lib",
+]
+
+[port_kinds]
+"Emcee: Reseed" = "gate"
+"Emcee: Trig" = "gate"
+"Emcee: Accent" = "gate"
+"Emcee: Gate" = "gate"
+"Emcee: Breath" = "gate"
+"Emcee: Phrase" = "gate"
+"Emcee: Phrase End" = "gate"
+"Emcee: Bar" = "gate"
+"Emcee: Ad-lib" = "gate"

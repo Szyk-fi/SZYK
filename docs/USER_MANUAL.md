@@ -789,6 +789,8 @@ row) rather than generating their own signal.
 | **Warps** | Warps clone: cross-modulates two live app outputs (carrier/modulator). |
 | **Beads** | Beads (the module's own code, open-sourced Oct 2026): granular textures, "Beads as a delay", four recording media, and its wavetable synth when nothing is patched. In L / In R pick sources (one = mono, twice the buffer); the pads are SEED (tap, or hold 1.5 s to free-run). |
 | **SYLPH** | A singing synthesizer with a voice of its own (no recordings): the pads play notes or pick a syllable (F2 changes layer), a MIDI keyboard and other apps' notes sing too, and the Phrase dial makes it sing a line by itself in time with the clock. Voice, Gender, Breath, Tension, vibrato, Glide, Choir and Snap shape the sound; Mode Lyric sings the phrase's words at your pitches. See docs/SYLPH.md. |
+
+| **Emcee** | A rap-flow generator: pick one of 16 flow styles (STYLE page or the pads), and it makes the rhythm of syllables, locked to the project clock. It babbles them in a vocal-tract voice (not words), and sends Trig, Accent, Gate, Breath, Phrase, Phrase End, Bar, Env, Pitch and Ad-lib out as signals plus notes. MUTATE (K1) re-rolls some syllables, REGEN (stick click) draws a new seed, R1 changes page. Hold F2 for presets. |
 | **Clouds** | Clouds granular processor (ported DSP). |
 | **Nautilus** | Qu-Bit Nautilus-inspired 8-line codependent stereo delay network. |
 | **Umbra** | A 24-algorithm glitch/texture multi-effect. |

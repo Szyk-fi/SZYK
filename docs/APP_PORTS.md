@@ -727,6 +727,27 @@ No ports (a screen-only app).
 | in | Elements: Level | level | works | measured: driving it changes the sound |
 | out | audio Elements | audio | works | audible in the audit |
 
+### Emcee
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Emcee: Density | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Emcee: Grit | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Emcee: Transpose | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Emcee: Reseed | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Emcee | audio | wired | declared on the AudioBus |
+| out | notes Emcee | notes | unverified | declared; the generic scenario did not make it play |
+| out | Emcee: Trig | gate/trig | unverified | declared; did not move in the generic scenario |
+| out | Emcee: Accent | CV | unverified | declared; did not move in the generic scenario |
+| out | Emcee: Gate | gate/trig | unverified | declared; did not move in the generic scenario |
+| out | Emcee: Breath | CV | unverified | declared; did not move in the generic scenario |
+| out | Emcee: Phrase | CV | unverified | declared; did not move in the generic scenario |
+| out | Emcee: Phrase End | CV | unverified | declared; did not move in the generic scenario |
+| out | Emcee: Bar | CV | unverified | declared; did not move in the generic scenario |
+| out | Emcee: Env | CV | unverified | declared; did not move in the generic scenario |
+| out | Emcee: Pitch | CV | works | moved in the audit |
+| out | Emcee: Ad-lib | CV | unverified | declared; did not move in the generic scenario |
+
 ### Hydra
 
 | dir | port | kind | status | note |
@@ -1576,4 +1597,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-99 apps. Port rows: 215 works, 665 wired, 170 unverified, 0 declared only, 0 missing, 9 n/a.
+99 apps. Port rows: 211 works, 670 wired, 180 unverified, 0 declared only, 0 missing, 9 n/a.
