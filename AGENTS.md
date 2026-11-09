@@ -2665,3 +2665,10 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 ## 2026-11-09 - Pedalboard knobs no longer overlap (Claude Sonnet 5.5, branch `pedalboard-knobs`)
 - Board tiles: `Ui::board_knobs(n)` lays the (up to four) knobs out by count (radius 12 / 11 / 7.5, 4 px or more between value arcs, inside the enclosure, clear of the family line and level bar); `art::knob` small variant has a tighter arc (r+3.2, stroke 2). Face: `Ui::face_grid(def)` (columns 3/4/ceil(n/2) for 5-6 / 7-8 / 9+ controls, knob radius limited by the cell so the tick ring (13.7 px) keeps a 4 px gap, rows keep the value pills clear of the next row). Audio unchanged.
 - Tests `pedalboard_ui_board_knobs_never_touch_for_any_pedal` and `pedalboard_ui_face_controls_never_overlap_for_any_pedal` run over every pedal in the catalogue. Pictures `progress-shots/fix23-pedalboard-*` (`boardall-NN` shows every pedal on a board, `face-many-*` the faces with the most controls). Board knobs are 15 px caps with four controls: they are indicators; a tap on the pedal opens its face. Simulator only.
+
+
+## 2026-11-09: Claude: Pedalboard wave 2a, amps / cabs / fuzz / dynamics / EQ (branch pedals-amps)
+- 43 new pedals (37 -> 80): `amps.rs` (8 amps + 6 cabs, new family `Cat::Amp` "AMP & CAB", FIR cabs synthesised from biquads, rebuilt on MIC/ROOM/CUT changes), `fuzz.rs` (13 drive + Bit Fuzz in LO-FI), `dynamics_more.rs` (11), `eq.rs` (4, in FILTER). Registered in `defs.rs::all()`, `pdef()` helper added.
+- Browser: nine tabs (pitch 788/n) and eight pedals a page with PREV / NEXT (`Act::Page`).
+- Tests: `tests_gear.rs`; all 59 pedalboard tests pass. `tools/pedal_catalogue.txt` regenerated (80 pedals). Pictures: `render_gear_pictures` -> `progress-shots/fix24a-*`.
+- Caveat: levels measured, not heard. Not pushed, not merged.
