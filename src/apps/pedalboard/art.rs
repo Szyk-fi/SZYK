@@ -230,6 +230,11 @@ pub fn glyph(c: &mut Canvas, cat: Cat, cx: f32, cy: f32, s: f32, t: f32, col: u3
             poly(c, &[p(-0.6, -0.4), p(-1.0, 0.0), p(-0.6, 0.4)], t, col);
             poly(c, &[p(0.6, -0.4), p(1.0, 0.0), p(0.6, 0.4)], t, col);
         }
+        Cat::Amp => {
+            c.arc(cx, cy, 0.95 * s, t, 0.0, 2.0 * PI, col);
+            c.arc(cx, cy, 0.5 * s, t, 0.0, 2.0 * PI, col);
+            c.arc(cx, cy, 0.12 * s, t * 1.5, 0.0, 2.0 * PI, col);
+        }
         Cat::LoFi => {
             poly(c, &[p(-1.0, 0.7), p(-1.0, 0.35), p(-0.5, 0.35), p(-0.5, 0.0), p(0.0, 0.0), p(0.0, -0.35), p(0.5, -0.35), p(0.5, -0.7), p(1.0, -0.7)], t, col);
         }
@@ -249,6 +254,7 @@ pub fn cat_colour(cat: Cat) -> u32 {
         Cat::LoFi => 0xFF7ACB,
         Cat::Looper => 0xC3F25C,
         Cat::Utility => 0xA7B4C8,
+        Cat::Amp => 0xE0603A,
     }
 }
 

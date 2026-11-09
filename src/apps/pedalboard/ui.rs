@@ -1039,7 +1039,7 @@ impl Ui {
         // two rows of family chips: ALL / FAV / RECENT first, then the families
         for (n, &fl) in ORDER.iter().enumerate() {
             let (label, col) = match fl { F_ALL => ("ALL", AMBER), F_FAV => ("FAVOURITES", 0xFFD84F), F_RECENT => ("RECENT", TEAL), i => (Cat::ALL[i].name(), cat_colour(Cat::ALL[i])) };
-            let (x, y, w) = if n < 7 { (6 + n as i32 * 114, 46, 108) } else { (6 + (n as i32 - 7) * 98, 86, 94) };
+            let (x, y, w) = if n < 8 { (6 + n as i32 * 98, 46, 94) } else { (6 + (n as i32 - 8) * 98, 86, 94) };
             self.button_c(c, x, y, w, 36, label, self.cat == fl, Act::Cat(fl), col);
         }
         // first-letter stepper

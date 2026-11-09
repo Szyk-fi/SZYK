@@ -212,3 +212,17 @@ The catalogue is 78 pedals (was 37) in ten families; `tools/pedal_catalogue.txt`
 
 **Said plainly**: nothing was heard by ear, only measured. Key Harmony and Growl Synth track pitch by zero crossings: good on single notes, unreliable on chords and very low or noisy input (the last good note is held). Freq Shifter's quadrature filter has a 32-sample delay and leaks a little near DC and Nyquist. The loopers hold the dry signal until you play them (Loop Station starts stopped). Hold Pad is mono (the stereo test needs identical channels with F2 up). Sync switches on Pong Delay, Stutter Box and Trance Gate follow the board tempo only after a tap.
 
+
+
+## Wave 2a: amps, cabs, fuzz, dynamics and EQ (43 pedals, 80 in all)
+
+New files: `amps.rs` (family AMP & CAB: 8 amp heads / preamps and 6 cabinets), `fuzz.rs` (13 drive pedals and a bit-crushing fuzz in LO-FI), `dynamics_more.rs` (11), `eq.rs` (4, family FILTER). All names, faces and blurbs are original.
+
+* **Amps** (`Glass Clean`, `Brit Crunch`, `Roar Stack`, `Tweed Sag`, `Lead Furnace`, `Iron Gain`, `Bass Deck`, `Wood DI`): one engine with up to four asymmetric tube-style stages with coupling high-passes, a Miller low-pass, a three-band tone stack, a sagging power section and a presence shelf, all inside a 4x oversampler; GAIN, BASS, MID, TREBLE, MASTER, PRESENCE and a BRIGHT dip switch. The high-gain heads carry a gate.
+* **Cabs** (`Hollow 1x12`, `Twin Twelve`, `Wall Four`, `Low Rise`, `Tiny Ten`, `Room Mic`): a 512-tap FIR whose impulse response is synthesised from a biquad cascade (high-pass, cone resonance, dip, bark, proximity shelf, two low-passes) plus a comb for the speaker array and early reflections for the room. It is rebuilt in-process when MIC, ROOM, LOW CUT or HIGH CUT change, into a preallocated buffer. No recorded impulse responses are used.
+* **Drive / fuzz**: `Clean Lift`, `Tube Push`, `Treble Booster`, `Iron Metal`, `Tape Heat`, `Warm Pre`, `Octa Fuzz`, `Velcro Gate`, `Bender Fuzz`, `Fold Fuzz`, `Slam Dist`, `Blue Keys`, `Crunch Box` (family DRIVE, 4x oversampled, the aliasing test covers them) and `Bit Fuzz` (LO-FI, aliases on purpose).
+* **Dynamics**: `Glow Comp` (optical), `Fast Grip` (FET), `Velvet Mu` (vari-mu), `Studio Comp`, `Long Sustain`, `Hard Ceiling` (1 ms look-ahead limiter), `Quiet Gate`, `Opening Expander`, `Sidestep Duck`, `Volume Foot`, `Auto Swell` (3 ms look-ahead so each note starts silent).
+* **EQ**: `Seven Band` (graphic, 100 Hz to 6.4 kHz), `Sweep EQ`, `Mid Push`, `Tilt Balance`.
+* The browser has a ninth tab, AMP & CAB (second in the row), and pages eight pedals at a time (PREV / NEXT; the encoder still walks the whole list).
+* Tests: `tests_gear.rs` (level band -20..+14 dB, differs from dry and from every sibling, every face knob and every switch position moves the sound, gates and expanders judged on a riff with volume gaps), plus all the catalogue-wide tests. Levels and make-up gains were set by measurement against a plucked riff, not by ear; nothing here has been auditioned.
+* Pictures: `render_gear_pictures` (ignored; `PEDAL_SHOTS`, `PEDAL_PREFIX`).

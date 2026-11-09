@@ -4,13 +4,13 @@
 use serde_json::{json, Value};
 use std::path::Path;
 
-/// Filter indices: 0..=9 are the families in `Cat::ALL` order, then these three.
-pub const F_ALL: usize = 10;
-pub const F_FAV: usize = 11;
-pub const F_RECENT: usize = 12;
-pub const NFILT: usize = 13;
+/// Filter indices: 0..=10 are the families in `Cat::ALL` order, then these three.
+pub const F_ALL: usize = 11;
+pub const F_FAV: usize = 12;
+pub const F_RECENT: usize = 13;
+pub const NFILT: usize = 14;
 /// Order the chips are drawn (and the hardware knob steps) in.
-pub const ORDER: [usize; NFILT] = [F_ALL, F_FAV, F_RECENT, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+pub const ORDER: [usize; NFILT] = [F_ALL, F_FAV, F_RECENT, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 pub const PER_PAGE: usize = 8;
 pub const MAX_RECENT: usize = 12;
 
