@@ -59,6 +59,10 @@ pub enum Act {
     Opt(u8),
     Cat(usize),
     Pick(usize),
+    /// Picker: previous / next page, previous / next first letter, and the star on a card (index in the list).
+    Page(i32),
+    Letter(i32),
+    Fav(usize),
     Scene(usize),
     SceneMode(bool),
     Tap,
@@ -162,6 +166,10 @@ pub struct Ui {
     pub ctl: usize,
     pub cat: usize,
     pub pick: usize,
+    /// Picker first-letter filter (0 = any), favourites and recent pedals by id.
+    pub letter: u8,
+    pub favs: Vec<String>,
+    pub recent: Vec<String>,
     pub edit_scroll: usize,
     pub scene_save: bool,
     pub zones: Vec<Zone>,
@@ -174,7 +182,7 @@ pub struct Ui {
 
 impl Ui {
     pub fn new() -> Ui {
-        Ui { view: View::Board, slot: 0, cursor: 0, ctl: 0, cat: 0, pick: 0, edit_scroll: 0, scene_save: false, zones: Vec::new(), drag_from: None, drag_to: None, drag_xy: (0.0, 0.0), drag_trash: false, taps: Default::default() }
+        Ui { view: View::Board, slot: 0, cursor: 0, ctl: 0, cat: super::picker::F_ALL, pick: 0, letter: 0, favs: Vec::new(), recent: Vec::new(), edit_scroll: 0, scene_save: false, zones: Vec::new(), drag_from: None, drag_to: None, drag_xy: (0.0, 0.0), drag_trash: false, taps: Default::default() }
     }
 
     pub fn zone(&mut self, x: i32, y: i32, w: i32, h: i32, act: Act, k: ZK) {
@@ -977,47 +985,120 @@ impl Ui {
 
     // ------------------------------------------------------------------------------------------------ browser
 
+    /// Pedals of one family (catalogue order), or every pedal A to Z for the ALL filter.
     pub fn defs_in(cat: usize) -> Vec<usize> {
-        all().iter().enumerate().filter(|(_, d)| d.cat == Cat::ALL[cat.min(Cat::ALL.len() - 1)]).map(|(i, _)| i).collect()
+        if cat >= Cat::ALL.len() {
+            let mut v: Vec<usize> = (0..all().len()).collect();
+            v.sort_by_key(|&i| all()[i].name);
+            return v;
+        }
+        all().iter().enumerate().filter(|(_, d)| d.cat == Cat::ALL[cat]).map(|(i, _)| i).collect()
+    }
+
+    /// The filter's pedals before the letter filter.
+    fn base_list(&self) -> Vec<usize> {
+        use super::picker::*;
+        let ids = |l: &[String]| -> Vec<usize> { l.iter().filter_map(|id| by_id(id)).collect() };
+        match self.cat {
+            F_FAV => { let mut v = ids(&self.favs); v.sort_by_key(|&i| all()[i].name); v }
+            F_RECENT => ids(&self.recent),
+            c => Ui::defs_in(c),
+        }
+    }
+
+    /// First letters that have a pedal in the current filter.
+    pub fn letters(&self) -> Vec<u8> {
+        let mut l: Vec<u8> = self.base_list().iter().filter_map(|&i| all()[i].name.bytes().next()).map(|b| b.to_ascii_uppercase()).collect();
+        l.sort_unstable();
+        l.dedup();
+        l
+    }
+
+    /// What the picker shows: the filter, narrowed by the first letter.
+    pub fn list(&self) -> Vec<usize> {
+        let mut v = self.base_list();
+        if self.letter != 0 {
+            v.retain(|&i| all()[i].name.bytes().next().map(|b| b.to_ascii_uppercase()) == Some(self.letter));
+        }
+        v
+    }
+
+    /// Step the letter filter through the letters that exist (ANY -> A -> ... -> ANY).
+    pub fn step_letter(&mut self, d: i32) {
+        let ls = self.letters();
+        let mut seq = vec![0u8];
+        seq.extend(ls);
+        let p = seq.iter().position(|&b| b == self.letter).unwrap_or(0) as i32;
+        self.letter = seq[(p + d).rem_euclid(seq.len() as i32) as usize];
+        self.pick = 0;
     }
 
     fn browse(&mut self, c: &mut Canvas, f: &Frame) {
+        use super::picker::*;
         let _ = f;
-        for (i, cat) in Cat::ALL.iter().enumerate() {
-            self.button_c(c, 6 + i as i32 * 98, 48, 94, 36, cat.name(), self.cat == i, Act::Cat(i), cat_colour(*cat));
+        // two rows of family chips: ALL / FAV / RECENT first, then the families
+        for (n, &fl) in ORDER.iter().enumerate() {
+            let (label, col) = match fl { F_ALL => ("ALL", AMBER), F_FAV => ("FAVOURITES", 0xFFD84F), F_RECENT => ("RECENT", TEAL), i => (Cat::ALL[i].name(), cat_colour(Cat::ALL[i])) };
+            let (x, y, w) = if n < 7 { (6 + n as i32 * 114, 46, 108) } else { (6 + (n as i32 - 7) * 98, 86, 94) };
+            self.button_c(c, x, y, w, 36, label, self.cat == fl, Act::Cat(fl), col);
         }
-        let list = Ui::defs_in(self.cat);
+        // first-letter stepper
+        self.button(c, 604, 86, 48, 36, "<", false, Act::Letter(-1));
+        c.text(if self.letter == 0 { "ANY".to_string() } else { (self.letter as char).to_string() }.as_str(), 688, 96, Fnt::M, 1, if self.letter == 0 { DIM } else { AMBER }, 0);
+        self.button(c, 724, 86, 48, 36, ">", false, Act::Letter(1));
+
+        let list = self.list();
+        let pages = list.len().div_ceil(PER_PAGE).max(1);
         self.pick = self.pick.min(list.len().saturating_sub(1));
-        for (k, &di) in list.iter().enumerate() {
+        let page = self.pick / PER_PAGE;
+        if list.is_empty() {
+            let msg = match self.cat { F_FAV => "No favourites yet. Tap the star on any pedal to keep it here.", F_RECENT => "Nothing added yet. The pedals you add show up here.", _ => "No pedals start with that letter here." };
+            c.text(msg, 400, 250, Fnt::M, 1, DIM, 0);
+        }
+        for (j, &di) in list.iter().enumerate().skip(page * PER_PAGE).take(PER_PAGE) {
+            let k = j;
+            let jj = (j - page * PER_PAGE) as i32;
             let d = all()[di];
             let lk = d.look;
-            let (x, y) = (10 + (k % 2) as i32 * 392, 92 + (k / 2) as i32 * 80);
+            let (x, y) = (10 + (jj % 2) * 392, 130 + (jj / 2) * 72);
             let sel = k == self.pick;
-            c.rrect_a(x + 1, y + 3, 386, 74, 10.0, 0x000000, 0.5);
-            c.gradient(x, y, 386, 74, 10.0, 0x2C303B, 0x1D2028);
-            c.rrect_line(x, y, 386, 74, 10.0, if sel { 2.5 } else { 1.0 }, if sel { AMBER } else { 0x3F4657 });
-            c.rect(x + 1, y + 14, 3, 46, cat_colour(d.cat));
-            // the pedal in miniature
-            c.gradient(x + 8, y + 8, 56, 58, 8.0, mix(lk.body, 0xFFFFFF, 0.12), mix(lk.body, 0x000000, 0.18));
-            texture(c, x + 8, y + 8, 56, 58, 8.0, di as i32, 0.9);
-            c.rrect_line(x + 8, y + 8, 56, 58, 8.0, 2.0, lk.trim);
-            glyph(c, d.cat, (x + 36) as f32, (y + 25) as f32, 9.0, 1.8, mix(lk.ink, lk.body, 0.1));
-            for (j, (_, _)) in d.face().filter(|(_, ct)| !ct.is_switch()).take(4).enumerate() {
-                let (kx, ky) = ((x + 17 + j as i32 * 13) as f32, (y + 50) as f32);
-                c.circle(kx, ky, 4.6, mix(lk.knob, 0x000000, 0.3));
-                c.circle(kx, ky - 0.4, 3.8, lk.knob);
-                c.circle(kx, ky - 1.2, 1.2, lk.mark);
+            let fav = self.favs.iter().any(|f| f == d.id);
+            c.rrect_a(x + 1, y + 3, 386, 66, 10.0, 0x000000, 0.5);
+            c.gradient(x, y, 386, 66, 10.0, 0x2C303B, 0x1D2028);
+            c.rrect_line(x, y, 386, 66, 10.0, if sel { 2.5 } else { 1.0 }, if sel { AMBER } else { 0x3F4657 });
+            c.rect(x + 1, y + 12, 3, 42, cat_colour(d.cat));
+            // the pedal in miniature: body, family glyph, its knobs and LED
+            c.gradient(x + 8, y + 7, 52, 52, 8.0, mix(lk.body, 0xFFFFFF, 0.12), mix(lk.body, 0x000000, 0.18));
+            texture(c, x + 8, y + 7, 52, 52, 8.0, di as i32, 0.9);
+            c.rrect_line(x + 8, y + 7, 52, 52, 8.0, 2.0, lk.trim);
+            glyph(c, d.cat, (x + 34) as f32, (y + 24) as f32, 8.0, 1.7, mix(lk.ink, lk.body, 0.1));
+            for (n, (_, _)) in d.face().filter(|(_, ct)| !ct.is_switch()).take(4).enumerate() {
+                let (kx, ky) = ((x + 16 + n as i32 * 12) as f32, (y + 47) as f32);
+                c.circle(kx, ky, 4.4, mix(lk.knob, 0x000000, 0.3));
+                c.circle(kx, ky - 0.4, 3.6, lk.knob);
+                c.circle(kx, ky - 1.1, 1.1, lk.mark);
             }
-            jewel(c, (x + 56) as f32, (y + 16) as f32, 2.2, lk.led, true);
-            c.text(d.name, x + 74, y + 8, Fnt::M, 1, INK, -1);
-            let meta = format!("{} controls{}", d.ctls.len() + 1, if d.aux.is_some() { ", 2 switches" } else { "" });
-            c.text(&meta, x + 378, y + 10, Fnt::S, 1, DIM, 1);
-            for (j, line) in wrap(d.blurb, 52).iter().take(3).enumerate() {
-                c.text(line, x + 74, y + 28 + j as i32 * 13, Fnt::S, 1, INK, -1);
+            jewel(c, (x + 52) as f32, (y + 14) as f32, 2.2, lk.led, true);
+            c.text(d.name, x + 68, y + 6, Fnt::M, 1, INK, -1);
+            c.text(d.cat.name(), x + 338, y + 9, Fnt::S, 1, DIM, 1);
+            for (n, line) in wrap(d.blurb, 44).iter().take(3).enumerate() {
+                c.text(line, x + 68, y + 24 + n as i32 * 13, Fnt::S, 1, INK, -1);
             }
-            self.zone(x, y, 386, 74, Act::Pick(k), ZK::Tap);
+            // the star (its own touch target, beside the card's)
+            let (sx, sy) = ((x + 366) as f32, (y + 38) as f32);
+            let col = if fav { 0xFFD84F } else { 0x6C7385 };
+            let pts: Vec<(f32, f32)> = (0..5).map(|n| { let a = -std::f32::consts::FRAC_PI_2 + n as f32 * std::f32::consts::TAU / 5.0; (sx + 10.0 * a.cos(), sy + 10.0 * a.sin()) }).collect();
+            if fav { c.circle(sx, sy, 7.0, col); }
+            for n in 0..5 { let (a, b) = (pts[n], pts[(n + 2) % 5]); c.line(a.0, a.1, b.0, b.1, 2.0, col); }
+            self.zone(x, y, 336, 66, Act::Pick(k), ZK::Tap);
+            self.zone(x + 340, y + 15, 46, 51, Act::Fav(k), ZK::Tap);
         }
-        c.text(&format!("Putting a pedal in slot {}.", self.slot + 1), 14, 436, Fnt::M, 1, DIM, -1);
+        // footer: page stepper, count, cancel
+        let n = list.len();
+        c.text(&format!("Slot {}   {} pedal{}", self.slot + 1, n, if n == 1 { "" } else { "s" }), 14, 438, Fnt::M, 1, DIM, -1);
+        self.button(c, 300, 430, 60, 40, "<", false, Act::Page(-1));
+        c.text(&format!("{} / {}", page + 1, pages), 405, 440, Fnt::M, 1, INK, 0);
+        self.button(c, 450, 430, 60, 40, ">", false, Act::Page(1));
         self.button(c, 640, 432, 150, 40, "CANCEL", false, Act::Back);
     }
 

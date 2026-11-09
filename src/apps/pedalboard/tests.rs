@@ -522,7 +522,7 @@ fn render_pedalboard_pictures() {
     // a full board: nine pedals from across the families, two of them bypassed
     for k in 0..SLOTS { app.sh.load(k, EMPTY, false); }
     let mut put = 0;
-    for cat in 0..8usize {
+    for cat in 0..Cat::ALL.len() {
         for (k, d) in all().iter().enumerate().filter(|(_, d)| d.cat as usize == cat).take(if cat < 1 { 2 } else { 1 }) {
             if put < SLOTS { app.sh.load(put, k, true); put += 1; let _ = d; }
         }

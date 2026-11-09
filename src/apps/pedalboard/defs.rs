@@ -5,13 +5,13 @@
 pub const MAXP: usize = 16;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Cat { Drive, Dynamics, Modulation, Delay, Reverb, Pitch, Filter, LoFi }
+pub enum Cat { Drive, Dynamics, Modulation, Delay, Reverb, Pitch, Filter, LoFi, Looper, Utility }
 impl Cat {
-    pub const ALL: [Cat; 8] = [Cat::Drive, Cat::Dynamics, Cat::Modulation, Cat::Delay, Cat::Reverb, Cat::Pitch, Cat::Filter, Cat::LoFi];
+    pub const ALL: [Cat; 10] = [Cat::Drive, Cat::Dynamics, Cat::Modulation, Cat::Delay, Cat::Reverb, Cat::Pitch, Cat::Filter, Cat::LoFi, Cat::Looper, Cat::Utility];
     pub fn name(self) -> &'static str {
         match self {
             Cat::Drive => "DRIVE", Cat::Dynamics => "DYNAMICS", Cat::Modulation => "MODULATION", Cat::Delay => "DELAY",
-            Cat::Reverb => "REVERB", Cat::Pitch => "PITCH", Cat::Filter => "FILTER", Cat::LoFi => "LO-FI",
+            Cat::Reverb => "REVERB", Cat::Pitch => "PITCH", Cat::Filter => "FILTER", Cat::LoFi => "LO-FI", Cat::Looper => "LOOPER", Cat::Utility => "UTILITY",
         }
     }
 }
@@ -161,6 +161,11 @@ pub fn all() -> &'static [&'static PedalDef] {
         v.extend(pitch::DEFS.iter());
         v.extend(filter::DEFS.iter());
         v.extend(lofi::DEFS.iter());
+        v.extend(looper::DEFS.iter());
+        v.extend(time_fx::DELAY_DEFS.iter());
+        v.extend(time_fx_verbs::DEFS.iter());
+        v.extend(tone_fx::DEFS.iter());
+        v.extend(tone_fx2::DEFS.iter());
         v
     })
 }
