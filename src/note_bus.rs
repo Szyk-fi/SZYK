@@ -499,7 +499,7 @@ impl NoteBus {
 }
 
 /// Most instruments one source can play besides its route.
-pub const FAN_MAX: usize = 32;
+pub const FAN_MAX: usize = 40;
 
 /// The instruments a source plays IN ADDITION to its route (`NOTE_NONE`-filled slots are unused). A route is one
 /// instrument; the Pads node can be cabled to several (two copies of Plaits, a MIDI Out) and plays them all.
