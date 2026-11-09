@@ -164,3 +164,10 @@ Both apps got 100 new presets in six style chips. Each new preset starts from on
 - Tests: `apps::prophet::preset_tests` (existing, now over 212) and `presets::wave1a_tests::june60_*` (new): every preset sounds, stays in the level band, falls silent after release, and differs from the others by parameters and, inside one chip, by audio features.
 - The six style chips have no per-type rule (a "Bass" check, say), because one chip holds basses, pads, leads and drums together. The per-type rules still apply to the original categories.
 - Nothing here has been heard by ear. Levels, release and distinctness are measurements.
+
+## Emcee (rap-flow generator)
+| App | Presets | Made by | Tests |
+|---|---|---|---|
+| Emcee | 107 in 7 categories (`assets/presets/emcee.json`) | `tools/gen_emcee.py` | generic bank checks (names, categories, labels); `apps::emcee` tests for the engine |
+
+Each preset is a style plus a use (Straight, Pocket Deep, Hype Stack, Gate Machine, Sung Hook, Sparse Verse, Packed Bar). The purpose text is built from the numbers in the preset. Settings only; nothing was heard by ear.

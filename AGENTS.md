@@ -2665,3 +2665,10 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 ## 2026-11-09 - Pedalboard knobs no longer overlap (Claude Sonnet 5.5, branch `pedalboard-knobs`)
 - Board tiles: `Ui::board_knobs(n)` lays the (up to four) knobs out by count (radius 12 / 11 / 7.5, 4 px or more between value arcs, inside the enclosure, clear of the family line and level bar); `art::knob` small variant has a tighter arc (r+3.2, stroke 2). Face: `Ui::face_grid(def)` (columns 3/4/ceil(n/2) for 5-6 / 7-8 / 9+ controls, knob radius limited by the cell so the tick ring (13.7 px) keeps a 4 px gap, rows keep the value pills clear of the next row). Audio unchanged.
 - Tests `pedalboard_ui_board_knobs_never_touch_for_any_pedal` and `pedalboard_ui_face_controls_never_overlap_for_any_pedal` run over every pedal in the catalogue. Pictures `progress-shots/fix23-pedalboard-*` (`boardall-NN` shows every pedal on a board, `face-many-*` the faces with the most controls). Board knobs are 15 px caps with four controls: they are indicators; a tap on the pedal opens its face. Simulator only.
+
+## 2026-11-09 - Emcee app (Claude Sonnet 5.5, branch `emcee`, worktree wt-emcee)
+- Ask (Max): "another app called EMCEE that simulates the patterns of different style of hip-hop wrapping. It sends out total signals and also has a voice simulator that doesn't necessarily say words but sounds of what those words".
+- New: `src/apps/emcee/{flow,voice,engine,ui,mod,tests}.rs`, `apps/emcee/manifest.toml`, `assets/presets/emcee.json` (107, `tools/gen_emcee.py`), `assets/mi_icons/emcee.svg` and `png/`, `docs/EMCEE.md`. Shared files touched additively: `src/presets/factory_data.rs`, `examples/slint_common/preset_sheet_check.rs` (id only).
+- Sixteen flow styles, deterministic from SEED, no audio-thread allocation; ten mod outputs plus NoteBus notes; babble voice is a formant model (no words, no lyrics, no artist imitation).
+- Not done / caveats: nothing was heard by ear (voice quality is a measurement, not a judgement); hardware untested.
+

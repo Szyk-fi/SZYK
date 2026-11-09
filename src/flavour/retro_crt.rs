@@ -39,7 +39,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["orca", "norns", "files", "midi_learn", "cards", "ledger"];
+pub const APPS: &[&str] = &["orca", "norns", "files", "midi_learn", "cards", "ledger", "emcee"];
 
 /// Orca: a green phosphor terminal. The glyph grid is the hero, in a curved-glass bezel.
 pub static ORCA: FlavourDef = FlavourDef {
