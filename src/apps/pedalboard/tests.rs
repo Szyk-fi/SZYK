@@ -546,6 +546,25 @@ fn render_pedalboard_pictures() {
         app.ui.view = View::Face;
         shot(&mut app, &format!("face-{}", d.id));
     }
+    // every pedal on a board, ten at a time, so the knob rows of all of them can be looked at
+    for (chunk, ks) in (0..all().len()).collect::<Vec<_>>().chunks(SLOTS).enumerate() {
+        for k in 0..SLOTS { app.sh.load(k, EMPTY, false); }
+        for (slot, &k) in ks.iter().enumerate() { app.sh.load(slot, k, true); app.sh.slots[slot].bypass.store(false, Ordering::Relaxed); }
+        let _ = render(&mut p, 12);
+        app.ui.view = View::Board;
+        app.ui.cursor = 0;
+        shot(&mut app, &format!("boardall-{chunk:02}"));
+    }
+    // the faces with the most controls
+    let mut by_count: Vec<(usize, usize)> = all().iter().enumerate().map(|(k, d)| (Ui::items(d).len(), k)).collect();
+    by_count.sort_by(|a, b| b.cmp(a));
+    for &(cnt, k) in by_count.iter().take(4) {
+        app.sh.load(0, k, true);
+        let _ = render(&mut p, 8);
+        app.ui.slot = 0;
+        app.ui.view = View::Face;
+        shot(&mut app, &format!("face-many-{cnt}-{}", all()[k].id));
+    }
     let k = by_id("plate").or_else(|| by_id("spring")).unwrap_or(0);
     app.sh.load(0, k, true);
     app.ui.slot = 0;
@@ -618,4 +637,63 @@ fn pedalboard_ui_the_board_shows_its_preset_browser_hint() {
     app.paint();
     assert!(app.board_count > 0, "the board chip should know how many boards exist");
     assert!(app.ui.zones.iter().any(|z| z.act == Act::Boards));
+}
+
+/// Every pedal's board tile: the knob row keeps at least 4 px between value arcs, stays inside the enclosure, clear of
+/// the family line above and the level bar below.
+#[test]
+fn pedalboard_ui_board_knobs_never_touch_for_any_pedal() {
+    use super::ui::Ui;
+    use super::canvas::{Fnt, text_w};
+    let reach = Ui::BOARD_KNOB_REACH;
+    for def in all() {
+        let n = def.face().filter(|(_, c)| !c.is_switch()).take(4).count();
+        let ks = Ui::board_knobs(n);
+        assert_eq!(ks.len(), n, "{}", def.name);
+        for (a, &(ax, ay, ar)) in ks.iter().enumerate() {
+            assert!(ar >= 7.0, "{}: a board knob of radius {ar} is too small to read", def.name);
+            assert!(ax as f32 - ar - reach >= 6.0 && ax as f32 + ar + reach <= Ui::TILE_W as f32 - 6.0, "{}: knob {a} leaves the enclosure", def.name);
+            assert!(ay as f32 - ar - reach >= 74.0 + Fnt::S.ch() as f32 + 1.0, "{}: knob {a} touches the family line", def.name);
+            assert!(ay as f32 + 2.0 + ar + 1.5 <= 121.0, "{}: knob {a} reaches the level bar", def.name);
+            for &(bx, by, br) in &ks[a + 1..] {
+                let d = (((ax - bx) * (ax - bx) + (ay - by) * (ay - by)) as f32).sqrt();
+                let gap = d - (ar + reach) - (br + reach);
+                assert!(gap >= 4.0 - 1e-3, "{} ({n} knobs): two knob arcs are {gap:.1} px apart", def.name);
+            }
+        }
+    }
+}
+
+/// Every pedal's face: knobs, their tick rings, names and value pills never touch a neighbour, a row above or the footswitch.
+#[test]
+fn pedalboard_ui_face_controls_never_overlap_for_any_pedal() {
+    use super::ui::Ui;
+    use super::canvas::{Fnt, text_w};
+    for def in all() {
+        let g = Ui::face_grid(def);
+        let items = Ui::items(def);
+        let (ex, ey, ew, eh, _) = Ui::shell_for_test(def.look.case);
+        assert!(g.kr >= 9.0, "{}: face knob radius {}", def.name, g.kr);
+        // the tick ring reaches 13.7 px beyond the cap
+        assert!(2.0 * (g.kr + 13.7) + 4.0 <= g.cw as f32, "{} ({} cols): knobs {:.0} px apart for a ring of {:.0}", def.name, g.cols, g.cw, 2.0 * (g.kr + 13.7));
+        // the grid's centred last row stays inside the enclosure
+        assert!(g.gx >= ex + 10 && g.gx + g.gw <= ex + ew - 10, "{}", def.name);
+        for (k, &i) in items.iter().enumerate() {
+            let w = Ui::ctl_name(def, i);
+            let mut widest = text_w(w, Fnt::S, 1);
+            for s in 0..=10 { widest = widest.max(text_w(&Ui::ctl_text(def, i, s as f32 / 10.0), Fnt::S, 1) + 14); }
+            assert!(widest + 4 <= g.cw, "{}: the label or value of control {k} ({widest} px) is wider than its {} px cell", def.name, g.cw);
+        }
+        // vertical: a row's pill ends 4 px above the next row's tick ring, the last one above the footswitch and its lamp
+        let pill_bottom = (2.0 * g.kr + 8.0 + 12.0 + 29.0).ceil() as i32;
+        let ring_top = 8.0 - 13.7;
+        let step = g.ch as f32;
+        if g.rows > 1 {
+            assert!(pill_bottom as f32 + 4.0 <= step + ring_top, "{}: row pills touch the next row's rings ({} vs {})", def.name, pill_bottom, step + ring_top);
+        }
+        let last_bottom = g.gy + (g.rows as i32 - 1) * g.ch + pill_bottom;
+        let fy = ey + eh - 54;
+        let limit = if g.tight { fy - 30 } else { fy - 70 };
+        assert!(last_bottom + 4 <= limit + 4, "{}: the last row ends at {last_bottom}, the footswitch area starts at {limit}", def.name);
+    }
 }

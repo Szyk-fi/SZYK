@@ -260,10 +260,11 @@ pub fn knob(c: &mut Canvas, cx: f32, cy: f32, r: f32, n: f32, look: &Look, sel: 
             c.line(cx + a.sin() * r0, cy - a.cos() * r0, cx + a.sin() * r1, cy - a.cos() * r1, if major { 2.4 } else { 1.8 }, if on { lit } else { mix(look.ink, look.body, 0.72) });
         }
     }
-    let ar = r + if small { 5.0 } else { 4.2 };
-    c.arc(cx, cy, ar, if small { 3.0 } else { 2.6 }, a0, a1, mix(look.body, 0x000000, 0.5));
+    let ar = r + if small { 3.2 } else { 4.2 };
+    let aw = if small { 2.0 } else { 2.6 };
+    c.arc(cx, cy, ar, aw, a0, a1, mix(look.body, 0x000000, 0.5));
     if n > 0.003 {
-        c.arc(cx, cy, ar, if small { 3.0 } else { 2.6 }, a0, a0 + (a1 - a0) * n, lit);
+        c.arc(cx, cy, ar, aw, a0, a0 + (a1 - a0) * n, lit);
     }
     if let Some(t) = toe {
         let a = a0 + (a1 - a0) * t.clamp(0.0, 1.0);

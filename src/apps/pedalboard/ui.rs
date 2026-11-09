@@ -148,6 +148,10 @@ pub struct Frame<'a> {
     pub board_count: usize,
 }
 
+/// The face's controls grid (see `Ui::face_grid`).
+#[derive(Clone, Copy, Debug)]
+pub struct FaceGrid { pub n: usize, pub cols: usize, pub rows: usize, pub gx: i32, pub gy: i32, pub gw: i32, pub tight: bool, pub cw: i32, pub ch: i32, pub kr: f32 }
+
 pub struct Ui {
     pub view: View,
     /// The slot being worked on (physical slot index, not chain position).
@@ -353,6 +357,33 @@ impl Ui {
     /// The strip under the board: routing, scenes, the board's name.
     pub const STRIP_Y: i32 = 406;
 
+    /// The controls grid of a pedal's face: columns, rows, cell size and knob radius for the pedal's case and control count.
+    pub fn face_grid(def: &PedalDef) -> FaceGrid {
+        let lk = &def.look;
+        let (ex, ey, ew, eh, _) = Ui::shell(lk.case);
+        let n = Ui::items(def).len();
+        let cols = if n <= 4 { n } else if n <= 6 { 3 } else if n <= 8 { 4 } else { n.div_ceil(2) }.max(1);
+        let rows = n.div_ceil(cols);
+        let (gx, gy) = (ex + 18, ey + if lk.case == Case::Round { 76 } else { 58 });
+        let gw = ew - 36;
+        let tight = n > 8;
+        let gh = eh - (gy - ey) - if tight { 94 } else { 124 };
+        let cw = gw / cols as i32;
+        let ch = (gh / rows as i32).min(if rows == 1 { 128 } else { 104 });
+        // the knob's tick ring reaches 13.7 px beyond the cap: it must fit its cell with a 4 px gap as well
+        let kr = ((ch - 59) as f32 / 2.0).clamp(9.0, if rows == 1 { 34.0 } else { 27.0 }).min((cw - 4) as f32 / 2.0 - 13.7);
+        FaceGrid { n, cols, rows, gx, gy, gw, tight, cw, ch, kr }
+    }
+    /// How far a board knob's value arc reaches beyond its cap (arc radius `r + 3.2`, stroke 2, the cap's shadow).
+    pub const BOARD_KNOB_REACH: f32 = 4.2;
+    /// The row of knobs on a board tile: (dx, dy, radius) from the tile's corner, for `n` (0..=4) knobs. The span is
+    /// the enclosure's inner width; the radius shrinks with the count so the arcs keep a gap of at least 4 px.
+    pub fn board_knobs(n: usize) -> Vec<(i32, i32, f32)> {
+        let r = match n { 0 => return Vec::new(), 1 | 2 => 12.0, 3 => 11.0, _ => 7.5 };
+        let (x0, span) = (6.0, Ui::TILE_W as f32 - 12.0);
+        let pitch = span / n as f32;
+        (0..n).map(|k| ((x0 + pitch * (k as f32 + 0.5)).round() as i32, 104, r)).collect()
+    }
     pub fn tile_xy(pos: usize) -> (i32, i32) {
         (Ui::BX + (pos % 5) as i32 * (Ui::TILE_W + Ui::GAP_X), Ui::BY + (pos / 5) as i32 * (Ui::TILE_H + Ui::GAP_Y))
     }
@@ -511,11 +542,10 @@ impl Ui {
         let dim_ink = mix(ink, body, 0.2);
         glyph(c, def.cat, (x + 20) as f32, (y + 80) as f32, 7.0, 1.8, dim_ink);
         c.text(def.cat.name(), x + 34, y + 74, Fnt::S, 1, dim_ink, -1);
-        // the first four knobs
-        let mut k = 0;
-        for (i, _) in def.face().filter(|(_, ct)| !ct.is_switch()).take(4) {
-            art::knob(c, (x + 25 + k * 26) as f32, (y + 104) as f32, 11.0, ss.pos(i), lk, false, None, None, true, !on);
-            k += 1;
+        // the first four knobs, laid out by `board_knobs` so they never touch (a unit test checks every pedal)
+        let shown: Vec<usize> = def.face().filter(|(_, ct)| !ct.is_switch()).take(4).map(|(i, _)| i).collect();
+        for (k, (dx, dy, r)) in Ui::board_knobs(shown.len()).into_iter().enumerate() {
+            art::knob(c, (x + dx) as f32, (y + dy) as f32, r, ss.pos(shown[k]), lk, false, None, None, true, !on);
         }
         // the level of what leaves the pedal
         let lv = ss.level.get();
@@ -623,6 +653,7 @@ impl Ui {
     }
 
     /// Enclosure geometry per case: x, y, w, h, corner radius.
+    pub fn shell_for_test(case: Case) -> (i32, i32, i32, i32, f32) { Ui::shell(case) }
     fn shell(case: Case) -> (i32, i32, i32, i32, f32) {
         match case {
             Case::Wide => (16, 54, 534, 418, 18.0),
@@ -736,16 +767,7 @@ impl Ui {
             self.ctl = items[0];
         }
         // the controls grid
-        let n = items.len();
-        let cols = if n <= 4 { n } else if n <= 6 { 3 } else { 4 }.max(1);
-        let rows = n.div_ceil(cols);
-        let (gx, gy) = (ex + 18, ey + if lk.case == Case::Round { 76 } else { 58 });
-        let gw = ew - 36;
-        let tight = n > 8;
-        let gh = eh - (gy - ey) - if tight { 94 } else { 124 };
-        let cw = gw / cols as i32;
-        let ch = (gh / rows as i32).min(if rows == 1 { 128 } else { 104 });
-        let kr = ((ch - 52) as f32 / 2.0).clamp(15.0, if rows == 1 { 34.0 } else { 27.0 });
+        let FaceGrid { n, cols, rows, gx, gy, gw, tight, cw, ch, kr } = Ui::face_grid(def);
         let fcx = ex + ew / 2;
         let fy = ey + eh - 54;
         // the family's mark, engraved big in the free space between the knobs and the footswitch
