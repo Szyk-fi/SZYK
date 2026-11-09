@@ -2,7 +2,7 @@
 
 
 def boards(B):
-    C = "Clean & Country"
+    C = "Country"
     B(C, "Front Porch", "warm", "Squeezed country chime into a glassy clean amp with a short spring and a hint of slap.", 100,
       "squeeze_comp SENSITIVITY=0.55,OUTPUT=0.5,BLEND=0.7", "glass_amp GAIN=0.3,TREBLE=0.6,MASTER=0.55", "cab_212",
       "spring_tank MIX=0.2,DECAY=0.4", "slap_back TIME=0.3,MIX=0.2")
@@ -76,7 +76,7 @@ def boards(B):
     B(J, "Twin Sand", "spacious", "Stereo twin delays and spring for open-road surf ballads.", 96,
       "glass_amp GAIN=0.3", "cab_212", "twin_delay TIME A=0.4,TIME B=0.55,FEEDBACK=0.35,MIX=0.3", "spring_tank MIX=0.35")
 
-    K = "Blues & Crunch"
+    K = "Blues"
     B(K, "Delta Water Crunch", "raw", "Blues crunch: pushed tweed with sag, short spring and a touch of slap.", 82,
       "gilded_boost GAIN=0.3,TREBLE=0.5", "tweed_amp GAIN=0.55,MASTER=0.65", "cab_112", "spring_tank MIX=0.2", "slap_back MIX=0.15")
     B(K, "Lone Star Flood", "fat", "Hard-driven clean-ish amp for fat single-note blues in the spirit of Texas players.", 76,

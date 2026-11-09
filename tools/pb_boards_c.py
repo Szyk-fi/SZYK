@@ -2,7 +2,7 @@
 
 
 def boards(B):
-    A = "Ambient & Worship"
+    A = "Ambient"
     B(A, "Sunday Morning Wash", "warm", "Worship staple: soft push, dotted echo and a rising shimmer behind the chords.", 72,
       "tube_push DRIVE=0.2", "glass_amp GAIN=0.3", "cab_212", "dot_cascade FEEDBACK=0.4,MIX=0.3", "shimmer_cloud SHIMMER=0.35,MIX=0.35,DECAY=0.55")
     B(A, "Open Heaven", "airy", "Wide hall, soft octave shimmer and slow swell for big worship swells.", 68,
@@ -65,7 +65,7 @@ def boards(B):
     B(P, "Prog Echo Plains", "wide", "Pitch-shifting dot echo into a long hall for prog atmosphere.", 78,
       "mid_push BOOST=0.3", "amber_drive DRIVE=0.4", "brit_amp GAIN=0.45", "cab_212", "dot_cascade FEEDBACK=0.5,PITCH=0.75,MIX=0.4", "great_hall MIX=0.25")
 
-    BA = "Bass & Acoustic"
+    BA = "Bass/Acoustic"
     B(BA, "Foundation Bass", "solid", "Clean, compressed DI-style bass tone with a clear low end.", 100,
       "studio_comp THRESHOLD=0.4,RATIO=0.3,MAKEUP=0.3", "bass_deck GAIN=0.35", "cab_bass")
     B(BA, "Growl Bass", "gritty", "Overdriven bass with grind in the mids.", 112,

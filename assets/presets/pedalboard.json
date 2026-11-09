@@ -1,25 +1,25 @@
 {
  "app": "pedalboard",
  "categories": [
-  "Clean & Country",
+  "Country",
   "Jangle & Surf",
-  "Blues & Crunch",
+  "Blues",
   "Classic Rock",
-  "Hard Rock & Metal",
+  "Hard & Metal",
   "Lead & Solo",
-  "Funk, Reggae & Jazz",
-  "Shoegaze & Post-Rock",
-  "Ambient & Worship",
+  "Funk & Jazz",
+  "Shoegaze",
+  "Ambient",
   "Psych & Space",
-  "Bass & Acoustic",
-  "Synth Guitar & Lo-Fi",
+  "Bass/Acoustic",
+  "Synth & Lo-Fi",
   "Experimental",
-  "Looper & Utility"
+  "Looper Tools"
  ],
  "presets": [
   {
    "name": "Front Porch",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "warm",
    "purpose": "Squeezed country chime into a glassy clean amp with a short spring and a hint of slap.",
    "bpm": 100,
@@ -67,7 +67,7 @@
   },
   {
    "name": "Pickin' Parlour",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "bright",
    "purpose": "Snappy comp, bright clean amp and a small room: fingerstyle and chicken pickin' detail.",
    "bpm": 110,
@@ -110,7 +110,7 @@
   },
   {
    "name": "Nashville Sheen",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "polished",
    "purpose": "Studio-clean Nashville tone: opto levelling, a touch of tube push and plate shine.",
    "bpm": 96,
@@ -157,7 +157,7 @@
   },
   {
    "name": "Twang Barn",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "twangy",
    "purpose": "Tweed-flavoured twang with spring splash, built for hybrid-picked double stops.",
    "bpm": 120,
@@ -199,7 +199,7 @@
   },
   {
    "name": "Slapback Alley",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "rockabilly",
    "purpose": "Short tape slap on a clean tweed: stand-up-bass era rhythm and pickin'.",
    "bpm": 140,
@@ -238,7 +238,7 @@
   },
   {
    "name": "Pedal Steel Dream",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "singing",
    "purpose": "Volume swells and glowing chorus-less reverb to fake a pedal steel sigh.",
    "bpm": 72,
@@ -291,7 +291,7 @@
   },
   {
    "name": "Dobro Moon",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "hollow",
    "purpose": "Mid-hump boost and a tiny cab simulate resonator bite for slide and lap licks.",
    "bpm": 90,
@@ -331,7 +331,7 @@
   },
   {
    "name": "Chicken Pickin'",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "snappy",
    "purpose": "Fast compressor attack and bright amp for percussive hybrid-picking snap.",
    "bpm": 132,
@@ -381,7 +381,7 @@
   },
   {
    "name": "Prairie Wide",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "wide",
    "purpose": "Stereo-wide clean: dimension chorus plus twin delay for big open strumming.",
    "bpm": 100,
@@ -429,7 +429,7 @@
   },
   {
    "name": "Dusty Road",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "vintage",
    "purpose": "Worn tweed with tape heat and a wobbling tape echo, like an old record from a pickup truck.",
    "bpm": 88,
@@ -468,7 +468,7 @@
   },
   {
    "name": "Bluegrass Bright",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "crisp",
    "purpose": "Hot treble and tight dynamics to cut through banjo and fiddle at speed.",
    "bpm": 150,
@@ -503,7 +503,7 @@
   },
   {
    "name": "Honky Tonk Spring",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "springy",
    "purpose": "Drippy long spring tank for roadhouse splash chords.",
    "bpm": 112,
@@ -543,7 +543,7 @@
   },
   {
    "name": "Tremolo Waltz",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "pulsing",
    "purpose": "Opto tremolo on a clean amp for swaying three-four ballads.",
    "bpm": 78,
@@ -586,7 +586,7 @@
   },
   {
    "name": "Gospel Glow",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "soulful",
    "purpose": "Round clean with a swirl of slow vibe and a gentle hall for church-style comping.",
    "bpm": 70,
@@ -639,7 +639,7 @@
   },
   {
    "name": "Country Double",
-   "category": "Clean & Country",
+   "category": "Country",
    "character": "doubled",
    "purpose": "Voice-doubler thickening for solo lines and sing-along lead breaks.",
    "bpm": 108,
@@ -1285,7 +1285,7 @@
   },
   {
    "name": "Delta Water Crunch",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "raw",
    "purpose": "Blues crunch: pushed tweed with sag, short spring and a touch of slap.",
    "bpm": 82,
@@ -1329,7 +1329,7 @@
   },
   {
    "name": "Lone Star Flood",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "fat",
    "purpose": "Hard-driven clean-ish amp for fat single-note blues in the spirit of Texas players.",
    "bpm": 76,
@@ -1367,7 +1367,7 @@
   },
   {
    "name": "Chicago Backroom",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "smoky",
    "purpose": "Warm, round, low-gain club amp tone with vibrato and small room.",
    "bpm": 88,
@@ -1408,7 +1408,7 @@
   },
   {
    "name": "Overdrive Blues",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "touchy",
    "purpose": "Touch-sensitive overdrive into a clean amp: dynamics from whisper to bite.",
    "bpm": 90,
@@ -1446,7 +1446,7 @@
   },
   {
    "name": "Slow Blues Sustain",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "singing",
    "purpose": "Mid-boost sustain for long bent notes, with a tape echo tail.",
    "bpm": 62,
@@ -1499,7 +1499,7 @@
   },
   {
    "name": "Juke Joint",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "dirty",
    "purpose": "Cranked small amp crunch with grungy room for low-down juke-joint rhythm.",
    "bpm": 100,
@@ -1537,7 +1537,7 @@
   },
   {
    "name": "Pushed Tweed",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "dynamic",
    "purpose": "Gilded boost slamming a tweed: edge of breakup rhythm that cleans up with the volume knob.",
    "bpm": 108,
@@ -1567,7 +1567,7 @@
   },
   {
    "name": "Hill Country Fuzz",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "buzzy",
    "purpose": "Fuzz and tweed for droning one-chord hill-country grooves.",
    "bpm": 96,
@@ -1605,7 +1605,7 @@
   },
   {
    "name": "Cutting Blues Lead",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "biting",
    "purpose": "Cutting blues lead: bright drive and brit amp, quick tape slap.",
    "bpm": 94,
@@ -1644,7 +1644,7 @@
   },
   {
    "name": "Roadhouse Rhythm",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "punchy",
    "purpose": "Crunchy brit amp rhythm with plate air for bar-band boogie.",
    "bpm": 128,
@@ -1681,7 +1681,7 @@
   },
   {
    "name": "Gravel Road",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "rough",
    "purpose": "Tight crunch with a gritty low cut, for slide guitar rhythm.",
    "bpm": 104,
@@ -1719,7 +1719,7 @@
   },
   {
    "name": "Soul Quack",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "quacky",
    "purpose": "Quack filter and clean amp for funky-blues rhythm.",
    "bpm": 98,
@@ -1763,7 +1763,7 @@
   },
   {
    "name": "Swamp Slide",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "greasy",
    "purpose": "Dirty slide tone with fuzz-ish drive, a bluesy tremble and room spill.",
    "bpm": 72,
@@ -1808,7 +1808,7 @@
   },
   {
    "name": "Late Night Club",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "mellow",
    "purpose": "Mellow jazz-blues dirt: low gain, tape warmth and soft hall.",
    "bpm": 66,
@@ -1852,7 +1852,7 @@
   },
   {
    "name": "Boogie Shuffle",
-   "category": "Blues & Crunch",
+   "category": "Blues",
    "character": "driving",
    "purpose": "Gentle crunch with slap and tight gate for relentless shuffle rhythm.",
    "bpm": 136,
@@ -2447,7 +2447,7 @@
   },
   {
    "name": "Chug Machine",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "tight",
    "purpose": "Palm-muted metal rhythm: tight boosted front end, gate and a scooped wall cab.",
    "bpm": 160,
@@ -2498,7 +2498,7 @@
   },
   {
    "name": "Razor Rhythm",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "sharp",
    "purpose": "Modern thrash rhythm: tight low end, hot mids and a clamped gate.",
    "bpm": 190,
@@ -2537,7 +2537,7 @@
   },
   {
    "name": "Hammer Down",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "heavy",
    "purpose": "Mid-scooped classic heavy metal riffing with some room around.",
    "bpm": 140,
@@ -2575,7 +2575,7 @@
   },
   {
    "name": "Hard Rock Wall",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "massive",
    "purpose": "Big hard-rock wall of sound: pushed roar stack and sag.",
    "bpm": 118,
@@ -2612,7 +2612,7 @@
   },
   {
    "name": "NWOBHM Gallop",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "galloping",
    "purpose": "Fast gallop riffing, mid-forward crunch in the spirit of 80s British metal.",
    "bpm": 170,
@@ -2649,7 +2649,7 @@
   },
   {
    "name": "Djent Pocket",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "tight",
    "purpose": "Ultra tight low-end percussive palm mutes with expander and presence.",
    "bpm": 150,
@@ -2698,7 +2698,7 @@
   },
   {
    "name": "Black Static",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "icy",
    "purpose": "Thin raging high-gain tremolo-picked tone with a cold reverb.",
    "bpm": 200,
@@ -2739,7 +2739,7 @@
   },
   {
    "name": "Death Grind",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "brutal",
    "purpose": "Crushing downtuned-feeling grind, heavy low mids and a hard gate.",
    "bpm": 175,
@@ -2777,7 +2777,7 @@
   },
   {
    "name": "Stoner Heavyweight",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "fuzzy",
    "purpose": "Fuzz into a big amp for stoner-rock riffs.",
    "bpm": 100,
@@ -2815,7 +2815,7 @@
   },
   {
    "name": "Mid Scoop Riff",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "scooped",
    "purpose": "Classic scooped-mid rhythm with seven-band shaping.",
    "bpm": 144,
@@ -2854,7 +2854,7 @@
   },
   {
    "name": "Groove Metal Crunch",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "chunky",
    "purpose": "Mid-tempo chunk with a dry hall of 90s groove metal.",
    "bpm": 110,
@@ -2891,7 +2891,7 @@
   },
   {
    "name": "Sleaze Lead Rhythm",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "snarly",
    "purpose": "Hard rock rhythm with chorus shimmer for 80s hair-band riffing.",
    "bpm": 130,
@@ -2934,7 +2934,7 @@
   },
   {
    "name": "Industrial Chop",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "robotic",
    "purpose": "Gated chopped riffs with a trance gate for stutter-metal.",
    "bpm": 140,
@@ -2971,7 +2971,7 @@
   },
   {
    "name": "Thrash Lead Rhythm",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "fast",
    "purpose": "Fast aggressive crunch with a short echo for thrash solos over rhythm.",
    "bpm": 185,
@@ -3008,7 +3008,7 @@
   },
   {
    "name": "Hall of Anvils",
-   "category": "Hard Rock & Metal",
+   "category": "Hard & Metal",
    "character": "epic",
    "purpose": "Epic power-metal rhythm with a big hall and a touch of doubling.",
    "bpm": 150,
@@ -3665,7 +3665,7 @@
   },
   {
    "name": "Chicken Scratch",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "choppy",
    "purpose": "Fast comp, bright amp and a touch of wah for tight funk scratching.",
    "bpm": 108,
@@ -3705,7 +3705,7 @@
   },
   {
    "name": "Auto Wah Funk",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "quacky",
    "purpose": "Envelope filter on a clean amp for classic funk quack.",
    "bpm": 100,
@@ -3742,7 +3742,7 @@
   },
   {
    "name": "Reggae Skank",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "offbeat",
    "purpose": "Off-beat skank with harmonic tremolo and deep spring.",
    "bpm": 76,
@@ -3780,7 +3780,7 @@
   },
   {
    "name": "Dub Chamber",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "dubby",
    "purpose": "Dub echo with heavy tape feedback and ducked repeats.",
    "bpm": 72,
@@ -3826,7 +3826,7 @@
   },
   {
    "name": "Rock Steady Pulse",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "sweet",
    "purpose": "Gentle tremolo and a plain spring tank for rock-steady strums.",
    "bpm": 80,
@@ -3869,7 +3869,7 @@
   },
   {
    "name": "Jazz Box",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "round",
    "purpose": "Dark round archtop tone: tilt balance, warm preamp and low reverb.",
    "bpm": 120,
@@ -3916,7 +3916,7 @@
   },
   {
    "name": "Bebop Clean",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "clear",
    "purpose": "Clear, articulate clean for fast bebop lines.",
    "bpm": 160,
@@ -3953,7 +3953,7 @@
   },
   {
    "name": "Smooth Jazz Chorus",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "glossy",
    "purpose": "Glossy chorus on a dark clean amp: 80s smooth-jazz sheen.",
    "bpm": 90,
@@ -3998,7 +3998,7 @@
   },
   {
    "name": "Pocket Swing",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "acoustic",
    "purpose": "Dry bright small-body jazz tone with a little compression and no tails.",
    "bpm": 150,
@@ -4029,7 +4029,7 @@
   },
   {
    "name": "Wah Pocket",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "groovy",
    "purpose": "Half-open wah and a clean amp for 70s TV-theme rhythm.",
    "bpm": 102,
@@ -4066,7 +4066,7 @@
   },
   {
    "name": "Soul Revue",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "warm",
    "purpose": "Warm tweed with vibe-like swirl for old-school soul comping.",
    "bpm": 90,
@@ -4111,7 +4111,7 @@
   },
   {
    "name": "Offbeat Skip",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "bouncy",
    "purpose": "Tight bouncy strum with a short plate and slap.",
    "bpm": 160,
@@ -4149,7 +4149,7 @@
   },
   {
    "name": "Lovers Rock",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "sensual",
    "purpose": "Slow vibrato-and-spring dreaminess, big warm bottom.",
    "bpm": 64,
@@ -4195,7 +4195,7 @@
   },
   {
    "name": "Bossa Nylon",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "soft",
    "purpose": "Soft rounded DI-style tone for bossa chords with a faint room.",
    "bpm": 120,
@@ -4234,7 +4234,7 @@
   },
   {
    "name": "Talk Filter Funk",
-   "category": "Funk, Reggae & Jazz",
+   "category": "Funk & Jazz",
    "character": "vocal",
    "purpose": "Vowel talker adds a human vocal vibe to funky riffs.",
    "bpm": 106,
@@ -4271,7 +4271,7 @@
   },
   {
    "name": "Wall of Bloom",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "huge",
    "purpose": "Fuzz into a long bloom reverb for classic shoegaze wall of sound.",
    "bpm": 80,
@@ -4311,7 +4311,7 @@
   },
   {
    "name": "Cathedral Fuzz",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "cavernous",
    "purpose": "Fuzz through a cathedral: a one-note chord feels like a hymn.",
    "bpm": 70,
@@ -4348,7 +4348,7 @@
   },
   {
    "name": "Jet Wash",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "swooshing",
    "purpose": "Flanger into reverb with fuzz grit for dazed guitar noise.",
    "bpm": 90,
@@ -4393,7 +4393,7 @@
   },
   {
    "name": "Reverse Bloom",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "ghostly",
    "purpose": "Reverse reverb swells under a clean arpeggio.",
    "bpm": 76,
@@ -4431,7 +4431,7 @@
   },
   {
    "name": "Pitch Bent Dream",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "woozy",
    "purpose": "Detuned wobble and swirling vibrato for sick-sounding shoegaze.",
    "bpm": 84,
@@ -4477,7 +4477,7 @@
   },
   {
    "name": "Slow Build Crescendo",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "building",
    "purpose": "Swelling post-rock guitar with echoes layering up.",
    "bpm": 66,
@@ -4522,7 +4522,7 @@
   },
   {
    "name": "Octave Cloud",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "celestial",
    "purpose": "Octave-up shimmer cloud for post-rock leads.",
    "bpm": 72,
@@ -4559,7 +4559,7 @@
   },
   {
    "name": "Dual Space Drone",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "droning",
    "purpose": "Series delay-then-reverb for infinite washes on held chords.",
    "bpm": 60,
@@ -4598,7 +4598,7 @@
   },
   {
    "name": "Ringing Fifths",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "open",
    "purpose": "Open fifths and a spring shimmer for post-rock chords.",
    "bpm": 88,
@@ -4636,7 +4636,7 @@
   },
   {
    "name": "Trem Wash",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "pulsing",
    "purpose": "Deep tremolo and big reverb for brooding dynamics.",
    "bpm": 82,
@@ -4680,7 +4680,7 @@
   },
   {
    "name": "Post-Rock Rise",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "climbing",
    "purpose": "Crunch with an echo and delay on a long runway build.",
    "bpm": 100,
@@ -4726,7 +4726,7 @@
   },
   {
    "name": "Grain Haze",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "hazy",
    "purpose": "Grain cloud under a clean amp for granular fog.",
    "bpm": 68,
@@ -4763,7 +4763,7 @@
   },
   {
    "name": "Vapour Feedback",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "aching",
    "purpose": "Bright feedback-prone fuzz with ping-pong echo for dreamy noise-rock.",
    "bpm": 92,
@@ -4807,7 +4807,7 @@
   },
   {
    "name": "Frost Ambience",
-   "category": "Shoegaze & Post-Rock",
+   "category": "Shoegaze",
    "character": "cold",
    "purpose": "Cold glassy reverb and slow shimmer for icy ambient picking.",
    "bpm": 64,
@@ -4852,7 +4852,7 @@
   },
   {
    "name": "Sunday Morning Wash",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "warm",
    "purpose": "Worship staple: soft push, dotted echo and a rising shimmer behind the chords.",
    "bpm": 72,
@@ -4897,7 +4897,7 @@
   },
   {
    "name": "Open Heaven",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "airy",
    "purpose": "Wide hall, soft octave shimmer and slow swell for big worship swells.",
    "bpm": 68,
@@ -4941,7 +4941,7 @@
   },
   {
    "name": "Pad Lift",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "padlike",
    "purpose": "Hold Pad freezes chord tails into a held pad to play lead over.",
    "bpm": 70,
@@ -4978,7 +4978,7 @@
   },
   {
    "name": "Stained Glass",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "glittering",
    "purpose": "Glassy reverb and ringing dotted delay for light-through-glass textures.",
    "bpm": 76,
@@ -5027,7 +5027,7 @@
   },
   {
    "name": "Slow Tide",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "swelling",
    "purpose": "Volume-swell guitar into a slow wash: no pick attack at all.",
    "bpm": 60,
@@ -5065,7 +5065,7 @@
   },
   {
    "name": "Cloud Cover",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "enveloping",
    "purpose": "Pre-delayed hall and ping-pong echo for chord-pad ambience.",
    "bpm": 66,
@@ -5110,7 +5110,7 @@
   },
   {
    "name": "Reverse Prayer",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "ghostly",
    "purpose": "Reverse echo into reverb: notes bloom into the room before the pick.",
    "bpm": 64,
@@ -5147,7 +5147,7 @@
   },
   {
    "name": "Granular Light",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "sparkling",
    "purpose": "Grain cloud scatters notes into fireflies behind the dry guitar.",
    "bpm": 72,
@@ -5185,7 +5185,7 @@
   },
   {
    "name": "Infinite Plain",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "endless",
    "purpose": "Almost infinite decays: ring a chord and walk away.",
    "bpm": 50,
@@ -5223,7 +5223,7 @@
   },
   {
    "name": "Tape Hymn",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "aged",
    "purpose": "Old-tape echo into a hall: the sound of a worn hymn record.",
    "bpm": 66,
@@ -5269,7 +5269,7 @@
   },
   {
    "name": "Bridge Builder",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "building",
    "purpose": "Pitch-up shimmer with a long delay that builds a worship bridge.",
    "bpm": 80,
@@ -5316,7 +5316,7 @@
   },
   {
    "name": "Sky Bender",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "floating",
    "purpose": "Slow vibrato-wash for hanging chords in the air.",
    "bpm": 56,
@@ -5354,7 +5354,7 @@
   },
   {
    "name": "Held Breath",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "still",
    "purpose": "Hold Pad with a long fall: sustained tones that decay like breath.",
    "bpm": 58,
@@ -5392,7 +5392,7 @@
   },
   {
    "name": "Octave Halo",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "angelic",
    "purpose": "Octave-up shimmer plus fifth for angelic overtones.",
    "bpm": 74,
@@ -5431,7 +5431,7 @@
   },
   {
    "name": "Dual Dream",
-   "category": "Ambient & Worship",
+   "category": "Ambient",
    "character": "layered",
    "purpose": "Parallel delay and reverb with slow modulation for shimmering ambience.",
    "bpm": 72,
@@ -6065,7 +6065,7 @@
   },
   {
    "name": "Foundation Bass",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "solid",
    "purpose": "Clean, compressed DI-style bass tone with a clear low end.",
    "bpm": 100,
@@ -6095,7 +6095,7 @@
   },
   {
    "name": "Growl Bass",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "gritty",
    "purpose": "Overdriven bass with grind in the mids.",
    "bpm": 112,
@@ -6126,7 +6126,7 @@
   },
   {
    "name": "Sub Octave Bass",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "huge",
    "purpose": "Octave down thickens the low end for synth-bass-like weight.",
    "bpm": 90,
@@ -6159,7 +6159,7 @@
   },
   {
    "name": "Vintage Thump",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "round",
    "purpose": "Warm, dark, flat-wound-like thump with tape saturation.",
    "bpm": 96,
@@ -6192,7 +6192,7 @@
   },
   {
    "name": "Slap Slap",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "poppy",
    "purpose": "Scooped, punchy slap-bass tone.",
    "bpm": 120,
@@ -6223,7 +6223,7 @@
   },
   {
    "name": "Punk Pick Bass",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "driving",
    "purpose": "Midrange pick-bass with a bit of crunch.",
    "bpm": 170,
@@ -6252,7 +6252,7 @@
   },
   {
    "name": "Dub Bass",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "deep",
    "purpose": "Deep low-passed dub bass with a spring touch.",
    "bpm": 70,
@@ -6291,7 +6291,7 @@
   },
   {
    "name": "Fretless Dreams",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "singing",
    "purpose": "Chorused fretless-style tone with a plate.",
    "bpm": 84,
@@ -6334,7 +6334,7 @@
   },
   {
    "name": "Fuzz Bass Riot",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "ugly",
    "purpose": "Fuzz bass with a mid honk for post-punk and stoner rock.",
    "bpm": 128,
@@ -6363,7 +6363,7 @@
   },
   {
    "name": "Wood Strum",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "natural",
    "purpose": "Acoustic DI sparkle with a compressed attack and hall hint.",
    "bpm": 102,
@@ -6401,7 +6401,7 @@
   },
   {
    "name": "Fingerstyle Air",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "intimate",
    "purpose": "Open, airy acoustic fingerpicking tone with a bit of plate.",
    "bpm": 92,
@@ -6438,7 +6438,7 @@
   },
   {
    "name": "Piezo Fix",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "corrective",
    "purpose": "Notches the piezo quack and adds body: tilt, EQ and a hint of room.",
    "bpm": 100,
@@ -6476,7 +6476,7 @@
   },
   {
    "name": "Coffeehouse",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "warm",
    "purpose": "Intimate coffeehouse acoustic: soft comp, warm DI, small hall.",
    "bpm": 88,
@@ -6520,7 +6520,7 @@
   },
   {
    "name": "Steel String Shine",
-   "category": "Bass & Acoustic",
+   "category": "Bass/Acoustic",
    "character": "bright",
    "purpose": "Bright shimmering steel-string with a short slap.",
    "bpm": 116,
@@ -6559,7 +6559,7 @@
   },
   {
    "name": "Saw Lead Guitar",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "synthy",
    "purpose": "Growl synth blended under a clean guitar for monosynth-like leads.",
    "bpm": 110,
@@ -6599,7 +6599,7 @@
   },
   {
    "name": "Pulse Bass Guitar",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "fat",
    "purpose": "Octave-down pulse synth tone from the low strings.",
    "bpm": 100,
@@ -6630,7 +6630,7 @@
   },
   {
    "name": "Step Arp Guitar",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "arpish",
    "purpose": "Step filter chops sustained chords into rhythmic arpeggios.",
    "bpm": 120,
@@ -6676,7 +6676,7 @@
   },
   {
    "name": "Trance Gate Chords",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "pulsing",
    "purpose": "Rhythmic gate pulses over bright chords for trance-style stabs.",
    "bpm": 130,
@@ -6713,7 +6713,7 @@
   },
   {
    "name": "Vowel Choir",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "vocal",
    "purpose": "Vowel filter with rising sweeps gives guitar a vocal choir quality.",
    "bpm": 80,
@@ -6751,7 +6751,7 @@
   },
   {
    "name": "FM Bells",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "bell-like",
    "purpose": "Ring modulation at a high range for bell-like pitched chimes.",
    "bpm": 96,
@@ -6789,7 +6789,7 @@
   },
   {
    "name": "Octave Organ",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "organish",
    "purpose": "Octave fuzz and rotary give an organ-ish sustaining pad from picked chords.",
    "bpm": 90,
@@ -6827,7 +6827,7 @@
   },
   {
    "name": "Lo-Fi Bedroom",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "cassette",
    "purpose": "Worn cassette and gentle chorus: a bedroom-recorded sound.",
    "bpm": 84,
@@ -6866,7 +6866,7 @@
   },
   {
    "name": "Dusty Sample",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "crackly",
    "purpose": "Crush lo-fi with crackle and soft room: a dusty sample vibe.",
    "bpm": 76,
@@ -6904,7 +6904,7 @@
   },
   {
    "name": "Chillhop Keys",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "mellow",
    "purpose": "Warbling vinyl, mild crush and soft chorus: lo-fi chillhop guitar.",
    "bpm": 78,
@@ -6950,7 +6950,7 @@
   },
   {
    "name": "8-Bit Arcade",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "digital",
    "purpose": "Heavy bit-crush for chiptune-style guitar.",
    "bpm": 140,
@@ -6981,7 +6981,7 @@
   },
   {
    "name": "Boombox Demo",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "boxy",
    "purpose": "Tiny speaker, tape saturation and room: a boombox taped band.",
    "bpm": 110,
@@ -7018,7 +7018,7 @@
   },
   {
    "name": "Broken Tape",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "failing",
    "purpose": "Heavy tape failure and wobble: guitar like a dying cassette.",
    "bpm": 70,
@@ -7058,7 +7058,7 @@
   },
   {
    "name": "Pixel Echo",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "glitchy",
    "purpose": "Pixelated crushed echo repeats with a clean amp.",
    "bpm": 108,
@@ -7089,7 +7089,7 @@
   },
   {
    "name": "Sub Synth Octaver",
-   "category": "Synth Guitar & Lo-Fi",
+   "category": "Synth & Lo-Fi",
    "character": "deep",
    "purpose": "Two octaves below plus saw growl for synth-bass guitar.",
    "bpm": 96,
@@ -7679,7 +7679,7 @@
   },
   {
    "name": "Loop Station Crunch",
-   "category": "Looper & Utility",
+   "category": "Looper Tools",
    "character": "layered",
    "purpose": "Crunch tone captured by the looper; the loop plays through the same amp.",
    "bpm": 120,
@@ -7722,7 +7722,7 @@
   },
   {
    "name": "Stutter Slicer",
-   "category": "Looper & Utility",
+   "category": "Looper Tools",
    "character": "stuttering",
    "purpose": "Stutter Box repeats a short slice of the incoming riff for rhythmic stutters.",
    "bpm": 130,
@@ -7760,7 +7760,7 @@
   },
   {
    "name": "Phrase Freeze",
-   "category": "Looper & Utility",
+   "category": "Looper Tools",
    "character": "captured",
    "purpose": "Phrase Catch captures a phrase and plays it on repeat.",
    "bpm": 100,
@@ -7796,7 +7796,7 @@
   },
   {
    "name": "Half-Speed Phrase",
-   "category": "Looper & Utility",
+   "category": "Looper Tools",
    "character": "downshifted",
    "purpose": "Phrase Catch at half speed: a moody slowed-down loop texture.",
    "bpm": 80,
@@ -7832,7 +7832,7 @@
   },
   {
    "name": "Volume Pedal Pad",
-   "category": "Looper & Utility",
+   "category": "Looper Tools",
    "character": "controlled",
    "purpose": "Volume foot plus long tails: swell, hold and fade hands-free.",
    "bpm": 66,
@@ -7869,7 +7869,7 @@
   },
   {
    "name": "Clean Amp Only",
-   "category": "Looper & Utility",
+   "category": "Looper Tools",
    "character": "plain",
    "purpose": "Just a clean amp and cab: the reference tone to build from.",
    "bpm": 100,
@@ -7890,7 +7890,7 @@
   },
   {
    "name": "Buffer Boost",
-   "category": "Looper & Utility",
+   "category": "Looper Tools",
    "character": "transparent",
    "purpose": "Buffer with a gentle top lift: transparent and honest.",
    "bpm": 100,
@@ -7908,7 +7908,7 @@
   },
   {
    "name": "Wide Mood Mixdown",
-   "category": "Looper & Utility",
+   "category": "Looper Tools",
    "character": "wide",
    "purpose": "Stereo widening with air: pad-friendly mix glue.",
    "bpm": 100,
@@ -7942,7 +7942,7 @@
   },
   {
    "name": "Tilt Warm",
-   "category": "Looper & Utility",
+   "category": "Looper Tools",
    "character": "warm",
    "purpose": "Tilt EQ rolls the highs off for a warm, dark tone.",
    "bpm": 100,
@@ -7971,7 +7971,7 @@
   },
   {
    "name": "Mid Cut Scoop",
-   "category": "Looper & Utility",
+   "category": "Looper Tools",
    "character": "scooped",
    "purpose": "Seven-band EQ scoop for a modern open sound.",
    "bpm": 100,
@@ -8003,7 +8003,7 @@
   },
   {
    "name": "Gate Tight",
-   "category": "Looper & Utility",
+   "category": "Looper Tools",
    "character": "tightened",
    "purpose": "Gate and hard ceiling to keep noisy rigs under control.",
    "bpm": 100,
@@ -8039,7 +8039,7 @@
   },
   {
    "name": "Loop Station Drone Bed",
-   "category": "Looper & Utility",
+   "category": "Looper Tools",
    "character": "layered",
    "purpose": "Looper under a washed shimmer: set MODE to REC, play a chord, then PLAY and solo over the bed.",
    "bpm": 70,

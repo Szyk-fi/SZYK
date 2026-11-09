@@ -2,7 +2,7 @@
 
 
 def boards(B):
-    S = "Synth Guitar & Lo-Fi"
+    S = "Synth & Lo-Fi"
     B(S, "Saw Lead Guitar", "synthy", "Growl synth blended under a clean guitar for monosynth-like leads.", 110,
       "growl_synth FILTER=0.6,BLEND=0.7,WAVE=SAW", "glass_amp GAIN=0.3", "cab_212", "tap_four TIME=0.35,PATTERN=DOTTED,FEEDBACK=0.3,MIX=0.25")
     B(S, "Pulse Bass Guitar", "fat", "Octave-down pulse synth tone from the low strings.", 100,
@@ -63,7 +63,7 @@ def boards(B):
     B(X, "Tape Death Drone", "decaying", "Heavy tape wobble and failure with a growling drone.", 60,
       "wall_fuzz SUSTAIN=0.7", "tweed_amp GAIN=0.4", "cab_112", "tape_loss FAILURE=0.5,WOW=0.7,MODEL=WORN", "wobble_tape WOW=0.7,MIX=0.3")
 
-    U = "Looper & Utility"
+    U = "Looper Tools"
     B(U, "Loop Station Crunch", "layered", "Crunch tone captured by the looper; the loop plays through the same amp.", 120,
       "crunch_box GAIN=0.45", "brit_amp GAIN=0.45", "cab_212", "loop_station MODE=STOP,DECAY=0.9", "plate_hall MIX=0.1")
     B(U, "Stutter Slicer", "stuttering", "Stutter Box repeats a short slice of the incoming riff for rhythmic stutters.", 130,

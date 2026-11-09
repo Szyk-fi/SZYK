@@ -115,11 +115,11 @@ fn every_pedalboard_preset_sounds_rings_out_and_differs() {
             d.sqrt() / dry_rms
         };
         dump += &format!("{:24} {:13} peak {:.3} rms {:.3} cen {:6.0} flat {:.2} diff {:.2} tail2s {:.2}\n", it.entry.name, it.entry.category, f.peak, f.rms, f.centroid, f.flatness, diff, tail_early);
-        let min_diff = if it.entry.category == "Looper & Utility" { 0.015 } else { 0.05 };
+        let min_diff = if it.entry.category == "Looper Tools" { 0.015 } else { 0.05 };
         if diff < min_diff {
             extra.push(format!("{}: barely differs from the dry input (diff {:.3} < {min_diff})", it.entry.name, diff));
         }
-        if matches!(it.entry.category.as_str(), "Ambient & Worship" | "Shoegaze & Post-Rock") && tail_early < 0.03 {
+        if matches!(it.entry.category.as_str(), "Ambient" | "Shoegaze") && tail_early < 0.03 {
             extra.push(format!("{}: a {} preset leaves no tail (2 s after the input stops: {:.3} of the held level)", it.entry.name, it.entry.category, tail_early));
         }
         let mut pv: Vec<(String, f32)> = Vec::new();

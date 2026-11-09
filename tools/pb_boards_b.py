@@ -2,7 +2,7 @@
 
 
 def boards(B):
-    H = "Hard Rock & Metal"
+    H = "Hard & Metal"
     B(H, "Chug Machine", "tight", "Palm-muted metal rhythm: tight boosted front end, gate and a scooped wall cab.", 160,
       "quiet_gate THRESHOLD=0.65,RELEASE=0.3", "tube_push DRIVE=0.3,BASS=0.35,TREBLE=0.6", "iron_amp GAIN=0.6,MID=0.3,MASTER=0.5",
       "cab_412 MIC=0.4", "seven_band 100=0.55,400=0.35,3.2K=0.65")
@@ -67,7 +67,7 @@ def boards(B):
       "round_fuzz FUZZ=0.7,LEVEL=0.5,TRANSISTORS=GERMANIUM", "tweed_amp GAIN=0.5", "cab_112", "spring_tank MIX=0.25", "tape_echo ECHO=0.2")
     B(L, "Rotary Lead", "organic", "Rotary-speaker lead for an organ-like swirl on top of the band.", 90,
       "amber_drive DRIVE=0.5", "brit_amp GAIN=0.5", "whirl_rotary DRIVE=0.3,MIX=0.7", "plate_hall MIX=0.15")
-    F = "Funk, Reggae & Jazz"
+    F = "Funk & Jazz"
     B(F, "Chicken Scratch", "choppy", "Fast comp, bright amp and a touch of wah for tight funk scratching.", 108,
       "fast_grip INPUT=0.5,OUTPUT=0.5,ATTACK=0.15", "cry_wah POSITION=0.45,RESONANCE=0.4,MIX=0.5", "glass_amp GAIN=0.3,BRIGHT=ON", "cab_212")
     B(F, "Auto Wah Funk", "quacky", "Envelope filter on a clean amp for classic funk quack.", 100,
@@ -99,7 +99,7 @@ def boards(B):
       "wood_di GAIN=0.25,BASS=0.5", "tilt_balance TILT=0.4", "cab_tiny HIGH CUT=0.7", "room_tone SIZE=0.25,MIX=0.12")
     B(F, "Talk Filter Funk", "vocal", "Vowel talker adds a human vocal vibe to funky riffs.", 106,
       "fast_grip OUTPUT=0.5", "vowel_talker VOWEL=0.3,SWEEP=0.35,MIX=0.7", "glass_amp GAIN=0.3", "cab_212")
-    S = "Shoegaze & Post-Rock"
+    S = "Shoegaze"
     B(S, "Wall of Bloom", "huge", "Fuzz into a long bloom reverb for classic shoegaze wall of sound.", 80,
       "fold_fuzz FUZZ=0.55,FOLD=0.3,LEVEL=0.5", "glass_amp GAIN=0.5", "cab_212", "bloom_verb SIZE=0.8,SWELL=0.55,MIX=0.5,DECAY=0.7")
     B(S, "Cathedral Fuzz", "cavernous", "Fuzz through a cathedral: a one-note chord feels like a hymn.", 70,
