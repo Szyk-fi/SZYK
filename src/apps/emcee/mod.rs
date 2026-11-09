@@ -259,6 +259,24 @@ impl App for EmceeApp {
         r.extend((0..N_PARAMS).map(|i| (DEFS[i].label.to_string(), show(i, self.sh.n(i)), false)));
         r
     }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape;
+        let rows = self.slint_rows();
+        let lead = rows.len() - N_PARAMS;
+        let labelled = self.route.labelled_shapes();
+        let mut v: Vec<RowShape> = rows[..lead]
+            .iter()
+            .map(|(label, value, group)| labelled.iter().find(|(l, _)| l == label).map(|(_, s)| *s).unwrap_or_else(|| RowShape::from_text(value, *group)))
+            .collect();
+        for i in 0..N_PARAMS {
+            let n = self.sh.n(i);
+            v.push(match DEFS[i].kind {
+                Kind::Pick(l) => RowShape::choice(self.sh.pick(i), l.len()),
+                Kind::Amt | Kind::Bi | Kind::Ms | Kind::Seed => RowShape::Slider(if n.is_finite() { n.clamp(0.0, 1.0) } else { 0.0 }),
+            });
+        }
+        v
+    }
     fn hint(&self) -> String {
         self.view_hint().to_string()
     }
