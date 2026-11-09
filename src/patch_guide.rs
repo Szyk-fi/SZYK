@@ -61,18 +61,18 @@ pub const MAX_MOD_SOURCES_PER_DIAL: usize = 8;
 /// Roles of installed apps that the category alone would get wrong. Checked by hand against what each app is.
 const BUILTIN_ROLES: &[(&str, &str)] = &[
     ("Analog Drums", "drum"), ("Mouth Drums", "drum"), ("Chop", "sampler"), ("Slicer", "sampler"), ("SoundFont", "sampler"),
-    ("Starlab", "sampler"), ("Keyboard", "controller"), ("Chordsmith", "sequencer"), ("Theremin", "synth voice"),
+    ("Starlab", "synth voice"), ("Keyboard", "controller"), ("Chordsmith", "sequencer"), ("Theremin", "synth voice"),
     ("Vector Filter", "filter"), ("Ripples", "filter"), ("Blades", "filter"), ("Shelves", "equalizer"),
     ("Natural Gate", "dynamics"), ("Streams", "dynamics"), ("Neural Amp", "distortion"), ("Pedalboard", "effect"),
-    ("Master", "mixer"), ("Umbra", "effect"), ("Looper", "effect"), ("Beads", "effect"), ("Clouds", "effect"),
+    ("Master", "master mixer"), ("Umbra", "effect"), ("Looper", "effect"), ("Beads", "effect"), ("Clouds", "effect"),
     ("Warps", "effect"), ("Vocoder", "effect"), ("Singularity", "effect"), ("Marbles", "random"), ("Chance", "random"),
     ("Turing Machine", "sequencer"), ("Tides", "low-frequency oscillator"), ("Tides 1", "low-frequency oscillator"),
-    ("Pam's Workout", "clock generator"), ("Tempo", "clock generator"), ("ADSR", "envelope generator"),
+    ("Pam's Workout", "clock generator"), ("Tempo", "master clock"), ("ADSR", "envelope generator"),
     ("Scale Snap", "quantizer"), ("CV Out", "audio io"), ("CV Tools", "utility"), ("O&C", "utility"), ("Pads", "controller"),
     ("Veils", "vca"), ("Blinds", "vca"), ("Shades", "mixer"), ("Ears", "envelope generator"), ("Frames", "function generator"),
     ("Kinks", "logic"), ("Links", "multiple"), ("Peaks", "function generator"), ("Stages", "function generator"),
-    ("Yarns", "midi"), ("Scope", "display"), ("Retro", "utility"), ("Tuner", "utility"), ("Studio", "sequencer"),
-    ("Arc", "controller"), ("Arc Knobs", "controller"), ("Grid", "controller"),
+    ("Yarns", "midi"), ("Scope", "display"), ("Retro", "synth voice"), ("Tuner", "utility"), ("Studio", "sampler"),
+    ("Projects", "other"), ("Arc", "controller"), ("Arc Knobs", "controller"), ("Grid", "controller"),
 ];
 
 /// The role of an installed app: the built-in table, else the category default.
@@ -298,7 +298,10 @@ pub fn check(patch: &Patch, apps: &[AppManifest]) -> Vec<Finding> {
             ));
         }
         if let Some(what) = unused_output_what(&role) {
-            if !sends_something.contains(name) {
+            // An app with audio of its own that reaches the Mixer is doing its job with no cables (Anemone, Ledger and Orca
+            // play their own voices; Tides can be heard as an oscillator), and the master clock drives everything with none.
+            let plays_itself = !m.audio_outputs.is_empty() && audible(name, &audio_out, &cut, &mut memo, &mut Vec::new());
+            if !sends_something.contains(name) && !plays_itself {
                 out.push(finding(
                     Rule::UnusedOutput,
                     Severity::Warn,
@@ -401,6 +404,20 @@ mod tests {
         fires(p, Rule::StackOver8);
         let p = base();
         fires(p, Rule::DryClosed);
+    }
+
+    #[test]
+    fn standalone_apps_are_not_flagged_as_unused() {
+        let a = apps();
+        let mut p = Patch { name: "alone".into(), boxes: vec![], links: vec![], pads_cut: false, mixer_cut: vec![] };
+        for n in ["Tempo", "Master", "Anemone", "Ledger", "Orca", "Retro", "Studio", "Plaits"] {
+            p.boxes.push(crate::patch::PBox { app: n.into(), x: 0.0, y: 0.0, copy_of: None, params: vec![] });
+        }
+        let bad: Vec<_> = check(&p, &a).into_iter().filter(|f| f.severity >= Severity::Warn).collect();
+        assert!(bad.is_empty(), "{bad:?}");
+        // The same sequencer is flagged once it is cut from the Mixer and sends nothing.
+        p.mixer_cut.push("Ledger".into());
+        assert!(check(&p, &a).iter().any(|f| f.rule == Rule::UnusedOutput && f.boxes == ["Ledger"]));
     }
 
     #[test]
