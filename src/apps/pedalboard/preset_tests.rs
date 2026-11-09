@@ -63,7 +63,7 @@ fn bank_resolves_every_pedal_and_control() {
     let raw: serde_json::Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/presets/pedalboard.json"))).unwrap();
     let n = raw["presets"].as_array().unwrap().len();
     assert_eq!(items.len(), n, "{} of {n} bank entries do not resolve to real pedals and controls", n - items.len());
-    assert!(items.len() >= 100);
+    assert!(items.len() >= 150);
     for it in &items {
         assert!(it.entry.name.chars().count() <= 24 && it.entry.purpose.chars().count() >= 12, "{}", it.entry.name);
     }
@@ -93,7 +93,7 @@ fn user_presets_load_save_and_survive_a_restart() {
 #[test]
 fn every_pedalboard_preset_sounds_rings_out_and_differs() {
     let items = presets::factory_items();
-    assert!(items.len() >= 100, "{} presets", items.len());
+    assert!(items.len() >= 150, "{} presets", items.len());
     // dry reference: the demo through an empty board
     let (dry_app, mut dp) = fresh();
     let (dry, _) = play(&dry_app, &mut dp);
@@ -115,11 +115,11 @@ fn every_pedalboard_preset_sounds_rings_out_and_differs() {
             d.sqrt() / dry_rms
         };
         dump += &format!("{:24} {:13} peak {:.3} rms {:.3} cen {:6.0} flat {:.2} diff {:.2} tail2s {:.2}\n", it.entry.name, it.entry.category, f.peak, f.rms, f.centroid, f.flatness, diff, tail_early);
-        let min_diff = if it.entry.category == "Utility" { 0.015 } else { 0.05 };
+        let min_diff = if it.entry.category == "Looper Tools" { 0.015 } else { 0.05 };
         if diff < min_diff {
             extra.push(format!("{}: barely differs from the dry input (diff {:.3} < {min_diff})", it.entry.name, diff));
         }
-        if matches!(it.entry.category.as_str(), "Space" | "Delay" | "Ambient") && tail_early < 0.03 {
+        if matches!(it.entry.category.as_str(), "Ambient" | "Shoegaze") && tail_early < 0.03 {
             extra.push(format!("{}: a {} preset leaves no tail (2 s after the input stops: {:.3} of the held level)", it.entry.name, it.entry.category, tail_early));
         }
         let mut pv: Vec<(String, f32)> = Vec::new();
@@ -139,5 +139,47 @@ fn every_pedalboard_preset_sounds_rings_out_and_differs() {
     let lim = Limits { peak_lo: 0.04, peak_hi: 0.95, release_ratio: 0.5, min_param: 0.02, min_audio: 0.08 };
     let mut v = features::violations(&samples, &params, SR, &lim, &rule);
     v.extend(extra);
+    assert!(v.is_empty(), "{} violations:\n{}", v.len(), v.join("\n"));
+}
+
+/// The same riff played softly (input gain well down) and hot (well up): every board must stay finite and bounded,
+/// must not be dead when played softly, and must settle after the input stops, even with the guitar driven hard.
+#[test]
+fn every_pedalboard_preset_copes_with_soft_and_hot_playing() {
+    let items = presets::factory_items();
+    let mut v: Vec<String> = Vec::new();
+    for (i, it) in items.iter().enumerate() {
+        for (label, norm) in [("soft", 0.2f32), ("hot", 0.8f32)] {
+            let (mut app, mut p) = fresh();
+            assert!(app.pre.load(i));
+            app.sh.in_norm.set(norm);
+            let mut out = Vec::new();
+            run(&mut p, 1.0, &mut out);
+            out.clear();
+            app.sh.demo.store(true, Ordering::Relaxed);
+            app.sh.restart_demo.store(true, Ordering::Relaxed);
+            run(&mut p, 3.0, &mut out);
+            let held = out.len();
+            app.sh.demo.store(false, Ordering::Relaxed);
+            run(&mut p, 5.0, &mut out);
+            let name = &it.entry.name;
+            if out.iter().any(|x| !x.is_finite()) {
+                v.push(format!("{name}: {label} input gives non-finite samples"));
+                continue;
+            }
+            let peak = out.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+            let held_rms = rms(&out[..held]);
+            let end_rms = rms(&out[out.len() - SR as usize..]);
+            if peak > 2.0 {
+                v.push(format!("{name}: {label} input peaks at {peak:.2}"));
+            }
+            if label == "soft" && held_rms < 0.003 {
+                v.push(format!("{name}: dead when played softly (rms {held_rms:.4})"));
+            }
+            if end_rms > 0.5 * held_rms.max(0.01) {
+                v.push(format!("{name}: {label} input does not settle (last second rms {end_rms:.3} vs held {held_rms:.3})"));
+            }
+        }
+    }
     assert!(v.is_empty(), "{} violations:\n{}", v.len(), v.join("\n"));
 }
