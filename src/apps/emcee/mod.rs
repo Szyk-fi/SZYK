@@ -59,17 +59,20 @@ pub struct EmceeApp {
     touch: Option<Touch>,
     out_now: [f32; N_OUT],
     secs: f32,
+    /// the Reseed gate input is declared as soon as the app exists; the audio engine takes the jack when it is built
+    reseed: Option<crate::modbus::GateJack>,
 }
 
 impl EmceeApp {
     pub fn new(modbus: Arc<ModBus>, bus: Option<Arc<NoteBus>>, clock: Arc<Clock>) -> Self {
+        let modbus_decl = Arc::clone(&modbus);
         let sh = Arc::new(Shared::new(&modbus));
         let src = OUT_NAMES.map(|n| modbus.declare_source(ID, n).expect("mod bus has room for Emcee"));
         let (route, notes) = NoteRoute::new(bus, NAME, ID, true);
         let gp = sh.gen_params();
         let mut pat = Box::new(Pattern::new());
         generate(&gp, &mut pat);
-        EmceeApp { sh, modbus, clock, route, notes: Some(notes), src, pat, gp, ui: Ui::new(), canvas: Canvas::new(PW, PH), prev_pad: [false; 16], touch: None, out_now: [0.0; N_OUT], secs: 0.0 }
+        EmceeApp { sh, modbus, clock, route, notes: Some(notes), src, pat, gp, ui: Ui::new(), canvas: Canvas::new(PW, PH), prev_pad: [false; 16], touch: None, out_now: [0.0; N_OUT], secs: 0.0, reseed: Some(crate::modbus::GateJack::register(&modbus_decl, MOD_IN[3])) }
     }
 
     pub fn shared(&self) -> Arc<Shared> {
@@ -250,7 +253,11 @@ impl App for EmceeApp {
         self.sync_pattern();
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
-        (0..N_PARAMS).map(|i| (DEFS[i].label.to_string(), show(i, self.sh.n(i)), false)).collect()
+        // Plays first, like every note source, then the settings of the instrument it plays, then Emcee's own controls
+        let mut r = vec![("Plays".to_string(), self.route.label(), false)];
+        r.extend(self.route.settings().into_iter().map(|s| (format!("  {}", s.label), s.value, false)));
+        r.extend((0..N_PARAMS).map(|i| (DEFS[i].label.to_string(), show(i, self.sh.n(i)), false)));
+        r
     }
     fn hint(&self) -> String {
         self.view_hint().to_string()
@@ -331,7 +338,7 @@ impl App for EmceeApp {
     }
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
         let notes = self.notes.take()?;
-        Some(Box::new(Processor { p: Proc::new(Arc::clone(&self.sh), Arc::clone(&self.clock), Arc::clone(&self.modbus), self.src, notes, 48_000.0) }))
+        Some(Box::new(Processor { p: Proc::new(Arc::clone(&self.sh), Arc::clone(&self.clock), Arc::clone(&self.modbus), self.src, notes, 48_000.0, self.reseed.take().unwrap_or_else(|| crate::modbus::GateJack::register(&self.modbus, MOD_IN[3]))) }))
     }
 }
 

@@ -21,7 +21,7 @@ FEEL = ["laid-back", "bouncy", "swung", "shouted", "chanted", "triplet", "rushin
 
 INIT = {"Style": 0.0, "Density": 0.5, "Swing": 0.5, "Pocket": 0.5, "Accent": 0.6, "Variation": 0.3, "Seed": 7 / 1023,
         "Length": 0.5, "Breath": 0.5, "Ad-libs": 0.5, "Voice": 1 / 3, "Size": 0.5, "Melody": 0.0, "Key": 0.0, "Scale": 0.2,
-        "Glide": 0.35, "Grit": 0.1, "Bright": 0.5, "Stack": 0.0, "Level": 0.7, "Notes out": 0.0, "Voice on": 1.0, "Sync": 1.0}
+        "Glide": 0.35, "Grit": 0.1, "Bright": 0.5, "Stack": 0.0, "Level": 0.7, "Notes out": 0.0, "Voice on": 1.0, "Sync": 0.0}
 
 # (variant name suffix, use, controls)
 VARIANTS = [

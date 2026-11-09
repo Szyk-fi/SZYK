@@ -11,6 +11,7 @@ mod_inputs = [
     "Emcee: Density",
     "Emcee: Grit",
     "Emcee: Transpose",
+    "Emcee: Reseed",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [

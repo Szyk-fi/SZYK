@@ -110,7 +110,7 @@ pub const DEFS: [Def; N_PARAMS] = [
     Def { label: "Level", kind: Kind::Amt, def: 0.7, group: Group::Out },
     Def { label: "Notes out", kind: Kind::Pick(&NOTE_MODES), def: 0.0, group: Group::Out },
     Def { label: "Voice on", kind: Kind::Pick(&SPEAK), def: 1.0, group: Group::Out },
-    Def { label: "Sync", kind: Kind::Pick(&SYNC), def: 1.0, group: Group::Out },
+    Def { label: "Sync", kind: Kind::Pick(&SYNC), def: 0.0, group: Group::Out },
 ];
 
 /// Items in a pick control's list, or 0 for a continuous control.
@@ -364,8 +364,7 @@ struct Flags {
 }
 
 impl Proc {
-    pub fn new(sh: Arc<Shared>, clock: Arc<Clock>, modbus: Arc<ModBus>, src: [usize; N_OUT], notes: NoteOut, sr: f32) -> Proc {
-        let reseed = GateJack::register(&modbus, MOD_IN[3]);
+    pub fn new(sh: Arc<Shared>, clock: Arc<Clock>, modbus: Arc<ModBus>, src: [usize; N_OUT], notes: NoteOut, sr: f32, reseed: GateJack) -> Proc {
         Proc {
             sh,
             clock,
