@@ -2671,3 +2671,20 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Own formant vocal-tract synthesis (glottal source, 5 formant resonators, nasal notch, noise for fricatives and stop bursts, vowel glides, vibrato/portamento/snap, choir stack, 6 voice types, 4 voices). No recordings, no voicebank, no existing product's name, character or artwork. Real-time rules kept: no allocation or locking in `process`.
 - PlayKit app (no `main.rs` or `slint_home_live.rs` edits). Shared files touched additively: `src/presets/factory_data.rs`, `examples/slint_common/preset_sheet_check.rs` (ids), `docs/PRESETS.md`, `docs/USER_MANUAL.md`.
 - Voice quality is measured (formant peaks, pitch cents, vibrato rate/depth, onsets), not judged by ear.
+
+## 2026-11-09 - Pedalboard: 41 new pedals and a picker for ~100 (Claude Sonnet 5.5, branch `pedals-time`)
+- Ask: "massively expand the Pedalboard catalogue ... ~40+ NEW real pedals in your area, and make the UI cope with ~100 pedals" (looper, delay, reverb, modulation, pitch, filter/synth, utility; picker UI). A parallel fork does amps/cabs/fuzz/drive/dynamics/EQ; mine live in new files with additive lines in `defs.rs` (`Cat::Looper`, `Cat::Utility`, `all()`), `art.rs` (glyph, colour), `mod.rs`.
+- New: `looper.rs`, `time_fx.rs`, `time_fx_verbs.rs`, `tone_fx.rs`, `tone_fx2.rs`, `picker.rs`, `tests_fx.rs`, `tests_picker.rs`; `ui.rs` browse rebuilt (chips x2, 8 cards a page, page and first-letter steppers, stars, recents; `Ui::list`, `Act::Page/Letter/Fav`). Favourites and recents in `picker.json`. 78 pedals now; `tools/pedal_catalogue.txt` regenerated. Details in docs/PEDALBOARD.md.
+- Pictures: `progress-shots/fix24b-*` (picker pages and chips, a board per family, faces). Test: `cargo test --release --bin portamax-sim pedalboard` (all pass).
+- Not heard by ear. Pitch tracking (Key Harmony, Growl Synth) is zero-crossing based. Merge note for the parent: the other fork will also touch `Cat::ALL`, `art.rs::glyph/cat_colour` and `defs::all()`; resolve by keeping both.
+
+
+
+## 2026-11-09: Claude: Pedalboard wave 2a, amps / cabs / fuzz / dynamics / EQ (branch pedals-amps)
+- 43 new pedals (37 -> 80): `amps.rs` (8 amps + 6 cabs, new family `Cat::Amp` "AMP & CAB", FIR cabs synthesised from biquads, rebuilt on MIC/ROOM/CUT changes), `fuzz.rs` (13 drive + Bit Fuzz in LO-FI), `dynamics_more.rs` (11), `eq.rs` (4, in FILTER). Registered in `defs.rs::all()`, `pdef()` helper added.
+- Browser: nine tabs (pitch 788/n) and eight pedals a page with PREV / NEXT (`Act::Page`).
+- Tests: `tests_gear.rs`; all 59 pedalboard tests pass. `tools/pedal_catalogue.txt` regenerated (80 pedals). Pictures: `render_gear_pictures` -> `progress-shots/fix24a-*`.
+- Caveat: levels measured, not heard. Not pushed, not merged.
+
+## 2026-11-09 - Pedalboard: pedals-time and pedals-amps merged (Claude Sonnet 5.5, branch `pedals-all`)
+- Catalogue is 121 pedals (37 original + 41 time/mod/looper/utility + 43 amp/cab/drive/dynamics/EQ): Drive 21, Modulation 17, Delay 15, Amp & Cab 14, Dynamics 13, Reverb 12, Filter 10, Pitch 8, Utility 4, Looper 4, Lo-Fi 3. The picker (picker.rs) is the add-pedal UI; the old paged tab browser from pedals-amps was dropped. Filter indices: 0..10 families in `Cat::ALL` order (Amp is 10), F_ALL 11, F_FAV 12, F_RECENT 13; chips in two rows of 8 and 6. Amp family colour 0xE0603A (the first pick was too close to Looper). Pictures `progress-shots/fix25-*`. Not heard by ear; the 145 factory boards still only use the first 37 pedals.
