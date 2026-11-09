@@ -150,7 +150,7 @@ for e in FM_PICKS:
     P("FM Patches", e["name"], e["character"], e["purpose"], e["engine"], e["h"], e["t"], e["m"], e.get("o", 0), a=e.get("a", 0.0), d=e.get("d", 0.5), s=e.get("s", 1.0), r=e.get("r", 0.3))
 
 order = [c for c in CATS if any(p["category"] == c for p in presets)]
-init = {"Firmware": 0.0, "Engine": 8 / 23, "Detune": 0.5, "Pulse W/Sync": 0.5, "Tri->Saw": 0.5, "Attack": 0.0, "Decay": 0.5, "Sustain": 1.0, "Release": 0.3, "Colour": 0.5, "Octave": 0.5, "Arp": 0.0}
+init = {"Firmware": 0.0, "Engine": 8 / 23, "Detune": 0.5, "Pulse W/Sync": 0.5, "Tri->Saw": 0.5, "Attack": 0.0, "Decay": 0.5, "Sustain": 1.0, "Release": 0.3, "Colour": 0.5, "Octave": 0.5, "Arp": 0.0, "Output": 0.0}
 doc = {"app": "plaits", "categories": order, "init": init, "first": ["Firmware", "Engine"], "presets": presets}
 out = sys.argv[1] if len(sys.argv) > 1 else "assets/presets/plaits.json"
 json.dump(doc, open(out, "w"), indent=1)

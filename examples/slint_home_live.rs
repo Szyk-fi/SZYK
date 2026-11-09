@@ -595,7 +595,7 @@ slint::slint! {
         in-out property <string> plaits-engine-name: "";
         in-out property <int> plaits-engine-bank: 0;
         in-out property <int> plaits-engine-led: 0;
-        property <[color]> plaits-bank-colors: [#b33168, #087c77, #8b5d17];
+        property <[color]> plaits-bank-colors: [rgb(255, 194, 31), rgb(46, 230, 107), rgb(255, 58, 42)]; // yellow, green, red as on the module (src/apps/engine_leds.rs)
         in-out property <int> plaits-analyzer-kind: 0;
         in-out property <string> plaits-analyzer-name: "Spectrum";
         in-out property <[float]> plaits-spectrum: [];
@@ -9164,7 +9164,16 @@ fn main() {
     let map_for_f = Rc::clone(&mapui);
     let deck_for_f = Rc::clone(&deck);
     let play_for_f = Rc::clone(&play);
-    { let apps = Rc::clone(&apps); let active = Rc::clone(&active); ui.on_rove_action_pressed(move || { if let Some(i) = *active.borrow() { apps.borrow_mut()[i].1.rove_action(); } }); }
+    // The PRESETS chip (Plaits, Clouds, Beads, Rings, Elements, Braids) opens the preset sheet, as an F2 hold does; any other chip is the app's own.
+    { let apps = Rc::clone(&apps); let active = Rc::clone(&active); let pu = Rc::clone(&preset_ui); let weak = ui.as_weak();
+      ui.on_rove_action_pressed(move || { if let Some(i) = *active.borrow() {
+        if weak.upgrade().is_some_and(|u| u.get_rove_action() == "PRESETS") {
+            let mut a = apps.borrow_mut();
+            let (n, app) = &mut a[i];
+            let mut p = pu.borrow_mut();
+            if !p.open && presets::Session::has_presets(n, app.as_mut()) { p.pending.push(PresetEv::Open(i)); }
+        } else { apps.borrow_mut()[i].1.rove_action(); }
+      } }); }
     let (trigger_for_click, slot_for_click, seen_for_click) = (Rc::clone(&trigger), Rc::clone(&trig_slot), Rc::clone(&trig_down_seen));
     // A tap on an app's own patch bar (Tessera's) opens the preset sheet, the same sheet an F2 hold opens.
     { let (pu, active, apps) = (Rc::clone(&preset_ui), Rc::clone(&active), Rc::clone(&apps));

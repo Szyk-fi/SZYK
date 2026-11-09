@@ -196,7 +196,7 @@ impl Module for Rings {
         })
     }
     fn selector(&self) -> (Vec<u32>, i32) {
-        (vec![0x2ee66b,0xffa21f,0xff4a3a,0x2ee66b,0xffa21f,0xff4a3a], self.controls.choice(C_MODEL).min(5) as i32)
+        super::engine_leds::rings_leds(self.controls.choice(C_MODEL))
     }
     const NAME: &'static str = "Rings";
     // Brass and ivory, after the module's faceplate.

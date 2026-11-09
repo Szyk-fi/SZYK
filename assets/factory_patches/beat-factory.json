@@ -336,6 +336,11 @@
           "label": "Firmware",
           "value": "Stock",
           "norm": 0.0
+        },
+        {
+          "label": "Output",
+          "value": "Mix",
+          "norm": 0.0
         }
       ]
     },

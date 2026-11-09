@@ -25,7 +25,8 @@
   "Release": 0.3,
   "Colour": 0.5,
   "Octave": 0.5,
-  "Arp": 0.0
+  "Arp": 0.0,
+  "Output": 0.0
  },
  "first": [
   "Firmware",
