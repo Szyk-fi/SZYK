@@ -31,6 +31,8 @@ export struct MapBox {
     dim: bool,
     // How many modulation cables arrive on this box's dials.
     mods: int,
+    // The Patch Guide's worst finding on this box: 0 none, 1 tip, 2 warning, 3 error.
+    guide: int,
 }
 
 export struct MapCable {
@@ -246,6 +248,9 @@ export component MapPanel inherits Rectangle {
     in property <string> preview: "";
     in property <int> preview-kind: 0;
     in property <string> status: "";
+    // The Patch Guide: the worst thing to check in the open patch (and its level 0..3).
+    in property <string> guide: "";
+    in property <int> guide-level: 0;
     // The canvas zoom (1.0 = 100%): sizes of boxes are this times their drawn-at-100% size.
     in property <float> zoom: 1.0;
     // How far the tab row is scrolled (px), for tests and the scroll bar.
@@ -427,6 +432,12 @@ export component MapPanel inherits Rectangle {
                 text: k == 0 ? "AUDIO" : k == 1 ? "NOTES" : (b.mods > 0 ? "MOD \u{D7}" + b.mods : "MOD");
                 color: root.ink.with-alpha(0.7); font-family: "JetBrains Mono"; font-size: root.s(10px); horizontal-alignment: center;
             }
+            // Patch Guide dot: blue tip, amber warning, red error.
+            Rectangle {
+                visible: b.guide > 0;
+                x: parent.width - root.s(14px); y: root.s(-5px); width: root.s(12px); height: root.s(12px); border-radius: root.s(6px);
+                background: b.guide == 3 ? #FF5A4F : b.guide == 2 ? #FFB020 : #5AA9FF; border-width: 1px; border-color: #000000;
+            }
             // Where the sound goes (instruments and effects): the Mixer, an effect, or nowhere.
             Text {
                 visible: b.route != "" && root.zoom >= 0.45;
@@ -535,6 +546,13 @@ export component MapPanel inherits Rectangle {
                 Text { text: lg; color: root.kind-color(k); font-family: "JetBrains Mono"; font-size: 10px; font-weight: 700; vertical-alignment: center; }
             }
         }
+    }
+    Text {
+        visible: root.guide != "" && root.status == "";
+        y: parent.height - 34px; width: 100%;
+        text: root.guide; overflow: elide;
+        color: root.guide-level == 3 ? #FF5A4F : root.guide-level == 2 ? #FFB020 : #5AA9FF;
+        font-family: "JetBrains Mono"; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
     }
     Text {
         y: parent.height - 18px; width: 100%;

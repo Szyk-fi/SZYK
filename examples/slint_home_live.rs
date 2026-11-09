@@ -88,6 +88,8 @@ mod rig;
 mod contract;
 #[path = "../src/patch.rs"]
 mod patch;
+#[path = "../src/patch_guide.rs"]
+mod patch_guide;
 #[path = "../src/patch_map.rs"]
 mod patch_map;
 // Tests of apps and the patch map build their test beds from here (the bin has it too).
@@ -458,6 +460,8 @@ slint::slint! {
         in-out property <string> map-choices-title: "";
         in-out property <[string]> map-choices: [];
         in-out property <string> map-status: "";
+        in-out property <string> map-guide: "";
+        in-out property <int> map-guide-level: 0;
         in-out property <int> map-choice-focus: -1;
         in-out property <string> map-preview: "";
         in-out property <int> map-preview-kind: 0;
@@ -1389,7 +1393,7 @@ slint::slint! {
             if root.on-home && root.play-view == 5 : MapPanel {
                 width: parent.width - 36px;
                 tabs: root.map-tabs; tab-sel: root.map-tab-sel; boxes: root.map-boxes; cables: root.map-cables;
-                zoom-title: root.map-zoom-title; zoom-rows: root.map-zoom-rows; zoom-sub: root.map-zoom-sub; zoom-mini: root.map-zoom-mini; zoom-focus-y: root.map-zoom-focus-y; zoom-focus-h: root.map-zoom-focus-h; zoom-focus-col: root.map-zoom-focus-col; zoom-content-l: root.map-zoom-content-l; zoom-scroll-l <=> root.map-zoom-scroll-l; choices-title: root.map-choices-title; choices: root.map-choices; choice-focus: root.map-choice-focus; preview: root.map-preview; preview-kind: root.map-preview-kind; status: root.map-status; zoom: root.map-zoom; tab-scroll <=> root.map-tab-scroll;
+                zoom-title: root.map-zoom-title; zoom-rows: root.map-zoom-rows; zoom-sub: root.map-zoom-sub; zoom-mini: root.map-zoom-mini; zoom-focus-y: root.map-zoom-focus-y; zoom-focus-h: root.map-zoom-focus-h; zoom-focus-col: root.map-zoom-focus-col; zoom-content-l: root.map-zoom-content-l; zoom-scroll-l <=> root.map-zoom-scroll-l; choices-title: root.map-choices-title; choices: root.map-choices; choice-focus: root.map-choice-focus; preview: root.map-preview; preview-kind: root.map-preview-kind; status: root.map-status; guide: root.map-guide; guide-level: root.map-guide-level; zoom: root.map-zoom; tab-scroll <=> root.map-tab-scroll;
                 accent: root.accent; ink: root.live-ink; paper: root.live-bg;
                 tab-picked(i) => { root.map-tab-picked(i); } rename => { root.map-rename(); } delete-patch => { root.map-delete-patch(); }
                 palette-open: root.map-palette-open; palette-cats: root.map-palette-cats; palette-cat: root.map-palette-cat; palette-rows: root.map-palette-rows; palette-focus: root.map-palette-focus;
@@ -5058,6 +5062,9 @@ struct MapUi {
     bus: Option<Bus>,
     pending: Vec<MapEvent>,
     status: String,
+    /// The Patch Guide's findings for the open patch, re-checked a couple of times a second (never per frame).
+    guide: Vec<patch_guide::Finding>,
+    guide_at: Option<(usize, std::time::Instant)>,
     ready: bool,
     dirty: Option<std::time::Instant>,
     boxes: Rc<slint::VecModel<MapBox>>,
@@ -5098,7 +5105,7 @@ impl MapUi {
     fn new() -> Self {
         Self {
             book: patch::PatchBook { patches: Vec::new() }, tab: 0, ports: Default::default(), cats: Default::default(), zoom: None, detail: Vec::new(), page_params: Vec::new(), dslide: None, other_open: false, outs_open: false, load_tried: false, traces: Default::default(), lanes: Default::default(), choices: Vec::new(),
-            choices_title: String::new(), sel: None, pinned: false, palette: None, bus: None, pending: Vec::new(), status: String::new(), ready: false, dirty: None,
+            choices_title: String::new(), sel: None, pinned: false, palette: None, bus: None, pending: Vec::new(), status: String::new(), guide: Vec::new(), guide_at: None, ready: false, dirty: None,
             boxes: Rc::new(slint::VecModel::default()), cables_key: String::new(), rows_key: String::new(), preview: None, fbox: 0, frow: 0, fchoice: 0, had_choices: false,
             cable_model: Rc::new(slint::VecModel::default()), flows: Default::default(), mod_last: Default::default(), pulse_at: std::time::Instant::now(), step_dt: None, wire_menu: None, wire_focus: None, kb: None, focus: None,
             gesture: Default::default(), views: Vec::new(), view_tab: 0, view_init: false, canvas: (764.0, 330.0), t0: std::time::Instant::now(), l1_prev: true, r1_prev: true,
@@ -5932,6 +5939,12 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
     set_model!(ui, get_map_tabs, set_map_tabs, tabs);
     ui.set_map_tab_sel(tab as i32);
     let view = m.gesture.view;
+    // The Patch Guide: ~0.5 ms for a big patch, so twice a second and on a tab change, not every frame.
+    if m.guide_at.map_or(true, |(t, at)| t != tab || at.elapsed() > std::time::Duration::from_millis(500)) {
+        m.guide = patch_guide::check(&m.book.patches[tab], &roles.manifests);
+        m.guide_at = Some((tab, std::time::Instant::now()));
+    }
+    let patch = &m.book.patches[tab];
     let want: Vec<MapBox> = patch.boxes.iter().enumerate().map(|(bi, b)| {
         let (i, o) = m.ports.get(&b.app).map(patch_map::chips).unwrap_or(([false; 3], [false; 3]));
         let mask = |v: [bool; 3]| (v[0] as i32) | ((v[1] as i32) << 1) | ((v[2] as i32) << 2);
@@ -5940,7 +5953,7 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
         let c = compat.as_ref().and_then(|c| c.get(bi)).copied().unwrap_or_default();
         let mods = patch.links.iter().filter(|l| matches!(l, patch::Link::Mod { target, .. } if crate::patch::owner_of(target) == b.app)).count() as i32;
         let missing = !m.ports.contains_key(&b.app);
-        MapBox { name: b.app.as_str().into(), x: sx, y: sy, sel: m.zoom.as_deref() == Some(b.app.as_str()) || m.sel.as_deref() == Some(b.app.as_str()), hl_in: mask(c.in_ok), hl_out: mask(c.out_ok), dim: missing || (compat.is_some() && !c.is_sel && !c.any()), mods, focus: m.zoom.is_none() && patch.boxes.get(m.fbox).is_some_and(|f| f.app == b.app), ins: mask(i), outs: mask(o), sub: if missing { "MISSING APP".into() } else { m.cats.get(&b.app).cloned().unwrap_or_default().into() }, route: route.into(), route_kind }
+        MapBox { name: b.app.as_str().into(), x: sx, y: sy, sel: m.zoom.as_deref() == Some(b.app.as_str()) || m.sel.as_deref() == Some(b.app.as_str()), hl_in: mask(c.in_ok), hl_out: mask(c.out_ok), dim: missing || (compat.is_some() && !c.is_sel && !c.any()), mods, focus: m.zoom.is_none() && patch.boxes.get(m.fbox).is_some_and(|f| f.app == b.app), ins: mask(i), outs: mask(o), sub: if missing { "MISSING APP".into() } else { m.cats.get(&b.app).cloned().unwrap_or_default().into() }, route: route.into(), route_kind, guide: match patch_guide::worst_for_box(&m.guide, &b.app) { None => 0, Some(patch_guide::Severity::Tip) => 1, Some(patch_guide::Severity::Warn) => 2, Some(patch_guide::Severity::Error) => 3 } }
     }).collect();
     if m.boxes.row_count() != want.len() {
         m.boxes.set_vec(want);
@@ -6323,6 +6336,11 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
     let labels: Vec<slint::SharedString> = m.choices.iter().map(|(l, _)| l.as_str().into()).collect();
     set_model!(ui, get_map_choices, set_map_choices, labels);
     ui.set_map_status(m.status.as_str().into());
+    ui.set_map_guide({
+        let worst = m.guide.iter().max_by_key(|f| f.severity);
+        match worst { None => String::new().into(), Some(f) => format!("{} \u{B7} {}", if m.guide.len() == 1 { "1 THING TO CHECK".to_string() } else { format!("{} THINGS TO CHECK", m.guide.len()) }, f.message).into() }
+    });
+    ui.set_map_guide_level(m.guide.iter().map(|f| match f.severity { patch_guide::Severity::Tip => 1, patch_guide::Severity::Warn => 2, patch_guide::Severity::Error => 3 }).max().unwrap_or(0));
     ui.set_map_zoom(view.z);
     ui.set_map_preview(m.preview.as_ref().map(|p| p.0.as_str()).unwrap_or("").into());
     ui.set_map_preview_kind(m.preview.as_ref().map(|p| p.1).unwrap_or(0));
@@ -8455,12 +8473,18 @@ fn sorter_state(ui: &LiveHomeScreen, x: crate::apps::sorter::SorterExtra) -> Sor
 mod chop_preview;
 #[path = "slint_common/map_stress.rs"]
 mod map_stress;
+#[path = "slint_common/guide_shot.rs"]
+mod guide_shot;
 
 fn main() {
     patch::legacy_names::migrate_default();
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--render-chop") {
         chop_preview::render(args.get(2).expect("usage: --render-chop OUTPUT_DIRECTORY"));
+        return;
+    }
+    if args.get(1).map(String::as_str) == Some("--render-patch-guide") {
+        guide_shot::render(args.get(2).expect("usage: --render-patch-guide OUTPUT_DIRECTORY"));
         return;
     }
     if args.get(1).map(String::as_str) == Some("--render-map-stress") {
