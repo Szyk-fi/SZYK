@@ -503,3 +503,57 @@ fn the_buttons_pads_and_knobs_drive_it() {
     a.tick(&next);
     assert_eq!(a.ui.view, View::Style);
 }
+
+/// `EMCEE_SHOTS=/some/dir cargo test --release emcee::tests::render_emcee_pictures -- --ignored`: every view, playing, at 800x480
+/// and a 2x copy (1600x960). Pictures `<prefix>-<view>-<style>-800x480.png`.
+#[test]
+#[ignore]
+fn render_emcee_pictures() {
+    let dir = std::path::PathBuf::from(std::env::var("EMCEE_SHOTS").unwrap_or_else(|_| "/tmp/emcee-shots".into()));
+    let prefix = std::env::var("EMCEE_PREFIX").unwrap_or_else(|_| "emcee".into());
+    std::fs::create_dir_all(&dir).unwrap();
+    let save = |c: &crate::apps::pedalboard::canvas::Canvas, name: &str, scale: usize| {
+        let (w, h) = (c.w as usize * scale, c.h as usize * scale);
+        let mut rgba = vec![255u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let (fx, fy) = (x as f32 / scale as f32, y as f32 / scale as f32);
+                let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
+                let (x1, y1) = ((x0 + 1).min(c.w as usize - 1), (y0 + 1).min(c.h as usize - 1));
+                let (tx, ty) = (fx - x0 as f32, fy - y0 as f32);
+                for ch in 0..3 {
+                    let g = |xx: usize, yy: usize| c.px[(yy * c.w as usize + xx) * 4 + ch] as f32;
+                    let v = g(x0, y0) * (1.0 - tx) * (1.0 - ty) + g(x1, y0) * tx * (1.0 - ty) + g(x0, y1) * (1.0 - tx) * ty + g(x1, y1) * tx * ty;
+                    rgba[(y * w + x) * 4 + ch] = v.round() as u8;
+                }
+            }
+        }
+        let f = std::fs::File::create(dir.join(name)).unwrap();
+        let mut enc = png::Encoder::new(std::io::BufWriter::new(f), w as u32, h as u32);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&rgba).unwrap();
+    };
+    for (style, tag) in [(13usize, "freestyle"), (0, "boomhap"), (5, "trap"), (8, "singrap")] {
+        let mut r = rig();
+        set_pick(&r, P_STYLE, style);
+        set(&r, P_MELODY, if style == 8 { 0.8 } else { 0.0 });
+        r.a.sync_pattern();
+        r.start();
+        let _ = r.run(300, true);
+        for v in View::ALL {
+            if tag != "freestyle" && v != View::Flow {
+                continue;
+            }
+            r.a.ui.view = v;
+            for _ in 0..90 {
+                let _ = r.run(4, true);
+                r.a.read_outputs();
+                r.a.paint();
+            }
+            let c = crate::apps::pedalboard::canvas::Canvas { px: r.a.canvas.px.clone(), w: r.a.canvas.w, h: r.a.canvas.h };
+            save(&c, &format!("{prefix}-{}-{tag}-800x480.png", v.name().to_lowercase()), 1);
+            save(&c, &format!("{prefix}-{}-{tag}-1600x960.png", v.name().to_lowercase()), 2);
+        }
+    }
+}
