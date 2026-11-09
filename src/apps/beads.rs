@@ -207,12 +207,12 @@ impl Drop for Engine {
 
 /// The four recording media, in the firmware's order (`Processor::Media`),
 /// with the colour the module's QUALITY LED shows for each (ui.cc's
-/// `media_palette_`, brightened for a screen).
+/// `media_palette_`, exactly; engine_leds.rs `beads_media_rgb` is the same table and a test keeps them equal).
 const MEDIA: [(&str, &str, Rgb); 4] = [
-    ("Dirty tape", "DIRTY TAPE", (236, 52, 104)),
-    ("Clean tape", "CLEAN TAPE", (255, 158, 44)),
-    ("Vintage digital", "VINTAGE DIGITAL", (40, 232, 190)),
-    ("Digital", "DIGITAL", (206, 210, 232)),
+    ("Dirty tape", "DIRTY TAPE", (128, 0, 48)),
+    ("Clean tape", "CLEAN TAPE", (255, 144, 0)),
+    ("Vintage digital", "VINTAGE DIGITAL", (0, 255, 192)),
+    ("Digital", "DIGITAL", (192, 192, 208)),
 ];
 
 /// cv_reader.h's LAW_DETUNE, for the PITCH value shown.
@@ -980,6 +980,7 @@ impl App for BeadsApp {
             // The QUALITY LED: one per medium, as on the module.
             leds: MEDIA.iter().map(|m| ((m.2 .0 as u32) << 16) | ((m.2 .1 as u32) << 8) | m.2 .2 as u32).collect(),
             led_active: v.media.clamp(0, 3),
+            action: "PRESETS".into(),
             kicker: "TEXTURE SYNTHESIZER".into(),
             title: mode_name(&v).to_string(),
             layer: col.layer,
@@ -1591,6 +1592,13 @@ impl AudioProcessor for BeadsProcessor {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_medium_lights_are_the_firmwares_palette() {
+        for (i, m) in super::MEDIA.iter().enumerate() {
+            assert_eq!(m.2, crate::apps::engine_leds::beads_media_rgb(i), "medium {i}");
+        }
+    }
+
     use super::*;
     use crate::app::play_kit as kit;
 

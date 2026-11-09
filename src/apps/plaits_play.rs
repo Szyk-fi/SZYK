@@ -225,6 +225,11 @@ impl Voices {
         self.slots.iter().filter(|s| s.gate).max_by_key(|s| s.age)
     }
 
+    /// The slot of `newest`.
+    pub fn newest_index(&self) -> Option<usize> {
+        (0..16).filter(|&i| self.slots[i].gate).max_by_key(|&i| self.slots[i].age)
+    }
+
     #[allow(dead_code)] // read by the Slint play view and tests
     pub fn sounding(&self) -> usize {
         self.slots.iter().filter(|s| s.gate).count()
@@ -308,7 +313,7 @@ pub const CONTROL_NAMES: [&str; 16] = [
 ];
 
 /// Knob pages on the play view: each page puts two controls on the knobs.
-pub const HERO_PAGES: [[usize; 2]; 4] = [[0, 1], [2, 3], [4, 6], [7, 9]];
+pub const HERO_PAGES: [[usize; 2]; 6] = [[0, 1], [2, 3], [4, 6], [7, 9], [12, 17], [16, 13]];
 
 // --------------------------------------------------------------- moments
 

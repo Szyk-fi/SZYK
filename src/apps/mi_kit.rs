@@ -979,6 +979,7 @@ impl<M: Module> App for MiApp<M> {
                 extras: model.as_ref().map(|m| m.extras.clone()).unwrap_or_default(),
                 leds,
                 led_active,
+                action: if matches!(M::NAME, "Rings" | "Elements" | "Braids") { "PRESETS".into() } else { String::new() },
                 grains: Vec::new(),
                 kicker: self.m.kicker().to_string(),
                 title: self.m.title(),

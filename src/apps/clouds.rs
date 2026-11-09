@@ -710,10 +710,13 @@ impl App for CloudsApp {
             let trace = crate::app::resample_trace(&raw, 240);
             let (level, level_text) = crate::app::trace_level(&trace);
             let frozen = self.params.freeze.load(Ordering::Relaxed);
+            // The module's four mode lights: one lit, breathing lime to orange (engine_leds.rs).
+            let (mode_leds, mode_lit) = super::engine_leds::clouds_leds(mode as usize, super::engine_leds::clock_ms());
             return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
                 graph: 7,
-                leds: vec![0x2ee66b, 0xffd23f, 0xffa21f, 0xff4a3a],
-                led_active: mode as i32,
+                leds: mode_leds,
+                led_active: mode_lit,
+                action: "PRESETS".into(),
                 // The engine's own grains: where they read, how long, which side, how far through.
                 grains: {
                     let v = self.params.grain_view.lock().unwrap();

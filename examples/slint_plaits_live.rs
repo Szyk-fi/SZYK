@@ -97,7 +97,7 @@ slint::slint! {
         // yellow.
         in-out property <int> engine-bank: 0;
         in-out property <int> engine-led: 0;
-        property <[color]> bank-colors: [#00ca21, #de0c19, #ffa600];
+        property <[color]> bank-colors: [rgb(255, 194, 31), rgb(46, 230, 107), rgb(255, 58, 42)]; // yellow, green, red (src/apps/engine_leds.rs)
         // Real, mode-switching analyzer data -- see
         // `PlaitsApp::analyzer_kind`/`spectrum_levels`/
         // `waveform_samples`/`level_meters`/`detected_note_name`.

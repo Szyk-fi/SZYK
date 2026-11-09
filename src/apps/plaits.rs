@@ -220,15 +220,16 @@ pub fn engine_table(firmware: usize) -> &'static EngineTable {
 }
 
 /// The engines in banks of 8, echoing the real Plaits hardware's
-/// column of 8 LEDs that changes color to page through banks -- red,
-/// green, and yellow here, each covering 8 consecutive engine indices.
+/// column of 8 LEDs that changes color to page through banks -- yellow,
+/// green, and red, each covering 8 consecutive engine indices.
 const NUM_BANKS: usize = 3;
 const BANK_SIZE: usize = 8;
 const BANK_NAMES: [&str; NUM_BANKS] = ["Bank 1 (1-8)", "Bank 2 (9-16)", "Bank 3 (17-24)"];
+/// The firmware's `BankToColor`: bank 1 yellow, bank 2 green, bank 3 red (engine_leds.rs holds the screen colours).
 const BANK_COLORS: [Rgb565; NUM_BANKS] = [
-    Rgb565::new(0, 50, 4),   // green -- Bank 1
-    Rgb565::new(27, 3, 3),   // red -- Bank 2
-    Rgb565::new(31, 41, 0),  // orange -- Bank 3
+    Rgb565::new(31, 48, 2),  // yellow -- Bank 1
+    Rgb565::new(0, 50, 4),   // green -- Bank 2
+    Rgb565::new(27, 3, 3),   // red -- Bank 3
 ];
 
 /// Chord types: name + extra intervals beyond the root (root is always 0).
@@ -333,6 +334,9 @@ enum Selection {
     EnvMode,
     ChordMode,
     ChordType,
+    /// What reaches the output: Mix lets every voice sound (the previous key's release tail rings under the next
+    /// key, as a polyphonic synth does), Solo lets only the newest key's voice speak.
+    OutputMode,
     Attack,
     Sustain,
     Release,
@@ -398,7 +402,7 @@ fn group_leaves(g: usize) -> Vec<Selection> {
             Selection::Release,
             Selection::Octave,
         ],
-        2 => vec![Selection::VoiceMode, Selection::EnvMode, Selection::ChordMode, Selection::ChordType],
+        2 => vec![Selection::VoiceMode, Selection::EnvMode, Selection::ChordMode, Selection::ChordType, Selection::OutputMode],
         4 => vec![Selection::RollVisible, Selection::RollHeight, Selection::RootNote, Selection::ScaleType],
         5 => vec![Selection::AnalyzerType],
         6 => vec![Selection::ArpOn, Selection::ArpPattern, Selection::ArpRate],
@@ -459,6 +463,11 @@ struct Params {
     env_mode: AtomicU32,
     chord_mode: AtomicBool,
     chord_type: AtomicU32,
+    /// Output: false = MIX (every voice sounds, the default), true = SOLO (only the newest key's voice).
+    out_solo: AtomicBool,
+    /// SOLO's voice: the slot of the newest key (kept after release so its tail rings out); `u32::MAX` = no
+    /// restriction (the Chords layer plays several voices on purpose).
+    solo_slot: AtomicU32,
     mod_target: [AtomicU32; NUM_MOD_SLOTS],
     mod_rate: [AtomicF32; NUM_MOD_SLOTS],
     mod_depth: [AtomicF32; NUM_MOD_SLOTS],
@@ -558,6 +567,8 @@ impl Params {
             env_mode: AtomicU32::new(0),
             chord_mode: AtomicBool::new(false),
             chord_type: AtomicU32::new(0),
+            out_solo: AtomicBool::new(false),
+            solo_slot: AtomicU32::new(u32::MAX),
             mod_target: std::array::from_fn(|_| AtomicU32::new(0)),
             mod_rate: std::array::from_fn(|_| AtomicF32::new(1.0)),
             mod_depth: std::array::from_fn(|_| AtomicF32::new(0.0)),
@@ -917,6 +928,7 @@ impl PlaitsApp {
             Selection::ChordType => {
                 CHORD_TYPES[self.params.chord_type.load(Ordering::Relaxed) as usize % CHORD_TYPES.len()].0.to_string()
             }
+            Selection::OutputMode => if self.params.out_solo.load(Ordering::Relaxed) { "Solo".into() } else { "Mix".into() },
             Selection::ModTarget(slot) => target_name(self.params.mod_target[slot].load(Ordering::Relaxed)),
             Selection::ModRate(slot) => format!("{:.2} Hz", self.params.mod_rate[slot].get()),
             Selection::ModDepth(slot) => format!("{:.2}", self.params.mod_depth[slot].get()),
@@ -977,6 +989,7 @@ impl PlaitsApp {
             Selection::EnvMode => "Envelope".into(),
             Selection::ChordMode => "Chord Mode".into(),
             Selection::ChordType => "Chord Type".into(),
+            Selection::OutputMode => "Output".into(),
             Selection::ModTarget(slot) => format!("{} Target", MOD_SLOT_NAMES[slot]),
             Selection::ModRate(slot) => format!("{} Rate", MOD_SLOT_NAMES[slot]),
             Selection::ModDepth(slot) => format!("{} Depth", MOD_SLOT_NAMES[slot]),
@@ -1068,6 +1081,7 @@ impl PlaitsApp {
             Selection::VoiceMode => self.params.poly_mode.store(delta > 0, Ordering::Relaxed),
             Selection::EnvMode => self.params.env_mode.store((delta < 0) as u32, Ordering::Relaxed),
             Selection::ChordMode => self.params.chord_mode.store(delta > 0, Ordering::Relaxed),
+            Selection::OutputMode => self.params.out_solo.store(delta > 0, Ordering::Relaxed),
             Selection::ChordType => {
                 let cur = self.params.chord_type.load(Ordering::Relaxed) as i32;
                 let next = (cur + step).rem_euclid(CHORD_TYPES.len() as i32);
@@ -1147,6 +1161,7 @@ impl PlaitsApp {
             Selection::VoiceMode => self.params.poly_mode.store(true, Ordering::Relaxed),
             Selection::EnvMode => self.params.env_mode.store(0, Ordering::Relaxed),
             Selection::ChordMode => self.params.chord_mode.store(false, Ordering::Relaxed),
+            Selection::OutputMode => self.params.out_solo.store(false, Ordering::Relaxed),
             Selection::ChordType => self.params.chord_type.store(0, Ordering::Relaxed),
             Selection::ModTarget(slot) => self.params.mod_target[slot].store(0, Ordering::Relaxed),
             Selection::ModRate(slot) => self.params.mod_rate[slot].set(1.0),
@@ -1474,6 +1489,9 @@ const LAYER_CHORDS: u8 = 1;
 const C_ENGINE: usize = 8;
 /// The firmware choice: the last control, so the 16 pads of the Controls layer and the knob pages are as they were.
 const C_FIRMWARE: usize = 16;
+/// The Output (MIX / SOLO) choice, after the firmware: reached from the knob pages, the settings list and the menu.
+const C_OUTPUT: usize = 17;
+const N_CONTROLS: usize = 18;
 
 fn kit_config() -> KitConfig {
     KitConfig {
@@ -1493,7 +1511,7 @@ fn kit_config() -> KitConfig {
 impl PlaitsApp {
     /// The Selection a Controls-layer / hero control edits.
     fn control_sel(c: usize) -> Selection {
-        const SELS: [Selection; 17] = [
+        const SELS: [Selection; N_CONTROLS] = [
             Selection::Harmonics,
             Selection::Timbre,
             Selection::Morph,
@@ -1511,15 +1529,16 @@ impl PlaitsApp {
             Selection::ArpRate,
             Selection::ArpPattern,
             Selection::Firmware,
+            Selection::OutputMode,
         ];
-        SELS[c % 17]
+        SELS[c % N_CONTROLS]
     }
 
     /// A control's on-screen label: the engine's own name for
     /// Harmonics/Timbre/Morph (what they really do on this engine).
     fn control_label(&self, c: usize) -> String {
         match c {
-            0..=2 | C_FIRMWARE => self.leaf_name(Self::control_sel(c)),
+            0..=2 | C_FIRMWARE | C_OUTPUT => self.leaf_name(Self::control_sel(c)),
             _ => play::CONTROL_NAMES[c].to_string(),
         }
     }
@@ -1648,6 +1667,13 @@ impl PlaitsApp {
                 *dst = (src.note, src.vel, src.gate);
             }
         }
+        // SOLO's voice is the newest key's slot; it stays after release so that note's tail rings out, and a new key
+        // moves it (the old tail is then muted). The Chords layer plays several voices on purpose: no restriction.
+        if native == Some(LAYER_CHORDS) {
+            p.solo_slot.store(u32::MAX, Ordering::Relaxed);
+        } else if let Some(i) = self.voices.newest_index() {
+            p.solo_slot.store(i as u32, Ordering::Relaxed);
+        }
         let newest = self.voices.newest().copied();
         match newest {
             Some(v) => {
@@ -1745,7 +1771,7 @@ impl PlaitsApp {
 
 impl PlayHost for PlaitsApp {
     fn kit_control_count(&self) -> usize {
-        17
+        N_CONTROLS
     }
     fn kit_label(&self, i: usize) -> String {
         self.control_label(i)
@@ -1762,6 +1788,7 @@ impl PlayHost for PlaitsApp {
         Some(match i {
             C_ENGINE => frac(p.engine.load(Ordering::Relaxed), p.table().len()),
             C_FIRMWARE => frac(p.firmware.load(Ordering::Relaxed), FIRMWARES.len()),
+            C_OUTPUT => p.out_solo.load(Ordering::Relaxed) as u32 as f32,
             9 => (p.octave.load(Ordering::Relaxed) + 4) as f32 / 8.0,
             10 => frac(p.root_note.load(Ordering::Relaxed), 12),
             11 => frac(p.scale_type.load(Ordering::Relaxed), SCALE_TYPES.len()),
@@ -1779,6 +1806,7 @@ impl PlayHost for PlaitsApp {
         match i {
             C_ENGINE => self.params.table().len(),
             C_FIRMWARE => FIRMWARES.len(),
+            C_OUTPUT => 2,
             9 => 9, // octave -4..=4
             10 => 12,
             11 => SCALE_TYPES.len(),
@@ -1807,6 +1835,7 @@ impl PlayHost for PlaitsApp {
                 let firmware = pick(FIRMWARES.len());
                 self.set_firmware(firmware);
             }
+            C_OUTPUT => p.out_solo.store(v >= 0.5, Ordering::Relaxed),
             9 => p.octave.store((v * 8.0).round() as i32 - 4, Ordering::Relaxed),
             10 => p.root_note.store(pick(12), Ordering::Relaxed),
             11 => p.scale_type.store(pick(SCALE_TYPES.len()), Ordering::Relaxed),
@@ -1979,12 +2008,13 @@ impl App for PlaitsApp {
             } else {
                 (format!("MACRO OSCILLATOR \u{B7} BANK {}", bank + 1), self.engine_name().to_string())
             };
-            // Eight engine LEDs, coloured by bank as on the module.
-            let bank_color = [0x2ee66bu32, 0xffa21f, 0xff4a3a][bank % 3];
+            // Eight engine LEDs, coloured by bank as on the module (engine_leds.rs: yellow, green, red).
+            let (engine_leds, engine_lit) = super::engine_leds::plaits_leds(bank * BANK_SIZE + led);
             return crate::app::SlintExtra::Rove(crate::app::RoveExtra {
                 graph: 0,
-                leds: vec![bank_color; BANK_SIZE],
-                led_active: led as i32,
+                leds: engine_leds,
+                led_active: engine_lit,
+                action: "PRESETS".into(),
                 grains: Vec::new(),
                 curve: Vec::new(),
                 curve_hi: [-1.0, -1.0],
@@ -2058,6 +2088,8 @@ impl App for PlaitsApp {
             mono_adsr: AdsrState::default(),
             poly_adsr: [AdsrState::default(); 16],
             poly_norm: 1.0,
+            solo_gain: [1.0; 16],
+            solo_arp: 0,
             fft,
             history: VecDeque::with_capacity(ANALYZER_FFT_SIZE + 16),
             fft_scratch: vec![Complex::new(0.0, 0.0); scratch_len],
@@ -2348,6 +2380,11 @@ struct PlaitsProcessor {
     /// Smoothed 1/sqrt(voices sounding): keeps a chord as loud as a single note
     /// without the level jumping as keys come and go.
     poly_norm: f32,
+    /// Output SOLO: each poly voice's gain (1 = sounding, 0 = muted), slewed in a few ms so a new key never clicks the
+    /// old tail off. All 1.0 in MIX, where nothing touches the signal.
+    solo_gain: [f32; 16],
+    /// SOLO with the arp: the pad of the step that last played.
+    solo_arp: usize,
     fft: Arc<dyn Fft<f32>>,
     history: VecDeque<f32>,
     // Reused block-to-block instead of being allocated fresh every call
@@ -2655,6 +2692,15 @@ impl AudioProcessor for PlaitsProcessor {
             self.scratch_buf.clear();
             self.scratch_buf.resize(frames, 0.0);
             let mut active = 0u32;
+            // Output SOLO: the one voice that may speak (the newest key's slot, or the arp's current pad).
+            let solo = self.params.out_solo.load(Ordering::Relaxed);
+            if let Some(r) = arp_rank.filter(|_| arp_poly) {
+                self.solo_arp = pad_rank(r as i32) as usize;
+            }
+            let solo_slot = self.params.solo_slot.load(Ordering::Relaxed);
+            let solo_arp = self.solo_arp;
+            let solo_keep = |i: usize| if arp_poly { i == solo_arp } else { solo_slot == u32::MAX || i == solo_slot as usize };
+            let solo_step = dt / 0.008;
             for (i, voice) in self.poly_voices.iter_mut().enumerate() {
                 let (poly_note, gate, gain) = if arp_poly {
                     (self.params.note_for(pad_rank(i as i32)) as f32, effective_held[i], 1.0)
@@ -2664,14 +2710,27 @@ impl AudioProcessor for PlaitsProcessor {
                     let (n, vel, g) = slots[i];
                     (n, g, 0.35 + 0.65 * vel)
                 };
-                if gate {
+                let keep = !solo || solo_keep(i);
+                if gate && keep {
                     active += 1;
                 }
                 voice.held_level = held(gate || self.poly_adsr[i].stage != AdsrStage::Idle);
                 voice.render(&mut self.scratch_buf, sample_rate, &make_params(poly_note, gate));
                 let env = self.poly_adsr[i].step(gate, attack_s, decay_s, sustain_level, release_s, dt) * gain;
-                for (m, s) in self.mono_buf.iter_mut().zip(self.scratch_buf.iter()) {
-                    *m += *s * env;
+                let g0 = self.solo_gain[i];
+                if g0 == 1.0 && keep {
+                    // MIX (and SOLO's own voice): the signal exactly as it always was.
+                    for (m, s) in self.mono_buf.iter_mut().zip(self.scratch_buf.iter()) {
+                        *m += *s * env;
+                    }
+                } else {
+                    // A voice SOLO is silencing (or bringing back): a short linear slew across the block.
+                    let g1 = if keep { (g0 + solo_step).min(1.0) } else { (g0 - solo_step).max(0.0) };
+                    self.solo_gain[i] = g1;
+                    let n = self.scratch_buf.len().max(1) as f32;
+                    for (k, (m, s)) in self.mono_buf.iter_mut().zip(self.scratch_buf.iter()).enumerate() {
+                        *m += *s * env * (g0 + (g1 - g0) * (k + 1) as f32 / n);
+                    }
                 }
             }
             let target = 1.0 / (active.max(1) as f32).sqrt();
@@ -2689,7 +2748,7 @@ impl AudioProcessor for PlaitsProcessor {
             self.voice.held_level = held(mono_alive);
             self.voice.render(&mut self.mono_buf, sample_rate, &make_params(note, trigger));
 
-            if chord_mode {
+            if chord_mode && !self.params.out_solo.load(Ordering::Relaxed) {
                 let intervals = CHORD_TYPES[chord_type].1;
                 self.extra_buf.clear();
                 self.extra_buf.resize(frames, 0.0);
@@ -3338,7 +3397,7 @@ mod tests {
     #[test]
     fn the_firmware_dial_is_the_seventeenth_control_and_the_pads_are_untouched() {
         let mut a = app();
-        assert_eq!(a.kit_control_count(), 17);
+        assert_eq!(a.kit_control_count(), 18);
         assert_eq!(a.kit_label(16), "Firmware");
         assert_eq!(a.kit_value(16), "Stock");
         assert!(a.kit_stepped(16));
@@ -3520,6 +3579,7 @@ const ROW_RANGES: &[crate::app::Range] = &[
     // Named picks: the app states each list (the same arrays its edit code steps through).
     crate::app::Range::pick("Voice Mode", &["Mono", "Poly"]),
     crate::app::Range::pick("Envelope", &["Synth", "Pluck"]),
+    crate::app::Range::pick("Output", &["Mix", "Solo"]),
     crate::app::Range::pick("Chord Type", &CHORD_NAMES),
     crate::app::Range::pick("Root note", &ROOT_NAMES),
     crate::app::Range::pick("Type", &ANALYZER_TYPE_NAMES),
@@ -3549,3 +3609,7 @@ const ROW_RANGES: &[crate::app::Range] = &[
     crate::app::Range::new("Hand range", 1.0, 36.0, 1.0),
     crate::app::Range::new("Bend range", 0.0, 24.0, 1.0),
 ];
+
+#[cfg(test)]
+#[path = "plaits_mix_tests.rs"]
+mod mix_tests;

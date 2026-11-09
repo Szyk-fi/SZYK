@@ -122,9 +122,9 @@ The rule is one piece of code, `src/touch_range.rs` (Rust) with `examples/slint_
 
 Envelope, trigger and gate-driven apps (ADSR, Peaks, Stages, Tides, Kinks, Chance, Analog Drums, Theremin and the voice modules: Plaits, Braids, Rings, Elements, Hydra, Rev2 and so on) show a big button on a free F key: F3 when the app has no transport action, otherwise F2. It is labelled GATE (hold it: gate high) or TRIG, KICK, CLOCK, SAMPLE as fits the app. Hold it and the gate stays high; tap it and you get a trigger at least 60 ms long. It writes the app's real gate or trigger jack, the same cable a patch cord writes, so the engine, the Mixer and anything patched from it react. The F key is 200 x 48 px. The full list, with the jack each app uses and the apps left without one, is in `docs/TRIGGER_BUTTONS.md`.
 
-### Presets (hold F2)
+### Presets (hold F2, or tap PRESETS)
 
-Hold **F2** for half a second in an app with presets (Rev2, Hydra, Tessera, Vocoder, June-60, Wisp) to open the preset sheet:
+Hold **F2** for half a second in an app with presets (Rev2, Hydra, Tessera, Vocoder, June-60, Wisp) to open the preset sheet. With no F2 key (the simulator in a window), tap the **PRESETS** chip on the play screen of Plaits, Clouds, Beads, Rings, Elements or Braids, in the bottom row beside MENU. The sheet:
 category chips across the top (eight at a time, arrows page through them), seven presets a page, a letter filter, and **FAV / SAVE / INIT / RANDOM / MUTATE** along the bottom.
 D-pad up/down moves, left/right pages, knob 1 changes category, knob 2 the letter, a knob 2 press (or a tap on a row) loads it,
 R1 or **CLOSE** leaves. A tap on F2 closes it. SAVE keeps the sound on the panel under the category you are browsing. Details in
@@ -196,7 +196,7 @@ way.
 
 | App | What it does |
 |---|---|
-| **Plaits** | Plaits voice (ported DSP, not an approximation) — all 24 engines of the Eurorack module's 1.2 firmware, with a play view built around the whole device (see §3.1). It plays like a normal synth by default: **Poly** voices (a chord is about as loud as one note) and an **Envelope** row set to **Synth**, so a held note sustains under the Attack/Sustain/Release envelope. Set Voice Mode to Mono and Envelope to **Pluck** for the module's own behaviour, where every note is a strike that rings and dies away even with the key down. A new key pressed over a held one is always struck. |
+| **Plaits** | Plaits voice (ported DSP, not an approximation) — all 24 engines of the Eurorack module's 1.2 firmware, with a play view built around the whole device (see §3.1). It plays like a normal synth by default: **Poly** voices (a chord is about as loud as one note) and an **Envelope** row set to **Synth**, so a held note sustains under the Attack/Sustain/Release envelope. Set Voice Mode to Mono and Envelope to **Pluck** for the module's own behaviour, where every note is a strike that rings and dies away even with the key down. A new key pressed over a held one is always struck. **Output** (menu Voice, and knob page 5) is **Mix** by default: every voice sounds, so the last key's release rings under the next one. **Solo** lets only the newest key's voice speak (see `docs/PRESETS.md`). The eight engine lights follow the module: engines 1-8 yellow, 9-16 green, 17-24 red, the row says which. |
 | **Voltage** | Classic 2-oscillator subtractive synth (Saw/Square/Triangle/Sine), filter, envelopes, mono/glide, chorus, delay and reverb. 100 preset slots, 20 synthwave factory presets. |
 | **Dexed** | A DX7-compatible 6-operator FM synth running Dexed's own engine — the DX7's envelopes, scaling, LFO and all 32 algorithms. Loads real `.syx` banks from `dx7_presets/`. A factory bank of 32 original voices, **Factory ROVE Voices** (electric pianos, mallets and bells, plucks, basses, organs, pads, brass and leads; regenerate it with `tools/make_dx7_bank.py`), is included and loads first. Add your own banks alongside it. Replaces the earlier Cascade (see §3.8). |
 | **SoundFont** | Plays your `.sf2`/`.sf3` sound banks with TinySoundFont: any General MIDI bank or single instrument. U/D browses a bank's presets. Banks go in `soundfonts/` (see §3.8). |
