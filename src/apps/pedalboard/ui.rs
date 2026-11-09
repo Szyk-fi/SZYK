@@ -59,6 +59,8 @@ pub enum Act {
     Opt(u8),
     Cat(usize),
     Pick(usize),
+    /// Browser page: -1 previous, +1 next (eight pedals a page).
+    Page(i32),
     Scene(usize),
     SceneMode(bool),
     Tap,
@@ -984,14 +986,17 @@ impl Ui {
     fn browse(&mut self, c: &mut Canvas, f: &Frame) {
         let _ = f;
         for (i, cat) in Cat::ALL.iter().enumerate() {
-            self.button_c(c, 6 + i as i32 * 98, 48, 94, 36, cat.name(), self.cat == i, Act::Cat(i), cat_colour(*cat));
+            let pitch = 788 / Cat::ALL.len() as i32;
+            self.button_c(c, 6 + i as i32 * pitch, 48, pitch - 4, 36, cat.name(), self.cat == i, Act::Cat(i), cat_colour(*cat));
         }
         let list = Ui::defs_in(self.cat);
         self.pick = self.pick.min(list.len().saturating_sub(1));
-        for (k, &di) in list.iter().enumerate() {
+        let first = self.pick / 8 * 8;
+        let pages = list.len().div_ceil(8).max(1);
+        for (k, &di) in list.iter().enumerate().skip(first).take(8) {
             let d = all()[di];
             let lk = d.look;
-            let (x, y) = (10 + (k % 2) as i32 * 392, 92 + (k / 2) as i32 * 80);
+            let (x, y) = (10 + ((k - first) % 2) as i32 * 392, 92 + ((k - first) / 2) as i32 * 80);
             let sel = k == self.pick;
             c.rrect_a(x + 1, y + 3, 386, 74, 10.0, 0x000000, 0.5);
             c.gradient(x, y, 386, 74, 10.0, 0x2C303B, 0x1D2028);
@@ -1017,7 +1022,11 @@ impl Ui {
             }
             self.zone(x, y, 386, 74, Act::Pick(k), ZK::Tap);
         }
-        c.text(&format!("Putting a pedal in slot {}.", self.slot + 1), 14, 436, Fnt::M, 1, DIM, -1);
+        c.text(&format!("Slot {}   page {}/{}", self.slot + 1, first / 8 + 1, pages), 14, 436, Fnt::M, 1, DIM, -1);
+        if pages > 1 {
+            self.button(c, 330, 432, 140, 40, "< PREV", false, Act::Page(-1));
+            self.button(c, 480, 432, 140, 40, "NEXT >", false, Act::Page(1));
+        }
         self.button(c, 640, 432, 150, 40, "CANCEL", false, Act::Back);
     }
 

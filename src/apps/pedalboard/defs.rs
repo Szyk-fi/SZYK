@@ -5,13 +5,13 @@
 pub const MAXP: usize = 16;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Cat { Drive, Dynamics, Modulation, Delay, Reverb, Pitch, Filter, LoFi }
+pub enum Cat { Drive, Dynamics, Modulation, Delay, Reverb, Pitch, Filter, LoFi, Amp }
 impl Cat {
-    pub const ALL: [Cat; 8] = [Cat::Drive, Cat::Dynamics, Cat::Modulation, Cat::Delay, Cat::Reverb, Cat::Pitch, Cat::Filter, Cat::LoFi];
+    pub const ALL: [Cat; 9] = [Cat::Drive, Cat::Amp, Cat::Dynamics, Cat::Modulation, Cat::Delay, Cat::Reverb, Cat::Pitch, Cat::Filter, Cat::LoFi];
     pub fn name(self) -> &'static str {
         match self {
             Cat::Drive => "DRIVE", Cat::Dynamics => "DYNAMICS", Cat::Modulation => "MODULATION", Cat::Delay => "DELAY",
-            Cat::Reverb => "REVERB", Cat::Pitch => "PITCH", Cat::Filter => "FILTER", Cat::LoFi => "LO-FI",
+            Cat::Reverb => "REVERB", Cat::Pitch => "PITCH", Cat::Filter => "FILTER", Cat::LoFi => "LO-FI", Cat::Amp => "AMP & CAB",
         }
     }
 }
@@ -145,6 +145,11 @@ impl PedalDef {
     }
 }
 
+/// A pedal definition with the common defaults (no tails, no second footswitch, RAMP in Edit).
+pub const fn pdef(id: &'static str, name: &'static str, cat: Cat, ctls: &'static [Ctl], look: Look, make: fn(f32) -> Box<dyn Pedal>, blurb: &'static str) -> PedalDef {
+    PedalDef { id, name, cat, ctls, trails: false, aux: None, ramp_face: false, look, blurb, make }
+}
+
 pub const fn look(body: u32, trim: u32, knob: u32, mark: u32, ink: u32, led: u32, case: Case) -> Look { Look { body, trim, knob, mark, ink, led, case } }
 
 /// Every pedal, in browser order.
@@ -161,6 +166,10 @@ pub fn all() -> &'static [&'static PedalDef] {
         v.extend(pitch::DEFS.iter());
         v.extend(filter::DEFS.iter());
         v.extend(lofi::DEFS.iter());
+        v.extend(amps::DEFS.iter());
+        v.extend(fuzz::DEFS.iter());
+        v.extend(dynamics_more::DEFS.iter());
+        v.extend(eq::DEFS.iter());
         v
     })
 }

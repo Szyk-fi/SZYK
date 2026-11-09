@@ -16,6 +16,7 @@ macro_rules! mk {
         }
     };
 }
+pub mod amps;
 pub mod art;
 pub mod canvas;
 pub mod defs;
@@ -23,8 +24,11 @@ pub mod delay;
 pub mod drive;
 pub mod dsp;
 pub mod dynamics;
+pub mod dynamics_more;
 pub mod engine;
+pub mod eq;
 pub mod filter;
+pub mod fuzz;
 pub mod lofi;
 pub mod model;
 pub mod modfx;
@@ -36,6 +40,8 @@ pub mod ui;
 mod tests_dsp;
 #[cfg(test)]
 mod tests_stereo;
+#[cfg(test)]
+mod tests_gear;
 #[cfg(test)]
 mod catalogue_dump;
 mod presets;
@@ -342,6 +348,12 @@ impl PedalboardApp {
             Act::Cat(i) => {
                 self.ui.cat = i;
                 self.ui.pick = 0;
+            }
+            Act::Page(d) => {
+                let n = Ui::defs_in(self.ui.cat).len().max(1);
+                let pages = n.div_ceil(8) as i32;
+                let p = (self.ui.pick as i32 / 8 + d).rem_euclid(pages);
+                self.ui.pick = (p as usize * 8).min(n - 1);
             }
             Act::Pick(k) => {
                 self.ui.pick = k;
