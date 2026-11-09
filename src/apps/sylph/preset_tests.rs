@@ -8,7 +8,7 @@ use crate::presets::{bank::Bank, generic::Generic, store::Store};
 const SR: f32 = 48_000.0;
 
 fn app() -> SylphApp {
-    SylphApp::new(None, Clock::shared(), Arc::new(AtomicF32::new(1.0)))
+    SylphApp::new(None, Clock::shared(), Arc::new(AtomicF32::new(1.0)), Arc::new(crate::modbus::ModBus::new()))
 }
 const HELD: f32 = 2.5;
 const TAIL: f32 = 1.8;

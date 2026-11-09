@@ -928,6 +928,16 @@ No ports (a screen-only app).
 | out | Swarm: Gate Out | gate/trig | works | moved in the audit |
 | out | Swarm: Trig Out | gate/trig | works | moved in the audit |
 
+### SYLPH
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | SYLPH: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | SYLPH: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | SYLPH: Level | level | works | measured: driving it changes the sound |
+| out | audio SYLPH | audio | works | audible in the audit |
+
 ### Tessera
 
 | dir | port | kind | status | note |
@@ -1566,4 +1576,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-98 apps. Port rows: 210 works, 665 wired, 170 unverified, 0 declared only, 0 missing, 9 n/a.
+99 apps. Port rows: 215 works, 665 wired, 170 unverified, 0 declared only, 0 missing, 9 n/a.

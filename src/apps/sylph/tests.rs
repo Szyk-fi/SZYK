@@ -406,7 +406,7 @@ fn four_choir_voices_cost_a_small_fraction_of_real_time() {
 // ---- the app -----------------------------------------------------------------------------------------------
 
 fn app() -> SylphApp {
-    SylphApp::new(None, Clock::shared(), Arc::new(AtomicF32::new(1.0)))
+    SylphApp::new(None, Clock::shared(), Arc::new(AtomicF32::new(1.0)), Arc::new(crate::modbus::ModBus::new()))
 }
 
 fn run(proc: &mut Box<dyn AudioProcessor>, secs: f32) -> Vec<f32> {
@@ -463,7 +463,7 @@ fn a_phrase_sings_by_itself_and_the_current_syllable_moves() {
 #[test]
 fn note_bus_notes_sing() {
     let bus = Arc::new(NoteBus::new());
-    let mut a = SylphApp::new(Some(Arc::clone(&bus)), Clock::shared(), Arc::new(AtomicF32::new(1.0)));
+    let mut a = SylphApp::new(Some(Arc::clone(&bus)), Clock::shared(), Arc::new(AtomicF32::new(1.0)), Arc::new(crate::modbus::ModBus::new()));
     let mut p = a.audio_processor().unwrap();
     let slot = bus.instrument_index("SYLPH").expect("registered on the note bus");
     bus.inbox_ref(slot).note_on(64, 100);

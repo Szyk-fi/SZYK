@@ -86,6 +86,7 @@ pub struct SylphApp {
     inbox: Option<Arc<NoteInboxRef>>,
     clock: Arc<Clock>,
     nav_speed: Arc<AtomicF32>,
+    jacks: crate::modbus::ModuleJacks,
     kit: PlayKit,
     list: ParamList,
     phrases: Arc<Vec<Phrase>>,
@@ -119,7 +120,7 @@ fn kit_config() -> KitConfig {
 }
 
 impl SylphApp {
-    pub fn new(bus: Option<Arc<NoteBus>>, clock: Arc<Clock>, nav_speed: Arc<AtomicF32>) -> Self {
+    pub fn new(bus: Option<Arc<NoteBus>>, clock: Arc<Clock>, nav_speed: Arc<AtomicF32>, modbus: Arc<crate::modbus::ModBus>) -> Self {
         let names = syllable_names();
         let syls: Vec<(String, Syl)> = names.iter().map(|(n, l)| (n.clone(), parse(n, *l))).collect();
         let la = syls.iter().position(|(n, _)| n == "la").unwrap_or(0);
@@ -142,6 +143,7 @@ impl SylphApp {
             inbox,
             clock,
             nav_speed,
+            jacks: crate::modbus::ModuleJacks::register(&modbus, "SYLPH", crate::modbus::jack::ALL),
             kit: PlayKit::new(kit_config(), !cfg!(test)),
             list: ParamList::new(),
             phrases: Arc::new(songs::library()),
@@ -488,7 +490,7 @@ impl App for SylphApp {
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
-        Some(Box::new(SylphProcessor::new(Arc::clone(&self.shared), Arc::clone(&self.live), self.inbox.take(), Arc::clone(&self.clock), Arc::clone(&self.phrases), Arc::clone(&self.syls))))
+        Some(Box::new(SylphProcessor::new(Arc::clone(&self.shared), Arc::clone(&self.live), self.inbox.take(), Arc::clone(&self.clock), Arc::clone(&self.phrases), Arc::clone(&self.syls), self.jacks.clone())))
     }
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
@@ -518,6 +520,7 @@ pub(crate) struct SylphProcessor {
     clock: Arc<Clock>,
     phrases: Arc<Vec<Phrase>>,
     syls: Arc<Vec<(String, Syl)>>,
+    jacks: crate::modbus::ModuleJacks,
     eng: Engine,
     sr: f32,
     live_view: NoteView,
@@ -541,8 +544,9 @@ pub(crate) struct SylphProcessor {
 const CH_LEN: usize = 4096;
 
 impl SylphProcessor {
-    pub(crate) fn new(shared: Arc<Shared>, live: Arc<NoteInbox>, inbox: Option<Arc<NoteInboxRef>>, clock: Arc<Clock>, phrases: Arc<Vec<Phrase>>, syls: Arc<Vec<(String, Syl)>>) -> Self {
+    pub(crate) fn new(shared: Arc<Shared>, live: Arc<NoteInbox>, inbox: Option<Arc<NoteInboxRef>>, clock: Arc<Clock>, phrases: Arc<Vec<Phrase>>, syls: Arc<Vec<(String, Syl)>>, jacks: crate::modbus::ModuleJacks) -> Self {
         SylphProcessor {
+            jacks,
             shared,
             live,
             inbox,
@@ -618,7 +622,9 @@ impl AudioProcessor for SylphProcessor {
         }
         let ch = channels.max(1);
         let frames = buffer.len() / ch;
-        let p = params_from(&|i| self.shared.ctl[i].get());
+        let mut p = params_from(&|i| self.shared.ctl[i].get());
+        let semis = self.jacks.semitones();
+        p.transpose = semis.round() as i32;
         let mode = (self.shared.ctl[C_MODE].get() * 2.0).round() as usize;
         let ph = (self.shared.ctl[C_PHRASE].get() * self.phrases.len() as f32).round() as usize;
         let key = (self.shared.ctl[C_KEY].get() * (KEY_RANGE * 2) as f32).round() as i32 - KEY_RANGE;
@@ -630,6 +636,10 @@ impl AudioProcessor for SylphProcessor {
             self.shared.cur.store(usize::MAX, Ordering::Relaxed);
         }
         self.live_notes(&p, mode);
+        if self.jacks.poll_trig() {
+            let syl = self.current_syl(&p);
+            self.eng.note_on(60, 0.9, &syl, Some(0.35), 0, &p);
+        }
         let snap = self.clock.snap();
         let bpm = snap.bpm.clamp(30.0, 300.0) as f64;
         let bps = bpm / 60.0 / self.sr as f64;
@@ -651,7 +661,7 @@ impl AudioProcessor for SylphProcessor {
                     let s = note.start as f64;
                     if (s >= b0 && s < b1) || (b1 > len && s + len >= b0 && s + len < b1) {
                         let secs = (note.len as f64 / bps / self.sr as f64) as f32 * 0.92;
-                        self.eng.note_on(note.midi + key, 0.85, &note.syl, Some(secs.max(0.05)), note.flags, &p);
+                        self.eng.note_on(note.midi + key + p.transpose, 0.85, &note.syl, Some(secs.max(0.05)), note.flags, &p);
                         self.shared.cur.store(k, Ordering::Relaxed);
                     }
                 }
@@ -701,6 +711,7 @@ impl AudioProcessor for SylphProcessor {
             }
             done += n;
         }
+        self.jacks.apply_level(buffer, ch);
         let peak = buffer.iter().fold(0.0f32, |m, x| m.max(x.abs()));
         self.shared.peak.set(peak);
         self.shared.f1.set(self.eng.viz_f1);
@@ -872,5 +883,5 @@ fn draw_screen(app: &SylphApp, fb: &mut FrameBuffer) {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
-    Box::new(SylphApp::new(ctx.try_get(), Clock::shared(), ctx.named("nav_speed")))
+    Box::new(SylphApp::new(ctx.try_get(), Clock::shared(), ctx.named("nav_speed"), ctx.get()))
 }
