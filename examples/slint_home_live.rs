@@ -809,6 +809,21 @@ slint::slint! {
         in-out property <[float]> beads-waveform-angle: [];
         in-out property <[float]> beads-grain-x: [];
         in-out property <[float]> beads-grain-brightness: [];
+        // --- SYLPH: the singing synthesizer's panel ---
+        in-out property <string> sylph-title: "";
+        in-out property <[string]> sylph-lyrics: [];
+        in-out property <int> sylph-cur: -1;
+        in-out property <[float]> sylph-note-x: [];
+        in-out property <[float]> sylph-note-y: [];
+        in-out property <[float]> sylph-note-w: [];
+        in-out property <int> sylph-cur-note: -1;
+        in-out property <float> sylph-playhead: 0;
+        in-out property <float> sylph-f1: 0.5;
+        in-out property <float> sylph-f2: 0.5;
+        in-out property <float> sylph-level: 0;
+        in-out property <string> sylph-ph: "";
+        in-out property <string> sylph-pitch: "";
+        in-out property <string> sylph-line: "";
 
         // --- Umbra-specific state (active-kind == 15): the real
         // category badge + oscilloscope + per-algorithm parameter
@@ -2743,6 +2758,90 @@ slint::slint! {
                     }
                 }
 
+                }
+            }
+
+            // --- SYLPH: the lyric line with the syllable being sung lit, the note roll with its playhead, and the vowel
+            // chart (first two formants) with the sung phoneme and pitch. ---
+            if !root.on-home && root.active-kind == 90 : VerticalLayout {
+                padding-bottom: 8px;
+                spacing: 6px;
+                InstrumentHeading {
+                    caption: "SINGING SYNTHESIZER";
+                    title: root.sylph-title;
+                    ink: root.live-ink; accent: root.accent;
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    height: 34px;
+                    for syl[i] in root.sylph-lyrics : Rectangle {
+                        border-radius: 6px;
+                        background: i == root.sylph-cur ? root.accent : root.live-ink.with-alpha(0.08);
+                        Text {
+                            text: syl;
+                            color: i == root.sylph-cur ? #101018 : root.live-ink;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            font-size: 15px;
+                        }
+                    }
+                }
+                ScopeSurface {
+                    ink: root.live-ink;
+                    accent: root.accent;
+                    vertical-stretch: 1;
+                    border-width: 1px;
+                    border-color: rgba(255, 255, 255, 0.1);
+                    border-radius: 12px;
+                    for nx[i] in root.sylph-note-x : Rectangle {
+                        x: 6px + nx * (parent.width - 12px);
+                        y: 6px + root.sylph-note-y[i] * (parent.height - 22px);
+                        width: max(5px, root.sylph-note-w[i] * (parent.width - 12px) - 2px);
+                        height: 10px;
+                        border-radius: 4px;
+                        background: i == root.sylph-cur-note ? root.accent : root.live-ink.with-alpha(0.35);
+                    }
+                    Rectangle {
+                        x: 6px + root.sylph-playhead * (parent.width - 12px);
+                        width: 2px;
+                        height: 100%;
+                        background: root.live-ink.with-alpha(0.7);
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    height: 92px;
+                    ScopeSurface {
+                        width: 150px;
+                        ink: root.live-ink;
+                        accent: root.accent;
+                        border-width: 1px;
+                        border-color: rgba(255, 255, 255, 0.1);
+                        border-radius: 12px;
+                        Rectangle {
+                            x: 6px + (1.0 - root.sylph-f2) * (parent.width - 26px);
+                            y: 6px + root.sylph-f1 * (parent.height - 26px);
+                            width: 14px;
+                            height: 14px;
+                            border-radius: 7px;
+                            background: root.accent.with-alpha(0.3 + 0.7 * root.sylph-level);
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: root.sylph-ph + "   " + root.sylph-pitch; font-size: 26px; color: root.live-ink; }
+                        Text { text: root.sylph-line; font-size: 13px; color: root.live-ink.with-alpha(0.7); overflow: elide; }
+                        Rectangle {
+                            height: 8px;
+                            background: root.live-ink.with-alpha(0.1);
+                            border-radius: 4px;
+                            Rectangle {
+                                width: parent.width * root.sylph-level;
+                                background: root.accent;
+                                border-radius: 4px;
+                            }
+                        }
+                    }
                 }
             }
 
@@ -7983,6 +8082,23 @@ fn apply_instrument_visual(ui: &LiveHomeScreen, extra: app::SlintExtra) {
                     set_model!(ui, get_clouds_waveform_mid_y, set_clouds_waveform_mid_y, c.waveform.mid_y);
                     set_model!(ui, get_clouds_waveform_length, set_clouds_waveform_length, c.waveform.length);
                     set_model!(ui, get_clouds_waveform_angle, set_clouds_waveform_angle, c.waveform.angle_deg);
+                }
+                app::SlintExtra::Sylph(y) => {
+                    ui.set_active_kind(90);
+                    ui.set_sylph_title(y.title.into());
+                    ui.set_sylph_lyrics(slint::ModelRc::new(slint::VecModel::from(y.lyrics.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())));
+                    ui.set_sylph_cur(y.cur);
+                    set_model!(ui, get_sylph_note_x, set_sylph_note_x, y.note_x);
+                    set_model!(ui, get_sylph_note_y, set_sylph_note_y, y.note_y);
+                    set_model!(ui, get_sylph_note_w, set_sylph_note_w, y.note_w);
+                    ui.set_sylph_cur_note(y.cur_note);
+                    ui.set_sylph_playhead(y.playhead);
+                    ui.set_sylph_f1(y.f1);
+                    ui.set_sylph_f2(y.f2);
+                    ui.set_sylph_level(y.level);
+                    ui.set_sylph_ph(y.phoneme.into());
+                    ui.set_sylph_pitch(y.pitch.into());
+                    ui.set_sylph_line(y.line.into());
                 }
                 app::SlintExtra::Beads(b) => {
                     ui.set_active_kind(14);

@@ -854,6 +854,7 @@ pub enum SlintExtra {
     Sequencer(SequencerExtra),
     Clouds(CloudsExtra),
     Beads(BeadsExtra),
+    Sylph(SylphExtra),
     BlackHole(BlackHoleExtra),
     QueenOfPentacles(QueenOfPentaclesExtra),
     NaturalGate(NaturalGateExtra),
@@ -1648,6 +1649,25 @@ pub struct BeadsExtra {
     /// One entry per currently active grain: `(position fraction
     /// 0..1 across the waveform above, envelope amplitude 0..1)`.
     pub grain_dots: Vec<(f32, f32)>,
+}
+
+/// SYLPH's panel: the lyric line, the note roll, and the vowel chart.
+#[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
+pub struct SylphExtra {
+    pub title: String,
+    pub lyrics: Vec<String>,
+    pub cur: i32,
+    pub note_x: Vec<f32>,
+    pub note_y: Vec<f32>,
+    pub note_w: Vec<f32>,
+    pub cur_note: i32,
+    pub playhead: f32,
+    pub f1: f32,
+    pub f2: f32,
+    pub level: f32,
+    pub phoneme: String,
+    pub pitch: String,
+    pub line: String,
 }
 
 /// Clouds' real output monitor -- see `CloudsApp::output_visual`.

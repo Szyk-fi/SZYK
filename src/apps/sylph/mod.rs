@@ -317,9 +317,6 @@ impl PlayHost for SylphApp {
 }
 
 impl App for SylphApp {
-    fn needs_background_audio(&self) -> bool {
-        self.step_of(C_PHRASE) > 0
-    }
     fn supports_pad_lock(&self) -> bool {
         true
     }
@@ -361,6 +358,59 @@ impl App for SylphApp {
     }
     fn slint_selected(&self) -> usize {
         self.list.selected
+    }
+
+    fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        let sh = &self.shared;
+        let ph = self.step_of(C_PHRASE);
+        let cur = sh.cur.load(Ordering::Relaxed);
+        let (mut lyrics, mut cur_i) = (Vec::new(), -1i32);
+        let (mut nx, mut ny, mut nw) = (Vec::new(), Vec::new(), Vec::new());
+        let mut cur_note = -1;
+        if ph > 0 {
+            let phrase = &self.phrases[ph - 1];
+            let n = phrase.notes.len();
+            let show = 9usize.min(n);
+            let first = if cur == usize::MAX { 0 } else { cur.saturating_sub(show / 2).min(n - show) };
+            for i in first..first + show {
+                lyrics.push(phrase.notes[i].text.clone());
+            }
+            if cur != usize::MAX {
+                cur_i = cur as i32 - first as i32;
+                cur_note = cur as i32;
+            }
+            let lo = phrase.notes.iter().map(|n| n.midi).min().unwrap_or(60);
+            let hi = phrase.notes.iter().map(|n| n.midi).max().unwrap_or(72).max(lo + 5);
+            for note in &phrase.notes {
+                nx.push(note.start / phrase.beats);
+                nw.push(note.len / phrase.beats);
+                ny.push(1.0 - (note.midi - lo) as f32 / (hi - lo) as f32);
+            }
+        } else {
+            let idx = self.syl_index();
+            let first = idx.saturating_sub(4).min(self.syls.len().saturating_sub(9));
+            for i in first..(first + 9).min(self.syls.len()) {
+                lyrics.push(self.syls[i].0.clone());
+            }
+            cur_i = (idx - first) as i32;
+        }
+        let ph_name = phonemes::PHS.get(sh.phoneme.load(Ordering::Relaxed) as usize).map(|p| p.sym).unwrap_or("-");
+        crate::app::SlintExtra::Sylph(crate::app::SylphExtra {
+            title: format!("{} / {}", TYPES[self.step_of(C_VOICE)].name, if ph > 0 { self.phrases[ph - 1].name } else { "play" }),
+            lyrics,
+            cur: cur_i,
+            note_x: nx,
+            note_y: ny,
+            note_w: nw,
+            cur_note,
+            playhead: if ph > 0 { sh.beat.get() / self.phrases[ph - 1].beats } else { 0.0 },
+            f1: ((sh.f1.get() - 200.0) / 800.0).clamp(0.0, 1.0),
+            f2: ((sh.f2.get() - 700.0) / 2300.0).clamp(0.0, 1.0),
+            level: sh.level.get().clamp(0.0, 1.0),
+            phoneme: ph_name.to_string(),
+            pitch: note_name(sh.pitch.get().round() as i32),
+            line: self.kit_line(),
+        })
     }
 
     fn silence(&mut self) {
