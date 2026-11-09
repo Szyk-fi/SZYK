@@ -1,0 +1,7 @@
+id = "sylph"
+name = "SYLPH"
+category = "instrument"
+description = "A singing synthesizer with a voice of its own: type syllables, set notes, and it sings them. 6 voice types, gender and tension, vibrato, glide and choir, 24 sung phrases, and playable from the pads, a MIDI keyboard or any other app's notes."
+icon = "sylph/sylph.svg"
+audio_outputs = ["SYLPH"]
+notes_in = true
