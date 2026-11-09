@@ -522,7 +522,7 @@ fn render_pedalboard_pictures() {
     // a full board: nine pedals from across the families, two of them bypassed
     for k in 0..SLOTS { app.sh.load(k, EMPTY, false); }
     let mut put = 0;
-    for cat in 0..8usize {
+    for cat in 0..Cat::ALL.len() {
         for (k, d) in all().iter().enumerate().filter(|(_, d)| d.cat as usize == cat).take(if cat < 1 { 2 } else { 1 }) {
             if put < SLOTS { app.sh.load(put, k, true); put += 1; let _ = d; }
         }
@@ -695,5 +695,45 @@ fn pedalboard_ui_face_controls_never_overlap_for_any_pedal() {
         let fy = ey + eh - 54;
         let limit = if g.tight { fy - 30 } else { fy - 70 };
         assert!(last_bottom + 4 <= limit + 4, "{}: the last row ends at {last_bottom}, the footswitch area starts at {limit}", def.name);
+    }
+}
+
+#[test]
+#[ignore]
+fn render_gear_pictures() {
+    let dir = std::path::PathBuf::from(std::env::var("PEDAL_SHOTS").unwrap_or_else(|_| "/tmp/pedal-shots".into()));
+    let prefix = std::env::var("PEDAL_PREFIX").unwrap_or_else(|_| "fix24a".into());
+    let (mut app, mut p) = rig();
+    let mut shot = |app: &mut PedalboardApp, name: &str| {
+        let pic = app.picture(); let c = Canvas { px: pic.px.clone(), w: pic.w, h: pic.h };
+        save_png(&c, &dir, &format!("{prefix}-{name}"));
+    };
+    let mut ids: Vec<&str> = Vec::new();
+    ids.extend(super::amps::DEFS.iter().map(|d| d.id));
+    ids.extend(super::fuzz::DEFS.iter().map(|d| d.id));
+    ids.extend(super::dynamics_more::DEFS.iter().map(|d| d.id));
+    ids.extend(super::eq::DEFS.iter().map(|d| d.id));
+    for (n, chunk) in ids.chunks(SLOTS).enumerate() {
+        for k in 0..SLOTS { app.sh.load(k, EMPTY, false); }
+        for (k, id) in chunk.iter().enumerate() { app.sh.load(k, by_id(id).unwrap(), true); app.sh.slots[k].bypass.store(false, Ordering::Relaxed); }
+        app.sh.demo.store(true, Ordering::Relaxed);
+        app.sh.restart_demo.store(true, Ordering::Relaxed);
+        let _ = render(&mut p, 30);
+        app.ui.view = View::Board;
+        app.ui.cursor = 0;
+        shot(&mut app, &format!("board-{n}"));
+    }
+    for (n, id) in ["glass_amp", "cab_412", "bender_fuzz", "iron_metal", "studio_comp", "seven_band", "auto_swell", "bit_fuzz"].iter().enumerate() {
+        app.sh.load(0, by_id(id).unwrap(), true);
+        app.ui.slot = 0;
+        app.ui.ctl = Ui::items(all()[by_id(id).unwrap()])[0];
+        app.ui.view = View::Face;
+        shot(&mut app, &format!("face-{n}-{id}"));
+    }
+    app.ui.view = View::Browse;
+    for (cat, page) in [(1usize, 0usize), (1, 8), (0, 8), (0, 16)] {
+        app.ui.cat = cat;
+        app.ui.pick = page;
+        shot(&mut app, &format!("browse-c{cat}-p{page}"));
     }
 }

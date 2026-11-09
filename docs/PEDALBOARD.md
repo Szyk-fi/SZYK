@@ -190,3 +190,39 @@ and a 4x-free path (captures include their own aliasing behaviour).
 
 ## The screen, 2026-11-08 redo
 The board is drawn as a real pedalboard: ten pedals on two rails, patch cables from IN to OUT that glow with the signal, bypassed pedals greyed with a dark LED. The strip under the board has series / parallel, mute, demo / live input, the current board name (hold F2 for the 145 boards) and eight scene chips. Drag a pedal onto the bin that appears at the bottom to remove it, onto another tile to reorder. In a pedal's face, drag a knob up or down (120 px is the full range) and double-tap it to restore the default. Every pedal, face, browser, scenes and tuner picture is rendered by `render_pedalboard_pictures` (see AGENTS.md).
+
+## 2026-11-09: 41 more pedals, two new families, a picker for ~100 (branch `pedals-time`)
+New files (all additive): `looper.rs`, `time_fx.rs`, `time_fx_verbs.rs`, `tone_fx.rs`, `tone_fx2.rs`, `picker.rs`, tests `tests_fx.rs`, `tests_picker.rs`. Original names, original designs; no brand names. Everything is allocated in `new` (the long loop buffers, delay lines, Hilbert filter) and nothing allocates, locks or branches on the heap on the audio thread; every state that decays is flushed.
+
+| Family | New pedals |
+| --- | --- |
+| LOOPER (new) | Loop Station (10 s record / play / overdub with decay / undo on F2 / half, double speed / reverse), Stutter Box and Phrase Catch (always-recording ring; F2 freezes the last slice and loops it), Hold Pad (F2 freezes a granular cloud) |
+| DELAY | Slap Back, Pong Delay (ping-pong), Tap Four (multitap), Twin Delay, Wobble Tape, Duck Delay, Swirl Delay, Dot Cascade (pitch-shifted, tempo-locked repeats), Pixel Delay |
+| REVERB | Room Tone, Great Hall, Cathedral, Glass Room, Gate Verb, Reverse Verb, Bloom Verb (all on the shared 8-line network, stereo) |
+| MODULATION | Dimension Wide, Ensemble Strings, Phase Twelve, Harmonic Trem, Auto Pan, Pure Vibrato, Freq Shifter (65-tap Hilbert, single sideband), Opto Trem, Voice Double |
+| PITCH | Octave Pair, Micro Detune, Key Harmony (zero-crossing pitch tracker, scale-aware third / fifth / sixth), Zap Shift |
+| FILTER | Step Filter, Random Filter (sample and hold), Vowel Talker (three formants, a e i o u), Growl Synth (pitch-tracked oscillator opened by the picking) |
+| UTILITY (new) | Wide Mood (stereo widener, bass kept centred), Clean Buffer, Swell Volume, Trance Gate |
+
+The catalogue is 78 pedals (was 37) in ten families; `tools/pedal_catalogue.txt` is regenerated.
+
+**The picker** (Browse view): two rows of chips (ALL, FAVOURITES, RECENT and the ten families), eight cards a page with a small coloured miniature, family glyph, knob row and LED for each pedal, a page stepper (`<  n / N  >`, wraps), a first-letter stepper (`< ANY >`, only letters that exist in the current filter), a star on every card (own 46 px wide touch target) and a RECENT list of the last twelve pedals added. Favourites and recents are stored by id in `picker.json` beside the board and survive a restart; the picker opens on RECENT when there is one. Hardware: K1 steps the filter, K2 steps the pedal and carries into the neighbouring filter at the ends, press K2 adds, R1 cancels. Blurbs longer than three lines end in "...". Board ordering and dragging are untouched.
+
+**Tests added**: `tests_fx.rs` (registered in the right family; each pedal sounds in a -30..+24 dB band and differs from the dry signal; siblings differ; every control moves the sound; delays and reverbs ring out; moving effects keep moving; the Loop Station records, repeats, overdubs and undoes; catchers hold; octave down lands near 110 Hz; the gate verb's hold changes its tail; blurbs fit a card) and `tests_picker.rs` (every family list, A to Z for ALL, the letter stepper reaches every pedal, real taps on chips / pages / cards / stars, targets of at least 36 px and no overlapping zones on every page of every filter, favourites and recents persist across a restart). The existing global tests (finite and bounded at extremes, tails settle, CPU per pedal, stereo identity, legible looks, distinct enclosures, touch targets) cover the new pedals too. Pictures: `PEDAL_SHOTS=dir PEDAL_PREFIX=fix24b cargo test --release --bin portamax-sim render_picker_pictures -- --ignored`.
+
+**Said plainly**: nothing was heard by ear, only measured. Key Harmony and Growl Synth track pitch by zero crossings: good on single notes, unreliable on chords and very low or noisy input (the last good note is held). Freq Shifter's quadrature filter has a 32-sample delay and leaks a little near DC and Nyquist. The loopers hold the dry signal until you play them (Loop Station starts stopped). Hold Pad is mono (the stereo test needs identical channels with F2 up). Sync switches on Pong Delay, Stutter Box and Trance Gate follow the board tempo only after a tap.
+
+
+
+## Wave 2a: amps, cabs, fuzz, dynamics and EQ (43 pedals, 80 in all)
+
+New files: `amps.rs` (family AMP & CAB: 8 amp heads / preamps and 6 cabinets), `fuzz.rs` (13 drive pedals and a bit-crushing fuzz in LO-FI), `dynamics_more.rs` (11), `eq.rs` (4, family FILTER). All names, faces and blurbs are original.
+
+* **Amps** (`Glass Clean`, `Brit Crunch`, `Roar Stack`, `Tweed Sag`, `Lead Furnace`, `Iron Gain`, `Bass Deck`, `Wood DI`): one engine with up to four asymmetric tube-style stages with coupling high-passes, a Miller low-pass, a three-band tone stack, a sagging power section and a presence shelf, all inside a 4x oversampler; GAIN, BASS, MID, TREBLE, MASTER, PRESENCE and a BRIGHT dip switch. The high-gain heads carry a gate.
+* **Cabs** (`Hollow 1x12`, `Twin Twelve`, `Wall Four`, `Low Rise`, `Tiny Ten`, `Room Mic`): a 512-tap FIR whose impulse response is synthesised from a biquad cascade (high-pass, cone resonance, dip, bark, proximity shelf, two low-passes) plus a comb for the speaker array and early reflections for the room. It is rebuilt in-process when MIC, ROOM, LOW CUT or HIGH CUT change, into a preallocated buffer. No recorded impulse responses are used.
+* **Drive / fuzz**: `Clean Lift`, `Tube Push`, `Treble Booster`, `Iron Metal`, `Tape Heat`, `Warm Pre`, `Octa Fuzz`, `Velcro Gate`, `Bender Fuzz`, `Fold Fuzz`, `Slam Dist`, `Blue Keys`, `Crunch Box` (family DRIVE, 4x oversampled, the aliasing test covers them) and `Bit Fuzz` (LO-FI, aliases on purpose).
+* **Dynamics**: `Glow Comp` (optical), `Fast Grip` (FET), `Velvet Mu` (vari-mu), `Studio Comp`, `Long Sustain`, `Hard Ceiling` (1 ms look-ahead limiter), `Quiet Gate`, `Opening Expander`, `Sidestep Duck`, `Volume Foot`, `Auto Swell` (3 ms look-ahead so each note starts silent).
+* **EQ**: `Seven Band` (graphic, 100 Hz to 6.4 kHz), `Sweep EQ`, `Mid Push`, `Tilt Balance`.
+* The browser has a ninth tab, AMP & CAB (second in the row), and pages eight pedals at a time (PREV / NEXT; the encoder still walks the whole list).
+* Tests: `tests_gear.rs` (level band -20..+14 dB, differs from dry and from every sibling, every face knob and every switch position moves the sound, gates and expanders judged on a riff with volume gaps), plus all the catalogue-wide tests. Levels and make-up gains were set by measurement against a plucked riff, not by ear; nothing here has been auditioned.
+* Pictures: `render_gear_pictures` (ignored; `PEDAL_SHOTS`, `PEDAL_PREFIX`).

@@ -16,6 +16,7 @@ macro_rules! mk {
         }
     };
 }
+pub mod amps;
 pub mod art;
 pub mod canvas;
 pub mod defs;
@@ -23,19 +24,34 @@ pub mod delay;
 pub mod drive;
 pub mod dsp;
 pub mod dynamics;
+pub mod dynamics_more;
 pub mod engine;
+pub mod eq;
 pub mod filter;
+pub mod fuzz;
 pub mod lofi;
+pub mod looper;
 pub mod model;
 pub mod modfx;
+pub mod picker;
 pub mod pitch;
 pub mod pluck;
 pub mod reverb;
+pub mod time_fx;
+pub mod tone_fx;
+pub mod tone_fx2;
+pub mod time_fx_verbs;
 pub mod ui;
 #[cfg(test)]
 mod tests_dsp;
 #[cfg(test)]
 mod tests_stereo;
+#[cfg(test)]
+mod tests_fx;
+#[cfg(test)]
+mod tests_picker;
+#[cfg(test)]
+mod tests_gear;
 #[cfg(test)]
 mod catalogue_dump;
 mod presets;
@@ -118,8 +134,13 @@ impl PedalboardApp {
         let pre = presets::PedPresets::new(sh.clone(), dir.clone());
         let first = load_board(&dir).unwrap_or_else(|| scenes[0].clone());
         first.apply(&sh);
+        let mut ui = Ui::new();
+        let (favs, recent) = picker::load(&dir);
+        if !recent.is_empty() { ui.cat = picker::F_RECENT; }
+        ui.favs = favs;
+        ui.recent = recent;
         let mut app = PedalboardApp {
-            sh, ui: Ui::new(), canvas: Canvas::new(PW, PH), scenes, pre, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0,
+            sh, ui, canvas: Canvas::new(PW, PH), scenes, pre, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0,
             toast: (String::new(), 0), board_name: String::new(), board_count: 0, board_tick: 0, pitch: None, pitch_hold: 0, cents: 0.0, a4: 440.0, tuner_tick: 0, scene_cv, last_scene_cv: -1, exp_now: [0.0; NEXP],
             touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false,
         };
@@ -340,12 +361,38 @@ impl PedalboardApp {
                 self.dirty = true;
             }
             Act::Cat(i) => {
-                self.ui.cat = i;
+                self.ui.cat = i.min(picker::NFILT - 1);
                 self.ui.pick = 0;
+                self.ui.letter = 0;
+            }
+            Act::Page(d) => {
+                let n = self.ui.list().len();
+                if n > 0 {
+                    let page = (self.ui.pick / picker::PER_PAGE) as i32 + d;
+                    let pages = n.div_ceil(picker::PER_PAGE) as i32;
+                    self.ui.pick = (page.rem_euclid(pages) as usize) * picker::PER_PAGE;
+                }
+            }
+            Act::Letter(d) => self.ui.step_letter(d),
+            Act::Fav(k) => {
+                if let Some(&di) = self.ui.list().get(k) {
+                    let id = all()[di].id;
+                    let on = picker::toggle(&mut self.ui.favs, id);
+                    picker::save(&self.dir, &self.ui.favs, &self.ui.recent);
+                    self.say(format!("{} {} favourites", all()[di].name, if on { "added to" } else { "removed from" }));
+                }
+            }
+            Act::Page(d) => {
+                let n = Ui::defs_in(self.ui.cat).len().max(1);
+                let pages = n.div_ceil(8) as i32;
+                let p = (self.ui.pick as i32 / 8 + d).rem_euclid(pages);
+                self.ui.pick = (p as usize * 8).min(n - 1);
             }
             Act::Pick(k) => {
                 self.ui.pick = k;
-                if let Some(&di) = Ui::defs_in(self.ui.cat).get(k) {
+                if let Some(&di) = self.ui.list().get(k) {
+                    picker::touch_recent(&mut self.ui.recent, all()[di].id);
+                    picker::save(&self.dir, &self.ui.favs, &self.ui.recent);
                     self.sh.load(slot, di, true);
                     self.sh.slots[slot].bypass.store(false, Ordering::Relaxed);
                     self.ui.ctl = Ui::items(all()[di])[0];
@@ -593,19 +640,23 @@ impl PedalboardApp {
                 }
             }
             View::Browse => {
-                let list = Ui::defs_in(self.ui.cat);
+                let list = self.ui.list();
                 if k1 != 0 {
-                    self.ui.cat = (self.ui.cat as i32 + k1).rem_euclid(Cat::ALL.len() as i32) as usize;
+                    self.ui.cat = picker::step_filter(self.ui.cat, k1);
                     self.ui.pick = 0;
+                    self.ui.letter = 0;
                 }
-                if steps != 0 {
+                if steps != 0 && !list.is_empty() {
                     self.ui.pick = (self.ui.pick as i32 - steps * 2).clamp(0, list.len() as i32 - 1) as usize;
                 }
                 if k2 != 0 {
                     let np = self.ui.pick as i32 + k2;
-                    if np < 0 || np >= list.len() as i32 {
-                        self.ui.cat = (self.ui.cat as i32 + k2).rem_euclid(Cat::ALL.len() as i32) as usize;
-                        self.ui.pick = if np < 0 { Ui::defs_in(self.ui.cat).len() - 1 } else { 0 };
+                    if list.is_empty() || np < 0 || np >= list.len() as i32 {
+                        // run off either end: carry on into the neighbouring filter
+                        self.ui.cat = picker::step_filter(self.ui.cat, k2);
+                        self.ui.letter = 0;
+                        let n = self.ui.list().len();
+                        self.ui.pick = if k2 < 0 { n.saturating_sub(1) } else { 0 };
                     } else {
                         self.ui.pick = np as usize;
                     }
@@ -805,7 +856,7 @@ impl App for PedalboardApp {
             View::Board => "DPAD CURSOR - K2 OPEN - K1 MOVE - PADS 1-10 FOOTSWITCH - R1 NEXT VIEW",
             View::Face => "DPAD CONTROL - K2 FINE - K1 COARSE - PRESS K2 BYPASS - R1 EDIT",
             View::Edit => "DPAD ROW - K2 VALUE - K1 SOURCE - PRESS K2 RISE/FALL - R1 BACK",
-            View::Browse => "K1 CATEGORY - K2 PEDAL - PRESS K2 ADD - R1 CANCEL",
+            View::Browse => "K1 FILTER - K2 PEDAL - PRESS K2 ADD - R1 CANCEL",
             View::Scenes => "K2 PICK - PRESS K2 LOAD OR SAVE - K1 RECALL/SAVE",
             View::Setup => "DPAD ROW - K2 FINE - K1 COARSE - LAST ROW OUTPUT MODE - PRESS K2 INPUT",
             View::Tuner => "PLAY A STRING - K2 REFERENCE PITCH - PRESS K2 MUTE",
