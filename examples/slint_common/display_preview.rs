@@ -1248,7 +1248,7 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     // The Patch map: boxes, cables, tabs, drag, hold-to-zoom rows.
     ui.set_play_view(5);
     ui.set_map_tabs(strings(vec!["Drift","Pulse"])); ui.set_map_tab_sel(0);
-    let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,focus:false,ins:i,outs:o,sub:sub.into(),route:"".into(),route_kind:0,hl_in:0,hl_out:0,dim:false,mods:0};
+    let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,focus:false,ins:i,outs:o,sub:sub.into(),route:"".into(),route_kind:0,hl_in:0,hl_out:0,dim:false,mods:0,guide:0};
     // A cable as the shell sends it: the curve ends, and what flows (mode 1 stream / 2 note pulses / 0 idle).
     let mc=|path:&str,kind:i32,label:&str,mid:(f32,f32),link:i32,e:[f32;4],mode:i32,phase:f32,glow:f32,dim:bool| MapCable{path:path.into(),kind,label:label.into(),mx:mid.0,my:mid.1,link,ax:e[0],ay:e[1],bx:e[2],by:e[3],hdx:((e[2]-e[0]).abs()*0.5).max(40.),cy1:e[1],cy2:e[3],len:(e[2]-e[0]).abs()*1.05+(e[3]-e[1]).abs(),mode,phase,dir:1.,dots:4,e1:-1.,e2:-1.,e3:-1.,glow,dim,faded:false,handle:true,n:1,hfocus:false};
     ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Marbles",30.,30.,false,4,7,"SEQUENCER"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());

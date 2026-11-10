@@ -75,6 +75,7 @@ mod firmware_audit;
 #[cfg(test)]
 mod plaits_palette_tests;
 mod patch;
+mod patch_guide;
 mod patch_map;
 #[cfg(test)]
 mod patch_stress;
