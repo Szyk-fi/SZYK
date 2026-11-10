@@ -1306,6 +1306,7 @@ roms/snes/       (.sfc, .smc, .swc, .fig)
 roms/arcade/     (one subfolder per game, named like the ROM set — e.g. roms/arcade/pacman/)
 roms/gb/         (.gb, .gbc)
 roms/neogeo/     (one subfolder per cartridge, containing its P1/P2/M1/S1/C1-C8 ROM files)
+roms/neogeo/bios/ (optional: a real SNK BIOS dump, any regional revision — see below)
 ```
 
 Save states, per console/game/slot, land in the matching `saves/` folder.
