@@ -297,7 +297,7 @@ slint::slint! {
     import { SettingsPanel } from "slint_common/settings_panel.slint";
     import { LauncherPanel } from "slint_common/launcher_panel.slint";
     import { HomeTiles } from "slint_common/home_tiles.slint";
-    import { MapPanel, MapBox, MapCable, MapRow, MapMini, PickRow } from "slint_common/map_panel.slint";
+    import { MapPanel, MapBox, MapCable, MapRow, MapMini, PickRow, GuideRow } from "slint_common/map_panel.slint";
     import { NameKeyboard, KbCell } from "slint_common/keyboard.slint";
     import { ControlsPanel, CtlCell } from "slint_common/controls_panel.slint";
     import { RoveScreen } from "slint_common/rove_screen.slint";
@@ -462,6 +462,7 @@ slint::slint! {
         in-out property <string> map-status: "";
         in-out property <string> map-guide: "";
         in-out property <int> map-guide-level: 0;
+        in-out property <[GuideRow]> map-guide-rows: [];
         in-out property <int> map-choice-focus: -1;
         in-out property <string> map-preview: "";
         in-out property <int> map-preview-kind: 0;
@@ -1393,7 +1394,7 @@ slint::slint! {
             if root.on-home && root.play-view == 5 : MapPanel {
                 width: parent.width - 36px;
                 tabs: root.map-tabs; tab-sel: root.map-tab-sel; boxes: root.map-boxes; cables: root.map-cables;
-                zoom-title: root.map-zoom-title; zoom-rows: root.map-zoom-rows; zoom-sub: root.map-zoom-sub; zoom-mini: root.map-zoom-mini; zoom-focus-y: root.map-zoom-focus-y; zoom-focus-h: root.map-zoom-focus-h; zoom-focus-col: root.map-zoom-focus-col; zoom-content-l: root.map-zoom-content-l; zoom-scroll-l <=> root.map-zoom-scroll-l; choices-title: root.map-choices-title; choices: root.map-choices; choice-focus: root.map-choice-focus; preview: root.map-preview; preview-kind: root.map-preview-kind; status: root.map-status; guide: root.map-guide; guide-level: root.map-guide-level; zoom: root.map-zoom; tab-scroll <=> root.map-tab-scroll;
+                zoom-title: root.map-zoom-title; zoom-rows: root.map-zoom-rows; zoom-sub: root.map-zoom-sub; zoom-mini: root.map-zoom-mini; zoom-focus-y: root.map-zoom-focus-y; zoom-focus-h: root.map-zoom-focus-h; zoom-focus-col: root.map-zoom-focus-col; zoom-content-l: root.map-zoom-content-l; zoom-scroll-l <=> root.map-zoom-scroll-l; choices-title: root.map-choices-title; choices: root.map-choices; choice-focus: root.map-choice-focus; preview: root.map-preview; preview-kind: root.map-preview-kind; status: root.map-status; guide: root.map-guide; guide-level: root.map-guide-level; guide-rows: root.map-guide-rows; zoom: root.map-zoom; tab-scroll <=> root.map-tab-scroll;
                 accent: root.accent; ink: root.live-ink; paper: root.live-bg;
                 tab-picked(i) => { root.map-tab-picked(i); } rename => { root.map-rename(); } delete-patch => { root.map-delete-patch(); }
                 palette-open: root.map-palette-open; palette-cats: root.map-palette-cats; palette-cat: root.map-palette-cat; palette-rows: root.map-palette-rows; palette-focus: root.map-palette-focus;
@@ -6336,9 +6337,15 @@ fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &
     let labels: Vec<slint::SharedString> = m.choices.iter().map(|(l, _)| l.as_str().into()).collect();
     set_model!(ui, get_map_choices, set_map_choices, labels);
     ui.set_map_status(m.status.as_str().into());
+    {
+        let mut rows: Vec<GuideRow> = m.guide.iter().map(|f| GuideRow { text: f.message.as_str().into(), level: match f.severity { patch_guide::Severity::Tip => 1, patch_guide::Severity::Warn => 2, patch_guide::Severity::Error => 3 } }).collect();
+        // The worst first, so the top of the list is what to fix first.
+        rows.sort_by_key(|r| std::cmp::Reverse(r.level));
+        set_model!(ui, get_map_guide_rows, set_map_guide_rows, rows);
+    }
     ui.set_map_guide({
         let worst = m.guide.iter().max_by_key(|f| f.severity);
-        match worst { None => String::new().into(), Some(f) => format!("{} \u{B7} {}", if m.guide.len() == 1 { "1 THING TO CHECK".to_string() } else { format!("{} THINGS TO CHECK", m.guide.len()) }, f.message).into() }
+        match worst { None => String::new().into(), Some(f) => format!("{} \u{B7} {}", if m.guide.len() == 1 { "1 THING TO CHECK (TAP)".to_string() } else { format!("{} THINGS TO CHECK (TAP)", m.guide.len()) }, f.message).into() }
     });
     ui.set_map_guide_level(m.guide.iter().map(|f| match f.severity { patch_guide::Severity::Tip => 1, patch_guide::Severity::Warn => 2, patch_guide::Severity::Error => 3 }).max().unwrap_or(0));
     ui.set_map_zoom(view.z);
