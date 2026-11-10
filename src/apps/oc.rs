@@ -86,10 +86,6 @@ use firmware::{Firmware, VARIANTS};
 
 const EEPROM_SIZE: usize = 8192;
 
-/// One module's share of the 640x360 screen.
-const QUAD_W: i32 = 320;
-const QUAD_H: i32 = 180;
-
 // Own palette: black glass, a cool white OLED.
 const BG: Rgb565 = Rgb565::new(2, 6, 5);
 const OLED: Rgb565 = Rgb565::new(24, 56, 31);
@@ -620,8 +616,10 @@ impl OcApp {
         if let Some(fw) = self.fw() {
             fw.frame(&mut self.frame);
         }
-        let bezel = k.max(2);
-        Rectangle::new(Point::new(x0 - bezel, y0 - bezel), Size::new((128 * k + 2 * bezel) as u32, (64 * k + 2 * bezel) as u32)).into_styled(PrimitiveStyle::with_fill(OLED_OFF)).draw(f).ok();
+        // The 128x64 panel at 4x, centred; its bytes are 8 pages of 128 columns,
+        // bit 0 the top row of a page.
+        let (x0, y0, k) = (64, 8, 4);
+        Rectangle::new(Point::new(x0 - 4, y0 - 4), Size::new(128 * k as u32 + 8, 64 * k as u32 + 8)).into_styled(PrimitiveStyle::with_fill(OLED_OFF)).draw(f).ok();
         for y in 0..64usize {
             let (page, bit) = (y / 8, y % 8);
             let mut x = 0;
@@ -660,38 +658,6 @@ impl OcApp {
         let app = self.firmware_app();
         Text::new(if app.is_empty() { "starting..." } else { app.as_str() }, Point::new(16, 344), ink).draw(f).ok();
         Text::new("D-pad: encoders  SELECT: R push  pads: UP DOWN L R, triggers", Point::new(180, 344), dim).draw(f).ok();
-    }
-
-    /// This module as one quadrant (`QUAD_W` x `QUAD_H`) of the four-up screen: its
-    /// OLED at 2x, then the firmware's app, its four outputs and the trigger lamps.
-    fn draw_quadrant(&mut self, f: &mut FrameBuffer, ox: i32, oy: i32, focused: bool) {
-        self.draw_oled(f, ox + 32, oy + 8, 2);
-        let ink = MonoTextStyle::new(&SPLEEN_6X12, INK);
-        let dim = MonoTextStyle::new(&SPLEEN_6X12, DIM);
-        let acc = MonoTextStyle::new(&SPLEEN_6X12, ACCENT);
-        let app = self.firmware_app();
-        let title = format!("{} {}", self.instance + 1, if app.is_empty() { "starting..." } else { app.as_str() });
-        Text::new(&title, Point::new(ox + 10, oy + 152), if focused { acc } else { ink }).draw(f).ok();
-        let mut outs = String::new();
-        for (c, name) in OUTS.iter().enumerate() {
-            outs.push_str(&format!("{name}{:+.1} ", self.p.out_mv[c].load(Ordering::Relaxed) as f32 / 1000.0));
-        }
-        Text::new(outs.trim_end(), Point::new(ox + 10, oy + 167), dim).draw(f).ok();
-        for t in 0..4 {
-            let lit = self.p.gates[t].load(Ordering::Relaxed);
-            Rectangle::new(Point::new(ox + 232 + t as i32 * 20, oy + 158), Size::new(12, 6)).into_styled(PrimitiveStyle::with_fill(if lit { ACCENT } else { FAINT })).draw(f).ok();
-        }
-        Rectangle::new(Point::new(ox + 1, oy + 1), Size::new(QUAD_W as u32 - 2, QUAD_H as u32 - 2)).into_styled(PrimitiveStyle::with_stroke(if focused { ACCENT } else { FAINT }, if focused { 2 } else { 1 })).draw(f).ok();
-    }
-
-    /// Whether the pads are this module's PANEL (and not its menu or another pad layer).
-    fn on_panel(&self) -> bool {
-        !self.kit.menu && matches!(self.kit.layer(), Layer::Native(..))
-    }
-
-    /// Whether the full-screen menu or a Controls/Moments column has the screen.
-    fn takes_screen(&self) -> bool {
-        self.kit.menu || matches!(self.kit.layer(), Layer::Controls | Layer::Moments)
     }
 }
 
@@ -821,7 +787,7 @@ impl App for OcApp {
         }
         let mut fb = FrameBuffer::new();
         fb.clear(BG).ok();
-        self.draw_oled(&mut fb, 64, 8, 4);
+        self.draw_oled(&mut fb);
         self.draw_status(&mut fb);
         match kids_kit::screen_extra(&fb) {
             SlintExtra::Screen(s) => Some((format!("{} - {}", APP_NAMES[self.instance], self.firmware_app()), s)),
@@ -944,7 +910,7 @@ impl App for OcApp {
             let pal = kit::draw::Palette { bg: BG, ink: INK, accent: ACCENT, dim: DIM, faint: FAINT };
             kit::draw::column(f, &col, 16, 40, 350, 230, pal);
         } else {
-            self.draw_oled(f, 64, 8, 4);
+            self.draw_oled(f);
         }
         self.draw_status(f);
     }
@@ -1203,158 +1169,9 @@ impl AudioProcessor for Processor {
     }
 }
 
-/// Four modules in one app: their OLEDs side by side, the focused one under the
-/// controls. Each module is a complete [`OcApp`] (own firmware, settings, mod-bus
-/// inputs, outputs and note routing); this only decides who hears the panel and
-/// how the four share the screen and the audio callback.
-pub struct OcQuad {
-    modules: Vec<OcApp>,
-    focus: usize,
-    /// A bottom-row pad just picked the focus and is still held, so the module
-    /// that now has it does not also see that press.
-    focus_latch: bool,
-}
-
-impl OcQuad {
-    pub fn new(sensitivity: Arc<AtomicF32>, nav: Arc<AtomicF32>, mods: Arc<ModBus>, bus: Arc<AudioBus>, mixer: Arc<MixerBus>) -> Self {
-        let modules = (0..INSTANCES).map(|i| OcApp::new(i, Arc::clone(&sensitivity), Arc::clone(&nav), Arc::clone(&mods), Arc::clone(&bus), Arc::clone(&mixer))).collect();
-        Self { modules, focus: 0, focus_latch: false }
-    }
-
-    /// Lets the modules play other apps (see note_bus.rs).
-    pub fn with_notes(mut self, bus: Option<Arc<NoteBus>>) -> Self {
-        self.modules = self.modules.into_iter().map(|m| m.with_notes(bus.clone())).collect();
-        self
-    }
-
-    fn focused(&self) -> &OcApp {
-        &self.modules[self.focus]
-    }
-
-    /// The quadrant under a point of the 640x360 screen.
-    fn quadrant_at(x: f32, y: f32) -> usize {
-        (y >= QUAD_H as f32) as usize * 2 + (x >= QUAD_W as f32) as usize
-    }
-
-    /// The module whose window is open, if any (the shell shows one at a time).
-    fn popped(&self) -> Option<usize> {
-        (0..INSTANCES).find(|&i| self.modules[i].p.window.load(Ordering::Relaxed))
-    }
-}
-
-/// The four modules' audio, driven from the one audio slot.
-struct QuadProcessor(Vec<Box<dyn AudioProcessor>>);
-
-impl AudioProcessor for QuadProcessor {
-    fn process(&mut self, out: &mut [f32], channels: usize, rate: f32) {
-        out.fill(0.0);
-        for p in self.0.iter_mut() {
-            p.process(out, channels, rate);
-        }
-    }
-}
-
-impl App for OcQuad {
-    fn play_surface(&self) -> bool {
-        true
-    }
-    fn wants_fullscreen(&self) -> bool {
-        true
-    }
-    fn play_column(&self) -> Option<crate::app::PlayColumn> {
-        None
-    }
-    fn grid_mode_label(&self) -> Option<&'static str> {
-        self.focused().grid_mode_label()
-    }
-    fn toggle_grid_mode(&mut self) {
-        self.modules[self.focus].toggle_grid_mode();
-    }
-    fn grid_led_overlay(&self) -> [crate::led_output::PadColor; 16] {
-        use crate::led_output::PadColor;
-        let mut o = self.focused().grid_led_overlay();
-        if self.focused().on_panel() {
-            for k in 0..INSTANCES {
-                o[12 + k] = if k == self.focus { PadColor::Green } else { PadColor::Blue };
-            }
-        }
-        o
-    }
-    fn needs_background_audio(&self) -> bool {
-        true
-    }
-    fn hint(&self) -> String {
-        format!("{} has the controls. Bottom pad row or a tap picks a module", APP_NAMES[self.focus])
-    }
-    fn popout(&mut self) -> Option<(String, crate::app::ScreenExtra)> {
-        let i = self.popped()?;
-        self.modules[i].popout()
-    }
-    fn popout_key(&mut self, key: &str, pressed: bool) {
-        if let Some(i) = self.popped() {
-            self.modules[i].popout_key(key, pressed);
-        }
-    }
-    fn popout_closed(&mut self) {
-        if let Some(i) = self.popped() {
-            self.modules[i].popout_closed();
-        }
-    }
-    fn tick(&mut self, input: &Input) {
-        let mut routed = *input;
-        if self.focused().on_panel() {
-            // The bottom pad row is the module picker; the panel only uses the top two rows.
-            if let Some(k) = (0..INSTANCES).find(|&k| input.grid[12 + k]) {
-                self.focus = k;
-                self.focus_latch = true;
-            }
-            if self.focus_latch {
-                self.focus_latch = (12..16).any(|p| input.grid[p]);
-                for p in 12..16 {
-                    routed.grid[p] = false;
-                }
-            }
-        }
-        for (i, m) in self.modules.iter_mut().enumerate() {
-            // The others keep running and drawing with the panel at rest.
-            m.tick(&if i == self.focus { routed } else { Input::default() });
-        }
-    }
-    fn draw(&mut self, f: &mut FrameBuffer) {
-        f.clear(BG).ok();
-        if self.focused().takes_screen() {
-            self.modules[self.focus].draw(f);
-            return;
-        }
-        for (i, m) in self.modules.iter_mut().enumerate() {
-            m.draw_quadrant(f, (i % 2) as i32 * QUAD_W, (i / 2) as i32 * QUAD_H, i == self.focus);
-        }
-    }
-    fn slint_pointer_pick(&mut self, x: f32, y: f32) {
-        // (-1, -1) is the finger lifting; a tap in the menu or a column is not a pick.
-        if x >= 0.0 && y >= 0.0 && !self.focused().takes_screen() {
-            self.focus = Self::quadrant_at(x, y);
-        }
-    }
-    fn slint_extra(&mut self) -> SlintExtra {
-        let mut fb = FrameBuffer::new();
-        self.draw(&mut fb);
-        kids_kit::screen_extra(&fb)
-    }
-    fn slint_rows(&self) -> Vec<(String, String, bool)> {
-        self.focused().rows()
-    }
-    fn slint_selected(&self) -> usize {
-        self.focused().list.selected
-    }
-    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
-        let ps: Vec<Box<dyn AudioProcessor>> = self.modules.iter_mut().filter_map(|m| m.audio_processor()).collect();
-        (!ps.is_empty()).then(|| Box::new(QuadProcessor(ps)) as Box<dyn AudioProcessor>)
-    }
-}
-
-pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
-    Box::new(OcQuad::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).with_notes(ctx.try_get()))
+pub fn create(ctx: &crate::app::AppContext, id: &str) -> Box<dyn crate::app::App> {
+    let instance = APP_IDS.iter().position(|i| *i == id).unwrap_or(0);
+    Box::new(OcApp::new(instance, ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()).with_notes(ctx.try_get()))
 }
 
 #[cfg(test)]
@@ -1426,24 +1243,17 @@ pub(crate) mod tests {
     fn screenshot() {
         let Some(path) = std::env::var_os("PORTAMAX_OC_SHOT") else { return };
         let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let mut q = quad();
-        let mut p = q.audio_processor().unwrap();
-        let mut buf = vec![0.0f32; 480 * 2];
-        let t0 = std::time::Instant::now();
-        while t0.elapsed().as_secs_f32() < 7.0 {
-            p.process(&mut buf, 2, 48_000.0);
-            std::thread::sleep(std::time::Duration::from_millis(8));
-        }
-        for (k, m) in q.modules.iter().enumerate() {
-            m.p.cv_knob[0].set(k as f32 - 1.0);
-        }
-        q.tick(&Input { nav_x: 1, ..Default::default() });
-        for _ in 0..30 {
-            p.process(&mut buf, 2, 48_000.0);
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
+        let mut a = app();
+        let mut p = a.audio_processor().unwrap();
+        boot(&a, &mut p);
+        a.p.cv_knob[0].set(1.25);
+        run_ms(&mut p, 60);
+        pulse_gate(&a, &mut p, 0);
+        a.tick(&Input { nav_x: 1, ..Default::default() });
+        run_ms(&mut p, 100);
+        run_until(&mut p, 300, || false);
         let mut fb = FrameBuffer::new();
-        q.draw(&mut fb);
+        a.draw(&mut fb);
         let bytes: Vec<u8> = fb.buffer().iter().flat_map(|px| [(px >> 16) as u8, (px >> 8) as u8, *px as u8]).collect();
         let mut out = b"P6\n640 360\n255\n".to_vec();
         out.extend(bytes);
@@ -1919,90 +1729,5 @@ pub(crate) mod tests {
         assert!(!a.p.key_held[3].load(Ordering::Relaxed));
         a.popout_closed();
         assert!(a.popout().is_none() && !a.p.key_gates[2].load(Ordering::Relaxed), "closing releases everything");
-    }
-
-    fn quad() -> OcQuad {
-        OcQuad::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))
-    }
-
-    #[test]
-    fn one_app_declares_every_modules_inputs_and_outputs() {
-        let modbus = Arc::new(ModBus::new());
-        let _q = OcQuad::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
-        for name in APP_NAMES {
-            for what in ["CV 1", "CV 4", "TR 1", "TR 4"] {
-                assert!(modbus.index_of(&format!("{name}: {what}")).is_some(), "{name}: {what}");
-            }
-            assert!(modbus.index_of(&format!("Mixer: {name} Level")).is_some(), "{name} level");
-        }
-    }
-
-    #[test]
-    fn the_bottom_pad_row_and_a_tap_pick_the_module_that_has_the_controls() {
-        let mut q = quad();
-        assert_eq!(q.focus, 0);
-        let mut pads = Input::default();
-        pads.grid[14] = true;
-        q.tick(&pads);
-        assert_eq!(q.focus, 2, "pad 15 of the bottom row is the third module");
-        assert!(q.hint().contains("O&C 3"));
-        q.tick(&Input::default());
-        q.slint_pointer_pick(500.0, 40.0);
-        assert_eq!(q.focus, 1, "top right quadrant");
-        q.slint_pointer_pick(-1.0, -1.0);
-        assert_eq!(q.focus, 1, "lifting the finger picks nothing");
-        q.slint_pointer_pick(40.0, 300.0);
-        assert_eq!(q.focus, 2 * 1 + 0, "bottom left quadrant");
-        // The menu is the focused module's own full screen: a tap there is not a pick.
-        q.tick(&Input { shoulder_press: [false, true], ..Default::default() });
-        q.slint_pointer_pick(500.0, 40.0);
-        assert_eq!(q.focus, 2);
-        assert_eq!(q.slint_rows().len(), q.modules[2].rows_len());
-    }
-
-    #[test]
-    fn four_screens_run_live_and_only_the_focused_one_hears_the_d_pad() {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let mut q = quad();
-        let mut p = q.audio_processor().expect("the quad owns all four firmwares");
-        let mut buf = vec![0.0f32; 480 * 2];
-        let t0 = std::time::Instant::now();
-        while t0.elapsed().as_secs_f32() < 7.0 {
-            p.process(&mut buf, 2, 48_000.0);
-            std::thread::sleep(std::time::Duration::from_millis(8));
-        }
-        let mut fb = FrameBuffer::new();
-        q.draw(&mut fb);
-        // Every quadrant shows its OLED: its panel area holds both lit and dark pixels.
-        for k in 0..INSTANCES as i32 {
-            let (ox, oy) = (k % 2 * QUAD_W, k / 2 * QUAD_H);
-            let mut seen = std::collections::HashSet::new();
-            for y in oy + 8..oy + 8 + 128 {
-                for x in ox + 32..ox + 32 + 256 {
-                    seen.insert(fb.buffer()[(y * 640 + x) as usize]);
-                }
-            }
-            assert!(seen.len() >= 2, "quadrant {k} shows its screen");
-        }
-        for m in &q.modules {
-            assert_eq!(m.firmware_app(), "CopierMaschine");
-        }
-        let hashes = |q: &OcQuad| -> Vec<u64> { q.modules.iter().map(frame_hash).collect() };
-        for _ in 0..30 {
-            p.process(&mut buf, 2, 48_000.0);
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        let before = hashes(&q);
-        q.focus = 3;
-        q.tick(&Input { nav_x: 1, ..Default::default() });
-        for _ in 0..10 {
-            p.process(&mut buf, 2, 48_000.0);
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        let after = hashes(&q);
-        assert_ne!(before[3], after[3], "the focused module's screen changed");
-        for i in 0..3 {
-            assert_eq!(before[i], after[i], "module {i} did not");
-        }
     }
 }
