@@ -88,6 +88,9 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-10: Claude: Campaign page (site/campaign.html)
+- Max: rebuild the campaign website in the style of the Vercel site, with the ROVE and SZYK logos. New standalone page `site/campaign.html` (served at `/campaign`): static, inline logos, no JS. Reuses `site/styles.css` rules; nothing else in `site/` touched. Content from the 10 Nov Indiegogo deck (launch Jan 2027, production Mar, shipping May; early birds 200/500/1000).
+
 ### 2026-11-07: Claude: Vocoder presets (12 factory, 4 user slots), measured, plus three DSP fixes (fix11)
 - Max: "vocoder works, but not really. Create some presets that work for it." Files: `src/apps/vocoder.rs` (Preset row, strip, SAVE, limiter, leveller, breath), new `src/apps/vocoder_presets.rs` (the values, via `#[path]`), new `src/apps/vocoder_preset_tests.rs` (harness + tests), new `docs/VOCODER_PRESETS.md` (the numbers), `docs/USER_MANUAL.md` 3.14 (presets and "How to get a good vocoder sound"). No other app's file touched.
 - Pattern: Default + 12 factory + 4 user slots in one Preset row (row 3, menu is now 16 rows = 2 x 8; Table index 0 is Preset, so P_* constants shifted by one, saved by label so old patches still restore). Play view: `<` name `>` strip (tap the name = next), SAVE button, knob 1 press = next, knob 2 press = previous (L1 is the shell's). A star after the name = edited since. Presets set the 13 shaping rows and keep the Modulator/Carrier sources (`Src::Keep`; `Src::Builtin` exists but no shipped preset uses it). User slots: `saves/<save_key("vocoder")>/user.json` (per copy), written on SAVE only (UI thread), values clamped on load, a damaged file is ignored. Last preset and rows persist through `instance_params`.
