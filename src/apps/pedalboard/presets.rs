@@ -42,7 +42,7 @@ fn snap(id: &str, on: bool, set: &serde_json::Map<String, Value>) -> Option<Slot
         };
     }
     v[RAMP] = 0.4;
-    Some(SlotSnap { id: id.to_string(), bypass: !on, aux: false, lane: 0, bounce: false, top: true, tap: false, v, src: [0; MAXP], fall: [false; MAXP], toe: [-1.0; MAXP] })
+    Some(SlotSnap { id: id.to_string(), bypass: !on, aux: false, lane: 0, bounce: false, top: true, tap: false, v, src: [0; MAXP], fall: [false; MAXP], toe: [-1.0; MAXP], cap: None })
 }
 
 /// The factory board for one bank entry (`None` when a pedal or control name is not the app's).
@@ -213,6 +213,10 @@ impl PresetSource for PedPresets {
         while k < n && tries < 60 {
             tries += 1;
             let d = pedals[(r.next() % pedals.len() as u64) as usize];
+            // a random board must not depend on which files happen to be on the card
+            if super::capture::is_capture(d) {
+                continue;
+            }
             if used_cat.contains(&d.cat) && tries < 40 {
                 continue;
             }
@@ -228,7 +232,7 @@ impl PresetSource for PedPresets {
                 };
             }
             v[RAMP] = 0.4;
-            slots[k] = Some(SlotSnap { id: d.id.to_string(), bypass: false, aux: false, lane: 0, bounce: false, top: true, tap: false, v, src: [0; MAXP], fall: [false; MAXP], toe: [-1.0; MAXP] });
+            slots[k] = Some(SlotSnap { id: d.id.to_string(), bypass: false, aux: false, lane: 0, bounce: false, top: true, tap: false, v, src: [0; MAXP], fall: [false; MAXP], toe: [-1.0; MAXP], cap: None });
             k += 1;
         }
         let mut sc = Scene::capture(&self.sh, "Random");

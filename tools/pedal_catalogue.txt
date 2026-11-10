@@ -864,3 +864,11 @@ tilt_balance [Tilt Balance] (FILTER)
    PIVOT = 0.50 knob 300..3000 log Hz
    LEVEL = 0.50 knob -12..12 dB
    SLOPE = 0.00 sw GENTLE/STEEP
+nam_capture [NAM Capture] (DRIVE)
+   TRIM = 0.50 knob -12..12 dB
+   LEVEL = 0.50 knob -18..18 dB
+   MATCH = 1.00 sw OFF/ON
+nam_amp [NAM Amp] (AMP & CAB)
+   TRIM = 0.50 knob -12..12 dB
+   LEVEL = 0.50 knob -18..18 dB
+   MATCH = 1.00 sw OFF/ON

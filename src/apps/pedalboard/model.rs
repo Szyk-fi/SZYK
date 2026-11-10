@@ -1,6 +1,7 @@
 //! Everything the board remembers or measures that has no screen of its own: scenes (the whole board as a
 //! snapshot, saved as JSON), the factory scenes, the tap-tempo clock and the tuner's pitch detector.
 
+use super::capture::{is_capture, CapRef};
 use super::defs::*;
 use super::engine::*;
 use serde_json::{json, Value};
@@ -21,6 +22,8 @@ pub struct SlotSnap {
     pub src: [u8; MAXP],
     pub fall: [bool; MAXP],
     pub toe: [f32; MAXP],
+    /// Capture pedals: which `.nam` file the pedal holds (by name, size and hash), kept even when the file is not on this card.
+    pub cap: Option<CapRef>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -62,6 +65,7 @@ impl Scene {
                     src: std::array::from_fn(|j| s.src[j].load(Ordering::Relaxed)),
                     fall: std::array::from_fn(|j| s.fall[j].load(Ordering::Relaxed)),
                     toe: std::array::from_fn(|j| s.toe[j].get()),
+                    cap: if is_capture(all()[k]) { s.nam.wanted() } else { None },
                 })
             })
             .collect();
@@ -105,6 +109,9 @@ impl Scene {
             ss.bounce.store(s.bounce, Ordering::Relaxed);
             ss.sweep_top.store(s.top, Ordering::Relaxed);
             ss.tap_ramp.store(s.tap, Ordering::Relaxed);
+            if is_capture(all()[want]) {
+                ss.nam.sync(s.cap.clone());
+            }
         }
         let mut seen = [false; SLOTS];
         let mut ord = Vec::with_capacity(SLOTS);
@@ -140,10 +147,16 @@ impl Scene {
             "order": self.order.to_vec(),
             "slots": self.slots.iter().map(|s| match s {
                 None => Value::Null,
-                Some(s) => json!({
-                    "id": s.id, "bypass": s.bypass, "aux": s.aux, "lane": s.lane, "bounce": s.bounce, "top": s.top, "tap": s.tap,
-                    "v": s.v.to_vec(), "src": s.src.to_vec(), "fall": s.fall.to_vec(), "toe": s.toe.to_vec(),
-                }),
+                Some(s) => {
+                    let mut o = json!({
+                        "id": s.id, "bypass": s.bypass, "aux": s.aux, "lane": s.lane, "bounce": s.bounce, "top": s.top, "tap": s.tap,
+                        "v": s.v.to_vec(), "src": s.src.to_vec(), "fall": s.fall.to_vec(), "toe": s.toe.to_vec(),
+                    });
+                    if let Some(c) = &s.cap {
+                        o["cap"] = c.to_json();
+                    }
+                    o
+                }
             }).collect::<Vec<_>>(),
         })
     }
@@ -162,7 +175,7 @@ impl Scene {
             let s = v.get("slots").and_then(|a| a.get(i)).filter(|s| s.is_object());
             slots.push(s.and_then(|s| {
                 let id = s.get("id")?.as_str()?.to_string();
-                by_id(&id)?;
+                let kind = by_id(&id)?;
                 let arr = |k: &str| -> Vec<f64> { s.get(k).and_then(|a| a.as_array()).map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default() };
                 let (av, asrc, afall, atoe) = (arr("v"), arr("src"), s.get("fall").and_then(|a| a.as_array()).cloned().unwrap_or_default(), arr("toe"));
                 let b = |k: &str, d: bool| s.get(k).and_then(|x| x.as_bool()).unwrap_or(d);
@@ -173,6 +186,7 @@ impl Scene {
                     src: std::array::from_fn(|j| asrc.get(j).map_or(0, |x| (*x as u8).min(5))),
                     fall: std::array::from_fn(|j| afall.get(j).and_then(|x| x.as_bool()).unwrap_or(false)),
                     toe: std::array::from_fn(|j| atoe.get(j).map_or(-1.0, |x| *x as f32)),
+                    cap: if is_capture(all()[kind]) { s.get("cap").and_then(CapRef::from_json) } else { None },
                 })
             }));
         }
@@ -203,7 +217,7 @@ fn chain(name: &str, links: &[Link], bpm: f32) -> Scene {
         v[RAMP] = 0.4;
         slots[i] = Some(SlotSnap {
             id: l.0.to_string(), bypass: !l.1, aux: false, lane: 0, bounce: false, top: true, tap: false,
-            v, src: [0; MAXP], fall: [false; MAXP], toe: [-1.0; MAXP],
+            v, src: [0; MAXP], fall: [false; MAXP], toe: [-1.0; MAXP], cap: None,
         });
     }
     Scene { name: name.to_string(), parallel: false, bal: 0.5, input: 0.5, output: 0.7, bpm, order: std::array::from_fn(|i| i), slots, out_mode: 1, width: 0.5, pan: 0.5, split: false }

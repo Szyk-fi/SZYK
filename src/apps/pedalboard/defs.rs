@@ -2,6 +2,9 @@
 //! constructor. The engine maps every control's 0..1 position to a real value with the control's own
 //! `Unit` before the DSP sees it, so the face text and the sound can never disagree.
 
+use super::capture::NamSlot;
+use std::sync::Arc;
+
 pub const MAXP: usize = 16;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -112,6 +115,9 @@ pub trait Pedal: Send {
     fn set_right(&mut self, _sr: f32) {}
     /// True when the right instance sounds different from the left one (so the board must run both in stereo).
     fn wide(&self) -> bool { false }
+    /// Capture pedals only: the slot's capture (shared by both channel instances), which channel this instance serves,
+    /// and the id of the pair of instances it belongs to. Called on the UI thread, right after the pedal is built.
+    fn attach_capture(&mut self, _slot: Arc<NamSlot>, _ch: usize, _owner: u32) {}
 }
 
 pub struct PedalDef {
@@ -176,6 +182,7 @@ pub fn all() -> &'static [&'static PedalDef] {
         v.extend(fuzz::DEFS.iter());
         v.extend(dynamics_more::DEFS.iter());
         v.extend(eq::DEFS.iter());
+        v.extend(capture::DEFS.iter());
         v
     })
 }

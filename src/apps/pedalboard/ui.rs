@@ -9,7 +9,8 @@ use super::defs::*;
 use super::dsp::expmap;
 use super::engine::*;
 use super::model::*;
-use super::art::{self, chrome, cable, dashed, glow, dull, glyph, jewel, plug, shade, sphere, texture, cat_colour, side_jack};
+use super::art::{self, chrome, cable, dashed, glow, dull, glyph, jewel, nam_chip, plug, shade, sphere, texture, cat_colour, side_jack};
+use super::capture::{self, ST_FAULT, ST_LOADING, ST_READY};
 use std::sync::atomic::Ordering;
 
 /// The chrome's own colours (the pedals bring theirs).
@@ -59,6 +60,8 @@ pub enum Act {
     Opt(u8),
     Cat(usize),
     Pick(usize),
+    /// A capture pedal's picker: step to the previous (-1) or next (+1) `.nam` file.
+    Cap(i32),
     /// Picker: previous / next page, previous / next first letter, and the star on a card (index in the list).
     Page(i32),
     Letter(i32),
@@ -553,7 +556,19 @@ impl Ui {
         // the family
         let dim_ink = mix(ink, body, 0.2);
         glyph(c, def.cat, (x + 20) as f32, (y + 80) as f32, 7.0, 1.8, dim_ink);
-        c.text(def.cat.name(), x + 34, y + 74, Fnt::S, 1, dim_ink, -1);
+        if capture::is_capture(def) {
+            let st = ss.nam.status();
+            let (txt, col) = match st.state {
+                ST_FAULT => (String::from("BYPASS - NO CAPTURE"), RED),
+                ST_LOADING => (String::from("LOADING..."), AMBER),
+                ST_READY => (st.name.clone(), dim_ink),
+                _ => (if st.name == "EMPTY" { String::from("EMPTY") } else { String::from("NO CAPTURE") }, AMBER),
+            };
+            let txt = if st.state == ST_FAULT { format!("BYPASS: {}", match st.reason { capture::Reason::Missing => "MISSING", capture::Reason::Changed => "CHANGED", capture::Reason::Heavy => "TOO HEAVY", capture::Reason::Numeric => "UNSTABLE", capture::Reason::Overload => "TOO SLOW", _ => "BAD FILE" }) } else { txt };
+            c.text(&Ui::fit(&txt, Fnt::S, w - 44), x + 34, y + 74, Fnt::S, 1, col, -1);
+        } else {
+            c.text(def.cat.name(), x + 34, y + 74, Fnt::S, 1, dim_ink, -1);
+        }
         // the first four knobs, laid out by `board_knobs` so they never touch (a unit test checks every pedal)
         let shown: Vec<usize> = def.face().filter(|(_, ct)| !ct.is_switch()).take(4).map(|(i, _)| i).collect();
         for (k, (dx, dy, r)) in Ui::board_knobs(shown.len()).into_iter().enumerate() {
@@ -656,6 +671,48 @@ impl Ui {
 
 
     // ------------------------------------------------------------------------------------------------ face
+
+    /// `s` cut with "..." to fit `maxw` px.
+    pub fn fit(s: &str, f: Fnt, maxw: i32) -> String {
+        if text_w(s, f, 1) <= maxw {
+            return s.to_string();
+        }
+        let mut t: Vec<char> = s.chars().collect();
+        while !t.is_empty() && text_w(&(t.iter().collect::<String>() + "..."), f, 1) > maxw {
+            t.pop();
+        }
+        t.iter().collect::<String>() + "..."
+    }
+
+    /// The capture picker on a NAM pedal's face: previous, the name of the capture on a small display (tap = next), next,
+    /// and the reason line underneath when the pedal is passing sound through.
+    fn cap_bar(&mut self, c: &mut Canvas, f: &Frame, def: &PedalDef, x: i32, y: i32, w: i32) {
+        let lk = def.look;
+        let st = f.sh.slots[self.slot].nam.status();
+        let h = 46;
+        let col = match st.state {
+            ST_FAULT => RED,
+            ST_LOADING => AMBER,
+            ST_READY => mix(lk.led, 0xFFFFFF, 0.35),
+            _ => AMBER,
+        };
+        self.button(c, x, y, 56, h, "<", false, Act::Cap(-1));
+        self.button(c, x + w - 56, y, 56, h, ">", false, Act::Cap(1));
+        let (dx, dw) = (x + 62, w - 124);
+        c.rrect(dx, y, dw, h, 8.0, 0x050806);
+        c.rrect_line(dx, y, dw, h, 8.0, 1.5, mix(col, 0x000000, 0.55));
+        c.circle((dx + 14) as f32, (y + 15) as f32, 4.0, col);
+        c.text(&Ui::fit(&st.name, Fnt::M, dw - 36), dx + 26, y + 8, Fnt::M, 1, col, -1);
+        let pos = match st.index {
+            Some(i) => format!("{}/{}  {}", i + 1, st.count, if st.factory { "FACTORY" } else { "SD CARD" }),
+            None => format!("-/{}", st.count),
+        };
+        c.text(&pos, dx + 26, y + 28, Fnt::S, 1, DIM, -1);
+        self.zone(dx, y, dw, h, Act::Cap(1), ZK::Tap);
+        let line = if st.text.is_empty() { st.detail.clone() } else { st.text.clone() };
+        let lc = if st.state == ST_FAULT { RED } else if st.state == ST_READY { mix(lk.ink, lk.body, 0.25) } else { AMBER };
+        c.text(&Ui::fit(&line, Fnt::S, w), x + w / 2, y + h + 6, Fnt::S, 1, lc, 0);
+    }
 
     pub fn items(def: &PedalDef) -> Vec<usize> {
         let mut v: Vec<usize> = def.face().map(|(i, _)| i).collect();
@@ -785,7 +842,9 @@ impl Ui {
         let fy = ey + eh - 54;
         // the family's mark, engraved big in the free space between the knobs and the footswitch
         let (free_top, free_bot) = (gy + rows as i32 * ch + 10, fy - 86);
-        if free_bot - free_top >= 56 {
+        if capture::is_capture(def) {
+            self.cap_bar(c, f, def, ex + 18, free_top + 2, ew - 36);
+        } else if free_bot - free_top >= 56 {
             let s = ((free_bot - free_top) as f32 / 2.0).min(78.0);
             glyph(c, def.cat, fcx as f32, (free_top + free_bot) as f32 / 2.0, s, 6.0, mix(lk.body, lk.trim, 0.30));
         }
@@ -849,6 +908,9 @@ impl Ui {
         c.text(def.name, px + 12, 64, Fnt::M, 1, INK, -1);
         glyph(c, def.cat, (px + pw - 26) as f32, 72.0, 9.0, 2.2, cat_colour(def.cat));
         c.text(def.cat.name(), px + 12, 84, Fnt::S, 1, cat_colour(def.cat), -1);
+        if capture::is_capture(def) {
+            nam_chip(c, px + 20 + text_w(def.cat.name(), Fnt::S, 1), 82);
+        }
         let mut y = 102;
         for line in wrap(def.blurb, 37).iter().take(5) {
             c.text(line, px + 12, y, Fnt::S, 1, INK, -1);
@@ -870,9 +932,17 @@ impl Ui {
         self.button(c, px + 82, 324, 70, 40, ">", false, Act::Next);
         self.button_c(c, px + 156, 324, 68, 40, "CLEAR", false, Act::Clear, RED);
         self.button(c, px + 8, 370, pw - 16, 40, "BACK TO BOARD", false, Act::Back);
-        let tip = if def.aux.is_some() { format!("Second switch: {}", def.aux.unwrap_or("")) } else { String::from("Drag a knob up or down") };
-        c.text(&tip, px + 12, 424, Fnt::S, 1, DIM, -1);
-        c.text("Double-tap a knob: back to default", px + 12, 440, Fnt::S, 1, DIM, -1);
+        if capture::is_capture(def) {
+            let st = ss.nam.status();
+            let msg = if st.text.is_empty() { st.detail.clone() } else { st.text.clone() };
+            for (n, line) in wrap(&msg, 37).iter().take(2).enumerate() {
+                c.text(line, px + 12, 414 + n as i32 * 14, Fnt::S, 1, if st.state == ST_FAULT { RED } else { DIM }, -1);
+            }
+        } else {
+            let tip = if def.aux.is_some() { format!("Second switch: {}", def.aux.unwrap_or("")) } else { String::from("Drag a knob up or down") };
+            c.text(&tip, px + 12, 424, Fnt::S, 1, DIM, -1);
+        }
+        c.text("Double-tap a knob: back to default", px + 12, 442, Fnt::S, 1, DIM, -1);
     }
 
 
@@ -1086,6 +1156,9 @@ impl Ui {
             jewel(c, (x + 52) as f32, (y + 14) as f32, 2.2, lk.led, true);
             c.text(d.name, x + 68, y + 6, Fnt::M, 1, INK, -1);
             c.text(d.cat.name(), x + 338, y + 9, Fnt::S, 1, DIM, 1);
+            if capture::is_capture(d) {
+                nam_chip(c, x + 338 - text_w(d.cat.name(), Fnt::S, 1) - 38, y + 7);
+            }
             let mut lines = wrap(d.blurb, 44);
             if lines.len() > 3 {
                 lines.truncate(3);
