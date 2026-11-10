@@ -409,7 +409,7 @@ mod tests {
     #[test]
     fn standalone_apps_are_not_flagged_as_unused() {
         let a = apps();
-        let mut p = Patch { name: "alone".into(), boxes: vec![], links: vec![], pads_cut: false, mixer_cut: vec![] };
+        let mut p = Patch { name: "alone".into(), boxes: vec![], links: vec![], pads_cut: false, mixer_cut: vec![], path: None, uid: 0 };
         for n in ["Tempo", "Master", "Anemone", "Ledger", "Orca", "Retro", "Studio", "Plaits"] {
             p.boxes.push(crate::patch::PBox { app: n.into(), x: 0.0, y: 0.0, copy_of: None, params: vec![] });
         }
