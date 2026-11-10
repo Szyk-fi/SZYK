@@ -44,8 +44,8 @@ export component PeaksBody inherits Rectangle {
             if ch == 1 : Path { x: 0px; y: 0px; width: parent.width; height: parent.height; viewbox-x: 0; viewbox-y: 80; viewbox-width: 760; viewbox-height: 76.5;
                 commands: root.s.trace-path; fill: root.f.accent2.with-alpha(0.85); stroke: root.f.accent2; stroke-width: 1.5px; stroke-line-join: round; }
             for n in 32 : Rectangle { x: 0px; y: n * 3px; width: parent.width; height: 1px; background: #00000066; }
-            Rectangle { x: 6px; y: 3px; width: 220px; height: 18px; border-radius: 3px; background: #000000b0; }
-            Text { x: 10px; y: 4px; width: 212px; height: 16px; text: ch == 0 ? root.s.tag-left : root.s.tag-right; color: ch == 0 ? root.f.accent : root.f.accent2; font-family: root.f.mono-font; font-size: 12px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; overflow: elide; }
+            Rectangle { x: 6px; y: ch == 0 ? parent.height - 21px : 3px; width: 220px; height: 18px; border-radius: 3px; background: #000000b0; }
+            Text { x: 10px; y: ch == 0 ? parent.height - 20px : 4px; width: 212px; height: 16px; text: ch == 0 ? root.s.tag-left : root.s.tag-right; color: ch == 0 ? root.f.accent : root.f.accent2; font-family: root.f.mono-font; font-size: 12px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; overflow: elide; }
         }
     }
 
