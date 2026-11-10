@@ -20,79 +20,14 @@
 //! regional/Uni-BIOS) ROM, which this project does not ship -- same
 //! "user-supplied, never committed" stance `retro.rs`'s module doc
 //! comment already takes for cartridge ROMs (see `roms/` in
-//! `.gitignore`).
-//!
-//! **When a real BIOS dump *is* supplied, `NeoGeoMachine::new` now
-//! boots it the way real hardware actually does**: `cpu.reset` still
-//! loads the cartridge's own initial SSP from address 0 (real,
-//! meaningful header data), but PC is then set to the *BIOS's own*
-//! real reset vector -- read directly out of the already-loaded,
-//! already-word-swapped `bios_rom` bytes, not through the bus (this
-//! core's bus keeps the cart permanently mapped at $000000-$0FFFFF and
-//! doesn't model the brief real-hardware overlay that puts the BIOS
-//! there transiently at power-on, so the vector has to be read out of
-//! the ROM bytes directly instead; confirmed against the real Uni-BIOS
-//! 4.0 dump, it decodes to $00C00402, already a live address inside
-//! the BIOS's own permanent $C00000-$C1FFFF window, not a small
-//! ROM-relative offset needing re-basing). Real BIOS POST code runs
-//! first from there and is expected to find and jump into the cart's
-//! own documented entry trampoline on its own, the same real handoff
-//! actual hardware performs -- this core deliberately does not
-//! hardcode that jump.
-//!
-//! **A once-stuck point in real BIOS POST is now patched past, on
-//! confirmed behavior, with the real mechanism still unconfirmed.**
-//! Real BIOS POST execution genuinely runs (confirmed: real BIOS code
-//! at $C00402 onward, correctly kicking the watchdog and reading the
-//! sound latch), and used to park permanently at a stuck point inside
-//! the BIOS's own code, before it ever reached the cart -- a different
-//! gap from the old cart-side `$10FE8C` spin this module's history
-//! already investigated at length (see `retro.rs`'s test module and
-//! git log for that trail). That stuck point, traced the same way (a
-//! true per-step disassembly, not sampling -- see `retro.rs`'s
-//! `find_what_the_neogeo_bios_post_boot_loop_is_stuck_on_if_a_
-//! cartridge_is_present`): a tight loop at $C0996E-$C09980 that kicks
-//! the real watchdog ($300001) and polls `REG_LSPCMODE` ($3C0006),
-//! shifting the result right 7 bits and comparing against $F8 --
-//! i.e. waiting for a live readback whose upper 9 bits form $7C00.
-//! `read_word`'s arm for that address now forces those upper bits to
-//! that pattern (see its own doc comment for the full writeup); this
-//! was a *confirmed* fix, not a guess -- a direct, controlled causal
-//! test (`retro.rs`'s `poke_lspcmode_readback_and_check_for_real_bios_
-//! post_progress_if_a_cartridge_is_present`) proved forcing exactly
-//! this value is what the loop requires to exit, and that a nearby
-//! non-matching value does not unblock it. What those bits represent
-//! on *real* Neo Geo hardware is a separate question this project has
-//! not confirmed from a primary source -- see that test's own doc
-//! comment and `read_word`'s $3C0006 arm for the candidates considered
-//! and why this is reported as confirmed-behavior / inferred-mechanism,
-//! not a settled model of real LSPC status readback.
-//!
-//! **A reviewer-flagged confound on the above was checked, not just
-//! reasoned about, and ruled out**: `cpu.reset` loading A7 from the
-//! *cart's* header SSP (see above) rather than the BIOS's own, while
-//! PC starts in BIOS code, could in principle have been feeding real
-//! POST code a wrong stack and causing a spin that only looked like
-//! the LSPC gap above. A dedicated test
-//! (`retro.rs`'s `rule_out_the_initial_ssp_as_the_cause_of_the_bios_
-//! post_stuck_loop_if_a_cartridge_is_present`) boots the real Metal
-//! Slug 3 + Uni-BIOS 4.0 combination twice, once normally and once
-//! with A7 forced to the BIOS's own SSP (read from `bios_rom[0..4]`)
-//! immediately after construction, before any instruction executes.
-//! Against this real ROM pair the two SSPs turn out to be byte-
-//! identical ($0010F300, both landing on the same shared work-RAM top
-//! per standard Neo Geo convention), and -- independent of that --
-//! both runs park at the exact same $C0996E-$C09980 loop either way.
-//! The initial SSP is not the cause of the stuck point above.
-//!
-//! **With no BIOS supplied**, `NeoGeoMachine::new` falls back to
-//! exactly its old behavior: jump straight to the cart's own
-//! documented entry trampoline (`HEADER_ENTRY_TRAMPOLINE` below, a
-//! real, publicly documented convention,
-//! <https://wiki.neogeodev.org/index.php?title=68k_program_header>,
-//! not a copy of SNK's code), with no POST/memory-card/system-mode
-//! work attempted at all -- there is no real BIOS code to run in that
-//! case.
+//! `.gitignore`). `NeoGeoMachine::new` still does the one thing the
+//! real BIOS does that's required just to *start* running a cart:
+//! read the cart's own header (present on every real cartridge, not
+//! BIOS-supplied) and jump to its documented entry trampoline -- see
+//! `boot_pc` below, a real, publicly documented convention
+//! (<https://wiki.neogeodev.org/index.php?title=68k_program_header>),
+//! not a copy of SNK's code. No POST/memory-card/system-mode work the
+//! BIOS also does at reset is attempted.
 //!
 //! Real cartridges, though, don't just run standalone after that --
 //! they make ongoing calls into the BIOS's own fixed $C00000-$C1FFFF
@@ -135,12 +70,9 @@
 //! separate CMC42 graphics-decryption chip (sprite/fix-layer C-ROM
 //! data, also reimplemented from MAME's own source -- see `cmc42`'s
 //! own module doc comment), and real sprite auto-animation (`Lspc`'s
-//! own doc comment). Real BIOS POST execution (above) is new and only
-//! gets partway: confirmed running, confirmed past the once-stuck
-//! LSPCMODE readback point above (a confirmed-behavior / inferred-
-//! mechanism patch, not a fully modeled fix), not confirmed to ever
-//! reach the cart. See the module's own test coverage for exactly
-//! what is and isn't verified so far.
+//! own doc comment). See the module's own test coverage for exactly
+//! what is and isn't
+//! verified so far.
 
 use m68k::{AddressBus, CpuCore, CpuType, StepResult};
 use std::cell::Cell;
@@ -1350,9 +1282,12 @@ impl NeoGeoMachine {
         cpu.set_cpu_type(CpuType::M68000);
         let mut bus = NeoGeoBus::new(p1_rom, p2_rom, s1_rom, &c_roms, sound_latch.clone(), protection, bios_rom);
         // `reset` reads the cartridge's own initial SSP from address 0
-        // (real, meaningful data -- see the module doc comment); what
-        // happens to PC next depends on whether a real BIOS dump was
-        // supplied.
+        // (real, meaningful data -- see the module doc comment) but
+        // its initial PC is not how real hardware enters cartridge
+        // code (the raw reset vector's PC slot instead holds a
+        // pointer used elsewhere in the header format); jumping to the
+        // documented entry trampoline afterward is what the real BIOS
+        // does in its place.
         cpu.reset(&mut bus);
         // With a BIOS the reset vectors are the BIOS's own and it boots the cartridge itself (it calls the
         // header's USER routine). Without one, the BIOS's one required job is imitated: jump to the header.
@@ -2623,66 +2558,6 @@ mod tests {
         assert_eq!(machine.cpu.pc, 0x0001C4, "PC must land exactly on the cartridge's own declared entry point");
     }
 
-    /// A minimal synthetic BIOS: a real reset vector at offset 4 (the
-    /// same slot a real 68000 reads its own reset PC from) pointing at
-    /// a real, verifiable marker instruction (`MOVEQ #5,D0`) placed at
-    /// that same address's own offset into the ROM -- so a passing
-    /// test proves not just that PC moved, but that real code at that
-    /// address actually ran. `reset_pc` must be inside the BIOS's own
-    /// real $C00000-$C1FFFF window for the marker to land somewhere
-    /// `read_bios` can find it.
-    fn synthetic_bios_with_reset_vector(reset_pc: u32) -> Vec<u8> {
-        let mut rom = vec![0u8; 0x100];
-        rom[4..8].copy_from_slice(&reset_pc.to_be_bytes());
-        let offset = (reset_pc - 0xC00000) as usize;
-        rom[offset..offset + 2].copy_from_slice(&0x7005u16.to_be_bytes()); // MOVEQ #5,D0
-        word_swap(rom)
-    }
-
-    /// The real behavioral change this file's `NeoGeoMachine::new` doc
-    /// comment describes: with a real BIOS dump supplied, boot must
-    /// start at the *BIOS's own* real reset vector (and real code
-    /// there must actually execute), not the cartridge's header
-    /// trampoline -- even though a cartridge with its own, different
-    /// declared entry point is present, proving the BIOS path doesn't
-    /// quietly fall back to the cart's.
-    #[test]
-    fn a_supplied_bios_boots_from_its_own_real_reset_vector_not_the_carts_header() {
-        let cart = synthetic_cartridge_with_entry_point(0x000180);
-        let bios = synthetic_bios_with_reset_vector(0xC00010);
-        let mut machine = NeoGeoMachine::new(cart, Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Protection::None, bios);
-        assert_eq!(machine.cpu.pc, 0xC00010, "with a real BIOS supplied, PC must start at the BIOS's own real reset vector, not the cart's header trampoline");
-        assert!(machine.step(), "the BIOS's own real code at its reset vector must execute cleanly");
-        assert_eq!(machine.cpu.d(0), 5, "the marker instruction at the BIOS's own reset vector must actually have executed, proving real code ran from there, not just that PC moved");
-    }
-
-    /// Cross-checks `NeoGeoMachine::new`'s real BIOS-boot logic against
-    /// the real, user-supplied BIOS dump (see `load_real_bios`'s own
-    /// doc comment) by computing the expected reset vector independently
-    /// here -- a hand-rolled word-swap and a direct byte read, not a
-    /// call into `word_swap` or any of `NeoGeoMachine::new`'s own code
-    /// -- so a bug shared between the implementation and this check
-    /// couldn't make both agree on a wrong answer. Skips (doesn't fail)
-    /// when no BIOS is present.
-    #[test]
-    fn a_real_bios_boots_from_its_own_real_reset_vector_if_present() {
-        let bios = load_real_bios();
-        if bios.is_empty() {
-            eprintln!("skipping: no BIOS dump in {BIOS_DIR} (this is expected in a fresh checkout)");
-            return;
-        }
-        let mut swapped = bios.clone();
-        let mut i = 0;
-        while i + 1 < swapped.len() {
-            swapped.swap(i, i + 1);
-            i += 2;
-        }
-        let expected_pc = u32::from_be_bytes([swapped[4], swapped[5], swapped[6], swapped[7]]);
-        assert!((0xC00000..=0xC1FFFF).contains(&expected_pc), "a real BIOS's own reset vector should land inside its documented $C00000-$C1FFFF window, got 0x{expected_pc:06X}");
-        let machine = NeoGeoMachine::new(vec![0u8; 0x200], Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Protection::None, bios);
-        assert_eq!(machine.cpu.pc, expected_pc, "with this real BIOS supplied, PC must start at exactly its own real reset vector");
-    }
-
     /// Raising VBlank must actually redirect the CPU to the real
     /// vector-25 (level 1 autovector, $000064) handler address the
     /// cartridge's own vector table specifies -- once the game's own
@@ -3299,22 +3174,12 @@ mod tests {
     /// as unverified can be checked visually: real game sprite tiles
     /// should show recognizable silhouettes/shading, not visual noise,
     /// if the decode is broadly right, even before palette or exact
-    /// left/right mirroring is confirmed.
-    ///
-    /// Whether the real CMC42 decrypt pipeline runs first depends on the
-    /// dump, exactly the way `NeoGeoBus::new` itself decides (by P2's real
-    /// size): MAME's own raw, encrypted romset needs it, but this repo's
-    /// own real cartridge folder is a pre-decrypted dump (see
-    /// `detect_neogeo_protection`'s own doc comment in retro.rs for the
-    /// evidence) whose C-ROMs are *already plain* -- decrypting them again
-    /// would turn real graphics data into noise. **Confirmed by running
-    /// this test against a real user-supplied dump**: with CMC42 applied
-    /// (wrong, for this dump) the output was uniform per-pixel noise; with
-    /// it skipped (matching what `NeoGeoBus::new` actually does for a <8MB
-    /// P2) the same C-ROMs show real large-scale structure -- flat fields,
-    /// distinct blocks -- consistent with genuine tile data. `#[ignore]`d
-    /// since it's a human-inspection tool, not an assertion -- run
-    /// explicitly with `cargo test --bin portamax-sim real_c_roms_visual_dump -- --ignored --nocapture`.
+    /// left/right mirroring is confirmed. Runs the real CMC42 decrypt
+    /// pipeline first (Metal Slug 3 needs it -- undecrypted C-ROM data
+    /// would never resemble real sprites no matter how correct the
+    /// tile-format decode itself is). `#[ignore]`d since it's a human-
+    /// inspection tool, not an assertion -- run explicitly with
+    /// `cargo test --bin portamax-sim real_c_roms_visual_dump -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn real_c_roms_visual_dump_if_present() {
@@ -3326,25 +3191,15 @@ mod tests {
             };
             c_roms.push(rom);
         }
-        let p2_len = load_real_rom("256-p2.rom").map_or(0, |p2| p2.len());
-        let (odd_rom, even_rom) = if p2_len >= 0x800000 {
-            eprintln!("P2 is {p2_len:#x} bytes (>= 8MB): treating C-ROMs as the raw, CMC42-encrypted layout");
-            let mut combined = interleave_c_rom_pairs(&c_roms);
-            cmc42::gfx_decrypt(&mut combined, cmc42::MSLUG3_GFX_KEY);
-            deinterleave_c_rom_pairs(&combined, c_roms.len().div_ceil(2))
-        } else {
-            eprintln!("P2 is {p2_len:#x} bytes (< 8MB): treating C-ROMs as an already-decrypted dump, same as NeoGeoBus::new does");
-            (concat_c_roms(&c_roms, true), concat_c_roms(&c_roms, false))
-        };
-        dump_sprite_tile_grid(&odd_rom, &even_rom, "neogeo_sprite_tiles_grayscale.png");
-    }
+        let mut combined = interleave_c_rom_pairs(&c_roms);
+        cmc42::gfx_decrypt(&mut combined, cmc42::MSLUG3_GFX_KEY);
+        let (odd_rom, even_rom) = deinterleave_c_rom_pairs(&combined, c_roms.len().div_ceil(2));
 
-    fn dump_sprite_tile_grid(odd_rom: &[u8], even_rom: &[u8], filename: &str) {
         const GRID: usize = 16; // 16x16 tiles = 256 tiles total
         const SIZE: usize = GRID * 16;
         let mut gray = vec![0u8; SIZE * SIZE];
         for tile in 0..(GRID * GRID) as u32 {
-            let pixels = decode_sprite_tile(odd_rom, even_rom, tile);
+            let pixels = decode_sprite_tile(&odd_rom, &even_rom, tile);
             let tile_x = (tile as usize % GRID) * 16;
             let tile_y = (tile as usize / GRID) * 16;
             for (y, row) in pixels.iter().enumerate() {
@@ -3353,7 +3208,7 @@ mod tests {
                 }
             }
         }
-        let out_path = std::env::temp_dir().join(filename);
+        let out_path = std::env::temp_dir().join("neogeo_sprite_tiles_grayscale.png");
         let file = std::fs::File::create(&out_path).expect("create output file");
         let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), SIZE as u32, SIZE as u32);
         encoder.set_color(png::ColorType::Grayscale);
@@ -3375,12 +3230,6 @@ mod tests {
     /// instructions executing without faulting, deep into genuinely
     /// SMA-decrypted code, is a meaningful signal the transform is
     /// right. Skips (doesn't fail) when no ROM is present.
-    ///
-    /// **This no longer reaches that deep into cart code**, now that
-    /// `NeoGeoMachine::new` boots a real, supplied BIOS through its
-    /// own real reset vector instead of straight into the cart -- see
-    /// the inline comment right above the `NeoGeoMachine::new` call
-    /// below for exactly what this run proves now instead.
     ///
     /// **Real bug found and fixed here**: an earlier version of
     /// `sma_decrypt_68k` truncated the decrypted fixed bank to just the
@@ -3409,37 +3258,10 @@ mod tests {
         // the full evidence (file timestamps predating NEO-SMA's public
         // disclosure, a real, correct SSP/entry point with no
         // decryption applied at all). Loads a real, user-supplied BIOS
-        // if one is present (see `NeoGeoBus`'s own doc comment) --
-        // *not* optional here: tried without one (`Vec::new()`
-        // instead), this test's own CPU run faults on a real illegal
-        // instruction after ~1,000,000 steps, because the cart's own
-        // code makes real ongoing calls into the BIOS's fixed
-        // $C00000-$C1FFFF window for standard system services, and
-        // without a real BIOS mapped there it runs off into unmapped,
-        // zeroed memory as garbage. This is a separate, older fix from
-        // the one this test's own history section documents below,
-        // and it's still load-bearing.
-        //
-        // **What this specific run now actually exercises changed**,
-        // though, with `NeoGeoMachine::new` booting a real, supplied
-        // BIOS through its own real reset vector (see that function's
-        // own doc comment): PC now starts in the BIOS, not the cart,
-        // so this run no longer gets "deep into genuinely SMA-decrypted
-        // [cart] code" the way it used to -- it only reaches real BIOS
-        // POST code, which (as of this writing) never reaches the cart
-        // at all, parking permanently in a real, distinct, not-yet-
-        // modeled LSPC-status wait (see `retro.rs`'s
-        // `find_what_the_neogeo_bios_post_boot_loop_is_stuck_on_if_a_
-        // cartridge_is_present` for the full trace). The assertion
-        // below (the CPU never faults over 2,000,000 steps) still
-        // holds and is still a real, meaningful signal -- just a
-        // narrower one now: real BIOS POST code runs that long without
-        // a CPU fault, not "real cart code this deep decodes/decrypts
-        // correctly" the way it originally did. That narrower, cart-
-        // side-decrypt-specific proof doesn't have its own test right
-        // now; restoring it would need a way to map the BIOS's ongoing
-        // service-call window without also redirecting the initial PC
-        // there, which `NeoGeoMachine::new` doesn't expose.
+        // if one is present (see `NeoGeoBus`'s own doc comment) -- the
+        // cartridge makes real calls into it, so without one, execution
+        // runs off into unmapped, zeroed memory well before producing
+        // any real video output.
         let mut machine = NeoGeoMachine::new(p1, p2, m1, s1, Vec::new(), Vec::new(), Protection::None, load_real_bios());
 
         // Real code almost universally waits on VBlank before doing

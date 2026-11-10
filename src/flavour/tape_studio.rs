@@ -1,9 +1,9 @@
 //! Family 3: Tape and analog studio: paper, reels, VU needles, brass.
 //!
-//! Each of the eight apps has its own colour world and its own hero (see docs/APP_FLAVOURS.md):
+//! Each of the first eight apps has its own colour world and its own hero (see docs/APP_FLAVOURS.md):
 //! Looper (reel-to-reel deck), Studio (warm console), Master (brass mastering desk), Memories (film archive),
 //! Radio (valve-radio dial glass), Now Playing (record sleeve and vinyl), Field (canvas field recorder),
-//! Projects (manila filing shelf). `bevel` carries the variant code (61 to 68) the bodies branch on, as the
+//! Projects (manila filing shelf); Rhodes (a Mark I suitcase piano) joins them on the generic body. `bevel` carries the variant code (61 to 68) the bodies branch on, as the
 //! modular family does; nothing draws a bevel from it.
 use super::*;
 
@@ -40,7 +40,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["looper", "studio", "master", "memories", "radio", "now_playing", "field", "projects"];
+pub const APPS: &[&str] = &["looper", "studio", "master", "memories", "radio", "now_playing", "field", "projects", "rhodes"];
 
 /// Looper: a reel-to-reel deck. Oxide-brown cheeks, a warm aluminium deck plate, orange record lamp.
 pub static LOOPER: FlavourDef = FlavourDef {
@@ -268,6 +268,37 @@ pub static PROJECTS: FlavourDef = FlavourDef {
     ..BASE
 };
 
+/// Rhodes (rhodes): a Mark I suitcase, black vinyl under a silver-sparkle top, chrome legends and the orange badge.
+/// The family's generic body carries it (variant 69 has no body of its own; only Looper 61 and Field 67 have).
+pub static RHODES: FlavourDef = FlavourDef {
+    bg: 0x111513,
+    ink: 0xE8EFE6,
+    dim: 0xA3AFA2,
+    panel: 0xBCC3C4,
+    panel_hi: 0xD6DCDD,
+    panel_ink: 0x16191A,
+    panel_dim: 0x454B4E,
+    edge: 0x6E767A,
+    accent: 0xFF9A2E,
+    accent2: 0x4FB0A0,
+    signal: 0x7CE38B,
+    well: 0x070A09,
+    trace: 0xB5D8C5,
+    material: 0x1B1F1E,
+    chrome: 0x0A0D0C,
+    backdrop: 1,
+    dial: 0,
+    meter: 2,
+    scope: 1,
+    button: 1,
+    radius: 5,
+    bevel: 69,
+    display_font: "Barlow Condensed",
+    label_font: "Barlow Condensed",
+    mono_font: "IBM Plex Mono",
+    ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::TapeStudio,
     apps: APPS,
@@ -281,5 +312,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "now_playing", name: "Now Playing", def: &NOW_PLAYING },
         Entry { id: "field", name: "Field", def: &FIELD },
         Entry { id: "projects", name: "Projects", def: &PROJECTS },
+        Entry { id: "rhodes", name: "Rhodes", def: &RHODES },
     ],
 };

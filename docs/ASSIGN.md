@@ -104,14 +104,14 @@ marked `?`) and pushes nothing.
 * **Utilities and apps that play the stick themselves** are excluded (below); the registry test keeps the list honest in
   both directions.
 
-## Inventory (this checkout: 101 app manifests)
+## Inventory (this checkout: 103 app manifests)
 
 | Path | Count | Apps |
 |---|---|---|
 | Play kit | 54 | bloom, atlas, beads, blades, blinds, braids, clouds, constellation, cv_tools, dexed, dream, ears, elements, field, frames, hydra, june60, kinks, ledger, links, marbles, master, memories, natural_gate, nebula, orbit, pams, peaks, radio, rings, ripples, sample_hunter, scope, shades, shelves, singularity, soundfont, stages, starlab, streams, swarm, sylph, tessera, tides, tides1, tinkertone, trellis, turing_machine, black_hole, vector_filter, veils, vistas, warps, yarns |
 | Own router (Plaits) | 1 | plaits |
 | Generic menu path | 15 | adsr, chance, chop, chordsmith, color_motion, crowd, face, gesture, mixer, mouth_drums, retro, scale_snap, settings, sorter, tempo |
-| Excluded | 31 | see below |
+| Excluded | 32 | see below |
 
 Excluded apps (`assign_menu::EXCLUDED`; a test fails if an app is neither routed nor listed here, if a listed app can
 in fact be routed, or if a reason is empty):
@@ -120,6 +120,7 @@ in fact be routed, or if a reason is empty):
 |---|---|
 | Utility: nothing continuous to push | cards, controller, cv_out, files, midi_learn, norns, now_playing, pads, projects, samples |
 | Reads the stick, hands and shoulders itself | acidlab, amp_neural, analog_drums, arc, arc_knobs, arp, bebot, emcee, grid, keyboard, loom, looper, oc, orca, pedalboard, prophet, slicer, studio, theremin, tuner, vocoder |
+| Play surface with its own panel and no play-kit column yet | rhodes |
 
 These keep their own gestures; a second route would fight them. Giving one of them a sheet means moving its stick code
 onto the play kit first.

@@ -7,7 +7,6 @@ notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Rhodes Level",
-    "Rhodes: Level",
     "Rhodes: Bark",
     "Rhodes: Bell",
     "Rhodes: Decay",
@@ -15,4 +14,10 @@ mod_inputs = [
     "Rhodes: Trem Rate",
     "Rhodes: Bass",
     "Rhodes: Treble",
+    "Rhodes: V/Oct",
+    "Rhodes: Trig",
+    "Rhodes: Level",
 ]
+
+[port_kinds]
+"Rhodes: Trig" = "trig"

@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["chop", "slicer", "sorter", "samples", "sample_hunter", "soundfont", "pads", "loom"];
+pub const APPS: &[&str] = &["chop", "slicer", "sorter", "samples", "sample_hunter", "soundfont", "pads", "loom", "sampler"];
 
 /// Chop: a cobalt waveform editor over rubber pads. Navy matte body, lavender waveform on a deep-blue LCD, amber playheads.
 pub static CHOP: FlavourDef = FlavourDef {
@@ -100,6 +100,14 @@ pub static LOOM: FlavourDef = FlavourDef {
     backdrop: 0, dial: 5, ..BASE
 };
 
+/// Sampler (sampler): a warm sampler rack. Near-black brown plate, amber display and the zone colours.
+pub static SAMPLER: FlavourDef = FlavourDef {
+    bg: 0x16100A, ink: 0xF4E9D3, dim: 0xB9A88C, panel: 0x2A2118, panel_hi: 0x3A2E21, panel_ink: 0xF4E9D3, panel_dim: 0xBEAC8E,
+    edge: 0x6E5B42, accent: 0xFFB02E, accent2: 0x3FB6A8, signal: 0x9BE564, well: 0x0C0905, trace: 0xFFB02E, material: 0x4A3A28, chrome: 0x0F0B07,
+    backdrop: 3, dial: 5, header: 2, meter: 1, scope: 2, button: 1, anim: 0, radius: 5, bevel: 2,
+    ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Sampler,
     apps: APPS,
@@ -113,5 +121,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "slicer", name: "Slicer", def: &SLICER },
         Entry { id: "loom", name: "Loom", def: &LOOM },
         Entry { id: "samples", name: "Samples", def: &SAMPLES },
+        Entry { id: "sampler", name: "Sampler", def: &SAMPLER },
     ],
 };

@@ -351,6 +351,7 @@ crate	jni-sys	0.3.1	MIT OR Apache-2.0	Robert Bragg	registry+https://github.com/r
 crate	jni-sys	0.4.1	MIT OR Apache-2.0	Robert Bragg	registry+https://github.com/rust-lang/crates.io-index	
 crate	jni-sys-macros	0.4.1	MIT OR Apache-2.0	Robert Bragg	registry+https://github.com/rust-lang/crates.io-index	
 crate	jobserver	0.1.35	MIT OR Apache-2.0	Alex Crichton	https://github.com/rust-lang/jobserver-rs	
+crate	jpeg-encoder	0.6.1	(MIT OR Apache-2.0) AND IJG	Volker Ströbel	https://github.com/vstroebel/jpeg-encoder	
 crate	js-sys	0.3.105	MIT OR Apache-2.0		registry+https://github.com/rust-lang/crates.io-index	
 crate	keyboard-types	0.7.0	MIT OR Apache-2.0	Pyfisch	https://github.com/pyfisch/keyboard-types	
 crate	khronos_api	3.1.0	Apache-2.0	Brendan Zabarauskas	registry+https://github.com/rust-lang/crates.io-index	

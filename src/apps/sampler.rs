@@ -32,7 +32,7 @@
 //! Sounds come from user-supplied files (`samples/`, any WAV, plus FLAC / MP3
 //! / OGG / AIFF through the shared decoder) or are *captured* live from any
 //! app on the audio bus: pick a Rec Source, press Record, press again to stop.
-//! The capture is written to `saves/sampler/captures/` and becomes a new
+//! The capture is written to `saves/sampler/captures/` (`saves/sampler-2/...` for a copy) and becomes a new
 //! zone over the whole keyboard. Real sample content is never committed.
 //!
 //! The zone map persists in `saves/sampler/zones.toml`, human-editable.
@@ -43,7 +43,7 @@
 
 use super::mi_kit::{pad_note, Keys, NoteQueue};
 use crate::{
-    app::{App, Input, SlintExtra},
+    app::{App, Input, RowShape, SlintExtra},
     apps::kids_kit as kit,
     audio::AudioProcessor,
     audio_bus::{cycle_source, AudioBus, NO_SOURCE},
@@ -645,8 +645,10 @@ enum RecCmd {
 struct Shared {
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
-    cv_level: Arc<AtomicF32>,
     cv_tune: Arc<AtomicF32>,
+    /// V/Oct transposes the notes it starts, Trig plays the last key (middle C if none) while high, and Level is a
+    /// 0..1 gain on the voice ahead of the Mixer fader.
+    jacks: crate::modbus::ModuleJacks,
     level: AtomicF32,
     /// Global tune, semitones.
     tune: AtomicF32,
@@ -680,7 +682,11 @@ struct Processor {
     voices: Vec<Voice>,
     kernel: Kernel,
     clock: u64,
-    gain: f32,
+    /// The knob-and-Level-jack gain and the Mixer fader gain of the last block (each ramps to the next).
+    raw: f32,
+    mix: f32,
+    jacks: crate::modbus::ModuleJacks,
+    trig: crate::modbus::TrigNote,
     rec: Option<Recording>,
     rate: f32,
     seen_preview: u32,
@@ -688,7 +694,8 @@ struct Processor {
 
 impl Processor {
     fn new(sh: Arc<Shared>, notes: Arc<NoteQueue>) -> Processor {
-        Processor { sh, notes, bank: Arc::new(Bank::default()), voices: (0..VOICES).map(|_| Voice::idle()).collect(), kernel: Kernel::new(), clock: 0, gain: 0.0, rec: None, rate: 48_000.0, seen_preview: 0 }
+        let jacks = sh.jacks.clone();
+        Processor { sh, notes, bank: Arc::new(Bank::default()), voices: (0..VOICES).map(|_| Voice::idle()).collect(), kernel: Kernel::new(), clock: 0, raw: 0.0, mix: 0.0, jacks, trig: crate::modbus::TrigNote::new(), rec: None, rate: 48_000.0, seen_preview: 0 }
     }
 
     fn alloc(&mut self) -> usize {
@@ -722,13 +729,15 @@ impl Processor {
         (0..self.voices.len()).min_by(|&a, &b| self.voices[a].env.total_cmp(&self.voices[b].env)).unwrap_or(0)
     }
 
-    fn note_on(&mut self, note: u8, vel: u8) {
+    fn note_on(&mut self, note: u8, vel: u8, semitones: f32) {
         let bank = Arc::clone(&self.bank);
+        // The key picks the zones; V/Oct only shifts the pitch they play at, read where the note starts.
+        let pitch = (note as f32 + semitones).round().clamp(0.0, 127.0) as u8;
         for (zi, z) in bank.zones.iter().enumerate() {
             if note < z.lo || note > z.hi || vel < z.vel_lo || vel > z.vel_hi {
                 continue;
             }
-            self.start_voice(&bank, zi, note, note, vel);
+            self.start_voice(&bank, zi, note, pitch, vel);
         }
     }
 
@@ -847,11 +856,22 @@ impl AudioProcessor for Processor {
                 self.bank = b;
             }
         }
+        let fired = self.jacks.poll_trig();
+        let st = self.jacks.semitones();
         while let Some(e) = self.notes.pop() {
             if e.velocity > 0 {
-                self.note_on(e.note, e.velocity);
+                self.trig.played(e.note);
+                self.note_on(e.note, e.velocity, st);
             } else {
                 self.note_off(e.note);
+            }
+        }
+        // The V/Oct of a Trig note is part of its key (it is struck at last key + V/Oct).
+        let jacks = self.jacks.clone();
+        for ev in self.trig.step(&jacks, fired, st).into_iter().flatten() {
+            match ev {
+                crate::modbus::NoteEdge::On(n) => self.note_on(n, 100, 0.0),
+                crate::modbus::NoteEdge::Off(n) => self.note_off(n),
             }
         }
         let gen = self.sh.preview_gen.load(Ordering::Acquire);
@@ -871,10 +891,15 @@ impl AudioProcessor for Processor {
 
         let tune_st = (self.sh.tune.get() + self.sh.cv_tune.get() * 12.0).clamp(-48.0, 48.0) as f64;
         let tune_mul = 2f64.powf(tune_st / 12.0) / rate as f64;
-        let master = (self.sh.mix_level.get() + self.sh.ext_mix_level.get()).clamp(0.0, 2.0) * (self.sh.level.get() + self.sh.cv_level.get()).clamp(0.0, 1.0);
-        let step = (master - self.gain) / frames.max(1) as f32;
-        let mut gain = self.gain;
-        self.gain = master;
+        // The audio bus carries the voice at its own level with the Mixer fader at unity (`raw`), so a processor
+        // reading it never hears the fader; only the output has the fader.
+        let raw = self.sh.level.get().clamp(0.0, 1.0) * self.jacks.level();
+        let mix = (self.sh.mix_level.get() + self.sh.ext_mix_level.get()).clamp(0.0, 2.0);
+        let raw_step = (raw - self.raw) / frames.max(1) as f32;
+        let mix_step = (mix - self.mix) / frames.max(1) as f32;
+        let (mut raw_g, mut mix_g) = (self.raw, self.mix);
+        self.raw = raw;
+        self.mix = mix;
 
         let mut bus = self.sh.output.try_lock().ok();
         if let Some(b) = bus.as_mut() {
@@ -936,9 +961,12 @@ impl AudioProcessor for Processor {
                 }
             }
             for i in 0..n {
-                gain += step;
+                raw_g += raw_step;
+                mix_g += mix_step;
+                let gain = raw_g * mix_g;
                 let (l, r) = (soft_limit(al[i] * gain), soft_limit(ar[i] * gain));
                 let (l, r) = (if l.is_finite() { l } else { 0.0 }, if r.is_finite() { r } else { 0.0 });
+                let (tl, tr) = (soft_limit(al[i] * raw_g), soft_limit(ar[i] * raw_g));
                 peak = peak.max(l.abs()).max(r.abs());
                 let frame = &mut out[(done + i) * channels..(done + i + 1) * channels];
                 if channels == 1 {
@@ -948,7 +976,8 @@ impl AudioProcessor for Processor {
                     frame[1] = r;
                 }
                 if let Some(b) = bus.as_mut() {
-                    b.push((l + r) * 0.5);
+                    let t = (tl + tr) * 0.5;
+                    b.push(if t.is_finite() { t } else { 0.0 });
                 }
             }
             done += n;
@@ -1086,6 +1115,8 @@ pub struct SamplerApp {
     root: PathBuf,
     save_path: Option<PathBuf>,
     capture_dir: PathBuf,
+    /// `saves/sampler` for the original, `saves/sampler-2` for copy 2: where its captures live.
+    dir: String,
     dirty: u32,
     source: usize,
     recording: bool,
@@ -1138,8 +1169,15 @@ impl Item {
 impl SamplerApp {
     pub fn new(sensitivity: Arc<AtomicF32>, nav: Arc<AtomicF32>, mods: Arc<ModBus>, audio_bus: Arc<AudioBus>, mixer: Arc<MixerBus>) -> Self {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let save = (!cfg!(test)).then(|| root.join("saves/sampler/zones.toml"));
-        Self::with_paths(sensitivity, nav, mods, audio_bus, mixer, root, save)
+        let save = (!cfg!(test)).then(|| root.join(format!("saves/{}/zones.toml", crate::util::instance::save_key("sampler"))));
+        // A first run (no zone map saved yet) starts with a plucked string across the keyboard, so it sounds at once.
+        let first_run = save.as_ref().is_none_or(|p| !p.exists());
+        let mut app = Self::with_paths(sensitivity, nav, mods, audio_bus, mixer, root, save);
+        if first_run {
+            app.add_zone_with("builtin:pluck");
+            app.publish();
+        }
+        app
     }
 
     /// `root` anchors the relative sound paths in zones; `save_path` is where
@@ -1150,8 +1188,8 @@ impl SamplerApp {
         let sh = Arc::new(Shared {
             mix_level,
             ext_mix_level,
-            cv_level: mods.register(format!("{APP_NAME}: Level")),
             cv_tune: mods.register(format!("{APP_NAME}: Tune")),
+            jacks: crate::modbus::ModuleJacks::register(&mods, APP_NAME, crate::modbus::jack::VOCT | crate::modbus::jack::TRIG | crate::modbus::jack::LEVEL),
             level: AtomicF32::new(0.8),
             tune: AtomicF32::new(0.0),
             velocity: AtomicF32::new(0.6),
@@ -1169,7 +1207,8 @@ impl SamplerApp {
             preview_playing: AtomicBool::new(false),
         });
         let (load_tx, load_rx) = mpsc::channel();
-        let capture_dir = root.join("saves/sampler/captures");
+        let dir = format!("saves/{}", crate::util::instance::save_key("sampler"));
+        let capture_dir = root.join(&dir).join("captures");
         let mut app = SamplerApp {
             sh,
             keys: Keys::default(),
@@ -1191,6 +1230,7 @@ impl SamplerApp {
             root,
             save_path,
             capture_dir,
+            dir,
             dirty: 0,
             source: NO_SOURCE,
             recording: false,
@@ -1637,7 +1677,7 @@ impl SamplerApp {
         match dir {
             "" => {
                 out.push(Item::Dir { path: "builtin:".into(), label: "Starter sounds".into() });
-                out.push(Item::Dir { path: "saves/sampler/captures".into(), label: "Captures".into() });
+                out.push(Item::Dir { path: format!("{}/captures", self.dir), label: "Captures".into() });
                 out.extend(self.read_dir("samples"));
             }
             "builtin:" => out.extend(STARTERS.iter().map(|(id, name)| Item::File { key: format!("builtin:{id}"), label: name.to_string() })),
@@ -1646,9 +1686,9 @@ impl SamplerApp {
         out
     }
 
-    fn parent_dir(dir: &str) -> String {
+    fn parent_dir(&self, dir: &str) -> String {
         match dir.rsplit_once('/') {
-            Some((p, _)) if p != "samples" && p != "saves/sampler" && p != "saves" => p.to_string(),
+            Some((p, _)) if p != "samples" && p != self.dir && p != "saves" => p.to_string(),
             _ => String::new(),
         }
     }
@@ -1678,7 +1718,7 @@ impl SamplerApp {
                 if self.lib_dir.is_empty() {
                     self.close_library();
                 } else {
-                    self.lib_dir = Self::parent_dir(&self.lib_dir);
+                    self.lib_dir = self.parent_dir(&self.lib_dir);
                     self.lib_list.selected = 0;
                 }
             }
@@ -1765,7 +1805,7 @@ impl SamplerApp {
         }
         let mut n = 1;
         let (key, path) = loop {
-            let key = format!("saves/sampler/captures/capture-{n:03}.wav");
+            let key = format!("{}/captures/capture-{n:03}.wav", self.dir);
             let p = self.path_of(&key);
             if !p.exists() && !self.lib.contains_key(&key) {
                 break (key, p);
@@ -2032,7 +2072,7 @@ impl SamplerApp {
         let where_ = match self.lib_dir.as_str() {
             "" => "Library".to_string(),
             "builtin:" => "Library / Starter sounds".to_string(),
-            d => format!("Library / {}", d.trim_start_matches("saves/sampler/").trim_start_matches("samples/")),
+            d => format!("Library / {}", d.trim_start_matches(&format!("{}/", self.dir)).trim_start_matches("samples/")),
         };
         Text::new(&clip(&where_.to_uppercase(), 40), Point::new(108, 18), MonoTextStyle::new(&SPLEEN_8X16, AMBER)).draw(f).ok();
         let items = self.listing(&self.lib_dir);
@@ -2290,6 +2330,41 @@ impl App for SamplerApp {
 
     fn slint_selected(&self) -> usize {
         self.list.selected
+    }
+
+    /// The real range of every row, so each bar is the value's true place on it.
+    fn slint_row_shapes(&self) -> Vec<RowShape> {
+        let z = self.zone();
+        let zs = |f: &dyn Fn(&Zone) -> RowShape| z.map_or(RowShape::Plain, f);
+        // Attack and release step by a factor, so their bars are logarithmic over their 1 ms to 10 s range.
+        let log = |v: f32| RowShape::slider(v.max(0.001).ln(), 0.001f32.ln(), 10f32.ln());
+        let shapes = vec![
+            if self.zones.len() > 1 { RowShape::choice(self.sel, self.zones.len()) } else { RowShape::Plain },
+            RowShape::Plain,
+            zs(&|z| RowShape::slider(z.lo as f32, 0.0, 127.0)),
+            zs(&|z| RowShape::slider(z.hi as f32, 0.0, 127.0)),
+            zs(&|z| RowShape::slider(z.root as f32, 0.0, 127.0)),
+            RowShape::choice(Learn::ALL.iter().position(|l| *l == self.learn).unwrap_or(0), Learn::ALL.len()),
+            zs(&|z| RowShape::slider(z.vel_lo as f32, 1.0, 127.0)),
+            zs(&|z| RowShape::slider(z.vel_hi as f32, 1.0, 127.0)),
+            zs(&|z| RowShape::choice(Mode::ALL.iter().position(|m| *m == z.mode).unwrap_or(0), Mode::ALL.len())),
+            zs(&|z| RowShape::slider(z.tune, -1200.0, 1200.0)),
+            zs(&|z| RowShape::slider(z.level, 0.0, 2.0)),
+            zs(&|z| RowShape::slider(z.pan, -1.0, 1.0)),
+            zs(&|z| RowShape::slider(z.loop_start, 0.0, 1.0)),
+            zs(&|z| RowShape::slider(z.loop_end, 0.0, 1.0)),
+            zs(&|z| log(z.attack)),
+            zs(&|z| log(z.release)),
+            RowShape::Plain,
+            RowShape::Plain,
+            RowShape::Plain,
+            RowShape::slider(self.octave as f32, -3.0, 3.0),
+            RowShape::slider(self.sh.level.get(), 0.0, 1.0),
+            RowShape::slider(self.sh.tune.get(), -24.0, 24.0),
+            RowShape::slider(self.sh.velocity.get(), 0.0, 1.0),
+        ];
+        debug_assert_eq!(shapes.len(), ROWS);
+        shapes
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
@@ -2824,9 +2899,10 @@ mod tests {
         assert_eq!(labels(""), vec!["..", "Starter sounds", "Captures", "drums", "a.wav"]);
         assert_eq!(labels("builtin:").len(), 1 + STARTERS.len());
         assert_eq!(labels("samples/drums"), vec!["..", "b.wav"], "non-audio files are skipped");
-        assert_eq!(SamplerApp::parent_dir("samples/drums"), "");
-        assert_eq!(SamplerApp::parent_dir("builtin:"), "");
-        assert_eq!(SamplerApp::parent_dir("samples/drums/deep"), "samples/drums");
+        let a = app();
+        assert_eq!(a.parent_dir("samples/drums"), "");
+        assert_eq!(a.parent_dir("builtin:"), "");
+        assert_eq!(a.parent_dir("samples/drums/deep"), "samples/drums");
         std::fs::remove_dir_all(&dir).ok();
     }
 

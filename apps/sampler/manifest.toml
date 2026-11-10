@@ -7,6 +7,11 @@ notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Sampler Level",
-    "Sampler: Level",
     "Sampler: Tune",
+    "Sampler: V/Oct",
+    "Sampler: Trig",
+    "Sampler: Level",
 ]
+
+[port_kinds]
+"Sampler: Trig" = "trig"

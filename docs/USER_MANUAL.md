@@ -549,6 +549,12 @@ knob 2 edits, pressing a knob resets the row):
 - **Master**, **Master Tune** (semitones) and **Velocity** (how much key
   velocity scales the level).
 
+A first run starts with one zone, the Plucked string starter across the whole keyboard, so it sounds at once
+(delete it, or swap its Sound; once a zone map is saved it is never re-added). Modulation inputs: V/Oct (shifts the
+pitch every note starts at, by that many semitones), Trig (plays the last key, middle C if none, while high), Level
+(a 0..1 gain ahead of the Mixer fader) and Tune (+-12 semitones, continuous). A copy of the Sampler on the Patch map
+keeps its own zone map and captures in `saves/sampler-2/` and so on.
+
 **The screen is a touch screen** (mouse or finger; the knobs and pads work as well).
 It shows the zones laid over the 128 keys (the selected zone is bright, its root
 is the dark tick, held keys are lit; tap a bar to select that zone and hear the key),
@@ -882,7 +888,10 @@ none was measured against a recording, and none claims to match one.
   left and right like a Suitcase.
 - **Pedal**: Down holds the dampers off. **Octave** shifts the pads.
 
-Modulation inputs: Level, Bark, Bell, Decay, Trem Depth, Trem Rate, Bass, Treble.
+Modulation inputs: V/Oct (a note is struck that many semitones from its key, read when it starts), Trig (plays the
+last key, middle C if none, while high), Level (a 0..1 gain on the voice, ahead of the Mixer fader), Bark, Bell,
+Decay, Trem Depth, Trem Rate, Bass, Treble. Its audio tap for a processor is taken before the Mixer fader.
+It has no Stick, hands or wheel routing sheet yet (it is listed as excluded in `assign_menu::EXCLUDED`).
 
 ## 4. Effects
 

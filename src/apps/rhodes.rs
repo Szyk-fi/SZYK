@@ -38,7 +38,7 @@
 
 use super::mi_kit::{pad_note, Keys, NoteQueue};
 use crate::{
-    app::{App, Input, SlintExtra},
+    app::{App, Input, RowShape, SlintExtra},
     apps::kids_kit as kit,
     audio::AudioProcessor,
     audio_bus::AudioBus,
@@ -102,8 +102,8 @@ const CTLS: [Ctl; N] = [
 ];
 
 /// Controls that have a modulation input, in the order they are registered.
-const CV_CTLS: [usize; 8] = [C_LEVEL, C_BARK, C_BELL, C_DECAY, C_DEPTH, C_RATE, C_BASS, C_TREBLE];
-const CV_NAMES: [&str; 8] = ["Level", "Bark", "Bell", "Decay", "Trem Depth", "Trem Rate", "Bass", "Treble"];
+const CV_CTLS: [usize; 7] = [C_BARK, C_BELL, C_DECAY, C_DEPTH, C_RATE, C_BASS, C_TREBLE];
+const CV_NAMES: [&str; 7] = ["Bark", "Bell", "Decay", "Trem Depth", "Trem Rate", "Bass", "Treble"];
 
 fn cv_slot(control: usize) -> Option<usize> {
     CV_CTLS.iter().position(|&c| c == control)
@@ -119,7 +119,10 @@ fn norm_step(v: f32, steps: usize) -> usize {
 
 struct Shared {
     vals: [AtomicF32; N],
-    cv: [Arc<AtomicF32>; 8],
+    cv: [Arc<AtomicF32>; 7],
+    /// V/Oct (a tine is struck at the pitch the CV gives when the note starts), Trig (plays the last key,
+    /// middle C if none, while high) and Level (a 0..1 gain on the voice, ahead of the Mixer fader).
+    jacks: crate::modbus::ModuleJacks,
     mix_level: Arc<AtomicF32>,
     ext_mix_level: Arc<AtomicF32>,
     output: Arc<Mutex<Vec<f32>>>,
@@ -427,9 +430,14 @@ struct Processor {
     engine: Engine,
     tone: Tone,
     lfo: f32,
-    master_prev: f32,
+    /// The knob-and-Level-jack gain and the Mixer fader gain of the last block (each ramps to the next).
+    raw_prev: f32,
+    mix_prev: f32,
     env: f32,
     lim: f32,
+    jacks: crate::modbus::ModuleJacks,
+    trig: crate::modbus::TrigNote,
+    nmap: crate::modbus::NoteMap,
 }
 
 impl AudioProcessor for Processor {
@@ -441,22 +449,38 @@ impl AudioProcessor for Processor {
         self.engine.sr = rate;
         let patch = Patch::read(&self.p);
         self.engine.set_pedal(patch.pedal);
+        let fired = self.jacks.poll_trig();
+        // V/Oct is read where a note starts: the tine is struck at that pitch and the key that began it ends it.
+        let st = self.jacks.semitones();
         while let Some(e) = self.notes.pop() {
             if e.velocity > 0 {
-                self.engine.note_on(e.note, e.velocity, &patch);
+                self.trig.played(e.note);
+                let n = self.nmap.on(e.note, st);
+                self.engine.note_on(n, e.velocity, &patch);
             } else {
-                self.engine.note_off(e.note);
+                self.engine.note_off(self.nmap.off(e.note));
+            }
+        }
+        for ev in self.trig.step(&self.jacks, fired, st).into_iter().flatten() {
+            match ev {
+                crate::modbus::NoteEdge::On(n) => self.engine.note_on(n, 100, &patch),
+                crate::modbus::NoteEdge::Off(n) => self.engine.note_off(n),
             }
         }
         let kl = 1.0 - (-TAU * 250.0 / rate).exp();
         let kh = 1.0 - (-TAU * 3000.0 / rate).exp();
         let gb = 10f32.powf(patch.bass_db / 20.0);
         let gt = 10f32.powf(patch.treble_db / 20.0);
-        let master = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0) * patch.level * 1.1;
+        // The audio bus carries the voice at its own level with the Mixer fader at unity (`raw`), so a processor
+        // reading it never hears the fader; only the output has the fader.
+        let raw = patch.level * 1.1 * self.jacks.level();
+        let mix = (self.p.mix_level.get() + self.p.ext_mix_level.get()).clamp(0.0, 2.0);
         let frames = out.len() / channels;
-        let from = self.master_prev;
-        let step = (master - from) / frames.max(1) as f32;
-        self.master_prev = master;
+        let (raw_from, mix_from) = (self.raw_prev, self.mix_prev);
+        let raw_step = (raw - raw_from) / frames.max(1) as f32;
+        let mix_step = (mix - mix_from) / frames.max(1) as f32;
+        self.raw_prev = raw;
+        self.mix_prev = mix;
         let lfo_inc = patch.rate_hz / rate;
         let atk = 1.0 - (-1.0 / (0.002 * rate)).exp();
         let rel = 1.0 - (-1.0 / (0.25 * rate)).exp();
@@ -471,7 +495,8 @@ impl AudioProcessor for Processor {
             let x = self.tone.process(dry, kl, kh, gb, gt);
             // Peak limiter ahead of the soft knee: a big chord at full level
             // is turned down smoothly instead of being clipped.
-            let a = x.abs() * (from + step * n as f32);
+            let rg = raw_from + raw_step * n as f32;
+            let a = x.abs() * rg;
             self.env = a.max(self.env * rel_env);
             let want = if self.env > 0.7 { 0.7 / self.env } else { 1.0 };
             self.lim += (want - self.lim) * if want < self.lim { atk } else { rel };
@@ -481,12 +506,12 @@ impl AudioProcessor for Processor {
             let b = if patch.autopan { -a } else { a };
             let gl = 1.0 - patch.depth * 0.5 * (1.0 + a);
             let gr = 1.0 - patch.depth * 0.5 * (1.0 + b);
-            let gain = from + step * n as f32;
-            let fix = |s: f32| {
-                let s = soft_knee(s * gain);
+            let gain = rg * (mix_from + mix_step * n as f32);
+            let fix = |s: f32, g: f32| {
+                let s = soft_knee(s * g);
                 if s.is_finite() { s } else { 0.0 }
             };
-            let (l, r) = (fix(x * gl), fix(x * gr));
+            let (l, r) = (fix(x * gl, gain), fix(x * gr, gain));
             peak = peak.max(l.abs()).max(r.abs());
             if channels == 1 {
                 frame[0] = (l + r) * 0.5;
@@ -495,7 +520,7 @@ impl AudioProcessor for Processor {
                 frame[1] = r;
             }
             if let Some(b) = bus.as_mut() {
-                b.push((l + r) * 0.5);
+                b.push((fix(x * gl, rg) + fix(x * gr, rg)) * 0.5);
             }
         }
         self.p.peak.set(peak);
@@ -603,11 +628,13 @@ impl RhodesApp {
     pub fn new(sensitivity: Arc<AtomicF32>, nav: Arc<AtomicF32>, mods: Arc<ModBus>, bus: Arc<AudioBus>, mixer: Arc<MixerBus>) -> Self {
         let output = bus.register(APP_NAME);
         let (mix_level, ext_mix_level) = mixer.register(APP_NAME, &mods);
-        let cv: [Arc<AtomicF32>; 8] = std::array::from_fn(|i| mods.register(format!("{APP_NAME}: {}", CV_NAMES[i])));
+        let cv: [Arc<AtomicF32>; 7] = std::array::from_fn(|i| mods.register(format!("{APP_NAME}: {}", CV_NAMES[i])));
+        let jacks = crate::modbus::ModuleJacks::register(&mods, APP_NAME, crate::modbus::jack::VOCT | crate::modbus::jack::TRIG | crate::modbus::jack::LEVEL);
         Self {
             p: Arc::new(Shared {
                 vals: std::array::from_fn(|i| AtomicF32::new(CTLS[i].default)),
                 cv,
+                jacks,
                 mix_level,
                 ext_mix_level,
                 output,
@@ -1001,6 +1028,14 @@ impl App for RhodesApp {
         self.list.selected
     }
 
+    /// Every control is stored 0..1, so a continuous row's bar is its value; a stepped one is a pick from its steps.
+    fn slint_row_shapes(&self) -> Vec<RowShape> {
+        (0..N).map(|i| match CTLS[i].steps {
+            0 => RowShape::slider(self.val(i), 0.0, 1.0),
+            s => RowShape::choice(self.step_of(i), s),
+        }).collect()
+    }
+
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
         if self.taken {
             return None;
@@ -1012,9 +1047,13 @@ impl App for RhodesApp {
             engine: Engine::new(),
             tone: Tone { low: 0.0, high: 0.0, dc_x: 0.0, dc_y: 0.0 },
             lfo: 0.0,
-            master_prev: 0.0,
+            raw_prev: 0.0,
+            mix_prev: 0.0,
             env: 0.0,
             lim: 1.0,
+            jacks: self.p.jacks.clone(),
+            trig: crate::modbus::TrigNote::new(),
+            nmap: crate::modbus::NoteMap::new(),
         }))
     }
 }
