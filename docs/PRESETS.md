@@ -185,3 +185,12 @@ Each preset is a style plus a use (Straight, Pocket Deep, Hype Stack, Gate Machi
 - **Output: MIX / SOLO.** A Plaits control: menu Voice, row Output; also the settings list and knob page 5 (with Voices). It is a saved parameter called `Output` (0 is MIX, 1 is SOLO). MIX is the default and is the signal exactly as before; a test hashes the legato run of six presets against the build that predates the option.
   SOLO lets only the newest key's voice speak: older voices fade out over 8 ms, and the newest key's own release still rings. The Chords layer is not restricted, since several voices are its point.
   In Mono mode the chord voices are left out. With one key at a time, SOLO equals MIX sample for sample. The factory bank carries Output at 0, so loading a factory preset returns to MIX; a preset may set it to 1, and a user preset keeps whatever was on the panel.
+
+## Acid Lab (groovebox)
+| App | Presets | Made by | Tests |
+|---|---|---|---|
+| Acid Lab | 110 in 10 categories (`assets/presets/acidlab.json`) | `tools/gen_acidlab.py` | `apps::acidlab::preset_tests`: every session is played from the top for 8 s through the real processor, stopped, and its tail measured by the shared harness (level 0.25..0.9, ring-out, parameter and audio distance between sessions) |
+
+Acid Lab uses its own preset source (a session is the tempo, every knob, the bass and drum patterns and a song, not just knob
+values), so the bank is not a generic bank. Categories: Acid House, Techno, Electro, Breaks, Trance, Hip House, Minimal,
+Industrial, Downtempo, Italo Disco. Settings and patterns only; nothing was heard by ear.

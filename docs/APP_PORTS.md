@@ -467,6 +467,24 @@ No ports (a screen-only app).
 
 ## instrument
 
+### Acid Lab
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Acid Lab: Bass 1–2 Cutoff (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Acid Lab: Run | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Acid Lab | audio | wired | declared on the AudioBus |
+| out | notes Acid Lab Bass 1–2 (2) | notes | works | notes seen in the audit |
+| out | notes Acid Lab Drums | notes | works | notes seen in the audit |
+| out | Acid Lab: Step Clock | gate/trig | works | moved in the audit |
+| out | Acid Lab: Accent | CV | works | moved in the audit |
+| out | Acid Lab: Bass 1–2 Gate (2) | gate/trig | works/unverified | moved in the audit |
+| out | Acid Lab: Kick Trig | gate/trig | works | moved in the audit |
+| out | Acid Lab: Snare Trig | gate/trig | unverified | declared; did not move in the generic scenario |
+| out | Acid Lab: Hat Trig | gate/trig | unverified | declared; did not move in the generic scenario |
+| out | Acid Lab: Clap Trig | gate/trig | unverified | declared; did not move in the generic scenario |
+| out | Acid Lab: Bass 1–2 Pitch (2) | CV | works/unverified | moved in the audit |
+
 ### Analog Drums
 
 | dir | port | kind | status | note |
@@ -1597,4 +1615,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-99 apps. Port rows: 211 works, 670 wired, 180 unverified, 0 declared only, 0 missing, 9 n/a.
+101 apps. Port rows: 223 works, 673 wired, 183 unverified, 0 declared only, 0 missing, 9 n/a.

@@ -2731,3 +2731,12 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Docs: `docs/PEDALBOARD.md` (the "not included" section replaced; count 123).
 - Pictures: `progress-shots/nam2-*` from the ignored `render_nam_pictures` test (`PEDAL_SHOTS`, `PEDAL_PREFIX=nam2`). Not heard by ear; no third-party captures bundled. Not pushed, not merged.
 - Known: `stop_audit` fails on Yarns ("stopped by leaving although it plays by itself"); Yarns is not touched by this branch.
+
+## 2026-11-10 - Acid Lab app (Claude Sonnet 5.5, branch `acid-lab`, worktree wt-acid)
+- Ask (Max): an original groovebox (two acid bass synths, 12-voice drum machine with two kits, 8x8 patterns per part, song mode, mixer, delay / drive / kick-keyed compressor / limiter, sync, 100+ presets, 800x480 touch UI). A reference clone was read for the feature set only; no code, table, art or text was copied.
+- New: `src/apps/acidlab/{dsp,drums,pattern,params,engine,presets,ui,mod,tests,preset_tests}.rs`, `apps/acidlab/manifest.toml`, `assets/presets/acidlab.json` (110, `tools/gen_acidlab.py`), `assets/mi_icons/acidlab.svg` and `png/`, `assets/app_previews/acidlab.png`, `docs/ACID_LAB.md`. Shared files touched: `src/flavour/retro_crt.rs` (APPS list), `src/registry.rs` (the test-only `nested` list in `audit_every_source_and_instrument` gains "Acid Lab": three sources, each with its own Plays row), `docs/APP_PORTS.md`, `README.md`, `CLAUDE.md` (generated counts), `docs/USER_MANUAL.md`, `docs/PRESETS.md`.
+- Native `PresetSource` (a preset is a session with pattern text, `ACID1` format); the screen is a Canvas drawing like Emcee, so `slint_home_live.rs` is untouched.
+- Tests: `cargo test --release --bin portamax-sim apps::acidlab` (57: pitch, ladder at extremes, accent / slide, drums finite and decaying, sample-exact steps with swing, block-size independence, song transitions, delay sync, undo, persistence, NoteBus, Own vs Follow, touch / hardware, layout, no allocation, bank). Pictures: `progress-shots/acid-*-800x480.png` (`ACID_SHOTS`).
+- Fixed on the way: drum steps are packed 4 bits x 12 voices = 48 bits (a 44-bit mask silenced the cowbell).
+- Not done / caveats: nothing was heard by ear (all measurement); hardware untested; sessions sit near the limiter ceiling (crest about 12 dB). Unrelated failures seen in a full run: `apps::clouds::preset_tests` (Slow Swell peak) is not touched by this branch.
+

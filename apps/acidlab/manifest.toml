@@ -1,0 +1,38 @@
+id = "acidlab"
+name = "Acid Lab"
+icon = "mi_icons/acidlab.svg"
+category = "instrument"
+description = "A groovebox: two acid bass synths with a squealing ladder filter, a synthesised drum machine with two kits, pattern and song sequencing, a mixer, delay, drive, a kick-keyed compressor and a limiter."
+audio_outputs = ["Acid Lab"]
+note_outputs = ["Acid Lab Bass 1", "Acid Lab Bass 2", "Acid Lab Drums"]
+
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Acid Lab: Bass 1 Cutoff",
+    "Acid Lab: Bass 2 Cutoff",
+    "Acid Lab: Run",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Acid Lab: Step Clock",
+    "Acid Lab: Accent",
+    "Acid Lab: Bass 1 Gate",
+    "Acid Lab: Bass 2 Gate",
+    "Acid Lab: Kick Trig",
+    "Acid Lab: Snare Trig",
+    "Acid Lab: Hat Trig",
+    "Acid Lab: Clap Trig",
+    "Acid Lab: Bass 1 Pitch",
+    "Acid Lab: Bass 2 Pitch",
+]
+
+[port_kinds]
+"Acid Lab: Run" = "gate"
+"Acid Lab: Step Clock" = "gate"
+"Acid Lab: Accent" = "gate"
+"Acid Lab: Bass 1 Gate" = "gate"
+"Acid Lab: Bass 2 Gate" = "gate"
+"Acid Lab: Kick Trig" = "gate"
+"Acid Lab: Snare Trig" = "gate"
+"Acid Lab: Hat Trig" = "gate"
+"Acid Lab: Clap Trig" = "gate"
