@@ -3,7 +3,7 @@ name = "O&C"
 category = "cv"
 description = "The Ornaments & Crimes eurorack CV firmware: quantizers, sequencers, envelopes, LFOs, chord sequencers and more, running as the module's own code."
 audio_outputs = []
-note_outputs = ["O&C"]
+note_outputs = ["O&C", "O&C 2", "O&C 3", "O&C 4"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: O&C Level",
@@ -15,6 +15,33 @@ mod_inputs = [
     "O&C: TR 2",
     "O&C: TR 3",
     "O&C: TR 4",
+    "Mixer: O&C 2 Level",
+    "O&C 2: CV 1",
+    "O&C 2: CV 2",
+    "O&C 2: CV 3",
+    "O&C 2: CV 4",
+    "O&C 2: TR 1",
+    "O&C 2: TR 2",
+    "O&C 2: TR 3",
+    "O&C 2: TR 4",
+    "Mixer: O&C 3 Level",
+    "O&C 3: CV 1",
+    "O&C 3: CV 2",
+    "O&C 3: CV 3",
+    "O&C 3: CV 4",
+    "O&C 3: TR 1",
+    "O&C 3: TR 2",
+    "O&C 3: TR 3",
+    "O&C 3: TR 4",
+    "Mixer: O&C 4 Level",
+    "O&C 4: CV 1",
+    "O&C 4: CV 2",
+    "O&C 4: CV 3",
+    "O&C 4: CV 4",
+    "O&C 4: TR 1",
+    "O&C 4: TR 2",
+    "O&C 4: TR 3",
+    "O&C 4: TR 4",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [

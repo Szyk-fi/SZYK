@@ -43,7 +43,8 @@
 
 use super::mi_kit::{pad_note, Keys, NoteQueue};
 use crate::{
-    app::{App, Input},
+    app::{App, Input, SlintExtra},
+    apps::kids_kit as kit,
     audio::AudioProcessor,
     audio_bus::{cycle_source, AudioBus, NO_SOURCE},
     display::{FrameBuffer, HEIGHT, WIDTH},
@@ -65,7 +66,7 @@ use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
 use std::sync::{
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
     mpsc, Arc, Mutex,
 };
 
@@ -305,6 +306,182 @@ fn write_capture(path: &Path, data: &[f32], rate: f32) -> Result<(), String> {
     w.finalize().map_err(|e| e.to_string())
 }
 
+// ------------------------------------------------------------------ starter sounds
+
+/// Sounds the app makes itself, so it can be played before any file is added.
+/// Each is synthesised here (nothing is a recording): three single-cycle
+/// oscillator waves, a Karplus-Strong string, a struck-bar bell, and three
+/// small drums. Keys in the library are `builtin:<id>`.
+pub const STARTERS: [(&str, &str); 9] = [
+    ("sine", "Sine (one cycle)"),
+    ("saw", "Saw (one cycle)"),
+    ("square", "Square (one cycle)"),
+    ("pluck", "Plucked string"),
+    ("bell", "Struck bell"),
+    ("kick", "Kick"),
+    ("snare", "Snare"),
+    ("hat", "Hi-hat"),
+    ("noise", "Noise"),
+];
+
+const C4_HZ: f64 = 261.625_565_3;
+const STARTER_RATE: f32 = 48_000.0;
+const CYCLE: usize = 256;
+
+fn xorshift(state: &mut u32) -> f32 {
+    *state ^= *state << 13;
+    *state ^= *state >> 17;
+    *state ^= *state << 5;
+    (*state as f32 / u32::MAX as f32) * 2.0 - 1.0
+}
+
+fn normalise(v: &mut [f32], peak: f32) {
+    let m = v.iter().fold(0.0f32, |m, x| m.max(x.abs())).max(1e-9);
+    for x in v.iter_mut() {
+        *x *= peak / m;
+    }
+}
+
+/// Builds starter sound `id`, or `None` for an unknown id.
+pub fn starter_sound(id: &str) -> Option<Sound> {
+    let sr = STARTER_RATE as f64;
+    let secs = |s: f64| (s * sr) as usize;
+    let mut rng = 0x1234_5678u32;
+    let mut v: Vec<f32>;
+    match id {
+        // One cycle is 256 samples whose *declared* rate is 256 x C4, so the
+        // resampler plays it at exactly C4 with no tuning error: a wavetable
+        // read the way a sampler reads any sound. Harmonics stop at 127, so
+        // the cycle itself is band-limited at its root.
+        "sine" | "saw" | "square" => {
+            v = (0..CYCLE)
+                .map(|n| {
+                    let t = n as f64 / CYCLE as f64;
+                    match id {
+                        "sine" => (2.0 * PI * t).sin() as f32,
+                        "saw" => (1..128).map(|h| (2.0 * PI * h as f64 * t).sin() / h as f64).sum::<f64>() as f32,
+                        _ => (1..128).step_by(2).map(|h| (2.0 * PI * h as f64 * t).sin() / h as f64).sum::<f64>() as f32,
+                    }
+                })
+                .collect();
+            normalise(&mut v, 0.8);
+            return Some(Sound::mono(v, (CYCLE as f64 * C4_HZ) as f32));
+        }
+        "pluck" => {
+            // Karplus-Strong: a noise burst circulating in a delay line through a
+            // two-point average. The average adds half a sample of delay, and an
+            // allpass takes up the fractional remainder so the pitch is exact.
+            let d = sr / C4_HZ - 0.5;
+            let n = d.floor() as usize;
+            let frac = d - n as f64;
+            let a = ((1.0 - frac) / (1.0 + frac)) as f32;
+            let mut line: Vec<f32> = (0..n).map(|_| xorshift(&mut rng)).collect();
+            let mut prev_lp = 0.0f32;
+            // Soften the burst: a plucked string is not white.
+            for x in line.iter_mut() {
+                prev_lp += (*x - prev_lp) * 0.6;
+                *x = prev_lp;
+            }
+            let (mut idx, mut last, mut ap_x, mut ap_y) = (0usize, 0.0f32, 0.0f32, 0.0f32);
+            v = Vec::with_capacity(secs(3.0));
+            for _ in 0..secs(3.0) {
+                let cur = line[idx];
+                let lp = 0.996 * 0.5 * (cur + last);
+                last = cur;
+                let y = a * (lp - ap_y) + ap_x;
+                ap_x = lp;
+                ap_y = y;
+                line[idx] = y;
+                idx = (idx + 1) % n;
+                v.push(cur);
+            }
+            normalise(&mut v, 0.8);
+        }
+        "bell" => {
+            // Free-bar overtones (1, 2.76, 5.40, 8.93 x the fundamental), the higher ones dying sooner.
+            let parts = [(1.0, 1.0, 4.0), (2.756, 0.6, 2.6), (5.404, 0.35, 1.5), (8.933, 0.2, 0.8)];
+            v = (0..secs(3.5))
+                .map(|n| {
+                    let t = n as f64 / sr;
+                    parts.iter().map(|&(r, a, t60)| a * (-6.9078 * t / t60).exp() * (2.0 * PI * C4_HZ * r * t).sin()).sum::<f64>() as f32
+                })
+                .collect();
+            normalise(&mut v, 0.8);
+        }
+        "kick" => {
+            let mut ph = 0.0f64;
+            v = (0..secs(0.5))
+                .map(|n| {
+                    let t = n as f64 / sr;
+                    let f = 45.0 + 110.0 * (-t / 0.04).exp();
+                    ph += 2.0 * PI * f / sr;
+                    (ph.sin() * (-t / 0.14).exp()) as f32
+                })
+                .collect();
+            normalise(&mut v, 0.9);
+        }
+        "snare" => {
+            let mut lp = 0.0f32;
+            v = (0..secs(0.4))
+                .map(|n| {
+                    let t = n as f64 / sr;
+                    let noise = xorshift(&mut rng);
+                    lp += (noise - lp) * 0.35;
+                    let hp = noise - lp;
+                    ((2.0 * PI * 190.0 * t).sin() * (-t / 0.05).exp() * 0.6 + hp as f64 * (-t / 0.08).exp()) as f32
+                })
+                .collect();
+            normalise(&mut v, 0.85);
+        }
+        "hat" => {
+            let mut lp = 0.0f32;
+            v = (0..secs(0.2))
+                .map(|n| {
+                    let t = n as f64 / sr;
+                    let noise = xorshift(&mut rng);
+                    lp += (noise - lp) * 0.7;
+                    ((noise - lp) as f64 * (-t / 0.035).exp()) as f32
+                })
+                .collect();
+            normalise(&mut v, 0.7);
+        }
+        "noise" => {
+            v = (0..secs(1.0)).map(|_| xorshift(&mut rng)).collect();
+            normalise(&mut v, 0.7);
+        }
+        _ => return None,
+    }
+    Some(Sound::mono(v, STARTER_RATE))
+}
+
+/// The zone a starter sound starts out as. Drums land on one key each, in
+/// General MIDI places (36, 38, 42), so three of them make a kit; the
+/// others cover the keyboard from C4.
+fn starter_zone(id: &str) -> Zone {
+    let key = format!("builtin:{id}");
+    let mut z = Zone::new(&key);
+    match id {
+        "sine" | "saw" | "square" | "noise" => {
+            z.mode = Mode::Loop;
+            z.release = 0.25;
+        }
+        "pluck" => z.release = 0.5,
+        "bell" => z.release = 1.0,
+        _ => {
+            let k = match id {
+                "kick" => 36,
+                "snare" => 38,
+                _ => 42,
+            };
+            z.mode = Mode::OneShot;
+            z.lo = k;
+            z.hi = k;
+            z.root = k;
+        }
+    }
+    z
+}
+
 // ------------------------------------------------------------------ resampler
 
 /// Windowed-sinc table. `at(x)` is `sinc(x) * blackman_harris(x / KZ)` for
@@ -402,7 +579,12 @@ struct BankZone {
 #[derive(Default)]
 struct Bank {
     zones: Vec<BankZone>,
+    /// A zone that is never reached by a key: the library's audition.
+    preview: Option<usize>,
 }
+
+/// The note number voices carry when they were started by the library's preview.
+const PREVIEW_TAG: u8 = 255;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Stage {
@@ -480,6 +662,10 @@ struct Shared {
     rec_len: AtomicUsize,
     /// A finished capture: samples and the rate they were taken at.
     rec_done: Mutex<Option<(Vec<f32>, f32)>>,
+    /// Bumped whenever the preview should restart or stop; `preview_on` says which.
+    preview_gen: AtomicU32,
+    preview_on: AtomicBool,
+    preview_playing: AtomicBool,
 }
 
 struct Recording {
@@ -497,11 +683,12 @@ struct Processor {
     gain: f32,
     rec: Option<Recording>,
     rate: f32,
+    seen_preview: u32,
 }
 
 impl Processor {
     fn new(sh: Arc<Shared>, notes: Arc<NoteQueue>) -> Processor {
-        Processor { sh, notes, bank: Arc::new(Bank::default()), voices: (0..VOICES).map(|_| Voice::idle()).collect(), kernel: Kernel::new(), clock: 0, gain: 0.0, rec: None, rate: 48_000.0 }
+        Processor { sh, notes, bank: Arc::new(Bank::default()), voices: (0..VOICES).map(|_| Voice::idle()).collect(), kernel: Kernel::new(), clock: 0, gain: 0.0, rec: None, rate: 48_000.0, seen_preview: 0 }
     }
 
     fn alloc(&mut self) -> usize {
@@ -537,32 +724,51 @@ impl Processor {
 
     fn note_on(&mut self, note: u8, vel: u8) {
         let bank = Arc::clone(&self.bank);
-        let vs = self.sh.velocity.get().clamp(0.0, 1.0);
-        let vgain = (1.0 - vs) + vs * (vel as f32 / 127.0);
-        let rate = self.rate;
         for (zi, z) in bank.zones.iter().enumerate() {
             if note < z.lo || note > z.hi || vel < z.vel_lo || vel > z.vel_hi {
                 continue;
             }
-            let slot = self.alloc();
-            self.clock += 1;
-            let age = self.clock;
-            let v = &mut self.voices[slot];
-            v.bank = Some(Arc::clone(&bank));
-            v.zone = zi;
-            v.note = note;
-            v.age = age;
-            v.stage = Stage::Attack;
-            v.held = true;
-            v.stolen = false;
-            v.looping = z.mode == Mode::Loop && z.lp.is_some();
-            v.pos = 0.0;
-            v.inc_base = z.base * 2f64.powf((note as f64 - z.root as f64) / 12.0);
-            v.env = 0.0;
-            v.atk_step = 1.0 / (z.attack.max(0.001) * rate);
-            v.rel_mul = 0.0;
-            v.gl = z.gl * vgain;
-            v.gr = z.gr * vgain;
+            self.start_voice(&bank, zi, note, note, vel);
+        }
+    }
+
+    /// Starts zone `zi` of `bank`: `tag` is the note that releases it, `pitch` the
+    /// note whose distance from the root sets the transposition.
+    fn start_voice(&mut self, bank: &Arc<Bank>, zi: usize, tag: u8, pitch: u8, vel: u8) {
+        let z = &bank.zones[zi];
+        let vs = self.sh.velocity.get().clamp(0.0, 1.0);
+        let vgain = (1.0 - vs) + vs * (vel as f32 / 127.0);
+        let rate = self.rate;
+        let slot = self.alloc();
+        self.clock += 1;
+        let age = self.clock;
+        let v = &mut self.voices[slot];
+        v.bank = Some(Arc::clone(bank));
+        v.zone = zi;
+        v.note = tag;
+        v.age = age;
+        v.stage = Stage::Attack;
+        v.held = true;
+        v.stolen = false;
+        v.looping = z.mode == Mode::Loop && z.lp.is_some();
+        v.pos = 0.0;
+        v.inc_base = z.base * 2f64.powf((pitch as f64 - z.root as f64) / 12.0);
+        v.env = 0.0;
+        v.atk_step = 1.0 / (z.attack.max(0.001) * rate);
+        v.rel_mul = 0.0;
+        v.gl = z.gl * vgain;
+        v.gr = z.gr * vgain;
+    }
+
+    /// Fades out whatever the preview is playing.
+    fn stop_preview(&mut self) {
+        let rate = self.rate;
+        for v in self.voices.iter_mut() {
+            if v.note == PREVIEW_TAG && v.stage != Stage::Idle {
+                let secs = v.bank.as_ref().map_or(0.05, |b| b.zones[v.zone].release.min(0.3));
+                v.held = false;
+                v.release(secs, rate);
+            }
         }
     }
 
@@ -646,6 +852,18 @@ impl AudioProcessor for Processor {
                 self.note_on(e.note, e.velocity);
             } else {
                 self.note_off(e.note);
+            }
+        }
+        let gen = self.sh.preview_gen.load(Ordering::Acquire);
+        if gen != self.seen_preview {
+            self.seen_preview = gen;
+            self.stop_preview();
+            if self.sh.preview_on.load(Ordering::Relaxed) {
+                if let Some(zi) = self.bank.preview {
+                    let bank = Arc::clone(&self.bank);
+                    let root = bank.zones[zi].root;
+                    self.start_voice(&bank, zi, PREVIEW_TAG, root, 100);
+                }
             }
         }
         let frames = out.len() / channels;
@@ -736,7 +954,8 @@ impl AudioProcessor for Processor {
             done += n;
         }
         self.sh.peak.set(peak);
-        self.sh.voices.store(self.voices.iter().filter(|v| v.stage != Stage::Idle).count(), Ordering::Relaxed);
+        self.sh.voices.store(self.voices.iter().filter(|v| v.stage != Stage::Idle && v.note != PREVIEW_TAG).count(), Ordering::Relaxed);
+        self.sh.preview_playing.store(self.voices.iter().any(|v| v.stage != Stage::Idle && v.note == PREVIEW_TAG), Ordering::Relaxed);
     }
 }
 
@@ -815,6 +1034,34 @@ const R_MASTER_TUNE: usize = 21;
 const R_VELOCITY: usize = 22;
 const ROWS: usize = 23;
 
+/// A zone as the audio thread uses it, with its sound resolved.
+fn bank_zone(z: &Zone, sound: &Arc<Sound>) -> BankZone {
+    let len = sound.frames() as i64;
+    let (mut ls, mut le) = ((z.loop_start as f64 * len as f64) as i64, (z.loop_end as f64 * len as f64) as i64);
+    // A degenerate loop would repeat a few samples as a buzz: fall back to the whole sound.
+    if le - ls < 16 {
+        ls = 0;
+        le = len;
+    }
+    let theta = (z.pan as f64 + 1.0) * PI / 4.0;
+    let g = z.level * std::f32::consts::SQRT_2;
+    BankZone {
+        lo: z.lo,
+        hi: z.hi,
+        root: z.root,
+        vel_lo: z.vel_lo,
+        vel_hi: z.vel_hi,
+        mode: z.mode,
+        sound: Arc::clone(sound),
+        lp: (z.mode == Mode::Loop && le - ls >= 16).then_some((ls, le)),
+        base: sound.rate as f64 * 2f64.powf(z.tune as f64 / 1200.0),
+        gl: g * theta.cos() as f32,
+        gr: g * theta.sin() as f32,
+        attack: z.attack,
+        release: z.release,
+    }
+}
+
 pub struct SamplerApp {
     sh: Arc<Shared>,
     keys: Keys,
@@ -844,6 +1091,48 @@ pub struct SamplerApp {
     recording: bool,
     status: String,
     taken: bool,
+    view: View,
+    lib_dir: String,
+    lib_list: ParamList,
+    preview_key: Option<String>,
+    preview_pending: bool,
+    pressed: bool,
+    drag: Drag,
+    mouse_note: Option<u8>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum View {
+    Main,
+    Library,
+}
+
+/// What a mouse or finger that is down is doing.
+#[derive(Clone, Copy, PartialEq)]
+enum Drag {
+    None,
+    /// A parameter cell: its row and the pointer position accumulated since the last step.
+    Cell(usize, f32, f32),
+    /// A loop marker on the waveform (false = start, true = end).
+    Loop(bool),
+    Key,
+}
+
+/// One line of the library.
+#[derive(Clone, PartialEq, Debug)]
+enum Item {
+    Up,
+    Dir { path: String, label: String },
+    File { key: String, label: String },
+}
+
+impl Item {
+    fn label(&self) -> &str {
+        match self {
+            Item::Up => "..",
+            Item::Dir { label, .. } | Item::File { label, .. } => label,
+        }
+    }
 }
 
 impl SamplerApp {
@@ -875,6 +1164,9 @@ impl SamplerApp {
             rec_active: AtomicBool::new(false),
             rec_len: AtomicUsize::new(0),
             rec_done: Mutex::new(None),
+            preview_gen: AtomicU32::new(0),
+            preview_on: AtomicBool::new(false),
+            preview_playing: AtomicBool::new(false),
         });
         let (load_tx, load_rx) = mpsc::channel();
         let capture_dir = root.join("saves/sampler/captures");
@@ -904,6 +1196,14 @@ impl SamplerApp {
             recording: false,
             status: String::new(),
             taken: false,
+            view: View::Main,
+            lib_dir: String::new(),
+            lib_list: ParamList::new(),
+            preview_key: None,
+            preview_pending: false,
+            pressed: false,
+            drag: Drag::None,
+            mouse_note: None,
         };
         if let Some(p) = app.save_path.clone() {
             if p.exists() {
@@ -988,6 +1288,18 @@ impl SamplerApp {
         if key.is_empty() || self.lib.contains_key(key) {
             return;
         }
+        if let Some(id) = key.strip_prefix("builtin:") {
+            match starter_sound(id) {
+                Some(sound) => {
+                    let peaks = sound.peaks();
+                    self.lib.insert(key.to_string(), Slot::Ready { sound: Arc::new(sound), peaks });
+                }
+                None => {
+                    self.lib.insert(key.to_string(), Slot::Failed("unknown starter sound".into()));
+                }
+            }
+            return;
+        }
         self.lib.insert(key.to_string(), Slot::Loading);
         let (tx, path, key) = (self.load_tx.clone(), self.path_of(key), key.to_string());
         std::thread::spawn(move || {
@@ -1020,40 +1332,43 @@ impl SamplerApp {
         }
         if changed {
             self.publish();
+            if self.preview_pending {
+                if let Some(Slot::Ready { .. }) = self.preview_key.as_ref().and_then(|k| self.lib.get(k)) {
+                    self.preview_pending = false;
+                    self.sh.preview_on.store(true, Ordering::Relaxed);
+                    self.sh.preview_gen.fetch_add(1, Ordering::Release);
+                }
+            }
         }
     }
 
     /// Builds the audio-side bank from the current zones and hands it over.
     fn publish(&mut self) {
-        let mut zones = Vec::new();
-        for z in &self.zones {
-            let Some(Slot::Ready { sound, .. }) = self.lib.get(&z.sound) else { continue };
-            let len = sound.frames() as i64;
-            let (mut ls, mut le) = ((z.loop_start as f64 * len as f64) as i64, (z.loop_end as f64 * len as f64) as i64);
-            // A degenerate loop would repeat a few samples as a buzz: fall back to the whole sound.
-            if le - ls < 16 {
-                ls = 0;
-                le = len;
+        let mut zones: Vec<BankZone> = self
+            .zones
+            .iter()
+            .filter_map(|z| match self.lib.get(&z.sound) {
+                Some(Slot::Ready { sound, .. }) => Some(bank_zone(z, sound)),
+                _ => None,
+            })
+            .collect();
+        let mut preview = None;
+        if let Some(key) = &self.preview_key {
+            if let Some(Slot::Ready { sound, .. }) = self.lib.get(key) {
+                let mut z = self.zone_for_key(key);
+                if z.mode == Mode::Gate {
+                    z.mode = Mode::OneShot;
+                }
+                z.release = z.release.min(0.3);
+                let mut bz = bank_zone(&z, sound);
+                // No key ever matches this zone.
+                bz.lo = 255;
+                bz.hi = 0;
+                preview = Some(zones.len());
+                zones.push(bz);
             }
-            let theta = (z.pan as f64 + 1.0) * PI / 4.0;
-            let g = z.level * std::f32::consts::SQRT_2;
-            zones.push(BankZone {
-                lo: z.lo,
-                hi: z.hi,
-                root: z.root,
-                vel_lo: z.vel_lo,
-                vel_hi: z.vel_hi,
-                mode: z.mode,
-                sound: Arc::clone(sound),
-                lp: (z.mode == Mode::Loop && le - ls >= 16).then_some((ls, le)),
-                base: sound.rate as f64 * 2f64.powf(z.tune as f64 / 1200.0),
-                gl: g * theta.cos() as f32,
-                gr: g * theta.sin() as f32,
-                attack: z.attack,
-                release: z.release,
-            });
         }
-        let bank = Arc::new(Bank { zones });
+        let bank = Arc::new(Bank { zones, preview });
         self.published.push(Arc::clone(&bank));
         if let Ok(mut p) = self.sh.pending.lock() {
             *p = Some(bank);
@@ -1080,10 +1395,15 @@ impl SamplerApp {
 
     fn assign_sound(&mut self, key: &str) {
         self.ensure_loaded(key);
+        let fresh = self.zone_for_key(key);
         if let Some(z) = self.zones.get_mut(self.sel) {
             z.sound = key.to_string();
+            if key.starts_with("builtin:") {
+                z.mode = fresh.mode;
+                z.release = fresh.release;
+            }
         } else {
-            self.zones.push(Zone::new(key));
+            self.zones.push(fresh);
             self.sel = self.zones.len() - 1;
         }
         self.touch();
@@ -1234,7 +1554,7 @@ impl SamplerApp {
     fn press(&mut self, row: usize) {
         match row {
             R_ZONE => self.add_zone(),
-            R_SOUND => self.rescan(),
+            R_SOUND => self.open_library(),
             R_DELETE => self.delete_zone(),
             R_RECORD => self.toggle_record(),
             R_LEARN => self.learn = Learn::Off,
@@ -1277,6 +1597,144 @@ impl SamplerApp {
                     self.touch();
                 }
             }
+        }
+    }
+
+    // ---- library and preview
+
+    fn zone_for_key(&self, key: &str) -> Zone {
+        match key.strip_prefix("builtin:") {
+            Some(id) => starter_zone(id),
+            None => Zone::new(key),
+        }
+    }
+
+    fn read_dir(&self, rel: &str) -> Vec<Item> {
+        let Ok(rd) = std::fs::read_dir(self.root.join(rel)) else { return Vec::new() };
+        let (mut dirs, mut files) = (Vec::new(), Vec::new());
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') {
+                continue;
+            }
+            let p = e.path();
+            if p.is_dir() {
+                dirs.push(Item::Dir { path: format!("{rel}/{name}"), label: name });
+            } else if crate::apps::collection::decode::supported(&p) {
+                files.push(Item::File { key: format!("{rel}/{name}"), label: name });
+            }
+        }
+        let by_label = |a: &Item, b: &Item| a.label().to_lowercase().cmp(&b.label().to_lowercase());
+        dirs.sort_by(by_label);
+        files.sort_by(by_label);
+        dirs.extend(files);
+        dirs
+    }
+
+    /// What the library shows for `dir` (empty = the top): always starts with a way back.
+    fn listing(&self, dir: &str) -> Vec<Item> {
+        let mut out = vec![Item::Up];
+        match dir {
+            "" => {
+                out.push(Item::Dir { path: "builtin:".into(), label: "Starter sounds".into() });
+                out.push(Item::Dir { path: "saves/sampler/captures".into(), label: "Captures".into() });
+                out.extend(self.read_dir("samples"));
+            }
+            "builtin:" => out.extend(STARTERS.iter().map(|(id, name)| Item::File { key: format!("builtin:{id}"), label: name.to_string() })),
+            d => out.extend(self.read_dir(d)),
+        }
+        out
+    }
+
+    fn parent_dir(dir: &str) -> String {
+        match dir.rsplit_once('/') {
+            Some((p, _)) if p != "samples" && p != "saves/sampler" && p != "saves" => p.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    fn open_library(&mut self) {
+        self.rescan();
+        self.view = View::Library;
+        self.lib_list.selected = 0;
+        self.pressed = false;
+    }
+
+    fn close_library(&mut self) {
+        self.stop_preview();
+        self.view = View::Main;
+    }
+
+    fn selected_item(&self) -> Option<Item> {
+        self.listing(&self.lib_dir).get(self.lib_list.selected).cloned()
+    }
+
+    /// Does what tapping or pressing item `i` means: open, go up, or audition.
+    fn lib_activate(&mut self, i: usize) {
+        let Some(item) = self.listing(&self.lib_dir).get(i).cloned() else { return };
+        self.lib_list.selected = i;
+        match item {
+            Item::Up => {
+                if self.lib_dir.is_empty() {
+                    self.close_library();
+                } else {
+                    self.lib_dir = Self::parent_dir(&self.lib_dir);
+                    self.lib_list.selected = 0;
+                }
+            }
+            Item::Dir { path, .. } => {
+                self.lib_dir = path;
+                self.lib_list.selected = 0;
+            }
+            Item::File { key, .. } => self.toggle_preview(&key),
+        }
+    }
+
+    /// Puts the selected library sound into the selected zone (`replace`), or into a new one.
+    fn lib_use(&mut self, replace: bool) {
+        let Some(Item::File { key, .. }) = self.selected_item() else {
+            self.status = "Pick a sound first".into();
+            return;
+        };
+        self.stop_preview();
+        if replace && !self.zones.is_empty() {
+            self.assign_sound(&key);
+            self.status = "Sound set on the selected zone".into();
+        } else {
+            self.add_zone_with(&key);
+            self.status = "Added a new zone".into();
+        }
+        self.view = View::Main;
+    }
+
+    fn add_zone_with(&mut self, key: &str) {
+        let z = self.zone_for_key(key);
+        self.ensure_loaded(key);
+        self.zones.push(z);
+        self.sel = self.zones.len() - 1;
+        self.touch();
+    }
+
+    fn stop_preview(&mut self) {
+        self.sh.preview_on.store(false, Ordering::Relaxed);
+        self.sh.preview_gen.fetch_add(1, Ordering::Release);
+        self.preview_pending = false;
+    }
+
+    fn toggle_preview(&mut self, key: &str) {
+        if self.preview_key.as_deref() == Some(key) && (self.sh.preview_playing.load(Ordering::Relaxed) || self.preview_pending) {
+            self.stop_preview();
+            return;
+        }
+        self.preview_key = Some(key.to_string());
+        self.ensure_loaded(key);
+        if matches!(self.lib.get(key), Some(Slot::Ready { .. })) {
+            self.publish();
+            self.sh.preview_on.store(true, Ordering::Relaxed);
+            self.sh.preview_gen.fetch_add(1, Ordering::Release);
+        } else {
+            // Still decoding: start when it arrives.
+            self.preview_pending = true;
         }
     }
 
@@ -1335,6 +1793,9 @@ impl SamplerApp {
         if key.is_empty() {
             return "(none)".into();
         }
+        if let Some(id) = key.strip_prefix("builtin:") {
+            return STARTERS.iter().find(|(i, _)| *i == id).map_or(key.to_string(), |(_, n)| n.to_string());
+        }
         let name = Path::new(key).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| key.into());
         match self.lib.get(key) {
             Some(Slot::Loading) => format!("{name} (loading)"),
@@ -1349,7 +1810,7 @@ impl SamplerApp {
         let secs = |s: f32| if s < 1.0 { format!("{:.0} ms", s * 1000.0) } else { format!("{s:.2} s") };
         let rec = if self.recording { format!("REC {:.1} s - press to stop", self.sh.rec_len.load(Ordering::Relaxed) as f32 / 48_000.0) } else { "Press to record".into() };
         let v: Vec<(&str, String)> = vec![
-            ("Zone", if self.zones.is_empty() { "none - press to add".into() } else { format!("{}/{}  (press: add)", self.sel + 1, self.zones.len()) }),
+            ("Zone", if self.zones.is_empty() { "none - press to add".into() } else { format!("{} of {}", self.sel + 1, self.zones.len()) }),
             ("Sound", zv(&|z| self.sound_label(&z.sound))),
             ("Key Lo", zv(&|z| note_name(z.lo as i32))),
             ("Key Hi", zv(&|z| note_name(z.hi as i32))),
@@ -1374,6 +1835,352 @@ impl SamplerApp {
             ("Velocity", format!("{:.0}%", self.sh.velocity.get() * 100.0)),
         ];
         v.into_iter().map(|(n, s)| (n.to_string(), s, false)).collect()
+    }
+}
+
+// ---- screen layout, in the picture's own 640x360 pixels
+
+#[derive(Clone, Copy)]
+struct R {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+}
+
+impl R {
+    const fn new(x: i32, y: i32, w: i32, h: i32) -> R {
+        R { x, y, w, h }
+    }
+    fn contains(&self, x: i32, y: i32) -> bool {
+        x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
+    }
+}
+
+const KEYMAP: R = R::new(12, 32, 616, 46);
+const WAVE: R = R::new(12, 84, 616, 50);
+const LIB_BTN: R = R::new(540, 4, 88, 22);
+const TAB_NEW: R = R::new(500, 140, 60, 18);
+const TAB_DEL: R = R::new(568, 140, 60, 18);
+const LIB_BACK: R = R::new(12, 4, 84, 22);
+const LIB_UP: R = R::new(584, 36, 44, 56);
+const LIB_DOWN: R = R::new(584, 96, 44, 56);
+const LIB_PREVIEW: R = R::new(12, 282, 150, 30);
+const LIB_USE: R = R::new(172, 282, 220, 30);
+const LIB_NEW: R = R::new(402, 282, 150, 30);
+const LIB_ROWS: usize = 9;
+
+const fn tab(i: usize) -> R {
+    R::new(12 + i as i32 * 32, 140, 30, 18)
+}
+
+const fn cell(i: usize) -> R {
+    R::new(12 + (i % 6) as i32 * 103, 166 + (i / 6) as i32 * 36, 101, 34)
+}
+
+fn fill(f: &mut FrameBuffer, r: R, c: Rgb565) {
+    Rectangle::new(Point::new(r.x, r.y), Size::new(r.w as u32, r.h as u32)).into_styled(PrimitiveStyle::with_fill(c)).draw(f).ok();
+}
+
+fn frame(f: &mut FrameBuffer, r: R, c: Rgb565) {
+    Rectangle::new(Point::new(r.x - 1, r.y - 1), Size::new(r.w as u32 + 2, r.h as u32 + 2)).into_styled(PrimitiveStyle::with_stroke(c, 1)).draw(f).ok();
+}
+
+fn label(f: &mut FrameBuffer, s: &str, x: i32, y: i32, c: Rgb565) {
+    Text::new(s, Point::new(x, y), MonoTextStyle::new(&SPLEEN_6X12, c)).draw(f).ok();
+}
+
+fn button(f: &mut FrameBuffer, r: R, on: bool, text: &str) {
+    fill(f, r, if on { AMBER } else { PLATE });
+    let w = text.chars().count() as i32 * 6;
+    label(f, text, r.x + (r.w - w) / 2, r.y + r.h / 2 + 4, if on { BG } else { INK });
+}
+
+fn clip(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        s.to_string()
+    } else {
+        s.chars().take(n.saturating_sub(1)).collect::<String>() + "~"
+    }
+}
+
+fn key_x(n: i32) -> i32 {
+    KEYMAP.x + n * KEYMAP.w / 128
+}
+
+impl SamplerApp {
+    /// Lane (0..4) each zone's bar sits on: the first lane where it doesn't overlap another.
+    fn lanes(&self) -> Vec<usize> {
+        let mut lanes: [Vec<(u8, u8)>; 4] = Default::default();
+        self.zones
+            .iter()
+            .map(|z| {
+                let lane = (0..4).find(|&l| lanes[l].iter().all(|&(a, b)| z.hi < a || z.lo > b)).unwrap_or(3);
+                lanes[lane].push((z.lo, z.hi));
+                lane
+            })
+            .collect()
+    }
+
+    fn zone_bar(z: &Zone, lane: usize) -> R {
+        let (x0, x1) = (key_x(z.lo as i32), key_x(z.hi as i32 + 1));
+        R::new(x0, KEYMAP.y + 3 + lane as i32 * 9, (x1 - x0).max(2), 7)
+    }
+
+    fn first_tab(&self) -> usize {
+        self.sel.saturating_sub(14)
+    }
+
+    fn draw_main(&mut self, f: &mut FrameBuffer) {
+        let (w, h) = (WIDTH as i32, HEIGHT as i32);
+        fill(f, R::new(0, 0, w, h), BG);
+        Text::new("SAMPLER", Point::new(12, 18), MonoTextStyle::new(&SPLEEN_8X16, AMBER)).draw(f).ok();
+        let info = format!("{} zones  {} voices", self.zones.len(), self.sh.voices.load(Ordering::Relaxed));
+        label(f, &info, 110, 16, DIM);
+        button(f, LIB_BTN, false, "LIBRARY");
+
+        // Zones laid over the 128 keys.
+        fill(f, KEYMAP, PLATE);
+        for oct in 0..11 {
+            let x = key_x(oct * 12);
+            Line::new(Point::new(x, KEYMAP.y + 40), Point::new(x, KEYMAP.y + 45)).into_styled(PrimitiveStyle::with_stroke(FAINT, 1)).draw(f).ok();
+            if oct % 2 == 0 {
+                label(f, &format!("C{}", oct - 1), x + 2, KEYMAP.y + 44, FAINT);
+            }
+        }
+        for (i, (z, lane)) in self.zones.iter().zip(self.lanes()).enumerate() {
+            let bar = Self::zone_bar(z, lane);
+            let col = ZONE_COLORS[i % ZONE_COLORS.len()];
+            fill(f, bar, if i == self.sel { col } else { dim_of(col) });
+            if i == self.sel {
+                frame(f, bar, INK);
+            }
+            let rx = key_x(z.root as i32) + 1;
+            Line::new(Point::new(rx, bar.y), Point::new(rx, bar.y + 6)).into_styled(PrimitiveStyle::with_stroke(BG, 1)).draw(f).ok();
+        }
+        for &n in self.keys.held() {
+            let x = key_x(n as i32) + 1;
+            Line::new(Point::new(x, KEYMAP.y), Point::new(x, KEYMAP.y + 39)).into_styled(PrimitiveStyle::with_stroke(HELD, 1)).draw(f).ok();
+        }
+
+        // The selected zone's sound, with its loop points.
+        fill(f, WAVE, PLATE);
+        if let Some(z) = self.zone() {
+            match self.lib.get(&z.sound) {
+                Some(Slot::Ready { peaks, .. }) => {
+                    let mid = WAVE.y + WAVE.h / 2;
+                    let col = ZONE_COLORS[self.sel % ZONE_COLORS.len()];
+                    for x in 0..WAVE.w {
+                        let (lo, hi) = peaks[(x as usize * PEAKS / WAVE.w as usize).min(PEAKS - 1)];
+                        let half = (WAVE.h / 2 - 2) as f32;
+                        let (y0, y1) = (mid - (hi.min(1.0) * half) as i32, mid - (lo.max(-1.0) * half) as i32);
+                        Line::new(Point::new(WAVE.x + x, y0), Point::new(WAVE.x + x, y1.max(y0))).into_styled(PrimitiveStyle::with_stroke(col, 1)).draw(f).ok();
+                    }
+                    if z.mode == Mode::Loop {
+                        for fr in [z.loop_start, z.loop_end] {
+                            let x = WAVE.x + (fr * (WAVE.w - 1) as f32) as i32;
+                            Line::new(Point::new(x, WAVE.y), Point::new(x, WAVE.y + WAVE.h - 1)).into_styled(PrimitiveStyle::with_stroke(HELD, 2)).draw(f).ok();
+                        }
+                    }
+                }
+                Some(Slot::Failed(e)) => label(f, &format!("Can't load: {e}"), WAVE.x + 6, WAVE.y + 26, DIM),
+                Some(Slot::Loading) => label(f, "Loading...", WAVE.x + 6, WAVE.y + 26, DIM),
+                None => label(f, "No sound on this zone: open the Library", WAVE.x + 6, WAVE.y + 26, DIM),
+            }
+            label(f, &clip(&self.sound_label(&z.sound), 40), WAVE.x + 4, WAVE.y + 10, INK);
+        } else {
+            label(f, "No zones yet. Open the Library to add a sound,", WAVE.x + 6, WAVE.y + 20, DIM);
+            label(f, "or pick a Rec Source below and Record another app.", WAVE.x + 6, WAVE.y + 34, DIM);
+        }
+
+        // Zone tabs.
+        let first = self.first_tab();
+        for i in first..self.zones.len().min(first + 15) {
+            let on = i == self.sel;
+            let col = ZONE_COLORS[i % ZONE_COLORS.len()];
+            let r = tab(i - first);
+            fill(f, r, if on { col } else { dim_of(col) });
+            label(f, &(i + 1).to_string(), r.x + 4, r.y + 13, BG);
+        }
+        button(f, TAB_NEW, false, "+ ZONE");
+        button(f, TAB_DEL, false, "DELETE");
+
+        // Every parameter: tap a cell to pick it, drag it up and down to change it.
+        let rows = self.rows();
+        for (i, (name, value, _)) in rows.iter().enumerate() {
+            let r = cell(i);
+            fill(f, r, PLATE);
+            if i == self.list.selected {
+                frame(f, r, AMBER);
+            }
+            label(f, &clip(name, 16), r.x + 4, r.y + 12, DIM);
+            let big = MonoTextStyle::new(&SPLEEN_6X12, if i == self.list.selected { AMBER } else { INK });
+            Text::new(&clip(value, 16), Point::new(r.x + 4, r.y + 27), big).draw(f).ok();
+        }
+        let line = if !self.status.is_empty() {
+            self.status.clone()
+        } else {
+            self.last_note.map_or("Pads / keys / touch play the zones. Drag a cell to change it.".to_string(), |n| format!("Last key {}", note_name(n as i32)))
+        };
+        label(f, &line, 12, h - 6, DIM);
+    }
+
+    fn draw_library(&mut self, f: &mut FrameBuffer) {
+        let (w, h) = (WIDTH as i32, HEIGHT as i32);
+        fill(f, R::new(0, 0, w, h), BG);
+        button(f, LIB_BACK, false, "< BACK");
+        let where_ = match self.lib_dir.as_str() {
+            "" => "Library".to_string(),
+            "builtin:" => "Library / Starter sounds".to_string(),
+            d => format!("Library / {}", d.trim_start_matches("saves/sampler/").trim_start_matches("samples/")),
+        };
+        Text::new(&clip(&where_.to_uppercase(), 40), Point::new(108, 18), MonoTextStyle::new(&SPLEEN_8X16, AMBER)).draw(f).ok();
+        let items = self.listing(&self.lib_dir);
+        self.lib_list.selected = self.lib_list.selected.min(items.len().saturating_sub(1));
+        let (start, end) = self.lib_list.centered_scroll_window(LIB_ROWS, items.len());
+        for (row, i) in (start..end).enumerate() {
+            let r = R::new(12, 36 + row as i32 * 26, 560, 24);
+            let on = i == self.lib_list.selected;
+            fill(f, r, if on { Rgb565::new(7, 11, 3) } else { PLATE });
+            let (icon, name) = match &items[i] {
+                Item::Up => ("<", if self.lib_dir.is_empty() { "Back to the sampler".to_string() } else { "Up one folder".to_string() }),
+                Item::Dir { label, .. } => (">", label.clone()),
+                Item::File { key, label } => (if self.preview_key.as_deref() == Some(key) && self.sh.preview_playing.load(Ordering::Relaxed) { "#" } else { "~" }, label.clone()),
+            };
+            label(f, icon, r.x + 6, r.y + 16, if on { AMBER } else { DIM });
+            label(f, &clip(&name, 60), r.x + 24, r.y + 16, if on { AMBER } else { INK });
+        }
+        if items.len() == 1 {
+            label(f, "Nothing here. Put WAV, FLAC, MP3, OGG or AIFF files in samples/", 12, 60, DIM);
+        }
+        button(f, LIB_UP, false, "UP");
+        button(f, LIB_DOWN, false, "DOWN");
+        let file = matches!(self.selected_item(), Some(Item::File { .. }));
+        let playing = self.sh.preview_playing.load(Ordering::Relaxed) || self.preview_pending;
+        button(f, LIB_PREVIEW, playing, if playing { "STOP" } else { "PREVIEW" });
+        button(f, LIB_USE, false, "USE IN SELECTED ZONE");
+        button(f, LIB_NEW, false, "NEW ZONE");
+        if !file {
+            for r in [LIB_PREVIEW, LIB_USE, LIB_NEW] {
+                fill(f, R::new(r.x, r.y, r.w, r.h), BG);
+                frame(f, r, FAINT);
+            }
+        }
+        let info = match self.selected_item() {
+            Some(Item::File { key, .. }) => match self.lib.get(&key) {
+                Some(Slot::Ready { sound, .. }) => format!("{:.2} s  {:.1} kHz  {}", sound.frames() as f32 / sound.rate, sound.rate / 1000.0, if sound.r.is_empty() { "mono" } else { "stereo" }),
+                Some(Slot::Failed(e)) => clip(e, 70),
+                Some(Slot::Loading) => "Loading...".to_string(),
+                None => "Tap PREVIEW to listen".to_string(),
+            },
+            _ => "Tap a folder to open it, a sound to hear it.".to_string(),
+        };
+        label(f, &info, 12, 332, INK);
+        let hint = if self.status.is_empty() { "Knob1: pick  press: open / listen   Knob2 press: use".to_string() } else { self.status.clone() };
+        label(f, &hint, 12, h - 6, DIM);
+    }
+
+    fn pointer_main(&mut self, x: f32, y: f32) {
+        let (xi, yi) = (x as i32, y as i32);
+        if self.pressed {
+            match self.drag {
+                Drag::Cell(row, last, acc) => {
+                    // Seven pixels of travel is one step; up increases.
+                    let acc = acc + (last - y);
+                    let steps = (acc / 7.0).trunc();
+                    if steps != 0.0 {
+                        self.edit(row, steps as i32);
+                    }
+                    self.drag = Drag::Cell(row, y, acc - steps * 7.0);
+                }
+                Drag::Loop(end) => {
+                    let fr = ((x - WAVE.x as f32) / (WAVE.w - 1) as f32).clamp(0.0, 1.0);
+                    if let Some(z) = self.zones.get_mut(self.sel) {
+                        if end {
+                            z.loop_end = fr.max(z.loop_start);
+                        } else {
+                            z.loop_start = fr.min(z.loop_end);
+                        }
+                        z.sanitize();
+                        self.touch();
+                    }
+                }
+                Drag::Key => self.mouse_note = KEYMAP.contains(xi, yi).then(|| (((xi - KEYMAP.x) * 128 / KEYMAP.w).clamp(0, 127)) as u8),
+                Drag::None => {}
+            }
+            return;
+        }
+        self.pressed = true;
+        self.status.clear();
+        if LIB_BTN.contains(xi, yi) {
+            self.open_library();
+        } else if KEYMAP.contains(xi, yi) {
+            let note = (((xi - KEYMAP.x) * 128 / KEYMAP.w).clamp(0, 127)) as u8;
+            let lanes = self.lanes();
+            if let Some(i) = self.zones.iter().zip(&lanes).position(|(z, &l)| Self::zone_bar(z, l).contains(xi, yi)) {
+                self.sel = i;
+            }
+            self.drag = Drag::Key;
+            self.mouse_note = Some(note);
+        } else if WAVE.contains(xi, yi) {
+            // Grab whichever loop marker is close.
+            if let Some(z) = self.zone().filter(|z| z.mode == Mode::Loop) {
+                let at = |fr: f32| WAVE.x as f32 + fr * (WAVE.w - 1) as f32;
+                let (ds, de) = ((x - at(z.loop_start)).abs(), (x - at(z.loop_end)).abs());
+                if ds.min(de) < 14.0 {
+                    self.drag = Drag::Loop(de < ds);
+                }
+            }
+        } else if TAB_NEW.contains(xi, yi) {
+            self.add_zone();
+        } else if TAB_DEL.contains(xi, yi) {
+            self.delete_zone();
+        } else if let Some(i) = (0..15).find(|&i| tab(i).contains(xi, yi)) {
+            let t = self.first_tab() + i;
+            if t < self.zones.len() {
+                self.sel = t;
+            }
+        } else if let Some(i) = (0..ROWS).find(|&i| cell(i).contains(xi, yi)) {
+            self.list.selected = i;
+            match i {
+                R_SOUND | R_DELETE | R_RECORD => self.press(i),
+                R_ZONE | R_MODE | R_LEARN | R_SOURCE => self.edit(i, 1),
+                _ => self.drag = Drag::Cell(i, y, 0.0),
+            }
+        }
+    }
+
+    fn pointer_library(&mut self, x: f32, y: f32) {
+        if self.pressed {
+            return;
+        }
+        self.pressed = true;
+        self.status.clear();
+        let (xi, yi) = (x as i32, y as i32);
+        let items = self.listing(&self.lib_dir);
+        let sel = self.lib_list.selected;
+        if LIB_BACK.contains(xi, yi) {
+            self.close_library();
+        } else if LIB_UP.contains(xi, yi) {
+            self.lib_list.selected = sel.saturating_sub(1);
+        } else if LIB_DOWN.contains(xi, yi) {
+            self.lib_list.selected = (sel + 1).min(items.len().saturating_sub(1));
+        } else if LIB_PREVIEW.contains(xi, yi) {
+            if let Some(Item::File { key, .. }) = items.get(sel) {
+                let key = key.clone();
+                self.toggle_preview(&key);
+            }
+        } else if LIB_USE.contains(xi, yi) {
+            self.lib_use(true);
+        } else if LIB_NEW.contains(xi, yi) {
+            self.lib_use(false);
+        } else if yi >= 36 && xi >= 12 && xi < 572 {
+            let (start, _) = self.lib_list.centered_scroll_window(LIB_ROWS, items.len());
+            let i = start + ((yi - 36) / 26) as usize;
+            if (yi - 36) % 26 < 24 && i < items.len() {
+                self.lib_activate(i);
+            }
+        }
     }
 }
 
@@ -1402,7 +2209,11 @@ impl App for SamplerApp {
         }
 
         let octave = self.octave;
-        self.keys.update(input, true, |p| pad_note(p, octave));
+        let mut keyed = *input;
+        if let Some(n) = self.mouse_note {
+            keyed.midi_keys.0[n as usize] = 100;
+        }
+        self.keys.update(&keyed, true, |p| pad_note(p, octave));
         let held: Vec<u8> = self.keys.held().to_vec();
         let fresh: Vec<u8> = held.iter().copied().filter(|n| !self.prev_held.contains(n)).collect();
         self.prev_held = held;
@@ -1411,11 +2222,26 @@ impl App for SamplerApp {
             self.note_learned(n);
         }
 
-        self.list.navigate_input(input, ROWS, self.nav.get() as i32);
-        let row = self.list.selected.min(ROWS - 1);
-        self.edit(row, input.knob2);
-        if input.knob2_press || input.knob1_press {
-            self.press(row);
+        match self.view {
+            View::Main => {
+                self.list.navigate_input(input, ROWS, self.nav.get() as i32);
+                let row = self.list.selected.min(ROWS - 1);
+                self.edit(row, input.knob2);
+                if input.knob2_press || input.knob1_press {
+                    self.press(row);
+                }
+            }
+            View::Library => {
+                let n = self.listing(&self.lib_dir).len();
+                self.lib_list.navigate_input(input, n, self.nav.get() as i32);
+                if input.knob1_press {
+                    let i = self.lib_list.selected;
+                    self.lib_activate(i);
+                }
+                if input.knob2_press {
+                    self.lib_use(true);
+                }
+            }
         }
 
         if self.dirty > 0 {
@@ -1427,94 +2253,35 @@ impl App for SamplerApp {
         }
     }
 
+    fn wants_fullscreen(&self) -> bool {
+        true
+    }
+
+    fn slint_extra(&mut self) -> SlintExtra {
+        let mut fb = FrameBuffer::new();
+        self.draw(&mut fb);
+        kit::screen_extra(&fb)
+    }
+
     fn draw(&mut self, fb: &mut FrameBuffer) {
-        let (w, h) = (WIDTH as i32, HEIGHT as i32);
-        Rectangle::new(Point::new(0, 0), Size::new(WIDTH as u32, HEIGHT as u32)).into_styled(PrimitiveStyle::with_fill(BG)).draw(fb).ok();
-        let title = MonoTextStyle::new(&SPLEEN_8X16, AMBER);
-        let dim = MonoTextStyle::new(&SPLEEN_6X12, DIM);
-        let ink = MonoTextStyle::new(&SPLEEN_6X12, INK);
-        Text::new("SAMPLER", Point::new(12, 16), title).draw(fb).ok();
-        let info = format!("{} zones  {} voices", self.zones.len(), self.sh.voices.load(Ordering::Relaxed));
-        Text::new(&info, Point::new(w - 12 - info.len() as i32 * 6, 14), dim).draw(fb).ok();
+        match self.view {
+            View::Main => self.draw_main(fb),
+            View::Library => self.draw_library(fb),
+        }
+    }
 
-        // Keyboard map: 128 keys across the width, zones as bars on up to four lanes.
-        let (kx, kw, ky) = (12, w - 24, 26);
-        let key_x = |n: i32| kx + n * kw / 128;
-        Rectangle::new(Point::new(kx, ky), Size::new(kw as u32, 46)).into_styled(PrimitiveStyle::with_fill(PLATE)).draw(fb).ok();
-        for oct in 0..11 {
-            let x = key_x(oct * 12);
-            Line::new(Point::new(x, ky + 40), Point::new(x, ky + 45)).into_styled(PrimitiveStyle::with_stroke(FAINT, 1)).draw(fb).ok();
-            if oct % 2 == 0 {
-                Text::new(&format!("C{}", oct - 1), Point::new(x + 2, ky + 44), MonoTextStyle::new(&SPLEEN_6X12, FAINT)).draw(fb).ok();
-            }
+    /// A press with its position, drags with their positions, a negative position on release.
+    fn slint_pointer_pick(&mut self, x: f32, y: f32) {
+        if !x.is_finite() || !y.is_finite() || x < 0.0 || y < 0.0 {
+            self.pressed = false;
+            self.drag = Drag::None;
+            self.mouse_note = None;
+            return;
         }
-        let mut lanes: [Vec<(u8, u8)>; 4] = Default::default();
-        for (i, z) in self.zones.iter().enumerate() {
-            let lane = (0..4).find(|&l| lanes[l].iter().all(|&(a, b)| z.hi < a || z.lo > b)).unwrap_or(3);
-            lanes[lane].push((z.lo, z.hi));
-            let (x0, x1) = (key_x(z.lo as i32), key_x(z.hi as i32 + 1));
-            let y = ky + 3 + lane as i32 * 9;
-            let col = ZONE_COLORS[i % ZONE_COLORS.len()];
-            let sel = i == self.sel;
-            Rectangle::new(Point::new(x0, y), Size::new((x1 - x0).max(2) as u32, 7)).into_styled(PrimitiveStyle::with_fill(if sel { col } else { dim_of(col) })).draw(fb).ok();
-            if sel {
-                Rectangle::new(Point::new(x0 - 1, y - 1), Size::new((x1 - x0).max(2) as u32 + 2, 9)).into_styled(PrimitiveStyle::with_stroke(INK, 1)).draw(fb).ok();
-            }
-            let rx = key_x(z.root as i32) + 1;
-            Line::new(Point::new(rx, y), Point::new(rx, y + 6)).into_styled(PrimitiveStyle::with_stroke(BG, 1)).draw(fb).ok();
+        match self.view {
+            View::Main => self.pointer_main(x, y),
+            View::Library => self.pointer_library(x, y),
         }
-        for &n in self.keys.held() {
-            let x = key_x(n as i32) + 1;
-            Line::new(Point::new(x, ky), Point::new(x, ky + 39)).into_styled(PrimitiveStyle::with_stroke(HELD, 1)).draw(fb).ok();
-        }
-
-        // Waveform of the selected zone's sound with its loop points.
-        let wy = ky + 54;
-        let wh = 44;
-        Rectangle::new(Point::new(kx, wy), Size::new(kw as u32, wh as u32)).into_styled(PrimitiveStyle::with_fill(PLATE)).draw(fb).ok();
-        if let Some(z) = self.zone() {
-            match self.lib.get(&z.sound) {
-                Some(Slot::Ready { peaks, .. }) => {
-                    let mid = wy + wh / 2;
-                    let col = ZONE_COLORS[self.sel % ZONE_COLORS.len()];
-                    for x in 0..kw {
-                        let (lo, hi) = peaks[(x as usize * PEAKS / kw as usize).min(PEAKS - 1)];
-                        let (y0, y1) = (mid - (hi.min(1.0) * (wh / 2 - 2) as f32) as i32, mid - (lo.max(-1.0) * (wh / 2 - 2) as f32) as i32);
-                        Line::new(Point::new(kx + x, y0), Point::new(kx + x, y1.max(y0))).into_styled(PrimitiveStyle::with_stroke(col, 1)).draw(fb).ok();
-                    }
-                    if z.mode == Mode::Loop {
-                        for f in [z.loop_start, z.loop_end] {
-                            let x = kx + (f * (kw - 1) as f32) as i32;
-                            Line::new(Point::new(x, wy), Point::new(x, wy + wh - 1)).into_styled(PrimitiveStyle::with_stroke(HELD, 1)).draw(fb).ok();
-                        }
-                    }
-                }
-                Some(Slot::Failed(e)) => {
-                    Text::new(&format!("Can't load: {e}"), Point::new(kx + 6, wy + 24), dim).draw(fb).ok();
-                }
-                Some(Slot::Loading) => {
-                    Text::new("Loading...", Point::new(kx + 6, wy + 24), dim).draw(fb).ok();
-                }
-                None => {
-                    Text::new("No sound: turn Sound to pick a file from samples/", Point::new(kx + 6, wy + 24), dim).draw(fb).ok();
-                }
-            }
-        } else {
-            Text::new("No zones. Put WAV files in samples/, select Zone and press to add one,", Point::new(kx + 6, wy + 16), dim).draw(fb).ok();
-            Text::new("or capture an app: pick a Rec Source, then Record.", Point::new(kx + 6, wy + 30), dim).draw(fb).ok();
-        }
-
-        // Parameter list.
-        let rows: Vec<(String, String)> = self.rows().into_iter().map(|(n, v, _)| (n, v)).collect();
-        let ly = wy + wh + 22;
-        let visible = ((h - 28 - ly) / 17).max(3) as usize;
-        self.list.draw_themed(fb, kx, ly, 17, visible, &rows, AMBER, DIM, Rgb565::new(7, 11, 3));
-        let line = if !self.status.is_empty() {
-            self.status.clone()
-        } else {
-            self.last_note.map_or("Pads / keys play the zones".to_string(), |n| format!("Last key {}", note_name(n as i32)))
-        };
-        Text::new(&line, Point::new(w - 12 - line.len() as i32 * 6, h - 30), ink).draw(fb).ok();
     }
 
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
@@ -1543,7 +2310,8 @@ impl App for SamplerApp {
 
 /// A zone colour at about 55% brightness, for unselected zones.
 fn dim_of(c: Rgb565) -> Rgb565 {
-    Rgb565::new(c.r() * 11 / 20, c.g() * 11 / 20, c.b() * 11 / 20)
+    let k = |v: u8| (v as u16 * 11 / 20) as u8;
+    Rgb565::new(k(c.r()), k(c.g()), k(c.b()))
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
@@ -1614,6 +2382,18 @@ mod tests {
             }
         }
         n as f32 * SR / (last - first.unwrap_or(0.0)).max(1.0)
+    }
+
+    /// Pitch by autocorrelation with parabolic refinement, for sounds whose waveform
+    /// is too busy for zero crossings (a fresh pluck is full of overtones).
+    fn pitch_ac(x: &[f32]) -> f32 {
+        let corr = |lag: usize| -> f32 { x[..x.len() - lag].iter().zip(&x[lag..]).map(|(a, b)| a * b).sum() };
+        let (lo, hi) = (SR as usize / 2000, SR as usize / 60);
+        let cs: Vec<f32> = (lo - 1..=hi + 1).map(corr).collect();
+        let best = (1..cs.len() - 1).max_by(|&a, &b| cs[a].total_cmp(&cs[b])).unwrap();
+        let (a, b, c) = (cs[best - 1], cs[best], cs[best + 1]);
+        let off = 0.5 * (a - c) / (a - 2.0 * b + c);
+        SR / ((best + lo - 1) as f32 + off)
     }
 
     fn rms(x: &[f32]) -> f32 {
@@ -1965,5 +2745,260 @@ mod tests {
         press(&mut a, &[(60, 100)]);
         a.draw(&mut fb);
         assert_eq!(a.slint_rows().len(), ROWS);
+    }
+
+    fn use_starter(a: &mut SamplerApp, id: &str) {
+        a.add_zone_with(&format!("builtin:{id}"));
+        a.publish();
+    }
+
+    #[test]
+    fn every_starter_sound_exists_and_is_clean() {
+        for (id, _) in STARTERS {
+            let s = starter_sound(id).unwrap_or_else(|| panic!("{id}"));
+            assert!(s.frames() > 100 && s.l.iter().all(|x| x.is_finite() && x.abs() <= 0.95), "{id}");
+        }
+        assert!(starter_sound("nope").is_none());
+    }
+
+    #[test]
+    fn the_tonal_starters_play_at_the_pitch_of_their_root() {
+        // Single-cycle waves and the string are exactly C4 at the root, and track the keyboard.
+        for (id, note, want) in [("saw", 60u8, 261.63f32), ("saw", 72, 523.25), ("sine", 67, 392.0), ("square", 48, 130.81), ("pluck", 60, 261.63), ("pluck", 69, 440.0)] {
+            let mut a = app();
+            use_starter(&mut a, id);
+            a.zones[0].mode = Mode::Loop;
+            a.publish();
+            let mut p = a.audio_processor().unwrap();
+            press(&mut a, &[(note as usize, 100)]);
+            let _ = render(&mut p, 4800);
+            let tail = render(&mut p, 24_000);
+            let got = if id == "pluck" { pitch_ac(&tail[2400..]) } else { freq(&tail) };
+            assert!((got / want - 1.0).abs() < 0.006, "{id} note {note}: wanted {want}, got {got}");
+        }
+    }
+
+    #[test]
+    fn drum_starters_land_on_their_own_keys_as_one_shots() {
+        let mut a = app();
+        for id in ["kick", "snare", "hat"] {
+            use_starter(&mut a, id);
+        }
+        let keys: Vec<(u8, u8, Mode)> = a.zones.iter().map(|z| (z.lo, z.hi, z.mode)).collect();
+        assert_eq!(keys, vec![(36, 36, Mode::OneShot), (38, 38, Mode::OneShot), (42, 42, Mode::OneShot)]);
+        let mut p = a.audio_processor().unwrap();
+        press(&mut a, &[(36, 100)]);
+        let x = render(&mut p, 2400);
+        assert!(rms(&x) > 0.05);
+        assert_eq!(a.sh.voices.load(Ordering::Relaxed), 1, "only the kick sounds");
+        // Keys that no zone covers are silent.
+        press(&mut a, &[]);
+        let _ = render(&mut p, 48_000);
+        press(&mut a, &[(40, 100)]);
+        assert!(rms(&render(&mut p, 2400)) < 1e-4);
+    }
+
+    fn library_root(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("sampler-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("samples/drums")).unwrap();
+        let spec = hound::WavSpec { channels: 1, sample_rate: 48_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        for rel in ["samples/a.wav", "samples/drums/b.wav", "samples/readme.txt"] {
+            if rel.ends_with(".wav") {
+                let mut w = hound::WavWriter::create(dir.join(rel), spec).unwrap();
+                for i in 0..4800 {
+                    w.write_sample(((i as f32 * 0.05).sin() * 8000.0) as i16).unwrap();
+                }
+                w.finalize().unwrap();
+            } else {
+                std::fs::write(dir.join(rel), "x").unwrap();
+            }
+        }
+        dir
+    }
+
+    #[test]
+    fn the_library_lists_starters_captures_and_the_samples_folder() {
+        let dir = library_root("lib");
+        let a = app_at(dir.clone(), None, Arc::new(AudioBus::new()));
+        let labels = |d: &str| a.listing(d).iter().map(|i| i.label().to_string()).collect::<Vec<_>>();
+        assert_eq!(labels(""), vec!["..", "Starter sounds", "Captures", "drums", "a.wav"]);
+        assert_eq!(labels("builtin:").len(), 1 + STARTERS.len());
+        assert_eq!(labels("samples/drums"), vec!["..", "b.wav"], "non-audio files are skipped");
+        assert_eq!(SamplerApp::parent_dir("samples/drums"), "");
+        assert_eq!(SamplerApp::parent_dir("builtin:"), "");
+        assert_eq!(SamplerApp::parent_dir("samples/drums/deep"), "samples/drums");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn using_a_library_sound_sets_a_zone_or_adds_one() {
+        let dir = library_root("use");
+        let mut a = app_at(dir.clone(), None, Arc::new(AudioBus::new()));
+        a.open_library();
+        assert_eq!(a.view, View::Library);
+        // Root: .., Starter sounds, Captures, drums, a.wav -> open a.wav.
+        a.lib_activate(4);
+        assert_eq!(a.selected_item(), Some(Item::File { key: "samples/a.wav".into(), label: "a.wav".into() }));
+        a.lib_use(true);
+        assert_eq!((a.view, a.zones.len(), a.zones[0].sound.as_str()), (View::Main, 1, "samples/a.wav"));
+        a.open_library();
+        a.lib_activate(1);
+        assert_eq!(a.lib_dir, "builtin:");
+        a.lib_activate(0 + 1 + 3); // Pluck
+        a.lib_use(true);
+        assert_eq!((a.zones.len(), a.zones[0].sound.as_str()), (1, "builtin:pluck"), "replaced the selected zone");
+        a.open_library();
+        a.lib_dir = "builtin:".into();
+        a.lib_list.selected = 6; // Kick
+        a.lib_use(false);
+        assert_eq!(a.zones.len(), 2, "a new zone");
+        assert_eq!(a.zones[1].lo, 36);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn previewing_plays_the_sound_without_touching_the_keyboard_and_stops_on_request() {
+        let mut a = app();
+        let mut p = a.audio_processor().unwrap();
+        a.toggle_preview("builtin:saw");
+        let x = render(&mut p, 9600);
+        assert!(rms(&x) > 0.05, "the preview sounds");
+        assert!(a.sh.preview_playing.load(Ordering::Relaxed));
+        assert_eq!(a.sh.voices.load(Ordering::Relaxed), 0, "and is not counted as a played voice");
+        assert!((freq(&render(&mut p, 24_000)) / 261.63 - 1.0).abs() < 0.006, "it plays at the sound's own pitch");
+        a.toggle_preview("builtin:saw");
+        let _ = render(&mut p, 24_000);
+        assert!(rms(&render(&mut p, 2400)) < 1e-3, "stopping fades it out");
+        assert!(!a.sh.preview_playing.load(Ordering::Relaxed));
+        // A file still being decoded starts as soon as it arrives.
+        let dir = library_root("preview");
+        let mut b = app_at(dir.clone(), None, Arc::new(AudioBus::new()));
+        let mut q = b.audio_processor().unwrap();
+        b.toggle_preview("samples/a.wav");
+        for _ in 0..200 {
+            b.tick(&Input::default());
+            if !b.preview_pending {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(rms(&render(&mut q, 4800)) > 0.01, "the loaded file plays");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn touch_opens_the_library_picks_zones_drags_values_and_moves_loop_points() {
+        let mut a = app();
+        add(&mut a, "s", Sound::mono(sine(300.0, SR, 1.0), SR), |z| z.mode = Mode::Loop);
+        add(&mut a, "t", Sound::mono(sine(500.0, SR, 1.0), SR), |_| {});
+        let tap = |a: &mut SamplerApp, r: R| {
+            a.slint_pointer_pick((r.x + r.w / 2) as f32, (r.y + r.h / 2) as f32);
+            a.slint_pointer_pick(-1.0, -1.0);
+        };
+        tap(&mut a, tab(0));
+        assert_eq!(a.sel, 0);
+        // Drag the Level cell up three steps (21 px).
+        let level = a.zones[0].level;
+        let c = cell(R_LEVEL);
+        let (x, y) = ((c.x + 10) as f32, (c.y + 10) as f32);
+        a.slint_pointer_pick(x, y);
+        a.slint_pointer_pick(x, y - 22.0);
+        a.slint_pointer_pick(-1.0, -1.0);
+        assert!(a.zones[0].level > level + 0.05, "{} from {level}", a.zones[0].level);
+        assert_eq!(a.list.selected, R_LEVEL);
+        // A tap on Mode cycles it.
+        tap(&mut a, cell(R_MODE));
+        assert_eq!(a.zones[0].mode, Mode::OneShot);
+        a.zones[0].mode = Mode::Loop;
+        // The loop end follows a drag on the waveform.
+        let x = (WAVE.x + WAVE.w - 2) as f32;
+        a.slint_pointer_pick(x, (WAVE.y + 20) as f32);
+        a.slint_pointer_pick(WAVE.x as f32 + WAVE.w as f32 * 0.6, (WAVE.y + 20) as f32);
+        a.slint_pointer_pick(-1.0, -1.0);
+        assert!((a.zones[0].loop_end - 0.6).abs() < 0.01, "{}", a.zones[0].loop_end);
+        // New and delete zone buttons.
+        tap(&mut a, TAB_NEW);
+        assert_eq!(a.zones.len(), 3);
+        tap(&mut a, TAB_DEL);
+        assert_eq!(a.zones.len(), 2);
+        // Library and back.
+        tap(&mut a, LIB_BTN);
+        assert_eq!(a.view, View::Library);
+        let mut fb = FrameBuffer::new();
+        a.draw(&mut fb);
+        tap(&mut a, LIB_BACK);
+        assert_eq!(a.view, View::Main);
+        // A touch on the key map plays that key through the zone.
+        let mut p = a.audio_processor().unwrap();
+        let (kx, ky) = (key_x(60) + 1, KEYMAP.y + 40);
+        a.slint_pointer_pick(kx as f32, ky as f32);
+        a.tick(&Input::default());
+        assert!(rms(&render(&mut p, 9600)) > 0.05);
+        a.slint_pointer_pick(-1.0, -1.0);
+        assert!(a.wants_fullscreen());
+    }
+
+    #[test]
+    fn tapping_library_rows_opens_folders_and_goes_back() {
+        let dir = library_root("tap");
+        let mut a = app_at(dir.clone(), None, Arc::new(AudioBus::new()));
+        a.open_library();
+        let row = |i: i32| ((20) as f32, (36 + i * 26 + 10) as f32);
+        let tap = |a: &mut SamplerApp, (x, y): (f32, f32)| {
+            a.slint_pointer_pick(x, y);
+            a.slint_pointer_pick(-1.0, -1.0);
+        };
+        tap(&mut a, row(3));
+        assert_eq!(a.lib_dir, "samples/drums");
+        tap(&mut a, row(0));
+        assert_eq!(a.lib_dir, "");
+        tap(&mut a, row(0));
+        assert_eq!(a.view, View::Main, ".. at the top leaves the library");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Writes the screens as PNGs for a look: `PORTAMAX_DUMP=dir cargo test dump_screens -- --ignored`.
+    #[test]
+    #[ignore]
+    fn dump_screens() {
+        let Some(dir) = std::env::var_os("PORTAMAX_DUMP") else { return };
+        let dir = PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let save = |name: &str, fb: &FrameBuffer| {
+            let mut rgb = Vec::new();
+            for &p in fb.buffer() {
+                rgb.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8]);
+            }
+            let mut enc = png::Encoder::new(std::fs::File::create(dir.join(name)).unwrap(), WIDTH as u32, HEIGHT as u32);
+            enc.set_color(png::ColorType::Rgb);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header().unwrap().write_image_data(&rgb).unwrap();
+        };
+        let mut fb = FrameBuffer::new();
+        let dir = library_root("dump");
+        let mut a = app_at(dir.clone(), None, Arc::new(AudioBus::new()));
+        use_starter(&mut a, "saw");
+        a.zones[0].mode = Mode::Loop;
+        a.zones[0].lo = 0;
+        a.zones[0].hi = 59;
+        a.zones[0].loop_start = 0.2;
+        a.zones[0].loop_end = 0.7;
+        use_starter(&mut a, "pluck");
+        a.zones[1].lo = 60;
+        a.zones[1].root = 72;
+        for id in ["kick", "snare", "hat"] {
+            use_starter(&mut a, id);
+        }
+        a.sel = 0;
+        a.publish();
+        press(&mut a, &[(60, 100), (64, 100)]);
+        a.draw(&mut fb);
+        save("sampler_main.png", &fb);
+        a.open_library();
+        a.lib_activate(1);
+        a.lib_list.selected = 4;
+        a.draw(&mut fb);
+        save("sampler_library.png", &fb);
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

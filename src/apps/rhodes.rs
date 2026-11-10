@@ -38,17 +38,18 @@
 
 use super::mi_kit::{pad_note, Keys, NoteQueue};
 use crate::{
-    app::{App, Input},
+    app::{App, Input, SlintExtra},
+    apps::kids_kit as kit,
     audio::AudioProcessor,
     audio_bus::AudioBus,
     display::{FrameBuffer, HEIGHT, WIDTH},
     mixer_bus::MixerBus,
     modbus::ModBus,
     paramlist::ParamList,
-    spleen_fonts::{SPLEEN_16X32, SPLEEN_6X12},
+    spleen_fonts::{SPLEEN_16X32, SPLEEN_6X12, SPLEEN_8X16},
     util::AtomicF32,
 };
-use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, primitives::{PrimitiveStyle, Rectangle}, text::Text};
+use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, primitives::{Circle, Line, PrimitiveStyle, Rectangle}, text::Text};
 use std::f32::consts::TAU;
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -73,7 +74,8 @@ const C_RATE: usize = 9;
 const C_MODE: usize = 10;
 const C_PEDAL: usize = 11;
 const C_OCTAVE: usize = 12;
-const N: usize = 13;
+const C_PATCH: usize = 13;
+const N: usize = 14;
 
 struct Ctl {
     name: &'static str,
@@ -96,6 +98,7 @@ const CTLS: [Ctl; N] = [
     Ctl { name: "Trem Mode", default: 1.0, steps: 2 },
     Ctl { name: "Pedal", default: 0.0, steps: 2 },
     Ctl { name: "Octave", default: 0.5, steps: 5 },
+    Ctl { name: "Patch", default: 0.0, steps: PATCH_COUNT },
 ];
 
 /// Controls that have a modulation input, in the order they are registered.
@@ -502,6 +505,62 @@ impl AudioProcessor for Processor {
     }
 }
 
+// ---------------------------------------------------------------- patches
+
+/// A patch is a setting of the panel, not a recording: the engine below is the
+/// same for all of them. Each one is an informed guess at the character of a
+/// kind of Rhodes sound (how hard the pickup is driven, how much bell, how
+/// long it rings, how much tremolo and which EQ), tuned by ear against the
+/// descriptions and the play style of the records it is named for. None of
+/// them was measured against a recording, and none claims to match one.
+struct PatchDef {
+    name: &'static str,
+    /// Where it comes from, for the screen and the manual.
+    note: &'static str,
+    bark: f32,
+    bell: f32,
+    hammer: f32,
+    decay: f32,
+    vel: f32,
+    bass: f32,
+    treble: f32,
+    depth: f32,
+    rate: f32,
+    autopan: bool,
+    /// Octave shift in octaves, -2..2.
+    octave: i32,
+}
+
+const fn pd(name: &'static str, note: &'static str, v: [f32; 9], autopan: bool, octave: i32) -> PatchDef {
+    PatchDef { name, note, bark: v[0], bell: v[1], hammer: v[2], decay: v[3], vel: v[4], bass: v[5], treble: v[6], depth: v[7], rate: v[8], autopan, octave }
+}
+
+const PATCH_COUNT: usize = 20;
+
+// bark, bell, hammer, decay, velocity, bass, treble, trem depth, trem rate (all 0..1; 0.5 is flat EQ)
+const PATCHES: [PatchDef; PATCH_COUNT] = [
+    pd("Mark I Clean", "The plain stage piano", [0.45, 0.55, 0.40, 0.50, 0.65, 0.50, 0.50, 0.30, 0.40], true, 0),
+    pd("Riders on the Storm", "Rainy, slow tremolo, soft bell, long ring", [0.30, 0.45, 0.30, 0.65, 0.60, 0.55, 0.42, 0.35, 0.30], false, 0),
+    pd("Storm Bass", "Piano-bass register, dark, no bell", [0.35, 0.15, 0.50, 0.55, 0.60, 0.68, 0.30, 0.00, 0.30], false, -1),
+    pd("Way Out Funk", "Dry, bright, biting: instrumental hip-hop funk", [0.70, 0.60, 0.55, 0.35, 0.80, 0.45, 0.60, 0.15, 0.50], false, 0),
+    pd("Way Out Dusty", "Dull and short, crate-digger tape feel", [0.50, 0.30, 0.35, 0.30, 0.70, 0.55, 0.25, 0.25, 0.25], false, 0),
+    pd("Jazz Mellow", "Round, soft, long sustain", [0.25, 0.45, 0.25, 0.70, 0.75, 0.50, 0.40, 0.20, 0.30], false, 0),
+    pd("Jazz Club", "Bright and clear, lots of touch", [0.40, 0.65, 0.35, 0.55, 0.85, 0.45, 0.55, 0.00, 0.40], false, 0),
+    pd("Bebop Comping", "Short, articulate, no vibrato", [0.50, 0.60, 0.40, 0.30, 0.85, 0.45, 0.55, 0.00, 0.40], false, 0),
+    pd("Funk Stab", "Tight and barking, very short", [0.80, 0.55, 0.60, 0.22, 0.85, 0.45, 0.60, 0.00, 0.40], false, 0),
+    pd("Auto-Pan Funk", "Medium growl with the sound swinging side to side", [0.65, 0.50, 0.45, 0.35, 0.70, 0.50, 0.55, 0.55, 0.55], true, 0),
+    pd("Soul Ballad", "Warm, singing, gentle tremolo", [0.35, 0.50, 0.25, 0.80, 0.60, 0.55, 0.45, 0.40, 0.30], false, 0),
+    pd("Gospel Warm", "Full, round, wide auto-pan", [0.30, 0.35, 0.20, 0.85, 0.55, 0.60, 0.40, 0.30, 0.35], true, 0),
+    pd("Neo-Soul", "Thick low end, dark top, slow swirl", [0.55, 0.40, 0.30, 0.60, 0.70, 0.60, 0.35, 0.40, 0.20], true, 0),
+    pd("Fusion Bell", "All bell and attack, glassy top", [0.50, 0.95, 0.50, 0.60, 0.90, 0.45, 0.65, 0.00, 0.40], false, 0),
+    pd("Rock Stage", "Pushed pickup, hard growl", [0.85, 0.45, 0.50, 0.50, 0.80, 0.55, 0.50, 0.00, 0.40], false, 0),
+    pd("Suitcase Vibrato", "The classic deep stereo vibrato", [0.50, 0.55, 0.40, 0.55, 0.65, 0.50, 0.50, 0.80, 0.45], true, 0),
+    pd("Bossa Dream", "Soft touch, gentle slow tremolo", [0.20, 0.50, 0.15, 0.70, 0.50, 0.50, 0.45, 0.45, 0.22], false, 0),
+    pd("Lounge Late", "Dim light, smooth, slow pan", [0.30, 0.40, 0.20, 0.75, 0.50, 0.55, 0.38, 0.30, 0.25], true, 0),
+    pd("Pop Sparkle", "Bright and sweet, light bell", [0.30, 0.85, 0.35, 0.45, 0.70, 0.45, 0.70, 0.10, 0.40], false, 0),
+    pd("Dub Chop", "Short, dark, hard pan for echoes", [0.60, 0.30, 0.40, 0.25, 0.70, 0.60, 0.30, 0.60, 0.60], true, 0),
+];
+
 // ---------------------------------------------------------------- the app
 
 // The Mark I Stage: black vinyl case, silver-grey top, the red-orange script
@@ -514,6 +573,9 @@ const SILVER: Rgb565 = Rgb565::new(20, 40, 21);
 const LOGO: Rgb565 = Rgb565::new(31, 18, 5);
 const CHIP: Rgb565 = Rgb565::new(8, 14, 7);
 const TINE: Rgb565 = Rgb565::new(24, 46, 24);
+const FAINT: Rgb565 = Rgb565::new(7, 14, 8);
+const KEY: Rgb565 = Rgb565::new(29, 58, 27);
+const BLACK_KEY: Rgb565 = Rgb565::new(1, 2, 1);
 
 pub struct RhodesApp {
     p: Arc<Shared>,
@@ -522,6 +584,19 @@ pub struct RhodesApp {
     sensitivity: Arc<AtomicF32>,
     taken: bool,
     keys: Keys,
+    pressed: bool,
+    drag: Drag,
+    mouse_note: Option<u8>,
+}
+
+/// What a mouse or finger that is down is doing.
+#[derive(Clone, Copy, PartialEq)]
+enum Drag {
+    None,
+    /// A knob: its control, the pointer y and the value where it was taken hold of.
+    Knob(usize, f32, f32),
+    Level,
+    Key,
 }
 
 impl RhodesApp {
@@ -545,7 +620,52 @@ impl RhodesApp {
             sensitivity,
             taken: false,
             keys: Keys::default(),
+            pressed: false,
+            drag: Drag::None,
+            mouse_note: None,
         }
+    }
+
+    /// The note under a point on the on-screen keyboard (black keys sit on top).
+    fn key_at(&self, ui: &Ui, x: i32, y: i32) -> Option<u8> {
+        if !ui.keys.contains(x, y) {
+            return None;
+        }
+        let base = pad_note(0, self.octave()) as i32;
+        let base = base - base % 12;
+        for k in 0..WHITE_KEYS - 1 {
+            if let Some(r) = black_rect(&ui.keys, k) {
+                if r.contains(x, y) {
+                    return Some((white_note(base, k) + 1) as u8);
+                }
+            }
+        }
+        let k = ((x - ui.keys.x) / (ui.keys.w / WHITE_KEYS)).clamp(0, WHITE_KEYS - 1);
+        Some(white_note(base, k) as u8)
+    }
+
+    fn patch_index(&self) -> usize {
+        self.step_of(C_PATCH)
+    }
+
+    /// Sets the panel to patch `idx`. Level and the sustain pedal are the
+    /// player's and stay where they are.
+    fn select_patch(&mut self, idx: usize) {
+        let idx = idx.min(PATCH_COUNT - 1);
+        let d = &PATCHES[idx];
+        let set = |c: usize, v: f32| self.p.vals[c].set(v);
+        set(C_PATCH, step_norm(idx, PATCH_COUNT));
+        set(C_BARK, d.bark);
+        set(C_BELL, d.bell);
+        set(C_HAMMER, d.hammer);
+        set(C_DECAY, d.decay);
+        set(C_VEL, d.vel);
+        set(C_BASS, d.bass);
+        set(C_TREBLE, d.treble);
+        set(C_DEPTH, d.depth);
+        set(C_RATE, d.rate);
+        set(C_MODE, if d.autopan { 1.0 } else { 0.0 });
+        set(C_OCTAVE, step_norm((d.octave + 2) as usize, 5));
     }
 
     fn val(&self, i: usize) -> f32 {
@@ -566,6 +686,7 @@ impl RhodesApp {
             C_MODE => if self.step_of(i) == 1 { "Auto-pan" } else { "Tremolo" }.to_string(),
             C_PEDAL => if self.step_of(i) == 1 { "Down" } else { "Up" }.to_string(),
             C_OCTAVE => format!("{:+}", self.octave()),
+            C_PATCH => format!("{:02} {}", self.patch_index() + 1, PATCHES[self.patch_index()].name),
             C_BASS | C_TREBLE => format!("{:+.0} dB", (v - 0.5) * 24.0),
             C_RATE => format!("{:.1} Hz", 0.6 * 15f32.powf(v)),
             _ => format!("{:.0}%", v * 100.0),
@@ -587,7 +708,11 @@ impl RhodesApp {
         let steps = CTLS[i].steps;
         if steps > 0 {
             let next = (self.step_of(i) as i32 + d.signum()).clamp(0, steps as i32 - 1) as usize;
-            self.p.vals[i].set(step_norm(next, steps));
+            if i == C_PATCH {
+                self.select_patch(next);
+            } else {
+                self.p.vals[i].set(step_norm(next, steps));
+            }
         } else {
             let step = d as f32 * 0.01 * self.sensitivity.get().max(0.01) * 10.0;
             self.p.vals[i].set((self.val(i) + step).clamp(0.0, 1.0));
@@ -597,6 +722,86 @@ impl RhodesApp {
 
 fn rect(f: &mut FrameBuffer, x: i32, y: i32, w: u32, h: u32, c: Rgb565) {
     Rectangle::new(Point::new(x, y), Size::new(w, h)).into_styled(PrimitiveStyle::with_fill(c)).draw(f).ok();
+}
+
+#[derive(Clone, Copy)]
+struct R {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+}
+
+impl R {
+    fn contains(&self, x: i32, y: i32) -> bool {
+        x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
+    }
+}
+
+const WHITE_KEYS: i32 = 15;
+
+struct Ui {
+    prev: R,
+    next: R,
+    name: R,
+    chips: [R; PATCH_COUNT],
+    knobs: [(usize, R); 9],
+    level: R,
+    mode: R,
+    pedal: R,
+    oct_dn: R,
+    oct_up: R,
+    keys: R,
+}
+
+/// Screen layout in the picture's own 640x360 pixels.
+fn layout() -> Ui {
+    let chip = |i: usize| R { x: 20 + (i % 10) as i32 * 60, y: 90 + (i / 10) as i32 * 20, w: 58, h: 18 };
+    let order = [C_BARK, C_BELL, C_HAMMER, C_DECAY, C_VEL, C_BASS, C_TREBLE, C_DEPTH, C_RATE];
+    Ui {
+        prev: R { x: 14, y: 46, w: 36, h: 38 },
+        next: R { x: 590, y: 46, w: 36, h: 38 },
+        name: R { x: 56, y: 46, w: 528, h: 38 },
+        chips: std::array::from_fn(chip),
+        knobs: std::array::from_fn(|i| (order[i], R { x: 20 + i as i32 * 67, y: 134, w: 64, h: 78 })),
+        level: R { x: 20, y: 220, w: 190, h: 22 },
+        mode: R { x: 224, y: 220, w: 100, h: 22 },
+        pedal: R { x: 334, y: 220, w: 90, h: 22 },
+        oct_dn: R { x: 440, y: 220, w: 34, h: 22 },
+        oct_up: R { x: 584, y: 220, w: 36, h: 22 },
+        keys: R { x: 20, y: 252, w: 600, h: 90 },
+    }
+}
+
+fn outline(f: &mut FrameBuffer, r: R, c: Rgb565) {
+    Rectangle::new(Point::new(r.x - 1, r.y - 1), Size::new(r.w as u32 + 2, r.h as u32 + 2)).into_styled(PrimitiveStyle::with_stroke(c, 1)).draw(f).ok();
+}
+
+fn button(f: &mut FrameBuffer, r: R, on: bool, label: &str) {
+    rect(f, r.x, r.y, r.w as u32, r.h as u32, if on { LOGO } else { CHIP });
+    let col = if on { BG } else { INK };
+    let tw = label.chars().count() as i32 * 6;
+    Text::new(label, Point::new(r.x + (r.w - tw) / 2, r.y + r.h / 2 + 4), MonoTextStyle::new(&SPLEEN_6X12, col)).draw(f).ok();
+}
+
+/// Note of white key `k` (0 = the C at `base`).
+fn white_note(base: i32, k: i32) -> i32 {
+    const STEPS: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
+    base + (k / 7) * 12 + STEPS[(k % 7) as usize]
+}
+
+fn white_rect(keys: &R, k: i32) -> R {
+    let w = keys.w / WHITE_KEYS;
+    R { x: keys.x + k * w, y: keys.y, w, h: keys.h }
+}
+
+/// The black key between white keys `k` and `k + 1`, if there is one (not after E or B).
+fn black_rect(keys: &R, k: i32) -> Option<R> {
+    if matches!(k % 7, 2 | 6) {
+        return None;
+    }
+    let w = keys.w / WHITE_KEYS;
+    Some(R { x: keys.x + (k + 1) * w - w / 3, y: keys.y, w: w * 2 / 3, h: keys.h * 6 / 10 })
 }
 
 impl App for RhodesApp {
@@ -621,45 +826,171 @@ impl App for RhodesApp {
 
     fn tick(&mut self, input: &Input) {
         let oct = self.octave();
-        self.keys.update(input, true, |p| pad_note(p, oct));
+        let mut keyed = *input;
+        if let Some(n) = self.mouse_note {
+            keyed.midi_keys.0[n as usize] = 100;
+        }
+        self.keys.update(&keyed, true, |p| pad_note(p, oct));
         self.list.navigate_input(input, N, self.nav.get() as i32);
         let sel = self.list.selected.min(N - 1);
         self.edit(sel, input.knob2);
         if input.knob2_press {
-            let d = CTLS[sel].default;
-            self.p.vals[sel].set(d);
+            if sel == C_PATCH {
+                self.select_patch(0);
+            } else {
+                let d = CTLS[sel].default;
+                self.p.vals[sel].set(d);
+            }
         }
     }
 
     fn draw(&mut self, f: &mut FrameBuffer) {
         let (w, h) = (WIDTH as i32, HEIGHT as i32);
+        let ui = layout();
         rect(f, 0, 0, w as u32, h as u32, BG);
-        rect(f, 0, 0, w as u32, 44, PLATE);
-        rect(f, 0, 44, w as u32, 2, SILVER);
-        Text::new("Rhodes", Point::new(16, 34), MonoTextStyle::new(&SPLEEN_16X32, LOGO)).draw(f).ok();
+        rect(f, 0, 0, w as u32, 38, PLATE);
+        rect(f, 0, 38, w as u32, 2, SILVER);
+        Text::new("Rhodes", Point::new(14, 30), MonoTextStyle::new(&SPLEEN_16X32, LOGO)).draw(f).ok();
         let small = MonoTextStyle::new(&SPLEEN_6X12, DIM);
-        Text::new("MARK I  STAGE PIANO", Point::new(w - 160, 28), small).draw(f).ok();
-
-        let rows: Vec<(String, String)> = (0..N).map(|i| self.text(i)).collect();
-        let visible = (((h - 120) / 18).max(4)) as usize;
-        self.list.draw_themed(f, 16, 66, 18, visible, &rows, INK, DIM, CHIP);
-
-        // A row of tines along the bottom: they swing while anything rings.
-        let ringing = self.p.ringing.load(Ordering::Relaxed);
-        let peak = self.p.peak.get().clamp(0.0, 1.0);
-        let base = h - 18;
-        let count = 24;
-        let gap = ((w - 32) / count).max(4);
-        for i in 0..count {
-            let x = 16 + i * gap;
-            let len = 20 + (i * 22 / count) as i32 * -1 + 22;
-            let sway = if ringing { (((i as f32 * 1.7) + peak * 9.0).sin() * peak * 5.0) as i32 } else { 0 };
-            rect(f, x + sway, base - len, 2, len as u32, TINE);
-        }
-        rect(f, 8, base, (w - 16) as u32, 3, SILVER);
+        let ink = MonoTextStyle::new(&SPLEEN_6X12, INK);
+        Text::new("MARK I  STAGE PIANO", Point::new(w - 150, 16), small).draw(f).ok();
         let voices = self.p.voices.load(Ordering::Relaxed);
-        Text::new(&format!("{voices}/{VOICES} voices"), Point::new(16, h - 4), small).draw(f).ok();
-        Text::new("Knob1: row  Knob2: value (press: reset)  Pads: keys", Point::new(w - 330, h - 4), small).draw(f).ok();
+        Text::new(&format!("{voices}/{VOICES} voices"), Point::new(w - 150, 31), small).draw(f).ok();
+        let sel = self.list.selected.min(N - 1);
+
+        // Patch strip: arrows either side of the name, 20 numbered chips below.
+        let idx = self.patch_index();
+        for (r, label) in [(ui.prev, "<"), (ui.next, ">")] {
+            button(f, r, false, label);
+        }
+        rect(f, ui.name.x, ui.name.y, ui.name.w as u32, ui.name.h as u32, CHIP);
+        if sel == C_PATCH {
+            outline(f, ui.name, LOGO);
+        }
+        Text::new(&PATCHES[idx].name.to_uppercase(), Point::new(ui.name.x + 10, ui.name.y + 14), MonoTextStyle::new(&SPLEEN_8X16, INK)).draw(f).ok();
+        Text::new(PATCHES[idx].note, Point::new(ui.name.x + 10, ui.name.y + 27), small).draw(f).ok();
+        for (i, r) in ui.chips.iter().enumerate() {
+            button(f, *r, i == idx, &format!("{}", i + 1));
+        }
+
+        // Knobs.
+        for (c, r) in ui.knobs.iter() {
+            let v = self.val(*c);
+            let (cx, cy) = (r.x + r.w / 2, r.y + 22);
+            let on = sel == *c;
+            let a0 = -2.35f32;
+            let sweep = 4.7f32;
+            let steps = 28;
+            for k in 0..steps {
+                let t0 = k as f32 / steps as f32;
+                let t1 = (k + 1) as f32 / steps as f32;
+                let pt = |t: f32, rad: f32| Point::new(cx + ((a0 + sweep * t).sin() * rad) as i32, cy - ((a0 + sweep * t).cos() * rad) as i32);
+                let col = if t1 <= v + 0.001 { LOGO } else { FAINT };
+                Line::new(pt(t0, 21.0), pt(t1, 21.0)).into_styled(PrimitiveStyle::with_stroke(col, 3)).draw(f).ok();
+            }
+            Circle::with_center(Point::new(cx, cy), 28).into_styled(PrimitiveStyle::with_fill(PLATE)).draw(f).ok();
+            let ang = a0 + sweep * v;
+            Line::new(Point::new(cx, cy), Point::new(cx + (ang.sin() * 12.0) as i32, cy - (ang.cos() * 12.0) as i32)).into_styled(PrimitiveStyle::with_stroke(INK, 2)).draw(f).ok();
+            if on {
+                outline(f, *r, LOGO);
+            }
+            let (name, value) = self.text(*c);
+            let name = name.replace("Trem ", "");
+            Text::new(&name, Point::new(r.x + (r.w - name.len() as i32 * 6) / 2, r.y + 58), ink).draw(f).ok();
+            Text::new(&value, Point::new(r.x + (r.w - value.len() as i32 * 6) / 2, r.y + 71), small).draw(f).ok();
+        }
+
+        // Level slider, tremolo mode, sustain pedal, octave.
+        rect(f, ui.level.x, ui.level.y, ui.level.w as u32, ui.level.h as u32, CHIP);
+        rect(f, ui.level.x, ui.level.y, (ui.level.w as f32 * self.val(C_LEVEL)) as u32, ui.level.h as u32, if sel == C_LEVEL { LOGO } else { SILVER });
+        Text::new(&format!("LEVEL {:.0}%", self.val(C_LEVEL) * 100.0), Point::new(ui.level.x + 6, ui.level.y + 16), MonoTextStyle::new(&SPLEEN_6X12, BG)).draw(f).ok();
+        let (_, mode) = self.text(C_MODE);
+        button(f, ui.mode, sel == C_MODE, &mode.to_uppercase());
+        button(f, ui.pedal, self.step_of(C_PEDAL) == 1, "SUSTAIN");
+        button(f, ui.oct_dn, false, "-");
+        button(f, ui.oct_up, false, "+");
+        Text::new(&format!("OCT {:+}", self.octave()), Point::new(ui.oct_dn.x + 44, ui.oct_dn.y + 16), if sel == C_OCTAVE { MonoTextStyle::new(&SPLEEN_6X12, LOGO) } else { ink }).draw(f).ok();
+
+        // Keyboard: two octaves and a C, drawn from the note the pads start on.
+        let base = pad_note(0, self.octave()) as i32 - (pad_note(0, self.octave()) as i32 % 12);
+        let held = self.keys.held();
+        for k in 0..WHITE_KEYS {
+            let n = white_note(base, k);
+            let r = white_rect(&ui.keys, k);
+            let down = held.contains(&(n as u8));
+            rect(f, r.x, r.y, r.w as u32 - 1, r.h as u32, if down { LOGO } else { KEY });
+        }
+        for k in 0..WHITE_KEYS - 1 {
+            if let Some(r) = black_rect(&ui.keys, k) {
+                let n = white_note(base, k) + 1;
+                rect(f, r.x, r.y, r.w as u32, r.h as u32, if held.contains(&(n as u8)) { LOGO } else { BLACK_KEY });
+            }
+        }
+        Text::new("Knob1: pick  Knob2: change  Pads: keys  Drag knobs  Tap keys", Point::new(14, h - 3), small).draw(f).ok();
+    }
+
+    fn wants_fullscreen(&self) -> bool {
+        true
+    }
+
+    fn slint_extra(&mut self) -> SlintExtra {
+        let mut fb = FrameBuffer::new();
+        self.draw(&mut fb);
+        kit::screen_extra(&fb)
+    }
+
+    /// The mouse or a touch on the picture: a press with its position, drags
+    /// with their positions, and a negative position when it lifts.
+    fn slint_pointer_pick(&mut self, x: f32, y: f32) {
+        if !x.is_finite() || !y.is_finite() || x < 0.0 || y < 0.0 {
+            self.pressed = false;
+            self.drag = Drag::None;
+            self.mouse_note = None;
+            return;
+        }
+        let ui = layout();
+        if self.pressed {
+            match self.drag {
+                Drag::Knob(c, y0, v0) => {
+                    // A hundred pixels is the whole range.
+                    let v = (v0 + (y0 - y) / 100.0).clamp(0.0, 1.0);
+                    self.p.vals[c].set(v);
+                }
+                Drag::Level => self.p.vals[C_LEVEL].set(((x - ui.level.x as f32) / ui.level.w as f32).clamp(0.0, 1.0)),
+                Drag::Key => self.mouse_note = self.key_at(&ui, x as i32, y as i32),
+                Drag::None => {}
+            }
+            return;
+        }
+        self.pressed = true;
+        let (xi, yi) = (x as i32, y as i32);
+        let idx = self.patch_index();
+        if ui.prev.contains(xi, yi) {
+            self.select_patch((idx + PATCH_COUNT - 1) % PATCH_COUNT);
+        } else if ui.next.contains(xi, yi) {
+            self.select_patch((idx + 1) % PATCH_COUNT);
+        } else if let Some(i) = ui.chips.iter().position(|c| c.contains(xi, yi)) {
+            self.select_patch(i);
+        } else if let Some((c, _)) = ui.knobs.iter().find(|(_, r)| r.contains(xi, yi)) {
+            self.list.selected = *c;
+            self.drag = Drag::Knob(*c, y, self.val(*c));
+        } else if ui.level.contains(xi, yi) {
+            self.list.selected = C_LEVEL;
+            self.drag = Drag::Level;
+            self.p.vals[C_LEVEL].set(((x - ui.level.x as f32) / ui.level.w as f32).clamp(0.0, 1.0));
+        } else if ui.mode.contains(xi, yi) {
+            self.list.selected = C_MODE;
+            self.edit(C_MODE, if self.step_of(C_MODE) == 1 { -1 } else { 1 });
+        } else if ui.pedal.contains(xi, yi) {
+            self.edit(C_PEDAL, if self.step_of(C_PEDAL) == 1 { -1 } else { 1 });
+        } else if ui.oct_dn.contains(xi, yi) {
+            self.edit(C_OCTAVE, -1);
+        } else if ui.oct_up.contains(xi, yi) {
+            self.edit(C_OCTAVE, 1);
+        } else if let Some(n) = self.key_at(&ui, xi, yi) {
+            self.drag = Drag::Key;
+            self.mouse_note = Some(n);
+        }
     }
 
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
@@ -917,5 +1248,123 @@ mod tests {
         let mut a = a;
         let mut fb = FrameBuffer::new();
         a.draw(&mut fb);
+    }
+
+    #[test]
+    fn the_patch_bank_has_twenty_distinct_named_patches_with_every_value_in_range() {
+        let mut names = std::collections::HashSet::new();
+        for (i, d) in PATCHES.iter().enumerate() {
+            assert!(names.insert(d.name), "duplicate name {}", d.name);
+            for v in [d.bark, d.bell, d.hammer, d.decay, d.vel, d.bass, d.treble, d.depth, d.rate] {
+                assert!((0.0..=1.0).contains(&v), "patch {i} {} has {v}", d.name);
+            }
+            assert!((-2..=2).contains(&d.octave));
+        }
+        assert_eq!(PATCHES.len(), 20);
+        assert!(PATCHES.iter().any(|d| d.name.contains("Riders")) && PATCHES.iter().any(|d| d.name.contains("Way Out")));
+        assert!(PATCHES.iter().any(|d| d.name.contains("Jazz")) && PATCHES.iter().any(|d| d.name.contains("Funk")));
+    }
+
+    #[test]
+    fn selecting_a_patch_sets_the_panel_but_leaves_level_and_pedal_alone() {
+        let mut a = app();
+        set(&a, C_LEVEL, 0.33);
+        set(&a, C_PEDAL, 1.0);
+        a.select_patch(2);
+        assert_eq!(a.patch_index(), 2);
+        assert_eq!(a.val(C_BARK), PATCHES[2].bark);
+        assert_eq!(a.octave(), -1, "the bass patch drops an octave");
+        assert_eq!((a.val(C_LEVEL), a.val(C_PEDAL)), (0.33, 1.0));
+        a.edit(C_PATCH, 1);
+        assert_eq!(a.patch_index(), 3);
+        assert_eq!(a.val(C_BARK), PATCHES[3].bark);
+        let mut input = Input::default();
+        input.knob2_press = true;
+        a.list.selected = C_PATCH;
+        a.tick(&input);
+        assert_eq!(a.patch_index(), 0);
+    }
+
+    #[test]
+    fn patches_really_sound_different() {
+        let note = |patch: usize| {
+            let mut a = app();
+            a.select_patch(patch);
+            set(&a, C_DEPTH, 0.0);
+            let mut p = a.audio_processor().unwrap();
+            render(&mut p, 2);
+            key(&mut a, 60, 100);
+            render(&mut p, 160)
+        };
+        let by_name = |n: &str| PATCHES.iter().position(|d| d.name == n).unwrap();
+        let (stab, ballad) = (note(by_name("Funk Stab")), note(by_name("Soul Ballad")));
+        let late = |x: &[f32]| rms(&x[SR as usize..SR as usize + 9600]);
+        assert!(late(&ballad) > late(&stab) * 2.5, "the ballad rings on, the stab does not: {} vs {}", late(&ballad), late(&stab));
+        let (bell, warm) = (note(by_name("Fusion Bell")), note(by_name("Gospel Warm")));
+        assert!(brightness(&bell[..9600]) > brightness(&warm[..9600]) * 1.5, "the fusion patch is brighter");
+    }
+
+    #[test]
+    fn touching_the_screen_picks_patches_turns_knobs_and_plays_keys() {
+        let mut a = app();
+        let mut p = a.audio_processor().unwrap();
+        let ui = layout();
+        let centre = |r: R| ((r.x + r.w / 2) as f32, (r.y + r.h / 2) as f32);
+        let (x, y) = centre(ui.chips[5]);
+        a.slint_pointer_pick(x, y);
+        a.slint_pointer_pick(-1.0, -1.0);
+        assert_eq!(a.patch_index(), 5);
+        let (x, y) = centre(ui.next);
+        a.slint_pointer_pick(x, y);
+        a.slint_pointer_pick(-1.0, -1.0);
+        assert_eq!(a.patch_index(), 6);
+        // Dragging a knob up by fifty pixels moves it half its range.
+        let (c, r) = ui.knobs[0];
+        let before = a.val(c);
+        let (x, y) = centre(r);
+        a.slint_pointer_pick(x, y);
+        a.slint_pointer_pick(x, y - 50.0);
+        a.slint_pointer_pick(-1.0, -1.0);
+        assert!((a.val(c) - (before + 0.5).min(1.0)).abs() < 1e-3, "{} from {}", a.val(c), before);
+        // A tap on a key sounds; letting go damps it.
+        let (x, y) = centre(R { x: ui.keys.x, y: ui.keys.y + ui.keys.h - 10, w: 1, h: 1 });
+        a.slint_pointer_pick(x + 3.0, y);
+        a.tick(&Input::default());
+        assert!(rms(&render(&mut p, 12)) > 0.02, "the touched key sounds");
+        a.slint_pointer_pick(-1.0, -1.0);
+        a.tick(&Input::default());
+        render(&mut p, 300);
+        assert!(rms(&render(&mut p, 8)) < 0.002);
+        // The screen is a full-screen picture the GUI can show.
+        assert!(a.wants_fullscreen());
+        assert!(matches!(a.slint_extra(), SlintExtra::Screen(_)));
+    }
+
+    /// Writes the screens as PNGs for a look: `PORTAMAX_DUMP=dir cargo test dump_screens -- --ignored`.
+    #[test]
+    #[ignore]
+    fn dump_screens() {
+        let Some(dir) = std::env::var_os("PORTAMAX_DUMP") else { return };
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let save = |name: &str, fb: &FrameBuffer| {
+            let mut rgb = Vec::new();
+            for &p in fb.buffer() {
+                rgb.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8]);
+            }
+            let mut enc = png::Encoder::new(std::fs::File::create(dir.join(name)).unwrap(), WIDTH as u32, HEIGHT as u32);
+            enc.set_color(png::ColorType::Rgb);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header().unwrap().write_image_data(&rgb).unwrap();
+        };
+        let mut fb = FrameBuffer::new();
+        let mut a = app();
+        a.select_patch(1);
+        let mut input = Input::default();
+        input.midi_keys.0[60] = 100;
+        input.midi_keys.0[64] = 100;
+        a.tick(&input);
+        a.draw(&mut fb);
+        save("rhodes.png", &fb);
     }
 }

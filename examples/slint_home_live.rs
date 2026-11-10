@@ -9718,7 +9718,7 @@ fn main() {
         ui.set_notice(sound_for_timer.toast().unwrap_or_default().into());
         ui.set_audio_connected(audio_host.is_connected());
 
-        // Apps with a window of their own (O&C's modules): open, update or close it.
+        // Apps with a window of their own (O&C's focused module): open, update or close it.
         {
             let mut windows = popouts_for_timer.borrow_mut();
             let mut apps_ref = apps_for_timer.borrow_mut();
