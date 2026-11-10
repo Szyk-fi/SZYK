@@ -78,6 +78,8 @@ mod plaits;
 mod plaits_layout;
 #[path = "../src/apps/plaits_play.rs"]
 mod plaits_play;
+#[path = "../src/apps/engine_leds.rs"]
+mod engine_leds;
 #[path = "slint_common/live_midi.rs"]
 mod live_midi;
 /// `audio_devices.rs` calls `crate::run_inference` -- same no-op

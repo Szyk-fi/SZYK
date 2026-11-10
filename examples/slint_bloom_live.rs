@@ -51,6 +51,8 @@ pub mod plaits;
 mod plaits_layout;
 #[path = "../src/apps/plaits_play.rs"]
 mod plaits_play;
+#[path = "../src/apps/engine_leds.rs"]
+mod engine_leds;
 // Anemone's own source refers to `crate::apps::plaits::...` (the real
 // crate's module path) -- this re-export makes that path resolve to
 // the same flat `plaits` module declared above, without needing a

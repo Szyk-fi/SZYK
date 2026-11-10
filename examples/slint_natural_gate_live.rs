@@ -54,6 +54,8 @@ mod plaits;
 mod plaits_layout;
 #[path = "../src/apps/plaits_play.rs"]
 mod plaits_play;
+#[path = "../src/apps/engine_leds.rs"]
+mod engine_leds;
 #[path = "../src/apps/natural_gate.rs"]
 mod natural_gate;
 pub fn run_inference(block: &mut [f32]) {
