@@ -74,9 +74,18 @@ to the app's own panel. The layout is the same in every app:
 | **Knob 1 / 2** | Turn the hero pair (badged 1 and 2); knob 1 press = next pair, knob 2 press = reset the pair |
 | **D-pad up/down** | Step the app's main choice (engine, preset, algorithm, octave, track, scene...) |
 | **Stick, hands, mod wheel, aftertouch** | Push the routed controls away from their knob setting; letting go returns exactly to it; stick click keeps the pushed sound |
+| **ASSIGN** (title-bar chip; or hold L1 and click the stick) | Open the ASSIGN sheet: pick which parameter the stick, hands, mod wheel, aftertouch and pad pressure move, how much, with which curve, spring or latch. Saved per app. See [ASSIGN](ASSIGN.md) |
 | **Controls layer** | 16 parameters on the pads; tap one, knob 2 turns it |
 | **Moments layer** | Tap = recall a whole sound, hold 0.6 s = store (saved to `saves/<app>/moments.json`) |
 | **Throws layer** | Hold a pad to push a control somewhere (feedback up, freeze, octave...); release springs back |
+
+**ASSIGN.** Every app that has something to push also has the ASSIGN sheet (the chip in the title bar; hold L1 and click the
+stick on the hardware). It lists the eight sources (Stick X, Stick Y, stick click, left and right hand, mod wheel,
+aftertouch, pad pressure) and the parameters each one moves, with live values; tap a target to pick another from a scrolling
+list, or press LEARN and turn the parameter yourself. Each target has an amount from -100 to +100 %, a curve and spring or
+latch. RESET TO APP DEFAULTS brings the app's own routing back. Apps that are not built on the play view are routed through
+their menu rows (a choice or a switch is never pushed); the few that read the stick themselves are listed in
+[ASSIGN](ASSIGN.md).
 
 On a play-view app a MIDI keyboard plays the app's pads by pitch where the
 pads are pitched. Utilities (Settings, Mixer, Now Playing, MIDI Learn, CV Out, Portal,
