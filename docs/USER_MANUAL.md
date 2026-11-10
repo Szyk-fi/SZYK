@@ -856,43 +856,6 @@ Tessera is an original 16-voice, two-layer polysynth with three oscillators per 
 * **Saves**: each copy of the app keeps its own user slots and favourites.
 * Details, CPU figures and gaps: `docs/TESSERA.md`; feature checklist with sources: `docs/IRIDIUM_CLASS_SPEC.md`.
 
-### 3.12 Rhodes
-
-A Mark I style tine electric piano, synthesised (no samples). Pads are a chromatic
-keyboard, and it takes MIDI and sequencer notes like every instrument. Twelve voices.
-
-**The screen is a touch screen** (mouse or finger; knob 1 picks a control, knob 2
-changes it, and pressing knob 2 resets it). Across the top is the **patch**: arrows,
-or one of twenty numbered chips. Under it are nine knobs (drag one up or down), the
-Level slider, the Tremolo / Auto-pan switch, the Sustain pedal, the octave buttons
-and a two-octave keyboard you can play by touch.
-
-**Patches.** Twenty settings of the panel: Mark I Clean; **Riders on the Storm** (rainy,
-slow tremolo, soft bell, long ring) and **Storm Bass** (the piano-bass register, one
-octave down, dark); **Way Out Funk** (dry, bright and biting, in the vein of the
-Beastie Boys' instrumental records) and **Way Out Dusty** (dull, short, tape-worn);
-Jazz Mellow, Jazz Club and Bebop Comping; Funk Stab and Auto-Pan Funk; Soul Ballad,
-Gospel Warm and Neo-Soul; Fusion Bell; Rock Stage; Suitcase Vibrato; Bossa Dream;
-Lounge Late; Pop Sparkle; Dub Chop. A patch sets Bark, Bell, Hammer, Decay, Velocity,
-the EQ, the tremolo and the octave, and leaves Level and the pedal where you had
-them. They are tuned by ear to the character of the records they are named for;
-none was measured against a recording, and none claims to match one.
-
-- **Bark**: how close the tine sits to the pickup. More bark gives the growl, and it
-  grows with how hard you play and fades as the note rings down.
-- **Bell**: the metallic ping on the attack (the tine's 6.3x overtone). Hard keys ring it more.
-- **Hammer**: felt click and key thump. **Decay**: length of the ring. **Velocity**:
-  how much key velocity changes loudness and brightness.
-- **Bass / Treble**: shelving tone controls, +/-12 dB.
-- **Trem Depth / Rate / Mode**: Tremolo is the same on both sides; Auto-pan swings
-  left and right like a Suitcase.
-- **Pedal**: Down holds the dampers off. **Octave** shifts the pads.
-
-Modulation inputs: V/Oct (a note is struck that many semitones from its key, read when it starts), Trig (plays the
-last key, middle C if none, while high), Level (a 0..1 gain on the voice, ahead of the Mixer fader), Bark, Bell,
-Decay, Trem Depth, Trem Rate, Bass, Treble. Its audio tap for a processor is taken before the Mixer fader.
-It has no Stick, hands or wheel routing sheet yet (it is listed as excluded in `assign_menu::EXCLUDED`).
-
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**

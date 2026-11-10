@@ -120,7 +120,6 @@ in fact be routed, or if a reason is empty):
 |---|---|
 | Utility: nothing continuous to push | cards, controller, cv_out, files, midi_learn, norns, now_playing, pads, projects, samples |
 | Reads the stick, hands and shoulders itself | acidlab, amp_neural, analog_drums, arc, arc_knobs, arp, bebot, emcee, grid, keyboard, loom, looper, oc, orca, pedalboard, prophet, slicer, studio, theremin, tuner, vocoder |
-| Play surface with its own panel and no play-kit column yet | rhodes |
 
 These keep their own gestures; a second route would fight them. Giving one of them a sheet means moving its stick code
 onto the play kit first.

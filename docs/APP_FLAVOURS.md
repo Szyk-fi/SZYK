@@ -215,7 +215,6 @@ or a big meter pair as hero, transport legends below. Dials: tape reel and Bakel
 | now_playing | Now Playing | Record-sleeve rows with a vinyl disc that glows where a source sounds (TapeList; Rust supplies slint_row_shapes) |
 | field | Field | Khaki canvas notebook: backlit VU, graph-paper take log with the waveform, dials on masking-tape labels |
 | projects | Projects | Manila folders with stamped FOLDER tags (TapeList) |
-| rhodes | Rhodes | Mark I suitcase: black vinyl and silver-sparkle plate with chrome legends and the orange badge, on the family's generic body (variant code 69 has no body of its own) |
 
 ### 4. Retro computer and CRT (6 apps): phosphor, scanlines, terminal type
 

@@ -338,7 +338,6 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("oc", "reads the stick, hands and shoulders itself (Ornament and Crime)"),
     ("orca", "reads the stick, hands and shoulders itself (grid cursor)"),
     ("pedalboard", "reads the stick, hands and shoulders itself (pedal gestures)"),
-    ("rhodes", "a play surface (keys, MIDI, pedal) with its own panel and no play-kit column yet, so no sheet; its stick, hands and wheels are unused rather than routed"),
     ("prophet", "reads the stick, hands and shoulders itself (wheel and gestures)"),
     ("slicer", "reads the stick, hands and shoulders itself (slice gestures)"),
     ("studio", "reads the stick, hands and shoulders itself (tempo and view gestures)"),

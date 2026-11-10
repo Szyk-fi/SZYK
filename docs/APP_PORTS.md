@@ -891,23 +891,6 @@ No ports (a screen-only app).
 | in | Rev2: B Filter Env Amount | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Rev2 | audio | wired | declared on the AudioBus |
 
-### Rhodes
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Rhodes: Bark | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rhodes: Bell | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rhodes: Decay | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rhodes: Trem Depth | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rhodes: Trem Rate | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rhodes: Bass | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rhodes: Treble | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Rhodes: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Rhodes: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Rhodes: Level | level | works | measured: driving it changes the sound |
-| out | audio Rhodes | audio | works | audible in the audit |
-
 ### Rings
 
 | dir | port | kind | status | note |
@@ -1643,4 +1626,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-103 apps. Port rows: 233 works, 681 wired, 183 unverified, 0 declared only, 0 missing, 9 n/a.
+102 apps. Port rows: 228 works, 674 wired, 183 unverified, 0 declared only, 0 missing, 9 n/a.
