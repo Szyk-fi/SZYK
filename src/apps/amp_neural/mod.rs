@@ -33,7 +33,7 @@ mod engine;
 mod fx;
 mod library;
 mod nam;
-mod neural;
+pub(crate) mod neural;
 mod params;
 mod rigs;
 mod rtn;

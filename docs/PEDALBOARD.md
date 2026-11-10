@@ -1,6 +1,6 @@
 # Pedalboard
 
-A ten-slot guitar pedalboard for the ROVE: 36 pedal models in eight families, each with every control its
+A ten-slot guitar pedalboard for the ROVE: 123 pedal models in eight families, each with every control its
 face shows plus a hidden layer (dip switches, deep knobs), expression and ramp mapping on every control, scenes,
 tap tempo and a tuner. Feed it the demo guitar, the demo bass, a live input, or any app on the audio bus.
 
@@ -154,14 +154,27 @@ or bouncing, rising or falling per control. This is how the Chase Bliss-style "r
 knob positions" are done: any control, not a fixed list. The dip switches and deep knobs of each pedal are listed
 in the manual and are only on the Edit screen.
 
-## Neural capture: not included, on purpose
+## NAM captures: two pedals
 
-The brief asked for a neural-capture slot only if the amp app already had a NAM / AIDA-X loader. The sibling amp
-app's tree has a clean-room NAM parser (`src/apps/amp_neural/nam.rs`: WaveNet and LSTM) but it is uncommitted,
-the app has no `mod.rs` yet, and its API is still moving. A slot here would either duplicate it (forbidden) or
-depend on files that are not in the repository. So there is no neural-capture pedal and no placeholder for one.
-When the amp app lands, a "Capture" pedal is a thin wrapper: `nam::parse`, `tick` per sample, input / output trim
-and a 4x-free path (captures include their own aliasing behaviour).
+`NAM Capture` (Drive) and `NAM Amp` (Amp & Cab) each hold one `.nam` capture, chosen on the pedal face with the
+PREV / NEXT buttons either side of the name display (hardware: L1 + K1 steps forward). The list is every `.nam`
+in `sd/nam/` followed by the factory models in `assets/amp/models`. With nothing available the display reads
+`EMPTY - add .nam files to sd/nam/`. The engine is the amp app's (`amp_neural::neural`, nothing forked).
+
+* Controls: TRIM (input, -12..+12 dB), LEVEL (output, -18..+18 dB), MATCH (on: output is loudness-normalised
+  from the capture's metadata towards -18 dB, clamped +-18 dB; off: raw capture level).
+* Loading happens on a loader thread (read, FNV-1a hash, parse, finite-output probe). The audio thread never
+  allocates or blocks; a new capture crossfades in over 25 ms, so a swap does not click.
+* A capture that is missing, corrupt, changed, produces non-finite output or is too heavy becomes a clean
+  bypass (dry signal passes bit-exact) with the reason on the face, the side panel, the board tile and a toast.
+* Cost: model cost is estimated from the weight count at 600 MHz and 2 MAC/cycle; one capture may use at most
+  85% of a core and the whole board shares that budget. A run-time guard also drops a capture to bypass if the
+  measured load stays above 90% for 200 blocks. A bypassed pedal does not run its model.
+* Persistence: scenes, user boards and board files store `cap` = file name, size and FNV-1a hash. A missing file
+  keeps the reference and shows a warning; a file whose size or hash changed is refused as CHANGED.
+  Only plain `*.nam` names are accepted (no paths).
+* No third-party captures are bundled. The two factory models are the amp app's example WaveNet and a synthetic
+  LSTM reference, not real amps. Not auditioned by ear.
 
 ## Not supported (said plainly)
 

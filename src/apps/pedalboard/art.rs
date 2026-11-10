@@ -17,6 +17,13 @@ pub fn hash(x: i32, y: i32, s: i32) -> u32 {
     h ^ (h >> 15)
 }
 
+/// The small "NAM" tag that marks a pedal which holds a neural capture (picker cards, side panel).
+pub fn nam_chip(c: &mut Canvas, x: i32, y: i32) {
+    c.rrect(x, y, 30, 14, 4.0, 0x0C2A2E);
+    c.rrect_line(x, y, 30, 14, 4.0, 1.0, 0x4FD1C5);
+    c.text("NAM", x + 15, y + 1, Fnt::S, 1, 0x7FE8DC, 0);
+}
+
 /// `c` lightened (t > 0) or darkened (t < 0).
 pub fn shade(c: u32, t: f32) -> u32 {
     if t >= 0.0 { mix(c, 0xFFFFFF, t) } else { mix(c, 0x000000, -t) }

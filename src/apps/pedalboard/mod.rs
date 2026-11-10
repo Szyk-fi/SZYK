@@ -19,6 +19,7 @@ macro_rules! mk {
 pub mod amps;
 pub mod art;
 pub mod canvas;
+pub mod capture;
 pub mod defs;
 pub mod delay;
 pub mod drive;
@@ -53,6 +54,8 @@ mod tests_fx;
 mod tests_picker;
 #[cfg(test)]
 mod tests_gear;
+#[cfg(test)]
+mod tests_nam;
 #[cfg(test)]
 mod catalogue_dump;
 mod presets;
@@ -122,10 +125,18 @@ pub struct PedalboardApp {
     gain: (Arc<AtomicF32>, Arc<AtomicF32>),
     taken: bool,
     dirty: bool,
+    /// Per slot: the capture request generation whose failure has been announced.
+    nam_warned: [u32; SLOTS],
 }
 
 impl PedalboardApp {
     pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, dir: PathBuf) -> Self {
+        Self::new_with_captures(modbus, mixer, bus, dir, None)
+    }
+
+    /// As `new`, with the folders the capture pedals read `.nam` files from (the card's `nam/` and the factory examples
+    /// when `None`). The folders are set before the saved board is applied, so its captures load from them.
+    pub fn new_with_captures(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, dir: PathBuf, caps: Option<Vec<PathBuf>>) -> Self {
         let out_bus = bus.register(NAME);
         let gain = mixer.register(NAME, &modbus);
         let exp: [Arc<AtomicF32>; NEXP] = std::array::from_fn(|k| modbus.register(format!("{NAME}: Exp {}", k + 1)));
@@ -133,6 +144,9 @@ impl PedalboardApp {
         let out_l = bus.register(&format!("{NAME}: Left"));
         let out_r = bus.register(&format!("{NAME}: Right"));
         let sh = Arc::new(Shared::with_cv(exp, modbus.register(format!("{NAME}: Mix")), modbus.register(format!("{NAME}: Width")), modbus.register(format!("{NAME}: Balance"))));
+        if let Some(d) = caps {
+            sh.nam_lib.set_dirs(d);
+        }
         let scenes = load_scenes(&dir);
         let pre = presets::PedPresets::new(sh.clone(), dir.clone());
         let first = load_board(&dir).unwrap_or_else(|| scenes[0].clone());
@@ -145,10 +159,26 @@ impl PedalboardApp {
         let mut app = PedalboardApp {
             sh, ui, canvas: Canvas::new(PW, PH), scenes, pre, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0,
             toast: (String::new(), 0), board_name: String::new(), board_count: 0, preset_req: false, board_tick: 0, pitch: None, pitch_hold: 0, cents: 0.0, a4: 440.0, tuner_tick: 0, scene_cv, last_scene_cv: -1, exp_now: [0.0; NEXP],
-            touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false,
+            touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false, nam_warned: [0; SLOTS],
         };
         app.ui.slot = app.sh.order[0].load(Ordering::Relaxed);
         app
+    }
+
+    /// A capture that could not be used (file missing or changed, too heavy, ...) is announced once, with the slot.
+    fn nam_warnings(&mut self) {
+        for i in 0..SLOTS {
+            let n = &self.sh.slots[i].nam;
+            if n.state() != capture::ST_FAULT || !self.def(i).is_some_and(capture::is_capture) {
+                continue;
+            }
+            let g = n.generation();
+            if self.nam_warned[i] != g {
+                self.nam_warned[i] = g;
+                let msg = format!("Slot {}: {}", self.pos_of(i) + 1, n.status().text);
+                self.say(msg);
+            }
+        }
     }
 
     fn say(&mut self, s: impl Into<String>) {
@@ -224,6 +254,7 @@ impl PedalboardApp {
 
     fn open_slot(&mut self, slot: usize) {
         self.ui.slot = slot;
+        self.sh.nam_lib.rescan();
         self.ui.cursor = self.pos_of(slot);
         if let Some(d) = self.def(slot) {
             self.ui.ctl = Ui::items(d)[0];
@@ -468,6 +499,15 @@ impl PedalboardApp {
                 self.dirty = true;
             }
             Act::Edit => self.ui.view = View::Edit,
+            Act::Cap(d) => {
+                if self.def(slot).is_some_and(capture::is_capture) {
+                    match self.sh.slots[slot].nam.step(d) {
+                        Some(name) => self.say(format!("Capture: {name}")),
+                        None => self.say(capture::EMPTY_MSG),
+                    }
+                    self.dirty = true;
+                }
+            }
             Act::Tile(_) | Act::Wet | Act::Width | Act::PanOut | Act::Bal | Act::InGain | Act::OutGain | Act::BpmSlide | Act::Toe(_) | Act::Nothing => {}
         }
     }
@@ -612,6 +652,9 @@ impl PedalboardApp {
                 }
                 if input.shoulders[0] && k2 != 0 {
                     return self.neighbour(k2);
+                }
+                if input.shoulders[0] && k1 != 0 && capture::is_capture(def) {
+                    return self.act(Act::Cap(k1));
                 }
                 if k2 != 0 {
                     self.step_ctl(slot, self.ui.ctl, k2, false);
@@ -879,6 +922,7 @@ impl App for PedalboardApp {
     fn hint(&self) -> String {
         match self.ui.view {
             View::Board => "DPAD CURSOR - K2 OPEN - K1 MOVE - PADS 1-10 FOOTSWITCH - R1 NEXT VIEW",
+            View::Face if self.def(self.ui.slot).is_some_and(capture::is_capture) => "DPAD CONTROL - K2 FINE - L1+K1 CAPTURE - PRESS K2 BYPASS - R1 EDIT",
             View::Face => "DPAD CONTROL - K2 FINE - K1 COARSE - PRESS K2 BYPASS - R1 EDIT",
             View::Edit => "DPAD ROW - K2 VALUE - K1 SOURCE - PRESS K2 RISE/FALL - R1 BACK",
             View::Browse => "K1 FILTER - K2 PEDAL - PRESS K2 ADD - R1 CANCEL",
@@ -937,6 +981,7 @@ impl App for PedalboardApp {
     }
     fn tick(&mut self, input: &Input) {
         self.sh.reap();
+        self.nam_warnings();
         self.board_tick += 1;
         if self.board_tick % 8 == 1 {
             self.refresh_board();

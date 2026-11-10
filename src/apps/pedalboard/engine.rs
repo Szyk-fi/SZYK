@@ -15,6 +15,7 @@
 use super::defs::*;
 use super::dsp::*;
 use super::bass::Bass;
+use super::capture::{NamBudget, NamLib, NamSlot};
 use super::pluck::Pluck;
 use crate::audio::AudioProcessor;
 use crate::audio_bus::{AudioBus, NO_SOURCE};
@@ -39,6 +40,8 @@ pub struct Duo { pub l: Box<dyn Pedal>, pub r: Box<dyn Pedal> }
 pub const SRC_NAMES: [&str; 6] = ["OFF", "EXP 1", "EXP 2", "EXP 3", "EXP 4", "RAMP"];
 
 pub struct SlotShared {
+    /// The capture of a NAM pedal in this slot (idle for every other pedal).
+    pub nam: Arc<NamSlot>,
     pub kind: AtomicUsize,
     pub bypass: AtomicBool,
     pub aux: AtomicBool,
@@ -55,8 +58,9 @@ pub struct SlotShared {
     pub ramp_now: AtomicF32,
 }
 impl SlotShared {
-    fn new() -> SlotShared {
+    fn new(index: usize, lib: &Arc<NamLib>, budget: &Arc<NamBudget>) -> SlotShared {
         SlotShared {
+            nam: Arc::new(NamSlot::new(index, lib.clone(), budget.clone())),
             kind: AtomicUsize::new(EMPTY), bypass: AtomicBool::new(true), aux: AtomicBool::new(false), lane: AtomicU8::new(0),
             v: std::array::from_fn(|_| AtomicF32::new(0.5)), src: std::array::from_fn(|_| AtomicU8::new(0)), fall: std::array::from_fn(|_| AtomicBool::new(false)),
             toe: std::array::from_fn(|_| AtomicF32::new(-1.0)), bounce: AtomicBool::new(false), sweep_top: AtomicBool::new(true), tap_ramp: AtomicBool::new(false),
@@ -68,6 +72,9 @@ impl SlotShared {
 }
 
 pub struct Shared {
+    /// Where the capture pedals find their `.nam` files.
+    pub nam_lib: Arc<NamLib>,
+    pub nam_budget: Arc<NamBudget>,
     pub slots: [SlotShared; SLOTS],
     pub order: [AtomicUsize; SLOTS],
     pub parallel: AtomicBool,
@@ -118,8 +125,10 @@ impl Shared {
     pub fn new(exp: [Arc<AtomicF32>; NEXP]) -> Shared { Shared::with_mix(exp, Arc::new(AtomicF32::new(0.0))) }
     pub fn with_mix(exp: [Arc<AtomicF32>; NEXP], mix_cv: Arc<AtomicF32>) -> Shared { Shared::with_cv(exp, mix_cv, Arc::new(AtomicF32::new(0.0)), Arc::new(AtomicF32::new(0.0))) }
     pub fn with_cv(exp: [Arc<AtomicF32>; NEXP], mix_cv: Arc<AtomicF32>, width_cv: Arc<AtomicF32>, pan_cv: Arc<AtomicF32>) -> Shared {
+        let nam_lib = Arc::new(NamLib::standard());
+        let nam_budget = Arc::new(NamBudget::new());
         Shared {
-            slots: std::array::from_fn(|_| SlotShared::new()), order: std::array::from_fn(AtomicUsize::new), parallel: AtomicBool::new(false), bal: AtomicF32::new(0.5),
+            slots: std::array::from_fn(|i| SlotShared::new(i, &nam_lib, &nam_budget)), nam_lib, nam_budget, order: std::array::from_fn(AtomicUsize::new), parallel: AtomicBool::new(false), bal: AtomicF32::new(0.5),
             in_norm: AtomicF32::new(0.5), out_norm: AtomicF32::new(0.7), bpm: AtomicF32::new(100.0), tapped: AtomicBool::new(false), mute: AtomicBool::new(false),
             in_peak: AtomicF32::new(0.0), out_peak: AtomicF32::new(0.0), demo: AtomicBool::new(false), bass: AtomicBool::new(false), source: AtomicUsize::new(NO_SOURCE), exp, hand: [AtomicF32::new(0.0), AtomicF32::new(0.0)], wet: AtomicF32::new(1.0), mix_cv, rate: AtomicF32::new(48000.0), cpu: AtomicF32::new(0.0),
             out_mode: AtomicU8::new(1), width: AtomicF32::new(0.5), pan: AtomicF32::new(0.5), split: AtomicBool::new(false), width_cv, pan_cv,
@@ -133,6 +142,7 @@ impl Shared {
         let s = &self.slots[slot];
         if kind == EMPTY {
             s.kind.store(EMPTY, Ordering::Release);
+            s.nam.release();
             if let Ok(mut g) = self.inbox[slot].lock() { *g = None; }
             return;
         }
@@ -141,6 +151,14 @@ impl Shared {
         let l = (def.make)(sr);
         let mut r = (def.make)(sr);
         r.set_right(sr);
+        let mut l = l;
+        if super::capture::is_capture(def) {
+            let owner = s.nam.begin_owner();
+            l.attach_capture(s.nam.clone(), 0, owner);
+            r.attach_capture(s.nam.clone(), 1, owner);
+        } else {
+            s.nam.release();
+        }
         let p = Duo { l, r };
         if defaults {
             let d = def.defaults();
@@ -150,9 +168,15 @@ impl Shared {
         }
         if let Ok(mut g) = self.inbox[slot].lock() { *g = Some(p); }
         s.kind.store(kind, Ordering::Release);
+        if super::capture::is_capture(def) {
+            s.nam.started(defaults);
+        }
     }
     /// UI thread: drop pedals the audio thread has handed back.
-    pub fn reap(&self) { for r in self.retired.iter() { if let Ok(mut g) = r.try_lock() { g.take(); } } }
+    pub fn reap(&self) {
+        for r in self.retired.iter() { if let Ok(mut g) = r.try_lock() { g.take(); } }
+        for s in self.slots.iter() { s.nam.reap(); }
+    }
     pub fn rebuild_all(&self) {
         for i in 0..SLOTS {
             let k = self.slots[i].kind.load(Ordering::Acquire);
