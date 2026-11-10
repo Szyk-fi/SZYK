@@ -6,6 +6,8 @@
 pub mod music_scales;
 #[path = "play_kit.rs"]
 pub mod play_kit;
+#[path = "assign.rs"]
+pub mod assign;
 
 use crate::audio::AudioProcessor;
 use crate::controller::ControllerState;
@@ -97,6 +99,10 @@ pub struct Input {
     /// `SIM_PAD_PRESSURE` while held, so a pressure route still does
     /// something audible in the simulator.
     pub pad_pressure: [f32; 16],
+    /// An edit from the ASSIGN sheet for the app's router (src/assign.rs); the shell sets it for one frame.
+    pub assign: Option<assign::Cmd>,
+    /// The ASSIGN sheet is open: the app shows its play view and puts its routing model on the play column.
+    pub assign_open: bool,
 }
 
 /// What a held pad with no real pressure data reports (see
@@ -482,6 +488,18 @@ pub trait App {
     /// The shared play column (see play_kit.rs) when the app is on its
     /// play view; `None` shows the usual parameter list instead.
     fn play_column(&self) -> Option<PlayColumn> { None }
+    /// ASSIGN (src/assign.rs): the routing sheet's model while the sheet is open. A kit app puts it on its play
+    /// column; the runtime answers for every other app from its menu rows. `None`: nothing to assign here.
+    fn assign_view(&self) -> Option<assign::AssignView> { self.play_column().and_then(|c| c.assign).map(|b| *b) }
+    /// The app can be routed, so the shell shows its ASSIGN button.
+    fn assign_available(&self) -> bool { self.play_column().is_some() }
+    /// An app that is not a play-surface app has the stick, the hands or the pads assigned to a parameter: the shell
+    /// hands those over instead of navigating with them. (Only the runtime wrapper answers.)
+    fn assign_takes_surface(&self) -> bool { false }
+    /// How the app takes part in ASSIGN (only the runtime wrapper knows; used by the registry audit).
+    fn assign_routing(&self) -> assign::Routing { assign::Routing::Unknown }
+    /// The app maps its own expression settings onto the sheet (Plaits) instead of using the shared engine.
+    fn assign_own(&self) -> bool { false }
     /// The one line every screen spends above the F bar. Derived from what
     /// the app is showing, so an app can't advertise a control that its
     /// current view ignores; override only for a screen with its own verbs.
@@ -1745,6 +1763,8 @@ pub struct PlayColumn {
     pub hand_labels: [String; 2],
     pub line: String,
     pub status: String,
+    /// The ASSIGN sheet's model, present only while the sheet is open.
+    pub assign: Option<Box<assign::AssignView>>,
 }
 
 

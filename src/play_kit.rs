@@ -41,6 +41,7 @@
 // given binary leaves unused here is expected, not dead.
 #![allow(dead_code)]
 
+use crate::app::assign::{Engine, Frame, Source, Table};
 use crate::app::{Input, PlayColumn, PlayDial};
 use crate::led_output::PadColor;
 use std::path::PathBuf;
@@ -52,12 +53,8 @@ use std::time::Instant;
 const MIN_MIDI_PAD_NOTE: usize = 21;
 /// Holding a Moments pad this long stores instead of recalling.
 pub const STORE_HOLD_S: f32 = 0.6;
-/// Stick travel moves a routed control by up to this much each way.
-const STICK_SPAN: f32 = 0.5;
-/// A hand fully in the beam moves its control by this much.
-const HAND_SPAN: f32 = 0.6;
-/// Full pad pressure moves its control by this much.
-const PRESSURE_SPAN: f32 = 0.6;
+// How far each source moves a control (the stick 50 %, a hand and pad pressure 60 %) is now an amount in the
+// ASSIGN table (`assign::Source::default_amount`); these are the same numbers the kit always used.
 /// While L1 is held, the stick must be pushed at least this far from
 /// centre to set the dial; inside it, the last value is simply kept.
 const SET_ENGAGE: f32 = 0.35;
@@ -338,14 +335,12 @@ pub struct PlayKit {
     /// Which dial of the hero pair the D-pad turns (0 or 1).
     focus_side: usize,
     pub focused: usize,
-    /// The offset currently applied to each control by expression/throws.
-    applied: Vec<f32>,
-    /// A stepped control's own setting while a throw holds it elsewhere.
-    throw_orig: Vec<Option<f32>>,
-    /// After a stick click keeps a sound, the stick is ignored until it
-    /// springs back to centre -- otherwise letting go would push the
-    /// sound the other way.
-    stick_kept: bool,
+    /// ASSIGN: which source pushes which control, and the offsets in force (src/assign.rs).
+    pub asg: Engine,
+    /// The control the player picked this frame (a Controls pad), for ASSIGN's learn.
+    touched: Option<usize>,
+    /// The ASSIGN sheet is open: the column carries its model and the menu gives way to the play view.
+    sheet_open: bool,
     moments: Vec<Option<serde_json::Value>>,
     moments_path: Option<PathBuf>,
     pad_since: [Option<Instant>; 16],
@@ -356,15 +351,6 @@ pub struct PlayKit {
     status_frames: u32,
     stick: [f32; 2],
     hands: [f32; 2],
-    /// The routes in force: the app's own (`cfg.routes`) until the player
-    /// rebinds one, or the saved set if there is one.
-    routes: Routes,
-    /// Which control pad pressure pushes (not part of `Routes`, which
-    /// every app already builds by hand).
-    pressure_route: Option<usize>,
-    routes_path: Option<PathBuf>,
-    /// A saved set was found, so an app's suggested defaults don't apply.
-    routes_loaded: bool,
     /// Stick x/y and hands l/r when the current control was grabbed.
     learn_base: [f32; 4],
     learn_armed: [bool; 4],
@@ -380,24 +366,15 @@ pub struct PlayKit {
     layer_dials: Option<[usize; 2]>,
 }
 
-/// Where each source is bound, for saving.
-#[derive(serde::Serialize, serde::Deserialize, Default)]
-struct SavedRoutes {
-    stick_x: Option<usize>,
-    stick_y: Option<usize>,
-    hand_l: Option<usize>,
-    hand_r: Option<usize>,
-    pressure: Option<usize>,
-}
-
 /// Where moments and bindings are saved: the project's `saves/` folder,
 /// unless `PORTAMAX_SAVES_DIR` points elsewhere (screenshot and demo runs
 /// use a scratch folder so they never touch the player's own saves).
-fn saves_root() -> PathBuf {
+pub fn saves_root() -> PathBuf {
     std::env::var_os("PORTAMAX_SAVES_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")))
 }
 
-const SOURCE_NAMES: [&str; 4] = ["Stick X", "Stick Y", "Left hand", "Right hand"];
+/// The four sources the wiggle gesture can bind, as ASSIGN sources.
+const WIGGLE: [Source; 4] = [Source::StickX, Source::StickY, Source::HandL, Source::HandR];
 
 impl PlayKit {
     /// `persist`: false keeps moments in memory (tests, previews).
@@ -413,29 +390,25 @@ impl PlayKit {
                 }
             }
         }
-        let routes_path = persist.then(|| saves_root().join(&key).join("routes.json"));
-        let mut routes = cfg.routes;
-        let mut pressure_route = None;
-        let mut routes_loaded = false;
-        if let Some(saved) = routes_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str::<SavedRoutes>(&t).ok()) {
-            routes = Routes { stick_x: saved.stick_x, stick_y: saved.stick_y, hand_l: saved.hand_l, hand_r: saved.hand_r };
-            pressure_route = saved.pressure;
-            routes_loaded = true;
-        }
-        PlayKit { cfg, moments, moments_path: path, routes, pressure_route, routes_path, routes_loaded, learn_armed: [true; 4], ..Default::default() }
+        let routes_path = (persist && !cfg.own_expression).then(|| saves_root().join(&key).join("routes.json"));
+        let asg = Engine::new(Table::from_routes(cfg.routes, None), routes_path);
+        PlayKit { cfg, moments, moments_path: path, asg, learn_armed: [true; 4], ..Default::default() }
+    }
+
+    /// The four legacy routes as they stand (the first target of each source).
+    pub fn routes(&self) -> Routes {
+        self.asg.table.routes()
     }
 
     /// An app's suggestion for what pad pressure should push, used only
     /// until the player (or a saved set) says otherwise.
     pub fn suggest_pressure_route(&mut self, control: usize) {
-        if !self.routes_loaded && self.pressure_route.is_none() {
-            self.pressure_route = Some(control);
-        }
+        self.asg.suggest_pressure(control);
     }
 
     /// Where pad pressure is routed right now.
     pub fn pressure_route(&self) -> Option<usize> {
-        self.pressure_route
+        self.asg.primary(Source::Pressure)
     }
 
     pub fn layer(&self) -> Layer {
@@ -462,6 +435,11 @@ impl PlayKit {
         if let Some(i) = self.cfg.layers.iter().position(|l| matches!(l, Layer::Native(n, _) if *n == id)) {
             self.layer = i;
         }
+    }
+
+    /// The control the player picked this frame (tapped its Controls pad), for ASSIGN's learn.
+    pub fn touched(&self) -> Option<usize> {
+        self.touched
     }
 
     pub fn flash(&mut self, msg: impl Into<String>) {
@@ -512,22 +490,25 @@ impl PlayKit {
         self.prev_grid = [false; 16];
         self.pad_since = [None; 16];
         self.pad_stored = [false; 16];
-        self.clear_offsets(host);
-        for c in 0..self.throw_orig.len() {
-            if let Some(orig) = self.throw_orig[c].take() {
-                host.kit_set_norm(c, orig);
-            }
-        }
+        self.sheet_open = false;
+        self.asg.release(host);
     }
 
     pub fn tick(&mut self, host: &mut dyn PlayHost, input: &Input) -> Step {
         let n = host.kit_control_count();
-        self.applied.resize(n, 0.0);
-        self.throw_orig.resize(n, None);
         if self.status_frames > 0 {
             self.status_frames -= 1;
         }
-        if input.shoulder_press[1] {
+        // The ASSIGN sheet's edits arrive on the input; while it is open the play view is what sits behind it.
+        if let Some(cmd) = input.assign.filter(|_| !self.cfg.own_expression) {
+            self.asg.command(host, cmd);
+        }
+        self.sheet_open = input.assign_open;
+        if input.assign_open {
+            self.menu = false;
+        }
+        self.touched = None;
+        if input.shoulder_press[1] && !input.assign_open {
             self.menu = !self.menu;
             self.flash(if self.menu { "Menu  (R1: back to play)" } else { "Play" });
         }
@@ -587,6 +568,9 @@ impl PlayKit {
             if !self.peek && layer == Layer::Controls && !self.menu {
                 self.learn(host, input, n);
             }
+        }
+        if let Some(msg) = self.asg.take_status() {
+            self.flash(msg);
         }
         Step { menu: self.menu || input.controller_edit, native, input: out }
     }
@@ -657,6 +641,7 @@ impl PlayKit {
             match layer {
                 Layer::Controls if down && !was && rank < n => {
                     self.focused = rank;
+                    self.touched = Some(rank);
                     if self.peek {
                         self.peek_grab = Some(rank);
                     }
@@ -702,59 +687,27 @@ impl PlayKit {
     /// Puts every control back on its knob setting (before a snapshot or
     /// recall, so moments never capture a passing gesture).
     fn clear_offsets(&mut self, host: &mut dyn PlayHost) {
-        for i in 0..self.applied.len() {
-            if self.applied[i] != 0.0 {
-                if let Some(cur) = host.kit_norm(i) {
-                    host.kit_set_norm(i, (cur - self.applied[i]).clamp(0.0, 1.0));
-                }
-                self.applied[i] = 0.0;
-            }
-        }
+        self.asg.clear_offsets(host);
     }
 
-    /// Stick, hands, mod wheel, aftertouch and held throws as offsets on
-    /// top of each control's own setting. The base is always recovered as
-    /// "current minus what we added", so turning a knob mid-gesture moves
-    /// the base, and letting go returns exactly to it.
+    /// Stick, hands, mod wheel, aftertouch, pad pressure and held throws as offsets on
+    /// top of each control's own setting (the ASSIGN table, src/assign.rs). The base is
+    /// always recovered as "current minus what we added", so turning a knob mid-gesture
+    /// moves the base, and letting go returns exactly to it.
     ///
     /// Values are written at frame rate (~60 Hz); apps that read their
     /// controls once per audio block hear that as fine steps on fast
     /// gestures. Plaits smooths in its DSP; others may want to as well.
     fn expression(&mut self, host: &mut dyn PlayHost, input: &Input, layer: Layer, n: usize) {
-        let r = self.routes;
-        if input.stick_click {
-            // Keep: whatever is applied becomes the new setting.
-            self.applied.iter_mut().for_each(|a| *a = 0.0);
-            self.stick_kept = true;
-            self.flash("Kept the stick's sound");
-        }
-        if input.stick[0].abs() < 0.08 && input.stick[1].abs() < 0.08 {
-            self.stick_kept = false;
-        }
-        let stick = if self.stick_kept || self.setting { [0.0; 2] } else { input.stick };
-        let mut want = vec![0.0f32; n];
-        let mut fixed: Vec<Option<f32>> = vec![None; n];
-        let mut add = |c: Option<usize>, v: f32| {
-            if let Some(c) = c.filter(|&c| c < n) {
-                want[c] += v;
-            }
-        };
-        add(r.stick_x, stick[0] * STICK_SPAN);
-        add(r.stick_y, stick[1] * STICK_SPAN);
-        let hand = |v: f32| if v > HAND_FLOOR { v * HAND_SPAN } else { 0.0 };
-        add(r.hand_l, hand(input.hands[0]));
-        add(r.hand_r, hand(input.hands[1]));
-        // A keyboard's wheel and pressure follow the stick's routing.
-        add(r.stick_y, input.mod_wheel * STICK_SPAN);
-        add(r.stick_x, input.aftertouch * STICK_SPAN);
         // The firmest pad being played pushes the pressure route. (Pads
         // are only "played" on a native layer whose pads make sound.)
+        let mut pressure = 0.0;
         if let Layer::Native(id, _) = layer {
             if host.kit_pads_play(id) {
-                let firmest = input.pad_pressure.iter().zip(input.grid.iter()).filter(|(_, &g)| g).map(|(&p, _)| p).fold(0.0f32, f32::max);
-                add(self.pressure_route, firmest * PRESSURE_SPAN);
+                pressure = input.pad_pressure.iter().zip(input.grid.iter()).filter(|(_, &g)| g).map(|(&p, _)| p).fold(0.0f32, f32::max);
             }
         }
+        let mut fixed: Vec<Option<f32>> = vec![None; n];
         if layer == Layer::Throws {
             for (i, t) in self.cfg.throws.iter().enumerate().take(16) {
                 if input.grid[rank_pad(i)] && t.control < n {
@@ -762,39 +715,17 @@ impl PlayKit {
                 }
             }
         }
-        for c in 0..n {
-            if want[c] == 0.0 && fixed[c].is_none() && self.applied[c] == 0.0 && self.throw_orig[c].is_none() {
-                continue;
-            }
-            if host.kit_stepped(c) {
-                // Stepped choices (freeze, a mode) can be thrown -- held at
-                // the throw's value, put back exactly on release -- but are
-                // never pushed by the stick or hands.
-                match (fixed[c], self.throw_orig[c]) {
-                    (Some(to), orig) => {
-                        if orig.is_none() {
-                            self.throw_orig[c] = host.kit_norm(c);
-                        }
-                        host.kit_set_norm(c, to);
-                    }
-                    (None, Some(orig)) => {
-                        host.kit_set_norm(c, orig);
-                        self.throw_orig[c] = None;
-                    }
-                    (None, None) => {}
-                }
-                continue;
-            }
-            let Some(cur) = host.kit_norm(c) else { continue };
-            let base = (cur - self.applied[c]).clamp(0.0, 1.0);
-            let new = fixed[c].unwrap_or(base + want[c]).clamp(0.0, 1.0);
-            if (new - cur).abs() > 1e-5 {
-                host.kit_set_norm(c, new);
-            }
-            // What actually landed, so a stepped setter can't drift the base.
-            let landed = host.kit_norm(c).unwrap_or(new);
-            self.applied[c] = landed - base;
-        }
+        let frame = Frame {
+            stick: input.stick,
+            click: input.stick_click,
+            hands: input.hands,
+            mod_wheel: input.mod_wheel,
+            aftertouch: input.aftertouch,
+            pressure,
+            setting: self.setting,
+            touched: self.touched,
+        };
+        self.asg.run(host, &frame, &fixed);
     }
 
     /// The dial L1 + stick sets: a control tapped during this hold, else
@@ -821,7 +752,7 @@ impl PlayKit {
         self.setting = true;
         let [x, y] = input.stick;
         if x.hypot(y) > 0.08 {
-            self.stick_kept = true;
+            self.asg.keep_stick();
         }
         let Some(c) = self.set_target().filter(|&c| c < n) else { return };
         if x.hypot(y) < SET_ENGAGE {
@@ -868,61 +799,12 @@ impl PlayKit {
     }
 
     fn bind_source(&mut self, host: &mut dyn PlayHost, source: usize, control: usize) {
-        if host.kit_stepped(control) {
-            self.flash(format!("{} is a choice: nothing can push it", host.kit_label(control)));
-            return;
-        }
-        // Put everything back on its base before a route moves, so the old
-        // target isn't left pushed.
-        self.clear_offsets(host);
-        let slot = match source {
-            0 => &mut self.routes.stick_x,
-            1 => &mut self.routes.stick_y,
-            2 => &mut self.routes.hand_l,
-            _ => &mut self.routes.hand_r,
-        };
-        let label = host.kit_label(control);
-        if *slot == Some(control) {
-            *slot = None;
-            self.flash(format!("{} no longer pushes {label}", SOURCE_NAMES[source]));
-        } else {
-            *slot = Some(control);
-            self.flash(format!("{} now pushes {label}", SOURCE_NAMES[source]));
-        }
-        self.save_routes();
+        // The wiggle gesture: the source takes the control as its first target, or lets go of it.
+        self.asg.toggle_primary(host, WIGGLE[source.min(3)].index(), control);
     }
 
     fn bind_pressure(&mut self, host: &mut dyn PlayHost, control: usize) {
-        if host.kit_stepped(control) {
-            self.flash(format!("{} is a choice: nothing can push it", host.kit_label(control)));
-            return;
-        }
-        self.clear_offsets(host);
-        let label = host.kit_label(control);
-        if self.pressure_route == Some(control) {
-            self.pressure_route = None;
-            self.flash(format!("Pressure no longer pushes {label}"));
-        } else {
-            self.pressure_route = Some(control);
-            self.flash(format!("Pressure now pushes {label}"));
-        }
-        self.save_routes();
-    }
-
-    fn save_routes(&self) {
-        let Some(path) = &self.routes_path else { return };
-        let saved = SavedRoutes {
-            stick_x: self.routes.stick_x,
-            stick_y: self.routes.stick_y,
-            hand_l: self.routes.hand_l,
-            hand_r: self.routes.hand_r,
-            pressure: self.pressure_route,
-        };
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).ok();
-        }
-        // A failed save only loses the binding on the next launch.
-        std::fs::write(path, serde_json::to_string_pretty(&saved).unwrap_or_default()).ok();
+        self.asg.toggle_primary(host, Source::Pressure.index(), control);
     }
 
     fn save_moments(&self) -> Result<(), String> {
@@ -1007,7 +889,12 @@ impl PlayKit {
                 knob: if k2 == Some(c) { 2 } else if pair.is_some_and(|p| p.contains(&c)) { 1 } else { 0 },
             })
             .collect();
-        let r = self.routes;
+        let t = &self.asg.table;
+        let r = t.routes();
+        let extra = |s: Source| {
+            let more = t.slots[s.index()].iter().filter(|x| !x.stale).count().saturating_sub(1);
+            if more > 0 { format!(" +{more}") } else { String::new() }
+        };
         PlayColumn {
             layer: self.layer().label().to_string(),
             dials,
@@ -1024,15 +911,18 @@ impl PlayKit {
                 .collect(),
             stick: self.stick,
             stick_label: format!(
-                "{} / {}{}",
+                "{}{} / {}{}{}",
                 Self::route_label(host, r.stick_x),
+                extra(Source::StickX),
                 Self::route_label(host, r.stick_y),
-                self.pressure_route.map(|c| format!(" · press {}", host.kit_label(c))).unwrap_or_default()
+                extra(Source::StickY),
+                t.primary(Source::Pressure).filter(|&c| c < host.kit_control_count()).map(|c| format!(" · press {}", host.kit_label(c))).unwrap_or_default()
             ),
             hands: self.hands,
-            hand_labels: [Self::route_label(host, r.hand_l), Self::route_label(host, r.hand_r)],
+            hand_labels: [format!("{}{}", Self::route_label(host, r.hand_l), extra(Source::HandL)), format!("{}{}", Self::route_label(host, r.hand_r), extra(Source::HandR))],
             line: host.kit_line(),
             status: self.status().to_string(),
+            assign: (self.sheet_open || self.asg.learning()).then(|| Box::new(self.asg.view(host, self.cfg.app_id))),
         }
     }
 }
@@ -1265,6 +1155,18 @@ mod tests {
         )
     }
 
+    impl PlayKit {
+        /// Test helper: point a source's first slot at a control (or clear it).
+        fn set_route(&mut self, s: Source, c: Option<usize>) {
+            let v = &mut self.asg.table.slots[s.index()];
+            v.clear();
+            if let Some(c) = c {
+                v.push(crate::app::assign::Slot::new(c, s));
+            }
+            self.asg.table.explicit[s.index()] = true;
+        }
+    }
+
     fn pad(rank: usize) -> Input {
         Input { grid: std::array::from_fn(|k| k == rank_pad(rank)), ..Default::default() }
     }
@@ -1406,7 +1308,7 @@ mod tests {
         assert!(s.native.is_none() && k.focused == 1);
         k.tick(&mut f, &Input::default());
         assert_eq!(k.layer_label(), "PLAY");
-        k.routes.stick_x = Some(6);
+        k.set_route(Source::StickX, Some(6));
         k.tick(&mut f, &Input { stick: [1.0, 0.0], ..Default::default() });
         assert_eq!(f.mode, 0);
     }
@@ -1427,7 +1329,7 @@ mod tests {
         // The stick's X axis already pushed control 0; sweeping it now
         // moves it to the grabbed control instead.
         k.tick(&mut f, &Input { stick: [1.0, 0.0], ..Default::default() });
-        assert_eq!(k.routes.stick_x, Some(4));
+        assert_eq!(k.routes().stick_x, Some(4));
         assert!(k.status().contains("Stick X now pushes C4"), "{}", k.status());
         k.tick(&mut f, &Input { stick: [1.0, 0.0], ..Default::default() });
         assert!((f.v[4] - 1.0).abs() < 1e-5, "the new target is pushed: {}", f.v[4]);
@@ -1436,11 +1338,11 @@ mod tests {
         for _ in 0..5 {
             k.tick(&mut f, &Input { stick: [1.0, 0.0], ..Default::default() });
         }
-        assert_eq!(k.routes.stick_x, Some(4));
+        assert_eq!(k.routes().stick_x, Some(4));
         // Let go, then sweep again: it unbinds.
         k.tick(&mut f, &Input::default());
         k.tick(&mut f, &Input { stick: [1.0, 0.0], ..Default::default() });
-        assert_eq!(k.routes.stick_x, None);
+        assert_eq!(k.routes().stick_x, None);
         assert!(k.status().contains("no longer pushes C4"), "{}", k.status());
         k.tick(&mut f, &Input::default());
         assert!((f.v[4] - 0.5).abs() < 1e-5, "unbound, it returns home: {}", f.v[4]);
@@ -1453,20 +1355,20 @@ mod tests {
         k.tick(&mut f, &pad(3));
         k.tick(&mut f, &Input::default());
         k.tick(&mut f, &Input { hands: [0.0, 0.8], ..Default::default() });
-        assert_eq!(k.routes.hand_r, Some(3), "the right hand had no route and now has one");
+        assert_eq!(k.routes().hand_r, Some(3), "the right hand had no route and now has one");
         // Control 6 is a choice (stepped): nothing may be bound to it.
         k.tick(&mut f, &Input::default());
         k.tick(&mut f, &pad(6));
         k.tick(&mut f, &Input::default());
         k.tick(&mut f, &Input { stick: [0.0, 1.0], ..Default::default() });
-        assert_eq!(k.routes.stick_y, Some(1), "unchanged");
+        assert_eq!(k.routes().stick_y, Some(1), "unchanged");
         assert!(k.status().contains("is a choice"), "{}", k.status());
     }
 
     #[test]
     fn pad_pressure_pushes_its_route_and_lets_go_exactly() {
         let (mut k, mut f) = (kit(), fake());
-        k.pressure_route = Some(5);
+        k.set_route(Source::Pressure, Some(5));
         k.tick(&mut f, &press(0, 0.5));
         assert!((f.v[5] - 0.8).abs() < 1e-5, "0.5 firmness x 0.6 span: {}", f.v[5]);
         k.tick(&mut f, &press(0, 0.25));
@@ -1474,7 +1376,7 @@ mod tests {
         k.tick(&mut f, &Input::default());
         assert!((f.v[5] - 0.5).abs() < 1e-5, "released: {}", f.v[5]);
         // Unrouted, pressure does nothing.
-        k.pressure_route = None;
+        k.set_route(Source::Pressure, None);
         k.tick(&mut f, &press(0, 1.0));
         assert!((f.v[5] - 0.5).abs() < 1e-5);
     }
@@ -1492,7 +1394,7 @@ mod tests {
             k.tick(&mut f, &press(2, 0.95));
         }
         assert_eq!(k.pressure_route(), Some(2));
-        assert!(k.status().contains("Pressure now pushes C2"), "{}", k.status());
+        assert!(k.status().contains("ressure now pushes C2"), "{}", k.status());
     }
 
     /// L1 held with a stick position.
@@ -1591,7 +1493,7 @@ mod tests {
         let (mut k, mut f) = (kit(), fake());
         k.tick(&mut f, &Input { shoulders: [true, false], ..pad(4) });
         k.tick(&mut f, &Input { shoulders: [true, false], stick: [1.0, 0.0], ..Default::default() });
-        assert_eq!(k.routes.stick_x, Some(0), "a peek is a look, not an edit");
+        assert_eq!(k.routes().stick_x, Some(0), "a peek is a look, not an edit");
     }
 
     #[test]
@@ -1599,8 +1501,8 @@ mod tests {
         let mut k = kit();
         k.suggest_pressure_route(3);
         assert_eq!(k.pressure_route(), Some(3));
-        k.routes_loaded = true;
-        k.pressure_route = None;
+        k.asg.loaded = true;
+        k.set_route(Source::Pressure, None);
         k.suggest_pressure_route(3);
         assert_eq!(k.pressure_route(), None, "the player's saved choice wins");
     }
@@ -1610,14 +1512,15 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kit_routes_{}", std::process::id()));
         let path = dir.join("routes.json");
         let (mut k, mut f) = (kit(), fake());
-        k.routes_path = Some(path.clone());
+        k.asg.set_path(Some(path.clone()));
         k.next_layer();
         k.tick(&mut f, &pad(4));
         k.tick(&mut f, &Input::default());
         k.tick(&mut f, &Input { stick: [1.0, 0.0], ..Default::default() });
-        let saved: SavedRoutes = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(saved.stick_x, Some(4));
-        assert_eq!(saved.stick_y, Some(1), "untouched routes are saved too");
+        let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved["stick_x"], 4);
+        assert_eq!(saved["stick_y"], 1, "untouched routes are saved too");
+        assert!(saved["assign"]["sources"]["stick_x"]["slots"][0]["target"] == "C4", "the full table is saved beside the legacy keys");
         std::fs::remove_dir_all(dir).ok();
     }
 
