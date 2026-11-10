@@ -1,0 +1,231 @@
+// The ASSIGN sheet (src/assign.rs, docs/ASSIGN.md): which control moves which parameter, in every app.
+// It is a shell-level sheet, drawn over the app area (between the title bar and the F bar) whatever the app's look, the
+// way the preset sheet is. Fixed layout in an 800 x 392 area: a title row, a list of the eight sources on the left and
+// the selected source's targets (up to three cards) on the right, a row of buttons. A target picker replaces the right
+// side while it is open. Every touch target is at least 36 px, every label at least 12 px.
+component AsgButton inherits Rectangle {
+    in property <string> label;
+    in property <color> ink;
+    in property <color> accent;
+    in property <bool> primary: false;
+    in property <bool> lit: false;
+    in property <bool> enabled: true;
+    callback tapped();
+    height: 36px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: root.primary || root.lit ? root.accent : root.ink.with-alpha(root.enabled ? 0.45 : 0.18);
+    background: root.primary ? root.accent : root.lit ? root.accent.with-alpha(0.2) : transparent;
+    Text {
+        text: root.label;
+        color: root.primary ? #000000 : root.lit ? root.accent : root.ink.with-alpha(root.enabled ? 1.0 : 0.4);
+        font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700;
+        horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+        width: parent.width - 6px; x: 3px;
+    }
+    TouchArea { enabled: root.enabled; clicked => { root.tapped(); } }
+}
+
+// A horizontal level: filled from the left, or from the middle for a signed source.
+component AsgBar inherits Rectangle {
+    in property <float> pos: 0;
+    in property <bool> bipolar: false;
+    in property <color> fill;
+    in property <color> track;
+    background: root.track;
+    border-radius: 2px;
+    Rectangle {
+        x: root.bipolar ? min(root.pos, 0.5) * parent.width : 0px;
+        width: root.bipolar ? abs(root.pos - 0.5) * parent.width : root.pos * parent.width;
+        height: parent.height; background: root.fill; border-radius: 2px;
+    }
+    if root.bipolar : Rectangle { x: parent.width / 2 - 0.5px; width: 1px; height: parent.height; background: root.fill.with-alpha(0.7); }
+}
+
+export component AssignSheet inherits Rectangle {
+    in property <color> ink: #ffffff;
+    in property <color> paper: #000000;
+    in property <color> accent: #ffb000;
+    in property <string> title;
+    in property <string> status;
+    in property <bool> is-default: true;
+    in property <bool> spring-only: false;
+    // 0 = the source list has the hardware cursor, 1 = the target cards, 2 = the picker.
+    in property <int> cursor: 0;
+    // The eight sources.
+    in property <[string]> src-names;
+    in property <[string]> src-sums;
+    in property <[float]> src-pos;
+    in property <[bool]> src-bi;
+    in property <int> sel-src: 0;
+    in property <string> src-live-text;
+    // The selected source's targets.
+    in property <[string]> slot-targets;
+    in property <[string]> slot-values;
+    in property <[float]> slot-norms;
+    in property <[int]> slot-amounts;
+    in property <[string]> slot-curves;
+    in property <[string]> slot-modes;
+    in property <[bool]> slot-stale;
+    in property <int> sel-slot: 0;
+    in property <bool> can-add: true;
+    in property <string> src-help;
+    // The picker.
+    in property <bool> picker-open: false;
+    in property <string> pick-title;
+    in property <[string]> pick-names;
+    in property <[string]> pick-values;
+    in property <[float]> pick-norms;
+    in property <[bool]> pick-ok;
+    in property <int> pick-cur: -1;
+    in property <int> pick-sel: 0;
+    callback src(int);
+    callback slot(int);
+    callback pick-open(int);
+    callback pick(int);
+    callback amount(int, int);
+    callback step(int, int);
+    callback curve(int);
+    callback mode(int);
+    callback learn(int);
+    callback remove(int);
+    callback btn(int);
+    // Drag on the selected source's meter: the position 0..1 across it, and whether a finger is down.
+    callback meter(float, bool);
+    property <color> dim: root.ink.with-alpha(0.55);
+    background: root.paper.with-alpha(0.98);
+    TouchArea { }
+
+    // Title row.
+    Text { x: 14px; y: 4px; width: parent.width - 260px; height: 36px; text: root.title; color: root.ink; font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700; letter-spacing: 2px; vertical-alignment: center; overflow: elide; }
+    Text { x: parent.width - 252px; y: 4px; width: 160px; height: 36px; text: root.is-default ? "APP DEFAULTS" : "CUSTOM"; color: root.is-default ? root.dim : root.accent; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; }
+    AsgButton { x: parent.width - 86px; y: 4px; width: 76px; label: "CLOSE"; ink: root.ink; accent: root.accent; primary: true; tapped => { root.btn(0); } }
+
+    // The source list.
+    for n[i] in root.src-names : Rectangle {
+        x: 8px; y: 44px + i * 36px; width: 252px; height: 36px;
+        Rectangle { y: 1px; height: parent.height - 2px; border-radius: 4px;
+            background: i == root.sel-src ? root.accent.with-alpha(0.2) : transparent;
+            border-width: i == root.sel-src && root.cursor == 0 ? 2px : 1px;
+            border-color: i == root.sel-src ? root.accent : root.ink.with-alpha(0.16); }
+        Text { x: 10px; y: 3px; width: 104px; height: 15px; text: n; color: i == root.sel-src ? root.accent : root.ink; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+        AsgBar { x: 116px; y: 8px; width: parent.width - 126px; height: 5px; pos: root.src-pos[i]; bipolar: root.src-bi[i]; fill: root.accent; track: root.ink.with-alpha(0.14); }
+        Text { x: 10px; y: 18px; width: parent.width - 18px; height: 15px; text: root.src-sums[i]; color: root.src-sums[i] == "not assigned" ? root.ink.with-alpha(0.6) : root.ink; font-family: "JetBrains Mono"; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        TouchArea { clicked => { root.src(i); } }
+    }
+
+    // The right side: the selected source's header, its meter and its targets.
+    if !root.picker-open : Rectangle {
+        x: 268px; y: 44px; width: parent.width - 276px; height: 288px;
+        Rectangle {
+            x: 0px; y: 0px; width: parent.width; height: 36px; border-radius: 4px;
+            border-width: 1px; border-color: root.ink.with-alpha(0.3); background: root.ink.with-alpha(0.05);
+            AsgBar { x: 6px; y: 28px; width: parent.width - 12px; height: 4px; pos: root.src-pos[root.sel-src]; bipolar: root.src-bi[root.sel-src]; fill: root.accent; track: root.ink.with-alpha(0.16); }
+            Text { x: 10px; y: 2px; width: parent.width - 130px; height: 24px; text: root.src-names[root.sel-src] + "   " + root.src-help; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+            Text { x: parent.width - 120px; y: 2px; width: 110px; height: 24px; text: root.src-live-text; color: root.accent; font-family: "JetBrains Mono"; font-size: 13px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; }
+            TouchArea {
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down || e.kind == PointerEventKind.move) && self.pressed { root.meter(clamp(self.mouse-x / self.width, 0, 1), true); }
+                    if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.meter(0.5, false); }
+                }
+            }
+        }
+        for t[i] in root.slot-targets : Rectangle {
+            x: 0px; y: 40px + i * 78px; width: parent.width; height: 74px; border-radius: 4px;
+            border-width: i == root.sel-slot && root.cursor == 1 ? 2px : 1px;
+            border-color: i == root.sel-slot ? root.accent : root.ink.with-alpha(0.25);
+            background: i == root.sel-slot ? root.accent.with-alpha(0.08) : transparent;
+            // Row A: the target (tap for the picker), its live value, Learn and remove.
+            Rectangle {
+                x: 4px; y: 1px; width: parent.width - 148px; height: 36px; border-radius: 4px;
+                border-width: 1px; border-color: root.ink.with-alpha(0.3); background: root.ink.with-alpha(0.06);
+                Rectangle { x: 6px; y: parent.height - 7px; width: parent.width - 12px; height: 3px; background: root.ink.with-alpha(0.14); border-radius: 1px;
+                    Rectangle { width: clamp(root.slot-norms[i], 0, 1) * parent.width; height: parent.height; background: root.accent; border-radius: 1px; } }
+                Text { x: 10px; y: 0px; width: parent.width - 100px; height: parent.height - 6px; text: (root.slot-stale[i] ? "? " : "") + t; color: root.slot-stale[i] ? root.ink.with-alpha(0.6) : root.ink; font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                Text { x: parent.width - 94px; y: 0px; width: 86px; height: parent.height - 6px; text: root.slot-values[i]; color: root.accent; font-family: "JetBrains Mono"; font-size: 13px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+                TouchArea { clicked => { root.slot(i); root.pick-open(i); } }
+            }
+            AsgButton { x: parent.width - 140px; y: 1px; width: 66px; label: "LEARN"; ink: root.ink; accent: root.accent; tapped => { root.slot(i); root.learn(i); } }
+            AsgButton { x: parent.width - 70px; y: 1px; width: 66px; label: "REMOVE"; ink: root.ink; accent: root.accent; tapped => { root.slot(i); root.remove(i); } }
+            // Row B: amount (-100..+100 %), curve, mode.
+            AsgButton { x: 4px; y: 37px; width: 36px; label: "\u{2212}"; ink: root.ink; accent: root.accent; tapped => { root.slot(i); root.step(i, -5); } }
+            Rectangle {
+                x: 44px; y: 37px; width: parent.width - 336px; height: 36px; border-radius: 4px;
+                border-width: 1px; border-color: root.ink.with-alpha(0.3); background: root.ink.with-alpha(0.06);
+                Rectangle { x: 6px; y: parent.height - 7px; width: parent.width - 12px; height: 3px; background: root.ink.with-alpha(0.14); border-radius: 1px;
+                    Rectangle { x: parent.width / 2 - 0.5px; width: 1px; height: parent.height; background: root.ink.with-alpha(0.5); }
+                    Rectangle { x: min(parent.width / 2, parent.width / 2 + root.slot-amounts[i] / 100.0 * parent.width / 2); width: abs(root.slot-amounts[i] / 100.0) * parent.width / 2; height: parent.height; background: root.accent; border-radius: 1px; } }
+                Text { y: 0px; width: parent.width; height: parent.height - 6px; text: "AMOUNT " + (root.slot-amounts[i] > 0 ? "+" : "") + root.slot-amounts[i] + "%"; color: root.ink; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea {
+                    clicked => { root.slot(i); root.amount(i, round((self.mouse-x / self.width * 2 - 1) * 20) * 5); }
+                }
+            }
+            AsgButton { x: parent.width - 288px; y: 37px; width: 36px; label: "+"; ink: root.ink; accent: root.accent; tapped => { root.slot(i); root.step(i, 5); } }
+            AsgButton { x: parent.width - 248px; y: 37px; width: 112px; label: "CURVE " + root.slot-curves[i]; ink: root.ink; accent: root.accent; tapped => { root.slot(i); root.curve(i); } }
+            AsgButton { x: parent.width - 132px; y: 37px; width: 128px; label: root.slot-modes[i]; ink: root.ink; accent: root.accent; lit: root.slot-modes[i] == "LATCH"; enabled: !root.spring-only; tapped => { root.slot(i); root.mode(i); } }
+        }
+        // Room for one more target.
+        if root.can-add : AsgButton {
+            x: 0px; y: 40px + root.slot-targets.length * 78px; width: parent.width; label: "+ ADD A TARGET";
+            ink: root.ink; accent: root.accent; lit: root.sel-slot >= root.slot-targets.length && root.cursor == 1;
+            tapped => { root.pick-open(root.slot-targets.length); }
+        }
+        if root.slot-targets.length == 0 : Text {
+            x: 0px; y: 84px; width: parent.width; height: 120px;
+            text: root.src-names[root.sel-src] + " is not assigned.\nAdd a target and pick the parameter it should move,\nor press LEARN and turn the parameter yourself.";
+            color: root.ink.with-alpha(0.8); font-family: "JetBrains Mono"; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
+        }
+        if root.slot-targets.length == 0 : AsgButton {
+            x: parent.width / 2 - 110px; y: 200px; width: 220px; label: "LEARN A PARAMETER"; ink: root.ink; accent: root.accent; tapped => { root.learn(0); }
+        }
+    }
+
+    // The target picker: every parameter of the app with its live value; a choice or a switch is listed but refuses.
+    if root.picker-open : Rectangle {
+        x: 268px; y: 44px; width: parent.width - 276px; height: 288px;
+        Text { x: 4px; y: 0px; width: parent.width - 100px; height: 36px; text: root.pick-title; color: root.ink; font-family: "JetBrains Mono"; font-size: 13px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+        AsgButton { x: parent.width - 92px; y: 0px; width: 92px; label: "CANCEL"; ink: root.ink; accent: root.accent; tapped => { root.btn(4); } }
+        Flickable {
+            x: 0px; y: 40px; width: parent.width; height: 248px;
+            viewport-height: max(root.pick-names.length * 36px, 248px);
+            for n[i] in root.pick-names : Rectangle {
+                y: i * 36px; width: parent.width; height: 36px;
+                Rectangle { y: 1px; height: parent.height - 2px; border-radius: 4px;
+                    background: i == root.pick-sel ? root.accent.with-alpha(0.22) : transparent;
+                    border-width: i == root.pick-sel && root.cursor == 2 ? 2px : 1px;
+                    border-color: i == root.pick-sel ? root.accent : root.ink.with-alpha(0.14); }
+                Rectangle { x: 0px; y: 0px; width: 5px; height: parent.height; background: i == root.pick-cur ? root.accent : transparent; }
+                Text { x: 14px; width: parent.width - 260px; height: parent.height - 6px; text: n; color: root.pick-ok[i] ? (i == root.pick-cur ? root.accent : root.ink) : root.ink.with-alpha(0.5); font-family: "JetBrains Mono"; font-size: 14px; font-weight: i == root.pick-cur ? 700 : 400; vertical-alignment: center; overflow: elide; }
+                Text { x: parent.width - 240px; width: 110px; height: parent.height - 6px; text: root.pick-ok[i] ? root.pick-values[i] : "CHOICE"; color: root.pick-ok[i] ? root.accent : root.ink.with-alpha(0.5); font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+                Rectangle { x: parent.width - 120px; y: parent.height - 9px; width: 108px; height: 3px; background: root.ink.with-alpha(0.14); border-radius: 1px;
+                    Rectangle { width: clamp(root.pick-norms[i], 0, 1) * parent.width; height: parent.height; background: root.pick-ok[i] ? root.accent : root.ink.with-alpha(0.4); border-radius: 1px; } }
+                TouchArea { clicked => { root.pick(i); } }
+            }
+        }
+    }
+
+    // Status line and the buttons.
+    Text { x: 268px; y: 316px; width: parent.width - 276px; height: 16px; text: root.status; visible: !root.picker-open; color: root.ink.with-alpha(0.85); font-family: "JetBrains Mono"; font-size: 12px; vertical-alignment: center; overflow: elide; }
+    HorizontalLayout {
+        x: 8px; y: 334px; width: parent.width - 16px; height: 36px; spacing: 6px;
+        AsgButton { width: 190px; label: "RESET TO APP DEFAULTS"; ink: root.ink; accent: root.accent; enabled: !root.is-default; tapped => { root.btn(2); } }
+        AsgButton { width: 140px; label: "CLEAR THIS SOURCE"; ink: root.ink; accent: root.accent; tapped => { root.btn(1); } }
+        AsgButton { width: 100px; label: "CLEAR ALL"; ink: root.ink; accent: root.accent; tapped => { root.btn(3); } }
+        Rectangle { horizontal-stretch: 1; }
+    }
+}
+
+// While Learn waits for a parameter the sheet steps aside, so only this slim bar covers the app.
+export component AssignBanner inherits Rectangle {
+    in property <color> ink: #ffffff;
+    in property <color> paper: #000000;
+    in property <color> accent: #ffb000;
+    in property <string> text;
+    callback cancel();
+    background: root.paper.with-alpha(0.96);
+    border-width: 2px; border-color: root.accent;
+    border-radius: 4px;
+    Rectangle { x: 10px; y: parent.height / 2 - 6px; width: 12px; height: 12px; border-radius: 6px; background: root.accent; }
+    Text { x: 32px; width: parent.width - 150px; height: parent.height; text: root.text; color: root.ink; font-family: "JetBrains Mono"; font-size: 13px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+    AsgButton { x: parent.width - 108px; y: (parent.height - 36px) / 2; width: 100px; label: "CANCEL"; ink: root.ink; accent: root.accent; tapped => { root.cancel(); } }
+}
