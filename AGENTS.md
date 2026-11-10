@@ -590,6 +590,20 @@ Remove your line when you're done.
   limiter, a two-stage decay, and play_surface/supports_pad_lock so MIDI/sequencer notes reach it.
 - Notes for the other assistant: nothing needed.
 
+### 2026-10-17: Claude: Sampler app (multi-sample keyboard instrument)
+- New `src/apps/sampler.rs` + `apps/sampler/manifest.toml` (instrument, notes_in, audio output "Sampler", mod
+  inputs Level/Tune). Zones (key range, root, velocity range, tune/level/pan, one-shot/gate/sustain-loop, attack/
+  release) map user WAVs (or any audio-bus capture) across the keyboard; zone map persists to
+  `saves/sampler/zones.toml`, captures to `saves/sampler/captures/`.
+- Resampler: windowed-sinc (Blackman-Harris, 8 zero crossings, 512-phase table), kernel scaled for band-limiting
+  when playing up (capped at 8x), loop wrap inside the kernel. 16 voices, click-free stealing.
+- Real-time: banks are built on the UI thread and handed over by `try_lock`; the UI keeps them until the audio
+  thread lets go, so nothing is freed in the callback. Files decode on a worker thread; capture buffer is
+  preallocated and handed back the same way.
+- Checks: 22 sampler tests (pitch ratios across keys, other source rates, alias rejection, release, loops, zone
+  separation, velocity split, steal, save/load, capture) and the `registry` tests pass. Branch claude/sampler, not merged.
+- Not done: no UI for waveform trimming/zoom, no round-robin or crossfaded velocity layers.
+
 ### 2026-10-16: Claude: site demo keeps its landscape shape on phones
 - Max didn't like the stacked mobile layout. Removed it (styles.css, js/main.js resize). The device is always
   the scaled 1460x640 handheld; portrait screens up to 920px wide get a "turn your phone sideways" card
