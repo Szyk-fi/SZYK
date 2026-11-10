@@ -6,9 +6,14 @@
 //! delay -> reverb -> output level -> limiter -> bypass and tuner mute.
 //!
 //! Real-time rules: no allocation and no blocking lock on the audio thread. Everything is sized when the processor is
-//! built. A model or a pair of IRs is built and prewarmed on a loader thread, handed over through a `try_lock`ed slot
-//! and swapped in at a silent moment (the amp output is faded out, the swap happens, the fade comes back in); the old
-//! one goes to a `retired` list that the UI thread empties, so memory is never freed here either.
+//! built. A model or a pair of IRs is built and prewarmed on a loader thread and handed over through a `try_lock`ed
+//! slot; the old one goes to a `retired` list that the UI thread empties, so memory is never freed here either.
+//!
+//! Swapping a capture while the neural amp is sounding is a crossfade, not a cut: the new model first runs beside the
+//! old one on the live input for its receptive field (`WARM`, its output thrown away) so that its state is the state
+//! of a model that has been playing, then the two are crossfaded over 20 ms with a raised cosine. If both together
+//! would not fit the real-time budget (`OVERLAP_MAX`), or the neural amp is not the one sounding, the old fallback is
+//! used: the amp output is faded out, the swap happens, the fade comes back in.
 //!
 //! The work runs in sub-blocks of `SUB` samples. Smoothed parameters are moved once per sub-block (a 20 ms one-pole on
 //! the normalised value, plus the ModBus CV, which adds to the normalised value); coefficients are recomputed once
@@ -37,6 +42,11 @@ pub const SUB: usize = 64;
 pub const TUNER_RING: usize = 8192;
 /// Most things the UI thread has not yet freed.
 const RETIRED_CAP: usize = 8;
+/// Length of the crossfade between two captures, in seconds.
+const XFADE_S: f32 = 0.020;
+/// Two models may run at once (warm-up and crossfade) only if their estimated shares of the device's budget add up to
+/// no more than this.
+pub const OVERLAP_MAX: f32 = 0.95;
 
 /// Something the audio thread is done with; the UI thread drops it.
 pub enum Retired {
@@ -60,6 +70,8 @@ pub struct Shared {
     pub tuner: Vec<AtomicF32>,
     pub tuner_pos: AtomicUsize,
     pub pending_model: Mutex<Option<Box<Loaded>>>,
+    /// Estimated share of the device's budget of the model waiting in `pending_model` (0 for an unload).
+    pub pending_share: AtomicF32,
     pub pending_cab: Mutex<Option<Box<CabSet>>>,
     pub retired: Mutex<Vec<Retired>>,
     pub model_waiting: AtomicBool,
@@ -86,6 +98,7 @@ impl Shared {
             tuner: (0..TUNER_RING).map(|_| AtomicF32::new(0.0)).collect(),
             tuner_pos: AtomicUsize::new(0),
             pending_model: Mutex::new(None),
+            pending_share: AtomicF32::new(0.0),
             pending_cab: Mutex::new(None),
             retired: Mutex::new(Vec::with_capacity(RETIRED_CAP)),
             model_waiting: AtomicBool::new(false),
@@ -99,6 +112,7 @@ impl Shared {
 
     /// UI thread: hand a model to the audio thread (a newer one replaces one that has not been taken yet).
     pub fn offer_model(&self, m: Box<Loaded>) {
+        self.pending_share.set(m.share());
         let old = self.pending_model.lock().unwrap().replace(m);
         self.model_waiting.store(true, Ordering::Release);
         drop(old);
@@ -175,6 +189,79 @@ struct Rate {
     fifo: VecDeque<f32>,
 }
 
+/// One model on the audio thread with everything that belongs to it: its rate adapter and its gain ramps.
+struct Chan {
+    m: Option<Box<Loaded>>,
+    ra: Rate,
+    g_in: f32,
+    g_out: f32,
+    primed: bool,
+}
+
+impl Chan {
+    fn new() -> Chan {
+        Chan { m: None, ra: Rate { down: Resampler::new(1.0), up: Resampler::new(1.0), fifo: VecDeque::with_capacity(1024) }, g_in: 1.0, g_out: 1.0, primed: false }
+    }
+
+    /// Put a model in (no allocation: the rate adapter is reused); returns the one it replaces.
+    fn set(&mut self, m: Box<Loaded>) -> Option<Box<Loaded>> {
+        self.ra.fifo.clear();
+        self.ra.fifo.extend(std::iter::repeat(0.0).take(SUB));
+        self.ra.down = Resampler::new(1.0);
+        self.ra.up = Resampler::new(1.0);
+        self.primed = false;
+        self.m.replace(m)
+    }
+
+    /// One sub-block through the model: `x` is the guitar after the boost and EQ, `in_lin` and `out_lin` the amp's drive
+    /// and output gains. With level match on, the capture's own calibration (input level, loudness) is added. Returns
+    /// false (and leaves `y` alone) when there is no model.
+    fn run(&mut self, x: &[f32], y: &mut [f32], sr: f32, in_lin: f32, out_lin: f32, level_match: bool) -> bool {
+        let n = x.len();
+        let Some(m) = self.m.as_mut() else { return false };
+        let (cal, lm) = if level_match { (db_to_lin(m.input_gain_db()), m.level_match_gain()) } else { (1.0, 1.0) };
+        let (tin, tout) = (in_lin * cal, out_lin * lm);
+        if !self.primed {
+            self.g_in = tin;
+            self.g_out = tout;
+            self.primed = true;
+        }
+        let mut xs = [0.0f32; SUB];
+        let (s, inc) = ramp(&mut self.g_in, tin, n);
+        for i in 0..n {
+            xs[i] = x[i] * (s + inc * i as f32);
+        }
+        let mr = m.info.rate.filter(|r| r.is_finite() && *r > 4000.0).unwrap_or(sr);
+        let ratio = (mr / sr).clamp(0.25, 4.0);
+        if (ratio - 1.0).abs() < 0.002 {
+            m.process(&xs[..n], &mut y[..n]);
+        } else {
+            let ra = &mut self.ra;
+            ra.down.set_step(1.0 / ratio as f64);
+            ra.up.set_step(ratio as f64);
+            let mut a = [0.0f32; 288];
+            let mut b = [0.0f32; 288];
+            let mut c = [0.0f32; 320];
+            let k = ra.down.process(&xs[..n], &mut a);
+            m.process(&a[..k], &mut b[..k]);
+            let j = ra.up.process(&b[..k], &mut c);
+            for v in &c[..j] {
+                if ra.fifo.len() < ra.fifo.capacity() {
+                    ra.fifo.push_back(*v);
+                }
+            }
+            for v in y[..n].iter_mut() {
+                *v = ra.fifo.pop_front().unwrap_or(0.0);
+            }
+        }
+        let (s, inc) = ramp(&mut self.g_out, tout, n);
+        for i in 0..n {
+            y[i] *= s + inc * i as f32;
+        }
+        true
+    }
+}
+
 pub struct Proc {
     sh: Arc<Shared>,
     reader: SourceReader,
@@ -201,8 +288,14 @@ pub struct Proc {
     pre_eq: Eq,
     post_eq: Eq,
     amps: Vec<TubeAmp>,
-    model: Option<Box<Loaded>>,
-    rate_adapt: Rate,
+    /// The capture that sounds, the one warming up beside it, and the one fading out. `xf` is the crossfade progress
+    /// (0..1) while `out` fades out (an empty `out` is the dry guitar); `warm_left` counts the samples `next` still
+    /// has to hear before the crossfade may start.
+    cur: Chan,
+    next: Chan,
+    out: Chan,
+    xf: Option<f32>,
+    warm_left: usize,
     gains: [f32; 6],
     conv: Convolver,
     cuts: Cuts,
@@ -260,8 +353,11 @@ impl Proc {
             pre_eq: Eq::new(),
             post_eq: Eq::new(),
             amps: (0..4).map(TubeAmp::new).collect(),
-            model: None,
-            rate_adapt: Rate { down: Resampler::new(1.0), up: Resampler::new(1.0), fifo: VecDeque::with_capacity(1024) },
+            cur: Chan::new(),
+            next: Chan::new(),
+            out: Chan::new(),
+            xf: None,
+            warm_left: 0,
             gains: [1.0; 6],
             conv: Convolver::new(),
             cuts: Cuts::new(),
@@ -363,33 +459,8 @@ impl Proc {
         self.applied = want;
         self.pre_eq.clear();
         self.post_eq.clear();
-        if sh.model_waiting.load(Ordering::Acquire) {
-            if let Ok(mut g) = sh.pending_model.try_lock() {
-                sh.model_waiting.store(false, Ordering::Release);
-                match g.take() {
-                    Some(m) => {
-                        if let Some(old) = self.model.replace(m) {
-                            self.retire(Retired::Model(old));
-                        }
-                        self.rate_adapt.fifo.clear();
-                        self.rate_adapt.fifo.extend(std::iter::repeat(0.0).take(SUB));
-                        self.rate_adapt.down = Resampler::new(1.0);
-                        self.rate_adapt.up = Resampler::new(1.0);
-                        sh.model_active.store(true, Ordering::Release);
-                        sh.model_epoch.fetch_add(1, Ordering::Release);
-                    }
-                    None => {
-                        if sh.unload.swap(false, Ordering::AcqRel) {
-                            if let Some(old) = self.model.take() {
-                                self.retire(Retired::Model(old));
-                            }
-                            sh.model_active.store(false, Ordering::Release);
-                            sh.model_epoch.fetch_add(1, Ordering::Release);
-                        }
-                    }
-                }
-            }
-        }
+        self.settle();
+        self.take_model(false);
         if sh.cab_waiting.load(Ordering::Acquire) {
             if let Ok(mut g) = sh.pending_cab.try_lock() {
                 if let Some(c) = g.take() {
@@ -398,6 +469,60 @@ impl Proc {
                     self.conv.clear();
                     self.retire(Retired::Cab(old));
                     sh.cab_epoch.fetch_add(1, Ordering::Release);
+                }
+            }
+        }
+    }
+
+    /// Finish a warm-up or a crossfade at once (called when the output is silent anyway).
+    fn settle(&mut self) {
+        if self.next.m.is_some() {
+            std::mem::swap(&mut self.cur, &mut self.next);
+            if let Some(old) = self.next.m.take() {
+                self.retire(Retired::Model(old));
+            }
+            self.sh.model_epoch.fetch_add(1, Ordering::Release);
+        }
+        if let Some(old) = self.out.m.take() {
+            self.retire(Retired::Model(old));
+        }
+        self.xf = None;
+        self.warm_left = 0;
+    }
+
+    /// Take the waiting model (or the request to unload) into use. With `overlap` and a model already sounding, the
+    /// new one is put beside it to warm up and the swap becomes a crossfade; without, it replaces the old one at once.
+    fn take_model(&mut self, overlap: bool) {
+        let sh = Arc::clone(&self.sh);
+        if !sh.model_waiting.load(Ordering::Acquire) {
+            return;
+        }
+        let Ok(mut g) = sh.pending_model.try_lock() else { return };
+        sh.model_waiting.store(false, Ordering::Release);
+        match g.take() {
+            Some(m) => {
+                if overlap {
+                    // beside the old model (or the dry guitar, when nothing sounds yet) to warm up
+                    self.warm_left = m.warm_samples();
+                    self.next.set(m);
+                } else {
+                    if let Some(old) = self.cur.set(m) {
+                        self.retire(Retired::Model(old));
+                    }
+                    sh.model_active.store(true, Ordering::Release);
+                    sh.model_epoch.fetch_add(1, Ordering::Release);
+                }
+            }
+            None => {
+                if sh.unload.swap(false, Ordering::AcqRel) {
+                    if overlap && self.cur.m.is_some() {
+                        std::mem::swap(&mut self.cur, &mut self.out);
+                        self.xf = Some(0.0);
+                    } else if let Some(old) = self.cur.m.take() {
+                        self.retire(Retired::Model(old));
+                    }
+                    sh.model_active.store(false, Ordering::Release);
+                    sh.model_epoch.fetch_add(1, Ordering::Release);
                 }
             }
         }
@@ -447,12 +572,24 @@ impl Proc {
 
         // Structure changes happen with the amp faded out.
         let want = self.wanted();
-        if want != self.applied || sh.model_waiting.load(Ordering::Relaxed) || sh.cab_waiting.load(Ordering::Relaxed) {
+        // A capture swap while the neural amp sounds is a crossfade when both models fit the budget at once; if they
+        // do not, it is done at a silent moment like an amp change. With another amp sounding it is done at once.
+        let mw = sh.model_waiting.load(Ordering::Relaxed);
+        let busy = self.xf.is_some() || self.next.m.is_some();
+        let audible = self.applied.amp == 4 && self.fade_target > 0.5;
+        let fits = self.cur.m.as_ref().map(|m| m.share()).unwrap_or(0.0) + sh.pending_share.get() <= OVERLAP_MAX;
+        let overlap = mw && !busy && audible && fits;
+        let legacy = mw && !busy && audible && !fits;
+        if want != self.applied || sh.cab_waiting.load(Ordering::Relaxed) || legacy {
             self.fade_target = 0.0;
         }
         if self.fade_target == 0.0 && self.fade <= 0.0001 {
             self.commit(want);
             self.fade_target = 1.0;
+        } else if overlap {
+            self.take_model(true);
+        } else if mw && !busy && !audible && self.fade_target > 0.5 {
+            self.take_model(false);
         }
         let fade_step = n as f32 / (0.012 * sr);
         let fade_next = if self.fade_target > self.fade { (self.fade + fade_step).min(1.0) } else { (self.fade - fade_step).max(0.0) };
@@ -544,53 +681,66 @@ impl Proc {
                 y = [0.0; SUB];
                 self.amps[kind as usize].clear();
             }
-            self.sh.model_active.store(self.model.is_some(), Ordering::Relaxed);
+            self.sh.model_active.store(self.cur.m.is_some(), Ordering::Relaxed);
         } else {
             let pre_db = (knobs.gain - 0.5) * 24.0 + amp_in_db;
-            let lm = if t.get(P_LEVEL_MATCH) == 1 { self.model.as_ref().map(|m| m.level_match_gain()).unwrap_or(1.0) } else { 1.0 };
             let post_db = (knobs.master - 0.5) * 18.0 + amp_out_db;
-            let (s, inc) = ramp(&mut self.gains[G_AMP_IN], db_to_lin(pre_db), n);
-            let mut xs = [0.0f32; SUB];
-            for i in 0..n {
-                xs[i] = x[i] * (s + inc * i as f32);
+            let (in_lin, out_lin) = (db_to_lin(pre_db), db_to_lin(post_db));
+            let level_match = t.get(P_LEVEL_MATCH) == 1;
+            // The warmed-up model takes over: the old one (or the dry guitar) fades out.
+            if self.next.m.is_some() && self.warm_left == 0 && self.xf.is_none() {
+                std::mem::swap(&mut self.cur, &mut self.out);
+                std::mem::swap(&mut self.cur, &mut self.next);
+                self.xf = Some(0.0);
+                sh.model_active.store(true, Ordering::Release);
+                sh.model_epoch.fetch_add(1, Ordering::Release);
             }
-            if let Some(m) = self.model.as_mut() {
-                let t0 = Instant::now();
-                let mr = m.info.rate.filter(|r| r.is_finite() && *r > 4000.0).unwrap_or(sr);
-                let ratio = (mr / sr).clamp(0.25, 4.0);
-                if (ratio - 1.0).abs() < 0.002 {
-                    m.process(&xs[..n], &mut y[..n]);
-                } else {
-                    let ra = &mut self.rate_adapt;
-                    ra.down.set_step(1.0 / ratio as f64);
-                    ra.up.set_step(ratio as f64);
-                    let mut a = [0.0f32; 288];
-                    let mut b = [0.0f32; 288];
-                    let mut c = [0.0f32; 320];
-                    let k = ra.down.process(&xs[..n], &mut a);
-                    m.process(&a[..k], &mut b[..k]);
-                    let j = ra.up.process(&b[..k], &mut c);
-                    for v in &c[..j] {
-                        if ra.fifo.len() < ra.fifo.capacity() {
-                            ra.fifo.push_back(*v);
-                        }
-                    }
-                    for v in y[..n].iter_mut() {
-                        *v = ra.fifo.pop_front().unwrap_or(0.0);
-                    }
+            // The dry (EQ'd) guitar: what sounds with no model loaded, so the rig is never silent by surprise.
+            let mut dry = [0.0f32; SUB];
+            let (s, inc) = ramp(&mut self.gains[G_AMP_IN], in_lin, n);
+            for i in 0..n {
+                dry[i] = x[i] * (s + inc * i as f32);
+            }
+            let (s, inc) = ramp(&mut self.gains[G_AMP_OUT], out_lin, n);
+            for i in 0..n {
+                dry[i] *= s + inc * i as f32;
+            }
+            let t0 = Instant::now();
+            let mut yc = [0.0f32; SUB];
+            if !self.cur.run(&x[..n], &mut yc[..n], sr, in_lin, out_lin, level_match) {
+                yc[..n].copy_from_slice(&dry[..n]);
+            }
+            if let Some(mut p) = self.xf {
+                let mut yo = [0.0f32; SUB];
+                if !self.out.run(&x[..n], &mut yo[..n], sr, in_lin, out_lin, level_match) {
+                    yo[..n].copy_from_slice(&dry[..n]);
                 }
-                let busy = t0.elapsed().as_secs_f32() / sub_s;
-                self.model_cpu += (busy - self.model_cpu) * 0.1;
-                self.sh.model_active.store(true, Ordering::Relaxed);
+                let step = 1.0 / (XFADE_S * sr);
+                for i in 0..n {
+                    let w = 0.5 - 0.5 * (std::f32::consts::PI * p.min(1.0)).cos();
+                    y[i] = yo[i] + (yc[i] - yo[i]) * w;
+                    p += step;
+                }
+                if p >= 1.0 {
+                    self.xf = None;
+                    if let Some(old) = self.out.m.take() {
+                        self.retire(Retired::Model(old));
+                    }
+                } else {
+                    self.xf = Some(p);
+                }
             } else {
-                // No model loaded: the dry (EQ'd) guitar goes through, so the rig is never silent by surprise.
-                y[..n].copy_from_slice(&xs[..n]);
-                self.sh.model_active.store(false, Ordering::Relaxed);
+                y[..n].copy_from_slice(&yc[..n]);
             }
-            let (s, inc) = ramp(&mut self.gains[G_AMP_OUT], db_to_lin(post_db) * lm, n);
-            for i in 0..n {
-                y[i] *= s + inc * i as f32;
+            if self.next.m.is_some() {
+                // warming up: hears the live input, its output is thrown away
+                let mut sink = [0.0f32; SUB];
+                self.next.run(&x[..n], &mut sink[..n], sr, in_lin, out_lin, level_match);
+                self.warm_left = self.warm_left.saturating_sub(n);
             }
+            let busy = t0.elapsed().as_secs_f32() / sub_s;
+            self.model_cpu += (busy - self.model_cpu) * 0.1;
+            self.sh.model_active.store(self.cur.m.is_some(), Ordering::Relaxed);
         }
         if eq_pos == 2 || (kind == 4 && eq_pos == 0) {
             self.post_eq.set(&knobs, sr);

@@ -817,8 +817,10 @@ plucked-string riff, so every knob can be heard without a guitar.
   power amp with sag): *Clean Twin*, *British Crunch*, *Modern High-Gain*, *Bass Drive*. Gain, Bass, Mid, Treble,
   Presence, Master and Sag really act on the model. Oversampling 1x/2x/4x removes the aliasing a distorted amp makes.
   The fifth choice, *Neural Model*, runs a capture from the card: Neural Amp Modeler `.nam` files (WaveNet and LSTM) and
-  AIDA-X / RTNeural `.json` models (dense, LSTM, GRU layers). Put them in `amp/models/` (or `nam/`) on the card;
-  two small ones ship with the app. For a capture, **Gain** drives the model (-12..+12 dB), **Master** is the output
+  AIDA-X / RTNeural `.json` models (dense, LSTM, GRU layers). Put them in `nam/` on the card (sub-folders are fine;
+  `amp/models/` is read too) and pick them in the **LIBRARY** tab, which lists them with search, filters, favourites,
+  recents and the share of the real-time budget each one needs (see [NAM_LIBRARY.md](NAM_LIBRARY.md)). Captures are
+  third-party recordings with their own licences and are not supplied; two tiny test models ship with the app. For a capture, **Gain** drives the model (-12..+12 dB), **Master** is the output
   trim. **Tone Stack** places Bass, Mid, Treble and Presence: *In amp* (inside a built-in amp; after the model for a
   capture), *Before amp* or *After amp*. **Match** brings captures that state their loudness to a common level. Models trained at another sample
   rate are resampled automatically. Unsupported model types (slimmable, ConvNet, FiLM, multi-input) are refused with

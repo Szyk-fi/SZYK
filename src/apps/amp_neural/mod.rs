@@ -15,8 +15,11 @@
 //! * Three scenes (A, B, C) hold every setting up to the output level; a rig is the three scenes plus the model and IR
 //!   files, saved as JSON on the card.
 //!
-//! Card layout: `amp/models/*.nam|*.json`, `amp/irs/*.wav`, `amp/rigs/*.json` (and `nam/` for models, `irs/` for IRs).
-//! A few small models ship in `assets/amp/models`.
+//! Card layout: captures in `nam/` and its sub-folders (and the older `amp/models/`), cabinet IRs in `nam/ir/`,
+//! `amp/irs/` or `irs/`, rigs in `amp/rigs/*.json`. Two small models ship in `assets/amp/models` (the FACTORY group).
+//! The LIBRARY view (`library.rs`) lists every capture on the card with its facts, a cost estimate against the real-time
+//! budget, search, filters, favourites and recents; a capture that does not fit is refused with the reason, a file the
+//! core cannot run stays in the list marked UNSUPPORTED or CORRUPT.
 //!
 //! Controls: pads 1-3 scenes A/B/C, 4 bypass, 5-8 views (amp, cabinet, effects, chain), 9 boost, 10 gate, 11 delay, 12
 //! reverb, 13/14 previous/next rig, 15 tuner, 16 cabinet on/off. Knob 1 (or up/down) moves between controls, knob 2 (or
@@ -28,6 +31,7 @@ mod cab;
 mod dsp;
 mod engine;
 mod fx;
+mod library;
 mod nam;
 mod neural;
 mod params;
@@ -66,10 +70,11 @@ pub enum View {
     Fx,
     Chain,
     Rig,
+    Library,
     Tuner,
 }
 
-pub const VIEWS: [(View, &str); 6] = [(View::Amp, "AMP"), (View::Cab, "CAB"), (View::Fx, "FX"), (View::Chain, "CHAIN"), (View::Rig, "RIG"), (View::Tuner, "TUNER")];
+pub const VIEWS: [(View, &str); 7] = [(View::Amp, "AMP"), (View::Cab, "CAB"), (View::Fx, "FX"), (View::Chain, "CHAIN"), (View::Rig, "RIG"), (View::Library, "LIBRARY"), (View::Tuner, "TUNER")];
 
 /// Something the focus can sit on and the knobs can turn: a setting or one of the file/source pickers.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -120,6 +125,7 @@ const FX_CTLS: [Ctl; 10] = [
 ];
 const CHAIN_CTLS: [Ctl; 9] = [Ctl::Input, Ctl::P(P_GATE), Ctl::P(P_BOOST_ON), Ctl::P(P_EQPOS), Ctl::P(P_AMP), Ctl::P(P_CAB_ON), Ctl::P(P_DLY_ON), Ctl::P(P_REV_ON), Ctl::P(P_OUT)];
 const RIG_CTLS: [Ctl; 6] = [Ctl::Rig, Ctl::Scene, Ctl::Model, Ctl::P(P_LEVEL_MATCH), Ctl::Input, Ctl::P(P_BYPASS)];
+const LIB_CTLS: [Ctl; 1] = [Ctl::Model];
 const TUNER_CTLS: [Ctl; 2] = [Ctl::P(P_REF), Ctl::P(P_TUNER_MUTE)];
 
 pub fn controls(v: View) -> &'static [Ctl] {
@@ -129,6 +135,7 @@ pub fn controls(v: View) -> &'static [Ctl] {
         View::Fx => &FX_CTLS,
         View::Chain => &CHAIN_CTLS,
         View::Rig => &RIG_CTLS,
+        View::Library => &LIB_CTLS,
         View::Tuner => &TUNER_CTLS,
     }
 }
@@ -152,6 +159,7 @@ pub struct CabView {
 }
 
 enum Msg {
+    Scan { gen: u32, r: library::Scan },
     Model { gen: u32, r: Result<Box<neural::Loaded>, String> },
     Cab { gen: u32, r: Result<Box<cab::CabSet>, String> },
 }
@@ -177,8 +185,18 @@ pub struct AmpApp {
     factory: Vec<Rig>,
     rig_files: Vec<PathBuf>,
     rig_sel: usize,
+    /// The captures that can be loaded, in library order; `model_sel` is 1-based into it (0 = none).
     models: Vec<PathBuf>,
     model_sel: usize,
+    lib: library::Library,
+    query: library::Query,
+    /// Indices into `lib.entries` for the current query, `lib_sel` the highlighted one (an index into this list).
+    rows: Vec<usize>,
+    lib_sel: usize,
+    scan_gen: u32,
+    scanning: bool,
+    kb_open: bool,
+    kb_cur: usize,
     model_info: Option<neural::Info>,
     model_msg: String,
     irs: Vec<PathBuf>,
@@ -286,6 +304,14 @@ impl AmpApp {
             rig_sel: 0,
             models: Vec::new(),
             model_sel: 0,
+            lib: library::Library::default(),
+            query: library::Query::default(),
+            rows: Vec::new(),
+            lib_sel: 0,
+            scan_gen: 0,
+            scanning: false,
+            kb_open: false,
+            kb_cur: 0,
             model_info: None,
             model_msg: String::new(),
             irs: Vec::new(),
@@ -312,7 +338,14 @@ impl AmpApp {
             auto_model_tried: false,
             sd,
         };
-        a.rescan();
+        a.rescan_files();
+        // The bundled models are on hand at once; the card is scanned on a background thread (not in unit tests,
+        // which point `sd` somewhere of their own afterwards).
+        let factory = library::scan(&library::sources(&a.sd, &bundled()).into_iter().filter(|s| s.factory).collect::<Vec<_>>());
+        a.query = a.lib.load_state(&a.sd.join("nam"));
+        a.apply_scan(factory);
+        #[cfg(not(test))]
+        a.start_scan();
         // The first cabinet is built here, so the rig sounds right from its first block.
         let rate = a.sh.rate.get();
         let cabi = a.factory[0].scenes[0][P_CAB] as usize;
@@ -327,6 +360,11 @@ impl AmpApp {
                 a.set_view(*view);
             }
         }
+        // PORTAMAX_NAM_STATE=chip=amp,sort=cost,text=fender,sel=2,kb=1 scans the card now and opens the library like
+        // that (used by the screenshot tools).
+        if let Ok(spec) = std::env::var("PORTAMAX_NAM_STATE") {
+            a.demo_state(&spec);
+        }
         let first = a.factory[0].clone();
         a.apply_rig(&first);
         a.rig_sel = 0;
@@ -335,19 +373,74 @@ impl AmpApp {
     }
 
     // ------------------------------------------------------------------------------------------ files
-    fn rescan(&mut self) {
+    /// Rigs and impulse responses: short directory listings, done on the spot.
+    fn rescan_files(&mut self) {
         let amp = self.sd.join("amp");
         let bundle = bundled();
-        let cur_model = self.models.get(self.model_sel.wrapping_sub(1)).map(|p| file_name(p));
         let cur_a = self.irs.get(self.ir_a.wrapping_sub(1)).map(|p| file_name(p));
         let cur_b = self.irs.get(self.ir_b.wrapping_sub(1)).map(|p| file_name(p));
-        self.models = scan(&[amp.join("models"), self.sd.join("nam"), bundle.join("models")], &["nam", "json"]);
-        self.irs = scan(&[amp.join("irs"), self.sd.join("irs"), bundle.join("irs")], &["wav"]);
+        self.irs = scan(&[amp.join("irs"), self.sd.join("irs"), self.sd.join("nam").join("ir"), bundle.join("irs")], &["wav"]);
         self.rig_files = scan(&[amp.join(&self.rigs_sub)], &["json"]);
         let find = |list: &[PathBuf], name: &Option<String>| name.as_ref().and_then(|n| list.iter().position(|p| &file_name(p) == n)).map(|i| i + 1).unwrap_or(0);
-        self.model_sel = find(&self.models, &cur_model);
         self.ir_a = find(&self.irs, &cur_a);
         self.ir_b = find(&self.irs, &cur_b);
+    }
+
+    /// Everything on the card: rigs and IRs now, the captures on a background thread (the answer arrives as a
+    /// `Msg::Scan`). The first scan also writes `nam/README.txt`.
+    fn rescan(&mut self) {
+        self.rescan_files();
+        let q = self.lib.load_state(&self.sd.join("nam"));
+        if self.scan_gen == 0 {
+            self.query = q;
+        }
+        self.start_scan();
+    }
+
+    fn start_scan(&mut self) {
+        if std::env::var_os("PORTAMAX_NAM_STATE").is_some() {
+            return; // a screenshot run has already scanned (see `demo_state`)
+        }
+        self.scan_gen += 1;
+        self.scanning = true;
+        let (tx, gen, sd) = (self.tx.clone(), self.scan_gen, self.sd.clone());
+        std::thread::spawn(move || {
+            library::ensure_layout(&sd.join("nam"));
+            let r = library::scan(&library::sources(&sd, &bundled()));
+            let _ = tx.send(Msg::Scan { gen, r });
+        });
+    }
+
+    /// New scan results: the capture list, the rows on show and the selection follow, by id.
+    fn apply_scan(&mut self, r: library::Scan) {
+        let cur_model = self.model_entry(self.model_sel).map(|e| e.id.clone());
+        // The highlighted row stays on the same capture if the player has moved off the top; at the top it stays there.
+        let cur_row = if self.lib_sel == 0 { None } else { self.rows.get(self.lib_sel).and_then(|i| self.lib.entries.get(*i)).map(|e| e.id.clone()) };
+        self.lib.entries = r.entries;
+        self.lib.truncated = r.truncated;
+        self.models = self.lib.entries.iter().filter(|e| e.status.is_ok()).map(|e| e.path.clone()).collect();
+        self.model_sel = cur_model.and_then(|id| self.models.iter().position(|p| self.lib.find(&id).map(|i| &self.lib.entries[i].path == p).unwrap_or(false))).map(|i| i + 1).unwrap_or(0);
+        self.refresh_rows();
+        if let Some(id) = cur_row {
+            if let Some(k) = self.rows.iter().position(|i| self.lib.entries[*i].id == id) {
+                self.lib_sel = k;
+            }
+        }
+    }
+
+    /// The library entry behind a 1-based model selection.
+    fn model_entry(&self, sel: usize) -> Option<&library::Entry> {
+        let p = self.models.get(sel.wrapping_sub(1))?;
+        self.lib.entries.iter().find(|e| &e.path == p)
+    }
+
+    /// How a rig names the model: the file name for a bundled one (it moves with the app), else the path on the card.
+    fn stored_model_name(&self) -> String {
+        match self.model_entry(self.model_sel) {
+            Some(e) if e.factory || e.id.chars().count() > 120 => e.file.clone(),
+            Some(e) => e.id.clone(),
+            None => self.models.get(self.model_sel.wrapping_sub(1)).map(|p| file_name(p)).unwrap_or_default(),
+        }
     }
 
     fn say(&mut self, s: impl Into<String>) {
@@ -405,10 +498,14 @@ impl AmpApp {
             self.ir_b = self.irs.iter().position(|p| file_name(p) == r.ir_b).map(|i| i + 1).unwrap_or(0);
         }
         if !r.model.is_empty() {
-            match self.models.iter().position(|p| file_name(p) == r.model) {
+            let found = self.lib.find_stored(&r.model);
+            match found.and_then(|k| self.models.iter().position(|p| *p == self.lib.entries[k].path)) {
                 Some(i) if i + 1 != self.model_sel => self.load_model(i + 1),
                 Some(_) => {}
-                None => self.model_msg = format!("Model {} is not on the card", r.model),
+                None => match found {
+                    Some(k) => self.model_msg = format!("Model {} cannot be used: {}", r.model, self.lib.entries[k].status.reason()),
+                    None => self.model_msg = format!("Model {} is not on the card", r.model),
+                },
             }
         }
     }
@@ -421,7 +518,7 @@ impl AmpApp {
         for k in 0..NP - SCENE_PARAMS {
             r.globals[k] = self.sh.t.get(SCENE_PARAMS + k);
         }
-        r.model = self.models.get(self.model_sel.wrapping_sub(1)).map(|p| file_name(p)).unwrap_or_default();
+        r.model = self.stored_model_name();
         r.ir_a = self.irs.get(self.ir_a.wrapping_sub(1)).map(|p| file_name(p)).unwrap_or_default();
         r.ir_b = self.irs.get(self.ir_b.wrapping_sub(1)).map(|p| file_name(p)).unwrap_or_default();
         r
@@ -504,9 +601,17 @@ impl AmpApp {
 
     // ------------------------------------------------------------------------------------------ models and IRs
     fn load_model(&mut self, sel: usize) {
-        self.model_sel = sel.min(self.models.len());
+        let sel = sel.min(self.models.len());
+        // A capture that would not fit the real-time budget is refused here, before anything changes.
+        if let Some(why) = self.model_entry(sel).and_then(|e| e.refusal()) {
+            self.model_msg = format!("Model: {why}");
+            self.say(why);
+            return;
+        }
+        self.model_sel = sel;
         self.gen_model += 1;
         if self.model_sel == 0 {
+            self.sh.pending_share.set(0.0);
             self.sh.unload.store(true, Ordering::Release);
             if let Ok(mut g) = self.sh.pending_model.lock() {
                 *g = None;
@@ -517,6 +622,14 @@ impl AmpApp {
             return;
         }
         let path = self.models[self.model_sel - 1].clone();
+        if let Some((id, note)) = self.model_entry(sel).map(|e| (e.id.clone(), e.budget_note())) {
+            if !note.is_empty() {
+                self.say(note);
+            }
+            self.lib.touch_recent(&id);
+            self.save_library_state();
+            self.refresh_rows();
+        }
         let (tx, gen) = (self.tx.clone(), self.gen_model);
         self.model_msg = "Loading...".into();
         std::thread::spawn(move || {
@@ -543,6 +656,12 @@ impl AmpApp {
     fn poll_messages(&mut self) {
         while let Ok(m) = self.rx.try_recv() {
             match m {
+                Msg::Scan { gen, r } => {
+                    if gen == self.scan_gen {
+                        self.scanning = false;
+                        self.apply_scan(r);
+                    }
+                }
                 Msg::Model { gen, r } => {
                     if gen != self.gen_model {
                         continue;
@@ -737,7 +856,9 @@ impl AmpApp {
                         self.load_rig_index(i);
                     }
                 }
+                14 if self.view == View::Library => self.lib_cycle_sort(),
                 14 => self.set_view(if self.view == View::Tuner { View::Amp } else { View::Tuner }),
+                15 if self.view == View::Library => self.kb_open = true,
                 _ => self.flip(P_CAB_ON),
             }
         }
@@ -820,6 +941,186 @@ impl AmpApp {
             ui::HitKind::Save => self.save_rig(),
             ui::HitKind::RigRow(i) => self.load_rig_index(i),
             ui::HitKind::ModelRow(i) => self.load_model(i),
+            ui::HitKind::LibRow(k) => {
+                if self.lib_sel == k {
+                    self.lib_load_selected();
+                } else {
+                    self.lib_sel = k.min(self.rows.len().saturating_sub(1));
+                }
+            }
+            ui::HitKind::LibFav(k) => {
+                self.lib_sel = k.min(self.rows.len().saturating_sub(1));
+                self.lib_toggle_fav();
+            }
+            ui::HitKind::LibChip(c) => self.lib_set_chip(c),
+            ui::HitKind::LibSort => self.lib_cycle_sort(),
+            ui::HitKind::LibSearch => self.kb_open = true,
+            ui::HitKind::LibPage(d) => self.lib_page(d),
+            ui::HitKind::LibLoad => self.lib_load_selected(),
+            ui::HitKind::LibFavSel => self.lib_toggle_fav(),
+            ui::HitKind::LibKey(k) => self.lib_key(k),
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------ library
+    const ROWS_PER_PAGE: usize = 5;
+
+    fn save_library_state(&self) {
+        self.lib.save_state(&self.sd.join("nam"), &self.query);
+    }
+
+    fn refresh_rows(&mut self) {
+        self.rows = self.lib.view(&self.query);
+        self.lib_sel = self.lib_sel.min(self.rows.len().saturating_sub(1));
+    }
+
+    fn lib_entry(&self, k: usize) -> Option<&library::Entry> {
+        self.rows.get(k).and_then(|i| self.lib.entries.get(*i))
+    }
+
+    fn lib_move(&mut self, d: i32) {
+        if !self.rows.is_empty() {
+            self.lib_sel = (self.lib_sel as i32 + d).clamp(0, self.rows.len() as i32 - 1) as usize;
+        }
+    }
+
+    fn lib_page(&mut self, d: i32) {
+        if self.rows.is_empty() {
+            return;
+        }
+        let top = self.lib_sel / Self::ROWS_PER_PAGE * Self::ROWS_PER_PAGE;
+        let to = (top as i32 + d.signum() * Self::ROWS_PER_PAGE as i32).clamp(0, self.rows.len() as i32 - 1) as usize;
+        self.lib_sel = to;
+    }
+
+    fn lib_set_chip(&mut self, c: library::Chip) {
+        self.query.chip = c;
+        self.lib_sel = 0;
+        self.refresh_rows();
+        self.save_library_state();
+    }
+
+    fn lib_cycle_sort(&mut self) {
+        self.query.sort = self.query.sort.step(1);
+        self.refresh_rows();
+        self.save_library_state();
+    }
+
+    fn lib_toggle_fav(&mut self) {
+        let Some(id) = self.lib_entry(self.lib_sel).map(|e| e.id.clone()) else { return };
+        let on = self.lib.toggle_fav(&id);
+        self.save_library_state();
+        self.refresh_rows();
+        if let Some(k) = self.rows.iter().position(|i| self.lib.entries[*i].id == id) {
+            self.lib_sel = k;
+        }
+        self.say(if on { "Added to favourites" } else { "Removed from favourites" });
+    }
+
+    /// Load the highlighted capture; a file that cannot be used says why instead.
+    fn lib_load_selected(&mut self) {
+        let Some(e) = self.lib_entry(self.lib_sel) else { return };
+        if let Some(why) = e.refusal() {
+            self.say(why.clone());
+            self.model_msg = format!("Model: {why}");
+            return;
+        }
+        let path = e.path.clone();
+        if let Some(i) = self.models.iter().position(|p| *p == path) {
+            self.load_model(i + 1);
+        }
+        if self.sh.t.get(P_AMP) != 4 {
+            self.sh.t.set(P_AMP, 4);
+        }
+    }
+
+    const KEYS: [&'static str; 40] = [
+        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "SPACE", "DEL", "CLEAR", "OK",
+    ];
+
+    fn lib_key(&mut self, k: usize) {
+        self.kb_cur = k.min(Self::KEYS.len() - 1);
+        match Self::KEYS[self.kb_cur] {
+            "OK" => self.kb_open = false,
+            "CLEAR" => self.query.text.clear(),
+            "DEL" => {
+                self.query.text.pop();
+            }
+            "SPACE" => {
+                if !self.query.text.is_empty() && !self.query.text.ends_with(' ') && self.query.text.len() < 40 {
+                    self.query.text.push(' ');
+                }
+            }
+            c => {
+                if self.query.text.len() < 40 {
+                    self.query.text.push_str(&c.to_lowercase());
+                }
+            }
+        }
+        self.lib_sel = 0;
+        self.refresh_rows();
+    }
+
+    fn library_input(&mut self, input: &Input) {
+        if self.kb_open {
+            let d = input.navigation_steps.signum() + input.knob1.signum() + input.knob2.signum();
+            if d != 0 {
+                self.kb_cur = (self.kb_cur as i32 + d.signum()).rem_euclid(Self::KEYS.len() as i32) as usize;
+            }
+            if input.knob2_press || input.stick_click {
+                self.lib_key(self.kb_cur);
+            }
+        } else {
+            let d = input.navigation_steps.signum() + input.knob1.signum();
+            if d != 0 {
+                self.lib_move(d.signum());
+            }
+            if input.knob2 != 0 {
+                self.lib_set_chip(self.query.chip.step(input.knob2));
+            }
+            if input.knob2_press {
+                self.lib_load_selected();
+            }
+            if input.stick_click {
+                self.lib_toggle_fav();
+            }
+        }
+        if input.knob1_press {
+            let at = VIEWS.iter().position(|v| v.0 == self.view).unwrap_or(0);
+            self.set_view(VIEWS[(at + 1) % VIEWS.len()].0);
+        }
+    }
+
+    /// `chip=amp,sort=cost,text=fender,sel=2,kb=1`: scan the card now and open the library like that.
+    fn demo_state(&mut self, spec: &str) {
+        let r = library::scan(&library::sources(&self.sd, &bundled()));
+        self.apply_scan(r);
+        // this scan is the answer: a background scan started by on_enter would only repeat it
+        self.scan_gen += 1;
+        self.scanning = false;
+        for kv in spec.split(',') {
+            let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
+            match k.trim() {
+                "chip" => self.query.chip = library::Chip::ORDER.iter().copied().find(|c| c.label().eq_ignore_ascii_case(v)).unwrap_or(library::Chip::All),
+                "sort" => self.query.sort = library::Sort::ORDER.iter().copied().find(|c| c.label().eq_ignore_ascii_case(v)).unwrap_or(library::Sort::Name),
+                "text" => self.query.text = v.replace('+', " "),
+                "kb" => self.kb_open = v == "1",
+                "fav" => {
+                    for id in v.split('+').filter(|s| !s.is_empty()) {
+                        if let Some(i) = self.lib.entries.iter().position(|e| e.file.to_lowercase().contains(&id.to_lowercase())) {
+                            let id = self.lib.entries[i].id.clone();
+                            if !self.lib.is_fav(&id) {
+                                self.lib.favs.push(id);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.refresh_rows();
+        if let Some(n) = spec.split(',').find_map(|kv| kv.strip_prefix("sel=")).and_then(|v| v.parse::<usize>().ok()) {
+            self.lib_sel = n.min(self.rows.len().saturating_sub(1));
         }
     }
 
@@ -866,7 +1167,13 @@ impl App for AmpApp {
         self.rescan();
     }
     fn hint(&self) -> String {
-        if self.menu {
+        if self.view == View::Library && !self.menu {
+            if self.kb_open {
+                "\u{2191}\u{2193}\u{25C0}\u{25B6} KEY \u{B7} KNOB 2 TYPE \u{B7} OK CLOSES".into()
+            } else {
+                "\u{2191}\u{2193} PICK \u{B7} \u{25C0}\u{25B6} FILTER \u{B7} KNOB 2 LOAD \u{B7} PAD 15 SORT \u{B7} PAD 16 SEARCH".into()
+            }
+        } else if self.menu {
             "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} R1 AMP VIEW".into()
         } else {
             "PADS SCENES \u{B7} \u{2191}\u{2193} CONTROL \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} R1 MENU".into()
@@ -926,6 +1233,10 @@ impl App for AmpApp {
             if input.knob2_press {
                 self.reset(Self::menu_ctl(self.row));
             }
+            return;
+        }
+        if self.view == View::Library {
+            self.library_input(input);
             return;
         }
         let n = controls(self.view).len() as i32;

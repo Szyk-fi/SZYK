@@ -12,6 +12,7 @@
 //!   23 list row (fill alpha = selected)                       24 echo / decay bar
 //! Text cells (non-empty `text`) keep `align` 0 left, 1 centre, 2 right.
 
+use super::library::{self, Budget, Chip, Status};
 use super::params::*;
 use super::{AmpApp, Ctl, View, VIEWS};
 use crate::app::{DawCell, Paint};
@@ -28,6 +29,17 @@ pub enum HitKind {
     Save,
     RigRow(usize),
     ModelRow(usize),
+    /// Library: a row of the list (select, or load when already selected), its favourite star, a filter chip, the sort
+    /// button, the search field, a page step, LOAD, FAV on the selection, and a key of the search keyboard.
+    LibRow(usize),
+    LibFav(usize),
+    LibChip(Chip),
+    LibSort,
+    LibSearch,
+    LibPage(i32),
+    LibLoad,
+    LibFavSel,
+    LibKey(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -104,11 +116,11 @@ impl B {
 
     fn header(&mut self, app: &AmpApp) {
         for (i, (v, name)) in VIEWS.iter().enumerate() {
-            let x = 12.0 + i as f32 * 82.0;
+            let x = 12.0 + i as f32 * 70.0;
             let cur = *v == app.view;
-            self.role(x, 3.0, 78.0, 36.0, lit(if cur { 1.0 } else { 0.0 }), 16, 0.0, 0.0);
-            self.text(x, 11.0, 78.0, name, 14.0, if cur { DARK } else { INK }, 1);
-            self.hit(x, 3.0, 78.0, 36.0, Ctl::Scene, HitKind::View(*v));
+            self.role(x, 3.0, 66.0, 36.0, lit(if cur { 1.0 } else { 0.0 }), 16, 0.0, 0.0);
+            self.text(x, 11.0, 66.0, name, if name.len() > 6 { 13.0 } else { 14.0 }, if cur { DARK } else { INK }, 1);
+            self.hit(x, 3.0, 66.0, 36.0, Ctl::Scene, HitKind::View(*v));
         }
         let cpu = app.sh.cpu.get();
         self.text(510.0, 3.0, 262.0, &app.rig_name.to_uppercase(), 14.0, ACCENT, 2);
@@ -163,7 +175,7 @@ fn amp_view(b: &mut B, app: &AmpApp) {
     let neural = app.sh.t.get(P_AMP) == 4;
     let lines: Vec<String> = match (&app.model_info, neural) {
         (Some(i), true) => vec![i.arch.clone(), format!("{} weights", i.weights), format!("{}k MAC/s  load {:.0}%", i.macs * app.sh.rate.get() as u64 / 1000, app.sh.model_cpu.get() * 100.0)],
-        (None, true) => vec![if app.model_msg.is_empty() { "No model: dry DI".to_string() } else { app.model_msg.clone() }, "put .nam / .json in".into(), "amp/models on the card".into()],
+        (None, true) => vec![if app.model_msg.is_empty() { "No model: dry DI".to_string() } else { app.model_msg.clone() }, "captures go in nam/ on the".into(), "card: see the LIBRARY tab".into()],
         _ => vec!["Built-in physical".into(), "model".into(), format!("{} {:.0}x OS", super::amps::AMP_NAMES[(app.sh.t.get(P_AMP) as usize).min(3)], [1.0, 2.0, 4.0][app.sh.t.get(P_OS).clamp(0, 2) as usize])],
     };
     for (k, l) in lines.iter().enumerate() {
@@ -368,6 +380,157 @@ fn rig_view(b: &mut B, app: &AmpApp) {
     b.switch(app, 598.0, 292.0, 174.0, P_BYPASS, "BYPASS");
 }
 
+/// Cut `s` to at most `n` characters, with an ellipsis when it was longer.
+fn clip(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        s.to_string()
+    } else {
+        let mut t: String = s.chars().take(n.saturating_sub(1)).collect();
+        t.push('\u{2026}');
+        t
+    }
+}
+
+fn badge(e: &library::Entry) -> &'static str {
+    match (&e.status, e.budget()) {
+        (Status::Ok, Budget::Fine) => "OK",
+        (Status::Ok, Budget::Heavy) => "HEAVY",
+        (Status::Ok, Budget::TooHeavy) => "TOO HEAVY",
+        (Status::Unsupported(_), _) => "UNSUPPORTED",
+        (Status::Corrupt(_), _) => "CORRUPT",
+    }
+}
+
+fn keyboard(b: &mut B, app: &AmpApp) {
+    b.role(12.0, 46.0, 640.0, 36.0, Paint::default(), 13, 0.0, 0.0);
+    let blink = if app.ticks / 15 % 2 == 0 { "_" } else { " " };
+    b.text(22.0, 52.0, 620.0, &format!("{}{}", app.query.text.to_uppercase(), blink), 16.0, INK, 0);
+    b.text(660.0, 52.0, 112.0, &format!("{} found", app.rows.len()), 12.0, DIM, 2);
+    for (k, label) in AmpApp::KEYS.iter().enumerate() {
+        let (c, r) = ((k % 10) as f32, (k / 10) as f32);
+        let (x, y) = (12.0 + c * 76.0, 90.0 + r * 46.0);
+        let cur = app.kb_cur == k;
+        b.role(x, y, 74.0, 42.0, lit(if cur { 1.0 } else { 0.0 }), 14, 0.0, if cur { 1.0 } else { 0.0 });
+        b.text(x, y + 12.0, 74.0, label, if label.len() > 1 { 12.0 } else { 16.0 }, if cur { DARK } else { INK }, 1);
+        b.hit(x, y, 74.0, 42.0, Ctl::Model, HitKind::LibKey(k));
+    }
+    b.text(12.0, 282.0, 760.0, "Matches the name, make, model, tone type, file name and folder. All words must match.", 11.0, DIM, 0);
+}
+
+fn library_view(b: &mut B, app: &AmpApp) {
+    if app.kb_open {
+        return keyboard(b, app);
+    }
+    let q = &app.query;
+    // search, sort, count and page steps
+    b.role(12.0, 44.0, 280.0, 36.0, Paint::default(), 13, 0.0, 0.0);
+    if q.text.is_empty() {
+        b.text(22.0, 52.0, 260.0, "TAP TO SEARCH", 13.0, DIM, 0);
+    } else {
+        b.text(22.0, 52.0, 260.0, &q.text.to_uppercase(), 14.0, ACCENT, 0);
+    }
+    b.hit(12.0, 44.0, 280.0, 36.0, Ctl::Model, HitKind::LibSearch);
+    b.role(300.0, 44.0, 130.0, 36.0, lit(0.0), 14, 0.0, 0.0);
+    b.text(300.0, 52.0, 130.0, &format!("SORT {}", q.sort.label()), 12.0, INK, 1);
+    b.hit(300.0, 44.0, 130.0, 36.0, Ctl::Model, HitKind::LibSort);
+    let pages = app.rows.len().div_ceil(AmpApp::ROWS_PER_PAGE).max(1);
+    let page = app.lib_sel / AmpApp::ROWS_PER_PAGE + 1;
+    let state = if app.scanning { "scanning...".to_string() } else { format!("{} shown  p{}/{}", app.rows.len(), page, pages) };
+    b.text(438.0, 52.0, 190.0, &state, 12.0, DIM, 1);
+    for (x, label, d) in [(636.0, "PREV", -1), (708.0, "NEXT", 1)] {
+        b.role(x, 44.0, 64.0, 36.0, lit(0.0), 14, 0.0, 0.0);
+        b.text(x, 52.0, 64.0, label, 12.0, INK, 1);
+        b.hit(x, 44.0, 64.0, 36.0, Ctl::Model, HitKind::LibPage(d));
+    }
+    // filter chips
+    let issues = app.lib.issues();
+    for (i, c) in Chip::ORDER.iter().enumerate() {
+        let x = 8.0 + i as f32 * 86.0;
+        let cur = q.chip == *c;
+        let label = if *c == Chip::Issues && issues > 0 { format!("ISSUES {issues}") } else { c.label().to_string() };
+        b.role(x, 83.0, 82.0, 33.0, lit(if cur { 1.0 } else { 0.0 }), 16, 0.0, 0.0);
+        b.text(x, 90.0, 82.0, &label, 12.0, if cur { DARK } else { INK }, 1);
+        b.hit(x, 82.0, 82.0, 36.0, Ctl::Model, HitKind::LibChip(*c));
+    }
+    // the list
+    let top = app.lib_sel / AmpApp::ROWS_PER_PAGE * AmpApp::ROWS_PER_PAGE;
+    for j in 0..AmpApp::ROWS_PER_PAGE {
+        let k = top + j;
+        let Some(e) = app.lib_entry(k) else { break };
+        let y = 120.0 + j as f32 * 36.0;
+        let sel = k == app.lib_sel;
+        let ok = e.status.is_ok();
+        let ink = if sel { DARK } else if ok { INK } else { DIM };
+        let sub = if sel { DARK } else { DIM };
+        b.role(12.0, y, 760.0, 34.0, lit(if sel { 1.0 } else { 0.0 }), 23, 0.0, 0.0);
+        b.role(22.0, y + 11.0, 12.0, 12.0, lit(if app.lib.is_fav(&e.id) { 1.0 } else { 0.0 }), 12, 0.0, 0.0);
+        b.hit(12.0, y, 40.0, 36.0, Ctl::Model, HitKind::LibFav(k));
+        b.text(52.0, y + 2.0, 420.0, &clip(&e.name, 46), 14.0, ink, 0);
+        let mut sub_line = vec![if e.gear_line().is_empty() { e.file.clone() } else { e.gear_line() }, e.group.clone()];
+        if !e.tone.is_empty() {
+            sub_line.push(e.tone.clone());
+        }
+        b.text(52.0, y + 20.0, 420.0, &clip(&sub_line.join("  \u{B7}  "), 62), 10.0, sub, 0);
+        b.text(484.0, y + 10.0, 66.0, e.gear.label(), 11.0, sub, 0);
+        if ok {
+            let cost = e.cost();
+            b.role(556.0, y + 12.0, 80.0, 10.0, Paint::default(), 13, 0.0, 0.0);
+            b.role(556.0, y + 12.0, (80.0 * cost.min(1.0)).max(2.0), 10.0, lit(1.0), 11, if e.budget() == Budget::Fine { 0.0 } else { 1.0 }, 0.0);
+            b.text(638.0, y + 9.0, 44.0, &format!("{:.0}%", cost * 100.0), 12.0, ink, 2);
+        } else {
+            b.text(556.0, y + 9.0, 126.0, "--", 12.0, ink, 1);
+        }
+        let hot = !ok || e.budget() != Budget::Fine;
+        b.text(684.0, y + 11.0, 84.0, badge(e), 10.0, if sel { DARK } else if hot { ACCENT } else { sub }, 1);
+        b.hit(52.0, y, 720.0, 36.0, Ctl::Model, HitKind::LibRow(k));
+    }
+    if app.rows.is_empty() {
+        let none = app.lib.entries.iter().all(|e| e.factory) && q.text.is_empty() && q.chip == Chip::All;
+        if app.scanning {
+            b.text(12.0, 180.0, 760.0, "Scanning the card...", 16.0, INK, 1);
+        } else if none {
+            b.text(12.0, 170.0, 760.0, "No captures on the card yet.", 16.0, INK, 1);
+            b.text(12.0, 198.0, 760.0, "Put .nam files in nam/ on the card (see nam/README.txt). They are third-party recordings with their own licences.", 11.0, DIM, 1);
+        } else {
+            b.text(12.0, 170.0, 760.0, "Nothing matches.", 16.0, INK, 1);
+            b.text(12.0, 198.0, 760.0, "Try fewer words, or another filter.", 11.0, DIM, 1);
+        }
+    }
+    // the highlighted capture
+    b.role(12.0, 302.0, 760.0, 56.0, Paint::default(), 13, 0.0, 0.0);
+    if let Some(e) = app.lib_entry(app.lib_sel) {
+        b.text(22.0, 303.0, 530.0, &clip(&e.name, 52), 14.0, INK, 0);
+        let facts = if e.status.is_ok() {
+            let mut f = vec![e.arch.clone(), format!("{} weights", e.weights), e.rate.map(|r| format!("{:.1} kHz", r / 1000.0)).unwrap_or_else(|| "rate not stated".into())];
+            f.push(e.loudness.map(|l| format!("{l:.1} dB loudness")).unwrap_or_else(|| "no loudness".into()));
+            f.join("  \u{B7}  ")
+        } else {
+            format!("{}  \u{B7}  {} KB", if e.arch.is_empty() { e.file.clone() } else { e.arch.clone() }, e.bytes / 1024)
+        };
+        b.text(22.0, 321.0, 530.0, &clip(&facts, 80), 11.0, DIM, 0);
+        let line = if !app.status.is_empty() {
+            app.status.clone()
+        } else if let Some(why) = e.refusal() {
+            why
+        } else {
+            format!("Needs {:.0}% of the real-time budget (limit {:.0}%)   input {:+.1} dB   output x{:.2}", e.cost() * 100.0, library::REFUSE_AT * 100.0, e.input_gain_db(), e.output_gain())
+        };
+        let warn = !app.status.is_empty() || e.refusal().is_some() || e.budget() != Budget::Fine;
+        b.text(22.0, 338.0, 530.0, &clip(&line, 84), 11.0, if warn { ACCENT } else { DIM }, 0);
+        let faved = app.lib.is_fav(&e.id);
+        b.role(560.0, 312.0, 70.0, 36.0, lit(if faved { 1.0 } else { 0.0 }), 12, 0.0, 0.0);
+        b.text(560.0, 321.0, 70.0, "FAV", 13.0, if faved { DARK } else { INK }, 1);
+        b.hit(560.0, 312.0, 70.0, 36.0, Ctl::Model, HitKind::LibFavSel);
+        let loaded = app.model_entry(app.model_sel).map(|m| m.id == e.id).unwrap_or(false);
+        let usable = e.refusal().is_none();
+        b.role(640.0, 312.0, 126.0, 36.0, lit(if loaded { 1.0 } else { 0.0 }), 14, 0.0, 0.0);
+        b.text(640.0, 321.0, 126.0, if loaded { "LOADED" } else if usable { "LOAD" } else { "CANNOT LOAD" }, 13.0, if loaded { DARK } else if usable { INK } else { DIM }, 1);
+        b.hit(640.0, 312.0, 126.0, 36.0, Ctl::Model, HitKind::LibLoad);
+    } else {
+        b.text(22.0, 322.0, 740.0, if app.status.is_empty() { "Nothing selected" } else { &app.status }, 12.0, DIM, 0);
+    }
+}
+
 fn tuner_view(b: &mut B, app: &AmpApp) {
     let p = app.pitch;
     b.text(12.0, 46.0, 760.0, &p.map(|p| crate::util::note_name(p.note)).unwrap_or_else(|| "--".into()), 110.0, if p.map(|p| p.cents.abs() < 5.0).unwrap_or(false) { ACCENT } else { INK }, 1);
@@ -397,12 +560,13 @@ pub fn frame(app: &AmpApp) -> (Vec<DawCell>, Vec<Hit>) {
         View::Fx => fx_view(&mut b, app),
         View::Chain => chain_view(&mut b, app),
         View::Rig => rig_view(&mut b, app),
+        View::Library => library_view(&mut b, app),
         View::Tuner => tuner_view(&mut b, app),
     }
-    if app.view != View::Rig && app.view != View::Tuner {
+    if app.view != View::Rig && app.view != View::Tuner && app.view != View::Library {
         b.footer(app);
     }
-    if !app.status.is_empty() && app.view != View::Rig {
+    if !app.status.is_empty() && app.view != View::Rig && app.view != View::Library {
         b.text(12.0, 304.0, 760.0, &app.status, 11.0, ACCENT, 0);
     }
     let _ = app.sh.cpu.get();

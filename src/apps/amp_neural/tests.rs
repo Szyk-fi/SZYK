@@ -622,3 +622,421 @@ fn every_continuous_knob_has_a_modulation_input_and_every_switch_a_gate() {
     let (quiet, loud) = (level(0.0), level(0.9));
     assert!(loud > quiet * 1.5, "gain without CV {quiet}, with CV {loud}");
 }
+
+// -------------------------------------------------------------------------------------------- capture library and swaps
+
+fn max_jump(y: &[f32]) -> f32 {
+    y.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max)
+}
+
+fn correlation(a: &[f32], b: &[f32]) -> f32 {
+    let dot: f32 = a.iter().zip(b).map(|(p, q)| p * q).sum();
+    dot / (a.iter().map(|v| v * v).sum::<f32>().sqrt() * b.iter().map(|v| v * v).sum::<f32>().sqrt())
+}
+
+/// Run `path` on its own over `n` samples of `input` (what the engine should produce once a swap to it is complete).
+fn alone(path: &std::path::Path, input: &dyn Fn(f32) -> f32, n: usize) -> Vec<f32> {
+    let mut m = neural::load_file(path).unwrap();
+    let x: Vec<f32> = (0..n).map(|i| input(i as f32)).collect();
+    let mut y = vec![0.0; n];
+    m.process(&x, &mut y);
+    y
+}
+
+fn neural_rig() -> Rig {
+    let mut r = rig();
+    r.dry();
+    r.use_feed();
+    r.sh.t.set(P_AMP, 4);
+    r.sh.t.set(P_EQPOS, 2);
+    r
+}
+
+#[test]
+fn swapping_a_capture_is_a_crossfade_with_no_click_and_ends_on_the_new_capture() {
+    let (pa, pb) = (fixture("ref_softclip_lstm16.nam"), fixture("wavenet_a1_standard.nam"));
+    let input = sine(100.0, 0.2);
+    let mut r = neural_rig();
+    r.sh.offer_model(neural::load_file(&pa).unwrap());
+    let before = r.run(60, &input);
+    let (ja, epoch) = (max_jump(&before[FRAMES * 30..]), r.sh.model_epoch.load(Ordering::Relaxed));
+    assert!(ja > 1e-3, "the steady jump of A ({ja}) must be measurable");
+    r.sh.offer_model(neural::load_file(&pb).unwrap());
+    let during = r.run(60, &input);
+    assert!(r.sh.model_epoch.load(Ordering::Relaxed) > epoch, "the swap happened");
+    // the same input through each capture on its own, in the same rig: what a hard cut between them would do
+    let steady = |p: &std::path::Path| {
+        let mut o = neural_rig();
+        o.sh.offer_model(neural::load_file(p).unwrap());
+        o.run(120, &input)
+    };
+    let (ya, yb) = (steady(&pa), steady(&pb));
+    let jb = max_jump(&yb[FRAMES * 100..]);
+    let cut = (60 * FRAMES..120 * FRAMES).map(|i| (ya[i] - yb[i]).abs()).fold(0.0, f32::max);
+    let bound = 1.3 * ja.max(jb) + 1e-3;
+    assert!(cut > 1.5 * bound, "a hard cut between these captures steps up to {cut}, the bound is {bound}: the test could not see a click");
+    // the whole swap, seam included
+    let mut seam = vec![*before.last().unwrap()];
+    seam.extend_from_slice(&during);
+    let worst = max_jump(&seam);
+    assert!(worst <= bound, "largest sample-to-sample step across the swap {worst}, bound {bound}");
+    assert!(during.iter().all(|v| v.is_finite()) && during.iter().fold(0.0f32, |m, v| m.max(v.abs())) <= 1.0);
+    // it never goes quiet in the middle (a dip would also be click-free, a crossfade has no hole)
+    let quiet = during.chunks(64).filter(|c| rms(c) < 0.25 * rms(&before[FRAMES * 30..])).count();
+    assert_eq!(quiet, 0, "{quiet} quiet chunks during the swap");
+    // and afterwards it is the new capture
+    let tail = FRAMES * 20;
+    let (got, want) = (&during[during.len() - tail..], &yb[yb.len() - tail..]);
+    assert!(correlation(got, want) > 0.97, "correlation with the new capture {}", correlation(got, want));
+    assert!((rms(got) / rms(want) - 1.0).abs() < 0.08, "level {} vs {}", rms(got), rms(want));
+    r.sh.empty_retired();
+}
+
+#[test]
+fn swapping_to_nothing_and_from_nothing_fades_between_the_capture_and_the_dry_guitar() {
+    let pa = fixture("ref_softclip_lstm16.nam");
+    let input = sine(220.0, 0.25);
+    let mut r = neural_rig();
+    r.app.models = vec![pa.clone()];
+    r.sh.offer_model(neural::load_file(&pa).unwrap());
+    let loaded = r.run(60, &input);
+    let model_jump = max_jump(&loaded[FRAMES * 30..]);
+    r.app.load_model(0);
+    let unloading = r.run(40, &input);
+    assert!(!r.sh.model_active.load(Ordering::Relaxed));
+    let dry_jump = max_jump(&unloading[FRAMES * 20..]);
+    let bound = 1.3 * model_jump.max(dry_jump) + 1e-3;
+    let mut seam = vec![*loaded.last().unwrap()];
+    seam.extend_from_slice(&unloading);
+    assert!(max_jump(&seam) <= bound, "model to dry: step {} bound {bound}", max_jump(&seam));
+    // and back in from the dry guitar
+    r.sh.offer_model(neural::load_file(&pa).unwrap());
+    let back = r.run(60, &input);
+    assert!(r.sh.model_active.load(Ordering::Relaxed));
+    let mut seam = vec![*unloading.last().unwrap()];
+    seam.extend_from_slice(&back);
+    assert!(max_jump(&seam) <= bound, "dry to model: step {} bound {bound}", max_jump(&seam));
+    r.sh.empty_retired();
+}
+
+#[test]
+fn two_captures_too_big_to_run_together_are_swapped_through_a_silent_moment_without_a_click() {
+    use super::library::tests::synth_wavenet;
+    let (a, b) = (synth_wavenet(20, 10, serde_json::json!({})), synth_wavenet(21, 10, serde_json::json!({})));
+    let (ma, mb) = (neural::load_value(&a).unwrap(), neural::load_value(&b).unwrap());
+    assert!(ma.share() + mb.share() > engine::OVERLAP_MAX, "{} + {}: the test needs a pair that does not fit", ma.share(), mb.share());
+    let input = sine(220.0, 0.25);
+    let mut r = neural_rig();
+    r.sh.offer_model(ma);
+    let before = r.run(60, &input);
+    let ja = max_jump(&before[FRAMES * 30..]);
+    assert!(rms(&before[FRAMES * 30..]) > 0.01 && ja > 1e-5, "the synthetic capture must play: rms {} jump {ja}", rms(&before[FRAMES * 30..]));
+    let epoch = r.sh.model_epoch.load(Ordering::Relaxed);
+    r.sh.offer_model(mb);
+    let during = r.run(40, &input);
+    assert!(r.sh.model_epoch.load(Ordering::Relaxed) > epoch);
+    let jb = max_jump(&during[FRAMES * 20..]);
+    let mut seam = vec![*before.last().unwrap()];
+    seam.extend_from_slice(&during);
+    let bound = 1.3 * ja.max(jb) + 1e-3;
+    assert!(max_jump(&seam) <= bound, "step {} bound {bound}", max_jump(&seam));
+    assert!(during.chunks(64).any(|c| rms(c) < 0.05 * rms(&before[FRAMES * 30..])), "the fallback goes through silence");
+    r.sh.empty_retired();
+}
+
+#[test]
+fn a_capture_swap_allocates_and_blocks_nothing_on_the_audio_thread() {
+    let _t = crate::instances::tests::TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = neural_rig();
+    r.sh.t.set(P_CAB_ON, 1);
+    r.sh.offer_model(neural::load_file(&fixture("ref_softclip_lstm16.nam")).unwrap());
+    r.run(40, &|_| 0.0);
+    let mut buf = vec![0.0f32; FRAMES * 2];
+    for (name, unload) in [("wavenet_a1_standard.nam", false), ("ref_softclip_lstm16.nam", false), ("", true)] {
+        if unload {
+            r.app.models = vec![fixture("ref_softclip_lstm16.nam")];
+            r.app.load_model(0);
+        } else {
+            r.sh.offer_model(neural::load_file(&fixture(name)).unwrap());
+        }
+        let ((), n) = crate::apps::studio::tests::alloc_guard::count(|| {
+            for _ in 0..60 {
+                r.proc.process(&mut buf, 2, SR);
+            }
+        });
+        assert_eq!(n, 0, "{name}{}: {n} allocator calls while swapping", if unload { "unload" } else { "" });
+    }
+    r.sh.empty_retired();
+}
+
+#[test]
+fn level_match_uses_the_loudness_and_input_level_the_file_states() {
+    // a linear capture (hard-tanh in its linear range): output follows input exactly
+    let v = serde_json::json!({"version": "0.5.4", "architecture": "WaveNet", "config": {"layers": [{"input_size": 1, "condition_size": 1, "head_size": 1, "channels": 1, "kernel_size": 2, "dilations": [1], "activation": "Hardtanh", "gated": false, "head_bias": false}], "head": null, "head_scale": 1.0}, "weights": [2.0, 0.5, 0.25, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0], "metadata": {}});
+    let level = |meta: serde_json::Value, matched: bool| -> f32 {
+        let mut m = v.clone();
+        m["metadata"] = meta;
+        let mut r = neural_rig();
+        r.sh.t.set(P_LEVEL_MATCH, matched as i32);
+        r.sh.offer_model(neural::load_value(&m).unwrap());
+        r.run(30, &sine(220.0, 0.02));
+        rms(&r.run(20, &sine(220.0, 0.02)))
+    };
+    let plain = level(serde_json::json!({}), true);
+    assert!(plain > 1e-3, "{plain}");
+    // 12 dB quieter capture asks for +12 dB (loudness -30 against the -18 target) ... when match is on
+    let quiet = level(serde_json::json!({"loudness": -30.0}), true);
+    assert!((quiet / plain - 10f32.powf(12.0 / 20.0)).abs() < 0.12, "output ratio {}", quiet / plain);
+    assert!((level(serde_json::json!({"loudness": -30.0}), false) / plain - 1.0).abs() < 0.02, "match off leaves the level alone");
+    // a capture made at a level 6 dB below the device's full scale sees 6 dB less drive
+    let fs = super::library::DEVICE_FS_DBU;
+    let low = level(serde_json::json!({"input_level_dbu": fs - 6.0}), true);
+    assert!((low / plain - 10f32.powf(-6.0 / 20.0)).abs() < 0.04, "input calibration ratio {}", low / plain);
+    assert!((level(serde_json::json!({"input_level_dbu": fs - 6.0}), false) / plain - 1.0).abs() < 0.02);
+    // the same numbers on the library entry and on the loaded model
+    let e = super::library::inspect(&fixture("wavenet.nam")).unwrap();
+    assert!(e.input_gain_db().abs() <= 12.0 && e.output_gain() > 0.1);
+}
+
+fn card_rig() -> Rig {
+    let mut r = rig();
+    super::library::tests::fill_card(&r.app.sd);
+    r.app.rescan();
+    r.wait_for("the scan", &|r| !r.app.scanning);
+    r.app.set_view(View::Library);
+    r
+}
+
+fn tap(r: &mut Rig, f: &dyn Fn(&ui::HitKind) -> bool) {
+    r.app.slint_extra();
+    let h = r.app.hits.iter().find(|h| f(&h.kind)).cloned().unwrap_or_else(|| panic!("no such touch target in {:?}", r.app.hits.iter().map(|h| &h.kind).collect::<Vec<_>>()));
+    r.app.slint_pointer_pick(h.x + h.w / 2.0, h.y + h.h / 2.0);
+    r.app.slint_pointer_pick(-1.0, -1.0);
+}
+
+fn shown(r: &Rig) -> Vec<String> {
+    r.app.rows.iter().map(|i| r.app.lib.entries[*i].file.clone()).collect()
+}
+
+#[test]
+fn the_card_is_scanned_off_the_main_thread_and_flagged_files_stay_in_the_list_but_never_load() {
+    let r = card_rig();
+    let sd = &r.app.sd;
+    assert!(sd.join("nam").join("README.txt").is_file(), "first run writes the README");
+    assert!(sd.join("nam").join("ir").is_dir());
+    assert!(r.app.lib.entries.len() >= 14, "{}", r.app.lib.entries.len());
+    assert_eq!(r.app.lib.issues(), 6);
+    assert!(r.app.models.len() == r.app.lib.entries.len() - 6, "only usable captures can be loaded");
+    assert!(shown(&r).contains(&"Notes.nam".to_string()), "flagged files are listed");
+    let factory = r.app.lib.entries.iter().filter(|e| e.factory).count();
+    assert_eq!(factory, 2, "both bundled models are the Factory group");
+    assert!(r.app.lib.entries.iter().filter(|e| e.factory).all(|e| e.group == "Factory"));
+    let _ = std::fs::remove_dir_all(&r.app.sd);
+}
+
+#[test]
+fn the_library_is_browsed_by_touch_search_filter_sort_favourites_and_load() {
+    let mut r = card_rig();
+    // search through the on-screen keyboard
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibSearch));
+    assert!(r.app.kb_open);
+    for ch in ["T", "W", "I", "N"] {
+        let k = AmpApp::KEYS.iter().position(|x| *x == ch).unwrap();
+        tap(&mut r, &|h| matches!(h, ui::HitKind::LibKey(i) if *i == k));
+    }
+    assert_eq!(r.app.query.text, "twin");
+    assert_eq!(shown(&r), ["Twin Clean.nam"]);
+    let del = AmpApp::KEYS.iter().position(|x| *x == "DEL").unwrap();
+    tap(&mut r, &|h| matches!(h, ui::HitKind::LibKey(i) if *i == del));
+    assert_eq!(r.app.query.text, "twi");
+    let clear = AmpApp::KEYS.iter().position(|x| *x == "CLEAR").unwrap();
+    tap(&mut r, &|h| matches!(h, ui::HitKind::LibKey(i) if *i == clear));
+    let ok = AmpApp::KEYS.iter().position(|x| *x == "OK").unwrap();
+    tap(&mut r, &|h| matches!(h, ui::HitKind::LibKey(i) if *i == ok));
+    assert!(!r.app.kb_open && r.app.query.text.is_empty());
+    // gear chips
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibChip(library::Chip::Pedal)));
+    assert!(shown(&r).iter().all(|f| ["Green Drive.nam", "Legacy Fuzz.nam"].contains(&f.as_str())) && shown(&r).len() == 2, "{:?}", shown(&r));
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibChip(library::Chip::Issues)));
+    assert_eq!(shown(&r).len(), 6);
+    // a flagged row: LOAD refuses with the reason and changes nothing
+    let before = (r.app.model_sel, r.app.gen_model);
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibRow(0)));
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibLoad));
+    assert!(r.app.status.starts_with("Corrupt") || r.app.status.starts_with("Unsupported"), "{}", r.app.status);
+    assert_eq!((r.app.model_sel, r.app.gen_model), before);
+    // back to all, sort by cost: the cheapest usable capture first
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibChip(library::Chip::All)));
+    while r.app.query.sort != library::Sort::Cost {
+        tap(&mut r, &|k| matches!(k, ui::HitKind::LibSort));
+    }
+    let first = r.app.lib_entry(0).unwrap();
+    assert!(first.status.is_ok() && r.app.rows.iter().take_while(|i| r.app.lib.entries[**i].status.is_ok()).map(|i| r.app.lib.entries[*i].macs).collect::<Vec<_>>().windows(2).all(|w| w[0] <= w[1]));
+    // favourite the first, then it shows under FAVS
+    let id = first.id.clone();
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibFav(0)));
+    assert!(r.app.lib.is_fav(&id));
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibChip(library::Chip::Fav)));
+    assert_eq!(r.app.rows.len(), 1);
+    // select and load it: a second tap on the selected row loads
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibRow(0)));
+    r.wait_for("the capture", &|r| r.app.model_info.is_some());
+    assert_eq!(r.app.model_entry(r.app.model_sel).unwrap().id, id);
+    assert_eq!(r.sh.t.get(P_AMP), 4, "loading from the library switches the amp to the neural model");
+    assert_eq!(r.app.lib.recent[0], id);
+    // paging and the draw stay in the panel
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibChip(library::Chip::All)));
+    let n = r.app.rows.len();
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibPage(1)));
+    assert_eq!(r.app.lib_sel, 5.min(n - 1));
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibPage(-1)));
+    assert_eq!(r.app.lib_sel, 0);
+    let _ = std::fs::remove_dir_all(&r.app.sd);
+}
+
+#[test]
+fn the_library_works_from_the_hardware_controls_alone() {
+    let mut r = card_rig();
+    let key = |f: &dyn Fn(&mut Input)| {
+        let mut i = Input::default();
+        f(&mut i);
+        i
+    };
+    r.app.tick(&key(&|i| i.navigation_steps = 1));
+    r.app.tick(&key(&|i| i.navigation_steps = 1));
+    assert_eq!(r.app.lib_sel, 2);
+    r.app.tick(&key(&|i| i.navigation_steps = -1));
+    assert_eq!(r.app.lib_sel, 1);
+    r.app.tick(&key(&|i| i.knob2 = 1));
+    assert_eq!(r.app.query.chip, library::Chip::Amp);
+    r.app.tick(&key(&|i| i.knob2 = -1));
+    assert_eq!(r.app.query.chip, library::Chip::All);
+    r.app.tick(&key(&|i| i.grid[14] = true));
+    r.app.tick(&Input::default());
+    assert_eq!(r.app.query.sort, library::Sort::Gear);
+    assert_eq!(r.sh.t.get(P_BYPASS), 0, "pad 15 is the tuner in the other views, here it only sorts");
+    assert_ne!(r.app.view, View::Tuner);
+    let id = r.app.lib_entry(r.app.lib_sel).unwrap().id.clone();
+    r.app.tick(&key(&|i| i.stick_click = true));
+    assert!(r.app.lib.is_fav(&id));
+    // search with pad 16 and the knobs
+    r.app.tick(&key(&|i| i.grid[15] = true));
+    r.app.tick(&Input::default());
+    assert!(r.app.kb_open);
+    for _ in 0..('M' as u8 - 'A' as u8) {
+        r.app.tick(&key(&|i| i.knob2 = 1));
+    }
+    r.app.tick(&key(&|i| i.knob2_press = true));
+    assert_eq!(r.app.query.text, "m", "the cursor walks the keys A..Z and a press types the one under it");
+    assert!(crate::contract::hint_problems(&r.app.hint()).is_empty(), "{}", r.app.hint());
+    r.app.kb_open = false;
+    assert!(crate::contract::hint_problems(&r.app.hint()).is_empty(), "{}", r.app.hint());
+    let _ = std::fs::remove_dir_all(&r.app.sd);
+}
+
+#[test]
+fn favourites_recents_sort_and_filter_survive_a_restart_of_the_app() {
+    let mut r = card_rig();
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibChip(library::Chip::Amp)));
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibSort));
+    let id = r.app.lib_entry(0).unwrap().id.clone();
+    tap(&mut r, &|k| matches!(k, ui::HitKind::LibFav(0)));
+    let at = r.app.models.iter().position(|p| *p == r.app.lib_entry(0).unwrap().path).unwrap();
+    r.app.load_model(at + 1);
+    r.wait_for("the capture", &|r| r.app.model_info.is_some());
+    let sd = r.app.sd.clone();
+    assert!(sd.join("nam").join("library.json").is_file());
+    // a fresh app on the same card
+    let mut b = rig();
+    b.app.sd = sd.clone();
+    b.app.rescan();
+    b.wait_for("the scan", &|r| !r.app.scanning);
+    assert!(b.app.lib.is_fav(&id), "favourite survives");
+    assert_eq!(b.app.lib.recent.first(), Some(&id), "recent survives");
+    assert_eq!((b.app.query.chip, b.app.query.sort), (library::Chip::Amp, library::Sort::Gear), "the filter and sort come back");
+    assert_eq!(b.app.lib.view(&b.app.query).first().map(|i| b.app.lib.entries[*i].id.clone()), b.app.lib_entry(0).map(|e| e.id.clone()));
+    let _ = std::fs::remove_dir_all(&sd);
+}
+
+#[test]
+fn a_capture_over_the_real_time_budget_is_refused_a_heavy_one_warns_and_loads() {
+    use super::library::tests::{put, synth_wavenet};
+    let mut r = rig();
+    let nam = r.app.sd.join("nam");
+    put(&nam.join("huge.nam"), &synth_wavenet(32, 12, serde_json::json!({"name": "Huge"})));
+    put(&nam.join("medium.nam"), &synth_wavenet(21, 10, serde_json::json!({"name": "Medium"})));
+    r.app.rescan();
+    r.wait_for("the scan", &|r| !r.app.scanning);
+    let idx = |name: &str| r.app.models.iter().position(|p| p.file_name().unwrap().to_string_lossy() == name).unwrap() + 1;
+    let (huge, medium) = (idx("huge.nam"), idx("medium.nam"));
+    // a good one first, so there is something to keep
+    let good = idx("ref_softclip_lstm16.nam");
+    r.app.load_model(good);
+    r.wait_for("the first capture", &|r| r.app.model_info.is_some());
+    let before = (r.app.model_sel, r.app.gen_model);
+    r.app.load_model(huge);
+    assert_eq!((r.app.model_sel, r.app.gen_model), before, "nothing changes");
+    assert!(r.app.status.starts_with("Too heavy") && r.app.model_msg.starts_with("Model: Too heavy"), "{} / {}", r.app.status, r.app.model_msg);
+    assert!(!r.sh.model_waiting.load(Ordering::Relaxed), "nothing was offered to the audio thread");
+    // also from the knob that steps through the models
+    r.app.model_sel = huge - 1;
+    r.app.adjust(Ctl::Model, 1);
+    assert_eq!(r.app.model_sel, huge - 1, "the step is refused too");
+    r.app.load_model(medium);
+    assert_eq!(r.app.model_sel, medium);
+    assert!(r.app.status.starts_with("Heavy"), "{}", r.app.status);
+    r.wait_for("the heavy capture", &|r| r.app.model_info.as_ref().map(|i| i.file == "medium.nam").unwrap_or(false));
+    let _ = std::fs::remove_dir_all(&r.app.sd);
+}
+
+#[test]
+fn rigs_name_a_card_capture_by_its_path_and_a_factory_one_by_its_file_and_old_rigs_still_load() {
+    let mut r = card_rig();
+    let at = r.app.models.iter().position(|p| p.ends_with("nam/Fender/clean/Twin Clean.nam")).unwrap() + 1;
+    r.app.load_model(at);
+    assert_eq!(r.app.capture_rig().model, "nam/Fender/clean/Twin Clean.nam");
+    let f = r.app.models.iter().position(|p| p.ends_with("ref_softclip_lstm16.nam") && p.starts_with(bundled())).unwrap() + 1;
+    r.app.load_model(f);
+    assert_eq!(r.app.capture_rig().model, "ref_softclip_lstm16.nam");
+    // an old rig that stored just a file name finds the capture in a sub-folder
+    let mut old = rigs::Rig::new("Old");
+    old.model = "Twin Clean.nam".into();
+    r.app.apply_rig(&old);
+    assert_eq!(r.app.model_sel, at);
+    // a rig naming a flagged file says why it cannot be used, a missing one says it is gone
+    old.model = "Newer A2.nam".into();
+    r.app.apply_rig(&old);
+    assert!(r.app.model_msg.contains("cannot be used") && r.app.model_msg.contains("kernel_sizes"), "{}", r.app.model_msg);
+    old.model = "gone.nam".into();
+    r.app.apply_rig(&old);
+    assert!(r.app.model_msg.contains("not on the card"), "{}", r.app.model_msg);
+    let _ = std::fs::remove_dir_all(&r.app.sd);
+}
+
+#[test]
+fn the_library_screens_fit_the_panel_and_no_two_touch_targets_overlap() {
+    let mut r = card_rig();
+    for (label, kb) in [("list", false), ("keyboard", true)] {
+        for chip in library::Chip::ORDER {
+            r.app.kb_open = kb;
+            r.app.query.chip = chip;
+            r.app.refresh_rows();
+            r.app.lib_sel = 0;
+            let SlintExtra::Daw(d) = r.app.slint_extra() else { panic!("no cells") };
+            for c in &d.cells {
+                assert!(c.x >= -1.0 && c.y >= -1.0 && c.x + c.w <= 785.0 && c.y + c.h <= 361.0, "{label}/{chip:?}: cell {:?} outside", (c.x, c.y, c.w, c.h, &c.text));
+            }
+            let hs = &r.app.hits;
+            for (i, a) in hs.iter().enumerate() {
+                assert!(a.w >= 36.0 && a.h >= 36.0, "{label}: {:?} is {}x{}", a.kind, a.w, a.h);
+                for b in &hs[i + 1..] {
+                    let overlap = a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
+                    assert!(!overlap, "{label}/{chip:?}: {:?} overlaps {:?}", a.kind, b.kind);
+                }
+            }
+            let mut fb = FrameBuffer::new();
+            r.app.draw(&mut fb);
+        }
+    }
+    let _ = std::fs::remove_dir_all(&r.app.sd);
+}

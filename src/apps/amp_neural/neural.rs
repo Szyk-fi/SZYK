@@ -27,6 +27,8 @@ pub struct Info {
     /// The rate the model was trained at, when the file says.
     pub rate: Option<f32>,
     pub loudness: Option<f32>,
+    /// The level, in dBu, that 0 dBFS was in the capture session (NAM metadata), when the file says.
+    pub input_dbu: Option<f32>,
 }
 
 pub struct Loaded {
@@ -64,7 +66,7 @@ pub fn load_value(v: &serde_json::Value) -> Result<Box<Loaded>, String> {
             NamCore::Wave(w) => Core::Wave(w),
             NamCore::Lstm(l) => Core::Lstm(l),
         };
-        (core, Info { name: i.name, file: String::new(), arch, weights: i.weights, macs: i.macs, receptive: i.receptive_field, rate: i.sample_rate, loudness: i.loudness })
+        (core, Info { name: i.name, file: String::new(), arch, weights: i.weights, macs: i.macs, receptive: i.receptive_field, rate: i.sample_rate, loudness: i.loudness, input_dbu: i.input_level_dbu })
     } else if v.get("layers").is_some() && v.get("in_shape").is_some() {
         let r = rtn::parse(v)?;
         let info = Info {
@@ -76,6 +78,7 @@ pub fn load_value(v: &serde_json::Value) -> Result<Box<Loaded>, String> {
             receptive: 8_000,
             rate: r.sample_rate,
             loudness: None,
+            input_dbu: None,
         };
         (Core::Rtn(r), info)
     } else {
@@ -150,6 +153,28 @@ impl Loaded {
         match self.info.loudness {
             Some(l) if l.is_finite() => 10f32.powf(((-18.0 - l) / 20.0).clamp(-0.9, 0.9)),
             _ => 1.0,
+        }
+    }
+
+    /// Share of one core of the device's processor the model needs at its own rate (see `library::mcu_share`).
+    pub fn share(&self) -> f32 {
+        super::library::mcu_share(self.info.macs, self.info.rate.filter(|r| r.is_finite() && *r > 4000.0).unwrap_or(48_000.0))
+    }
+
+    /// Gain in dB that makes the capture see the input level it was made at (0 when the file does not say).
+    pub fn input_gain_db(&self) -> f32 {
+        match self.info.input_dbu {
+            Some(l) if l.is_finite() => (l - super::library::DEVICE_FS_DBU).clamp(-12.0, 12.0),
+            _ => 0.0,
+        }
+    }
+
+    /// Samples of real input a freshly built model needs to see before its output can be trusted: its receptive field
+    /// for a WaveNet, about 100 ms for the recurrent kinds (their state forgets quickly).
+    pub fn warm_samples(&self) -> usize {
+        match &self.core {
+            Core::Wave(w) => (w.receptive_field + 1).min(16_384),
+            _ => 4_800,
         }
     }
 
