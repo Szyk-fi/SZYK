@@ -83,6 +83,7 @@ mod patch_stress;
 mod audio_paths_audit;
 #[cfg(test)]
 mod patch_fixes;
+mod remote;
 mod spleen_fonts;
 mod startup_logo;
 mod studio_link;
@@ -369,6 +370,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // sending is a plain blocking write, and `Os::run`'s loop is the
     // natural once-per-frame place to do it -- see led_output.rs.
     let leds = led_output::LedOutput::open_all();
+    // Opt-in LAN remote play (phone shows the screen, plays the audio, sends touch).
+    remote::start_if_requested(Arc::clone(&controller), &engine);
     let os = Os::new(apps, controller, audio_host, device_state, leds).with_player(player_bus).with_notes(Arc::clone(&note_bus));
     os.run();
 

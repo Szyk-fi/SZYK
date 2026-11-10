@@ -143,6 +143,9 @@ mlua = { version = "0.10", features = ["lua53", "vendored"] }
 # Apache-2.0, builds for aarch64 Linux); image decodes the sample pictures and PNG/JPEG sequences.
 tract-onnx = "0.23.9"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+# Remote play (src/remote.rs): a pure-Rust JPEG encoder with no dependencies of
+# its own (one new crate in Cargo.lock). The HTTP/WebSocket server is std-only.
+jpeg-encoder = "0.6"
 
 
 # GameController.framework bindings -- the correct, native macOS API
