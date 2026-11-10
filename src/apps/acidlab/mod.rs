@@ -20,6 +20,8 @@ pub mod presets;
 pub mod ui;
 #[cfg(test)]
 mod preset_tests;
+pub mod skin;
+pub mod widgets;
 #[cfg(test)]
 mod tests;
 

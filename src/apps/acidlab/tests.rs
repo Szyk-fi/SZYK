@@ -1168,11 +1168,16 @@ fn render_acid_pictures() {
     r.secs(1.3);
     for v in View::ALL {
         r.a.ui.view = v;
-        r.a.ui.page = if v == View::Bass1 { 1 } else { 0 };
-        r.a.ui.cursor[0] = 20;
+        r.a.ui.page = 0;
+        r.a.ui.cursor[0] = 6;
+        r.a.ui.cursor[1] = 9;
         r.a.ui.cursor[2] = 5;
-        r.secs(0.05);
-        r.a.paint();
+        // run the picture for a while so the meters, peak holds and envelopes have history
+        for _ in 0..40 {
+            r.secs(1.0 / 60.0);
+            r.a.secs += 1.0 / 60.0;
+            r.a.paint();
+        }
         let c = &r.a.canvas;
         let (w, h) = (c.w as u32, c.h as u32);
         let f = std::fs::File::create(dir.join(format!("{prefix}-{}-800x480.png", v.name().to_lowercase().replace(' ', "")))).unwrap();
@@ -1184,7 +1189,13 @@ fn render_acid_pictures() {
     // the song page with a row selected, and the drum page with the voice editor
     r.a.ui.view = View::Song;
     r.a.ui.song_row = 2;
-    r.a.paint();
+    r.a.sh.song_mode.store(1, Relaxed);
+    r.start();
+    for _ in 0..150 {
+        r.secs(1.0 / 60.0);
+        r.a.secs += 1.0 / 60.0;
+        r.a.paint();
+    }
     let c = &r.a.canvas;
     let f = std::fs::File::create(dir.join(format!("{prefix}-song2-800x480.png"))).unwrap();
     let mut enc = png::Encoder::new(std::io::BufWriter::new(f), c.w as u32, c.h as u32);

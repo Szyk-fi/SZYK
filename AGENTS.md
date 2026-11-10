@@ -2740,3 +2740,10 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Fixed on the way: drum steps are packed 4 bits x 12 voices = 48 bits (a 44-bit mask silenced the cowbell).
 - Not done / caveats: nothing was heard by ear (all measurement); hardware untested; sessions sit near the limiter ceiling (crest about 12 dB). Unrelated failures seen in a full run: `apps::clouds::preset_tests` (Slow Swell peak) is not touched by this branch.
 
+
+## 2026-11-10 - Acid Lab screen redesign (Claude Sonnet 5.5, branch `acid-ui`, worktree wt-acidui)
+- Ask (Max): "I like it, but the UI is a bit basic" - make it look like a premium Arturia / NI-class instrument, with real hero visuals per page.
+- New: `src/apps/acidlab/skin.rs` (graphite chassis, brushed plates, recessed glass, engraved caps, knurled knobs, segmented meters, fader caps), `widgets.rs` (meter scale + peak hold, ladder response, UI-side filter envelope, comp/drive curves, delay taps, timeline layout / hit-test; 10 unit tests). `ui.rs` rewritten: piano-roll + live filter curve (bass), velocity pads (drums), channel strips (mix), tap / curve / GR visuals (fx), arrangement timeline (song), new header. Static art is cached per page.
+- Layout changes: bass pages moved the editor/knob/tool rows down to fit the roll; song table rows 30 px and controls 32 px; mix strips 368 px tall; FX knobs are the small side-label kind. Zones still non-overlapping and on screen (existing layout test passes unchanged).
+- Pictures: `progress-shots/acid2-*-800x480.png` (`ACID_SHOTS=dir ACID_PREFIX=acid2 cargo test --release --bin portamax-sim acidlab::tests::render_acid_pictures -- --ignored`; the test now paints 40 frames first so meters have history). Preview `assets/app_previews/acidlab.png` regenerated from the Bass 1 picture.
+- Caveats: nothing heard; not run on hardware; the filter curve's envelope is a UI copy of the voice's rules.

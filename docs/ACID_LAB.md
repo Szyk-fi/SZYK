@@ -76,3 +76,26 @@ tab at 800x480 (prefix `ACID_PREFIX`, default `acid`).
 ## Not done / honest limits
 Nothing here was heard by ear: pitch, timing, level and tails are measured (`tests.rs`, `preset_tests.rs`), taste is not.
 The drum and bass voices are plain models and will not match any particular hardware. Hardware (pads, encoders) is untested.
+
+## Screen (redesign, 2026-11-10)
+The 800x480 picture was redone as an instrument panel; every page has a hero visual driven by live state. Drawn from scratch on the
+canvas (no artwork, names or layouts from other products). Code: `ui.rs` (pages and touch zones), `skin.rs` (materials and objects),
+`widgets.rs` (pure logic, unit-tested).
+- Surface: dark graphite chassis, brushed plates lit from the top left, recessed glass windows, engraved tracked caps, one lit accent
+  per channel (acid lime Bass 1, cyan Bass 2, orange Drums, magenta FX). Static art is drawn once per page and cached; only the moving
+  parts are drawn each frame.
+- Knobs are objects: knurled skirt that turns with the value, domed cap, lit pointer, lit tick scale, value in an LCD window.
+- Header: transport key with lamp, 5-digit BPM LCD with ghost digits and beat lamp, segmented tab bar with the active lamp and bar,
+  activity lamps per part, output meter with peak hold, gain-reduction bar.
+- BASS 1 / 2: piano-roll of the pattern (bar height = pitch, tie bars, slide links, accent lamps, playhead glow) and a live filter
+  response: the ladder's transfer function at the set cutoff and resonance (dotted: how far env mod reaches), with the curve following
+  an envelope copy that restarts on every note (`EnvSim`, same decay and accent rules as the voice; it is a UI-side copy, not a tap on
+  the audio thread).
+- DRUMS: 12 identity colours, pads whose brightness is the hit's velocity (accent = full), flam tick, playhead column.
+- MIX: channel strips with an identity colour carried through name, fader fill and meter edge; segmented meters (-48..0 dB, green to
+  -12, amber to -3, red above) with peak hold (1.2 s, then falling) and a peak readout in dB.
+- FX: delay taps on a beat grid (fixed 6 beats across, tap height from feedback, time in ms), drive transfer curve, compressor curve
+  with threshold, soft knee and a live input point, gain-reduction bar, limiter output meter with the ceiling marked.
+- SONG: arrangement timeline (section width proportional to length, per-lane blocks coloured by pattern bank, repeat ticks, loop range,
+  moving playhead); tapping a block selects its section.
+- Not heard or measured on hardware; touch targets in a few rows are 32 px high (tools 34) to fit the hero visuals.
