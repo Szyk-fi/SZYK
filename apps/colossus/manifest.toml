@@ -1,0 +1,30 @@
+id = "colossus"
+name = "Colossus"
+icon = "mi_icons/colossus.svg"
+category = "instrument"
+description = "A model of the 1977 dual-layer, ribbon-controlled analog polysynth"
+audio_outputs = ["Colossus"]
+notes_in = true
+mod_inputs = [
+    "Mixer: Colossus Level",
+    "Colossus: V/Oct",
+    "Colossus: Trig",
+    "Colossus: Level",
+    "Colossus: I Cutoff",
+    "Colossus: II Cutoff",
+    "Colossus: Brilliance",
+    "Colossus: Layer Mix",
+    "Colossus: Chorus Mix",
+    "Colossus: Ribbon",
+    "Colossus: Bend",
+]
+mod_outputs = [
+    "Colossus: LFO I",
+    "Colossus: LFO II",
+    "Colossus: Filter Env",
+    "Colossus: Amp Env",
+    "Colossus: Ribbon",
+]
+
+[port_kinds]
+"Colossus: Trig" = "trig"

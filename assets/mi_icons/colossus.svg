@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Colossus (dual-layer polysynth): two stacked layers and a ribbon strip with a finger on it. Original artwork. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 15h8c3 0 4-5 6.5-5s3.500 10 6.500 10 4-5 6-5h11"/>
+    <path d="M5 28h8c3 0 4-5 6.500-5s3.500 10 6.500 10 4-5 6-5h11" opacity="0.55"/>
+    <rect x="5" y="38" width="38" height="6" rx="3" stroke-width="2.600"/>
+  </g>
+  <circle cx="31" cy="41" r="3.200" fill="currentColor"/>
+</svg>
