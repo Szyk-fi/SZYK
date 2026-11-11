@@ -183,6 +183,25 @@ pub fn param_distance(a: &[(String, f32)], b: &[(String, f32)]) -> f32 {
     (labels.iter().map(|l| (get(a, l) - get(b, l)).powi(2)).sum::<f32>() / labels.len() as f32).sqrt()
 }
 
+/// A tab-separated listening aid for a bank (`PRESET_REPORT=<file>` in the preset tests): per preset the held peak, RMS,
+/// spectral centroid, attack and decay, and the nearest other preset of the whole bank by audio distance.
+pub fn report(samples: &[Sample], sr: f32) -> String {
+    let fs: Vec<Features> = samples.iter().map(|s| analyse(&s.mono[..s.held.min(s.mono.len())], sr)).collect();
+    let mut out = String::from("name\tcategory\tpeak\trms\tcentroid_hz\tattack_ms\tdecay_ms\tnearest\tdistance\n");
+    for (i, f) in fs.iter().enumerate() {
+        let (mut best, mut bd) = (0usize, f32::MAX);
+        for (j, g) in fs.iter().enumerate() {
+            let d = audio_distance(f, g);
+            if j != i && d < bd {
+                best = j;
+                bd = d;
+            }
+        }
+        out += &format!("{}\t{}\t{:.3}\t{:.3}\t{:.0}\t{:.0}\t{:.0}\t{}\t{:.3}\n", samples[i].name, samples[i].category, f.peak, f.rms, f.centroid, f.attack_ms, f.decay_ms, samples.get(best).map_or("", |s| s.name.as_str()), bd);
+    }
+    out
+}
+
 /// What a bank must satisfy.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {

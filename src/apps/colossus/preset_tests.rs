@@ -72,14 +72,14 @@ fn rules(category: &str, f: &Features, _tail: &Features) -> Option<String> {
 }
 
 #[test]
-fn the_bank_has_over_eighty_presets_in_the_nine_categories() {
+fn the_bank_has_over_a_hundred_presets_in_the_twelve_categories() {
     let b = bank();
-    assert!(b.presets.len() >= 80, "{} presets", b.presets.len());
-    for c in ["Brass", "Strings", "Pads", "Leads", "Bass", "Keys", "Organ", "Effects", "Soundscapes"] {
+    assert!(b.presets.len() >= 130, "{} presets", b.presets.len());
+    for c in ["Brass", "Strings", "Pads", "Leads", "Bass", "Keys", "Organ", "Effects", "Soundscapes", "Noir", "Neon", "Menace"] {
         let n = b.presets.iter().filter(|p| p.category == c).count();
-        assert!(n >= 6, "{c}: only {n}");
+        assert!(n >= 8, "{c}: only {n}");
     }
-    assert_eq!(b.categories.len(), 9);
+    assert_eq!(b.categories.len(), 12);
     for p in &b.presets {
         assert!(p.purpose.ends_with('.') && p.purpose.chars().count() >= 40, "{}: purpose '{}'", p.name, p.purpose);
         assert!(!p.character.is_empty());
@@ -121,6 +121,9 @@ fn every_preset_sounds_in_the_level_band_releases_cleanly_and_differs_from_its_n
         let (s, p) = play(&b, i);
         samples.push(s);
         params.push(p);
+    }
+    if let Ok(p) = std::env::var("PRESET_REPORT") {
+        std::fs::write(p, features::report(&samples, SR)).unwrap();
     }
     let v = features::violations(&samples, &params, SR, &Limits::SYNTH, &rules);
     assert!(v.is_empty(), "{} violations:\n{}", v.len(), v.join("\n"));
