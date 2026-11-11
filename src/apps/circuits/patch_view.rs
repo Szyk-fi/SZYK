@@ -254,5 +254,6 @@ pub fn glyph_of(k: Kind) -> Glyph {
         Kind::Ring | Kind::Balanced => Glyph::Cross,
         Kind::Sh | Kind::Quantise => Glyph::Steps,
         Kind::DelayBbd | Kind::ChorusBbd | Kind::Flange => Glyph::Echo,
+        Kind::Board => Glyph::Chip,
     }
 }

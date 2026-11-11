@@ -2,15 +2,17 @@
 //! `blocks` are small models of real circuits whose parts (`model`) are drawn from the unit's SERIAL, worn by AGE, moved
 //! by TEMP and warmed up on their own thermal time constants; `graph` compiles a patch into a voice graph and swaps it in
 //! with a crossfade; `engine` is the audio side; `collections` are the starter patches, `params` the control list and
-//! `ui` the four pages (PATCH, BLOCK, PLAY, ENV). This file is the app glue: input, the mixer, the buses and the patch
+//! `ui` the pages (PATCH, BLOCK, PLAY, ENV, WEAR), `discrete` the PARTS solver and `bench` its page (BENCH). This file is the app glue: input, the mixer, the buses and the patch
 //! the screen is editing.
 
 // Some model parts (rails, the discrete converter) and layout helpers are exercised by the tests and the M4 work only.
 #![allow(dead_code)]
 
+pub mod bench;
 pub mod blocks;
 pub mod blocks3;
 pub mod collections;
+pub mod discrete;
 pub mod engine;
 pub mod graph;
 pub mod model;
@@ -21,9 +23,13 @@ pub mod ui;
 #[cfg(test)]
 mod blocks2_tests;
 #[cfg(test)]
+mod bench_tests;
+#[cfg(test)]
 mod blocks3_tests;
 #[cfg(test)]
 mod blocks_tests;
+#[cfg(test)]
+mod discrete_tests;
 #[cfg(test)]
 mod m4_tests;
 #[cfg(test)]
@@ -275,10 +281,16 @@ impl App for CircuitsApp {
         if input.navigation_steps != 0 {
             self.ui.move_focus(input.navigation_steps.signum());
         }
-        if input.knob2 != 0 {
+        // BENCH: K2 changes the field in focus and its click steps to the next field
+        let bench = self.ui.page == ui::Page::Bench;
+        if input.knob2 != 0 && bench {
+            self.ui.turn_bench(input.knob2, fine);
+        } else if input.knob2 != 0 {
             self.ui.turn(&self.sh, input.knob2, fine);
         }
-        if input.knob2_press {
+        if input.knob2_press && bench {
+            self.ui.bench.next_field();
+        } else if input.knob2_press {
             self.ui.reset_focus(&self.sh);
         }
     }

@@ -57,6 +57,8 @@ pub enum Kind {
     DelayBbd,
     ChorusBbd,
     Flange,
+    /// a BENCH board wrapped as a block; not in `KINDS`
+    Board,
 }
 /// The library in the order the ADD sheet shows it: sources, filters, amplifiers, control, mixing, effects, output.
 pub const KINDS: [Kind; 36] = [
@@ -537,6 +539,18 @@ static FLANGE: Spec = Spec {
     err_unit: "TIME PCT",
 };
 
+static BOARD: Spec = Spec {
+    kind: Kind::Board,
+    name: "BOARD",
+    ins: &[jk("IN A", Class::Audio, 0.0, Normal::None), jk("IN B", Class::Cv, 0.0, Normal::None), jk("GATE", Class::Gate, 0.0, Normal::Gate)],
+    outs: &[jk("OUT 1", Class::Audio, 0.0, Normal::None), jk("OUT 2", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Pot 1", 0.5), ("Pot 2", 0.5), ("Pot 3", 0.5), ("Pot 4", 0.5)],
+    parts: &["PART 1", "PART 2", "PART 3", "PART 4", "PART 5", "PART 6", "PART 7", "PART 8"],
+    cost: 12.0,
+    global: false,
+    err_unit: "",
+};
+
 pub fn spec(k: Kind) -> &'static Spec {
     match k {
         Kind::Keys => &KEYS,
@@ -553,6 +567,7 @@ pub fn spec(k: Kind) -> &'static Spec {
         Kind::Svf => &SVF,
         Kind::Ad => &AD,
         Kind::LfoTri => &LFO_TRI,
+        Kind::Board => &BOARD,
         Kind::TwinCore => &TWIN_CORE,
         Kind::Sub => &SUB,
         Kind::Ring => &RING,
@@ -670,6 +685,7 @@ pub fn make(kind: Kind, serial: u32, path: u32) -> Box<dyn BlockImpl> {
         Kind::Adsr => Box::new(Adsr::new(serial, path)),
         Kind::MixOpamp => Box::new(MixOpamp::new(serial, path)),
         Kind::Out => Box::new(OutStage::new(serial, path)),
+        Kind::Board => Box::new(super::discrete::BoardBlock::new(&super::discrete::starters::build(0), serial, path)),
         Kind::TwinCore => Box::new(super::blocks3::TwinCore::new(serial, path)),
         Kind::Sub => Box::new(super::blocks3::Sub::new(serial, path)),
         Kind::Ring => Box::new(super::blocks3::Ring::new(serial, path)),

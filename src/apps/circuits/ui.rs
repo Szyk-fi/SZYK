@@ -1,5 +1,5 @@
 //! The Circuits screen: an 800x480 self-drawn canvas for the 5 inch touch display. Layout is data (`build`), so the
-//! tests can assert every zone. Five pages: PATCH (the blocks and the cables between them, collections), BLOCK (one
+//! tests can assert every zone. Six pages (the sixth, BENCH, is PARTS mode and lives in `bench.rs`); the first five: PATCH (the blocks and the cables between them, collections), BLOCK (one
 //! block: its knobs and its parts sorted by how much error each is responsible for), PLAY (the eight role controls,
 //! pads and the level), ENV (AGE, TEMP, WARM-UP, SERIAL, CHAOS, QUALITY, COLD START, SERVICE) and WEAR (the parts of
 //! one block, or of the supply, each with its own wear: WEAR - / +, NEW, REPLACE, REDRAW, or back to AGE).
@@ -17,6 +17,7 @@ use super::model::age_years;
 use super::params::*;
 use super::blocks::Kind;
 use super::model::Wear;
+use super::discrete::{starters as bench_starters, El, ELS};
 use super::patch_view as pv;
 use crate::apps::pedalboard::canvas::{text_w, Canvas, Fnt};
 use std::sync::atomic::Ordering::Relaxed;
@@ -91,8 +92,9 @@ pub enum Page {
     Play,
     Env,
     Wear,
+    Bench,
 }
-pub const PAGES: [Page; 5] = [Page::Patch, Page::Block, Page::Play, Page::Env, Page::Wear];
+pub const PAGES: [Page; 6] = [Page::Patch, Page::Block, Page::Play, Page::Env, Page::Wear, Page::Bench];
 impl Page {
     pub fn name(self) -> &'static str {
         match self {
@@ -101,6 +103,7 @@ impl Page {
             Page::Play => "PLAY",
             Page::Env => "ENV",
             Page::Wear => "WEAR",
+            Page::Bench => "BENCH",
         }
     }
 }
@@ -135,6 +138,24 @@ pub enum Hit {
     PickPrev,
     PickNext,
     PickCancel,
+    /// the BENCH page: a part row, the part before / after, the tray, DELETE, the field in focus and its - / +,
+    /// the starter boards, the part's own wear, the test signal, WRAP
+    BPart(usize),
+    BUp,
+    BDown,
+    BAdd,
+    BDel,
+    BField,
+    BMinus,
+    BPlus,
+    BStarterPrev,
+    BStarterNext,
+    BWearDown,
+    BWearUp,
+    BSignal,
+    BWrap,
+    BPick(usize),
+    BPickCancel,
     /// a knob tile on the BLOCK page
     Knob(usize),
     PrevBlock,
@@ -254,6 +275,7 @@ pub fn build(page: Page) -> Vec<(Hit, Rect)> {
             z.push((Hit::PrevBlock, Rect::new(8, 392, 160, 48)));
             z.push((Hit::NextBlock, Rect::new(176, 392, 160, 48)));
         }
+        Page::Bench => z.extend(super::bench::build()),
         Page::Env => {
             for (k, p) in ENV_CELLS.iter().enumerate() {
                 z.push((Hit::Cell(*p), Rect::new(8 + (k as i32 % 3) * 256, 72 + (k as i32 / 3) * 72, 248, 64)));
@@ -315,6 +337,8 @@ pub struct Ui {
     /// the drift scope: the first oscillator's pitch error in cents, one point per `DRIFT_STEP_S` of audio
     pub drift: Vec<f32>,
     drift_slot: u32,
+    /// the BENCH page: the board being built
+    pub bench: super::bench::Bench,
     /// the WEAR page: which block (the supply is one past the last) and which of its parts
     pub wear_block: usize,
     pub part_sel: usize,
@@ -353,6 +377,7 @@ impl Ui {
             health: (0, Vec::new()),
             drift: Vec::with_capacity(DRIFT_POINTS + 1),
             drift_slot: u32::MAX,
+            bench: super::bench::Bench::new(),
             wear_block: 0,
             part_sel: 0,
             status: String::new(),
@@ -368,6 +393,11 @@ impl Ui {
         let n = self.patch.nodes.len();
         let nin = spec(self.patch.nodes[self.sel.min(n - 1)].kind).ins.len();
         let nk = self.sel_knobs();
+        if self.page == Page::Bench {
+            let mut z = tabs();
+            z.extend(self.bench.zones());
+            return z;
+        }
         if self.page == Page::Patch && self.adding {
             let page = self.pick_page.min(Ui::pick_pages() - 1);
             return build_sheet().into_iter().filter(|(h, _)| !matches!(h, Hit::Pick(i) if page * PICKS + i >= KINDS.len())).collect();
@@ -406,8 +436,51 @@ impl Ui {
         if self.wear_block >= self.patch.nodes.len() {
             1
         } else {
-            spec(self.patch.nodes[self.wear_block].kind).parts.len().min(PART_SLOTS)
+            self.part_names(self.wear_block).len()
         }
+    }
+
+    /// The names of the parts of block `b` that can be worn by hand: the block's own list, or a wrapped board's labels.
+    pub fn part_names(&self, b: usize) -> Vec<String> {
+        let n = &self.patch.nodes[b];
+        match node_net(n) {
+            Some(net) => (0..net.comps.len()).filter(|i| net.comps[*i].el != El::Probe).take(PART_SLOTS).map(|i| net.label(i)).collect(),
+            None => spec(n.kind).parts.iter().take(PART_SLOTS).map(|s| s.to_string()).collect(),
+        }
+    }
+
+    /// K2 on the BENCH page: the field in focus.
+    pub fn turn_bench(&mut self, steps: i32, fine: bool) {
+        self.bench.step_field(steps, fine || self.fine);
+    }
+
+    /// WRAP: the bench's board becomes a block of the patch (the patch's one BOARD block is replaced if it has one).
+    /// A board that cannot run is refused with the fault in words.
+    pub fn wrap_bench(&mut self, sh: &Shared) {
+        if let Some(f) = self.bench.net.faults().into_iter().find(|f| !f.runs()) {
+            self.bench.msg = format!("NOT WRAPPED: {}", f.words(&self.bench.net));
+            return;
+        }
+        if let Err(f) = super::discrete::Board::compile(&self.bench.net, sh.serial_eff.load(Relaxed), 0) {
+            self.bench.msg = format!("NOT WRAPPED: {}", f.words(&self.bench.net));
+            return;
+        }
+        self.pull_knobs(sh);
+        let b = match self.patch.nodes.iter().position(|n| n.kind == Kind::Board) {
+            Some(b) => b,
+            None if self.patch.nodes.len() >= MAX_BLOCKS => {
+                self.bench.msg = "NOT WRAPPED: THE PATCH IS FULL".into();
+                return;
+            }
+            None => self.patch.add(Kind::Board),
+        };
+        // the block's four knobs are the board's first four pots, where the bench left them
+        for (k, c) in self.bench.net.comps.iter().filter(|c| c.el == El::Pot).take(super::discrete::BOARD_KNOBS).enumerate() {
+            self.patch.nodes[b].knob[k] = c.pos;
+        }
+        self.patch.nodes[b].board = Some(std::sync::Arc::new(self.bench.net.clone()));
+        self.dirty = true;
+        self.bench.msg = format!("WRAPPED AS BLOCK #{}: WIRE IT ON THE PATCH PAGE", b + 1);
     }
 
     /// The slot of the part under focus on the WEAR page, as (block index for the screen's overrides, part).
@@ -425,6 +498,8 @@ impl Ui {
         self.adding = false;
         self.confirm_del = false;
         self.drag_x = None;
+        self.bench.adding = false;
+        self.bench.confirm_del = false;
         if p == Page::Wear {
             self.wear_block = self.sel;
             self.part_sel = 0;
@@ -456,6 +531,7 @@ impl Ui {
         match self.page {
             Page::Patch => self.select((self.sel as i32 + d).rem_euclid(self.patch.nodes.len() as i32) as usize),
             Page::Wear => self.part_sel = (self.part_sel as i32 + d).rem_euclid(self.wear_parts().max(1) as i32) as usize,
+            Page::Bench => self.bench.move_sel(d),
             Page::Block => {
                 let n = self.sel_knobs() as i32;
                 if n > 0 {
@@ -488,7 +564,7 @@ impl Ui {
     /// The screen's own copy of block `b` as the audio side has it: the same unit, the player's own wear and redraws.
     pub fn unit_of(&self, sh: &Shared, b: usize) -> Box<dyn BlockImpl> {
         let serial = sh.serial_eff.load(Relaxed);
-        let mut u = make(self.patch.nodes[b].kind, serial, (b as u32) << 8);
+        let mut u = make_node(&self.patch.nodes[b], serial, (b as u32) << 8);
         for i in 0..u.part_count().min(PART_SLOTS) {
             let generation = sh.redraw[b * PART_SLOTS + i].load(Relaxed);
             if generation != 0 {
@@ -567,6 +643,8 @@ impl Ui {
         let fine = fine || self.fine;
         match self.page {
             Page::Patch => Ui::nudge(sh, P_COLL, steps, fine),
+            // (the BENCH's field needs the screen's own state: `turn_bench`)
+            Page::Bench => {}
             Page::Wear => self.wear_by(sh, steps as f32 * if fine { 0.01 } else { 0.05 }),
             Page::Block => {
                 if self.sel_knobs() > 0 {
@@ -581,6 +659,7 @@ impl Ui {
     pub fn reset_focus(&self, sh: &Shared) {
         match self.page {
             Page::Patch => sh.set(P_COLL, DEFS[P_COLL].def),
+            Page::Bench => {}
             Page::Wear => {
                 let (b, i) = self.wear_slot();
                 sh.set_part_wear(b, i, None);
@@ -603,7 +682,7 @@ impl Ui {
             if b == MAX_BLOCKS {
                 make_supply(serial).reservoir.wear_eff(env.age)
             } else {
-                let u = make(self.patch.nodes[b].kind, serial, (b as u32) << 8);
+                let u = make_node(&self.patch.nodes[b], serial, (b as u32) << 8);
                 if i < u.part_count() {
                     u.part(i).wear_eff(env.age)
                 } else {
@@ -754,7 +833,26 @@ impl Ui {
         if hit != Some(Hit::Del) {
             self.confirm_del = false;
         }
+        if hit != Some(Hit::BDel) {
+            self.bench.confirm_del = false;
+        }
         match hit {
+            Some(Hit::BPart(i)) => self.bench.select(self.bench.scroll + i),
+            Some(Hit::BUp) => self.bench.move_sel(-1),
+            Some(Hit::BDown) => self.bench.move_sel(1),
+            Some(Hit::BAdd) => self.bench.adding = true,
+            Some(Hit::BPick(i)) => self.bench.add(ELS[i % ELS.len()]),
+            Some(Hit::BPickCancel) => self.bench.adding = false,
+            Some(Hit::BDel) => self.bench.delete(),
+            Some(Hit::BField) => self.bench.next_field(),
+            Some(Hit::BMinus) => self.bench.step_field(-1, self.fine),
+            Some(Hit::BPlus) => self.bench.step_field(1, self.fine),
+            Some(Hit::BStarterPrev) => self.bench.load_starter(self.bench.starter + bench_starters::NAMES.len() - 1),
+            Some(Hit::BStarterNext) => self.bench.load_starter(self.bench.starter + 1),
+            Some(Hit::BWearDown) => self.bench.step_wear(-0.1, sh.age_eff.get()),
+            Some(Hit::BWearUp) => self.bench.step_wear(0.1, sh.age_eff.get()),
+            Some(Hit::BSignal) => self.bench.signal = (self.bench.signal + 1) % super::bench::SIGNALS.len(),
+            Some(Hit::BWrap) => self.wrap_bench(sh),
             Some(Hit::Add) => {
                 self.armed = None;
                 self.adding = true;
@@ -857,16 +955,16 @@ impl Ui {
 
     // ---- painting ----
 
-    fn text(c: &mut Canvas, s: &str, x: i32, y: i32, size: Size, col: u32, align: i8) {
+    pub(super) fn text(c: &mut Canvas, s: &str, x: i32, y: i32, size: Size, col: u32, align: i8) {
         c.text(s, x, y, size.font(), 1, col, align);
     }
 
-    fn panel(c: &mut Canvas, r: Rect, fill: u32, edge: u32) {
+    pub(super) fn panel(c: &mut Canvas, r: Rect, fill: u32, edge: u32) {
         c.rrect(r.x, r.y, r.w, r.h, 3.0, edge);
         c.rrect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2.0, fill);
     }
 
-    fn bar(c: &mut Canvas, x: i32, y: i32, w: i32, n: f32, col: u32) {
+    pub(super) fn bar(c: &mut Canvas, x: i32, y: i32, w: i32, n: f32, col: u32) {
         c.rect(x, y, w, 6, EDGE);
         c.rect(x, y, (w as f32 * n.clamp(0.0, 1.0)) as i32, 6, col);
     }
@@ -888,13 +986,13 @@ impl Ui {
         }
     }
 
-    fn button(c: &mut Canvas, r: Rect, label: &str, lit: bool) {
+    pub(super) fn button(c: &mut Canvas, r: Rect, label: &str, lit: bool) {
         Ui::panel(c, r, if lit { GREEN } else { PANEL }, if lit { GREEN } else { EDGE });
         Ui::text(c, label, r.x + r.w / 2, r.y + r.h / 2 - Size::Body.px() / 2, Size::Body, if lit { BG } else { INK }, 0);
     }
 
     /// A small arrow button with a word under the arrow saying what it steps; dim when there is nowhere to step.
-    fn arrow(c: &mut Canvas, r: Rect, arrow: &str, what: &str, live: bool) {
+    pub(super) fn arrow(c: &mut Canvas, r: Rect, arrow: &str, what: &str, live: bool) {
         Ui::panel(c, r, PANEL, EDGE);
         if what.is_empty() {
             Ui::text(c, arrow, r.x + r.w / 2, r.y + r.h / 2 - Size::Body.px() / 2, Size::Body, INK, 0);
@@ -970,6 +1068,7 @@ impl Ui {
             Page::Play => self.paint_play(c, sh, &zs),
             Page::Env => self.paint_env(c, sh, &zs),
             Page::Wear => self.paint_wear(c, sh, &zs),
+            Page::Bench => self.bench.paint(c, &sh.env_now(), sh.rise[2].get(), &zs),
         }
         // the always-on readout line (PATCH shares it with the key to the cables, so it leaves the pair's warmth out)
         let age = sh.age_eff.get();
@@ -1193,6 +1292,7 @@ impl Ui {
         let b = self.sel;
         // the screen's copy carries the player's own wear and redraws, so this list agrees with the WEAR page
         let u = self.unit_of(sh, b);
+        let names = self.part_names(b);
         let (env, th) = (sh.env_now(), sh.rises());
         let knob: [f32; MAXK] = std::array::from_fn(|k| sh.knob_n(b, k));
         let upd = Upd { env: &env, th: &th, rail: Rail::NOMINAL, sr: 48_000.0 };
@@ -1208,7 +1308,7 @@ impl Ui {
             for (n, (i, err)) in rows.iter().enumerate().take(8) {
                 let y = 96 + n as i32 * 24;
                 let w = u.part(*i).wear_eff(env.age);
-                Ui::text(c, s.parts.get(*i).copied().unwrap_or("PART"), 404, y, Size::Label, INK, -1);
+                Ui::text(c, names.get(*i).map_or("PART", String::as_str), 404, y, Size::Label, INK, -1);
                 Ui::bar(c, 560, y + 5, 60, w, GREEN);
                 Ui::text(c, &format!("{:.0}%", w * 100.0), 628, y, Size::Label, DIM, -1);
                 Ui::text(c, &format!("{err:+.2}"), 784, y, Size::Label, INK, 1);
@@ -1244,12 +1344,11 @@ impl Ui {
         let supply = self.wear_block >= self.patch.nodes.len();
         let (slot_b, _) = self.wear_slot();
         // the parts as the audio side has them: the screen's own copy of the block, with the same overrides applied
-        let (names, mut parts): (Vec<&str>, Vec<super::model::Part>) = if supply {
-            (vec!["RESERVOIR"], vec![make_supply(env.serial).reservoir])
+        let (names, mut parts): (Vec<String>, Vec<super::model::Part>) = if supply {
+            (vec!["RESERVOIR".to_string()], vec![make_supply(env.serial).reservoir])
         } else {
-            let k = self.patch.nodes[self.wear_block].kind;
-            let u = make(k, env.serial, (self.wear_block as u32) << 8);
-            (spec(k).parts.to_vec(), (0..u.part_count().min(PART_SLOTS)).map(|i| u.part(i)).collect())
+            let u = make_node(&self.patch.nodes[self.wear_block], env.serial, (self.wear_block as u32) << 8);
+            (self.part_names(self.wear_block), (0..u.part_count().min(PART_SLOTS)).map(|i| u.part(i)).collect())
         };
         for (i, p) in parts.iter_mut().enumerate() {
             if let Some(w) = sh.part_wear(slot_b, i) {
@@ -1265,7 +1364,7 @@ impl Ui {
                     Ui::panel(c, *r, if on { PANEL_HI } else { PANEL }, if on { GREEN } else { EDGE });
                     let w = parts.get(*i).map_or(0.0, |p| p.wear_eff(env.age));
                     let own = sh.part_wear(slot_b, *i).is_some();
-                    Ui::text(c, names.get(*i).copied().unwrap_or("PART"), r.x + 12, r.y + 4, Size::Label, INK, -1);
+                    Ui::text(c, names.get(*i).map_or("PART", String::as_str), r.x + 12, r.y + 4, Size::Label, INK, -1);
                     Ui::text(c, &format!("{:.0}% {}", w * 100.0, if own { "OWN" } else { "AGE" }), r.x + 12, r.y + 26, Size::Label, DIM, -1);
                     Ui::bar(c, r.x + 150, r.y + 21, r.w - 170, w, if own { TEAL } else { GREEN });
                 }

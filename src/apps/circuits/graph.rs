@@ -32,6 +32,19 @@ pub const MAINS_HZ: f32 = 50.0;
 pub struct Node {
     pub kind: Kind,
     pub knob: [f32; MAXK],
+    /// the board of a wrapped BENCH block (`Kind::Board`)
+    pub board: Option<Arc<super::discrete::Netlist>>,
+}
+/// The board a `Kind::Board` node plays: its own, or the first bench starter if it was added without one.
+pub fn node_net(n: &Node) -> Option<Arc<super::discrete::Netlist>> {
+    (n.kind == Kind::Board).then(|| n.board.clone().unwrap_or_else(|| Arc::new(super::discrete::starters::build(0))))
+}
+/// Builds the block of a node for unit `serial` (a wrapped board from its netlist, everything else by its kind).
+pub fn make_node(n: &Node, serial: u32, path: u32) -> Box<dyn BlockImpl> {
+    match node_net(n) {
+        Some(net) => Box::new(super::discrete::BoardBlock::new(&net, serial, path)),
+        None => make(n.kind, serial, path),
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cable {
@@ -56,7 +69,7 @@ impl Patch {
         for (i, (_, d)) in spec(kind).knobs.iter().enumerate() {
             knob[i] = *d;
         }
-        self.nodes.push(Node { kind, knob });
+        self.nodes.push(Node { kind, knob, board: None });
         self.nodes.len() - 1
     }
     pub fn wire(&mut self, from: usize, out: usize, to: usize, inp: usize) {
@@ -215,6 +228,14 @@ pub fn compile(patch: &Patch, serial: u32, budget: f32) -> Result<Box<Graph>, St
             return Err("a cable goes to a jack that does not exist".into());
         }
     }
+    // a wrapped board that cannot run is refused here, in the words the BENCH uses, and never reaches the audio thread
+    for n in &patch.nodes {
+        if let Some(net) = node_net(n) {
+            if let Err(f) = super::discrete::Board::compile(&net, serial, 0) {
+                return Err(format!("BOARD: {}", f.words(&net)));
+            }
+        }
+    }
     let (all, delayed, order) = plan(patch);
     let mut ins: Vec<[Vec<Edge>; MAXI]> = (0..nb).map(|_| std::array::from_fn(|_| Vec::new())).collect();
     for (e, c) in all.iter().enumerate() {
@@ -226,7 +247,7 @@ pub fn compile(patch: &Patch, serial: u32, budget: f32) -> Result<Box<Graph>, St
     let mut units: Vec<Option<Box<dyn BlockImpl>>> = Vec::with_capacity(nv * nb);
     for v in 0..nv {
         for b in 0..nb {
-            units.push(if global[b] && v > 0 { None } else { Some(make(kinds[b], serial, (b as u32) << 8 | v as u32)) });
+            units.push(if global[b] && v > 0 { None } else { Some(make_node(&patch.nodes[b], serial, (b as u32) << 8 | v as u32)) });
         }
     }
     Ok(Box::new(Graph {

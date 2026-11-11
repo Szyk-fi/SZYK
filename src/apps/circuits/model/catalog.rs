@@ -54,6 +54,7 @@ pub fn spec(kind: PartKind, grade: Grade, nominal: f32) -> PartSpec {
         // one-sigma Vbe offset of a PAIR: a matched pair on one die, or two discrete parts
         Bjt => PartSpec { offset_sigma: by_grade(grade, [0.05e-3, 1.0e-3, 2.0e-3, 2.5e-3]), ..s(kind, grade, nominal, 0.2, 0.0) },
         OpAmp => PartSpec { offset_sigma: by_grade(grade, [0.2e-3, 1.0e-3, 3.0e-3, 5.0e-3]), ..s(kind, grade, nominal, 0.2, 0.0) },
+        Jfet => s(kind, grade, nominal, by_grade(grade, [0.10, 0.20, 0.30, 0.40]), 0.0),
         Ota => PartSpec { offset_sigma: by_grade(grade, [0.2e-3, 1.0e-3, 3.0e-3, 5.0e-3]), ..s(kind, grade, nominal, 0.2, 0.0) },
     }
 }
@@ -66,7 +67,7 @@ pub fn age_weight(kind: PartKind) -> f32 {
         Pot => 0.8,
         ResistorCarbon => 0.6,
         CapCeramic | OpAmp | Ota => 0.5,
-        Diode | Bjt => 0.4,
+        Diode | Bjt | Jfet => 0.4,
         CapFilm => 0.3,
         ResistorMetal | ResistorTempco => 0.15,
     }

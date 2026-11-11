@@ -24,6 +24,7 @@ pub enum PartKind {
     Bjt,
     OpAmp,
     Ota,
+    Jfet,
 }
 
 /// The tolerance and tempco bin a part was bought in.
@@ -191,6 +192,12 @@ impl Part {
             OpAmp => {
                 st.value = base * (1.0 - 0.10 * w);
                 st.aux = [sp.offset_sigma * 2.0 * d + 0.003 * w * sign2, 50e-9 * (1.0 + 4.0 * w), 0.5]; // offset V, bias A, slew V/us
+            }
+            Jfet => {
+                // Idss: loose from part to part, a third of a percent less per kelvin, a little less with age;
+                // the pinch-off voltage is the part's own too
+                st.value = base * (1.0 - 0.003 * (t - T_REF_C)) * (1.0 - 0.05 * w);
+                st.aux = [-2.0 * (1.0 + 0.15 * d2), 0.0, 0.0];
             }
             Ota => {
                 st.value = base * (1.0 - 0.05 * w);

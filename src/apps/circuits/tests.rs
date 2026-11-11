@@ -350,7 +350,7 @@ fn every_control_has_a_row_a_default_inside_its_range_and_a_readable_value() {
 
 // ---- the screen ----
 
-fn every_page() -> [Page; 5] {
+fn every_page() -> [Page; 6] {
     PAGES
 }
 
@@ -512,6 +512,8 @@ fn the_hardware_keys_drive_every_page_and_control() {
     a.tick(&k(&|i| i.knob1 = 1));
     assert_eq!(a.ui.page, Page::Wear);
     a.tick(&k(&|i| i.knob1 = 1));
+    assert_eq!(a.ui.page, Page::Bench);
+    a.tick(&k(&|i| i.knob1 = 1));
     assert_eq!(a.ui.page, Page::Patch);
     // PATCH: the D-pad walks the blocks, K2 turns the collection
     let before = a.ui.sel;
@@ -662,6 +664,33 @@ fn render_circuits_pictures() {
     a.ui.goto(Page::Patch);
     a.ui.select(12);
     shot(&mut a, p.as_mut(), "patch-long");
+    // the BENCH: three starter boards, the parts tray, and a wrapped board on the PATCH page
+    a.sh.set(P_COLL, step_norm(P_COLL, 0));
+    a.tick(&Input::default());
+    a.ui.goto(Page::Bench);
+    shot(&mut a, p.as_mut(), "bench");
+    for (i, name) in [(1usize, "bench-clipper"), (2, "bench-pair"), (4, "bench-vca")] {
+        a.ui.bench.load_starter(i);
+        a.ui.bench.select(1);
+        shot(&mut a, p.as_mut(), name);
+    }
+    a.ui.bench.adding = true;
+    shot(&mut a, p.as_mut(), "bench-tray");
+    a.ui.bench.adding = false;
+    a.ui.bench.load_starter(1);
+    a.ui.wrap_bench(&a.sh);
+    shot(&mut a, p.as_mut(), "bench-wrapped");
+    let b = a.ui.patch.nodes.len() - 1;
+    a.ui.patch.cables.retain(|c| c.to != 3 || c.inp != 0);
+    a.ui.patch.wire(1, 0, b, 0);
+    a.ui.patch.wire(b, 0, 3, 0);
+    a.ui.dirty = true;
+    a.tick(&Input::default());
+    a.ui.goto(Page::Patch);
+    a.ui.select(b);
+    shot(&mut a, p.as_mut(), "patch-board");
+    a.ui.goto(Page::Wear);
+    shot(&mut a, p.as_mut(), "wear-board");
 }
 
 // ---- M3: the patch screen, collections, the role controls and ASSIGN ----
