@@ -31,7 +31,8 @@ fn taps(a: &mut CircuitsApp, h: Hit, n: usize) {
 
 #[test]
 fn the_bench_zones_are_finger_sized_apart_on_screen_and_clear_of_the_instrument_panel() {
-    for (name, z) in [("bench", super::ui::build(Page::Bench)), ("tray", { let mut z = super::ui::build(Page::Patch).into_iter().filter(|(h, _)| matches!(h, Hit::Tab(_))).collect::<Vec<_>>(); z.extend(build_tray()); z })] {
+    let schem_zones = { let mut z = super::ui::build(Page::Patch).into_iter().filter(|(h, _)| matches!(h, Hit::Tab(_))).collect::<Vec<_>>(); z.extend(build_schem()); z };
+    for (name, z) in [("bench", super::ui::build(Page::Bench)), ("bench", schem_zones), ("tray", { let mut z = super::ui::build(Page::Patch).into_iter().filter(|(h, _)| matches!(h, Hit::Tab(_))).collect::<Vec<_>>(); z.extend(build_tray()); z })] {
         for (h, r) in &z {
             assert!(r.w >= MIN_ZONE && r.h >= MIN_ZONE, "{name} {h:?} is {}x{}", r.w, r.h);
             assert!(r.x >= 0 && r.y >= 0 && r.x + r.w <= W && r.y + r.h <= H - 34, "{name} {h:?} is off screen or on the readout line");
@@ -95,7 +96,7 @@ fn every_word_on_the_bench_fits_where_it_is_drawn() {
         assert!(text_w(&l, f, 1) <= BENCH_STATUS_W, "{l}");
     }
     for (i, s) in SIGNALS.iter().enumerate() {
-        assert!(10 + text_w(s, f, 1) <= 152 - 8, "signal {i}");
+        assert!(10 + text_w(s, f, 1) <= 136 - 8, "signal {i}");
     }
 }
 
@@ -127,6 +128,8 @@ fn a_board_is_built_by_touch_from_a_bare_board_runs_on_the_bench_and_plays_as_a_
     assert!((a.ui.bench.net.comps[0].value / 100e3 - 1.0).abs() < 1e-3, "six steps are a decade: {}", a.ui.bench.net.comps[0].value);
     taps(&mut a, Hit::BMinus, 6);
     tap_zone(&mut a, Hit::BField);
+    assert_eq!(a.ui.bench.field_text(), "WEAR AGE", "a part's own wear is its last field");
+    tap_zone(&mut a, Hit::BField);
     assert_eq!(a.ui.bench.field_text(), "PIN A ON IN A", "the fields go round");
     // a capacitor from that node to ground, and a probe on it
     tap_zone(&mut a, Hit::BAdd);
@@ -154,10 +157,14 @@ fn a_board_is_built_by_touch_from_a_bare_board_runs_on_the_bench_and_plays_as_a_
     assert!(a.ui.bench.peak < 0.75 * low, "2 kHz is past the corner: {} V", a.ui.bench.peak);
     // wear of its own for one part, shown on its row
     a.ui.bench.select(1);
-    taps(&mut a, Hit::BWearUp, 3);
+    a.ui.bench.field = 0;
+    taps(&mut a, Hit::BField, 3);
+    taps(&mut a, Hit::BPlus, 3);
+    assert_eq!(a.ui.bench.field_text(), "WEAR 30%");
     assert!((a.ui.bench.wear[1].unwrap() - 0.3).abs() < 1e-5);
-    taps(&mut a, Hit::BWearDown, 4);
+    taps(&mut a, Hit::BMinus, 4);
     assert_eq!(a.ui.bench.wear[1], None, "under zero it follows AGE again");
+    assert_eq!(a.ui.bench.field_text(), "WEAR AGE");
     // WRAP: the board becomes a block of the patch
     let n0 = a.ui.patch.nodes.len();
     tap_zone(&mut a, Hit::BWrap);
@@ -182,6 +189,7 @@ fn a_board_is_built_by_touch_from_a_bare_board_runs_on_the_bench_and_plays_as_a_
     // the same board with a capacitor a hundred times larger is a much lower low-pass: the note nearly disappears
     a.ui.goto(Page::Bench);
     a.ui.bench.select(1);
+    a.ui.bench.field = 0;
     taps(&mut a, Hit::BField, 2);
     assert!(a.ui.bench.field_text().starts_with("VALUE"));
     taps(&mut a, Hit::BPlus, 12);
@@ -204,7 +212,7 @@ fn a_board_is_built_by_touch_from_a_bare_board_runs_on_the_bench_and_plays_as_a_
 }
 
 #[test]
-fn the_hardware_keys_reach_every_part_probe_and_field() {
+fn the_hardware_keys_reach_every_part_probe_and_field_and_add_delete_name_and_wrap() {
     let mut a = fresh();
     let k = |f: &dyn Fn(&mut Input)| {
         let mut i = Input::default();
@@ -214,31 +222,88 @@ fn the_hardware_keys_reach_every_part_probe_and_field() {
     while a.ui.page != Page::Bench {
         a.tick(&k(&|i| i.knob1 = 1));
     }
-    a.ui.bench.load_starter(2);
-    let n = a.ui.bench.net.comps.len();
-    assert!(n > BENCH_ROWS, "this starter needs the list to scroll");
-    let mut seen = std::collections::BTreeSet::new();
-    for _ in 0..n {
-        seen.insert(a.ui.bench.sel);
-        // the part in focus is always on screen
-        assert!(a.ui.zones().iter().any(|(h, _)| *h == Hit::BPart(a.ui.bench.sel - a.ui.bench.scroll)), "part {} is not shown", a.ui.bench.sel);
-        // K2 click walks every field of it, K2 changes the one in focus
-        let fields = a.ui.bench.fields();
-        let mut texts = std::collections::BTreeSet::new();
-        for _ in 0..fields {
-            texts.insert(a.ui.bench.field_text());
-            let before = a.ui.bench.net.comps[a.ui.bench.sel];
-            a.tick(&k(&|i| i.knob2 = 1));
-            assert_ne!(a.ui.bench.net.comps[a.ui.bench.sel], before, "K2 changes {}", a.ui.bench.field_text());
-            a.tick(&k(&|i| i.knob2 = -1));
-            assert!(same(&[a.ui.bench.net.comps[a.ui.bench.sel]], &[before]), "and back");
-            a.tick(&k(&|i| i.knob2_press = true));
+    for drawn in [true, false] {
+        a.ui.bench.load_starter(2);
+        a.ui.bench.schematic = drawn;
+        let n = a.ui.bench.net.comps.len();
+        assert!(n > BENCH_ROWS, "this starter needs the list to scroll");
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..n {
+            let sel = a.ui.bench.sel;
+            seen.insert(sel);
+            // the part in focus is always on screen: its row in the list, its symbol in the schematic's window
+            if drawn {
+                let r = a.ui.bench.schem().sym(sel).expect("every part has a symbol").rect();
+                let (x, y) = (r.x - a.ui.bench.pan.0, r.y - a.ui.bench.pan.1);
+                assert!(x >= 0 && y >= 0 && x + r.w <= BENCH_VIEW.w && y + r.h <= BENCH_VIEW.h, "part {sel} is not in the window: {x}, {y}");
+            } else {
+                assert!(a.ui.zones().iter().any(|(h, _)| *h == Hit::BPart(sel - a.ui.bench.scroll)), "part {sel} is not shown");
+            }
+            // K2 click walks every field of it, K2 changes the one in focus
+            let fields = a.ui.bench.fields();
+            let mut texts = std::collections::BTreeSet::new();
+            for _ in 0..fields {
+                texts.insert(a.ui.bench.field_text());
+                let before = (a.ui.bench.net.comps[sel], a.ui.bench.wear[sel]);
+                a.tick(&k(&|i| i.knob2 = 1));
+                assert_ne!((a.ui.bench.net.comps[sel], a.ui.bench.wear[sel]), before, "K2 changes {}", a.ui.bench.field_text());
+                a.tick(&k(&|i| i.knob2 = -1));
+                assert!(same(&[a.ui.bench.net.comps[sel]], &[before.0]) && a.ui.bench.wear[sel].unwrap_or(0.0).abs() < 1e-6, "and back");
+                a.tick(&k(&|i| i.knob2_press = true));
+            }
+            assert_eq!(texts.len(), fields, "every field of part {sel} can be brought into focus");
+            a.tick(&k(&|i| i.navigation_steps = 1));
         }
-        assert_eq!(texts.len(), fields, "every field of part {} can be brought into focus", a.ui.bench.sel);
+        assert_eq!(seen.len(), n, "the D-pad reaches every part and both probes");
+        assert!(same(&a.ui.bench.net.comps, &starters::pair().comps), "walking changed nothing");
+    }
+    // R1 opens the tray, the D-pad points at a part, R1 adds it
+    let n = a.ui.bench.net.comps.len();
+    a.tick(&k(&|i| i.shoulder_press[1] = true));
+    assert!(a.ui.bench.adding);
+    let want = ELS.iter().position(|e| *e == El::CFilm).unwrap();
+    while a.ui.bench.tray_sel != want {
         a.tick(&k(&|i| i.navigation_steps = 1));
     }
-    assert_eq!(seen.len(), n, "the D-pad reaches every part and both probes");
-    assert!(same(&a.ui.bench.net.comps, &starters::pair().comps), "walking changed nothing");
+    a.tick(&k(&|i| i.shoulder_press[1] = true));
+    assert!(!a.ui.bench.adding && a.ui.bench.net.comps.len() == n + 1 && a.ui.bench.net.comps[n].el == El::CFilm && a.ui.bench.sel == n);
+    // a K1 click asks, a second one deletes
+    a.tick(&k(&|i| i.knob1_press = true));
+    assert!(a.ui.bench.confirm_del && a.ui.bench.net.comps.len() == n + 1);
+    a.tick(&k(&|i| i.knob1_press = true));
+    assert_eq!(a.ui.bench.net.comps.len(), n);
+    // L1 with a K2 click is NAME: K2 changes the letter, a click steps to the next one
+    a.ui.bench.net.name.clear();
+    a.tick(&k(&|i| {
+        i.knob2_press = true;
+        i.shoulders[0] = true;
+    }));
+    assert!(a.ui.bench.naming);
+    for letter in ['F', 'U', 'Z', 'Z'] {
+        let steps = NAME_CHARS.chars().position(|c| c == letter).unwrap() as i32;
+        a.tick(&k(&|i| i.knob2 = steps));
+        a.tick(&k(&|i| i.knob2_press = true));
+    }
+    assert_eq!(a.ui.bench.name(), "FUZZ");
+    assert_eq!(a.ui.bench.field_text(), "NAME FUZZ______ (5)");
+    a.tick(&k(&|i| {
+        i.knob2_press = true;
+        i.shoulders[0] = true;
+    }));
+    assert!(!a.ui.bench.naming);
+    // L1+R1 wraps, and the block's card carries the name
+    let n0 = a.ui.patch.nodes.len();
+    a.tick(&k(&|i| {
+        i.shoulder_press[1] = true;
+        i.shoulders[0] = true;
+    }));
+    assert_eq!(a.ui.patch.nodes.len(), n0 + 1, "{}", a.ui.bench.msg);
+    assert_eq!(a.ui.block_name(n0), "FUZZ");
+    assert_eq!(a.ui.block_name(0), "KEYS");
+    assert_eq!(a.sh.trim.load(std::sync::atomic::Ordering::Relaxed), 0, "on BENCH, L1+R1 is not SERVICE");
+    a.ui.goto(Page::Patch);
+    a.paint();
+    assert!(a.hint().chars().count() <= crate::contract::HINT_MAX);
 }
 
 #[test]
@@ -333,4 +398,217 @@ fn a_thousand_random_edit_sequences_never_panic_and_leave_a_valid_board() {
         }
     }
     assert!(wrapped > 20, "some of the random sequences wrapped a board: {wrapped}");
+}
+
+// ---- the schematic ----
+
+use super::discrete::{Netlist, GND, IN_A, VPOS};
+use super::schem::{self, Schem, BOX};
+
+fn every_part() -> Netlist {
+    let mut n = Netlist::named("ALL");
+    for (i, el) in ELS.iter().enumerate() {
+        let b = d::FIRST_FREE + i as u8;
+        n.add(Comp::new(*el, &[b, if i % 3 == 0 { GND } else { b + 1 }, if i % 2 == 0 { VPOS } else { b + 2 }, d::GATE]));
+    }
+    n
+}
+fn chain_of_diodes() -> Netlist {
+    let mut net = Netlist::named("FULL");
+    let mut last = IN_A;
+    for k in 0..d::MAX_NL as u8 {
+        let node = d::FIRST_FREE + k;
+        net.add(Comp::new(El::R, &[last, node]).val(4.7e3));
+        net.add(Comp::new(El::CFilm, &[node, GND]).val(4.7e-9));
+        net.add(Comp::new(if k % 2 == 0 { El::DSi } else { El::DGe }, &if k % 2 == 0 { [node, GND] } else { [GND, node] }));
+        last = node;
+    }
+    net.add(Comp::new(El::Probe, &[last]));
+    net
+}
+fn random_net(seed: u32) -> Netlist {
+    let r = |k: u32| unit01(hash(seed, 0x5C4E, k));
+    let mut net = Netlist::named("RANDOM");
+    let nodes = d::FIRST_FREE + 1 + (r(1) * 10.0) as u8;
+    for i in 0..2 + (r(0) * 22.0) as u32 {
+        let el = ELS[(r(10 + i * 8) * ELS.len() as f32) as usize % ELS.len()];
+        let pins: [u8; 4] = std::array::from_fn(|j| (r(11 + i * 8 + j as u32) * nodes as f32) as u8);
+        net.add(Comp::new(el, &pins));
+    }
+    net
+}
+fn schem_boards() -> Vec<Netlist> {
+    let mut v: Vec<Netlist> = (0..starters::NAMES.len()).map(starters::build).collect();
+    v.push(every_part());
+    v.push(chain_of_diodes());
+    v.extend((0..300).map(random_net));
+    v
+}
+/// Whether the point lies on the wire (ends included).
+fn on(w: &schem::Wire, p: (i32, i32)) -> bool {
+    let (x0, x1, y0, y1) = (w.a.0.min(w.b.0), w.a.0.max(w.b.0), w.a.1.min(w.b.1), w.a.1.max(w.b.1));
+    p.0 >= x0 && p.0 <= x1 && p.1 >= y0 && p.1 <= y1
+}
+/// Whether pin `p` on signal node `node` is joined to that node's bus by wires of that node.
+fn reaches_bus(s: &Schem, node: u8, p: (i32, i32)) -> bool {
+    let Some(&(_, bx, top, bot)) = s.buses.iter().find(|b| b.0 == node) else { return false };
+    let on_bus = |q: (i32, i32)| q.0 == bx && q.1 >= top && q.1 <= bot;
+    let wires: Vec<&schem::Wire> = s.wires.iter().filter(|w| w.node == node).collect();
+    let mut reached = vec![p];
+    let mut used = vec![false; wires.len()];
+    loop {
+        if reached.iter().any(|q| on_bus(*q)) {
+            return true;
+        }
+        let Some(i) = (0..wires.len()).find(|i| !used[*i] && reached.iter().any(|q| on(wires[*i], *q))) else { return false };
+        used[i] = true;
+        reached.push(wires[i].a);
+        reached.push(wires[i].b);
+    }
+}
+
+#[test]
+fn the_schematic_draws_every_part_once_with_no_overlaps_and_every_pin_on_its_node() {
+    for net in schem_boards() {
+        let s = schem::layout(&net);
+        assert_eq!(s, schem::layout(&net), "the layout is the same every time");
+        assert_eq!(s.syms.len(), net.comps.len(), "{}: one symbol per part", net.name);
+        for (i, a) in s.syms.iter().enumerate() {
+            let r = a.rect();
+            assert_eq!((a.comp, r.w, r.h), (i, BOX, BOX));
+            assert!(BOX >= MIN_ZONE, "a symbol is a finger target");
+            assert!(r.x >= 0 && r.y > s.rail_top && r.x + r.w <= s.w && r.y + r.h < s.rail_gnd && s.rail_gnd < s.h, "{}: part {i} at {r:?} is off the sheet or over a rail", net.name);
+            for b in &s.syms[..i] {
+                assert!(r.gap(&b.rect()) >= MIN_GAP, "{}: parts {} and {i} are {} px apart", net.name, b.comp, r.gap(&b.rect()));
+            }
+            // every pin is on its node: by wire to the node's bus, by wire to a rail, or by a rail's flag
+            let c = &net.comps[i];
+            for k in 0..c.el.pins().len() {
+                let (node, p) = (c.n[k], a.pins[k]);
+                let ok = if node >= IN_A {
+                    reaches_bus(&s, node, p)
+                } else {
+                    s.wires.iter().any(|w| w.node == node && on(w, p) && ((w.b.1 == s.rail_top && node == VPOS) || (w.b.1 == s.rail_gnd && node == GND) || s.tags.iter().any(|t| t.node == node && t.at == w.b)))
+                };
+                assert!(ok, "{}: pin {} of part {i} ({:?}) does not reach {}", net.name, c.el.pins()[k], c.el, d::node_name(node));
+            }
+        }
+        for (i, w) in s.wires.iter().enumerate() {
+            assert!(w.a.0 == w.b.0 || w.a.1 == w.b.1, "{}: a wire runs at an angle", net.name);
+            assert!(w.a.0.min(w.b.0) >= 0 && w.a.0.max(w.b.0) <= s.w && w.a.1.min(w.b.1) >= s.rail_top && w.a.1.max(w.b.1) <= s.rail_gnd, "{}: a wire leaves the sheet", net.name);
+            // no wire lies along a wire of another node
+            for v in &s.wires[..i] {
+                if v.node == w.node {
+                    continue;
+                }
+                let along = |a0: i32, a1: i32, b0: i32, b1: i32| a0.max(a1).min(b0.max(b1)) - a0.min(a1).max(b0.min(b1));
+                let vertical = w.a.0 == w.b.0 && v.a.0 == v.b.0 && w.a.0 == v.a.0 && along(w.a.1, w.b.1, v.a.1, v.b.1) > 0;
+                let level = w.a.1 == w.b.1 && v.a.1 == v.b.1 && w.a.1 == v.a.1 && along(w.a.0, w.b.0, v.a.0, v.b.0) > 0;
+                assert!(!vertical && !level, "{}: wires of {} and {} lie on each other: {w:?} {v:?}", net.name, d::node_name(w.node), d::node_name(v.node));
+            }
+            // no wire runs through a symbol
+            for a in &s.syms {
+                let r = a.rect();
+                let (x0, x1, y0, y1) = (w.a.0.min(w.b.0), w.a.0.max(w.b.0), w.a.1.min(w.b.1), w.a.1.max(w.b.1));
+                assert!(x1 <= r.x + 2 || x0 >= r.x + r.w - 2 || y1 <= r.y + 2 || y0 >= r.y + r.h - 2, "{}: a wire of {} runs through part {}: {w:?}", net.name, d::node_name(w.node), a.comp);
+            }
+        }
+        // names: at least 14 px, on the sheet, clear of every symbol
+        assert!(Size::Label.px() >= 14);
+        let texts = s.names.iter().map(|(k, x, y)| (net.label(*k), *x, *y)).chain(s.labels.iter().map(|(n, x, y)| (d::node_name(*n), *x, *y)));
+        for (t, x, y) in texts {
+            let r = Rect::new(x, y, 8 * t.len() as i32, 16);
+            assert!(r.x >= 0 && r.y >= 0 && r.x + r.w <= s.w && r.y + r.h <= s.h, "{}: the name {t} is off the sheet", net.name);
+            for a in &s.syms {
+                assert!(r.gap(&a.rect()) >= 0, "{}: the name {t} is on part {}", net.name, a.comp);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_signal_runs_left_to_right_on_the_schematic_with_ground_along_the_bottom() {
+    let s = schem::layout(&starters::rc(10e3, 10e-9, false));
+    let bus = |n: u8| s.buses.iter().find(|b| b.0 == n).unwrap().1;
+    assert!(bus(IN_A) < bus(d::FIRST_FREE), "IN A is left of the node it feeds");
+    // the resistor lies between the two buses, the capacitor stands between its node and the ground rail
+    let (r, c, probe) = (s.sym(0).unwrap(), s.sym(1).unwrap(), s.sym(2).unwrap());
+    assert!(bus(IN_A) < r.cx && r.cx < bus(d::FIRST_FREE) && matches!(r.turn, schem::Turn::Right));
+    assert!(c.cx == bus(d::FIRST_FREE) && c.cy > r.cy && c.cy < s.rail_gnd && matches!(c.turn, schem::Turn::Down));
+    assert!(probe.cy < r.cy, "the probe is a flag above its node");
+    for b in schem_boards().iter().take(8) {
+        let s = schem::layout(b);
+        assert!(s.syms.iter().all(|a| a.cy + BOX / 2 < s.rail_gnd && a.cy - BOX / 2 > s.rail_top), "{}", b.name);
+        // columns in the order the signal reaches them: a node is never left of every node it is fed from
+        let xs: Vec<i32> = s.buses.iter().map(|b| b.1).collect();
+        assert!(xs.windows(2).all(|w| w[0] < w[1]), "{}: the buses are in order", b.name);
+    }
+    // a diode drawn the other way round when its pins are the other way round
+    let mut net = starters::clipper();
+    let a = schem::layout(&net).sym(1).unwrap().turn;
+    net.comps[1].n.swap(0, 1);
+    assert_ne!(schem::layout(&net).sym(1).unwrap().turn, a);
+}
+
+#[test]
+fn the_schematic_is_the_default_view_a_tap_selects_a_drag_pans_and_wear_tints() {
+    let mut a = on_bench();
+    assert!(a.ui.bench.schematic && a.ui.zones().iter().any(|(h, _)| *h == Hit::BSchem));
+    a.ui.bench.net = chain_of_diodes();
+    a.ui.bench.wear = vec![None; a.ui.bench.net.comps.len()];
+    a.ui.bench.select(2);
+    let s = a.ui.bench.schem();
+    assert!(s.w > BENCH_VIEW.w, "this board is wider than the window: {}", s.w);
+    // a tap on a symbol selects that part (the list and the panel follow, they share the selection)
+    let r = s.sym(1).unwrap().rect();
+    let at = ((BENCH_VIEW.x + r.x + r.w / 2 - a.ui.bench.pan.0) as f32, (BENCH_VIEW.y + r.y + r.h / 2 - a.ui.bench.pan.1) as f32);
+    assert!(BENCH_VIEW.contains(at.0, at.1));
+    a.slint_pointer_pick(at.0, at.1);
+    a.slint_pointer_pick(-1.0, -1.0);
+    assert_eq!(a.ui.bench.sel, 1);
+    // a drag pans, and stops at the sheet's edge
+    let pan = a.ui.bench.pan;
+    a.slint_pointer_pick(400.0, 200.0);
+    a.slint_pointer_pick(250.0, 200.0);
+    a.slint_pointer_pick(-1.0, -1.0);
+    assert_eq!(a.ui.bench.pan.0, pan.0 + 150, "dragging left shows what is right");
+    for _ in 0..40 {
+        a.slint_pointer_pick(400.0, 200.0);
+        a.slint_pointer_pick(100.0, 200.0);
+        a.slint_pointer_pick(-1.0, -1.0);
+    }
+    assert_eq!(a.ui.bench.pan.0, s.w - BENCH_VIEW.w);
+    // selecting a part that is out of the window brings it in
+    a.ui.bench.select(0);
+    let r = s.sym(0).unwrap().rect();
+    assert!(r.x - a.ui.bench.pan.0 >= 0 && r.x + r.w - a.ui.bench.pan.0 <= BENCH_VIEW.w);
+    // wear tints a symbol: a part worn out by hand is drawn in another colour than its new neighbours
+    assert_ne!(wear_tint(0.0), wear_tint(1.0));
+    let count = |a: &CircuitsApp, col: u32| (BENCH_VIEW.y..BENCH_VIEW.y + BENCH_VIEW.h).flat_map(|y| (BENCH_VIEW.x..BENCH_VIEW.x + BENCH_VIEW.w).map(move |x| (x, y))).filter(|(x, y)| a.canvas.get(*x, *y) & 0xFF_FFFF == col).count();
+    a.paint();
+    let (new, worn) = (count(&a, wear_tint(0.0)), count(&a, wear_tint(1.0)));
+    a.ui.bench.wear[0] = Some(1.0);
+    a.paint();
+    assert!(new > 100 && count(&a, wear_tint(1.0)) > worn + 20 && count(&a, wear_tint(0.0)) < new, "{new} px new, {} px worn", count(&a, wear_tint(1.0)));
+    assert!(count(&a, GREEN) > 50, "the selected part is outlined");
+    // nothing of the schematic is painted outside its window
+    for (x, y) in [(BENCH_VIEW.x + BENCH_VIEW.w + 2, 100), (BENCH_VIEW.x + 100, BENCH_VIEW.y + BENCH_VIEW.h + 5)] {
+        let px = a.canvas.get(x, y) & 0xFF_FFFF;
+        assert!(px != wear_tint(0.0) && px != DIM, "({x}, {y}) is {px:06X}");
+    }
+    // LIST shows the same parts as rows, DRAWN comes back
+    tap_zone(&mut a, Hit::BView);
+    assert!(!a.ui.bench.schematic && a.ui.zones().iter().any(|(h, _)| matches!(h, Hit::BPart(_))));
+    a.paint();
+    tap_zone(&mut a, Hit::BView);
+    assert!(a.ui.bench.schematic);
+    // NAME by touch: the letter in focus changes with - / +, FIELD steps along the name
+    a.ui.bench.net.name.clear();
+    tap_zone(&mut a, Hit::BName);
+    taps(&mut a, Hit::BPlus, 2);
+    tap_zone(&mut a, Hit::BField);
+    tap_zone(&mut a, Hit::BPlus);
+    assert_eq!(a.ui.bench.name(), "BA");
+    tap_zone(&mut a, Hit::BName);
+    assert!(!a.ui.bench.naming);
 }

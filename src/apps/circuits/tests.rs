@@ -674,6 +674,24 @@ fn render_circuits_pictures() {
         a.ui.bench.select(1);
         shot(&mut a, p.as_mut(), name);
     }
+    for i in 0..super::discrete::starters::NAMES.len() {
+        a.ui.bench.load_starter(i);
+        a.ui.bench.select(0);
+        shot(&mut a, p.as_mut(), &format!("bench-s{i}"));
+    }
+    a.ui.bench.load_starter(2);
+    a.ui.bench.select(a.ui.bench.net.comps.len() - 1);
+    shot(&mut a, p.as_mut(), "bench-panned");
+    a.ui.bench.wear[a.ui.bench.sel - 1] = Some(1.0);
+    a.ui.bench.wear[a.ui.bench.sel - 2] = Some(0.5);
+    shot(&mut a, p.as_mut(), "bench-worn");
+    a.ui.bench.schematic = false;
+    shot(&mut a, p.as_mut(), "bench-list");
+    a.ui.bench.schematic = true;
+    a.ui.bench.load_starter(1);
+    a.ui.bench.naming = true;
+    shot(&mut a, p.as_mut(), "bench-name");
+    a.ui.bench.naming = false;
     a.ui.bench.adding = true;
     shot(&mut a, p.as_mut(), "bench-tray");
     a.ui.bench.adding = false;

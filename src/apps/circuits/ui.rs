@@ -150,10 +150,12 @@ pub enum Hit {
     BPlus,
     BStarterPrev,
     BStarterNext,
-    BWearDown,
-    BWearUp,
     BSignal,
     BWrap,
+    /// the schematic's window (a tap picks a symbol, a drag pans), NAME, and the switch between the two views
+    BSchem,
+    BName,
+    BView,
     BPick(usize),
     BPickCancel,
     /// a knob tile on the BLOCK page
@@ -450,8 +452,28 @@ impl Ui {
     }
 
     /// K2 on the BENCH page: the field in focus.
-    pub fn turn_bench(&mut self, steps: i32, fine: bool) {
-        self.bench.step_field(steps, fine || self.fine);
+    pub fn turn_bench(&mut self, sh: &Shared, steps: i32, fine: bool) {
+        self.bench.step_field(steps, fine || self.fine, sh.age_eff.get());
+    }
+
+    /// R1 on the BENCH page: open the parts tray, or add the part the tray points at; with L1 held, WRAP (or leave
+    /// the tray).
+    pub fn bench_r1(&mut self, sh: &Shared, l1: bool) {
+        match (l1, self.bench.adding) {
+            (true, true) => self.bench.adding = false,
+            (true, false) => self.wrap_bench(sh),
+            (false, true) => self.bench.add(ELS[self.bench.tray_sel % ELS.len()]),
+            (false, false) => self.bench.adding = true,
+        }
+    }
+
+    /// The name on a block's card: the block's kind, or the name its board was given on the BENCH.
+    pub fn block_name(&self, b: usize) -> String {
+        let n = &self.patch.nodes[b];
+        match node_net(n).map(|net| net.name.trim().to_string()).filter(|s| !s.is_empty() && s.len() <= 10) {
+            Some(name) => name,
+            None => spec(n.kind).name.to_string(),
+        }
     }
 
     /// WRAP: the bench's board becomes a block of the patch (the patch's one BOARD block is replaced if it has one).
@@ -531,6 +553,7 @@ impl Ui {
         match self.page {
             Page::Patch => self.select((self.sel as i32 + d).rem_euclid(self.patch.nodes.len() as i32) as usize),
             Page::Wear => self.part_sel = (self.part_sel as i32 + d).rem_euclid(self.wear_parts().max(1) as i32) as usize,
+            Page::Bench if self.bench.adding => self.bench.tray_move(d),
             Page::Bench => self.bench.move_sel(d),
             Page::Block => {
                 let n = self.sel_knobs() as i32;
@@ -845,12 +868,16 @@ impl Ui {
             Some(Hit::BPickCancel) => self.bench.adding = false,
             Some(Hit::BDel) => self.bench.delete(),
             Some(Hit::BField) => self.bench.next_field(),
-            Some(Hit::BMinus) => self.bench.step_field(-1, self.fine),
-            Some(Hit::BPlus) => self.bench.step_field(1, self.fine),
+            Some(Hit::BMinus) => self.bench.step_field(-1, self.fine, sh.age_eff.get()),
+            Some(Hit::BPlus) => self.bench.step_field(1, self.fine, sh.age_eff.get()),
+            Some(Hit::BSchem) => self.bench.schem_down(x, y),
+            Some(Hit::BName) => self.bench.naming = !self.bench.naming,
+            Some(Hit::BView) => {
+                self.bench.schematic = !self.bench.schematic;
+                self.bench.reveal();
+            }
             Some(Hit::BStarterPrev) => self.bench.load_starter(self.bench.starter + bench_starters::NAMES.len() - 1),
             Some(Hit::BStarterNext) => self.bench.load_starter(self.bench.starter + 1),
-            Some(Hit::BWearDown) => self.bench.step_wear(-0.1, sh.age_eff.get()),
-            Some(Hit::BWearUp) => self.bench.step_wear(0.1, sh.age_eff.get()),
             Some(Hit::BSignal) => self.bench.signal = (self.bench.signal + 1) % super::bench::SIGNALS.len(),
             Some(Hit::BWrap) => self.wrap_bench(sh),
             Some(Hit::Add) => {
@@ -932,6 +959,9 @@ impl Ui {
     }
 
     pub fn moved(&mut self, sh: &Shared, x: f32, y: f32) {
+        if self.page == Page::Bench && self.bench.schem_move(x, y) {
+            return;
+        }
         if let Some(from) = self.drag_x {
             // a finger dragged across the empty canvas pans it, one column for every half column of travel
             let step = (pv::CARD_W + pv::COL_GAP) as f32 * 0.5;
@@ -948,6 +978,7 @@ impl Ui {
 
     pub fn up(&mut self, sh: &Shared) {
         self.drag_x = None;
+        self.bench.schem_up();
         if let Some(k) = self.pad_down.take() {
             sh.note_off(PAD_NOTES[k]);
         }
@@ -1106,11 +1137,10 @@ impl Ui {
     }
 
     /// One block card of the PATCH canvas: picture, name, number, jacks on the edges and the health of its parts.
-    fn card(c: &mut Canvas, r: Rect, kind: Kind, number: usize, h: Option<&Health>, state: (bool, bool)) {
+    fn card(c: &mut Canvas, r: Rect, kind: Kind, name: &str, number: usize, h: Option<&Health>, state: (bool, bool)) {
         let (on, candidate) = state;
-        let s = spec(kind);
         Ui::panel(c, r, if on { PANEL_HI } else { PANEL }, if on { GREEN } else if candidate { AMBER } else { EDGE });
-        Ui::text(c, s.name, r.x + 10, r.y + 6, Size::Label, INK, -1);
+        Ui::text(c, name, r.x + 10, r.y + 6, Size::Label, INK, -1);
         pv::draw_glyph(c, pv::glyph_of(kind), r.x + 12, r.y + 31, if on { GREEN } else { TEAL });
         Ui::text(c, &format!("#{number}"), r.x + 40, r.y + 30, Size::Label, DIM, -1);
         match h {
@@ -1166,7 +1196,7 @@ impl Ui {
             let Hit::Block(b) = h else { continue };
             let s = spec(kind(*b));
             let on = *b == self.sel;
-            Ui::card(c, *r, kind(*b), b + 1, health.get(*b), (on, self.armed.is_some() && !s.outs.is_empty()));
+            Ui::card(c, *r, kind(*b), &self.block_name(*b), b + 1, health.get(*b), (on, self.armed.is_some() && !s.outs.is_empty()));
             for (j, jk) in s.ins.iter().enumerate() {
                 let patched = self.patch.cables.iter().any(|cb| cb.to == *b && cb.inp == j);
                 let at = pv::port(*r, false, j);

@@ -18,6 +18,7 @@ pub mod graph;
 pub mod model;
 pub mod params;
 pub mod patch_view;
+pub mod schem;
 pub mod ui;
 
 #[cfg(test)]
@@ -251,7 +252,11 @@ impl App for CircuitsApp {
         true
     }
     fn hint(&self) -> String {
-        "K1 PAGE  D-PAD PICK  K2 VALUE, CLICK RESET  R1 COLD START  L1+R1 SERVICE".to_string()
+        if self.ui.page == ui::Page::Bench {
+            "D-PAD PART  K2 FIELD, CLICK NEXT  R1 ADD  L1+R1 WRAP  K1 CLICK DELETE".to_string()
+        } else {
+            "K1 PAGE  D-PAD PICK  K2 VALUE, CLICK RESET  R1 COLD START  L1+R1 SERVICE".to_string()
+        }
     }
     fn wants_fullscreen(&self) -> bool {
         true
@@ -268,12 +273,22 @@ impl App for CircuitsApp {
         self.pads(input);
         self.keys(input);
         let fine = input.shoulders[0];
-        if input.shoulder_press[1] {
+        // BENCH has its own keys: R1 opens the parts tray and adds the part it points at, L1+R1 wraps the board, a K1
+        // click deletes (it asks first), K2 changes the field in focus, a K2 click steps to the next field, and L1 with
+        // a K2 click turns NAME on and off
+        let bench = self.ui.page == ui::Page::Bench;
+        if input.shoulder_press[1] && bench {
+            self.ui.bench_r1(&self.sh, fine);
+        } else if input.shoulder_press[1] {
             if fine {
                 Ui::service(&self.sh);
             } else {
                 Ui::cold_start(&self.sh);
             }
+        }
+        if input.knob1_press && bench {
+            self.ui.bench.adding = false;
+            self.ui.bench.delete();
         }
         if input.knob1 != 0 {
             self.ui.next_page(input.knob1.signum());
@@ -281,14 +296,17 @@ impl App for CircuitsApp {
         if input.navigation_steps != 0 {
             self.ui.move_focus(input.navigation_steps.signum());
         }
-        // BENCH: K2 changes the field in focus and its click steps to the next field
         let bench = self.ui.page == ui::Page::Bench;
         if input.knob2 != 0 && bench {
-            self.ui.turn_bench(input.knob2, fine);
+            self.ui.turn_bench(&self.sh, input.knob2, fine);
         } else if input.knob2 != 0 {
             self.ui.turn(&self.sh, input.knob2, fine);
         }
-        if input.knob2_press && bench {
+        if input.knob2_press && bench && self.ui.bench.adding {
+            self.ui.bench_r1(&self.sh, false);
+        } else if input.knob2_press && bench && fine {
+            self.ui.bench.naming = !self.ui.bench.naming;
+        } else if input.knob2_press && bench {
             self.ui.bench.next_field();
         } else if input.knob2_press {
             self.ui.reset_focus(&self.sh);
