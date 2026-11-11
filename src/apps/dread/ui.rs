@@ -608,6 +608,10 @@ impl Ui {
     /// Knob 2 / D-pad left and right on the focused cell. `coarse` is L1.
     pub fn turn(&mut self, sh: &Shared, steps_: i32, coarse: bool) {
         let Some(p) = self.focused_param() else { return };
+        Self::nudge(sh, p, steps_, coarse);
+    }
+    /// Steps parameter `p` by `steps_` clicks (ASSIGN and the instrument list use it too).
+    pub fn nudge(sh: &Shared, p: usize, steps_: i32, coarse: bool) {
         if is_pick(p) {
             let k = steps(p) as i32;
             let cur = value(p, sh.n(p)) as i32;

@@ -213,6 +213,11 @@ impl App for DreadApp {
             })
             .collect()
     }
+    fn adjust_setting(&mut self, index: usize, delta: i32) {
+        if index < N_PARAMS {
+            Ui::nudge(&self.sh, index, delta, false);
+        }
+    }
     fn slint_selected(&self) -> usize {
         self.ui.focused_param().unwrap_or(0)
     }
