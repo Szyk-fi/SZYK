@@ -324,6 +324,7 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     // Instruments that already read the stick, the hands and the shoulders themselves: a second route would fight
     // their own gestures, so they keep them (their gestures are in the app's own help).
     ("acidlab", "reads the stick, hands and shoulders itself (skin and sequencer gestures)"),
+    ("colossus", "reads the stick, hands, pad pressure and shoulders itself (bend, brilliance, vibrato and key pressure are the instrument's own gestures)"),
     ("amp_neural", "reads the stick, hands and shoulders itself (amp macro gestures)"),
     ("analog_drums", "reads the stick, hands and shoulders itself (drum pad gestures)"),
     ("arc", "reads the stick, hands and shoulders itself (ring gestures)"),

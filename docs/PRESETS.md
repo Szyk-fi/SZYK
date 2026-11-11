@@ -203,3 +203,13 @@ Industrial, Downtempo, Italo Disco. Settings and patterns only; nothing was hear
 A generic bank: every control is a saved parameter, the bank's `init` names all of them (so a preset never inherits the one
 before) and a preset names only what it sets. Categories: Drone, Bass, Pad, Lead, Impact, Texture, Choir, Arp. The generator
 reads the control list from `src/apps/dread/params.rs`, so labels, ranges and choice lists cannot drift. Nothing was heard by ear.
+
+## Colossus (dual-layer polysynth)
+| App | Presets | Made by | Tests |
+|---|---|---|---|
+| Colossus | 84 in 9 categories (`assets/presets/colossus.json`) | `tools/gen_colossus.py` | `apps::colossus::preset_tests`: the shared acceptance harness (sounds, peak 0.25 to 0.9, clean release tail, unique, category rules), no trade names, no inherited state |
+
+A generic parameter bank (all 95 controls per preset). Categories: Brass 12, Strings 10, Pads 10, Keys 10, Leads 9, Bass 9,
+Organ 8, Effects 8, Soundscapes 8. The generator works in plain units; the Master level is trimmed by the ignored test
+`calibrate_colossus` so each chord peaks near 0.5 and the generator keeps those values on regeneration. Settings only;
+nothing was heard by ear.

@@ -4,6 +4,7 @@
 pub fn json(id: &str) -> Option<&'static str> {
     Some(match id {
         "vocoder" => include_str!("../../assets/presets/vocoder.json"),
+        "colossus" => include_str!("../../assets/presets/colossus.json"),
         "june_60" => include_str!("../../assets/presets/june_60.json"),
         "wisp" => include_str!("../../assets/presets/wisp.json"),
         "braids" => include_str!("../../assets/presets/braids.json"),
@@ -22,4 +23,4 @@ pub fn json(id: &str) -> Option<&'static str> {
 }
 
 /// Every id that has a bank.
-pub const IDS: &[&str] = &["vocoder", "june_60", "wisp", "braids", "plaits", "elements", "rings", "trellis", "analog_drums", "clouds", "beads", "sylph", "emcee", "dread"];
+pub const IDS: &[&str] = &["vocoder", "colossus", "june_60", "wisp", "braids", "plaits", "elements", "rings", "trellis", "analog_drums", "clouds", "beads", "sylph", "emcee", "dread"];
