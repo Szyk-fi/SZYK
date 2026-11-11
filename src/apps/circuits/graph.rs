@@ -36,6 +36,8 @@ pub struct Patch {
     pub cables: Vec<Cable>,
     /// one voice only (a mono or duo patch costs one copy of the voice graph)
     pub mono: bool,
+    /// which block knob each of the eight role controls moves
+    pub pins: [Option<(usize, usize)>; 8],
 }
 
 impl Patch {
@@ -108,6 +110,8 @@ pub struct Render<'a> {
     pub rail: f32,
     /// control updates per second
     pub ctrl_hz: f32,
+    /// 0 ECO, 1 NORMAL, 2 HIGH (the level in force after the overload policy)
+    pub quality: usize,
 }
 
 pub struct Graph {
@@ -369,7 +373,7 @@ impl Graph {
                     }
                 }
                 let vo = self.voices[v];
-                let ctx = Ctx { sr: p.sr, rail: p.rail, vc: Vc { semis: vo.note as f32 + self.voct, gate: vo.held, vel: vo.vel } };
+                let ctx = Ctx { sr: p.sr, rail: p.rail, quality: p.quality, vc: Vc { semis: vo.note as f32 + self.voct, gate: vo.held, vel: vo.vel } };
                 let mut outb: [Buf; MAXO] = [[0.0; CHUNK]; MAXO];
                 if let Some(u) = self.units[v * nb + b].as_mut() {
                     u.process(&inb, &mut outb, n, &ctx);
@@ -407,6 +411,22 @@ impl Graph {
                 l.fill(0.0);
                 r.fill(0.0);
             }
+        }
+    }
+    /// A new unit: every part of every block is drawn again for `serial`, in place (nothing is allocated).
+    pub fn reseed(&mut self, serial: u32) {
+        self.serial = serial;
+        for u in self.units.iter_mut().flatten() {
+            u.reseed(serial);
+        }
+        self.ctrl_left = 0;
+    }
+    /// Overload: drops the quietest voice (a released one first, else the oldest).
+    pub fn shed_voice(&mut self) {
+        let pick = (0..self.nv).filter(|v| self.voices[*v].active).min_by_key(|v| (self.voices[*v].held, self.voices[*v].age));
+        if let Some(v) = pick {
+            self.voices[v].active = false;
+            self.voices[v].held = false;
         }
     }
     pub fn active_voices(&self) -> usize {

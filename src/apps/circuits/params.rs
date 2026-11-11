@@ -31,7 +31,10 @@ pub const TEMP_MIN: f32 = -10.0;
 pub const TEMP_MAX: f32 = 45.0;
 pub const SERIAL_MAX: u32 = 9999;
 
-pub const N_PARAMS: usize = 7;
+pub const N_PINS: usize = 8;
+pub const N_PARAMS: usize = 8 + N_PINS;
+pub const P_COLL: usize = 7;
+pub const P_PIN: usize = 8;
 pub const P_LEVEL: usize = 0;
 pub const P_AGE: usize = 1;
 pub const P_TEMP: usize = 2;
@@ -49,6 +52,15 @@ pub const DEFS: [Def; N_PARAMS] = [
     Def { label: "Serial", def: 0.0, kind: Kind::Int(1, SERIAL_MAX) },
     Def { label: "Chaos", def: 1.0, kind: Kind::Amt },
     Def { label: "Quality", def: DEFAULT_QUALITY as f32 / 2.0, kind: Kind::Pick(QUALITY) },
+    Def { label: "Collection", def: 0.0, kind: Kind::Pick(&super::collections::NAMES) },
+    Def { label: super::collections::ROLES[0], def: 0.5, kind: Kind::Amt },
+    Def { label: super::collections::ROLES[1], def: 0.5, kind: Kind::Amt },
+    Def { label: super::collections::ROLES[2], def: 0.5, kind: Kind::Amt },
+    Def { label: super::collections::ROLES[3], def: 0.5, kind: Kind::Amt },
+    Def { label: super::collections::ROLES[4], def: 0.5, kind: Kind::Amt },
+    Def { label: super::collections::ROLES[5], def: 0.5, kind: Kind::Amt },
+    Def { label: super::collections::ROLES[6], def: 0.5, kind: Kind::Amt },
+    Def { label: super::collections::ROLES[7], def: 0.5, kind: Kind::Amt },
 ];
 
 pub fn index_of(label: &str) -> Option<usize> {

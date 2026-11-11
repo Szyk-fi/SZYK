@@ -13,7 +13,7 @@ fn env(age: f32, temp: f32, chaos: f32, serial: u32) -> Env {
     Env { t_amb: temp, age, chaos, serial }
 }
 fn rp<'a>(e: &'a Env, th: &'a Rises) -> Render<'a> {
-    Render { env: e, th, sr: SR, level: 1.0, voct: 0.0, rail: 1.0, ctrl_hz: 400.0 }
+    Render { env: e, th, sr: SR, level: 1.0, voct: 0.0, rail: 1.0, ctrl_hz: 400.0, quality: 2 }
 }
 fn run(g: &mut Graph, p: &Render, secs: f32) -> Vec<f32> {
     let n = (secs * SR) as usize;
@@ -82,7 +82,7 @@ fn onset_k(sweep: impl Iterator<Item = f32>) -> Option<f32> {
         let mut b = make(Kind::Ladder4, 1, 0);
         let knob = [0.4733, res, 0.5, 0.5, 0.5, 0.5]; // about 500 Hz
         b.update(&upd(&e, &th), &knob);
-        let ctx = Ctx { sr: SR, rail: 1.0, vc: Vc::default() };
+        let ctx = Ctx { sr: SR, rail: 1.0, quality: 2, vc: Vc::default() };
         let mut late = 0.0f32;
         let mut mid = 0.0f32;
         for blk in 0..(0.7 * SR / CHUNK as f32) as usize {
@@ -129,7 +129,7 @@ fn the_ota_vca_is_clean_at_minus_ten_dbfs_and_leaky_when_worn() {
     let e = env(0.0, 25.0, 0.0, 1);
     let mut b = make(Kind::VcaOta, 1, 0);
     b.update(&upd(&e, &WARM), &[1.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
-    let ctx = Ctx { sr: SR, rail: 1.0, vc: Vc::default() };
+    let ctx = Ctx { sr: SR, rail: 1.0, quality: 2, vc: Vc::default() };
     let amp = 5.0 * 0.316; // -10 dBFS of a 5 V full scale
     let mut out = Vec::new();
     for blk in 0..(48 * 48 * 2 / CHUNK) {
@@ -216,7 +216,7 @@ fn a_leaky_timing_capacitor_keeps_the_envelope_below_its_top() {
         let mut b = make(Kind::Adsr, 1, 0);
         let knob = [1.0, 0.4, 1.0, 0.3, 0.0, 0.0]; // the slowest attack, full sustain
         b.update(&upd(&e, &WARM), &knob);
-        let ctx = Ctx { sr: SR, rail: 1.0, vc: Vc::default() };
+        let ctx = Ctx { sr: SR, rail: 1.0, quality: 2, vc: Vc::default() };
         let mut peak = 0.0f32;
         for _ in 0..(40.0 * SR / CHUNK as f32) as usize {
             let mut i = [[0.0; CHUNK]; MAXI];
@@ -253,7 +253,7 @@ fn warm_up_walks_the_pitch_by_a_few_cents_and_settles() {
     a.cold();
     bb.cold();
     r.cold();
-    let ctx = Ctx { sr: SR, rail: 1.0, vc: Vc { semis: 96.0, gate: true, vel: 1.0 } };
+    let ctx = Ctx { sr: SR, rail: 1.0, quality: 2, vc: Vc { semis: 96.0, gate: true, vel: 1.0 } };
     let mut track = Vec::new();
     for _ in 0..1200 {
         a.step(1.0);
@@ -412,7 +412,7 @@ fn block_costs() {
         let mut b = make(kind, 1, 0);
         let knob = [0.6; MAXK];
         b.update(&upd(&e, &WARM), &knob);
-        let ctx = Ctx { sr: SR, rail: 1.0, vc: Vc { semis: 60.0, gate: true, vel: 1.0 } };
+        let ctx = Ctx { sr: SR, rail: 1.0, quality: 2, vc: Vc { semis: 60.0, gate: true, vel: 1.0 } };
         let mut i = [[0.3; CHUNK]; MAXI];
         i[1] = [5.0; CHUNK];
         let mut o = [[0.0; CHUNK]; MAXO];

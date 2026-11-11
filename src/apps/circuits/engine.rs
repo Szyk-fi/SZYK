@@ -1,30 +1,31 @@
-//! The audio side of Circuits (M0/M1): `Shared` is what the UI thread and the audio thread both see (controls as
-//! atomics, a lock-free note queue, readings), `Engine` is eight reference oscillator voices.
+//! The audio side of Circuits: `Shared` is what the UI thread and the audio thread both see (controls as atomics, a
+//! lock-free note queue, readings), `Engine` plays the compiled block graph (`graph.rs`) that the UI thread hands over.
 //!
-//! A voice is a sine whose pitch comes from a real exponential converter built from parts (`model::expconv`): its two
-//! transistors, its tempco resistor and its scale resistor are drawn from the SERIAL, wear with AGE, follow TEMP and
-//! warm up with their own thermal time constants. Nothing is added to the sound as an effect: the pitch error is the
-//! consequence of the parts. The wear model runs at control rate (100 to 400 Hz by QUALITY), the sine at audio rate.
-//! Nothing here allocates or locks after `Engine::new`.
-use super::model::expconv::{ExpConv, Rises};
+//! The environment (AGE, TEMP, SERIAL, CHAOS, WARM-UP) is applied here: the thermal nodes of the oscillator pairs and
+//! resistors warm up with their own time constants, a change of SERIAL draws every part again in place, SERVICE asks
+//! every block to cancel its offset. Nothing here allocates or locks after construction.
+use super::blocks::MAXK;
+use super::collections;
+use super::graph::*;
 use super::model::thermal::ThermalNode;
-use super::model::{Env, Grade};
+use super::model::Env;
 use super::params::*;
 use std::sync::atomic::{AtomicU32, Ordering::*};
+use std::sync::Arc;
 
-pub const N_VOICES: usize = 8;
 pub const N_EXT: usize = 2;
 pub const CV_IN: [&str; N_EXT] = ["Circuits: Age", "Circuits: Temp"];
 /// How far a full-scale cable moves TEMP, in kelvin.
 pub const TEMP_CV_SPAN: f32 = 27.5;
-/// Thermal behaviour of the reference oscillator: a case warms up in minutes. The two transistors of a pair on one die
-/// differ by about one percent in time constant. The tempco resistor is clamped against the pair (that is how it is
-/// fitted, so it sees the same temperature), and follows it a little late.
+/// Thermal behaviour of the oscillator: a case warms up in minutes. The two transistors of a pair on one die differ by
+/// about one percent in time constant. The tempco resistor is clamped against the pair and follows it a little late.
 pub const TAU_PAIR_S: f32 = 240.0;
 pub const TAU_PAIR_B_S: f32 = TAU_PAIR_S * 1.01;
 pub const RISE_PAIR_K: f32 = 6.0;
 pub const TAU_RES_S: f32 = TAU_PAIR_S * 1.05;
 pub const RISE_RES_K: f32 = RISE_PAIR_K;
+/// The share of one core the engine may use.
+pub const CPU_BUDGET: f32 = 0.35;
 
 /// A float that can be shared between threads.
 pub struct Af(AtomicU32);
@@ -79,6 +80,8 @@ impl EventQ {
     }
 }
 
+pub const NO_PIN: u32 = u32::MAX;
+
 pub struct Shared {
     pub v: [Af; N_PARAMS],
     pub q: EventQ,
@@ -86,7 +89,7 @@ pub struct Shared {
     pub ext: [Af; N_EXT],
     /// COLD START requested: restart the warm-up clock
     pub cold: AtomicU32,
-    /// SERVICE requested: cancel the offset of every oscillator
+    /// SERVICE requested: cancel the offset of every block
     pub trim: AtomicU32,
     pub panic: AtomicU32,
     pub peak: Af,
@@ -96,20 +99,24 @@ pub struct Shared {
     /// the AGE and TEMP in force after the cables
     pub age_eff: Af,
     pub temp_eff: Af,
-    /// the serial in force, and how many times SERVICE has run (the screen rebuilds its copy of the model on a change)
     pub serial_eff: AtomicU32,
     pub service_count: AtomicU32,
-    /// the offset SERVICE cancelled in oscillator 1, in octaves (the screen copies it into its own model)
-    pub trim0: Af,
-    /// V/Oct input in semitones (the audio thread writes it each block); the converter turns it into pitch
+    /// V/Oct input in semitones (the audio thread writes it each block)
     pub voct: Af,
     /// the last key struck, what a bare Trig plays
     pub last_note: AtomicU32,
+    /// every knob of the patch, block-major: `knob[block * MAXK + k]`
+    pub knob: Vec<Af>,
+    /// which block knob each role control moves (`block << 8 | knob`, or `NO_PIN`)
+    pub pin: [AtomicU32; N_PINS],
+    /// the quality level in force after the overload policy, and the load it measured (1.0 is the whole budget)
+    pub q_eff: AtomicU32,
+    pub load: Af,
 }
 
 impl Shared {
     pub fn new() -> Shared {
-        Shared {
+        let sh = Shared {
             v: std::array::from_fn(|i| Af::new(DEFS[i].def)),
             q: EventQ::new(),
             ext: std::array::from_fn(|_| Af::new(0.0)),
@@ -123,9 +130,34 @@ impl Shared {
             temp_eff: Af::new(25.0),
             serial_eff: AtomicU32::new(1),
             service_count: AtomicU32::new(0),
-            trim0: Af::new(0.0),
             voct: Af::new(0.0),
             last_note: AtomicU32::new(60),
+            knob: (0..MAX_BLOCKS * MAXK).map(|_| Af::new(0.5)).collect(),
+            pin: std::array::from_fn(|_| AtomicU32::new(NO_PIN)),
+            q_eff: AtomicU32::new(DEFAULT_QUALITY as u32),
+            load: Af::new(0.0),
+        };
+        sh.load_patch(&collections::build(0));
+        sh
+    }
+    /// Mirrors a patch's knobs and role pins into the atomics the audio thread reads (UI thread).
+    pub fn load_patch(&self, p: &Patch) {
+        for a in &self.knob {
+            a.set(0.5);
+        }
+        for (b, n) in p.nodes.iter().enumerate().take(MAX_BLOCKS) {
+            for k in 0..MAXK {
+                self.knob[b * MAXK + k].set(n.knob[k]);
+            }
+        }
+        for r in 0..N_PINS {
+            match p.pins[r] {
+                Some((b, k)) if b < p.nodes.len() => {
+                    self.pin[r].store((b as u32) << 8 | k as u32, Relaxed);
+                    self.set(P_PIN + r, p.nodes[b].knob[k]);
+                }
+                _ => self.pin[r].store(NO_PIN, Relaxed),
+            }
         }
     }
     pub fn n(&self, i: usize) -> f32 {
@@ -155,8 +187,22 @@ impl Shared {
     pub fn env_now(&self) -> Env {
         Env { t_amb: self.temp_eff.get(), age: self.age_eff.get(), chaos: self.n(P_CHAOS), serial: self.serial_eff.load(Relaxed) }
     }
-    pub fn rises(&self) -> Rises {
-        Rises { q1: self.rise[0].get(), q2: self.rise[1].get(), res: self.rise[2].get() }
+    pub fn rises(&self) -> super::model::expconv::Rises {
+        super::model::expconv::Rises { q1: self.rise[0].get(), q2: self.rise[1].get(), res: self.rise[2].get() }
+    }
+    /// The block knob `k` of block `b` as the audio thread sees it.
+    pub fn knob_n(&self, b: usize, k: usize) -> f32 {
+        self.knob[b * MAXK + k].get()
+    }
+    /// Sets a block knob from the screen; a knob a role control points at moves that control too.
+    pub fn set_knob(&self, b: usize, k: usize, n: f32) {
+        let n = if n.is_finite() { n.clamp(0.0, 1.0) } else { 0.5 };
+        self.knob[b * MAXK + k].set(n);
+        for r in 0..N_PINS {
+            if self.pin[r].load(Relaxed) == (b as u32) << 8 | k as u32 {
+                self.set(P_PIN + r, n);
+            }
+        }
     }
 }
 
@@ -166,54 +212,74 @@ impl Default for Shared {
     }
 }
 
-/// The oscillator of voice `k` for unit `serial`: premium parts, a matched pair on one die.
-pub fn converter(serial: u32, k: usize) -> ExpConv {
-    // calibrated at 25 C ambient with the unit warm, the way a technician sets one
-    ExpConv::new_at(serial, 0x6000 + k as u32, Grade::Premium, true, 25.0 + RISE_PAIR_K)
+/// The overload policy (7.4): three blocks in a row over the budget step the quality down one level and, at ECO,
+/// shed the quietest voice; two seconds under 70 % of the budget step back up toward the player's setting.
+pub struct Overload {
+    pub q: usize,
+    bad: u32,
+    good: f32,
 }
-
-#[derive(Clone, Copy, Default)]
-struct Voice {
-    note: u8,
-    held: bool,
-    amp: f32,
-    vel: f32,
-    phase: f32,
-    inc: f32,
-    inc_target: f32,
-    age: u32,
+impl Overload {
+    pub fn new(q: usize) -> Overload {
+        Overload { q, bad: 0, good: 0.0 }
+    }
+    /// `load` is the measured cost over the budget (above 1 is overload). Returns true when a voice must be shed.
+    pub fn step(&mut self, setting: usize, load: f32, dt: f32) -> bool {
+        self.q = self.q.min(setting);
+        if load > 1.0 {
+            self.good = 0.0;
+            self.bad += 1;
+            if self.bad >= 3 {
+                self.bad = 0;
+                if self.q > 0 {
+                    self.q -= 1;
+                } else {
+                    return true;
+                }
+            }
+        } else {
+            self.bad = 0;
+            if load < 0.7 {
+                self.good += dt;
+                if self.good >= 2.0 {
+                    self.good = 0.0;
+                    if self.q < setting {
+                        self.q += 1;
+                    }
+                }
+            } else {
+                self.good = 0.0;
+            }
+        }
+        false
+    }
 }
 
 pub struct Engine {
-    sr: f32,
-    voices: [Voice; N_VOICES],
-    conv: [ExpConv; N_VOICES],
+    runner: Runner,
     env: Env,
-    voct: f32,
-    serial: u32,
     pair_a: ThermalNode,
     pair_b: ThermalNode,
     res: ThermalNode,
-    ctrl_every: usize,
-    ctrl_count: usize,
-    stamp: u32,
+    ovl: Overload,
+    /// a load to pretend for the next call (tests of the policy)
+    pub fake_load: Option<f32>,
 }
 
 impl Engine {
-    pub fn new(sr: f32) -> Engine {
+    pub fn new(_sr: f32) -> Engine {
+        Engine::with_handover(_sr, Handover::new())
+    }
+    pub fn with_handover(_sr: f32, ho: Arc<Handover>) -> Engine {
+        let g = compile(&collections::build(0), 1, VOICE_BUDGET).expect("the reference patch compiles");
         let mut e = Engine {
-            sr,
-            voices: [Voice::default(); N_VOICES],
-            conv: std::array::from_fn(|k| converter(1, k)),
+            runner: Runner::new(g, ho),
             env: Env::NEW,
-            voct: 0.0,
-            serial: 1,
             pair_a: ThermalNode::new(TAU_PAIR_S, RISE_PAIR_K),
             pair_b: ThermalNode::new(TAU_PAIR_B_S, RISE_PAIR_K),
             res: ThermalNode::new(TAU_RES_S, RISE_RES_K),
-            ctrl_every: 120,
-            ctrl_count: 0,
-            stamp: 0,
+            ovl: Overload::new(DEFAULT_QUALITY),
+            fake_load: None,
         };
         e.settle();
         e
@@ -225,76 +291,21 @@ impl Engine {
         self.res.settle();
     }
 
-    fn rises(&self) -> Rises {
-        Rises { q1: self.pair_a.rise(), q2: self.pair_b.rise(), res: self.res.rise() }
-    }
-
-    /// The pitch of voice slot `i` from its own converter, at control rate.
-    fn control_voice(&mut self, i: usize) {
-        let note = self.voices[i].note as f32 + self.voct;
-        let cents = self.conv[i].error_cents((note - 60.0) / 12.0, &self.env, &self.rises());
-        let hz = 440.0 * 2f32.powf((note - 69.0) / 12.0 + cents / 1200.0);
-        self.voices[i].inc_target = (hz / self.sr).clamp(0.0, 0.45);
-    }
-
     pub fn play(&mut self, note: u8, vel: u8, on: bool) {
-        if !on {
-            for v in self.voices.iter_mut() {
-                if v.held && v.note == note {
-                    v.held = false;
-                }
-            }
-            return;
+        if on {
+            self.runner.graph_mut().note_on(note, vel as f32 / 127.0);
+        } else {
+            self.runner.graph_mut().note_off(note);
         }
-        self.stamp = self.stamp.wrapping_add(1);
-        let i = self
-            .voices
-            .iter()
-            .position(|v| v.held && v.note == note)
-            .or_else(|| self.voices.iter().position(|v| !v.held && v.amp < 1e-4))
-            .unwrap_or_else(|| {
-                // steal the quietest released voice, else the oldest
-                (0..N_VOICES)
-                    .filter(|k| !self.voices[*k].held)
-                    .min_by(|a, b| self.voices[*a].amp.total_cmp(&self.voices[*b].amp))
-                    .unwrap_or_else(|| (0..N_VOICES).min_by_key(|k| self.voices[*k].age).unwrap_or(0))
-            });
-        let v = &mut self.voices[i];
-        v.note = note;
-        v.held = true;
-        v.vel = vel as f32 / 127.0;
-        v.age = self.stamp;
-        self.control_voice(i);
-        self.voices[i].inc = self.voices[i].inc_target;
-    }
-
-    /// A control-rate step: the thermal nodes advance (when WARM-UP is on) and every sounding voice re-reads its parts.
-    fn control(&mut self, sh: &Shared, warm: bool) {
-        if warm {
-            let dt = self.ctrl_every as f32 / self.sr;
-            self.pair_a.step(dt);
-            self.pair_b.step(dt);
-            self.res.step(dt);
-        }
-        for i in 0..N_VOICES {
-            if self.voices[i].held || self.voices[i].amp > 1e-4 {
-                self.control_voice(i);
-            }
-        }
-        sh.rise[0].set(self.pair_a.rise());
-        sh.rise[1].set(self.pair_b.rise());
-        sh.rise[2].set(self.res.rise());
-        sh.trim0.set(self.conv[0].trim_oct);
     }
 
     pub fn process(&mut self, sh: &Shared, buf: &mut [f32], channels: usize, rate: f32) {
         if !rate.is_finite() || rate < 1000.0 || channels == 0 {
             return;
         }
-        self.sr = rate;
-        let q = sh.pick(P_QUALITY).min(QUALITY_CTRL_HZ.len() - 1);
-        self.ctrl_every = ((rate / QUALITY_CTRL_HZ[q]) as usize).max(1);
-        // the environment: controls plus cables
+        let started = std::time::Instant::now();
+        let frames = buf.len() / channels;
+        let setting = sh.pick(P_QUALITY).min(QUALITY_CTRL_HZ.len() - 1);
         let cv = |k: usize| {
             let x = sh.ext[k].get();
             if x.is_finite() {
@@ -310,76 +321,108 @@ impl Engine {
             chaos: sh.n(P_CHAOS),
             serial,
         };
-        let vo = sh.voct.get();
-        self.voct = if vo.is_finite() { vo.clamp(-120.0, 120.0) } else { 0.0 };
         sh.age_eff.set(self.env.age);
         sh.temp_eff.set(self.env.t_amb);
         sh.serial_eff.store(serial, Relaxed);
-        if serial != self.serial {
-            self.serial = serial;
-            self.conv = std::array::from_fn(|k| converter(serial, k));
-        }
-        let warm = sh.pick(P_WARM) == 1;
-        if !warm {
+        if sh.pick(P_WARM) != 1 {
             self.settle();
+        } else {
+            let dt = frames as f32 / rate;
+            self.pair_a.step(dt);
+            self.pair_b.step(dt);
+            self.res.step(dt);
         }
         if sh.cold.swap(0, Relaxed) != 0 {
             self.pair_a.cold();
             self.pair_b.cold();
             self.res.cold();
         }
+        sh.rise[0].set(self.pair_a.rise());
+        sh.rise[1].set(self.pair_b.rise());
+        sh.rise[2].set(self.res.rise());
         if sh.trim.swap(0, Relaxed) != 0 {
-            let r = self.rises();
-            for c in self.conv.iter_mut() {
-                c.trim(&self.env, &r);
-            }
+            self.runner.graph_mut().service();
             sh.service_count.fetch_add(1, Relaxed);
         }
         if sh.panic.swap(0, Relaxed) != 0 {
-            self.voices = [Voice::default(); N_VOICES];
+            self.runner.graph_mut().all_off();
         }
         while let Some((kind, note, vel)) = sh.q.pop() {
             self.play(note, vel, kind == EV_ON);
         }
-        let level = sh.n(P_LEVEL) * 0.25;
-        let up = 1.0 - (-1.0 / (0.005 * rate)).exp();
-        let down = 1.0 - (-1.0 / (0.15 * rate)).exp();
-        let mut peak = 0.0f32;
-        for frame in buf.chunks_mut(channels) {
-            if self.ctrl_count == 0 {
-                self.control(sh, warm);
-                self.ctrl_count = self.ctrl_every;
+        // knobs and role pins the screen set
+        {
+            let g = self.runner.graph_mut();
+            if g.serial != serial {
+                g.reseed(serial);
             }
-            self.ctrl_count -= 1;
-            let mut s = 0.0f32;
-            for v in self.voices.iter_mut() {
-                if !v.held && v.amp < 1e-5 {
-                    v.amp = 0.0;
-                    continue;
+            for b in 0..g.blocks() {
+                for k in 0..MAXK {
+                    g.set_knob(b, k, sh.knob[b * MAXK + k].get());
                 }
-                let target = if v.held { v.vel } else { 0.0 };
-                v.amp += (target - v.amp) * if target > v.amp { up } else { down };
-                v.inc += (v.inc_target - v.inc) * 0.002;
-                v.phase += v.inc;
-                if v.phase >= 1.0 {
-                    v.phase -= 1.0;
-                }
-                s += (std::f32::consts::TAU * v.phase).sin() * v.amp;
             }
-            let out = s * level;
-            peak = peak.max(out.abs());
-            for x in frame.iter_mut() {
-                *x = out;
+            for r in 0..N_PINS {
+                let m = sh.pin[r].load(Relaxed);
+                if m != NO_PIN {
+                    let (b, k) = ((m >> 8) as usize, (m & 255) as usize);
+                    if b < g.blocks() && k < MAXK {
+                        let n = sh.n(P_PIN + r);
+                        g.set_knob(b, k, n);
+                        sh.knob[b * MAXK + k].set(n);
+                    }
+                }
             }
         }
+        let vo = sh.voct.get();
+        let q_eff = self.ovl.q;
+        let level = sh.n(P_LEVEL);
+        let th = super::model::expconv::Rises { q1: self.pair_a.rise(), q2: self.pair_b.rise(), res: self.res.rise() };
+        let (mut l, mut r) = ([0.0f32; 512], [0.0f32; 512]);
+        let mut peak = 0.0f32;
+        let mut done = 0;
+        while done < frames {
+            let n = (frames - done).min(512);
+            let p = Render {
+                env: &self.env,
+                th: &th,
+                sr: rate,
+                level,
+                voct: if vo.is_finite() { vo.clamp(-120.0, 120.0) } else { 0.0 },
+                rail: 1.0,
+                ctrl_hz: QUALITY_CTRL_HZ[q_eff],
+                quality: q_eff,
+            };
+            self.runner.render(&p, &mut l[..n], &mut r[..n]);
+            for k in 0..n {
+                let (a, b) = (if l[k].is_finite() { l[k] } else { 0.0 }, if r[k].is_finite() { r[k] } else { 0.0 });
+                let frame = &mut buf[(done + k) * channels..(done + k + 1) * channels];
+                if channels == 1 {
+                    frame[0] = 0.5 * (a + b);
+                } else {
+                    frame[0] = a;
+                    frame[1] = b;
+                    for x in frame.iter_mut().skip(2) {
+                        *x = 0.5 * (a + b);
+                    }
+                }
+                peak = peak.max(a.abs().max(b.abs()));
+            }
+            done += n;
+        }
         sh.peak.set(peak);
-        sh.voices.store(self.voices.iter().filter(|v| v.held || v.amp > 1e-4).count() as u32, Relaxed);
+        sh.voices.store(self.runner.graph().active_voices() as u32, Relaxed);
+        // overload: measured cost over the slice of the core Circuits may use
+        let load = self.fake_load.unwrap_or_else(|| started.elapsed().as_secs_f32() / (frames as f32 / rate) / CPU_BUDGET);
+        if self.ovl.step(setting, load, frames as f32 / rate) {
+            self.runner.graph_mut().shed_voice();
+        }
+        sh.q_eff.store(self.ovl.q as u32, Relaxed);
+        sh.load.set(load);
     }
 
-    /// The pitch, in cents from the ideal, that voice slot `i` has now (for tests and the screen).
-    pub fn pitch_error_cents(&self, i: usize) -> f32 {
-        let note = self.voices[i].note as f32 + self.voct;
-        self.conv[i].error_cents((note - 60.0) / 12.0, &self.env, &self.rises())
+    /// The pitch error in cents of the first oscillator in voice `v` now (tests and the screen).
+    pub fn pitch_error_cents(&self, v: usize) -> f32 {
+        let g = self.runner.graph();
+        (0..g.blocks()).find_map(|b| g.unit(v, b).and_then(|u| u.pitch_error_cents())).unwrap_or(0.0)
     }
-
 }

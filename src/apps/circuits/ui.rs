@@ -1,12 +1,20 @@
 //! The Circuits screen: an 800x480 self-drawn canvas for the 5 inch touch display. Layout is data (`build`), so the
-//! tests can assert every zone. M0/M1 pages: PLAY (pads and the level), ENV (AGE, TEMP, WARM-UP, SERIAL, CHAOS,
-//! QUALITY, COLD START, SERVICE) and PARTS (the oscillator's parts, sorted by how much error each is responsible for).
+//! tests can assert every zone. Four pages: PATCH (the blocks and the cables between them, collections), BLOCK (one
+//! block: its knobs and its parts sorted by how much error each is responsible for), PLAY (the eight role controls,
+//! pads and the level) and ENV (AGE, TEMP, WARM-UP, SERIAL, CHAOS, QUALITY, COLD START, SERVICE).
 //! Rules: every touch zone at least 48 px and 8 px apart, no glyph under 12 px, text contrast at least 7:1, colour is
 //! never the only carrier (bars also carry numbers).
+//!
+//! Hardware map: K1 turns the page; the D-pad walks the blocks (PATCH), the knobs (BLOCK) or the controls (PLAY, ENV);
+//! K2 turns the value (PATCH: the collection) and a click resets it; L1 held makes K2 fine; R1 is COLD START and
+//! L1+R1 is SERVICE.
+use super::blocks::*;
+use super::collections;
 use super::engine::*;
-use super::model::expconv::{ExpConv, PART_NAMES};
-use super::model::{age_years, Wear};
+use super::graph::*;
+use super::model::age_years;
 use super::params::*;
+use super::blocks::Kind;
 use crate::apps::pedalboard::canvas::{Canvas, Fnt};
 
 pub const W: i32 = 800;
@@ -64,21 +72,26 @@ impl Rect {
         let dy = (o.y - (self.y + self.h)).max(self.y - (o.y + o.h));
         dx.max(dy)
     }
+    fn centre(&self) -> (f32, f32) {
+        (self.x as f32 + self.w as f32 / 2.0, self.y as f32 + self.h as f32 / 2.0)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
+    Patch,
+    Block,
     Play,
     Env,
-    Parts,
 }
-pub const PAGES: [Page; 3] = [Page::Play, Page::Env, Page::Parts];
+pub const PAGES: [Page; 4] = [Page::Patch, Page::Block, Page::Play, Page::Env];
 impl Page {
     pub fn name(self) -> &'static str {
         match self {
+            Page::Patch => "PATCH",
+            Page::Block => "BLOCK",
             Page::Play => "PLAY",
             Page::Env => "ENV",
-            Page::Parts => "PARTS",
         }
     }
 }
@@ -95,6 +108,20 @@ pub enum Hit {
     Cold,
     Service,
     Pad(usize),
+    /// a block box on the PATCH page
+    Block(usize),
+    /// an input jack row of the selected block
+    InJack(usize),
+    CollPrev,
+    CollNext,
+    KindPrev,
+    KindNext,
+    Add,
+    Del,
+    /// a knob tile on the BLOCK page
+    Knob(usize),
+    PrevBlock,
+    NextBlock,
 }
 
 pub const PAD_NOTES: [u8; 16] = [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74];
@@ -105,39 +132,62 @@ pub fn note_name(n: u8) -> String {
 }
 
 const DOCK_ENV: i32 = 284;
-const DOCK_PLAY: i32 = 312;
+const DOCK_BLOCK: i32 = 312;
+const STRIP_PLAY: i32 = 352;
+/// The controls the PLAY page shows, in the order of the tiles and of the D-pad.
+pub const PLAY_CELLS: [usize; 10] = [P_LEVEL, P_PIN, P_PIN + 1, P_PIN + 2, P_PIN + 3, P_PIN + 4, P_PIN + 5, P_PIN + 6, P_PIN + 7, P_COLL];
+pub const ENV_CELLS: [usize; 6] = [P_AGE, P_TEMP, P_WARM, P_SERIAL, P_CHAOS, P_QUALITY];
 
-/// Every touch zone of a page, in drawing order.
+/// Every touch zone a page can have, in drawing order (the PATCH and BLOCK pages show only as many blocks, jacks and
+/// knobs as the patch has; `Ui::zones` filters).
 pub fn build(page: Page) -> Vec<(Hit, Rect)> {
     let mut z: Vec<(Hit, Rect)> = Vec::new();
     for (i, p) in PAGES.iter().enumerate() {
         z.push((Hit::Tab(*p), Rect::new(8 + i as i32 * 120, 8, 112, 52)));
     }
-    let dock = |z: &mut Vec<(Hit, Rect)>, y: i32, full: bool| {
+    let dock = |z: &mut Vec<(Hit, Rect)>, y: i32, extra: &[(Hit, Rect)]| {
         z.push((Hit::Strip, Rect::new(8, y, 784, 56)));
         z.push((Hit::Minus, Rect::new(8, y + 64, 96, 56)));
         z.push((Hit::Plus, Rect::new(112, y + 64, 96, 56)));
         z.push((Hit::Fine, Rect::new(216, y + 64, 136, 56)));
-        if full {
-            z.push((Hit::Cold, Rect::new(360, y + 64, 200, 56)));
-            z.push((Hit::Service, Rect::new(568, y + 64, 224, 56)));
-        }
+        z.extend_from_slice(extra);
     };
     match page {
-        Page::Env => {
-            for (k, p) in [P_AGE, P_TEMP, P_WARM, P_SERIAL, P_CHAOS, P_QUALITY].iter().enumerate() {
-                z.push((Hit::Cell(*p), Rect::new(8 + (k as i32 % 3) * 256, 72 + (k as i32 / 3) * 104, 248, 96)));
+        Page::Patch => {
+            for b in 0..MAX_BLOCKS {
+                z.push((Hit::Block(b), Rect::new(8 + (b as i32 % 8) * 99, 72 + (b as i32 / 8) * 64, 91, 56)));
             }
-            dock(&mut z, DOCK_ENV, true);
+            for j in 0..MAXI {
+                z.push((Hit::InJack(j), Rect::new(8 + j as i32 * 198, 288, 190, 48)));
+            }
+            z.push((Hit::CollPrev, Rect::new(8, 344, 64, 56)));
+            z.push((Hit::CollNext, Rect::new(80, 344, 64, 56)));
+            z.push((Hit::KindPrev, Rect::new(160, 344, 64, 56)));
+            z.push((Hit::KindNext, Rect::new(232, 344, 64, 56)));
+            z.push((Hit::Add, Rect::new(304, 344, 240, 56)));
+            z.push((Hit::Del, Rect::new(552, 344, 140, 56)));
+        }
+        Page::Block => {
+            for k in 0..MAXK {
+                z.push((Hit::Knob(k), Rect::new(8 + (k as i32 % 2) * 196, 72 + (k as i32 / 2) * 80, 188, 72)));
+            }
+            dock(&mut z, DOCK_BLOCK, &[(Hit::PrevBlock, Rect::new(360, DOCK_BLOCK + 64, 100, 56)), (Hit::NextBlock, Rect::new(468, DOCK_BLOCK + 64, 100, 56))]);
         }
         Page::Play => {
-            z.push((Hit::Cell(P_LEVEL), Rect::new(8, 72, 248, 96)));
-            for k in 0..16 {
-                z.push((Hit::Pad(k), Rect::new(8 + (k as i32 % 8) * 99, 180 + (k as i32 / 8) * 64, 91, 56)));
+            for (k, p) in PLAY_CELLS.iter().enumerate() {
+                z.push((Hit::Cell(*p), Rect::new(8 + (k as i32 % 5) * 160, 72 + (k as i32 / 5) * 72, 152, 64)));
             }
-            dock(&mut z, DOCK_PLAY, false);
+            for k in 0..16 {
+                z.push((Hit::Pad(k), Rect::new(8 + (k as i32 % 8) * 99, 224 + (k as i32 / 8) * 64, 91, 56)));
+            }
+            z.push((Hit::Strip, Rect::new(8, STRIP_PLAY, 784, 56)));
         }
-        Page::Parts => {}
+        Page::Env => {
+            for (k, p) in ENV_CELLS.iter().enumerate() {
+                z.push((Hit::Cell(*p), Rect::new(8 + (k as i32 % 3) * 256, 72 + (k as i32 / 3) * 104, 248, 96)));
+            }
+            dock(&mut z, DOCK_ENV, &[(Hit::Cold, Rect::new(360, DOCK_ENV + 64, 200, 56)), (Hit::Service, Rect::new(568, DOCK_ENV + 64, 224, 56))]);
+        }
     }
     z
 }
@@ -148,14 +198,23 @@ pub struct Frame<'a> {
 
 pub struct Ui {
     pub page: Page,
+    /// the focused parameter (PLAY, ENV)
     pub focus: usize,
     pub fine: bool,
     /// the pad under the finger, if any
     pub pad_down: Option<usize>,
     /// last note played, for the readout
     pub last_note: u8,
-    conv: ExpConv,
-    conv_serial: u32,
+    /// the patch as the screen edits it; `dirty` asks the app to compile and hand it over
+    pub patch: Patch,
+    pub dirty: bool,
+    pub sel: usize,
+    pub knob_sel: usize,
+    /// the input jack waiting for a source block
+    pub armed: Option<usize>,
+    pub kind_pick: usize,
+    pub status: String,
+    unit: Option<(u32, usize, Kind, Box<dyn BlockImpl>)>,
 }
 
 impl Default for Ui {
@@ -164,26 +223,62 @@ impl Default for Ui {
     }
 }
 
+fn jack_text(k: Kind, out: usize) -> String {
+    let s = spec(k);
+    format!("{} {}", s.name, s.outs.get(out).map(|j| j.name).unwrap_or("?"))
+}
+
 impl Ui {
     pub fn new() -> Ui {
-        Ui { page: Page::Play, focus: P_LEVEL, fine: false, pad_down: None, last_note: 60, conv: converter(1, 0), conv_serial: 1 }
+        Ui {
+            page: Page::Play,
+            focus: P_LEVEL,
+            fine: false,
+            pad_down: None,
+            last_note: 60,
+            patch: collections::build(0),
+            dirty: false,
+            sel: 0,
+            knob_sel: 0,
+            armed: None,
+            kind_pick: 1,
+            status: String::new(),
+            unit: None,
+        }
     }
 
     pub fn zones(&self) -> Vec<(Hit, Rect)> {
+        let n = self.patch.nodes.len();
+        let nin = spec(self.patch.nodes[self.sel.min(n - 1)].kind).ins.len();
+        let nk = self.sel_knobs();
         build(self.page)
+            .into_iter()
+            .filter(|(h, _)| match h {
+                Hit::Block(b) => *b < n,
+                Hit::InJack(j) => *j < nin,
+                Hit::Knob(k) => *k < nk,
+                _ => true,
+            })
+            .collect()
     }
 
     pub fn hit(&self, x: f32, y: f32) -> Option<Hit> {
         self.zones().into_iter().find(|(_, r)| r.contains(x, y)).map(|(h, _)| h)
     }
 
+    fn sel_knobs(&self) -> usize {
+        spec(self.patch.nodes[self.sel.min(self.patch.nodes.len() - 1)].kind).knobs.len()
+    }
+
     pub fn goto(&mut self, p: Page) {
         self.page = p;
+        self.armed = None;
         self.focus = match p {
-            Page::Env if self.focus == P_LEVEL => P_AGE,
-            Page::Play => P_LEVEL,
+            Page::Env if !ENV_CELLS.contains(&self.focus) => P_AGE,
+            Page::Play if !PLAY_CELLS.contains(&self.focus) => P_LEVEL,
             _ => self.focus,
         };
+        self.knob_sel = self.knob_sel.min(self.sel_knobs().saturating_sub(1));
     }
 
     pub fn next_page(&mut self, d: i32) {
@@ -194,33 +289,71 @@ impl Ui {
     /// The controls on the current page, in the order the D-pad walks them.
     pub fn focus_order(&self) -> Vec<usize> {
         match self.page {
-            Page::Env => vec![P_AGE, P_TEMP, P_WARM, P_SERIAL, P_CHAOS, P_QUALITY],
-            Page::Play => vec![P_LEVEL],
-            Page::Parts => vec![],
+            Page::Env => ENV_CELLS.to_vec(),
+            Page::Play => PLAY_CELLS.to_vec(),
+            _ => vec![],
         }
     }
 
+    /// The D-pad: block to block (PATCH), knob to knob (BLOCK), control to control (PLAY, ENV).
     pub fn move_focus(&mut self, d: i32) {
-        let o = self.focus_order();
-        if o.is_empty() {
-            return;
+        match self.page {
+            Page::Patch => self.select((self.sel as i32 + d).rem_euclid(self.patch.nodes.len() as i32) as usize),
+            Page::Block => {
+                let n = self.sel_knobs() as i32;
+                if n > 0 {
+                    self.knob_sel = (self.knob_sel as i32 + d).rem_euclid(n) as usize;
+                }
+            }
+            _ => {
+                let o = self.focus_order();
+                let i = o.iter().position(|p| *p == self.focus).unwrap_or(0) as i32;
+                self.focus = o[(i + d).rem_euclid(o.len() as i32) as usize];
+            }
         }
-        let i = o.iter().position(|p| *p == self.focus).unwrap_or(0) as i32;
-        self.focus = o[(i + d).rem_euclid(o.len() as i32) as usize];
     }
 
-    /// Changes the control by `steps` detents (a knob, the - / + buttons, the D-pad).
+    pub fn select(&mut self, b: usize) {
+        self.sel = b.min(self.patch.nodes.len() - 1);
+        self.armed = None;
+        self.knob_sel = self.knob_sel.min(self.sel_knobs().saturating_sub(1));
+    }
+
+    /// Changes a parameter by `steps` detents (a knob, the - / + buttons, the D-pad).
     pub fn nudge(sh: &Shared, p: usize, steps: i32, fine: bool) {
         let n = sh.n(p) + steps as f32 * nudge_step(p, fine);
         sh.set(p, n);
     }
 
+    /// K2 / - / +: the value under focus (PATCH: the collection).
     pub fn turn(&self, sh: &Shared, steps: i32, fine: bool) {
-        Ui::nudge(sh, self.focus, steps, fine || self.fine);
+        let fine = fine || self.fine;
+        match self.page {
+            Page::Patch => Ui::nudge(sh, P_COLL, steps, fine),
+            Page::Block => {
+                if self.sel_knobs() > 0 {
+                    let n = sh.knob_n(self.sel, self.knob_sel) + steps as f32 * if fine { 0.005 } else { 0.025 };
+                    self.set_knob(sh, self.sel, self.knob_sel, n);
+                }
+            }
+            _ => Ui::nudge(sh, self.focus, steps, fine),
+        }
     }
 
     pub fn reset_focus(&self, sh: &Shared) {
-        sh.set(self.focus, DEFS[self.focus].def);
+        match self.page {
+            Page::Patch => sh.set(P_COLL, DEFS[P_COLL].def),
+            Page::Block => {
+                if let Some((_, d)) = spec(self.patch.nodes[self.sel].kind).knobs.get(self.knob_sel) {
+                    self.set_knob(sh, self.sel, self.knob_sel, *d);
+                }
+            }
+            _ => sh.set(self.focus, DEFS[self.focus].def),
+        }
+    }
+
+    fn set_knob(&self, sh: &Shared, b: usize, k: usize, n: f32) {
+        sh.set_knob(b, k, n);
     }
 
     /// COLD START: the warm-up clock restarts (turning WARM-UP on if it was off, since a cold start is only audible then).
@@ -233,22 +366,133 @@ impl Ui {
         sh.trim.store(1, std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// Takes the knob positions the audio side holds (role controls move them) back into the patch.
+    pub fn pull_knobs(&mut self, sh: &Shared) {
+        for (b, n) in self.patch.nodes.iter_mut().enumerate().take(MAX_BLOCKS) {
+            for k in 0..MAXK {
+                n.knob[k] = sh.knob_n(b, k);
+            }
+        }
+    }
+
+    /// Wires the source block's output into the armed jack of the selected block (tapping the same source again after
+    /// arming the jack again takes its next output), replacing what was there.
+    pub fn wire_from(&mut self, sh: &Shared, src: usize) {
+        let Some(j) = self.armed else { return };
+        self.pull_knobs(sh);
+        let to = self.sel;
+        let outs = spec(self.patch.nodes[src].kind).outs.len();
+        if outs == 0 {
+            return;
+        }
+        let mut out = 0;
+        if let Some(ci) = self.patch.cables.iter().position(|c| c.to == to && c.inp == j) {
+            let c = self.patch.cables.remove(ci);
+            if c.from == src {
+                out = (c.out + 1) % outs;
+            }
+        }
+        if self.patch.cables.len() < MAX_CABLES {
+            self.patch.wire(src, out, to, j);
+        }
+        self.armed = None;
+        self.dirty = true;
+    }
+
+    fn jack_tapped(&mut self, sh: &Shared, j: usize) {
+        if self.armed == Some(j) {
+            // a second tap pulls the cable out
+            self.pull_knobs(sh);
+            let to = self.sel;
+            let before = self.patch.cables.len();
+            self.patch.cables.retain(|c| !(c.to == to && c.inp == j));
+            if self.patch.cables.len() != before {
+                self.dirty = true;
+            }
+            self.armed = None;
+        } else {
+            self.armed = Some(j);
+        }
+    }
+
+    pub fn add_block(&mut self, sh: &Shared) {
+        if self.patch.nodes.len() >= MAX_BLOCKS {
+            self.status = "PATCH IS FULL".into();
+            return;
+        }
+        self.pull_knobs(sh);
+        let i = self.patch.add(KINDS[self.kind_pick % KINDS.len()]);
+        self.select(i);
+        self.dirty = true;
+    }
+
+    pub fn delete_block(&mut self, sh: &Shared) {
+        if self.patch.nodes.len() <= 1 {
+            self.status = "A PATCH NEEDS A BLOCK".into();
+            return;
+        }
+        self.pull_knobs(sh);
+        let d = self.sel;
+        self.patch.nodes.remove(d);
+        self.patch.cables.retain(|c| c.from != d && c.to != d);
+        for c in &mut self.patch.cables {
+            if c.from > d {
+                c.from -= 1;
+            }
+            if c.to > d {
+                c.to -= 1;
+            }
+        }
+        for p in self.patch.pins.iter_mut() {
+            *p = match *p {
+                Some((b, _)) if b == d => None,
+                Some((b, k)) if b > d => Some((b - 1, k)),
+                x => x,
+            };
+        }
+        self.select(d.min(self.patch.nodes.len() - 1));
+        self.dirty = true;
+    }
+
     fn strip_set(&self, sh: &Shared, x: f32) {
-        let r = Rect::new(8, 0, 784, 0);
-        let n = ((x - r.x as f32 - 8.0) / (r.w as f32 - 16.0)).clamp(0.0, 1.0);
-        sh.set(self.focus, n);
+        let n = ((x - 8.0 - 8.0) / (784.0 - 16.0)).clamp(0.0, 1.0);
+        match self.page {
+            Page::Block => {
+                if self.sel_knobs() > 0 {
+                    self.set_knob(sh, self.sel, self.knob_sel, n)
+                }
+            }
+            _ => sh.set(self.focus, n),
+        }
     }
 
     pub fn down(&mut self, sh: &Shared, x: f32, y: f32) {
         match self.hit(x, y) {
             Some(Hit::Tab(p)) => self.goto(p),
             Some(Hit::Cell(p)) => self.focus = p,
+            Some(Hit::Knob(k)) => self.knob_sel = k,
             Some(Hit::Strip) => self.strip_set(sh, x),
             Some(Hit::Minus) => self.turn(sh, -1, false),
             Some(Hit::Plus) => self.turn(sh, 1, false),
             Some(Hit::Fine) => self.fine = !self.fine,
             Some(Hit::Cold) => Ui::cold_start(sh),
             Some(Hit::Service) => Ui::service(sh),
+            Some(Hit::Block(b)) => {
+                if self.armed.is_some() {
+                    self.wire_from(sh, b);
+                } else {
+                    self.select(b);
+                }
+            }
+            Some(Hit::InJack(j)) => self.jack_tapped(sh, j),
+            Some(Hit::CollPrev) => Ui::nudge(sh, P_COLL, -1, false),
+            Some(Hit::CollNext) => Ui::nudge(sh, P_COLL, 1, false),
+            Some(Hit::KindPrev) => self.kind_pick = (self.kind_pick + KINDS.len() - 1) % KINDS.len(),
+            Some(Hit::KindNext) => self.kind_pick = (self.kind_pick + 1) % KINDS.len(),
+            Some(Hit::Add) => self.add_block(sh),
+            Some(Hit::Del) => self.delete_block(sh),
+            Some(Hit::PrevBlock) => self.move_block(-1),
+            Some(Hit::NextBlock) => self.move_block(1),
             Some(Hit::Pad(k)) => {
                 self.pad_down = Some(k);
                 self.last_note = PAD_NOTES[k];
@@ -256,6 +500,10 @@ impl Ui {
             }
             None => {}
         }
+    }
+
+    fn move_block(&mut self, d: i32) {
+        self.select((self.sel as i32 + d).rem_euclid(self.patch.nodes.len() as i32) as usize);
     }
 
     pub fn moved(&mut self, sh: &Shared, x: f32, y: f32) {
@@ -281,15 +529,26 @@ impl Ui {
         c.rrect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2.0, fill);
     }
 
+    fn bar(c: &mut Canvas, x: i32, y: i32, w: i32, n: f32, col: u32) {
+        c.rect(x, y, w, 6, EDGE);
+        c.rect(x, y, (w as f32 * n.clamp(0.0, 1.0)) as i32, 6, col);
+    }
+
+    /// The tile of a parameter. `big` is the 96 px tile of ENV, otherwise the compact 64 px one of PLAY.
     fn tile(&self, c: &mut Canvas, sh: &Shared, r: Rect, p: usize) {
         let on = self.focus == p;
         Ui::panel(c, r, if on { PANEL_HI } else { PANEL }, if on { GREEN } else { EDGE });
-        Ui::text(c, &DEFS[p].label.to_uppercase(), r.x + 14, r.y + 10, Size::Label, DIM, -1);
-        Ui::text(c, &show(p, sh.n(p)), r.x + 14, r.y + 34, Size::Title, INK, -1);
-        // a bar for the position, also written as the number above
-        let (bx, bw) = (r.x + 14, r.w - 28);
-        c.rect(bx, r.y + r.h - 18, bw, 6, EDGE);
-        c.rect(bx, r.y + r.h - 18, (bw as f32 * sh.n(p)) as i32, 6, TEAL);
+        let big = r.h >= 96;
+        Ui::text(c, &DEFS[p].label.to_uppercase(), r.x + 14, r.y + 8, Size::Label, DIM, -1);
+        let wired = p < P_PIN || p >= P_PIN + N_PINS || sh.pin[p - P_PIN].load(std::sync::atomic::Ordering::Relaxed) != NO_PIN;
+        let (txt, col) = if wired { (show(p, sh.n(p)), INK) } else { ("NOT WIRED".to_string(), DIM) };
+        if big {
+            Ui::text(c, &txt, r.x + 14, r.y + 34, Size::Title, col, -1);
+            Ui::bar(c, r.x + 14, r.y + r.h - 18, r.w - 28, sh.n(p), TEAL);
+        } else {
+            Ui::text(c, &txt, r.x + 14, r.y + 28, Size::Body, col, -1);
+            Ui::bar(c, r.x + 14, r.y + r.h - 12, r.w - 28, if wired { sh.n(p) } else { 0.0 }, TEAL);
+        }
     }
 
     fn button(c: &mut Canvas, r: Rect, label: &str, lit: bool) {
@@ -297,46 +556,63 @@ impl Ui {
         Ui::text(c, label, r.x + r.w / 2, r.y + r.h / 2 - Size::Body.px() / 2, Size::Body, if lit { BG } else { INK }, 0);
     }
 
+    /// A small arrow button with a word under the arrow saying what it steps.
+    fn arrow(c: &mut Canvas, r: Rect, arrow: &str, what: &str) {
+        Ui::panel(c, r, PANEL, EDGE);
+        Ui::text(c, arrow, r.x + r.w / 2, r.y + 6, Size::Body, INK, 0);
+        Ui::text(c, what, r.x + r.w / 2, r.y + 34, Size::Label, DIM, 0);
+    }
+
+    /// The focused value as (label, normalised position, text).
+    fn current(&self, sh: &Shared) -> (String, f32, String) {
+        if self.page == Page::Block {
+            let s = spec(self.patch.nodes[self.sel].kind);
+            return match s.knobs.get(self.knob_sel) {
+                Some((name, _)) => {
+                    let n = sh.knob_n(self.sel, self.knob_sel);
+                    (format!("{} {}", s.name, name.to_uppercase()), n, format!("{:.0}%", n * 100.0))
+                }
+                None => (s.name.to_string(), 0.0, "NO KNOBS".into()),
+            };
+        }
+        let p = self.focus;
+        (DEFS[p].label.to_uppercase(), sh.n(p), show(p, sh.n(p)))
+    }
+
     fn dock(&self, c: &mut Canvas, sh: &Shared, zs: &[(Hit, Rect)]) {
         for (h, r) in zs {
             match h {
                 Hit::Strip => {
                     Ui::panel(c, *r, PANEL, EDGE);
-                    let p = self.focus;
-                    Ui::text(c, &format!("{}  {}", DEFS[p].label.to_uppercase(), show(p, sh.n(p))), r.x + 14, r.y + 6, Size::Body, INK, -1);
-                    c.rect(r.x + 14, r.y + r.h - 16, r.w - 28, 6, EDGE);
-                    c.rect(r.x + 14, r.y + r.h - 16, ((r.w - 28) as f32 * sh.n(p)) as i32, 6, GREEN);
+                    let (l, n, t) = self.current(sh);
+                    Ui::text(c, &format!("{l}  {t}"), r.x + 14, r.y + 6, Size::Body, INK, -1);
+                    Ui::bar(c, r.x + 14, r.y + r.h - 16, r.w - 28, n, GREEN);
                 }
                 Hit::Minus => Ui::button(c, *r, "-", false),
                 Hit::Plus => Ui::button(c, *r, "+", false),
                 Hit::Fine => Ui::button(c, *r, if self.fine { "FINE" } else { "COARSE" }, self.fine),
                 Hit::Cold => Ui::button(c, *r, "COLD START", sh.pick(P_WARM) == 1 && sh.rise[0].get() < 0.5),
                 Hit::Service => Ui::button(c, *r, "SERVICE (TRIM)", false),
+                Hit::PrevBlock => Ui::button(c, *r, "< BLOCK", false),
+                Hit::NextBlock => Ui::button(c, *r, "BLOCK >", false),
                 _ => {}
             }
         }
     }
 
-    /// Keeps the screen's copy of the oscillator in step with the audio thread's (same serial, same trim).
-    fn sync_model(&mut self, sh: &Shared) {
-        let serial = sh.serial_eff.load(std::sync::atomic::Ordering::Relaxed);
-        if serial != self.conv_serial {
-            self.conv = converter(serial, 0);
-            self.conv_serial = serial;
-        }
-        self.conv.trim_oct = sh.trim0.get();
-    }
-
-    /// The pitch error in cents of reference oscillator 1 at `note`.
-    pub fn pitch_error(&mut self, sh: &Shared, note: u8) -> f32 {
-        self.sync_model(sh);
-        self.conv.error_cents((note as f32 - 60.0) / 12.0, &sh.env_now(), &sh.rises())
+    /// The error in `err_unit` of the first oscillator at C6 (pure function of its parts), if the patch has one.
+    pub fn osc_error(&self, sh: &Shared) -> Option<f32> {
+        let (b, n) = self.patch.nodes.iter().enumerate().find(|(_, n)| matches!(n.kind, Kind::CoreSaw | Kind::CorePulse | Kind::Sine))?;
+        let u = make(n.kind, sh.serial_eff.load(std::sync::atomic::Ordering::Relaxed), (b as u32) << 8);
+        let (env, th) = (sh.env_now(), sh.rises());
+        let knob: [f32; MAXK] = std::array::from_fn(|k| sh.knob_n(b, k));
+        Some(u.metric(&Upd { env: &env, th: &th, rail: Rail::NOMINAL, sr: 48_000.0 }, &knob))
     }
 
     pub fn paint(&mut self, c: &mut Canvas, f: &Frame) {
         let sh = f.sh;
-        self.sync_model(sh);
         c.fill(BG);
+        self.sel = self.sel.min(self.patch.nodes.len() - 1);
         let zs = self.zones();
         for (h, r) in &zs {
             if let Hit::Tab(p) = h {
@@ -347,14 +623,128 @@ impl Ui {
         }
         Ui::text(c, "CIRCUITS", W - 12, 14, Size::Title, INK, 1);
         match self.page {
+            Page::Patch => self.paint_patch(c, sh, &zs),
+            Page::Block => self.paint_block(c, sh, &zs),
             Page::Play => self.paint_play(c, sh, &zs),
             Page::Env => self.paint_env(c, sh, &zs),
-            Page::Parts => self.paint_parts(c, sh),
         }
         // the always-on readout line
         let age = sh.age_eff.get();
-        let line = format!("UNIT {:04}   AGE {:.0} YR   {:.0} C   PAIR +{:.1} K   {} VOICES", sh.serial_eff.load(std::sync::atomic::Ordering::Relaxed), age_years(age), sh.temp_eff.get(), sh.rise[0].get(), sh.voices.load(std::sync::atomic::Ordering::Relaxed));
+        let line = format!(
+            "UNIT {:04}   AGE {:.0} YR   {:.0} C   PAIR +{:.1} K   VOICES {}   {}   CPU {:.0}%",
+            sh.serial_eff.load(std::sync::atomic::Ordering::Relaxed),
+            age_years(age),
+            sh.temp_eff.get(),
+            sh.rise[0].get(),
+            sh.voices.load(std::sync::atomic::Ordering::Relaxed),
+            QUALITY[(sh.q_eff.load(std::sync::atomic::Ordering::Relaxed) as usize).min(2)],
+            sh.load.get() * 100.0 * CPU_BUDGET
+        );
         Ui::text(c, &line, 12, H - 30, Size::Label, DIM, -1);
+    }
+
+    fn paint_patch(&mut self, c: &mut Canvas, sh: &Shared, zs: &[(Hit, Rect)]) {
+        let boxes: Vec<(usize, Rect)> = zs.iter().filter_map(|(h, r)| if let Hit::Block(b) = h { Some((*b, *r)) } else { None }).collect();
+        let at = |b: usize| boxes.iter().find(|(i, _)| *i == b).map(|(_, r)| r.centre());
+        // cables first, so the boxes sit on top: patched ones bright, the normalled ones dim
+        for cb in self.patch.normals() {
+            if let (Some(a), Some(b)) = (at(cb.from), at(cb.to)) {
+                c.line(a.0, a.1, b.0, b.1, 1.0, EDGE);
+            }
+        }
+        for cb in &self.patch.cables {
+            if let (Some(a), Some(b)) = (at(cb.from), at(cb.to)) {
+                c.line(a.0, a.1, b.0, b.1, 3.0, TEAL);
+            }
+        }
+        for (b, r) in &boxes {
+            let on = *b == self.sel;
+            let lit = self.armed.is_some() && !on;
+            Ui::panel(c, *r, if on { PANEL_HI } else { PANEL }, if on { GREEN } else if lit { AMBER } else { EDGE });
+            Ui::text(c, spec(self.patch.nodes[*b].kind).name, r.x + r.w / 2, r.y + 8, Size::Label, INK, 0);
+            Ui::text(c, &format!("#{}", b + 1), r.x + r.w / 2, r.y + 30, Size::Label, DIM, 0);
+        }
+        let s = spec(self.patch.nodes[self.sel].kind);
+        let info = format!("#{} {}   {} IN   {} OUT   {} PARTS   COST {:.1}", self.sel + 1, s.name, s.ins.len(), s.outs.len(), s.parts.len(), s.cost);
+        Ui::text(c, &info, 12, 264, Size::Label, INK, -1);
+        let all: Vec<Cable> = self.patch.cables.iter().copied().chain(self.patch.normals()).collect();
+        for (h, r) in zs {
+            match h {
+                Hit::InJack(j) => {
+                    let on = self.armed == Some(*j);
+                    Ui::panel(c, *r, if on { PANEL_HI } else { PANEL }, if on { AMBER } else { EDGE });
+                    Ui::text(c, s.ins[*j].name, r.x + 10, r.y + 6, Size::Label, INK, -1);
+                    let patched = self.patch.cables.iter().find(|cb| cb.to == self.sel && cb.inp == *j);
+                    let txt = if let Some(cb) = patched {
+                        format!("<{}", jack_text(self.patch.nodes[cb.from].kind, cb.out))
+                    } else if let Some(cb) = all.iter().find(|cb| cb.to == self.sel && cb.inp == *j) {
+                        format!("({})", jack_text(self.patch.nodes[cb.from].kind, cb.out))
+                    } else {
+                        "NOT PATCHED".to_string()
+                    };
+                    Ui::text(c, &txt, r.x + 10, r.y + 26, Size::Label, DIM, -1);
+                }
+                Hit::CollPrev => Ui::arrow(c, *r, "<", "COLL"),
+                Hit::CollNext => Ui::arrow(c, *r, ">", "COLL"),
+                Hit::KindPrev => Ui::arrow(c, *r, "<", "TYPE"),
+                Hit::KindNext => Ui::arrow(c, *r, ">", "TYPE"),
+                Hit::Add => {
+                    let name = spec(KINDS[self.kind_pick % KINDS.len()]).name;
+                    Ui::panel(c, *r, PANEL, EDGE);
+                    Ui::text(c, &format!("ADD {name}"), r.x + r.w / 2, r.y + 16, Size::Body, INK, 0);
+                }
+                Hit::Del => Ui::button(c, *r, "DELETE", false),
+                _ => {}
+            }
+        }
+        let ci = sh.pick(P_COLL).min(collections::count() - 1);
+        Ui::text(c, &format!("COLLECTION {}: {}", collections::NAMES[ci], collections::LESSONS[ci]), 12, 408, Size::Label, INK, -1);
+        let hint = if self.armed.is_some() { "TAP A BLOCK TO PATCH IT IN, THE JACK AGAIN TO PULL THE CABLE OUT" } else { "TAP A JACK, THEN A BLOCK. THE DIM CABLES ARE NORMALLED FROM KEYS" };
+        Ui::text(c, if self.status.is_empty() { hint } else { &self.status }, 12, 428, Size::Label, if self.status.is_empty() { DIM } else { AMBER }, -1);
+    }
+
+    fn paint_block(&mut self, c: &mut Canvas, sh: &Shared, zs: &[(Hit, Rect)]) {
+        let s = spec(self.patch.nodes[self.sel].kind);
+        for (h, r) in zs {
+            if let Hit::Knob(k) = h {
+                let on = *k == self.knob_sel;
+                Ui::panel(c, *r, if on { PANEL_HI } else { PANEL }, if on { GREEN } else { EDGE });
+                let n = sh.knob_n(self.sel, *k);
+                Ui::text(c, &s.knobs[*k].0.to_uppercase(), r.x + 14, r.y + 8, Size::Label, DIM, -1);
+                Ui::text(c, &format!("{:.0}%", n * 100.0), r.x + 14, r.y + 28, Size::Body, INK, -1);
+                Ui::bar(c, r.x + 14, r.y + r.h - 12, r.w - 28, n, TEAL);
+            }
+        }
+        self.dock(c, sh, zs);
+        // the parts, by how much of the block's error each is responsible for
+        let serial = sh.serial_eff.load(std::sync::atomic::Ordering::Relaxed);
+        let (b, kind) = (self.sel, self.patch.nodes[self.sel].kind);
+        if !matches!(&self.unit, Some((sr, bb, k, _)) if *sr == serial && *bb == b && *k == kind) {
+            self.unit = Some((serial, b, kind, make(kind, serial, (b as u32) << 8)));
+        }
+        let u = &self.unit.as_ref().expect("unit built above").3;
+        let (env, th) = (sh.env_now(), sh.rises());
+        let knob: [f32; MAXK] = std::array::from_fn(|k| sh.knob_n(b, k));
+        let upd = Upd { env: &env, th: &th, rail: Rail::NOMINAL, sr: 48_000.0 };
+        Ui::text(c, &format!("#{} {}: PARTS", b + 1, s.name), 404, 72, Size::Label, INK, -1);
+        Ui::text(c, "WEAR", 600, 72, Size::Label, DIM, -1);
+        if u.part_count() == 0 {
+            Ui::text(c, "NO PARTS: AN IDEAL BLOCK", 404, 100, Size::Label, DIM, -1);
+        } else {
+            let mut rows: Vec<(usize, f32)> = contributions(u.as_ref(), &upd, &knob).into_iter().enumerate().collect();
+            rows.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
+            Ui::text(c, &format!("{} IF NEW", s.err_unit), 784, 72, Size::Label, DIM, 1);
+            for (n, (i, err)) in rows.iter().enumerate().take(8) {
+                let y = 96 + n as i32 * 24;
+                let w = u.part(*i).wear_eff(env.age);
+                Ui::text(c, s.parts.get(*i).copied().unwrap_or("PART"), 404, y, Size::Label, INK, -1);
+                Ui::bar(c, 560, y + 5, 60, w, GREEN);
+                Ui::text(c, &format!("{:.0}%", w * 100.0), 628, y, Size::Label, DIM, -1);
+                Ui::text(c, &format!("{err:+.2}"), 784, y, Size::Label, INK, 1);
+            }
+            let total = u.metric(&upd, &knob);
+            Ui::text(c, &format!("TOTAL ERROR {total:+.2} {}", s.err_unit), 404, 292, Size::Label, if total.abs() > 10.0 { AMBER } else { INK }, -1);
+        }
     }
 
     fn paint_play(&mut self, c: &mut Canvas, sh: &Shared, zs: &[(Hit, Rect)]) {
@@ -369,14 +759,13 @@ impl Ui {
                 _ => {}
             }
         }
-        let note = self.last_note;
-        let err = self.pitch_error(sh, note);
-        Ui::panel(c, Rect::new(264, 72, 528, 96), PANEL, EDGE);
-        Ui::text(c, "OSCILLATOR 1 PITCH ERROR", 278, 82, Size::Label, DIM, -1);
-        Ui::text(c, &format!("{}  {:+.1} CENTS", note_name(note), err), 278, 106, Size::Title, if err.abs() > 10.0 { AMBER } else { INK }, -1);
-        Ui::text(c, "THE ERROR COMES FROM THE PARTS, SEE PARTS", 278, 142, Size::Label, DIM, -1);
-        let dock: Vec<_> = zs.iter().filter(|(h, _)| matches!(h, Hit::Strip | Hit::Minus | Hit::Plus | Hit::Fine)).cloned().collect();
-        self.dock(c, sh, &dock);
+        let strip: Vec<_> = zs.iter().filter(|(h, _)| matches!(h, Hit::Strip)).cloned().collect();
+        self.dock(c, sh, &strip);
+        let l = match self.osc_error(sh) {
+            Some(e) => format!("OSC 1 ERROR AT C6 {:+.1} CENTS. THE ERROR COMES FROM THE PARTS, SEE BLOCK", e),
+            None => "NO OSCILLATOR IN THIS PATCH".to_string(),
+        };
+        Ui::text(c, &l, 12, 420, Size::Label, DIM, -1);
     }
 
     fn paint_env(&mut self, c: &mut Canvas, sh: &Shared, zs: &[(Hit, Rect)]) {
@@ -386,38 +775,10 @@ impl Ui {
             }
         }
         self.dock(c, sh, zs);
-        let err = self.pitch_error(sh, 60);
-        let err3 = self.pitch_error(sh, 96);
-        let l = format!("OSC 1 ERROR  C4 {:+.1} C   C7 {:+.1} C   TRIM {:+.1} C", err, err3, sh.trim0.get() * 1200.0);
+        let l = match self.osc_error(sh) {
+            Some(e) => format!("OSC 1 ERROR AT C6 {:+.1} C   SERVICES {}", e, sh.service_count.load(std::sync::atomic::Ordering::Relaxed)),
+            None => "NO OSCILLATOR IN THIS PATCH".to_string(),
+        };
         Ui::text(c, &l, 12, H - 54, Size::Label, INK, -1);
-    }
-
-    fn paint_parts(&mut self, c: &mut Canvas, sh: &Shared) {
-        self.sync_model(sh);
-        let env = sh.env_now();
-        let rises = sh.rises();
-        let (low, high) = (self.conv.contributions(0.0, &env, &rises), self.conv.contributions(3.0, &env, &rises));
-        let mut rows: Vec<usize> = (0..4).collect();
-        rows.sort_by(|a, b| (high[*b].1.abs().max(low[*b].1.abs())).total_cmp(&high[*a].1.abs().max(low[*a].1.abs())));
-        Ui::text(c, "OSCILLATOR 1: PARTS BY ERROR", 12, 72, Size::Label, DIM, -1);
-        Ui::text(c, "WEAR", 424, 72, Size::Label, DIM, -1);
-        Ui::text(c, "AT C4", 584, 72, Size::Label, DIM, 1);
-        Ui::text(c, "AT +3 OCT", 700, 72, Size::Label, DIM, 1);
-        for (n, i) in rows.iter().enumerate() {
-            let y = 96 + n as i32 * 68;
-            Ui::panel(c, Rect::new(8, y, 784, 60), PANEL, EDGE);
-            let part = if *i < 2 { self.conv.q[*i] } else if *i == 2 { self.conv.rtc } else { self.conv.rs };
-            let st = part.state(&env, if *i < 2 { if *i == 0 { rises.q1 } else { rises.q2 } } else { rises.res }, 0.0);
-            let detail = if *i < 2 { format!("VBE OFFSET {:+.2} MV", st.aux[0] * 1000.0) } else { format!("{:.2} KOHM", st.value / 1000.0) };
-            Ui::text(c, PART_NAMES[*i], 20, y + 6, Size::Body, INK, -1);
-            Ui::text(c, &detail, 20, y + 34, Size::Label, DIM, -1);
-            let w = part.wear_eff(env.age);
-            c.rect(424, y + 22, 120, 8, EDGE);
-            c.rect(424, y + 22, (120.0 * w) as i32, 8, if matches!(part.wear, Wear::Local(_)) { TEAL } else { GREEN });
-            Ui::text(c, &format!("{:.0}%", w * 100.0), 424, y + 34, Size::Label, DIM, -1);
-            Ui::text(c, &format!("{:+.1}", low[*i].1), 584, y + 18, Size::Body, INK, 1);
-            Ui::text(c, &format!("{:+.1}", high[*i].1), 700, y + 18, Size::Body, INK, 1);
-        }
-        Ui::text(c, "CENTS THE OSCILLATOR LOSES IF ONLY THAT PART WERE NEW AND PERFECT", 12, 372, Size::Label, DIM, -1);
     }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes assets/presets/circuits.json: the M1 factory bank of Circuits.
+"""Writes assets/presets/circuits.json: the factory bank of Circuits.
 
 A preset is a *unit*: a SERIAL (which physical instrument), an AGE, a TEMP and the other environment controls, played
 through the same eight reference oscillators. Presets change tuning by cents, never loudness (the audit of the shared
@@ -21,6 +21,7 @@ DEFS = [
     ("Serial", 0.0),
     ("Chaos", 1.0),
     ("Quality", 1.0),
+    ("Collection", 0.0),
 ]
 
 
@@ -37,33 +38,28 @@ def serial(n):
     return round((n - 1) / 9998.0, 5)
 
 
-# name, category, character, purpose, values
-P = [
-    ("Reference Bench", "Fresh", "exact", "An idealised unit: no tolerances, new parts, 25 C. Everything in tune; the baseline to compare the others with.",
-     {"Chaos": 0.0}),
-    ("Premium Unit", "Fresh", "clean", "A new unit with premium parts, tolerances as drawn: a few cents of personal tuning.",
-     {"Age": 0.0, "Chaos": 1.0}),
-    ("Second Unit", "Fresh", "clean", "The same design as Premium Unit, serial 2: a different set of tolerances, so a different personal tuning.",
-     {"Serial": serial(2)}),
-    ("Late Unit", "Fresh", "clean", "Serial 4711: another unit off the same line.",
-     {"Serial": serial(4711)}),
-    ("Ten Years", "Aged", "slightly tired", "Ten years of wear: the transistors have drifted apart a little and the pair is no longer matched.",
-     {"Age": age(10)}),
-    ("Thirty Years", "Aged", "tired", "Thirty years: the converter pair has drifted apart enough to hear as an offset that grows with the pitch.",
-     {"Age": age(30), "Serial": serial(33)}),
-    ("End Of Life", "Aged", "worn out", "Sixty years, every part at the end of its life. Still plays, and the PARTS page shows which part to replace first.",
-     {"Age": age(60), "Serial": serial(7)}),
-    ("Aged And Cold", "Aged", "stiff", "Thirty years of wear in a cold room.",
-     {"Age": age(30), "Temp": temp(5), "Serial": serial(33)}),
-    ("Cold Room", "Climate", "cool", "A new unit at 5 C: the tempco resistor holds the scale, the cold shows only as a few cents.",
-     {"Temp": temp(5)}),
-    ("Hot Stage", "Climate", "warm", "A new unit at 40 C under stage lights.",
-     {"Temp": temp(40)}),
-    ("Cold Start", "Climate", "warming up", "WARM-UP is on: press COLD START and the pair and the tempco resistor warm up over minutes, pulling the tuning a few cents.",
-     {"Warm-up": 1.0, "Serial": serial(12)}),
-    ("Warm Worn Unit", "Climate", "warming up", "An old unit that warms up: the wear sets the offset and the warm-up moves it.",
-     {"Warm-up": 1.0, "Age": age(30), "Temp": temp(30), "Serial": serial(5)}),
-]
+COLL = ["REFERENCE", "MONO LEAD", "DUO PAD", "PLUCK", "BASS", "BRASS", "NOISE PERC", "STRINGS"]
+ROLES = ["Cutoff", "Resonance", "Attack", "Release", "Shape", "Detune", "Rate", "Depth"]
+for r in ROLES:
+    DEFS.append((r, 0.5))
+
+
+def coll(i):
+    """Collection norm: a pick of eight (params.rs)."""
+    return round(i / 7.0, 5)
+
+
+# 24 presets: each collection as a new unit, as a 30 year old unit, and warming up in a different room.
+# A role control left at its centre default follows the collection (its pinned knob), so the presets set none.
+P = []
+for i, n in enumerate(COLL):
+    t = n.title()
+    P.append((t + " New", "Fresh", "clean" if i else "exact", "The %s collection on a new unit, serial %d. %s" % (n.lower(), i + 2 if i else 1, "No tolerances: the baseline." if i == 0 else "Tolerances as drawn."),
+              dict({"Collection": coll(i), "Serial": serial(i + 2), "Chaos": 1.0} if i else {"Collection": coll(i), "Chaos": 0.0})))
+    P.append((t + " Aged", "Aged", "tired", "The %s collection after thirty years: every part has drifted by its own amount." % n.lower(),
+              {"Collection": coll(i), "Age": age(30), "Serial": serial(33 + i)}))
+    P.append((t + " Warm", "Climate", "warming up", "The %s collection with WARM-UP on in a %d C room: press COLD START and listen to it settle." % (n.lower(), 12 + 3 * i),
+              {"Collection": coll(i), "Warm-up": 1.0, "Temp": temp(12 + 3 * i), "Serial": serial(5 + i)}))
 
 bank = {
     "app": "circuits",

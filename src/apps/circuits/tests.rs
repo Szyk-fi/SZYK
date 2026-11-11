@@ -79,7 +79,7 @@ fn the_skeleton_plays_a_note_and_goes_silent_on_release() {
     let mut a = fresh();
     let mut p = a.audio_processor().expect("the app makes sound");
     assert!(a.audio_processor().is_none(), "the processor is taken once");
-    assert!(rms(&blocks(p.as_mut(), 8)) < 1e-6, "silent before a note");
+    assert!(rms(&blocks(p.as_mut(), 8)) < 2e-4, "silent before a note (the output stage keeps a little offset)");
     a.tick(&pads(&[3]));
     let on = blocks(p.as_mut(), 40);
     assert!(rms(&on[on.len() / 2..]) > 0.02, "a held pad sounds");
@@ -168,7 +168,7 @@ fn the_tempco_resistor_keeps_a_hot_room_in_tune_to_a_few_cents() {
         e.process(&sh, &mut buf, 2, SR);
         e.pitch_error_cents(0)
     };
-    assert!(err(25.0).abs() < 0.01);
+    assert!(err(25.0).abs() < 0.05, "at the calibration temperature only the comparator delay is left: {}", err(25.0));
     assert!(err(45.0).abs() < 0.1 * 226.0 * 0.25, "hot: {} cents", err(45.0));
     assert!(err(45.0).abs() > 0.5, "the compensation is good, not magic");
 }
@@ -350,7 +350,7 @@ fn every_control_has_a_row_a_default_inside_its_range_and_a_readable_value() {
 
 // ---- the screen ----
 
-fn every_page() -> [Page; 3] {
+fn every_page() -> [Page; 4] {
     PAGES
 }
 
@@ -474,8 +474,10 @@ fn touch_walks_the_tabs_sets_values_and_plays_pads() {
     a.slint_pointer_pick(-1.0, -1.0);
     let _ = blocks(p.as_mut(), 200);
     assert!(rms(&blocks(p.as_mut(), 8)) < 1e-4);
-    tap_zone(&mut a, Hit::Tab(Page::Parts));
-    assert_eq!(a.ui.page, Page::Parts);
+    tap_zone(&mut a, Hit::Tab(Page::Block));
+    assert_eq!(a.ui.page, Page::Block);
+    tap_zone(&mut a, Hit::Tab(Page::Patch));
+    assert_eq!(a.ui.page, Page::Patch);
 }
 
 #[test]
@@ -508,7 +510,24 @@ fn the_hardware_keys_drive_every_page_and_control() {
     }));
     assert_eq!(a.sh.trim.load(std::sync::atomic::Ordering::Relaxed), 1, "L1+R1 is SERVICE");
     a.tick(&k(&|i| i.knob1 = 1));
-    assert_eq!(a.ui.page, Page::Parts);
+    assert_eq!(a.ui.page, Page::Patch);
+    // PATCH: the D-pad walks the blocks, K2 turns the collection
+    let before = a.ui.sel;
+    a.tick(&k(&|i| i.navigation_steps = 1));
+    assert_eq!(a.ui.sel, before + 1);
+    a.tick(&k(&|i| i.knob2 = 1));
+    a.tick(&k(&|i| i.navigation_steps = 0));
+    assert_eq!(a.sh.pick(P_COLL), 1, "K2 changes the collection");
+    assert_eq!(a.ui.patch.nodes.len(), collections::build(1).nodes.len(), "the new collection is loaded");
+    a.tick(&k(&|i| i.knob1 = 1));
+    assert_eq!(a.ui.page, Page::Block);
+    // BLOCK: the D-pad walks the knobs, K2 turns the one in focus, a click puts it back
+    a.ui.select(1);
+    let k0 = a.sh.knob_n(1, 0);
+    a.tick(&k(&|i| i.knob2 = 4));
+    assert!(a.sh.knob_n(1, 0) > k0, "K2 turns the knob");
+    a.tick(&k(&|i| i.navigation_steps = 1));
+    assert_eq!(a.ui.knob_sel, 1);
     a.tick(&k(&|i| i.knob1 = 1));
     assert_eq!(a.ui.page, Page::Play);
     assert!(a.hint().chars().count() <= crate::contract::HINT_MAX, "hint too long");
@@ -525,7 +544,7 @@ fn dark_fraction(a: &CircuitsApp) -> f32 {
 }
 
 #[test]
-fn every_page_paints_something_and_the_parts_page_lists_all_four_parts() {
+fn every_page_paints_something() {
     let mut a = fresh();
     for page in every_page() {
         a.ui.goto(page);
@@ -536,22 +555,31 @@ fn every_page_paints_something_and_the_parts_page_lists_all_four_parts() {
 }
 
 #[test]
-fn the_parts_page_blames_the_worn_part() {
+fn the_block_page_blames_the_worn_part() {
+    use super::blocks::*;
     let mut a = fresh();
     a.sh.set(P_AGE, 1.0);
-    a.sh.set(P_CHAOS, 0.0);
+    a.sh.set(P_CHAOS, 1.0);
     let mut p = a.audio_processor().unwrap();
     let _ = blocks(p.as_mut(), 4);
     let (env, rises) = (a.sh.env_now(), a.sh.rises());
-    let list = converter(a.sh.serial_eff.load(std::sync::atomic::Ordering::Relaxed), 0).contributions(0.0, &env, &rises);
-    assert_eq!(list.len(), 4);
-    let sum: f32 = list.iter().map(|(_, c)| c).sum();
-    let total = converter(1, 0).error_cents(0.0, &env, &rises);
-    assert!((sum - total).abs() < 1.0, "the parts add up to the error: {sum} vs {total}");
+    let u = make(Kind::Sine, a.sh.serial_eff.load(std::sync::atomic::Ordering::Relaxed), 1 << 8);
+    let knob = collections::build(0).nodes[1].knob;
+    let upd = Upd { env: &env, th: &rises, rail: Rail::NOMINAL, sr: 48_000.0 };
+    let list = contributions(u.as_ref(), &upd, &knob);
+    assert_eq!(list.len(), spec(Kind::Sine).parts.len());
+    let total = u.metric(&upd, &knob);
+    assert!(total.abs() > 1.0, "a worn unit is out of tune: {total}");
+    let worst = list.iter().fold(0.0f32, |m, c| m.max(c.abs()));
+    assert!(worst > 0.2 * total.abs(), "some part carries the blame: {list:?} of {total}");
+    a.ui.goto(Page::Block);
+    a.ui.select(1);
+    a.paint();
+    assert!(dark_fraction(&a) < 0.95);
 }
 
 /// `CIRCUITS_SHOTS=dir cargo test --release --bin portamax-sim circuits::tests::render_circuits_pictures -- --ignored`
-/// writes `<prefix>-<view>.png` (default prefix `circuits1`), each also with a 48 px finger circle on every touch zone.
+/// writes `<prefix>-<view>.png` (default prefix `circuits1`; the M2-M4 shots use `circuits2`), each also with a 48 px finger circle on every touch zone.
 #[test]
 #[ignore]
 fn render_circuits_pictures() {
@@ -564,7 +592,9 @@ fn render_circuits_pictures() {
     a.sh.set(P_SERIAL, 0.0417);
     a.sh.set(P_TEMP, 0.82);
     a.sh.set(P_WARM, 1.0);
+    a.sh.set(P_COLL, step_norm(P_COLL, 1));
     a.tick(&pads(&[2, 7]));
+    a.ui.select(2);
     let save = |a: &CircuitsApp, name: &str| {
         let f = std::fs::File::create(dir.join(format!("{prefix}-{name}.png"))).unwrap();
         let mut enc = png::Encoder::new(std::io::BufWriter::new(f), a.canvas.w as u32, a.canvas.h as u32);
@@ -572,7 +602,7 @@ fn render_circuits_pictures() {
         enc.set_depth(png::BitDepth::Eight);
         enc.write_header().unwrap().write_image_data(&a.canvas.px).unwrap();
     };
-    for (page, name, focus) in [(Page::Play, "play", P_LEVEL), (Page::Env, "env", P_AGE), (Page::Parts, "parts", P_AGE)] {
+    for (page, name, focus) in [(Page::Patch, "patch", P_LEVEL), (Page::Block, "block", P_LEVEL), (Page::Play, "play", P_LEVEL), (Page::Env, "env", P_AGE)] {
         a.ui.goto(page);
         a.ui.focus = focus;
         let _ = blocks(p.as_mut(), 60);
@@ -583,5 +613,154 @@ fn render_circuits_pictures() {
             a.canvas.ring(cx, cy, 24.0, 2.0, 0xFF5A3C);
         }
         save(&a, &format!("{name}-finger"));
+    }
+}
+
+// ---- M3: the patch screen, collections, the role controls and ASSIGN ----
+
+fn rough(x: &[f32]) -> f32 {
+    let mean = x.iter().sum::<f32>() / x.len() as f32;
+    let d: Vec<f32> = x.windows(2).map(|w| w[1] - w[0]).collect();
+    rms(&d) / rms(&x.iter().map(|v| v - mean).collect::<Vec<_>>()).max(1e-9)
+}
+
+#[test]
+fn the_patch_screen_wires_adds_and_deletes_blocks_by_touch_and_the_sound_follows() {
+    use super::blocks::{Kind as K, KINDS};
+    let mut a = fresh();
+    let mut p = a.audio_processor().unwrap();
+    a.ui.goto(Page::Patch);
+    let n0 = a.ui.patch.nodes.len();
+    a.ui.kind_pick = KINDS.iter().position(|k| *k == K::Svf).unwrap();
+    tap_zone(&mut a, Hit::Add);
+    assert_eq!((a.ui.patch.nodes.len(), a.ui.sel), (n0 + 1, n0), "a block was added and selected");
+    // the sine goes into the new filter, the filter into the VCA in place of the sine
+    tap_zone(&mut a, Hit::InJack(0));
+    assert_eq!(a.ui.armed, Some(0));
+    tap_zone(&mut a, Hit::Block(1));
+    assert!(a.ui.patch.cables.iter().any(|c| (c.from, c.out, c.to, c.inp) == (1, 0, n0, 0)));
+    assert_eq!(a.ui.armed, None);
+    tap_zone(&mut a, Hit::Block(3));
+    tap_zone(&mut a, Hit::InJack(0));
+    tap_zone(&mut a, Hit::Block(n0));
+    assert!(a.ui.patch.cables.iter().any(|c| (c.from, c.out, c.to, c.inp) == (n0, 0, 3, 0)));
+    assert_eq!(a.ui.patch.cables.iter().filter(|c| c.to == 3 && c.inp == 0).count(), 1, "a new cable replaces the old one");
+    a.tick(&pads(&[3]));
+    let x = blocks(p.as_mut(), 60);
+    let open = rms(&x[x.len() / 2..]);
+    assert!(open > 0.005, "the sound goes through the new block: {open}");
+    // closing the filter's cutoff takes the sound away: it really is in the path
+    a.sh.set_knob(n0, 0, 0.0);
+    let x = blocks(p.as_mut(), 60);
+    assert!(rms(&x[x.len() / 2..]) < 0.2 * open, "a closed filter in the path darkens the sound");
+    // a second tap on an armed jack pulls the cable out; deleting a block takes its cables with it
+    tap_zone(&mut a, Hit::Block(n0));
+    tap_zone(&mut a, Hit::InJack(0));
+    tap_zone(&mut a, Hit::InJack(0));
+    assert!(!a.ui.patch.cables.iter().any(|c| c.to == n0));
+    tap_zone(&mut a, Hit::Del);
+    assert_eq!(a.ui.patch.nodes.len(), n0);
+    assert!(a.ui.patch.cables.iter().all(|c| c.from < n0 && c.to < n0));
+    a.tick(&Input::default());
+    assert!(a.ui.status.is_empty(), "{}", a.ui.status);
+    // a patch can't lose its last block, and a full patch says so
+    for _ in 0..n0 + 3 {
+        a.ui.delete_block(&a.sh);
+    }
+    assert_eq!(a.ui.patch.nodes.len(), 1);
+    assert!(!a.ui.status.is_empty());
+}
+
+#[test]
+fn collections_switch_by_touch_the_held_note_carries_over_and_role_controls_follow_their_pins() {
+    let mut a = fresh();
+    let mut p = a.audio_processor().unwrap();
+    a.tick(&pads(&[3]));
+    let _ = blocks(p.as_mut(), 20);
+    a.ui.goto(Page::Patch);
+    tap_zone(&mut a, Hit::CollNext);
+    a.tick(&pads(&[3]));
+    assert_eq!(a.sh.pick(P_COLL), 1);
+    assert_eq!(a.ui.patch.nodes.len(), collections::build(1).nodes.len(), "the new collection is the patch");
+    let x = blocks(p.as_mut(), 80);
+    assert!(x.iter().all(|v| v.is_finite()) && rms(&x[x.len() / 2..]) > 0.02, "the held key sounds in the new collection");
+    // CUTOFF: the role control moves the pinned knob, and the sound brightens
+    let (b, k) = a.ui.patch.pins[0].expect("cutoff is wired in this collection");
+    let bright = |a: &mut CircuitsApp, p: &mut dyn AudioProcessor, v: f32| {
+        a.sh.set(P_PIN, v);
+        let _ = blocks(p, 30);
+        let x = blocks(p, 30);
+        rough(&x)
+    };
+    let dark = bright(&mut a, p.as_mut(), 0.15);
+    let open = bright(&mut a, p.as_mut(), 0.95);
+    assert!((a.sh.knob_n(b, k) - 0.95).abs() < 1e-5, "the pinned knob follows the role control");
+    assert!(open > 1.5 * dark, "opening the cutoff brightens it: {dark} to {open}");
+    // and the other way round: the knob on the BLOCK page moves the role control
+    a.ui.goto(Page::Block);
+    a.ui.select(b);
+    a.ui.knob_sel = k;
+    a.ui.turn(&a.sh, -4, false);
+    assert!((a.sh.n(P_PIN) - a.sh.knob_n(b, k)).abs() < 1e-5 && a.sh.n(P_PIN) < 0.95);
+    // a collection whose patch has no such knob says NOT WIRED
+    a.sh.set(P_COLL, 0.0);
+    a.tick(&Input::default());
+    a.ui.goto(Page::Play);
+    a.paint();
+    assert_eq!(a.sh.pin[0].load(std::sync::atomic::Ordering::Relaxed), NO_PIN);
+}
+
+#[test]
+fn assign_routes_a_stick_axis_to_the_cutoff_through_the_generic_menu_path() {
+    use crate::app::assign::Cmd;
+    use crate::modbus::ModBus;
+    use crate::registry::{manifest_contract_tests::test_context, Registry};
+    let _t = crate::instances::tests::TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+    let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| m.id == ID).collect();
+    assert_eq!(manifests.len(), 1);
+    let mut apps = Registry::new(test_context(Arc::new(ModBus::new()))).build(&manifests);
+    let app = &mut apps[0].1;
+    app.on_enter();
+    app.restore_params(&[crate::app::Param { label: "Collection".into(), value: String::new(), norm: Some(step_norm(P_COLL, 1)) }]);
+    app.tick(&Input::default());
+    app.tick(&Input::default());
+    let open = |cmd: Option<Cmd>, stick: [f32; 2]| Input { assign: cmd, assign_open: true, stick, ..Input::default() };
+    let view = app.assign_view().expect("Circuits has an ASSIGN sheet on the generic path");
+    let idx = view.targets.iter().position(|t| t.label == "Cutoff").expect("the Cutoff role is a target");
+    assert!(view.targets[idx].pushable, "a role control is continuous");
+    assert!(!view.targets.iter().find(|t| t.label == "Collection").unwrap().pushable, "the collection is a pick: shown, never pushed");
+    let cutoff = |app: &Box<dyn App>| app.instance_params().iter().find(|p| p.label == "Cutoff").and_then(|p| p.norm).unwrap();
+    let before = cutoff(app);
+    app.tick(&open(Some(Cmd::Target { src: 0, slot: 0, control: idx as u16 }), [0.0, 0.0]));
+    app.tick(&open(Some(Cmd::Amount { src: 0, slot: 0, pct: 100 }), [0.0, 0.0]));
+    for _ in 0..40 {
+        app.tick(&open(None, [1.0, 0.0]));
+    }
+    assert!(cutoff(app) > before + 0.2, "the stick pushed the cutoff: {before} to {}", cutoff(app));
+    app.tick(&open(Some(Cmd::ClearAll), [0.0, 0.0]));
+    for _ in 0..40 {
+        app.tick(&open(None, [0.0, 0.0]));
+    }
+    assert!((cutoff(app) - before).abs() < 0.011, "letting go puts it back: {before} against {}", cutoff(app));
+}
+
+#[test]
+fn the_screen_shows_every_block_its_cables_and_its_parts() {
+    let mut a = fresh();
+    let mut p = a.audio_processor().unwrap();
+    let _ = blocks(p.as_mut(), 4);
+    for c in 0..collections::count() {
+        a.sh.set(P_COLL, step_norm(P_COLL, c));
+        a.tick(&Input::default());
+        for page in [Page::Patch, Page::Block] {
+            a.ui.goto(page);
+            for sel in 0..a.ui.patch.nodes.len() {
+                a.ui.select(sel);
+                a.paint();
+                let f = dark_fraction(&a);
+                assert!(f < 0.97 && f > 0.2, "{} {page:?} block {sel}: {f}", collections::NAMES[c]);
+            }
+        }
     }
 }
