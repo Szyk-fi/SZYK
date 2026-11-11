@@ -11,6 +11,7 @@
 pub mod bench;
 pub mod blocks;
 pub mod blocks3;
+pub mod blocks4;
 pub mod collections;
 pub mod discrete;
 pub mod engine;
@@ -27,6 +28,8 @@ mod blocks2_tests;
 mod bench_tests;
 #[cfg(test)]
 mod blocks3_tests;
+#[cfg(test)]
+mod blocks4_tests;
 #[cfg(test)]
 mod blocks_tests;
 #[cfg(test)]

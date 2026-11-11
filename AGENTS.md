@@ -2895,3 +2895,4 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Caveats: wires of different nodes may cross; no zoom, no hand placement; screenshots `progress-shots/circuits4-*`. Nothing heard by ear, nothing run on hardware.
 
 - Later the same day: FIT (default when a board opens) and ZOOM - / + on the schematic, all drawing clipped to the window, test that every starter is wholly visible in FIT.
+- Catalogue batch 1 (`blocks4.rs`, `blocks4_tests.rs`): TRI CORE, DCO RAMP, THRU-ZERO, DIVIDEDOWN, SUBHARM, each with its catalogue acceptance test passing; library is 41 blocks. Differences from the catalogue and the assumed constants are listed in `docs/CIRCUITS.md` ("Catalogue blocks"). Blocks 06 to 30 of the build-first set are not built.
