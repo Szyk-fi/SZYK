@@ -1,0 +1,21 @@
+{
+  "name": "Gate I/O",
+  "vendor": 1,
+  "product": 25,
+  "revision": 1,
+  "current_ma": 20,
+  "description": "Two gate inputs and two gate outputs for clocks, triggers and sync: 0/5 V outputs, Schmitt inputs (threshold about 3-4 V, safe to 10 V); TRS jacks, tip/ring",
+  "resources": [
+    {
+      "kind": "gate_in",
+      "count": 2,
+      "lane": "gpio"
+    },
+    {
+      "kind": "gate_out",
+      "count": 2,
+      "lane": "gpio",
+      "param": 5000
+    }
+  ]
+}

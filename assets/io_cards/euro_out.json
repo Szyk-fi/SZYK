@@ -1,0 +1,16 @@
+{
+  "name": "Euro Audio Out",
+  "vendor": 1,
+  "product": 18,
+  "revision": 1,
+  "current_ma": 150,
+  "description": "Eurorack audio out: PCM5102A x 1.68 on OPA1678 at \u00b112 V (TPS65131), \u00b15 V (10 Vpp) DC-coupled, 1k outputs",
+  "resources": [
+    {
+      "kind": "audio_out",
+      "count": 2,
+      "lane": "sai",
+      "param": 48000
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "name": "CV In/Out",
+  "vendor": 1,
+  "product": 23,
+  "revision": 1,
+  "current_ma": 150,
+  "description": "Two CV inputs and two CV outputs (\u00b15 V, 16-bit AD7689 ADC + AD5689R DAC, OPA2196) plus one gate in and one gate out on two TRRS jacks",
+  "resources": [
+    {
+      "kind": "cv_in",
+      "count": 2,
+      "lane": "spi",
+      "bipolar": true,
+      "param": 10000
+    },
+    {
+      "kind": "cv_out",
+      "count": 2,
+      "lane": "spi",
+      "bipolar": true,
+      "param": 10000
+    },
+    {
+      "kind": "gate_in",
+      "count": 1,
+      "lane": "gpio"
+    },
+    {
+      "kind": "gate_out",
+      "count": 1,
+      "lane": "gpio",
+      "param": 5000
+    }
+  ]
+}

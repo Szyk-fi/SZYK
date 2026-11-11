@@ -1,0 +1,16 @@
+{
+  "name": "Line In 2",
+  "vendor": 1,
+  "product": 24,
+  "revision": 1,
+  "current_ma": 30,
+  "description": "Stereo line input: PCM1808 24-bit ADC (I2S slave on the slot clocks), 2.1 Vrms full scale, AC-coupled, two mono 3.5 mm jacks",
+  "resources": [
+    {
+      "kind": "audio_in",
+      "count": 2,
+      "lane": "sai",
+      "param": 48000
+    }
+  ]
+}
