@@ -147,11 +147,6 @@ impl Shared {
     pub fn note_off(&self, note: u8) {
         self.q.push(EV_OFF, note.min(127), 0);
     }
-    pub fn defaults(&self) {
-        for (i, d) in DEFS.iter().enumerate() {
-            self.v[i].set(d.def);
-        }
-    }
     /// The environment the controls ask for, before cables.
     pub fn env_from_controls(&self) -> Env {
         Env { t_amb: self.val(P_TEMP), age: self.n(P_AGE), chaos: self.n(P_CHAOS), serial: self.val(P_SERIAL) as u32 }
@@ -387,8 +382,4 @@ impl Engine {
         self.conv[i].error_cents((note - 60.0) / 12.0, &self.env, &self.rises())
     }
 
-    /// The phase increment of voice slot `i` in cycles per sample (for tests).
-    pub fn voice_inc(&self, i: usize) -> f32 {
-        self.voices[i].inc
-    }
 }

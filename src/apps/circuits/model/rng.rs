@@ -3,6 +3,7 @@
 //! physical unit of the same design.
 
 /// FNV-1a over a part's path ("osc/conv/q1"), usable in `const` context.
+#[allow(dead_code)]
 pub const fn path_id(s: &str) -> u32 {
     let b = s.as_bytes();
     let mut h: u32 = 0x811c_9dc5;
@@ -44,8 +45,8 @@ pub fn gauss(h: u64) -> f32 {
 }
 
 /// A tolerance draw in -1..1 the way a binned part really is: Gaussian, clipped at the bin edge so nothing is outside
-/// the tolerance. The pre-clip sigma (0.5211) is chosen so the clipped sample's standard deviation is exactly half
-/// the bin width (tol / 2).
+/// the tolerance. The pre-clip sigma (0.5211) is chosen so the clipped sample's standard deviation is about half
+/// the bin width (measured 0.496 of the bin, 1 % under tol / 2).
 pub fn binned(h: u64) -> f32 {
     (gauss(h) * 0.5211).clamp(-1.0, 1.0)
 }

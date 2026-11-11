@@ -34,7 +34,7 @@ fn measure_cents(x: &[f32]) -> f32 {
 /// A4 held for 3 s then released for 3 s: (mono samples, index where the release starts).
 fn play(a: &mut CircuitsApp) -> (Vec<f32>, usize) {
     let mut p = a.audio_processor().unwrap();
-    let mut key = |a: &mut CircuitsApp, v: u8| {
+    let key = |a: &mut CircuitsApp, v: u8| {
         let mut input = Input::default();
         input.midi_keys.0[69] = v;
         a.tick(&input);

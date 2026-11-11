@@ -144,7 +144,6 @@ pub fn build(page: Page) -> Vec<(Hit, Rect)> {
 
 pub struct Frame<'a> {
     pub sh: &'a Shared,
-    pub secs: f32,
 }
 
 pub struct Ui {
@@ -157,7 +156,6 @@ pub struct Ui {
     pub last_note: u8,
     conv: ExpConv,
     conv_serial: u32,
-    pub preset_req: bool,
 }
 
 impl Default for Ui {
@@ -168,7 +166,7 @@ impl Default for Ui {
 
 impl Ui {
     pub fn new() -> Ui {
-        Ui { page: Page::Play, focus: P_LEVEL, fine: false, pad_down: None, last_note: 60, conv: converter(1, 0), conv_serial: 1, preset_req: false }
+        Ui { page: Page::Play, focus: P_LEVEL, fine: false, pad_down: None, last_note: 60, conv: converter(1, 0), conv_serial: 1 }
     }
 
     pub fn zones(&self) -> Vec<(Hit, Rect)> {

@@ -7,11 +7,18 @@
 //! `model` is the wear engine (pure, allocation free), `engine` the audio side, `params` the control list, `ui` the
 //! picture. This file is the app glue: input, the mixer, the buses and the patch.
 
+// M2: the block library and the graph are built and tested; M3 wires them into the live engine and the screen.
+#[allow(dead_code)] // spec fields feed the M3 screen
+pub mod blocks;
 pub mod engine;
+#[allow(dead_code)]
+pub mod graph;
 pub mod model;
 pub mod params;
 pub mod ui;
 
+#[cfg(test)]
+mod blocks_tests;
 #[cfg(test)]
 mod model_tests;
 #[cfg(test)]
@@ -38,7 +45,6 @@ pub const NAME: &str = "Circuits";
 
 pub struct CircuitsApp {
     pub(crate) sh: Arc<Shared>,
-    modbus: Arc<ModBus>,
     out: Arc<Mutex<Vec<f32>>>,
     mix: (Arc<AtomicF32>, Arc<AtomicF32>),
     cv: [Arc<AtomicF32>; N_EXT],
@@ -52,7 +58,6 @@ pub struct CircuitsApp {
     pad_held: [bool; 16],
     keys_prev: [u8; 128],
     touching: bool,
-    secs: f32,
     taken: bool,
 }
 
@@ -65,7 +70,6 @@ impl CircuitsApp {
         let inbox = notes.and_then(|b| b.register_instrument(ID, NAME));
         CircuitsApp {
             sh: Arc::new(Shared::new()),
-            modbus,
             out,
             mix,
             cv,
@@ -79,7 +83,6 @@ impl CircuitsApp {
             pad_held: [false; 16],
             keys_prev: [0; 128],
             touching: false,
-            secs: 0.0,
             taken: false,
         }
     }
@@ -89,7 +92,7 @@ impl CircuitsApp {
     }
 
     fn paint(&mut self) {
-        let f = Frame { sh: &self.sh, secs: self.secs };
+        let f = Frame { sh: &self.sh };
         self.ui.paint(&mut self.canvas, &f);
     }
 
@@ -204,7 +207,6 @@ impl App for CircuitsApp {
         self.sh.panic.store(1, std::sync::atomic::Ordering::Relaxed);
     }
     fn tick(&mut self, input: &Input) {
-        self.secs += 1.0 / 60.0;
         self.pads(input);
         self.keys(input);
         let fine = input.shoulders[0];
