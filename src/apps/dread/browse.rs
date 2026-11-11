@@ -34,6 +34,8 @@ pub struct Browse {
     favs: BTreeSet<String>,
     store: Option<Store>,
     rng: u64,
+    /// the AUDITION setting: a preset loaded by hand plays a short chord (default off), kept in `settings.json` of the store
+    audition: bool,
 }
 
 fn idx_values(v: &[(String, f32)]) -> Vec<(usize, f32)> {
@@ -60,7 +62,8 @@ impl Browse {
             }
         }
         let favs = store.as_ref().map(|s| s.favourites()).unwrap_or_default();
-        let mut b = Browse { bank, named, init, hints, cat: ALL, list: Vec::new(), ver: 0, cur: None, loaded: None, hash: 0, favs, store, rng: 0x9E37_79B9_7F4A_7C15 };
+        let mut b = Browse { bank, named, init, hints, cat: ALL, list: Vec::new(), ver: 0, cur: None, loaded: None, hash: 0, favs, store, rng: 0x9E37_79B9_7F4A_7C15, audition: false };
+        b.audition = b.read_settings();
         if let Some(r) = b.store.as_ref().and_then(|s| s.recents().into_iter().next()) {
             b.loaded = b.find_key(&r);
         }
@@ -89,6 +92,26 @@ impl Browse {
     /// (brightness, level) of preset `i`: the cutoff and the level it sets.
     pub fn hint(&self, i: usize) -> (f32, f32) {
         self.hints.get(i).copied().unwrap_or((0.5, 0.5))
+    }
+    /// Whether loading a preset plays an audition chord.
+    pub fn audition(&self) -> bool {
+        self.audition
+    }
+    pub fn set_audition(&mut self, on: bool) {
+        self.audition = on;
+        if let Some(s) = &self.store {
+            let _ = std::fs::create_dir_all(s.root());
+            let _ = std::fs::write(s.root().join("settings.json"), serde_json::json!({ "audition": on }).to_string());
+        }
+    }
+    /// The audition flag from the store's `settings.json`; a missing or damaged file means off.
+    fn read_settings(&self) -> bool {
+        self.store
+            .as_ref()
+            .and_then(|s| std::fs::read_to_string(s.root().join("settings.json")).ok())
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .and_then(|v| v.get("audition").and_then(|a| a.as_bool()))
+            .unwrap_or(false)
     }
     pub fn is_fav(&self, i: usize) -> bool {
         self.favs.contains(&self.preset_key(i))

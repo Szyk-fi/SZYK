@@ -39,7 +39,13 @@ pub const TRACK: u32 = 0x2E2E2E;
 
 /// The smallest hit zone edge, in pixels.
 pub const MIN_HIT: i32 = 48;
-/// Type sizes: tile labels and chips are 16 px, values 24 px, the preset name 32 px, plot captions 12 px.
+/// Type sizes: tile titles are 20 px (strong), chips 16 px, values 24 px, the preset name 32 px, plot captions 12 px.
+pub const TITLE_PX: i32 = 20;
+/// Width of one character of a tile title, in pixels.
+pub const TITLE_CW: i32 = 10;
+/// The brighter colour of a tile title at rest, and on a focused (inverted) tile: 12:1 and 17:1.
+pub const TITLE_INK: u32 = 0xDCDCDC;
+pub const TITLE_INK_FOCUS: u32 = 0x101010;
 pub const F_CAP: Fnt = Fnt::S;
 pub const F_LABEL: Fnt = Fnt::M;
 pub const F_VALUE: Fnt = Fnt::L;
@@ -192,6 +198,8 @@ pub enum BBtn {
     Random,
     Init,
     Sheet,
+    /// the persistent AUDITION switch: on = a loaded preset plays a short chord
+    Audition,
 }
 
 pub struct Cell {
@@ -425,17 +433,136 @@ fn corner_ticks(c: &mut Canvas, r: Rect, col: u32) {
     }
 }
 
-const STAR: [&str; 9] = ["....#....", "....#....", "...###...", "#########", ".#######.", "..#####..", "..##.##..", ".##...##.", ".#.....#."];
-/// A pixel star centred on (cx, cy), each dot `k` px.
-fn star(c: &mut Canvas, cx: i32, cy: i32, k: i32, col: u32) {
-    for (r, row) in STAR.iter().enumerate() {
-        for (q, ch) in row.bytes().enumerate() {
-            if ch == b'#' {
-                c.rect(cx - 9 * k / 2 + q as i32 * k, cy - 9 * k / 2 + r as i32 * k, k, k, col);
+/// Signed distance (px, negative inside) from `(px, py)` to the polygon `v` (any simple polygon).
+fn sd_poly(v: &[(f32, f32)], px: f32, py: f32) -> f32 {
+    let n = v.len();
+    let mut d = (px - v[0].0).powi(2) + (py - v[0].1).powi(2);
+    let mut s = 1.0f32;
+    let mut j = n - 1;
+    for i in 0..n {
+        let (ex, ey) = (v[j].0 - v[i].0, v[j].1 - v[i].1);
+        let (wx, wy) = (px - v[i].0, py - v[i].1);
+        let t = ((wx * ex + wy * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0);
+        d = d.min((wx - ex * t).powi(2) + (wy - ey * t).powi(2));
+        let c = [py >= v[i].1, py < v[j].1, ex * wy > ey * wx];
+        if c.iter().all(|b| *b) || c.iter().all(|b| !*b) {
+            s = -s;
+        }
+        j = i;
+    }
+    s * d.sqrt()
+}
+
+/// The favourite star, one routine for the bar, the browser rows and the FAVS chip: a five-point star (inner radius
+/// 0.382 of the outer, the pentagram ratio) with softly rounded corners, anti-aliased from a signed distance field, so
+/// it stays crisp at any size and at 2x. Off: a clean outline of `col` on `bg`. On: filled with `col`, the ten facets
+/// of a bevelled star lit alternately (the shaded halves mix `col` toward `bg`) and a hairline inner rim that picks out
+/// the bevel. Only greys are ever mixed, so the picture stays monochrome. `r` is the outer radius.
+pub fn draw_star(c: &mut Canvas, cx: f32, cy: f32, r: f32, on: bool, col: u32, bg: u32) {
+    use std::f32::consts::PI;
+    let round = (r * 0.07).max(0.6);
+    let (ro, ri) = ((r - round * 1.6).max(1.0), (r - round * 1.6).max(1.0) * 0.381_966);
+    // the visual centre of a star sits a tenth of its radius below the centre of its circle
+    let cy = cy + r * 0.1;
+    let v: Vec<(f32, f32)> = (0..10)
+        .map(|k| {
+            let a = -PI / 2.0 + k as f32 * PI / 5.0;
+            let rr = if k % 2 == 0 { ro } else { ri };
+            (cx + rr * a.cos(), cy + rr * a.sin())
+        })
+        .collect();
+    let stroke = (r * 0.115).max(1.5);
+    let shade = mix(col, bg, 0.20);
+    let rim = mix(col, bg, 0.38);
+    let (x0, x1, y0, y1) = ((cx - r - 2.0).floor() as i32, (cx + r + 2.0).ceil() as i32, (cy - r - 2.0).floor() as i32, (cy + r + 2.0).ceil() as i32);
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+            let d = sd_poly(&v, fx, fy) - round;
+            if d > 1.0 {
+                continue;
+            }
+            let cover = (0.5 - d).clamp(0.0, 1.0);
+            if !on {
+                // a ring of constant width centred on the edge, pulled inside so the outline stays within `r`
+                let ring = (0.5 - ((d + stroke * 0.5).abs() - stroke * 0.5)).clamp(0.0, 1.0);
+                c.put(x, y, col, ring);
+                continue;
+            }
+            // which half of which point: the sign of the angle from the nearest tip direction
+            let a = (fy - cy).atan2(fx - cx) + PI / 2.0;
+            let sector = (a / (2.0 * PI / 5.0)).rem_euclid(5.0);
+            let left = sector.fract() >= 0.5;
+            let mut px = if left { col } else { shade };
+            // the rim: a hairline just inside the edge
+            let inner = (0.5 - ((d + stroke * 1.15).abs() - 0.4)).clamp(0.0, 1.0) * 0.7;
+            if inner > 0.0 {
+                px = mix(px, rim, inner);
+            }
+            c.put(x, y, px, cover);
+        }
+    }
+}
+
+/// Glyph coverage for the 20 px strong title type: the bundled 12x24 face, emboldened by a pixel and area-averaged down
+/// to 10x20 (so the strokes keep their weight and the edges are smooth). Built once; ASCII 32..=126.
+fn title_glyphs() -> &'static Vec<[u8; (TITLE_CW * TITLE_PX) as usize]> {
+    static G: std::sync::OnceLock<Vec<[u8; (TITLE_CW * TITLE_PX) as usize]>> = std::sync::OnceLock::new();
+    G.get_or_init(|| {
+        let (sw, sh) = (Fnt::L.cw(), Fnt::L.ch());
+        (32u8..=126)
+            .map(|ch| {
+                let mut g = Canvas::new(sw as usize, sh as usize);
+                g.fill(0);
+                g.text(&(ch as char).to_string(), 0, 0, Fnt::L, 1, 0xFFFFFF, -1);
+                let on = |x: i32, y: i32| -> f32 {
+                    if x < 0 || y < 0 || x >= sw || y >= sh {
+                        return 0.0;
+                    }
+                    if g.get(x, y) & 0xFF > 127 || (x > 0 && g.get(x - 1, y) & 0xFF > 127) { 1.0 } else { 0.0 }
+                };
+                let mut out = [0u8; (TITLE_CW * TITLE_PX) as usize];
+                let (kx, ky) = (sw as f32 / TITLE_CW as f32, sh as f32 / TITLE_PX as f32);
+                for oy in 0..TITLE_PX {
+                    for ox in 0..TITLE_CW {
+                        let (mut acc, mut wsum) = (0.0f32, 0.0f32);
+                        let (xa, xb, ya, yb) = (ox as f32 * kx, (ox + 1) as f32 * kx, oy as f32 * ky, (oy + 1) as f32 * ky);
+                        for sy in ya.floor() as i32..yb.ceil() as i32 {
+                            for sx in xa.floor() as i32..xb.ceil() as i32 {
+                                let w = ((sx as f32 + 1.0).min(xb) - (sx as f32).max(xa)).max(0.0) * ((sy as f32 + 1.0).min(yb) - (sy as f32).max(ya)).max(0.0);
+                                acc += w * on(sx, sy);
+                                wsum += w;
+                            }
+                        }
+                        out[(oy * TITLE_CW + ox) as usize] = ((acc / wsum.max(1e-3) * 1.12).min(1.0) * 255.0) as u8;
+                    }
+                }
+                out
+            })
+            .collect()
+    })
+}
+
+/// Tile title text: 20 px, strong, smooth. `align`: -1 left, 0 centre of `x`.
+pub fn tx_title(c: &mut Canvas, s: &str, x: i32, y: i32, col: u32, align: i8) {
+    MIN_FONT.fetch_min(TITLE_PX, Relaxed);
+    let g = title_glyphs();
+    let n = s.chars().count() as i32;
+    let x0 = if align == 0 { x - n * TITLE_CW / 2 } else { x };
+    for (i, ch) in s.chars().enumerate() {
+        let code = ch as u32;
+        let Some(cell) = (32..=126).contains(&code).then(|| &g[(code - 32) as usize]) else { continue };
+        for gy in 0..TITLE_PX {
+            for gx in 0..TITLE_CW {
+                let a = cell[(gy * TITLE_CW + gx) as usize];
+                if a > 0 {
+                    c.put(x0 + i as i32 * TITLE_CW + gx, y + gy, col, a as f32 / 255.0);
+                }
             }
         }
     }
 }
+
 /// A solid triangle pointing left (`dir` -1) or right (1), `h` px tall, centred on (cx, cy).
 fn tri(c: &mut Canvas, cx: i32, cy: i32, h: i32, dir: i32, col: u32) {
     let half = h / 2;
@@ -535,6 +662,14 @@ fn bar_of(c: &mut Canvas, kind: Kind, n: f32, x: i32, y: i32, w: i32, th: i32, b
     }
 }
 
+fn title_ink(focus: bool) -> u32 {
+    if focus {
+        TITLE_INK_FOCUS
+    } else {
+        TITLE_INK
+    }
+}
+
 fn tile_colours(focus: bool) -> (u32, u32, u32, u32, u32) {
     if focus {
         (WHITE, BLACK, 0x303030, BLACK, 0xA0A0A0)
@@ -543,7 +678,7 @@ fn tile_colours(focus: bool) -> (u32, u32, u32, u32, u32) {
     }
 }
 
-/// One parameter tile: caption (16 px), value (24 px bold), a bar. Short tiles pack the three tighter.
+/// One parameter tile: title (20 px strong, bright), value (24 px), a bar. Short tiles pack the three tighter.
 fn draw_tile(c: &mut Canvas, cell: &Cell, n: f32, focus: bool) {
     let (r, i) = (cell.r, cell.p);
     let d = &defs()[i];
@@ -554,8 +689,9 @@ fn draw_tile(c: &mut Canvas, cell: &Cell, n: f32, focus: bool) {
     }
     let name = if cell.cap.is_empty() { label_of(i) } else { cell.cap.to_string() };
     let compact = r.h < 80;
-    let (ly, vy, by, th) = if compact { (r.y + 5, r.y + 24, r.y + r.h - 8, 4) } else { (r.y + 10, r.y + r.h / 2 - 8, r.y + r.h - 20, 8) };
-    tx(c, &clip(&name, ((r.w - 20) / 8).max(1) as usize), r.x + 10, ly, F_LABEL, dim);
+    let (ly, vy, by, th) = if compact { (r.y + 3, r.y + 26, r.y + r.h - 8, 4) } else { (r.y + 10, r.y + r.h / 2 - 4, r.y + r.h - 20, 8) };
+    let _ = dim;
+    tx_title(c, &clip(&name, ((r.w - 20) / TITLE_CW).max(1) as usize), r.x + 10, ly, title_ink(focus), -1);
     tx(c, &clip(&show(i, n), ((r.w - 20) / 12).max(1) as usize), r.x + 10, vy, F_VALUE, fg);
     bar_of(c, d.kind, n, r.x + 10, by, r.w - 20, th, bar, track);
 }
@@ -569,8 +705,8 @@ fn draw_vfader(c: &mut Canvas, cell: &Cell, n: f32, focus: bool) {
         chamfer(c, r.x, r.y, r.w, r.h, 6, 0x2E2E2E);
     }
     let name = if cell.cap.is_empty() { label_of(i) } else { cell.cap.to_string() };
-    txc(c, &clip(&name, ((r.w - 8) / 8) as usize), r.x + r.w / 2, r.y + 8, F_LABEL, dim);
-    txc(c, &show(i, n), r.x + r.w / 2, r.y + 30, F_VALUE, fg);
+    tx_title(c, &clip(&name, ((r.w - 8) / TITLE_CW) as usize), r.x + r.w / 2, r.y + 6, title_ink(focus), 0);
+    txc(c, &show(i, n), r.x + r.w / 2, r.y + 34, F_VALUE, fg);
     let (tx0, ty, tw, th) = (r.x + r.w / 2 - 12, r.y + 68, 24, r.h - 68 - 14);
     c.rect(tx0, ty, tw, th, track);
     let fill = ((n * th as f32) as i32).max(2);
@@ -644,6 +780,8 @@ pub enum Cmd {
     Fav(usize),
     /// toggle the favourite star of the preset on the panel
     FavCur,
+    /// flip the AUDITION setting
+    Audition,
     /// step the category selector
     CatStep(i32),
     CatSet(usize),
@@ -820,7 +958,17 @@ impl Ui {
         (0..12).map(|k| Rect::new(8 + (k % 6) * (cw + GAP), 4 + (k / 6) * 56, cw, 48)).collect()
     }
     pub fn browser_buttons() -> Vec<(BBtn, Rect)> {
-        [BBtn::Back, BBtn::PgUp, BBtn::PgDn, BBtn::Random, BBtn::Init, BBtn::Sheet].iter().enumerate().map(|(i, b)| (*b, Rect::new(636, 116 + i as i32 * 60, 156, 52))).collect()
+        // PAGE UP and PAGE DOWN share a row, so six rows of 52 px hold seven buttons
+        let row = |k: i32| 116 + k * 60;
+        vec![
+            (BBtn::Back, Rect::new(636, row(0), 156, 52)),
+            (BBtn::PgUp, Rect::new(636, row(1), 74, 52)),
+            (BBtn::PgDn, Rect::new(718, row(1), 74, 52)),
+            (BBtn::Random, Rect::new(636, row(2), 156, 52)),
+            (BBtn::Init, Rect::new(636, row(3), 156, 52)),
+            (BBtn::Sheet, Rect::new(636, row(4), 156, 52)),
+            (BBtn::Audition, Rect::new(636, row(5), 156, 52)),
+        ]
     }
     /// The visible part of row `k` of the list on the screen, and its star zone.
     fn row_rect(&self, k: usize) -> Option<(Rect, Rect)> {
@@ -1009,6 +1157,7 @@ impl Ui {
                 BBtn::Random => self.cmds.push(Cmd::Random),
                 BBtn::Init => self.cmds.push(Cmd::Init),
                 BBtn::Sheet => self.cmds.push(Cmd::Sheet),
+                BBtn::Audition => self.cmds.push(Cmd::Audition),
             },
             Hit::None => {}
         }
@@ -1258,7 +1407,7 @@ impl Ui {
         let fav = br.current_is_fav();
         chamfer_fill(c, STAR_R.x, STAR_R.y, STAR_R.w, STAR_R.h, 8, if fav { WHITE } else { CELL });
         chamfer(c, STAR_R.x, STAR_R.y, STAR_R.w, STAR_R.h, 8, LINE);
-        star(c, STAR_R.x + STAR_R.w / 2, STAR_R.y + STAR_R.h / 2, 3, if fav { BLACK } else { 0x7A7A7A });
+        draw_star(c, (STAR_R.x + STAR_R.w / 2) as f32, (STAR_R.y + STAR_R.h / 2) as f32, 18.0, fav, if fav { BLACK } else { 0xA0A0A0 }, if fav { WHITE } else { CELL });
         // the level meter, seven segments
         let db = 20.0 * f.sh.peak.get().max(1e-4).log10();
         let lit = (((db + 48.0) / 48.0).clamp(0.0, 1.0) * 7.0).round() as i32;
@@ -1298,13 +1447,14 @@ impl Ui {
                 if !on {
                     chamfer(c, r.x, r.y, r.w, r.h, 6, 0x2E2E2E);
                 }
-                tx(c, "ARPEGGIATOR", r.x + 10, r.y + 5, F_LABEL, dim);
+                let _ = dim;
+                tx_title(c, "ARPEGGIATOR", r.x + 10, r.y + 3, title_ink(on), -1);
                 tx(c, if on { "ON" } else { "OFF" }, r.x + 10, r.y + 28, F_VALUE, fg);
             }
             Btn::Cat => {
                 chamfer_fill(c, r.x, r.y, r.w, r.h, 6, CELL);
                 chamfer(c, r.x, r.y, r.w, r.h, 6, 0x2E2E2E);
-                tx(c, "CATEGORY", r.x + 10, r.y + 5, F_LABEL, DIM);
+                tx_title(c, "CATEGORY", r.x + 10, r.y + 3, title_ink(false), -1);
                 txr(c, &f.br.position(), r.x + r.w - 10, r.y + 5, F_LABEL, DIM);
                 tx(c, &clip(&f.br.cat_label().to_uppercase(), 28), r.x + 10, r.y + 28, F_VALUE, INK);
             }
@@ -1315,7 +1465,7 @@ impl Ui {
                 if !on {
                     chamfer(c, r.x, r.y, r.w, r.h, 8, LINE);
                 }
-                tx(c, CHAIN[i].0, r.x + 12, r.y + 12, F_LABEL, if on { BLACK } else { INK });
+                tx_title(c, CHAIN[i].0, r.x + 12, r.y + 10, title_ink(on), -1);
                 let always = CHAIN[i].1.is_empty();
                 tx(c, if always { "ALWAYS" } else if on { "ON" } else { "MUTED" }, r.x + 12, r.y + r.h - 40, F_VALUE, if on { fg } else { dim });
             }
@@ -1455,7 +1605,7 @@ impl Ui {
             }
             let col = if on { BLACK } else { INK };
             if k == 1 {
-                star(c, r.x + 20, r.y + r.h / 2, 2, col);
+                draw_star(c, (r.x + 22) as f32, (r.y + r.h / 2) as f32, 11.0, on, col, if on { WHITE } else { BLACK });
                 tx(c, "FAVS", r.x + 40, r.y + 16, F_LABEL, col);
             } else {
                 txc(c, &br.chip_label(k).to_uppercase(), r.x + r.w / 2, r.y + 16, F_LABEL, col);
@@ -1492,7 +1642,7 @@ impl Ui {
                 lc.rect(436, yy + 2, ((v * 100.0) as i32).max(2), 6, fg);
             }
             let fav = br.is_fav(idx);
-            star(&mut lc, LIST.w - 30, y + ROW_H / 2, 2, if fav { fg } else if cur { 0x888888 } else { 0x5A5A5A });
+            draw_star(&mut lc, (LIST.w - 30) as f32, (y + ROW_H / 2) as f32, 15.0, fav, if fav { fg } else if cur { 0x6A6A6A } else { 0x8A8A8A }, bg);
         }
         if self.blist.is_empty() {
             txc(&mut lc, "NO PRESETS HERE YET", LIST.w / 2, LIST.h / 2 - 12, F_VALUE, DIM);
@@ -1516,17 +1666,18 @@ impl Ui {
         for (b, r) in Self::browser_buttons() {
             let (label, sub) = match b {
                 BBtn::Back => ("< BACK", ""),
-                BBtn::PgUp => ("PAGE UP", ""),
-                BBtn::PgDn => ("PAGE DOWN", ""),
+                BBtn::PgUp => ("PG UP", ""),
+                BBtn::PgDn => ("PG DN", ""),
                 BBtn::Random => ("RANDOM", ""),
                 BBtn::Init => ("INIT", ""),
                 BBtn::Sheet => ("USER/SAVE", ""),
+                BBtn::Audition => (if f.br.audition() { "AUDITION ON" } else { "AUDITION OFF" }, ""),
             };
             let _ = sub;
-            let strong = b == BBtn::Back;
+            let strong = b == BBtn::Back || (b == BBtn::Audition && f.br.audition());
             chamfer_fill(c, r.x, r.y, r.w, r.h, 8, if strong { WHITE } else { CELL });
             chamfer(c, r.x, r.y, r.w, r.h, 8, LINE);
-            txc(c, label, r.x + r.w / 2, r.y + 18, F_LABEL, if strong { BLACK } else { INK });
+            txc(c, label, r.x + r.w / 2, r.y + 16, F_LABEL, if strong { BLACK } else { INK });
         }
         // the count
         let _ = f;

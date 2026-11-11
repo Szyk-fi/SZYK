@@ -302,6 +302,7 @@ fn every_hit_zone_is_finger_sized_apart_and_on_screen() {
 
 #[test]
 fn text_is_big_enough_to_read_and_fits_its_tile() {
+    assert!(ui::TITLE_PX >= 20 && ui::TITLE_CW * 2 == ui::TITLE_PX, "tile titles are 20 px type");
     assert!(ui::F_LABEL.ch() >= 14 && ui::F_VALUE.ch() >= 20 && ui::F_NAME.ch() >= 32 && ui::F_CAP.ch() >= 12);
     // every value a control can show fits the 24 px type in the narrowest tile and in the dock
     for i in 0..N_PARAMS {
@@ -320,7 +321,7 @@ fn text_is_big_enough_to_read_and_fits_its_tile() {
             let longest = (0..4).map(|k| show(c.p, k as f32 / 3.0).chars().count()).max().unwrap().max(if let Kind::Pick(l) = defs()[c.p].kind { l.iter().map(|s| s.chars().count()).max().unwrap() } else { 0 });
             assert!(longest as i32 * 12 <= c.r.w - 20, "{:?}/{s}: the value of {} does not fit its tile", p, defs()[c.p].label);
             let cap = if c.cap.is_empty() { defs()[c.p].label.chars().count() } else { c.cap.len() };
-            assert!(cap as i32 * 8 <= c.r.w - 12, "{:?}/{s}: the label of {} does not fit its tile", p, defs()[c.p].label);
+            assert!(cap as i32 * ui::TITLE_CW <= c.r.w - 12, "{:?}/{s}: the label of {} does not fit its tile", p, defs()[c.p].label);
         }
     }
     // paint every screen and check no glyph below 12 px was drawn
@@ -353,7 +354,9 @@ fn values_and_labels_have_high_contrast() {
     // value and label colours against the fills they sit on, resting and focused (inverted)
     for (fg, bg, what) in [
         (ui::INK, ui::CELL, "value on a tile"),
-        (ui::DIM, ui::CELL, "label on a tile"),
+        (ui::DIM, ui::CELL, "chip label on a tile"),
+        (ui::TITLE_INK, ui::CELL, "title on a tile"),
+        (ui::TITLE_INK_FOCUS, ui::WHITE, "title on a focused tile"),
         (ui::DIM, ui::BLACK, "label on the page"),
         (ui::INK, ui::BLACK, "text on the page"),
         (ui::BLACK, ui::WHITE, "value on a focused tile"),
@@ -654,6 +657,7 @@ fn the_browser_lists_every_preset_by_category_and_loads_on_a_tap() {
     let r = zone(&a, Hit::BRow(2));
     assert!(r.h >= 56 && r.w >= 400);
     let mut p = a.audio_processor().unwrap();
+    a.browse.set_audition(true);
     tap_zone(&mut a, Hit::BRow(2));
     assert_eq!(a.browse.loaded(), Some(2));
     assert_eq!(a.browse.current(), Some(2));
@@ -809,9 +813,105 @@ fn favourites_and_the_last_preset_survive_a_restart() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The note_on events of an audition: what the app holds for itself.
+#[test]
+fn audition_is_off_by_default_and_a_load_or_a_step_stays_silent() {
+    let mut a = fresh();
+    let mut p = a.audio_processor().unwrap();
+    assert!(!a.browse.audition(), "AUDITION starts off");
+    a.exec(Cmd::Load(5));
+    assert!(a.preview.is_empty(), "no chord on a load");
+    let _ = blocks(&mut p, 40);
+    for d in [1, 1, -1] {
+        a.exec(Cmd::Step(d));
+        assert!(a.preview.is_empty(), "no chord on a step");
+    }
+    a.exec(Cmd::Random);
+    assert!(a.preview.is_empty(), "no chord on RANDOM");
+    let quiet = blocks(&mut p, 30);
+    assert!(rms(&quiet[quiet.len() / 2..]) < 1e-4, "and nothing sounds");
+}
+
+#[test]
+fn audition_on_plays_the_chord_on_load_and_step_and_the_button_flips_it() {
+    let mut a = fresh();
+    let mut p = a.audio_processor().unwrap();
+    a.ui.open_browser();
+    tap_zone(&mut a, Hit::BBtn(BBtn::Audition));
+    assert!(a.browse.audition(), "the button turns AUDITION on");
+    a.exec(Cmd::Step(1));
+    assert!(!a.preview.is_empty(), "a step plays the chord");
+    let on = blocks(&mut p, 40);
+    assert!(rms(&on[on.len() / 2..]) > 0.01);
+    tap_zone(&mut a, Hit::BBtn(BBtn::Audition));
+    assert!(!a.browse.audition(), "and off again");
+    assert!(a.preview.is_empty(), "turning it off lets the chord go");
+    a.exec(Cmd::Step(1));
+    assert!(a.preview.is_empty());
+    // the button is a proper touch zone
+    let r = zone(&a, Hit::BBtn(BBtn::Audition));
+    assert!(r.w >= 48 && r.h >= 48 && r.y + r.h <= 472);
+}
+
+#[test]
+fn the_audition_setting_survives_a_restart() {
+    use crate::presets::store::Store;
+    let dir = std::env::temp_dir().join(format!("dread-aud-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut b = Browse::new(Some(Store::new(dir.clone())));
+    assert!(!b.audition());
+    b.set_audition(true);
+    assert!(Browse::new(Some(Store::new(dir.clone()))).audition(), "on comes back");
+    b.set_audition(false);
+    assert!(!Browse::new(Some(Store::new(dir.clone()))).audition(), "off comes back");
+    std::fs::write(dir.join("settings.json"), "{ damaged").unwrap();
+    assert!(!Browse::new(Some(Store::new(dir.clone()))).audition(), "a damaged file means off");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_star_is_smooth_round_cornered_and_the_same_everywhere() {
+    for (on, col, bg) in [(true, ui::BLACK, ui::WHITE), (false, 0xA0A0A0, ui::CELL), (true, ui::INK, ui::CELL)] {
+        for scale in [1.0f32, 2.0] {
+            let r = 12.0 * scale;
+            let mut c = Canvas::new(100, 100);
+            c.fill(bg);
+            ui::draw_star(&mut c, 50.0, 50.0, r, on, col, bg);
+            let mut mid = 0;
+            let mut ink = 0;
+            for y in 0..100 {
+                for x in 0..100 {
+                    let p = c.get(x, y);
+                    assert!(p & 255 == (p >> 8) & 255 && p & 255 == (p >> 16) & 255, "grey only");
+                    if p != bg {
+                        ink += 1;
+                    }
+                    if p != bg && p != col {
+                        mid += 1;
+                    }
+                }
+            }
+            assert!(ink as f32 > r * r * 0.3 && mid as f32 > ink as f32 * 0.2, "anti-aliased edges: {mid} of {ink}");
+            // left and right halves mirror each other on the outline (the filled bevel shades the two halves apart)
+            if !on {
+                for y in 30..70 {
+                    for x in 0..50 {
+                        let (a, b) = (c.get(x, y) & 255, c.get(99 - x, y) & 255);
+                        assert!((a as i32 - b as i32).abs() <= 24, "symmetric outline at {x},{y}: {a} vs {b}");
+                    }
+                }
+            }
+            // inside the body of the star: filled when on, empty when off
+            let centre = c.get(50, 53);
+            assert_eq!(centre != bg, on, "the centre of an {} star", if on { "on" } else { "off" });
+        }
+    }
+}
+
 #[test]
 fn a_loaded_preset_is_heard_unless_the_player_holds_notes() {
     let mut a = fresh();
+    a.browse.set_audition(true);
     let mut p = a.audio_processor().unwrap();
     a.exec(Cmd::Load(5));
     assert!(!a.preview.is_empty(), "a preview note is held");

@@ -144,14 +144,23 @@ impl DreadApp {
     pub(crate) fn load_preset(&mut self, i: usize) {
         let ps = self.browse.load(i);
         self.restore_params(&ps);
-        self.audition(i);
+        if self.browse.audition() {
+            self.audition(i);
+        } else {
+            self.stop_preview();
+        }
+    }
+
+    /// Lets go of the notes the app itself holds for an audition.
+    fn stop_preview(&mut self) {
+        for (n, _) in self.preview.drain(..) {
+            self.sh.note_off(n);
+        }
     }
 
     /// A preset loaded by hand is heard at once: a short chord, unless the player is holding notes of their own.
     fn audition(&mut self, i: usize) {
-        for (n, _) in self.preview.drain(..) {
-            self.sh.note_off(n);
-        }
+        self.stop_preview();
         if self.pad_held.iter().any(|h| *h) || self.keys_prev.iter().any(|v| *v > 0) {
             return;
         }
@@ -192,6 +201,14 @@ impl DreadApp {
                     let on = self.browse.is_fav(i);
                     self.say(if on { "STARRED" } else { "STAR REMOVED" });
                 }
+            }
+            Cmd::Audition => {
+                let on = !self.browse.audition();
+                self.browse.set_audition(on);
+                if !on {
+                    self.stop_preview();
+                }
+                self.say(if on { "AUDITION ON" } else { "AUDITION OFF" });
             }
             Cmd::CatStep(d) => self.browse.step_cat(d),
             Cmd::CatSet(k) => self.browse.set_cat(k),

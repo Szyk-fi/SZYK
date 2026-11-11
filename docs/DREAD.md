@@ -10,10 +10,10 @@ screen, never a small one.
 Top to bottom, the same on every page:
 1. **Tabs** (50 px tall): PLAY, SOUND, TONE, MOVE, SPACE, VIZ.
 2. **Preset bar** (52 px): previous (64 px wide), the preset name in 32 px type with its category (tap it for the browser), a
-   favourite star, next, and a seven-segment level meter. A dot at the left of the name means the sound was changed since the
+   favourite star (one smooth anti-aliased five-point star, an outline when off, filled and bevelled when on; the same drawing is used in the browser rows and on the FAVS chip), next, and a seven-segment level meter. A dot at the left of the name means the sound was changed since the
    preset loaded. Previous and next step inside the category chosen in the browser (or on PLAY) and wrap round.
 3. **Card chips** (48 px): a page is split into cards of at most eight big tiles; a chip picks the card. A page remembers its card.
-4. **The card.** Tiles are 64x56 px or bigger (mostly 190x104 or 256x104): a 16 px label, the value in 24 px type, a bar.
+4. **The card.** Tiles are 64x56 px or bigger (mostly 190x104 or 256x104): a title in 20 px strong, bright type (smooth, emboldened, light grey on the dark tile, near-black when selected), the value in 24 px type, a bar.
 5. **The focus dock** (72 px, on every card with parameters): tap a tile to select it (it inverts) and the dock shows its name and
    value with a big strip (368x72), big - and + buttons (72x72) and a COARSE / FINE switch. The strip drags a continuous value
    (COARSE: the strip's width is the whole range, FINE: a fifth of that) or picks a choice by position; - and + step 5 % (COARSE) or
@@ -33,13 +33,15 @@ Every control of `params.rs` is on a card (a test proves it).
 
 ## Presets on the screen
 - **Preset bar** on every page except the full-screen VIZ (which prints the name on the picture): previous, name, star, next.
-  Loading a preset by hand plays it: a short chord (a single low note for Bass, Pulse and Arp) unless you are holding notes.
+  Loading a preset by hand (a tap, PREV / NEXT, RANDOM) is silent by default. Switch **AUDITION** on in the browser and a load or a step
+  plays a short chord (a single low note for Bass, Pulse and Arp) unless you are holding notes.
 - **Browser** (tap the name, or press K1): category chips (ALL, FAVS and the ten categories), a list of 64 px rows (name, category,
-  a brightness and a level hint from the preset's cutoff and level, a star), scrolled by dragging (it coasts on) or by PAGE UP /
-  PAGE DOWN; a tap loads and plays the row; the loaded preset is inverted. RANDOM picks inside the chosen category, INIT loads a blank
-  patch, USER/SAVE opens the shell's own preset sheet (user presets and saving live there; DREAD does not duplicate them).
+  a brightness and a level hint from the preset's cutoff and level, a star), scrolled by dragging (it coasts on) or by PG UP /
+  PG DN; a tap loads the row (and plays it when AUDITION is on); the loaded preset is inverted. RANDOM picks inside the chosen category, INIT loads a blank
+  patch, USER/SAVE opens the shell's own preset sheet (user presets and saving live there; DREAD does not duplicate them), and AUDITION ON / OFF
+  is the persistent switch for the audition chord (default OFF).
 - **Favourites** are kept in the shell's preset store for the app (`saves/presets/dread/favorites.json`, with `recent.json`), the same files
-  the shell's sheet uses, so a star set on either shows on both. The last loaded preset comes back at the next start.
+  the shell's sheet uses, so a star set on either shows on both. The last loaded preset comes back at the next start, and so does the AUDITION setting (`settings.json` in the same folder; a missing or damaged file means off).
 - A preset loaded from the shell's sheet is recognised too (the bar compares the controls with the bank).
 
 ## Hardware
