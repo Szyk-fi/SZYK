@@ -12,124 +12,287 @@
   "Warm-up": 0.0,
   "Serial": 0.0,
   "Chaos": 1.0,
-  "Quality": 1.0
+  "Quality": 1.0,
+  "Collection": 0.0,
+  "Cutoff": 0.5,
+  "Resonance": 0.5,
+  "Attack": 0.5,
+  "Release": 0.5,
+  "Shape": 0.5,
+  "Detune": 0.5,
+  "Rate": 0.5,
+  "Depth": 0.5
  },
  "presets": [
   {
-   "name": "Reference Bench",
+   "name": "Reference New",
    "category": "Fresh",
    "character": "exact",
-   "purpose": "An idealised unit: no tolerances, new parts, 25 C. Everything in tune; the baseline to compare the others with.",
+   "purpose": "The reference collection on a new unit, serial 1. No tolerances: the baseline.",
    "values": {
+    "Collection": 0.0,
     "Chaos": 0.0
    }
   },
   {
-   "name": "Premium Unit",
+   "name": "Reference Aged",
+   "category": "Aged",
+   "character": "tired",
+   "purpose": "The reference collection after thirty years: every part has drifted by its own amount.",
+   "values": {
+    "Collection": 0.0,
+    "Age": 0.74036,
+    "Serial": 0.0032
+   }
+  },
+  {
+   "name": "Reference Warm",
+   "category": "Climate",
+   "character": "warming up",
+   "purpose": "The reference collection with WARM-UP on in a 12 C room: press COLD START and listen to it settle.",
+   "values": {
+    "Collection": 0.0,
+    "Warm-up": 1.0,
+    "Temp": 0.4,
+    "Serial": 0.0004
+   }
+  },
+  {
+   "name": "Mono Lead New",
    "category": "Fresh",
    "character": "clean",
-   "purpose": "A new unit with premium parts, tolerances as drawn: a few cents of personal tuning.",
+   "purpose": "The mono lead collection on a new unit, serial 3. Tolerances as drawn.",
    "values": {
-    "Age": 0.0,
+    "Collection": 0.14286,
+    "Serial": 0.0002,
     "Chaos": 1.0
    }
   },
   {
-   "name": "Second Unit",
-   "category": "Fresh",
-   "character": "clean",
-   "purpose": "The same design as Premium Unit, serial 2: a different set of tolerances, so a different personal tuning.",
-   "values": {
-    "Serial": 0.0001
-   }
-  },
-  {
-   "name": "Late Unit",
-   "category": "Fresh",
-   "character": "clean",
-   "purpose": "Serial 4711: another unit off the same line.",
-   "values": {
-    "Serial": 0.47109
-   }
-  },
-  {
-   "name": "Ten Years",
-   "category": "Aged",
-   "character": "slightly tired",
-   "purpose": "Ten years of wear: the transistors have drifted apart a little and the pair is no longer matched.",
-   "values": {
-    "Age": 0.39794
-   }
-  },
-  {
-   "name": "Thirty Years",
+   "name": "Mono Lead Aged",
    "category": "Aged",
    "character": "tired",
-   "purpose": "Thirty years: the converter pair has drifted apart enough to hear as an offset that grows with the pitch.",
+   "purpose": "The mono lead collection after thirty years: every part has drifted by its own amount.",
    "values": {
+    "Collection": 0.14286,
     "Age": 0.74036,
-    "Serial": 0.0032
+    "Serial": 0.0033
    }
   },
   {
-   "name": "End Of Life",
-   "category": "Aged",
-   "character": "worn out",
-   "purpose": "Sixty years, every part at the end of its life. Still plays, and the PARTS page shows which part to replace first.",
+   "name": "Mono Lead Warm",
+   "category": "Climate",
+   "character": "warming up",
+   "purpose": "The mono lead collection with WARM-UP on in a 15 C room: press COLD START and listen to it settle.",
    "values": {
-    "Age": 1.0,
+    "Collection": 0.14286,
+    "Warm-up": 1.0,
+    "Temp": 0.45455,
+    "Serial": 0.0005
+   }
+  },
+  {
+   "name": "Duo Pad New",
+   "category": "Fresh",
+   "character": "clean",
+   "purpose": "The duo pad collection on a new unit, serial 4. Tolerances as drawn.",
+   "values": {
+    "Collection": 0.28571,
+    "Serial": 0.0003,
+    "Chaos": 1.0
+   }
+  },
+  {
+   "name": "Duo Pad Aged",
+   "category": "Aged",
+   "character": "tired",
+   "purpose": "The duo pad collection after thirty years: every part has drifted by its own amount.",
+   "values": {
+    "Collection": 0.28571,
+    "Age": 0.74036,
+    "Serial": 0.0034
+   }
+  },
+  {
+   "name": "Duo Pad Warm",
+   "category": "Climate",
+   "character": "warming up",
+   "purpose": "The duo pad collection with WARM-UP on in a 18 C room: press COLD START and listen to it settle.",
+   "values": {
+    "Collection": 0.28571,
+    "Warm-up": 1.0,
+    "Temp": 0.50909,
     "Serial": 0.0006
    }
   },
   {
-   "name": "Aged And Cold",
+   "name": "Pluck New",
+   "category": "Fresh",
+   "character": "clean",
+   "purpose": "The pluck collection on a new unit, serial 5. Tolerances as drawn.",
+   "values": {
+    "Collection": 0.42857,
+    "Serial": 0.0004,
+    "Chaos": 1.0
+   }
+  },
+  {
+   "name": "Pluck Aged",
    "category": "Aged",
-   "character": "stiff",
-   "purpose": "Thirty years of wear in a cold room.",
+   "character": "tired",
+   "purpose": "The pluck collection after thirty years: every part has drifted by its own amount.",
    "values": {
+    "Collection": 0.42857,
     "Age": 0.74036,
-    "Temp": 0.27273,
-    "Serial": 0.0032
+    "Serial": 0.0035
    }
   },
   {
-   "name": "Cold Room",
-   "category": "Climate",
-   "character": "cool",
-   "purpose": "A new unit at 5 C: the tempco resistor holds the scale, the cold shows only as a few cents.",
-   "values": {
-    "Temp": 0.27273
-   }
-  },
-  {
-   "name": "Hot Stage",
-   "category": "Climate",
-   "character": "warm",
-   "purpose": "A new unit at 40 C under stage lights.",
-   "values": {
-    "Temp": 0.90909
-   }
-  },
-  {
-   "name": "Cold Start",
+   "name": "Pluck Warm",
    "category": "Climate",
    "character": "warming up",
-   "purpose": "WARM-UP is on: press COLD START and the pair and the tempco resistor warm up over minutes, pulling the tuning a few cents.",
+   "purpose": "The pluck collection with WARM-UP on in a 21 C room: press COLD START and listen to it settle.",
    "values": {
+    "Collection": 0.42857,
     "Warm-up": 1.0,
-    "Serial": 0.0011
+    "Temp": 0.56364,
+    "Serial": 0.0007
    }
   },
   {
-   "name": "Warm Worn Unit",
+   "name": "Bass New",
+   "category": "Fresh",
+   "character": "clean",
+   "purpose": "The bass collection on a new unit, serial 6. Tolerances as drawn.",
+   "values": {
+    "Collection": 0.57143,
+    "Serial": 0.0005,
+    "Chaos": 1.0
+   }
+  },
+  {
+   "name": "Bass Aged",
+   "category": "Aged",
+   "character": "tired",
+   "purpose": "The bass collection after thirty years: every part has drifted by its own amount.",
+   "values": {
+    "Collection": 0.57143,
+    "Age": 0.74036,
+    "Serial": 0.0036
+   }
+  },
+  {
+   "name": "Bass Warm",
    "category": "Climate",
    "character": "warming up",
-   "purpose": "An old unit that warms up: the wear sets the offset and the warm-up moves it.",
+   "purpose": "The bass collection with WARM-UP on in a 24 C room: press COLD START and listen to it settle.",
    "values": {
+    "Collection": 0.57143,
     "Warm-up": 1.0,
+    "Temp": 0.61818,
+    "Serial": 0.0008
+   }
+  },
+  {
+   "name": "Brass New",
+   "category": "Fresh",
+   "character": "clean",
+   "purpose": "The brass collection on a new unit, serial 7. Tolerances as drawn.",
+   "values": {
+    "Collection": 0.71429,
+    "Serial": 0.0006,
+    "Chaos": 1.0
+   }
+  },
+  {
+   "name": "Brass Aged",
+   "category": "Aged",
+   "character": "tired",
+   "purpose": "The brass collection after thirty years: every part has drifted by its own amount.",
+   "values": {
+    "Collection": 0.71429,
     "Age": 0.74036,
+    "Serial": 0.0037
+   }
+  },
+  {
+   "name": "Brass Warm",
+   "category": "Climate",
+   "character": "warming up",
+   "purpose": "The brass collection with WARM-UP on in a 27 C room: press COLD START and listen to it settle.",
+   "values": {
+    "Collection": 0.71429,
+    "Warm-up": 1.0,
+    "Temp": 0.67273,
+    "Serial": 0.0009
+   }
+  },
+  {
+   "name": "Noise Perc New",
+   "category": "Fresh",
+   "character": "clean",
+   "purpose": "The noise perc collection on a new unit, serial 8. Tolerances as drawn.",
+   "values": {
+    "Collection": 0.85714,
+    "Serial": 0.0007,
+    "Chaos": 1.0
+   }
+  },
+  {
+   "name": "Noise Perc Aged",
+   "category": "Aged",
+   "character": "tired",
+   "purpose": "The noise perc collection after thirty years: every part has drifted by its own amount.",
+   "values": {
+    "Collection": 0.85714,
+    "Age": 0.74036,
+    "Serial": 0.0038
+   }
+  },
+  {
+   "name": "Noise Perc Warm",
+   "category": "Climate",
+   "character": "warming up",
+   "purpose": "The noise perc collection with WARM-UP on in a 30 C room: press COLD START and listen to it settle.",
+   "values": {
+    "Collection": 0.85714,
+    "Warm-up": 1.0,
     "Temp": 0.72727,
-    "Serial": 0.0004
+    "Serial": 0.001
+   }
+  },
+  {
+   "name": "Strings New",
+   "category": "Fresh",
+   "character": "clean",
+   "purpose": "The strings collection on a new unit, serial 9. Tolerances as drawn.",
+   "values": {
+    "Collection": 1.0,
+    "Serial": 0.0008,
+    "Chaos": 1.0
+   }
+  },
+  {
+   "name": "Strings Aged",
+   "category": "Aged",
+   "character": "tired",
+   "purpose": "The strings collection after thirty years: every part has drifted by its own amount.",
+   "values": {
+    "Collection": 1.0,
+    "Age": 0.74036,
+    "Serial": 0.0039
+   }
+  },
+  {
+   "name": "Strings Warm",
+   "category": "Climate",
+   "character": "warming up",
+   "purpose": "The strings collection with WARM-UP on in a 33 C room: press COLD START and listen to it settle.",
+   "values": {
+    "Collection": 1.0,
+    "Warm-up": 1.0,
+    "Temp": 0.78182,
+    "Serial": 0.0011
    }
   }
  ]

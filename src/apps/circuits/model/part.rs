@@ -10,6 +10,7 @@ use super::catalog::{age_weight, spec as catalog_spec, PartSpec};
 use super::rng;
 use super::Env;
 
+#[allow(dead_code)] // kept for the block library and the bench (later milestones)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PartKind {
     ResistorCarbon,
@@ -26,6 +27,7 @@ pub enum PartKind {
 }
 
 /// The tolerance and tempco bin a part was bought in.
+#[allow(dead_code)] // kept for the block library and the bench (later milestones)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Grade {
     Premium = 0,
@@ -69,6 +71,7 @@ pub struct PartState {
 
 impl PartState {
     /// RMS noise over a bandwidth in hertz.
+    #[allow(dead_code)]
     pub fn noise_rms(&self, bandwidth_hz: f32) -> f32 {
         self.noise_density * bandwidth_hz.max(0.0).sqrt()
     }
@@ -99,6 +102,7 @@ impl Part {
     pub fn ideal(&self) -> Part {
         Part { draw: 0.0, draw2: 0.0, wear: Wear::Local(0.0), spec: PartSpec { tc_spread: 0.0, ..self.spec }, ..*self }
     }
+    #[allow(dead_code)]
     /// REDRAW: a new tolerance draw of the same grade.
     pub fn redraw(&mut self, serial: u32, generation: u32) {
         self.draw = rng::binned(rng::hash(serial, self.id, 0x100 + generation * 2));
