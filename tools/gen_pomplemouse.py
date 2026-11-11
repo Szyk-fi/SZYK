@@ -201,7 +201,7 @@ add("Leads", "Ping Lead", M, ("Short bright blips", "Staccato lead for arpeggios
 # ============================== CHORUS POLY ==================================
 M = "CHORUS POLY"
 add("Pads", "Wobbling Strings", M, ("Lush chorus string pad", "Classic wobbling chorus pad strings for chords"),
-    "Saw=.9 Pulse=.4 Pulse_Width=.5 PWM=.35 Sub=.2 Cutoff=3000 Resonance=.1 Env_Amount=.15 Attack=.6 Decay=1 Sustain=.8 Release=.9 LFO_Rate=.4 Chorus=I+II".replace("_", " "),
+    "Saw=.9 Pulse=.4 Pulse_Width=50 PWM=.35 Sub=.2 Cutoff=3000 Resonance=.1 Env_Amount=.15 Attack=.6 Decay=1 Sustain=.8 Release=.9 LFO_Rate=.4 Chorus=I+II".replace("_", " "),
     "Reverb_Mix=.25 Reverb_Size=.75".replace("_", " "))
 add("Pads", "Sunset Wash", M, ("Warm slow glow", "Wide slow pad for the end of a song"),
     "Saw=.8 Pulse=.6 PWM=.6 Sub=.3 Cutoff=1800 Resonance=.12 Env_Amount=.2 Attack=1.1 Decay=1.5 Sustain=.85 Release=1.6 LFO_Rate=.25 Chorus=I+II".replace("_", " "),
@@ -342,10 +342,10 @@ add("Keys", "Duo Brass", M, ("Brassy swell", "Warm brass-like chord swell"),
     "Osc1_Wave=SAW Osc2_Wave=SAW Osc2_Detune=10 Osc2_Level=.9 Cutoff=1500 Resonance=.15 Slope=24_dB Env_Amount=.6 Attack=.08 Decay=.5 Sustain=.6 Release=.3",
     "Reverb_Mix=.2")
 add("Textures", "Fifth Drone", M, ("Open fifth drone", "Slow open fifth for dark scenes"),
-    "Osc1_Wave=PULSE Osc2_Wave=PULSE Osc2_Interval=7 Osc2_Level=.9 Pulse_Width=.3 Cutoff=1200 Resonance=.2 Attack=1.2 Release=1.5 LFO_Rate=.3 LFO>Filter=.3",
+    "Osc1_Wave=PULSE Osc2_Wave=PULSE Osc2_Interval=7 Osc2_Level=.9 Pulse_Width=30 Cutoff=1200 Resonance=.2 Attack=1.2 Release=1.5 LFO_Rate=.3 LFO>Filter=.3",
     "Reverb_Mix=.4 Echo_Mix=.25")
 add("Leads", "Pulse Cat", M, ("Reedy pulse", "Narrow pulse lead for melodies"),
-    "Osc1_Wave=PULSE Osc2_Wave=PULSE Osc2_Detune=6 Pulse_Width=.25 Osc2_Level=.7 Cutoff=3200 Resonance=.25 Slope=12_dB Env_Amount=.3 Decay=.3 Sustain=.7 Release=.2 LFO_Rate=.4 LFO>Filter=.15",
+    "Osc1_Wave=PULSE Osc2_Wave=PULSE Osc2_Detune=6 Pulse_Width=25 Osc2_Level=.7 Cutoff=3200 Resonance=.25 Slope=12_dB Env_Amount=.3 Decay=.3 Sustain=.7 Release=.2 LFO_Rate=.4 LFO>Filter=.15",
     "Echo_Mix=.3 Reverb_Mix=.15")
 add("Arps", "Duo Arp", M, ("Fast bright steps", "Straight bright arpeggio"),
     "Osc1_Wave=SAW Osc2_Wave=PULSE Osc2_Interval=12 Osc2_Level=.5 Cutoff=2600 Resonance=.3 Env_Amount=.5 Decay=.15 Sustain=0 Release=.1",

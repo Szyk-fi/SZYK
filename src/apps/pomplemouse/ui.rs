@@ -722,7 +722,6 @@ impl Ui {
                 }
                 self.scope(c, f, x, y, w, h - 20, CREAM);
             }
-            Hero::Engine | Hero::Scope => {}
         }
     }
 

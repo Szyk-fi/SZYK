@@ -190,3 +190,80 @@ fn trim_the_levels() {
     }
     std::fs::write(path, out).unwrap();
 }
+
+/// `PM_SHOTS=/dir cargo test --release --bin portamax-sim pomplemouse::preset_tests::render_pomplemouse_pictures -- --ignored`
+/// renders the 800x480 screens with real presets playing (the reel, meters and pump curve are live).
+#[test]
+#[ignore]
+fn render_pomplemouse_pictures() {
+    use super::ui::View;
+    let dir = std::path::PathBuf::from(std::env::var("PM_SHOTS").unwrap_or_else(|_| "/tmp/pomple-shots".into()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let bank = Bank::for_app("pomplemouse").expect("bank");
+    let ix = |n: &str| bank.presets.iter().position(|p| p.name == n).unwrap_or_else(|| panic!("no preset {n}"));
+    let save = |name: &str, px: &[u8]| {
+        let f = std::fs::File::create(dir.join(format!("pomple-{name}.png"))).unwrap();
+        let mut enc = png::Encoder::new(std::io::BufWriter::new(f), 800, 480);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(px).unwrap();
+    };
+    let shot = |name: &str, preset: &str, view: View, sub: usize, secs: f32, r: &mut Rig| {
+        let store = Store::new(std::env::temp_dir().join(format!("pomple-shot-{}-{name}", std::process::id())));
+        let mut g = Generic::new(bank.clone(), &store, &mut r.a);
+        assert!(g.load(&mut r.a, ix(preset)));
+        let notes = chord_for(r);
+        for n in &notes {
+            r.key(*n, 100);
+        }
+        r.start();
+        r.a.ui.view = view;
+        let i = r.a.ui.sub_ix();
+        r.a.ui.sub[i] = sub;
+        for _ in 0..((secs * 60.0) as usize) {
+            for n in &notes {
+                r.key(*n, 100); // the app's tick follows the (empty) pads, so hold the chord every frame
+            }
+            let _ = r.run(((SR / 60.0) / FR as f32).ceil() as usize);
+            r.a.tick(&Input::default());
+            r.a.paint();
+        }
+        if let SlintExtra::Screen(s) = r.a.slint_extra() {
+            save(name, &s.frame_rgba);
+        }
+        for n in &notes {
+            r.key(*n, 0);
+        }
+    };
+    let mut r = rig();
+    shot("models", "Sunset Pad", View::Models, 0, 1.5, &mut r);
+    let mut r = rig();
+    shot("panel-mono", "Fat Detuned Saw", View::Panel, 0, 1.5, &mut r);
+    let mut r = rig();
+    shot("panel-poly", "Wobbling Strings", View::Panel, 0, 1.5, &mut r);
+    let mut r = rig();
+    shot("panel-drums", "Boom Kit", View::Panel, 0, 1.0, &mut r);
+    let mut r = rig();
+    shot("arp", "Glassy Arp", View::Arp, 0, 3.0, &mut r);
+    let mut r = rig();
+    shot("seq-notes", "Grapefruit House", View::Seq, 0, 3.0, &mut r);
+    let mut r = rig();
+    shot("seq-drums", "Sunset Drive", View::Seq, 1, 3.0, &mut r);
+    let mut r = rig();
+    shot("fx-tape", "Tape Lounge", View::Fx, 0, 4.0, &mut r);
+    let mut r = rig();
+    shot("fx-space", "Wide Ensemble", View::Fx, 1, 2.0, &mut r);
+    let mut r = rig();
+    shot("fx-master", "Late Pump", View::Fx, 2, 4.0, &mut r);
+    // scenes: eight different presets stored in the pads, then the page
+    let mut r = rig();
+    for (i, n) in ["Sunset Drive", "Velvet Night", "Glass Chase", "Warm Piano", "Pocket Parade", "Robot Voice", "Dream Machine", "Boom Kit"].iter().enumerate() {
+        let store = Store::new(std::env::temp_dir().join(format!("pomple-scn-{}-{i}", std::process::id())));
+        let mut g = Generic::new(bank.clone(), &store, &mut r.a);
+        assert!(g.load(&mut r.a, ix(n)));
+        r.a.store_scene(i);
+    }
+    shot("scenes", "Dream Machine", View::Scenes, 0, 3.0, &mut r);
+    let mut r = rig();
+    shot("playing", "Neon Rain", View::Seq, 0, 4.0, &mut r);
+}

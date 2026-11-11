@@ -1020,3 +1020,37 @@ fn the_menu_rows_are_consistent() {
     u.dedup();
     assert_eq!(u.len(), labels.len(), "row labels are unique");
 }
+
+/// `cargo test --release --bin portamax-sim pomplemouse::tests::cpu_per_model -- --ignored --nocapture`
+/// Renders 10 s of a full chord per model (all effects on) and prints the share of one host core.
+#[test]
+#[ignore]
+fn cpu_per_model() {
+    for m in 0..N_MODELS {
+        let mut r = rig();
+        r.model(0, m);
+        r.sh().set(T_MIX, 0.3);
+        r.sh().set(R_MIX, 0.3);
+        r.pick(M_TYPE, 1);
+        r.pick(P_SRC, 3);
+        let notes: Vec<u8> = if MODELS[m].arch == Arch::Drum { LANE_NOTES.to_vec() } else { vec![48, 52, 55, 59, 62, 65, 69, 72] };
+        for n in &notes {
+            r.key(*n, 100);
+        }
+        let _ = r.secs(0.5);
+        let t = std::time::Instant::now();
+        let _ = r.secs(10.0);
+        let share = t.elapsed().as_secs_f32() / 10.0 * 100.0;
+        println!("CPU {:<12} {:5.2} % of one core (8 notes, tape + chorus + reverb + pump on)", MODELS[m].name, share);
+    }
+    let mut r = rig();
+    r.model(0, 1);
+    r.model(1, 6);
+    r.sh().set(G_LAYERS, 0.5);
+    for n in [48u8, 52, 55, 59, 62, 65] {
+        r.key(n, 100);
+    }
+    let t = std::time::Instant::now();
+    let _ = r.secs(10.0);
+    println!("CPU STACK CHORUS+KEYS {:5.2} %", t.elapsed().as_secs_f32() * 10.0);
+}
