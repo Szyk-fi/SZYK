@@ -2,8 +2,51 @@
 
 An experimental synthesizer for enormous sounds: drones, basses, pads, leads, impacts, textures, choirs and arpeggios.
 The screen is black, white and grey with thin lines and chamfered corners; the only colour is the neon visualiser, which
-is drawn from the real output (spectrum, scope, phase, spiral, particles), as a framed window on the MASS, SHAPE, SPACE
-and PLAY pages and a LAYERS strip, and full screen on its own page.
+is drawn from the real output (spectrum, scope, phase, spiral, particles), as a medium window on PLAY and full screen on
+its own page. It is laid out for a 5 inch 800x480 touch screen (about 186 ppi, so 48 px is 6.5 mm): few big controls per
+screen, never a small one.
+
+## Screen
+Top to bottom, the same on every page:
+1. **Tabs** (50 px tall): PLAY, SOUND, TONE, MOVE, SPACE, VIZ.
+2. **Preset bar** (52 px): previous (64 px wide), the preset name in 32 px type with its category (tap it for the browser), a
+   favourite star, next, and a seven-segment level meter. A dot at the left of the name means the sound was changed since the
+   preset loaded. Previous and next step inside the category chosen in the browser (or on PLAY) and wrap round.
+3. **Card chips** (48 px): a page is split into cards of at most eight big tiles; a chip picks the card. A page remembers its card.
+4. **The card.** Tiles are 64x56 px or bigger (mostly 190x104 or 256x104): a 16 px label, the value in 24 px type, a bar.
+5. **The focus dock** (72 px, on every card with parameters): tap a tile to select it (it inverts) and the dock shows its name and
+   value with a big strip (368x72), big - and + buttons (72x72) and a COARSE / FINE switch. The strip drags a continuous value
+   (COARSE: the strip's width is the whole range, FINE: a fifth of that) or picks a choice by position; - and + step 5 % (COARSE) or
+   1 % (FINE), or one choice. Dragging the tile itself is the quick edit; a tap on an already selected choice tile steps it; a double
+   tap on a tile or on the strip resets the control.
+
+| Page | Cards (chips) |
+|---|---|
+| **PLAY** (default) | **PERFORM**: five big vertical faders (MASS, DARK, MOTION, HEAT, DEPTH), MODE (one tap steps it), ARPEGGIATOR on/off (goes back to the mode it came from), the category selector and the visualiser (tap to expand). **VOICE**: level, mode, voices, glide, transpose, drift. **KEYS**: scale, root, octave and the 16 touch pads. **ARP**: rate, direction, octaves, gate, pattern, swing. **SOURCES** and **EFFECTS**: the signal chain as seven big blocks each; tap a block to mute it or bring it back (FILTER opens its card). |
+| **SOUND** | OSC A, A WARP (table, pulse width, FM, ratio), OSC B, B WARP, SUB/NOISE, CHOIR (with the formant picture), METAL. |
+| **TONE** | FILTER (with the live response curve), FILTER 2, DRIVE (drive, fold, impact, grit, with the transfer curve). |
+| **MOVE** | AMP ENV, ENV 2, ENV 3 (each with its drawn envelope), LFO 1, LFO 2/EVO, and the matrix as MAT 1-3, 4-6, 7-9, 10-12: three rows at a time, each row source > target > amount (64 px tall). |
+| **SPACE** | ENS+FRZ (ensemble and spectral freeze), DELAY, HALL, ABYSS, OUTPUT (width, ceiling and the limiter meter). |
+| **VIZ** | Full screen visualiser with BACK and five big view buttons; tap the picture for the next view. |
+
+Every control of `params.rs` is on a card (a test proves it).
+
+## Presets on the screen
+- **Preset bar** on every page except the full-screen VIZ (which prints the name on the picture): previous, name, star, next.
+  Loading a preset by hand plays it: a short chord (a single low note for Bass, Pulse and Arp) unless you are holding notes.
+- **Browser** (tap the name, or press K1): category chips (ALL, FAVS and the ten categories), a list of 64 px rows (name, category,
+  a brightness and a level hint from the preset's cutoff and level, a star), scrolled by dragging (it coasts on) or by PAGE UP /
+  PAGE DOWN; a tap loads and plays the row; the loaded preset is inverted. RANDOM picks inside the chosen category, INIT loads a blank
+  patch, USER/SAVE opens the shell's own preset sheet (user presets and saving live there; DREAD does not duplicate them).
+- **Favourites** are kept in the shell's preset store for the app (`saves/presets/dread/favorites.json`, with `recent.json`), the same files
+  the shell's sheet uses, so a star set on either shows on both. The last loaded preset comes back at the next start.
+- A preset loaded from the shell's sheet is recognised too (the bar compares the controls with the bank).
+
+## Hardware
+K1 turns the page (PLAY, SOUND, TONE, MOVE, SPACE); **L1 held + K1 steps presets from any page**; **K1 click opens the browser** (and closes
+it); R1 walks the cards (every chip of every page, then on); K2 edits the selected tile (L1 held = coarse), K2 click resets it; the
+D-pad up and down move the selection; the stick click opens or leaves VIZ (K1 changes the view there). In the browser K1 and D-pad up/down step
+the list and load, K2 changes the category, K2 click toggles the star, R1 / stick click / K1 click go back.
 
 ## Sound
 - **Oscillators.** Two banks (A, B), each 1 to 16 detuned unison voices with per-voice drift and stereo spread. Wave: saw,
@@ -24,8 +67,7 @@ and PLAY pages and a LAYERS strip, and full screen on its own page.
 
 ## Macros
 MASS widens, detunes and thickens; DARK closes the filter and the colour; MOTION adds drift, ensemble and movement; HEAT adds
-drive, fold and resonance; DEPTH pushes it into the hall, the Abyss and the delay. The PLAY page lists what the focused
-macro moves.
+drive, fold and resonance; DEPTH pushes it into the hall, the Abyss and the delay. The five macros are the faders of PLAY.
 
 ## Wiring
 Audio: **Dread** on the Mixer and the audio bus (the bus carries the voice before the fader). Notes: an instrument on the note
@@ -44,5 +86,5 @@ arps in ARP mode) and Noir (80s dark-synth and film-score pads, leads, a distant
 
 ## Files
 `src/apps/dread/`: `dsp.rs` (tables, filters, envelopes, LFOs), `fx.rs` (effects), `params.rs` (every control), `voice.rs`,
-`engine.rs`, `viz.rs`, `ui.rs`, `mod.rs` (app glue), tests in `dsp_tests.rs`, `tests.rs`, `preset_tests.rs`. Presets:
+`engine.rs`, `viz.rs`, `ui.rs` (the screen), `browse.rs` (the preset bank view), `mod.rs` (app glue), tests in `dsp_tests.rs`, `tests.rs`, `preset_tests.rs`. Presets:
 `tools/gen_dread.py`, `tools/dread_presets.py`, `assets/presets/dread.json`.
