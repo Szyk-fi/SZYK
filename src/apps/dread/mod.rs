@@ -7,6 +7,7 @@
 //! `params` the control list every other piece reads, `ui` and `viz` the picture. This file is the app glue: input,
 //! the mixer, the buses and the patch.
 
+pub mod browse;
 pub mod dsp;
 pub mod engine;
 pub mod fx;
@@ -36,7 +37,8 @@ use engine::*;
 use params::*;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
-use ui::{Frame, Page, Ui};
+use browse::Browse;
+use ui::{Cmd, Frame, Page, Ui};
 
 /// The modulation inputs, in the order of `Shared::ext`: a cable adds to the cutoff or to a macro.
 pub const CV_IN: [&str; N_EXT] = ["Dread: Cutoff", "Dread: Mass", "Dread: Dark", "Dread: Motion", "Dread: Heat", "Dread: Depth"];
@@ -54,6 +56,10 @@ pub struct DreadApp {
     view_prev: [u8; 128],
     strikes_prev: [u8; 128],
     pub(crate) ui: Ui,
+    pub(crate) browse: Browse,
+    list_ver: u32,
+    /// notes the app itself holds to let a loaded preset be heard, with the seconds left
+    preview: Vec<(u8, f32)>,
     canvas: Canvas,
     clock: Arc<Clock>,
     pad_held: [bool; 16],
@@ -74,7 +80,7 @@ impl DreadApp {
         let src: [usize; N_MODS] = std::array::from_fn(|i| modbus.declare_source(ID, MOD_NAMES[i]).expect("mod bus has room for Dread"));
         let jacks = ModuleJacks::register(&modbus, NAME, jack::VOCT | jack::TRIG);
         let inbox = notes.and_then(|b| b.register_instrument(ID, NAME));
-        DreadApp {
+        let mut app = DreadApp {
             sh: Arc::new(Shared::new()),
             modbus,
             out,
@@ -87,6 +93,9 @@ impl DreadApp {
             view_prev: [0; 128],
             strikes_prev: [0; 128],
             ui: Ui::new(),
+            browse: Browse::new(browse_store()),
+            list_ver: u32::MAX,
+            preview: Vec::new(),
             canvas: Canvas::new(ui::W as usize, ui::H as usize),
             clock,
             pad_held: [false; 16],
@@ -97,7 +106,13 @@ impl DreadApp {
             status_age: 0.0,
             secs: 0.0,
             taken: false,
+        };
+        // the last preset loaded comes back (a patch file restored later overrides it)
+        if let Some(i) = app.browse.loaded() {
+            let ps = app.browse.load(i);
+            app.restore_params(&ps);
         }
+        app
     }
 
     pub fn shared(&self) -> Arc<Shared> {
@@ -110,8 +125,101 @@ impl DreadApp {
     }
 
     fn paint(&mut self) {
-        let f = Frame { sh: &self.sh, status: &self.status, secs: self.secs, bpm: self.clock.bpm(), pads: self.pad_held, sr: 48_000.0 };
+        self.browse.refresh(&self.sh);
+        self.sync_ui();
+        let f = Frame { sh: &self.sh, status: &self.status, secs: self.secs, bpm: self.clock.bpm(), pads: self.pad_held, sr: 48_000.0, br: &self.browse };
         self.ui.paint(&mut self.canvas, &f);
+    }
+
+    /// Hands the screen the browser's filtered list and the preset on the bar.
+    fn sync_ui(&mut self) {
+        if self.list_ver != self.browse.ver {
+            self.ui.blist = self.browse.list().to_vec();
+            self.list_ver = self.browse.ver;
+        }
+        self.ui.bcur = self.browse.anchor();
+    }
+
+    /// Loads preset `i` of the bank and lets it be heard.
+    pub(crate) fn load_preset(&mut self, i: usize) {
+        let ps = self.browse.load(i);
+        self.restore_params(&ps);
+        self.audition(i);
+    }
+
+    /// A preset loaded by hand is heard at once: a short chord, unless the player is holding notes of their own.
+    fn audition(&mut self, i: usize) {
+        for (n, _) in self.preview.drain(..) {
+            self.sh.note_off(n);
+        }
+        if self.pad_held.iter().any(|h| *h) || self.keys_prev.iter().any(|v| *v > 0) {
+            return;
+        }
+        let low = matches!(self.browse.preset_category(i), "Bass" | "Pulse" | "Arp");
+        let notes: &[u8] = if low { &[36] } else { &[48, 55] };
+        for n in notes {
+            self.sh.note_on(*n, 100);
+            self.preview.push((*n, 1.6));
+        }
+    }
+
+    fn preview_tick(&mut self) {
+        let sh = Arc::clone(&self.sh);
+        self.preview.retain_mut(|(n, left)| {
+            *left -= 1.0 / 60.0;
+            if *left <= 0.0 {
+                sh.note_off(*n);
+                false
+            } else {
+                true
+            }
+        });
+    }
+
+    /// Does what the screen asked for.
+    pub(crate) fn exec(&mut self, cmd: Cmd) {
+        match cmd {
+            Cmd::Step(d) => {
+                if let Some(i) = self.browse.step(d) {
+                    self.load_preset(i);
+                }
+            }
+            Cmd::Load(i) => self.load_preset(i),
+            Cmd::Fav(i) => self.browse.toggle_fav(i),
+            Cmd::FavCur => {
+                if let Some(i) = self.browse.anchor() {
+                    self.browse.toggle_fav(i);
+                    let on = self.browse.is_fav(i);
+                    self.say(if on { "STARRED" } else { "STAR REMOVED" });
+                }
+            }
+            Cmd::CatStep(d) => self.browse.step_cat(d),
+            Cmd::CatSet(k) => self.browse.set_cat(k),
+            Cmd::Init => {
+                for (n, _) in self.preview.drain(..) {
+                    self.sh.note_off(n);
+                }
+                let ps = self.browse.init_params();
+                self.restore_params(&ps);
+                self.say("INIT");
+            }
+            Cmd::Random => {
+                self.browse.seed(self.secs.to_bits() as u64 ^ 0x51);
+                if let Some(i) = self.browse.random() {
+                    self.load_preset(i);
+                }
+            }
+            Cmd::Sheet => self.ui.preset_req = true,
+        }
+        self.sync_ui();
+        if self.ui.page == Page::Browse {
+            if matches!(cmd, Cmd::CatSet(_) | Cmd::CatStep(_)) {
+                self.ui.scroll = 0.0;
+            }
+            if matches!(cmd, Cmd::Step(_) | Cmd::Random | Cmd::CatSet(_) | Cmd::CatStep(_) | Cmd::Init) {
+                self.ui.show_current();
+            }
+        }
     }
 
     fn expression(&self, input: &Input) {
@@ -173,6 +281,15 @@ impl DreadApp {
     }
 
     fn touch(&mut self, x: f32, y: f32) {
+        self.sync_ui();
+        self.touch_inner(x, y);
+        let cmds = std::mem::take(&mut self.ui.cmds);
+        for c in cmds {
+            self.exec(c);
+        }
+    }
+
+    fn touch_inner(&mut self, x: f32, y: f32) {
         if x < 0.0 || y < 0.0 {
             if self.touching {
                 self.ui.up(&self.sh);
@@ -229,7 +346,7 @@ impl App for DreadApp {
         true
     }
     fn hint(&self) -> String {
-        "K1 PAGE  K2 VALUE  K2 CLICK RESET  R1 NEXT  STICK CLICK VIZ".to_string()
+        "K1 PAGE  L1+K1 PRESET  K1 CLICK PRESETS  K2 VALUE  K2 CLICK RESET  R1 NEXT CARD  STICK VIZ".to_string()
     }
     fn play_surface(&self) -> bool {
         true
@@ -252,32 +369,57 @@ impl App for DreadApp {
         self.expression(input);
         self.pads(input);
         self.keys(input);
-        let on_viz = self.ui.page == Page::Viz;
+        let page = self.ui.page;
+        let on_viz = page == Page::Viz;
+        let on_browse = page == Page::Browse;
+        let overlay = on_viz || on_browse;
+        self.preview_tick();
         if input.shoulder_press[1] {
-            if on_viz {
-                let b = self.ui.back;
-                self.ui.goto(b);
+            if overlay {
+                self.ui.close_overlay();
             } else {
-                self.ui.next_page(1);
+                self.ui.next_card(1);
             }
         }
         if input.stick_click {
-            if on_viz {
-                let b = self.ui.back;
-                self.ui.goto(b);
+            if overlay {
+                self.ui.close_overlay();
             } else {
                 self.ui.goto(Page::Viz);
             }
         }
-        if input.knob1 != 0 {
-            if on_viz {
-                let n = viz::MODES.len() as i32;
-                self.ui.viz_mode = (self.ui.viz_mode as i32 + input.knob1.signum()).rem_euclid(n) as usize;
+        // one press of K1 opens the preset browser from any page, and closes it again
+        if input.knob1_press {
+            if on_browse {
+                self.ui.close_overlay();
             } else {
-                self.ui.next_page(input.knob1.signum());
+                self.sync_ui();
+                self.ui.open_browser();
             }
         }
-        if !on_viz {
+        if input.knob1 != 0 {
+            let d = input.knob1.signum();
+            if on_browse || (!on_viz && input.shoulders[0]) {
+                // the preset route: in the browser K1 steps through the list; anywhere else L1 + K1 does
+                self.exec(Cmd::Step(d));
+            } else if on_viz {
+                let n = viz::MODES.len() as i32;
+                self.ui.viz_mode = (self.ui.viz_mode as i32 + d).rem_euclid(n) as usize;
+            } else {
+                self.ui.next_page(d);
+            }
+        }
+        if on_browse {
+            if input.knob2 != 0 {
+                self.exec(Cmd::CatStep(input.knob2.signum()));
+            }
+            if input.navigation_steps != 0 {
+                self.exec(Cmd::Step(input.navigation_steps.signum()));
+            }
+            if input.knob2_press {
+                self.exec(Cmd::FavCur);
+            }
+        } else if !on_viz {
             if input.navigation_steps != 0 {
                 self.ui.move_focus(input.navigation_steps.signum());
             }
@@ -397,4 +539,16 @@ impl AudioProcessor for Processor {
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     Box::new(DreadApp::new(ctx.get(), ctx.get(), ctx.get(), ctx.try_get(), Clock::shared()))
+}
+
+/// Where favourites and the last preset are kept: the shell's own preset store for this app (not touched by tests).
+fn browse_store() -> Option<crate::presets::store::Store> {
+    #[cfg(test)]
+    {
+        None
+    }
+    #[cfg(not(test))]
+    {
+        Some(crate::presets::store::Store::new(crate::presets::state_dir(NAME)))
+    }
 }
