@@ -566,6 +566,7 @@ fn browse_store() -> Option<crate::presets::store::Store> {
     }
     #[cfg(not(test))]
     {
-        Some(crate::presets::store::Store::new(crate::presets::state_dir(NAME)))
+        // per copy: the original keeps its folder, copy 2 gets its own, so copies keep their own stars and settings
+        Some(crate::presets::store::Store::new(crate::presets::state_dir(&crate::util::instance::save_key(NAME))))
     }
 }
