@@ -330,6 +330,7 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("arc_knobs", "reads the stick, hands and shoulders itself (knob gestures)"),
     ("arp", "reads the stick, hands and shoulders itself (arpeggiator gestures)"),
     ("bebot", "reads the stick, hands and shoulders itself (touch voice)"),
+    ("dread", "reads the stick, hands and shoulders itself (expression sources of its own mod matrix)"),
     ("emcee", "reads the stick, hands and shoulders itself (MC gestures)"),
     ("grid", "reads the stick, hands and shoulders itself (grid performance)"),
     ("keyboard", "reads the stick, hands and shoulders itself (pitch and mod)"),

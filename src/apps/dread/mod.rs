@@ -1,0 +1,395 @@
+//! DREAD: an experimental synthesizer for enormous sounds. Stacked oscillator banks with up to sixteen-voice unison,
+//! wavetable / FM / sub / noise / choir / metal layers, ladder and formant filtering, long envelopes, a twelve-slot
+//! modulation matrix with five macros, and a big hall, a shimmering abyss, spectral freeze and a limiter, all drawn on
+//! one monochrome screen whose only colour is the live neon visualiser.
+//!
+//! `dsp` and `fx` are the building blocks, `voice` one voice, `engine` the synth and its effects on the audio thread,
+//! `params` the control list every other piece reads, `ui` and `viz` the picture. This file is the app glue: input,
+//! the mixer, the buses and the patch.
+
+pub mod dsp;
+pub mod engine;
+pub mod fx;
+pub mod params;
+pub mod ui;
+pub mod viz;
+pub mod voice;
+
+#[cfg(test)]
+mod dsp_tests;
+#[cfg(test)]
+mod preset_tests;
+#[cfg(test)]
+mod tests;
+
+use crate::app::{App, AppContext, Input, Param, RowShape, ScreenExtra, SlintExtra};
+use crate::apps::pedalboard::canvas::Canvas;
+use crate::audio::AudioProcessor;
+use crate::audio_bus::AudioBus;
+use crate::clock::Clock;
+use crate::display::FrameBuffer;
+use crate::mixer_bus::MixerBus;
+use crate::modbus::{jack, ModBus, ModuleJacks, NoteEdge, TrigNote};
+use crate::note_bus::{NoteBus, NoteInboxRef, NoteView};
+use crate::util::AtomicF32;
+use engine::*;
+use params::*;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Arc, Mutex};
+use ui::{Frame, Page, Ui};
+
+/// The modulation inputs, in the order of `Shared::ext`: a cable adds to the cutoff or to a macro.
+pub const CV_IN: [&str; N_EXT] = ["Dread: Cutoff", "Dread: Mass", "Dread: Dark", "Dread: Motion", "Dread: Heat", "Dread: Depth"];
+
+pub struct DreadApp {
+    pub(crate) sh: Arc<Shared>,
+    modbus: Arc<ModBus>,
+    out: Arc<Mutex<Vec<f32>>>,
+    mix: (Arc<AtomicF32>, Arc<AtomicF32>),
+    cv: [Arc<AtomicF32>; N_EXT],
+    src: [usize; N_MODS],
+    jacks: ModuleJacks,
+    inbox: Option<Arc<NoteInboxRef>>,
+    view: NoteView,
+    view_prev: [u8; 128],
+    strikes_prev: [u8; 128],
+    pub(crate) ui: Ui,
+    canvas: Canvas,
+    clock: Arc<Clock>,
+    pad_held: [bool; 16],
+    pad_note: [u8; 16],
+    keys_prev: [u8; 128],
+    touching: bool,
+    status: String,
+    status_age: f32,
+    secs: f32,
+    taken: bool,
+}
+
+impl DreadApp {
+    pub fn new(modbus: Arc<ModBus>, bus: Arc<AudioBus>, mixer: Arc<MixerBus>, notes: Option<Arc<NoteBus>>, clock: Arc<Clock>) -> Self {
+        let out = bus.register(NAME);
+        let mix = mixer.register(NAME, &modbus);
+        let cv: [Arc<AtomicF32>; N_EXT] = std::array::from_fn(|i| modbus.register(CV_IN[i]));
+        let src: [usize; N_MODS] = std::array::from_fn(|i| modbus.declare_source(ID, MOD_NAMES[i]).expect("mod bus has room for Dread"));
+        let jacks = ModuleJacks::register(&modbus, NAME, jack::VOCT | jack::TRIG);
+        let inbox = notes.and_then(|b| b.register_instrument(ID, NAME));
+        DreadApp {
+            sh: Arc::new(Shared::new()),
+            modbus,
+            out,
+            mix,
+            cv,
+            src,
+            jacks,
+            inbox,
+            view: NoteView::default(),
+            view_prev: [0; 128],
+            strikes_prev: [0; 128],
+            ui: Ui::new(),
+            canvas: Canvas::new(ui::W as usize, ui::H as usize),
+            clock,
+            pad_held: [false; 16],
+            pad_note: [0; 16],
+            keys_prev: [0; 128],
+            touching: false,
+            status: String::new(),
+            status_age: 0.0,
+            secs: 0.0,
+            taken: false,
+        }
+    }
+
+    pub fn shared(&self) -> Arc<Shared> {
+        Arc::clone(&self.sh)
+    }
+
+    fn say(&mut self, s: impl Into<String>) {
+        self.status = s.into();
+        self.status_age = 0.0;
+    }
+
+    fn paint(&mut self) {
+        let f = Frame { sh: &self.sh, status: &self.status, secs: self.secs, bpm: self.clock.bpm(), pads: self.pad_held, sr: 48_000.0 };
+        self.ui.paint(&mut self.canvas, &f);
+    }
+
+    fn expression(&self, input: &Input) {
+        let sh = &self.sh;
+        sh.expr[X_STICKX].set(input.stick[0].clamp(-1.0, 1.0));
+        sh.expr[X_STICKY].set(input.stick[1].clamp(-1.0, 1.0));
+        sh.expr[X_HANDL].set(input.hands[0].clamp(0.0, 1.0));
+        sh.expr[X_HANDR].set(input.hands[1].clamp(0.0, 1.0));
+        sh.expr[X_WHEEL].set(input.mod_wheel.clamp(0.0, 1.0));
+        sh.expr[X_AT].set(input.aftertouch.clamp(0.0, 1.0));
+        sh.expr[X_PRESS].set(input.pad_pressure.iter().fold(0.0f32, |a, b| a.max(*b)).clamp(0.0, 1.0));
+        sh.expr[X_BEND].set(input.pitch_bend.clamp(-1.0, 1.0));
+        sh.tempo.set(self.clock.bpm().clamp(30.0, 300.0));
+    }
+
+    fn pads(&mut self, input: &Input) {
+        for k in 0..16 {
+            let held = input.grid[k];
+            if held && !self.pad_held[k] {
+                let n = ui::pad_note(&self.sh, k);
+                self.pad_note[k] = n;
+                let p = input.pad_pressure[k];
+                let vel = if p > 0.0 { (50.0 + p * 77.0) as u8 } else { 100 };
+                self.sh.note_on(n, vel.clamp(1, 127));
+            } else if !held && self.pad_held[k] {
+                self.sh.note_off(self.pad_note[k]);
+            }
+            self.pad_held[k] = held;
+        }
+    }
+
+    fn keys(&mut self, input: &Input) {
+        for n in 0..128 {
+            let v = input.midi_keys.0[n];
+            let was = self.keys_prev[n];
+            if v > 0 && was == 0 {
+                self.sh.note_on(n as u8, v);
+            } else if v == 0 && was > 0 {
+                self.sh.note_off(n as u8);
+            }
+            self.keys_prev[n] = v;
+        }
+        // notes another app plays on the bus
+        if let Some(inbox) = self.inbox.clone() {
+            inbox.poll(&mut self.view);
+            for n in 0..128 {
+                let (v, was) = (self.view.keys[n], self.view_prev[n]);
+                let strike = self.view.strikes[n] != self.strikes_prev[n];
+                if was > 0 && (v == 0 || strike) {
+                    self.sh.note_off(n as u8);
+                }
+                if v > 0 && (was == 0 || strike) {
+                    self.sh.note_on(n as u8, v);
+                }
+                self.view_prev[n] = v;
+                self.strikes_prev[n] = self.view.strikes[n];
+            }
+        }
+    }
+
+    fn touch(&mut self, x: f32, y: f32) {
+        if x < 0.0 || y < 0.0 {
+            if self.touching {
+                self.ui.up(&self.sh);
+            }
+            self.touching = false;
+        } else if !self.touching {
+            self.touching = true;
+            self.ui.down(&self.sh, x, y);
+        } else {
+            self.ui.moved(&self.sh, x, y);
+        }
+    }
+}
+
+impl App for DreadApp {
+    fn instance_params(&self) -> Vec<Param> {
+        (0..N_PARAMS).map(|i| Param { label: defs()[i].label.to_string(), value: show(i, self.sh.n(i)), norm: Some(self.sh.n(i)) }).collect()
+    }
+    fn restore_params(&mut self, saved: &[Param]) {
+        for p in saved {
+            let Some(n) = p.norm.filter(|n| n.is_finite()) else { continue };
+            if let Some(i) = index_of(&p.label) {
+                self.sh.set(i, n.clamp(0.0, 1.0));
+            }
+        }
+    }
+    fn take_preset_request(&mut self) -> bool {
+        std::mem::take(&mut self.ui.preset_req)
+    }
+    fn slint_rows(&self) -> Vec<(String, String, bool)> {
+        (0..N_PARAMS).map(|i| (defs()[i].label.to_string(), show(i, self.sh.n(i)), false)).collect()
+    }
+    fn slint_row_shapes(&self) -> Vec<RowShape> {
+        (0..N_PARAMS)
+            .map(|i| match defs()[i].kind {
+                Kind::Pick(l) => RowShape::choice(self.sh.pick(i), l.len()),
+                _ => RowShape::Slider(self.sh.n(i)),
+            })
+            .collect()
+    }
+    fn slint_selected(&self) -> usize {
+        self.ui.focused_param().unwrap_or(0)
+    }
+    fn reset_row(&mut self, row: usize) -> bool {
+        if row >= N_PARAMS {
+            return false;
+        }
+        self.sh.set(row, defs()[row].def);
+        true
+    }
+    fn hint(&self) -> String {
+        "K1 PAGE  K2 VALUE  K2 CLICK RESET  R1 NEXT  STICK CLICK VIZ".to_string()
+    }
+    fn play_surface(&self) -> bool {
+        true
+    }
+    fn wants_fullscreen(&self) -> bool {
+        true
+    }
+    fn needs_background_audio(&self) -> bool {
+        self.sh.peak.get() > 0.0005 || self.sh.voices.load(Relaxed) > 0 || self.pad_held.iter().any(|h| *h)
+    }
+    fn silence(&mut self) {
+        self.sh.panic.store(1, Relaxed);
+    }
+    fn tick(&mut self, input: &Input) {
+        self.secs += 1.0 / 60.0;
+        self.status_age += 1.0 / 60.0;
+        if self.status_age > 4.0 {
+            self.status.clear();
+        }
+        self.expression(input);
+        self.pads(input);
+        self.keys(input);
+        let on_viz = self.ui.page == Page::Viz;
+        if input.shoulder_press[1] {
+            if on_viz {
+                let b = self.ui.back;
+                self.ui.goto(b);
+            } else {
+                self.ui.next_page(1);
+            }
+        }
+        if input.stick_click {
+            if on_viz {
+                let b = self.ui.back;
+                self.ui.goto(b);
+            } else {
+                self.ui.goto(Page::Viz);
+            }
+        }
+        if input.knob1 != 0 {
+            if on_viz {
+                let n = viz::MODES.len() as i32;
+                self.ui.viz_mode = (self.ui.viz_mode as i32 + input.knob1.signum()).rem_euclid(n) as usize;
+            } else {
+                self.ui.next_page(input.knob1.signum());
+            }
+        }
+        if !on_viz {
+            if input.navigation_steps != 0 {
+                self.ui.move_focus(input.navigation_steps.signum());
+            }
+            if input.knob2 != 0 {
+                self.ui.turn(&self.sh, input.knob2, input.shoulders[0]);
+            }
+            if input.knob2_press {
+                self.ui.reset_focus(&self.sh);
+                if let Some(p) = self.ui.focused_param() {
+                    self.say(format!("{} RESET", defs()[p].label));
+                }
+            }
+        }
+    }
+    fn draw(&mut self, fb: &mut FrameBuffer) {
+        use crate::display::{HEIGHT, WIDTH};
+        use embedded_graphics::pixelcolor::Rgb565;
+        use embedded_graphics::prelude::*;
+        self.paint();
+        let c = &self.canvas;
+        let px = (0..HEIGHT as i32).flat_map(|y| (0..WIDTH as i32).map(move |x| (x, y))).map(|(x, y)| {
+            let (sx, sy) = (x * c.w / WIDTH as i32, y * c.h / HEIGHT as i32);
+            let i = ((sy * c.w + sx) * 4) as usize;
+            Pixel(Point::new(x, y), Rgb565::new(c.px[i] >> 3, c.px[i + 1] >> 2, c.px[i + 2] >> 3))
+        });
+        let _ = fb.draw_iter(px);
+    }
+    fn slint_extra(&mut self) -> SlintExtra {
+        self.paint();
+        SlintExtra::Screen(ScreenExtra { frame_rgba: self.canvas.px.clone(), width: self.canvas.w as u32, height: self.canvas.h as u32 })
+    }
+    fn slint_pointer_pick(&mut self, x: f32, y: f32) {
+        self.touch(x, y);
+    }
+    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
+        if self.taken {
+            return None;
+        }
+        self.taken = true;
+        Some(Box::new(Processor {
+            sh: Arc::clone(&self.sh),
+            engine: Box::new(Engine::new(48_000.0)),
+            modbus: Arc::clone(&self.modbus),
+            src: self.src,
+            jacks: self.jacks.clone(),
+            trig: TrigNote::new(),
+            cv: self.cv.clone(),
+            out: Arc::clone(&self.out),
+            mix: (Arc::clone(&self.mix.0), Arc::clone(&self.mix.1)),
+            master_prev: 0.0,
+            raw_prev: 0.0,
+        }))
+    }
+}
+
+/// The audio thread's half: the engine, the cables in and out, the Mixer fader and the audio bus.
+pub struct Processor {
+    sh: Arc<Shared>,
+    engine: Box<Engine>,
+    modbus: Arc<ModBus>,
+    src: [usize; N_MODS],
+    jacks: ModuleJacks,
+    trig: TrigNote,
+    cv: [Arc<AtomicF32>; N_EXT],
+    out: Arc<Mutex<Vec<f32>>>,
+    mix: (Arc<AtomicF32>, Arc<AtomicF32>),
+    master_prev: f32,
+    raw_prev: f32,
+}
+
+impl AudioProcessor for Processor {
+    fn process(&mut self, buffer: &mut [f32], channels: usize, rate: f32) {
+        buffer.fill(0.0);
+        if channels == 0 || !rate.is_finite() || rate < 1000.0 {
+            return;
+        }
+        for i in 0..N_EXT {
+            let v = self.cv[i].get();
+            self.sh.ext[i].set(if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 });
+        }
+        // V/Oct bends every voice; a rising edge on Trig plays the last key struck for as long as the gate is high
+        self.sh.voct.set(self.jacks.semitones());
+        let fired = self.jacks.poll_trig();
+        self.trig.played(self.sh.last_note.load(Relaxed) as u8);
+        for ev in self.trig.step(&self.jacks, fired, 0.0).into_iter().flatten() {
+            match ev {
+                NoteEdge::On(n) => self.engine.play(&self.sh, n, 100, true),
+                NoteEdge::Off(n) => self.engine.play(&self.sh, n, 0, false),
+            }
+        }
+        self.engine.process(&self.sh, buffer, channels, rate);
+        for k in 0..N_MODS {
+            self.modbus.set_source(self.src[k], self.sh.mods[k].get());
+        }
+        // The audio bus carries the voice at its own level with the Mixer fader at unity; only the speaker feed has the fader.
+        let frames = buffer.len() / channels;
+        let master = (self.mix.0.get() + self.mix.1.get()).clamp(0.0, 2.0);
+        let (from, step) = (self.master_prev, (master - self.master_prev) / frames.max(1) as f32);
+        self.master_prev = master;
+        let mut bus = self.out.try_lock().ok();
+        if let Some(b) = bus.as_mut() {
+            b.clear();
+        }
+        for (n, frame) in buffer.chunks_mut(channels).enumerate() {
+            if let Some(b) = bus.as_mut() {
+                let raw = if channels == 1 { frame[0] } else { (frame[0] + frame[1]) * 0.5 };
+                b.push(if raw.is_finite() { raw } else { 0.0 });
+            }
+            let g = from + step * n as f32;
+            for s in frame.iter_mut() {
+                *s *= g;
+            }
+        }
+        let _ = self.raw_prev;
+    }
+}
+
+pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
+    Box::new(DreadApp::new(ctx.get(), ctx.get(), ctx.get(), ctx.try_get(), Clock::shared()))
+}

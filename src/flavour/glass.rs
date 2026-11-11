@@ -37,13 +37,20 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["color_motion", "crowd", "face", "gesture", "scope", "tuner", "vector_filter", "atlas", "tessera"];
+pub const APPS: &[&str] = &["color_motion", "crowd", "face", "gesture", "scope", "tuner", "vector_filter", "atlas", "tessera", "dread"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
     bg: 0x0A0A18, ink: 0xECEBFA, dim: 0x9894C0, panel: 0x131229, panel_hi: 0x1E1C3B, panel_ink: 0xECEBFA, panel_dim: 0x9C98C6,
     edge: 0x38356A, accent: 0xB69CFF, accent2: 0x5CE1C6, signal: 0x5CE1C6, well: 0x05050F, trace: 0x7EF0D2, material: 0x1E1C3B, chrome: 0x06060E,
     dial: 6, scope: 2, ..BASE
+};
+
+/// Dread: black glass and white hairlines, nothing else; the neon visualiser inside the app is the only colour.
+pub static DREAD: FlavourDef = FlavourDef {
+    bg: 0x000000, ink: 0xF0F0F0, dim: 0x9A9A9A, panel: 0x0A0A0A, panel_hi: 0x161616, panel_ink: 0xF0F0F0, panel_dim: 0x9A9A9A,
+    edge: 0x4A4A4A, accent: 0xFFFFFF, accent2: 0xBBBBBB, signal: 0xFFFFFF, well: 0x000000, trace: 0xE8E8E8, material: 0x161616, chrome: 0x000000,
+    dial: 5, scope: 1, radius: 2, ..BASE
 };
 
 /// Scope: a lab oscilloscope. Near-black green glass, phosphor trace, amber trigger accent, stepped timebase knobs.
@@ -108,6 +115,7 @@ pub static TABLE: FamilyTable = FamilyTable {
     base: &BASE,
     entries: &[
         Entry { id: "tessera", name: "Tessera", def: &TESSERA },
+        Entry { id: "dread", name: "Dread", def: &DREAD },
         Entry { id: "scope", name: "Scope", def: &SCOPE },
         Entry { id: "vector_filter", name: "Vector Filter", def: &VECTOR_FILTER },
         Entry { id: "atlas", name: "Atlas", def: &ATLAS },
