@@ -38,6 +38,10 @@ Measured by `cpu_cost_is_measured_and_inside_the_budget` on the development host
 oscillators, every layer and effect) about 16 % of real time, a typical patch (4 voices, 7 unison, hall and ensemble) about
 4.5 %, idle about 1.5 %. An 800 MHz-class core is slower than the host; a rough scale-up is in `AGENTS.md`.
 
+## Presets
+185 original presets in ten categories: Drone, Bass, Pad, Lead, Impact, Texture, Choir, Arp and, new, Pulse (relentless sequenced basses and
+arps in ARP mode) and Noir (80s dark-synth and film-score pads, leads, a distant horn, risers and falls). Settings only; none was heard by ear.
+
 ## Files
 `src/apps/dread/`: `dsp.rs` (tables, filters, envelopes, LFOs), `fx.rs` (effects), `params.rs` (every control), `voice.rs`,
 `engine.rs`, `viz.rs`, `ui.rs`, `mod.rs` (app glue), tests in `dsp_tests.rs`, `tests.rs`, `preset_tests.rs`. Presets:

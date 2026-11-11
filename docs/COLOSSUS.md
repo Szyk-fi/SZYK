@@ -109,8 +109,11 @@ the pad pressure for its own bend, brilliance and vibrato (`assign_menu::EXCLUDE
 
 ## 7. Presets
 
-`assets/presets/colossus.json` holds 84 original factory presets in nine categories: Brass (12), Strings (10), Pads
-(10), Keys (10), Leads (9), Bass (9), Organ (8), Effects (8), Soundscapes (8). They are made by
+`assets/presets/colossus.json` holds 134 original factory presets in twelve categories: Brass (16), Strings (13), Pads
+(13), Keys (12), Leads (11), Bass (11), Organ (9), Effects (9), Soundscapes (8), Noir (14), Neon (9), Menace (9). Noir, Neon and Menace
+carry the 80s sci-fi noir and horror-score sounds (slow detuned brass with ribbon dives, rain-soaked pads, a lonely wide lead, sub drones,
+ostinato basses and stabs for hammering, minor-second clusters, brass-over-strings layers and a split keyboard); Colossus has no
+arpeggiator, so the pulsing basses are short, gated sounds meant to be played as a riff. They are made by
 `tools/gen_colossus.py` from plain-unit descriptions (Hz, seconds, percent) and their master level is trimmed by
 `cargo test --release --bin portamax-sim calibrate_colossus -- --ignored` so each chord peaks near 0.5. Names and
 descriptions are generic; none borrow an artist's, a film's or a product's name. The eight voice keys are in
