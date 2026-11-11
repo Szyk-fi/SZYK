@@ -98,10 +98,10 @@ def init_values():
     return out
 
 
-CATS = ["Drone", "Bass", "Pad", "Lead", "Impact", "Texture", "Choir", "Arp"]
+CATS = ["Drone", "Bass", "Pad", "Lead", "Impact", "Texture", "Choir", "Arp", "Pulse", "Noir"]
 BASE = {}      # category -> dict of overrides every preset of the category starts from
 PRESETS = []   # (cat, name, character, why, values, matrix)
-NOTE = {"Drone": 36, "Bass": 36, "Pad": 48, "Lead": 60, "Impact": 36, "Texture": 48, "Choir": 55, "Arp": 48}
+NOTE = {"Drone": 36, "Bass": 36, "Pad": 48, "Lead": 60, "Impact": 36, "Texture": 48, "Choir": 55, "Arp": 48, "Pulse": 48, "Noir": 60}
 
 
 SHORT = {"mode": "playmode", "filtenv": "filterenv", "filtdrive": "filterdrive", "filtmode": "filtermode", "metaloct": "metaloctave",

@@ -19,7 +19,7 @@ fn notes_for(cat: &str) -> Vec<u8> {
     match cat {
         "Drone" | "Bass" | "Impact" => vec![36],
         "Pad" | "Texture" => vec![48],
-        "Arp" => vec![48, 55, 60],
+        "Arp" | "Pulse" => vec![48, 55, 60],
         "Choir" => vec![55],
         _ => vec![60],
     }
@@ -77,7 +77,7 @@ fn rule(cat: &str, f: &Features, _tail: &Features) -> Option<String> {
 #[test]
 fn every_dread_preset_sounds_releases_and_differs() {
     let bank = Bank::for_app("dread").expect("bank");
-    assert!(bank.presets.len() >= 120, "{} presets", bank.presets.len());
+    assert!(bank.presets.len() >= 180, "{} presets", bank.presets.len());
     let labels: Vec<String> = fresh().instance_params().into_iter().map(|p| p.label).collect();
     for p in &bank.presets {
         for (l, _) in &p.values {
@@ -117,6 +117,9 @@ fn every_dread_preset_sounds_releases_and_differs() {
     if let Ok(p) = std::env::var("PRESET_DUMP") {
         std::fs::write(p, &dump).unwrap();
     }
+    if let Ok(p) = std::env::var("PRESET_REPORT") {
+        std::fs::write(p, features::report(&samples, SR)).unwrap();
+    }
     let lim = Limits { peak_lo: 0.1, peak_hi: 0.9, ..Limits::SYNTH };
     let v = features::violations(&samples, &params, SR, &lim, &rule);
     assert!(v.is_empty(), "{} violations:\n{}", v.len(), v.join("\n"));
@@ -128,6 +131,10 @@ fn the_bank_covers_every_category_and_names_are_original_and_short() {
     for c in ["Drone", "Bass", "Pad", "Lead", "Impact", "Texture", "Choir", "Arp"] {
         let n = bank.presets.iter().filter(|p| p.category == c).count();
         assert!(n >= 15, "{c}: {n} presets");
+    }
+    for c in ["Pulse", "Noir"] {
+        let n = bank.presets.iter().filter(|p| p.category == c).count();
+        assert!(n >= 12, "{c}: {n} presets");
     }
     for p in &bank.presets {
         assert!(p.name.len() <= 24 && !p.purpose.is_empty(), "{}", p.name);
