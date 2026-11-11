@@ -1,7 +1,8 @@
 //! The Circuits screen: an 800x480 self-drawn canvas for the 5 inch touch display. Layout is data (`build`), so the
-//! tests can assert every zone. Four pages: PATCH (the blocks and the cables between them, collections), BLOCK (one
+//! tests can assert every zone. Five pages: PATCH (the blocks and the cables between them, collections), BLOCK (one
 //! block: its knobs and its parts sorted by how much error each is responsible for), PLAY (the eight role controls,
-//! pads and the level) and ENV (AGE, TEMP, WARM-UP, SERIAL, CHAOS, QUALITY, COLD START, SERVICE).
+//! pads and the level), ENV (AGE, TEMP, WARM-UP, SERIAL, CHAOS, QUALITY, COLD START, SERVICE) and WEAR (the parts of
+//! one block, or of the supply, each with its own wear: WEAR - / +, NEW, REPLACE, REDRAW, or back to AGE).
 //! Rules: every touch zone at least 48 px and 8 px apart, no glyph under 12 px, text contrast at least 7:1, colour is
 //! never the only carrier (bars also carry numbers).
 //!
@@ -83,8 +84,9 @@ pub enum Page {
     Block,
     Play,
     Env,
+    Wear,
 }
-pub const PAGES: [Page; 4] = [Page::Patch, Page::Block, Page::Play, Page::Env];
+pub const PAGES: [Page; 5] = [Page::Patch, Page::Block, Page::Play, Page::Env, Page::Wear];
 impl Page {
     pub fn name(self) -> &'static str {
         match self {
@@ -92,6 +94,7 @@ impl Page {
             Page::Block => "BLOCK",
             Page::Play => "PLAY",
             Page::Env => "ENV",
+            Page::Wear => "WEAR",
         }
     }
 }
@@ -122,6 +125,14 @@ pub enum Hit {
     Knob(usize),
     PrevBlock,
     NextBlock,
+    /// a part row on the WEAR page
+    Part(usize),
+    WearDown,
+    WearUp,
+    PartNew,
+    PartReplace,
+    PartRedraw,
+    PartAge,
 }
 
 pub const PAD_NOTES: [u8; 16] = [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74];
@@ -182,6 +193,19 @@ pub fn build(page: Page) -> Vec<(Hit, Rect)> {
             }
             z.push((Hit::Strip, Rect::new(8, STRIP_PLAY, 784, 56)));
         }
+        Page::Wear => {
+            for i in 0..PART_SLOTS {
+                z.push((Hit::Part(i), Rect::new(8 + (i as i32 % 2) * 396, 104 + (i as i32 / 2) * 56, 388, 48)));
+            }
+            z.push((Hit::WearDown, Rect::new(8, 328, 96, 56)));
+            z.push((Hit::WearUp, Rect::new(112, 328, 96, 56)));
+            z.push((Hit::PartNew, Rect::new(216, 328, 112, 56)));
+            z.push((Hit::PartReplace, Rect::new(336, 328, 152, 56)));
+            z.push((Hit::PartRedraw, Rect::new(496, 328, 136, 56)));
+            z.push((Hit::PartAge, Rect::new(640, 328, 152, 56)));
+            z.push((Hit::PrevBlock, Rect::new(8, 392, 160, 48)));
+            z.push((Hit::NextBlock, Rect::new(176, 392, 160, 48)));
+        }
         Page::Env => {
             for (k, p) in ENV_CELLS.iter().enumerate() {
                 z.push((Hit::Cell(*p), Rect::new(8 + (k as i32 % 3) * 256, 72 + (k as i32 / 3) * 104, 248, 96)));
@@ -213,6 +237,9 @@ pub struct Ui {
     /// the input jack waiting for a source block
     pub armed: Option<usize>,
     pub kind_pick: usize,
+    /// the WEAR page: which block (the supply is one past the last) and which of its parts
+    pub wear_block: usize,
+    pub part_sel: usize,
     pub status: String,
     unit: Option<(u32, usize, Kind, Box<dyn BlockImpl>)>,
 }
@@ -242,6 +269,8 @@ impl Ui {
             knob_sel: 0,
             armed: None,
             kind_pick: 1,
+            wear_block: 0,
+            part_sel: 0,
             status: String::new(),
             unit: None,
         }
@@ -257,6 +286,7 @@ impl Ui {
                 Hit::Block(b) => *b < n,
                 Hit::InJack(j) => *j < nin,
                 Hit::Knob(k) => *k < nk,
+                Hit::Part(i) => *i < self.wear_parts(),
                 _ => true,
             })
             .collect()
@@ -266,6 +296,20 @@ impl Ui {
         self.zones().into_iter().find(|(_, r)| r.contains(x, y)).map(|(h, _)| h)
     }
 
+    /// How many parts the WEAR page lists: those of the block in view, or the supply's one reservoir.
+    pub fn wear_parts(&self) -> usize {
+        if self.wear_block >= self.patch.nodes.len() {
+            1
+        } else {
+            spec(self.patch.nodes[self.wear_block].kind).parts.len().min(PART_SLOTS)
+        }
+    }
+
+    /// The slot of the part under focus on the WEAR page, as (block index for the screen's overrides, part).
+    fn wear_slot(&self) -> (usize, usize) {
+        (if self.wear_block >= self.patch.nodes.len() { MAX_BLOCKS } else { self.wear_block }, self.part_sel.min(self.wear_parts().saturating_sub(1)))
+    }
+
     fn sel_knobs(&self) -> usize {
         spec(self.patch.nodes[self.sel.min(self.patch.nodes.len() - 1)].kind).knobs.len()
     }
@@ -273,6 +317,10 @@ impl Ui {
     pub fn goto(&mut self, p: Page) {
         self.page = p;
         self.armed = None;
+        if p == Page::Wear {
+            self.wear_block = self.sel;
+            self.part_sel = 0;
+        }
         self.focus = match p {
             Page::Env if !ENV_CELLS.contains(&self.focus) => P_AGE,
             Page::Play if !PLAY_CELLS.contains(&self.focus) => P_LEVEL,
@@ -299,6 +347,7 @@ impl Ui {
     pub fn move_focus(&mut self, d: i32) {
         match self.page {
             Page::Patch => self.select((self.sel as i32 + d).rem_euclid(self.patch.nodes.len() as i32) as usize),
+            Page::Wear => self.part_sel = (self.part_sel as i32 + d).rem_euclid(self.wear_parts().max(1) as i32) as usize,
             Page::Block => {
                 let n = self.sel_knobs() as i32;
                 if n > 0 {
@@ -330,6 +379,7 @@ impl Ui {
         let fine = fine || self.fine;
         match self.page {
             Page::Patch => Ui::nudge(sh, P_COLL, steps, fine),
+            Page::Wear => self.wear_by(sh, steps as f32 * if fine { 0.01 } else { 0.05 }),
             Page::Block => {
                 if self.sel_knobs() > 0 {
                     let n = sh.knob_n(self.sel, self.knob_sel) + steps as f32 * if fine { 0.005 } else { 0.025 };
@@ -343,6 +393,10 @@ impl Ui {
     pub fn reset_focus(&self, sh: &Shared) {
         match self.page {
             Page::Patch => sh.set(P_COLL, DEFS[P_COLL].def),
+            Page::Wear => {
+                let (b, i) = self.wear_slot();
+                sh.set_part_wear(b, i, None);
+            }
             Page::Block => {
                 if let Some((_, d)) = spec(self.patch.nodes[self.sel].kind).knobs.get(self.knob_sel) {
                     self.set_knob(sh, self.sel, self.knob_sel, *d);
@@ -350,6 +404,31 @@ impl Ui {
             }
             _ => sh.set(self.focus, DEFS[self.focus].def),
         }
+    }
+
+    /// The wear the part under focus has now (its own override, or what AGE gives it), 0..1.
+    fn wear_now(&self, sh: &Shared) -> f32 {
+        let (b, i) = self.wear_slot();
+        sh.part_wear(b, i).unwrap_or_else(|| {
+            let env = sh.env_now();
+            let serial = env.serial;
+            if b == MAX_BLOCKS {
+                make_supply(serial).reservoir.wear_eff(env.age)
+            } else {
+                let u = make(self.patch.nodes[b].kind, serial, (b as u32) << 8);
+                if i < u.part_count() {
+                    u.part(i).wear_eff(env.age)
+                } else {
+                    0.0
+                }
+            }
+        })
+    }
+
+    /// WEAR - / +: the part wears by its own amount from now on, whatever AGE says.
+    fn wear_by(&self, sh: &Shared, d: f32) {
+        let (b, i) = self.wear_slot();
+        sh.set_part_wear(b, i, Some((self.wear_now(sh) + d).clamp(0.0, 1.0)));
     }
 
     fn set_knob(&self, sh: &Shared, b: usize, k: usize, n: f32) {
@@ -491,8 +570,32 @@ impl Ui {
             Some(Hit::KindNext) => self.kind_pick = (self.kind_pick + 1) % KINDS.len(),
             Some(Hit::Add) => self.add_block(sh),
             Some(Hit::Del) => self.delete_block(sh),
+            Some(Hit::PrevBlock) | Some(Hit::NextBlock) if self.page == Page::Wear => {
+                let d = if self.hit(x, y) == Some(Hit::PrevBlock) { -1 } else { 1 };
+                self.wear_block = (self.wear_block as i32 + d).rem_euclid(self.patch.nodes.len() as i32 + 1) as usize;
+                self.part_sel = 0;
+            }
             Some(Hit::PrevBlock) => self.move_block(-1),
             Some(Hit::NextBlock) => self.move_block(1),
+            Some(Hit::Part(i)) => self.part_sel = i,
+            Some(Hit::WearDown) => self.wear_by(sh, -0.1),
+            Some(Hit::WearUp) => self.wear_by(sh, 0.1),
+            Some(Hit::PartNew) => {
+                let (b, i) = self.wear_slot();
+                sh.set_part_wear(b, i, Some(0.0));
+            }
+            Some(Hit::PartReplace) => {
+                let (b, i) = self.wear_slot();
+                sh.replace_part(b, i);
+            }
+            Some(Hit::PartRedraw) => {
+                let (b, i) = self.wear_slot();
+                sh.redraw_part(b, i);
+            }
+            Some(Hit::PartAge) => {
+                let (b, i) = self.wear_slot();
+                sh.set_part_wear(b, i, None);
+            }
             Some(Hit::Pad(k)) => {
                 self.pad_down = Some(k);
                 self.last_note = PAD_NOTES[k];
@@ -627,6 +730,7 @@ impl Ui {
             Page::Block => self.paint_block(c, sh, &zs),
             Page::Play => self.paint_play(c, sh, &zs),
             Page::Env => self.paint_env(c, sh, &zs),
+            Page::Wear => self.paint_wear(c, sh, &zs),
         }
         // the always-on readout line
         let age = sh.age_eff.get();
@@ -766,6 +870,51 @@ impl Ui {
             None => "NO OSCILLATOR IN THIS PATCH".to_string(),
         };
         Ui::text(c, &l, 12, 420, Size::Label, DIM, -1);
+    }
+
+    fn paint_wear(&mut self, c: &mut Canvas, sh: &Shared, zs: &[(Hit, Rect)]) {
+        let env = sh.env_now();
+        let supply = self.wear_block >= self.patch.nodes.len();
+        let (slot_b, _) = self.wear_slot();
+        // the parts as the audio side has them: the screen's own copy of the block, with the same overrides applied
+        let (names, mut parts): (Vec<&str>, Vec<super::model::Part>) = if supply {
+            (vec!["RESERVOIR"], vec![make_supply(env.serial).reservoir])
+        } else {
+            let k = self.patch.nodes[self.wear_block].kind;
+            let u = make(k, env.serial, (self.wear_block as u32) << 8);
+            (spec(k).parts.to_vec(), (0..u.part_count().min(PART_SLOTS)).map(|i| u.part(i)).collect())
+        };
+        for (i, p) in parts.iter_mut().enumerate() {
+            if let Some(w) = sh.part_wear(slot_b, i) {
+                p.wear = super::model::Wear::Local(w);
+            }
+        }
+        let title = if supply { "SUPPLY".to_string() } else { format!("#{} {}", self.wear_block + 1, spec(self.patch.nodes[self.wear_block].kind).name) };
+        Ui::text(c, &format!("{title}: TAP A PART, THEN CHANGE ITS WEAR"), 12, 76, Size::Label, INK, -1);
+        for (h, r) in zs {
+            match h {
+                Hit::Part(i) => {
+                    let on = *i == self.part_sel;
+                    Ui::panel(c, *r, if on { PANEL_HI } else { PANEL }, if on { GREEN } else { EDGE });
+                    let w = parts.get(*i).map_or(0.0, |p| p.wear_eff(env.age));
+                    let own = sh.part_wear(slot_b, *i).is_some();
+                    Ui::text(c, names.get(*i).copied().unwrap_or("PART"), r.x + 12, r.y + 4, Size::Label, INK, -1);
+                    Ui::text(c, &format!("{:.0}% {}", w * 100.0, if own { "OWN" } else { "AGE" }), r.x + 12, r.y + 26, Size::Label, DIM, -1);
+                    Ui::bar(c, r.x + 150, r.y + 21, r.w - 170, w, if own { TEAL } else { GREEN });
+                }
+                Hit::WearDown => Ui::button(c, *r, "WEAR -", false),
+                Hit::WearUp => Ui::button(c, *r, "WEAR +", false),
+                Hit::PartNew => Ui::button(c, *r, "NEW", false),
+                Hit::PartReplace => Ui::button(c, *r, "REPLACE", false),
+                Hit::PartRedraw => Ui::button(c, *r, "REDRAW", false),
+                Hit::PartAge => Ui::button(c, *r, "AGE", false),
+                Hit::PrevBlock => Ui::button(c, *r, "< BLOCK", false),
+                Hit::NextBlock => Ui::button(c, *r, "BLOCK >", false),
+                _ => {}
+            }
+        }
+        Ui::text(c, "NEW: wear 0, same part.  REPLACE: wear 0, another part from the bin.", 12, 284, Size::Label, DIM, -1);
+        Ui::text(c, "REDRAW: another part, same wear.  AGE: back to the global AGE.", 12, 302, Size::Label, DIM, -1);
     }
 
     fn paint_env(&mut self, c: &mut Canvas, sh: &Shared, zs: &[(Hit, Rect)]) {

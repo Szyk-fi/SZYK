@@ -21,6 +21,8 @@ mod blocks2_tests;
 #[cfg(test)]
 mod blocks_tests;
 #[cfg(test)]
+mod m4_tests;
+#[cfg(test)]
 mod model_tests;
 #[cfg(test)]
 mod preset_tests;

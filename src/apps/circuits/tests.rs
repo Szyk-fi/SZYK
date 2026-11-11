@@ -350,7 +350,7 @@ fn every_control_has_a_row_a_default_inside_its_range_and_a_readable_value() {
 
 // ---- the screen ----
 
-fn every_page() -> [Page; 4] {
+fn every_page() -> [Page; 5] {
     PAGES
 }
 
@@ -510,6 +510,8 @@ fn the_hardware_keys_drive_every_page_and_control() {
     }));
     assert_eq!(a.sh.trim.load(std::sync::atomic::Ordering::Relaxed), 1, "L1+R1 is SERVICE");
     a.tick(&k(&|i| i.knob1 = 1));
+    assert_eq!(a.ui.page, Page::Wear);
+    a.tick(&k(&|i| i.knob1 = 1));
     assert_eq!(a.ui.page, Page::Patch);
     // PATCH: the D-pad walks the blocks, K2 turns the collection
     let before = a.ui.sel;
@@ -602,9 +604,12 @@ fn render_circuits_pictures() {
         enc.set_depth(png::BitDepth::Eight);
         enc.write_header().unwrap().write_image_data(&a.canvas.px).unwrap();
     };
-    for (page, name, focus) in [(Page::Patch, "patch", P_LEVEL), (Page::Block, "block", P_LEVEL), (Page::Play, "play", P_LEVEL), (Page::Env, "env", P_AGE)] {
+    for (page, name, focus) in [(Page::Patch, "patch", P_LEVEL), (Page::Block, "block", P_LEVEL), (Page::Play, "play", P_LEVEL), (Page::Env, "env", P_AGE), (Page::Wear, "wear", P_AGE)] {
         a.ui.goto(page);
         a.ui.focus = focus;
+        if page == Page::Wear {
+            a.sh.set_part_wear(a.ui.sel, 0, Some(0.9));
+        }
         let _ = blocks(p.as_mut(), 60);
         a.paint();
         save(&a, name);

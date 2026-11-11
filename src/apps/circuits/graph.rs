@@ -5,7 +5,8 @@
 //! free nothing: the old graph is handed back to the UI thread through `Handover`.
 use super::blocks::*;
 use super::model::expconv::Rises;
-use super::model::Env;
+use super::model::rails::{RailState, Supply, V_REG};
+use super::model::{Env, Grade, Part, PartKind, Wear};
 use std::sync::{Arc, Mutex};
 
 pub const MAX_BLOCKS: usize = 24;
@@ -17,6 +18,15 @@ pub const VOICE_BUDGET: f32 = 400.0;
 pub const FADE_FRAMES: usize = 480;
 /// Digital full scale in volts (a single 5 V voice is a quarter of it).
 pub const OUT_VOLTS: f32 = 20.0;
+/// Supply current drawn per cost unit of a sounding voice (the platform unit of `Spec::cost`), amps.
+pub const LOAD_PER_COST: f32 = 0.02;
+/// What the unit draws with nothing playing, amps.
+pub const IDLE_LOAD_A: f32 = 0.05;
+/// Part slots per block that the screen can override (wear, new, replace, redraw); the last block of slots is the supply.
+pub const PART_SLOTS: usize = 8;
+pub const WEAR_SLOTS: usize = (MAX_BLOCKS + 1) * PART_SLOTS;
+/// Mains frequency of the simulated unit (ripple is twice this).
+pub const MAINS_HZ: f32 = 50.0;
 
 #[derive(Clone, Debug)]
 pub struct Node {
@@ -132,6 +142,24 @@ pub struct Graph {
     voct: f32,
     pub serial: u32,
     trim: bool,
+    /// the power supply of the unit: reservoir, regulator, mains
+    pub supply: Supply,
+    /// the rail as the blocks see it: the smoothed mean over nominal, the ripple on top
+    rail_dc: f32,
+    ripple_phase: f32,
+    pub rail: RailState,
+    pub load_a: f32,
+    ctrl_dt: f32,
+    part_seen: Vec<u32>,
+}
+
+const SUPPLY_ID: u32 = 0x5EED_0001;
+
+/// The unit's power supply: a 1000 uF reservoir behind a regulator, on 50 Hz mains.
+pub fn make_supply(serial: u32) -> Supply {
+    let mut s = Supply::new(Grade::Standard, MAINS_HZ, serial, SUPPLY_ID);
+    s.reservoir = Part::new(PartKind::CapElectro, Grade::Standard, 1000e-6, serial, SUPPLY_ID);
+    s
 }
 
 /// Compiles `patch` for unit `serial`. Everything is allocated here.
@@ -208,6 +236,13 @@ pub fn compile(patch: &Patch, serial: u32, budget: f32) -> Result<Box<Graph>, St
         voct: 0.0,
         serial,
         trim: false,
+        supply: make_supply(serial),
+        rail_dc: 1.0,
+        ripple_phase: 0.0,
+        rail: RailState::default(),
+        load_a: IDLE_LOAD_A,
+        ctrl_dt: 0.0025,
+        part_seen: vec![0; WEAR_SLOTS],
     }))
 }
 
@@ -283,8 +318,28 @@ impl Graph {
         }
     }
 
+    /// The supply at control rate: the load of the sounding voices sags the rail and lets ripple through.
+    fn update_supply(&mut self, p: &Render, dt: f32) {
+        let mut cost = 0.0;
+        for b in 0..self.nb {
+            let c = spec(self.kinds[b]).cost;
+            if self.global[b] {
+                cost += c;
+            } else {
+                cost += c * self.voices.iter().filter(|v| v.active).count() as f32;
+            }
+        }
+        self.load_a = IDLE_LOAD_A + LOAD_PER_COST * cost;
+        self.rail = self.supply.loaded(p.env, p.th.q1, self.load_a);
+        let target = 1.0 - self.rail.sag_v / V_REG;
+        // the rail follows its target with the reservoir's time constant, about 10 ms
+        let k = 1.0 - (-dt / 0.010).exp();
+        self.rail_dc += (target - self.rail_dc) * k;
+    }
+
     fn update_all(&mut self, p: &Render) {
-        let upd = Upd { env: p.env, th: p.th, rail: Rail { ratio: p.rail }, sr: p.sr };
+        self.update_supply(p, self.ctrl_dt);
+        let upd = Upd { env: p.env, th: p.th, rail: Rail { ratio: p.rail * self.rail_dc }, sr: p.sr };
         let nb = self.nb;
         for v in 0..self.nv {
             if v > 0 && !self.voices[v].active {
@@ -338,6 +393,7 @@ impl Graph {
     pub fn render(&mut self, p: &Render, left: &mut [f32], right: &mut [f32]) {
         self.voct = p.voct;
         let ctrl_every = ((p.sr / p.ctrl_hz.max(1.0)) / CHUNK as f32).round().max(1.0) as usize;
+        self.ctrl_dt = (ctrl_every * CHUNK) as f32 / p.sr;
         let mut done = 0;
         while done < left.len() {
             let n = (left.len() - done).min(CHUNK);
@@ -353,6 +409,11 @@ impl Graph {
 
     fn chunk(&mut self, n: usize, p: &Render, l: &mut [f32], r: &mut [f32]) {
         let nb = self.nb;
+        // the rail seen by the blocks: its mean, and the regulated ripple riding on it (taken at the middle of the chunk)
+        let w = std::f32::consts::TAU * self.rail.ripple_hz / p.sr;
+        let ripple_v = 0.5 * self.rail.ripple_pp;
+        let mid = self.ripple_phase + 0.5 * n as f32 * w;
+        let rail_now = p.rail * self.rail_dc * (1.0 + ripple_v / V_REG * mid.sin());
         for oi in 0..self.order.len() {
             let b = self.order[oi];
             let (lo, hi) = if self.global[b] { (0, 1) } else { (0, self.nv) };
@@ -373,7 +434,7 @@ impl Graph {
                     }
                 }
                 let vo = self.voices[v];
-                let ctx = Ctx { sr: p.sr, rail: p.rail, quality: p.quality, vc: Vc { semis: vo.note as f32 + self.voct, gate: vo.held, vel: vo.vel } };
+                let ctx = Ctx { sr: p.sr, rail: rail_now, quality: p.quality, vc: Vc { semis: vo.note as f32 + self.voct, gate: vo.held, vel: vo.vel } };
                 let mut outb: [Buf; MAXO] = [[0.0; CHUNK]; MAXO];
                 if let Some(u) = self.units[v * nb + b].as_mut() {
                     u.process(&inb, &mut outb, n, &ctx);
@@ -399,12 +460,15 @@ impl Graph {
                 self.voices[v].active = false;
             }
         }
+        let hum_phase_end = self.ripple_phase + n as f32 * w;
         match self.out_node {
             Some(o) => {
                 let g = p.level / OUT_VOLTS;
                 for k in 0..n {
-                    l[k] = self.bufs[o * MAXO][k] * g;
-                    r[k] = self.bufs[o * MAXO + 1][k] * g;
+                    // the output stage rides on the regulated rail: its ripple is added to the signal
+                    let hum = ripple_v * (self.ripple_phase + k as f32 * w).sin();
+                    l[k] = (self.bufs[o * MAXO][k] + hum) * g;
+                    r[k] = (self.bufs[o * MAXO + 1][k] + hum) * g;
                 }
             }
             None => {
@@ -412,14 +476,51 @@ impl Graph {
                 r.fill(0.0);
             }
         }
+        self.ripple_phase = hum_phase_end % std::f32::consts::TAU;
     }
     /// A new unit: every part of every block is drawn again for `serial`, in place (nothing is allocated).
     pub fn reseed(&mut self, serial: u32) {
         self.serial = serial;
+        self.part_seen.fill(0);
+        self.supply = make_supply(serial);
         for u in self.units.iter_mut().flatten() {
             u.reseed(serial);
         }
         self.ctrl_left = 0;
+    }
+    /// The per-part overrides of the screen: `wear[s]` below zero is "follow AGE", otherwise a local wear (0 is a new part);
+    /// a `redraw[s]` that has grown since the last call draws that part's tolerance again. Slot `b * PART_SLOTS + i` is
+    /// part `i` of block `b`; the last block of slots is the supply (slot 0 its reservoir). Nothing is allocated.
+    pub fn apply_parts(&mut self, wear: &[f32; WEAR_SLOTS], redraw: &[u32; WEAR_SLOTS]) {
+        let (nb, serial) = (self.nb, self.serial);
+        let want = |s: usize| if wear[s] < 0.0 || !wear[s].is_finite() { Wear::Inherit } else { Wear::Local(wear[s].min(1.0)) };
+        for v in 0..self.nv {
+            for b in 0..nb {
+                if self.global[b] && v > 0 {
+                    continue;
+                }
+                if let Some(u) = self.units[v * nb + b].as_mut() {
+                    for i in 0..u.part_count().min(PART_SLOTS) {
+                        let s = b * PART_SLOTS + i;
+                        let p = u.part_mut(i);
+                        if p.wear != want(s) {
+                            p.wear = want(s);
+                        }
+                        if redraw[s] != self.part_seen[s] {
+                            p.redraw(serial, redraw[s]);
+                        }
+                    }
+                }
+            }
+        }
+        let s = MAX_BLOCKS * PART_SLOTS;
+        if self.supply.reservoir.wear != want(s) {
+            self.supply.reservoir.wear = want(s);
+        }
+        if redraw[s] != self.part_seen[s] {
+            self.supply.reservoir.redraw(serial, redraw[s]);
+        }
+        self.part_seen.copy_from_slice(redraw);
     }
     /// Overload: drops the quietest voice (a released one first, else the oldest).
     pub fn shed_voice(&mut self) {

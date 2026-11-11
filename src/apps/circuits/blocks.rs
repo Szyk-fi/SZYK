@@ -1141,10 +1141,15 @@ pub struct OutStage {
     off: f32,
     /// the stage gain: four times the knob, so the middle-left detent is unity
     gain: f32,
+    /// crosstalk between the channels: the gain of the coupling (a parasitic capacitance, so a first-order high-pass)
+    xt: f32,
+    hp: [(f32, f32); 2],
 }
+/// The corner of the coupling's high-pass: crosstalk rises 6 dB per octave below it and is flat above.
+const XT_FC: f32 = 2000.0;
 impl OutStage {
     pub fn new(serial: u32, path: u32) -> OutStage {
-        OutStage { path, op: pt(PartKind::OpAmp, Grade::Standard, 4e6, serial, path, 60), off: 0.0, gain: 1.0 }
+        OutStage { path, op: pt(PartKind::OpAmp, Grade::Standard, 4e6, serial, path, 60), off: 0.0, gain: 1.0, xt: 1e-4, hp: [(0.0, 0.0); 2] }
     }
 }
 impl BlockImpl for OutStage {
@@ -1162,6 +1167,9 @@ impl BlockImpl for OutStage {
     }
     fn update(&mut self, u: &Upd, k: &[f32; MAXK]) {
         self.gain = 4.0 * k[0];
+        // new: -80 dB; a worn board leaks more, up to -50 dB; the exact figure is the unit's own
+        let w = self.op.wear_eff(u.env.age);
+        self.xt = 10f32.powf((-80.0 + 30.0 * w) / 20.0) * (1.0 + 0.3 * self.op.draw * u.env.chaos);
         self.off = self.op.state(u.env, u.th.q1, 0.0).aux[0];
     }
     fn reseed(&mut self, serial: u32) {
@@ -1170,9 +1178,15 @@ impl BlockImpl for OutStage {
     /// Volts out in o[0] (left) and o[1] (right); the graph scales them to the digital range.
     fn process(&mut self, i: &[Buf; MAXI], o: &mut [Buf; MAXO], n: usize, c: &Ctx) {
         let clip = 15.0 * c.rail - 1.5;
+        let a = 1.0 / (1.0 + std::f32::consts::TAU * XT_FC / c.sr);
         for s in 0..n {
-            o[0][s] = clip * ((i[0][s] * self.gain + self.off) / clip).tanh();
-            o[1][s] = clip * ((i[1][s] * self.gain + self.off) / clip).tanh();
+            let (l, r) = (i[0][s], i[1][s]);
+            let hl = a * (self.hp[0].1 + l - self.hp[0].0);
+            let hr = a * (self.hp[1].1 + r - self.hp[1].0);
+            self.hp = [(l, if hl.abs() < 1e-20 { 0.0 } else { hl }), (r, if hr.abs() < 1e-20 { 0.0 } else { hr })];
+            let (l, r) = (l + self.xt * hr, r + self.xt * hl);
+            o[0][s] = clip * ((l * self.gain + self.off) / clip).tanh();
+            o[1][s] = clip * ((r * self.gain + self.off) / clip).tanh();
         }
     }
 }

@@ -107,6 +107,9 @@ pub struct Shared {
     pub last_note: AtomicU32,
     /// every knob of the patch, block-major: `knob[block * MAXK + k]`
     pub knob: Vec<Af>,
+    /// per-part wear overrides, `wear[block * PART_SLOTS + part]` (negative: follow AGE), and the REDRAW counters
+    pub wear: Vec<Af>,
+    pub redraw: Vec<AtomicU32>,
     /// which block knob each role control moves (`block << 8 | knob`, or `NO_PIN`)
     pub pin: [AtomicU32; N_PINS],
     /// the quality level in force after the overload policy, and the load it measured (1.0 is the whole budget)
@@ -133,6 +136,8 @@ impl Shared {
             voct: Af::new(0.0),
             last_note: AtomicU32::new(60),
             knob: (0..MAX_BLOCKS * MAXK).map(|_| Af::new(0.5)).collect(),
+            wear: (0..WEAR_SLOTS).map(|_| Af::new(-1.0)).collect(),
+            redraw: (0..WEAR_SLOTS).map(|_| AtomicU32::new(0)).collect(),
             pin: std::array::from_fn(|_| AtomicU32::new(NO_PIN)),
             q_eff: AtomicU32::new(DEFAULT_QUALITY as u32),
             load: Af::new(0.0),
@@ -144,6 +149,11 @@ impl Shared {
     pub fn load_patch(&self, p: &Patch) {
         for a in &self.knob {
             a.set(0.5);
+        }
+        // a new patch is new parts: the overrides of the old one are gone (the supply's stay, it is the same unit)
+        for s in 0..MAX_BLOCKS * PART_SLOTS {
+            self.wear[s].set(-1.0);
+            self.redraw[s].store(0, Relaxed);
         }
         for (b, n) in p.nodes.iter().enumerate().take(MAX_BLOCKS) {
             for k in 0..MAXK {
@@ -159,6 +169,28 @@ impl Shared {
                 _ => self.pin[r].store(NO_PIN, Relaxed),
             }
         }
+    }
+    /// The local wear of part `i` of block `b` (the supply is block `MAX_BLOCKS`), if the player set one.
+    pub fn part_wear(&self, b: usize, i: usize) -> Option<f32> {
+        let w = self.wear.get(b * PART_SLOTS + i)?.get();
+        (w >= 0.0).then_some(w)
+    }
+    /// `Some(w)`: this part wears `w` whatever AGE says (0 is NEW); `None`: it follows AGE again.
+    pub fn set_part_wear(&self, b: usize, i: usize, w: Option<f32>) {
+        if let Some(a) = self.wear.get(b * PART_SLOTS + i) {
+            a.set(w.map_or(-1.0, |w| if w.is_finite() { w.clamp(0.0, 1.0) } else { 0.0 }));
+        }
+    }
+    /// REDRAW: the part's tolerance is drawn again (another part of the same grade).
+    pub fn redraw_part(&self, b: usize, i: usize) {
+        if let Some(c) = self.redraw.get(b * PART_SLOTS + i) {
+            c.fetch_add(1, Relaxed);
+        }
+    }
+    /// REPLACE: a new part from the bin: wear 0 and a new draw.
+    pub fn replace_part(&self, b: usize, i: usize) {
+        self.set_part_wear(b, i, Some(0.0));
+        self.redraw_part(b, i);
     }
     pub fn n(&self, i: usize) -> f32 {
         self.v[i].get()
@@ -372,6 +404,14 @@ impl Engine {
                     }
                 }
             }
+        }
+        {
+            let (mut w, mut rd) = ([0.0f32; WEAR_SLOTS], [0u32; WEAR_SLOTS]);
+            for s in 0..WEAR_SLOTS {
+                w[s] = sh.wear[s].get();
+                rd[s] = sh.redraw[s].load(Relaxed);
+            }
+            self.runner.graph_mut().apply_parts(&w, &rd);
         }
         let vo = sh.voct.get();
         let q_eff = self.ovl.q;
