@@ -1,18 +1,28 @@
 # CIRCUITS: build a synth from the ground up, and let it age
 
-**Status: design brief only. No app code exists yet.** Branch `circuits-brief`. Owner: Max. Changes to scope go through the Work log in `AGENTS.md`.
+**Status: M0 (skeleton) and M1 (part model and wear engine) are built and tested; M2 onward is still design.** Branch `circuits-brief`. Owner: Max. Changes to scope go through the Work log in `AGENTS.md`. The owner's four open questions are answered in section 0 and the rest of the brief follows them.
 
 Owner's vision, verbatim: "an app called Circuits. you build a synth from the ground up. Not just chips and resistors and capacitors and let people make them themselves only. That can be an option, but make collections of oscillators and chips that you can link together to make a synth from scratch. And each component, like a resistor or capacitor or anything like that, I want you to be able to simulate wear, temperature, and all the things that make old synths old synths. Replicate any kinds of things that make analog analog what it is."
 
-Contents: 1 Summary, 2 Research, 3 Component model, 4 Block library, 5 Advanced (discrete) mode, 6 UI and controls, 7 Real-time budget, 8 Milestones, 9 Module layout, 10 Risks.
+Contents: 0 Owner decisions, 1 Summary, 2 Research, 3 Component model, 4 Block library, 5 Advanced (discrete) mode and DRAMA, 6 UI and controls, 7 Real-time budget, 8 Milestones, 9 Module layout, 10 Risks.
+
+## 0. Owner decisions (2026-11-11)
+
+The four open questions of the first draft, answered by Max. Everything below was revised to match.
+
+1. **PARTS mode ships in the first release.** It is not deferred. The milestones were re-planned (section 8): the solver (M5), the bench editor with wrap-as-block (M6) and bench presets (M7) are all inside the first release, and the release gate (M8) cannot pass without them.
+2. **Parts age only through the AGE control and per-part wear.** There is no wall-clock ageing: no "break-in" drift, no `power_on_hours`, nothing that changes because the app has been used for a long time. A saved unit sounds the same after a year in a drawer. This is a tested rule (`apps::circuits::tests::nothing_ages_with_the_clock_only_with_the_age_control`). The WARM-UP thermal state is not ageing: it is simulated physical temperature, it restarts at the WARM-UP setting every time, and it is never saved.
+3. **A failure DRAMA mode exists.** Parts can fail audibly in characterful ways (lifted-cap squeal, dying electrolytic hum, drifting transistor, thermal runaway). It is an opt-in toggle, OFF by default, never stored in a preset, never touched by RANDOM or MUTATE, and it has a safe reset. Specification in section 5.5, milestone M8.
+4. **HIGH is the default quality level.** The levels are ECO, NORMAL and HIGH (the draft's HQ is renamed HIGH and promoted to the default). On the 800 MHz device HIGH will often be more than the budget allows, so the overload policy steps down automatically and shows it (section 7.4); the chosen level stays HIGH. M2 measures what HIGH really costs on the target.
 
 ## 1. Summary
 
 Circuits is a synth workshop with two levels that share one wear engine.
 
 * **BLOCKS mode (default).** Drag ready-made blocks (oscillators, filters, amps, envelopes, LFOs, mixers, effects) onto a patch canvas and wire them with cables. Every block is a small model of a real circuit and *contains* a short parts list. The parts list is what ages.
-* **PARTS mode (advanced, "bench").** Open one block (or an empty board) and build it from resistors, capacitors, diodes, transistors, OTAs, op-amps and pots on a small nodal solver. Same part model, same wear controls, but the behaviour comes from the circuit, not from a hand-written block.
-* **Wear and environment** apply to both: global AGE and TEMP, a warm-up clock, a power-supply model, and per-part wear that can override the globals.
+* **PARTS mode (advanced, "bench"; ships in the first release).** Open one block (or an empty board) and build it from resistors, capacitors, diodes, transistors, OTAs, op-amps and pots on a small nodal solver. Same part model, same wear controls, but the behaviour comes from the circuit, not from a hand-written block.
+* **Wear and environment** apply to both: global AGE and TEMP, a warm-up clock, a power-supply model, and per-part wear that can override the globals. Wear comes only from those controls, never from the clock (section 0).
+* **DRAMA (opt-in).** Worn parts may fail audibly and characterfully; off by default, with a safe reset (section 5.5).
 
 The point of the feature is that old synths are not "a clean synth plus noise". They are a set of small, correlated, slowly moving errors with specific causes. The design therefore models *causes* (a 1% resistor, a capacitor that lost 12% of its value, a transistor pair 1.5 mV apart, a rail that sags 0.4 V under load) and lets the sound fall out, instead of adding a "vintage" effect on the output.
 
@@ -78,7 +88,7 @@ Each row: cause, size of the effect, and how Circuits models it. Sizes are typic
 | Warm-up | exponential with tau 5 to 30 min; the cases heat, the converters drift most in the first minutes; self-heating by regulators and power transistors | Per-block thermal state `T = T_amb + dT_self*(1 - exp(-t/tau))`; "COLD START" restarts the clock |
 | Noise floor | thermal, shot and 1/f summed per stage, referred to each stage's gain | Noise sources are components (2.1), not a master hiss; they scale with the stage they sit in |
 | Hysteresis (mechanical and magnetic) | switch bounce, pot backlash, transformer/inductor lag | State on the part that has it, never global |
-| Component failure (optional "drama") | open, short, leaky cap, dry joint, dead battery | Opt-in per part (M5); the default must never silence the app |
+| Component failure (DRAMA mode, opt-in) | open or lifted cap, dying electrolytic, drifting transistor, thermal runaway; also short, dry joint, dead battery later | Opt-in toggle; four named failure models in section 5.5 (M8); the default must never silence the app |
 
 ### 2.5 Sources searched
 
@@ -152,13 +162,13 @@ Correlation matters and is explicit: parts in the same block share a thermal nod
 | Trim pot / pot | wiper noise events, taper error, end-resistance, backlash (all up) |
 | Film cap | C −0..−1%, DA up slightly |
 | Ceramic cap (X7R) | −0..−10% (ageing per decade-hour), bias curve unchanged |
-| Electrolytic | C −0..−30%, ESR x1..x5, leakage x1..x6, ripple/hum on rails follows |
+| Electrolytic | C −0..−30%, ESR x1..x4 (`1 + 3w`), leakage x1..x6 (`1 + 5w`), ripple/hum on rails follows. (M1 uses the table's x6 for leakage; the 2.1 formula's `1 + 4x` is superseded) |
 | Diode | Vf shifts 0..+30 mV, leakage up (germanium types: leakage x10 with temperature) |
 | BJT / FET | Is, beta drift ±5%, mismatch in pair grows by ~0.5 mV, noise up |
 | Op-amp / OTA | offset +0..±3 mV, bias current up, GBW −10% |
 | Switch / jack contact (Advanced) | contact resistance and noise bursts, intermittent drop-outs at high wear |
 
-Hours: the app keeps `power_on_hours` per saved unit (optional "break-in" slow drift, off by default so patches stay repeatable). Default: wear is a pure function of AGE and the part, not of wall-clock time.
+Wear is a pure function of the AGE control, the part's kind and its own WEAR override. It is never a function of wall-clock time or of how long the app has run (owner decision 2). The first draft's `power_on_hours` and "break-in" drift are removed.
 
 ### 3.4 Controls: global AGE and TEMP, per-part wear
 
@@ -173,6 +183,8 @@ Global (the **ENV** panel, one tap from anywhere):
 | SUPPLY | 100/120 Hz, sag, ripple trims | Mains frequency (50/60 Hz mains) and supply health |
 | TRIM / SERVICE | button | Re-tunes (cancels the *offset* part of the pitch and VCA errors, i.e. what a technician would calibrate); does not undo drift in the scale, tempco or noise |
 | CHAOS | 0..1 | Scales only the *random* parts (tolerance draws, noise); 0 = idealised, 1 = as drawn |
+| QUALITY | ECO / NORMAL / **HIGH** | Control-rate update (M1: 100 / 200 / 400 Hz) and oversampling (M2 on). HIGH is the default |
+| DRAMA | off / on | Opt-in failures (section 5.5). Default OFF, never saved in a preset, SAFE RESET always one tap away while on |
 
 Per part (open from the block's parts list, or in PARTS mode on the selected part):
 
@@ -240,9 +252,9 @@ Blocks are compiled from the patch into a fixed array (`graph/compile.rs`) in to
 
 ### 5.1 Scope: which parts
 
-v1 (M6): R, pot, C (film, ceramic with bias, electrolytic with ESR/leak/DA), diode (Si, Schottky, Ge, LED, Zener), NPN/PNP BJT (Ebers-Moll with Is, beta, Early, rbb', tempco), JFET (Shichman-Hodges), OTA (macro, tanh), op-amp (macro: offset, GBW, slew, rail clip), comparator, analogue switch, DC/AC sources (CV, gate, audio in), supply rails, ground, probe (scope/meter), test-points. Each is a `Part` in the same catalogue as Blocks use, so the wear controls are identical.
+First release (solver M5, editor M6): R, pot, C (film, ceramic with bias, electrolytic with ESR/leak/DA), diode (Si, Schottky, Ge, LED, Zener), NPN/PNP BJT (Ebers-Moll with Is, beta, Early, rbb', tempco), JFET (Shichman-Hodges), OTA (macro, tanh), op-amp (macro: offset, GBW, slew, rail clip), comparator, analogue switch, DC/AC sources (CV, gate, audio in), supply rails, ground, probe (scope/meter), test-points. Each is a `Part` in the same catalogue as Blocks use, so the wear controls are identical.
 
-Later (v2): inductors/transformers with saturation, vacuum-tube triode (Koren-style table), MOSFET, photocell (vactrol: slow and hysteretic), BBD as a part, multi-section ICs.
+After the first release (M9): inductors/transformers with saturation, vacuum-tube triode (Koren-style table), MOSFET, photocell (vactrol: slow and hysteretic), BBD as a part, multi-section ICs.
 
 Board limits (enforced, shown as a "complexity bar"): at most 32 nodes and 12 nonlinear devices per board; at most 8 parts per tap-through "sub-block" for nesting. An advanced board can be **wrapped as a custom block**: pick jacks, name it, and it becomes a Block usable in BLOCKS mode (its wear is its own).
 
@@ -269,6 +281,22 @@ Real-time nodal analysis, deliberately not SPICE:
 
 A parts tray (swipe list), a grid board (24 x 14 cells at 28 px hit areas on the 800x480 screen, snap to grid, wires as orthogonal traces), pinch or K-click to zoom the board 1x/2x. Select a part: WEAR/GRADE/VALUE strip and live numbers (voltage, current, temperature) on it. Probe: place a probe on any node and pick SCOPE (live trace) or METER. Errors are shown in plain words ("floating node", "no ground", "supply shorted").
 
+### 5.5 DRAMA mode: audible failures
+
+Owner decision 3. Purpose: the instrument can break the way an old one does, with character, for teaching and fun. Rules that make it safe:
+
+* **Opt-in and invisible by default.** One DRAMA toggle on the ENV page, OFF at install, OFF after every preset or patch load (it is not a preset value, so it is not in `Generic`'s label list), not moved by RANDOM or MUTATE. While it is ON a **SAFE RESET** button is always on screen (hardware: L1 + R1 + K2 click on any page).
+* **Driven by wear, not by the clock** (owner decision 2). A part can only fail when its effective wear `wear_eff` is at least 0.9, or when the player forces it from the parts list (a FAIL button per part). The severity ramps from 0 at 0.9 to full at 1.0. Which wear-worn part fails first is fixed by SERIAL, so a unit fails the same way every time. Thermal runaway is driven by temperature and bias, which is simulated physics with its own seconds-long time constant, not ageing.
+* **Bounded.** The output passes a limiter with a -3 dBFS ceiling whenever DRAMA is on; a failure model never produces NaN, never loops unboundedly, and costs less than 5 % of one core extra. The default (DRAMA off) patch with every part at wear 1 stays playable (output above -40 dBFS, section 10).
+* **SAFE RESET**: fades the output over 50 ms, clears every failure, sets the failed parts to wear 0 (a recap and a re-solder), zeroes the thermal state and restarts the voices; it does not touch AGE, TEMP, SERIAL or the patch.
+
+| Failure | Cause modelled | What is heard | Acceptance (M8, measured) |
+|---|---|---|---|
+| Lifted-cap squeal | a decoupling or bypass capacitor loses one lead: its value falls to leakage-only and its ESR to infinity, so the rail impedance `Zrail` is no longer low at audio frequencies and a stage's output couples back to its own supply or bias: loop gain rises with severity | a thin tonal squeal (or motorboating below 20 Hz) that rises as the part's wear passes 0.9 and follows the loudest note | with the part lifted at severity 1, a spectral peak above -30 dBFS within 10 % of the frequency the loop model predicts; with the cap replaced (wear 0) the peak is below -80 dBFS |
+| Dying electrolytic hum | the reservoir capacitor at wear 1 and beyond: capacity down by half, ESR x10 | 100 or 120 Hz hum with strong harmonics, rising | ripple spur at the model level within 3 dB, 2nd harmonic within 6 dB of the fundamental at severity 1; recap removes at least 20 dB |
+| Drifting transistor | one transistor's Is, beta and Vbe offset random-walk slowly (seeded) within bounds | a pitch or bias that wanders by up to ±100 cents (converter) or shifts the filter and the VCA operating point | wander bounded to ±100 cents over 2 minutes of simulated time, never NaN, repeats exactly for the same SERIAL |
+| Thermal runaway | a bipolar stage whose dissipation heats it: `Is` doubles about every 5 K, so current and dissipation rise: positive thermal feedback with a thermal time constant of seconds | the stage's bias slides, the sound brightens, distorts and swells, then the stage current-limits and sags: a warbling hot collapse | onset reproducible for the same SERIAL and TEMP; hot collapse reaches the limiter ceiling and holds there without growing; SAFE RESET returns to the pre-failure sound within 0.5 s |
+
 ## 6. UI, controls and shell integration
 
 ### 6.1 Screen (800x480, 5 inch touch)
@@ -282,7 +310,7 @@ Pages:
 | PATCH | The canvas: blocks as tiles (96 x 64 px minimum, jack dots 20 px with 48 px hit pads), cables as thick curved paths with class shape. Pan with one finger on empty space, drag from a jack to a jack to cable, tap a cable for DELETE/INSERT-ATTENUATOR. Zoom 1x/2x. A "tidy" button auto-lays out left to right by compile order |
 | BLOCK | One block full screen: its panel (knobs as tiles), a live scope of its output, and the PARTS LIST sorted by error contribution, each row with wear bar and a NEW button |
 | PLAY | Keys and macros: the 4 to 8 knobs the patch owner pinned (pin from any knob), keyboard/pads, AGE/TEMP shortcuts. This is the page built on the play kit so ASSIGN works (6.3) |
-| ENV | Global AGE, TEMP, WARM-UP, SERIAL, SUPPLY, TRIM, CHAOS; a **wear map**: the patch as a heat-map of per-block error (cents, dB), live; a drift scope (pitch error versus time) |
+| ENV | Global AGE, TEMP, WARM-UP, SERIAL, SUPPLY, TRIM, CHAOS, QUALITY, DRAMA (opt-in) with SAFE RESET; a **wear map**: the patch as a heat-map of per-block error (cents, dB), live; a drift scope (pitch error versus time) |
 | BENCH | PARTS mode (section 5.4) |
 | SCOPE | Full-screen scope and spectrum of any jack (tap a jack to probe) |
 
@@ -316,7 +344,7 @@ The shared sheet (F2 hold) and `src/presets/` are the framework. The generic bac
 
 * **M1 to M3**: topology is chosen by one stepped parameter `Circuits: Collection` (the starter patches of 4.2, a fixed list), and the generic backend drives everything else (knobs, AGE, TEMP, SERIAL, wear overrides as `wear:<part id>` labels). That works with zero shell changes and with the standard acceptance harness (`src/presets/features.rs`).
 * **M5**: a **native `PresetSource`** (as Prophet, Hydra and Tessera did, `App::presets()`) so a preset can carry an arbitrary patch (blocks, cables, pinned knobs, wear map) as JSON. Factory bank in `assets/presets/circuits.json` generated by `tools/gen_circuits.py`; user patches in `saves/presets/circuits/`. Categories: LEADS, BASS, PADS, KEYS, FX, DRONE, LAB (teaching: a deliberately worn unit), BENCH (discrete boards). Every preset carries `category`, `character` and a one-line `purpose` (e.g. "Warm-up drift in the first minute"). Starting count: 60 at M5, 120 later.
-* RANDOM and MUTATE must **never** move loudness, tuning or AGE/TEMP/SERIAL (existing rule, `docs/PRESETS.md`); add a Circuits-specific "SWAP SERIAL" that redraws the unit.
+* RANDOM and MUTATE must **never** move loudness, tuning or AGE/TEMP/SERIAL (existing rule, `docs/PRESETS.md`); add a Circuits-specific "SWAP SERIAL" that redraws the unit. DRAMA is not a preset value at all: a load always leaves it OFF.
 
 ## 7. Real-time and CPU budget
 
@@ -335,46 +363,74 @@ Control-rate coefficients are interpolated linearly per block to avoid zippering
 
 ### 7.3 Oversampling plan
 
-* Default 1x with **antiderivative anti-aliasing (ADAA, first order)** on `tanh`/clip stages and polyBLEP/BLAMP on oscillators: no extra filtering cost.
-* **2x polyphase half-band** (about 12 taps) only where the nonlinearity is hard and the input is bright: LADDER-4 at high drive, WAVEFOLD, RING, DRIVE, diode ladder. Per-block `oversample: 1|2` set by a quality switch (ECO / NORMAL / HQ): ECO = 1x everywhere, NORMAL = 2x on the listed blocks, HQ = 4x on the folder and in BENCH islands (never default, sim use).
+* **Antiderivative anti-aliasing (ADAA, first order)** on `tanh`/clip stages and polyBLEP/BLAMP on oscillators at every level: no extra filtering cost.
+* **2x polyphase half-band** (about 12 taps) only where the nonlinearity is hard and the input is bright: LADDER-4 at high drive, WAVEFOLD, RING, DRIVE, diode ladder. Per-block `oversample: 1|2|4` set by the QUALITY switch: ECO = 1x everywhere (and the wear model at 100 Hz), NORMAL = 2x on the listed blocks (200 Hz), **HIGH = 4x on the folder and 2x elsewhere on the listed blocks, BENCH islands at 2x (400 Hz) and is the default** (owner decision 4). On the device HIGH will often exceed the budget, so section 7.4 steps down automatically while the setting stays HIGH.
 * The rest of the chain (VCA, envelopes, mixer) runs at 1x.
 * Denormals: flush-to-zero on all feedback state; add a tiny noise floor (which the thermal noise already supplies).
 
 ### 7.4 Latency and glitch policy
 
-No block may add latency beyond its polyphase delay (reported, compensated for crosstalk parity). Overload: if measured cost exceeds the budget three blocks in a row, the engine drops to ECO quality, then sheds the quietest voice, and shows the "CPU" lamp; it never blocks.
+No block may add latency beyond its polyphase delay (reported, compensated for crosstalk parity). Overload: if measured cost exceeds the budget three blocks in a row, the engine steps the effective quality down one level (HIGH to NORMAL to ECO), then sheds the quietest voice, and shows the "CPU" lamp with the level in force; it steps back up after two seconds under 70 % of the budget; it never blocks. The QUALITY setting the player chose does not change.
 
 ## 8. Milestones and acceptance criteria
 
-All criteria are **measurements in tests** (`cargo test --release --bin portamax-sim circuits`); nothing is certified by ear. Each milestone ends with: clean `cargo build` (no new warnings), `every_installed_app_*` tests passing, an `AGENTS.md` log entry, and a pictures run in `progress-shots/circuits-*.png`.
+All criteria are **measurements in tests** (`cargo test --release --bin portamax-sim circuits`); nothing is certified by ear. Each milestone ends with: clean `cargo build` (no new warnings from the milestone's code), the registry-wide audits passing (`every_installed_app_*`, `docs_audit`, `row_audit`, `defaults`, `port_audit`, `stop_audit`, `app_walk_audit`, `rt_audit`, `assign_menu`), an `AGENTS.md` log entry, and a pictures run in `progress-shots/circuits<n>-*.png`.
 
-**M0. Skeleton (1 day).** `apps/circuits/manifest.toml`, `src/apps/circuits/mod.rs` with `create`, `Params`, a sine through KEYS to OUT, a flavour entry, tabs drawn. Accept: app appears in the launcher, plays a note via the note bus, silence on release (template's audio test), layout test (zones >= 48 px).
+**The first release is M0 to M8.** BLOCKS, PARTS, the wear engine and DRAMA are all in it (owner decisions 1 and 3); the order below builds the solver headless (M5) before its editor (M6) so each step can be measured on its own. After the release: M9.
 
-**M1. Part model and wear engine, no UI (3 to 4 days).** `model/*`: `PartSpec`, `Part`, tolerance draws, tempco, age curves, thermal nodes, deterministic seeds, rails model. Accept:
-* Draw statistics: 10 000 resistors of 1% grade have sample std within 5% of tol/2 and none outside +-tol; same serial gives bit-identical values; different serial differs.
-* Tempco: metal-film 100 kohm at +40 K above 25 C changes by the spec'd ppm within 0.1%.
-* Electrolytic at wear 1: C at 70%+-2%, ESR >= 3x, leakage >= 4x; at wear 0: values unchanged.
-* Exp converter closed form: 1 K gives 0.33% +-0.02% scale (about 4 cents per octave of CV), 1 mV of dVbe gives 67 cents +-1.
-* Thermal: 10%-90% rise time equals 2.2 tau within 2%; COLD START restarts it.
-* Tests run under 1 s and allocate nothing (`#[global_allocator]` counting test on the update path).
+| | Milestone | State |
+|---|---|---|
+| M0 | Skeleton | **built** |
+| M1 | Part model and wear engine, no blocks | **built** |
+| M2 | Blocks core and BLOCKS engine | design |
+| M3 | UI: PATCH, BLOCK, PLAY, ENV; presets via Collection | design |
+| M4 | Full wear and environment | design |
+| M5 | PARTS solver (headless) | design |
+| M6 | BENCH editor and wrap-as-block | design |
+| M7 | Presets and bank (native source, BENCH and LAB categories) | design |
+| M8 | DRAMA mode and the release gate | design |
+| M9 | After the release: polish, teaching, more parts | open |
 
-**M2. Blocks core and BLOCKS engine (1 week).** Compile (graph to arrays, topological order, delay insertion), crossfade handover, blocks: CORE SAW, CORE PULSE, SINE, NOISE, LADDER-4, SVF, VCA-OTA, VCA-LIN, ADSR, AD, LFO-TRI, MIX-OPAMP, OUT, KEYS. Accept:
+**M0. Skeleton (built).** `apps/circuits/manifest.toml`, `src/apps/circuits/` registered through the normal manifest and registry, `create`, `Params` (`params.rs`), eight sine voices through the note bus, pads, MIDI keys, V/Oct and Trig jacks to the Mixer and the audio bus, a Modular-family flavour entry, an 800x480 self-drawn screen with tabs (PLAY, ENV, PARTS). ASSIGN routes through the generic menu path (the app does not read the stick, so it is not on `assign_menu::EXCLUDED`). Accept (all pass): a pad sounds and dies away on release; the processor is taken once; layout test (every zone at least 48 px and 8 px apart, on screen, no glyph under 12 px, text contrast at least 7:1); every control is on a page and reachable from the hardware keys; the audio path makes no allocator call with every control moving; patch round trip ignores unknown labels; registry audits.
+
+**M1. Part model and wear engine (built).** `model/`: `PartSpec`, `Part`, `PartState`, the single effective-value rule, tolerance draws seeded by SERIAL, tempco, age curves, thermal nodes, rails (reservoir ripple and sag), and the exponential converter built from parts. The reference oscillators in the app use it, so AGE, TEMP, SERIAL, CHAOS, WARM-UP and QUALITY are audible as pitch, and the PARTS page lists the parts by the cents each is responsible for. Measured by `model_tests.rs` and `tests.rs` (all pass):
+
+* **Draws.** 10 000 1 % metal-film resistors: sample sigma within 5 % of tol/2, none outside the bin, no bias; the same serial gives bit-identical parts and another serial differs. The pre-clip sigma is 0.5211 so the clipped sample's sigma is tol/2.
+* **Tempco.** A 100 ppm/K resistor at +40 K changes by 0.4 % within 0.1 %; carbon goes the other way. Resistor noise is the Johnson figure within 3 % (1 k 4.1 nV, 100 k 40.7 nV, 1 M 128.7 nV per root Hz).
+* **Electrolytic.** At wear 1: C at 70 % ± 2 %, ESR at least 3x, leakage at least 4x; at wear 0 the values are untouched. Life rate doubles per 10 K. Global AGE 1 wears an electrolytic fully and a metal film by under 0.1 %; a local `NEW` overrides AGE.
+* **Exponential converter.** Uncompensated scale moves 0.33 % ± 0.02 % per kelvin (about 4 cents per octave of control). One millivolt of Vbe offset is 67 cents ± 1 (closed form), and half a kelvin across the pair gives the same through the converter. With the +3500 ppm/K resistor, +20 K costs under 10 % of the uncompensated error; the compensation is only as good as the resistor's tempco spread (cheap grade measurably worse than premium). A matched pair's offset sigma is about 3.3 cents, a 1 mV pair's about 67.
+* **Parts list.** With only Q1 worn out, Q1 is blamed for about 33 cents (0.5 mV) and every other part for under 0.5 cent; the contributions add to the total error.
+* **TRIM (SERVICE)** cancels the offset (under 0.01 cent) and leaves the scale error unchanged.
+* **Thermal.** 10 to 90 % rise equals 2.2 tau within 2 %; stepping does not depend on step length; COLD START restarts the clock; one tau of audio time after a cold start the pair is at 63 % of its rise. Warm-up pitch walk stays inside 25 cents and finishes.
+* **Rails.** A worn reservoir makes more than 1.5x the ripple of a recapped one; 60 dB regulator; 100 Hz on 50 Hz mains, 120 Hz on 60.
+* **Measured pitch equals the model.** The frequency of the rendered sine, measured from zero crossings, matches the model's error within 0.6 cent on three units at AGE 0.8 and 35 C; at least one of 59 units moves by 3 cents or more between AGE 0 and 1.
+* **No clock ageing.** Five minutes of play before a note changes nothing, to the bit (owner decision 2).
+* **No allocation** in the model's update path or in `process` with every control moving (counting allocator).
+
+M1 deviations from the first draft, all deliberate: leakage x6 (the 3.3 table) replaces the 2.1 formula's x5; the reference oscillators are premium grade (a matched pair on one die, 1 % apart in thermal time constant) so a new unit is in tune to a few cents; the tempco resistor is clamped against the pair, shares its steady-state rise and follows it 5 % later, and the converter is calibrated at 25 C ambient with the unit warm (a technician calibrates a warm instrument); QUALITY in M1 sets only the wear model's update rate (100 / 200 / 400 Hz). The uncompensated scale error at +20 K is -6.3 % of the interval (the octave shrinks); the same 20 K expressed as the correction needed is +6.7 %, which is the number M2's criterion below must use.
+
+**M2. Blocks core and BLOCKS engine (1 week).** Compile (graph to arrays, topological order, delay insertion), crossfade handover, blocks: CORE SAW, CORE PULSE, SINE, NOISE, LADDER-4, SVF, VCA-OTA, VCA-LIN, ADSR, AD, LFO-TRI, MIX-OPAMP, OUT, KEYS; `block_costs` at ECO, NORMAL and HIGH. Accept:
 * With AGE 0, CHAOS 0, TEMP 25: pitch error < 0.5 cent over 6 octaves for CORE SAW; ladder resonance self-oscillates between k = 3.9 and 4.1 at the nominal parts; THD of VCA at -10 dBFS < -60 dB.
-* With AGE 1: pitch scale error measurable (>= 3 cents at 6 octaves for some serial), VCA bleed -60 dB or worse, ADSR top level < 98% of the rail target, pot noise events present.
-* TEMP +20 K from calibration with an uncompensated converter: pitch scale +6.6% +-0.3% (about 228 cents at 3 octaves of CV); with the tempco resistor fitted the residual is below 10% of that.
+* With AGE 1: pitch scale error measurable (>= 3 cents at 6 octaves for some serial), VCA bleed -60 dB or worse, ADSR top level < 98 % of the rail target, pot noise events present.
+* TEMP +20 K from calibration with an uncompensated converter: the octave shrinks by 6.3 % ± 0.3 % (about 226 cents at 3 octaves of control); with the tempco resistor fitted the residual is below 10 % of that.
 * Warm-up: pitch drifts monotonically by 0 to 25 cents in the first 10 minutes of simulated time, then settles to < 1 cent per minute.
 * All blocks silent for 5 s at rest (no denormal CPU spike: cost on silence < 1.2x idle).
-* Cost: default patch within the 25 unit voice budget measured by `block_costs`.
+* Cost: default patch within the 25-unit voice budget at NORMAL; the HIGH cost is measured and recorded (it decides the step-down thresholds of 7.4).
 
-**M3. UI: PATCH, BLOCK, PLAY, ENV, presets via Collection (1 to 2 weeks).** Canvas, cabling, parts list with wear bars, ENV page with AGE/TEMP, collections, ASSIGN on PLAY, hardware map (6.2). Accept: layout test (every zone >= 48 px, 8 px apart, on screen, no glyph < 12 px, contrast >= 7:1); every parameter of `params.rs` is reachable from a page; ASSIGN picker lists them and routes a stick axis to cutoff and moves it; preset harness (`features.rs`) passes for 24 factory presets (level 0.1..0.9, ring-out within 12 s, distinct audio distance); hardware keys drive every page in the sim; pictures `circuits-*.png` with 48 px finger circles.
+**M3. UI: PATCH, BLOCK, PLAY, ENV, presets via Collection (1 to 2 weeks).** Canvas, cabling, parts list with wear bars, ENV page with AGE/TEMP/QUALITY, collections, ASSIGN on PLAY, hardware map (6.2). Accept: layout test (every zone >= 48 px, 8 px apart, on screen, no glyph < 12 px, contrast >= 7:1); every parameter of `params.rs` is reachable from a page; ASSIGN picker lists them and routes a stick axis to cutoff and moves it; preset harness (`features.rs`) passes for 24 factory presets (level 0.1..0.9, ring-out within 12 s, distinct audio distance); hardware keys drive every page in the sim; pictures `circuits-*.png` with 48 px finger circles.
 
-**M4. Full wear and environment (1 week).** Supply model (ripple, sag, crosstalk), BBD effects, remaining blocks to 36, per-part WEAR/NEW/REPLACE, SERIAL, TRIM, CHAOS, drift scope, wear map. Accept: 100/120 Hz ripple spur visible at expected level (|spur - model| < 3 dB) and shrinks 20 dB with new reservoir cap; sag: 8 notes drop output level of the bass note by 0.5 to 2 dB at AGE 1 (and < 0.2 dB at AGE 0); crosstalk -50 to -80 dB per wear, with the right spectral tilt; TRIM removes offset but not scale error; "recap" (REPLACE on electrolytics) measurably cuts hum; deterministic per serial.
+**M4. Full wear and environment (1 week).** Supply model (ripple, sag, crosstalk), BBD effects, remaining blocks to 36, per-part WEAR / NEW / REPLACE / REDRAW, TRIM for the VCA, drift scope, wear map. Accept: 100/120 Hz ripple spur visible at expected level (|spur - model| < 3 dB) and shrinks 20 dB with a new reservoir cap; sag: 8 notes drop output level of the bass note by 0.5 to 2 dB at AGE 1 (and < 0.2 dB at AGE 0); crosstalk -50 to -80 dB per wear, with the right spectral tilt; TRIM removes offset but not scale error; "recap" (REPLACE on electrolytics) measurably cuts hum; deterministic per serial.
 
-**M5. Presets and bank (1 week).** Native `PresetSource`, patch JSON schema (versioned, forward-compatible), 60 factory presets, user save/load, LAB category. Accept: every preset plays through the real engine via the harness; category rules (e.g. DRONE sustains >= 8 s; PERC decays < 1 s); patch JSON round-trips bit-identical; invalid/hostile JSON (unknown block, cycle without delay, 10 000 cables) is rejected with a message and never panics (fuzz test).
+**M5. PARTS solver, headless (2 weeks).** Netlist, MNA, K-method, island split, the part catalogue of 5.1 on top of the M1 `Part`, complexity bar, the offline SPICE referee (`tools/circuits_ref/`), no UI. Accept: against stored golden references, RC low-pass response within 0.1 dB, diode clipper THD within 1 dB (harmonics 2 to 5), BJT differential pair tanh transfer within 2 %, a transistor ladder reproduces within 1 dB resonance peak; solver never exceeds budget on the complexity-bar limit (measured cycles, at ECO, NORMAL and HIGH) and never diverges (1000 random boards, no NaN, bounded, no allocation); wear changes the result as in BLOCKS mode for the same circuit within 10 %.
 
-**M6. PARTS mode (2 to 3 weeks).** Netlist, MNA, K-method, island split, part catalogue, board editor, probes, wrap-as-block. Accept: against stored golden references from the offline SPICE referee, RC low-pass response within 0.1 dB, diode clipper THD within 1 dB (harmonics 2 to 5), BJT differential pair tanh transfer within 2%, a transistor ladder reproduces within 1 dB resonance peak; solver never exceeds budget on the complexity-bar limit (measured cycles) and never diverges (1000 random boards, no NaN, bounded); wear changes the result as in BLOCKS mode for the same circuit within 10%.
+**M6. BENCH editor and wrap-as-block (1 to 2 weeks).** The BENCH page (5.4): tray, grid board, wires, probes, SCOPE / METER, plain-word errors, zoom, wrap a board as a custom block with chosen jacks. Accept: layout test for BENCH (zones, glyphs, contrast); every part and every probe is reachable from the hardware keys; 1000 random edit sequences never panic and leave a valid board; the complexity bar refuses an over-limit board with a message and the board never runs; a wrapped board plays in BLOCKS mode and wears like the unwrapped board (within 10 %); pictures with finger circles.
 
-**M7. Polish and teaching (open).** Tutorials ("recap a dead synth"), more blocks, spring-lite, inductor/transformer, tube, failure drama mode, MIDI/CV export of the drift as a modulation source, USB patch sharing.
+**M7. Presets and bank (1 week).** Native `PresetSource`, patch JSON schema (versioned, forward-compatible, includes wrapped blocks and wear overrides), 60 factory presets with at least 8 BENCH and 6 LAB, user save/load. Accept: every preset plays through the real engine via the harness; category rules (e.g. DRONE sustains >= 8 s; PERC decays < 1 s); patch JSON round-trips bit-identical; invalid/hostile JSON (unknown block, cycle without delay, 10 000 cables, a board past the complexity limit) is rejected with a message and never panics (fuzz test); no preset stores DRAMA, and loading any preset leaves it OFF.
+
+**M8. DRAMA mode and the release gate (1 to 2 weeks).** Section 5.5: the four failure models, the toggle, SAFE RESET, the limiter. Accept: the four per-failure criteria of 5.5; DRAMA is OFF in a fresh app, after every preset load and after RANDOM / MUTATE; with DRAMA on and every failure forced, output never exceeds the -3 dBFS ceiling, never NaN, CPU within 5 % extra; SAFE RESET fades in 50 ms ± 5 ms and restores the pre-failure sound; deterministic per SERIAL; with DRAMA off, every collection at AGE 1 stays above -40 dBFS. **Release gate:** M0 to M8 acceptance all green on the sim; M2's target-hardware cost measurement done for ECO, NORMAL and HIGH, with the step-down thresholds set from it; docs (`docs/CIRCUITS.md`, user manual, presets, ports) current.
+
+**M9. After the release (open).** Tutorials ("recap a dead synth"), more blocks, spring-lite, inductor/transformer, tube, MOSFET, vactrol, MIDI/CV export of the drift as a modulation source, USB patch sharing.
+
 
 ## 9. Proposed module layout
 
@@ -388,14 +444,15 @@ docs/CIRCUITS.md                            this file
 src/apps/circuits/
   mod.rs               create(), App impl, page routing, shared state, ASSIGN/PlayColumn hooks
   params.rs            every public parameter (labels are stable preset keys), mod ports
-  model/
-    mod.rs  rng.rs     SplitMix64 hash, draws
-    catalog.rs         PartSpec tables per kind and grade
-    part.rs            Part, PartState, effective_value()
-    wear.rs            AgeCurve per kind, wear_eff()
+  model/             (M1, built)
+    mod.rs  rng.rs     SplitMix64 hash, draws; Env
+    catalog.rs         PartSpec tables per kind and grade; age weights
+    part.rs            Part, PartState, the effective value rule, wear curves
+    expconv.rs         the exponential converter built from parts (M1)
     thermal.rs         thermal nodes, warm-up
     rails.rs           raw rail, regulator, sag, ripple, crosstalk term
-    noise.rs           thermal and 1/f generators (per block, shared RNG)
+    noise.rs           thermal and 1/f generators (per block, shared RNG)  (M2)
+    failure.rs         DRAMA failure models and SAFE RESET (M8)
   blocks/
     mod.rs spec.rs     Block trait, BlockSpec registry, cost()
     osc.rs vcf.rs vca.rs env.rs lfo.rs mix.rs io.rs
@@ -421,7 +478,7 @@ No edits outside this list except the registration points above (the factory dat
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Scope: three products in one (workshop, wear engine, simulator) | Never ships | Wear engine (M1) + 14 blocks (M2) is already a complete instrument; PARTS mode is last and optional; milestones are shippable one by one |
+| Scope: four products in one (workshop, wear engine, simulator, failure mode) | Never ships | Wear engine (M1) + 14 blocks (M2) is already a complete instrument; PARTS mode is in the first release (owner decision 1) so it is built headless first (M5) and given its editor later (M6); each milestone is internally shippable and the release gate is M8 |
 | Wear sounds like a gimmick (random detune and hiss) | Defeats the purpose | Model causes only; the parts list tells which part made which error; M1/M2 tests assert physical numbers (0.33%/K, 67 cents/mV) |
 | Numbers wrong for real instruments | Credibility | State they are typical, calibrate by measuring against documented datasheet curves, expose per-grade tables as data (`catalog.rs`) so they can be tuned without code |
 | CPU on the 800 MHz target | Glitches | Cost units and `voices_within`, control-rate wear, ECO quality fallback, overload shedding, per-block `block_costs` run on target hardware at M2 (not yet measured; the repo has only desktop numbers) |
@@ -429,15 +486,18 @@ No edits outside this list except the registration points above (the factory dat
 | Allocation or locking creeping into the audio path | Glitches | Counting allocator test on `process`/`update`; code review checklist; compile on UI thread and hand over |
 | Patch topology does not fit the generic preset backend | Presets limited | Collection selector for M1 to M3, native `PresetSource` at M5 (precedent: Prophet, Tessera) |
 | UI too dense for a 5 inch screen | Unusable patching | Cap block count (24) and cable count (64), 2x zoom, collections place pre-wired groups, normalled connections give sound with zero cables, auto-tidy |
-| Randomness breaks repeatability | Flaky tests, patches that change | All draws seeded by (serial, part path); no global RNG; "wall-clock ageing" off by default |
+| Randomness breaks repeatability | Flaky tests, patches that change | All draws seeded by (serial, part path); no global RNG; no wall-clock ageing at all (owner decision 2) |
 | Dead or silent default after heavy wear | Bad first impression | Worst-case wear is clamped to still-playable (failures only in opt-in drama mode); a test asserts output level > -40 dBFS for all collections at AGE 1 |
 | Naming and licence | Rule breach | Generic names only (section 1), no schematic copied: every block circuit is a textbook topology re-derived, recorded in `docs/NAMING_AND_LICENCES.md` terms; CI grep of UI strings against the banned-name list already used by the repo |
+| The name "Circuits" is one letter from a well-known groovebox's name (`docs/NAMING_AND_LICENCES.md`, rule 4: same-category exact-name conflict) | A rename late in the work | It is a plural common noun and the app is a different kind of product (a synth workshop), so it is not an exact-name match; the owner chose the name. Re-check before the release gate (M8); the id and file names are one grep to rename |
+| DRAMA is harsh or surprising | A bad first impression, or a loud squeal | Off by default, never in presets, limiter at -3 dBFS while on, SAFE RESET always visible, severity ramps with wear; M8 tests the ceiling and the reset time |
+| HIGH is the default but the device cannot afford it | Glitches or a permanently stepped-down sound | Automatic step-down with a visible lamp (7.4); M2 measures the real cost of each level on the target before M3 sizes the UI; the sim defaults to HIGH |
 | Hardware untested | Surprises on device | State it in every log entry; M2 target-cost measurement is a gate for M3 sizing |
 | Thermal/age state saved with presets makes recall inconsistent | "Why does it sound different" | Presets store AGE/TEMP/SERIAL only; thermal state always restarts at the WARM-UP setting |
 
-## Appendix: decisions needed from Max
+## Appendix: decisions (answered 2026-11-11)
 
-1. Ship PARTS mode in v1 or after the first public build? (Brief assumes after M5.)
-2. Is wall-clock "break-in" ageing (the unit ages as you use it) wanted, or only the AGE control? (Brief: off by default, optional.)
-3. Should failure "drama" (dead caps, dry joints) exist at all? (Brief: opt-in.)
-4. Quality default on hardware: ECO or NORMAL? (Brief: NORMAL on sim, ECO until M2 measures the target.)
+1. PARTS mode in the first release: **yes** (section 0, milestones M5 to M7, release gate M8).
+2. Wall-clock "break-in" ageing: **no**; only the AGE control and per-part wear (section 3.3).
+3. Failure DRAMA: **yes**, opt-in, with a safe reset (section 5.5, M8).
+4. Quality default: **HIGH** (section 7.3), with automatic step-down on overload (section 7.4).

@@ -664,6 +664,17 @@ No ports (a screen-only app).
 | out | Chordsmith: Gate Out | gate/trig | works | moved in the audit |
 | out | Chordsmith: Trig Out | gate/trig | works | moved in the audit |
 
+### Circuits
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Circuits: Age | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Circuits: Temp | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Circuits: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Circuits: Trig | gate/trig | works | measured: driving it changes the sound |
+| out | audio Circuits | audio | works | audible in the audit |
+
 ### Colossus
 
 | dir | port | kind | status | note |
@@ -1688,4 +1699,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-105 apps. Port rows: 254 works, 692 wired, 186 unverified, 0 declared only, 0 missing, 9 n/a.
+106 apps. Port rows: 258 works, 694 wired, 186 unverified, 0 declared only, 0 missing, 9 n/a.
