@@ -225,6 +225,7 @@ fn the_hardware_keys_reach_every_part_probe_and_field_and_add_delete_name_and_wr
     for drawn in [true, false] {
         a.ui.bench.load_starter(2);
         a.ui.bench.schematic = drawn;
+        a.ui.bench.zoom = Some(1.0);
         let n = a.ui.bench.net.comps.len();
         assert!(n > BENCH_ROWS, "this starter needs the list to scroll");
         let mut seen = std::collections::BTreeSet::new();
@@ -233,9 +234,7 @@ fn the_hardware_keys_reach_every_part_probe_and_field_and_add_delete_name_and_wr
             seen.insert(sel);
             // the part in focus is always on screen: its row in the list, its symbol in the schematic's window
             if drawn {
-                let r = a.ui.bench.schem().sym(sel).expect("every part has a symbol").rect();
-                let (x, y) = (r.x - a.ui.bench.pan.0, r.y - a.ui.bench.pan.1);
-                assert!(x >= 0 && y >= 0 && x + r.w <= BENCH_VIEW.w && y + r.h <= BENCH_VIEW.h, "part {sel} is not in the window: {x}, {y}");
+                assert!(whole_in_window(a.ui.bench.sym_screen(sel).expect("every part has a symbol")), "part {sel} is not in the window");
             } else {
                 assert!(a.ui.zones().iter().any(|(h, _)| *h == Hit::BPart(sel - a.ui.bench.scroll)), "part {sel} is not shown");
             }
@@ -556,12 +555,14 @@ fn the_schematic_is_the_default_view_a_tap_selects_a_drag_pans_and_wear_tints() 
     assert!(a.ui.bench.schematic && a.ui.zones().iter().any(|(h, _)| *h == Hit::BSchem));
     a.ui.bench.net = chain_of_diodes();
     a.ui.bench.wear = vec![None; a.ui.bench.net.comps.len()];
+    assert_eq!(a.ui.bench.zoom, None, "a board opens in FIT");
+    a.ui.bench.zoom = Some(1.0);
     a.ui.bench.select(2);
     let s = a.ui.bench.schem();
     assert!(s.w > BENCH_VIEW.w, "this board is wider than the window: {}", s.w);
     // a tap on a symbol selects that part (the list and the panel follow, they share the selection)
-    let r = s.sym(1).unwrap().rect();
-    let at = ((BENCH_VIEW.x + r.x + r.w / 2 - a.ui.bench.pan.0) as f32, (BENCH_VIEW.y + r.y + r.h / 2 - a.ui.bench.pan.1) as f32);
+    let r = a.ui.bench.sym_screen(1).unwrap();
+    let at = (r.0 + r.2 / 2.0, r.1 + r.3 / 2.0);
     assert!(BENCH_VIEW.contains(at.0, at.1));
     a.slint_pointer_pick(at.0, at.1);
     a.slint_pointer_pick(-1.0, -1.0);
@@ -580,8 +581,7 @@ fn the_schematic_is_the_default_view_a_tap_selects_a_drag_pans_and_wear_tints() 
     assert_eq!(a.ui.bench.pan.0, s.w - BENCH_VIEW.w);
     // selecting a part that is out of the window brings it in
     a.ui.bench.select(0);
-    let r = s.sym(0).unwrap().rect();
-    assert!(r.x - a.ui.bench.pan.0 >= 0 && r.x + r.w - a.ui.bench.pan.0 <= BENCH_VIEW.w);
+    assert!(whole_in_window(a.ui.bench.sym_screen(0).unwrap()));
     // wear tints a symbol: a part worn out by hand is drawn in another colour than its new neighbours
     assert_ne!(wear_tint(0.0), wear_tint(1.0));
     let count = |a: &CircuitsApp, col: u32| (BENCH_VIEW.y..BENCH_VIEW.y + BENCH_VIEW.h).flat_map(|y| (BENCH_VIEW.x..BENCH_VIEW.x + BENCH_VIEW.w).map(move |x| (x, y))).filter(|(x, y)| a.canvas.get(*x, *y) & 0xFF_FFFF == col).count();
@@ -611,4 +611,87 @@ fn the_schematic_is_the_default_view_a_tap_selects_a_drag_pans_and_wear_tints() 
     assert_eq!(a.ui.bench.name(), "BA");
     tap_zone(&mut a, Hit::BName);
     assert!(!a.ui.bench.naming);
+}
+
+/// Whether a box on the screen (x, y, w, h) lies wholly in the schematic's window.
+fn whole_in_window(r: (f32, f32, f32, f32)) -> bool {
+    let v = BENCH_VIEW;
+    r.0 >= v.x as f32 && r.1 >= v.y as f32 && r.0 + r.2 <= (v.x + v.w) as f32 && r.1 + r.3 <= (v.y + v.h) as f32
+}
+
+#[test]
+fn a_board_opens_in_fit_with_all_of_it_in_the_window_and_zoom_steps_in_and_out() {
+    let mut a = on_bench();
+    let mask = MASK & 0xFF_FFFF;
+    for i in 0..starters::NAMES.len() {
+        a.ui.bench.zoom = Some(1.5);
+        a.ui.bench.pan = (300, 300);
+        a.ui.bench.load_starter(i);
+        assert_eq!(a.ui.bench.zoom, None, "{}: a board opens in FIT", starters::NAMES[i]);
+        let s = a.ui.bench.schem();
+        let k = Bench::fit_scale(&s);
+        assert!(k <= 1.0 && s.w as f32 * k <= BENCH_VIEW.w as f32 + 0.01 && s.h as f32 * k <= BENCH_VIEW.h as f32 + 0.01, "{}: the sheet is larger than the window at {k}", starters::NAMES[i]);
+        a.paint();
+        assert_eq!(a.ui.bench.pan, (0, 0));
+        for c in 0..a.ui.bench.net.comps.len() {
+            assert!(whole_in_window(a.ui.bench.sym_screen(c).unwrap()), "{}: part {c} is not wholly in the window", starters::NAMES[i]);
+        }
+        // nothing is cut off: no ink on the window's outermost pixels, and none of the schematic's ink outside it
+        let v = BENCH_VIEW;
+        let edge = (v.x..v.x + v.w).flat_map(|x| [(x, v.y), (x, v.y + v.h - 1)]).chain((v.y..v.y + v.h).flat_map(|y| [(v.x, y), (v.x + v.w - 1, y)]));
+        for (x, y) in edge {
+            assert_eq!(a.canvas.get(x, y) & 0xFF_FFFF, mask, "{}: something is drawn up to the window's edge at ({x}, {y})", starters::NAMES[i]);
+        }
+        // every part can be tapped where it is drawn
+        for c in 0..a.ui.bench.net.comps.len() {
+            let r = a.ui.bench.sym_screen(c).unwrap();
+            a.slint_pointer_pick(r.0 + r.2 / 2.0, r.1 + r.3 / 2.0);
+            a.slint_pointer_pick(-1.0, -1.0);
+            assert_eq!(a.ui.bench.sel, c, "{}: a tap on part {c}", starters::NAMES[i]);
+        }
+    }
+    // at any scale and pan, nothing of the schematic is painted outside its window
+    a.ui.bench.net = chain_of_diodes();
+    a.ui.bench.wear = vec![None; a.ui.bench.net.comps.len()];
+    a.ui.bench.select(0);
+    a.ui.bench.zoom = None;
+    let ink = |a: &CircuitsApp| {
+        let v = BENCH_VIEW;
+        let mut n = 0;
+        for y in v.y - 4..v.y + v.h + 4 {
+            for x in v.x - 4..v.x + v.w + 4 {
+                // (the panel's four rounded corners are not the board's colour)
+                let corner = (x < v.x || x >= v.x + v.w) && (y < v.y || y >= v.y + v.h);
+                if !corner && !v.contains(x as f32, y as f32) && a.canvas.get(x, y) & 0xFF_FFFF != mask {
+                    n += 1;
+                }
+            }
+        }
+        n
+    };
+    a.paint();
+    assert!(Bench::fit_scale(&a.ui.bench.schem()) < 0.75, "this board is drawn small in FIT");
+    assert_eq!(ink(&a), 0);
+    // ZOOM + goes up the steps and stops at the largest, ZOOM - comes back down and ends in FIT
+    let mut seen = vec![];
+    for _ in 0..8 {
+        tap_zone(&mut a, Hit::BZoomIn);
+        seen.push(a.ui.bench.zoom);
+        a.ui.bench.pan = (10_000, 10_000);
+        a.paint();
+        assert_eq!(ink(&a), 0, "at {:?}", a.ui.bench.zoom);
+        let s = a.ui.bench.schem();
+        let k = a.ui.bench.scale(&s);
+        assert_eq!(a.ui.bench.pan.0, (s.w as f32 * k).ceil() as i32 - BENCH_VIEW.w, "the pan stops at the sheet's edge");
+    }
+    assert_eq!(a.ui.bench.zoom, Some(*ZOOMS.last().unwrap()));
+    assert!(seen.windows(2).all(|w| w[0] <= w[1]));
+    for _ in 0..8 {
+        tap_zone(&mut a, Hit::BZoomOut);
+    }
+    assert_eq!(a.ui.bench.zoom, None);
+    tap_zone(&mut a, Hit::BZoomIn);
+    assert!(a.ui.bench.zoom.is_some());
+    tap_zone(&mut a, Hit::BFit);
+    assert_eq!(a.ui.bench.zoom, None);
 }

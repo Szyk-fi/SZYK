@@ -680,8 +680,14 @@ fn render_circuits_pictures() {
         shot(&mut a, p.as_mut(), &format!("bench-s{i}"));
     }
     a.ui.bench.load_starter(2);
+    a.ui.bench.zoom = Some(1.0);
     a.ui.bench.select(a.ui.bench.net.comps.len() - 1);
     shot(&mut a, p.as_mut(), "bench-panned");
+    a.ui.bench.zoom = Some(1.5);
+    a.ui.bench.select(0);
+    shot(&mut a, p.as_mut(), "bench-zoomed");
+    a.ui.bench.zoom = Some(1.0);
+    a.ui.bench.select(a.ui.bench.net.comps.len() - 1);
     a.ui.bench.wear[a.ui.bench.sel - 1] = Some(1.0);
     a.ui.bench.wear[a.ui.bench.sel - 2] = Some(0.5);
     shot(&mut a, p.as_mut(), "bench-worn");

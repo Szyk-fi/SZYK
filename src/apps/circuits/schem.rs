@@ -21,6 +21,8 @@ pub const SLOT_W: i32 = 80;
 /// The height of a lane for a two-pin part and for a part with more pins.
 pub const LANE_2: i32 = 72;
 pub const LANE_N: i32 = 108;
+/// Under this scale the sheet's words (16 px type, never drawn smaller) are left out: they would lie on each other.
+pub const TEXT_SCALE: f32 = 0.75;
 const MARGIN_X: i32 = 44;
 const RAIL_Y: i32 = 6;
 const UP_ROW: i32 = RAIL_Y + 6 + BOX / 2;
@@ -326,7 +328,9 @@ pub fn layout(net: &Netlist) -> Schem {
 
 /// A line clipped to `clip` (Liang-Barsky); nothing of the schematic is drawn outside its window.
 pub fn line_in(c: &mut Canvas, clip: Rect, a: (f32, f32), b: (f32, f32), t: f32, col: u32) {
-    let (x0, y0, x1, y1) = (clip.x as f32, clip.y as f32, (clip.x + clip.w) as f32, (clip.y + clip.h) as f32);
+    // (the line has a width and round ends: its middle stays that far inside)
+    let m = t * 0.5 + 1.0;
+    let (x0, y0, x1, y1) = (clip.x as f32 + m, clip.y as f32 + m, (clip.x + clip.w) as f32 - m, (clip.y + clip.h) as f32 - m);
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let (mut lo, mut hi) = (0.0f32, 1.0f32);
     for (p, q) in [(-dx, a.0 - x0), (dx, x1 - a.0), (-dy, a.1 - y0), (dy, y1 - a.1)] {
@@ -349,14 +353,15 @@ pub fn line_in(c: &mut Canvas, clip: Rect, a: (f32, f32), b: (f32, f32), t: f32,
 }
 
 /// Draws the symbol of a part with its box centred on (cx, cy) on the screen.
-pub fn draw_symbol(c: &mut Canvas, clip: Rect, el: El, cx: i32, cy: i32, turn: Turn, col: u32, number: usize) {
+pub fn draw_symbol(c: &mut Canvas, clip: Rect, el: El, at: (f32, f32), k: f32, turn: Turn, col: u32, number: usize) {
+    let (cx, cy) = at;
     // symbols are drawn lying down with pin 0 at the left; `turn` maps that onto the screen
     let map = |u: f32, v: f32| -> (f32, f32) {
         match turn {
-            Turn::Right => (cx as f32 + u, cy as f32 + v),
-            Turn::Left => (cx as f32 - u, cy as f32 + v),
-            Turn::Down => (cx as f32 + v, cy as f32 + u),
-            Turn::Up => (cx as f32 + v, cy as f32 - u),
+            Turn::Right => (cx + k * u, cy + k * v),
+            Turn::Left => (cx - k * u, cy + k * v),
+            Turn::Down => (cx + k * v, cy + k * u),
+            Turn::Up => (cx + k * v, cy - k * u),
         }
     };
     let mut poly = |pts: &[(f32, f32)]| {
@@ -463,21 +468,25 @@ pub fn draw_symbol(c: &mut Canvas, clip: Rect, el: El, cx: i32, cy: i32, turn: T
             // a flag on its node: a ring with the probe's number
             poly(&[(-24.0, 0.0), (-8.0, 0.0)]);
             let (px, py) = map(4.0, 0.0);
-            let r = Rect::new(px as i32 - 13, py as i32 - 13, 26, 26);
+            let half = (13.0 * k).ceil() as i32;
+            let r = Rect::new(px as i32 - half, py as i32 - half, 2 * half, 2 * half);
             if r.x >= clip.x && r.y >= clip.y && r.x + r.w <= clip.x + clip.w && r.y + r.h <= clip.y + clip.h {
-                c.ring(px, py, 12.0, 2.0, col);
-                c.text(&format!("{number}"), px as i32, py as i32 - 8, Fnt::M, 1, col, 0);
+                c.ring(px, py, 12.0 * k, 2.0, col);
+                // (the number is 16 px type: it is left out when the ring is too small to hold it)
+                if k >= TEXT_SCALE {
+                    c.text(&format!("{number}"), px as i32, py as i32 - 8, Fnt::M, 1, col, 0);
+                }
             }
         }
     }
 }
 
 /// Draws a ground symbol or a rail flag at the end of a stub.
-pub fn draw_tag(c: &mut Canvas, clip: Rect, t: &Tag, ox: i32, oy: i32, col: u32) {
-    let (x, y) = ((t.at.0 + ox) as f32, (t.at.1 + oy) as f32);
+pub fn draw_tag(c: &mut Canvas, clip: Rect, t: &Tag, at: (f32, f32), k: f32, col: u32) {
+    let (x, y) = at;
     if t.node == GND {
         // three bars, across the way the stub runs
-        for (k, half) in [(0.0f32, 8.0f32), (4.0, 5.0), (8.0, 2.0)] {
+        for (k, half) in [(0.0f32, 8.0f32 * k), (4.0 * k, 5.0 * k), (8.0 * k, 2.0 * k)] {
             let (a, b) = match t.dir {
                 0 => ((x - k, y - half), (x - k, y + half)),
                 1 => ((x + k, y - half), (x + k, y + half)),
@@ -488,7 +497,7 @@ pub fn draw_tag(c: &mut Canvas, clip: Rect, t: &Tag, ox: i32, oy: i32, col: u32)
         }
     } else {
         // a rail flag: a bar and the rail's sign
-        let (a, b) = if t.dir < 2 { ((x, y - 7.0), (x, y + 7.0)) } else { ((x - 7.0, y), (x + 7.0, y)) };
+        let (a, b) = if t.dir < 2 { ((x, y - 7.0 * k), (x, y + 7.0 * k)) } else { ((x - 7.0 * k, y), (x + 7.0 * k, y)) };
         line_in(c, clip, a, b, 2.0, col);
         let (tx, ty) = match t.dir {
             0 => (x as i32 - 12, y as i32 - 8),
@@ -496,7 +505,7 @@ pub fn draw_tag(c: &mut Canvas, clip: Rect, t: &Tag, ox: i32, oy: i32, col: u32)
             2 => (x as i32 - 4, y as i32 - 18),
             _ => (x as i32 - 4, y as i32 + 3),
         };
-        if tx >= clip.x && ty >= clip.y && tx + 8 <= clip.x + clip.w && ty + 16 <= clip.y + clip.h {
+        if k >= TEXT_SCALE && tx >= clip.x && ty >= clip.y && tx + 8 <= clip.x + clip.w && ty + 16 <= clip.y + clip.h {
             c.text(if t.node == VPOS { "+" } else { "-" }, tx, ty, Fnt::M, 1, col, -1);
         }
     }

@@ -156,6 +156,10 @@ pub enum Hit {
     BSchem,
     BName,
     BView,
+    /// the schematic's scale: the whole board in the window, one step smaller, one step larger
+    BFit,
+    BZoomOut,
+    BZoomIn,
     BPick(usize),
     BPickCancel,
     /// a knob tile on the BLOCK page
@@ -872,6 +876,12 @@ impl Ui {
             Some(Hit::BPlus) => self.bench.step_field(1, self.fine, sh.age_eff.get()),
             Some(Hit::BSchem) => self.bench.schem_down(x, y),
             Some(Hit::BName) => self.bench.naming = !self.bench.naming,
+            Some(Hit::BFit) => {
+                self.bench.zoom = None;
+                self.bench.reveal();
+            }
+            Some(Hit::BZoomOut) => self.bench.zoom_step(-1),
+            Some(Hit::BZoomIn) => self.bench.zoom_step(1),
             Some(Hit::BView) => {
                 self.bench.schematic = !self.bench.schematic;
                 self.bench.reveal();
