@@ -1390,7 +1390,7 @@ leaves a pad wrong for long.
 ### 8.3 Kids
 
 The **Kids** apps (five for ages 6-9 and five for ages 10-12) are *shelved*: none is installed now
-(`attic/apps` holds <!--n:shelved-->52<!--/n--> shelved apps in all, these among them). Each draws its whole screen itself, with big pictures and
+(`attic/apps` holds <!--n:shelved-->56<!--/n--> shelved apps in all, these among them). Each draws its whole screen itself, with big pictures and
 a line of help along the bottom; F1 always goes home. They share one small
 sound engine (`src/apps/kids_kit.rs`): a glockenspiel and marimba built
 from their bars' real overtones, a Karplus-Strong harp, organ, flute,

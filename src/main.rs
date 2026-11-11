@@ -22,7 +22,6 @@ mod arpeggiator;
 mod audio;
 mod audio_bus;
 mod audio_devices;
-mod camera_ai;
 mod clock;
 mod clouds_ffi;
 mod controller;

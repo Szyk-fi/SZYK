@@ -1,0 +1,17 @@
+{
+  "name": "Euro CV Out",
+  "vendor": 1,
+  "product": 26,
+  "revision": 1,
+  "current_ma": 150,
+  "description": "Eurorack precision CV out: AD5689R 16-bit + OPA2196 at \u00b112 V (TPS65131), \u00b15 V, DC-coupled, 1k outputs",
+  "resources": [
+    {
+      "kind": "cv_out",
+      "count": 2,
+      "lane": "spi",
+      "bipolar": true,
+      "param": 10000
+    }
+  ]
+}

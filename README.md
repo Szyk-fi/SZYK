@@ -1,6 +1,6 @@
 # ROVE
 
-ROVE is a self-contained groovebox/instrument simulator: <!--n:total-->106<!--/n--> installed
+ROVE is a self-contained groovebox/instrument simulator: <!--n:total-->102<!--/n--> installed
 apps (synths, effects, sequencers, recorders) sharing one real-time audio
 engine, one modulation bus, and one control surface (4x4 pad grid, D-pad,
 four knobs/encoders, F1-F4). It's a software simulation of a piece of

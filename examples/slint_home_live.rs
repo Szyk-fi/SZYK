@@ -125,9 +125,6 @@ mod live_midi;
 
 // Every app, found by build.rs exactly as the device binary finds them
 // (see src/apps/mod.rs) -- adding an app needs no edit here.
-// The camera apps (apps/gesture, face, crowd, color_motion...) use it; owned by whoever builds them (see AGENTS.md).
-#[path = "../src/camera_ai/mod.rs"]
-mod camera_ai;
 #[path = "../src/apps/mod.rs"]
 mod apps;
 #[path = "../src/note_bus.rs"]
@@ -9147,6 +9144,10 @@ fn main() {
     }
     if args.get(1).map(String::as_str) == Some("--render-stills") {
         showcase::stills(args.get(2).expect("usage: --render-stills OUTPUT_DIRECTORY"));
+        return;
+    }
+    if args.get(1).map(String::as_str) == Some("--record-turing") {
+        showcase::record_turing(args.get(2).expect("usage: --record-turing OUTPUT_DIRECTORY"));
         return;
     }
     if args.get(1).map(String::as_str) == Some("--render-showcase") {

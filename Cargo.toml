@@ -139,9 +139,7 @@ ymfm-sys = "0.2"
 # .vgz (gzipped VGM) files are unpacked before Game_Music_Emu sees them.
 flate2 = "1"
 mlua = { version = "0.10", features = ["lua53", "vendored"] }
-# Camera apps (src/camera_ai, docs/CAMERA_AI.md): on-device vision. tract runs the ONNX networks (pure Rust, MIT OR
-# Apache-2.0, builds for aarch64 Linux); image decodes the sample pictures and PNG/JPEG sequences.
-tract-onnx = "0.23.9"
+# image: used by the pedalboard picture tests. (The camera apps and their tract-onnx engine moved to attic/.)
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # Remote play (src/remote.rs): a pure-Rust JPEG encoder with no dependencies of
 # its own (one new crate in Cargo.lock). The HTTP/WebSocket server is std-only.
@@ -156,11 +154,6 @@ jpeg-encoder = "0.6"
 objc2 = "0.6"
 objc2-foundation = "0.3"
 objc2-game-controller = "0.3"
-nokhwa = { version = "0.10.11", features = ["input-avfoundation"] }
-
-# The webcam on Linux (Apache-2.0; macOS uses AVFoundation through the same crate, above).
-[target.'cfg(target_os = "linux")'.dependencies]
-nokhwa = { version = "0.10.11", features = ["input-v4l"] }
 
 # The USB serial driver for a monome grid (src/apps/grid_kit.rs): raw termios.
 # Already in the lockfile through other crates.
