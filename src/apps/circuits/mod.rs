@@ -14,6 +14,7 @@ pub mod engine;
 pub mod graph;
 pub mod model;
 pub mod params;
+pub mod patch_view;
 pub mod ui;
 
 #[cfg(test)]
@@ -24,6 +25,8 @@ mod blocks_tests;
 mod m4_tests;
 #[cfg(test)]
 mod model_tests;
+#[cfg(test)]
+mod patch_tests;
 #[cfg(test)]
 mod preset_tests;
 #[cfg(test)]
@@ -134,7 +137,7 @@ impl CircuitsApp {
         }
     }
 
-    fn paint(&mut self) {
+    pub(crate) fn paint(&mut self) {
         let f = Frame { sh: &self.sh };
         self.ui.paint(&mut self.canvas, &f);
     }

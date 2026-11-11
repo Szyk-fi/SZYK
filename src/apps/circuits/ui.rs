@@ -16,7 +16,10 @@ use super::graph::*;
 use super::model::age_years;
 use super::params::*;
 use super::blocks::Kind;
-use crate::apps::pedalboard::canvas::{Canvas, Fnt};
+use super::model::Wear;
+use super::patch_view as pv;
+use crate::apps::pedalboard::canvas::{text_w, Canvas, Fnt};
+use std::sync::atomic::Ordering::Relaxed;
 
 pub const W: i32 = 800;
 pub const H: i32 = 480;
@@ -32,6 +35,9 @@ pub const DIM: u32 = 0xC8CED2;
 pub const GREEN: u32 = 0x4CE16B;
 pub const AMBER: u32 = 0xFFB020;
 pub const TEAL: u32 = 0x4FD1C5;
+/// The board the PATCH cards sit on, and the dots of its grid.
+pub const BENCH: u32 = 0x14181A;
+pub const GRID: u32 = 0x262B2E;
 
 /// The three type sizes: label 16 px, body 24 px, title 32 px.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -117,10 +123,18 @@ pub enum Hit {
     InJack(usize),
     CollPrev,
     CollNext,
-    KindPrev,
-    KindNext,
+    /// scroll the PATCH canvas by one column
+    ScrollPrev,
+    ScrollNext,
+    /// open the sheet of block kinds
     Add,
+    /// DELETE: the first tap asks, the second removes the block
     Del,
+    /// a kind tile on the ADD sheet (its place on the sheet's page)
+    Pick(usize),
+    PickPrev,
+    PickNext,
+    PickCancel,
     /// a knob tile on the BLOCK page
     Knob(usize),
     PrevBlock,
@@ -149,13 +163,40 @@ const STRIP_PLAY: i32 = 352;
 pub const PLAY_CELLS: [usize; 10] = [P_LEVEL, P_PIN, P_PIN + 1, P_PIN + 2, P_PIN + 3, P_PIN + 4, P_PIN + 5, P_PIN + 6, P_PIN + 7, P_COLL];
 pub const ENV_CELLS: [usize; 6] = [P_AGE, P_TEMP, P_WARM, P_SERIAL, P_CHAOS, P_QUALITY];
 
-/// Every touch zone a page can have, in drawing order (the PATCH and BLOCK pages show only as many blocks, jacks and
-/// knobs as the patch has; `Ui::zones` filters).
-pub fn build(page: Page) -> Vec<(Hit, Rect)> {
-    let mut z: Vec<(Hit, Rect)> = Vec::new();
-    for (i, p) in PAGES.iter().enumerate() {
-        z.push((Hit::Tab(*p), Rect::new(8 + i as i32 * 120, 8, 112, 52)));
+/// The tab of page `i`: five tabs are 112 px wide, six are 98, so the app's name still fits on the right.
+pub fn tab_rect(i: usize) -> Rect {
+    if PAGES.len() <= 5 {
+        Rect::new(8 + i as i32 * 120, 8, 112, 52)
+    } else {
+        Rect::new(8 + i as i32 * 106, 8, 98, 52)
     }
+}
+fn tabs() -> Vec<(Hit, Rect)> {
+    PAGES.iter().enumerate().map(|(i, p)| (Hit::Tab(*p), tab_rect(i))).collect()
+}
+
+/// The bar under the PATCH canvas and the row under it.
+pub const PATCH_BAR_Y: i32 = pv::CANVAS.y + pv::CANVAS.h + 8;
+pub const PATCH_ROW_Y: i32 = PATCH_BAR_Y + 56 + 8;
+/// Kind tiles on one page of the ADD sheet (six columns, four rows, over the canvas).
+pub const PICKS: usize = 24;
+
+/// The ADD sheet of the PATCH page: the block kinds as tiles over the canvas, and its own bar.
+pub fn build_sheet() -> Vec<(Hit, Rect)> {
+    let mut z = tabs();
+    for i in 0..PICKS {
+        z.push((Hit::Pick(i), Rect::new(8 + (i as i32 % 6) * 132, pv::CANVAS.y + (i as i32 / 6) * 66, 124, 58)));
+    }
+    z.push((Hit::PickPrev, Rect::new(8, PATCH_BAR_Y, 136, 56)));
+    z.push((Hit::PickNext, Rect::new(152, PATCH_BAR_Y, 136, 56)));
+    z.push((Hit::PickCancel, Rect::new(656, PATCH_BAR_Y, 136, 56)));
+    z
+}
+
+/// Every touch zone a page can have, in drawing order (the PATCH and BLOCK pages show only as many blocks, jacks and
+/// knobs as the patch has; `Ui::zones` filters, and puts each block of the patch on its place of the canvas).
+pub fn build(page: Page) -> Vec<(Hit, Rect)> {
+    let mut z = tabs();
     let dock = |z: &mut Vec<(Hit, Rect)>, y: i32, extra: &[(Hit, Rect)]| {
         z.push((Hit::Strip, Rect::new(8, y, 784, 56)));
         z.push((Hit::Minus, Rect::new(8, y + 64, 96, 56)));
@@ -165,18 +206,19 @@ pub fn build(page: Page) -> Vec<(Hit, Rect)> {
     };
     match page {
         Page::Patch => {
-            for b in 0..MAX_BLOCKS {
-                z.push((Hit::Block(b), Rect::new(8 + (b as i32 % 8) * 99, 72 + (b as i32 / 8) * 64, 91, 56)));
+            // the eighteen card places of the canvas (here `Block(i)` is the place, in `Ui::zones` it is the block on it)
+            for s in 0..pv::COLS * pv::ROWS {
+                z.push((Hit::Block(s), pv::card_at((s / pv::ROWS, s % pv::ROWS), 0)));
             }
             for j in 0..MAXI {
-                z.push((Hit::InJack(j), Rect::new(8 + j as i32 * 198, 288, 190, 48)));
+                z.push((Hit::InJack(j), Rect::new(8 + j as i32 * 108, PATCH_BAR_Y, 100, 56)));
             }
-            z.push((Hit::CollPrev, Rect::new(8, 344, 64, 56)));
-            z.push((Hit::CollNext, Rect::new(80, 344, 64, 56)));
-            z.push((Hit::KindPrev, Rect::new(160, 344, 64, 56)));
-            z.push((Hit::KindNext, Rect::new(232, 344, 64, 56)));
-            z.push((Hit::Add, Rect::new(304, 344, 240, 56)));
-            z.push((Hit::Del, Rect::new(552, 344, 140, 56)));
+            z.push((Hit::Add, Rect::new(440, PATCH_BAR_Y, 96, 56)));
+            z.push((Hit::Del, Rect::new(544, PATCH_BAR_Y, 120, 56)));
+            z.push((Hit::ScrollPrev, Rect::new(672, PATCH_BAR_Y, 56, 56)));
+            z.push((Hit::ScrollNext, Rect::new(736, PATCH_BAR_Y, 56, 56)));
+            z.push((Hit::CollPrev, Rect::new(8, PATCH_ROW_Y, 56, 48)));
+            z.push((Hit::CollNext, Rect::new(736, PATCH_ROW_Y, 56, 48)));
         }
         Page::Block => {
             for k in 0..MAXK {
@@ -220,6 +262,25 @@ pub struct Frame<'a> {
     pub sh: &'a Shared,
 }
 
+/// What a block card (and the wear map) shows about a block's condition.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Health {
+    /// how many parts the block has (none: an ideal block)
+    pub parts: usize,
+    /// the wear of its most worn part, 0..1
+    pub wear: f32,
+    /// its error now, in the block's own unit (`Spec::err_unit`)
+    pub err: f32,
+}
+
+/// The lines under the PATCH canvas, by what the page is doing (kept as data so a test can check they fit).
+pub const HINT_IDLE: &str = "TAP A BLOCK, THEN ONE OF ITS JACKS BELOW, THEN THE BLOCK THAT FEEDS IT";
+pub const HINT_ARMED: &str = "NOW TAP THE BLOCK THAT FEEDS THIS JACK (AMBER). THE JACK AGAIN UNPLUGS IT";
+pub const HINT_DELETE: &str = "TAP DELETE AGAIN TO REMOVE THE BLOCK AND ITS CABLES";
+pub const HINT_ADD: &str = "PICK THE BLOCK TO ADD. IT ARRIVES UNWIRED";
+/// The width the lines between the two collection arrows may use.
+pub const PATCH_TEXT_W: i32 = 648;
+
 pub struct Ui {
     pub page: Page,
     /// the focused parameter (PLAY, ENV)
@@ -236,12 +297,19 @@ pub struct Ui {
     pub knob_sel: usize,
     /// the input jack waiting for a source block
     pub armed: Option<usize>,
-    pub kind_pick: usize,
+    /// the PATCH canvas: columns scrolled away on the left
+    pub scroll: usize,
+    /// the ADD sheet is open, on this page of kinds
+    pub adding: bool,
+    pub pick_page: usize,
+    /// DELETE was tapped once and waits for the second tap
+    pub confirm_del: bool,
+    drag_x: Option<f32>,
+    health: (u64, Vec<Health>),
     /// the WEAR page: which block (the supply is one past the last) and which of its parts
     pub wear_block: usize,
     pub part_sel: usize,
     pub status: String,
-    unit: Option<(u32, usize, Kind, Box<dyn BlockImpl>)>,
 }
 
 impl Default for Ui {
@@ -268,18 +336,44 @@ impl Ui {
             sel: 0,
             knob_sel: 0,
             armed: None,
-            kind_pick: 1,
+            scroll: 0,
+            adding: false,
+            pick_page: 0,
+            confirm_del: false,
+            drag_x: None,
+            health: (0, Vec::new()),
             wear_block: 0,
             part_sel: 0,
             status: String::new(),
-            unit: None,
         }
+    }
+
+    /// How many pages the ADD sheet has.
+    pub fn pick_pages() -> usize {
+        KINDS.len().div_ceil(PICKS)
     }
 
     pub fn zones(&self) -> Vec<(Hit, Rect)> {
         let n = self.patch.nodes.len();
         let nin = spec(self.patch.nodes[self.sel.min(n - 1)].kind).ins.len();
         let nk = self.sel_knobs();
+        if self.page == Page::Patch && self.adding {
+            let page = self.pick_page.min(Ui::pick_pages() - 1);
+            return build_sheet().into_iter().filter(|(h, _)| !matches!(h, Hit::Pick(i) if page * PICKS + i >= KINDS.len())).collect();
+        }
+        if self.page == Page::Patch {
+            // the cards sit where the layout puts them; the rest of the page is fixed
+            let lay = pv::layout(&self.patch);
+            let scroll = self.scroll.min(lay.max_scroll());
+            let mut z = tabs();
+            z.extend((0..n).filter_map(|b| pv::card_rect(lay.cell[b], scroll).map(|r| (Hit::Block(b), r))));
+            z.extend(build(Page::Patch).into_iter().filter(|(h, _)| match h {
+                Hit::Tab(_) | Hit::Block(_) => false,
+                Hit::InJack(j) => *j < nin,
+                _ => true,
+            }));
+            return z;
+        }
         build(self.page)
             .into_iter()
             .filter(|(h, _)| match h {
@@ -317,6 +411,9 @@ impl Ui {
     pub fn goto(&mut self, p: Page) {
         self.page = p;
         self.armed = None;
+        self.adding = false;
+        self.confirm_del = false;
+        self.drag_x = None;
         if p == Page::Wear {
             self.wear_block = self.sel;
             self.part_sel = 0;
@@ -365,7 +462,68 @@ impl Ui {
     pub fn select(&mut self, b: usize) {
         self.sel = b.min(self.patch.nodes.len() - 1);
         self.armed = None;
+        self.confirm_del = false;
         self.knob_sel = self.knob_sel.min(self.sel_knobs().saturating_sub(1));
+        // the canvas follows the selection
+        self.scroll = pv::layout(&self.patch).reveal(self.sel, self.scroll);
+    }
+
+    /// Scrolls the PATCH canvas by `d` columns, as far as the patch goes.
+    pub fn scroll_by(&mut self, d: i32) {
+        let max = pv::layout(&self.patch).max_scroll() as i32;
+        self.scroll = (self.scroll as i32 + d).clamp(0, max) as usize;
+    }
+
+    /// The screen's own copy of block `b` as the audio side has it: the same unit, the player's own wear and redraws.
+    pub fn unit_of(&self, sh: &Shared, b: usize) -> Box<dyn BlockImpl> {
+        let serial = sh.serial_eff.load(Relaxed);
+        let mut u = make(self.patch.nodes[b].kind, serial, (b as u32) << 8);
+        for i in 0..u.part_count().min(PART_SLOTS) {
+            let generation = sh.redraw[b * PART_SLOTS + i].load(Relaxed);
+            if generation != 0 {
+                u.part_mut(i).redraw(serial, generation);
+            }
+            if let Some(w) = sh.part_wear(b, i) {
+                u.part_mut(i).wear = Wear::Local(w);
+            }
+        }
+        u
+    }
+
+    /// The health of every block now: its most worn part and its error in the block's own unit.
+    pub fn health(&self, sh: &Shared) -> Vec<Health> {
+        let (env, th) = (sh.env_now(), sh.rises());
+        let upd = Upd { env: &env, th: &th, rail: Rail::NOMINAL, sr: 48_000.0 };
+        (0..self.patch.nodes.len().min(MAX_BLOCKS))
+            .map(|b| {
+                let u = self.unit_of(sh, b);
+                let knob: [f32; MAXK] = std::array::from_fn(|k| sh.knob_n(b, k));
+                let parts = u.part_count();
+                Health { parts, wear: (0..parts).map(|i| u.part(i).wear_eff(env.age)).fold(0.0, f32::max), err: u.metric(&upd, &knob) }
+            })
+            .collect()
+    }
+
+    /// `health`, worked out again only when the patch, the unit, the environment or a part's wear has changed.
+    fn health_cached(&mut self, sh: &Shared) -> &[Health] {
+        let mut key = 0xcbf2_9ce4_8422_2325u64;
+        let mut eat = |v: u32| key = (key ^ v as u64).wrapping_mul(0x0100_0000_01b3);
+        for n in &self.patch.nodes {
+            eat(n.kind as u32);
+        }
+        eat(sh.serial_eff.load(Relaxed));
+        eat((sh.age_eff.get() * 1000.0) as u32);
+        eat((sh.temp_eff.get() * 10.0) as i32 as u32);
+        eat((sh.n(P_CHAOS) * 100.0) as u32);
+        eat((sh.rise[0].get() * 10.0) as u32);
+        for s in 0..WEAR_SLOTS {
+            eat(sh.wear[s].get().to_bits());
+            eat(sh.redraw[s].load(Relaxed));
+        }
+        if self.health.0 != key || self.health.1.len() != self.patch.nodes.len() {
+            self.health = (key, self.health(sh));
+        }
+        &self.health.1
     }
 
     /// Changes a parameter by `steps` detents (a knob, the - / + buttons, the D-pad).
@@ -494,18 +652,33 @@ impl Ui {
         }
     }
 
-    pub fn add_block(&mut self, sh: &Shared) {
+    /// Adds a block of `kind` to the patch, unwired, and selects it.
+    pub fn add_block(&mut self, sh: &Shared, kind: Kind) {
+        self.adding = false;
         if self.patch.nodes.len() >= MAX_BLOCKS {
             self.status = "PATCH IS FULL".into();
             return;
         }
         self.pull_knobs(sh);
-        let i = self.patch.add(KINDS[self.kind_pick % KINDS.len()]);
+        let i = self.patch.add(kind);
         self.select(i);
         self.dirty = true;
     }
 
+    /// DELETE by touch: the first tap asks, the second removes the selected block.
+    fn delete_tapped(&mut self, sh: &Shared) {
+        if self.confirm_del {
+            self.delete_block(sh);
+        } else if self.patch.nodes.len() <= 1 {
+            self.status = "A PATCH NEEDS A BLOCK".into();
+        } else {
+            self.armed = None;
+            self.confirm_del = true;
+        }
+    }
+
     pub fn delete_block(&mut self, sh: &Shared) {
+        self.confirm_del = false;
         if self.patch.nodes.len() <= 1 {
             self.status = "A PATCH NEEDS A BLOCK".into();
             return;
@@ -546,7 +719,29 @@ impl Ui {
     }
 
     pub fn down(&mut self, sh: &Shared, x: f32, y: f32) {
-        match self.hit(x, y) {
+        let hit = self.hit(x, y);
+        // anything but a second tap on DELETE takes the question back
+        if hit != Some(Hit::Del) {
+            self.confirm_del = false;
+        }
+        match hit {
+            Some(Hit::Add) => {
+                self.armed = None;
+                self.adding = true;
+                self.pick_page = self.pick_page.min(Ui::pick_pages() - 1);
+            }
+            Some(Hit::Pick(i)) => {
+                if let Some(k) = KINDS.get(self.pick_page * PICKS + i) {
+                    self.add_block(sh, *k);
+                }
+            }
+            Some(Hit::PickPrev) => self.pick_page = (self.pick_page + Ui::pick_pages() - 1) % Ui::pick_pages(),
+            Some(Hit::PickNext) => self.pick_page = (self.pick_page + 1) % Ui::pick_pages(),
+            Some(Hit::PickCancel) => self.adding = false,
+            Some(Hit::ScrollPrev) => self.scroll_by(-1),
+            Some(Hit::ScrollNext) => self.scroll_by(1),
+            Some(Hit::Del) => self.delete_tapped(sh),
+            None if self.page == Page::Patch && !self.adding && pv::CANVAS.contains(x, y) => self.drag_x = Some(x),
             Some(Hit::Tab(p)) => self.goto(p),
             Some(Hit::Cell(p)) => self.focus = p,
             Some(Hit::Knob(k)) => self.knob_sel = k,
@@ -557,7 +752,10 @@ impl Ui {
             Some(Hit::Cold) => Ui::cold_start(sh),
             Some(Hit::Service) => Ui::service(sh),
             Some(Hit::Block(b)) => {
-                if self.armed.is_some() {
+                if self.armed.is_some() && b == self.sel {
+                    // the block's own card takes the question back
+                    self.armed = None;
+                } else if self.armed.is_some() {
                     self.wire_from(sh, b);
                 } else {
                     self.select(b);
@@ -566,10 +764,6 @@ impl Ui {
             Some(Hit::InJack(j)) => self.jack_tapped(sh, j),
             Some(Hit::CollPrev) => Ui::nudge(sh, P_COLL, -1, false),
             Some(Hit::CollNext) => Ui::nudge(sh, P_COLL, 1, false),
-            Some(Hit::KindPrev) => self.kind_pick = (self.kind_pick + KINDS.len() - 1) % KINDS.len(),
-            Some(Hit::KindNext) => self.kind_pick = (self.kind_pick + 1) % KINDS.len(),
-            Some(Hit::Add) => self.add_block(sh),
-            Some(Hit::Del) => self.delete_block(sh),
             Some(Hit::PrevBlock) | Some(Hit::NextBlock) if self.page == Page::Wear => {
                 let d = if self.hit(x, y) == Some(Hit::PrevBlock) { -1 } else { 1 };
                 self.wear_block = (self.wear_block as i32 + d).rem_euclid(self.patch.nodes.len() as i32 + 1) as usize;
@@ -610,12 +804,22 @@ impl Ui {
     }
 
     pub fn moved(&mut self, sh: &Shared, x: f32, y: f32) {
+        if let Some(from) = self.drag_x {
+            // a finger dragged across the empty canvas pans it, one column for every half column of travel
+            let step = (pv::CARD_W + pv::COL_GAP) as f32 * 0.5;
+            if (x - from).abs() >= step {
+                self.scroll_by(if x < from { 1 } else { -1 });
+                self.drag_x = Some(x);
+            }
+            return;
+        }
         if self.hit(x, y) == Some(Hit::Strip) {
             self.strip_set(sh, x);
         }
     }
 
     pub fn up(&mut self, sh: &Shared) {
+        self.drag_x = None;
         if let Some(k) = self.pad_down.take() {
             sh.note_off(PAD_NOTES[k]);
         }
@@ -659,11 +863,15 @@ impl Ui {
         Ui::text(c, label, r.x + r.w / 2, r.y + r.h / 2 - Size::Body.px() / 2, Size::Body, if lit { BG } else { INK }, 0);
     }
 
-    /// A small arrow button with a word under the arrow saying what it steps.
-    fn arrow(c: &mut Canvas, r: Rect, arrow: &str, what: &str) {
+    /// A small arrow button with a word under the arrow saying what it steps; dim when there is nowhere to step.
+    fn arrow(c: &mut Canvas, r: Rect, arrow: &str, what: &str, live: bool) {
         Ui::panel(c, r, PANEL, EDGE);
-        Ui::text(c, arrow, r.x + r.w / 2, r.y + 6, Size::Body, INK, 0);
-        Ui::text(c, what, r.x + r.w / 2, r.y + 34, Size::Label, DIM, 0);
+        if what.is_empty() {
+            Ui::text(c, arrow, r.x + r.w / 2, r.y + r.h / 2 - Size::Body.px() / 2, Size::Body, INK, 0);
+        } else {
+            Ui::text(c, arrow, r.x + r.w / 2, r.y + 6, Size::Body, if live { INK } else { EDGE }, 0);
+            Ui::text(c, what, r.x + r.w / 2, r.y + 34, Size::Label, DIM, 0);
+        }
     }
 
     /// The focused value as (label, normalised position, text).
@@ -732,79 +940,209 @@ impl Ui {
             Page::Env => self.paint_env(c, sh, &zs),
             Page::Wear => self.paint_wear(c, sh, &zs),
         }
-        // the always-on readout line
+        // the always-on readout line (PATCH shares it with the key to the cables, so it leaves the pair's warmth out)
         let age = sh.age_eff.get();
+        let pair = if self.page == Page::Patch { String::new() } else { format!("PAIR +{:.1} K   ", sh.rise[0].get()) };
+        let gap = if self.page == Page::Patch { "  " } else { "   " };
         let line = format!(
-            "UNIT {:04}   AGE {:.0} YR   {:.0} C   PAIR +{:.1} K   VOICES {}   {}   CPU {:.0}%",
-            sh.serial_eff.load(std::sync::atomic::Ordering::Relaxed),
+            "UNIT {:04}{gap}AGE {:.0} YR{gap}{:.0} C{gap}{pair}VOICES {}{gap}{}{gap}CPU {:.0}%",
+            sh.serial_eff.load(Relaxed),
             age_years(age),
             sh.temp_eff.get(),
-            sh.rise[0].get(),
-            sh.voices.load(std::sync::atomic::Ordering::Relaxed),
-            QUALITY[(sh.q_eff.load(std::sync::atomic::Ordering::Relaxed) as usize).min(2)],
+            sh.voices.load(Relaxed),
+            QUALITY[(sh.q_eff.load(Relaxed) as usize).min(2)],
             sh.load.get() * 100.0 * CPU_BUDGET
         );
         Ui::text(c, &line, 12, H - 30, Size::Label, DIM, -1);
+        if self.page == Page::Patch {
+            // the key: what each kind of cable looks like
+            let mut x = 520;
+            for (class, normalled, word) in [(Class::Audio, false, "AUDIO"), (Class::Cv, false, "CV"), (Class::Gate, false, "GATE"), (Class::Audio, true, "KEYS")] {
+                let st = pv::cable_style(class, normalled);
+                for s in 0..6usize {
+                    if s % (st.on + st.off) < st.on {
+                        c.line((x + s as i32 * 4) as f32, (H - 22) as f32, (x + s as i32 * 4 + 4) as f32, (H - 22) as f32, st.width, if normalled { DIM } else { st.colour });
+                    }
+                }
+                Ui::text(c, word, x + 28, H - 30, Size::Label, DIM, -1);
+                x += 28 + text_w(word, Size::Label.font(), 1) + 12;
+            }
+        }
+    }
+
+    /// The colour of a jack or a cable of this class.
+    fn class_colour(class: Class) -> u32 {
+        pv::cable_style(class, false).colour
+    }
+
+    /// One block card of the PATCH canvas: picture, name, number, jacks on the edges and the health of its parts.
+    fn card(c: &mut Canvas, r: Rect, kind: Kind, number: usize, h: Option<&Health>, state: (bool, bool)) {
+        let (on, candidate) = state;
+        let s = spec(kind);
+        Ui::panel(c, r, if on { PANEL_HI } else { PANEL }, if on { GREEN } else if candidate { AMBER } else { EDGE });
+        Ui::text(c, s.name, r.x + 10, r.y + 6, Size::Label, INK, -1);
+        pv::draw_glyph(c, pv::glyph_of(kind), r.x + 12, r.y + 31, if on { GREEN } else { TEAL });
+        Ui::text(c, &format!("#{number}"), r.x + 40, r.y + 30, Size::Label, DIM, -1);
+        match h {
+            Some(h) if h.parts > 0 => {
+                // the wear of its most worn part: a bar and a number, amber from the half-way mark
+                Ui::bar(c, r.x + 12, r.y + 64, 44, h.wear, if h.wear >= 0.5 { AMBER } else { GREEN });
+                Ui::text(c, &format!("{:.0}%", h.wear * 100.0), r.x + r.w - 12, r.y + 54, Size::Label, if h.wear >= 0.5 { AMBER } else { DIM }, 1);
+            }
+            _ => Ui::text(c, "IDEAL", r.x + r.w - 12, r.y + 54, Size::Label, DIM, 1),
+        }
     }
 
     fn paint_patch(&mut self, c: &mut Canvas, sh: &Shared, zs: &[(Hit, Rect)]) {
-        let boxes: Vec<(usize, Rect)> = zs.iter().filter_map(|(h, r)| if let Hit::Block(b) = h { Some((*b, *r)) } else { None }).collect();
-        let at = |b: usize| boxes.iter().find(|(i, _)| *i == b).map(|(_, r)| r.centre());
-        // cables first, so the boxes sit on top: patched ones bright, the normalled ones dim
+        // the bench the cards sit on: a dark board with a faint grid
+        c.rrect(pv::CANVAS.x - 4, pv::CANVAS.y - 4, pv::CANVAS.w + 8, pv::CANVAS.h + 8, 4.0, BENCH);
+        if self.adding {
+            self.paint_sheet(c, zs);
+            return;
+        }
+        for gy in 0..pv::CANVAS.h / 26 {
+            for gx in 0..pv::CANVAS.w / 26 {
+                c.rect(pv::CANVAS.x + 12 + gx * 26, pv::CANVAS.y + 12 + gy * 26, 2, 2, GRID);
+            }
+        }
+        let health: Vec<Health> = self.health_cached(sh).to_vec();
+        let lay = pv::layout(&self.patch);
+        let scroll = self.scroll.min(lay.max_scroll());
+        self.scroll = scroll;
+        let n = self.patch.nodes.len();
+        let kind = |b: usize| self.patch.nodes[b].kind;
+        // cables first, so the cards sit on top: the normalled ones faint, then the patched ones, the selected block's last
+        let jack = |cb: &Cable| (pv::port(pv::card_at(lay.cell[cb.from], scroll), true, cb.out), pv::port(pv::card_at(lay.cell[cb.to], scroll), false, cb.inp));
         for cb in self.patch.normals() {
-            if let (Some(a), Some(b)) = (at(cb.from), at(cb.to)) {
-                c.line(a.0, a.1, b.0, b.1, 1.0, EDGE);
+            let (a, b) = jack(&cb);
+            pv::draw_cable(c, a, b, pv::cable_style(Class::Cv, true), false);
+        }
+        for pass in 0..2 {
+            for (i, cb) in self.patch.cables.iter().enumerate() {
+                let mine = cb.from == self.sel || cb.to == self.sel;
+                if mine != (pass == 1) || cb.from >= n || cb.to >= n {
+                    continue;
+                }
+                let (a, b) = jack(cb);
+                let mut st = pv::cable_style(spec(kind(cb.from)).outs[cb.out].class, false);
+                if mine {
+                    st.width += 1.0;
+                }
+                pv::draw_cable(c, a, b, st, lay.feedback.get(i).copied().unwrap_or(false));
             }
         }
-        for cb in &self.patch.cables {
-            if let (Some(a), Some(b)) = (at(cb.from), at(cb.to)) {
-                c.line(a.0, a.1, b.0, b.1, 3.0, TEAL);
-            }
-        }
-        for (b, r) in &boxes {
-            let on = *b == self.sel;
-            let lit = self.armed.is_some() && !on;
-            Ui::panel(c, *r, if on { PANEL_HI } else { PANEL }, if on { GREEN } else if lit { AMBER } else { EDGE });
-            Ui::text(c, spec(self.patch.nodes[*b].kind).name, r.x + r.w / 2, r.y + 8, Size::Label, INK, 0);
-            Ui::text(c, &format!("#{}", b + 1), r.x + r.w / 2, r.y + 30, Size::Label, DIM, 0);
-        }
-        let s = spec(self.patch.nodes[self.sel].kind);
-        let info = format!("#{} {}   {} IN   {} OUT   {} PARTS   COST {:.1}", self.sel + 1, s.name, s.ins.len(), s.outs.len(), s.parts.len(), s.cost);
-        Ui::text(c, &info, 12, 264, Size::Label, INK, -1);
         let all: Vec<Cable> = self.patch.cables.iter().copied().chain(self.patch.normals()).collect();
+        for (h, r) in zs {
+            let Hit::Block(b) = h else { continue };
+            let s = spec(kind(*b));
+            let on = *b == self.sel;
+            Ui::card(c, *r, kind(*b), b + 1, health.get(*b), (on, self.armed.is_some() && !s.outs.is_empty()));
+            for (j, jk) in s.ins.iter().enumerate() {
+                let patched = self.patch.cables.iter().any(|cb| cb.to == *b && cb.inp == j);
+                let at = pv::port(*r, false, j);
+                if on && self.armed == Some(j) {
+                    c.ring(at.0, at.1, pv::PORT_R + 4.0, 2.0, GREEN);
+                }
+                pv::draw_port(c, at, jk.class, if patched { Ui::class_colour(jk.class) } else { DIM });
+            }
+            for (j, jk) in s.outs.iter().enumerate() {
+                let used = all.iter().any(|cb| cb.from == *b && cb.out == j);
+                pv::draw_port(c, pv::port(*r, true, j), jk.class, if used { Ui::class_colour(jk.class) } else { DIM });
+            }
+        }
+        // more columns than fit: say which are in view
+        if lay.cols > pv::COLS {
+            let t = format!("COLUMNS {}-{} OF {}", scroll + 1, scroll + pv::COLS, lay.cols);
+            let w = text_w(&t, Size::Label.font(), 1);
+            c.rect(pv::CANVAS.x + pv::CANVAS.w - w - 12, pv::CANVAS.y + pv::CANVAS.h - 20, w + 12, 20, BENCH);
+            Ui::text(c, &t, pv::CANVAS.x + pv::CANVAS.w - 6, pv::CANVAS.y + pv::CANVAS.h - 18, Size::Label, DIM, 1);
+        }
+        let s = spec(kind(self.sel));
         for (h, r) in zs {
             match h {
                 Hit::InJack(j) => {
                     let on = self.armed == Some(*j);
-                    Ui::panel(c, *r, if on { PANEL_HI } else { PANEL }, if on { AMBER } else { EDGE });
-                    Ui::text(c, s.ins[*j].name, r.x + 10, r.y + 6, Size::Label, INK, -1);
-                    let patched = self.patch.cables.iter().find(|cb| cb.to == self.sel && cb.inp == *j);
-                    let txt = if let Some(cb) = patched {
-                        format!("<{}", jack_text(self.patch.nodes[cb.from].kind, cb.out))
-                    } else if let Some(cb) = all.iter().find(|cb| cb.to == self.sel && cb.inp == *j) {
-                        format!("({})", jack_text(self.patch.nodes[cb.from].kind, cb.out))
+                    Ui::panel(c, *r, if on { PANEL_HI } else { PANEL }, if on { GREEN } else { EDGE });
+                    Ui::text(c, s.ins[*j].name, r.x + 10, r.y + 8, Size::Label, INK, -1);
+                    pv::draw_port(c, ((r.x + r.w - 16) as f32, (r.y + 16) as f32), s.ins[*j].class, Ui::class_colour(s.ins[*j].class));
+                    Ui::text(c, &self.jack_source(*j), r.x + 10, r.y + 30, Size::Label, DIM, -1);
+                }
+                Hit::Add => Ui::button(c, *r, "ADD", false),
+                Hit::Del => {
+                    if self.confirm_del {
+                        Ui::panel(c, *r, PANEL_HI, AMBER);
+                        Ui::text(c, "SURE?", r.x + r.w / 2, r.y + r.h / 2 - Size::Body.px() / 2, Size::Body, AMBER, 0);
                     } else {
-                        "NOT PATCHED".to_string()
-                    };
-                    Ui::text(c, &txt, r.x + 10, r.y + 26, Size::Label, DIM, -1);
+                        Ui::button(c, *r, "DELETE", false)
+                    }
                 }
-                Hit::CollPrev => Ui::arrow(c, *r, "<", "COLL"),
-                Hit::CollNext => Ui::arrow(c, *r, ">", "COLL"),
-                Hit::KindPrev => Ui::arrow(c, *r, "<", "TYPE"),
-                Hit::KindNext => Ui::arrow(c, *r, ">", "TYPE"),
-                Hit::Add => {
-                    let name = spec(KINDS[self.kind_pick % KINDS.len()]).name;
-                    Ui::panel(c, *r, PANEL, EDGE);
-                    Ui::text(c, &format!("ADD {name}"), r.x + r.w / 2, r.y + 16, Size::Body, INK, 0);
-                }
-                Hit::Del => Ui::button(c, *r, "DELETE", false),
+                Hit::ScrollPrev => Ui::arrow(c, *r, "<", "VIEW", scroll > 0),
+                Hit::ScrollNext => Ui::arrow(c, *r, ">", "VIEW", scroll < lay.max_scroll()),
+                Hit::CollPrev => Ui::arrow(c, *r, "<", "", true),
+                Hit::CollNext => Ui::arrow(c, *r, ">", "", true),
                 _ => {}
             }
         }
+        if s.ins.is_empty() {
+            Ui::text(c, &format!("#{} {} HAS NO INPUTS", self.sel + 1, s.name), 12, PATCH_BAR_Y + 20, Size::Label, DIM, -1);
+        }
         let ci = sh.pick(P_COLL).min(collections::count() - 1);
-        Ui::text(c, &format!("COLLECTION {}: {}", collections::NAMES[ci], collections::LESSONS[ci]), 12, 408, Size::Label, INK, -1);
-        let hint = if self.armed.is_some() { "TAP A BLOCK TO PATCH IT IN, THE JACK AGAIN TO PULL THE CABLE OUT" } else { "TAP A JACK, THEN A BLOCK. THE DIM CABLES ARE NORMALLED FROM KEYS" };
-        Ui::text(c, if self.status.is_empty() { hint } else { &self.status }, 12, 428, Size::Label, if self.status.is_empty() { DIM } else { AMBER }, -1);
+        Ui::text(c, &Ui::collection_line(ci), 76, PATCH_ROW_Y + 4, Size::Label, INK, -1);
+        let (hint, col) = if !self.status.is_empty() { (self.status.as_str(), AMBER) } else { (self.hint_line(), DIM) };
+        Ui::text(c, hint, 76, PATCH_ROW_Y + 26, Size::Label, col, -1);
+    }
+
+    /// What the jack button says its jack is fed by: `#2 SAW` for a cable, `(#1 GATE)` for a normalled jack.
+    pub fn jack_source(&self, j: usize) -> String {
+        let name = |cb: &Cable| spec(self.patch.nodes[cb.from].kind).outs.get(cb.out).map_or("?", |o| o.name);
+        if let Some(cb) = self.patch.cables.iter().find(|cb| cb.to == self.sel && cb.inp == j) {
+            format!("#{} {}", cb.from + 1, name(cb))
+        } else if let Some(cb) = self.patch.normals().iter().find(|cb| cb.to == self.sel && cb.inp == j) {
+            format!("(#{} {})", cb.from + 1, name(cb))
+        } else {
+            "FREE".to_string()
+        }
+    }
+
+    /// The collection's name and its one-line lesson, as the PATCH page shows them.
+    pub fn collection_line(ci: usize) -> String {
+        format!("{}: {}", collections::NAMES[ci], collections::LESSONS[ci])
+    }
+
+    /// The line that says what a tap will do next.
+    pub fn hint_line(&self) -> &'static str {
+        if self.adding {
+            HINT_ADD
+        } else if self.confirm_del {
+            HINT_DELETE
+        } else if self.armed.is_some() {
+            HINT_ARMED
+        } else {
+            HINT_IDLE
+        }
+    }
+
+    /// The ADD sheet: every kind of block as a tile with its picture, over the canvas.
+    fn paint_sheet(&mut self, c: &mut Canvas, zs: &[(Hit, Rect)]) {
+        let page = self.pick_page.min(Ui::pick_pages() - 1);
+        for (h, r) in zs {
+            match h {
+                Hit::Pick(i) => {
+                    let Some(k) = KINDS.get(page * PICKS + i) else { continue };
+                    let s = spec(*k);
+                    Ui::panel(c, *r, PANEL, EDGE);
+                    pv::draw_glyph(c, pv::glyph_of(*k), r.x + 10, r.y + 9, TEAL);
+                    Ui::text(c, s.name, r.x + 36, r.y + 8, Size::Label, INK, -1);
+                    Ui::text(c, &format!("{} IN {} OUT", s.ins.len(), s.outs.len()), r.x + 10, r.y + 32, Size::Label, DIM, -1);
+                }
+                Hit::PickPrev => Ui::button(c, *r, "< MORE", false),
+                Hit::PickNext => Ui::button(c, *r, "MORE >", false),
+                Hit::PickCancel => Ui::button(c, *r, "CANCEL", false),
+                _ => {}
+            }
+        }
+        Ui::text(c, &format!("PAGE {} OF {}", page + 1, Ui::pick_pages()), 304, PATCH_BAR_Y + 20, Size::Label, DIM, -1);
+        Ui::text(c, HINT_ADD, 76, PATCH_ROW_Y + 26, Size::Label, DIM, -1);
     }
 
     fn paint_block(&mut self, c: &mut Canvas, sh: &Shared, zs: &[(Hit, Rect)]) {
@@ -821,16 +1159,14 @@ impl Ui {
         }
         self.dock(c, sh, zs);
         // the parts, by how much of the block's error each is responsible for
-        let serial = sh.serial_eff.load(std::sync::atomic::Ordering::Relaxed);
-        let (b, kind) = (self.sel, self.patch.nodes[self.sel].kind);
-        if !matches!(&self.unit, Some((sr, bb, k, _)) if *sr == serial && *bb == b && *k == kind) {
-            self.unit = Some((serial, b, kind, make(kind, serial, (b as u32) << 8)));
-        }
-        let u = &self.unit.as_ref().expect("unit built above").3;
+        let b = self.sel;
+        // the screen's copy carries the player's own wear and redraws, so this list agrees with the WEAR page
+        let u = self.unit_of(sh, b);
         let (env, th) = (sh.env_now(), sh.rises());
         let knob: [f32; MAXK] = std::array::from_fn(|k| sh.knob_n(b, k));
         let upd = Upd { env: &env, th: &th, rail: Rail::NOMINAL, sr: 48_000.0 };
-        Ui::text(c, &format!("#{} {}: PARTS", b + 1, s.name), 404, 72, Size::Label, INK, -1);
+        pv::draw_glyph(c, pv::glyph_of(s.kind), 404, 73, TEAL);
+        Ui::text(c, &format!("#{} {}", b + 1, s.name), 430, 72, Size::Label, INK, -1);
         Ui::text(c, "WEAR", 600, 72, Size::Label, DIM, -1);
         if u.part_count() == 0 {
             Ui::text(c, "NO PARTS: AN IDEAL BLOCK", 404, 100, Size::Label, DIM, -1);
@@ -925,7 +1261,7 @@ impl Ui {
         }
         self.dock(c, sh, zs);
         let l = match self.osc_error(sh) {
-            Some(e) => format!("OSC 1 ERROR AT C6 {:+.1} C   SERVICES {}", e, sh.service_count.load(std::sync::atomic::Ordering::Relaxed)),
+            Some(e) => format!("OSC 1 ERROR AT C6 {:+.1} CENTS   SERVICES {}", e, sh.service_count.load(std::sync::atomic::Ordering::Relaxed)),
             None => "NO OSCILLATOR IN THIS PATCH".to_string(),
         };
         Ui::text(c, &l, 12, H - 54, Size::Label, INK, -1);

@@ -8,12 +8,12 @@ use crate::apps::studio::tests::alloc_guard;
 
 const SR: f32 = 48_000.0;
 
-fn fresh() -> CircuitsApp {
+pub(crate) fn fresh() -> CircuitsApp {
     let modbus = Arc::new(ModBus::new());
     CircuitsApp::new(modbus.clone(), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()), None)
 }
 
-fn pads(held: &[usize]) -> Input {
+pub(crate) fn pads(held: &[usize]) -> Input {
     let mut i = Input::default();
     for k in held {
         i.grid[*k] = true;
@@ -21,7 +21,7 @@ fn pads(held: &[usize]) -> Input {
     i
 }
 
-fn blocks(p: &mut dyn AudioProcessor, n: usize) -> Vec<f32> {
+pub(crate) fn blocks(p: &mut dyn AudioProcessor, n: usize) -> Vec<f32> {
     let mut out = Vec::new();
     let mut buf = vec![0.0f32; 1024];
     for _ in 0..n {
@@ -31,7 +31,7 @@ fn blocks(p: &mut dyn AudioProcessor, n: usize) -> Vec<f32> {
     out
 }
 
-fn rms(x: &[f32]) -> f32 {
+pub(crate) fn rms(x: &[f32]) -> f32 {
     (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
 }
 
@@ -360,7 +360,7 @@ fn every_zone_is_at_least_48_px_and_8_px_apart_and_on_screen() {
         let z = build(page);
         for (h, r) in &z {
             assert!(r.w >= MIN_ZONE && r.h >= MIN_ZONE, "{page:?} {h:?} is {}x{}", r.w, r.h);
-            assert!(r.x >= 0 && r.y >= 0 && r.x + r.w <= W && r.y + r.h <= H, "{page:?} {h:?} is off screen");
+            assert!(r.x >= 0 && r.y >= 0 && r.x + r.w <= W && r.y + r.h <= H - 34, "{page:?} {h:?} is off screen or on the readout line");
         }
         for i in 0..z.len() {
             for j in i + 1..z.len() {
@@ -424,17 +424,17 @@ fn every_control_is_reachable_from_a_page() {
     }
 }
 
-fn tap(a: &mut CircuitsApp, x: f32, y: f32) {
+pub(crate) fn tap(a: &mut CircuitsApp, x: f32, y: f32) {
     a.slint_pointer_pick(x, y);
     a.slint_pointer_pick(-1.0, -1.0);
 }
-fn centre(r: Rect) -> (f32, f32) {
+pub(crate) fn centre(r: Rect) -> (f32, f32) {
     (r.x as f32 + r.w as f32 / 2.0, r.y as f32 + r.h as f32 / 2.0)
 }
-fn zone(a: &CircuitsApp, h: Hit) -> Rect {
+pub(crate) fn zone(a: &CircuitsApp, h: Hit) -> Rect {
     a.ui.zones().into_iter().find(|(z, _)| *z == h).unwrap_or_else(|| panic!("no zone {h:?} on {:?}", a.ui.page)).1
 }
-fn tap_zone(a: &mut CircuitsApp, h: Hit) {
+pub(crate) fn tap_zone(a: &mut CircuitsApp, h: Hit) {
     let (x, y) = centre(zone(a, h));
     tap(a, x, y);
 }
@@ -535,7 +535,7 @@ fn the_hardware_keys_drive_every_page_and_control() {
     assert!(a.hint().chars().count() <= crate::contract::HINT_MAX, "hint too long");
 }
 
-fn dark_fraction(a: &CircuitsApp) -> f32 {
+pub(crate) fn dark_fraction(a: &CircuitsApp) -> f32 {
     let c = &a.canvas;
     let bg = ui::BG;
     let n = (0..c.w * c.h).filter(|i| {
@@ -604,21 +604,64 @@ fn render_circuits_pictures() {
         enc.set_depth(png::BitDepth::Eight);
         enc.write_header().unwrap().write_image_data(&a.canvas.px).unwrap();
     };
+    let shot = |a: &mut CircuitsApp, p: &mut dyn AudioProcessor, name: &str| {
+        let _ = blocks(p, 60);
+        a.paint();
+        save(a, name);
+        for (_, r) in a.ui.zones() {
+            let (cx, cy) = centre(r);
+            a.canvas.ring(cx, cy, 24.0, 2.0, 0xFF5A3C);
+        }
+        save(a, &format!("{name}-finger"));
+    };
     for (page, name, focus) in [(Page::Patch, "patch", P_LEVEL), (Page::Block, "block", P_LEVEL), (Page::Play, "play", P_LEVEL), (Page::Env, "env", P_AGE), (Page::Wear, "wear", P_AGE)] {
         a.ui.goto(page);
         a.ui.focus = focus;
         if page == Page::Wear {
             a.sh.set_part_wear(a.ui.sel, 0, Some(0.9));
         }
-        let _ = blocks(p.as_mut(), 60);
-        a.paint();
-        save(&a, name);
-        for (_, r) in a.ui.zones() {
-            let (cx, cy) = centre(r);
-            a.canvas.ring(cx, cy, 24.0, 2.0, 0xFF5A3C);
-        }
-        save(&a, &format!("{name}-finger"));
+        shot(&mut a, p.as_mut(), name);
     }
+    // the PATCH page at work: a jack armed, DELETE asking, the ADD sheet, and a patch too long for the screen
+    a.ui.goto(Page::Patch);
+    a.ui.select(2);
+    a.ui.armed = Some(1);
+    shot(&mut a, p.as_mut(), "patch-armed");
+    a.ui.armed = None;
+    a.ui.confirm_del = true;
+    shot(&mut a, p.as_mut(), "patch-delete");
+    a.ui.confirm_del = false;
+    a.ui.adding = true;
+    shot(&mut a, p.as_mut(), "patch-add");
+    if Ui::pick_pages() > 1 {
+        a.ui.pick_page = 1;
+        shot(&mut a, p.as_mut(), "patch-add2");
+    }
+    a.ui.adding = false;
+    for c in [2, 7] {
+        a.sh.set(P_COLL, step_norm(P_COLL, c));
+        a.tick(&Input::default());
+        a.ui.goto(Page::Patch);
+        a.ui.select(3);
+        shot(&mut a, p.as_mut(), &format!("patch-coll{c}"));
+    }
+    let mut long = collections::build(1);
+    let mut last = 2;
+    while long.nodes.len() < super::graph::MAX_BLOCKS {
+        let f = long.add(super::blocks::KINDS[5 + long.nodes.len() % (super::blocks::KINDS.len() - 6)]);
+        if !super::blocks::spec(long.nodes[f].kind).ins.is_empty() && !super::blocks::spec(long.nodes[last].kind).outs.is_empty() {
+            long.wire(last, 0, f, 0);
+        }
+        if !super::blocks::spec(long.nodes[f].kind).outs.is_empty() {
+            last = f;
+        }
+    }
+    a.ui.patch = long;
+    a.ui.dirty = true;
+    a.tick(&Input::default());
+    a.ui.goto(Page::Patch);
+    a.ui.select(12);
+    shot(&mut a, p.as_mut(), "patch-long");
 }
 
 // ---- M3: the patch screen, collections, the role controls and ASSIGN ----
@@ -636,8 +679,10 @@ fn the_patch_screen_wires_adds_and_deletes_blocks_by_touch_and_the_sound_follows
     let mut p = a.audio_processor().unwrap();
     a.ui.goto(Page::Patch);
     let n0 = a.ui.patch.nodes.len();
-    a.ui.kind_pick = KINDS.iter().position(|k| *k == K::Svf).unwrap();
+    let at = KINDS.iter().position(|k| *k == K::Svf).unwrap();
     tap_zone(&mut a, Hit::Add);
+    a.ui.pick_page = at / PICKS;
+    tap_zone(&mut a, Hit::Pick(at % PICKS));
     assert_eq!((a.ui.patch.nodes.len(), a.ui.sel), (n0 + 1, n0), "a block was added and selected");
     // the sine goes into the new filter, the filter into the VCA in place of the sine
     tap_zone(&mut a, Hit::InJack(0));
@@ -663,6 +708,8 @@ fn the_patch_screen_wires_adds_and_deletes_blocks_by_touch_and_the_sound_follows
     tap_zone(&mut a, Hit::InJack(0));
     tap_zone(&mut a, Hit::InJack(0));
     assert!(!a.ui.patch.cables.iter().any(|c| c.to == n0));
+    tap_zone(&mut a, Hit::Del);
+    assert_eq!(a.ui.patch.nodes.len(), n0 + 1, "the first tap on DELETE only asks");
     tap_zone(&mut a, Hit::Del);
     assert_eq!(a.ui.patch.nodes.len(), n0);
     assert!(a.ui.patch.cables.iter().all(|c| c.from < n0 && c.to < n0));

@@ -162,6 +162,42 @@ pub fn make_supply(serial: u32) -> Supply {
     s
 }
 
+/// The run order of a patch: every cable (the patched ones first, then the normalled ones), which of them close a loop
+/// and so get the one-block delay, and the blocks in the order they run (sources first). The walk is depth-first over
+/// each block's sources and starts at the blocks nothing listens to (OUT), so in a loop it is the cable that runs back
+/// against the signal's way to the output that is delayed. The PATCH screen draws the same plan.
+pub fn plan(patch: &Patch) -> (Vec<Cable>, Vec<bool>, Vec<usize>) {
+    let nb = patch.nodes.len();
+    let mut all: Vec<Cable> = patch.cables.clone();
+    all.extend(patch.normals());
+    let ok = |c: &Cable| c.from < nb && c.to < nb;
+    let mut state = vec![0u8; nb];
+    let mut delayed = vec![false; all.len()];
+    let mut order = Vec::with_capacity(nb);
+    fn visit(n: usize, all: &[Cable], nb: usize, state: &mut [u8], delayed: &mut [bool], order: &mut Vec<usize>) {
+        state[n] = 1;
+        for (e, c) in all.iter().enumerate() {
+            if c.to != n || c.from >= nb {
+                continue;
+            }
+            if state[c.from] == 1 {
+                delayed[e] = true;
+            } else if state[c.from] == 0 {
+                visit(c.from, all, nb, state, delayed, order);
+            }
+        }
+        state[n] = 2;
+        order.push(n);
+    }
+    let sink = |n: usize| !all.iter().any(|c| ok(c) && c.from == n);
+    for n in (0..nb).filter(|n| sink(*n)).chain(0..nb) {
+        if state[n] == 0 {
+            visit(n, &all, nb, &mut state, &mut delayed, &mut order);
+        }
+    }
+    (all, delayed, order)
+}
+
 /// Compiles `patch` for unit `serial`. Everything is allocated here.
 pub fn compile(patch: &Patch, serial: u32, budget: f32) -> Result<Box<Graph>, String> {
     let nb = patch.nodes.len();
@@ -171,9 +207,7 @@ pub fn compile(patch: &Patch, serial: u32, budget: f32) -> Result<Box<Graph>, St
     if patch.cables.len() > MAX_CABLES {
         return Err(format!("{} cables, at most {MAX_CABLES}", patch.cables.len()));
     }
-    let mut all: Vec<Cable> = patch.cables.clone();
-    all.extend(patch.normals());
-    for c in &all {
+    for c in patch.cables.iter().chain(patch.normals().iter()) {
         if c.from >= nb || c.to >= nb {
             return Err("a cable goes to a block that does not exist".into());
         }
@@ -181,30 +215,7 @@ pub fn compile(patch: &Patch, serial: u32, budget: f32) -> Result<Box<Graph>, St
             return Err("a cable goes to a jack that does not exist".into());
         }
     }
-    // depth-first from every block over its sources: sources come first; an edge into a block still being visited closes a loop and gets a delay
-    let mut state = vec![0u8; nb];
-    let mut delayed = vec![false; all.len()];
-    let mut order = Vec::with_capacity(nb);
-    fn visit(n: usize, all: &[Cable], state: &mut [u8], delayed: &mut [bool], order: &mut Vec<usize>) {
-        state[n] = 1;
-        for (e, c) in all.iter().enumerate() {
-            if c.to != n {
-                continue;
-            }
-            if state[c.from] == 1 {
-                delayed[e] = true;
-            } else if state[c.from] == 0 {
-                visit(c.from, all, state, delayed, order);
-            }
-        }
-        state[n] = 2;
-        order.push(n);
-    }
-    for n in 0..nb {
-        if state[n] == 0 {
-            visit(n, &all, &mut state, &mut delayed, &mut order);
-        }
-    }
+    let (all, delayed, order) = plan(patch);
     let mut ins: Vec<[Vec<Edge>; MAXI]> = (0..nb).map(|_| std::array::from_fn(|_| Vec::new())).collect();
     for (e, c) in all.iter().enumerate() {
         ins[c.to][c.inp].push(Edge { src: c.from, so: c.out, delayed: delayed[e] });
