@@ -194,3 +194,12 @@ Each preset is a style plus a use (Straight, Pocket Deep, Hype Stack, Gate Machi
 Acid Lab uses its own preset source (a session is the tempo, every knob, the bass and drum patterns and a song, not just knob
 values), so the bank is not a generic bank. Categories: Acid House, Techno, Electro, Breaks, Trance, Hip House, Minimal,
 Industrial, Downtempo, Italo Disco. Settings and patterns only; nothing was heard by ear.
+
+## Dread (cinematic synthesizer)
+| App | Presets | Made by | Tests |
+|---|---|---|---|
+| Dread | 135 in 8 categories (`assets/presets/dread.json`) | `tools/gen_dread.py` with the tables in `tools/dread_presets.py` | `apps::dread::preset_tests`: each preset is played for 4 s (a chord for the arpeggios, a low note for drones, basses and impacts), released (a latched drone by its second key press, the three freezes switched off) and its 12 s tail measured by the shared harness (level 0.1..0.9, ring-out, parameter and audio distance within a category) plus a rule per category |
+
+A generic bank: every control is a saved parameter, the bank's `init` names all of them (so a preset never inherits the one
+before) and a preset names only what it sets. Categories: Drone, Bass, Pad, Lead, Impact, Texture, Choir, Arp. The generator
+reads the control list from `src/apps/dread/params.rs`, so labels, ranges and choice lists cannot drift. Nothing was heard by ear.

@@ -698,6 +698,26 @@ No ports (a screen-only app).
 | in | Dexed: Pressure | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Dexed | audio | works | audible in the audit |
 
+### Dread
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | wired | declared instrument |
+| in | Dread: Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Dread: Mass | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Dread: Dark | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Dread: Motion | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Dread: Heat | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Dread: Depth | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Dread | audio | wired | declared on the AudioBus |
+| out | Dread: Env | CV | unverified | declared; did not move in the generic scenario |
+| out | Dread: LFO 1–2 (2) | CV | unverified | declared; did not move in the generic scenario |
+| out | Dread: Evolve | CV | unverified | declared; did not move in the generic scenario |
+| out | Dread: Level | level | unverified | declared; did not move in the generic scenario |
+| out | Dread: Gate | gate/trig | unverified | declared; did not move in the generic scenario |
+| n/a | V/Oct | - | missing | the Eurorack rule asks for it |
+| n/a | Trig | - | missing | the Eurorack rule asks for it |
+
 ### Dream
 
 | dir | port | kind | status | note |
@@ -1626,4 +1646,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-102 apps. Port rows: 228 works, 674 wired, 183 unverified, 0 declared only, 0 missing, 9 n/a.
+103 apps. Port rows: 228 works, 682 wired, 188 unverified, 0 declared only, 2 missing, 9 n/a.
