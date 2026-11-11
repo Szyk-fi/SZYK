@@ -215,3 +215,12 @@ Organ 9, Effects 9, Soundscapes 8, Noir 14, Neon 9, Menace 9 (the last three hol
 brass over strings, split-keyboard bass and lead, stabs and ostinato basses, drones, dissonant clusters). The generator works in plain units; the Master level is trimmed by the ignored test
 `calibrate_colossus` so each chord peaks near 0.5 and the generator keeps those values on regeneration. Settings only;
 nothing was heard by ear.
+
+## Pomplemouse (twelve-model rack)
+| App | Presets | Made by | Tests |
+|---|---|---|---|
+| Pomplemouse | 150 in 9 categories (`assets/presets/pomplemouse.json`) | `tools/gen_pomplemouse.py` | `apps::pomplemouse::preset_tests`: the shared acceptance harness (sounds, peak 0.15 to 0.9, clean release tail, unique), at least six per model, at least eight Songs with a pattern or arp, no trade names |
+
+A generic parameter bank written in plain units (Hz, seconds, cents, choices by name) and converted with the app's own maths.
+Categories: Keys 25, Bass 23, Leads 19, Drums 18, Songs 18, Arps 14, Textures 13, Pads 11, Voices 9. Songs carry a pattern, drum lanes, arp or FX.
+Masters are trimmed by the ignored test `trim_the_levels` (held peak near 0.5). Settings only; nothing was heard by ear.

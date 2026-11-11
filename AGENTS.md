@@ -2840,3 +2840,10 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Dread 135 -> 185 (10 categories): +24 over the old eight, new Pulse (14, ARP mode sequenced basses and arps) and Noir (12, pads, leads, horn, riser, fall). Tables in `tools/dread_presets.py`; `preset_tests.rs` plays Pulse with a chord and checks the two new categories.
 - Tests/tools: `features::report` and `PRESET_REPORT=<file>` in both preset tests write a per-preset table (peak, RMS, centroid, attack, decay, nearest preset of the whole bank and its audio distance) as a listening aid. Counts in docs/PRESETS.md, COLOSSUS.md, DREAD.md and USER_MANUAL.md updated.
 - Caveats: nothing heard by ear; Dread peaks sit at the limiter ceiling (about 0.76) for many presets.
+
+## 2026-11-11 - Pomplemouse app (Claude Sonnet 5.5, branch `app-pomplemouse`, worktree wt-pomple)
+- Ask: one app that can be every instrument in a French-touch setup: 12 voice models (ladder mono, chorus poly, pad poly, screamer, cube mono, duo, analog keys, voco, pocket, boom, snap, piano), layers, shared arp, pattern sequencer, tape echo + mod FX + reverb, pump, sweep, limiter, 8 morphing scenes, 150 presets, original sunset UI.
+- New: `src/apps/pomplemouse/{dsp,params,model,fx,seq,scenes,engine,skin,ui,mod,tests,preset_tests,m_*}.rs`, `apps/pomplemouse/manifest.toml`, `assets/presets/pomplemouse.json` (`tools/gen_pomplemouse.py`), icon + PNGs, launcher preview, `docs/POMPLEMOUSE.md`. Edited: `src/presets/factory_data.rs`, `src/assign_menu.rs` (EXCLUDED: stick, shoulders, pads), `src/flavour/organic.rs`, docs and generated counts.
+- Not done: note-bus output, depth-sensor and camera control. Nothing heard by ear; hardware untested.
+- Tests: `cargo test --release --bin portamax-sim pomplemouse`.
+

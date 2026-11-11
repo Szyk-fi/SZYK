@@ -40,7 +40,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["bloom", "nebula", "singularity", "swarm", "orbit", "constellation", "dream", "vistas", "bebot", "pams", "natural_gate", "turing_machine", "colossus"];
+pub const APPS: &[&str] = &["bloom", "nebula", "singularity", "swarm", "orbit", "constellation", "dream", "vistas", "bebot", "pams", "natural_gate", "turing_machine", "colossus", "pomplemouse"];
 
 /// Anemone: blush rings and glowing chord dots over night moss.
 pub static ANEMONE: FlavourDef = FlavourDef { bevel: 1, ..BASE };

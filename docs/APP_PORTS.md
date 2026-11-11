@@ -724,21 +724,21 @@ No ports (a screen-only app).
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
-| in | notes | notes | wired | declared instrument |
+| in | notes | notes | works | a held note makes sound |
 | in | Dread: Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Dread: Mass | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Dread: Dark | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Dread: Motion | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Dread: Heat | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Dread: Depth | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Dread | audio | wired | declared on the AudioBus |
-| out | Dread: Env | CV | unverified | declared; did not move in the generic scenario |
-| out | Dread: LFO 1–2 (2) | CV | unverified | declared; did not move in the generic scenario |
-| out | Dread: Evolve | CV | unverified | declared; did not move in the generic scenario |
-| out | Dread: Level | level | unverified | declared; did not move in the generic scenario |
-| out | Dread: Gate | gate/trig | unverified | declared; did not move in the generic scenario |
-| n/a | V/Oct | - | missing | the Eurorack rule asks for it |
-| n/a | Trig | - | missing | the Eurorack rule asks for it |
+| in | Dread: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Dread: Trig | gate/trig | works | measured: driving it changes the sound |
+| out | audio Dread | audio | works | audible in the audit |
+| out | Dread: Env | CV | works | moved in the audit |
+| out | Dread: LFO 1–2 (2) | CV | works | moved in the audit |
+| out | Dread: Evolve | CV | works | moved in the audit |
+| out | Dread: Level | level | works | moved in the audit |
+| out | Dread: Gate | gate/trig | works | moved in the audit |
 
 ### Dream
 
@@ -908,6 +908,26 @@ No ports (a screen-only app).
 | in | Plaits: Trig | gate/trig | works | measured: driving it changes the sound |
 | in | Plaits: Level | level | works | measured: driving it changes the sound |
 | out | audio Plaits | audio | works | audible in the audit |
+
+### Pomplemouse
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
+| in | notes | notes | works | a held note makes sound |
+| in | Pomplemouse: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Pomplemouse: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Pomplemouse: Level | level | works | measured: driving it changes the sound |
+| in | Pomplemouse: Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Pomplemouse: Sweep | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Pomplemouse: Echo Mix | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Pomplemouse: Pump Depth | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Pomplemouse | audio | works | audible in the audit |
+| out | Pomplemouse: Gate | gate/trig | works | moved in the audit |
+| out | Pomplemouse: Pitch | CV | works | moved in the audit |
+| out | Pomplemouse: Envelope | CV | works | moved in the audit |
+| out | Pomplemouse: Pump | CV | unverified | declared; did not move in the generic scenario |
+| out | Pomplemouse: Step | CV | unverified | declared; did not move in the generic scenario |
 
 ### Rev2
 
@@ -1668,6 +1688,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-103 apps. Port rows: 228 works, 682 wired, 188 unverified, 0 declared only, 2 missing, 9 n/a.
-
-103 apps. Port rows: 237 works, 681 wired, 184 unverified, 0 declared only, 0 missing, 9 n/a.
+105 apps. Port rows: 254 works, 692 wired, 186 unverified, 0 declared only, 0 missing, 9 n/a.
