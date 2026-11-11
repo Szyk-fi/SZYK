@@ -1028,8 +1028,9 @@ impl Ui {
         if what.is_empty() {
             Ui::text(c, arrow, r.x + r.w / 2, r.y + r.h / 2 - Size::Body.px() / 2, Size::Body, INK, 0);
         } else {
-            Ui::text(c, arrow, r.x + r.w / 2, r.y + 6, Size::Body, if live { INK } else { EDGE }, 0);
-            Ui::text(c, what, r.x + r.w / 2, r.y + 34, Size::Label, DIM, 0);
+            // (a 56 px button has the arrow 6 px down and the word 34 px down; a lower one closes up)
+            Ui::text(c, arrow, r.x + r.w / 2, r.y + 6 - (56 - r.h).max(0) / 2, Size::Body, if live { INK } else { EDGE }, 0);
+            Ui::text(c, what, r.x + r.w / 2, r.y + r.h - 22, Size::Label, DIM, 0);
         }
     }
 

@@ -17,12 +17,13 @@ use crate::apps::pedalboard::canvas::{mix, Canvas};
 /// Part rows on screen at once in the LIST view.
 pub const BENCH_ROWS: usize = 4;
 /// The window the schematic (or the list) is seen through.
-pub const BENCH_VIEW: Rect = Rect::new(8, 68, 480, 216);
+pub const BENCH_VIEW: Rect = Rect::new(8, 68, 480, 232);
 /// The instrument panel on the right, and the scope inside it.
-pub const BENCH_SIDE: Rect = Rect::new(496, 68, 296, 216);
-pub const BENCH_SCOPE: Rect = Rect::new(506, 138, 276, 108);
-const BAR1: i32 = 292;
-const BAR2: i32 = 356;
+pub const BENCH_SIDE: Rect = Rect::new(496, 68, 296, 232);
+pub const BENCH_SCOPE: Rect = Rect::new(506, 138, 276, 124);
+const BAR1: i32 = 308;
+const BAR2: i32 = 364;
+const BAR_H: i32 = 48;
 /// Where the one line of status under the bars is drawn, and how wide it may be (the complexity bar is right of it).
 pub const BENCH_STATUS_Y: i32 = 422;
 pub const BENCH_STATUS_W: i32 = 616;
@@ -56,25 +57,25 @@ pub fn build_schem() -> Vec<(Hit, Rect)> {
 }
 fn bars() -> Vec<(Hit, Rect)> {
     vec![
-        (Hit::BUp, Rect::new(8, BAR1, 56, 56)),
-        (Hit::BDown, Rect::new(72, BAR1, 56, 56)),
-        (Hit::BAdd, Rect::new(136, BAR1, 96, 56)),
-        (Hit::BDel, Rect::new(240, BAR1, 120, 56)),
-        (Hit::BField, Rect::new(368, BAR1, 216, 56)),
-        (Hit::BMinus, Rect::new(592, BAR1, 72, 56)),
-        (Hit::BPlus, Rect::new(672, BAR1, 72, 56)),
-        (Hit::BStarterPrev, Rect::new(8, BAR2, 112, 56)),
-        (Hit::BStarterNext, Rect::new(128, BAR2, 112, 56)),
-        (Hit::BSignal, Rect::new(248, BAR2, 136, 56)),
-        (Hit::BName, Rect::new(392, BAR2, 112, 56)),
-        (Hit::BView, Rect::new(512, BAR2, 112, 56)),
-        (Hit::BWrap, Rect::new(632, BAR2, 112, 56)),
+        (Hit::BUp, Rect::new(8, BAR1, 56, BAR_H)),
+        (Hit::BDown, Rect::new(72, BAR1, 56, BAR_H)),
+        (Hit::BAdd, Rect::new(136, BAR1, 96, BAR_H)),
+        (Hit::BDel, Rect::new(240, BAR1, 120, BAR_H)),
+        (Hit::BField, Rect::new(368, BAR1, 216, BAR_H)),
+        (Hit::BMinus, Rect::new(592, BAR1, 72, BAR_H)),
+        (Hit::BPlus, Rect::new(672, BAR1, 72, BAR_H)),
+        (Hit::BStarterPrev, Rect::new(8, BAR2, 112, BAR_H)),
+        (Hit::BStarterNext, Rect::new(128, BAR2, 112, BAR_H)),
+        (Hit::BSignal, Rect::new(248, BAR2, 136, BAR_H)),
+        (Hit::BName, Rect::new(392, BAR2, 112, BAR_H)),
+        (Hit::BView, Rect::new(512, BAR2, 112, BAR_H)),
+        (Hit::BWrap, Rect::new(632, BAR2, 112, BAR_H)),
     ]
 }
 /// The parts tray: every kind of part as a tile, over the board.
 pub fn build_tray() -> Vec<(Hit, Rect)> {
     let mut z: Vec<(Hit, Rect)> = (0..ELS.len()).map(|i| (Hit::BPick(i), Rect::new(8 + (i as i32 % 6) * 132, 68 + (i as i32 / 6) * 66, 124, 58))).collect();
-    z.push((Hit::BPickCancel, Rect::new(656, BAR1, 136, 56)));
+    z.push((Hit::BPickCancel, Rect::new(656, BAR1, 136, BAR_H)));
     z
 }
 
@@ -596,8 +597,8 @@ impl Bench {
                 }
                 Hit::BField => {
                     Ui::panel(c, *r, PANEL_HI, GREEN);
-                    Ui::text(c, if self.naming { "LETTER (TAP FOR THE NEXT)" } else { "FIELD (TAP FOR THE NEXT)" }, r.x + 10, r.y + 8, Size::Label, DIM, -1);
-                    Ui::text(c, &self.field_text(), r.x + 10, r.y + 30, Size::Label, INK, -1);
+                    Ui::text(c, if self.naming { "LETTER (TAP FOR THE NEXT)" } else { "FIELD (TAP FOR THE NEXT)" }, r.x + 10, r.y + 5, Size::Label, DIM, -1);
+                    Ui::text(c, &self.field_text(), r.x + 10, r.y + 26, Size::Label, INK, -1);
                 }
                 Hit::BMinus => Ui::button(c, *r, "-", false),
                 Hit::BPlus => Ui::button(c, *r, "+", false),
@@ -605,8 +606,8 @@ impl Bench {
                 Hit::BStarterNext => Ui::button(c, *r, "BOARD >", false),
                 Hit::BSignal => {
                     Ui::panel(c, *r, PANEL, EDGE);
-                    Ui::text(c, "TEST SIGNAL", r.x + 10, r.y + 8, Size::Label, DIM, -1);
-                    Ui::text(c, SIGNALS[self.signal % SIGNALS.len()], r.x + 10, r.y + 30, Size::Label, INK, -1);
+                    Ui::text(c, "TEST SIGNAL", r.x + 10, r.y + 5, Size::Label, DIM, -1);
+                    Ui::text(c, SIGNALS[self.signal % SIGNALS.len()], r.x + 10, r.y + 26, Size::Label, INK, -1);
                 }
                 Hit::BName => Ui::button(c, *r, "NAME", self.naming),
                 Hit::BView => Ui::button(c, *r, if self.schematic { "LIST" } else { "DRAWN" }, false),
@@ -615,8 +616,8 @@ impl Bench {
             }
         }
         if !self.net.comps.is_empty() {
-            Ui::text(c, &format!("{}", self.sel + 1), 770, BAR1 + 10, Size::Label, DIM, 0);
-            Ui::text(c, &format!("OF {}", self.net.comps.len()), 770, BAR1 + 30, Size::Label, DIM, 0);
+            Ui::text(c, &format!("{}", self.sel + 1), 770, BAR1 + 6, Size::Label, DIM, 0);
+            Ui::text(c, &format!("OF {}", self.net.comps.len()), 770, BAR1 + 26, Size::Label, DIM, 0);
         }
         // the instrument: what the selected part is doing, and the first probe on the scope
         let s = BENCH_SIDE;

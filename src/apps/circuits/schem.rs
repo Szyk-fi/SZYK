@@ -19,12 +19,12 @@ pub const BOX: i32 = 48;
 pub const COL_W: i32 = 136;
 pub const SLOT_W: i32 = 80;
 /// The height of a lane for a two-pin part and for a part with more pins.
-pub const LANE_2: i32 = 84;
+pub const LANE_2: i32 = 72;
 pub const LANE_N: i32 = 108;
 const MARGIN_X: i32 = 44;
-const RAIL_Y: i32 = 8;
-const UP_ROW: i32 = RAIL_Y + 10 + BOX / 2;
-const LABEL_GAP: i32 = 20;
+const RAIL_Y: i32 = 6;
+const UP_ROW: i32 = RAIL_Y + 6 + BOX / 2;
+const LABEL_GAP: i32 = 18;
 
 /// How a two-pin symbol is turned: pin 0 at the left, right, top or bottom.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -181,10 +181,10 @@ pub fn layout(net: &Netlist) -> Schem {
             y += h;
         }
     }
-    let down_row = y.max(lanes_top + LANE_2) + 10 + BOX / 2;
+    let down_row = y.max(lanes_top + LANE_2) + 6 + BOX / 2;
     s.rail_top = RAIL_Y;
-    s.rail_gnd = down_row + BOX / 2 + 10;
-    s.h = s.rail_gnd + 24;
+    s.rail_gnd = down_row + BOX / 2 + 6;
+    s.h = s.rail_gnd + 22;
     let mut ends: Vec<(u8, i32)> = Vec::new();
     let touch = |node: u8, y: i32, ends: &mut Vec<(u8, i32)>| ends.push((node, y));
     // upright parts and probes
@@ -299,7 +299,7 @@ pub fn layout(net: &Netlist) -> Schem {
         s.syms.push(sym);
         if c.el != El::Probe {
             let len = net.label(i).len() as i32;
-            s.names.push(if two { (i, cx - 4 * len, cy - BOX / 2 - 18) } else { (i, cx + 28, cy + 10) });
+            s.names.push(if two { (i, cx - 4 * len, cy - BOX / 2 - 20) } else { (i, cx + 28, cy + 10) });
         }
     }
     // the buses: from the highest to the lowest thing that touches them, and a name beside the top
@@ -312,7 +312,7 @@ pub fn layout(net: &Netlist) -> Schem {
             s.wires.push(Wire { node: *n, a: (bx, top), b: (bx, bot) });
         }
         let name = node_name(*n);
-        s.labels.push((*n, bx - 6 - 8 * name.len() as i32, lanes_top - LABEL_GAP + 3));
+        s.labels.push((*n, bx - 6 - 8 * name.len() as i32, lanes_top - LABEL_GAP + 1));
     }
     // a dot only where something joins a bus part-way along it
     let buses = s.buses.clone();
