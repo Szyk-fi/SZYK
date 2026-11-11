@@ -1,0 +1,136 @@
+{
+ "app": "circuits",
+ "categories": [
+  "Fresh",
+  "Aged",
+  "Climate"
+ ],
+ "init": {
+  "Level": 0.7,
+  "Age": 0.0,
+  "Temp": 0.63636,
+  "Warm-up": 0.0,
+  "Serial": 0.0,
+  "Chaos": 1.0,
+  "Quality": 1.0
+ },
+ "presets": [
+  {
+   "name": "Reference Bench",
+   "category": "Fresh",
+   "character": "exact",
+   "purpose": "An idealised unit: no tolerances, new parts, 25 C. Everything in tune; the baseline to compare the others with.",
+   "values": {
+    "Chaos": 0.0
+   }
+  },
+  {
+   "name": "Premium Unit",
+   "category": "Fresh",
+   "character": "clean",
+   "purpose": "A new unit with premium parts, tolerances as drawn: a few cents of personal tuning.",
+   "values": {
+    "Age": 0.0,
+    "Chaos": 1.0
+   }
+  },
+  {
+   "name": "Second Unit",
+   "category": "Fresh",
+   "character": "clean",
+   "purpose": "The same design as Premium Unit, serial 2: a different set of tolerances, so a different personal tuning.",
+   "values": {
+    "Serial": 0.0001
+   }
+  },
+  {
+   "name": "Late Unit",
+   "category": "Fresh",
+   "character": "clean",
+   "purpose": "Serial 4711: another unit off the same line.",
+   "values": {
+    "Serial": 0.47109
+   }
+  },
+  {
+   "name": "Ten Years",
+   "category": "Aged",
+   "character": "slightly tired",
+   "purpose": "Ten years of wear: the transistors have drifted apart a little and the pair is no longer matched.",
+   "values": {
+    "Age": 0.39794
+   }
+  },
+  {
+   "name": "Thirty Years",
+   "category": "Aged",
+   "character": "tired",
+   "purpose": "Thirty years: the converter pair has drifted apart enough to hear as an offset that grows with the pitch.",
+   "values": {
+    "Age": 0.74036,
+    "Serial": 0.0032
+   }
+  },
+  {
+   "name": "End Of Life",
+   "category": "Aged",
+   "character": "worn out",
+   "purpose": "Sixty years, every part at the end of its life. Still plays, and the PARTS page shows which part to replace first.",
+   "values": {
+    "Age": 1.0,
+    "Serial": 0.0006
+   }
+  },
+  {
+   "name": "Aged And Cold",
+   "category": "Aged",
+   "character": "stiff",
+   "purpose": "Thirty years of wear in a cold room.",
+   "values": {
+    "Age": 0.74036,
+    "Temp": 0.27273,
+    "Serial": 0.0032
+   }
+  },
+  {
+   "name": "Cold Room",
+   "category": "Climate",
+   "character": "cool",
+   "purpose": "A new unit at 5 C: the tempco resistor holds the scale, the cold shows only as a few cents.",
+   "values": {
+    "Temp": 0.27273
+   }
+  },
+  {
+   "name": "Hot Stage",
+   "category": "Climate",
+   "character": "warm",
+   "purpose": "A new unit at 40 C under stage lights.",
+   "values": {
+    "Temp": 0.90909
+   }
+  },
+  {
+   "name": "Cold Start",
+   "category": "Climate",
+   "character": "warming up",
+   "purpose": "WARM-UP is on: press COLD START and the pair and the tempco resistor warm up over minutes, pulling the tuning a few cents.",
+   "values": {
+    "Warm-up": 1.0,
+    "Serial": 0.0011
+   }
+  },
+  {
+   "name": "Warm Worn Unit",
+   "category": "Climate",
+   "character": "warming up",
+   "purpose": "An old unit that warms up: the wear sets the offset and the warm-up moves it.",
+   "values": {
+    "Warm-up": 1.0,
+    "Age": 0.74036,
+    "Temp": 0.72727,
+    "Serial": 0.0004
+   }
+  }
+ ]
+}

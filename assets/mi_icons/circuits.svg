@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Circuits (a synth built from real parts): a board trace with a resistor zigzag, a capacitor gap and a solder pad. Original artwork. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M4 14h8l3-6 5 12 5-12 5 12 3-6h11"/>
+    <path d="M4 34h16M28 34h16"/>
+    <path d="M20 26v16M28 26v16"/>
+  </g>
+  <circle cx="44" cy="14" r="2.6" fill="currentColor"/>
+  <circle cx="4" cy="14" r="2.6" fill="currentColor"/>
+</svg>
