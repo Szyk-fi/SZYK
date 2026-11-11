@@ -10,12 +10,14 @@
 use super::discrete::{self as d, starters, Board, Comp, El, Netlist, ELS};
 use super::model::{Env, Wear};
 use super::patch_view::{draw_glyph, Glyph};
-use super::schem::{self, Schem};
+use super::schem::{self, BOX, Schem};
 use super::ui::*;
 use crate::apps::pedalboard::canvas::{mix, Canvas};
 
 /// Part rows on screen at once in the LIST view.
 pub const BENCH_ROWS: usize = 4;
+/// The steps of ZOOM (FIT is the scale under them that shows the whole board).
+pub const ZOOMS: [f32; 5] = [0.35, 0.5, 0.75, 1.0, 1.5];
 /// The window the schematic (or the list) is seen through.
 pub const BENCH_VIEW: Rect = Rect::new(8, 68, 480, 232);
 /// The instrument panel on the right, and the scope inside it.
@@ -64,12 +66,15 @@ fn bars() -> Vec<(Hit, Rect)> {
         (Hit::BField, Rect::new(368, BAR1, 216, BAR_H)),
         (Hit::BMinus, Rect::new(592, BAR1, 72, BAR_H)),
         (Hit::BPlus, Rect::new(672, BAR1, 72, BAR_H)),
-        (Hit::BStarterPrev, Rect::new(8, BAR2, 112, BAR_H)),
-        (Hit::BStarterNext, Rect::new(128, BAR2, 112, BAR_H)),
-        (Hit::BSignal, Rect::new(248, BAR2, 136, BAR_H)),
-        (Hit::BName, Rect::new(392, BAR2, 112, BAR_H)),
-        (Hit::BView, Rect::new(512, BAR2, 112, BAR_H)),
-        (Hit::BWrap, Rect::new(632, BAR2, 112, BAR_H)),
+        (Hit::BStarterPrev, Rect::new(8, BAR2, 80, BAR_H)),
+        (Hit::BStarterNext, Rect::new(96, BAR2, 80, BAR_H)),
+        (Hit::BSignal, Rect::new(184, BAR2, 136, BAR_H)),
+        (Hit::BName, Rect::new(328, BAR2, 80, BAR_H)),
+        (Hit::BView, Rect::new(416, BAR2, 88, BAR_H)),
+        (Hit::BWrap, Rect::new(512, BAR2, 80, BAR_H)),
+        (Hit::BFit, Rect::new(600, BAR2, 64, BAR_H)),
+        (Hit::BZoomOut, Rect::new(672, BAR2, 56, BAR_H)),
+        (Hit::BZoomIn, Rect::new(736, BAR2, 56, BAR_H)),
     ]
 }
 /// The parts tray: every kind of part as a tile, over the board.
@@ -144,6 +149,8 @@ pub struct Bench {
     pub schematic: bool,
     /// how far the schematic is panned, in its own pixels
     pub pan: (i32, i32),
+    /// the schematic's scale; `None` is FIT: the whole board in the window (never larger than life)
+    pub zoom: Option<f32>,
     drag: Option<(f32, f32)>,
     /// NAME is on: - / + change a letter of the board's name, FIELD steps to the next letter
     pub naming: bool,
@@ -180,6 +187,7 @@ impl Bench {
             msg: String::new(),
             schematic: true,
             pan: (0, 0),
+            zoom: None,
             drag: None,
             naming: false,
             name_at: 0,
@@ -192,6 +200,7 @@ impl Bench {
     }
     pub fn load_starter(&mut self, i: usize) {
         self.starter = i % starters::NAMES.len();
+        self.zoom = None;
         self.net = starters::build(self.starter);
         self.wear = vec![None; self.net.comps.len()];
         (self.sel, self.field, self.scroll, self.stale, self.adding, self.confirm_del, self.naming, self.pan) = (0, 0, 0, true, false, false, false, (0, 0));
@@ -271,26 +280,72 @@ impl Bench {
         self.scroll = self.scroll.min(self.net.comps.len().saturating_sub(BENCH_ROWS));
         self.reveal();
     }
+    /// The scale that shows the whole sheet in the window, never larger than life.
+    pub fn fit_scale(sch: &Schem) -> f32 {
+        ((BENCH_VIEW.w - 6) as f32 / sch.w.max(1) as f32).min((BENCH_VIEW.h - 6) as f32 / sch.h.max(1) as f32).min(1.0)
+    }
+    /// The scale the schematic is drawn at now.
+    pub fn scale(&self, sch: &Schem) -> f32 {
+        self.zoom.unwrap_or_else(|| Bench::fit_scale(sch))
+    }
+    /// ZOOM + / -: the next step up or down; a step that would be at or under FIT is FIT.
+    pub fn zoom_step(&mut self, by: i32) {
+        let sch = self.schem();
+        let (fit, now) = (Bench::fit_scale(&sch), self.scale(&sch));
+        let next = if by > 0 { ZOOMS.iter().copied().find(|z| *z > now + 0.01) } else { ZOOMS.iter().rev().copied().find(|z| *z < now - 0.01) };
+        self.zoom = match next {
+            Some(z) if z > fit + 0.01 => Some(z),
+            Some(_) => None,
+            None if by < 0 => None,
+            None => self.zoom,
+        };
+        self.reveal();
+    }
+    /// Where the sheet's corner is on the screen: the window's corner less the pan, and a sheet smaller than the
+    /// window sits in its middle.
+    fn origin(&self, sch: &Schem) -> (f32, f32) {
+        let k = self.scale(sch);
+        let v = BENCH_VIEW;
+        let mid = |room: i32, size: i32| ((room as f32 - size as f32 * k) * 0.5).max(0.0);
+        (v.x as f32 + mid(v.w, sch.w) - self.pan.0 as f32, v.y as f32 + mid(v.h, sch.h) - self.pan.1 as f32)
+    }
+    /// The box of a part's symbol on the screen, at the scale and pan of now.
+    pub fn sym_screen(&self, comp: usize) -> Option<(f32, f32, f32, f32)> {
+        let sch = self.schem();
+        let (k, o) = (self.scale(&sch), self.origin(&sch));
+        sch.sym(comp).map(|s| {
+            let r = s.rect();
+            (o.0 + r.x as f32 * k, o.1 + r.y as f32 * k, r.w as f32 * k, r.h as f32 * k)
+        })
+    }
     /// Pans the schematic as little as needed for the selected part's symbol to be in the window, clear of its edge.
     pub fn reveal(&mut self) {
         let sch = self.schem();
+        let k = self.scale(&sch);
         if let Some(s) = sch.sym(self.sel) {
-            let (r, m) = (s.rect(), 12);
-            self.pan.0 = self.pan.0.min(r.x - m).max(r.x + r.w + m - BENCH_VIEW.w);
-            self.pan.1 = self.pan.1.min(r.y - m).max(r.y + r.h + m - BENCH_VIEW.h);
+            let (r, m) = (s.rect(), 12.0);
+            let (x0, y0, x1, y1) = (r.x as f32 * k - m, r.y as f32 * k - m, (r.x + r.w) as f32 * k + m, (r.y + r.h) as f32 * k + m);
+            self.pan.0 = self.pan.0.min(x0.floor() as i32).max(x1.ceil() as i32 - BENCH_VIEW.w);
+            self.pan.1 = self.pan.1.min(y0.floor() as i32).max(y1.ceil() as i32 - BENCH_VIEW.h);
         }
         self.clamp_pan(&sch);
     }
     fn clamp_pan(&mut self, sch: &Schem) {
-        self.pan.0 = self.pan.0.clamp(0, (sch.w - BENCH_VIEW.w).max(0));
-        self.pan.1 = self.pan.1.clamp(0, (sch.h - BENCH_VIEW.h).max(0));
+        let k = self.scale(sch);
+        self.pan.0 = self.pan.0.clamp(0, ((sch.w as f32 * k).ceil() as i32 - BENCH_VIEW.w).max(0));
+        self.pan.1 = self.pan.1.clamp(0, ((sch.h as f32 * k).ceil() as i32 - BENCH_VIEW.h).max(0));
     }
-    /// A finger down on the schematic: the symbol under it is selected, and a drag from here pans.
+    /// A finger down on the schematic: the nearest symbol within a finger's reach (24 px on the screen at least, so a
+    /// small symbol is still a 48 px target) is selected, and a drag from here pans.
     pub fn schem_down(&mut self, x: f32, y: f32) {
         let sch = self.schem();
         self.clamp_pan(&sch);
-        if let Some(k) = sch.pick(x as i32 - BENCH_VIEW.x + self.pan.0, y as i32 - BENCH_VIEW.y + self.pan.1) {
-            self.select(k);
+        let (k, o) = (self.scale(&sch), self.origin(&sch));
+        let reach = (BOX as f32 * 0.5 * k).max(24.0);
+        let far = |s: &schem::Sym| (o.0 + s.cx as f32 * k - x).abs().max((o.1 + s.cy as f32 * k - y).abs());
+        let near = sch.syms.iter().filter(|s| far(s) <= reach).min_by(|a, b| far(a).total_cmp(&far(b))).map(|s| s.comp);
+        if let Some(c) = near {
+            self.select(c);
         }
         self.drag = Some((x, y));
     }
@@ -479,33 +534,39 @@ impl Bench {
         c.rrect(v.x - 4, v.y - 4, v.w + 8, v.h + 8, 4.0, MASK);
         let sch = self.schem();
         self.clamp_pan(&sch);
-        let (ox, oy) = (v.x - self.pan.0, v.y - self.pan.1);
-        let p = |q: (i32, i32)| ((q.0 + ox) as f32, (q.1 + oy) as f32);
+        let (k, o) = (self.scale(&sch), self.origin(&sch));
+        let words = k >= schem::TEXT_SCALE;
+        let line_w = if k < 0.6 { 1.5 } else { 2.0 };
+        let p = |q: (i32, i32)| (o.0 + q.0 as f32 * k, o.1 + q.1 as f32 * k);
         let inside = |x: i32, y: i32, w: i32, h: i32| x >= v.x && y >= v.y && x + w <= v.x + v.w && y + h <= v.y + v.h;
         for (y, node) in [(sch.rail_top, d::VPOS), (sch.rail_gnd, d::GND)] {
-            schem::line_in(c, v, p((0, y)), p((sch.w, y)), 2.0, COPPER);
-            let (tx, ty) = (4 + ox, y + oy + 3);
+            schem::line_in(c, v, p((0, y)), p((sch.w, y)), line_w, COPPER);
+            let at = p((4, y));
+            let (tx, ty) = (at.0 as i32, at.1 as i32 + 3);
             let name = schem::rail_name(node);
-            if inside(tx, ty, 8 * name.len() as i32, 16) {
+            if words && inside(tx, ty, 8 * name.len() as i32, 16) {
                 Ui::text(c, name, tx, ty, Size::Label, COPPER, -1);
             }
         }
         for w in &sch.wires {
-            schem::line_in(c, v, p(w.a), p(w.b), 2.0, if w.node <= d::VNEG { COPPER } else { DIM });
+            schem::line_in(c, v, p(w.a), p(w.b), line_w, if w.node <= d::VNEG { COPPER } else { DIM });
         }
         for dot in &sch.dots {
             let (x, y) = p(*dot);
             if inside(x as i32 - 4, y as i32 - 4, 8, 8) {
-                c.circle(x, y, 3.5, DIM);
+                c.circle(x, y, (3.5 * k).max(2.0), DIM);
             }
         }
         for t in &sch.tags {
-            schem::draw_tag(c, v, t, ox, oy, COPPER);
+            schem::draw_tag(c, v, t, p(t.at), k, COPPER);
         }
         for (node, x, y) in &sch.labels {
             let name = d::node_name(*node);
-            if inside(x + ox, y + oy, 8 * name.len() as i32, 16) {
-                Ui::text(c, &name, x + ox, y + oy, Size::Label, INK, -1);
+            // (the words keep their size: a label's right end stays where the layout put it)
+            let right = p((x + 8 * name.len() as i32, *y));
+            let (tx, ty) = (right.0 as i32 - 8 * name.len() as i32, right.1 as i32);
+            if words && inside(tx, ty, 8 * name.len() as i32, 16) {
+                Ui::text(c, &name, tx, ty, Size::Label, INK, -1);
             }
         }
         let mut probe = 0;
@@ -522,19 +583,22 @@ impl Bench {
                     schem::line_in(c, v, q, w, 2.0, GREEN);
                 }
             }
-            schem::draw_symbol(c, v, s.el, s.cx + ox, s.cy + oy, s.turn, col, probe);
+            schem::draw_symbol(c, v, s.el, p((s.cx, s.cy)), k, s.turn, col, probe);
         }
-        for (k, x, y) in &sch.names {
-            let name = self.net.label(*k);
-            if inside(x + ox, y + oy, 8 * name.len() as i32, 16) {
-                Ui::text(c, &name, x + ox, y + oy, Size::Label, if *k == self.sel { GREEN } else { DIM }, -1);
+        for (i, x, y) in &sch.names {
+            let name = self.net.label(*i);
+            let at = p((*x, *y));
+            let (tx, ty) = (at.0 as i32, at.1 as i32);
+            // (drawn small, only the selected part keeps its name)
+            if (words || *i == self.sel) && inside(tx, ty, 8 * name.len() as i32, 16) {
+                Ui::text(c, &name, tx, ty, Size::Label, if *i == self.sel { GREEN } else { DIM }, -1);
             }
         }
         if self.net.comps.is_empty() {
             Ui::text(c, "A BARE BOARD. TAP ADD", v.x + 16, v.y + 60, Size::Label, INK, -1);
         }
         // an arrowhead on each edge the sheet goes on behind: drag to see the rest
-        let (mx, my) = ((sch.w - v.w).max(0), (sch.h - v.h).max(0));
+        let (mx, my) = (((sch.w as f32 * k).ceil() as i32 - v.w).max(0), ((sch.h as f32 * k).ceil() as i32 - v.h).max(0));
         let (cx, cy) = (v.x + v.w / 2, v.y + v.h / 2);
         let heads = [
             (self.pan.1 > 0, [(cx - 9, v.y + 12), (cx, v.y + 4), (cx + 9, v.y + 12)]),
@@ -547,8 +611,12 @@ impl Bench {
             schem::line_in(c, v, f(h[0]), f(h[1]), 3.0, INK);
             schem::line_in(c, v, f(h[1]), f(h[2]), 3.0, INK);
         }
+        // the scale, when it is not life size
+        if k < 0.995 || k > 1.005 {
+            let t = format!("{:.0}%", k * 100.0);
+            Ui::text(c, &t, v.x + v.w - 6, v.y + 4, Size::Label, DIM, 1);
+        }
     }
-
     fn paint_list(&self, c: &mut Canvas, zs: &[(Hit, Rect)]) {
         c.rrect(4, 64, 488, 224, 4.0, MASK);
         for (h, r) in zs {
@@ -602,8 +670,11 @@ impl Bench {
                 }
                 Hit::BMinus => Ui::button(c, *r, "-", false),
                 Hit::BPlus => Ui::button(c, *r, "+", false),
-                Hit::BStarterPrev => Ui::button(c, *r, "< BOARD", false),
-                Hit::BStarterNext => Ui::button(c, *r, "BOARD >", false),
+                Hit::BStarterPrev => Ui::arrow(c, *r, "<", "BOARD", true),
+                Hit::BStarterNext => Ui::arrow(c, *r, ">", "BOARD", true),
+                Hit::BFit => Ui::button(c, *r, "FIT", self.schematic && self.zoom.is_none()),
+                Hit::BZoomOut => Ui::arrow(c, *r, "-", "ZOOM", self.schematic),
+                Hit::BZoomIn => Ui::arrow(c, *r, "+", "ZOOM", self.schematic),
                 Hit::BSignal => {
                     Ui::panel(c, *r, PANEL, EDGE);
                     Ui::text(c, "TEST SIGNAL", r.x + 10, r.y + 5, Size::Label, DIM, -1);

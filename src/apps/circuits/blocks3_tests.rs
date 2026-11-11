@@ -105,8 +105,8 @@ fn knob_for(x: f32, lo: f32, hi: f32) -> f32 {
 // ---- the library as a whole ----
 
 #[test]
-fn the_library_has_thirty_six_blocks_each_with_its_parts_and_a_sane_face() {
-    assert_eq!(KINDS.len(), 36);
+fn the_library_has_forty_one_blocks_each_with_its_parts_and_a_sane_face() {
+    assert_eq!(KINDS.len(), 41);
     let mut names = std::collections::BTreeSet::new();
     for k in KINDS {
         let s = spec(k);
@@ -169,7 +169,7 @@ fn no_block_allocates_in_update_or_process() {
 
 #[test]
 fn blocks_that_are_not_sources_are_quiet_with_nothing_plugged_in() {
-    let sources = [Kind::Keys, Kind::CoreSaw, Kind::CorePulse, Kind::TwinCore, Kind::Sine, Kind::Noise, Kind::LfoTri, Kind::LfoSq, Kind::Sub];
+    let sources = [Kind::Keys, Kind::CoreSaw, Kind::CorePulse, Kind::TwinCore, Kind::Sine, Kind::Noise, Kind::LfoTri, Kind::LfoSq, Kind::Sub, Kind::TriCore, Kind::DcoRamp, Kind::ThruZero, Kind::DivideDown];
     let e = env(0.0, 25.0, 1.0, 3);
     for k in KINDS.iter().filter(|k| !sources.contains(k)) {
         let s = spec(*k);

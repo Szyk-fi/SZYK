@@ -240,9 +240,9 @@ pub fn draw_glyph(c: &mut Canvas, g: Glyph, x: i32, y: i32, col: u32) {
 pub fn glyph_of(k: Kind) -> Glyph {
     match k {
         Kind::Keys => Glyph::Keys,
-        Kind::CoreSaw | Kind::TwinCore => Glyph::Saw,
-        Kind::CorePulse | Kind::Sub | Kind::LfoSq => Glyph::Pulse,
-        Kind::Sine => Glyph::Sine,
+        Kind::CoreSaw | Kind::TwinCore | Kind::DcoRamp | Kind::Subharm => Glyph::Saw,
+        Kind::CorePulse | Kind::Sub | Kind::LfoSq | Kind::DivideDown => Glyph::Pulse,
+        Kind::Sine | Kind::TriCore | Kind::ThruZero => Glyph::Sine,
         Kind::Noise => Glyph::Noise,
         Kind::Ladder4 | Kind::Svf | Kind::Ota2 | Kind::Diode4 | Kind::Sallen => Glyph::Filter,
         Kind::VcaOta | Kind::VcaLin | Kind::VcaExp | Kind::Attenuvert => Glyph::Amp,
