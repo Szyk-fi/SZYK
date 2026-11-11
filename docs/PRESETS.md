@@ -194,3 +194,13 @@ Each preset is a style plus a use (Straight, Pocket Deep, Hype Stack, Gate Machi
 Acid Lab uses its own preset source (a session is the tempo, every knob, the bass and drum patterns and a song, not just knob
 values), so the bank is not a generic bank. Categories: Acid House, Techno, Electro, Breaks, Trance, Hip House, Minimal,
 Industrial, Downtempo, Italo Disco. Settings and patterns only; nothing was heard by ear.
+
+## Colossus (dual-layer polysynth)
+| App | Presets | Made by | Tests |
+|---|---|---|---|
+| Colossus | 84 in 9 categories (`assets/presets/colossus.json`) | `tools/gen_colossus.py` | `apps::colossus::preset_tests`: the shared acceptance harness (sounds, peak 0.25 to 0.9, clean release tail, unique, category rules), no trade names, no inherited state |
+
+A generic parameter bank (all 95 controls per preset). Categories: Brass 12, Strings 10, Pads 10, Keys 10, Leads 9, Bass 9,
+Organ 8, Effects 8, Soundscapes 8. The generator works in plain units; the Master level is trimmed by the ignored test
+`calibrate_colossus` so each chord peaks near 0.5 and the generator keeps those values on regeneration. Settings only;
+nothing was heard by ear.

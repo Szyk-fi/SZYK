@@ -664,6 +664,28 @@ No ports (a screen-only app).
 | out | Chordsmith: Gate Out | gate/trig | works | moved in the audit |
 | out | Chordsmith: Trig Out | gate/trig | works | moved in the audit |
 
+### Colossus
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Colossus: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Colossus: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Colossus: Level | level | works | measured: driving it changes the sound |
+| in | Colossus: I Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Colossus: II Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Colossus: Brilliance | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Colossus: Layer Mix | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Colossus: Chorus Mix | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Colossus: Ribbon | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Colossus: Bend | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Colossus | audio | works | audible in the audit |
+| out | Colossus: LFO I | CV | works | moved in the audit |
+| out | Colossus: LFO II | CV | works | moved in the audit |
+| out | Colossus: Filter Env | CV | works | moved in the audit |
+| out | Colossus: Amp Env | CV | works | moved in the audit |
+| out | Colossus: Ribbon | CV | unverified | declared; did not move in the generic scenario |
+
 ### Constellation
 
 | dir | port | kind | status | note |
@@ -1626,4 +1648,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-102 apps. Port rows: 228 works, 674 wired, 183 unverified, 0 declared only, 0 missing, 9 n/a.
+103 apps. Port rows: 237 works, 681 wired, 184 unverified, 0 declared only, 0 missing, 9 n/a.
