@@ -343,3 +343,84 @@ fn a_card_shows_the_wear_of_its_most_worn_part() {
     a.paint();
     let _ = (tap, zone);
 }
+
+// ---- ENV: the wear map and the drift scope ----
+
+#[test]
+fn the_env_page_has_a_wear_map_and_a_drift_scope_that_fit_and_tell_the_truth() {
+    use super::engine::Shared;
+    let zones = build(Page::Env);
+    for r in [ENV_MAP, ENV_SCOPE] {
+        assert!(r.x >= 0 && r.x + r.w <= W && r.y + r.h <= H - 34, "{r:?} is off screen or on the readout line");
+        for (h, z) in &zones {
+            assert!(r.gap(z) >= MIN_GAP, "{r:?} is {} px from {h:?}", r.gap(z));
+        }
+    }
+    assert!(ENV_MAP.gap(&ENV_SCOPE) >= MIN_GAP);
+    let f = Size::Label.font();
+    for b in 0..MAX_BLOCKS {
+        let c = Ui::map_cell(b);
+        assert!(c.x >= ENV_MAP.x + 4 && c.x + c.w <= ENV_MAP.x + ENV_MAP.w - 4 && c.y >= ENV_MAP.y + 24 && c.y + c.h <= ENV_MAP.y + ENV_MAP.h - 4, "cell {b} leaves the map");
+        assert!(text_w("24", f, 1) <= c.w && Size::Label.px() <= c.h, "a block number fits its cell");
+        for o in 0..b {
+            assert!(c.gap(&Ui::map_cell(o)) >= 2, "cells {o} and {b} touch");
+        }
+    }
+    for k in KINDS {
+        let worst = Health { parts: 1, wear: 1.0, err: -1234.5 };
+        assert!(text_w(&Ui::map_line(23, spec(k), &worst), f, 1) <= ENV_MAP.w - 20, "{}", Ui::map_line(23, spec(k), &worst));
+    }
+    // the map: every block's most worn part and its error in its own unit, as the model has them
+    let mut a = with_patch(collections::build(1));
+    let mut p = a.audio_processor().unwrap();
+    a.sh.set(P_AGE, 0.6);
+    let _ = blocks(p.as_mut(), 2);
+    a.sh.set_part_wear(2, 0, Some(0.95));
+    let h = a.ui.health(&a.sh);
+    assert_eq!(Ui::worst_block(&h), Some(2), "the block with the part worn by hand is the worst: {h:?}");
+    let (env, th) = (a.sh.env_now(), a.sh.rises());
+    for b in 0..h.len() {
+        let u = a.ui.unit_of(&a.sh, b);
+        let knob: [f32; super::blocks::MAXK] = std::array::from_fn(|k| a.sh.knob_n(b, k));
+        let want = u.metric(&super::blocks::Upd { env: &env, th: &th, rail: super::blocks::Rail::NOMINAL, sr: 48_000.0 }, &knob);
+        assert_eq!(h[b].err.to_bits(), want.to_bits(), "block {b}");
+    }
+    assert_eq!(Ui::worst_block(&a.ui.health(&Shared::new())[..1]), None, "KEYS alone has nothing to wear");
+    // the scope: after a cold start the pitch error walks, a point every half second of audio
+    a.sh.set(P_AGE, 0.0);
+    a.sh.set(P_WARM, 1.0);
+    let _ = blocks(p.as_mut(), 2);
+    Ui::cold_start(&a.sh);
+    let _ = blocks(p.as_mut(), 2);
+    a.ui.drift.clear();
+    for _ in 0..120 {
+        let _ = blocks(p.as_mut(), 47);
+        a.ui.sample_drift(&a.sh);
+        a.ui.sample_drift(&a.sh);
+    }
+    let d = a.ui.drift.clone();
+    assert!(d.len() >= 100 && d.len() <= 121, "one point per half second of audio, not per call: {}", d.len());
+    let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(x, y), v| (x.min(*v), y.max(*v)));
+    assert!(d.iter().all(|v| v.is_finite()) && hi - lo > 0.01 && hi - lo < 25.0, "a minute of warm-up moved the pitch from {lo} to {hi} cents");
+    assert!((d[d.len() - 1] - a.ui.osc_error(&a.sh).unwrap()).abs() < 0.05, "the last point is the error now");
+    for _ in 0..180 {
+        let _ = blocks(p.as_mut(), 47);
+        a.ui.sample_drift(&a.sh);
+    }
+    assert_eq!(a.ui.drift.len(), DRIFT_POINTS, "the scope keeps two minutes");
+    // on the screen: a green trace inside the scope, cells inside the map
+    a.ui.goto(Page::Env);
+    a.paint();
+    let green = (ENV_SCOPE.y..ENV_SCOPE.y + ENV_SCOPE.h).flat_map(|y| (ENV_SCOPE.x..ENV_SCOPE.x + ENV_SCOPE.w).map(move |x| (x, y))).filter(|(x, y)| a.canvas.get(*x, *y) & 0xFF_FFFF == GREEN).count();
+    assert!(green > 100, "the trace is drawn: {green} px");
+    // with WARM-UP off the unit is at steady state: a flat line
+    a.sh.set(P_WARM, 0.0);
+    let _ = blocks(p.as_mut(), 2);
+    a.ui.drift.clear();
+    for _ in 0..20 {
+        let _ = blocks(p.as_mut(), 47);
+        a.ui.sample_drift(&a.sh);
+    }
+    let (lo, hi) = a.ui.drift.iter().fold((f32::MAX, f32::MIN), |(x, y), v| (x.min(*v), y.max(*v)));
+    assert!(hi - lo < 1e-3, "steady state: {lo} to {hi}");
+}

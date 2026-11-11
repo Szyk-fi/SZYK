@@ -35,21 +35,66 @@ pub enum Kind {
     Svf,
     Ad,
     LfoTri,
+    TwinCore,
+    Sub,
+    Ring,
+    Wavefold,
+    Ota2,
+    Diode4,
+    Sallen,
+    Phaser6,
+    VcaExp,
+    Balanced,
+    Drive,
+    Slew,
+    LfoSq,
+    Sh,
+    CvMix,
+    Attenuvert,
+    Quantise,
+    Crossfade,
+    Pan,
+    DelayBbd,
+    ChorusBbd,
+    Flange,
 }
-pub const KINDS: [Kind; 14] = [
+/// The library in the order the ADD sheet shows it: sources, filters, amplifiers, control, mixing, effects, output.
+pub const KINDS: [Kind; 36] = [
     Kind::Keys,
     Kind::CoreSaw,
     Kind::CorePulse,
+    Kind::TwinCore,
     Kind::Sine,
+    Kind::Sub,
     Kind::Noise,
+    Kind::Ring,
+    Kind::Wavefold,
     Kind::Ladder4,
     Kind::Svf,
+    Kind::Ota2,
+    Kind::Diode4,
+    Kind::Sallen,
+    Kind::Phaser6,
     Kind::VcaOta,
+    Kind::VcaExp,
     Kind::VcaLin,
+    Kind::Balanced,
+    Kind::Drive,
     Kind::Adsr,
     Kind::Ad,
+    Kind::Slew,
     Kind::LfoTri,
+    Kind::LfoSq,
+    Kind::Sh,
+    Kind::CvMix,
+    Kind::Attenuvert,
+    Kind::Quantise,
     Kind::MixOpamp,
+    Kind::Crossfade,
+    Kind::Pan,
+    Kind::ChorusBbd,
+    Kind::DelayBbd,
+    Kind::Flange,
     Kind::Out,
 ];
 
@@ -249,6 +294,249 @@ static LFO_TRI: Spec = Spec {
     err_unit: "RATE PCT",
 };
 
+static TWIN_CORE: Spec = Spec {
+    kind: Kind::TwinCore,
+    name: "TWIN CORE",
+    ins: &[jk("PITCH", Class::Cv, 0.0, Normal::Pitch), jk("FM", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("A", Class::Audio, 0.0, Normal::None), jk("B", Class::Audio, 0.0, Normal::None), jk("MIX", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Coarse", 0.5), ("Fine", 0.5), ("FM", 0.0), ("Detune", 0.56), ("Sync", 0.0), ("Mix", 0.5)],
+    parts: &["A Q1", "A Q2", "A TEMPCO", "A CAP", "B Q1", "B Q2", "B TEMPCO", "B CAP"],
+    cost: 5.0,
+    global: false,
+    err_unit: "CENTS",
+};
+static SUB: Spec = Spec {
+    kind: Kind::Sub,
+    name: "SUB",
+    ins: &[jk("IN", Class::Audio, 0.0, Normal::None)],
+    outs: &[jk("-1", Class::Audio, 0.0, Normal::None), jk("-2", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Level", 0.8)],
+    parts: &["COMPARATOR", "R THRESH"],
+    cost: 0.4,
+    global: false,
+    err_unit: "THRESH MV",
+};
+static RING: Spec = Spec {
+    kind: Kind::Ring,
+    name: "RING",
+    ins: &[jk("X", Class::Audio, 0.0, Normal::None), jk("CARRIER", Class::Audio, 0.0, Normal::None)],
+    outs: &[jk("OUT", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Level", 1.0)],
+    parts: &["D1", "D2", "D3", "D4"],
+    cost: 0.6,
+    global: false,
+    err_unit: "LEAK PPM",
+};
+static WAVEFOLD: Spec = Spec {
+    kind: Kind::Wavefold,
+    name: "WAVEFOLD",
+    ins: &[jk("IN", Class::Audio, 0.0, Normal::None), jk("FOLD", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("OUT", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Drive", 0.3), ("Symmetry", 0.5), ("CV", 0.0)],
+    parts: &["D1", "D2", "R GAIN", "OP-AMP"],
+    cost: 1.5,
+    global: false,
+    err_unit: "TILT PCT",
+};
+static OTA2: Spec = Spec {
+    kind: Kind::Ota2,
+    name: "OTA-2",
+    ins: &[jk("IN", Class::Audio, 0.0, Normal::None), jk("CUTOFF", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("LP", Class::Audio, 0.0, Normal::None), jk("BP", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Cutoff", 0.6), ("Res", 0.2), ("CV", 0.5)],
+    parts: &["OTA 1", "OTA 2", "C1", "C2"],
+    cost: 1.5,
+    global: false,
+    err_unit: "CENTS",
+};
+static DIODE4: Spec = Spec {
+    kind: Kind::Diode4,
+    name: "DIODE-4",
+    ins: &[jk("IN", Class::Audio, 0.0, Normal::None), jk("CUTOFF", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("LP", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Cutoff", 0.6), ("Res", 0.0), ("CV", 0.5)],
+    parts: &["C1", "C2", "C3", "C4", "D PAIR 1", "D PAIR 2", "Q BIAS", "R FEEDBACK"],
+    cost: 4.0,
+    global: false,
+    err_unit: "CENTS",
+};
+static SALLEN: Spec = Spec {
+    kind: Kind::Sallen,
+    name: "SALLEN",
+    ins: &[jk("IN", Class::Audio, 0.0, Normal::None), jk("CUTOFF", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("LP", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Cutoff", 0.6), ("CV", 0.5)],
+    parts: &["R1", "R2", "C1", "C2", "OP-AMP"],
+    cost: 1.2,
+    global: false,
+    err_unit: "CENTS",
+};
+static PHASER6: Spec = Spec {
+    kind: Kind::Phaser6,
+    name: "PHASER-6",
+    ins: &[jk("IN", Class::Audio, 0.0, Normal::None), jk("SWEEP", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("OUT", Class::Audio, 0.0, Normal::None), jk("WET", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Centre", 0.5), ("Depth", 0.5), ("Feedback", 0.0), ("Mix", 0.5)],
+    parts: &["C1", "C2", "C3", "C4", "C5", "C6", "OTA"],
+    cost: 2.0,
+    global: false,
+    err_unit: "CENTS",
+};
+static VCA_EXP: Spec = Spec {
+    kind: Kind::VcaExp,
+    name: "VCA-EXP",
+    ins: &[jk("IN", Class::Audio, 0.0, Normal::None), jk("CV", Class::Cv, 10.0, Normal::None)],
+    outs: &[jk("OUT", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Gain", 1.0)],
+    parts: &["Q PAIR", "R SCALE", "OTA"],
+    cost: 0.6,
+    global: false,
+    err_unit: "GAIN DB",
+};
+static BALANCED: Spec = Spec {
+    kind: Kind::Balanced,
+    name: "BALANCED",
+    ins: &[jk("X", Class::Audio, 0.0, Normal::None), jk("Y", Class::Audio, 5.0, Normal::None)],
+    outs: &[jk("OUT", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Level", 1.0)],
+    parts: &["Q PAIR X", "Q PAIR Y", "R LOAD"],
+    cost: 0.5,
+    global: false,
+    err_unit: "FEED PPM",
+};
+static DRIVE: Spec = Spec {
+    kind: Kind::Drive,
+    name: "DRIVE",
+    ins: &[jk("IN", Class::Audio, 0.0, Normal::None)],
+    outs: &[jk("OUT", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Drive", 0.3), ("Type", 0.0), ("Level", 0.7)],
+    parts: &["D1", "D2", "R GAIN", "OP-AMP"],
+    cost: 1.0,
+    global: false,
+    err_unit: "ASYM PCT",
+};
+static SLEW: Spec = Spec {
+    kind: Kind::Slew,
+    name: "SLEW",
+    ins: &[jk("IN", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("OUT", Class::Cv, 0.0, Normal::None)],
+    knobs: &[("Rise", 0.3), ("Fall", 0.3)],
+    parts: &["TIMING C", "POT RISE", "POT FALL"],
+    cost: 0.3,
+    global: false,
+    err_unit: "TIME PCT",
+};
+static LFO_SQ: Spec = Spec {
+    kind: Kind::LfoSq,
+    name: "LFO-SQ",
+    ins: &[jk("RATE", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("SQR", Class::Cv, 0.0, Normal::None), jk("SAW", Class::Cv, 0.0, Normal::None)],
+    knobs: &[("Rate", 0.4), ("Depth", 0.5), ("Width", 0.5)],
+    parts: &["TIMING C", "R RATE", "COMPARATOR"],
+    cost: 0.5,
+    global: true,
+    err_unit: "RATE PCT",
+};
+static SH: Spec = Spec {
+    kind: Kind::Sh,
+    name: "S&H",
+    ins: &[jk("IN", Class::Cv, 0.0, Normal::None), jk("TRIG", Class::Gate, 0.0, Normal::Gate)],
+    outs: &[jk("OUT", Class::Cv, 0.0, Normal::None)],
+    knobs: &[],
+    parts: &["HOLD C", "SWITCH", "BUFFER"],
+    cost: 0.3,
+    global: false,
+    err_unit: "DROOP MV/S",
+};
+static CV_MIX: Spec = Spec {
+    kind: Kind::CvMix,
+    name: "CV-MIX",
+    ins: &[jk("A", Class::Cv, 0.0, Normal::None), jk("B", Class::Cv, 0.0, Normal::None), jk("C", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("OUT", Class::Cv, 0.0, Normal::None)],
+    knobs: &[("A", 1.0), ("B", 1.0), ("C", 1.0), ("Offset", 0.5)],
+    parts: &["R A", "R B", "R C", "R FEEDBACK", "OP-AMP"],
+    cost: 0.3,
+    global: false,
+    err_unit: "CENTS/OCT",
+};
+static ATTENUVERT: Spec = Spec {
+    kind: Kind::Attenuvert,
+    name: "ATTENUVERT",
+    ins: &[jk("IN", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("OUT", Class::Cv, 0.0, Normal::None)],
+    knobs: &[("Amount", 1.0), ("Offset", 0.5)],
+    parts: &["POT", "R", "OP-AMP"],
+    cost: 0.2,
+    global: false,
+    err_unit: "NULL PCT",
+};
+static QUANTISE: Spec = Spec {
+    kind: Kind::Quantise,
+    name: "QUANTISE",
+    ins: &[jk("IN", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("OUT", Class::Cv, 0.0, Normal::None), jk("TRIG", Class::Gate, 0.0, Normal::None)],
+    knobs: &[("Scale", 0.0), ("Offset", 0.5)],
+    parts: &["R LADDER", "COMPARATOR"],
+    cost: 0.3,
+    global: false,
+    err_unit: "CENTS/OCT",
+};
+static CROSSFADE: Spec = Spec {
+    kind: Kind::Crossfade,
+    name: "CROSSFADE",
+    ins: &[jk("A", Class::Audio, 0.0, Normal::None), jk("B", Class::Audio, 0.0, Normal::None), jk("CV", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("OUT", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Mix", 0.5), ("CV", 0.0)],
+    parts: &["OTA A", "OTA B", "R"],
+    cost: 0.5,
+    global: false,
+    err_unit: "BLEED PPM",
+};
+static PAN: Spec = Spec {
+    kind: Kind::Pan,
+    name: "PAN",
+    ins: &[jk("IN", Class::Audio, 0.0, Normal::None), jk("PAN", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("L", Class::Audio, 0.0, Normal::None), jk("R", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Pan", 0.5)],
+    parts: &["POT", "R L", "R R"],
+    cost: 0.3,
+    global: false,
+    err_unit: "BALANCE DB",
+};
+static DELAY_BBD: Spec = Spec {
+    kind: Kind::DelayBbd,
+    name: "DELAY-BBD",
+    ins: &[jk("IN", Class::Audio, 0.0, Normal::None), jk("TIME", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("OUT", Class::Audio, 0.0, Normal::None), jk("WET", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Time", 0.6), ("Feedback", 0.35), ("Mix", 0.4)],
+    parts: &["BBD", "CLOCK C", "COMPANDER C", "R FILTER", "C FILTER"],
+    cost: 6.0,
+    global: true,
+    err_unit: "TIME PCT",
+};
+static CHORUS_BBD: Spec = Spec {
+    kind: Kind::ChorusBbd,
+    name: "CHORUS-BBD",
+    ins: &[jk("IN", Class::Audio, 0.0, Normal::None)],
+    outs: &[jk("L", Class::Audio, 0.0, Normal::None), jk("R", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Rate", 0.3), ("Depth", 0.5), ("Mix", 0.5)],
+    parts: &["BBD 1", "BBD 2", "CLOCK C", "LFO C", "R FILTER"],
+    cost: 5.0,
+    global: true,
+    err_unit: "TIME PCT",
+};
+static FLANGE: Spec = Spec {
+    kind: Kind::Flange,
+    name: "FLANGE",
+    ins: &[jk("IN", Class::Audio, 0.0, Normal::None), jk("SWEEP", Class::Cv, 0.0, Normal::None)],
+    outs: &[jk("OUT", Class::Audio, 0.0, Normal::None)],
+    knobs: &[("Manual", 0.5), ("Depth", 0.5), ("Feedback", 0.4), ("Mix", 0.5)],
+    parts: &["BBD", "CLOCK C", "R FEEDBACK"],
+    cost: 4.0,
+    global: true,
+    err_unit: "TIME PCT",
+};
+
 pub fn spec(k: Kind) -> &'static Spec {
     match k {
         Kind::Keys => &KEYS,
@@ -265,6 +553,28 @@ pub fn spec(k: Kind) -> &'static Spec {
         Kind::Svf => &SVF,
         Kind::Ad => &AD,
         Kind::LfoTri => &LFO_TRI,
+        Kind::TwinCore => &TWIN_CORE,
+        Kind::Sub => &SUB,
+        Kind::Ring => &RING,
+        Kind::Wavefold => &WAVEFOLD,
+        Kind::Ota2 => &OTA2,
+        Kind::Diode4 => &DIODE4,
+        Kind::Sallen => &SALLEN,
+        Kind::Phaser6 => &PHASER6,
+        Kind::VcaExp => &VCA_EXP,
+        Kind::Balanced => &BALANCED,
+        Kind::Drive => &DRIVE,
+        Kind::Slew => &SLEW,
+        Kind::LfoSq => &LFO_SQ,
+        Kind::Sh => &SH,
+        Kind::CvMix => &CV_MIX,
+        Kind::Attenuvert => &ATTENUVERT,
+        Kind::Quantise => &QUANTISE,
+        Kind::Crossfade => &CROSSFADE,
+        Kind::Pan => &PAN,
+        Kind::DelayBbd => &DELAY_BBD,
+        Kind::ChorusBbd => &CHORUS_BBD,
+        Kind::Flange => &FLANGE,
     }
 }
 
@@ -360,13 +670,35 @@ pub fn make(kind: Kind, serial: u32, path: u32) -> Box<dyn BlockImpl> {
         Kind::Adsr => Box::new(Adsr::new(serial, path)),
         Kind::MixOpamp => Box::new(MixOpamp::new(serial, path)),
         Kind::Out => Box::new(OutStage::new(serial, path)),
+        Kind::TwinCore => Box::new(super::blocks3::TwinCore::new(serial, path)),
+        Kind::Sub => Box::new(super::blocks3::Sub::new(serial, path)),
+        Kind::Ring => Box::new(super::blocks3::Ring::new(serial, path)),
+        Kind::Wavefold => Box::new(super::blocks3::Wavefold::new(serial, path)),
+        Kind::Ota2 => Box::new(super::blocks3::Ota2::new(serial, path)),
+        Kind::Diode4 => Box::new(super::blocks3::Diode4::new(serial, path)),
+        Kind::Sallen => Box::new(super::blocks3::Sallen::new(serial, path)),
+        Kind::Phaser6 => Box::new(super::blocks3::Phaser6::new(serial, path)),
+        Kind::VcaExp => Box::new(super::blocks3::VcaExp::new(serial, path)),
+        Kind::Balanced => Box::new(super::blocks3::Balanced::new(serial, path)),
+        Kind::Drive => Box::new(super::blocks3::Drive::new(serial, path)),
+        Kind::Slew => Box::new(super::blocks3::Slew::new(serial, path)),
+        Kind::LfoSq => Box::new(super::blocks3::LfoSq::new(serial, path)),
+        Kind::Sh => Box::new(super::blocks3::Sh::new(serial, path)),
+        Kind::CvMix => Box::new(super::blocks3::CvMix::new(serial, path)),
+        Kind::Attenuvert => Box::new(super::blocks3::Attenuvert::new(serial, path)),
+        Kind::Quantise => Box::new(super::blocks3::Quantise::new(serial, path)),
+        Kind::Crossfade => Box::new(super::blocks3::Crossfade::new(serial, path)),
+        Kind::Pan => Box::new(super::blocks3::Pan::new(serial, path)),
+        Kind::DelayBbd => Box::new(super::blocks3::DelayBbd::new(serial, path)),
+        Kind::ChorusBbd => Box::new(super::blocks3::ChorusBbd::new(serial, path)),
+        Kind::Flange => Box::new(super::blocks3::Flange::new(serial, path)),
     }
 }
 
-fn pt(kind: PartKind, g: Grade, nominal: f32, serial: u32, path: u32, k: u32) -> Part {
+pub(super) fn pt(kind: PartKind, g: Grade, nominal: f32, serial: u32, path: u32, k: u32) -> Part {
     Part::new(kind, g, nominal, serial, path ^ (0x9E37_0000u32.wrapping_add(k.wrapping_mul(0x101))))
 }
-fn exp_map(n: f32, lo: f32, hi: f32) -> f32 {
+pub(super) fn exp_map(n: f32, lo: f32, hi: f32) -> f32 {
     lo * (hi / lo).powf(n.clamp(0.0, 1.0))
 }
 
@@ -528,36 +860,7 @@ impl BlockImpl for Osc {
         self.cmp_off = self.cmp.state(u.env, 0.0, 0.0).aux[0] / 5.0;
     }
     fn process(&mut self, i: &[Buf; MAXI], o: &mut [Buf; MAXO], n: usize, c: &Ctx) {
-        let co = OscCo { scale: self.scale, off: self.off, cap_oct: self.cap_oct, tpd: self.tpd, asym: self.asym };
-        // the control voltage is read at the end of the chunk and the pitch glides to it across the chunk
-        let cv = i[0][n - 1] + i[1][n - 1] * self.fm_amt() + self.tune_now();
-        let (oct, hz) = Osc::hz(&co, cv);
-        self.err = 1200.0 * (oct - cv) - 1200.0 * (1.0 + hz * co.tpd).log2();
-        let target = (hz / c.sr).clamp(0.0, 0.45);
-        let start = if self.inc == 0.0 { target } else { self.inc };
-        let amp = 5.0 * c.rail;
-        for k in 0..n {
-            let inc = start + (target - start) * (k + 1) as f32 / n as f32;
-            self.phase += inc;
-            if self.phase >= 1.0 {
-                self.phase -= 1.0;
-            }
-            let p = self.phase;
-            if self.wave == Wave::Sine {
-                let s = (std::f32::consts::TAU * p).sin();
-                o[0][k] = (s + 0.5 * self.asym * (s * s - 0.5)) * amp;
-            } else if self.wave == Wave::Pulse {
-                // the comparator's input offset moves the threshold, so the width is only as good as the part
-                let w = (self.width + i[2][k] * self.pwm_amt * 0.1 + self.cmp_off).clamp(0.05, 0.95);
-                let mut y = if p < w { 1.0 } else { -1.0 };
-                y += blep(p, inc) - blep((p + 1.0 - w).fract(), inc);
-                o[0][k] = y * amp;
-            } else {
-                o[0][k] = (2.0 * p - 1.0 - blep(p, inc)) * amp;
-                o[1][k] = (4.0 * (p - 0.5).abs() - 1.0) * amp;
-            }
-        }
-        self.inc = target;
+        self.run(i, o, n, c, &mut [-1.0; CHUNK], None);
     }
     fn metric(&self, u: &Upd, knob: &[f32; MAXK]) -> f32 {
         let co = self.derive(u);
@@ -582,6 +885,47 @@ impl BlockImpl for Osc {
     }
 }
 impl Osc {
+    /// The audio loop. `wraps[k]` is set to how far into sample `k` the core restarted (as a fraction of the sample
+    /// after the restart), or to -1; with `sync`, the core restarts wherever the master core's `wraps` say it did.
+    pub fn run(&mut self, i: &[Buf; MAXI], o: &mut [Buf; MAXO], n: usize, c: &Ctx, wraps: &mut Buf, sync: Option<&Buf>) {
+        let co = OscCo { scale: self.scale, off: self.off, cap_oct: self.cap_oct, tpd: self.tpd, asym: self.asym };
+        // the control voltage is read at the end of the chunk and the pitch glides to it across the chunk
+        let cv = i[0][n - 1] + i[1][n - 1] * self.fm_amt() + self.tune_now();
+        let (oct, hz) = Osc::hz(&co, cv);
+        self.err = 1200.0 * (oct - cv) - 1200.0 * (1.0 + hz * co.tpd).log2();
+        let target = (hz / c.sr).clamp(0.0, 0.45);
+        let start = if self.inc == 0.0 { target } else { self.inc };
+        let amp = 5.0 * c.rail;
+        for k in 0..n {
+            let inc = start + (target - start) * (k + 1) as f32 / n as f32;
+            self.phase += inc;
+            wraps[k] = -1.0;
+            if self.phase >= 1.0 {
+                self.phase -= 1.0;
+                wraps[k] = self.phase / inc.max(1e-9);
+            }
+            if let Some(m) = sync {
+                if m[k] >= 0.0 {
+                    self.phase = (m[k] * inc).min(0.999);
+                }
+            }
+            let p = self.phase;
+            if self.wave == Wave::Sine {
+                let s = (std::f32::consts::TAU * p).sin();
+                o[0][k] = (s + 0.5 * self.asym * (s * s - 0.5)) * amp;
+            } else if self.wave == Wave::Pulse {
+                // the comparator's input offset moves the threshold, so the width is only as good as the part
+                let w = (self.width + i[2][k] * self.pwm_amt * 0.1 + self.cmp_off).clamp(0.05, 0.95);
+                let mut y = if p < w { 1.0 } else { -1.0 };
+                y += blep(p, inc) - blep((p + 1.0 - w).fract(), inc);
+                o[0][k] = y * amp;
+            } else {
+                o[0][k] = (2.0 * p - 1.0 - blep(p, inc)) * amp;
+                o[1][k] = (4.0 * (p - 0.5).abs() - 1.0) * amp;
+            }
+        }
+        self.inc = target;
+    }
     // the knobs are read in `update_knobs`; kept in the struct so `process` needs only the buffers
     fn fm_amt(&self) -> f32 {
         self.knob_fm
@@ -595,7 +939,7 @@ impl Osc {
 const VS: f32 = 2.5;
 /// Resonance gain at the end of the knob. The loop self-oscillates at 4 (four equal stages), so the last tenth of the
 /// knob is past the edge, as on the real filter.
-const K_MAX: f32 = 4.2;
+pub(super) const K_MAX: f32 = 4.2;
 #[derive(Clone)]
 pub struct Ladder {
     path: u32,
@@ -606,8 +950,8 @@ pub struct Ladder {
     rfb: Part,
     s: [f32; 4],
     fc_base: f32,
-    ratio: [f32; 4],
-    kmax: f32,
+    pub(super) ratio: [f32; 4],
+    pub(super) kmax: f32,
     res: f32,
     cv_amt: f32,
 }
@@ -741,8 +1085,19 @@ pub struct VcaOta {
     gain: f32,
     trimmed: bool,
     cv_prev: f32,
+    noise_v: f32,
+    hiss: super::model::noise::Hiss,
 }
+/// The gain between the OTA's input pins and the output: the signal is divided down onto the pins and made up again
+/// afterwards, and the noise of the input network is made up with it. Assumed (100:1 and back).
+pub const OTA_NOISE_GAIN: f32 = 100.0;
 impl VcaOta {
+    /// The noise at the output with the VCA fully open, volts rms: the thermal noise of the resistor at the OTA's input
+    /// over the audio band, times the make-up gain; a worn OTA is noisier. CHAOS scales it like every random part.
+    pub fn noise_volts(&self, u: &Upd) -> f32 {
+        let r = self.rcv.state(u.env, u.th.res, 0.0);
+        super::model::noise::stage_noise_v(&[r.noise_density], super::model::noise::AUDIO_BW_HZ, OTA_NOISE_GAIN) * (1.0 + self.ota.wear_eff(u.env.age)) * u.env.chaos
+    }
     pub fn new(serial: u32, path: u32) -> VcaOta {
         let g = Grade::Standard;
         VcaOta {
@@ -756,6 +1111,8 @@ impl VcaOta {
             gain: 1.0,
             trimmed: false,
             cv_prev: 0.0,
+            noise_v: 0.0,
+            hiss: super::model::noise::Hiss::new(serial ^ path ^ 0x07A0),
         }
     }
     /// (linear range V, gain error, audio bleed at zero CV, CV feedthrough)
@@ -786,6 +1143,7 @@ impl BlockImpl for VcaOta {
     }
     fn update(&mut self, u: &Upd, knob: &[f32; MAXK]) {
         (self.vlin, self.gain_err, self.bleed, self.feed) = self.derive(u);
+        self.noise_v = self.noise_volts(u);
         self.gain = knob[0];
     }
     fn process(&mut self, i: &[Buf; MAXI], o: &mut [Buf; MAXO], n: usize, c: &Ctx) {
@@ -793,7 +1151,8 @@ impl BlockImpl for VcaOta {
             let cv = i[1][s];
             let g = (cv / 10.0).clamp(0.0, 1.2) * self.gain * self.gain_err * c.rail * c.rail;
             let x = i[0][s];
-            o[0][s] = g * self.vlin * (x / self.vlin).tanh() + self.bleed * x + self.feed * (cv - self.cv_prev);
+            // the input network's noise goes through the same gain cell as the signal
+            o[0][s] = g * (self.vlin * (x / self.vlin).tanh() + self.noise_v * self.hiss.gauss()) + self.bleed * x + self.feed * (cv - self.cv_prev);
             self.cv_prev = cv;
         }
     }
@@ -818,11 +1177,12 @@ pub struct VcaLin {
     gain_err: f32,
     off: f32,
     gain: f32,
+    null: f32,
 }
 impl VcaLin {
     pub fn new(serial: u32, path: u32) -> VcaLin {
         let g = Grade::Standard;
-        VcaLin { path, op: pt(PartKind::OpAmp, g, 4e6, serial, path, 30), rg: pt(PartKind::ResistorMetal, g, 10e3, serial, path, 31), gain_err: 1.0, off: 0.0, gain: 1.0 }
+        VcaLin { path, op: pt(PartKind::OpAmp, g, 4e6, serial, path, 30), rg: pt(PartKind::ResistorMetal, g, 10e3, serial, path, 31), gain_err: 1.0, off: 0.0, gain: 1.0, null: 0.0 }
     }
     fn derive(&self, u: &Upd) -> (f32, f32) {
         (10e3 / self.rg.state(u.env, u.th.res, 0.0).value, self.op.state(u.env, u.th.q1, 0.0).aux[0])
@@ -847,10 +1207,15 @@ impl BlockImpl for VcaLin {
     }
     fn update(&mut self, u: &Upd, knob: &[f32; MAXK]) {
         (self.gain_err, self.off) = self.derive(u);
+        self.off -= self.null;
         self.gain = knob[0];
     }
     fn reseed(&mut self, serial: u32) {
         *self = VcaLin::new(serial, self.path);
+    }
+    /// SERVICE nulls the output offset; the gain error is a resistor and stays.
+    fn trim(&mut self, u: &Upd, _k: &[f32; MAXK]) {
+        self.null = self.derive(u).1;
     }
     fn process(&mut self, i: &[Buf; MAXI], o: &mut [Buf; MAXO], n: usize, c: &Ctx) {
         for s in 0..n {
@@ -859,7 +1224,7 @@ impl BlockImpl for VcaLin {
     }
     fn metric(&self, u: &Upd, _k: &[f32; MAXK]) -> f32 {
         let (ge, off) = self.derive(u);
-        100.0 * (ge - 1.0).abs() + 1000.0 * off.abs()
+        100.0 * (ge - 1.0).abs() + 1000.0 * (off - self.null).abs()
     }
 }
 
@@ -888,6 +1253,7 @@ pub struct Adsr {
     rail: f32,
     time_knob: [f32; 3],
     sustain: f32,
+    wiper: [super::model::part::Wiper; 3],
 }
 const T_MIN: f32 = 0.001;
 const T_MAX: f32 = 10.0;
@@ -910,6 +1276,7 @@ impl Adsr {
             rail: 1.0,
             time_knob: [0.1, 0.4, 0.35],
             sustain: 0.7,
+            wiper: [super::model::part::Wiper::new(); 3],
         }
     }
     /// (time scale of each stage from C and its pot, leakage conductance of the timing capacitor)
@@ -966,6 +1333,10 @@ impl BlockImpl for Adsr {
         } else {
             self.time_knob = [knob[0], knob[1], knob[3]];
             self.sustain = knob[2];
+        }
+        // each time pot's wiper follows its shaft with the backlash its wear gives it
+        for i in 0..self.part_count() - 1 {
+            self.time_knob[i] = self.wiper[i].follow(self.time_knob[i], super::model::part::pot_backlash(self.pot[i].wear_eff(u.env.age)));
         }
     }
     fn process(&mut self, i: &[Buf; MAXI], o: &mut [Buf; MAXO], n: usize, c: &Ctx) {
@@ -1039,6 +1410,7 @@ pub struct MixOpamp {
     burst: u32,
     rng: u32,
     noise_v: f32,
+    wiper: [super::model::part::Wiper; 4],
 }
 impl MixOpamp {
     pub fn new(serial: u32, path: u32) -> MixOpamp {
@@ -1059,6 +1431,7 @@ impl MixOpamp {
             burst: 0,
             rng: 0x1234_5678 ^ path,
             noise_v: 0.0,
+            wiper: [super::model::part::Wiper::new(); 4],
         }
     }
     fn derive(&self, u: &Upd, knob: &[f32; MAXK]) -> ([f32; 4], f32) {
@@ -1093,7 +1466,12 @@ impl BlockImpl for MixOpamp {
         }
     }
     fn update(&mut self, u: &Upd, knob: &[f32; MAXK]) {
-        (self.gain, self.off) = self.derive(u, knob);
+        // the wipers follow the shafts with backlash: a worn pot gives two gains for one knob position
+        let mut at = *knob;
+        for k in 0..4 {
+            at[k] = self.wiper[k].follow(knob[k], super::model::part::pot_backlash(self.pot[k].wear_eff(u.env.age)));
+        }
+        (self.gain, self.off) = self.derive(u, &at);
         self.clip_v = 15.0 * u.rail.ratio - 1.5;
         // moving a worn pot makes its wiper crackle: the chance per move follows the wear (events per second in aux[0])
         for k in 0..4 {

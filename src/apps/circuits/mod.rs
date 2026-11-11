@@ -9,6 +9,7 @@
 #![allow(dead_code)]
 
 pub mod blocks;
+pub mod blocks3;
 pub mod collections;
 pub mod engine;
 pub mod graph;
@@ -19,6 +20,8 @@ pub mod ui;
 
 #[cfg(test)]
 mod blocks2_tests;
+#[cfg(test)]
+mod blocks3_tests;
 #[cfg(test)]
 mod blocks_tests;
 #[cfg(test)]
@@ -255,6 +258,7 @@ impl App for CircuitsApp {
     }
     fn tick(&mut self, input: &Input) {
         self.sync_patch();
+        self.ui.sample_drift(&self.sh);
         self.pads(input);
         self.keys(input);
         let fine = input.shoulders[0];

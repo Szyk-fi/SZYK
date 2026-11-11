@@ -115,6 +115,8 @@ pub struct Shared {
     /// the quality level in force after the overload policy, and the load it measured (1.0 is the whole budget)
     pub q_eff: AtomicU32,
     pub load: Af,
+    /// seconds of audio the engine has rendered (the drift scope's time base: audio time, never the wall clock)
+    pub time_s: Af,
 }
 
 impl Shared {
@@ -141,6 +143,7 @@ impl Shared {
             pin: std::array::from_fn(|_| AtomicU32::new(NO_PIN)),
             q_eff: AtomicU32::new(DEFAULT_QUALITY as u32),
             load: Af::new(0.0),
+            time_s: Af::new(0.0),
         };
         sh.load_patch(&collections::build(0));
         sh
@@ -458,6 +461,7 @@ impl Engine {
         }
         sh.q_eff.store(self.ovl.q as u32, Relaxed);
         sh.load.set(load);
+        sh.time_s.set(sh.time_s.get() + frames as f32 / rate);
     }
 
     /// The pitch error in cents of the first oscillator in voice `v` now (tests and the screen).

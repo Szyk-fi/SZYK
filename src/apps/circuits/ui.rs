@@ -156,7 +156,13 @@ pub fn note_name(n: u8) -> String {
     format!("{}{}", N[(n % 12) as usize], n as i32 / 12 - 1)
 }
 
-const DOCK_ENV: i32 = 284;
+const DOCK_ENV: i32 = 216;
+/// The wear map and the drift scope under the ENV dock.
+pub const ENV_MAP: Rect = Rect::new(8, 344, 388, 100);
+pub const ENV_SCOPE: Rect = Rect::new(404, 344, 388, 100);
+/// Points the drift scope keeps (one every half second of audio: two minutes).
+pub const DRIFT_POINTS: usize = 240;
+pub const DRIFT_STEP_S: f32 = 0.5;
 const DOCK_BLOCK: i32 = 312;
 const STRIP_PLAY: i32 = 352;
 /// The controls the PLAY page shows, in the order of the tiles and of the D-pad.
@@ -250,7 +256,7 @@ pub fn build(page: Page) -> Vec<(Hit, Rect)> {
         }
         Page::Env => {
             for (k, p) in ENV_CELLS.iter().enumerate() {
-                z.push((Hit::Cell(*p), Rect::new(8 + (k as i32 % 3) * 256, 72 + (k as i32 / 3) * 104, 248, 96)));
+                z.push((Hit::Cell(*p), Rect::new(8 + (k as i32 % 3) * 256, 72 + (k as i32 / 3) * 72, 248, 64)));
             }
             dock(&mut z, DOCK_ENV, &[(Hit::Cold, Rect::new(360, DOCK_ENV + 64, 200, 56)), (Hit::Service, Rect::new(568, DOCK_ENV + 64, 224, 56))]);
         }
@@ -306,6 +312,9 @@ pub struct Ui {
     pub confirm_del: bool,
     drag_x: Option<f32>,
     health: (u64, Vec<Health>),
+    /// the drift scope: the first oscillator's pitch error in cents, one point per `DRIFT_STEP_S` of audio
+    pub drift: Vec<f32>,
+    drift_slot: u32,
     /// the WEAR page: which block (the supply is one past the last) and which of its parts
     pub wear_block: usize,
     pub part_sel: usize,
@@ -342,6 +351,8 @@ impl Ui {
             confirm_del: false,
             drag_x: None,
             health: (0, Vec::new()),
+            drift: Vec::with_capacity(DRIFT_POINTS + 1),
+            drift_slot: u32::MAX,
             wear_block: 0,
             part_sel: 0,
             status: String::new(),
@@ -502,6 +513,25 @@ impl Ui {
                 Health { parts, wear: (0..parts).map(|i| u.part(i).wear_eff(env.age)).fold(0.0, f32::max), err: u.metric(&upd, &knob) }
             })
             .collect()
+    }
+
+    /// Takes a point for the drift scope when another half second of audio has gone by (the app calls this every
+    /// tick and every paint). The time base is the audio the engine has rendered, so the trace is repeatable.
+    pub fn sample_drift(&mut self, sh: &Shared) {
+        let slot = (sh.time_s.get() / DRIFT_STEP_S) as u32;
+        // (before the engine has rendered anything there is no unit to measure)
+        if slot != self.drift_slot && sh.time_s.get() > 0.0 {
+            self.drift_slot = slot;
+            self.drift.push(self.osc_error(sh).unwrap_or(0.0));
+            if self.drift.len() > DRIFT_POINTS {
+                self.drift.remove(0);
+            }
+        }
+    }
+
+    /// The block the wear map names: the one with the most worn part (the first of them, if several are as worn).
+    pub fn worst_block(h: &[Health]) -> Option<usize> {
+        (0..h.len()).filter(|b| h[*b].parts > 0).max_by(|a, b| h[*a].wear.total_cmp(&h[*b].wear).then(b.cmp(a)))
     }
 
     /// `health`, worked out again only when the patch, the unit, the environment or a part's wear has changed.
@@ -913,8 +943,8 @@ impl Ui {
 
     /// The error in `err_unit` of the first oscillator at C6 (pure function of its parts), if the patch has one.
     pub fn osc_error(&self, sh: &Shared) -> Option<f32> {
-        let (b, n) = self.patch.nodes.iter().enumerate().find(|(_, n)| matches!(n.kind, Kind::CoreSaw | Kind::CorePulse | Kind::Sine))?;
-        let u = make(n.kind, sh.serial_eff.load(std::sync::atomic::Ordering::Relaxed), (b as u32) << 8);
+        let (b, _) = self.patch.nodes.iter().enumerate().find(|(_, n)| matches!(n.kind, Kind::CoreSaw | Kind::CorePulse | Kind::Sine | Kind::TwinCore))?;
+        let u = self.unit_of(sh, b);
         let (env, th) = (sh.env_now(), sh.rises());
         let knob: [f32; MAXK] = std::array::from_fn(|k| sh.knob_n(b, k));
         Some(u.metric(&Upd { env: &env, th: &th, rail: Rail::NOMINAL, sr: 48_000.0 }, &knob))
@@ -922,6 +952,7 @@ impl Ui {
 
     pub fn paint(&mut self, c: &mut Canvas, f: &Frame) {
         let sh = f.sh;
+        self.sample_drift(sh);
         c.fill(BG);
         self.sel = self.sel.min(self.patch.nodes.len() - 1);
         let zs = self.zones();
@@ -956,16 +987,16 @@ impl Ui {
         Ui::text(c, &line, 12, H - 30, Size::Label, DIM, -1);
         if self.page == Page::Patch {
             // the key: what each kind of cable looks like
-            let mut x = 520;
+            let mut x = 496;
             for (class, normalled, word) in [(Class::Audio, false, "AUDIO"), (Class::Cv, false, "CV"), (Class::Gate, false, "GATE"), (Class::Audio, true, "KEYS")] {
                 let st = pv::cable_style(class, normalled);
                 for s in 0..6usize {
                     if s % (st.on + st.off) < st.on {
-                        c.line((x + s as i32 * 4) as f32, (H - 22) as f32, (x + s as i32 * 4 + 4) as f32, (H - 22) as f32, st.width, if normalled { DIM } else { st.colour });
+                        c.line((x + s as i32 * 5) as f32, (H - 22) as f32, (x + s as i32 * 5 + 4) as f32, (H - 22) as f32, st.width, if normalled { DIM } else { st.colour });
                     }
                 }
-                Ui::text(c, word, x + 28, H - 30, Size::Label, DIM, -1);
-                x += 28 + text_w(word, Size::Label.font(), 1) + 12;
+                Ui::text(c, word, x + 36, H - 30, Size::Label, DIM, -1);
+                x += 36 + text_w(word, Size::Label.font(), 1) + 10;
             }
         }
     }
@@ -1260,10 +1291,63 @@ impl Ui {
             }
         }
         self.dock(c, sh, zs);
-        let l = match self.osc_error(sh) {
-            Some(e) => format!("OSC 1 ERROR AT C6 {:+.1} CENTS   SERVICES {}", e, sh.service_count.load(std::sync::atomic::Ordering::Relaxed)),
-            None => "NO OSCILLATOR IN THIS PATCH".to_string(),
+        // the wear map: every block of the patch as a cell that fills with the wear of its most worn part
+        let health: Vec<Health> = self.health_cached(sh).to_vec();
+        let m = ENV_MAP;
+        Ui::panel(c, m, BENCH, EDGE);
+        Ui::text(c, "WEAR MAP", m.x + 10, m.y + 6, Size::Label, DIM, -1);
+        for (b, h) in health.iter().enumerate() {
+            let cell = Ui::map_cell(b);
+            c.rect(cell.x, cell.y, cell.w, cell.h, PANEL);
+            let fill = (cell.h as f32 * h.wear) as i32;
+            c.rect(cell.x, cell.y + cell.h - fill, cell.w, fill, if h.wear >= 0.5 { 0x5A3C08 } else { 0x17502A });
+            Ui::text(c, &format!("{}", b + 1), cell.x + cell.w / 2, cell.y + 3, Size::Label, INK, 0);
+        }
+        if let Some(b) = Ui::worst_block(&health) {
+            let s = spec(self.patch.nodes[b].kind);
+            let t = format!("#{} {} {:.0}%", b + 1, s.name, health[b].wear * 100.0);
+            Ui::text(c, &t, m.x + 100, m.y + 6, Size::Label, if health[b].wear >= 0.5 { AMBER } else { INK }, -1);
+        }
+        // with one row of cells there is room to say what the selected block's wear costs, in its own unit
+        if health.len() <= 12 {
+            if let Some(h) = health.get(self.sel) {
+                let s = spec(self.patch.nodes[self.sel].kind);
+                Ui::text(c, &Ui::map_line(self.sel, s, h), m.x + 10, m.y + 70, Size::Label, INK, -1);
+            }
+        }
+        // the drift scope: the first oscillator's pitch error over the last two minutes of audio
+        let r = ENV_SCOPE;
+        Ui::panel(c, r, BENCH, EDGE);
+        let now = self.osc_error(sh);
+        let head = match now {
+            Some(e) => format!("DRIFT OSC 1 {e:+.1} CENTS"),
+            None => "DRIFT: NO OSCILLATOR".to_string(),
         };
-        Ui::text(c, &l, 12, H - 54, Size::Label, INK, -1);
+        Ui::text(c, &head, r.x + 10, r.y + 6, Size::Label, DIM, -1);
+        Ui::text(c, &format!("SERVICES {}", sh.service_count.load(Relaxed)), r.x + r.w - 10, r.y + 6, Size::Label, DIM, 1);
+        let (top, bot) = (r.y + 28, r.y + r.h - 8);
+        let mid = (top + bot) / 2;
+        let span = self.drift.iter().fold(1.0f32, |m, v| m.max(v.abs()));
+        c.rect(r.x + 10, mid, r.w - 20, 1, EDGE);
+        Ui::text(c, &format!("+-{span:.0}"), r.x + r.w - 10, bot - 16, Size::Label, DIM, 1);
+        let at = |i: usize, v: f32| ((r.x + 10) as f32 + i as f32 * (r.w - 70) as f32 / DRIFT_POINTS as f32, mid as f32 - v / span * (bot - top) as f32 * 0.5);
+        for i in 1..self.drift.len() {
+            let (a, b) = (at(i - 1, self.drift[i - 1]), at(i, self.drift[i]));
+            c.line(a.0, a.1, b.0, b.1, 2.0, GREEN);
+        }
+    }
+
+    /// What the wear map says about one block: its error now, in the block's own unit.
+    pub fn map_line(b: usize, s: &Spec, h: &Health) -> String {
+        if h.parts == 0 {
+            format!("#{} {} HAS NO PARTS", b + 1, s.name)
+        } else {
+            format!("#{} {} {:+.1} {}", b + 1, s.name, h.err, s.err_unit)
+        }
+    }
+
+    /// The cell of block `b` on the wear map: two rows of twelve.
+    pub fn map_cell(b: usize) -> Rect {
+        Rect::new(ENV_MAP.x + 10 + (b as i32 % 12) * 31, ENV_MAP.y + 30 + (b as i32 / 12) * 33, 28, 30)
     }
 }

@@ -5,9 +5,11 @@
 //! * `catalog`, `part`: `PartSpec`, `Part`, `PartState` and the single effective-value rule
 //! * `thermal`: self-heating nodes and the warm-up
 //! * `rails`: reservoir ripple and sag
+//! * `noise`: part-based noise sources
 //! * `expconv`: the exponential converter, the first circuit built from parts
 pub mod catalog;
 pub mod expconv;
+pub mod noise;
 pub mod part;
 pub mod rails;
 pub mod rng;

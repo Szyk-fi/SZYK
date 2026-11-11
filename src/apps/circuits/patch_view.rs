@@ -240,15 +240,19 @@ pub fn draw_glyph(c: &mut Canvas, g: Glyph, x: i32, y: i32, col: u32) {
 pub fn glyph_of(k: Kind) -> Glyph {
     match k {
         Kind::Keys => Glyph::Keys,
-        Kind::CoreSaw => Glyph::Saw,
-        Kind::CorePulse => Glyph::Pulse,
+        Kind::CoreSaw | Kind::TwinCore => Glyph::Saw,
+        Kind::CorePulse | Kind::Sub | Kind::LfoSq => Glyph::Pulse,
         Kind::Sine => Glyph::Sine,
         Kind::Noise => Glyph::Noise,
-        Kind::Ladder4 | Kind::Svf => Glyph::Filter,
-        Kind::VcaOta | Kind::VcaLin => Glyph::Amp,
-        Kind::Adsr | Kind::Ad => Glyph::Env,
-        Kind::LfoTri => Glyph::Lfo,
-        Kind::MixOpamp => Glyph::Mix,
+        Kind::Ladder4 | Kind::Svf | Kind::Ota2 | Kind::Diode4 | Kind::Sallen => Glyph::Filter,
+        Kind::VcaOta | Kind::VcaLin | Kind::VcaExp | Kind::Attenuvert => Glyph::Amp,
+        Kind::Adsr | Kind::Ad | Kind::Slew => Glyph::Env,
+        Kind::LfoTri | Kind::Phaser6 => Glyph::Lfo,
+        Kind::MixOpamp | Kind::CvMix | Kind::Crossfade | Kind::Pan => Glyph::Mix,
         Kind::Out => Glyph::Out,
+        Kind::Wavefold | Kind::Drive => Glyph::Fold,
+        Kind::Ring | Kind::Balanced => Glyph::Cross,
+        Kind::Sh | Kind::Quantise => Glyph::Steps,
+        Kind::DelayBbd | Kind::ChorusBbd | Kind::Flange => Glyph::Echo,
     }
 }

@@ -173,9 +173,10 @@ impl Part {
                 st.aux = [esr0 * (1.0 + 3.0 * w) * cold, 0.01 * st.value * v_dc.abs() * (1.0 + 5.0 * w) * 2f32.powf((t - T_REF_C) / 20.0), 0.10];
             }
             Diode => {
-                st.value = base + 0.030 * w;
+                // no two diodes age alike: the shift is 30 mV at the end of life, half as much again either way
+                st.aux[1] = 0.030 * w * (1.0 + 0.5 * d2); // Vf shift from wear
+                st.value = base + st.aux[1];
                 st.aux[0] = 1e-9 * (1.0 + 9.0 * w) * 2f32.powf((t - T_REF_C) / 10.0); // leakage
-                st.aux[1] = 0.030 * w; // Vf shift from wear
             }
             Bjt => {
                 // Is doubles about every 5 K
@@ -208,4 +209,33 @@ pub fn electrolytic_life_rate(core_c: f32) -> f32 {
 /// Pitch error in cents of an exponential converter for `dv` volts of Vbe offset at `c` degrees Celsius.
 pub fn vbe_offset_cents(dv: f32, c: f32) -> f32 {
     1200.0 * dv / (vt(c) * std::f32::consts::LN_2)
+}
+
+/// The backlash of a pot as a fraction of its travel: the shaft turns this far before the wiper follows. A new pot
+/// has a fifth of a percent, a worn-out one two percent more.
+pub fn pot_backlash(wear: f32) -> f32 {
+    0.002 + 0.02 * wear.clamp(0.0, 1.0)
+}
+
+/// Where a pot's wiper really is. It follows the shaft with backlash: turning back by less than the slack moves
+/// nothing, so the same knob position gives two values depending on which way it was reached (hysteresis). The
+/// state lives on the part that has it, never globally.
+#[derive(Clone, Copy, Debug)]
+pub struct Wiper {
+    pos: f32,
+}
+impl Default for Wiper {
+    fn default() -> Self {
+        Wiper::new()
+    }
+}
+impl Wiper {
+    pub const fn new() -> Wiper {
+        Wiper { pos: f32::NAN }
+    }
+    /// The wiper position for shaft position `knob` with `slack` of backlash (the first call puts it on the shaft).
+    pub fn follow(&mut self, knob: f32, slack: f32) -> f32 {
+        self.pos = if self.pos.is_nan() { knob } else { self.pos.clamp(knob - slack, knob + slack) };
+        self.pos
+    }
 }
