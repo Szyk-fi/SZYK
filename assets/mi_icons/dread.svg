@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Dread (cinematic synthesizer): a chamfered slab with a falling stack of harmonics. Original artwork. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M11 5h26l5 5v28l-5 5H11l-5-5V10z"/>
+    <path d="M14 15h20M16 23h16M19 31h10" />
+    <path d="M24 36v3" stroke-width="2.4" opacity="0.6"/>
+  </g>
+</svg>
