@@ -2,7 +2,7 @@
 """Writes assets/presets/circuits.json: the factory bank of Circuits.
 
 A preset is a *unit*: a SERIAL (which physical instrument), an AGE, a TEMP and the other environment controls, played
-through the same eight reference oscillators. Presets change tuning by cents, never loudness (the audit of the shared
+through one of the twelve starter collections. Presets change tuning by cents, never loudness (the audit of the shared
 harness cannot tell units apart by ear, so `apps::circuits::preset_tests` measures the pitch each preset must give).
 The label list and the defaults come from src/apps/circuits/params.rs; keep them in step.
 
@@ -38,18 +38,18 @@ def serial(n):
     return round((n - 1) / 9998.0, 5)
 
 
-COLL = ["REFERENCE", "MONO LEAD", "DUO PAD", "PLUCK", "BASS", "BRASS", "NOISE PERC", "STRINGS"]
+COLL = ["REFERENCE", "MONO LEAD", "DUO PAD", "PLUCK", "BASS", "BRASS", "NOISE PERC", "STRINGS", "ECHO LEAD", "CHORUS PAD", "FOLD BELL", "BENCH DRIVE"]
 ROLES = ["Cutoff", "Resonance", "Attack", "Release", "Shape", "Detune", "Rate", "Depth"]
 for r in ROLES:
     DEFS.append((r, 0.5))
 
 
 def coll(i):
-    """Collection norm: a pick of eight (params.rs)."""
-    return round(i / 7.0, 5)
+    """Collection norm: a pick of len(COLL) (params.rs)."""
+    return round(i / (len(COLL) - 1.0), 5)
 
 
-# 24 presets: each collection as a new unit, as a 30 year old unit, and warming up in a different room.
+# 36 presets: each collection as a new unit, as a 30 year old unit, and warming up in a different room.
 # A role control left at its centre default follows the collection (its pinned knob), so the presets set none.
 P = []
 for i, n in enumerate(COLL):

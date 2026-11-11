@@ -6,8 +6,8 @@ use super::graph::Patch;
 
 /// The role controls, in the order of their parameters.
 pub const ROLES: [&str; 8] = ["Cutoff", "Resonance", "Attack", "Release", "Shape", "Detune", "Rate", "Depth"];
-pub const NAMES: [&str; 8] = ["REFERENCE", "MONO LEAD", "DUO PAD", "PLUCK", "BASS", "BRASS", "NOISE PERC", "STRINGS"];
-pub const LESSONS: [&str; 8] = [
+pub const NAMES: [&str; 12] = ["REFERENCE", "MONO LEAD", "DUO PAD", "PLUCK", "BASS", "BRASS", "NOISE PERC", "STRINGS", "ECHO LEAD", "CHORUS PAD", "FOLD BELL", "BENCH DRIVE"];
+pub const LESSONS: [&str; 12] = [
     "One sine core: AGE and TEMP move its pitch, see BLOCK",
     "Saw, ladder, two envelopes: warm-up drift in the first minute",
     "Two cores into a state variable filter: detune comes from the parts",
@@ -16,6 +16,10 @@ pub const LESSONS: [&str; 8] = [
     "Pulse and saw through a slow ladder: a recap changes the swell",
     "Noise through a filter: hiss and crackle grow with age",
     "Two detuned saws, a filter and a slow vibrato",
+    "A lead into a bucket delay: a worn chip dulls and whines",
+    "Twin core, OTA filter, two bucket lines: one to each side",
+    "A sine folded by its own envelope: diode match sets the tone",
+    "A board from the BENCH in the patch: an op-amp driven to its rails",
 ];
 
 struct B {
@@ -160,6 +164,78 @@ pub fn build(i: usize) -> Patch {
             b.w(e, 0, v, 1);
             b.w(v, 0, out, 0);
             b.p.pins = [Some((f, 0)), Some((f, 1)), Some((e, 0)), Some((e, 1)), Some((n, 0)), None, None, None];
+            b.p
+        }
+        8 => {
+            let mut b = B::new(true);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5]);
+            let f = b.add(Kind::Ladder4, &[0.78, 0.25, 0.15]);
+            let ef = b.add(Kind::Adsr, &[0.05, 0.45, 0.3, 0.35]);
+            let ea = b.add(Kind::Adsr, &[0.02, 0.5, 0.7, 0.35]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let d = b.add(Kind::DelayBbd, &[0.75, 0.3, 0.35]);
+            let out = b.add(Kind::Out, &[1.0]);
+            b.w(o, 0, f, 0);
+            b.w(ef, 0, f, 1);
+            b.w(f, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, d, 0);
+            b.w(d, 0, out, 0);
+            b.p.pins = [Some((f, 0)), Some((f, 1)), Some((ea, 0)), Some((ea, 3)), Some((d, 2)), Some((o, 1)), Some((d, 0)), Some((d, 1))];
+            b.p
+        }
+        9 => {
+            let mut b = B::new(false);
+            let t = b.add(Kind::TwinCore, &[0.5, 0.5, 0.0, 0.56, 0.0, 0.5]);
+            let f = b.add(Kind::Ota2, &[0.6, 0.25, 0.1]);
+            let ef = b.add(Kind::Adsr, &[0.45, 0.5, 0.6, 0.6]);
+            let ea = b.add(Kind::Adsr, &[0.4, 0.5, 0.9, 0.6]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let c = b.add(Kind::ChorusBbd, &[0.3, 0.5, 0.5]);
+            let out = b.add(Kind::Out, &[0.4]);
+            b.w(t, 2, f, 0);
+            b.w(ef, 0, f, 1);
+            b.w(f, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, c, 0);
+            b.w(c, 0, out, 0);
+            b.w(c, 1, out, 1);
+            b.p.pins = [Some((f, 0)), Some((f, 1)), Some((ea, 0)), Some((ea, 3)), Some((t, 5)), Some((t, 3)), Some((c, 0)), Some((c, 1))];
+            b.p
+        }
+        10 => {
+            let mut b = B::new(false);
+            let o = b.add(Kind::Sine, &[0.5, 0.5]);
+            let w = b.add(Kind::Wavefold, &[0.45, 0.5, 0.6]);
+            let e = b.add(Kind::Ad, &[0.0, 0.62]);
+            // (a linear VCA: under an exponential one a decay this short is over in a few milliseconds)
+            let v = b.add(Kind::VcaLin, &[]);
+            let out = b.add(Kind::Out, &[0.3]);
+            b.w(o, 0, w, 0);
+            b.w(e, 0, w, 1);
+            b.w(w, 0, v, 0);
+            b.w(e, 0, v, 1);
+            b.w(v, 0, out, 0);
+            b.p.pins = [None, None, Some((e, 0)), Some((e, 1)), Some((w, 0)), Some((o, 1)), None, Some((w, 2))];
+            b.p
+        }
+        11 => {
+            // the fourth BENCH starter (an inverting op-amp stage, gain 4.7) wrapped as a block: a 5 V saw does not
+            // fit between its rails
+            let mut b = B::new(true);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5]);
+            let bd = b.add(Kind::Board, &[]);
+            b.p.nodes[bd].board = Some(std::sync::Arc::new(super::discrete::starters::gain()));
+            let f = b.add(Kind::Svf, &[0.6, 0.3, 0.1]);
+            let ea = b.add(Kind::Adsr, &[0.02, 0.5, 0.8, 0.4]);
+            let v = b.add(Kind::VcaLin, &[]);
+            let out = b.add(Kind::Out, &[0.1]);
+            b.w(o, 0, bd, 0);
+            b.w(bd, 0, f, 0);
+            b.w(f, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, out, 0);
+            b.p.pins = [Some((f, 0)), Some((f, 1)), Some((ea, 0)), Some((ea, 3)), None, Some((o, 1)), None, None];
             b.p
         }
         _ => {

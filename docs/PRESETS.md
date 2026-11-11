@@ -198,7 +198,7 @@ Industrial, Downtempo, Italo Disco. Settings and patterns only; nothing was hear
 ## Circuits (a synth built from real parts)
 | App | Presets | Made by | Tests |
 |---|---|---|---|
-| Circuits | 12 in 3 categories (`assets/presets/circuits.json`) | `tools/gen_circuits.py` | `apps::circuits::preset_tests`: each preset loads through the generic backend, plays A4 through the real processor at a sane level, dies away on the release, and gives the pitch the part model predicts for its unit (measured from the audio, within 0.7 cent) |
+| Circuits | 36 in 3 categories (`assets/presets/circuits.json`): each of the twelve collections as a new unit, a thirty-year-old unit and a unit warming up | `tools/gen_circuits.py` | `apps::circuits::preset_tests`: each preset loads through the generic backend, plays A4 through the real processor at a sane level, dies away on the release, and gives the pitch the part model predicts for its unit (measured from the audio, within 0.7 cent) |
 
 A preset is a *unit*: a SERIAL (which physical instrument), an AGE, a TEMP, WARM-UP and CHAOS, and nothing else. It never moves the
 level and never stores DRAMA (planned, off after every load). Categories: Fresh 4, Aged 4, Climate 4. The shared acceptance harness is not used at this milestone
