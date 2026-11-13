@@ -646,7 +646,10 @@ impl App for NornsApp {
     fn slint_selected(&self) -> usize {
         match self.mode {
             Mode::Select => self.selected,
-            Mode::Params => self.param_sel,
+            // The list can get shorter between two ticks (the script thread republishes its params, or
+            // stepping Plays to an instrument with fewer settings), so the stored index is clamped here
+            // the same way `render_params` clamps it.
+            Mode::Params => self.param_sel.min(self.param_rows().len().saturating_sub(1)),
             Mode::Play => 0,
         }
     }
@@ -813,6 +816,10 @@ end
         assert_eq!(a.mode(), Mode::Params);
         assert!(wait_until(|| a.out.lock().unwrap().params.iter().any(|r| r.1 == "cutoff")));
         assert!(a.out.lock().unwrap().params.iter().any(|r| r.1 == "tempo"), "system clock params are there");
+        // a selection left past the end (the list got shorter since the last tick) is reported inside the list
+        a.param_sel = 999;
+        assert!(a.slint_selected() < a.slint_rows().len(), "selected row {} of {}", a.slint_selected(), a.slint_rows().len());
+        a.param_sel = 0;
         a.stop();
         assert_eq!(a.mode(), Mode::Select);
         assert!(a.out.lock().unwrap().error.is_none(), "{:?}", a.out.lock().unwrap().log);
