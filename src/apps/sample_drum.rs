@@ -125,7 +125,21 @@ fn guess_loop_bars(name: &str, seconds: f32, project_bpm: f32, beats_per_bar: f3
 /// the manual's own SHORT (1s)/MID (3s)/LONG (10s) figures.
 const ENV_RANGE_MAX_SECONDS: [f32; 4] = [1.0, 3.0, 10.0, 1.0];
 const FX_NAMES: [&str; 8] = ["None", "Delay", "Reverb", "Lowpass", "Highpass", "Bitcrush", "Fold", "Drive"];
+#[cfg_attr(test, allow(dead_code))]
 const SAMPLES_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/samples");
+/// Where the sample library is read from. `samples/` is the player's own library and is not in git, so a
+/// fresh checkout or worktree has none: the tests read one generated loop instead (`tests::fixture_dir`)
+/// and so do not depend on what happens to be on this machine.
+fn samples_dir() -> std::path::PathBuf {
+    #[cfg(test)]
+    {
+        tests::fixture_dir()
+    }
+    #[cfg(not(test))]
+    {
+        std::path::PathBuf::from(SAMPLES_DIR)
+    }
+}
 const NUM_PRESETS: usize = 8;
 const PRESETS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/presets/sample_drum");
 
@@ -949,7 +963,7 @@ struct Params {
 
 impl Params {
     fn new(modbus: &ModBus, audio_bus: &AudioBus, mixer_bus: &MixerBus) -> Self {
-        let samples = scan_samples(Path::new(SAMPLES_DIR));
+        let samples = scan_samples(&samples_dir());
         let (mix_level, ext_mix_level) = mixer_bus.register("Sample Drum", modbus);
         let channels: [ChannelParams; NUM_CHANNELS] = std::array::from_fn(|i| ChannelParams::new(i, modbus));
         // Open with a sample on each channel, so the first pad press makes a sound.
@@ -2271,6 +2285,43 @@ impl AudioProcessor for SampleDrumProcessor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The sample library the tests see: one generated loop, two seconds long (a bar at 120 BPM), eight
+    /// decaying tones each at its own pitch, so every slice of 4, 8 or 16 has sound in it. Written once per
+    /// machine into the system scratch folder (to a private name first, then renamed, so two test processes
+    /// never read a half-written file).
+    pub(super) fn fixture_dir() -> std::path::PathBuf {
+        static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        DIR.get_or_init(|| {
+            let dir = std::env::temp_dir().join("portamax-sample-drum-fixture");
+            std::fs::create_dir_all(&dir).expect("scratch folder for the test loop");
+            let part = dir.join(format!("fixture_loop_120.part-{}", std::process::id()));
+            let spec = hound::WavSpec { channels: 1, sample_rate: 44_100, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+            let mut w = hound::WavWriter::create(&part, spec).expect("test loop");
+            for i in 0..88_200u32 {
+                let hit = i / 11_025;
+                let t = (i % 11_025) as f32 / 44_100.0;
+                let hz = 110.0 * (1.0 + hit as f32 * 0.25);
+                let s = 0.8 * (-t * 12.0).exp() * (std::f32::consts::TAU * hz * t).sin();
+                w.write_sample((s * 32_767.0) as i16).expect("test loop");
+            }
+            w.finalize().expect("test loop");
+            std::fs::rename(&part, dir.join("fixture_loop_120.wav")).expect("test loop");
+            dir
+        })
+        .clone()
+    }
+
+    #[test]
+    fn the_tests_read_the_generated_loop_not_the_players_library() {
+        let app = new_app();
+        assert_eq!(app.params.samples.len(), 1, "one generated loop");
+        let (data, rate) = app.params.samples[0].decoded();
+        assert_eq!((data.len(), rate), (88_200, 44_100.0));
+        for slice in data.chunks_exact(88_200 / 16) {
+            assert!(slice.iter().any(|s| s.abs() > 0.05), "every sixteenth has sound in it");
+        }
+    }
 
     fn new_app() -> SampleDrumApp {
         let sensitivity = Arc::new(AtomicF32::new(0.1));

@@ -514,6 +514,9 @@ fn start_and_leave(h: &mut Harness, i: usize) -> f32 {
 #[test]
 fn every_app_that_plays_by_itself_keeps_playing_after_it_is_left() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    // Yarns is one firmware per process: its own tests reset it (`yarns_reset` stops the transport) under their
+    // own lock, which would end the run this test started. port_audit takes both locks the same way.
+    let _y = crate::apps::yarns::tests::TURN.lock().unwrap_or_else(|e| e.into_inner());
     let mut h = Harness::new();
     assert!(h.sound.stop_on_leave(), "stop on leave defaults on");
     let (mut kept, mut silent_here, mut broken) = (Vec::new(), Vec::new(), Vec::new());
