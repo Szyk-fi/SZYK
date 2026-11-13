@@ -56,6 +56,8 @@ mod plaits_ffi;
 mod registry;
 mod rig;
 #[cfg(test)]
+mod test_rng;
+#[cfg(test)]
 mod row_audit;
 #[cfg(test)]
 mod rt_audit;
