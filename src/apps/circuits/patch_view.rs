@@ -254,6 +254,15 @@ pub fn glyph_of(k: Kind) -> Glyph {
         Kind::Ring | Kind::Balanced => Glyph::Cross,
         Kind::Sh | Kind::Quantise | Kind::Seq8 | Kind::ShiftReg => Glyph::Steps,
         Kind::DelayBbd | Kind::ChorusBbd | Kind::Flange | Kind::Spring | Kind::TapeEcho | Kind::Ensemble | Kind::FreqShift => Glyph::Echo,
+        Kind::NoiseLfsr | Kind::KickVco | Kind::TomT | Kind::Cowbell2 | Kind::SweepDrum => Glyph::Noise,
+        Kind::ChaosReg => Glyph::Steps,
+        Kind::PhaseLock => Glyph::Pulse,
+        Kind::Grit12 | Kind::FixedBank | Kind::Vocoder10 | Kind::ResEq | Kind::LadderHp | Kind::HpfRes | Kind::TwinPeak => Glyph::Filter,
+        Kind::Animator => Glyph::Lfo,
+        Kind::Rectifier | Kind::FuzzGe | Kind::Iron => Glyph::Fold,
+        Kind::SineShape => Glyph::Sine,
+        Kind::Triode | Kind::SwingVca | Kind::FetLimit => Glyph::Amp,
+        Kind::MixDiscrete => Glyph::Mix,
         Kind::Board => Glyph::Chip,
     }
 }
