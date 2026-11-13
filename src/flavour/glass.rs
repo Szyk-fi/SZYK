@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -158,6 +158,41 @@ pub static BIOME: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
+/// Tank: the water in pale aqua on deep teal-black, the wave makers, walls and microphones in warm sand.
+pub static TANK: FlavourDef = FlavourDef {
+    bg: 0x05090C, ink: 0xE6F1F5, dim: 0x78909A, panel: 0x0F181D, panel_hi: 0x17242B, panel_ink: 0xE6F1F5, panel_dim: 0x78909A,
+    edge: 0x263038, accent: 0x7FE3FF, accent2: 0xFFD08A, signal: 0x7FE3FF, well: 0x03070A, trace: 0x7FE3FF, material: 0x17242B, chrome: 0x091116,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Gearbox: brass gears on oiled black, the tooth that just struck in hot orange.
+pub static GEARBOX: FlavourDef = FlavourDef {
+    bg: 0x0C0A06, ink: 0xF4EFE4, dim: 0x988C74, panel: 0x1C1810, panel_hi: 0x29241A, panel_ink: 0xF4EFE4, panel_dim: 0x988C74,
+    edge: 0x322D23, accent: 0xE8C070, accent2: 0xFF7A4A, signal: 0xE8C070, well: 0x070603, trace: 0xE8C070, material: 0x29241A, chrome: 0x14110B,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Terrain: the land in lilac on dusk black, the loop and the hills being raised in gold.
+pub static TERRAIN: FlavourDef = FlavourDef {
+    bg: 0x0A080C, ink: 0xF1ECF6, dim: 0x8F8699, panel: 0x18141D, panel_hi: 0x231D2A, panel_ink: 0xF1ECF6, panel_dim: 0x8F8699,
+    edge: 0x2E2933, accent: 0xD9B8FF, accent2: 0xFFD27A, signal: 0xD9B8FF, well: 0x060508, trace: 0xD9B8FF, material: 0x231D2A, chrome: 0x110E15,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Conductor: the score in coral on concert-hall black, the lead, the pulse and your hands in pale gold.
+pub static CONDUCTOR: FlavourDef = FlavourDef {
+    bg: 0x0C0707, ink: 0xF6ECEA, dim: 0x9A8480, panel: 0x1D1212, panel_hi: 0x2A1B1A, panel_ink: 0xF6ECEA, panel_dim: 0x9A8480,
+    edge: 0x342625, accent: 0xFF9A8A, accent2: 0xF5E6B0, signal: 0xFF9A8A, well: 0x080404, trace: 0xFF9A8A, material: 0x2A1B1A, chrome: 0x150C0C,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Duet: your phrase in mint on sea black, its answer in rose.
+pub static DUET: FlavourDef = FlavourDef {
+    bg: 0x060A0B, ink: 0xE8F4F1, dim: 0x7D9A94, panel: 0x101A1B, panel_hi: 0x182627, panel_ink: 0xE8F4F1, panel_dim: 0x7D9A94,
+    edge: 0x243233, accent: 0x8AF0CF, accent2: 0xFFB3C7, signal: 0x8AF0CF, well: 0x030607, trace: 0x8AF0CF, material: 0x182627, chrome: 0x0A1213,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -180,5 +215,10 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "strange", name: "Strange", def: &STRANGE },
         Entry { id: "monsoon", name: "Monsoon", def: &MONSOON },
         Entry { id: "biome", name: "Biome", def: &BIOME },
+        Entry { id: "tank", name: "Tank", def: &TANK },
+        Entry { id: "gearbox", name: "Gearbox", def: &GEARBOX },
+        Entry { id: "terrain", name: "Terrain", def: &TERRAIN },
+        Entry { id: "conductor", name: "Conductor", def: &CONDUCTOR },
+        Entry { id: "duet", name: "Duet", def: &DUET },
     ],
 };

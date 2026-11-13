@@ -623,6 +623,18 @@ No ports (a screen-only app).
 | out | Colossus: Amp Env | CV | works | moved in the audit |
 | out | Colossus: Ribbon | CV | unverified | declared; did not move in the generic scenario |
 
+### Conductor
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Conductor: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Conductor: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Conductor: Level | level | works | measured: driving it changes the sound |
+| in | Conductor: Dynamics | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Conductor: Motion | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Conductor | audio | works | audible in the audit |
+
 ### Constellation
 
 | dir | port | kind | status | note |
@@ -698,6 +710,19 @@ No ports (a screen-only app).
 | out | Dream: Gate Out | gate/trig | works | moved in the audit |
 | out | Dream: Trig Out | gate/trig | works | moved in the audit |
 
+### Duet
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
+| in | notes | notes | works | a held note makes sound |
+| in | Duet: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Duet: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Duet: Level | level | works | measured: driving it changes the sound |
+| in | Duet: Tone | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Duet: Space | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Duet | audio | works | audible in the audit |
+
 ### Elements
 
 | dir | port | kind | status | note |
@@ -756,6 +781,18 @@ No ports (a screen-only app).
 | in | Flock: Cohesion | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Flock: Lift | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Flock | audio | works | audible in the audit |
+
+### Gearbox
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Gearbox: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Gearbox: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Gearbox: Level | level | works | measured: driving it changes the sound |
+| in | Gearbox: Motor | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gearbox: Slip | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Gearbox | audio | works | audible in the audit |
 
 ### Graft
 
@@ -1082,6 +1119,30 @@ No ports (a screen-only app).
 | in | SYLPH: Trig | gate/trig | works | measured: driving it changes the sound |
 | in | SYLPH: Level | level | works | measured: driving it changes the sound |
 | out | audio SYLPH | audio | works | audible in the audit |
+
+### Tank
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Tank: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Tank: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Tank: Level | level | works | measured: driving it changes the sound |
+| in | Tank: Mic X | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Tank: Mic Y | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Tank | audio | works | audible in the audit |
+
+### Terrain
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Terrain: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Terrain: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Terrain: Level | level | works | measured: driving it changes the sound |
+| in | Terrain: East | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Terrain: North | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Terrain | audio | works | audible in the audit |
 
 ### Tessera
 
@@ -1733,4 +1794,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-113 apps. Port rows: 312 works, 716 wired, 111 unverified, 0 declared only, 0 missing, 9 n/a.
+118 apps. Port rows: 337 works, 727 wired, 111 unverified, 0 declared only, 0 missing, 9 n/a.

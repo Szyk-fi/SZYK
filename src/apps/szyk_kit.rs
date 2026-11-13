@@ -59,6 +59,9 @@ pub mod math {
     /// purity matters.
     #[inline]
     pub fn sin01(p: f32) -> f32 {
+        // Any phase is taken round the circle: callers add a quarter turn for a cosine and must not have to
+        // remember to wrap it (several did not, and got a wrong value for a quarter of every cycle).
+        let p = p - libm::floorf(p);
         let t = 2.0 * p - 1.0;
         let y = 4.0 * t * (1.0 - fabs(t));
         -(0.225 * (y * fabs(y) - y) + y)
@@ -116,6 +119,9 @@ pub struct Controls {
     pub joy_x: f32,
     pub joy_y: f32,
     pub l1: bool,
+    /// The two depth sensors (left, right): 0 = no hand, rising to 1 as a hand comes closer. 0 when the
+    /// performance is disarmed.
+    pub hands: [f32; 2],
     /// The engine's second action (flatten, freeze, clear). On the ROVE it is a click of the stick, because R1
     /// opens the menu in every app; the engines keep the name they were written with.
     pub r1: bool,
@@ -142,6 +148,7 @@ const DIGITAL_PRESS: f32 = 0.7;
 pub struct Surface {
     pads: [AtomicF32; 16],
     stick: [AtomicF32; 2],
+    hands: [AtomicF32; 2],
     l1: AtomicBool,
     /// Stick clicks so far. A click lasts one UI frame, which an audio block can miss or see twice; a count
     /// that the audio thread compares with the last one it saw can do neither.
@@ -153,6 +160,7 @@ impl Surface {
         Arc::new(Self {
             pads: std::array::from_fn(|_| AtomicF32::new(0.0)),
             stick: [AtomicF32::new(0.0), AtomicF32::new(0.0)],
+            hands: [AtomicF32::new(0.0), AtomicF32::new(0.0)],
             l1: AtomicBool::new(false),
             clicks: AtomicU32::new(0),
         })
@@ -166,6 +174,9 @@ impl Surface {
         }
         self.stick[0].set(input.stick[0].clamp(-1.0, 1.0));
         self.stick[1].set(input.stick[1].clamp(-1.0, 1.0));
+        for h in 0..2 {
+            self.hands[h].set(if input.performance_off { 0.0 } else { input.hands[h].clamp(0.0, 1.0) });
+        }
         self.l1.store(input.shoulders[0], Ordering::Relaxed);
         if input.stick_click {
             self.clicks.fetch_add(1, Ordering::Relaxed);
@@ -180,6 +191,7 @@ impl Surface {
             joy_x: self.stick[0].get(),
             joy_y: self.stick[1].get(),
             l1: self.l1.load(Ordering::Relaxed),
+            hands: [self.hands[0].get(), self.hands[1].get()],
             r1: false,
         }
     }

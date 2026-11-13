@@ -1,0 +1,19 @@
+id = "tank"
+name = "Tank"
+category = "instrument"
+description = "A wave tank you play: pads are wave makers, walls reflect, two microphones listen, and the picture is the water you hear."
+audio_outputs = ["Tank"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Tank Level",
+    "Tank: V/Oct",
+    "Tank: Trig",
+    "Tank: Level",
+    "Tank: Mic X",
+    "Tank: Mic Y",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Tank: Trig" = "gate"

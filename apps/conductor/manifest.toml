@@ -1,0 +1,19 @@
+id = "conductor"
+name = "Conductor"
+category = "instrument"
+description = "A four-part ensemble that follows your hands: the left depth sensor is the dynamics, the right one beats the tempo."
+audio_outputs = ["Conductor"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Conductor Level",
+    "Conductor: V/Oct",
+    "Conductor: Trig",
+    "Conductor: Level",
+    "Conductor: Dynamics",
+    "Conductor: Motion",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Conductor: Trig" = "gate"

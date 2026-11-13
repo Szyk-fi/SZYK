@@ -1,0 +1,20 @@
+id = "duet"
+name = "Duet"
+category = "instrument"
+description = "It listens to a phrase you play or sing, and when you stop it answers: an echo, a third above, upside down, backwards or varied."
+audio_outputs = ["Duet"]
+notes_in = true
+audio_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Duet Level",
+    "Duet: V/Oct",
+    "Duet: Trig",
+    "Duet: Level",
+    "Duet: Tone",
+    "Duet: Space",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Duet: Trig" = "gate"

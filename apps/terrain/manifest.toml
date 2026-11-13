@@ -1,0 +1,19 @@
+id = "terrain"
+name = "Terrain"
+category = "instrument"
+description = "Wave terrain synthesis: fly a loop over a drifting landscape and the ground under it is the waveform."
+audio_outputs = ["Terrain"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Terrain Level",
+    "Terrain: V/Oct",
+    "Terrain: Trig",
+    "Terrain: Level",
+    "Terrain: East",
+    "Terrain: North",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Terrain: Trig" = "gate"
