@@ -200,6 +200,7 @@ pub fn parse(root: &Value) -> Result<RtNet, String> {
 }
 
 impl RtNet {
+    #[cfg(test)]
     pub fn reset(&mut self) {
         for l in &mut self.layers {
             match l {

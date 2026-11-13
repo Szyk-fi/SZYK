@@ -365,7 +365,7 @@ impl Default for SlotConfig {
 
 impl SlotConfig {
     pub fn path() -> PathBuf {
-        PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves/io_slots.json"))
+        crate::util::saves_dir().join("io_slots.json")
     }
     pub fn load(path: &Path) -> SlotConfig {
         std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()

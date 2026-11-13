@@ -103,7 +103,6 @@ use std::sync::{
 };
 
 const APP_NAME: &str = "Kria";
-const SAVE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/saves/kria");
 
 pub const TRACKS: usize = 4;
 const STEPS: usize = 16;
@@ -955,7 +954,7 @@ struct GridKeys {
 #[allow(dead_code)] // not used by the main binary
 impl KriaApp {
     pub fn new(sensitivity: Arc<AtomicF32>, nav: Arc<AtomicF32>, mods: Arc<ModBus>, bus: Arc<AudioBus>, mixer: Arc<MixerBus>) -> Self {
-        Self::with(Path::new(SAVE_DIR), link(), sensitivity, nav, mods, bus, mixer)
+        Self::with(&crate::util::saves_dir().join("kria"), link(), sensitivity, nav, mods, bus, mixer)
     }
 
     pub fn with(dir: &Path, link: Arc<Link>, sensitivity: Arc<AtomicF32>, nav: Arc<AtomicF32>, mods: Arc<ModBus>, bus: Arc<AudioBus>, mixer: Arc<MixerBus>) -> Self {

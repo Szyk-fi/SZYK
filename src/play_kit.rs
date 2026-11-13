@@ -370,7 +370,7 @@ pub struct PlayKit {
 /// unless `PORTAMAX_SAVES_DIR` points elsewhere (screenshot and demo runs
 /// use a scratch folder so they never touch the player's own saves).
 pub fn saves_root() -> PathBuf {
-    std::env::var_os("PORTAMAX_SAVES_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")))
+    crate::util::saves_dir()
 }
 
 /// The four sources the wiggle gesture can bind, as ASSIGN sources.

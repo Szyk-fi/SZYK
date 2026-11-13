@@ -3,7 +3,7 @@
 use super::blocks::*;
 use super::blocks10::*;
 use super::blocks5_tests::*;
-use super::blocks9_tests::{kfor, up_cross};
+use super::blocks9_tests::kfor;
 use super::model::{Env, Wear};
 
 /// The gain in dB of output `out` at `hz` for a unit sine into input `inp`.
@@ -155,7 +155,7 @@ fn vocoder_10_lets_almost_no_carrier_through_in_silence_and_opens_the_band_that_
     assert!(g[2] > 10.0 * g[4], "shifted: {:?}", g);
     // the banks of a real unit do not agree with each other
     let u = Vocoder10::new(3, 0);
-    let (a, s) = (u.centres(&upd(&env(0.0, 25.0, 1.0, 3)), false), u.centres(&upd(&env(0.0, 25.0, 1.0, 3)), true));
+    let (_a, _s) = (u.centres(&upd(&env(0.0, 25.0, 1.0, 3)), false), u.centres(&upd(&env(0.0, 25.0, 1.0, 3)), true));
     let worst = (1..20).map(|sd| {
         let u = Vocoder10::new(sd, 0);
         let e = env(0.0, 25.0, 1.0, sd);

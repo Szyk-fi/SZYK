@@ -23,7 +23,7 @@ mod preset_tests;
 #[cfg(test)]
 mod tests;
 
-use crate::app::{App, AppContext, Input, Param, RowShape, ScreenExtra, SlintExtra};
+use crate::app::{App, Input, Param, RowShape, ScreenExtra, SlintExtra};
 use crate::apps::pedalboard::canvas::Canvas;
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;

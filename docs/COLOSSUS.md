@@ -115,7 +115,7 @@ carry the 80s sci-fi noir and horror-score sounds (slow detuned brass with ribbo
 ostinato basses and stabs for hammering, minor-second clusters, brass-over-strings layers and a split keyboard); Colossus has no
 arpeggiator, so the pulsing basses are short, gated sounds meant to be played as a riff. They are made by
 `tools/gen_colossus.py` from plain-unit descriptions (Hz, seconds, percent) and their master level is trimmed by
-`cargo test --release --bin portamax-sim calibrate_colossus -- --ignored` so each chord peaks near 0.5. Names and
+`cargo test --release --lib calibrate_colossus -- --ignored` so each chord peaks near 0.5. Names and
 descriptions are generic; none borrow an artist's, a film's or a product's name. The eight voice keys are in
 `assets/colossus/voices.json` (also generated). The presets are settings only; none was auditioned by ear.
 
@@ -125,7 +125,7 @@ measured sound, and the category rules (a bass is dark, a pad attacks slowly, ..
 
 ## 8. Tests
 
-`cargo test --release --bin portamax-sim colossus` runs them (they live in `src/apps/colossus/`):
+`cargo test --release --lib colossus` runs them (they live in `src/apps/colossus/`):
 
 * **DSP (`dsp.rs`)**: the low-pass and high-pass fall and rise 12 dB per octave; resonance peaks at the cutoff and stays
   bounded; the cutoff follows its coefficient; the envelope's stages, the attack curve and a re-struck envelope; the

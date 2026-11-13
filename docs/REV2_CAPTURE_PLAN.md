@@ -30,6 +30,6 @@ program so the held-note replay can be replaced with a real one.
 
 Analysis already exists: `reference_spectral_match` in
 `src/apps/prophet/dsp.rs` compares third-octave spectra
-(`REV2_DIR=<folder> REV2_DRY=1 cargo test --release --bin portamax-sim
+(`REV2_DIR=<folder> REV2_DRY=1 cargo test --release --lib
 reference_spectral -- --ignored --nocapture`). With known single notes the note
 estimator is not needed and envelope timings can be fitted directly.

@@ -1487,7 +1487,7 @@ impl CollectionApp {
     /// The play view's hint line: what the knobs, D-pad, F2, F3 and R1 do here.
     fn play_hint(&self) -> String {
         let browse = self.kit.cfg.browse.map(|b| self.kit_label(b).to_lowercase()).unwrap_or_default();
-        let f3 = if self.kind.synth() {
+        let _f3 = if self.kind.synth() {
             "   F3: generator"
         } else if matches!(self.kind, Kind::Fracture | Kind::Ghosts | Kind::TapeMachine) {
             "   F3: process"

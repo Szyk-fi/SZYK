@@ -343,7 +343,7 @@ fn the_board_makes_finite_sound_from_every_scene_and_is_silent_when_empty() {
 
 #[test]
 fn bypassed_pedals_are_transparent_and_parallel_lanes_sum() {
-    let (mut app, mut p) = rig();
+    let (app, mut p) = rig();
     for s in 0..SLOTS {
         app.sh.load(s, EMPTY, false);
     }
@@ -499,7 +499,7 @@ fn render_pedalboard_pictures() {
     let prefix = std::env::var("PEDAL_PREFIX").unwrap_or_else(|_| "fix21-pedalboard".into());
     let (mut app, mut p) = rig();
     let names: Vec<String> = app.pre.entries().iter().map(|e| e.name.clone()).collect();
-    let mut shot = |app: &mut PedalboardApp, name: &str| {
+    let shot = |app: &mut PedalboardApp, name: &str| {
         let pic = app.picture(); let c = Canvas { px: pic.px.clone(), w: pic.w, h: pic.h };
         save_png(&c, &dir, &format!("{prefix}-{name}"));
     };
@@ -644,7 +644,7 @@ fn pedalboard_ui_the_board_shows_its_preset_browser_hint() {
 #[test]
 fn pedalboard_ui_board_knobs_never_touch_for_any_pedal() {
     use super::ui::Ui;
-    use super::canvas::{Fnt, text_w};
+    use super::canvas::Fnt;
     let reach = Ui::BOARD_KNOB_REACH;
     for def in all() {
         let n = def.face().filter(|(_, c)| !c.is_switch()).take(4).count();
@@ -704,7 +704,7 @@ fn render_gear_pictures() {
     let dir = std::path::PathBuf::from(std::env::var("PEDAL_SHOTS").unwrap_or_else(|_| "/tmp/pedal-shots".into()));
     let prefix = std::env::var("PEDAL_PREFIX").unwrap_or_else(|_| "fix24a".into());
     let (mut app, mut p) = rig();
-    let mut shot = |app: &mut PedalboardApp, name: &str| {
+    let shot = |app: &mut PedalboardApp, name: &str| {
         let pic = app.picture(); let c = Canvas { px: pic.px.clone(), w: pic.w, h: pic.h };
         save_png(&c, &dir, &format!("{prefix}-{name}"));
     };

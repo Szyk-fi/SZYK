@@ -63,3 +63,7 @@ chiptunes/*
 /sd/
 .vercel
 .env*
+
+# Generated showcase output (renders, mixes, films; docs/SHOWCASE.md rebuilds it): never committed.
+work/**/*.wav
+work/**/*.mp4

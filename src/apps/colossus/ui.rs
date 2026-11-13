@@ -13,7 +13,7 @@ use super::engine::Shared;
 use super::params::*;
 use super::skin::*;
 use crate::apps::pedalboard::canvas::*;
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 use std::sync::atomic::Ordering::Relaxed;
 
 pub const PW: usize = 800;
@@ -214,19 +214,6 @@ impl B<'_> {
         self.items.push(Item::Fader { p, x, y0, y1, w });
     }
 
-    fn hfader(&mut self, p: usize, x0: i32, x1: i32, y: i32, label: &str, layer: usize) {
-        for i in 0..=10 {
-            let x = x0 + (x1 - x0) * i / 10;
-            let len = if i % 5 == 0 { 6 } else { 3 };
-            self.c.rect_a(x, y - 5 - len, 1, len, CUT, 0.75);
-            self.c.rect_a(x, y + 5, 1, len, CUT, 0.75);
-        }
-        self.c.rrect(x0 - 4, y - 3, x1 - x0 + 9, 7, 3.0, 0x050403);
-        self.c.rrect(x0 - 3, y - 2, x1 - x0 + 7, 5, 2.0, 0x0F0C08);
-        engrave(self.c, label, (x0 + x1) / 2, y - 24, Fnt::S, CUT, lip(layer), 0);
-        self.zone(x0 - 14, y - 22, x1 - x0 + 28, 44, Hit::HFader(p), x0, x1);
-        self.items.push(Item::HFader { p, x0, x1, y });
-    }
 
     fn knob(&mut self, p: usize, cx: i32, cy: i32, r: i32, label: &str) {
         engrave(self.c, label, cx, cy + r + 10, Fnt::S, INK, mix(INK, BLACK, 0.8), 0);
@@ -248,7 +235,7 @@ impl B<'_> {
 
 // ---------------------------------------------------------------- the static views
 
-fn header(b: &mut B, view: View) {
+fn header(b: &mut B, _view: View) {
     walnut(b.c, 0, 0, 14, PH as i32);
     walnut(b.c, 786, 0, 14, PH as i32);
     plate(b.c, 18, 4, 764, 40, 6.0, 0x3A3125, 0x241D14);

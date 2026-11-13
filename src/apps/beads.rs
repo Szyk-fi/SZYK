@@ -1923,7 +1923,7 @@ mod tests {
         // A plucked phrase, so the buffer has shape.
         let mut phase = 0.0f32;
         let mut buffer = vec![0.0f32; 960];
-        let mut play = |p: &mut Box<dyn AudioProcessor>, blocks: usize, buffer: &mut Vec<f32>, phase: &mut f32, start: usize| {
+        let play = |p: &mut Box<dyn AudioProcessor>, blocks: usize, buffer: &mut Vec<f32>, phase: &mut f32, start: usize| {
             for block in start..start + blocks {
                 let note = [220.0, 330.0, 247.0, 392.0][(block / 25) % 4];
                 let env_start = (block % 25) as f32 / 25.0;

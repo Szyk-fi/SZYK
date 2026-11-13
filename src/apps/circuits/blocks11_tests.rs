@@ -5,7 +5,7 @@ use super::blocks11::*;
 use super::blocks5_tests::*;
 use super::blocks9_tests::kfor;
 use super::model::expconv::Rises;
-use super::model::{Env, Wear};
+use super::model::Wear;
 
 /// The amplitude at `hz` with a Hann window over the whole slice (so a line leaks little into its neighbours).
 fn tone_hann(x: &[f32], hz: f64) -> f32 {

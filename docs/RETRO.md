@@ -147,7 +147,7 @@ border), Fit keeps square pixels, Stretch fills, 4:3 is a television. Scanlines 
 800x480; the raster `draw()` composes at its own size. Look at it:
 
 ```sh
-PORTAMAX_RETRO_STILLS=$PWD/work/retro-stills cargo test --release --bin portamax-sim -- apps::retro
+PORTAMAX_RETRO_STILLS=$PWD/work/retro-stills cargo test --release --lib -- apps::retro
 ```
 
 That writes the menu, the library, and the game view for NES and Game Boy in every scale mode and every filter
@@ -305,7 +305,7 @@ Approximations still in: vertical shrink is linear without `000-lo.lo`; horizont
 no 96-sprites-per-line limit; the frame is drawn once at the end of the frame (no per-line effects); no raster IRQ.
 
 Test it on your own machine (nothing is stored):
-`PORTAMAX_USER_ROMS=1 PORTAMAX_NEOGEO_STILLS=<dir> cargo test --release --bin portamax-sim -- a_users_neogeo`
+`PORTAMAX_USER_ROMS=1 PORTAMAX_NEOGEO_STILLS=<dir> cargo test --release --lib -- a_users_neogeo`
 (through the whole app: 800x480 panel, a 1600x900 composed picture, sound in the ring, a state round trip).
 
 ### Neo Geo: why real cartridges stalled, and what was done

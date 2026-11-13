@@ -126,7 +126,7 @@ onto the play kit first.
 
 ## Tests
 
-`cargo test --release --bin portamax-sim -- assign:: assign_menu apps::plaits_play play_kit:: registry::runtime`:
+`cargo test --release --lib -- assign:: assign_menu apps::plaits_play play_kit:: registry::runtime`:
 routing math (amount, inversion, curves, several targets, two sources on one control), spring and latch, a stepped
 control never pushed, clearing restores the base exactly, the default table pushing exactly what the play kit always
 pushed, learn (a turn, a touch, a menu cursor move, its own push not mistaken for a touch), the JSON round trip and an

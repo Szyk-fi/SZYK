@@ -997,7 +997,7 @@ fn the_transport_row_is_a_pick_saved_with_the_copy_and_follow_joins_the_device_i
     copy.app.restore_params(&saved);
     assert_eq!(copy.app.clock.mode(), TransportMode::Follow);
     // an Own box saves its own tempo
-    let mut o = Rig::own();
+    let o = Rig::own();
     o.app.clock.set_bpm(150.0);
     let saved = o.app.instance_params();
     let mut copy = Rig::own();

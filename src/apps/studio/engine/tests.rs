@@ -506,7 +506,7 @@ fn a_clip_with_an_instrument_of_its_own_plays_there_and_not_on_the_tracks_instru
     let mut r = Rig::new();
     let track_inst = instrument_for(&r, 0);
     let own = r.bus.declare_instrument("other", "Other").unwrap();
-    let mut c = midi_clip(4.0, &[(0.0, 1.0, 60), (2.0, 1.0, 64)]);
+    let c = midi_clip(4.0, &[(0.0, 1.0, 60), (2.0, 1.0, 64)]);
     c.route.store(own, Ordering::Relaxed);
     let plain = midi_clip(4.0, &[(0.0, 1.0, 67)]);
     r.send(Cmd::Track(0, TrackRt { midi: true, ..TrackRt::default() }));

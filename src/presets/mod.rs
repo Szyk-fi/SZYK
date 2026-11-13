@@ -67,7 +67,7 @@ impl Rng {
 
 /// Where the sheet's data for a copy of an app lives.
 pub fn state_dir(shell_name: &str) -> std::path::PathBuf {
-    std::path::PathBuf::from("saves").join("presets").join(slug(shell_name))
+    crate::util::saves_dir().join("presets").join(slug(shell_name))
 }
 
 enum Backend {

@@ -183,7 +183,7 @@ fn the_audio_path_never_allocates_in_any_play_mode_with_every_effect_on() {
 
 #[test]
 fn the_patch_round_trips_and_ignores_what_it_does_not_know() {
-    let mut a = fresh();
+    let a = fresh();
     for i in (0..N_PARAMS).step_by(3) {
         a.sh.set(i, ((i * 37) % 100) as f32 / 100.0);
     }
@@ -1035,7 +1035,7 @@ fn render_dread_pictures() {
     a.tick(&input_with(&[(36, 100), (43, 90), (48, 95)]));
     a.exec(Cmd::Load(idx));
     let _ = blocks(&mut p, 60);
-    let mut shot = |a: &mut DreadApp, p: &mut Box<dyn AudioProcessor>, name: &str, finger: bool| {
+    let shot = |a: &mut DreadApp, p: &mut Box<dyn AudioProcessor>, name: &str, finger: bool| {
         for _ in 0..45 {
             let _ = blocks(p, 2);
             a.secs += 1.0 / 60.0;

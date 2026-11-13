@@ -205,6 +205,7 @@ impl TubeAmp {
         self.pres.clear();
     }
 
+    #[cfg(test)]
     /// Latency the oversampler adds, in samples at the base rate.
     pub fn latency(&self) -> f32 {
         2.0 * self.os_a.latency()
@@ -296,6 +297,7 @@ impl TubeAmp {
     }
 }
 
+#[cfg(test)]
 /// Level in dB, for tests and the UI.
 pub fn db(x: f32) -> f32 {
     20.0 * x.max(1e-9).log10()

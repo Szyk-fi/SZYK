@@ -41,7 +41,7 @@ pub fn render(directory: &str) {
     let wanted = ["marbles", "plaits", "clouds", "cv_tools", "stages", "braids", "rings", "tides", "peaks", "warps", "pads", "mixer"];
     let subset: Vec<_> = manifests.iter().filter(|x| wanted.contains(&x.id.as_str())).cloned().collect();
     let apps = RefCell::new(registry.build(&subset));
-    let roles = rig::Roles::new(manifests.clone());
+    let _roles = rig::Roles::new(manifests.clone());
     let map_roles = RefCell::new(rig::Roles::new(manifests.clone()));
     let wiring = rig::Wiring { notes: Arc::clone(&notes), audio: Arc::clone(&audio), mixer: Arc::clone(&mixer), modbus: Arc::clone(&modbus) };
     let _ = std::fs::remove_dir_all(patch::saves_dir());

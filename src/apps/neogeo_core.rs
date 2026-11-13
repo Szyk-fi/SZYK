@@ -1537,7 +1537,7 @@ pub struct SoundBus {
 }
 
 impl SoundBus {
-    pub fn new(m1_rom: Vec<u8>, v_rom: Vec<u8>, sound_latch: SoundLatch) -> Self {
+    pub(crate) fn new(m1_rom: Vec<u8>, v_rom: Vec<u8>, sound_latch: SoundLatch) -> Self {
         Self { m1_rom, work_ram: [0; 0x800], sound_latch, ym2610: Ym2610::new(v_rom), m1_banks: Default::default() }
     }
 
@@ -1841,6 +1841,7 @@ fn decode_palette_color(word: u16) -> (u8, u8, u8) {
     (expand(r5), expand(g5), expand(b5))
 }
 
+#[cfg(test)]
 /// Decodes one 16x16, 4-bits-per-pixel sprite tile from the
 /// cartridge's C-ROMs, per
 /// <https://wiki.neogeodev.org/index.php?title=Sprite_graphics_format>.
@@ -2828,7 +2829,7 @@ mod tests {
     /// would never resemble real sprites no matter how correct the
     /// tile-format decode itself is). `#[ignore]`d since it's a human-
     /// inspection tool, not an assertion -- run explicitly with
-    /// `cargo test --bin portamax-sim real_c_roms_visual_dump -- --ignored --nocapture`.
+    /// `cargo test --lib real_c_roms_visual_dump -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn real_c_roms_visual_dump_if_present() {

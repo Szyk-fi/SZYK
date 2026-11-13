@@ -6,10 +6,12 @@ use crate::presets::features::Limits;
 use crate::presets::granular_harness as h;
 
 fn new_app() -> CloudsApp {
+    crate::test_rng::isolate();
     CloudsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(6.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))
 }
 
 fn render(pv: &[(String, f32)], input: &[f32]) -> Vec<f32> {
+    crate::test_rng::isolate();
     let bus = Arc::new(AudioBus::new());
     let src = bus.register("Src");
     let mut app = CloudsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(6.0)), Arc::new(ModBus::new()), Arc::clone(&bus), Arc::new(MixerBus::new()));

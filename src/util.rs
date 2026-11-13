@@ -268,3 +268,53 @@ pub fn primed_mutex<T>(v: T) -> std::sync::Mutex<T> {
     drop(m.lock());
     m
 }
+
+/// Where the player's saves live: `PORTAMAX_SAVES_DIR` if it is set (screenshot, demo and test runs point it at a
+/// scratch folder so they never touch the player's own saves), else the project's `saves/`. Every app and shell
+/// module that keeps files builds its folder on this, then adds its own name (and `instance::save_key` for copies).
+pub fn saves_dir() -> std::path::PathBuf {
+    std::env::var_os("PORTAMAX_SAVES_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")))
+}
+
+#[cfg(test)]
+mod saves_dir_tests {
+    /// Every saves folder is built on `saves_dir()`. A hand-built manifest-dir path ignores `PORTAMAX_SAVES_DIR`, so a
+    /// test, a screenshot run or a second copy of the sim would write into the player's own `saves/`.
+    #[test]
+    fn no_module_builds_the_saves_folder_by_hand() {
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut files = Vec::new();
+        for d in ["src", "examples"] {
+            walk(&root.join(d), &mut files);
+        }
+        assert!(files.len() > 100, "found only {} source files", files.len());
+        let own = root.join("src").join("util.rs");
+        let manifest = ["CARGO_MANIFEST", "_DIR"].concat();
+        let saves = ["saves", "\""].concat();
+        let slash_saves = ["/", "saves"].concat();
+        let mut bad = Vec::new();
+        for f in files.into_iter().filter(|f| *f != own) {
+            let text = std::fs::read_to_string(&f).unwrap_or_default();
+            for (n, l) in text.lines().enumerate() {
+                let t = l.trim_start();
+                if t.starts_with("//") {
+                    continue;
+                }
+                if l.contains(&manifest) && (l.contains(&slash_saves) || l.contains(&saves)) {
+                    bad.push(format!("{}:{}: {}", f.strip_prefix(root).unwrap_or(&f).display(), n + 1, t.chars().take(110).collect::<String>()));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "build the saves folder with crate::util::saves_dir():\n{}", bad.join("\n"));
+    }
+}

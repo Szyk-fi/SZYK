@@ -731,7 +731,7 @@ fn render_launcher_long(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dir
 
 fn verify_launcher_icons(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
     use slint::platform::{WindowEvent, PointerEventButton};
-    use slint::{LogicalPosition, Model};
+    use slint::LogicalPosition;
     window.set_size(PhysicalSize::new(800,480));
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     launcher::install_icons(manifests.iter().map(|m| (m.name.clone(), m.icon_file())));
@@ -1472,7 +1472,7 @@ fn verify_controls_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, di
 /// The System tile's Settings opens with a first row, Controls page; a touch on it
 /// jumps to the Controller app's device diagram (the same hand-off the shell uses).
 fn verify_settings_controls_row_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow) {
-    use slint::{LogicalPosition, Model, platform::{WindowEvent, PointerEventButton}};
+    use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
     window.set_size(PhysicalSize::new(800, 480));
     ui.set_splash_active(false); ui.set_on_home(false); ui.set_play_view(0);
     let tap = |x: f32, y: f32| {
@@ -1526,8 +1526,8 @@ fn verify_map_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(true); ui.set_play_view(5);
     ui.set_map_zoom_title("".into()); ui.set_map_choices_title("".into()); ui.set_map_choices(Rc::new(slint::VecModel::<slint::SharedString>::default()).into());
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
-    let roles = rig::Roles::new(manifests.clone());
-    let map_roles = RefCell::new(rig::Roles::new(manifests.clone()));
+    let _roles = rig::Roles::new(manifests.clone());
+    let _map_roles = RefCell::new(rig::Roles::new(manifests.clone()));
     let wiring = rig::Wiring { notes: Arc::new(note_bus::NoteBus::new()), audio: Arc::new(AudioBus::new()), mixer: Arc::new(MixerBus::new()), modbus: Arc::new(ModBus::new()) };
     let m = Rc::new(RefCell::new(MapUi::new()));
     wire_map(ui, &m);
@@ -2846,7 +2846,7 @@ fn verify_map_copies(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     let view = || m.borrow().gesture.view;
     let body = |app: &str| -> (f32, f32) { let mm = m.borrow(); let b = mm.book.patches[mm.tab].boxes.iter().find(|b| b.app == app).unwrap_or_else(|| panic!("{app} is on the map")); let (sx, sy) = view().to_screen(b.x, b.y); win(sx + 75. * view().z, sy + 75. * view().z) };
     let rows_now = || -> Vec<MapRow> { ui.get_map_zoom_rows().iter().collect() };
-    let line = |label: &str| -> (f32, f32) {
+    let _line = |label: &str| -> (f32, f32) {
         let r = rows_now().into_iter().find(|r| r.label.as_str().to_uppercase().starts_with(&label.to_uppercase())).unwrap_or_else(|| panic!("{label} in {:?}", rows_now().iter().map(|r| r.label.to_string()).collect::<Vec<_>>()));
         // The pinned lines (col 4) sit under the outputs, not in the scrolling column.
         (off.0 + if r.col == 5 { 680. } else if r.col == 2 { 650. } else { 330. }, panel_y + 40. + ui.get_map_zoom_scroll_l() + r.y + r.h / 2.)
@@ -3759,7 +3759,7 @@ fn verify_app_pointer_walk(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, 
         app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
         ui.set_active_app_name(m.name.as_str().into());
         // One frame as the live loop makes it: the touch (if any) reaches the app, then the window of rows is shown.
-        let mut frame = |app: &mut Box<dyn app::App>, touch: Option<paramlist::RowTouch>| -> (usize, usize, usize) {
+        let frame = |app: &mut Box<dyn app::App>, touch: Option<paramlist::RowTouch>| -> (usize, usize, usize) {
             let mut input = Input::default();
             frame_extra.with(|e| { let (s, k) = e.get(); input.navigation_steps += s; input.knob2 += k; e.set((0, 0)); });
             if let Some(t) = touch {

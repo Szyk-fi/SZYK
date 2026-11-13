@@ -4,7 +4,7 @@ voice keys).  Run from the repo root:  python3 tools/gen_colossus.py
 
 Every sound is described in plain units (Hz, seconds, percent) and turned into the 0..1 positions the app stores,
 with the same mappings as src/apps/colossus/params.rs.  The master level of each preset is then trimmed by
-`cargo test --release --bin portamax-sim calibrate_colossus -- --ignored`, which renders each preset and sets the Master
+`cargo test --release --lib calibrate_colossus -- --ignored`, which renders each preset and sets the Master
 position so the held chord peaks near 0.5.  Settings only; nothing here was heard by ear.
 """
 import json, math, os

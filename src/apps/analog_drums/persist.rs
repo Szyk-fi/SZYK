@@ -197,7 +197,7 @@ pub fn dir() -> PathBuf {
 
 /// The bank folder of the original (`analog_drums`) or of copy N (`analog_drums-N`).
 pub fn dir_for(key: &str) -> PathBuf {
-    let root = std::env::var_os("PORTAMAX_SAVES_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")));
+    let root = crate::util::saves_dir();
     root.join(key)
 }
 

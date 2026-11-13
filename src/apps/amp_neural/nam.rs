@@ -239,6 +239,7 @@ impl WaveNet {
         last.head_out[0] * self.head_scale
     }
 
+    #[cfg(test)]
     pub fn reset(&mut self) {
         for a in &mut self.arrays {
             for l in &mut a.layers {
@@ -304,6 +305,7 @@ impl Lstm {
         y
     }
 
+    #[cfg(test)]
     pub fn reset(&mut self) {
         for l in &mut self.layers {
             l.hs.copy_from_slice(&l.h0);

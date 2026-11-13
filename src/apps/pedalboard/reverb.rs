@@ -73,7 +73,7 @@ impl Spring {
     pub fn new(sr: f32) -> Self { Spring { lk: 1.0, d: [Delay::new((sr * 0.09) as usize), Delay::new((sr * 0.09) as usize)], disp: [[Ap1::default(); 20]; 2], lp: [OnePole::lp(3800.0, sr); 2], fb: [0.0; 2], tone: OnePole::lp(4000.0, sr), hp: OnePole::lp(120.0, sr), env: Env::new(0.003, 0.08, sr), dc: DcBlock::default() } }
 }
 impl Pedal for Spring {
-    fn set_right(&mut self, sr: f32) { self.lk = 1.19; }
+    fn set_right(&mut self, _sr: f32) { self.lk = 1.19; }
     fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let len = [[0.026f32, 0.033], [0.034, 0.043], [0.044, 0.057]][(v[4] as usize).min(2)];
@@ -112,7 +112,7 @@ static PLATE_CTLS: [Ctl; 7] = [
 pub struct Plate { f: Fdn, lo: OnePole }
 impl Plate { pub fn new(sr: f32) -> Self { Plate { f: Fdn::new(sr), lo: OnePole::lp(80.0, sr) } } }
 impl Pedal for Plate {
-    fn set_right(&mut self, sr: f32) { self.f.make_right(); }
+    fn set_right(&mut self, _sr: f32) { self.f.make_right(); }
     fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let (sc, diff, sz) = match v[5] as usize { 0 => (0.55, 0.78, 0.0), 1 => (0.8, 0.6, 0.0), _ => (1.5, 0.7, 0.0) };
@@ -137,7 +137,7 @@ static SHIMMER_CTLS: [Ctl; 8] = [
 pub struct Shimmer { det: f32, f: Fdn, sh: Shifter, sh2: Shifter, fb: f32, dc: DcBlock, hp: OnePole }
 impl Shimmer { pub fn new(sr: f32) -> Self { Shimmer { det: 1.0, f: Fdn::new(sr), sh: Shifter::new((sr * 0.05) as usize), sh2: Shifter::new((sr * 0.05) as usize), fb: 0.0, dc: DcBlock::default(), hp: OnePole::lp(200.0, sr) } } }
 impl Pedal for Shimmer {
-    fn set_right(&mut self, sr: f32) { self.f.make_right(); self.det = 1.0069; }
+    fn set_right(&mut self, _sr: f32) { self.f.make_right(); self.det = 1.0069; }
     fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let (r1, r2) = match v[4] as usize { 0 => (2.0, 0.0), 1 => (1.4983, 0.0), 2 => (0.5, 0.0), _ => (2.0, 1.4983 * 2.0) };
@@ -166,7 +166,7 @@ static WASH_CTLS: [Ctl; 8] = [
 pub struct Wash { f: Fdn, env: Env, swell: f32, quiet: f32, tone: Biquad, hs: Biquad, duck: Env, dc: DcBlock }
 impl Wash { pub fn new(sr: f32) -> Self { Wash { f: Fdn::new(sr), env: Env::new(0.004, 0.25, sr), swell: 1.0, quiet: 1.0, tone: Biquad::lowpass(6000.0, 0.7, sr), hs: Biquad::highshelf(4000.0, 0.0, sr), duck: Env::new(0.01, 0.4, sr), dc: DcBlock::default() } } }
 impl Pedal for Wash {
-    fn set_right(&mut self, sr: f32) { self.f.make_right(); }
+    fn set_right(&mut self, _sr: f32) { self.f.make_right(); }
     fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let mode = v[4] as usize;

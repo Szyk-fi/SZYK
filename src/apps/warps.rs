@@ -768,6 +768,7 @@ fn downsample_into(src: &[f32], points: usize, out: &mut Vec<f32>) {
     out.extend((0..take).map(|i| src[i * src.len() / take]));
 }
 
+#[cfg(test)]
 fn downsample(src: &[f32], points: usize) -> Vec<f32> {
     if src.is_empty() || points == 0 {
         return Vec::new();
@@ -1389,7 +1390,7 @@ mod tests {
         let (mut app, _bus) = new_app();
         app.params.osc_enabled.store(true, Ordering::Relaxed);
         let mut p = app.audio_processor().unwrap();
-        let mut run = |p: &mut Box<dyn AudioProcessor>, blocks: usize| {
+        let run = |p: &mut Box<dyn AudioProcessor>, blocks: usize| {
             let mut buf = vec![0.0f32; 480 * 2];
             let mut peak = 0.0f32;
             for _ in 0..blocks {

@@ -156,9 +156,6 @@ impl Convolver {
         old
     }
 
-    pub fn set_ref(&self) -> &CabSet {
-        &self.set
-    }
 
     /// Rebuilds the blended spectrum when the blend moved by more than a hair.
     pub fn blend(&mut self, t: f32) {

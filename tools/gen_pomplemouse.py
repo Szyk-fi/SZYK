@@ -4,7 +4,7 @@
 Every value is written in real units (Hz, seconds, cents, picks by name) and
 converted to the app's 0..1 parameter space with the same maths as
 src/apps/pomplemouse/params.rs.  The control table comes from
-`PM_DUMP=/tmp/pm_models.json cargo test --release --bin portamax-sim \
+`PM_DUMP=/tmp/pm_models.json cargo test --release --lib \
    pomplemouse -- --include-ignored dump_the_control_table`.
 Optional level trim: PM_TRIM_FILE=name<TAB>master<TAB>peak (from the
 `trim_the_levels` ignored test) scales each preset's Master towards 0.5 peak.

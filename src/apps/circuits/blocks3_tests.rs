@@ -905,7 +905,7 @@ fn every_block_has_a_measurable_cost_at_every_quality_level() {
     }
 }
 
-/// `cargo test --release --bin portamax-sim circuits::blocks3_tests::block_cost_table -- --ignored --nocapture`
+/// `cargo test --release --lib circuits::blocks3_tests::block_cost_table -- --ignored --nocapture`
 /// prints the per-quality cost table of `docs/CIRCUITS.md` (desktop numbers; the 800 MHz target is not measured).
 #[test]
 #[ignore]

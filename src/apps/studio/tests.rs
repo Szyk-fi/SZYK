@@ -458,6 +458,7 @@ fn tap(a: &mut StudioApp, act: A) {
     a.pointer(-1.0, -1.0);
 }
 
+#[cfg(test)]
 fn drag(a: &mut StudioApp, act: A, from: f32, to: f32) {
     a.frame();
     let h = a.ui_state().hot.iter().rev().find(|h| h.a == act).copied().unwrap_or_else(|| panic!("no {act:?} on screen"));

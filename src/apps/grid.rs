@@ -27,6 +27,7 @@ use super::monome_menu::{self as mm, Act, Hit, Pal};
 use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, primitives::{PrimitiveStyle, Rectangle}, text::Text};
 use std::sync::Arc;
 
+#[cfg(test)]
 const APP_NAME: &str = "Grid";
 const PAGE: u8 = 0;
 

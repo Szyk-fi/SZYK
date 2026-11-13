@@ -292,13 +292,11 @@ impl Engine {
         self.sr = sr;
     }
 
+    #[cfg(test)]
     pub fn any_active(&self) -> bool {
         self.voices.iter().any(|v| v.active)
     }
 
-    pub fn active_count(&self) -> usize {
-        self.voices.iter().filter(|v| v.active).count()
-    }
 
     /// Starts a sung syllable on `note` (a MIDI number). `len_s` is the note length when it is known (a sequenced
     /// note); live notes pass None and last until `note_off`.

@@ -80,7 +80,7 @@ fn rig(m: &AppManifest) -> Option<Rig> {
     let mut app = make();
     let proc = app.audio_processor();
     let slot = notes.instrument_index(&m.name);
-    let mut key = notes.register_source("port audit keys");
+    let key = notes.register_source("port audit keys");
     if let Some(s) = slot {
         key.set_route(s);
     }

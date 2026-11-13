@@ -73,7 +73,7 @@ impl NoteInbox {
     pub fn note_on(&self, note: u8, velocity: u8) {
         let Some(slot) = self.notes.get(note as usize) else { return };
         let vel = velocity.clamp(1, 127) as u32;
-        let _ = slot.fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| {
+        let _ = slot.try_update(Ordering::AcqRel, Ordering::Acquire, |v| {
             let count = (v & 0xff).saturating_add(1).min(255);
             let seq = (v >> 16).wrapping_add(1) & 0xffff;
             Some(count | (vel << 8) | (seq << 16))
@@ -83,7 +83,7 @@ impl NoteInbox {
 
     pub fn note_off(&self, note: u8) {
         let Some(slot) = self.notes.get(note as usize) else { return };
-        let _ = slot.fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| Some((v & !0xff) | (v & 0xff).saturating_sub(1)));
+        let _ = slot.try_update(Ordering::AcqRel, Ordering::Acquire, |v| Some((v & !0xff) | (v & 0xff).saturating_sub(1)));
         self.last_use.store(now_ms(), Ordering::Relaxed);
     }
 

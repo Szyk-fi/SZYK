@@ -58,6 +58,7 @@ unsafe extern "C" {
     fn yarns_setting_info(i: c_int, name: *mut c_char, name_len: c_int, short: *mut c_char, domain: *mut c_int, min: *mut c_int, max: *mut c_int, unit: *mut c_int);
     fn yarns_menu(out: *mut c_int, max: c_int) -> c_int;
     fn yarns_setting_get(i: c_int) -> c_int;
+    #[cfg(test)]
     fn yarns_setting_set(i: c_int, v: c_int);
     fn yarns_setting_increment(i: c_int, d: c_int);
     fn yarns_setting_print(i: c_int, buffer: *mut c_char, len: c_int);

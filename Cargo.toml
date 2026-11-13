@@ -4,6 +4,12 @@ version = "0.1.0"
 edition = "2021"
 default-run = "portamax-sim"
 
+[lib]
+name = "portamax_sim"
+path = "src/lib.rs"
+# The lib's doc comments hold code that is prose, not tests.
+doctest = false
+
 # Real-time audio DSP is genuinely CPU-heavy (14+ apps now, each doing
 # real per-sample synthesis/filtering/effects work every block), and
 # plain `cargo run`'s default dev profile (opt-level = 0, no

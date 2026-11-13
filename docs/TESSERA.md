@@ -94,7 +94,7 @@ on the UI thread in `new`). The patch is decoded from the atomic store only when
 | resonator | 0.33% | 4.68% | 0.29% |
 | kernels | 0.47% | 6.97% | 0.44% |
 | heavy (3 osc, 2 filters, former, 20 slots) | | 13.80% | 0.86% |
-Effects add 0.06% (EQ) to 0.28% (phaser) each. Run: `cargo test --release --bin portamax-sim tessera::engine::bench -- --ignored --nocapture`.
+Effects add 0.06% (EQ) to 0.28% (phaser) each. Run: `cargo test --release --lib tessera::engine::bench -- --ignored --nocapture`.
 
 ## Tests
 85 DSP and engine tests next to the code (pitch across the keyboard, alias energy, band-limited mips, every model and

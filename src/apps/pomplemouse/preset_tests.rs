@@ -2,7 +2,6 @@
 //! shared acceptance harness: every preset is played through the real audio processor (a chord held, the pattern and
 //! arpeggio running, then everything let go) and its tail measured. Also the ignored helpers that dump the control table
 //! for the generator and trim each preset's loudness.
-use super::engine::*;
 use super::params::*;
 use super::tests::{mono, rig, Rig, FR, SR};
 use super::*;
@@ -191,7 +190,7 @@ fn trim_the_levels() {
     std::fs::write(path, out).unwrap();
 }
 
-/// `PM_SHOTS=/dir cargo test --release --bin portamax-sim pomplemouse::preset_tests::render_pomplemouse_pictures -- --ignored`
+/// `PM_SHOTS=/dir cargo test --release --lib pomplemouse::preset_tests::render_pomplemouse_pictures -- --ignored`
 /// renders the 800x480 screens with real presets playing (the reel, meters and pump curve are live).
 #[test]
 #[ignore]

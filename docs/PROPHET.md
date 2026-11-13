@@ -165,7 +165,7 @@ clone.
 
 ## Validation
 
-`cargo test --offline --bin portamax-sim apps::prophet` covers malformed and
+`cargo test --offline --lib apps::prophet` covers malformed and
 concatenated dumps, realtime interleaving, independent packing vectors,
 byte-for-byte export, save/recall, both-layer playback, pads/MIDI/release,
 all original starting points at 8–192 kHz, oscillator/filter changes, four
@@ -184,7 +184,7 @@ not committed. Run it with:
 
 ```sh
 REV2_REFERENCE_SYX=/absolute/path/init.syx cargo test --offline \
-  --bin portamax-sim reference_dump_imports_roundtrips_and_plays -- --ignored
+  --lib reference_dump_imports_roundtrips_and_plays -- --ignored
 ```
 
 Final 8 October audit: 1,201 broad-suite tests passed, 14 ignored, 3 excluded
@@ -204,7 +204,7 @@ layer/page/tab controls, sequence step/velocity-track selection and key release.
 ## Comparison with recordings (October 2026)
 
 `reference_spectral_match` (ignored; `REV2_DIR=<folder> cargo test --release
---bin portamax-sim reference_spectral -- --ignored --nocapture`) reads
+--lib reference_spectral -- --ignored --nocapture`) reads
 `REVfield1.wav`... (one clip per REVField program), estimates the notes in each
 2 s window, plays them through the same program and compares third-octave
 spectra after scaling both to equal total power, so loudness is ignored.
@@ -224,7 +224,7 @@ Two sets of recordings were compared with the app: 110 dry REVField programs
 Times At DSI, Marshmallow Pie, Repulsor Lift, Thx4TheMemory, Pizzicato; the
 factory file is Sequential's `Rev2_Programs_v1.0.syx`, not distributed here).
 The tool is the ignored `reference_spectral_match` test (`REV2_DIR=<folder of
-REVfield<n>.wav> REV2_DRY=1 cargo test --release --bin portamax-sim
+REVfield<n>.wav> REV2_DRY=1 cargo test --release --lib
 reference_spectral -- --ignored --nocapture`; `REV2_SYX` and `REV2_MAP` pair
 clips with programs in any .syx, `REV2_STEP=n` takes every nth clip). It
 estimates the notes in each 2 s window, replays them through the same program,

@@ -8,7 +8,7 @@
 //! `fn process`); a std `Mutex` that is locked for the first time inside `process` is primed when the
 //! processor is built (see `Plaits`, `Warps`).
 
-use crate::app::{App, Input};
+use crate::app::Input;
 use crate::apps::studio::tests::alloc_guard;
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
@@ -73,7 +73,7 @@ fn every_app_audio_path_is_allocation_free_cold_idle_and_playing() {
         }
     }
     // Idle: built and entered once, then left, no key held.
-    for (name, a) in apps.iter_mut() {
+    for (_name, a) in apps.iter_mut() {
         a.on_enter();
         a.tick(&Input::default());
         a.on_exit();

@@ -2774,7 +2774,7 @@ mod tests {
         a.source = bus.index_of("Other").unwrap();
         let mut p = a.audio_processor().unwrap();
         let tone = sine(440.0, SR, 1.0);
-        let mut feed = |p: &mut Box<dyn AudioProcessor>, block: usize| {
+        let feed = |p: &mut Box<dyn AudioProcessor>, block: usize| {
             let mut buf = vec![0.0f32; 512 * 2];
             let s = &tone[block * 512..(block + 1) * 512];
             *source.lock().unwrap() = s.to_vec();

@@ -236,7 +236,7 @@ fn gate_and_trigger_ports_are_declared_in_the_manifests_not_guessed_from_names()
 #[test]
 fn pams_swing_is_saved_per_channel_and_applied() {
     let read = |f: &str| -> Patch { serde_json::from_str(&std::fs::read_to_string(format!("{}/assets/factory_patches/{f}.json", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap() };
-    let mut b = read("beat-factory");
+    let b = read("beat-factory");
     let pam = b.boxes.iter().find(|x| x.app == "Pam's Workout").unwrap();
     for c in 1..=4 {
         let p = pam.params.iter().find(|p| p.label == format!("Ch {c} Swing")).unwrap_or_else(|| panic!("Ch {c} Swing is not saved"));

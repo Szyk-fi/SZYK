@@ -197,7 +197,7 @@ impl App for AnalyzerApp {
                 }
             }
             // 2 = Spectrogram -- not rendered live here (see
-            // slint_analyzer_live.rs's own copy of this same
+            // attic/examples/slint_analyzer_live.rs's own copy of this same
             // scope-cut decision); falls through with everything
             // empty, which the Slint side shows as a plain label.
             3 => (peak_level, rms_level) = self.level_meters(),

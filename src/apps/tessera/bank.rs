@@ -1140,7 +1140,7 @@ pub fn generate() -> Vec<Entry> {
     generate_with(super::bank_gains::GAINS)
 }
 
-pub fn generate_with(gains: &[f32]) -> Vec<Entry> {
+pub fn generate_with(_gains: &[f32]) -> Vec<Entry> {
     let mut out = Vec::new();
     let mut taken: std::collections::HashSet<String> = std::collections::HashSet::new();
     for (cat, count, build) in PLAN {
@@ -1202,7 +1202,7 @@ pub mod measure {
         let mut arp = Arp::new();
         let mut beat = 0.0f64;
         let per = 120.0 / 60.0 / 48000.0 * 480.0; // beats per 10 ms block at 120 bpm
-        let mut drive = |e: &mut Engine, arp: &mut Arp, beat: &mut f64| {
+        let drive = |e: &mut Engine, arp: &mut Arp, beat: &mut f64| {
             if ap.mode != 0 {
                 for ev in arp.advance(&ap, *beat, *beat + per).iter() {
                     if ev.on {

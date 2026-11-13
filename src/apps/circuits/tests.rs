@@ -582,7 +582,7 @@ fn the_block_page_blames_the_worn_part() {
     assert!(dark_fraction(&a) < 0.95);
 }
 
-/// `CIRCUITS_SHOTS=dir cargo test --release --bin portamax-sim circuits::tests::render_circuits_pictures -- --ignored`
+/// `CIRCUITS_SHOTS=dir cargo test --release --lib circuits::tests::render_circuits_pictures -- --ignored`
 /// writes `<prefix>-<view>.png` (default prefix `circuits1`; the M2-M4 shots use `circuits2`), each also with a 48 px finger circle on every touch zone.
 #[test]
 #[ignore]

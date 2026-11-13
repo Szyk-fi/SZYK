@@ -28,7 +28,7 @@ fn dist(a: &[f32], b: &[f32]) -> f32 { rms(&a.iter().zip(b).map(|(x, y)| x - y).
 #[test]
 fn new_gear_levels_and_identity() {
     let inp = pluck_signal(4.0);
-    let irms = rms(&inp);
+    let _irms = rms(&inp);
     let mut outs: Vec<(&str, Vec<f32>)> = Vec::new();
     for (i, d) in gear() {
         let inp = input_for(d.id, &inp);

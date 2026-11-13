@@ -220,7 +220,7 @@ pub fn discover_all(dirs: &[&Path]) -> Vec<AppManifest> {
 
 /// Where cartridges dropped on the SD card live (in the sim, `saves/apps`).
 pub fn sd_apps_dir() -> std::path::PathBuf {
-    std::env::var_os("PORTAMAX_SD_APPS").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves/apps")))
+    std::env::var_os("PORTAMAX_SD_APPS").map(std::path::PathBuf::from).unwrap_or_else(|| crate::util::saves_dir().join("apps"))
 }
 
 #[cfg(test)]

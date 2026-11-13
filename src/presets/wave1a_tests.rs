@@ -61,6 +61,7 @@ fn bank_of(id: &str) -> Bank {
 }
 /// The preset loaded into a fresh app, held on `pads` for `held` seconds, released, rendered for `tail` more seconds.
 fn play(make: fn() -> Box<dyn App>, bank: &Bank, idx: usize, pads: &[usize], held: f32, tail: f32) -> (Sample, Vec<(String, f32)>) {
+    crate::test_rng::isolate();
     let mut app = make();
     let dir = std::env::temp_dir().join(format!("portamax-w1a-{}-{}", bank.app, std::process::id()));
     let store = Store::new(dir.clone());
@@ -217,6 +218,7 @@ fn dexed_sheet() -> Vec<crate::app::PresetEntry> {
     a.presets().expect("dexed has a sheet").entries()
 }
 fn dexed_play(idx: usize, held: f32, tail: f32) -> (Sample, Vec<(String, f32)>) {
+    crate::test_rng::isolate();
     let mut app = dexed();
     let e = app.presets().unwrap().entries()[idx].clone();
     assert!(app.presets().unwrap().load(idx), "{}: loads", e.name);
@@ -296,6 +298,7 @@ fn june_keys(notes: &[u8]) -> Input {
 }
 /// The preset loaded the way the sheet loads it, a held chord for 2 s, then released and rendered for 4 s more.
 fn june_play(bank: &Bank, idx: usize) -> (Sample, Vec<(String, f32)>) {
+    crate::test_rng::isolate();
     let mut app = june60();
     let dir = std::env::temp_dir().join(format!("portamax-june-{}-{}", idx, std::process::id()));
     let store = Store::new(dir.clone());

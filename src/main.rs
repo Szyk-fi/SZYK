@@ -16,80 +16,7 @@
 //!   3. Once STM32Cube.AI validation numbers exist for the real model,
 //!      compare them against what you measure here.
 
-mod app;
-mod apps;
-mod arpeggiator;
-mod audio;
-mod audio_bus;
-mod audio_devices;
-mod clock;
-mod clouds_ffi;
-mod controller;
-mod contract;
-mod controller_map;
-mod defaults;
-mod trigger_buttons;
-mod touch_range;
-mod display;
-#[cfg(target_os = "macos")]
-mod gamepad;
-mod gamepad_gilrs;
-mod led_output;
-mod pad_lights;
-mod manifest;
-mod midi_map;
-mod mixer_bus;
-mod modbus;
-mod note_bus;
-mod player_bus;
-mod midi_devices;
-mod io_cards;
-mod factory_patches;
-#[allow(dead_code)] // used by the Slint front end (examples/)
-mod instances;
-#[allow(dead_code)] // used by the Slint front end (examples/)
-mod keyboard;
-mod os;
-mod paramlist;
-mod presets;
-mod plaits_ffi;
-mod registry;
-mod rig;
-#[cfg(test)]
-mod row_audit;
-#[cfg(test)]
-mod rt_audit;
-#[cfg(test)]
-mod stop_audit;
-#[cfg(test)]
-mod layout_stability_audit;
-#[cfg(test)]
-mod transport_audit;
-#[cfg(test)]
-mod app_walk_audit;
-#[cfg(test)]
-mod docs_audit;
-#[cfg(test)]
-mod firmware_audit;
-#[cfg(test)]
-mod plaits_palette_tests;
-mod patch;
-mod patch_guide;
-mod patch_map;
-#[cfg(test)]
-mod patch_stress;
-#[cfg(test)]
-mod audio_paths_audit;
-#[cfg(test)]
-mod patch_fixes;
-mod remote;
-mod spleen_fonts;
-mod startup_logo;
-mod studio_link;
-mod synthesis;
-mod flavour;
-mod theme;
-mod util;
+use portamax_sim::*;
 
 use app::{App, Input};
 use apps::prism::PrismCcTargets;
@@ -171,14 +98,6 @@ fn decode_relative(value: u8) -> i32 {
     }
 }
 
-/// Stand-in for the eventual STM32Cube.AI inference call.
-/// Called once per audio block. Replace the body with a real model call
-/// when you have one, and time it — that's the number that tells you
-/// whether your buffer size and expected NPU throughput are compatible.
-pub(crate) fn run_inference(block: &mut [f32]) {
-    // no-op for now — identity pass-through
-    let _ = block;
-}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Saves written while the apps carried interim names (2026-11-05, docs/MI_RENAME.md) are moved back to the original names, once.
