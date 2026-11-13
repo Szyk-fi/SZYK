@@ -1,0 +1,19 @@
+id = "monsoon"
+name = "Monsoon"
+category = "instrument"
+description = "Rain you can play: every drop a tuned strike on 16 surfaces, drips that keep time, and weather that drifts from mist to storm and never repeats."
+audio_outputs = ["Monsoon"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Monsoon Level",
+    "Monsoon: V/Oct",
+    "Monsoon: Trig",
+    "Monsoon: Level",
+    "Monsoon: Weather",
+    "Monsoon: Wind",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Monsoon: Trig" = "gate"

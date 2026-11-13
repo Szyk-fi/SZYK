@@ -10,7 +10,7 @@ from that day.
 ## 1. What it is
 
 `portamax-sim` is one Rust crate that simulates the Rove handheld (an STM32N6 device that does not
-exist yet): <!--n:total-->111<!--/n--> installed apps on one audio engine, one set of buses and one control surface
+exist yet): <!--n:total-->112<!--/n--> installed apps on one audio engine, one set of buses and one control surface
 (4x4 pads, D-pad, two knobs, F1 to F4, stick, two depth sensors). <!--n:shelved-->56<!--/n--> more apps are shelved in
 `attic/`.
 

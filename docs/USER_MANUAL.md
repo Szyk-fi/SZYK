@@ -882,6 +882,16 @@ Five more instruments that are not ports of anything, with the same habits as th
 
 **Strange** is Chua's circuit, the simplest circuit that goes chaotic, solved sample by sample. Pads are keys (one voice); pressing harder adds chaos. Chaos takes it from a plain tone through period doubling into the double scroll. In the periodic part it plays in tune; in chaos the pitch is a centre, not a note. Stick X is Chaos, stick Y Warp. L1 holds the note; a stick click kicks the circuit to its mirror state. Settings: Root, Chaos, Warp, Tap (the smooth voltage to the jagged one). The screen draws the circuit's state as it moves: one loop for a tone, two scrolls for chaos.
 
+### 3.18 Monsoon (2026-11-13)
+
+**Monsoon** is rain you can play, and it plays itself once you press START (stopped, only your own drops sound and the weather waits). Every drop is a note: a short tuned strike on one of 16 surfaces, which are the 16 pads. The top row is glass, then tin, then wood, then puddles; across a row the four surfaces are the four notes of the chord. In a mist a drop falls about once a second; in a storm there are dozens a second, each shorter and quieter, so a storm is wider and deeper, not just louder. From steady rain up, a low band of wind comes in under the drops, and thunder is a distant rumble. Lightning moves the chord (the header shows it).
+
+The rhythm is in the drips. A few eaves drip at steady rates tied to the project tempo once it rains at all. Hold a pad and a bucket drips on that surface in time, as loud as you press: the columns are a beat, a half, three quarters and two thirds of a beat, the top row twice as fast, the bottom row half. Lock sets how exactly the drips keep time.
+
+The weather moves by itself and does not repeat: three slow cycles of about seven, three and one minute whose timing drifts at random. Weather sets where it sits, from calm to storm; Change sets how fast it moves (0 stops it). The strip under the picture is the barometer: the last three minutes, and the minute to come as the cycles stand now, which is a forecast, not a promise. The weather starts differently each time the app is opened and is not saved.
+
+Stick X pushes Weather, stick Y is Wind (which side the rain leans to). L1 holds the weather where it is; a stick click is lightning now. A routed note, or a pulse at the Trig jack, is one drop at that pitch (low notes are puddles, then wood, tin and glass), so a keyboard or a sequencer can play the rain; V/Oct moves the root. Settings: Root, Weather, Change, Wind, Lock, Space (the room). Knob 1 is Root, knob 2 Weather. On the screen every ring is a drop that is still sounding.
+
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**

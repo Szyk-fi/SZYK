@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -144,6 +144,13 @@ pub static STRANGE: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
+/// Monsoon: rain-blue ripples on wet slate, lightning and the buckets in a warm white.
+pub static MONSOON: FlavourDef = FlavourDef {
+    bg: 0x070A0D, ink: 0xE9EFF4, dim: 0x7D8B98, panel: 0x121920, panel_hi: 0x1B252E, panel_ink: 0xE9EFF4, panel_dim: 0x7D8B98,
+    edge: 0x29313A, accent: 0x9FD8FF, accent2: 0xFFE9A8, signal: 0x9FD8FF, well: 0x04070A, trace: 0x9FD8FF, material: 0x1B252E, chrome: 0x0B1015,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -164,5 +171,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "flock", name: "Flock", def: &FLOCK },
         Entry { id: "kepler", name: "Kepler", def: &KEPLER },
         Entry { id: "strange", name: "Strange", def: &STRANGE },
+        Entry { id: "monsoon", name: "Monsoon", def: &MONSOON },
     ],
 };

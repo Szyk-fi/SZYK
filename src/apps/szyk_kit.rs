@@ -44,6 +44,7 @@ pub mod libm {
     #[inline] pub fn floorf(x: f32) -> f32 { x.floor() }
     #[inline] pub fn sinf(x: f32) -> f32 { x.sin() }
     #[inline] pub fn cosf(x: f32) -> f32 { x.cos() }
+    #[inline] pub fn logf(x: f32) -> f32 { x.ln() }
 }
 
 pub mod math {

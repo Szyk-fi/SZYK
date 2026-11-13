@@ -1,8 +1,9 @@
-// PLATE, THROAT, FLOCK, KEPLER, STRANGE (glass family): one picture made of layers, each app filling them with its
+// PLATE, THROAT, FLOCK, KEPLER, STRANGE, SQUALL (glass family): one picture made of layers, each app filling them with its
 // engine's own state (the app's file says what each layer is for it). All in the hero's 520 x 352 units.
 //   paths[0] quiet lines (frame, axes, guides)   paths[1] the main drawing   paths[2] the same in the second colour
 //   paths[3] the strip under the picture (520 x 52)
-//   values   one quad per mark: x, y, radius, style (0 = ring in the second colour, 1 = dot, 2 = dot in the second colour)
+//   values   one quad per mark: x, y, radius, style (0 = ring in the second colour, 1 = dot, 2 = dot in the second colour,
+//            3 = a soft glow in the second colour, 4 = a thin ring in the main colour)
 //   labels[0] the strip's caption
 import { Flavour } from "flavour.slint";
 import { SzState, SzFrame, SzStroke } from "flavour_glass_szyk.slint";
@@ -30,8 +31,8 @@ export component FlavourScenePanel inherits Rectangle {
                 property <int> style: Math.round(root.s.values[i * 4 + 3]);
                 x: parent.width * self.px / 520 - self.r; y: parent.height * self.py / 352 - self.r;
                 width: 2 * self.r; height: 2 * self.r; border-radius: self.r;
-                border-width: self.style == 0 ? 1.5px : 0px; border-color: root.f.accent2;
-                background: self.style == 0 ? root.f.accent2.with-alpha(0.14) : self.style == 1 ? root.f.trace : root.f.accent2;
+                border-width: self.style == 0 ? 1.5px : self.style == 4 ? 1.2px : 0px; border-color: self.style == 4 ? root.f.trace : root.f.accent2;
+                background: self.style == 0 ? root.f.accent2.with-alpha(0.14) : self.style == 1 ? root.f.trace : self.style == 2 ? root.f.accent2 : self.style == 3 ? root.f.accent2.with-alpha(0.10) : transparent;
             }
             // The strip.
             Rectangle {

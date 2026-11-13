@@ -830,6 +830,18 @@ No ports (a screen-only app).
 | in | Membrane: Damping | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Membrane | audio | works | audible in the audit |
 
+### Monsoon
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Monsoon: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Monsoon: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Monsoon: Level | level | works | measured: driving it changes the sound |
+| in | Monsoon: Weather | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Monsoon: Wind | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Monsoon | audio | works | audible in the audit |
+
 ### Mouth Drums
 
 | dir | port | kind | status | note |
@@ -1709,4 +1721,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-111 apps. Port rows: 302 works, 712 wired, 111 unverified, 0 declared only, 0 missing, 9 n/a.
+112 apps. Port rows: 307 works, 714 wired, 111 unverified, 0 declared only, 0 missing, 9 n/a.
