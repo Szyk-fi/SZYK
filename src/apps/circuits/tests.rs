@@ -640,7 +640,7 @@ fn render_circuits_pictures() {
         shot(&mut a, p.as_mut(), &format!("patch-add{}", page + 1));
     }
     a.ui.adding = false;
-    for c in [2, 7, 12, 13, 14, 15, 16] {
+    for c in [2, 7, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26] {
         a.sh.set(P_COLL, step_norm(P_COLL, c));
         a.tick(&Input::default());
         a.ui.goto(Page::Patch);
