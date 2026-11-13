@@ -2,8 +2,7 @@
 //! FUZZ-GE, TRIODE, IRON, MIX-DISCRETE, SWING VCA, FET LIMIT). Original designs after textbook topologies; no circuit
 //! is a copy of a named instrument.
 use super::blocks::*;
-use super::blocks5::{drift, flush, k_of, parts_impl, ratio, Loop2};
-use super::model::noise::Hiss;
+use super::blocks5::{flush, k_of, parts_impl, ratio, Loop2};
 use super::model::part::{vt, VBE_TEMPCO};
 use super::model::{Grade, Part, PartKind};
 use std::f32::consts::{PI, TAU};

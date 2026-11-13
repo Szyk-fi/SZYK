@@ -202,7 +202,7 @@ fn model_checks(ui: &LiveHomeScreen, app: &mut dyn app::App, id: &str) -> Vec<St
     bad
 }
 
-pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, _directory: &str) {
     window.set_size(PhysicalSize::new(W as u32, H as u32));
     ui.set_splash_active(false); ui.set_on_home(false); ui.set_play_view(0); ui.set_pc_active(false);
     ui.set_map_zoom_title("".into()); ui.set_active_kind(0);
@@ -230,7 +230,7 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
         let total_rows = app.slint_rows().len();
         let steps = total_rows.clamp(1, MAX_STEPS);
         // Nothing touched: which cells move by themselves.
-        let f0 = present(ui, window, app.as_mut(), &id, name);
+        let _f0 = present(ui, window, app.as_mut(), &id, name);
         bad.extend(model_checks(ui, app.as_mut(), &id));
         if !audit && keep.is_none() { walked += 1; app.on_exit(); continue; }
         let f0 = { app.tick(&Input::default()); present(ui, window, app.as_mut(), &id, name) };
@@ -246,7 +246,7 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
         let mut frames: Vec<(String, Frame, BTreeSet<(usize, usize)>)> = vec![("start".into(), f0.clone(), BTreeSet::new())];
         let mut last = f0.clone();
         let mut shifts: Vec<Shift> = Vec::new();
-        let mut run = |what: String, input: Input, app: &mut Box<dyn app::App>, last: &mut Frame, frames: &mut Vec<(String, Frame, BTreeSet<(usize, usize)>)>, shifts: &mut Vec<Shift>| {
+        let run = |what: String, input: Input, app: &mut Box<dyn app::App>, last: &mut Frame, frames: &mut Vec<(String, Frame, BTreeSet<(usize, usize)>)>, shifts: &mut Vec<Shift>| {
             app.tick(&input); app.background_tick();
             let f = present(ui, window, app.as_mut(), &id, name);
             let mut ch = cells(last, &f);

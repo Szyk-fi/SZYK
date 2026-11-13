@@ -5,7 +5,7 @@ use super::blocks5::{drift, flush, gm_heat, k_of, parts_impl, ratio, Loop2};
 use super::model::noise::Hiss;
 use super::model::part::VBE_TEMPCO;
 use super::model::{Grade, Part, PartKind};
-use std::f32::consts::{LN_2, PI};
+use std::f32::consts::PI;
 
 const RAIL_V: f32 = 13.5;
 /// A one-pole low-pass in the trapezoidal form.

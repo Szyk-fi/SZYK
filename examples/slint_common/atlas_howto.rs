@@ -54,7 +54,7 @@ pub fn render(directory: &str) {
         }
     };
 
-    let mut shot = |app: &mut Box<dyn App>, file: &str, stick: [f32; 2], hands: [f32; 2]| {
+    let shot = |app: &mut Box<dyn App>, file: &str, stick: [f32; 2], hands: [f32; 2]| {
         let (rows, selected, above, below) = app.slint_windowed_rows(10);
         ui.set_row_names(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.0.clone().into()).collect::<Vec<slint::SharedString>>())).into());
         ui.set_row_values(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.1.clone().into()).collect::<Vec<slint::SharedString>>())).into());

@@ -54,7 +54,6 @@ pub(crate) fn run_generic_mods(gens: &mut Vec<GenMod>, apps: &mut [(String, Box<
 }
 
 pub(crate) const MOD_SHAPES: [&str; 13] = ["Ramp Up", "Ramp Down", "Hump", "Square", "Triangle", "Sine", "Euclid", "S&H", "Smooth Random", "Curve", "Envelope", "Follower", "Manual"];
-pub(crate) const MOD_CLOCKS: [&str; 9] = ["/8", "/4", "/2", "x1", "x2", "x3", "x4", "x8", "x16"];
 
 impl ModSheet {
     pub(crate) fn new() -> Self {

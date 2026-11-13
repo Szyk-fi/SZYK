@@ -70,16 +70,6 @@ fn fnv(v: &[f32]) -> u64 {
     }
     h
 }
-/// The goertzel power of `hz` over `x`.
-fn power_at(x: &[f32], hz: f32) -> f32 {
-    let w = 2.0 * std::f32::consts::PI * hz / SR;
-    let (mut re, mut im) = (0.0f64, 0.0f64);
-    for (n, s) in x.iter().enumerate() {
-        re += *s as f64 * (w as f64 * n as f64).cos();
-        im += *s as f64 * (w as f64 * n as f64).sin();
-    }
-    ((re * re + im * im) / (x.len() as f64).powi(2)) as f32
-}
 
 #[test]
 fn one_key_is_one_voice_for_every_preset() {

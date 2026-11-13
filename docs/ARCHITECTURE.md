@@ -259,17 +259,21 @@ full run).
    `yarns::tests::TURN`, O&C `LOCK`) so a test cannot take one and forget the other; (b) `led_output` and other
    device-touching code should be off under `cfg(test)`; (c) a hermetic fixture folder for tests that want
    samples, as done for `sample_drum`; (d) pace or exempt wall-clock scripts (Norns) in the self-running audit.
-6. **Warnings (low risk, 1 day).** 268 warnings in the test build, 65 machine-fixable (`cargo fix`): 33
-   needless `mut`, 18 unused variables, 13 unused imports, and about 130 "never used" (46 methods, 39
-   constants, 36 functions, 33 fields). Hot spots: `kids_kit.rs` 15, `patch_map.rs` 10, `sorter/view.rs` 7,
-   `acidlab/ui.rs` 7, `pedalboard/modfx.rs` 6. Many files carry `#![allow(dead_code)]` (about 20: `play_kit.rs`,
-   `assign.rs`, `io_cards.rs`, every file of `dread/` and `emcee/`), which hides the real ones. Fix the cheap
-   kinds, then fail CI on new warnings.
-7. **Saves paths (low risk, half a day).** 17 places build `CARGO_MANIFEST_DIR/saves` by hand and 33 read
-   `PORTAMAX_SAVES_DIR` (`play_kit.rs:372`, `patch.rs:881,1043`, `oc.rs:260`, `acidlab/mod.rs:73`, `arp/mod.rs:257`,
-   `loom/persist.rs:13`, ...). Four ignore the variable entirely (`kria.rs:106`, `voltage.rs:616`,
-   `controller_map.rs:652`, `io_cards.rs:368`), so a test or a second copy of the sim writes into the real
-   `saves/`. One `util::saves_dir()` and a grep-based test that forbids the literal.
+6. **Warnings. Done, 268 down to about 55 distinct.** `cargo fix` (65 machine-fixable), then about 60 dead functions,
+   constants and methods were deleted when nothing referenced them and put under `#[cfg(test)]` when only tests did,
+   and unused imports and needless `mut` were removed. No blanket `#![allow]` was added. What is left (check with
+   `cargo check --lib --tests --bins --examples`): never-read fields of DSP structs and parsed files (`amp_neural`,
+   `tessera`, `trellis`, `pomplemouse`, `sylph/songs.rs`), a few unused methods kept as API (`reset`, `latency`),
+   `plaits_ffi` items that only the `plaits_smoke` bin leaves unused, two unreachable patterns (`now_playing.rs:144`,
+   `pedalboard/mod.rs:419`), two dead assignments (`osc_wt.rs:101`, `display_preview.rs:3894`), and the Slint
+   `viewport-height` and `slint_new_apps` deprecations. **Caveat:** now that the modules are in a library, rustc no
+   longer reports unused `pub` items, so the dead-code count understates what is unused; CI should still fail on new
+   warnings. The files that carry `#![allow(dead_code)]` (`play_kit.rs`, `assign.rs`, `io_cards.rs`, `dread/`,
+   `emcee/`) were not touched.
+7. **Saves paths. Done.** `util::saves_dir()` (`PORTAMAX_SAVES_DIR`, else `<manifest>/saves`) is the one place that builds
+   the folder; 20 modules that built `CARGO_MANIFEST_DIR/saves` by hand now call it, including the four that ignored the
+   variable (`kria`, `voltage`, `controller_map`, `io_cards`). The test `util::saves_dir_tests` fails if a module builds
+   the literal again. The per-copy keys (`util::instance::save_key`) are unchanged.
 8. **Oversized app files (medium value, per file 1 day).** `collection.rs` 5,105, `kids_kit.rs` 5,011,
    `chop.rs` 4,095, `retro.rs` 3,945, `teletype.rs` 3,938, `bloom.rs` 3,729, `plaits.rs` 3,644, `prism.rs` 3,339.
    Several already have sub-modules by `#[path]`; the rest should follow the `circuits/`, `emcee/`, `loom/`
@@ -301,9 +305,11 @@ full run).
 - **Dead files in `src/apps`.** `forge_analysis.rs` (51 lines) and `sequencer_drums.rs` (395) are referenced only
   from `attic/`; `template.rs` is intentional. Nine apps have source and no manifest (`hum`, `kria`, `prism`,
   `rainmaker`, `sample_drum`, `skins`, `synth`, `teletype`, `voltage`), as `attic/README.md` explains.
-- **Repository weight.** `work/` has 4,933 tracked files, 2.9 GB, of which 4,654 are `.wav` (`work/showcase/tr`
+- **Repository weight.** `work/` had 4,933 tracked files, 2.9 GB, of which 4,654 are `.wav` (`work/showcase/tr`
   alone is 4,397). `vendor/` is 134 MB, `site/` 54 MB, `attic/` 34 MB, `progress-shots/` 22 MB. Everything in
-  `work/` is generated output; it should leave git history or move to release assets. `git count-objects`
+  `work/` is generated output: the `.wav` and `.mp4` files are now untracked (`git rm --cached`, ignored in
+  `.gitignore`, files kept on disk), which stops new churn but leaves them in history; rewriting history or moving them to
+  release assets is still open. `git count-objects`
   reports garbage objects (`tmp_obj_*`) in the main repo: `git gc` there.
 - **Build time.** Measured: the `--no-run` test build took 6 min 04 s with a cold crate and a warm C++ cache
   (2 jobs, release); the shell example's rustc alone ran 4 min 35 s. `build.rs` re-runs whenever anything in

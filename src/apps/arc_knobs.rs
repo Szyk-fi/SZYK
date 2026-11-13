@@ -14,7 +14,7 @@
 use crate::{
     app::play_kit::{KitConfig, Layer, PlayHost, PlayKit, Routes},
     app::{App, Input, SlintExtra},
-    display::{FrameBuffer, HEIGHT, WIDTH},
+    display::{FrameBuffer, WIDTH},
     modbus::{ModBus, Patch},
     paramlist::ParamList,
     spleen_fonts::{SPLEEN_6X12, SPLEEN_8X16},
@@ -23,7 +23,7 @@ use crate::{
 use super::arc_kit::{self, ArcHub, Rings, LEDS, MAX_ENCODERS};
 use super::kids_kit::{self, Size2};
 use super::monome_menu::{self as mm, Act, Hit, Pal};
-use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, primitives::{PrimitiveStyle, Rectangle}, text::Text};
+use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, text::Text};
 use std::sync::Arc;
 
 const APP_NAME: &str = "Knobs";
@@ -481,6 +481,7 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::display::HEIGHT;
 
     #[test]
     fn menu_taps_pick_banks_and_knobs_and_the_detail_bar_steps_the_route() {

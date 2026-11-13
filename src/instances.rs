@@ -42,6 +42,7 @@ const NEVER: &[(&str, &str)] = &[
     ("retro", "it is one game system: the ROM library, save states and controller belong to the device"),
 ];
 
+#[cfg(test)]
 /// Apps whose source writes files but never to a path a second instance would also write: the Collection
 /// family only writes a recording under a unique timestamped name and a sidecar next to the media file
 /// it describes (that metadata belongs to the media, so every copy should see it). Every other app that
@@ -461,6 +462,7 @@ pub(crate) mod tests {
         pub fn index(&self, name: &str) -> usize {
             self.apps.iter().position(|(n, _)| n == name).unwrap_or_else(|| panic!("{name} is not an app"))
         }
+        #[cfg(test)]
         pub fn note_on(&self, name: &str, note: u8) {
             let slot = self.w.notes.instrument_index(name).unwrap_or_else(|| panic!("{name} has no note inbox"));
             self.w.notes.inbox(slot).unwrap().note_on(note, 110);

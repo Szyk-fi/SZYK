@@ -515,7 +515,7 @@ mod tests {
 
     #[test]
     fn pad_notes_off_leaves_the_pads_to_their_gates_and_keyboard_app_notes_join_in() {
-        let (mut app, mut p, m, bus, notes) = rig();
+        let (app, mut p, m, bus, notes) = rig();
         app.params.pad_notes.store(false, Ordering::Relaxed);
         press(&bus, &[3], &[]);
         block(&mut p);

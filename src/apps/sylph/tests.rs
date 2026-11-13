@@ -257,11 +257,10 @@ fn snap_pulls_a_bent_note_onto_the_semitone_and_glide_travels() {
     // A note sung 40 cents off, then the Snap amount moves it.
     let mut e = Engine::new(SR);
     let s = parse("a", Lang::English);
-    let mut p = Params { vib_depth: 0.0, glide: 0.02, snap: 1.0, ..Params::default() };
+    let p = Params { vib_depth: 0.0, glide: 0.02, snap: 1.0, ..Params::default() };
     e.note_on(60, 0.8, &s, None, 0, &p);
     let (mut l, mut r) = (vec![0.0; 24000], vec![0.0; 24000]);
     e.render(&mut l, &mut r, &p);
-    p.snap = 0.0;
     let f = f0_of(&l[12000..21600], hz(60.0) * 0.8, hz(60.0) * 1.25);
     assert!((1200.0 * (f / hz(60.0)).log2()).abs() < 15.0);
     // Portamento: from a low note to a high one takes time with a slow glide.

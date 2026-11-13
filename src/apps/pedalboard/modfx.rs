@@ -61,7 +61,7 @@ static CHORALE_CTLS: [Ctl; 7] = [
 pub struct Chorale { a: Bbd, b: Bbd, ph: Phase, tone: OnePole, ds: Sm }
 impl Chorale { pub fn new(sr: f32) -> Self { Chorale { a: Bbd::new(sr, 0.03, 1024.0), b: Bbd::new(sr, 0.03, 1024.0), ph: Phase(0.0), tone: OnePole::lp(9000.0, sr), ds: Sm::new(0.006, 0.05, sr) } } }
 impl Pedal for Chorale {
-    fn set_right(&mut self, sr: f32) { self.ph.0 = 0.5; }
+    fn set_right(&mut self, _sr: f32) { self.ph.0 = 0.5; }
     fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let centre = v[3] * 1e-3;
@@ -94,7 +94,7 @@ static WARBLE_CTLS: [Ctl; 12] = [
 pub struct Warble { bbd: Bbd, ph: Phase, lp: OnePole, vol: Sm, n: Noise, ds: Sm }
 impl Warble { pub fn new(sr: f32) -> Self { Warble { bbd: Bbd::new(sr, 0.04, 2048.0), ph: Phase(0.0), lp: OnePole::lp(6000.0, sr), vol: Sm::new(1.0, 0.02, sr), n: Noise::new(5), ds: Sm::new(0.006, 0.05, sr) } } }
 impl Pedal for Warble {
-    fn set_right(&mut self, sr: f32) { self.ph.0 = 0.5; }
+    fn set_right(&mut self, _sr: f32) { self.ph.0 = 0.5; }
     fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let lofi = v[8] > 0.5;
@@ -128,7 +128,7 @@ static JET_CTLS: [Ctl; 8] = [
 pub struct Jet { bbd: Bbd, ph: Phase, fb: f32, dc: DcBlock, ds: Sm }
 impl Jet { pub fn new(sr: f32) -> Self { Jet { bbd: Bbd::new(sr, 0.02, 1024.0), ph: Phase(0.0), fb: 0.0, dc: DcBlock::default(), ds: Sm::new(0.003, 0.03, sr) } } }
 impl Pedal for Jet {
-    fn set_right(&mut self, sr: f32) { self.ph.0 = 0.25; }
+    fn set_right(&mut self, _sr: f32) { self.ph.0 = 0.25; }
     fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let base = lerp(0.0006, 0.0065, v[2]);
@@ -191,7 +191,7 @@ static TREM_CTLS: [Ctl; 9] = [
 pub struct Trem { right: bool, ph: Phase, lag: f32, lo: Svf, ldr: f32 }
 impl Trem { pub fn new(sr: f32) -> Self { Trem { right: false, ph: Phase(0.0), lag: 1.0, lo: Svf::new(700.0, 0.7, sr), ldr: 1.0 } } }
 impl Pedal for Trem {
-    fn set_right(&mut self, sr: f32) { self.right = true; }
+    fn set_right(&mut self, _sr: f32) { self.right = true; }
     fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let mult = [1.0f32, 2.0, 3.0, 4.0][(v[5] as usize).min(3)];
@@ -282,7 +282,7 @@ static WHIRL_CTLS: [Ctl; 8] = [
 pub struct Whirl { os: Os2x, split: Svf, dh: Delay, dd: Delay, ph: [f32; 2], sp: [f32; 2], room: OnePole, dc: DcBlock }
 impl Whirl { pub fn new(sr: f32) -> Self { Whirl { os: Os2x::new(), split: Svf::new(800.0, 0.7, sr), dh: Delay::new(512), dd: Delay::new(512), ph: [0.0, 0.3], sp: [0.0, 0.0], room: OnePole::lp(6000.0, sr), dc: DcBlock::default() } } }
 impl Pedal for Whirl {
-    fn set_right(&mut self, sr: f32) { self.ph = [0.25, 0.55]; }
+    fn set_right(&mut self, _sr: f32) { self.ph = [0.25, 0.55]; }
     fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let (th, td) = match v[0] as usize { 0 => (0.0, 0.0), 1 => (0.8, 0.6), _ => (6.7, 5.8) };

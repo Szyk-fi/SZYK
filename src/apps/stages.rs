@@ -39,8 +39,6 @@ unsafe extern "C" {
     fn stages_configure(h: *mut c_void, has_trigger: c_int, types: *const c_int, loops: *const c_int, n: c_int);
     fn stages_set_segment(h: *mut c_void, index: c_int, primary: f32, secondary: f32);
     fn stages_process(h: *mut c_void, gate: c_int, value: *mut f32, phase: *mut f32, segment: *mut c_int, n: c_int) -> c_int;
-    // qiemem's alternate firmware (vendor/bridge/qstages_bridge.cc).
-    fn qstages_sample_rate() -> f32;
     #[cfg(test)]
     fn qstages_seed(seed: u32);
     fn qstages_create(advanced: c_int) -> *mut c_void;
@@ -785,7 +783,7 @@ mod qiemem_tests {
     #[test]
     fn the_firmware_choice_lists_stock_and_qiemem_and_is_saved() {
         assert_eq!(FIRMWARES, ["Stock", "qiemem"]);
-        let (mut a, _) = app();
+        let (a, _) = app();
         let rows = a.slint_rows();
         assert!(rows.iter().any(|(l, v, g)| !g && l == "Firmware" && v == "Stock"));
         a.m.controls.set(C_FIRMWARE, 1.0);

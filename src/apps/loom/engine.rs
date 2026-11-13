@@ -954,7 +954,7 @@ impl Engine {
         for t in 0..TRACKS {
             let ts = &mut self.ts[t];
             let pat = sh.tr[t].cur.load(Relaxed).clamp(0, PATS as i32 - 1) as usize;
-            let mut lane = |l: usize, base: i32, madd: f32| -> f32 {
+            let lane = |l: usize, base: i32, madd: f32| -> f32 {
                 let step = (ts.pos / STEP) as usize;
                 let a = sh.auto(t, pat, l, step);
                 let mut v = base as f32;

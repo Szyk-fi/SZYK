@@ -6,7 +6,6 @@ use super::discrete::{self as d, starters, Comp, El, Fault, ELS};
 use super::engine::Shared;
 use super::graph::{compile, VOICE_BUDGET};
 use super::model::rng::{hash, unit01};
-use super::params::*;
 use super::tests::{blocks, fresh, pads, rms, tap_zone};
 use super::ui::*;
 use super::CircuitsApp;

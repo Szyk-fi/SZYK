@@ -3,7 +3,7 @@
 use super::*;
 use crate::app::{App, Input, Param};
 use crate::presets::bank::{Bank, GPreset};
-use crate::presets::features::{self, Features, Limits, Sample};
+use crate::presets::features::{self, Limits, Sample};
 
 const SR: f32 = 48_000.0;
 

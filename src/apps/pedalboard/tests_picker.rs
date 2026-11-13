@@ -4,12 +4,11 @@
 use super::*;
 use super::picker::*;
 use std::sync::atomic::AtomicUsize;
-use crate::app::PresetSource;
 
 static N: AtomicUsize = AtomicUsize::new(0);
 
 fn rig_in(dir: std::path::PathBuf) -> PedalboardApp {
-    let mut app = PedalboardApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), dir);
+    let app = PedalboardApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), dir);
     app.sh.demo.store(true, Ordering::Relaxed);
     app
 }

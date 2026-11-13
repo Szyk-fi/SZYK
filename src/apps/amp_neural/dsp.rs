@@ -9,6 +9,7 @@ pub fn db_to_lin(db: f32) -> f32 {
     10f32.powf(db * 0.05)
 }
 
+#[cfg(test)]
 #[inline]
 pub fn lin_to_db(x: f32) -> f32 {
     20.0 * x.max(1e-9).log10()
@@ -94,6 +95,7 @@ impl Coef {
         )
     }
 
+    #[cfg(test)]
     /// Magnitude of the response at `f` Hz.
     pub fn magnitude(&self, f: f32, sr: f32) -> f32 {
         let w = 2.0 * PI * f as f64 / sr as f64;
@@ -297,6 +299,7 @@ impl Oversampler {
         Oversampler { factor: 1, u1: Up2::new(h), u2: Up2::new(h), d1: Down2::new(h), d2: Down2::new(h) }
     }
 
+    #[cfg(test)]
     /// Latency in input samples that the filters add.
     pub fn latency(&self) -> f32 {
         match self.factor {

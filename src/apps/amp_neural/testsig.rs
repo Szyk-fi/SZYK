@@ -111,9 +111,6 @@ impl TestGuitar {
         s.gain = 1.0;
     }
 
-    pub fn tune_report(&self) -> Vec<f32> {
-        self.strings.iter().filter(|s| s.active).map(|s| s.freq).collect()
-    }
 
     /// Next sample at `sr`.
     pub fn next(&mut self, sr: f32) -> f32 {

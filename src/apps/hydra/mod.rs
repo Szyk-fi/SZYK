@@ -162,6 +162,7 @@ const BANKS: [[(Ctl, &str); 6]; 6] = [
 ];
 const CONTROLS: usize = 16;
 const C_PRESET: usize = 2;
+#[cfg(test)]
 const C_BANK: usize = 10;
 
 fn kit_config() -> KitConfig {

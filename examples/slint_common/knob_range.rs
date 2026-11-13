@@ -367,7 +367,7 @@ fn rust_rows(bad: &mut Vec<String>, uncovered: &mut Vec<String>) -> (usize, usiz
             };
             match shape {
                 app::RowShape::Slider(_) => {
-                    let mut reach = |app: &mut Box<dyn app::App>, target: f32| -> f32 {
+                    let reach = |app: &mut Box<dyn app::App>, target: f32| -> f32 {
                         let mut ctl = paramlist::SlideCtl::new(target);
                         let mut cur = 0.0;
                         for _ in 0..400 {

@@ -59,7 +59,7 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
         ui.set_live_bg(bg); ui.set_live_ink(ink); ui.set_live_accent(accent);
         super::super::apply_flavour(ui, &m.name);
 
-        let mut frame = |pu: &Rc<RefCell<PresetUi>>, apps: &mut Vec<(String, Box<dyn app::App>)>| {
+        let frame = |pu: &Rc<RefCell<PresetUi>>, apps: &mut Vec<(String, Box<dyn app::App>)>| {
             preset_frame(ui, &mut pu.borrow_mut(), apps, Some(0));
             slint::platform::update_timers_and_animations();
         };

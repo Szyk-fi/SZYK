@@ -20,7 +20,7 @@ fn play(a: &mut Trellis) -> (Vec<f32>, usize) {
         a.tick(&input);
     };
     let mut out = Vec::new();
-    let mut run = |p: &mut Box<dyn AudioProcessor>, secs: f32, out: &mut Vec<f32>| {
+    let run = |p: &mut Box<dyn AudioProcessor>, secs: f32, out: &mut Vec<f32>| {
         let blocks = (secs * SR / 512.0) as usize;
         for _ in 0..blocks {
             let mut buf = vec![0.0f32; 1024];

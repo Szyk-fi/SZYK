@@ -2,7 +2,6 @@
 //! shared acceptance harness: every preset is played through the real audio processor (a chord held, the pattern and
 //! arpeggio running, then everything let go) and its tail measured. Also the ignored helpers that dump the control table
 //! for the generator and trim each preset's loudness.
-use super::engine::*;
 use super::params::*;
 use super::tests::{mono, rig, Rig, FR, SR};
 use super::*;

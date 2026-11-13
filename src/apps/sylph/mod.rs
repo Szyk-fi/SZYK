@@ -208,6 +208,7 @@ impl SylphApp {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn params(&self) -> Params {
         params_from(&|i| self.shared.ctl[i].get())
     }

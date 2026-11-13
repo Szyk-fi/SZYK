@@ -315,6 +315,7 @@ impl Core {
         }
     }
 
+    #[cfg(test)]
     pub fn loop_state(&self) -> LState {
         self.lp.state
     }
@@ -377,13 +378,6 @@ impl Core {
 
     // ----------------------------------------------------------------- chords
 
-    fn stream_for(&self, h: &Held) -> u8 {
-        if h.single || self.cfg.mode == MODE_PAD {
-            0
-        } else {
-            1
-        }
-    }
 
     fn arp_mode(mode: usize) -> bool {
         matches!(mode, MODE_ARP | MODE_ARP2 | MODE_PATTERN | MODE_HARP)

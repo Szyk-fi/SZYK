@@ -193,7 +193,7 @@ impl Arp {
         }
         let mut m = 0;
         let oct = p.octaves.clamp(1, 4);
-        let mut push = |x: (u8, f32), out: &mut [(u8, f32); 64], m: &mut usize| {
+        let push = |x: (u8, f32), out: &mut [(u8, f32); 64], m: &mut usize| {
             if *m < 64 {
                 out[*m] = x;
                 *m += 1;

@@ -93,6 +93,7 @@ pub enum Gear {
 }
 
 impl Gear {
+    #[cfg(test)]
     pub const ALL: [Gear; 5] = [Gear::Amp, Gear::Pedal, Gear::Preamp, Gear::Di, Gear::Other];
 
     pub fn label(self) -> &'static str {

@@ -497,16 +497,6 @@ fn onsets(peaks: &[f32]) -> usize {
     peaks.windows(2).filter(|w| w[1] > 0.01 && w[1] > w[0] * 1.5).count()
 }
 
-/// Starts the app's own playing state, plays it for a while on screen, then leaves it the way the shell does.
-fn start_and_leave(h: &mut Harness, i: usize) -> f32 {
-    h.apps[i].1.on_enter();
-    assert!(start_self_running(h, i), "{}: its own PLAY did not start it", h.apps[i].0);
-    let fg = h.run(i, 200, 80, Some(Input::default())).0;
-    h.apps[i].1.tick(&Input::default());
-    h.apps[i].1.on_exit();
-    std::thread::sleep(std::time::Duration::from_millis(80)); // the leave decision waits 60 ms of real time
-    fg
-}
 
 /// Apps whose result can be moved by something outside the test: Yarns is one firmware per process (see
 /// `instances::tests`) that any test touching it can stop, and Norns plays on the wall clock.

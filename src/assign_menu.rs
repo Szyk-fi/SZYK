@@ -224,7 +224,7 @@ impl<'a> MenuHost<'a> {
             self.app.tick(&Input { navigation_steps: sel as i32 - now as i32, ..Input::default() });
         }
         self.refresh();
-        self.find(&row.label, i).is_some_and(|k| (self.rows[k].value != row.value || self.rows[k].norm != row.norm))
+        self.find(&row.label, i).is_some_and(|k| self.rows[k].value != row.value || self.rows[k].norm != row.norm)
     }
 }
 
@@ -307,6 +307,7 @@ impl PlayHost for MenuHost<'_> {
     }
 }
 
+#[cfg(test)]
 /// Apps that cannot take part, with the reason. The registry test keeps this list honest in both directions:
 /// an app on it must really have nothing to route, and an app off it must route.
 pub const EXCLUDED: &[(&str, &str)] = &[

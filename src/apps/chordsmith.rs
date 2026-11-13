@@ -25,7 +25,6 @@ use crate::display::FrameBuffer;
 use crate::led_output::PadColor;
 use crate::note_bus::{NoteBus, NoteOut, NoteRoute, INTERNAL};
 use crate::util::AtomicF32;
-use embedded_graphics::pixelcolor::Rgb565;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 

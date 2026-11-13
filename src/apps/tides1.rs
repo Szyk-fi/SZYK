@@ -59,6 +59,7 @@ unsafe extern "C" {
     fn tides1s_run(h: *mut c_void, pitch: c_int, shape: c_int, slope: c_int, smoothness: c_int, freeze: c_int, gate: *const u8, clock: *const u8, uni: *mut u16, bi: *mut i16, flags: *mut u8, n: c_int);
     fn tides1p_create() -> *mut c_void;
     fn tides1p_destroy(h: *mut c_void);
+    #[cfg(test)]
     fn tides1p_seed(seed: u32);
     fn tides1p_configure(h: *mut c_void, mode: c_int, range: c_int, sync: c_int, feature: c_int);
     fn tides1p_quantize(pitch: c_int, scale: c_int) -> c_int;
@@ -150,6 +151,7 @@ struct GateIn {
 }
 
 impl GateIn {
+    #[cfg(test)]
     fn new(modbus: &ModBus, name: &str) -> GateIn {
         GateIn { value: modbus.register(name), high: false }
     }

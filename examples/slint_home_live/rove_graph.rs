@@ -236,7 +236,7 @@ pub(crate) fn rove_graph(r: &app::RoveExtra) -> (String, String, String, String)
                 }
                 let _ = write!(dim, "M 0 {mid:.1} L {w:.1} {mid:.1} ");
             };
-            let keys = |fill: &mut String, accent: &mut String, dim: &mut String, lo: i32, hi: i32, y0: f32, kh: f32| {
+            let keys = |_fill: &mut String, accent: &mut String, dim: &mut String, lo: i32, hi: i32, y0: f32, kh: f32| {
                 let is_white = |k: i32| matches!(k.rem_euclid(12), 0 | 2 | 4 | 5 | 7 | 9 | 11);
                 let whites = (lo..=hi).filter(|&k| is_white(k)).count().max(1) as f32;
                 let kw = w / whites;

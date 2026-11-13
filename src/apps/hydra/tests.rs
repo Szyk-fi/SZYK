@@ -315,7 +315,7 @@ fn overlapping_chords_share_a_note_until_both_keys_are_up() {
 
 #[test]
 fn a_scale_chord_builds_triads_from_the_pad_scale() {
-    let mut a = app();
+    let a = app();
     a.sh.params.set(P::Scale, 1.0); // major
     a.sh.params.set(P::Root, 0.0);
     a.sh.params.set(P::Chord, CHORD_SCALE_FIRST as f32);
@@ -370,7 +370,7 @@ fn turning_hold_off_releases_what_it_was_keeping() {
 
 #[test]
 fn pad_layouts_play_the_scale_every_semitone_or_fourths() {
-    let mut a = app();
+    let a = app();
     a.sh.params.set(P::Scale, 1.0);
     a.sh.params.set(P::Root, 0.0);
     let bottom_left = 12; // physical pad 12 is rank 0
@@ -496,7 +496,7 @@ fn the_module_jacks_move_pitch_gate_the_voice_and_shape_its_level() {
     use crate::modbus::jack_test_util::{fundamental, render, rms};
     let mk = || {
         let modbus = Arc::new(ModBus::new());
-        let mut a = HydraApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+        let a = HydraApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
         // A plain voice: one saw, no effects, so the pitch is easy to measure.
         a.sh.params.set(P::Unison, 1.0);
         a.sh.params.set(P::Rev_Mix, 0.0);
