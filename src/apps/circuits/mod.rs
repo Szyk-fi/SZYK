@@ -16,6 +16,8 @@ pub mod blocks5;
 pub mod blocks6;
 pub mod blocks7;
 pub mod blocks8;
+pub mod blocks13;
+pub mod blocks12;
 pub mod blocks11;
 pub mod blocks10;
 pub mod blocks9;
@@ -45,6 +47,10 @@ mod blocks6_tests;
 mod blocks7_tests;
 #[cfg(test)]
 mod blocks8_tests;
+#[cfg(test)]
+mod blocks13_tests;
+#[cfg(test)]
+mod blocks12_tests;
 #[cfg(test)]
 mod blocks11_tests;
 #[cfg(test)]

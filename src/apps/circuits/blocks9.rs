@@ -366,7 +366,7 @@ pub static KICK_VCO: Spec = Spec {
     outs: &[jk("OUT", Class::Audio, 0.0, Normal::None)],
     knobs: &[("Tune", 0.5), ("Sweep", 0.5), ("Attack", 0.3), ("Decay", 0.5)],
     parts: &["SWEEP C", "SHAPER D1", "SHAPER D2", "DECAY C"],
-    cost: 0.7,
+    cost: 1.2,
     global: true,
     err_unit: "SHAPER MV",
 };

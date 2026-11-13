@@ -263,6 +263,12 @@ pub fn glyph_of(k: Kind) -> Glyph {
         Kind::SineShape => Glyph::Sine,
         Kind::Triode | Kind::SwingVca | Kind::FetLimit => Glyph::Amp,
         Kind::MixDiscrete => Glyph::Mix,
+        Kind::Vibe4 | Kind::Rotary | Kind::Spread => Glyph::Filter,
+        Kind::Trapezoid | Kind::Ribbon | Kind::Pressure => Glyph::Lfo,
+        Kind::Quadrature => Glyph::Sine,
+        Kind::GateDelay | Kind::SeqSwitch | Kind::TouchPlate => Glyph::Steps,
+        Kind::ClockDiv => Glyph::Pulse,
+        Kind::MinMax => Glyph::Fold,
         Kind::Board => Glyph::Chip,
     }
 }

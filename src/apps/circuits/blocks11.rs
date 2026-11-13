@@ -159,7 +159,7 @@ pub static SINE_SHAPE: Spec = Spec {
     outs: &[jk("OUT", Class::Audio, 0.0, Normal::None)],
     knobs: &[("Drive", 0.5), ("Symmetry", 0.5)],
     parts: &["Q1", "Q2", "R TAIL"],
-    cost: 0.4,
+    cost: 4.0,
     global: false,
     err_unit: "OFFSET MV",
 };
