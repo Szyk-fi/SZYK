@@ -83,8 +83,13 @@ oscillators, every layer and effect) about 16 % of real time, a typical patch (4
 4.5 %, idle about 1.5 %. An 800 MHz-class core is slower than the host; a rough scale-up is in `AGENTS.md`.
 
 ## Presets
-185 original presets in ten categories: Drone, Bass, Pad, Lead, Impact, Texture, Choir, Arp and, new, Pulse (relentless sequenced basses and
-arps in ARP mode) and Noir (80s dark-synth and film-score pads, leads, a distant horn, risers and falls). Settings only; none was heard by ear.
+285 original presets in ten categories: Drone 33, Bass 32, Pad 32, Lead 30, Impact 29, Texture 30, Choir 27, Arp 28, Pulse 22 (relentless
+sequenced basses and arps in ARP mode) and Noir 22 (80s dark-synth and film-score pads, leads, a distant horn, risers and falls).
+The last hundred use the parts of the engine the first bank left alone (the band-pass, high-pass and notch filter modes, the comb and
+formant second filter, the B bank in other octaves and intervals, latched DRONE mode, key-synced LFOs, RANDOM, KEY, velocity and
+aftertouch in the matrix, the hands in the expression slots) and each is set up so the five macros have something to act on: a
+B bank chosen for MASS to bring in, an LFO or Evolve routed for MOTION, a delay time and an Abyss pitch chosen for DEPTH.
+Settings only; none was heard by ear.
 
 ## Files
 `src/apps/dread/`: `dsp.rs` (tables, filters, envelopes, LFOs), `fx.rs` (effects), `params.rs` (every control), `voice.rs`,
