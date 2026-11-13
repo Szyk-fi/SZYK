@@ -15,6 +15,7 @@ pub mod blocks4;
 pub mod blocks5;
 pub mod blocks6;
 pub mod blocks7;
+pub mod blocks8;
 pub mod collections;
 pub mod discrete;
 pub mod engine;
@@ -39,6 +40,8 @@ mod blocks5_tests;
 mod blocks6_tests;
 #[cfg(test)]
 mod blocks7_tests;
+#[cfg(test)]
+mod blocks8_tests;
 #[cfg(test)]
 mod blocks_tests;
 #[cfg(test)]
