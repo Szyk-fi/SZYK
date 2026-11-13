@@ -219,9 +219,10 @@ full run).
 2. **Add a real library target (high value, 2 to 4 days).** `examples/slint_home_live.rs` compiles 45 `src/`
    modules by `#[path]`, and 12 `slint_*_live.rs` files do it again (13 to 26 modules each). Every example is a
    full rebuild of the app code (the shell alone took 4 min 35 s of rustc on 2026-11-13 and the `--no-run` test
-   build 5 to 6 min). A `src/lib.rs` with `main.rs` as a thin binary lets examples link once. The `#[path]`
-   trick also hides dead code from warnings (it is the main reason `app.rs` has 53 `SlintExtra` variants, 27 of
-   which no `src/` file constructs, all for shelved or shell-only apps).
+   build 5 to 6 min). A `src/lib.rs` with `main.rs` as a thin binary lets examples link once. A
+   crude check (`grep SlintExtra::<Name>` in `src/`, outside `app.rs`) finds no constructor for 27 of the 53
+   `SlintExtra` variants. Some are live apps (Plaits, Clouds, Beads, Atlas) that must build theirs another way, so
+   this is a list to look at, not a list of dead code.
 3. **Split the shell (high value, 3 to 5 days).** `slint_home_live.rs` is 10,404 lines: a 4,285 line `slint!`
    block, `main` (1,260 lines), `map_frame` (1,096), `apply_instrument_visual` (845), `rove_graph` (812). Move the
    inline Slint into `examples/slint_common/*.slint` (about 110 files are already there) and the Rust into
