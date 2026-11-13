@@ -6,8 +6,8 @@ use super::graph::Patch;
 
 /// The role controls, in the order of their parameters.
 pub const ROLES: [&str; 8] = ["Cutoff", "Resonance", "Attack", "Release", "Shape", "Detune", "Rate", "Depth"];
-pub const NAMES: [&str; 17] = ["REFERENCE", "MONO LEAD", "DUO PAD", "PLUCK", "BASS", "BRASS", "NOISE PERC", "STRINGS", "ECHO LEAD", "CHORUS PAD", "FOLD BELL", "BENCH DRIVE", "DRUM KIT", "ENSEMBLE", "WEST COAST", "SEQUENCE", "HAND WAVE"];
-pub const LESSONS: [&str; 17] = [
+pub const NAMES: [&str; 27] = ["REFERENCE", "MONO LEAD", "DUO PAD", "PLUCK", "BASS", "BRASS", "NOISE PERC", "STRINGS", "ECHO LEAD", "CHORUS PAD", "FOLD BELL", "BENCH DRIVE", "DRUM KIT", "ENSEMBLE", "WEST COAST", "SEQUENCE", "HAND WAVE", "RHYTHM BOX", "CHAOS RACK", "THRU ZERO", "ROTARY ORGAN", "TRAP SOLO", "TUBE AMP", "RIBBON LEAD", "VOICE BOX", "TOUCH PAD", "FILTER PAIR"];
+pub const LESSONS: [&str; 27] = [
     "One sine core: AGE and TEMP move its pitch, see BLOCK",
     "Saw, ladder, two envelopes: warm-up drift in the first minute",
     "Two cores into a state variable filter: detune comes from the parts",
@@ -25,6 +25,16 @@ pub const LESSONS: [&str; 17] = [
     "A folded triangle through a lamp-and-cell gate into two springs",
     "Hold a key: eight steps strike a lamp-and-cell gate, accents stack",
     "Two hands set pitch and loudness: ASSIGN them to Detune and Depth",
+    "A clock, dividers and logic play a kick, a tom and a cowbell",
+    "Random voltages, a shift register and a comparator drive a filter",
+    "Thru-zero FM into a subharmonic mixer and a pole-mix filter",
+    "Divider organ, photocell vibrato, a cabinet whose speed ramps",
+    "A looping trapezoid sweeps a frequency shift under the key",
+    "A saw with sliding copies through a tube stage and a swing amp",
+    "Ribbon: pitch; pressure: vibrato depth; a swing amp voices it",
+    "Noise talks through a vocoder, a resonant EQ and a fixed bank",
+    "A touch plate dials a grit filter's cutoff under the key's note",
+    "Two filters in a row: the multi-input, then the pole mix",
 ];
 
 struct B {
@@ -343,6 +353,212 @@ pub fn build(i: usize) -> Patch {
             b.w(v, 0, t, 0);
             b.w(t, 0, out, 0);
             b.p.pins = [None, Some((t, 1)), None, None, Some((px, 3)), Some((px, 0)), Some((t, 0)), Some((px, 1))];
+            b.p
+        }
+        17 => {
+            // the clock runs while a key is held. The dividers' first two outputs meet in the logic block: its XOR
+            // is the tom's pattern, the third divider is the cowbell. The three voices go straight to OUT
+            let mut b = B::new(false);
+            let c = b.add(Kind::Clock, &[0.6131, 0.0, 0.5]);
+            let d = b.add(Kind::ClockDiv, &[0.0, 0.0, 0.0]);
+            let lg = b.add(Kind::Logic, &[0.5, 0.0]);
+            let k = b.add(Kind::KickVco, &[0.4, 0.5, 0.3, 0.5]);
+            let t = b.add(Kind::TomT, &[0.45, 0.5, 0.2]);
+            let cb = b.add(Kind::Cowbell2, &[0.5, 0.5, 0.5]);
+            let out = b.add(Kind::Out, &[0.5]);
+            b.w(c, 0, d, 0);
+            b.w(c, 0, k, 0);
+            b.w(d, 0, lg, 0);
+            b.w(d, 1, lg, 1);
+            b.w(lg, 2, t, 0);
+            b.w(d, 2, cb, 0);
+            b.w(k, 0, out, 0);
+            b.w(t, 0, out, 0);
+            b.w(cb, 0, out, 0);
+            b.p.pins = [None, None, Some((k, 2)), Some((k, 3)), Some((k, 1)), Some((k, 0)), Some((c, 0)), Some((cb, 2))];
+            b.p
+        }
+        18 => {
+            // random voltages step down a shift register; the three taps meet in the min-max block, which sets the
+            // cutoff the sine is filtered at. A comparator of the random voltage against the chaos register adds a gate
+            let mut b = B::new(true);
+            let rv = b.add(Kind::RandVolt, &[0.5, 1.0, 0.0]);
+            let cr = b.add(Kind::ChaosReg, &[0.62, 0.37, 0.3]);
+            let o = b.add(Kind::TriCore, &[0.5, 0.0, 0.5]);
+            let ea = b.add(Kind::Adsr, &[0.05, 0.5, 0.9, 0.4]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let cp = b.add(Kind::Comparator, &[0.5, 0.05, 0.2]);
+            let sr = b.add(Kind::ShiftReg, &[0.0, 0.0]);
+            let mm = b.add(Kind::MinMax, &[0.5]);
+            let f = b.add(Kind::CmosSvf, &[0.5, 0.3, 0.5]);
+            let out = b.add(Kind::Out, &[0.6]);
+            b.w(rv, 0, cp, 0);
+            b.w(cr, 0, cp, 1);
+            b.w(rv, 1, sr, 0);
+            b.w(rv, 2, sr, 1);
+            b.w(sr, 0, mm, 0);
+            b.w(sr, 1, mm, 1);
+            b.w(cp, 0, mm, 2);
+            b.w(o, 1, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, f, 0);
+            b.w(mm, 0, f, 1);
+            b.w(f, 0, out, 0);
+            b.p.pins = [Some((f, 0)), Some((f, 1)), Some((ea, 0)), Some((ea, 3)), Some((f, 2)), Some((o, 0)), Some((rv, 0)), Some((cr, 2))];
+            b.p
+        }
+        19 => {
+            // a saw pushes a thru-zero oscillator through zero; its square is divided by the subharmonic block
+            let mut b = B::new(true);
+            let m = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.0]);
+            let tz = b.add(Kind::ThruZero, &[0.5, 0.45, 0.5]);
+            let sh = b.add(Kind::Subharm, &[0.6]);
+            let ea = b.add(Kind::Adsr, &[0.05, 0.5, 0.8, 0.45]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let out = b.add(Kind::Out, &[0.6]);
+            b.w(m, 0, tz, 1);
+            b.w(tz, 2, sh, 0);
+            b.w(sh, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, out, 0);
+            b.p.pins = [Some((sh, 0)), None, Some((ea, 0)), Some((ea, 3)), Some((tz, 2)), Some((m, 1)), None, Some((tz, 1))];
+            b.p
+        }
+        20 => {
+            // the divider organ goes through a photocell vibrato and a rotary cabinet. The cabinet's SPEED follows
+            // how loud the vibrato's output is: play harder and the horn ramps up in about a second, the drum in four
+            let mut b = B::new(false);
+            let d = b.add(Kind::DivideDown, &[0.5, 0.0, 0.0]);
+            let vb = b.add(Kind::Vibe4, &[0.4, 0.5, 0.0]);
+            let ef = b.add(Kind::EnvFollow, &[0.5, 0.3, 0.4, 0.1]);
+            let ea = b.add(Kind::Adsr, &[0.02, 0.5, 0.9, 0.3]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let r = b.add(Kind::Rotary, &[0.0, 0.5, 0.4, 0.3]);
+            let out = b.add(Kind::Out, &[0.6]);
+            b.w(d, 1, vb, 0);
+            b.w(vb, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(vb, 0, ef, 0);
+            b.w(ef, 0, r, 1);
+            b.w(v, 0, r, 0);
+            b.w(r, 0, out, 0);
+            b.w(r, 1, out, 1);
+            b.p.pins = [None, None, Some((ea, 0)), Some((ea, 3)), Some((r, 2)), Some((vb, 1)), Some((vb, 0)), Some((r, 3))];
+            b.p
+        }
+        21 => {
+            // the trapezoid loops by itself and sweeps the frequency shift, over and over; the key's envelope is the voice
+            let mut b = B::new(true);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.003]);
+            let tp = b.add(Kind::Trapezoid, &[0.25, 0.2, 0.4, 0.35]);
+            let ea = b.add(Kind::Adsr, &[0.05, 0.5, 0.9, 0.45]);
+            let fs = b.add(Kind::FreqShift, &[0.55, 0.0, 0.6]);
+            let v = b.add(Kind::VcaLin, &[]);
+            let oc = b.add(Kind::OptoComp, &[0.5, 0.5, 0.0]);
+            let out = b.add(Kind::Out, &[0.6]);
+            b.w(o, 0, fs, 0);
+            b.w(tp, 0, fs, 1);
+            b.w(fs, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, oc, 0);
+            b.w(oc, 0, out, 0);
+            b.p.pins = [None, None, Some((ea, 0)), Some((ea, 3)), Some((fs, 0)), Some((o, 1)), Some((tp, 3)), Some((tp, 2))];
+            b.p
+        }
+        22 => {
+            // a saw with copies that slide, a tube stage, then the lamp-free swing amplifier under the key's envelope
+            let mut b = B::new(true);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.003]);
+            let an = b.add(Kind::Animator, &[1.0, 0.4, 0.5]);
+            let tr = b.add(Kind::Triode, &[0.6, 0.5, 0.5]);
+            let ea = b.add(Kind::Adsr, &[0.05, 0.5, 0.8, 0.45]);
+            let sv = b.add(Kind::SwingVca, &[0.7, 0.3]);
+            let out = b.add(Kind::Out, &[0.5]);
+            b.w(o, 0, an, 0);
+            b.w(an, 0, tr, 0);
+            b.w(tr, 0, sv, 0);
+            b.w(ea, 0, sv, 1);
+            b.w(sv, 0, out, 0);
+            b.p.pins = [None, None, Some((ea, 0)), Some((ea, 3)), Some((tr, 0)), Some((o, 1)), Some((an, 1)), Some((an, 2))];
+            b.p
+        }
+        23 => {
+            // the ribbon is the pitch, the pad's pressure the depth of a quadrature vibrato whose rate follows the
+            // key; the key's gate opens the swing amplifier
+            let mut b = B::new(false);
+            let rb = b.add(Kind::Ribbon, &[0.5, 1.0, 0.25, 0.0, 0.3]);
+            let pr = b.add(Kind::Pressure, &[0.4, 0.5, 0.5, 0.3]);
+            let q = b.add(Kind::Quadrature, &[0.72, 0.0, 0.03]);
+            let vl = b.add(Kind::VcaLin, &[]);
+            let o = b.add(Kind::TriCore, &[0.5, 0.2, 0.5]);
+            let ea = b.add(Kind::Adsr, &[0.05, 0.5, 0.8, 0.4]);
+            let sv = b.add(Kind::SwingVca, &[0.7, 0.3]);
+            let out = b.add(Kind::Out, &[0.5]);
+            b.w(rb, 0, o, 0);
+            b.w(0, 0, q, 0);
+            b.w(q, 0, vl, 0);
+            b.w(pr, 0, vl, 1);
+            b.w(vl, 0, o, 1);
+            b.w(o, 1, sv, 0);
+            b.w(ea, 0, sv, 1);
+            b.w(sv, 0, out, 0);
+            b.p.pins = [None, None, Some((ea, 0)), Some((ea, 3)), Some((sv, 1)), Some((rb, 0)), Some((q, 0)), Some((pr, 0))];
+            b.p
+        }
+        24 => {
+            // noise through an envelope speaks; the vocoder's carrier is the saw, the key's note, under the same envelope
+            let mut b = B::new(true);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.003]);
+            let n = b.add(Kind::NoiseLfsr, &[0.7516, 1.0]);
+            let ea = b.add(Kind::Adsr, &[0.05, 0.5, 0.8, 0.4]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let vc = b.add(Kind::VcaOta, &[]);
+            let voc = b.add(Kind::Vocoder10, &[0.4, 0.5, 0.3, 1.0]);
+            let re = b.add(Kind::ResEq, &[0.5, 0.6, 0.5, 0.4, 0.5, 0.0]);
+            let out = b.add(Kind::Out, &[0.5]);
+            b.w(n, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(o, 0, vc, 0);
+            b.w(ea, 0, vc, 1);
+            b.w(v, 0, voc, 0);
+            b.w(vc, 0, voc, 1);
+            b.w(voc, 0, re, 0);
+            b.w(re, 0, out, 0);
+            b.p.pins = [Some((re, 1)), Some((re, 3)), Some((ea, 0)), Some((ea, 3)), Some((voc, 1)), Some((o, 1)), Some((voc, 0)), Some((voc, 2))];
+            b.p
+        }
+        25 => {
+            // a touch plate dials the grit filter's cutoff under the key's note; the key's envelope is the voice
+            let mut b = B::new(false);
+            let tp = b.add(Kind::TouchPlate, &[0.8, 0.0, 0.3, 0.6, 0.5]);
+            let o = b.add(Kind::TriCore, &[0.5, 0.0, 0.5]);
+            let gr = b.add(Kind::Grit12, &[0.6, 0.3, 0.5]);
+            let ea = b.add(Kind::Adsr, &[0.05, 0.5, 0.8, 0.4]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let out = b.add(Kind::Out, &[0.5]);
+            b.w(o, 0, gr, 0);
+            b.w(tp, 0, gr, 1);
+            b.w(gr, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, out, 0);
+            b.p.pins = [Some((gr, 0)), Some((gr, 1)), Some((ea, 0)), Some((ea, 3)), Some((gr, 2)), Some((o, 0)), Some((tp, 2)), Some((tp, 3))];
+            b.p
+        }
+        26 => {
+            // the multi-input filter, then the pole-mix filter: two ways to shape one saw
+            let mut b = B::new(true);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.003]);
+            let mi = b.add(Kind::MultiIn, &[0.7, 0.2, 0.0]);
+            let pm = b.add(Kind::PoleMix, &[0.6, 0.2, 0.0, 0.5]);
+            let ea = b.add(Kind::Adsr, &[0.05, 0.5, 0.8, 0.45]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let out = b.add(Kind::Out, &[0.6]);
+            b.w(o, 0, mi, 0);
+            b.w(mi, 0, pm, 0);
+            b.w(pm, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, out, 0);
+            b.p.pins = [Some((mi, 0)), Some((mi, 1)), Some((ea, 0)), Some((ea, 3)), Some((pm, 2)), Some((o, 1)), None, Some((pm, 1))];
             b.p
         }
         _ => {
