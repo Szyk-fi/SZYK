@@ -2088,6 +2088,9 @@ pub struct TesseraDial {
 #[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
 pub struct SzykDial {
     pub label: String,
+    /// The `instrument_settings` label this dial turns (a drag on it steps that setting, a double tap resets
+    /// it); empty for a card that only shows a reading.
+    pub setting: String,
     pub value: String,
     pub unit: String,
     pub norm: f32,

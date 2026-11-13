@@ -4263,6 +4263,7 @@ slint::slint! {
                 f: root.flavour;
                 s: root.szp;
                 horizontal-stretch: 1;
+                dial-edited(i, d) => { root.play-dial-edited(i, d); }
                 menu-pressed => { root.r1-presses += 1; }
             }
 
@@ -4270,6 +4271,7 @@ slint::slint! {
                 f: root.flavour;
                 s: root.szp;
                 horizontal-stretch: 1;
+                dial-edited(i, d) => { root.play-dial-edited(i, d); }
                 menu-pressed => { root.r1-presses += 1; }
             }
 
@@ -4277,6 +4279,7 @@ slint::slint! {
                 f: root.flavour;
                 s: root.szp;
                 horizontal-stretch: 1;
+                dial-edited(i, d) => { root.play-dial-edited(i, d); }
                 menu-pressed => { root.r1-presses += 1; }
             }
 
@@ -4284,6 +4287,7 @@ slint::slint! {
                 f: root.flavour;
                 s: root.szp;
                 horizontal-stretch: 1;
+                dial-edited(i, d) => { root.play-dial-edited(i, d); }
                 menu-pressed => { root.r1-presses += 1; }
             }
 
@@ -6929,6 +6933,7 @@ fn play_dial_label(app: &mut dyn app::App, dial: i32) -> Option<String> {
         Some(column) => column.dials.get(dial as usize).map(|d| d.label.clone()),
         None => match app.slint_extra() {
             app::SlintExtra::Rove(r) => r.dials.get(dial as usize).map(|d| d.label.clone()),
+            app::SlintExtra::Szyk(x) => x.dials.get(dial as usize).filter(|d| !d.setting.is_empty()).map(|d| d.setting.clone()),
             _ => None,
         },
     }
@@ -6947,6 +6952,7 @@ fn dial_norm(app: &mut dyn app::App, dial: i32) -> Option<f32> {
         Some(column) => column.dials.get(dial as usize).map(|d| d.norm),
         None => match app.slint_extra() {
             app::SlintExtra::Rove(r) => r.dials.get(dial as usize).map(|d| d.norm),
+            app::SlintExtra::Szyk(x) => x.dials.get(dial as usize).map(|d| d.norm),
             _ => None,
         },
     }

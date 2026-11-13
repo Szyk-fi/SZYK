@@ -779,6 +779,18 @@ Tessera is an original 16-voice, two-layer polysynth with three oscillators per 
 * **Saves**: each copy of the app keeps its own user slots and favourites.
 * Details, CPU figures and gaps: `docs/TESSERA.md`; feature checklist with sources: `docs/IRIDIUM_CLASS_SPEC.md`.
 
+### 3.16 Membrane, Murmur, Bent and Graft (2026-11-13)
+
+Four instruments that are not ports of anything. They share a few habits: **R1** (or MENU on the screen) opens the menu, where every setting is a row; the four dials on the play screen are the same settings (drag one, double tap for its default); **knob 1** is Root and **knob 2** the app's main setting; the **stick** pushes two settings away from where they are set and lets them return when you let go; **L1** and a **stick click** are each app's two extra actions. All four take notes from a keyboard or a sequencer (pick them in any "Plays" row), have a Mixer channel and can be the Source of an effect, and two settings of each can be patched (2.1).
+
+**Membrane** is scanned synthesis. An 8x8 surface of masses on springs moves slowly, and the sound is that surface read as a waveform, so the tone is whatever shape the surface has. A pad plays a note (minor pentatonic up from Root) and holds the surface up under your finger: playing is what changes the tone. Stick X is Stiffness (how fast the tone moves), stick Y Damping (how long a strike rings in it). L1 freezes the surface; a stick click flattens it. The screen shows the surface, a pin for each held pad, and the wave being read off it.
+
+**Murmur** is a drone of up to 320 sine partials that drift like a flock. Hold pads to sound it: the 16 pads are 16 bands of the spectrum, low on pad 1, so a shape of pads is a chord of the spectrum. A note from a keyboard or sequencer holds the whole cloud on that note. Stick X is Stretch (1.00 is the harmonic series; below it the partials crowd together, above it they spread into bell-like tones), stick Y where the Cloud sits. L1 narrows the cloud; a stick click freezes or releases the drift. Partials sets how many there are, 16 at a time. With more than two outputs each partial goes to its own output; on two it is spread across the stereo field.
+
+**Bent** is an acid bass line you circuit-bend. START plays a built-in 16-step line. The 16 pads are points in the voice (SAW, SQR, SUB, NOISE / F.IN, POLE1 to POLE3 / POLE4, RESO, OUT, ENV / LFO, PITCH, CUTOFF, GND): hold two and those two points are shorted together, harder for more. OUT to GND turns it down; OUT to PITCH is where it stops being polite. L1 keeps the bends you are holding (up to eight); a stick click clears them. Stick X is Cutoff, stick Y Resonance; Env mod and Decay are in the menu. A held note transposes the running line; with the line stopped, notes play the voice. The filter is a four-pole ladder of the classic kind, not a model of one particular machine.
+
+**Graft** blends two instrument spectra. Pads are the keys (minor pentatonic up from Root), one note at a time, and routed notes play it too. Stick X is Morph, from profile A (a bowed string: every harmonic, two body resonances) to profile B (a hollow reed: mostly odd harmonics); stick up adds Vibrato; L1 holds the loudest level reached. The screen shows the 32 harmonics being played, each profile's own outline behind them, and the morph on a rail. The two profiles are written by hand; nothing here is a trained model.
+
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**

@@ -2,3 +2,18 @@ id = "bent"
 name = "Bent"
 category = "instrument"
 description = "An acid bass line you circuit-bend: hold two pads to short two points of the voice together."
+audio_outputs = ["Bent"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Bent Level",
+    "Bent: V/Oct",
+    "Bent: Trig",
+    "Bent: Level",
+    "Bent: Cutoff",
+    "Bent: Resonance",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Bent: Trig" = "gate"

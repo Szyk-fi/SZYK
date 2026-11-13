@@ -12,12 +12,19 @@
 //!   so an app wrapper is "read the surface, hand it to the engine".
 //! - `Surface`: the lock-free bridge for pads, stick and shoulders from
 //!   `tick` (UI thread) to `process` (audio thread). Atomics only.
+//! - `Params`, `Host` and `Audio`: what makes each of the four a full ROVE instrument without four copies of
+//!   the plumbing. `Host` is the UI-thread half (the settings as menu rows and dials, R1 = menu, the knobs,
+//!   saved parameters); `Audio` is its audio-thread half (routed notes, the V/Oct, Trig and Level jacks every
+//!   voice has, modulation inputs, the app's audio-bus output and its mixer fader). Both hold the same atomics and nothing else is shared.
 //! - A few drawing helpers so the four pixel screens don't each repeat them.
 //! - The `*_extra` builders: each app's real state turned into the plain data its Slint panel draws
 //!   (`SzykExtra`, shown by examples/slint_common/flavour_glass_<app>.slint). Pictures with many points are
 //!   handed over as path strings in the panel's own 520 x 352 units, the way a Rove screen's trace is.
 
-use crate::app::{Input, SzykDial, SzykExtra};
+use crate::app::{Input, Param, RowShape, SzykDial, SzykExtra};
+use crate::audio_bus::{AudioBus, BUS_FRAMES};
+use crate::mixer_bus::MixerBus;
+use crate::modbus::{jack, ModBus, ModuleJacks};
 use crate::display::FrameBuffer;
 use crate::spleen_fonts::{SPLEEN_16X32, SPLEEN_6X12};
 use crate::util::AtomicF32;
@@ -26,8 +33,8 @@ use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{Line, PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// `std` stand-ins for the `libm` functions the engines call on hardware.
 pub mod libm {
@@ -107,6 +114,8 @@ pub struct Controls {
     pub joy_x: f32,
     pub joy_y: f32,
     pub l1: bool,
+    /// The engine's second action (flatten, freeze, clear). On the ROVE it is a click of the stick, because R1
+    /// opens the menu in every app; the engines keep the name they were written with.
     pub r1: bool,
 }
 
@@ -132,7 +141,9 @@ pub struct Surface {
     pads: [AtomicF32; 16],
     stick: [AtomicF32; 2],
     l1: AtomicBool,
-    r1: AtomicBool,
+    /// Stick clicks so far. A click lasts one UI frame, which an audio block can miss or see twice; a count
+    /// that the audio thread compares with the last one it saw can do neither.
+    clicks: AtomicU32,
 }
 
 impl Surface {
@@ -141,7 +152,7 @@ impl Surface {
             pads: std::array::from_fn(|_| AtomicF32::new(0.0)),
             stick: [AtomicF32::new(0.0), AtomicF32::new(0.0)],
             l1: AtomicBool::new(false),
-            r1: AtomicBool::new(false),
+            clicks: AtomicU32::new(0),
         })
     }
 
@@ -154,19 +165,316 @@ impl Surface {
         self.stick[0].set(input.stick[0].clamp(-1.0, 1.0));
         self.stick[1].set(input.stick[1].clamp(-1.0, 1.0));
         self.l1.store(input.shoulders[0], Ordering::Relaxed);
-        self.r1.store(input.shoulders[1], Ordering::Relaxed);
+        if input.stick_click {
+            self.clicks.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
-    /// Either thread: a consistent-enough snapshot (each value is one atomic).
+    /// Either thread: the pads, the raw stick and L1 (each value is one atomic). `r1` is left false: the audio
+    /// half fills it in from the click count (`Audio::controls`).
     pub fn controls(&self) -> Controls {
         Controls {
             pads: std::array::from_fn(|i| self.pads[i].get()),
             joy_x: self.stick[0].get(),
             joy_y: self.stick[1].get(),
             l1: self.l1.load(Ordering::Relaxed),
-            r1: self.r1.load(Ordering::Relaxed),
+            r1: false,
         }
     }
+}
+
+/// One setting of an app: a menu row, a dial on its panel, a saved parameter and (for some) a modulation input.
+pub struct ParamDef {
+    /// The row's label, and the name the shell finds the dial's setting by.
+    pub label: &'static str,
+    pub lo: f32,
+    pub hi: f32,
+    pub default: f32,
+    /// One knob click.
+    pub step: f32,
+    pub show: fn(f32) -> String,
+}
+
+pub fn show_percent(v: f32) -> String {
+    format!("{v:.0}%")
+}
+
+pub fn show_note(v: f32) -> String {
+    note_name(v as u8)
+}
+
+/// An app's settings, in the units they are shown in. One atomic each, shared by both threads.
+pub struct Params {
+    defs: &'static [ParamDef],
+    v: Vec<AtomicF32>,
+}
+
+impl Params {
+    pub fn new(defs: &'static [ParamDef]) -> Arc<Self> {
+        Arc::new(Self { defs, v: defs.iter().map(|d| AtomicF32::new(d.default)).collect() })
+    }
+    pub fn len(&self) -> usize {
+        self.defs.len()
+    }
+    pub fn get(&self, i: usize) -> f32 {
+        self.v[i].get()
+    }
+    pub fn set(&self, i: usize, value: f32) {
+        let d = &self.defs[i];
+        // Snapped to the step so a dragged dial lands on the same values the knob does.
+        let steps = ((value - d.lo) / d.step).round();
+        self.v[i].set((d.lo + steps * d.step).clamp(d.lo, d.hi));
+    }
+    pub fn nudge(&self, i: usize, clicks: i32) {
+        self.set(i, self.get(i) + clicks as f32 * self.defs[i].step);
+    }
+    pub fn reset(&self, i: usize) {
+        self.set(i, self.defs[i].default);
+    }
+    /// Where the setting sits on its own range, 0..1.
+    pub fn norm(&self, i: usize) -> f32 {
+        let d = &self.defs[i];
+        ((self.get(i) - d.lo) / (d.hi - d.lo)).clamp(0.0, 1.0)
+    }
+    pub fn text(&self, i: usize) -> String {
+        (self.defs[i].show)(self.get(i))
+    }
+    pub fn index(&self, label: &str) -> Option<usize> {
+        self.defs.iter().position(|d| d.label == label)
+    }
+    pub fn rows(&self) -> Vec<(String, String, bool)> {
+        (0..self.len()).map(|i| (self.defs[i].label.to_string(), self.text(i), false)).collect()
+    }
+    pub fn shapes(&self) -> Vec<RowShape> {
+        (0..self.len()).map(|i| RowShape::slider(self.get(i), self.defs[i].lo, self.defs[i].hi)).collect()
+    }
+    pub fn save(&self) -> Vec<Param> {
+        (0..self.len()).map(|i| Param { label: self.defs[i].label.to_string(), value: self.text(i), norm: Some(self.norm(i)) }).collect()
+    }
+    pub fn restore(&self, saved: &[Param]) {
+        for p in saved {
+            if let (Some(i), Some(n)) = (self.index(&p.label), p.norm) {
+                let d = &self.defs[i];
+                self.set(i, d.lo + n.clamp(0.0, 1.0) * (d.hi - d.lo));
+            }
+        }
+    }
+    /// The dial card for setting `i` on the app's panel; `lit` marks the one the stick is on.
+    pub fn dial(&self, i: usize, lit: bool) -> SzykDial {
+        SzykDial { label: self.defs[i].label.to_uppercase(), setting: self.defs[i].label.to_string(), value: self.text(i), unit: String::new(), norm: self.norm(i), lit }
+    }
+}
+
+/// A dial card that only shows a reading (it names no setting, so a drag does nothing).
+pub fn readout(label: &str, value: String, norm: f32) -> SzykDial {
+    SzykDial { label: label.into(), setting: String::new(), value, unit: String::new(), norm: norm.clamp(0.0, 1.0), lit: false }
+}
+
+/// The UI-thread half of an app (see the module notes).
+pub struct Host {
+    pub surface: Arc<Surface>,
+    pub params: Arc<Params>,
+    /// Published by the audio thread for the screens; each app says what its slots hold.
+    pub scope: Arc<Vec<AtomicF32>>,
+    /// The notes routed to the app (a MIDI keyboard, a sequencer, another app), as `Input::midi_keys` has them.
+    keys: Arc<Vec<AtomicU8>>,
+    /// The app's audio-bus output, its mixer channel (fader, fader modulation) and its modulation inputs.
+    pub bus_out: Arc<Mutex<Vec<f32>>>,
+    pub gain: (Arc<AtomicF32>, Arc<AtomicF32>),
+    pub cvs: Vec<Arc<AtomicF32>>,
+    /// The standard voice jacks (V/Oct, Trig, Level); the audio half works from a clone.
+    jacks: ModuleJacks,
+    /// The menu (the settings as rows) is showing in place of the play screen. R1 toggles it.
+    pub menu: bool,
+    pub row: usize,
+}
+
+impl Host {
+    /// `cv_params`: which settings also get a modulation input, named "<name>: <label>".
+    pub fn new(name: &str, defs: &'static [ParamDef], cv_params: &[usize], scope_len: usize, modbus: &ModBus, mixer: &MixerBus, bus: &AudioBus) -> Self {
+        let bus_out = bus.register(name);
+        let gain = mixer.register(name, modbus);
+        let jacks = ModuleJacks::register(modbus, name, jack::ALL);
+        let cvs = cv_params.iter().map(|i| modbus.register(format!("{name}: {}", defs[*i].label))).collect();
+        Self {
+            surface: Surface::new(),
+            params: Params::new(defs),
+            scope: scope(scope_len),
+            keys: Arc::new((0..128).map(|_| AtomicU8::new(0)).collect()),
+            bus_out,
+            gain,
+            cvs,
+            jacks,
+            menu: false,
+            row: 0,
+        }
+    }
+
+    /// Once per frame. On the play screen knob 1 and knob 2 turn the two settings in `play_knobs` (a press puts
+    /// that one back to its default); in the menu the D-pad picks a row and knob 2 turns it, as in every other app.
+    pub fn tick(&mut self, input: &Input, play_knobs: [usize; 2]) {
+        if input.shoulder_press[1] {
+            self.menu = !self.menu;
+        }
+        self.surface.read(input);
+        for (slot, v) in self.keys.iter().zip(input.midi_keys.0.iter()) {
+            slot.store(*v, Ordering::Relaxed);
+        }
+        if self.menu {
+            if input.navigation_steps != 0 {
+                self.row = (self.row as i32 + input.navigation_steps).clamp(0, self.params.len() as i32 - 1) as usize;
+            }
+            if input.knob2 != 0 {
+                self.params.nudge(self.row, input.knob2);
+            }
+            if input.knob2_press {
+                self.params.reset(self.row);
+            }
+        } else {
+            for (k, turn, press) in [(0, input.knob1, input.knob1_press), (1, input.knob2, input.knob2_press)] {
+                if turn != 0 {
+                    self.params.nudge(play_knobs[k], turn);
+                }
+                if press {
+                    self.params.reset(play_knobs[k]);
+                }
+            }
+        }
+    }
+
+    pub fn reset_label(&self, label: &str) -> bool {
+        self.params.index(label).map(|i| self.params.reset(i)).is_some()
+    }
+
+    pub fn reset_row(&self, row: usize) -> bool {
+        if row < self.params.len() {
+            self.params.reset(row);
+        }
+        row < self.params.len()
+    }
+
+    /// The audio-thread half. Its scratch is sized here so `process` never allocates.
+    pub fn audio(&self) -> Audio {
+        Audio {
+            surface: Arc::clone(&self.surface),
+            params: Arc::clone(&self.params),
+            scope: Arc::clone(&self.scope),
+            keys: Arc::clone(&self.keys),
+            bus_out: Arc::clone(&self.bus_out),
+            gain: (Arc::clone(&self.gain.0), Arc::clone(&self.gain.1)),
+            cvs: self.cvs.iter().map(Arc::clone).collect(),
+            jacks: self.jacks.clone(),
+            pre: Vec::with_capacity(BUS_FRAMES),
+            held: [0; 128],
+            clicks_seen: self.surface.clicks.load(Ordering::Relaxed),
+        }
+    }
+}
+
+/// The audio-thread half of an app (see the module notes). Atomics and its own scratch only: no locks beyond
+/// the bus output's `try_lock`, no allocation.
+pub struct Audio {
+    surface: Arc<Surface>,
+    pub params: Arc<Params>,
+    pub scope: Arc<Vec<AtomicF32>>,
+    keys: Arc<Vec<AtomicU8>>,
+    bus_out: Arc<Mutex<Vec<f32>>>,
+    gain: (Arc<AtomicF32>, Arc<AtomicF32>),
+    cvs: Vec<Arc<AtomicF32>>,
+    jacks: ModuleJacks,
+    pre: Vec<f32>,
+    held: [u8; 128],
+    clicks_seen: u32,
+}
+
+impl Audio {
+    /// Where a setting effectively is this block, 0..1: the setting itself, pushed up to half its range either
+    /// way by a stick axis (it returns exactly to the setting when the stick is let go), plus its modulation
+    /// input (additive, the convention everywhere on the ModBus).
+    pub fn effective(&self, param: usize, stick: f32, cv: Option<usize>) -> f32 {
+        let cv = cv.and_then(|i| self.cvs.get(i)).map_or(0.0, |c| c.get());
+        let cv = if cv.is_finite() { cv } else { 0.0 };
+        (self.params.norm(param) + 0.5 * stick + cv).clamp(0.0, 1.0)
+    }
+
+    /// This block's surface. `x` and `y` are (setting, its modulation input): the engine's stick axes are given
+    /// the effective position of those two settings, as -1..1. `r1` is true for the one block after a stick click.
+    pub fn controls(&mut self, x: (usize, Option<usize>), y: (usize, Option<usize>)) -> Controls {
+        let mut c = self.surface.controls();
+        c.joy_x = self.effective(x.0, c.joy_x, x.1) * 2.0 - 1.0;
+        c.joy_y = self.effective(y.0, c.joy_y, y.1) * 2.0 - 1.0;
+        let clicks = self.surface.clicks.load(Ordering::Relaxed);
+        c.r1 = clicks != self.clicks_seen;
+        self.clicks_seen = clicks;
+        c
+    }
+
+    /// Calls `f(note, velocity)` for every note that started (velocity 1..127) or ended (0) since the last
+    /// block: the routed notes, and the Trig jack, which holds one note while its gate is high, "like a note
+    /// held" (modbus.rs). That note is `trig_note`, or middle C when V/Oct is patched too (the CV is then the
+    /// whole pitch, as for every Trig-and-V/Oct voice here). Call once per block, before `held`.
+    pub fn key_edges(&mut self, trig_note: u8, mut f: impl FnMut(u8, u8)) {
+        self.jacks.poll_trig();
+        let trig = self.jacks.gate().then(|| if self.jacks.voct_patched() { 60 } else { trig_note.min(127) as usize });
+        for n in 0..128 {
+            let v = if trig == Some(n) { 127 } else { self.keys[n].load(Ordering::Relaxed) };
+            if (v != 0) != (self.held[n] != 0) {
+                f(n as u8, v);
+            }
+            self.held[n] = v;
+        }
+    }
+
+    /// Semitones the V/Oct jack adds to whatever is playing (0 unpatched).
+    pub fn transpose(&self) -> f32 {
+        self.jacks.semitones()
+    }
+
+    /// The notes held right now (after `key_edges`), by note number.
+    pub fn held(&self) -> &[u8; 128] {
+        &self.held
+    }
+
+    pub fn lowest_held(&self) -> Option<u8> {
+        self.held.iter().position(|v| *v != 0).map(|n| n as u8)
+    }
+
+    /// After the engine has rendered into `buffer`: apply the Level jack (the voice's own VCA), publish the
+    /// sound to the app's audio-bus output before the fader (so an effect reading it is not turned down with the
+    /// direct sound, like every other source), apply the mixer channel's fader and its modulation, and leave
+    /// the output peak in `scope[level_slot]`.
+    pub fn finish(&mut self, buffer: &mut [f32], channels: usize, level_slot: usize) {
+        self.jacks.apply_level(buffer, channels);
+        self.pre.clear();
+        for frame in buffer.chunks(channels.max(1)).take(BUS_FRAMES) {
+            self.pre.push(frame.iter().sum::<f32>() / frame.len() as f32);
+        }
+        super::voice_kit::publish(&self.bus_out, &self.pre);
+        let gain = (self.gain.0.get() + self.gain.1.get()).clamp(0.0, 1.0);
+        for s in buffer.iter_mut() {
+            *s *= gain;
+        }
+        publish_level(&self.scope[level_slot], buffer);
+    }
+}
+
+/// One step of a last-note-priority monophonic voice. `down` is every note held now (from any source), `prev`
+/// what was held last block, `cur` the note sounding. A note that started this block wins; when the sounding
+/// note is let go the highest note still held takes over. Returns (note to release, note to start).
+pub fn mono_step(cur: &mut Option<u8>, prev: &mut [bool; 128], down: &[bool; 128]) -> (Option<u8>, Option<u8>) {
+    let newest = (0..128).rev().find(|n| down[*n] && !prev[*n]).map(|n| n as u8);
+    *prev = *down;
+    let want = match (newest, *cur) {
+        (Some(n), _) => Some(n),
+        (None, Some(c)) if down[c as usize] => Some(c),
+        _ => (0..128).rev().find(|n| down[*n]).map(|n| n as u8),
+    };
+    if want == *cur {
+        return (None, None);
+    }
+    let off = cur.take();
+    *cur = want;
+    (if want.is_none() { off } else { None }, want)
 }
 
 /// A row of numbers the audio thread publishes for the screen to draw.
@@ -190,6 +498,21 @@ pub fn small(fb: &mut FrameBuffer, s: &str, x: i32, y: i32, c: Rgb565) {
     Text::new(s, Point::new(x, y), MonoTextStyle::new(&SPLEEN_6X12, c)).draw(fb).ok();
 }
 
+/// The settings as a plain list, for the pixel screen while the menu is open.
+pub fn draw_menu(fb: &mut FrameBuffer, name: &str, rows: &[(String, String, bool)], selected: usize, bg: Rgb565, ink: Rgb565, dim: Rgb565) {
+    fill(fb, 0, 0, crate::display::WIDTH as u32, crate::display::HEIGHT as u32, bg);
+    title(fb, name, ink);
+    for (i, (label, value, _)) in rows.iter().enumerate().take(9) {
+        let y = 74 + i as i32 * 28;
+        if i == selected {
+            fill(fb, 14, y - 16, 612, 24, shade(bg, ink, 0.18));
+        }
+        small(fb, label, 24, y, if i == selected { ink } else { dim });
+        small(fb, value, 330, y, ink);
+    }
+    small(fb, "Up / down: row   Knob 2: change (press: default)   R1: back to the play screen", 20, 344, dim);
+}
+
 /// Blend two colours, `t` 0..1.
 pub fn shade(lo: Rgb565, hi: Rgb565, t: f32) -> Rgb565 {
     let t = t.clamp(0.0, 1.0);
@@ -207,16 +530,12 @@ pub fn note_name(n: u8) -> String {
     format!("{}{}", ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][n as usize % 12], n as i32 / 12 - 1)
 }
 
-fn dial(label: &str, value: String, unit: &str, norm: f32, lit: bool) -> SzykDial {
-    SzykDial { label: label.into(), value, unit: unit.into(), norm: norm.clamp(0.0, 1.0), lit }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn frame(kind: u8, title: &str, kicker: &str, status: &str, on: bool, level: f32, dials: Vec<SzykDial>, paths: Vec<String>, pads: [f32; 16], values: Vec<f32>, labels: Vec<String>, hint: String) -> SzykExtra {
     let level_text = if level > 0.0001 { format!("{:.0} dB", 20.0 * level.log10()) } else { "-inf".into() };
     // An empty path string is not a valid path; "M 0 0" draws nothing.
     let paths = paths.into_iter().map(|p| if p.is_empty() { "M 0 0".to_string() } else { p }).collect();
-    SzykExtra { kind, title: title.into(), kicker: kicker.into(), status: status.into(), status_on: on, level: level.clamp(0.0, 1.0), level_text, dials, paths, pads: pads.to_vec(), values, labels, hint, menu: false }
+    SzykExtra { kind, title: title.into(), kicker: kicker.into(), status: status.into(), status_on: on, level: level.clamp(0.0, 1.0), level_text, dials, paths, pads: pads.to_vec(), values, labels, hint, menu: true }
 }
 
 fn polyline(points: impl Iterator<Item = (f32, f32)>) -> String {
@@ -230,7 +549,7 @@ fn iso(c: f32, r: f32, h: f32) -> (f32, f32) {
 
 /// Membrane. `surface` and `table` are the engine's 64 heights and its current 64-point wavetable.
 #[allow(clippy::too_many_arguments)]
-pub fn membrane_extra(surface: &[f32], table: &[f32], pads: [f32; 16], root: u8, stiff: f32, damp: f32, voices: usize, level: f32) -> SzykExtra {
+pub fn membrane_extra(surface: &[f32], table: &[f32], pads: [f32; 16], params: &Params, voices: usize, level: f32) -> SzykExtra {
     // The rim is fixed at height 0 one step outside the masses, so every line starts and ends on it.
     let h = |c: i32, r: i32| if (0..8).contains(&c) && (0..8).contains(&r) { surface.get((r * 8 + c) as usize).copied().unwrap_or(0.0) } else { 0.0 };
     let rows: String = (0..8).map(|r| polyline((-1..9).map(|c| iso(c as f32, r as f32, h(c, r))))).collect();
@@ -246,14 +565,14 @@ pub fn membrane_extra(surface: &[f32], table: &[f32], pads: [f32; 16], root: u8,
     }
     let energy = (surface.iter().map(|v| v * v).sum::<f32>() / surface.len().max(1) as f32).sqrt().min(1.0);
     frame(0, "MEMBRANE", "SCANNED SYNTHESIS \u{B7} 64 MASSES", if voices > 0 { "SOUNDING" } else { "AT REST" }, voices > 0, level,
-        vec![dial("ROOT", note_name(root), "", (root as f32 - 24.0) / 48.0, false), dial("STIFFNESS", format!("{:.0}", stiff * 100.0), "%", stiff, true),
-             dial("DAMPING", format!("{:.0}", damp * 100.0), "%", damp, false), dial("ENERGY", format!("{:.0}", energy * 100.0), "%", energy, false)],
+        vec![params.dial(0, false), params.dial(1, true), params.dial(2, false), readout("ENERGY", format!("{:.0}%", energy * 100.0), energy)],
         vec![rows, cols, wave], pads, pins, vec!["SCAN \u{B7} THE SURFACE AS A WAVE".into()],
-        "PADS play + pin   STICK stiffness / damping   L1 freeze   R1 flatten".into())
+        "PADS play + pin   STICK stiffness / damping   L1 freeze   STICK CLICK flatten   R1 menu".into())
 }
 
 /// Murmur. `levels` is one amplitude per partial, lowest first.
-pub fn murmur_extra(levels: &[f32], pads: [f32; 16], root: u8, stretch: f32, cloud: f32, sounding: bool, level: f32) -> SzykExtra {
+pub fn murmur_extra(levels: &[f32], pads: [f32; 16], params: &Params, root: u8, frozen: bool, sounding: bool, level: f32) -> SzykExtra {
+    let stretch = params.get(2);
     let n = levels.len().max(1);
     let (cx, cy, r0) = (260.0f32, 176.0f32, 84.0f32);
     // Partial 0 at twelve o'clock, running clockwise.
@@ -276,10 +595,9 @@ pub fn murmur_extra(levels: &[f32], pads: [f32; 16], root: u8, stretch: f32, clo
     let marker = if sounding { format!("M {:.1} {:.1} L {:.1} {:.1}", p.0, p.1, q.0, q.1) } else { String::new() };
     let kind = if (stretch - 1.0).abs() < 0.02 { "HARMONIC" } else if stretch > 1.0 { "STRETCHED" } else { "COMPRESSED" };
     frame(1, "MURMUR", "ADDITIVE \u{B7} ONE PARTIAL PER JACK", if sounding { "SOUNDING" } else { "SILENT" }, sounding, level,
-        vec![dial("ROOT", note_name(root), "", (root as f32 - 21.0) / 39.0, false), dial("PARTIALS", format!("{n}"), "", n as f32 / 320.0, false),
-             dial("STRETCH", format!("{stretch:.2}"), "\u{D7}", (stretch - 0.7) / 0.6, true), dial("CLOUD", format!("{:.0}", cloud * 100.0), "%", cloud, false)],
-        vec![guide, lit, arcs, marker], pads, Vec::new(), vec![note_name(root), format!("{n} PARTIALS"), format!("{kind} \u{B7} k^{stretch:.2}")],
-        "HOLD PADS sound those bands   STICK stretch / cloud   L1 narrow   R1 freeze".into())
+        vec![params.dial(0, false), params.dial(1, false), params.dial(2, true), params.dial(3, false)],
+        vec![guide, lit, arcs, marker], pads, Vec::new(), vec![note_name(root), format!("{n} PARTIALS"), format!("{kind} \u{B7} k^{stretch:.2}{}", if frozen { " \u{B7} DRIFT FROZEN" } else { "" })],
+        "HOLD PADS sound those bands   STICK stretch / cloud   L1 narrow   STICK CLICK freeze   R1 menu".into())
 }
 
 pub struct BentView<'a> {
@@ -290,10 +608,7 @@ pub struct BentView<'a> {
     /// The step sounding now, or -1 when stopped.
     pub step: i32,
     pub pattern: &'a [(u8, bool, bool); 16],
-    pub bpm: f32,
-    pub root: u8,
-    pub cutoff: f32,
-    pub reso: f32,
+    pub params: &'a Params,
     pub level: f32,
 }
 
@@ -324,22 +639,62 @@ pub fn bent_extra(v: BentView) -> SzykExtra {
     values.extend(v.pattern.iter().map(|s| (s.1 as u8 + 2 * s.2 as u8) as f32));
     let running = v.step >= 0;
     frame(2, "BENT", "ACID VOICE \u{B7} 16 SOLDER POINTS", if running { "RUNNING" } else { "STOPPED" }, running, v.level,
-        vec![dial("TEMPO", format!("{:.0}", v.bpm), "BPM", (v.bpm - 60.0) / 140.0, false), dial("ROOT", note_name(v.root), "", (v.root as f32 - 24.0) / 36.0, false),
-             dial("CUTOFF", format!("{:.0}", v.cutoff * 100.0), "%", v.cutoff, true), dial("RESONANCE", format!("{:.0}", v.reso * 100.0), "%", v.reso, false)],
+        vec![v.params.dial(0, false), v.params.dial(1, false), v.params.dial(2, true), v.params.dial(3, false)],
         vec![live, latched], v.pads, values, v.names.iter().map(|s| s.to_string()).collect(),
-        format!("HOLD TWO PADS short them   L1 latch ({}/8)   R1 clear   STICK cutoff / resonance", v.latched.len()))
+        format!("HOLD TWO PADS short them   L1 latch ({}/8)   STICK CLICK clear   STICK cutoff / resonance   R1 menu", v.latched.len()))
 }
 
 /// Graft. `spectrum` is what is being rendered; `a` and `b` are the two profiles' own spectra at the same pitch.
 #[allow(clippy::too_many_arguments)]
-pub fn graft_extra(spectrum: &[f32], a: &[f32], b: &[f32], morph: f32, note: Option<u8>, root: u8, vibrato: f32, level: f32) -> SzykExtra {
+pub fn graft_extra(spectrum: &[f32], a: &[f32], b: &[f32], params: &Params, morph: f32, note: Option<u8>, level: f32) -> SzykExtra {
     let h = |g: f32| g.clamp(0.0, 1.0).sqrt(); // sqrt: the weak upper harmonics carry the character
     let outline = |p: &[f32]| polyline(p.iter().enumerate().map(|(i, g)| (26.5 + i as f32 * 15.0, 270.0 - 230.0 * h(*g))));
     let mut values: Vec<f32> = (0..32).map(|i| h(spectrum.get(i).copied().unwrap_or(0.0))).collect();
     values.push(morph.clamp(0.0, 1.0));
     frame(3, "GRAFT", "SPECTRAL MORPH \u{B7} 32 HARMONICS + NOISE", if note.is_some() { "SOUNDING" } else { "SILENT" }, note.is_some(), level,
-        vec![dial("ROOT", note_name(root), "", (root as f32 - 24.0) / 48.0, false), dial("MORPH", format!("{:.0}", morph * 100.0), "% B", morph, true),
-             dial("VIBRATO", format!("{:.0}", vibrato * 100.0), "%", vibrato, false), dial("LEVEL", format!("{:.0}", level * 100.0), "%", level, false)],
+        vec![params.dial(0, false), params.dial(1, true), params.dial(2, false), readout("LEVEL", format!("{:.0}%", level * 100.0), level)],
         vec![outline(a), outline(b)], [0.0; 16], values, vec![note.map(note_name).unwrap_or_else(|| "\u{2014}".into()), "A \u{B7} BOWED".into(), "REED \u{B7} B".into()],
-        "PADS notes   STICK \u{2190}\u{2192} morph   STICK \u{2191} vibrato   L1 hold level".into())
+        "PADS notes   STICK \u{2190}\u{2192} morph   STICK \u{2191} vibrato   L1 hold level   R1 menu".into())
 }
+
+/// The `App` methods that are the same for all four apps: the settings as rows, dials and saved parameters come
+/// straight from the app's `Host` (a field named `host`). Used inside each `impl App for ...`.
+macro_rules! szyk_host_methods {
+    () => {
+        fn slint_rows(&self) -> Vec<(String, String, bool)> {
+            self.host.params.rows()
+        }
+        fn slint_selected(&self) -> usize {
+            self.host.row
+        }
+        // Every row is a number on its own range, so the bar's fill is its true place, not a guess from the text.
+        fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+            self.host.params.shapes()
+        }
+        fn adjust_setting(&mut self, index: usize, delta: i32) {
+            if index < self.host.params.len() {
+                self.host.params.nudge(index, delta);
+            }
+        }
+        fn reset_setting(&mut self, label: &str) -> bool {
+            self.host.reset_label(label)
+        }
+        fn reset_row(&mut self, row: usize) -> bool {
+            self.host.reset_row(row)
+        }
+        fn instance_params(&self) -> Vec<crate::app::Param> {
+            self.host.params.save()
+        }
+        fn restore_params(&mut self, saved: &[crate::app::Param]) {
+            self.host.params.restore(saved);
+        }
+        fn play_surface(&self) -> bool {
+            true
+        }
+        // L1 is the app's own (freeze, narrow, latch, hold); without this the shell blanks it.
+        fn owns_shoulders(&self) -> bool {
+            true
+        }
+    };
+}
+pub(crate) use szyk_host_methods;

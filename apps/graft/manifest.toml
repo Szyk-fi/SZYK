@@ -2,3 +2,18 @@ id = "graft"
 name = "Graft"
 category = "instrument"
 description = "A spectral morph synth: play the pads and blend between a bowed and a hollow reed spectrum."
+audio_outputs = ["Graft"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Graft Level",
+    "Graft: V/Oct",
+    "Graft: Trig",
+    "Graft: Level",
+    "Graft: Morph",
+    "Graft: Vibrato",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Graft: Trig" = "gate"

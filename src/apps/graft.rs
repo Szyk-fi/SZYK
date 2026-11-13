@@ -15,29 +15,43 @@
 //! - Stick Y (up): vibrato depth.
 //! - L1: hold the loudest level reached.
 //!
-//! In this app (simulator wiring):
-//! - Pads are the keys (minor pentatonic up from the root), one note at a
-//!   time, last pad wins.
-//! - Knob 1: root note (press: back to A2).
-//! - The engine can also boost harmonic pairs from pad pressure and follow
-//!   an audio input's level. Both need the pads/input free, so they are
-//!   left for when notes arrive from the note bus and a Source row exists.
-//!
-//! Not wired yet, on purpose, until it is agreed with Max: note-bus input
-//! (`notes_in`), a mixer channel / audio-bus output, and modulation inputs.
-//! The manifest declares none of them, so nothing claims what it can't do.
+//! As a ROVE app:
+//! - One voice. Pads are keys (minor pentatonic up from Root) and routed notes play it too; the newest note
+//!   wins, and letting it go falls back to the highest note still held.
+//! - Settings: Root, Morph, Vibrato. Knob 1: Root. Knob 2: Morph. Stick X pushes Morph, stick up adds Vibrato.
+//!   L1: hold the loudest level reached.
+//! - The engine can also boost harmonic pairs from pad pressure and follow an audio input's level. Both need
+//!   the pads / an input free, so they are not wired (the pads are the keys, and there is no Source row).
+//! - R1 opens the menu (every setting as a row); the panel's dials are the same settings.
+//! - It takes routed notes (`notes_in`), has a mixer channel, publishes its sound on the audio bus before
+//!   the fader, and two of its settings have modulation inputs. All of that is `szyk_kit`'s `Host` / `Audio`.
 
-use super::szyk_kit::{fill, shade, small, title, Controls, RoveSynth, Surface, PAD_SCALE};
+use super::szyk_kit::{draw_menu, fill, mono_step, shade, show_note, show_percent, small, szyk_host_methods, title, Audio, Controls, Host, ParamDef, RoveSynth, PAD_SCALE};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
+use crate::audio_bus::AudioBus;
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
-use crate::util::AtomicF32;
+use crate::mixer_bus::MixerBus;
+use crate::modbus::ModBus;
 use embedded_graphics::pixelcolor::Rgb565;
 use std::sync::Arc;
 
-const DEFAULT_ROOT: f32 = 45.0;
-const MIN_ROOT: f32 = 24.0;
-const MAX_ROOT: f32 = 72.0;
+const NAME: &str = "Graft";
+
+const P_ROOT: usize = 0;
+const P_MORPH: usize = 1;
+const P_VIBRATO: usize = 2;
+static DEFS: [ParamDef; 3] = [
+    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 45.0, step: 1.0, show: show_note },
+    // 0% is profile A alone, 100% profile B alone.
+    ParamDef { label: "Morph", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Vibrato", lo: 0.0, hi: 100.0, default: 0.0, step: 2.0, show: show_percent },
+];
+
+// What the audio thread publishes in `host.scope`: 0..32 the harmonic gains being rendered, then:
+const S_NOTE: usize = 32; // the note sounding (-1 none)
+const S_LEVEL: usize = 33; // the output peak
+const S_MORPH: usize = 34; // where the morph effectively is (the setting, the stick and the modulation), 0..1
 
 const BG: Rgb565 = Rgb565::new(4, 2, 5);
 const TITLE: Rgb565 = Rgb565::new(31, 34, 20);
@@ -46,95 +60,69 @@ const A_COL: Rgb565 = Rgb565::new(31, 30, 6);
 const B_COL: Rgb565 = Rgb565::new(10, 40, 31);
 
 pub struct GraftApp {
-    surface: Arc<Surface>,
-    root: Arc<AtomicF32>,
-    /// Published by the audio thread for the screens: 0..32 the harmonic gains being rendered, 32 the note
-    /// sounding (-1 none), 33 the output peak.
-    spectrum: Arc<Vec<AtomicF32>>,
+    host: Host,
 }
 
 impl GraftApp {
-    pub fn new() -> Self {
-        Self { surface: Surface::new(), root: Arc::new(AtomicF32::new(DEFAULT_ROOT)), spectrum: super::szyk_kit::scope(engine::HARMONICS + 2) }
+    pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>) -> Self {
+        Self { host: Host::new(NAME, &DEFS, &[P_MORPH, P_VIBRATO], engine::HARMONICS + 3, &modbus, &mixer, &bus) }
     }
 }
 
 impl App for GraftApp {
-    fn slint_rows(&self) -> Vec<(String, String, bool)> {
-        let c = self.surface.controls();
-        vec![
-            ("Root".into(), format!("{:.0}", self.root.get()), false),
-            ("Morph".into(), format!("{:.0}% B", (c.joy_x * 0.5 + 0.5) * 100.0), false),
-            ("Vibrato".into(), format!("{:.0}%", c.joy_y.max(0.0) * 100.0), false),
-        ]
-    }
+    szyk_host_methods!();
 
-    fn play_surface(&self) -> bool {
-        true
+    fn tick(&mut self, input: &Input) {
+        self.host.tick(input, [P_ROOT, P_MORPH]);
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
         use engine::TimbreModel;
-        let c = self.surface.controls();
-        let root = self.root.get() as u8;
-        let note = self.spectrum[32].get();
+        if self.host.menu {
+            return SlintExtra::None;
+        }
+        let scope = &self.host.scope;
+        let note = scope[S_NOTE].get();
         let note = (note >= 0.0).then_some(note as u8);
-        // The two profiles' own spectra at the pitch being played (the root when silent), at a fixed loudness,
+        // The two profiles' own spectra at the pitch being played (Root when silent), at a fixed loudness,
         // so the outlines show what the morph is travelling between.
-        let f0 = super::szyk_kit::math::mtof(note.unwrap_or(root) as f32);
+        let f0 = super::szyk_kit::math::mtof(note.map_or(self.host.params.get(P_ROOT), |n| n as f32));
         let (mut a, mut b) = (engine::Frame::default(), engine::Frame::default());
         engine::AnalyticModel.infer(f0, 0.85, 0.0, &mut a);
         engine::AnalyticModel.infer(f0, 0.85, 1.0, &mut b);
-        let spectrum: Vec<f32> = (0..engine::HARMONICS).map(|k| self.spectrum[k].get()).collect();
-        SlintExtra::Szyk(super::szyk_kit::graft_extra(&spectrum, &a.harm, &b.harm, c.joy_x * 0.5 + 0.5, note, root, c.joy_y.max(0.0), self.spectrum[33].get()))
-    }
-
-    fn tick(&mut self, input: &Input) {
-        self.surface.read(input);
-        if input.knob1 != 0 {
-            self.root.set((self.root.get() + input.knob1 as f32).clamp(MIN_ROOT, MAX_ROOT));
-        }
-        if input.knob1_press {
-            self.root.set(DEFAULT_ROOT);
-        }
+        let spectrum: Vec<f32> = (0..engine::HARMONICS).map(|k| scope[k].get()).collect();
+        SlintExtra::Szyk(super::szyk_kit::graft_extra(&spectrum, &a.harm, &b.harm, &self.host.params, scope[S_MORPH].get(), note, scope[S_LEVEL].get()))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
-        Some(Box::new(GraftProcessor {
-            surface: Arc::clone(&self.surface),
-            root: Arc::clone(&self.root),
-            spectrum: Arc::clone(&self.spectrum),
-            engine: engine::Graft::new(48_000.0, engine::AnalyticModel),
-            rate: 0.0,
-            down: [false; 16],
-            sounding: None,
-        }))
+        Some(Box::new(GraftProcessor { audio: self.host.audio(), engine: engine::Graft::new(48_000.0, engine::AnalyticModel), rate: 0.0, sounding: None, prev: [false; 128] }))
     }
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
+        if self.host.menu {
+            return draw_menu(fb, NAME, &self.host.params.rows(), self.host.row, BG, TITLE, DIM);
+        }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
-        title(fb, "Graft", TITLE);
-        let morph = self.surface.controls().joy_x * 0.5 + 0.5;
-        small(fb, &format!("Root {:.0} (knob 1)   A {:.0}% : {:.0}% B", self.root.get(), (1.0 - morph) * 100.0, morph * 100.0), 20, 56, DIM);
+        title(fb, NAME, TITLE);
+        let morph = self.host.scope[S_MORPH].get();
+        small(fb, &format!("Root {} (knob 1)   Morph {} (knob 2)   A {:.0}% : {:.0}% B now", self.host.params.text(P_ROOT), self.host.params.text(P_MORPH), (1.0 - morph) * 100.0, morph * 100.0), 20, 56, DIM);
         let colour = shade(A_COL, B_COL, morph);
         for k in 0..engine::HARMONICS {
             // sqrt so the weak upper harmonics, which carry the character, are visible at all
-            let h = (self.spectrum[k].get().clamp(0.0, 1.0).sqrt() * 210.0) as u32;
+            let h = (self.host.scope[k].get().clamp(0.0, 1.0).sqrt() * 210.0) as u32;
             fill(fb, 40 + k as i32 * 18, 290 - h as i32, 14, h.max(1), colour);
         }
-        small(fb, "Pads: notes.  Stick X: morph A <-> B   Stick up: vibrato   L1: hold level", 20, 328, DIM);
+        small(fb, "Pads: notes.  Stick X: morph A <-> B   Stick up: vibrato   L1: hold level   R1: menu", 20, 328, DIM);
         small(fb, "A: bowed-string profile   B: hollow reed profile (hand-written, not trained)", 20, 344, DIM);
     }
 }
 
 struct GraftProcessor {
-    surface: Arc<Surface>,
-    root: Arc<AtomicF32>,
-    spectrum: Arc<Vec<AtomicF32>>,
+    audio: Audio,
     engine: engine::Graft<engine::AnalyticModel>,
     rate: f32,
-    down: [bool; 16],
-    sounding: Option<(usize, u8)>,
+    sounding: Option<u8>,
+    prev: [bool; 128],
 }
 
 impl AudioProcessor for GraftProcessor {
@@ -144,42 +132,39 @@ impl AudioProcessor for GraftProcessor {
             self.rate = sample_rate;
             self.sounding = None;
         }
-        let c = self.surface.controls();
-        let root = self.root.get() as u8;
-        // Monophonic, last pad wins; releasing it falls back to the highest pad still held.
-        let mut newest = None;
+        let c = self.audio.controls((P_MORPH, Some(0)), (P_VIBRATO, Some(1)));
+        let morph = c.joy_x * 0.5 + 0.5;
+        // One voice, played by the pads (pentatonic from Root) and by routed notes alike: every note held by
+        // either is "down", the newest wins, and letting it go falls back to the highest still held.
+        let root = self.audio.params.get(P_ROOT) as u8;
+        self.audio.key_edges(root, |_, _| {});
+        let held = self.audio.held();
+        let mut down: [bool; 128] = std::array::from_fn(|n| held[n] != 0);
         for i in 0..16 {
-            let is_down = c.pads[i] > 0.02;
-            if is_down && !self.down[i] {
-                newest = Some(i);
+            if c.pads[i] > 0.02 {
+                down[(root + PAD_SCALE[i]) as usize & 127] = true;
             }
-            self.down[i] = is_down;
         }
-        let want = match (newest, self.sounding) {
-            (Some(i), _) => Some(i),
-            (None, Some((i, _))) if self.down[i] => Some(i),
-            _ => (0..16).rev().find(|i| self.down[*i]),
-        };
-        match (want, self.sounding) {
-            (Some(i), cur) if cur.map(|(p, _)| p) != Some(i) => {
-                let note = root + PAD_SCALE[i];
-                self.engine.note_on(note, c.pads[i]);
-                self.sounding = Some((i, note));
-            }
-            (None, Some((_, note))) => {
-                self.engine.note_off(note);
-                self.sounding = None;
-            }
-            _ => {}
+        let (off, on) = mono_step(&mut self.sounding, &mut self.prev, &down);
+        if let Some(n) = off {
+            self.engine.note_off(n);
         }
-        // The pads are keys here, so the engine's harmonic-boost input stays at rest.
-        self.engine.set_controls(&Controls { pads: [0.0; 16], ..c });
+        if let Some(n) = on {
+            self.engine.note_on(n, 0.8);
+        }
+        // The pads are keys here, so the engine's harmonic-boost input stays at rest. Its vibrato input is
+        // 0..1 upward only, so it gets the Vibrato setting's effective position as it is.
+        self.engine.set_transpose(self.audio.transpose());
+        self.engine.set_controls(&Controls { pads: [0.0; 16], joy_y: c.joy_y * 0.5 + 0.5, ..c });
         self.engine.render(buffer, channels);
-        for (slot, g) in self.spectrum.iter().zip(self.engine.spectrum().iter()) {
+
+        let scope = &self.audio.scope;
+        for (slot, g) in scope.iter().zip(self.engine.spectrum().iter()) {
             slot.set(*g);
         }
-        self.spectrum[32].set(self.sounding.map(|(_, note)| note as f32).unwrap_or(-1.0));
-        super::szyk_kit::publish_level(&self.spectrum[33], buffer);
+        scope[S_NOTE].set(self.sounding.map_or(-1.0, |n| n as f32));
+        scope[S_MORPH].set(morph);
+        self.audio.finish(buffer, channels, S_LEVEL);
     }
 }
 
@@ -187,8 +172,20 @@ impl AudioProcessor for GraftProcessor {
 mod tests {
     use super::*;
 
+    fn new_app() -> GraftApp {
+        GraftApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()))
+    }
+
+    fn keys(notes: &[u8]) -> crate::app::MidiKeys {
+        let mut k = crate::app::MidiKeys::default();
+        for n in notes {
+            k.0[*n as usize] = 100;
+        }
+        k
+    }
+
     fn play(stick_x: f32) -> (GraftApp, Vec<f32>) {
-        let mut app = GraftApp::new();
+        let mut app = new_app();
         let mut p = app.audio_processor().unwrap();
         let mut buffer = vec![0.0f32; 512];
         app.tick(&Input { grid: std::array::from_fn(|i| i == 4), stick: [stick_x, 0.0], ..Default::default() });
@@ -200,7 +197,7 @@ mod tests {
 
     #[test]
     fn a_held_pad_sounds_and_a_released_one_goes_quiet() {
-        let mut app = GraftApp::new();
+        let mut app = new_app();
         let mut p = app.audio_processor().unwrap();
         let mut buffer = vec![0.0f32; 512];
         app.tick(&Input { grid: std::array::from_fn(|i| i == 0), ..Default::default() });
@@ -217,12 +214,30 @@ mod tests {
     }
 
     #[test]
+    fn pads_and_routed_notes_share_the_one_voice_newest_first() {
+        let mut app = new_app();
+        let mut p = app.audio_processor().unwrap();
+        let mut buffer = vec![0.0f32; 512];
+        let mut step = |app: &mut GraftApp, input: Input| {
+            app.tick(&input);
+            p.process(&mut buffer, 1, 48_000.0);
+            app.host.scope[S_NOTE].get()
+        };
+        assert_eq!(step(&mut app, Input { midi_keys: keys(&[60]), ..Default::default() }), 60.0, "a routed note plays it");
+        let both = Input { midi_keys: keys(&[60]), grid: std::array::from_fn(|i| i == 0), ..Default::default() };
+        assert_eq!(step(&mut app, both), 45.0, "a pad pressed after it takes over (pad 0 is Root, A2)");
+        assert_eq!(step(&mut app, Input { midi_keys: keys(&[60]), ..Default::default() }), 60.0, "letting the pad go falls back to the note still held");
+        assert_eq!(step(&mut app, Input::default()), -1.0, "nothing held: no note");
+    }
+
+    #[test]
     fn the_panel_shows_the_note_the_morph_and_both_profiles() {
         let (mut app, _) = play(0.5);
         let SlintExtra::Szyk(x) = app.slint_extra() else { panic!("Graft must hand its panel over") };
         assert_eq!((x.kind, x.dials.len(), x.paths.len(), x.values.len()), (3, 4, 2, 33));
         assert_eq!(x.labels[0], "G3", "pad 4 is ten semitones above A2 (45 + 10 = 55): {}", x.labels[0]);
-        assert!((x.values[32] - 0.75).abs() < 1e-3, "stick half right is 75% towards B");
+        assert!((x.values[32] - 0.75).abs() < 1e-3, "the Morph setting at 50% with the stick half right is 75% towards B");
+        assert_eq!(x.dials[1].value, "50%", "the dial shows the setting, the rail where the stick has pushed it");
         assert_ne!(x.paths[0], x.paths[1], "the two profiles are different spectra");
     }
 
@@ -230,7 +245,7 @@ mod tests {
     fn profile_b_is_odd_harmonic_and_profile_a_is_not() {
         // The one specific claim made about the two profiles: B is hollow (even harmonics
         // suppressed), A has the full series.
-        let even_to_odd = |app: &GraftApp| app.spectrum[1].get() / app.spectrum[0].get().max(1e-9);
+        let even_to_odd = |app: &GraftApp| app.host.scope[1].get() / app.host.scope[0].get().max(1e-9);
         let (a, _) = play(-1.0);
         let (b, _) = play(1.0);
         assert!(even_to_odd(&a) > 0.3, "profile A keeps its 2nd harmonic ({})", even_to_odd(&a));
@@ -311,6 +326,8 @@ mod engine {
         sr: f32,
         model: M,
         f0: f32,
+        /// Frequency ratio applied to the fundamental (V/Oct).
+        bend: f32,
         note: u8,
         gate: bool,
         env: f32,
@@ -336,6 +353,7 @@ mod engine {
                 sr: sample_rate,
                 model,
                 f0: 220.0,
+                bend: 1.0,
                 note: 0,
                 gate: false,
                 env: 0.0,
@@ -354,6 +372,11 @@ mod engine {
                 rng: Rng(0x6aa7_0001),
                 tick: 0,
             }
+        }
+
+        /// Shifts the fundamental by `semitones` (a pitch CV).
+        pub fn set_transpose(&mut self, semitones: f32) {
+            self.bend = pow2(semitones / 12.0);
         }
 
         #[allow(dead_code)] // needs a Source row to read another app's audio; see the module notes
@@ -385,7 +408,7 @@ mod engine {
             } else {
                 self.held_loud = 0.0;
             }
-            self.model.infer(self.f0, loud, self.morph, &mut self.target);
+            self.model.infer(self.f0 * self.bend, loud, self.morph, &mut self.target);
             for k in 0..HARMONICS {
                 self.target.harm[k] *= 1.0 + 3.0 * self.pads[k / 2];
             }
@@ -425,7 +448,7 @@ mod engine {
                 self.tick = (self.tick + 1) % CTRL_DIV;
 
                 self.vib_phase = wrap01(self.vib_phase + 5.5 / self.sr);
-                let f = self.f0 * (1.0 + self.vib_depth * sin01(self.vib_phase));
+                let f = self.f0 * self.bend * (1.0 + self.vib_depth * sin01(self.vib_phase));
                 let mut y = 0.0;
                 for k in 0..HARMONICS {
                     self.cur.harm[k] += (self.target.harm[k] - self.cur.harm[k]) * 0.003;
@@ -456,6 +479,5 @@ mod engine {
 
 // `ctx` by that exact name: build.rs finds an app by this signature's text.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    let _ = ctx; // nothing shared is taken yet (no note bus, mixer or modulation; see the module notes)
-    Box::new(GraftApp::new())
+    Box::new(GraftApp::new(ctx.get(), ctx.get(), ctx.get()))
 }

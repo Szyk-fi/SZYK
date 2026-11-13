@@ -2,3 +2,18 @@ id = "membrane"
 name = "Membrane"
 category = "instrument"
 description = "Scanned synthesis: the pads bend a spring surface, and the surface is the waveform."
+audio_outputs = ["Membrane"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Membrane Level",
+    "Membrane: V/Oct",
+    "Membrane: Trig",
+    "Membrane: Level",
+    "Membrane: Stiffness",
+    "Membrane: Damping",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Membrane: Trig" = "gate"

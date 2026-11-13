@@ -2,3 +2,18 @@ id = "murmur"
 name = "Murmur"
 category = "instrument"
 description = "An additive drone of up to 320 wandering partials; hold pads to choose which bands sound."
+audio_outputs = ["Murmur"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Murmur Level",
+    "Murmur: V/Oct",
+    "Murmur: Trig",
+    "Murmur: Level",
+    "Murmur: Stretch",
+    "Murmur: Cloud",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Murmur: Trig" = "gate"

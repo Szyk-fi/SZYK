@@ -11,26 +11,41 @@
 //! - Joystick Y: damping (how long a strike rings in the timbre).
 //! - L1: freeze the surface. R1: flatten it.
 //!
-//! In this app (simulator wiring):
-//! - A pad both plays a note (minor pentatonic up from the root) and pins
-//!   the surface under it, so playing is what reshapes the timbre.
-//! - Knob 1: root note (press: back to A2). Stick, L1, R1 as above.
-//!
-//! Not wired yet, on purpose, until it is agreed with Max: note-bus input
-//! (`notes_in`), a mixer channel / audio-bus output, and modulation inputs.
-//! The manifest declares none of them, so nothing claims what it can't do.
+//! As a ROVE app:
+//! - A pad both plays a note (minor pentatonic up from Root) and pins the surface under it, so playing is
+//!   what reshapes the timbre. Routed notes play it without pinning anything.
+//! - Settings: Root, Stiffness, Damping. Knob 1: Root. Knob 2: Stiffness. Stick X pushes Stiffness, Y Damping.
+//! - L1: freeze the surface. Stick click: flatten it.
+//! - R1 opens the menu (every setting as a row); the panel's dials are the same settings.
+//! - It takes routed notes (`notes_in`), has a mixer channel, publishes its sound on the audio bus before
+//!   the fader, and two of its settings have modulation inputs. All of that is `szyk_kit`'s `Host` / `Audio`.
 
-use super::szyk_kit::{fill, shade, small, title, RoveSynth, Surface, PAD_SCALE};
+use super::szyk_kit::{draw_menu, fill, shade, show_note, show_percent, small, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth, PAD_SCALE};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
+use crate::audio_bus::AudioBus;
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
-use crate::util::AtomicF32;
+use crate::mixer_bus::MixerBus;
+use crate::modbus::ModBus;
 use embedded_graphics::pixelcolor::Rgb565;
 use std::sync::Arc;
 
-const DEFAULT_ROOT: f32 = 45.0; // A2: low enough that the 64-point table still has harmonics to spare
-const MIN_ROOT: f32 = 24.0;
-const MAX_ROOT: f32 = 72.0;
+const NAME: &str = "Membrane";
+
+const P_ROOT: usize = 0;
+const P_STIFF: usize = 1;
+const P_DAMP: usize = 2;
+static DEFS: [ParamDef; 3] = [
+    // A2 by default: low enough that the 64-point table still has harmonics to spare.
+    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 45.0, step: 1.0, show: show_note },
+    ParamDef { label: "Stiffness", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Damping", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
+];
+
+// What the audio thread publishes in `host.scope`: 0..64 the mass heights, then:
+const S_TABLE: usize = 64; // ..128: the wavetable being read
+const S_VOICES: usize = 128; // how many notes are held (pads and routed notes)
+const S_LEVEL: usize = 129; // the output peak
 
 const BG: Rgb565 = Rgb565::new(1, 3, 5);
 const TITLE: Rgb565 = Rgb565::new(8, 52, 28);
@@ -40,80 +55,56 @@ const HIGH: Rgb565 = Rgb565::new(20, 63, 26);
 const DIP: Rgb565 = Rgb565::new(24, 14, 20);
 
 pub struct MembraneApp {
-    surface: Arc<Surface>,
-    root: Arc<AtomicF32>,
-    /// Published by the audio thread for the screens: 0..64 the mass heights, 64..128 the wavetable being
-    /// read, 128 how many pads hold a voice, 129 the output peak.
-    heights: Arc<Vec<AtomicF32>>,
+    host: Host,
 }
 
 impl MembraneApp {
-    pub fn new() -> Self {
-        Self { surface: Surface::new(), root: Arc::new(AtomicF32::new(DEFAULT_ROOT)), heights: super::szyk_kit::scope(130) }
+    pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>) -> Self {
+        Self { host: Host::new(NAME, &DEFS, &[P_STIFF, P_DAMP], 130, &modbus, &mixer, &bus) }
     }
 }
 
 impl App for MembraneApp {
-    fn slint_rows(&self) -> Vec<(String, String, bool)> {
-        let c = self.surface.controls();
-        vec![
-            ("Root".into(), format!("{:.0}", self.root.get()), false),
-            ("Stiffness".into(), format!("{:.0}%", (c.joy_x * 0.5 + 0.5) * 100.0), false),
-            ("Damping".into(), format!("{:.0}%", (c.joy_y * 0.5 + 0.5) * 100.0), false),
-        ]
-    }
+    szyk_host_methods!();
 
-    fn play_surface(&self) -> bool {
-        true
+    fn tick(&mut self, input: &Input) {
+        self.host.tick(input, [P_ROOT, P_STIFF]);
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
-        let c = self.surface.controls();
-        let read = |from: usize, n: usize| (from..from + n).map(|i| self.heights[i].get()).collect::<Vec<f32>>();
-        SlintExtra::Szyk(super::szyk_kit::membrane_extra(&read(0, 64), &read(64, 64), c.pads, self.root.get() as u8, c.joy_x * 0.5 + 0.5, c.joy_y * 0.5 + 0.5, self.heights[128].get() as usize, self.heights[129].get()))
-    }
-
-    fn tick(&mut self, input: &Input) {
-        self.surface.read(input);
-        if input.knob1 != 0 {
-            self.root.set((self.root.get() + input.knob1 as f32).clamp(MIN_ROOT, MAX_ROOT));
+        if self.host.menu {
+            return SlintExtra::None; // the shell's own list of `slint_rows`
         }
-        if input.knob1_press {
-            self.root.set(DEFAULT_ROOT);
-        }
+        let pads = self.host.surface.controls().pads;
+        let read = |from: usize, n: usize| (from..from + n).map(|i| self.host.scope[i].get()).collect::<Vec<f32>>();
+        SlintExtra::Szyk(super::szyk_kit::membrane_extra(&read(0, 64), &read(S_TABLE, 64), pads, &self.host.params, self.host.scope[S_VOICES].get() as usize, self.host.scope[S_LEVEL].get()))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
-        Some(Box::new(MembraneProcessor {
-            surface: Arc::clone(&self.surface),
-            root: Arc::clone(&self.root),
-            heights: Arc::clone(&self.heights),
-            engine: engine::Membrane::new(48_000.0),
-            rate: 0.0,
-            held: [None; 16],
-        }))
+        Some(Box::new(MembraneProcessor { audio: self.host.audio(), engine: engine::Membrane::new(48_000.0), rate: 0.0, held: [None; 16] }))
     }
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
+        if self.host.menu {
+            return draw_menu(fb, NAME, &self.host.params.rows(), self.host.row, BG, TITLE, DIM);
+        }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
-        title(fb, "Membrane", TITLE);
-        small(fb, &format!("Root {:.0}  (knob 1)", self.root.get()), 20, 56, DIM);
+        title(fb, NAME, TITLE);
+        small(fb, &format!("Root {} (knob 1)   Stiffness {} (knob 2)", self.host.params.text(P_ROOT), self.host.params.text(P_STIFF)), 20, 56, DIM);
         // The surface, seen from above: brighter = pushed up, magenta = pulled below rest.
         let (x0, y0, cell) = (200, 70, 30);
         for i in 0..64 {
-            let h = self.heights[i].get();
+            let h = self.host.scope[i].get();
             let c = if h >= 0.0 { shade(LOW, HIGH, h) } else { shade(LOW, DIP, -h) };
             fill(fb, x0 + (i % 8) as i32 * cell, y0 + (i / 8) as i32 * cell, cell as u32 - 2, cell as u32 - 2, c);
         }
         small(fb, "Pads: play + pin the surface.  Stick X: stiffness  Y: damping", 20, 328, DIM);
-        small(fb, "L1: freeze   R1: flatten   Knob 1 press: root to A2", 20, 344, DIM);
+        small(fb, "L1: freeze   Stick click: flatten   R1: menu", 20, 344, DIM);
     }
 }
 
 struct MembraneProcessor {
-    surface: Arc<Surface>,
-    root: Arc<AtomicF32>,
-    heights: Arc<Vec<AtomicF32>>,
+    audio: Audio,
     engine: engine::Membrane,
     rate: f32,
     /// The note each pad started, so a root change mid-hold still releases the right voice.
@@ -128,8 +119,8 @@ impl AudioProcessor for MembraneProcessor {
             self.rate = sample_rate;
             self.held = [None; 16];
         }
-        let c = self.surface.controls();
-        let root = self.root.get() as u8;
+        let c = self.audio.controls((P_STIFF, Some(0)), (P_DAMP, Some(1)));
+        let root = self.audio.params.get(P_ROOT) as u8;
         for i in 0..16 {
             match (c.pads[i] > 0.02, self.held[i]) {
                 (true, None) => {
@@ -144,22 +135,40 @@ impl AudioProcessor for MembraneProcessor {
                 _ => {}
             }
         }
+        // Routed notes (a keyboard, a sequencer) play it too; only the pads pin the surface.
+        self.audio.key_edges(root, |note, vel| if vel > 0 { self.engine.note_on(note, vel as f32 / 127.0) } else { self.engine.note_off(note) });
+        self.engine.set_transpose(self.audio.transpose());
         self.engine.set_controls(&c);
         self.engine.render(buffer, channels);
-        for (slot, h) in self.heights.iter().zip(self.engine.surface().iter()) {
+
+        let scope = &self.audio.scope;
+        for (slot, h) in scope.iter().zip(self.engine.surface().iter()) {
             slot.set(*h);
         }
-        for (slot, v) in self.heights[64..128].iter().zip(self.engine.table().iter()) {
+        for (slot, v) in scope[S_TABLE..S_TABLE + 64].iter().zip(self.engine.table().iter()) {
             slot.set(*v);
         }
-        self.heights[128].set(self.held.iter().filter(|h| h.is_some()).count() as f32);
-        super::szyk_kit::publish_level(&self.heights[129], buffer);
+        let voices = self.held.iter().filter(|h| h.is_some()).count() + self.audio.held().iter().filter(|v| **v != 0).count();
+        scope[S_VOICES].set(voices as f32);
+        self.audio.finish(buffer, channels, S_LEVEL);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn new_app() -> MembraneApp {
+        MembraneApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()))
+    }
+
+    fn keys(notes: &[u8]) -> crate::app::MidiKeys {
+        let mut k = crate::app::MidiKeys::default();
+        for n in notes {
+            k.0[*n as usize] = 100;
+        }
+        k
+    }
 
     fn run(p: &mut Box<dyn AudioProcessor>, blocks: usize) -> Vec<f32> {
         let mut buffer = vec![0.0f32; 512];
@@ -171,7 +180,7 @@ mod tests {
 
     #[test]
     fn a_held_pad_sounds_and_a_released_one_goes_quiet() {
-        let mut app = MembraneApp::new();
+        let mut app = new_app();
         let mut p = app.audio_processor().unwrap();
         app.tick(&Input { grid: std::array::from_fn(|i| i == 5), ..Default::default() });
         let on = run(&mut p, 40);
@@ -183,8 +192,68 @@ mod tests {
     }
 
     #[test]
+    fn a_routed_note_plays_it_and_letting_go_ends_it() {
+        let mut app = new_app();
+        let mut p = app.audio_processor().unwrap();
+        app.tick(&Input { midi_keys: keys(&[57]), ..Default::default() });
+        let on = run(&mut p, 40);
+        assert!(on.iter().any(|s| s.abs() > 0.01), "a note from a keyboard or a sequencer strikes the surface and sounds");
+        app.tick(&Input::default());
+        let off = run(&mut p, 400);
+        assert!(off.iter().all(|s| s.abs() < 0.001), "the routed note ending must decay to silence");
+    }
+
+    #[test]
+    fn the_fader_silences_the_output_but_not_the_audio_bus_send() {
+        let mut app = new_app();
+        let mut p = app.audio_processor().unwrap();
+        app.host.gain.0.set(0.0);
+        app.tick(&Input { grid: std::array::from_fn(|i| i == 5), ..Default::default() });
+        let out = run(&mut p, 40);
+        assert!(out.iter().all(|s| *s == 0.0), "fader down: nothing reaches the mixer");
+        let sent = app.host.bus_out.lock().unwrap().clone();
+        assert!(sent.len() == 512 && sent.iter().any(|s| s.abs() > 0.01), "the bus carries the sound before the fader");
+    }
+
+    #[test]
+    fn stick_and_modulation_push_a_setting_and_leave_it_where_it_was() {
+        let app = new_app();
+        let audio = app.host.audio();
+        assert_eq!(audio.effective(P_STIFF, 0.0, Some(0)), 0.5);
+        assert_eq!(audio.effective(P_STIFF, 1.0, Some(0)), 1.0, "the stick pushes up to half the range");
+        app.host.cvs[0].set(-0.3);
+        assert!((audio.effective(P_STIFF, 0.0, Some(0)) - 0.2).abs() < 1e-6, "the modulation input adds");
+        assert_eq!(app.host.params.get(P_STIFF), 50.0, "the setting itself never moved");
+    }
+
+    #[test]
+    fn r1_opens_the_menu_and_the_dials_are_the_menu_rows() {
+        let mut app = new_app();
+        let SlintExtra::Szyk(x) = app.slint_extra() else { panic!("the play screen is the panel") };
+        assert!(x.menu, "the panel shows MENU");
+        // A dial drag: the shell looks the dial's setting up by name and steps it.
+        let i = app.instrument_settings().iter().position(|s| s.label == x.dials[1].setting).expect("the Stiffness dial names a setting");
+        app.adjust_setting(i, 5);
+        assert_eq!(app.slint_rows()[i].1, "60%");
+        assert!(app.reset_setting(&x.dials[1].setting) && app.slint_rows()[i].1 == "50%", "a double tap puts it back");
+        assert!(x.dials[3].setting.is_empty(), "ENERGY is a reading, not a setting");
+
+        app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
+        assert!(matches!(app.slint_extra(), SlintExtra::None), "R1: the shell's list of rows takes the screen");
+        app.tick(&Input { navigation_steps: 2, knob2: -3, ..Default::default() });
+        assert_eq!((app.slint_selected(), app.slint_rows()[2].1.as_str()), (2, "44%"), "the D-pad picks a row and knob 2 turns it");
+        let saved = app.instance_params();
+        app.tick(&Input { knob2_press: true, ..Default::default() });
+        assert_eq!(app.slint_rows()[2].1, "50%");
+        app.restore_params(&saved);
+        assert_eq!(app.slint_rows()[2].1, "44%", "saved parameters come back exactly");
+        app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
+        assert!(matches!(app.slint_extra(), SlintExtra::Szyk(_)), "R1 again: back to the play screen");
+    }
+
+    #[test]
     fn the_panel_shows_the_surface_the_pins_and_the_scan() {
-        let mut app = MembraneApp::new();
+        let mut app = new_app();
         let mut p = app.audio_processor().unwrap();
         app.tick(&Input { grid: std::array::from_fn(|i| i == 5 || i == 10), ..Default::default() });
         run(&mut p, 40);
@@ -200,7 +269,7 @@ mod tests {
         // Scanned synthesis claims the surface IS the wavetable. Prove it: same note,
         // a different pad held as well, and the normalised wave shape must differ.
         let shape = |extra: Option<usize>| {
-            let mut app = MembraneApp::new();
+            let mut app = new_app();
             let mut p = app.audio_processor().unwrap();
             app.tick(&Input { grid: std::array::from_fn(|i| i == 0 || Some(i) == extra), stick: [0.0, 1.0], ..Default::default() });
             let b = run(&mut p, 300);
@@ -247,6 +316,8 @@ mod engine {
         stiffness: f32,
         damping: f32,
         frozen: bool,
+        /// Frequency ratio applied to every voice (V/Oct).
+        bend: f32,
         voices: [Voice; VOICES],
         tick: u32,
         clock: u32,
@@ -275,10 +346,16 @@ mod engine {
                 stiffness: 0.15,
                 damping: 0.004,
                 frozen: false,
+                bend: 1.0,
                 voices: [Voice::default(); VOICES],
                 tick: 0,
                 clock: 0,
             }
+        }
+
+        /// Shifts every voice by `semitones` (a pitch CV).
+        pub fn set_transpose(&mut self, semitones: f32) {
+            self.bend = pow2(semitones / 12.0);
         }
 
         /// Current surface heights, row-major 8x8, for the display.
@@ -428,7 +505,7 @@ mod engine {
                     let target = if v.gate { 1.0 } else { 0.0 };
                     let rate = if v.gate { attack } else { release };
                     v.env += (target - v.env) * rate;
-                    v.phase = wrap01(v.phase + v.inc);
+                    v.phase = wrap01(v.phase + v.inc * self.bend);
                 }
             }
         }
@@ -437,6 +514,5 @@ mod engine {
 
 // `ctx` by that exact name: build.rs finds an app by this signature's text.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    let _ = ctx; // nothing shared is taken yet (no note bus, mixer or modulation; see the module notes)
-    Box::new(MembraneApp::new())
+    Box::new(MembraneApp::new(ctx.get(), ctx.get(), ctx.get()))
 }
