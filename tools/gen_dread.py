@@ -108,14 +108,16 @@ SHORT = {"mode": "playmode", "filtenv": "filterenv", "filtdrive": "filterdrive",
          "suboct": "suboctave", "noisecolor": "noisecolour", "aoct": "aoctave", "boct": "boctave", "f2res": "f2reso", "f2mode": "filter2"}
 
 
-def P(cat, name, character, why, mm=(), **kw):
-    PRESETS.append((cat, name, character, why, kw, list(mm)))
+def P(cat, name, character, why, mm=(), xp=None, **kw):
+    """mm: up to eight matrix routes (slots 1..8). xp: {slot: (source, destination, amount)} for the expression slots
+    9..12, when a preset wants the stick or a hand to do something other than the default (see MATRIX_DEFAULTS)."""
+    PRESETS.append((cat, name, character, why, kw, list(mm), dict(xp or {})))
 
 
 def build():
     init = init_values()
     presets = []
-    for cat, name, character, why, kw, mm in PRESETS:
+    for cat, name, character, why, kw, mm, xp in PRESETS:
         vals = {}
         merged = dict(BASE.get(cat, {}))
         merged.update(kw)
@@ -126,8 +128,12 @@ def build():
             vals[DEFS[alias]["label"]] = norm(alias, v)
         if len(mm) > 8:
             raise ValueError(f"{name}: more than 8 matrix routes")
-        for i, (src, dst, amt) in enumerate(mm):
-            s = i + 1
+        routes = [(i + 1, r) for i, r in enumerate(mm)]
+        for s in xp:
+            if not 9 <= s <= 12:
+                raise ValueError(f"{name}: xp slot {s} is not an expression slot (9..12)")
+        routes += sorted(xp.items())
+        for s, (src, dst, amt) in routes:
             vals[f"M{s} Src"] = round(MOD_SRC.index(src) / (len(MOD_SRC) - 1), 5)
             vals[f"M{s} Dest"] = round(MOD_DST.index(dst) / (len(MOD_DST) - 1), 5)
             vals[f"M{s} Amt"] = round(0.5 + amt * 0.5, 5)
