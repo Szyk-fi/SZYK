@@ -238,7 +238,7 @@ fn states() -> Vec<(Page, usize)> {
 }
 fn ui_at(p: Page, s: usize) -> Ui {
     let mut u = Ui::new();
-    u.blist = (0..185).collect();
+    u.blist = (0..285).collect();
     u.goto_sub(p, s);
     u
 }
@@ -630,13 +630,13 @@ fn the_preset_bar_is_on_every_page_and_steps_names_and_stars() {
 #[test]
 fn the_browser_lists_every_preset_by_category_and_loads_on_a_tap() {
     let mut a = fresh();
-    assert_eq!(a.browse.count(), 185);
-    // the chips: ALL, FAVS and the bank's categories; each category lists its own and together they are all 185
+    assert_eq!(a.browse.count(), 285);
+    // the chips: ALL, FAVS and the bank's categories; each category lists its own and together they are all 285
     let cats = a.browse.categories();
     assert_eq!(cats.len(), 10);
     assert_eq!(a.browse.n_chips(), 12);
     a.browse.set_cat(browse::ALL);
-    assert_eq!(a.browse.list().len(), 185);
+    assert_eq!(a.browse.list().len(), 285);
     let mut total = 0;
     for (k, c) in cats.iter().enumerate() {
         a.browse.set_cat(2 + k);
@@ -644,12 +644,12 @@ fn the_browser_lists_every_preset_by_category_and_loads_on_a_tap() {
         assert!(a.browse.list().iter().all(|i| a.browse.preset_category(*i) == c));
         total += a.browse.list().len();
     }
-    assert_eq!(total, 185);
+    assert_eq!(total, 285);
     a.browse.set_cat(browse::ALL);
     // open the browser with a tap on the name
     tap_zone(&mut a, Hit::Name);
     a.paint();
-    assert_eq!(a.ui.blist.len(), 185);
+    assert_eq!(a.ui.blist.len(), 285);
     for k in 0..12 {
         zone(&a, Hit::BChip(k));
     }
@@ -681,7 +681,7 @@ fn the_browser_lists_every_preset_by_category_and_loads_on_a_tap() {
     assert_eq!(a.ui.blist, vec![first], "FAVS lists the starred preset");
     tap_zone(&mut a, Hit::BChip(0));
     a.paint();
-    assert_eq!(a.ui.blist.len(), 185);
+    assert_eq!(a.ui.blist.len(), 285);
     // INIT gives the blank patch, RANDOM picks inside the chosen category
     tap_zone(&mut a, Hit::BBtn(BBtn::Init));
     a.paint();

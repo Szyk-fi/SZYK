@@ -207,12 +207,16 @@ because the units differ by cents of tuning, not by timbre; it takes over when t
 ## Dread (cinematic synthesizer)
 | App | Presets | Made by | Tests |
 |---|---|---|---|
-| Dread | 185 in 10 categories (`assets/presets/dread.json`) | `tools/gen_dread.py` with the tables in `tools/dread_presets.py` | `apps::dread::preset_tests`: each preset is played for 4 s (a chord for the arpeggios, a low note for drones, basses and impacts), released (a latched drone by its second key press, the three freezes switched off) and its 12 s tail measured by the shared harness (level 0.1..0.9, ring-out, parameter and audio distance within a category) plus a rule per category |
+| Dread | 285 in 10 categories (`assets/presets/dread.json`) | `tools/gen_dread.py` with the tables in `tools/dread_presets.py` | `apps::dread::preset_tests`: each preset is played for 4 s (a chord for the arpeggios, a low note for drones, basses and impacts), released (a latched drone by its second key press, the three freezes switched off) and its 12 s tail measured by the shared harness (level 0.1..0.9, ring-out, parameter and audio distance within a category) plus a rule per category |
 
 A generic bank: every control is a saved parameter, the bank's `init` names all of them (so a preset never inherits the one
-before) and a preset names only what it sets. Categories: Drone 21, Bass 20, Pad 20, Lead 20, Impact 19, Texture 20, Choir 19, Arp 20, Pulse 14 (sequenced basses and arps in ARP mode) and Noir 12
+before) and a preset names only what it sets. Categories: Drone 33, Bass 32, Pad 32, Lead 30, Impact 29, Texture 30, Choir 27, Arp 28, Pulse 22 (sequenced basses and arps in ARP mode) and Noir 22
 (80s dark-synth and film-score colours: rain-soaked pads, a lonely lead, a distant horn, risers and falls). The generator
-reads the control list from `src/apps/dread/params.rs`, so labels, ranges and choice lists cannot drift. Nothing was heard by ear.
+reads the control list from `src/apps/dread/params.rs`, so labels, ranges and choice lists cannot drift. The last hundred presets are
+written with `N()` in `tools/dread_presets.py`, which refuses a preset whose macros would have nothing to act on (no B bank chosen for
+MASS, no LFO or Evolve routed for MOTION, no delay time or Abyss pitch chosen for DEPTH); `P(..., xp={slot: route})` in
+`tools/gen_dread.py` sets one of the four expression slots (9 to 12) where a preset wants a hand or the stick to do something else.
+`PRESET_REPORT=<file>` writes the feature report with each preset's nearest neighbour in the whole bank. Nothing was heard by ear.
 
 ## Colossus (dual-layer polysynth)
 | App | Presets | Made by | Tests |
