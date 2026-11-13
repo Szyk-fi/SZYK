@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 pub const SLOTS: usize = 8;
 
 pub fn dir() -> PathBuf {
-    let root = std::env::var_os("PORTAMAX_SAVES_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")));
+    let root = crate::util::saves_dir();
     root.join("loom")
 }
 

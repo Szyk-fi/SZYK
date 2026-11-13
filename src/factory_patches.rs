@@ -225,7 +225,7 @@ fn resolve(map: &HashMap<&str, String>, s: &str) -> String {
 }
 
 /// Builds all five on one rig with the real Patch API (boxes, copies, `Patch::link`).
-pub fn build_all(f: &mut Fx) -> Vec<Built> {
+pub(crate) fn build_all(f: &mut Fx) -> Vec<Built> {
     f.patches.clear();
     let mut out = Vec::new();
     for (i, s) in specs().into_iter().enumerate() {

@@ -613,7 +613,7 @@ impl VoltageApp {
             list: ParamList::new(),
             expanded: std::array::from_fn(|g| g == PRESET_GROUP),
             kit: PlayKit::new(kit_config(), !cfg!(test)),
-            presets: PresetBank::new((!cfg!(test)).then(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves/voltage/presets.json")))),
+            presets: PresetBank::new((!cfg!(test)).then(|| crate::util::saves_dir().join("voltage").join("presets.json"))),
             preset_cursor: 0,
             loaded: None,
             save_target: 0,

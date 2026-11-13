@@ -91,7 +91,7 @@ pub struct PomplemouseApp {
 }
 
 fn save_dir() -> std::path::PathBuf {
-    let root = std::env::var_os("PORTAMAX_SAVES_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")));
+    let root = crate::util::saves_dir();
     root.join(crate::util::instance::save_key(ID))
 }
 

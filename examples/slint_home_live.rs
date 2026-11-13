@@ -376,7 +376,7 @@ impl Deck {
         Some(out)
     }
     fn path() -> std::path::PathBuf {
-        std::env::var_os("PORTAMAX_SAVES_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves"))).join("deck.json")
+        portamax_sim::util::saves_dir().join("deck.json")
     }
     fn load() -> Deck {
         let mut pinned: Vec<Option<String>> = vec![None; 8];

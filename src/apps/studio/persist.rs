@@ -28,7 +28,7 @@ pub fn project_dir(name: &str) -> PathBuf {
 
 /// The autosave folder (beside the other apps' saves).
 pub fn autosave_dir() -> PathBuf {
-    std::env::var_os("PORTAMAX_SAVES_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves"))).join("studio").join("autosave.studio")
+    crate::util::saves_dir().join("studio").join("autosave.studio")
 }
 
 /// The FILE list's last row when an autosave exists: loading it restores what the Studio saved by itself.

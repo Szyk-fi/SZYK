@@ -164,7 +164,7 @@ pub fn user_dir() -> PathBuf {
 
 /// The user presets of the original (`atlas`) or of copy N (`atlas-N`).
 pub fn user_dir_for(key: &str) -> PathBuf {
-    PathBuf::from(format!("{}/saves/{key}/presets", env!("CARGO_MANIFEST_DIR")))
+    crate::util::saves_dir().join(key).join("presets")
 }
 
 /// Factory presets first, then saved ones (by name). Unreadable files are

@@ -877,8 +877,7 @@ pub mod legacy_names {
     pub fn migrate_default() {
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(|| {
-            let root = std::env::var_os("PORTAMAX_SAVES_DIR").map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")));
+            let root = crate::util::saves_dir();
             let n = migrate_all(&root);
             if n > 0 { eprintln!("saves: {n} file(s) moved back to the original app names (originals kept as *.pre-rename5)"); }
         });
@@ -1042,9 +1041,7 @@ pub mod legacy_names {
 
 pub fn saves_dir() -> PathBuf {
     legacy_names::migrate_default();
-    std::env::var_os("PORTAMAX_SAVES_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")))
+    crate::util::saves_dir()
         .join("patches")
 }
 

@@ -762,7 +762,7 @@ fn default_roots() -> Vec<PathBuf> {
 }
 
 fn default_saves_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("saves")
+    crate::util::saves_dir()
 }
 
 fn scan_console(console: Console, roots: &[PathBuf]) -> Vec<RomEntry> {
@@ -1507,6 +1507,7 @@ impl RetroApp {
         }
     }
 
+    #[cfg(test)]
     /// Stops the running game and goes back to the menu.
     fn unload(&mut self) {
         self.flush_backup();
@@ -1577,9 +1578,6 @@ impl RetroApp {
         self.list.selected = MENU.iter().position(|&r| r == Row::Library).unwrap_or(0);
     }
 
-    fn state_supported(&self) -> bool {
-        self.loaded_console.is_some()
-    }
 
     fn save_state(&mut self) {
         let slot = self.save_slot;
