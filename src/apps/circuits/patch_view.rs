@@ -243,9 +243,9 @@ pub fn glyph_of(k: Kind) -> Glyph {
         Kind::CoreSaw | Kind::TwinCore | Kind::DcoRamp | Kind::Subharm => Glyph::Saw,
         Kind::CorePulse | Kind::Sub | Kind::LfoSq | Kind::DivideDown => Glyph::Pulse,
         Kind::Sine | Kind::TriCore | Kind::ThruZero => Glyph::Sine,
-        Kind::Noise => Glyph::Noise,
+        Kind::Noise | Kind::Metal6 | Kind::KickT | Kind::Snare2T | Kind::HiHat | Kind::Clap4 => Glyph::Noise,
         Kind::Ladder4 | Kind::Svf | Kind::Ota2 | Kind::Diode4 | Kind::Sallen | Kind::LpGate | Kind::MultiIn | Kind::CmosSvf | Kind::PoleMix | Kind::Formant => Glyph::Filter,
-        Kind::VcaOta | Kind::VcaLin | Kind::VcaExp | Kind::Attenuvert => Glyph::Amp,
+        Kind::VcaOta | Kind::VcaLin | Kind::VcaExp | Kind::Attenuvert | Kind::OptoComp => Glyph::Amp,
         Kind::Adsr | Kind::Ad | Kind::Slew | Kind::FuncGen | Kind::EnvFollow => Glyph::Env,
         Kind::LfoTri | Kind::Phaser6 => Glyph::Lfo,
         Kind::MixOpamp | Kind::CvMix | Kind::Crossfade | Kind::Pan => Glyph::Mix,
@@ -253,7 +253,7 @@ pub fn glyph_of(k: Kind) -> Glyph {
         Kind::Wavefold | Kind::Drive => Glyph::Fold,
         Kind::Ring | Kind::Balanced => Glyph::Cross,
         Kind::Sh | Kind::Quantise => Glyph::Steps,
-        Kind::DelayBbd | Kind::ChorusBbd | Kind::Flange => Glyph::Echo,
+        Kind::DelayBbd | Kind::ChorusBbd | Kind::Flange | Kind::Spring | Kind::TapeEcho | Kind::Ensemble | Kind::FreqShift => Glyph::Echo,
         Kind::Board => Glyph::Chip,
     }
 }
