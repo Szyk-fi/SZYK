@@ -1,0 +1,513 @@
+{
+  "voices": [
+    {
+      "name": "BRASS",
+      "variants": [
+        {
+          "name": "Bright",
+          "values": {
+            "Feet": 0.333333,
+            "Saw": 0.85,
+            "Pulse": 0.0,
+            "LPF Cutoff": 0.642758,
+            "LPF Res": 0.14,
+            "Key Track": 0.6,
+            "HPF Cutoff": 0.0,
+            "VCF Init Lvl": 0.12,
+            "VCF Atk Lvl": 0.6,
+            "VCF Attack": 0.388095,
+            "VCF Decay": 0.53402,
+            "VCF Release": 0.479712,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.326505,
+            "VCA Decay": 0.492374,
+            "VCA Sustain": 0.8,
+            "VCA Release": 0.453997,
+            "Vel Level": 0.5,
+            "Vel Bright": 0.4,
+            "AT Level": 0.15,
+            "AT Bright": 0.45
+          }
+        },
+        {
+          "name": "Mellow",
+          "values": {
+            "Feet": 0.333333,
+            "Saw": 0.85,
+            "Pulse": 0.0,
+            "LPF Cutoff": 0.483935,
+            "LPF Res": 0.14,
+            "Key Track": 0.6,
+            "HPF Cutoff": 0.0,
+            "VCF Init Lvl": 0.12,
+            "VCF Atk Lvl": 0.3,
+            "VCF Attack": 0.493648,
+            "VCF Decay": 0.53402,
+            "VCF Release": 0.479712,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.444762,
+            "VCA Decay": 0.492374,
+            "VCA Sustain": 0.8,
+            "VCA Release": 0.453997,
+            "Vel Level": 0.5,
+            "Vel Bright": 0.4,
+            "AT Level": 0.15,
+            "AT Bright": 0.45
+          }
+        }
+      ]
+    },
+    {
+      "name": "STRINGS",
+      "variants": [
+        {
+          "name": "Ensemble",
+          "values": {
+            "Feet": 0.333333,
+            "Saw": 0.75,
+            "Pulse": 0.35,
+            "LPF Cutoff": 0.731303,
+            "LPF Res": 0.08,
+            "Key Track": 0.55,
+            "HPF Cutoff": 0.366726,
+            "VCF Init Lvl": 0.0,
+            "VCF Atk Lvl": 0.15,
+            "VCF Attack": 0.665714,
+            "VCF Decay": 0.715376,
+            "VCF Release": 0.649523,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.65301,
+            "VCA Decay": 0.666667,
+            "VCA Sustain": 0.8,
+            "VCA Release": 0.634663,
+            "Vel Level": 0.3,
+            "Vel Bright": 0.2,
+            "AT Level": 0.0,
+            "AT Bright": 0.35,
+            "Width": 0.177778,
+            "PWM": 0.5,
+            "LFO Rate": 0.356084,
+            "LFO Pitch": 0.05,
+            "LFO Delay": 0.166667
+          }
+        },
+        {
+          "name": "Slow",
+          "values": {
+            "Feet": 0.333333,
+            "Saw": 0.75,
+            "Pulse": 0.35,
+            "LPF Cutoff": 0.692289,
+            "LPF Res": 0.08,
+            "Key Track": 0.55,
+            "HPF Cutoff": 0.366726,
+            "VCF Init Lvl": 0.0,
+            "VCF Atk Lvl": 0.15,
+            "VCF Attack": 0.665714,
+            "VCF Decay": 0.715376,
+            "VCF Release": 0.649523,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.736582,
+            "VCA Decay": 0.666667,
+            "VCA Sustain": 0.8,
+            "VCA Release": 0.715814,
+            "Vel Level": 0.3,
+            "Vel Bright": 0.2,
+            "AT Level": 0.0,
+            "AT Bright": 0.35,
+            "Width": 0.177778,
+            "PWM": 0.5,
+            "LFO Rate": 0.356084,
+            "LFO Pitch": 0.05,
+            "LFO Delay": 0.166667
+          }
+        }
+      ]
+    },
+    {
+      "name": "PIANO",
+      "variants": [
+        {
+          "name": "Grand",
+          "values": {
+            "Feet": 0.333333,
+            "Saw": 0.5,
+            "Pulse": 0.55,
+            "LPF Cutoff": 0.702842,
+            "LPF Res": 0.1,
+            "Key Track": 0.8,
+            "HPF Cutoff": 0.183363,
+            "VCF Init Lvl": 0.0,
+            "VCF Atk Lvl": 0.35,
+            "VCF Attack": 0.048886,
+            "VCF Decay": 0.592717,
+            "VCF Release": 0.453997,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.048886,
+            "VCA Decay": 0.734707,
+            "VCA Sustain": 0.0,
+            "VCA Release": 0.501454,
+            "Vel Level": 0.7,
+            "Vel Bright": 0.5,
+            "AT Level": 0.0,
+            "AT Bright": 0.3,
+            "Width": 0.355556,
+            "PWM": 0.0
+          }
+        },
+        {
+          "name": "Electric",
+          "values": {
+            "Feet": 0.333333,
+            "Saw": 0.1,
+            "Pulse": 0.8,
+            "LPF Cutoff": 0.611914,
+            "LPF Res": 0.1,
+            "Key Track": 0.8,
+            "HPF Cutoff": 0.183363,
+            "VCF Init Lvl": 0.0,
+            "VCF Atk Lvl": 0.35,
+            "VCF Attack": 0.048886,
+            "VCF Decay": 0.592717,
+            "VCF Release": 0.453997,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.048886,
+            "VCA Decay": 0.751758,
+            "VCA Sustain": 0.0,
+            "VCA Release": 0.501454,
+            "Vel Level": 0.7,
+            "Vel Bright": 0.5,
+            "AT Level": 0.0,
+            "AT Bright": 0.3,
+            "Width": 0.355556,
+            "PWM": 0.0,
+            "Ring": 0.15,
+            "Ring Pitch": 0.864386,
+            "Ring Attack": 0.053344,
+            "Ring Decay": 0.213221
+          }
+        }
+      ]
+    },
+    {
+      "name": "ORGAN",
+      "variants": [
+        {
+          "name": "Full",
+          "values": {
+            "Feet": 0.333333,
+            "Saw": 0.3,
+            "Pulse": 0.0,
+            "LPF Cutoff": 0.872021,
+            "LPF Res": 0.05,
+            "Key Track": 0.9,
+            "HPF Cutoff": 0.115689,
+            "VCF Init Lvl": 0.0,
+            "VCF Atk Lvl": 0.0,
+            "VCF Attack": 0.471666,
+            "VCF Decay": 0.566323,
+            "VCF Release": 0.479712,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.132458,
+            "VCA Decay": 0.333333,
+            "VCA Sustain": 0.8,
+            "VCA Release": 0.293289,
+            "Vel Level": 0.0,
+            "Vel Bright": 0.0,
+            "AT Level": 0.0,
+            "AT Bright": 0.3,
+            "Sine": 0.8
+          }
+        },
+        {
+          "name": "Percussive",
+          "values": {
+            "Feet": 0.666667,
+            "Saw": 0.0,
+            "Pulse": 0.0,
+            "LPF Cutoff": 0.872021,
+            "LPF Res": 0.05,
+            "Key Track": 0.9,
+            "HPF Cutoff": 0.115689,
+            "VCF Init Lvl": 0.0,
+            "VCF Atk Lvl": 0.2,
+            "VCF Attack": 0.471666,
+            "VCF Decay": 0.259384,
+            "VCF Release": 0.479712,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.132458,
+            "VCA Decay": 0.333333,
+            "VCA Sustain": 0.8,
+            "VCA Release": 0.293289,
+            "Vel Level": 0.0,
+            "Vel Bright": 0.0,
+            "AT Level": 0.0,
+            "AT Bright": 0.3,
+            "Sine": 0.9
+          }
+        }
+      ]
+    },
+    {
+      "name": "BASS",
+      "variants": [
+        {
+          "name": "Fat",
+          "values": {
+            "Feet": 0.0,
+            "Saw": 0.7,
+            "Pulse": 0.35,
+            "LPF Cutoff": 0.400483,
+            "LPF Res": 0.28,
+            "Key Track": 0.4,
+            "HPF Cutoff": 0.0,
+            "VCF Init Lvl": 0.05,
+            "VCF Atk Lvl": 0.5,
+            "VCF Attack": 0.083572,
+            "VCF Decay": 0.46598,
+            "VCF Release": 0.422525,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.083572,
+            "VCA Decay": 0.492374,
+            "VCA Sustain": 0.8,
+            "VCA Release": 0.381949,
+            "Vel Level": 0.55,
+            "Vel Bright": 0.4,
+            "AT Level": 0.0,
+            "AT Bright": 0.25,
+            "Width": 0.266667,
+            "Sub": 0.3
+          }
+        },
+        {
+          "name": "Pluck",
+          "values": {
+            "Feet": 0.0,
+            "Saw": 0.7,
+            "Pulse": 0.35,
+            "LPF Cutoff": 0.483935,
+            "LPF Res": 0.28,
+            "Key Track": 0.4,
+            "HPF Cutoff": 0.0,
+            "VCF Init Lvl": 0.05,
+            "VCF Atk Lvl": 0.7,
+            "VCF Attack": 0.083572,
+            "VCF Decay": 0.359727,
+            "VCF Release": 0.422525,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.083572,
+            "VCA Decay": 0.482386,
+            "VCA Sustain": 0.0,
+            "VCA Release": 0.324762,
+            "Vel Level": 0.55,
+            "Vel Bright": 0.4,
+            "AT Level": 0.0,
+            "AT Bright": 0.25,
+            "Width": 0.266667,
+            "Sub": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "name": "CLAV",
+      "variants": [
+        {
+          "name": "Bright",
+          "values": {
+            "Feet": 0.333333,
+            "Saw": 0.2,
+            "Pulse": 0.9,
+            "LPF Cutoff": 0.770737,
+            "LPF Res": 0.1,
+            "Key Track": 0.8,
+            "HPF Cutoff": 0.183363,
+            "VCF Init Lvl": 0.0,
+            "VCF Atk Lvl": 0.35,
+            "VCF Attack": 0.048886,
+            "VCF Decay": 0.333333,
+            "VCF Release": 0.453997,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.048886,
+            "VCA Decay": 0.514689,
+            "VCA Sustain": 0.0,
+            "VCA Release": 0.293289,
+            "Vel Level": 0.7,
+            "Vel Bright": 0.5,
+            "AT Level": 0.0,
+            "AT Bright": 0.3,
+            "Width": 0.177778,
+            "PWM": 0.0
+          }
+        },
+        {
+          "name": "Muted",
+          "values": {
+            "Feet": 0.333333,
+            "Saw": 0.1,
+            "Pulse": 0.9,
+            "LPF Cutoff": 0.574863,
+            "LPF Res": 0.1,
+            "Key Track": 0.8,
+            "HPF Cutoff": 0.183363,
+            "VCF Init Lvl": 0.0,
+            "VCF Atk Lvl": 0.35,
+            "VCF Attack": 0.048886,
+            "VCF Decay": 0.30103,
+            "VCF Release": 0.453997,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.048886,
+            "VCA Decay": 0.46598,
+            "VCA Sustain": 0.0,
+            "VCA Release": 0.252714,
+            "Vel Level": 0.7,
+            "Vel Bright": 0.5,
+            "AT Level": 0.0,
+            "AT Bright": 0.3,
+            "Width": 0.111111,
+            "PWM": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "name": "CHOIR",
+      "variants": [
+        {
+          "name": "Aah",
+          "values": {
+            "Feet": 0.333333,
+            "Saw": 0.15,
+            "Pulse": 0.8,
+            "LPF Cutoff": 0.514779,
+            "LPF Res": 0.4,
+            "Key Track": 0.45,
+            "HPF Cutoff": 0.251037,
+            "VCF Init Lvl": 0.0,
+            "VCF Atk Lvl": 0.25,
+            "VCF Attack": 0.798171,
+            "VCF Decay": 0.825707,
+            "VCF Release": 0.747286,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.687696,
+            "VCA Decay": 0.76701,
+            "VCA Sustain": 0.8,
+            "VCA Release": 0.675238,
+            "Vel Level": 0.2,
+            "Vel Bright": 0.15,
+            "AT Level": 0.0,
+            "AT Bright": 0.3,
+            "Width": 0.488889,
+            "PWM": 0.6,
+            "LFO Rate": 0.229476,
+            "LFO Filter": 0.08
+          }
+        },
+        {
+          "name": "Ooh",
+          "values": {
+            "Feet": 0.333333,
+            "Saw": 0.0,
+            "Pulse": 0.8,
+            "LPF Cutoff": 0.425137,
+            "LPF Res": 0.3,
+            "Key Track": 0.45,
+            "HPF Cutoff": 0.251037,
+            "VCF Init Lvl": 0.0,
+            "VCF Atk Lvl": 0.25,
+            "VCF Attack": 0.798171,
+            "VCF Decay": 0.825707,
+            "VCF Release": 0.747286,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.706281,
+            "VCA Decay": 0.76701,
+            "VCA Sustain": 0.8,
+            "VCA Release": 0.686528,
+            "Vel Level": 0.2,
+            "Vel Bright": 0.15,
+            "AT Level": 0.0,
+            "AT Bright": 0.3,
+            "Width": 0.222222,
+            "PWM": 0.6,
+            "LFO Rate": 0.229476,
+            "LFO Filter": 0.08,
+            "Sine": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "name": "SWEEP",
+      "variants": [
+        {
+          "name": "Up",
+          "values": {
+            "Feet": 0.333333,
+            "Saw": 0.8,
+            "Pulse": 0.3,
+            "LPF Cutoff": 0.338358,
+            "LPF Res": 0.5,
+            "Key Track": 0.5,
+            "HPF Cutoff": 0.0,
+            "VCF Init Lvl": 0.0,
+            "VCF Atk Lvl": 0.9,
+            "VCF Attack": 0.832857,
+            "VCF Decay": 0.825707,
+            "VCF Release": 0.479712,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.665714,
+            "VCA Decay": 0.53402,
+            "VCA Sustain": 0.8,
+            "VCA Release": 0.649523,
+            "Vel Level": 0.5,
+            "Vel Bright": 0.3,
+            "AT Level": 0.0,
+            "AT Bright": 0.3
+          }
+        },
+        {
+          "name": "Down",
+          "values": {
+            "Feet": 0.333333,
+            "Saw": 0.8,
+            "Pulse": 0.3,
+            "LPF Cutoff": 0.797158,
+            "LPF Res": 0.5,
+            "Key Track": 0.5,
+            "HPF Cutoff": 0.0,
+            "VCF Init Lvl": 0.9,
+            "VCF Atk Lvl": 0.0,
+            "VCF Attack": 0.0,
+            "VCF Decay": 0.76701,
+            "VCF Release": 0.479712,
+            "VCA Init Lvl": 0.0,
+            "VCA Atk Lvl": 1.0,
+            "VCA Attack": 0.471666,
+            "VCA Decay": 0.53402,
+            "VCA Sustain": 0.8,
+            "VCA Release": 0.649523,
+            "Vel Level": 0.5,
+            "Vel Bright": 0.3,
+            "AT Level": 0.0,
+            "AT Bright": 0.3
+          }
+        }
+      ]
+    }
+  ]
+}

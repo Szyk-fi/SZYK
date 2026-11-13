@@ -61,3 +61,5 @@ chiptunes/*
 
 # The simulator's SD card (see src/apps/sd_browser.rs)
 /sd/
+.vercel
+.env*

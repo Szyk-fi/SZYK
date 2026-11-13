@@ -70,7 +70,7 @@
 //! `draw_mod_panel`) -- the ADSR gets one too (`draw_adsr_panel`).
 
 use super::plaits_layout::LayoutWatcher;
-use super::plaits_play::{self as play, ExprSettings, KeySrc, Moment, Surfaces, Target, Voices};
+use super::plaits_play::{self as play, ExprSettings, KeySrc, Moment, PlaitsAssign, Surfaces, Target, Voices};
 use crate::app::play_kit::{KitConfig, Layer, PlayHost, PlayKit, Routes};
 use crate::app::{App, Input};
 use crate::arpeggiator::{Arpeggiator, PATTERN_NAMES as ARP_PATTERN_NAMES};
@@ -669,6 +669,9 @@ pub struct PlaitsApp {
     /// knobs, moments.
     kit: PlayKit,
     expr: ExprSettings,
+    /// The ASSIGN sheet's state for Plaits (its edits go into `expr`).
+    asg: PlaitsAssign,
+    asg_ready: bool,
     voices: Voices,
     /// A stick click kept the sound; the stick is ignored until centred.
     stick_kept: bool,
@@ -718,6 +721,8 @@ impl PlaitsApp {
             audio_bus,
             kit: PlayKit::new(kit_config(), !cfg!(test)),
             expr: ExprSettings::default(),
+            asg: PlaitsAssign::default(),
+            asg_ready: false,
             voices: Voices::default(),
             stick_kept: false,
             audio_env: 0.0,
@@ -1958,7 +1963,18 @@ impl App for PlaitsApp {
         // Plaits routes expression in its own DSP; show what it really does.
         col.stick_label = format!("{} / {}", self.expr.stick_x.name(), self.expr.stick_y.name());
         col.hand_labels = [self.expr.hand_l.name().to_string(), if self.expr.theremin && self.expr.hand_r == Target::Pitch { "Theremin".into() } else { self.expr.hand_r.name().to_string() }];
+        if self.asg.open || self.asg.learning() {
+            let values: [String; 6] = std::array::from_fn(|i| match play::SHEET_TARGETS[i].1 {
+                Some(c) => self.kit_value(c),
+                None => format!("{} st range", self.expr.hand_range),
+            });
+            let norms: [f32; 6] = std::array::from_fn(|i| play::SHEET_TARGETS[i].1.and_then(|c| self.kit_norm(c)).unwrap_or(0.5));
+            col.assign = Some(Box::new(self.asg.view(&self.expr, &values, &norms)));
+        }
         Some(col)
+    }
+    fn assign_own(&self) -> bool {
+        true
     }
     /// F3 runs the arpeggiator -- Plaits has no transport of its own.
     fn running(&self) -> Option<bool> {
@@ -2047,9 +2063,22 @@ impl App for PlaitsApp {
 
     fn tick(&mut self, input: &Input) {
         self.layout.poll();
+        if !self.asg_ready {
+            self.asg_ready = true;
+            self.asg = PlaitsAssign::new(!cfg!(test), &mut self.expr);
+        }
         let mut kit = std::mem::take(&mut self.kit);
         let step = kit.tick(self, input);
         self.kit = kit;
+        // ASSIGN: the sheet's edits and learn go straight into the expression settings (`play::perf` renders them).
+        {
+            let knobs: [f32; 5] = std::array::from_fn(|i| self.knob(play::SHEET_TARGETS[i].1.unwrap_or(0)).map_or(0.5, |k| k.get()));
+            let touched = self.kit.touched().and_then(|c| play::SHEET_TARGETS.iter().position(|t| t.1 == Some(c)));
+            self.asg.tick(&mut self.expr, input, knobs, touched);
+            if let Some(msg) = self.asg.take_status() {
+                self.kit.flash(msg);
+            }
+        }
         let input = &step.input;
         if step.menu {
             let rows = self.visible_rows();

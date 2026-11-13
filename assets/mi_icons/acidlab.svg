@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Acid Lab (groovebox): a resonant filter sweep over a row of sequencer steps. Original artwork. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 33h9c4 0 5-4 7.5-10s5-7 7 0 3 10 7 10h7.5"/>
+    <path d="M7 42h4M16.5 42h4M26 42h4M35.5 42h4"/>
+    <path d="M9 6v4M17 6v4M25 6v4M33 6v4M41 6v4" stroke-width="2.4" opacity="0.55"/>
+  </g>
+</svg>

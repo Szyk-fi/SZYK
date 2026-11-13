@@ -1,4 +1,4 @@
-//! Family 8: Camera, AI and clinical glass: cool translucent panels, hairlines.
+//! Family 8: clinical glass: cool translucent panels, hairlines.
 //!
 //! Own this file to flavour the apps listed in `APPS`: give each a `pub static` (start from `..BASE`) and an
 //! `Entry` below. Nothing outside this file (and `flavour_family_glass.slint`) needs to change.
@@ -37,13 +37,20 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["color_motion", "crowd", "face", "gesture", "scope", "tuner", "vector_filter", "atlas", "tessera", "membrane", "murmur", "bent", "graft"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
     bg: 0x0A0A18, ink: 0xECEBFA, dim: 0x9894C0, panel: 0x131229, panel_hi: 0x1E1C3B, panel_ink: 0xECEBFA, panel_dim: 0x9C98C6,
     edge: 0x38356A, accent: 0xB69CFF, accent2: 0x5CE1C6, signal: 0x5CE1C6, well: 0x05050F, trace: 0x7EF0D2, material: 0x1E1C3B, chrome: 0x06060E,
     dial: 6, scope: 2, ..BASE
+};
+
+/// Dread: black glass and white hairlines, nothing else; the neon visualiser inside the app is the only colour.
+pub static DREAD: FlavourDef = FlavourDef {
+    bg: 0x000000, ink: 0xF0F0F0, dim: 0x9A9A9A, panel: 0x0A0A0A, panel_hi: 0x161616, panel_ink: 0xF0F0F0, panel_dim: 0x9A9A9A,
+    edge: 0x4A4A4A, accent: 0xFFFFFF, accent2: 0xBBBBBB, signal: 0xFFFFFF, well: 0x000000, trace: 0xE8E8E8, material: 0x161616, chrome: 0x000000,
+    dial: 5, scope: 1, radius: 2, ..BASE
 };
 
 /// Scope: a lab oscilloscope. Near-black green glass, phosphor trace, amber trigger accent, stepped timebase knobs.
@@ -65,34 +72,6 @@ pub static ATLAS: FlavourDef = FlavourDef {
     bg: 0x0A0714, ink: 0xF0EAFF, dim: 0xA79BC9, panel: 0x151026, panel_hi: 0x211A3A, panel_ink: 0xF0EAFF, panel_dim: 0xB0A5D0,
     edge: 0x3B2F63, accent: 0xB58CFF, accent2: 0x4DE3C8, signal: 0x4DE3C8, well: 0x060410, trace: 0xD9C6FF, material: 0x211A3A, chrome: 0x070510,
     dial: 7, scope: 0, ..BASE
-};
-
-/// Face: cool cyan glass HUD over a navy well, the landmark mesh in ice.
-pub static FACE: FlavourDef = FlavourDef {
-    bg: 0x050B14, ink: 0xE8F6FF, dim: 0x8FB0C6, panel: 0x0C1826, panel_hi: 0x14263A, panel_ink: 0xE8F6FF, panel_dim: 0x8FB0C6,
-    edge: 0x234560, accent: 0x6EDCFF, accent2: 0xFF8FB8, signal: 0x6EDCFF, well: 0x03070D, trace: 0x9AE8FF, material: 0x14263A, chrome: 0x040910,
-    ..BASE
-};
-
-/// Gesture: phosphor green skeleton on black-green glass, glowing trails.
-pub static GESTURE: FlavourDef = FlavourDef {
-    bg: 0x040D09, ink: 0xE6FAEE, dim: 0x8FB8A0, panel: 0x0B1A13, panel_hi: 0x12291E, panel_ink: 0xE6FAEE, panel_dim: 0x8FB8A0,
-    edge: 0x245A40, accent: 0x78FFAA, accent2: 0xFFCD64, signal: 0x78FFAA, well: 0x020604, trace: 0xA8FFCB, material: 0x12291E, chrome: 0x030A06,
-    ..BASE
-};
-
-/// Crowd: amber headcount plate on warm black glass.
-pub static CROWD: FlavourDef = FlavourDef {
-    bg: 0x0E0A05, ink: 0xFFF1DC, dim: 0xBBA27E, panel: 0x1A130A, panel_hi: 0x2A1F10, panel_ink: 0xFFF1DC, panel_dim: 0xBBA27E,
-    edge: 0x5A4220, accent: 0xFFBE3C, accent2: 0x7CC4FF, signal: 0xFFBE3C, well: 0x070503, trace: 0xFFD98A, material: 0x2A1F10, chrome: 0x080603,
-    ..BASE
-};
-
-/// Color/Motion: magenta spectrum chips and a motion heat map on violet glass.
-pub static COLOR_MOTION: FlavourDef = FlavourDef {
-    bg: 0x0B0812, ink: 0xF6EEFA, dim: 0xB0A2C4, panel: 0x171127, panel_hi: 0x241B3A, panel_ink: 0xF6EEFA, panel_dim: 0xB0A2C4,
-    edge: 0x42335E, accent: 0xFF78C8, accent2: 0xFFD25A, signal: 0xFF78C8, well: 0x06040B, trace: 0xFFA6DC, material: 0x241B3A, chrome: 0x070509,
-    ..BASE
 };
 
 /// Tuner: a brass-plated strobe and needle tuner on warm black.
@@ -136,13 +115,10 @@ pub static TABLE: FamilyTable = FamilyTable {
     base: &BASE,
     entries: &[
         Entry { id: "tessera", name: "Tessera", def: &TESSERA },
+        Entry { id: "dread", name: "Dread", def: &DREAD },
         Entry { id: "scope", name: "Scope", def: &SCOPE },
         Entry { id: "vector_filter", name: "Vector Filter", def: &VECTOR_FILTER },
         Entry { id: "atlas", name: "Atlas", def: &ATLAS },
-        Entry { id: "face", name: "Face", def: &FACE },
-        Entry { id: "gesture", name: "Gesture", def: &GESTURE },
-        Entry { id: "crowd", name: "Crowd", def: &CROWD },
-        Entry { id: "color_motion", name: "Color Motion", def: &COLOR_MOTION },
         Entry { id: "tuner", name: "Tuner", def: &TUNER },
         Entry { id: "membrane", name: "Membrane", def: &MEMBRANE },
         Entry { id: "murmur", name: "Murmur", def: &MURMUR },

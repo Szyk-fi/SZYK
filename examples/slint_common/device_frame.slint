@@ -419,6 +419,10 @@ export component DeviceFrame inherits Window {
     callback key-target-selected(int);
     in property <bool> key-target-current-available: false;
     callback midi-arm-toggled();
+    // The ASSIGN chip in the title row: opens the sheet that gives the stick and the other sources their targets.
+    in-out property <bool> assign-available: false;
+    in-out property <bool> assign-lit: false;
+    callback assign-pressed();
     in property <[BarSegment]> bar: [
         { label: "F1  SETTINGS", active: false },
         { label: "F2  HOME", active: false },
@@ -599,6 +603,21 @@ export component DeviceFrame inherits Window {
                                 letter-spacing: 0.6px;
                                 color: root.screen-ink.with-alpha(0.6);
                                 vertical-alignment: center;
+                            }
+                            // ASSIGN: the stick, hands and wheels to the app's parameters. The touch area is the whole 40 px row.
+                            if root.assign-available : VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 78px; height: 24px; border-radius: 12px;
+                                    background: root.assign-lit ? root.accent : transparent;
+                                    border-width: 1px; border-color: root.assign-lit ? root.accent : root.screen-ink.with-alpha(0.55);
+                                    Text {
+                                        text: "ASSIGN"; font-family: root.chrome-font; font-size: 12px; font-weight: 700; letter-spacing: 1px;
+                                        color: root.assign-lit ? root.screen-bg : root.screen-ink.with-alpha(0.9);
+                                        horizontal-alignment: center; vertical-alignment: center;
+                                    }
+                                    TouchArea { y: -8px; height: 40px; clicked => { root.assign-pressed(); } }
+                                }
                             }
                             // MIDI ARM, on the screen: where pads and notes go.
                             // Tap arms / disarms the app you are in; the ▾ opens

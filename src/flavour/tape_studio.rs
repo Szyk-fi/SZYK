@@ -1,6 +1,6 @@
 //! Family 3: Tape and analog studio: paper, reels, VU needles, brass.
 //!
-//! Each of the eight apps has its own colour world and its own hero (see docs/APP_FLAVOURS.md):
+//! Each of the first eight apps has its own colour world and its own hero (see docs/APP_FLAVOURS.md):
 //! Looper (reel-to-reel deck), Studio (warm console), Master (brass mastering desk), Memories (film archive),
 //! Radio (valve-radio dial glass), Now Playing (record sleeve and vinyl), Field (canvas field recorder),
 //! Projects (manila filing shelf). `bevel` carries the variant code (61 to 68) the bodies branch on, as the

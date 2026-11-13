@@ -111,3 +111,9 @@ layer was showing.
 The Slint screen needs no per-app change: when `play_column()` returns
 `Some`, the shared `PlayColumn` replaces the parameter list next to the
 app's own panel.
+
+## Editing the routes: the ASSIGN sheet
+
+The stick, hands, mod wheel, aftertouch and pad pressure routes of every app are editable on the ASSIGN sheet (title-bar chip,
+or hold L1 and click the stick), with an amount, a curve, spring or latch and up to three targets per source. Bind-by-wiggling on
+the Controls layer still works and edits the same table. See [ASSIGN](ASSIGN.md).

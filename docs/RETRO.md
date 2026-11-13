@@ -20,8 +20,7 @@ and none may be added. `roms/` and `saves/` are gitignored; keep them that way.
   Arcade boards are run "bare" (no ROM), which the `phosphor-machines` registry offers. A plain
   `cargo test` opens nothing from `roms/`. A few tests look at the owner's own dumps and are **opt-in**:
   `PORTAMAX_USER_ROMS=1 cargo test --release` (they skip silently when no dump is there; with the variable
-  set they open whatever is in `roms/`, so only set it on your own machine). `PORTAMAX_NEOGEO_DIAG=1` runs
-  the Neo Geo BIOS boot diagnostic (below). No game is ever copied, bundled or committed.
+  set they open whatever is in `roms/`, so only set it on your own machine). No game is ever copied, bundled or committed.
 * Zipped ROMs are not read; unzip them (an arcade set is a folder of chip files named as in MAME).
 
 ## Where games go
@@ -305,18 +304,14 @@ never given its clock):
 Approximations still in: vertical shrink is linear without `000-lo.lo`; horizontal shrink drops columns evenly;
 no 96-sprites-per-line limit; the frame is drawn once at the end of the frame (no per-line effects); no raster IRQ.
 
-Test it on your own machine (nothing is stored): `PORTAMAX_USER_ROMS=1 PORTAMAX_NEOGEO_RUN=1
-PORTAMAX_NEOGEO_FRAMES=900 PORTAMAX_NEOGEO_STILLS=<dir> cargo test --release --bin portamax-sim -- headless_real
---nocapture` (frames hashed, audio peak, ms per frame, PNG stills, a save-state round trip), and
+Test it on your own machine (nothing is stored):
 `PORTAMAX_USER_ROMS=1 PORTAMAX_NEOGEO_STILLS=<dir> cargo test --release --bin portamax-sim -- a_users_neogeo`
 (through the whole app: 800x480 panel, a 1600x900 composed picture, sound in the ring, a state round trip).
 
 ### Neo Geo: why real cartridges stalled, and what was done
 
-Diagnosis (with `PORTAMAX_NEOGEO_DIAG=1 cargo test --release --bin portamax-sim -- bios_boot_diagnostic --nocapture`,
-which boots the owner's BIOS with a homebrew header and prints where the 68000 is, the fix layer as text, the
-hardware the BIOS touches and the last video accesses; `PORTAMAX_NEOGEO_BIOS=<part of file name>` picks the
-BIOS, `..._START`, `..._CLEAR_A/B/DIP` press or clear inputs, `..._FREEZE_PC` stops the trace at an address):
+Diagnosis (made with a boot diagnostic that booted the owner's BIOS with a homebrew header; the BIOS/cartridge boot tests were
+removed at the owner's request, 2026-11-11):
 
 1. The core skipped the BIOS and jumped to the cartridge's entry. Every real cartridge calls into the BIOS
    (SYSTEM_INT1, the sound handshake, the backup RAM) and was waiting on things that were not there.

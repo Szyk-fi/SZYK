@@ -15,104 +15,6 @@ Every row is read from the manifest and then checked against the code and, where
 
 Units: V/Oct and CV are -1..1 on the ModBus (V/Oct: 1.0 = 5 V = 60 semitones, 0 = middle C), gates and triggers cross 0.5 up / 0.25 down, Level is a 0..1 gain. Every sound app also has `Mixer: <App> Level` (omitted). Numbered runs are collapsed.
 
-## ai
-
-### Color Motion
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| out | Color Motion: Hue | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Saturation | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Value | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Red | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Green | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Blue | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Brightness | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Contrast | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Motion | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Flow X | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Flow Y | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Speed | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Moving | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Bright | CV | unverified | declared; did not move in the generic scenario |
-| out | Color Motion: Hit | CV | unverified | declared; did not move in the generic scenario |
-
-### Crowd
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| out | Crowd: Headcount | CV | unverified | declared; did not move in the generic scenario |
-| out | Crowd: Motion | CV | unverified | declared; did not move in the generic scenario |
-| out | Crowd: Flow X | CV | unverified | declared; did not move in the generic scenario |
-| out | Crowd: Flow Y | CV | unverified | declared; did not move in the generic scenario |
-| out | Crowd: Centre X | CV | unverified | declared; did not move in the generic scenario |
-| out | Crowd: Centre Y | CV | unverified | declared; did not move in the generic scenario |
-| out | Crowd: Tempo | CV | unverified | declared; did not move in the generic scenario |
-| out | Crowd: Busy | CV | unverified | declared; did not move in the generic scenario |
-| out | Crowd: Arrive | CV | unverified | declared; did not move in the generic scenario |
-| out | Crowd: Leave | CV | unverified | declared; did not move in the generic scenario |
-| out | Crowd: Clock | gate/trig | works | moved in the audit |
-
-### Face
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| out | Face: Yaw | CV | unverified | declared; did not move in the generic scenario |
-| out | Face: Pitch | CV | unverified | declared; did not move in the generic scenario |
-| out | Face: Roll | CV | unverified | declared; did not move in the generic scenario |
-| out | Face: Mouth | CV | unverified | declared; did not move in the generic scenario |
-| out | Face: Smile | CV | unverified | declared; did not move in the generic scenario |
-| out | Face: Brows | CV | unverified | declared; did not move in the generic scenario |
-| out | Face: X | CV | unverified | declared; did not move in the generic scenario |
-| out | Face: Y | CV | unverified | declared; did not move in the generic scenario |
-| out | Face: Depth | CV | unverified | declared; did not move in the generic scenario |
-| out | Face: Mouth Open | CV | unverified | declared; did not move in the generic scenario |
-| out | Face: Smiling | CV | unverified | declared; did not move in the generic scenario |
-| out | Face: Brows Up | CV | unverified | declared; did not move in the generic scenario |
-
-### Gesture
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| out | notes Gesture | notes | unverified | declared; the generic scenario did not make it play |
-| out | Gesture: L X | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Y | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Depth | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Pinch | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Spread | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Thumb | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Index | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Middle | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Ring | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Little | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Fist | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Point | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Peace | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Thumbs Up | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Pinching | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: L Palm | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R X | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Y | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Depth | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Pinch | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Spread | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Thumb | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Index | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Middle | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Ring | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Little | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Fist | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Point | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Peace | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Thumbs Up | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Pinching | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: R Palm | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: Swipe Left | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: Swipe Right | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: Swipe Up | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: Swipe Down | CV | unverified | declared; did not move in the generic scenario |
-| out | Gesture: Hands | CV | unverified | declared; did not move in the generic scenario |
-
 ## cv
 
 ### ADSR
@@ -467,6 +369,24 @@ No ports (a screen-only app).
 
 ## instrument
 
+### Acid Lab
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Acid Lab: Bass 1–2 Cutoff (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Acid Lab: Run | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Acid Lab | audio | wired | declared on the AudioBus |
+| out | notes Acid Lab Bass 1–2 (2) | notes | works | notes seen in the audit |
+| out | notes Acid Lab Drums | notes | works | notes seen in the audit |
+| out | Acid Lab: Step Clock | gate/trig | works | moved in the audit |
+| out | Acid Lab: Accent | CV | works | moved in the audit |
+| out | Acid Lab: Bass 1–2 Gate (2) | gate/trig | works/unverified | moved in the audit |
+| out | Acid Lab: Kick Trig | gate/trig | works | moved in the audit |
+| out | Acid Lab: Snare Trig | gate/trig | unverified | declared; did not move in the generic scenario |
+| out | Acid Lab: Hat Trig | gate/trig | unverified | declared; did not move in the generic scenario |
+| out | Acid Lab: Clap Trig | gate/trig | unverified | declared; did not move in the generic scenario |
+| out | Acid Lab: Bass 1–2 Pitch (2) | CV | works/unverified | moved in the audit |
+
 ### Analog Drums
 
 | dir | port | kind | status | note |
@@ -604,6 +524,18 @@ No ports (a screen-only app).
 | in | Atlas: Level | level | works | measured: driving it changes the sound |
 | out | audio Atlas | audio | works | audible in the audit |
 
+### Bent
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Bent: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Bent: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Bent: Level | level | works | measured: driving it changes the sound |
+| in | Bent: Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Bent: Resonance | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Bent | audio | works | audible in the audit |
+
 ### Braids
 
 | dir | port | kind | status | note |
@@ -646,6 +578,39 @@ No ports (a screen-only app).
 | out | Chordsmith: Gate Out | gate/trig | works | moved in the audit |
 | out | Chordsmith: Trig Out | gate/trig | works | moved in the audit |
 
+### Circuits
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Circuits: Age | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Circuits: Temp | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Circuits: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Circuits: Trig | gate/trig | works | measured: driving it changes the sound |
+| out | audio Circuits | audio | works | audible in the audit |
+
+### Colossus
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Colossus: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Colossus: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Colossus: Level | level | works | measured: driving it changes the sound |
+| in | Colossus: I Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Colossus: II Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Colossus: Brilliance | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Colossus: Layer Mix | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Colossus: Chorus Mix | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Colossus: Ribbon | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Colossus: Bend | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Colossus | audio | works | audible in the audit |
+| out | Colossus: LFO I | CV | works | moved in the audit |
+| out | Colossus: LFO II | CV | works | moved in the audit |
+| out | Colossus: Filter Env | CV | works | moved in the audit |
+| out | Colossus: Amp Env | CV | works | moved in the audit |
+| out | Colossus: Ribbon | CV | unverified | declared; did not move in the generic scenario |
+
 ### Constellation
 
 | dir | port | kind | status | note |
@@ -679,6 +644,26 @@ No ports (a screen-only app).
 | in | Dexed: Mod | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Dexed: Pressure | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Dexed | audio | works | audible in the audit |
+
+### Dread
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Dread: Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Dread: Mass | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Dread: Dark | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Dread: Motion | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Dread: Heat | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Dread: Depth | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Dread: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Dread: Trig | gate/trig | works | measured: driving it changes the sound |
+| out | audio Dread | audio | works | audible in the audit |
+| out | Dread: Env | CV | works | moved in the audit |
+| out | Dread: LFO 1–2 (2) | CV | works | moved in the audit |
+| out | Dread: Evolve | CV | works | moved in the audit |
+| out | Dread: Level | level | works | moved in the audit |
+| out | Dread: Gate | gate/trig | works | moved in the audit |
 
 ### Dream
 
@@ -748,6 +733,18 @@ No ports (a screen-only app).
 | out | Emcee: Pitch | CV | works | moved in the audit |
 | out | Emcee: Ad-lib | CV | unverified | declared; did not move in the generic scenario |
 
+### Graft
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Graft: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Graft: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Graft: Level | level | works | measured: driving it changes the sound |
+| in | Graft: Morph | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Graft: Vibrato | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Graft | audio | works | audible in the audit |
+
 ### Hydra
 
 | dir | port | kind | status | note |
@@ -797,11 +794,35 @@ No ports (a screen-only app).
 | n/a | Level | - | n/a | the player surface: the Mixer strip is its level. |
 | n/a | Gate Out | - | n/a | its notes already leave through the Notes cable and through the Pads node's V/Oct, Gate and Trig outputs. |
 
+### Membrane
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Membrane: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Membrane: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Membrane: Level | level | works | measured: driving it changes the sound |
+| in | Membrane: Stiffness | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Membrane: Damping | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Membrane | audio | works | audible in the audit |
+
 ### Mouth Drums
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | out | audio Mouth Drums | audio | wired | declared on the AudioBus |
+
+### Murmur
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Murmur: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Murmur: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Murmur: Level | level | works | measured: driving it changes the sound |
+| in | Murmur: Stretch | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Murmur: Cloud | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Murmur | audio | works | audible in the audit |
 
 ### Norns
 
@@ -849,6 +870,26 @@ No ports (a screen-only app).
 | in | Plaits: Level | level | works | measured: driving it changes the sound |
 | out | audio Plaits | audio | works | audible in the audit |
 
+### Pomplemouse
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
+| in | notes | notes | works | a held note makes sound |
+| in | Pomplemouse: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Pomplemouse: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Pomplemouse: Level | level | works | measured: driving it changes the sound |
+| in | Pomplemouse: Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Pomplemouse: Sweep | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Pomplemouse: Echo Mix | level | wired | the app holds the input; the audit cannot drive it generically |
+| in | Pomplemouse: Pump Depth | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Pomplemouse | audio | works | audible in the audit |
+| out | Pomplemouse: Gate | gate/trig | works | moved in the audit |
+| out | Pomplemouse: Pitch | CV | works | moved in the audit |
+| out | Pomplemouse: Envelope | CV | works | moved in the audit |
+| out | Pomplemouse: Pump | CV | unverified | declared; did not move in the generic scenario |
+| out | Pomplemouse: Step | CV | unverified | declared; did not move in the generic scenario |
+
 ### Rev2
 
 | dir | port | kind | status | note |
@@ -891,6 +932,17 @@ No ports (a screen-only app).
 | in | Rings: Trig | gate/trig | works | measured: driving it changes the sound |
 | in | Rings: Level | level | works | measured: driving it changes the sound |
 | out | audio Rings | audio | works | audible in the audit |
+
+### Sampler
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Sampler: Tune | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Sampler: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Sampler: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Sampler: Level | level | works | measured: driving it changes the sound |
+| out | audio Sampler | audio | works | audible in the audit |
 
 ### Slicer
 
@@ -1597,4 +1649,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-99 apps. Port rows: 211 works, 670 wired, 180 unverified, 0 declared only, 0 missing, 9 n/a.
+106 apps. Port rows: 277 works, 702 wired, 111 unverified, 0 declared only, 0 missing, 9 n/a.

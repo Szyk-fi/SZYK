@@ -1,0 +1,19 @@
+id = "circuits"
+name = "Circuits"
+icon = "mi_icons/circuits.svg"
+category = "instrument"
+description = "A synth workshop where every part is real: oscillators built from transistor pairs, tempco resistors and capacitors that are drawn from a serial number, wear with age, drift with temperature and warm up, so the instrument ages the way an old one does."
+audio_outputs = ["Circuits"]
+notes_in = true
+
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Circuits Level",
+    "Circuits: Age",
+    "Circuits: Temp",
+    "Circuits: V/Oct",
+    "Circuits: Trig",
+]
+
+[port_kinds]
+"Circuits: Trig" = "trig"

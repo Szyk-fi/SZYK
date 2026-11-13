@@ -42,6 +42,12 @@ impl FrameBuffer {
         &self.panel
     }
 
+    /// The panel image `panel_buffer` last produced, without redoing the fit.
+    #[allow(dead_code)] // only the main binary streams it (remote play)
+    pub fn presented_panel(&self) -> &[u32] {
+        &self.panel
+    }
+
     pub fn buffer(&self) -> &[u32] {
         &self.pixels
     }

@@ -1,0 +1,34 @@
+id = "pomplemouse"
+name = "Pomplemouse"
+icon = "mi_icons/pomplemouse.svg"
+category = "instrument"
+description = "A sunset rack of French-touch sounds: twelve voice models (ladder, chorus and pad polys, drum machines, vocoder, FM, piano), two at once, with arp, pattern sequencer, tape echo, reverb, pump, sweep and eight morphing scenes."
+notes_in = true
+audio_in = true
+audio_in_ports = ["Voice"]
+audio_outputs = ["Pomplemouse"]
+
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Pomplemouse Level",
+    "Pomplemouse: V/Oct",
+    "Pomplemouse: Trig",
+    "Pomplemouse: Level",
+    "Pomplemouse: Cutoff",
+    "Pomplemouse: Sweep",
+    "Pomplemouse: Echo Mix",
+    "Pomplemouse: Pump Depth",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Pomplemouse: Gate",
+    "Pomplemouse: Pitch",
+    "Pomplemouse: Envelope",
+    "Pomplemouse: Pump",
+    "Pomplemouse: Step",
+]
+
+[port_kinds]
+"Pomplemouse: Trig" = "gate"
+"Pomplemouse: Gate" = "gate"
+"Pomplemouse: Step" = "gate"

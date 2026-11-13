@@ -185,3 +185,51 @@ Each preset is a style plus a use (Straight, Pocket Deep, Hype Stack, Gate Machi
 - **Output: MIX / SOLO.** A Plaits control: menu Voice, row Output; also the settings list and knob page 5 (with Voices). It is a saved parameter called `Output` (0 is MIX, 1 is SOLO). MIX is the default and is the signal exactly as before; a test hashes the legato run of six presets against the build that predates the option.
   SOLO lets only the newest key's voice speak: older voices fade out over 8 ms, and the newest key's own release still rings. The Chords layer is not restricted, since several voices are its point.
   In Mono mode the chord voices are left out. With one key at a time, SOLO equals MIX sample for sample. The factory bank carries Output at 0, so loading a factory preset returns to MIX; a preset may set it to 1, and a user preset keeps whatever was on the panel.
+
+## Acid Lab (groovebox)
+| App | Presets | Made by | Tests |
+|---|---|---|---|
+| Acid Lab | 110 in 10 categories (`assets/presets/acidlab.json`) | `tools/gen_acidlab.py` | `apps::acidlab::preset_tests`: every session is played from the top for 8 s through the real processor, stopped, and its tail measured by the shared harness (level 0.25..0.9, ring-out, parameter and audio distance between sessions) |
+
+Acid Lab uses its own preset source (a session is the tempo, every knob, the bass and drum patterns and a song, not just knob
+values), so the bank is not a generic bank. Categories: Acid House, Techno, Electro, Breaks, Trance, Hip House, Minimal,
+Industrial, Downtempo, Italo Disco. Settings and patterns only; nothing was heard by ear.
+
+## Circuits (a synth built from real parts)
+| App | Presets | Made by | Tests |
+|---|---|---|---|
+| Circuits | 36 in 3 categories (`assets/presets/circuits.json`): each of the twelve collections as a new unit, a thirty-year-old unit and a unit warming up | `tools/gen_circuits.py` | `apps::circuits::preset_tests`: each preset loads through the generic backend, plays A4 through the real processor at a sane level, dies away on the release, and gives the pitch the part model predicts for its unit (measured from the audio, within 0.7 cent) |
+
+A preset is a *unit*: a SERIAL (which physical instrument), an AGE, a TEMP, WARM-UP and CHAOS, and nothing else. It never moves the
+level and never stores DRAMA (planned, off after every load). Categories: Fresh 4, Aged 4, Climate 4. The shared acceptance harness is not used at this milestone
+because the units differ by cents of tuning, not by timbre; it takes over when the blocks arrive (M3). Settings only; nothing was heard by ear.
+
+## Dread (cinematic synthesizer)
+| App | Presets | Made by | Tests |
+|---|---|---|---|
+| Dread | 185 in 10 categories (`assets/presets/dread.json`) | `tools/gen_dread.py` with the tables in `tools/dread_presets.py` | `apps::dread::preset_tests`: each preset is played for 4 s (a chord for the arpeggios, a low note for drones, basses and impacts), released (a latched drone by its second key press, the three freezes switched off) and its 12 s tail measured by the shared harness (level 0.1..0.9, ring-out, parameter and audio distance within a category) plus a rule per category |
+
+A generic bank: every control is a saved parameter, the bank's `init` names all of them (so a preset never inherits the one
+before) and a preset names only what it sets. Categories: Drone 21, Bass 20, Pad 20, Lead 20, Impact 19, Texture 20, Choir 19, Arp 20, Pulse 14 (sequenced basses and arps in ARP mode) and Noir 12
+(80s dark-synth and film-score colours: rain-soaked pads, a lonely lead, a distant horn, risers and falls). The generator
+reads the control list from `src/apps/dread/params.rs`, so labels, ranges and choice lists cannot drift. Nothing was heard by ear.
+
+## Colossus (dual-layer polysynth)
+| App | Presets | Made by | Tests |
+|---|---|---|---|
+| Colossus | 134 in 12 categories (`assets/presets/colossus.json`) | `tools/gen_colossus.py` | `apps::colossus::preset_tests`: the shared acceptance harness (sounds, peak 0.25 to 0.9, clean release tail, unique, category rules), no trade names, no inherited state |
+
+A generic parameter bank (all 95 controls per preset). Categories: Brass 16, Strings 13, Pads 13, Keys 12, Leads 11, Bass 11,
+Organ 9, Effects 9, Soundscapes 8, Noir 14, Neon 9, Menace 9 (the last three hold the 80s sci-fi noir and horror-score sounds: swelling
+brass over strings, split-keyboard bass and lead, stabs and ostinato basses, drones, dissonant clusters). The generator works in plain units; the Master level is trimmed by the ignored test
+`calibrate_colossus` so each chord peaks near 0.5 and the generator keeps those values on regeneration. Settings only;
+nothing was heard by ear.
+
+## Pomplemouse (twelve-model rack)
+| App | Presets | Made by | Tests |
+|---|---|---|---|
+| Pomplemouse | 150 in 9 categories (`assets/presets/pomplemouse.json`) | `tools/gen_pomplemouse.py` | `apps::pomplemouse::preset_tests`: the shared acceptance harness (sounds, peak 0.15 to 0.9, clean release tail, unique), at least six per model, at least eight Songs with a pattern or arp, no trade names |
+
+A generic parameter bank written in plain units (Hz, seconds, cents, choices by name) and converted with the app's own maths.
+Categories: Keys 25, Bass 23, Leads 19, Drums 18, Songs 18, Arps 14, Textures 13, Pads 11, Voices 9. Songs carry a pattern, drum lanes, arp or FX.
+Masters are trimmed by the ignored test `trim_the_levels` (held peak near 0.5). Settings only; nothing was heard by ear.

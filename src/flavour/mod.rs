@@ -236,17 +236,25 @@ pub fn tables() -> [&'static FamilyTable; 11] {
 
 /// The family an app belongs to (every shipped app has one).
 pub fn family_of(id: &str) -> Option<Family> {
+    let id = id.split('~').next().unwrap_or(id);
     tables().iter().find(|t| t.apps.contains(&id)).map(|t| t.family)
 }
 
 /// The app's finished flavour, if it has one. `None` means: keep the existing look.
 pub fn lookup(id: &str) -> Option<&'static FlavourDef> {
+    let id = id.split('~').next().unwrap_or(id);
     tables().iter().flat_map(|t| t.entries.iter()).find(|e| e.id == id).map(|e| e.def)
 }
 
 /// As `lookup`, by the manifest display name (what the shell's `active-app-name` carries).
 pub fn lookup_by_name(name: &str) -> Option<&'static FlavourDef> {
-    tables().iter().flat_map(|t| t.entries.iter()).find(|e| e.name == name).map(|e| e.def)
+    let find = |n: &str| tables().iter().flat_map(|t| t.entries.iter()).find(|e| e.name == n).map(|e| e.def);
+    if let Some(d) = find(name) {
+        return Some(d);
+    }
+    // A second copy of an app ("Peaks 2") wears the look of the original.
+    let (base, n) = name.rsplit_once(' ')?;
+    if n.parse::<usize>().ok().filter(|n| *n >= 2).is_some() { find(base) } else { None }
 }
 
 /// The look to use when one is needed for any app: its entry, else its family's base, else the default.
@@ -254,6 +262,7 @@ pub fn resolve(id: &str) -> &'static FlavourDef {
     if let Some(d) = lookup(id) {
         return d;
     }
+    let id = id.split('~').next().unwrap_or(id);
     tables().iter().find(|t| t.apps.contains(&id)).map(|t| t.base).unwrap_or(&DEFAULT_REF)
 }
 
@@ -274,6 +283,16 @@ pub fn contrast(a: u32, b: u32) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn copies_of_an_app_wear_the_original_look() {
+        let base = lookup_by_name("Peaks").expect("Peaks has a flavour");
+        assert!(std::ptr::eq(base, lookup_by_name("Peaks 2").expect("copy")));
+        assert!(std::ptr::eq(base, lookup_by_name("Peaks 7").expect("copy")));
+        assert!(lookup_by_name("Peaks 1").is_none());
+        assert!(std::ptr::eq(lookup("peaks").unwrap(), lookup("peaks~2").unwrap()));
+        assert_eq!(family_of("peaks"), family_of("peaks~3"));
+    }
+
     use super::*;
     use std::collections::BTreeSet;
 

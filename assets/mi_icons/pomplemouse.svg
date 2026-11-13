@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Pomplemouse (sunset rack of French-touch sounds): a half grapefruit setting over a wave. Original artwork. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 30a16 16 0 0 1 32 0"/>
+    <path d="M24 30V16M24 30l-9-10M24 30l9-10" stroke-width="2.4" opacity="0.7"/>
+    <path d="M4 38c4-5 7-5 10 0s6 5 10 0 7-5 10 0 6 5 10 0"/>
+  </g>
+</svg>

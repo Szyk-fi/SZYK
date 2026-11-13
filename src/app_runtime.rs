@@ -1,6 +1,9 @@
 //! Lazy application instance and demand-controlled DSP. Never constructs an
 //! installed app merely to list its name or register its dormant audio slot.
 use crate::app::{App, Input, SlintExtra, SystemRole};
+#[path = "assign_menu.rs"]
+mod assign_menu;
+use assign_menu::GenericAssign;
 use crate::{audio::AudioProcessor, audio_bus::AudioBus, display::FrameBuffer, led_output::PadColor};
 use std::{rc::Rc, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
 
@@ -55,6 +58,10 @@ pub struct LazyApp {
     /// What the settings read when the app was first built (`defaults.rs`): the target of a double tap.
     defaults: Option<crate::defaults::Defaults>,
     defaults_ticks: u8,
+    /// The app is built on the play kit (it has shown a play column): its router lives in the kit.
+    kit: bool,
+    /// ASSIGN for every app that is not on the kit: its menu rows are the targets (assign_menu.rs).
+    generic: Option<GenericAssign>,
 }
 /// A frame of input that is the player doing something to the app (not a stick resting, not a depth sensor's noise).
 fn user_touch(i: &Input) -> bool {
@@ -62,8 +69,16 @@ fn user_touch(i: &Input) -> bool {
         || i.knob1_press || i.knob2_press || i.stick_click || i.shoulder_press.iter().any(|b| *b) || i.board_touch.is_some() || i.nav_select
 }
 impl LazyApp {
+    /// ASSIGN after the app's own tick: a kit app has already routed inside its kit; any other app is routed here, through its menu rows.
+    fn assign_tick(&mut self, input: &Input) {
+        let Some(app) = self.instance.as_mut() else { return };
+        if !self.kit && app.play_column().is_some() { self.kit = true; self.generic = None; }
+        if self.kit { return; }
+        let id = &self.id;
+        self.generic.get_or_insert_with(|| GenericAssign::new(id, !cfg!(test))).tick(app.as_mut(), input);
+    }
     pub fn new(id: String, make: Rc<dyn Fn() -> Box<dyn App>>, bus: Arc<AudioBus>) -> Self {
-        Self { id, make, instance: None, processor: Arc::new(crate::util::primed_mutex(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None, gate: Arc::new(crate::audio_bus::SourceGate::new()), seen_epoch: bus.sound().epoch(), sound: bus.sound(), muted: Arc::new(AtomicBool::new(false)), faded: Arc::new(AtomicBool::new(false)), latched: false, hard_stopped: false, leave_at: None, audio_in: false, is_processor: false, audio_patched: 0, defaults: None, defaults_ticks: 0, bus }
+        Self { id, make, instance: None, processor: Arc::new(crate::util::primed_mutex(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None, gate: Arc::new(crate::audio_bus::SourceGate::new()), seen_epoch: bus.sound().epoch(), sound: bus.sound(), muted: Arc::new(AtomicBool::new(false)), faded: Arc::new(AtomicBool::new(false)), latched: false, hard_stopped: false, leave_at: None, audio_in: false, is_processor: false, audio_patched: 0, defaults: None, defaults_ticks: 0, kit: false, generic: None, bus }
     }
     /// The manifest says this app is an effect (takes an audio input).
     pub fn with_audio_in(mut self, audio_in: bool) -> Self { self.audio_in = audio_in; self }
@@ -287,6 +302,20 @@ impl App for LazyApp {
     fn play_surface(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.play_surface()) }
     fn owns_shoulders(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.owns_shoulders()) }
     fn play_column(&self) -> Option<crate::app::PlayColumn> { self.instance.as_ref().and_then(|a| a.play_column()) }
+    fn assign_view(&self) -> Option<crate::app::assign::AssignView> {
+        let a = self.instance.as_ref()?;
+        if self.kit { return a.assign_view(); }
+        let g = self.generic.as_ref().filter(|g| g.available())?;
+        Some(g.view(a.as_ref(), &self.id))
+    }
+    fn assign_available(&self) -> bool { self.kit || self.generic.as_ref().is_some_and(|g| g.available()) }
+    fn assign_takes_surface(&self) -> bool { self.generic.as_ref().is_some_and(|g| g.takes_surface()) }
+    fn assign_routing(&self) -> crate::app::assign::Routing {
+        use crate::app::assign::Routing;
+        let Some(a) = self.instance.as_ref() else { return Routing::Unknown };
+        if self.kit { return if a.assign_own() { Routing::Own } else { Routing::Kit }; }
+        match assign_menu::menu_exclusion(a.as_ref()) { None => Routing::Menu, Some(why) => Routing::Excluded(why) }
+    }
     // The wrapped app's own hint line (without this every override of `App::hint` was dead in the shell).
     fn hint(&self) -> String {
         let h = self.instance.as_ref().map_or_else(|| crate::app::hints::LIST.to_string(), |a| a.hint());
@@ -319,6 +348,7 @@ impl App for LazyApp {
     fn cv_lanes_for(&self, target: usize) -> Vec<(usize, crate::app::CvLaneSpec)> { self.instance.as_ref().map(|a| a.cv_lanes_for(target)).unwrap_or_default() }
     fn free_cv_lane(&self) -> Option<usize> { self.instance.as_ref().and_then(|a| a.free_cv_lane()) }
     fn on_exit(&mut self) {
+        if let (Some(g), Some(app)) = (self.generic.as_mut(), self.instance.as_mut()) { g.release(app.as_mut()); }
         if let Some(app) = self.instance.as_mut() { if self.performance_active { app.on_performance_blur(); } else { app.on_exit(); } }
         self.screen_open = false;
         if self.system_role().is_some() { self.sound.set_system_foreground(false); }
@@ -326,6 +356,7 @@ impl App for LazyApp {
         self.update_activity();
     }
     fn tick(&mut self, input: &Input) { if self.latched && user_touch(input) { self.unlatch(); } let input = self.with_bus_notes(input); self.delivering = false; self.ensure().tick(&input);
+        self.assign_tick(&input);
         // Rows that only exist once the app has polled or scanned: their first value is their starting value too.
         if self.defaults_ticks < 2 { self.defaults_ticks += 1; if let (Some(d), Some(a)) = (self.defaults.as_mut(), self.instance.as_ref()) { d.merge(a.as_ref()); } }
         // A STOP row in the app's own menu (`app::request_stop`): the same path as holding MIXER.

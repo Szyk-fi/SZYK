@@ -1,0 +1,17 @@
+id = "sampler"
+name = "Sampler"
+category = "instrument"
+description = "Turns any sound into a keyboard instrument: zones map WAV files or live captures across key and velocity ranges with root, tune, pan, sustain loops and release."
+audio_outputs = ["Sampler"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Sampler Level",
+    "Sampler: Tune",
+    "Sampler: V/Oct",
+    "Sampler: Trig",
+    "Sampler: Level",
+]
+
+[port_kinds]
+"Sampler: Trig" = "trig"

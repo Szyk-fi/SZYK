@@ -250,7 +250,7 @@ fills the body, dials float as minimal dots at the edge. Dials: minimal dot, arc
 | natural_gate | Natural Gate | River weir: a water-level gate in blue-green stone; minimal |
 | turing_machine | Turing Machine | Racing-green enamel register panel with brass bezel and rivets; the shift-register bits are amber lamps; lamp-bank dials |
 
-### 6. Sampler and MPC-style (8 apps): rubber pads, LCD green, encoders
+### 6. Sampler and MPC-style (9 apps): rubber pads, LCD green, encoders
 
 Dark body, an LCD-green display well, big rubber pads, stepped encoders, orange transport. Layout: LCD top, pad grid
 below (the pads are real). Dials: stepped / fader. Scope: graticule.
@@ -265,6 +265,7 @@ below (the pads are real). Dials: stepped / fader. Scope: graticule.
 | soundfont | SoundFont | DONE. LCD over a strata card of four inline encoders, stone strata backdrop |
 | pads | Pads | DONE (flavoured list). A 4x4 rubber pad map with the note each pad plays |
 | loom | Loom | DONE (flavour_sampler_seq.slint). Polymetric weave: cells crossed by threads, rounded thread notes |
+| sampler | Sampler | Warm sampler rack on the family's generic panel: near-black brown plate, amber display and trace, teal second accent; the app's own screen (zone map over 128 keys, waveform, parameter cells) is the hero |
 
 ### 7. Kids and playful (4 apps): daylight, chunky shapes, round type
 

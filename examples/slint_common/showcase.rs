@@ -1260,3 +1260,89 @@ fn chop_kit_with(app: &mut Box<dyn App>, kit: &[&str]) {
     app.slint_pointer_pick(2000.0, 0.0); // the Play tab
     app.tick(&Input::default());
 }
+
+/// Turing Machine film: runs the real app for `secs` seconds at a fixed tempo and saves, per video frame, the 800x480
+/// screen (`screen_00000.png`...) plus the 16 pad LED colours (`pads.json`). `cargo run --example slint_home_live -- --record-turing DIR`
+pub fn record_turing(directory: &str) {
+    struct RecPlatform(Rc<MinimalSoftwareWindow>, Rc<std::cell::Cell<std::time::Duration>>);
+    impl Platform for RecPlatform {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+            Ok(self.0.clone())
+        }
+        fn duration_since_start(&self) -> std::time::Duration {
+            self.1.get()
+        }
+    }
+    let fps: usize = std::env::var("REC_FPS").ok().and_then(|s| s.parse().ok()).unwrap_or(24);
+    let secs: f64 = std::env::var("REC_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(50.0);
+    std::fs::create_dir_all(format!("{directory}/screens")).unwrap();
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let clock = Rc::new(std::cell::Cell::new(std::time::Duration::ZERO));
+    slint::platform::set_platform(Box::new(RecPlatform(window.clone(), clock.clone()))).unwrap();
+    window.set_size(PhysicalSize::new(1460, 656));
+    let ui = LiveHomeScreen::new().unwrap();
+    ui.set_preview_render(false);
+    ui.set_audio_connected(true);
+    ui.show().unwrap();
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    launcher::install_catalog(manifests.iter().map(|m| (m.name.clone(), m.category.clone(), m.description.clone())));
+    let m = manifests.iter().find(|m| m.name == "Turing Machine").expect("Turing Machine manifest");
+    let (registry, _mixer) = build_registry();
+    let mut app = registry.build(std::slice::from_ref(m)).pop().unwrap().1;
+    app.on_enter();
+    let mut dsp = app.audio_processor();
+    dress_play("Turing Machine", &mut app);
+    let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1460, 656);
+    let mut buf = vec![0.0f32; BLOCK * 2];
+    let blocks_per_frame = (SR as usize / BLOCK) / fps;
+    let frames = (secs * fps as f64) as usize;
+    let mut pads_json = String::from("[");
+    let mut held = [false; 16];
+    for f in 0..frames {
+        for k in 0..blocks_per_frame {
+            let t = (f * blocks_per_frame + k) as f64 * BLOCK as f64 / SR as f64;
+            // a light hand on the pads: one pad down for 0.25 s every 1.5 s, walking round the grid
+            let slot = (t / 1.5) as usize;
+            held = [false; 16];
+            if t >= 4.0 && (t % 1.5) < 0.25 {
+                held[(slot * 7 + 3) % 16] = true;
+            }
+            app.tick(&Input { grid: held, ..Default::default() });
+            if let Some(d) = dsp.as_mut() {
+                buf.fill(0.0);
+                d.process(&mut buf, 2, SR);
+            }
+        }
+        let t = f as f64 / fps as f64;
+        clock.set(std::time::Duration::from_secs_f64(t));
+        show_app(&ui, "Turing Machine", &mut app, held);
+        ui.set_splash_active(false);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(pixels.make_mut_slice(), 1460);
+        });
+        let mut screen = Vec::with_capacity(800 * 480 * 3);
+        for y in 92..572 {
+            let start = (y * 1460 + 208) * 3;
+            screen.extend_from_slice(&pixels.as_bytes()[start..start + 800 * 3]);
+        }
+        let mut enc = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(format!("{directory}/screens/screen_{f:05}.png")).unwrap()), 800, 480);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&screen).unwrap();
+        let pads = pad_lights::compose(app.grid_led_overlay(), held);
+        let row: Vec<String> = pads.iter().map(|&c| { let (r, g, b) = pad_lights::rgb(c); format!("[{r},{g},{b}]") }).collect();
+        let reg = match app.slint_extra() {
+            app::SlintExtra::TuringMachine(t) => format!("{{\"bits\":[{}],\"pulse\":{},\"cv\":{:.3}}}", t.bits.iter().map(|b| if *b { "1" } else { "0" }).collect::<Vec<_>>().join(","), t.pulse, t.cv),
+            app::SlintExtra::Rove(r) => format!("{{\"bits\":[{}],\"pulse\":{},\"cv\":{:.3}}}", r.curve.iter().map(|c| if c[1] > 0.5 { "1" } else { "0" }).collect::<Vec<_>>().join(","), r.extras.first().map(|e| e[1] > 0.5).unwrap_or(false), r.level),
+            _ => "null".to_string(),
+        };
+        if f > 0 { pads_json.push(','); }
+        pads_json.push_str(&format!("{{\"pads\":[{}],\"held\":[{}],\"reg\":{}}}", row.join(","), held.iter().map(|h| if *h { "1" } else { "0" }).collect::<Vec<_>>().join(","), reg));
+        if f % 120 == 0 { println!("frame {f}/{frames}"); }
+    }
+    pads_json.push(']');
+    std::fs::write(format!("{directory}/pads.json"), pads_json).unwrap();
+    println!("wrote {frames} frames to {directory}");
+}

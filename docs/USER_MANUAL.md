@@ -74,9 +74,18 @@ to the app's own panel. The layout is the same in every app:
 | **Knob 1 / 2** | Turn the hero pair (badged 1 and 2); knob 1 press = next pair, knob 2 press = reset the pair |
 | **D-pad up/down** | Step the app's main choice (engine, preset, algorithm, octave, track, scene...) |
 | **Stick, hands, mod wheel, aftertouch** | Push the routed controls away from their knob setting; letting go returns exactly to it; stick click keeps the pushed sound |
+| **ASSIGN** (title-bar chip; or hold L1 and click the stick) | Open the ASSIGN sheet: pick which parameter the stick, hands, mod wheel, aftertouch and pad pressure move, how much, with which curve, spring or latch. Saved per app. See [ASSIGN](ASSIGN.md) |
 | **Controls layer** | 16 parameters on the pads; tap one, knob 2 turns it |
 | **Moments layer** | Tap = recall a whole sound, hold 0.6 s = store (saved to `saves/<app>/moments.json`) |
 | **Throws layer** | Hold a pad to push a control somewhere (feedback up, freeze, octave...); release springs back |
+
+**ASSIGN.** Every app that has something to push also has the ASSIGN sheet (the chip in the title bar; hold L1 and click the
+stick on the hardware). It lists the eight sources (Stick X, Stick Y, stick click, left and right hand, mod wheel,
+aftertouch, pad pressure) and the parameters each one moves, with live values; tap a target to pick another from a scrolling
+list, or press LEARN and turn the parameter yourself. Each target has an amount from -100 to +100 %, a curve and spring or
+latch. RESET TO APP DEFAULTS brings the app's own routing back. Apps that are not built on the play view are routed through
+their menu rows (a choice or a switch is never pushed); the few that read the stick themselves are listed in
+[ASSIGN](ASSIGN.md).
 
 On a play-view app a MIDI keyboard plays the app's pads by pitch where the
 pads are pitched. Utilities (Settings, Mixer, Now Playing, MIDI Learn, CV Out, Portal,
@@ -503,6 +512,74 @@ Chop preview stays separate from pad assignments and performance recording.
 The Slint Chop panel uses native text, waveform bars, and touch controls at
 800×480; the desktop panel can grow without stretching the original artwork.
 
+### 3.7 Sampler
+
+Turns any sound into a keyboard instrument. A **zone** puts one sound on a
+range of keys (and, if you like, a range of velocities); press a key in the
+range and the sound plays pitch-shifted by its distance from the zone's
+**Root** (the key at which it plays at its recorded pitch), so one recording
+covers the whole keyboard. Give several zones different ranges and each key,
+or group of keys, plays its own sound; zones that overlap layer. Sixteen
+voices, with a quick fade-out when a voice is stolen.
+
+The pads play chromatically (**Pad Octave** shifts them); MIDI keys and notes
+from any sequencer on the note bus play it too. Rows (knob 1 / D-pad moves,
+knob 2 edits, pressing a knob resets the row):
+
+- **Zone**: pick a zone; press to add one (a copy of the current one).
+- **Sound**: step through the audio files found in `samples/` (WAV at full
+  precision, plus FLAC, MP3, OGG, AIFF) and in `saves/sampler/captures/`.
+  Press to rescan after dropping in new files. Real sample content is never
+  committed; `samples/` is yours.
+- **Key Lo / Key Hi / Root**: the key range and root note. **Learn** sets
+  them from the keyboard instead: *next key → Lo / Hi / Root*, *one key*
+  (range and root all set to the key you play), or *two keys → range*.
+- **Vel Lo / Vel Hi**: velocity range, to split one key between soft and hard
+  sounds.
+- **Mode**: *One-shot* plays the whole sound and ignores key release
+  (drums); *Gate* fades out on release; *Sustain loop* repeats the region
+  between **Loop Start** and **Loop End** while the key is held, then plays
+  the sound's tail on release.
+- **Tune** (cents), **Level**, **Pan**, **Attack**, **Release** per zone.
+- **Delete Zone**: press to remove the selected zone.
+- **Rec Source / Record**: capture any app's audio (pick it under Rec Source,
+  press Record, press again to stop; up to 30 s at 48 kHz). The take is saved
+  to `saves/sampler/captures/` and becomes a new zone over the whole keyboard,
+  rooted on C4, ready to loop or trim.
+- **Master**, **Master Tune** (semitones) and **Velocity** (how much key
+  velocity scales the level).
+
+A first run starts with one zone, the Plucked string starter across the whole keyboard, so it sounds at once
+(delete it, or swap its Sound; once a zone map is saved it is never re-added). Modulation inputs: V/Oct (shifts the
+pitch every note starts at, by that many semitones), Trig (plays the last key, middle C if none, while high), Level
+(a 0..1 gain ahead of the Mixer fader) and Tune (+-12 semitones, continuous). A copy of the Sampler on the Patch map
+keeps its own zone map and captures in `saves/sampler-2/` and so on.
+
+**The screen is a touch screen** (mouse or finger; the knobs and pads work as well).
+It shows the zones laid over the 128 keys (the selected zone is bright, its root
+is the dark tick, held keys are lit; tap a bar to select that zone and hear the key),
+the selected sound's waveform, a tab for each zone, and every parameter as a cell: tap
+a cell to pick it and drag it up or down to change it (taps cycle Mode, Learn and Rec
+Source). In Sustain-loop mode, drag the two red loop markers on the waveform.
+
+**Library.** Tap LIBRARY (or press the Sound row). It lists, with a way back at the top of
+every folder: **Starter sounds**, **Captures** (your recordings), and your `samples/`
+folder with its sub-folders (WAV, FLAC, MP3, OGG, AIFF). Tap a folder to open it and a
+sound to hear it (the preview plays at the sound's own pitch, so a long sound can be
+stopped with STOP). **USE IN SELECTED ZONE** swaps the sound on the current zone;
+**NEW ZONE** adds a zone for it. Knob 1 picks, knob 1 press opens or listens, knob 2
+press uses the sound.
+
+**Starter sounds** are made by the app, so there is something to play before you add
+any files: a sine, saw and square single cycle (exactly C4 at the root, so they play in
+tune across the keyboard), a plucked string (Karplus-Strong), a struck bell, a kick, a
+snare, a hi-hat and noise. The drums land on their own keys (36, 38, 42); the rest
+cover the keyboard.
+
+Pitch shifting is a windowed-sinc resampler that also low-passes when a sound is
+played up, so transposed sounds don't alias. The zone map saves to
+`saves/sampler/zones.toml`. Mod inputs: Level, Tune.
+
 ### 3.7 Looper
 
 Four loops, one per column of pads: row 1 records / overdubs, row 2
@@ -803,6 +880,12 @@ row) rather than generating their own signal.
 | **SYLPH** | A singing synthesizer with a voice of its own (no recordings): the pads play notes or pick a syllable (F2 changes layer), a MIDI keyboard and other apps' notes sing too, and the Phrase dial makes it sing a line by itself in time with the clock. Voice, Gender, Breath, Tension, vibrato, Glide, Choir and Snap shape the sound; Mode Lyric sings the phrase's words at your pitches. See docs/SYLPH.md. |
 
 | **Emcee** | A rap-flow generator: pick one of 16 flow styles (STYLE page or the pads), and it makes the rhythm of syllables, locked to the project clock. It babbles them in a vocal-tract voice (not words), and sends Trig, Accent, Gate, Breath, Phrase, Phrase End, Bar, Env, Pitch and Ad-lib out as signals plus notes. MUTATE (K1) re-rolls some syllables, REGEN (stick click) draws a new seed, R1 changes page. Hold F2 for presets. |
+| **Acid Lab** | A groovebox: two acid bass synths (squealing ladder filter, accent, slide, tie), a 12-voice synthesised drum machine with two kits, 8 x 8 patterns per part, a song of up to 64 sections, a mixer with delay and drive sends, a kick-keyed compressor and a limiter. Tabs BASS 1, BASS 2, DRUMS, MIX, FX, SONG; pads play notes (L1 + pad = accent), K1 turns the step cursor and a K1 press plays, K2 edits, R1 changes tab, the stick click toggles REC. 110 factory sessions (hold F2 or tap PRESETS). Plays Bass 1 / Bass 2 / Drums sends notes to other instruments. See docs/ACID_LAB.md. |
+| **Dread** | An experimental synthesizer for enormous cinematic sounds: stacked oscillator banks of up to 16 unison voices (saw, pulse, a bank of generated wavetables, FM), a sub, noise colours, a formant choir and a struck-metal resonator, a ladder filter with a second formant or comb filter, drive, fold, bit-crush and a sub-harmonic Impact, three envelopes up to two minutes long, two LFOs and a slow random Evolve, a 12-route modulation matrix and five macros (MASS, DARK, MOTION, HEAT, DEPTH), a big hall, a shimmering Abyss, a tempo-synced multitap delay, an ensemble, a spectral freeze and a limiter. Six play modes: poly, mono, legato, drone (latched), arp and hit. Made for the 5 inch touch screen: big tiles, at most eight per card. Six tabs (PLAY, SOUND, TONE, MOVE, SPACE, VIZ), each split into cards by a row of chips; a preset bar on every page (previous, the name in big type, a star for favourites, next); tap a tile to select it and edit it with the big strip, the - and + buttons (COARSE or FINE) or by dragging it, double tap to reset. PLAY opens with five big macro faders (MASS, DARK, MOTION, HEAT, DEPTH), mode and arpeggiator switches and the visualiser; the full-screen neon visualiser (spectrum, scope, phase, spiral, particles) is the only colour. Tap the preset name or press K1 for the preset browser: category chips, a big scrolling list (a tap loads and plays), favourites, RANDOM and INIT. Pads play the scale, a MIDI keyboard and other apps' notes play it too, the stick and hands are mod sources. K1 turns the page, L1+K1 steps presets, K1 click opens the browser, K2 edits (press resets), R1 next card, stick click opens or leaves the visualiser. The 185 factory presets are in the browser. See docs/DREAD.md. |
+| **Circuits** | A synth workshop where every part is real and wears. A patch is made of blocks (66 kinds: oscillators, filters, a lamp-and-cell gate, amplifiers, envelopes, LFOs, mixers, five drum voices, a clock, an eight-step sequencer, logic and random voltages, bucket-brigade delay, chorus and flanger, spring reverb, tape echo, a string ensemble, a frequency shifter and an optical compressor); every block is a small circuit whose parts are drawn from the unit's SERIAL, worn by AGE, moved by TEMP and warmed up over minutes. Six pages. **PATCH**: the blocks as cards along the signal with their jacks and cables (audio solid, control dashed, gate dotted, the faint ones are normalled from KEYS); tap a block, then one of its jack buttons, then the block that feeds it (the jack again unplugs it); ADD opens the sheet of blocks, DELETE asks first, VIEW or a drag pans, the arrows at the bottom pick one of seventeen starter collections (in DRUM KIT and SEQUENCE hold a key: the clock runs while it is held; in HAND WAVE the role controls Detune and Depth are the two hands, so point HAND L and HAND R at them on the ASSIGN sheet). **BLOCK**: one block's knobs and its parts sorted by how much of its error each causes. **PLAY**: pads, level and the eight role controls a collection wires to its knobs (ASSIGN targets). **ENV**: AGE, TEMP, WARM-UP, SERIAL, CHAOS, QUALITY (HIGH by default), COLD START, SERVICE (trim), a wear map of the patch and a scope of the first oscillator's pitch drift. **WEAR**: any one part's own wear, NEW, REPLACE, REDRAW, back to AGE. **BENCH**: build a board from resistors, capacitors, diodes, transistors, OTAs and op-amps shown as a drawn schematic (tap a symbol, drag to pan; LIST shows the same parts as rows; FIELD picks a pin, the value, a pot's position or the part's own wear, - / + change it; NAME names the board), watch it on the bench's scope, and WRAP it into a block of the patch. Keys: K1 page, D-pad selection, K2 value (click: reset, or the next field on BENCH), L1 fine, R1 COLD START, L1+R1 SERVICE; on BENCH R1 opens the parts tray and adds, L1+R1 wraps, a K1 click deletes (twice), L1 with a K2 click names. Not there yet: saving patches and boards (presets store the unit and the collection only), moving parts by hand on the schematic (it opens in FIT, with ZOOM - / + and drag to pan), the DRAMA failure mode. Nothing has been heard by ear or run on the device (`docs/CIRCUITS.md`). |
+
+| **Colossus** | A model of the 1977 dual-layer, ribbon-controlled analog polysynth: 8 voices, two independent layers (oscillator with pulse width modulation, sub and noise, ring modulator, high-pass and low-pass filters, two multi-stage envelopes, delayed sine LFO), per-key pressure to level, brightness and pitch, a draggable ribbon along the foot for pitch glissando or filter sweeps, stereo ensemble, layer / split / balance, eight one-button voices and 134 original presets. Pads (KEYS layer) or any MIDI keyboard play it; stick, hands and wheel are its own bend, brilliance and vibrato, so ASSIGN is not offered. Details and honest limits: `docs/COLOSSUS.md`. |
+| **Pomplemouse** | One sunset-coloured French-touch rack: twelve voice models (ladder mono, chorus poly, pad poly, screamer, cube bass, duo, analog keys, vocoder / formant voice, pocket FM-string-drum, two drum machines, piano), two at once as a stack or a keyboard split, a shared arpeggiator (six modes, sample-exact), a 16-step pattern sequencer with accent, slide, tie, ratchet and eight drum lanes, tape echo with a live reel, chorus / flanger / phaser, reverb, a kick-keyed or clocked pump, a master sweep, a limiter, eight morphing scenes, 150 original presets, and mod outputs (gate, pitch, envelope, pump, step). Pads or a MIDI keyboard play it; the voice input feeds the vocoder. Stick, shoulders and pads are its own gestures, so ASSIGN is not offered. Details and honest limits: `docs/POMPLEMOUSE.md`. |
 | **Clouds** | Clouds granular processor (ported DSP). |
 | **Nautilus** | Qu-Bit Nautilus-inspired 8-line codependent stereo delay network. |
 | **Umbra** | A 24-algorithm glitch/texture multi-effect. |
@@ -1065,7 +1148,7 @@ nowhere here.
 
 **O&C** is the Ornaments & Crimes eurorack firmware running as the module's own
 code: thirteen apps (quantizers, shift register, sequencers, envelopes, LFOs,
-chords, Lorenz...) on its own 128x64 screen. The D-pad is its two encoders
+chords, Lorenz...) on its own 128x64 screen (four of them at once, see below). The D-pad is its two encoders
 (up/down the left one, left/right the right), SELECT the right encoder's button
 (hold for the app list), the top pad row its four buttons, the second pad row
 its four trigger inputs. CV 1–4 take a mod-bus input or the Controls knobs (the
@@ -1075,7 +1158,7 @@ Its settings persist in `saves/oc/`.
 
 The **Firmware** menu row picks what each module runs, as if reflashing it: **Ornaments & Crimes** (the stock firmware), **Hemisphere Suite** (Chysn's fork: two applets side by side, each a small module — clocks, quantizers, envelopes, logic, sequencers, scopes) or **Phazerville Suite** (a large fork of Hemisphere with many more applets). Each module remembers its choice and keeps separate settings per firmware, so four modules can run four different firmwares. Hemisphere and Phazerville take the same controls; MIDI in/out inside them does nothing (no MIDI path into the firmware yet), and Phazerville has no DrumMap applet (it depends on GPL Grids data).
 
-Four modules run at once: **O&C**, **O&C 2**, **O&C 3** and **O&C 4**, each its own firmware with its own screen, settings, inputs (`O&C 2: CV 1`...) and outputs. In the Slint shell, the menu's **Window** row opens a module in a window of its own, so all four can be on screen together; the window takes the keyboard: arrows turn the encoders (up/down the left, left/right the right), Return or R is the right button, U, D and L the other three, and 1–4 are the trigger inputs (held while the key is).
+**One app, four modules.** O&C shows four modules at once, 2×2, each its own firmware with its own 128×64 screen, settings, inputs (`O&C 2: CV 1`...) and outputs. All four keep running and updating; one quadrant (outlined) has the controls. The bottom pad row picks the module (its four pads are modules 1–4, lit green for the focused one, while the pads are on the PANEL layer), and so does a tap on a quadrant on the touch screen. The D-pad, SELECT and the top two pad rows then go to that module only. The menu (R1) and the Controls and Moments pad layers (F2) belong to the focused module and take the whole screen until you leave them. In the Slint shell, the menu's **Window** row opens the focused module in a window of its own; the window takes the keyboard: arrows turn the encoders (up/down the left, left/right the right), Return or R is the right button, U, D and L the other three, and 1–4 are the trigger inputs (held while the key is).
 
 ### 5.3 The grid: Grid, Teletype and Kria
 
@@ -1212,6 +1295,7 @@ roms/snes/       (.sfc, .smc, .swc, .fig)
 roms/arcade/     (one subfolder per game, named like the ROM set — e.g. roms/arcade/pacman/)
 roms/gb/         (.gb, .gbc)
 roms/neogeo/     (one subfolder per cartridge, containing its P1/P2/M1/S1/C1-C8 ROM files)
+roms/neogeo/bios/ (optional: a real SNK BIOS dump, any regional revision — see below)
 ```
 
 Save states, per console/game/slot, land in the matching `saves/` folder.
@@ -1318,7 +1402,7 @@ leaves a pad wrong for long.
 ### 8.3 Kids
 
 The **Kids** apps (five for ages 6-9 and five for ages 10-12) are *shelved*: none is installed now
-(`attic/apps` holds <!--n:shelved-->52<!--/n--> shelved apps in all, these among them). Each draws its whole screen itself, with big pictures and
+(`attic/apps` holds <!--n:shelved-->56<!--/n--> shelved apps in all, these among them). Each draws its whole screen itself, with big pictures and
 a line of help along the bottom; F1 always goes home. They share one small
 sound engine (`src/apps/kids_kit.rs`): a glockenspiel and marimba built
 from their bars' real overtones, a Karplus-Strong harp, organ, flute,

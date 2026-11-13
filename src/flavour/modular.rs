@@ -37,7 +37,15 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["rings", "clouds", "warps", "tides", "tides1", "stages", "peaks", "marbles", "streams", "veils", "shades", "kinks", "links", "blades", "blinds", "ears", "frames", "yarns", "shelves", "ripples", "beads", "black_hole"];
+pub const APPS: &[&str] = &["rings", "clouds", "warps", "tides", "tides1", "stages", "peaks", "marbles", "streams", "veils", "shades", "kinks", "links", "blades", "blinds", "ears", "frames", "yarns", "shelves", "ripples", "beads", "black_hole", "circuits"];
+
+/// Circuits: an anodised bench in green on black, a phosphor scope and stepped-switch dials. The picture is a bench,
+/// not a recolour: solder-mask green is the signal colour, amber is the warning.
+pub static CIRCUITS: FlavourDef = FlavourDef {
+    bg: 0x0E1011, ink: 0xE6E8E9, dim: 0xB4BABE, panel: 0x1F2326, panel_hi: 0x2E343A, panel_ink: 0xE6E8E9, panel_dim: 0xB4BABE,
+    edge: 0x454B50, accent: 0xFFB020, accent2: 0x4FD1C5, signal: 0x4CE16B, well: 0x07090A, trace: 0x4CE16B, material: 0x2E343A, chrome: 0x0A0C0D,
+    dial: 5, scope: 1, ..BASE
+};
 
 // Part A (Rings, Clouds, Warps, Tides, Tides 1, Stages, Peaks, Marbles, Streams, Veils, Shades): modular_a_defs.rs.
 include!("modular_a_defs.rs");
@@ -70,5 +78,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "ripples", name: "Ripples", def: &super::modular_b::RIPPLES },
         Entry { id: "beads", name: "Beads", def: &super::modular_b::BEADS },
         Entry { id: "black_hole", name: "Umbra", def: &super::modular_b::BLACK_HOLE },
+        Entry { id: "circuits", name: "Circuits", def: &CIRCUITS },
     ],
 };
