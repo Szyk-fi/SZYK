@@ -2,6 +2,7 @@
 pub const CATEGORIES:[&str;8]=["All apps","Instruments","Effects","Sequencing","Library","Utilities","CV Tools","Recent"];
 /// The Recent section, which lists the apps opened last rather than a category.
 pub const RECENT:usize=7;
+#[cfg(test)]
 /// The CV Tools section: everything that talks to the modular side.
 pub const CV_TOOLS:usize=6;
 /// What the installed manifests say about each app (name -> section,
@@ -92,7 +93,7 @@ pub mod tour{
         ("Record it","Studio records and layers what you play, Mixer balances every app, Projects and Files live on the SD card. Tap TOUR in Apps any time to see this again."),
     ];
     pub fn flag_path()->std::path::PathBuf{
-        std::env::var_os("PORTAMAX_SAVES_DIR").map(std::path::PathBuf::from).unwrap_or_else(||std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"),"/saves"))).join("first_run.json")
+        portamax_sim::util::saves_dir().join("first_run.json")
     }
     /// What a pointer or key did to the tour.
     #[derive(Clone,Copy,Debug,PartialEq,Eq)] pub enum Act{Skip,Back,Next}

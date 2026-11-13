@@ -459,6 +459,7 @@ fn generate_app_modules() {
 /// is a literal replacement that does nothing once applied (or if upstream
 /// changed that code), so it is safe to run on every build.
 fn apply_vendor_patches() {
+    patch_random();
     // tides2/ramp/ramp_extractor.cc: wrapping `expected_phase` below 1 never
     // terminates when `period` is 0 (it is infinite), which hung Stages' PLL
     // oscillator. fmodf gives the same value for every finite input.
@@ -470,6 +471,70 @@ fn apply_vendor_patches() {
             let text = text.replace(old, new);
             let text = if text.contains("#include <cmath>") { text } else { text.replacen("#include <algorithm>", "#include <algorithm>\n#include <cmath>", 1) };
             std::fs::write(path, text).expect("patching vendor/eurorack");
+        }
+    }
+}
+
+/// stmlib's `Random` is one process-wide generator, so two tests that render firmware engines (Beads grains, Plaits
+/// noise, Elements and Rings excitation) advance each other's sequence in whatever order they run, and a preset whose
+/// peak sits 1 to 2 percent from a limit passes or fails by scheduling. This adds a switch, off by default: with it on,
+/// each thread has its own generator, starting at the same value, so a test's sound depends only on that test. The
+/// shipped app never turns it on and so never touches the thread-local; its audio thread does the same single load and
+/// store as before, plus one predictable branch. Applied to `random.h` and `random.cc`; both are rewritten only if they
+/// do not carry the change yet.
+fn patch_random() {
+    let h = "vendor/eurorack/stmlib/utils/random.h";
+    let cc = "vendor/eurorack/stmlib/utils/random.cc";
+    if let Ok(text) = std::fs::read_to_string(h) {
+        if !text.contains("per_thread_") {
+            let old_start = text.find("class Random {").expect("stmlib Random");
+            let old_end = text.find("}  // namespace stmlib").expect("stmlib Random end");
+            let new = r#"class Random {
+ public:
+  static inline uint32_t state() { return rng(); }
+
+  static inline void Seed(uint32_t seed) {
+    rng() = seed;
+  }
+
+  static inline uint32_t GetWord() {
+    uint32_t& s = rng();
+    s = s * 1664525L + 1013904223L;
+    return s;
+  }
+  
+  static inline int16_t GetSample() {
+    return static_cast<int16_t>(GetWord() >> 16);
+  }
+
+  static inline float GetFloat() {
+    return static_cast<float>(GetWord()) / 4294967296.0f;
+  }
+
+  // Portamax test hook (see build.rs, patch_random): one generator per thread.
+  static void SetPerThread(bool on) { per_thread_ = on; }
+
+ private:
+  static inline uint32_t& rng() { return per_thread_ ? thread_state_ : rng_state_; }
+  static uint32_t rng_state_;
+  static bool per_thread_;
+  static thread_local uint32_t thread_state_;
+
+  DISALLOW_COPY_AND_ASSIGN(Random);
+};
+
+"#;
+            let text = format!("{}{}{}", &text[..old_start], new, &text[old_end..]);
+            std::fs::write(h, text).expect("patching vendor/eurorack random.h");
+        }
+    }
+    if let Ok(text) = std::fs::read_to_string(cc) {
+        if !text.contains("per_thread_") {
+            let old = "uint32_t Random::rng_state_ = 0x21;\n";
+            if text.contains(old) {
+                let new = format!("{old}bool Random::per_thread_ = false;\nthread_local uint32_t Random::thread_state_ = 0x21;\n");
+                std::fs::write(cc, text.replace(old, &new)).expect("patching vendor/eurorack random.cc");
+            }
         }
     }
 }

@@ -38,7 +38,9 @@ unsafe extern "C" {
     fn dmcpeaks_destroy(h: *mut c_void);
     fn dmcpeaks_set(h: *mut c_void, ch: c_int, function: c_int, p0: u16, p1: u16, p2: u16, p3: u16);
     fn dmcpeaks_function(h: *mut c_void, ch: c_int) -> c_int;
+    #[cfg(test)]
     fn dmcpeaks_function_count() -> c_int;
+    #[cfg(test)]
     fn dmcpeaks_seed(seed: u32);
     fn dmcpeaks_render(h: *mut c_void, ch: c_int, gate: c_int, out: *mut i16, n: c_int);
 }

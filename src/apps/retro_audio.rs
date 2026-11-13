@@ -31,9 +31,11 @@ impl Ring {
     pub fn new() -> Self {
         Self { buf: (0..RING_SAMPLES).map(|_| AtomicU32::new(0)).collect(), mask: RING_SAMPLES - 1, head: AtomicUsize::new(0), tail: AtomicUsize::new(0), flush: AtomicBool::new(false), flush_mark: AtomicUsize::new(0) }
     }
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.head.load(Ordering::Acquire).wrapping_sub(self.tail.load(Ordering::Acquire))
     }
+    #[cfg(test)]
     pub fn free(&self) -> usize {
         RING_SAMPLES - 1 - self.len().min(RING_SAMPLES - 1)
     }

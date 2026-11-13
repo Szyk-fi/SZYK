@@ -8,6 +8,7 @@ use crate::presets::features::{self, Limits, Sample};
 const SR: f32 = 48_000.0;
 
 fn app() -> RingsApp {
+    crate::test_rng::isolate();
     let modbus = ModBus::new();
     MiApp::new(Rings::new(&modbus, Arc::new(AudioBus::new()), &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)))
 }

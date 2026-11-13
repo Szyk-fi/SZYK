@@ -11,6 +11,7 @@ use super::*;
 use crate::app::{TesseraDial, TesseraExtra};
 
 pub const CANVAS_W: f32 = 768.0;
+#[cfg(test)]
 pub const CANVAS_H: f32 = 392.0;
 
 pub const PATCH_H: f32 = 40.0;

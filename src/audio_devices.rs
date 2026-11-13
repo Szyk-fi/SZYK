@@ -22,7 +22,7 @@ pub struct AudioDeviceState {
 }
 
 impl AudioDeviceState {
-    pub(crate) fn new(initial_output: String) -> Self {
+    pub fn new(initial_output: String) -> Self {
         Self {
             current_output: Mutex::new(initial_output),
             current_input: Mutex::new("Off".into()),

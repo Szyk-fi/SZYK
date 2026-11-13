@@ -586,7 +586,7 @@ impl Ui {
         let head = sh.step[b].load(Relaxed);
         let sel = self.cursor[b].min(len.saturating_sub(1)).min(MAX_STEPS - 1);
         let (gx, cw) = (16, 48);
-        let (top, num_h, py0, ph, gy0, gh) = (129, 12, 143, 60, 205, 19);
+        let (top, num_h, py0, ph, gy0, _gh) = (129, 12, 143, 60, 205, 19);
         let notes: Vec<u8> = (0..len).filter_map(|s| {
             let st = sh.pats.bass(b, cur, s);
             (st.kind == Kind::Note).then_some(st.note)

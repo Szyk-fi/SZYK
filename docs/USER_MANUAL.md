@@ -679,7 +679,7 @@ every setting from the current sound toward another (the next in the folder, or
 the one you choose under *Morph toward*); on the Mod page it is a dial.
 
 Every factory sound is levelled so that moving through the library does not
-jump in volume (`HYDRA_WRITE_LEVELS=1 cargo test --bin portamax-sim
+jump in volume (`HYDRA_WRITE_LEVELS=1 cargo test --lib
 calibrate_levels` rewrites the table if you add presets).
 
 Other apps' sequencers can play Hydra and list its controls under their "Plays"
@@ -1527,7 +1527,7 @@ Create = F3, D-pad = the device D-pad.
   `z80`) or, where nothing existed to vendor (Neo Geo's system-level
   hardware), hand-written against public documentation and clearly flagged
   as such. Nothing is a stub pretending to be a real implementation.
-- Run `cargo test --bin portamax-sim` before committing anything — the
+- Run `cargo test --lib` before committing anything — the
   suite is large (400+ tests) and covers real behavior, including
   hardware-derived timing and byte-for-byte ROM decode checks, not just
   "doesn't panic."

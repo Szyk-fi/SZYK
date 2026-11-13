@@ -3,7 +3,7 @@
 //! check every box and cable against the real apps. The files themselves are
 //! `assets/factory_patches/*.json` (read by `patch::seed_factory`); `docs/PATCH_BOOK.md` has the
 //! placeholder -> app mapping. Regenerate with
-//! `cargo test --release --bin portamax-sim factory_patches::tests::regenerate -- --ignored`.
+//! `cargo test --release --lib factory_patches::tests::regenerate -- --ignored`.
 #![cfg(test)]
 
 use crate::app::Param;
@@ -225,7 +225,7 @@ fn resolve(map: &HashMap<&str, String>, s: &str) -> String {
 }
 
 /// Builds all five on one rig with the real Patch API (boxes, copies, `Patch::link`).
-pub fn build_all(f: &mut Fx) -> Vec<Built> {
+pub(crate) fn build_all(f: &mut Fx) -> Vec<Built> {
     f.patches.clear();
     let mut out = Vec::new();
     for (i, s) in specs().into_iter().enumerate() {

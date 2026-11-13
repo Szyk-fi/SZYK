@@ -22,7 +22,6 @@ pub const KEY_Y: i32 = 264;
 pub const KEY_H: i32 = 96;
 pub const KEY_W: i32 = 42;
 pub const KEY_X: i32 = 5;
-pub const FIRST_KEY: u8 = 48;
 const HEAD: i32 = 16;
 const FOOT: i32 = 12;
 
@@ -100,6 +99,7 @@ pub fn hit(x: i32, y: i32) -> Hit {
     Hit::None
 }
 
+#[cfg(test)]
 /// A point inside `h`, for tests and for anything that wants to press a control by name.
 pub fn center(h: Hit) -> (i32, i32) {
     match h {
@@ -147,7 +147,7 @@ impl Arp {
         let amber = kit::rgb(255, 178, 66);
         let teal = kit::rgb(84, 206, 192);
         kit::clear(fb, bg);
-        let cfg = self.s.cfg();
+        let _cfg = self.s.cfg();
         let playing = self.s.busy.load(std::sync::atomic::Ordering::Relaxed);
         // The shell lays the clock mode and the target over the top of this picture, so it stays clear.
         // tabs

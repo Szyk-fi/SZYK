@@ -70,7 +70,7 @@ code, not pseudocode) and its `apps/<id>/manifest.toml`, plus:
 4. **Build and test.**
    ```sh
    cargo build
-   cargo test --bin portamax-sim
+   cargo test --lib
    cargo run
    ```
    The `every_installed_app_*` tests in `src/registry.rs` build every

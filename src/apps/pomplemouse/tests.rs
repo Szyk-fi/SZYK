@@ -1021,7 +1021,7 @@ fn the_menu_rows_are_consistent() {
     assert_eq!(u.len(), labels.len(), "row labels are unique");
 }
 
-/// `cargo test --release --bin portamax-sim pomplemouse::tests::cpu_per_model -- --ignored --nocapture`
+/// `cargo test --release --lib pomplemouse::tests::cpu_per_model -- --ignored --nocapture`
 /// Renders 10 s of a full chord per model (all effects on) and prints the share of one host core.
 #[test]
 #[ignore]

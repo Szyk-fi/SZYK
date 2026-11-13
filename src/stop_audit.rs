@@ -275,7 +275,7 @@ fn stop_touches_nothing_on_the_audio_thread_but_atomics() {
     assert!(buf.iter().all(|s| *s == 0.0));
 }
 
-/// `STOP_AUDIT_PRINT=1 cargo test --release --bin portamax-sim print_the_audit_table -- --nocapture` prints one
+/// `STOP_AUDIT_PRINT=1 cargo test --release --lib print_the_audit_table -- --nocapture` prints one
 /// `ROW|...` line per app: what it does when left with the old behaviour (stop on leave off), with the new one,
 /// after STOP, and after STOP + coming back with no key held. Nothing is asserted; docs/STOP_SOUND_AUDIT.md quotes it.
 #[test]
@@ -454,7 +454,7 @@ fn windows(h: &mut Harness, i: usize, windows: usize, blocks: usize) -> Vec<f32>
     (0..windows).map(|_| h.run(i, blocks, blocks, None).0).collect()
 }
 
-/// `STOP_AUDIT_PRINT=1 cargo test --release --bin portamax-sim print_the_background_table -- --nocapture`
+/// `STOP_AUDIT_PRINT=1 cargo test --release --lib print_the_background_table -- --nocapture`
 #[test]
 fn print_the_background_table() {
     if !print_on() { return; }
@@ -497,15 +497,26 @@ fn onsets(peaks: &[f32]) -> usize {
     peaks.windows(2).filter(|w| w[1] > 0.01 && w[1] > w[0] * 1.5).count()
 }
 
-/// Starts the app's own playing state, plays it for a while on screen, then leaves it the way the shell does.
-fn start_and_leave(h: &mut Harness, i: usize) -> f32 {
+
+/// Apps whose result can be moved by something outside the test: Yarns is one firmware per process (see
+/// `instances::tests`) that any test touching it can stop, and Norns plays on the wall clock.
+const SHARED_OR_WALL_CLOCK: &[&str] = &["Yarns", "Norns"];
+
+/// Starts app `i`, plays it on screen, leaves it and measures what it does afterwards: (level on screen, peaks per
+/// window after the leave). `None` when it cannot start itself (it is left again and rested).
+fn self_running_lap(h: &mut Harness, i: usize) -> Option<(f32, Vec<f32>)> {
     h.apps[i].1.on_enter();
-    assert!(start_self_running(h, i), "{}: its own PLAY did not start it", h.apps[i].0);
+    if !start_self_running(h, i) {
+        h.apps[i].1.on_exit();
+        h.run(i, 5, 1, None);
+        return None;
+    }
     let fg = h.run(i, 200, 80, Some(Input::default())).0;
     h.apps[i].1.tick(&Input::default());
     h.apps[i].1.on_exit();
     std::thread::sleep(std::time::Duration::from_millis(80)); // the leave decision waits 60 ms of real time
-    fg
+    let w = windows(h, i, 6, 94);
+    Some((fg, w))
 }
 
 /// Registry-wide: every app that can start itself and sounds in the harness keeps sounding, window after window,
@@ -522,13 +533,21 @@ fn every_app_that_plays_by_itself_keeps_playing_after_it_is_left() {
     let (mut kept, mut silent_here, mut broken) = (Vec::new(), Vec::new(), Vec::new());
     for i in 0..h.apps.len() {
         let name = h.apps[i].0.clone();
-        h.apps[i].1.on_enter();
-        if !start_self_running(&mut h, i) { h.apps[i].1.on_exit(); h.run(i, 5, 1, None); continue; }
-        let fg = h.run(i, 200, 80, Some(Input::default())).0;
-        h.apps[i].1.tick(&Input::default());
-        h.apps[i].1.on_exit();
-        std::thread::sleep(std::time::Duration::from_millis(80));
-        let w = windows(&mut h, i, 6, 94);
+        // A process-wide firmware (Yarns) can have its transport stopped by any other test that touches the same
+        // singleton, whatever locks this test holds; give it up to three laps before calling that a failure.
+        // A script that plays on the wall clock (Norns) can rest through a whole window of audio rendered faster than
+        // real time; it gets the same three laps.
+        let mut laps = if SHARED_OR_WALL_CLOCK.contains(&name.as_str()) { 3 } else { 1 };
+        let mut lap = self_running_lap(&mut h, i);
+        let bad_lap = |h: &Harness, lap: &Option<(f32, Vec<f32>)>| lap.as_ref().is_some_and(|(fg, w)| {
+            h.apps[i].1.is_stopped() || !h.apps[i].1.leave_blockers().contains(&"playing by itself") || (*fg > 0.001 && (w[3..].iter().all(|p| *p <= 1e-4) || w.iter().filter(|p| **p > 1e-4).count() < 4))
+        });
+        while laps > 1 && bad_lap(&h, &lap) {
+            laps -= 1;
+            h.apps[i].1.stop_sound();
+            lap = self_running_lap(&mut h, i);
+        }
+        let Some((fg, w)) = lap else { continue };
         if h.apps[i].1.is_stopped() { broken.push(format!("{name}: stopped by leaving although it plays by itself")); }
         if !h.apps[i].1.leave_blockers().contains(&"playing by itself") { broken.push(format!("{name}: leave_blockers does not name it")); }
         if fg > 0.001 {

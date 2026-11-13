@@ -1,6 +1,6 @@
 //! Tests of the engine and of the app around it (the DSP blocks have their own tests next to their code).
 
-use super::engine::{Proc, Shared, TEST_INPUT};
+use super::engine::{Shared, TEST_INPUT};
 use super::neural;
 use super::params::*;
 use super::*;
@@ -634,6 +634,7 @@ fn correlation(a: &[f32], b: &[f32]) -> f32 {
     dot / (a.iter().map(|v| v * v).sum::<f32>().sqrt() * b.iter().map(|v| v * v).sum::<f32>().sqrt())
 }
 
+#[cfg(test)]
 /// Run `path` on its own over `n` samples of `input` (what the engine should produce once a swap to it is complete).
 fn alone(path: &std::path::Path, input: &dyn Fn(f32) -> f32, n: usize) -> Vec<f32> {
     let mut m = neural::load_file(path).unwrap();

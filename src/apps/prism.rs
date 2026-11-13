@@ -155,10 +155,10 @@ const DEFAULT_TAPS: usize = 4;
 // `pub(crate)` (not private) on these three -- main.rs's MIDI CC
 // handler needs the same ranges `edit()`/`bump()` clamp to, to scale
 // an incoming 0..127 CC value correctly (see `PrismCcTargets`).
-pub(crate) const MIN_TIME: f32 = 0.02;
-pub(crate) const MAX_TIME: f32 = 1.0;
+pub const MIN_TIME: f32 = 0.02;
+pub const MAX_TIME: f32 = 1.0;
 const DEFAULT_TIME: f32 = 0.3;
-pub(crate) const MAX_REPEATS: f32 = 0.92; // headroom below 1.0 -- the single feedback tap must stay a contraction
+pub const MAX_REPEATS: f32 = 0.92; // headroom below 1.0 -- the single feedback tap must stay a contraction
 const DEFAULT_REPEATS: f32 = 0.35;
 const DEFAULT_SPACE: f32 = 0.0; // off by default -- a dry pedal until you reach for it
 

@@ -325,7 +325,6 @@ const G_AMP_IN: usize = 1;
 const G_AMP_OUT: usize = 2;
 const G_CAB: usize = 3;
 const G_OUT: usize = 4;
-const G_BOOST: usize = 5;
 
 impl Proc {
     pub fn new(sh: Arc<Shared>, bus: Arc<AudioBus>, mixer_gain: (Arc<AtomicF32>, Arc<AtomicF32>), cv: Vec<Arc<AtomicF32>>, gates: Vec<GateJack>, bus_out: Arc<Mutex<Vec<f32>>>) -> Proc {

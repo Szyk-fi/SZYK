@@ -413,7 +413,7 @@ fn every_control_round_trips_through_the_preset_params() {
     sorted.sort();
     sorted.dedup();
     assert_eq!(sorted.len(), labels.len(), "labels must be unique");
-    let mut b = rig().a;
+    let b = rig().a;
     for i in 0..N_PARAMS {
         b.sh.set(i, ((i * 37 % 100) as f32) / 100.0);
     }

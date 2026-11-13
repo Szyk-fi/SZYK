@@ -257,7 +257,7 @@ fn select_side(f: &[u8; 1024]) -> Option<usize> {
 }
 
 fn saves_dir() -> PathBuf {
-    let root = std::env::var_os("PORTAMAX_SAVES_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")));
+    let root = crate::util::saves_dir();
     root.join("oc")
 }
 

@@ -60,7 +60,9 @@ unsafe extern "C" {
     fn frames_num_keyframes(h: *mut c_void) -> c_int;
     fn frames_poly_lfo_mode(h: *mut c_void) -> c_int;
     fn frames_sequencer_mode(h: *mut c_void) -> c_int;
+    #[cfg(test)]
     fn frames_easing(h: *mut c_void, ch: c_int) -> c_int;
+    #[cfg(test)]
     fn frames_response(h: *mut c_void, ch: c_int) -> c_int;
     fn frames_keyframe_timestamp(h: *mut c_void, i: c_int) -> c_int;
     #[allow(dead_code)]
@@ -72,6 +74,7 @@ const SUB: usize = 16;
 
 const OFF_ON: [&str; 2] = ["Off", "On"];
 const CV_RANGES: [&str; 2] = ["0..10 V", "0..5 V"];
+#[cfg(test)]
 const EASINGS: [&str; 6] = ["Step", "Linear", "Accelerating", "Decelerating", "Raised cosine", "Bouncing"];
 
 pub const C_FRAME: usize = 0;

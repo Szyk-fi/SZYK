@@ -169,9 +169,6 @@ pub fn bpm_of(norm: f32) -> f32 {
     30.0 + 270.0 * norm.clamp(0.0, 1.0)
 }
 
-pub fn norm_of_bpm(bpm: f32) -> f32 {
-    ((bpm - 30.0) / 270.0).clamp(0.0, 1.0)
-}
 
 /// The controls a sound change leaves alone: they belong to the player, not the patch. The play mode and the
 /// effects are the player's too while they are kept (the Keep switches).
@@ -197,6 +194,7 @@ const ENS: usize = C_FX0 + 7;
 const E_AN: f32 = 0.0;
 const E_FM: f32 = 0.5;
 const E_RD: f32 = 1.0;
+#[cfg(test)]
 const PAD: f32 = 0.0;
 const STRUM: f32 = 1.0 / 7.0;
 const SLOP: f32 = 3.0 / 7.0;

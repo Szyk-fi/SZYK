@@ -76,7 +76,7 @@ static HARM_CTLS: [Ctl; 9] = [
 pub struct Harm { right: bool, a: Shifter, b: Shifter, ph: Phase }
 impl Harm { pub fn new(sr: f32) -> Self { Harm { right: false, a: Shifter::new((sr * 0.06) as usize), b: Shifter::new((sr * 0.06) as usize), ph: Phase(0.0) } } }
 impl Pedal for Harm {
-    fn set_right(&mut self, sr: f32) { self.right = true; }
+    fn set_right(&mut self, _sr: f32) { self.right = true; }
     fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let w = if v[6] > 0.5 { 0.025 } else { 0.05 } * c.sr;
@@ -110,7 +110,7 @@ static GRAIN_CTLS: [Ctl; 8] = [
 pub struct Cloud { mem: Delay, g: [Grain; GRAINS], timer: f32, n: Noise, fb: f32, dc: DcBlock, sr: f32 }
 impl Cloud { pub fn new(sr: f32) -> Self { Cloud { mem: Delay::new((sr * 2.5) as usize), g: [Grain::default(); GRAINS], timer: 0.0, n: Noise::new(404), fb: 0.0, dc: DcBlock::default(), sr } } }
 impl Pedal for Cloud {
-    fn set_right(&mut self, sr: f32) { self.n = Noise::new(909); }
+    fn set_right(&mut self, _sr: f32) { self.n = Noise::new(909); }
     fn wide(&self) -> bool { true }
     fn process(&mut self, io: &mut [f32], v: &[f32; MAXP], c: &Ctx) {
         let len = v[0] * 1e-3 * c.sr;

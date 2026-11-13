@@ -16,7 +16,7 @@ const TAIL: f32 = 1.8;
 fn play(a: &mut SylphApp) -> (Vec<f32>, usize) {
     let mut p = a.audio_processor().unwrap();
     let mut out = Vec::new();
-    let mut run = |p: &mut Box<dyn AudioProcessor>, secs: f32, out: &mut Vec<f32>| {
+    let run = |p: &mut Box<dyn AudioProcessor>, secs: f32, out: &mut Vec<f32>| {
         for _ in 0..((secs * SR / 512.0) as usize) {
             let mut buf = vec![0.0f32; 1024];
             p.process(&mut buf, 2, SR);

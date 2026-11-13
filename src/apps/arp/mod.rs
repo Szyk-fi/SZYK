@@ -255,7 +255,7 @@ pub struct Arp {
 }
 
 fn saves_root() -> PathBuf {
-    std::env::var_os("PORTAMAX_SAVES_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")))
+    crate::util::saves_dir()
 }
 
 fn slug(name: &str) -> String {

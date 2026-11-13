@@ -49,7 +49,7 @@ this work does not claim to configure an RGB888 MCU framebuffer.
 
 `cargo check --example slint_home_live`
 
-`cargo test --bin portamax-sim`
+`cargo test --lib`
 
 `cargo run --example slint_home_live -- --render-display OUTPUT_DIRECTORY`
 

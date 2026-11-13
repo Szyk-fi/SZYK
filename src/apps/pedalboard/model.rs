@@ -241,9 +241,7 @@ pub fn factory_scenes() -> Vec<Scene> {
 /// The app's folder under the saves root (`PORTAMAX_SAVES_DIR`, else the project's `saves/`). `key` comes from
 /// `util::instance::save_key(` so a copy of the app keeps its own scenes.
 pub fn saves_dir(key: &str) -> std::path::PathBuf {
-    let root = std::env::var_os("PORTAMAX_SAVES_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")));
+    let root = crate::util::saves_dir();
     root.join(key)
 }
 

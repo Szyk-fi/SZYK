@@ -47,7 +47,7 @@ impl Registry {
         // The user's stop-sound choices (stop on leave, pins) live in saves/sound.json; tests keep them in memory only.
         if !cfg!(test) {
             if let Some(bus) = ctx.try_get::<AudioBus>() {
-                let saves = std::env::var_os("PORTAMAX_SAVES_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves")));
+                let saves = crate::util::saves_dir();
                 bus.sound().persist_to(saves.join("sound.json"));
             }
         }
@@ -429,7 +429,7 @@ pub(crate) mod manifest_contract_tests {
         let mut cp = apps[cv].1.audio_processor().unwrap();
         let (x1, y) = (modbus.source_index("Marbles: X1").unwrap(), modbus.source_index("Marbles: Y").unwrap());
         let t = modbus.index_of(dial).unwrap();
-        let mut settle = |cp: &mut Box<dyn crate::audio::AudioProcessor>| { let mut out = [0.0f32; 1024]; for _ in 0..200 { modbus.set_source(x1, 0.4); modbus.set_source(y, 0.2); cp.process(&mut out, 2, 48_000.0); } modbus.peek(t).unwrap() };
+        let settle = |cp: &mut Box<dyn crate::audio::AudioProcessor>| { let mut out = [0.0f32; 1024]; for _ in 0..200 { modbus.set_source(x1, 0.4); modbus.set_source(y, 0.2); cp.process(&mut out, 2, 48_000.0); } modbus.peek(t).unwrap() };
         let both = settle(&mut cp);
         assert!((both - 0.5).abs() < 0.03, "0.4 * 1.0 + 0.2 * 0.5 = 0.5, got {both}");
         p.set_mod(1, 0.5, true, &mut apps, &w).expect("flip the second source");
@@ -560,7 +560,7 @@ pub(crate) mod manifest_contract_tests {
         assert_eq!(crate::apps::pads::cable_target(&w.notes, &apps), Some(Target::Off));
 
         // Gate -> Plaits Trig, Gate -> ADSR Gate, Envelope -> Plaits Level, V/Oct -> Plaits V/Oct.
-        let mut cable = |p: &mut Patch, apps: &mut Vec<(String, Box<dyn crate::app::App>)>, s: &str, t: &str| {
+        let cable = |p: &mut Patch, apps: &mut Vec<(String, Box<dyn crate::app::App>)>, s: &str, t: &str| {
             let depth = crate::patch_map::default_depth(t);
             p.link(Link::Mod { source: s.into(), target: t.into(), depth, lane: 0, invert: false }, apps, &roles, &w).unwrap_or_else(|e| panic!("{s} -> {t}: {e}"));
         };

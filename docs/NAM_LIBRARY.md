@@ -65,7 +65,7 @@ would not fit the budget (their shares add to more than 95 %), the swap goes thr
 
 ## Testing
 
-`cargo test --release --bin portamax-sim apps::amp_neural` covers the scan (good, corrupt and unsupported files), the
+`cargo test --release --lib apps::amp_neural` covers the scan (good, corrupt and unsupported files), the
 filters, search and sorts, persistence, the budget refusal, the swap (largest sample step across a swap against the steady
 state of the two captures, and against a hard cut), allocation-free swaps, and the touch and hardware controls.
 `tools/nam_demo_card.py OUT` writes a demo card for pictures (`PORTAMAX_SD_DIR=OUT PORTAMAX_AMP_VIEW=library

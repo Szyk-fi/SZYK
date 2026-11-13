@@ -148,18 +148,9 @@ pub struct Syl {
 }
 
 impl Syl {
+    #[cfg(test)]
     pub const EMPTY: Syl = Syl { onset: [NONE; 3], nuc: [A, NONE], coda: [NONE; 2] };
 
-    /// The syllable written out as phoneme symbols joined by dashes ("l-a", "sh-i-n").
-    pub fn spelled(&self) -> String {
-        let mut parts: Vec<&str> = Vec::new();
-        for &p in self.onset.iter().chain(self.nuc.iter()).chain(self.coda.iter()) {
-            if p != NONE {
-                parts.push(PHS[p as usize].sym);
-            }
-        }
-        parts.join("-")
-    }
 }
 
 const VOWEL_PAIRS: &[(&str, [u8; 2])] = &[

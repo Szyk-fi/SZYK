@@ -51,7 +51,7 @@ parameter ranges reproduce the musical idea, not undocumented engine internals.
 Verification commands:
 
 ```sh
-cargo test --bin portamax-sim apps::bebot
+cargo test --lib apps::bebot
 cargo run --example slint_home_live -- --render-bebot outputs/bebot
 ```
 

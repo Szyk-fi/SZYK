@@ -829,7 +829,7 @@ fn the_audio_thread_allocates_nothing_while_playing_swapping_and_dropping_a_capt
 #[test]
 fn the_whole_board_stays_finite_with_captures_in_series_switching_and_rebuilding() {
     let card = card_with(&[LSTM]);
-    let (mut app, mut p) = app_with(vec![card]);
+    let (app, mut p) = app_with(vec![card]);
     for k in 0..SLOTS {
         app.sh.load(k, EMPTY, false);
     }

@@ -619,6 +619,7 @@ impl Processor {
         (self.noise as f32 / u32::MAX as f32) * 2.0 - 1.0
     }
 
+    #[cfg(test)]
     fn note_on(&mut self, key: i32, tone: usize) {
         self.note_pitch(key, key, tone);
     }
@@ -1141,7 +1142,7 @@ impl TinkertoneApp {
             prev_grid: [false; 16],
             pad_keys: [None; 16],
             menu_fill_frames: 0,
-            line_path: (!cfg!(test)).then(|| std::path::PathBuf::from(format!("{}/saves/{}/bassline.json", env!("CARGO_MANIFEST_DIR"), crate::util::instance::save_key("tinkertone")))),
+            line_path: (!cfg!(test)).then(|| crate::util::saves_dir().join(crate::util::instance::save_key("tinkertone")).join("bassline.json")),
             line_saved: 0,
             line_seen: 0,
             line_quiet: 0,

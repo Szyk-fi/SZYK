@@ -5,8 +5,9 @@
 //!
 //! Writes `<name>-800x480.png` (the panel at 1x) and `<name>-1600x960.png` (the same panel at 2x scale).
 //! With no names, renders every app that has a registry entry.
-#[path = "../src/flavour/mod.rs"]
-mod flavour;
+
+// The simulator's modules come from the library (`src/lib.rs`); re-exported here so `crate::app::...` paths keep working.
+pub use portamax_sim::{flavour};
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};

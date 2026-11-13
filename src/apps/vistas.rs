@@ -2281,7 +2281,7 @@ mod tests {
 
     #[test]
     fn every_notes_pad_plays_a_note_of_the_mood_in_the_key_and_a_pad_makes_sound_at_once() {
-        let mut a = app();
+        let a = app();
         for mood in 0..10 {
             for key in [0usize, 3, 7, 11] {
                 a.p.vals[C_MOOD].set(step_norm(mood, 10));

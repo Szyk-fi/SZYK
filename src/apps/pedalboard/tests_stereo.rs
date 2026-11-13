@@ -54,7 +54,7 @@ fn pair(idx: usize, pos: &[f32; MAXP], input: &[f32], mode: u8) -> (Vec<f32>, Ve
     let def = all()[idx];
     let real = def.real_all(pos);
     let ctx = Ctx { sr: SR, bpm: 110.0, tapped: false, aux: false, beat: 0.0, n: 32, mode };
-    let mut run = |right: bool| {
+    let run = |right: bool| {
         let mut p = (def.make)(SR);
         if right { p.set_right(SR); }
         let mut out = input.to_vec();

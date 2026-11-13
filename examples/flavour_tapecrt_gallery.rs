@@ -6,8 +6,9 @@
 //!
 //! Writes `<id>-800x480.png`, `<id>-1600x960.png` (the panel at 2x) and, where the app has one, `<id>-alt.png`
 //! (its menu or second view).
-#[path = "../src/flavour/mod.rs"]
-mod flavour;
+
+// The simulator's modules come from the library (`src/lib.rs`); re-exported here so `crate::app::...` paths keep working.
+pub use portamax_sim::{flavour};
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};

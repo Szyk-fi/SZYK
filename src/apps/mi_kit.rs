@@ -1207,7 +1207,6 @@ mod scope_tests {
 
 #[cfg(test)]
 mod dial_drag_tests {
-    use crate::app::App;
     #[test]
     fn dragging_a_rove_dial_changes_the_setting_it_names() {
         let ctx = crate::registry::manifest_contract_tests::test_context(std::sync::Arc::new(crate::modbus::ModBus::new()));

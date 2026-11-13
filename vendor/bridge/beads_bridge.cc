@@ -36,6 +36,7 @@
 // Nothing else is modelled: the factory test, calibration, the buffer
 // backup to flash and the LEDs aren't here; the app draws its own panel.
 
+#include "stmlib/utils/random.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -717,6 +718,10 @@ int DelayTaps(Host* h, const DelayController& dc, BeadsGrainView* out, int max_o
 }  // namespace
 
 extern "C" {
+
+// Test hook for the firmware's one random generator (stmlib::Random, patched in build.rs): `portamax_rng_per_thread`
+// gives every thread its own. The app never calls it.
+void portamax_rng_per_thread(int on) { stmlib::Random::SetPerThread(on != 0); }
 
 int beads_controls_size() { return int(sizeof(BeadsControls)); }
 int beads_view_size() { return int(sizeof(BeadsView)); }

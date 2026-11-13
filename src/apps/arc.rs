@@ -26,10 +26,11 @@ use crate::{
 use super::arc_kit::{self, ArcHub, Snapshot, LEDS};
 use super::kids_kit::{self, Size2};
 use super::monome_menu::{self as mm, Act, Hit, Pal};
-use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, primitives::{Circle, PrimitiveStyle, Rectangle}, text::Text};
+use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, primitives::{Circle, PrimitiveStyle}, text::Text};
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
+#[cfg(test)]
 const APP_NAME: &str = "Arc";
 const PAGE: u8 = 0;
 

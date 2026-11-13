@@ -737,7 +737,7 @@ impl PlaitsApp {
     /// this same real app/state -- e.g. a Slint screen driving the
     /// real `PlaitsApp` instead of `embedded_graphics` -- can read it
     /// without needing its own reimplementation of this list's
-    /// structure. See `examples/slint_plaits_live.rs`.
+    /// structure. See `attic/examples/slint_plaits_live.rs`.
     pub(crate) fn display_rows(&self) -> Vec<(String, String, bool)> {
         self.visible_rows()
             .iter()

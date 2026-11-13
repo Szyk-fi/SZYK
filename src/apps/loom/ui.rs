@@ -1356,7 +1356,7 @@ impl Ui {
         // Parameter panel.
         let cell = |i: usize| ((i % 4) as f32 * 186.0, 220.0 + (i / 4) as f32 * 36.0, 186.0, 36.0);
         let has = self.sel_note.is_some();
-        let mut st = |f: &mut Fr, i: usize, p: P, label: &str, en: bool| {
+        let st = |f: &mut Fr, i: usize, p: P, label: &str, en: bool| {
             let (v, ok) = self.p_text(c, p);
             f.stepper(p, cell(i), label, &v, ok && en);
         };

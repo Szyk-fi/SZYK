@@ -649,7 +649,7 @@ impl SharedPad {
 /// written to disk.
 pub fn shared() -> &'static SharedPad {
     static PAD: OnceLock<SharedPad> = OnceLock::new();
-    PAD.get_or_init(|| SharedPad::load((!cfg!(test)).then(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/saves/controller_map.json")))))
+    PAD.get_or_init(|| SharedPad::load((!cfg!(test)).then(|| crate::util::saves_dir().join("controller_map.json"))))
 }
 
 /// For the learn screen: the first element that moved from `rest`,

@@ -763,7 +763,7 @@ fn the_pads_play_and_record() {
 
 #[test]
 fn the_pattern_text_round_trips() {
-    let mut r = rig();
+    let r = rig();
     r.a.sh.pats.randomise_bass(0, 5, 7, 36);
     r.a.sh.pats.randomise_bass(1, 12, 8, 40);
     r.a.sh.pats.randomise_drums(3, 9);
@@ -796,7 +796,7 @@ fn bad_pattern_text_changes_nothing() {
 
 #[test]
 fn a_patch_file_restores_everything() {
-    let mut a = rig();
+    let a = rig();
     a.a.sh.pats.randomise_bass(0, 2, 11, 36);
     a.a.sh.song.push(Section { pats: [2, 0, 0], reps: 3, tempo: 0 });
     a.a.sh.set(bass_p(0, B_CUT), 0.31);

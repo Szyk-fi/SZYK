@@ -15,10 +15,6 @@ pub fn new_pair() -> (Shared, Engine) {
 pub fn set(sh: &Shared, p: P, n: f32) {
     sh.set(ix(p), n);
 }
-/// Sets a control by its value in its own unit.
-pub fn setv(sh: &Shared, p: P, x: f32) {
-    sh.set(ix(p), norm_of(ix(p), x));
-}
 pub fn pickn(sh: &Shared, p: P, k: usize) {
     sh.set(ix(p), pick_norm(ix(p), k));
 }

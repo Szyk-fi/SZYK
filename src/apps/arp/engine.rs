@@ -513,7 +513,7 @@ impl Engine {
         let rnd = self.rnd();
         let mut count = 0;
         let semi = p.semi as i32;
-        let mut put = |notes: &mut [i32; MAX_NOTES], vels: &mut [u8; MAX_NOTES], count: &mut usize, note: i32, vel: u8| {
+        let put = |notes: &mut [i32; MAX_NOTES], vels: &mut [u8; MAX_NOTES], count: &mut usize, note: i32, vel: u8| {
             if *count < MAX_NOTES {
                 notes[*count] = lift(note, semi, scale).clamp(0, 127);
                 vels[*count] = vel;
