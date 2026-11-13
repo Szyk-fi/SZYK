@@ -452,7 +452,8 @@ fn proximity_turns_two_hand_distances_into_two_voltages_that_repeat_and_follow_w
 fn the_catalogue_collections_play_while_a_key_is_held_and_go_quiet_after_it() {
     use super::collections;
     use super::graph::{compile, Render, VOICE_BUDGET};
-    assert_eq!(&collections::NAMES[12..], ["DRUM KIT", "ENSEMBLE", "WEST COAST", "SEQUENCE", "HAND WAVE"]);
+    assert_eq!(&collections::NAMES[12..17], ["DRUM KIT", "ENSEMBLE", "WEST COAST", "SEQUENCE", "HAND WAVE"]);
+    let mut bad: Vec<String> = vec![];
     for c in 12..collections::count() {
         for (age, temp) in [(0.0f32, 25.0f32), (0.74, 25.0), (0.3, 12.0)] {
             let p = collections::build(c);
@@ -466,8 +467,13 @@ fn the_catalogue_collections_play_while_a_key_is_held_and_go_quiet_after_it() {
             g.note_off(69);
             g.render(&pr, &mut l, &mut r);
             let tail = peak(&l[139_200..]).max(peak(&r[139_200..]));
-            assert!(held > 0.12 && held < 0.85, "{} at age {age}: peak {held}", collections::NAMES[c]);
-            assert!(tail < 8e-4, "{} at age {age}: still {tail} three seconds after the key", collections::NAMES[c]);
+            if !(held > 0.12 && held < 0.85) {
+                bad.push(format!("{} at age {age}: peak {held}", collections::NAMES[c]));
+            }
+            if !(tail < 8e-4) {
+                bad.push(format!("{} at age {age}: still {tail} three seconds after the key", collections::NAMES[c]));
+            }
         }
     }
+    assert!(bad.is_empty(), "{bad:#?}");
 }

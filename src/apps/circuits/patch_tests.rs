@@ -120,7 +120,7 @@ fn the_signal_runs_from_left_to_right_and_only_a_loop_runs_back() {
         }
         let keys = p.nodes.iter().position(|n| n.kind == Kind::Keys).unwrap();
         let out = p.nodes.iter().position(|n| n.kind == Kind::Out).unwrap();
-        assert_eq!(lay.cell[keys].0, 0, "KEYS starts the patch");
+        assert_eq!(lay.cell[keys].0, 0, "{}: KEYS starts the patch ({:?})", collections::NAMES[i], lay.cell);
         assert_eq!(lay.cell[out].0, lay.cols - 1, "OUT ends it");
         assert!(lay.cols <= COLS, "{}: a starter patch fits the screen without scrolling ({} columns)", collections::NAMES[i], lay.cols);
     }
