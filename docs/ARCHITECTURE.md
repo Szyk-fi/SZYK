@@ -182,10 +182,15 @@ and `PORTAMAX_VERIFY=<name>` (see `examples/slint_common/display_preview.rs`).
 ## 9. The shell and the other examples
 
 `slint_home_live.rs` re-exports the library's modules (`pub use portamax_sim::{app, audio, ...};`, so
-`crate::app::...` paths in its helpers keep working), then the
-UI: one inline `slint!` block of 4,300 lines, `main` (1,260 lines), `map_frame` (1,100),
-`apply_instrument_visual` (850). An app with its own screen returns a `SlintExtra` variant; the shell
-copies it into Slint properties and shows the panel whose `active-kind` matches.
+`crate::app::...` paths in its helpers keep working) and holds `main` (1,260 lines) and the small helpers. The rest
+is split by screen. The Rust is in `examples/slint_home_live/` (cargo would take a `.rs` file beside the example for
+another example, so each is a `#[path]` module of the root, which `use super::*`):
+`map.rs` (the PATCH map: events, state, `map_frame`), `rove_graph.rs`, `visuals.rs` (flavours and
+`apply_instrument_visual`), `modsheet.rs`, `presets_ui.rs`, `assign_ui.rs`, `dials.rs`, `states.rs`. The two `slint!`
+blocks (4,300 lines) are `examples/slint_common/home_ui.rs`, next to the `.slint` files they import. An app with its
+own screen returns a `SlintExtra` variant; the shell copies it into Slint properties and shows the panel whose
+`active-kind` matches. The root's private helpers are visible to the modules (they are children); what the modules
+define is `pub(crate)` so `main` and the other modules can use it.
 
 The 12 `slint_*_live.rs` and 15 `slint_*_poc.rs` single-app prototypes that came before the shell
 are in `attic/examples/` (they carry their own `#[path]` lists, which no longer resolve from there; move one
@@ -240,10 +245,13 @@ full run).
    target). A crude check (`grep SlintExtra::<Name>` in `src/`, outside `app.rs`) finds no constructor for 27 of the
    53 `SlintExtra` variants. Some are live apps (Plaits, Clouds, Beads, Atlas) that must build theirs another way,
    so this is a list to look at, not a list of dead code.
-3. **Split the shell (high value, 3 to 5 days).** `slint_home_live.rs` is 10,404 lines: a 4,285 line `slint!`
-   block, `main` (1,260 lines), `map_frame` (1,096), `apply_instrument_visual` (845), `rove_graph` (812). Move the
-   inline Slint into `examples/slint_common/*.slint` (about 110 files are already there) and the Rust into
-   modules. Do it after item 2; before it there is nowhere to put shared modules.
+3. **Split the shell. Done, as a move of code.** 10,461 lines became 1,822 (root) + 4,337 (`home_ui.rs`, the
+   `slint!` blocks) + 1,762 (`map.rs`) + 873 + 820 + 245 + 240 + 132 + 98 + 93. Nothing was rewritten: whole
+   top-level items moved, fields and methods got `pub(crate)`, the two `slint!` blocks' relative imports (`slint_common/`,
+   `../assets`) were rebased for their new folder. Checked by rendering the preview of every app with the old and the
+   new example binary and comparing the PNGs byte for byte. The Slint stayed inline (a `slint!` macro in
+   a Rust file) rather than moving to `.slint` files: that needs `slint-build` or `include_modules!`, a change of
+   build, not of layout. `main` is still one 1,260 line function.
 4. **Retire or delete the single-app prototypes. Done: moved to `attic/examples/`.** 27 files, about 5,000 lines, that
    predate the shell: `slint_*_poc.rs` (15) and `slint_*_live.rs` (12). Each carries its own copy of the
    `#[path]` list. If nobody runs them, move them to `attic/examples`.

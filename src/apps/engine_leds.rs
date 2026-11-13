@@ -197,7 +197,7 @@ mod tests {
         // rgb(), not a hex literal: the Slint macro's Rust lexer rejects a colour like #2ee66b as a malformed number.
         let rgb = |c: u32| format!("rgb({}, {}, {})", (c >> 16) as u8, (c >> 8) as u8, c as u8);
         let want = format!("[{}, {}, {}]", rgb(plaits_bank_colour(0)), rgb(plaits_bank_colour(1)), rgb(plaits_bank_colour(2)));
-        for f in ["examples/slint_home_live.rs", "attic/examples/slint_plaits_live.rs"] {
+        for f in ["examples/slint_common/home_ui.rs", "attic/examples/slint_plaits_live.rs"] {
             let text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(f)).unwrap();
             assert!(text.contains(&want), "{f} has the bank colours {want}");
         }
