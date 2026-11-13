@@ -18,7 +18,7 @@ Three things used to break it, all fixed at the source:
 
 ## The checks
 
-* `cargo test --release --bin portamax-sim layout_stability_audit` and `play_kit::tests::the_bank_keeps_four_dials_on_every_page`:
+* `cargo test --release --lib layout_stability_audit` and `play_kit::tests::the_bank_keeps_four_dials_on_every_page`:
   every installed app, 24 presses of knob 1 (the pair's other dial, then the next pair): the number of dials never changes.
 * `PORTAMAX_VERIFY=layout_stability cargo run --release --example slint_home_live -- --render-display DIR` (also part of the
   full render run): the same walk with the shell's own models, plus the list beside the knobs, which moves at most once per

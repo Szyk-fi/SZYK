@@ -144,7 +144,7 @@ fn loading_a_preset_never_inherits_the_one_before() {
     assert_eq!(direct, snap(&r.a));
 }
 
-/// `cargo test --release --bin portamax-sim calibrate_colossus -- --ignored`: sets each preset's Master so that its held
+/// `cargo test --release --lib calibrate_colossus -- --ignored`: sets each preset's Master so that its held
 /// chord peaks near 0.5, and writes the bank back. Run it after changing `tools/gen_colossus.py`.
 #[test]
 #[ignore]

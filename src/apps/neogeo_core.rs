@@ -2828,7 +2828,7 @@ mod tests {
     /// would never resemble real sprites no matter how correct the
     /// tile-format decode itself is). `#[ignore]`d since it's a human-
     /// inspection tool, not an assertion -- run explicitly with
-    /// `cargo test --bin portamax-sim real_c_roms_visual_dump -- --ignored --nocapture`.
+    /// `cargo test --lib real_c_roms_visual_dump -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn real_c_roms_visual_dump_if_present() {

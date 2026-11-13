@@ -3,7 +3,7 @@
 imitates: the pitch rise, the held tone and the release, as numbers and a
 picture (/tmp/compare.png). Needs numpy, scipy and matplotlib.
 
-    BLASTER_WRITE_WAVS=/tmp/b cargo test --bin portamax-sim render_demo_wavs
+    BLASTER_WRITE_WAVS=/tmp/b cargo test --lib render_demo_wavs
     python3 tools/compare_blaster_to_recording.py recording.mp3 /tmp/b/01_X_Charge_Shot.wav \
         --ref-press 0.70 --ref-release 9.94 --held 3.0 9.0
 

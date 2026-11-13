@@ -191,7 +191,7 @@ fn trim_the_levels() {
     std::fs::write(path, out).unwrap();
 }
 
-/// `PM_SHOTS=/dir cargo test --release --bin portamax-sim pomplemouse::preset_tests::render_pomplemouse_pictures -- --ignored`
+/// `PM_SHOTS=/dir cargo test --release --lib pomplemouse::preset_tests::render_pomplemouse_pictures -- --ignored`
 /// renders the 800x480 screens with real presets playing (the reel, meters and pump curve are live).
 #[test]
 #[ignore]

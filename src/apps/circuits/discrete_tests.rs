@@ -386,7 +386,7 @@ fn wear_changes_a_board_as_it_changes_the_same_circuit_in_a_block() {
     }
 }
 
-/// `cargo test --release --bin portamax-sim circuits::discrete_tests::solver_cost -- --ignored --nocapture`
+/// `cargo test --release --lib circuits::discrete_tests::solver_cost -- --ignored --nocapture`
 /// prints what the solver costs at the complexity limit (desktop numbers; the 800 MHz target is not measured).
 #[test]
 #[ignore]
@@ -412,7 +412,7 @@ fn solver_cost() {
     }
 }
 
-/// `cargo test --release --bin portamax-sim circuits::discrete_tests::random_board_report -- --ignored --nocapture`
+/// `cargo test --release --lib circuits::discrete_tests::random_board_report -- --ignored --nocapture`
 /// says which kinds of part the random boards that do not settle have in them.
 #[test]
 #[ignore]

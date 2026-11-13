@@ -180,7 +180,7 @@ fn the_sheet_lists_loads_inits_and_randomises_without_touching_loudness() {
 }
 
 /// Trims each patch's `level` setting so a two-note chord peaks near 0.5:
-/// `cargo test --release --bin portamax-sim atlas::preset_tests::calibrate_atlas -- --ignored`
+/// `cargo test --release --lib atlas::preset_tests::calibrate_atlas -- --ignored`
 #[test]
 #[ignore]
 fn calibrate_atlas() {

@@ -21,7 +21,7 @@ F1 opens Home (Settings from Home when installed). F2 is contextual: Sequencer p
 
 ## Verification
 
-`cargo test --offline --bin portamax-sim` exercises every installed app through the real registry, plus duplicate/missing/renamed entries, no-source routing, Pam's clock pause/resume and Prism utility actions.
+`cargo test --offline --lib` exercises every installed app through the real registry, plus duplicate/missing/renamed entries, no-source routing, Pam's clock pause/resume and Prism utility actions.
 
 `cargo run --offline --example slint_home_live -- --render-instruments OUTPUT_DIRECTORY` constructs each implemented app with fresh shared buses and no peers, checks its menu/visual payload, processes finite audio where applicable, and verifies transport toggling. It then renders the collection and checks pointer navigation, disabled F-buttons, all pads, joystick and D-pad repeat timing. This is a startup smoke test, not exhaustive DSP interoperability or physical-device verification.
 

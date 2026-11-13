@@ -6,8 +6,9 @@
 //!
 //! Writes `<id>-800x480.png`, `<id>-1600x960.png`, `<id>-focus-800x480.png` (another dial focused) and
 //! `<id>-modsheet.png`.
-#[path = "../src/flavour/mod.rs"]
-mod flavour;
+
+// The simulator's modules come from the library (`src/lib.rs`); re-exported here so `crate::app::...` paths keep working.
+pub use portamax_sim::{flavour};
 
 use flavour::modular_b_geom as geom;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};

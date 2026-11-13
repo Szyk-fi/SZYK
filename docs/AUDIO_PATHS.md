@@ -109,7 +109,7 @@ un-latch rules are untouched). Tests: `the_muted_source_keeps_running_when_left_
 
 ## 5. Time
 
-Every number is in `cargo test --release --bin portamax-sim audio_devices audio_paths_audit -- --nocapture`.
+Every number is in `cargo test --release --lib audio_devices audio_paths_audit -- --nocapture`.
 
 **Per-hop delay on the bus.** All apps run once per callback, in `MixBus` order. A reader sees the producer's block
 of the same callback when the producer runs first (**0 blocks**) and the previous callback's block otherwise

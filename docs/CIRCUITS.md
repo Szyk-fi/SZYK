@@ -378,7 +378,7 @@ No block may add latency beyond its polyphase delay (reported, compensated for c
 
 ## 8. Milestones and acceptance criteria
 
-All criteria are **measurements in tests** (`cargo test --release --bin portamax-sim circuits`); nothing is certified by ear. Each milestone ends with: clean `cargo build` (no new warnings from the milestone's code), the registry-wide audits passing (`every_installed_app_*`, `docs_audit`, `row_audit`, `defaults`, `port_audit`, `stop_audit`, `app_walk_audit`, `rt_audit`, `assign_menu`), an `AGENTS.md` log entry, and a pictures run in `progress-shots/circuits<n>-*.png`.
+All criteria are **measurements in tests** (`cargo test --release --lib circuits`); nothing is certified by ear. Each milestone ends with: clean `cargo build` (no new warnings from the milestone's code), the registry-wide audits passing (`every_installed_app_*`, `docs_audit`, `row_audit`, `defaults`, `port_audit`, `stop_audit`, `app_walk_audit`, `rt_audit`, `assign_menu`), an `AGENTS.md` log entry, and a pictures run in `progress-shots/circuits<n>-*.png`.
 
 **The first release is M0 to M8.** BLOCKS, PARTS, the wear engine and DRAMA are all in it (owner decisions 1 and 3); the order below builds the solver headless (M5) before its editor (M6) so each step can be measured on its own. After the release: M9.
 

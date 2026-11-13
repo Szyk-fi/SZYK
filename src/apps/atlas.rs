@@ -1709,7 +1709,7 @@ mod tests {
     }
 
     /// Level / cost report for tuning presets:
-    /// `cargo test --bin portamax-sim atlas::tests::preset_report -- --ignored --nocapture`
+    /// `cargo test --lib atlas::tests::preset_report -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn preset_report() {

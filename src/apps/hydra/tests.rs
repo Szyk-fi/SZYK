@@ -432,7 +432,7 @@ const TARGET: f32 = 0.09;
 
 /// Writes `presets/levels.rs`: each factory sound's Level, found by playing
 /// it and nudging until it is as loud as the rest. Run with
-/// `HYDRA_WRITE_LEVELS=1 cargo test --bin portamax-sim calibrate_levels`.
+/// `HYDRA_WRITE_LEVELS=1 cargo test --lib calibrate_levels`.
 #[test]
 fn calibrate_levels() {
     if std::env::var("HYDRA_WRITE_LEVELS").is_err() {
@@ -459,7 +459,7 @@ fn calibrate_levels() {
         rows.push((name, (level * 100.0).round() / 100.0));
     }
     rows.sort_by(|a, b| a.0.cmp(&b.0));
-    let mut text = String::from("//! Factory loudness, written by the `calibrate_levels` test:\n//! `HYDRA_WRITE_LEVELS=1 cargo test --bin portamax-sim calibrate_levels`.\n\npub static LEVELS: &[(&str, f32)] = &[\n");
+    let mut text = String::from("//! Factory loudness, written by the `calibrate_levels` test:\n//! `HYDRA_WRITE_LEVELS=1 cargo test --lib calibrate_levels`.\n\npub static LEVELS: &[(&str, f32)] = &[\n");
     for (n, l) in &rows {
         text.push_str(&format!("    ({n:?}, {l:.2}),\n"));
     }

@@ -18,11 +18,11 @@ There are two front ends over the same code:
 
 | Front end | Entry | Draws with | Use |
 |---|---|---|---|
-| The binary | [`src/main.rs`](../src/main.rs), [`src/os.rs`](../src/os.rs) | `embedded_graphics` into a `minifb` window | the firmware-shaped path, and every test |
+| The binary | [`src/main.rs`](../src/main.rs) (thin), [`src/os.rs`](../src/os.rs) | `embedded_graphics` into a `minifb` window | the firmware-shaped path, and every test |
 | The shell | [`examples/slint_home_live.rs`](../examples/slint_home_live.rs) | Slint, 800x480 | what the owner runs and judges: launcher, play views, flavours, Patch map, preset and ASSIGN sheets |
 
-The shell is a Cargo *example*. It has no library to link, so it pulls the whole of `src/` in with
-`#[path]` (section 9). Slint is a dev-dependency for that reason.
+Both link one library, [`src/lib.rs`](../src/lib.rs), which holds every module of the simulator (60 `pub mod`). The shell is a Cargo
+*example*; Slint is a dev-dependency, so only examples and tests build it.
 
 ## 2. Layout
 
@@ -153,14 +153,14 @@ Two things follow from the engines being firmware:
 
 ## 8. Tests
 
-Everything is unit tests inside the binary:
+Everything is unit tests inside the library (`src/lib.rs`; `src/main.rs` keeps two tests of its own):
 
 ```
-cargo test --release --bin portamax-sim            # all, about 3,060 tests, 5 minutes after the build
-cargo test --release --bin portamax-sim stop_audit # one audit
+cargo test --release --lib            # all, about 3,060 tests, 5 minutes after the build
+cargo test --release --lib stop_audit # one audit
 ```
 
-Plain `cargo test` also builds all 35 examples; use `--bin`. The audits walk every installed app, so
+Plain `cargo test` also builds every example; use `--lib`. The audits walk every installed app, so
 a new app is covered by adding its manifest:
 
 | Audit | Holds every app to |
@@ -181,7 +181,8 @@ and `PORTAMAX_VERIFY=<name>` (see `examples/slint_common/display_preview.rs`).
 
 ## 9. The shell and the other examples
 
-`slint_home_live.rs` declares `#[path = "../src/<module>.rs"] mod <module>;` for 45 modules, then the
+`slint_home_live.rs` re-exports the library's modules (`pub use portamax_sim::{app, audio, ...};`, so
+`crate::app::...` paths in its helpers keep working), then the
 UI: one inline `slint!` block of 4,300 lines, `main` (1,260 lines), `map_frame` (1,100),
 `apply_instrument_visual` (850). An app with its own screen returns a `SlintExtra` variant; the shell
 copies it into Slint properties and shows the panel whose `active-kind` matches.
@@ -218,13 +219,27 @@ full run).
    first, so each test thread has its own generator starting at the same value: a test's sound no longer depends on
    what else runs. No shared lock was needed. The full suite passed 3 runs of 3 (3,056 passed, 0 failed, 67 ignored).
    The Yarns and Norns `stop_audit` flakes are handled by a retry allowance.
-2. **Add a real library target (high value, 2 to 4 days).** `examples/slint_home_live.rs` compiles 45 `src/`
-   modules by `#[path]`, and 12 `slint_*_live.rs` files do it again (13 to 26 modules each). Every example is a
-   full rebuild of the app code (the shell alone took 4 min 35 s of rustc on 2026-11-13 and the `--no-run` test
-   build 5 to 6 min). A `src/lib.rs` with `main.rs` as a thin binary lets examples link once. A
-   crude check (`grep SlintExtra::<Name>` in `src/`, outside `app.rs`) finds no constructor for 27 of the 53
-   `SlintExtra` variants. Some are live apps (Plaits, Clouds, Beads, Atlas) that must build theirs another way, so
-   this is a list to look at, not a list of dead code.
+2. **Add a real library target. Done.** `src/lib.rs` holds the 60 modules (`pub mod`); `src/main.rs` is the thin
+   binary (`use portamax_sim::*;`, plus its two tests); the shell and the six galleries re-export the modules they used
+   to include by `#[path]` (`pub use portamax_sim::{...}`), so `crate::app::...` paths in them are unchanged. Only
+   visibility changed in `src/` (5 `pub(crate)` items the examples call became `pub`). Tests now run with
+   `cargo test --release --lib` (3,121 tests: 3,053 pass, 67 ignored; `--bin portamax-sim` holds 2).
+   Compile time, release, `-j2`, touching `src/util.rs` first (wall clock; the Mac was shared with another agent's
+   build, load 5 to 6, so read the CPU times):
+
+   | Target | Before | After |
+   |---|---|---|
+   | test build | 187 s (312 s CPU) | 162 s (277 s CPU) |
+   | `flavour_gallery` | 132 s (211 s CPU) | 115 s (186 s CPU), after the library is built |
+   | the shell, after a change in `src/` | 416 s (661 s CPU) | 545 s (732 s CPU): library plus shell |
+   | the shell, after a change in the shell only | 416 s | 328 s (503 s CPU) |
+   | the binary | 182 s (323 s CPU) | 122 s (211 s CPU) after the library; the library alone is 101 s |
+
+   The shell's own `slint!` expansion is most of its build (about 5.5 minutes), so the library helps most when the
+   shell is edited and when several targets are built together (the module tree is compiled once, not once per
+   target). A crude check (`grep SlintExtra::<Name>` in `src/`, outside `app.rs`) finds no constructor for 27 of the
+   53 `SlintExtra` variants. Some are live apps (Plaits, Clouds, Beads, Atlas) that must build theirs another way,
+   so this is a list to look at, not a list of dead code.
 3. **Split the shell (high value, 3 to 5 days).** `slint_home_live.rs` is 10,404 lines: a 4,285 line `slint!`
    block, `main` (1,260 lines), `map_frame` (1,096), `apply_instrument_visual` (845), `rove_graph` (812). Move the
    inline Slint into `examples/slint_common/*.slint` (about 110 files are already there) and the Rust into
@@ -261,7 +276,7 @@ full run).
     `src/gamepad.rs` replaces it on macOS (6 crates, used by `gamepad_gilrs.rs` only); `minifb` is only the
     desktop window of the binary. Both can move behind a target or feature gate. `image` is used only in
     `pedalboard/tests*.rs` and could be a dev-dependency. `slint` is a dev-dependency, which is why plain
-    `cargo test` builds 35 examples: use `--bin portamax-sim`.
+    `cargo test` builds 35 examples: use `--lib`.
 
 ### 10.3 Other findings
 

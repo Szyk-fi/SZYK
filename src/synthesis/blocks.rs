@@ -1955,7 +1955,7 @@ mod tests {
     }
 
     /// Calibration for `cost()`: run with
-    /// `cargo test --bin portamax-sim block_costs -- --ignored --nocapture`.
+    /// `cargo test --lib block_costs -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn block_costs() {

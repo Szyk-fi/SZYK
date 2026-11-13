@@ -31,116 +31,15 @@
 //! one's plugged in) drives the same controls alongside the mouse --
 //! see live_midi.rs.
 
-#[path = "../src/app.rs"]
-mod app;
-#[path = "../src/arpeggiator.rs"]
-mod arpeggiator;
-#[path = "../src/audio.rs"]
-mod audio;
-#[path = "../src/clock.rs"]
-#[allow(dead_code)]
-mod clock;
-#[path = "../src/audio_bus.rs"]
-mod audio_bus;
-#[path = "../src/audio_devices.rs"]
-mod audio_devices;
-#[path = "../src/clouds_ffi.rs"]
-mod clouds_ffi;
-#[path = "../src/controller.rs"]
-mod controller;
-#[path = "../src/controller_map.rs"]
-mod controller_map;
-#[path = "../src/defaults.rs"]
-mod defaults;
-#[path = "../src/touch_range.rs"]
-mod touch_range;
-#[path = "../src/trigger_buttons.rs"]
-mod trigger_buttons;
-#[path = "../src/gamepad_gilrs.rs"]
-mod gamepad_gilrs;
-#[path = "../src/display.rs"]
-mod display;
-// Same real GameController.framework-based gamepad support the main
-// binary has (see gamepad.rs's own doc comment for why not `gilrs`) --
-// this dev-preview tool has its own separate `main()`/window/
-// ControllerState, so it needs its own copy of the spawn call too.
+// The simulator's modules come from the library (`src/lib.rs`); re-exported here so `crate::app::...` paths keep working.
+pub use portamax_sim::{app, arpeggiator, audio, clock, audio_bus, audio_devices, clouds_ffi, controller, controller_map, defaults, touch_range, trigger_buttons, gamepad_gilrs, display, led_output, pad_lights, manifest, midi_map, mixer_bus, modbus, studio_link, rig, contract, patch, patch_guide, patch_map, instances, keyboard, paramlist, presets, plaits_ffi, flavour, synthesis, registry, spleen_fonts, startup_logo, theme, util, apps, note_bus, player_bus, midi_devices, io_cards};
 #[cfg(target_os = "macos")]
-#[path = "../src/gamepad.rs"]
-mod gamepad;
-#[path = "../src/led_output.rs"]
-mod led_output;
-#[path = "../src/pad_lights.rs"]
-mod pad_lights;
-#[path = "../src/manifest.rs"]
-mod manifest;
-#[path = "../src/midi_map.rs"]
-mod midi_map;
-#[path = "../src/mixer_bus.rs"]
-mod mixer_bus;
-#[path = "../src/modbus.rs"]
-mod modbus;
-#[path = "../src/studio_link.rs"]
-mod studio_link;
-#[path = "../src/rig.rs"]
-mod rig;
-#[path = "../src/contract.rs"]
-#[allow(dead_code)]
-mod contract;
-#[path = "../src/patch.rs"]
-mod patch;
-#[path = "../src/patch_guide.rs"]
-mod patch_guide;
-#[path = "../src/patch_map.rs"]
-mod patch_map;
-// Tests of apps and the patch map build their test beds from here (the bin has it too).
-#[cfg(test)]
-#[path = "../src/patch_stress.rs"]
-mod patch_stress;
-#[path = "../src/instances.rs"]
-mod instances;
-#[path = "../src/keyboard.rs"]
-mod keyboard;
-#[path = "../src/paramlist.rs"]
-mod paramlist;
-#[path = "../src/presets/mod.rs"]
-mod presets;
-#[path = "../src/plaits_ffi.rs"]
-mod plaits_ffi;
-#[path = "../src/flavour/mod.rs"]
-mod flavour;
-#[path = "../src/synthesis/mod.rs"]
-mod synthesis;
-#[path = "../src/registry.rs"]
-mod registry;
-#[path = "../src/spleen_fonts.rs"]
-mod spleen_fonts;
-#[path = "../src/startup_logo.rs"]
-mod startup_logo;
-#[path = "../src/theme.rs"]
-mod theme;
-#[path = "../src/util.rs"]
-mod util;
+pub use portamax_sim::gamepad;
+pub use portamax_sim::run_inference;
+
 #[path = "slint_common/live_midi.rs"]
 mod live_midi;
 
-// Every app, found by build.rs exactly as the device binary finds them
-// (see src/apps/mod.rs) -- adding an app needs no edit here.
-#[path = "../src/apps/mod.rs"]
-mod apps;
-#[path = "../src/note_bus.rs"]
-mod note_bus;
-#[path = "../src/player_bus.rs"]
-mod player_bus;
-#[path = "../src/midi_devices.rs"]
-mod midi_devices;
-#[path = "../src/io_cards.rs"]
-mod io_cards;
-
-/// Stand-in for the eventual STM32Cube.AI inference call -- same no-op
-/// `main.rs` defines at its own crate root.
-pub fn run_inference(block: &mut [f32]) {
-    let _ = block;
-}
 
 use app::{App, Input};
 use audio_bus::AudioBus;

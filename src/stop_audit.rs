@@ -275,7 +275,7 @@ fn stop_touches_nothing_on_the_audio_thread_but_atomics() {
     assert!(buf.iter().all(|s| *s == 0.0));
 }
 
-/// `STOP_AUDIT_PRINT=1 cargo test --release --bin portamax-sim print_the_audit_table -- --nocapture` prints one
+/// `STOP_AUDIT_PRINT=1 cargo test --release --lib print_the_audit_table -- --nocapture` prints one
 /// `ROW|...` line per app: what it does when left with the old behaviour (stop on leave off), with the new one,
 /// after STOP, and after STOP + coming back with no key held. Nothing is asserted; docs/STOP_SOUND_AUDIT.md quotes it.
 #[test]
@@ -454,7 +454,7 @@ fn windows(h: &mut Harness, i: usize, windows: usize, blocks: usize) -> Vec<f32>
     (0..windows).map(|_| h.run(i, blocks, blocks, None).0).collect()
 }
 
-/// `STOP_AUDIT_PRINT=1 cargo test --release --bin portamax-sim print_the_background_table -- --nocapture`
+/// `STOP_AUDIT_PRINT=1 cargo test --release --lib print_the_background_table -- --nocapture`
 #[test]
 fn print_the_background_table() {
     if !print_on() { return; }

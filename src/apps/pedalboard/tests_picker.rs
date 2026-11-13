@@ -182,7 +182,7 @@ fn the_hardware_knobs_walk_the_filters_and_pages() {
     assert_eq!(step_filter(step_filter(F_ALL, 1), -1), F_ALL);
 }
 
-/// `PEDAL_SHOTS=dir PEDAL_PREFIX=fix24b cargo test --release --bin portamax-sim render_picker_pictures -- --ignored`:
+/// `PEDAL_SHOTS=dir PEDAL_PREFIX=fix24b cargo test --release --lib render_picker_pictures -- --ignored`:
 /// every page of the picker (ALL), each family's first page, FAV, RECENT, a letter filter, a board per family, and
 /// the faces of a few new pedals. Pictures `<prefix>-<name>-800x480.png` and `-1600x960.png`.
 #[test]

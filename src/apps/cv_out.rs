@@ -132,7 +132,7 @@ impl CvOutApp {
     }
 
     /// Render/test the real output state without opening or sending to MIDI devices.
-    pub(crate) fn with_output(sensitivity: Arc<AtomicF32>, nav_speed: Arc<AtomicF32>, modbus: Arc<ModBus>, leds: LedOutput) -> Self {
+    pub fn with_output(sensitivity: Arc<AtomicF32>, nav_speed: Arc<AtomicF32>, modbus: Arc<ModBus>, leds: LedOutput) -> Self {
         Self {
             sensitivity,
             nav_speed,

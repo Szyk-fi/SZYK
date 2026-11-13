@@ -403,7 +403,7 @@ fn nothing_allocates_or_locks_while_notes_play_knobs_move_and_a_graph_is_swapped
     assert!(ho.drain_retired().is_some());
 }
 
-/// `cargo test --release --bin portamax-sim circuits::blocks_tests::block_costs -- --ignored --nocapture`
+/// `cargo test --release --lib circuits::blocks_tests::block_costs -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn block_costs() {

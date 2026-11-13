@@ -3,8 +3,9 @@
 //! builds in `rove_graph`), once playing and once quiet, at 800x480 and 1600x960.
 //!
 //!   cargo run --release --example flavour_modular_a_gallery -- /tmp/renders [app name or id ...]
-#[path = "../src/flavour/mod.rs"]
-mod flavour;
+
+// The simulator's modules come from the library (`src/lib.rs`); re-exported here so `crate::app::...` paths keep working.
+pub use portamax_sim::{flavour};
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};

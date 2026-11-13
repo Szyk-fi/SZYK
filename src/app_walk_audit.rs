@@ -326,7 +326,7 @@ mod walk_tests {
         assert!(silent.is_empty() && dc.is_empty(), "instruments that stay silent:\n{}\nDC offsets:\n{}", silent.join("\n"), dc.join("\n"));
     }
 
-    /// `PORTAMAX_DUMP_APPS=blinds,kinks cargo test --release --bin portamax-sim dump_menus -- --ignored --nocapture`: prints each
+    /// `PORTAMAX_DUMP_APPS=blinds,kinks cargo test --release --lib dump_menus -- --ignored --nocapture`: prints each
     /// app's hint and menu rows, the way the 800x480 list gets them (a reading aid for the sweep).
     #[test]
     #[ignore]
