@@ -892,6 +892,16 @@ The weather moves by itself and does not repeat: three slow cycles of about seve
 
 Stick X pushes Weather, stick Y is Wind (which side the rain leans to). L1 holds the weather where it is; a stick click is lightning now. A routed note, or a pulse at the Trig jack, is one drop at that pitch (low notes are puddles, then wood, tin and glass), so a keyboard or a sequencer can play the rain; V/Oct moves the root. Settings: Root, Weather, Change, Wind, Lock, Space (the room). Knob 1 is Root, knob 2 Weather. On the screen every ring is a drop that is still sounding.
 
+### 3.19 Biome (2026-11-13)
+
+**Biome** is a small ecosystem that makes music by living. Press START and up to twelve creatures live in the square. Each one is a voice, and each has a genome: a four-step melody (steps of a ten-note scale, or rests), how often it sings (in beats of the project tempo), its octave, and three genes of timbre (how bright, how hollow, how soft its attack). A creature gains energy from the climate and from food, loses it by living, and dies when it runs out or grows old. Two well-fed neighbours breed: every gene of the child comes from one parent or the other, and then mutates with the probability you set. So melodies and timbres are inherited, drift and die out. Nothing is scripted and it does not come round again.
+
+The year turns. Summers are fertile and crowded; winters thin the world to a few survivors whose notes ring longer; each new year the key moves by a fifth. The header shows the oldest living generation, how many are alive and the key; the status shows the season.
+
+You are the climate. Hold a pad and the creatures near that place are fed and drawn to it, so you choose who thrives and whose melodies are passed on. Stick X pushes Climate (how much energy the world gets), stick Y Mutation. L1 holds the world as it is (no births, deaths or ageing; the choir keeps singing). A stick click is a frost: the weaker half dies. A routed note, or a pulse at the Trig jack, drops in a newcomer whose melody starts on that note, and it sings at once; V/Oct moves the key. Settings: Root, Climate, Mutation, Year (two to twenty minutes), Space (the room). Knob 1 is Root, knob 2 Climate.
+
+On the screen each creature's body is its timbre (a bright one is spiky, a hollow one has every other spoke short), its size is its energy, the ones singing glow, and a thin line joins a creature to its living parent. The strip is how many were alive over the last three minutes, with a tick for the time of year. The world starts differently each time the app is opened and is not saved.
+
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**

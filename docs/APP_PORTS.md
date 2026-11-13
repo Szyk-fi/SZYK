@@ -536,6 +536,18 @@ No ports (a screen-only app).
 | in | Bent: Resonance | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Bent | audio | works | audible in the audit |
 
+### Biome
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Biome: V/Oct | V/Oct | unverified | no response in the generic scenario |
+| in | Biome: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Biome: Level | level | works | measured: driving it changes the sound |
+| in | Biome: Climate | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Biome: Mutation | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Biome | audio | works | audible in the audit |
+
 ### Braids
 
 | dir | port | kind | status | note |
@@ -1721,4 +1733,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-112 apps. Port rows: 307 works, 714 wired, 111 unverified, 0 declared only, 0 missing, 9 n/a.
+113 apps. Port rows: 311 works, 716 wired, 112 unverified, 0 declared only, 0 missing, 9 n/a.

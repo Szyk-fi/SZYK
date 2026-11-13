@@ -343,6 +343,7 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("kepler", "reads the stick, pad pressure and shoulders itself (the stick pushes gravity and doppler, L1 launches a planet)"),
     ("strange", "reads the stick, pad pressure and shoulders itself (the stick pushes chaos and warp, L1 holds the note)"),
     ("monsoon", "reads the stick, pad pressure and shoulders itself (the stick pushes weather and wind, L1 holds the weather)"),
+    ("biome", "reads the stick, pad pressure and shoulders itself (the stick pushes climate and mutation, L1 holds the world)"),
     ("emcee", "reads the stick, hands and shoulders itself (MC gestures)"),
     ("grid", "reads the stick, hands and shoulders itself (grid performance)"),
     ("keyboard", "reads the stick, hands and shoulders itself (pitch and mod)"),

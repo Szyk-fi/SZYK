@@ -544,6 +544,61 @@ pub fn polyline(points: impl Iterator<Item = (f32, f32)>) -> String {
     points.enumerate().map(|(i, (x, y))| format!("{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" })).collect()
 }
 
+/// A small stereo room: four delay lines feeding each other through a lossless mix, a little duller each lap
+/// (a feedback delay network). Build it off the audio thread (it allocates once, for any rate up to 192 kHz);
+/// `set_rate` and everything after allocate nothing.
+pub struct Room {
+    lines: [Vec<f32>; 4],
+    len: [usize; 4],
+    gain: [f32; 4],
+    at: usize,
+}
+
+const ROOM_MS: [f32; 4] = [31.7, 37.9, 43.3, 47.1];
+const ROOM_MAX: usize = 9_600;
+
+impl Room {
+    pub fn new(sr: f32) -> Self {
+        let mut r = Self { lines: std::array::from_fn(|_| vec![0.0; ROOM_MAX]), len: [1; 4], gain: [0.0; 4], at: 0 };
+        r.set_rate(sr);
+        r
+    }
+
+    pub fn set_rate(&mut self, sr: f32) {
+        for (l, ms) in self.len.iter_mut().zip(ROOM_MS) {
+            *l = ((ms * 0.001 * sr) as usize).clamp(8, ROOM_MAX - 1);
+        }
+        self.clear();
+    }
+
+    pub fn clear(&mut self) {
+        for line in self.lines.iter_mut() {
+            line.iter_mut().for_each(|v| *v = 0.0);
+        }
+    }
+
+    /// How long the tail takes to fall by 60 dB, in seconds.
+    pub fn set_tail(&mut self, seconds: f32) {
+        for k in 0..4 {
+            self.gain[k] = libm::powf(10.0, -3.0 * ROOM_MS[k] * 0.001 / seconds.max(0.05));
+        }
+    }
+
+    /// One sample in (left, right), the room's sound out. Add it to the dry sound yourself.
+    #[inline]
+    pub fn step(&mut self, l: f32, r: f32) -> (f32, f32) {
+        let read: [f32; 4] = std::array::from_fn(|k| self.lines[k][(self.at + ROOM_MAX - self.len[k]) % ROOM_MAX]);
+        let (a, b, c, d) = (read[0] + read[1], read[0] - read[1], read[2] + read[3], read[2] - read[3]);
+        let mixed = [(a + c) * 0.5, (b + d) * 0.5, (a - c) * 0.5, (b - d) * 0.5];
+        for k in 0..4 {
+            let v = (if k % 2 == 0 { l } else { r }) * 0.5 + mixed[k] * self.gain[k];
+            self.lines[k][self.at] = if v.is_finite() { v } else { 0.0 };
+        }
+        self.at = (self.at + 1) % ROOM_MAX;
+        (read[0] + read[2], read[1] + read[3])
+    }
+}
+
 /// The panel of Plate, Throat, Flock, Kepler and Strange (kinds 4..8): one picture made of layers, described at the
 /// top of flavour_glass_scene.slint. `paths` = [dim lines, main lines, second-colour lines, strip (520 x 52)],
 /// `values` = one quad per mark (x, y, radius, style: 0 ring, 1 dot, 2 second-colour dot), `strip` the strip's caption.
