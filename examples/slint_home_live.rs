@@ -286,6 +286,7 @@ slint::slint! {
     import { FlavourMurmurPanel } from "slint_common/flavour_glass_murmur.slint";
     import { FlavourBentPanel } from "slint_common/flavour_glass_bent.slint";
     import { FlavourGraftPanel } from "slint_common/flavour_glass_graft.slint";
+    import { FlavourScenePanel } from "slint_common/flavour_glass_scene.slint";
     export { PrjState, PrjRow }
     export { SorterState, SorterChip, SorterMark, SorterCard, SorterPad, SorterRow, SorterCell }
     import { FlavourListPanel } from "slint_common/flavour_pro_tool_list.slint";
@@ -4339,6 +4340,15 @@ slint::slint! {
             }
 
             if !root.on-home && root.active-kind == 55 && root.flavour.on && root.szk == 3 : FlavourGraftPanel {
+                f: root.flavour;
+                s: root.szp;
+                horizontal-stretch: 1;
+                dial-edited(i, d) => { root.play-dial-edited(i, d); }
+                menu-pressed => { root.r1-presses += 1; }
+            }
+
+            // Plate, Throat, Flock, Kepler, Strange: one layered picture each (flavour_glass_scene.slint).
+            if !root.on-home && root.active-kind == 55 && root.flavour.on && root.szk >= 4 : FlavourScenePanel {
                 f: root.flavour;
                 s: root.szp;
                 horizontal-stretch: 1;

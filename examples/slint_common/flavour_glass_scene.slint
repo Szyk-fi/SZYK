@@ -1,0 +1,46 @@
+// PLATE, THROAT, FLOCK, KEPLER, STRANGE (glass family): one picture made of layers, each app filling them with its
+// engine's own state (the app's file says what each layer is for it). All in the hero's 520 x 352 units.
+//   paths[0] quiet lines (frame, axes, guides)   paths[1] the main drawing   paths[2] the same in the second colour
+//   paths[3] the strip under the picture (520 x 52)
+//   values   one quad per mark: x, y, radius, style (0 = ring in the second colour, 1 = dot, 2 = dot in the second colour)
+//   labels[0] the strip's caption
+import { Flavour } from "flavour.slint";
+import { SzState, SzFrame, SzStroke } from "flavour_glass_szyk.slint";
+
+export component FlavourScenePanel inherits Rectangle {
+    in property <Flavour> f;
+    in property <SzState> s;
+    callback menu-pressed();
+    callback dial-edited(int, int);
+    fr := SzFrame {
+        width: 100%; height: 100%; f: root.f; s: root.s;
+        menu-pressed => { root.menu-pressed(); }
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        // One 520 x 352 picture, scaled as a whole and centred in the well, so paths and marks share one set of units.
+        Rectangle {
+            width: Math.min(fr.hero-w, fr.hero-h * 520 / 352); height: self.width * 352 / 520;
+            x: (fr.hero-w - self.width) / 2; y: (fr.hero-h - self.height) / 2;
+            SzStroke { width: 100%; height: 100%; d: root.s.paths[0]; c: root.f.dim.with-alpha(0.55); w: 1px; }
+            SzStroke { width: 100%; height: 100%; d: root.s.paths[1]; c: root.f.trace; w: 1.5px; }
+            SzStroke { width: 100%; height: 100%; d: root.s.paths[2]; c: root.f.accent2; w: 1.8px; }
+            for i in root.s.values.length / 4 : Rectangle {
+                property <float> px: root.s.values[i * 4];
+                property <float> py: root.s.values[i * 4 + 1];
+                property <length> r: parent.width * root.s.values[i * 4 + 2] / 520;
+                property <int> style: Math.round(root.s.values[i * 4 + 3]);
+                x: parent.width * self.px / 520 - self.r; y: parent.height * self.py / 352 - self.r;
+                width: 2 * self.r; height: 2 * self.r; border-radius: self.r;
+                border-width: self.style == 0 ? 1.5px : 0px; border-color: root.f.accent2;
+                background: self.style == 0 ? root.f.accent2.with-alpha(0.14) : self.style == 1 ? root.f.trace : root.f.accent2;
+            }
+            // The strip.
+            Rectangle {
+                x: 0; y: parent.height - 86px; width: 100%; height: 86px;
+                background: @linear-gradient(180deg, root.f.well.with-alpha(0.0) 0%, root.f.bg.with-alpha(0.85) 45%);
+                Rectangle { x: 14px; y: 14px; width: parent.width - 28px; height: 1px; background: root.f.edge; }
+                Text { x: 14px; y: 19px; text: root.s.labels[0]; color: root.f.dim; font-family: root.f.label-font; font-size: 11px; font-weight: 600; letter-spacing: 1.8px; }
+                SzStroke { x: 14px; y: 30px; width: parent.width - 28px; height: self.width * 52 / 520; vw: 520; vh: 52; d: root.s.paths[3]; c: root.f.accent; w: 1.6px; }
+            }
+        }
+    }
+}

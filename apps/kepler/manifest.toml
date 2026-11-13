@@ -1,0 +1,19 @@
+id = "kepler"
+name = "Kepler"
+category = "instrument"
+description = "A small solar system of FM voices: pads are suns, notes launch planets, and their orbits bend and brighten the sound."
+audio_outputs = ["Kepler"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Kepler Level",
+    "Kepler: V/Oct",
+    "Kepler: Trig",
+    "Kepler: Level",
+    "Kepler: Gravity",
+    "Kepler: Doppler",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Kepler: Trig" = "gate"

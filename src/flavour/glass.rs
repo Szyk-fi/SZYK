@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -109,6 +109,41 @@ pub static GRAFT: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
+/// Plate: pale sand on a dark steel plate, the pickup and the fingers in cold blue.
+pub static PLATE: FlavourDef = FlavourDef {
+    bg: 0x08090B, ink: 0xEEF0F2, dim: 0x858B94, panel: 0x14171C, panel_hi: 0x1E232A, panel_ink: 0xEEF0F2, panel_dim: 0x858B94,
+    edge: 0x2A2E35, accent: 0xF2D9A0, accent2: 0x6FD6FF, signal: 0xF2D9A0, well: 0x050608, trace: 0xF2D9A0, material: 0x1E232A, chrome: 0x0D0F13,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Throat: the tube in warm coral on plum-black glass, the pressure wave and the fingers in teal.
+pub static THROAT: FlavourDef = FlavourDef {
+    bg: 0x0C0709, ink: 0xF6ECEC, dim: 0x9A8488, panel: 0x1D1216, panel_hi: 0x2A1B20, panel_ink: 0xF6ECEC, panel_dim: 0x9A8488,
+    edge: 0x33282B, accent: 0xFF8A7A, accent2: 0x7AE0D0, signal: 0xFF8A7A, well: 0x070405, trace: 0xFF8A7A, material: 0x2A1B20, chrome: 0x140B0E,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Flock: birds in pale dusk blue on a night sky, the ones singing in sunset orange.
+pub static FLOCK: FlavourDef = FlavourDef {
+    bg: 0x06080F, ink: 0xEAEEF8, dim: 0x7E88A0, panel: 0x121727, panel_hi: 0x1B2238, panel_ink: 0xEAEEF8, panel_dim: 0x7E88A0,
+    edge: 0x292D3A, accent: 0xB7C8FF, accent2: 0xFFB45E, signal: 0xB7C8FF, well: 0x04050B, trace: 0xB7C8FF, material: 0x1B2238, chrome: 0x0A0D18,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Kepler: starlight trails on space black, suns and planets in gold.
+pub static KEPLER: FlavourDef = FlavourDef {
+    bg: 0x05060A, ink: 0xF0EEE8, dim: 0x8A8778, panel: 0x14141A, panel_hi: 0x1E1E26, panel_ink: 0xF0EEE8, panel_dim: 0x8A8778,
+    edge: 0x2B2B31, accent: 0xE9E4D4, accent2: 0xFFB84D, signal: 0xE9E4D4, well: 0x030407, trace: 0xE9E4D4, material: 0x1E1E26, chrome: 0x0B0B10,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Strange: a phosphor-green trace on scope glass, the newest stretch of it in magenta.
+pub static STRANGE: FlavourDef = FlavourDef {
+    bg: 0x050A07, ink: 0xE8F4EC, dim: 0x7A9584, panel: 0x101A14, panel_hi: 0x18261D, panel_ink: 0xE8F4EC, panel_dim: 0x7A9584,
+    edge: 0x27322B, accent: 0x7CFF9E, accent2: 0xFF5FD2, signal: 0x7CFF9E, well: 0x030604, trace: 0x7CFF9E, material: 0x18261D, chrome: 0x0A120D,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -124,5 +159,10 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "murmur", name: "Murmur", def: &MURMUR },
         Entry { id: "bent", name: "Bent", def: &BENT },
         Entry { id: "graft", name: "Graft", def: &GRAFT },
+        Entry { id: "plate", name: "Plate", def: &PLATE },
+        Entry { id: "throat", name: "Throat", def: &THROAT },
+        Entry { id: "flock", name: "Flock", def: &FLOCK },
+        Entry { id: "kepler", name: "Kepler", def: &KEPLER },
+        Entry { id: "strange", name: "Strange", def: &STRANGE },
     ],
 };

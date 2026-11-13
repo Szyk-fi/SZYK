@@ -1,0 +1,19 @@
+id = "strange"
+name = "Strange"
+category = "instrument"
+description = "Chua's circuit as an oscillator: one setting takes it from a pure tone through period doubling into chaos."
+audio_outputs = ["Strange"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Strange Level",
+    "Strange: V/Oct",
+    "Strange: Trig",
+    "Strange: Level",
+    "Strange: Chaos",
+    "Strange: Warp",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Strange: Trig" = "gate"

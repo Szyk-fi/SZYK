@@ -733,6 +733,18 @@ No ports (a screen-only app).
 | out | Emcee: Pitch | CV | works | moved in the audit |
 | out | Emcee: Ad-lib | CV | unverified | declared; did not move in the generic scenario |
 
+### Flock
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Flock: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Flock: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Flock: Level | level | works | measured: driving it changes the sound |
+| in | Flock: Cohesion | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Flock: Lift | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Flock | audio | works | audible in the audit |
+
 ### Graft
 
 | dir | port | kind | status | note |
@@ -781,6 +793,18 @@ No ports (a screen-only app).
 | in | June-60: V/Oct | V/Oct | works | measured: driving it changes the sound |
 | in | June-60: Trig | gate/trig | works | measured: driving it changes the sound |
 | out | audio June-60 | audio | works | audible in the audit |
+
+### Kepler
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Kepler: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Kepler: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Kepler: Level | level | works | measured: driving it changes the sound |
+| in | Kepler: Gravity | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Kepler: Doppler | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Kepler | audio | works | audible in the audit |
 
 ### Keyboard
 
@@ -869,6 +893,18 @@ No ports (a screen-only app).
 | in | Plaits: Trig | gate/trig | works | measured: driving it changes the sound |
 | in | Plaits: Level | level | works | measured: driving it changes the sound |
 | out | audio Plaits | audio | works | audible in the audit |
+
+### Plate
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Plate: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Plate: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Plate: Level | level | works | measured: driving it changes the sound |
+| in | Plate: Pickup X | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Plate: Pickup Y | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Plate | audio | works | audible in the audit |
 
 ### Pomplemouse
 
@@ -980,6 +1016,18 @@ No ports (a screen-only app).
 | in | Starlab: Level | level | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Starlab | audio | wired | declared on the AudioBus |
 
+### Strange
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Strange: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Strange: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Strange: Level | level | works | measured: driving it changes the sound |
+| in | Strange: Chaos | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Strange: Warp | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Strange | audio | works | audible in the audit |
+
 ### Swarm
 
 | dir | port | kind | status | note |
@@ -1039,6 +1087,18 @@ No ports (a screen-only app).
 | out | Theremin: Volume Out | CV | works | moved in the audit |
 | out | Theremin: Pitch Hand | CV | unverified | declared; did not move in the generic scenario |
 | out | Theremin: Control Hand | CV | unverified | declared; did not move in the generic scenario |
+
+### Throat
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Throat: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Throat: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Throat: Level | level | works | measured: driving it changes the sound |
+| in | Throat: Tension | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Throat: Breath | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Throat | audio | works | audible in the audit |
 
 ### Tinkertone
 
@@ -1649,4 +1709,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-106 apps. Port rows: 277 works, 702 wired, 111 unverified, 0 declared only, 0 missing, 9 n/a.
+111 apps. Port rows: 302 works, 712 wired, 111 unverified, 0 declared only, 0 missing, 9 n/a.

@@ -43,6 +43,7 @@ pub mod libm {
     #[inline] pub fn sqrtf(x: f32) -> f32 { x.sqrt() }
     #[inline] pub fn floorf(x: f32) -> f32 { x.floor() }
     #[inline] pub fn sinf(x: f32) -> f32 { x.sin() }
+    #[inline] pub fn cosf(x: f32) -> f32 { x.cos() }
 }
 
 pub mod math {
@@ -538,8 +539,33 @@ fn frame(kind: u8, title: &str, kicker: &str, status: &str, on: bool, level: f32
     SzykExtra { kind, title: title.into(), kicker: kicker.into(), status: status.into(), status_on: on, level: level.clamp(0.0, 1.0), level_text, dials, paths, pads: pads.to_vec(), values, labels, hint, menu: true }
 }
 
-fn polyline(points: impl Iterator<Item = (f32, f32)>) -> String {
+pub fn polyline(points: impl Iterator<Item = (f32, f32)>) -> String {
     points.enumerate().map(|(i, (x, y))| format!("{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" })).collect()
+}
+
+/// The panel of Plate, Throat, Flock, Kepler and Strange (kinds 4..8): one picture made of layers, described at the
+/// top of flavour_glass_scene.slint. `paths` = [dim lines, main lines, second-colour lines, strip (520 x 52)],
+/// `values` = one quad per mark (x, y, radius, style: 0 ring, 1 dot, 2 second-colour dot), `strip` the strip's caption.
+#[allow(clippy::too_many_arguments)]
+pub fn scene(kind: u8, title: &str, kicker: &str, status: &str, on: bool, level: f32, dials: Vec<SzykDial>, paths: [String; 4], pads: [f32; 16], marks: Vec<f32>, strip: &str, hint: &str) -> SzykExtra {
+    frame(kind, title, kicker, status, on, level, dials, paths.into(), pads, marks, vec![strip.into()], hint.into())
+}
+
+/// The last `out.len()` points of a block, one every `step` frames (first channel): what a strip draws.
+pub fn capture(scope: &[AtomicF32], buffer: &[f32], channels: usize, step: usize) {
+    let frames = buffer.len() / channels.max(1);
+    let n = scope.len();
+    for (i, slot) in scope.iter().enumerate() {
+        let f = frames as isize - ((n - i) * step) as isize;
+        slot.set(if f >= 0 { buffer[f as usize * channels.max(1)] } else { 0.0 });
+    }
+}
+
+/// A strip path (520 x 52) from samples, scaled to its own peak.
+pub fn strip_wave(samples: &[f32]) -> String {
+    let peak = samples.iter().fold(0.0f32, |m, v| m.max(v.abs())).max(0.02);
+    let n = samples.len().max(2) as f32 - 1.0;
+    polyline(samples.iter().enumerate().map(|(i, v)| (i as f32 * 520.0 / n, 26.0 - v / peak * 22.0)))
 }
 
 /// Surface point (column, row, height) in panel units: an oblique projection, columns to the right, rows towards the viewer.

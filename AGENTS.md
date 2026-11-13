@@ -88,6 +88,13 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-13: Claude: five more original synths: Plate, Throat, Flock, Kepler, Strange (branch `claude/five-synths`)
+- Max: "build all" (five ideas proposed after the first four). Same plumbing as Membrane/Murmur/Bent/Graft: `szyk_kit`'s `Host` and `Audio`, so each has routed notes, a mixer channel, the audio-bus send, V/Oct + Trig + Level jacks, two modulation inputs, an R1 menu, four panel dials and saved settings.
+- **Plate** (`src/apps/plate.rs`): 36 modes of a simply supported square plate (ratios (m^2+n^2)/2, shapes sin sin), each a decaying rotation. Pads strike and rub at 16 places, the stick moves the pickup, L1 damps. **Throat**: a Kelly-Lochbaum tube, 17 cm at any sample rate, Rosenberg pulse plus breath; 16 pads squeeze 16 places; a hiss where it is tight, silence when shut. Not a speech synthesiser. **Flock**: up to 24 boids, each a stream of Hann-windowed sine grains (height = pitch on the pad scale, speed = loudness and rate, x = pan). It does not record. **Kepler**: up to 6 planets under softened Newtonian gravity round a home star and the held pads; each a sine voice bent by its speed, fed back near a sun, cross-modulated on close passes. **Strange**: Chua's circuit by RK4; the loop time is measured once per (Chaos, Warp) grid point at start (`engine::measure`, UI thread) so the pitch tracks where the circuit is periodic.
+- One new panel file for all five, `examples/slint_common/flavour_glass_scene.slint` (layers: quiet lines, main lines, second-colour lines, marks, a strip), `SzykExtra.kind` 4..8; `szyk_kit` gained `scene`, `capture`, `strip_wave`, and `polyline` is public. Plate's sand is the plate in slow motion (true levels and ratios, slowed about a thousandfold): said so in the file and the manual.
+- Shared files touched: `src/flavour/glass.rs` (five entries, APPS), `examples/slint_home_live.rs` (import and one panel block for `szk >= 4`), `src/app.rs` (a comment), `src/assign_menu.rs` (five on EXCLUDED), `docs/USER_MANUAL.md` (3.17), generated counts and `docs/APP_PORTS.md`, five launcher previews.
+- Tests: 30 in the five apps (each: sounds and ends, its own physics claim measured, a storm of random controls stays finite, menu and panel). Checked by measurement, not by ear. CPU on the STM32N6 unmeasured; Strange at high notes takes up to 8 RK4 steps a sample.
+
 ### 2026-11-13: Claude: merged `claude/four-synths` (Membrane, Murmur, Bent, Graft) into main
 - Max: "finish up, merge and push". Merged in its own worktree (`wt-four-merge`, branch `claude/four-synths-merged`) against `origin/main`, then fast-forwarded main.
 - Textual conflicts: the glass family's `APPS` list (both lists kept) and this log (both sides kept).

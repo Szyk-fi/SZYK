@@ -1,0 +1,19 @@
+id = "flock"
+name = "Flock"
+category = "instrument"
+description = "A flock of up to 24 birds, each a stream of sine grains: height is pitch, speed is loudness, the pads call them."
+audio_outputs = ["Flock"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Flock Level",
+    "Flock: V/Oct",
+    "Flock: Trig",
+    "Flock: Level",
+    "Flock: Cohesion",
+    "Flock: Lift",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Flock: Trig" = "gate"

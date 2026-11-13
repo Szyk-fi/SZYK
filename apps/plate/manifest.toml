@@ -1,0 +1,19 @@
+id = "plate"
+name = "Plate"
+category = "instrument"
+description = "A square metal plate made of its 36 resonant modes: strike and rub it with the pads, move the pickup with the stick."
+audio_outputs = ["Plate"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Plate Level",
+    "Plate: V/Oct",
+    "Plate: Trig",
+    "Plate: Level",
+    "Plate: Pickup X",
+    "Plate: Pickup Y",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Plate: Trig" = "gate"

@@ -1,0 +1,19 @@
+id = "throat"
+name = "Throat"
+category = "instrument"
+description = "A physical model of a vocal tract: squeeze the tube with the 16 pads to shape vowels, hisses and stops."
+audio_outputs = ["Throat"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Throat Level",
+    "Throat: V/Oct",
+    "Throat: Trig",
+    "Throat: Level",
+    "Throat: Tension",
+    "Throat: Breath",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Throat: Trig" = "gate"
