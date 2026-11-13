@@ -105,8 +105,8 @@ fn knob_for(x: f32, lo: f32, hi: f32) -> f32 {
 // ---- the library as a whole ----
 
 #[test]
-fn the_library_has_forty_one_blocks_each_with_its_parts_and_a_sane_face() {
-    assert_eq!(KINDS.len(), 41);
+fn the_library_has_its_blocks_each_with_its_parts_and_a_sane_face() {
+    assert_eq!(KINDS.len(), 48);
     let mut names = std::collections::BTreeSet::new();
     for k in KINDS {
         let s = spec(k);
