@@ -45,7 +45,8 @@ src/                      the crate (about 350,000 lines, 507 files)
 examples/
   slint_home_live.rs      the shell (10,400 lines)
   slint_common/           its .slint files (about 110) and Rust helpers
-  slint_*_live.rs, slint_*_poc.rs, flavour_*gallery*.rs   older single-app prototypes and galleries
+  flavour_*gallery*.rs, slint_new_apps.rs   contact sheets and the concept study (the 27 single-app
+                          prototypes are in attic/examples)
 assets/                   presets/ (factory banks), icons, fonts, NPU models, app pictures
 vendor/                   third-party C and C++: eurorack (git submodule), bridge/ (our FFI shims),
                           airwindows, o_c*, gme, dexed, tinysoundfont, orca
@@ -185,8 +186,9 @@ UI: one inline `slint!` block of 4,300 lines, `main` (1,260 lines), `map_frame` 
 `apply_instrument_visual` (850). An app with its own screen returns a `SlintExtra` variant; the shell
 copies it into Slint properties and shows the panel whose `active-kind` matches.
 
-The 12 `slint_*_live.rs` and 15 `slint_*_poc.rs` files are the single-app prototypes that came before
-the shell. The six `flavour_*gallery*.rs` render contact sheets.
+The 12 `slint_*_live.rs` and 15 `slint_*_poc.rs` single-app prototypes that came before the shell
+are in `attic/examples/` (they carry their own `#[path]` lists, which no longer resolve from there; move one
+back to `examples/` to revive it). The six `flavour_*gallery*.rs` render contact sheets.
 
 ## 10. Known issues and recommendations
 
@@ -227,7 +229,7 @@ full run).
    block, `main` (1,260 lines), `map_frame` (1,096), `apply_instrument_visual` (845), `rove_graph` (812). Move the
    inline Slint into `examples/slint_common/*.slint` (about 110 files are already there) and the Rust into
    modules. Do it after item 2; before it there is nowhere to put shared modules.
-4. **Retire or delete the single-app prototypes (low risk, half a day).** 27 files, about 5,000 lines, that
+4. **Retire or delete the single-app prototypes. Done: moved to `attic/examples/`.** 27 files, about 5,000 lines, that
    predate the shell: `slint_*_poc.rs` (15) and `slint_*_live.rs` (12). Each carries its own copy of the
    `#[path]` list. If nobody runs them, move them to `attic/examples`.
 5. **Test hygiene (medium value, 1 day).** (a) one place for the process-global firmware locks (`instances::TURN`,

@@ -15,4 +15,4 @@ on the next build; nothing central to edit. The kids apps also want
 `all_kids_worlds_reach_slint` back in `kids_kit.rs` (git history, commit
 "Shelve the apps that did not get the overhaul").
 
-`attic/examples/` holds the live prototypes of shelved apps (`slint_madness_live.rs`, `slint_sequencer_live.rs`): they `#[path]`-include the app's source, which is in `attic/src/apps/`, so they no longer build from `examples/`. To bring one back, move the app (above) and the example back together.
+`attic/examples/` holds the 27 single-app prototypes that came before the shell (12 `slint_*_live.rs`, 15 `slint_*_poc.rs`; moved here from `examples/` on 2026-11-13, plain move, nothing referenced them) and the live prototypes of shelved apps (`slint_madness_live.rs`, `slint_sequencer_live.rs`): they `#[path]`-include the app's source, which is in `attic/src/apps/`, so they no longer build from `examples/`. To bring one back, move the app (above) and the example back together.
