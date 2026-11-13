@@ -224,7 +224,7 @@ fn the_engine_drops_quality_under_load_and_shows_it() {
 
 #[test]
 fn every_collection_is_a_patch_that_compiles_and_names_what_its_role_controls_move() {
-    assert_eq!(collections::count(), 12);
+    assert_eq!(collections::count(), 17);
     assert_eq!(collections::NAMES.len(), collections::LESSONS.len());
     for i in 0..collections::count() {
         let p = collections::build(i);

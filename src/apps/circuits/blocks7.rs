@@ -24,7 +24,7 @@ pub const SPRING_STRETCH: usize = 4;
 pub const SPRING_AP: f32 = 0.6;
 /// The corner above which a new spring passes nothing, hertz, and the recovery amplifier's hiss new, volts rms.
 pub const SPRING_TOP_HZ: f32 = 4500.0;
-pub const SPRING_HISS_V: f32 = 0.002;
+pub const SPRING_HISS_V: f32 = 0.001;
 const SPRING_BUF: usize = 8192;
 #[derive(Clone)]
 struct Coil {

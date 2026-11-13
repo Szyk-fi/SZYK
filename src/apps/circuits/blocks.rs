@@ -425,7 +425,7 @@ static SUBHARM: Spec = Spec {
 static LP_GATE: Spec = Spec {
     kind: Kind::LpGate,
     name: "LP GATE",
-    ins: &[jk("IN", Class::Audio, 0.0, Normal::None), jk("LEVEL", Class::Cv, 0.0, Normal::None), jk("STRIKE", Class::Gate, 0.0, Normal::Gate)],
+    ins: &[jk("IN", Class::Audio, 0.0, Normal::None), jk("LEVEL", Class::Cv, 0.0, Normal::None), jk("STRIKE", Class::Gate, 0.0, Normal::None)],
     outs: &[jk("OUT", Class::Audio, 0.0, Normal::None)],
     knobs: &[("Level", 0.0), ("Mode", 1.0), ("Res", 0.0)],
     parts: &["LAMP", "CELL", "C1", "C2", "R FEEDBACK"],
@@ -440,7 +440,7 @@ static MULTI_IN: Spec = Spec {
     outs: &[jk("OUT", Class::Audio, 0.0, Normal::None)],
     knobs: &[("Cutoff", 0.6), ("Res", 0.0), ("Feedback", 0.0)],
     parts: &["D STRING 1", "D STRING 2", "C1", "C2", "R GAIN"],
-    cost: 1.5,
+    cost: 2.0,
     global: false,
     err_unit: "FEED DB",
 };
@@ -451,7 +451,7 @@ static CMOS_SVF: Spec = Spec {
     outs: &[jk("LP", Class::Audio, 0.0, Normal::None), jk("BP", Class::Audio, 0.0, Normal::None), jk("HP", Class::Audio, 0.0, Normal::None)],
     knobs: &[("Cutoff", 0.6), ("Res", 0.0), ("Drive", 0.5)],
     parts: &["INVERTER", "OTA 1", "OTA 2", "C1", "C2"],
-    cost: 1.5,
+    cost: 4.0,
     global: false,
     err_unit: "BIAS MV",
 };
@@ -462,7 +462,7 @@ static POLE_MIX: Spec = Spec {
     outs: &[jk("OUT", Class::Audio, 0.0, Normal::None)],
     knobs: &[("Cutoff", 0.6), ("Res", 0.0), ("Mode", 0.0), ("Key Track", 0.0)],
     parts: &["OTA A", "OTA B", "C POLES", "R MIX 1", "R MIX 2", "R MIX 3", "TEMPCO R"],
-    cost: 1.5,
+    cost: 2.0,
     global: false,
     err_unit: "LEAK PCT",
 };
@@ -583,7 +583,7 @@ static ENSEMBLE: Spec = Spec {
     outs: &[jk("L", Class::Audio, 0.0, Normal::None), jk("R", Class::Audio, 0.0, Normal::None)],
     knobs: &[("Depth", 0.5), ("Slow Rate", 0.5), ("Fast Rate", 0.5), ("Mix", 0.6)],
     parts: &["BBD 1", "BBD 2", "BBD 3", "CLOCK C", "LFO C"],
-    cost: 9.0,
+    cost: 7.0,
     global: true,
     err_unit: "IMAGE DB",
 };

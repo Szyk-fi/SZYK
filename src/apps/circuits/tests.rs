@@ -635,12 +635,12 @@ fn render_circuits_pictures() {
     a.ui.confirm_del = false;
     a.ui.adding = true;
     shot(&mut a, p.as_mut(), "patch-add");
-    if Ui::pick_pages() > 1 {
-        a.ui.pick_page = 1;
-        shot(&mut a, p.as_mut(), "patch-add2");
+    for page in 1..Ui::pick_pages() {
+        a.ui.pick_page = page;
+        shot(&mut a, p.as_mut(), &format!("patch-add{}", page + 1));
     }
     a.ui.adding = false;
-    for c in [2, 7] {
+    for c in [2, 7, 12, 13, 14, 15, 16] {
         a.sh.set(P_COLL, step_norm(P_COLL, c));
         a.tick(&Input::default());
         a.ui.goto(Page::Patch);

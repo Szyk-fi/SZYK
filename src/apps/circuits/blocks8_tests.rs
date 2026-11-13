@@ -446,3 +446,28 @@ fn proximity_turns_two_hand_distances_into_two_voltages_that_repeat_and_follow_w
     };
     assert!(near(3.0) == 10.0 && near(20.0) == 0.0);
 }
+
+// ---- the five collections that show the catalogue blocks: each plays through the real graph, new and aged ----
+#[test]
+fn the_catalogue_collections_play_while_a_key_is_held_and_go_quiet_after_it() {
+    use super::collections;
+    use super::graph::{compile, Render, VOICE_BUDGET};
+    assert_eq!(&collections::NAMES[12..], ["DRUM KIT", "ENSEMBLE", "WEST COAST", "SEQUENCE", "HAND WAVE"]);
+    for c in 12..collections::count() {
+        for (age, temp) in [(0.0f32, 25.0f32), (0.74, 25.0), (0.3, 12.0)] {
+            let p = collections::build(c);
+            let mut g = compile(&p, 3, VOICE_BUDGET).unwrap_or_else(|e| panic!("{}: {e}", collections::NAMES[c]));
+            let e = env(age, temp, 1.0, 3);
+            let pr = Render { env: &e, th: &WARM, sr: SR, level: 0.7, voct: 0.0, rail: 1.0, ctrl_hz: 400.0, quality: 2 };
+            let (mut l, mut r) = (vec![0.0f32; 144_000], vec![0.0f32; 144_000]);
+            g.note_on(69, 0.8);
+            g.render(&pr, &mut l, &mut r);
+            let held = peak(&l).max(peak(&r));
+            g.note_off(69);
+            g.render(&pr, &mut l, &mut r);
+            let tail = peak(&l[139_200..]).max(peak(&r[139_200..]));
+            assert!(held > 0.12 && held < 0.85, "{} at age {age}: peak {held}", collections::NAMES[c]);
+            assert!(tail < 8e-4, "{} at age {age}: still {tail} three seconds after the key", collections::NAMES[c]);
+        }
+    }
+}
