@@ -1,0 +1,57 @@
+// BENT (glass family): the voice as a board of sixteen solder points, the shorts as wires, the line as a step strip.
+//   labels[0..16] node names   values[0..16] node activity 0..1   pads[0..16] pressure (a held point)
+//   paths[0] live wires   paths[1] latched wires
+//   values[16] current step (-1 stopped)   values[17..33] step pitch 0..1   values[33..49] step flags (1 accent, 2 slide)
+import { Flavour } from "flavour.slint";
+import { SzState, SzFrame, SzStroke } from "flavour_glass_szyk.slint";
+
+export component FlavourBentPanel inherits Rectangle {
+    in property <Flavour> f;
+    in property <SzState> s;
+    callback menu-pressed();
+    callback dial-edited(int, int);
+    fr := SzFrame {
+        width: 100%; height: 100%; f: root.f; s: root.s;
+        menu-pressed => { root.menu-pressed(); }
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        // One 520 x 352 picture, scaled as a whole and centred in the well, so paths and elements share one set of units.
+        Rectangle {
+            width: Math.min(fr.hero-w, fr.hero-h * 520 / 352); height: self.width * 352 / 520;
+            x: (fr.hero-w - self.width) / 2; y: (fr.hero-h - self.height) / 2;
+            for i in 16 : Rectangle {
+                property <bool> held: root.s.pads[i] > 0.05;
+                property <float> act: Math.max(0, Math.min(1, root.s.values[i]));
+                x: parent.width * (20 + mod(i, 4) * 122) / 520; y: parent.height * (16 + floor(i / 4) * 56) / 352;
+                width: parent.width * 114 / 520; height: parent.height * 44 / 352;
+                border-radius: 5px; border-width: 1px;
+                border-color: self.held ? root.f.accent2 : root.f.edge;
+                background: self.held ? root.f.accent2.with-alpha(0.16) : root.f.panel.with-alpha(0.6);
+                // The solder point itself, lit by what is passing through it.
+                Rectangle { x: 10px; y: parent.height / 2 - 5px; width: 10px; height: 10px; border-radius: 5px; background: root.f.signal.with-alpha(0.12 + 0.88 * parent.act); border-width: 1px; border-color: root.f.signal.with-alpha(0.5); }
+                Text { x: 28px; width: parent.width - 34px; height: 100%; text: root.s.labels[i]; color: parent.held ? root.f.accent2 : root.f.ink; font-family: root.f.label-font; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; vertical-alignment: center; overflow: elide; }
+                Rectangle { x: 0; y: parent.height - 2px; width: parent.width * parent.act; height: 2px; background: root.f.signal.with-alpha(0.7); }
+            }
+            // Wires over the board: latched ones steady, live ones hot.
+            SzStroke { width: 100%; height: 100%; d: root.s.paths[1]; c: root.f.accent; w: 2px; }
+            SzStroke { width: 100%; height: 100%; d: root.s.paths[0]; c: root.f.accent2; w: 2.5px; }
+            // The line being bent.
+            Rectangle { x: 14px; y: parent.height * 246 / 352; width: parent.width - 28px; height: 1px; background: root.f.edge; }
+            for i in 16 : Rectangle {
+                property <bool> now: root.s.values[16] == i;
+                property <float> pitch: root.s.values[17 + i];
+                property <int> flag: root.s.values[33 + i];
+                x: parent.width * (20 + i * 30.2) / 520; y: parent.height * 258 / 352;
+                width: parent.width * 26 / 520; height: parent.height * 80 / 352;
+                Rectangle { width: 100%; height: 100%; border-radius: 3px; background: parent.now ? root.f.accent.with-alpha(0.16) : root.f.ink.with-alpha(mod(i, 4) == 0 ? 0.07 : 0.035); }
+                Rectangle {
+                    x: 3px; width: parent.width - 6px; height: 5px; border-radius: 2px;
+                    y: (parent.height - 22px) * (1 - parent.pitch) + 4px;
+                    background: parent.now ? root.f.accent : mod(parent.flag, 2) == 1 ? root.f.ink : root.f.ink.with-alpha(0.55);
+                }
+                // A slide ties this step to the one before it.
+                if self.flag >= 2 : Rectangle { x: -4px; y: parent.height - 9px; width: 8px; height: 2px; background: root.f.accent2; }
+                if mod(self.flag, 2) == 1 : Rectangle { x: parent.width / 2 - 2px; y: parent.height - 10px; width: 4px; height: 4px; border-radius: 2px; background: root.f.accent; }
+            }
+        }
+    }
+}

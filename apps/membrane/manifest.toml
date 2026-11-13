@@ -1,0 +1,4 @@
+id = "membrane"
+name = "Membrane"
+category = "instrument"
+description = "Scanned synthesis: the pads bend a spring surface, and the surface is the waveform."

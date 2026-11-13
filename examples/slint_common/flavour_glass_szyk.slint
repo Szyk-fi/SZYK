@@ -1,0 +1,141 @@
+// SZYK ORIGINALS (glass family): the shared frame for Membrane, Murmur, Bent and Graft.
+//
+//   header   what the app is, a status chip and the output level (its name is in the shell's title bar)
+//   hero     the app's own picture, drawn by its panel file into a glass well with corner brackets
+//   cards    four glass cards down the right: dial, legend, live value, a hairline of the dial's position
+//   foot     MENU and what the controls do right now
+//
+// Everything is the app's real state, handed in as one `SzState`. Pictures with many points (a mesh, a ring of
+// partials, wires) arrive as path strings in `paths`, built by the app in the hero's own units (520 x 352), the same
+// way a Rove screen's trace does; this file and the four panel files only decide how they are stroked.
+import { Flavour } from "flavour.slint";
+import { FlavourBackdrop } from "flavour_backdrops.slint";
+import { FlavourDial } from "flavour_dials.slint";
+import { FlavourLevel } from "flavour_kit.slint";
+
+export struct SzDial { label: string, value: string, unit: string, norm: float, lit: bool }
+export struct SzState {
+    title: string, kicker: string, status: string, status-on: bool,
+    level: float, level-text: string,
+    dials: [SzDial],
+    // Hero data; each panel file says what its indexes mean.
+    paths: [string], pads: [float], values: [float], labels: [string],
+    hint: string,
+    // The app has a menu behind this screen: shows the MENU button.
+    menu: bool,
+}
+
+// A stroked path. `glow` above 0 adds a wide faint stroke under it; it is off by default because the software
+// renderer places a wide stroke a few pixels off the thin one. Turn it on per line once seen on the device renderer.
+export component SzStroke inherits Rectangle {
+    in property <string> d;
+    in property <color> c;
+    in property <float> vw: 520;
+    in property <float> vh: 352;
+    in property <length> w: 1.5px;
+    in property <float> glow: 0;
+    if root.glow > 0 : Path { width: 100%; height: 100%; viewbox-width: root.vw; viewbox-height: root.vh; commands: root.d; stroke: root.c.with-alpha(root.glow); stroke-width: root.w * 4.5; stroke-line-cap: round; stroke-line-join: round; fill: transparent; }
+    Path { width: 100%; height: 100%; viewbox-width: root.vw; viewbox-height: root.vh; commands: root.d; stroke: root.c; stroke-width: root.w; stroke-line-cap: round; stroke-line-join: round; fill: transparent; }
+}
+
+component SzBrackets inherits Rectangle {
+    in property <color> c;
+    property <length> l: 14px;
+    Rectangle { x: 0; y: 0; width: root.l; height: 1px; background: root.c; }
+    Rectangle { x: 0; y: 0; width: 1px; height: root.l; background: root.c; }
+    Rectangle { x: parent.width - root.l; y: 0; width: root.l; height: 1px; background: root.c; }
+    Rectangle { x: parent.width - 1px; y: 0; width: 1px; height: root.l; background: root.c; }
+    Rectangle { x: 0; y: parent.height - 1px; width: root.l; height: 1px; background: root.c; }
+    Rectangle { x: 0; y: parent.height - root.l; width: 1px; height: root.l; background: root.c; }
+    Rectangle { x: parent.width - root.l; y: parent.height - 1px; width: root.l; height: 1px; background: root.c; }
+    Rectangle { x: parent.width - 1px; y: parent.height - root.l; width: 1px; height: root.l; background: root.c; }
+}
+
+component SzCard inherits Rectangle {
+    in property <Flavour> f;
+    in property <SzDial> d;
+    in property <float> phase;
+    callback edited(int);
+    property <float> n: Math.max(0, Math.min(1, root.d.norm));
+    border-radius: 6px; border-width: 1px;
+    border-color: root.d.lit ? root.f.accent.with-alpha(0.7) : root.f.edge;
+    background: root.d.lit ? root.f.accent.with-alpha(0.08) : root.f.panel.with-alpha(0.55);
+    // A lit top edge: the one piece of "glass" on the card.
+    Rectangle { x: 10px; y: 0px; width: 34px; height: 2px; background: root.d.lit ? root.f.accent : root.f.edge; }
+    FlavourDial {
+        x: 12px; y: (parent.height - 54px) / 2 - 2px; size: 54px; style: root.f.dial; surface: root.f.panel;
+        norm: root.n; lit: root.d.lit; ink: root.f.ink; dim: root.f.dim; accent: root.f.accent; accent2: root.f.accent2; mono: root.f.mono-font; phase: root.phase;
+        edited(x) => { root.edited(x); }
+    }
+    Text { x: 80px; y: parent.height / 2 - 27px; width: parent.width - 90px; height: 16px; text: root.d.label; color: root.d.lit ? root.f.accent : root.f.dim; font-family: root.f.label-font; font-size: 13px; font-weight: 600; letter-spacing: 1.6px; overflow: elide; }
+    HorizontalLayout {
+        x: 80px; y: parent.height / 2 - 10px; width: parent.width - 90px; height: 26px; spacing: 6px; alignment: start;
+        Text { text: root.d.value; color: root.f.ink; font-family: root.f.mono-font; font-size: 21px; font-weight: 500; vertical-alignment: center; }
+        Text { text: root.d.unit; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: bottom; }
+    }
+    Rectangle {
+        x: 80px; y: parent.height / 2 + 22px; width: parent.width - 94px; height: 2px; background: root.f.ink.with-alpha(0.12);
+        Rectangle { x: 0; width: parent.width * root.n; height: 100%; background: root.f.signal; }
+        Rectangle { x: parent.width * root.n - 1px; y: -3px; width: 2px; height: 8px; background: root.f.ink; }
+    }
+}
+
+export component SzFrame inherits Rectangle {
+    in property <Flavour> f;
+    in property <SzState> s;
+    callback menu-pressed();
+    callback dial-edited(int, int);
+    in-out property <float> phase: 0;
+    property <length> m: 14px;
+    property <length> top: root.m + 36px;
+    // The hero's size, for a panel's picture: its children are written in the panel file, where `parent` is this
+    // frame and not the well, so they size themselves from these.
+    out property <length> hero-h: root.height - root.top - 46px;
+    out property <length> hero-w: root.width - 2 * root.m - 252px;
+    Timer {
+        interval: 40ms;
+        running: root.f.anim != 0 && root.s.level > 0.02;
+        triggered => { root.phase = mod(root.phase + root.s.level * 0.05, 1000); }
+    }
+    background: root.f.bg;
+    FlavourBackdrop { f: root.f; width: 100%; height: 100%; }
+
+    // ---- header: what it is, a status chip and the level. The app's name is the shell's own title bar above. ----
+    Rectangle { x: root.m; y: root.m + 4px; width: 3px; height: 14px; background: root.f.accent; }
+    Text { x: root.m + 12px; y: root.m + 2px; width: root.width - 2 * root.m - 280px; height: 18px; text: root.s.kicker; color: root.f.ink.with-alpha(0.82); font-family: root.f.label-font; font-size: 14px; font-weight: 600; letter-spacing: 2.2px; vertical-alignment: center; overflow: elide; }
+    Rectangle {
+        x: root.width - root.m - 244px; y: root.m - 1px; width: 92px; height: 24px; border-radius: 12px; border-width: 1px;
+        border-color: root.s.status-on ? root.f.accent : root.f.edge;
+        background: root.s.status-on ? root.f.accent.with-alpha(0.14) : transparent;
+        Rectangle { x: 10px; y: 9px; width: 6px; height: 6px; border-radius: 3px; background: root.s.status-on ? root.f.accent : root.f.dim.with-alpha(0.5); }
+        Text { x: 22px; width: parent.width - 28px; height: 100%; text: root.s.status; color: root.s.status-on ? root.f.accent : root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 600; letter-spacing: 1.5px; vertical-alignment: center; overflow: elide; }
+    }
+    FlavourLevel { x: root.width - root.m - 142px; y: root.m + 5px; width: 84px; height: 12px; f: root.f; level: root.s.level; ink: root.f.ink; off: root.f.ink.with-alpha(0.12); }
+    Text { x: root.width - root.m - 52px; y: root.m + 1px; width: 52px; height: 20px; text: root.s.level-text; color: root.f.dim; font-family: root.f.mono-font; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
+    Rectangle { x: root.m; y: root.top - 8px; width: root.width - 2 * root.m; height: 1px; background: root.f.edge; }
+
+    // ---- the hero: a glass well; the panel's own picture is its children ----
+    Rectangle {
+        x: root.m; y: root.top; width: root.hero-w; height: root.hero-h;
+        border-radius: 4px; background: root.f.well; border-width: 1px; border-color: root.f.edge; clip: true;
+        // A soft light from the top, so the well reads as glass and not a hole.
+        Rectangle { x: 0; y: 0; width: 100%; height: 38%; background: @linear-gradient(180deg, root.f.ink.with-alpha(0.05) 0%, root.f.ink.with-alpha(0.0) 100%); }
+        @children
+        SzBrackets { width: 100%; height: 100%; c: root.f.accent.with-alpha(0.8); }
+    }
+
+    // ---- the glass cards ----
+    for d[i] in root.s.dials : SzCard {
+        x: root.width - root.m - 244px; y: root.top + i * (root.hero-h + 6px) / 4; width: 244px; height: (root.hero-h + 6px) / 4 - 6px;
+        f: root.f; d: d; phase: root.phase;
+        edited(x) => { root.dial-edited(i, x); }
+    }
+
+    // ---- foot ----
+    if root.s.menu : Rectangle {
+        x: root.m; y: root.height - root.m - 26px; width: 70px; height: 26px; border-radius: 4px; border-width: 1px; border-color: root.f.ink.with-alpha(0.45);
+        Text { text: "MENU"; color: root.f.ink; font-family: root.f.label-font; font-size: 13px; font-weight: 600; letter-spacing: 1.5px; horizontal-alignment: center; vertical-alignment: center; }
+        TouchArea { clicked => { root.menu-pressed(); } }
+    }
+    Text { x: root.m + (root.s.menu ? 84px : 2px); y: root.height - root.m - 26px; width: root.width - 2 * root.m - (root.s.menu ? 84px : 2px); height: 26px; text: root.s.hint; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; letter-spacing: 0.5px; vertical-alignment: center; overflow: elide; }
+}

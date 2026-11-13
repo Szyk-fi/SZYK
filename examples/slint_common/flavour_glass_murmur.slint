@@ -1,0 +1,33 @@
+// MURMUR (glass family): every partial as a spoke of a ring, low partials at twelve o'clock running clockwise,
+// the sixteen pad bands as arcs outside it.
+//   paths[0] the faint guide spoke of every partial   paths[1] each partial's level   paths[2] held bands (arcs)
+//   paths[3] the cloud's centre of mass as a marker on the rim
+//   labels[0] root note   labels[1] partial count   labels[2] stretch caption
+import { Flavour } from "flavour.slint";
+import { SzState, SzFrame, SzStroke } from "flavour_glass_szyk.slint";
+
+export component FlavourMurmurPanel inherits Rectangle {
+    in property <Flavour> f;
+    in property <SzState> s;
+    callback menu-pressed();
+    callback dial-edited(int, int);
+    fr := SzFrame {
+        width: 100%; height: 100%; f: root.f; s: root.s;
+        menu-pressed => { root.menu-pressed(); }
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        // One 520 x 352 picture, scaled as a whole and centred in the well, so paths and elements share one set of units.
+        Rectangle {
+            width: Math.min(fr.hero-w, fr.hero-h * 520 / 352); height: self.width * 352 / 520;
+            x: (fr.hero-w - self.width) / 2; y: (fr.hero-h - self.height) / 2;
+            SzStroke { width: 100%; height: 100%; d: root.s.paths[0]; c: root.f.ink.with-alpha(0.13); w: 1px; }
+            SzStroke { width: 100%; height: 100%; d: root.s.paths[2]; c: root.f.accent2; w: 3px; }
+            SzStroke { width: 100%; height: 100%; d: root.s.paths[1]; c: root.f.trace; w: 2px; }
+            SzStroke { width: 100%; height: 100%; d: root.s.paths[3]; c: root.f.ink; w: 2px; }
+            // The still centre: the note everything is a multiple of.
+            Text { x: 0; y: parent.height / 2 - 34px; width: 100%; height: 44px; text: root.s.labels[0]; color: root.f.ink; font-family: root.f.display-font; font-size: 44px; font-weight: 600; letter-spacing: 2px; horizontal-alignment: center; vertical-alignment: center; }
+            Text { x: 0; y: parent.height / 2 + 12px; width: 100%; height: 16px; text: root.s.labels[1]; color: root.f.accent; font-family: root.f.label-font; font-size: 12px; font-weight: 600; letter-spacing: 2px; horizontal-alignment: center; }
+            Text { x: 14px; y: 10px; text: root.s.labels[2]; color: root.f.dim; font-family: root.f.mono-font; font-size: 11px; letter-spacing: 1px; }
+            Text { x: parent.width - self.width - 14px; y: 10px; text: "LOW \u{21BB} HIGH"; color: root.f.dim; font-family: root.f.label-font; font-size: 11px; font-weight: 600; letter-spacing: 1.8px; }
+        }
+    }
+}

@@ -1,0 +1,4 @@
+id = "graft"
+name = "Graft"
+category = "instrument"
+description = "A spectral morph synth: play the pads and blend between a bowed and a hollow reed spectrum."

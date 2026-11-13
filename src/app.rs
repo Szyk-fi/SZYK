@@ -894,6 +894,8 @@ pub enum SlintExtra {
     VfMenu(VfMenuExtra),
     /// Tessera's play screen: patch bar, section strip, unit chips and twelve dials (flavour_glass_tessera.slint).
     Tessera(TesseraExtra),
+    /// Membrane, Murmur, Bent and Graft: one glass frame, four pictures (flavour_glass_szyk.slint and its four panels).
+    Szyk(SzykExtra),
 }
 
 /// `raw` squeezed or stretched to `n` points for the Rove graph.
@@ -2079,6 +2081,42 @@ pub struct TesseraDial {
     pub default_norm: f32,
     pub on: bool,
     pub stepped: bool,
+}
+
+/// One dial card of a `SzykExtra` panel.
+#[derive(Default, Clone)]
+#[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
+pub struct SzykDial {
+    pub label: String,
+    pub value: String,
+    pub unit: String,
+    pub norm: f32,
+    /// The card in the accent: the control the stick or knob is on.
+    pub lit: bool,
+}
+
+/// The panel of Membrane, Murmur, Bent and Graft (`apps/szyk_kit.rs` builds it): every field is the app's real
+/// state. `kind` picks the picture (0 Membrane, 1 Murmur, 2 Bent, 3 Graft); what `paths`, `values` and `labels`
+/// hold is listed at the top of that picture's .slint file.
+#[derive(Default, Clone)]
+#[allow(dead_code)] // read by the Slint front end (examples/), not by this binary
+pub struct SzykExtra {
+    pub kind: u8,
+    pub title: String,
+    pub kicker: String,
+    pub status: String,
+    pub status_on: bool,
+    pub level: f32,
+    pub level_text: String,
+    pub dials: Vec<SzykDial>,
+    /// Path commands in the picture's own 520 x 352 units.
+    pub paths: Vec<String>,
+    pub pads: Vec<f32>,
+    pub values: Vec<f32>,
+    pub labels: Vec<String>,
+    pub hint: String,
+    /// The app has a menu behind this screen (shows the MENU button).
+    pub menu: bool,
 }
 
 /// Tessera's panel (`apps/tessera/nav.rs`): every field is the app's real state.

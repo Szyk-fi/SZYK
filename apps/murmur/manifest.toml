@@ -1,0 +1,4 @@
+id = "murmur"
+name = "Murmur"
+category = "instrument"
+description = "An additive drone of up to 320 wandering partials; hold pads to choose which bands sound."

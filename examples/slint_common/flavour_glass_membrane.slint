@@ -1,0 +1,47 @@
+// MEMBRANE (glass family): the spring surface in perspective, the pins where fingers hold it, and under it the
+// waveform the oscillator is reading off it right now.
+//   paths[0] mesh rows   paths[1] mesh columns   paths[2] the scanned wave (520 x 52)
+//   values   one triple per held pad: x, y (hero units), pressure
+//   labels[0] the scan's caption
+import { Flavour } from "flavour.slint";
+import { SzState, SzFrame, SzStroke } from "flavour_glass_szyk.slint";
+
+export component FlavourMembranePanel inherits Rectangle {
+    in property <Flavour> f;
+    in property <SzState> s;
+    callback menu-pressed();
+    callback dial-edited(int, int);
+    fr := SzFrame {
+        width: 100%; height: 100%; f: root.f; s: root.s;
+        menu-pressed => { root.menu-pressed(); }
+        dial-edited(i, d) => { root.dial-edited(i, d); }
+        // One 520 x 352 picture, scaled as a whole and centred in the well, so paths and elements share one set of units.
+        Rectangle {
+            width: Math.min(fr.hero-w, fr.hero-h * 520 / 352); height: self.width * 352 / 520;
+            x: (fr.hero-w - self.width) / 2; y: (fr.hero-h - self.height) / 2;
+            // Columns behind, rows in front: the rows carry the shape the scan follows.
+            SzStroke { width: 100%; height: 100%; d: root.s.paths[1]; c: root.f.trace.with-alpha(0.38); w: 1px; }
+            SzStroke { width: 100%; height: 100%; d: root.s.paths[0]; c: root.f.trace; w: 1.6px; }
+            // A pin for every finger: a ring, a core, and a stem down to the rest plane.
+            for i in root.s.values.length / 3 : Rectangle {
+                property <float> px: root.s.values[i * 3];
+                property <float> py: root.s.values[i * 3 + 1];
+                property <float> pr: root.s.values[i * 3 + 2];
+                property <length> r: 7px + 9px * self.pr;
+                x: parent.width * self.px / 520 - self.r; y: parent.height * self.py / 352 - self.r;
+                width: 2 * self.r; height: 2 * self.r; border-radius: self.r;
+                border-width: 1.5px; border-color: root.f.accent2; background: root.f.accent2.with-alpha(0.16);
+                Rectangle { x: parent.width / 2 - 3px; y: parent.height / 2 - 3px; width: 6px; height: 6px; border-radius: 3px; background: root.f.accent2; }
+            }
+            // The scan strip.
+            Rectangle {
+                x: 0; y: parent.height - 86px; width: 100%; height: 86px;
+                background: @linear-gradient(180deg, root.f.well.with-alpha(0.0) 0%, root.f.bg.with-alpha(0.85) 45%);
+                Rectangle { x: 14px; y: 14px; width: parent.width - 28px; height: 1px; background: root.f.edge; }
+                Text { x: 14px; y: 19px; text: root.s.labels[0]; color: root.f.dim; font-family: root.f.label-font; font-size: 11px; font-weight: 600; letter-spacing: 1.8px; }
+                
+                SzStroke { x: 14px; y: 30px; width: parent.width - 28px; height: self.width * 52 / 520; vw: 520; vh: 52; d: root.s.paths[2]; c: root.f.accent; w: 1.8px; }
+            }
+        }
+    }
+}

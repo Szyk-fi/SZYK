@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["color_motion", "crowd", "face", "gesture", "scope", "tuner", "vector_filter", "atlas", "tessera"];
+pub const APPS: &[&str] = &["color_motion", "crowd", "face", "gesture", "scope", "tuner", "vector_filter", "atlas", "tessera", "membrane", "murmur", "bent", "graft"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -102,6 +102,34 @@ pub static TUNER: FlavourDef = FlavourDef {
     ..BASE
 };
 
+/// Membrane: a spring surface under dark sea glass; a mint mesh and scan, violet pins where fingers hold it.
+pub static MEMBRANE: FlavourDef = FlavourDef {
+    bg: 0x06090E, ink: 0xE8EEF4, dim: 0x7C8A98, panel: 0x111A24, panel_hi: 0x1A2632, panel_ink: 0xE8EEF4, panel_dim: 0x7C8A98,
+    edge: 0x29313B, accent: 0x5FF2C8, accent2: 0xC58BFF, signal: 0x5FF2C8, well: 0x04070B, trace: 0x5FF2C8, material: 0x1A2632, chrome: 0x0B1118,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Murmur: a ring of partials in ice blue on midnight glass, the held bands in warm gold outside it.
+pub static MURMUR: FlavourDef = FlavourDef {
+    bg: 0x07080F, ink: 0xEAEDF7, dim: 0x7F869C, panel: 0x131627, panel_hi: 0x1C2038, panel_ink: 0xEAEDF7, panel_dim: 0x7F869C,
+    edge: 0x2A2B35, accent: 0x8FB0FF, accent2: 0xFFD27A, signal: 0x8FB0FF, well: 0x04050B, trace: 0xA9C2FF, material: 0x1C2038, chrome: 0x0B0D18,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Bent: a circuit board under smoked glass; acid-lime signal, solder-orange for whatever is being shorted.
+pub static BENT: FlavourDef = FlavourDef {
+    bg: 0x080A06, ink: 0xEEF2E6, dim: 0x868F78, panel: 0x151A10, panel_hi: 0x1F2717, panel_ink: 0xEEF2E6, panel_dim: 0x868F78,
+    edge: 0x2B2D29, accent: 0xC8FF3D, accent2: 0xFF7A3D, signal: 0xC8FF3D, well: 0x050703, trace: 0xC8FF3D, material: 0x1F2717, chrome: 0x0D1009,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Graft: two spectra on warm black glass; amber for profile A, rose for profile B, and the bars in their blend.
+pub static GRAFT: FlavourDef = FlavourDef {
+    bg: 0x0B0807, ink: 0xF5EFE8, dim: 0x9A8C7E, panel: 0x1C1511, panel_hi: 0x2A201A, panel_ink: 0xF5EFE8, panel_dim: 0x9A8C7E,
+    edge: 0x2E2B2A, accent: 0xFFC857, accent2: 0xFF5C93, signal: 0xFFC857, well: 0x070504, trace: 0xFFC857, material: 0x2A201A, chrome: 0x120D0A,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -116,5 +144,9 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "crowd", name: "Crowd", def: &CROWD },
         Entry { id: "color_motion", name: "Color Motion", def: &COLOR_MOTION },
         Entry { id: "tuner", name: "Tuner", def: &TUNER },
+        Entry { id: "membrane", name: "Membrane", def: &MEMBRANE },
+        Entry { id: "murmur", name: "Murmur", def: &MURMUR },
+        Entry { id: "bent", name: "Bent", def: &BENT },
+        Entry { id: "graft", name: "Graft", def: &GRAFT },
     ],
 };
