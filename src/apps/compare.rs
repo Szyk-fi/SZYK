@@ -270,7 +270,7 @@ mod tests {
     #[test]
     fn above_below_and_window_with_hysteresis() {
         let mut c = Compare::default();
-        let mut gate = |c: &mut Compare, x: f32, mode: usize| c.step(DT, x, 0.0, 1.0, 0.2, 0.1, mode, 0.3, 0.0);
+        let gate = |c: &mut Compare, x: f32, mode: usize| c.step(DT, x, 0.0, 1.0, 0.2, 0.1, mode, 0.3, 0.0);
         // ABOVE 0.2 with a gap of 0.1: yes over 0.25, no again under 0.15.
         let a = gate(&mut c, 0.24, 0);
         assert!(!a.gate && !a.rise);

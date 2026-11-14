@@ -263,7 +263,7 @@ impl AudioProcessor for MonsoonProcessor {
 mod engine {
     use super::super::szyk_kit::libm;
     use super::super::szyk_kit::math::*;
-    use super::super::szyk_kit::{Controls, RoveSynth};
+    use super::super::szyk_kit::{Controls, Room, RoveSynth};
     use super::{CHORDS, FORECAST, RIPPLES};
     use crate::util::AtomicF32;
 
@@ -280,9 +280,6 @@ mod engine {
     /// A bucket's rate: beats between drips by column, times this by row.
     const BUCKET_BEATS: [f32; 4] = [1.0, 0.5, 0.75, 2.0 / 3.0];
     const BUCKET_ROWS: [f32; 4] = [0.5, 1.0, 1.0, 2.0];
-    /// The room's four delay lines, in milliseconds, and the longest they may be in samples (192 kHz).
-    const ROOM_MS: [f32; 4] = [31.7, 37.9, 43.3, 47.1];
-    const ROOM_MAX: usize = 9_600;
 
     #[derive(Clone, Copy, Default)]
     struct Voice {
@@ -347,10 +344,7 @@ mod engine {
         loud: f32,
         // The room.
         space: f32,
-        room: [Vec<f32>; 4],
-        len: [usize; 4],
-        at: usize,
-        damp: [f32; 4],
+        room: Room,
         /// Counters for the tests: drops that fell at random, and drips from eaves and buckets.
         pub drops: u32,
         pub drips: u32,
@@ -391,10 +385,7 @@ mod engine {
                 gust: [[0.0; 2]; 2],
                 loud: 0.0,
                 space: 0.6,
-                room: core::array::from_fn(|_| vec![0.0; ROOM_MAX]),
-                len: [1; 4],
-                at: 0,
-                damp: [0.0; 4],
+                room: Room::new(sr),
                 drops: 0,
                 drips: 0,
             };
@@ -406,12 +397,7 @@ mod engine {
         /// A new sample rate: the room's lines change length. Nothing is allocated.
         pub fn set_rate(&mut self, sr: f32) {
             self.sr = sr;
-            for (l, ms) in self.len.iter_mut().zip(ROOM_MS) {
-                *l = ((ms * 0.001 * sr) as usize).clamp(8, ROOM_MAX - 1);
-            }
-            for line in self.room.iter_mut() {
-                line.iter_mut().for_each(|v| *v = 0.0);
-            }
+            self.room.set_rate(sr);
         }
 
         pub fn set(&mut self, root: f32, change: f32, lock: f32, space: f32, bpm: f32) {
@@ -620,9 +606,7 @@ mod engine {
             self.thunder *= libm::expf(-dt / 1.6);
             // The room: about a second of tail in a mist, up to five in a storm with Space full.
             let t60 = 0.8 + 4.2 * self.space * (0.3 + 0.7 * self.rain);
-            for k in 0..4 {
-                self.damp[k] = libm::powf(10.0, -3.0 * ROOM_MS[k] * 0.001 / t60);
-            }
+            self.room.set_tail(t60);
         }
     }
 
@@ -692,15 +676,7 @@ mod engine {
                 let (l, r) = (l * 0.5 + airs[0] + thunder, r * 0.5 + airs[1] + thunder);
 
                 // The room: four delay lines feeding each other through a lossless mix, a little duller each lap.
-                let read: [f32; 4] = core::array::from_fn(|k| self.room[k][(self.at + ROOM_MAX - self.len[k]) % ROOM_MAX]);
-                let (a, b, c, d) = (read[0] + read[1], read[0] - read[1], read[2] + read[3], read[2] - read[3]);
-                let mixed = [(a + c) * 0.5, (b + d) * 0.5, (a - c) * 0.5, (b - d) * 0.5];
-                for k in 0..4 {
-                    let input = if k % 2 == 0 { l } else { r };
-                    self.room[k][self.at] = input * 0.5 + mixed[k] * self.damp[k];
-                }
-                self.at = (self.at + 1) % ROOM_MAX;
-                let (wl, wr) = (read[0] + read[2], read[1] + read[3]);
+                let (wl, wr) = self.room.step(l, r);
                 let (l, r) = (sat((l * dry + wl * wet) * 1.2), sat((r * dry + wr * wet) * 1.2));
                 let (l, r) = if l.is_finite() && r.is_finite() { (l, r) } else { (0.0, 0.0) };
                 if channels == 1 {
@@ -711,8 +687,8 @@ mod engine {
                     }
                 }
             }
-            if !self.room.iter().all(|line| line[self.at].is_finite()) || !self.loud.is_finite() {
-                self.room.iter_mut().for_each(|line| line.iter_mut().for_each(|v| *v = 0.0));
+            if !self.loud.is_finite() {
+                self.room.clear();
                 self.loud = 0.0;
                 self.gust = [[0.0; 2]; 2];
                 self.rumble = [0.0; 2];

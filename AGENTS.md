@@ -88,6 +88,11 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-14: Claude: Biome keeps its world; Monsoon uses the shared room (branch `claude/flagships`)
+- **Biome** (`src/apps/biome.rs`): the concept promised a world that is still there next time; it was not saved. Now the audio thread writes the world down about twice a second into atomics (`engine::save`: per creature alive, place, energy, age, span, generation, parent and the nine genes; then season, key offset, counts), and the app writes that to `saves/<save_key("biome")>/world.txt` on `on_exit` and every 1800 ticks, only when something has changed. A new audio processor starts from the last written-down world, else from the file, else from a new world. `engine::load` refuses anything not finite or with nobody alive and clamps everything else. No file is read or written under `cfg!(test)` (the registry's apps in the suite are not affected); the test uses `BiomeApp::kept_at` with a temp folder. Not kept: where each creature was heading, and the voices' state.
+- **Monsoon** (`src/apps/monsoon.rs`): its own copy of the four-line room is gone; it uses `szyk_kit::Room`, which was made from it. The demo render is bit-identical before and after (same md5), so the sound has not changed.
+- `src/apps/compare.rs`: an unused `mut` removed.
+
 ### 2026-11-14: Claude: Gesture, Contour and Compare (branch `claude/flagships`)
 - Max (13 Nov): "make apps with the missing elements" (a CV recorder, a shape-bank envelope and a comparator / CV switch were the three things the patch book's techniques needed that no app here did).
 - **`szyk_kit` additions**: `Deck` (the UI half of `Host` without the voice: settings, menu, scope; it sits in a field named `host` so `szyk_host_methods!` serves it) and `trace_push` / `trace_read` (a rolling trace, one value a block, for a panel).

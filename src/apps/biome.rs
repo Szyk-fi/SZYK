@@ -33,6 +33,7 @@ use crate::mixer_bus::MixerBus;
 use crate::modbus::ModBus;
 use embedded_graphics::pixelcolor::Rgb565;
 use std::sync::atomic::{AtomicBool, Ordering};
+use crate::util::AtomicF32;
 use std::sync::Arc;
 
 const NAME: &str = "Biome";
@@ -76,6 +77,14 @@ pub struct BiomeApp {
     /// How many were alive, one point every second and a half, newest last. UI thread only.
     history: Vec<f32>,
     ticks: u32,
+    /// The world as the audio thread last wrote it down (`engine::SAVED` numbers, then 1 once it has): what is
+    /// written to the file, and what a new audio processor starts from.
+    world: Arc<Vec<AtomicF32>>,
+    /// The world read from the file when the app was made, until the first processor takes it.
+    kept: Option<Vec<f32>>,
+    /// Where the world is kept between sessions (`saves/biome/world.txt`); nowhere in the tests.
+    save_path: Option<std::path::PathBuf>,
+    saved_at: (f32, f32),
 }
 
 impl BiomeApp {
@@ -85,12 +94,61 @@ impl BiomeApp {
     }
 
     pub fn seeded(clock: Arc<Clock>, modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, seed: u32) -> Self {
-        Self { host: Host::new(NAME, &DEFS, &[P_CLIMATE, P_MUTATION], S_LEVEL + 1, &modbus, &mixer, &bus), clock, running: Arc::new(AtomicBool::new(false)), seed, history: Vec::with_capacity(HISTORY + 1), ticks: 0 }
+        let save_path = (!cfg!(test)).then(|| crate::util::saves_dir().join(crate::util::instance::save_key("biome")).join("world.txt"));
+        Self::kept_at(clock, modbus, mixer, bus, seed, save_path)
+    }
+
+    /// As `seeded`, with the world kept in the file at `save_path` (read now, written when the app is left and
+    /// every half minute while it runs).
+    pub fn kept_at(clock: Arc<Clock>, modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, seed: u32, save_path: Option<std::path::PathBuf>) -> Self {
+        let kept = save_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|text| read_world(&text));
+        Self { host: Host::new(NAME, &DEFS, &[P_CLIMATE, P_MUTATION], S_LEVEL + 1, &modbus, &mixer, &bus), clock, running: Arc::new(AtomicBool::new(false)), seed, history: Vec::with_capacity(HISTORY + 1), ticks: 0, world: super::szyk_kit::scope(engine::SAVED + 1), kept, save_path, saved_at: (-1.0, -1.0) }
+    }
+
+    /// The world as the audio thread last wrote it down, if it has.
+    fn snapshot(&self) -> Option<Vec<f32>> {
+        (self.world[engine::SAVED].get() > 0.5).then(|| self.world[..engine::SAVED].iter().map(|v| v.get()).collect())
+    }
+
+    /// Write the world to its file, if there is one and the world has moved on since the last time.
+    fn keep(&mut self) {
+        let (Some(path), Some(world)) = (self.save_path.clone(), self.snapshot()) else { return };
+        // The season and the births tell whether anything has happened.
+        let now = (world[engine::SAVED - 5], world[engine::SAVED - 2] + world[engine::SAVED - 1]);
+        if now == self.saved_at {
+            return;
+        }
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if std::fs::write(&path, write_world(&world)).is_ok() {
+            self.saved_at = now;
+        }
     }
 
     fn alive(&self) -> usize {
         (0..CREATURES).filter(|c| self.host.scope[c * FIELDS + 8].get() > 0.5).count()
     }
+}
+
+/// A saved world as text: a first line naming the format, then one line per creature and one for the world.
+fn write_world(world: &[f32]) -> String {
+    let mut text = String::from("biome world 1\n");
+    for line in world.chunks(engine::PER_CREATURE) {
+        text.push_str(&line.iter().map(|v| format!("{v}")).collect::<Vec<_>>().join(" "));
+        text.push('\n');
+    }
+    text
+}
+
+/// The numbers of a saved world, or nothing if the text is not one (another format, a cut-off file).
+fn read_world(text: &str) -> Option<Vec<f32>> {
+    let mut lines = text.lines();
+    if lines.next()? != "biome world 1" {
+        return None;
+    }
+    let world: Vec<f32> = lines.flat_map(|l| l.split_whitespace()).map(|n| n.parse::<f32>()).collect::<Result<_, _>>().ok()?;
+    (world.len() == engine::SAVED).then_some(world)
 }
 
 /// The world on the panel: the unit square, 250 units a side, like the pads.
@@ -118,6 +176,14 @@ impl App for BiomeApp {
             }
         }
         self.ticks = self.ticks.wrapping_add(1);
+        // Every half minute (at sixty frames a second), so a power cut loses little.
+        if self.ticks % 1800 == 0 {
+            self.keep();
+        }
+    }
+
+    fn on_exit(&mut self) {
+        self.keep();
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
@@ -192,7 +258,12 @@ impl App for BiomeApp {
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
-        Some(Box::new(BiomeProcessor { audio: self.host.audio(), engine: engine::Biome::new(48_000.0, self.seed), clock: Arc::clone(&self.clock), running: Arc::clone(&self.running), rate: 48_000.0 }))
+        let mut engine = engine::Biome::new(48_000.0, self.seed);
+        // The world goes on from where it was: as the last processor left it, else as the file has it, else new.
+        if let Some(world) = self.snapshot().or_else(|| self.kept.take()) {
+            engine.load(&world);
+        }
+        Some(Box::new(BiomeProcessor { audio: self.host.audio(), engine, clock: Arc::clone(&self.clock), running: Arc::clone(&self.running), rate: 48_000.0, world: Arc::clone(&self.world), blocks: 0 }))
     }
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
@@ -219,6 +290,8 @@ struct BiomeProcessor {
     clock: Arc<Clock>,
     running: Arc<AtomicBool>,
     rate: f32,
+    world: Arc<Vec<AtomicF32>>,
+    blocks: u32,
 }
 
 impl AudioProcessor for BiomeProcessor {
@@ -245,6 +318,12 @@ impl AudioProcessor for BiomeProcessor {
         scope[S_BORN].set(self.engine.born as f32);
         scope[S_DIED].set(self.engine.died as f32);
         scope[S_RUN].set(if running { 1.0 } else { 0.0 });
+        // The world is written down for the app about twice a second.
+        if self.blocks % 48 == 0 {
+            self.engine.save(&self.world[..engine::SAVED]);
+            self.world[engine::SAVED].set(1.0);
+        }
+        self.blocks = self.blocks.wrapping_add(1);
         self.audio.finish(buffer, channels, S_LEVEL);
     }
 }
@@ -256,6 +335,9 @@ pub(crate) mod engine {
     use super::{CREATURES, FIELDS};
     use crate::util::AtomicF32;
 
+    /// Numbers kept per creature in a saved world, and the whole world's length.
+    pub const PER_CREATURE: usize = 17;
+    pub const SAVED: usize = CREATURES * PER_CREATURE + 5;
     /// A melody step that is a rest.
     pub const REST: u8 = 15;
     /// The scale has ten notes (the first ten of the pad scale: a minor pentatonic over two octaves).
@@ -373,6 +455,50 @@ pub(crate) mod engine {
 
         pub fn alive(&self) -> usize {
             self.creatures.iter().filter(|c| c.alive).count()
+        }
+
+        /// The world as numbers, for the app to keep between sessions: per creature whether it is alive, where it
+        /// is, its energy, age, life span, generation, parent and its nine genes; then the season, how far the
+        /// years have moved the key from the root, and the three counts. `out` is `SAVED` long.
+        pub fn save(&self, out: &[AtomicF32]) {
+            for (i, c) in self.creatures.iter().enumerate() {
+                let g = &c.genome;
+                let fields = [c.alive as u8 as f32, c.x, c.y, c.energy, c.age, c.span, c.generation as f32, c.parent as f32, g.melody[0] as f32, g.melody[1] as f32, g.melody[2] as f32, g.melody[3] as f32, g.pace as f32, g.octave as f32, g.bright, g.hollow, g.soft];
+                for (slot, v) in out[i * PER_CREATURE..].iter().zip(fields) {
+                    slot.set(v);
+                }
+            }
+            let tail = [self.season, self.key - self.root, self.years as f32, self.born as f32, self.died as f32];
+            for (slot, v) in out[CREATURES * PER_CREATURE..].iter().zip(tail) {
+                slot.set(v);
+            }
+        }
+
+        /// Put a saved world back. Not a number out of place is trusted: anything not finite refuses the whole
+        /// world, everything else is brought into its range. The creatures come back where they were, standing
+        /// still and silent until their next note. False (and nothing changed) if `world` is not a world.
+        pub fn load(&mut self, world: &[f32]) -> bool {
+            if world.len() != SAVED || world.iter().any(|v| !v.is_finite()) || !world.chunks(PER_CREATURE).take(CREATURES).any(|c| c[0] > 0.5) {
+                return false;
+            }
+            for (i, f) in world.chunks(PER_CREATURE).take(CREATURES).enumerate() {
+                let step = |v: f32| if v as u8 == REST { REST } else { (v.max(0.0) as u8).min(DEGREES - 1) };
+                let mut melody = [step(f[8]), step(f[9]), step(f[10]), step(f[11])];
+                if melody.iter().all(|m| *m == REST) {
+                    melody[0] = 0;
+                }
+                let genome = Genome { melody, pace: (f[12].max(0.0) as u8).min(5), octave: (f[13].max(0.0) as u8).min(2), bright: clamp(f[14], 0.0, 1.0), hollow: clamp(f[15], 0.0, 1.0), soft: clamp(f[16], 0.0, 1.0) };
+                let span = clamp(f[5], 30.0, 400.0);
+                self.creatures[i] = Creature { alive: f[0] > 0.5, genome, x: clamp(f[1], 0.02, 0.98), y: clamp(f[2], 0.02, 0.98), energy: clamp(f[3], 0.05, 1.5), age: clamp(f[4], 0.0, span), span, generation: f[6].max(0.0) as u32, parent: if (0.0..CREATURES as f32).contains(&f[7]) { f[7] as i32 } else { -1 }, ..NOBODY };
+            }
+            let tail = &world[CREATURES * PER_CREATURE..];
+            self.season = wrap01(tail[0]);
+            // The key is the root moved by whole fifths (seven semitones, kept within an octave either way).
+            self.key = self.root + clamp(tail[1].round(), -12.0, 12.0);
+            self.years = tail[2].max(0.0) as u32;
+            self.born = tail[3].max(0.0) as u32;
+            self.died = tail[4].max(0.0) as u32;
+            true
         }
 
         pub fn publish(&self, out: &[AtomicF32]) {
@@ -798,6 +924,72 @@ mod tests {
         b.set_controls(&Controls { joy_x: 0.8, l1: true, ..Default::default() });
         live(&mut b, 120.0);
         assert_eq!(ages, b.creatures.iter().map(|c| c.age).collect::<Vec<f32>>(), "held: nobody ages, is born or dies");
+    }
+
+    #[test]
+    fn the_world_is_kept_between_sessions() {
+        let dir = std::env::temp_dir().join(format!("biome-test-{}", std::process::id()));
+        let path = dir.join("biome").join("world.txt");
+        let make = |seed: u32| BiomeApp::kept_at(Arc::new(Clock::new()), Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), seed, Some(path.clone()));
+        let run = |app: &mut BiomeApp, p: &mut Box<dyn AudioProcessor>, blocks: usize| {
+            let mut b = vec![0.0f32; 1024];
+            for _ in 0..blocks {
+                app.tick(&Input::default());
+                p.process(&mut b, 2, 48_000.0);
+            }
+        };
+        let creatures = |app: &BiomeApp| (0..CREATURES).map(|c| (0..FIELDS).map(|f| app.host.scope[c * FIELDS + f].get()).collect::<Vec<f32>>()).collect::<Vec<_>>();
+        // A world runs for a while, and the app is left.
+        let mut first = make(11);
+        let mut p = first.audio_processor().unwrap();
+        first.toggle_running();
+        run(&mut first, &mut p, 4000);
+        first.toggle_running();
+        run(&mut first, &mut p, 96);
+        let before = creatures(&first);
+        let (season, born) = (first.host.scope[S_SEASON].get(), first.host.scope[S_BORN].get());
+        assert!(born > 0.0 && before.iter().filter(|c| c[8] > 0.5).count() >= 3, "a world with some history");
+        first.on_exit();
+        assert!(path.exists(), "left: the world is in its file");
+        // Opened again (another seed: a new world would be different): the same creatures, season and counts.
+        let mut second = make(999);
+        let mut p = second.audio_processor().unwrap();
+        run(&mut second, &mut p, 2);
+        let after = creatures(&second);
+        for (a, b) in before.iter().zip(&after) {
+            // Where it is, its energy, generation, timbre, parent and whether it is alive (not whether it sings).
+            for f in [0, 1, 2, 4, 5, 6, 7, 8] {
+                assert!((a[f] - b[f]).abs() < 1.0e-3, "field {f}: {} then {}", a[f], b[f]);
+            }
+        }
+        assert!((second.host.scope[S_SEASON].get() - season).abs() < 1.0e-3 && second.host.scope[S_BORN].get() == born);
+        // A new processor for the same app (the audio restarting) carries on too, without the file.
+        std::fs::remove_file(&path).unwrap();
+        run(&mut second, &mut p, 96);
+        let mut again = second.audio_processor().unwrap();
+        run(&mut second, &mut again, 2);
+        assert_eq!(creatures(&second).iter().filter(|c| c[8] > 0.5).count(), after.iter().filter(|c| c[8] > 0.5).count());
+        // A damaged file is not a world: the app starts a new one.
+        for text in ["", "biome world 2\n1 2 3", "biome world 1\n1 2 3\n", &write_world(&vec![f32::NAN; engine::SAVED])] {
+            std::fs::write(&path, text).unwrap();
+            let mut app = make(5);
+            let mut p = app.audio_processor().unwrap();
+            run(&mut app, &mut p, 2);
+            assert_eq!(creatures(&app).iter().filter(|c| c[8] > 0.5).count(), 4, "a fresh world of four from {text:?}");
+        }
+        // The engine brings odd numbers into range, and refuses an empty world.
+        let mut b = Biome::new(48_000.0, 3);
+        let mut odd = vec![1.0e9f32; engine::SAVED];
+        assert!(b.load(&odd));
+        assert!(b.creatures.iter().all(|c| c.alive && c.energy <= 1.5 && c.x <= 0.98 && c.genome.pace <= 5 && c.genome.octave <= 2 && c.genome.melody.iter().all(|m| *m < 10 || *m == REST)));
+        let mut out = vec![0.0f32; 512];
+        for _ in 0..200 {
+            b.render(&mut out, 2);
+            assert!(out.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
+        }
+        odd.iter_mut().for_each(|v| *v = 0.0);
+        assert!(!b.load(&odd) && !b.load(&[0.5; 3]));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
