@@ -6,8 +6,8 @@ use super::graph::Patch;
 
 /// The role controls, in the order of their parameters.
 pub const ROLES: [&str; 8] = ["Cutoff", "Resonance", "Attack", "Release", "Shape", "Detune", "Rate", "Depth"];
-pub const NAMES: [&str; 27] = ["REFERENCE", "MONO LEAD", "DUO PAD", "PLUCK", "BASS", "BRASS", "NOISE PERC", "STRINGS", "ECHO LEAD", "CHORUS PAD", "FOLD BELL", "BENCH DRIVE", "DRUM KIT", "ENSEMBLE", "WEST COAST", "SEQUENCE", "HAND WAVE", "RHYTHM BOX", "CHAOS RACK", "THRU ZERO", "ROTARY ORGAN", "TRAP SOLO", "TUBE AMP", "RIBBON LEAD", "VOICE BOX", "TOUCH PAD", "FILTER PAIR"];
-pub const LESSONS: [&str; 27] = [
+pub const NAMES: [&str; 39] = ["REFERENCE", "MONO LEAD", "DUO PAD", "PLUCK", "BASS", "BRASS", "NOISE PERC", "STRINGS", "ECHO LEAD", "CHORUS PAD", "FOLD BELL", "BENCH DRIVE", "DRUM KIT", "ENSEMBLE", "WEST COAST", "SEQUENCE", "HAND WAVE", "RHYTHM BOX", "CHAOS RACK", "THRU ZERO", "ROTARY ORGAN", "TRAP SOLO", "TUBE AMP", "RIBBON LEAD", "VOICE BOX", "TOUCH PAD", "FILTER PAIR", "LOCKED SAW", "SWEEP FLAM", "STEP SWITCH", "FUZZ IRON", "BANK SPREAD", "DISCRETE LIMIT", "SUB RING", "DIODE SALLEN", "PHASE SWEEP", "SAMPLE STEPS", "GLIDE MIX", "BALANCE FADE"];
+pub const LESSONS: [&str; 39] = [
     "One sine core: AGE and TEMP move its pitch, see BLOCK",
     "Saw, ladder, two envelopes: warm-up drift in the first minute",
     "Two cores into a state variable filter: detune comes from the parts",
@@ -35,6 +35,18 @@ pub const LESSONS: [&str; 27] = [
     "Noise talks through a vocoder, a resonant EQ and a fixed bank",
     "A touch plate dials a grit filter's cutoff under the key's note",
     "Two filters in a row: the multi-input, then the pole mix",
+    "A saw through a phase-locked loop and a ladder high-pass",
+    "Two sweep drums, the second late by a gate delay",
+    "A switch steps the saw through three shapers in turn",
+    "A saw into a germanium fuzz, then an iron core",
+    "A saw through a fixed filter bank and a width stage",
+    "Two cores, a discrete mixer and a FET limiter",
+    "A saw's sub-octave against a sine in a ring modulator",
+    "A diode ladder and a Sallen-Key opened by key velocity",
+    "A saw through a phaser and a flanger, panned across",
+    "Noise sampled on a clock, quantised, plays the pitch",
+    "The key's pitch and a vibrato mixed, then slewed",
+    "A triangle and a saw crossfaded into a four-quadrant VCA",
 ];
 
 struct B {
@@ -559,6 +571,240 @@ pub fn build(i: usize) -> Patch {
             b.w(ea, 0, v, 1);
             b.w(v, 0, out, 0);
             b.p.pins = [Some((mi, 0)), Some((mi, 1)), Some((ea, 0)), Some((ea, 3)), Some((pm, 2)), Some((o, 1)), None, Some((pm, 1))];
+            b.p
+        }
+        27 => {
+            // the loop locks a square onto the saw and the ladder high-pass thins it; the loop's own capacitor leaks
+            let mut b = B::new(true);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.004]);
+            let pl = b.add(Kind::PhaseLock, &[0.0, 0.0, 1.0]);
+            let hp = b.add(Kind::LadderHp, &[0.3, 0.2, 0.2]);
+            let ea = b.add(Kind::Adsr, &[0.05, 0.5, 0.8, 0.45]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let out = b.add(Kind::Out, &[0.6]);
+            b.w(o, 0, pl, 0);
+            b.w(pl, 0, hp, 0);
+            b.w(hp, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, out, 0);
+            b.p.pins = [Some((hp, 0)), Some((hp, 1)), Some((ea, 0)), Some((ea, 3)), Some((hp, 2)), Some((o, 1)), Some((pl, 2)), Some((pl, 0))];
+            b.p
+        }
+        28 => {
+            // the clock runs while a key is held. One drum is struck on the beat, the second a gate delay later
+            let mut b = B::new(false);
+            let c = b.add(Kind::Clock, &[0.6131, 0.0, 0.5]);
+            let gd = b.add(Kind::GateDelay, &[0.3, 1.0]);
+            let d1 = b.add(Kind::SweepDrum, &[0.4, 0.7, 0.5, 0.0]);
+            let d2 = b.add(Kind::SweepDrum, &[0.55, 0.5, 0.35, 0.3]);
+            let out = b.add(Kind::Out, &[0.5]);
+            b.w(c, 0, d1, 0);
+            b.w(c, 0, gd, 0);
+            b.w(gd, 0, d2, 0);
+            b.w(d1, 0, out, 0);
+            b.w(d2, 0, out, 0);
+            b.p.pins = [Some((d1, 0)), None, Some((d1, 2)), Some((d2, 2)), Some((d2, 3)), Some((d2, 0)), Some((c, 0)), Some((gd, 0))];
+            b.p
+        }
+        29 => {
+            // the clock steps a switch: one beat in three the saw reaches the high-pass, the twin peak or the rectifier
+            let mut b = B::new(false);
+            let c = b.add(Kind::Clock, &[0.6131, 0.0, 0.5]);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.004]);
+            let ea = b.add(Kind::Adsr, &[0.02, 0.5, 0.9, 0.3]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let ss = b.add(Kind::SeqSwitch, &[1.0, 0.0]);
+            let hp = b.add(Kind::HpfRes, &[0.5, 0.3, 0.3]);
+            let tw = b.add(Kind::TwinPeak, &[0.4, 0.6, 0.5]);
+            let rc = b.add(Kind::Rectifier, &[1.0, 0.5]);
+            let out = b.add(Kind::Out, &[0.6]);
+            b.w(o, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, ss, 0);
+            b.w(c, 0, ss, 1);
+            b.w(ss, 0, hp, 0);
+            b.w(ss, 1, tw, 0);
+            b.w(ss, 2, rc, 0);
+            b.w(hp, 0, out, 0);
+            b.w(tw, 0, out, 0);
+            b.w(rc, 0, out, 0);
+            b.p.pins = [Some((hp, 0)), Some((tw, 2)), Some((ea, 0)), Some((ea, 3)), Some((hp, 1)), Some((o, 1)), Some((c, 0)), Some((rc, 1))];
+            b.p
+        }
+        30 => {
+            let mut b = B::new(true);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.004]);
+            let ea = b.add(Kind::Adsr, &[0.03, 0.5, 0.8, 0.4]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let fz = b.add(Kind::FuzzGe, &[0.7, 0.5, 0.5]);
+            let ir = b.add(Kind::Iron, &[0.5, 0.5, 0.5]);
+            let out = b.add(Kind::Out, &[0.5]);
+            b.w(o, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, fz, 0);
+            b.w(fz, 0, ir, 0);
+            b.w(ir, 0, out, 0);
+            b.p.pins = [Some((fz, 1)), Some((ir, 1)), Some((ea, 0)), Some((ea, 3)), Some((fz, 0)), Some((o, 1)), Some((ir, 2)), Some((ir, 0))];
+            b.p
+        }
+        31 => {
+            let mut b = B::new(false);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.004]);
+            let ea = b.add(Kind::Adsr, &[0.3, 0.5, 0.9, 0.5]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let fb = b.add(Kind::FixedBank, &[0.7, 0.7, 0.7, 0.7, 0.346]);
+            let sp = b.add(Kind::Spread, &[0.6, 0.5]);
+            let out = b.add(Kind::Out, &[0.6]);
+            b.w(o, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, fb, 0);
+            b.w(fb, 0, sp, 0);
+            b.w(sp, 0, out, 0);
+            b.w(sp, 1, out, 1);
+            b.p.pins = [Some((fb, 0)), Some((fb, 4)), Some((ea, 0)), Some((ea, 3)), Some((fb, 2)), Some((o, 1)), Some((sp, 1)), Some((sp, 0))];
+            b.p
+        }
+        32 => {
+            let mut b = B::new(false);
+            let o1 = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.004]);
+            let o2 = b.add(Kind::CorePulse, &[0.5, 0.5, 0.0, 0.4]);
+            let md = b.add(Kind::MixDiscrete, &[1.0, 1.0, 0.0, 0.0]);
+            let fl = b.add(Kind::FetLimit, &[0.5, 0.1, 0.3, 0.3]);
+            let ea = b.add(Kind::Adsr, &[0.05, 0.5, 0.8, 0.4]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let out = b.add(Kind::Out, &[1.0]);
+            b.w(o1, 0, md, 0);
+            b.w(o2, 0, md, 1);
+            b.w(md, 0, fl, 0);
+            b.w(fl, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, out, 0);
+            b.p.pins = [Some((fl, 0)), Some((fl, 3)), Some((ea, 0)), Some((ea, 3)), Some((md, 3)), Some((o2, 1)), Some((fl, 2)), Some((md, 1))];
+            b.p
+        }
+        33 => {
+            let mut b = B::new(false);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.004]);
+            let sb = b.add(Kind::Sub, &[0.8]);
+            let si = b.add(Kind::Sine, &[0.5, 0.5, 0.0]);
+            let rg = b.add(Kind::Ring, &[1.0]);
+            let ea = b.add(Kind::Adsr, &[0.03, 0.5, 0.8, 0.4]);
+            let vx = b.add(Kind::VcaExp, &[1.0]);
+            let out = b.add(Kind::Out, &[0.6]);
+            b.w(o, 0, sb, 0);
+            b.w(sb, 0, rg, 0);
+            b.w(si, 0, rg, 1);
+            b.w(rg, 0, vx, 0);
+            b.w(ea, 0, vx, 1);
+            b.w(vx, 0, out, 0);
+            b.p.pins = [Some((rg, 0)), None, Some((ea, 0)), Some((ea, 3)), Some((sb, 0)), Some((si, 1)), None, Some((vx, 0))];
+            b.p
+        }
+        34 => {
+            // two paths from the saw: the diode ladder, and the Sallen-Key (opened by the key's velocity through an
+            // attenuverter) into the soft clipper; both meet at the VCA
+            let mut b = B::new(false);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.004]);
+            let d4 = b.add(Kind::Diode4, &[0.7, 0.3, 0.5]);
+            let sa = b.add(Kind::Sallen, &[0.7, 0.5]);
+            let dr = b.add(Kind::Drive, &[0.3, 0.0, 0.7]);
+            let ea = b.add(Kind::Adsr, &[0.03, 0.5, 0.8, 0.4]);
+            let at = b.add(Kind::Attenuvert, &[1.0, 0.5]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let out = b.add(Kind::Out, &[0.9]);
+            b.w(o, 0, d4, 0);
+            b.w(o, 0, sa, 0);
+            b.w(sa, 0, dr, 0);
+            b.w(d4, 0, v, 0);
+            b.w(dr, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(0, 2, at, 0);
+            b.w(at, 0, sa, 1);
+            b.w(v, 0, out, 0);
+            b.p.pins = [Some((d4, 0)), Some((d4, 1)), Some((ea, 0)), Some((ea, 3)), Some((dr, 0)), Some((o, 1)), Some((sa, 0)), Some((at, 0))];
+            b.p
+        }
+        35 => {
+            let mut b = B::new(false);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.004]);
+            let l = b.add(Kind::LfoTri, &[0.3, 0.5]);
+            let ph = b.add(Kind::Phaser6, &[0.5, 0.5, 0.3, 0.5]);
+            let fl = b.add(Kind::Flange, &[0.5, 0.5, 0.4, 0.5]);
+            let ea = b.add(Kind::Adsr, &[0.05, 0.5, 0.8, 0.45]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let pn = b.add(Kind::Pan, &[0.5]);
+            let out = b.add(Kind::Out, &[0.6]);
+            b.w(o, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, pn, 0);
+            b.w(l, 0, pn, 1);
+            b.w(pn, 0, ph, 0);
+            b.w(l, 0, ph, 1);
+            b.w(pn, 1, fl, 0);
+            b.w(l, 0, fl, 1);
+            b.w(ph, 0, out, 0);
+            b.w(fl, 0, out, 1);
+            b.p.pins = [Some((ph, 0)), Some((ph, 2)), Some((ea, 0)), Some((ea, 3)), Some((fl, 0)), Some((o, 1)), Some((l, 0)), Some((ph, 1))];
+            b.p
+        }
+        36 => {
+            // the key only opens the gate: the pitch is the quantised sample of the noise
+            let mut b = B::new(true);
+            let n = b.add(Kind::Noise, &[0.5]);
+            let lf = b.add(Kind::LfoSq, &[0.5, 0.5, 0.5]);
+            let sh = b.add(Kind::Sh, &[]);
+            let q = b.add(Kind::Quantise, &[0.0, 0.5]);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.004]);
+            let ea = b.add(Kind::Adsr, &[0.02, 0.4, 0.8, 0.3]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let out = b.add(Kind::Out, &[0.6]);
+            b.w(n, 0, sh, 0);
+            b.w(lf, 0, sh, 1);
+            b.w(sh, 0, q, 0);
+            b.w(q, 0, o, 0);
+            b.w(o, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, out, 0);
+            b.p.pins = [None, None, Some((ea, 0)), Some((ea, 3)), Some((q, 0)), Some((q, 1)), Some((lf, 0)), Some((lf, 1))];
+            b.p
+        }
+        37 => {
+            let mut b = B::new(true);
+            let l = b.add(Kind::LfoTri, &[0.4, 0.5]);
+            let cm = b.add(Kind::CvMix, &[1.0, 0.1, 0.0, 0.5]);
+            let sl = b.add(Kind::Slew, &[0.3, 0.3]);
+            let o = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.004]);
+            let ea = b.add(Kind::Adsr, &[0.05, 0.5, 0.8, 0.45]);
+            let v = b.add(Kind::VcaOta, &[]);
+            let out = b.add(Kind::Out, &[0.6]);
+            b.w(0, 0, cm, 0);
+            b.w(l, 0, cm, 1);
+            b.w(cm, 0, sl, 0);
+            b.w(sl, 0, o, 0);
+            b.w(o, 0, v, 0);
+            b.w(ea, 0, v, 1);
+            b.w(v, 0, out, 0);
+            b.p.pins = [None, None, Some((ea, 0)), Some((ea, 3)), Some((sl, 0)), Some((o, 1)), Some((l, 0)), Some((cm, 1))];
+            b.p
+        }
+        38 => {
+            let mut b = B::new(false);
+            let tr = b.add(Kind::TriCore, &[0.5, 0.0, 0.5]);
+            let ss = b.add(Kind::SineShape, &[0.5, 0.5]);
+            let sw = b.add(Kind::CoreSaw, &[0.5, 0.5, 0.004]);
+            let l = b.add(Kind::LfoTri, &[0.25, 0.5]);
+            let cf = b.add(Kind::Crossfade, &[0.5, 0.6]);
+            let ea = b.add(Kind::Adsr, &[0.05, 0.5, 0.8, 0.45]);
+            let bl = b.add(Kind::Balanced, &[1.0]);
+            let out = b.add(Kind::Out, &[0.6]);
+            b.w(tr, 0, ss, 0);
+            b.w(ss, 0, cf, 0);
+            b.w(sw, 0, cf, 1);
+            b.w(l, 0, cf, 2);
+            b.w(cf, 0, bl, 0);
+            b.w(ea, 0, bl, 1);
+            b.w(bl, 0, out, 0);
+            b.p.pins = [Some((cf, 0)), Some((ss, 0)), Some((ea, 0)), Some((ea, 3)), Some((ss, 1)), Some((sw, 1)), Some((l, 0)), Some((cf, 1))];
             b.p
         }
         _ => {
