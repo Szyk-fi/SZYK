@@ -2,7 +2,7 @@
 """Writes assets/presets/circuits.json: the factory bank of Circuits.
 
 A preset is a *unit*: a SERIAL (which physical instrument), an AGE, a TEMP and the other environment controls, played
-through one of the twelve starter collections. Presets change tuning by cents, never loudness (the audit of the shared
+through one of the starter collections. Presets change tuning by cents, never loudness (the audit of the shared
 harness cannot tell units apart by ear, so `apps::circuits::preset_tests` measures the pitch each preset must give).
 The label list and the defaults come from src/apps/circuits/params.rs; keep them in step.
 
@@ -38,7 +38,13 @@ def serial(n):
     return round((n - 1) / 9998.0, 5)
 
 
-COLL = ["REFERENCE", "MONO LEAD", "DUO PAD", "PLUCK", "BASS", "BRASS", "NOISE PERC", "STRINGS", "ECHO LEAD", "CHORUS PAD", "FOLD BELL", "BENCH DRIVE"]
+import re
+
+# the collection names come from the code, so the bank cannot drift from the list the app picks from
+_src = open(os.path.join(ROOT, "src", "apps", "circuits", "collections.rs"), encoding="utf-8").read()
+_names = re.search(r"pub const NAMES: \[&str; (\d+)\] = \[(.*?)\];", _src, re.S)
+COLL = re.findall(r'"([^"]+)"', _names.group(2))
+assert len(COLL) == int(_names.group(1)), "NAMES length"
 ROLES = ["Cutoff", "Resonance", "Attack", "Release", "Shape", "Detune", "Rate", "Depth"]
 for r in ROLES:
     DEFS.append((r, 0.5))
@@ -49,7 +55,7 @@ def coll(i):
     return round(i / (len(COLL) - 1.0), 5)
 
 
-# 36 presets: each collection as a new unit, as a 30 year old unit, and warming up in a different room.
+# three presets per collection: a new unit, a 30 year old unit, and one warming up in a room of 12 to 45 C.
 # A role control left at its centre default follows the collection (its pinned knob), so the presets set none.
 P = []
 for i, n in enumerate(COLL):
@@ -58,8 +64,8 @@ for i, n in enumerate(COLL):
               dict({"Collection": coll(i), "Serial": serial(i + 2), "Chaos": 1.0} if i else {"Collection": coll(i), "Chaos": 0.0})))
     P.append((t + " Aged", "Aged", "tired", "The %s collection after thirty years: every part has drifted by its own amount." % n.lower(),
               {"Collection": coll(i), "Age": age(30), "Serial": serial(33 + i)}))
-    P.append((t + " Warm", "Climate", "warming up", "The %s collection with WARM-UP on in a %d C room: press COLD START and listen to it settle." % (n.lower(), 12 + 3 * i),
-              {"Collection": coll(i), "Warm-up": 1.0, "Temp": temp(12 + 3 * i), "Serial": serial(5 + i)}))
+    P.append((t + " Warm", "Climate", "warming up", "The %s collection with WARM-UP on in a %d C room: press COLD START and listen to it settle." % (n.lower(), 12 + 3 * (i % 12)),
+              {"Collection": coll(i), "Warm-up": 1.0, "Temp": temp(12 + 3 * (i % 12)), "Serial": serial(5 + i)}))
 
 bank = {
     "app": "circuits",

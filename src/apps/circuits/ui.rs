@@ -119,6 +119,9 @@ pub enum Hit {
     Fine,
     Cold,
     Service,
+    /// the DRAMA toggle and SAFE RESET of the ENV page
+    Drama,
+    SafeReset,
     Pad(usize),
     /// a block box on the PATCH page
     Block(usize),
@@ -286,7 +289,20 @@ pub fn build(page: Page) -> Vec<(Hit, Rect)> {
             for (k, p) in ENV_CELLS.iter().enumerate() {
                 z.push((Hit::Cell(*p), Rect::new(8 + (k as i32 % 3) * 256, 72 + (k as i32 / 3) * 72, 248, 64)));
             }
-            dock(&mut z, DOCK_ENV, &[(Hit::Cold, Rect::new(360, DOCK_ENV + 64, 200, 56)), (Hit::Service, Rect::new(568, DOCK_ENV + 64, 224, 56))]);
+            dock(
+                &mut z,
+                DOCK_ENV,
+                &[
+                    (Hit::Cold, Rect::new(320, DOCK_ENV + 64, 112, 56)),
+                    (Hit::Service, Rect::new(440, DOCK_ENV + 64, 112, 56)),
+                    (Hit::Drama, Rect::new(560, DOCK_ENV + 64, 112, 56)),
+                    (Hit::SafeReset, Rect::new(680, DOCK_ENV + 64, 112, 56)),
+                ],
+            );
+            // (the four buttons share the row, so FINE is narrower here)
+            if let Some(f) = z.iter_mut().find(|(h, _)| *h == Hit::Fine) {
+                f.1 = Rect::new(216, DOCK_ENV + 64, 96, 56);
+            }
         }
     }
     z
@@ -739,6 +755,19 @@ impl Ui {
         sh.trim.store(1, std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// SAFE RESET (DRAMA): every part that is failing is put at wear 0 (a recap and a re-solder), then the audio side
+    /// fades the output over 50 ms, clears the failure states and restarts the voices. AGE, TEMP, SERIAL and the patch
+    /// are not touched.
+    pub fn safe_reset(sh: &Shared) {
+        for f in &sh.failed {
+            let m = f.load(Relaxed);
+            if m != NO_PIN {
+                sh.set_part_wear((m >> 8) as usize, (m & 255) as usize, Some(0.0));
+            }
+        }
+        sh.drama_reset.store(1, Relaxed);
+    }
+
     /// Takes the knob positions the audio side holds (role controls move them) back into the patch.
     pub fn pull_knobs(&mut self, sh: &Shared) {
         for (b, n) in self.patch.nodes.iter_mut().enumerate().take(MAX_BLOCKS) {
@@ -916,6 +945,14 @@ impl Ui {
             Some(Hit::Fine) => self.fine = !self.fine,
             Some(Hit::Cold) => Ui::cold_start(sh),
             Some(Hit::Service) => Ui::service(sh),
+            Some(Hit::Drama) => sh.set_drama(!sh.drama_on()),
+            Some(Hit::SafeReset) => {
+                if sh.drama_on() {
+                    Ui::safe_reset(sh);
+                } else {
+                    self.status = "DRAMA IS OFF: NOTHING TO RESET".into();
+                }
+            }
             Some(Hit::Block(b)) => {
                 if self.armed.is_some() && b == self.sel {
                     // the block's own card takes the question back
@@ -1073,7 +1110,9 @@ impl Ui {
                 Hit::Plus => Ui::button(c, *r, "+", false),
                 Hit::Fine => Ui::button(c, *r, if self.fine { "FINE" } else { "COARSE" }, self.fine),
                 Hit::Cold => Ui::button(c, *r, "COLD START", sh.pick(P_WARM) == 1 && sh.rise[0].get() < 0.5),
-                Hit::Service => Ui::button(c, *r, "SERVICE (TRIM)", false),
+                Hit::Service => Ui::button(c, *r, "SERVICE", false),
+                Hit::Drama => Ui::button(c, *r, if sh.drama_on() { "DRAMA ON" } else { "DRAMA OFF" }, sh.drama_on()),
+                Hit::SafeReset => Ui::button(c, *r, "SAFE RESET", sh.drama_on() && sh.failed.iter().any(|f| f.load(Relaxed) != NO_PIN)),
                 Hit::PrevBlock => Ui::button(c, *r, "< BLOCK", false),
                 Hit::NextBlock => Ui::button(c, *r, "BLOCK >", false),
                 _ => {}
@@ -1104,6 +1143,9 @@ impl Ui {
             }
         }
         Ui::text(c, "CIRCUITS", W - 12, 14, Size::Title, INK, 1);
+        if sh.drama_on() {
+            Ui::text(c, "DRAMA ON: PARTS MAY FAIL", W - 12, 44, Size::Label, AMBER, 1);
+        }
         match self.page {
             Page::Patch => self.paint_patch(c, sh, &zs),
             Page::Block => self.paint_block(c, sh, &zs),

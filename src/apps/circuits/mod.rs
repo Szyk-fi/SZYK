@@ -31,6 +31,8 @@ pub mod patch_view;
 pub mod schem;
 pub mod ui;
 
+mod drama;
+mod library;
 #[cfg(test)]
 mod blocks2_tests;
 #[cfg(test)]
@@ -62,6 +64,10 @@ mod blocks_tests;
 #[cfg(test)]
 mod discrete_tests;
 #[cfg(test)]
+mod drama_tests;
+#[cfg(test)]
+mod finish_tests;
+#[cfg(test)]
 mod m4_tests;
 #[cfg(test)]
 mod model_tests;
@@ -91,6 +97,8 @@ pub const ID: &str = "circuits";
 pub const NAME: &str = "Circuits";
 
 pub struct CircuitsApp {
+    lib: Option<library::Library>,
+    pending_wear: Vec<(usize, usize, f32)>,
     pub(crate) sh: Arc<Shared>,
     out: Arc<Mutex<Vec<f32>>>,
     mix: (Arc<AtomicF32>, Arc<AtomicF32>),
@@ -119,6 +127,8 @@ impl CircuitsApp {
         let jacks = ModuleJacks::register(&modbus, NAME, jack::VOCT | jack::TRIG);
         let inbox = notes.and_then(|b| b.register_instrument(ID, NAME));
         CircuitsApp {
+            lib: None,
+            pending_wear: Vec::new(),
             sh: Arc::new(Shared::new()),
             out,
             mix,
@@ -162,6 +172,10 @@ impl CircuitsApp {
                 Ok(g) => {
                     self.ho.submit(g);
                     self.sh.load_patch(&self.ui.patch);
+                    // wear a preset carries is put on after the patch is loaded, which clears the overrides of the last one
+                    for (b, p, w) in std::mem::take(&mut self.pending_wear) {
+                        self.sh.set_part_wear(b, p, Some(w));
+                    }
                     if let Some(k) = keep {
                         // a role control saved away from its centre keeps its value; one at the centre follows the collection
                         for (r, v) in k.iter().enumerate() {
@@ -243,6 +257,9 @@ impl CircuitsApp {
 }
 
 impl App for CircuitsApp {
+    fn presets(&mut self) -> Option<&mut dyn crate::app::PresetSource> {
+        Some(self)
+    }
     fn instance_params(&self) -> Vec<Param> {
         (0..N_PARAMS).map(|i| Param { label: DEFS[i].label.to_string(), value: show(i, self.sh.n(i)), norm: Some(self.sh.n(i)) }).collect()
     }
@@ -306,6 +323,11 @@ impl App for CircuitsApp {
         // BENCH has its own keys: R1 opens the parts tray and adds the part it points at, L1+R1 wraps the board, a K1
         // click deletes (it asks first), K2 changes the field in focus, a K2 click steps to the next field, and L1 with
         // a K2 click turns NAME on and off
+        // L1 + R1 + a K2 click on any page: DRAMA's SAFE RESET
+        let safe = input.shoulders[0] && input.shoulders[1] && input.knob2_press;
+        if safe && self.sh.drama_on() {
+            Ui::safe_reset(&self.sh);
+        }
         let bench = self.ui.page == ui::Page::Bench;
         if input.shoulder_press[1] && bench {
             self.ui.bench_r1(&self.sh, fine);
@@ -332,7 +354,8 @@ impl App for CircuitsApp {
         } else if input.knob2 != 0 {
             self.ui.turn(&self.sh, input.knob2, fine);
         }
-        if input.knob2_press && bench && self.ui.bench.adding {
+        if safe {
+        } else if input.knob2_press && bench && self.ui.bench.adding {
             self.ui.bench_r1(&self.sh, false);
         } else if input.knob2_press && bench && fine {
             self.ui.bench.naming = !self.ui.bench.naming;
