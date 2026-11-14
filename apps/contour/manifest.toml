@@ -1,0 +1,22 @@
+id = "contour"
+name = "Contour"
+category = "cv"
+description = "Envelope with a bank of 24 shapes (plucks, swells, a bouncing ball, ratchets, stairs), with time, warp and loop."
+audio_outputs = []
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Contour: Trig",
+    "Contour: Shape",
+    "Contour: Time",
+    "Contour: Warp",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Contour: Out",
+    "Contour: End",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Contour: Trig" = "gate"
+"Contour: End" = "trig"

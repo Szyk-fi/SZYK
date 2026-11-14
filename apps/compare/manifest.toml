@@ -1,0 +1,25 @@
+id = "compare"
+name = "Compare"
+category = "cv"
+description = "Comparator and voltage-addressed switch: a gate while a signal is over a threshold, and one of two voltages passed on by it."
+audio_outputs = []
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Compare: In",
+    "Compare: A",
+    "Compare: B",
+    "Compare: Threshold",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Compare: Gate",
+    "Compare: Out",
+    "Compare: Rise",
+    "Compare: Fall",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Compare: Gate" = "gate"
+"Compare: Rise" = "trig"
+"Compare: Fall" = "trig"

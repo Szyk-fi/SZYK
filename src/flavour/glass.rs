@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -193,6 +193,27 @@ pub static DUET: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
+/// Gesture: the recorded movement in lavender on ink black, the playhead and the recording in rose.
+pub static GESTURE: FlavourDef = FlavourDef {
+    bg: 0x08070C, ink: 0xEFEAF8, dim: 0x8A84A0, panel: 0x14121D, panel_hi: 0x1E1B2B, panel_ink: 0xEFEAF8, panel_dim: 0x8A84A0,
+    edge: 0x2B2838, accent: 0xC9B6FF, accent2: 0xFF9DB0, signal: 0xC9B6FF, well: 0x050409, trace: 0xC9B6FF, material: 0x1E1B2B, chrome: 0x0E0C15,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Contour: the shape in amber on brown-black, the point it has reached in orange.
+pub static CONTOUR: FlavourDef = FlavourDef {
+    bg: 0x0B0904, ink: 0xF6F1E2, dim: 0x9A917A, panel: 0x1A160C, panel_hi: 0x262014, panel_ink: 0xF6F1E2, panel_dim: 0x9A917A,
+    edge: 0x322C20, accent: 0xFFD166, accent2: 0xFF8A5C, signal: 0xFFD166, well: 0x070502, trace: 0xFFD166, material: 0x262014, chrome: 0x130F08,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Compare: the signal in sea green on blue-black, the threshold and the gate in amber.
+pub static COMPARE: FlavourDef = FlavourDef {
+    bg: 0x04090A, ink: 0xE6F3F1, dim: 0x78969A, panel: 0x0C1719, panel_hi: 0x122326, panel_ink: 0xE6F3F1, panel_dim: 0x78969A,
+    edge: 0x1F3033, accent: 0x5EE6C8, accent2: 0xFFC46B, signal: 0x5EE6C8, well: 0x020607, trace: 0x5EE6C8, material: 0x122326, chrome: 0x081012,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -220,5 +241,8 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "terrain", name: "Terrain", def: &TERRAIN },
         Entry { id: "conductor", name: "Conductor", def: &CONDUCTOR },
         Entry { id: "duet", name: "Duet", def: &DUET },
+        Entry { id: "gesture", name: "Gesture", def: &GESTURE },
+        Entry { id: "contour", name: "Contour", def: &CONTOUR },
+        Entry { id: "compare", name: "Compare", def: &COMPARE },
     ],
 };

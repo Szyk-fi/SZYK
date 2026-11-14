@@ -38,6 +38,30 @@ Units: V/Oct and CV are -1..1 on the ModBus (V/Oct: 1.0 = 5 V = 60 semitones, 0 
 | out | Chance: A 1–2 (2) | CV | unverified | declared; did not move in the generic scenario |
 | out | Chance: B 1–2 (2) | CV | unverified | declared; did not move in the generic scenario |
 
+### Compare
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Compare: In | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Compare: A | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Compare: B | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Compare: Threshold | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | Compare: Gate | gate/trig | unverified | declared; did not move in the generic scenario |
+| out | Compare: Out | CV | unverified | declared; did not move in the generic scenario |
+| out | Compare: Rise | CV | unverified | declared; did not move in the generic scenario |
+| out | Compare: Fall | CV | unverified | declared; did not move in the generic scenario |
+
+### Contour
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Contour: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Contour: Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Contour: Time | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Contour: Warp | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | Contour: Out | CV | works | moved in the audit |
+| out | Contour: End | CV | unverified | declared; did not move in the generic scenario |
+
 ### CV Out
 
 | dir | port | kind | status | note |
@@ -47,6 +71,17 @@ Units: V/Oct and CV are -1..1 on the ModBus (V/Oct: 1.0 = 5 V = 60 semitones, 0 
 ### CV Tools
 
 No ports (a screen-only app).
+
+### Gesture
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Gesture: In | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gesture: Record | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gesture: Reset | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Gesture: Speed | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | Gesture: Out | CV | unverified | declared; did not move in the generic scenario |
+| out | Gesture: End | CV | unverified | declared; did not move in the generic scenario |
 
 ### O&C
 
@@ -1794,4 +1829,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-118 apps. Port rows: 337 works, 727 wired, 111 unverified, 0 declared only, 0 missing, 9 n/a.
+121 apps. Port rows: 339 works, 738 wired, 118 unverified, 0 declared only, 0 missing, 9 n/a.

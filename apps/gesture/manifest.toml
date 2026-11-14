@@ -1,0 +1,23 @@
+id = "gesture"
+name = "Gesture"
+category = "cv"
+description = "CV recorder: record a movement of the stick, a hand, a pad or a voltage once, and it loops as a voltage."
+audio_outputs = []
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Gesture: In",
+    "Gesture: Record",
+    "Gesture: Reset",
+    "Gesture: Speed",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Gesture: Out",
+    "Gesture: End",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Gesture: Record" = "gate"
+"Gesture: Reset" = "trig"
+"Gesture: End" = "trig"

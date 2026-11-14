@@ -88,6 +88,15 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-14: Claude: Gesture, Contour and Compare (branch `claude/flagships`)
+- Max (13 Nov): "make apps with the missing elements" (a CV recorder, a shape-bank envelope and a comparator / CV switch were the three things the patch book's techniques needed that no app here did).
+- **`szyk_kit` additions**: `Deck` (the UI half of `Host` without the voice: settings, menu, scope; it sits in a field named `host` so `szyk_host_methods!` serves it) and `trace_push` / `trace_read` (a rolling trace, one value a block, for a panel).
+- **Gesture** (`src/apps/gesture.rs`, category cv): records its Source (the In jack, stick X or Y, a depth sensor, the hardest pad) at 250 points a second into a 60 s buffer allocated with the processor; plays it back with linear interpolation, LOOP / ONCE / BACK AND FORTH, at 1/4 to 4 times the speed. The transport button is record (`running` / `toggle_running`); the Record jack and the button follow each other. Not saved.
+- **Contour** (`src/apps/contour.rs`, category cv): 24 shapes, each a formula in `engine::shape`; Time 10 ms to 20 s; Warp is a power curve on time. One value a block, like every CV app here, so a 10 ms shape is one or two blocks long. A FIRE trigger button was added in `src/trigger_buttons.rs`.
+- **Compare** (`src/apps/compare.rs`, category cv): a comparator with hysteresis (ABOVE, BELOW, WINDOW) and a two-way switch with a linear crossfade.
+- Screens: `flavour_glass_scene.slint` kinds 16, 17, 18, no shell change. Glass entries, `assign_menu::EXCLUDED`, the comment in `src/app.rs`, `docs/USER_MANUAL.md` 5.4, generated counts and ports, launcher previews.
+- Tests: 4 + 4 + 3.
+
 ### 2026-11-13: Claude: Conductor and Duet (branch `claude/flagships`)
 - Max: "do all of them": the last two of the five flagships.
 - **`szyk_kit` change**: `Controls` and `Surface` now carry `hands: [f32; 2]` (the two depth sensors, 0 with no hand or when `Input::performance_off`). No other app reads them.

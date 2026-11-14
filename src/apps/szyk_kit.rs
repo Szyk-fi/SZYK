@@ -751,6 +751,75 @@ pub fn graft_extra(spectrum: &[f32], a: &[f32], b: &[f32], params: &Params, morp
         "PADS notes   STICK \u{2190}\u{2192} morph   STICK \u{2191} vibrato   L1 hold level   R1 menu".into())
 }
 
+/// The UI half of a tool that has settings and a panel but no voice of its own (the CV tools): `Host` without the
+/// mixer channel, the audio output, the notes and the voice jacks. An app keeps it in a field named `host`, so
+/// `szyk_host_methods!` serves it too.
+pub struct Deck {
+    pub params: Arc<Params>,
+    pub scope: Arc<Vec<AtomicF32>>,
+    pub menu: bool,
+    pub row: usize,
+}
+
+impl Deck {
+    pub fn new(defs: &'static [ParamDef], scope_len: usize) -> Self {
+        Self { params: Params::new(defs), scope: scope(scope_len), menu: false, row: 0 }
+    }
+
+    /// As `Host::tick`: R1 opens the menu; on the panel knob 1 and knob 2 turn the two settings in `play_knobs`.
+    pub fn tick(&mut self, input: &Input, play_knobs: [usize; 2]) {
+        if input.shoulder_press[1] {
+            self.menu = !self.menu;
+        }
+        if self.menu {
+            if input.navigation_steps != 0 {
+                self.row = (self.row as i32 + input.navigation_steps).clamp(0, self.params.len() as i32 - 1) as usize;
+            }
+            if input.knob2 != 0 {
+                self.params.nudge(self.row, input.knob2);
+            }
+            if input.knob2_press {
+                self.params.reset(self.row);
+            }
+        } else {
+            for (k, turn, press) in [(0, input.knob1, input.knob1_press), (1, input.knob2, input.knob2_press)] {
+                if turn != 0 {
+                    self.params.nudge(play_knobs[k], turn);
+                }
+                if press {
+                    self.params.reset(play_knobs[k]);
+                }
+            }
+        }
+    }
+
+    pub fn reset_label(&self, label: &str) -> bool {
+        self.params.index(label).map(|i| self.params.reset(i)).is_some()
+    }
+
+    pub fn reset_row(&self, row: usize) -> bool {
+        if row < self.params.len() {
+            self.params.reset(row);
+        }
+        row < self.params.len()
+    }
+}
+
+/// A rolling trace for a panel: the audio thread writes one value a block, the screen reads the last `len`
+/// oldest first. `slots` is `len + 1` long: the last one is the write position.
+pub fn trace_push(slots: &[AtomicF32], value: f32) {
+    let n = slots.len() - 1;
+    let at = (slots[n].get() as usize + 1) % n;
+    slots[at].set(value);
+    slots[n].set(at as f32);
+}
+
+pub fn trace_read(slots: &[AtomicF32]) -> Vec<f32> {
+    let n = slots.len() - 1;
+    let at = slots[n].get() as usize;
+    (1..=n).map(|i| slots[(at + i) % n].get()).collect()
+}
+
 /// The `App` methods that are the same for all four apps: the settings as rows, dials and saved parameters come
 /// straight from the app's `Host` (a field named `host`). Used inside each `impl App for ...`.
 macro_rules! szyk_host_methods {

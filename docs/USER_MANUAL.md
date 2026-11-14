@@ -1272,6 +1272,16 @@ the current track and parameter. Switch the grid to Kria in the Grid app.
 manifest and `register` it with the grid when it is built (see
 `docs/ADDING_AN_APP.md`).
 
+### 5.4 Gesture, Contour and Compare (2026-11-14)
+
+Three CV tools. They make no sound: patch their outputs to something. Each has a panel that draws what it is doing, four dials that are its settings, R1 or MENU for the rest.
+
+**Gesture** is a CV recorder. Source chooses what it records: the `Gesture: In` jack, the stick (X or Y), a depth sensor (left or right hand), or the hardest-pressed pad. START begins a recording and START again ends it (a gate on `Gesture: Record` does the same); the recording then plays at once from `Gesture: Out`, drawn on the panel with a ring where the playback is. Up to 60 seconds, kept 250 times a second. Mode: LOOP, ONCE (it stops on its last value; a pulse on `Gesture: Reset` plays it again) or BACK AND FORTH. Speed: a quarter to four times the recorded speed, and `Gesture: Speed` adds up to two octaves either way. Smooth rounds the playback off, including the jump where a loop meets its start. `Gesture: End` pulses each time the playback reaches an end. With nothing recorded, and while recording, the output is the source itself. The recording is not kept when the app is closed.
+
+**Contour** is an envelope with a bank of 24 shapes: PLUCK, SNAP, FALL, SLOW FALL, RISE, SWELL, TRIANGLE, HILL, BELL, STRIKE, HOLD, TWO HILLS, THREE HILLS, BOUNCE (a bouncing ball), TREMOR, RATCHET, STAIRS DOWN, STAIRS UP, TEETH, PULSE, SHARK, SLIDE, WOBBLE, LADDER. A gate on `Contour: Trig`, any pad, or the FIRE button plays the chosen shape once from `Contour: Out` (0 up to Level); a new trigger always starts it again. Time is the length of the whole shape, 10 ms to 20 s. Warp bends time inside the shape: below zero the shape happens early and then waits, above zero it waits and then happens. Repeat LOOP starts it again when it ends, which makes it an LFO with that shape. `Contour: Shape` moves through the bank by voltage, `Contour: Time` halves or doubles the time up to four times, `Contour: Warp` adds to Warp, and `Contour: End` pulses when the shape ends. The shapes are formulas written for this app; the panel draws the same formula the output plays.
+
+**Compare** is a comparator and a switch. It asks whether `Compare: In` is over the Threshold. `Compare: Gate` is high while the answer is yes; `Compare: Rise` and `Compare: Fall` pulse when the answer changes; `Compare: Out` passes `Compare: A` while the answer is no and `Compare: B` while it is yes (Slew turns that into a crossfade of up to half a second). Mode: ABOVE, BELOW, or WINDOW (yes while the signal is within Width of the threshold, either side). Hysteresis is how far the signal must come back past the line before the answer changes again, so a signal resting on the line does not chatter. `Compare: Threshold` adds to the threshold. The panel shows the last second or so of the signal against the threshold, with the gate under it.
+
 ## 6. Recording & library
 
 | App | What it does |
