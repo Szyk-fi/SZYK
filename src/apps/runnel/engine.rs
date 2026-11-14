@@ -157,7 +157,7 @@ impl Shared {
         self.hits[(h as usize) % HITS].store(code, Relaxed);
         self.hit_head.store(h.wrapping_add(1), Relaxed);
     }
-    fn take_hit(&self, tail: &mut u32) -> Option<(usize, u8, u8, u8)> {
+    pub(super) fn take_hit(&self, tail: &mut u32) -> Option<(usize, u8, u8, u8)> {
         let head = self.hit_head.load(Relaxed);
         if head.wrapping_sub(*tail) > HITS as u32 {
             *tail = head.wrapping_sub(HITS as u32);

@@ -40,14 +40,16 @@ impl RunnelApp {
         let mut f = Frame::default();
         self.top_bar(&mut f);
         match self.view {
-            View::Pattern => self.pattern_view(&mut f),
+            View::Pattern => {
+                self.pattern_view(&mut f);
+                self.edit_bar(&mut f);
+                self.soft_bar(&mut f);
+            }
+            View::Sound => self.sound_view(&mut f),
             _ => {}
         }
-        if self.view == View::Pattern {
-            self.edit_bar(&mut f);
-            if self.shift {
-                self.legend_overlay(&mut f);
-            }
+        if self.shift {
+            self.legend_overlay(&mut f);
         }
         self.info_line(&mut f);
         f
@@ -84,13 +86,22 @@ impl RunnelApp {
         f.button(Id::RowDown, (722.0, BAR_Y, 60.0, 48.0), "DN", false, None);
     }
 
+    /// F1 to F4 as buttons: what the four soft keys do now. SHIFT changes COPY to CUT and PASTE to MIX-IN.
+    fn soft_bar(&self, f: &mut Frame) {
+        let labels = ["VIEW", "BLOCK", if self.shift { "CUT" } else { "COPY" }, if self.shift { "MIX-IN" } else { "PASTE" }];
+        for (i, l) in labels.iter().enumerate() {
+            let on = i == 1 && self.anchor.is_some();
+            f.button(Id::Soft(i as u8), (i as f32 * 92.0, BAR_Y, 90.0, 48.0), &format!("F{} {}", i + 1, l), on, None);
+        }
+    }
+
     /// While SHIFT is held the pads change meaning: this is the map of them, and each cell can be tapped.
     fn legend_overlay(&self, f: &mut Frame) {
-        f.rect((150.0, HEAD_Y, 484.0, 218.0), paper(0.94), accent(0.9), 6.0);
+        f.rect((150.0, HEAD_Y, 484.0, 230.0), paper(0.94), accent(0.9), 6.0);
         f.text((150.0, HEAD_Y + 2.0, 484.0, 20.0), "SHIFT: THE PADS ARE COMMANDS", TEXT, accent(1.0), 1);
         for i in 0..16 {
             let (r, c) = (i / 4, i % 4);
-            let rect = (154.0 + c as f32 * 120.0, HEAD_Y + 24.0 + r as f32 * 48.0, 118.0, 46.0);
+            let rect = (154.0 + c as f32 * 120.0, HEAD_Y + 24.0 + r as f32 * 50.0, 118.0, 48.0);
             let label = Self::LEGEND[i];
             if label.is_empty() {
                 f.ghost(rect, "");
@@ -115,6 +126,15 @@ impl RunnelApp {
     /// The step under the cursor in words.
     pub fn inspector(&self) -> String {
         let c = &self.cur;
+        if self.view == View::Sound {
+            return [
+                "KIND: WHAT PLAYS HERE. DRUMS, BASS, KEYS, LEAD OR PLUCK",
+                "PATCH: WHICH SOUND OF THE KIND. + AND - PLAY IT AS YOU CHANGE",
+                "VOLUME OF THIS SLOT, 0 TO 64",
+                "TUNE IN SEMITONES, -12 TO +12",
+            ][self.snd.1.min(3)]
+            .to_string();
+        }
         if let Some(h) = c.head {
             return head_help(h).to_string();
         }
@@ -288,4 +308,41 @@ pub fn head_help(h: usize) -> &'static str {
         "PADS: KEY PLAYS ONLY THE NOTES OF THE SONG'S KEY, ALL PLAYS EVERY SEMITONE",
         "SHOW: NOTES AS NAMES (C-5) OR AS DEGREES OF THE KEY (1-5)",
     ][h.min(HEAD_COUNT - 1)]
+}
+
+/// Cuts a label to `n` characters so it stays inside its button.
+pub fn fit(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+impl RunnelApp {
+    /// SOUND: the eight instrument slots of the cursor's track, and the four settings of the chosen slot.
+    pub(super) fn sound_view(&self, f: &mut Frame) {
+        let t = self.cur.track;
+        for i in 0..TRACKS {
+            let kind = KIND_NAMES[self.p.inst[i][0].kind as usize];
+            f.button(Id::TrackPick(i as u8), (i as f32 * 98.0, STRIP_Y, 96.0, 48.0), &format!("{} {}", i + 1, fit(kind, 6)), i == t, Some(TRACK_RGB[i]));
+        }
+        for s in 0..SLOTS {
+            let ins = self.p.inst[t][s];
+            let label = if ins.kind == KIND_EMPTY { format!("{} EMPTY", s + 1) } else { fit(&format!("{} {}", s + 1, ins.name(self.p.kit)), 21) };
+            let (x, y) = ((s % 4) as f32 * 196.0, 102.0 + (s / 4) as f32 * 50.0);
+            f.button(Id::SlotRow(s as u8), (x, y, 194.0, 48.0), &label, self.snd.0 == s, Some(TRACK_RGB[t]));
+        }
+        let ins = self.p.inst[t][self.snd.0];
+        let vals = [
+            format!("KIND {}", KIND_NAMES[ins.kind as usize]),
+            format!("PATCH {}", ins.patch + 1),
+            format!("VOLUME {}", ins.vol),
+            format!("TUNE {:+}", ins.tune),
+        ];
+        for (i, v) in vals.iter().enumerate() {
+            f.button(Id::SlotField(i as u8), (i as f32 * 196.0, 206.0, 194.0, 48.0), v, self.snd.1 == i, None);
+        }
+        f.button(Id::Minus, (0.0, BAR_Y - 24.0, 100.0, 48.0), "-", false, None);
+        f.button(Id::Plus, (102.0, BAR_Y - 24.0, 100.0, 48.0), "+", false, None);
+        f.button(Id::Audition, (204.0, BAR_Y - 24.0, 150.0, 48.0), "HEAR IT", false, None);
+        f.button(Id::Shift, (356.0, BAR_Y - 24.0, 100.0, 48.0), "SHIFT", self.shift, None);
+        f.text((460.0, BAR_Y - 24.0, 324.0, 48.0), "PADS PLAY THE SLOT", TEXT, ink(0.6), 0);
+    }
 }

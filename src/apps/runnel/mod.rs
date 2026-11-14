@@ -15,6 +15,7 @@
 
 #![allow(dead_code)]
 
+pub mod edit;
 pub mod engine;
 pub mod files;
 pub mod model;
@@ -100,6 +101,10 @@ pub struct RunnelApp {
     pub last_note: [u8; TRACKS],
     /// The field a run of knob turns is editing, so the run is one undo step.
     edit_key: Option<(usize, usize, usize, usize)>,
+    /// The copied block.
+    pub clip: Option<edit::Clip>,
+    /// The SOUND view's cursor: the instrument slot and the field of it.
+    pub snd: (usize, usize),
     pub slot: usize,
     pub slot_names: [Option<String>; files::SLOTS],
     dir: PathBuf,
@@ -147,6 +152,8 @@ impl RunnelApp {
             shift_touch: false,
             last_note: [60; TRACKS],
             edit_key: None,
+            clip: None,
+            snd: (0, 0),
             slot: 1,
             slot_names: Default::default(),
             dir: files::dir_for(&crate::util::instance::save_key(ID)),
@@ -328,11 +335,27 @@ impl RunnelApp {
 
     /// Changes the value under the cursor by `d` steps (a bigger step with `coarse`): the work of - and +.
     pub fn change(&mut self, d: i32, coarse: bool) {
+        match self.view {
+            View::Sound => self.change_sound(d, coarse),
+            _ => self.change_pattern(d, coarse),
+        }
+    }
+
+    /// The instrument slot a pad plays: the one being edited in SOUND, else the one in force at the cursor.
+    pub fn cur_slot(&self) -> u8 {
+        if self.view == View::Sound { self.snd.0 as u8 + 1 } else { self.slot_at(self.p.pat as usize, self.cur.row, self.cur.track) }
+    }
+
+    fn change_pattern(&mut self, d: i32, coarse: bool) {
         if d == 0 {
             return;
         }
         if let Some(h) = self.cur.head {
             self.change_head(h, d, coarse);
+            return;
+        }
+        if self.cur.field == F_NOTE && self.selection().is_some() {
+            self.transpose(d * if coarse { 12 } else { 1 });
             return;
         }
         let Cursor { row, track: t, field: f, .. } = self.cur;
@@ -456,7 +479,7 @@ impl RunnelApp {
     /// upper two rows of pads are the same eight at full volume); on anything else they are notes.
     pub fn pad(&mut self, i: usize) {
         let t = self.cur.track;
-        let slot = self.slot_at(self.p.pat as usize, self.cur.row, t);
+        let slot = self.cur_slot();
         if self.p.instrument(t, slot).kind == KIND_DRUM {
             let s = (i % 8) as u8 + 1;
             let accent = i >= 8;
@@ -472,7 +495,7 @@ impl RunnelApp {
     /// A pitched note from a pad or a MIDI keyboard, on the cursor's track.
     pub fn play_note(&mut self, n: u8, vel: u8) {
         let t = self.cur.track;
-        let slot = self.slot_at(self.p.pat as usize, self.cur.row, t);
+        let slot = self.cur_slot();
         self.last_note[t] = n;
         self.sh.hit(t, slot, n, vel);
         if self.rec {
@@ -544,6 +567,119 @@ impl RunnelApp {
         self.say(format!("TRACK {} {}", t + 1, if s { "SOLO" } else { "OUT OF SOLO" }));
     }
 
+    // ------------------------------------------------------------------ blocks
+
+    /// The selected block, or the one cell under the cursor.
+    fn block_or_cell(&self) -> Block {
+        self.selection().unwrap_or(Block { r0: self.cur.row, r1: self.cur.row, t0: self.cur.track, t1: self.cur.track })
+    }
+
+    pub fn block_toggle(&mut self) {
+        if self.anchor.is_some() {
+            self.anchor = None;
+            self.say("BLOCK OFF");
+        } else if self.cur.head.is_none() {
+            self.anchor = Some((self.cur.row, self.cur.track));
+            self.say("BLOCK: MOVE THE CURSOR TO STRETCH IT, THEN COPY");
+        }
+    }
+
+    /// Copies the block (or the cell); with `cut` it is cleared as well.
+    pub fn copy_block(&mut self, cut: bool) {
+        if self.cur.head.is_some() {
+            return;
+        }
+        let (pat, b) = (self.p.pat as usize, self.block_or_cell());
+        self.clip = Some(edit::copy(&self.p, pat, b));
+        if cut {
+            self.edit(|p| edit::clear(p, pat, b));
+        }
+        self.anchor = None;
+        self.say(format!("{} {} ROWS x {} TRACKS", if cut { "CUT" } else { "COPIED" }, b.rows(), b.tracks()));
+    }
+
+    /// Pastes the copied block with its corner at the cursor; `merge` keeps what is under the empty cells of the clip.
+    pub fn paste_block(&mut self, merge: bool) {
+        if self.cur.head.is_some() {
+            return;
+        }
+        let Some(c) = self.clip.clone() else {
+            self.say("NOTHING COPIED YET: F2 BLOCK, MOVE, F3 COPY");
+            return;
+        };
+        let (pat, row, t) = (self.p.pat as usize, self.cur.row, self.cur.track);
+        self.edit(|p| {
+            edit::paste(p, pat, row, t, &c, merge);
+        });
+        self.anchor = None;
+        self.say(if merge { "MIXED IN. UNDO TAKES IT BACK" } else { "PASTED. UNDO TAKES IT BACK" });
+    }
+
+    /// Moves the notes of the block (or the cell) by `d` semitones.
+    pub fn transpose(&mut self, d: i32) {
+        if self.cur.head.is_some() {
+            return;
+        }
+        let (pat, b) = (self.p.pat as usize, self.block_or_cell());
+        self.gesture();
+        self.edit(|p| edit::transpose(p, pat, b, d));
+        self.say(format!("NOTES {}{} SEMITONES", if d > 0 { "+" } else { "" }, d));
+    }
+
+    // ------------------------------------------------------------------ the sound view
+
+    pub fn change_sound(&mut self, d: i32, coarse: bool) {
+        if d == 0 {
+            return;
+        }
+        let (slot, f) = self.snd;
+        let t = self.cur.track;
+        let key = (usize::MAX, slot, t, f);
+        if self.edit_key != Some(key) {
+            self.gesture();
+            self.edit_key = Some(key);
+        }
+        let mut i = self.p.inst[t][slot];
+        match f {
+            0 => {
+                let k = (i.kind as i32 + d.signum()).rem_euclid(KIND_COUNT as i32) as u8;
+                i = Instrument::new(k, 0);
+            }
+            1 => i.patch = (i.patch as i32 + d * if coarse { 4 } else { 1 }).clamp(0, patch_count(i.kind) as i32 - 1) as u8,
+            2 => i.vol = (i.vol as i32 + d * if coarse { 8 } else { 1 }).clamp(0, VOL_MAX as i32) as u8,
+            _ => i.tune = (i.tune as i32 + d * if coarse { 12 } else { 1 }).clamp(-12, 12) as i8,
+        }
+        let i = i.clamped();
+        if i != self.p.inst[t][slot] {
+            self.edit(|p| p.inst[t][slot] = i);
+            self.audition();
+        }
+    }
+
+    /// Plays the slot being edited on the cursor's track.
+    pub fn audition(&mut self) {
+        let n = key_note(self.p.root, self.p.scale, self.p.octave, 0);
+        self.sh.hit(self.cur.track, self.snd.0 as u8 + 1, n, 100);
+    }
+
+    pub fn nav_x(&mut self, d: i32) {
+        self.edit_key = None;
+        match (self.view, self.shift) {
+            (View::Sound, true) => self.cur.track = (self.cur.track as i32 + d).rem_euclid(TRACKS as i32) as usize,
+            (View::Sound, false) => self.snd.1 = (self.snd.1 as i32 + d).rem_euclid(4) as usize,
+            (_, true) => self.move_track(d),
+            (_, false) => self.move_field(d),
+        }
+    }
+
+    pub fn nav_y(&mut self, d: i32) {
+        self.edit_key = None;
+        match self.view {
+            View::Sound => self.snd.0 = (self.snd.0 as i32 + d).rem_euclid(SLOTS as i32) as usize,
+            _ => self.move_row(if self.shift { d * 16 } else { d }),
+        }
+    }
+
     pub fn toggle_rec(&mut self) {
         self.gesture();
         self.rec = !self.rec;
@@ -555,12 +691,20 @@ impl RunnelApp {
     }
 
     /// What the sixteen pads do while SHIFT is held, by pad number (row-major). Empty: nothing yet.
-    pub const LEGEND: [&'static str; 16] = ["", "", "", "", "UNDO", "REDO", "NOTE OFF", "CLEAR CELL", "", "", "", "", "INSERT ROW", "DELETE ROW", "MUTE TRACK", "SOLO TRACK"];
+    pub const LEGEND: [&'static str; 16] = ["NOTE -1", "NOTE +1", "CUT", "MIX-IN", "UNDO", "REDO", "NOTE OFF", "CLEAR CELL", "NEXT VIEW", "BLOCK", "COPY", "PASTE", "INSERT ROW", "DELETE ROW", "MUTE TRACK", "SOLO TRACK"];
 
     pub fn legend(&mut self, i: usize) {
         self.gesture();
         let t = self.cur.track;
         match i {
+            0 => self.transpose(-1),
+            1 => self.transpose(1),
+            2 => self.copy_block(true),
+            3 => self.paste_block(true),
+            8 => self.press(Id::Soft(0)),
+            9 => self.block_toggle(),
+            10 => self.copy_block(false),
+            11 => self.paste_block(false),
             4 => {
                 if self.undo() {
                     self.say("UNDONE");
@@ -627,6 +771,17 @@ impl RunnelApp {
             Id::RowUp => self.move_row(if self.shift { -16 } else { -1 }),
             Id::RowDown => self.move_row(if self.shift { 16 } else { 1 }),
             Id::Legend(i) => self.legend(i as usize),
+            Id::Soft(0) => {
+                let v = self.view.step(1);
+                self.set_view(v);
+            }
+            Id::Soft(1) => self.block_toggle(),
+            Id::Soft(2) => self.copy_block(self.shift),
+            Id::Soft(3) => self.paste_block(self.shift),
+            Id::TrackPick(t) => self.cur.track = (t as usize).min(TRACKS - 1),
+            Id::SlotRow(s) => self.snd.0 = (s as usize).min(SLOTS - 1),
+            Id::SlotField(f) => self.snd.1 = (f as usize).min(3),
+            Id::Audition => self.audition(),
             _ => {}
         }
     }
@@ -682,12 +837,12 @@ impl RunnelApp {
             self.set_tempo(self.p.bpm + knob2 as f32 * if self.shift { 10.0 } else { 1.0 });
         }
         if input.nav_x != 0 {
-            if self.shift { self.move_track(input.nav_x.signum()) } else { self.move_field(input.nav_x.signum()) }
+            self.nav_x(input.nav_x.signum());
         }
         // the D-pad's up and down: the controller's steps, or the keyboard's arrows (which the shell also raises for knob1)
         let dy = if input.navigation_steps != 0 { input.navigation_steps.signum() } else if input.knob1 == 0 { input.nav_down as i32 - input.nav_up as i32 } else { 0 };
         if dy != 0 {
-            self.move_row(if self.shift { dy * 16 } else { dy });
+            self.nav_y(dy);
         }
         if input.knob1 != 0 {
             self.change(input.knob1.clamp(-8, 8), self.shift);

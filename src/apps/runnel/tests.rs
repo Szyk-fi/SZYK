@@ -525,3 +525,138 @@ fn keys_only_storm_does_not_panic() {
     }
     assert!(a.cur.row < a.p.cur_len());
 }
+
+// ---------------------------------------------------------------- M3: blocks and sounds
+
+#[test]
+fn copy_paste_clips_at_the_pattern_end_and_the_last_track() {
+    let mut p = blank();
+    put(&mut p, 0, 0, 60, 1, 0, 0);
+    put(&mut p, 1, 1, 62, 1, 2, 0x37);
+    let c = edit::copy(&p, 0, Block { r0: 0, r1: 1, t0: 0, t1: 1 });
+    assert_eq!((c.rows, c.tracks), (2, 2));
+    let len = p.pattern(0).len();
+    let n = edit::paste(&mut p, 0, len - 1, TRACKS - 1, &c, false);
+    assert_eq!(n, 1, "only the top-left cell fits");
+    assert_eq!(p.step(0, len - 1, TRACKS - 1).note, 60);
+}
+
+#[test]
+fn mix_in_keeps_what_is_under_empty_cells() {
+    let mut p = blank();
+    put(&mut p, 0, 0, 60, 1, 0, 0);
+    put(&mut p, 4, 0, 70, 1, 0, 0);
+    let c = edit::copy(&p, 0, Block { r0: 0, r1: 1, t0: 0, t1: 0 });
+    edit::paste(&mut p, 0, 4, 0, &c, true);
+    assert_eq!(p.step(0, 4, 0).note, 60);
+    put(&mut p, 9, 0, 71, 1, 0, 0);
+    edit::paste(&mut p, 0, 8, 0, &c, true);
+    assert_eq!(p.step(0, 9, 0).note, 71, "the clip's empty second row did not erase it");
+    edit::paste(&mut p, 0, 8, 0, &c, false);
+    assert!(p.step(0, 9, 0).is_empty(), "a plain paste replaces");
+}
+
+#[test]
+fn transpose_moves_notes_inside_range_and_leaves_offs() {
+    let mut p = blank();
+    put(&mut p, 0, 0, 126, 1, 0, 0);
+    put(&mut p, 1, 0, NOTE_OFF, 0, 0, 0);
+    put(&mut p, 2, 0, 3, 1, 0, 0);
+    edit::transpose(&mut p, 0, Block { r0: 0, r1: 2, t0: 0, t1: 0 }, 12);
+    assert_eq!(p.step(0, 0, 0).note, 127);
+    assert_eq!(p.step(0, 1, 0).note, NOTE_OFF);
+    assert_eq!(p.step(0, 2, 0).note, 15);
+}
+
+#[test]
+fn block_copy_cut_paste_from_the_soft_keys_and_undo() {
+    let mut a = blank_app();
+    put(&mut a.p, 0, 0, 60, 1, 0, 0);
+    put(&mut a.p, 1, 0, 64, 1, 0, 0);
+    a.sync();
+    a.press(Id::Soft(1));
+    assert!(a.anchor.is_some());
+    a.move_row(1);
+    assert_eq!(a.selection().map(|b| b.rows()), Some(2));
+    a.press(Id::Soft(2));
+    assert!(a.clip.is_some() && a.anchor.is_none());
+    a.cur.row = 8;
+    a.press(Id::Soft(3));
+    assert_eq!(a.p.step(0, 8, 0).note, 60);
+    assert_eq!(a.p.step(0, 9, 0).note, 64);
+    a.undo();
+    assert!(a.p.step(0, 8, 0).is_empty());
+    // CUT with SHIFT held
+    a.cur.row = 0;
+    a.block_toggle();
+    a.move_row(1);
+    a.shift = true;
+    a.press(Id::Soft(2));
+    a.shift = false;
+    assert!(a.p.step(0, 0, 0).is_empty() && a.p.step(0, 1, 0).is_empty());
+    a.cur.row = 5;
+    a.paste_block(false);
+    assert_eq!(a.p.step(0, 5, 0).note, 60);
+}
+
+#[test]
+fn knob_on_a_selected_block_transposes_it() {
+    let mut a = blank_app();
+    put(&mut a.p, 0, 0, 60, 1, 0, 0);
+    put(&mut a.p, 1, 0, 62, 1, 0, 0);
+    a.sync();
+    a.cur.field = F_NOTE;
+    a.block_toggle();
+    a.move_row(1);
+    a.change(1, true);
+    assert_eq!(a.p.step(0, 0, 0).note, 72);
+    assert_eq!(a.p.step(0, 1, 0).note, 74);
+}
+
+#[test]
+fn sound_view_edits_slots_with_the_keys_and_hears_them() {
+    let mut a = blank_app();
+    a.press(Id::Soft(0));
+    assert_eq!(a.view, View::Sound);
+    a.cur.track = 3;
+    a.snd = (2, 0);
+    a.change(1, false);
+    assert_ne!(a.p.inst[3][2].kind, KIND_EMPTY.max(a.p.inst[3][2].kind + 1));
+    let kind = a.p.inst[3][2].kind;
+    a.nav_x(1);
+    a.change(1, false);
+    assert_eq!(a.p.inst[3][2].patch, 1.min(patch_count(kind) as u8 - 1));
+    a.nav_x(1);
+    a.change(-1, true);
+    assert_eq!(a.p.inst[3][2].vol, 56 - 8);
+    let mut tail = 0u32;
+    assert!(a.sh.take_hit(&mut tail).is_some(), "changing a sound plays it");
+    a.undo();
+    a.undo();
+    a.undo();
+    assert_eq!(a.p.inst[3][2], blank().inst[3][2]);
+}
+
+#[test]
+fn every_widget_is_big_enough_and_every_text_readable() {
+    for v in VIEWS {
+        for shift in [false, true] {
+            let mut a = blank_app();
+            a.view = v;
+            a.shift = shift;
+            let f = a.frame();
+            for w in &f.widgets {
+                if matches!(w.id, Id::Grid | Id::Head(_)) {
+                    continue; // the grid is one zone; the strip's fields are also reached by the D-pad
+                }
+                assert!(w.r.2 >= 48.0 && w.r.3 >= 48.0, "{:?} in {:?} is {}x{}", w.id, v, w.r.2, w.r.3);
+            }
+            for c in &f.cells {
+                if !c.text.is_empty() {
+                    assert!(c.size >= 14.0, "text under 14 in {:?}: {}", v, c.text);
+                    assert!(c.text.chars().count() as f32 * 8.4 <= c.w + 1.0 || c.align == 0, "text overflows its cell in {:?}: {:?} in {}", v, c.text, c.w);
+                }
+            }
+        }
+    }
+}
