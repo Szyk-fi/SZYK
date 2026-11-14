@@ -1,0 +1,6 @@
+id = "runnel"
+name = "Runnel"
+category = "sequencer"
+description = "A tracker: eight tracks run down the screen, each row a sixteenth with a note, instrument, volume and effect (slide, arpeggio, retrigger, chance, cut, delay). Patterns chain into a song; copy, transpose, undo, export to WAV. Plays with no touch."
+audio_outputs = ["Runnel"]
+mod_inputs = ["Mixer: Runnel Level"]

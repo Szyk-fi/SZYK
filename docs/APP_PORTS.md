@@ -1515,6 +1515,12 @@ No ports (a screen-only app).
 |---|---|---|---|---|
 | out | Pam's Workout: Ch 1–10 (10) | CV | works | moved in the audit |
 
+### Runnel
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| out | audio Runnel | audio | wired | declared on the AudioBus |
+
 ### Tides
 
 | dir | port | kind | status | note |
@@ -1835,4 +1841,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-122 apps. Port rows: 339 works, 739 wired, 118 unverified, 0 declared only, 0 missing, 9 n/a.
+123 apps. Port rows: 339 works, 740 wired, 118 unverified, 0 declared only, 0 missing, 9 n/a.

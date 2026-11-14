@@ -1,0 +1,258 @@
+//! Runnel's screens, each built as a list of cells and widgets (see `ui.rs`). Nothing here changes the project: it only
+//! reads the app's state and the audio thread's published position.
+
+use super::model::*;
+use super::ui::*;
+use super::RunnelApp;
+use crate::app::DawExtra;
+use std::sync::atomic::Ordering::Relaxed;
+
+/// Rows of the pattern grid on screen at once.
+pub const ROWS_SHOWN: usize = 11;
+pub const ROW_NUM_W: f32 = 30.0;
+pub const COL_W: f32 = 94.0;
+pub const STRIP_Y: f32 = 50.0;
+pub const HEAD_Y: f32 = 70.0;
+pub const GRID_Y: f32 = 90.0;
+pub const ROW_H: f32 = 18.0;
+pub const BAR_Y: f32 = 290.0;
+pub const INFO_Y: f32 = 342.0;
+/// Where each field of a step starts inside a track's column, and how wide its cell is.
+const FIELD_X: [f32; FIELDS] = [0.0, 27.0, 38.0, 57.0, 68.0];
+const FIELD_W: [f32; FIELDS] = [32.0, 15.0, 23.0, 15.0, 23.0];
+/// The fields of the strip above the grid.
+pub const HEAD_COUNT: usize = 8;
+pub const HEAD_W: f32 = 98.0;
+
+impl RunnelApp {
+    pub fn running(&self) -> bool {
+        self.transport.running()
+    }
+
+    /// The row the audio thread played last in the pattern being edited, if it is playing.
+    pub fn playhead(&self) -> Option<usize> {
+        let r = self.sh.pos_row.load(Relaxed);
+        let pat = self.sh.pos_pat.load(Relaxed);
+        (self.running() && r >= 0 && pat == self.p.pat as i32).then_some(r as usize)
+    }
+
+    pub fn frame(&mut self) -> Frame {
+        let mut f = Frame::default();
+        self.top_bar(&mut f);
+        match self.view {
+            View::Pattern => self.pattern_view(&mut f),
+            _ => {}
+        }
+        self.info_line(&mut f);
+        f
+    }
+
+    pub fn extra(&mut self) -> DawExtra {
+        let f = self.frame();
+        self.widgets = f.widgets;
+        DawExtra { cells: f.cells, w: W, h: H }
+    }
+
+    fn top_bar(&self, f: &mut Frame) {
+        let playing = self.running();
+        f.button(Id::Play, (0.0, 0.0, 96.0, 48.0), if playing { "STOP" } else { "PLAY" }, playing, None);
+        f.button(Id::Rec, (98.0, 0.0, 64.0, 48.0), "REC", self.rec, Some(REC_RED));
+        if self.undo.is_empty() { f.ghost((164.0, 0.0, 56.0, 48.0), "UNDO") } else { f.button(Id::Undo, (164.0, 0.0, 56.0, 48.0), "UNDO", false, None) }
+        if self.redo.is_empty() { f.ghost((222.0, 0.0, 56.0, 48.0), "REDO") } else { f.button(Id::Redo, (222.0, 0.0, 56.0, 48.0), "REDO", false, None) }
+        f.button(Id::TempoDown, (280.0, 0.0, 48.0, 48.0), "-", false, None);
+        f.text((330.0, 0.0, 66.0, 48.0), &format!("{:.0} BPM", self.p.bpm), TEXT, ink(1.0), 1);
+        f.button(Id::TempoUp, (398.0, 0.0, 48.0, 48.0), "+", false, None);
+        for (i, v) in VIEWS.iter().enumerate() {
+            f.button(Id::Tab(*v), (448.0 + i as f32 * 67.0, 0.0, 66.0, 48.0), v.name(), *v == self.view, None);
+        }
+    }
+
+    /// The line under everything: what just happened, or the cursor's cell in plain words.
+    fn info_line(&self, f: &mut Frame) {
+        let (text, hot) = if !self.status.is_empty() { (self.status.clone(), true) } else { (self.inspector(), false) };
+        f.text((0.0, INFO_Y, 640.0, 18.0), &text, TEXT, if hot { accent(1.0) } else { ink(0.8) }, 0);
+        let pos = if self.running() && self.sh.pos_row.load(Relaxed) >= 0 {
+            format!("PAT {:02X} ROW {:02X}", self.sh.pos_pat.load(Relaxed).max(0), self.sh.pos_row.load(Relaxed))
+        } else {
+            self.p.key_name()
+        };
+        f.text((640.0, INFO_Y, 144.0, 18.0), &pos, TEXT, ink(0.8), 2);
+    }
+
+    /// The step under the cursor in words.
+    pub fn inspector(&self) -> String {
+        let c = &self.cur;
+        if let Some(h) = c.head {
+            return head_help(h).to_string();
+        }
+        let s = self.p.step(self.p.pat as usize, c.row, c.track);
+        let head = format!("TRACK {} ROW {:02X}", c.track + 1, c.row);
+        match c.field {
+            F_NOTE => {
+                if s.note == 0 {
+                    format!("{head}: EMPTY. + PUTS A NOTE HERE, PADS PLAY ONE")
+                } else if s.note == NOTE_OFF {
+                    format!("{head}: NOTE OFF ENDS THE NOTE ABOVE")
+                } else {
+                    format!("{head}: {} IS DEGREE {} OF {}", note_name(s.note), degree_name(s.note, self.p.root, self.p.scale), self.p.key_name())
+                }
+            }
+            F_INST => {
+                if s.inst == 0 {
+                    format!("{head}: NO INSTRUMENT SET, THE LAST ONE KEEPS PLAYING")
+                } else {
+                    format!("{head}: SLOT {} IS {} {}", s.inst, KIND_NAMES[self.p.instrument(c.track, s.inst).kind as usize], self.p.instrument(c.track, s.inst).name(self.p.kit))
+                }
+            }
+            F_VOL => {
+                if s.vol == 0 { format!("{head}: VOLUME BLANK, THE INSTRUMENT'S OWN") } else { format!("{head}: VOLUME {} OF {VOL_MAX}", s.vol) }
+            }
+            _ => {
+                if s.fx == FX_NONE { format!("{head}: NO EFFECT. + CHOOSES ONE: SLIDE, ARPEGGIO, RETRIGGER, CHANCE, CUT, DELAY") } else { fx_explain(s.fx, s.param) }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ PATTERN
+
+    fn pattern_view(&self, f: &mut Frame) {
+        let pat = self.p.pat as usize;
+        let len = self.p.cur_len();
+        // the strip of song-wide and pattern-wide settings
+        let heads = self.head_texts();
+        for (i, (label, val)) in heads.iter().enumerate() {
+            let r = (i as f32 * HEAD_W, STRIP_Y, HEAD_W - 2.0, 20.0);
+            let on = self.cur.head == Some(i);
+            f.rect(r, if on { accent(0.95) } else { ink(0.06) }, if on { accent(1.0) } else { ink(0.2) }, 3.0);
+            f.text(r, &format!("{label} {val}"), TEXT, if on { paper(1.0) } else { ink(0.92) }, 1);
+        }
+        // the track headers
+        let solo = self.p.solo.iter().any(|s| *s);
+        for t in 0..TRACKS {
+            let x0 = ROW_NUM_W + t as f32 * COL_W;
+            let audible = !self.p.mute[t] && (!solo || self.p.solo[t]);
+            let kind = KIND_NAMES[self.p.inst[t][0].kind as usize];
+            let mark = if self.p.mute[t] { "-" } else if self.p.solo[t] { "*" } else { "" };
+            let sel = self.cur.head.is_none() && t == self.cur.track;
+            if sel {
+                f.rect((x0, HEAD_Y, COL_W - 2.0, 20.0), rgb(TRACK_RGB[t], 0.28), rgb(TRACK_RGB[t], 1.0), 3.0);
+            }
+            f.text((x0, HEAD_Y, COL_W - 2.0, 20.0), &format!("{mark}{} {kind}", t + 1), TEXT, rgb(TRACK_RGB[t], if audible { 1.0 } else { 0.4 }), 0);
+        }
+        // the grid: one big touch zone, then the strip fields on top of it
+        f.widgets.push(Wid { r: (0.0, HEAD_Y, W, ROWS_SHOWN as f32 * ROW_H + (GRID_Y - HEAD_Y)), id: Id::Grid });
+        for i in 0..HEAD_COUNT {
+            f.widgets.push(Wid { r: (i as f32 * HEAD_W, STRIP_Y, HEAD_W - 2.0, 20.0), id: Id::Head(i as u8) });
+        }
+        let head = self.playhead();
+        for i in 0..ROWS_SHOWN {
+            let row = self.top_row + i;
+            let y = GRID_Y + i as f32 * ROW_H;
+            if row >= len {
+                f.rect((0.0, y, W, ROW_H - 1.0), ink(0.015), NOPAINT, 0.0);
+                continue;
+            }
+            if row % 16 == 0 {
+                f.rect((0.0, y, W, ROW_H - 1.0), ink(0.09), NOPAINT, 0.0);
+            } else if row % 4 == 0 {
+                f.rect((0.0, y, W, ROW_H - 1.0), ink(0.05), NOPAINT, 0.0);
+            }
+            if self.cur.head.is_none() && row == self.cur.row {
+                f.rect((0.0, y, W, ROW_H - 1.0), accent(0.1), accent(0.5), 0.0);
+            }
+            if head == Some(row) {
+                f.rect((0.0, y, W, ROW_H - 1.0), accent(0.22), NOPAINT, 0.0);
+            }
+            f.text((0.0, y, ROW_NUM_W, ROW_H), &format!("{row:02X}"), TEXT, ink(if row % 4 == 0 { 0.9 } else { 0.45 }), 1);
+        }
+        // the selected block
+        if let Some(b) = self.selection() {
+            let (r0, r1) = (b.r0.max(self.top_row), b.r1.min(self.top_row + ROWS_SHOWN - 1));
+            if r0 <= r1 {
+                let x = ROW_NUM_W + b.t0 as f32 * COL_W;
+                f.rect((x, GRID_Y + (r0 - self.top_row) as f32 * ROW_H, (b.t1 - b.t0 + 1) as f32 * COL_W - 2.0, (r1 - r0 + 1) as f32 * ROW_H - 1.0), accent(0.2), accent(0.9), 2.0);
+            }
+        }
+        for t in 0..TRACKS {
+            let x0 = ROW_NUM_W + t as f32 * COL_W;
+            let audible = !self.p.mute[t] && (!solo || self.p.solo[t]);
+            let dim = if audible { 1.0 } else { 0.4 };
+            for i in 0..ROWS_SHOWN {
+                let row = self.top_row + i;
+                if row >= len {
+                    break;
+                }
+                let y = GRID_Y + i as f32 * ROW_H;
+                let s = self.p.step(pat, row, t);
+                for fld in 0..FIELDS {
+                    let at_cursor = self.cur.head.is_none() && self.cur.track == t && self.cur.row == row && self.cur.field == fld;
+                    let text = self.field_text(&s, fld);
+                    if text.is_empty() {
+                        continue;
+                    }
+                    let cell = (x0 + FIELD_X[fld], y, FIELD_W[fld], ROW_H - 1.0);
+                    let colour = match fld {
+                        F_NOTE => ink(if s.note == 0 { 0.3 } else { 1.0 * dim }),
+                        F_INST => rgb(TRACK_RGB[t], dim),
+                        F_VOL => ink(0.7 * dim),
+                        _ => accent(dim),
+                    };
+                    if at_cursor {
+                        f.rect(cell, accent(0.95), accent(1.0), 2.0);
+                        f.text(cell, &text, TEXT, paper(1.0), 0);
+                    } else {
+                        f.text(cell, &text, TEXT, colour, 0);
+                    }
+                }
+                // the cursor on an empty field is still seen
+                if self.cur.head.is_none() && self.cur.track == t && self.cur.row == row {
+                    let fld = self.cur.field;
+                    if self.field_text(&s, fld).is_empty() {
+                        f.rect((x0 + FIELD_X[fld], y, FIELD_W[fld], ROW_H - 1.0), accent(0.95), accent(1.0), 2.0);
+                    }
+                }
+            }
+            if t > 0 {
+                f.rect((x0 - 2.0, GRID_Y, 1.0, ROWS_SHOWN as f32 * ROW_H), ink(0.12), NOPAINT, 0.0);
+            }
+        }
+    }
+
+    /// What a field of a step shows (empty for a field that is not set, except the note, which shows dots).
+    pub fn field_text(&self, s: &Step, fld: usize) -> String {
+        match fld {
+            F_NOTE => if s.note == 0 { "\u{b7}\u{b7}\u{b7}".to_string() } else { self.p.label(s.note) },
+            F_INST => if s.inst == 0 { String::new() } else { s.inst.to_string() },
+            F_VOL => if s.vol == 0 { String::new() } else { format!("{:02}", s.vol) },
+            F_CMD => if s.fx == 0 { String::new() } else { FX_LETTER[(s.fx as usize).min(6)].to_string() },
+            _ => if s.fx == 0 { String::new() } else { format!("{:02X}", s.param) },
+        }
+    }
+
+    /// The strip above the grid: (label, value) for each of its eight fields.
+    pub fn head_texts(&self) -> [(&'static str, String); HEAD_COUNT] {
+        [
+            ("PAT", format!("{:02X}", self.p.pat)),
+            ("LEN", self.p.cur_len().to_string()),
+            ("BPM", format!("{:.0}", self.p.bpm)),
+            ("SWG", format!("{:.0}", self.p.swing * 100.0)),
+            ("STEP", self.p.edit_step.to_string()),
+            ("OCT", self.p.octave.to_string()),
+            ("PADS", if self.p.pads_in_key { "KEY".into() } else { "ALL".into() }),
+            ("SHOW", if self.p.degrees { "DEG".into() } else { "NOTE".into() }),
+        ]
+    }
+}
+
+pub fn head_help(h: usize) -> &'static str {
+    [
+        "PATTERN: WHICH PATTERN YOU EDIT AND LOOP. - AND + CHANGE IT",
+        "LENGTH: 16, 32 OR 64 ROWS. A LONGER PATTERN KEEPS ITS NOTES, A SHORTER ONE HIDES THEM",
+        "TEMPO IN BEATS PER MINUTE. FOUR ROWS ARE ONE BEAT",
+        "SWING: HOW LATE THE OFF-BEAT ROWS FALL, IN PERCENT OF A ROW",
+        "EDIT STEP: ROWS THE CURSOR MOVES DOWN AFTER A NOTE IS ENTERED",
+        "PAD OCTAVE: THE OCTAVE OF THE FIRST PAD",
+        "PADS: KEY PLAYS ONLY THE NOTES OF THE SONG'S KEY, ALL PLAYS EVERY SEMITONE",
+        "SHOW: NOTES AS NAMES (C-5) OR AS DEGREES OF THE KEY (1-5)",
+    ][h.min(HEAD_COUNT - 1)]
+}
