@@ -96,6 +96,10 @@ pub struct RunnelApp {
     pub rec: bool,
     pub shift: bool,
     shift_touch: bool,
+    /// The last note entered on each track: what + puts on an empty note field.
+    pub last_note: [u8; TRACKS],
+    /// The field a run of knob turns is editing, so the run is one undo step.
+    edit_key: Option<(usize, usize, usize, usize)>,
     pub slot: usize,
     pub slot_names: [Option<String>; files::SLOTS],
     dir: PathBuf,
@@ -108,6 +112,7 @@ pub struct RunnelApp {
     pub widgets: Vec<Wid>,
     down: bool,
     prev_pads: [bool; 16],
+    prev_midi: [bool; 128],
     dirty: bool,
     since_save: u32,
     frames: u32,
@@ -140,6 +145,8 @@ impl RunnelApp {
             rec: false,
             shift: false,
             shift_touch: false,
+            last_note: [60; TRACKS],
+            edit_key: None,
             slot: 1,
             slot_names: Default::default(),
             dir: files::dir_for(&crate::util::instance::save_key(ID)),
@@ -152,12 +159,16 @@ impl RunnelApp {
             widgets: Vec::new(),
             down: false,
             prev_pads: [false; 16],
+            prev_midi: [false; 128],
             dirty: false,
             since_save: 0,
             frames: 0,
         };
         app.sync();
         app.transport.set_bpm(app.p.bpm);
+        for t in 0..TRACKS {
+            app.last_note[t] = key_note(app.p.root, app.p.scale, app.p.octave, 0);
+        }
         app
     }
 
@@ -197,6 +208,30 @@ impl RunnelApp {
         self.gest = false;
     }
 
+    pub fn undo(&mut self) -> bool {
+        let Some(prev) = self.undo.pop() else { return false };
+        self.redo.push(std::mem::replace(&mut self.p, prev));
+        self.after_swap();
+        true
+    }
+
+    pub fn redo(&mut self) -> bool {
+        let Some(next) = self.redo.pop() else { return false };
+        self.undo.push(std::mem::replace(&mut self.p, next));
+        self.after_swap();
+        true
+    }
+
+    fn after_swap(&mut self) {
+        self.p.sanitise();
+        self.edit_key = None;
+        self.cur.row = self.cur.row.min(self.p.cur_len() - 1);
+        self.follow();
+        self.transport.set_bpm(self.p.bpm);
+        self.sync();
+        self.mark();
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -217,6 +252,7 @@ impl RunnelApp {
 
     /// Moves the cursor one field left or right; past the last field it goes to the next track.
     pub fn move_field(&mut self, d: i32) {
+        self.edit_key = None;
         if let Some(h) = self.cur.head {
             self.cur.head = Some((h as i32 + d).rem_euclid(HEAD_COUNT as i32) as usize);
             return;
@@ -230,6 +266,7 @@ impl RunnelApp {
 
     /// Moves the cursor a whole track left or right (SHIFT with left and right), keeping the field.
     pub fn move_track(&mut self, d: i32) {
+        self.edit_key = None;
         if self.cur.head.is_none() {
             self.cur.track = (self.cur.track as i32 + d).rem_euclid(TRACKS as i32) as usize;
         }
@@ -237,6 +274,7 @@ impl RunnelApp {
 
     /// Moves the cursor up or down `d` rows. Up from the first row steps into the strip, down from the strip returns.
     pub fn move_row(&mut self, d: i32) {
+        self.edit_key = None;
         let len = self.p.cur_len() as i32;
         if self.cur.head.is_some() {
             if d > 0 {
@@ -266,6 +304,284 @@ impl RunnelApp {
         self.top_row = self.top_row.min(len.saturating_sub(ROWS_SHOWN));
     }
 
+    // ------------------------------------------------------------------ editing
+
+    /// The instrument slot in force at a row of a track: the last slot set at or above it, or 1.
+    pub fn slot_at(&self, pat: usize, row: usize, track: usize) -> u8 {
+        for r in (0..=row.min(MAX_ROWS - 1)).rev() {
+            let s = self.p.step(pat, r, track);
+            if s.inst > 0 {
+                return s.inst;
+            }
+        }
+        1
+    }
+
+    /// The note pad `i` plays: the notes of the key from the root in the pad octave, or every semitone.
+    pub fn pad_note(&self, i: usize) -> u8 {
+        if self.p.pads_in_key {
+            key_note(self.p.root, self.p.scale, self.p.octave, i as i32)
+        } else {
+            (self.p.octave as usize * 12 + i).clamp(1, 127) as u8
+        }
+    }
+
+    /// Changes the value under the cursor by `d` steps (a bigger step with `coarse`): the work of - and +.
+    pub fn change(&mut self, d: i32, coarse: bool) {
+        if d == 0 {
+            return;
+        }
+        if let Some(h) = self.cur.head {
+            self.change_head(h, d, coarse);
+            return;
+        }
+        let Cursor { row, track: t, field: f, .. } = self.cur;
+        let pat = self.p.pat as usize;
+        let key = (pat, row, t, f);
+        if self.edit_key != Some(key) {
+            self.gesture();
+            self.edit_key = Some(key);
+        }
+        let s = self.p.step(pat, row, t);
+        let last = self.last_note[t].clamp(1, 127);
+        let mut new = s;
+        let mut heard = None;
+        match f {
+            F_NOTE => {
+                new.note = match (s.note, d > 0) {
+                    (0, true) => last,
+                    (0, false) => 0,
+                    (NOTE_OFF, false) => last,
+                    (NOTE_OFF, true) => NOTE_OFF,
+                    (n, _) => {
+                        let v = n as i32 + d * if coarse { 12 } else { 1 };
+                        if v < 1 { 0 } else { v.min(127) as u8 }
+                    }
+                };
+                if new.note >= 1 && new.note < NOTE_OFF {
+                    self.last_note[t] = new.note;
+                    heard = Some(new.note);
+                }
+            }
+            F_INST => new.inst = (s.inst as i32 + d * if coarse { 4 } else { 1 }).clamp(0, SLOTS as i32) as u8,
+            F_VOL => new.vol = (s.vol as i32 + d * if coarse { 8 } else { 1 }).clamp(0, VOL_MAX as i32) as u8,
+            F_CMD => {
+                let c = (s.fx as i32 + d.signum()).rem_euclid(FX_COUNT as i32) as u8;
+                new.fx = c;
+                new.param = FX_DEFAULT[c as usize];
+            }
+            _ => {
+                if s.fx != FX_NONE {
+                    new.param = (s.param as i32 + d * if coarse { 16 } else { 1 }).clamp(0, 255) as u8;
+                }
+            }
+        }
+        if new != s {
+            self.edit(|p| *p.step_mut(pat, row, t) = new);
+        }
+        if let Some(n) = heard {
+            let slot = if new.inst > 0 { new.inst } else { self.slot_at(pat, row, t) };
+            self.sh.hit(t, slot, n, 100);
+        }
+    }
+
+    /// `-` and `+` on a field of the strip above the grid.
+    fn change_head(&mut self, h: usize, d: i32, coarse: bool) {
+        self.gesture();
+        self.edit_key = None;
+        let pat = self.p.pat as usize;
+        match h {
+            0 => {
+                self.edit(|p| p.pat = (p.pat as i32 + d.signum()).rem_euclid(PATTERNS as i32) as u8);
+                self.cur.row = self.cur.row.min(self.p.cur_len() - 1);
+                self.follow();
+            }
+            1 => {
+                let i = LENGTHS.iter().position(|l| *l as usize == self.p.cur_len()).unwrap_or(1) as i32;
+                let n = (i + d.signum()).clamp(0, LENGTHS.len() as i32 - 1) as usize;
+                self.edit(|p| p.pattern_mut(pat).len = LENGTHS[n]);
+                self.cur.row = self.cur.row.min(self.p.cur_len() - 1);
+                self.follow();
+            }
+            2 => self.set_tempo(self.p.bpm + d as f32 * if coarse { 10.0 } else { 1.0 }),
+            3 => self.edit(|p| p.swing = ((p.swing * 50.0).round() / 50.0 + d.signum() as f32 * 0.02).clamp(0.0, 0.4)),
+            4 => self.edit(|p| p.edit_step = (p.edit_step as i32 + d.signum()).clamp(0, 8) as u8),
+            5 => self.edit(|p| p.octave = (p.octave as i32 + d.signum()).clamp(1, 8) as u8),
+            6 => self.edit(|p| p.pads_in_key = !p.pads_in_key),
+            _ => self.edit(|p| p.degrees = !p.degrees),
+        }
+    }
+
+    /// Writes a played note into a step (one undo step for a whole take).
+    fn write_step(&mut self, pat: usize, row: usize, t: usize, note: u8, slot: Option<u8>, vol: Option<u8>) {
+        self.edit(|p| {
+            let s = p.step_mut(pat, row, t);
+            s.note = note;
+            if let Some(sl) = slot {
+                s.inst = sl;
+            }
+            if let Some(v) = vol {
+                s.vol = v;
+            }
+        });
+    }
+
+    /// The step number nearest the wall-clock beat: the quantised row a played note lands on.
+    pub fn quantise(beat: f64) -> u64 {
+        (beat * 4.0).round().max(0.0) as u64
+    }
+
+    /// Writes a played note where the song is at step `abs` (snapped to the row), whatever pattern that is.
+    pub fn record_at(&mut self, t: usize, note: u8, slot: Option<u8>, vol: Option<u8>, abs: u64) {
+        let loc = locate(&self.sh, abs);
+        self.write_step(loc.pat, loc.row, t, note, slot, vol);
+    }
+
+    /// With REC armed: while playing, a note is written at the playhead (snapped to the nearest row); while stopped it is
+    /// written at the cursor, and the cursor moves down by the edit step.
+    fn record(&mut self, t: usize, note: u8, slot: Option<u8>, vol: Option<u8>) {
+        if self.running() {
+            let beat = self.transport.active().beat_now();
+            self.record_at(t, note, slot, vol, Self::quantise(beat));
+        } else {
+            let (pat, row) = (self.p.pat as usize, self.cur.row);
+            self.write_step(pat, row, t, note, slot, vol);
+            if self.cur.head.is_none() {
+                self.move_row(self.p.edit_step as i32);
+            }
+        }
+    }
+
+    /// Pad `i`: it plays at once and, with REC armed, writes. On a drum instrument the pads are the eight slots (the
+    /// upper two rows of pads are the same eight at full volume); on anything else they are notes.
+    pub fn pad(&mut self, i: usize) {
+        let t = self.cur.track;
+        let slot = self.slot_at(self.p.pat as usize, self.cur.row, t);
+        if self.p.instrument(t, slot).kind == KIND_DRUM {
+            let s = (i % 8) as u8 + 1;
+            let accent = i >= 8;
+            self.sh.hit(t, s, 60, if accent { 120 } else { 100 });
+            if self.rec {
+                self.record(t, 60, Some(s), if accent { Some(VOL_MAX) } else { None });
+            }
+        } else {
+            self.play_note(self.pad_note(i), 100);
+        }
+    }
+
+    /// A pitched note from a pad or a MIDI keyboard, on the cursor's track.
+    pub fn play_note(&mut self, n: u8, vel: u8) {
+        let t = self.cur.track;
+        let slot = self.slot_at(self.p.pat as usize, self.cur.row, t);
+        self.last_note[t] = n;
+        self.sh.hit(t, slot, n, vel);
+        if self.rec {
+            self.record(t, n, None, None);
+        }
+    }
+
+    pub fn clear_cell(&mut self) {
+        if self.cur.head.is_some() {
+            return;
+        }
+        let (pat, row, t) = (self.p.pat as usize, self.cur.row, self.cur.track);
+        if self.p.step(pat, row, t).is_empty() {
+            self.say("THAT CELL IS ALREADY EMPTY");
+        } else {
+            self.edit(|p| *p.step_mut(pat, row, t) = Step::default());
+            self.say("CELL CLEARED. UNDO BRINGS IT BACK");
+        }
+    }
+
+    pub fn note_off(&mut self) {
+        if self.cur.head.is_some() {
+            return;
+        }
+        let (pat, row, t) = (self.p.pat as usize, self.cur.row, self.cur.track);
+        self.edit(|p| p.step_mut(pat, row, t).note = NOTE_OFF);
+        self.say("NOTE OFF: IT ENDS THE NOTE ABOVE");
+    }
+
+    /// Opens an empty row at the cursor in every track; the last row of the pattern falls off.
+    pub fn insert_row(&mut self) {
+        if self.cur.head.is_some() {
+            return;
+        }
+        let (pat, row) = (self.p.pat as usize, self.cur.row);
+        self.edit(|p| {
+            let len = p.pattern(pat).len();
+            let rows = &mut p.pattern_mut(pat).rows;
+            rows[row..len].rotate_right(1);
+            rows[row] = [Step::default(); TRACKS];
+        });
+        self.say("ROW INSERTED");
+    }
+
+    /// Removes the cursor's row from every track; the rows below move up.
+    pub fn delete_row(&mut self) {
+        if self.cur.head.is_some() {
+            return;
+        }
+        let (pat, row) = (self.p.pat as usize, self.cur.row);
+        self.edit(|p| {
+            let len = p.pattern(pat).len();
+            let rows = &mut p.pattern_mut(pat).rows;
+            rows[row..len].rotate_left(1);
+            rows[len - 1] = [Step::default(); TRACKS];
+        });
+        self.say("ROW DELETED");
+    }
+
+    pub fn toggle_mute(&mut self, t: usize) {
+        self.edit(|p| p.mute[t] = !p.mute[t]);
+        let m = self.p.mute[t];
+        self.say(format!("TRACK {} {}", t + 1, if m { "MUTED" } else { "BACK ON" }));
+    }
+
+    pub fn toggle_solo(&mut self, t: usize) {
+        self.edit(|p| p.solo[t] = !p.solo[t]);
+        let s = self.p.solo[t];
+        self.say(format!("TRACK {} {}", t + 1, if s { "SOLO" } else { "OUT OF SOLO" }));
+    }
+
+    pub fn toggle_rec(&mut self) {
+        self.gesture();
+        self.rec = !self.rec;
+        if self.rec {
+            self.say(if self.running() { "RECORDING: PADS WRITE AT THE PLAYHEAD, SNAPPED TO THE ROW" } else { "REC ARMED: A PAD WRITES A NOTE AT THE CURSOR" });
+        } else {
+            self.say("REC OFF");
+        }
+    }
+
+    /// What the sixteen pads do while SHIFT is held, by pad number (row-major). Empty: nothing yet.
+    pub const LEGEND: [&'static str; 16] = ["", "", "", "", "UNDO", "REDO", "NOTE OFF", "CLEAR CELL", "", "", "", "", "INSERT ROW", "DELETE ROW", "MUTE TRACK", "SOLO TRACK"];
+
+    pub fn legend(&mut self, i: usize) {
+        self.gesture();
+        let t = self.cur.track;
+        match i {
+            4 => {
+                if self.undo() {
+                    self.say("UNDONE");
+                }
+            }
+            5 => {
+                if self.redo() {
+                    self.say("DONE AGAIN");
+                }
+            }
+            6 => self.note_off(),
+            7 => self.clear_cell(),
+            12 => self.insert_row(),
+            13 => self.delete_row(),
+            14 => self.toggle_mute(t),
+            15 => self.toggle_solo(t),
+            _ => {}
+        }
+        self.shift_touch = false;
+    }
+
     // ------------------------------------------------------------------ doing things
 
     pub fn play_toggle(&mut self) {
@@ -289,6 +605,28 @@ impl RunnelApp {
             Id::TempoDown => self.set_tempo(self.p.bpm - 1.0),
             Id::TempoUp => self.set_tempo(self.p.bpm + 1.0),
             Id::Tab(v) => self.set_view(v),
+            Id::Rec => self.toggle_rec(),
+            Id::Undo => {
+                if self.undo() {
+                    self.say("UNDONE");
+                }
+            }
+            Id::Redo => {
+                if self.redo() {
+                    self.say("DONE AGAIN");
+                }
+            }
+            Id::Minus => self.change(-1, self.shift),
+            Id::Plus => self.change(1, self.shift),
+            Id::Shift => {
+                self.shift_touch = !self.shift_touch;
+                self.shift = self.shift_touch;
+            }
+            Id::ClearCell => self.clear_cell(),
+            Id::NoteOff => self.note_off(),
+            Id::RowUp => self.move_row(if self.shift { -16 } else { -1 }),
+            Id::RowDown => self.move_row(if self.shift { 16 } else { 1 }),
+            Id::Legend(i) => self.legend(i as usize),
             _ => {}
         }
     }
@@ -317,6 +655,7 @@ impl RunnelApp {
 
     /// A tap in the grid: the cursor goes to the field under the finger.
     fn tap_grid(&mut self, x: f32, y: f32) {
+        self.edit_key = None;
         let len = self.p.cur_len();
         let t = ((x - views::ROW_NUM_W) / views::COL_W).floor().clamp(0.0, TRACKS as f32 - 1.0) as usize;
         let inside_col = (x - views::ROW_NUM_W - t as f32 * views::COL_W).max(0.0);
@@ -345,14 +684,34 @@ impl RunnelApp {
         if input.nav_x != 0 {
             if self.shift { self.move_track(input.nav_x.signum()) } else { self.move_field(input.nav_x.signum()) }
         }
-        if input.navigation_steps != 0 {
-            let d = input.navigation_steps.signum();
-            self.move_row(if self.shift { d * 16 } else { d });
+        // the D-pad's up and down: the controller's steps, or the keyboard's arrows (which the shell also raises for knob1)
+        let dy = if input.navigation_steps != 0 { input.navigation_steps.signum() } else if input.knob1 == 0 { input.nav_down as i32 - input.nav_up as i32 } else { 0 };
+        if dy != 0 {
+            self.move_row(if self.shift { dy * 16 } else { dy });
+        }
+        if input.knob1 != 0 {
+            self.change(input.knob1.clamp(-8, 8), self.shift);
         }
         if input.knob1_press || input.nav_select {
             self.press(Id::Play);
         }
+        if input.knob2_press {
+            self.toggle_rec();
+        }
+        for i in 0..16 {
+            if input.grid[i] && !self.prev_pads[i] {
+                if self.shift { self.legend(i) } else { self.pad(i) }
+            }
+        }
         self.prev_pads = input.grid;
+        // a MIDI keyboard plays the cursor's track
+        for n in 1..128usize {
+            let down = input.midi_keys.0[n] > 0;
+            if down && !self.prev_midi[n] {
+                self.play_note(n as u8, input.midi_keys.0[n]);
+            }
+            self.prev_midi[n] = down;
+        }
     }
 
     fn lights(&self) -> [PadColor; 16] {
@@ -396,6 +755,7 @@ impl App for RunnelApp {
     fn on_exit(&mut self) {
         self.down = false;
         self.prev_pads = [false; 16];
+        self.prev_midi = [false; 128];
         self.rec = false;
         if self.dirty {
             let _ = files::save_to(&self.dir, 0, &self.p);

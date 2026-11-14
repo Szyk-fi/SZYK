@@ -81,6 +81,8 @@ pub enum Id {
     RowUp,
     RowDown,
     // song
+    /// One of the sixteen commands of the SHIFT legend (the pads' second meaning).
+    Legend(u8),
     OrderRow(u8),
     OrderAdd,
     OrderDel,

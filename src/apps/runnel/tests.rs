@@ -343,3 +343,185 @@ fn a_note_played_from_the_screen_sounds_while_stopped() {
     }
     assert!(pk > 0.01, "audition silent: {pk}");
 }
+
+// ---------------------------------------------------------------- M2: editing
+
+fn blank_app() -> RunnelApp {
+    let mut a = app();
+    a.p = blank();
+    a.sync();
+    a
+}
+
+#[test]
+fn undo_and_redo_round_trip_an_edit() {
+    let mut a = blank_app();
+    a.cur.field = F_NOTE;
+    a.change(1, false);
+    let n = a.p.step(0, 0, 0).note;
+    assert!(n > 0 && n < NOTE_OFF);
+    assert!(a.undo());
+    assert_eq!(a.p.step(0, 0, 0).note, 0);
+    assert!(a.redo());
+    assert_eq!(a.p.step(0, 0, 0).note, n);
+    assert!(!a.redo());
+}
+
+#[test]
+fn a_run_of_turns_on_one_field_is_one_undo_step() {
+    let mut a = blank_app();
+    a.cur.field = F_NOTE;
+    a.change(1, false);
+    let first = a.p.step(0, 0, 0).note;
+    for _ in 0..4 {
+        a.change(1, false);
+    }
+    assert_eq!(a.p.step(0, 0, 0).note, first + 4);
+    a.undo();
+    assert_eq!(a.p.step(0, 0, 0).note, 0);
+}
+
+#[test]
+fn each_field_changes_within_its_range() {
+    let mut a = blank_app();
+    a.cur.field = F_VOL;
+    for _ in 0..200 {
+        a.change(1, true);
+    }
+    assert_eq!(a.p.step(0, 0, 0).vol, VOL_MAX);
+    a.cur.field = F_INST;
+    for _ in 0..30 {
+        a.change(1, false);
+    }
+    assert_eq!(a.p.step(0, 0, 0).inst as usize, SLOTS);
+    a.cur.field = F_CMD;
+    a.change(1, false);
+    assert_eq!(a.p.step(0, 0, 0).fx, 1);
+    assert_eq!(a.p.step(0, 0, 0).param, FX_DEFAULT[1]);
+    a.cur.field = F_PARAM;
+    a.change(1, false);
+    assert_eq!(a.p.step(0, 0, 0).param, FX_DEFAULT[1] + 1);
+    a.cur.field = F_NOTE;
+    a.change(-1, false);
+    assert_eq!(a.p.step(0, 0, 0).note, 0, "minus on an empty note stays empty");
+}
+
+#[test]
+fn pad_with_rec_stopped_writes_at_the_cursor_and_moves_down() {
+    let mut a = blank_app();
+    a.cur.track = 2;
+    a.p.edit_step = 1;
+    a.rec = true;
+    a.pad(0);
+    a.pad(2);
+    assert!(a.p.step(0, 0, 2).note > 0);
+    assert!(a.p.step(0, 1, 2).note > 0);
+    assert_eq!(a.cur.row, 2);
+    a.rec = false;
+    a.pad(4);
+    assert_eq!(a.cur.row, 2, "REC off: a pad only sounds");
+}
+
+#[test]
+fn quantise_snaps_to_the_nearest_row() {
+    assert_eq!(RunnelApp::quantise(0.0), 0);
+    assert_eq!(RunnelApp::quantise(0.12), 0);
+    assert_eq!(RunnelApp::quantise(0.13), 1);
+    assert_eq!(RunnelApp::quantise(1.0), 4);
+    assert_eq!(RunnelApp::quantise(-3.0), 0);
+}
+
+#[test]
+fn recording_in_song_mode_lands_in_the_right_pattern() {
+    let mut a = blank_app();
+    a.p.order = vec![0, 1];
+    a.p.song_mode = true;
+    a.sync();
+    let len = a.p.pattern(0).len() as u64;
+    a.record_at(1, 64, Some(1), None, len + 3);
+    assert_eq!(a.p.step(1, 3, 1).note, 64);
+    assert_eq!(a.p.step(0, 3, 1).note, 0);
+}
+
+#[test]
+fn insert_and_delete_row_shift_every_track() {
+    let mut a = blank_app();
+    put(&mut a.p, 1, 0, 60, 1, 0, 0);
+    put(&mut a.p, 1, 5, 62, 1, 0, 0);
+    a.cur.row = 1;
+    a.insert_row();
+    assert_eq!(a.p.step(0, 2, 0).note, 60);
+    assert_eq!(a.p.step(0, 2, 5).note, 62);
+    assert!(a.p.step(0, 1, 0).is_empty());
+    a.delete_row();
+    assert_eq!(a.p.step(0, 1, 0).note, 60);
+    a.undo();
+    a.undo();
+    assert_eq!(a.p.step(0, 1, 0).note, 60);
+    assert!(a.p.step(0, 2, 0).is_empty());
+}
+
+#[test]
+fn clear_and_note_off_work_on_the_cursor_cell() {
+    let mut a = blank_app();
+    put(&mut a.p, 0, 0, 60, 1, 0, 0);
+    a.note_off();
+    assert_eq!(a.p.step(0, 0, 0).note, NOTE_OFF);
+    a.clear_cell();
+    assert!(a.p.step(0, 0, 0).is_empty());
+}
+
+#[test]
+fn shift_pad_chords_run_the_legend_commands() {
+    let mut a = blank_app();
+    a.legend(14);
+    assert!(a.p.mute[0]);
+    a.legend(15);
+    assert!(a.p.solo[0]);
+    a.legend(4);
+    assert!(!a.p.solo[0]);
+}
+
+#[test]
+fn touch_buttons_work_without_a_pad() {
+    let mut a = blank_app();
+    a.cur.field = F_NOTE;
+    a.press(Id::Plus);
+    assert!(a.p.step(0, 0, 0).note > 0);
+    a.press(Id::Undo);
+    assert_eq!(a.p.step(0, 0, 0).note, 0);
+    a.press(Id::Shift);
+    assert!(a.shift);
+    a.press(Id::Rec);
+    assert!(a.rec);
+}
+
+#[test]
+fn keys_only_storm_does_not_panic() {
+    let mut a = blank_app();
+    let mut x = 12345u32;
+    for _ in 0..4000 {
+        x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+        match (x >> 24) % 14 {
+            0 => a.move_field(1),
+            1 => a.move_field(-1),
+            2 => a.move_track(1),
+            3 => a.move_row(1),
+            4 => a.move_row(-16),
+            5 => a.change(1, x & 1 == 0),
+            6 => a.change(-1, x & 2 == 0),
+            7 => a.pad((x >> 8) as usize % 16),
+            8 => a.legend((x >> 8) as usize % 16),
+            9 => a.toggle_rec(),
+            10 => {
+                a.undo();
+            }
+            11 => {
+                a.redo();
+            }
+            12 => a.press(Id::Play),
+            _ => a.press(Id::Shift),
+        }
+    }
+    assert!(a.cur.row < a.p.cur_len());
+}

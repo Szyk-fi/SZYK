@@ -43,6 +43,12 @@ impl RunnelApp {
             View::Pattern => self.pattern_view(&mut f),
             _ => {}
         }
+        if self.view == View::Pattern {
+            self.edit_bar(&mut f);
+            if self.shift {
+                self.legend_overlay(&mut f);
+            }
+        }
         self.info_line(&mut f);
         f
     }
@@ -64,6 +70,33 @@ impl RunnelApp {
         f.button(Id::TempoUp, (398.0, 0.0, 48.0, 48.0), "+", false, None);
         for (i, v) in VIEWS.iter().enumerate() {
             f.button(Id::Tab(*v), (448.0 + i as f32 * 67.0, 0.0, 66.0, 48.0), v.name(), *v == self.view, None);
+        }
+    }
+
+    /// The row of 48-unit buttons under the grid: the value keys, SHIFT and the cell tools.
+    fn edit_bar(&self, f: &mut Frame) {
+        f.button(Id::Minus, (372.0, BAR_Y, 52.0, 48.0), "-", false, None);
+        f.button(Id::Plus, (426.0, BAR_Y, 52.0, 48.0), "+", false, None);
+        f.button(Id::Shift, (480.0, BAR_Y, 68.0, 48.0), "SHIFT", self.shift, None);
+        f.button(Id::ClearCell, (550.0, BAR_Y, 58.0, 48.0), "CLEAR", false, None);
+        f.button(Id::NoteOff, (610.0, BAR_Y, 48.0, 48.0), "OFF", false, None);
+        f.button(Id::RowUp, (660.0, BAR_Y, 60.0, 48.0), "UP", false, None);
+        f.button(Id::RowDown, (722.0, BAR_Y, 60.0, 48.0), "DN", false, None);
+    }
+
+    /// While SHIFT is held the pads change meaning: this is the map of them, and each cell can be tapped.
+    fn legend_overlay(&self, f: &mut Frame) {
+        f.rect((150.0, HEAD_Y, 484.0, 218.0), paper(0.94), accent(0.9), 6.0);
+        f.text((150.0, HEAD_Y + 2.0, 484.0, 20.0), "SHIFT: THE PADS ARE COMMANDS", TEXT, accent(1.0), 1);
+        for i in 0..16 {
+            let (r, c) = (i / 4, i % 4);
+            let rect = (154.0 + c as f32 * 120.0, HEAD_Y + 24.0 + r as f32 * 48.0, 118.0, 46.0);
+            let label = Self::LEGEND[i];
+            if label.is_empty() {
+                f.ghost(rect, "");
+            } else {
+                f.button(Id::Legend(i as u8), rect, label, false, None);
+            }
         }
     }
 
