@@ -453,12 +453,17 @@ impl Library {
     }
 }
 
+/// Where this copy of the app keeps its patches: a copy of the app has a folder of its own.
+fn patch_dir() -> PathBuf {
+    crate::util::saves_dir().join("presets").join(crate::util::instance::save_key("circuits"))
+}
+
 /// The role controls RANDOM and MUTATE move: not Detune (it is the tuning) and nothing else of the panel.
 const FREE_ROLES: [usize; 7] = [0, 1, 2, 3, 4, 6, 7];
 
 impl CircuitsApp {
     pub(crate) fn library(&mut self) -> &mut Library {
-        self.lib.get_or_insert_with(|| Library::open(crate::util::saves_dir().join("presets").join("circuits")))
+        self.lib.get_or_insert_with(|| Library::open(patch_dir()))
     }
     /// The folder the player's patches are kept in (tests point it at a temporary one).
     pub fn set_patch_dir(&mut self, dir: PathBuf) {
@@ -523,7 +528,7 @@ impl PresetSource for CircuitsApp {
     fn entries(&self) -> Vec<PresetEntry> {
         match &self.lib {
             Some(l) => l.all(),
-            None => Library::open(crate::util::saves_dir().join("presets").join("circuits")).all(),
+            None => Library::open(patch_dir()).all(),
         }
     }
     fn categories(&self) -> Vec<String> {

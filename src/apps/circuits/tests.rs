@@ -640,7 +640,7 @@ fn render_circuits_pictures() {
         shot(&mut a, p.as_mut(), &format!("patch-add{}", page + 1));
     }
     a.ui.adding = false;
-    for c in [2, 7, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26] {
+    for c in [2, 7, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38] {
         a.sh.set(P_COLL, step_norm(P_COLL, c));
         a.tick(&Input::default());
         a.ui.goto(Page::Patch);
@@ -715,6 +715,29 @@ fn render_circuits_pictures() {
     shot(&mut a, p.as_mut(), "patch-board");
     a.ui.goto(Page::Wear);
     shot(&mut a, p.as_mut(), "wear-board");
+    // DRAMA on (the amber label), and a part moved by hand at 50 percent with its words where they fit
+    a.sh.set_drama(true);
+    a.ui.goto(Page::Env);
+    a.ui.focus = P_AGE;
+    shot(&mut a, p.as_mut(), "env-drama");
+    a.sh.set_drama(false);
+    a.ui.goto(Page::Bench);
+    a.ui.bench.load_starter(2);
+    a.ui.bench.zoom = Some(0.5);
+    a.ui.bench.select(0);
+    shot(&mut a, p.as_mut(), "bench-half-words");
+    let last = a.ui.bench.schem().lanes.last().map(|l| l.0).unwrap_or(0);
+    let top = a.ui.bench.schem().lanes.first().map(|l| l.0).unwrap_or(0);
+    a.ui.bench.select(top);
+    if let Some(r) = a.ui.bench.sym_screen(top) {
+        let (x, y) = (r.0 + r.2 * 0.5, r.1 + r.3 * 0.5);
+        a.ui.bench.schem_down(x, y);
+        if let Some(q) = a.ui.bench.sym_screen(last) {
+            a.ui.bench.schem_move(x, q.1 + q.3 + 6.0);
+        }
+        a.ui.bench.schem_up();
+    }
+    shot(&mut a, p.as_mut(), "bench-moved");
 }
 
 // ---- M3: the patch screen, collections, the role controls and ASSIGN ----
