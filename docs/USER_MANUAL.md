@@ -928,6 +928,10 @@ This is for the instruments of 3.16 to 3.21 and the three CV tools of 5.4 (Membr
 - **The whole card is the control.** Drag anywhere on a card, up or right to raise, 120 px for the whole range; **tap a card once** and the knobs go to it; tap it twice and it goes back to its default. A card that is a reading (LEVEL, OUT, IT HEARS and the like) does nothing.
 - **Presets.** Each of the nineteen has a small factory bank (eight to ten presets): hold F2, as in 1 (Presets). A preset sets the app's settings, nothing else: not the gears of Gearbox, the walls of Tank, the hills of Terrain, a recorded Gesture or the world of Biome. SAVE, INIT, RANDOM and MUTATE work on the same settings.
 
+### 3.23 Cairn (2026-11-14)
+
+A studio for beginners. It opens with a loop ready: tap **PLAY**. Five tabs along the top (**LOOP, SONG, MIX, SETUP, FILE**, R1 steps through them); PLAY, REC, UNDO, REDO and the tempo buttons are always on screen. **LOOP**: six tracks (BEAT, PERC, BASS, CHORD, LEAD, PLUCK), **IDEA** writes a new part in your key, tap squares to add or remove notes, **REC** then the keys plays notes in, snapped to the beat. **SONG**: **BUILD A SONG** turns the loop into intro, verse, chorus, break and outro with fills and a riser; tap a block to move, repeat, copy or delete it. **MIX**: faders and the SPACE, GRIT and SWEEP macros. **SETUP**: key, scale, feel, loop length. **FILE**: eight starters, four save slots, and **EXPORT** to a WAV in the card's `exports` folder. Notes are stored as degrees of the chosen scale, so a wrong note is impossible. Full description and what is not done: `docs/CAIRN.md`.
+
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**

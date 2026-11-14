@@ -605,6 +605,12 @@ No ports (a screen-only app).
 | in | Braids: Level | level | works | measured: driving it changes the sound |
 | out | audio Braids | audio | works | audible in the audit |
 
+### Cairn
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| out | audio Cairn | audio | wired | declared on the AudioBus |
+
 ### Chop
 
 | dir | port | kind | status | note |
@@ -1829,4 +1835,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-121 apps. Port rows: 339 works, 738 wired, 118 unverified, 0 declared only, 0 missing, 9 n/a.
+122 apps. Port rows: 339 works, 739 wired, 118 unverified, 0 declared only, 0 missing, 9 n/a.
