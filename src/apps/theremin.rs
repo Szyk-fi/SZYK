@@ -160,6 +160,7 @@ enum Row {
 }
 
 pub struct ThereminApp {
+    song: crate::song_key::Link,
     p: Arc<Params>,
     modbus: Arc<ModBus>,
     mixer_gain: (Arc<AtomicF32>, Arc<AtomicF32>),
@@ -196,7 +197,7 @@ impl ThereminApp {
             bend: AtomicF32::new(0.0),
             shown: Shown { pitch: AtomicF32::new(60.0), amp: AtomicF32::new(0.0), filter: AtomicF32::new(1.0), gate: AtomicBool::new(false) },
         };
-        ThereminApp { p: Arc::new(p), modbus, mixer_gain, vib_cv, jacks, bus_out, src, route, out: Some(out), menu: false, row: 0, grab: None, taken: false, armed: true }
+        ThereminApp { song: crate::song_key::Link::new(), p: Arc::new(p), modbus, mixer_gain, vib_cv, jacks, bus_out, src, route, out: Some(out), menu: false, row: 0, grab: None, taken: false, armed: true }
     }
 
     fn rows(&self) -> Vec<Row> {
@@ -473,6 +474,11 @@ impl App for ThereminApp {
     }
     fn tick(&mut self, input: &Input) {
         let p = Arc::clone(&self.p);
+        // Root is the song key's tonic while that is on; Scale 0 (free pitch) stays free.
+        if let Some((root, scale)) = self.song.sync(p.get(P_ROOT), p.get(P_SCALE) - 1) {
+            p.set(P_ROOT, root);
+            p.set(P_SCALE, scale + 1);
+        }
         if input.shoulder_press[1] {
             self.menu = !self.menu;
         }

@@ -1033,6 +1033,7 @@ const GROUPS: [(&str, &[P]); 4] = [
 ];
 
 pub struct KeyboardApp {
+    song: crate::song_key::Link,
     shared: Arc<Shared>,
     route: NoteRoute,
     notes: Option<NoteOut>,
@@ -1057,7 +1058,7 @@ fn pad_velocity(mode: i32, pressure: f32) -> u8 {
 impl KeyboardApp {
     pub fn new(bus: Option<Arc<NoteBus>>, clock: Arc<Clock>, nav_speed: Arc<crate::util::AtomicF32>) -> Self {
         let (route, notes) = NoteRoute::new(bus, "Keyboard", "keyboard", true);
-        KeyboardApp { shared: Arc::new(Shared::new()), route, notes: Some(notes), clock, list: ParamList::new(), nav_speed, menu: false, touch: None }
+        KeyboardApp { song: crate::song_key::Link::new(), shared: Arc::new(Shared::new()), route, notes: Some(notes), clock, list: ParamList::new(), nav_speed, menu: false, touch: None }
     }
 
     fn rows(&self) -> Vec<Row> {
@@ -1268,6 +1269,12 @@ impl App for KeyboardApp {
     }
 
     fn tick(&mut self, input: &Input) {
+        // Key and Scale are the song key while it is on (and changing them here changes the song key).
+        let own = self.shared.params();
+        if let Some((key, scale)) = self.song.sync(own.get(P::Key), own.get(P::Scale)) {
+            self.shared.set(P::Key, key);
+            self.shared.set(P::Scale, scale);
+        }
         if input.shoulder_press[1] {
             self.menu = !self.menu;
         }

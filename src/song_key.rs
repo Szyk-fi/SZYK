@@ -7,7 +7,9 @@
 //!   - the pad instruments built on `szyk_kit` (their pads are a minor pentatonic from Root): Root is
 //!     moved to the nearest note that puts that pentatonic inside the song key, so Root becomes the
 //!     register and the song key the pitch (`pad_root`);
-//!   - Chordsmith: its Key and Mode are the song key, both ways.
+//!   - Chordsmith: its Key and Mode are the song key, both ways;
+//!   - Keyboard and Theremin, through `Link`: their Key / Root is the tonic, and a major or minor
+//!     scale (plain or pentatonic) turns into the song key's mode. Any other scale is left alone.
 //!
 //! The value is one atomic, so the audio thread may read it. It is loaded once by the shell at
 //! start (`load`) and saved when it is changed from a control.
@@ -113,6 +115,59 @@ pub fn pad_root(root: u8) -> u8 {
     note as u8
 }
 
+/// Keeps an app's own key and scale settings in step with the song key, both ways: when the song
+/// key changes the app takes it, and when the app's key is changed there that becomes the song key.
+pub struct Link {
+    seen: usize,
+    key: i32,
+    scale: i32,
+}
+
+impl Link {
+    pub const fn new() -> Self {
+        Self { seen: usize::MAX, key: 0, scale: 0 }
+    }
+
+    /// Call every tick with the app's key (0..11) and scale (index into
+    /// `music_scales::SCALE_TYPES`, or -1 for none) as they are now. Returns the key and scale the
+    /// app should take, when the song key says so.
+    pub fn sync(&mut self, key: i32, scale: i32) -> Option<(i32, i32)> {
+        let now = index();
+        if now == 0 {
+            *self = Self { seen: 0, key, scale };
+            return None;
+        }
+        let k = get();
+        if now != self.seen {
+            let want = (k.tonic as i32, scale_for(scale, k.minor));
+            *self = Self { seen: now, key: want.0, scale: want.1 };
+            return (want != (key, scale)).then_some(want);
+        }
+        if (key, scale) != (self.key, self.scale) {
+            adopt(key, minor_of(scale).unwrap_or(k.minor));
+            *self = Self { seen: index(), key, scale };
+        }
+        None
+    }
+}
+
+/// Major and minor, plain (1, 2) or pentatonic (6, 7), follow the song key's mode.
+fn scale_for(scale: i32, minor: bool) -> i32 {
+    match scale {
+        1 | 2 => if minor { 2 } else { 1 },
+        6 | 7 => if minor { 7 } else { 6 },
+        other => other,
+    }
+}
+
+fn minor_of(scale: i32) -> Option<bool> {
+    match scale {
+        1 | 6 => Some(false),
+        2 | 7 => Some(true),
+        _ => None,
+    }
+}
+
 fn path() -> std::path::PathBuf {
     crate::util::saves_dir().join("song_key.txt")
 }
@@ -175,6 +230,33 @@ mod tests {
         }
         set(Key { on: false, tonic: 2, minor: true });
         assert_eq!(pad_root(36), 36, "off: the app's own root");
+    }
+
+    #[test]
+    fn a_linked_app_takes_the_song_key_and_gives_its_own_changes_back() {
+        set(DEFAULT);
+        let mut link = Link::new();
+        assert_eq!(link.sync(0, 1), None, "C major already");
+        set(Key { on: true, tonic: 9, minor: true });
+        assert_eq!(link.sync(0, 1), Some((9, 2)), "major turns minor with the song key");
+        assert_eq!(link.sync(9, 2), None);
+        // The app's key is changed in the app: that is the song key now.
+        assert_eq!(link.sync(4, 2), None);
+        assert_eq!(name(), "E minor");
+        assert_eq!(link.sync(4, 6), None);
+        assert_eq!(name(), "E major", "a major pentatonic in the app is a major song key");
+        // A scale that is neither is left alone and keeps the mode.
+        set(Key { on: true, tonic: 2, minor: true });
+        let mut dorian = Link::new();
+        assert_eq!(dorian.sync(0, 3), Some((2, 3)));
+        assert_eq!(dorian.sync(2, -1), None, "no scale at all");
+        assert_eq!(name(), "D minor");
+        // Off: nothing moves either way, and switching it on again reaches the app.
+        set_index(0);
+        assert_eq!(link.sync(7, 1), None);
+        assert_eq!(name(), "Off");
+        set_index(1);
+        assert_eq!(link.sync(7, 1), Some((0, 1)));
     }
 
     #[test]
