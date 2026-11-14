@@ -14,7 +14,7 @@
 //!   Doppler (Y).
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
 
-use super::szyk_kit::{capture, draw_menu, fill, polyline, scene, show_note, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
+use super::szyk_kit::{capture, draw_menu, fill, polyline, scene, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
@@ -33,7 +33,7 @@ const P_GRAVITY: usize = 1;
 const P_DOPPLER: usize = 2;
 const P_LIFE: usize = 3;
 static DEFS: [ParamDef; 4] = [
-    ParamDef { label: "Root", lo: 24.0, hi: 84.0, default: 57.0, step: 1.0, show: show_note },
+    ParamDef { label: "Root", lo: 24.0, hi: 84.0, default: 57.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Gravity", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     ParamDef { label: "Doppler", lo: 0.0, hi: 100.0, default: 30.0, step: 2.0, show: show_percent },
     ParamDef { label: "Life", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
@@ -166,7 +166,7 @@ impl AudioProcessor for KeplerProcessor {
             self.rate = sample_rate;
         }
         let c = self.audio.controls((P_GRAVITY, Some(0)), (P_DOPPLER, Some(1)));
-        let root = self.audio.params.get(P_ROOT) as u8;
+        let root = crate::song_key::pad_root(self.audio.params.get(P_ROOT) as u8);
         // Gravity first: a launch takes its speed from it.
         self.engine.set_controls(&c);
         let engine = &mut self.engine;

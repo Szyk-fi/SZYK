@@ -30,8 +30,9 @@ enum Row {
     Meter,
     Click,
     ClickLevel,
+    SongKey,
 }
-const ROWS: [Row; 6] = [Row::Tempo, Row::Source, Row::SendClock, Row::Meter, Row::Click, Row::ClickLevel];
+const ROWS: [Row; 7] = [Row::Tempo, Row::Source, Row::SendClock, Row::Meter, Row::Click, Row::ClickLevel, Row::SongKey];
 
 /// Metronome: off, on, or only while something's recording (the Looper
 /// and Session raise `Clock::recording`).
@@ -158,6 +159,7 @@ impl Tempo {
             Row::Meter => format!("{}/4", self.clock.bar_beats() as u32),
             Row::Click => CLICK_NAMES[self.s.click.load(Ordering::Relaxed) as usize % 3].into(),
             Row::ClickLevel => format!("{:.0}", self.s.click_level.get() * 100.0),
+            Row::SongKey => crate::song_key::name(),
         }
     }
 
@@ -169,6 +171,7 @@ impl Tempo {
             Row::Meter => "Bar",
             Row::Click => "Metronome",
             Row::ClickLevel => "Click level",
+            Row::SongKey => "Song key",
         }
     }
 
@@ -194,6 +197,11 @@ impl Tempo {
                 self.s.click.store(c as u8, Ordering::Relaxed);
             }
             Row::ClickLevel => self.s.click_level.set((self.s.click_level.get() + d as f32 * 0.05).clamp(0.0, 1.0)),
+            Row::SongKey => {
+                let n = crate::song_key::CHOICES as i32;
+                crate::song_key::set_index((crate::song_key::index() as i32 + d).rem_euclid(n) as usize);
+                crate::song_key::save();
+            }
         }
     }
 
@@ -233,6 +241,7 @@ impl App for Tempo {
             Row::Meter => RowShape::slider(self.clock.bar_beats() as f32, 1.0, 12.0),
             Row::Click => RowShape::choice(self.s.click.load(Ordering::Relaxed) as usize, 3),
             Row::ClickLevel => RowShape::Slider(self.s.click_level.get().clamp(0.0, 1.0)),
+            Row::SongKey => RowShape::choice(crate::song_key::index(), crate::song_key::CHOICES),
         }).collect()
     }
     fn running(&self) -> Option<bool> {
@@ -357,7 +366,7 @@ impl App for Tempo {
             kit::text(fb, Tempo::label(*r), 336, y + 6, Size2::Medium, if sel { kit::WHITE } else { dim }, -1);
             kit::text(fb, &self.value(*r), 618, y + 6, Size2::Medium, ink, 1);
         }
-        kit::paragraph(fb, "Tap any pad in time to set the tempo. Session, Skins and the Looper all follow this clock.", 326, 254, 300, Size2::Medium, dim);
+        kit::paragraph(fb, "Tap a pad in time to set the tempo. The song key keeps the instruments in tune with each other.", 326, 284, 300, Size2::Medium, dim);
         kit::footer(fb, "pads: tap   SELECT/F3: play/stop   up/down + left/right: settings", panel, dim);
     }
 
@@ -458,5 +467,20 @@ mod tests {
         assert!(clock.running());
         let mut fb = FrameBuffer::new();
         t.draw(&mut fb);
+    }
+
+    #[test]
+    fn the_song_key_row_steps_through_off_and_the_24_keys() {
+        crate::song_key::set(crate::song_key::DEFAULT);
+        let mut t = Tempo::new(Sound::detached(), Arc::new(Clock::new()));
+        t.row = ROWS.iter().position(|r| *r == Row::SongKey).unwrap();
+        assert_eq!(t.value(Row::SongKey), "C major");
+        t.edit(1);
+        assert_eq!(t.value(Row::SongKey), "C minor");
+        t.edit(-2);
+        assert_eq!(t.value(Row::SongKey), "Off");
+        t.edit(-1);
+        assert_eq!(t.value(Row::SongKey), "B minor");
+        assert_eq!(crate::song_key::pad_root(45), 47);
     }
 }

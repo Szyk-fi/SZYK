@@ -19,7 +19,7 @@
 //! - Stick click: still water and no walls.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
 
-use super::szyk_kit::{capture, draw_menu, fill, polyline, scene, shade, show_note, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth, PAD_SCALE};
+use super::szyk_kit::{capture, draw_menu, fill, polyline, scene, shade, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth, PAD_SCALE};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
@@ -41,7 +41,7 @@ const P_MX: usize = 3;
 const P_MY: usize = 4;
 static DEFS: [ParamDef; 5] = [
     // A3 by default: the tank passes on little below its own lowest resonance (about 150 Hz at Speed 60).
-    ParamDef { label: "Root", lo: 36.0, hi: 72.0, default: 57.0, step: 1.0, show: show_note },
+    ParamDef { label: "Root", lo: 36.0, hi: 72.0, default: 57.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Calm", lo: 0.0, hi: 100.0, default: 40.0, step: 2.0, show: show_percent },
     ParamDef { label: "Speed", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
     ParamDef { label: "Mic X", lo: 0.0, hi: 100.0, default: 70.0, step: 2.0, show: show_percent },
@@ -166,7 +166,7 @@ impl AudioProcessor for TankProcessor {
         }
         let c = self.audio.controls((P_MX, Some(0)), (P_MY, Some(1)));
         let p = &self.audio.params;
-        let root = p.get(P_ROOT) as u8;
+        let root = crate::song_key::pad_root(p.get(P_ROOT) as u8);
         self.engine.set(root as f32 + self.audio.transpose(), p.norm(P_CALM), p.norm(P_SPEED));
         let engine = &mut self.engine;
         self.audio.key_edges(root, |note, vel| if vel > 0 { engine.note_on(note, vel as f32 / 127.0) } else { engine.note_off(note) });

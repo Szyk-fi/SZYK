@@ -379,9 +379,13 @@ impl Deck {
         portamax_sim::util::saves_dir().join("deck.json")
     }
     fn load() -> Deck {
-        let mut pinned: Vec<Option<String>> = vec![None; 8];
+        // A device that has never had anything pinned starts with eight apps that make music from the
+        // first touch, with nothing to set up.
+        const STARTERS: [&str; 8] = ["Chordsmith", "Theremin", "Conductor", "Mouth Drums", "Monsoon", "Kepler", "Analog Drums", "Looper"];
+        let mut pinned: Vec<Option<String>> = STARTERS.iter().map(|s| Some(s.to_string())).collect();
         if let Ok(text) = std::fs::read_to_string(Self::path()) {
             if let Ok(v) = serde_json::from_str::<Vec<Option<String>>>(&text) {
+                pinned = vec![None; 8];
                 for (i, p) in v.into_iter().take(8).enumerate() { pinned[i] = p; }
             }
         }
@@ -903,6 +907,7 @@ fn main() {
     let launcher_for_f=launcher.clone();let list_for_f=home_list.clone();let tiles_for_f=home_tiles.clone();
     // The Deck: hold HOME, the pads are app slots. Eight pinned (saved in
     // saves/deck.json), eight most recent.
+    portamax_sim::song_key::load();
     let deck = Rc::new(RefCell::new(Deck::load()));
     let deck_for_down = Rc::clone(&deck);
     // Hold MIXER (the fourth key) in any app: 0.5 s = STOP this app, 1.5 s = PANIC (every app, every transport).

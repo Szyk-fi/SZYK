@@ -26,7 +26,7 @@
 //! - It takes routed notes (`notes_in`), has a mixer channel, publishes its sound on the audio bus before
 //!   the fader, and two of its settings have modulation inputs. All of that is `szyk_kit`'s `Host` / `Audio`.
 
-use super::szyk_kit::{draw_menu, fill, mono_step, shade, show_note, show_percent, small, szyk_host_methods, title, Audio, Controls, Host, ParamDef, RoveSynth, PAD_SCALE};
+use super::szyk_kit::{draw_menu, fill, mono_step, shade, show_percent, small, szyk_host_methods, title, Audio, Controls, Host, ParamDef, RoveSynth, PAD_SCALE};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
@@ -42,7 +42,7 @@ const P_ROOT: usize = 0;
 const P_MORPH: usize = 1;
 const P_VIBRATO: usize = 2;
 static DEFS: [ParamDef; 3] = [
-    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 45.0, step: 1.0, show: show_note },
+    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 45.0, step: 1.0, show: super::szyk_kit::show_root },
     // 0% is profile A alone, 100% profile B alone.
     ParamDef { label: "Morph", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     ParamDef { label: "Vibrato", lo: 0.0, hi: 100.0, default: 0.0, step: 2.0, show: show_percent },
@@ -136,7 +136,7 @@ impl AudioProcessor for GraftProcessor {
         let morph = c.joy_x * 0.5 + 0.5;
         // One voice, played by the pads (pentatonic from Root) and by routed notes alike: every note held by
         // either is "down", the newest wins, and letting it go falls back to the highest still held.
-        let root = self.audio.params.get(P_ROOT) as u8;
+        let root = crate::song_key::pad_root(self.audio.params.get(P_ROOT) as u8);
         self.audio.key_edges(root, |_, _| {});
         let held = self.audio.held();
         let mut down: [bool; 128] = std::array::from_fn(|n| held[n] != 0);

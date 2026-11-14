@@ -18,7 +18,7 @@
 //! - Stick click: the hills are levelled.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
 
-use super::szyk_kit::{draw_menu, fill, polyline, readout, scene, shade, show_note, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth, PAD_SCALE};
+use super::szyk_kit::{draw_menu, fill, polyline, readout, scene, shade, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth, PAD_SCALE};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
@@ -39,7 +39,7 @@ const P_DRIFT: usize = 2;
 const P_EAST: usize = 3;
 const P_NORTH: usize = 4;
 static DEFS: [ParamDef; 5] = [
-    ParamDef { label: "Root", lo: 24.0, hi: 60.0, default: 45.0, step: 1.0, show: show_note },
+    ParamDef { label: "Root", lo: 24.0, hi: 60.0, default: 45.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Loop", lo: 0.0, hi: 100.0, default: 40.0, step: 2.0, show: show_percent },
     ParamDef { label: "Drift", lo: 0.0, hi: 100.0, default: 40.0, step: 2.0, show: show_percent },
     ParamDef { label: "East", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
@@ -179,7 +179,7 @@ impl AudioProcessor for TerrainProcessor {
         }
         let c = self.audio.controls((P_EAST, Some(0)), (P_NORTH, Some(1)));
         let p = &self.audio.params;
-        let root = p.get(P_ROOT) as u8;
+        let root = crate::song_key::pad_root(p.get(P_ROOT) as u8);
         self.engine.set(self.audio.transpose(), p.norm(P_LOOP), p.norm(P_DRIFT));
         // With L1 held the pads shape the land; otherwise they are keys.
         for i in 0..16 {

@@ -217,6 +217,11 @@ pub fn show_note(v: f32) -> String {
     note_name(v as u8)
 }
 
+/// A pad instrument's Root as it sounds: moved into the song key while that is on.
+pub fn show_root(v: f32) -> String {
+    note_name(crate::song_key::pad_root(v as u8))
+}
+
 /// An app's settings, in the units they are shown in. One atomic each, shared by both threads.
 pub struct Params {
     defs: &'static [ParamDef],

@@ -18,7 +18,7 @@
 //! - L1: freeze (the birds hang where they are and keep singing). Stick click: scatter them.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
 
-use super::szyk_kit::{capture, draw_menu, fill, scene, show_note, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
+use super::szyk_kit::{capture, draw_menu, fill, scene, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
@@ -40,7 +40,7 @@ fn show_count(v: f32) -> String {
     format!("{v:.0}")
 }
 static DEFS: [ParamDef; 5] = [
-    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 45.0, step: 1.0, show: show_note },
+    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 45.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Birds", lo: 2.0, hi: BIRDS as f32, default: 16.0, step: 1.0, show: show_count },
     ParamDef { label: "Cohesion", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
     ParamDef { label: "Grain", lo: 0.0, hi: 100.0, default: 40.0, step: 2.0, show: show_percent },
@@ -166,7 +166,7 @@ impl AudioProcessor for FlockProcessor {
             self.rate = sample_rate;
         }
         let c = self.audio.controls((P_COHESION, Some(0)), (P_LIFT, Some(1)));
-        let root = self.audio.params.get(P_ROOT) as u8;
+        let root = crate::song_key::pad_root(self.audio.params.get(P_ROOT) as u8);
         self.audio.key_edges(root, |_, _| {});
         let note = self.audio.lowest_held();
         let heard = note.is_some() || c.pads.iter().any(|p| *p > 0.02);

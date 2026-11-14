@@ -30,7 +30,7 @@
 //! - It takes routed notes (`notes_in`), has a mixer channel, publishes its sound on the audio bus before
 //!   the fader, and two of its settings have modulation inputs. All of that is `szyk_kit`'s `Host` / `Audio`.
 
-use super::szyk_kit::{draw_menu, fill, line, mono_step, shade, show_note, show_percent, small, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
+use super::szyk_kit::{draw_menu, fill, line, mono_step, shade, show_percent, small, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
@@ -51,7 +51,7 @@ const P_ENV: usize = 4;
 const P_DECAY: usize = 5;
 static DEFS: [ParamDef; 6] = [
     ParamDef { label: "Tempo", lo: 60.0, hi: 200.0, default: 126.0, step: 2.0, show: |v| format!("{v:.0} BPM") },
-    ParamDef { label: "Root", lo: 24.0, hi: 60.0, default: 36.0, step: 1.0, show: show_note },
+    ParamDef { label: "Root", lo: 24.0, hi: 60.0, default: 36.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Cutoff", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     ParamDef { label: "Resonance", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     // How far the envelope opens the filter, and how long it takes to close again.
@@ -219,7 +219,7 @@ impl AudioProcessor for BentProcessor {
 
         // Routed notes: while the line runs, the lowest one held transposes it (in place of Root); while it is
         // stopped they play the voice themselves, one at a time, newest first. The pads stay solder points.
-        let set_root = self.audio.params.get(P_ROOT) as u8;
+        let set_root = crate::song_key::pad_root(self.audio.params.get(P_ROOT) as u8);
         self.audio.key_edges(set_root, |_, _| {});
         let root = if run { self.audio.lowest_held().unwrap_or(set_root) } else { set_root };
         if !run {

@@ -69,6 +69,7 @@ pub mod audio_paths_audit;
 #[cfg(test)]
 pub mod patch_fixes;
 pub mod remote;
+pub mod song_key;
 pub mod spleen_fonts;
 pub mod startup_logo;
 pub mod studio_link;

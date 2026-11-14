@@ -20,7 +20,7 @@
 //! - It takes routed notes (`notes_in`), has a mixer channel, publishes its sound on the audio bus before
 //!   the fader, and two of its settings have modulation inputs. All of that is `szyk_kit`'s `Host` / `Audio`.
 
-use super::szyk_kit::{draw_menu, fill, shade, show_note, show_percent, small, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth, PAD_SCALE};
+use super::szyk_kit::{draw_menu, fill, shade, show_percent, small, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth, PAD_SCALE};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
@@ -37,7 +37,7 @@ const P_STIFF: usize = 1;
 const P_DAMP: usize = 2;
 static DEFS: [ParamDef; 3] = [
     // A2 by default: low enough that the 64-point table still has harmonics to spare.
-    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 45.0, step: 1.0, show: show_note },
+    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 45.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Stiffness", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     ParamDef { label: "Damping", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
 ];
@@ -120,7 +120,7 @@ impl AudioProcessor for MembraneProcessor {
             self.held = [None; 16];
         }
         let c = self.audio.controls((P_STIFF, Some(0)), (P_DAMP, Some(1)));
-        let root = self.audio.params.get(P_ROOT) as u8;
+        let root = crate::song_key::pad_root(self.audio.params.get(P_ROOT) as u8);
         for i in 0..16 {
             match (c.pads[i] > 0.02, self.held[i]) {
                 (true, None) => {

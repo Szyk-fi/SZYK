@@ -18,7 +18,7 @@
 //! turning at their true ratios but far slower, with a grain wherever the plate is passing through rest. The
 //! levels and ratios are the sound's; the slowing down is the only liberty.
 
-use super::szyk_kit::{draw_menu, fill, readout, scene, show_note, show_percent, small, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
+use super::szyk_kit::{draw_menu, fill, readout, scene, show_percent, small, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
@@ -36,7 +36,7 @@ const P_MATERIAL: usize = 2;
 const P_PX: usize = 3;
 const P_PY: usize = 4;
 static DEFS: [ParamDef; 5] = [
-    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 43.0, step: 1.0, show: show_note },
+    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 43.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Decay", lo: 0.0, hi: 100.0, default: 56.0, step: 2.0, show: show_percent },
     ParamDef { label: "Material", lo: 0.0, hi: 100.0, default: 36.0, step: 2.0, show: show_percent },
     // Off centre by default: in the exact middle every even mode is silent.
@@ -200,7 +200,7 @@ impl AudioProcessor for PlateProcessor {
             self.rate = sample_rate;
         }
         let c = self.audio.controls((P_PX, Some(0)), (P_PY, Some(1)));
-        let root = self.audio.params.get(P_ROOT) as u8;
+        let root = crate::song_key::pad_root(self.audio.params.get(P_ROOT) as u8);
         let engine = &mut self.engine;
         self.audio.key_edges(root, |note, vel| if vel > 0 { engine.note_on(note, vel as f32 / 127.0) });
         // The plate is tuned to the lowest routed note while one is held, else to Root.

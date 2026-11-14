@@ -17,7 +17,7 @@
 //! - L1: hold the shape (the tube stays as it is when the pads are let go). Stick click: let it go.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
 
-use super::szyk_kit::{capture, draw_menu, fill, mono_step, polyline, scene, show_note, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
+use super::szyk_kit::{capture, draw_menu, fill, mono_step, polyline, scene, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
@@ -34,7 +34,7 @@ const P_TENSION: usize = 1;
 const P_BREATH: usize = 2;
 const P_VIBRATO: usize = 3;
 static DEFS: [ParamDef; 4] = [
-    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 45.0, step: 1.0, show: show_note },
+    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 45.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Tension", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
     ParamDef { label: "Breath", lo: 0.0, hi: 100.0, default: 20.0, step: 2.0, show: show_percent },
     ParamDef { label: "Vibrato", lo: 0.0, hi: 100.0, default: 30.0, step: 2.0, show: show_percent },
@@ -149,7 +149,7 @@ impl AudioProcessor for ThroatProcessor {
             self.rate = sample_rate;
         }
         let c = self.audio.controls((P_TENSION, Some(0)), (P_BREATH, Some(1)));
-        let root = self.audio.params.get(P_ROOT) as u8;
+        let root = crate::song_key::pad_root(self.audio.params.get(P_ROOT) as u8);
         self.audio.key_edges(root, |_, _| {});
         let down: [bool; 128] = std::array::from_fn(|n| self.audio.held()[n] != 0);
         mono_step(&mut self.cur, &mut self.prev, &down);

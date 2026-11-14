@@ -566,11 +566,13 @@ impl Chordsmith {
             }
             Row::Key => {
                 self.key = (self.key + d).rem_euclid(12);
+                crate::song_key::adopt(self.key, self.minor);
                 self.voicing.clear();
                 self.retrigger();
             }
             Row::Mode => {
                 self.minor = !self.minor;
+                crate::song_key::adopt(self.key, self.minor);
                 self.voicing.clear();
                 self.retrigger();
             }
@@ -704,6 +706,14 @@ impl App for Chordsmith {
     }
 
     fn tick(&mut self, input: &Input) {
+        // The song key is this app's key while it is on (changing Key or Mode here changes the song key).
+        if let Some((key, minor)) = crate::song_key::follow() {
+            if (self.key, self.minor) != (key, minor) {
+                self.key = key;
+                self.minor = minor;
+                self.voicing.clear();
+            }
+        }
         let mut touched=input.clone();
         for i in 0..16 {touched.grid[i]|=self.touch_pads[i];}
         let input=&touched;

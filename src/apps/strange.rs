@@ -18,7 +18,7 @@
 //! - L1: hold the note. Stick click: kick the circuit over to its mirror state.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
 
-use super::szyk_kit::{capture, draw_menu, fill, mono_step, polyline, scene, show_note, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth, PAD_SCALE};
+use super::szyk_kit::{capture, draw_menu, fill, mono_step, polyline, scene, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth, PAD_SCALE};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
@@ -36,7 +36,7 @@ const P_CHAOS: usize = 1;
 const P_WARP: usize = 2;
 const P_TAP: usize = 3;
 static DEFS: [ParamDef; 4] = [
-    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 45.0, step: 1.0, show: show_note },
+    ParamDef { label: "Root", lo: 24.0, hi: 72.0, default: 45.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Chaos", lo: 0.0, hi: 100.0, default: 30.0, step: 2.0, show: show_percent },
     ParamDef { label: "Warp", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     ParamDef { label: "Tap", lo: 0.0, hi: 100.0, default: 40.0, step: 2.0, show: show_percent },
@@ -149,7 +149,7 @@ impl AudioProcessor for StrangeProcessor {
             self.rate = sample_rate;
         }
         let c = self.audio.controls((P_CHAOS, Some(0)), (P_WARP, Some(1)));
-        let root = self.audio.params.get(P_ROOT) as u8;
+        let root = crate::song_key::pad_root(self.audio.params.get(P_ROOT) as u8);
         self.audio.key_edges(root, |_, _| {});
         // One voice from the pads and the routed notes together.
         let mut down: [bool; 128] = std::array::from_fn(|n| self.audio.held()[n] != 0);

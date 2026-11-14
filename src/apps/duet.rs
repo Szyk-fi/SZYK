@@ -24,7 +24,7 @@
 //! What it does not do: it follows one note at a time (a chord confuses it), between about 50 Hz and 1.5 kHz,
 //! and it does not listen while it is answering (through a microphone it would hear itself).
 
-use super::szyk_kit::{capture, draw_menu, fill, note_name, scene, show_note, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth, PAD_SCALE};
+use super::szyk_kit::{capture, draw_menu, fill, note_name, scene, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth, PAD_SCALE};
 use super::voice_kit::{hardware_input, step_source, SourceReader};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
@@ -57,7 +57,7 @@ fn show_octave(v: f32) -> String {
     format!("{:+.0}", v)
 }
 static DEFS: [ParamDef; 6] = [
-    ParamDef { label: "Root", lo: 36.0, hi: 60.0, default: 45.0, step: 1.0, show: show_note },
+    ParamDef { label: "Root", lo: 36.0, hi: 60.0, default: 45.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Answer", lo: 0.0, hi: 4.0, default: 1.0, step: 1.0, show: show_answer },
     ParamDef { label: "Wait", lo: 200.0, hi: 2000.0, default: 800.0, step: 50.0, show: show_wait },
     ParamDef { label: "Octave", lo: -2.0, hi: 2.0, default: 0.0, step: 1.0, show: show_octave },
@@ -226,7 +226,7 @@ impl AudioProcessor for DuetProcessor {
         }
         let c = self.audio.controls((P_TONE, Some(0)), (P_SPACE, Some(1)));
         let p = &self.audio.params;
-        let root = p.get(P_ROOT) as u8;
+        let root = crate::song_key::pad_root(p.get(P_ROOT) as u8);
         self.engine.set(root, p.get(P_ANSWER) as usize, p.get(P_WAIT) / 1000.0, p.get(P_OCTAVE), self.audio.transpose());
         self.engine.set_controls(&c);
         for i in 0..16 {

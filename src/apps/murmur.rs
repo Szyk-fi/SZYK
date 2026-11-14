@@ -24,7 +24,7 @@
 //! - It takes routed notes (`notes_in`), has a mixer channel, publishes its sound on the audio bus before
 //!   the fader, and two of its settings have modulation inputs. All of that is `szyk_kit`'s `Host` / `Audio`.
 
-use super::szyk_kit::{draw_menu, fill, shade, show_note, show_percent, small, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
+use super::szyk_kit::{draw_menu, fill, shade, show_percent, small, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
@@ -42,7 +42,7 @@ const P_STRETCH: usize = 2;
 const P_CLOUD: usize = 3;
 static DEFS: [ParamDef; 4] = [
     // A1 by default: 96 partials of 55 Hz reach 5 kHz, so the whole cloud is audible.
-    ParamDef { label: "Root", lo: 21.0, hi: 60.0, default: 33.0, step: 1.0, show: show_note },
+    ParamDef { label: "Root", lo: 21.0, hi: 60.0, default: 33.0, step: 1.0, show: super::szyk_kit::show_root },
     // One step is one expander's worth of jacks.
     ParamDef { label: "Partials", lo: 16.0, hi: 320.0, default: 96.0, step: 16.0, show: |v| format!("{v:.0}") },
     // The exponent of the series: partial k sits at root x k^stretch. 1.00 is the harmonic series.
@@ -142,7 +142,7 @@ impl AudioProcessor for MurmurProcessor {
         }
         c.r1 = self.frozen;
         // The drone sounds while a pad is held (those bands) or a routed note is (every band, on that note).
-        let set_root = self.audio.params.get(P_ROOT) as u8;
+        let set_root = crate::song_key::pad_root(self.audio.params.get(P_ROOT) as u8);
         self.audio.key_edges(set_root, |_, _| {});
         let key = self.audio.lowest_held();
         let root = key.unwrap_or(set_root);

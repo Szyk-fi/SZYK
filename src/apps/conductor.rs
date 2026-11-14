@@ -25,7 +25,7 @@
 //!
 //! What it is not: an orchestra. The four sections are simple additive voices; the point is the leading.
 
-use super::szyk_kit::{capture, draw_menu, fill, note_name, scene, show_note, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
+use super::szyk_kit::{capture, draw_menu, fill, note_name, scene, show_percent, small, strip_wave, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
 use crate::app::{App, Input, SlintExtra};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
@@ -50,7 +50,7 @@ const P_DYNAMICS: usize = 1;
 const P_MOTION: usize = 2;
 const P_SPACE: usize = 3;
 static DEFS: [ParamDef; 4] = [
-    ParamDef { label: "Root", lo: 36.0, hi: 60.0, default: 45.0, step: 1.0, show: show_note },
+    ParamDef { label: "Root", lo: 36.0, hi: 60.0, default: 45.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Dynamics", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     ParamDef { label: "Motion", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     ParamDef { label: "Space", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
@@ -208,7 +208,7 @@ impl AudioProcessor for ConductorProcessor {
         }
         let c = self.audio.controls((P_DYNAMICS, Some(0)), (P_MOTION, Some(1)));
         let p = &self.audio.params;
-        let root = p.get(P_ROOT) as u8;
+        let root = crate::song_key::pad_root(p.get(P_ROOT) as u8);
         let transpose = self.audio.transpose();
         let running = self.running.load(Ordering::Relaxed);
         self.engine.set(root as f32 + transpose, p.norm(P_SPACE), self.clock.bpm(), running);
