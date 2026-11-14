@@ -330,6 +330,7 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("amp_neural", "reads the stick, hands and shoulders itself (amp macro gestures)"),
     ("analog_drums", "reads the stick, hands and shoulders itself (drum pad gestures)"),
     ("cairn", "reads the stick, hands and shoulders itself (track, key and pad gestures of the beginner studio)"),
+    ("runnel", "reads the D-pad, the first knob, the shoulders (SHIFT) and every pad itself; the cursor, the pad legend and the soft keys already reach every control"),
     ("arc", "reads the stick, hands and shoulders itself (ring gestures)"),
     ("arc_knobs", "reads the stick, hands and shoulders itself (knob gestures)"),
     ("arp", "reads the stick, hands and shoulders itself (arpeggiator gestures)"),

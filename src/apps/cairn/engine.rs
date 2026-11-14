@@ -182,7 +182,7 @@ impl Shared {
 // ---------------------------------------------------------------- the poly voice
 
 #[derive(Clone, Copy)]
-struct Sound {
+pub(crate) struct Sound {
     square: bool,
     detune: f32,
     cutoff: f32,
@@ -200,7 +200,7 @@ const fn snd(square: bool, detune: f32, cutoff: f32, reso: f32, env_oct: f32, at
 }
 
 /// Four sounds for each of CHORD, LEAD, PLUCK.
-const SOUNDS: [[Sound; SOUND_COUNT]; 3] = [
+pub(crate) const SOUNDS: [[Sound; SOUND_COUNT]; 3] = [
     [snd(false, 9.0, 1500.0, 0.3, 0.6, 0.06, 0.6, 0.7, 0.5, 0.9), snd(true, 5.0, 1900.0, 0.4, 1.4, 0.004, 0.5, 0.35, 0.3, 0.8), snd(false, 14.0, 4200.0, 0.5, 1.0, 0.01, 0.8, 0.5, 0.7, 0.7), snd(false, 18.0, 900.0, 0.2, 1.8, 0.35, 1.2, 0.8, 1.2, 0.9)],
     [snd(false, 7.0, 3600.0, 0.8, 1.2, 0.008, 0.4, 0.6, 0.25, 0.8), snd(true, 4.0, 1600.0, 0.5, 0.8, 0.01, 0.3, 0.7, 0.2, 0.8), snd(true, 10.0, 2600.0, 1.4, 1.0, 0.02, 0.5, 0.5, 0.3, 0.7), snd(false, 12.0, 2200.0, 0.3, 0.5, 0.12, 0.8, 0.8, 0.8, 0.8)],
     [snd(false, 3.0, 2800.0, 0.9, 2.2, 0.002, 0.18, 0.0, 0.12, 0.9), snd(false, 0.0, 5200.0, 0.4, 1.2, 0.001, 0.5, 0.0, 0.4, 0.7), snd(true, 2.0, 1300.0, 1.0, 2.6, 0.002, 0.12, 0.0, 0.08, 1.0), snd(true, 0.0, 4200.0, 0.3, 0.6, 0.001, 0.07, 0.0, 0.05, 0.7)],
@@ -229,18 +229,20 @@ impl PolyVoice {
     }
 }
 
-const POLY: usize = 6;
+pub(crate) const POLY: usize = 6;
 
-struct Poly {
+pub(crate) struct Poly {
     v: [PolyVoice; POLY],
     clock: u32,
+    /// A pitch ratio applied to every voice (1.0 = none): a host app glides or arpeggiates with it.
+    pub(crate) bend: f32,
 }
 
 impl Poly {
-    fn new() -> Poly {
-        Poly { v: [PolyVoice::new(); POLY], clock: 0 }
+    pub(crate) fn new() -> Poly {
+        Poly { v: [PolyVoice::new(); POLY], clock: 0, bend: 1.0 }
     }
-    fn note_on(&mut self, midi: i32, vel: f32, steps: i32, hold: i32) {
+    pub(crate) fn note_on(&mut self, midi: i32, vel: f32, steps: i32, hold: i32) {
         self.clock = self.clock.wrapping_add(1);
         let slot = self.v.iter().position(|v| v.stage == 0).unwrap_or_else(|| {
             let mut best = 0;
@@ -265,7 +267,7 @@ impl Poly {
             v.lad.reset();
         }
     }
-    fn step_tick(&mut self) {
+    pub(crate) fn step_tick(&mut self) {
         for v in self.v.iter_mut() {
             if v.stage != 0 && v.stage != 3 && v.hold == 0 {
                 v.steps_left -= 1;
@@ -275,19 +277,28 @@ impl Poly {
             }
         }
     }
-    fn release_all(&mut self) {
+    pub(crate) fn release_all(&mut self) {
         for v in self.v.iter_mut() {
             if v.stage != 0 {
                 v.stage = 3;
             }
         }
     }
-    fn busy(&self) -> bool {
+    /// Silences every voice at once (a host app's transport stop, after its own fade).
+    pub(crate) fn kill(&mut self) {
+        for v in self.v.iter_mut() {
+            v.stage = 0;
+            v.env = 0.0;
+            v.hold = 0;
+        }
+    }
+    pub(crate) fn busy(&self) -> bool {
         self.v.iter().any(|v| v.stage != 0)
     }
     #[inline]
-    fn tick(&mut self, s: &Sound, sr: f32) -> f32 {
+    pub(crate) fn tick(&mut self, s: &Sound, sr: f32) -> f32 {
         let mut out = 0.0;
+        let bend = self.bend;
         let att = 1.0 / (s.att.max(0.0005) * sr);
         let dec = (-1.0 / (s.dec.max(0.01) * sr)).exp();
         let rel = (-1.0 / (s.rel.max(0.01) * sr * 0.35)).exp();
@@ -322,8 +333,8 @@ impl Poly {
                 }
             }
             v.fenv *= fdec;
-            let a = v.o1.next(v.hz / det, sr, s.square);
-            let b = v.o2.next(v.hz * det, sr, s.square);
+            let a = v.o1.next(v.hz * bend / det, sr, s.square);
+            let b = v.o2.next(v.hz * bend * det, sr, s.square);
             let fc = s.cutoff * (s.env_oct * v.fenv * (0.5 + 0.5 * v.vel)).min(6.0).exp2();
             let y = v.lad.process((a + b) * 0.5, fc, s.reso, sr);
             out += y * v.env * v.vel * s.gain * 0.35;
@@ -334,7 +345,7 @@ impl Poly {
 
 // ---------------------------------------------------------------- bass sounds
 
-fn bass_params(sound: u8) -> acid::BassParams {
+pub(crate) fn bass_params(sound: u8) -> acid::BassParams {
     match sound % 4 {
         0 => acid::BassParams { square: false, tune: 0.0, cutoff: 260.0, reso: 0.9, envmod: 1.3, decay: 0.28, accent: 0.5, dist: 0.05, slide: 0.0 },
         1 => acid::BassParams { square: false, tune: 0.0, cutoff: 380.0, reso: 3.0, envmod: 2.6, decay: 0.2, accent: 0.8, dist: 0.2, slide: 0.0 },
