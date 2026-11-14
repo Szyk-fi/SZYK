@@ -329,6 +329,7 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("pomplemouse", "reads the stick (bend and wheel), the shoulders (sustain, next page) and the pads itself; its own panel, arpeggiator, pattern and scenes already move every control"),
     ("amp_neural", "reads the stick, hands and shoulders itself (amp macro gestures)"),
     ("analog_drums", "reads the stick, hands and shoulders itself (drum pad gestures)"),
+    ("cairn", "reads the stick, hands and shoulders itself (track, key and pad gestures of the beginner studio)"),
     ("arc", "reads the stick, hands and shoulders itself (ring gestures)"),
     ("arc_knobs", "reads the stick, hands and shoulders itself (knob gestures)"),
     ("arp", "reads the stick, hands and shoulders itself (arpeggiator gestures)"),

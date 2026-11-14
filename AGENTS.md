@@ -3034,3 +3034,9 @@ examples/slint_home_live.rs (FlavourScreen/NiMixerBoard switch, apply_flavour, a
 - Docs: `docs/CIRCUITS.md` status and a new section 11, `docs/USER_MANUAL.md` Circuits row. Pictures `progress-shots/circuits7-*` (the 12 new collections, ENV with DRAMA on, BENCH at 50 % words, a part moved).
 - Tests: `cargo test --release --lib` 3120 passed, 1 failed (the instances test above, fixed after), 68 ignored; `apps::circuits` 228 passed, 0 failed, 6 ignored.
 - Not done: nothing was heard by ear, nothing run on hardware; no CPU figure for DRAMA on the device; no per-part FAIL button; SEQ-8 stays four pots.
+
+## 2026-11-14 - Cairn: a beginner studio app (Claude Sonnet 5.5, branch `studio-app`, worktree wt-studio)
+- Ask (Max, through the coordinator): an easy, very intuitive studio app for beginners that makes loops and arrangements, simple but powerful. Original name: Cairn (see `docs/CAIRN.md`).
+- Built: `src/apps/cairn/` (model, engine, ideas, ui, views, files, mod, tests), `apps/cairn/manifest.toml`, flavour family pro_tool, assign_menu excluded entry, launcher preview, `docs/CAIRN.md`, USER_MANUAL 3.22.
+- Reuse: Analog Drums voices and kits, Acid Lab bass and limiter, the shared room, the Studio WAV writer, the shared Transport. CHORD, LEAD and PLUCK are a small poly of my own made from Acid Lab's oscillator and ladder; not a full synth.
+- Not done: nothing heard by ear, nothing run on hardware; no sample slots, per-note lengths, pan, rename; shared preset bank not used. Known unrelated failure: Norns in `stop_audit` under load (wall-clock app).
