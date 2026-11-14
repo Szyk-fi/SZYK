@@ -152,6 +152,10 @@ pub struct Bench {
     /// the schematic's scale; `None` is FIT: the whole board in the window (never larger than life)
     pub zoom: Option<f32>,
     drag: Option<(f32, f32)>,
+    /// the part a finger holds: a drag moves it to another lane instead of panning
+    grab: Option<usize>,
+    /// where each part stands in the stack of lanes, by hand (empty: the board's order)
+    pub lane_key: Vec<f32>,
     /// NAME is on: - / + change a letter of the board's name, FIELD steps to the next letter
     pub naming: bool,
     pub name_at: usize,
@@ -189,6 +193,8 @@ impl Bench {
             pan: (0, 0),
             zoom: None,
             drag: None,
+            grab: None,
+            lane_key: Vec::new(),
             naming: false,
             name_at: 0,
             view: None,
@@ -202,6 +208,7 @@ impl Bench {
         self.starter = i % starters::NAMES.len();
         self.zoom = None;
         self.net = starters::build(self.starter);
+        self.lane_key.clear();
         self.wear = vec![None; self.net.comps.len()];
         (self.sel, self.field, self.scroll, self.stale, self.adding, self.confirm_del, self.naming, self.pan) = (0, 0, 0, true, false, false, false, (0, 0));
         self.msg = format!("{}: {}", starters::NAMES[self.starter], starters::LESSONS[self.starter]).to_uppercase();
@@ -220,7 +227,7 @@ impl Bench {
     }
     /// The board's schematic.
     pub fn schem(&self) -> Schem {
-        schem::layout(&self.net)
+        schem::layout_keyed(&self.net, &self.lane_key)
     }
     /// How many fields the selected part has: its pins, its value if it has one, a pot's position, its wear.
     pub fn fields(&self) -> usize {
@@ -344,7 +351,12 @@ impl Bench {
         let reach = (BOX as f32 * 0.5 * k).max(24.0);
         let far = |s: &schem::Sym| (o.0 + s.cx as f32 * k - x).abs().max((o.1 + s.cy as f32 * k - y).abs());
         let near = sch.syms.iter().filter(|s| far(s) <= reach).min_by(|a, b| far(a).total_cmp(&far(b))).map(|s| s.comp);
+        self.grab = None;
         if let Some(c) = near {
+            // a finger that lands on the part already chosen takes hold of it (if it has a lane to be moved in)
+            if c == self.sel && sch.lanes.iter().any(|l| l.0 == c) && self.net.comps.len() > 1 {
+                self.grab = Some(c);
+            }
             self.select(c);
         }
         self.drag = Some((x, y));
@@ -352,6 +364,11 @@ impl Bench {
     /// Returns true while a drag on the schematic is going on (the move was used).
     pub fn schem_move(&mut self, x: f32, y: f32) -> bool {
         let Some((fx, fy)) = self.drag else { return false };
+        if let Some(c) = self.grab {
+            self.carry(c, y);
+            self.drag = Some((x, y));
+            return true;
+        }
         self.pan.0 -= (x - fx) as i32;
         self.pan.1 -= (y - fy) as i32;
         self.drag = Some((x, y));
@@ -359,8 +376,29 @@ impl Bench {
         self.clamp_pan(&sch);
         true
     }
+    /// Puts part `c` in the lane under the finger at screen height `y`: the other parts keep their order.
+    fn carry(&mut self, c: usize, y: f32) {
+        let sch = self.schem();
+        let (k, o) = (self.scale(&sch), self.origin(&sch));
+        let at = (y - o.1) / k;
+        let mut order: Vec<usize> = sch.lanes.iter().map(|l| l.0).filter(|p| *p != c).collect();
+        let slot = sch.lanes.iter().filter(|l| l.0 != c && ((l.1 + l.2) / 2) as f32 <= at).count();
+        order.insert(slot.min(order.len()), c);
+        if self.lane_key.len() != self.net.comps.len() {
+            self.lane_key = (0..self.net.comps.len()).map(|i| i as f32).collect();
+        }
+        for (rank, p) in order.iter().enumerate() {
+            self.lane_key[*p] = rank as f32;
+        }
+        self.reveal();
+    }
     pub fn schem_up(&mut self) {
         self.drag = None;
+        self.grab = None;
+    }
+    /// True while a finger holds a part to move it.
+    pub fn holding(&self) -> bool {
+        self.grab.is_some()
     }
     pub fn move_sel(&mut self, by: i32) {
         let n = self.net.comps.len() as i32;
@@ -432,6 +470,12 @@ impl Bench {
         let fresh = if (top as usize) + 1 < d::MAX_NODES { top + 1 } else { d::GND };
         let c = if el == El::Probe { Comp::new(el, &[top.max(d::FIRST_FREE)]) } else { Comp::new(el, &[fresh]) };
         self.net.add(c);
+        if self.lane_key.len() + 1 == self.net.comps.len() && !self.lane_key.is_empty() {
+            let last = self.lane_key.iter().copied().fold(0.0f32, f32::max);
+            self.lane_key.push(last + 1.0);
+        } else {
+            self.lane_key.clear();
+        }
         self.wear.push(None);
         self.field = 0;
         self.stale = true;
@@ -446,6 +490,11 @@ impl Bench {
         if !self.confirm_del {
             self.confirm_del = true;
             return;
+        }
+        if self.lane_key.len() == self.net.comps.len() {
+            self.lane_key.remove(self.sel);
+        } else {
+            self.lane_key.clear();
         }
         self.net.comps.remove(self.sel);
         self.wear.remove(self.sel);
@@ -529,7 +578,7 @@ impl Bench {
     }
 
     /// The schematic, through its window: rails, wires, junctions, symbols tinted by wear, names.
-    fn paint_schem(&mut self, c: &mut Canvas, age: f32) {
+    pub(super) fn paint_schem(&mut self, c: &mut Canvas, age: f32) {
         let v = BENCH_VIEW;
         c.rrect(v.x - 4, v.y - 4, v.w + 8, v.h + 8, 4.0, MASK);
         let sch = self.schem();
@@ -560,12 +609,23 @@ impl Bench {
         for t in &sch.tags {
             schem::draw_tag(c, v, t, p(t.at), k, COPPER);
         }
+        // Under TEXT_SCALE the words are drawn only where they do not lie on a word already placed (16 px type, never
+        // smaller); at or over it they all fit.
+        let mut placed: Vec<(i32, i32, i32, i32)> = Vec::new();
+        let mut room = |placed: &mut Vec<(i32, i32, i32, i32)>, x: i32, y: i32, w: i32| {
+            let hit = placed.iter().any(|q| x < q.0 + q.2 + 2 && q.0 < x + w + 2 && y < q.1 + q.3 + 2 && q.1 < y + 16 + 2);
+            if !hit {
+                placed.push((x, y, w, 16));
+            }
+            !hit
+        };
         for (node, x, y) in &sch.labels {
             let name = d::node_name(*node);
             // (the words keep their size: a label's right end stays where the layout put it)
             let right = p((x + 8 * name.len() as i32, *y));
             let (tx, ty) = (right.0 as i32 - 8 * name.len() as i32, right.1 as i32);
-            if words && inside(tx, ty, 8 * name.len() as i32, 16) {
+            let w = 8 * name.len() as i32;
+            if inside(tx, ty, w, 16) && (words || room(&mut placed, tx, ty, w)) {
                 Ui::text(c, &name, tx, ty, Size::Label, INK, -1);
             }
         }
@@ -589,8 +649,9 @@ impl Bench {
             let name = self.net.label(*i);
             let at = p((*x, *y));
             let (tx, ty) = (at.0 as i32, at.1 as i32);
-            // (drawn small, only the selected part keeps its name)
-            if (words || *i == self.sel) && inside(tx, ty, 8 * name.len() as i32, 16) {
+            // (under TEXT_SCALE the selected part always keeps its name, the others where there is room)
+            let w = 8 * name.len() as i32;
+            if inside(tx, ty, w, 16) && (words || *i == self.sel || room(&mut placed, tx, ty, w)) {
                 Ui::text(c, &name, tx, ty, Size::Label, if *i == self.sel { GREEN } else { DIM }, -1);
             }
         }

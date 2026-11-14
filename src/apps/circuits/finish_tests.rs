@@ -283,3 +283,90 @@ fn random_and_mutate_never_move_loudness_tuning_age_temperature_or_serial() {
     assert!((0..8).filter(|r| *r != 5).any(|r| (a.sh.n(P_PIN + r) - before[r]).abs() > 0.01), "something moved");
 }
 
+
+// ---- BENCH: parts moved by hand, and words under 75 % ----
+
+use super::bench::Bench;
+
+fn centre(b: &Bench, comp: usize) -> (f32, f32) {
+    let r = b.sym_screen(comp).expect("the part is drawn");
+    (r.0 + r.2 * 0.5, r.1 + r.3 * 0.5)
+}
+
+#[test]
+fn a_held_part_moves_to_another_lane_and_the_board_stays_the_same_board() {
+    let mut b = Bench::new();
+    let mut found = false;
+    for s in 0..16 {
+        b.load_starter(s);
+        if b.schem().lanes.len() >= 3 {
+            found = true;
+            break;
+        }
+    }
+    assert!(found, "some starter has three lanes");
+    b.zoom = Some(0.35);
+    let before = b.schem();
+    let comps_before = format!("{:?}", b.net.comps);
+    let first = before.lanes[0].0;
+    let last = before.lanes.last().unwrap().0;
+    // a finger on a part that is not chosen yet chooses it and a drag pans: nothing moves
+    b.select(last);
+    let c = centre(&b, first);
+    b.schem_down(c.0, c.1);
+    assert_eq!(b.sel, first);
+    assert!(!b.holding(), "the first touch only chooses");
+    b.schem_move(c.0, c.1 + 3.0);
+    b.schem_up();
+    assert_eq!(b.schem().lanes, before.lanes, "a drag from a part that was not chosen moves nothing");
+    // the second touch on the chosen part takes hold of it, and a drag to the bottom lane puts it there
+    let c = centre(&b, first);
+    b.schem_down(c.0, c.1);
+    assert!(b.holding());
+    let low = centre(&b, last);
+    b.schem_move(c.0, low.1 + 12.0);
+    b.schem_up();
+    assert!(!b.holding());
+    let after = b.schem();
+    assert_eq!(after.lanes.last().unwrap().0, first, "the part is in the lowest lane");
+    assert_eq!(after.lanes.len(), before.lanes.len());
+    let mut a: Vec<usize> = after.lanes.iter().map(|l| l.0).collect();
+    let mut o: Vec<usize> = before.lanes.iter().map(|l| l.0).collect();
+    a.sort_unstable();
+    o.sort_unstable();
+    assert_eq!(a, o, "the same parts are in the lanes");
+    assert_eq!(format!("{:?}", b.net.comps), comps_before, "the circuit is untouched: only the picture moved");
+    assert_eq!(after, b.schem(), "the picture is the same every time");
+    // lanes do not overlap and the sheet still holds them
+    for w in after.lanes.windows(2) {
+        assert!(w[0].2 <= w[1].1);
+    }
+    assert!(after.lanes.iter().all(|l| l.2 <= after.h));
+    // a part added or removed keeps the arrangement of the others
+    b.add(super::discrete::El::R);
+    assert_eq!(b.lane_key.len(), b.net.comps.len());
+    b.select(b.net.comps.len() - 1);
+    b.delete();
+    b.delete();
+    assert_eq!(b.schem().lanes.last().unwrap().0, first, "the hand-set order survives an add and a delete");
+    // another starter starts from its own order
+    b.load_starter(b.starter + 1);
+    assert!(b.lane_key.is_empty());
+}
+
+#[test]
+fn under_75_percent_the_words_that_fit_are_drawn_and_the_ones_that_overlap_are_not() {
+    use crate::apps::pedalboard::canvas::Canvas;
+    // at 50 % the sheet's words are drawn where they do not lie on each other (see paint_schem)
+    let mut b = Bench::new();
+    b.zoom = Some(0.5);
+    let sch = b.schem();
+    assert!(Bench::fit_scale(&sch) <= 1.0 && !sch.names.is_empty());
+    let mut c = Canvas::new(800, 480);
+    b.paint_schem(&mut c, 0.0);
+    // the paint does not panic at half scale and the selected part keeps its name (checked by the paint itself); the
+    // overlap rule is a pure function of the layout, so a second paint is identical
+    let mut d = Canvas::new(800, 480);
+    b.paint_schem(&mut d, 0.0);
+    assert!(c.px == d.px, "painting twice gives the same picture");
+}

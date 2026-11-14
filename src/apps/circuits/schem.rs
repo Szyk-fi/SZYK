@@ -81,6 +81,8 @@ pub struct Schem {
     /// each signal node's bus: (node, x, top, bottom)
     pub buses: Vec<(u8, i32, i32, i32)>,
     /// the V+ rail and the ground rail (y), drawn across the whole width
+    /// the stacked parts, top to bottom: (part, top y, bottom y) of the lane each has; the parts a hand can move
+    pub lanes: Vec<(usize, i32, i32)>,
     pub rail_top: i32,
     pub rail_gnd: i32,
     pub w: i32,
@@ -115,6 +117,13 @@ impl Schem {
 
 /// Lays a netlist out as a schematic.
 pub fn layout(net: &Netlist) -> Schem {
+    layout_keyed(net, &[])
+}
+
+/// The same with the parts' places set by hand: the parts that have a lane of their own are stacked in the order of
+/// `keys` (one number per part, the smaller first, equal keys in the board's order). Keys that do not match the
+/// board (a part was added or removed since) are ignored.
+pub fn layout_keyed(net: &Netlist, keys: &[f32]) -> Schem {
     let mut s = Schem::default();
     let pins = |c: &Comp| c.n[..c.el.pins().len()].to_vec();
     // the signal nodes, in the order the signal reaches them: breadth-first from the inputs through the parts
@@ -175,13 +184,16 @@ pub fn layout(net: &Netlist) -> Schem {
     let lanes_top = UP_ROW + BOX / 2 + LABEL_GAP;
     let mut lane_y = Vec::new();
     let mut y = lanes_top;
-    for (i, c) in net.comps.iter().enumerate() {
-        if places[i] == Place::Lane {
-            // (a two-pin part with both ends on one node needs the room of a part with more pins for its way round)
-            let h = if c.el.pins().len() == 2 && c.n[0] != c.n[1] { LANE_2 } else { LANE_N };
-            lane_y.push((i, y + h / 2));
-            y += h;
-        }
+    let key = |i: usize| if keys.len() == net.comps.len() { keys[i] } else { i as f32 };
+    let mut stack: Vec<usize> = (0..net.comps.len()).filter(|i| places[*i] == Place::Lane).collect();
+    stack.sort_by(|a, b| key(*a).total_cmp(&key(*b)));
+    for i in stack {
+        let c = &net.comps[i];
+        // (a two-pin part with both ends on one node needs the room of a part with more pins for its way round)
+        let h = if c.el.pins().len() == 2 && c.n[0] != c.n[1] { LANE_2 } else { LANE_N };
+        lane_y.push((i, y + h / 2));
+        s.lanes.push((i, y, y + h));
+        y += h;
     }
     let down_row = y.max(lanes_top + LANE_2) + 6 + BOX / 2;
     s.rail_top = RAIL_Y;
