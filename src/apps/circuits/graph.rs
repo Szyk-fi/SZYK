@@ -338,6 +338,33 @@ impl Graph {
             }
         }
     }
+    /// DRAMA: the most worn capacitor and transistors of voice 0 and the supply's reservoir, as the failure models see them.
+    pub fn drama_scan(&self, env: &Env) -> super::drama::Scan {
+        use super::drama::{is_cap, Pick, Scan};
+        let mut s = Scan::default();
+        let key = |b: usize, i: usize| super::model::rng::unit01(super::model::rng::hash(env.serial, 0xD4A3 ^ ((b as u32) << 8) ^ i as u32, 7));
+        for b in 0..self.nb {
+            let Some(u) = self.unit(0, b) else { continue };
+            for i in 0..u.part_count().min(PART_SLOTS) {
+                let p = u.part(i);
+                let k = p.spec.kind;
+                if is_cap(k) || k == PartKind::Bjt {
+                    let st = p.state(env, 0.0, V_REG);
+                    let pick = Pick { block: b, slot: i, wear: p.wear_eff(env.age), value: st.value, esr: st.aux[0], key: key(b, i) };
+                    if k == PartKind::Bjt {
+                        s.offer_bjt(pick);
+                    } else {
+                        s.offer_cap(pick);
+                    }
+                }
+            }
+        }
+        let r = &self.supply.reservoir;
+        let st = r.state(env, 0.0, V_REG);
+        s.supply = Some(Pick { block: MAX_BLOCKS, slot: 0, wear: r.wear_eff(env.age), value: st.value, esr: st.aux[0], key: 0.0 });
+        s
+    }
+
     pub fn all_off(&mut self) {
         for v in self.voices.iter_mut() {
             *v = Voice::default();

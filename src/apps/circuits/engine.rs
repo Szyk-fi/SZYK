@@ -92,6 +92,13 @@ pub struct Shared {
     /// SERVICE requested: cancel the offset of every block
     pub trim: AtomicU32,
     pub panic: AtomicU32,
+    /// DRAMA mode (opt-in, off at start, never saved in a preset): 0 off, 1 on
+    pub drama: AtomicU32,
+    /// SAFE RESET requested (the screen has already put the failed parts at wear 0)
+    pub drama_reset: AtomicU32,
+    /// the part each failure is on now (`block << 8 | part slot`, `NO_PIN` when none) and its severity, for the screen
+    pub failed: [AtomicU32; 4],
+    pub drama_sev: [Af; 4],
     pub peak: Af,
     pub voices: AtomicU32,
     /// readings for the screen: thermal rise of the pair transistors and of the divider resistors, kelvin
@@ -128,6 +135,10 @@ impl Shared {
             cold: AtomicU32::new(0),
             trim: AtomicU32::new(0),
             panic: AtomicU32::new(0),
+            drama: AtomicU32::new(0),
+            drama_reset: AtomicU32::new(0),
+            failed: std::array::from_fn(|_| AtomicU32::new(NO_PIN)),
+            drama_sev: std::array::from_fn(|_| Af::new(0.0)),
             peak: Af::new(0.0),
             voices: AtomicU32::new(0),
             rise: std::array::from_fn(|_| Af::new(0.0)),
@@ -194,6 +205,12 @@ impl Shared {
     pub fn replace_part(&self, b: usize, i: usize) {
         self.set_part_wear(b, i, Some(0.0));
         self.redraw_part(b, i);
+    }
+    pub fn set_drama(&self, on: bool) {
+        self.drama.store(u32::from(on), Relaxed);
+    }
+    pub fn drama_on(&self) -> bool {
+        self.drama.load(Relaxed) != 0
     }
     pub fn n(&self, i: usize) -> f32 {
         self.v[i].get()
@@ -297,6 +314,7 @@ pub struct Engine {
     pair_b: ThermalNode,
     res: ThermalNode,
     ovl: Overload,
+    drama: super::drama::Drama,
     /// a load to pretend for the next call (tests of the policy)
     pub fake_load: Option<f32>,
 }
@@ -314,6 +332,7 @@ impl Engine {
             pair_b: ThermalNode::new(TAU_PAIR_B_S, RISE_PAIR_K),
             res: ThermalNode::new(TAU_RES_S, RISE_RES_K),
             ovl: Overload::new(DEFAULT_QUALITY),
+            drama: super::drama::Drama::new(),
             fake_load: None,
         };
         e.settle();
@@ -416,7 +435,22 @@ impl Engine {
             }
             self.runner.graph_mut().apply_parts(&w, &rd);
         }
-        let vo = sh.voct.get();
+        let drama_on = sh.drama_on();
+        if drama_on {
+            if sh.drama_reset.swap(0, Relaxed) != 0 {
+                self.drama.begin_reset();
+            }
+        } else {
+            sh.drama_reset.store(0, Relaxed);
+            if self.drama.sev != [0.0; 4] || self.drama.resetting() || self.drama.cents != 0.0 {
+                self.drama.clear();
+                for k in 0..4 {
+                    sh.failed[k].store(NO_PIN, Relaxed);
+                    sh.drama_sev[k].set(0.0);
+                }
+            }
+        }
+        let vo = sh.voct.get() + if drama_on { self.drama.cents / 100.0 } else { 0.0 };
         let q_eff = self.ovl.q;
         let level = sh.n(P_LEVEL);
         let th = super::model::expconv::Rises { q1: self.pair_a.rise(), q2: self.pair_b.rise(), res: self.res.rise() };
@@ -436,6 +470,13 @@ impl Engine {
                 quality: q_eff,
             };
             self.runner.render(&p, &mut l[..n], &mut r[..n]);
+            if drama_on {
+                let scan = self.runner.graph().drama_scan(&self.env);
+                let st = self.drama.process(&scan, serial, self.env.t_amb, rate, &mut l[..n], &mut r[..n]);
+                if st.cleared {
+                    self.runner.graph_mut().all_off();
+                }
+            }
             for k in 0..n {
                 let (a, b) = (if l[k].is_finite() { l[k] } else { 0.0 }, if r[k].is_finite() { r[k] } else { 0.0 });
                 let frame = &mut buf[(done + k) * channels..(done + k + 1) * channels];
@@ -451,6 +492,12 @@ impl Engine {
                 peak = peak.max(a.abs().max(b.abs()));
             }
             done += n;
+        }
+        if drama_on {
+            for k in 0..4 {
+                sh.failed[k].store(self.drama.failed[k].map_or(NO_PIN, |(b, p)| (b as u32) << 8 | p as u32), Relaxed);
+                sh.drama_sev[k].set(self.drama.sev[k]);
+            }
         }
         sh.peak.set(peak);
         sh.voices.store(self.runner.graph().active_voices() as u32, Relaxed);
