@@ -51,6 +51,8 @@ use views::{HEAD_COUNT, ROWS_SHOWN};
 
 pub const NAME: &str = "Runnel";
 pub const ID: &str = "runnel";
+/// Things the FILE view's cursor can be on: 4 starters, 5 slots, SAVE, LOAD, EXPORT, NEW.
+pub const FILE_ITEMS: usize = 13;
 const MAX_UNDO: usize = 64;
 
 const BG: Rgb565 = Rgb565::new(2, 4, 4);
@@ -105,6 +107,13 @@ pub struct RunnelApp {
     pub clip: Option<edit::Clip>,
     /// The SOUND view's cursor: the instrument slot and the field of it.
     pub snd: (usize, usize),
+    /// The SONG view's cursor (an order entry), the MIX view's (a track, then space, then master) and the FILE view's.
+    pub ord: usize,
+    /// Which screen the panel is drawn for: ROVE (800x480, touch) or ROMP (320x240, no touch; a mock, see docs/RUNNEL.md).
+    pub layout: Layout,
+    pub mix_sel: usize,
+    pub file_sel: usize,
+    drag: Option<Id>,
     pub slot: usize,
     pub slot_names: [Option<String>; files::SLOTS],
     dir: PathBuf,
@@ -154,6 +163,11 @@ impl RunnelApp {
             edit_key: None,
             clip: None,
             snd: (0, 0),
+            ord: 0,
+            layout: ROVE,
+            mix_sel: 0,
+            file_sel: 0,
+            drag: None,
             slot: 1,
             slot_names: Default::default(),
             dir: files::dir_for(&crate::util::instance::save_key(ID)),
@@ -180,6 +194,16 @@ impl RunnelApp {
     }
 
     // ------------------------------------------------------------------ state
+
+    /// Opens the project this copy of the app was last using (its AUTO slot), if there is one.
+    pub fn restore_auto(&mut self) {
+        if let Ok(p) = files::load_from(&self.dir, 0) {
+            self.p = p;
+            self.after_swap();
+            self.dirty = false;
+        }
+        self.refresh_slots();
+    }
 
     pub fn say(&mut self, s: impl Into<String>) {
         self.status = s.into();
@@ -232,6 +256,7 @@ impl RunnelApp {
     fn after_swap(&mut self) {
         self.p.sanitise();
         self.edit_key = None;
+        self.ord = self.ord.min(self.p.order.len().saturating_sub(1));
         self.cur.row = self.cur.row.min(self.p.cur_len() - 1);
         self.follow();
         self.transport.set_bpm(self.p.bpm);
@@ -337,7 +362,14 @@ impl RunnelApp {
     pub fn change(&mut self, d: i32, coarse: bool) {
         match self.view {
             View::Sound => self.change_sound(d, coarse),
-            _ => self.change_pattern(d, coarse),
+            View::Song => self.change_song(d, coarse),
+            View::Mix => self.change_mix(d, coarse),
+            View::File => {
+                if d > 0 {
+                    self.file_do();
+                }
+            }
+            View::Pattern => self.change_pattern(d, coarse),
         }
     }
 
@@ -665,6 +697,14 @@ impl RunnelApp {
     pub fn nav_x(&mut self, d: i32) {
         self.edit_key = None;
         match (self.view, self.shift) {
+            (View::Mix, _) => {
+                self.mix_sel = (self.mix_sel as i32 + d).rem_euclid(TRACKS as i32 + 2) as usize;
+                if self.mix_sel < TRACKS {
+                    self.cur.track = self.mix_sel;
+                }
+            }
+            (View::File, _) => self.file_sel = (self.file_sel as i32 + d).rem_euclid(FILE_ITEMS as i32) as usize,
+            (View::Song, _) => {}
             (View::Sound, true) => self.cur.track = (self.cur.track as i32 + d).rem_euclid(TRACKS as i32) as usize,
             (View::Sound, false) => self.snd.1 = (self.snd.1 as i32 + d).rem_euclid(4) as usize,
             (_, true) => self.move_track(d),
@@ -676,7 +716,265 @@ impl RunnelApp {
         self.edit_key = None;
         match self.view {
             View::Sound => self.snd.0 = (self.snd.0 as i32 + d).rem_euclid(SLOTS as i32) as usize,
-            _ => self.move_row(if self.shift { d * 16 } else { d }),
+            View::Song => self.song_pick((self.ord as i32 + d).clamp(0, self.p.order.len() as i32 - 1) as usize),
+            View::Mix => {
+                if self.mix_sel < TRACKS {
+                    let t = self.mix_sel;
+                    self.edit_key = Some((usize::MAX - 1, 0, t, 0));
+                    self.edit(|p| p.pan[t] = ((p.pan[t] * 10.0).round() / 10.0 + d as f32 * 0.1).clamp(0.0, 1.0));
+                }
+            }
+            View::File => self.file_sel = (self.file_sel as i32 + d * 4).rem_euclid(FILE_ITEMS as i32) as usize,
+            View::Pattern => self.move_row(if self.shift { d * 16 } else { d }),
+        }
+    }
+
+    // ------------------------------------------------------------------ song
+
+    fn song_top(&self) -> usize {
+        self.ord.saturating_sub(3)
+    }
+
+    /// Puts the SONG cursor on an order entry and the pattern editor on that entry's pattern.
+    pub fn song_pick(&mut self, i: usize) {
+        self.edit_key = None;
+        self.ord = i.min(self.p.order.len() - 1);
+        let pat = self.p.order[self.ord];
+        if pat != self.p.pat {
+            self.edit(|p| p.pat = pat);
+            self.cur.row = self.cur.row.min(self.p.cur_len() - 1);
+            self.follow();
+        }
+    }
+
+    pub fn change_song(&mut self, d: i32, coarse: bool) {
+        let i = self.ord.min(self.p.order.len() - 1);
+        self.edit_key = None;
+        self.gesture();
+        let new = (self.p.order[i] as i32 + d * if coarse { 4 } else { 1 }).rem_euclid(PATTERNS as i32) as u8;
+        self.edit(|p| {
+            p.order[i] = new;
+            p.pat = new;
+        });
+        self.cur.row = self.cur.row.min(self.p.cur_len() - 1);
+        self.follow();
+    }
+
+    pub fn order_add(&mut self) {
+        self.gesture();
+        if self.p.order.len() >= MAX_ORDER {
+            self.say("THE SONG IS FULL: 64 PATTERNS");
+            return;
+        }
+        let at = (self.ord + 1).min(self.p.order.len());
+        let pat = self.p.order[self.ord.min(self.p.order.len() - 1)];
+        self.edit(|p| p.order.insert(at, pat));
+        self.ord = at;
+        self.say("ADDED: - AND + CHOOSE ITS PATTERN");
+    }
+
+    pub fn order_del(&mut self) {
+        self.gesture();
+        if self.p.order.len() <= 1 {
+            self.say("A SONG NEEDS AT LEAST ONE PATTERN");
+            return;
+        }
+        let at = self.ord.min(self.p.order.len() - 1);
+        self.edit(|p| {
+            p.order.remove(at);
+        });
+        self.ord = at.min(self.p.order.len() - 1);
+        self.say("REMOVED FROM THE SONG: THE PATTERN ITSELF IS KEPT");
+    }
+
+    pub fn order_move(&mut self, d: i32) {
+        self.gesture();
+        let at = self.ord.min(self.p.order.len() - 1);
+        let to = at as i32 + d;
+        if to < 0 || to >= self.p.order.len() as i32 {
+            return;
+        }
+        self.edit(|p| p.order.swap(at, to as usize));
+        self.ord = to as usize;
+    }
+
+    /// The first pattern that holds nothing and is not in the song, if any.
+    fn free_pattern(&self) -> Option<usize> {
+        (0..PATTERNS).find(|i| self.p.pattern(*i).is_empty() && !self.p.order.contains(&(*i as u8)))
+    }
+
+    /// A new empty pattern, put in the song after the cursor and opened for editing.
+    pub fn pat_new(&mut self) {
+        self.gesture();
+        let Some(n) = self.free_pattern() else {
+            self.say("EVERY PATTERN IS IN USE");
+            return;
+        };
+        if self.p.order.len() >= MAX_ORDER {
+            self.say("THE SONG IS FULL: 64 PATTERNS");
+            return;
+        }
+        let at = (self.ord + 1).min(self.p.order.len());
+        self.edit(|p| {
+            p.order.insert(at, n as u8);
+            p.pat = n as u8;
+        });
+        self.ord = at;
+        self.say(format!("NEW EMPTY PATTERN {n:02X} ADDED TO THE SONG"));
+    }
+
+    /// A copy of the edited pattern in a free slot, put in the song after the cursor.
+    pub fn pat_copy(&mut self) {
+        self.gesture();
+        let Some(n) = self.free_pattern() else {
+            self.say("EVERY PATTERN IS IN USE");
+            return;
+        };
+        if self.p.order.len() >= MAX_ORDER {
+            self.say("THE SONG IS FULL: 64 PATTERNS");
+            return;
+        }
+        let (at, src) = ((self.ord + 1).min(self.p.order.len()), self.p.pat as usize);
+        self.edit(|p| {
+            p.patterns[n] = p.patterns[src].clone();
+            p.order.insert(at, n as u8);
+            p.pat = n as u8;
+        });
+        self.ord = at;
+        self.say(format!("PATTERN {src:02X} COPIED TO {n:02X}, IN THE SONG NEXT"));
+    }
+
+    pub fn play_mode(&mut self) {
+        self.gesture();
+        self.edit(|p| p.song_mode = !p.song_mode);
+        let s = self.p.song_mode;
+        self.say(if s { "PLAY NOW RUNS THE WHOLE SONG" } else { "PLAY NOW LOOPS THE EDITED PATTERN" });
+    }
+
+    // ------------------------------------------------------------------ mix
+
+    pub fn change_mix(&mut self, d: i32, coarse: bool) {
+        let step = if coarse { 0.1 } else { 0.02 } * d as f32;
+        let sel = self.mix_sel;
+        let key = (usize::MAX - 2, 0, sel, 0);
+        if self.edit_key != Some(key) {
+            self.gesture();
+            self.edit_key = Some(key);
+        }
+        match sel {
+            0..=7 => self.edit(|p| p.level[sel] = (p.level[sel] + step).clamp(0.0, 1.0)),
+            8 => self.edit(|p| p.space = (p.space + step).clamp(0.0, 1.0)),
+            _ => self.edit(|p| p.master = (p.master + step).clamp(0.0, 1.0)),
+        }
+    }
+
+    /// A finger dragging a fader (vertical for a track, sideways for space and master).
+    fn drag_to(&mut self, w: Wid, x: f32, y: f32) {
+        let v = match w.id {
+            Id::Fader(_) => 1.0 - (y - w.r.1) / w.r.3,
+            _ => (x - w.r.0) / w.r.2,
+        }
+        .clamp(0.0, 1.0);
+        let v = (v * 50.0).round() / 50.0;
+        match w.id {
+            Id::Fader(t) => {
+                let t = (t as usize).min(TRACKS - 1);
+                self.mix_sel = t;
+                self.cur.track = t;
+                self.edit(|p| p.level[t] = v);
+            }
+            Id::SpaceFader => {
+                self.mix_sel = 8;
+                self.edit(|p| p.space = v);
+            }
+            _ => {
+                self.mix_sel = 9;
+                self.edit(|p| p.master = v);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ files
+
+    pub fn refresh_slots(&mut self) {
+        for i in 0..files::SLOTS {
+            self.slot_names[i] = files::slot_name(&self.dir, i + 1);
+        }
+    }
+
+    /// Does what the FILE view's cursor is on: a starter, a slot to choose, SAVE, LOAD, EXPORT or NEW.
+    pub fn file_do(&mut self) {
+        self.gesture();
+        let s = self.file_sel.min(FILE_ITEMS - 1);
+        match s {
+            0..=3 => {
+                self.edit(|p| apply_starter(p, s));
+                self.after_swap();
+                self.say(format!("STARTER: {}. PLAY MAKES MUSIC, UNDO GOES BACK", STARTERS[s].name.to_uppercase()));
+            }
+            4..=8 => {
+                self.slot = s - 3;
+                self.say(format!("SLOT {} CHOSEN", self.slot));
+            }
+            9 => match files::save_to(&self.dir, self.slot, &self.p) {
+                Ok(()) => {
+                    self.refresh_slots();
+                    self.say(format!("SAVED TO SLOT {}", self.slot));
+                }
+                Err(e) => self.say(format!("NOT SAVED: {}", e.to_uppercase())),
+            },
+            10 => match files::load_from(&self.dir, self.slot) {
+                Ok(q) => {
+                    self.edit(|p| *p = q);
+                    self.after_swap();
+                    self.say(format!("LOADED SLOT {}. UNDO GOES BACK", self.slot));
+                }
+                Err(e) => self.say(e),
+            },
+            11 => self.start_export(),
+            _ => {
+                self.edit(|p| apply_starter(p, 3));
+                self.after_swap();
+                self.say("A NEW EMPTY SONG. UNDO BRINGS THE OLD ONE BACK");
+            }
+        }
+    }
+
+    /// Renders the whole song to a WAV on a worker thread: the audio thread is not touched.
+    pub fn start_export(&mut self) {
+        if self.exporting {
+            self.say("STILL RENDERING THE LAST EXPORT");
+            return;
+        }
+        self.exporting = true;
+        let (p, dir, job) = (self.p.clone(), self.export_dir.clone(), Arc::clone(&self.export_job));
+        std::thread::spawn(move || {
+            let r = files::export_wav(&p, &dir);
+            if let Ok(mut j) = job.lock() {
+                *j = Some(r);
+            }
+        });
+        self.say("RENDERING THE SONG TO A WAV...");
+    }
+
+    /// Checks on the export worker.
+    pub fn poll_export(&mut self) {
+        if !self.exporting {
+            return;
+        }
+        let done = self.export_job.try_lock().ok().and_then(|mut j| j.take());
+        match done {
+            Some(Ok(e)) => {
+                self.exporting = false;
+                let name = e.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                self.last_export = format!("{name}  {:.1} S", e.seconds);
+                self.say(format!("EXPORTED {} TO {}", name.to_uppercase(), self.export_dir.display().to_string().to_uppercase()));
+            }
+            Some(Err(e)) => {
+                self.exporting = false;
+                self.say(format!("EXPORT FAILED: {}", e.to_uppercase()));
+            }
+            None => {}
         }
     }
 
@@ -696,6 +994,18 @@ impl RunnelApp {
     pub fn legend(&mut self, i: usize) {
         self.gesture();
         let t = self.cur.track;
+        if self.view == View::Song {
+            match i {
+                0 => return self.order_move(-1),
+                1 => return self.order_move(1),
+                2 => return self.pat_copy(),
+                3 => return self.play_mode(),
+                9 => return self.order_add(),
+                10 => return self.order_del(),
+                11 => return self.pat_new(),
+                _ => {}
+            }
+        }
         match i {
             0 => self.transpose(-1),
             1 => self.transpose(1),
@@ -775,9 +1085,48 @@ impl RunnelApp {
                 let v = self.view.step(1);
                 self.set_view(v);
             }
+            Id::Soft(i) if self.view == View::Song => match i {
+                1 => self.order_add(),
+                2 => self.order_del(),
+                _ => self.pat_new(),
+            },
             Id::Soft(1) => self.block_toggle(),
             Id::Soft(2) => self.copy_block(self.shift),
             Id::Soft(3) => self.paste_block(self.shift),
+            Id::OrderRow(i) => self.song_pick(self.song_top() + i as usize),
+            Id::OrderAdd => self.order_add(),
+            Id::OrderDel => self.order_del(),
+            Id::OrderUp => self.order_move(-1),
+            Id::OrderDown => self.order_move(1),
+            Id::PatNew => self.pat_new(),
+            Id::PatCopy => self.pat_copy(),
+            Id::PlayMode => self.play_mode(),
+            Id::Mute(t) => self.toggle_mute(t as usize),
+            Id::Solo(t) => self.toggle_solo(t as usize),
+            Id::Starter(i) => {
+                self.file_sel = i as usize;
+                self.file_do();
+            }
+            Id::Slot(i) => {
+                self.file_sel = 4 + i as usize - 1;
+                self.file_do();
+            }
+            Id::Save => {
+                self.file_sel = 9;
+                self.file_do();
+            }
+            Id::Load => {
+                self.file_sel = 10;
+                self.file_do();
+            }
+            Id::Export => {
+                self.file_sel = 11;
+                self.file_do();
+            }
+            Id::New => {
+                self.file_sel = 12;
+                self.file_do();
+            }
             Id::TrackPick(t) => self.cur.track = (t as usize).min(TRACKS - 1),
             Id::SlotRow(s) => self.snd.0 = (s as usize).min(SLOTS - 1),
             Id::SlotField(f) => self.snd.1 = (f as usize).min(3),
@@ -793,18 +1142,29 @@ impl RunnelApp {
         }
         if x < 0.0 {
             self.down = false;
+            self.drag = None;
             self.gesture();
             return;
         }
         let first = !self.down;
         self.down = true;
-        let Some(w) = self.widgets.iter().rev().find(|w| inside(w.r, x, y)).copied() else { return };
-        if first {
-            match w.id {
-                Id::Grid => self.tap_grid(x, y),
-                Id::Head(i) => self.cur.head = Some(i as usize),
-                id => self.press(id),
+        if !first {
+            if let Some(id) = self.drag {
+                if let Some(w) = self.widgets.iter().find(|w| w.id == id).copied() {
+                    self.drag_to(w, x, y);
+                }
             }
+            return;
+        }
+        let Some(w) = self.widgets.iter().rev().find(|w| inside(w.r, x, y)).copied() else { return };
+        match w.id {
+            Id::Grid => self.tap_grid(x, y),
+            Id::Head(i) => self.cur.head = Some(i as usize),
+            id if id.draggable() => {
+                self.drag = Some(id);
+                self.drag_to(w, x, y);
+            }
+            id => self.press(id),
         }
     }
 
@@ -987,6 +1347,7 @@ impl App for RunnelApp {
             }
         }
         self.handle(input);
+        self.poll_export();
         // A project that has changed is kept as the AUTO slot every few seconds, so a pulled plug costs seconds.
         if self.dirty {
             self.since_save += 1;
@@ -1068,5 +1429,7 @@ impl AudioProcessor for RunnelProcessor {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(RunnelApp::new(Clock::shared(), ctx.get(), ctx.get(), ctx.get()))
+    let mut a = RunnelApp::new(Clock::shared(), ctx.get(), ctx.get(), ctx.get());
+    a.restore_auto();
+    Box::new(a)
 }

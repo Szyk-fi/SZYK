@@ -37,7 +37,7 @@ pub enum View {
 }
 
 /// The screens that exist so far.
-pub const VIEWS: [View; 2] = [View::Pattern, View::Sound];
+pub const VIEWS: [View; 5] = [View::Pattern, View::Song, View::Sound, View::Mix, View::File];
 
 impl View {
     pub fn name(self) -> &'static str {

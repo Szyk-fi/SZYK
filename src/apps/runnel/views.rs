@@ -1,7 +1,9 @@
 //! Runnel's screens, each built as a list of cells and widgets (see `ui.rs`). Nothing here changes the project: it only
 //! reads the app's state and the audio thread's published position.
 
+use super::files;
 use super::model::*;
+use super::songs::*;
 use super::ui::*;
 use super::RunnelApp;
 use crate::app::DawExtra;
@@ -46,7 +48,9 @@ impl RunnelApp {
                 self.soft_bar(&mut f);
             }
             View::Sound => self.sound_view(&mut f),
-            _ => {}
+            View::Song => self.song_view(&mut f),
+            View::Mix => self.mix_view(&mut f),
+            View::File => self.file_view(&mut f),
         }
         if self.shift {
             self.legend_overlay(&mut f);
@@ -56,6 +60,11 @@ impl RunnelApp {
     }
 
     pub fn extra(&mut self) -> DawExtra {
+        if self.layout.w < 400.0 {
+            let f = self.compact_frame();
+            self.widgets = f.widgets;
+            return DawExtra { cells: f.cells, w: self.layout.w, h: self.layout.h };
+        }
         let f = self.frame();
         self.widgets = f.widgets;
         DawExtra { cells: f.cells, w: W, h: H }
@@ -126,6 +135,12 @@ impl RunnelApp {
     /// The step under the cursor in words.
     pub fn inspector(&self) -> String {
         let c = &self.cur;
+        match self.view {
+            View::Song => return "SONG: THE ORDER THE PATTERNS PLAY IN. - AND + CHANGE WHICH PATTERN THE ENTRY IS".to_string(),
+            View::Mix => return "MIX: - AND + MOVE THE FADER, UP AND DOWN PAN THE TRACK, SHIFT AND A PAD MUTES OR SOLOS".to_string(),
+            View::File => return "FILE: LEFT AND RIGHT PICK, + DOES IT. EXPORT WRITES A WAV TO THE SD EXPORTS FOLDER".to_string(),
+            _ => {}
+        }
         if self.view == View::Sound {
             return [
                 "KIND: WHAT PLAYS HERE. DRUMS, BASS, KEYS, LEAD OR PLUCK",
@@ -344,5 +359,181 @@ impl RunnelApp {
         f.button(Id::Audition, (204.0, BAR_Y - 24.0, 150.0, 48.0), "HEAR IT", false, None);
         f.button(Id::Shift, (356.0, BAR_Y - 24.0, 100.0, 48.0), "SHIFT", self.shift, None);
         f.text((460.0, BAR_Y - 24.0, 324.0, 48.0), "PADS PLAY THE SLOT", TEXT, ink(0.6), 0);
+    }
+}
+
+impl RunnelApp {
+    /// SONG: the order list, big enough to tap, and the tools beside it.
+    pub(super) fn song_view(&self, f: &mut Frame) {
+        let top = self.ord.saturating_sub(3);
+        for i in 0..4 {
+            let at = top + i;
+            if at >= self.p.order.len() {
+                f.ghost((0.0, STRIP_Y + i as f32 * 50.0, 380.0, 48.0), "");
+                continue;
+            }
+            let pat = self.p.order[at] as usize;
+            let pt = self.p.pattern(pat);
+            let label = format!("{:02} PAT {:02X} {:>2}R {:>3} NOTES", at + 1, pat, pt.len(), pt.count());
+            f.button(Id::OrderRow(i as u8), (0.0, STRIP_Y + i as f32 * 50.0, 380.0, 48.0), &label, at == self.ord, None);
+        }
+        let b = |f: &mut Frame, id: Id, x: f32, y: f32, w: f32, l: &str, on: bool| f.button(id, (x, y, w, 48.0), l, on, None);
+        b(f, Id::OrderAdd, 392.0, STRIP_Y, 190.0, "F2 ADD", false);
+        b(f, Id::OrderDel, 590.0, STRIP_Y, 190.0, "F3 DELETE", false);
+        b(f, Id::OrderUp, 392.0, STRIP_Y + 50.0, 190.0, "MOVE UP", false);
+        b(f, Id::OrderDown, 590.0, STRIP_Y + 50.0, 190.0, "MOVE DOWN", false);
+        b(f, Id::PatNew, 392.0, STRIP_Y + 100.0, 190.0, "F4 NEW PAT", false);
+        b(f, Id::PatCopy, 590.0, STRIP_Y + 100.0, 190.0, "COPY PAT", false);
+        b(f, Id::PlayMode, 392.0, STRIP_Y + 150.0, 388.0, if self.p.song_mode { "PLAYS: THE WHOLE SONG" } else { "PLAYS: ONE PATTERN" }, self.p.song_mode);
+        b(f, Id::Minus, 392.0, STRIP_Y + 200.0, 100.0, "-", false);
+        b(f, Id::Plus, 494.0, STRIP_Y + 200.0, 100.0, "+", false);
+        b(f, Id::Shift, 596.0, STRIP_Y + 200.0, 100.0, "SHIFT", self.shift);
+        b(f, Id::Soft(0), 698.0, STRIP_Y + 200.0, 82.0, "F1 VIEW", false);
+        let secs = self.p.song_seconds();
+        f.text((0.0, STRIP_Y + 252.0, 780.0, 20.0), &format!("SONG: {} ENTRIES, {} ROWS, {}:{:02} AT {:.0} BPM", self.p.order.len(), self.p.song_rows(), secs as u32 / 60, secs as u32 % 60, self.p.bpm), TEXT, ink(0.8), 0);
+    }
+
+    /// MIX: a fader, a meter, MUTE and SOLO for each track, then the shared room and the master.
+    pub(super) fn mix_view(&self, f: &mut Frame) {
+        let solo = self.p.solo.iter().any(|s| *s);
+        for t in 0..TRACKS {
+            let x = t as f32 * 98.0;
+            let sel = self.mix_sel == t;
+            let fader = (x, STRIP_Y, 96.0, 100.0);
+            f.rect(fader, ink(0.06), if sel { accent(1.0) } else { ink(0.25) }, 4.0);
+            let lv = self.p.level[t];
+            f.rect((x + 2.0, STRIP_Y + 100.0 * (1.0 - lv), 70.0, 100.0 * lv), rgb(TRACK_RGB[t], 0.45), NOPAINT, 2.0);
+            let m = self.sh.meters[t].get().clamp(0.0, 1.0);
+            f.rect((x + 76.0, STRIP_Y + 100.0 * (1.0 - m), 16.0, 100.0 * m), rgb(TRACK_RGB[t], 0.95), NOPAINT, 2.0);
+            f.text((x, STRIP_Y, 74.0, 20.0), &format!("{} {:.0}", t + 1, lv * 100.0), TEXT, ink(1.0), 1);
+            let pan = self.p.pan[t];
+            let pt = if pan < 0.4 { "PAN L" } else if pan > 0.6 { "PAN R" } else { "PAN C" };
+            f.text((x, STRIP_Y + 78.0, 74.0, 20.0), pt, TEXT, ink(0.8), 1);
+            f.widgets.push(Wid { r: fader, id: Id::Fader(t as u8) });
+            f.button(Id::Mute(t as u8), (x, STRIP_Y + 104.0, 96.0, 48.0), if self.p.mute[t] { "MUTED" } else { "MUTE" }, self.p.mute[t], None);
+            let audible = !self.p.mute[t] && (!solo || self.p.solo[t]);
+            f.button(Id::Solo(t as u8), (x, STRIP_Y + 154.0, 96.0, 48.0), if self.p.solo[t] { "SOLO ON" } else if audible { "SOLO" } else { "OFF" }, self.p.solo[t], None);
+        }
+        let slider = |f: &mut Frame, id: Id, x: f32, label: &str, v: f32, sel: bool| {
+            let r = (x, STRIP_Y + 208.0, 386.0, 48.0);
+            f.rect(r, ink(0.06), if sel { accent(1.0) } else { ink(0.25) }, 4.0);
+            f.rect((r.0 + 2.0, r.1 + 2.0, (r.2 - 4.0) * v, r.3 - 4.0), accent(0.35), NOPAINT, 3.0);
+            f.text(r, &format!("{label} {:.0}", v * 100.0), TEXT, ink(1.0), 1);
+            f.widgets.push(Wid { r, id });
+        };
+        slider(f, Id::SpaceFader, 0.0, "SPACE (ROOM)", self.p.space, self.mix_sel == 8);
+        slider(f, Id::MasterFader, 394.0, "MASTER", self.p.master, self.mix_sel == 9);
+    }
+
+    /// FILE: starter songs, five save slots, SAVE, LOAD, EXPORT and NEW.
+    pub(super) fn file_view(&self, f: &mut Frame) {
+        let sel = self.file_sel;
+        f.text((0.0, STRIP_Y - 2.0, 784.0, 18.0), "STARTER SONGS", TEXT, ink(0.7), 0);
+        for i in 0..4 {
+            f.button(Id::Starter(i as u8), (i as f32 * 196.0, STRIP_Y + 18.0, 194.0, 48.0), &fit(STARTERS[i].name, 22), sel == i, None);
+        }
+        f.text((0.0, STRIP_Y + 72.0, 784.0, 18.0), "SAVE SLOTS (CHOOSE ONE, THEN SAVE OR LOAD)", TEXT, ink(0.7), 0);
+        for i in 0..files::SLOTS {
+            let name = self.slot_names[i].as_deref().map(|n| fit(n, 12)).unwrap_or_else(|| "EMPTY".to_string());
+            f.button(Id::Slot(i as u8 + 1), (i as f32 * 157.0, STRIP_Y + 92.0, 155.0, 48.0), &format!("{} {}", i + 1, name), self.slot == i + 1, Some(if sel == 4 + i { 0xFFFFFF } else { TRACK_RGB[i] }));
+        }
+        let acts = [("SAVE", Id::Save), ("LOAD", Id::Load), ("EXPORT WAV", Id::Export), ("NEW SONG", Id::New)];
+        for (i, (l, id)) in acts.iter().enumerate() {
+            f.button(*id, (i as f32 * 196.0, STRIP_Y + 148.0, 194.0, 48.0), l, sel == 9 + i, None);
+        }
+        f.button(Id::Plus, (0.0, STRIP_Y + 204.0, 194.0, 48.0), "DO IT", false, None);
+        f.button(Id::Soft(0), (196.0, STRIP_Y + 204.0, 194.0, 48.0), "F1 NEXT VIEW", false, None);
+        let on = match sel {
+            0..=3 => format!("CURSOR: STARTER {}. {}", STARTERS[sel].name.to_uppercase(), STARTERS[sel].blurb.to_uppercase()),
+            4..=8 => format!("CURSOR: SLOT {}", sel - 3),
+            9 => format!("CURSOR: SAVE TO SLOT {}", self.slot),
+            10 => format!("CURSOR: LOAD SLOT {}", self.slot),
+            11 => format!("CURSOR: EXPORT {:.0} S TO A WAV", self.p.song_seconds() + 2.5),
+            _ => "CURSOR: START A NEW EMPTY SONG".to_string(),
+        };
+        f.text((0.0, STRIP_Y + 256.0, 784.0, 18.0), &fit(&on, 92), TEXT, ink(0.9), 0);
+        if !self.last_export.is_empty() {
+            f.text((0.0, STRIP_Y + 274.0, 784.0, 18.0), &fit(&format!("LAST EXPORT: {}", self.last_export.to_uppercase()), 92), TEXT, ink(0.7), 0);
+        }
+    }
+}
+
+/// Tracks side by side on the 320 x 240 layout.
+pub const COMPACT_TRACKS: usize = 3;
+const COMPACT_ROWS: usize = 10;
+const COMPACT_COL_W: f32 = 98.0;
+const COMPACT_X0: f32 = 26.0;
+const COMPACT_Y0: f32 = 38.0;
+const COMPACT_ROW_H: f32 = 16.0;
+
+impl RunnelApp {
+    /// The pattern grid for the pocket device's 320 x 240 screen. There is no touch there, so there are no widgets: the
+    /// four soft keys are named in a line of text and the D-pad, -/+ and SHIFT do the rest. This is a layout only: it has
+    /// been drawn in the simulator and never run on the device.
+    pub fn compact_frame(&self) -> Frame {
+        let mut f = Frame::default();
+        if self.view != View::Pattern {
+            f.text((0.0, 100.0, 320.0, 18.0), &format!("{} HAS NO 320x240", self.view.name()), TEXT, ink(0.8), 1);
+            f.text((0.0, 120.0, 320.0, 18.0), "LAYOUT YET: F1 GOES BACK", TEXT, ink(0.8), 1);
+            return f;
+        }
+        let pat = self.p.pat as usize;
+        let len = self.p.cur_len();
+        let head = format!("{} {:.0} BPM PAT {:02X} {}", if self.running() { "PLAY" } else { "STOP" }, self.p.bpm, pat, if self.rec { "REC" } else { "" });
+        f.text((0.0, 0.0, 320.0, 18.0), &head, TEXT, if self.rec { rgb(REC_RED, 1.0) } else { ink(1.0) }, 0);
+        let first = (self.cur.track / COMPACT_TRACKS * COMPACT_TRACKS).min(TRACKS - COMPACT_TRACKS);
+        let top = self.cur.row.saturating_sub(COMPACT_ROWS / 2).min(len.saturating_sub(COMPACT_ROWS));
+        let solo = self.p.solo.iter().any(|s| *s);
+        for c in 0..COMPACT_TRACKS {
+            let t = first + c;
+            let x0 = COMPACT_X0 + c as f32 * COMPACT_COL_W;
+            let audible = !self.p.mute[t] && (!solo || self.p.solo[t]);
+            let mark = if self.p.mute[t] { "-" } else if self.p.solo[t] { "*" } else { "" };
+            let sel = t == self.cur.track;
+            if sel {
+                f.rect((x0, 20.0, COMPACT_COL_W - 2.0, 18.0), rgb(TRACK_RGB[t], 0.28), rgb(TRACK_RGB[t], 1.0), 3.0);
+            }
+            f.text((x0, 20.0, COMPACT_COL_W - 2.0, 18.0), &format!("{mark}{} {}", t + 1, KIND_NAMES[self.p.inst[t][0].kind as usize]), TEXT, rgb(TRACK_RGB[t], if audible { 1.0 } else { 0.4 }), 0);
+        }
+        let head_row = self.playhead();
+        for i in 0..COMPACT_ROWS {
+            let row = top + i;
+            if row >= len {
+                break;
+            }
+            let y = COMPACT_Y0 + i as f32 * COMPACT_ROW_H;
+            if row % 4 == 0 {
+                f.rect((0.0, y, 320.0, COMPACT_ROW_H - 1.0), ink(0.06), NOPAINT, 0.0);
+            }
+            if row == self.cur.row {
+                f.rect((0.0, y, 320.0, COMPACT_ROW_H - 1.0), accent(0.1), accent(0.5), 0.0);
+            }
+            if head_row == Some(row) {
+                f.rect((0.0, y, 320.0, COMPACT_ROW_H - 1.0), accent(0.22), NOPAINT, 0.0);
+            }
+            f.text((0.0, y, 24.0, COMPACT_ROW_H), &format!("{row:02X}"), TEXT, ink(if row % 4 == 0 { 0.9 } else { 0.5 }), 1);
+            for c in 0..COMPACT_TRACKS {
+                let t = first + c;
+                let x0 = COMPACT_X0 + c as f32 * COMPACT_COL_W;
+                let s = self.p.step(pat, row, t);
+                for fld in 0..FIELDS {
+                    let at_cursor = self.cur.head.is_none() && self.cur.track == t && self.cur.row == row && self.cur.field == fld;
+                    let text = self.field_text(&s, fld);
+                    let cell = (x0 + FIELD_X[fld], y, FIELD_W[fld], COMPACT_ROW_H - 1.0);
+                    if at_cursor {
+                        f.rect(cell, accent(0.95), accent(1.0), 2.0);
+                    }
+                    if !text.is_empty() {
+                        let colour = if at_cursor { paper(1.0) } else if fld == F_NOTE { ink(if s.note == 0 { 0.3 } else { 1.0 }) } else if fld == F_INST { rgb(TRACK_RGB[t], 1.0) } else if fld == F_VOL { ink(0.7) } else { accent(1.0) };
+                        f.text(cell, &text, TEXT, colour, 0);
+                    }
+                }
+            }
+        }
+        let softs = if self.shift { "F1 VIEW F2 BLOCK F3 CUT F4 MIX" } else { "F1 VIEW F2 BLOCK F3 COPY F4 PASTE" };
+        f.text((0.0, 200.0, 320.0, 18.0), softs, TEXT, ink(0.6), 0);
+        let info = if !self.status.is_empty() { self.status.clone() } else { self.inspector() };
+        f.text((0.0, 220.0, 320.0, 18.0), &fit(&info, 38), TEXT, if self.status.is_empty() { ink(0.85) } else { accent(1.0) }, 0);
+        f
     }
 }

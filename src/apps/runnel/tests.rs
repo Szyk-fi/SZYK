@@ -346,6 +346,15 @@ fn a_note_played_from_the_screen_sounds_while_stopped() {
 
 // ---------------------------------------------------------------- M2: editing
 
+/// An app that keeps the files already in `dir` (unlike `app()`, which starts from an empty folder).
+fn app_at(dir: &std::path::Path) -> RunnelApp {
+    crate::test_rng::isolate();
+    let mb = Arc::new(ModBus::new());
+    let mut a = RunnelApp::new(Clock::shared(), Arc::clone(&mb), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+    a.dir = dir.to_path_buf();
+    a
+}
+
 fn blank_app() -> RunnelApp {
     let mut a = app();
     a.p = blank();
@@ -616,8 +625,7 @@ fn knob_on_a_selected_block_transposes_it() {
 #[test]
 fn sound_view_edits_slots_with_the_keys_and_hears_them() {
     let mut a = blank_app();
-    a.press(Id::Soft(0));
-    assert_eq!(a.view, View::Sound);
+    a.set_view(View::Sound);
     a.cur.track = 3;
     a.snd = (2, 0);
     a.change(1, false);
@@ -659,4 +667,301 @@ fn every_widget_is_big_enough_and_every_text_readable() {
             }
         }
     }
+}
+
+// ---------------------------------------------------------------- M4: song, mix, files
+
+fn key(a: &mut RunnelApp, f: impl FnOnce(&mut Input)) {
+    let mut i = Input::default();
+    f(&mut i);
+    a.tick(&i);
+    a.tick(&Input::default());
+}
+
+#[test]
+fn the_order_list_adds_deletes_moves_and_never_empties() {
+    let mut a = blank_app();
+    assert_eq!(a.p.order.len(), 1);
+    a.order_del();
+    assert_eq!(a.p.order.len(), 1, "the last entry stays");
+    a.pat_new();
+    assert_eq!(a.p.order.len(), 2);
+    assert_ne!(a.p.order[1], a.p.order[0]);
+    assert_eq!(a.p.pat, a.p.order[1], "the new pattern opens for editing");
+    let np = a.p.pat as usize;
+    *a.p.step_mut(np, 0, 0) = Step { note: 60, inst: 1, vol: 0, fx: 0, param: 0 };
+    a.pat_copy();
+    assert_eq!(a.p.order.len(), 3);
+    let copy = a.p.order[2] as usize;
+    assert_eq!(a.p.step(copy, 0, 0).note, 60, "the copy has the notes");
+    a.order_move(-1);
+    assert_eq!(a.p.order[1] as usize, copy);
+    a.order_add();
+    assert_eq!(a.p.order.len(), 4);
+    a.change_song(1, false);
+    assert_eq!(a.p.pat, a.p.order[a.ord]);
+    a.undo();
+    a.order_del();
+    assert_eq!(a.p.order.len(), 3);
+    a.undo();
+    assert_eq!(a.p.order.len(), 4);
+    while a.p.order.len() < MAX_ORDER {
+        a.order_add();
+    }
+    a.order_add();
+    assert_eq!(a.p.order.len(), MAX_ORDER);
+}
+
+#[test]
+fn song_play_mode_toggles_and_the_song_has_a_length() {
+    let mut a = blank_app();
+    let was = a.p.song_mode;
+    a.play_mode();
+    assert_ne!(a.p.song_mode, was);
+    assert!(a.p.song_seconds() > 0.0);
+}
+
+#[test]
+fn mix_faders_keys_and_touch_agree() {
+    let mut a = blank_app();
+    a.view = View::Mix;
+    a.mix_sel = 2;
+    a.change(-1, true);
+    assert!((a.p.level[2] - (blank().level[2] - 0.1)).abs() < 1e-4, "{}", a.p.level[2]);
+    a.nav_x(1);
+    assert_eq!((a.mix_sel, a.cur.track), (3, 3));
+    a.nav_y(1);
+    assert!((a.p.pan[3] - blank().pan[3]).abs() > 0.05, "UP and DOWN pan the track");
+    a.mix_sel = 9;
+    a.change(-1, true);
+    assert!((a.p.master - (blank().master - 0.1)).abs() < 1e-4);
+    // a finger on the fader of track 5, a quarter of the way down
+    let f = a.frame();
+    let w = f.widgets.iter().find(|w| w.id == Id::Fader(5)).copied().unwrap();
+    a.widgets = f.widgets;
+    a.pointer(w.r.0 + 10.0, w.r.1 + w.r.3 * 0.25);
+    a.pointer(-1.0, -1.0);
+    assert!((a.p.level[5] - 0.75).abs() < 0.03, "{}", a.p.level[5]);
+    a.legend(14);
+    assert!(a.p.mute[5]);
+}
+
+#[test]
+fn mute_solo_and_master_change_what_is_heard() {
+    let mut p = Project::default();
+    apply_starter(&mut p, 0);
+    p.space = 0.0;
+    let base = peak(&render(&p, 32, 0.2));
+    assert!(base > 0.02);
+    let mut m = p.clone();
+    m.mute = [true; TRACKS];
+    assert!(peak(&render(&m, 32, 0.2)) < 1e-4, "all muted is silent");
+    let mut s = p.clone();
+    s.solo[0] = true;
+    let solo = peak(&render(&s, 32, 0.2));
+    assert!(solo > 0.0 && solo <= base + 1e-4);
+    let mut q = p.clone();
+    q.master = 0.0;
+    let w = render(&q, 32, 0.2);
+    assert!(peak(&w[w.len() / 2..]) < 1e-4, "master 0 is silent once the fader has settled");
+}
+
+#[test]
+fn save_and_load_are_per_copy_and_per_slot() {
+    let mut a = blank_app();
+    put(&mut a.p, 3, 4, 67, 1, 0, 0);
+    a.p.name = "My Song".into();
+    a.slot = 2;
+    a.file_sel = 9;
+    a.file_do();
+    assert!(a.status.starts_with("SAVED"), "{}", a.status);
+    assert_eq!(a.slot_names[1].as_deref(), Some("My Song"));
+    // another copy of the app has its own folder
+    let other = std::env::temp_dir().join(format!("runnel-other-{:?}", std::thread::current().id()));
+    let _ = std::fs::remove_dir_all(&other);
+    let mut b = app_at(&other);
+    b.slot = 2;
+    b.file_sel = 10;
+    b.file_do();
+    assert_eq!(b.status, "NOTHING SAVED THERE");
+    assert_ne!(files::dir_for("runnel"), files::dir_for("runnel-2"));
+    // the same copy later, a fresh start
+    let mut c = app_at(&a.dir);
+    c.slot = 2;
+    c.file_sel = 10;
+    c.file_do();
+    assert_eq!(c.p.step(0, 3, 4).note, 67);
+    assert_eq!(c.p.name, "My Song");
+    c.undo();
+    assert_ne!(c.p.name, "My Song", "a load can be undone");
+    let _ = std::fs::remove_dir_all(&b.dir);
+}
+
+#[test]
+fn the_auto_slot_brings_the_song_back() {
+    let mut a = blank_app();
+    put(&mut a.p, 1, 1, 61, 1, 0, 0);
+    a.mark();
+    a.on_exit();
+    let mut b = app_at(&a.dir);
+    b.restore_auto();
+    assert_eq!(b.p.step(0, 1, 1).note, 61);
+}
+
+#[test]
+fn a_junk_save_file_does_not_load() {
+    let a = blank_app();
+    std::fs::create_dir_all(&a.dir).unwrap();
+    std::fs::write(files::slot_path(&a.dir, 3), "not json").unwrap();
+    assert!(files::load_from(&a.dir, 3).is_err());
+}
+
+#[test]
+fn the_wav_export_is_valid_the_right_length_and_does_not_clip() {
+    let mut p = Project::default();
+    apply_starter(&mut p, 0);
+    let dir = std::env::temp_dir().join(format!("runnel-wav-{:?}", std::thread::current().id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let e = files::export_wav(&p, &dir).expect("export");
+    let mut r = hound::WavReader::open(&e.path).expect("a readable wav");
+    let spec = r.spec();
+    assert_eq!((spec.channels, spec.sample_rate, spec.bits_per_sample), (2, files::EXPORT_RATE, 24));
+    let samples: Vec<i32> = r.samples::<i32>().map(|s| s.unwrap()).collect();
+    let secs = samples.len() as f32 / 2.0 / files::EXPORT_RATE as f32;
+    let want = p.song_seconds() + 2.5;
+    assert!((secs - want).abs() < 0.05, "length {secs} vs {want}");
+    let top = samples.iter().map(|s| s.abs()).max().unwrap() as f32 / 8_388_607.0;
+    assert!(top > 0.05, "the export is not silent: {top}");
+    assert!(top <= 1.0);
+    let clipped = samples.iter().filter(|s| s.abs() as f32 >= 8_388_607.0 * 0.999).count();
+    assert_eq!(clipped, 0, "the export clips");
+    assert!((top - e.peak).abs() < 0.01);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_export_runs_from_the_file_view_on_a_worker() {
+    let mut a = blank_app();
+    apply_starter(&mut a.p, 2);
+    a.sync();
+    a.export_dir = std::env::temp_dir().join(format!("runnel-exp-{:?}", std::thread::current().id()));
+    let _ = std::fs::remove_dir_all(&a.export_dir);
+    a.view = View::File;
+    a.file_sel = 11;
+    key(&mut a, |i| i.nav_select = false);
+    a.press(Id::Export);
+    assert!(a.exporting);
+    for _ in 0..600 {
+        a.poll_export();
+        if !a.exporting {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(!a.exporting, "{}", a.status);
+    assert!(a.status.starts_with("EXPORTED"), "{}", a.status);
+    assert!(a.export_dir.join(format!("{}.wav", files::file_stem(&a.p.name))).exists());
+    let _ = std::fs::remove_dir_all(&a.export_dir);
+}
+
+#[test]
+fn starters_and_new_song_load_and_undo() {
+    let mut a = blank_app();
+    a.view = View::File;
+    a.press(Id::Starter(1));
+    assert_eq!(a.p.name, STARTERS[1].name);
+    a.press(Id::New);
+    assert_eq!(a.p.used_patterns(), 0);
+    a.undo();
+    assert_eq!(a.p.name, STARTERS[1].name);
+}
+
+#[test]
+fn every_view_can_be_reached_and_worked_with_keys_alone() {
+    let mut a = blank_app();
+    let mut seen = vec![a.view];
+    for _ in 0..VIEWS.len() {
+        // SHIFT held, pad 8: NEXT VIEW
+        key(&mut a, |i| {
+            i.shoulders[0] = true;
+            i.grid[8] = true;
+        });
+        if !seen.contains(&a.view) {
+            seen.push(a.view);
+        }
+        // every view takes the whole key set without trouble
+        for _ in 0..3 {
+            key(&mut a, |i| i.nav_x = 1);
+            key(&mut a, |i| i.nav_x = -1);
+            key(&mut a, |i| i.navigation_steps = 1);
+            key(&mut a, |i| i.navigation_steps = -1);
+            key(&mut a, |i| i.knob1 = 1);
+            key(&mut a, |i| i.knob1 = -1);
+            key(&mut a, |i| i.grid[3] = true);
+            key(&mut a, |i| {
+                i.shoulders[0] = true;
+                i.nav_x = 1;
+            });
+        }
+        let f = a.frame();
+        assert!(!f.cells.is_empty() && !f.widgets.is_empty());
+    }
+    assert_eq!(seen.len(), VIEWS.len(), "keys reached {seen:?}");
+    // PLAY from the knob press in any view, and it is music
+    let mut a = app();
+    key(&mut a, |i| i.knob1_press = true);
+    assert!(a.running());
+}
+
+#[test]
+fn a_storm_of_taps_in_every_view_does_not_panic() {
+    let mut a = blank_app();
+    a.export_dir = std::env::temp_dir().join("runnel-storm-exp");
+    let mut x = 99u32;
+    for _ in 0..3000 {
+        x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+        if x % 61 == 0 {
+            a.view = VIEWS[(x >> 12) as usize % VIEWS.len()];
+        }
+        let f = a.frame();
+        a.widgets = f.widgets.clone();
+        if f.widgets.is_empty() {
+            continue;
+        }
+        let w = f.widgets[(x >> 8) as usize % f.widgets.len()];
+        if matches!(w.id, Id::Export) {
+            continue;
+        }
+        a.pointer(w.r.0 + w.r.2 * 0.5, w.r.1 + w.r.3 * 0.5);
+        a.pointer(-1.0, -1.0);
+    }
+    let _ = std::fs::remove_dir_all(&a.export_dir);
+}
+
+
+#[test]
+fn the_compact_layout_fits_320_by_240_with_text_of_14_and_no_touch() {
+    let mut a = blank_app();
+    a.layout = ui::ROMP;
+    for track in 0..TRACKS {
+        for row in [0usize, 5, 17, 31] {
+            for field in 0..FIELDS {
+                a.cur = Cursor { row, track, field, head: None };
+                let f = a.compact_frame();
+                assert!(f.widgets.is_empty(), "no touch zones on the pocket screen");
+                for c in &f.cells {
+                    assert!(c.x >= 0.0 && c.y >= 0.0 && c.x + c.w <= 320.5 && c.y + c.h <= 240.5, "outside 320x240: {:?} {} {} {} {}", c.text, c.x, c.y, c.w, c.h);
+                    if !c.text.is_empty() {
+                        assert!(c.size >= 14.0);
+                        assert!(c.text.chars().count() as f32 * 8.4 <= c.w + 1.0, "text wider than its cell: {:?} in {}", c.text, c.w);
+                    }
+                }
+                assert!(f.cells.iter().any(|c| c.fill.k == 2 && c.fill.a > 0.9), "the cursor is visible at {track},{row},{field}");
+            }
+        }
+    }
+    let e = a.extra();
+    assert_eq!((e.w, e.h), (320.0, 240.0));
+    a.view = View::Mix;
+    assert!(!a.compact_frame().cells.is_empty(), "a screen without a compact layout says so");
 }
