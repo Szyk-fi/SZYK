@@ -111,3 +111,34 @@ fn stopped_engine_is_silent() {
     }
     assert!(peak < 0.001, "stopped engine makes sound: {peak}");
 }
+
+fn tap(a: &mut CairnApp, id: Id) {
+    a.extra();
+    let w = a.widgets.iter().find(|w| w.id == id).unwrap_or_else(|| panic!("no widget {id:?}")).r;
+    let (x, y) = (w.0 + w.2 / 2.0, w.1 + w.3 / 2.0);
+    a.pointer(x, y);
+    a.pointer(-1.0, -1.0);
+}
+
+#[test]
+fn touch_paint_drag_then_undo_then_redo() {
+    let mut a = app();
+    tap(&mut a, Id::Track(0));
+    tap(&mut a, Id::Track(0)); // second tap mutes: still undoable
+    a.extra();
+    let find = |a: &CairnApp, id: Id| a.widgets.iter().find(|w| w.id == id).unwrap().r;
+    let r = find(&a, Id::Cell(2, 8));
+    a.pointer(r.0 + 5.0, r.1 + 5.0);
+    for c in 9..=12u8 {
+        let r = find(&a, Id::Cell(2, c));
+        a.pointer(r.0 + 5.0, r.1 + 5.0);
+    }
+    a.pointer(-1.0, -1.0);
+    let n = a.undo.len();
+    tap(&mut a, Id::Undo);
+    assert_eq!(a.undo.len(), n - 1, "UNDO took one step back");
+    a.extra();
+    assert!(a.widgets.iter().any(|w| w.id == Id::Redo), "REDO is a button after an undo");
+    tap(&mut a, Id::Redo);
+    assert_eq!(a.undo.len(), n);
+}

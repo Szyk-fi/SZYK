@@ -274,8 +274,12 @@ impl CairnApp {
         }
         let clip = self.p.clip(self.p.scene as usize, t);
         let degs: Vec<i32> = clip.cells.iter().take(self.p.steps()).flat_map(|c| c.degrees()).collect();
+        // the four-row window that holds the most notes (the lowest of equals, so a bass line shows its root)
         self.row_off[t] = match (degs.iter().min(), degs.iter().max()) {
-            (Some(lo), Some(hi)) => ((lo + hi) / 2 - 1).max(DEG_MIN),
+            (Some(lo), Some(hi)) => (*lo - 3..=*hi)
+                .max_by_key(|off| (degs.iter().filter(|d| **d >= *off && **d < *off + 4).count(), -*off))
+                .unwrap_or(0)
+                .max(DEG_MIN),
             _ => 0,
         };
     }

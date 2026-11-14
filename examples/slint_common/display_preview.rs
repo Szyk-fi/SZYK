@@ -82,7 +82,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -249,6 +249,7 @@ pub fn render(directory: &str) {
     verify_controls_touch(&ui, &window, directory);
     verify_studio(&ui, &window, directory);
     verify_drums(&ui, &window, directory);
+    verify_cairn(&ui, &window, directory);
     verify_loom(&ui, &window, directory);
     verify_slicer(&ui, &window, directory);
     verify_oc_panel(&ui, &window, directory);
@@ -3969,4 +3970,188 @@ fn render_home_tiles(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
         window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800,480); r.render(px.make_mut_slice(),800); });
         save(window, directory, &format!("home-tile-{n}"), 800, 480);
     }
+}
+
+/// Cairn on the real panel: a still of every screen and state, and real pointer sequences through the shell
+/// (tabs, play, a tap and a drag on the grid, IDEA, BUILD A SONG, a fader drag, save, export).
+fn verify_cairn(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::cairn::ui::{Id, View};
+    use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Cairn".into());
+    let tmp = std::env::temp_dir().join(format!("cairn-shots-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::env::set_var("PORTAMAX_SAVES_DIR", &tmp);
+    let clock = Arc::new(clock::Clock::new());
+    let bus = Arc::new(AudioBus::new());
+    let mut app = apps::cairn::CairnApp::new(Arc::clone(&clock), Arc::new(ModBus::new()), Arc::clone(&bus), Arc::new(MixerBus::new()));
+    app.export_dir = tmp.join("exports");
+    let app = Rc::new(RefCell::new(app));
+    let mut proc = app.borrow_mut().audio_processor().unwrap();
+    let run = |blocks: usize, proc: &mut Box<dyn audio::AudioProcessor>| {
+        let mut buf = vec![0.0f32; 512 * 2];
+        for _ in 0..blocks {
+            buf.iter_mut().for_each(|x| *x = 0.0);
+            proc.process(&mut buf, 2, 48_000.);
+            app.borrow_mut().tick(&Input::default());
+        }
+    };
+    let refresh = |ui: &LiveHomeScreen| {
+        let mut a = app.borrow_mut();
+        ui.set_hint_text(a.hint().into());
+        ui.set_transport_action(a.transport_action().unwrap_or("").into());
+        let extra = a.slint_extra();
+        drop(a);
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let shot = |name: &str| save(window, directory, &format!("studio1-{name}"), 800, 480);
+    let seen = Rc::new(RefCell::new(Vec::<(f32, f32)>::new()));
+    let (a2, s2) = (Rc::clone(&app), Rc::clone(&seen));
+    ui.on_screen_touched(move |x, y| { s2.borrow_mut().push((x, y)); a2.borrow_mut().pointer(x, y); });
+    refresh(ui);
+    let ev = |e: WindowEvent| ui.window().dispatch_event(e);
+    let mv = |x: f32, y: f32| ev(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
+    let down = |x: f32, y: f32| ev(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let up = |x: f32, y: f32| ev(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    seen.borrow_mut().clear();
+    mv(300., 250.); down(300., 250.);
+    let p0 = *seen.borrow().last().expect("a press on Cairn reaches the app");
+    mv(500., 400.);
+    let p1 = *seen.borrow().last().unwrap();
+    up(500., 400.);
+    let scale = (500. - 300.) / (p1.0 - p0.0);
+    let (ox, oy) = (300. - p0.0 * scale, 250. - p0.1 * scale);
+    let px = |x: f32, y: f32| (ox + x * scale, oy + y * scale);
+    let centre = |id: Id| -> (f32, f32) {
+        let mut a = app.borrow_mut();
+        a.extra();
+        let w = a.widgets.iter().find(|w| w.id == id).unwrap_or_else(|| panic!("no widget {id:?}")).r;
+        (w.0 + w.2 * 0.5, w.1 + w.3 * 0.5)
+    };
+    let tap_id = |id: Id| { let (x, y) = centre(id); let (a, b) = px(x, y); mv(a, b); down(a, b); up(a, b); };
+    let settle = |proc: &mut Box<dyn audio::AudioProcessor>| { run(6, proc); refresh(ui); };
+    // The fresh project: stopped, then one tap on PLAY.
+    settle(&mut proc);
+    shot("loop-fresh");
+    tap_id(Id::Play);
+    assert!(app.borrow().transport.running(), "one tap on PLAY starts the loop");
+    run(60, &mut proc); refresh(ui);
+    shot("loop-playing");
+    // Every track.
+    for (t, name) in ["beat", "perc", "bass", "chord", "lead", "pluck"].iter().enumerate() {
+        tap_id(Id::Track(t as u8));
+        assert_eq!(app.borrow().track, t);
+        settle(&mut proc);
+        shot(&format!("loop-{name}"));
+    }
+    // IDEA, a tap and a painted drag on the grid.
+    tap_id(Id::Track(0));
+    tap_id(Id::Idea);
+    settle(&mut proc);
+    shot("loop-idea");
+    let before = app.borrow().p.clip(0, 0).cells[1].lanes();
+    tap_id(Id::Cell(3, 1));
+    assert_ne!(app.borrow().p.clip(0, 0).cells[1].lanes() >> 3 & 1, before >> 3 & 1, "a tap flips a square");
+    let was_on = app.borrow().p.clip(0, 0).cells[8].lanes() >> 2 & 1 == 1;
+    let (x0, y0) = centre(Id::Cell(2, 8));
+    let (a, b) = px(x0, y0); mv(a, b); down(a, b);
+    for c in 9..=12u8 { let (x, y) = centre(Id::Cell(2, c)); let (a, b) = px(x, y); mv(a, b); }
+    let (x, y) = centre(Id::Cell(2, 12)); let (a, b) = px(x, y); up(a, b);
+    assert!((8..=12).all(|c| (app.borrow().p.clip(0, 0).cells[c].lanes() >> 2 & 1 == 1) == !was_on), "a drag paints the squares it crosses");
+    settle(&mut proc);
+    shot("loop-painted");
+    tap_id(Id::Undo);
+    assert!(app.borrow().can_redo(), "UNDO after a painted drag leaves a step to redo (the release of the drag reached the app)");
+    tap_id(Id::Redo);
+    // Recording.
+    tap_id(Id::Track(4));
+    tap_id(Id::Rec);
+    assert!(app.borrow().rec);
+    tap_id(Id::Key(2));
+    settle(&mut proc);
+    shot("loop-recording");
+    tap_id(Id::Rec);
+    // Song.
+    tap_id(Id::Tab(View::Song));
+    settle(&mut proc);
+    shot("song-empty");
+    tap_id(Id::Build);
+    assert!(app.borrow().p.song_mode && app.borrow().p.blocks.len() >= 5, "BUILD A SONG chains blocks");
+    run(40, &mut proc); refresh(ui);
+    shot("song-built");
+    tap_id(Id::Tile(2));
+    settle(&mut proc);
+    shot("song-block-selected");
+    tap_id(Id::Dup);
+    tap_id(Id::Riser);
+    settle(&mut proc);
+    shot("song-block-edited");
+    // Mix: a fader drag and the macros.
+    tap_id(Id::Tab(View::Mix));
+    settle(&mut proc);
+    shot("mix");
+    {
+        let (x, y) = centre(Id::Fader(3));
+        let (a, b) = px(x, y); mv(a, b); down(a, b);
+        let (a, b) = px(x, y - 60.); mv(a, b);
+        let (a, b) = px(x, y + 40.); mv(a, b); up(a, b);
+    }
+    tap_id(Id::Solo(2));
+    tap_id(Id::Mute(1));
+    settle(&mut proc);
+    shot("mix-dragged");
+    {
+        let (x, y) = centre(Id::Macro(0));
+        let (a, b) = px(x, y); mv(a, b); down(a, b);
+        let (a, b) = px(x, y - 50.); mv(a, b); up(a, b);
+        let (x, y) = centre(Id::Macro(1));
+        let (a, b) = px(x, y); mv(a, b); down(a, b);
+        let (a, b) = px(x, y - 40.); mv(a, b); up(a, b);
+    }
+    settle(&mut proc);
+    shot("mix-macros");
+    // Setup.
+    tap_id(Id::Tab(View::Setup));
+    settle(&mut proc);
+    shot("setup");
+    tap_id(Id::Root(7));
+    tap_id(Id::ScaleSel(2));
+    tap_id(Id::StyleSel(5));
+    tap_id(Id::BarsSel(4));
+    settle(&mut proc);
+    shot("setup-changed");
+    tap_id(Id::Surprise);
+    settle(&mut proc);
+    shot("setup-surprise");
+    // File: starters, save, load, export.
+    tap_id(Id::Tab(View::File));
+    settle(&mut proc);
+    shot("file");
+    tap_id(Id::Starter(3));
+    tap_id(Id::Slot(2));
+    tap_id(Id::Save);
+    tap_id(Id::Export);
+    for _ in 0..400 { run(2, &mut proc); if !app.borrow().last_export.is_empty() { break; } std::thread::sleep(std::time::Duration::from_millis(25)); }
+    assert!(!app.borrow().last_export.is_empty(), "EXPORT writes a WAV");
+    settle(&mut proc);
+    shot("file-saved-exported");
+    tap_id(Id::New);
+    settle(&mut proc);
+    shot("file-new-armed");
+    // Back to the loop on a melodic track, scrolled.
+    tap_id(Id::Tab(View::Loop));
+    tap_id(Id::Track(3));
+    tap_id(Id::OctUp);
+    settle(&mut proc);
+    shot("loop-chord-scrolled");
+    app.borrow_mut().coach_on = true;
+    run(200, &mut proc); refresh(ui);
+    shot("loop-coach");
+    std::env::remove_var("PORTAMAX_SAVES_DIR");
+    let _ = std::fs::remove_dir_all(&tmp);
 }

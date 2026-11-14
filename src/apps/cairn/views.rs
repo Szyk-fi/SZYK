@@ -145,9 +145,10 @@ impl CairnApp {
                 let root_row = !is_drum(t) && self.row_degree(row).rem_euclid(scale_len(self.p.scale)) == 0;
                 let fill = if on { rgb(color, if vel >= 100 { 1.0 } else { 0.8 }) } else if tail { rgb(color, 0.38) } else if root_row { ink(if group { 0.13 } else { 0.1 }) } else { ink(if group { 0.07 } else { 0.035 }) };
                 f.rect(inset, fill, if on { rgb(color, 1.0) } else { ink(0.22) }, 3.0);
-                if col == 0 && !on && !tail {
+                if col == 0 {
                     let label = if is_drum(t) { DRUM_LANES[t][row].to_string() } else { self.degree_name(t, self.row_degree(row)).to_string() };
-                    f.text((r.0 + 2.0, r.1, r.2 - 2.0, r.3), &label, TEXT, rgb(color, 0.9), 0);
+                    let tc = if on { rgb(0x0B0E12, 1.0) } else { rgb(color, 0.9) };
+                    f.text((r.0 + 2.0, r.1, r.2 - 2.0, r.3), &label, TEXT, tc, 0);
                 }
                 f.widgets.push(Wid { r, id: Id::Cell(row as u8, col as u8) });
             }
