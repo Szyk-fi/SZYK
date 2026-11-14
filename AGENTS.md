@@ -88,6 +88,10 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-14: Claude: Sweep, sixteen DJ moves on a pad each (branch `claude/starters`)
+- Max: the first of the five new beginner apps (the others, Band, Choir, Follow, Doodle, are proposals in `claude/rove-first-minute.md`). `src/apps/sweep.rs`, `apps/sweep/manifest.toml`: an effect that takes one chosen source (the Input row, like Looper; the bus has no master-mix source) and passes it through unchanged until a pad is held. Moves: four filter sweeps, two echoes, a reverb, a freeze, three stutters, a gate, a tape brake, reverse, crush and drop. All state is allocated in `new`; no locks on the audio thread. Tempo from the shared clock. Depth setting plus depth sensors and a `Sweep: Depth` jack; Mix setting and `Sweep: Mix` jack (the port audit wants one). Glass flavour `SWEEP`, scene kind 19, preview png, assign-menu exclusion line, manual 5.5.
+- Tests: ten in `sweep.rs` (each move measured: filters attenuate tones, the stutter repeats exactly, reverse falls, the echo lands on the eighth note with the right level, brake stops, the app drops and returns a source). Not heard by ear. The reverb's comb lengths are tuned at 48 kHz. `stop_audit::every_app_that_plays_by_itself...` fails about half the time on Norns with or without Sweep (pre-existing, not investigated).
+
 ### 2026-11-14: Claude: Theremin opens on the major pentatonic (branch `claude/theremin-scale`)
 - Max: from the song key work, the Theremin opened with Scale off (free pitch), so a first wave of the hand could land on wrong notes. `Scale` default is now 7 (major pentatonic); 0 is still free pitch. With the song key on it follows the song key's mode like before. Existing saved settings are not touched. Not heard by ear.
 

@@ -353,6 +353,7 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("duet", "reads the stick, pad pressure and shoulders itself (the pads are its keyboard, L1 + click steps the audio source)"),
     ("gesture", "reads the stick, the depth sensors and pad pressure itself (they are what it records)"),
     ("contour", "reads the pads itself (any pad fires the shape); R1 is its menu"),
+    ("sweep", "reads the pads and depth sensors itself (hold a pad for a move); R1 is its menu"),
     ("compare", "a panel of its own with R1 as its menu; it plays nothing from the stick or pads"),
     ("emcee", "reads the stick, hands and shoulders itself (MC gestures)"),
     ("grid", "reads the stick, hands and shoulders itself (grid performance)"),

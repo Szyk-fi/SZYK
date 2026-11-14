@@ -2124,7 +2124,7 @@ pub struct SzykDial {
 
 /// The panel of Membrane, Murmur, Bent and Graft (`apps/szyk_kit.rs` builds it): every field is the app's real
 /// state. `kind` picks the picture (0 Membrane, 1 Murmur, 2 Bent, 3 Graft; 4 Plate, 5 Throat, 6 Flock, 7 Kepler,
-/// 8 Strange, 9 Monsoon, 10 Biome, 11 Tank, 12 Gearbox, 13 Terrain, 14 Conductor, 15 Duet, 16 Gesture, 17 Contour, 18 Compare, which share flavour_glass_scene.slint); what `paths`, `values` and `labels`
+/// 8 Strange, 9 Monsoon, 10 Biome, 11 Tank, 12 Gearbox, 13 Terrain, 14 Conductor, 15 Duet, 16 Gesture, 17 Contour, 18 Compare, 19 Sweep, which share flavour_glass_scene.slint); what `paths`, `values` and `labels`
 /// hold is listed at the top of that picture's .slint file.
 #[derive(Default, Clone)]
 #[allow(dead_code)] // read by the Slint front end (examples/), not by this binary

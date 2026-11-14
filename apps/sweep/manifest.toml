@@ -1,0 +1,13 @@
+id = "sweep"
+name = "Sweep"
+category = "effect"
+description = "Sixteen DJ moves on any sound, one pad each: filter sweeps, echoes, stutters, a tape stop, reverse. Hold a pad, let go and it is back."
+audio_outputs = ["Sweep"]
+audio_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Sweep Level",
+    "Sweep: Depth",
+    "Sweep: Mix",
+]
+mod_outputs = []

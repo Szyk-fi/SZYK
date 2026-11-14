@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -214,6 +214,13 @@ pub static COMPARE: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
+/// Sweep: the moves in ice blue on night blue, the ones held in hot pink.
+pub static SWEEP: FlavourDef = FlavourDef {
+    bg: 0x040812, ink: 0xE8F1FF, dim: 0x7C8FB0, panel: 0x0C1424, panel_hi: 0x142038, panel_ink: 0xE8F1FF, panel_dim: 0x7C8FB0,
+    edge: 0x1F2D47, accent: 0x7CC4FF, accent2: 0xFF6FB5, signal: 0x7CC4FF, well: 0x02050C, trace: 0x7CC4FF, material: 0x142038, chrome: 0x08101E,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -244,5 +251,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "gesture", name: "Gesture", def: &GESTURE },
         Entry { id: "contour", name: "Contour", def: &CONTOUR },
         Entry { id: "compare", name: "Compare", def: &COMPARE },
+        Entry { id: "sweep", name: "Sweep", def: &SWEEP },
     ],
 };
