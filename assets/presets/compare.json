@@ -1,0 +1,121 @@
+{
+ "app": "compare",
+ "categories": [
+  "Gate",
+  "Window",
+  "Switch"
+ ],
+ "init": {
+  "Threshold": 0.5,
+  "Hysteresis": 0.1,
+  "Mode": 0.0,
+  "Width": 0.183673,
+  "Slew": 0.0
+ },
+ "presets": [
+  {
+   "name": "Zero Crossing",
+   "category": "Gate",
+   "character": "plain",
+   "purpose": "High while the signal is above zero.",
+   "values": {
+    "Threshold": 0.5,
+    "Hysteresis": 0.1,
+    "Mode": 0.0,
+    "Width": 0.183673,
+    "Slew": 0.0
+   }
+  },
+  {
+   "name": "Peaks Only",
+   "category": "Gate",
+   "character": "selective",
+   "purpose": "High only on the tops of the signal.",
+   "values": {
+    "Threshold": 0.85,
+    "Hysteresis": 0.2,
+    "Mode": 0.0,
+    "Width": 0.183673,
+    "Slew": 0.0
+   }
+  },
+  {
+   "name": "Troughs",
+   "category": "Gate",
+   "character": "inverted",
+   "purpose": "High while the signal is well below zero.",
+   "values": {
+    "Threshold": 0.2,
+    "Hysteresis": 0.2,
+    "Mode": 0.5,
+    "Width": 0.183673,
+    "Slew": 0.0
+   }
+  },
+  {
+   "name": "Sticky",
+   "category": "Gate",
+   "character": "reluctant",
+   "purpose": "The widest hysteresis: it changes its mind late.",
+   "values": {
+    "Threshold": 0.5,
+    "Hysteresis": 1.0,
+    "Mode": 0.0,
+    "Width": 0.183673,
+    "Slew": 0.0
+   }
+  },
+  {
+   "name": "Middle Window",
+   "category": "Window",
+   "character": "centred",
+   "purpose": "High while the signal is near zero.",
+   "values": {
+    "Threshold": 0.5,
+    "Hysteresis": 0.1,
+    "Mode": 1.0,
+    "Width": 0.183673,
+    "Slew": 0.0
+   }
+  },
+  {
+   "name": "Narrow Slot",
+   "category": "Window",
+   "character": "narrow",
+   "purpose": "High only in a thin band above the middle.",
+   "values": {
+    "Threshold": 0.65,
+    "Hysteresis": 0.05,
+    "Mode": 1.0,
+    "Width": 0.040816,
+    "Slew": 0.0
+   }
+  },
+  {
+   "name": "Soft Switch",
+   "category": "Switch",
+   "character": "smooth",
+   "purpose": "A to B with a 200 ms crossfade.",
+   "values": {
+    "Threshold": 0.5,
+    "Hysteresis": 0.2,
+    "Mode": 0.0,
+    "Width": 0.183673,
+    "Slew": 0.4
+   }
+  },
+  {
+   "name": "Slow Fade",
+   "category": "Switch",
+   "character": "gliding",
+   "purpose": "A to B over half a second.",
+   "values": {
+    "Threshold": 0.5,
+    "Hysteresis": 0.3,
+    "Mode": 0.0,
+    "Width": 0.183673,
+    "Slew": 1.0
+   }
+  }
+ ]
+}

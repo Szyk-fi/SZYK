@@ -77,7 +77,7 @@ impl App for MembraneApp {
         }
         let pads = self.host.surface.controls().pads;
         let read = |from: usize, n: usize| (from..from + n).map(|i| self.host.scope[i].get()).collect::<Vec<f32>>();
-        SlintExtra::Szyk(super::szyk_kit::membrane_extra(&read(0, 64), &read(S_TABLE, 64), pads, &self.host.params, self.host.scope[S_VOICES].get() as usize, self.host.scope[S_LEVEL].get()))
+        SlintExtra::Szyk(self.host.dress(super::szyk_kit::membrane_extra(&read(0, 64), &read(S_TABLE, 64), pads, &self.host.params, self.host.scope[S_VOICES].get() as usize, self.host.scope[S_LEVEL].get())))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

@@ -20,6 +20,12 @@ pub(crate) fn reset_play_dial(app: &mut dyn app::App, dial: i32) -> bool {
     app.reset_setting(&label)
 }
 
+/// A single tap on dial `dial` of an app's own panel: the app's knobs go to the setting it names.
+pub(crate) fn focus_play_dial(app: &mut dyn app::App, dial: i32) -> bool {
+    let Some(label) = play_dial_label(app, dial) else { return false; };
+    app.focus_setting(&label)
+}
+
 /// Where dial `dial` sits now (0..1), as the app shows it: its play column, or the Rove screen's dials for an app that builds
 /// that screen by hand.
 pub(crate) fn dial_norm(app: &mut dyn app::App, dial: i32) -> Option<f32> {

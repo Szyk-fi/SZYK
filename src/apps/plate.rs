@@ -149,7 +149,7 @@ impl App for PlateApp {
                 marks.extend([135.0 + x * 250.0, 6.0 + y * 250.0, 8.0 + 10.0 * p, 0.0]);
             }
         }
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             4,
             "PLATE",
             "MODAL PLATE \u{B7} 36 MODES",
@@ -162,7 +162,7 @@ impl App for PlateApp {
             marks,
             "MODES \u{B7} LOW TO HIGH",
             "PADS strike + rub   STICK pickup   L1 damp   CLICK centre hit   R1 menu",
-        ))
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

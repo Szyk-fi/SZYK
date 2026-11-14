@@ -88,7 +88,7 @@ impl App for MurmurApp {
         let scope = &self.host.scope;
         let n = (scope[S_COUNT].get() as usize).clamp(1, engine::MAX_PARTIALS);
         let levels: Vec<f32> = (0..n).map(|k| scope[S_LEVELS + k].get()).collect();
-        SlintExtra::Szyk(super::szyk_kit::murmur_extra(&levels, self.host.surface.controls().pads, &self.host.params, scope[S_ROOT].get() as u8, scope[S_FROZEN].get() > 0.5, scope[S_SOUNDING].get() > 0.5, scope[S_LEVEL].get()))
+        SlintExtra::Szyk(self.host.dress(super::szyk_kit::murmur_extra(&levels, self.host.surface.controls().pads, &self.host.params, scope[S_ROOT].get() as u8, scope[S_FROZEN].get() > 0.5, scope[S_SOUNDING].get() > 0.5, scope[S_LEVEL].get())))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

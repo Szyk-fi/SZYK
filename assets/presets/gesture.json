@@ -1,0 +1,112 @@
+{
+ "app": "gesture",
+ "categories": [
+  "Stick",
+  "Hands",
+  "Jack"
+ ],
+ "init": {
+  "Source": 0.0,
+  "Speed": 0.5,
+  "Smooth": 0.1,
+  "Mode": 0.0
+ },
+ "presets": [
+  {
+   "name": "Stick Loop",
+   "category": "Stick",
+   "character": "direct",
+   "purpose": "Records stick X and loops it.",
+   "values": {
+    "Source": 0.2,
+    "Speed": 0.5,
+    "Smooth": 0.1,
+    "Mode": 0.0
+   }
+  },
+  {
+   "name": "Slow Motion",
+   "category": "Stick",
+   "character": "slow",
+   "purpose": "Stick X played back at a quarter speed, smoothed.",
+   "values": {
+    "Source": 0.2,
+    "Speed": 0.0,
+    "Smooth": 0.6,
+    "Mode": 0.0
+   }
+  },
+  {
+   "name": "Double Time",
+   "category": "Stick",
+   "character": "fast",
+   "purpose": "Stick X played back at twice the speed.",
+   "values": {
+    "Source": 0.2,
+    "Speed": 0.75,
+    "Smooth": 0.0,
+    "Mode": 0.0
+   }
+  },
+  {
+   "name": "There and Back",
+   "category": "Stick",
+   "character": "swinging",
+   "purpose": "Stick X played forwards then backwards.",
+   "values": {
+    "Source": 0.2,
+    "Speed": 0.5,
+    "Smooth": 0.2,
+    "Mode": 1.0
+   }
+  },
+  {
+   "name": "Hand Wave",
+   "category": "Hands",
+   "character": "smooth",
+   "purpose": "Records the left hand over its sensor and loops it.",
+   "values": {
+    "Source": 0.6,
+    "Speed": 0.5,
+    "Smooth": 0.4,
+    "Mode": 0.0
+   }
+  },
+  {
+   "name": "One Shot Hand",
+   "category": "Hands",
+   "character": "single",
+   "purpose": "The right hand, played once per Reset.",
+   "values": {
+    "Source": 0.8,
+    "Speed": 0.5,
+    "Smooth": 0.2,
+    "Mode": 0.5
+   }
+  },
+  {
+   "name": "Pad Swell",
+   "category": "Hands",
+   "character": "pressed",
+   "purpose": "Pad pressure, played once and held.",
+   "values": {
+    "Source": 1.0,
+    "Speed": 0.5,
+    "Smooth": 0.3,
+    "Mode": 0.5
+   }
+  },
+  {
+   "name": "Jack Recorder",
+   "category": "Jack",
+   "character": "exact",
+   "purpose": "Records the In jack with no smoothing.",
+   "values": {
+    "Source": 0.0,
+    "Speed": 0.5,
+    "Smooth": 0.0,
+    "Mode": 0.0
+   }
+  }
+ ]
+}

@@ -1,0 +1,121 @@
+{
+ "app": "biome",
+ "categories": [
+  "Climate",
+  "Evolution",
+  "Time"
+ ],
+ "init": {
+  "Root": 0.375,
+  "Climate": 0.5,
+  "Mutation": 0.3,
+  "Year": 0.4,
+  "Space": 0.6
+ },
+ "presets": [
+  {
+   "name": "Temperate",
+   "category": "Climate",
+   "character": "balanced",
+   "purpose": "A world that stays between crowded and sparse.",
+   "values": {
+    "Root": 0.375,
+    "Climate": 0.5,
+    "Mutation": 0.3,
+    "Year": 0.4,
+    "Space": 0.6
+   }
+  },
+  {
+   "name": "Lush",
+   "category": "Climate",
+   "character": "crowded",
+   "purpose": "A warm climate: a full choir most of the year.",
+   "values": {
+    "Root": 0.375,
+    "Climate": 0.9,
+    "Mutation": 0.2,
+    "Year": 0.5,
+    "Space": 0.7
+   }
+  },
+  {
+   "name": "Harsh",
+   "category": "Climate",
+   "character": "sparse",
+   "purpose": "A cold world where few survive.",
+   "values": {
+    "Root": 0.375,
+    "Climate": 0.16,
+    "Mutation": 0.4,
+    "Year": 0.3,
+    "Space": 0.5
+   }
+  },
+  {
+   "name": "Cathedral",
+   "category": "Climate",
+   "character": "vast",
+   "purpose": "A lower key in the largest space.",
+   "values": {
+    "Root": 0.166667,
+    "Climate": 0.4,
+    "Mutation": 0.2,
+    "Year": 0.7,
+    "Space": 1.0
+   }
+  },
+  {
+   "name": "Fast Evolution",
+   "category": "Evolution",
+   "character": "restless",
+   "purpose": "Every child differs from its parents.",
+   "values": {
+    "Root": 0.375,
+    "Climate": 0.6,
+    "Mutation": 1.0,
+    "Year": 0.2,
+    "Space": 0.5
+   }
+  },
+  {
+   "name": "Stable Lineage",
+   "category": "Evolution",
+   "character": "faithful",
+   "purpose": "No mutation: melodies are passed on unchanged.",
+   "values": {
+    "Root": 0.375,
+    "Climate": 0.6,
+    "Mutation": 0.0,
+    "Year": 0.6,
+    "Space": 0.6
+   }
+  },
+  {
+   "name": "Long Seasons",
+   "category": "Time",
+   "character": "slow",
+   "purpose": "A twenty-minute year.",
+   "values": {
+    "Root": 0.375,
+    "Climate": 0.5,
+    "Mutation": 0.3,
+    "Year": 1.0,
+    "Space": 0.8
+   }
+  },
+  {
+   "name": "Quick Years",
+   "category": "Time",
+   "character": "fast",
+   "purpose": "A two-minute year: the key moves often.",
+   "values": {
+    "Root": 0.375,
+    "Climate": 0.5,
+    "Mutation": 0.4,
+    "Year": 0.0,
+    "Space": 0.4
+   }
+  }
+ ]
+}

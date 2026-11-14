@@ -1,0 +1,130 @@
+{
+ "app": "monsoon",
+ "categories": [
+  "Light",
+  "Storm",
+  "Rhythm"
+ ],
+ "init": {
+  "Root": 0.583333,
+  "Weather": 0.4,
+  "Change": 0.5,
+  "Wind": 0.5,
+  "Lock": 0.7,
+  "Space": 0.6
+ },
+ "presets": [
+  {
+   "name": "Light Rain",
+   "category": "Light",
+   "character": "sparse",
+   "purpose": "A few drops, weather that hardly changes.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.1,
+    "Change": 0.2,
+    "Wind": 0.2,
+    "Lock": 0.7,
+    "Space": 0.5
+   }
+  },
+  {
+   "name": "Dry Wind",
+   "category": "Light",
+   "character": "airy",
+   "purpose": "Almost no rain, the wind up.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.04,
+    "Change": 0.3,
+    "Wind": 1.0,
+    "Lock": 0.5,
+    "Space": 0.4
+   }
+  },
+  {
+   "name": "Steady Shower",
+   "category": "Light",
+   "character": "even",
+   "purpose": "A constant medium rain.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.4,
+    "Change": 0.1,
+    "Wind": 0.4,
+    "Lock": 0.8,
+    "Space": 0.6
+   }
+  },
+  {
+   "name": "Gathering Storm",
+   "category": "Storm",
+   "character": "building",
+   "purpose": "Weather that moves quickly towards a storm.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.6,
+    "Change": 0.8,
+    "Wind": 0.6,
+    "Lock": 0.6,
+    "Space": 0.7
+   }
+  },
+  {
+   "name": "Monsoon",
+   "category": "Storm",
+   "character": "massive",
+   "purpose": "The full storm in a large space.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 1.0,
+    "Change": 0.3,
+    "Wind": 0.8,
+    "Lock": 0.4,
+    "Space": 0.9
+   }
+  },
+  {
+   "name": "Loose Weather",
+   "category": "Storm",
+   "character": "free",
+   "purpose": "Changing fast, with the drips off the beat.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.5,
+    "Change": 1.0,
+    "Wind": 0.5,
+    "Lock": 0.0,
+    "Space": 0.6
+   }
+  },
+  {
+   "name": "Clockwork Drips",
+   "category": "Rhythm",
+   "character": "precise",
+   "purpose": "Light rain with the eaves locked to the tempo.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.2,
+    "Change": 0.0,
+    "Wind": 0.1,
+    "Lock": 1.0,
+    "Space": 0.3
+   }
+  },
+  {
+   "name": "Tin Roof",
+   "category": "Rhythm",
+   "character": "bright",
+   "purpose": "A higher key, locked and dry.",
+   "values": {
+    "Root": 0.777778,
+    "Weather": 0.44,
+    "Change": 0.4,
+    "Wind": 0.3,
+    "Lock": 0.9,
+    "Space": 0.2
+   }
+  }
+ ]
+}

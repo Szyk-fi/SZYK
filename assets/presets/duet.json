@@ -1,0 +1,144 @@
+{
+ "app": "duet",
+ "categories": [
+  "Answer",
+  "Voice",
+  "Timing"
+ ],
+ "init": {
+  "Root": 0.375,
+  "Answer": 0.25,
+  "Wait": 0.333333,
+  "Octave": 0.5,
+  "Tone": 0.5,
+  "Space": 0.4
+ },
+ "presets": [
+  {
+   "name": "Third Above",
+   "category": "Answer",
+   "character": "harmonic",
+   "purpose": "It answers a third higher, in the key.",
+   "values": {
+    "Root": 0.375,
+    "Answer": 0.25,
+    "Wait": 0.333333,
+    "Octave": 0.5,
+    "Tone": 0.5,
+    "Space": 0.4
+   }
+  },
+  {
+   "name": "Echo",
+   "category": "Answer",
+   "character": "faithful",
+   "purpose": "It plays your phrase back.",
+   "values": {
+    "Root": 0.375,
+    "Answer": 0.0,
+    "Wait": 0.222222,
+    "Octave": 0.5,
+    "Tone": 0.4,
+    "Space": 0.5
+   }
+  },
+  {
+   "name": "Mirror",
+   "category": "Answer",
+   "character": "inverted",
+   "purpose": "It answers upside down.",
+   "values": {
+    "Root": 0.375,
+    "Answer": 0.5,
+    "Wait": 0.333333,
+    "Octave": 0.5,
+    "Tone": 0.6,
+    "Space": 0.4
+   }
+  },
+  {
+   "name": "Backwards",
+   "category": "Answer",
+   "character": "reversed",
+   "purpose": "It answers with your phrase backwards.",
+   "values": {
+    "Root": 0.375,
+    "Answer": 0.75,
+    "Wait": 0.333333,
+    "Octave": 0.5,
+    "Tone": 0.5,
+    "Space": 0.6
+   }
+  },
+  {
+   "name": "Variations",
+   "category": "Answer",
+   "character": "playful",
+   "purpose": "Your rhythm with some notes moved.",
+   "values": {
+    "Root": 0.375,
+    "Answer": 1.0,
+    "Wait": 0.444444,
+    "Octave": 0.5,
+    "Tone": 0.5,
+    "Space": 0.4
+   }
+  },
+  {
+   "name": "High Shadow",
+   "category": "Voice",
+   "character": "bright",
+   "purpose": "An echo an octave above you.",
+   "values": {
+    "Root": 0.375,
+    "Answer": 0.0,
+    "Wait": 0.111111,
+    "Octave": 0.75,
+    "Tone": 0.7,
+    "Space": 0.3
+   }
+  },
+  {
+   "name": "Bass Reply",
+   "category": "Voice",
+   "character": "dark",
+   "purpose": "A third above, an octave down, a dull voice.",
+   "values": {
+    "Root": 0.375,
+    "Answer": 0.25,
+    "Wait": 0.333333,
+    "Octave": 0.25,
+    "Tone": 0.2,
+    "Space": 0.4
+   }
+  },
+  {
+   "name": "Patient",
+   "category": "Timing",
+   "character": "slow",
+   "purpose": "It waits two seconds before it varies your phrase.",
+   "values": {
+    "Root": 0.375,
+    "Answer": 1.0,
+    "Wait": 1.0,
+    "Octave": 0.5,
+    "Tone": 0.4,
+    "Space": 0.8
+   }
+  },
+  {
+   "name": "Quick Wit",
+   "category": "Timing",
+   "character": "fast",
+   "purpose": "It cuts in almost at once, mirrored and high.",
+   "values": {
+    "Root": 0.375,
+    "Answer": 0.5,
+    "Wait": 0.055556,
+    "Octave": 0.75,
+    "Tone": 0.8,
+    "Space": 0.1
+   }
+  }
+ ]
+}

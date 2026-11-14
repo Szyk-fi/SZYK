@@ -20,6 +20,9 @@ pub const DOUBLE_TAP: Duration = Duration::from_millis(350);
 pub const DOUBLE_TAP_SLOP: f32 = 24.0;
 /// The `delta` a dial reports (`edited` / `play_dial_edited`) when it was double-tapped: not a drag step.
 pub const DIAL_RESET: i32 = 99_999;
+/// The `delta` a glass card reports (`play_dial_edited`) when it was tapped once: the knobs go to that setting
+/// (`App::focus_setting`). Only `SzCard` (flavour_glass_szyk.slint) sends it.
+pub const DIAL_FOCUS: i32 = 99_998;
 /// Most steps one reset takes in one direction.
 const LIMIT: usize = 400;
 

@@ -1,0 +1,112 @@
+{
+ "app": "strange",
+ "categories": [
+  "Tone",
+  "Edge",
+  "Chaos"
+ ],
+ "init": {
+  "Root": 0.4375,
+  "Chaos": 0.3,
+  "Warp": 0.5,
+  "Tap": 0.4
+ },
+ "presets": [
+  {
+   "name": "Almost Sine",
+   "category": "Tone",
+   "character": "pure",
+   "purpose": "The least chaos: the plainest tone it makes.",
+   "values": {
+    "Root": 0.4375,
+    "Chaos": 0.0,
+    "Warp": 0.5,
+    "Tap": 0.4
+   }
+  },
+  {
+   "name": "Period Two",
+   "category": "Tone",
+   "character": "reedy",
+   "purpose": "A little chaos: the tone thickens.",
+   "values": {
+    "Root": 0.4375,
+    "Chaos": 0.3,
+    "Warp": 0.5,
+    "Tap": 0.4
+   }
+  },
+  {
+   "name": "Whistle",
+   "category": "Tone",
+   "character": "thin",
+   "purpose": "High, nearly periodic, heard towards the jagged voltage.",
+   "values": {
+    "Root": 0.75,
+    "Chaos": 0.16,
+    "Warp": 0.3,
+    "Tap": 0.7
+   }
+  },
+  {
+   "name": "Edge",
+   "category": "Edge",
+   "character": "unstable",
+   "purpose": "On the border between pitch and noise.",
+   "values": {
+    "Root": 0.4375,
+    "Chaos": 0.56,
+    "Warp": 0.5,
+    "Tap": 0.4
+   }
+  },
+  {
+   "name": "Thin Tap",
+   "category": "Edge",
+   "character": "nasal",
+   "purpose": "Heard at the jagged voltage, with less warp.",
+   "values": {
+    "Root": 0.4375,
+    "Chaos": 0.4,
+    "Warp": 0.2,
+    "Tap": 0.9
+   }
+  },
+  {
+   "name": "Bent Scroll",
+   "category": "Chaos",
+   "character": "twisted",
+   "purpose": "Deep in the double scroll with the warp up.",
+   "values": {
+    "Root": 0.4375,
+    "Chaos": 0.7,
+    "Warp": 0.9,
+    "Tap": 0.6
+   }
+  },
+  {
+   "name": "Full Chaos",
+   "category": "Chaos",
+   "character": "noisy",
+   "purpose": "As chaotic as the circuit gets.",
+   "values": {
+    "Root": 0.4375,
+    "Chaos": 1.0,
+    "Warp": 0.5,
+    "Tap": 0.4
+   }
+  },
+  {
+   "name": "Growl",
+   "category": "Chaos",
+   "character": "low",
+   "purpose": "A low root deep in chaos.",
+   "values": {
+    "Root": 0.1875,
+    "Chaos": 0.8,
+    "Warp": 0.7,
+    "Tap": 0.1
+   }
+  }
+ ]
+}

@@ -146,7 +146,7 @@ impl App for GearboxApp {
         }
         let out: Vec<f32> = (0..64).map(|i| scope[S_OUT + i].get()).collect();
         let running = scope[S_RUN].get() > 0.5;
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             12,
             "GEARBOX",
             &format!("{train} IN THE TRAIN \u{B7} TICK {}", scope[S_TICKS].get() as u32),
@@ -159,7 +159,7 @@ impl App for GearboxApp {
             marks,
             "KICK  SNARE  HAT  OPEN  /  TOM  CLAVE  BASS  BELL",
             "START motor   PADS gear in/out, brake under it   L1 + BRAKE new gear   STICK motor / slip",
-        ))
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

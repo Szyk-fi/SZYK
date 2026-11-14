@@ -1,0 +1,121 @@
+{
+ "app": "gearbox",
+ "categories": [
+  "Tight",
+  "Loose",
+  "Speed"
+ ],
+ "init": {
+  "Root": 0.333333,
+  "Motor": 0.5,
+  "Slip": 0.1,
+  "Wear": 0.2,
+  "Space": 0.3
+ },
+ "presets": [
+  {
+   "name": "Factory Fresh",
+   "category": "Tight",
+   "character": "exact",
+   "purpose": "No slip, no wear: it repeats exactly.",
+   "values": {
+    "Root": 0.333333,
+    "Motor": 0.5,
+    "Slip": 0.0,
+    "Wear": 0.0,
+    "Space": 0.2
+   }
+  },
+  {
+   "name": "Sewing Machine",
+   "category": "Tight",
+   "character": "mechanical",
+   "purpose": "Fast, dry and exact, a higher key.",
+   "values": {
+    "Root": 0.666667,
+    "Motor": 0.8,
+    "Slip": 0.0,
+    "Wear": 0.0,
+    "Space": 0.0
+   }
+  },
+  {
+   "name": "Clock Tower",
+   "category": "Tight",
+   "character": "stately",
+   "purpose": "Slow and exact in a large space, a low key.",
+   "values": {
+    "Root": 0.194444,
+    "Motor": 0.3,
+    "Slip": 0.0,
+    "Wear": 0.1,
+    "Space": 0.9
+   }
+  },
+  {
+   "name": "Worn In",
+   "category": "Loose",
+   "character": "human",
+   "purpose": "A little slip and some wear.",
+   "values": {
+    "Root": 0.333333,
+    "Motor": 0.5,
+    "Slip": 0.1,
+    "Wear": 0.4,
+    "Space": 0.3
+   }
+  },
+  {
+   "name": "Slipping",
+   "category": "Loose",
+   "character": "drifting",
+   "purpose": "Gears that often miss a tooth.",
+   "values": {
+    "Root": 0.333333,
+    "Motor": 0.5,
+    "Slip": 0.7,
+    "Wear": 0.2,
+    "Space": 0.3
+   }
+  },
+  {
+   "name": "Rust",
+   "category": "Loose",
+   "character": "rough",
+   "purpose": "Fully worn, slipping, a little slow.",
+   "values": {
+    "Root": 0.333333,
+    "Motor": 0.4,
+    "Slip": 0.4,
+    "Wear": 1.0,
+    "Space": 0.4
+   }
+  },
+  {
+   "name": "Slow Mill",
+   "category": "Speed",
+   "character": "heavy",
+   "purpose": "The motor well under the tempo.",
+   "values": {
+    "Root": 0.333333,
+    "Motor": 0.2,
+    "Slip": 0.06,
+    "Wear": 0.3,
+    "Space": 0.5
+   }
+  },
+  {
+   "name": "Overdrive",
+   "category": "Speed",
+   "character": "frantic",
+   "purpose": "Twice the tempo.",
+   "values": {
+    "Root": 0.333333,
+    "Motor": 1.0,
+    "Slip": 0.1,
+    "Wear": 0.2,
+    "Space": 0.1
+   }
+  }
+ ]
+}

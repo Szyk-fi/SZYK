@@ -20,9 +20,28 @@ pub fn json(id: &str) -> Option<&'static str> {
         "sylph" => include_str!("../../assets/presets/sylph.json"),
         "pomplemouse" => include_str!("../../assets/presets/pomplemouse.json"),
         "circuits" => include_str!("../../assets/presets/circuits.json"),
+        "membrane" => include_str!("../../assets/presets/membrane.json"),
+        "murmur" => include_str!("../../assets/presets/murmur.json"),
+        "bent" => include_str!("../../assets/presets/bent.json"),
+        "graft" => include_str!("../../assets/presets/graft.json"),
+        "plate" => include_str!("../../assets/presets/plate.json"),
+        "throat" => include_str!("../../assets/presets/throat.json"),
+        "flock" => include_str!("../../assets/presets/flock.json"),
+        "kepler" => include_str!("../../assets/presets/kepler.json"),
+        "strange" => include_str!("../../assets/presets/strange.json"),
+        "monsoon" => include_str!("../../assets/presets/monsoon.json"),
+        "biome" => include_str!("../../assets/presets/biome.json"),
+        "tank" => include_str!("../../assets/presets/tank.json"),
+        "gearbox" => include_str!("../../assets/presets/gearbox.json"),
+        "terrain" => include_str!("../../assets/presets/terrain.json"),
+        "conductor" => include_str!("../../assets/presets/conductor.json"),
+        "duet" => include_str!("../../assets/presets/duet.json"),
+        "gesture" => include_str!("../../assets/presets/gesture.json"),
+        "contour" => include_str!("../../assets/presets/contour.json"),
+        "compare" => include_str!("../../assets/presets/compare.json"),
         _ => return None,
     })
 }
 
 /// Every id that has a bank.
-pub const IDS: &[&str] = &["vocoder", "colossus", "june_60", "wisp", "braids", "plaits", "elements", "rings", "trellis", "analog_drums", "clouds", "beads", "sylph", "emcee", "dread", "pomplemouse", "circuits"];
+pub const IDS: &[&str] = &["vocoder", "colossus", "june_60", "wisp", "braids", "plaits", "elements", "rings", "trellis", "analog_drums", "clouds", "beads", "sylph", "emcee", "dread", "pomplemouse", "circuits", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare"];

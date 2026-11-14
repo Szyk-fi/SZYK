@@ -833,6 +833,7 @@ fn main() {
     ui.on_play_dial_edited(move |dial,delta| {
         if let Some(idx)=*active_for_dial.borrow() {
             if delta==defaults::DIAL_RESET { DIAL_DRAG.with(|d| d.borrow_mut().clear()); reset_play_dial(apps_for_dial.borrow_mut()[idx].1.as_mut(),dial); }
+            else if delta==defaults::DIAL_FOCUS { focus_play_dial(apps_for_dial.borrow_mut()[idx].1.as_mut(),dial); }
             else { drag_play_dial(apps_for_dial.borrow_mut()[idx].1.as_mut(),dial,delta); }
         }
     });

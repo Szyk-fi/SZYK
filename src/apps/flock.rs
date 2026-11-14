@@ -116,7 +116,7 @@ impl App for FlockApp {
         }
         let out: Vec<f32> = (0..64).map(|i| scope[S_OUT + i].get()).collect();
         let heard = scope[S_HEARD].get() > 0.5;
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             6,
             "FLOCK",
             &format!("GRAIN FLOCK \u{B7} {count} BIRDS"),
@@ -129,7 +129,7 @@ impl App for FlockApp {
             marks,
             "THE SUM OF THE GRAINS",
             "PADS call + sing   STICK cohesion / lift   L1 freeze   CLICK scatter   R1 menu",
-        ))
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

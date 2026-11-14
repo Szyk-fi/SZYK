@@ -95,7 +95,7 @@ impl App for StrangeApp {
         // What can be said for certain from the trace: has it been on both sides?
         let both = points.iter().any(|p| p.0 > 0.5) && points.iter().any(|p| p.0 < -0.5);
         let gate = scope[S_GATE].get() > 0.5;
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             8,
             "STRANGE",
             "CHUA'S CIRCUIT \u{B7} 3 EQUATIONS",
@@ -108,7 +108,7 @@ impl App for StrangeApp {
             vec![now.0, now.1, 4.0, 2.0],
             "THE VOLTAGE YOU HEAR",
             "PADS play, harder = chaos   STICK chaos / warp   L1 hold   CLICK kick   R1 menu",
-        ))
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

@@ -1,0 +1,103 @@
+{
+ "app": "graft",
+ "categories": [
+  "String",
+  "Reed",
+  "Between"
+ ],
+ "init": {
+  "Root": 0.4375,
+  "Morph": 0.5,
+  "Vibrato": 0.0
+ },
+ "presets": [
+  {
+   "name": "Bowed",
+   "category": "String",
+   "character": "smooth",
+   "purpose": "The string model alone, with a little vibrato.",
+   "values": {
+    "Root": 0.4375,
+    "Morph": 0.0,
+    "Vibrato": 0.2
+   }
+  },
+  {
+   "name": "Singing Bow",
+   "category": "String",
+   "character": "expressive",
+   "purpose": "Mostly string, with a wide vibrato.",
+   "values": {
+    "Root": 0.4375,
+    "Morph": 0.2,
+    "Vibrato": 0.6
+   }
+  },
+  {
+   "name": "High String",
+   "category": "String",
+   "character": "sweet",
+   "purpose": "The string model an octave up.",
+   "values": {
+    "Root": 0.6875,
+    "Morph": 0.1,
+    "Vibrato": 0.3
+   }
+  },
+  {
+   "name": "Reed",
+   "category": "Reed",
+   "character": "hollow",
+   "purpose": "The reed model alone.",
+   "values": {
+    "Root": 0.4375,
+    "Morph": 1.0,
+    "Vibrato": 0.1
+   }
+  },
+  {
+   "name": "Dark Reed",
+   "category": "Reed",
+   "character": "woody",
+   "purpose": "The reed model on a low root, no vibrato.",
+   "values": {
+    "Root": 0.1875,
+    "Morph": 0.9,
+    "Vibrato": 0.0
+   }
+  },
+  {
+   "name": "Half and Half",
+   "category": "Between",
+   "character": "hybrid",
+   "purpose": "Exactly between the two timbres.",
+   "values": {
+    "Root": 0.4375,
+    "Morph": 0.5,
+    "Vibrato": 0.0
+   }
+  },
+  {
+   "name": "Wobble",
+   "category": "Between",
+   "character": "unsteady",
+   "purpose": "A little past halfway, vibrato full.",
+   "values": {
+    "Root": 0.4375,
+    "Morph": 0.6,
+    "Vibrato": 1.0
+   }
+  },
+  {
+   "name": "Plain",
+   "category": "Between",
+   "character": "neutral",
+   "purpose": "A plain tone to start morphing from.",
+   "values": {
+    "Root": 0.4375,
+    "Morph": 0.4,
+    "Vibrato": 0.0
+   }
+  }
+ ]
+}

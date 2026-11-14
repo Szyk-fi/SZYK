@@ -91,7 +91,7 @@ impl App for GraftApp {
         engine::AnalyticModel.infer(f0, 0.85, 0.0, &mut a);
         engine::AnalyticModel.infer(f0, 0.85, 1.0, &mut b);
         let spectrum: Vec<f32> = (0..engine::HARMONICS).map(|k| scope[k].get()).collect();
-        SlintExtra::Szyk(super::szyk_kit::graft_extra(&spectrum, &a.harm, &b.harm, &self.host.params, scope[S_MORPH].get(), note, scope[S_LEVEL].get()))
+        SlintExtra::Szyk(self.host.dress(super::szyk_kit::graft_extra(&spectrum, &a.harm, &b.harm, &self.host.params, scope[S_MORPH].get(), note, scope[S_LEVEL].get())))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

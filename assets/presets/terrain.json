@@ -1,0 +1,121 @@
+{
+ "app": "terrain",
+ "categories": [
+  "Loop",
+  "Land",
+  "Place"
+ ],
+ "init": {
+  "Root": 0.583333,
+  "Loop": 0.4,
+  "Drift": 0.4,
+  "East": 0.5,
+  "North": 0.5
+ },
+ "presets": [
+  {
+   "name": "Home Valley",
+   "category": "Loop",
+   "character": "balanced",
+   "purpose": "A medium loop where the land starts.",
+   "values": {
+    "Root": 0.583333,
+    "Loop": 0.4,
+    "Drift": 0.4,
+    "East": 0.5,
+    "North": 0.5
+   }
+  },
+  {
+   "name": "Small Loop",
+   "category": "Loop",
+   "character": "pure",
+   "purpose": "A tiny loop: nearly a sine.",
+   "values": {
+    "Root": 0.583333,
+    "Loop": 0.1,
+    "Drift": 0.2,
+    "East": 0.5,
+    "North": 0.5
+   }
+  },
+  {
+   "name": "Wide Circuit",
+   "category": "Loop",
+   "character": "rich",
+   "purpose": "The widest loop: it crosses every ridge.",
+   "values": {
+    "Root": 0.583333,
+    "Loop": 1.0,
+    "Drift": 0.3,
+    "East": 0.5,
+    "North": 0.5
+   }
+  },
+  {
+   "name": "Still Land",
+   "category": "Land",
+   "character": "fixed",
+   "purpose": "No drift: the tone does not change by itself.",
+   "values": {
+    "Root": 0.583333,
+    "Loop": 0.4,
+    "Drift": 0.0,
+    "East": 0.5,
+    "North": 0.5
+   }
+  },
+  {
+   "name": "Restless",
+   "category": "Land",
+   "character": "moving",
+   "purpose": "The ridges travel as fast as they can.",
+   "values": {
+    "Root": 0.583333,
+    "Loop": 0.5,
+    "Drift": 1.0,
+    "East": 0.5,
+    "North": 0.5
+   }
+  },
+  {
+   "name": "East Ridge",
+   "category": "Place",
+   "character": "eastern",
+   "purpose": "The loop moved far to the east.",
+   "values": {
+    "Root": 0.583333,
+    "Loop": 0.4,
+    "Drift": 0.4,
+    "East": 0.9,
+    "North": 0.5
+   }
+  },
+  {
+   "name": "North Face",
+   "category": "Place",
+   "character": "northern",
+   "purpose": "The loop moved far to the north.",
+   "values": {
+    "Root": 0.583333,
+    "Loop": 0.4,
+    "Drift": 0.4,
+    "East": 0.5,
+    "North": 0.96
+   }
+  },
+  {
+   "name": "Low Country",
+   "category": "Place",
+   "character": "deep",
+   "purpose": "A low root in the south-west corner.",
+   "values": {
+    "Root": 0.25,
+    "Loop": 0.7,
+    "Drift": 0.2,
+    "East": 0.2,
+    "North": 0.2
+   }
+  }
+ ]
+}

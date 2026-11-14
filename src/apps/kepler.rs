@@ -114,7 +114,7 @@ impl App for KeplerApp {
             }
         }
         let out: Vec<f32> = (0..64).map(|i| scope[S_OUT + i].get()).collect();
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             7,
             "KEPLER",
             "GRAVITY FM \u{B7} 6 PLANETS",
@@ -127,7 +127,7 @@ impl App for KeplerApp {
             marks,
             "THE SUM OF THE PLANETS",
             "PADS suns   NOTES / L1 launch   STICK gravity / doppler   CLICK clear   R1 menu",
-        ))
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

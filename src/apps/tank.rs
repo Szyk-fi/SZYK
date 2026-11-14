@@ -116,7 +116,7 @@ impl App for TankApp {
         }
         let out: Vec<f32> = (0..64).map(|i| scope[S_OUT + i].get()).collect();
         let moving = peak > 0.021;
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             11,
             "TANK",
             "WAVE TANK \u{B7} 40 x 26 CELLS",
@@ -129,7 +129,7 @@ impl App for TankApp {
             marks,
             "AT THE LEFT MICROPHONE",
             "PADS make waves   L1 + PAD wall   STICK moves the mics   CLICK still water   R1 menu",
-        ))
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

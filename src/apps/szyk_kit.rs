@@ -284,6 +284,117 @@ pub fn readout(label: &str, value: String, norm: f32) -> SzykDial {
     SzykDial { label: label.into(), setting: String::new(), value, unit: String::new(), norm: norm.clamp(0.0, 1.0), lit: false }
 }
 
+/// Which two settings the knobs turn on the play screen, as on every play view here: knob 1 and knob 2 turn the
+/// lit pair, a press of knob 1 goes to the next pair, a press of knob 2 puts the pair back to its defaults, and a
+/// tap on a card brings the knobs to it. The pairs go through every setting: first the app's own two
+/// (`play_knobs`), then the rest in menu order; with an odd number the last pair shares one with the pair before.
+pub struct Knobs {
+    first: [usize; 2],
+    /// Where the lit pair starts in `order`.
+    start: usize,
+    /// The first card's place in `order`, and how many setting cards the panel has: the cards only move when
+    /// the pair would otherwise be off the panel, so a card stays under the finger between two taps.
+    from: std::cell::Cell<usize>,
+    room: std::cell::Cell<usize>,
+}
+
+impl Default for Knobs {
+    fn default() -> Self {
+        Self { first: [0, 1], start: 0, from: std::cell::Cell::new(0), room: std::cell::Cell::new(4) }
+    }
+}
+
+impl Knobs {
+    /// Every setting, the app's two first.
+    fn order(&self, n: usize) -> Vec<usize> {
+        let mut order: Vec<usize> = Vec::with_capacity(n);
+        for i in self.first.iter().copied().chain(0..n) {
+            if i < n && !order.contains(&i) {
+                order.push(i);
+            }
+        }
+        order
+    }
+
+    /// The settings the knobs turn now (one only, if the app has a single setting).
+    pub fn active(&self, n: usize) -> Vec<usize> {
+        self.order(n).iter().skip(self.start.min(n.saturating_sub(2))).take(2).copied().collect()
+    }
+
+    /// Bring the cards' window over the pair, moving it as little as possible.
+    fn frame(&self, n: usize) {
+        let room = self.room.get().clamp(1, n.max(1));
+        let start = self.start.min(n.saturating_sub(2));
+        let mut from = self.from.get();
+        if start < from {
+            from = start;
+        }
+        if start + 2 > from + room {
+            from = start + 2 - room.max(2).min(start + 2);
+        }
+        self.from.set(from.min(n.saturating_sub(room)));
+    }
+
+    /// The play screen's knobs for this frame.
+    pub fn tick(&mut self, params: &Params, input: &Input, play_knobs: [usize; 2]) {
+        self.first = play_knobs;
+        let n = params.len();
+        if input.knob1_press {
+            self.start = if self.start + 2 >= n { 0 } else { (self.start + 2).min(n.saturating_sub(2)) };
+        }
+        let active = self.active(n);
+        for (k, turn) in [input.knob1, input.knob2].into_iter().enumerate() {
+            if let (Some(i), true) = (active.get(k), turn != 0) {
+                params.nudge(*i, turn);
+            }
+        }
+        if input.knob2_press {
+            active.iter().for_each(|i| params.reset(*i));
+        }
+        self.frame(n);
+    }
+
+    /// A tap on the card of the setting called `label`: the knobs go to it (with the setting after it, or the
+    /// one before when that keeps the cards where they are). False if there is no such setting.
+    pub fn focus(&mut self, params: &Params, label: &str) -> bool {
+        let Some(setting) = params.index(label) else { return false };
+        let n = params.len();
+        let at = self.order(n).iter().position(|i| *i == setting).unwrap_or(0);
+        if !self.active(n).contains(&setting) {
+            let fits_after = at + 1 < n && at + 1 < self.from.get() + self.room.get();
+            self.start = if fits_after || at == 0 { at } else { at - 1 };
+        }
+        self.frame(n);
+        true
+    }
+
+    /// The panel's cards, four in all: the settings around the lit pair (marked KNOB 1 and KNOB 2), then the
+    /// app's readings (the cards in `given` that name no setting).
+    pub fn cards(&self, params: &Params, given: Vec<SzykDial>) -> Vec<SzykDial> {
+        let readings: Vec<SzykDial> = given.into_iter().filter(|d| d.setting.is_empty()).take(2).collect();
+        let n = params.len();
+        let order = self.order(n);
+        let active = self.active(n);
+        let room = (4 - readings.len()).min(n);
+        self.room.set(room);
+        self.frame(n);
+        let from = self.from.get();
+        let mut cards: Vec<SzykDial> = order[from..from + room]
+            .iter()
+            .map(|i| {
+                let knob = active.iter().position(|a| a == i);
+                let mut card = params.dial(*i, knob.is_some());
+                if let Some(k) = knob {
+                    card.unit = format!("KNOB {}", k + 1);
+                }
+                card
+            })
+            .collect();
+        cards.extend(readings);
+        cards
+    }
+}
+
 /// The UI-thread half of an app (see the module notes).
 pub struct Host {
     pub surface: Arc<Surface>,
@@ -301,6 +412,7 @@ pub struct Host {
     /// The menu (the settings as rows) is showing in place of the play screen. R1 toggles it.
     pub menu: bool,
     pub row: usize,
+    pub knobs: Knobs,
 }
 
 impl Host {
@@ -320,7 +432,7 @@ impl Host {
             cvs,
             jacks,
             menu: false,
-            row: 0,
+            row: 0, knobs: Knobs::default()
         }
     }
 
@@ -345,15 +457,19 @@ impl Host {
                 self.params.reset(self.row);
             }
         } else {
-            for (k, turn, press) in [(0, input.knob1, input.knob1_press), (1, input.knob2, input.knob2_press)] {
-                if turn != 0 {
-                    self.params.nudge(play_knobs[k], turn);
-                }
-                if press {
-                    self.params.reset(play_knobs[k]);
-                }
-            }
+            self.knobs.tick(&self.params, input, play_knobs);
         }
+    }
+
+    /// A tap on a card: see `Knobs::focus`.
+    pub fn focus(&mut self, label: &str) -> bool {
+        self.knobs.focus(&self.params, label)
+    }
+
+    /// The panel as the app built it, with its setting cards replaced by the knobs' (`Knobs::cards`).
+    pub fn dress(&self, mut panel: SzykExtra) -> SzykExtra {
+        panel.dials = self.knobs.cards(&self.params, std::mem::take(&mut panel.dials));
+        panel
     }
 
     pub fn reset_label(&self, label: &str) -> bool {
@@ -759,11 +875,12 @@ pub struct Deck {
     pub scope: Arc<Vec<AtomicF32>>,
     pub menu: bool,
     pub row: usize,
+    pub knobs: Knobs,
 }
 
 impl Deck {
     pub fn new(defs: &'static [ParamDef], scope_len: usize) -> Self {
-        Self { params: Params::new(defs), scope: scope(scope_len), menu: false, row: 0 }
+        Self { params: Params::new(defs), scope: scope(scope_len), menu: false, row: 0, knobs: Knobs::default() }
     }
 
     /// As `Host::tick`: R1 opens the menu; on the panel knob 1 and knob 2 turn the two settings in `play_knobs`.
@@ -782,15 +899,19 @@ impl Deck {
                 self.params.reset(self.row);
             }
         } else {
-            for (k, turn, press) in [(0, input.knob1, input.knob1_press), (1, input.knob2, input.knob2_press)] {
-                if turn != 0 {
-                    self.params.nudge(play_knobs[k], turn);
-                }
-                if press {
-                    self.params.reset(play_knobs[k]);
-                }
-            }
+            self.knobs.tick(&self.params, input, play_knobs);
         }
+    }
+
+    /// A tap on a card: see `Knobs::focus`.
+    pub fn focus(&mut self, label: &str) -> bool {
+        self.knobs.focus(&self.params, label)
+    }
+
+    /// The panel as the app built it, with its setting cards replaced by the knobs' (`Knobs::cards`).
+    pub fn dress(&self, mut panel: SzykExtra) -> SzykExtra {
+        panel.dials = self.knobs.cards(&self.params, std::mem::take(&mut panel.dials));
+        panel
     }
 
     pub fn reset_label(&self, label: &str) -> bool {
@@ -845,6 +966,9 @@ macro_rules! szyk_host_methods {
         fn reset_row(&mut self, row: usize) -> bool {
             self.host.reset_row(row)
         }
+        fn focus_setting(&mut self, label: &str) -> bool {
+            self.host.focus(label)
+        }
         fn instance_params(&self) -> Vec<crate::app::Param> {
             self.host.params.save()
         }
@@ -861,3 +985,79 @@ macro_rules! szyk_host_methods {
     };
 }
 pub(crate) use szyk_host_methods;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pct(v: f32) -> String {
+        format!("{v:.0}%")
+    }
+    static FIVE: [ParamDef; 5] = [
+        ParamDef { label: "Root", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: pct },
+        ParamDef { label: "Tone", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: pct },
+        ParamDef { label: "Decay", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: pct },
+        ParamDef { label: "Drift", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: pct },
+        ParamDef { label: "Space", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: pct },
+    ];
+
+    #[test]
+    fn the_knobs_turn_the_lit_pair_and_a_press_of_knob_1_goes_through_every_setting() {
+        let mut deck = Deck::new(&FIVE, 1);
+        let names = |deck: &Deck, given: Vec<SzykDial>| deck.knobs.cards(&deck.params, given).iter().map(|d| format!("{}{}{}", d.label, if d.lit { "*" } else { "" }, d.unit)).collect::<Vec<_>>();
+        let press = Input { knob1_press: true, ..Default::default() };
+        // The app's own two first (Decay and Root here), then the rest in menu order.
+        deck.tick(&Input::default(), [2, 0]);
+        assert_eq!(names(&deck, Vec::new()), ["DECAY*KNOB 1", "ROOT*KNOB 2", "TONE", "DRIFT"]);
+        deck.tick(&Input { knob1: 3, knob2: -2, ..Default::default() }, [2, 0]);
+        assert_eq!((deck.params.get(2), deck.params.get(0)), (56.0, 46.0), "knob 1 turns the first lit card, knob 2 the second");
+        // Knob 1 pressed: the next pair, and the knobs turn it. The cards stay where they are.
+        deck.tick(&press, [2, 0]);
+        assert_eq!(names(&deck, Vec::new()), ["DECAY", "ROOT", "TONE*KNOB 1", "DRIFT*KNOB 2"]);
+        deck.tick(&Input { knob1: 1, knob2: 1, ..Default::default() }, [2, 0]);
+        assert_eq!((deck.params.get(1), deck.params.get(3), deck.params.get(2)), (52.0, 52.0, 56.0));
+        // Five settings: the third pair is the last two (it shares Drift with the pair before); then round again.
+        deck.tick(&press, [2, 0]);
+        assert_eq!(names(&deck, Vec::new()), ["ROOT", "TONE", "DRIFT*KNOB 1", "SPACE*KNOB 2"]);
+        deck.tick(&press, [2, 0]);
+        assert_eq!(names(&deck, Vec::new()), ["DECAY*KNOB 1", "ROOT*KNOB 2", "TONE", "DRIFT"]);
+        // Every setting is reached by pressing knob 1 and nothing else.
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..3 {
+            seen.extend(deck.knobs.active(5));
+            deck.tick(&press, [2, 0]);
+        }
+        assert_eq!(seen.len(), 5);
+        // A tap on a card brings the knobs to it, and no card moves from under the finger.
+        let before = names(&deck, Vec::new());
+        assert!(deck.focus("Drift") && !deck.focus("Nothing"));
+        assert_eq!(names(&deck, Vec::new()), ["DECAY", "ROOT", "TONE*KNOB 1", "DRIFT*KNOB 2"], "the last card: it pairs with the one before");
+        assert!(deck.focus("Root"));
+        assert_eq!(names(&deck, Vec::new()), ["DECAY", "ROOT*KNOB 1", "TONE*KNOB 2", "DRIFT"]);
+        assert!(deck.focus("Tone"));
+        assert_eq!(names(&deck, Vec::new()), ["DECAY", "ROOT*KNOB 1", "TONE*KNOB 2", "DRIFT"], "already under a knob: nothing changes");
+        assert!(deck.focus("Decay"));
+        assert_eq!(names(&deck, Vec::new()), before);
+        // With a reading on the panel there are three setting cards; the reading keeps the last place.
+        let out = || vec![readout("OUT", "1".into(), 0.5)];
+        assert_eq!(names(&deck, out()), ["DECAY*KNOB 1", "ROOT*KNOB 2", "TONE", "OUT"]);
+        assert!(deck.focus("Tone"));
+        assert_eq!(names(&deck, out()), ["DECAY", "ROOT*KNOB 1", "TONE*KNOB 2", "OUT"]);
+        deck.tick(&press, [2, 0]);
+        assert_eq!(names(&deck, out()), ["TONE", "DRIFT*KNOB 1", "SPACE*KNOB 2", "OUT"]);
+        // Knob 2 pressed: the pair goes back to its defaults; the others stay.
+        deck.tick(&Input { knob1: 2, knob2: 2, ..Default::default() }, [2, 0]);
+        deck.tick(&Input { knob2_press: true, ..Default::default() }, [2, 0]);
+        assert_eq!((deck.params.get(3), deck.params.get(4), deck.params.get(1)), (50.0, 50.0, 52.0));
+        // In the menu the knobs do not touch the pair.
+        deck.tick(&Input { shoulder_press: [false, true], ..Default::default() }, [2, 0]);
+        deck.tick(&Input { knob1: 5, knob1_press: true, ..Default::default() }, [2, 0]);
+        assert_eq!((deck.params.get(3), names(&deck, out())[1].as_str()), (50.0, "DRIFT*KNOB 1"));
+        // One setting, two settings: nothing breaks.
+        static ONE: [ParamDef; 1] = [ParamDef { label: "Only", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: pct }];
+        let mut one = Deck::new(&ONE, 1);
+        one.tick(&Input { knob1: 1, knob2: 1, knob1_press: true, knob2_press: false, ..Default::default() }, [0, 1]);
+        assert_eq!((one.params.get(0), names(&one, Vec::new())), (52.0, vec!["ONLY*KNOB 1".to_string()]));
+        assert!(one.focus("Only"));
+    }
+}

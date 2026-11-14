@@ -174,7 +174,7 @@ impl App for DuetApp {
         let out: Vec<f32> = (0..64).map(|i| scope[S_OUT + i].get()).collect();
         let source = self.bus.source_name(self.source.load(Ordering::Relaxed)).to_uppercase();
         let heard_now = if hears > 0.0 { note_name(hears.round().clamp(0.0, 127.0) as u8) } else { "-".to_string() };
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             15,
             "DUET",
             &format!("HEARS {source} \u{B7} ANSWERS {} \u{B7} {heard} NOTE{}", self.host.params.text(P_ANSWER), if heard == 1 { "" } else { "S" }),
@@ -187,7 +187,7 @@ impl App for DuetApp {
             marks,
             "YOU ABOVE \u{B7} DUET BELOW",
             "PLAY or SING, then wait   CLICK again   L1+CLICK source   R1 menu",
-        ))
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

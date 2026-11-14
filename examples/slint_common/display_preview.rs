@@ -14,6 +14,8 @@ mod preset_sheet_check;
 mod assign_sheet_check;
 #[path = "tessera_menu_check.rs"]
 mod tessera_menu_check;
+#[path = "glass_card_check.rs"]
+mod glass_card_check;
 
 /// A render run never writes to the repository's `sd/` card (the Projects app's NEW, Studio's autosave and the like create
 /// "Untitled N" projects): unless `PORTAMAX_SD_DIR` is set, the run gets a scratch card in the system temp folder, a copy of
@@ -88,7 +90,7 @@ pub fn render(directory: &str) {
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
                 "detail_scroll" => verify_detail_scroll(&ui, &window, directory), "page_stills" => verify_page_stills(&ui, &window, directory),
                 "menu_walk" => verify_menu_walk(&ui, &window, directory), "app_pointer" => verify_app_pointer_walk(&ui, &window, directory),
-                "double_tap" => verify_double_tap(&ui, &window, directory), "knob_range" => knob_range::verify(&ui, &window, directory), "trigger_button" => verify_trigger_button(&ui, &window, directory), "layout_stability" => layout_stability::verify(&ui, &window, directory), "preset_sheet" => preset_sheet_check::verify(&ui, &window, directory), "assign_sheet" => assign_sheet_check::verify(&ui, &window, directory), "tessera_menu" => tessera_menu_check::verify(&ui, &window, directory), "home_tiles" => render_home_tiles(&ui, &window, directory),
+                "double_tap" => verify_double_tap(&ui, &window, directory), "knob_range" => knob_range::verify(&ui, &window, directory), "trigger_button" => verify_trigger_button(&ui, &window, directory), "layout_stability" => layout_stability::verify(&ui, &window, directory), "preset_sheet" => preset_sheet_check::verify(&ui, &window, directory), "assign_sheet" => assign_sheet_check::verify(&ui, &window, directory), "tessera_menu" => tessera_menu_check::verify(&ui, &window, directory), "glass_card" => glass_card_check::verify(&ui, &window, directory), "home_tiles" => render_home_tiles(&ui, &window, directory),
                 other => panic!("PORTAMAX_VERIFY: unknown check {other:?}"),
             }
         }

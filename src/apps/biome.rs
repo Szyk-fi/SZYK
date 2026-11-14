@@ -241,7 +241,7 @@ impl App for BiomeApp {
         strip.push_str(&format!("M {x:.1} 50 l 0 -12 M {:.1} 38 l 6 0 ", season * 520.0 - 3.0, x = season * 520.0));
         let running = scope[S_RUN].get() > 0.5;
         let key = note_name(scope[S_KEY].get().clamp(0.0, 127.0) as u8);
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             10,
             "BIOME",
             &format!("GEN {oldest} \u{B7} {} ALIVE \u{B7} KEY {}", self.alive(), key.trim_end_matches(|ch: char| ch.is_ascii_digit() || ch == '-')),
@@ -254,7 +254,7 @@ impl App for BiomeApp {
             marks,
             "ALIVE \u{B7} LAST 3 MIN \u{B7} THE TICK IS THE TIME OF YEAR",
             "START world   PADS feed   STICK climate / mutation   L1 hold   CLICK frost",
-        ))
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

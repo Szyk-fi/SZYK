@@ -1,0 +1,120 @@
+{
+ "app": "tank",
+ "categories": [
+  "Water",
+  "Mics"
+ ],
+ "init": {
+  "Root": 0.583333,
+  "Calm": 0.4,
+  "Speed": 0.6,
+  "Mic X": 0.7,
+  "Mic Y": 0.4
+ },
+ "presets": [
+  {
+   "name": "Open Water",
+   "category": "Water",
+   "character": "lively",
+   "purpose": "Little damping: waves cross the tank many times.",
+   "values": {
+    "Root": 0.583333,
+    "Calm": 0.1,
+    "Speed": 0.6,
+    "Mic X": 0.7,
+    "Mic Y": 0.4
+   }
+  },
+  {
+   "name": "Still Pond",
+   "category": "Water",
+   "character": "calm",
+   "purpose": "Waves that die away quickly.",
+   "values": {
+    "Root": 0.583333,
+    "Calm": 0.8,
+    "Speed": 0.4,
+    "Mic X": 0.7,
+    "Mic Y": 0.4
+   }
+  },
+  {
+   "name": "Fast Ripples",
+   "category": "Water",
+   "character": "bright",
+   "purpose": "The fastest water.",
+   "values": {
+    "Root": 0.583333,
+    "Calm": 0.4,
+    "Speed": 1.0,
+    "Mic X": 0.7,
+    "Mic Y": 0.4
+   }
+  },
+  {
+   "name": "Slow Swell",
+   "category": "Water",
+   "character": "deep",
+   "purpose": "Slow water on a lower root.",
+   "values": {
+    "Root": 0.25,
+    "Calm": 0.3,
+    "Speed": 0.1,
+    "Mic X": 0.7,
+    "Mic Y": 0.4
+   }
+  },
+  {
+   "name": "Glass Tank",
+   "category": "Water",
+   "character": "glassy",
+   "purpose": "An octave up, fast and lightly damped.",
+   "values": {
+    "Root": 0.916667,
+    "Calm": 0.2,
+    "Speed": 0.9,
+    "Mic X": 0.7,
+    "Mic Y": 0.4
+   }
+  },
+  {
+   "name": "Mud",
+   "category": "Water",
+   "character": "dead",
+   "purpose": "Fully damped: waves die almost where they start.",
+   "values": {
+    "Root": 0.583333,
+    "Calm": 1.0,
+    "Speed": 0.3,
+    "Mic X": 0.7,
+    "Mic Y": 0.4
+   }
+  },
+  {
+   "name": "Near Mics",
+   "category": "Mics",
+   "character": "close",
+   "purpose": "The microphones in the middle of the tank.",
+   "values": {
+    "Root": 0.583333,
+    "Calm": 0.4,
+    "Speed": 0.6,
+    "Mic X": 0.5,
+    "Mic Y": 0.5
+   }
+  },
+  {
+   "name": "Far Corner",
+   "category": "Mics",
+   "character": "distant",
+   "purpose": "The microphones in a corner, where the walls reflect.",
+   "values": {
+    "Root": 0.583333,
+    "Calm": 0.4,
+    "Speed": 0.6,
+    "Mic X": 0.96,
+    "Mic Y": 0.9
+   }
+  }
+ ]
+}

@@ -1,0 +1,104 @@
+{
+ "app": "membrane",
+ "categories": [
+  "Perc",
+  "Pad",
+  "Bright",
+  "Deep"
+ ],
+ "init": {
+  "Root": 0.4375,
+  "Stiffness": 0.5,
+  "Damping": 0.5
+ },
+ "presets": [
+  {
+   "name": "Drumhead",
+   "category": "Perc",
+   "character": "tight",
+   "purpose": "A struck skin that stops quickly.",
+   "values": {
+    "Root": 0.4375,
+    "Stiffness": 0.7,
+    "Damping": 0.7
+   }
+  },
+  {
+   "name": "Taut",
+   "category": "Perc",
+   "character": "hard",
+   "purpose": "The stiffest surface, for sharp hits.",
+   "values": {
+    "Root": 0.4375,
+    "Stiffness": 1.0,
+    "Damping": 0.6
+   }
+  },
+  {
+   "name": "Soft Skin",
+   "category": "Pad",
+   "character": "soft",
+   "purpose": "A loose surface that rings on under held pads.",
+   "values": {
+    "Root": 0.4375,
+    "Stiffness": 0.3,
+    "Damping": 0.2
+   }
+  },
+  {
+   "name": "Open Field",
+   "category": "Pad",
+   "character": "long",
+   "purpose": "Almost no damping: every touch stays in the sound.",
+   "values": {
+    "Root": 0.4375,
+    "Stiffness": 0.5,
+    "Damping": 0.06
+   }
+  },
+  {
+   "name": "Glass Sheet",
+   "category": "Bright",
+   "character": "glassy",
+   "purpose": "A stiff, lightly damped surface an octave up.",
+   "values": {
+    "Root": 0.6875,
+    "Stiffness": 0.9,
+    "Damping": 0.3
+   }
+  },
+  {
+   "name": "Bell Skin",
+   "category": "Bright",
+   "character": "ringing",
+   "purpose": "Stiff and nearly undamped, for bell tones.",
+   "values": {
+    "Root": 0.583333,
+    "Stiffness": 0.8,
+    "Damping": 0.1
+   }
+  },
+  {
+   "name": "Slack Wire",
+   "category": "Deep",
+   "character": "loose",
+   "purpose": "A slow, floppy surface for low notes.",
+   "values": {
+    "Root": 0.1875,
+    "Stiffness": 0.1,
+    "Damping": 0.4
+   }
+  },
+  {
+   "name": "Mud",
+   "category": "Deep",
+   "character": "dull",
+   "purpose": "Heavily damped and slow: thuds, not tones.",
+   "values": {
+    "Root": 0.25,
+    "Stiffness": 0.2,
+    "Damping": 0.9
+   }
+  }
+ ]
+}

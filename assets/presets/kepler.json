@@ -1,0 +1,112 @@
+{
+ "app": "kepler",
+ "categories": [
+  "Calm",
+  "Wild",
+  "Bells"
+ ],
+ "init": {
+  "Root": 0.55,
+  "Gravity": 0.5,
+  "Doppler": 0.3,
+  "Life": 0.5
+ },
+ "presets": [
+  {
+   "name": "Calm Orbits",
+   "category": "Calm",
+   "character": "gentle",
+   "purpose": "Light gravity and long lives: slow, steady orbits.",
+   "values": {
+    "Root": 0.55,
+    "Gravity": 0.3,
+    "Doppler": 0.2,
+    "Life": 0.8
+   }
+  },
+  {
+   "name": "Long Years",
+   "category": "Calm",
+   "character": "slow",
+   "purpose": "Very light gravity, hardly any Doppler, planets that last.",
+   "values": {
+    "Root": 0.55,
+    "Gravity": 0.2,
+    "Doppler": 0.1,
+    "Life": 1.0
+   }
+  },
+  {
+   "name": "No Doppler",
+   "category": "Calm",
+   "character": "pure",
+   "purpose": "Orbits with fixed pitches.",
+   "values": {
+    "Root": 0.55,
+    "Gravity": 0.5,
+    "Doppler": 0.0,
+    "Life": 0.6
+   }
+  },
+  {
+   "name": "Heavy Sun",
+   "category": "Wild",
+   "character": "fast",
+   "purpose": "Strong gravity: tight, quick orbits.",
+   "values": {
+    "Root": 0.55,
+    "Gravity": 0.9,
+    "Doppler": 0.4,
+    "Life": 0.5
+   }
+  },
+  {
+   "name": "Comets",
+   "category": "Wild",
+   "character": "swooping",
+   "purpose": "Full Doppler: every pass bends the pitch.",
+   "values": {
+    "Root": 0.55,
+    "Gravity": 0.6,
+    "Doppler": 1.0,
+    "Life": 0.3
+   }
+  },
+  {
+   "name": "Slingshot",
+   "category": "Wild",
+   "character": "violent",
+   "purpose": "The strongest gravity with a wide Doppler.",
+   "values": {
+    "Root": 0.55,
+    "Gravity": 1.0,
+    "Doppler": 0.8,
+    "Life": 0.4
+   }
+  },
+  {
+   "name": "Short Lives",
+   "category": "Bells",
+   "character": "brief",
+   "purpose": "Planets that burn out quickly: launch often.",
+   "values": {
+    "Root": 0.55,
+    "Gravity": 0.5,
+    "Doppler": 0.3,
+    "Life": 0.1
+   }
+  },
+  {
+   "name": "Music Box",
+   "category": "Bells",
+   "character": "high",
+   "purpose": "An octave up with a small Doppler shimmer.",
+   "values": {
+    "Root": 0.75,
+    "Gravity": 0.4,
+    "Doppler": 0.16,
+    "Life": 0.5
+   }
+  }
+ ]
+}

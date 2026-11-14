@@ -127,7 +127,7 @@ impl App for TerrainApp {
             }
         }
         let voices = scope[S_VOICES].get() as usize;
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             13,
             "TERRAIN",
             "WAVE TERRAIN \u{B7} 4 RIDGES \u{B7} 16 HILLS",
@@ -140,7 +140,7 @@ impl App for TerrainApp {
             marks,
             "ONE LAP OF THE LOOP = ONE CYCLE OF THE SOUND",
             "PADS play   L1 + PAD raise a hill   STICK fly the loop   CLICK level the hills   R1 menu",
-        ))
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

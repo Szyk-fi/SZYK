@@ -98,7 +98,7 @@ impl App for ThroatApp {
             }
         }
         let voiced = scope[S_VOICED].get() > 0.5;
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             5,
             "THROAT",
             "VOCAL TRACT \u{B7} 16 SECTIONS",
@@ -111,7 +111,7 @@ impl App for ThroatApp {
             marks,
             "AT THE LIPS",
             "PADS squeeze the tube   STICK tension / breath   L1 hold   CLICK release   R1 menu",
-        ))
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

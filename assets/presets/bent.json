@@ -1,0 +1,130 @@
+{
+ "app": "bent",
+ "categories": [
+  "Acid",
+  "Bass",
+  "Noise"
+ ],
+ "init": {
+  "Tempo": 0.471429,
+  "Root": 0.333333,
+  "Cutoff": 0.5,
+  "Resonance": 0.5,
+  "Env mod": 0.5,
+  "Decay": 0.266667
+ },
+ "presets": [
+  {
+   "name": "Acid Line",
+   "category": "Acid",
+   "character": "squelchy",
+   "purpose": "The classic resonant line at a working tempo.",
+   "values": {
+    "Tempo": 0.471429,
+    "Root": 0.333333,
+    "Cutoff": 0.4,
+    "Resonance": 0.8,
+    "Env mod": 0.666667,
+    "Decay": 0.2
+   }
+  },
+  {
+   "name": "Squelch",
+   "category": "Acid",
+   "character": "wet",
+   "purpose": "Low cutoff, high resonance, the envelope wide open.",
+   "values": {
+    "Tempo": 0.557143,
+    "Root": 0.333333,
+    "Cutoff": 0.2,
+    "Resonance": 0.9,
+    "Env mod": 1.0,
+    "Decay": 0.133333
+   }
+  },
+  {
+   "name": "Tin Buzz",
+   "category": "Acid",
+   "character": "bright",
+   "purpose": "Fast and open, for a buzzing top line.",
+   "values": {
+    "Tempo": 0.642857,
+    "Root": 0.527778,
+    "Cutoff": 0.8,
+    "Resonance": 0.7,
+    "Env mod": 0.166667,
+    "Decay": 0.066667
+   }
+  },
+  {
+   "name": "Slow Burn",
+   "category": "Bass",
+   "character": "dark",
+   "purpose": "A slow line with long notes to bend against.",
+   "values": {
+    "Tempo": 0.214286,
+    "Root": 0.194444,
+    "Cutoff": 0.3,
+    "Resonance": 0.6,
+    "Env mod": 0.333333,
+    "Decay": 0.6
+   }
+  },
+  {
+   "name": "Dub Sub",
+   "category": "Bass",
+   "character": "deep",
+   "purpose": "Low, closed and long: a sub line.",
+   "values": {
+    "Tempo": 0.071429,
+    "Root": 0.111111,
+    "Cutoff": 0.2,
+    "Resonance": 0.3,
+    "Env mod": 0.25,
+    "Decay": 0.733333
+   }
+  },
+  {
+   "name": "Rubber",
+   "category": "Bass",
+   "character": "round",
+   "purpose": "Mid cutoff and a medium decay: a bouncing bass.",
+   "values": {
+    "Tempo": 0.357143,
+    "Root": 0.25,
+    "Cutoff": 0.6,
+    "Resonance": 0.4,
+    "Env mod": 0.5,
+    "Decay": 0.333333
+   }
+  },
+  {
+   "name": "Warm Up",
+   "category": "Bass",
+   "character": "mellow",
+   "purpose": "Open filter and little resonance, a plain starting point.",
+   "values": {
+    "Tempo": 0.428571,
+    "Root": 0.333333,
+    "Cutoff": 0.7,
+    "Resonance": 0.2,
+    "Env mod": 0.333333,
+    "Decay": 0.466667
+   }
+  },
+  {
+   "name": "Glitch Run",
+   "category": "Noise",
+   "character": "frantic",
+   "purpose": "Very fast, very short notes for circuit-bent runs.",
+   "values": {
+    "Tempo": 0.857143,
+    "Root": 0.444444,
+    "Cutoff": 0.56,
+    "Resonance": 0.86,
+    "Env mod": 0.833333,
+    "Decay": 0.013333
+   }
+  }
+ ]
+}

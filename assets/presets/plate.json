@@ -1,0 +1,122 @@
+{
+ "app": "plate",
+ "categories": [
+  "Metal",
+  "Glass",
+  "Wood",
+  "Mics"
+ ],
+ "init": {
+  "Root": 0.395833,
+  "Decay": 0.56,
+  "Material": 0.36,
+  "Pickup X": 0.3,
+  "Pickup Y": 0.38
+ },
+ "presets": [
+  {
+   "name": "Gong",
+   "category": "Metal",
+   "character": "huge",
+   "purpose": "A low plate that rings for a long time.",
+   "values": {
+    "Root": 0.145833,
+    "Decay": 0.9,
+    "Material": 0.3,
+    "Pickup X": 0.3,
+    "Pickup Y": 0.38
+   }
+  },
+  {
+   "name": "Steel Sheet",
+   "category": "Metal",
+   "character": "hard",
+   "purpose": "A long, bright metal ring.",
+   "values": {
+    "Root": 0.395833,
+    "Decay": 0.8,
+    "Material": 0.2,
+    "Pickup X": 0.3,
+    "Pickup Y": 0.38
+   }
+  },
+  {
+   "name": "Bell Plate",
+   "category": "Metal",
+   "character": "ringing",
+   "purpose": "Listened to near a corner, where every mode sounds.",
+   "values": {
+    "Root": 0.583333,
+    "Decay": 0.7,
+    "Material": 0.16,
+    "Pickup X": 0.1,
+    "Pickup Y": 0.1
+   }
+  },
+  {
+   "name": "Glass Pane",
+   "category": "Glass",
+   "character": "brittle",
+   "purpose": "High and bright with a medium ring.",
+   "values": {
+    "Root": 0.645833,
+    "Decay": 0.6,
+    "Material": 0.04,
+    "Pickup X": 0.3,
+    "Pickup Y": 0.38
+   }
+  },
+  {
+   "name": "Wood Board",
+   "category": "Wood",
+   "character": "dry",
+   "purpose": "A short, dull knock.",
+   "values": {
+    "Root": 0.395833,
+    "Decay": 0.2,
+    "Material": 0.9,
+    "Pickup X": 0.3,
+    "Pickup Y": 0.38
+   }
+  },
+  {
+   "name": "Dead Pan",
+   "category": "Wood",
+   "character": "thud",
+   "purpose": "Almost no ring at all.",
+   "values": {
+    "Root": 0.333333,
+    "Decay": 0.06,
+    "Material": 0.8,
+    "Pickup X": 0.3,
+    "Pickup Y": 0.38
+   }
+  },
+  {
+   "name": "Edge Mic",
+   "category": "Mics",
+   "character": "thin",
+   "purpose": "The pickup at the left edge.",
+   "values": {
+    "Root": 0.395833,
+    "Decay": 0.56,
+    "Material": 0.36,
+    "Pickup X": 0.04,
+    "Pickup Y": 0.5
+   }
+  },
+  {
+   "name": "Centre Mic",
+   "category": "Mics",
+   "character": "round",
+   "purpose": "The pickup dead centre: only the modes that peak there.",
+   "values": {
+    "Root": 0.395833,
+    "Decay": 0.56,
+    "Material": 0.36,
+    "Pickup X": 0.5,
+    "Pickup Y": 0.5
+   }
+  }
+ ]
+}

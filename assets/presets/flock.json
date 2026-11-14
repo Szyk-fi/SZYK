@@ -1,0 +1,121 @@
+{
+ "app": "flock",
+ "categories": [
+  "Flock",
+  "Loose",
+  "Texture"
+ ],
+ "init": {
+  "Root": 0.4375,
+  "Birds": 0.636364,
+  "Cohesion": 0.6,
+  "Grain": 0.4,
+  "Lift": 0.5
+ },
+ "presets": [
+  {
+   "name": "Murmuration",
+   "category": "Flock",
+   "character": "flowing",
+   "purpose": "A flock that holds together and turns as one.",
+   "values": {
+    "Root": 0.4375,
+    "Birds": 0.636364,
+    "Cohesion": 0.6,
+    "Grain": 0.4,
+    "Lift": 0.5
+   }
+  },
+  {
+   "name": "Tight Ball",
+   "category": "Flock",
+   "character": "dense",
+   "purpose": "Full cohesion: one moving cluster of grains.",
+   "values": {
+    "Root": 0.4375,
+    "Birds": 0.454545,
+    "Cohesion": 1.0,
+    "Grain": 0.5,
+    "Lift": 0.4
+   }
+  },
+  {
+   "name": "Dusk",
+   "category": "Flock",
+   "character": "settling",
+   "purpose": "A close flock that keeps low in the square.",
+   "values": {
+    "Root": 0.4375,
+    "Birds": 0.818182,
+    "Cohesion": 0.8,
+    "Grain": 0.6,
+    "Lift": 0.3
+   }
+  },
+  {
+   "name": "Scattered",
+   "category": "Loose",
+   "character": "wide",
+   "purpose": "Birds that barely notice each other.",
+   "values": {
+    "Root": 0.4375,
+    "Birds": 1.0,
+    "Cohesion": 0.1,
+    "Grain": 0.3,
+    "Lift": 0.6
+   }
+  },
+  {
+   "name": "High Wind",
+   "category": "Loose",
+   "character": "high",
+   "purpose": "An octave up, high in the square and loosely held.",
+   "values": {
+    "Root": 0.6875,
+    "Birds": 0.363636,
+    "Cohesion": 0.4,
+    "Grain": 0.2,
+    "Lift": 0.9
+   }
+  },
+  {
+   "name": "Low Roost",
+   "category": "Loose",
+   "character": "low",
+   "purpose": "A few birds on a low root, long grains, low in the square.",
+   "values": {
+    "Root": 0.1875,
+    "Birds": 0.272727,
+    "Cohesion": 0.7,
+    "Grain": 0.7,
+    "Lift": 0.1
+   }
+  },
+  {
+   "name": "Sparks",
+   "category": "Texture",
+   "character": "granular",
+   "purpose": "The shortest grains: clicks and sparks.",
+   "values": {
+    "Root": 0.4375,
+    "Birds": 1.0,
+    "Cohesion": 0.3,
+    "Grain": 0.06,
+    "Lift": 0.7
+   }
+  },
+  {
+   "name": "Long Feathers",
+   "category": "Texture",
+   "character": "smooth",
+   "purpose": "The longest grains, overlapping into tones.",
+   "values": {
+    "Root": 0.4375,
+    "Birds": 0.181818,
+    "Cohesion": 0.5,
+    "Grain": 1.0,
+    "Lift": 0.5
+   }
+  }
+ ]
+}

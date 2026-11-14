@@ -710,6 +710,9 @@ pub trait App {
     fn reset_setting(&mut self, _label: &str) -> bool { false }
     /// Double-tap on menu row `row` (an index into `slint_rows`): same, for a row of the full menu.
     fn reset_row(&mut self, _row: usize) -> bool { false }
+    /// A tap on the dial of the setting called `label` on an app's own panel: the app's knobs go to that
+    /// setting, if the app moves its knobs between settings (the glass panels of `szyk_kit` do). False = not taken.
+    fn focus_setting(&mut self, _label: &str) -> bool { false }
 
     /// Explicit capability: controller banks may edit these without ticking
     /// the app's transport a second time. Other apps use

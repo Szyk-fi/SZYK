@@ -1,0 +1,112 @@
+{
+ "app": "conductor",
+ "categories": [
+  "Dynamics",
+  "Texture",
+  "Key"
+ ],
+ "init": {
+  "Root": 0.375,
+  "Dynamics": 0.5,
+  "Motion": 0.5,
+  "Space": 0.6
+ },
+ "presets": [
+  {
+   "name": "Rehearsal",
+   "category": "Dynamics",
+   "character": "even",
+   "purpose": "Mezzo-forte: a place to start leading from.",
+   "values": {
+    "Root": 0.375,
+    "Dynamics": 0.5,
+    "Motion": 0.5,
+    "Space": 0.6
+   }
+  },
+  {
+   "name": "Pianissimo",
+   "category": "Dynamics",
+   "character": "soft",
+   "purpose": "Soft and sparse in a large hall.",
+   "values": {
+    "Root": 0.375,
+    "Dynamics": 0.1,
+    "Motion": 0.2,
+    "Space": 0.8
+   }
+  },
+  {
+   "name": "Fortissimo",
+   "category": "Dynamics",
+   "character": "loud",
+   "purpose": "Loud, bright and busy.",
+   "values": {
+    "Root": 0.375,
+    "Dynamics": 1.0,
+    "Motion": 0.7,
+    "Space": 0.5
+   }
+  },
+  {
+   "name": "Busy Strings",
+   "category": "Texture",
+   "character": "active",
+   "purpose": "The lead and the pulse as busy as they get.",
+   "values": {
+    "Root": 0.375,
+    "Dynamics": 0.6,
+    "Motion": 1.0,
+    "Space": 0.4
+   }
+  },
+  {
+   "name": "Slow Movement",
+   "category": "Texture",
+   "character": "still",
+   "purpose": "Hardly any motion, a long hall.",
+   "values": {
+    "Root": 0.375,
+    "Dynamics": 0.3,
+    "Motion": 0.0,
+    "Space": 0.9
+   }
+  },
+  {
+   "name": "Dry Room",
+   "category": "Texture",
+   "character": "close",
+   "purpose": "No hall at all.",
+   "values": {
+    "Root": 0.375,
+    "Dynamics": 0.5,
+    "Motion": 0.5,
+    "Space": 0.0
+   }
+  },
+  {
+   "name": "Low Key",
+   "category": "Key",
+   "character": "dark",
+   "purpose": "A lower key, a little softer.",
+   "values": {
+    "Root": 0.083333,
+    "Dynamics": 0.4,
+    "Motion": 0.4,
+    "Space": 0.7
+   }
+  },
+  {
+   "name": "High Key",
+   "category": "Key",
+   "character": "bright",
+   "purpose": "A higher key, a little louder.",
+   "values": {
+    "Root": 0.875,
+    "Dynamics": 0.6,
+    "Motion": 0.6,
+    "Space": 0.5
+   }
+  }
+ ]
+}

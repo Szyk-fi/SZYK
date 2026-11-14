@@ -151,7 +151,7 @@ impl App for ConductorApp {
         let out: Vec<f32> = (0..64).map(|i| scope[S_OUT + i].get()).collect();
         let running = scope[S_RUN].get() > 0.5;
         let led = scope[S_LED].get() > 0.5;
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             14,
             "CONDUCTOR",
             &format!("{}{} \u{B7} {:.0} BPM{} \u{B7} {}", name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '-'), chord.2, scope[S_TEMPO].get(), if led { " (YOURS)" } else { "" }, if playing.is_empty() { "TACET".to_string() } else { playing.join(" ") }),
@@ -164,7 +164,7 @@ impl App for ConductorApp {
             marks,
             "LEFT HAND = DYNAMICS \u{B7} RIGHT HAND = THE BEAT",
             "START   PADS sections / chords / HOLD HIT / solos   STICK dynamics / motion   R1 menu",
-        ))
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

@@ -298,6 +298,7 @@ impl App for LazyApp {
     fn restore_params(&mut self, saved: &[crate::app::Param]) { self.ensure().restore_params(saved); self.wake(); }
     fn adjust_setting(&mut self, index: usize, delta: i32) { self.ensure().adjust_setting(index, delta); self.wake(); }
     fn reset_setting(&mut self, label: &str) -> bool { self.unlatch(); self.ensure(); let d = self.defaults.clone().unwrap_or_default(); let ok = crate::defaults::reset_setting(self.instance.as_mut().unwrap().as_mut(), &d, label); self.wake(); ok }
+    fn focus_setting(&mut self, label: &str) -> bool { let ok = self.ensure().focus_setting(label); self.wake(); ok }
     fn reset_row(&mut self, row: usize) -> bool { self.unlatch(); self.ensure(); let d = self.defaults.clone().unwrap_or_default(); let ok = crate::defaults::reset_row(self.instance.as_mut().unwrap().as_mut(), &d, row); self.wake(); ok }
     fn play_surface(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.play_surface()) }
     fn owns_shoulders(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.owns_shoulders()) }

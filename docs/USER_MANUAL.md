@@ -920,6 +920,14 @@ Two instruments that play with you. They have the habits of the ones above (R1 o
 
 **Duet** listens to a phrase and answers it. Play or sing into the audio input (or any app chosen as its source: L1 + a click of the stick steps through them), or play on the pads or the keys. Duet follows the pitch note by note and writes the phrase down in the top half of the picture: where each note began, how long it was, how loud. When you have been quiet for the Wait time it plays an answer with its own voice (bottom half), then listens again. Answer chooses what it says: ECHO (your phrase), THIRD (a third higher, staying in the natural minor key on Root), MIRROR (upside down from your first note), REVERSE (backwards), VARY (your rhythm and your first and last notes, the ones between moved a step in the key). Play while it is answering and it stops to listen. A click of the stick says the last answer again. Octave moves its voice against yours. Its limits: it follows one note at a time (a chord confuses it), between about 50 Hz and 1.5 kHz, up to 32 notes or 30 seconds a phrase, and it does not listen while it is answering, because through a microphone it would hear itself. Settings: Root, Answer, Wait, Octave, Tone, Space.
 
+### 3.22 Knobs, taps and presets on the glass panels (2026-11-14)
+
+This is for the instruments of 3.16 to 3.21 and the three CV tools of 5.4 (Membrane, Murmur, Bent, Graft, Plate, Throat, Flock, Kepler, Strange, Monsoon, Biome, Tank, Gearbox, Terrain, Conductor, Duet, Gesture, Contour, Compare). Their panels now follow the play view's rules (1.1), which they did not before.
+
+- **The knobs turn the lit pair.** Two of the cards on the right are lit and marked KNOB 1 and KNOB 2: those are the settings the two knobs turn. **Press knob 1** for the next pair; pressing it again and again goes through every setting the app has, so nothing needs the menu. **Press knob 2** to put both settings of the pair back to their defaults. The first pair is the app's own (for most of them Root and its main control).
+- **The whole card is the control.** Drag anywhere on a card, up or right to raise, 120 px for the whole range; **tap a card once** and the knobs go to it; tap it twice and it goes back to its default. A card that is a reading (LEVEL, OUT, IT HEARS and the like) does nothing.
+- **Presets.** Each of the nineteen has a small factory bank (eight to ten presets): hold F2, as in 1 (Presets). A preset sets the app's settings, nothing else: not the gears of Gearbox, the walls of Tank, the hills of Terrain, a recorded Gesture or the world of Biome. SAVE, INIT, RANDOM and MUTATE work on the same settings.
+
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**

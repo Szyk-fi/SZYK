@@ -12,6 +12,8 @@ import { Flavour } from "flavour.slint";
 import { FlavourBackdrop } from "flavour_backdrops.slint";
 import { FlavourDial } from "flavour_dials.slint";
 import { FlavourLevel } from "flavour_kit.slint";
+import { TapPair } from "tap_pair.slint";
+import { TouchRange } from "touch_range.slint";
 
 export struct SzDial { label: string, value: string, unit: string, norm: float, lit: bool }
 export struct SzState {
@@ -77,6 +79,28 @@ component SzCard inherits Rectangle {
         x: 80px; y: parent.height / 2 + 22px; width: parent.width - 94px; height: 2px; background: root.f.ink.with-alpha(0.12);
         Rectangle { x: 0; width: parent.width * root.n; height: 100%; background: root.f.signal; }
         Rectangle { x: parent.width * root.n - 1px; y: -3px; width: 2px; height: 8px; background: root.f.ink; }
+    }
+    // The whole card is the control, not only the dial on it: drag anywhere (up or right raises, 1 unit per px,
+    // the shell's one rule), tap once to bring the knobs to this setting (99998 = defaults::DIAL_FOCUS), tap
+    // twice to put it back to its default (99999 = defaults::DIAL_RESET).
+    TouchArea {
+        property <length> last-y; property <length> last-x;
+        property <bool> dragged: false;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; tp.down(self.mouse-x, self.mouse-y); }
+            else if e.kind == PointerEventKind.up { if !self.dragged { root.edited(99998); } tp.up(self.dragged); }
+            else if e.kind == PointerEventKind.cancel { tp.cancel(); }
+        }
+        tp := TapPair { double => { root.edited(99999); } }
+        moved => {
+            if self.pressed {
+                if Math.abs(self.last-y - self.mouse-y) >= TouchRange.move-slop || Math.abs(self.mouse-x - self.last-x) >= TouchRange.move-slop {
+                    self.dragged = true;
+                    root.edited(round(((self.last-y - self.mouse-y) + (self.mouse-x - self.last-x)) / 1px));
+                    self.last-y = self.mouse-y; self.last-x = self.mouse-x;
+                }
+            }
+        }
     }
 }
 

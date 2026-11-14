@@ -184,7 +184,7 @@ impl App for MonsoonApp {
         let chord = CHORDS[(scope[S_CHORD].get() as usize).min(CHORDS.len() - 1)];
         let root = note_name(((scope[S_ROOT].get() as u8).saturating_add(chord.0)) % 12 + 12);
         let chord_name = format!("{}{}", root.trim_end_matches(|c: char| c.is_ascii_digit() || c == '-'), chord.2);
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             9,
             "MONSOON",
             &format!("16 SURFACES \u{B7} CHORD {chord_name}"),
@@ -197,7 +197,7 @@ impl App for MonsoonApp {
             marks,
             "BAROMETER \u{B7} 3 MIN BACK \u{B7} 1 MIN AHEAD",
             "START rain   PADS drip in time   STICK weather / wind   L1 hold   CLICK lightning",
-        ))
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

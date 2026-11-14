@@ -127,7 +127,7 @@ impl App for CompareApp {
         lines.push_str("M 20 240 L 500 240 ");
         let (now, yes, out, mix) = (scope[S_NOW].get(), scope[S_NOW + 1].get() > 0.5, scope[S_NOW + 2].get(), scope[S_NOW + 3].get());
         let trace = trace_read(&scope[S_OUT..S_OUT + 65]);
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             18,
             "COMPARE",
             &format!("{} {} \u{B7} OUT IS {}", p.text(P_MODE), p.text(P_THRESHOLD), if mix <= 0.02 { "A" } else if mix >= 0.98 { "B" } else { "A + B" }),
@@ -139,8 +139,8 @@ impl App for CompareApp {
             [0.0; 16],
             vec![500.0, y_of(now), 6.0, if yes { 2.0 } else { 1.0 }],
             "COMPARE: OUT (A OR B)",
-            "KNOB 1 threshold   KNOB 2 hysteresis   R1 menu",
-        ))
+            "KNOB 1 press: next pair   KNOB 2 press: reset   R1 menu",
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

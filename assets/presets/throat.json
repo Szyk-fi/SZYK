@@ -1,0 +1,112 @@
+{
+ "app": "throat",
+ "categories": [
+  "Voice",
+  "Air",
+  "Odd"
+ ],
+ "init": {
+  "Root": 0.4375,
+  "Tension": 0.6,
+  "Breath": 0.2,
+  "Vibrato": 0.3
+ },
+ "presets": [
+  {
+   "name": "Tenor",
+   "category": "Voice",
+   "character": "clear",
+   "purpose": "A plain sung tone to shape with the pads.",
+   "values": {
+    "Root": 0.4375,
+    "Tension": 0.6,
+    "Breath": 0.2,
+    "Vibrato": 0.3
+   }
+  },
+  {
+   "name": "Bass Monk",
+   "category": "Voice",
+   "character": "low",
+   "purpose": "A low, relaxed voice with little breath.",
+   "values": {
+    "Root": 0.1875,
+    "Tension": 0.4,
+    "Breath": 0.1,
+    "Vibrato": 0.2
+   }
+  },
+  {
+   "name": "Child",
+   "category": "Voice",
+   "character": "light",
+   "purpose": "An octave up and a little tighter.",
+   "values": {
+    "Root": 0.6875,
+    "Tension": 0.7,
+    "Breath": 0.3,
+    "Vibrato": 0.4
+   }
+  },
+  {
+   "name": "Breathy Alto",
+   "category": "Voice",
+   "character": "airy",
+   "purpose": "Half tone, half breath, with vibrato.",
+   "values": {
+    "Root": 0.583333,
+    "Tension": 0.5,
+    "Breath": 0.6,
+    "Vibrato": 0.5
+   }
+  },
+  {
+   "name": "Whisper",
+   "category": "Air",
+   "character": "breath",
+   "purpose": "Nearly all breath: the tract shapes noise.",
+   "values": {
+    "Root": 0.4375,
+    "Tension": 0.3,
+    "Breath": 0.9,
+    "Vibrato": 0.0
+   }
+  },
+  {
+   "name": "Pressed",
+   "category": "Odd",
+   "character": "strained",
+   "purpose": "Full tension and no breath: a pressed, buzzy voice.",
+   "values": {
+    "Root": 0.4375,
+    "Tension": 1.0,
+    "Breath": 0.0,
+    "Vibrato": 0.1
+   }
+  },
+  {
+   "name": "Robot",
+   "category": "Odd",
+   "character": "flat",
+   "purpose": "Tight, dry and without vibrato.",
+   "values": {
+    "Root": 0.4375,
+    "Tension": 0.8,
+    "Breath": 0.0,
+    "Vibrato": 0.0
+   }
+  },
+  {
+   "name": "Old Radio",
+   "category": "Odd",
+   "character": "wavering",
+   "purpose": "Slack, breathy and with a wide vibrato.",
+   "values": {
+    "Root": 0.541667,
+    "Tension": 0.2,
+    "Breath": 0.4,
+    "Vibrato": 0.8
+   }
+  }
+ ]
+}

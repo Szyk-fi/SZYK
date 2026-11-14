@@ -1,0 +1,113 @@
+{
+ "app": "murmur",
+ "categories": [
+  "Drone",
+  "Bell",
+  "Cloud",
+  "Thin"
+ ],
+ "init": {
+  "Root": 0.307692,
+  "Partials": 0.263158,
+  "Stretch": 0.5,
+  "Cloud": 0.5
+ },
+ "presets": [
+  {
+   "name": "Organ Fog",
+   "category": "Drone",
+   "character": "steady",
+   "purpose": "A harmonic drone that hardly moves.",
+   "values": {
+    "Root": 0.307692,
+    "Partials": 0.263158,
+    "Stretch": 0.5,
+    "Cloud": 0.2
+   }
+  },
+  {
+   "name": "Low Tide",
+   "category": "Drone",
+   "character": "deep",
+   "purpose": "Many partials on a very low root, slightly flat of harmonic.",
+   "values": {
+    "Root": 0.076923,
+    "Partials": 0.473684,
+    "Stretch": 0.466667,
+    "Cloud": 0.4
+   }
+  },
+  {
+   "name": "Bell Cloud",
+   "category": "Bell",
+   "character": "inharmonic",
+   "purpose": "Stretched partials that read as struck metal.",
+   "values": {
+    "Root": 0.307692,
+    "Partials": 0.157895,
+    "Stretch": 0.7,
+    "Cloud": 0.6
+   }
+  },
+  {
+   "name": "Metal Sky",
+   "category": "Bell",
+   "character": "clangorous",
+   "purpose": "The widest stretch: a field of beating overtones.",
+   "values": {
+    "Root": 0.307692,
+    "Partials": 0.368421,
+    "Stretch": 1.0,
+    "Cloud": 0.5
+   }
+  },
+  {
+   "name": "Swarm of Glass",
+   "category": "Cloud",
+   "character": "shimmering",
+   "purpose": "Every partial on, wandering far.",
+   "values": {
+    "Root": 0.615385,
+    "Partials": 1.0,
+    "Stretch": 0.833333,
+    "Cloud": 0.8
+   }
+  },
+  {
+   "name": "Choir of Dust",
+   "category": "Cloud",
+   "character": "restless",
+   "purpose": "A harmonic set with the cloud fully open.",
+   "values": {
+    "Root": 0.307692,
+    "Partials": 0.578947,
+    "Stretch": 0.5,
+    "Cloud": 1.0
+   }
+  },
+  {
+   "name": "Hollow",
+   "category": "Thin",
+   "character": "compressed",
+   "purpose": "Few partials squeezed closer than harmonics.",
+   "values": {
+    "Root": 0.307692,
+    "Partials": 0.052632,
+    "Stretch": 0.25,
+    "Cloud": 0.3
+   }
+  },
+  {
+   "name": "Thin Air",
+   "category": "Thin",
+   "character": "pure",
+   "purpose": "Sixteen partials, nearly still, an octave up.",
+   "values": {
+    "Root": 0.615385,
+    "Partials": 0.0,
+    "Stretch": 0.5,
+    "Cloud": 0.1
+   }
+  }
+ ]
+}

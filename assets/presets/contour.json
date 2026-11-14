@@ -1,0 +1,148 @@
+{
+ "app": "contour",
+ "categories": [
+  "Hits",
+  "Swells",
+  "Rhythm",
+  "LFO"
+ ],
+ "init": {
+  "Shape": 0.0,
+  "Time": 0.5,
+  "Warp": 0.5,
+  "Level": 1.0,
+  "Repeat": 0.0
+ },
+ "presets": [
+  {
+   "name": "Pluck",
+   "category": "Hits",
+   "character": "short",
+   "purpose": "A plain pluck of about 200 ms.",
+   "values": {
+    "Shape": 0.0,
+    "Time": 0.4,
+    "Warp": 0.5,
+    "Level": 1.0,
+    "Repeat": 0.0
+   }
+  },
+  {
+   "name": "Snap Hit",
+   "category": "Hits",
+   "character": "sharp",
+   "purpose": "The steepest decay, very short.",
+   "values": {
+    "Shape": 0.043478,
+    "Time": 0.2,
+    "Warp": 0.5,
+    "Level": 1.0,
+    "Repeat": 0.0
+   }
+  },
+  {
+   "name": "Tremor Tail",
+   "category": "Hits",
+   "character": "shaking",
+   "purpose": "A decay that shakes on its way down.",
+   "values": {
+    "Shape": 0.608696,
+    "Time": 0.66,
+    "Warp": 0.5,
+    "Level": 1.0,
+    "Repeat": 0.0
+   }
+  },
+  {
+   "name": "Slow Swell",
+   "category": "Swells",
+   "character": "rising",
+   "purpose": "A long rise that drops away at the end.",
+   "values": {
+    "Shape": 0.217391,
+    "Time": 0.8,
+    "Warp": 0.5,
+    "Level": 1.0,
+    "Repeat": 0.0
+   }
+  },
+  {
+   "name": "Late Bell",
+   "category": "Swells",
+   "character": "delayed",
+   "purpose": "A bell curve pushed towards the end.",
+   "values": {
+    "Shape": 0.347826,
+    "Time": 0.6,
+    "Warp": 0.8,
+    "Level": 1.0,
+    "Repeat": 0.0
+   }
+  },
+  {
+   "name": "Bounce",
+   "category": "Rhythm",
+   "character": "bouncing",
+   "purpose": "A ball dropped once: each bounce shorter.",
+   "values": {
+    "Shape": 0.565217,
+    "Time": 0.6,
+    "Warp": 0.5,
+    "Level": 1.0,
+    "Repeat": 0.0
+   }
+  },
+  {
+   "name": "Ratchet Four",
+   "category": "Rhythm",
+   "character": "stuttering",
+   "purpose": "Four plucks, each lower than the last.",
+   "values": {
+    "Shape": 0.652174,
+    "Time": 0.5,
+    "Warp": 0.5,
+    "Level": 1.0,
+    "Repeat": 0.0
+   }
+  },
+  {
+   "name": "Stairs LFO",
+   "category": "LFO",
+   "character": "stepped",
+   "purpose": "Five steps down, round and round.",
+   "values": {
+    "Shape": 0.695652,
+    "Time": 0.6,
+    "Warp": 0.5,
+    "Level": 1.0,
+    "Repeat": 1.0
+   }
+  },
+  {
+   "name": "Shark Fin LFO",
+   "category": "LFO",
+   "character": "lopsided",
+   "purpose": "A fast rise and a slow fall, looping.",
+   "values": {
+    "Shape": 0.869565,
+    "Time": 0.7,
+    "Warp": 0.5,
+    "Level": 1.0,
+    "Repeat": 1.0
+   }
+  },
+  {
+   "name": "Ladder Sequence",
+   "category": "LFO",
+   "character": "sequenced",
+   "purpose": "Eight fixed levels: a small looping sequence.",
+   "values": {
+    "Shape": 1.0,
+    "Time": 0.75,
+    "Warp": 0.5,
+    "Level": 1.0,
+    "Repeat": 1.0
+   }
+  }
+ ]
+}

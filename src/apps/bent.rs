@@ -119,7 +119,7 @@ impl App for BentApp {
         let scope = &self.host.scope;
         let nodes: Vec<f32> = (0..16).map(|i| scope[i].get()).collect();
         let latched = (0..(scope[S_LATCHED].get() as usize).min(8)).map(|i| (scope[S_PAIRS + 2 * i].get() as usize, scope[S_PAIRS + 2 * i + 1].get() as usize)).collect();
-        SlintExtra::Szyk(super::szyk_kit::bent_extra(super::szyk_kit::BentView {
+        SlintExtra::Szyk(self.host.dress(super::szyk_kit::bent_extra(super::szyk_kit::BentView {
             names: &engine::NODE_NAMES,
             nodes: &nodes,
             pads: self.host.surface.controls().pads,
@@ -128,7 +128,7 @@ impl App for BentApp {
             pattern: &PATTERN,
             params: &self.host.params,
             level: scope[S_LEVEL].get(),
-        }))
+        })))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
@@ -443,7 +443,7 @@ mod tests {
         assert!(x.paths[1].starts_with("M 157.0 38.0"), "the latched wire starts on SQR's solder dot: {}", x.paths[1]);
         assert!((0.0..16.0).contains(&x.values[16]), "running, a step is marked: {}", x.values[16]);
         assert_eq!(x.values.len(), 49);
-        assert_eq!(x.dials.iter().map(|d| d.setting.as_str()).collect::<Vec<_>>(), ["Tempo", "Root", "Cutoff", "Resonance"]);
+        assert_eq!(x.dials.iter().map(|d| d.setting.as_str()).collect::<Vec<_>>(), ["Root", "Tempo", "Cutoff", "Resonance"]);
     }
 
     #[test]

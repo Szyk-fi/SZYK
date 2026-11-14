@@ -115,7 +115,7 @@ impl App for ContourApp {
         let lines = String::from("M 30 236 L 490 236 M 30 36 L 490 36 ");
         let marks = if phase >= 0.0 { vec![place(phase, out).0, place(phase, out).1, 7.0, 2.0] } else { Vec::new() };
         let trace = trace_read(&scope[S_TRACE..S_TRACE + 65]);
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             17,
             "CONTOUR",
             &format!("SHAPE {} \u{B7} {} \u{B7} {}", self.host.params.text(P_SHAPE), self.host.params.text(P_TIME).to_uppercase(), self.host.params.text(P_REPEAT)),
@@ -127,8 +127,8 @@ impl App for ContourApp {
             std::array::from_fn(|i| if self.pads[i] { 1.0 } else { 0.0 }),
             marks,
             "CONTOUR: OUT",
-            "ANY PAD fires it   KNOB 1 shape   KNOB 2 time   R1 menu",
-        ))
+            "ANY PAD fires it   KNOB 1 press: next pair   R1 menu",
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

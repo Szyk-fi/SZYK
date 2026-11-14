@@ -144,7 +144,7 @@ impl App for GestureApp {
             marks.extend([500.0, y_of(scope[S_OUT].get()), 8.0, 2.0]);
         }
         let out = scope[S_OUT].get();
-        SlintExtra::Szyk(scene(
+        SlintExtra::Szyk(self.host.dress(scene(
             16,
             "GESTURE",
             &format!("{} \u{B7} {} \u{B7} {}", self.host.params.text(P_SOURCE), self.host.params.text(P_MODE), if state == 0 { "NOTHING RECORDED".to_string() } else { format!("{:.1} S", scope[S_SECONDS].get()) }),
@@ -156,8 +156,8 @@ impl App for GestureApp {
             [0.0; 16],
             marks,
             "GESTURE: OUT",
-            "START record / play   KNOB 1 speed   KNOB 2 smooth   R1 menu",
-        ))
+            "START record / play   KNOB 1 press: next pair   R1 menu",
+        )))
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
