@@ -79,7 +79,8 @@ const DEFS: [Def; NP] = [
     Def { label: "Control hand", min: 0, max: 2, default: 0, wrap: true },
     Def { label: "Low note", min: 24, max: 72, default: 48, wrap: false },
     Def { label: "Range", min: 1, max: 5, default: 3, wrap: false },
-    Def { label: "Scale", min: 0, max: 16, default: 0, wrap: true },
+    // Opens on the major pentatonic (7) so a first wave of the hand lands on notes that fit; 0 is free pitch.
+    Def { label: "Scale", min: 0, max: 16, default: 7, wrap: true },
     Def { label: "Root", min: 0, max: 11, default: 0, wrap: true },
     Def { label: "Glide", min: 0, max: 9, default: 2, wrap: false },
     Def { label: "Vibrato rate", min: 4, max: 18, default: 11, wrap: false },

@@ -88,6 +88,9 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-14: Claude: Theremin opens on the major pentatonic (branch `claude/theremin-scale`)
+- Max: from the song key work, the Theremin opened with Scale off (free pitch), so a first wave of the hand could land on wrong notes. `Scale` default is now 7 (major pentatonic); 0 is still free pitch. With the song key on it follows the song key's mode like before. Existing saved settings are not touched. Not heard by ear.
+
 ### 2026-11-14: Claude: Song key (one key for the device) and starter apps on the Deck (branch `claude/song-key`)
 - Max: sell the platform on the apps that make music at once with no knowledge of music; he asked for the shared key and the beginner start. New `src/song_key.rs`: a tonic and major / minor, or Off; default C major, on; one atomic (the audio thread may read it); `saves/song_key.txt`, loaded by the shell at start. Per test thread under `cfg(test)` so tests cannot retune each other.
 - Shared files touched: `src/lib.rs` (the module), `src/apps/tempo.rs` (row "Song key", appended so the other rows keep their numbers), `src/apps/chordsmith.rs` (Key and Mode are the song key, both ways), `src/apps/szyk_kit.rs` (`show_root`), `examples/slint_home_live.rs` (`song_key::load()`; a Deck with no `deck.json` starts with eight pinned starters).
