@@ -49,6 +49,13 @@ impl View {
             View::File => "FILE",
         }
     }
+    /// The label on the tab: the pattern screen is PAT so it fits its button.
+    pub fn tab(self) -> &'static str {
+        match self {
+            View::Pattern => "PAT",
+            v => v.name(),
+        }
+    }
     pub fn index(self) -> usize {
         VIEWS.iter().position(|v| *v == self).unwrap_or(0)
     }

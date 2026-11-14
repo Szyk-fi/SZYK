@@ -80,7 +80,7 @@ impl RunnelApp {
         f.text((330.0, 0.0, 66.0, 48.0), &format!("{:.0} BPM", self.p.bpm), TEXT, ink(1.0), 1);
         f.button(Id::TempoUp, (398.0, 0.0, 48.0, 48.0), "+", false, None);
         for (i, v) in VIEWS.iter().enumerate() {
-            f.button(Id::Tab(*v), (448.0 + i as f32 * 67.0, 0.0, 66.0, 48.0), v.name(), *v == self.view, None);
+            f.button(Id::Tab(*v), (448.0 + i as f32 * 67.0, 0.0, 66.0, 48.0), v.tab(), *v == self.view, None);
         }
     }
 

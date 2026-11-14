@@ -349,7 +349,7 @@ pub fn scale_intervals(choice: u8) -> &'static [i32] {
 pub fn note_name(n: u8) -> String {
     match n {
         0 => "...".into(),
-        NOTE_OFF => "OFF".into(),
+        NOTE_OFF => "===".into(),
         n => {
             let name = ROOT_NAMES[(n % 12) as usize];
             let oct = std::char::from_digit((n / 12) as u32, 16).unwrap_or('?').to_ascii_uppercase();
@@ -362,7 +362,7 @@ pub fn note_name(n: u8) -> String {
 pub fn degree_name(n: u8, root: u8, scale: u8) -> String {
     match n {
         0 => return "...".into(),
-        NOTE_OFF => return "OFF".into(),
+        NOTE_OFF => return "===".into(),
         _ => {}
     }
     let iv = scale_intervals(scale);
@@ -486,7 +486,7 @@ mod tests {
         assert_eq!(note_name(60), "C-5");
         assert_eq!(note_name(61), "C#5");
         assert_eq!(note_name(0), "...");
-        assert_eq!(note_name(NOTE_OFF), "OFF");
+        assert_eq!(note_name(NOTE_OFF), "===");
         // C major: E (64) is the third degree; F# (66) is outside the key, a semitone above the fourth
         assert_eq!(degree_name(64, 0, 0), "3-5");
         assert_eq!(degree_name(66, 0, 0), "4#5");
