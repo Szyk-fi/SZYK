@@ -526,18 +526,12 @@ pub(crate) use states::*;
 mod chop_preview;
 #[path = "slint_common/map_stress.rs"]
 mod map_stress;
-#[path = "slint_common/guide_shot.rs"]
-mod guide_shot;
 
 fn main() {
     patch::legacy_names::migrate_default();
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--render-chop") {
         chop_preview::render(args.get(2).expect("usage: --render-chop OUTPUT_DIRECTORY"));
-        return;
-    }
-    if args.get(1).map(String::as_str) == Some("--render-patch-guide") {
-        guide_shot::render(args.get(2).expect("usage: --render-patch-guide OUTPUT_DIRECTORY"));
         return;
     }
     if args.get(1).map(String::as_str) == Some("--render-map-stress") {

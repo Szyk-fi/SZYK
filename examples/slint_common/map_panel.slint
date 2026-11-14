@@ -31,8 +31,6 @@ export struct MapBox {
     dim: bool,
     // How many modulation cables arrive on this box's dials.
     mods: int,
-    // The Patch Guide's worst finding on this box: 0 none, 1 tip, 2 warning, 3 error.
-    guide: int,
 }
 
 export struct MapCable {
@@ -96,12 +94,6 @@ export struct MapRow {
 // One box of the little map in the corner of the zoomed box (px inside 100 x 52).
 export struct MapMini {
     x: length, y: length, w: length, h: length, on: bool,
-}
-
-// One finding of the Patch Guide: what it says in plain words, and how serious (1 tip, 2 warning, 3 error).
-export struct GuideRow {
-    text: string,
-    level: int,
 }
 
 // One line of a pick list: the Add palette, the bus list's columns and wires.
@@ -254,11 +246,6 @@ export component MapPanel inherits Rectangle {
     in property <string> preview: "";
     in property <int> preview-kind: 0;
     in property <string> status: "";
-    // The Patch Guide: the worst thing to check in the open patch (and its level 0..3).
-    in property <string> guide: "";
-    in property <int> guide-level: 0;
-    in property <[GuideRow]> guide-rows;
-    in-out property <bool> guide-open: false;
     // The canvas zoom (1.0 = 100%): sizes of boxes are this times their drawn-at-100% size.
     in property <float> zoom: 1.0;
     // How far the tab row is scrolled (px), for tests and the scroll bar.
@@ -440,12 +427,6 @@ export component MapPanel inherits Rectangle {
                 text: k == 0 ? "AUDIO" : k == 1 ? "NOTES" : (b.mods > 0 ? "MOD \u{D7}" + b.mods : "MOD");
                 color: root.ink.with-alpha(0.7); font-family: "JetBrains Mono"; font-size: root.s(10px); horizontal-alignment: center;
             }
-            // Patch Guide dot: blue tip, amber warning, red error.
-            Rectangle {
-                visible: b.guide > 0;
-                x: parent.width - root.s(20px); y: root.s(-8px); width: max(root.s(18px), 12px); height: max(root.s(18px), 12px); border-radius: max(root.s(9px), 6px);
-                background: b.guide == 3 ? #FF5A4F : b.guide == 2 ? #FFB020 : #5AA9FF; border-width: 2px; border-color: #000000;
-            }
             // Where the sound goes (instruments and effects): the Mixer, an effect, or nowhere.
             Text {
                 visible: b.route != "" && root.zoom >= 0.45;
@@ -554,14 +535,6 @@ export component MapPanel inherits Rectangle {
                 Text { text: lg; color: root.kind-color(k); font-family: "JetBrains Mono"; font-size: 10px; font-weight: 700; vertical-alignment: center; }
             }
         }
-    }
-    Text {
-        visible: root.guide != "" && root.status == "";
-        y: parent.height - 34px; width: 100%;
-        text: root.guide; overflow: elide;
-        color: root.guide-level == 3 ? #FF5A4F : root.guide-level == 2 ? #FFB020 : #5AA9FF;
-        font-family: "JetBrains Mono"; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
-        TouchArea { y: -6px; height: parent.height + 12px; clicked => { root.guide-open = true; } }
     }
     Text {
         y: parent.height - 18px; width: 100%;
@@ -865,37 +838,6 @@ export component MapPanel inherits Rectangle {
                     MiniBtn { x: parent.width - 132px; text: "+"; ink: root.ink; accent: root.accent; clicked => { root.bus-wire-depth(i, 1); } }
                     MiniBtn { x: parent.width - 88px; text: "\u{21C5}"; on: w.on; ink: root.ink; accent: root.accent; clicked => { root.bus-wire-invert(i); } }
                     MiniBtn { x: parent.width - 44px; text: "\u{D7}"; ink: root.ink; accent: root.accent; clicked => { root.bus-wire-remove(i); } }
-                }
-            }
-        }
-    }
-
-    // The Patch Guide's full list: every finding in plain words. Tap anywhere to close.
-    if root.guide-open : Rectangle {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-        background: root.paper.with-alpha(0.94);
-        TouchArea { clicked => { root.guide-open = false; } }
-        Text {
-            x: 16px; y: 10px; width: parent.width - 32px; height: 20px;
-            text: root.guide-rows.length == 0 ? "WHAT'S WRONG? NOTHING FOUND" : "WHAT'S WRONG? (" + root.guide-rows.length + ")";
-            color: root.ink; font-family: "JetBrains Mono"; font-size: 13px; font-weight: 700; letter-spacing: 1px;
-        }
-        Text {
-            x: parent.width - 156px; y: 10px; width: 140px; height: 20px; horizontal-alignment: right;
-            text: "TAP TO CLOSE"; color: root.ink.with-alpha(0.5); font-family: "JetBrains Mono"; font-size: 10px; letter-spacing: 1px;
-        }
-        Flickable {
-            x: 16px; y: 40px; width: parent.width - 32px; height: parent.height - 52px;
-            viewport-height: gl.preferred-height;
-            gl := VerticalLayout {
-                spacing: 10px;
-                for g in root.guide-rows : Rectangle {
-                    height: gt.preferred-height + 4px;
-                    Rectangle { x: 0px; y: 4px; width: 10px; height: 10px; border-radius: 5px; background: g.level == 3 ? #FF5A4F : g.level == 2 ? #FFB020 : #5AA9FF; }
-                    gt := Text {
-                        x: 20px; y: 0px; width: parent.width - 20px; wrap: word-wrap; text: g.text;
-                        color: root.ink; font-family: "JetBrains Mono"; font-size: 11px;
-                    }
                 }
             }
         }
