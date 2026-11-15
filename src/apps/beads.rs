@@ -858,6 +858,10 @@ impl PlayHost for BeadsApp {
 
 impl App for BeadsApp {
     /// Port 0 feeds both ears; 1 is the right ear alone.
+    /// What audio input `port` listens to now (`None`: no such port; `Some(None)`: nothing).
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        match port { 0 => Some(crate::audio_bus::source_opt(self.params.source_l.load(Ordering::Relaxed))), 1 => Some(crate::audio_bus::source_opt(self.params.source_r.load(Ordering::Relaxed))), _ => None }
+    }
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
         let v = source.unwrap_or(crate::audio_bus::NO_SOURCE);
         match port {

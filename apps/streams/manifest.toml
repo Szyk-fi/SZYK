@@ -5,6 +5,8 @@ description = "A dual dynamics gate: envelope, vactrol, follower, compressor, fi
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/streams.svg"
 audio_outputs = ["Streams"]
+audio_in = true
+audio_in_ports = ["Audio A", "Audio B"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [

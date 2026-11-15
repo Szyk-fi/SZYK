@@ -25,6 +25,8 @@ pub mod pad_lights;
 pub mod pad_order;
 #[cfg(test)]
 pub mod pad_order_audit;
+#[cfg(test)]
+pub mod effects_audit;
 pub mod manifest;
 pub mod midi_map;
 pub mod mixer_bus;

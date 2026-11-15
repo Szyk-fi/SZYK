@@ -5,6 +5,8 @@ category = "effect"
 description = "A dual multimode filter with overdrive and wavefolding, single, parallel or series. Modelled from the published behaviour of an open-source eurorack design by Emilie Gillet."
 icon = "mi_icons/blades.svg"
 audio_outputs = ["Blades", "Blades: Out 1", "Blades: Out 2", "Blades: Main"]
+audio_in = true
+audio_in_ports = ["In 1"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Blades Level",

@@ -55,6 +55,8 @@ pub struct LazyApp {
     is_processor: bool,
     /// A cable (the Patch map, a Rig) set one of its audio inputs.
     audio_patched: u32,
+    /// An effect can pick the built-in test tone (`audio_bus::TEST_TONE`) as its source; it plays only while the effect is on screen.
+    tone: Option<ToneInput>,
     /// What the settings read when the app was first built (`defaults.rs`): the target of a double tap.
     defaults: Option<crate::defaults::Defaults>,
     defaults_ticks: u8,
@@ -78,10 +80,25 @@ impl LazyApp {
         self.generic.get_or_insert_with(|| GenericAssign::new(id, !cfg!(test))).tick(app.as_mut(), input);
     }
     pub fn new(id: String, make: Rc<dyn Fn() -> Box<dyn App>>, bus: Arc<AudioBus>) -> Self {
-        Self { id, make, instance: None, processor: Arc::new(crate::util::primed_mutex(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None, gate: Arc::new(crate::audio_bus::SourceGate::new()), seen_epoch: bus.sound().epoch(), sound: bus.sound(), muted: Arc::new(AtomicBool::new(false)), faded: Arc::new(AtomicBool::new(false)), latched: false, hard_stopped: false, leave_at: None, audio_in: false, is_processor: false, audio_patched: 0, defaults: None, defaults_ticks: 0, kit: false, generic: None, bus }
+        Self { id, make, instance: None, processor: Arc::new(crate::util::primed_mutex(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None, gate: Arc::new(crate::audio_bus::SourceGate::new()), seen_epoch: bus.sound().epoch(), sound: bus.sound(), muted: Arc::new(AtomicBool::new(false)), faded: Arc::new(AtomicBool::new(false)), latched: false, hard_stopped: false, leave_at: None, audio_in: false, is_processor: false, audio_patched: 0, tone: None, defaults: None, defaults_ticks: 0, kit: false, generic: None, bus }
     }
     /// The manifest says this app is an effect (takes an audio input).
     pub fn with_audio_in(mut self, audio_in: bool) -> Self { self.audio_in = audio_in; self }
+    /// Lets an effect pick the built-in test tone as its source (`buf` is that bus source's block).
+    pub fn with_test_tone(mut self, buf: Arc<Mutex<Vec<f32>>>) -> Self {
+        self.tone = Some(ToneInput { buf, fg: Arc::new(AtomicBool::new(false)) });
+        self
+    }
+    /// An effect opened with nothing to listen to is silent, and says why: a toast names the cure. (It never makes sound by
+    /// itself: no app plays on open. Picking "Test Tone" as its source, in the app's own source row or on the Patch map, does.)
+    fn announce_no_input(&self) {
+        if self.tone.is_none() || self.audio_patched != 0 { return; }
+        let Some(app) = self.instance.as_ref() else { return };
+        let ports: Vec<Option<usize>> = (0..4).map_while(|p| app.audio_input_source(p)).collect();
+        if !ports.is_empty() && ports.iter().all(|p| p.is_none()) {
+            self.sound.flash("NO INPUT PATCHED: PICK TEST TONE AS THE SOURCE TO HEAR IT");
+        }
+    }
     /// Marks the app as a processor (manifest category `effect`): what it reads from the bus is heard through it.
     pub fn with_processor(mut self, on: bool) -> Self { self.is_processor = on; self }
     /// Names this app's audio output for the Patch map's live scope (the manifest name). The audio
@@ -228,15 +245,34 @@ impl LazyApp {
         }
     }
 }
+/// What an effect needs to hear the test tone: the shared bus source, and whether this effect is on screen (the tone is
+/// written as silence otherwise, so an effect off screen is as quiet as it ever was).
+struct ToneInput { buf: Arc<Mutex<Vec<f32>>>, fg: Arc<AtomicBool> }
+struct ToneWriter { buf: Arc<Mutex<Vec<f32>>>, fg: Arc<AtomicBool>, phase: f32 }
+impl ToneWriter {
+    /// Fills the source's block (no allocation: the bus buffers are primed to `BUS_FRAMES`). Silence off screen.
+    fn write(&mut self, frames: usize, rate: f32) {
+        let level = if self.fg.load(Ordering::Acquire) { crate::audio_bus::TEST_TONE_LEVEL } else { 0.0 };
+        let step = crate::audio_bus::TEST_TONE_HZ / rate.max(1.0);
+        if let Ok(mut b) = self.buf.try_lock() {
+            b.clear();
+            for _ in 0..frames.min(crate::audio_bus::BUS_FRAMES) {
+                self.phase = (self.phase + step).fract();
+                b.push(level * (self.phase * std::f32::consts::TAU).sin());
+            }
+        }
+    }
+}
 struct PublishingProcessor {inner:Box<dyn AudioProcessor>,publications:Vec<Arc<Mutex<Vec<f32>>>>}
 impl AudioProcessor for PublishingProcessor {
     fn process(&mut self,out:&mut[f32],channels:usize,rate:f32){self.inner.process(out,channels,rate);if channels==0{return;}for buffer in &self.publications {if let Ok(mut b)=buffer.try_lock(){b.clear();b.extend(out.chunks(channels).map(|frame|frame.iter().sum::<f32>()/frame.len() as f32));}}}
 }
-struct DeferredProcessor { processor: Arc<Mutex<Option<Box<dyn AudioProcessor>>>>, enabled: Arc<AtomicBool>, scope: Option<(Arc<crate::audio_bus::ScopeTap>, crate::audio_bus::ScopeWriter)>, gate: Arc<crate::audio_bus::SourceGate>, is_proc: bool, track: crate::audio_bus::MonitorTrack, gain: f32, muted: Arc<AtomicBool>, faded: Arc<AtomicBool>, mute_gain: f32 }
+struct DeferredProcessor { processor: Arc<Mutex<Option<Box<dyn AudioProcessor>>>>, enabled: Arc<AtomicBool>, scope: Option<(Arc<crate::audio_bus::ScopeTap>, crate::audio_bus::ScopeWriter)>, gate: Arc<crate::audio_bus::SourceGate>, is_proc: bool, track: crate::audio_bus::MonitorTrack, gain: f32, muted: Arc<AtomicBool>, faded: Arc<AtomicBool>, mute_gain: f32, tone: Option<ToneWriter> }
 impl AudioProcessor for DeferredProcessor {
     fn is_active(&self) -> bool { self.enabled.load(Ordering::Acquire) }
     fn process(&mut self, out: &mut [f32], channels: usize, rate: f32) {
         if !self.is_active() { out.fill(0.0); return; }
+        if let Some(t) = self.tone.as_mut() { t.write(out.len() / channels.max(1), rate); }
         // A processor's bus reads mark its sources as consumed (the source then plays only through it, see `SourceGate`).
         let _reader = if self.is_proc { Some(crate::audio_bus::ReaderScope::enter(&self.gate)) } else { None };
         match self.processor.try_lock() { Ok(mut g) => { if let Some(processor) = g.as_mut() { processor.process(out, channels, rate); } else { out.fill(0.0); } } Err(_) => out.fill(0.0) } // never wait for the UI thread building the app
@@ -298,6 +334,7 @@ impl App for LazyApp {
     fn restore_params(&mut self, saved: &[crate::app::Param]) { self.ensure().restore_params(saved); self.wake(); }
     fn adjust_setting(&mut self, index: usize, delta: i32) { self.ensure().adjust_setting(index, delta); self.wake(); }
     fn reset_setting(&mut self, label: &str) -> bool { self.unlatch(); self.ensure(); let d = self.defaults.clone().unwrap_or_default(); let ok = crate::defaults::reset_setting(self.instance.as_mut().unwrap().as_mut(), &d, label); self.wake(); ok }
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> { self.instance.as_ref().and_then(|a| a.audio_input_source(port)) }
     fn focus_setting(&mut self, label: &str) -> bool { let ok = self.ensure().focus_setting(label); self.wake(); ok }
     fn row_tap_presses_select(&self) -> bool { self.instance.as_ref().map_or(true, |a| a.row_tap_presses_select()) }
     fn reset_row(&mut self, row: usize) -> bool { self.unlatch(); self.ensure(); let d = self.defaults.clone().unwrap_or_default(); let ok = crate::defaults::reset_row(self.instance.as_mut().unwrap().as_mut(), &d, row); self.wake(); ok }
@@ -334,7 +371,7 @@ impl App for LazyApp {
     fn leave_blockers(&self) -> Vec<&'static str> { LazyApp::leave_blockers(self) }
     fn silence(&mut self) { self.silence_app(true); }
     fn stop_sound(&mut self) { self.silence_app(true); }
-    fn on_enter(&mut self) { if self.hard_stopped { self.leave_at = None; } else { self.unlatch(); } self.sound.set_system_foreground(self.system_role().is_some()); self.screen_open = true; if !self.performance_active { self.ensure().on_enter(); } self.wake(); }
+    fn on_enter(&mut self) { if self.hard_stopped { self.leave_at = None; } else { self.unlatch(); } self.sound.set_system_foreground(self.system_role().is_some()); self.screen_open = true; if let Some(t) = self.tone.as_ref() { t.fg.store(true, Ordering::Release); } if !self.performance_active { self.ensure().on_enter(); } if self.audio_in { self.announce_no_input(); } self.wake(); }
     fn take_jump(&mut self) -> Option<String> { self.instance.as_mut().and_then(|a| a.take_jump()) }
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
         self.ensure();
@@ -353,6 +390,7 @@ impl App for LazyApp {
         if let (Some(g), Some(app)) = (self.generic.as_mut(), self.instance.as_mut()) { g.release(app.as_mut()); }
         if let Some(app) = self.instance.as_mut() { if self.performance_active { app.on_performance_blur(); } else { app.on_exit(); } }
         self.screen_open = false;
+        if let Some(t) = self.tone.as_ref() { t.fg.store(false, Ordering::Release); }
         if self.system_role().is_some() { self.sound.set_system_foreground(false); }
         if self.sound.stop_on_leave() { self.leave_at = Some(Instant::now()); }
         self.update_activity();
@@ -365,7 +403,7 @@ impl App for LazyApp {
         if crate::app::take_stop_request() { self.silence_app(true); crate::app::take_stop_request(); self.sound.flash(format!("STOPPED: {}", self.id.to_uppercase())); return; }
         self.wake(); }
     fn draw(&mut self, fb: &mut FrameBuffer) { self.ensure().draw(fb); }
-    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(DeferredProcessor { processor: Arc::clone(&self.processor), enabled: Arc::clone(&self.enabled), scope: self.scope.as_ref().map(|t| (Arc::clone(t), crate::audio_bus::ScopeWriter::new())), gate: Arc::clone(&self.gate), is_proc: self.is_processor, track: Default::default(), gain: 1.0, muted: Arc::clone(&self.muted), faded: Arc::clone(&self.faded), mute_gain: 1.0 })) }
+    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> { Some(Box::new(DeferredProcessor { processor: Arc::clone(&self.processor), enabled: Arc::clone(&self.enabled), scope: self.scope.as_ref().map(|t| (Arc::clone(t), crate::audio_bus::ScopeWriter::new())), gate: Arc::clone(&self.gate), is_proc: self.is_processor, track: Default::default(), gain: 1.0, muted: Arc::clone(&self.muted), faded: Arc::clone(&self.faded), mute_gain: 1.0, tone: self.tone.as_ref().map(|t| ToneWriter { buf: Arc::clone(&t.buf), fg: Arc::clone(&t.fg), phase: 0.0 }) })) }
     fn toggle_running(&mut self) { self.unlatch(); self.ensure().toggle_running(); self.wake(); }
     fn toggle_grid_mode(&mut self) { self.unlatch(); self.ensure().toggle_grid_mode(); self.wake(); }
     fn background_tick(&mut self) {

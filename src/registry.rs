@@ -61,6 +61,12 @@ impl Registry {
         Self { ctx, factories: factories.iter().map(|(k, f)| (k.to_string(), *f)).collect(), audio_bus, modbus, notes }
     }
 
+    /// The bus source an effect hears when nothing is patched into it (`audio_bus::TEST_TONE`): registered the first time an
+    /// effect is built, then the same source for every effect.
+    fn test_tone(&self) -> Arc<std::sync::Mutex<Vec<f32>>> {
+        self.audio_bus.register(crate::audio_bus::TEST_TONE)
+    }
+
     /// Whether this build has code for a manifest.
     pub fn implements(&self, m: &AppManifest) -> bool {
         self.factories.contains_key(m.module())
@@ -119,6 +125,7 @@ impl Registry {
             app
         });
         let mut app = runtime::LazyApp::new(derived.id.clone(), make, Arc::clone(&self.audio_bus)).with_modbus(Arc::clone(&self.modbus)).with_notes(Arc::clone(&self.notes), inbox).with_scope(&derived.name).with_audio_in(derived.audio_in).with_processor(is_processor(&derived));
+        if derived.audio_in && is_processor(&derived) { let buf = self.test_tone(); app = app.with_test_tone(buf); }
         if let Some(link) = self.ctx.try_get::<crate::studio_link::StudioLink>() {
             app = app.with_studio(link);
         }
@@ -150,6 +157,7 @@ impl Registry {
                 Some(make) => {
                     let inbox = if m.notes_in { self.notes.instrument_index(&m.name).map(|i| self.notes.inbox_ref(i)) } else { None };
                     let mut app = runtime::LazyApp::new(m.id.clone(), make, Arc::clone(&self.audio_bus)).with_modbus(Arc::clone(&self.modbus)).with_notes(Arc::clone(&self.notes), inbox).with_scope(&m.name).with_audio_in(m.audio_in).with_processor(is_processor(m));
+                    if m.audio_in && is_processor(m) { let buf = self.test_tone(); app = app.with_test_tone(buf); }
                     if m.grid_client.is_some() {
                         app = app.with_grid();
                     }

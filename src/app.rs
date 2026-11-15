@@ -713,6 +713,9 @@ pub trait App {
     /// A tap on the dial of the setting called `label` on an app's own panel: the app picks that setting (the D-pad
     /// then changes and resets it), if it has such a pick (the glass panels of `szyk_kit` do). False = not taken.
     fn focus_setting(&mut self, _label: &str) -> bool { false }
+    /// What audio input `port` of an effect listens to now: `None` = this app has no such input (or does not say), `Some(None)` =
+    /// the input hears nothing, `Some(Some(i))` = bus source `i`. The shell uses it to tell the player an effect has no input.
+    fn audio_input_source(&self, _port: usize) -> Option<Option<usize>> { None }
     /// Whether a tap on a menu row also presses SELECT (most apps: a tap opens or runs the row). False where SELECT means
     /// something else on a row (the glass panels' apps: it resets the setting), so a tap only selects.
     fn row_tap_presses_select(&self) -> bool { true }

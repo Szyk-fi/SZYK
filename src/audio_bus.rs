@@ -405,7 +405,15 @@ impl AudioBus {
 /// engine runs -- audible, unprompted, and in Beads' own case a
 /// literal unity-gain self-feedback loop (Beads registers its own bus
 /// first, so its own default Source pointed at itself).
+/// The bus source an effect hears when nothing is patched into it (an effect that listens to nothing is silent, and a
+/// silent effect on screen looks broken). Written by an effect's own runtime wrapper, only while that effect is on screen.
+pub const TEST_TONE: &str = "Test Tone";
+/// Its pitch and level: a clear A3, well under full scale.
+pub const TEST_TONE_HZ: f32 = 220.0;
+pub const TEST_TONE_LEVEL: f32 = 0.25;
 pub const NO_SOURCE: usize = usize::MAX;
+/// A stored source index as an `Option` (`NO_SOURCE` is `None`).
+pub fn source_opt(v: usize) -> Option<usize> { (v != NO_SOURCE).then_some(v) }
 
 /// `cycle_source` that skips the slots that are not `live` (a freed source is never offered, and a pick
 /// that sits on one steps off it).

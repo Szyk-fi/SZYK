@@ -712,6 +712,14 @@ pub trait Module: 'static {
         crate::app::shapes_from_text(&self.extra_rows().into_iter().map(|(a, b)| (a, b, false)).collect::<Vec<_>>())
     }
     fn edit_extra(&mut self, _i: usize, _delta: i32) {}
+    /// A cable (or the default test tone) into audio input `port`; false = this module takes no audio.
+    fn set_audio_input(&mut self, _port: usize, _source: Option<usize>) -> bool {
+        false
+    }
+    /// What audio input `port` hears now (see `App::audio_input_source`).
+    fn audio_input_source(&self, _port: usize) -> Option<Option<usize>> {
+        None
+    }
     fn reset_extra(&mut self, _i: usize) {}
     /// Whether the extra rows lead the menu (a note source's Plays row and
     /// the instrument's settings under it belong at the top).
@@ -886,6 +894,12 @@ impl<M: Module> PlayHost for MiApp<M> {
 }
 
 impl<M: Module> App for MiApp<M> {
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        self.m.set_audio_input(port, source)
+    }
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        self.m.audio_input_source(port)
+    }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }

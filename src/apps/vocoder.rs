@@ -509,6 +509,10 @@ impl App for VocoderApp {
     fn needs_background_audio(&self) -> bool {
         self.sh.modulator.load(Ordering::Relaxed) != NO_SOURCE || self.sh.carrier.load(Ordering::Relaxed) != NO_SOURCE || self.sh.keys.iter().any(|k| k.load(Ordering::Relaxed) > 0)
     }
+    /// What audio input `port` listens to now (`None`: no such port; `Some(None)`: nothing).
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        match port { 0 => Some(crate::audio_bus::source_opt(self.sh.modulator.load(Ordering::Relaxed))), 1 => Some(crate::audio_bus::source_opt(self.sh.carrier.load(Ordering::Relaxed))), _ => None }
+    }
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
         match port {
             0 => self.sh.modulator.store(source.unwrap_or(NO_SOURCE), Ordering::Relaxed),
@@ -601,7 +605,7 @@ impl App for VocoderApp {
         self.notice_ticks = self.notice_ticks.saturating_sub(1);
         // The carrier synth's keys: MIDI and note-bus keys, and the pads from C3 up.
         for n in 0..128 {
-            let pad = (0..16).any(|p| input.grid[p] && 48 + ((3 - p / 4) * 4 + p % 4) == n);
+            let pad = (0..16).any(|p| input.grid[p] && 48 + crate::pad_order::rank(p) == n);
             let v = input.midi_keys.0[n].max(if pad { 100 } else { 0 });
             if self.sh.keys[n].load(Ordering::Relaxed) != v {
                 self.sh.keys[n].store(v, Ordering::Relaxed);

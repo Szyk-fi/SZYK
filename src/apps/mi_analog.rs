@@ -739,6 +739,16 @@ impl<const K: usize> Analog<K> {
 
 impl<const K: usize> Module for Analog<K> {
     const NAME: &'static str = NAMES[K];
+    /// The filters and the equalizer (Ripples, Shelves, Blades) take their signal from the first jack; a cable or the
+    /// default test tone goes there. The other modules are control utilities and take no audio from a cable.
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        if !matches!(K, 5..=7) || port != 0 { return false; }
+        self.sources[0].store(source.unwrap_or(NO_SOURCE), Ordering::Relaxed);
+        true
+    }
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        (matches!(K, 5..=7) && port == 0).then(|| crate::audio_bus::source_opt(self.sources[0].load(Ordering::Relaxed)))
+    }
     // Mutable's panel: black or white with the module's red accent.
     const PALETTE: [Rgb565; 4] = [Rgb565::new(2, 3, 3), Rgb565::new(29, 58, 28), Rgb565::new(28, 14, 6), Rgb565::new(14, 28, 14)];
 
