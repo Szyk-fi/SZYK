@@ -942,12 +942,12 @@ fn a_storm_of_taps_in_every_view_does_not_panic() {
 #[test]
 fn the_compact_layout_fits_320_by_240_with_text_of_14_and_no_touch() {
     let mut a = blank_app();
-    a.layout = ui::ROMP;
+    a.layout = ui::SNAP;
     for track in 0..TRACKS {
         for row in [0usize, 5, 17, 31] {
             for field in 0..FIELDS {
                 a.cur = Cursor { row, track, field, head: None };
-                let f = a.compact_frame();
+                let f = a.snap_frame();
                 assert!(f.widgets.is_empty(), "no touch zones on the pocket screen");
                 for c in &f.cells {
                     assert!(c.x >= 0.0 && c.y >= 0.0 && c.x + c.w <= 320.5 && c.y + c.h <= 240.5, "outside 320x240: {:?} {} {} {} {}", c.text, c.x, c.y, c.w, c.h);
@@ -963,7 +963,7 @@ fn the_compact_layout_fits_320_by_240_with_text_of_14_and_no_touch() {
     let e = a.extra();
     assert_eq!((e.w, e.h), (320.0, 240.0));
     a.view = View::Mix;
-    assert!(!a.compact_frame().cells.is_empty(), "a screen without a compact layout says so");
+    assert!(!a.snap_frame().cells.is_empty(), "a screen without a compact layout says so");
 }
 
 #[test]

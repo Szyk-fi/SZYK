@@ -3,27 +3,20 @@
 //! is a single touch zone (its rows are 18 units tall, so a tap picks the row from where it lands; the 48-unit buttons
 //! under it nudge the cursor exactly).
 //!
-//! The panel space comes from a `Layout`. `ROVE` is the 800x480 screen's panel (784 x 360). `ROMP` is the 320 x 240
-//! screen of the pocket device: the views that exist for it are in `views::compact_pattern`, and nothing about it has
-//! been run on the device.
+//! The panel space comes from a `Layout`. `ROVE` is the 800x480 screen's panel (784 x 360). `SNAP` is the 320 x 240
+//! screen of the pocket device: every view has a compact picture in `snap_views.rs` and its keys are in `snap.rs`;
+//! nothing about it has been run on the device.
 
 use crate::app::{DawCell, Paint};
 
 pub type R = (f32, f32, f32, f32);
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Layout {
-    pub name: &'static str,
-    pub w: f32,
-    pub h: f32,
-    /// Tracks drawn side by side.
-    pub tracks_shown: usize,
-    pub row_h: f32,
-    pub touch: bool,
-}
+pub use crate::snap_input::Layout;
 
+/// The 800x480 screen's panel (784 x 360, touch).
 pub const ROVE: Layout = Layout { name: "ROVE 800x480", w: 784.0, h: 360.0, tracks_shown: 8, row_h: 18.0, touch: true };
-pub const ROMP: Layout = Layout { name: "ROMP 320x240", w: 320.0, h: 240.0, tracks_shown: 8, row_h: 16.0, touch: false };
+/// The SNAP's 320 x 240 screen (no touch, no D-pad): three tracks of ten rows at a time, 14 px text. Never run on the device.
+pub const SNAP: Layout = Layout { name: "SNAP 320x240", w: 320.0, h: 240.0, tracks_shown: 3, row_h: 15.0, touch: false };
 pub const W: f32 = ROVE.w;
 pub const H: f32 = ROVE.h;
 
@@ -178,6 +171,16 @@ impl Frame {
         };
         self.cells.push(DawCell { x: r.0, y: r.1, w: r.2, h: r.3, fill, line, text: label.to_string(), ink: text, size: TEXT, align: 1, radius: 4.0 });
         self.widgets.push(Wid { r, id });
+    }
+    /// A labelled rectangle that is not a touch target (the SNAP has no touch).
+    pub fn chip(&mut self, r: R, label: &str, on: bool, color: Option<u32>) {
+        let (fill, line, text) = match (on, color) {
+            (true, Some(c)) => (rgb(c, 0.92), rgb(c, 1.0), paper(1.0)),
+            (true, None) => (accent(1.0), accent(1.0), paper(1.0)),
+            (false, Some(c)) => (rgb(c, 0.16), rgb(c, 0.7), ink(0.95)),
+            (false, None) => (ink(0.08), ink(0.4), ink(0.95)),
+        };
+        self.cells.push(DawCell { x: r.0, y: r.1, w: r.2, h: r.3, fill, line, text: label.to_string(), ink: text, size: TEXT, align: 1, radius: 3.0 });
     }
     /// A button that cannot be used right now: drawn faint, and not a widget.
     pub fn ghost(&mut self, r: R, label: &str) {

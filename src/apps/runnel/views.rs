@@ -20,8 +20,8 @@ pub const ROW_H: f32 = 18.0;
 pub const BAR_Y: f32 = 290.0;
 pub const INFO_Y: f32 = 342.0;
 /// Where each field of a step starts inside a track's column, and how wide its cell is.
-const FIELD_X: [f32; FIELDS] = [0.0, 27.0, 38.0, 57.0, 68.0];
-const FIELD_W: [f32; FIELDS] = [32.0, 15.0, 23.0, 15.0, 23.0];
+pub(super) const FIELD_X: [f32; FIELDS] = [0.0, 27.0, 38.0, 57.0, 68.0];
+pub(super) const FIELD_W: [f32; FIELDS] = [32.0, 15.0, 23.0, 15.0, 23.0];
 /// The fields of the strip above the grid.
 pub const HEAD_COUNT: usize = 8;
 pub const HEAD_W: f32 = 98.0;
@@ -60,8 +60,8 @@ impl RunnelApp {
     }
 
     pub fn extra(&mut self) -> DawExtra {
-        if self.layout.w < 400.0 {
-            let f = self.compact_frame();
+        if self.layout.is_snap() {
+            let f = self.snap_frame();
             self.widgets = f.widgets;
             return DawExtra { cells: f.cells, w: self.layout.w, h: self.layout.h };
         }
@@ -455,85 +455,5 @@ impl RunnelApp {
         if !self.last_export.is_empty() {
             f.text((0.0, STRIP_Y + 274.0, 784.0, 18.0), &fit(&format!("LAST EXPORT: {}", self.last_export.to_uppercase()), 92), TEXT, ink(0.7), 0);
         }
-    }
-}
-
-/// Tracks side by side on the 320 x 240 layout.
-pub const COMPACT_TRACKS: usize = 3;
-const COMPACT_ROWS: usize = 10;
-const COMPACT_COL_W: f32 = 98.0;
-const COMPACT_X0: f32 = 26.0;
-const COMPACT_Y0: f32 = 38.0;
-const COMPACT_ROW_H: f32 = 16.0;
-
-impl RunnelApp {
-    /// The pattern grid for the pocket device's 320 x 240 screen. There is no touch there, so there are no widgets: the
-    /// four soft keys are named in a line of text and the D-pad, -/+ and SHIFT do the rest. This is a layout only: it has
-    /// been drawn in the simulator and never run on the device.
-    pub fn compact_frame(&self) -> Frame {
-        let mut f = Frame::default();
-        if self.view != View::Pattern {
-            f.text((0.0, 100.0, 320.0, 18.0), &format!("{} HAS NO 320x240", self.view.name()), TEXT, ink(0.8), 1);
-            f.text((0.0, 120.0, 320.0, 18.0), "LAYOUT YET: F1 GOES BACK", TEXT, ink(0.8), 1);
-            return f;
-        }
-        let pat = self.p.pat as usize;
-        let len = self.p.cur_len();
-        let head = format!("{} {:.0} BPM PAT {:02X} {}", if self.running() { "PLAY" } else { "STOP" }, self.p.bpm, pat, if self.rec { "REC" } else { "" });
-        f.text((0.0, 0.0, 320.0, 18.0), &head, TEXT, if self.rec { rgb(REC_RED, 1.0) } else { ink(1.0) }, 0);
-        let first = (self.cur.track / COMPACT_TRACKS * COMPACT_TRACKS).min(TRACKS - COMPACT_TRACKS);
-        let top = self.cur.row.saturating_sub(COMPACT_ROWS / 2).min(len.saturating_sub(COMPACT_ROWS));
-        let solo = self.p.solo.iter().any(|s| *s);
-        for c in 0..COMPACT_TRACKS {
-            let t = first + c;
-            let x0 = COMPACT_X0 + c as f32 * COMPACT_COL_W;
-            let audible = !self.p.mute[t] && (!solo || self.p.solo[t]);
-            let mark = if self.p.mute[t] { "-" } else if self.p.solo[t] { "*" } else { "" };
-            let sel = t == self.cur.track;
-            if sel {
-                f.rect((x0, 20.0, COMPACT_COL_W - 2.0, 18.0), rgb(TRACK_RGB[t], 0.28), rgb(TRACK_RGB[t], 1.0), 3.0);
-            }
-            f.text((x0, 20.0, COMPACT_COL_W - 2.0, 18.0), &format!("{mark}{} {}", t + 1, KIND_NAMES[self.p.inst[t][0].kind as usize]), TEXT, rgb(TRACK_RGB[t], if audible { 1.0 } else { 0.4 }), 0);
-        }
-        let head_row = self.playhead();
-        for i in 0..COMPACT_ROWS {
-            let row = top + i;
-            if row >= len {
-                break;
-            }
-            let y = COMPACT_Y0 + i as f32 * COMPACT_ROW_H;
-            if row % 4 == 0 {
-                f.rect((0.0, y, 320.0, COMPACT_ROW_H - 1.0), ink(0.06), NOPAINT, 0.0);
-            }
-            if row == self.cur.row {
-                f.rect((0.0, y, 320.0, COMPACT_ROW_H - 1.0), accent(0.1), accent(0.5), 0.0);
-            }
-            if head_row == Some(row) {
-                f.rect((0.0, y, 320.0, COMPACT_ROW_H - 1.0), accent(0.22), NOPAINT, 0.0);
-            }
-            f.text((0.0, y, 24.0, COMPACT_ROW_H), &format!("{row:02X}"), TEXT, ink(if row % 4 == 0 { 0.9 } else { 0.5 }), 1);
-            for c in 0..COMPACT_TRACKS {
-                let t = first + c;
-                let x0 = COMPACT_X0 + c as f32 * COMPACT_COL_W;
-                let s = self.p.step(pat, row, t);
-                for fld in 0..FIELDS {
-                    let at_cursor = self.cur.head.is_none() && self.cur.track == t && self.cur.row == row && self.cur.field == fld;
-                    let text = self.field_text(&s, fld);
-                    let cell = (x0 + FIELD_X[fld], y, FIELD_W[fld], COMPACT_ROW_H - 1.0);
-                    if at_cursor {
-                        f.rect(cell, accent(0.95), accent(1.0), 2.0);
-                    }
-                    if !text.is_empty() {
-                        let colour = if at_cursor { paper(1.0) } else if fld == F_NOTE { ink(if s.note == 0 { 0.3 } else { 1.0 }) } else if fld == F_INST { rgb(TRACK_RGB[t], 1.0) } else if fld == F_VOL { ink(0.7) } else { accent(1.0) };
-                        f.text(cell, &text, TEXT, colour, 0);
-                    }
-                }
-            }
-        }
-        let softs = if self.shift { "F1 VIEW F2 BLOCK F3 CUT F4 MIX" } else { "F1 VIEW F2 BLOCK F3 COPY F4 PASTE" };
-        f.text((0.0, 200.0, 320.0, 18.0), softs, TEXT, ink(0.6), 0);
-        let info = if !self.status.is_empty() { self.status.clone() } else { self.inspector() };
-        f.text((0.0, 220.0, 320.0, 18.0), &fit(&info, 38), TEXT, if self.status.is_empty() { ink(0.85) } else { accent(1.0) }, 0);
-        f
     }
 }

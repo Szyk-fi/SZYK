@@ -19,12 +19,16 @@ pub mod edit;
 pub mod engine;
 pub mod files;
 pub mod model;
+pub mod snap;
+mod snap_views;
 pub mod songs;
 pub mod ui;
 mod views;
 
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod snap_tests;
 
 use crate::app::{App, DawExtra, Input, RowShape, SlintExtra};
 use crate::audio::AudioProcessor;
@@ -109,8 +113,10 @@ pub struct RunnelApp {
     pub snd: (usize, usize),
     /// The SONG view's cursor (an order entry), the MIX view's (a track, then space, then master) and the FILE view's.
     pub ord: usize,
-    /// Which screen the panel is drawn for: ROVE (800x480, touch) or ROMP (320x240, no touch; a mock, see docs/RUNNEL.md).
+    /// Which screen the panel is drawn for: ROVE (800x480, touch) or SNAP (320x240, keys only; never run on the device).
     pub layout: Layout,
+    /// What the SNAP layout remembers (see `snap.rs`).
+    pub snap: snap::SnapState,
     pub mix_sel: usize,
     pub file_sel: usize,
     drag: Option<Id>,
@@ -165,6 +171,7 @@ impl RunnelApp {
             snd: (0, 0),
             ord: 0,
             layout: ROVE,
+            snap: snap::SnapState::default(),
             mix_sel: 0,
             file_sel: 0,
             drag: None,
@@ -1192,6 +1199,12 @@ impl RunnelApp {
     // ------------------------------------------------------------------ hardware
 
     fn handle(&mut self, input: &Input) {
+        if self.layout.is_snap() {
+            // the SNAP has its own keys: the pads, F1 to F4, - and +, SHIFT, HOME, PLAY and REC (snap.rs)
+            crate::snap_input::SnapApp::snap_tick(self, &crate::snap_input::Keys::from_input(input));
+            self.midi_in(input);
+            return;
+        }
         self.shift = input.shoulders[0] || self.shift_touch;
         // knob2 also carries the D-pad's left and right: what is left over is the real knob
         let knob2 = input.knob2 - input.nav_x;
@@ -1221,7 +1234,11 @@ impl RunnelApp {
             }
         }
         self.prev_pads = input.grid;
-        // a MIDI keyboard plays the cursor's track
+        self.midi_in(input);
+    }
+
+    /// A MIDI keyboard plays the cursor's track.
+    fn midi_in(&mut self, input: &Input) {
         for n in 1..128usize {
             let down = input.midi_keys.0[n] > 0;
             if down && !self.prev_midi[n] {
@@ -1274,6 +1291,8 @@ impl App for RunnelApp {
         self.prev_pads = [false; 16];
         self.prev_midi = [false; 128];
         self.rec = false;
+        self.snap.map.reset();
+        self.snap.act = false;
         if self.dirty {
             let _ = files::save_to(&self.dir, 0, &self.p);
             self.dirty = false;
