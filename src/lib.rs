@@ -23,6 +23,7 @@ pub mod gamepad_gilrs;
 pub mod led_output;
 pub mod pad_lights;
 pub mod pad_order;
+pub mod snap_input;
 #[cfg(test)]
 pub mod pad_order_audit;
 #[cfg(test)]
