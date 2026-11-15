@@ -783,6 +783,11 @@ impl PlayHost for StarlabApp {
         CONTROLS[i % 16].1.to_string()
     }
     fn kit_value(&self, i: usize) -> String {
+        // The dial's value box is about nine characters wide; the menu row (leaf_value) has room for size and pitch both.
+        if CONTROLS[i % 16].0 == Selection::SizePitch {
+            let bipolar = (self.params.size_pitch.get().clamp(0.0, 1.0) - 0.5) * 2.0;
+            return format!("{:+.1}oct", -bipolar);
+        }
         self.leaf_value(CONTROLS[i % 16].0)
     }
     fn kit_norm(&self, i: usize) -> Option<f32> {

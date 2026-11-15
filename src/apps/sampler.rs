@@ -2116,7 +2116,7 @@ impl SamplerApp {
             _ => "Tap a folder to open it, a sound to hear it.".to_string(),
         };
         label(f, &info, 12, 332, INK);
-        let hint = if self.status.is_empty() { "Knob1: pick  press: open / listen   Knob2 press: use".to_string() } else { self.status.clone() };
+        let hint = if self.status.is_empty() { "up/down: pick  SELECT: open / listen   L1+SELECT: use".to_string() } else { self.status.clone() };
         label(f, &hint, 12, h - 6, DIM);
     }
 

@@ -841,7 +841,7 @@ impl App for NaturalGateApp {
             // Same left column the list used; the meters stay at x=460.
             let pal = kit::draw::Palette { bg: NATURAL_GATE_BG, ink: NATURAL_GATE_TITLE, accent: NATURAL_GATE_ACCENT, dim: NATURAL_GATE_DIM, faint: NATURAL_GATE_METER_OUTLINE };
             kit::draw::column(fb, &col, 16, 40, 350, 285, pal);
-            Text::new("knob1: ch1   knob2: ch2   D-pad: material   R1: menu", Point::new(16, 340), dim).draw(fb).ok();
+            Text::new("up/down: row   left/right: change   SELECT: open   R1: menu", Point::new(16, 340), dim).draw(fb).ok();
         }
 
         // Per-channel live meters -- the gate-open amount as a bar,

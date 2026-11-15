@@ -364,7 +364,7 @@ impl App for SynthApp {
         }
 
         let hint = if self.kit.menu {
-            "Grid: hold to play. Knob1 press: reset cutoff."
+            "Grid: hold to play. SELECT: reset cutoff."
         } else {
             "L/R: cutoff/volume   U/D: wave   R1: dials direct"
         };

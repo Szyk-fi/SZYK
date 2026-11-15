@@ -217,10 +217,10 @@ impl EmceeApp {
 
     fn view_hint(&self) -> &'static str {
         match self.ui.view {
-            View::Flow => "PADS PICK STYLE - DPAD ROW - K2 VALUE - K1 COARSE - PRESS K1 MUTATE - R1 NEXT VIEW",
+            View::Flow => "PADS STYLE - UP/DOWN ROW - LEFT/RIGHT VALUE - L1+LEFT/RIGHT COARSE - SELECT MUTATE",
             View::Style => "PADS 1-16 PICK A STYLE - DPAD MOVES - R1 NEXT VIEW",
-            View::Voice => "DPAD ROW - K2 VALUE - K1 COARSE - PRESS K2 RESET - R1 NEXT VIEW",
-            View::Out => "DPAD ROW - K2 VALUE - ROUTE SENDS NOTES TO AN INSTRUMENT - R1 NEXT VIEW",
+            View::Voice => "UP/DOWN ROW - LEFT/RIGHT VALUE - L1+LEFT/RIGHT COARSE - L1+SELECT RESET",
+            View::Out => "UP/DOWN ROW - LEFT/RIGHT VALUE - ROUTE SENDS NOTES TO AN INSTRUMENT",
         }
     }
 
@@ -326,11 +326,11 @@ impl App for EmceeApp {
             }
         }
         let act = self.ui.items.get(self.ui.cursor).copied().unwrap_or(Act::Param(P_STYLE));
-        if input.knob2 != 0 {
-            self.edit(act, input.knob2, false);
+        if input.dial2() != 0 {
+            self.edit(act, input.dial2(), false);
         }
-        if input.knob1 != 0 {
-            self.edit(act, input.knob1, true);
+        if input.dial1() != 0 {
+            self.edit(act, input.dial1(), true);
         }
         if input.knob2_press {
             self.press(act);

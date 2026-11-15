@@ -14,7 +14,7 @@
 //! * MAP lays the whole library out as islands, similar sounds together
 //!   (the embedding's two main directions), each kind in its own colour
 //!   with a soft halo and a name. The D-pad walks to the nearest sound that
-//!   way; the pads play the 16 sounds most like the one you're on. K1 zooms
+//!   way; the pads play the 16 sounds most like the one you're on. L1 + left or right zooms
 //!   (1x to 96x) and the view follows the sound you're on, a minimap shows
 //!   where you are; touch taps a sound, drags the map, toggles kinds.
 //!   Dots are sized by loudness or length (a ring for a loop). A card

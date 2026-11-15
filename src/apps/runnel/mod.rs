@@ -1264,7 +1264,7 @@ impl App for RunnelApp {
         true
     }
     fn hint(&self) -> String {
-        "D-PAD CURSOR \u{B7} KNOB1 -/+ \u{B7} L1 SHIFT \u{B7} PADS PLAY".to_string()
+        "D-PAD CURSOR \u{B7} TAP - + EDITS \u{B7} L1 SHIFT \u{B7} PADS PLAY".to_string()
     }
     fn needs_background_audio(&self) -> bool {
         self.running() || self.sh.meters[TRACKS].get() > 0.002

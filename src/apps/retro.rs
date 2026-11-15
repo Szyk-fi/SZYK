@@ -2389,7 +2389,7 @@ impl App for RetroApp {
         } else if self.in_library {
             "\u{2191}\u{2193} GAME \u{B7} PRESS PLAY \u{B7} \u{25C0} BACK".into()
         } else {
-            "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} PRESS DO IT".into()
+            "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT DOES IT".into()
         }
     }
 

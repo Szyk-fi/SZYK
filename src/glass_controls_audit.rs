@@ -8,13 +8,19 @@
 //! * the D-pad alone reaches and changes every setting of every one of them, and SELECT puts it back.
 /// True when `text` names a physical knob: the word "knob" or "knobs" (any case) on its own, so `knob1_press`
 /// (an `Input` field the shell fills from SELECT) and "Knob Sensitivity" for MIDI hardware are not it.
-pub(crate) fn names_a_knob(text: &str) -> bool {
+/// Whole source lines (code included) can only be held to the bare word: `input.knob2` is a field name there.
+pub(crate) fn names_a_knob_word(text: &str) -> bool {
     text.to_lowercase().split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == "knob" || w == "knobs")
+}
+
+/// Text a player reads (strings, hints, panels, manual) is held to more: "KNOB1" and "knob2" name a knob too.
+pub(crate) fn names_a_knob(text: &str) -> bool {
+    text.to_lowercase().split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == "knob" || w == "knobs" || w == "knob1" || w == "knob2")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::names_a_knob;
+    use super::{names_a_knob, names_a_knob_word};
     use crate::app::{App, Input, SlintExtra};
     use crate::modbus::ModBus;
     use crate::registry::{manifest_contract_tests::test_context, Registry};
@@ -65,6 +71,7 @@ mod tests {
         assert!(names_a_knob("Root C3 (knob 1)"));
         assert!(names_a_knob("press knob 2 to reset"));
         assert!(names_a_knob("the knobs turn the lit pair"));
+        assert!(names_a_knob("KNOB1 -/+"));
         assert!(!names_a_knob("input.knob1_press"));
         assert!(!names_a_knob("SELECT resets it"));
         assert!(!names_a_knob("a drawn dial"));
@@ -113,7 +120,7 @@ mod tests {
         let mut bad = Vec::new();
         for f in &files {
             for (n, line) in root(f).lines().enumerate() {
-                if names_a_knob(line) {
+                if names_a_knob_word(line) {
                     bad.push(format!("{f}:{}: {}", n + 1, line.trim()));
                 }
             }
@@ -121,7 +128,7 @@ mod tests {
         // The shared kit's own text (its tests are not shown to a player but say the same words).
         let kit = root("src/apps/szyk_kit.rs");
         for (n, line) in kit.lines().enumerate() {
-            if names_a_knob(line) {
+            if names_a_knob_word(line) {
                 bad.push(format!("src/apps/szyk_kit.rs:{}: {}", n + 1, line.trim()));
             }
         }

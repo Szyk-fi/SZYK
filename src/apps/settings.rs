@@ -535,7 +535,7 @@ impl App for SettingsApp {
         let hint = match rows.get(self.list.selected) {
             Some(Row::Group(_)) => "up/down: browse   SELECT: expand/collapse".to_string(),
             Some(Row::Leaf(Selection::OpenControls)) => "SELECT: open the Controls page".to_string(),
-            Some(Row::Leaf(sel)) => format!("knob2: change {}   press knob2: select/reset", self.leaf_name(*sel)),
+            Some(Row::Leaf(sel)) => format!("left/right: change {}   SELECT: select   L1+SELECT: reset", self.leaf_name(*sel)),
             None => String::new(),
         };
         Text::new(&hint, Point::new(20, 337), dim).draw(fb).ok();

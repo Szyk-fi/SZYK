@@ -36,7 +36,7 @@ export component CrtNornsPanel inherits Rectangle {
         }
         Text { text: root.status; color: root.f.panel-ink; font-family: root.f.mono-font; font-size: 14px; overflow: elide; height: 18px; vertical-alignment: center; }
         Text {
-            text: root.mode == "SELECT" ? "D-PAD: choose  \u{00B7}  SELECT: run" : "KNOB1/2 = E2/E3 (+PAD16 = E1)  \u{00B7}  PRESS = K2/K3\nPADS 13-15 = K1-K3  \u{00B7}  11 PARAMS  \u{00B7}  12 SELECT  \u{00B7}  1-8 NOTES";
+            text: root.mode == "SELECT" ? "D-PAD: choose  \u{00B7}  SELECT: run" : "UP/DN = E2, LT/RT = E3 (+PAD16 = E1)  \u{00B7}  SELECT = K2, L1+SELECT = K3\nPADS 13-15 = K1-K3  \u{00B7}  11 PARAMS  \u{00B7}  12 SELECT  \u{00B7}  1-8 NOTES";
             color: root.f.panel-dim; font-family: root.f.mono-font; font-size: 12px; wrap: word-wrap; vertical-stretch: 1;
         }
     }
