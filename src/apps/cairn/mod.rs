@@ -18,11 +18,15 @@ pub mod engine;
 pub mod files;
 pub mod ideas;
 pub mod model;
+pub mod snap;
+mod snap_views;
 pub mod ui;
 mod views;
 
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod snap_tests;
 
 use crate::app::{App, DawExtra, Input, RowShape, SlintExtra};
 use crate::audio::AudioProcessor;
@@ -120,6 +124,10 @@ pub struct CairnApp {
     played: bool,
     pub widgets: Vec<Wid>,
     drag: Option<Drag>,
+    /// Which screen the panel is drawn for: ROVE (800x480, touch) or SNAP (320x240, keys only, never run on the device).
+    pub layout: Layout,
+    /// What the SNAP layout remembers (see `snap.rs`).
+    pub snap: snap::SnapState,
     down: bool,
     paint: Option<bool>,
     last_cell: Option<(u8, u8)>,
@@ -177,6 +185,8 @@ impl CairnApp {
             played: false,
             widgets: Vec::new(),
             drag: None,
+            layout: ROVE,
+            snap: snap::SnapState::default(),
             down: false,
             paint: None,
             last_cell: None,
@@ -384,7 +394,7 @@ impl CairnApp {
         if is_drum(t) {
             return;
         }
-        let deg = self.row_off[t] + i as i32;
+        let deg = (self.row_off[t] + i as i32).min(DEG_MAX);
         self.sh.hit(t, (deg + DEG_BIAS + 1).clamp(1, 255) as u8, 100);
         self.key_flash[i.min(7)] = 8;
         if self.rec && self.running() {
@@ -815,6 +825,12 @@ impl CairnApp {
     // ------------------------------------------------------------------ hardware
 
     fn handle(&mut self, input: &Input) {
+        if self.layout.is_snap() {
+            // the SNAP has its own keys: the pads, F1 to F4, - and +, SHIFT, HOME, PLAY and REC (snap.rs)
+            crate::snap_input::SnapApp::snap_tick(self, &crate::snap_input::Keys::from_input(input));
+            self.midi_in(input);
+            return;
+        }
         if input.shoulder_press[1] {
             let d = if input.shoulders[0] { -1 } else { 1 };
             self.set_view(self.view.step(d));
@@ -847,7 +863,11 @@ impl CairnApp {
             }
         }
         self.prev_pads = input.grid;
-        // a MIDI keyboard plays the selected track, snapped to the key
+        self.midi_in(input);
+    }
+
+    /// A MIDI keyboard plays the selected track, snapped to the key.
+    fn midi_in(&mut self, input: &Input) {
         for n in 0..128 {
             let down = input.midi_keys.0[n] > 0;
             if down && !self.prev_midi[n] {
@@ -1002,13 +1022,14 @@ impl App for CairnApp {
         self.prev_pads = [false; 16];
         self.prev_midi = [false; 128];
         self.rec = false;
+        self.snap.map.reset();
         if self.dirty {
             let _ = files::save_to(&self.dir, 0, &self.p);
             self.dirty = false;
         }
     }
     fn grid_led_overlay(&self) -> [PadColor; 16] {
-        self.lights()
+        if self.layout.is_snap() { self.snap_lights() } else { self.lights() }
     }
     fn running(&self) -> Option<bool> {
         Some(self.transport.running())

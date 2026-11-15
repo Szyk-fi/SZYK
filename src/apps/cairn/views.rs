@@ -6,7 +6,6 @@ use super::ideas::STARTERS;
 use super::model::*;
 use super::ui::*;
 use super::CairnApp;
-use crate::app::DawExtra;
 use std::sync::atomic::Ordering::Relaxed;
 
 /// How many cells one page of the grid shows.
@@ -50,12 +49,6 @@ impl CairnApp {
         }
         self.coach_line(&mut f);
         f
-    }
-
-    pub fn extra(&mut self) -> DawExtra {
-        let f = self.frame();
-        self.widgets = f.widgets;
-        DawExtra { cells: f.cells, w: W, h: H }
     }
 
     fn top_bar(&self, f: &mut Frame) {

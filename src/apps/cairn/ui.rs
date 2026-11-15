@@ -3,8 +3,14 @@
 
 use crate::app::{DawCell, Paint};
 
-pub const W: f32 = 784.0;
-pub const H: f32 = 360.0;
+pub use crate::snap_input::Layout;
+
+/// The 800x480 screen's panel (784 x 360, touch): the layout everything below is drawn for.
+pub const ROVE: Layout = Layout { name: "ROVE 800x480", w: 784.0, h: 360.0, tracks_shown: 6, row_h: 48.0, touch: true };
+/// The SNAP's 320 x 240 screen (no touch): `snap_views.rs` draws it, `snap.rs` takes its keys. Never run on the device.
+pub const SNAP: Layout = Layout { name: "SNAP 320x240", w: 320.0, h: 240.0, tracks_shown: 6, row_h: 28.0, touch: false };
+pub const W: f32 = ROVE.w;
+pub const H: f32 = ROVE.h;
 pub type R = (f32, f32, f32, f32);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -156,6 +162,16 @@ impl Frame {
         };
         self.cells.push(DawCell { x: r.0, y: r.1, w: r.2, h: r.3, fill, line, text: label.to_string(), ink: text, size: TEXT, align: 1, radius: 4.0 });
         self.widgets.push(Wid { r, id });
+    }
+    /// A labelled rectangle that is not a touch target (the SNAP has no touch).
+    pub fn chip(&mut self, r: R, label: &str, on: bool, color: Option<u32>) {
+        let (fill, line, text) = match (on, color) {
+            (true, Some(c)) => (rgb(c, 0.92), rgb(c, 1.0), paper(1.0)),
+            (true, None) => (accent(1.0), accent(1.0), paper(1.0)),
+            (false, Some(c)) => (rgb(c, 0.16), rgb(c, 0.7), ink(0.95)),
+            (false, None) => (ink(0.08), ink(0.4), ink(0.95)),
+        };
+        self.cells.push(DawCell { x: r.0, y: r.1, w: r.2, h: r.3, fill, line, text: label.to_string(), ink: text, size: TEXT, align: 1, radius: 3.0 });
     }
     /// A button that cannot be used right now: drawn faint, and not a widget.
     pub fn ghost(&mut self, r: R, label: &str) {
